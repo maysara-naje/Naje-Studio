@@ -70,7 +70,7 @@ fun composeAdPrompt(ctx: Context, script: String, styleId: String?, st: AdPro, d
 /** Web najeAd/CastBoard: scene cards (base, timed entrances, identity, story). Timed kinds get an entrance second and a transition. */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable private fun SceneBoard(st: AdPro, data: JSONObject) {
-    slEn = LocalContext.current.resources.configuration.locales[0].language == "en"
+    slEn = Lang.en
     val opts = data.optJSONArray("SCENE_ADD_OPTIONS") ?: return; val byId = (0 until opts.length()).associate { opts.getJSONObject(it).let { o -> o.optString("id") to o } }
     val timed = data.optJSONArray("TIMED_SCENE_KINDS")?.let { a -> (0 until a.length()).map { a.optString(it) }.toSet() } ?: emptySet()
     val trans = data.optJSONArray("SCENE_TRANSITIONS")

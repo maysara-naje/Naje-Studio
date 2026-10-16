@@ -45,15 +45,21 @@ object CvJs {
     }
     fun obj(ctx: Context, fn: String, vararg args: Any): JSONObject = JSONObject(en(ctx, fn, eval(ctx, "JSON.stringify(CV.$fn(${args.joinToString(",") { js(it) }}))")))
     fun arr(ctx: Context, fn: String, vararg args: Any): JSONArray = JSONArray(en(ctx, fn, eval(ctx, "JSON.stringify(CV.$fn(${args.joinToString(",") { js(it) }}))")))
-    fun str(ctx: Context, fn: String, vararg args: Any): String = eval(ctx, "String(CV.$fn(${args.joinToString(",") { js(it) }}))").let { r -> if (wantsEn(ctx, fn)) enMap(ctx)[r] ?: r else r }
+    fun str(ctx: Context, fn: String, vararg args: Any): String = eval(ctx, "String(CV.$fn(${args.joinToString(",") { js(it) }}))").let { r -> if (wantsEn(ctx, fn)) enMap(ctx)[r] ?: frag(r, enMap(ctx)) else r }
     fun const(ctx: Context, name: String): String = en(ctx, name, eval(ctx, "typeof CV.$name==='string'?CV.$name:JSON.stringify(CV.$name)"))
     // English UI: the web's motion studio and sample CV are Arabic-only; exact-match labels are swapped from ar_en_motion.json (translated once, offline).
     private var enM: Map<String, String>? = null
     private fun enMap(ctx: Context) = enM ?: runCatching { JSONObject(ctx.assets.open("web/ar_en_motion.json").bufferedReader().readText()).let { o -> o.keys().asSequence().associateWith { o.getString(it) } } }.getOrDefault(emptyMap()).also { enM = it }
-    private fun wantsEn(ctx: Context, fn: String) = (fn.startsWith("MOTION.") || fn == "demoCv") && ctx.resources.configuration.locales[0].language == "en"
+    private val AR = Regex("[\\u0600-\\u06FF]")
+    private var fragKeys: List<Pair<Regex, String>>? = null
+    /** Template-built labels mix values with Arabic phrases: swap each known phrase (longest first, whole-word only). */
+    private fun frag(x: String, m: Map<String, String>): String { if (!AR.containsMatchIn(x)) return x
+        val ks = fragKeys ?: m.entries.sortedByDescending { it.key.length }.map { Regex("(?<![\\u0600-\\u06FF])" + Regex.escape(it.key) + "(?![\\u0600-\\u06FF])") to it.value }.also { fragKeys = it }
+        var r = x; for ((re, v) in ks) { if (!AR.containsMatchIn(r)) break; r = re.replace(r, Regex.escapeReplacement(v)) }; return r }
+    private fun wantsEn(ctx: Context, fn: String) = (fn.startsWith("MOTION.") || fn == "demoCv") && Lang.en
     private fun en(ctx: Context, fn: String, json: String): String { if (!wantsEn(ctx, fn)) return json; val m = enMap(ctx)
-        fun w(x: Any?): Any? = when (x) { is JSONObject -> JSONObject().also { o -> x.keys().forEach { k -> o.put(k, w(x.get(k))) } }; is JSONArray -> JSONArray().also { a -> for (i in 0 until x.length()) a.put(w(x.get(i))) }; is String -> m[x] ?: x; else -> x }
-        return runCatching { val t = json.trim(); when { t.startsWith("{") -> w(JSONObject(t)).toString(); t.startsWith("[") -> w(JSONArray(t)).toString(); else -> m[t] ?: json } }.getOrDefault(json) }
+        fun w(x: Any?): Any? = when (x) { is JSONObject -> JSONObject().also { o -> x.keys().forEach { k -> o.put(k, w(x.get(k))) } }; is JSONArray -> JSONArray().also { a -> for (i in 0 until x.length()) a.put(w(x.get(i))) }; is String -> m[x] ?: if ('\n' in x) x.split('\n').joinToString("\n") { l -> m[l] ?: m[l.trim()] ?: frag(l, m) } else frag(x, m); else -> x }
+        return runCatching { val t = json.trim(); when { t.startsWith("{") -> w(JSONObject(t)).toString(); t.startsWith("[") -> w(JSONArray(t)).toString(); else -> m[t] ?: frag(json, m) } }.getOrDefault(json) }
     private fun js(a: Any) = when (a) { is JSONObject, is JSONArray -> a.toString(); is String -> JSONObject.quote(a); else -> a.toString() }
 }
 
@@ -67,7 +73,7 @@ fun CvStudio(preview: Boolean, startTab: Int = 0, gate: Boolean = false) {
     val ctx = LocalContext.current; val scope = rememberCoroutineScope()
     val prefs = remember { ctx.getSharedPreferences("naje", Context.MODE_PRIVATE) }
     var cv by remember { mutableStateOf(runCatching {
-        if (preview) CvJs.obj(ctx, "demoCv").apply { if (gate) put("wizardDone", false); if (PreviewFlags.sub == "photo") put("market", "gulf").put("atsMode", false).apply { runCatching { put("photo", "data:image/jpeg;base64," + android.util.Base64.encodeToString(ctx.assets.open("preview/headshot.jpg").readBytes(), android.util.Base64.NO_WRAP)) } } }
+        if (preview) CvJs.obj(ctx, "demoCv").apply { if (Lang.en) put("lang", "en"); if (gate) put("wizardDone", false); if (PreviewFlags.sub == "photo") put("market", "gulf").put("atsMode", false).apply { runCatching { put("photo", "data:image/jpeg;base64," + android.util.Base64.encodeToString(ctx.assets.open("preview/headshot.jpg").readBytes(), android.util.Base64.NO_WRAP)) } } }
         else CvJs.obj(ctx, "hydrateCv", prefs.getString(KEY, null)?.let { JSONObject(it) } ?: JSONObject()) }.getOrDefault(JSONObject())) }
     val undo = remember { ArrayDeque<String>() }
     fun set(next: JSONObject) { undo.addLast(cv.toString()); if (undo.size > 40) undo.removeFirst(); cv = next; if (!preview) prefs.edit().putString(KEY, next.toString()).apply() }

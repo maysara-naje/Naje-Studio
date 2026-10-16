@@ -190,6 +190,8 @@ fun webSample(screen: String?, type: String): List<Msg> = when {
     screen == "steer" -> sampleChat().let { it.mapIndexed { i, m -> if (i == 2 && m.role == "user") m.copy(quote = it[1].text.take(140), quoteId = it[1].id) else m } }
     screen == "inpaint" || screen == "imageedit" -> listOf(Msg("user", tr(R.string.s_7b958545)), Msg("assistant", tr(R.string.s_a45eaff2), media = listOf("https://example.com/sample.png")))
     screen == "uipreview" -> listOf(Msg("user", tr(R.string.s_c1b854af)), Msg("assistant", "عيّنة: هاي الواجهة.\n```html\n<html dir=rtl><body style=\"font-family:sans-serif;padding:24px;background:#fafafa\"><h1>قهوة الحارة</h1><p>محمصة مختصة بنابلس</p><button style=\"padding:12px 20px;border-radius:12px;background:#09090b;color:#fff;border:0\">اطلب الآن</button></body></html>\n```", thought = tr(R.string.s_6c828226)))
+    screen == "trace" -> listOf(Msg("user", tr(R.string.tr_q)), Msg("assistant", "", steps = listOf(Step(tr(R.string.tr_s1), listOf("decide · text.max"), "done"),
+        Step(tr(R.string.tr_s2), listOf("generate · stream"), "done", tr(R.string.tr_s2o)), Step(tr(R.string.ct_continue, 2), emptyList(), "done"), Step(tr(R.string.ct_sandbox), listOf("ui/sandbox-validate"), "running"), Step(tr(R.string.tr_s5), emptyList(), "pending"))))
     screen == "thinking" -> listOf(Msg("user", tr(R.string.s_6c849365)))
     screen == "routed" -> listOf(Msg("user", tr(R.string.s_1d3d4e69)), Msg("assistant", tr(R.string.s_81eea76a), steps = listOf(Step("ناجي اختار: صورة · ${IMAGE_MODELS.first { it.id == "spectra" }.label} · HD · 4:5", emptyList(), "done"))))
     screen == "videoredirect" -> listOf(Msg("user", tr(R.string.s_d5d38cce)), Msg("assistant", tr(R.string.s_5e5a6b25), videoPrompt = tr(R.string.s_d5d38cce)))

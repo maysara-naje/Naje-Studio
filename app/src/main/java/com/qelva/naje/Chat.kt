@@ -1,4 +1,8 @@
 package com.qelva.naje
+import androidx.compose.animation.animateContentSize
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.material.icons.filled.Star
 import androidx.compose.material.icons.filled.ThumbUp
 import androidx.compose.material.icons.filled.ThumbDown
@@ -382,21 +386,35 @@ fun ProposalCard(p: JSONObject, busy: Boolean, onApprove: () -> Unit) {
 }
 
 @Composable
-fun StepList(steps: List<Step>) = Column(Modifier.padding(top = 12.dp).fillMaxWidth().border(1.dp, Line, RoundedCornerShape(14.dp)).padding(14.dp)) {
-    Text(tr(R.string.s_7c7e05ac), color = Muted, fontSize = 12.sp)
-    steps.forEach { s -> var open by remember { mutableStateOf(false) }
-        Row(Modifier.fillMaxWidth().clickable(enabled = s.output.isNotBlank()) { open = !open }.heightIn(min = 44.dp).padding(vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-            Box(Modifier.size(22.dp), contentAlignment = Alignment.Center) { when (s.status) {
-                "running" -> CircularProgressIndicator(Modifier.size(16.dp), strokeWidth = 2.dp)
-                "done" -> Icon(Icons.Outlined.CheckCircle, tr(R.string.s_a5ebef8f), tint = Accent, modifier = Modifier.size(20.dp))
-                "failed" -> Icon(Icons.Outlined.ErrorOutline, tr(R.string.s_a838e35c), tint = MaterialTheme.colorScheme.error, modifier = Modifier.size(20.dp))
-                else -> Box(Modifier.size(10.dp).border(1.5.dp, Muted, CircleShape)) } }
-            Spacer(Modifier.width(12.dp))
-            Column(Modifier.weight(1f)) { Text(s.title, color = if (s.status == "pending") Muted else Ink, style = MaterialTheme.typography.bodyMedium)
-                if (s.tools.isNotEmpty()) Text(s.tools.joinToString(" · "), color = Muted, fontSize = 12.sp) }
-        }
-        AnimatedVisibility(open, enter = fadeIn() + expandVertically()) { Text(s.output.take(1200), color = Muted, fontSize = 13.sp, lineHeight = 20.sp, modifier = Modifier.padding(start = 34.dp, bottom = 6.dp)) }
+fun StepList(steps: List<Step>) = Column(Modifier.padding(top = 14.dp).fillMaxWidth().animateContentSize(spring(.9f, 400f))) {
+    // "Ink thread": one hairline that the work travels down; each real step is a node on it.
+    Text(tr(R.string.s_7c7e05ac).uppercase(), color = Muted, fontSize = 11.sp, letterSpacing = 1.5.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(bottom = 6.dp))
+    val ink = MaterialTheme.colorScheme.onSurface; val line = MaterialTheme.colorScheme.outlineVariant; val err = MaterialTheme.colorScheme.error
+    steps.forEachIndexed { i, s -> var open by remember { mutableStateOf(false) }; val lastNode = i == steps.lastIndex
+        AppearIn(s.title) { Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min)) {
+            Box(Modifier.width(22.dp).fillMaxHeight()) {
+                androidx.compose.foundation.Canvas(Modifier.matchParentSize()) { val cx = size.width / 2; val cy = 19.dp.toPx()
+                    if (i > 0) drawLine(line, androidx.compose.ui.geometry.Offset(cx, 0f), androidx.compose.ui.geometry.Offset(cx, cy - 6.dp.toPx()), 1.dp.toPx())
+                    if (!lastNode) drawLine(line, androidx.compose.ui.geometry.Offset(cx, cy + 6.dp.toPx()), androidx.compose.ui.geometry.Offset(cx, size.height), 1.dp.toPx())
+                    when (s.status) { "done" -> drawCircle(ink, 4.dp.toPx(), androidx.compose.ui.geometry.Offset(cx, cy))
+                        "failed" -> { val d = 4.dp.toPx(); drawLine(err, androidx.compose.ui.geometry.Offset(cx - d, cy - d), androidx.compose.ui.geometry.Offset(cx + d, cy + d), 1.6.dp.toPx()); drawLine(err, androidx.compose.ui.geometry.Offset(cx + d, cy - d), androidx.compose.ui.geometry.Offset(cx - d, cy + d), 1.6.dp.toPx()) }
+                        "running" -> {}
+                        else -> drawCircle(line, 4.dp.toPx(), androidx.compose.ui.geometry.Offset(cx, cy), style = androidx.compose.ui.graphics.drawscope.Stroke(1.2.dp.toPx())) } }
+                if (s.status == "running") Box(Modifier.align(Alignment.TopCenter).padding(top = 12.dp)) { NajeThinking(16.dp) } }
+            Column(Modifier.weight(1f).padding(start = 10.dp, bottom = if (lastNode) 0.dp else 4.dp).clickable(enabled = s.output.isNotBlank()) { open = !open }.padding(vertical = 8.dp)) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    TypedOnce(s.title, color = if (s.status == "pending") Muted else Ink, modifier = Modifier.weight(1f, false))
+                    if (s.output.isNotBlank()) Icon(if (open) Icons.Outlined.ExpandLess else Icons.Outlined.ExpandMore, null, tint = Muted, modifier = Modifier.padding(start = 4.dp).size(16.dp)) }
+                if (s.tools.isNotEmpty()) Text(s.tools.joinToString("  ·  "), color = Muted, fontSize = 12.sp, fontFamily = androidx.compose.ui.text.font.FontFamily.Monospace)
+                AnimatedVisibility(open, enter = fadeIn() + expandVertically(), exit = fadeOut() + shrinkVertically()) { Text(s.output.take(1200), color = Muted, fontSize = 13.sp, lineHeight = 20.sp, modifier = Modifier.padding(top = 4.dp)) } } } }
     }
+}
+
+/** Text that types itself in the first time it appears (and stays still in screenshots). */
+@Composable fun TypedOnce(text: String, color: androidx.compose.ui.graphics.Color, modifier: Modifier = Modifier) {
+    val still = LocalStill.current; var n by remember(text) { mutableIntStateOf(if (still) text.length else 0) }
+    LaunchedEffect(text) { while (n < text.length) { n = minOf(text.length, n + 2); kotlinx.coroutines.delay(16) } }
+    Text(text.take(n), color = color, style = MaterialTheme.typography.bodyMedium, modifier = modifier)
 }
 
 fun download(ctx: Context, url: String) {

@@ -58,4 +58,23 @@
     <string name="ix_queued">Will apply after this step:</string>
     <string name="ix_steer_ack">Got it, changing course:</string>
     <string name="ix_sample_steer">No, make it black and white</string>
+    <string name="ct_retry">Retrying quietly…</string>
+    <string name="ct_continue">Auto-continuing: part %1$d</string>
+    <string name="ct_prompt">Continue exactly where you stopped, no repetition and no preamble. If you were inside a code block, finish and close it. The last thing you wrote:</string>
+    <string name="ct_verify">Validating files…</string>
+    <string name="ct_verify_fail">JSON check: malformed, repairing</string>
+    <string name="ct_verify_ok">JSON check: valid after repair</string>
+    <string name="ct_fix_json">This JSON is invalid. Return it fully valid inside a single ```json block, same content.</string>
+    <string name="ct_sandbox">Running the UI in a sandbox…</string>
+    <string name="ct_sandbox_ok">Sandbox check: passed</string>
+    <string name="ct_sandbox_fail">Sandbox check: issues found</string>
+    <string name="ct_sandbox_skip">Sandbox unavailable, kept the version as is</string>
+    <string name="ct_repair">Fixing what the check found…</string>
+    <string name="ct_repaired">Self-repair: corrected version</string>
+    <string name="ct_repair_prompt">The sandbox check found these issues. Fix all of them and return the complete file in a single ```html block:</string>
+    <string name="tr_q">Build me a full landing page for a restaurant with a menu and booking</string>
+    <string name="tr_s1">Picked: UI · Naje Max</string>
+    <string name="tr_s2">Wrote index.html · 1,284 lines</string>
+    <string name="tr_s2o">Output stopped at the model limit inside the menu section, so I continued from the last line automatically.</string>
+    <string name="tr_s5">Deliver the file</string>
 </resources>

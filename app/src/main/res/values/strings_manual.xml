@@ -58,4 +58,23 @@
     <string name="ix_queued">سأطبّق بعد الخطوة الحالية:</string>
     <string name="ix_steer_ack">وصلني، سأعدّل المسار:</string>
     <string name="ix_sample_steer">لا، خليها بالأبيض والأسود</string>
+    <string name="ct_retry">محاولة ثانية بصمت…</string>
+    <string name="ct_continue">متابعة تلقائية: الجزء %1$d</string>
+    <string name="ct_prompt">تابع بالضبط من حيث توقفت، بدون تكرار ولا مقدمة. إن كنت داخل كتلة كود أكملها وأغلقها. آخر ما كتبته:</string>
+    <string name="ct_verify">أتحقق من صحة الملفات…</string>
+    <string name="ct_verify_fail">فحص JSON: خطأ في البنية، أصلحه</string>
+    <string name="ct_verify_ok">فحص JSON: سليم بعد الإصلاح</string>
+    <string name="ct_fix_json">هذا JSON غير صالح. أعده صالحاً تماماً داخل كتلة ```json فقط، بنفس المحتوى.</string>
+    <string name="ct_sandbox">أشغّل الواجهة في بيئة معزولة للفحص…</string>
+    <string name="ct_sandbox_ok">فحص البيئة المعزولة: ناجح</string>
+    <string name="ct_sandbox_fail">فحص البيئة المعزولة: وُجدت أخطاء</string>
+    <string name="ct_sandbox_skip">تعذّر الفحص المعزول، أبقيت النسخة كما هي</string>
+    <string name="ct_repair">أصلح ما وجده الفحص…</string>
+    <string name="ct_repaired">إصلاح ذاتي: نسخة مصحّحة</string>
+    <string name="ct_repair_prompt">الفحص المعزول وجد هذه المشاكل. أصلحها كلها وأعد الملف كاملاً داخل كتلة ```html واحدة:</string>
+    <string name="tr_q">ابنيلي صفحة هبوط كاملة لمطعم مع قائمة وحجز</string>
+    <string name="tr_s1">اخترت: واجهة · Naje Max</string>
+    <string name="tr_s2">كتبت index.html · 1,284 سطر</string>
+    <string name="tr_s2o">توقّف الإخراج عند حد النموذج داخل قسم القائمة، فتابعت تلقائياً من آخر سطر.</string>
+    <string name="tr_s5">تسليم الملف</string>
 </resources>

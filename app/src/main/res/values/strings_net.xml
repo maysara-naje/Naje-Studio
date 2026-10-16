@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="ct_slow">عم ياخد وقت أطول من العادة</string>
+    <string name="ct_stalled">ما وصل رد خلال 90 ثانية. جرّب كمان مرة.</string>
+    <string name="ct_stopped">وقّفت الرد.</string>
+    <string name="ct_retry_btn">إعادة المحاولة</string>
+    <string name="ct_net_timeout">انتهت مهلة الاتصال بالخادم. جرّب كمان مرة.</string>
+    <string name="ct_net_error">تعذّر الاتصال. تأكد من الإنترنت وجرّب كمان مرة.</string>
+</resources>

@@ -9,6 +9,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Check
+import androidx.compose.material.icons.outlined.IosShare
 import androidx.compose.material.icons.outlined.ContentCopy
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -128,9 +129,19 @@ private val KW = Regex("\\b(fun|val|var|class|object|if|else|when|for|while|retu
             Row(Modifier.fillMaxWidth().padding(start = 14.dp), verticalAlignment = Alignment.CenterVertically) {
                 Text(lang.ifBlank { "code" }.lowercase(), color = Muted, fontSize = 12.sp, fontFamily = FontFamily.Monospace, modifier = Modifier.weight(1f))
                 Text(tr(R.string.rc_lines, code.lines().size), color = Muted.copy(alpha = .7f), fontSize = 11.sp)
-                IconButton({ clip.setText(AnnotatedString(code)); copied = true }) { Icon(if (copied) Icons.Outlined.Check else Icons.Outlined.ContentCopy, tr(R.string.s_eb32f766), tint = Muted, modifier = Modifier.size(18.dp)) } }
+                val cctx = androidx.compose.ui.platform.LocalContext.current
+                IconButton({ shareCode(cctx, code, lang) }) { Icon(Icons.Outlined.IosShare, if (Lang.en) "Share as file" else "شارك كملف", tint = Muted, modifier = Modifier.size(18.dp)) }
+                IconButton({ clip.setText(AnnotatedString(code)); copied = true; android.widget.Toast.makeText(cctx, if (Lang.en) "Copied · ${code.lines().size} lines" else "انسخ · ${code.lines().size} سطر", android.widget.Toast.LENGTH_SHORT).show() }) { Icon(if (copied) Icons.Outlined.Check else Icons.Outlined.ContentCopy, tr(R.string.s_eb32f766), tint = Muted, modifier = Modifier.size(18.dp)) } }
             HorizontalDivider(color = Line, thickness = .5.dp)
             SelectionContainer { Text(highlight(code), Modifier.horizontalScroll(rememberScrollState()).padding(14.dp), fontFamily = FontFamily.Monospace, fontSize = 13.sp, lineHeight = 20.sp, color = Ink, softWrap = false) }
         }
     }
 }
+
+
+private val EXT = mapOf("kotlin" to "kt", "kt" to "kt", "python" to "py", "py" to "py", "javascript" to "js", "js" to "js", "typescript" to "ts", "ts" to "ts", "tsx" to "tsx", "html" to "html", "css" to "css", "json" to "json", "java" to "java", "swift" to "swift", "bash" to "sh", "sh" to "sh", "sql" to "sql", "go" to "go", "rust" to "rs", "cpp" to "cpp", "c" to "c", "yaml" to "yaml", "xml" to "xml", "markdown" to "md", "md" to "md")
+/** Share a code block as a real file (cache/shared/snippet.<ext>) through the system share sheet. */
+fun shareCode(ctx: android.content.Context, code: String, lang: String) = runCatching {
+    val dir = java.io.File(ctx.cacheDir, "shared").apply { mkdirs() }; val f = java.io.File(dir, "naje-snippet." + (EXT[lang.lowercase()] ?: "txt")); f.writeText(code)
+    val uri = androidx.core.content.FileProvider.getUriForFile(ctx, ctx.packageName + ".files", f)
+    ctx.startActivity(android.content.Intent.createChooser(android.content.Intent(android.content.Intent.ACTION_SEND).setType("text/plain").putExtra(android.content.Intent.EXTRA_STREAM, uri).addFlags(android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION), null)) }

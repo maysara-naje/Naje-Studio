@@ -42,9 +42,12 @@ class Screens(private val name: String, private val args: StartArgs) {
             listOf("0", "0.11", "0.22", "0.33", "0.45", "0.58", "0.72", "0.86", "1").forEachIndexed { i, f -> l.add(arrayOf("63-ad-${i + 1}", StartArgs("studios", "ad", "f$f"))) }; l.add(arrayOf("63-ad-1-dark", StartArgs("studios", "ad", "f0", dark = true)))
             listOf("logo", "identity", "video_ad").forEach { m -> l.add(arrayOf("64-creatively-$m", StartArgs("studios", "creative", m))) }; l.add(arrayOf("64-creatively-logo-dark", StartArgs("studios", "creative", "logo", dark = true)))
             l.add(arrayOf("65-chats-sheet", StartArgs("chats"))); l.add(arrayOf("65-chats-sheet-dark", StartArgs("chats", dark = true))); l.add(arrayOf("66-text-starters", StartArgs("chat", chatType = "text")))
-            l.add(arrayOf("67-settings-spend", StartArgs("settings")))
+            listOf(1800, 2600, 3400, 4200).forEach { o -> l.add(arrayOf("67-settings-spend-$o", StartArgs("settings", draft = "spend:$o"))) }; l.add(arrayOf("63-ad-add-sheet", StartArgs("studios", "ad", "fadd")))
+            l.add(arrayOf("68-image-low-balance", StartArgs("chat", chatType = "image", draft = "lowbal")))
             l.add(arrayOf("62-agent-gate-core", StartArgs("studios", "agent", "gate")))
             l.add(arrayOf("60-creatively-dark", StartArgs("studios", "creative", dark = true)))
+            // Dark audit set: every Arabic light screen again in dark
+            l.toList().filter { (it[1] as StartArgs).dark != true && !(it[0] as String).contains("dark") }.forEach { l.add(arrayOf("D-" + it[0], (it[1] as StartArgs).copy(dark = true))) }
             // English (LTR) set: mirror every Arabic screen
             val ar = l.toList()
             ar.forEach { (n, a) -> l.add(arrayOf("en-$n", a)) }

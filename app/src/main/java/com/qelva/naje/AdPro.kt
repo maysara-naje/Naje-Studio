@@ -280,7 +280,7 @@ private val AGE_EN = mapOf("young_adult" to "18–25", "adult_26_35" to "26–35
     // ---- Scene board: product / talent / location + timed cards + an Add card that is always there ----
     val opts = data.optJSONArray("SCENE_ADD_OPTIONS"); val byId = (0 until (opts?.length() ?: 0)).associate { opts!!.getJSONObject(it).let { o -> o.optString("id") to o } }
     val timed = data.optJSONArray("TIMED_SCENE_KINDS")?.let { a -> (0 until a.length()).map { a.optString(it) }.toSet() } ?: emptySet()
-    var adding by remember { mutableStateOf(false) }
+    var adding by remember { mutableStateOf(preview && PreviewFlags.sub == "fadd") }
     val slots = 3 + st.cards.size + 1; val bp = androidx.compose.foundation.pager.rememberPagerState { slots }
     StagePanel(WebData.t(ctx, "adui.boardTitle"), if (Lang.en) "Swipe the cards. Add is always there — talent or place appears at the second you choose." else "اسحب الكروت. الإضافة موجودة دائماً — الشخصية أو المكان تظهر في الثانية التي تختارها.", "${bp.currentPage + 1} / $slots") {
         StackDeck(slots, bp, 250.dp) { p, front -> when (p) {
@@ -311,7 +311,7 @@ private val AGE_EN = mapOf("young_adult" to "18–25", "adult_26_35" to "26–35
             Column(Modifier.weight(1f).clip(RoundedCornerShape(12.dp)).background(if (on) Raised else MaterialTheme.colorScheme.background).border(if (on) 1.5.dp else 0.75.dp, if (on) Ink else Line, RoundedCornerShape(12.dp)).clickable { st.aspect = id }.padding(12.dp)) {
                 Text(WebData.t(ctx, k) + "  " + id, color = Ink, fontWeight = FontWeight.SemiBold, fontSize = 14.sp); Text(sub, color = Muted, fontSize = 10.sp, maxLines = 1) } } } }
     // ---- Option panels: single-select chips + "Add" (custom option modal) ----
-    var addTo by remember { mutableStateOf<Pair<String, String>?>(null) }
+    var addTo by remember { mutableStateOf<Pair<String, String>?>(if (preview && PreviewFlags.sub == "fmodal") "marketingGoal" to WebData.t(ctx, "adui.goal") else null) }
     val panels = listOf("hookStyle" to listOf("hookStyle"), "cameraMotion" to listOf("cameraMotion"), "lighting" to listOf("lighting"), "pace" to listOf("pace"), "colorGrade" to listOf("colorGrade"), "productPlacement" to listOf("productPlacement"),
         "marketingGoal" to listOf("marketingGoal"), "audioMode" to listOf("audioMode"), "voiceCast" to listOf("voiceCast", "musicEnergy"), "cta" to listOf("cta"))
     panels.forEach { (pk, keys) -> val g0 = GROUPS.first { it.key == pk }; val title = WebData.t(ctx, g0.title)

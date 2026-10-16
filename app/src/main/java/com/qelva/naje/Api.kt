@@ -5,6 +5,8 @@ import com.google.firebase.FirebaseApp
 import com.google.firebase.FirebaseOptions
 import com.google.firebase.auth.FirebaseAuth
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.tasks.await
 import kotlinx.coroutines.withTimeout
 import kotlinx.coroutines.withContext
@@ -20,7 +22,27 @@ class ApiError(msg: String, val code: Int = 0) : Exception(brand(msg))
 
 /** Same Firebase project + live server the web app uses. */
 object Backend {
-    private val http = OkHttpClient.Builder().connectTimeout(20, TimeUnit.SECONDS).readTimeout(240, TimeUnit.SECONDS).build()
+    // Chat replies must never hang silently: bounded connect/read/write, a per-call cap, and real cancellation (Stop / timeouts abort the socket).
+    // readTimeout 75s > server SSE heartbeat (25s) so an idle-but-alive stream survives, a dead one fails within ~75s.
+    private val http = OkHttpClient.Builder().connectTimeout(15, TimeUnit.SECONDS).readTimeout(75, TimeUnit.SECONDS).writeTimeout(30, TimeUnit.SECONDS)
+        .retryOnConnectionFailure(true).build()
+    const val CALL_CAP_S = 300L; const val SSE_CAP_S = 300L
+    /** Executes a blocking OkHttp call so coroutine cancellation (Stop, withTimeout) cancels the socket. Retries once on transient connect errors / 502-504 before any byte was consumed. */
+    private suspend fun <T> exec(req: Request, capS: Long, block: suspend (okhttp3.Response) -> T): T = withContext(Dispatchers.IO) {
+        var attempt = 0
+        while (true) {
+            val call = http.newCall(req); call.timeout().timeout(capS, TimeUnit.SECONDS)
+            val r = try { kotlinx.coroutines.coroutineScope { val w = launch { try { kotlinx.coroutines.awaitCancellation() } finally { call.cancel() } }
+                    try { call.execute() } finally { w.cancel() } } }
+                catch (e: java.io.IOException) { ensureActive()
+                    if (attempt++ == 0 && (e is java.net.ConnectException || e is java.net.UnknownHostException || e is java.net.SocketTimeoutException && e.message?.contains("connect", true) == true)) { kotlinx.coroutines.delay(1200); continue }
+                    throw ApiError(if (e is java.net.SocketTimeoutException || e is java.io.InterruptedIOException) tr(R.string.ct_net_timeout) else tr(R.string.ct_net_error), -1) }
+            if (r.code in 502..504 && attempt++ == 0) { r.close(); kotlinx.coroutines.delay(1500); continue }
+            return@withContext kotlinx.coroutines.coroutineScope { val w = launch { try { kotlinx.coroutines.awaitCancellation() } finally { call.cancel() } }
+                try { r.use { block(it) } } catch (e: java.io.IOException) { ensureActive(); throw ApiError(if (e is java.io.InterruptedIOException) tr(R.string.ct_net_timeout) else tr(R.string.ct_net_error), -1) } finally { w.cancel() } }
+        }
+        error("unreachable")
+    }
     const val PROJECT = "gen-lang-client-0549025293"
     const val DB = "ai-studio-5cc65c6b-3f0a-4cc6-9e69-168419d8912f"
     var auth: FirebaseAuth? = null
@@ -50,13 +72,13 @@ object Backend {
     suspend fun signIn(e: String, p: String) { auth!!.signInWithEmailAndPassword(e, p).await() }
     suspend fun signUp(e: String, p: String) { auth!!.createUserWithEmailAndPassword(e, p).await() }
     suspend fun reset(e: String) { auth!!.sendPasswordResetEmail(e).await() }
-    private suspend fun token() = auth?.currentUser?.getIdToken(false)?.await()?.token
+    private suspend fun token() = kotlinx.coroutines.withTimeoutOrNull(15_000) { auth?.currentUser?.getIdToken(false)?.await()?.token }
 
     private suspend fun raw(url: String, body: JSONObject?, method: String? = null): String = withContext(Dispatchers.IO) {
         val b = Request.Builder().url(url)
         token()?.let { b.header("Authorization", "Bearer $it") }
         if (body != null) b.method(method ?: "POST", body.toString().toRequestBody("application/json".toMediaType()))
-        http.newCall(b.build()).execute().use { r ->
+        exec(b.build(), CALL_CAP_S) { r ->
             val t = brand(r.body?.string().orEmpty())
             if (!r.isSuccessful) {
                 val m = runCatching { JSONObject(t).optString("error") }.getOrNull()?.takeIf { it.isNotBlank() }
@@ -185,7 +207,7 @@ object Backend {
         val b = Request.Builder().url(BuildConfig.API_BASE + path).header("Accept", "text/event-stream")
         token()?.let { b.header("Authorization", "Bearer $it") }
         b.post(body.toString().toRequestBody("application/json".toMediaType()))
-        http.newCall(b.build()).execute().use { r ->
+        exec(b.build(), SSE_CAP_S) { r ->
             if (!r.isSuccessful) { val t = r.body?.string().orEmpty(); throw ApiError(runCatching { JSONObject(t).optString("error") }.getOrNull()?.ifBlank { null } ?: if (r.code == 402) tr(R.string.s_65c0c18e) else tr(R.string.s_a6cc0bd9, r.code), r.code) }
             val src = r.body!!.source()
             while (!src.exhausted()) { val line = src.readUtf8Line() ?: break

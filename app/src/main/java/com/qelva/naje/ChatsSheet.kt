@@ -6,6 +6,7 @@ import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.*
@@ -43,7 +44,7 @@ val NajeChatsIcon: ImageVector by lazy {
 private data class ChatItem(val id: String, val title: String, val at: Long, val type: String)
 
 /** Chats panel: new chat on top, search, type filter (defaults to the current chat type), grouped by date, swipe a row to act on it. */
-@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class, ExperimentalFoundationApi::class)
 @Composable fun ChatsSheet(preview: Boolean, currentType: String, onNew: () -> Unit, onOpen: (String, String) -> Unit, dismiss: () -> Unit) {
     val ctx = LocalContext.current
     var list by remember { mutableStateOf<List<ChatItem>?>(if (preview) { val n = System.currentTimeMillis(); listOf(ChatItem("s1", tr(R.string.s_288b042f), n - 3_600_000, "text"), ChatItem("s4", "شعار مقهى بلون ترابي", n - 5_000_000, "image"),
@@ -60,37 +61,59 @@ private data class ChatItem(val id: String, val title: String, val at: Long, val
     ModalBottomSheet(dismiss, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true), containerColor = MaterialTheme.colorScheme.background, dragHandle = { BottomSheetDefaults.DragHandle(color = Line) }) {
         Column(Modifier.fillMaxHeight(.92f).padding(horizontal = 16.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(if (Lang.en) "Chats" else "المحادثات", Modifier.weight(1f), color = Ink, fontWeight = FontWeight.SemiBold, fontSize = 20.sp)
-                Button({ onNew(); dismiss() }, shape = RoundedCornerShape(12.dp), colors = ButtonDefaults.buttonColors(Ink, MaterialTheme.colorScheme.background), contentPadding = PaddingValues(horizontal = 14.dp)) {
-                    Icon(Icons.Outlined.Add, null, Modifier.size(16.dp)); Spacer(Modifier.width(6.dp)); Text(tr(R.string.s_592932e2), fontSize = 13.sp) } }
-            OutlinedTextField(q, { q = it }, Modifier.fillMaxWidth().padding(top = 12.dp), placeholder = { Text(if (Lang.en) "Search chats" else "ابحث في المحادثات", fontSize = 14.sp) }, leadingIcon = { Icon(Icons.Outlined.Search, null, Modifier.size(18.dp)) }, singleLine = true, shape = RoundedCornerShape(14.dp))
-            Row(Modifier.padding(top = 10.dp).horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                (listOf<Pair<String?, String>>(null to (if (Lang.en) "All" else "الكل")) + CHAT_TYPES.map { it.id to it.label }).forEach { (id, l) -> OptChip(filter == id, l) { filter = id } } }
+                Text(if (Lang.en) "Chats" else "المحادثات", Modifier.weight(1f).padding(start = 4.dp), color = Ink, fontWeight = FontWeight.Medium, fontSize = 18.sp)
+                TextButton({ onNew(); dismiss() }, contentPadding = PaddingValues(horizontal = 10.dp)) {
+                    Icon(Icons.Outlined.Add, null, Modifier.size(16.dp), tint = Muted); Spacer(Modifier.width(4.dp)); Text(tr(R.string.s_592932e2), fontSize = 13.sp, color = Muted) } }
+            androidx.compose.foundation.text.BasicTextField(q, { q = it }, Modifier.fillMaxWidth().padding(top = 10.dp), singleLine = true, textStyle = androidx.compose.ui.text.TextStyle(color = Ink, fontSize = 14.sp), cursorBrush = SolidColor(Ink)) { inner ->
+                Row(Modifier.clip(RoundedCornerShape(12.dp)).background(Raised.copy(alpha = .55f)).heightIn(min = 44.dp).padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Icon(Icons.Outlined.Search, null, Modifier.size(16.dp), tint = Muted.copy(alpha = .7f)); Spacer(Modifier.width(8.dp))
+                    Box(Modifier.weight(1f)) { if (q.isEmpty()) Text(if (Lang.en) "Search" else "ابحث", color = Muted.copy(alpha = .7f), fontSize = 14.sp); inner() } } }
+            Row(Modifier.padding(top = 6.dp).horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(2.dp)) {
+                (listOf<Pair<String?, String>>(null to (if (Lang.en) "All" else "الكل")) + CHAT_TYPES.map { it.id to it.label }).forEach { (id, l) -> val on = filter == id
+                    Column(Modifier.minimumInteractiveComponentSize().clip(RoundedCornerShape(10.dp)).clickable { filter = id }.padding(horizontal = 10.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
+                        Text(l, color = if (on) Ink else Muted.copy(alpha = .75f), fontSize = 13.sp, fontWeight = if (on) FontWeight.Medium else null)
+                        Box(Modifier.padding(top = 3.dp).size(3.dp).clip(RoundedCornerShape(2.dp)).background(if (on) Ink else Color.Transparent)) } } }
             val shown = list?.filter { (filter == null || it.type == filter) && (q.isBlank() || it.title.contains(q, true)) }
             when {
-                shown == null -> Box(Modifier.fillMaxWidth().weight(1f), contentAlignment = Alignment.Center) { NajeThinking() }
-                shown.isEmpty() -> Box(Modifier.fillMaxWidth().weight(1f), contentAlignment = Alignment.Center) { Text(tr(R.string.s_71d8c626), color = Muted) }
+                shown == null -> Column(Modifier.fillMaxWidth().weight(1f).padding(top = 12.dp)) { repeat(7) { SkeletonRow() } }
+                shown.isEmpty() -> Column(Modifier.fillMaxWidth().weight(1f), verticalArrangement = Arrangement.Center, horizontalAlignment = Alignment.CenterHorizontally) {
+                    Vignette(if (q.isNotBlank()) Icons.Outlined.Search else NajeChatsIcon); Spacer(Modifier.height(14.dp))
+                    Text(if (q.isNotBlank()) (if (Lang.en) "Nothing matches “$q”" else "ما لقينا شي بـ «$q»") else (if (Lang.en) "No chats yet" else "لسا ما في محادثات"), color = Ink, fontWeight = FontWeight.Medium)
+                    Text(if (Lang.en) "Start a new one — Naje is ready." else "ابدأ محادثة جديدة، ناجي جاهز.", color = Muted, fontSize = 13.sp, modifier = Modifier.padding(top = 4.dp)) }
                 else -> { val day = 86_400_000L; val now = System.currentTimeMillis(); val today0 = now - (now % day)
-                    fun grp(c: ChatItem) = when { c.id in pinned -> if (Lang.en) "Pinned" else "مثبّتة"; c.at >= today0 -> if (Lang.en) "Today" else "اليوم"; c.at >= today0 - day -> if (Lang.en) "Yesterday" else "أمس"; c.at >= today0 - 7 * day -> if (Lang.en) "Last 7 days" else "آخر 7 أيام"; else -> if (Lang.en) "Older" else "أقدم" }
+                    fun grp(c: ChatItem) = when { c.id in pinned -> if (Lang.en) "Pinned" else "مثبّتة"; c.at >= today0 -> if (Lang.en) "Today" else "اليوم"; c.at >= today0 - day -> if (Lang.en) "Yesterday" else "أمس"; else -> if (Lang.en) "Earlier" else "سابقاً" }
                     val groups = shown.groupBy(::grp)
-                    LazyColumn(Modifier.weight(1f).padding(top = 6.dp)) {
+                    var refreshing by remember { mutableStateOf(false) }; LaunchedEffect(list) { refreshing = false }
+                    androidx.compose.material3.pulltorefresh.PullToRefreshBox(refreshing, { refreshing = true; refresh++ }, Modifier.weight(1f)) {
+                    LazyColumn(Modifier.fillMaxSize().padding(top = 6.dp)) {
                         groups.forEach { (g, items) ->
-                            item(key = "h_$g") { Text(g, Modifier.padding(top = 14.dp, bottom = 4.dp, start = 4.dp), color = Muted, fontSize = 12.sp, fontWeight = FontWeight.Medium) }
-                            items(items, key = { it.id }) { c -> SwipeRow(c, c.id in pinned, onAct = { if (!c.id.startsWith("android-")) menu = c }) { if (!preview) { onOpen(c.id, c.type); dismiss() } } } } } } }
+                            item(key = "h_$g") { Text(g, Modifier.padding(top = 22.dp, bottom = 2.dp, start = 10.dp), color = Muted.copy(alpha = .6f), fontSize = 11.sp, letterSpacing = .6.sp) }
+                            itemsIndexed(items, key = { _, it -> it.id }) { idx, c -> val inA = remember { androidx.compose.animation.core.Animatable(if (preview) 1f else 0f) }
+                                LaunchedEffect(Unit) { kotlinx.coroutines.delay(minOf(idx, 8) * 28L); inA.animateTo(1f, tween(320, easing = FastOutSlowInEasing)) }
+                                Box(Modifier.animateItem().graphicsLayerCompat(inA.value, 1f).offset(y = ((1f - inA.value) * 8).dp)) { SwipeRow(c, c.id in pinned, onAct = { if (!c.id.startsWith("android-")) menu = c }) { if (!preview) { onOpen(c.id, c.type); dismiss() } } } } } } } } }
         }
     }
 }
 
 
-@OptIn(ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalMaterial3Api::class, androidx.compose.foundation.ExperimentalFoundationApi::class)
 @Composable private fun SwipeRow(c: ChatItem, pinned: Boolean, onAct: () -> Unit, onOpen: () -> Unit) {
     val st = rememberSwipeToDismissBoxState(confirmValueChange = { if (it != SwipeToDismissBoxValue.Settled) onAct(); false })
     SwipeToDismissBox(st, backgroundContent = {
-        Row(Modifier.fillMaxSize().clip(RoundedCornerShape(14.dp)).background(Raised).padding(horizontal = 18.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = if (st.dismissDirection == SwipeToDismissBoxValue.StartToEnd) Arrangement.Start else Arrangement.End) {
+        Row(Modifier.fillMaxSize().clip(RoundedCornerShape(12.dp)).background(Raised.copy(alpha = .6f)).padding(horizontal = 18.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = if (st.dismissDirection == SwipeToDismissBoxValue.StartToEnd) Arrangement.Start else Arrangement.End) {
             Icon(Icons.Outlined.PushPin, null, Modifier.size(18.dp), tint = Ink); Spacer(Modifier.width(14.dp)); Icon(Icons.Outlined.DriveFileRenameOutline, null, Modifier.size(18.dp), tint = Ink); Spacer(Modifier.width(14.dp)); Icon(Icons.Outlined.DeleteOutline, null, Modifier.size(18.dp), tint = MaterialTheme.colorScheme.error) } }) {
-        Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(MaterialTheme.colorScheme.background).clickable(onClick = onOpen).padding(horizontal = 8.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
-            Box(Modifier.size(34.dp).clip(RoundedCornerShape(10.dp)).border(0.75.dp, Line, RoundedCornerShape(10.dp)), contentAlignment = Alignment.Center) { Icon(typeIcon(c.type), null, Modifier.size(17.dp), tint = Ink) }
-            Column(Modifier.weight(1f).padding(start = 12.dp)) { Text(c.title, color = Ink, fontSize = 15.sp, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis); if (c.at > 0) Text(fmtTime(c.at), color = Muted, fontSize = 12.sp) }
-            if (pinned) Icon(Icons.Outlined.PushPin, null, Modifier.size(14.dp), tint = Muted)
-            IconButton(onAct) { Icon(Icons.Outlined.MoreHoriz, null, Modifier.size(18.dp), tint = Muted) } } }
+        Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(MaterialTheme.colorScheme.background).combinedClickable(onClick = onOpen, onLongClick = onAct).heightIn(min = 48.dp).padding(horizontal = 10.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+            Icon(typeIcon(c.type), null, Modifier.size(17.dp), tint = Muted.copy(alpha = .55f))
+            Text(c.title, Modifier.weight(1f).padding(start = 14.dp, end = 10.dp), color = Ink, fontSize = 15.sp, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+            if (pinned) Icon(Icons.Outlined.PushPin, null, Modifier.padding(end = 6.dp).size(12.dp), tint = Muted.copy(alpha = .5f))
+            if (c.at > 0) Text(fmtTime(c.at), color = Muted.copy(alpha = .55f), fontSize = 11.sp) } }
+}
+
+
+/** Shimmering placeholder in the exact shape of a chat row. */
+@Composable fun SkeletonRow() {
+    val t = rememberInfiniteTransition(label = "sk"); val a by t.animateFloat(.35f, .75f, infiniteRepeatable(tween(900, easing = LinearEasing), RepeatMode.Reverse), label = "a")
+    Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+        Box(Modifier.size(34.dp).clip(RoundedCornerShape(10.dp)).background(Raised.copy(alpha = a)))
+        Column(Modifier.weight(1f).padding(start = 12.dp)) { Box(Modifier.fillMaxWidth(.7f).height(12.dp).clip(RoundedCornerShape(6.dp)).background(Raised.copy(alpha = a))); Spacer(Modifier.height(6.dp)); Box(Modifier.fillMaxWidth(.35f).height(10.dp).clip(RoundedCornerShape(5.dp)).background(Raised.copy(alpha = a))) } }
 }

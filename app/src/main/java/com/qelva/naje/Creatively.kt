@@ -98,8 +98,12 @@ private fun CreativelyBody(preview: Boolean) {
             when { v == null -> null; v is List<*> -> if (v.isEmpty()) null else "${f.label()}:\n - " + v.joinToString("\n - "); (v as String).isBlank() -> null; else -> "${f.label()}: $v" } }.joinToString("\n\n")
         else listOfNotNull(prompt.trim().takeIf { it.isNotEmpty() }?.let { "Project Details: $it" }, logoName.trim().takeIf { it.isNotEmpty() }?.let { "Logo Name: $it" }).joinToString("\n").ifBlank { "Logo Design" }
 
+    var spendAsk by remember { mutableStateOf<Pair<String, Boolean>?>(null) }; var spendOk by remember { mutableStateOf(false) }; var pendingConcept by remember { mutableStateOf<String?>(null) }
+    fun cost(): Double = if (mode == "video_ad") (df["videoDuration"] as? String)?.let { Regex("([0-9]+(?:\\.[0-9]+)?)\\s*(?:points|نقط|نقاط)").find(it)?.groupValues?.get(1)?.toDoubleOrNull() } ?: 2.0 else when (genTier) { "lite" -> 0.5; "pro" -> 1.5; else -> 1.0 }
     fun generate(concept: String? = null) {
         val p = concept ?: buildPrompt(); if (p.isBlank()) { err = WebData.t(ctx, "creative.errorInputCompanyDetails"); return }
+        if (!preview && !spendOk) { val b = bal?.toDoubleOrNull(); SpendGuard.load(ctx); SpendGuard.ask(cost(), b)?.let { r -> pendingConcept = concept; spendAsk = r to (b != null && b < cost()); return } }
+        spendOk = false
         hap.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.LongPress)
         busy = true; err = null; result = null; videoUrl = null; designId = null; rating = 0; progress = 0
         scope.launch {
@@ -152,7 +156,7 @@ private fun CreativelyBody(preview: Boolean) {
             // ---- form panel ----
             Column(Modifier.fillMaxWidth().padding(top = 14.dp).clip(RoundedCornerShape(18.dp)).border(0.75.dp, Line, RoundedCornerShape(18.dp)).padding(14.dp)) {
                 when (mode) {
-                    "logo" -> { CLabel(Icons.Outlined.Tag, WebData.t(ctx, "creative.selectLogoType")); Seg(LOGO_FORMATS.map { it.first to WebData.t(ctx, it.second, it.first) }, logoFmt) { logoFmt = it } }
+                    "logo" -> { CLabel(Icons.Outlined.Tag, WebData.t(ctx, "creative.selectLogoType")); FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) { LOGO_FORMATS.forEach { (id, k) -> CChip(logoFmt == id, WebData.t(ctx, k, id)) { logoFmt = id } } } }
                     "identity", "brand_kit" -> { CLabel(Icons.Outlined.Tag, WebData.t(ctx, "creative.selectIdentityType"))
                         FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) { (ID_FORMATS.map { it.first to WebData.t(ctx, it.second, it.first) } + ("brand_kit" to WebData.t(ctx, "creative.welcome.card.app_brand_kit.name"))).forEach { (id, l) ->
                             val on = if (id == "brand_kit") mode == "brand_kit" else mode == "identity" && idFmt == id; CChip(on, l) { if (id == "brand_kit") { mode = "brand_kit" } else { mode = "identity"; idFmt = id }; df.clear() } } } }
@@ -195,7 +199,7 @@ private fun CreativelyBody(preview: Boolean) {
                 err?.let { Text(it, color = MaterialTheme.colorScheme.error, fontSize = 13.sp, modifier = Modifier.padding(top = 12.dp)) }
                 Box(Modifier.fillMaxWidth().padding(top = 16.dp), contentAlignment = Alignment.Center) {
                     Button({ generate() }, Modifier.height(46.dp).pressScale(), enabled = !busy, shape = RoundedCornerShape(12.dp), colors = ButtonDefaults.buttonColors(Ink, MaterialTheme.colorScheme.background), contentPadding = PaddingValues(horizontal = 22.dp)) {
-                        Icon(Icons.Outlined.AutoFixHigh, null, Modifier.size(16.dp)); Spacer(Modifier.width(8.dp)); Text(WebData.t(ctx, "creative.startInnovatingBtn", tr(R.string.s_a761ed65)), fontWeight = FontWeight.SemiBold) } }
+                        Icon(Icons.Outlined.Brush, null, Modifier.size(16.dp)); Spacer(Modifier.width(8.dp)); Text(WebData.t(ctx, "creative.startInnovatingBtn", tr(R.string.s_a761ed65)), fontWeight = FontWeight.SemiBold) } }
             }
             Spacer(Modifier.height(20.dp))
             if (busy) InkPlaceholder(if (mode == "video_ad") "video" else "image", if (mode == "video_ad") 16f / 9f else 1f, if (progress > 0) "$progress%" else tr(R.string.s_3c7255bc))
@@ -221,6 +225,7 @@ private fun CreativelyBody(preview: Boolean) {
         }
     }
     if (paywall) PaywallSheet { paywall = false }
+    spendAsk?.let { (r, short) -> SpendConfirm(r, short, { spendAsk = null; spendOk = true; generate(pendingConcept) }, { spendAsk = null; paywall = true }) { spendAsk = null } }
 }
 
 @Composable private fun Seg(items: List<Pair<String, String>>, sel: String, on: (String) -> Unit) =

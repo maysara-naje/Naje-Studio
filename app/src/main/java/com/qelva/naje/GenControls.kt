@@ -61,7 +61,7 @@ object GenPricing {
 data class GenModel(val id: String, val name: String, val desc: String, val badges: List<String>, val icon: ImageVector)
 val IMAGE_GEN_MODELS get() = listOf(
     GenModel("lite", "Naje Imagine Lite", L("خفيف وفائق السرعة للمسودات والأفكار السريعة.", "Light and ultra-fast for drafts and quick ideas."), listOf(GenPricing.fmt(GenPricing.imageBase("lite")), L("1K فقط", "1K only")), Icons.Outlined.Bolt),
-    GenModel("spectra", "Naje Imagine", L("توازن مثالي بين الدقة العالية وتفاصيل الألوان.", "The ideal balance of high fidelity and rich colour."), listOf(GenPricing.fmt(GenPricing.imageBase("spectra")) + L(" (افتراضي)", " (default)"), "1K & 2K"), Icons.Outlined.AutoAwesome),
+    GenModel("spectra", "Naje Imagine", L("توازن مثالي بين الدقة العالية وتفاصيل الألوان.", "The ideal balance of high fidelity and rich colour."), listOf(GenPricing.fmt(GenPricing.imageBase("spectra")) + L(" (افتراضي)", " (default)"), "1K & 2K"), Icons.Outlined.Diamond),
     GenModel("nova", "Naje Imagine Pro", L("أقصى واقعية سينمائية ودقة متناهية بالتفاصيل.", "Peak cinematic realism and exquisite detail."), listOf(GenPricing.fmt(GenPricing.imageBase("nova")) + L(" (احترافي)", " (pro)"), "1K · 2K · 4K"), Icons.Outlined.Diamond))
 val VIDEO_GEN_MODELS get() = listOf(
     GenModel("veo", "Naje Video Lite", L("توليد فوري وانسيابي للمشاهد السريعة والحركات اليومية بجودة 720p HD.", "Instant, fluid generation for quick scenes and everyday motion in 720p HD."), listOf("720p", L("4–8 ث", "4–8 s")), Icons.Outlined.PlayCircleOutline),
@@ -84,24 +84,31 @@ fun durLabel(s: String) = if (Lang.en) "$s s" else "$s " + (if ((s.toIntOrNull()
 
 /** Composer chips (site order): image = model · quality · aspect ; video = model · quality · duration · aspect */
 fun genChips(type: String, st: GenSettings): List<Pair<String, String>> = when (type) {
-    "image" -> listOf("model" to IMAGE_GEN_MODELS.first { it.id == st.imageModel }.name, "quality" to (if (st.imageModel == "lite") "1K" else if (st.imageQuality == "ultra" && st.imageModel == "nova") "4K" else if (st.imageQuality != "standard") "2K" else "1K"), "aspect" to st.aspect)
+    "image" -> listOf("aspect" to st.aspect, "model" to IMAGE_GEN_MODELS.first { it.id == st.imageModel }.name, "quality" to (if (st.imageModel == "lite") "1K" else if (st.imageQuality == "ultra" && st.imageModel == "nova") "4K" else if (st.imageQuality != "standard") "2K" else "1K"))
     "video" -> listOf("model" to VIDEO_GEN_MODELS.first { it.id == st.videoModel }.name, "quality" to st.videoRes, "duration" to (if (Lang.en) "${st.videoDur}s" else "${st.videoDur}ث"), "aspect" to st.videoAspect)
     else -> emptyList() }
 
-@OptIn(ExperimentalMaterial3Api::class)
-@Composable fun GenPopover(kind: String, type: String, st: GenSettings, dismiss: () -> Unit) = ModalBottomSheet(dismiss, containerColor = Bar, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
+/** Anchored above the composer, like the site: a floating card that grows up from the chip row. */
+private class AboveAnchor(val gap: Int) : androidx.compose.ui.window.PopupPositionProvider {
+    override fun calculatePosition(anchorBounds: androidx.compose.ui.unit.IntRect, windowSize: androidx.compose.ui.unit.IntSize, layoutDirection: androidx.compose.ui.unit.LayoutDirection, popupContentSize: androidx.compose.ui.unit.IntSize) =
+        androidx.compose.ui.unit.IntOffset(anchorBounds.left + (anchorBounds.width - popupContentSize.width) / 2, (anchorBounds.top - popupContentSize.height - gap).coerceAtLeast(0)) }
+
+@Composable fun GenPopover(kind: String, type: String, st: GenSettings, dismiss: () -> Unit) = androidx.compose.ui.window.Popup(popupPositionProvider = AboveAnchor(with(androidx.compose.ui.platform.LocalDensity.current) { 8.dp.roundToPx() }), onDismissRequest = dismiss, properties = androidx.compose.ui.window.PopupProperties(focusable = true)) {
     val img = type == "image"
     fun done() = dismiss()
-    Column(Modifier.padding(horizontal = 20.dp).padding(bottom = 28.dp).verticalScroll(rememberScrollState()).animateContentSize()) {
+    val wide = kind == "model" || (kind == "quality" && img)
+    val shown = remember { androidx.compose.animation.core.Animatable(0f) }; LaunchedEffect(Unit) { shown.animateTo(1f, androidx.compose.animation.core.spring(dampingRatio = .85f, stiffness = 600f)) }
+    Surface(Modifier.then(if (wide) Modifier.fillMaxWidth(.94f) else Modifier.width(260.dp)).heightIn(max = 460.dp).graphicsLayerCompat(shown.value, .96f + .04f * shown.value), shape = RoundedCornerShape(22.dp), color = MaterialTheme.colorScheme.background, border = BorderStroke(0.75.dp, Line), shadowElevation = 10.dp) {
+    Column(Modifier.padding(horizontal = 12.dp).padding(top = 14.dp, bottom = 10.dp).verticalScroll(rememberScrollState()).animateContentSize()) {
         val (title, sub, icon) = when (kind) {
             "model" -> Triple(if (img) L("اختر نموذج توليد الصور", "Choose an image model") else L("اختر نموذج توليد الفيديو", "Choose a video model"), if (img) "Naje Imagine Studio" else "Naje Video Studio", if (img) Icons.Outlined.Image else Icons.Outlined.Movie)
             "quality" -> Triple(if (img) L("جودة ودقة الصورة", "Image quality & resolution") else L("اختر الجودة", "Choose quality"), if (img) IMAGE_GEN_MODELS.first { it.id == st.imageModel }.name else VIDEO_GEN_MODELS.first { it.id == st.videoModel }.name.removePrefix("Naje Video "), Icons.Outlined.Tune)
             "duration" -> Triple(L("اختر المدة", "Choose duration"), VIDEO_GEN_MODELS.first { it.id == st.videoModel }.name.removePrefix("Naje Video "), Icons.Outlined.Timer)
             else -> Triple(L("الأبعاد", "Aspect ratio"), if (img) "Naje Imagine" else "Naje Video", Icons.Outlined.AspectRatio) }
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Box(Modifier.size(36.dp).background(Raised, RoundedCornerShape(10.dp)), contentAlignment = Alignment.Center) { Icon(icon, null, Modifier.size(18.dp), tint = Ink) }
-            Spacer(Modifier.width(12.dp)); Column(Modifier.weight(1f)) { Text(title, color = Ink, fontWeight = FontWeight.SemiBold, fontSize = 16.sp); Text(sub, color = Muted, fontSize = 12.sp) } }
-        Spacer(Modifier.height(14.dp))
+        Row(Modifier.padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+            if (wide) { Icon(icon, null, Modifier.size(18.dp), tint = Ink); Spacer(Modifier.width(8.dp)) }
+            Text(title, Modifier.weight(1f), color = Ink, fontWeight = FontWeight.SemiBold, fontSize = 15.sp); Text(sub, color = Muted, fontSize = 12.sp) }
+        HorizontalDivider(Modifier.padding(top = 12.dp, bottom = 6.dp), color = Line, thickness = 0.75.dp)
         when (kind) {
             "model" -> (if (img) IMAGE_GEN_MODELS else VIDEO_GEN_MODELS).forEach { m -> val on = m.id == (if (img) st.imageModel else st.videoModel)
                 GenRow(on, m.icon, m.name, m.desc, m.badges) { if (img) { st.imageModel = m.id; if (m.id == "lite") st.imageQuality = "standard" } else { st.videoModel = m.id; normalizeVideo(st) }; done() } }
@@ -123,35 +130,38 @@ fun genChips(type: String, st: GenSettings): List<Pair<String, String>> = when (
         }
     }
 }
+}
 
+@OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
 @Composable private fun GenRow(on: Boolean, icon: ImageVector?, name: String, desc: String, badges: List<String>, tag: String? = null, enabled: Boolean = true, lockTier: Int? = null, pick: () -> Unit) =
-    Surface(onClick = pick, enabled = enabled, shape = RoundedCornerShape(16.dp), color = if (on) Raised else Bar, border = BorderStroke(if (on) 1.5.dp else 1.dp, if (on) Ink else Line),
-        modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp).pressScale()) {
-        Row(Modifier.padding(14.dp).then(if (enabled) Modifier else Modifier.background(Bar.copy(alpha = 0f))), verticalAlignment = Alignment.Top) {
-            Box(Modifier.size(38.dp).background(if (on) Ink else Raised, RoundedCornerShape(10.dp)), contentAlignment = Alignment.Center) {
-                if (icon != null) Icon(icon, null, Modifier.size(20.dp), tint = if (on) MaterialTheme.colorScheme.surface else Ink)
-                else Text(tag.orEmpty(), color = if (on) MaterialTheme.colorScheme.surface else Ink, fontWeight = FontWeight.Bold, fontSize = 13.sp) }
+    Surface(onClick = pick, enabled = enabled, shape = RoundedCornerShape(16.dp), color = if (on) Raised else MaterialTheme.colorScheme.background, border = if (on) BorderStroke(1.25.dp, Ink) else null,
+        modifier = Modifier.fillMaxWidth().padding(vertical = 3.dp).pressScale()) {
+        Row(Modifier.padding(horizontal = 12.dp, vertical = 12.dp), verticalAlignment = Alignment.Top) {
+            Box(Modifier.size(40.dp).background(if (on) MaterialTheme.colorScheme.background else Raised, RoundedCornerShape(12.dp)).border(0.75.dp, if (on) Line else Raised, RoundedCornerShape(12.dp)), contentAlignment = Alignment.Center) {
+                if (icon != null) Icon(icon, null, Modifier.size(19.dp), tint = Ink) else Text(tag.orEmpty(), color = Ink, fontWeight = FontWeight.Bold, fontSize = 13.sp) }
             Spacer(Modifier.width(12.dp))
             Column(Modifier.weight(1f)) {
-                Text(name, color = if (enabled) Ink else Muted, fontWeight = FontWeight.SemiBold, fontSize = 15.sp)
-                Text(desc, color = Muted, fontSize = 12.sp, lineHeight = 18.sp, modifier = Modifier.padding(top = 2.dp))
-                Row(Modifier.padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) { badges.forEach { b ->
-                    Text(b, fontSize = 10.sp, fontFamily = FontFamily.Monospace, color = Ink, modifier = Modifier.clip(RoundedCornerShape(6.dp)).background(if (on) Bar else Raised).padding(horizontal = 6.dp, vertical = 2.dp)) } }
+                androidx.compose.foundation.layout.FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Text(name, color = if (enabled) Ink else Muted, fontWeight = FontWeight.Bold, fontSize = 15.sp)
+                    badges.forEachIndexed { i, b -> val pts = i == badges.lastIndex && badges.size > 1
+                        Text(b, fontSize = 10.sp, fontFamily = if (pts) null else FontFamily.Monospace, color = if (pts && on) MaterialTheme.colorScheme.background else Ink,
+                            modifier = Modifier.align(Alignment.CenterVertically).clip(RoundedCornerShape(7.dp)).background(if (pts) (if (on) Ink else Raised) else MaterialTheme.colorScheme.background).border(0.75.dp, if (pts) androidx.compose.ui.graphics.Color.Transparent else Line, RoundedCornerShape(7.dp)).padding(horizontal = 7.dp, vertical = 2.dp)) } }
+                Text(desc, color = Muted, fontSize = 12.sp, lineHeight = 18.sp, modifier = Modifier.padding(top = 4.dp))
             }
             lockTier?.let { LockTag(it) }
-            if (on) Box(Modifier.size(22.dp).background(Ink, CircleShape), contentAlignment = Alignment.Center) { Icon(Icons.Outlined.Check, null, Modifier.size(14.dp), tint = MaterialTheme.colorScheme.surface) }
+            if (on) { Spacer(Modifier.width(8.dp)); Box(Modifier.size(22.dp).background(Ink, CircleShape), contentAlignment = Alignment.Center) { Icon(Icons.Outlined.Check, null, Modifier.size(14.dp), tint = MaterialTheme.colorScheme.background) } }
         }
     }
 
 @Composable private fun PillRow(on: Boolean, label: String, lockTier: Int? = null, pick: () -> Unit) =
-    Row(Modifier.fillMaxWidth().padding(vertical = 3.dp).clip(RoundedCornerShape(12.dp)).background(if (on) Ink else Bar).clickable(onClick = pick).heightIn(min = 48.dp).padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
-        if (on) Icon(Icons.Outlined.Check, null, Modifier.size(16.dp), tint = MaterialTheme.colorScheme.surface) else Spacer(Modifier.size(16.dp))
-        Spacer(Modifier.width(12.dp)); Text(label, color = if (on) MaterialTheme.colorScheme.surface else Ink, fontWeight = if (on) FontWeight.SemiBold else FontWeight.Normal, fontSize = 15.sp)
+    Row(Modifier.fillMaxWidth().padding(vertical = 2.dp).clip(RoundedCornerShape(14.dp)).background(if (on) Ink else MaterialTheme.colorScheme.background).clickable(onClick = pick).heightIn(min = 46.dp).padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
+        Text(label, Modifier.weight(1f), color = if (on) MaterialTheme.colorScheme.background else Ink, fontWeight = if (on) FontWeight.SemiBold else FontWeight.Normal, fontSize = 15.sp)
         lockTier?.let { LockTag(it) }
+        if (on) Icon(Icons.Outlined.Check, null, Modifier.size(18.dp), tint = MaterialTheme.colorScheme.background)
     }
 
 /** Small lock + "upgrade to <plan>" pill shown on options above the user's plan; tapping the row opens the plans sheet. */
-@Composable private fun RowScope.LockTag(tier: Int) { Spacer(Modifier.weight(1f).widthIn(min = 8.dp))
+@Composable private fun RowScope.LockTag(tier: Int) { Spacer(Modifier.width(8.dp))
     Row(Modifier.clip(RoundedCornerShape(8.dp)).border(1.dp, Line, RoundedCornerShape(8.dp)).padding(horizontal = 7.dp, vertical = 3.dp), verticalAlignment = Alignment.CenterVertically) {
         Icon(Icons.Outlined.Lock, null, Modifier.size(11.dp), tint = Muted); Spacer(Modifier.width(4.dp))
         Text(L("ترقية إلى ", "Upgrade to ") + TIER_NAME[tier], fontSize = 10.sp, color = Muted) } }

@@ -310,6 +310,7 @@ fun sampleChat() = listOf(
 
 fun fmtTime(ms: Long): String = SimpleDateFormat(tr(R.string.s_ac20e283), Locale.getDefault()).format(Date(ms))
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable fun HistoryScreen(preview: Boolean, open: (String, String) -> Unit) {
     val ctx = LocalContext.current
     var types by remember { mutableStateOf<Map<String, String>>(emptyMap()) }
@@ -324,10 +325,12 @@ fun fmtTime(ms: Long): String = SimpleDateFormat(tr(R.string.s_ac20e283), Locale
             list = (r.map { Triple(it.getString("_id"), it.optString("title").ifBlank { tr(R.string.s_b9dae952) } + (if (it.optString("platform") == "android") "" else tr(R.string.s_013bc80a)), it.optLong("updatedAt", it.optLong("createdAt"))) } + local).sortedByDescending { it.third } }
             .onFailure { offline = true; list = Local.chats(ctx) } }
     when {
-        list == null -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { NajeThinking() }
+        list == null -> Column(Modifier.fillMaxSize().padding(top = 8.dp)) { repeat(8) { SkeletonRow() } }
         list!!.isEmpty() -> StateMsg(Icons.Outlined.History, tr(R.string.s_71d8c626), tr(R.string.s_fb7229fa))
         else -> Column { if (offline) Text(tr(R.string.s_993f22e5), Modifier.fillMaxWidth().clickable { refresh++ }.padding(20.dp, 10.dp), color = Muted, fontSize = 12.sp)
-            LazyColumn { items(list!!.sortedByDescending { it.first in pinned }, key = { it.first }) { (id, t, at) -> ChatRow(t, if (at > 0) fmtTime(at) else "", typeIcon(types[id] ?: "text"), id in pinned, { if (!preview) open(id, types[id] ?: "text") }) { if (!id.startsWith("android-")) menu = id to t }; HorizontalDivider(color = Line, modifier = Modifier.padding(start = 58.dp)) } } }
+            var pr by remember { mutableStateOf(false) }; LaunchedEffect(list) { pr = false }
+            androidx.compose.material3.pulltorefresh.PullToRefreshBox(pr, { pr = true; refresh++ }) {
+            LazyColumn(Modifier.fillMaxSize()) { items(list!!.sortedByDescending { it.first in pinned }, key = { it.first }) { (id, t, at) -> ChatRow(t, if (at > 0) fmtTime(at) else "", typeIcon(types[id] ?: "text"), id in pinned, { if (!preview) open(id, types[id] ?: "text") }) { if (!id.startsWith("android-")) menu = id to t }; HorizontalDivider(color = Line, modifier = Modifier.padding(start = 58.dp)) } } } }
     }
 }
 
@@ -357,7 +360,7 @@ fun fmtTime(ms: Long): String = SimpleDateFormat(tr(R.string.s_ac20e283), Locale
     var bal by remember { mutableStateOf<String?>(if (preview) "240" else null) }; var err by remember { mutableStateOf(false) }
     LaunchedEffect(Unit) { if (!preview) runCatching { Backend.balance() }.onSuccess { bal = if (it % 1.0 == 0.0) it.toInt().toString() else "%.1f".format(it) }.onFailure { err = true } }
     var legalDoc by remember { mutableStateOf<String?>(null) }; legalDoc?.let { LegalReader(it) { legalDoc = null } }
-    val sc = rememberScrollState(); if (focusSettings) LaunchedEffect(sc.maxValue) { sc.scrollTo(if (PreviewFlags.sub == "pricing") (sc.maxValue - 1500).coerceAtLeast(0) else sc.maxValue) }
+    val sc = rememberScrollState(); if (focusSettings) LaunchedEffect(sc.maxValue) { sc.scrollTo(if (PreviewFlags.sub == "pricing") (sc.maxValue - 1500).coerceAtLeast(0) else if (PreviewFlags.sub.startsWith("spend:")) (sc.maxValue - (PreviewFlags.sub.removePrefix("spend:").toIntOrNull() ?: 0)).coerceAtLeast(0) else sc.maxValue) }
     Column(Modifier.fillMaxSize().verticalScroll(sc)) {
         Column(Modifier.padding(20.dp)) {
             Text(tr(R.string.s_3a5dee6a), color = Muted, style = MaterialTheme.typography.bodyMedium)

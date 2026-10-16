@@ -144,5 +144,6 @@ fun najeReaction(t: String): String? = when {
 }
 
 /** Floating jump-to-latest. */
-@Composable fun BoxScope.JumpDown(visible: Boolean, go: () -> Unit) = AnimatedVisibility(visible, Modifier.align(Alignment.BottomEnd).padding(16.dp), enter = scaleIn(spring(.6f)) + fadeIn(), exit = scaleOut() + fadeOut()) {
-    Box(Modifier.size(40.dp).pressScale(.9f).clip(CircleShape).background(Bar).border(1.dp, Line, CircleShape).clickable { go() }, contentAlignment = Alignment.Center) { Icon(Icons.Outlined.ArrowDownward, null, tint = Ink, modifier = Modifier.size(20.dp)) } }
+@Composable fun BoxScope.JumpDown(visible: Boolean, unread: Int = 0, go: () -> Unit) = AnimatedVisibility(visible, Modifier.align(Alignment.BottomEnd).padding(16.dp), enter = scaleIn(spring(.6f)) + fadeIn(), exit = scaleOut() + fadeOut()) {
+    Box { Box(Modifier.size(48.dp).pressScale(.9f).clip(CircleShape).background(Bar).border(1.dp, Line, CircleShape).clickable { go() }, contentAlignment = Alignment.Center) { Icon(Icons.Outlined.ArrowDownward, if (Lang.en) "Jump to latest" else "انزل لآخر رسالة", tint = Ink, modifier = Modifier.size(20.dp)) }
+        if (unread > 0) androidx.compose.material3.Text(if (unread > 9) "9+" else "$unread", Modifier.align(Alignment.TopEnd).clip(CircleShape).background(Ink).padding(horizontal = 6.dp, vertical = 1.dp), color = MaterialTheme.colorScheme.background, fontSize = 10.sp) } }

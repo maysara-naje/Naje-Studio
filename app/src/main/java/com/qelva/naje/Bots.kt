@@ -247,8 +247,8 @@ private fun previewTasks(): List<JSONObject> { val now = System.currentTimeMilli
         text = { Text(b("يُحذف البوت ومهامه، ويُطفأ كمبيوتره ويُمسح.", "The bot and its tasks are deleted, and its computer is shut down and wiped.")) })
 }
 
-@Composable private fun Empty(icon: androidx.compose.ui.graphics.vector.ImageVector, t: String) = Column(Modifier.fillMaxWidth().padding(top = 40.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-    Icon(icon, null, tint = Muted, modifier = Modifier.size(30.dp)); Text(t, color = Muted, fontSize = 14.sp, modifier = Modifier.padding(top = 10.dp)) }
+@Composable private fun Empty(icon: androidx.compose.ui.graphics.vector.ImageVector, t: String) = Column(Modifier.fillMaxWidth().padding(top = 40.dp, start = 28.dp), horizontalAlignment = Alignment.Start) {
+    Vignette(icon); Text(t, color = Ink, fontSize = 15.sp, modifier = Modifier.padding(top = 14.dp)) }
 
 @Composable private fun ComputerTab(preview: Boolean, bot: Bot, onLive: () -> Unit) {
     val ctx = LocalContext.current

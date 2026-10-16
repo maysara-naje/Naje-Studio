@@ -288,10 +288,11 @@ fun StoreStudio(preview: Boolean) {
 
 @Composable
 fun StateMsg(icon: ImageVector, title: String, sub: String, action: (@Composable () -> Unit)? = null) =
-    Column(Modifier.fillMaxSize().padding(32.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
-        Icon(icon, null, tint = Muted, modifier = Modifier.size(32.dp)); Spacer(Modifier.height(14.dp))
-        Text(title, color = Ink, style = MaterialTheme.typography.titleMedium)
-        Text(sub, color = Muted, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.padding(top = 6.dp), textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+    Column(Modifier.fillMaxSize().padding(horizontal = 36.dp, vertical = 32.dp), horizontalAlignment = Alignment.Start, verticalArrangement = Arrangement.Center) {
+        Vignette(icon); Spacer(Modifier.height(18.dp))
+        Text(title, color = Ink, style = MaterialTheme.typography.headlineSmall, fontWeight = androidx.compose.ui.text.font.FontWeight.Bold)
+        Box(Modifier.padding(top = 6.dp).width(28.dp).height(2.dp).background(Ink))
+        Text(sub, color = Muted, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.padding(top = 10.dp).fillMaxWidth(.82f))
         action?.let { Spacer(Modifier.height(16.dp)); it() }
     }
 

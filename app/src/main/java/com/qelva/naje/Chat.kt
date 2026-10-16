@@ -393,7 +393,8 @@ fun MessageView(m: Msg, busy: Boolean, onQuick: (String) -> Unit, onApprove: () 
     Column(Modifier.fillMaxWidth().semantics { contentDescription = tr(R.string.s_766df3f4) }) {
         if (m.kind == "error") Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(MaterialTheme.colorScheme.errorContainer.copy(alpha = .35f)).padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
             Icon(Icons.Outlined.ErrorOutline, null, tint = MaterialTheme.colorScheme.error, modifier = Modifier.size(18.dp)); Spacer(Modifier.width(8.dp))
-            Text(m.text, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f)) }
+            Text(m.text, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
+            if (onRegenerate != null && !busy) TextButton(onRegenerate) { Text(tr(R.string.ct_retry_btn)) } }
         else { if (m.thought.isNotBlank()) ThoughtBlock(m.thought)
             val ui = parseUi(m.text); if (ui.first.isNotBlank()) RichText(ui.first); ui.second?.let { UiPreview(it) } }
         if (m.quick.isNotEmpty()) Row(Modifier.padding(top = 10.dp).horizontalScroll(rememberScrollState())) {
@@ -610,7 +611,7 @@ fun parseUi(content: String): Pair<String, String?> {
 /** web Chat.tsx thought toggle */
 @Composable fun ThoughtBlock(t: String) { var open by remember { mutableStateOf(false) }
     Column(Modifier.padding(bottom = 8.dp)) {
-        Row(Modifier.clip(RoundedCornerShape(10.dp)).clickable { open = !open }.heightIn(min = 36.dp).padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+        Row(Modifier.clip(RoundedCornerShape(10.dp)).clickable { open = !open }.heightIn(min = 48.dp).padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically) {
             Icon(Icons.Outlined.Psychology, null, Modifier.size(16.dp), tint = Muted); Spacer(Modifier.width(6.dp)); Text(if (open) tr(R.string.s_890a275c) else tr(R.string.s_8405b825), color = Muted, fontSize = 13.sp)
             Icon(if (open) Icons.Outlined.ExpandLess else Icons.Outlined.ExpandMore, null, Modifier.size(16.dp), tint = Muted) }
         AnimatedVisibility(open) { Text(t, color = Muted, fontSize = 13.sp, lineHeight = 20.sp, modifier = Modifier.padding(start = 12.dp, top = 4.dp).border(width = 0.dp, color = Line).padding(start = 8.dp)) } } }

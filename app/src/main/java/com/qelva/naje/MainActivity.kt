@@ -105,7 +105,7 @@ fun NajeRoot(preview: Boolean, args: StartArgs) {
 
 @Composable
 fun App(preview: Boolean, a: StartArgs, theme: String, setTheme: (String) -> Unit) {
-    PreviewFlags.screen = a.screen
+    PreviewFlags.screen = a.screen; PreviewFlags.sub = a.draft
     var signedIn by remember { mutableStateOf(preview || Backend.auth?.currentUser != null) }
     if (!signedIn || a.screen == "login" || a.screen == "login-email") { LoginScreen(still = preview, startEmail = a.screen == "login-email", stillT = a.draft.toFloatOrNull() ?: 3.4f) { signedIn = true }; return }
     ConsentGate(preview) { AppMain(preview, a, theme, setTheme) { signedIn = false } }
@@ -381,7 +381,7 @@ fun fmtTime(ms: Long): String = SimpleDateFormat(tr(R.string.s_ac20e283), Locale
 }
 
 val LocalOpenChat = staticCompositionLocalOf<(String, String) -> Unit> { { _, _ -> } }
-object PreviewFlags { var screen: String? = null }
+object PreviewFlags { var screen: String? = null; var sub = ""; val cvTab get() = when (sub) { "coach" -> 1; "paper" -> 2; else -> 0 } }
 
 @Composable fun OnboardingGate(content: @Composable () -> Unit) {
     val ctx = LocalContext.current; val p = remember { ctx.getSharedPreferences("naje", 0) }

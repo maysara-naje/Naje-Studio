@@ -91,6 +91,17 @@ object Backend {
     suspend fun createMission(title: String, credits: Int, chatId: String) =
         call("/api/missions", JSONObject().put("title", title).put("estimatedCredits", credits).put("chatId", chatId))
     suspend fun transition(id: String, event: String) = call("/api/missions/$id/transition", JSONObject().put("event", event))
+    /** Port of web lib/askNaje.ts: POST /api/generate {type:"text"}; accepts SSE or JSON. */
+    suspend fun askNaje(prompt: String, model: String = "core", history: JSONArray = JSONArray()): String {
+        val raw = raw(BuildConfig.API_BASE + "/api/generate", JSONObject().put("type", "text").put("prompt", prompt).put("history", history).put("model", model))
+        if (raw.contains("data:")) { var acc = ""
+            raw.lineSequence().map { it.trim() }.filter { it.startsWith("data:") }.map { it.removePrefix("data:").trim() }.filter { it.isNotEmpty() && it != "[DONE]" }.forEach { p ->
+                val j = runCatching { JSONObject(p) }.getOrNull()
+                if (j == null) acc += p else { if (j.optString("error").isNotBlank()) throw ApiError(j.optString("error"))
+                    acc = when { j.has("replaceContent") -> j.optString("replaceContent"); j.has("text") -> acc + j.optString("text"); j.has("content") -> acc + j.optString("content"); else -> acc } } }
+            return acc.trim() }
+        return runCatching { val j = JSONObject(raw); listOf("text", "content", "reply", "output").firstNotNullOfOrNull { k -> j.optString(k).takeIf { it.isNotBlank() } } ?: raw }.getOrDefault(raw)
+    }
     suspend fun creatively(body: JSONObject) = call("/api/creatively/generate", body)
     suspend fun videoStatus(op: String) = call("/api/creatively/video-status", JSONObject().put("operationName", op))
     fun videoDownloadUrl(op: String) = BuildConfig.API_BASE + "/api/creatively/video-download?operationName=" + java.net.URLEncoder.encode(op, "UTF-8")

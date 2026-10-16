@@ -25,4 +25,5 @@
   <string name="pj_create">Create project</string>
   <string name="pj_export">Export ZIP</string>
   <string name="pj_del_body">The chats and messages inside this project will be deleted. This cannot be undone.</string>
+    <string name="cv_build">Build</string>
 </resources>

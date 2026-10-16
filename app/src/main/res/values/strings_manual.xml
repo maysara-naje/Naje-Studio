@@ -25,4 +25,5 @@
   <string name="pj_create">إنشاء المشروع</string>
   <string name="pj_export">تصدير ZIP</string>
   <string name="pj_del_body">رح تنحذف المحادثات والرسائل اللي جوّا المشروع. ما في تراجع.</string>
+    <string name="cv_build">البناء</string>
 </resources>

@@ -151,4 +151,7 @@
     <string name="id_harmonise">تنسيق الدرجات من اللون الأساسي</string>
     <string name="id_lock">قفل الهوية</string>
     <string name="id_new">مشروع جديد</string>
+    <string name="ap_platform">المنصة</string>
+    <string name="ap_language">لغة الإعلان</string>
+    <string name="ap_dialect">اللهجة</string>
 </resources>

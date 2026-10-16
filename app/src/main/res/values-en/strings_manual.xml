@@ -151,4 +151,7 @@
     <string name="id_harmonise">Harmonise from primary</string>
     <string name="id_lock">Brand lock</string>
     <string name="id_new">New project</string>
+    <string name="ap_platform">Platform</string>
+    <string name="ap_language">Ad language</string>
+    <string name="ap_dialect">Dialect</string>
 </resources>

@@ -31,7 +31,7 @@ private val GROUPS = listOf(
     Grp("voiceCast", "VOICE_CASTS", "adui.voiceMusic", "adui.voice."), Grp("musicEnergy", "MUSIC_ENERGY", "adui.voiceMusic", "adui.music."),
     Grp("cta", "CTA_MODES", "adui.cta", "adui.cta."))
 
-class AdPro { val cards = mutableStateListOf<JSONObject>(); val pick: SnapshotStateMap<String, String> = mutableStateMapOf(); var aspect by mutableStateOf("16:9"); var resolution by mutableStateOf("720p") }
+class AdPro { val cards = mutableStateListOf<JSONObject>(); val pick: SnapshotStateMap<String, String> = mutableStateMapOf(); var aspect by mutableStateOf("16:9"); var resolution by mutableStateOf("720p"); val dna: SnapshotStateMap<String, String> = mutableStateMapOf() }
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable fun AdProControls(st: AdPro, startOpen: Boolean = false, sampleScenes: Boolean = false) {
@@ -55,13 +55,14 @@ class AdPro { val cards = mutableStateListOf<JSONObject>(); val pick: SnapshotSt
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) { for (i in 0 until arr.length()) { val o = arr.getJSONObject(i); val id = o.optString("id")
                     FilterChip(st.pick[g.key] == id, { if (st.pick[g.key] == id) st.pick.remove(g.key) else st.pick[g.key] = id }, { Text(WebData.t(ctx, g.label + id, o.optString("label"))) }) } } }
             SceneBoard(st, data)
+            DnaBar(st)
         }
     }
 }
 
 /** The web's composeOmniAdPrompt with these choices; falls back to the plain brief if the JS engine fails. */
 fun composeAdPrompt(ctx: Context, script: String, styleId: String?, st: AdPro, durationSec: Int): String = runCatching {
-    val inp = JSONObject().put("script", script).put("dna", JSONObject().put("language", if (Lang.en) "en" else "ar").put("dialect", ""))
+    val inp = JSONObject().put("script", script).put("dna", JSONObject().put("language", st.dna["language"] ?: if (Lang.en) "en" else "ar").put("dialect", st.dna["dialect"] ?: "").apply { st.dna["platform"]?.let { put("platform", it) } })
         .put("styleId", styleId ?: JSONObject.NULL).put("durationSec", durationSec).put("aspectRatio", st.aspect)
     st.pick.forEach { (k, v) -> inp.put(k, v) }
     if (st.cards.isNotEmpty()) inp.put("sceneCards", org.json.JSONArray(st.cards.map { JSONObject(it.toString()) }))
@@ -97,3 +98,23 @@ fun composeAdPrompt(ctx: Context, script: String, styleId: String?, st: AdPro, d
 private val SCENE_EN = mapOf("منتج" to "Product", "البطل البصري للإعلان" to "The visual hero of the ad", "شخصية" to "Character", "الممثل على الكاميرا" to "On-camera talent", "مكان" to "Location", "موقع التصوير الأساسي" to "Main set", "شخصية إضافية" to "Extra character", "تظهر عند الثانية التي تختارها" to "Enters at the second you pick", "مكان إضافي" to "Extra location", "انتقال للموقع عند ثانية محددة" to "Cuts to a new set at a set second", "شعار العلامة" to "Brand logo", "قفل هوية في الكرت أو المنتج" to "Locks identity on the card or product", "الإطار الأول" to "First frame", "قفل أول لقطة" to "Locks the opening shot", "الإطار الأخير" to "Last frame", "قفل نهاية المشهد" to "Locks the closing shot", "إكسسوار" to "Prop", "عنصر يُمسك أو يُعرض" to "Something held or shown", "تغليف" to "Packaging", "علبة أو زجاجة المنتج" to "The box or bottle", "مرجع لون" to "Colour reference", "لوحة ألوان العلامة" to "Brand palette", "نص على الشاشة" to "On-screen text", "سطر واحد مقروء أو لا شيء" to "One legible line, or none", "كرت النهاية" to "End card", "شعار + دعوة في آخر ثانية" to "Logo and call to action in the last second", "قبل" to "Before", "المشكلة قبل المنتج" to "The problem before the product", "بعد" to "After", "النتيجة بعد الاستخدام" to "The result after use", "منتج ثانٍ" to "Second product", "يظهر لاحقاً في المشهد" to "Appears later in the shot", "سيارة" to "Vehicle", "مركبة تدخل أو تُعرض" to "A car enters or is shown", "حيوان أليف" to "Pet", "رفيق في المشهد" to "A companion in the scene", "مجموعة" to "Crowd", "حضور بشري حول البطل" to "People around the hero", "لقطة تفاصيل" to "Detail shot", "ماكرو أو قصة بصرية جانبية" to "Macro or a visual side story", "طقس" to "Weather", "مطر أو ضباب عند ثانية" to "Rain or fog at a set second", "تحول الوقت" to "Time shift", "من نهار إلى ليل داخل المشهد" to "Day to night within the shot", "هاتف في اليد" to "Phone in hand", "شاشة حقيقية مقروءة" to "A real, legible screen", "الأساس" to "Basics", "ظهور عند ثانية" to "Timed entrances", "هوية وتكوين" to "Identity and framing", "قصة وإغلاق" to "Story and close", "عالم المشهد" to "Scene world", "انتقال سلس" to "Seamless", "يدخل إلى الكادر" to "Walks in", "يخرج من الكادر" to "Walks out", "كشف درامي" to "Reveal", "قص متطابق" to "Match cut", "بان إلى المشهد" to "Pan in", "تحول المكان" to "Morph", "سحب فوكاس" to "Focus pull", "دوران يكشف" to "Orbit reveal")
 private var slEn = false
 private fun sl(s: String) = if (slEn) SCENE_EN[s] ?: s else s
+
+/** Web najeAd/AdDnaPanel: platform (sets the frame), spoken language and dialect, from adDnaEngine. */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable private fun DnaBar(st: AdPro) {
+    val ctx = LocalContext.current
+    @Composable fun c(n: String) = remember(n) { runCatching { org.json.JSONArray(CvJs.const(ctx, "DNA.$n")) }.getOrDefault(org.json.JSONArray()) }
+    fun lbl(o: JSONObject): String { val l = o.optString("label"); if (!Lang.en) return l
+        when (o.optString("id")) { "general" -> return "General / multi-platform"; "tv_commercial" -> return "TV and digital screens" }
+        return if (l.firstOrNull()?.let { it < '\u0600' } == true) l.substringBefore(" (") else Regex("\\(([^)]*)\\)").find(l)?.groupValues?.get(1) ?: l }
+    val plats = c("PLATFORM_OPTIONS"); val langs = c("LANGUAGE_OPTIONS")
+    val dialects = remember(st.dna["language"]) { runCatching { JSONObject(CvJs.const(ctx, "DNA.DIALECT_OPTIONS")).optJSONArray(st.dna["language"] ?: if (Lang.en) "en" else "ar") }.getOrNull() ?: org.json.JSONArray() }
+    @Composable fun group(title: Int, a: org.json.JSONArray, key: String, def: String, onPick: (JSONObject) -> Unit = {}) {
+        Text(tr(title), color = Muted, fontSize = 12.sp, modifier = Modifier.padding(top = 14.dp, bottom = 4.dp))
+        Row(Modifier.horizontalScroll(androidx.compose.foundation.rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            for (i in 0 until a.length()) { val o = a.getJSONObject(i); val id = o.optString("id")
+                FilterChip((st.dna[key] ?: def) == id, { st.dna[key] = id; onPick(o) }, { Text(lbl(o), fontSize = 12.sp) }) } } }
+    group(R.string.ap_platform, plats, "platform", "general") { o -> o.optString("defaultRatio").takeIf { it.isNotBlank() }?.let { st.aspect = it } }
+    group(R.string.ap_language, langs, "language", if (Lang.en) "en" else "ar") { st.dna.remove("dialect") }
+    if (dialects.length() > 1) group(R.string.ap_dialect, dialects, "dialect", dialects.getJSONObject(0).optString("id"))
+}

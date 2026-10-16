@@ -4,3 +4,4 @@ build/
 .gradle/
 app/build/
 dist/
+app/google-services.json

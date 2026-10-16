@@ -246,20 +246,61 @@ fun ListRow(a: String, b: String, icon: ImageVector? = null, onClick: (() -> Uni
     }
 }
 
-/** web ProjectMemoryManager: projects/{id}/memory_items (label, type, summary, rawSizeBytes). Read-only here. */
+/** web ProjectMemoryManager: list (GET /api/projects/:id/memory), add text/url/file (POST same), edit label/summary (Firestore projects/{id}/memory_items/{item}), delete with confirmation (same doc, like the web deleteDoc). */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable fun MemorySheet(pid: String, title: String, preview: Boolean, dismiss: () -> Unit) = ModalBottomSheet(dismiss, containerColor = Bar) {
-    var list by remember { mutableStateOf<List<JSONObject>?>(if (preview) listOf(JSONObject().put("label", "دليل الهوية (عيّنة)").put("type", "pdf").put("summary", "ألوان الزيتي والذهبي، خط Cairo، نبرة دافية").put("rawSizeBytes", 240000)) else null) }
-    var err by remember { mutableStateOf<String?>(null) }
-    LaunchedEffect(pid) { if (!preview) runCatching { Backend.fsList("projects/$pid/memory_items") }.onSuccess { list = it.sortedByDescending { o -> o.optLong("createdAt") } }.onFailure { err = it.message } }
-    Column(Modifier.padding(horizontal = 24.dp).padding(bottom = 32.dp)) {
-        Text("ذاكرة المشروع", style = MaterialTheme.typography.titleMedium, color = Ink); Text(title, color = Muted, fontSize = 13.sp)
+    val ctx = LocalContext.current; val scope = rememberCoroutineScope()
+    var list by remember { mutableStateOf<List<JSONObject>?>(null) }; var err by remember { mutableStateOf<String?>(null) }; var reload by remember { mutableIntStateOf(0) }
+    var adding by remember { mutableStateOf(false) }; var editing by remember { mutableStateOf<JSONObject?>(null) }; var deleting by remember { mutableStateOf<JSONObject?>(null) }
+    LaunchedEffect(pid, reload) { if (preview) { list = listOf(JSONObject().put("id", "m1").put("label", "دليل الهوية (عيّنة)").put("type", "file").put("summary", "ألوان الزيتي والذهبي، خط Cairo، نبرة دافية").put("rawSizeBytes", 240000)); return@LaunchedEffect }
+        runCatching { val r = Backend.get("/api/projects/$pid/memory"); val arr = runCatching { org.json.JSONArray(r) }.getOrElse { JSONObject(r).optJSONArray("items") ?: org.json.JSONArray() }
+            (0 until arr.length()).map { arr.getJSONObject(it) } }.recoverCatching { Backend.fsList("projects/$pid/memory_items").map { it.put("id", it.optString("_id")) } }
+            .onSuccess { list = it.sortedByDescending { o -> o.optLong("createdAt") } }.onFailure { err = it.message } }
+    fun toast(t: String) = android.widget.Toast.makeText(ctx, t, android.widget.Toast.LENGTH_SHORT).show()
+    Column(Modifier.padding(horizontal = 24.dp).padding(bottom = 32.dp).verticalScroll(rememberScrollState())) {
+        Row(verticalAlignment = Alignment.CenterVertically) { Column(Modifier.weight(1f)) { Text("ذاكرة المشروع", style = MaterialTheme.typography.titleMedium, color = Ink); Text(title, color = Muted, fontSize = 13.sp) }
+            FilledTonalButton({ adding = true }) { Icon(Icons.Outlined.Add, null, Modifier.size(18.dp)); Spacer(Modifier.width(6.dp)); Text("إضافة") } }
         Text("ناجي بيستخدم هالمعلومات تلقائياً بكل شغل جوّا المشروع.", color = Muted, fontSize = 12.sp, modifier = Modifier.padding(top = 4.dp))
+        val total = list?.sumOf { it.optLong("rawSizeBytes") } ?: 0L
+        if (list != null) { LinearProgressIndicator({ (total / (5f * 1024 * 1024)).coerceIn(0f, 1f) }, Modifier.fillMaxWidth().padding(top = 12.dp), color = Ink, trackColor = Line)
+            Text("%.1f ك.ب من 5 م.ب".format(total / 1024.0), color = Muted, fontSize = 11.sp, modifier = Modifier.padding(top = 4.dp)) }
         when { err != null -> Text("ما قدرنا نجيب الذاكرة", color = Muted, modifier = Modifier.padding(top = 16.dp))
             list == null -> CircularProgressIndicator(Modifier.padding(top = 24.dp).size(24.dp), strokeWidth = 2.dp)
-            list!!.isEmpty() -> Text("الذاكرة فاضية. أضف ملفات المشروع من الموقع.", color = Muted, modifier = Modifier.padding(top = 16.dp))
-            else -> list!!.forEach { m -> Column(Modifier.fillMaxWidth().padding(vertical = 12.dp)) {
-                Text(m.optString("label"), color = Ink); Text(listOf(m.optString("type"), "%.0f ك.ب".format(m.optDouble("rawSizeBytes", 0.0) / 1024)).filter { it.isNotBlank() }.joinToString(" · "), color = Muted, fontSize = 12.sp)
-                if (m.optString("summary").isNotBlank()) Text(m.optString("summary"), color = Muted, fontSize = 13.sp, modifier = Modifier.padding(top = 4.dp)) }; HorizontalDivider(color = Line) } }
+            list!!.isEmpty() -> Text("الذاكرة فاضية. أضف نص، رابط أو ملف.", color = Muted, modifier = Modifier.padding(top = 16.dp))
+            else -> list!!.forEach { m -> Row(Modifier.fillMaxWidth().padding(vertical = 10.dp), verticalAlignment = Alignment.Top) {
+                Icon(when (m.optString("type")) { "url" -> Icons.Outlined.Link; "text" -> Icons.Outlined.Notes; else -> Icons.Outlined.InsertDriveFile }, null, Modifier.padding(top = 2.dp).size(18.dp), tint = Muted); Spacer(Modifier.width(12.dp))
+                Column(Modifier.weight(1f)) { Text(m.optString("label"), color = Ink); Text(listOf(m.optString("type"), "%.0f ك.ب".format(m.optDouble("rawSizeBytes", 0.0) / 1024)).filter { it.isNotBlank() }.joinToString(" · "), color = Muted, fontSize = 12.sp)
+                    if (m.optString("summary").isNotBlank()) Text(m.optString("summary"), color = Muted, fontSize = 13.sp, modifier = Modifier.padding(top = 4.dp)) }
+                IconButton({ editing = m }) { Icon(Icons.Outlined.Edit, "تعديل", Modifier.size(18.dp), tint = Muted) }
+                IconButton({ deleting = m }) { Icon(Icons.Outlined.DeleteOutline, "حذف", Modifier.size(18.dp), tint = MaterialTheme.colorScheme.error) } }; HorizontalDivider(color = Line) } }
     }
+    if (adding) MemoryAddDialog(preview, { adding = false }) { body -> adding = false; if (preview) return@MemoryAddDialog
+        scope.launch { runCatching { Backend.call("/api/projects/$pid/memory", body) }.onSuccess { toast("تمت إضافة الذاكرة واستخلاص الملخص الذكي"); reload++ }.onFailure { toast(it.message ?: "فشل إضافة الذاكرة") } } }
+    editing?.let { m -> var l by remember(m) { mutableStateOf(m.optString("label")) }; var sm by remember(m) { mutableStateOf(m.optString("summary")) }
+        AlertDialog({ editing = null }, confirmButton = { TextButton({ editing = null; if (!preview) scope.launch { runCatching { Backend.fsPatch("projects/$pid/memory_items", m.optString("id").ifBlank { m.optString("_id") }, JSONObject().put("label", l.trim()).put("summary", sm.trim())) }
+            .onSuccess { toast("انحفظ التعديل"); reload++ }.onFailure { toast("ما انحفظ: ${it.message}") } } }, enabled = l.isNotBlank()) { Text("حفظ") } }, dismissButton = { TextButton({ editing = null }) { Text("إلغاء") } },
+            title = { Text("تعديل عنصر الذاكرة") }, text = { Column { OutlinedTextField(l, { l = it }, label = { Text("العنوان") }, singleLine = true); OutlinedTextField(sm, { sm = it }, Modifier.padding(top = 8.dp), label = { Text("الملخص") }, minLines = 3) } }) }
+    deleting?.let { m -> AlertDialog({ deleting = null }, confirmButton = { TextButton({ deleting = null; if (!preview) scope.launch { runCatching { Backend.fsDelete("projects/$pid/memory_items", m.optString("id").ifBlank { m.optString("_id") }) }
+            .onSuccess { toast("تم حذف عنصر الذاكرة"); reload++ }.onFailure { toast("فشل حذف عنصر الذاكرة") } } }) { Text("حذف", color = MaterialTheme.colorScheme.error) } },
+        dismissButton = { TextButton({ deleting = null }) { Text("إلغاء") } }, title = { Text("حذف \"${m.optString("label")}\"؟") }, text = { Text("ما في تراجع عن الحذف. ناجي ما رح يستخدم هالمعلومة بعدها.") }) }
+}
+
+/** web ProjectMemoryManager add modal: tabs text / url / file → POST payload {type,label,content|url|fileData,mimeType,fileName,fileSize} */
+@Composable fun MemoryAddDialog(preview: Boolean, dismiss: () -> Unit, submit: (JSONObject) -> Unit) {
+    val ctx = LocalContext.current
+    var tab by remember { mutableStateOf("text") }; var label by remember { mutableStateOf("") }; var text by remember { mutableStateOf("") }; var url by remember { mutableStateOf("") }
+    var file by remember { mutableStateOf<JSONObject?>(null) }
+    val pick = androidx.activity.compose.rememberLauncherForActivityResult(androidx.activity.result.contract.ActivityResultContracts.OpenDocument()) { u -> u ?: return@rememberLauncherForActivityResult
+        runCatching { val cr = ctx.contentResolver; val b = cr.openInputStream(u)!!.use { it.readBytes() }
+            val n = cr.query(u, null, null, null, null)?.use { c -> c.moveToFirst(); c.getString(c.getColumnIndexOrThrow(android.provider.OpenableColumns.DISPLAY_NAME)) } ?: "file"
+            file = JSONObject().put("fileData", android.util.Base64.encodeToString(b, android.util.Base64.NO_WRAP)).put("mimeType", cr.getType(u) ?: "application/octet-stream").put("fileName", n).put("fileSize", b.size)
+            if (label.isBlank()) label = n.substringBeforeLast('.') } }
+    val ok = label.isNotBlank() && when (tab) { "text" -> text.isNotBlank(); "url" -> url.isNotBlank(); else -> file != null }
+    AlertDialog(dismiss, confirmButton = { TextButton({ submit(JSONObject().put("type", tab).put("label", label.trim()).apply { when (tab) { "text" -> put("content", text); "url" -> put("url", url.trim()); else -> file!!.keys().forEach { k -> put(k, file!!.get(k)) } } }) }, enabled = ok) { Text("إضافة") } },
+        dismissButton = { TextButton(dismiss) { Text("إلغاء") } }, title = { Text("إضافة للذاكرة") }, text = { Column {
+            Row { listOf("text" to "نص", "url" to "رابط", "file" to "ملف").forEach { (id, l) -> FilterChip(tab == id, { tab = id }, { Text(l) }, Modifier.padding(end = 6.dp)) } }
+            OutlinedTextField(label, { label = it }, Modifier.padding(top = 8.dp), label = { Text("العنوان / الوسم") }, singleLine = true)
+            when (tab) { "text" -> OutlinedTextField(text, { text = it }, Modifier.padding(top = 8.dp), label = { Text("النص") }, minLines = 4)
+                "url" -> OutlinedTextField(url, { url = it }, Modifier.padding(top = 8.dp), label = { Text("الرابط") }, singleLine = true)
+                else -> OutlinedButton({ pick.launch(arrayOf("*/*")) }, Modifier.padding(top = 8.dp)) { Text(file?.optString("fileName") ?: "اختر ملف") } } } })
 }

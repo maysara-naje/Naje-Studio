@@ -36,6 +36,17 @@ object Backend {
         }
     }
 
+    /** Credential Manager Google sign-in → Firebase GoogleAuthProvider (same Firebase project as the web). serverClientId = web OAuth client from google-services.json. */
+    suspend fun googleSignIn(ctx: Context) {
+        val cm = androidx.credentials.CredentialManager.create(ctx)
+        val webId = ctx.getString(R.string.default_web_client_id)
+        val opt = com.google.android.libraries.identity.googleid.GetSignInWithGoogleOption.Builder(webId).build()
+        val res = cm.getCredential(ctx, androidx.credentials.GetCredentialRequest.Builder().addCredentialOption(opt).build())
+        val c = res.credential
+        require(c is androidx.credentials.CustomCredential && c.type == com.google.android.libraries.identity.googleid.GoogleIdTokenCredential.TYPE_GOOGLE_ID_TOKEN_CREDENTIAL) { "نوع حساب غير مدعوم" }
+        val idToken = com.google.android.libraries.identity.googleid.GoogleIdTokenCredential.createFrom(c.data).idToken
+        auth!!.signInWithCredential(com.google.firebase.auth.GoogleAuthProvider.getCredential(idToken, null)).await()
+    }
     suspend fun signIn(e: String, p: String) { auth!!.signInWithEmailAndPassword(e, p).await() }
     suspend fun signUp(e: String, p: String) { auth!!.createUserWithEmailAndPassword(e, p).await() }
     suspend fun reset(e: String) { auth!!.sendPasswordResetEmail(e).await() }
@@ -55,6 +66,7 @@ object Backend {
             t
         }
     }
+    suspend fun get(path: String) = raw(BuildConfig.API_BASE + path, null)
     suspend fun call(path: String, body: JSONObject? = null) = JSONObject(raw(BuildConfig.API_BASE + path, body).ifBlank { "{}" })
 
     suspend fun balance(): Double = call("/api/user/balance").optDouble("balance", 0.0)

@@ -74,8 +74,8 @@ fun compactSources(src: List<JSONObject>, mediaLabel: String): JSONArray { var u
     val scope = rememberCoroutineScope()
     var lessons by remember { mutableStateOf<List<JSONObject>?>(if (preview) listOf(JSONObject().put("id", "l1").put("lesson", tr(R.string.ag_sample_lesson)).put("context", "manual")) else null) }
     var input by remember { mutableStateOf("") }
-    LaunchedEffect(Unit) { if (!preview) lessons = runCatching { (Backend.fsGet("naje_agent_memory", Backend.uid!!).optJSONArray("lessonsLearned") ?: JSONArray()).let { arr -> (0 until arr.length()).map { arr.getJSONObject(it) } } }.getOrDefault(emptyList()) }
-    fun save(next: List<JSONObject>) { lessons = next; if (!preview) scope.launch { runCatching { Backend.fsPatch("naje_agent_memory", Backend.uid!!, JSONObject().put("userId", Backend.uid).put("lessonsLearned", JSONArray(next)).put("updatedAt", System.currentTimeMillis())) } } }
+    LaunchedEffect(Unit) { if (!preview) lessons = runCatching { ((runCatching { JSONObject(Backend.get("/api/agent/memory")).optJSONObject("memory") }.getOrNull() ?: Backend.fsGet("naje_agent_memory", Backend.uid!!)).optJSONArray("lessonsLearned") ?: JSONArray()).let { arr -> (0 until arr.length()).map { arr.getJSONObject(it) } } }.getOrDefault(emptyList()) }
+    fun save(next: List<JSONObject>) { lessons = next; if (!preview) scope.launch { runCatching { Backend.call("/api/agent/memory", JSONObject().put("memory", JSONObject().put("userId", Backend.uid).put("lessonsLearned", JSONArray(next)))) }.recoverCatching { Backend.fsPatch("naje_agent_memory", Backend.uid!!, JSONObject().put("userId", Backend.uid).put("lessonsLearned", JSONArray(next)).put("updatedAt", System.currentTimeMillis())) } } }
     ModalBottomSheet(dismiss, containerColor = Bar) { Column(Modifier.padding(horizontal = 22.dp).padding(bottom = 28.dp)) {
         Text(tr(R.string.ag_memory), color = Ink, fontSize = 22.sp, fontWeight = FontWeight.Black)
         Text(tr(R.string.ag_memory_sub), color = Muted, fontSize = 13.sp, modifier = Modifier.padding(top = 4.dp, bottom = 12.dp))

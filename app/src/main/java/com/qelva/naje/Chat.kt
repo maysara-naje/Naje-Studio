@@ -470,13 +470,13 @@ val LocalImageEdit = compositionLocalOf<((String, String?) -> Unit)?> { null }
                     if (st.size == 1) drawCircle(androidx.compose.ui.graphics.Color(0x99EF4444), brush / 2, st[0]) } }
         }
         Row(Modifier.fillMaxWidth().padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
-            Text("الفرشاة", color = androidx.compose.ui.graphics.Color.White, fontSize = 13.sp); Slider(brush, { brush = it }, Modifier.weight(1f).padding(horizontal = 12.dp), valueRange = 12f..96f)
+            Text("الفرشاة", color = androidx.compose.ui.graphics.Color.White, fontSize = 13.sp); Slider(brush, { brush = it }, Modifier.weight(1f).padding(horizontal = 12.dp), valueRange = 12f..96f, colors = SliderDefaults.colors(thumbColor = androidx.compose.ui.graphics.Color.White, activeTrackColor = androidx.compose.ui.graphics.Color.White, inactiveTrackColor = androidx.compose.ui.graphics.Color(0x55FFFFFF)))
             Button({ val r = imgRect(); val iw = (if (intrinsic.isSpecified) intrinsic.width else r.width).toInt().coerceIn(64, 2048); val ih = (if (intrinsic.isSpecified) intrinsic.height else r.height).toInt().coerceIn(64, 2048)
                 val bmp = android.graphics.Bitmap.createBitmap(iw, ih, android.graphics.Bitmap.Config.ARGB_8888); val c = android.graphics.Canvas(bmp); c.drawColor(android.graphics.Color.BLACK)
                 val k = iw / r.width; val p = android.graphics.Paint().apply { color = android.graphics.Color.WHITE; strokeWidth = brush * k; strokeCap = android.graphics.Paint.Cap.ROUND; isAntiAlias = false; style = android.graphics.Paint.Style.STROKE }
                 strokes.forEach { st -> val pts = st.map { ((it.x - r.left) * k) to ((it.y - r.top) * k) }; if (pts.size == 1) c.drawCircle(pts[0].first, pts[0].second, brush * k / 2, android.graphics.Paint(p).apply { style = android.graphics.Paint.Style.FILL })
                     for (i in 1 until pts.size) c.drawLine(pts[i - 1].first, pts[i - 1].second, pts[i].first, pts[i].second, p) }
                 val out = java.io.ByteArrayOutputStream(); bmp.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, out)
-                apply(android.util.Base64.encodeToString(out.toByteArray(), android.util.Base64.NO_WRAP)) }, enabled = strokes.isNotEmpty(), shape = RoundedCornerShape(12.dp)) { Text("اعتمد التحديد") } }
+                apply(android.util.Base64.encodeToString(out.toByteArray(), android.util.Base64.NO_WRAP)) }, enabled = strokes.isNotEmpty(), shape = RoundedCornerShape(12.dp), colors = ButtonDefaults.buttonColors(containerColor = androidx.compose.ui.graphics.Color.White, contentColor = androidx.compose.ui.graphics.Color.Black, disabledContainerColor = androidx.compose.ui.graphics.Color(0x33FFFFFF), disabledContentColor = androidx.compose.ui.graphics.Color(0x99FFFFFF))) { Text("اعتمد التحديد") } }
     }
 }

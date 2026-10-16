@@ -34,7 +34,7 @@ class GenSettings {
     var uiTier by mutableStateOf("core"); var uiMode by mutableStateOf("build")
     var docFormat by mutableStateOf("deck"); var slides by mutableStateOf("8"); var pages by mutableStateOf("5")
     fun summary(type: String): List<Pair<String, Boolean>> = when (type) {
-        "image" -> listOf(modelLabel(type) to true, (IMAGE_PRESETS.firstOrNull { it.id == imagePreset && it.id.isNotEmpty() }?.label ?: aspect) to false, IMAGE_QUALITY.first { it.id == imageQuality }.label to false)
+        "image" -> listOf(modelLabel(type) to true, (IMAGE_PRESETS.firstOrNull { it.id == imagePreset && it.id.isNotEmpty() }?.label ?: aspect) to false, (if (imageQuality == "hd") "2K" else "1K") to false)
         "video" -> listOf(modelLabel(type) to true, videoRes to false, "${videoDur} ث" to false, videoAspect to false)
         "voice" -> listOf(modelLabel(type) to true, (if (voiceMode == "dual") "$spk1Name و$spk2Name" else VOICES.firstOrNull { it.id == voice }?.ar ?: voice) to false, DELIVERY.first { it.id == delivery }.label to false)
         "ui" -> listOf(modelLabel(type) to true, (if (uiMode == "plan") "تخطيط" else "بناء") to false)

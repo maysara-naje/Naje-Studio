@@ -113,4 +113,16 @@
     <string name="dv_rollback">استرجاع</string>
     <string name="dv_rolled">تم استرجاع اللقطة السابقة.</string>
     <string name="dv_sample">عيّنة: تعديل زر الدفع</string>
+    <string name="sk_title">المهارات</string>
+    <string name="sk_discover">اكتشاف</string>
+    <string name="sk_validate">تدقيق مخطط</string>
+    <string name="sk_search">ابحث عن مهارة أو مهمة…</string>
+    <string name="sk_credits">≈ %1$s نقطة</string>
+    <string name="sk_copy_id">نسخ المعرّف</string>
+    <string name="sk_paste">الصق مخطط المهارة بصيغة JSON</string>
+    <string name="sk_bad_json">ليس JSON صالحاً</string>
+    <string name="sk_check">دقّق</string>
+    <string name="sk_ok">المخطط سليم وآمن</string>
+    <string name="sk_fail">فيه أخطاء أو مخالفات</string>
+    <string name="rc_lines">%1$d سطر</string>
 </resources>

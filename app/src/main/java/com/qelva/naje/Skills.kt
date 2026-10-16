@@ -1,0 +1,69 @@
+package com.qelva.naje
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.LocalClipboardManager
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import org.json.JSONArray
+import org.json.JSONObject
+
+/** Web developer/NajeSkillsStudio: discover, inspect and validate skill manifests — all logic from the web's skillsPlatform.ts (CV.SKILLS). */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable fun SkillsSheet(onDismiss: () -> Unit) {
+    val ctx = LocalContext.current; var q by remember { mutableStateOf("") }; var inspect by remember { mutableStateOf<JSONObject?>(null) }
+    var tab by remember { mutableIntStateOf(if (PreviewFlags.sub == "skills-validate") 1 else 0) }
+    val results = remember(q) { runCatching { CvJs.arr(ctx, "SKILLS.discoverSkills", q, JSONObject().put("limit", 20)) }.getOrDefault(JSONArray()).let { a -> (0 until a.length()).map { a.getJSONObject(it) } } }
+    ModalBottomSheet(onDismiss, containerColor = MaterialTheme.colorScheme.background) {
+        Column(Modifier.padding(horizontal = 20.dp).fillMaxHeight(.9f)) {
+            Text(tr(R.string.sk_title), style = MaterialTheme.typography.titleLarge, color = Ink)
+            TabRow(tab, containerColor = androidx.compose.ui.graphics.Color.Transparent, modifier = Modifier.padding(vertical = 8.dp)) {
+                Tab(tab == 0, { tab = 0 }, text = { Text(tr(R.string.sk_discover)) }); Tab(tab == 1, { tab = 1 }, text = { Text(tr(R.string.sk_validate)) }) }
+            if (tab == 0) {
+                OutlinedTextField(q, { q = it }, Modifier.fillMaxWidth(), placeholder = { Text(tr(R.string.sk_search)) }, singleLine = true, shape = RoundedCornerShape(14.dp))
+                LazyColumn(Modifier.padding(top = 8.dp)) { items(results) { r -> val s = r.optJSONObject("skill")?.optJSONObject("skill") ?: JSONObject()
+                    Column(Modifier.fillMaxWidth().clickable { inspect = r.optJSONObject("skill") }.padding(vertical = 12.dp)) {
+                        Row { Text(if (Lang.en) s.optString("name") else s.optString("name_ar").ifBlank { s.optString("name") }, fontWeight = FontWeight.SemiBold, color = Ink, modifier = Modifier.weight(1f))
+                            Text("%.0f".format(r.optDouble("score", 0.0)), color = Muted, fontSize = 12.sp, fontFamily = FontFamily.Monospace) }
+                        Text(if (Lang.en) s.optString("description") else s.optString("description_ar").ifBlank { s.optString("description") }, color = Muted, fontSize = 13.sp, maxLines = 2)
+                        Text(s.optString("namespace") + " · v" + s.optString("version") + " · " + tr(R.string.sk_credits, r.optDouble("estimatedTotalCredits", 0.0).let { if (it % 1.0 == 0.0) it.toInt().toString() else "%.1f".format(it) }), color = Muted.copy(alpha = .7f), fontSize = 11.sp, fontFamily = FontFamily.Monospace) }
+                    HorizontalDivider(color = Line) } }
+            } else ValidatePane()
+        }
+    }
+    inspect?.let { m -> val clip = LocalClipboardManager.current; AlertDialog({ inspect = null }, confirmButton = { TextButton({ clip.setText(AnnotatedString(m.optJSONObject("skill")?.optString("id").orEmpty())); inspect = null }) { Text(tr(R.string.sk_copy_id)) } },
+        title = { Text(m.optJSONObject("skill")?.optString("id").orEmpty(), fontFamily = FontFamily.Monospace, fontSize = 15.sp) },
+        text = { Text(m.toString(2), Modifier.heightIn(max = 420.dp).verticalScroll(rememberScrollState()).horizontalScroll(rememberScrollState()), fontFamily = FontFamily.Monospace, fontSize = 11.sp, color = Ink, softWrap = false) }) }
+}
+
+@Composable private fun ValidatePane() {
+    val ctx = LocalContext.current
+    var txt by remember { mutableStateOf(if (PreviewFlags.sub == "skills-validate") """{"schema_version":"1.0","skill":{"id":"user.custom.menu_writer","name":"Menu writer","version":"0.1.0","description":"Writes café menus","namespace":"user.custom","language":"ar","status":"draft","owners":["me"],"tags":["menu"]}}""" else "") }
+    var res by remember { mutableStateOf<JSONObject?>(null) }
+    Column(Modifier.verticalScroll(rememberScrollState())) {
+        CompositionLocalProvider(androidx.compose.ui.platform.LocalLayoutDirection provides androidx.compose.ui.unit.LayoutDirection.Ltr) { OutlinedTextField(txt, { txt = it; res = null }, Modifier.fillMaxWidth().heightIn(min = 160.dp), textStyle = LocalTextStyle.current.copy(fontFamily = FontFamily.Monospace, fontSize = 12.sp), placeholder = { Text(tr(R.string.sk_paste)) }, shape = RoundedCornerShape(14.dp)) }
+        Button({ res = runCatching { val v = CvJs.obj(ctx, "SKILLS.validateSkillManifest", JSONObject(txt))
+                val adv = v.optJSONObject("manifest")?.let { CvJs.obj(ctx, "SKILLS.detectAdversarialSkillContent", it) } ?: JSONObject().put("safe", true)
+                v.put("safe", adv.optBoolean("safe", true)).put("threats", adv.optJSONArray("threatsDetected") ?: JSONArray()) }.getOrElse { JSONObject().put("valid", false).put("errors", JSONArray().put(tr(R.string.sk_bad_json))) } },
+            Modifier.padding(top = 10.dp), enabled = txt.isNotBlank(), shape = RoundedCornerShape(14.dp)) { Text(tr(R.string.sk_check)) }
+        res?.let { r -> val ok = r.optBoolean("valid") && r.optBoolean("safe", true)
+            Column(Modifier.padding(top = 12.dp).fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(Raised).padding(14.dp)) {
+                Text(if (ok) tr(R.string.sk_ok) else tr(R.string.sk_fail), fontWeight = FontWeight.SemiBold, color = if (ok) Ink else MaterialTheme.colorScheme.error)
+                listOf("errors", "threats", "warnings").forEach { k -> r.optJSONArray(k)?.let { a -> for (i in 0 until a.length()) Text("· " + a.opt(i).let { if (it is JSONObject) it.optString("message", it.toString()) else it.toString() }, fontSize = 12.sp, color = Muted) } } } }
+    }
+}

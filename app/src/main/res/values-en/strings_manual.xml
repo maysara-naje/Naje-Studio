@@ -113,4 +113,16 @@
     <string name="dv_rollback">Roll back</string>
     <string name="dv_rolled">Rolled back to that snapshot.</string>
     <string name="dv_sample">Sample: checkout button edit</string>
+    <string name="sk_title">Skills</string>
+    <string name="sk_discover">Discover</string>
+    <string name="sk_validate">Validate manifest</string>
+    <string name="sk_search">Search a skill or task…</string>
+    <string name="sk_credits">≈ %1$s pts</string>
+    <string name="sk_copy_id">Copy id</string>
+    <string name="sk_paste">Paste a skill manifest (JSON)</string>
+    <string name="sk_bad_json">Not valid JSON</string>
+    <string name="sk_check">Check</string>
+    <string name="sk_ok">Manifest is valid and safe</string>
+    <string name="sk_fail">Has errors or violations</string>
+    <string name="rc_lines">%1$d lines</string>
 </resources>

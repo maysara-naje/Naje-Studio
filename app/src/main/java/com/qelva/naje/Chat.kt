@@ -305,14 +305,16 @@ fun ChatScreen(preview: Boolean, draft: String = "", sample: List<Msg> = emptyLi
             AssistChip({ showSources = true }, { Text(tr(R.string.ag_sources) + if (agentSources.isNotEmpty()) " · ${agentSources.size}" else "") }, leadingIcon = { Icon(Icons.Outlined.FolderOpen, null, Modifier.size(18.dp)) })
             AssistChip({ showMemory = true }, { Text(tr(R.string.ag_memory)) }, leadingIcon = { Icon(Icons.Outlined.Psychology, null, Modifier.size(18.dp)) }) }
         // Web NajeDeveloper: export the workspace as a zip, list snapshots and roll one back.
-        var snaps by remember { mutableStateOf<List<JSONObject>?>(null) }
-        if (studio?.id == "dev" && (workspaceId != null || preview)) Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 12.dp, vertical = 4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        var snaps by remember { mutableStateOf<List<JSONObject>?>(null) }; var showSkills by remember { mutableStateOf(preview && PreviewFlags.sub.startsWith("skills")) }
+        if (studio?.id == "dev") Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 12.dp, vertical = 4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             AssistChip({ if (!preview) scope.launch { runCatching { val f = Backend.downloadTo("/api/developer/export", JSONObject().put("workspaceId", workspaceId), java.io.File(java.io.File(ctx.cacheDir, "docs").apply { mkdirs() }, "workspace-naje.zip"))
                     ctx.startActivity(android.content.Intent.createChooser(android.content.Intent(android.content.Intent.ACTION_SEND).setType("application/zip").putExtra(android.content.Intent.EXTRA_STREAM, androidx.core.content.FileProvider.getUriForFile(ctx, ctx.packageName + ".files", f)).addFlags(android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION), f.name)) }
-                    .onFailure { android.widget.Toast.makeText(ctx, it.message, android.widget.Toast.LENGTH_SHORT).show() } } }, { Text(tr(R.string.dv_export)) }, leadingIcon = { Icon(Icons.Outlined.Archive, null, Modifier.size(18.dp)) })
+                    .onFailure { android.widget.Toast.makeText(ctx, it.message, android.widget.Toast.LENGTH_SHORT).show() } } }, { Text(tr(R.string.dv_export)) }, enabled = workspaceId != null || preview, leadingIcon = { Icon(Icons.Outlined.Archive, null, Modifier.size(18.dp)) })
             AssistChip({ scope.launch { snaps = if (preview) listOf(JSONObject().put("id", "s1").put("summary", tr(R.string.dv_sample)).put("createdAt", System.currentTimeMillis() - 600_000).put("modifiedPaths", org.json.JSONArray().put("src/App.tsx")))
                     else runCatching { JSONObject(Backend.get("/api/developer/snapshots?workspaceId=" + java.net.URLEncoder.encode(workspaceId, "UTF-8"))).optJSONArray("snapshots")?.let { a -> (0 until a.length()).map { a.getJSONObject(it) } } }.getOrNull() ?: emptyList() } },
-                { Text(tr(R.string.dv_snaps)) }, leadingIcon = { Icon(Icons.Outlined.History, null, Modifier.size(18.dp)) }) }
+                { Text(tr(R.string.dv_snaps)) }, enabled = workspaceId != null || preview, leadingIcon = { Icon(Icons.Outlined.History, null, Modifier.size(18.dp)) })
+            AssistChip({ showSkills = true }, { Text(tr(R.string.sk_title)) }, leadingIcon = { Icon(Icons.Outlined.Extension, null, Modifier.size(18.dp)) }) }
+        if (showSkills) SkillsSheet { showSkills = false }
         snaps?.let { list -> AlertDialog({ snaps = null }, confirmButton = { TextButton({ snaps = null }) { Text(tr(R.string.dv_close)) } }, title = { Text(tr(R.string.dv_snaps)) }, text = {
             if (list.isEmpty()) Text(tr(R.string.dv_none), color = Muted) else Column(verticalArrangement = Arrangement.spacedBy(10.dp)) { list.take(12).forEach { sn -> Row(verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) { Text(sn.optString("summary").ifBlank { sn.optString("id") }, color = Ink, fontSize = 14.sp, maxLines = 2)

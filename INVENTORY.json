@@ -2,35 +2,35 @@
  "totals": {
   "interactive": {
    "total": 1407,
-   "in_app": 498,
+   "in_app": 519,
    "partial": 0,
-   "missing": 772,
+   "missing": 751,
    "na": 137,
-   "coverage": 39.2
+   "coverage": 40.9
   },
   "data_lists": {
    "total": 238,
-   "in_app": 59,
-   "partial": 32,
-   "missing": 145,
+   "in_app": 67,
+   "partial": 26,
+   "missing": 143,
    "na": 2,
-   "coverage": 31.8
+   "coverage": 33.9
   },
   "client_api_calls": {
    "total": 72,
-   "in_app": 28,
+   "in_app": 31,
    "partial": 0,
-   "missing": 26,
+   "missing": 23,
    "na": 18,
-   "coverage": 51.9
+   "coverage": 57.4
   },
   "server_endpoints": {
    "total": 102,
-   "in_app": 35,
+   "in_app": 38,
    "partial": 0,
-   "missing": 48,
+   "missing": 45,
    "na": 19,
-   "coverage": 42.2
+   "coverage": 45.8
   }
  },
  "interactive": [
@@ -901,7 +901,7 @@
    "tag": "button",
    "label": "السابق",
    "action": "() => { setDirection(-1); setCurrentStep((p) => p - 1); }",
-   "status": "missing"
+   "status": "in app"
   },
   {
    "file": "src/components/OnboardingWizard.tsx",
@@ -4323,7 +4323,7 @@
    "tag": "button",
    "label": "create.prevSlide",
    "action": "() => setIndex((n) => Math.max(0, n - 1))",
-   "status": "missing"
+   "status": "in app"
   },
   {
    "file": "src/components/deck/DeckPreviewPane.tsx",
@@ -4885,7 +4885,7 @@
    "tag": "button",
    "label": "adui.portrait adui.portraitPlatforms 9:16",
    "action": "() => { props.onAspect('9:16'); props.onPlatform('tiktok'); }",
-   "status": "missing"
+   "status": "in app"
   },
   {
    "file": "src/components/najeAd/ProControlGrid.tsx",
@@ -4894,7 +4894,7 @@
    "tag": "button",
    "label": "adui.landscape adui.landscapePlatforms 16:9",
    "action": "() => { props.onAspect('16:9'); props.onPlatform('youtube'); }",
-   "status": "missing"
+   "status": "in app"
   },
   {
    "file": "src/components/najeAd/ProControlGrid.tsx",
@@ -4903,7 +4903,7 @@
    "tag": "Chip",
    "label": "{t(`adui.hook.$ `)}",
    "action": "() => toggle(props.hookStyle, h.id, props.onHookStyle)",
-   "status": "missing"
+   "status": "in app"
   },
   {
    "file": "src/components/najeAd/ProControlGrid.tsx",
@@ -4912,7 +4912,7 @@
    "tag": "Chip",
    "label": "{t(`adui.cam.$ `)}",
    "action": "() => toggle(props.cameraMotion, c.id, props.onCamera)",
-   "status": "missing"
+   "status": "in app"
   },
   {
    "file": "src/components/najeAd/ProControlGrid.tsx",
@@ -4921,7 +4921,7 @@
    "tag": "Chip",
    "label": "{t(`adui.light.$ `)}",
    "action": "() => toggle(props.lighting, l.id, props.onLighting)",
-   "status": "missing"
+   "status": "in app"
   },
   {
    "file": "src/components/najeAd/ProControlGrid.tsx",
@@ -4930,7 +4930,7 @@
    "tag": "Chip",
    "label": "{t(`adui.pace.$ `)}",
    "action": "() => toggle(props.pace, p.id, props.onPace)",
-   "status": "missing"
+   "status": "in app"
   },
   {
    "file": "src/components/najeAd/ProControlGrid.tsx",
@@ -4939,7 +4939,7 @@
    "tag": "Chip",
    "label": "{t(`adui.grade.$ `)}",
    "action": "() => toggle(props.colorGrade, g.id, props.onColorGrade)",
-   "status": "missing"
+   "status": "in app"
   },
   {
    "file": "src/components/najeAd/ProControlGrid.tsx",
@@ -4948,7 +4948,7 @@
    "tag": "Chip",
    "label": "{t(`adui.placeopt.$ `)}",
    "action": "() => toggle(props.productPlacement, p.id, props.onProductPlacement)",
-   "status": "missing"
+   "status": "in app"
   },
   {
    "file": "src/components/najeAd/ProControlGrid.tsx",
@@ -4957,7 +4957,7 @@
    "tag": "Chip",
    "label": "{t(`adui.goal.$ `)}",
    "action": "() => toggle(props.marketingGoal, g.id, props.onGoal)",
-   "status": "missing"
+   "status": "in app"
   },
   {
    "file": "src/components/najeAd/ProControlGrid.tsx",
@@ -4966,7 +4966,7 @@
    "tag": "Chip",
    "label": "{t(`adui.audio.$ `)}",
    "action": "() => toggle(props.audioMode, a.id, props.onAudio)",
-   "status": "missing"
+   "status": "in app"
   },
   {
    "file": "src/components/najeAd/ProControlGrid.tsx",
@@ -4975,7 +4975,7 @@
    "tag": "Chip",
    "label": "{t(`adui.voice.$ `)}",
    "action": "() => toggle(props.voiceCast, v.id, props.onVoiceCast)",
-   "status": "missing"
+   "status": "in app"
   },
   {
    "file": "src/components/najeAd/ProControlGrid.tsx",
@@ -4984,7 +4984,7 @@
    "tag": "Chip",
    "label": "{t(`adui.music.$ `)}",
    "action": "() => toggle(props.musicEnergy, m.id, props.onMusicEnergy)",
-   "status": "missing"
+   "status": "in app"
   },
   {
    "file": "src/components/najeAd/ProControlGrid.tsx",
@@ -4993,7 +4993,7 @@
    "tag": "Chip",
    "label": "{t(`adui.cta.$ `)}",
    "action": "() => toggle(props.cta, c.id, props.onCta)",
-   "status": "missing"
+   "status": "in app"
   },
   {
    "file": "src/components/najeAd/ProControlGrid.tsx",
@@ -5732,7 +5732,7 @@
    "tag": "button",
    "label": "cv.interview.reject",
    "action": "() => reject(m)",
-   "status": "in app"
+   "status": "missing"
   },
   {
    "file": "src/components/najeCv/CvInterview.tsx",
@@ -5924,7 +5924,7 @@
    "tag": "button",
    "label": "cv.photo.alt cv.photo.attach {preview ? ( ) : ( )}",
    "action": "onThumbClick",
-   "status": "missing"
+   "status": "in app"
   },
   {
    "file": "src/components/najeCv/PhotoBooth.tsx",
@@ -5942,7 +5942,7 @@
    "tag": "button",
    "label": "cv.photo.enhancing cv.photo.enhanced",
    "action": "enhance",
-   "status": "missing"
+   "status": "in app"
   },
   {
    "file": "src/components/najeCv/PhotoBooth.tsx",
@@ -11259,7 +11259,7 @@
    "tag": "button",
    "label": "استرجاع اللقطة",
    "action": "() => handleRollback(snap.id)",
-   "status": "missing"
+   "status": "in app"
   },
   {
    "file": "src/pages/NajeDeveloper.tsx",
@@ -11351,7 +11351,7 @@
    "tag": "Chip",
    "label": "surface.ident.intro surface.ident.ready {results.intro?.videoUrl ? ` — ✓ $ ` : '",
    "action": "() => patch({ activePiece: 'intro' })",
-   "status": "missing"
+   "status": "in app"
   },
   {
    "file": "src/pages/NajeIdent.tsx",
@@ -11360,7 +11360,7 @@
    "tag": "Chip",
    "label": "surface.ident.outro surface.ident.ready {results.outro?.videoUrl ? ` — ✓ $ ` : '",
    "action": "() => patch({ activePiece: 'outro' })",
-   "status": "missing"
+   "status": "in app"
   },
   {
    "file": "src/pages/NajeIdent.tsx",
@@ -11450,7 +11450,7 @@
    "tag": "StyleTemplates",
    "label": "",
    "action": "(id) => setDraft((prev) => applyTemplate(prev, id))",
-   "status": "missing"
+   "status": "in app"
   },
   {
    "file": "src/pages/NajeIdent.tsx",
@@ -11504,7 +11504,7 @@
    "tag": "StyleTemplates",
    "label": "",
    "action": "(id) => setDraft((prev) => applyTemplate(prev, id))",
-   "status": "missing"
+   "status": "in app"
   },
   {
    "file": "src/pages/NajeIdent.tsx",
@@ -12758,8 +12758,8 @@
    "name": "SAMPLE_PROJECTS",
    "count": 3,
    "ids": 3,
-   "ids_in_app": 0,
-   "status": "missing"
+   "ids_in_app": 1,
+   "status": "partial"
   },
   {
    "file": "src/components/creatively/CreativeAiProChat.tsx",
@@ -13820,7 +13820,7 @@
    "name": "MOTIONS",
    "count": 13,
    "ids": 13,
-   "ids_in_app": 5,
+   "ids_in_app": 6,
    "status": "partial"
   },
   {
@@ -13928,8 +13928,8 @@
    "name": "STYLE_TEMPLATES",
    "count": 27,
    "ids": 0,
-   "ids_in_app": 0,
-   "status": "missing"
+   "ids_in_app": 1,
+   "status": "in app"
   },
   {
    "file": "src/lib/motionStudio.ts",
@@ -14207,8 +14207,8 @@
    "name": "CAMERA_MOTIONS",
    "count": 10,
    "ids": 10,
-   "ids_in_app": 6,
-   "status": "partial"
+   "ids_in_app": 10,
+   "status": "in app"
   },
   {
    "file": "src/lib/omniAd.ts",
@@ -14216,7 +14216,7 @@
    "name": "LIGHTING_LOOKS",
    "count": 8,
    "ids": 8,
-   "ids_in_app": 7,
+   "ids_in_app": 8,
    "status": "in app"
   },
   {
@@ -14234,7 +14234,7 @@
    "name": "AUDIO_MODES",
    "count": 5,
    "ids": 5,
-   "ids_in_app": 4,
+   "ids_in_app": 5,
    "status": "in app"
   },
   {
@@ -14261,8 +14261,8 @@
    "name": "PRODUCT_PLACEMENTS",
    "count": 5,
    "ids": 5,
-   "ids_in_app": 3,
-   "status": "partial"
+   "ids_in_app": 5,
+   "status": "in app"
   },
   {
    "file": "src/lib/omniAd.ts",
@@ -14270,8 +14270,8 @@
    "name": "CTA_MODES",
    "count": 4,
    "ids": 4,
-   "ids_in_app": 2,
-   "status": "partial"
+   "ids_in_app": 4,
+   "status": "in app"
   },
   {
    "file": "src/lib/omniAd.ts",
@@ -14288,8 +14288,8 @@
    "name": "MUSIC_ENERGY",
    "count": 4,
    "ids": 4,
-   "ids_in_app": 3,
-   "status": "partial"
+   "ids_in_app": 4,
+   "status": "in app"
   },
   {
    "file": "src/lib/omniAd.ts",
@@ -14297,8 +14297,8 @@
    "name": "HOOK_STYLES",
    "count": 4,
    "ids": 4,
-   "ids_in_app": 1,
-   "status": "partial"
+   "ids_in_app": 4,
+   "status": "in app"
   },
   {
    "file": "src/lib/omniAd.ts",
@@ -14324,8 +14324,8 @@
    "name": "SCENE_TRANSITIONS",
    "count": 9,
    "ids": 9,
-   "ids_in_app": 4,
-   "status": "partial"
+   "ids_in_app": 9,
+   "status": "in app"
   },
   {
    "file": "src/lib/omniAd.ts",
@@ -14342,8 +14342,8 @@
    "name": "SCENE_ADD_OPTIONS",
    "count": 23,
    "ids": 23,
-   "ids_in_app": 10,
-   "status": "partial"
+   "ids_in_app": 23,
+   "status": "in app"
   },
   {
    "file": "src/lib/opsEvents.ts",
@@ -15056,19 +15056,19 @@
    "file": "src/pages/NajeDeveloper.tsx",
    "line": 368,
    "endpoint": "/api/developer/export",
-   "status": "missing"
+   "status": "in app"
   },
   {
    "file": "src/pages/NajeDeveloper.tsx",
    "line": 391,
    "endpoint": "/api/developer/snapshots",
-   "status": "missing"
+   "status": "in app"
   },
   {
    "file": "src/pages/NajeDeveloper.tsx",
    "line": 410,
    "endpoint": "/api/developer/rollback",
-   "status": "missing"
+   "status": "in app"
   },
   {
    "file": "src/pages/NajeDeveloper.tsx",
@@ -15589,21 +15589,21 @@
    "line": 13114,
    "method": "POST",
    "endpoint": "/api/developer/export",
-   "status": "missing"
+   "status": "in app"
   },
   {
    "file": "server.ts",
    "line": 13132,
    "method": "GET",
    "endpoint": "/api/developer/snapshots",
-   "status": "missing"
+   "status": "in app"
   },
   {
    "file": "server.ts",
    "line": 13167,
    "method": "POST",
    "endpoint": "/api/developer/rollback",
-   "status": "missing"
+   "status": "in app"
   },
   {
    "file": "server.ts",

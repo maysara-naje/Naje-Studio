@@ -127,7 +127,7 @@ private val KW = Regex("\\b(fun|val|var|class|object|if|else|when|for|while|retu
         Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(Raised)) {
             Row(Modifier.fillMaxWidth().padding(start = 14.dp), verticalAlignment = Alignment.CenterVertically) {
                 Text(lang.ifBlank { "code" }.lowercase(), color = Muted, fontSize = 12.sp, fontFamily = FontFamily.Monospace, modifier = Modifier.weight(1f))
-                Text("${code.lines().size} ${if (code.lines().size == 1) "line" else "lines"}", color = Muted.copy(alpha = .7f), fontSize = 11.sp)
+                Text(tr(R.string.rc_lines, code.lines().size), color = Muted.copy(alpha = .7f), fontSize = 11.sp)
                 IconButton({ clip.setText(AnnotatedString(code)); copied = true }) { Icon(if (copied) Icons.Outlined.Check else Icons.Outlined.ContentCopy, tr(R.string.s_eb32f766), tint = Muted, modifier = Modifier.size(18.dp)) } }
             HorizontalDivider(color = Line, thickness = .5.dp)
             SelectionContainer { Text(highlight(code), Modifier.horizontalScroll(rememberScrollState()).padding(14.dp), fontFamily = FontFamily.Monospace, fontSize = 13.sp, lineHeight = 20.sp, color = Ink, softWrap = false) }

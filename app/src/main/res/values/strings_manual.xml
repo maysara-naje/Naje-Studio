@@ -26,4 +26,16 @@
   <string name="pj_export">تصدير ZIP</string>
   <string name="pj_del_body">رح تنحذف المحادثات والرسائل اللي جوّا المشروع. ما في تراجع.</string>
     <string name="cv_build">البناء</string>
+    <string name="pf_change_password">تغيير كلمة المرور</string>
+    <string name="pf_current_password">كلمة المرور الحالية</string>
+    <string name="pf_new_password">كلمة المرور الجديدة</string>
+    <string name="pf_confirm_password">تأكيد كلمة المرور</string>
+    <string name="pf_new_email">البريد الإلكتروني الجديد</string>
+    <string name="pf_send_link">إرسال رابط التحقق</string>
+    <string name="pf_push">إشعارات فورية</string>
+    <string name="pf_digest">ملخص بالبريد</string>
+    <string name="pf_backup">نسخ احتياطي تلقائي</string>
+    <string name="pf_export">تصدير كافة البيانات (JSON)</string>
+    <string name="pf_export_sub">المحادثات والرسائل وبيانات الحساب</string>
+    <string name="pf_danger">منطقة الخطر — حذف الحساب</string>
 </resources>

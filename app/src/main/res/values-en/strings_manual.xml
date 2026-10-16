@@ -26,4 +26,16 @@
   <string name="pj_export">Export ZIP</string>
   <string name="pj_del_body">The chats and messages inside this project will be deleted. This cannot be undone.</string>
     <string name="cv_build">Build</string>
+    <string name="pf_change_password">Change password</string>
+    <string name="pf_current_password">Current password</string>
+    <string name="pf_new_password">New password</string>
+    <string name="pf_confirm_password">Confirm password</string>
+    <string name="pf_new_email">New email</string>
+    <string name="pf_send_link">Send verification link</string>
+    <string name="pf_push">Real-time notifications</string>
+    <string name="pf_digest">Email digest</string>
+    <string name="pf_backup">Auto backup</string>
+    <string name="pf_export">Export all data (JSON)</string>
+    <string name="pf_export_sub">Chats, messages and account details</string>
+    <string name="pf_danger">Danger zone — delete account</string>
 </resources>

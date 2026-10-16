@@ -105,6 +105,8 @@ object Backend {
     suspend fun creatively(body: JSONObject) = call("/api/creatively/generate", body)
     suspend fun videoStatus(op: String) = call("/api/creatively/video-status", JSONObject().put("operationName", op))
     fun videoDownloadUrl(op: String) = BuildConfig.API_BASE + "/api/creatively/video-download?operationName=" + java.net.URLEncoder.encode(op, "UTF-8")
+    /** Web Profile handleDeleteAccount: DELETE /api/user (server erases data + auth user). */
+    suspend fun deleteAccount() = raw(BuildConfig.API_BASE + "/api/user", JSONObject(), "DELETE")
     suspend fun redeem(code: String) = call("/api/redeem-code", JSONObject().put("code", code))
 
     /** Firestore REST query, same collections the web app reads (rules enforce ownership). */

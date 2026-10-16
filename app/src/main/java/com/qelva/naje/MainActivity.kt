@@ -345,7 +345,7 @@ fun fmtTime(ms: Long): String = SimpleDateFormat(tr(R.string.s_ac20e283), Locale
         }
         ListRow(tr(R.string.s_c7a00bae), tr(R.string.s_e43dd217), Icons.Outlined.Policy, onClick = { legalDoc = "privacy" })
         ListRow(tr(R.string.s_0abee586), "", Icons.Outlined.Description, onClick = { legalDoc = "terms" })
-        ListRow(tr(R.string.s_4bd809f8), tr(R.string.s_1b92aa9e), Icons.Outlined.DeleteOutline, onClick = { ctx.startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse(BuildConfig.API_BASE + "/delete-account-request"))) })
+        ProfileExtras(preview, onOut)
         ListRow(tr(R.string.s_8c0c0631), BuildConfig.VERSION_NAME, Icons.Outlined.Info)
         TextButton(onOut, Modifier.padding(12.dp).heightIn(min = 48.dp)) { Icon(Icons.Outlined.Logout, null, tint = MaterialTheme.colorScheme.error); Spacer(Modifier.width(8.dp)); Text(tr(R.string.s_5c4e4796), color = MaterialTheme.colorScheme.error) }
     }

@@ -95,10 +95,10 @@ fun NajeRoot(preview: Boolean, args: StartArgs) {
         MaterialTheme(colorScheme = if (dark) DarkC else LightC, typography = NajeType) {
             Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
                 when {
-                    preview && args.screen == "terms" -> TermsGate(force = true) {}
+                    preview && args.screen == "terms" -> ConsentGate(true, force = true) {}
                     preview && args.screen == "onboarding" -> Onboarding(true) {}
                     preview -> App(preview, args, theme) { theme = it; Local.setTheme(ctx, it) }
-                    else -> TermsGate { OnboardingGate { App(preview, args, theme) { theme = it; Local.setTheme(ctx, it) } } } } }
+                    else -> OnboardingGate { App(preview, args, theme) { theme = it; Local.setTheme(ctx, it) } } } }
         }
     }
 }
@@ -108,6 +108,11 @@ fun App(preview: Boolean, a: StartArgs, theme: String, setTheme: (String) -> Uni
     PreviewFlags.screen = a.screen
     var signedIn by remember { mutableStateOf(preview || Backend.auth?.currentUser != null) }
     if (!signedIn || a.screen == "login" || a.screen == "login-email") { LoginScreen(still = preview, startEmail = a.screen == "login-email", stillT = a.draft.toFloatOrNull() ?: 3.4f) { signedIn = true }; return }
+    ConsentGate(preview) { AppMain(preview, a, theme, setTheme) { signedIn = false } }
+}
+
+@Composable fun AppMain(preview: Boolean, a: StartArgs, theme: String, setTheme: (String) -> Unit, onSignedOut: () -> Unit) {
+    var signedIn by remember { mutableStateOf(true) }; LaunchedEffect(signedIn) { if (!signedIn) onSignedOut() }
     var tab by remember { mutableStateOf(when (a.screen) { "studios" -> Tab.Studios; "files" -> Tab.Files; "settings", "credits", "store" -> Tab.Account; else -> Tab.Chat }) }
     var studio by remember { mutableStateOf(STUDIOS.firstOrNull { it.id == a.studio }) }
     var openChat by remember { mutableStateOf<Pair<String, String>?>(null) }
@@ -310,6 +315,7 @@ fun fmtTime(ms: Long): String = SimpleDateFormat(tr(R.string.s_ac20e283), Locale
     val ctx = LocalContext.current
     var bal by remember { mutableStateOf<String?>(if (preview) "240" else null) }; var err by remember { mutableStateOf(false) }
     LaunchedEffect(Unit) { if (!preview) runCatching { Backend.balance() }.onSuccess { bal = if (it % 1.0 == 0.0) it.toInt().toString() else "%.1f".format(it) }.onFailure { err = true } }
+    var legalDoc by remember { mutableStateOf<String?>(null) }; legalDoc?.let { LegalReader(it) { legalDoc = null } }
     val sc = rememberScrollState(); if (focusSettings) LaunchedEffect(sc.maxValue) { sc.scrollTo(sc.maxValue) }
     Column(Modifier.fillMaxSize().verticalScroll(sc)) {
         Column(Modifier.padding(20.dp)) {
@@ -335,8 +341,8 @@ fun fmtTime(ms: Long): String = SimpleDateFormat(tr(R.string.s_ac20e283), Locale
                 listOf("ar" to tr(R.string.lang_ar), "en" to tr(R.string.lang_en)).forEachIndexed { i, (k, l) ->
                     SegmentedButton((if (Lang.en) "en" else "ar") == k, { if ((k == "en") != Lang.en) { L10n.set(ctx, k); (ctx as? android.app.Activity)?.recreate() } }, SegmentedButtonDefaults.itemShape(i, 2)) { Text(l) } } }
         }
-        ListRow(tr(R.string.s_c7a00bae), tr(R.string.s_e43dd217), Icons.Outlined.Policy, onClick = { ctx.startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse(BuildConfig.API_BASE + "/Privacy-Policy"))) })
-        ListRow(tr(R.string.s_0abee586), "", Icons.Outlined.Description, onClick = { ctx.startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse(BuildConfig.API_BASE + "/Terms-of-Service"))) })
+        ListRow(tr(R.string.s_c7a00bae), tr(R.string.s_e43dd217), Icons.Outlined.Policy, onClick = { legalDoc = "privacy" })
+        ListRow(tr(R.string.s_0abee586), "", Icons.Outlined.Description, onClick = { legalDoc = "terms" })
         ListRow(tr(R.string.s_4bd809f8), tr(R.string.s_1b92aa9e), Icons.Outlined.DeleteOutline, onClick = { ctx.startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse(BuildConfig.API_BASE + "/delete-account-request"))) })
         ListRow(tr(R.string.s_8c0c0631), BuildConfig.VERSION_NAME, Icons.Outlined.Info)
         TextButton(onOut, Modifier.padding(12.dp).heightIn(min = 48.dp)) { Icon(Icons.Outlined.Logout, null, tint = MaterialTheme.colorScheme.error); Spacer(Modifier.width(8.dp)); Text(tr(R.string.s_5c4e4796), color = MaterialTheme.colorScheme.error) }
@@ -369,19 +375,6 @@ fun fmtTime(ms: Long): String = SimpleDateFormat(tr(R.string.s_ac20e283), Locale
             else -> items!!.take(30).forEach { n -> Column(Modifier.fillMaxWidth().padding(vertical = 12.dp)) {
                 Text(n.optString("title"), color = Ink, style = MaterialTheme.typography.bodyLarge); Text(n.optString("message"), color = Muted, fontSize = 13.sp) }
                 HorizontalDivider(color = Line) } }
-    }
-}
-
-@Composable fun TermsGate(force: Boolean = false, content: @Composable () -> Unit) {
-    val ctx = LocalContext.current; val p = remember { ctx.getSharedPreferences("naje", 0) }
-    var ok by remember { mutableStateOf(!force && p.getBoolean("terms_ok", false)) }
-    if (ok) { content(); return }
-    Column(Modifier.fillMaxSize().systemBarsPadding().padding(32.dp), verticalArrangement = Arrangement.Center) {
-        Text(tr(R.string.s_e066d7ca), style = MaterialTheme.typography.headlineSmall, color = Ink)
-        Text(tr(R.string.s_aea2613f), color = Muted, style = MaterialTheme.typography.bodyLarge, modifier = Modifier.padding(top = 12.dp))
-        Row(Modifier.padding(top = 16.dp)) { TextButton({ ctx.startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse(BuildConfig.API_BASE + "/Terms-of-Service"))) }) { Text(tr(R.string.s_01cd44aa)) }
-            TextButton({ ctx.startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse(BuildConfig.API_BASE + "/Privacy-Policy"))) }) { Text(tr(R.string.s_c7a00bae)) } }
-        Button({ p.edit().putBoolean("terms_ok", true).apply(); ok = true }, Modifier.fillMaxWidth().padding(top = 24.dp).height(52.dp), shape = RoundedCornerShape(12.dp)) { Text(tr(R.string.s_48015ce2)) }
     }
 }
 

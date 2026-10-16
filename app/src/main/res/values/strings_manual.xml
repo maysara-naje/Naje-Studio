@@ -11,4 +11,7 @@
   <string name="login_google">المتابعة باستخدام Google</string>
   <string name="login_terms">الشروط</string>
   <string name="login_privacy">سياسة الخصوصية</string>
+  <string name="consent_hint">اقرأ شروط الخدمة وسياسة الخصوصية للمتابعة. الزر بيتفعّل لما توصل للنهاية.</string>
+  <string name="consent_agree">أوافق</string>
+  <string name="consent_scroll">مرّر للنهاية للموافقة</string>
 </resources>

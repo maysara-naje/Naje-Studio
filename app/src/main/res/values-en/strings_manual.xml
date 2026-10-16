@@ -11,4 +11,7 @@
   <string name="login_google">Continue with Google</string>
   <string name="login_terms">Terms</string>
   <string name="login_privacy">Privacy Policy</string>
+  <string name="consent_hint">Read the Terms of Service and Privacy Policy to continue. The button unlocks at the end.</string>
+  <string name="consent_agree">I agree</string>
+  <string name="consent_scroll">Scroll to the end to agree</string>
 </resources>

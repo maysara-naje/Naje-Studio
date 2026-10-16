@@ -124,9 +124,12 @@ fun ChatScreen(preview: Boolean, draft: String = "", sample: List<Msg> = emptyLi
         }.onFailure { attachErr = it.message } }
     }
 
+    val steer = remember { mutableStateListOf<String>() }; var liveMission by remember { mutableStateOf<String?>(null) }; var quote by remember { mutableStateOf<Msg?>(null) }; var hl by remember { mutableStateOf<Long?>(null) }
+    LaunchedEffect(hl) { if (hl != null) { kotlinx.coroutines.delay(1400); hl = null } }
     fun send(text: String) {
-        val t = text.trim(); if (t.isEmpty() || busy) return
-        msgs.add(Msg("user", t + if (attachNames.isNotEmpty() && studio?.id != "source") tr(R.string.s_9f4a9fe9) + attachNames.joinToString(tr(R.string.s_8a78cc5f)) else "")); input = ""; busy = true
+        val t = text.trim(); if (t.isEmpty()) return
+        if (busy) { liveMission?.let { mid -> scope.launch { runCatching { Backend.call("/api/agent/steer", JSONObject().put("missionId", mid).put("text", t)) } } }; steer.add(t); msgs.add(Msg("user", t)); msgs.add(Msg("assistant", tr(R.string.ix_steer_ack) + " «" + t.take(80) + "»", kind = "note")); input = ""; return }
+        msgs.add(Msg("user", t + if (attachNames.isNotEmpty() && studio?.id != "source") tr(R.string.s_9f4a9fe9) + attachNames.joinToString(tr(R.string.s_8a78cc5f)) else "", quote = quote?.text?.take(140), quoteId = quote?.id)); quote = null; input = ""; busy = true
         val pending = attachments.toList(); attachments.clear(); val names = attachNames.toList(); if (studio?.id != "source") attachNames.clear()
         scope.launch {
             if (preview) { busy = false; return@launch }
@@ -206,17 +209,23 @@ fun ChatScreen(preview: Boolean, draft: String = "", sample: List<Msg> = emptyLi
                 .put("decisions", org.json.JSONArray().put(JSONObject().put("at", now).put("choice", "accept_plan").put("reason", p.optString("planSummary").take(280))))
                 .put("checkpoint", JSONObject().put("index", 0).put("title", "accepted").put("at", now)).put("createdAt", now).put("updatedAt", now).put("platform", "android")) }
                 .getOrElse { e -> upd(steps, tr(R.string.s_7237dffe, e.message), "error"); busy = false; persist(); return@launch }
+            liveMission = missionId
             remoteId?.let { rid -> runCatching { Backend.fsPatch("chats", rid, JSONObject().put("missionId", missionId).put("updatedAt", now)) } }
             suspend fun write(o: JSONObject) { runCatching { Backend.fsPatch("autonoma_missions", missionId, o.put("updatedAt", System.currentTimeMillis())) } }
             write(JSONObject().put("status", "executing"))
-            var consumed = 0.0; val allMedia = mutableListOf<String>(); val audit = org.json.JSONArray()
+            var consumed = 0.0; val allMedia = mutableListOf<String>(); val audit = org.json.JSONArray(); val steered = mutableListOf<String>()
             for (i in steps.indices) {
                 steps[i] = steps[i].copy(status = "running"); upd(steps.toList()); wsteps.getJSONObject(i).put("status", "running"); write(JSONObject().put("steps", wsteps))
                 val tcs = wsteps.getJSONObject(i).getJSONArray("toolCalls"); var ok = true; val outStep = StringBuilder()
                 for (k in 0 until tcs.length()) {
                     val tc = tcs.getJSONObject(k); val key = "$missionId:step_${i + 1}:${tc.optString("id")}:1"
-                    val mctx = JSONObject().put("missionId", missionId).put("ownerId", Backend.uid).put("brandContext", brand).put("userPrompt", userPrompt).put("auditHistory", audit)
-                    fun body(k2: String, note: String?) = JSONObject().put("toolName", tc.optString("name")).put("inputParams", JSONObject(tc.optJSONObject("input")?.toString() ?: "{}").put("brandContext", brand).apply { note?.let { put("repairNote", it) } })
+                    // Mid-run steering: anything the user typed while this ran is applied from the next tool call on.
+                    val steerNow = steer.toList(); if (steerNow.isNotEmpty()) { steer.clear(); steered += steerNow
+                        steps[i] = steps[i].copy(output = (steps[i].output + "\n" + tr(R.string.st_applied) + " " + steerNow.joinToString(" / ")).trim()); upd(steps.toList())
+                        write(JSONObject().put("decisions", org.json.JSONArray().put(JSONObject().put("at", System.currentTimeMillis()).put("choice", "user_steer").put("reason", steerNow.joinToString(" / ").take(280))))) }
+                    val up2 = if (steered.isEmpty()) userPrompt else userPrompt + " | " + tr(R.string.st_prompt) + " " + steered.joinToString(" / ")
+                    val mctx = JSONObject().put("missionId", missionId).put("ownerId", Backend.uid).put("brandContext", brand).put("userPrompt", up2).put("auditHistory", audit)
+                    fun body(k2: String, note: String?) = JSONObject().put("toolName", tc.optString("name")).put("inputParams", JSONObject(tc.optJSONObject("input")?.toString() ?: "{}").put("brandContext", brand).apply { note?.let { put("repairNote", it) }; if (steered.isNotEmpty()) put("userSteer", steered.joinToString("\n")) })
                         .put("brandContext", brand).put("missionContext", mctx).put("stepTitle", tc.optString("title")).put("idempotencyKey", k2)
                     suspend fun exec(k2: String, note: String?): JSONObject = if (tc.optString("name") == "fullstack_engineer") {
                         var done: JSONObject? = null
@@ -260,7 +269,7 @@ fun ChatScreen(preview: Boolean, draft: String = "", sample: List<Msg> = emptyLi
             loading -> Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) { CircularProgressIndicator(Modifier.size(28.dp), strokeWidth = 2.5.dp) }
             msgs.isEmpty() -> EmptyChat(studio, Modifier.weight(1f)) { input = it }
             else -> LazyColumn(Modifier.weight(1f).fillMaxWidth(), state = list, contentPadding = PaddingValues(16.dp, 20.dp), verticalArrangement = Arrangement.spacedBy(18.dp)) {
-                items(msgs, key = { it.id }) { m -> MessageView(m, busy, onQuick = ::send, onApprove = { runPlan(m) }) }
+                items(msgs, key = { it.id }) { m -> MessageShell(m, hl == m.id, onReply = { quote = it }, onQuoteTap = { qid -> val i = msgs.indexOfFirst { it.id == qid }; if (i >= 0) { hl = qid; scope.launch { list.animateScrollToItem(i) } } }, onRegenerate = null, onEdit = null) { MessageView(m, busy, onQuick = ::send, onApprove = { runPlan(m) }) } }
                 if (busy && msgs.lastOrNull()?.kind != "progress" && msgs.lastOrNull()?.let { it.role == "assistant" && it.text.isNotEmpty() && it.kind == "reply" && it.steps.isEmpty() } != true) item { Thinking() }
             }
         }
@@ -270,6 +279,7 @@ fun ChatScreen(preview: Boolean, draft: String = "", sample: List<Msg> = emptyLi
                 trailingIcon = { Icon(Icons.Outlined.Close, tr(R.string.s_eed790a8), Modifier.size(16.dp)) }, modifier = Modifier.padding(end = 6.dp)) }
             attachErr?.let { Text(it, color = MaterialTheme.colorScheme.error, fontSize = 12.sp) }
         }
+        QuoteBar(quote) { quote = null }
         if (studio?.id == "cv") CvBar(busy) { send(it) }
         if (studio?.id == "agent") Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 12.dp, vertical = 4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             AssistChip({ showSources = true }, { Text(tr(R.string.ag_sources) + if (agentSources.isNotEmpty()) " · ${agentSources.size}" else "") }, leadingIcon = { Icon(Icons.Outlined.FolderOpen, null, Modifier.size(18.dp)) })
@@ -312,7 +322,7 @@ fun Composer(input: String, onInput: (String) -> Unit, busy: Boolean, studio: St
             IconButton(onAttach, Modifier.size(52.dp)) { Icon(Icons.Outlined.AttachFile, if (studio?.id == "dev") tr(R.string.s_82e35424) else tr(R.string.s_02e23e7e), tint = Muted) }
             OutlinedTextField(input, onInput, Modifier.weight(1f), placeholder = { Text(studio?.inputLabel ?: tr(R.string.s_e1136822)) }, maxLines = 6, shape = RoundedCornerShape(16.dp))
             Spacer(Modifier.width(6.dp))
-            FilledIconButton(onSend, Modifier.size(52.dp), enabled = input.isNotBlank() && !busy) {
+            FilledIconButton(onSend, Modifier.size(52.dp), enabled = input.isNotBlank()) {
                 Icon(Icons.AutoMirrored.Outlined.Send, tr(R.string.s_6dbd36c3)) }
         }
     } }

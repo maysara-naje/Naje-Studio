@@ -77,4 +77,6 @@
     <string name="tr_s2">Wrote index.html · 1,284 lines</string>
     <string name="tr_s2o">Output stopped at the model limit inside the menu section, so I continued from the last line automatically.</string>
     <string name="tr_s5">Deliver the file</string>
+    <string name="st_applied">Applied your change:</string>
+    <string name="st_prompt">User change during the run (takes priority):</string>
 </resources>

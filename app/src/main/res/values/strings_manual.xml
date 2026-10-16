@@ -77,4 +77,6 @@
     <string name="tr_s2">كتبت index.html · 1,284 سطر</string>
     <string name="tr_s2o">توقّف الإخراج عند حد النموذج داخل قسم القائمة، فتابعت تلقائياً من آخر سطر.</string>
     <string name="tr_s5">تسليم الملف</string>
+    <string name="st_applied">طبّقت تعديلك:</string>
+    <string name="st_prompt">تعديل من المستخدم أثناء التنفيذ (له الأولوية):</string>
 </resources>

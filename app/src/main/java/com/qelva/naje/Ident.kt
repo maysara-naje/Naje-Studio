@@ -75,7 +75,7 @@ private fun hex(s: String) = runCatching { Color(android.graphics.Color.parseCol
             busy = false; status = null }
     }
 
-    val sc = rememberScrollState(); if (preview && PreviewFlags.sub == "plan") LaunchedEffect(Unit) { sc.scrollTo(1100) }
+    val sc = rememberScrollState(); if (preview && PreviewFlags.sub == "plan") LaunchedEffect(Unit) { sc.scrollTo(1900) }
     Column(Modifier.fillMaxSize().verticalScroll(sc).padding(20.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
         // 1. What are we making
         Label(tr(R.string.id_kind))

@@ -4,7 +4,7 @@ The inventory is generated mechanically from `naje-qv/src/**/*.tsx|ts` and `serv
 
 | Category | total | in app | partial | missing | n/a | coverage |
 |---|---|---|---|---|---|---|
-| interactive | 1407 | 536 | 0 | 734 | 137 | 42.2% |
+| interactive | 1407 | 537 | 0 | 733 | 137 | 42.3% |
 | data_lists | 238 | 70 | 25 | 141 | 2 | 35.0% |
 | client_api_calls | 72 | 36 | 0 | 18 | 18 | 66.7% |
 | server_endpoints | 102 | 45 | 0 | 38 | 19 | 54.2% |
@@ -1648,7 +1648,7 @@ The inventory is generated mechanically from `naje-qv/src/**/*.tsx|ts` and `serv
 | 169 | button | button | cv.import.confirm | `() => { onConfirm(patch); onClose(); }` | in app |
 | 176 | button | button | cv.import.reject | `() => setPatch(null)` | in app |
 
-### src/components/najeCv/CvInterview.tsx: 4/9 in app
+### src/components/najeCv/CvInterview.tsx: 5/9 in app
 | line | kind | element | label | action | status |
 |---|---|---|---|---|---|
 | 173 | button | button | cv.interview.close | `onClose` | in app |
@@ -1656,7 +1656,7 @@ The inventory is generated mechanically from `naje-qv/src/**/*.tsx|ts` and `serv
 | 215 | button | button | cv.interview.sendEdit | `() => submitEdit(m)` | missing |
 | 220 | button | button | cv.interview.confirm | `() => confirm(m)` | missing |
 | 223 | button | button | cv.interview.edit | `() => startEdit(m)` | in app |
-| 226 | button | button | cv.interview.reject | `() => reject(m)` | missing |
+| 226 | button | button | cv.interview.reject | `() => reject(m)` | in app |
 | 250 | input | input |  | `(e) => setInput(e.target.value)` | missing |
 | 258 | button | button | cv.interview.send | `() => void send()` | in app |
 | 262 | button | button | cv.interview.enough | `onClose` | in app |
@@ -1982,7 +1982,7 @@ The inventory is generated mechanically from `naje-qv/src/**/*.tsx|ts` and `serv
 | src/hooks/useLivePlaceholder.ts:84 | PROMPT_STUDIO_PHRASES | 4 | 0/0 | missing |
 | src/hooks/usePricingConfig.ts:98 | DEFAULT_PRICING_CONFIG | 11 | 0/0 | missing |
 | src/lib/adDnaEngine.ts:32 | INITIAL_AD_DNA_STATE | 11 | 0/0 | missing |
-| src/lib/adDnaEngine.ts:46 | PLATFORM_OPTIONS | 7 | 3/7 | partial |
+| src/lib/adDnaEngine.ts:46 | PLATFORM_OPTIONS | 7 | 4/7 | partial |
 | src/lib/adDnaEngine.ts:56 | LANGUAGE_OPTIONS | 6 | 6/6 | in app |
 | src/lib/adDnaEngine.ts:65 | DIALECT_OPTIONS | 6 | 0/14 | missing |
 | src/lib/adDnaEngine.ts:94 | STYLE_OPTIONS | 6 | 0/6 | missing |

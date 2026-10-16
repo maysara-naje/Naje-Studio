@@ -2,11 +2,11 @@
  "totals": {
   "interactive": {
    "total": 1407,
-   "in_app": 536,
+   "in_app": 537,
    "partial": 0,
-   "missing": 734,
+   "missing": 733,
    "na": 137,
-   "coverage": 42.2
+   "coverage": 42.3
   },
   "data_lists": {
    "total": 238,
@@ -5732,7 +5732,7 @@
    "tag": "button",
    "label": "cv.interview.reject",
    "action": "() => reject(m)",
-   "status": "missing"
+   "status": "in app"
   },
   {
    "file": "src/components/najeCv/CvInterview.tsx",
@@ -13226,7 +13226,7 @@
    "name": "PLATFORM_OPTIONS",
    "count": 7,
    "ids": 7,
-   "ids_in_app": 3,
+   "ids_in_app": 4,
    "status": "partial"
   },
   {

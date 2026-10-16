@@ -19,7 +19,7 @@ class Screens(private val name: String, private val args: StartArgs) {
         @JvmStatic @ParameterizedRobolectricTestRunner.Parameters(name = "{0}")
         fun data(): List<Array<Any>> {
             val l = mutableListOf<Array<Any>>(
-                arrayOf("01-login", StartArgs("login")), arrayOf("01-login-dark", StartArgs("login", dark = true)), arrayOf("01-login-email", StartArgs("login-email")), arrayOf("01-login-f1-intro", StartArgs("login", draft = "0.75")), arrayOf("01-login-f2-building", StartArgs("login", draft = "3.6")), arrayOf("01-login-f3-built-dark", StartArgs("login", draft = "10", dark = true)),
+                arrayOf("01-login", StartArgs("login")), arrayOf("01-login-dark", StartArgs("login", dark = true)), arrayOf("01-login-email", StartArgs("login-email")), arrayOf("01-login-f1-brush-drawing", StartArgs("login", draft = "1.2")), arrayOf("01-login-f2-frame-to-wave", StartArgs("login", draft = "8.6")), arrayOf("01-login-f3-code-dark", StartArgs("login", draft = "15.2", dark = true)),
                 arrayOf("02-chat-empty", StartArgs("chat")), arrayOf("03-chat-typed", StartArgs("chat", draft = "حللي ملف المبيعات وطلّعلي تقرير PDF")),
                 arrayOf("04-chat-quote", StartArgs("quote")), arrayOf("04-chat-quote-dark", StartArgs("quote", dark = true)),
                 arrayOf("05-studios", StartArgs("studios")), arrayOf("05-studios-dark", StartArgs("studios", dark = true)),
@@ -34,10 +34,9 @@ class Screens(private val name: String, private val args: StartArgs) {
             l.add(arrayOf("20-general-video-redirect", StartArgs("videoredirect")))
             l.add(arrayOf("19-chat-attach", StartArgs("attach", draft = "لخّصلي هالملف")))
             l.add(arrayOf("06-history-drawer-dark", StartArgs("history", dark = true)))
-            // English (LTR) set
-            for ((n, a) in listOf("01-login" to StartArgs("login"), "01-login-email" to StartArgs("login-email"), "02-chat-empty" to StartArgs(), "05-routed" to StartArgs("routed"),
-                    "06-history-drawer" to StartArgs("history"), "07-settings" to StartArgs("settings"), "08-credits" to StartArgs("credits"), "09-image-chat" to StartArgs(chatType = "image"),
-                    "10-studios" to StartArgs("studios"), "01-login-dark" to StartArgs("login", dark = true))) l.add(arrayOf("en-$n", a))
+            // English (LTR) set: mirror every Arabic screen
+            val ar = l.toList()
+            ar.forEach { (n, a) -> l.add(arrayOf("en-$n", a)) }
             return l
         }
     }

@@ -7,13 +7,13 @@ Source is `/workspace/naje-qv/src` (read-only). Status values: **done**, **parti
 | Before batch 1 (estimated) | 14 | 12 | 28 | 3 | 57 |
 | After batch 2 | 37 | 11 | 6 | 3 | 57 |
 | After batch 3 | 46 | 10 | 3 | 3 | 62 |
-| After batch 7 | 55 | 2 | 1 | 4 | 62 |
+| After batch 7 + live check | 58 | 1 | 0 | 4 | 63 |
 
 ## Auth & onboarding
 | Feature | Source | Status |
 |---|---|---|
 | Email/password login (Firebase Auth) | pages/Login.tsx | done |
-| Google sign-in | pages/Login.tsx | missing (needs SHA-1 registered in Firebase, plus play-services-auth) |
+| Google sign-in | pages/Login.tsx | done (Credential Manager + Firebase; release and debug SHA-1 already on the Android app) |
 | Error mapping (wrong password, etc.) | pages/Login.tsx | done |
 | Terms consent before first use | components/TermsConsentModal.tsx | done (local first-run gate) |
 | Onboarding tour (3 steps, then `users.hasCompletedOnboarding`) | components/OnboardingWizard.tsx | done |
@@ -66,7 +66,7 @@ Source is `/workspace/naje-qv/src` (read-only). Status values: **done**, **parti
 | NajeAd style gallery (20), cast (138 avatars), locations (150), edit, extend | components/najeAd/*, data/* | done |
 | Projects | pages/Projects | done (list) |
 | Projects memory (`projects/{id}/memory_items`) | components/ProjectMemoryManager.tsx | partial (read-only; upload/delete on the web) |
-| Favorites | pages/Favorites | done (list); saving from media is missing |
+| Favorites | pages/Favorites | done (list + save/remove from media via Firestore `favorites`) |
 | Skills studio | (the web has no Skills page; only server endpoints) | n/a |
 
 ## Account, plans & store
@@ -78,7 +78,7 @@ Source is `/workspace/naje-qv/src` (read-only). Status values: **done**, **parti
 | Redeem code | Store / RedeemCode | done |
 | Paywall when a feature is locked (402 / feature_locked) | components/FeaturePaywallModal.tsx | done (sheet with the packages, checkout on the web) |
 | Theme light/dark | Settings | done |
-| Language selector ar/en | Settings | partial (Arabic only) |
+| Language selector ar/en | Settings | done (ar/en segmented control, L10n wrap, values + values-en) |
 | Profile edit (displayName → Auth + `users`) | pages/Profile.tsx | done |
 | Notifications (Firestore `notifications`, ownerId) | components/NotificationDropdown.tsx | done (read-only sheet) |
 | Push notification permission | NotificationDropdown | n/a for now |

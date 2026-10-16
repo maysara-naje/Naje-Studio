@@ -134,4 +134,5 @@
     <string name="sl_cancel">Cancel</string>
     <string name="sl_ask">Delete this item from the library?</string>
     <string name="sl_sample_note">Meeting notes</string>
+    <string name="df_title">Project files</string>
 </resources>

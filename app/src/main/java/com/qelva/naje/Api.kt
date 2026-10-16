@@ -174,7 +174,9 @@ object Backend {
         call("/api/source/add", JSONObject().put("workspaceId", ws ?: "").put("type", type).put("title", title).apply {
             content?.let { put("content", it) }; fileB64?.let { put("fileBase64", it) }; fileName?.let { put("fileName", it) }; mime?.let { put("mimeType", it) } })
 
-    suspend fun sourceItems(ws: String) = fsList("source_workspaces/$ws/items").sortedByDescending { it.optLong("createdAt") }
+    suspend fun sourceItems(ws: String): List<JSONObject> = JSONObject(get("/api/source/workspace/" + java.net.URLEncoder.encode(ws, "UTF-8"))).optJSONArray("items").let { a -> if (a == null) emptyList() else (0 until a.length()).map { a.getJSONObject(it).let { o -> o.put("_id", o.optString("id")) } } }
+    suspend fun devTree(ws: String): List<JSONObject> = JSONObject(get("/api/developer/workspace/" + java.net.URLEncoder.encode(ws, "UTF-8"))).optJSONArray("tree").let { a -> if (a == null) emptyList() else (0 until a.length()).map { a.getJSONObject(it) } }
+    suspend fun devFile(ws: String, path: String): JSONObject = JSONObject(get("/api/developer/file?workspaceId=" + java.net.URLEncoder.encode(ws, "UTF-8") + "&path=" + java.net.URLEncoder.encode(path, "UTF-8"))).optJSONObject("file") ?: JSONObject()
     suspend fun sourceDelete(ws: String, itemId: String) { raw(BuildConfig.API_BASE + "/api/source/item", JSONObject().put("workspaceId", ws).put("itemId", itemId), "DELETE") }
 
     /** SSE reader (format of readNajeSse on web): "data: {json}" blocks, "[DONE]" ends. */

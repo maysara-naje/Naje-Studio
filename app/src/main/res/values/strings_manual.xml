@@ -134,4 +134,5 @@
     <string name="sl_cancel">إلغاء</string>
     <string name="sl_ask">نحذف هذا الملف من المكتبة؟</string>
     <string name="sl_sample_note">ملاحظات الاجتماع</string>
+    <string name="df_title">ملفات المشروع</string>
 </resources>

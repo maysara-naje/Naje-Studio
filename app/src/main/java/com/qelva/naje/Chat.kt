@@ -305,7 +305,7 @@ fun ChatScreen(preview: Boolean, draft: String = "", sample: List<Msg> = emptyLi
             AssistChip({ showSources = true }, { Text(tr(R.string.ag_sources) + if (agentSources.isNotEmpty()) " · ${agentSources.size}" else "") }, leadingIcon = { Icon(Icons.Outlined.FolderOpen, null, Modifier.size(18.dp)) })
             AssistChip({ showMemory = true }, { Text(tr(R.string.ag_memory)) }, leadingIcon = { Icon(Icons.Outlined.Psychology, null, Modifier.size(18.dp)) }) }
         // Web NajeDeveloper: export the workspace as a zip, list snapshots and roll one back.
-        var snaps by remember { mutableStateOf<List<JSONObject>?>(null) }; var showSkills by remember { mutableStateOf(preview && PreviewFlags.sub.startsWith("skills")) }
+        var snaps by remember { mutableStateOf<List<JSONObject>?>(null) }; var showSkills by remember { mutableStateOf(preview && PreviewFlags.sub.startsWith("skills")) }; var showFiles by remember { mutableStateOf(preview && PreviewFlags.sub.startsWith("files")) }
         if (studio?.id == "dev") Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 12.dp, vertical = 4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             AssistChip({ if (!preview) scope.launch { runCatching { val f = Backend.downloadTo("/api/developer/export", JSONObject().put("workspaceId", workspaceId), java.io.File(java.io.File(ctx.cacheDir, "docs").apply { mkdirs() }, "workspace-naje.zip"))
                     ctx.startActivity(android.content.Intent.createChooser(android.content.Intent(android.content.Intent.ACTION_SEND).setType("application/zip").putExtra(android.content.Intent.EXTRA_STREAM, androidx.core.content.FileProvider.getUriForFile(ctx, ctx.packageName + ".files", f)).addFlags(android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION), f.name)) }
@@ -313,8 +313,10 @@ fun ChatScreen(preview: Boolean, draft: String = "", sample: List<Msg> = emptyLi
             AssistChip({ scope.launch { snaps = if (preview) listOf(JSONObject().put("id", "s1").put("summary", tr(R.string.dv_sample)).put("createdAt", System.currentTimeMillis() - 600_000).put("modifiedPaths", org.json.JSONArray().put("src/App.tsx")))
                     else runCatching { JSONObject(Backend.get("/api/developer/snapshots?workspaceId=" + java.net.URLEncoder.encode(workspaceId, "UTF-8"))).optJSONArray("snapshots")?.let { a -> (0 until a.length()).map { a.getJSONObject(it) } } }.getOrNull() ?: emptyList() } },
                 { Text(tr(R.string.dv_snaps)) }, enabled = workspaceId != null || preview, leadingIcon = { Icon(Icons.Outlined.History, null, Modifier.size(18.dp)) })
+            AssistChip({ showFiles = true }, { Text(tr(R.string.df_title)) }, enabled = workspaceId != null || preview, leadingIcon = { Icon(Icons.Outlined.FolderOpen, null, Modifier.size(18.dp)) })
             AssistChip({ showSkills = true }, { Text(tr(R.string.sk_title)) }, leadingIcon = { Icon(Icons.Outlined.Extension, null, Modifier.size(18.dp)) }) }
         if (showSkills) SkillsSheet { showSkills = false }
+        if (showFiles) DevFiles(workspaceId, preview) { showFiles = false }
         var showLib by remember { mutableStateOf(preview && PreviewFlags.sub == "library") }
         if (studio?.id == "source") Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp)) {
             AssistChip({ showLib = true }, { Text(tr(R.string.sl_title)) }, enabled = workspaceId != null || preview, leadingIcon = { Icon(Icons.Outlined.FolderOpen, null, Modifier.size(18.dp)) }) }

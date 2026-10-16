@@ -2,35 +2,35 @@
  "totals": {
   "interactive": {
    "total": 1407,
-   "in_app": 519,
+   "in_app": 524,
    "partial": 0,
-   "missing": 751,
+   "missing": 746,
    "na": 137,
-   "coverage": 40.9
+   "coverage": 41.3
   },
   "data_lists": {
    "total": 238,
-   "in_app": 67,
+   "in_app": 69,
    "partial": 26,
-   "missing": 143,
+   "missing": 141,
    "na": 2,
-   "coverage": 33.9
+   "coverage": 34.7
   },
   "client_api_calls": {
    "total": 72,
-   "in_app": 31,
+   "in_app": 35,
    "partial": 0,
-   "missing": 23,
+   "missing": 19,
    "na": 18,
-   "coverage": 57.4
+   "coverage": 64.8
   },
   "server_endpoints": {
    "total": 102,
-   "in_app": 38,
+   "in_app": 42,
    "partial": 0,
-   "missing": 45,
+   "missing": 41,
    "na": 19,
-   "coverage": 45.8
+   "coverage": 50.6
   }
  },
  "interactive": [
@@ -4395,7 +4395,7 @@
    "tag": "button",
    "label": "نسخ المعرف",
    "action": "() => handleCopyId(skill.id)",
-   "status": "missing"
+   "status": "in app"
   },
   {
    "file": "src/components/developer/NajeSkillsStudio.tsx",
@@ -4476,7 +4476,7 @@
    "tag": "textarea",
    "label": "{\\n  ",
    "action": "(e) => setCustomYamlInput(e.target.value)",
-   "status": "missing"
+   "status": "in app"
   },
   {
    "file": "src/components/developer/NajeSkillsStudio.tsx",
@@ -4502,7 +4502,7 @@
    "kind": "tab",
    "tag": "tab",
    "label": "manifest",
-   "status": "missing"
+   "status": "in app"
   },
   {
    "file": "src/components/developer/NajeSkillsStudio.tsx",
@@ -4510,7 +4510,7 @@
    "kind": "tab",
    "tag": "tab",
    "label": "manifest",
-   "status": "missing"
+   "status": "in app"
   },
   {
    "file": "src/components/developer/NajeSkillsStudio.tsx",
@@ -5732,7 +5732,7 @@
    "tag": "button",
    "label": "cv.interview.reject",
    "action": "() => reject(m)",
-   "status": "missing"
+   "status": "in app"
   },
   {
    "file": "src/components/najeCv/CvInterview.tsx",
@@ -14315,8 +14315,8 @@
    "name": "TIMED_SCENE_KINDS",
    "count": 9,
    "ids": 0,
-   "ids_in_app": 0,
-   "status": "missing"
+   "ids_in_app": 1,
+   "status": "in app"
   },
   {
    "file": "src/lib/omniAd.ts",
@@ -14333,8 +14333,8 @@
    "name": "SCENE_ADD_GROUPS",
    "count": 5,
    "ids": 0,
-   "ids_in_app": 0,
-   "status": "missing"
+   "ids_in_app": 1,
+   "status": "in app"
   },
   {
    "file": "src/lib/omniAd.ts",
@@ -14522,7 +14522,7 @@
    "name": "LAYOUTS",
    "count": 19,
    "ids": 59,
-   "ids_in_app": 39,
+   "ids_in_app": 40,
    "status": "partial"
   },
   {
@@ -15038,7 +15038,7 @@
    "file": "src/pages/NajeDeveloper.tsx",
    "line": 223,
    "endpoint": "/api/developer/workspace/",
-   "status": "missing"
+   "status": "in app"
   },
   {
    "file": "src/pages/NajeDeveloper.tsx",
@@ -15050,7 +15050,7 @@
    "file": "src/pages/NajeDeveloper.tsx",
    "line": 351,
    "endpoint": "/api/developer/file",
-   "status": "missing"
+   "status": "in app"
   },
   {
    "file": "src/pages/NajeDeveloper.tsx",
@@ -15086,7 +15086,7 @@
    "file": "src/pages/NajeSource.tsx",
    "line": 213,
    "endpoint": "/api/source/workspace/",
-   "status": "missing"
+   "status": "in app"
   },
   {
    "file": "src/pages/NajeSource.tsx",
@@ -15098,7 +15098,7 @@
    "file": "src/pages/NajeSource.tsx",
    "line": 304,
    "endpoint": "/api/source/item",
-   "status": "missing"
+   "status": "in app"
   },
   {
    "file": "src/pages/NajeSource.tsx",
@@ -15575,14 +15575,14 @@
    "line": 13063,
    "method": "GET",
    "endpoint": "/api/developer/workspace/:id",
-   "status": "missing"
+   "status": "in app"
   },
   {
    "file": "server.ts",
    "line": 13081,
    "method": "GET",
    "endpoint": "/api/developer/file",
-   "status": "missing"
+   "status": "in app"
   },
   {
    "file": "server.ts",
@@ -15813,14 +15813,14 @@
    "line": 14943,
    "method": "GET",
    "endpoint": "/api/source/workspace/:id",
-   "status": "missing"
+   "status": "in app"
   },
   {
    "file": "server.ts",
    "line": 14963,
    "method": "DELETE",
    "endpoint": "/api/source/item",
-   "status": "missing"
+   "status": "in app"
   },
   {
    "file": "server.ts",

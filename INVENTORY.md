@@ -4,10 +4,10 @@ The inventory is generated mechanically from `naje-qv/src/**/*.tsx|ts` and `serv
 
 | Category | total | in app | partial | missing | n/a | coverage |
 |---|---|---|---|---|---|---|
-| interactive | 1407 | 519 | 0 | 751 | 137 | 40.9% |
-| data_lists | 238 | 67 | 26 | 143 | 2 | 33.9% |
-| client_api_calls | 72 | 31 | 0 | 23 | 18 | 57.4% |
-| server_endpoints | 102 | 38 | 0 | 45 | 19 | 45.8% |
+| interactive | 1407 | 524 | 0 | 746 | 137 | 41.3% |
+| data_lists | 238 | 69 | 26 | 141 | 2 | 34.7% |
+| client_api_calls | 72 | 35 | 0 | 19 | 18 | 64.8% |
+| server_endpoints | 102 | 42 | 0 | 41 | 19 | 50.6% |
 
 ## Interactive elements by file
 
@@ -1441,7 +1441,7 @@ The inventory is generated mechanically from `naje-qv/src/**/*.tsx|ts` and `serv
 | 112 | button | button | create.prevSlide | `() => setIndex((n) => Math.max(0, n - 1))` | in app |
 | 124 | button | button | create.nextSlide | `() => setIndex((n) => Math.min(total - 1, n + 1))` | in app |
 
-### src/components/developer/NajeSkillsStudio.tsx: 3/21 in app
+### src/components/developer/NajeSkillsStudio.tsx: 7/21 in app
 | line | kind | element | label | action | status |
 |---|---|---|---|---|---|
 | 136 | button | button | فحص القبول الشامل | `handleRunVerificationSuite` | missing |
@@ -1450,7 +1450,7 @@ The inventory is generated mechanically from `naje-qv/src/**/*.tsx|ts` and `serv
 | 175 | button | button |  | `() => setSelectedNamespace(ns.id)` | missing |
 | 191 | button | button | كل التصنيفات ( ) | `() => setSelectedTag('all')` | missing |
 | 203 | button | button |  | `() => setSelectedTag(tag)` | missing |
-| 238 | button | button | نسخ المعرف | `() => handleCopyId(skill.id)` | missing |
+| 238 | button | button | نسخ المعرف | `() => handleCopyId(skill.id)` | in app |
 | 306 | button | button | فحص العقد | `() => { setInspectSkill(manifest); setActiveTab('manifest');` | missing |
 | 350 | button | button |  | `() => setVerificationReport(null)` | missing |
 | 395 | button | button | إغلاق | `() => setVerificationReport(null)` | in app |
@@ -1459,11 +1459,11 @@ The inventory is generated mechanically from `naje-qv/src/**/*.tsx|ts` and `serv
 | 447 | button | button |  | `() => setInspectSkill(null)` | missing |
 | 474 | button | button | إغلاق | `() => setInspectSkill(null)` | in app |
 | 495 | button | button |  | `() => setShowImportModal(false)` | missing |
-| 507 | input | textarea | {\n   | `(e) => setCustomYamlInput(e.target.value)` | missing |
+| 507 | input | textarea | {\n   | `(e) => setCustomYamlInput(e.target.value)` | in app |
 | 536 | button | button | تدقيق المخطط والفحص الأمني | `handleValidateCustomManifest` | missing |
 | 542 | button | button | حفظ وتسجيل المهارة | `handleRegisterCustomSkill` | missing |
-| 308 | tab | tab | manifest | `` | missing |
-| 429 | tab | tab | manifest | `` | missing |
+| 308 | tab | tab | manifest | `` | in app |
+| 429 | tab | tab | manifest | `` | in app |
 | 437 | tab | tab | instructions | `` | in app |
 
 ### src/components/najeAd/AdDnaPanel.tsx: 0/8 in app
@@ -1648,7 +1648,7 @@ The inventory is generated mechanically from `naje-qv/src/**/*.tsx|ts` and `serv
 | 169 | button | button | cv.import.confirm | `() => { onConfirm(patch); onClose(); }` | in app |
 | 176 | button | button | cv.import.reject | `() => setPatch(null)` | in app |
 
-### src/components/najeCv/CvInterview.tsx: 4/9 in app
+### src/components/najeCv/CvInterview.tsx: 5/9 in app
 | line | kind | element | label | action | status |
 |---|---|---|---|---|---|
 | 173 | button | button | cv.interview.close | `onClose` | in app |
@@ -1656,7 +1656,7 @@ The inventory is generated mechanically from `naje-qv/src/**/*.tsx|ts` and `serv
 | 215 | button | button | cv.interview.sendEdit | `() => submitEdit(m)` | missing |
 | 220 | button | button | cv.interview.confirm | `() => confirm(m)` | missing |
 | 223 | button | button | cv.interview.edit | `() => startEdit(m)` | in app |
-| 226 | button | button | cv.interview.reject | `() => reject(m)` | missing |
+| 226 | button | button | cv.interview.reject | `() => reject(m)` | in app |
 | 250 | input | input |  | `(e) => setInput(e.target.value)` | missing |
 | 258 | button | button | cv.interview.send | `() => void send()` | in app |
 | 262 | button | button | cv.interview.enough | `onClose` | in app |
@@ -2103,9 +2103,9 @@ The inventory is generated mechanically from `naje-qv/src/**/*.tsx|ts` and `serv
 | src/lib/omniAd.ts:240 | MUSIC_ENERGY | 4 | 4/4 | in app |
 | src/lib/omniAd.ts:247 | HOOK_STYLES | 4 | 4/4 | in app |
 | src/lib/omniAd.ts:279 | PRIMARY_SCENE_KINDS | 3 | 0/0 | missing |
-| src/lib/omniAd.ts:281 | TIMED_SCENE_KINDS | 9 | 0/0 | missing |
+| src/lib/omniAd.ts:281 | TIMED_SCENE_KINDS | 9 | 1/0 | in app |
 | src/lib/omniAd.ts:309 | SCENE_TRANSITIONS | 9 | 9/9 | in app |
-| src/lib/omniAd.ts:321 | SCENE_ADD_GROUPS | 5 | 0/0 | missing |
+| src/lib/omniAd.ts:321 | SCENE_ADD_GROUPS | 5 | 1/0 | in app |
 | src/lib/omniAd.ts:329 | SCENE_ADD_OPTIONS | 23 | 23/23 | in app |
 | src/lib/opsEvents.ts:7 | SURFACES | 5 | 0/0 | missing |
 | src/lib/opsEvents.ts:8 | STATUSES | 3 | 0/0 | missing |
@@ -2126,7 +2126,7 @@ The inventory is generated mechanically from `naje-qv/src/**/*.tsx|ts` and `serv
 | src/lib/skillsPlatform.ts:135 | OFFICIAL_SKILLS | 6 | 0/6 | missing |
 | src/lib/skillsPlatform.ts:702 | ADVERSARIAL_PATTERNS | 7 | 0/0 | missing |
 | src/lib/skillsPlatform.ts:753 | LEGAL_LIFECYCLE_TRANSITIONS | 11 | 0/0 | missing |
-| src/lib/slides-html.ts:42 | LAYOUTS | 19 | 39/59 | partial |
+| src/lib/slides-html.ts:42 | LAYOUTS | 19 | 40/59 | partial |
 | src/lib/themes.ts:4 | THEME_COLOR_IDS | 8 | 0/0 | missing |
 | src/lib/themes.ts:26 | THEMES | 8 | 4/8 | partial |
 | src/lib/timeoutBudget.ts:1 | TIMEOUTS_MS | 7 | 0/0 | missing |
@@ -2206,17 +2206,17 @@ The inventory is generated mechanically from `naje-qv/src/**/*.tsx|ts` and `serv
 | src/pages/Dashboard.tsx:104 | `/api/media-blob/` | missing |
 | src/pages/NajeAgent.tsx:597 | `/api/create/stream` | in app |
 | src/pages/NajeAgent.tsx:644 | `/api/agent/chat-turn` | in app |
-| src/pages/NajeDeveloper.tsx:223 | `/api/developer/workspace/` | missing |
+| src/pages/NajeDeveloper.tsx:223 | `/api/developer/workspace/` | in app |
 | src/pages/NajeDeveloper.tsx:290 | `/api/developer/unpack` | in app |
-| src/pages/NajeDeveloper.tsx:351 | `/api/developer/file` | missing |
+| src/pages/NajeDeveloper.tsx:351 | `/api/developer/file` | in app |
 | src/pages/NajeDeveloper.tsx:368 | `/api/developer/export` | in app |
 | src/pages/NajeDeveloper.tsx:391 | `/api/developer/snapshots` | in app |
 | src/pages/NajeDeveloper.tsx:410 | `/api/developer/rollback` | in app |
 | src/pages/NajeDeveloper.tsx:500 | `/api/developer/chat` | in app |
 | src/pages/NajeIdent.tsx:231 | `/api/naje-ad/generate` | in app |
-| src/pages/NajeSource.tsx:213 | `/api/source/workspace/` | missing |
+| src/pages/NajeSource.tsx:213 | `/api/source/workspace/` | in app |
 | src/pages/NajeSource.tsx:265 | `/api/source/add` | in app |
-| src/pages/NajeSource.tsx:304 | `/api/source/item` | missing |
+| src/pages/NajeSource.tsx:304 | `/api/source/item` | in app |
 | src/pages/NajeSource.tsx:393 | `/api/source/chat` | in app |
 | src/pages/Profile.tsx:365 | `/api/redeem-code` | in app |
 | src/pages/Profile.tsx:397 | `/api/user` | in app |
@@ -2290,8 +2290,8 @@ The inventory is generated mechanically from `naje-qv/src/**/*.tsx|ts` and `serv
 | 12603 | POST | `/api/agent/execute-tool` | in app |
 | 12751 | POST | `/api/agent/execute-tool-stream` | in app |
 | 13002 | POST | `/api/developer/unpack` | in app |
-| 13063 | GET | `/api/developer/workspace/:id` | missing |
-| 13081 | GET | `/api/developer/file` | missing |
+| 13063 | GET | `/api/developer/workspace/:id` | in app |
+| 13081 | GET | `/api/developer/file` | in app |
 | 13114 | POST | `/api/developer/export` | in app |
 | 13132 | GET | `/api/developer/snapshots` | in app |
 | 13167 | POST | `/api/developer/rollback` | in app |
@@ -2324,8 +2324,8 @@ The inventory is generated mechanically from `naje-qv/src/**/*.tsx|ts` and `serv
 | 14792 | GET | `/api/platform/verification-suite` | missing |
 | 14809 | GET | `/api/developer/templates` | missing |
 | 14825 | POST | `/api/source/add` | in app |
-| 14943 | GET | `/api/source/workspace/:id` | missing |
-| 14963 | DELETE | `/api/source/item` | missing |
+| 14943 | GET | `/api/source/workspace/:id` | in app |
+| 14963 | DELETE | `/api/source/item` | in app |
 | 14978 | POST | `/api/source/chat` | in app |
 | 15131 | GET | `/sw.js` | missing |
 | 15136 | GET | `/manifest.json` | missing |

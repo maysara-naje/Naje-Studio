@@ -23,8 +23,10 @@ class Screens(private val name: String, private val args: StartArgs) {
                 arrayOf("02-chat-empty", StartArgs("chat")), arrayOf("03-chat-typed", StartArgs("chat", draft = "حللي ملف المبيعات وطلّعلي تقرير PDF")),
                 arrayOf("04-chat-quote", StartArgs("quote")), arrayOf("04-chat-quote-dark", StartArgs("quote", dark = true)),
                 arrayOf("05-studios", StartArgs("studios")), arrayOf("05-studios-dark", StartArgs("studios", dark = true)),
-                arrayOf("06-history", StartArgs("history")), arrayOf("07-files", StartArgs("files")),
+                arrayOf("06-history-drawer", StartArgs("history")), arrayOf("08-store-plans", StartArgs("store")), arrayOf("07-files", StartArgs("files")),
                 arrayOf("08-credits", StartArgs("credits")), arrayOf("09-settings", StartArgs("settings")), arrayOf("09-settings-dark", StartArgs("settings", dark = true)))
+            CHAT_TYPES.forEach { l.add(arrayOf("12-chat-${it.id}-empty", StartArgs("chat", chatType = it.id))); l.add(arrayOf("13-chat-${it.id}-settings", StartArgs("chatsettings", chatType = it.id))) }
+            l.add(arrayOf("14-chat-text-reply", StartArgs("chatreply", chatType = "text"))); l.add(arrayOf("14-chat-text-reply-dark", StartArgs("chatreply", chatType = "text", dark = true)))
             STUDIOS.forEach { l.add(arrayOf("10-studio-${it.id}", StartArgs("studios", it.id))) }
             listOf("agent", "imagine").forEach { l.add(arrayOf("11-studio-$it-dark", StartArgs("studios", it, dark = true))) }
             return l
@@ -33,6 +35,7 @@ class Screens(private val name: String, private val args: StartArgs) {
     @Test fun shot() {
         rule.setContent { NajeRoot(true, args) }
         rule.waitForIdle()
-        rule.onRoot().captureRoboImage("/workspace/naje-android/screens/$name.png")
+        rule.waitForIdle(); Thread.sleep(300); rule.waitForIdle()
+        com.github.takahirom.roborazzi.captureScreenRoboImage("/workspace/naje-android/screens/$name.png")
     }
 }

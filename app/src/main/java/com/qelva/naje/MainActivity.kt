@@ -6,6 +6,7 @@ import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -43,18 +44,25 @@ val Line @Composable get() = MaterialTheme.colorScheme.outlineVariant
 val Raised @Composable get() = MaterialTheme.colorScheme.surfaceContainerHigh
 val Bar @Composable get() = MaterialTheme.colorScheme.surface
 val Accent @Composable get() = MaterialTheme.colorScheme.primary
-val LightC = lightColorScheme(primary = Color(0xFF2F5D50), onPrimary = Color.White, primaryContainer = Color(0xFFDCE8E3), onPrimaryContainer = Color(0xFF12322A),
-    background = Color(0xFFFAFAF8), surface = Color(0xFFFFFFFF), onSurface = Color(0xFF1B1B1D), onSurfaceVariant = Color(0xFF66666B), outlineVariant = Color(0xFFE5E5E1),
-    outline = Color(0xFFBDBDB8), surfaceContainerHigh = Color(0xFFF1F1EE), surfaceContainer = Color(0xFFFFFFFF), secondaryContainer = Color(0xFFE3ECE8), onSecondaryContainer = Color(0xFF12322A), error = Color(0xFFB3261E))
-val DarkC = darkColorScheme(primary = Color(0xFF8CC2AE), onPrimary = Color(0xFF0F2A21), primaryContainer = Color(0xFF24382F), onPrimaryContainer = Color(0xFFD5EBE2),
-    background = Color(0xFF111111), surface = Color(0xFF171717), onSurface = Color(0xFFECECEA), onSurfaceVariant = Color(0xFFA2A29E), outlineVariant = Color(0xFF2B2B2B),
-    outline = Color(0xFF4A4A48), surfaceContainerHigh = Color(0xFF242424), surfaceContainer = Color(0xFF171717), secondaryContainer = Color(0xFF24382F), onSecondaryContainer = Color(0xFFD5EBE2), error = Color(0xFFF2B8B5))
-val NajeType = Typography().let { t -> t.copy(
-    headlineSmall = t.headlineSmall.copy(fontSize = 24.sp, lineHeight = 32.sp, fontWeight = FontWeight.SemiBold),
-    titleMedium = t.titleMedium.copy(fontSize = 17.sp, lineHeight = 24.sp, fontWeight = FontWeight.SemiBold),
-    bodyLarge = t.bodyLarge.copy(fontSize = 16.sp, lineHeight = 26.sp), bodyMedium = t.bodyMedium.copy(fontSize = 14.sp, lineHeight = 22.sp)) }
+val LightC = lightColorScheme(primary = Color(0xFF09090B), onPrimary = Color.White, primaryContainer = Color(0xFFE4E4E7), onPrimaryContainer = Color(0xFF09090B),
+    background = Color(0xFFFAFAFA), surface = Color(0xFFFFFFFF), onSurface = Color(0xFF09090B), onSurfaceVariant = Color(0xFF52525B), outlineVariant = Color(0xFFE4E4E7),
+    outline = Color(0xFFA1A1AA), surfaceContainerHigh = Color(0xFFF4F4F5), surfaceContainer = Color(0xFFFFFFFF), surfaceContainerLow = Color(0xFFFAFAFA),
+    secondaryContainer = Color(0xFFF4F4F5), onSecondaryContainer = Color(0xFF27272A), error = Color(0xFFB3261E))
+val DarkC = darkColorScheme(primary = Color(0xFFF4F4F5), onPrimary = Color(0xFF09090B), primaryContainer = Color(0xFF27272A), onPrimaryContainer = Color(0xFFF4F4F5),
+    background = Color(0xFF09090B), surface = Color(0xFF121215), onSurface = Color(0xFFF4F4F5), onSurfaceVariant = Color(0xFFA1A1AA), outlineVariant = Color(0xFF27272A),
+    outline = Color(0xFF52525B), surfaceContainerHigh = Color(0xFF1C1C20), surfaceContainer = Color(0xFF121215), surfaceContainerLow = Color(0xFF0E0E10),
+    secondaryContainer = Color(0xFF1C1C20), onSecondaryContainer = Color(0xFFE4E4E7), error = Color(0xFFF2B8B5))
+@OptIn(androidx.compose.ui.text.ExperimentalTextApi::class)
+private fun cairo(w: Int) = androidx.compose.ui.text.font.Font(R.font.cairo, FontWeight(w), variationSettings = androidx.compose.ui.text.font.FontVariation.Settings(androidx.compose.ui.text.font.FontVariation.weight(w)))
+val Cairo = androidx.compose.ui.text.font.FontFamily(cairo(400), cairo(500), cairo(600), cairo(700))
+val NajeType = Typography().let { t -> fun androidx.compose.ui.text.TextStyle.c() = copy(fontFamily = Cairo)
+    t.copy(displaySmall = t.displaySmall.c(), headlineLarge = t.headlineLarge.c(), headlineMedium = t.headlineMedium.c(),
+    headlineSmall = t.headlineSmall.c().copy(fontSize = 24.sp, lineHeight = 36.sp, fontWeight = FontWeight.Bold),
+    titleLarge = t.titleLarge.c().copy(fontWeight = FontWeight.Bold), titleMedium = t.titleMedium.c().copy(fontSize = 17.sp, lineHeight = 26.sp, fontWeight = FontWeight.SemiBold),
+    titleSmall = t.titleSmall.c(), bodyLarge = t.bodyLarge.c().copy(fontSize = 16.sp, lineHeight = 28.sp), bodyMedium = t.bodyMedium.c().copy(fontSize = 14.sp, lineHeight = 22.sp),
+    bodySmall = t.bodySmall.c(), labelLarge = t.labelLarge.c().copy(fontWeight = FontWeight.SemiBold), labelMedium = t.labelMedium.c(), labelSmall = t.labelSmall.c()) }
 
-enum class Tab(val label: String) { Chat("الدردشة"), Studios("الاستوديوهات"), History("السجل"), Files("الملفات"), Account("حسابي") }
+enum class Tab(val label: String) { Chat("الدردشة"), Studios("الاستوديوهات"), Files("الملفات"), Account("حسابي") }
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(s: Bundle?) {
@@ -63,11 +71,11 @@ class MainActivity : ComponentActivity() {
         // Debug-only preview mode: renders auth-gated screens with clearly-marked sample data (for screenshots).
         val preview = BuildConfig.DEBUG && intent.getBooleanExtra("preview", false)
         val args = StartArgs(intent.getStringExtra("screen"), intent.getStringExtra("studio"), intent.getStringExtra("draft").orEmpty(),
-            if (intent.hasExtra("dark")) intent.getBooleanExtra("dark", false) else null)
+            if (intent.hasExtra("dark")) intent.getBooleanExtra("dark", false) else null, intent.getStringExtra("type"))
         setContent { NajeRoot(preview, args) }
     }
 }
-data class StartArgs(val screen: String? = null, val studio: String? = null, val draft: String = "", val dark: Boolean? = null)
+data class StartArgs(val screen: String? = null, val studio: String? = null, val draft: String = "", val dark: Boolean? = null, val chatType: String? = null)
 
 @Composable
 fun NajeRoot(preview: Boolean, args: StartArgs) {
@@ -86,41 +94,61 @@ fun NajeRoot(preview: Boolean, args: StartArgs) {
 fun App(preview: Boolean, a: StartArgs, theme: String, setTheme: (String) -> Unit) {
     var signedIn by remember { mutableStateOf(preview || Backend.auth?.currentUser != null) }
     if (!signedIn || a.screen == "login") { LoginScreen { signedIn = true }; return }
-    var tab by remember { mutableStateOf(when (a.screen) { "studios" -> Tab.Studios; "history" -> Tab.History; "files" -> Tab.Files; "settings", "credits" -> Tab.Account; else -> Tab.Chat }) }
+    var tab by remember { mutableStateOf(when (a.screen) { "studios" -> Tab.Studios; "files" -> Tab.Files; "settings", "credits", "store" -> Tab.Account; else -> Tab.Chat }) }
     var studio by remember { mutableStateOf(STUDIOS.firstOrNull { it.id == a.studio }) }
-    var openChat by remember { mutableStateOf<String?>(null) }
+    var openChat by remember { mutableStateOf<Pair<String, String>?>(null) }
+    var chatType by remember { mutableStateOf(a.chatType ?: "text") }
     var chatKey by remember { mutableIntStateOf(0) }
-    BackHandler(studio != null || openChat != null) { studio = null; openChat = null }
+    val drawer = rememberDrawerState(if (a.screen == "history") DrawerValue.Open else DrawerValue.Closed); val scope = rememberCoroutineScope()
+    BackHandler(studio != null) { studio = null }
+    ModalNavigationDrawer(drawerState = drawer, gesturesEnabled = studio == null, drawerContent = {
+        ModalDrawerSheet(drawerContainerColor = Bar, modifier = Modifier.width(320.dp)) {
+            Row(Modifier.fillMaxWidth().padding(start = 24.dp, end = 12.dp, top = 20.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                Text("ناجي", style = MaterialTheme.typography.titleLarge, color = Ink); Spacer(Modifier.weight(1f))
+                FilledTonalButton({ openChat = null; chatKey++; tab = Tab.Chat; studio = null; scope.launch { drawer.close() } }, Modifier.heightIn(min = 40.dp)) {
+                    Icon(Icons.Outlined.EditNote, null, Modifier.size(18.dp)); Spacer(Modifier.width(6.dp)); Text("محادثة جديدة") } }
+            Text("المحادثات", color = Muted, fontSize = 12.sp, modifier = Modifier.padding(start = 24.dp, top = 12.dp, bottom = 4.dp))
+            Box(Modifier.weight(1f)) { HistoryScreen(preview) { id, t -> openChat = id to t; chatType = t; tab = Tab.Chat; studio = null; scope.launch { drawer.close() } } }
+        } }) {
     Column(Modifier.fillMaxSize().systemBarsPadding().imePadding()) {
-        if (preview) Text("وضع المعاينة: بيانات تجريبية وليست من حسابك", Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.secondaryContainer).padding(horizontal = 20.dp, vertical = 6.dp),
+        if (preview) Text("وضع المعاينة: بيانات تجريبية وليست من حسابك", Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.secondaryContainer).padding(horizontal = 24.dp, vertical = 6.dp),
             fontSize = 12.sp, color = MaterialTheme.colorScheme.onSecondaryContainer)
-        if (studio == null) TopBar(tab, preview, onNew = { openChat = null; chatKey++; tab = Tab.Chat }, onCredits = { tab = Tab.Account })
+        if (studio == null) TopBar(tab, preview, onMenu = { scope.launch { drawer.open() } }, onNew = { openChat = null; chatKey++; tab = Tab.Chat }, onCredits = { tab = Tab.Account })
         Box(Modifier.weight(1f)) {
-            AnimatedContent(Triple(tab, studio, openChat), transitionSpec = { fadeIn(tween(160)) togetherWith fadeOut(tween(120)) }, label = "nav") { (t, st, oc) ->
+            AnimatedContent(Triple(tab, studio, openChat), transitionSpec = { fadeIn(tween(180)) togetherWith fadeOut(tween(120)) }, label = "nav") { (t, st, oc) ->
                 when {
                     st != null -> StudioScreen(st, preview) { studio = null }
-                    t == Tab.Chat -> key(chatKey, oc) { ChatScreen(preview, a.draft, if (preview && a.screen == "quote") sampleChat() else emptyList(), chatIdIn = oc) }
+                    t == Tab.Chat -> key(chatKey, oc, if (oc == null) chatType else "") { val ty = oc?.second?.takeIf { x -> CHAT_TYPES.any { it.id == x } } ?: chatType
+                        if (oc != null && CHAT_TYPES.none { it.id == oc.second }) ChatScreen(preview, chatIdIn = oc.first, studio = STUDIOS.firstOrNull { it.id == oc.second || (oc.second == "najeDeveloper" && it.id == "dev") || (oc.second == "najeSource" && it.id == "source") })
+                        else WebChatScreen(preview, ty, a.draft, if (preview) webSample(a.screen, ty) else emptyList(), oc?.first, onType = { chatType = it }, openSettingsInitially = preview && a.screen == "chatsettings") }
                     t == Tab.Studios -> StudiosHub { studio = it }
-                    t == Tab.History -> HistoryScreen(preview) { openChat = it; tab = Tab.Chat }
                     t == Tab.Files -> FilesScreen(preview)
-                    else -> AccountScreen(preview, a.screen == "credits", theme, setTheme) { Backend.auth?.signOut(); signedIn = false }
+                    else -> AccountScreen(preview, a.screen == "credits", a.screen == "store", theme, setTheme) { Backend.auth?.signOut(); signedIn = false }
                 }
             }
         }
         if (studio == null) NavigationBar(containerColor = Bar, tonalElevation = 0.dp) {
-            val icons = mapOf(Tab.Chat to Icons.Outlined.ChatBubbleOutline, Tab.Studios to Icons.Outlined.GridView, Tab.History to Icons.Outlined.History,
-                Tab.Files to Icons.Outlined.Folder, Tab.Account to Icons.Outlined.PersonOutline)
-            Tab.entries.forEach { t -> NavigationBarItem(t == tab, { tab = t; openChat = if (t == Tab.Chat) openChat else null }, { Icon(icons[t]!!, null) }, label = { Text(t.label, fontSize = 11.sp) },
+            val icons = mapOf(Tab.Chat to Icons.Outlined.ChatBubbleOutline, Tab.Studios to Icons.Outlined.GridView, Tab.Files to Icons.Outlined.Folder, Tab.Account to Icons.Outlined.PersonOutline)
+            Tab.entries.forEach { t -> NavigationBarItem(t == tab, { tab = t }, { Icon(icons[t]!!, null) }, label = { Text(t.label, fontSize = 12.sp) },
                 colors = NavigationBarItemDefaults.colors(indicatorColor = MaterialTheme.colorScheme.primaryContainer)) }
         }
-    }
+    } }
+}
+
+fun webSample(screen: String?, type: String): List<Msg> = when {
+    screen == "quote" -> sampleChat()
+    screen == "chatreply" && type == "text" -> listOf(Msg("user", "لخّصلي أهم 3 اتجاهات بالتجارة الإلكترونية هالسنة"),
+        Msg("assistant", "عيّنة:\n\n## أهم الاتجاهات\n1. **الدفع المؤجل** صار متوقع بكل متجر.\n2. **البيع عبر السوشال** مباشرة من الفيديو.\n3. **التوصيل بنفس اليوم** بالمدن الكبيرة.\n\nبدك أفصّل أي واحد؟", steps = listOf(Step("بحث مباشر", emptyList(), "done"))))
+    screen == "chatreply" -> listOf(Msg("user", TYPE_STARTERS[type]?.first()?.prompt ?: ""), Msg("assistant", "عيّنة: جاهز.", steps = listOf(Step("التوليد", emptyList(), "done"))))
+    else -> emptyList()
 }
 
 @Composable
-fun TopBar(tab: Tab, preview: Boolean, onNew: () -> Unit, onCredits: () -> Unit) {
+fun TopBar(tab: Tab, preview: Boolean, onMenu: () -> Unit, onNew: () -> Unit, onCredits: () -> Unit) {
     var bal by remember { mutableStateOf(if (preview) "240" else null) }
     LaunchedEffect(Unit) { if (!preview) bal = runCatching { Backend.balance().toInt().toString() }.getOrNull() }
-    Row(Modifier.fillMaxWidth().height(56.dp).padding(start = 20.dp, end = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+    Row(Modifier.fillMaxWidth().height(56.dp).padding(start = 4.dp, end = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+        IconButton(onMenu) { Icon(Icons.Outlined.Menu, "المحادثات", tint = Ink) }
         Text("ناجي", style = MaterialTheme.typography.titleMedium, color = Ink)
         if (tab != Tab.Chat) { Spacer(Modifier.width(10.dp)); Text(tab.label, color = Muted, style = MaterialTheme.typography.bodyMedium) }
         Spacer(Modifier.weight(1f))
@@ -180,21 +208,22 @@ fun sampleChat() = listOf(
 
 fun fmtTime(ms: Long): String = SimpleDateFormat("d MMM، h:mm a", Locale("ar")).format(Date(ms))
 
-@Composable fun HistoryScreen(preview: Boolean, open: (String) -> Unit) {
+@Composable fun HistoryScreen(preview: Boolean, open: (String, String) -> Unit) {
     val ctx = LocalContext.current
+    var types by remember { mutableStateOf<Map<String, String>>(emptyMap()) }
     var list by remember { mutableStateOf<List<Triple<String, String, Long>>?>(if (preview) listOf(Triple("s1", "تقرير مبيعات الربع الثالث (عيّنة)", System.currentTimeMillis() - 3_600_000),
         Triple("s2", "ناجي المطوّر: سكربت CSV (عيّنة)", System.currentTimeMillis() - 86_400_000), Triple("s3", "هوية مقهى (عيّنة) · من الموقع", System.currentTimeMillis() - 3 * 86_400_000)) else null) }
     var offline by remember { mutableStateOf(false) }; var refresh by remember { mutableIntStateOf(0) }
     LaunchedEffect(refresh) { if (preview) return@LaunchedEffect
         val local = Local.chats(ctx).filter { it.first.startsWith("android-") }
-        runCatching { Backend.remoteChats() }.onSuccess { r -> offline = false
+        runCatching { Backend.remoteChats() }.onSuccess { r -> offline = false; types = r.associate { it.getString("_id") to it.optString("type", "text") }
             list = (r.map { Triple(it.getString("_id"), it.optString("title").ifBlank { "محادثة" } + (if (it.optString("platform") == "android") "" else " · من الموقع"), it.optLong("updatedAt", it.optLong("createdAt"))) } + local).sortedByDescending { it.third } }
             .onFailure { offline = true; list = Local.chats(ctx) } }
     when {
         list == null -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { CircularProgressIndicator(Modifier.size(28.dp), strokeWidth = 2.5.dp) }
         list!!.isEmpty() -> StateMsg(Icons.Outlined.History, "لسا ما في محادثات", "محادثاتك من الموقع والتطبيق بتظهر هون")
         else -> Column { if (offline) Text("بدون اتصال: عم نعرض النسخة المحفوظة على الجهاز", Modifier.fillMaxWidth().clickable { refresh++ }.padding(20.dp, 10.dp), color = Muted, fontSize = 12.sp)
-            LazyColumn { items(list!!) { (id, t, at) -> ListRow(t, if (at > 0) fmtTime(at) else "", Icons.Outlined.ChatBubbleOutline, onClick = { if (!preview) open(id) }); HorizontalDivider(color = Line, modifier = Modifier.padding(start = 58.dp)) } } }
+            LazyColumn { items(list!!) { (id, t, at) -> ListRow(t, if (at > 0) fmtTime(at) else "", typeIcon(types[id] ?: "text"), onClick = { if (!preview) open(id, types[id] ?: "text") }); HorizontalDivider(color = Line, modifier = Modifier.padding(start = 58.dp)) } } }
     }
 }
 
@@ -219,7 +248,7 @@ fun fmtTime(ms: Long): String = SimpleDateFormat("d MMM، h:mm a", Locale("ar"))
     msg?.let { (ok, t) -> Text(t, color = if (ok) Accent else MaterialTheme.colorScheme.error, fontSize = 13.sp, modifier = Modifier.padding(top = 6.dp)) }
 }
 
-@Composable fun AccountScreen(preview: Boolean, focusCredits: Boolean, theme: String, setTheme: (String) -> Unit, onOut: () -> Unit) {
+@Composable fun AccountScreen(preview: Boolean, focusCredits: Boolean, focusStore: Boolean, theme: String, setTheme: (String) -> Unit, onOut: () -> Unit) {
     val ctx = LocalContext.current
     var bal by remember { mutableStateOf<String?>(if (preview) "240" else null) }; var err by remember { mutableStateOf(false) }
     LaunchedEffect(Unit) { if (!preview) runCatching { Backend.balance() }.onSuccess { bal = if (it % 1.0 == 0.0) it.toInt().toString() else "%.1f".format(it) }.onFailure { err = true } }
@@ -228,10 +257,11 @@ fun fmtTime(ms: Long): String = SimpleDateFormat("d MMM، h:mm a", Locale("ar"))
             Text("رصيدك", color = Muted, style = MaterialTheme.typography.bodyMedium)
             Text(when { bal != null -> "$bal نقطة"; err -> "تعذّر التحميل"; else -> "…" }, fontSize = 34.sp, fontWeight = FontWeight.SemiBold, color = Ink)
             Text("كل مهمة بتعرض سعرها قبل ما تبدأ.", color = Muted, fontSize = 13.sp)
-            Spacer(Modifier.height(20.dp)); RedeemBox(preview)
-            Button({ ctx.startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse(BuildConfig.API_BASE + "/store"))) }, Modifier.fillMaxWidth().padding(top = 16.dp).height(52.dp), shape = RoundedCornerShape(12.dp)) { Text("شراء نقاط") }
+            Spacer(Modifier.height(24.dp)); Text("الباقات", style = MaterialTheme.typography.titleMedium, color = Ink)
+            PACKAGES.forEach { PackageCard(it) }
+            Spacer(Modifier.height(24.dp)); RedeemBox(preview)
         }
-        if (focusCredits) return@Column
+        if (focusCredits || focusStore) return@Column
         HorizontalDivider(color = Line, thickness = 8.dp)
         Text("الإعدادات", color = Muted, fontSize = 12.sp, modifier = Modifier.padding(start = 20.dp, top = 16.dp, bottom = 4.dp))
         ListRow("الحساب", if (preview) "sample@example.com (عيّنة)" else Backend.auth?.currentUser?.email ?: "—", Icons.Outlined.PersonOutline)
@@ -248,3 +278,15 @@ fun fmtTime(ms: Long): String = SimpleDateFormat("d MMM، h:mm a", Locale("ar"))
         TextButton(onOut, Modifier.padding(12.dp).heightIn(min = 48.dp)) { Icon(Icons.Outlined.Logout, null, tint = MaterialTheme.colorScheme.error); Spacer(Modifier.width(8.dp)); Text("تسجيل الخروج", color = MaterialTheme.colorScheme.error) }
     }
 }
+
+@Composable fun PackageCard(p: Pkg) { val ctx = LocalContext.current; var open by remember { mutableStateOf(p.badge != null) }
+    Surface(shape = RoundedCornerShape(20.dp), color = Bar, border = BorderStroke(1.dp, if (p.badge != null) Ink else Line), modifier = Modifier.fillMaxWidth().padding(top = 12.dp)) {
+        Column(Modifier.clickable { open = !open }.padding(20.dp).animateContentSize()) {
+            Row(verticalAlignment = Alignment.CenterVertically) { Column(Modifier.weight(1f)) {
+                Row(verticalAlignment = Alignment.CenterVertically) { Text(p.name, style = MaterialTheme.typography.titleMedium, color = Ink)
+                    p.badge?.let { Spacer(Modifier.width(8.dp)); Text(it, fontSize = 11.sp, color = MaterialTheme.colorScheme.onPrimary, modifier = Modifier.background(Ink, RoundedCornerShape(8.dp)).padding(horizontal = 8.dp, vertical = 2.dp)) } }
+                Text(p.tagline, color = Muted, fontSize = 13.sp) }
+                Column(horizontalAlignment = Alignment.End) { Text("$${p.usd}", style = MaterialTheme.typography.titleLarge, color = Ink); Text("${p.points} نقطة", color = Muted, fontSize = 12.sp) } }
+            if (open) { Spacer(Modifier.height(12.dp)); p.features.forEach { f -> Row(Modifier.padding(vertical = 3.dp)) { Icon(Icons.Outlined.Check, null, Modifier.size(16.dp).padding(top = 2.dp), tint = Ink); Spacer(Modifier.width(8.dp)); Text(f, color = Ink, fontSize = 14.sp, lineHeight = 22.sp) } }
+                Button({ ctx.startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse(BuildConfig.API_BASE + "/store?package=" + p.id))) }, Modifier.fillMaxWidth().padding(top = 12.dp).height(48.dp), shape = RoundedCornerShape(12.dp)) { Text("اشترِ عبر PayPal") } }
+        } } }

@@ -15,6 +15,7 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.*
+import androidx.compose.material.icons.automirrored.outlined.ArrowBack
 import androidx.compose.ui.res.painterResource
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
@@ -102,7 +103,7 @@ fun NajeRoot(preview: Boolean, args: StartArgs) {
 fun App(preview: Boolean, a: StartArgs, theme: String, setTheme: (String) -> Unit) {
     PreviewFlags.screen = a.screen
     var signedIn by remember { mutableStateOf(preview || Backend.auth?.currentUser != null) }
-    if (!signedIn || a.screen == "login") { LoginScreen { signedIn = true }; return }
+    if (!signedIn || a.screen == "login" || a.screen == "login-email") { LoginScreen(still = preview, startEmail = a.screen == "login-email") { signedIn = true }; return }
     var tab by remember { mutableStateOf(when (a.screen) { "studios" -> Tab.Studios; "files" -> Tab.Files; "settings", "credits", "store" -> Tab.Account; else -> Tab.Chat }) }
     var studio by remember { mutableStateOf(STUDIOS.firstOrNull { it.id == a.studio }) }
     var openChat by remember { mutableStateOf<Pair<String, String>?>(null) }
@@ -214,12 +215,14 @@ fun authError(e: Throwable): String { val m = e.message.orEmpty()
         "blocked" in m.lowercase() || "unusual" in m.lowercase() -> "محاولات كثيرة، جرّب بعد شوي"; else -> "تعذّر الدخول، جرّب كمان مرة" } }
 
 @Composable
-fun LoginScreen(onDone: () -> Unit) {
+fun EmailLogin(onBack: () -> Unit, onDone: () -> Unit) {
     var email by remember { mutableStateOf("") }; var pass by remember { mutableStateOf("") }; var show by remember { mutableStateOf(false) }
     var signup by remember { mutableStateOf(false) }; var msg by remember { mutableStateOf<Pair<Boolean, String>?>(null) }
     var busy by remember { mutableStateOf(false) }; val scope = rememberCoroutineScope()
     Column(Modifier.fillMaxSize().systemBarsPadding().imePadding().verticalScroll(rememberScrollState()).padding(horizontal = 28.dp), verticalArrangement = Arrangement.Center) {
-        Spacer(Modifier.height(64.dp))
+        Spacer(Modifier.height(16.dp))
+        IconButton(onBack, Modifier.offset(x = (-12).dp)) { Icon(Icons.AutoMirrored.Outlined.ArrowBack, "رجوع") }
+        Spacer(Modifier.height(32.dp))
         Text("ناجي", fontSize = 36.sp, fontWeight = FontWeight.Bold, color = Ink)
         Text(if (signup) "أنشئ حسابك وابدأ" else "أهلًا فيك من جديد", color = Muted, style = MaterialTheme.typography.bodyLarge, modifier = Modifier.padding(top = 6.dp, bottom = 32.dp))
         Field(email, { email = it }, "البريد الإلكتروني", kb = KeyboardType.Email); Spacer(Modifier.height(12.dp))

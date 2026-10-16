@@ -19,7 +19,7 @@ class Screens(private val name: String, private val args: StartArgs) {
         @JvmStatic @ParameterizedRobolectricTestRunner.Parameters(name = "{0}")
         fun data(): List<Array<Any>> {
             val l = mutableListOf<Array<Any>>(
-                arrayOf("01-login", StartArgs("login")), arrayOf("01-login-dark", StartArgs("login", dark = true)), arrayOf("01-login-email", StartArgs("login-email")),
+                arrayOf("01-login", StartArgs("login")), arrayOf("01-login-dark", StartArgs("login", dark = true)), arrayOf("01-login-email", StartArgs("login-email")), arrayOf("01-login-f1-intro", StartArgs("login", draft = "0.75")), arrayOf("01-login-f2-building", StartArgs("login", draft = "3.6")), arrayOf("01-login-f3-built-dark", StartArgs("login", draft = "10", dark = true)),
                 arrayOf("02-chat-empty", StartArgs("chat")), arrayOf("03-chat-typed", StartArgs("chat", draft = "حللي ملف المبيعات وطلّعلي تقرير PDF")),
                 arrayOf("04-chat-quote", StartArgs("quote")), arrayOf("04-chat-quote-dark", StartArgs("quote", dark = true)),
                 arrayOf("05-studios", StartArgs("studios")), arrayOf("05-studios-dark", StartArgs("studios", dark = true)),

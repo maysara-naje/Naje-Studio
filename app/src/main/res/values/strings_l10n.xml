@@ -5,7 +5,7 @@
   <string name="s_00816895" formatted="false">القفز المظلي الحماسي</string>
   <string name="s_00fdc3f0" formatted="false">بتدفع على اللي بتستخدمه</string>
   <string name="s_0129ec0b" formatted="false">ناجي برومبت</string>
-  <string name="s_013bc80a" formatted="false"> · من الموقع</string>
+  <string name="s_013bc80a" formatted="false">" · من الموقع"</string>
   <string name="s_01735082" formatted="false">اكتب طلبك بكلماتك. ناجي بيفهم، بيسأل إذا احتاج، وبيعطيك السعر قبل ما يبدأ أي شغل مدفوع.</string>
   <string name="s_01cd44aa" formatted="false">الشروط</string>
   <string name="s_02091716" formatted="false">دوران سينمائي ثلاثي الأبعاد حول الهدف بإضاءة احتفالية مميزة.</string>
@@ -119,7 +119,7 @@
   <string name="s_23f558b4" formatted="false">كل مزايا باقة المُبتكر</string>
   <string name="s_241263e9" formatted="false">خلفية بسيطة وإضاءة ناعمة</string>
   <string name="s_2436aacc" formatted="false">البريد الإلكتروني</string>
-  <string name="s_2463f374" formatted="false"> · ذكر</string>
+  <string name="s_2463f374" formatted="false">" · ذكر"</string>
   <string name="s_24a50703" formatted="false">متجر الورود الساحر</string>
   <string name="s_25389a38" formatted="false">انحفظ التعديل</string>
   <string name="s_2553d21d" formatted="false">سيرة ذاتية</string>
@@ -139,12 +139,12 @@
   <string name="s_28e4e4ac" formatted="false">ليش اخترت هالتقييم؟</string>
   <string name="s_29079bc7" formatted="false">راجع هالكود ودلّني على الأخطاء</string>
   <string name="s_293c4966" formatted="false">رسمي ومباشر - للمقاطع التعريفية</string>
-  <string name="s_296c3cbf" formatted="false">اقترحت خطة: </string>
+  <string name="s_296c3cbf" formatted="false">"اقترحت خطة: "</string>
   <string name="s_2992bcda" formatted="false">الصور والفيديوهات والتقارير اللي بيطلعها ناجي بتتجمع هون للتنزيل</string>
   <string name="s_29c0b757" formatted="false">فلوغ حماسي جنوني</string>
   <string name="s_29d5ea92" formatted="false">عن شو التعليق؟</string>
   <string name="s_2a8a5b54" formatted="false">انحفظ الاسم</string>
-  <string name="s_2b15b807" formatted="false">بالمتابعة فإنك توافق على </string>
+  <string name="s_2b15b807" formatted="false">"بالمتابعة فإنك توافق على "</string>
   <string name="s_2b4d180d" formatted="false">50 نقطة تضاف فوراً لرصيدك</string>
   <string name="s_2b6cc7e6" formatted="false">توليد مستندات وشرائح باذخة</string>
   <string name="s_2b6ec16b" formatted="false">تعديل الرسالة</string>
@@ -185,7 +185,7 @@
   <string name="s_347ca9ea" formatted="false">مشاهد فضائية مهيبة بظلال القمر والنجوم الساطعة.</string>
   <string name="s_349db3b4" formatted="false">حجم الورق</string>
   <string name="s_34f85f68" formatted="false">sample@example.com (عيّنة)</string>
-  <string name="s_350ff9fe" formatted="false">المراجعة ما قبلت النتيجة: </string>
+  <string name="s_350ff9fe" formatted="false">"المراجعة ما قبلت النتيجة: "</string>
   <string name="s_356f55c0" formatted="false">تمت إضافة 50 نقطة (عيّنة)</string>
   <string name="s_35acda48" formatted="false">عرض مشرق واحترافي لبيئات العمل والوظائف والتخصصات.</string>
   <string name="s_364ccbe7" formatted="false">لسا ما في شي هون</string>
@@ -239,7 +239,7 @@
   <string name="s_44499715" formatted="false">استعراض بوليوود الغنائي</string>
   <string name="s_44a76039" formatted="false">شجي ومؤثر - نبرة عاطفية تعبيرية</string>
   <string name="s_44ed7169" formatted="false">بحتاج صورة</string>
-  <string name="s_45a65c35" formatted="false">خلصت المهمة: </string>
+  <string name="s_45a65c35" formatted="false">"خلصت المهمة: "</string>
   <string name="s_45d65be4" formatted="false">أيقونة ثلاثية الأبعاد متساوية</string>
   <string name="s_46254b00" formatted="false">شريط فيديو منزلي قديم</string>
   <string name="s_4631d3f7" formatted="false">انتسخ</string>
@@ -309,7 +309,7 @@
   <string name="s_5c4e4796" formatted="false">تسجيل الخروج</string>
   <string name="s_5c7d4545" formatted="false">وكلاء</string>
   <string name="s_5c83deec" formatted="false">6 أحرف على الأقل</string>
-  <string name="s_5cf83fde" formatted="false">ناجي اختار: </string>
+  <string name="s_5cf83fde" formatted="false">"ناجي اختار: "</string>
   <string name="s_5d154d23" formatted="false">%.0f ك.ب</string>
   <string name="s_5de0e4e4" formatted="false">جلسة اليوجا والتأمل</string>
   <string name="s_5de69270" formatted="false">تعذّر الدخول، جرّب كمان مرة</string>
@@ -406,7 +406,7 @@
   <string name="s_7651effd" formatted="false">تنفيذ</string>
   <string name="s_766df3f4" formatted="false">رد ناجي</string>
   <string name="s_767a73f5" formatted="false">عيّنة: بجهّز الصفحة على 3 خطوات وبعطيك ملف HTML جاهز.</string>
-  <string name="s_76d9d83d" formatted="false">عم بنفّذ: </string>
+  <string name="s_76d9d83d" formatted="false">"عم بنفّذ: "</string>
   <string name="s_76edef5b" formatted="false">طولي</string>
   <string name="s_770f88f0" formatted="false">ناجي المطوّر: سكربت CSV (عيّنة)</string>
   <string name="s_775ef592" formatted="false">بدون خبرة بعد</string>
@@ -481,7 +481,7 @@
   <string name="s_89e1f3d0" formatted="false">ناجي المطوّر</string>
   <string name="s_8a3819f2" formatted="false">رسم بالطباشير على السبورة</string>
   <string name="s_8a3dc116" formatted="false">تسعينات ريترو</string>
-  <string name="s_8a78cc5f" formatted="false">، </string>
+  <string name="s_8a78cc5f" formatted="false">"، "</string>
   <string name="s_8a9f4469" formatted="false">تشوهات رقمية متعمدة وألوان منقسمة توحي بفوضى تقنية جذابة.</string>
   <string name="s_8af83380" formatted="false">خرّيج</string>
   <string name="s_8b09fcf6" formatted="false">3 ملفات</string>
@@ -520,7 +520,7 @@
   <string name="s_96ccd472" formatted="false">تدريب + مشاريع + مهارات</string>
   <string name="s_96d476b7" formatted="false">الشفق القطبي الساحر</string>
   <string name="s_96d874e0" formatted="false">أسلوب الخلل الرقمي (Glitch)</string>
-  <string name="s_977409a5" formatted="false"> و</string>
+  <string name="s_977409a5" formatted="false">" و"</string>
   <string name="s_97959453" formatted="false">واجهة</string>
   <string name="s_97ac1be9" formatted="false">اعتمد التحديد</string>
   <string name="s_97caf447" formatted="false">وصول كامل إلى Creatively AI</string>
@@ -551,8 +551,8 @@
   <string name="s_9d6429f7" formatted="false">جاهز.</string>
   <string name="s_9e26629f">عم يتولّد الفيديو… (%1$s ث)</string>
   <string name="s_9e986a18" formatted="false">افتح المتجر</string>
-  <string name="s_9ea40c64" formatted="false">اختيار تلقائي: </string>
-  <string name="s_9f4a9fe9" formatted="false">\nمرفق: </string>
+  <string name="s_9ea40c64" formatted="false">"اختيار تلقائي: "</string>
+  <string name="s_9f4a9fe9" formatted="false">"\nمرفق: "</string>
   <string name="s_9f831059" formatted="false">حساب جديد</string>
   <string name="s_9fbcd671" formatted="false">الأعمق — تفكير استدلالي وتحليلي متقدم للمهام البرمجية والاستراتيجية.</string>
   <string name="s_a0e2ae85" formatted="false">تعليق صوتي وحوار</string>
@@ -576,7 +576,7 @@
   <string name="s_a6368bc4" formatted="false">برومبت لكتابة مقال SEO</string>
   <string name="s_a651b028" formatted="false">عالم النباتات والاسترخاء</string>
   <string name="s_a6810174" formatted="false">/naje-ad · الأصوات</string>
-  <string name="s_a6901c72" formatted="false">استماع: </string>
+  <string name="s_a6901c72" formatted="false">"استماع: "</string>
   <string name="s_a6ac2c7b" formatted="false">عائلي دافئ</string>
   <string name="s_a6b8e967" formatted="false">ما في إشعارات جديدة</string>
   <string name="s_a6cc0bd9">خطأ %1$s</string>
@@ -688,7 +688,7 @@
   <string name="s_be83ea16" formatted="false">قطع حلويات شهية بإضاءة دافئة وتفاصيل نسيج مغرية.</string>
   <string name="s_bf08afd5" formatted="false">عم نجهّز الطلب…</string>
   <string name="s_bf27fb34" formatted="false">المتابعة باستخدام Google</string>
-  <string name="s_bfcc44bb" formatted="false">  أو  </string>
+  <string name="s_bfcc44bb" formatted="false">"  أو  "</string>
   <string name="s_c004e4a3" formatted="false">إضافة للمفضلة</string>
   <string name="s_c0c903b6" formatted="false">العنوان / الوسم</string>
   <string name="s_c0f5269a" formatted="false">حسابي</string>
@@ -703,7 +703,7 @@
   <string name="s_c1b854af" formatted="false">صفحة هبوط لمقهى</string>
   <string name="s_c25a9098" formatted="false">الجانب</string>
   <string name="s_c26b7ac2" formatted="false">أنشئ حسابك وابدأ</string>
-  <string name="s_c2bd2b99"> · انخصم %1$s نقطة</string>
+  <string name="s_c2bd2b99">" · انخصم %1$s نقطة"</string>
   <string name="s_c345b96e" formatted="false">أزياء إديتوريال</string>
   <string name="s_c3c490da" formatted="false">فن المضلعات الهندسية</string>
   <string name="s_c3cb8bb4" formatted="false">عروض بصرية لرسومات توضيحية ومفاهيم علمية دقيقة.</string>
@@ -733,7 +733,7 @@
   <string name="s_ca27e89f" formatted="false">تعديل المنطقة المحددة — اكتب شو بدك يتغيّر</string>
   <string name="s_ca3cda2e" formatted="false">استعراض منتج فاخر</string>
   <string name="s_cb07e96d" formatted="false">صورة مكبّرة</string>
-  <string name="s_cb8f4bba" formatted="false"> · أنثى</string>
+  <string name="s_cb8f4bba" formatted="false">" · أنثى"</string>
   <string name="s_cbce7736" formatted="false">الحيوانات المتكلمة</string>
   <string name="s_cbd0aeba" formatted="false">بلورة كريستالية متعددة الأوجه</string>
   <string name="s_ccac5b98" formatted="false">الدقة</string>

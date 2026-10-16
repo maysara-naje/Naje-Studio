@@ -105,7 +105,7 @@ fun NajeRoot(preview: Boolean, args: StartArgs) {
 fun App(preview: Boolean, a: StartArgs, theme: String, setTheme: (String) -> Unit) {
     PreviewFlags.screen = a.screen
     var signedIn by remember { mutableStateOf(preview || Backend.auth?.currentUser != null) }
-    if (!signedIn || a.screen == "login" || a.screen == "login-email") { LoginScreen(still = preview, startEmail = a.screen == "login-email") { signedIn = true }; return }
+    if (!signedIn || a.screen == "login" || a.screen == "login-email") { LoginScreen(still = preview, startEmail = a.screen == "login-email", stillT = a.draft.toFloatOrNull() ?: 6f) { signedIn = true }; return }
     var tab by remember { mutableStateOf(when (a.screen) { "studios" -> Tab.Studios; "files" -> Tab.Files; "settings", "credits", "store" -> Tab.Account; else -> Tab.Chat }) }
     var studio by remember { mutableStateOf(STUDIOS.firstOrNull { it.id == a.studio }) }
     var openChat by remember { mutableStateOf<Pair<String, String>?>(null) }

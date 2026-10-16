@@ -5,7 +5,7 @@
   <string name="s_00816895" formatted="false">Exhilarating skydive</string>
   <string name="s_00fdc3f0" formatted="false">Pay for what you use</string>
   <string name="s_0129ec0b" formatted="false">Naje Prompt</string>
-  <string name="s_013bc80a" formatted="false"> · from the website</string>
+  <string name="s_013bc80a" formatted="false">" · from the website"</string>
   <string name="s_01735082" formatted="false">Describe your request in your own words. Naje understands, asks if needed, and quotes the price before any paid work.</string>
   <string name="s_01cd44aa" formatted="false">Terms</string>
   <string name="s_02091716" formatted="false">A cinematic 3D spin around the subject with festive light.</string>
@@ -119,7 +119,7 @@
   <string name="s_23f558b4" formatted="false">All features from The Innovator package</string>
   <string name="s_241263e9" formatted="false">Simple background and soft lighting</string>
   <string name="s_2436aacc" formatted="false">Email</string>
-  <string name="s_2463f374" formatted="false"> · male</string>
+  <string name="s_2463f374" formatted="false">" · male"</string>
   <string name="s_24a50703" formatted="false">Enchanted flower shop</string>
   <string name="s_25389a38" formatted="false">Edit saved</string>
   <string name="s_2553d21d" formatted="false">CV</string>
@@ -139,12 +139,12 @@
   <string name="s_28e4e4ac" formatted="false">Why this rating?</string>
   <string name="s_29079bc7" formatted="false">Review this code and point out the bugs</string>
   <string name="s_293c4966" formatted="false">Formal and direct — for explainers</string>
-  <string name="s_296c3cbf" formatted="false">Proposed a plan: </string>
+  <string name="s_296c3cbf" formatted="false">"Proposed a plan: "</string>
   <string name="s_2992bcda" formatted="false">Images, videos and reports Naje creates are collected here for download</string>
   <string name="s_29c0b757" formatted="false">Chaotic high-energy vlog</string>
   <string name="s_29d5ea92" formatted="false">What is the voice-over about?</string>
   <string name="s_2a8a5b54" formatted="false">Name saved</string>
-  <string name="s_2b15b807" formatted="false">By continuing you agree to the </string>
+  <string name="s_2b15b807" formatted="false">"By continuing you agree to the "</string>
   <string name="s_2b4d180d" formatted="false">50 points added instantly to your balance</string>
   <string name="s_2b6cc7e6" formatted="false">Rich documents and slides</string>
   <string name="s_2b6ec16b" formatted="false">Edit message</string>
@@ -185,7 +185,7 @@
   <string name="s_347ca9ea" formatted="false">Grand space scenes with the moon’s shadow and bright stars.</string>
   <string name="s_349db3b4" formatted="false">Paper size</string>
   <string name="s_34f85f68" formatted="false">sample@example.com (sample)</string>
-  <string name="s_350ff9fe" formatted="false">The review rejected the result: </string>
+  <string name="s_350ff9fe" formatted="false">"The review rejected the result: "</string>
   <string name="s_356f55c0" formatted="false">50 credits added (sample)</string>
   <string name="s_35acda48" formatted="false">A bright, professional look at workplaces and specialties.</string>
   <string name="s_364ccbe7" formatted="false">Nothing here yet</string>
@@ -239,7 +239,7 @@
   <string name="s_44499715" formatted="false">Bollywood musical number</string>
   <string name="s_44a76039" formatted="false">Moving and expressive — emotional tone</string>
   <string name="s_44ed7169" formatted="false">Needs a photo</string>
-  <string name="s_45a65c35" formatted="false">Mission complete: </string>
+  <string name="s_45a65c35" formatted="false">"Mission complete: "</string>
   <string name="s_45d65be4" formatted="false">Clean isometric icon</string>
   <string name="s_46254b00" formatted="false">Old home VHS tape</string>
   <string name="s_4631d3f7" formatted="false">Copied</string>
@@ -309,7 +309,7 @@
   <string name="s_5c4e4796" formatted="false">Sign Out</string>
   <string name="s_5c7d4545" formatted="false">Agents</string>
   <string name="s_5c83deec" formatted="false">At least 6 characters</string>
-  <string name="s_5cf83fde" formatted="false">Naje chose: </string>
+  <string name="s_5cf83fde" formatted="false">"Naje chose: "</string>
   <string name="s_5d154d23" formatted="false">%.0f KB</string>
   <string name="s_5de0e4e4" formatted="false">Yoga and meditation</string>
   <string name="s_5de69270" formatted="false">Sign-in failed, try again</string>
@@ -406,7 +406,7 @@
   <string name="s_7651effd" formatted="false">Execute</string>
   <string name="s_766df3f4" formatted="false">Naje\'s reply</string>
   <string name="s_767a73f5" formatted="false">Sample: I\'ll build the page in 3 steps and give you a ready HTML file.</string>
-  <string name="s_76d9d83d" formatted="false">Running: </string>
+  <string name="s_76d9d83d" formatted="false">"Running: "</string>
   <string name="s_76edef5b" formatted="false">Portrait</string>
   <string name="s_770f88f0" formatted="false">Naje Developer: CSV script (sample)</string>
   <string name="s_775ef592" formatted="false">No experience yet</string>
@@ -481,7 +481,7 @@
   <string name="s_89e1f3d0" formatted="false">Naje Developer</string>
   <string name="s_8a3819f2" formatted="false">Chalkboard sketch</string>
   <string name="s_8a3dc116" formatted="false">1990s retro</string>
-  <string name="s_8a78cc5f" formatted="false">, </string>
+  <string name="s_8a78cc5f" formatted="false">", "</string>
   <string name="s_8a9f4469" formatted="false">Intentional digital distortion and split color that feels like attractive technical chaos.</string>
   <string name="s_8af83380" formatted="false">Graduate</string>
   <string name="s_8b09fcf6" formatted="false">3 files</string>
@@ -520,7 +520,7 @@
   <string name="s_96ccd472" formatted="false">Training + projects + skills</string>
   <string name="s_96d476b7" formatted="false">Enchanting northern lights</string>
   <string name="s_96d874e0" formatted="false">Digital glitch</string>
-  <string name="s_977409a5" formatted="false"> and </string>
+  <string name="s_977409a5" formatted="false">" and "</string>
   <string name="s_97959453" formatted="false">Interface</string>
   <string name="s_97ac1be9" formatted="false">Use selection</string>
   <string name="s_97caf447" formatted="false">Full access to Creatively AI</string>
@@ -551,8 +551,8 @@
   <string name="s_9d6429f7" formatted="false">Done.</string>
   <string name="s_9e26629f">Generating video… (%1$s s)</string>
   <string name="s_9e986a18" formatted="false">Open store</string>
-  <string name="s_9ea40c64" formatted="false">Auto choice: </string>
-  <string name="s_9f4a9fe9" formatted="false">\nAttachment: </string>
+  <string name="s_9ea40c64" formatted="false">"Auto choice: "</string>
+  <string name="s_9f4a9fe9" formatted="false">"\nAttachment: "</string>
   <string name="s_9f831059" formatted="false">New account</string>
   <string name="s_9fbcd671" formatted="false">Deepest — advanced reasoning for code and strategy.</string>
   <string name="s_a0e2ae85" formatted="false">Voice-over and dialogue</string>
@@ -576,7 +576,7 @@
   <string name="s_a6368bc4" formatted="false">A prompt for writing an SEO article</string>
   <string name="s_a651b028" formatted="false">Plants and calm</string>
   <string name="s_a6810174" formatted="false">/naje-ad · Voices</string>
-  <string name="s_a6901c72" formatted="false">Listen: </string>
+  <string name="s_a6901c72" formatted="false">"Listen: "</string>
   <string name="s_a6ac2c7b" formatted="false">Warm family</string>
   <string name="s_a6b8e967" formatted="false">No new notifications</string>
   <string name="s_a6cc0bd9">Error %1$s</string>
@@ -688,7 +688,7 @@
   <string name="s_be83ea16" formatted="false">Appetizing pastries in warm light, with tempting texture.</string>
   <string name="s_bf08afd5" formatted="false">Preparing the request…</string>
   <string name="s_bf27fb34" formatted="false">Continue with Google</string>
-  <string name="s_bfcc44bb" formatted="false">  or  </string>
+  <string name="s_bfcc44bb" formatted="false">"  or  "</string>
   <string name="s_c004e4a3" formatted="false">Add to favorites</string>
   <string name="s_c0c903b6" formatted="false">Title / tag</string>
   <string name="s_c0f5269a" formatted="false">My account</string>
@@ -703,7 +703,7 @@
   <string name="s_c1b854af" formatted="false">Café landing page</string>
   <string name="s_c25a9098" formatted="false">Algenib</string>
   <string name="s_c26b7ac2" formatted="false">Create your account and start</string>
-  <string name="s_c2bd2b99"> · %1$s credits charged</string>
+  <string name="s_c2bd2b99">" · %1$s credits charged"</string>
   <string name="s_c345b96e" formatted="false">Fashion editorial</string>
   <string name="s_c3c490da" formatted="false">Geometric low-poly art</string>
   <string name="s_c3cb8bb4" formatted="false">Visual explainers and precise scientific diagrams.</string>
@@ -733,7 +733,7 @@
   <string name="s_ca27e89f" formatted="false">Edit the selected area — describe the change</string>
   <string name="s_ca3cda2e" formatted="false">Luxury product hero</string>
   <string name="s_cb07e96d" formatted="false">Enlarged image</string>
-  <string name="s_cb8f4bba" formatted="false"> · female</string>
+  <string name="s_cb8f4bba" formatted="false">" · female"</string>
   <string name="s_cbce7736" formatted="false">Talking animals</string>
   <string name="s_cbd0aeba" formatted="false">Multi-faceted crystal</string>
   <string name="s_ccac5b98" formatted="false">Resolution</string>

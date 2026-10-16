@@ -69,6 +69,7 @@ for f in sorted(glob.glob(SRC+'/*.kt')):
         out.append(s[last:a]); out.append(call); last=b
     out.append(s[last:])
     if apply: open(f,'w').write(''.join(out))
+if not table: sys.exit("no Arabic literals found (already converted?); refusing to overwrite")
 json.dump(table,open('/workspace/naje-android/tools/l10n_table.json','w'),ensure_ascii=False,indent=0)
 web=json.load(open('/workspace/naje-android/tools/ar_en_web.json'))
 man=json.load(open('/workspace/naje-android/tools/l10n_en.json')) if os.path.exists('/workspace/naje-android/tools/l10n_en.json') else {}
@@ -78,6 +79,7 @@ print(len(table),'strings;',len(miss),'need manual EN')
 def x(t):
     t=t.replace('&','&amp;').replace('<','&lt;').replace('>','&gt;').replace("'","\\'").replace('\\$','$')
     if t[:1] in '@?': t='\\'+t
+    if t!=t.strip(): t='"'+t+'"'
     return t
 def write(path,get):
     os.makedirs(os.path.dirname(path),exist_ok=True)

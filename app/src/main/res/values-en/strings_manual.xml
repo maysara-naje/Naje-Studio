@@ -8,4 +8,7 @@
   <string name="lang_title">Language</string>
   <string name="lang_ar">العربية</string>
   <string name="lang_en">English</string>
+  <string name="login_google">Continue with Google</string>
+  <string name="login_terms">Terms</string>
+  <string name="login_privacy">Privacy Policy</string>
 </resources>

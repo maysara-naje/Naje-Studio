@@ -216,7 +216,7 @@ object Backend {
 - image: صورة/شعار/بوستر/إنفوجرافيك. اختر model: lite للسريع البسيط، spectra للتصاميم الاحترافية والنصوص، nova للواقعية الفائقة. واختر quality وsize المناسبين للاستخدام.
 - voice: قراءة نص بصوت. - ui: صفحة/واجهة ويب. - document: ملف (شرائح deck، تقرير pdf_doc، Word docx، أو md/csv/json/html/txt).
 - video: أي طلب فيديو أو مقطع متحرك.
-- react: إذا كانت الرسالة لا تحتاج رداً نصياً (إقرار أو موافقة أو شكر أو وداع قصير مثل: تمام، ok، شكراً، 👍، تصبح على خير) ضع إيموجي واحداً مناسباً (👍 ❤️ 😂 🙏 👌) واجعل tool=chat. وإلا اترك react فارغاً. لا تضعه أبداً إذا كان فيها سؤال أو طلب.""" + (if (hasFiles) tr(R.string.s_d63bdf5d) else "") + tr(R.string.s_6c86cf98) + prompt
+- react: فقط إذا كانت الرسالة كلها إقراراً أو شكراً أو ضحكاً أو وداعاً قصيراً لا يحمل أي معلومة أو طلب (أمثلة: تمام، ok، أوكي، شكراً، مشكور، 👍، هههه، تصبح على خير) ضع إيموجي واحداً مناسباً (👍 ❤️ 😂 🙏 👌 🌙) مع tool=chat. اترك react فارغاً إذا احتوت الرسالة على أي طلب أو تعديل أو سؤال أو رفض أو نفي (أمثلة يجب الرد عليها: "تمام بس غيّر اللون"، "لا"، "مش هيك"، "ok what is…").""" + (if (hasFiles) tr(R.string.s_d63bdf5d) else "") + tr(R.string.s_6c86cf98) + prompt
         val acc = StringBuilder()
         withTimeout(25_000) { sse("/api/generate", JSONObject().put("prompt", sys).put("type", "text").put("model", "lite").put("history", JSONArray()).put("files", JSONArray())
             .put("enableSearchGrounding", false).put("textRiskAcknowledged", false)) { ev -> ev.optString("text").takeIf { it.isNotEmpty() }?.let { acc.append(it) }; if (ev.has("replaceContent")) { acc.clear(); acc.append(ev.optString("replaceContent")) } } }
@@ -224,7 +224,7 @@ object Backend {
         val j = JSONObject(raw); val tool = j.optString("tool").let { if (it == "chat") "text" else it }
         if (tool !in listOf("text", "image", "voice", "ui", "document", "video")) return@runCatching null
         Decision(tool, j.optString("model").ifBlank { null }, j.optString("quality").ifBlank { null }, j.optString("size").ifBlank { null }, j.optString("docFormat").ifBlank { null },
-            j.optInt("slides").takeIf { it in 1..40 }, j.optInt("pages").takeIf { it in 1..25 }, j.optString("voice").ifBlank { null }, j.optBoolean("search"), prompt, byModel = true, react = j.optString("react").trim().takeIf { it.isNotEmpty() && it.length <= 8 && it.none { c -> c.isLetterOrDigit() } && !prompt.contains('?') && !prompt.contains('؟') && prompt.length <= 60 })
+            j.optInt("slides").takeIf { it in 1..40 }, j.optInt("pages").takeIf { it in 1..25 }, j.optString("voice").ifBlank { null }, j.optBoolean("search"), prompt, byModel = true, react = j.optString("react").trim().takeIf { it.isNotEmpty() && it.length <= 8 && it.none { c -> c.isLetterOrDigit() } && !prompt.contains('?') && !prompt.contains('؟') && prompt.length <= 40 && prompt.trim().split(Regex("\\s+")).size <= 4 })
     }.getOrNull()
 }
 

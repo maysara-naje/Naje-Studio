@@ -81,8 +81,22 @@ class MainActivity : ComponentActivity() {
         val preview = BuildConfig.DEBUG && intent.getBooleanExtra("preview", false)
         val args = StartArgs(intent.getStringExtra("screen"), intent.getStringExtra("studio"), intent.getStringExtra("draft").orEmpty(),
             if (intent.hasExtra("dark")) intent.getBooleanExtra("dark", false) else null, intent.getStringExtra("type"))
+        takeLink(intent)
         setContent { NajeRoot(preview, args) }
     }
+    override fun onNewIntent(i: android.content.Intent) { super.onNewIntent(i); takeLink(i) }
+    private fun takeLink(i: android.content.Intent?) { (i?.getStringExtra("naje_link") ?: i?.getStringExtra("url"))?.let { DeepLink.pending.value = it } }
+}
+
+/** Push tap → chat. Links look like /naje-agent?mission=ID (server) or carry chat=ID. */
+val DeepLinkTarget = mutableStateOf<Pair<String, String>?>(null)
+object DeepLink {
+    val pending = mutableStateOf<String?>(null)
+    suspend fun resolveChat(link: String): Pair<String, String>? { val u = android.net.Uri.parse(if (link.startsWith("/")) "https://x$link" else link)
+        u.getQueryParameter("chat")?.let { return it to "agent" }
+        val mid = u.getQueryParameter("mission") ?: return null
+        val chat = runCatching { Backend.fsGet("autonoma_missions", mid).optString("chatId") }.getOrNull()?.takeIf { it.isNotBlank() } ?: return null
+        return chat to "agent" }
 }
 data class StartArgs(val screen: String? = null, val studio: String? = null, val draft: String = "", val dark: Boolean? = null, val chatType: String? = null)
 
@@ -108,6 +122,8 @@ fun App(preview: Boolean, a: StartArgs, theme: String, setTheme: (String) -> Uni
     PreviewFlags.screen = a.screen; PreviewFlags.sub = a.draft
     var signedIn by remember { mutableStateOf(preview || Backend.auth?.currentUser != null) }
     if (!signedIn || a.screen == "login" || a.screen == "login-email") { LoginScreen(still = preview, startEmail = a.screen == "login-email", stillT = a.draft.toFloatOrNull() ?: 3.4f) { signedIn = true }; return }
+    val link by DeepLink.pending
+    LaunchedEffect(link) { val l = link ?: return@LaunchedEffect; DeepLink.pending.value = null; DeepLink.resolveChat(l)?.let { DeepLinkTarget.value = it } }
     val notifPerm = androidx.activity.compose.rememberLauncherForActivityResult(androidx.activity.result.contract.ActivityResultContracts.RequestPermission()) { }
     LaunchedEffect(Unit) { if (!preview) { if (android.os.Build.VERSION.SDK_INT >= 33) notifPerm.launch(android.Manifest.permission.POST_NOTIFICATIONS); Push.register() } }
     ConsentGate(preview) { AppMain(preview, a, theme, setTheme) { signedIn = false } }
@@ -125,6 +141,7 @@ fun App(preview: Boolean, a: StartArgs, theme: String, setTheme: (String) -> Uni
     val st = remember(chatKey) { GenSettings() }; var showModels by remember { mutableStateOf(false) }
     fun go(t: Tab) { tab = t; studio = null; scope.launch { drawer.close() } }
     var carry by remember { mutableStateOf(a.draft) }
+    val dl by DeepLinkTarget; LaunchedEffect(dl) { dl?.let { openChat = it; chatType = it.second; DeepLinkTarget.value = null; go(Tab.Chat) } }
     fun newChat(type: String = "text", draft: String = "") { openChat = null; chatType = type; carry = draft; chatKey++; go(Tab.Chat) }
     ModalNavigationDrawer(drawerState = drawer, gesturesEnabled = studio == null, drawerContent = {
         ModalDrawerSheet(drawerContainerColor = Bar, modifier = Modifier.width(304.dp)) {
@@ -193,6 +210,9 @@ fun webSample(screen: String?, type: String): List<Msg> = when {
     screen == "steer" -> sampleChat().let { it.mapIndexed { i, m -> if (i == 2 && m.role == "user") m.copy(quote = it[1].text.take(140), quoteId = it[1].id) else m } }
     screen == "inpaint" || screen == "imageedit" -> listOf(Msg("user", tr(R.string.s_7b958545)), Msg("assistant", tr(R.string.s_a45eaff2), media = listOf("https://example.com/sample.png")))
     screen == "uipreview" -> listOf(Msg("user", tr(R.string.s_c1b854af)), Msg("assistant", "عيّنة: هاي الواجهة.\n```html\n<html dir=rtl><body style=\"font-family:sans-serif;padding:24px;background:#fafafa\"><h1>قهوة الحارة</h1><p>محمصة مختصة بنابلس</p><button style=\"padding:12px 20px;border-radius:12px;background:#09090b;color:#fff;border:0\">اطلب الآن</button></body></html>\n```", thought = tr(R.string.s_6c828226)))
+    // Real model output (captured from Vertex with the server's own system prompt; debug assets only) to judge reply rendering.
+    screen == "rich" -> { val l = if (Lang.en) "en" else "ar"; val md = runCatching { L10n.res.assets.open("preview/rich_$l.md").bufferedReader().readText() }.getOrDefault("")
+        listOf(Msg("user", if (Lang.en) "Briefly compare React Native and Flutter for a small shop app in a 4-row table, then give a short Kotlin snippet for an add-to-cart button" else "قارن باختصار بين React Native و Flutter لمتجر صغير في جدول من 4 صفوف، ثم أعطني مثال كود Kotlin قصير لزر إضافة للسلة"), Msg("assistant", md.lines().filterNot { it.startsWith("The user provided project") }.joinToString("\n").trim())) }
     screen == "trace" -> listOf(Msg("user", tr(R.string.tr_q)), Msg("assistant", "", steps = listOf(Step(tr(R.string.tr_s1), listOf("decide · text.max"), "done"),
         Step(tr(R.string.tr_s2), listOf("generate · stream"), "done", tr(R.string.tr_s2o)), Step(tr(R.string.ct_continue, 2), emptyList(), "done"), Step(tr(R.string.ct_sandbox), listOf("ui/sandbox-validate"), "running"), Step(tr(R.string.tr_s5), emptyList(), "pending"))))
     screen == "thinking" -> listOf(Msg("user", tr(R.string.s_6c849365)))
@@ -205,17 +225,22 @@ fun webSample(screen: String?, type: String): List<Msg> = when {
 }
 
 @Composable
-fun TopBar(tab: Tab, model: String?, onMenu: () -> Unit, onModel: () -> Unit, onNew: () -> Unit, preview: Boolean) {
-    Row(Modifier.fillMaxWidth().height(56.dp).padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+fun TopBar(tab: Tab, model: String?, onMenu: () -> Unit, onModel: () -> Unit, onNew: () -> Unit, preview: Boolean) = Box(Modifier.fillMaxWidth().height(60.dp)) {
+    Row(Modifier.fillMaxSize().padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
         IconButton(onMenu) { Icon(Icons.Outlined.Menu, tr(R.string.s_426510a4), tint = Ink) }
-        if (model != null) Row(Modifier.clip(RoundedCornerShape(20.dp)).clickable(onClick = onModel).heightIn(min = 40.dp).padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-            Text(model, style = MaterialTheme.typography.titleMedium, color = Ink); Icon(Icons.Outlined.ExpandMore, tr(R.string.s_09ab4889), Modifier.size(20.dp), tint = Muted) }
-        else Text(tab.label, style = MaterialTheme.typography.titleMedium, color = Ink, modifier = Modifier.padding(start = 8.dp))
+        if (model == null) Text(tab.label, style = MaterialTheme.typography.titleMedium, color = Ink, modifier = Modifier.padding(start = 8.dp))
         Spacer(Modifier.weight(1f))
         var notif by remember { mutableStateOf(preview && PreviewFlags.screen == "notifications") }
         IconButton({ notif = true }) { Icon(Icons.Outlined.NotificationsNone, tr(R.string.s_27fa7a60), tint = Ink) }
         IconButton(onNew) { Icon(Icons.Outlined.EditNote, tr(R.string.s_592932e2), tint = Ink) }
         if (notif) NotificationsSheet(preview) { notif = false }
+    }
+    // Chat header: Naje's mark centred with a presence dot, and the model as a quiet pill under it (tap → model sheet).
+    if (model != null) Column(Modifier.align(Alignment.Center).clip(RoundedCornerShape(14.dp)).clickable(onClick = onModel).padding(horizontal = 10.dp, vertical = 2.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+        Box { Box(Modifier.size(28.dp).clip(androidx.compose.foundation.shape.CircleShape).background(MaterialTheme.colorScheme.surfaceVariant), contentAlignment = Alignment.Center) {
+                Icon(androidx.compose.ui.res.painterResource(R.drawable.ic_logo), null, Modifier.size(17.dp), tint = Ink) }
+            Box(Modifier.align(Alignment.BottomEnd).size(9.dp).clip(androidx.compose.foundation.shape.CircleShape).background(MaterialTheme.colorScheme.background).padding(1.5.dp).clip(androidx.compose.foundation.shape.CircleShape).background(androidx.compose.ui.graphics.Color(0xFF2E9E6B))) }
+        Row(verticalAlignment = Alignment.CenterVertically) { Text(model, fontSize = 12.sp, color = Muted, fontWeight = androidx.compose.ui.text.font.FontWeight.Medium); Icon(Icons.Outlined.ExpandMore, tr(R.string.s_09ab4889), Modifier.size(14.dp), tint = Muted) }
     }
 }
 

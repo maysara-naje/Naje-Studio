@@ -1,81 +1,136 @@
 package com.qelva.naje
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.Check
 import androidx.compose.material.icons.outlined.ContentCopy
 import androidx.compose.material3.*
-import androidx.compose.runtime.Composable
-import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalLayoutDirection
-import androidx.compose.ui.text.AnnotatedString
-import androidx.compose.ui.text.SpanStyle
-import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.*
 import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextDirection
-import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import kotlinx.coroutines.delay
 
 private val looksLikeCode = Regex("^(\\s{2,}|import |from |def |class |const |let |function |public |val |fun |<\\w|#include|\\$ )")
 
-/** Lightweight markdown: fenced/indented code (LTR, mono, copy), headings, bullets, **bold**, `inline`. Direction follows content. */
-@Composable
-fun RichText(text: String) {
-    val blocks = mutableListOf<Pair<Boolean, String>>()
-    var inFence = false; val buf = StringBuilder()
-    fun flush(code: Boolean) { if (buf.isNotBlank()) blocks.add(code to buf.toString().trimEnd('\n')); buf.clear() }
-    val lines = text.lines()
-    var i = 0
-    while (i < lines.size) { val l = lines[i]
-        if (l.trimStart().startsWith("```")) { flush(inFence); inFence = !inFence }
-        else if (!inFence && looksLikeCode.containsMatchIn(l) && (i + 1 < lines.size && looksLikeCode.containsMatchIn(lines[i + 1]) || buf.isEmpty() && blocks.lastOrNull()?.first == true)) {
-            flush(false); val c = StringBuilder(); while (i < lines.size && lines[i].isNotBlank() && !lines[i].trimStart().startsWith("```")) { c.append(lines[i]).append('\n'); i++ }
-            blocks.add(true to c.toString().trimEnd()); continue }
-        else buf.append(l).append('\n')
+private sealed class Blk { data class Code(val lang: String, val body: String) : Blk(); data class Table(val rows: List<List<String>>) : Blk()
+    data class Quote(val body: String) : Blk(); object Rule : Blk(); data class Prose(val body: String) : Blk() }
+
+private fun cells(l: String) = l.trim().trim('|').split('|').map { it.trim() }
+private val tableSep = Regex("^\\s*\\|?\\s*:?-{2,}:?\\s*(\\|\\s*:?-{2,}:?\\s*)*\\|?\\s*$")
+
+private fun parse(text: String): List<Blk> {
+    val out = mutableListOf<Blk>(); val buf = StringBuilder(); val lines = text.lines(); var i = 0
+    fun flush() { if (buf.isNotBlank()) out.add(Blk.Prose(buf.toString().trimEnd('\n'))); buf.clear() }
+    while (i < lines.size) { val l = lines[i]; val t = l.trimStart()
+        when {
+            t.startsWith("```") -> { flush(); val lang = t.removePrefix("```").trim().substringBefore(' '); val c = StringBuilder(); i++
+                while (i < lines.size && !lines[i].trimStart().startsWith("```")) { c.append(lines[i]).append('\n'); i++ }
+                out.add(Blk.Code(lang, c.toString().trimEnd())); i++; continue }   // unclosed fence (cut output) still renders as code
+            t.startsWith("|") && i + 1 < lines.size && tableSep.matches(lines[i + 1]) -> { flush(); val rows = mutableListOf(cells(l)); i += 2
+                while (i < lines.size && lines[i].trimStart().startsWith("|")) { rows.add(cells(lines[i])); i++ }; out.add(Blk.Table(rows)); continue }
+            t.startsWith(">") -> { flush(); val q = StringBuilder(); while (i < lines.size && lines[i].trimStart().startsWith(">")) { q.append(lines[i].trimStart().removePrefix(">").trimStart()).append('\n'); i++ }
+                out.add(Blk.Quote(q.toString().trimEnd())); continue }
+            Regex("^\\s*(\\*{3,}|-{3,}|_{3,})\\s*$").matches(l) -> { flush(); out.add(Blk.Rule) }
+            looksLikeCode.containsMatchIn(l) && i + 1 < lines.size && looksLikeCode.containsMatchIn(lines[i + 1]) && !Regex("^\\s*([-*•]|\\d+[.)])\\s").containsMatchIn(l) -> { flush()
+                val c = StringBuilder(); while (i < lines.size && lines[i].isNotBlank() && !lines[i].trimStart().startsWith("```")) { c.append(lines[i]).append('\n'); i++ }
+                out.add(Blk.Code("", c.toString().trimEnd())); continue }
+            else -> buf.append(l).append('\n') }
         i++ }
-    flush(inFence)
-    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) { blocks.forEach { (code, b) -> if (code) CodeBlock(b) else Prose(b) } }
+    flush(); return out
 }
 
-@Composable private fun Prose(b: String) = SelectionContainer { Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+/** Markdown for replies: code (language label, quiet highlighting, copy), tables, quotes, rules, headings, lists, bold/italic/inline code, links, [n] citations. */
+@Composable
+fun RichText(text: String) = Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+    parse(text).forEach { b -> when (b) {
+        is Blk.Code -> CodeBlock(b.body, b.lang)
+        is Blk.Table -> MdTable(b.rows)
+        is Blk.Quote -> Row(Modifier.height(IntrinsicSize.Min)) { Box(Modifier.width(2.dp).fillMaxHeight().background(Line)); Spacer(Modifier.width(10.dp)); Box(Modifier.weight(1f)) { Prose(b.body, Muted) } }
+        Blk.Rule -> HorizontalDivider(color = Line, modifier = Modifier.padding(vertical = 4.dp))
+        is Blk.Prose -> Prose(b.body, Ink) } }
+}
+
+@Composable private fun Prose(b: String, color: Color) = SelectionContainer { Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+    val body = MaterialTheme.typography.bodyLarge.copy(textDirection = TextDirection.Content)
     b.lines().forEach { raw -> val l = raw.trimEnd()
+        val lm = Regex("^(\\s*)([-*•]|\\d+[.)])\\s+").find(l)
         when {
             l.isBlank() -> Spacer(Modifier.height(4.dp))
-            l.startsWith("#") -> Text(inline(l.trimStart('#', ' ')), style = MaterialTheme.typography.titleMedium.copy(textDirection = TextDirection.Content), color = Ink)
-            Regex("^\\s*([-*•]|\\d+[.)])\\s+").containsMatchIn(l) -> Row { val m = Regex("^\\s*([-*•]|\\d+[.)])\\s+").find(l)!!
-                Text(if (m.groupValues[1].first().isDigit()) m.groupValues[1] else "•", color = Muted, modifier = Modifier.width(22.dp), style = MaterialTheme.typography.bodyLarge)
-                Text(inline(l.substring(m.range.last + 1)), color = Ink, style = MaterialTheme.typography.bodyLarge.copy(textDirection = TextDirection.Content)) }
-            else -> Text(inline(l), color = Ink, style = MaterialTheme.typography.bodyLarge.copy(textDirection = TextDirection.Content))
+            l.startsWith("#") -> { val lvl = l.takeWhile { it == '#' }.length
+                Text(inline(l.trimStart('#', ' ')), Modifier.padding(top = if (lvl <= 2) 6.dp else 2.dp), style = (if (lvl <= 2) MaterialTheme.typography.titleLarge else MaterialTheme.typography.titleMedium).copy(textDirection = TextDirection.Content), color = Ink) }
+            lm != null -> Row(Modifier.padding(start = (lm.groupValues[1].length / 2 * 14).dp)) { val mk = lm.groupValues[2]
+                Text(if (mk.first().isDigit()) mk.trimEnd(')').let { if (it.endsWith('.')) it else "$it." } else if (lm.groupValues[1].isEmpty()) "•" else "◦", color = Muted, modifier = Modifier.width(24.dp), style = body)
+                Text(inline(l.substring(lm.range.last + 1)), color = color, style = body) }
+            else -> Text(inline(l), color = color, style = body)
         } } } }
 
-@Composable private fun inline(s: String): AnnotatedString { val code = Raised
+@Composable private fun inline(s: String): AnnotatedString { val code = Raised; val link = MaterialTheme.colorScheme.primary
     return buildAnnotatedString { var rest = s
-        val rx = Regex("\\*\\*(.+?)\\*\\*|`([^`]+)`")
-        while (true) { val m = rx.find(rest) ?: break; append(rest.substring(0, m.range.first))
-            if (m.groupValues[1].isNotEmpty()) withStyle(SpanStyle(fontWeight = FontWeight.SemiBold)) { append(m.groupValues[1]) }
-            else withStyle(SpanStyle(fontFamily = FontFamily.Monospace, background = code, fontSize = 14.sp)) { append(m.groupValues[2]) }
+        val rx = Regex("\\*\\*(.+?)\\*\\*|`([^`]+)`|\\[([^\\]]+)]\\((https?://[^)\\s]+)\\)|(https?://[^\\s)]+)|(?<![\\w*])\\*([^*\\s][^*]*?)\\*(?!\\w)|\\[(\\d{1,2})]")
+        while (true) { val m = rx.find(rest) ?: break; append(rest.substring(0, m.range.first)); val g = m.groupValues
+            when {
+                g[1].isNotEmpty() -> withStyle(SpanStyle(fontWeight = FontWeight.SemiBold)) { append(g[1]) }
+                g[2].isNotEmpty() -> withStyle(SpanStyle(fontFamily = FontFamily.Monospace, background = code, fontSize = 14.sp)) { append("\u2009" + g[2] + "\u2009") }
+                g[3].isNotEmpty() -> withLink(LinkAnnotation.Url(g[4], TextLinkStyles(SpanStyle(color = link, textDecoration = TextDecoration.Underline)))) { append(g[3]) }
+                g[5].isNotEmpty() -> withLink(LinkAnnotation.Url(g[5], TextLinkStyles(SpanStyle(color = link, textDecoration = TextDecoration.Underline)))) { append(g[5].removePrefix("https://").removePrefix("http://").removePrefix("www.").let { if (it.length > 38) it.take(36) + "…" else it }) }
+                g[6].isNotEmpty() -> withStyle(SpanStyle(fontStyle = FontStyle.Italic)) { append(g[6]) }
+                else -> withStyle(SpanStyle(fontSize = 11.sp, color = Muted, baselineShift = androidx.compose.ui.text.style.BaselineShift.Superscript, fontWeight = FontWeight.Medium)) { append(g[7]) }   // citation mark
+            }
             rest = rest.substring(m.range.last + 1) }
         append(rest) } }
 
-@Composable fun CodeBlock(code: String) {
-    val clip = LocalClipboardManager.current
+/** One width per column (so rows line up): from the longest cell, clamped 96–200dp. */
+private fun colW(rows: List<List<String>>, c: Int) = (rows.maxOf { it.getOrElse(c) { "" }.replace("**", "").length } * 6.5f + 24).coerceIn(84f, 140f).dp
+
+@Composable private fun MdTable(rows: List<List<String>>) { val n = rows.maxOf { it.size }
+    Box(Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).border(1.dp, Line, RoundedCornerShape(12.dp))) {
+        Column(Modifier.horizontalScroll(rememberScrollState())) {
+            rows.forEachIndexed { r, row -> Row(Modifier.then(if (r == 0) Modifier.background(Raised) else Modifier)) {
+                    for (c in 0 until n) Box(Modifier.width(colW(rows, c)).padding(horizontal = 12.dp, vertical = 9.dp)) {
+                        Text(inline(row.getOrElse(c) { "" }), fontSize = 14.sp, lineHeight = 20.sp, color = if (r == 0) Ink else Ink.copy(alpha = .88f), fontWeight = if (r == 0) FontWeight.SemiBold else FontWeight.Normal,
+                            style = LocalTextStyle.current.copy(textDirection = TextDirection.Content)) } }
+                if (r < rows.lastIndex) HorizontalDivider(color = Line, thickness = .5.dp) } } } }
+
+private val KW = Regex("\\b(fun|val|var|class|object|if|else|when|for|while|return|import|from|def|const|let|function|public|private|static|new|true|false|null|None|True|False|async|await|try|catch|except|in|is|interface|type|export|default|package|struct|enum|void|int|string|bool|select|where|insert|update|delete)\\b")
+
+/** Quiet syntax colouring: two muted inks for keywords/strings, grey comments. No neon. */
+@Composable private fun highlight(code: String): AnnotatedString { val kw = MaterialTheme.colorScheme.primary; val str = MaterialTheme.colorScheme.tertiary
+    return buildAnnotatedString { append(code)
+        KW.findAll(code).forEach { addStyle(SpanStyle(color = kw, fontWeight = FontWeight.Medium), it.range.first, it.range.last + 1) }
+        Regex("\\b\\d+(\\.\\d+)?\\b").findAll(code).forEach { addStyle(SpanStyle(color = str), it.range.first, it.range.last + 1) }
+        Regex("\"(\\\\.|[^\"\\\\])*\"|'(\\\\.|[^'\\\\\\n])*'").findAll(code).forEach { addStyle(SpanStyle(color = str), it.range.first, it.range.last + 1) }
+        Regex("(//|#(?!include)|--)[^\\n]*|/\\*[\\s\\S]*?\\*/|<!--[\\s\\S]*?-->").findAll(code).forEach { addStyle(SpanStyle(color = Muted, fontStyle = FontStyle.Italic, fontWeight = FontWeight.Normal), it.range.first, it.range.last + 1) } } }
+
+@Composable fun CodeBlock(code: String, lang: String = "") {
+    val clip = LocalClipboardManager.current; var copied by remember { mutableStateOf(false) }
+    LaunchedEffect(copied) { if (copied) { delay(1600); copied = false } }
     CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
         Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(Raised)) {
             Row(Modifier.fillMaxWidth().padding(start = 14.dp), verticalAlignment = Alignment.CenterVertically) {
-                Text("code", color = Muted, fontSize = 12.sp, modifier = Modifier.weight(1f))
-                IconButton({ clip.setText(AnnotatedString(code)) }) { Icon(Icons.Outlined.ContentCopy, tr(R.string.s_eb32f766), tint = Muted, modifier = Modifier.size(18.dp)) } }
-            SelectionContainer { Text(code, Modifier.horizontalScroll(rememberScrollState()).padding(start = 14.dp, end = 14.dp, bottom = 14.dp), fontFamily = FontFamily.Monospace, fontSize = 13.sp, lineHeight = 20.sp, color = Ink, softWrap = false) }
+                Text(lang.ifBlank { "code" }.lowercase(), color = Muted, fontSize = 12.sp, fontFamily = FontFamily.Monospace, modifier = Modifier.weight(1f))
+                Text("${code.lines().size} ${if (code.lines().size == 1) "line" else "lines"}", color = Muted.copy(alpha = .7f), fontSize = 11.sp)
+                IconButton({ clip.setText(AnnotatedString(code)); copied = true }) { Icon(if (copied) Icons.Outlined.Check else Icons.Outlined.ContentCopy, tr(R.string.s_eb32f766), tint = Muted, modifier = Modifier.size(18.dp)) } }
+            HorizontalDivider(color = Line, thickness = .5.dp)
+            SelectionContainer { Text(highlight(code), Modifier.horizontalScroll(rememberScrollState()).padding(14.dp), fontFamily = FontFamily.Monospace, fontSize = 13.sp, lineHeight = 20.sp, color = Ink, softWrap = false) }
         }
     }
 }

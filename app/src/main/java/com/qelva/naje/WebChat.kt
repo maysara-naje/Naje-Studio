@@ -121,7 +121,11 @@ fun WebChatScreen(preview: Boolean, type: String, draft: String = "", sample: Li
             val d: Decision = if (type == "text") { activity = tr(R.string.s_adc52b60); Backend.decide(t, fileNames.isNotEmpty()) ?: heuristicDecision(t) }
                 else Decision(if (type == "document") "document" else type, prompt = t)
             // Smart reaction: the router model judged this message needs no reply ("تمام", "ok", thanks) → react on it instead of answering.
-            if (type == "text" && !resend && d.react != null && fileNames.isEmpty()) { msgs.lastOrNull { it.role == "user" }?.let { um -> Reactions.set(ctx, um, d.react) }
+            if (type == "text" && !resend && d.react != null && fileNames.isEmpty()) { msgs.lastOrNull { it.role == "user" }?.let { um -> Reactions.set(ctx, um, d.react)
+                    // Keep it in history like any turn: the user's message, carrying Naje's reaction (web reads messages.reaction).
+                    val cid = remoteId ?: runCatching { Backend.newChat(type, t.take(40)) }.getOrNull()?.also { remoteId = it }
+                    cid?.let { c -> runCatching { val mid = Backend.saveMessage(c, "user", t, JSONObject().put("reaction", d.react).put("reactedBy", "naje"))
+                        val i = msgs.indexOfFirst { it.id == um.id }; if (i >= 0) msgs[i] = um.copy(remoteId = mid) } } }
                 haptic.performHapticFeedback(HapticFeedbackType.LongPress); busy = false; activity = null; return@launch }
             val et = d.tool
             if (et == "video" && type == "text") { busy = false; activity = null

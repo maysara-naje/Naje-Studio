@@ -4,10 +4,10 @@ The inventory is generated mechanically from `naje-qv/src/**/*.tsx|ts` and `serv
 
 | Category | total | in app | partial | missing | n/a | coverage |
 |---|---|---|---|---|---|---|
-| interactive | 1407 | 496 | 0 | 774 | 137 | 39.1% |
+| interactive | 1407 | 498 | 0 | 772 | 137 | 39.2% |
 | data_lists | 238 | 59 | 32 | 145 | 2 | 31.8% |
 | client_api_calls | 72 | 28 | 0 | 26 | 18 | 51.9% |
-| server_endpoints | 99 | 31 | 0 | 49 | 19 | 38.8% |
+| server_endpoints | 102 | 35 | 0 | 48 | 19 | 42.2% |
 
 ## Interactive elements by file
 
@@ -1119,7 +1119,7 @@ The inventory is generated mechanically from `naje-qv/src/**/*.tsx|ts` and `serv
 | 295 | button | button | إغلاق | `() => setSuccessInfo(null)` | in app |
 | 313 | button | button | ن {pkg.badge && ( )} السعر: $ | `() => setSelectedPackage(pkg.id)` | missing |
 
-### src/components/ProjectMemoryManager.tsx: 5/16 in app
+### src/components/ProjectMemoryManager.tsx: 6/16 in app
 | line | kind | element | label | action | status |
 |---|---|---|---|---|---|
 | 214 | button | button | surface.memory.add | `() => setShowAddModal(true)` | missing |
@@ -1127,7 +1127,7 @@ The inventory is generated mechanically from `naje-qv/src/**/*.tsx|ts` and `serv
 | 300 | button | button | surface.memory.delete | `() => handleDeleteItem(item.id)` | missing |
 | 336 | button | button | إغلاق | `() => setShowAddModal(false)` | in app |
 | 348 | button | button | surface.memory.raw | `() => setActiveTab('text')` | missing |
-| 359 | button | button | surface.memory.upload | `() => setActiveTab('file')` | missing |
+| 359 | button | button | surface.memory.upload | `() => setActiveTab('file')` | in app |
 | 370 | button | button | surface.memory.web | `() => setActiveTab('url')` | missing |
 | 381 | form | form | surface.memory.label surface.memory.labelPh * setLabel(e.tar | `handleAddMemory` | missing |
 | 390 | input | input | surface.memory.labelPh | `(e) => setLabel(e.target.value)` | missing |
@@ -1648,7 +1648,7 @@ The inventory is generated mechanically from `naje-qv/src/**/*.tsx|ts` and `serv
 | 169 | button | button | cv.import.confirm | `() => { onConfirm(patch); onClose(); }` | in app |
 | 176 | button | button | cv.import.reject | `() => setPatch(null)` | in app |
 
-### src/components/najeCv/CvInterview.tsx: 4/9 in app
+### src/components/najeCv/CvInterview.tsx: 5/9 in app
 | line | kind | element | label | action | status |
 |---|---|---|---|---|---|
 | 173 | button | button | cv.interview.close | `onClose` | in app |
@@ -1656,7 +1656,7 @@ The inventory is generated mechanically from `naje-qv/src/**/*.tsx|ts` and `serv
 | 215 | button | button | cv.interview.sendEdit | `() => submitEdit(m)` | missing |
 | 220 | button | button | cv.interview.confirm | `() => confirm(m)` | missing |
 | 223 | button | button | cv.interview.edit | `() => startEdit(m)` | in app |
-| 226 | button | button | cv.interview.reject | `() => reject(m)` | missing |
+| 226 | button | button | cv.interview.reject | `() => reject(m)` | in app |
 | 250 | input | input |  | `(e) => setInput(e.target.value)` | missing |
 | 258 | button | button | cv.interview.send | `() => void send()` | in app |
 | 262 | button | button | cv.interview.enough | `onClose` | in app |
@@ -2255,77 +2255,80 @@ The inventory is generated mechanically from `naje-qv/src/**/*.tsx|ts` and `serv
 | 6541 | POST | `/api/creative-pro-chat` | missing |
 | 6789 | POST | `/api/generate-episode` | missing |
 | 6887 | POST | `/api/generate` | in app |
-| 10204 | POST | `/api/diag/client` | missing |
-| 10239 | GET | `/api/admin/client-diagnostics` | n/a |
-| 10264 | POST | `/api/admin/adjust-balance` | n/a |
-| 10441 | GET | `/api/admin/balance-adjustments` | n/a |
-| 10468 | POST | `/api/admin/send-notification` | n/a |
-| 10617 | POST | `/api/admin/log-audit` | n/a |
-| 10767 | POST | `/api/admin/validate-model` | n/a |
-| 10808 | POST | `/api/admin/update-model-endpoint` | n/a |
-| 11024 | PUT | `/api/admin/model-endpoints/:endpointId` | n/a |
-| 11109 | GET | `/api/admin/naje-ad-config` | n/a |
-| 11139 | PUT | `/api/admin/naje-ad-config` | n/a |
-| 11220 | GET | `/api/admin/studios-config` | n/a |
-| 11259 | PUT | `/api/admin/studios-config` | n/a |
-| 11336 | GET | `/api/admin/naje-ad-jobs` | n/a |
-| 11380 | GET | `/api/pricing/current` | missing |
-| 11392 | GET | `/api/voice-sample` | in app |
-| 11492 | POST | `/api/admin/generate-voice-samples` | n/a |
-| 11645 | GET | `/api/voice-samples-manifest` | missing |
-| 11668 | GET | `/api/admin/feedback-summary` | n/a |
-| 11803 | POST | `/api/image/segment` | missing |
-| 11980 | GET | `/api/presets/format` | missing |
-| 11995 | POST | `/api/admin/presets/format` | n/a |
-| 12049 | DELETE | `/api/admin/presets/format/:id` | n/a |
-| 12089 | POST | `/api/create/stream` | in app |
-| 12220 | POST | `/api/media/open` | missing |
-| 12245 | POST | `/api/agent/chat-turn` | in app |
-| 12336 | GET | `/api/agent/memory` | missing |
-| 12348 | POST | `/api/agent/memory` | missing |
-| 12362 | POST | `/api/agent/propose-plan` | in app |
-| 12442 | POST | `/api/agent/execute-tool` | in app |
-| 12589 | POST | `/api/agent/execute-tool-stream` | in app |
-| 12839 | POST | `/api/developer/unpack` | in app |
-| 12900 | GET | `/api/developer/workspace/:id` | missing |
-| 12918 | GET | `/api/developer/file` | missing |
-| 12951 | POST | `/api/developer/export` | missing |
-| 12969 | GET | `/api/developer/snapshots` | missing |
-| 13004 | POST | `/api/developer/rollback` | missing |
-| 13056 | POST | `/api/developer/chat` | in app |
-| 13266 | POST | `/api/developer/run-sandbox` | missing |
-| 13314 | POST | `/api/ui/sandbox-validate` | missing |
-| 13427 | POST | `/api/capability/resolve` | missing |
-| 13462 | POST | `/api/capability/execute` | missing |
-| 13958 | GET | `/api/capability/jobs/:jobId` | missing |
-| 13977 | GET | `/api/chats/:chatId/tasks` | missing |
-| 13998 | POST | `/api/missions` | in app |
-| 14024 | GET | `/api/missions/:missionId` | in app |
-| 14042 | POST | `/api/missions/:missionId/transition` | in app |
-| 14110 | GET | `/api/artifacts/:artifactId` | in app |
-| 14154 | POST | `/api/capabilities/profiles/revoke` | missing |
-| 14180 | POST | `/api/environments/build` | missing |
-| 14206 | POST | `/api/skills/import` | missing |
-| 14230 | POST | `/api/skills/import/:id/promote` | missing |
-| 14251 | POST | `/api/work/enqueue` | missing |
-| 14292 | GET | `/api/work/:jobId` | in app |
-| 14330 | GET | `/api/surface-jobs` | missing |
-| 14363 | POST | `/api/work/:jobId/cancel` | in app |
-| 14396 | POST | `/api/skills/run` | missing |
-| 14467 | GET | `/api/skills/discover` | missing |
-| 14499 | GET | `/api/skills/:id` | missing |
-| 14522 | POST | `/api/skills/validate-manifest` | missing |
-| 14541 | POST | `/api/skills/orchestrate` | missing |
-| 14566 | POST | `/api/skills/revoke` | missing |
-| 14602 | POST | `/api/agent/verify-evidence` | missing |
-| 14629 | GET | `/api/platform/verification-suite` | missing |
-| 14646 | GET | `/api/developer/templates` | missing |
-| 14662 | POST | `/api/source/add` | in app |
-| 14780 | GET | `/api/source/workspace/:id` | missing |
-| 14800 | DELETE | `/api/source/item` | missing |
-| 14815 | POST | `/api/source/chat` | in app |
-| 14968 | GET | `/sw.js` | missing |
-| 14973 | GET | `/manifest.json` | missing |
-| 15018 | GET | `*` | in app |
-| 15025 | GET | `*` | in app |
-| 15030 | GET | `*` | in app |
+| 10205 | POST | `/api/diag/client` | missing |
+| 10240 | GET | `/api/admin/client-diagnostics` | n/a |
+| 10265 | POST | `/api/admin/adjust-balance` | n/a |
+| 10442 | GET | `/api/admin/balance-adjustments` | n/a |
+| 10469 | POST | `/api/admin/send-notification` | n/a |
+| 10618 | POST | `/api/admin/log-audit` | n/a |
+| 10768 | POST | `/api/admin/validate-model` | n/a |
+| 10809 | POST | `/api/admin/update-model-endpoint` | n/a |
+| 11025 | PUT | `/api/admin/model-endpoints/:endpointId` | n/a |
+| 11110 | GET | `/api/admin/naje-ad-config` | n/a |
+| 11140 | PUT | `/api/admin/naje-ad-config` | n/a |
+| 11221 | GET | `/api/admin/studios-config` | n/a |
+| 11260 | PUT | `/api/admin/studios-config` | n/a |
+| 11337 | GET | `/api/admin/naje-ad-jobs` | n/a |
+| 11381 | GET | `/api/pricing/current` | missing |
+| 11393 | GET | `/api/voice-sample` | in app |
+| 11493 | POST | `/api/admin/generate-voice-samples` | n/a |
+| 11646 | GET | `/api/voice-samples-manifest` | missing |
+| 11669 | GET | `/api/admin/feedback-summary` | n/a |
+| 11804 | POST | `/api/image/segment` | missing |
+| 11981 | GET | `/api/presets/format` | missing |
+| 11996 | POST | `/api/admin/presets/format` | n/a |
+| 12050 | DELETE | `/api/admin/presets/format/:id` | n/a |
+| 12090 | POST | `/api/create/stream` | in app |
+| 12221 | POST | `/api/media/open` | missing |
+| 12246 | POST | `/api/agent/chat-turn` | in app |
+| 12337 | GET | `/api/agent/memory` | missing |
+| 12349 | POST | `/api/agent/memory` | missing |
+| 12363 | POST | `/api/agent/propose-plan` | in app |
+| 12547 | POST | `/api/agent/missions/:id/run-background` | in app |
+| 12570 | POST | `/api/agent/missions/:id/cancel` | in app |
+| 12581 | POST | `/api/agent/steer` | in app |
+| 12603 | POST | `/api/agent/execute-tool` | in app |
+| 12751 | POST | `/api/agent/execute-tool-stream` | in app |
+| 13002 | POST | `/api/developer/unpack` | in app |
+| 13063 | GET | `/api/developer/workspace/:id` | missing |
+| 13081 | GET | `/api/developer/file` | missing |
+| 13114 | POST | `/api/developer/export` | missing |
+| 13132 | GET | `/api/developer/snapshots` | missing |
+| 13167 | POST | `/api/developer/rollback` | missing |
+| 13219 | POST | `/api/developer/chat` | in app |
+| 13429 | POST | `/api/developer/run-sandbox` | missing |
+| 13477 | POST | `/api/ui/sandbox-validate` | in app |
+| 13590 | POST | `/api/capability/resolve` | missing |
+| 13625 | POST | `/api/capability/execute` | missing |
+| 14121 | GET | `/api/capability/jobs/:jobId` | missing |
+| 14140 | GET | `/api/chats/:chatId/tasks` | missing |
+| 14161 | POST | `/api/missions` | in app |
+| 14187 | GET | `/api/missions/:missionId` | in app |
+| 14205 | POST | `/api/missions/:missionId/transition` | in app |
+| 14273 | GET | `/api/artifacts/:artifactId` | in app |
+| 14317 | POST | `/api/capabilities/profiles/revoke` | missing |
+| 14343 | POST | `/api/environments/build` | missing |
+| 14369 | POST | `/api/skills/import` | missing |
+| 14393 | POST | `/api/skills/import/:id/promote` | missing |
+| 14414 | POST | `/api/work/enqueue` | missing |
+| 14455 | GET | `/api/work/:jobId` | in app |
+| 14493 | GET | `/api/surface-jobs` | missing |
+| 14526 | POST | `/api/work/:jobId/cancel` | in app |
+| 14559 | POST | `/api/skills/run` | missing |
+| 14630 | GET | `/api/skills/discover` | missing |
+| 14662 | GET | `/api/skills/:id` | missing |
+| 14685 | POST | `/api/skills/validate-manifest` | missing |
+| 14704 | POST | `/api/skills/orchestrate` | missing |
+| 14729 | POST | `/api/skills/revoke` | missing |
+| 14765 | POST | `/api/agent/verify-evidence` | missing |
+| 14792 | GET | `/api/platform/verification-suite` | missing |
+| 14809 | GET | `/api/developer/templates` | missing |
+| 14825 | POST | `/api/source/add` | in app |
+| 14943 | GET | `/api/source/workspace/:id` | missing |
+| 14963 | DELETE | `/api/source/item` | missing |
+| 14978 | POST | `/api/source/chat` | in app |
+| 15131 | GET | `/sw.js` | missing |
+| 15136 | GET | `/manifest.json` | missing |
+| 15181 | GET | `*` | in app |
+| 15188 | GET | `*` | in app |
+| 15193 | GET | `*` | in app |

@@ -2,11 +2,11 @@
  "totals": {
   "interactive": {
    "total": 1407,
-   "in_app": 496,
+   "in_app": 498,
    "partial": 0,
-   "missing": 774,
+   "missing": 772,
    "na": 137,
-   "coverage": 39.1
+   "coverage": 39.2
   },
   "data_lists": {
    "total": 238,
@@ -25,12 +25,12 @@
    "coverage": 51.9
   },
   "server_endpoints": {
-   "total": 99,
-   "in_app": 31,
+   "total": 102,
+   "in_app": 35,
    "partial": 0,
-   "missing": 49,
+   "missing": 48,
    "na": 19,
-   "coverage": 38.8
+   "coverage": 42.2
   }
  },
  "interactive": [
@@ -982,7 +982,7 @@
    "tag": "button",
    "label": "surface.memory.upload",
    "action": "() => setActiveTab('file')",
-   "status": "missing"
+   "status": "in app"
   },
   {
    "file": "src/components/ProjectMemoryManager.tsx",
@@ -5732,7 +5732,7 @@
    "tag": "button",
    "label": "cv.interview.reject",
    "action": "() => reject(m)",
-   "status": "missing"
+   "status": "in app"
   },
   {
    "file": "src/components/najeCv/CvInterview.tsx",
@@ -15327,518 +15327,539 @@
   },
   {
    "file": "server.ts",
-   "line": 10204,
+   "line": 10205,
    "method": "POST",
    "endpoint": "/api/diag/client",
    "status": "missing"
   },
   {
    "file": "server.ts",
-   "line": 10239,
+   "line": 10240,
    "method": "GET",
    "endpoint": "/api/admin/client-diagnostics",
    "status": "n/a"
   },
   {
    "file": "server.ts",
-   "line": 10264,
+   "line": 10265,
    "method": "POST",
    "endpoint": "/api/admin/adjust-balance",
    "status": "n/a"
   },
   {
    "file": "server.ts",
-   "line": 10441,
+   "line": 10442,
    "method": "GET",
    "endpoint": "/api/admin/balance-adjustments",
    "status": "n/a"
   },
   {
    "file": "server.ts",
-   "line": 10468,
+   "line": 10469,
    "method": "POST",
    "endpoint": "/api/admin/send-notification",
    "status": "n/a"
   },
   {
    "file": "server.ts",
-   "line": 10617,
+   "line": 10618,
    "method": "POST",
    "endpoint": "/api/admin/log-audit",
    "status": "n/a"
   },
   {
    "file": "server.ts",
-   "line": 10767,
+   "line": 10768,
    "method": "POST",
    "endpoint": "/api/admin/validate-model",
    "status": "n/a"
   },
   {
    "file": "server.ts",
-   "line": 10808,
+   "line": 10809,
    "method": "POST",
    "endpoint": "/api/admin/update-model-endpoint",
    "status": "n/a"
   },
   {
    "file": "server.ts",
-   "line": 11024,
+   "line": 11025,
    "method": "PUT",
    "endpoint": "/api/admin/model-endpoints/:endpointId",
    "status": "n/a"
   },
   {
    "file": "server.ts",
-   "line": 11109,
+   "line": 11110,
    "method": "GET",
    "endpoint": "/api/admin/naje-ad-config",
    "status": "n/a"
   },
   {
    "file": "server.ts",
-   "line": 11139,
+   "line": 11140,
    "method": "PUT",
    "endpoint": "/api/admin/naje-ad-config",
    "status": "n/a"
   },
   {
    "file": "server.ts",
-   "line": 11220,
+   "line": 11221,
    "method": "GET",
    "endpoint": "/api/admin/studios-config",
    "status": "n/a"
   },
   {
    "file": "server.ts",
-   "line": 11259,
+   "line": 11260,
    "method": "PUT",
    "endpoint": "/api/admin/studios-config",
    "status": "n/a"
   },
   {
    "file": "server.ts",
-   "line": 11336,
+   "line": 11337,
    "method": "GET",
    "endpoint": "/api/admin/naje-ad-jobs",
    "status": "n/a"
   },
   {
    "file": "server.ts",
-   "line": 11380,
+   "line": 11381,
    "method": "GET",
    "endpoint": "/api/pricing/current",
    "status": "missing"
   },
   {
    "file": "server.ts",
-   "line": 11392,
+   "line": 11393,
    "method": "GET",
    "endpoint": "/api/voice-sample",
    "status": "in app"
   },
   {
    "file": "server.ts",
-   "line": 11492,
+   "line": 11493,
    "method": "POST",
    "endpoint": "/api/admin/generate-voice-samples",
    "status": "n/a"
   },
   {
    "file": "server.ts",
-   "line": 11645,
+   "line": 11646,
    "method": "GET",
    "endpoint": "/api/voice-samples-manifest",
    "status": "missing"
   },
   {
    "file": "server.ts",
-   "line": 11668,
+   "line": 11669,
    "method": "GET",
    "endpoint": "/api/admin/feedback-summary",
    "status": "n/a"
   },
   {
    "file": "server.ts",
-   "line": 11803,
+   "line": 11804,
    "method": "POST",
    "endpoint": "/api/image/segment",
    "status": "missing"
   },
   {
    "file": "server.ts",
-   "line": 11980,
+   "line": 11981,
    "method": "GET",
    "endpoint": "/api/presets/format",
    "status": "missing"
   },
   {
    "file": "server.ts",
-   "line": 11995,
+   "line": 11996,
    "method": "POST",
    "endpoint": "/api/admin/presets/format",
    "status": "n/a"
   },
   {
    "file": "server.ts",
-   "line": 12049,
+   "line": 12050,
    "method": "DELETE",
    "endpoint": "/api/admin/presets/format/:id",
    "status": "n/a"
   },
   {
    "file": "server.ts",
-   "line": 12089,
+   "line": 12090,
    "method": "POST",
    "endpoint": "/api/create/stream",
    "status": "in app"
   },
   {
    "file": "server.ts",
-   "line": 12220,
+   "line": 12221,
    "method": "POST",
    "endpoint": "/api/media/open",
    "status": "missing"
   },
   {
    "file": "server.ts",
-   "line": 12245,
+   "line": 12246,
    "method": "POST",
    "endpoint": "/api/agent/chat-turn",
    "status": "in app"
   },
   {
    "file": "server.ts",
-   "line": 12336,
+   "line": 12337,
    "method": "GET",
    "endpoint": "/api/agent/memory",
    "status": "missing"
   },
   {
    "file": "server.ts",
-   "line": 12348,
+   "line": 12349,
    "method": "POST",
    "endpoint": "/api/agent/memory",
    "status": "missing"
   },
   {
    "file": "server.ts",
-   "line": 12362,
+   "line": 12363,
    "method": "POST",
    "endpoint": "/api/agent/propose-plan",
    "status": "in app"
   },
   {
    "file": "server.ts",
-   "line": 12442,
+   "line": 12547,
+   "method": "POST",
+   "endpoint": "/api/agent/missions/:id/run-background",
+   "status": "in app"
+  },
+  {
+   "file": "server.ts",
+   "line": 12570,
+   "method": "POST",
+   "endpoint": "/api/agent/missions/:id/cancel",
+   "status": "in app"
+  },
+  {
+   "file": "server.ts",
+   "line": 12581,
+   "method": "POST",
+   "endpoint": "/api/agent/steer",
+   "status": "in app"
+  },
+  {
+   "file": "server.ts",
+   "line": 12603,
    "method": "POST",
    "endpoint": "/api/agent/execute-tool",
    "status": "in app"
   },
   {
    "file": "server.ts",
-   "line": 12589,
+   "line": 12751,
    "method": "POST",
    "endpoint": "/api/agent/execute-tool-stream",
    "status": "in app"
   },
   {
    "file": "server.ts",
-   "line": 12839,
+   "line": 13002,
    "method": "POST",
    "endpoint": "/api/developer/unpack",
    "status": "in app"
   },
   {
    "file": "server.ts",
-   "line": 12900,
+   "line": 13063,
    "method": "GET",
    "endpoint": "/api/developer/workspace/:id",
    "status": "missing"
   },
   {
    "file": "server.ts",
-   "line": 12918,
+   "line": 13081,
    "method": "GET",
    "endpoint": "/api/developer/file",
    "status": "missing"
   },
   {
    "file": "server.ts",
-   "line": 12951,
+   "line": 13114,
    "method": "POST",
    "endpoint": "/api/developer/export",
    "status": "missing"
   },
   {
    "file": "server.ts",
-   "line": 12969,
+   "line": 13132,
    "method": "GET",
    "endpoint": "/api/developer/snapshots",
    "status": "missing"
   },
   {
    "file": "server.ts",
-   "line": 13004,
+   "line": 13167,
    "method": "POST",
    "endpoint": "/api/developer/rollback",
    "status": "missing"
   },
   {
    "file": "server.ts",
-   "line": 13056,
+   "line": 13219,
    "method": "POST",
    "endpoint": "/api/developer/chat",
    "status": "in app"
   },
   {
    "file": "server.ts",
-   "line": 13266,
+   "line": 13429,
    "method": "POST",
    "endpoint": "/api/developer/run-sandbox",
    "status": "missing"
   },
   {
    "file": "server.ts",
-   "line": 13314,
+   "line": 13477,
    "method": "POST",
    "endpoint": "/api/ui/sandbox-validate",
-   "status": "missing"
+   "status": "in app"
   },
   {
    "file": "server.ts",
-   "line": 13427,
+   "line": 13590,
    "method": "POST",
    "endpoint": "/api/capability/resolve",
    "status": "missing"
   },
   {
    "file": "server.ts",
-   "line": 13462,
+   "line": 13625,
    "method": "POST",
    "endpoint": "/api/capability/execute",
    "status": "missing"
   },
   {
    "file": "server.ts",
-   "line": 13958,
+   "line": 14121,
    "method": "GET",
    "endpoint": "/api/capability/jobs/:jobId",
    "status": "missing"
   },
   {
    "file": "server.ts",
-   "line": 13977,
+   "line": 14140,
    "method": "GET",
    "endpoint": "/api/chats/:chatId/tasks",
    "status": "missing"
   },
   {
    "file": "server.ts",
-   "line": 13998,
+   "line": 14161,
    "method": "POST",
    "endpoint": "/api/missions",
    "status": "in app"
   },
   {
    "file": "server.ts",
-   "line": 14024,
+   "line": 14187,
    "method": "GET",
    "endpoint": "/api/missions/:missionId",
    "status": "in app"
   },
   {
    "file": "server.ts",
-   "line": 14042,
+   "line": 14205,
    "method": "POST",
    "endpoint": "/api/missions/:missionId/transition",
    "status": "in app"
   },
   {
    "file": "server.ts",
-   "line": 14110,
+   "line": 14273,
    "method": "GET",
    "endpoint": "/api/artifacts/:artifactId",
    "status": "in app"
   },
   {
    "file": "server.ts",
-   "line": 14154,
+   "line": 14317,
    "method": "POST",
    "endpoint": "/api/capabilities/profiles/revoke",
    "status": "missing"
   },
   {
    "file": "server.ts",
-   "line": 14180,
+   "line": 14343,
    "method": "POST",
    "endpoint": "/api/environments/build",
    "status": "missing"
   },
   {
    "file": "server.ts",
-   "line": 14206,
+   "line": 14369,
    "method": "POST",
    "endpoint": "/api/skills/import",
    "status": "missing"
   },
   {
    "file": "server.ts",
-   "line": 14230,
+   "line": 14393,
    "method": "POST",
    "endpoint": "/api/skills/import/:id/promote",
    "status": "missing"
   },
   {
    "file": "server.ts",
-   "line": 14251,
+   "line": 14414,
    "method": "POST",
    "endpoint": "/api/work/enqueue",
    "status": "missing"
   },
   {
    "file": "server.ts",
-   "line": 14292,
+   "line": 14455,
    "method": "GET",
    "endpoint": "/api/work/:jobId",
    "status": "in app"
   },
   {
    "file": "server.ts",
-   "line": 14330,
+   "line": 14493,
    "method": "GET",
    "endpoint": "/api/surface-jobs",
    "status": "missing"
   },
   {
    "file": "server.ts",
-   "line": 14363,
+   "line": 14526,
    "method": "POST",
    "endpoint": "/api/work/:jobId/cancel",
    "status": "in app"
   },
   {
    "file": "server.ts",
-   "line": 14396,
+   "line": 14559,
    "method": "POST",
    "endpoint": "/api/skills/run",
    "status": "missing"
   },
   {
    "file": "server.ts",
-   "line": 14467,
+   "line": 14630,
    "method": "GET",
    "endpoint": "/api/skills/discover",
    "status": "missing"
   },
   {
    "file": "server.ts",
-   "line": 14499,
+   "line": 14662,
    "method": "GET",
    "endpoint": "/api/skills/:id",
    "status": "missing"
   },
   {
    "file": "server.ts",
-   "line": 14522,
+   "line": 14685,
    "method": "POST",
    "endpoint": "/api/skills/validate-manifest",
    "status": "missing"
   },
   {
    "file": "server.ts",
-   "line": 14541,
+   "line": 14704,
    "method": "POST",
    "endpoint": "/api/skills/orchestrate",
    "status": "missing"
   },
   {
    "file": "server.ts",
-   "line": 14566,
+   "line": 14729,
    "method": "POST",
    "endpoint": "/api/skills/revoke",
    "status": "missing"
   },
   {
    "file": "server.ts",
-   "line": 14602,
+   "line": 14765,
    "method": "POST",
    "endpoint": "/api/agent/verify-evidence",
    "status": "missing"
   },
   {
    "file": "server.ts",
-   "line": 14629,
+   "line": 14792,
    "method": "GET",
    "endpoint": "/api/platform/verification-suite",
    "status": "missing"
   },
   {
    "file": "server.ts",
-   "line": 14646,
+   "line": 14809,
    "method": "GET",
    "endpoint": "/api/developer/templates",
    "status": "missing"
   },
   {
    "file": "server.ts",
-   "line": 14662,
+   "line": 14825,
    "method": "POST",
    "endpoint": "/api/source/add",
    "status": "in app"
   },
   {
    "file": "server.ts",
-   "line": 14780,
+   "line": 14943,
    "method": "GET",
    "endpoint": "/api/source/workspace/:id",
    "status": "missing"
   },
   {
    "file": "server.ts",
-   "line": 14800,
+   "line": 14963,
    "method": "DELETE",
    "endpoint": "/api/source/item",
    "status": "missing"
   },
   {
    "file": "server.ts",
-   "line": 14815,
+   "line": 14978,
    "method": "POST",
    "endpoint": "/api/source/chat",
    "status": "in app"
   },
   {
    "file": "server.ts",
-   "line": 14968,
+   "line": 15131,
    "method": "GET",
    "endpoint": "/sw.js",
    "status": "missing"
   },
   {
    "file": "server.ts",
-   "line": 14973,
+   "line": 15136,
    "method": "GET",
    "endpoint": "/manifest.json",
    "status": "missing"
   },
   {
    "file": "server.ts",
-   "line": 15018,
+   "line": 15181,
    "method": "GET",
    "endpoint": "*",
    "status": "in app"
   },
   {
    "file": "server.ts",
-   "line": 15025,
+   "line": 15188,
    "method": "GET",
    "endpoint": "*",
    "status": "in app"
   },
   {
    "file": "server.ts",
-   "line": 15030,
+   "line": 15193,
    "method": "GET",
    "endpoint": "*",
    "status": "in app"

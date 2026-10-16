@@ -180,6 +180,16 @@ fun ChatScreen(preview: Boolean, draft: String = "", sample: List<Msg> = emptyLi
         }
     }
 
+    // Reattach: if this chat's mission is still running on the server (app was closed/offline), follow it live again.
+    LaunchedEffect(remoteId) { val rid = remoteId; if (!preview && rid != null && liveMission == null) {
+        val mid = runCatching { Backend.fsGet("chats", rid).optString("missionId") }.getOrNull()?.takeIf { it.isNotBlank() } ?: return@LaunchedEffect
+        val st = runCatching { Backend.fsGet("autonoma_missions", mid).optString("status") }.getOrNull() ?: return@LaunchedEffect
+        if (st !in listOf("executing", "paused", "needs_input")) return@LaunchedEffect
+        liveMission = mid; busy = st == "executing"
+        var cur = msgs.lastOrNull { it.kind == "progress" } ?: Msg("assistant", tr(R.string.bg_running), "progress").also { msgs.add(it) }
+        watchMission(mid) { steps, text, kind, media -> val i = msgs.indexOfFirst { it.id == cur.id }
+            cur = cur.copy(steps = steps, text = text ?: cur.text, kind = kind ?: cur.kind, media = media ?: cur.media); if (i >= 0) msgs[i] = cur }
+        busy = false; persist() } }
     fun runPlan(m: Msg) {
         val p = m.proposal ?: return; val idx = msgs.indexOf(m)
         val stepsJ = p.optJSONArray("steps") ?: org.json.JSONArray()
@@ -207,11 +217,15 @@ fun ChatScreen(preview: Boolean, draft: String = "", sample: List<Msg> = emptyLi
                 .put("userPrompt", userPrompt).put("status", "waiting_approval").put("estimatedPoints", p.optDouble("totalEstimatedPoints", 0.0)).put("consumedPoints", 0)
                 .put("planSummary", p.optString("planSummary")).put("steps", wsteps).put("artifacts", org.json.JSONArray()).put("auditHistory", org.json.JSONArray()).put("brandContext", brand)
                 .put("decisions", org.json.JSONArray().put(JSONObject().put("at", now).put("choice", "accept_plan").put("reason", p.optString("planSummary").take(280))))
-                .put("checkpoint", JSONObject().put("index", 0).put("title", "accepted").put("at", now)).put("createdAt", now).put("updatedAt", now).put("platform", "android")) }
+                .put("checkpoint", JSONObject().put("index", 0).put("title", "accepted").put("at", now)).put("createdAt", now).put("updatedAt", now).put("platform", "android").apply { remoteId?.let { put("chatId", it) } }) }
                 .getOrElse { e -> upd(steps, tr(R.string.s_7237dffe, e.message), "error"); busy = false; persist(); return@launch }
             liveMission = missionId
             remoteId?.let { rid -> runCatching { Backend.fsPatch("chats", rid, JSONObject().put("missionId", missionId).put("updatedAt", now)) } }
             suspend fun write(o: JSONObject) { runCatching { Backend.fsPatch("autonoma_missions", missionId, o.put("updatedAt", System.currentTimeMillis())) } }
+            // Prefer a server-owned run: it keeps going if the app closes or goes offline; we only watch the mission doc.
+            val bg = runCatching { Backend.call("/api/agent/missions/$missionId/run-background", JSONObject()) }.isSuccess
+            if (bg) { upd(steps, cur.text + "\n" + tr(R.string.bg_running)); watchMission(missionId) { st, text, kind, media -> upd(st, text ?: cur.text, kind ?: cur.kind, media ?: cur.media) }
+                busy = false; persist(); return@launch }
             write(JSONObject().put("status", "executing"))
             var consumed = 0.0; val allMedia = mutableListOf<String>(); val audit = org.json.JSONArray(); val steered = mutableListOf<String>()
             for (i in steps.indices) {
@@ -392,6 +406,28 @@ fun ProposalCard(p: JSONObject, busy: Boolean, onApprove: () -> Unit) {
             }
         }
         Text(tr(R.string.s_aaa0522d), color = Muted, fontSize = 12.sp, modifier = Modifier.padding(top = 8.dp))
+    }
+}
+
+/** Follow a server-side mission (autonoma_missions/{id}) until it ends: live steps, outputs, artifacts. Survives reconnects. */
+suspend fun watchMission(id: String, onUpdate: (List<Step>, String?, String?, List<String>?) -> Unit) {
+    var misses = 0
+    while (true) {
+        val d = runCatching { Backend.fsGet("autonoma_missions", id) }.getOrNull()
+        if (d == null) { if (++misses > 40) return; kotlinx.coroutines.delay(4000); continue }; misses = 0
+        val ws = d.optJSONArray("steps") ?: org.json.JSONArray()
+        val steps = (0 until ws.length()).map { i -> val o = ws.getJSONObject(i); val tcs = o.optJSONArray("toolCalls") ?: org.json.JSONArray()
+            val outs = (0 until tcs.length()).mapNotNull { k -> tcs.getJSONObject(k).let { t -> t.optString("output").ifBlank { t.optString("error") }.takeIf { it.isNotBlank() } } }
+            Step(o.optString("title"), (0 until tcs.length()).map { tcs.getJSONObject(it).optString("title") }, when (o.optString("status")) { "completed" -> "done"; "running" -> "running"; "failed" -> "failed"; else -> "pending" }, outs.joinToString("\n").take(1500)) }
+        val media = findMedia(d.opt("artifacts")).distinct()
+        when (d.optString("status")) {
+            "completed" -> { onUpdate(steps, tr(R.string.s_45a65c35) + d.optString("title") + tr(R.string.s_c2bd2b99, d.optDouble("consumedPoints", 0.0).let { if (it % 1.0 == 0.0) it.toInt() else it }), "result", media); return }
+            "failed" -> { onUpdate(steps, tr(R.string.bg_failed, steps.count { it.status == "done" }, steps.size), "error", media); return }
+            "paused", "needs_input" -> { onUpdate(steps, tr(R.string.bg_paused), "progress", media); return }
+            "cancelled" -> { onUpdate(steps, tr(R.string.bg_cancelled), "progress", media); return }
+            else -> onUpdate(steps, null, null, media)
+        }
+        kotlinx.coroutines.delay(2500)
     }
 }
 

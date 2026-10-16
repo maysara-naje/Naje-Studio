@@ -13,6 +13,8 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.foundation.clickable
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -87,4 +89,23 @@ fun compactSources(src: List<JSONObject>, mediaLabel: String): JSONArray { var u
                 IconButton({ save(lessons!!.filter { it.optString("id") != l.optString("id") }) }, Modifier.size(28.dp)) { Icon(Icons.Outlined.Close, null, tint = Muted, modifier = Modifier.size(16.dp)) } }
                 HorizontalDivider(color = Line) } }
     } }
+}
+
+/** Drawer section: missions the server is still running for this user (survive app close). Tap → reopen its chat. */
+@Composable
+fun BackgroundRuns(preview: Boolean, onOpen: (String) -> Unit) {
+    var runs by remember { mutableStateOf<List<JSONObject>>(if (preview && PreviewFlags.screen == "history") listOf(
+        JSONObject().put("_id", "p1").put("title", tr(R.string.bg_sample)).put("status", "executing").put("steps", JSONArray().put(JSONObject().put("status", "completed")).put(JSONObject().put("status", "running")).put(JSONObject()))) else emptyList()) }
+    LaunchedEffect(Unit) { if (!preview) while (true) {
+        runs = runCatching { Backend.fsQuery("autonoma_missions", mapOf("ownerId" to (Backend.uid ?: return@LaunchedEffect)), 40) }.getOrDefault(emptyList())
+            .filter { it.optString("status") in listOf("executing", "paused", "needs_input") }.sortedByDescending { it.optLong("updatedAt") }
+        kotlinx.coroutines.delay(8000) } }
+    if (runs.isEmpty()) return
+    Text(tr(R.string.bg_list), color = Muted, fontSize = 12.sp, modifier = Modifier.padding(start = 12.dp, top = 4.dp, bottom = 2.dp))
+    runs.take(4).forEach { r -> val st = r.optJSONArray("steps") ?: JSONArray(); val done = (0 until st.length()).count { st.getJSONObject(it).optString("status") == "completed" }
+        Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp)).clickable { r.optString("chatId").takeIf { it.isNotBlank() }?.let(onOpen) }.padding(horizontal = 12.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+            if (r.optString("status") == "executing") NajeThinking(14.dp) else Icon(Icons.Outlined.PauseCircle, null, Modifier.size(14.dp), tint = Muted)
+            Spacer(Modifier.width(10.dp))
+            Column(Modifier.weight(1f)) { Text(r.optString("title"), fontSize = 13.sp, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+                Text(tr(R.string.bg_step, (done + 1).coerceAtMost(st.length().coerceAtLeast(1)), st.length().coerceAtLeast(1)), fontSize = 11.sp, color = Muted) } } }
 }

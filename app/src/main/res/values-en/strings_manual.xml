@@ -79,4 +79,11 @@
     <string name="tr_s5">Deliver the file</string>
     <string name="st_applied">Applied your change:</string>
     <string name="st_prompt">User change during the run (takes priority):</string>
+    <string name="bg_running">Running in the background on the server. You can close the app; I will notify you when it is done.</string>
+    <string name="bg_failed">The mission stopped. I finished %1$d of %2$d steps and saved what I reached.</string>
+    <string name="bg_paused">Waiting for your direction to continue where I stopped.</string>
+    <string name="bg_cancelled">Stopped the mission as you asked.</string>
+    <string name="bg_list">Running in background</string>
+    <string name="bg_step">Step %1$d of %2$d</string>
+    <string name="bg_sample">Ward café launch campaign</string>
 </resources>

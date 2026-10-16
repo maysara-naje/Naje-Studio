@@ -108,6 +108,8 @@ fun App(preview: Boolean, a: StartArgs, theme: String, setTheme: (String) -> Uni
     PreviewFlags.screen = a.screen; PreviewFlags.sub = a.draft
     var signedIn by remember { mutableStateOf(preview || Backend.auth?.currentUser != null) }
     if (!signedIn || a.screen == "login" || a.screen == "login-email") { LoginScreen(still = preview, startEmail = a.screen == "login-email", stillT = a.draft.toFloatOrNull() ?: 3.4f) { signedIn = true }; return }
+    val notifPerm = androidx.activity.compose.rememberLauncherForActivityResult(androidx.activity.result.contract.ActivityResultContracts.RequestPermission()) { }
+    LaunchedEffect(Unit) { if (!preview) { if (android.os.Build.VERSION.SDK_INT >= 33) notifPerm.launch(android.Manifest.permission.POST_NOTIFICATIONS); Push.register() } }
     ConsentGate(preview) { AppMain(preview, a, theme, setTheme) { signedIn = false } }
 }
 
@@ -138,6 +140,7 @@ fun App(preview: Boolean, a: StartArgs, theme: String, setTheme: (String) -> Uni
                 DrawerRow(Icons.Outlined.Folder, tr(R.string.s_340ba91b), tab == Tab.Files) { go(Tab.Files) }
                 DrawerRow(Icons.Outlined.Toll, tr(R.string.s_aa28150a), false) { go(Tab.Account) }
                 HorizontalDivider(color = Line, modifier = Modifier.padding(vertical = 8.dp))
+                BackgroundRuns(preview) { id -> openChat = id to "agent"; go(Tab.Chat) }
                 Text(tr(R.string.s_4875299b), color = Muted, fontSize = 12.sp, modifier = Modifier.padding(start = 12.dp, bottom = 4.dp))
                 Box(Modifier.weight(1f)) { HistoryScreen(preview) { id, t -> openChat = id to t; chatType = t; go(Tab.Chat) } }
                 HorizontalDivider(color = Line)

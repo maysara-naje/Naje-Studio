@@ -211,11 +211,12 @@ object Backend {
     /** Asks the server's text model (free text turn on /api/generate) to pick the tool. Null if it fails or returns no valid JSON. */
     suspend fun decide(prompt: String, hasFiles: Boolean): Decision? = runCatching {
         val sys = """أنت موجّه الأدوات في ناجي. اقرأ طلب المستخدم وقرّر الأداة. أعد JSON فقط بلا أي نص آخر:
-{"tool":"chat|image|voice|ui|document|video","model":"lite|spectra|nova","quality":"standard|hd","size":"1:1|16:9|9:16|4:5|3:4","docFormat":"deck|pdf_doc|docx|markdown|csv|json|html|txt","slides":8,"pages":5,"voice":"Kore","search":false}
+{"tool":"chat|image|voice|ui|document|video","model":"lite|spectra|nova","quality":"standard|hd","size":"1:1|16:9|9:16|4:5|3:4","docFormat":"deck|pdf_doc|docx|markdown|csv|json|html|txt","slides":8,"pages":5,"voice":"Kore","search":false,"react":""}
 - chat: سؤال، نقاش، كتابة نص عادي. search=true إذا يحتاج معلومات حديثة.
 - image: صورة/شعار/بوستر/إنفوجرافيك. اختر model: lite للسريع البسيط، spectra للتصاميم الاحترافية والنصوص، nova للواقعية الفائقة. واختر quality وsize المناسبين للاستخدام.
 - voice: قراءة نص بصوت. - ui: صفحة/واجهة ويب. - document: ملف (شرائح deck، تقرير pdf_doc، Word docx، أو md/csv/json/html/txt).
-- video: أي طلب فيديو أو مقطع متحرك.""" + (if (hasFiles) tr(R.string.s_d63bdf5d) else "") + tr(R.string.s_6c86cf98) + prompt
+- video: أي طلب فيديو أو مقطع متحرك.
+- react: إذا كانت الرسالة لا تحتاج رداً نصياً (إقرار أو موافقة أو شكر أو وداع قصير مثل: تمام، ok، شكراً، 👍، تصبح على خير) ضع إيموجي واحداً مناسباً (👍 ❤️ 😂 🙏 👌) واجعل tool=chat. وإلا اترك react فارغاً. لا تضعه أبداً إذا كان فيها سؤال أو طلب.""" + (if (hasFiles) tr(R.string.s_d63bdf5d) else "") + tr(R.string.s_6c86cf98) + prompt
         val acc = StringBuilder()
         withTimeout(25_000) { sse("/api/generate", JSONObject().put("prompt", sys).put("type", "text").put("model", "lite").put("history", JSONArray()).put("files", JSONArray())
             .put("enableSearchGrounding", false).put("textRiskAcknowledged", false)) { ev -> ev.optString("text").takeIf { it.isNotEmpty() }?.let { acc.append(it) }; if (ev.has("replaceContent")) { acc.clear(); acc.append(ev.optString("replaceContent")) } } }
@@ -223,7 +224,7 @@ object Backend {
         val j = JSONObject(raw); val tool = j.optString("tool").let { if (it == "chat") "text" else it }
         if (tool !in listOf("text", "image", "voice", "ui", "document", "video")) return@runCatching null
         Decision(tool, j.optString("model").ifBlank { null }, j.optString("quality").ifBlank { null }, j.optString("size").ifBlank { null }, j.optString("docFormat").ifBlank { null },
-            j.optInt("slides").takeIf { it in 1..40 }, j.optInt("pages").takeIf { it in 1..25 }, j.optString("voice").ifBlank { null }, j.optBoolean("search"), prompt, byModel = true)
+            j.optInt("slides").takeIf { it in 1..40 }, j.optInt("pages").takeIf { it in 1..25 }, j.optString("voice").ifBlank { null }, j.optBoolean("search"), prompt, byModel = true, react = j.optString("react").trim().takeIf { it.isNotEmpty() && it.length <= 8 && it.none { c -> c.isLetterOrDigit() } && !prompt.contains('?') && !prompt.contains('؟') && prompt.length <= 60 })
     }.getOrNull()
 }
 

@@ -178,7 +178,7 @@ fun App(preview: Boolean, a: StartArgs, theme: String, setTheme: (String) -> Uni
                         if (oc != null && CHAT_TYPES.none { it.id == oc.second }) ChatScreen(preview, chatIdIn = oc.first, studio = STUDIOS.firstOrNull { it.id == oc.second || (oc.second == "najeDeveloper" && it.id == "dev") || (oc.second == "najeSource" && it.id == "source") })
                         else WebChatScreen(preview, ty, carry, if (preview) webSample(a.screen, ty) else emptyList(), oc?.first, onType = { chatType = it }, onNewChat = { t2, d -> newChat(t2, d) }, openSettingsInitially = preview && a.screen == "chatsettings", st = st) }
                     t == Tab.Studios -> StudiosHub { studio = it }
-                    t == Tab.Files -> FilesScreen(preview)
+                    t == Tab.Files -> GalleryScreen(preview)
                     else -> AccountScreen(preview, a.screen == "credits", a.screen == "store", theme, setTheme, focusSettings = a.screen == "settings") { Backend.auth?.signOut(); signedIn = false }
                 }
             }

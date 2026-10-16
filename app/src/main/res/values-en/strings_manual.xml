@@ -99,4 +99,9 @@
     <string name="id_surprise">Surprise me</string>
     <string name="id_plan">Beat sheet</string>
     <string name="id_make">Make the ident</string>
+    <string name="gl_images">Images</string>
+    <string name="gl_videos">Videos</string>
+    <string name="gl_files">Files</string>
+    <string name="gl_empty">Nothing here yet</string>
+    <string name="gl_empty_sub">Everything you make in chats and studios shows up here.</string>
 </resources>

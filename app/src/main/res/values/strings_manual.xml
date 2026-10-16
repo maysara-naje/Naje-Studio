@@ -99,4 +99,9 @@
     <string name="id_surprise">فاجئني</string>
     <string name="id_plan">خطة اللقطات</string>
     <string name="id_make">اصنع الإيدنت</string>
+    <string name="gl_images">الصور</string>
+    <string name="gl_videos">الفيديو</string>
+    <string name="gl_files">الملفات</string>
+    <string name="gl_empty">لا شيء هنا بعد</string>
+    <string name="gl_empty_sub">كل ما تصنعه في المحادثات والاستوديوهات يظهر هنا.</string>
 </resources>

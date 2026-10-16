@@ -32,13 +32,13 @@ class GenSettings {
     var voiceMode by mutableStateOf("single"); var voiceTier by mutableStateOf("core"); var voice by mutableStateOf("Kore"); var spk1 by mutableStateOf("Puck"); var spk2 by mutableStateOf("Kore")
     var spk1Name by mutableStateOf("أحمد"); var spk2Name by mutableStateOf("سارة"); var delivery by mutableStateOf("default")
     var uiTier by mutableStateOf("core"); var uiMode by mutableStateOf("build")
-    var docFormat by mutableStateOf("deck"); var slides by mutableStateOf("8")
+    var docFormat by mutableStateOf("deck"); var slides by mutableStateOf("8"); var pages by mutableStateOf("5")
     fun summary(type: String): List<Pair<String, Boolean>> = when (type) {
         "image" -> listOf(modelLabel(type) to true, (IMAGE_PRESETS.firstOrNull { it.id == imagePreset && it.id.isNotEmpty() }?.label ?: aspect) to false, IMAGE_QUALITY.first { it.id == imageQuality }.label to false)
         "video" -> listOf(modelLabel(type) to true, videoRes to false, "${videoDur} ث" to false, videoAspect to false)
         "voice" -> listOf(modelLabel(type) to true, (if (voiceMode == "dual") "$spk1Name و$spk2Name" else VOICES.firstOrNull { it.id == voice }?.ar ?: voice) to false, DELIVERY.first { it.id == delivery }.label to false)
         "ui" -> listOf(modelLabel(type) to true, (if (uiMode == "plan") "تخطيط" else "بناء") to false)
-        "document" -> listOf(modelLabel(type) to true, DOC_FORMATS.first { it.id == docFormat }.label to false) + (if (docFormat == "deck") listOf("$slides شرائح" to false) else emptyList())
+        "document" -> listOf(modelLabel(type) to true, DOC_FORMATS.first { it.id == docFormat }.label to false) + (if (docFormat == "deck") listOf("$slides شرائح" to false) else if (docFormat in listOf("pdf_doc", "docx")) listOf("$pages صفحات" to false) else emptyList())
         else -> emptyList() }
     fun modelLabel(type: String) = when (type) {
         "image" -> IMAGE_MODELS.first { it.id == imageModel }.label; "video" -> VIDEO_MODELS.first { it.id == videoModel }.label
@@ -84,21 +84,29 @@ fun WebChatScreen(preview: Boolean, type: String, draft: String = "", sample: Li
         haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
         val sentFiles = JSONArray().apply { files.forEach { put(it) } }; val fileNames = files.map { it.optString("name") }; files.clear()
         if (!resend) msgs.add(Msg("user", t, attach = fileNames)); input = ""; busy = true; activity = null
-        val (et, routedDoc) = when (type) { "text" -> routeIntent(t); "document" -> "document" to st.docFormat; else -> type to null }
-        if (et == "video" && type == "text") { busy = false
-            msgs.add(Msg("assistant", "الفيديو بينعمل بمحادثة فيديو مخصّصة، فيها اختيار النموذج والدقة والمدة. افتحها وطلبك بيكون جاهز فيها.", videoPrompt = t)); return }
-        val use = if (type == "text" && et != "text") GenSettings().apply { textTier = st.textTier; uiTier = st.textTier; imageModel = "spectra"; imageQuality = "hd"; aspect = autoAspect(t); docFormat = routedDoc ?: "deck" } else st
-        if (type == "text") st.grounding = wantsLive(t)
         scope.launch {
             if (preview) { busy = false; return@launch }
+            // General chat: the server's text model decides the tool/model/quality/size (free text turn). Heuristic only if that call fails.
+            val d: Decision = if (type == "text") { activity = "ناجي عم يقرر شو الأنسب…"; Backend.decide(t, fileNames.isNotEmpty()) ?: heuristicDecision(t) }
+                else Decision(if (type == "document") "document" else type, prompt = t)
+            val et = d.tool
+            if (et == "video" && type == "text") { busy = false; activity = null
+                msgs.add(Msg("assistant", "الفيديو بينعمل بمحادثة فيديو مخصّصة، فيها اختيار النموذج والدقة والمدة. افتحها وطلبك بيكون جاهز فيها.", videoPrompt = t)); return@launch }
+            val use = if (type == "text" && et != "text") GenSettings().apply { textTier = st.textTier; uiTier = st.textTier
+                d.model?.takeIf { m -> IMAGE_MODELS.any { it.id == m } }?.let { imageModel = it }; imageQuality = if (imageModel == "lite") "standard" else (d.quality?.takeIf { q -> IMAGE_QUALITY.any { it.id == q } } ?: "hd")
+                aspect = d.size?.takeIf { z -> ASPECTS.any { it.id == z } } ?: "1:1"; docFormat = d.docFormat ?: "deck"; d.slides?.let { slides = it.toString() }; d.pages?.let { pages = it.toString() }
+                d.voice?.takeIf { v -> VOICES.any { it.id == v } }?.let { voice = it } } else st
+            if (type == "text") st.grounding = d.search
             val history = JSONArray().apply { msgs.dropLast(1).takeLast(20).forEach { put(JSONObject().put("role", if (it.role == "user") "user" else "assistant").put("content", it.text.take(6000))) } }
             val id = remoteId ?: runCatching { Backend.newChat(type, t.take(40)) }.getOrNull()?.also { remoteId = it }
             id?.let { runCatching { Backend.saveMessage(it, "user", t) } }
             val body = use.body(if (et == "document") "text" else et, t, id, history, sentFiles)
             val live = Msg("assistant", ""); msgs.add(live); var cur = live
+            if (type == "text" && et != "text") { val lbl = CHAT_TYPES.first { it.id == et }.label + when (et) { "image" -> " · ${use.modelLabel("image")} · ${use.imageQuality.uppercase()} · ${use.aspect}"; "document" -> " · " + DOC_FORMATS.first { it.id == use.docFormat }.label; "voice" -> " · " + (VOICES.firstOrNull { it.id == use.voice }?.ar ?: ""); else -> "" }
+                live.let { _ -> val i0 = msgs.indexOfFirst { it.id == cur.id }; cur = cur.copy(steps = listOf(Step((if (d.byModel) "ناجي اختار: " else "اختيار تلقائي: ") + lbl, emptyList(), "done"))); if (i0 >= 0) msgs[i0] = cur } }
             fun upd(f: (Msg) -> Msg) { val i = msgs.indexOfFirst { it.id == cur.id }; cur = f(cur); if (i >= 0) msgs[i] = cur }
             runCatching {
-                if (et == "document") {
+                if (et == "document" && use.docFormat !in listOf("pdf_doc", "docx")) {
                     // web Chat.tsx open-format path → /api/create/stream
                     val f = use.docFormat; val acc = StringBuilder()
                     val cb = JSONObject().put("prompt", if (f == "deck") "$t\n\nعدد الشرائح المطلوب: ${use.slides}." else t).put("format", f).put("search", st.grounding).put("history", JSONArray().apply { for (i in maxOf(0, history.length() - 8) until history.length()) put(history.get(i)) })
@@ -125,13 +133,16 @@ fun WebChatScreen(preview: Boolean, type: String, draft: String = "", sample: Li
                     if (acc.isEmpty()) upd { it.copy(text = "ما وصل رد.") }
                 } else {
                     activity = "عم نجهّز الطلب…"
+                    val myJob = newFsId(); body.put("jobId", myJob)
+                    if (et == "document") { body.put("type", "document").put("docType", use.docFormat).put("pagesCount", use.pages.toInt()).put("paperSize", "a4") }
                     val j = Backend.call("/api/generate", body)
-                    val jid = j.optString("jobId")
+                    if (j.optBoolean("needsClarification") || j.optString("action") == "chat") { upd { it.copy(text = j.optString("message").ifBlank { j.optString("chatReply") }) }; throw Done() }
+                    val jid = j.optString("jobId").ifBlank { if (j.optString("status") == "queued" || j.optBoolean("success")) myJob else "" }
                     if (jid.isNotBlank()) { val done = Backend.pollJob(jid, false) { activity = "عم يتولّد… $it" }
                         upd { it.copy(text = done.optString("message").ifBlank { "جاهز." }, media = (listOfNotNull(done.optString("permanentMediaUrl").takeIf { u -> u.startsWith("http") }) + findMedia(done)).distinct()) } }
                     else upd { it.copy(text = j.optString("message").ifBlank { j.optString("chatReply").ifBlank { outputText(j).ifBlank { "تم." } } }, media = findMedia(j)) }
                 }
-            }.onFailure { e -> if ((e as? ApiError)?.code == 402 || e.message?.contains("feature_locked") == true) { paywall = true; msgs.remove(cur) } else upd { it.copy(text = e.message ?: "صار خطأ", kind = "error") } }
+            }.onFailure { e -> if (e is Done) Unit else if ((e as? ApiError)?.code == 402 || e.message?.contains("feature_locked") == true) { paywall = true; msgs.remove(cur) } else upd { it.copy(text = e.message ?: "صار خطأ", kind = "error") } }
             activity = null; busy = false
             id?.let { rid -> runCatching { Backend.saveMessage(rid, "assistant", cur.text, JSONObject().put("mediaUrls", JSONArray(cur.media))); Backend.touchChat(rid, null) } }
             cur.media.forEach { Local.addFile(ctx, it, CHAT_TYPES.first { c -> c.id == type }.label) }
@@ -254,10 +265,17 @@ fun SettingsSheet(type: String, st: GenSettings, dismiss: () -> Unit) = ModalBot
                 VOICES.firstOrNull { it.id == st.voice }?.let { Text(it.tone, color = Muted, fontSize = 13.sp, modifier = Modifier.padding(top = 8.dp)) } }
             "ui" -> OptRow("الوضع", listOf(Opt("build", "بناء"), Opt("plan", "تخطيط")), st.uiMode) { st.uiMode = it }
             "document" -> { OptRow("نوع الملف", DOC_FORMATS, st.docFormat) { st.docFormat = it }
-                if (st.docFormat == "deck") OptRow("عدد الشرائح", listOf("5", "8", "10", "12", "15").map { Opt(it, it) }, st.slides) { st.slides = it } }
+                if (st.docFormat == "deck") OptRow("عدد الشرائح", listOf("5", "8", "10", "12", "15").map { Opt(it, it) }, st.slides) { st.slides = it }
+                if (st.docFormat in listOf("pdf_doc", "docx")) OptRow("عدد الصفحات", listOf("1", "3", "5", "10", "15", "25").map { Opt(it, it) }, st.pages) { st.pages = it } }
             else -> { Row(Modifier.fillMaxWidth().padding(top = 16.dp), verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) { Text("بحث مباشر في Google", color = Ink); Text("نتائج حية مع المصادر", color = Muted, fontSize = 13.sp) }
                 Switch(st.grounding, { st.grounding = it }) } }
         }
     }
 }
+
+class Done : Exception()
+fun newFsId(): String { val a = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789"; val r = java.security.SecureRandom(); return (1..20).map { a[r.nextInt(a.length)] }.joinToString("") }
+data class Decision(val tool: String, val model: String? = null, val quality: String? = null, val size: String? = null, val docFormat: String? = null,
+                    val slides: Int? = null, val pages: Int? = null, val voice: String? = null, val search: Boolean = false, val prompt: String = "", val byModel: Boolean = false)
+fun heuristicDecision(t: String): Decision { val (tool, doc) = routeIntent(t); return Decision(tool, "spectra", "hd", autoAspect(t), doc, search = wantsLive(t), prompt = t) }

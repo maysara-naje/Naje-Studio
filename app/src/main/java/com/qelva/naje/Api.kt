@@ -6,6 +6,7 @@ import com.google.firebase.FirebaseOptions
 import com.google.firebase.auth.FirebaseAuth
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.tasks.await
+import kotlinx.coroutines.withTimeout
 import kotlinx.coroutines.withContext
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
@@ -179,6 +180,23 @@ object Backend {
         v.has("arrayValue") -> JSONArray().apply { v.getJSONObject("arrayValue").optJSONArray("values")?.let { a -> for (i in 0 until a.length()) put(fsValue(a.getJSONObject(i))) } }
         else -> JSONObject.NULL
     }
+    /** Asks the server's text model (free text turn on /api/generate) to pick the tool. Null if it fails or returns no valid JSON. */
+    suspend fun decide(prompt: String, hasFiles: Boolean): Decision? = runCatching {
+        val sys = """أنت موجّه الأدوات في ناجي. اقرأ طلب المستخدم وقرّر الأداة. أعد JSON فقط بلا أي نص آخر:
+{"tool":"chat|image|voice|ui|document|video","model":"lite|spectra|nova","quality":"standard|hd","size":"1:1|16:9|9:16|4:5|3:4","docFormat":"deck|pdf_doc|docx|markdown|csv|json|html|txt","slides":8,"pages":5,"voice":"Kore","search":false}
+- chat: سؤال، نقاش، كتابة نص عادي. search=true إذا يحتاج معلومات حديثة.
+- image: صورة/شعار/بوستر/إنفوجرافيك. اختر model: lite للسريع البسيط، spectra للتصاميم الاحترافية والنصوص، nova للواقعية الفائقة. واختر quality وsize المناسبين للاستخدام.
+- voice: قراءة نص بصوت. - ui: صفحة/واجهة ويب. - document: ملف (شرائح deck، تقرير pdf_doc، Word docx، أو md/csv/json/html/txt).
+- video: أي طلب فيديو أو مقطع متحرك.""" + (if (hasFiles) "\nالمستخدم أرفق ملفات." else "") + "\n\nطلب المستخدم:\n" + prompt
+        val acc = StringBuilder()
+        withTimeout(25_000) { sse("/api/generate", JSONObject().put("prompt", sys).put("type", "text").put("model", "lite").put("history", JSONArray()).put("files", JSONArray())
+            .put("enableSearchGrounding", false).put("textRiskAcknowledged", false)) { ev -> ev.optString("text").takeIf { it.isNotEmpty() }?.let { acc.append(it) }; if (ev.has("replaceContent")) { acc.clear(); acc.append(ev.optString("replaceContent")) } } }
+        val raw = Regex("\\{[\\s\\S]*\\}").find(acc)?.value ?: return@runCatching null
+        val j = JSONObject(raw); val tool = j.optString("tool").let { if (it == "chat") "text" else it }
+        if (tool !in listOf("text", "image", "voice", "ui", "document", "video")) return@runCatching null
+        Decision(tool, j.optString("model").ifBlank { null }, j.optString("quality").ifBlank { null }, j.optString("size").ifBlank { null }, j.optString("docFormat").ifBlank { null },
+            j.optInt("slides").takeIf { it in 1..40 }, j.optInt("pages").takeIf { it in 1..25 }, j.optString("voice").ifBlank { null }, j.optBoolean("search"), prompt, byModel = true)
+    }.getOrNull()
 }
 
 /** kinds: user, reply, clarify, proposal, progress, result, error */

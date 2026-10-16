@@ -46,7 +46,7 @@ val CV_PERSONAS = listOf(Opt("student", "طالب", "التعليم والمشا
     Opt("switcher", "أغيّر مجالي", "نقل المهارات بصدق"), Opt("freelancer", "مستقل", "عملاء ومشاريع لا شركة واحدة"), Opt("manager", "مدير", "قيادة وأرقام"),
     Opt("specialist", "مختص", "عمق تقني"), Opt("no_experience", "بدون خبرة بعد", "دراسة، تطوع، دورات"))
 
-val DOC_FORMATS = listOf(Opt("deck", "عرض شرائح"), Opt("markdown", "Markdown"), Opt("csv", "CSV"), Opt("json", "JSON"), Opt("html", "HTML"), Opt("txt", "نص"))
+val DOC_FORMATS = listOf(Opt("deck", "عرض شرائح"), Opt("pdf_doc", "PDF"), Opt("docx", "Word"), Opt("markdown", "Markdown"), Opt("csv", "CSV"), Opt("json", "JSON"), Opt("html", "HTML"), Opt("txt", "نص"))
 
 /** General chat router: mirrors web creationEngine.resolveOpenFormat + intent cues. Returns (type, docFormat). */
 fun routeIntent(p: String): Pair<String, String?> {

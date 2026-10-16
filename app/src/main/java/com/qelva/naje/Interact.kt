@@ -133,7 +133,11 @@ fun najeReaction(t: String): String? = when {
     LaunchedEffect(label) { if (still) { shown = label; return@LaunchedEffect }
         while (shown.isNotEmpty() && !label.startsWith(shown)) { shown = shown.dropLast(1); kotlinx.coroutines.delay(12) }
         while (shown.length < label.length) { shown = label.take(shown.length + 1); kotlinx.coroutines.delay(22) } }
-    Row(verticalAlignment = Alignment.CenterVertically) { NajeThinking(26.dp); Text(shown, color = Muted, fontSize = 14.sp, modifier = Modifier.padding(start = 10.dp)); InkCaret() }
+    // Quiet elapsed counter: appears only after 4s, so quick answers stay clean; long runs show they are alive.
+    var secs by remember { mutableStateOf(0) }
+    LaunchedEffect(Unit) { if (!still) while (true) { kotlinx.coroutines.delay(1000); secs++ } }
+    Row(verticalAlignment = Alignment.CenterVertically) { NajeThinking(26.dp); Text(shown, color = Muted, fontSize = 14.sp, modifier = Modifier.padding(start = 10.dp)); InkCaret()
+        if (secs >= 4) Text(if (secs < 60) "${secs}s" else "${secs / 60}m ${secs % 60}s", color = Muted.copy(alpha = .6f), fontSize = 12.sp, fontFamily = androidx.compose.ui.text.font.FontFamily.Monospace, modifier = Modifier.padding(start = 8.dp)) }
     queued.forEach { q -> Row(Modifier.padding(top = 8.dp, start = 36.dp), verticalAlignment = Alignment.CenterVertically) {
         Icon(Icons.Outlined.Schedule, null, tint = Muted, modifier = Modifier.size(14.dp))
         Text(tr(R.string.ix_queued) + " «" + q.take(60) + "»", color = Muted, fontSize = 12.sp, modifier = Modifier.padding(start = 6.dp)) } }

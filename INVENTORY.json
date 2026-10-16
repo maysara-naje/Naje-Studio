@@ -2,35 +2,35 @@
  "totals": {
   "interactive": {
    "total": 1407,
-   "in_app": 319,
+   "in_app": 494,
    "partial": 0,
-   "missing": 951,
+   "missing": 776,
    "na": 137,
-   "coverage": 25.1
+   "coverage": 38.9
   },
   "data_lists": {
    "total": 238,
-   "in_app": 41,
-   "partial": 48,
-   "missing": 147,
+   "in_app": 59,
+   "partial": 32,
+   "missing": 145,
    "na": 2,
-   "coverage": 27.5
+   "coverage": 31.8
   },
   "client_api_calls": {
    "total": 72,
-   "in_app": 25,
+   "in_app": 28,
    "partial": 0,
-   "missing": 29,
+   "missing": 26,
    "na": 18,
-   "coverage": 46.3
+   "coverage": 51.9
   },
   "server_endpoints": {
    "total": 99,
-   "in_app": 27,
+   "in_app": 31,
    "partial": 0,
-   "missing": 53,
+   "missing": 49,
    "na": 19,
-   "coverage": 33.8
+   "coverage": 38.8
   }
  },
  "interactive": [
@@ -3367,7 +3367,7 @@
    "tag": "button",
    "label": "الرئيسية",
    "action": "onGoHome",
-   "status": "missing"
+   "status": "in app"
   },
   {
    "file": "src/components/creatively/ChatDesigner.tsx",
@@ -3403,7 +3403,7 @@
    "tag": "button",
    "label": "creative.m194",
    "action": "createNewSession",
-   "status": "missing"
+   "status": "in app"
   },
   {
    "file": "src/components/creatively/ChatDesigner.tsx",
@@ -3421,7 +3421,7 @@
    "tag": "button",
    "label": "creative.m192",
    "action": "() => { setActiveTab('settings'); setIsSidebarOpen(false); }",
-   "status": "missing"
+   "status": "in app"
   },
   {
    "file": "src/components/creatively/ChatDesigner.tsx",
@@ -3430,7 +3430,7 @@
    "tag": "button",
    "label": "creative.m191",
    "action": "() => { onGoHome(); setIsSidebarOpen(false); }",
-   "status": "missing"
+   "status": "in app"
   },
   {
    "file": "src/components/creatively/ChatDesigner.tsx",
@@ -3837,7 +3837,7 @@
    "tag": "button",
    "label": "creative.m286",
    "action": "(e) => handleDeleteSession(sess.id, e)",
-   "status": "missing"
+   "status": "in app"
   },
   {
    "file": "src/components/creatively/CreativeAiProChat.tsx",
@@ -3900,7 +3900,7 @@
    "tag": "button",
    "label": "creative.m270",
    "action": "onClose",
-   "status": "missing"
+   "status": "in app"
   },
   {
    "file": "src/components/creatively/CreativeAiProChat.tsx",
@@ -3981,7 +3981,7 @@
    "tag": "button",
    "label": "creative.m254",
    "action": "() => { imageOnlyInputRef.current?.click(); }",
-   "status": "missing"
+   "status": "in app"
   },
   {
    "file": "src/components/creatively/CreativeAiProChat.tsx",
@@ -3990,7 +3990,7 @@
    "tag": "button",
    "label": "creative.m253",
    "action": "startCamera",
-   "status": "missing"
+   "status": "in app"
   },
   {
    "file": "src/components/creatively/CreativeAiProChat.tsx",
@@ -3999,7 +3999,7 @@
    "tag": "button",
    "label": "creative.m252",
    "action": "() => { fileInputRef.current?.click(); }",
-   "status": "missing"
+   "status": "in app"
   },
   {
    "file": "src/components/creatively/CreativeAiProChat.tsx",
@@ -4206,7 +4206,7 @@
    "tag": "button",
    "label": "creative.enter",
    "action": "() => { if (pwd === 'Maysarh$2007') { setUnlocked(true); setEpIndex(0); } else { alert(t('",
-   "status": "missing"
+   "status": "in app"
   },
   {
    "file": "src/components/creatively/EpisodesViewer.tsx",
@@ -4215,7 +4215,7 @@
    "tag": "button",
    "label": "creative.arabic",
    "action": "() => setLang('ar')",
-   "status": "missing"
+   "status": "in app"
   },
   {
    "file": "src/components/creatively/EpisodesViewer.tsx",
@@ -4332,7 +4332,7 @@
    "tag": "button",
    "label": "create.nextSlide",
    "action": "() => setIndex((n) => Math.min(total - 1, n + 1))",
-   "status": "missing"
+   "status": "in app"
   },
   {
    "file": "src/components/developer/NajeSkillsStudio.tsx",
@@ -4518,7 +4518,7 @@
    "kind": "tab",
    "tag": "tab",
    "label": "instructions",
-   "status": "missing"
+   "status": "in app"
   },
   {
    "file": "src/components/najeAd/AdDnaPanel.tsx",
@@ -4743,7 +4743,7 @@
    "tag": "button",
    "label": "adui.choose",
    "action": "(e) => { e.stopPropagation(); onSelectAvatar(av.id); }",
-   "status": "missing"
+   "status": "in app"
   },
   {
    "file": "src/components/najeAd/CastingRoom.tsx",
@@ -4832,7 +4832,7 @@
    "tag": "button",
    "label": "adui.choose",
    "action": "(e) => { e.stopPropagation(); onSelectLocation(loc.id); }",
-   "status": "missing"
+   "status": "in app"
   },
   {
    "file": "src/components/najeAd/LocationScout.tsx",
@@ -4858,7 +4858,7 @@
    "tag": "button",
    "label": "adui.add",
    "action": "onAdd",
-   "status": "missing"
+   "status": "in app"
   },
   {
    "file": "src/components/najeAd/ProControlGrid.tsx",
@@ -5225,7 +5225,7 @@
    "tag": "button",
    "label": "cv.coach.improve",
    "action": "() => onImprove(tip.id)",
-   "status": "missing"
+   "status": "in app"
   },
   {
    "file": "src/components/najeCv/CvCoachPanel.tsx",
@@ -5243,7 +5243,7 @@
    "tag": "button",
    "label": "cv.field.delete",
    "action": "onRemove",
-   "status": "missing"
+   "status": "in app"
   },
   {
    "file": "src/components/najeCv/CvEditors.tsx",
@@ -5261,7 +5261,7 @@
    "tag": "input",
    "label": "cv.exp.titlePh",
    "action": "(e) => onChange({ ...item, title: e.target.value })",
-   "status": "missing"
+   "status": "in app"
   },
   {
    "file": "src/components/najeCv/CvEditors.tsx",
@@ -5279,7 +5279,7 @@
    "tag": "input",
    "label": "cv.exp.cityPh",
    "action": "(e) => onChange({ ...item, city: e.target.value })",
-   "status": "missing"
+   "status": "in app"
   },
   {
    "file": "src/components/najeCv/CvEditors.tsx",
@@ -5297,7 +5297,7 @@
    "tag": "input",
    "label": "cv.exp.fromPh",
    "action": "(e) => onChange({ ...item, start: e.target.value })",
-   "status": "missing"
+   "status": "in app"
   },
   {
    "file": "src/components/najeCv/CvEditors.tsx",
@@ -5306,7 +5306,7 @@
    "tag": "input",
    "label": "cv.exp.toPh",
    "action": "(e) => onChange({ ...item, end: e.target.value })",
-   "status": "missing"
+   "status": "in app"
   },
   {
    "file": "src/components/najeCv/CvEditors.tsx",
@@ -5315,7 +5315,7 @@
    "tag": "textarea",
    "label": "cv.exp.bulletsPh",
    "action": "(e) => onChange({ ...item, bullets: e.target.value })",
-   "status": "missing"
+   "status": "in app"
   },
   {
    "file": "src/components/najeCv/CvEditors.tsx",
@@ -5324,7 +5324,7 @@
    "tag": "button",
    "label": "cv.exp.polish",
    "action": "onPolish",
-   "status": "missing"
+   "status": "in app"
   },
   {
    "file": "src/components/najeCv/CvEditors.tsx",
@@ -5342,7 +5342,7 @@
    "tag": "button",
    "label": "cv.field.delete",
    "action": "onRemove",
-   "status": "missing"
+   "status": "in app"
   },
   {
    "file": "src/components/najeCv/CvEditors.tsx",
@@ -5351,7 +5351,7 @@
    "tag": "select",
    "label": "{(Object.keys(DEGREE_LABELS) as DegreeLevel[]).map((k) => ( {t(`cv.degree.$ `)} ",
    "action": "(e) => onChange({ ...item, degreeLevel: e.target.value as DegreeLevel })",
-   "status": "missing"
+   "status": "in app"
   },
   {
    "file": "src/components/najeCv/CvEditors.tsx",
@@ -5360,7 +5360,7 @@
    "tag": "input",
    "label": "cv.edu.fieldPh",
    "action": "(e) => onChange({ ...item, field: e.target.value })",
-   "status": "missing"
+   "status": "in app"
   },
   {
    "file": "src/components/najeCv/CvEditors.tsx",
@@ -5369,7 +5369,7 @@
    "tag": "input",
    "label": "cv.edu.schoolPh",
    "action": "(e) => onChange({ ...item, school: e.target.value })",
-   "status": "missing"
+   "status": "in app"
   },
   {
    "file": "src/components/najeCv/CvEditors.tsx",
@@ -5378,7 +5378,7 @@
    "tag": "input",
    "label": "cv.edu.yearPh",
    "action": "(e) => onChange({ ...item, year: e.target.value })",
-   "status": "missing"
+   "status": "in app"
   },
   {
    "file": "src/components/najeCv/CvEditors.tsx",
@@ -5387,7 +5387,7 @@
    "tag": "input",
    "label": "cv.edu.gpaPh",
    "action": "(e) => onChange({ ...item, gpa: e.target.value })",
-   "status": "missing"
+   "status": "in app"
   },
   {
    "file": "src/components/najeCv/CvEditors.tsx",
@@ -5414,7 +5414,7 @@
    "tag": "input",
    "label": "cv.edu.honorsPh",
    "action": "(e) => onChange({ ...item, honors: e.target.value })",
-   "status": "missing"
+   "status": "in app"
   },
   {
    "file": "src/components/najeCv/CvEditors.tsx",
@@ -5423,7 +5423,7 @@
    "tag": "button",
    "label": "cv.field.delete",
    "action": "onRemove",
-   "status": "missing"
+   "status": "in app"
   },
   {
    "file": "src/components/najeCv/CvEditors.tsx",
@@ -5432,7 +5432,7 @@
    "tag": "input",
    "label": "cv.course.namePh",
    "action": "(e) => onChange({ ...item, name: e.target.value })",
-   "status": "missing"
+   "status": "in app"
   },
   {
    "file": "src/components/najeCv/CvEditors.tsx",
@@ -5441,7 +5441,7 @@
    "tag": "input",
    "label": "cv.course.issuerPh",
    "action": "(e) => onChange({ ...item, issuer: e.target.value })",
-   "status": "missing"
+   "status": "in app"
   },
   {
    "file": "src/components/najeCv/CvEditors.tsx",
@@ -5450,7 +5450,7 @@
    "tag": "input",
    "label": "cv.course.yearPh",
    "action": "(e) => onChange({ ...item, year: e.target.value })",
-   "status": "missing"
+   "status": "in app"
   },
   {
    "file": "src/components/najeCv/CvEditors.tsx",
@@ -5459,7 +5459,7 @@
    "tag": "input",
    "label": "cv.course.hoursPh",
    "action": "(e) => onChange({ ...item, hours: e.target.value })",
-   "status": "missing"
+   "status": "in app"
   },
   {
    "file": "src/components/najeCv/CvEditors.tsx",
@@ -5486,7 +5486,7 @@
    "tag": "textarea",
    "label": "cv.course.gainedPh",
    "action": "(e) => onChange({ ...item, gained: e.target.value })",
-   "status": "missing"
+   "status": "in app"
   },
   {
    "file": "src/components/najeCv/CvEditors.tsx",
@@ -5543,7 +5543,7 @@
    "kind": "option",
    "tag": "option",
    "label": "internal",
-   "status": "missing"
+   "status": "in app"
   },
   {
    "file": "src/components/najeCv/CvHero.tsx",
@@ -5561,7 +5561,7 @@
    "tag": "button",
    "label": "cv.hero.demoMark cv.hero.demo",
    "action": "onDemo",
-   "status": "missing"
+   "status": "in app"
   },
   {
    "file": "src/components/najeCv/CvHero.tsx",
@@ -5570,7 +5570,7 @@
    "tag": "button",
    "label": "cv.onboard.back",
    "action": "onBack",
-   "status": "missing"
+   "status": "in app"
   },
   {
    "file": "src/components/najeCv/CvHero.tsx",
@@ -5579,7 +5579,7 @@
    "tag": "button",
    "label": "{t(`cv.persona.$ `)} {t(`cv.persona.$ Hint`)}",
    "action": "() => onApply((c) => applyPersonaDefaults(c, p.id as CvPersona))",
-   "status": "missing"
+   "status": "in app"
   },
   {
    "file": "src/components/najeCv/CvHero.tsx",
@@ -5588,7 +5588,7 @@
    "tag": "button",
    "label": "{t(`cv.market.$ `)} {t(`cv.market.$ Hint`)}",
    "action": "() => onApply((c) => applyMarketDefaults(c, m.id as CvMarket))",
-   "status": "missing"
+   "status": "in app"
   },
   {
    "file": "src/components/najeCv/CvHero.tsx",
@@ -5606,7 +5606,7 @@
    "tag": "input",
    "label": "cv.onboard.targetPh",
    "action": "(e) => onApply((c) => ({ ...c, targetRole: e.target.value }))",
-   "status": "missing"
+   "status": "in app"
   },
   {
    "file": "src/components/najeCv/CvHero.tsx",
@@ -5615,7 +5615,7 @@
    "tag": "button",
    "label": "cv.onboard.enter",
    "action": "onEnter",
-   "status": "missing"
+   "status": "in app"
   },
   {
    "file": "src/components/najeCv/CvImport.tsx",
@@ -5624,7 +5624,7 @@
    "tag": "button",
    "label": "cv.import.close",
    "action": "onClose",
-   "status": "missing"
+   "status": "in app"
   },
   {
    "file": "src/components/najeCv/CvImport.tsx",
@@ -5651,7 +5651,7 @@
    "tag": "textarea",
    "label": "cv.import.ph",
    "action": "(e) => { setRaw(e.target.value); setPatch(null); }",
-   "status": "missing"
+   "status": "in app"
   },
   {
    "file": "src/components/najeCv/CvImport.tsx",
@@ -5669,7 +5669,7 @@
    "tag": "button",
    "label": "cv.import.confirm",
    "action": "() => { onConfirm(patch); onClose(); }",
-   "status": "missing"
+   "status": "in app"
   },
   {
    "file": "src/components/najeCv/CvImport.tsx",
@@ -5678,7 +5678,7 @@
    "tag": "button",
    "label": "cv.import.reject",
    "action": "() => setPatch(null)",
-   "status": "missing"
+   "status": "in app"
   },
   {
    "file": "src/components/najeCv/CvInterview.tsx",
@@ -5687,7 +5687,7 @@
    "tag": "button",
    "label": "cv.interview.close",
    "action": "onClose",
-   "status": "missing"
+   "status": "in app"
   },
   {
    "file": "src/components/najeCv/CvInterview.tsx",
@@ -5723,7 +5723,7 @@
    "tag": "button",
    "label": "cv.interview.edit",
    "action": "() => startEdit(m)",
-   "status": "missing"
+   "status": "in app"
   },
   {
    "file": "src/components/najeCv/CvInterview.tsx",
@@ -5750,7 +5750,7 @@
    "tag": "button",
    "label": "cv.interview.send",
    "action": "() => void send()",
-   "status": "missing"
+   "status": "in app"
   },
   {
    "file": "src/components/najeCv/CvInterview.tsx",
@@ -5759,7 +5759,7 @@
    "tag": "button",
    "label": "cv.interview.enough",
    "action": "onClose",
-   "status": "missing"
+   "status": "in app"
   },
   {
    "file": "src/components/najeCv/CvJobMatch.tsx",
@@ -5768,7 +5768,7 @@
    "tag": "textarea",
    "label": "cv.jobmatch.ph",
    "action": "(e) => onPosting(e.target.value)",
-   "status": "missing"
+   "status": "in app"
   },
   {
    "file": "src/components/najeCv/CvJobMatch.tsx",
@@ -5843,7 +5843,7 @@
    "tag": "textarea",
    "label": "cv.skills.commaPh",
    "action": "(e) => onChange({ skills: e.target.value, skillsList: list })",
-   "status": "missing"
+   "status": "in app"
   },
   {
    "file": "src/components/najeCv/CvSkillsStudio.tsx",
@@ -5870,7 +5870,7 @@
    "tag": "button",
    "label": "cv.skills.add",
    "action": "add",
-   "status": "missing"
+   "status": "in app"
   },
   {
    "file": "src/components/najeCv/CvSkillsStudio.tsx",
@@ -5888,7 +5888,7 @@
    "tag": "button",
    "label": "cv.field.delete",
    "action": "() => commitList(list.filter((x) => x.id !== s.id))",
-   "status": "missing"
+   "status": "in app"
   },
   {
    "file": "src/components/najeCv/CvSkillsStudio.tsx",
@@ -5933,7 +5933,7 @@
    "tag": "button",
    "label": "cv.photo.change",
    "action": "() => inputRef.current?.click()",
-   "status": "missing"
+   "status": "in app"
   },
   {
    "file": "src/components/najeCv/PhotoBooth.tsx",
@@ -5951,7 +5951,7 @@
    "tag": "button",
    "label": "cv.photo.remove",
    "action": "() => { sourceRef.current = null; lastOutRef.current = null; preStyleRef.current = null; s",
-   "status": "missing"
+   "status": "in app"
   },
   {
    "file": "src/components/najeCv/PhotoBooth.tsx",
@@ -6104,7 +6104,7 @@
    "tag": "CompactColorSwatch",
    "label": "الأساسي",
    "action": "(primary) => onChange({ primary })",
-   "status": "missing"
+   "status": "in app"
   },
   {
    "file": "src/components/najeMotion/BrandKit.tsx",
@@ -6509,7 +6509,7 @@
    "tag": "Chip",
    "label": "YouTube",
    "action": "() => setChrome((c) => (c === 'youtube' ? 'off' : 'youtube'))",
-   "status": "missing"
+   "status": "in app"
   },
   {
    "file": "src/components/najeMotion/Monitor.tsx",
@@ -6518,7 +6518,7 @@
    "tag": "Chip",
    "label": "TikTok",
    "action": "() => setChrome((c) => (c === 'tiktok' ? 'off' : 'tiktok'))",
-   "status": "missing"
+   "status": "in app"
   },
   {
    "file": "src/components/najeMotion/Monitor.tsx",
@@ -6716,7 +6716,7 @@
    "tag": "button",
    "label": "prompt.bubble.update",
    "action": "save",
-   "status": "missing"
+   "status": "in app"
   },
   {
    "file": "src/components/najePrompt/PromptBubble.tsx",
@@ -6725,7 +6725,7 @@
    "tag": "button",
    "label": "prompt.bubble.cancel",
    "action": "() => { setEditing(false); setDraft(text); }",
-   "status": "missing"
+   "status": "in app"
   },
   {
    "file": "src/components/najePrompt/PromptBubble.tsx",
@@ -6734,7 +6734,7 @@
    "tag": "button",
    "label": "prompt.bubble.edit",
    "action": "() => { setDraft(text); setEditing(true); }",
-   "status": "missing"
+   "status": "in app"
   },
   {
    "file": "src/components/najePrompt/PromptComposer.tsx",
@@ -6770,7 +6770,7 @@
    "tag": "textarea",
    "label": "prompt.composer.ideaAria",
    "action": "(e) => onChange(e.target.value)",
-   "status": "missing"
+   "status": "in app"
   },
   {
    "file": "src/components/najePrompt/PromptComposer.tsx",
@@ -6788,7 +6788,7 @@
    "tag": "button",
    "label": "prompt.composer.attach",
    "action": "() => fileRef.current?.click()",
-   "status": "missing"
+   "status": "in app"
   },
   {
    "file": "src/components/najePrompt/PromptComposer.tsx",
@@ -6797,7 +6797,7 @@
    "tag": "button",
    "label": "prompt.composer.stop",
    "action": "onStop",
-   "status": "missing"
+   "status": "in app"
   },
   {
    "file": "src/components/najePrompt/PromptComposer.tsx",
@@ -6806,7 +6806,7 @@
    "tag": "button",
    "label": "prompt.composer.send",
    "action": "onSend",
-   "status": "missing"
+   "status": "in app"
   },
   {
    "file": "src/components/najePrompt/ReadyCard.tsx",
@@ -6815,7 +6815,7 @@
    "tag": "button",
    "label": "prompt.ready.copy",
    "action": "onCopy",
-   "status": "missing"
+   "status": "in app"
   },
   {
    "file": "src/components/najePrompt/ReadyCard.tsx",
@@ -6896,7 +6896,7 @@
    "tag": "button",
    "label": "prompt.result.useful",
    "action": "() => setVote('up')",
-   "status": "missing"
+   "status": "in app"
   },
   {
    "file": "src/components/najePrompt/ResultCard.tsx",
@@ -6905,7 +6905,7 @@
    "tag": "button",
    "label": "prompt.result.notUseful",
    "action": "() => setVote('down')",
-   "status": "missing"
+   "status": "in app"
   },
   {
    "file": "src/components/najePrompt/SettingsStrip.tsx",
@@ -6977,7 +6977,7 @@
    "tag": "button",
    "label": "prompt.understand.yes",
    "action": "() => voteNow('up')",
-   "status": "missing"
+   "status": "in app"
   },
   {
    "file": "src/components/najePrompt/UnderstandingPanel.tsx",
@@ -6986,7 +6986,7 @@
    "tag": "button",
    "label": "prompt.understand.no",
    "action": "() => voteNow('down')",
-   "status": "missing"
+   "status": "in app"
   },
   {
    "file": "src/pages/Admin.tsx",
@@ -7619,7 +7619,7 @@
    "tag": "button",
    "label": "المتابعة باستخدام Google",
    "action": "handleGoogleSignIn",
-   "status": "missing"
+   "status": "in app"
   },
   {
    "file": "src/pages/Auth.tsx",
@@ -8093,7 +8093,7 @@
    "tag": "button",
    "label": "الرئيسية",
    "action": "() => handleSetScreen('welcome')",
-   "status": "missing"
+   "status": "in app"
   },
   {
    "file": "src/pages/CreativelyAI.tsx",
@@ -8255,7 +8255,7 @@
    "tag": "button",
    "label": "الرئيسية",
    "action": "() => handleSetScreen('welcome')",
-   "status": "missing"
+   "status": "in app"
   },
   {
    "file": "src/pages/CreativelyAI.tsx",
@@ -8264,7 +8264,7 @@
    "tag": "button",
    "label": "creative.logoCardTitle creative.logoCardDesc",
    "action": "() => setMode('logo')",
-   "status": "missing"
+   "status": "in app"
   },
   {
    "file": "src/pages/CreativelyAI.tsx",
@@ -8273,7 +8273,7 @@
    "tag": "button",
    "label": "creative.identityCardTitle creative.identityCardDesc",
    "action": "() => setMode('identity')",
-   "status": "missing"
+   "status": "in app"
   },
   {
    "file": "src/pages/CreativelyAI.tsx",
@@ -8282,7 +8282,7 @@
    "tag": "button",
    "label": "creative.videoCardTitle creative.videoCardDesc",
    "action": "() => setMode('video_ad')",
-   "status": "missing"
+   "status": "in app"
   },
   {
    "file": "src/pages/CreativelyAI.tsx",
@@ -8588,7 +8588,7 @@
    "tag": "button",
    "label": "creative.newBtn",
    "action": "() => { setVideoOperationName(null); setVideoDownloadUrl(null); setPrompt(''); setProductI",
-   "status": "missing"
+   "status": "in app"
   },
   {
    "file": "src/pages/CreativelyAI.tsx",
@@ -8624,7 +8624,7 @@
    "tag": "button",
    "label": "creative.newBtn",
    "action": "() => { setPrompt(''); setGeneratedImage(null); setGeneratedPrompt(null); setConceptOption",
-   "status": "missing"
+   "status": "in app"
   },
   {
    "file": "src/pages/CreativelyAI.tsx",
@@ -8787,7 +8787,7 @@
    "kind": "tab",
    "tag": "tab",
    "label": "global",
-   "status": "missing"
+   "status": "in app"
   },
   {
    "file": "src/pages/CreativelyAI.tsx",
@@ -8811,7 +8811,7 @@
    "kind": "tab",
    "tag": "tab",
    "label": "costs",
-   "status": "missing"
+   "status": "in app"
   },
   {
    "file": "src/pages/Dashboard.tsx",
@@ -8991,7 +8991,7 @@
    "tag": "button",
    "label": "common.options",
    "action": "(e) => { e.preventDefault(); e.stopPropagation(); setChatMenuOpenId(chatMenuOpenId === c.i",
-   "status": "missing"
+   "status": "in app"
   },
   {
    "file": "src/pages/Dashboard.tsx",
@@ -9018,7 +9018,7 @@
    "tag": "button",
    "label": "shell.unpinChat shell.pinChat",
    "action": "(e) => { e.preventDefault(); e.stopPropagation(); handleTogglePinChat(c); }",
-   "status": "missing"
+   "status": "in app"
   },
   {
    "file": "src/pages/Dashboard.tsx",
@@ -9027,7 +9027,7 @@
    "tag": "button",
    "label": "shell.renameChat",
    "action": "(e) => { e.preventDefault(); e.stopPropagation(); setRenameChatId(c.id); setRenameChatTitl",
-   "status": "missing"
+   "status": "in app"
   },
   {
    "file": "src/pages/Dashboard.tsx",
@@ -9036,7 +9036,7 @@
    "tag": "button",
    "label": "shell.moveChatProject shell.addChatToProject",
    "action": "(e) => { e.preventDefault(); e.stopPropagation(); setAssignProjectChat(c); setAssignProjec",
-   "status": "missing"
+   "status": "in app"
   },
   {
    "file": "src/pages/Dashboard.tsx",
@@ -9045,7 +9045,7 @@
    "tag": "button",
    "label": "shell.deleteChat",
    "action": "(e) => { e.preventDefault(); e.stopPropagation(); setDeleteChatId(c.id); setChatMenuOpenId",
-   "status": "missing"
+   "status": "in app"
   },
   {
    "file": "src/pages/Dashboard.tsx",
@@ -9288,7 +9288,7 @@
    "tag": "input",
    "label": "shell.renamePlaceholder",
    "action": "e => setRenameChatTitle(e.target.value)",
-   "status": "missing"
+   "status": "in app"
   },
   {
    "file": "src/pages/Dashboard.tsx",
@@ -9315,7 +9315,7 @@
    "tag": "button",
    "label": "shell.goBackClose",
    "action": "() => setDeleteChatId(null)",
-   "status": "missing"
+   "status": "in app"
   },
   {
    "file": "src/pages/Dashboard.tsx",
@@ -9324,7 +9324,7 @@
    "tag": "button",
    "label": "shell.confirmDeleteSpace",
    "action": "handleDeleteChat",
-   "status": "missing"
+   "status": "in app"
   },
   {
    "file": "src/pages/Dashboard.tsx",
@@ -9501,7 +9501,7 @@
    "tag": "button",
    "label": "adui.apply",
    "action": "handleEdit",
-   "status": "missing"
+   "status": "in app"
   },
   {
    "file": "src/pages/NajeAd.tsx",
@@ -9707,7 +9707,7 @@
    "tag": "button",
    "label": "tools.agent.pin",
    "action": "async (e) => { e.stopPropagation(); if (!activeMission) return; const updated = toggleFavo",
-   "status": "missing"
+   "status": "in app"
   },
   {
    "file": "src/pages/NajeAgent.tsx",
@@ -9957,7 +9957,7 @@
    "kind": "tab",
    "tag": "tab",
    "label": "results",
-   "status": "missing"
+   "status": "in app"
   },
   {
    "file": "src/pages/NajeAgent.tsx",
@@ -9973,7 +9973,7 @@
    "kind": "tab",
    "tag": "tab",
    "label": "results",
-   "status": "missing"
+   "status": "in app"
   },
   {
    "file": "src/pages/NajeAgent.tsx",
@@ -9989,7 +9989,7 @@
    "kind": "tab",
    "tag": "tab",
    "label": "results",
-   "status": "missing"
+   "status": "in app"
   },
   {
    "file": "src/pages/NajeAgent.tsx",
@@ -10038,7 +10038,7 @@
    "tag": "button",
    "label": "cv.studio.undo",
    "action": "undoCv",
-   "status": "missing"
+   "status": "in app"
   },
   {
    "file": "src/pages/NajeCv.tsx",
@@ -10047,7 +10047,7 @@
    "tag": "button",
    "label": "cv.studio.redo",
    "action": "redoCv",
-   "status": "missing"
+   "status": "in app"
   },
   {
    "file": "src/pages/NajeCv.tsx",
@@ -10056,7 +10056,7 @@
    "tag": "button",
    "label": "cv.studio.modeAts",
    "action": "() => setCv((p) => applyAtsMode(p, true))",
-   "status": "missing"
+   "status": "in app"
   },
   {
    "file": "src/pages/NajeCv.tsx",
@@ -10065,7 +10065,7 @@
    "tag": "button",
    "label": "cv.studio.modeVisual",
    "action": "() => setCv((p) => applyAtsMode(p, false))",
-   "status": "missing"
+   "status": "in app"
   },
   {
    "file": "src/pages/NajeCv.tsx",
@@ -10074,7 +10074,7 @@
    "tag": "button",
    "label": "cv.studio.talk",
    "action": "() => setInterviewOpen(true)",
-   "status": "missing"
+   "status": "in app"
   },
   {
    "file": "src/pages/NajeCv.tsx",
@@ -10083,7 +10083,7 @@
    "tag": "button",
    "label": "cv.studio.import",
    "action": "() => setImportOpen(true)",
-   "status": "missing"
+   "status": "in app"
   },
   {
    "file": "src/pages/NajeCv.tsx",
@@ -10092,7 +10092,7 @@
    "tag": "button",
    "label": "cv.studio.pdf",
    "action": "() => doExport('pdf')",
-   "status": "missing"
+   "status": "in app"
   },
   {
    "file": "src/pages/NajeCv.tsx",
@@ -10101,7 +10101,7 @@
    "tag": "button",
    "label": "cv.studio.word",
    "action": "() => doExport('docx')",
-   "status": "missing"
+   "status": "in app"
   },
   {
    "file": "src/pages/NajeCv.tsx",
@@ -10164,7 +10164,7 @@
    "tag": "input",
    "label": "cv.field.namePh",
    "action": "(e) => patch({ fullName: e.target.value })",
-   "status": "missing"
+   "status": "in app"
   },
   {
    "file": "src/pages/NajeCv.tsx",
@@ -10173,7 +10173,7 @@
    "tag": "input",
    "label": "cv.field.headlinePh",
    "action": "(e) => patch({ headline: e.target.value })",
-   "status": "missing"
+   "status": "in app"
   },
   {
    "file": "src/pages/NajeCv.tsx",
@@ -10182,7 +10182,7 @@
    "tag": "button",
    "label": "cv.field.improveHeadline",
    "action": "() => polish('headline')",
-   "status": "missing"
+   "status": "in app"
   },
   {
    "file": "src/pages/NajeCv.tsx",
@@ -10191,7 +10191,7 @@
    "tag": "button",
    "label": "{t(`cv.style.$ `)}",
    "action": "() => patch({ summaryStyle: s.id })",
-   "status": "missing"
+   "status": "in app"
   },
   {
    "file": "src/pages/NajeCv.tsx",
@@ -10209,7 +10209,7 @@
    "tag": "textarea",
    "label": "cv.field.summaryPh",
    "action": "(e) => patch({ summary: e.target.value })",
-   "status": "missing"
+   "status": "in app"
   },
   {
    "file": "src/pages/NajeCv.tsx",
@@ -10218,7 +10218,7 @@
    "tag": "button",
    "label": "cv.field.polishSummary",
    "action": "() => polish('summary')",
-   "status": "missing"
+   "status": "in app"
   },
   {
    "file": "src/pages/NajeCv.tsx",
@@ -10236,7 +10236,7 @@
    "tag": "input",
    "label": "name@email.com",
    "action": "(e) => patch({ email: e.target.value })",
-   "status": "missing"
+   "status": "in app"
   },
   {
    "file": "src/pages/NajeCv.tsx",
@@ -10245,7 +10245,7 @@
    "tag": "input",
    "label": "+970...",
    "action": "(e) => patch({ phone: e.target.value })",
-   "status": "missing"
+   "status": "in app"
   },
   {
    "file": "src/pages/NajeCv.tsx",
@@ -10254,7 +10254,7 @@
    "tag": "input",
    "label": "",
    "action": "(e) => patch({ city: e.target.value })",
-   "status": "missing"
+   "status": "in app"
   },
   {
    "file": "src/pages/NajeCv.tsx",
@@ -10272,7 +10272,7 @@
    "tag": "input",
    "label": "",
    "action": "(e) => patch({ linkedin: e.target.value })",
-   "status": "missing"
+   "status": "in app"
   },
   {
    "file": "src/pages/NajeCv.tsx",
@@ -10281,7 +10281,7 @@
    "tag": "input",
    "label": "",
    "action": "(e) => patch({ portfolio: e.target.value })",
-   "status": "missing"
+   "status": "in app"
   },
   {
    "file": "src/pages/NajeCv.tsx",
@@ -10299,7 +10299,7 @@
    "tag": "input",
    "label": "",
    "action": "(e) => patch({ targetRole: e.target.value })",
-   "status": "missing"
+   "status": "in app"
   },
   {
    "file": "src/pages/NajeCv.tsx",
@@ -10317,7 +10317,7 @@
    "tag": "button",
    "label": "{t(`cv.market.$ `)}",
    "action": "() => setCv((p) => applyMarketDefaults(p, m.id))",
-   "status": "missing"
+   "status": "in app"
   },
   {
    "file": "src/pages/NajeCv.tsx",
@@ -10326,7 +10326,7 @@
    "tag": "button",
    "label": "{t(`cv.persona.$ `)}",
    "action": "() => setCv((c) => applyPersonaDefaults(c, p.id))",
-   "status": "missing"
+   "status": "in app"
   },
   {
    "file": "src/pages/NajeCv.tsx",
@@ -10335,7 +10335,7 @@
    "tag": "button",
    "label": "",
    "action": "() => patch({ lang: l })",
-   "status": "missing"
+   "status": "in app"
   },
   {
    "file": "src/pages/NajeCv.tsx",
@@ -10353,7 +10353,7 @@
    "tag": "button",
    "label": "cv.sec.hidePersonal cv.sec.showPersonal",
    "action": "() => patch({ showPersonal: !cv.showPersonal })",
-   "status": "missing"
+   "status": "in app"
   },
   {
    "file": "src/pages/NajeCv.tsx",
@@ -10398,7 +10398,7 @@
    "tag": "input",
    "label": "",
    "action": "(e) => patch({ nationality: e.target.value })",
-   "status": "missing"
+   "status": "in app"
   },
   {
    "file": "src/pages/NajeCv.tsx",
@@ -10407,7 +10407,7 @@
    "tag": "input",
    "label": "cv.field.visaPh",
    "action": "(e) => patch({ visa: e.target.value })",
-   "status": "missing"
+   "status": "in app"
   },
   {
    "file": "src/pages/NajeCv.tsx",
@@ -10416,7 +10416,7 @@
    "tag": "input",
    "label": "cv.field.noticePh",
    "action": "(e) => patch({ notice: e.target.value })",
-   "status": "missing"
+   "status": "in app"
   },
   {
    "file": "src/pages/NajeCv.tsx",
@@ -10425,7 +10425,7 @@
    "tag": "input",
    "label": "",
    "action": "(e) => patch({ license: e.target.value })",
-   "status": "missing"
+   "status": "in app"
   },
   {
    "file": "src/pages/NajeCv.tsx",
@@ -10452,7 +10452,7 @@
    "tag": "button",
    "label": "cv.sec.addExp",
    "action": "() => patch({ experiences: [...cv.experiences, emptyExperience()] })",
-   "status": "missing"
+   "status": "in app"
   },
   {
    "file": "src/pages/NajeCv.tsx",
@@ -10479,7 +10479,7 @@
    "tag": "button",
    "label": "cv.sec.addEdu",
    "action": "() => patch({ education: [...cv.education, emptyEducation()] })",
-   "status": "missing"
+   "status": "in app"
   },
   {
    "file": "src/pages/NajeCv.tsx",
@@ -10524,7 +10524,7 @@
    "tag": "button",
    "label": "cv.sec.addLang",
    "action": "() => patch({ languages: [...cv.languages, emptyLanguage()] })",
-   "status": "missing"
+   "status": "in app"
   },
   {
    "file": "src/pages/NajeCv.tsx",
@@ -10533,7 +10533,7 @@
    "tag": "input",
    "label": "cv.field.langPh",
    "action": "(e) => setCv((p) => ({ ...p, languages: p.languages.map((x) => (x.id === l.id ? { ...x, na",
-   "status": "missing"
+   "status": "in app"
   },
   {
    "file": "src/pages/NajeCv.tsx",
@@ -10542,7 +10542,7 @@
    "tag": "select",
    "label": "{LANG_LEVELS.map((o) => ( {t(`cv.cefr.$ `)} ))}",
    "action": "(e) => setCv((p) => ({ ...p, languages: p.languages.map((x) => (x.id === l.id ? { ...x, le",
-   "status": "missing"
+   "status": "in app"
   },
   {
    "file": "src/pages/NajeCv.tsx",
@@ -10560,7 +10560,7 @@
    "tag": "button",
    "label": "cv.sec.addProject",
    "action": "() => patch({ projects: [...cv.projects, emptyProject()] })",
-   "status": "missing"
+   "status": "in app"
   },
   {
    "file": "src/pages/NajeCv.tsx",
@@ -10569,7 +10569,7 @@
    "tag": "input",
    "label": "cv.field.projectName",
    "action": "(e) => setCv((c) => ({ ...c, projects: c.projects.map((x) => (x.id === p.id ? { ...x, name",
-   "status": "missing"
+   "status": "in app"
   },
   {
    "file": "src/pages/NajeCv.tsx",
@@ -10578,7 +10578,7 @@
    "tag": "input",
    "label": "cv.field.role",
    "action": "(e) => setCv((c) => ({ ...c, projects: c.projects.map((x) => (x.id === p.id ? { ...x, role",
-   "status": "missing"
+   "status": "in app"
   },
   {
    "file": "src/pages/NajeCv.tsx",
@@ -10587,7 +10587,7 @@
    "tag": "input",
    "label": "cv.field.year",
    "action": "(e) => setCv((c) => ({ ...c, projects: c.projects.map((x) => (x.id === p.id ? { ...x, year",
-   "status": "missing"
+   "status": "in app"
   },
   {
    "file": "src/pages/NajeCv.tsx",
@@ -10596,7 +10596,7 @@
    "tag": "input",
    "label": "cv.field.link",
    "action": "(e) => setCv((c) => ({ ...c, projects: c.projects.map((x) => (x.id === p.id ? { ...x, link",
-   "status": "missing"
+   "status": "in app"
   },
   {
    "file": "src/pages/NajeCv.tsx",
@@ -10614,7 +10614,7 @@
    "tag": "button",
    "label": "cv.field.delete",
    "action": "() => setCv((c) => ({ ...c, projects: c.projects.filter((x) => x.id !== p.id) }))",
-   "status": "missing"
+   "status": "in app"
   },
   {
    "file": "src/pages/NajeCv.tsx",
@@ -10632,7 +10632,7 @@
    "tag": "button",
    "label": "cv.sec.addCourse",
    "action": "() => patch({ courses: [...cv.courses, emptyCourse()] })",
-   "status": "missing"
+   "status": "in app"
   },
   {
    "file": "src/pages/NajeCv.tsx",
@@ -10650,7 +10650,7 @@
    "tag": "button",
    "label": "cv.sec.addCert",
    "action": "() => patch({ certificates: [...cv.certificates, emptyCertificate()] })",
-   "status": "missing"
+   "status": "in app"
   },
   {
    "file": "src/pages/NajeCv.tsx",
@@ -10659,7 +10659,7 @@
    "tag": "input",
    "label": "cv.field.certName",
    "action": "(e) => setCv((p) => ({ ...p, certificates: p.certificates.map((x) => (x.id === c.id ? { ..",
-   "status": "missing"
+   "status": "in app"
   },
   {
    "file": "src/pages/NajeCv.tsx",
@@ -10668,7 +10668,7 @@
    "tag": "input",
    "label": "cv.field.issuer",
    "action": "(e) => setCv((p) => ({ ...p, certificates: p.certificates.map((x) => (x.id === c.id ? { ..",
-   "status": "missing"
+   "status": "in app"
   },
   {
    "file": "src/pages/NajeCv.tsx",
@@ -10677,7 +10677,7 @@
    "tag": "input",
    "label": "cv.field.year",
    "action": "(e) => setCv((p) => ({ ...p, certificates: p.certificates.map((x) => (x.id === c.id ? { ..",
-   "status": "missing"
+   "status": "in app"
   },
   {
    "file": "src/pages/NajeCv.tsx",
@@ -10686,7 +10686,7 @@
    "tag": "input",
    "label": "cv.field.certId",
    "action": "(e) => setCv((p) => ({ ...p, certificates: p.certificates.map((x) => (x.id === c.id ? { ..",
-   "status": "missing"
+   "status": "in app"
   },
   {
    "file": "src/pages/NajeCv.tsx",
@@ -10695,7 +10695,7 @@
    "tag": "input",
    "label": "cv.field.expires",
    "action": "(e) => setCv((p) => ({ ...p, certificates: p.certificates.map((x) => (x.id === c.id ? { ..",
-   "status": "missing"
+   "status": "in app"
   },
   {
    "file": "src/pages/NajeCv.tsx",
@@ -10704,7 +10704,7 @@
    "tag": "input",
    "label": "cv.field.status",
    "action": "(e) => setCv((p) => ({ ...p, certificates: p.certificates.map((x) => (x.id === c.id ? { ..",
-   "status": "missing"
+   "status": "in app"
   },
   {
    "file": "src/pages/NajeCv.tsx",
@@ -10722,7 +10722,7 @@
    "tag": "button",
    "label": "cv.field.delete",
    "action": "() => setCv((p) => ({ ...p, certificates: p.certificates.filter((x) => x.id !== c.id) }))",
-   "status": "missing"
+   "status": "in app"
   },
   {
    "file": "src/pages/NajeCv.tsx",
@@ -10731,7 +10731,7 @@
    "tag": "button",
    "label": "cv.sec.addAchievement",
    "action": "() => patch({ achievements: [...cv.achievements, emptyAchievement()] })",
-   "status": "missing"
+   "status": "in app"
   },
   {
    "file": "src/pages/NajeCv.tsx",
@@ -10740,7 +10740,7 @@
    "tag": "input",
    "label": "cv.field.title",
    "action": "(e) => setCv((c) => ({ ...c, achievements: c.achievements.map((x) => (x.id === a.id ? { ..",
-   "status": "missing"
+   "status": "in app"
   },
   {
    "file": "src/pages/NajeCv.tsx",
@@ -10749,7 +10749,7 @@
    "tag": "input",
    "label": "cv.field.org",
    "action": "(e) => setCv((c) => ({ ...c, achievements: c.achievements.map((x) => (x.id === a.id ? { ..",
-   "status": "missing"
+   "status": "in app"
   },
   {
    "file": "src/pages/NajeCv.tsx",
@@ -10758,7 +10758,7 @@
    "tag": "input",
    "label": "cv.field.year",
    "action": "(e) => setCv((c) => ({ ...c, achievements: c.achievements.map((x) => (x.id === a.id ? { ..",
-   "status": "missing"
+   "status": "in app"
   },
   {
    "file": "src/pages/NajeCv.tsx",
@@ -10767,7 +10767,7 @@
    "tag": "input",
    "label": "cv.field.detail",
    "action": "(e) => setCv((c) => ({ ...c, achievements: c.achievements.map((x) => (x.id === a.id ? { ..",
-   "status": "missing"
+   "status": "in app"
   },
   {
    "file": "src/pages/NajeCv.tsx",
@@ -10776,7 +10776,7 @@
    "tag": "button",
    "label": "cv.field.delete",
    "action": "() => setCv((c) => ({ ...c, achievements: c.achievements.filter((x) => x.id !== a.id) }))",
-   "status": "missing"
+   "status": "in app"
   },
   {
    "file": "src/pages/NajeCv.tsx",
@@ -10794,7 +10794,7 @@
    "tag": "input",
    "label": "cv.field.title",
    "action": "(e) => setCv((c) => ({ ...c, publications: c.publications.map((x) => (x.id === pub.id ? { ",
-   "status": "missing"
+   "status": "in app"
   },
   {
    "file": "src/pages/NajeCv.tsx",
@@ -10812,7 +10812,7 @@
    "tag": "input",
    "label": "cv.field.year",
    "action": "(e) => setCv((c) => ({ ...c, publications: c.publications.map((x) => (x.id === pub.id ? { ",
-   "status": "missing"
+   "status": "in app"
   },
   {
    "file": "src/pages/NajeCv.tsx",
@@ -10830,7 +10830,7 @@
    "tag": "button",
    "label": "cv.field.delete",
    "action": "() => setCv((c) => ({ ...c, publications: c.publications.filter((x) => x.id !== pub.id) })",
-   "status": "missing"
+   "status": "in app"
   },
   {
    "file": "src/pages/NajeCv.tsx",
@@ -10857,7 +10857,7 @@
    "tag": "textarea",
    "label": "cv.field.content",
    "action": "(e) => setCv((c) => ({ ...c, customSections: c.customSections.map((x) => (x.id === s.id ? ",
-   "status": "missing"
+   "status": "in app"
   },
   {
    "file": "src/pages/NajeCv.tsx",
@@ -10866,7 +10866,7 @@
    "tag": "button",
    "label": "cv.field.delete",
    "action": "() => setCv((c) => ({ ...c, customSections: c.customSections.filter((x) => x.id !== s.id) ",
-   "status": "missing"
+   "status": "in app"
   },
   {
    "file": "src/pages/NajeCv.tsx",
@@ -10893,7 +10893,7 @@
    "tag": "input",
    "label": "cv.field.referencesPh",
    "action": "(e) => patch({ references: e.target.value })",
-   "status": "missing"
+   "status": "in app"
   },
   {
    "file": "src/pages/NajeCv.tsx",
@@ -10902,7 +10902,7 @@
    "tag": "textarea",
    "label": "cv.field.coverPh",
    "action": "(e) => patch({ coverLetter: e.target.value })",
-   "status": "missing"
+   "status": "in app"
   },
   {
    "file": "src/pages/NajeCv.tsx",
@@ -10911,7 +10911,7 @@
    "tag": "button",
    "label": "cv.pack.genCover",
    "action": "() => polish('cover')",
-   "status": "missing"
+   "status": "in app"
   },
   {
    "file": "src/pages/NajeCv.tsx",
@@ -10920,7 +10920,7 @@
    "tag": "textarea",
    "label": "cv.pack.linkedinPh",
    "action": "(e) => patch({ linkedinAbout: e.target.value })",
-   "status": "missing"
+   "status": "in app"
   },
   {
    "file": "src/pages/NajeCv.tsx",
@@ -10929,7 +10929,7 @@
    "tag": "button",
    "label": "cv.pack.genLinkedin",
    "action": "() => polish('linkedin')",
-   "status": "missing"
+   "status": "in app"
   },
   {
    "file": "src/pages/NajeCv.tsx",
@@ -10938,7 +10938,7 @@
    "tag": "textarea",
    "label": "cv.pack.bioPh",
    "action": "(e) => patch({ shortBio: e.target.value })",
-   "status": "missing"
+   "status": "in app"
   },
   {
    "file": "src/pages/NajeCv.tsx",
@@ -10947,7 +10947,7 @@
    "tag": "button",
    "label": "cv.pack.genBio",
    "action": "() => polish('bio')",
-   "status": "missing"
+   "status": "in app"
   },
   {
    "file": "src/pages/NajeCv.tsx",
@@ -10965,7 +10965,7 @@
    "tag": "button",
    "label": "cv.studio.modeAts",
    "action": "() => setCv((p) => applyAtsMode(p, true))",
-   "status": "missing"
+   "status": "in app"
   },
   {
    "file": "src/pages/NajeCv.tsx",
@@ -10974,7 +10974,7 @@
    "tag": "button",
    "label": "cv.studio.modeVisual",
    "action": "() => setCv((p) => applyAtsMode(p, false))",
-   "status": "missing"
+   "status": "in app"
   },
   {
    "file": "src/pages/NajeCv.tsx",
@@ -10992,7 +10992,7 @@
    "tag": "button",
    "label": "{t(`cv.template.$ `)} {t(`cv.template.$ Hint`)}",
    "action": "() => patch({ template: row.id, showPhoto: row.id === 'naje' || row.id === 'jadarat' ? fal",
-   "status": "missing"
+   "status": "in app"
   },
   {
    "file": "src/pages/NajeCv.tsx",
@@ -11019,7 +11019,7 @@
    "tag": "button",
    "label": "cv.pack.genCover",
    "action": "() => polish('cover')",
-   "status": "missing"
+   "status": "in app"
   },
   {
    "file": "src/pages/NajeCv.tsx",
@@ -11028,7 +11028,7 @@
    "tag": "textarea",
    "label": "cv.field.coverCoachPh",
    "action": "(e) => patch({ coverLetter: e.target.value })",
-   "status": "missing"
+   "status": "in app"
   },
   {
    "file": "src/pages/NajeCv.tsx",
@@ -11169,7 +11169,7 @@
    "tag": "img",
    "label": "tools.developer.attachmentAlt",
    "action": "() => window.open(img, '_blank')",
-   "status": "missing"
+   "status": "in app"
   },
   {
    "file": "src/pages/NajeDeveloper.tsx",
@@ -11324,7 +11324,7 @@
    "kind": "tab",
    "tag": "tab",
    "label": "skills",
-   "status": "missing"
+   "status": "in app"
   },
   {
    "file": "src/pages/NajeIdent.tsx",
@@ -11378,7 +11378,7 @@
    "tag": "button",
    "label": "surface.ident.close",
    "action": "() => setError(null)",
-   "status": "missing"
+   "status": "in app"
   },
   {
    "file": "src/pages/NajeIdent.tsx",
@@ -11624,7 +11624,7 @@
    "tag": "button",
    "label": "prompt.hero.new",
    "action": "resetConversation",
-   "status": "missing"
+   "status": "in app"
   },
   {
    "file": "src/pages/NajePrompt.tsx",
@@ -11804,7 +11804,7 @@
    "tag": "img",
    "label": "tools.developer.attachmentAlt",
    "action": "() => window.open(img, '_blank')",
-   "status": "missing"
+   "status": "in app"
   },
   {
    "file": "src/pages/NajeSource.tsx",
@@ -12208,7 +12208,7 @@
    "tag": "button",
    "label": "مشروع جديد",
    "action": "() => setShowNewProjectModal(true)",
-   "status": "missing"
+   "status": "in app"
   },
   {
    "file": "src/pages/Projects.tsx",
@@ -12262,7 +12262,7 @@
    "tag": "button",
    "label": "مشروع جديد",
    "action": "() => setShowNewProjectModal(true)",
-   "status": "missing"
+   "status": "in app"
   },
   {
    "file": "src/pages/Projects.tsx",
@@ -12505,7 +12505,7 @@
    "tag": "button",
    "label": "shell.projects.yesDelete",
    "action": "() => { handleDeleteChat(chatToDelete); setChatToDelete(null); }",
-   "status": "missing"
+   "status": "in app"
   },
   {
    "file": "src/pages/Projects.tsx",
@@ -12767,8 +12767,8 @@
    "name": "AVAILABLE_MODES",
    "count": 6,
    "ids": 6,
-   "ids_in_app": 4,
-   "status": "partial"
+   "ids_in_app": 6,
+   "status": "in app"
   },
   {
    "file": "src/components/creatively/formConfigs.ts",
@@ -12776,8 +12776,8 @@
    "name": "FORM_CONFIGS",
    "count": 12,
    "ids": 201,
-   "ids_in_app": 63,
-   "status": "partial"
+   "ids_in_app": 201,
+   "status": "in app"
   },
   {
    "file": "src/components/creatively/formConfigs.ts",
@@ -12785,8 +12785,8 @@
    "name": "BRAND_KIT_ITEMS",
    "count": 4,
    "ids": 4,
-   "ids_in_app": 2,
-   "status": "partial"
+   "ids_in_app": 4,
+   "status": "in app"
   },
   {
    "file": "src/components/najeAd/CastBoard.tsx",
@@ -13388,8 +13388,8 @@
    "name": "LANG_LEVELS",
    "count": 6,
    "ids": 6,
-   "ids_in_app": 0,
-   "status": "missing"
+   "ids_in_app": 6,
+   "status": "in app"
   },
   {
    "file": "src/lib/cvStudio.ts",
@@ -13433,8 +13433,8 @@
    "name": "TEMPLATES",
    "count": 6,
    "ids": 6,
-   "ids_in_app": 3,
-   "status": "partial"
+   "ids_in_app": 6,
+   "status": "in app"
   },
   {
    "file": "src/lib/cvStudio.ts",
@@ -13442,8 +13442,8 @@
    "name": "MARKETS",
    "count": 4,
    "ids": 4,
-   "ids_in_app": 2,
-   "status": "partial"
+   "ids_in_app": 4,
+   "status": "in app"
   },
   {
    "file": "src/lib/cvStudio.ts",
@@ -13451,8 +13451,8 @@
    "name": "SUMMARY_STYLES",
    "count": 6,
    "ids": 6,
-   "ids_in_app": 3,
-   "status": "partial"
+   "ids_in_app": 6,
+   "status": "in app"
   },
   {
    "file": "src/lib/cvStudio.ts",
@@ -13460,8 +13460,8 @@
    "name": "SUMMARY_LENGTHS",
    "count": 3,
    "ids": 3,
-   "ids_in_app": 2,
-   "status": "partial"
+   "ids_in_app": 3,
+   "status": "in app"
   },
   {
    "file": "src/lib/cvStudio.ts",
@@ -13469,7 +13469,7 @@
    "name": "PHOTO_STYLES",
    "count": 5,
    "ids": 5,
-   "ids_in_app": 4,
+   "ids_in_app": 5,
    "status": "in app"
   },
   {
@@ -13478,7 +13478,7 @@
    "name": "SKILL_LEVELS",
    "count": 4,
    "ids": 4,
-   "ids_in_app": 1,
+   "ids_in_app": 2,
    "status": "partial"
   },
   {
@@ -13496,8 +13496,8 @@
    "name": "CAREER_BREAKS",
    "count": 7,
    "ids": 7,
-   "ids_in_app": 4,
-   "status": "partial"
+   "ids_in_app": 6,
+   "status": "in app"
   },
   {
    "file": "src/lib/cvStudio.ts",
@@ -13514,7 +13514,7 @@
    "name": "ACCENT_PRESETS",
    "count": 5,
    "ids": 5,
-   "ids_in_app": 4,
+   "ids_in_app": 5,
    "status": "in app"
   },
   {
@@ -13604,8 +13604,8 @@
    "name": "FORM_CONFIGS",
    "count": 12,
    "ids": 201,
-   "ids_in_app": 63,
-   "status": "partial"
+   "ids_in_app": 201,
+   "status": "in app"
   },
   {
    "file": "src/lib/formConfigs.ts",
@@ -13613,8 +13613,8 @@
    "name": "BRAND_KIT_ITEMS",
    "count": 4,
    "ids": 4,
-   "ids_in_app": 2,
-   "status": "partial"
+   "ids_in_app": 4,
+   "status": "in app"
   },
   {
    "file": "src/lib/isolatedRunner.ts",
@@ -13730,8 +13730,8 @@
    "name": "HERO_PRESETS",
    "count": 2,
    "ids": 2,
-   "ids_in_app": 1,
-   "status": "partial"
+   "ids_in_app": 2,
+   "status": "in app"
   },
   {
    "file": "src/lib/motionStudio.ts",
@@ -13739,8 +13739,8 @@
    "name": "PLATFORMS",
    "count": 5,
    "ids": 5,
-   "ids_in_app": 3,
-   "status": "partial"
+   "ids_in_app": 5,
+   "status": "in app"
   },
   {
    "file": "src/lib/motionStudio.ts",
@@ -13748,7 +13748,7 @@
    "name": "PROJECT_TYPES",
    "count": 27,
    "ids": 27,
-   "ids_in_app": 14,
+   "ids_in_app": 18,
    "status": "partial"
   },
   {
@@ -13757,8 +13757,8 @@
    "name": "SOUND_OPTIONS",
    "count": 11,
    "ids": 11,
-   "ids_in_app": 8,
-   "status": "partial"
+   "ids_in_app": 9,
+   "status": "in app"
   },
   {
    "file": "src/lib/motionStudio.ts",
@@ -13775,7 +13775,7 @@
    "name": "INDUSTRIES",
    "count": 23,
    "ids": 23,
-   "ids_in_app": 13,
+   "ids_in_app": 17,
    "status": "partial"
   },
   {
@@ -13784,8 +13784,8 @@
    "name": "AUDIENCES",
    "count": 10,
    "ids": 10,
-   "ids_in_app": 6,
-   "status": "partial"
+   "ids_in_app": 10,
+   "status": "in app"
   },
   {
    "file": "src/lib/motionStudio.ts",
@@ -13811,7 +13811,7 @@
    "name": "BRAND_VOICES",
    "count": 9,
    "ids": 9,
-   "ids_in_app": 8,
+   "ids_in_app": 9,
    "status": "in app"
   },
   {
@@ -13838,7 +13838,7 @@
    "name": "CAMERAS",
    "count": 8,
    "ids": 8,
-   "ids_in_app": 3,
+   "ids_in_app": 4,
    "status": "partial"
   },
   {
@@ -13901,7 +13901,7 @@
    "name": "OUTRO_CTAS",
    "count": 9,
    "ids": 9,
-   "ids_in_app": 2,
+   "ids_in_app": 5,
    "status": "partial"
   },
   {
@@ -13919,7 +13919,7 @@
    "name": "COLOR_PALETTES",
    "count": 6,
    "ids": 6,
-   "ids_in_app": 1,
+   "ids_in_app": 2,
    "status": "partial"
   },
   {
@@ -14108,8 +14108,8 @@
    "name": "RESULT_ACTIONS",
    "count": 5,
    "ids": 5,
-   "ids_in_app": 2,
-   "status": "partial"
+   "ids_in_app": 4,
+   "status": "in app"
   },
   {
    "file": "src/lib/najePromptEngine.ts",
@@ -14207,7 +14207,7 @@
    "name": "CAMERA_MOTIONS",
    "count": 10,
    "ids": 10,
-   "ids_in_app": 2,
+   "ids_in_app": 6,
    "status": "partial"
   },
   {
@@ -14225,7 +14225,7 @@
    "name": "MARKETING_GOALS",
    "count": 8,
    "ids": 8,
-   "ids_in_app": 7,
+   "ids_in_app": 8,
    "status": "in app"
   },
   {
@@ -14234,8 +14234,8 @@
    "name": "AUDIO_MODES",
    "count": 5,
    "ids": 5,
-   "ids_in_app": 3,
-   "status": "partial"
+   "ids_in_app": 4,
+   "status": "in app"
   },
   {
    "file": "src/lib/omniAd.ts",
@@ -14243,8 +14243,8 @@
    "name": "PACE_OPTIONS",
    "count": 3,
    "ids": 3,
-   "ids_in_app": 2,
-   "status": "partial"
+   "ids_in_app": 3,
+   "status": "in app"
   },
   {
    "file": "src/lib/omniAd.ts",
@@ -14297,8 +14297,8 @@
    "name": "HOOK_STYLES",
    "count": 4,
    "ids": 4,
-   "ids_in_app": 0,
-   "status": "missing"
+   "ids_in_app": 1,
+   "status": "partial"
   },
   {
    "file": "src/lib/omniAd.ts",
@@ -14558,7 +14558,7 @@
    "name": "UI_FONT_PAIRINGS",
    "count": 8,
    "ids": 8,
-   "ids_in_app": 3,
+   "ids_in_app": 4,
    "status": "partial"
   },
   {
@@ -14666,7 +14666,7 @@
    "name": "BRAND_KIT_ITEMS",
    "count": 10,
    "ids": 61,
-   "ids_in_app": 20,
+   "ids_in_app": 39,
    "status": "partial"
   },
   {
@@ -14774,7 +14774,7 @@
    "file": "src/components/ProjectMemoryManager.tsx",
    "line": 138,
    "endpoint": "/api/projects/",
-   "status": "missing"
+   "status": "in app"
   },
   {
    "file": "src/components/WorkFileButton.tsx",
@@ -14984,13 +14984,13 @@
    "file": "src/pages/CreativelyAI.tsx",
    "line": 956,
    "endpoint": "/api/creatively/gallery",
-   "status": "missing"
+   "status": "in app"
   },
   {
    "file": "src/pages/CreativelyAI.tsx",
    "line": 1063,
    "endpoint": "/api/creatively/designs/rate",
-   "status": "missing"
+   "status": "in app"
   },
   {
    "file": "src/pages/CreativelyAI.tsx",
@@ -15260,28 +15260,28 @@
    "line": 5442,
    "method": "POST",
    "endpoint": "/api/projects/:projectId/memory",
-   "status": "missing"
+   "status": "in app"
   },
   {
    "file": "server.ts",
    "line": 5643,
    "method": "GET",
    "endpoint": "/api/projects/:projectId/memory",
-   "status": "missing"
+   "status": "in app"
   },
   {
    "file": "server.ts",
    "line": 5698,
    "method": "GET",
    "endpoint": "/api/projects/:projectId/memory/:itemId",
-   "status": "missing"
+   "status": "in app"
   },
   {
    "file": "server.ts",
    "line": 5749,
    "method": "DELETE",
    "endpoint": "/api/projects/:projectId/memory/:itemId",
-   "status": "missing"
+   "status": "in app"
   },
   {
    "file": "server.ts",

@@ -25,13 +25,39 @@ def tr(txt):
 # ---- app corpus ----
 APPTXT=''
 for f in glob.glob(APP+'/**/*.kt',recursive=True)+glob.glob(APP+'/res/**/*.xml',recursive=True): APPTXT+=open(f,encoding='utf8').read()+'\n'
+# web i18n keys the app reads at runtime (WebData.t / w(ctx, "key")) count as their Arabic text
+_I18N=json.load(open(APP+'/assets/web/i18n_ar.json',encoding='utf8')) if os.path.exists(APP+'/assets/web/i18n_ar.json') else {}
+for k in set(re.findall(r'"([a-z][\w]*\.[\w.\-]+)"',APPTXT)):
+    if k in _I18N: APPTXT+=_I18N[k]+'\n'
+    else:
+        for kk,v in _I18N.items():
+            if kk.startswith(k) and len(k)>4 and kk.count('.')==k.count('.')+1 and k.endswith('.'): APPTXT+=v+'\n'
+# bundled web data the app actually loads (WebData.load(ctx, "name")) is rendered verbatim
+def _strs(o):
+    if isinstance(o,str): yield o
+    elif isinstance(o,dict):
+        for v in o.values(): yield from _strs(v)
+    elif isinstance(o,list):
+        for v in o: yield from _strs(v)
+for nm in set(re.findall(r'WebData\.load\(\w+,\s*"([\w]+)"\)',APPTXT)):
+    fp=APP+'/assets/web/'+nm+'.json'
+    if os.path.exists(fp): APPTXT+='\n'.join(_strs(json.load(open(fp,encoding='utf8'))))+'\n'
 APPN=re.sub(r'[\u064B-\u0652\u0640\s]','',APPTXT)
 def in_app_label(label):
+    ks=re.findall(r'\b[a-z][A-Za-z]*\.[\w.\-]+',label)
+    if ks and any(('"'+k+'"') in APPTXT for k in ks): return True
+    label=re.sub(r'\b[a-z][A-Za-z]*\.[\w.\-]+',lambda m:_I18N.get(m.group(0),m.group(0)),label)
     l=re.sub(r'[\u064B-\u0652\u0640\s]','',label)
     return len(l)>=2 and l in APPN
 def in_app_ep(ep):
     base=re.sub(r'/:\w+.*','',ep).rstrip('/')
     return base in APPTXT
+# a handler whose data key / web-logic call is used verbatim by the app (e.g. patch({ email }) -> put("email"), applyAtsMode -> CvJs "applyAtsMode")
+_GENERIC={'value','target','prev','current','length','filter','trim','slice','toString','preventDefault','stopPropagation','close','open','true','false','null','undefined'}
+def in_app_action(act):
+    keys=re.findall(r'patch\(\{\s*(\w+)\s*:',act)+re.findall(r'\b(apply\w+|merge\w+|empty\w+|polish|exportPdf|resetDraft)\b',act)
+    keys=[k for k in keys if len(k)>=4 and k not in _GENERIC]
+    return bool(keys) and all(('"'+k+'"') in APPTXT or (k+'(') in APPTXT for k in keys)
 # ---- manual port ledger: tools/ported.json {"file:line": "in app"|"n/a", "file:*": ...} ----
 LEDGER=json.load(open('/workspace/naje-android/tools/ported.json')) if os.path.exists('/workspace/naje-android/tools/ported.json') else {}
 def ledger(rel,line,cur):
@@ -89,7 +115,7 @@ for f in sorted(glob.glob(SRC+'/**/*.tsx',recursive=True)):
         kind={'Click':'button' if tag in('button','Button','IconButton') else 'click','Change':'input','Submit':'form'}.get(m.group(1),'control')
         if tag=='select': kind='select'
         if re.search(r'type=["\']checkbox|role=["\']switch|Toggle|Switch',s[s.rfind('<',0,m.start()):m.start()+200]): kind='toggle'
-        items.append(dict(file=rel,line=ln(m.start()),kind=kind,tag=tag,label=lab,action=act,status='n/a' if admin else ('in app' if in_app_label(lab) else 'missing')))
+        items.append(dict(file=rel,line=ln(m.start()),kind=kind,tag=tag,label=lab,action=act,status='n/a' if admin else ('in app' if in_app_label(lab) or in_app_action(act) else 'missing')))
     for m in OVERLAY.finditer(s):
         if m.group(1) in ('Menu',): pass
         items.append(dict(file=rel,line=ln(m.start()),kind='overlay',tag=m.group(1),label=m.group(1),status='n/a' if admin else ('in app' if m.group(2) in ('Modal','Dialog','Sheet','Drawer','Dropdown','Menu') and re.search(re.sub(r'(Modal|Dialog|Drawer)$','',m.group(1))[:12] or '@@',APPTXT) else 'missing')))

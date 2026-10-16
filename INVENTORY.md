@@ -4,10 +4,10 @@ The inventory is generated mechanically from `naje-qv/src/**/*.tsx|ts` and `serv
 
 | Category | total | in app | partial | missing | n/a | coverage |
 |---|---|---|---|---|---|---|
-| interactive | 1407 | 319 | 0 | 951 | 137 | 25.1% |
-| data_lists | 238 | 41 | 48 | 147 | 2 | 27.5% |
-| client_api_calls | 72 | 25 | 0 | 29 | 18 | 46.3% |
-| server_endpoints | 99 | 27 | 0 | 53 | 19 | 33.8% |
+| interactive | 1407 | 494 | 0 | 776 | 137 | 38.9% |
+| data_lists | 238 | 59 | 32 | 145 | 2 | 31.8% |
+| client_api_calls | 72 | 28 | 0 | 26 | 18 | 51.9% |
+| server_endpoints | 99 | 31 | 0 | 49 | 19 | 38.8% |
 
 ## Interactive elements by file
 
@@ -320,7 +320,7 @@ The inventory is generated mechanically from `naje-qv/src/**/*.tsx|ts` and `serv
 | 1237 | tab | tab | user_chats | `` | n/a |
 | 1317 | tab | tab | user_chats | `` | n/a |
 
-### src/pages/Auth.tsx: 0/14 in app
+### src/pages/Auth.tsx: 1/14 in app
 | line | kind | element | label | action | status |
 |---|---|---|---|---|---|
 | 380 | button | button | العودة لتسجيل الدخول | `() => { setShowForgotPassword(false); setError(''); }` | missing |
@@ -328,7 +328,7 @@ The inventory is generated mechanically from `naje-qv/src/**/*.tsx|ts` and `serv
 | 425 | input | input | name@example.com | `(e) => setEmail(e.target.value)` | missing |
 | 454 | button | button | تسجيل الدخول | `() => { setIsLogin(true); setError(''); }` | missing |
 | 466 | button | button | مستخدم جديد | `() => { setIsLogin(false); setError(''); }` | missing |
-| 490 | button | button | المتابعة باستخدام Google | `handleGoogleSignIn` | missing |
+| 490 | button | button | المتابعة باستخدام Google | `handleGoogleSignIn` | in app |
 | 522 | form | form | الاسم الكامل مثال: أحمد محمد {!isLogin && ( setName(e.target | `handleSubmit` | missing |
 | 532 | input | input | مثال: أحمد محمد | `(e) => setName(e.target.value)` | missing |
 | 547 | input | input | name@example.com | `(e) => setEmail(e.target.value)` | missing |
@@ -347,10 +347,10 @@ The inventory is generated mechanically from `naje-qv/src/**/*.tsx|ts` and `serv
 | 260 | input | input | •••••••• | `(e) => setNewPassword(e.target.value)` | missing |
 | 281 | input | input | •••••••• | `(e) => setConfirmPassword(e.target.value)` | missing |
 
-### src/pages/CreativelyAI.tsx: 7/82 in app
+### src/pages/CreativelyAI.tsx: 16/82 in app
 | line | kind | element | label | action | status |
 |---|---|---|---|---|---|
-| 1401 | button | button | الرئيسية | `() => handleSetScreen('welcome')` | missing |
+| 1401 | button | button | الرئيسية | `() => handleSetScreen('welcome')` | in app |
 | 1421 | button | button | creative.m083 | `() => setGalleryTab('global')` | missing |
 | 1427 | button | button | creative.m082 | `() => setGalleryTab('local')` | missing |
 | 1516 | button | button | creative.backHome | `() => { handleSetScreen('welcome'); }` | missing |
@@ -368,10 +368,10 @@ The inventory is generated mechanically from `naje-qv/src/**/*.tsx|ts` and `serv
 | 1689 | button | button | creative.confirmDelete | `(e) => { e.stopPropagation(); handleDeleteCode(codeObj.code)` | missing |
 | 1697 | button | button | Delete Code | `(e) => { e.stopPropagation(); setCodeToDelete(codeObj.code);` | missing |
 | 1889 | button | button | creative.installPwaSimple | `() => { try { deferredPrompt.prompt(); deferredPrompt.userCh` | missing |
-| 1907 | button | button | الرئيسية | `() => handleSetScreen('welcome')` | missing |
-| 1934 | button | button | creative.logoCardTitle creative.logoCardDesc | `() => setMode('logo')` | missing |
-| 1953 | button | button | creative.identityCardTitle creative.identityCardDesc | `() => setMode('identity')` | missing |
-| 1972 | button | button | creative.videoCardTitle creative.videoCardDesc | `() => setMode('video_ad')` | missing |
+| 1907 | button | button | الرئيسية | `() => handleSetScreen('welcome')` | in app |
+| 1934 | button | button | creative.logoCardTitle creative.logoCardDesc | `() => setMode('logo')` | in app |
+| 1953 | button | button | creative.identityCardTitle creative.identityCardDesc | `() => setMode('identity')` | in app |
+| 1972 | button | button | creative.videoCardTitle creative.videoCardDesc | `() => setMode('video_ad')` | in app |
 | 2118 | button | button | creative.m063 | `() => { const svgContent = <svg xmlns="http://www.w3.org/200` | missing |
 | 2142 | click | img | Generated thumb | `() => window.open(asset.imageUrl, '_blank')` | missing |
 | 2198 | button | button | creative.m057 | `() => setKitGenerationStatus('idle')` | missing |
@@ -405,11 +405,11 @@ The inventory is generated mechanically from `naje-qv/src/**/*.tsx|ts` and `serv
 | 3201 | button | button | creative.modelPoints {t('creative.modelPoints', )} | `() => setSelectedImageModel(m.key)` | missing |
 | 3213 | button | button | creative.innovatingBtn creative.m023 {(isGenerating // (vide | `() => { if (mode === 'brand_kit') { handleGenerateKitSequent` | missing |
 | 3260 | button | button | creative.m020 | `() => handleGenerate(undefined, false, concept.prompt // con` | missing |
-| 3316 | button | button | creative.newBtn | `() => { setVideoOperationName(null); setVideoDownloadUrl(nul` | missing |
+| 3316 | button | button | creative.newBtn | `() => { setVideoOperationName(null); setVideoDownloadUrl(nul` | in app |
 | 3380 | button | button | تحميل (SVG) | `() => { if (!generatedImage) return; const svgContent = <svg` | missing |
 | 3398 | button | button | creative.redesignBtn | `() => { const note = lang === 'ar' ? '\n\n[إعادة التصميم - ع` | missing |
 | 3411 | button | button | creative.cancelEditBtn creative.editDesignBtn | `() => setIsEditing(!isEditing)` | missing |
-| 3419 | button | button | creative.newBtn | `() => { setPrompt(''); setGeneratedImage(null); setGenerated` | missing |
+| 3419 | button | button | creative.newBtn | `() => { setPrompt(''); setGeneratedImage(null); setGenerated` | in app |
 | 3445 | input | textarea | creative.editPlaceholder | `(e) => setEditInput(e.target.value)` | missing |
 | 3448 | button | button | creative.m015 creative.applyEditBtn | `() => { if (!editInput.trim()) return; const tag = lang === ` | missing |
 | 3474 | button | button |  | `() => handleRateDesign(star)` | missing |
@@ -428,12 +428,12 @@ The inventory is generated mechanically from `naje-qv/src/**/*.tsx|ts` and `serv
 | 1615 | option | option | creative_ai_pro | `` | missing |
 | 1616 | option | option | brand_kit | `` | in app |
 | 1617 | option | option | logo_identity | `` | missing |
-| 1421 | tab | tab | global | `` | missing |
+| 1421 | tab | tab | global | `` | in app |
 | 1427 | tab | tab | local | `` | in app |
 | 1557 | tab | tab | users | `` | in app |
-| 1563 | tab | tab | costs | `` | missing |
+| 1563 | tab | tab | costs | `` | in app |
 
-### src/pages/Dashboard.tsx: 10/64 in app
+### src/pages/Dashboard.tsx: 18/64 in app
 | line | kind | element | label | action | status |
 |---|---|---|---|---|---|
 | 186 | click | div | جاري التحميل... {loading ? ( | `() => src && onZoom?.(src)` | missing |
@@ -455,13 +455,13 @@ The inventory is generated mechanically from `naje-qv/src/**/*.tsx|ts` and `serv
 | 872 | click | Link | المفضلة | `() => { setSidebarOpen(false); setUserGalleriesOpen('none');` | in app |
 | 902 | button | button | إلغاء التصفية | `() => setActiveProjectId(null)` | missing |
 | 945 | click | Link | shell.pinnedChat {(() => { const meta = getChatTypeConfig(c. | `() => { setSidebarOpen(false); setUserGalleriesOpen('none');` | missing |
-| 992 | button | button | common.options | `(e) => { e.preventDefault(); e.stopPropagation(); setChatMen` | missing |
+| 992 | button | button | common.options | `(e) => { e.preventDefault(); e.stopPropagation(); setChatMen` | in app |
 | 1014 | click | div |  | `(e) => { e.preventDefault(); e.stopPropagation(); setChatMen` | missing |
 | 1030 | click | motion.div | } className="w-full flex items-center gap-2.5 px-3 py-2 text | `(e) => e.stopPropagation()` | missing |
-| 1036 | toggle | button | shell.unpinChat shell.pinChat | `(e) => { e.preventDefault(); e.stopPropagation(); handleTogg` | missing |
-| 1050 | button | button | shell.renameChat | `(e) => { e.preventDefault(); e.stopPropagation(); setRenameC` | missing |
-| 1066 | button | button | shell.moveChatProject shell.addChatToProject | `(e) => { e.preventDefault(); e.stopPropagation(); setAssignP` | missing |
-| 1088 | button | button | shell.deleteChat | `(e) => { e.preventDefault(); e.stopPropagation(); setDeleteC` | missing |
+| 1036 | toggle | button | shell.unpinChat shell.pinChat | `(e) => { e.preventDefault(); e.stopPropagation(); handleTogg` | in app |
+| 1050 | button | button | shell.renameChat | `(e) => { e.preventDefault(); e.stopPropagation(); setRenameC` | in app |
+| 1066 | button | button | shell.moveChatProject shell.addChatToProject | `(e) => { e.preventDefault(); e.stopPropagation(); setAssignP` | in app |
+| 1088 | button | button | shell.deleteChat | `(e) => { e.preventDefault(); e.stopPropagation(); setDeleteC` | in app |
 | 1116 | click | Link | شراء الرصيد المتجر | `() => { setSidebarOpen(false); setUserGalleriesOpen('none');` | missing |
 | 1135 | click | Link | لوحة الإدارة | `() => setSidebarOpen(false)` | missing |
 | 1144 | click | Link | الإعدادات | `() => { setSidebarOpen(false); setUserGalleriesOpen('none');` | in app |
@@ -488,11 +488,11 @@ The inventory is generated mechanically from `naje-qv/src/**/*.tsx|ts` and `serv
 | 1718 | input | NajeSelect |  | `(val) => setSelectedProjectForNewChat(val)` | missing |
 | 1743 | click | div |  | `() => setRenameChatId(null)` | missing |
 | 1745 | form | motion.form | تعديل اسم المحادثة shell.renameChatDesc setRenameChatTitle(e | `handleRenameChat` | missing |
-| 1759 | input | input | shell.renamePlaceholder | `e => setRenameChatTitle(e.target.value)` | missing |
+| 1759 | input | input | shell.renamePlaceholder | `e => setRenameChatTitle(e.target.value)` | in app |
 | 1766 | button | button | إلغاء | `() => setRenameChatId(null)` | in app |
 | 1791 | click | div |  | `() => setDeleteChatId(null)` | missing |
-| 1810 | button | button | shell.goBackClose | `() => setDeleteChatId(null)` | missing |
-| 1817 | button | button | shell.confirmDeleteSpace | `handleDeleteChat` | missing |
+| 1810 | button | button | shell.goBackClose | `() => setDeleteChatId(null)` | in app |
+| 1817 | button | button | shell.confirmDeleteSpace | `handleDeleteChat` | in app |
 | 1836 | click | div |  | `() => setAssignProjectChat(null)` | missing |
 | 1838 | form | motion.form | shell.moveChatProjectTitle shell.addChatProjectTitle {assign | `handleAssignProject` | missing |
 | 1879 | input | NajeSelect |  | `(val) => setAssignProjectSelectedId(val)` | missing |
@@ -515,7 +515,7 @@ The inventory is generated mechanically from `naje-qv/src/**/*.tsx|ts` and `serv
 |---|---|---|---|---|---|
 | 163 | button | button |  | `() => handleExportFavPDF(fav)` | missing |
 
-### src/pages/NajeAd.tsx: 1/8 in app
+### src/pages/NajeAd.tsx: 2/8 in app
 | line | kind | element | label | action | status |
 |---|---|---|---|---|---|
 | 328 | button | button | إغلاق | `() => setErrorMessage(null)` | in app |
@@ -524,10 +524,10 @@ The inventory is generated mechanically from `naje-qv/src/**/*.tsx|ts` and `serv
 | 464 | input | textarea |  | `(e) => setPrompt(e.target.value)` | missing |
 | 511 | button | button | adui.extendScene adui.secondsSpan {t('adui.secondsSpan', )} | `handleExtend` | missing |
 | 520 | input | input | adui.editPlaceholder | `(e) => setEditText(e.target.value)` | missing |
-| 524 | button | button | adui.apply | `handleEdit` | missing |
+| 524 | button | button | adui.apply | `handleEdit` | in app |
 | 315 | overlay | FeaturePaywallModal | FeaturePaywallModal | `` | missing |
 
-### src/pages/NajeAgent.tsx: 17/59 in app
+### src/pages/NajeAgent.tsx: 21/59 in app
 | line | kind | element | label | action | status |
 |---|---|---|---|---|---|
 | 1398 | input | input |  | `(e) => handleFileUpload(e, false)` | missing |
@@ -551,7 +551,7 @@ The inventory is generated mechanically from `naje-qv/src/**/*.tsx|ts` and `serv
 | 1892 | button | button |  | `() => setResultsFilter(f.id as any)` | missing |
 | 1917 | button | button | tools.agent.startInChat | `() => setTab('chat')` | missing |
 | 1929 | click | div |  | `async () => { const cached = await getArtifactPayload(art.id` | missing |
-| 1955 | button | button | tools.agent.pin | `async (e) => { e.stopPropagation(); if (!activeMission) retu` | missing |
+| 1955 | button | button | tools.agent.pin | `async (e) => { e.stopPropagation(); if (!activeMission) retu` | in app |
 | 2058 | button | button | tools.agent.downloadZip | `(e) => { e.stopPropagation(); handleDownloadZip(art); }` | missing |
 | 2101 | button | button | tools.agent.uploadDoc | `() => fileInputRef.current?.click()` | missing |
 | 2110 | button | button | tools.agent.uploadLogo | `() => imageInputRef.current?.click()` | missing |
@@ -579,137 +579,137 @@ The inventory is generated mechanically from `naje-qv/src/**/*.tsx|ts` and `serv
 | 2735 | button | button | حذف | `async () => { if (!user?.uid) return; const remaining = (use` | in app |
 | 2761 | button | button | إغلاق | `() => setShowMemoryModal(false)` | in app |
 | 1388 | overlay | FeaturePaywallModal | FeaturePaywallModal | `` | missing |
-| 1181 | tab | tab | results | `` | missing |
+| 1181 | tab | tab | results | `` | in app |
 | 1462 | tab | tab | chat | `` | in app |
-| 1476 | tab | tab | results | `` | missing |
+| 1476 | tab | tab | results | `` | in app |
 | 1495 | tab | tab | sources | `` | in app |
-| 1709 | tab | tab | results | `` | missing |
+| 1709 | tab | tab | results | `` | in app |
 | 1917 | tab | tab | chat | `` | in app |
 | 1933 | tab | tab | preview | `` | in app |
 | 2306 | tab | tab | chat | `` | in app |
 | 2359 | tab | tab | preview | `` | in app |
 | 2365 | tab | tab | code | `` | in app |
 
-### src/pages/NajeCv.tsx: 4/115 in app
+### src/pages/NajeCv.tsx: 75/115 in app
 | line | kind | element | label | action | status |
 |---|---|---|---|---|---|
-| 537 | button | button | cv.studio.undo | `undoCv` | missing |
-| 541 | button | button | cv.studio.redo | `redoCv` | missing |
-| 547 | button | button | cv.studio.modeAts | `() => setCv((p) => applyAtsMode(p, true))` | missing |
-| 554 | button | button | cv.studio.modeVisual | `() => setCv((p) => applyAtsMode(p, false))` | missing |
-| 559 | button | button | cv.studio.talk | `() => setInterviewOpen(true)` | missing |
-| 562 | button | button | cv.studio.import | `() => setImportOpen(true)` | missing |
-| 565 | button | button | cv.studio.pdf | `() => doExport('pdf')` | missing |
-| 569 | button | button | cv.studio.word | `() => doExport('docx')` | missing |
+| 537 | button | button | cv.studio.undo | `undoCv` | in app |
+| 541 | button | button | cv.studio.redo | `redoCv` | in app |
+| 547 | button | button | cv.studio.modeAts | `() => setCv((p) => applyAtsMode(p, true))` | in app |
+| 554 | button | button | cv.studio.modeVisual | `() => setCv((p) => applyAtsMode(p, false))` | in app |
+| 559 | button | button | cv.studio.talk | `() => setInterviewOpen(true)` | in app |
+| 562 | button | button | cv.studio.import | `() => setImportOpen(true)` | in app |
+| 565 | button | button | cv.studio.pdf | `() => doExport('pdf')` | in app |
+| 569 | button | button | cv.studio.word | `() => doExport('docx')` | in app |
 | 581 | button | button | {t(`cv.tick.$ `)} | `() => jumpAnchor( tick.id === 'name' // tick.id === 'title' ` | missing |
 | 621 | button | button | cv.studio.useMine | `resetDraft` | missing |
 | 638 | button | button |  | `() => setTab(id)` | missing |
 | 658 | button | button |  | `() => setTab(id)` | missing |
 | 675 | toggle | User |  | `() => jumpAnchor('cv-sec-identity')` | missing |
 | 684 | input | PhotoBooth |  | `(photo, photoEnhanced) => patch({ photo, photoEnhanced, show` | missing |
-| 689 | input | input | cv.field.namePh | `(e) => patch({ fullName: e.target.value })` | missing |
-| 692 | input | input | cv.field.headlinePh | `(e) => patch({ headline: e.target.value })` | missing |
-| 695 | button | button | cv.field.improveHeadline | `() => polish('headline')` | missing |
-| 705 | button | button | {t(`cv.style.$ `)} | `() => patch({ summaryStyle: s.id })` | missing |
+| 689 | input | input | cv.field.namePh | `(e) => patch({ fullName: e.target.value })` | in app |
+| 692 | input | input | cv.field.headlinePh | `(e) => patch({ headline: e.target.value })` | in app |
+| 695 | button | button | cv.field.improveHeadline | `() => polish('headline')` | in app |
+| 705 | button | button | {t(`cv.style.$ `)} | `() => patch({ summaryStyle: s.id })` | in app |
 | 719 | button | button | {t(`cv.length.$ `)} | `() => patch({ summaryLength: s.id })` | missing |
-| 732 | input | textarea | cv.field.summaryPh | `(e) => patch({ summary: e.target.value })` | missing |
-| 736 | button | button | cv.field.polishSummary | `() => polish('summary')` | missing |
+| 732 | input | textarea | cv.field.summaryPh | `(e) => patch({ summary: e.target.value })` | in app |
+| 736 | button | button | cv.field.polishSummary | `() => polish('summary')` | in app |
 | 749 | toggle | User |  | `() => jumpAnchor('cv-sec-contact')` | missing |
-| 753 | input | input | name@email.com | `(e) => patch({ email: e.target.value })` | missing |
-| 756 | input | input | +970... | `(e) => patch({ phone: e.target.value })` | missing |
-| 759 | input | input |  | `(e) => patch({ city: e.target.value })` | missing |
+| 753 | input | input | name@email.com | `(e) => patch({ email: e.target.value })` | in app |
+| 756 | input | input | +970... | `(e) => patch({ phone: e.target.value })` | in app |
+| 759 | input | input |  | `(e) => patch({ city: e.target.value })` | in app |
 | 762 | input | input |  | `(e) => patch({ country: e.target.value })` | missing |
-| 765 | input | input |  | `(e) => patch({ linkedin: e.target.value })` | missing |
-| 768 | input | input |  | `(e) => patch({ portfolio: e.target.value })` | missing |
+| 765 | input | input |  | `(e) => patch({ linkedin: e.target.value })` | in app |
+| 768 | input | input |  | `(e) => patch({ portfolio: e.target.value })` | in app |
 | 771 | input | input |  | `(e) => patch({ github: e.target.value })` | missing |
-| 774 | input | input |  | `(e) => patch({ targetRole: e.target.value })` | missing |
+| 774 | input | input |  | `(e) => patch({ targetRole: e.target.value })` | in app |
 | 785 | toggle | Target |  | `() => jumpAnchor('cv-sec-market')` | missing |
-| 792 | button | button | {t(`cv.market.$ `)} | `() => setCv((p) => applyMarketDefaults(p, m.id))` | missing |
-| 805 | button | button | {t(`cv.persona.$ `)} | `() => setCv((c) => applyPersonaDefaults(c, p.id))` | missing |
-| 817 | button | button |  | `() => patch({ lang: l })` | missing |
+| 792 | button | button | {t(`cv.market.$ `)} | `() => setCv((p) => applyMarketDefaults(p, m.id))` | in app |
+| 805 | button | button | {t(`cv.persona.$ `)} | `() => setCv((c) => applyPersonaDefaults(c, p.id))` | in app |
+| 817 | button | button |  | `() => patch({ lang: l })` | in app |
 | 833 | toggle | User |  | `() => jumpAnchor('cv-sec-market')` | missing |
-| 835 | button | button | cv.sec.hidePersonal cv.sec.showPersonal | `() => patch({ showPersonal: !cv.showPersonal })` | missing |
+| 835 | button | button | cv.sec.hidePersonal cv.sec.showPersonal | `() => patch({ showPersonal: !cv.showPersonal })` | in app |
 | 842 | input | input | 28 | `(e) => patch({ age: e.target.value })` | in app |
 | 845 | input | input | 1998-04-12 | `(e) => patch({ dob: e.target.value })` | missing |
 | 848 | select | select | {GENDER_OPTS.map((o) => ( {t(o.id ? `cv.gender.$ ` : 'cv.gen | `(e) => patch({ gender: e.target.value })` | missing |
 | 857 | select | select | {MARITAL_OPTS.map((o) => ( {t(o.id ? `cv.marital.$ ` : 'cv.m | `(e) => patch({ marital: e.target.value })` | missing |
-| 866 | input | input |  | `(e) => patch({ nationality: e.target.value })` | missing |
-| 869 | input | input | cv.field.visaPh | `(e) => patch({ visa: e.target.value })` | missing |
-| 872 | input | input | cv.field.noticePh | `(e) => patch({ notice: e.target.value })` | missing |
-| 875 | input | input |  | `(e) => patch({ license: e.target.value })` | missing |
+| 866 | input | input |  | `(e) => patch({ nationality: e.target.value })` | in app |
+| 869 | input | input | cv.field.visaPh | `(e) => patch({ visa: e.target.value })` | in app |
+| 872 | input | input | cv.field.noticePh | `(e) => patch({ notice: e.target.value })` | in app |
+| 875 | input | input |  | `(e) => patch({ license: e.target.value })` | in app |
 | 878 | input | input | cv.field.availabilityPh | `(e) => patch({ availability: e.target.value })` | missing |
 | 890 | toggle | Briefcase |  | `() => jumpAnchor('cv-sec-experience')` | missing |
-| 892 | button | button | cv.sec.addExp | `() => patch({ experiences: [...cv.experiences, emptyExperien` | missing |
+| 892 | button | button | cv.sec.addExp | `() => patch({ experiences: [...cv.experiences, emptyExperien` | in app |
 | 904 | input | ExperienceEditor |  | `(next) => setCv((p) => ({ ...p, experiences: p.experiences.m` | missing |
 | 921 | toggle | GraduationCap |  | `() => jumpAnchor('cv-sec-education')` | missing |
-| 923 | button | button | cv.sec.addEdu | `() => patch({ education: [...cv.education, emptyEducation()]` | missing |
+| 923 | button | button | cv.sec.addEdu | `() => patch({ education: [...cv.education, emptyEducation()]` | in app |
 | 933 | input | EducationEditor |  | `(next) => setCv((p) => ({ ...p, education: p.education.map((` | missing |
 | 946 | toggle | Sparkles |  | `() => jumpAnchor('cv-sec-skills')` | missing |
 | 951 | input | CvSkillsStudio |  | `({ skills, skillsList }) => patch({ skills, skillsList })` | missing |
 | 961 | toggle | Languages |  | `() => jumpAnchor('cv-sec-languages')` | missing |
-| 963 | button | button | cv.sec.addLang | `() => patch({ languages: [...cv.languages, emptyLanguage()] ` | missing |
-| 971 | input | input | cv.field.langPh | `(e) => setCv((p) => ({ ...p, languages: p.languages.map((x) ` | missing |
-| 972 | select | select | {LANG_LEVELS.map((o) => ( {t(`cv.cefr.$ `)} ))} | `(e) => setCv((p) => ({ ...p, languages: p.languages.map((x) ` | missing |
+| 963 | button | button | cv.sec.addLang | `() => patch({ languages: [...cv.languages, emptyLanguage()] ` | in app |
+| 971 | input | input | cv.field.langPh | `(e) => setCv((p) => ({ ...p, languages: p.languages.map((x) ` | in app |
+| 972 | select | select | {LANG_LEVELS.map((o) => ( {t(`cv.cefr.$ `)} ))} | `(e) => setCv((p) => ({ ...p, languages: p.languages.map((x) ` | in app |
 | 990 | toggle | Briefcase |  | `() => jumpAnchor('cv-sec-projects')` | missing |
-| 992 | button | button | cv.sec.addProject | `() => patch({ projects: [...cv.projects, emptyProject()] })` | missing |
-| 1000 | input | input | cv.field.projectName | `(e) => setCv((c) => ({ ...c, projects: c.projects.map((x) =>` | missing |
-| 1001 | input | input | cv.field.role | `(e) => setCv((c) => ({ ...c, projects: c.projects.map((x) =>` | missing |
-| 1002 | input | input | cv.field.year | `(e) => setCv((c) => ({ ...c, projects: c.projects.map((x) =>` | missing |
-| 1003 | input | input | cv.field.link | `(e) => setCv((c) => ({ ...c, projects: c.projects.map((x) =>` | missing |
+| 992 | button | button | cv.sec.addProject | `() => patch({ projects: [...cv.projects, emptyProject()] })` | in app |
+| 1000 | input | input | cv.field.projectName | `(e) => setCv((c) => ({ ...c, projects: c.projects.map((x) =>` | in app |
+| 1001 | input | input | cv.field.role | `(e) => setCv((c) => ({ ...c, projects: c.projects.map((x) =>` | in app |
+| 1002 | input | input | cv.field.year | `(e) => setCv((c) => ({ ...c, projects: c.projects.map((x) =>` | in app |
+| 1003 | input | input | cv.field.link | `(e) => setCv((c) => ({ ...c, projects: c.projects.map((x) =>` | in app |
 | 1004 | input | input | cv.field.did | `(e) => setCv((c) => ({ ...c, projects: c.projects.map((x) =>` | missing |
-| 1005 | button | button | cv.field.delete | `() => setCv((c) => ({ ...c, projects: c.projects.filter((x) ` | missing |
+| 1005 | button | button | cv.field.delete | `() => setCv((c) => ({ ...c, projects: c.projects.filter((x) ` | in app |
 | 1015 | button | button | cv.sec.extra | `() => { setExtraOpen((v) => !v); setActiveSection('cv-sec-ex` | missing |
-| 1035 | button | button | cv.sec.addCourse | `() => patch({ courses: [...cv.courses, emptyCourse()] })` | missing |
+| 1035 | button | button | cv.sec.addCourse | `() => patch({ courses: [...cv.courses, emptyCourse()] })` | in app |
 | 1049 | input | CourseEditor |  | `(next) => setCv((p) => ({ ...p, courses: p.courses.map((x) =` | missing |
-| 1061 | button | button | cv.sec.addCert | `() => patch({ certificates: [...cv.certificates, emptyCertif` | missing |
-| 1069 | input | input | cv.field.certName | `(e) => setCv((p) => ({ ...p, certificates: p.certificates.ma` | missing |
-| 1070 | input | input | cv.field.issuer | `(e) => setCv((p) => ({ ...p, certificates: p.certificates.ma` | missing |
-| 1071 | input | input | cv.field.year | `(e) => setCv((p) => ({ ...p, certificates: p.certificates.ma` | missing |
-| 1072 | input | input | cv.field.certId | `(e) => setCv((p) => ({ ...p, certificates: p.certificates.ma` | missing |
-| 1073 | input | input | cv.field.expires | `(e) => setCv((p) => ({ ...p, certificates: p.certificates.ma` | missing |
-| 1074 | input | input | cv.field.status | `(e) => setCv((p) => ({ ...p, certificates: p.certificates.ma` | missing |
+| 1061 | button | button | cv.sec.addCert | `() => patch({ certificates: [...cv.certificates, emptyCertif` | in app |
+| 1069 | input | input | cv.field.certName | `(e) => setCv((p) => ({ ...p, certificates: p.certificates.ma` | in app |
+| 1070 | input | input | cv.field.issuer | `(e) => setCv((p) => ({ ...p, certificates: p.certificates.ma` | in app |
+| 1071 | input | input | cv.field.year | `(e) => setCv((p) => ({ ...p, certificates: p.certificates.ma` | in app |
+| 1072 | input | input | cv.field.certId | `(e) => setCv((p) => ({ ...p, certificates: p.certificates.ma` | in app |
+| 1073 | input | input | cv.field.expires | `(e) => setCv((p) => ({ ...p, certificates: p.certificates.ma` | in app |
+| 1074 | input | input | cv.field.status | `(e) => setCv((p) => ({ ...p, certificates: p.certificates.ma` | in app |
 | 1075 | input | input | cv.field.verifyUrl | `(e) => setCv((p) => ({ ...p, certificates: p.certificates.ma` | missing |
-| 1076 | button | button | cv.field.delete | `() => setCv((p) => ({ ...p, certificates: p.certificates.fil` | missing |
-| 1088 | button | button | cv.sec.addAchievement | `() => patch({ achievements: [...cv.achievements, emptyAchiev` | missing |
-| 1095 | input | input | cv.field.title | `(e) => setCv((c) => ({ ...c, achievements: c.achievements.ma` | missing |
-| 1096 | input | input | cv.field.org | `(e) => setCv((c) => ({ ...c, achievements: c.achievements.ma` | missing |
-| 1097 | input | input | cv.field.year | `(e) => setCv((c) => ({ ...c, achievements: c.achievements.ma` | missing |
-| 1098 | input | input | cv.field.detail | `(e) => setCv((c) => ({ ...c, achievements: c.achievements.ma` | missing |
-| 1099 | button | button | cv.field.delete | `() => setCv((c) => ({ ...c, achievements: c.achievements.fil` | missing |
+| 1076 | button | button | cv.field.delete | `() => setCv((p) => ({ ...p, certificates: p.certificates.fil` | in app |
+| 1088 | button | button | cv.sec.addAchievement | `() => patch({ achievements: [...cv.achievements, emptyAchiev` | in app |
+| 1095 | input | input | cv.field.title | `(e) => setCv((c) => ({ ...c, achievements: c.achievements.ma` | in app |
+| 1096 | input | input | cv.field.org | `(e) => setCv((c) => ({ ...c, achievements: c.achievements.ma` | in app |
+| 1097 | input | input | cv.field.year | `(e) => setCv((c) => ({ ...c, achievements: c.achievements.ma` | in app |
+| 1098 | input | input | cv.field.detail | `(e) => setCv((c) => ({ ...c, achievements: c.achievements.ma` | in app |
+| 1099 | button | button | cv.field.delete | `() => setCv((c) => ({ ...c, achievements: c.achievements.fil` | in app |
 | 1110 | button | button | cv.sec.addPublication | `() => patch({ publications: [...cv.publications, emptyPublic` | missing |
-| 1117 | input | input | cv.field.title | `(e) => setCv((c) => ({ ...c, publications: c.publications.ma` | missing |
+| 1117 | input | input | cv.field.title | `(e) => setCv((c) => ({ ...c, publications: c.publications.ma` | in app |
 | 1118 | input | input | cv.field.venue | `(e) => setCv((c) => ({ ...c, publications: c.publications.ma` | missing |
-| 1119 | input | input | cv.field.year | `(e) => setCv((c) => ({ ...c, publications: c.publications.ma` | missing |
+| 1119 | input | input | cv.field.year | `(e) => setCv((c) => ({ ...c, publications: c.publications.ma` | in app |
 | 1120 | input | input | DOI | `(e) => setCv((c) => ({ ...c, publications: c.publications.ma` | missing |
-| 1121 | button | button | cv.field.delete | `() => setCv((c) => ({ ...c, publications: c.publications.fil` | missing |
+| 1121 | button | button | cv.field.delete | `() => setCv((c) => ({ ...c, publications: c.publications.fil` | in app |
 | 1132 | button | button | cv.sec.addSection | `() => patch({ customSections: [...cv.customSections, emptyCu` | missing |
 | 1139 | input | input | cv.field.sectionTitle | `(e) => setCv((c) => ({ ...c, customSections: c.customSection` | missing |
-| 1140 | input | textarea | cv.field.content | `(e) => setCv((c) => ({ ...c, customSections: c.customSection` | missing |
-| 1141 | button | button | cv.field.delete | `() => setCv((c) => ({ ...c, customSections: c.customSections` | missing |
+| 1140 | input | textarea | cv.field.content | `(e) => setCv((c) => ({ ...c, customSections: c.customSection` | in app |
+| 1141 | button | button | cv.field.delete | `() => setCv((c) => ({ ...c, customSections: c.customSections` | in app |
 | 1151 | input | input |  | `(e) => patch({ military: e.target.value })` | missing |
 | 1154 | input | textarea |  | `(e) => patch({ volunteer: e.target.value })` | missing |
-| 1157 | input | input | cv.field.referencesPh | `(e) => patch({ references: e.target.value })` | missing |
-| 1170 | input | textarea | cv.field.coverPh | `(e) => patch({ coverLetter: e.target.value })` | missing |
-| 1172 | button | button | cv.pack.genCover | `() => polish('cover')` | missing |
-| 1177 | input | textarea | cv.pack.linkedinPh | `(e) => patch({ linkedinAbout: e.target.value })` | missing |
-| 1179 | button | button | cv.pack.genLinkedin | `() => polish('linkedin')` | missing |
-| 1184 | input | textarea | cv.pack.bioPh | `(e) => patch({ shortBio: e.target.value })` | missing |
-| 1186 | button | button | cv.pack.genBio | `() => polish('bio')` | missing |
+| 1157 | input | input | cv.field.referencesPh | `(e) => patch({ references: e.target.value })` | in app |
+| 1170 | input | textarea | cv.field.coverPh | `(e) => patch({ coverLetter: e.target.value })` | in app |
+| 1172 | button | button | cv.pack.genCover | `() => polish('cover')` | in app |
+| 1177 | input | textarea | cv.pack.linkedinPh | `(e) => patch({ linkedinAbout: e.target.value })` | in app |
+| 1179 | button | button | cv.pack.genLinkedin | `() => polish('linkedin')` | in app |
+| 1184 | input | textarea | cv.pack.bioPh | `(e) => patch({ shortBio: e.target.value })` | in app |
+| 1186 | button | button | cv.pack.genBio | `() => polish('bio')` | in app |
 | 1203 | toggle | Sparkles |  | `() => jumpAnchor('cv-sec-template')` | missing |
-| 1206 | button | button | cv.studio.modeAts | `() => setCv((p) => applyAtsMode(p, true))` | missing |
-| 1209 | button | button | cv.studio.modeVisual | `() => setCv((p) => applyAtsMode(p, false))` | missing |
+| 1206 | button | button | cv.studio.modeAts | `() => setCv((p) => applyAtsMode(p, true))` | in app |
+| 1209 | button | button | cv.studio.modeVisual | `() => setCv((p) => applyAtsMode(p, false))` | in app |
 | 1219 | input | input | cv.field.templateSearch | `(e) => setTemplateQuery(e.target.value)` | missing |
-| 1229 | button | button | {t(`cv.template.$ `)} {t(`cv.template.$ Hint`)} | `() => patch({ template: row.id, showPhoto: row.id === 'naje'` | missing |
+| 1229 | button | button | {t(`cv.template.$ `)} {t(`cv.template.$ Hint`)} | `() => patch({ template: row.id, showPhoto: row.id === 'naje'` | in app |
 | 1251 | button | button | {t(`cv.accent.$ `)} | `() => patch({ accentColor: a.hex })` | missing |
 | 1265 | button | button | cv.studio.newStart | `resetDraft` | missing |
-| 1301 | button | button | cv.pack.genCover | `() => polish('cover')` | missing |
-| 1306 | input | textarea | cv.field.coverCoachPh | `(e) => patch({ coverLetter: e.target.value })` | missing |
+| 1301 | button | button | cv.pack.genCover | `() => polish('cover')` | in app |
+| 1306 | input | textarea | cv.field.coverCoachPh | `(e) => patch({ coverLetter: e.target.value })` | in app |
 | 1312 | toggle | CvScanOverlay |  | `() => setScanMode((s) => !s)` | missing |
 | 420 | tab | tab | build | `` | in app |
 | 479 | tab | tab | build | `` | in app |
 | 1281 | tab | tab | preview | `` | in app |
 
-### src/pages/NajeDeveloper.tsx: 8/30 in app
+### src/pages/NajeDeveloper.tsx: 10/30 in app
 | line | kind | element | label | action | status |
 |---|---|---|---|---|---|
 | 599 | button | button | الكود | `() => setTab('code')` | in app |
@@ -723,7 +723,7 @@ The inventory is generated mechanically from `naje-qv/src/**/*.tsx|ts` and `serv
 | 761 | button | button | tools.developer.chooseZip | `() => fileRef.current?.click()` | missing |
 | 785 | button | button | tools.developer.auditFull | `() => send(t('tools.developer.auditPrompt'), 'audit')` | missing |
 | 792 | button | button | tools.developer.briefFull | `() => send(t('tools.developer.briefPrompt'), 'brief')` | missing |
-| 815 | click | img | tools.developer.attachmentAlt | `() => window.open(img, '_blank')` | missing |
+| 815 | click | img | tools.developer.attachmentAlt | `() => window.open(img, '_blank')` | in app |
 | 847 | button | button | tools.developer.auditShort | `() => send(t('tools.developer.auditShortPrompt'), 'audit')` | missing |
 | 854 | button | button | tools.developer.briefShort | `() => send(t('tools.developer.briefShortPrompt'), 'brief')` | missing |
 | 876 | button | button | tools.developer.removeImage | `() => handleRemoveImage(idx)` | missing |
@@ -741,9 +741,9 @@ The inventory is generated mechanically from `naje-qv/src/**/*.tsx|ts` and `serv
 | 460 | tab | tab | code | `` | in app |
 | 599 | tab | tab | code | `` | in app |
 | 612 | tab | tab | chat | `` | in app |
-| 625 | tab | tab | skills | `` | missing |
+| 625 | tab | tab | skills | `` | in app |
 
-### src/pages/NajeIdent.tsx: 5/32 in app
+### src/pages/NajeIdent.tsx: 6/32 in app
 | line | kind | element | label | action | status |
 |---|---|---|---|---|---|
 | 347 | button | button | surface.ident.backHome | `() => setStudioEntered(false)` | missing |
@@ -751,7 +751,7 @@ The inventory is generated mechanically from `naje-qv/src/**/*.tsx|ts` and `serv
 | 394 | click | Chip | surface.ident.intro surface.ident.ready {results.intro?.vide | `() => patch({ activePiece: 'intro' })` | missing |
 | 402 | click | Chip | surface.ident.outro surface.ident.ready {results.outro?.vide | `() => patch({ activePiece: 'outro' })` | missing |
 | 431 | button | button | surface.ident.retry | `() => { setError(null); void generate(); }` | missing |
-| 441 | button | button | surface.ident.close | `() => setError(null)` | missing |
+| 441 | button | button | surface.ident.close | `() => setError(null)` | in app |
 | 490 | button | button | surface.ident.newProject | `resetProject` | missing |
 | 504 | button | button | surface.ident.stepBrand | `() => setMobileTab('brand')` | missing |
 | 517 | button | button | surface.ident.stepStyle | `() => setMobileTab('style')` | missing |
@@ -779,11 +779,11 @@ The inventory is generated mechanically from `naje-qv/src/**/*.tsx|ts` and `serv
 | 530 | tab | tab | format | `` | in app |
 | 543 | tab | tab | plan | `` | in app |
 
-### src/pages/NajePrompt.tsx: 0/8 in app
+### src/pages/NajePrompt.tsx: 1/8 in app
 | line | kind | element | label | action | status |
 |---|---|---|---|---|---|
 | 867 | button | button | prompt.hero.settingsAria | `() => setShowSettings((v) => !v)` | missing |
-| 882 | button | button | prompt.hero.new | `resetConversation` | missing |
+| 882 | button | button | prompt.hero.new | `resetConversation` | in app |
 | 899 | button | button |  | `() => setModelChoice(opt.id)` | missing |
 | 917 | button | button |  | `() => setMode(opt.id)` | missing |
 | 935 | input | SettingsStrip |  | `patchSettings` | missing |
@@ -791,7 +791,7 @@ The inventory is generated mechanically from `naje-qv/src/**/*.tsx|ts` and `serv
 | 986 | form | ClarificationCard |  | `(answer) => void runTurn(answer, 'clarify')` | missing |
 | 1063 | input | PromptComposer |  | `setDraft` | missing |
 
-### src/pages/NajeSource.tsx: 8/28 in app
+### src/pages/NajeSource.tsx: 9/28 in app
 | line | kind | element | label | action | status |
 |---|---|---|---|---|---|
 | 511 | button | button | المصادر | `() => setTab('sources')` | in app |
@@ -807,7 +807,7 @@ The inventory is generated mechanically from `naje-qv/src/**/*.tsx|ts` and `serv
 | 661 | button | button | tools.source.goChat | `() => setTab('chat')` | missing |
 | 695 | button | button | tools.agent.deleteSource | `() => removeItem(it.id)` | missing |
 | 721 | button | button | tools.source.addFirst | `() => setTab('sources')` | missing |
-| 743 | click | img | tools.developer.attachmentAlt | `() => window.open(img, '_blank')` | missing |
+| 743 | click | img | tools.developer.attachmentAlt | `() => window.open(img, '_blank')` | in app |
 | 794 | button | button |  | `() => setAllowWeb(v => !v)` | missing |
 | 816 | button | button | tools.developer.removeImage | `() => handleRemoveImage(idx)` | missing |
 | 837 | input | input |  | `handleImageSelect` | missing |
@@ -858,16 +858,16 @@ The inventory is generated mechanically from `naje-qv/src/**/*.tsx|ts` and `serv
 | 434 | tab | tab | settings | `` | in app |
 | 441 | tab | tab | about | `` | in app |
 
-### src/pages/Projects.tsx: 5/37 in app
+### src/pages/Projects.tsx: 8/37 in app
 | line | kind | element | label | action | status |
 |---|---|---|---|---|---|
-| 492 | button | button | مشروع جديد | `() => setShowNewProjectModal(true)` | missing |
+| 492 | button | button | مشروع جديد | `() => setShowNewProjectModal(true)` | in app |
 | 525 | button | button |  | `() => handleDirectCreateChat(item.type as any)` | missing |
 | 571 | click | Link | shell.projects.adEngine shell.projects.adEngineDesc | `(e) => handleStudioClick('/naje-ad', e)` | missing |
 | 599 | click | Link | shell.projects.motionStudio shell.projects.motionDesc | `(e) => handleStudioClick('/naje-ident', e)` | missing |
 | 627 | click | Link | shell.projects.cvTitle shell.projects.cvDesc | `(e) => handleStudioClick('/naje-cv', e)` | missing |
 | 655 | click | Link | shell.projects.creativeTitle shell.projects.creativeDesc | `(e) => handleStudioClick('/creative-studio', e)` | missing |
-| 712 | button | button | مشروع جديد | `() => setShowNewProjectModal(true)` | missing |
+| 712 | button | button | مشروع جديد | `() => setShowNewProjectModal(true)` | in app |
 | 729 | button | button | إنشاء مشروعك الأول | `() => setShowNewProjectModal(true)` | missing |
 | 748 | click | div |  | `() => setConfirmProject(proj)` | missing |
 | 778 | button | button | shell.projects.deleteProject | `(e) => { e.stopPropagation(); setProjectToDelete(proj.id); }` | missing |
@@ -894,7 +894,7 @@ The inventory is generated mechanically from `naje-qv/src/**/*.tsx|ts` and `serv
 | 1230 | button | button | حذف | `() => { handleDeleteProject(projectToDelete); setProjectToDe` | in app |
 | 1248 | click | div |  | `() => setChatToDelete(null)` | missing |
 | 1268 | button | button | إلغاء | `() => setChatToDelete(null)` | in app |
-| 1274 | button | button | shell.projects.yesDelete | `() => { handleDeleteChat(chatToDelete); setChatToDelete(null` | missing |
+| 1274 | button | button | shell.projects.yesDelete | `() => { handleDeleteChat(chatToDelete); setChatToDelete(null` | in app |
 | 1292 | click | div |  | `() => setConfirmProject(null)` | missing |
 | 1311 | button | button | إلغاء | `() => setConfirmProject(null)` | in app |
 | 1317 | button | button | shell.projects.yesSwitch | `() => { setActiveProjectId(confirmProject.id); setConfirmPro` | missing |
@@ -1306,19 +1306,19 @@ The inventory is generated mechanically from `naje-qv/src/**/*.tsx|ts` and `serv
 | 237 | button | button | creative.m134 creative.m133 {isSimulating ? ( ) : ( )} | `startSimulation` | missing |
 | 448 | button | button | creative.m120 creative.m119 | `() => setSimNightView(!simNightView)` | missing |
 
-### src/components/creatively/ChatDesigner.tsx: 8/46 in app
+### src/components/creatively/ChatDesigner.tsx: 12/46 in app
 | line | kind | element | label | action | status |
 |---|---|---|---|---|---|
 | 219 | click | div | creative.m019 | `(e) => e.stopPropagation()` | missing |
 | 250 | click | div | creative.m209 | `(e) => e.stopPropagation()` | missing |
-| 805 | button | button | الرئيسية | `onGoHome` | missing |
+| 805 | button | button | الرئيسية | `onGoHome` | in app |
 | 830 | input | input | creative.m200 | `(e) => { const val = e.target.value.toUpperCase(); setActiva` | missing |
 | 885 | click | motion.div |  | `() => setIsSidebarOpen(false)` | missing |
 | 900 | button | button |  | `() => setIsSidebarOpen(false)` | missing |
-| 908 | button | button | creative.m194 | `createNewSession` | missing |
+| 908 | button | button | creative.m194 | `createNewSession` | in app |
 | 917 | button | button | creative.m193 | `() => { setActiveTab('library'); setIsSidebarOpen(false); }` | missing |
-| 928 | button | button | creative.m192 | `() => { setActiveTab('settings'); setIsSidebarOpen(false); }` | missing |
-| 941 | button | button | creative.m191 | `() => { onGoHome(); setIsSidebarOpen(false); }` | missing |
+| 928 | button | button | creative.m192 | `() => { setActiveTab('settings'); setIsSidebarOpen(false); }` | in app |
+| 941 | button | button | creative.m191 | `() => { onGoHome(); setIsSidebarOpen(false); }` | in app |
 | 963 | button | button | } /> | `() => { setCurrentSessionId(session.id); setActiveTab('chat'` | missing |
 | 974 | click | Trash2 |  | `(e) => { e.stopPropagation(); deleteSession(session.id); }` | missing |
 | 988 | button | button | creative.m189 creative.m188 {t('creative.m188', )} | `() => setActiveTab('settings')` | missing |
@@ -1356,7 +1356,7 @@ The inventory is generated mechanically from `naje-qv/src/**/*.tsx|ts` and `serv
 | 988 | tab | tab | settings | `` | in app |
 | 1737 | tab | tab | chat | `` | in app |
 
-### src/components/creatively/CreativeAiProChat.tsx: 3/49 in app
+### src/components/creatively/CreativeAiProChat.tsx: 8/49 in app
 | line | kind | element | label | action | status |
 |---|---|---|---|---|---|
 | 1157 | click | motion.div |  | `() => setIsSidebarOpen(false)` | missing |
@@ -1368,14 +1368,14 @@ The inventory is generated mechanically from `naje-qv/src/**/*.tsx|ts` and `serv
 | 1267 | click | input |  | `(e) => e.stopPropagation()` | missing |
 | 1280 | button | button |  | `(e) => { e.stopPropagation(); saveSessionTitle(sess.id); }` | missing |
 | 1290 | button | button | creative.m287 | `(e) => startEditingSession(sess.id, sess.title, e)` | missing |
-| 1298 | button | button | creative.m286 | `(e) => handleDeleteSession(sess.id, e)` | missing |
+| 1298 | button | button | creative.m286 | `(e) => handleDeleteSession(sess.id, e)` | in app |
 | 1342 | button | button | creative.m282 | `() => setIsSettingsOpen(true)` | missing |
 | 1351 | button | button | creative.m281 | `() => { const dataStr = "data:text/json;charset=utf-8," + en` | missing |
 | 1368 | button | button | creative.m279 | `() => fileImportRef.current?.click()` | missing |
 | 1379 | input | input |  | `(e) => { const file = e.target.files?.[0]; if (file) { const` | missing |
 | 1421 | button | button | creative.m275 | `() => setIsSidebarOpen(true)` | missing |
 | 1453 | button | button | creative.m273 | `() => setIsGalleryOpen(true)` | missing |
-| 1478 | button | button | creative.m270 | `onClose` | missing |
+| 1478 | button | button | creative.m270 | `onClose` | in app |
 | 1565 | button | button | creative.m261 | `() => toggleThought(msg.id)` | missing |
 | 1623 | click | div |  | `() => { setSessions(prev => prev.map(s => s.id === activeSes` | missing |
 | 1641 | click | motion.div | creative.m259 | `() => setSelectedImageModal({ url: msg.generatedImageUrl!, m` | missing |
@@ -1384,9 +1384,9 @@ The inventory is generated mechanically from `naje-qv/src/**/*.tsx|ts` and `serv
 | 1742 | button | button | creative.m256 | `capturePhoto` | missing |
 | 1748 | button | button | إلغاء | `stopCamera` | in app |
 | 1780 | button | button |  | `() => setShowAttachmentMenu(false)` | missing |
-| 1791 | button | button | creative.m254 | `() => { imageOnlyInputRef.current?.click(); }` | missing |
-| 1806 | button | button | creative.m253 | `startCamera` | missing |
-| 1819 | button | button | creative.m252 | `() => { fileInputRef.current?.click(); }` | missing |
+| 1791 | button | button | creative.m254 | `() => { imageOnlyInputRef.current?.click(); }` | in app |
+| 1806 | button | button | creative.m253 | `startCamera` | in app |
+| 1819 | button | button | creative.m252 | `() => { fileInputRef.current?.click(); }` | in app |
 | 1840 | input | input |  | `handleFileSelect` | missing |
 | 1847 | input | input |  | `handleFileSelect` | missing |
 | 1854 | input | input |  | `handleFileSelect` | missing |
@@ -1409,12 +1409,12 @@ The inventory is generated mechanically from `naje-qv/src/**/*.tsx|ts` and `serv
 | 2329 | button | button |  | `() => setIsGalleryOpen(false)` | missing |
 | 2403 | button | button | حذف | `() => { if (confirm(t('creative.m213'))) { setGallery(prev =` | in app |
 
-### src/components/creatively/EpisodesViewer.tsx: 1/5 in app
+### src/components/creatively/EpisodesViewer.tsx: 3/5 in app
 | line | kind | element | label | action | status |
 |---|---|---|---|---|---|
 | 22 | input | input | creative.password | `e => setPwd(e.target.value)` | missing |
-| 27 | button | button | creative.enter | `() => { if (pwd === 'Maysarh$2007') { setUnlocked(true); set` | missing |
-| 53 | button | button | creative.arabic | `() => setLang('ar')` | missing |
+| 27 | button | button | creative.enter | `() => { if (pwd === 'Maysarh$2007') { setUnlocked(true); set` | in app |
+| 53 | button | button | creative.arabic | `() => setLang('ar')` | in app |
 | 59 | button | button | English | `() => setLang('en')` | in app |
 | 74 | button | button | creative.episodeN {t('creative.episodeN', )} | `() => setEpIndex(i)` | missing |
 
@@ -1432,16 +1432,16 @@ The inventory is generated mechanically from `naje-qv/src/**/*.tsx|ts` and `serv
 | 74 | button | button | .pdf | `() => download('pdf')` | in app |
 | 75 | button | button | .pptx | `() => download('pptx')` | missing |
 
-### src/components/deck/DeckPreviewPane.tsx: 1/5 in app
+### src/components/deck/DeckPreviewPane.tsx: 2/5 in app
 | line | kind | element | label | action | status |
 |---|---|---|---|---|---|
 | 92 | button | button | create.exporting create.export | `() => setMenu((v) => !v)` | missing |
 | 101 | button | button | PDF | `() => download('pdf')` | in app |
 | 102 | button | button | PPTX | `() => download('pptx')` | missing |
 | 112 | button | button | create.prevSlide | `() => setIndex((n) => Math.max(0, n - 1))` | missing |
-| 124 | button | button | create.nextSlide | `() => setIndex((n) => Math.min(total - 1, n + 1))` | missing |
+| 124 | button | button | create.nextSlide | `() => setIndex((n) => Math.min(total - 1, n + 1))` | in app |
 
-### src/components/developer/NajeSkillsStudio.tsx: 2/21 in app
+### src/components/developer/NajeSkillsStudio.tsx: 3/21 in app
 | line | kind | element | label | action | status |
 |---|---|---|---|---|---|
 | 136 | button | button | فحص القبول الشامل | `handleRunVerificationSuite` | missing |
@@ -1464,7 +1464,7 @@ The inventory is generated mechanically from `naje-qv/src/**/*.tsx|ts` and `serv
 | 542 | button | button | حفظ وتسجيل المهارة | `handleRegisterCustomSkill` | missing |
 | 308 | tab | tab | manifest | `` | missing |
 | 429 | tab | tab | manifest | `` | missing |
-| 437 | tab | tab | instructions | `` | missing |
+| 437 | tab | tab | instructions | `` | in app |
 
 ### src/components/najeAd/AdDnaPanel.tsx: 0/8 in app
 | line | kind | element | label | action | status |
@@ -1492,7 +1492,7 @@ The inventory is generated mechanically from `naje-qv/src/**/*.tsx|ts` and `serv
 | 307 | input | input |  | `(e) => patch(card.id, { appearAtSec: Number(e.target.value) ` | missing |
 | 315 | button | button | {t(`adui.tr.$ `)} | `(e) => { e.stopPropagation(); patch(card.id, { transition: t` | missing |
 
-### src/components/najeAd/CastingRoom.tsx: 1/8 in app
+### src/components/najeAd/CastingRoom.tsx: 2/8 in app
 | line | kind | element | label | action | status |
 |---|---|---|---|---|---|
 | 119 | input | input | adui.searchTalent | `(e) => { setSearchTerm(e.target.value); setCenterIndex(0); }` | missing |
@@ -1501,7 +1501,7 @@ The inventory is generated mechanically from `naje-qv/src/**/*.tsx|ts` and `serv
 | 162 | input | input |  | `(e) => pickFile(e.target.files?.[0])` | missing |
 | 167 | control | Card | adui.swipeLibrary items= getKey= isSelected= onSelect={(c) = | `(c) => { if (c.type === 'avatar') onSelectAvatar(c.id); }` | missing |
 | 189 | click | div | adui.attachedAlt {customPreview ? ( ) : ( | `(e) => { e.stopPropagation(); fileRef.current?.click(); }` | missing |
-| 230 | button | button | adui.choose | `(e) => { e.stopPropagation(); onSelectAvatar(av.id); }` | missing |
+| 230 | button | button | adui.choose | `(e) => { e.stopPropagation(); onSelectAvatar(av.id); }` | in app |
 | 137 | option | option | all | `` | in app |
 
 ### src/components/najeAd/CircularCardCarousel.tsx: 0/1 in app
@@ -1515,7 +1515,7 @@ The inventory is generated mechanically from `naje-qv/src/**/*.tsx|ts` and `serv
 | 40 | button | button | جاري التحميل... adui.final.download | `handleDownload` | missing |
 | 60 | button | button | adui.final.another | `onReset` | missing |
 
-### src/components/najeAd/LocationScout.tsx: 1/7 in app
+### src/components/najeAd/LocationScout.tsx: 2/7 in app
 | line | kind | element | label | action | status |
 |---|---|---|---|---|---|
 | 104 | input | input | adui.searchPlace | `(e) => { setSearchTerm(e.target.value); setCenterIndex(0); }` | missing |
@@ -1523,14 +1523,14 @@ The inventory is generated mechanically from `naje-qv/src/**/*.tsx|ts` and `serv
 | 133 | input | input |  | `(e) => pickFile(e.target.files?.[0])` | missing |
 | 138 | control | Card | adui.swipePlaces items= getKey= isSelected= onSelect={(c) => | `(c) => { if (c.type === 'location') onSelectLocation(c.id); ` | missing |
 | 160 | click | div | adui.placeAlt {customPreview ? ( ) : ( | `(e) => { e.stopPropagation(); fileRef.current?.click(); }` | missing |
-| 201 | button | button | adui.choose | `(e) => { e.stopPropagation(); onSelectLocation(loc.id); }` | missing |
+| 201 | button | button | adui.choose | `(e) => { e.stopPropagation(); onSelectLocation(loc.id); }` | in app |
 | 122 | option | option | all | `` | in app |
 
-### src/components/najeAd/ProControlGrid.tsx: 2/27 in app
+### src/components/najeAd/ProControlGrid.tsx: 3/27 in app
 | line | kind | element | label | action | status |
 |---|---|---|---|---|---|
 | 40 | button | button |  | `onClick` | missing |
-| 77 | button | button | adui.add | `onAdd` | missing |
+| 77 | button | button | adui.add | `onAdd` | in app |
 | 160 | click | Chip |  | `() => toggle(current, c.id, apply)` | missing |
 | 169 | click | Chip |  | `() => props.onResolution(r.id)` | missing |
 | 180 | button | button | adui.portrait adui.portraitPlatforms 9:16 | `() => { props.onAspect('9:16'); props.onPlatform('tiktok'); ` | missing |
@@ -1577,94 +1577,94 @@ The inventory is generated mechanically from `naje-qv/src/**/*.tsx|ts` and `serv
 | 64 | control | AdStyle | items= getKey= isSelected= onSelect= centerIndex= onCenterIn | `(style) => onSelectStyle(style.id)` | missing |
 | 92 | button | button | adui.adoptStyle | `(e) => { e.stopPropagation(); onSelectStyle(style.id); }` | missing |
 
-### src/components/najeCv/CvCoachPanel.tsx: 0/5 in app
+### src/components/najeCv/CvCoachPanel.tsx: 1/5 in app
 | line | kind | element | label | action | status |
 |---|---|---|---|---|---|
 | 91 | toggle | button | cv.coach.hideScan cv.coach.showScan | `onToggleScan` | missing |
 | 121 | button | button | {t(`cv.break.$ `)} | `() => onCareerBreak?.(careerBreakValue(c, cv.lang))` | missing |
 | 154 | button | button | {t(`cv.tick.$ `)} | `() => onImprove(item.id)` | missing |
-| 180 | button | button | cv.coach.improve | `() => onImprove(tip.id)` | missing |
+| 180 | button | button | cv.coach.improve | `() => onImprove(tip.id)` | in app |
 | 183 | button | button | cv.coach.dismiss | `() => onDismiss(tip.id)` | missing |
 
-### src/components/najeCv/CvEditors.tsx: 5/35 in app
+### src/components/najeCv/CvEditors.tsx: 26/35 in app
 | line | kind | element | label | action | status |
 |---|---|---|---|---|---|
-| 46 | button | button | cv.field.delete | `onRemove` | missing |
+| 46 | button | button | cv.field.delete | `onRemove` | in app |
 | 55 | button | button | {t(`cv.job.$ `)} | `() => onChange({ ...item, employmentType: row.id })` | missing |
-| 63 | input | input | cv.exp.titlePh | `(e) => onChange({ ...item, title: e.target.value })` | missing |
+| 63 | input | input | cv.exp.titlePh | `(e) => onChange({ ...item, title: e.target.value })` | in app |
 | 68 | input | input |  | `(e) => onChange({ ...item, company: e.target.value })` | missing |
-| 70 | toggle | input | cv.exp.cityPh | `(e) => onChange({ ...item, city: e.target.value })` | missing |
+| 70 | toggle | input | cv.exp.cityPh | `(e) => onChange({ ...item, city: e.target.value })` | in app |
 | 72 | toggle | input |  | `(e) => onChange({ ...item, current: e.target.checked })` | missing |
-| 75 | input | input | cv.exp.fromPh | `(e) => onChange({ ...item, start: e.target.value })` | missing |
-| 76 | input | input | cv.exp.toPh | `(e) => onChange({ ...item, end: e.target.value })` | missing |
-| 83 | input | textarea | cv.exp.bulletsPh | `(e) => onChange({ ...item, bullets: e.target.value })` | missing |
-| 85 | button | button | cv.exp.polish | `onPolish` | missing |
+| 75 | input | input | cv.exp.fromPh | `(e) => onChange({ ...item, start: e.target.value })` | in app |
+| 76 | input | input | cv.exp.toPh | `(e) => onChange({ ...item, end: e.target.value })` | in app |
+| 83 | input | textarea | cv.exp.bulletsPh | `(e) => onChange({ ...item, bullets: e.target.value })` | in app |
+| 85 | button | button | cv.exp.polish | `onPolish` | in app |
 | 114 | button | button | {t(`cv.break.$ `)} | `() => onPick(careerBreakValue(c, cv.lang))` | missing |
-| 139 | button | button | cv.field.delete | `onRemove` | missing |
-| 144 | select | select | {(Object.keys(DEGREE_LABELS) as DegreeLevel[]).map((k) => (  | `(e) => onChange({ ...item, degreeLevel: e.target.value as De` | missing |
-| 151 | input | input | cv.edu.fieldPh | `(e) => onChange({ ...item, field: e.target.value })` | missing |
-| 152 | input | input | cv.edu.schoolPh | `(e) => onChange({ ...item, school: e.target.value })` | missing |
-| 153 | input | input | cv.edu.yearPh | `(e) => onChange({ ...item, year: e.target.value })` | missing |
-| 155 | input | input | cv.edu.gpaPh | `(e) => onChange({ ...item, gpa: e.target.value })` | missing |
+| 139 | button | button | cv.field.delete | `onRemove` | in app |
+| 144 | select | select | {(Object.keys(DEGREE_LABELS) as DegreeLevel[]).map((k) => (  | `(e) => onChange({ ...item, degreeLevel: e.target.value as De` | in app |
+| 151 | input | input | cv.edu.fieldPh | `(e) => onChange({ ...item, field: e.target.value })` | in app |
+| 152 | input | input | cv.edu.schoolPh | `(e) => onChange({ ...item, school: e.target.value })` | in app |
+| 153 | input | input | cv.edu.yearPh | `(e) => onChange({ ...item, year: e.target.value })` | in app |
+| 155 | input | input | cv.edu.gpaPh | `(e) => onChange({ ...item, gpa: e.target.value })` | in app |
 | 156 | select | select | cv.edu.scale5 cv.edu.scale4 | `(e) => onChange({ ...item, gpaScale: e.target.value as '4' /` | missing |
 | 168 | toggle | input |  | `(e) => onChange({ ...item, showGpa: e.target.checked })` | missing |
-| 171 | input | input | cv.edu.honorsPh | `(e) => onChange({ ...item, honors: e.target.value })` | missing |
-| 196 | button | button | cv.field.delete | `onRemove` | missing |
-| 200 | input | input | cv.course.namePh | `(e) => onChange({ ...item, name: e.target.value })` | missing |
-| 202 | input | input | cv.course.issuerPh | `(e) => onChange({ ...item, issuer: e.target.value })` | missing |
-| 203 | input | input | cv.course.yearPh | `(e) => onChange({ ...item, year: e.target.value })` | missing |
-| 204 | input | input | cv.course.hoursPh | `(e) => onChange({ ...item, hours: e.target.value })` | missing |
+| 171 | input | input | cv.edu.honorsPh | `(e) => onChange({ ...item, honors: e.target.value })` | in app |
+| 196 | button | button | cv.field.delete | `onRemove` | in app |
+| 200 | input | input | cv.course.namePh | `(e) => onChange({ ...item, name: e.target.value })` | in app |
+| 202 | input | input | cv.course.issuerPh | `(e) => onChange({ ...item, issuer: e.target.value })` | in app |
+| 203 | input | input | cv.course.yearPh | `(e) => onChange({ ...item, year: e.target.value })` | in app |
+| 204 | input | input | cv.course.hoursPh | `(e) => onChange({ ...item, hours: e.target.value })` | in app |
 | 205 | select | select | cv.course.accreditAsk cv.accredit.yes | `(e) => onChange({ ...item, accredited: e.target.value as CvC` | missing |
 | 211 | input | input | cv.course.providerPh | `(e) => onChange({ ...item, providerType: e.target.value })` | missing |
-| 213 | input | textarea | cv.course.gainedPh | `(e) => onChange({ ...item, gained: e.target.value })` | missing |
+| 213 | input | textarea | cv.course.gainedPh | `(e) => onChange({ ...item, gained: e.target.value })` | in app |
 | 214 | button | button | cv.course.why | `onAdvice` | missing |
 | 157 | option | option | 5 | `` | in app |
 | 158 | option | option | 4 | `` | in app |
 | 159 | option | option | 100 | `` | in app |
 | 207 | option | option | yes | `` | in app |
 | 208 | option | option | no | `` | in app |
-| 209 | option | option | internal | `` | missing |
+| 209 | option | option | internal | `` | in app |
 
-### src/components/najeCv/CvHero.tsx: 0/8 in app
+### src/components/najeCv/CvHero.tsx: 6/8 in app
 | line | kind | element | label | action | status |
 |---|---|---|---|---|---|
 | 59 | button | button | {t(`cv.hero.$ `)} {t(`cv.hero.$ Sub`)} | `go[row.id]` | missing |
-| 75 | button | button | cv.hero.demoMark cv.hero.demo | `onDemo` | missing |
-| 110 | button | button | cv.onboard.back | `onBack` | missing |
-| 125 | button | button | {t(`cv.persona.$ `)} {t(`cv.persona.$ Hint`)} | `() => onApply((c) => applyPersonaDefaults(c, p.id as CvPerso` | missing |
-| 140 | button | button | {t(`cv.market.$ `)} {t(`cv.market.$ Hint`)} | `() => onApply((c) => applyMarketDefaults(c, m.id as CvMarket` | missing |
+| 75 | button | button | cv.hero.demoMark cv.hero.demo | `onDemo` | in app |
+| 110 | button | button | cv.onboard.back | `onBack` | in app |
+| 125 | button | button | {t(`cv.persona.$ `)} {t(`cv.persona.$ Hint`)} | `() => onApply((c) => applyPersonaDefaults(c, p.id as CvPerso` | in app |
+| 140 | button | button | {t(`cv.market.$ `)} {t(`cv.market.$ Hint`)} | `() => onApply((c) => applyMarketDefaults(c, m.id as CvMarket` | in app |
 | 155 | button | button |  | `() => onApply((c) => ({ ...c, lang: l }))` | missing |
-| 167 | input | input | cv.onboard.targetPh | `(e) => onApply((c) => ({ ...c, targetRole: e.target.value })` | missing |
-| 171 | button | button | cv.onboard.enter | `onEnter` | missing |
+| 167 | input | input | cv.onboard.targetPh | `(e) => onApply((c) => ({ ...c, targetRole: e.target.value })` | in app |
+| 171 | button | button | cv.onboard.enter | `onEnter` | in app |
 
-### src/components/najeCv/CvImport.tsx: 0/7 in app
+### src/components/najeCv/CvImport.tsx: 4/7 in app
 | line | kind | element | label | action | status |
 |---|---|---|---|---|---|
-| 115 | button | button | cv.import.close | `onClose` | missing |
+| 115 | button | button | cv.import.close | `onClose` | in app |
 | 121 | button | button | cv.import.choose | `() => fileRef.current?.click()` | missing |
 | 129 | input | input |  | `(e) => void onFile(e.target.files?.[0])` | missing |
-| 141 | input | textarea | cv.import.ph | `(e) => { setRaw(e.target.value); setPatch(null); }` | missing |
+| 141 | input | textarea | cv.import.ph | `(e) => { setRaw(e.target.value); setPatch(null); }` | in app |
 | 147 | button | button | cv.import.reading cv.import.extracting | `() => void parse()` | missing |
-| 169 | button | button | cv.import.confirm | `() => { onConfirm(patch); onClose(); }` | missing |
-| 176 | button | button | cv.import.reject | `() => setPatch(null)` | missing |
+| 169 | button | button | cv.import.confirm | `() => { onConfirm(patch); onClose(); }` | in app |
+| 176 | button | button | cv.import.reject | `() => setPatch(null)` | in app |
 
-### src/components/najeCv/CvInterview.tsx: 0/9 in app
+### src/components/najeCv/CvInterview.tsx: 4/9 in app
 | line | kind | element | label | action | status |
 |---|---|---|---|---|---|
-| 173 | button | button | cv.interview.close | `onClose` | missing |
+| 173 | button | button | cv.interview.close | `onClose` | in app |
 | 200 | input | textarea |  | `(e) => setEditBuf(e.target.value)` | missing |
 | 215 | button | button | cv.interview.sendEdit | `() => submitEdit(m)` | missing |
 | 220 | button | button | cv.interview.confirm | `() => confirm(m)` | missing |
-| 223 | button | button | cv.interview.edit | `() => startEdit(m)` | missing |
+| 223 | button | button | cv.interview.edit | `() => startEdit(m)` | in app |
 | 226 | button | button | cv.interview.reject | `() => reject(m)` | missing |
 | 250 | input | input |  | `(e) => setInput(e.target.value)` | missing |
-| 258 | button | button | cv.interview.send | `() => void send()` | missing |
-| 262 | button | button | cv.interview.enough | `onClose` | missing |
+| 258 | button | button | cv.interview.send | `() => void send()` | in app |
+| 262 | button | button | cv.interview.enough | `onClose` | in app |
 
-### src/components/najeCv/CvJobMatch.tsx: 0/2 in app
+### src/components/najeCv/CvJobMatch.tsx: 1/2 in app
 | line | kind | element | label | action | status |
 |---|---|---|---|---|---|
-| 33 | input | textarea | cv.jobmatch.ph | `(e) => onPosting(e.target.value)` | missing |
+| 33 | input | textarea | cv.jobmatch.ph | `(e) => onPosting(e.target.value)` | in app |
 | 75 | button | button | cv.jobmatch.addTitle | `() => onAddSkill(k)` | missing |
 
 ### src/components/najeCv/CvPreview.tsx: 0/6 in app
@@ -1682,15 +1682,15 @@ The inventory is generated mechanically from `naje-qv/src/**/*.tsx|ts` and `serv
 |---|---|---|---|---|---|
 | 43 | toggle | button | cv.scan.toggle | `onToggle` | missing |
 
-### src/components/najeCv/CvSkillsStudio.tsx: 0/8 in app
+### src/components/najeCv/CvSkillsStudio.tsx: 3/8 in app
 | line | kind | element | label | action | status |
 |---|---|---|---|---|---|
-| 51 | input | textarea | cv.skills.commaPh | `(e) => onChange({ skills: e.target.value, skillsList: list }` | missing |
+| 51 | input | textarea | cv.skills.commaPh | `(e) => onChange({ skills: e.target.value, skillsList: list }` | in app |
 | 63 | input | input | cv.skills.addPh | `(e) => setDraft(e.target.value)` | missing |
 | 76 | button | button | {t(`cv.level.$ `)} | `() => setLevel(l.id)` | missing |
-| 85 | button | button | cv.skills.add | `add` | missing |
+| 85 | button | button | cv.skills.add | `add` | in app |
 | 99 | input | input |  | `(e) => commitList(list.map((x) => (x.id === s.id ? { ...x, n` | missing |
-| 105 | button | button | cv.field.delete | `() => commitList(list.filter((x) => x.id !== s.id))` | missing |
+| 105 | button | button | cv.field.delete | `() => commitList(list.filter((x) => x.id !== s.id))` | in app |
 | 117 | button | button | {t(`cv.level.$ `)} | `() => commitList(list.map((x) => (x.id === s.id ? { ...x, le` | missing |
 | 131 | input | input | cv.skills.evidencePh | `(e) => commitList(list.map((x) => (x.id === s.id ? { ...x, e` | missing |
 
@@ -1699,13 +1699,13 @@ The inventory is generated mechanically from `naje-qv/src/**/*.tsx|ts` and `serv
 |---|---|---|---|---|---|
 | 31 | button | button | {t(`cv.rail.$ `)} {!active && {t(`cv.rail.$ `)} } | `() => onJump(s.id)` | missing |
 
-### src/components/najeCv/PhotoBooth.tsx: 0/6 in app
+### src/components/najeCv/PhotoBooth.tsx: 2/6 in app
 | line | kind | element | label | action | status |
 |---|---|---|---|---|---|
 | 325 | button | button | cv.photo.alt cv.photo.attach {preview ? ( ) : ( )} | `onThumbClick` | missing |
-| 353 | button | button | cv.photo.change | `() => inputRef.current?.click()` | missing |
+| 353 | button | button | cv.photo.change | `() => inputRef.current?.click()` | in app |
 | 371 | button | button | cv.photo.enhancing cv.photo.enhanced | `enhance` | missing |
-| 385 | button | button | cv.photo.remove | `() => { sourceRef.current = null; lastOutRef.current = null;` | missing |
+| 385 | button | button | cv.photo.remove | `() => { sourceRef.current = null; lastOutRef.current = null;` | in app |
 | 409 | button | button | {t(`cv.photoStyle.$ `)} | `() => applyStyle(s.id)` | missing |
 | 424 | input | input |  | `(e) => pick(e.target.files?.[0])` | missing |
 
@@ -1715,7 +1715,7 @@ The inventory is generated mechanically from `naje-qv/src/**/*.tsx|ts` and `serv
 | 57 | toggle | div | {hint && } | `onToggle` | missing |
 | 80 | click | div |  | `(e) => e.stopPropagation()` | missing |
 
-### src/components/najeMotion/BrandKit.tsx: 6/24 in app
+### src/components/najeMotion/BrandKit.tsx: 7/24 in app
 | line | kind | element | label | action | status |
 |---|---|---|---|---|---|
 | 42 | input | input |  | `(e) => onChange(e.target.value)` | missing |
@@ -1730,7 +1730,7 @@ The inventory is generated mechanically from `naje-qv/src/**/*.tsx|ts` and `serv
 | 236 | button | button | يقرأ اللوحة… | `extract` | missing |
 | 249 | button | button | إزالة الشعار | `() => onChange({ logo: null })` | missing |
 | 293 | button | button |  | `() => onChange({ primary: p.primary, secondary: p.secondary,` | missing |
-| 328 | input | CompactColorSwatch | الأساسي | `(primary) => onChange({ primary })` | missing |
+| 328 | input | CompactColorSwatch | الأساسي | `(primary) => onChange({ primary })` | in app |
 | 329 | input | CompactColorSwatch | الثانوي | `(secondary) => onChange({ secondary })` | missing |
 | 330 | input | CompactColorSwatch | التمييز اللامع | `(accent) => onChange({ accent })` | missing |
 | 331 | input | CompactColorSwatch | لون الخلفية | `(bgColor) => onChange({ bgColor })` | missing |
@@ -1790,7 +1790,7 @@ The inventory is generated mechanically from `naje-qv/src/**/*.tsx|ts` and `serv
 | 53 | button | button | {badge && ( )} {t(`motion.kind.$ `)} {t(`motion.kind.$ Hint` | `() => onChange(k.id)` | missing |
 | 99 | button | button | إعداد جاهز {t(`motion.preset.$ `)} {t(`motion.preset.$ Hint` | `() => onChange(p.kind, p.id)` | missing |
 
-### src/components/najeMotion/Monitor.tsx: 1/13 in app
+### src/components/najeMotion/Monitor.tsx: 3/13 in app
 | line | kind | element | label | action | status |
 |---|---|---|---|---|---|
 | 301 | button | button | تكبير ملء الشاشة | `() => setFullscreenUrl(url)` | missing |
@@ -1799,8 +1799,8 @@ The inventory is generated mechanically from `naje-qv/src/**/*.tsx|ts` and `serv
 | 487 | toggle | Chip | قارن نسختين | `onToggleCompare` | missing |
 | 498 | click | Chip | {t(`motion.piece.$ `)} · {formatDate(v.at, )} | `() => onFocus(v.url)` | missing |
 | 513 | click | Chip | ب · {t(`motion.piece.$ `)} | `() => onComparePick(v.url)` | missing |
-| 538 | click | Chip | YouTube | `() => setChrome((c) => (c === 'youtube' ? 'off' : 'youtube')` | missing |
-| 544 | click | Chip | TikTok | `() => setChrome((c) => (c === 'tiktok' ? 'off' : 'tiktok'))` | missing |
+| 538 | click | Chip | YouTube | `() => setChrome((c) => (c === 'youtube' ? 'off' : 'youtube')` | in app |
+| 544 | click | Chip | TikTok | `() => setChrome((c) => (c === 'tiktok' ? 'off' : 'tiktok'))` | in app |
 | 550 | click | Chip | Instagram Reels | `() => setChrome((c) => (c === 'instagram' ? 'off' : 'instagr` | missing |
 | 554 | click | Chip | الهوامش الآمنة | `() => setSafeOverride(!safeArea)` | missing |
 | 562 | button | button | ولّد نسخة أخرى | `onRegenerate` | missing |
@@ -1850,30 +1850,30 @@ The inventory is generated mechanically from `naje-qv/src/**/*.tsx|ts` and `serv
 |---|---|---|---|---|---|
 | 38 | button | button |  | `() => onSelect(item)` | missing |
 
-### src/components/najePrompt/PromptBubble.tsx: 0/4 in app
+### src/components/najePrompt/PromptBubble.tsx: 3/4 in app
 | line | kind | element | label | action | status |
 |---|---|---|---|---|---|
 | 43 | input | textarea |  | `(e) => setDraft(e.target.value)` | missing |
-| 50 | button | button | prompt.bubble.update | `save` | missing |
-| 57 | button | button | prompt.bubble.cancel | `() => { setEditing(false); setDraft(text); }` | missing |
-| 101 | button | button | prompt.bubble.edit | `() => { setDraft(text); setEditing(true); }` | missing |
+| 50 | button | button | prompt.bubble.update | `save` | in app |
+| 57 | button | button | prompt.bubble.cancel | `() => { setEditing(false); setDraft(text); }` | in app |
+| 101 | button | button | prompt.bubble.edit | `() => { setDraft(text); setEditing(true); }` | in app |
 
-### src/components/najePrompt/PromptComposer.tsx: 0/8 in app
+### src/components/najePrompt/PromptComposer.tsx: 4/8 in app
 | line | kind | element | label | action | status |
 |---|---|---|---|---|---|
 | 156 | input | NajeModelTierSelector |  | `onModelTierChange` | missing |
 | 184 | button | button | prompt.composer.removeFile | `() => removeFile(file.id)` | missing |
 | 201 | button | button |  | `() => onImageIntentChange(opt.id)` | missing |
-| 224 | input | textarea | prompt.composer.ideaAria | `(e) => onChange(e.target.value)` | missing |
+| 224 | input | textarea | prompt.composer.ideaAria | `(e) => onChange(e.target.value)` | in app |
 | 239 | input | input |  | `(e) => { if (e.target.files) void addFiles(e.target.files); ` | missing |
-| 246 | button | button | prompt.composer.attach | `() => fileRef.current?.click()` | missing |
-| 258 | button | button | prompt.composer.stop | `onStop` | missing |
-| 268 | button | button | prompt.composer.send | `onSend` | missing |
+| 246 | button | button | prompt.composer.attach | `() => fileRef.current?.click()` | in app |
+| 258 | button | button | prompt.composer.stop | `onStop` | in app |
+| 268 | button | button | prompt.composer.send | `onSend` | in app |
 
-### src/components/najePrompt/ReadyCard.tsx: 1/7 in app
+### src/components/najePrompt/ReadyCard.tsx: 2/7 in app
 | line | kind | element | label | action | status |
 |---|---|---|---|---|---|
-| 107 | button | button | prompt.ready.copy | `onCopy` | missing |
+| 107 | button | button | prompt.ready.copy | `onCopy` | in app |
 | 117 | button | button | prompt.ready.execute | `onExecute` | missing |
 | 128 | button | button | prompt.ready.undo | `onUndo` | missing |
 | 143 | button | button |  | `() => requestHandoff(action.path, action.id)` | missing |
@@ -1881,13 +1881,13 @@ The inventory is generated mechanically from `naje-qv/src/**/*.tsx|ts` and `serv
 | 182 | button | button | إلغاء | `() => setPendingPath(null)` | in app |
 | 198 | button | button |  | `() => onRefine(chip.text, t(REFINE_LABEL_KEYS[index]))` | missing |
 
-### src/components/najePrompt/ResultCard.tsx: 0/4 in app
+### src/components/najePrompt/ResultCard.tsx: 2/4 in app
 | line | kind | element | label | action | status |
 |---|---|---|---|---|---|
 | 52 | button | button | prompt.result.copied prompt.result.copy | `() => void copy()` | missing |
 | 77 | button | button |  | `() => onFollowUp(chip.text, t(labels[index] // ''))` | missing |
-| 91 | button | button | prompt.result.useful | `() => setVote('up')` | missing |
-| 104 | button | button | prompt.result.notUseful | `() => setVote('down')` | missing |
+| 91 | button | button | prompt.result.useful | `() => setVote('up')` | in app |
+| 104 | button | button | prompt.result.notUseful | `() => setVote('down')` | in app |
 
 ### src/components/najePrompt/SettingsStrip.tsx: 0/2 in app
 | line | kind | element | label | action | status |
@@ -1895,7 +1895,7 @@ The inventory is generated mechanically from `naje-qv/src/**/*.tsx|ts` and `serv
 | 36 | button | button |  | `() => { const id = opt.id as ModelChoice; patch({ defaultMod` | missing |
 | 62 | button | button |  | `() => patch({ [row.key]: !on } as Partial<PromptSettings>)` | missing |
 
-### src/components/najePrompt/UnderstandingPanel.tsx: 0/7 in app
+### src/components/najePrompt/UnderstandingPanel.tsx: 2/7 in app
 | line | kind | element | label | action | status |
 |---|---|---|---|---|---|
 | 147 | button | button | prompt.understand.hide prompt.understand.show | `() => setOpen((v) => !v)` | missing |
@@ -1903,8 +1903,8 @@ The inventory is generated mechanically from `naje-qv/src/**/*.tsx|ts` and `serv
 | 184 | input | textarea |  | `(e) => setDraft((prev) => ({ ...prev, constraints: e.target.` | missing |
 | 195 | input | textarea |  | `(e) => setDraft((prev) => ({ ...prev, references: e.target.v` | missing |
 | 204 | button | button | prompt.understand.update | `submit` | missing |
-| 248 | button | button | prompt.understand.yes | `() => voteNow('up')` | missing |
-| 262 | button | button | prompt.understand.no | `() => voteNow('down')` | missing |
+| 248 | button | button | prompt.understand.yes | `() => voteNow('up')` | in app |
+| 262 | button | button | prompt.understand.no | `() => voteNow('down')` | in app |
 
 ## Data lists
 
@@ -1931,9 +1931,9 @@ The inventory is generated mechanically from `naje-qv/src/**/*.tsx|ts` and `serv
 | src/components/chat/ImageChatPanel.tsx:18 | PRESET_TO_ASPECT_RATIO | 13 | 0/0 | missing |
 | src/components/chat/NajeImageStudioModal.tsx:26 | ASPECT_RATIO_PRESETS | 8 | 8/8 | in app |
 | src/components/creatively/BrainCreativeTour.tsx:15 | SAMPLE_PROJECTS | 3 | 0/3 | missing |
-| src/components/creatively/CreativeAiProChat.tsx:88 | AVAILABLE_MODES | 6 | 4/6 | partial |
-| src/components/creatively/formConfigs.ts:13 | FORM_CONFIGS | 12 | 63/201 | partial |
-| src/components/creatively/formConfigs.ts:263 | BRAND_KIT_ITEMS | 4 | 2/4 | partial |
+| src/components/creatively/CreativeAiProChat.tsx:88 | AVAILABLE_MODES | 6 | 6/6 | in app |
+| src/components/creatively/formConfigs.ts:13 | FORM_CONFIGS | 12 | 201/201 | in app |
+| src/components/creatively/formConfigs.ts:263 | BRAND_KIT_ITEMS | 4 | 4/4 | in app |
 | src/components/najeAd/CastBoard.tsx:22 | GROUP_KEYS | 5 | 0/0 | missing |
 | src/components/najeAd/CastingRoom.tsx:9 | REGION_KEYS | 8 | 0/0 | missing |
 | src/components/najeAd/LocationScout.tsx:9 | CATEGORY_KEYS | 16 | 0/0 | missing |
@@ -2000,21 +2000,21 @@ The inventory is generated mechanically from `naje-qv/src/**/*.tsx|ts` and `serv
 | src/lib/criticReviewer.ts:32 | MAX_RETRIES_BY_CLASS | 5 | 0/0 | missing |
 | src/lib/cvStudio.ts:178 | DEGREE_LABELS | 7 | 0/0 | missing |
 | src/lib/cvStudio.ts:188 | ACCREDIT_LABELS | 3 | 0/0 | missing |
-| src/lib/cvStudio.ts:194 | LANG_LEVELS | 6 | 0/6 | missing |
+| src/lib/cvStudio.ts:194 | LANG_LEVELS | 6 | 6/6 | in app |
 | src/lib/cvStudio.ts:203 | GENDER_OPTS | 3 | 2/2 | in app |
 | src/lib/cvStudio.ts:209 | MARITAL_OPTS | 3 | 1/2 | partial |
 | src/lib/cvStudio.ts:215 | PERSONAS | 8 | 8/8 | in app |
 | src/lib/cvStudio.ts:226 | COUNTRIES | 9 | 9/9 | in app |
-| src/lib/cvStudio.ts:238 | TEMPLATES | 6 | 3/6 | partial |
-| src/lib/cvStudio.ts:247 | MARKETS | 4 | 2/4 | partial |
-| src/lib/cvStudio.ts:254 | SUMMARY_STYLES | 6 | 3/6 | partial |
-| src/lib/cvStudio.ts:263 | SUMMARY_LENGTHS | 3 | 2/3 | partial |
-| src/lib/cvStudio.ts:269 | PHOTO_STYLES | 5 | 4/5 | in app |
-| src/lib/cvStudio.ts:277 | SKILL_LEVELS | 4 | 1/4 | partial |
+| src/lib/cvStudio.ts:238 | TEMPLATES | 6 | 6/6 | in app |
+| src/lib/cvStudio.ts:247 | MARKETS | 4 | 4/4 | in app |
+| src/lib/cvStudio.ts:254 | SUMMARY_STYLES | 6 | 6/6 | in app |
+| src/lib/cvStudio.ts:263 | SUMMARY_LENGTHS | 3 | 3/3 | in app |
+| src/lib/cvStudio.ts:269 | PHOTO_STYLES | 5 | 5/5 | in app |
+| src/lib/cvStudio.ts:277 | SKILL_LEVELS | 4 | 2/4 | partial |
 | src/lib/cvStudio.ts:284 | EMPLOYMENT_TYPES | 5 | 3/5 | partial |
-| src/lib/cvStudio.ts:305 | CAREER_BREAKS | 7 | 4/7 | partial |
+| src/lib/cvStudio.ts:305 | CAREER_BREAKS | 7 | 6/7 | in app |
 | src/lib/cvStudio.ts:326 | CAREER_BREAK_CHIPS | 7 | 0/0 | missing |
-| src/lib/cvStudio.ts:328 | ACCENT_PRESETS | 5 | 4/5 | in app |
+| src/lib/cvStudio.ts:328 | ACCENT_PRESETS | 5 | 5/5 | in app |
 | src/lib/cvStudio.ts:336 | STUDIO_SECTIONS | 10 | 0/10 | missing |
 | src/lib/cvStudio.ts:899 | RAIL_STATUS_AR | 4 | 0/0 | missing |
 | src/lib/cvStudio.ts:1218 | ATS_RISK_AR | 3 | 0/0 | missing |
@@ -2024,8 +2024,8 @@ The inventory is generated mechanically from `naje-qv/src/**/*.tsx|ts` and `serv
 | src/lib/featureAccess.ts:3 | FEATURE_MIN_TIER | 5 | 0/0 | missing |
 | src/lib/featureAccess.ts:11 | TIER_UNLOCK_PACKAGE | 3 | 0/0 | missing |
 | src/lib/featureFlags.ts:12 | DEFAULT_FEATURE_FLAGS | 4 | 0/0 | missing |
-| src/lib/formConfigs.ts:13 | FORM_CONFIGS | 12 | 63/201 | partial |
-| src/lib/formConfigs.ts:263 | BRAND_KIT_ITEMS | 4 | 2/4 | partial |
+| src/lib/formConfigs.ts:13 | FORM_CONFIGS | 12 | 201/201 | in app |
+| src/lib/formConfigs.ts:263 | BRAND_KIT_ITEMS | 4 | 4/4 | in app |
 | src/lib/isolatedRunner.ts:11 | SECRET_FILES | 3 | 0/0 | missing |
 | src/lib/libraryBudget.ts:4 | TOO_HEAVY | 19 | 0/0 | missing |
 | src/lib/libraryBudget.ts:48 | SANDBOX_LIBRARIES | 24 | 0/0 | missing |
@@ -2038,28 +2038,28 @@ The inventory is generated mechanically from `naje-qv/src/**/*.tsx|ts` and `serv
 | src/lib/modelRegistry.ts:658 | FALLBACK_OUTPUT_LIMITS | 34 | 0/0 | missing |
 | src/lib/modelRegistry.ts:695 | FALLBACK_DEFAULTS | 39 | 0/0 | missing |
 | src/lib/motionStudio.ts:121 | KIND_OPTIONS | 4 | 4/4 | in app |
-| src/lib/motionStudio.ts:128 | HERO_PRESETS | 2 | 1/2 | partial |
-| src/lib/motionStudio.ts:173 | PLATFORMS | 5 | 3/5 | partial |
-| src/lib/motionStudio.ts:181 | PROJECT_TYPES | 27 | 14/27 | partial |
-| src/lib/motionStudio.ts:211 | SOUND_OPTIONS | 11 | 8/11 | partial |
+| src/lib/motionStudio.ts:128 | HERO_PRESETS | 2 | 2/2 | in app |
+| src/lib/motionStudio.ts:173 | PLATFORMS | 5 | 5/5 | in app |
+| src/lib/motionStudio.ts:181 | PROJECT_TYPES | 27 | 18/27 | partial |
+| src/lib/motionStudio.ts:211 | SOUND_OPTIONS | 11 | 9/11 | in app |
 | src/lib/motionStudio.ts:229 | STYLE_CATEGORIES | 5 | 3/5 | partial |
-| src/lib/motionStudio.ts:237 | INDUSTRIES | 23 | 13/23 | partial |
-| src/lib/motionStudio.ts:263 | AUDIENCES | 10 | 6/10 | partial |
+| src/lib/motionStudio.ts:237 | INDUSTRIES | 23 | 17/23 | partial |
+| src/lib/motionStudio.ts:263 | AUDIENCES | 10 | 10/10 | in app |
 | src/lib/motionStudio.ts:276 | LANGUAGES | 3 | 2/3 | partial |
 | src/lib/motionStudio.ts:282 | NAME_SCRIPTS | 4 | 2/4 | partial |
-| src/lib/motionStudio.ts:289 | BRAND_VOICES | 9 | 8/9 | in app |
+| src/lib/motionStudio.ts:289 | BRAND_VOICES | 9 | 9/9 | in app |
 | src/lib/motionStudio.ts:301 | MOTIONS | 13 | 5/13 | partial |
 | src/lib/motionStudio.ts:317 | INTENSITIES | 4 | 4/4 | in app |
-| src/lib/motionStudio.ts:324 | CAMERAS | 8 | 3/8 | partial |
+| src/lib/motionStudio.ts:324 | CAMERAS | 8 | 4/8 | partial |
 | src/lib/motionStudio.ts:335 | LIGHTS | 10 | 8/10 | in app |
 | src/lib/motionStudio.ts:348 | BACKDROPS | 10 | 10/10 | in app |
 | src/lib/motionStudio.ts:361 | LOGO_BEHAVIORS | 4 | 1/4 | partial |
 | src/lib/motionStudio.ts:368 | LOGO_POSITIONS | 5 | 5/5 | in app |
 | src/lib/motionStudio.ts:376 | LOGO_FINISHES | 4 | 4/4 | in app |
 | src/lib/motionStudio.ts:383 | TEXT_ANIMS | 11 | 11/11 | in app |
-| src/lib/motionStudio.ts:397 | OUTRO_CTAS | 9 | 2/9 | partial |
+| src/lib/motionStudio.ts:397 | OUTRO_CTAS | 9 | 5/9 | partial |
 | src/lib/motionStudio.ts:409 | OUTRO_LAYOUTS | 7 | 2/7 | partial |
-| src/lib/motionStudio.ts:419 | COLOR_PALETTES | 6 | 1/6 | partial |
+| src/lib/motionStudio.ts:419 | COLOR_PALETTES | 6 | 2/6 | partial |
 | src/lib/motionStudio.ts:452 | STYLE_TEMPLATES | 27 | 0/0 | missing |
 | src/lib/motionStudio.ts:482 | VARIATIONS | 4 | 4/4 | in app |
 | src/lib/motionStudio.ts:489 | INDUSTRY_STYLE | 23 | 0/0 | missing |
@@ -2080,7 +2080,7 @@ The inventory is generated mechanically from `naje-qv/src/**/*.tsx|ts` and `serv
 | src/lib/najePromptEngine.ts:157 | MODE_OPTIONS | 3 | 3/3 | in app |
 | src/lib/najePromptEngine.ts:163 | MODEL_OPTIONS | 4 | 4/4 | in app |
 | src/lib/najePromptEngine.ts:170 | REFINE_CHIPS | 5 | 0/0 | missing |
-| src/lib/najePromptEngine.ts:178 | RESULT_ACTIONS | 5 | 2/5 | partial |
+| src/lib/najePromptEngine.ts:178 | RESULT_ACTIONS | 5 | 4/5 | in app |
 | src/lib/najePromptEngine.ts:186 | MODE_ASK_LIMIT | 3 | 0/0 | missing |
 | src/lib/najePromptEngine.ts:192 | BEST_FOR_LABEL | 9 | 0/0 | missing |
 | src/lib/najePromptEngine.ts:204 | EXECUTABLE_BEST_FOR | 3 | 0/0 | missing |
@@ -2091,17 +2091,17 @@ The inventory is generated mechanically from `naje-qv/src/**/*.tsx|ts` and `serv
 | src/lib/omniAd.ts:18 | BEAT_INTERVALS | 4 | 0/0 | missing |
 | src/lib/omniAd.ts:147 | OMNI_DURATIONS | 4 | 0/0 | missing |
 | src/lib/omniAd.ts:149 | OMNI_RESOLUTIONS | 4 | 4/4 | in app |
-| src/lib/omniAd.ts:161 | CAMERA_MOTIONS | 10 | 2/10 | partial |
+| src/lib/omniAd.ts:161 | CAMERA_MOTIONS | 10 | 6/10 | partial |
 | src/lib/omniAd.ts:174 | LIGHTING_LOOKS | 8 | 7/8 | in app |
-| src/lib/omniAd.ts:185 | MARKETING_GOALS | 8 | 7/8 | in app |
-| src/lib/omniAd.ts:196 | AUDIO_MODES | 5 | 3/5 | partial |
-| src/lib/omniAd.ts:204 | PACE_OPTIONS | 3 | 2/3 | partial |
+| src/lib/omniAd.ts:185 | MARKETING_GOALS | 8 | 8/8 | in app |
+| src/lib/omniAd.ts:196 | AUDIO_MODES | 5 | 4/5 | in app |
+| src/lib/omniAd.ts:204 | PACE_OPTIONS | 3 | 3/3 | in app |
 | src/lib/omniAd.ts:210 | COLOR_GRADES | 5 | 5/5 | in app |
 | src/lib/omniAd.ts:218 | PRODUCT_PLACEMENTS | 5 | 3/5 | partial |
 | src/lib/omniAd.ts:226 | CTA_MODES | 4 | 2/4 | partial |
 | src/lib/omniAd.ts:233 | VOICE_CASTS | 4 | 4/4 | in app |
 | src/lib/omniAd.ts:240 | MUSIC_ENERGY | 4 | 3/4 | partial |
-| src/lib/omniAd.ts:247 | HOOK_STYLES | 4 | 0/4 | missing |
+| src/lib/omniAd.ts:247 | HOOK_STYLES | 4 | 1/4 | partial |
 | src/lib/omniAd.ts:279 | PRIMARY_SCENE_KINDS | 3 | 0/0 | missing |
 | src/lib/omniAd.ts:281 | TIMED_SCENE_KINDS | 9 | 0/0 | missing |
 | src/lib/omniAd.ts:309 | SCENE_TRANSITIONS | 9 | 4/9 | partial |
@@ -2130,7 +2130,7 @@ The inventory is generated mechanically from `naje-qv/src/**/*.tsx|ts` and `serv
 | src/lib/themes.ts:4 | THEME_COLOR_IDS | 8 | 0/0 | missing |
 | src/lib/themes.ts:26 | THEMES | 8 | 4/8 | partial |
 | src/lib/timeoutBudget.ts:1 | TIMEOUTS_MS | 7 | 0/0 | missing |
-| src/lib/uiStudio.ts:3 | UI_FONT_PAIRINGS | 8 | 3/8 | partial |
+| src/lib/uiStudio.ts:3 | UI_FONT_PAIRINGS | 8 | 4/8 | partial |
 | src/lib/usageMeter.ts:6 | GEMINI_LIST_USD_PER_1M | 7 | 0/0 | missing |
 | src/lib/usageMeter.ts:16 | VEO_LIST_USD_PER_SECOND | 3 | 0/0 | missing |
 | src/lib/videoOrchestrator.ts:24 | DURATION_LADDER | 12 | 0/0 | missing |
@@ -2142,7 +2142,7 @@ The inventory is generated mechanically from `naje-qv/src/**/*.tsx|ts` and `serv
 | src/omniverse/context.ts:15 | RANK | 7 | 0/0 | missing |
 | src/pages/Chat.tsx:299 | UI_STARTER_TEMPLATES | 6 | 0/0 | missing |
 | src/pages/Chat.tsx:344 | MODEL_TIER_INFO | 3 | 0/0 | missing |
-| src/pages/CreativelyAI.tsx:218 | BRAND_KIT_ITEMS | 10 | 20/61 | partial |
+| src/pages/CreativelyAI.tsx:218 | BRAND_KIT_ITEMS | 10 | 39/61 | partial |
 | src/pages/NajeAgent.tsx:102 | INITIAL_GREETING | 2 | 0/1 | missing |
 | src/pages/NajeAgent.tsx:176 | SUGGESTED_PROMPT_KEYS | 4 | 0/0 | missing |
 | src/pages/Store.tsx:58 | PACKAGE_CONTENT | 3 | 0/0 | missing |
@@ -2162,7 +2162,7 @@ The inventory is generated mechanically from `naje-qv/src/**/*.tsx|ts` and `serv
 | src/components/PayPalRechargeSection.tsx:59 | `/api/paypal/config` | missing |
 | src/components/PayPalRechargeSection.tsx:149 | `/api/paypal/create-order` | missing |
 | src/components/PayPalRechargeSection.tsx:174 | `/api/paypal/capture-order` | missing |
-| src/components/ProjectMemoryManager.tsx:138 | `/api/projects/` | missing |
+| src/components/ProjectMemoryManager.tsx:138 | `/api/projects/` | in app |
 | src/components/WorkFileButton.tsx:24 | `/api/artifacts/` | in app |
 | src/components/WorkFileButton.tsx:53 | `/api/work/` | in app |
 | src/components/admin/AdminDiagnostics.tsx:22 | `/api/admin/client-diagnostics` | n/a |
@@ -2197,8 +2197,8 @@ The inventory is generated mechanically from `naje-qv/src/**/*.tsx|ts` and `serv
 | src/pages/Admin.tsx:589 | `/api/admin/adjust-balance` | n/a |
 | src/pages/Chat.tsx:1185 | `/api/create/stream` | in app |
 | src/pages/CreativelyAI.tsx:839 | `/api/creatively/generate` | in app |
-| src/pages/CreativelyAI.tsx:956 | `/api/creatively/gallery` | missing |
-| src/pages/CreativelyAI.tsx:1063 | `/api/creatively/designs/rate` | missing |
+| src/pages/CreativelyAI.tsx:956 | `/api/creatively/gallery` | in app |
+| src/pages/CreativelyAI.tsx:1063 | `/api/creatively/designs/rate` | in app |
 | src/pages/CreativelyAI.tsx:1159 | `/api/creatively/generate` | in app |
 | src/pages/CreativelyAI.tsx:1309 | `/api/creatively/video-status` | in app |
 | src/pages/CreativelyAI.tsx:1334 | `/api/creatively/video-download` | in app |
@@ -2245,10 +2245,10 @@ The inventory is generated mechanically from `naje-qv/src/**/*.tsx|ts` and `serv
 | 5145 | POST | `/api/paypal/webhook` | n/a |
 | 5173 | POST | `/api/admin/bulk-codes` | n/a |
 | 5259 | DELETE | `/api/user` | in app |
-| 5442 | POST | `/api/projects/:projectId/memory` | missing |
-| 5643 | GET | `/api/projects/:projectId/memory` | missing |
-| 5698 | GET | `/api/projects/:projectId/memory/:itemId` | missing |
-| 5749 | DELETE | `/api/projects/:projectId/memory/:itemId` | missing |
+| 5442 | POST | `/api/projects/:projectId/memory` | in app |
+| 5643 | GET | `/api/projects/:projectId/memory` | in app |
+| 5698 | GET | `/api/projects/:projectId/memory/:itemId` | in app |
+| 5749 | DELETE | `/api/projects/:projectId/memory/:itemId` | in app |
 | 5802 | POST | `/api/creative-concepts` | missing |
 | 5995 | POST | `/api/chat-designer` | missing |
 | 6332 | POST | `/api/chat-designer` | missing |

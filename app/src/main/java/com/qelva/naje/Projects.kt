@@ -2,6 +2,8 @@ package com.qelva.naje
 
 import android.content.Intent
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -33,7 +35,7 @@ private fun classLabel(ctx: android.content.Context, id: String) = WebData.t(ctx
     var list by remember { mutableStateOf<List<JSONObject>?>(if (preview) listOf(JSONObject().put("_id", "p1").put("name", tr(R.string.s_5ee6394f)).put("classification", "business").put("createdAt", System.currentTimeMillis()),
         JSONObject().put("_id", "p2").put("name", tr(R.string.s_22592970)).put("classification", "individual").put("createdAt", System.currentTimeMillis() - 86400000L * 3)) else null) }
     var err by remember { mutableStateOf<String?>(null) }; var reload by remember { mutableIntStateOf(0) }
-    var creating by remember { mutableStateOf(false) }; var open by remember { mutableStateOf<JSONObject?>(null) }
+    var creating by remember { mutableStateOf(false) }; var open by remember { mutableStateOf<JSONObject?>(if (preview && PreviewFlags.sub == "detail") list?.firstOrNull() else null) }
     LaunchedEffect(reload) { if (!preview) runCatching { Backend.fsQuery("projects", mapOf("ownerId" to (Backend.uid ?: ""))).sortedByDescending { it.optLong("createdAt") } }
         .onSuccess { list = it }.onFailure { err = it.message } }
     Box(Modifier.fillMaxSize()) {
@@ -85,28 +87,46 @@ private fun classLabel(ctx: android.content.Context, id: String) = WebData.t(ctx
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable private fun ProjectDetail(p: JSONObject, preview: Boolean, onClose: () -> Unit, onChanged: () -> Unit, openChat: (String, String) -> Unit) = ModalBottomSheet(onClose, containerColor = Bar) {
     val ctx = LocalContext.current; val scope = rememberCoroutineScope(); val pid = p.optString("_id")
-    var chats by remember { mutableStateOf<List<JSONObject>?>(if (preview) emptyList() else null) }
+    var chats by remember { mutableStateOf<List<JSONObject>?>(if (preview) listOf(JSONObject().put("_id", "c1").put("title", tr(R.string.s_288b042f)).put("type", "text").put("isPinned", true).put("updatedAt", System.currentTimeMillis() - 3600000),
+        JSONObject().put("_id", "c2").put("title", tr(R.string.s_5ee6394f)).put("type", "image").put("updatedAt", System.currentTimeMillis() - 86400000)) else null) }
     var mem by remember { mutableStateOf(false) }; var confirm by remember { mutableStateOf(false) }; var busy by remember { mutableStateOf<String?>(null) }
+    var menu by remember { mutableStateOf<JSONObject?>(null) }
     LaunchedEffect(pid) { if (!preview) chats = runCatching { Backend.fsQuery("chats", mapOf("projectId" to pid, "ownerId" to (Backend.uid ?: ""))) }.getOrDefault(emptyList()) }
     Column(Modifier.padding(bottom = 24.dp)) {
         Text(p.optString("name"), style = MaterialTheme.typography.headlineSmall, color = Ink, modifier = Modifier.padding(horizontal = 24.dp))
-        Row(Modifier.padding(horizontal = 16.dp, vertical = 12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        Row(Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             AssistChip({ mem = true }, { Text(tr(R.string.s_59fda196)) }, leadingIcon = { Icon(Icons.Outlined.Psychology, null, Modifier.size(18.dp)) })
             AssistChip({ busy = "export"; scope.launch { runCatching { exportZip(ctx, p, chats.orEmpty()) }; busy = null } }, { Text(if (busy == "export") "…" else tr(R.string.pj_export)) }, leadingIcon = { Icon(Icons.Outlined.Archive, null, Modifier.size(18.dp)) })
+            AssistChip({ busy = "pdf"; scope.launch { runCatching { exportPdfReport(ctx, p, chats.orEmpty()) }; busy = null } }, { Text(if (busy == "pdf") "…" else "PDF") }, leadingIcon = { Icon(Icons.Outlined.PictureAsPdf, null, Modifier.size(18.dp)) })
             AssistChip({ confirm = true }, { Text(tr(R.string.s_b9568e86)) }, leadingIcon = { Icon(Icons.Outlined.DeleteOutline, null, Modifier.size(18.dp)) })
         }
+        // New chat inside this project (web: handleDirectCreateChat(type) with projectId)
+        Text(tr(R.string.s_592932e2), color = Ink, fontWeight = androidx.compose.ui.text.font.FontWeight.Bold, modifier = Modifier.padding(horizontal = 24.dp, vertical = 4.dp))
+        Row(Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 6.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            CHAT_TYPES.forEach { ct -> val ty = ct.id; AssistChip({ if (busy == null) { busy = "new"; scope.launch { runCatching {
+                    val id = if (preview) "p" else Backend.newChat(ty, p.optString("name")).also { Backend.fsPatch("chats", it, JSONObject().put("projectId", pid)) }
+                    onClose(); openChat(id, ty) }; busy = null } } }, { Text(ct.label) }, leadingIcon = { Icon(typeIcon(ty), null, Modifier.size(18.dp)) }) } }
+        HorizontalDivider(color = Line)
         HorizontalDivider(color = Line)
         when { chats == null -> Box(Modifier.fillMaxWidth().padding(24.dp), contentAlignment = Alignment.Center) { NajeThinking() }
             chats!!.isEmpty() -> Text(tr(R.string.s_71d8c626), color = Muted, modifier = Modifier.padding(24.dp))
-            else -> chats!!.forEach { c -> ListRow(c.optString("title").ifBlank { tr(R.string.s_64997986) }, fmtTime(c.optLong("updatedAt", c.optLong("createdAt"))), Icons.Outlined.ChatBubbleOutline,
-                onClick = { onClose(); openChat(c.optString("_id"), c.optString("type", "text")) }) } }
+            else -> chats!!.forEach { c -> ChatRow(c.optString("title").ifBlank { tr(R.string.s_64997986) }, fmtTime(c.optLong("updatedAt", c.optLong("createdAt"))), typeIcon(c.optString("type", "text")), c.optBoolean("isPinned"),
+                onOpen = { onClose(); openChat(c.optString("_id"), c.optString("type", "text")) }, onMenu = { menu = c }) } }
     }
+    menu?.let { c -> ChatActions(c.optString("_id"), c.optString("title"), c.optBoolean("isPinned"), preview, { menu = null }) { menu = null; chats = null; scope.launch { chats = runCatching { Backend.fsQuery("chats", mapOf("projectId" to pid, "ownerId" to (Backend.uid ?: ""))) }.getOrDefault(emptyList()) } } }
     if (mem) MemorySheet(pid, p.optString("name"), preview) { mem = false }
     if (confirm) AlertDialog({ confirm = false }, confirmButton = { TextButton({ confirm = false; scope.launch {
             runCatching { if (!preview) { Backend.fsDelete("projects", pid); chats.orEmpty().forEach { c -> val cid = c.optString("_id")
                 Backend.fsQuery("messages", mapOf("chatId" to cid, "ownerId" to (Backend.uid ?: ""))).forEach { Backend.fsDelete("messages", it.optString("_id")) }; Backend.fsDelete("chats", cid) } } }
             onChanged() } }) { Text(tr(R.string.s_b9568e86), color = MaterialTheme.colorScheme.error) } },
         dismissButton = { TextButton({ confirm = false }) { Text(tr(R.string.s_eed790a8)) } }, title = { Text(tr(R.string.m_del_q, p.optString("name"))) }, text = { Text(tr(R.string.pj_del_body)) })
+}
+
+/** Web handleExportProjectPDF: one report with every chat transcript of the project. */
+private suspend fun exportPdfReport(ctx: android.content.Context, p: JSONObject, chats: List<JSONObject>) {
+    val msgs = chats.flatMap { c -> listOf(Msg("assistant", "— " + c.optString("title").ifBlank { "chat" } + " —")) +
+        Backend.fsQuery("messages", mapOf("chatId" to c.optString("_id"), "ownerId" to (Backend.uid ?: ""))).sortedBy { it.optLong("createdAt") }.map { Msg(it.optString("role"), it.optString("content")) } }
+    exportChatPdf(ctx, msgs, p.optString("name"))
 }
 
 private suspend fun exportZip(ctx: android.content.Context, p: JSONObject, chats: List<JSONObject>) {

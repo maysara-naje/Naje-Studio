@@ -1,5 +1,8 @@
 package com.qelva.naje
 
+import androidx.compose.ui.draw.clip
+import kotlinx.coroutines.tasks.await
+import androidx.compose.foundation.shape.CircleShape
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
@@ -85,13 +88,18 @@ fun NajeRoot(preview: Boolean, args: StartArgs) {
     CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
         MaterialTheme(colorScheme = if (dark) DarkC else LightC, typography = NajeType) {
             Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
-                if (preview) App(preview, args, theme) { theme = it; Local.setTheme(ctx, it) } else TermsGate { App(preview, args, theme) { theme = it; Local.setTheme(ctx, it) } } }
+                when {
+                    preview && args.screen == "terms" -> TermsGate(force = true) {}
+                    preview && args.screen == "onboarding" -> Onboarding(true) {}
+                    preview -> App(preview, args, theme) { theme = it; Local.setTheme(ctx, it) }
+                    else -> TermsGate { OnboardingGate { App(preview, args, theme) { theme = it; Local.setTheme(ctx, it) } } } } }
         }
     }
 }
 
 @Composable
 fun App(preview: Boolean, a: StartArgs, theme: String, setTheme: (String) -> Unit) {
+    PreviewFlags.screen = a.screen
     var signedIn by remember { mutableStateOf(preview || Backend.auth?.currentUser != null) }
     if (!signedIn || a.screen == "login") { LoginScreen { signedIn = true }; return }
     var tab by remember { mutableStateOf(when (a.screen) { "studios" -> Tab.Studios; "files" -> Tab.Files; "settings", "credits", "store" -> Tab.Account; else -> Tab.Chat }) }
@@ -101,42 +109,73 @@ fun App(preview: Boolean, a: StartArgs, theme: String, setTheme: (String) -> Uni
     var chatKey by remember { mutableIntStateOf(0) }
     val drawer = rememberDrawerState(if (a.screen == "history") DrawerValue.Open else DrawerValue.Closed); val scope = rememberCoroutineScope()
     BackHandler(studio != null) { studio = null }
+    val st = remember(chatKey) { GenSettings() }; var showModels by remember { mutableStateOf(false) }
+    fun go(t: Tab) { tab = t; studio = null; scope.launch { drawer.close() } }
+    var carry by remember { mutableStateOf(a.draft) }
+    fun newChat(type: String = "text", draft: String = "") { openChat = null; chatType = type; carry = draft; chatKey++; go(Tab.Chat) }
     ModalNavigationDrawer(drawerState = drawer, gesturesEnabled = studio == null, drawerContent = {
-        ModalDrawerSheet(drawerContainerColor = Bar, modifier = Modifier.width(320.dp)) {
-            Row(Modifier.fillMaxWidth().padding(start = 24.dp, end = 12.dp, top = 20.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                Text("ناجي", style = MaterialTheme.typography.titleLarge, color = Ink); Spacer(Modifier.weight(1f))
-                FilledTonalButton({ openChat = null; chatKey++; tab = Tab.Chat; studio = null; scope.launch { drawer.close() } }, Modifier.heightIn(min = 40.dp)) {
-                    Icon(Icons.Outlined.EditNote, null, Modifier.size(18.dp)); Spacer(Modifier.width(6.dp)); Text("محادثة جديدة") } }
-            Text("المحادثات", color = Muted, fontSize = 12.sp, modifier = Modifier.padding(start = 24.dp, top = 12.dp, bottom = 4.dp))
-            Box(Modifier.weight(1f)) { HistoryScreen(preview) { id, t -> openChat = id to t; chatType = t; tab = Tab.Chat; studio = null; scope.launch { drawer.close() } } }
+        ModalDrawerSheet(drawerContainerColor = Bar, modifier = Modifier.width(304.dp)) {
+            Column(Modifier.fillMaxHeight().padding(horizontal = 12.dp)) {
+                Spacer(Modifier.height(16.dp))
+                DrawerRow(Icons.Outlined.EditNote, "محادثة جديدة", strong = true) { newChat() }
+                Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(start = 8.dp, top = 4.dp, bottom = 8.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    CHAT_TYPES.drop(1).forEach { c -> Row(Modifier.clip(RoundedCornerShape(16.dp)).border(1.dp, Line, RoundedCornerShape(16.dp)).clickable { newChat(c.id) }.heightIn(min = 36.dp).padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Icon(typeIcon(c.id), null, Modifier.size(16.dp), tint = Muted); Spacer(Modifier.width(6.dp)); Text(c.label, color = Ink, fontSize = 13.sp) } } }
+                DrawerRow(Icons.Outlined.GridView, "الاستوديوهات", tab == Tab.Studios && studio == null) { go(Tab.Studios) }
+                listOf("agent", "imagine", "dev").mapNotNull { id -> STUDIOS.firstOrNull { it.id == id } }.forEach { s0 ->
+                    DrawerRow(Icons.Outlined.ChevronLeft, s0.name, studio?.id == s0.id, indent = true) { studio = s0; scope.launch { drawer.close() } } }
+                DrawerRow(Icons.Outlined.Folder, "الملفات", tab == Tab.Files) { go(Tab.Files) }
+                DrawerRow(Icons.Outlined.Toll, "الرصيد والباقات", false) { go(Tab.Account) }
+                HorizontalDivider(color = Line, modifier = Modifier.padding(vertical = 8.dp))
+                Text("المحادثات", color = Muted, fontSize = 12.sp, modifier = Modifier.padding(start = 12.dp, bottom = 4.dp))
+                Box(Modifier.weight(1f)) { HistoryScreen(preview) { id, t -> openChat = id to t; chatType = t; go(Tab.Chat) } }
+                HorizontalDivider(color = Line)
+                ProfileRow(preview, tab == Tab.Account) { go(Tab.Account) }
+            }
         } }) {
     Column(Modifier.fillMaxSize().systemBarsPadding().imePadding()) {
         if (preview) Text("وضع المعاينة: بيانات تجريبية وليست من حسابك", Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.secondaryContainer).padding(horizontal = 24.dp, vertical = 6.dp),
             fontSize = 12.sp, color = MaterialTheme.colorScheme.onSecondaryContainer)
-        if (studio == null) TopBar(tab, preview, onMenu = { scope.launch { drawer.open() } }, onNew = { openChat = null; chatKey++; tab = Tab.Chat }, onCredits = { tab = Tab.Account })
+        val chatMode = tab == Tab.Chat && (openChat == null || CHAT_TYPES.any { it.id == openChat!!.second })
+        if (studio == null) TopBar(tab, if (chatMode) st.modelLabel(chatType) else null, onMenu = { scope.launch { drawer.open() } }, onModel = { showModels = true }, onNew = { newChat() }, preview = preview)
         Box(Modifier.weight(1f)) {
-            AnimatedContent(Triple(tab, studio, openChat), transitionSpec = { fadeIn(tween(180)) togetherWith fadeOut(tween(120)) }, label = "nav") { (t, st, oc) ->
+            AnimatedContent(Triple(tab, studio, openChat), transitionSpec = { fadeIn(tween(180)) togetherWith fadeOut(tween(120)) }, label = "nav") { (t, st0, oc) ->
                 when {
-                    st != null -> StudioScreen(st, preview) { studio = null }
+                    st0 != null -> StudioScreen(st0, preview) { studio = null }
                     t == Tab.Chat -> key(chatKey, oc, if (oc == null) chatType else "") { val ty = oc?.second?.takeIf { x -> CHAT_TYPES.any { it.id == x } } ?: chatType
                         if (oc != null && CHAT_TYPES.none { it.id == oc.second }) ChatScreen(preview, chatIdIn = oc.first, studio = STUDIOS.firstOrNull { it.id == oc.second || (oc.second == "najeDeveloper" && it.id == "dev") || (oc.second == "najeSource" && it.id == "source") })
-                        else WebChatScreen(preview, ty, a.draft, if (preview) webSample(a.screen, ty) else emptyList(), oc?.first, onType = { chatType = it }, openSettingsInitially = preview && a.screen == "chatsettings") }
+                        else WebChatScreen(preview, ty, carry, if (preview) webSample(a.screen, ty) else emptyList(), oc?.first, onType = { chatType = it }, onNewChat = { t2, d -> newChat(t2, d) }, openSettingsInitially = preview && a.screen == "chatsettings", st = st) }
                     t == Tab.Studios -> StudiosHub { studio = it }
                     t == Tab.Files -> FilesScreen(preview)
                     else -> AccountScreen(preview, a.screen == "credits", a.screen == "store", theme, setTheme) { Backend.auth?.signOut(); signedIn = false }
                 }
             }
         }
-        if (studio == null) NavigationBar(containerColor = Bar, tonalElevation = 0.dp) {
-            val icons = mapOf(Tab.Chat to Icons.Outlined.ChatBubbleOutline, Tab.Studios to Icons.Outlined.GridView, Tab.Files to Icons.Outlined.Folder, Tab.Account to Icons.Outlined.PersonOutline)
-            Tab.entries.forEach { t -> NavigationBarItem(t == tab, { tab = t }, { Icon(icons[t]!!, null) }, label = { Text(t.label, fontSize = 12.sp) },
-                colors = NavigationBarItemDefaults.colors(indicatorColor = MaterialTheme.colorScheme.primaryContainer)) }
-        }
     } }
+    if (showModels) ModelSheet(chatType, st) { showModels = false }
+}
+
+@Composable fun DrawerRow(icon: androidx.compose.ui.graphics.vector.ImageVector, label: String, selected: Boolean = false, strong: Boolean = false, indent: Boolean = false, onClick: () -> Unit) =
+    Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(if (selected) Raised else androidx.compose.ui.graphics.Color.Transparent).clickable(onClick = onClick)
+        .heightIn(min = if (indent) 40.dp else 48.dp).padding(start = if (indent) 40.dp else 12.dp, end = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+        if (!indent) { Icon(icon, null, Modifier.size(20.dp), tint = Ink); Spacer(Modifier.width(12.dp)) }
+        Text(label, color = if (indent) Muted else Ink, style = if (strong) MaterialTheme.typography.titleSmall else MaterialTheme.typography.bodyLarge, fontSize = if (indent) 14.sp else 15.sp) }
+
+@Composable fun ProfileRow(preview: Boolean, selected: Boolean, onClick: () -> Unit) {
+    val u = Backend.auth?.currentUser
+    val name = if (preview) "حساب تجريبي" else (u?.displayName?.takeIf { it.isNotBlank() } ?: u?.email?.substringBefore("@") ?: "حسابي")
+    var bal by remember { mutableStateOf(if (preview) "240" else null) }
+    LaunchedEffect(Unit) { if (!preview) bal = runCatching { Backend.balance().toInt().toString() }.getOrNull() }
+    Row(Modifier.fillMaxWidth().padding(vertical = 8.dp).clip(RoundedCornerShape(12.dp)).background(if (selected) Raised else androidx.compose.ui.graphics.Color.Transparent).clickable(onClick = onClick).padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
+        Box(Modifier.size(36.dp).clip(CircleShape).background(Ink), contentAlignment = Alignment.Center) { Text(name.take(1).uppercase(), color = Bar, style = MaterialTheme.typography.titleSmall) }
+        Column(Modifier.weight(1f).padding(start = 12.dp)) { Text(name, color = Ink, style = MaterialTheme.typography.bodyLarge, maxLines = 1)
+            Text(bal?.let { "$it نقطة" } ?: "الرصيد والإعدادات", color = Muted, fontSize = 12.sp) }
+        Icon(Icons.Outlined.Settings, "الإعدادات", tint = Muted, modifier = Modifier.size(20.dp)) }
 }
 
 fun webSample(screen: String?, type: String): List<Msg> = when {
     screen == "quote" -> sampleChat()
+    screen == "videoredirect" -> listOf(Msg("user", "اعملي فيديو قصير لافتتاح مقهى"), Msg("assistant", "عيّنة: الفيديو بينعمل بمحادثة فيديو مخصّصة، فيها اختيار النموذج والدقة والمدة. افتحها وطلبك بيكون جاهز فيها.", videoPrompt = "اعملي فيديو قصير لافتتاح مقهى"))
     screen == "chatreply" && type == "text" -> listOf(Msg("user", "لخّصلي أهم 3 اتجاهات بالتجارة الإلكترونية هالسنة"),
         Msg("assistant", "عيّنة:\n\n## أهم الاتجاهات\n1. **الدفع المؤجل** صار متوقع بكل متجر.\n2. **البيع عبر السوشال** مباشرة من الفيديو.\n3. **التوصيل بنفس اليوم** بالمدن الكبيرة.\n\nبدك أفصّل أي واحد؟", steps = listOf(Step("بحث مباشر", emptyList(), "done"))))
     screen == "chatreply" -> listOf(Msg("user", TYPE_STARTERS[type]?.first()?.prompt ?: ""), Msg("assistant", "عيّنة: جاهز.", steps = listOf(Step("التوليد", emptyList(), "done"))))
@@ -144,21 +183,18 @@ fun webSample(screen: String?, type: String): List<Msg> = when {
 }
 
 @Composable
-fun TopBar(tab: Tab, preview: Boolean, onMenu: () -> Unit, onNew: () -> Unit, onCredits: () -> Unit) {
-    var bal by remember { mutableStateOf(if (preview) "240" else null) }
-    LaunchedEffect(Unit) { if (!preview) bal = runCatching { Backend.balance().toInt().toString() }.getOrNull() }
-    Row(Modifier.fillMaxWidth().height(56.dp).padding(start = 4.dp, end = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-        IconButton(onMenu) { Icon(Icons.Outlined.Menu, "المحادثات", tint = Ink) }
-        Text("ناجي", style = MaterialTheme.typography.titleMedium, color = Ink)
-        if (tab != Tab.Chat) { Spacer(Modifier.width(10.dp)); Text(tab.label, color = Muted, style = MaterialTheme.typography.bodyMedium) }
+fun TopBar(tab: Tab, model: String?, onMenu: () -> Unit, onModel: () -> Unit, onNew: () -> Unit, preview: Boolean) {
+    Row(Modifier.fillMaxWidth().height(56.dp).padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+        IconButton(onMenu) { Icon(Icons.Outlined.Menu, "القائمة", tint = Ink) }
+        if (model != null) Row(Modifier.clip(RoundedCornerShape(20.dp)).clickable(onClick = onModel).heightIn(min = 40.dp).padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+            Text(model, style = MaterialTheme.typography.titleMedium, color = Ink); Icon(Icons.Outlined.ExpandMore, "اختيار النموذج", Modifier.size(20.dp), tint = Muted) }
+        else Text(tab.label, style = MaterialTheme.typography.titleMedium, color = Ink, modifier = Modifier.padding(start = 8.dp))
         Spacer(Modifier.weight(1f))
-        bal?.let { TextButton(onCredits, Modifier.heightIn(min = 48.dp)) { Text("$it نقطة", color = Muted, fontSize = 13.sp) } }
-        var notif by remember { mutableStateOf(false) }
+        var notif by remember { mutableStateOf(preview && PreviewFlags.screen == "notifications") }
         IconButton({ notif = true }) { Icon(Icons.Outlined.NotificationsNone, "الإشعارات", tint = Ink) }
-        if (tab == Tab.Chat) IconButton(onNew) { Icon(Icons.Outlined.EditNote, "محادثة جديدة", tint = Ink) }
+        IconButton(onNew) { Icon(Icons.Outlined.EditNote, "محادثة جديدة", tint = Ink) }
         if (notif) NotificationsSheet(preview) { notif = false }
     }
-    HorizontalDivider(color = Line)
 }
 
 @Composable
@@ -263,6 +299,7 @@ fun fmtTime(ms: Long): String = SimpleDateFormat("d MMM، h:mm a", Locale("ar"))
             Spacer(Modifier.height(24.dp)); Text("الباقات", style = MaterialTheme.typography.titleMedium, color = Ink)
             PACKAGES.forEach { PackageCard(it) }
             Spacer(Modifier.height(24.dp)); RedeemBox(preview)
+            ProfileEdit(preview)
         }
         if (focusCredits || focusStore) return@Column
         HorizontalDivider(color = Line, thickness = 8.dp)
@@ -311,9 +348,9 @@ fun fmtTime(ms: Long): String = SimpleDateFormat("d MMM، h:mm a", Locale("ar"))
     }
 }
 
-@Composable fun TermsGate(content: @Composable () -> Unit) {
+@Composable fun TermsGate(force: Boolean = false, content: @Composable () -> Unit) {
     val ctx = LocalContext.current; val p = remember { ctx.getSharedPreferences("naje", 0) }
-    var ok by remember { mutableStateOf(p.getBoolean("terms_ok", false)) }
+    var ok by remember { mutableStateOf(!force && p.getBoolean("terms_ok", false)) }
     if (ok) { content(); return }
     Column(Modifier.fillMaxSize().systemBarsPadding().padding(32.dp), verticalArrangement = Arrangement.Center) {
         Text("قبل ما نبدأ", style = MaterialTheme.typography.headlineSmall, color = Ink)
@@ -322,4 +359,53 @@ fun fmtTime(ms: Long): String = SimpleDateFormat("d MMM، h:mm a", Locale("ar"))
             TextButton({ ctx.startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse(BuildConfig.API_BASE + "/Privacy-Policy"))) }) { Text("الخصوصية") } }
         Button({ p.edit().putBoolean("terms_ok", true).apply(); ok = true }, Modifier.fillMaxWidth().padding(top = 24.dp).height(52.dp), shape = RoundedCornerShape(12.dp)) { Text("موافق") }
     }
+}
+
+object PreviewFlags { var screen: String? = null }
+
+@Composable fun OnboardingGate(content: @Composable () -> Unit) {
+    val ctx = LocalContext.current; val p = remember { ctx.getSharedPreferences("naje", 0) }
+    var done by remember { mutableStateOf(p.getBoolean("onboarded", false) || Backend.auth?.currentUser == null) }
+    if (done) content() else Onboarding(false) { p.edit().putBoolean("onboarded", true).apply(); done = true }
+}
+
+/** web OnboardingWizard: 3 steps, then users/{uid}.hasCompletedOnboarding = true */
+@Composable fun Onboarding(preview: Boolean, finish: () -> Unit) {
+    val steps = listOf(
+        Triple(Icons.Outlined.ChatBubbleOutline, "أهلاً فيك بناجي", "اسأل، اكتب، حلّل. ناجي بيفهم لهجتك وبيرد بالعربي الواضح."),
+        Triple(Icons.Outlined.GridView, "استوديوهات لكل شغل", "صور، فيديو، صوت، هوية، سيرة ذاتية، وكيل بينفّذ مهام كاملة. كلها من القائمة الجانبية."),
+        Triple(Icons.Outlined.Toll, "بتدفع على اللي بتستخدمه", "كل مهمة بتعرض سعرها بالنقاط قبل ما تبدأ، وما بينخصم شي بدون موافقتك."))
+    var i by remember { mutableIntStateOf(0) }; val scope = rememberCoroutineScope()
+    Column(Modifier.fillMaxSize().systemBarsPadding().padding(24.dp)) {
+        Row(Modifier.fillMaxWidth().padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            steps.indices.forEach { k -> Box(Modifier.weight(1f).height(3.dp).clip(RoundedCornerShape(2.dp)).background(if (k <= i) Ink else Line)) } }
+        Spacer(Modifier.weight(1f))
+        AnimatedContent(i, transitionSpec = { fadeIn(tween(200)) togetherWith fadeOut(tween(120)) }, label = "ob") { k -> Column {
+            Box(Modifier.size(56.dp).clip(RoundedCornerShape(16.dp)).background(Raised), contentAlignment = Alignment.Center) { Icon(steps[k].first, null, tint = Ink) }
+            Text(steps[k].second, style = MaterialTheme.typography.headlineSmall, color = Ink, modifier = Modifier.padding(top = 24.dp))
+            Text(steps[k].third, style = MaterialTheme.typography.bodyLarge, color = Muted, modifier = Modifier.padding(top = 12.dp)) } }
+        Spacer(Modifier.weight(1.4f))
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            if (i > 0) TextButton({ i-- }, Modifier.heightIn(min = 48.dp)) { Text("رجوع") }
+            Spacer(Modifier.weight(1f))
+            Button({ if (i < steps.lastIndex) i++ else { if (!preview) scope.launch { Backend.uid?.let { u -> runCatching { Backend.fsPatch("users", u, org.json.JSONObject().put("hasCompletedOnboarding", true)) } } }; finish() } },
+                Modifier.heightIn(min = 52.dp), shape = RoundedCornerShape(12.dp)) { Text(if (i < steps.lastIndex) "التالي" else "يلّا نبدأ") }
+        }
+    }
+}
+
+/** web Profile.tsx: updateProfile(displayName) + users/{uid}.displayName */
+@Composable fun ProfileEdit(preview: Boolean) {
+    val u = Backend.auth?.currentUser; val scope = rememberCoroutineScope(); val ctx = LocalContext.current
+    var name by remember { mutableStateOf(if (preview) "حساب تجريبي" else u?.displayName.orEmpty()) }; var saving by remember { mutableStateOf(false) }
+    Text("الملف الشخصي", style = MaterialTheme.typography.titleMedium, color = Ink, modifier = Modifier.padding(top = 24.dp))
+    Text(if (preview) "demo@example.com" else u?.email.orEmpty(), color = Muted, fontSize = 13.sp, modifier = Modifier.padding(top = 4.dp))
+    Row(Modifier.padding(top = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+        Field(name, { name = it }, "الاسم", modifier = Modifier.weight(1f)); Spacer(Modifier.width(8.dp))
+        Button({ if (preview || u == null) return@Button; saving = true; scope.launch {
+            runCatching { u.updateProfile(com.google.firebase.auth.UserProfileChangeRequest.Builder().setDisplayName(name.trim()).build()).await()
+                Backend.fsPatch("users", u.uid, org.json.JSONObject().put("displayName", name.trim())) }
+                .onSuccess { android.widget.Toast.makeText(ctx, "انحفظ الاسم", android.widget.Toast.LENGTH_SHORT).show() }
+                .onFailure { android.widget.Toast.makeText(ctx, "ما انحفظ: ${it.message}", android.widget.Toast.LENGTH_SHORT).show() }; saving = false } },
+            Modifier.heightIn(min = 56.dp), enabled = name.isNotBlank() && !saving, shape = RoundedCornerShape(12.dp)) { Text("حفظ") } }
 }

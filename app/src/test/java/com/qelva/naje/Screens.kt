@@ -29,6 +29,10 @@ class Screens(private val name: String, private val args: StartArgs) {
             l.add(arrayOf("14-chat-text-reply", StartArgs("chatreply", chatType = "text"))); l.add(arrayOf("14-chat-text-reply-dark", StartArgs("chatreply", chatType = "text", dark = true)))
             STUDIOS.forEach { l.add(arrayOf("10-studio-${it.id}", StartArgs("studios", it.id))) }
             listOf("agent", "imagine").forEach { l.add(arrayOf("11-studio-$it-dark", StartArgs("studios", it, dark = true))) }
+            listOf("terms", "onboarding", "notifications", "paywall").forEachIndexed { i, n -> l.add(arrayOf("${15 + i}-$n", StartArgs(n))); l.add(arrayOf("${15 + i}-$n-dark", StartArgs(n, dark = true))) }
+            l.add(arrayOf("20-general-video-redirect", StartArgs("videoredirect")))
+            l.add(arrayOf("19-chat-attach", StartArgs("attach", draft = "لخّصلي هالملف")))
+            l.add(arrayOf("06-history-drawer-dark", StartArgs("history", dark = true)))
             return l
         }
     }

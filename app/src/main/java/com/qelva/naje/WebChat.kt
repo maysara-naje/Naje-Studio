@@ -32,9 +32,17 @@ class GenSettings {
     var voiceMode by mutableStateOf("single"); var voiceTier by mutableStateOf("core"); var voice by mutableStateOf("Kore"); var spk1 by mutableStateOf("Puck"); var spk2 by mutableStateOf("Kore")
     var spk1Name by mutableStateOf("أحمد"); var spk2Name by mutableStateOf("سارة"); var delivery by mutableStateOf("default")
     var uiTier by mutableStateOf("core"); var uiMode by mutableStateOf("build")
+    var docFormat by mutableStateOf("deck"); var slides by mutableStateOf("8")
+    fun summary(type: String): List<Pair<String, Boolean>> = when (type) {
+        "image" -> listOf(modelLabel(type) to true, (IMAGE_PRESETS.firstOrNull { it.id == imagePreset && it.id.isNotEmpty() }?.label ?: aspect) to false, IMAGE_QUALITY.first { it.id == imageQuality }.label to false)
+        "video" -> listOf(modelLabel(type) to true, videoRes to false, "${videoDur} ث" to false, videoAspect to false)
+        "voice" -> listOf(modelLabel(type) to true, (if (voiceMode == "dual") "$spk1Name و$spk2Name" else VOICES.firstOrNull { it.id == voice }?.ar ?: voice) to false, DELIVERY.first { it.id == delivery }.label to false)
+        "ui" -> listOf(modelLabel(type) to true, (if (uiMode == "plan") "تخطيط" else "بناء") to false)
+        "document" -> listOf(modelLabel(type) to true, DOC_FORMATS.first { it.id == docFormat }.label to false) + (if (docFormat == "deck") listOf("$slides شرائح" to false) else emptyList())
+        else -> emptyList() }
     fun modelLabel(type: String) = when (type) {
         "image" -> IMAGE_MODELS.first { it.id == imageModel }.label; "video" -> VIDEO_MODELS.first { it.id == videoModel }.label
-        "voice" -> VOICE_TIERS.first { it.id == voiceTier }.label; "ui" -> TEXT_TIERS.first { it.id == uiTier }.label; else -> TEXT_TIERS.first { it.id == textTier }.label }
+        "voice" -> VOICE_TIERS.first { it.id == voiceTier }.label; "ui", "document" -> TEXT_TIERS.first { it.id == uiTier }.label; else -> TEXT_TIERS.first { it.id == textTier }.label }
     fun body(type: String, prompt: String, chatId: String?, history: JSONArray, files: JSONArray) = JSONObject().put("chatId", chatId).put("prompt", prompt).put("type", type)
         .put("history", history).put("files", files).put("enableSearchGrounding", type == "text" && grounding).put("textRiskAcknowledged", false).apply {
             when (type) {
@@ -50,9 +58,8 @@ class GenSettings {
 
 /** Main chat = web /chat/:id: typed chats (text/image/video/voice/ui) through /api/generate. */
 @Composable
-fun WebChatScreen(preview: Boolean, type: String, draft: String = "", sample: List<Msg> = emptyList(), chatIdIn: String? = null, onType: (String) -> Unit, openSettingsInitially: Boolean = false) {
+fun WebChatScreen(preview: Boolean, type: String, draft: String = "", sample: List<Msg> = emptyList(), chatIdIn: String? = null, onType: (String) -> Unit, onNewChat: (String, String) -> Unit = { _, _ -> }, openSettingsInitially: Boolean = false, st: GenSettings = remember { GenSettings() }) {
     val ctx = LocalContext.current; val haptic = LocalHapticFeedback.current
-    val st = remember { GenSettings() }
     var remoteId by remember { mutableStateOf(chatIdIn) }
     val msgs = remember { mutableStateListOf<Msg>().apply { addAll(sample) } }
     var loading by remember { mutableStateOf(chatIdIn != null && !preview) }
@@ -64,20 +71,49 @@ fun WebChatScreen(preview: Boolean, type: String, draft: String = "", sample: Li
         runCatching { Backend.remoteMessages(id) }.onSuccess { r -> msgs.addAll(r.map { m -> Msg(if (m.optString("role") == "user") "user" else "assistant", m.optString("content"), media = findMedia(m)) }) }
             .onFailure { msgs.add(Msg("assistant", "ما قدرنا نحمّل المحادثة: ${it.message}", "error")) }; loading = false }
 
-    fun send(t0: String) {
+    val files = remember { mutableStateListOf<JSONObject>().apply { if (preview && PreviewFlags.screen == "attach") add(JSONObject().put("name", "مبيعات-الربع-الثالث.xlsx")) } }
+    var paywall by remember { mutableStateOf(preview && PreviewFlags.screen == "paywall") }
+    val picker = androidx.activity.compose.rememberLauncherForActivityResult(androidx.activity.result.contract.ActivityResultContracts.OpenMultipleDocuments()) { uris ->
+        uris.forEach { u -> runCatching { val cr = ctx.contentResolver; val bytes = cr.openInputStream(u)!!.use { it.readBytes() }
+            require(bytes.size < 15_000_000) { "الملف كبير" }
+            val name = cr.query(u, null, null, null, null)?.use { c -> c.moveToFirst(); c.getString(c.getColumnIndexOrThrow(android.provider.OpenableColumns.DISPLAY_NAME)) } ?: "file"
+            files.add(JSONObject().put("name", name).put("mimeType", cr.getType(u) ?: "application/octet-stream").put("data", android.util.Base64.encodeToString(bytes, android.util.Base64.NO_WRAP))) }
+            .onFailure { android.widget.Toast.makeText(ctx, "ما قدرنا نرفق الملف", android.widget.Toast.LENGTH_SHORT).show() } } }
+    fun send(t0: String, resend: Boolean = false) {
         val t = t0.trim(); if (t.isEmpty() || busy) return
         haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-        msgs.add(Msg("user", t)); input = ""; busy = true; activity = null
+        val sentFiles = JSONArray().apply { files.forEach { put(it) } }; val fileNames = files.map { it.optString("name") }; files.clear()
+        if (!resend) msgs.add(Msg("user", t, attach = fileNames)); input = ""; busy = true; activity = null
+        val (et, routedDoc) = when (type) { "text" -> routeIntent(t); "document" -> "document" to st.docFormat; else -> type to null }
+        if (et == "video" && type == "text") { busy = false
+            msgs.add(Msg("assistant", "الفيديو بينعمل بمحادثة فيديو مخصّصة، فيها اختيار النموذج والدقة والمدة. افتحها وطلبك بيكون جاهز فيها.", videoPrompt = t)); return }
+        val use = if (type == "text" && et != "text") GenSettings().apply { textTier = st.textTier; uiTier = st.textTier; imageModel = "spectra"; imageQuality = "hd"; aspect = autoAspect(t); docFormat = routedDoc ?: "deck" } else st
+        if (type == "text") st.grounding = wantsLive(t)
         scope.launch {
             if (preview) { busy = false; return@launch }
             val history = JSONArray().apply { msgs.dropLast(1).takeLast(20).forEach { put(JSONObject().put("role", if (it.role == "user") "user" else "assistant").put("content", it.text.take(6000))) } }
             val id = remoteId ?: runCatching { Backend.newChat(type, t.take(40)) }.getOrNull()?.also { remoteId = it }
             id?.let { runCatching { Backend.saveMessage(it, "user", t) } }
-            val body = st.body(type, t, id, history, JSONArray())
+            val body = use.body(if (et == "document") "text" else et, t, id, history, sentFiles)
             val live = Msg("assistant", ""); msgs.add(live); var cur = live
             fun upd(f: (Msg) -> Msg) { val i = msgs.indexOfFirst { it.id == cur.id }; cur = f(cur); if (i >= 0) msgs[i] = cur }
             runCatching {
-                if (type == "text" || type == "ui") {
+                if (et == "document") {
+                    // web Chat.tsx open-format path → /api/create/stream
+                    val f = use.docFormat; val acc = StringBuilder()
+                    val cb = JSONObject().put("prompt", if (f == "deck") "$t\n\nعدد الشرائح المطلوب: ${use.slides}." else t).put("format", f).put("search", st.grounding).put("history", JSONArray().apply { for (i in maxOf(0, history.length() - 8) until history.length()) put(history.get(i)) })
+                    if (f == "deck") cb.put("slidesCount", use.slides.toInt())
+                    activity = "عم نقرأ الطلب…"
+                    Backend.sse("/api/create/stream", cb) { ev ->
+                        ev.optString("activity").takeIf { it.isNotBlank() }?.let { activity = it }
+                        if (f != "deck") ev.optString("text").takeIf { it.isNotEmpty() }?.let { acc.append(it) }
+                        if (ev.has("replaceContent")) { acc.clear(); acc.append(ev.optString("replaceContent")) }
+                        ev.optJSONObject("deck")?.let { d -> acc.clear(); acc.append("## ${d.optString("title")}\n"); val sl = d.optJSONArray("slides") ?: JSONArray()
+                            for (i in 0 until sl.length()) { val o = sl.optJSONObject(i) ?: continue; acc.append("\n**${i + 1}. ${o.optString("title")}**\n"); o.optJSONArray("bullets")?.let { b -> for (k in 0 until b.length()) acc.append("- ${b.optString(k)}\n") } } }
+                        ev.optJSONObject("artifact")?.let { a -> acc.clear(); acc.append("**${a.optString("filename").ifBlank { a.optString("title") }}**\n\n```${a.optString("extension")}\n${a.optString("text")}\n```") }
+                        upd { it.copy(text = acc.toString(), media = (it.media + findMedia(ev)).distinct()) } }
+                    if (acc.isEmpty()) upd { it.copy(text = "ما وصل رد.") }
+                } else if (et == "text" || et == "ui") {
                     val acc = StringBuilder(); val thought = StringBuilder()
                     Backend.sse("/api/generate", body) { ev ->
                         ev.optString("activity").takeIf { it.isNotBlank() }?.let { activity = it }
@@ -95,7 +131,7 @@ fun WebChatScreen(preview: Boolean, type: String, draft: String = "", sample: Li
                         upd { it.copy(text = done.optString("message").ifBlank { "جاهز." }, media = (listOfNotNull(done.optString("permanentMediaUrl").takeIf { u -> u.startsWith("http") }) + findMedia(done)).distinct()) } }
                     else upd { it.copy(text = j.optString("message").ifBlank { j.optString("chatReply").ifBlank { outputText(j).ifBlank { "تم." } } }, media = findMedia(j)) }
                 }
-            }.onFailure { e -> upd { it.copy(text = e.message ?: "صار خطأ", kind = "error") } }
+            }.onFailure { e -> if ((e as? ApiError)?.code == 402 || e.message?.contains("feature_locked") == true) { paywall = true; msgs.remove(cur) } else upd { it.copy(text = e.message ?: "صار خطأ", kind = "error") } }
             activity = null; busy = false
             id?.let { rid -> runCatching { Backend.saveMessage(rid, "assistant", cur.text, JSONObject().put("mediaUrls", JSONArray(cur.media))); Backend.touchChat(rid, null) } }
             cur.media.forEach { Local.addFile(ctx, it, CHAT_TYPES.first { c -> c.id == type }.label) }
@@ -107,15 +143,20 @@ fun WebChatScreen(preview: Boolean, type: String, draft: String = "", sample: Li
             loading -> Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) { CircularProgressIndicator(Modifier.size(28.dp), strokeWidth = 2.5.dp) }
             msgs.isEmpty() -> WebEmpty(type, Modifier.weight(1f), onType) { input = it }
             else -> LazyColumn(Modifier.weight(1f).fillMaxWidth(), state = list, contentPadding = PaddingValues(horizontal = 20.dp, vertical = 24.dp), verticalArrangement = Arrangement.spacedBy(24.dp)) {
-                items(msgs, key = { it.id }) { m -> MessageView(m, busy, onQuick = ::send, onApprove = {}) }
+                items(msgs, key = { it.id }) { m -> val last = m.role == "assistant" && m.id == msgs.lastOrNull()?.id
+                    MessageView(m, busy, onQuick = { send(it) }, onApprove = {}, onOpenVideo = { onNewChat("video", it) },
+                        onRegenerate = if (last && !busy) ({ val u = msgs.lastOrNull { it.role == "user" }; msgs.remove(m); u?.let { send(it.text, resend = true) } }) else null,
+                        onEdit = if (m.role == "user" && !busy) ({ val i = msgs.indexOf(m); input = m.text; while (msgs.size > i) msgs.removeAt(msgs.size - 1) }) else null) }
                 if (busy) item { Row(verticalAlignment = Alignment.CenterVertically) { CircularProgressIndicator(Modifier.size(14.dp), strokeWidth = 2.dp, color = Muted); Spacer(Modifier.width(10.dp))
                     Text(activity ?: "ناجي عم يكتب…", color = Muted, style = MaterialTheme.typography.bodyMedium) } }
             }
         }
-        WebComposer(input, { input = it }, busy, type, st.modelLabel(type), onModel = { showModels = true }, onSettings = { showSettings = true }, grounding = st.grounding,
+        WebComposer(input, { input = it }, busy, type, files.map { it.optString("name") }, onAttach = { picker.launch(arrayOf("*/*")) }, onRemove = { files.removeAt(it) }, onSettings = { showSettings = true }, grounding = st.grounding,
+            controls = st.summary(type), onModel = { showModels = true },
             onGrounding = { st.grounding = !st.grounding; haptic.performHapticFeedback(HapticFeedbackType.LongPress) }) { send(input) }
     }
     if (showModels) ModelSheet(type, st) { showModels = false }
+    if (paywall) PaywallSheet { paywall = false }
     if (showSettings) SettingsSheet(type, st) { showSettings = false }
 }
 
@@ -124,31 +165,49 @@ fun WebEmpty(type: String, modifier: Modifier, onType: (String) -> Unit, pick: (
     Column(modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 24.dp, vertical = 32.dp)) {
         Text("شو بدك نشتغل اليوم؟", style = MaterialTheme.typography.headlineSmall, color = Ink)
         Text(CHAT_TYPES.first { it.id == type }.hint, style = MaterialTheme.typography.bodyMedium, color = Muted, modifier = Modifier.padding(top = 8.dp))
-        Row(Modifier.padding(top = 24.dp).horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            CHAT_TYPES.forEach { c -> FilterChip(c.id == type, { onType(c.id) }, { Text(c.label) }, Modifier.heightIn(min = 40.dp), leadingIcon = { Icon(typeIcon(c.id), null, Modifier.size(18.dp)) }) } }
         Spacer(Modifier.height(24.dp))
         (if (type == "text") TEXT_STARTERS else TYPE_STARTERS[type].orEmpty()).forEach { s ->
             Surface(onClick = { pick(s.prompt) }, shape = RoundedCornerShape(16.dp), color = Raised, modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp)) {
                 Column(Modifier.padding(16.dp)) { Text(s.title, color = Ink, style = MaterialTheme.typography.bodyLarge); Text(s.desc, color = Muted, fontSize = 13.sp, lineHeight = 20.sp) } } }
     }
 
-fun typeIcon(t: String) = when (t) { "image" -> Icons.Outlined.Image; "video" -> Icons.Outlined.Movie; "voice" -> Icons.Outlined.GraphicEq; "ui" -> Icons.Outlined.Web; else -> Icons.Outlined.Notes }
+fun typeIcon(t: String) = when (t) { "image" -> Icons.Outlined.Image; "video" -> Icons.Outlined.Movie; "voice" -> Icons.Outlined.GraphicEq; "ui" -> Icons.Outlined.Web; "document" -> Icons.Outlined.Description; else -> Icons.Outlined.Notes }
 
 @Composable
-fun WebComposer(input: String, onInput: (String) -> Unit, busy: Boolean, type: String, model: String, onModel: () -> Unit, onSettings: () -> Unit, grounding: Boolean, onGrounding: () -> Unit, onSend: () -> Unit) =
-    Surface(color = Bar, shadowElevation = 6.dp, shape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp)) {
-        Column(Modifier.padding(start = 12.dp, end = 12.dp, top = 12.dp, bottom = 8.dp).animateContentSize()) {
-            TextField(input, onInput, Modifier.fillMaxWidth().heightIn(min = 52.dp), placeholder = { Text(when (type) { "image" -> "اوصف الصورة…"; "video" -> "اوصف المشهد…"; "voice" -> "النص اللي بدك ينقرأ…"; "ui" -> "اوصف الواجهة…"; else -> "اسأل ناجي…" }) },
-                maxLines = 6, colors = TextFieldDefaults.colors(focusedContainerColor = Bar, unfocusedContainerColor = Bar, focusedIndicatorColor = androidx.compose.ui.graphics.Color.Transparent, unfocusedIndicatorColor = androidx.compose.ui.graphics.Color.Transparent))
+fun WebComposer(input: String, onInput: (String) -> Unit, busy: Boolean, type: String, files: List<String>, onAttach: () -> Unit, onRemove: (Int) -> Unit, onSettings: () -> Unit, grounding: Boolean, controls: List<Pair<String, Boolean>> = emptyList(), onModel: () -> Unit = {}, onGrounding: () -> Unit, onSend: () -> Unit) =
+    Box(Modifier.fillMaxWidth().padding(start = 12.dp, end = 12.dp, bottom = 8.dp, top = 4.dp)) {
+    Surface(color = Bar, shadowElevation = 3.dp, shape = RoundedCornerShape(28.dp), border = BorderStroke(1.dp, Line)) {
+        Column(Modifier.padding(start = 8.dp, end = 8.dp, top = 6.dp, bottom = 6.dp).animateContentSize()) {
+            if (files.isNotEmpty()) Row(Modifier.padding(horizontal = 8.dp, vertical = 4.dp).horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                files.forEachIndexed { i, f -> InputChip(true, { onRemove(i) }, { Text(f.take(24), fontSize = 13.sp) }, leadingIcon = { Icon(Icons.Outlined.AttachFile, null, Modifier.size(16.dp)) },
+                    trailingIcon = { Icon(Icons.Outlined.Close, "إزالة", Modifier.size(16.dp)) }) } }
+            TextField(input, onInput, Modifier.fillMaxWidth().heightIn(min = 48.dp), placeholder = { Text(when (type) { "image" -> "اوصف الصورة…"; "video" -> "اوصف المشهد…"; "voice" -> "النص اللي بدك ينقرأ…"; "ui" -> "اوصف الواجهة…"; else -> "اسأل ناجي…" }, color = Muted) },
+                maxLines = 6, textStyle = MaterialTheme.typography.bodyLarge.copy(textDirection = androidx.compose.ui.text.style.TextDirection.Content), colors = TextFieldDefaults.colors(focusedContainerColor = Bar, unfocusedContainerColor = Bar, focusedIndicatorColor = androidx.compose.ui.graphics.Color.Transparent, unfocusedIndicatorColor = androidx.compose.ui.graphics.Color.Transparent))
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                IconButton(onSettings) { Icon(Icons.Outlined.Tune, "إعدادات المحادثة", tint = Muted) }
-                if (type == "text") IconToggleButton(grounding, { onGrounding() }) { Icon(Icons.Outlined.TravelExplore, if (grounding) "إيقاف البحث المباشر" else "بحث مباشر", tint = if (grounding) Accent else Muted) }
-                AssistChip(onModel, { Text(model, fontSize = 13.sp) }, Modifier.heightIn(min = 40.dp), trailingIcon = { Icon(Icons.Outlined.ExpandMore, null, Modifier.size(16.dp)) }, shape = RoundedCornerShape(20.dp))
-                Spacer(Modifier.weight(1f))
-                FilledIconButton(onSend, Modifier.size(44.dp), enabled = input.isNotBlank() && !busy) { Icon(if (busy) Icons.Outlined.HourglassTop else Icons.AutoMirrored.Outlined.Send, "إرسال", Modifier.size(20.dp)) }
+                IconButton(onAttach) { Icon(Icons.Outlined.Add, "إرفاق ملف", tint = Ink) }
+                // general chat: no manual controls (the router decides). Specialized chats: full controls inline.
+                Row(Modifier.weight(1f).horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+                    controls.forEach { (label, isModel) -> Row(Modifier.clip(RoundedCornerShape(14.dp)).background(Raised).clickable(onClick = if (isModel) onModel else onSettings).heightIn(min = 36.dp).padding(horizontal = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Text(label, color = Ink, fontSize = 13.sp, maxLines = 1); Icon(Icons.Outlined.ExpandMore, null, Modifier.size(14.dp), tint = Muted) } } }
+                Spacer(Modifier.width(8.dp))
+                val can = input.isNotBlank() && !busy
+                FilledIconButton(onSend, Modifier.size(40.dp), enabled = can, colors = IconButtonDefaults.filledIconButtonColors(containerColor = Ink, contentColor = Bar, disabledContainerColor = Raised, disabledContentColor = Muted)) {
+                    if (busy) CircularProgressIndicator(Modifier.size(16.dp), strokeWidth = 2.dp, color = Muted) else Icon(Icons.Outlined.ArrowUpward, "إرسال", Modifier.size(20.dp)) }
             }
         }
+    } }
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable fun PaywallSheet(dismiss: () -> Unit) = ModalBottomSheet(dismiss, containerColor = Bar) {
+    val ctx = LocalContext.current
+    Column(Modifier.padding(horizontal = 24.dp).padding(bottom = 32.dp).verticalScroll(rememberScrollState())) {
+        Icon(Icons.Outlined.Lock, null, tint = Ink, modifier = Modifier.size(28.dp))
+        Text("هالميزة بتحتاج باقة", style = MaterialTheme.typography.titleLarge, color = Ink, modifier = Modifier.padding(top = 12.dp))
+        Text("رصيدك ما بكفي أو الميزة مقفلة على حسابك. اختار باقة وكمّل الدفع بأمان على الموقع.", color = Muted, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.padding(top = 8.dp))
+        PACKAGES.forEach { PackageCard(it) }
+        TextButton(dismiss, Modifier.fillMaxWidth().padding(top = 8.dp).heightIn(min = 48.dp)) { Text("مش هلأ") }
     }
+}
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -159,7 +218,7 @@ fun ModelSheet(type: String, st: GenSettings, dismiss: () -> Unit) = ModalBottom
             "image" -> Triple(IMAGE_MODELS, st.imageModel) { v: String -> st.imageModel = v; if (v == "lite") st.imageQuality = "standard" }
             "video" -> Triple(VIDEO_MODELS, st.videoModel) { v: String -> st.videoModel = v }
             "voice" -> Triple(VOICE_TIERS, st.voiceTier) { v: String -> st.voiceTier = v }
-            "ui" -> Triple(TEXT_TIERS, st.uiTier) { v: String -> st.uiTier = v }
+            "ui", "document" -> Triple(TEXT_TIERS, st.uiTier) { v: String -> st.uiTier = v }
             else -> Triple(TEXT_TIERS, st.textTier) { v: String -> st.textTier = v } }
         opts.forEach { o -> Row(Modifier.fillMaxWidth().clip16().clickable { set(o.id); dismiss() }.heightIn(min = 64.dp).padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) { Text(o.label, color = Ink, style = MaterialTheme.typography.bodyLarge); if (o.hint.isNotBlank()) Text(o.hint, color = Muted, fontSize = 13.sp, lineHeight = 20.sp) }
@@ -194,6 +253,8 @@ fun SettingsSheet(type: String, st: GenSettings, dismiss: () -> Unit) = ModalBot
                     OptRow("صوته", vs, st.spk2) { st.spk2 = it } }
                 VOICES.firstOrNull { it.id == st.voice }?.let { Text(it.tone, color = Muted, fontSize = 13.sp, modifier = Modifier.padding(top = 8.dp)) } }
             "ui" -> OptRow("الوضع", listOf(Opt("build", "بناء"), Opt("plan", "تخطيط")), st.uiMode) { st.uiMode = it }
+            "document" -> { OptRow("نوع الملف", DOC_FORMATS, st.docFormat) { st.docFormat = it }
+                if (st.docFormat == "deck") OptRow("عدد الشرائح", listOf("5", "8", "10", "12", "15").map { Opt(it, it) }, st.slides) { st.slides = it } }
             else -> { Row(Modifier.fillMaxWidth().padding(top = 16.dp), verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) { Text("بحث مباشر في Google", color = Ink); Text("نتائج حية مع المصادر", color = Muted, fontSize = 13.sp) }
                 Switch(st.grounding, { st.grounding = it }) } }

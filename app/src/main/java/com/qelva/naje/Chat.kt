@@ -1,5 +1,8 @@
 package com.qelva.naje
 
+import androidx.compose.foundation.gestures.transformable
+import androidx.compose.ui.graphics.graphicsLayer
+
 import android.app.DownloadManager
 import android.content.Context
 import android.content.Intent
@@ -298,23 +301,39 @@ fun Composer(input: String, onInput: (String) -> Unit, busy: Boolean, studio: St
     Text("ناجي عم يفكّر…", color = Muted, style = MaterialTheme.typography.bodyMedium) }
 
 @Composable
-fun MessageView(m: Msg, busy: Boolean, onQuick: (String) -> Unit, onApprove: () -> Unit) {
+fun MessageView(m: Msg, busy: Boolean, onQuick: (String) -> Unit, onApprove: () -> Unit, onRegenerate: (() -> Unit)? = null, onEdit: (() -> Unit)? = null, onOpenVideo: (String) -> Unit = {}) {
+    val ctx = LocalContext.current; val clip = androidx.compose.ui.platform.LocalClipboardManager.current
     if (m.role == "user") {
-        Row(Modifier.fillMaxWidth()) { Spacer(Modifier.weight(1f, fill = false).widthIn(min = 48.dp))
-            Text(m.text, Modifier.clip(RoundedCornerShape(18.dp, 18.dp, 4.dp, 18.dp)).background(Raised).padding(14.dp, 10.dp), color = Ink, style = MaterialTheme.typography.bodyLarge.copy(textDirection = androidx.compose.ui.text.style.TextDirection.Content)) }
+        Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.End) {
+            m.attach.forEach { a -> Row(Modifier.padding(bottom = 6.dp).clip(RoundedCornerShape(12.dp)).border(1.dp, Line, RoundedCornerShape(12.dp)).padding(10.dp, 6.dp), verticalAlignment = Alignment.CenterVertically) {
+                Icon(Icons.Outlined.AttachFile, null, Modifier.size(14.dp), tint = Muted); Spacer(Modifier.width(6.dp)); Text(a.take(30), fontSize = 12.sp, color = Muted) } }
+            Row(Modifier.fillMaxWidth().padding(start = 48.dp), horizontalArrangement = Arrangement.End) {
+                Text(m.text, Modifier.clip(RoundedCornerShape(20.dp)).background(Raised).padding(16.dp, 10.dp), color = Ink, style = MaterialTheme.typography.bodyLarge.copy(textDirection = androidx.compose.ui.text.style.TextDirection.Content)) }
+            if (onEdit != null) Row { ActionIcon(Icons.Outlined.Edit, "تعديل الرسالة", onEdit); ActionIcon(Icons.Outlined.ContentCopy, "نسخ") { clip.setText(androidx.compose.ui.text.AnnotatedString(m.text)) } }
+        }
         return
     }
     Column(Modifier.fillMaxWidth().semantics { contentDescription = "رد ناجي" }) {
-        if (m.kind == "error") Row(verticalAlignment = Alignment.CenterVertically) { Icon(Icons.Outlined.ErrorOutline, null, tint = MaterialTheme.colorScheme.error, modifier = Modifier.size(18.dp)); Spacer(Modifier.width(8.dp))
-            Text(m.text, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodyMedium) }
+        if (m.kind == "error") Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(MaterialTheme.colorScheme.errorContainer.copy(alpha = .35f)).padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
+            Icon(Icons.Outlined.ErrorOutline, null, tint = MaterialTheme.colorScheme.error, modifier = Modifier.size(18.dp)); Spacer(Modifier.width(8.dp))
+            Text(m.text, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f)) }
         else RichText(m.text)
         if (m.quick.isNotEmpty()) Row(Modifier.padding(top = 10.dp).horizontalScroll(rememberScrollState())) {
             m.quick.forEach { q -> SuggestionChip({ onQuick(q) }, { Text(q) }, Modifier.padding(end = 8.dp)) } }
         m.proposal?.takeIf { m.kind == "proposal" }?.let { ProposalCard(it, busy, onApprove) }
         if (m.steps.isNotEmpty()) StepList(m.steps)
+        m.videoPrompt?.let { vp -> Button({ onOpenVideo(vp) }, Modifier.padding(top = 12.dp).heightIn(min = 48.dp), shape = RoundedCornerShape(12.dp)) {
+            Icon(Icons.Outlined.Movie, null, Modifier.size(18.dp)); Spacer(Modifier.width(8.dp)); Text("افتح محادثة فيديو بنفس الطلب") } }
         m.media.forEach { MediaItem(it) }
+        if (m.text.isNotBlank() && !(busy && onRegenerate == null && m.text.isEmpty())) Row(Modifier.padding(top = 4.dp).offset(x = (-12).dp)) {
+            ActionIcon(Icons.Outlined.ContentCopy, "نسخ") { clip.setText(androidx.compose.ui.text.AnnotatedString(m.text)); android.widget.Toast.makeText(ctx, "انتسخ", android.widget.Toast.LENGTH_SHORT).show() }
+            ActionIcon(Icons.Outlined.Share, "مشاركة") { ctx.startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, m.text), "مشاركة")) }
+            onRegenerate?.let { ActionIcon(Icons.Outlined.Refresh, "إعادة التوليد", it) }
+        }
     }
 }
+@Composable fun ActionIcon(i: androidx.compose.ui.graphics.vector.ImageVector, d: String, onClick: () -> Unit) =
+    IconButton(onClick, Modifier.size(40.dp)) { Icon(i, d, Modifier.size(18.dp), tint = Muted) }
 
 @Composable
 fun ProposalCard(p: JSONObject, busy: Boolean, onApprove: () -> Unit) {
@@ -372,7 +391,9 @@ fun isImage(u: String) = Regex("(?i)\\.(png|jpe?g|webp|gif)(\\?|$)").containsMat
 fun MediaItem(url: String) {
     val ctx = LocalContext.current
     Column(Modifier.padding(top = 12.dp).fillMaxWidth().clip(RoundedCornerShape(14.dp)).border(1.dp, Line, RoundedCornerShape(14.dp))) {
-        if (isImage(url)) AsyncImage(url, "معاينة", Modifier.fillMaxWidth().heightIn(max = 360.dp).background(Raised), contentScale = ContentScale.Fit)
+        var zoom by remember { mutableStateOf(false) }
+        if (isImage(url)) AsyncImage(url, "معاينة، اضغط للتكبير", Modifier.fillMaxWidth().heightIn(max = 360.dp).background(Raised).clickable { zoom = true }, contentScale = ContentScale.Fit)
+        if (zoom) ZoomDialog(url) { zoom = false }
         Row(Modifier.fillMaxWidth().padding(start = 14.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
             Icon(fileIcon(url), null, tint = Muted, modifier = Modifier.size(20.dp)); Spacer(Modifier.width(10.dp))
             Text(url.substringAfterLast('/').substringBefore('?').take(40), Modifier.weight(1f), color = Ink, fontSize = 13.sp, maxLines = 1)
@@ -385,3 +406,14 @@ fun fileIcon(u: String) = when {
     isImage(u) -> Icons.Outlined.Image; u.contains(".pdf") -> Icons.Outlined.PictureAsPdf
     Regex("(?i)\\.(mp4|webm)|video").containsMatchIn(u) -> Icons.Outlined.Movie; Regex("(?i)\\.(mp3|wav)").containsMatchIn(u) -> Icons.Outlined.Audiotrack
     else -> Icons.Outlined.InsertDriveFile }
+
+@Composable fun ZoomDialog(url: String, dismiss: () -> Unit) = androidx.compose.ui.window.Dialog(dismiss, androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false)) {
+    var sc by remember { mutableFloatStateOf(1f) }; var off by remember { mutableStateOf(androidx.compose.ui.geometry.Offset.Zero) }
+    val ts = androidx.compose.foundation.gestures.rememberTransformableState { z, p, _ -> sc = (sc * z).coerceIn(1f, 5f); off = if (sc == 1f) androidx.compose.ui.geometry.Offset.Zero else off + p }
+    Box(Modifier.fillMaxSize().background(androidx.compose.ui.graphics.Color.Black)) {
+        AsyncImage(url, "صورة مكبّرة", Modifier.fillMaxSize().transformable(ts).graphicsLayer(scaleX = sc, scaleY = sc, translationX = off.x, translationY = off.y), contentScale = ContentScale.Fit)
+        Row(Modifier.align(Alignment.TopEnd).systemBarsPadding().padding(8.dp)) { val ctx = LocalContext.current
+            IconButton({ download(ctx, url) }) { Icon(Icons.Outlined.Download, "تنزيل", tint = androidx.compose.ui.graphics.Color.White) }
+            IconButton(dismiss) { Icon(Icons.Outlined.Close, "إغلاق", tint = androidx.compose.ui.graphics.Color.White) } }
+    }
+}

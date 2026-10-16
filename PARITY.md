@@ -12,8 +12,8 @@ Source is `/workspace/naje-qv/src` (read-only). Status values: **done**, **parti
 ## Mechanical inventory (tools/inventory.py, 16 Oct 2026, 16:10 Hebron)
 | Inventory | coverage |
 |---|---|
-| Interactive elements (web buttons/handlers) | 41.2% |
-| Data lists | 34.7% |
+| Interactive elements (web buttons/handlers) | 42.2% |
+| Data lists | 35.0% |
 | Client API calls | 66.7% |
 | Server endpoints used | 54.2% |
 

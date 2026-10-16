@@ -2,19 +2,19 @@
  "totals": {
   "interactive": {
    "total": 1407,
-   "in_app": 523,
+   "in_app": 536,
    "partial": 0,
-   "missing": 747,
+   "missing": 734,
    "na": 137,
-   "coverage": 41.2
+   "coverage": 42.2
   },
   "data_lists": {
    "total": 238,
-   "in_app": 69,
-   "partial": 26,
+   "in_app": 70,
+   "partial": 25,
    "missing": 141,
    "na": 2,
-   "coverage": 34.7
+   "coverage": 35.0
   },
   "client_api_calls": {
    "total": 72,
@@ -6167,7 +6167,7 @@
    "tag": "input",
    "label": "yoursite.com",
    "action": "(e) => onChange({ website: e.target.value })",
-   "status": "missing"
+   "status": "in app"
   },
   {
    "file": "src/components/najeMotion/BrandKit.tsx",
@@ -10200,7 +10200,7 @@
    "tag": "button",
    "label": "{t(`cv.length.$ `)}",
    "action": "() => patch({ summaryLength: s.id })",
-   "status": "missing"
+   "status": "in app"
   },
   {
    "file": "src/pages/NajeCv.tsx",
@@ -10263,7 +10263,7 @@
    "tag": "input",
    "label": "",
    "action": "(e) => patch({ country: e.target.value })",
-   "status": "missing"
+   "status": "in app"
   },
   {
    "file": "src/pages/NajeCv.tsx",
@@ -10290,7 +10290,7 @@
    "tag": "input",
    "label": "",
    "action": "(e) => patch({ github: e.target.value })",
-   "status": "missing"
+   "status": "in app"
   },
   {
    "file": "src/pages/NajeCv.tsx",
@@ -10371,7 +10371,7 @@
    "tag": "input",
    "label": "1998-04-12",
    "action": "(e) => patch({ dob: e.target.value })",
-   "status": "missing"
+   "status": "in app"
   },
   {
    "file": "src/pages/NajeCv.tsx",
@@ -10380,7 +10380,7 @@
    "tag": "select",
    "label": "{GENDER_OPTS.map((o) => ( {t(o.id ? `cv.gender.$ ` : 'cv.gender.omit')} ))}",
    "action": "(e) => patch({ gender: e.target.value })",
-   "status": "missing"
+   "status": "in app"
   },
   {
    "file": "src/pages/NajeCv.tsx",
@@ -10389,7 +10389,7 @@
    "tag": "select",
    "label": "{MARITAL_OPTS.map((o) => ( {t(o.id ? `cv.marital.$ ` : 'cv.marital.omit')} ))}",
    "action": "(e) => patch({ marital: e.target.value })",
-   "status": "missing"
+   "status": "in app"
   },
   {
    "file": "src/pages/NajeCv.tsx",
@@ -10434,7 +10434,7 @@
    "tag": "input",
    "label": "cv.field.availabilityPh",
    "action": "(e) => patch({ availability: e.target.value })",
-   "status": "missing"
+   "status": "in app"
   },
   {
    "file": "src/pages/NajeCv.tsx",
@@ -10623,7 +10623,7 @@
    "tag": "button",
    "label": "cv.sec.extra",
    "action": "() => { setExtraOpen((v) => !v); setActiveSection('cv-sec-extra'); }",
-   "status": "missing"
+   "status": "in app"
   },
   {
    "file": "src/pages/NajeCv.tsx",
@@ -10875,7 +10875,7 @@
    "tag": "input",
    "label": "",
    "action": "(e) => patch({ military: e.target.value })",
-   "status": "missing"
+   "status": "in app"
   },
   {
    "file": "src/pages/NajeCv.tsx",
@@ -10884,7 +10884,7 @@
    "tag": "textarea",
    "label": "",
    "action": "(e) => patch({ volunteer: e.target.value })",
-   "status": "missing"
+   "status": "in app"
   },
   {
    "file": "src/pages/NajeCv.tsx",
@@ -10983,7 +10983,7 @@
    "tag": "input",
    "label": "cv.field.templateSearch",
    "action": "(e) => setTemplateQuery(e.target.value)",
-   "status": "missing"
+   "status": "in app"
   },
   {
    "file": "src/pages/NajeCv.tsx",
@@ -11001,7 +11001,7 @@
    "tag": "button",
    "label": "{t(`cv.accent.$ `)}",
    "action": "() => patch({ accentColor: a.hex })",
-   "status": "missing"
+   "status": "in app"
   },
   {
    "file": "src/pages/NajeCv.tsx",
@@ -13406,8 +13406,8 @@
    "name": "MARITAL_OPTS",
    "count": 3,
    "ids": 2,
-   "ids_in_app": 1,
-   "status": "partial"
+   "ids_in_app": 2,
+   "status": "in app"
   },
   {
    "file": "src/lib/cvStudio.ts",
@@ -13496,7 +13496,7 @@
    "name": "CAREER_BREAKS",
    "count": 7,
    "ids": 7,
-   "ids_in_app": 6,
+   "ids_in_app": 7,
    "status": "in app"
   },
   {

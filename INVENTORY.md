@@ -4,8 +4,8 @@ The inventory is generated mechanically from `naje-qv/src/**/*.tsx|ts` and `serv
 
 | Category | total | in app | partial | missing | n/a | coverage |
 |---|---|---|---|---|---|---|
-| interactive | 1407 | 523 | 0 | 747 | 137 | 41.2% |
-| data_lists | 238 | 69 | 26 | 141 | 2 | 34.7% |
+| interactive | 1407 | 536 | 0 | 734 | 137 | 42.2% |
+| data_lists | 238 | 70 | 25 | 141 | 2 | 35.0% |
 | client_api_calls | 72 | 36 | 0 | 18 | 18 | 66.7% |
 | server_endpoints | 102 | 45 | 0 | 38 | 19 | 54.2% |
 
@@ -590,7 +590,7 @@ The inventory is generated mechanically from `naje-qv/src/**/*.tsx|ts` and `serv
 | 2359 | tab | tab | preview | `` | in app |
 | 2365 | tab | tab | code | `` | in app |
 
-### src/pages/NajeCv.tsx: 76/115 in app
+### src/pages/NajeCv.tsx: 88/115 in app
 | line | kind | element | label | action | status |
 |---|---|---|---|---|---|
 | 537 | button | button | cv.studio.undo | `undoCv` | in app |
@@ -611,17 +611,17 @@ The inventory is generated mechanically from `naje-qv/src/**/*.tsx|ts` and `serv
 | 692 | input | input | cv.field.headlinePh | `(e) => patch({ headline: e.target.value })` | in app |
 | 695 | button | button | cv.field.improveHeadline | `() => polish('headline')` | in app |
 | 705 | button | button | {t(`cv.style.$ `)} | `() => patch({ summaryStyle: s.id })` | in app |
-| 719 | button | button | {t(`cv.length.$ `)} | `() => patch({ summaryLength: s.id })` | missing |
+| 719 | button | button | {t(`cv.length.$ `)} | `() => patch({ summaryLength: s.id })` | in app |
 | 732 | input | textarea | cv.field.summaryPh | `(e) => patch({ summary: e.target.value })` | in app |
 | 736 | button | button | cv.field.polishSummary | `() => polish('summary')` | in app |
 | 749 | toggle | User |  | `() => jumpAnchor('cv-sec-contact')` | missing |
 | 753 | input | input | name@email.com | `(e) => patch({ email: e.target.value })` | in app |
 | 756 | input | input | +970... | `(e) => patch({ phone: e.target.value })` | in app |
 | 759 | input | input |  | `(e) => patch({ city: e.target.value })` | in app |
-| 762 | input | input |  | `(e) => patch({ country: e.target.value })` | missing |
+| 762 | input | input |  | `(e) => patch({ country: e.target.value })` | in app |
 | 765 | input | input |  | `(e) => patch({ linkedin: e.target.value })` | in app |
 | 768 | input | input |  | `(e) => patch({ portfolio: e.target.value })` | in app |
-| 771 | input | input |  | `(e) => patch({ github: e.target.value })` | missing |
+| 771 | input | input |  | `(e) => patch({ github: e.target.value })` | in app |
 | 774 | input | input |  | `(e) => patch({ targetRole: e.target.value })` | in app |
 | 785 | toggle | Target |  | `() => jumpAnchor('cv-sec-market')` | missing |
 | 792 | button | button | {t(`cv.market.$ `)} | `() => setCv((p) => applyMarketDefaults(p, m.id))` | in app |
@@ -630,14 +630,14 @@ The inventory is generated mechanically from `naje-qv/src/**/*.tsx|ts` and `serv
 | 833 | toggle | User |  | `() => jumpAnchor('cv-sec-market')` | missing |
 | 835 | button | button | cv.sec.hidePersonal cv.sec.showPersonal | `() => patch({ showPersonal: !cv.showPersonal })` | in app |
 | 842 | input | input | 28 | `(e) => patch({ age: e.target.value })` | in app |
-| 845 | input | input | 1998-04-12 | `(e) => patch({ dob: e.target.value })` | missing |
-| 848 | select | select | {GENDER_OPTS.map((o) => ( {t(o.id ? `cv.gender.$ ` : 'cv.gen | `(e) => patch({ gender: e.target.value })` | missing |
-| 857 | select | select | {MARITAL_OPTS.map((o) => ( {t(o.id ? `cv.marital.$ ` : 'cv.m | `(e) => patch({ marital: e.target.value })` | missing |
+| 845 | input | input | 1998-04-12 | `(e) => patch({ dob: e.target.value })` | in app |
+| 848 | select | select | {GENDER_OPTS.map((o) => ( {t(o.id ? `cv.gender.$ ` : 'cv.gen | `(e) => patch({ gender: e.target.value })` | in app |
+| 857 | select | select | {MARITAL_OPTS.map((o) => ( {t(o.id ? `cv.marital.$ ` : 'cv.m | `(e) => patch({ marital: e.target.value })` | in app |
 | 866 | input | input |  | `(e) => patch({ nationality: e.target.value })` | in app |
 | 869 | input | input | cv.field.visaPh | `(e) => patch({ visa: e.target.value })` | in app |
 | 872 | input | input | cv.field.noticePh | `(e) => patch({ notice: e.target.value })` | in app |
 | 875 | input | input |  | `(e) => patch({ license: e.target.value })` | in app |
-| 878 | input | input | cv.field.availabilityPh | `(e) => patch({ availability: e.target.value })` | missing |
+| 878 | input | input | cv.field.availabilityPh | `(e) => patch({ availability: e.target.value })` | in app |
 | 890 | toggle | Briefcase |  | `() => jumpAnchor('cv-sec-experience')` | missing |
 | 892 | button | button | cv.sec.addExp | `() => patch({ experiences: [...cv.experiences, emptyExperien` | in app |
 | 904 | input | ExperienceEditor |  | `(next) => setCv((p) => ({ ...p, experiences: p.experiences.m` | missing |
@@ -658,7 +658,7 @@ The inventory is generated mechanically from `naje-qv/src/**/*.tsx|ts` and `serv
 | 1003 | input | input | cv.field.link | `(e) => setCv((c) => ({ ...c, projects: c.projects.map((x) =>` | in app |
 | 1004 | input | input | cv.field.did | `(e) => setCv((c) => ({ ...c, projects: c.projects.map((x) =>` | missing |
 | 1005 | button | button | cv.field.delete | `() => setCv((c) => ({ ...c, projects: c.projects.filter((x) ` | in app |
-| 1015 | button | button | cv.sec.extra | `() => { setExtraOpen((v) => !v); setActiveSection('cv-sec-ex` | missing |
+| 1015 | button | button | cv.sec.extra | `() => { setExtraOpen((v) => !v); setActiveSection('cv-sec-ex` | in app |
 | 1035 | button | button | cv.sec.addCourse | `() => patch({ courses: [...cv.courses, emptyCourse()] })` | in app |
 | 1049 | input | CourseEditor |  | `(next) => setCv((p) => ({ ...p, courses: p.courses.map((x) =` | missing |
 | 1061 | button | button | cv.sec.addCert | `() => patch({ certificates: [...cv.certificates, emptyCertif` | in app |
@@ -686,8 +686,8 @@ The inventory is generated mechanically from `naje-qv/src/**/*.tsx|ts` and `serv
 | 1139 | input | input | cv.field.sectionTitle | `(e) => setCv((c) => ({ ...c, customSections: c.customSection` | missing |
 | 1140 | input | textarea | cv.field.content | `(e) => setCv((c) => ({ ...c, customSections: c.customSection` | in app |
 | 1141 | button | button | cv.field.delete | `() => setCv((c) => ({ ...c, customSections: c.customSections` | in app |
-| 1151 | input | input |  | `(e) => patch({ military: e.target.value })` | missing |
-| 1154 | input | textarea |  | `(e) => patch({ volunteer: e.target.value })` | missing |
+| 1151 | input | input |  | `(e) => patch({ military: e.target.value })` | in app |
+| 1154 | input | textarea |  | `(e) => patch({ volunteer: e.target.value })` | in app |
 | 1157 | input | input | cv.field.referencesPh | `(e) => patch({ references: e.target.value })` | in app |
 | 1170 | input | textarea | cv.field.coverPh | `(e) => patch({ coverLetter: e.target.value })` | in app |
 | 1172 | button | button | cv.pack.genCover | `() => polish('cover')` | in app |
@@ -698,9 +698,9 @@ The inventory is generated mechanically from `naje-qv/src/**/*.tsx|ts` and `serv
 | 1203 | toggle | Sparkles |  | `() => jumpAnchor('cv-sec-template')` | missing |
 | 1206 | button | button | cv.studio.modeAts | `() => setCv((p) => applyAtsMode(p, true))` | in app |
 | 1209 | button | button | cv.studio.modeVisual | `() => setCv((p) => applyAtsMode(p, false))` | in app |
-| 1219 | input | input | cv.field.templateSearch | `(e) => setTemplateQuery(e.target.value)` | missing |
+| 1219 | input | input | cv.field.templateSearch | `(e) => setTemplateQuery(e.target.value)` | in app |
 | 1229 | button | button | {t(`cv.template.$ `)} {t(`cv.template.$ Hint`)} | `() => patch({ template: row.id, showPhoto: row.id === 'naje'` | in app |
-| 1251 | button | button | {t(`cv.accent.$ `)} | `() => patch({ accentColor: a.hex })` | missing |
+| 1251 | button | button | {t(`cv.accent.$ `)} | `() => patch({ accentColor: a.hex })` | in app |
 | 1265 | button | button | cv.studio.newStart | `resetDraft` | missing |
 | 1301 | button | button | cv.pack.genCover | `() => polish('cover')` | in app |
 | 1306 | input | textarea | cv.field.coverCoachPh | `(e) => patch({ coverLetter: e.target.value })` | in app |
@@ -1715,7 +1715,7 @@ The inventory is generated mechanically from `naje-qv/src/**/*.tsx|ts` and `serv
 | 57 | toggle | div | {hint && } | `onToggle` | missing |
 | 80 | click | div |  | `(e) => e.stopPropagation()` | missing |
 
-### src/components/najeMotion/BrandKit.tsx: 7/24 in app
+### src/components/najeMotion/BrandKit.tsx: 8/24 in app
 | line | kind | element | label | action | status |
 |---|---|---|---|---|---|
 | 42 | input | input |  | `(e) => onChange(e.target.value)` | missing |
@@ -1737,7 +1737,7 @@ The inventory is generated mechanically from `naje-qv/src/**/*.tsx|ts` and `serv
 | 332 | input | CompactColorSwatch | لون النصوص | `(textColor) => onChange({ textColor })` | missing |
 | 338 | button | button | توليد درجات متناسقة من اللون الأساسي | `() => onChange(generatePaletteFromPrimary(draft.primary))` | missing |
 | 345 | button | button | اقتراح ذكي متكامل | `() => { onChange(autoBrandPatch(draft)); toast.success('تم ض` | missing |
-| 366 | input | input | yoursite.com | `(e) => onChange({ website: e.target.value })` | missing |
+| 366 | input | input | yoursite.com | `(e) => onChange({ website: e.target.value })` | in app |
 | 381 | click | Chip | platform | `() => onChange({ platform: draft.platform === x.id ? '' : x.` | in app |
 | 394 | click | Chip | language | `() => onChange({ language: x.id })` | in app |
 | 402 | click | Chip | script | `() => onChange({ nameScript: x.id })` | in app |
@@ -2002,7 +2002,7 @@ The inventory is generated mechanically from `naje-qv/src/**/*.tsx|ts` and `serv
 | src/lib/cvStudio.ts:188 | ACCREDIT_LABELS | 3 | 0/0 | missing |
 | src/lib/cvStudio.ts:194 | LANG_LEVELS | 6 | 6/6 | in app |
 | src/lib/cvStudio.ts:203 | GENDER_OPTS | 3 | 2/2 | in app |
-| src/lib/cvStudio.ts:209 | MARITAL_OPTS | 3 | 1/2 | partial |
+| src/lib/cvStudio.ts:209 | MARITAL_OPTS | 3 | 2/2 | in app |
 | src/lib/cvStudio.ts:215 | PERSONAS | 8 | 8/8 | in app |
 | src/lib/cvStudio.ts:226 | COUNTRIES | 9 | 9/9 | in app |
 | src/lib/cvStudio.ts:238 | TEMPLATES | 6 | 6/6 | in app |
@@ -2012,7 +2012,7 @@ The inventory is generated mechanically from `naje-qv/src/**/*.tsx|ts` and `serv
 | src/lib/cvStudio.ts:269 | PHOTO_STYLES | 5 | 5/5 | in app |
 | src/lib/cvStudio.ts:277 | SKILL_LEVELS | 4 | 2/4 | partial |
 | src/lib/cvStudio.ts:284 | EMPLOYMENT_TYPES | 5 | 3/5 | partial |
-| src/lib/cvStudio.ts:305 | CAREER_BREAKS | 7 | 6/7 | in app |
+| src/lib/cvStudio.ts:305 | CAREER_BREAKS | 7 | 7/7 | in app |
 | src/lib/cvStudio.ts:326 | CAREER_BREAK_CHIPS | 7 | 0/0 | missing |
 | src/lib/cvStudio.ts:328 | ACCENT_PRESETS | 5 | 5/5 | in app |
 | src/lib/cvStudio.ts:336 | STUDIO_SECTIONS | 10 | 0/10 | missing |

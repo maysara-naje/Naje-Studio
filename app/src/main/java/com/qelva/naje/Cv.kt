@@ -194,6 +194,8 @@ private val SECTIONS = listOf("identity", "contact", "experience", "education", 
                 tf("summary", w(ctx, "cv.field.summary"), w(ctx, "cv.field.summaryPh"), 4)()
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.horizontalScroll(rememberScrollState())) { listOf("executive", "technical", "academic", "creative", "beginner", "switcher").forEach { s ->
                     FilterChip(cv.optString("summaryStyle") == s, { upd { it.put("summaryStyle", s) } }, { Text(w(ctx, "cv.style.$s", s)) }) } }
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(top = 4.dp)) { JSONArray(CvJs.const(ctx, "SUMMARY_LENGTHS")).objs().forEach { l -> val id = l.optString("id")
+                    FilterChip(cv.optString("summaryLength", "three") == id, { upd { it.put("summaryLength", id) } }, { Text(w(ctx, "cv.length.$id", id)) }) } }
                 AiLink(w(ctx, "cv.field.polishSummary"), busy == "summary") { polish("summary", null) } } }
             item { Sec("02", w(ctx, "cv.sec.contact")) {
                 tf("email", w(ctx, "cv.field.email"))(); tf("phone", w(ctx, "cv.field.phone"))(); tf("city", w(ctx, "cv.field.city"))()

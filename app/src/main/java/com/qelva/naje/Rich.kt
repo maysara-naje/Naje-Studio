@@ -74,7 +74,7 @@ fun RichText(text: String) {
         Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(Raised)) {
             Row(Modifier.fillMaxWidth().padding(start = 14.dp), verticalAlignment = Alignment.CenterVertically) {
                 Text("code", color = Muted, fontSize = 12.sp, modifier = Modifier.weight(1f))
-                IconButton({ clip.setText(AnnotatedString(code)) }) { Icon(Icons.Outlined.ContentCopy, "نسخ", tint = Muted, modifier = Modifier.size(18.dp)) } }
+                IconButton({ clip.setText(AnnotatedString(code)) }) { Icon(Icons.Outlined.ContentCopy, tr(R.string.s_eb32f766), tint = Muted, modifier = Modifier.size(18.dp)) } }
             SelectionContainer { Text(code, Modifier.horizontalScroll(rememberScrollState()).padding(start = 14.dp, end = 14.dp, bottom = 14.dp), fontFamily = FontFamily.Monospace, fontSize = 13.sp, lineHeight = 20.sp, color = Ink, softWrap = false) }
         }
     }

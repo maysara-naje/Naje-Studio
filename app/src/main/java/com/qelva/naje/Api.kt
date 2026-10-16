@@ -43,7 +43,7 @@ object Backend {
         val opt = com.google.android.libraries.identity.googleid.GetSignInWithGoogleOption.Builder(webId).build()
         val res = cm.getCredential(ctx, androidx.credentials.GetCredentialRequest.Builder().addCredentialOption(opt).build())
         val c = res.credential
-        require(c is androidx.credentials.CustomCredential && c.type == com.google.android.libraries.identity.googleid.GoogleIdTokenCredential.TYPE_GOOGLE_ID_TOKEN_CREDENTIAL) { "نوع حساب غير مدعوم" }
+        require(c is androidx.credentials.CustomCredential && c.type == com.google.android.libraries.identity.googleid.GoogleIdTokenCredential.TYPE_GOOGLE_ID_TOKEN_CREDENTIAL) { tr(R.string.s_9a15db7e) }
         val idToken = com.google.android.libraries.identity.googleid.GoogleIdTokenCredential.createFrom(c.data).idToken
         auth!!.signInWithCredential(com.google.firebase.auth.GoogleAuthProvider.getCredential(idToken, null)).await()
     }
@@ -60,8 +60,8 @@ object Backend {
             val t = r.body?.string().orEmpty()
             if (!r.isSuccessful) {
                 val m = runCatching { JSONObject(t).optString("error") }.getOrNull()?.takeIf { it.isNotBlank() }
-                throw ApiError(m ?: when (r.code) { 401, 403 -> "انتهت الجلسة، سجّل الدخول من جديد"; 402 -> "رصيدك ما بكفي"; 429 -> "طلبات كثيرة، استنى شوي"
-                    in 500..599 -> "السيرفر مش متاح هلأ، جرّب كمان شوي"; else -> "خطأ ${r.code}" }, r.code)
+                throw ApiError(m ?: when (r.code) { 401, 403 -> tr(R.string.s_b0f5ce91); 402 -> tr(R.string.s_65c0c18e); 429 -> tr(R.string.s_6fe6139f)
+                    in 500..599 -> tr(R.string.s_c40ee655); else -> tr(R.string.s_a6cc0bd9, r.code) }, r.code)
             }
             t
         }
@@ -162,7 +162,7 @@ object Backend {
         token()?.let { b.header("Authorization", "Bearer $it") }
         b.post(body.toString().toRequestBody("application/json".toMediaType()))
         http.newCall(b.build()).execute().use { r ->
-            if (!r.isSuccessful) { val t = r.body?.string().orEmpty(); throw ApiError(runCatching { JSONObject(t).optString("error") }.getOrNull()?.ifBlank { null } ?: if (r.code == 402) "رصيدك ما بكفي" else "خطأ ${r.code}", r.code) }
+            if (!r.isSuccessful) { val t = r.body?.string().orEmpty(); throw ApiError(runCatching { JSONObject(t).optString("error") }.getOrNull()?.ifBlank { null } ?: if (r.code == 402) tr(R.string.s_65c0c18e) else tr(R.string.s_a6cc0bd9, r.code), r.code) }
             val src = r.body!!.source()
             while (!src.exhausted()) { val line = src.readUtf8Line() ?: break
                 val raw = when { line.startsWith("data: ") -> line.substring(6); line.startsWith("{") -> line; else -> continue }
@@ -180,11 +180,11 @@ object Backend {
             val j = runCatching { if (surface) call("/api/work/$jobId") else fsGet("generation_jobs", jobId) }.getOrNull()
             val st = j?.optString("status").orEmpty().lowercase()
             if (st in listOf("completed", "succeeded", "done")) return j!!
-            if (st in listOf("failed", "expired", "cancelled")) throw ApiError(j!!.optString("error").ifBlank { "تعذّر إكمال التوليد. ما انخصمت نقاط." })
-            onTick(when { j == null -> "عم ننتظر…"; j.has("progress") -> "${j.optInt("progress")}%"; j.has("stepLabel") -> j.optString("stepLabel"); else -> st.ifBlank { "بالطابور" } })
+            if (st in listOf("failed", "expired", "cancelled")) throw ApiError(j!!.optString("error").ifBlank { tr(R.string.s_bda83563) })
+            onTick(when { j == null -> tr(R.string.s_8de2ed4f); j.has("progress") -> "${j.optInt("progress")}%"; j.has("stepLabel") -> j.optString("stepLabel"); else -> st.ifBlank { tr(R.string.s_fc0b6cce) } })
             kotlinx.coroutines.delay(if (i < 10) 3000 else 6000)
         }
-        throw ApiError("التوليد أخذ وقت أطول من المتوقع")
+        throw ApiError(tr(R.string.s_56673535))
     }
 
     private fun fsValue(v: JSONObject): Any = when {
@@ -202,7 +202,7 @@ object Backend {
 - chat: سؤال، نقاش، كتابة نص عادي. search=true إذا يحتاج معلومات حديثة.
 - image: صورة/شعار/بوستر/إنفوجرافيك. اختر model: lite للسريع البسيط، spectra للتصاميم الاحترافية والنصوص، nova للواقعية الفائقة. واختر quality وsize المناسبين للاستخدام.
 - voice: قراءة نص بصوت. - ui: صفحة/واجهة ويب. - document: ملف (شرائح deck، تقرير pdf_doc، Word docx، أو md/csv/json/html/txt).
-- video: أي طلب فيديو أو مقطع متحرك.""" + (if (hasFiles) "\nالمستخدم أرفق ملفات." else "") + "\n\nطلب المستخدم:\n" + prompt
+- video: أي طلب فيديو أو مقطع متحرك.""" + (if (hasFiles) tr(R.string.s_d63bdf5d) else "") + tr(R.string.s_6c86cf98) + prompt
         val acc = StringBuilder()
         withTimeout(25_000) { sse("/api/generate", JSONObject().put("prompt", sys).put("type", "text").put("model", "lite").put("history", JSONArray()).put("files", JSONArray())
             .put("enableSearchGrounding", false).put("textRiskAcknowledged", false)) { ev -> ev.optString("text").takeIf { it.isNotEmpty() }?.let { acc.append(it) }; if (ev.has("replaceContent")) { acc.clear(); acc.append(ev.optString("replaceContent")) } } }
@@ -219,7 +219,7 @@ data class Msg(val role: String, val text: String, val kind: String = if (role =
                val quick: List<String> = emptyList(), val proposal: JSONObject? = null, val media: List<String> = emptyList(),
                val steps: List<Step> = emptyList(), val attach: List<String> = emptyList(), val videoPrompt: String? = null, val remoteId: String? = null, val thought: String = "", val id: Long = System.nanoTime()) {
     fun memoryText(): String = when (kind) {
-        "proposal" -> "اقترحت خطة: " + (proposal?.optString("missionTitle") ?: "") + " — " + text
+        "proposal" -> tr(R.string.s_296c3cbf) + (proposal?.optString("missionTitle") ?: "") + " — " + text
         else -> text.take(4000)
     }
 }

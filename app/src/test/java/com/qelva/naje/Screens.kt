@@ -34,10 +34,16 @@ class Screens(private val name: String, private val args: StartArgs) {
             l.add(arrayOf("20-general-video-redirect", StartArgs("videoredirect")))
             l.add(arrayOf("19-chat-attach", StartArgs("attach", draft = "لخّصلي هالملف")))
             l.add(arrayOf("06-history-drawer-dark", StartArgs("history", dark = true)))
+            // English (LTR) set
+            for ((n, a) in listOf("01-login" to StartArgs("login"), "01-login-email" to StartArgs("login-email"), "02-chat-empty" to StartArgs(), "05-routed" to StartArgs("routed"),
+                    "06-history-drawer" to StartArgs("history"), "07-settings" to StartArgs("settings"), "08-credits" to StartArgs("credits"), "09-image-chat" to StartArgs(chatType = "image"),
+                    "10-studios" to StartArgs("studios"), "01-login-dark" to StartArgs("login", dark = true))) l.add(arrayOf("en-$n", a))
             return l
         }
     }
     @Test fun shot() {
+        val ctx = androidx.test.core.app.ApplicationProvider.getApplicationContext<android.content.Context>()
+        L10n.apply(ctx, if (name.startsWith("en-")) "en" else "ar")
         rule.setContent { NajeRoot(true, args) }
         rule.waitForIdle()
         rule.waitForIdle(); Thread.sleep(300); rule.waitForIdle()

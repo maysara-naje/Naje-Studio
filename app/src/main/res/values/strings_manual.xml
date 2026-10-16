@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+  <string name="m_del_q">حذف \"%1$s\"؟</string>
+  <string name="m_unpacked">فكّيت المشروع %1$s: %2$s ملف. اسألني عنه أو اطلب تعديل.</string>
+  <string name="m_surface">طُلب %1$s. الحالة %2$s.</string>
+  <string name="m_risk">النموذج الحالي ممكن يغلط بكتابة %1$s كلمات. %2$s أدق بالنصوص.</string>
+  <string name="m_upgrade">الترقية إلى %1$s والمتابعة</string>
+  <string name="lang_title">اللغة</string>
+  <string name="lang_ar">العربية</string>
+  <string name="lang_en">English</string>
+</resources>

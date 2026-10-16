@@ -28,36 +28,36 @@ data class Studio(val id: String, val name: String, val route: String, val desc:
                   val modes: List<String>, val inputLabel: String, val brief: String = "", val starters: List<String> = emptyList(),
                   val genMode: (String) -> String = { "identity" }, val formats: List<Pair<String, String>> = emptyList(), val group: String = "")
 
-val STUDIOS = listOf(
-    Studio("agent", "وكيل ناجي", "/naje-agent", "مهام متعددة الخطوات: خطة واضحة، سعر قبل البدء، وتنفيذ أداة أداة.", Icons.Outlined.SmartToy, "chat",
-        listOf("خطة", "محادثة", "تنفيذ"), "اوصف المهمة كاملة", "Autonomous mission agent. Prefer proposing a priced multi-step mission when the request needs tools.",
-        listOf("ابنيلي صفحة هبوط لمتجر عطور مع نصوص وصور", "جهّز حملة إطلاق منتج على إنستغرام لأسبوع"), group = "وكلاء"),
-    Studio("dev", "ناجي المطوّر", "/naje-developer", "اكتب، راجع، وصلّح كود. بيشغّل الكود بساندبوكس معزول لما يلزم.", Icons.Outlined.Code, "chat",
-        listOf("محادثة", "مراجعة", "تنفيذ"), "اطلب ميزة أو الصق كود", "Senior software engineer. Give working code, explain briefly, run it in the sandbox when useful.",
-        listOf("اكتبلي سكربت Python بيحوّل CSV لرسم بياني", "راجع هالكود ودلّني على الأخطاء"), group = "وكلاء"),
-    Studio("source", "ناجي المصدر", "/naje-source", "أسئلة وبحث معتمد على مصادر، مع ذكر المرجع.", Icons.Outlined.MenuBook, "chat",
-        listOf("بحث", "تلخيص", "مقارنة"), "سؤالك", "Research assistant. Cite sources, separate facts from assumptions.",
-        listOf("لخّصلي أهم اتجاهات التجارة الإلكترونية بالخليج", "قارن بين Firebase وSupabase لتطبيق صغير"), group = "وكلاء"),
-    Studio("cv", "سيرة ذاتية", "/naje-cv", "بيكتب سيرتك من خبراتك وبيطلعها PDF مرتب.", Icons.Outlined.Badge, "chat",
-        CV_PERSONAS.map { it.label }, "احكيلي عن خبراتك", "CV writer. Ask only for missing essentials, then produce an ATS-friendly CV and offer PDF export.",
-        listOf("مهندس برمجيات 4 سنين خبرة React وNode", "خريجة تسويق جديدة بدها أول وظيفة"), group = "كتابة"),
-    Studio("prompt", "ناجي برومبت", "/naje-prompt", "بيحوّل فكرتك لأمر دقيق لأي نموذج ذكاء اصطناعي.", Icons.Outlined.EditNote, "chat",
-        listOf("صورة", "نص", "كود", "فيديو"), "الفكرة أو البرومبت الحالي", "Prompt engineer. Return an improved prompt plus one-line rationale; adapt to target modality.",
-        listOf("صورة منتج لعلبة قهوة على خلفية بسيطة", "برومبت لكتابة مقال SEO"), group = "كتابة"),
-    Studio("voice", "التعليق الصوتي", "/naje-ad · الأصوات", "نصوص تعليق صوتي وإعلانات راديو جاهزة للتسجيل.", Icons.Outlined.RecordVoiceOver, "chat",
-        listOf("إعلان", "سرد", "بودكاست"), "عن شو التعليق؟", "Voice-over scriptwriter. Write timed scripts with tone notes; offer to generate audio when available.",
-        listOf("إعلان 15 ثانية لمطعم شاورما", "مقدمة بودكاست عن ريادة الأعمال"), group = "كتابة"),
-    Studio("imagine", "Naje Imagine Pro", "/creative-ai", "صور عالية الجودة من وصف نصي.", Icons.Outlined.Image, "gen",
-        listOf("صورة"), "اوصف الصورة", formats = listOf("مربع" to "1:1", "عرضي" to "16:9", "طولي" to "9:16"), genMode = { "identity" }, group = "استوديوهات"),
-    Studio("creative", "الاستوديو الإبداعي", "/creative-studio", "تصاميم سوشال ميديا وبطاقات وأغلفة.", Icons.Outlined.Palette, "gen",
-        listOf("بوست", "ستوري", "بطاقة عمل", "غلاف يوتيوب"), "فكرة التصميم", formats = listOf("مربع" to "1:1", "طولي" to "9:16", "عرضي" to "16:9"), group = "استوديوهات"),
-    Studio("ident", "هوية وشعار", "/naje-ident", "شعارات وهويات بصرية وحزمة براند كاملة.", Icons.Outlined.AutoAwesomeMotion, "gen",
-        listOf("شعار", "هوية", "حزمة براند", "انترو", "أوترو", "الاثنان", "تحريك الشعار"), "اسم البراند ونشاطه", formats = listOf("يوتيوب" to "16:9", "تيك توك" to "9:16", "إنستغرام" to "1:1", "ريلز" to "9:16", "شورتس" to "9:16", "بودكاست" to "16:9", "شركات" to "16:9"), genMode = { when (it) { "شعار" -> "logo"; "حزمة براند" -> "brand_kit"; else -> "identity" } }, group = "استوديوهات"),
-    Studio("ad", "Naje Ad Video", "/naje-ad", "إعلانات فيديو قصيرة أو صورة إعلانية.", Icons.Outlined.Movie, "gen",
-        listOf("فيديو", "صورة إعلانية"), "شو بتعلن عنه؟", formats = listOf("5 ثواني" to "5", "8 ثواني" to "8"), genMode = { "video_ad" }, group = "استوديوهات"),
-    Studio("projects", "المشاريع", "/projects", "مشاريعك المحفوظة على حسابك.", Icons.Outlined.Work, "list", emptyList(), "", group = "حسابك"),
-    Studio("favorites", "المفضلة", "/favorites", "النتائج اللي حفظتها.", Icons.Outlined.StarOutline, "list", emptyList(), "", group = "حسابك"),
-    Studio("store", "المتجر", "/store", "اشحن نقاط عن طريق PayPal أو كود.", Icons.Outlined.Storefront, "store", emptyList(), "", group = "حسابك"),
+val STUDIOS get() = listOf(
+    Studio("agent", tr(R.string.s_96b40f81), "/naje-agent", tr(R.string.s_4c667e8e), Icons.Outlined.SmartToy, "chat",
+        listOf(tr(R.string.s_8fc75cd7), tr(R.string.s_b9dae952), tr(R.string.s_7651effd)), tr(R.string.s_2e4ff434), "Autonomous mission agent. Prefer proposing a priced multi-step mission when the request needs tools.",
+        listOf(tr(R.string.s_9bd70279), tr(R.string.s_d033b7e1)), group = tr(R.string.s_5c7d4545)),
+    Studio("dev", tr(R.string.s_89e1f3d0), "/naje-developer", tr(R.string.s_6bfbfb93), Icons.Outlined.Code, "chat",
+        listOf(tr(R.string.s_b9dae952), tr(R.string.s_f73ee1fe), tr(R.string.s_7651effd)), tr(R.string.s_303b7b1f), "Senior software engineer. Give working code, explain briefly, run it in the sandbox when useful.",
+        listOf(tr(R.string.s_313fda90), tr(R.string.s_29079bc7)), group = tr(R.string.s_5c7d4545)),
+    Studio("source", tr(R.string.s_add587f2), "/naje-source", tr(R.string.s_e26773fb), Icons.Outlined.MenuBook, "chat",
+        listOf(tr(R.string.s_ab79fc14), tr(R.string.s_63ae9a15), tr(R.string.s_5b3a338f)), tr(R.string.s_89754563), "Research assistant. Cite sources, separate facts from assumptions.",
+        listOf(tr(R.string.s_483e21a3), tr(R.string.s_d558a91a)), group = tr(R.string.s_5c7d4545)),
+    Studio("cv", tr(R.string.s_2553d21d), "/naje-cv", tr(R.string.s_2866c84a), Icons.Outlined.Badge, "chat",
+        CV_PERSONAS.map { it.label }, tr(R.string.s_93856b96), "CV writer. Ask only for missing essentials, then produce an ATS-friendly CV and offer PDF export.",
+        listOf(tr(R.string.s_1f6d4893), tr(R.string.s_b603fa77)), group = tr(R.string.s_a4cfb40b)),
+    Studio("prompt", tr(R.string.s_0129ec0b), "/naje-prompt", tr(R.string.s_bc7c5a91), Icons.Outlined.EditNote, "chat",
+        listOf(tr(R.string.s_22d88250), tr(R.string.s_ea433dcf), tr(R.string.s_be035f0f), tr(R.string.s_f58f599d)), tr(R.string.s_673bc103), "Prompt engineer. Return an improved prompt plus one-line rationale; adapt to target modality.",
+        listOf(tr(R.string.s_48509245), tr(R.string.s_a6368bc4)), group = tr(R.string.s_a4cfb40b)),
+    Studio("voice", tr(R.string.s_219c301d), tr(R.string.s_a6810174), tr(R.string.s_7522adad), Icons.Outlined.RecordVoiceOver, "chat",
+        listOf(tr(R.string.s_0f581dc4), tr(R.string.s_737aa056), tr(R.string.s_b44aa3e3)), tr(R.string.s_29d5ea92), "Voice-over scriptwriter. Write timed scripts with tone notes; offer to generate audio when available.",
+        listOf(tr(R.string.s_5e8c6afb), tr(R.string.s_63307ce5)), group = tr(R.string.s_a4cfb40b)),
+    Studio("imagine", "Naje Imagine Pro", "/creative-ai", tr(R.string.s_6a0ad2f2), Icons.Outlined.Image, "gen",
+        listOf(tr(R.string.s_22d88250)), tr(R.string.s_e79097c7), formats = listOf(tr(R.string.s_1afda052) to "1:1", tr(R.string.s_c154c9cf) to "16:9", tr(R.string.s_76edef5b) to "9:16"), genMode = { "identity" }, group = tr(R.string.s_b603d13f)),
+    Studio("creative", tr(R.string.s_bc197513), "/creative-studio", tr(R.string.s_1d339e65), Icons.Outlined.Palette, "gen",
+        listOf(tr(R.string.s_7c1243f9), tr(R.string.s_17d305df), tr(R.string.s_0aeb9a08), tr(R.string.s_3de8c8c2)), tr(R.string.s_de7824c3), formats = listOf(tr(R.string.s_1afda052) to "1:1", tr(R.string.s_76edef5b) to "9:16", tr(R.string.s_c154c9cf) to "16:9"), group = tr(R.string.s_b603d13f)),
+    Studio("ident", tr(R.string.s_e8d5c5ec), "/naje-ident", tr(R.string.s_942626a3), Icons.Outlined.AutoAwesomeMotion, "gen",
+        listOf(tr(R.string.s_02a21ca6), tr(R.string.s_19b8ea4c), tr(R.string.s_86c74bcc), tr(R.string.s_f07110a0), tr(R.string.s_4ad3326b), tr(R.string.s_2e495f2e), tr(R.string.s_08ae33b7)), tr(R.string.s_0db45cbe), formats = listOf(tr(R.string.s_7ccd1bec) to "16:9", tr(R.string.s_4d91be93) to "9:16", tr(R.string.s_c1504c34) to "1:1", tr(R.string.s_dcc98494) to "9:16", tr(R.string.s_544a389b) to "9:16", tr(R.string.s_b44aa3e3) to "16:9", tr(R.string.s_73277db2) to "16:9"), genMode = { when (it) { tr(R.string.s_02a21ca6) -> "logo"; tr(R.string.s_86c74bcc) -> "brand_kit"; else -> "identity" } }, group = tr(R.string.s_b603d13f)),
+    Studio("ad", "Naje Ad Video", "/naje-ad", tr(R.string.s_e76e6470), Icons.Outlined.Movie, "gen",
+        listOf(tr(R.string.s_f58f599d), tr(R.string.s_c8deabf2)), tr(R.string.s_26ae169c), formats = listOf(tr(R.string.s_5b2a48b8) to "5", tr(R.string.s_68cf0542) to "8"), genMode = { "video_ad" }, group = tr(R.string.s_b603d13f)),
+    Studio("projects", tr(R.string.s_3743d196), "/projects", tr(R.string.s_611a52bf), Icons.Outlined.Work, "list", emptyList(), "", group = tr(R.string.s_57e008a3)),
+    Studio("favorites", tr(R.string.s_5018392b), "/favorites", tr(R.string.s_9d37eeeb), Icons.Outlined.StarOutline, "list", emptyList(), "", group = tr(R.string.s_57e008a3)),
+    Studio("store", tr(R.string.s_e18fb66b), "/store", tr(R.string.s_6861069b), Icons.Outlined.Storefront, "store", emptyList(), "", group = tr(R.string.s_57e008a3)),
 )
 
 @Composable
@@ -77,13 +77,13 @@ fun StudiosHub(open: (Studio) -> Unit) = LazyColumn(contentPadding = PaddingValu
 @Composable
 fun StudioScreen(s: Studio, preview: Boolean, back: () -> Unit) = Column(Modifier.fillMaxSize()) {
     Row(Modifier.fillMaxWidth().padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-        IconButton(back) { Icon(Icons.AutoMirrored.Outlined.ArrowBack, "رجوع") }
+        IconButton(back) { Icon(Icons.AutoMirrored.Outlined.ArrowBack, tr(R.string.s_11e83767)) }
         Icon(s.icon, null, tint = Accent, modifier = Modifier.size(20.dp)); Spacer(Modifier.width(10.dp))
         Text(s.name, style = MaterialTheme.typography.titleMedium, color = Ink)
     }
     HorizontalDivider(color = Line)
     when (s.kind) {
-        "chat" -> if (s.id == "prompt") PromptStudio(preview) else ChatScreen(preview, sample = if (preview) studioSample(s) else emptyList(), studio = s, sampleAttach = if (preview && s.id == "dev") listOf("naje-web.zip") else if (preview && s.id == "source") listOf("تقرير-السوق.pdf") else emptyList())
+        "chat" -> if (s.id == "prompt") PromptStudio(preview) else ChatScreen(preview, sample = if (preview) studioSample(s) else emptyList(), studio = s, sampleAttach = if (preview && s.id == "dev") listOf("naje-web.zip") else if (preview && s.id == "source") listOf(tr(R.string.s_94f40f6e)) else emptyList())
         "gen" -> GenStudio(s, preview)
         "list" -> ListStudio(s, preview)
         else -> StoreStudio(preview)
@@ -91,59 +91,59 @@ fun StudioScreen(s: Studio, preview: Boolean, back: () -> Unit) = Column(Modifie
 }
 
 fun studioSample(s: Studio): List<Msg> = when (s.id) {
-    "agent" -> listOf(Msg("user", s.starters[0]), Msg("assistant", "عيّنة: بجهّز الصفحة على 3 خطوات وبعطيك ملف HTML جاهز.", "proposal",
+    "agent" -> listOf(Msg("user", s.starters[0]), Msg("assistant", tr(R.string.s_767a73f5), "proposal",
         proposal = JSONObject("""{"missionTitle":"صفحة هبوط لمتجر عطور (عيّنة)","totalEstimatedPoints":14,"steps":[{"title":"كتابة النصوص","description":"عنوان، مزايا، دعوة للشراء"},{"title":"توليد صور المنتج","description":"3 صور بخلفية هادئة"},{"title":"بناء الصفحة","description":"HTML متجاوب مع RTL"}]}""")))
     "dev" -> listOf(Msg("user", s.starters[0]), Msg("assistant", "عيّنة: هذا سكربت بيقرا CSV وبيرسم مبيعات كل شهر:\n\n```python\nimport pandas as pd\nimport matplotlib.pyplot as plt\ndf = pd.read_csv('sales.csv')\ndf.groupby('month')['total'].sum().plot(kind='bar')\nplt.savefig('chart.png')\n```"))
-    "source" -> listOf(Msg("user", s.starters[1]), Msg("assistant", "عيّنة: لتطبيق صغير، Firebase أسرع بالبداية وفيه Auth جاهز؛ Supabase أفضل إذا بدك SQL وتحكم أكبر بالبيانات.", "clarify", quick = listOf("التطبيق فيه دفع؟", "كم مستخدم متوقع؟")))
-    "cv" -> listOf(Msg("user", s.starters[0]), Msg("assistant", "عيّنة: تمام. شو آخر مسمى وظيفي إلك وبأي شركة؟", "clarify", quick = listOf("Frontend Developer", "Full-stack")))
+    "source" -> listOf(Msg("user", s.starters[1]), Msg("assistant", tr(R.string.s_1a9ba119), "clarify", quick = listOf(tr(R.string.s_d61abd3b), tr(R.string.s_14a1f161))))
+    "cv" -> listOf(Msg("user", s.starters[0]), Msg("assistant", tr(R.string.s_67169c9b), "clarify", quick = listOf("Frontend Developer", "Full-stack")))
     "prompt" -> listOf(Msg("user", s.starters[0]), Msg("assistant", "Product photo of a matte kraft coffee pouch on a seamless warm-grey backdrop, soft window light from the left, 50mm, shallow depth of field, minimal props.\n\nليش: حددت الإضاءة والعدسة والخلفية عشان النتيجة تطلع ثابتة. (عيّنة)"))
-    else -> listOf(Msg("user", s.starters.firstOrNull() ?: s.name), Msg("assistant", "عيّنة: [0-3 ث] صوت شوي اللحمة… [3-10 ث] \"شاورما الحارة، طعمة ما بتنتسى\" [10-15 ث] العنوان ورقم الطلب. النبرة: دافية وسريعة."))
+    else -> listOf(Msg("user", s.starters.firstOrNull() ?: s.name), Msg("assistant", tr(R.string.s_0d15d5d9)))
 }
 
 @Composable
 fun GenStudio(s: Studio, preview: Boolean) {
     val ctx = LocalContext.current
     var mode by remember { mutableStateOf(s.modes.first()) }; var fmt by remember { mutableStateOf(s.formats.firstOrNull()) }
-    var prompt by remember { mutableStateOf(if (preview) when (s.id) { "ident" -> "قهوة الحارة — محمصة قهوة مختصة بنابلس"; "ad" -> "تطبيق توصيل خضار طازة"; else -> "فنجان قهوة عربية على طاولة خشب، ضوء صباح هادئ" } else "") }
-    var name by remember { mutableStateOf(if (preview && s.id == "ident") "قهوة الحارة" else "") }
+    var prompt by remember { mutableStateOf(if (preview) when (s.id) { "ident" -> tr(R.string.s_02312c81); "ad" -> tr(R.string.s_af0eee04); else -> tr(R.string.s_f0b80743) } else "") }
+    var name by remember { mutableStateOf(if (preview && s.id == "ident") tr(R.string.s_e62ff0a8) else "") }
     var status by remember { mutableStateOf<String?>(null) }; var err by remember { mutableStateOf<String?>(null) }
     var busy by remember { mutableStateOf(false) }; var result by remember { mutableStateOf<List<String>>(emptyList()) }
-    var notes by remember { mutableStateOf<String?>(if (preview) "عيّنة: هون بيظهر شرح الفكرة والألوان والخطوط اللي اختارها ناجي." else null) }
+    var notes by remember { mutableStateOf<String?>(if (preview) tr(R.string.s_c5f1a8a1) else null) }
     val scope = rememberCoroutineScope()
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(20.dp)) {
         Text(s.desc, color = Muted, style = MaterialTheme.typography.bodyMedium)
         Row(Modifier.padding(top = 16.dp).horizontalScroll(rememberScrollState())) { s.modes.forEach { m -> FilterChip(m == mode, { mode = m }, { Text(m) }, Modifier.padding(end = 8.dp).heightIn(min = 40.dp)) } }
-        if (s.id == "ident") OutlinedTextField(name, { name = it }, Modifier.fillMaxWidth().padding(top = 12.dp), label = { Text("الاسم كما بيظهر بالشعار") }, singleLine = true, shape = RoundedCornerShape(12.dp))
+        if (s.id == "ident") OutlinedTextField(name, { name = it }, Modifier.fillMaxWidth().padding(top = 12.dp), label = { Text(tr(R.string.s_e96f4041)) }, singleLine = true, shape = RoundedCornerShape(12.dp))
         OutlinedTextField(prompt, { prompt = it }, Modifier.fillMaxWidth().padding(top = 12.dp).heightIn(min = 120.dp), label = { Text(s.inputLabel) }, shape = RoundedCornerShape(12.dp))
         var style by remember { mutableStateOf<AdOpt?>(null) }; var cast by remember { mutableStateOf<AdOpt?>(null) }; var loc by remember { mutableStateOf<AdOpt?>(null) }
         var lastJob by remember { mutableStateOf<String?>(null) }; var editText by remember { mutableStateOf("") }
-        if (s.id == "ad" && mode == "فيديو") {
-            AdPicker("الأسلوب", AD_STYLES, style, thumbs = false) { style = it }
-            AdPicker("الممثل", AD_AVATARS, cast, thumbs = true, path = "avatars") { cast = it }
-            AdPicker("الموقع", AD_LOCATIONS, loc, thumbs = true, path = "locations") { loc = it }
+        if (s.id == "ad" && mode == tr(R.string.s_f58f599d)) {
+            AdPicker(tr(R.string.s_e676bb79), AD_STYLES, style, thumbs = false) { style = it }
+            AdPicker(tr(R.string.s_884b46e3), AD_AVATARS, cast, thumbs = true, path = "avatars") { cast = it }
+            AdPicker(tr(R.string.s_d39f6924), AD_LOCATIONS, loc, thumbs = true, path = "locations") { loc = it }
         }
-        if (s.formats.isNotEmpty() && !(s.id == "ad" && mode != "فيديو") && !(s.id == "ident" && mode in listOf("شعار", "هوية", "حزمة براند"))) Row(Modifier.padding(top = 12.dp).horizontalScroll(rememberScrollState())) { s.formats.forEach { f -> FilterChip(f == fmt, { fmt = f }, { Text(f.first) }, Modifier.padding(end = 8.dp).heightIn(min = 40.dp)) } }
-        Button({ busy = true; err = null; result = emptyList(); notes = null; status = "عم يجهّز ناجي الفكرة…"
+        if (s.formats.isNotEmpty() && !(s.id == "ad" && mode != tr(R.string.s_f58f599d)) && !(s.id == "ident" && mode in listOf(tr(R.string.s_02a21ca6), tr(R.string.s_19b8ea4c), tr(R.string.s_86c74bcc)))) Row(Modifier.padding(top = 12.dp).horizontalScroll(rememberScrollState())) { s.formats.forEach { f -> FilterChip(f == fmt, { fmt = f }, { Text(f.first) }, Modifier.padding(end = 8.dp).heightIn(min = 40.dp)) } }
+        Button({ busy = true; err = null; result = emptyList(); notes = null; status = tr(R.string.s_3c7255bc)
             scope.launch {
-                if (preview) { delay(300); status = null; notes = "عيّنة: بدون اتصال حقيقي بوضع المعاينة."; busy = false; return@launch }
+                if (preview) { delay(300); status = null; notes = tr(R.string.s_c1a11b69); busy = false; return@launch }
                 val gm = s.genMode(mode)
                 val b = JSONObject().put("prompt", prompt).put("mode", gm).put("logoName", name).put("complexity", "high")
                 when (s.id) {
-                    "creative" -> b.put("identityFormat", mapOf("بوست" to "social_post", "ستوري" to "story", "بطاقة عمل" to "business_card", "غلاف يوتيوب" to "youtube_cover")[mode])
+                    "creative" -> b.put("identityFormat", mapOf(tr(R.string.s_7c1243f9) to "social_post", tr(R.string.s_17d305df) to "story", tr(R.string.s_0aeb9a08) to "business_card", tr(R.string.s_3de8c8c2) to "youtube_cover")[mode])
                     "imagine" -> b.put("identityFormat", "social_post")
-                    "ad" -> { b.put("resultType", if (mode == "فيديو") "video" else "image"); if (mode == "فيديو") b.put("videoDuration", "${fmt?.second ?: 5}s") }
+                    "ad" -> { b.put("resultType", if (mode == tr(R.string.s_f58f599d)) "video" else "image"); if (mode == tr(R.string.s_f58f599d)) b.put("videoDuration", "${fmt?.second ?: 5}s") }
                 }
                 fmt?.let { if (s.id != "ad") { b.put("aspectRatio", it.second); b.put("dimension", it.second) } }
-                val motion = mapOf("انترو" to "intro", "أوترو" to "outro", "الاثنان" to "both", "تحريك الشعار" to "logo")[mode]
-                if (motion != null || (s.id == "ad" && mode == "فيديو")) {
+                val motion = mapOf(tr(R.string.s_f07110a0) to "intro", tr(R.string.s_4ad3326b) to "outro", tr(R.string.s_2e495f2e) to "both", tr(R.string.s_08ae33b7) to "logo")[mode]
+                if (motion != null || (s.id == "ad" && mode == tr(R.string.s_f58f599d))) {
                     // Same endpoint as web NajeIdent / NajeAd: /api/naje-ad/generate → generation_jobs
                     val kindLine = when (motion) { "intro" -> "Brand intro sting before content"; "outro" -> "Brand outro with a clear call to action"; "both" -> "Intro then outro"; "logo" -> "Logo animation reveal"; else -> "Short video ad" }
                     val nb = JSONObject().put("prompt", "$kindLine for ${name.ifBlank { prompt.take(40) }}. $prompt").put("duration", if (s.id == "ad") (fmt?.second ?: "8").toInt() else 10)
                         .put("aspectRatio", if (s.id == "ident") (fmt?.second ?: "16:9") else "16:9").put("resolution", "720p").put("model", "omni-1.1").put("productName", name.ifBlank { prompt.take(40) })
                     if (s.id == "ad") { style?.let { nb.put("prompt", nb.getString("prompt") + "\nStyle: " + it.prompt) }; cast?.let { nb.put("selectedAvatarId", it.id) }; loc?.let { nb.put("selectedLocationId", it.id) } }
                     runCatching { val j = Backend.call("/api/naje-ad/generate", nb); val jid = j.optString("jobId")
-                        if (jid.isBlank()) throw ApiError(j.optString("error").ifBlank { "ما بدأ التوليد" }); lastJob = jid
-                        val done = Backend.pollJob(jid, false) { status = "عم يتولّد الفيديو… $it" }
+                        if (jid.isBlank()) throw ApiError(j.optString("error").ifBlank { tr(R.string.s_1e6d2e6b) }); lastJob = jid
+                        val done = Backend.pollJob(jid, false) { status = tr(R.string.s_cdbce2dd, it) }
                         result = (listOfNotNull(done.optString("permanentMediaUrl").takeIf { it.startsWith("http") }) + findMedia(done)).distinct()
                         result.forEach { Local.addFile(ctx, it, s.name) } }.onFailure { err = it.message }
                     status = null; busy = false; return@launch
@@ -151,13 +151,13 @@ fun GenStudio(s: Studio, preview: Boolean) {
                 runCatching { Backend.creatively(b) }.onSuccess { j ->
                     if (j.optString("type") == "video_operation") {
                         val op = j.getString("operationName"); var tries = 0
-                        while (tries++ < 60) { status = "عم يتولّد الفيديو… (${tries * 5} ث)"; delay(5000)
+                        while (tries++ < 60) { status = tr(R.string.s_9e26629f, tries * 5); delay(5000)
                             val st = runCatching { Backend.videoStatus(op) }.getOrNull() ?: continue
                             if (st.optBoolean("done") || st.optString("status") in listOf("done", "completed")) { result = listOf(Backend.videoDownloadUrl(op)); break }
                             if (st.optString("error").isNotBlank()) { err = st.optString("error"); break } }
-                        if (result.isEmpty() && err == null) err = "الفيديو أخذ وقت أطول من المتوقع، بتلاقيه بالملفات لما يخلص"
+                        if (result.isEmpty() && err == null) err = tr(R.string.s_eb653a7c)
                     } else if (j.optString("jobId").isNotBlank() && j.optString("imageUrl").isBlank()) {
-                        val done = Backend.pollJob(j.getString("jobId"), false) { status = "عم يتولّد… $it" }
+                        val done = Backend.pollJob(j.getString("jobId"), false) { status = tr(R.string.s_0b1afb6f, it) }
                         result = findMedia(done)
                     } else {
                         result = listOfNotNull(j.optString("imageUrl").takeIf { it.isNotBlank() }?.let { if (it.startsWith("/")) BuildConfig.API_BASE + it else it }) + findMedia(j.opt("images"))
@@ -167,20 +167,20 @@ fun GenStudio(s: Studio, preview: Boolean) {
                 }.onFailure { err = it.message }
                 status = null; busy = false } },
             Modifier.fillMaxWidth().padding(top = 18.dp).height(52.dp), enabled = !busy && prompt.isNotBlank(), shape = RoundedCornerShape(12.dp)) {
-            if (busy) CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp, color = MaterialTheme.colorScheme.onPrimary) else Text("ولّد") }
+            if (busy) CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp, color = MaterialTheme.colorScheme.onPrimary) else Text(tr(R.string.s_a761ed65)) }
         status?.let { Text(it, color = Muted, fontSize = 13.sp, modifier = Modifier.padding(top = 10.dp)) }
         err?.let { Text(it, color = MaterialTheme.colorScheme.error, fontSize = 13.sp, modifier = Modifier.padding(top = 10.dp)) }
         notes?.let { Text(it, color = Ink, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.padding(top = 16.dp)) }
         if (result.isEmpty() && !busy) Box(Modifier.padding(top = 16.dp).fillMaxWidth().aspectRatio(if (fmt?.second == "16:9") 16f / 9 else 1f).border(1.dp, Line, RoundedCornerShape(14.dp)), contentAlignment = Alignment.Center) {
-            Text(if (preview) "مكان النتيجة (عيّنة)" else "النتيجة بتظهر هون", color = Muted, fontSize = 13.sp) }
+            Text(if (preview) tr(R.string.s_8381849a) else tr(R.string.s_cddbb0a6), color = Muted, fontSize = 13.sp) }
         result.forEach { MediaItem(it) }
         if (s.id == "ad" && lastJob != null && result.isNotEmpty() && !busy) Column(Modifier.padding(top = 12.dp)) {
             // web NajeAd: /api/naje-ad/edit {jobId, instruction} and /api/naje-ad/extend {jobId}
-            fun follow(path: String, body: JSONObject) { busy = true; err = null; scope.launch { runCatching { val j = Backend.call(path, body); val jid = j.optString("jobId").ifBlank { throw ApiError(j.optString("error").ifBlank { "ما بدأ" }) }; lastJob = jid
-                val done = Backend.pollJob(jid, false) { status = "عم نجهّز النسخة الجديدة… $it" }; result = (listOfNotNull(done.optString("permanentMediaUrl").takeIf { it.startsWith("http") }) + findMedia(done)).distinct() }.onFailure { err = it.message }; status = null; busy = false } }
-            OutlinedTextField(editText, { editText = it }, Modifier.fillMaxWidth(), label = { Text("عدّل على الفيديو (مثلاً: خلّي الإضاءة أدفى)") }, shape = RoundedCornerShape(12.dp))
-            Row(Modifier.padding(top = 8.dp)) { Button({ follow("/api/naje-ad/edit", JSONObject().put("jobId", lastJob).put("instruction", editText.trim())); editText = "" }, enabled = editText.isNotBlank(), shape = RoundedCornerShape(12.dp)) { Text("عدّل") }
-                Spacer(Modifier.width(8.dp)); OutlinedButton({ follow("/api/naje-ad/extend", JSONObject().put("jobId", lastJob)) }, shape = RoundedCornerShape(12.dp)) { Text("مدّد المقطع") } }
+            fun follow(path: String, body: JSONObject) { busy = true; err = null; scope.launch { runCatching { val j = Backend.call(path, body); val jid = j.optString("jobId").ifBlank { throw ApiError(j.optString("error").ifBlank { tr(R.string.s_b1cd8cbc) }) }; lastJob = jid
+                val done = Backend.pollJob(jid, false) { status = tr(R.string.s_36ea0ed4, it) }; result = (listOfNotNull(done.optString("permanentMediaUrl").takeIf { it.startsWith("http") }) + findMedia(done)).distinct() }.onFailure { err = it.message }; status = null; busy = false } }
+            OutlinedTextField(editText, { editText = it }, Modifier.fillMaxWidth(), label = { Text(tr(R.string.s_eae4c59e)) }, shape = RoundedCornerShape(12.dp))
+            Row(Modifier.padding(top = 8.dp)) { Button({ follow("/api/naje-ad/edit", JSONObject().put("jobId", lastJob).put("instruction", editText.trim())); editText = "" }, enabled = editText.isNotBlank(), shape = RoundedCornerShape(12.dp)) { Text(tr(R.string.s_b453ea20)) }
+                Spacer(Modifier.width(8.dp)); OutlinedButton({ follow("/api/naje-ad/extend", JSONObject().put("jobId", lastJob)) }, shape = RoundedCornerShape(12.dp)) { Text(tr(R.string.s_436495be)) } }
         }
     }
 }
@@ -188,18 +188,18 @@ fun GenStudio(s: Studio, preview: Boolean) {
 @Composable
 fun ListStudio(s: Studio, preview: Boolean) {
     var items by remember { mutableStateOf<List<Pair<String, String>>?>(null) }; var err by remember { mutableStateOf<String?>(null) }
-    var ids by remember { mutableStateOf<List<String>>(emptyList()) }; var mem by remember { mutableStateOf<Pair<String, String>?>(if (preview && PreviewFlags.screen == "memory") "p1" to "مطعم الزيتونة (عيّنة)" else null) }
+    var ids by remember { mutableStateOf<List<String>>(emptyList()) }; var mem by remember { mutableStateOf<Pair<String, String>?>(if (preview && PreviewFlags.screen == "memory") "p1" to tr(R.string.s_5ee6394f) else null) }
     LaunchedEffect(s.id) {
-        if (preview) { items = if (s.id == "projects") listOf("مطعم الزيتونة (عيّنة)" to "6 ملفات", "حملة رمضان (عيّنة)" to "3 ملفات") else listOf("شعار كيلفا (عيّنة)" to "صورة", "إعلان 8 ثواني (عيّنة)" to "فيديو"); return@LaunchedEffect }
+        if (preview) { items = if (s.id == "projects") listOf(tr(R.string.s_5ee6394f) to tr(R.string.s_c0f7fdab), tr(R.string.s_22592970) to tr(R.string.s_8b09fcf6)) else listOf(tr(R.string.s_75e5e23b) to tr(R.string.s_22d88250), tr(R.string.s_ad28673a) to tr(R.string.s_f58f599d)); return@LaunchedEffect }
         runCatching { val r = Backend.listOwned(s.id, "ownerId").ifEmpty { Backend.listOwned(s.id, "userId") }
             ids = r.map { it.optString("_id") }
-            r.map { o -> (o.optString("title").ifBlank { o.optString("name") }.ifBlank { o.optString("prompt").take(50) }.ifBlank { "بدون عنوان" }) to o.optString("_updated").take(10) } }
+            r.map { o -> (o.optString("title").ifBlank { o.optString("name") }.ifBlank { o.optString("prompt").take(50) }.ifBlank { tr(R.string.s_64997986) }) to o.optString("_updated").take(10) } }
             .onSuccess { items = it }.onFailure { err = it.message }
     }
     when {
-        err != null -> StateMsg(Icons.Outlined.CloudOff, "ما قدرنا نجيب ${s.name}", err!!)
+        err != null -> StateMsg(Icons.Outlined.CloudOff, tr(R.string.s_a13751d3, s.name), err!!)
         items == null -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { CircularProgressIndicator(Modifier.size(28.dp), strokeWidth = 2.5.dp) }
-        items!!.isEmpty() -> StateMsg(s.icon, "لسا ما في شي هون", if (s.id == "projects") "المشاريع اللي بتعملها بتظهر هون" else "احفظ أي نتيجة بتعجبك لتلاقيها هون")
+        items!!.isEmpty() -> StateMsg(s.icon, tr(R.string.s_364ccbe7), if (s.id == "projects") tr(R.string.s_21bced7c) else tr(R.string.s_cf24e9fc))
         else -> LazyColumn { items(items!!.size) { i -> val (a, b) = items!![i]
             Box(Modifier.clickable(enabled = s.id == "projects") { mem = (ids.getOrNull(i) ?: "p$i") to a }) { ListRow(a, b, s.icon) }; HorizontalDivider(color = Line, modifier = Modifier.padding(start = 58.dp)) } }
     }
@@ -210,9 +210,9 @@ fun ListStudio(s: Studio, preview: Boolean) {
 fun StoreStudio(preview: Boolean) {
     val ctx = LocalContext.current
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(20.dp)) {
-        Text("الدفع بيتم على صفحة المتجر الرسمية عن طريق PayPal، والنقاط بتنزل على نفس حسابك فورًا.", color = Muted, style = MaterialTheme.typography.bodyMedium)
+        Text(tr(R.string.s_9a25dbbd), color = Muted, style = MaterialTheme.typography.bodyMedium)
         Button({ ctx.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(BuildConfig.API_BASE + "/store"))) }, Modifier.fillMaxWidth().padding(top = 18.dp).height(52.dp), shape = RoundedCornerShape(12.dp)) {
-            Icon(Icons.Outlined.OpenInNew, null, Modifier.size(18.dp)); Spacer(Modifier.width(8.dp)); Text("افتح المتجر") }
+            Icon(Icons.Outlined.OpenInNew, null, Modifier.size(18.dp)); Spacer(Modifier.width(8.dp)); Text(tr(R.string.s_9e986a18)) }
         Spacer(Modifier.height(28.dp)); RedeemBox(preview)
     }
 }
@@ -237,7 +237,7 @@ fun ListRow(a: String, b: String, icon: ImageVector? = null, onClick: (() -> Uni
 @Composable fun AdPicker(title: String, opts: List<AdOpt>, sel: AdOpt?, thumbs: Boolean, path: String = "", pick: (AdOpt?) -> Unit) = Column(Modifier.padding(top = 16.dp)) {
     Text(title + (sel?.let { ": ${it.name}" } ?: ""), color = Muted, fontSize = 13.sp)
     androidx.compose.foundation.lazy.LazyRow(Modifier.padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        item { FilterChip(sel == null, { pick(null) }, { Text("تلقائي") }, Modifier.heightIn(min = 40.dp)) }
+        item { FilterChip(sel == null, { pick(null) }, { Text(tr(R.string.s_f3d8cfb6)) }, Modifier.heightIn(min = 40.dp)) }
         items(opts.size) { i -> val o = opts[i]
             if (!thumbs) FilterChip(o == sel, { pick(o) }, { Text(o.name) }, Modifier.heightIn(min = 40.dp))
             else Column(Modifier.width(96.dp).clip(RoundedCornerShape(12.dp)).border(if (o == sel) 2.dp else 1.dp, if (o == sel) Ink else Line, RoundedCornerShape(12.dp)).clickable { pick(o) }) {
@@ -252,37 +252,37 @@ fun ListRow(a: String, b: String, icon: ImageVector? = null, onClick: (() -> Uni
     val ctx = LocalContext.current; val scope = rememberCoroutineScope()
     var list by remember { mutableStateOf<List<JSONObject>?>(null) }; var err by remember { mutableStateOf<String?>(null) }; var reload by remember { mutableIntStateOf(0) }
     var adding by remember { mutableStateOf(false) }; var editing by remember { mutableStateOf<JSONObject?>(null) }; var deleting by remember { mutableStateOf<JSONObject?>(null) }
-    LaunchedEffect(pid, reload) { if (preview) { list = listOf(JSONObject().put("id", "m1").put("label", "دليل الهوية (عيّنة)").put("type", "file").put("summary", "ألوان الزيتي والذهبي، خط Cairo، نبرة دافية").put("rawSizeBytes", 240000)); return@LaunchedEffect }
+    LaunchedEffect(pid, reload) { if (preview) { list = listOf(JSONObject().put("id", "m1").put("label", tr(R.string.s_b8570642)).put("type", "file").put("summary", tr(R.string.s_548312b2)).put("rawSizeBytes", 240000)); return@LaunchedEffect }
         runCatching { val r = Backend.get("/api/projects/$pid/memory"); val arr = runCatching { org.json.JSONArray(r) }.getOrElse { JSONObject(r).optJSONArray("items") ?: org.json.JSONArray() }
             (0 until arr.length()).map { arr.getJSONObject(it) } }.recoverCatching { Backend.fsList("projects/$pid/memory_items").map { it.put("id", it.optString("_id")) } }
             .onSuccess { list = it.sortedByDescending { o -> o.optLong("createdAt") } }.onFailure { err = it.message } }
     fun toast(t: String) = android.widget.Toast.makeText(ctx, t, android.widget.Toast.LENGTH_SHORT).show()
     Column(Modifier.padding(horizontal = 24.dp).padding(bottom = 32.dp).verticalScroll(rememberScrollState())) {
-        Row(verticalAlignment = Alignment.CenterVertically) { Column(Modifier.weight(1f)) { Text("ذاكرة المشروع", style = MaterialTheme.typography.titleMedium, color = Ink); Text(title, color = Muted, fontSize = 13.sp) }
-            FilledTonalButton({ adding = true }) { Icon(Icons.Outlined.Add, null, Modifier.size(18.dp)); Spacer(Modifier.width(6.dp)); Text("إضافة") } }
-        Text("ناجي بيستخدم هالمعلومات تلقائياً بكل شغل جوّا المشروع.", color = Muted, fontSize = 12.sp, modifier = Modifier.padding(top = 4.dp))
+        Row(verticalAlignment = Alignment.CenterVertically) { Column(Modifier.weight(1f)) { Text(tr(R.string.s_59fda196), style = MaterialTheme.typography.titleMedium, color = Ink); Text(title, color = Muted, fontSize = 13.sp) }
+            FilledTonalButton({ adding = true }) { Icon(Icons.Outlined.Add, null, Modifier.size(18.dp)); Spacer(Modifier.width(6.dp)); Text(tr(R.string.s_b9508aa2)) } }
+        Text(tr(R.string.s_2ffd320e), color = Muted, fontSize = 12.sp, modifier = Modifier.padding(top = 4.dp))
         val total = list?.sumOf { it.optLong("rawSizeBytes") } ?: 0L
         if (list != null) { LinearProgressIndicator({ (total / (5f * 1024 * 1024)).coerceIn(0f, 1f) }, Modifier.fillMaxWidth().padding(top = 12.dp), color = Ink, trackColor = Line)
-            Text("%.1f ك.ب من 5 م.ب".format(total / 1024.0), color = Muted, fontSize = 11.sp, modifier = Modifier.padding(top = 4.dp)) }
-        when { err != null -> Text("ما قدرنا نجيب الذاكرة", color = Muted, modifier = Modifier.padding(top = 16.dp))
+            Text(tr(R.string.s_5bd10ef5).format(total / 1024.0), color = Muted, fontSize = 11.sp, modifier = Modifier.padding(top = 4.dp)) }
+        when { err != null -> Text(tr(R.string.s_cdfd93f4), color = Muted, modifier = Modifier.padding(top = 16.dp))
             list == null -> CircularProgressIndicator(Modifier.padding(top = 24.dp).size(24.dp), strokeWidth = 2.dp)
-            list!!.isEmpty() -> Text("الذاكرة فاضية. أضف نص، رابط أو ملف.", color = Muted, modifier = Modifier.padding(top = 16.dp))
+            list!!.isEmpty() -> Text(tr(R.string.s_816477d9), color = Muted, modifier = Modifier.padding(top = 16.dp))
             else -> list!!.forEach { m -> Row(Modifier.fillMaxWidth().padding(vertical = 10.dp), verticalAlignment = Alignment.Top) {
                 Icon(when (m.optString("type")) { "url" -> Icons.Outlined.Link; "text" -> Icons.Outlined.Notes; else -> Icons.Outlined.InsertDriveFile }, null, Modifier.padding(top = 2.dp).size(18.dp), tint = Muted); Spacer(Modifier.width(12.dp))
-                Column(Modifier.weight(1f)) { Text(m.optString("label"), color = Ink); Text(listOf(m.optString("type"), "%.0f ك.ب".format(m.optDouble("rawSizeBytes", 0.0) / 1024)).filter { it.isNotBlank() }.joinToString(" · "), color = Muted, fontSize = 12.sp)
+                Column(Modifier.weight(1f)) { Text(m.optString("label"), color = Ink); Text(listOf(m.optString("type"), tr(R.string.s_5d154d23).format(m.optDouble("rawSizeBytes", 0.0) / 1024)).filter { it.isNotBlank() }.joinToString(" · "), color = Muted, fontSize = 12.sp)
                     if (m.optString("summary").isNotBlank()) Text(m.optString("summary"), color = Muted, fontSize = 13.sp, modifier = Modifier.padding(top = 4.dp)) }
-                IconButton({ editing = m }) { Icon(Icons.Outlined.Edit, "تعديل", Modifier.size(18.dp), tint = Muted) }
-                IconButton({ deleting = m }) { Icon(Icons.Outlined.DeleteOutline, "حذف", Modifier.size(18.dp), tint = MaterialTheme.colorScheme.error) } }; HorizontalDivider(color = Line) } }
+                IconButton({ editing = m }) { Icon(Icons.Outlined.Edit, tr(R.string.s_759fdc24), Modifier.size(18.dp), tint = Muted) }
+                IconButton({ deleting = m }) { Icon(Icons.Outlined.DeleteOutline, tr(R.string.s_3b9854e1), Modifier.size(18.dp), tint = MaterialTheme.colorScheme.error) } }; HorizontalDivider(color = Line) } }
     }
     if (adding) MemoryAddDialog(preview, { adding = false }) { body -> adding = false; if (preview) return@MemoryAddDialog
-        scope.launch { runCatching { Backend.call("/api/projects/$pid/memory", body) }.onSuccess { toast("تمت إضافة الذاكرة واستخلاص الملخص الذكي"); reload++ }.onFailure { toast(it.message ?: "فشل إضافة الذاكرة") } } }
+        scope.launch { runCatching { Backend.call("/api/projects/$pid/memory", body) }.onSuccess { toast(tr(R.string.s_f553e839)); reload++ }.onFailure { toast(it.message ?: tr(R.string.s_4d3dea65)) } } }
     editing?.let { m -> var l by remember(m) { mutableStateOf(m.optString("label")) }; var sm by remember(m) { mutableStateOf(m.optString("summary")) }
         AlertDialog({ editing = null }, confirmButton = { TextButton({ editing = null; if (!preview) scope.launch { runCatching { Backend.fsPatch("projects/$pid/memory_items", m.optString("id").ifBlank { m.optString("_id") }, JSONObject().put("label", l.trim()).put("summary", sm.trim())) }
-            .onSuccess { toast("انحفظ التعديل"); reload++ }.onFailure { toast("ما انحفظ: ${it.message}") } } }, enabled = l.isNotBlank()) { Text("حفظ") } }, dismissButton = { TextButton({ editing = null }) { Text("إلغاء") } },
-            title = { Text("تعديل عنصر الذاكرة") }, text = { Column { OutlinedTextField(l, { l = it }, label = { Text("العنوان") }, singleLine = true); OutlinedTextField(sm, { sm = it }, Modifier.padding(top = 8.dp), label = { Text("الملخص") }, minLines = 3) } }) }
+            .onSuccess { toast(tr(R.string.s_25389a38)); reload++ }.onFailure { toast(tr(R.string.s_2d3adfe6, it.message)) } } }, enabled = l.isNotBlank()) { Text(tr(R.string.s_871a087a)) } }, dismissButton = { TextButton({ editing = null }) { Text(tr(R.string.s_b9568e86)) } },
+            title = { Text(tr(R.string.s_578edc8b)) }, text = { Column { OutlinedTextField(l, { l = it }, label = { Text(tr(R.string.s_6dc65880)) }, singleLine = true); OutlinedTextField(sm, { sm = it }, Modifier.padding(top = 8.dp), label = { Text(tr(R.string.s_c466d4a3)) }, minLines = 3) } }) }
     deleting?.let { m -> AlertDialog({ deleting = null }, confirmButton = { TextButton({ deleting = null; if (!preview) scope.launch { runCatching { Backend.fsDelete("projects/$pid/memory_items", m.optString("id").ifBlank { m.optString("_id") }) }
-            .onSuccess { toast("تم حذف عنصر الذاكرة"); reload++ }.onFailure { toast("فشل حذف عنصر الذاكرة") } } }) { Text("حذف", color = MaterialTheme.colorScheme.error) } },
-        dismissButton = { TextButton({ deleting = null }) { Text("إلغاء") } }, title = { Text("حذف \"${m.optString("label")}\"؟") }, text = { Text("ما في تراجع عن الحذف. ناجي ما رح يستخدم هالمعلومة بعدها.") }) }
+            .onSuccess { toast(tr(R.string.s_d4763383)); reload++ }.onFailure { toast(tr(R.string.s_a88b74b1)) } } }) { Text(tr(R.string.s_3b9854e1), color = MaterialTheme.colorScheme.error) } },
+        dismissButton = { TextButton({ deleting = null }) { Text(tr(R.string.s_b9568e86)) } }, title = { Text(tr(R.string.m_del_q, m.optString("label"))) }, text = { Text(tr(R.string.s_b31d8b49)) }) }
 }
 
 /** web ProjectMemoryManager add modal: tabs text / url / file → POST payload {type,label,content|url|fileData,mimeType,fileName,fileSize} */
@@ -296,11 +296,11 @@ fun ListRow(a: String, b: String, icon: ImageVector? = null, onClick: (() -> Uni
             file = JSONObject().put("fileData", android.util.Base64.encodeToString(b, android.util.Base64.NO_WRAP)).put("mimeType", cr.getType(u) ?: "application/octet-stream").put("fileName", n).put("fileSize", b.size)
             if (label.isBlank()) label = n.substringBeforeLast('.') } }
     val ok = label.isNotBlank() && when (tab) { "text" -> text.isNotBlank(); "url" -> url.isNotBlank(); else -> file != null }
-    AlertDialog(dismiss, confirmButton = { TextButton({ submit(JSONObject().put("type", tab).put("label", label.trim()).apply { when (tab) { "text" -> put("content", text); "url" -> put("url", url.trim()); else -> file!!.keys().forEach { k -> put(k, file!!.get(k)) } } }) }, enabled = ok) { Text("إضافة") } },
-        dismissButton = { TextButton(dismiss) { Text("إلغاء") } }, title = { Text("إضافة للذاكرة") }, text = { Column {
-            Row { listOf("text" to "نص", "url" to "رابط", "file" to "ملف").forEach { (id, l) -> FilterChip(tab == id, { tab = id }, { Text(l) }, Modifier.padding(end = 6.dp)) } }
-            OutlinedTextField(label, { label = it }, Modifier.padding(top = 8.dp), label = { Text("العنوان / الوسم") }, singleLine = true)
-            when (tab) { "text" -> OutlinedTextField(text, { text = it }, Modifier.padding(top = 8.dp), label = { Text("النص") }, minLines = 4)
-                "url" -> OutlinedTextField(url, { url = it }, Modifier.padding(top = 8.dp), label = { Text("الرابط") }, singleLine = true)
-                else -> OutlinedButton({ pick.launch(arrayOf("*/*")) }, Modifier.padding(top = 8.dp)) { Text(file?.optString("fileName") ?: "اختر ملف") } } } })
+    AlertDialog(dismiss, confirmButton = { TextButton({ submit(JSONObject().put("type", tab).put("label", label.trim()).apply { when (tab) { "text" -> put("content", text); "url" -> put("url", url.trim()); else -> file!!.keys().forEach { k -> put(k, file!!.get(k)) } } }) }, enabled = ok) { Text(tr(R.string.s_b9508aa2)) } },
+        dismissButton = { TextButton(dismiss) { Text(tr(R.string.s_b9568e86)) } }, title = { Text(tr(R.string.s_659a6677)) }, text = { Column {
+            Row { listOf("text" to tr(R.string.s_ea433dcf), "url" to tr(R.string.s_30e9169b), "file" to tr(R.string.s_1e679e30)).forEach { (id, l) -> FilterChip(tab == id, { tab = id }, { Text(l) }, Modifier.padding(end = 6.dp)) } }
+            OutlinedTextField(label, { label = it }, Modifier.padding(top = 8.dp), label = { Text(tr(R.string.s_c0c903b6)) }, singleLine = true)
+            when (tab) { "text" -> OutlinedTextField(text, { text = it }, Modifier.padding(top = 8.dp), label = { Text(tr(R.string.s_09cff955)) }, minLines = 4)
+                "url" -> OutlinedTextField(url, { url = it }, Modifier.padding(top = 8.dp), label = { Text(tr(R.string.s_615e66bc)) }, singleLine = true)
+                else -> OutlinedButton({ pick.launch(arrayOf("*/*")) }, Modifier.padding(top = 8.dp)) { Text(file?.optString("fileName") ?: tr(R.string.s_5bae1e23)) } } } })
 }

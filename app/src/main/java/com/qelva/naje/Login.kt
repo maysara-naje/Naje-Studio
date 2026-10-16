@@ -24,7 +24,7 @@ import androidx.compose.ui.text.withLink
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
-private val TAG_AR = listOf("لا أحد يعلم ما حدود ما أستطيع فعله", "من فكرة واحدة إلى صورة وصوت وفيديو", "أبني معك، طبقةً فوق طبقة", "اكتب ما تتخيّله، والباقي عليّ", "بنية تحتية لكل ما تريد أن تصنعه")
+private val TAG_AR get() = listOf(tr(R.string.s_6e9019c8), tr(R.string.s_811fbb9c), tr(R.string.s_89592d0c), tr(R.string.s_e6423e2e), tr(R.string.s_130e92eb))
 private val TAG_EN = listOf("No one knows the limits of what I can do", "From one idea to image, voice and video", "Building with you, layer upon layer", "Write what you imagine, leave the rest to me", "Infrastructure for everything you want to make")
 
 /** Landing login: wordmark over an animated perspective grid with drifting connected nodes, typewriter tagline, pill buttons. */
@@ -52,23 +52,23 @@ private fun Landing(still: Boolean, onEmail: () -> Unit, onDone: () -> Unit) {
         Spacer(Modifier.height(20.dp))
         Typewriter(if (en) TAG_EN else TAG_AR, still)
         Spacer(Modifier.weight(1f))
-        Pill(busy, { Image(painterResource(R.drawable.ic_google), null, Modifier.size(18.dp)) }, if (en) "Continue with Google" else "المتابعة باستخدام Google") {
+        Pill(busy, { Image(painterResource(R.drawable.ic_google), null, Modifier.size(18.dp)) }, if (en) "Continue with Google" else tr(R.string.s_bf27fb34)) {
             busy = true; err = null; scope.launch { runCatching { Backend.googleSignIn(ctx) }.onSuccess { onDone() }.onFailure {
                 err = when (it) { is androidx.credentials.exceptions.GetCredentialCancellationException -> null
-                    is androidx.credentials.exceptions.NoCredentialException -> if (en) "No Google account on this device" else "ما في حساب Google على الجهاز"
+                    is androidx.credentials.exceptions.NoCredentialException -> if (en) "No Google account on this device" else tr(R.string.s_0f953e57)
                     else -> authError(it) } }; busy = false } }
         Spacer(Modifier.height(12.dp))
-        Pill(false, { Icon(Icons.Outlined.AlternateEmail, null, Modifier.size(18.dp), tint = Ink) }, if (en) "Continue with email" else "المتابعة باستخدام الإيميل", onEmail)
+        Pill(false, { Icon(Icons.Outlined.AlternateEmail, null, Modifier.size(18.dp), tint = Ink) }, if (en) "Continue with email" else tr(R.string.s_da3a85e1), onEmail)
         err?.let { Text(it, color = MaterialTheme.colorScheme.error, fontSize = 13.sp, modifier = Modifier.padding(top = 12.dp)) }
         Spacer(Modifier.height(40.dp))
         val uri = androidx.compose.ui.platform.LocalUriHandler.current
         val link = androidx.compose.ui.text.SpanStyle(color = Ink, textDecoration = androidx.compose.ui.text.style.TextDecoration.Underline)
         fun lk(url: String) = androidx.compose.ui.text.LinkAnnotation.Url(url, androidx.compose.ui.text.TextLinkStyles(link)) { uri.openUri(url) }
         val terms = androidx.compose.ui.text.buildAnnotatedString {
-            append(if (en) "By continuing you agree to the " else "بالمتابعة فإنك توافق على ")
-            withLink(lk(BuildConfig.API_BASE + "/Terms-of-Service")) { append(if (en) "Terms" else "الشروط") }
-            append(if (en) " and " else " و")
-            withLink(lk(BuildConfig.API_BASE + "/Privacy-Policy")) { append(if (en) "Privacy Policy" else "سياسة الخصوصية") }
+            append(if (en) "By continuing you agree to the " else tr(R.string.s_2b15b807))
+            withLink(lk(BuildConfig.API_BASE + "/Terms-of-Service")) { append(if (en) "Terms" else tr(R.string.s_01cd44aa)) }
+            append(if (en) " and " else tr(R.string.s_977409a5))
+            withLink(lk(BuildConfig.API_BASE + "/Privacy-Policy")) { append(if (en) "Privacy Policy" else tr(R.string.s_e43dd217)) }
         }
         Text(terms, color = Muted, fontSize = 12.sp, textAlign = TextAlign.Center, lineHeight = 18.sp, modifier = Modifier.padding(bottom = 24.dp).heightIn(min = 48.dp).wrapContentHeight())
     }

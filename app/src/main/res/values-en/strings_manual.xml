@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+  <string name="m_del_q">Delete \"%1$s\"?</string>
+  <string name="m_unpacked">Unpacked project %1$s: %2$s files. Ask me about it or request a change.</string>
+  <string name="m_surface">Requested %1$s. Status %2$s.</string>
+  <string name="m_risk">The current model may misspell %1$s words. %2$s is more accurate with text.</string>
+  <string name="m_upgrade">Upgrade to %1$s and continue</string>
+  <string name="lang_title">Language</string>
+  <string name="lang_ar">العربية</string>
+  <string name="lang_en">English</string>
+</resources>

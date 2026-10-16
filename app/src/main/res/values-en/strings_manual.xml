@@ -88,4 +88,6 @@
     <string name="bg_sample">Ward café launch campaign</string>
     <string name="ag_empty_plan">I understood the goal but the plan came back without steps, so I have not started anything. Send again or tap "Try again".</string>
     <string name="ag_try_again">Try again</string>
+    <string name="ap_title">Director controls</string>
+    <string name="ap_count">%1$d set</string>
 </resources>

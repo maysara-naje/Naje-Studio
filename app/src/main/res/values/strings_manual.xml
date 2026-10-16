@@ -88,4 +88,6 @@
     <string name="bg_sample">حملة إطلاق مقهى ورد</string>
     <string name="ag_empty_plan">فهمت المطلوب لكن الخطة خرجت بلا خطوات، فلم أبدأ أي تنفيذ. أعد الإرسال أو اضغط «حاول مجدداً».</string>
     <string name="ag_try_again">حاول مجدداً</string>
+    <string name="ap_title">تحكم المخرج</string>
+    <string name="ap_count">%1$d مختارة</string>
 </resources>

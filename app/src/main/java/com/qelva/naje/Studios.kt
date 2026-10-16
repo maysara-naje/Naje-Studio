@@ -120,11 +120,12 @@ fun GenStudio(s: Studio, preview: Boolean) {
         if (s.id == "ident") OutlinedTextField(name, { name = it }, Modifier.fillMaxWidth().padding(top = 12.dp), label = { Text(tr(R.string.s_e96f4041)) }, singleLine = true, shape = RoundedCornerShape(12.dp))
         OutlinedTextField(prompt, { prompt = it }, Modifier.fillMaxWidth().padding(top = 12.dp).heightIn(min = 120.dp), label = { Text(s.inputLabel) }, shape = RoundedCornerShape(12.dp))
         var style by remember { mutableStateOf<AdOpt?>(null) }; var cast by remember { mutableStateOf<AdOpt?>(null) }; var loc by remember { mutableStateOf<AdOpt?>(null) }
-        var lastJob by remember { mutableStateOf<String?>(null) }; var editText by remember { mutableStateOf("") }
+        val adPro = remember { AdPro() }; var lastJob by remember { mutableStateOf<String?>(null) }; var editText by remember { mutableStateOf("") }
         if (s.id == "ad" && mode == tr(R.string.s_f58f599d)) {
             AdPicker(tr(R.string.s_e676bb79), AD_STYLES, style, thumbs = false) { style = it }
             AdPicker(tr(R.string.s_884b46e3), AD_AVATARS, cast, thumbs = true, path = "avatars") { cast = it }
             AdPicker(tr(R.string.s_d39f6924), AD_LOCATIONS, loc, thumbs = true, path = "locations") { loc = it }
+            AdProControls(adPro, preview && PreviewFlags.sub == "pro")
         }
         if (s.formats.isNotEmpty() && !(s.id == "ad" && mode != tr(R.string.s_f58f599d)) && !(s.id == "ident" && mode in listOf(tr(R.string.s_02a21ca6), tr(R.string.s_19b8ea4c), tr(R.string.s_86c74bcc)))) Row(Modifier.padding(top = 12.dp).horizontalScroll(rememberScrollState())) { s.formats.forEach { f -> FilterChip(f == fmt, { fmt = f }, { Text(f.first) }, Modifier.padding(end = 8.dp).heightIn(min = 40.dp)) } }
         Button({ busy = true; err = null; result = emptyList(); notes = null; status = tr(R.string.s_3c7255bc)
@@ -144,7 +145,8 @@ fun GenStudio(s: Studio, preview: Boolean) {
                     val kindLine = when (motion) { "intro" -> "Brand intro sting before content"; "outro" -> "Brand outro with a clear call to action"; "both" -> "Intro then outro"; "logo" -> "Logo animation reveal"; else -> "Short video ad" }
                     val nb = JSONObject().put("prompt", "$kindLine for ${name.ifBlank { prompt.take(40) }}. $prompt").put("duration", if (s.id == "ad") (fmt?.second ?: "8").toInt() else 10)
                         .put("aspectRatio", if (s.id == "ident") (fmt?.second ?: "16:9") else "16:9").put("resolution", "720p").put("model", "omni-1.1").put("productName", name.ifBlank { prompt.take(40) })
-                    if (s.id == "ad") { style?.let { nb.put("prompt", nb.getString("prompt") + "\nStyle: " + it.prompt) }; cast?.let { nb.put("selectedAvatarId", it.id) }; loc?.let { nb.put("selectedLocationId", it.id) } }
+                    if (s.id == "ad") { nb.put("prompt", composeAdPrompt(ctx, prompt, style?.id, adPro, nb.getInt("duration"))).put("aspectRatio", adPro.aspect).put("resolution", adPro.resolution)
+                        style?.let { st0 -> if (adPro.pick.isEmpty() && !nb.getString("prompt").contains(st0.prompt.take(30))) nb.put("prompt", nb.getString("prompt") + "\nStyle: " + st0.prompt) }; cast?.let { nb.put("selectedAvatarId", it.id) }; loc?.let { nb.put("selectedLocationId", it.id) } }
                     runCatching { val j = Backend.call("/api/naje-ad/generate", nb); val jid = j.optString("jobId")
                         if (jid.isBlank()) throw ApiError(j.optString("error").ifBlank { tr(R.string.s_1e6d2e6b) }); lastJob = jid
                         val done = Backend.pollJob(jid, false) { status = tr(R.string.s_cdbce2dd, it) }

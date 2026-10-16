@@ -2,6 +2,8 @@ package com.qelva.naje
 
 import android.content.Context
 import androidx.compose.animation.animateContentSize
+import androidx.compose.foundation.background
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.ExpandLess
@@ -29,7 +31,7 @@ private val GROUPS = listOf(
     Grp("voiceCast", "VOICE_CASTS", "adui.voiceMusic", "adui.voice."), Grp("musicEnergy", "MUSIC_ENERGY", "adui.voiceMusic", "adui.music."),
     Grp("cta", "CTA_MODES", "adui.cta", "adui.cta."))
 
-class AdPro { val pick: SnapshotStateMap<String, String> = mutableStateMapOf(); var aspect by mutableStateOf("16:9"); var resolution by mutableStateOf("720p") }
+class AdPro { val cards = mutableStateListOf<JSONObject>(); val pick: SnapshotStateMap<String, String> = mutableStateMapOf(); var aspect by mutableStateOf("16:9"); var resolution by mutableStateOf("720p") }
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable fun AdProControls(st: AdPro, startOpen: Boolean = false) {
@@ -51,6 +53,7 @@ class AdPro { val pick: SnapshotStateMap<String, String> = mutableStateMapOf(); 
                 Text(WebData.t(ctx, g.title), color = Muted, fontSize = 12.sp, modifier = Modifier.padding(top = 10.dp, bottom = 4.dp))
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) { for (i in 0 until arr.length()) { val o = arr.getJSONObject(i); val id = o.optString("id")
                     FilterChip(st.pick[g.key] == id, { if (st.pick[g.key] == id) st.pick.remove(g.key) else st.pick[g.key] = id }, { Text(WebData.t(ctx, g.label + id, o.optString("label"))) }) } } }
+            SceneBoard(st, data)
         }
     }
 }
@@ -60,4 +63,31 @@ fun composeAdPrompt(ctx: Context, script: String, styleId: String?, st: AdPro, d
     val inp = JSONObject().put("script", script).put("dna", JSONObject().put("language", if (Lang.en) "en" else "ar").put("dialect", ""))
         .put("styleId", styleId ?: JSONObject.NULL).put("durationSec", durationSec).put("aspectRatio", st.aspect)
     st.pick.forEach { (k, v) -> inp.put(k, v) }
+    if (st.cards.isNotEmpty()) inp.put("sceneCards", org.json.JSONArray(st.cards.map { JSONObject(it.toString()) }))
     CvJs.str(ctx, "OMNI.composeOmniAdPrompt", inp) }.getOrDefault(script)
+
+/** Web najeAd/CastBoard: scene cards (base, timed entrances, identity, story). Timed kinds get an entrance second and a transition. */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable private fun SceneBoard(st: AdPro, data: JSONObject) {
+    val opts = data.optJSONArray("SCENE_ADD_OPTIONS") ?: return; val byId = (0 until opts.length()).associate { opts.getJSONObject(it).let { o -> o.optString("id") to o } }
+    val timed = data.optJSONArray("TIMED_SCENE_KINDS")?.let { a -> (0 until a.length()).map { a.optString(it) }.toSet() } ?: emptySet()
+    val trans = data.optJSONArray("SCENE_TRANSITIONS")
+    Text(tr(R.string.ap_scenes), color = Muted, fontSize = 12.sp, modifier = Modifier.padding(top = 14.dp, bottom = 4.dp))
+    st.cards.forEachIndexed { i, c -> val k = c.optString("kind"); val o = byId[k]
+        Column(Modifier.fillMaxWidth().padding(vertical = 6.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Box(Modifier.size(8.dp).background(runCatching { androidx.compose.ui.graphics.Color(android.graphics.Color.parseColor(o?.optString("accent") ?: "#888888")) }.getOrDefault(Muted), androidx.compose.foundation.shape.CircleShape))
+                Text(o?.optString("label") ?: k, Modifier.weight(1f).padding(start = 8.dp), color = Ink, fontWeight = FontWeight.Medium)
+                if (k in timed) Text("${c.optInt("appearAtSec", 3)}s", color = Muted, fontSize = 12.sp)
+                TextButton({ st.cards.removeAt(i) }) { Text(tr(R.string.ap_remove)) } }
+            if (k in timed) Slider(c.optInt("appearAtSec", 3).toFloat(), { v -> st.cards[i] = JSONObject(c.toString()).put("appearAtSec", v.toInt()) }, valueRange = 1f..9f, steps = 7)
+            if (k in timed && trans != null) Row(Modifier.horizontalScroll(androidx.compose.foundation.rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                for (t in 0 until trans.length()) { val tj = trans.getJSONObject(t); FilterChip(c.optString("transition") == tj.optString("id"), { st.cards[i] = JSONObject(c.toString()).put("transition", tj.optString("id")) }, { Text(tj.optString("label"), fontSize = 12.sp) }) } }
+            OutlinedTextField(c.optString("note"), { v -> st.cards[i] = JSONObject(c.toString()).put("note", v) }, Modifier.fillMaxWidth(), placeholder = { Text(o?.optString("desc").orEmpty(), fontSize = 13.sp) }, singleLine = true, shape = androidx.compose.foundation.shape.RoundedCornerShape(12.dp))
+        } }
+    val groups = data.optJSONArray("SCENE_ADD_GROUPS") ?: return
+    for (g in 0 until groups.length()) { val gj = groups.getJSONObject(g); val ids = gj.optJSONArray("ids") ?: continue
+        Text(gj.optString("title"), color = Muted.copy(alpha = .75f), fontSize = 11.sp, modifier = Modifier.padding(top = 6.dp, bottom = 2.dp))
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) { for (x in 0 until ids.length()) { val id = ids.optString(x); val o = byId[id] ?: continue
+            AssistChip({ st.cards.add(JSONObject().put("id", "sc_${id}_${System.currentTimeMillis() % 100000}").put("kind", id).apply { if (id in timed) put("appearAtSec", 3).put("transition", "seamless") }) }, { Text("+ " + o.optString("label"), fontSize = 12.sp) }) } } }
+}

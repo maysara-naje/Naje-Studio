@@ -125,4 +125,6 @@
     <string name="sk_ok">المخطط سليم وآمن</string>
     <string name="sk_fail">فيه أخطاء أو مخالفات</string>
     <string name="rc_lines">%1$d سطر</string>
+    <string name="ap_scenes">المشاهد والظهور</string>
+    <string name="ap_remove">حذف</string>
 </resources>

@@ -125,4 +125,6 @@
     <string name="sk_ok">Manifest is valid and safe</string>
     <string name="sk_fail">Has errors or violations</string>
     <string name="rc_lines">%1$d lines</string>
+    <string name="ap_scenes">Scenes and entrances</string>
+    <string name="ap_remove">Remove</string>
 </resources>

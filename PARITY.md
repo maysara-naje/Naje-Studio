@@ -12,10 +12,10 @@ Source is `/workspace/naje-qv/src` (read-only). Status values: **done**, **parti
 ## Mechanical inventory (tools/inventory.py, 16 Oct 2026, 16:10 Hebron)
 | Inventory | coverage |
 |---|---|
-| Interactive elements (web buttons/handlers) | 39.2% |
-| Data lists | 31.8% |
-| Client API calls | 51.9% |
-| Server endpoints used | 42.2% |
+| Interactive elements (web buttons/handlers) | 40.9% |
+| Data lists | 33.9% |
+| Client API calls | 57.4% |
+| Server endpoints used | 45.8% |
 
 The mechanical counts are stricter than the feature table above. A web element counts as ported only when the app references it by key, i18n label or handler name, so features rebuilt natively under different names score low.
 

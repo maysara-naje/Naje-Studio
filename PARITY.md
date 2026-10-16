@@ -4,8 +4,8 @@ Source is `/workspace/naje-qv/src` (read-only). Status values: **done**, **parti
 ## Score
 | | done | partial | missing | n/a | total |
 |---|---|---|---|---|---|
-| Before batch 1 | 14 | 17 | 31 | 3 | 65 |
-| After batch 2 | 41 | 15 | 6 | 3 | 65 |
+| Before batch 1 (estimated) | 14 | 12 | 28 | 3 | 57 |
+| After batch 2 | 37 | 11 | 6 | 3 | 57 |
 
 ## Auth & onboarding
 | Feature | Source | Status |

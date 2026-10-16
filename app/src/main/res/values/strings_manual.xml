@@ -14,4 +14,7 @@
   <string name="consent_hint">اقرأ شروط الخدمة وسياسة الخصوصية للمتابعة. الزر بيتفعّل لما توصل للنهاية.</string>
   <string name="consent_agree">أوافق</string>
   <string name="consent_scroll">مرّر للنهاية للموافقة</string>
+  <string name="cr_create">إنشاء</string>
+  <string name="cr_gallery">المعرض</string>
+  <string name="cr_concepts">اختر فكرة</string>
 </resources>

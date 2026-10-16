@@ -83,6 +83,7 @@ fun StudioScreen(s: Studio, preview: Boolean, back: () -> Unit) = Column(Modifie
         Text(s.name, style = MaterialTheme.typography.titleMedium, color = Ink)
     }
     HorizontalDivider(color = Line)
+    if (s.id == "creative") { CreativelyStudio(preview); return@Column }
     when (s.kind) {
         "chat" -> if (s.id == "prompt") PromptStudio(preview) else ChatScreen(preview, sample = if (preview) studioSample(s) else emptyList(), studio = s, sampleAttach = if (preview && s.id == "dev") listOf("naje-web.zip") else if (preview && s.id == "source") listOf(tr(R.string.s_94f40f6e)) else emptyList())
         "gen" -> GenStudio(s, preview)

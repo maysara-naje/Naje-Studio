@@ -1,0 +1,1 @@
+{"TIMEOUTS_MS":{"clientRequest":120000,"modelCall":60000,"providerOperation":180000,"queueJob":45000,"command":25000,"artifactTransfer":30000,"cleanup":15000}}

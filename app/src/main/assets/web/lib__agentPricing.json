@@ -1,0 +1,1 @@
+{"DEFAULT_TEXT_TOKEN_RATES":{"gemini-3.5-flash-lite":{"inputPer1000":0.1,"outputPer1000":0.1,"audioInputPer1000":0.2},"gemini-3.6-flash":{"inputPer1000":0.1,"outputPer1000":0.1,"audioInputPer1000":0.2},"gemini-3.1-pro":{"inputPer1000":0.1,"outputPer1000":0.1,"audioInputPer1000":0.2},"gemini-3.1-pro-preview":{"inputPer1000":0.1,"outputPer1000":0.1,"audioInputPer1000":0.2}}}

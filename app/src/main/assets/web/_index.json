@@ -1,0 +1,443 @@
+{
+ "src/components/creatively/formConfigs.ts": {
+  "file": "components__creatively__formConfigs.json",
+  "exports": [
+   "BRAND_KIT_ITEMS",
+   "FORM_CONFIGS"
+  ]
+ },
+ "src/components/najePrompt/promptLabels.ts": {
+  "file": "components__najePrompt__promptLabels.json",
+  "exports": [
+   "ENGINE_MESSAGE_KEYS",
+   "EXAMPLE_KEYS",
+   "REFINE_LABEL_KEYS",
+   "ROUTE_REASON_KEYS",
+   "STUDIO_LABEL_KEYS",
+   "TRAIL_LABEL_KEYS"
+  ]
+ },
+ "src/data/adStyles.ts": {
+  "file": "data__adStyles.json",
+  "exports": [
+   "AD_STYLES"
+  ]
+ },
+ "src/data/avatars/avatarRegionLabels.ts": {
+  "file": "data__avatars__avatarRegionLabels.json",
+  "exports": [
+   "REGION_LABEL_AR"
+  ]
+ },
+ "src/data/avatars/avatarRegistry.ts": {
+  "file": "data__avatars__avatarRegistry.json",
+  "exports": [
+   "AVATAR_REGIONS",
+   "AVATAR_REGISTRY",
+   "PEOPLE_ROTATION"
+  ]
+ },
+ "src/data/infographicThemes.ts": {
+  "file": "data__infographicThemes.json",
+  "exports": [
+   "INFOGRAPHIC_THEMES"
+  ]
+ },
+ "src/data/locations/locationCategoryLabels.ts": {
+  "file": "data__locations__locationCategoryLabels.json",
+  "exports": [
+   "CATEGORY_LABEL_AR"
+  ]
+ },
+ "src/data/locations/locationRegistry.ts": {
+  "file": "data__locations__locationRegistry.json",
+  "exports": [
+   "LOCATION_CATEGORIES",
+   "LOCATION_REGISTRY"
+  ]
+ },
+ "src/data/templateThumbnails/imageThumbnails.ts": {
+  "file": "data__templateThumbnails__imageThumbnails.json",
+  "exports": [
+   "IMAGE_THUMBNAILS"
+  ]
+ },
+ "src/data/templateThumbnails/index.ts": {
+  "file": "data__templateThumbnails__index.json",
+  "exports": [
+   "ALL_TEMPLATE_THUMBNAILS",
+   "INFOGRAPHIC_THUMBNAILS"
+  ]
+ },
+ "src/data/templateThumbnails/infographicThumbnails.ts": {
+  "file": "data__templateThumbnails__infographicThumbnails.json",
+  "exports": [
+   "INFOGRAPHIC_THUMBNAILS"
+  ]
+ },
+ "src/data/templateThumbnails/videoThumbnails.ts": {
+  "file": "data__templateThumbnails__videoThumbnails.json",
+  "exports": [
+   "VIDEO_THUMBNAILS"
+  ]
+ },
+ "src/data/videoStyleTemplates.ts": {
+  "file": "data__videoStyleTemplates.json",
+  "exports": [
+   "VIDEO_STYLE_TEMPLATES"
+  ]
+ },
+ "src/hooks/useLivePlaceholder.ts": {
+  "file": "hooks__useLivePlaceholder.json",
+  "exports": [
+   "AD_STUDIO_PHRASES",
+   "CREATIVE_AI_PHRASES",
+   "DEVELOPER_PHRASES",
+   "IMAGE_CHAT_PHRASES",
+   "IMAGE_DESIGNER_PHRASES",
+   "MULTI_AGENT_PROMPT_PHRASES",
+   "PROMPT_STUDIO_PHRASES",
+   "SOURCE_PHRASES",
+   "TEXT_CHAT_PHRASES",
+   "UI_CHAT_PHRASES",
+   "VIDEO_CHAT_PHRASES",
+   "VOICE_CHAT_PHRASES"
+  ]
+ },
+ "src/hooks/usePricingConfig.ts": {
+  "file": "hooks__usePricingConfig.json",
+  "exports": [
+   "DEFAULT_PRICING_CONFIG"
+  ]
+ },
+ "src/lib/adDnaEngine.ts": {
+  "file": "lib__adDnaEngine.json",
+  "exports": [
+   "CAMERA_PRESETS",
+   "DIALECT_OPTIONS",
+   "INITIAL_AD_DNA_STATE",
+   "LANGUAGE_OPTIONS",
+   "LIGHTING_PRESETS",
+   "PLATFORM_OPTIONS",
+   "STYLE_OPTIONS"
+  ]
+ },
+ "src/lib/agentCapabilities.ts": {
+  "file": "lib__agentCapabilities.json",
+  "exports": [
+   "AGENT_CAPABILITIES",
+   "CAPABILITY_ALIASES",
+   "CAPABILITY_REGISTRY",
+   "EXECUTOR_TOOL_NAMES"
+  ]
+ },
+ "src/lib/agentFleet.ts": {
+  "file": "lib__agentFleet.json",
+  "exports": [
+   "AGENT_FLEET",
+   "VIDEO_CLIP_POLICY"
+  ]
+ },
+ "src/lib/agentPricing.ts": {
+  "file": "lib__agentPricing.json",
+  "exports": [
+   "DEFAULT_TEXT_TOKEN_RATES"
+  ]
+ },
+ "src/lib/capabilityRuntime.ts": {
+  "file": "lib__capabilityRuntime.json",
+  "exports": [
+   "CAPABILITY_ALIASES",
+   "CAPABILITY_REGISTRY"
+  ]
+ },
+ "src/lib/chatTypeConfig.ts": {
+  "file": "lib__chatTypeConfig.json",
+  "exports": [
+   "CHAT_TYPES_CONFIG"
+  ]
+ },
+ "src/lib/creationEngine.ts": {
+  "file": "lib__creationEngine.json",
+  "exports": [
+   "OPEN_FORMATS"
+  ]
+ },
+ "src/lib/cvStudio.ts": {
+  "file": "lib__cvStudio.json",
+  "exports": [
+   "ACCENT_PRESETS",
+   "ACCREDIT_LABELS",
+   "ATS_RISK_AR",
+   "CAREER_BREAKS",
+   "CAREER_BREAK_CHIPS",
+   "COUNTRIES",
+   "CV_PATCH_SCHEMA",
+   "CV_STORAGE_KEY",
+   "DEGREE_LABELS",
+   "EMPLOYMENT_TYPES",
+   "GENDER_OPTS",
+   "LANG_LEVELS",
+   "MARITAL_OPTS",
+   "MARKETS",
+   "NAJE_CV_TRUTH",
+   "PERSONAS",
+   "PHOTO_STYLES",
+   "RAIL_STATUS_AR",
+   "SKILL_LEVELS",
+   "STUDIO_SECTIONS",
+   "SUMMARY_LENGTHS",
+   "SUMMARY_STYLES",
+   "TEMPLATES",
+   "TIP_JUMP"
+  ]
+ },
+ "src/lib/featureAccess.ts": {
+  "file": "lib__featureAccess.json",
+  "exports": [
+   "FEATURE_MIN_TIER",
+   "TIER_UNLOCK_PACKAGE"
+  ]
+ },
+ "src/lib/featureFlags.ts": {
+  "file": "lib__featureFlags.json",
+  "exports": [
+   "DEFAULT_FEATURE_FLAGS"
+  ]
+ },
+ "src/lib/formConfigs.ts": {
+  "file": "lib__formConfigs.json",
+  "exports": [
+   "BRAND_KIT_ITEMS",
+   "FORM_CONFIGS"
+  ]
+ },
+ "src/lib/libraryBudget.ts": {
+  "file": "lib__libraryBudget.json",
+  "exports": [
+   "SANDBOX_LIBRARIES"
+  ]
+ },
+ "src/lib/lightSkills.ts": {
+  "file": "lib__lightSkills.json",
+  "exports": [
+   "LIGHT_SKILLS"
+  ]
+ },
+ "src/lib/modelRegistry.ts": {
+  "file": "lib__modelRegistry.json",
+  "exports": [
+   "FALLBACK_DEFAULTS",
+   "FALLBACK_MODEL_DEFAULTS",
+   "FALLBACK_OUTPUT_LIMITS",
+   "OUTPUT_TOKEN_LIMITS",
+   "POINT_USD_VALUE",
+   "SEED_ENDPOINTS"
+  ]
+ },
+ "src/lib/motionStudio.ts": {
+  "file": "lib__motionStudio.json",
+  "exports": [
+   "ALPHA_HONESTY",
+   "AUDIENCES",
+   "BACKDROPS",
+   "BRAND_VOICES",
+   "CAMERAS",
+   "COLOR_PALETTES",
+   "DIRECTOR_STEPS",
+   "HERO_PRESETS",
+   "INDUSTRIES",
+   "INDUSTRY_STYLE",
+   "INTENSITIES",
+   "KIND_OPTIONS",
+   "LANGUAGES",
+   "LIGHTS",
+   "LOGO_BEHAVIORS",
+   "LOGO_FINISHES",
+   "LOGO_POSITIONS",
+   "MOTIONS",
+   "MOTION_STORAGE_KEY",
+   "NAME_SCRIPTS",
+   "OUTRO_CTAS",
+   "OUTRO_LAYOUTS",
+   "PLATFORMS",
+   "PROJECT_TYPES",
+   "PROMPT_HANDOFF_KEY",
+   "SOUND_HONESTY",
+   "SOUND_OPTIONS",
+   "STYLE_CATEGORIES",
+   "STYLE_TEMPLATES",
+   "TEXT_ANIMS",
+   "VARIATIONS"
+  ]
+ },
+ "src/lib/najePromptEngine.ts": {
+  "file": "lib__najePromptEngine.json",
+  "exports": [
+   "BEST_FOR_LABEL",
+   "DEFAULT_SETTINGS",
+   "EXECUTABLE_BEST_FOR",
+   "HANDOFF_CREDIT_NOTICE",
+   "HANDOFF_KEY",
+   "HISTORY_KEY",
+   "IDEA_CHIPS",
+   "IMAGE_INTENT_OPTIONS",
+   "MAX_ATTACH_BYTES",
+   "MODEL_OPTIONS",
+   "MODEL_PROFILES",
+   "MODE_ASK_LIMIT",
+   "MODE_OPTIONS",
+   "PAID_STUDIO_IDS",
+   "REFINE_CHIPS",
+   "RESULT_ACTIONS",
+   "SETTINGS_KEY",
+   "STUDIO_ACTIONS"
+  ]
+ },
+ "src/lib/offline.ts": {
+  "file": "lib__offline.json",
+  "exports": [
+   "MEDIA_CACHE",
+   "SHELL_CACHE"
+  ]
+ },
+ "src/lib/omniAd.ts": {
+  "file": "lib__omniAd.json",
+  "exports": [
+   "AD_STYLES",
+   "AUDIO_MODES",
+   "BEAT_INTERVALS",
+   "CAMERA_MOTIONS",
+   "COLOR_GRADES",
+   "CTA_MODES",
+   "HOOK_STYLES",
+   "LIGHTING_LOOKS",
+   "MARKETING_GOALS",
+   "MUSIC_ENERGY",
+   "NAJE_DIRECTOR_ID",
+   "NAJE_DIRECTOR_NAME",
+   "NAJE_VIDEO_PRO_LABEL",
+   "OMNI_11_FALLBACK_ID",
+   "OMNI_11_ID",
+   "OMNI_DURATIONS",
+   "OMNI_RESOLUTIONS",
+   "PACE_OPTIONS",
+   "PRIMARY_SCENE_KINDS",
+   "PRODUCT_PLACEMENTS",
+   "SCENE_ADD_GROUPS",
+   "SCENE_ADD_OPTIONS",
+   "SCENE_TRANSITIONS",
+   "TIMED_SCENE_KINDS",
+   "VOICE_CASTS"
+  ]
+ },
+ "src/lib/pdf-engine.ts": {
+  "file": "lib__pdf-engine.json",
+  "exports": [
+   "chromiumSemaphore",
+   "geminiSemaphore"
+  ]
+ },
+ "src/lib/pptx-design.ts": {
+  "file": "lib__pptx-design.json",
+  "exports": [
+   "COORDS",
+   "DARK_LUXE",
+   "LIGHT_EDITORIAL"
+  ]
+ },
+ "src/lib/priceQuote.ts": {
+  "file": "lib__priceQuote.json",
+  "exports": [
+   "PRICING_VERSION"
+  ]
+ },
+ "src/lib/sandboxAgent/tools.ts": {
+  "file": "lib__sandboxAgent__tools.json",
+  "exports": [
+   "PLAN_TOOLS",
+   "RUN_TOOLS"
+  ]
+ },
+ "src/lib/skillsPlatform.ts": {
+  "file": "lib__skillsPlatform.json",
+  "exports": [
+   "OFFICIAL_SKILLS"
+  ]
+ },
+ "src/lib/slides-html.ts": {
+  "file": "lib__slides-html.json",
+  "exports": [
+   "LAYOUTS"
+  ]
+ },
+ "src/lib/themes.ts": {
+  "file": "lib__themes.json",
+  "exports": [
+   "DEFAULT_THEME_ID",
+   "THEMES",
+   "THEME_COLOR_IDS"
+  ]
+ },
+ "src/lib/timeoutBudget.ts": {
+  "file": "lib__timeoutBudget.json",
+  "exports": [
+   "TIMEOUTS_MS"
+  ]
+ },
+ "src/lib/uiStudio.ts": {
+  "file": "lib__uiStudio.json",
+  "exports": [
+   "UI_BUILD_DIRECTIVE",
+   "UI_FONT_PAIRINGS"
+  ]
+ },
+ "src/lib/usageMeter.ts": {
+  "file": "lib__usageMeter.json",
+  "exports": [
+   "GEMINI_LIST_USD_PER_1M",
+   "VEO_LIST_USD_PER_SECOND"
+  ]
+ },
+ "src/lib/videoOrchestrator.ts": {
+  "file": "lib__videoOrchestrator.json",
+  "exports": [
+   "DURATION_LADDER",
+   "SUPPORTED_TOTAL_DURATIONS",
+   "VIDEO_CLIP_POLICY"
+  ]
+ },
+ "src/lib/voiceCatalog.ts": {
+  "file": "lib__voiceCatalog.json",
+  "exports": [
+   "DELIVERY_STYLES",
+   "NAJE_VOICES",
+   "VOICES"
+  ]
+ },
+ "src/lib/workQueue.ts": {
+  "file": "lib__workQueue.json",
+  "exports": [
+   "PRODUCT_SURFACES"
+  ]
+ },
+ "src/lib/workspaceProvider.ts": {
+  "file": "lib__workspaceProvider.json",
+  "exports": [
+   "PROJECT_TEMPLATES",
+   "defaultWorkspaceProvider"
+  ]
+ },
+ "src/omniverse/capabilities.ts": {
+  "file": "omniverse__capabilities.json",
+  "exports": [
+   "STUDIO_CAPABILITIES"
+  ]
+ },
+ "src/types.ts": {
+  "file": "types.json",
+  "exports": [
+   "CLASSIFICATION_GUIDANCE"
+  ]
+ }
+}

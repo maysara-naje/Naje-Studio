@@ -92,7 +92,7 @@ object Backend {
         call("/api/missions", JSONObject().put("title", title).put("estimatedCredits", credits).put("chatId", chatId))
     suspend fun transition(id: String, event: String) = call("/api/missions/$id/transition", JSONObject().put("event", event))
     suspend fun creatively(body: JSONObject) = call("/api/creatively/generate", body)
-    suspend fun videoStatus(op: String) = call("/api/creatively/video-status?operationName=" + java.net.URLEncoder.encode(op, "UTF-8"))
+    suspend fun videoStatus(op: String) = call("/api/creatively/video-status", JSONObject().put("operationName", op))
     fun videoDownloadUrl(op: String) = BuildConfig.API_BASE + "/api/creatively/video-download?operationName=" + java.net.URLEncoder.encode(op, "UTF-8")
     suspend fun redeem(code: String) = call("/api/redeem-code", JSONObject().put("code", code))
 

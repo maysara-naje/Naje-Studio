@@ -1,4 +1,8 @@
 package com.qelva.naje
+import androidx.compose.ui.geometry.isSpecified
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.foundation.gestures.detectDragGestures
+import androidx.compose.ui.input.pointer.pointerInput
 
 import androidx.compose.foundation.gestures.transformable
 import androidx.compose.ui.graphics.graphicsLayer
@@ -254,6 +258,7 @@ fun ChatScreen(preview: Boolean, draft: String = "", sample: List<Msg> = emptyLi
                 trailingIcon = { Icon(Icons.Outlined.Close, "إزالة", Modifier.size(16.dp)) }, modifier = Modifier.padding(end = 6.dp)) }
             attachErr?.let { Text(it, color = MaterialTheme.colorScheme.error, fontSize = 12.sp) }
         }
+        if (studio?.id == "cv") CvBar(busy) { send(it) }
         Composer(input, { input = it }, busy, studio, mode, { mode = it }, tier, { tier = it }, onAttach = { picker.launch(arrayOf(if (studio?.id == "dev") "*/*" else "*/*")) }) { send(input) }
     }
 }
@@ -395,6 +400,11 @@ fun MediaItem(url: String) {
         var zoom by remember { mutableStateOf(false) }
         if (isImage(url)) AsyncImage(url, "معاينة، اضغط للتكبير", Modifier.fillMaxWidth().heightIn(max = 360.dp).background(Raised).clickable { zoom = true }, contentScale = ContentScale.Fit)
         if (zoom) ZoomDialog(url) { zoom = false }
+        val edit = LocalImageEdit.current; var paint by remember { mutableStateOf(PreviewFlags.screen == "inpaint") }
+        if (edit != null && isImage(url)) Row(Modifier.padding(start = 8.dp, top = 4.dp)) {
+            TextButton({ edit(url, null) }) { Icon(Icons.Outlined.Edit, null, Modifier.size(16.dp)); Spacer(Modifier.width(6.dp)); Text("عدّل") }
+            TextButton({ paint = true }) { Icon(Icons.Outlined.Brush, null, Modifier.size(16.dp)); Spacer(Modifier.width(6.dp)); Text("حدّد منطقة") } }
+        if (paint && edit != null) InpaintDialog(url, { m -> paint = false; edit(url, m) }) { paint = false }
         Row(Modifier.fillMaxWidth().padding(start = 14.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
             Icon(fileIcon(url), null, tint = Muted, modifier = Modifier.size(20.dp)); Spacer(Modifier.width(10.dp))
             Text(url.substringAfterLast('/').substringBefore('?').take(40), Modifier.weight(1f), color = Ink, fontSize = 13.sp, maxLines = 1)
@@ -416,5 +426,57 @@ fun fileIcon(u: String) = when {
         Row(Modifier.align(Alignment.TopEnd).systemBarsPadding().padding(8.dp)) { val ctx = LocalContext.current
             IconButton({ download(ctx, url) }) { Icon(Icons.Outlined.Download, "تنزيل", tint = androidx.compose.ui.graphics.Color.White) }
             IconButton(dismiss) { Icon(Icons.Outlined.Close, "إغلاق", tint = androidx.compose.ui.graphics.Color.White) } }
+    }
+}
+
+/** web NajeCv extras: target country (lib/cvStudio COUNTRIES), job match, cover letter, Word/PDF export request, import via attach. */
+val CV_COUNTRIES = listOf("SA" to "السعودية", "AE" to "الإمارات", "QA" to "قطر", "KW" to "الكويت", "BH" to "البحرين", "OM" to "عُمان", "EG" to "مصر", "JO" to "الأردن", "INTL" to "دولي")
+@Composable fun CvBar(busy: Boolean, send: (String) -> Unit) {
+    var country by remember { mutableStateOf("SA") }; var job by remember { mutableStateOf(false) }; var jd by remember { mutableStateOf("") }
+    val cn = CV_COUNTRIES.first { it.first == country }.second
+    Column(Modifier.fillMaxWidth().background(Bar).padding(horizontal = 12.dp, vertical = 4.dp)) {
+        Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            CV_COUNTRIES.forEach { (id, ar) -> FilterChip(id == country, { country = id }, { Text(ar, fontSize = 12.sp) }) } }
+        Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            AssistChip({ job = !job }, { Text("مطابقة وظيفة") }, enabled = !busy)
+            AssistChip({ send("اكتبلي خطاب تغطية قصير ومهني مبني على سيرتي، لسوق $cn.") }, { Text("خطاب تغطية") }, enabled = !busy)
+            AssistChip({ send("رتّب سيرتي بصيغة ATS لسوق $cn وطلّعها ملف Word وPDF.") }, { Text("تصدير Word/PDF") }, enabled = !busy) }
+        if (job) Row(verticalAlignment = Alignment.CenterVertically) {
+            OutlinedTextField(jd, { jd = it }, Modifier.weight(1f), label = { Text("الصق وصف الوظيفة") }, maxLines = 4, shape = RoundedCornerShape(12.dp))
+            TextButton({ send("قارن سيرتي مع هالوظيفة بسوق $cn: أعطني نسبة تطابق، المهارات الناقصة، وتعديلات محددة.\n\nوصف الوظيفة:\n$jd"); jd = ""; job = false }, enabled = jd.isNotBlank() && !busy) { Text("قارن") } }
+    }
+}
+
+/** (sourceUrl, maskBase64Png?) → arms an image edit in the chat composer (web Chat.tsx editingMessageId / inpaint). */
+val LocalImageEdit = compositionLocalOf<((String, String?) -> Unit)?> { null }
+
+/** web NajeImageInpainter: brush over the area to change; mask = white strokes on black, PNG base64, image resolution. */
+@Composable fun InpaintDialog(url: String, apply: (String) -> Unit, dismiss: () -> Unit) = androidx.compose.ui.window.Dialog(dismiss, androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false)) {
+    val strokes = remember { mutableStateListOf<MutableList<androidx.compose.ui.geometry.Offset>>() }
+    var box by remember { mutableStateOf(androidx.compose.ui.unit.IntSize.Zero) }; var intrinsic by remember { mutableStateOf(androidx.compose.ui.geometry.Size.Unspecified) }
+    var brush by remember { mutableFloatStateOf(36f) }
+    fun imgRect(): androidx.compose.ui.geometry.Rect { if (intrinsic == androidx.compose.ui.geometry.Size.Unspecified || box.width == 0) return androidx.compose.ui.geometry.Rect(0f, 0f, box.width.toFloat(), box.height.toFloat())
+        val sc = minOf(box.width / intrinsic.width, box.height / intrinsic.height); val w = intrinsic.width * sc; val h = intrinsic.height * sc
+        return androidx.compose.ui.geometry.Rect((box.width - w) / 2, (box.height - h) / 2, (box.width + w) / 2, (box.height + h) / 2) }
+    Column(Modifier.fillMaxSize().background(androidx.compose.ui.graphics.Color.Black).systemBarsPadding()) {
+        Row(Modifier.fillMaxWidth().padding(8.dp), verticalAlignment = Alignment.CenterVertically) {
+            IconButton(dismiss) { Icon(Icons.Outlined.Close, "إغلاق", tint = androidx.compose.ui.graphics.Color.White) }
+            Text("لوّن المنطقة اللي بدك تتغيّر", color = androidx.compose.ui.graphics.Color.White, modifier = Modifier.weight(1f))
+            IconButton({ if (strokes.isNotEmpty()) strokes.removeAt(strokes.lastIndex) }) { Icon(Icons.Outlined.Undo, "تراجع", tint = androidx.compose.ui.graphics.Color.White) } }
+        Box(Modifier.weight(1f).fillMaxWidth().onSizeChanged { box = it }) {
+            AsyncImage(url, "الصورة", Modifier.fillMaxSize(), contentScale = ContentScale.Fit, onSuccess = { intrinsic = it.painter.intrinsicSize })
+            androidx.compose.foundation.Canvas(Modifier.fillMaxSize().pointerInput(Unit) { detectDragGestures(onDragStart = { strokes.add(mutableStateListOf(it)) }) { ch, _ -> strokes.lastOrNull()?.add(ch.position) } }) {
+                strokes.forEach { st -> for (i in 1 until st.size) drawLine(androidx.compose.ui.graphics.Color(0x99EF4444), st[i - 1], st[i], brush, cap = androidx.compose.ui.graphics.StrokeCap.Round)
+                    if (st.size == 1) drawCircle(androidx.compose.ui.graphics.Color(0x99EF4444), brush / 2, st[0]) } }
+        }
+        Row(Modifier.fillMaxWidth().padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
+            Text("الفرشاة", color = androidx.compose.ui.graphics.Color.White, fontSize = 13.sp); Slider(brush, { brush = it }, Modifier.weight(1f).padding(horizontal = 12.dp), valueRange = 12f..96f)
+            Button({ val r = imgRect(); val iw = (if (intrinsic.isSpecified) intrinsic.width else r.width).toInt().coerceIn(64, 2048); val ih = (if (intrinsic.isSpecified) intrinsic.height else r.height).toInt().coerceIn(64, 2048)
+                val bmp = android.graphics.Bitmap.createBitmap(iw, ih, android.graphics.Bitmap.Config.ARGB_8888); val c = android.graphics.Canvas(bmp); c.drawColor(android.graphics.Color.BLACK)
+                val k = iw / r.width; val p = android.graphics.Paint().apply { color = android.graphics.Color.WHITE; strokeWidth = brush * k; strokeCap = android.graphics.Paint.Cap.ROUND; isAntiAlias = false; style = android.graphics.Paint.Style.STROKE }
+                strokes.forEach { st -> val pts = st.map { ((it.x - r.left) * k) to ((it.y - r.top) * k) }; if (pts.size == 1) c.drawCircle(pts[0].first, pts[0].second, brush * k / 2, android.graphics.Paint(p).apply { style = android.graphics.Paint.Style.FILL })
+                    for (i in 1 until pts.size) c.drawLine(pts[i - 1].first, pts[i - 1].second, pts[i].first, pts[i].second, p) }
+                val out = java.io.ByteArrayOutputStream(); bmp.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, out)
+                apply(android.util.Base64.encodeToString(out.toByteArray(), android.util.Base64.NO_WRAP)) }, enabled = strokes.isNotEmpty(), shape = RoundedCornerShape(12.dp)) { Text("اعتمد التحديد") } }
     }
 }

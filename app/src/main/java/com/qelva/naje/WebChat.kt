@@ -72,6 +72,7 @@ fun WebChatScreen(preview: Boolean, type: String, draft: String = "", sample: Li
             .onFailure { msgs.add(Msg("assistant", "ما قدرنا نحمّل المحادثة: ${it.message}", "error")) }; loading = false }
 
     val files = remember { mutableStateListOf<JSONObject>().apply { if (preview && PreviewFlags.screen == "attach") add(JSONObject().put("name", "مبيعات-الربع-الثالث.xlsx")) } }
+    var editSrc by remember { mutableStateOf<String?>(null) }; var mask by remember { mutableStateOf<String?>(null) }
     var versions by remember { mutableStateOf(preview && PreviewFlags.screen == "versions") }
     var paywall by remember { mutableStateOf(preview && PreviewFlags.screen == "paywall") }
     val picker = androidx.activity.compose.rememberLauncherForActivityResult(androidx.activity.result.contract.ActivityResultContracts.OpenMultipleDocuments()) { uris ->
@@ -83,7 +84,8 @@ fun WebChatScreen(preview: Boolean, type: String, draft: String = "", sample: Li
     fun send(t0: String, resend: Boolean = false) {
         val t = t0.trim(); if (t.isEmpty() || busy) return
         haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-        val sentFiles = JSONArray().apply { files.forEach { put(it) } }; val fileNames = files.map { it.optString("name") }; files.clear()
+        val src = editSrc; val sentMask = mask; editSrc = null; mask = null
+        val sentFiles = JSONArray().apply { src?.let { put(JSONObject().put("name", "source_image.png").put("data", it).put("mimeType", "image/png")) }; files.forEach { put(it) } }; val fileNames = files.map { it.optString("name") }; files.clear()
         if (!resend) msgs.add(Msg("user", t, attach = fileNames)); input = ""; busy = true; activity = null
         scope.launch {
             if (preview) { busy = false; return@launch }
@@ -102,6 +104,7 @@ fun WebChatScreen(preview: Boolean, type: String, draft: String = "", sample: Li
             val id = remoteId ?: runCatching { Backend.newChat(type, t.take(40)) }.getOrNull()?.also { remoteId = it }
             id?.let { runCatching { Backend.saveMessage(it, "user", t) } }
             val body = use.body(if (et == "document") "text" else et, t, id, history, sentFiles)
+            if (src != null) { body.put("isEdit", true); sentMask?.let { body.put("maskData", it) } }
             val live = Msg("assistant", ""); msgs.add(live); var cur = live
             if (type == "text" && et != "text") { val lbl = CHAT_TYPES.first { it.id == et }.label + when (et) { "image" -> " · ${use.modelLabel("image")} · ${use.imageQuality.uppercase()} · ${use.aspect}"; "document" -> " · " + DOC_FORMATS.first { it.id == use.docFormat }.label; "voice" -> " · " + (VOICES.firstOrNull { it.id == use.voice }?.ar ?: ""); else -> "" }
                 live.let { _ -> val i0 = msgs.indexOfFirst { it.id == cur.id }; cur = cur.copy(steps = listOf(Step((if (d.byModel) "ناجي اختار: " else "اختيار تلقائي: ") + lbl, emptyList(), "done"))); if (i0 >= 0) msgs[i0] = cur } }
@@ -152,7 +155,12 @@ fun WebChatScreen(preview: Boolean, type: String, draft: String = "", sample: Li
         }
     }
 
+    CompositionLocalProvider(LocalImageEdit provides if (type == "image") ({ u: String, m: String? -> editSrc = u; mask = m; haptic.performHapticFeedback(HapticFeedbackType.LongPress) }) else null) {
     Column(Modifier.fillMaxSize()) {
+        if (editSrc != null) Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+            Icon(if (mask != null) Icons.Outlined.Brush else Icons.Outlined.Edit, null, Modifier.size(16.dp), tint = Ink); Spacer(Modifier.width(8.dp))
+            Text(if (mask != null) "تعديل المنطقة المحددة — اكتب شو بدك يتغيّر" else "تعديل على الصورة — اكتب التعديل", Modifier.weight(1f), color = Ink, fontSize = 13.sp)
+            IconButton({ editSrc = null; mask = null }) { Icon(Icons.Outlined.Close, "إلغاء التعديل", Modifier.size(18.dp), tint = Muted) } }
         when {
             loading -> Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) { CircularProgressIndicator(Modifier.size(28.dp), strokeWidth = 2.5.dp) }
             msgs.isEmpty() -> WebEmpty(type, Modifier.weight(1f), onType) { input = it }
@@ -169,7 +177,7 @@ fun WebChatScreen(preview: Boolean, type: String, draft: String = "", sample: Li
         WebComposer(input, { input = it }, busy, type, files.map { it.optString("name") }, onAttach = { picker.launch(arrayOf("*/*")) }, onRemove = { files.removeAt(it) }, onSettings = { showSettings = true }, grounding = st.grounding,
             controls = st.summary(type), onModel = { showModels = true },
             onGrounding = { st.grounding = !st.grounding; haptic.performHapticFeedback(HapticFeedbackType.LongPress) }) { send(input) }
-    }
+    } }
     if (showModels) ModelSheet(type, st) { showModels = false }
     if (paywall) PaywallSheet { paywall = false }
     if (versions) VersionSheet(type, remoteId, preview, msgs.filter { it.role == "assistant" }, onRestore = { txt -> msgs.add(Msg("assistant", txt)) }) { versions = false }

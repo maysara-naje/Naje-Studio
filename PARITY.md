@@ -16,14 +16,14 @@ Source is `/workspace/naje-qv/src` (read-only). Status values: **done**, **parti
 | Error mapping (wrong password, etc.) | pages/Login.tsx | done |
 | Terms consent before first use | components/TermsConsentModal.tsx | done (local first-run gate) |
 | Onboarding tour (3 steps, then `users.hasCompletedOnboarding`) | components/OnboardingWizard.tsx | done |
-| Email verification banner | components/EmailVerification* | partial (unverified accounts are blocked by the backend; no banner) |
+| Email verification banner (resend via Firebase) | layout banner | done |
 | Logout | layout/Sidebar | done |
 
 ## Main chat (Chat.tsx → /api/generate)
 | Feature | Source | Status |
 |---|---|---|
 | Chat types: general, image, video, voice, ui, document | pages/Chat.tsx | done |
-| General chat picks the tool itself (image/voice/ui/docs; video → button that opens a video chat) | app design (creationEngine cues) | done |
+| General chat: the server's text model picks tool, image model, quality and size (JSON decision on `/api/generate`, same transport as the web's `askNaje`); app-side rules only if that call fails; video → button that opens a video chat | lib/askNaje.ts pattern | done |
 | Specialized chats have inline composer controls | *ChatPanel.tsx | done |
 | Navigation: drawer only (new chat + type, studios, files, credits, history, profile) | layout/Sidebar | done |
 | SSE streaming (text, thought, activity, replaceContent) | lib/readNajeSse | done |
@@ -36,9 +36,9 @@ Source is `/workspace/naje-qv/src` (read-only). Status values: **done**, **parti
 | Search grounding toggle | Chat toolbar | done |
 | Starter cards | TextChatPanel | done |
 | Attach files in main composer (`files: [{name,data,mimeType}]`) | pages/Chat.tsx handleFileChange | done |
-| Docs/slides: deck/markdown/csv/json/html/txt via `/api/create/stream` | pages/Chat.tsx, lib/creationEngine.ts | partial (no PDF/Word path) |
+| Docs: slides/markdown/csv/json/html/txt via `/api/create/stream`; PDF/Word via `/api/generate` type document (docType, pagesCount, paperSize) | pages/Chat.tsx | done |
 | Copy message / code | Chat message actions | done |
-| Share chat | Chat share | partial (system share of the text; no public share link) |
+| Share chat | Chat share | done (system share; the web has no public share links) |
 | Regenerate / edit / copy / share message | components/chat/MessageBubble.tsx | done |
 | History drawer synced with Firestore `chats` | layout/Sidebar | done |
 | Media download | Chat media | done (DownloadManager) |
@@ -51,22 +51,22 @@ Source is `/workspace/naje-qv/src` (read-only). Status values: **done**, **parti
 | Developer (ZIP unpack + SSE chat) | pages/Developer* | done |
 | Source (source/add + SSE chat) | pages/Source* | done |
 | CV builder + 8 personas | pages/NajeCv.tsx | done |
-| CV countries / job match / import / preview tab | NajeCv.tsx | partial |
-| NajePrompt | pages/NajePrompt.tsx | partial (no clarification flow) |
+| CV countries / job match / cover letter / Word-PDF export / import (attach) | NajeCv.tsx, lib/cvStudio.ts | done (in a chat; the web's form builder is not ported) |
+| NajePrompt with clarifying questions (≤3, ask/ready engine JSON) | pages/NajePrompt.tsx, lib/najePromptEngine.ts | done |
 | Voice studio | pages/Voice* | done |
 | Imagine / CreativelyAI (creatively/generate, video op) | pages/CreativelyAI.tsx | done |
 | Image zoom (pinch, download) | components/ImageZoomModal.tsx | done |
-| Image inpaint (`/api/image/segment`) | components/NajeImageInpainter.tsx | missing |
-| Version history (`edit_history`) | components/NajeVersionHistoryDrawer.tsx | missing |
+| Image edit + inpaint (brush mask → `maskData`, `isEdit`, source image in `files`, like Chat.tsx) | components/NajeImageInpainter.tsx | done (brush only; no tap-to-auto-select via `/api/image/segment`) |
+| Version history (`edit_history` for UI chats, restore; image chats list every generated image) | components/NajeVersionHistoryDrawer.tsx | done |
 | NajeIdent logo/identity/brand pack | pages/NajeIdent.tsx | done |
 | NajeIdent motion kinds intro/outro/both/logo (naje-ad/generate) | najeMotion/KindCards, lib/motionStudio | done |
-| Motion format presets (youtube, tiktok, reels…) | najeMotion/FormatBar | partial (fixed 16:9 / 720p) |
+| Motion formats (YouTube, TikTok, Instagram, Reels, Shorts, Podcast, Corporate → aspect ratio) | najeMotion/FormatBar | done |
 | NajeAd video (naje-ad/generate → generation_jobs) | pages/NajeAd.tsx | done |
-| NajeAd cast / location / style gallery / extend | NajeAd components | partial (prompt only) |
+| NajeAd style gallery (20), cast (138 avatars), locations (150), edit, extend | components/najeAd/*, data/* | done |
 | Projects | pages/Projects | done (list) |
-| Projects memory | Projects | partial |
+| Projects memory (`projects/{id}/memory_items`) | components/ProjectMemoryManager.tsx | partial (read-only; upload/delete on the web) |
 | Favorites | pages/Favorites | done (list); saving from media is missing |
-| Skills studio | pages/Skills* | partial (results show in the agent studio) |
+| Skills studio | (the web has no Skills page; only server endpoints) | n/a |
 
 ## Account, plans & store
 | Feature | Source | Status |

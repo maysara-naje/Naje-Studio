@@ -176,6 +176,7 @@ fun App(preview: Boolean, a: StartArgs, theme: String, setTheme: (String) -> Uni
 
 fun webSample(screen: String?, type: String): List<Msg> = when {
     screen == "quote" -> sampleChat()
+    screen == "inpaint" || screen == "imageedit" -> listOf(Msg("user", "بوستر لمقهى"), Msg("assistant", "عيّنة: جاهز.", media = listOf("https://example.com/sample.png")))
     screen == "routed" -> listOf(Msg("user", "صمملي بوستر لافتتاح مقهى بنابلس"), Msg("assistant", "عيّنة: جاهز، هذا البوستر بمقاس 4:5 مناسب لإنستغرام.", steps = listOf(Step("ناجي اختار: صورة · ${IMAGE_MODELS.first { it.id == "spectra" }.label} · HD · 4:5", emptyList(), "done"))))
     screen == "videoredirect" -> listOf(Msg("user", "اعملي فيديو قصير لافتتاح مقهى"), Msg("assistant", "عيّنة: الفيديو بينعمل بمحادثة فيديو مخصّصة، فيها اختيار النموذج والدقة والمدة. افتحها وطلبك بيكون جاهز فيها.", videoPrompt = "اعملي فيديو قصير لافتتاح مقهى"))
     screen == "chatreply" && type == "text" -> listOf(Msg("user", "لخّصلي أهم 3 اتجاهات بالتجارة الإلكترونية هالسنة"),

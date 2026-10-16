@@ -45,4 +45,17 @@
     <string name="ag_lesson_ph">أضف قاعدة أو تفضيلاً دائماً</string>
     <string name="ag_no_lessons">لا دروس محفوظة بعد.</string>
     <string name="ag_sample_lesson">اكتب العناوين بالعربية الفصحى وضع الشعار أعلى اليمين.</string>
+    <string name="ix_done">تم</string>
+    <string name="ix_reply">الرد</string>
+    <string name="ix_copy">نسخ الرسالة</string>
+    <string name="ix_select">تحديد النص</string>
+    <string name="ix_mark">وضع علامة</string>
+    <string name="ix_unmark">إزالة العلامة</string>
+    <string name="ix_copy_id">نسخ معرّف الرسالة</string>
+    <string name="ix_reply_to">الرد على</string>
+    <string name="ix_you">رسالتك</string>
+    <string name="ix_naje">ناجي</string>
+    <string name="ix_queued">سأطبّق بعد الخطوة الحالية:</string>
+    <string name="ix_steer_ack">وصلني، سأعدّل المسار:</string>
+    <string name="ix_sample_steer">لا، خليها بالأبيض والأسود</string>
 </resources>

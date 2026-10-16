@@ -3,6 +3,7 @@ package com.qelva.naje
 import androidx.compose.animation.animateContentSize
 import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.gestures.scrollBy
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
@@ -63,9 +64,13 @@ fun WebChatScreen(preview: Boolean, type: String, draft: String = "", sample: Li
     var remoteId by remember { mutableStateOf(chatIdIn) }
     val msgs = remember { mutableStateListOf<Msg>().apply { addAll(sample) } }
     var loading by remember { mutableStateOf(chatIdIn != null && !preview) }
-    var input by remember { mutableStateOf(draft) }; var busy by remember { mutableStateOf(preview && PreviewFlags.screen == "thinking") }; var activity by remember { mutableStateOf<String?>(null) }
+    var input by remember { mutableStateOf(draft) }; var busy by remember { mutableStateOf(preview && PreviewFlags.screen in listOf("thinking", "steer")) }; var activity by remember { mutableStateOf<String?>(null) }
     var showSettings by remember { mutableStateOf(openSettingsInitially) }; var showModels by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope(); val list = rememberLazyListState()
+    var quote by remember { mutableStateOf<Msg?>(if (preview && PreviewFlags.screen == "reply") sample.lastOrNull { it.role == "assistant" } else null) }; val queued = remember { mutableStateListOf<String>().apply { if (preview && PreviewFlags.screen == "steer") add(tr(R.string.ix_sample_steer)) } }; var hl by remember { mutableStateOf<Long?>(null) }
+    if (preview && PreviewFlags.screen == "steer") LaunchedEffect(Unit) { kotlinx.coroutines.delay(50); list.scrollToItem(maxOf(0, list.layoutInfo.totalItemsCount - 1)); list.scrollBy(4000f) }
+    if (preview && PreviewFlags.screen in listOf("reply", "react", "steer")) LaunchedEffect(Unit) { sample.firstOrNull { it.role == "user" }?.let { Reactions.map[it.id] = "❤️" }; sample.lastOrNull { it.role == "assistant" }?.let { Reactions.map[it.id] = "👍" } }
+    LaunchedEffect(hl) { if (hl != null) { kotlinx.coroutines.delay(1400); hl = null } }
     LaunchedEffect(msgs.size, msgs.lastOrNull()?.text?.length) { if (msgs.isNotEmpty()) list.animateScrollToItem(msgs.size - 1) }
     LaunchedEffect(chatIdIn) { val id = chatIdIn ?: return@LaunchedEffect; if (preview) return@LaunchedEffect
         runCatching { Backend.remoteMessages(id) }.onSuccess { r -> msgs.addAll(r.map { m -> Msg(if (m.optString("role") == "user") "user" else "assistant", m.optString("content"), media = findMedia(m)) }) }
@@ -101,12 +106,15 @@ fun WebChatScreen(preview: Boolean, type: String, draft: String = "", sample: Li
     fun listen() = runCatching { mic.launch(android.content.Intent(android.speech.RecognizerIntent.ACTION_RECOGNIZE_SPEECH).putExtra(android.speech.RecognizerIntent.EXTRA_LANGUAGE_MODEL, android.speech.RecognizerIntent.LANGUAGE_MODEL_FREE_FORM).putExtra(android.speech.RecognizerIntent.EXTRA_LANGUAGE, "ar")) }
         .onFailure { android.widget.Toast.makeText(ctx, tr(R.string.s_6e072cea), android.widget.Toast.LENGTH_SHORT).show() }
     fun send(t0: String, resend: Boolean = false, ack: Boolean = false, forceModel: String? = null) {
-        val t = t0.trim(); if (t.isEmpty() || busy) return
+        val raw = t0.trim(); if (raw.isEmpty()) return
+        if (busy) { queued.add(raw); input = ""; haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove); return }   // steer: queued, acknowledged inline, applied after the current step
+        val q = quote; quote = null
+        val t = if (q != null) "> " + q.text.take(600).replace("\n", "\n> ") + "\n\n" + raw else raw
         haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
         if (tmpl?.requiresPhoto == true && files.isEmpty() && editSrc == null) { android.widget.Toast.makeText(ctx, tr(R.string.s_e35d3500), android.widget.Toast.LENGTH_SHORT).show(); return }
         val src = editSrc; val sentMask = mask; editSrc = null; mask = null
         val sentFiles = JSONArray().apply { src?.let { put(JSONObject().put("name", "source_image.png").put("data", it).put("mimeType", "image/png")) }; files.forEach { put(it) } }; val fileNames = files.map { it.optString("name") }; files.clear()
-        if (!resend) msgs.add(Msg("user", t, attach = fileNames)); input = ""; busy = true; activity = null
+        if (!resend) { val um = Msg("user", raw, attach = fileNames, quote = q?.text?.take(140), quoteId = q?.id); msgs.add(um); najeReaction(raw)?.let { Reactions.map[um.id] = it } }; input = ""; busy = true; activity = null
         job = scope.launch {
             if (preview) { busy = false; return@launch }
             // General chat: the server's text model decides the tool/model/quality/size (free text turn). Heuristic only if that call fails.
@@ -183,6 +191,7 @@ fun WebChatScreen(preview: Boolean, type: String, draft: String = "", sample: Li
         }
     }
 
+    LaunchedEffect(busy) { if (!busy && queued.isNotEmpty() && !preview) { val n = queued.removeAt(0); msgs.add(Msg("assistant", tr(R.string.ix_steer_ack) + " «" + n.take(80) + "»", kind = "note")); kotlinx.coroutines.delay(250); send(n) } }
     CompositionLocalProvider(LocalImageEdit provides if (type == "image") ({ u: String, m: String? -> editSrc = u; mask = m; haptic.performHapticFeedback(HapticFeedbackType.LongPress) }) else null) {
     Column(Modifier.fillMaxSize()) {
         if (editSrc != null) Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -192,20 +201,24 @@ fun WebChatScreen(preview: Boolean, type: String, draft: String = "", sample: Li
         when {
             loading -> Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) { CircularProgressIndicator(Modifier.size(28.dp), strokeWidth = 2.5.dp) }
             msgs.isEmpty() -> WebEmpty(type, Modifier.weight(1f), onType) { input = it }
-            else -> LazyColumn(Modifier.weight(1f).fillMaxWidth(), state = list, contentPadding = PaddingValues(horizontal = 20.dp, vertical = 24.dp), verticalArrangement = Arrangement.spacedBy(24.dp)) {
+            else -> Box(Modifier.weight(1f).fillMaxWidth()) { LazyColumn(Modifier.fillMaxSize(), state = list, contentPadding = PaddingValues(horizontal = 20.dp, vertical = 24.dp), verticalArrangement = Arrangement.spacedBy(24.dp)) {
                 items(msgs, key = { it.id }) { m -> val last = m.role == "assistant" && m.id == msgs.lastOrNull()?.id
-                    AppearIn(m.id) { MessageView(m, busy, onQuick = { send(it) }, onApprove = {}, fav = m.remoteId?.let { it in favs }, onFav = { toggleFav(m) }, voted = m.remoteId?.let { votes[it] }, onVote = { sig -> fb = m to sig }, onOpenVideo = { onNewChat("video", it) },
+                    AppearIn(m.id) { MessageShell(m, hl == m.id, onReply = { quote = it }, onQuoteTap = { qid -> val i = msgs.indexOfFirst { it.id == qid }; if (i >= 0) { hl = qid; scope.launch { list.animateScrollToItem(i) } } },
+                        onRegenerate = if (last && !busy) ({ val u = msgs.lastOrNull { it.role == "user" }; msgs.remove(m); u?.let { send(it.text, resend = true) } }) else null,
+                        onEdit = if (m.role == "user" && !busy) ({ val i = msgs.indexOf(m); input = m.text; while (msgs.size > i) msgs.removeAt(msgs.size - 1) }) else null) { MessageView(m, busy, onQuick = { send(it) }, onApprove = {}, fav = m.remoteId?.let { it in favs }, onFav = { toggleFav(m) }, voted = m.remoteId?.let { votes[it] }, onVote = { sig -> fb = m to sig }, onOpenVideo = { onNewChat("video", it) },
                         onRegenerate = if (last && !busy) ({ val u = msgs.lastOrNull { it.role == "user" }; msgs.remove(m); u?.let { send(it.text, resend = true) } }) else null,
                         onVersions = if (m.role == "assistant" && (type == "ui" || (type == "image" && m.media.isNotEmpty()))) ({ versions = true }) else null,
-                        onEdit = if (m.role == "user" && !busy) ({ val i = msgs.indexOf(m); input = m.text; while (msgs.size > i) msgs.removeAt(msgs.size - 1) }) else null) } }
+                        onEdit = if (m.role == "user" && !busy) ({ val i = msgs.indexOf(m); input = m.text; while (msgs.size > i) msgs.removeAt(msgs.size - 1) }) else null) } } }
                 if (!busy && msgs.size >= 2) item { TextButton({ exportChatPdf(ctx, msgs.toList(), CHAT_TYPES.first { it.id == type }.label) }) { Icon(Icons.Outlined.PictureAsPdf, null, Modifier.size(16.dp)); Spacer(Modifier.width(6.dp)); Text(tr(R.string.s_8de2a758)) } }
                 if (busy) item { val lbl = activity ?: tr(R.string.s_aef8ad6f)
                     val streaming = msgs.lastOrNull()?.let { it.role == "assistant" && it.text.isNotBlank() && it.media.isEmpty() } == true
-                    if (streaming) InkCaret() else {
+                    if (streaming && queued.isEmpty()) InkCaret() else {
                     when (type) { "image" -> InkPlaceholder("image", st.aspect.split(":").let { (it.getOrNull(0)?.toFloatOrNull() ?: 1f) / (it.getOrNull(1)?.toFloatOrNull() ?: 1f) }, null); "video" -> InkPlaceholder("video", 16f / 9f, null); "voice" -> InkPlaceholder("voice", 1f, null) }
-                    Box(Modifier.padding(top = if (type in listOf("image", "video", "voice")) 10.dp else 0.dp)) { NajeThinking(label = lbl) } } }
+                    Box(Modifier.padding(top = if (type in listOf("image", "video", "voice")) 10.dp else 0.dp)) { LiveStatus(lbl, queued.toList()) } } }
             }
+            JumpDown(list.canScrollForward) { scope.launch { list.animateScrollToItem(maxOf(0, list.layoutInfo.totalItemsCount - 1)) } } }
         }
+        QuoteBar(quote) { quote = null }
         WebComposer(input, { input = it }, busy, { job?.cancel(); busy = false; activity = null; haptic.performHapticFeedback(HapticFeedbackType.LongPress) }, type, files.map { it.optString("name") }, onAttach = { attachMenu = true }, onMic = { listen() }, style = if (type == "image" || type == "video") (tmpl?.name ?: tr(R.string.s_e676bb79)) else null, onStyle = { showTmpl = true }, onRemove = { files.removeAt(it) }, onSettings = { showSettings = true }, grounding = st.grounding,
             controls = st.summary(type), onModel = { showModels = true },
             onGrounding = { st.grounding = !st.grounding; haptic.performHapticFeedback(HapticFeedbackType.LongPress) }) { send(input) }
@@ -257,11 +270,11 @@ fun WebComposer(input: String, onInput: (String) -> Unit, busy: Boolean, onStop:
                     controls.forEach { (label, isModel) -> Row(Modifier.pressScale().clip(RoundedCornerShape(14.dp)).background(Raised).clickable(onClick = if (isModel) onModel else onSettings).heightIn(min = 36.dp).padding(horizontal = 10.dp), verticalAlignment = Alignment.CenterVertically) {
                         Text(label, color = Ink, fontSize = 13.sp, maxLines = 1); Icon(Icons.Outlined.ExpandMore, null, Modifier.size(14.dp), tint = Muted) } } }
                 Spacer(Modifier.width(8.dp))
-                if (onMic != null && input.isBlank() && !busy) IconButton(onMic) { Icon(Icons.Outlined.Mic, tr(R.string.s_898844b8), tint = Muted) }
-                val can = (input.isNotBlank() && !busy) || (busy && onStop != null)
+                if (onMic != null && input.isBlank()) IconButton(onMic) { Icon(Icons.Outlined.Mic, tr(R.string.s_898844b8), tint = Muted) }
+                val can = input.isNotBlank() || (busy && onStop != null)
                 val hap = androidx.compose.ui.platform.LocalHapticFeedback.current
-                FilledIconButton({ hap.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.LongPress); if (busy) onStop?.invoke() else onSend() }, Modifier.size(40.dp).pressScale(.9f), enabled = can, colors = IconButtonDefaults.filledIconButtonColors(containerColor = Ink, contentColor = Bar, disabledContainerColor = Raised, disabledContentColor = Muted)) {
-                    if (busy && onStop != null) Icon(Icons.Outlined.Stop, tr(R.string.s_40ae792b), Modifier.size(20.dp)) else if (busy) CircularProgressIndicator(Modifier.size(16.dp), strokeWidth = 2.dp, color = Muted) else Icon(Icons.Outlined.ArrowUpward, tr(R.string.s_6dbd36c3), Modifier.size(20.dp)) }
+                FilledIconButton({ hap.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.LongPress); if (input.isNotBlank()) onSend() else if (busy) onStop?.invoke() }, Modifier.size(40.dp).pressScale(.9f), enabled = can, colors = IconButtonDefaults.filledIconButtonColors(containerColor = Ink, contentColor = Bar, disabledContainerColor = Raised, disabledContentColor = Muted)) {
+                    if (busy && onStop != null && input.isBlank()) Icon(Icons.Outlined.Stop, tr(R.string.s_40ae792b), Modifier.size(20.dp)) else if (busy && input.isBlank()) CircularProgressIndicator(Modifier.size(16.dp), strokeWidth = 2.dp, color = Muted) else Icon(Icons.Outlined.ArrowUpward, tr(R.string.s_6dbd36c3), Modifier.size(20.dp)) }
             }
         }
     } }

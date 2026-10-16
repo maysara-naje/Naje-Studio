@@ -45,4 +45,17 @@
     <string name="ag_lesson_ph">Add a permanent rule or preference</string>
     <string name="ag_no_lessons">No saved lessons yet.</string>
     <string name="ag_sample_lesson">Write headlines in formal Arabic and place the logo top-right.</string>
+    <string name="ix_done">Done</string>
+    <string name="ix_reply">Reply</string>
+    <string name="ix_copy">Copy message</string>
+    <string name="ix_select">Select text</string>
+    <string name="ix_mark">Mark</string>
+    <string name="ix_unmark">Unmark</string>
+    <string name="ix_copy_id">Copy message ID</string>
+    <string name="ix_reply_to">Replying to</string>
+    <string name="ix_you">your message</string>
+    <string name="ix_naje">Naje</string>
+    <string name="ix_queued">Will apply after this step:</string>
+    <string name="ix_steer_ack">Got it, changing course:</string>
+    <string name="ix_sample_steer">No, make it black and white</string>
 </resources>

@@ -1,0 +1,144 @@
+package com.qelva.naje
+
+import android.content.Context
+import android.content.Intent
+import androidx.compose.animation.*
+import androidx.compose.animation.core.*
+import androidx.compose.foundation.*
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.selection.SelectionContainer
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.outlined.Reply
+import androidx.compose.material.icons.outlined.*
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.runtime.snapshots.SnapshotStateMap
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.scale
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.*
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.LayoutDirection
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import kotlinx.coroutines.launch
+import org.json.JSONObject
+import kotlin.math.abs
+import kotlin.math.roundToInt
+
+/** Per-message reactions + marks, persisted locally (and on the Firestore message when it has a remote id). */
+object Reactions {
+    val map: SnapshotStateMap<Long, String> = mutableStateMapOf(); val marks = mutableStateMapOf<Long, Boolean>()
+    private var loaded = false
+    fun load(ctx: Context) { if (loaded) return; loaded = true
+        runCatching { val o = JSONObject(ctx.getSharedPreferences("naje", 0).getString("reactions", "{}")!!); o.keys().forEach { map[it.toLong()] = o.getString(it) } } }
+    fun set(ctx: Context, m: Msg, e: String?) { if (e == null || map[m.id] == e) map.remove(m.id) else map[m.id] = e
+        ctx.getSharedPreferences("naje", 0).edit().putString("reactions", JSONObject(map.mapKeys { it.key.toString() }).toString()).apply()
+        m.remoteId?.let { id -> kotlinx.coroutines.MainScope().launch { runCatching { Backend.fsPatch("messages", id, JSONObject().put("reaction", map[m.id] ?: "")) } } } }
+}
+private var sheetShown = false
+val REACTIONS = listOf("👍", "❤️", "😂", "😮", "🎉", "👎")
+/** Naje's own reaction to a user message: only when the message plainly invites one. */
+fun najeReaction(t: String): String? = when {
+    Regex("(?i)شكر|يعطيك العافية|thank|thx|ممتاز|رائع|great|perfect").containsMatchIn(t) -> "❤️"
+    Regex("(?i)هههه|😂|lol|haha").containsMatchIn(t) -> "😂"
+    else -> null }
+
+/** Message chrome: swipe-to-reply (direction-aware, haptic at threshold, spring back), long-press sheet, reaction chip, highlight. */
+@OptIn(ExperimentalFoundationApi::class)
+@Composable fun MessageShell(m: Msg, highlighted: Boolean, onReply: (Msg) -> Unit, onQuoteTap: (Long) -> Unit, onRegenerate: (() -> Unit)?, onEdit: (() -> Unit)?, content: @Composable () -> Unit) {
+    val ctx = LocalContext.current; val hap = LocalHapticFeedback.current; val scope = rememberCoroutineScope(); LaunchedEffect(Unit) { Reactions.load(ctx) }
+    val rtl = LocalLayoutDirection.current == LayoutDirection.Rtl; val dens = LocalDensity.current
+    val off = remember { Animatable(0f) }; val th = with(dens) { 64.dp.toPx() }; var armed by remember { mutableStateOf(false) }
+    var sheet by remember { mutableStateOf(PreviewFlags.screen == "react" && m.role == "assistant" && m.text.isNotBlank() && !sheetShown.also { if (PreviewFlags.screen == "react" && m.role == "assistant") sheetShown = true }) }; var select by remember { mutableStateOf(false) }
+    val flash by animateFloatAsState(if (highlighted) 1f else 0f, tween(if (highlighted) 120 else 900), label = "hl")
+    val user = m.role == "user"
+    Box(Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.onSurface.copy(alpha = .06f * flash), RoundedCornerShape(14.dp))) {
+        // reply arrow revealed from the reading-start edge
+        val p = (abs(off.value) / th).coerceIn(0f, 1f)
+        Icon(Icons.AutoMirrored.Outlined.Reply, null, tint = Ink, modifier = Modifier.align(Alignment.CenterStart).padding(start = 6.dp).size(22.dp).alpha(p).scale(.6f + .4f * p + if (armed) .15f else 0f))
+        Column(Modifier.offset { IntOffset(off.value.roundToInt(), 0) }
+            .pointerInput(m.id) { detectHorizontalDragGestures(
+                onDragEnd = { if (armed) onReply(m); armed = false; scope.launch { off.animateTo(0f, spring(.55f, Spring.StiffnessMedium)) } },
+                onDragCancel = { armed = false; scope.launch { off.animateTo(0f, spring(.55f)) } }) { ch, d ->
+                // physical drag towards the reading direction (right in LTR, left in RTL) — measured in screen px
+                val dir = if (rtl) -1f else 1f; val nv = (off.value + d).let { if (it * dir < 0) 0f else it }.coerceIn(-th * 1.4f, th * 1.4f)
+                ch.consume(); scope.launch { off.snapTo(nv) }
+                val now = abs(nv) >= th; if (now && !armed) hap.performHapticFeedback(HapticFeedbackType.LongPress); armed = now } }
+            .combinedClickable(remember { androidx.compose.foundation.interaction.MutableInteractionSource() }, null, onClick = {}, onLongClick = { hap.performHapticFeedback(HapticFeedbackType.LongPress); sheet = true }),
+            horizontalAlignment = if (user) Alignment.End else Alignment.Start) {
+            m.quote?.let { q -> Row(Modifier.padding(bottom = 4.dp).clip(RoundedCornerShape(10.dp)).clickable { m.quoteId?.let(onQuoteTap) }.padding(horizontal = 6.dp, vertical = 3.dp), verticalAlignment = Alignment.CenterVertically) {
+                Icon(Icons.AutoMirrored.Outlined.Reply, null, tint = Muted, modifier = Modifier.size(14.dp))
+                Box(Modifier.padding(horizontal = 6.dp).width(2.dp).height(14.dp).background(Muted))
+                Text(q.replace('\n', ' '), color = Muted, fontSize = 12.sp, maxLines = 1, modifier = Modifier.widthIn(max = 240.dp)) } }
+            content()
+            val r = Reactions.map[m.id]
+            AnimatedVisibility(r != null || Reactions.marks[m.id] == true, enter = scaleIn(spring(.5f)) + fadeIn(), exit = scaleOut() + fadeOut()) {
+                Row(Modifier.padding(top = 4.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    r?.let { Text(it, fontSize = 14.sp, modifier = Modifier.clip(RoundedCornerShape(12.dp)).background(Bar).border(1.dp, Line, RoundedCornerShape(12.dp)).clickable { Reactions.set(ctx, m, null) }.padding(horizontal = 8.dp, vertical = 2.dp)) }
+                    if (Reactions.marks[m.id] == true) Icon(Icons.Outlined.Bookmark, null, tint = Ink, modifier = Modifier.size(16.dp).align(Alignment.CenterVertically)) } } }
+    }
+    if (sheet) MsgSheet(m, { sheet = false }, { onReply(m) }, { select = true }, onRegenerate, onEdit)
+    if (select) AlertDialog({ select = false }, confirmButton = { TextButton({ select = false }) { Text(tr(R.string.ix_done)) } }, text = { SelectionContainer { Text(m.text, color = Ink) } })
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable private fun MsgSheet(m: Msg, dismiss: () -> Unit, reply: () -> Unit, select: () -> Unit, regen: (() -> Unit)?, edit: (() -> Unit)?) {
+    val ctx = LocalContext.current; val clip = LocalClipboardManager.current
+    ModalBottomSheet(dismiss, containerColor = Bar) { Column(Modifier.padding(horizontal = 16.dp).padding(bottom = 24.dp)) {
+        Text(fmtTime(m.at), color = Muted, fontSize = 12.sp, modifier = Modifier.align(Alignment.CenterHorizontally))
+        Row(Modifier.fillMaxWidth().padding(vertical = 14.dp), horizontalArrangement = Arrangement.SpaceBetween) {
+            REACTIONS.forEachIndexed { i, e -> val on = Reactions.map[m.id] == e
+                AppearIn(i) { Box(Modifier.size(46.dp).pressScale(.85f).clip(CircleShape).background(if (on) Ink.copy(alpha = .12f) else Raised).clickable { Reactions.set(ctx, m, e); dismiss() }, contentAlignment = Alignment.Center) { Text(e, fontSize = 22.sp) } } } }
+        @Composable fun act(ic: androidx.compose.ui.graphics.vector.ImageVector, l: String, go: () -> Unit) = Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).clickable { go(); dismiss() }.padding(horizontal = 12.dp, vertical = 14.dp), verticalAlignment = Alignment.CenterVertically) {
+            Icon(ic, null, tint = Ink, modifier = Modifier.size(20.dp)); Text(l, color = Ink, fontSize = 16.sp, modifier = Modifier.padding(start = 16.dp)) }
+        Column(Modifier.clip(RoundedCornerShape(18.dp)).background(Raised)) {
+            act(Icons.AutoMirrored.Outlined.Reply, tr(R.string.ix_reply), reply)
+            act(Icons.Outlined.ContentCopy, tr(R.string.ix_copy)) { clip.setText(AnnotatedString(m.text)) }
+            act(Icons.Outlined.TextFields, tr(R.string.ix_select), select)
+            regen?.let { act(Icons.Outlined.Refresh, tr(R.string.s_cfb84c6a), it) }
+            edit?.let { act(Icons.Outlined.Edit, tr(R.string.s_2b6ec16b), it) }
+            act(Icons.Outlined.Share, tr(R.string.s_81a50c9d)) { ctx.startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, m.text), null)) }
+            act(if (Reactions.marks[m.id] == true) Icons.Outlined.BookmarkRemove else Icons.Outlined.BookmarkBorder, tr(if (Reactions.marks[m.id] == true) R.string.ix_unmark else R.string.ix_mark)) { Reactions.marks[m.id] = Reactions.marks[m.id] != true }
+        }
+        Spacer(Modifier.height(10.dp))
+        Column(Modifier.clip(RoundedCornerShape(18.dp)).background(Raised)) { act(Icons.Outlined.Tag, tr(R.string.ix_copy_id)) { clip.setText(AnnotatedString(m.remoteId ?: m.id.toString())) } }
+    } }
+}
+
+/** Reply preview above the composer. */
+@Composable fun QuoteBar(q: Msg?, dismiss: () -> Unit) = AnimatedVisibility(q != null, enter = expandVertically(spring(.8f)) + fadeIn(), exit = shrinkVertically() + fadeOut()) {
+    val last = remember { mutableStateOf(q) }; if (q != null) last.value = q; val m = last.value ?: return@AnimatedVisibility
+    Row(Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 4.dp).clip(RoundedCornerShape(14.dp)).background(Raised).padding(start = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+        Box(Modifier.width(3.dp).height(34.dp).background(Ink, RoundedCornerShape(2.dp)))
+        Column(Modifier.weight(1f).padding(horizontal = 10.dp, vertical = 8.dp)) {
+            Text(tr(R.string.ix_reply_to) + " " + if (m.role == "user") tr(R.string.ix_you) else tr(R.string.ix_naje), color = Ink, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+            Text(m.text.ifBlank { m.media.firstOrNull() ?: "" }.replace('\n', ' '), color = Muted, fontSize = 13.sp, maxLines = 1) }
+        IconButton(dismiss) { Icon(Icons.Outlined.Close, tr(R.string.s_eed790a8), tint = Muted, modifier = Modifier.size(18.dp)) } }
+}
+
+/** Live status line: the real server activity, typed in and erased when it changes. */
+@Composable fun LiveStatus(label: String, queued: List<String>) = Column {
+    val still = LocalStill.current
+    var shown by remember { mutableStateOf(if (still) label else "") }
+    LaunchedEffect(label) { if (still) { shown = label; return@LaunchedEffect }
+        while (shown.isNotEmpty() && !label.startsWith(shown)) { shown = shown.dropLast(1); kotlinx.coroutines.delay(12) }
+        while (shown.length < label.length) { shown = label.take(shown.length + 1); kotlinx.coroutines.delay(22) } }
+    Row(verticalAlignment = Alignment.CenterVertically) { NajeThinking(26.dp); Text(shown, color = Muted, fontSize = 14.sp, modifier = Modifier.padding(start = 10.dp)); InkCaret() }
+    queued.forEach { q -> Row(Modifier.padding(top = 8.dp, start = 36.dp), verticalAlignment = Alignment.CenterVertically) {
+        Icon(Icons.Outlined.Schedule, null, tint = Muted, modifier = Modifier.size(14.dp))
+        Text(tr(R.string.ix_queued) + " «" + q.take(60) + "»", color = Muted, fontSize = 12.sp, modifier = Modifier.padding(start = 6.dp)) } }
+}
+
+/** Floating jump-to-latest. */
+@Composable fun BoxScope.JumpDown(visible: Boolean, go: () -> Unit) = AnimatedVisibility(visible, Modifier.align(Alignment.BottomEnd).padding(16.dp), enter = scaleIn(spring(.6f)) + fadeIn(), exit = scaleOut() + fadeOut()) {
+    Box(Modifier.size(40.dp).pressScale(.9f).clip(CircleShape).background(Bar).border(1.dp, Line, CircleShape).clickable { go() }, contentAlignment = Alignment.Center) { Icon(Icons.Outlined.ArrowDownward, null, tint = Ink, modifier = Modifier.size(20.dp)) } }

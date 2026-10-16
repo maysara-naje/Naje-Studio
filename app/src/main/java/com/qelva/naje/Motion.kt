@@ -1,0 +1,173 @@
+package com.qelva.naje
+
+import androidx.compose.animation.core.*
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.composed
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.unit.dp
+import kotlin.math.*
+
+/** Motion language: firm springs (no bounce), ink strokes as the recurring accent. */
+val NajeSpring = spring<Float>(dampingRatio = Spring.DampingRatioNoBouncy, stiffness = Spring.StiffnessMediumLow)
+
+/** Press feedback for any tappable surface: scales to 97% on touch with a damped spring. Observes touches without consuming them. */
+fun Modifier.pressScale(to: Float = .97f): Modifier = composed {
+    var down by remember { mutableStateOf(false) }
+    val s by animateFloatAsState(if (down) to else 1f, spring(dampingRatio = .9f, stiffness = Spring.StiffnessMedium), label = "press")
+    this.graphicsLayer { scaleX = s; scaleY = s }.pointerInput(Unit) {
+        awaitPointerEventScope { while (true) { val e = awaitPointerEvent(PointerEventPass.Initial); down = e.changes.any { it.pressed } } }
+    }
+}
+
+/** Entrance for list items/messages: rises 12dp and fades in once. */
+@Composable fun AppearIn(key: Any, content: @Composable () -> Unit) {
+    val still = LocalStill.current
+    val a = remember(key) { Animatable(if (still) 1f else 0f) }
+    LaunchedEffect(key) { a.animateTo(1f, tween(320, easing = FastOutSlowInEasing)) }
+    Box(Modifier.graphicsLayer { alpha = a.value; translationY = (1 - a.value) * 12.dp.toPx() }) { content() }
+}
+
+/** True in screenshot/preview runs: animations rest on a representative frame. */
+val LocalStill = staticCompositionLocalOf { false }
+
+@Composable private fun clock(): Float {
+    if (LocalStill.current) return 1.35f
+    val tr = rememberInfiniteTransition(label = "ink")
+    return tr.animateFloat(0f, 1000f, infiniteRepeatable(tween(1_000_000, easing = LinearEasing)), label = "t").value
+}
+
+/** Thinking indicator: a short ink stroke that writes itself, lifts, and writes again. */
+@Composable fun InkThinking(label: String? = null, color: Color = MaterialTheme.colorScheme.onSurface) = Row(verticalAlignment = Alignment.CenterVertically) {
+    val t = clock()
+    Canvas(Modifier.size(34.dp, 16.dp)) {
+        val cyc = (t % 1.6f) / 1.6f; val head = (cyc / .7f).coerceAtMost(1f); val tail = ((cyc - .55f) / .45f).coerceIn(0f, 1f)
+        val n = 40; val nib = -.6f
+        fun p(s: Float) = Offset(size.width * s, size.height * (.5f - .32f * sin(s * 2 * PI.toFloat() * 1.25f + t * 2f)))
+        for (i in 1..n) { val s0 = (i - 1f) / n; val s1 = i.toFloat() / n; if (s1 > head || s0 < tail) continue
+            val a = p(s0); val b = p(s1); val ang = atan2(b.y - a.y, b.x - a.x)
+            drawLine(color, a, b, (1.2f + 1.8f * abs(sin(ang - nib))).dp.toPx() * .9f, StrokeCap.Round) }
+    }
+    if (label != null) { Spacer(Modifier.width(10.dp)); Text(label, color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium) }
+}
+
+/** Streaming caret appended to text while a reply is arriving. */
+@Composable fun InkCaret(color: Color = MaterialTheme.colorScheme.onSurface) {
+    val t = clock(); val on = LocalStill.current || (t * 1.8f).toInt() % 2 == 0
+    Box(Modifier.padding(top = 4.dp).size(8.dp, 18.dp).graphicsLayer { alpha = if (on) 1f else .15f }) {
+        Canvas(Modifier.matchParentSize()) { drawLine(color, Offset(size.width / 2, 0f), Offset(size.width / 2, size.height), 2.5f.dp.toPx(), StrokeCap.Round) }
+    }
+}
+
+/** Generation placeholder for media. kind: image | video | voice. A single ink line traces the medium's outline / waveform. */
+@Composable fun InkPlaceholder(kind: String, aspect: Float = 1f, label: String? = null) {
+    val t = clock(); val ink = MaterialTheme.colorScheme.onSurface; val bg = MaterialTheme.colorScheme.surfaceContainerHigh
+    Column {
+        Box(Modifier.fillMaxWidth(if (kind == "voice") 1f else .82f).then(if (kind == "voice") Modifier.height(72.dp) else Modifier.aspectRatio(aspect))
+            .clip(RoundedCornerShape(16.dp)).graphicsLayer { }.let { it }, contentAlignment = Alignment.Center) {
+            Canvas(Modifier.matchParentSize()) {
+                drawRect(bg)
+                val w = size.width; val h = size.height
+                when (kind) {
+                    "voice" -> { val n = 48; for (i in 0 until n) { val x = w * (i + .5f) / n
+                        val a = (.25f + .75f * abs(sin(i * .7f + t * 3.2f) * sin(i * .23f + t * 1.1f))) * h * .34f
+                        drawLine(ink.copy(alpha = .85f), Offset(x, h / 2 - a), Offset(x, h / 2 + a), 2.dp.toPx(), StrokeCap.Round) } }
+                    else -> {
+                        // a line that sweeps across like a scanning nib, leaving faint ruled traces
+                        val s = (t * .45f) % 1f; val x = w * (s * 1.2f - .1f)
+                        for (k in 1..6) drawLine(ink.copy(alpha = .06f), Offset(0f, h * k / 7f), Offset(w, h * k / 7f), 1f)
+                        drawLine(ink.copy(alpha = .9f), Offset(x, h * .12f), Offset(x - w * .06f, h * .88f), 2.dp.toPx(), StrokeCap.Round)
+                        if (kind == "video") { val r = 7.dp.toPx(); for (k in 0 until 8) { val cx = w * (k + .5f) / 8
+                            drawRoundRect(ink.copy(alpha = .25f), Offset(cx - r / 2, 8.dp.toPx()), androidx.compose.ui.geometry.Size(r, r * .7f), androidx.compose.ui.geometry.CornerRadius(2f), style = Stroke(1.2f))
+                            drawRoundRect(ink.copy(alpha = .25f), Offset(cx - r / 2, h - 8.dp.toPx() - r * .7f), androidx.compose.ui.geometry.Size(r, r * .7f), androidx.compose.ui.geometry.CornerRadius(2f), style = Stroke(1.2f)) } }
+                    }
+                }
+            }
+        }
+        if (label != null) Box(Modifier.padding(top = 8.dp)) { InkThinking(label) }
+    }
+}
+
+/** Points that count up/down to their new value. */
+@Composable fun AnimatedPoints(value: Double, style: TextStyle, color: Color, suffix: (String) -> String = { it }) {
+    val still = LocalStill.current
+    val v by animateFloatAsState(value.toFloat(), if (still) snap() else tween(900, easing = FastOutSlowInEasing), label = "pts")
+    val txt = if (value % 1.0 == 0.0) v.roundToInt().toString() else String.format(java.util.Locale.US, "%.1f", v)
+    Text(suffix(txt), style = style, color = color)
+}
+
+/** Short calligraphic underline: the login ink stroke in miniature. */
+@Composable fun InkAccent(modifier: Modifier = Modifier.size(56.dp, 10.dp), color: Color = MaterialTheme.colorScheme.onSurface) {
+    val still = LocalStill.current; val d = remember { Animatable(if (still) 1f else 0f) }
+    LaunchedEffect(Unit) { d.animateTo(1f, tween(900, 150, FastOutSlowInEasing)) }
+    Canvas(modifier) { val n = 30; val last = (n * d.value).toInt()
+        for (i in 1..last) { val s0 = (i - 1f) / n; val s1 = i.toFloat() / n
+            fun p(s: Float) = Offset(size.width * s, size.height * (.55f - .35f * sin(s * PI.toFloat() * 1.6f)))
+            val taper = min(1f, min(i / 6f, (n - i) / 6f)).coerceAtLeast(.3f)
+            drawLine(color, p(s0), p(s1), 3.dp.toPx() * taper, StrokeCap.Round) } }
+}
+
+// ---- official NAJE thinking mark (bars in ink, gold robot marks kept), animated like the source SVG's najePop ----
+private val GOLD_BRUSH = androidx.compose.ui.graphics.Brush.verticalGradient(listOf(Color(0xFFEBC85A), Color(0xFFD4AF37)))
+private fun popAt(c: Float): Pair<Float, Float> { // (opacity, scale) over one 0..1 cycle
+    fun lerp(a: Float, b: Float, f: Float) = a + (b - a) * f
+    return when {
+        c < .11f -> { val f = c / .11f; lerp(0f, 1f, f) to lerp(.25f, 1.12f, f) }
+        c < .20f -> 1f to lerp(1.12f, 1f, (c - .11f) / .09f)
+        c < .52f -> 1f to 1f
+        c < .70f -> { val f = (c - .52f) / .18f; lerp(1f, 0f, f) to lerp(1f, .25f, f) }
+        else -> 0f to .25f
+    }
+}
+@Composable fun NajeThinking(size: androidx.compose.ui.unit.Dp = 30.dp, label: String? = null) = Row(verticalAlignment = Alignment.CenterVertically) {
+    val t = if (LocalStill.current) .99f else clock()
+    val ink = MaterialTheme.colorScheme.onSurface
+    Canvas(Modifier.size(size, size * (211f / 300f))) {
+        val k = this.size.width / 300f
+        drawContext.transform.translate(-106f * k, -146f * k)
+        fun el(i: Int, cx: Float, cy: Float, draw: androidx.compose.ui.graphics.drawscope.DrawScope.() -> Unit) {
+            val c = (((t - i * .09f) / 1.9f) % 1f + 1f) % 1f; val (o, s) = if (LocalStillValue) (1f to 1f) else popAt(c)
+            if (o <= .01f) return
+            drawContext.canvas.save()
+            drawContext.transform.translate(cx * k, cy * k); drawContext.transform.scale(s * k, s * k, Offset.Zero); drawContext.transform.translate(-cx, -cy)
+            drawIntoAlpha(o) { draw() }
+            drawContext.canvas.restore()
+        }
+        val bars = listOf(106f to 146f, 106f to 220.8f, 106f to 295.6f, 344.9f to 146f, 344.9f to 220.8f, 344.9f to 295.6f)
+        val order = listOf(0, 1, 2, -1, -2, 3, 4, 5)
+        order.forEachIndexed { i, b ->
+            if (b >= 0) { val (x, y) = bars[b]; el(i, x + 30.5f, y + 30.5f) { drawRoundRect(ink.copy(alpha = alphaNow), Offset(x, y), androidx.compose.ui.geometry.Size(61.1f, 61.1f), androidx.compose.ui.geometry.CornerRadius(13.4f)) } }
+            else { val dx = if (b == -1) 0f else 73f; val dy = if (b == -1) 0f else 34f
+                el(i, 220f + dx, 240.5f + dy) { robot(dx, dy) } }
+        }
+    }
+    if (label != null) { Spacer(Modifier.width(10.dp)); Text(label, color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium) }
+}
+private var LocalStillValue = false
+private var alphaNow = 1f
+private inline fun androidx.compose.ui.graphics.drawscope.DrawScope.drawIntoAlpha(a: Float, block: () -> Unit) { val p = alphaNow; alphaNow = a; block(); alphaNow = p }
+private fun androidx.compose.ui.graphics.drawscope.DrawScope.robot(dx: Float, dy: Float) {
+    val st = Stroke(7f, cap = StrokeCap.Round, join = androidx.compose.ui.graphics.StrokeJoin.Round)
+    drawRoundRect(GOLD_BRUSH, Offset(191.5f + dx, 225f + dy), androidx.compose.ui.geometry.Size(57f, 44f), androidx.compose.ui.geometry.CornerRadius(10f), style = st, alpha = alphaNow)
+    val p = androidx.compose.ui.graphics.Path().apply {
+        moveTo(219.5f + dx, 225f + dy); lineTo(219.5f + dx, 212f + dy); lineTo(208f + dx, 212f + dy)
+        moveTo(184f + dx, 247f + dy); lineTo(191.5f + dx, 247f + dy); moveTo(248.5f + dx, 247f + dy); lineTo(256f + dx, 247f + dy)
+        moveTo(210f + dx, 242f + dy); lineTo(210f + dx, 252f + dy); moveTo(229f + dx, 242f + dy); lineTo(229f + dx, 252f + dy) }
+    drawPath(p, GOLD_BRUSH, style = st, alpha = alphaNow)
+}

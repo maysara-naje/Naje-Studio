@@ -304,9 +304,7 @@ fun Composer(input: String, onInput: (String) -> Unit, busy: Boolean, studio: St
     } }
 }
 
-@Composable fun Thinking() = Row(verticalAlignment = Alignment.CenterVertically) {
-    CircularProgressIndicator(Modifier.size(16.dp), strokeWidth = 2.dp, color = Muted); Spacer(Modifier.width(10.dp))
-    Text(tr(R.string.s_19642046), color = Muted, style = MaterialTheme.typography.bodyMedium) }
+@Composable fun Thinking() = NajeThinking(label = tr(R.string.s_19642046))
 
 @Composable
 fun MessageView(m: Msg, busy: Boolean, onQuick: (String) -> Unit, onApprove: () -> Unit, onRegenerate: (() -> Unit)? = null, onEdit: (() -> Unit)? = null, onOpenVideo: (String) -> Unit = {}, onVersions: (() -> Unit)? = null, fav: Boolean? = null, onFav: () -> Unit = {}, voted: String? = null, onVote: (String) -> Unit = {}) {

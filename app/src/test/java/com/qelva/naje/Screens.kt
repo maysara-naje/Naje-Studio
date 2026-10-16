@@ -19,7 +19,7 @@ class Screens(private val name: String, private val args: StartArgs) {
         @JvmStatic @ParameterizedRobolectricTestRunner.Parameters(name = "{0}")
         fun data(): List<Array<Any>> {
             val l = mutableListOf<Array<Any>>(
-                arrayOf("01-login", StartArgs("login")), arrayOf("01-login-dark", StartArgs("login", dark = true)), arrayOf("01-login-email", StartArgs("login-email")), arrayOf("01-login-f1-brush-drawing", StartArgs("login", draft = "1.2")), arrayOf("01-login-f2-frame-to-wave", StartArgs("login", draft = "8.6")), arrayOf("01-login-f3-code-dark", StartArgs("login", draft = "15.2", dark = true)),
+                arrayOf("01-login", StartArgs("login")), arrayOf("01-login-dark", StartArgs("login", dark = true)), arrayOf("01-login-email", StartArgs("login-email")), arrayOf("01-login-f1-brush-drawing", StartArgs("login", draft = "1.2")), arrayOf("01-login-f2-frame-to-wave", StartArgs("login", draft = "8.6")), arrayOf("01-login-f3-wave-dark", StartArgs("login", draft = "15.2", dark = true)),
                 arrayOf("02-chat-empty", StartArgs("chat")), arrayOf("03-chat-typed", StartArgs("chat", draft = "حللي ملف المبيعات وطلّعلي تقرير PDF")),
                 arrayOf("04-chat-quote", StartArgs("quote")), arrayOf("04-chat-quote-dark", StartArgs("quote", dark = true)),
                 arrayOf("05-studios", StartArgs("studios")), arrayOf("05-studios-dark", StartArgs("studios", dark = true)),
@@ -34,6 +34,8 @@ class Screens(private val name: String, private val args: StartArgs) {
             l.add(arrayOf("20-general-video-redirect", StartArgs("videoredirect")))
             l.add(arrayOf("19-chat-attach", StartArgs("attach", draft = "لخّصلي هالملف")))
             l.add(arrayOf("06-history-drawer-dark", StartArgs("history", dark = true)))
+            l.add(arrayOf("34-thinking", StartArgs("thinking"))); l.add(arrayOf("34-thinking-dark", StartArgs("thinking", dark = true)))
+            l.add(arrayOf("35-image-generating", StartArgs("thinking", chatType = "image"))); l.add(arrayOf("35-video-generating-dark", StartArgs("thinking", chatType = "video", dark = true))); l.add(arrayOf("35-voice-generating", StartArgs("thinking", chatType = "voice")))
             // English (LTR) set: mirror every Arabic screen
             val ar = l.toList()
             ar.forEach { (n, a) -> l.add(arrayOf("en-$n", a)) }

@@ -63,7 +63,7 @@ fun WebChatScreen(preview: Boolean, type: String, draft: String = "", sample: Li
     var remoteId by remember { mutableStateOf(chatIdIn) }
     val msgs = remember { mutableStateListOf<Msg>().apply { addAll(sample) } }
     var loading by remember { mutableStateOf(chatIdIn != null && !preview) }
-    var input by remember { mutableStateOf(draft) }; var busy by remember { mutableStateOf(false) }; var activity by remember { mutableStateOf<String?>(null) }
+    var input by remember { mutableStateOf(draft) }; var busy by remember { mutableStateOf(preview && PreviewFlags.screen == "thinking") }; var activity by remember { mutableStateOf<String?>(null) }
     var showSettings by remember { mutableStateOf(openSettingsInitially) }; var showModels by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope(); val list = rememberLazyListState()
     LaunchedEffect(msgs.size, msgs.lastOrNull()?.text?.length) { if (msgs.isNotEmpty()) list.animateScrollToItem(msgs.size - 1) }
@@ -199,8 +199,9 @@ fun WebChatScreen(preview: Boolean, type: String, draft: String = "", sample: Li
                         onVersions = if (m.role == "assistant" && (type == "ui" || (type == "image" && m.media.isNotEmpty()))) ({ versions = true }) else null,
                         onEdit = if (m.role == "user" && !busy) ({ val i = msgs.indexOf(m); input = m.text; while (msgs.size > i) msgs.removeAt(msgs.size - 1) }) else null) }
                 if (!busy && msgs.size >= 2) item { TextButton({ exportChatPdf(ctx, msgs.toList(), CHAT_TYPES.first { it.id == type }.label) }) { Icon(Icons.Outlined.PictureAsPdf, null, Modifier.size(16.dp)); Spacer(Modifier.width(6.dp)); Text(tr(R.string.s_8de2a758)) } }
-                if (busy) item { Row(verticalAlignment = Alignment.CenterVertically) { CircularProgressIndicator(Modifier.size(14.dp), strokeWidth = 2.dp, color = Muted); Spacer(Modifier.width(10.dp))
-                    Text(activity ?: tr(R.string.s_aef8ad6f), color = Muted, style = MaterialTheme.typography.bodyMedium) } }
+                if (busy) item { val lbl = activity ?: tr(R.string.s_aef8ad6f)
+                    when (type) { "image" -> InkPlaceholder("image", st.aspect.split(":").let { (it.getOrNull(0)?.toFloatOrNull() ?: 1f) / (it.getOrNull(1)?.toFloatOrNull() ?: 1f) }, null); "video" -> InkPlaceholder("video", 16f / 9f, null); "voice" -> InkPlaceholder("voice", 1f, null) }
+                    Box(Modifier.padding(top = if (type in listOf("image", "video", "voice")) 10.dp else 0.dp)) { NajeThinking(label = lbl) } }
             }
         }
         WebComposer(input, { input = it }, busy, { job?.cancel(); busy = false; activity = null; haptic.performHapticFeedback(HapticFeedbackType.LongPress) }, type, files.map { it.optString("name") }, onAttach = { attachMenu = true }, onMic = { listen() }, style = if (type == "image" || type == "video") (tmpl?.name ?: tr(R.string.s_e676bb79)) else null, onStyle = { showTmpl = true }, onRemove = { files.removeAt(it) }, onSettings = { showSettings = true }, grounding = st.grounding,

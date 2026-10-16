@@ -188,9 +188,11 @@ fun GenStudio(s: Studio, preview: Boolean) {
 @Composable
 fun ListStudio(s: Studio, preview: Boolean) {
     var items by remember { mutableStateOf<List<Pair<String, String>>?>(null) }; var err by remember { mutableStateOf<String?>(null) }
+    var ids by remember { mutableStateOf<List<String>>(emptyList()) }; var mem by remember { mutableStateOf<Pair<String, String>?>(if (preview && PreviewFlags.screen == "memory") "p1" to "مطعم الزيتونة (عيّنة)" else null) }
     LaunchedEffect(s.id) {
         if (preview) { items = if (s.id == "projects") listOf("مطعم الزيتونة (عيّنة)" to "6 ملفات", "حملة رمضان (عيّنة)" to "3 ملفات") else listOf("شعار كيلفا (عيّنة)" to "صورة", "إعلان 8 ثواني (عيّنة)" to "فيديو"); return@LaunchedEffect }
         runCatching { val r = Backend.listOwned(s.id, "ownerId").ifEmpty { Backend.listOwned(s.id, "userId") }
+            ids = r.map { it.optString("_id") }
             r.map { o -> (o.optString("title").ifBlank { o.optString("name") }.ifBlank { o.optString("prompt").take(50) }.ifBlank { "بدون عنوان" }) to o.optString("_updated").take(10) } }
             .onSuccess { items = it }.onFailure { err = it.message }
     }
@@ -198,8 +200,10 @@ fun ListStudio(s: Studio, preview: Boolean) {
         err != null -> StateMsg(Icons.Outlined.CloudOff, "ما قدرنا نجيب ${s.name}", err!!)
         items == null -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { CircularProgressIndicator(Modifier.size(28.dp), strokeWidth = 2.5.dp) }
         items!!.isEmpty() -> StateMsg(s.icon, "لسا ما في شي هون", if (s.id == "projects") "المشاريع اللي بتعملها بتظهر هون" else "احفظ أي نتيجة بتعجبك لتلاقيها هون")
-        else -> LazyColumn { items(items!!) { (a, b) -> ListRow(a, b, s.icon); HorizontalDivider(color = Line, modifier = Modifier.padding(start = 58.dp)) } }
+        else -> LazyColumn { items(items!!.size) { i -> val (a, b) = items!![i]
+            Box(Modifier.clickable(enabled = s.id == "projects") { mem = (ids.getOrNull(i) ?: "p$i") to a }) { ListRow(a, b, s.icon) }; HorizontalDivider(color = Line, modifier = Modifier.padding(start = 58.dp)) } }
     }
+    mem?.let { (pid, title) -> MemorySheet(pid, title, preview) { mem = null } }
 }
 
 @Composable
@@ -239,5 +243,23 @@ fun ListRow(a: String, b: String, icon: ImageVector? = null, onClick: (() -> Uni
             else Column(Modifier.width(96.dp).clip(RoundedCornerShape(12.dp)).border(if (o == sel) 2.dp else 1.dp, if (o == sel) Ink else Line, RoundedCornerShape(12.dp)).clickable { pick(o) }) {
                 coil.compose.AsyncImage(BuildConfig.API_BASE + "/$path/${o.id}." + (if (path == "locations") "webp" else "jpg"), o.name, Modifier.fillMaxWidth().height(96.dp).background(Raised), contentScale = androidx.compose.ui.layout.ContentScale.Crop)
                 Text(o.name, Modifier.padding(6.dp), fontSize = 11.sp, color = Ink, maxLines = 1) } }
+    }
+}
+
+/** web ProjectMemoryManager: projects/{id}/memory_items (label, type, summary, rawSizeBytes). Read-only here. */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable fun MemorySheet(pid: String, title: String, preview: Boolean, dismiss: () -> Unit) = ModalBottomSheet(dismiss, containerColor = Bar) {
+    var list by remember { mutableStateOf<List<JSONObject>?>(if (preview) listOf(JSONObject().put("label", "دليل الهوية (عيّنة)").put("type", "pdf").put("summary", "ألوان الزيتي والذهبي، خط Cairo، نبرة دافية").put("rawSizeBytes", 240000)) else null) }
+    var err by remember { mutableStateOf<String?>(null) }
+    LaunchedEffect(pid) { if (!preview) runCatching { Backend.fsList("projects/$pid/memory_items") }.onSuccess { list = it.sortedByDescending { o -> o.optLong("createdAt") } }.onFailure { err = it.message } }
+    Column(Modifier.padding(horizontal = 24.dp).padding(bottom = 32.dp)) {
+        Text("ذاكرة المشروع", style = MaterialTheme.typography.titleMedium, color = Ink); Text(title, color = Muted, fontSize = 13.sp)
+        Text("ناجي بيستخدم هالمعلومات تلقائياً بكل شغل جوّا المشروع.", color = Muted, fontSize = 12.sp, modifier = Modifier.padding(top = 4.dp))
+        when { err != null -> Text("ما قدرنا نجيب الذاكرة", color = Muted, modifier = Modifier.padding(top = 16.dp))
+            list == null -> CircularProgressIndicator(Modifier.padding(top = 24.dp).size(24.dp), strokeWidth = 2.dp)
+            list!!.isEmpty() -> Text("الذاكرة فاضية. أضف ملفات المشروع من الموقع.", color = Muted, modifier = Modifier.padding(top = 16.dp))
+            else -> list!!.forEach { m -> Column(Modifier.fillMaxWidth().padding(vertical = 12.dp)) {
+                Text(m.optString("label"), color = Ink); Text(listOf(m.optString("type"), "%.0f ك.ب".format(m.optDouble("rawSizeBytes", 0.0) / 1024)).filter { it.isNotBlank() }.joinToString(" · "), color = Muted, fontSize = 12.sp)
+                if (m.optString("summary").isNotBlank()) Text(m.optString("summary"), color = Muted, fontSize = 13.sp, modifier = Modifier.padding(top = 4.dp)) }; HorizontalDivider(color = Line) } }
     }
 }

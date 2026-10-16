@@ -72,6 +72,7 @@ fun WebChatScreen(preview: Boolean, type: String, draft: String = "", sample: Li
             .onFailure { msgs.add(Msg("assistant", "ما قدرنا نحمّل المحادثة: ${it.message}", "error")) }; loading = false }
 
     val files = remember { mutableStateListOf<JSONObject>().apply { if (preview && PreviewFlags.screen == "attach") add(JSONObject().put("name", "مبيعات-الربع-الثالث.xlsx")) } }
+    var versions by remember { mutableStateOf(preview && PreviewFlags.screen == "versions") }
     var paywall by remember { mutableStateOf(preview && PreviewFlags.screen == "paywall") }
     val picker = androidx.activity.compose.rememberLauncherForActivityResult(androidx.activity.result.contract.ActivityResultContracts.OpenMultipleDocuments()) { uris ->
         uris.forEach { u -> runCatching { val cr = ctx.contentResolver; val bytes = cr.openInputStream(u)!!.use { it.readBytes() }
@@ -144,6 +145,8 @@ fun WebChatScreen(preview: Boolean, type: String, draft: String = "", sample: Li
                 }
             }.onFailure { e -> if (e is Done) Unit else if ((e as? ApiError)?.code == 402 || e.message?.contains("feature_locked") == true) { paywall = true; msgs.remove(cur) } else upd { it.copy(text = e.message ?: "صار خطأ", kind = "error") } }
             activity = null; busy = false
+            if (et == "ui" && cur.kind != "error" && cur.text.isNotBlank()) id?.let { rid -> runCatching { val n = Backend.fsQuery("edit_history", mapOf("docId" to rid, "ownerId" to (Backend.uid ?: ""))).size + 1
+                Backend.fsCreate("edit_history", JSONObject().put("docId", rid).put("ownerId", Backend.uid).put("version", n).put("changeSummary", t.take(100)).put("content", cur.text).put("timestamp", System.currentTimeMillis())) } }
             id?.let { rid -> runCatching { Backend.saveMessage(rid, "assistant", cur.text, JSONObject().put("mediaUrls", JSONArray(cur.media))); Backend.touchChat(rid, null) } }
             cur.media.forEach { Local.addFile(ctx, it, CHAT_TYPES.first { c -> c.id == type }.label) }
         }
@@ -157,6 +160,7 @@ fun WebChatScreen(preview: Boolean, type: String, draft: String = "", sample: Li
                 items(msgs, key = { it.id }) { m -> val last = m.role == "assistant" && m.id == msgs.lastOrNull()?.id
                     MessageView(m, busy, onQuick = { send(it) }, onApprove = {}, onOpenVideo = { onNewChat("video", it) },
                         onRegenerate = if (last && !busy) ({ val u = msgs.lastOrNull { it.role == "user" }; msgs.remove(m); u?.let { send(it.text, resend = true) } }) else null,
+                        onVersions = if (m.role == "assistant" && (type == "ui" || (type == "image" && m.media.isNotEmpty()))) ({ versions = true }) else null,
                         onEdit = if (m.role == "user" && !busy) ({ val i = msgs.indexOf(m); input = m.text; while (msgs.size > i) msgs.removeAt(msgs.size - 1) }) else null) }
                 if (busy) item { Row(verticalAlignment = Alignment.CenterVertically) { CircularProgressIndicator(Modifier.size(14.dp), strokeWidth = 2.dp, color = Muted); Spacer(Modifier.width(10.dp))
                     Text(activity ?: "ناجي عم يكتب…", color = Muted, style = MaterialTheme.typography.bodyMedium) } }
@@ -168,6 +172,7 @@ fun WebChatScreen(preview: Boolean, type: String, draft: String = "", sample: Li
     }
     if (showModels) ModelSheet(type, st) { showModels = false }
     if (paywall) PaywallSheet { paywall = false }
+    if (versions) VersionSheet(type, remoteId, preview, msgs.filter { it.role == "assistant" }, onRestore = { txt -> msgs.add(Msg("assistant", txt)) }) { versions = false }
     if (showSettings) SettingsSheet(type, st) { showSettings = false }
 }
 
@@ -279,3 +284,22 @@ fun newFsId(): String { val a = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstu
 data class Decision(val tool: String, val model: String? = null, val quality: String? = null, val size: String? = null, val docFormat: String? = null,
                     val slides: Int? = null, val pages: Int? = null, val voice: String? = null, val search: Boolean = false, val prompt: String = "", val byModel: Boolean = false)
 fun heuristicDecision(t: String): Decision { val (tool, doc) = routeIntent(t); return Decision(tool, "spectra", "hd", autoAspect(t), doc, search = wantsLive(t), prompt = t) }
+
+/** web NajeVersionHistoryDrawer (edit_history by docId=chatId) for UI chats; for image chats every generated image is a version. */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable fun VersionSheet(type: String, chatId: String?, preview: Boolean, replies: List<Msg>, onRestore: (String) -> Unit, dismiss: () -> Unit) = ModalBottomSheet(dismiss, containerColor = Bar) {
+    var list by remember { mutableStateOf<List<JSONObject>?>(null) }
+    LaunchedEffect(chatId) { list = if (type == "image") emptyList() else if (preview) listOf(JSONObject().put("version", 2).put("changeSummary", "خلّي الأزرار أكبر (عيّنة)"), JSONObject().put("version", 1).put("changeSummary", "صفحة هبوط لمقهى (عيّنة)"))
+        else runCatching { Backend.fsQuery("edit_history", mapOf("docId" to (chatId ?: ""), "ownerId" to (Backend.uid ?: ""))).sortedByDescending { it.optInt("version") } }.getOrDefault(emptyList()) }
+    Column(Modifier.padding(horizontal = 24.dp).padding(bottom = 32.dp).verticalScroll(rememberScrollState())) {
+        Text("سجل النسخ", style = MaterialTheme.typography.titleMedium, color = Ink)
+        if (type == "image") { val imgs = replies.flatMap { it.media }.filter { isImage(it) }.reversed()
+            if (imgs.isEmpty()) Text(if (preview) "عيّنة: الصور اللي بتتولد بهالمحادثة بتظهر هون كنسخ." else "لسا ما في نسخ.", color = Muted, modifier = Modifier.padding(top = 16.dp))
+            imgs.forEachIndexed { i, u -> Text("النسخة ${imgs.size - i}", color = Muted, fontSize = 12.sp, modifier = Modifier.padding(top = 16.dp)); MediaItem(u) } }
+        else when { list == null -> CircularProgressIndicator(Modifier.padding(top = 24.dp).size(24.dp), strokeWidth = 2.dp)
+            list!!.isEmpty() -> Text("لسا ما في نسخ محفوظة لهالواجهة.", color = Muted, modifier = Modifier.padding(top = 16.dp))
+            else -> list!!.forEach { v -> Row(Modifier.fillMaxWidth().padding(vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) { Text("النسخة ${v.optInt("version")}", color = Ink); Text(v.optString("changeSummary"), color = Muted, fontSize = 13.sp, maxLines = 2) }
+                TextButton({ v.optString("content").takeIf { it.isNotBlank() }?.let(onRestore); dismiss() }, enabled = v.optString("content").isNotBlank()) { Text("استرجاع") } }; HorizontalDivider(color = Line) } }
+    }
+}

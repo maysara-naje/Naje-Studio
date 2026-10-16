@@ -301,7 +301,7 @@ fun Composer(input: String, onInput: (String) -> Unit, busy: Boolean, studio: St
     Text("ناجي عم يفكّر…", color = Muted, style = MaterialTheme.typography.bodyMedium) }
 
 @Composable
-fun MessageView(m: Msg, busy: Boolean, onQuick: (String) -> Unit, onApprove: () -> Unit, onRegenerate: (() -> Unit)? = null, onEdit: (() -> Unit)? = null, onOpenVideo: (String) -> Unit = {}) {
+fun MessageView(m: Msg, busy: Boolean, onQuick: (String) -> Unit, onApprove: () -> Unit, onRegenerate: (() -> Unit)? = null, onEdit: (() -> Unit)? = null, onOpenVideo: (String) -> Unit = {}, onVersions: (() -> Unit)? = null) {
     val ctx = LocalContext.current; val clip = androidx.compose.ui.platform.LocalClipboardManager.current
     if (m.role == "user") {
         Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.End) {
@@ -329,6 +329,7 @@ fun MessageView(m: Msg, busy: Boolean, onQuick: (String) -> Unit, onApprove: () 
             ActionIcon(Icons.Outlined.ContentCopy, "نسخ") { clip.setText(androidx.compose.ui.text.AnnotatedString(m.text)); android.widget.Toast.makeText(ctx, "انتسخ", android.widget.Toast.LENGTH_SHORT).show() }
             ActionIcon(Icons.Outlined.Share, "مشاركة") { ctx.startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, m.text), "مشاركة")) }
             onRegenerate?.let { ActionIcon(Icons.Outlined.Refresh, "إعادة التوليد", it) }
+            onVersions?.let { ActionIcon(Icons.Outlined.History, "سجل النسخ", it) }
         }
     }
 }

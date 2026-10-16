@@ -113,6 +113,7 @@ object Backend {
     private fun fields(o: JSONObject) = JSONObject().put("fields", JSONObject().apply { o.keys().forEach { put(it, toFs(o.get(it))) } })
     private fun parseDoc(d: JSONObject): JSONObject { val o = JSONObject().put("_id", d.optString("name").substringAfterLast('/')).put("_updated", d.optString("updateTime"))
         d.optJSONObject("fields")?.let { f -> f.keys().forEach { k -> o.put(k, fsValue(f.getJSONObject(k))) } }; return o }
+    suspend fun fsList(path: String): List<JSONObject> { val o = JSONObject(raw("$FS/$path?pageSize=100", null)); val a = o.optJSONArray("documents") ?: return emptyList(); return (0 until a.length()).map { parseDoc(a.getJSONObject(it)) } }
     suspend fun fsCreate(coll: String, data: JSONObject): String = parseDoc(JSONObject(raw("$FS/$coll", fields(data)))).getString("_id")
     suspend fun fsPatch(coll: String, id: String, data: JSONObject) {
         val mask = data.keys().asSequence().joinToString("&") { "updateMask.fieldPaths=" + java.net.URLEncoder.encode(it, "UTF-8") }

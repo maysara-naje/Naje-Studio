@@ -30,7 +30,7 @@ class Screens(private val name: String, private val args: StartArgs) {
             STUDIOS.forEach { l.add(arrayOf("10-studio-${it.id}", StartArgs("studios", it.id))) }
             listOf("agent", "imagine").forEach { l.add(arrayOf("11-studio-$it-dark", StartArgs("studios", it, dark = true))) }
             listOf("terms", "onboarding", "notifications", "paywall").forEachIndexed { i, n -> l.add(arrayOf("${15 + i}-$n", StartArgs(n))); l.add(arrayOf("${15 + i}-$n-dark", StartArgs(n, dark = true))) }
-            l.add(arrayOf("23-general-model-routed", StartArgs("routed"))); l.add(arrayOf("21-email-verify", StartArgs("verify"))); l.add(arrayOf("22-studio-ad-video", StartArgs("studios", "ad")))
+            l.add(arrayOf("23-general-model-routed", StartArgs("routed"))); l.add(arrayOf("24-ui-versions", StartArgs("versions", chatType = "ui"))); l.add(arrayOf("25-project-memory", StartArgs("memory", "projects"))); l.add(arrayOf("26-studio-prompt-clarify", StartArgs("studios", "prompt"))); l.add(arrayOf("21-email-verify", StartArgs("verify"))); l.add(arrayOf("22-studio-ad-video", StartArgs("studios", "ad")))
             l.add(arrayOf("20-general-video-redirect", StartArgs("videoredirect")))
             l.add(arrayOf("19-chat-attach", StartArgs("attach", draft = "لخّصلي هالملف")))
             l.add(arrayOf("06-history-drawer-dark", StartArgs("history", dark = true)))

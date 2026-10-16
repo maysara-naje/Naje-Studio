@@ -127,4 +127,11 @@
     <string name="rc_lines">%1$d سطر</string>
     <string name="ap_scenes">المشاهد والظهور</string>
     <string name="ap_remove">حذف</string>
+    <string name="sl_title">مكتبة المصدر</string>
+    <string name="sl_sub">الملفات والملاحظات التي يعتمد عليها ناجي في الإجابة</string>
+    <string name="sl_empty">ما في ملفات بعد</string>
+    <string name="sl_delete">حذف</string>
+    <string name="sl_cancel">إلغاء</string>
+    <string name="sl_ask">نحذف هذا الملف من المكتبة؟</string>
+    <string name="sl_sample_note">ملاحظات الاجتماع</string>
 </resources>

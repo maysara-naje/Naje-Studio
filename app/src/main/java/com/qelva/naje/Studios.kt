@@ -115,7 +115,7 @@ fun GenStudio(s: Studio, preview: Boolean) {
     var busy by remember { mutableStateOf(false) }; var result by remember { mutableStateOf<List<String>>(emptyList()) }
     var notes by remember { mutableStateOf<String?>(if (preview) tr(R.string.s_c5f1a8a1) else null) }
     val scope = rememberCoroutineScope()
-    val genScroll = rememberScrollState(); if (preview && PreviewFlags.sub == "pro") LaunchedEffect(Unit) { genScroll.scrollTo(900) }
+    val genScroll = rememberScrollState(); if (preview && PreviewFlags.sub == "pro") LaunchedEffect(Unit) { genScroll.scrollTo(900) }; if (preview && PreviewFlags.sub == "scenes") LaunchedEffect(Unit) { kotlinx.coroutines.delay(300); genScroll.scrollTo((genScroll.maxValue - 2600).coerceAtLeast(0)) }
     Column(Modifier.fillMaxSize().verticalScroll(genScroll).padding(20.dp)) {
         Text(s.desc, color = Muted, style = MaterialTheme.typography.bodyMedium)
         Row(Modifier.padding(top = 16.dp).horizontalScroll(rememberScrollState())) { s.modes.forEach { m -> FilterChip(m == mode, { mode = m }, { Text(m) }, Modifier.padding(end = 8.dp).heightIn(min = 40.dp)) } }
@@ -127,7 +127,7 @@ fun GenStudio(s: Studio, preview: Boolean) {
             AdPicker(tr(R.string.s_e676bb79), AD_STYLES, style, thumbs = false) { style = it }
             AdPicker(tr(R.string.s_884b46e3), AD_AVATARS, cast, thumbs = true, path = "avatars") { cast = it }
             AdPicker(tr(R.string.s_d39f6924), AD_LOCATIONS, loc, thumbs = true, path = "locations") { loc = it }
-            AdProControls(adPro, preview && PreviewFlags.sub == "pro")
+            AdProControls(adPro, preview && PreviewFlags.sub in listOf("pro", "scenes"), preview && PreviewFlags.sub == "scenes")
         }
         if (s.formats.isNotEmpty() && !(s.id == "ad" && mode != tr(R.string.s_f58f599d)) && !(s.id == "ident" && mode in listOf(tr(R.string.s_02a21ca6), tr(R.string.s_19b8ea4c), tr(R.string.s_86c74bcc)))) Row(Modifier.padding(top = 12.dp).horizontalScroll(rememberScrollState())) { s.formats.forEach { f -> FilterChip(f == fmt, { fmt = f }, { Text(f.first) }, Modifier.padding(end = 8.dp).heightIn(min = 40.dp)) } }
         Button({ busy = true; err = null; result = emptyList(); notes = null; status = tr(R.string.s_3c7255bc)

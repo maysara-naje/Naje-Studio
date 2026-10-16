@@ -315,6 +315,10 @@ fun ChatScreen(preview: Boolean, draft: String = "", sample: List<Msg> = emptyLi
                 { Text(tr(R.string.dv_snaps)) }, enabled = workspaceId != null || preview, leadingIcon = { Icon(Icons.Outlined.History, null, Modifier.size(18.dp)) })
             AssistChip({ showSkills = true }, { Text(tr(R.string.sk_title)) }, leadingIcon = { Icon(Icons.Outlined.Extension, null, Modifier.size(18.dp)) }) }
         if (showSkills) SkillsSheet { showSkills = false }
+        var showLib by remember { mutableStateOf(preview && PreviewFlags.sub == "library") }
+        if (studio?.id == "source") Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp)) {
+            AssistChip({ showLib = true }, { Text(tr(R.string.sl_title)) }, enabled = workspaceId != null || preview, leadingIcon = { Icon(Icons.Outlined.FolderOpen, null, Modifier.size(18.dp)) }) }
+        if (showLib) SourceLibrary(workspaceId, preview) { showLib = false }
         snaps?.let { list -> AlertDialog({ snaps = null }, confirmButton = { TextButton({ snaps = null }) { Text(tr(R.string.dv_close)) } }, title = { Text(tr(R.string.dv_snaps)) }, text = {
             if (list.isEmpty()) Text(tr(R.string.dv_none), color = Muted) else Column(verticalArrangement = Arrangement.spacedBy(10.dp)) { list.take(12).forEach { sn -> Row(verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) { Text(sn.optString("summary").ifBlank { sn.optString("id") }, color = Ink, fontSize = 14.sp, maxLines = 2)

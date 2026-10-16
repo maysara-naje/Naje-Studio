@@ -127,4 +127,11 @@
     <string name="rc_lines">%1$d lines</string>
     <string name="ap_scenes">Scenes and entrances</string>
     <string name="ap_remove">Remove</string>
+    <string name="sl_title">Source library</string>
+    <string name="sl_sub">Files and notes Naje answers from</string>
+    <string name="sl_empty">No files yet</string>
+    <string name="sl_delete">Delete</string>
+    <string name="sl_cancel">Cancel</string>
+    <string name="sl_ask">Delete this item from the library?</string>
+    <string name="sl_sample_note">Meeting notes</string>
 </resources>

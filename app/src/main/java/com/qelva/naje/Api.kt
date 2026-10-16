@@ -174,6 +174,9 @@ object Backend {
         call("/api/source/add", JSONObject().put("workspaceId", ws ?: "").put("type", type).put("title", title).apply {
             content?.let { put("content", it) }; fileB64?.let { put("fileBase64", it) }; fileName?.let { put("fileName", it) }; mime?.let { put("mimeType", it) } })
 
+    suspend fun sourceItems(ws: String) = fsList("source_workspaces/$ws/items").sortedByDescending { it.optLong("createdAt") }
+    suspend fun sourceDelete(ws: String, itemId: String) { raw(BuildConfig.API_BASE + "/api/source/item", JSONObject().put("workspaceId", ws).put("itemId", itemId), "DELETE") }
+
     /** SSE reader (format of readNajeSse on web): "data: {json}" blocks, "[DONE]" ends. */
     suspend fun sse(path: String, body: JSONObject, onEvent: suspend (JSONObject) -> Unit) = withContext(Dispatchers.IO) {
         val b = Request.Builder().url(BuildConfig.API_BASE + path).header("Accept", "text/event-stream")

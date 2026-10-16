@@ -34,8 +34,9 @@ private val GROUPS = listOf(
 class AdPro { val cards = mutableStateListOf<JSONObject>(); val pick: SnapshotStateMap<String, String> = mutableStateMapOf(); var aspect by mutableStateOf("16:9"); var resolution by mutableStateOf("720p") }
 
 @OptIn(ExperimentalLayoutApi::class)
-@Composable fun AdProControls(st: AdPro, startOpen: Boolean = false) {
+@Composable fun AdProControls(st: AdPro, startOpen: Boolean = false, sampleScenes: Boolean = false) {
     val ctx = LocalContext.current; var open by remember { mutableStateOf(startOpen) }
+    if (sampleScenes) LaunchedEffect(Unit) { if (st.cards.isEmpty()) { st.cards.add(JSONObject().put("id", "s1").put("kind", "product").put("note", "Tumbler on a marble counter")); st.cards.add(JSONObject().put("id", "s2").put("kind", "character_extra").put("appearAtSec", 4).put("transition", "walk_in")); st.cards.add(JSONObject().put("id", "s3").put("kind", "logo")) } }
     val data = remember { WebData.load(ctx, "lib__omniAd") }
     Column(Modifier.fillMaxWidth().padding(top = 14.dp).animateContentSize()) {
         Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {

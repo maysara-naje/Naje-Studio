@@ -70,6 +70,7 @@ fun composeAdPrompt(ctx: Context, script: String, styleId: String?, st: AdPro, d
 /** Web najeAd/CastBoard: scene cards (base, timed entrances, identity, story). Timed kinds get an entrance second and a transition. */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable private fun SceneBoard(st: AdPro, data: JSONObject) {
+    slEn = LocalContext.current.resources.configuration.locales[0].language == "en"
     val opts = data.optJSONArray("SCENE_ADD_OPTIONS") ?: return; val byId = (0 until opts.length()).associate { opts.getJSONObject(it).let { o -> o.optString("id") to o } }
     val timed = data.optJSONArray("TIMED_SCENE_KINDS")?.let { a -> (0 until a.length()).map { a.optString(it) }.toSet() } ?: emptySet()
     val trans = data.optJSONArray("SCENE_TRANSITIONS")
@@ -78,17 +79,21 @@ fun composeAdPrompt(ctx: Context, script: String, styleId: String?, st: AdPro, d
         Column(Modifier.fillMaxWidth().padding(vertical = 6.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Box(Modifier.size(8.dp).background(runCatching { androidx.compose.ui.graphics.Color(android.graphics.Color.parseColor(o?.optString("accent") ?: "#888888")) }.getOrDefault(Muted), androidx.compose.foundation.shape.CircleShape))
-                Text(o?.optString("label") ?: k, Modifier.weight(1f).padding(start = 8.dp), color = Ink, fontWeight = FontWeight.Medium)
+                Text(sl(o?.optString("label") ?: k), Modifier.weight(1f).padding(start = 8.dp), color = Ink, fontWeight = FontWeight.Medium)
                 if (k in timed) Text("${c.optInt("appearAtSec", 3)}s", color = Muted, fontSize = 12.sp)
                 TextButton({ st.cards.removeAt(i) }) { Text(tr(R.string.ap_remove)) } }
             if (k in timed) Slider(c.optInt("appearAtSec", 3).toFloat(), { v -> st.cards[i] = JSONObject(c.toString()).put("appearAtSec", v.toInt()) }, valueRange = 1f..9f, steps = 7)
             if (k in timed && trans != null) Row(Modifier.horizontalScroll(androidx.compose.foundation.rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                for (t in 0 until trans.length()) { val tj = trans.getJSONObject(t); FilterChip(c.optString("transition") == tj.optString("id"), { st.cards[i] = JSONObject(c.toString()).put("transition", tj.optString("id")) }, { Text(tj.optString("label"), fontSize = 12.sp) }) } }
-            OutlinedTextField(c.optString("note"), { v -> st.cards[i] = JSONObject(c.toString()).put("note", v) }, Modifier.fillMaxWidth(), placeholder = { Text(o?.optString("desc").orEmpty(), fontSize = 13.sp) }, singleLine = true, shape = androidx.compose.foundation.shape.RoundedCornerShape(12.dp))
+                for (t in 0 until trans.length()) { val tj = trans.getJSONObject(t); FilterChip(c.optString("transition") == tj.optString("id"), { st.cards[i] = JSONObject(c.toString()).put("transition", tj.optString("id")) }, { Text(sl(tj.optString("label")), fontSize = 12.sp) }) } }
+            OutlinedTextField(c.optString("note"), { v -> st.cards[i] = JSONObject(c.toString()).put("note", v) }, Modifier.fillMaxWidth(), placeholder = { Text(sl(o?.optString("desc").orEmpty()), fontSize = 13.sp) }, singleLine = true, shape = androidx.compose.foundation.shape.RoundedCornerShape(12.dp))
         } }
     val groups = data.optJSONArray("SCENE_ADD_GROUPS") ?: return
     for (g in 0 until groups.length()) { val gj = groups.getJSONObject(g); val ids = gj.optJSONArray("ids") ?: continue
-        Text(gj.optString("title"), color = Muted.copy(alpha = .75f), fontSize = 11.sp, modifier = Modifier.padding(top = 6.dp, bottom = 2.dp))
+        Text(sl(gj.optString("title")), color = Muted.copy(alpha = .75f), fontSize = 11.sp, modifier = Modifier.padding(top = 6.dp, bottom = 2.dp))
         FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) { for (x in 0 until ids.length()) { val id = ids.optString(x); val o = byId[id] ?: continue
-            AssistChip({ st.cards.add(JSONObject().put("id", "sc_${id}_${System.currentTimeMillis() % 100000}").put("kind", id).apply { if (id in timed) put("appearAtSec", 3).put("transition", "seamless") }) }, { Text("+ " + o.optString("label"), fontSize = 12.sp) }) } } }
+            AssistChip({ st.cards.add(JSONObject().put("id", "sc_${id}_${System.currentTimeMillis() % 100000}").put("kind", id).apply { if (id in timed) put("appearAtSec", 3).put("transition", "seamless") }) }, { Text("+ " + sl(o.optString("label")), fontSize = 12.sp) }) } } }
 }
+
+private val SCENE_EN = mapOf("منتج" to "Product", "البطل البصري للإعلان" to "The visual hero of the ad", "شخصية" to "Character", "الممثل على الكاميرا" to "On-camera talent", "مكان" to "Location", "موقع التصوير الأساسي" to "Main set", "شخصية إضافية" to "Extra character", "تظهر عند الثانية التي تختارها" to "Enters at the second you pick", "مكان إضافي" to "Extra location", "انتقال للموقع عند ثانية محددة" to "Cuts to a new set at a set second", "شعار العلامة" to "Brand logo", "قفل هوية في الكرت أو المنتج" to "Locks identity on the card or product", "الإطار الأول" to "First frame", "قفل أول لقطة" to "Locks the opening shot", "الإطار الأخير" to "Last frame", "قفل نهاية المشهد" to "Locks the closing shot", "إكسسوار" to "Prop", "عنصر يُمسك أو يُعرض" to "Something held or shown", "تغليف" to "Packaging", "علبة أو زجاجة المنتج" to "The box or bottle", "مرجع لون" to "Colour reference", "لوحة ألوان العلامة" to "Brand palette", "نص على الشاشة" to "On-screen text", "سطر واحد مقروء أو لا شيء" to "One legible line, or none", "كرت النهاية" to "End card", "شعار + دعوة في آخر ثانية" to "Logo and call to action in the last second", "قبل" to "Before", "المشكلة قبل المنتج" to "The problem before the product", "بعد" to "After", "النتيجة بعد الاستخدام" to "The result after use", "منتج ثانٍ" to "Second product", "يظهر لاحقاً في المشهد" to "Appears later in the shot", "سيارة" to "Vehicle", "مركبة تدخل أو تُعرض" to "A car enters or is shown", "حيوان أليف" to "Pet", "رفيق في المشهد" to "A companion in the scene", "مجموعة" to "Crowd", "حضور بشري حول البطل" to "People around the hero", "لقطة تفاصيل" to "Detail shot", "ماكرو أو قصة بصرية جانبية" to "Macro or a visual side story", "طقس" to "Weather", "مطر أو ضباب عند ثانية" to "Rain or fog at a set second", "تحول الوقت" to "Time shift", "من نهار إلى ليل داخل المشهد" to "Day to night within the shot", "هاتف في اليد" to "Phone in hand", "شاشة حقيقية مقروءة" to "A real, legible screen", "الأساس" to "Basics", "ظهور عند ثانية" to "Timed entrances", "هوية وتكوين" to "Identity and framing", "قصة وإغلاق" to "Story and close", "عالم المشهد" to "Scene world", "انتقال سلس" to "Seamless", "يدخل إلى الكادر" to "Walks in", "يخرج من الكادر" to "Walks out", "كشف درامي" to "Reveal", "قص متطابق" to "Match cut", "بان إلى المشهد" to "Pan in", "تحول المكان" to "Morph", "سحب فوكاس" to "Focus pull", "دوران يكشف" to "Orbit reveal")
+private var slEn = false
+private fun sl(s: String) = if (slEn) SCENE_EN[s] ?: s else s

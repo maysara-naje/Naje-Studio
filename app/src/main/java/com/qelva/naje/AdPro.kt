@@ -190,7 +190,7 @@ class AdCustom(val name: String, val note: String)
             val off = ((state.currentPage - p) + state.currentPageOffsetFraction).coerceIn(-2f, 2f); val a = kotlin.math.abs(off)
             Box(Modifier.fillMaxSize().zIndexCompat(1f - a).graphicsLayer { scaleX = 1f - .2f * a.coerceAtMost(1f); scaleY = scaleX; rotationZ = off * 5f; alpha = 1f - .35f * a.coerceAtMost(1.5f) }) { card(p, a < .5f) } }
     }
-    Text("${state.currentPage + 1} / $count", Modifier.fillMaxWidth().padding(top = 8.dp), color = Muted, fontSize = 12.sp, textAlign = androidx.compose.ui.text.style.TextAlign.Center, fontFamily = androidx.compose.ui.text.font.FontFamily.Monospace)
+    Text("\u2066${state.currentPage + 1} / $count\u2069", Modifier.fillMaxWidth().padding(top = 8.dp), color = Muted, fontSize = 12.sp, textAlign = androidx.compose.ui.text.style.TextAlign.Center, fontFamily = androidx.compose.ui.text.font.FontFamily.Monospace)
 }
 private fun Modifier.zIndexCompat(z: Float) = this.zIndex(z)
 
@@ -198,7 +198,7 @@ private fun Modifier.zIndexCompat(z: Float) = this.zIndex(z)
     Column(Modifier.fillMaxWidth().padding(top = 14.dp).clip(RoundedCornerShape(18.dp)).background(MaterialTheme.colorScheme.background).border(0.75.dp, Line, RoundedCornerShape(18.dp)).padding(14.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) { Text(title, color = Ink, fontWeight = FontWeight.SemiBold, fontSize = 15.sp); sub?.let { Text(it, color = Muted, fontSize = 12.sp) } }
-            counter?.let { Text(it, Modifier.border(0.75.dp, Line, RoundedCornerShape(8.dp)).padding(horizontal = 8.dp, vertical = 3.dp), color = Ink, fontSize = 11.sp, fontFamily = androidx.compose.ui.text.font.FontFamily.Monospace) }
+            counter?.let { Text("\u2066$it\u2069", Modifier.border(0.75.dp, Line, RoundedCornerShape(8.dp)).padding(horizontal = 8.dp, vertical = 3.dp), color = Ink, fontSize = 11.sp, fontFamily = androidx.compose.ui.text.font.FontFamily.Monospace) }
             action?.invoke() }
         Spacer(Modifier.height(10.dp)); body() }
 

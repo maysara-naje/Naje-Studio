@@ -1,0 +1,208 @@
+package com.qelva.naje
+
+import android.content.Context
+import com.google.firebase.FirebaseApp
+import com.google.firebase.FirebaseOptions
+import com.google.firebase.auth.FirebaseAuth
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.tasks.await
+import kotlinx.coroutines.withContext
+import okhttp3.MediaType.Companion.toMediaType
+import okhttp3.OkHttpClient
+import okhttp3.Request
+import okhttp3.RequestBody.Companion.toRequestBody
+import org.json.JSONArray
+import org.json.JSONObject
+import java.util.concurrent.TimeUnit
+
+class ApiError(msg: String, val code: Int = 0) : Exception(msg)
+
+/** Same Firebase project + live server the web app uses. */
+object Backend {
+    private val http = OkHttpClient.Builder().connectTimeout(20, TimeUnit.SECONDS).readTimeout(240, TimeUnit.SECONDS).build()
+    const val PROJECT = "gen-lang-client-0549025293"
+    const val DB = "ai-studio-5cc65c6b-3f0a-4cc6-9e69-168419d8912f"
+    var auth: FirebaseAuth? = null
+    val uid get() = auth?.currentUser?.uid
+
+    fun init(ctx: Context) {
+        runCatching {
+            val opts = FirebaseOptions.Builder().setApiKey(BuildConfig.FIREBASE_API_KEY)
+                .setApplicationId("1:32227028098:web:a3a12f92b98a99336a989b").setProjectId(PROJECT)
+                .setStorageBucket("$PROJECT.firebasestorage.app").setGcmSenderId("32227028098").build()
+            val app = if (FirebaseApp.getApps(ctx).isEmpty()) FirebaseApp.initializeApp(ctx, opts) else FirebaseApp.getInstance()
+            auth = FirebaseAuth.getInstance(app)
+        }
+    }
+
+    suspend fun signIn(e: String, p: String) { auth!!.signInWithEmailAndPassword(e, p).await() }
+    suspend fun signUp(e: String, p: String) { auth!!.createUserWithEmailAndPassword(e, p).await() }
+    suspend fun reset(e: String) { auth!!.sendPasswordResetEmail(e).await() }
+    private suspend fun token() = auth?.currentUser?.getIdToken(false)?.await()?.token
+
+    private suspend fun raw(url: String, body: JSONObject?, method: String? = null): String = withContext(Dispatchers.IO) {
+        val b = Request.Builder().url(url)
+        token()?.let { b.header("Authorization", "Bearer $it") }
+        if (body != null) b.method(method ?: "POST", body.toString().toRequestBody("application/json".toMediaType()))
+        http.newCall(b.build()).execute().use { r ->
+            val t = r.body?.string().orEmpty()
+            if (!r.isSuccessful) {
+                val m = runCatching { JSONObject(t).optString("error") }.getOrNull()?.takeIf { it.isNotBlank() }
+                throw ApiError(m ?: when (r.code) { 401, 403 -> "انتهت الجلسة، سجّل الدخول من جديد"; 402 -> "رصيدك ما بكفي"; 429 -> "طلبات كثيرة، استنى شوي"
+                    in 500..599 -> "السيرفر مش متاح هلأ، جرّب كمان شوي"; else -> "خطأ ${r.code}" }, r.code)
+            }
+            t
+        }
+    }
+    suspend fun call(path: String, body: JSONObject? = null) = JSONObject(raw(BuildConfig.API_BASE + path, body).ifBlank { "{}" })
+
+    suspend fun balance(): Double = call("/api/user/balance").optDouble("balance", 0.0)
+
+    fun ctx(studio: String?, mode: String?, extra: JSONObject? = null) = JSONObject().put("platform", "android").put("locale", "ar")
+        .put("surface", studio ?: "chat").put("mode", mode).apply { extra?.keys()?.forEach { put(it, extra.get(it)) } }
+
+    suspend fun chatTurn(history: List<Msg>, tier: String?, context: JSONObject): JSONObject {
+        val arr = JSONArray()
+        history.filter { it.role == "user" || it.role == "assistant" }.takeLast(30).forEach {
+            arr.put(JSONObject().put("role", if (it.role == "user") "user" else "model").put("content", it.memoryText())) }
+        val b = JSONObject().put("messages", arr).put("projectContext", context)
+        if (tier != null) b.put("modelTier", tier)
+        return call("/api/agent/chat-turn", b)
+    }
+    suspend fun proposePlan(prompt: String, context: JSONObject) =
+        call("/api/agent/propose-plan", JSONObject().put("userPrompt", prompt).put("projectContext", context)).optJSONObject("proposal")
+    suspend fun executeTool(tool: JSONObject, missionId: String, userPrompt: String, stepTitle: String, brand: JSONObject, key: String) =
+        call("/api/agent/execute-tool", JSONObject().put("toolName", tool.optString("name")).put("inputParams", (tool.optJSONObject("inputParams") ?: JSONObject()).put("brandContext", brand))
+            .put("brandContext", brand).put("missionContext", JSONObject().put("missionId", missionId).put("userPrompt", userPrompt).put("brandContext", brand))
+            .put("stepTitle", stepTitle).put("idempotencyKey", key))
+    suspend fun createMission(title: String, credits: Int, chatId: String) =
+        call("/api/missions", JSONObject().put("title", title).put("estimatedCredits", credits).put("chatId", chatId))
+    suspend fun transition(id: String, event: String) = call("/api/missions/$id/transition", JSONObject().put("event", event))
+    suspend fun creatively(body: JSONObject) = call("/api/creatively/generate", body)
+    suspend fun videoStatus(op: String) = call("/api/creatively/video-status?operationName=" + java.net.URLEncoder.encode(op, "UTF-8"))
+    fun videoDownloadUrl(op: String) = BuildConfig.API_BASE + "/api/creatively/video-download?operationName=" + java.net.URLEncoder.encode(op, "UTF-8")
+    suspend fun redeem(code: String) = call("/api/redeem-code", JSONObject().put("code", code))
+
+    /** Firestore REST query, same collections the web app reads (rules enforce ownership). */
+    suspend fun listOwned(collection: String, field: String = "ownerId", limit: Int = 40): List<JSONObject> {
+        val u = uid ?: return emptyList()
+        val q = JSONObject().put("structuredQuery", JSONObject()
+            .put("from", JSONArray().put(JSONObject().put("collectionId", collection)))
+            .put("where", JSONObject().put("fieldFilter", JSONObject().put("field", JSONObject().put("fieldPath", field)).put("op", "EQUAL").put("value", JSONObject().put("stringValue", u))))
+            .put("limit", limit))
+        val t = raw("https://firestore.googleapis.com/v1/projects/$PROJECT/databases/$DB/documents:runQuery", q)
+        val arr = JSONArray(t)
+        return (0 until arr.length()).mapNotNull { arr.getJSONObject(it).optJSONObject("document") }.map { d ->
+            val o = JSONObject().put("_id", d.optString("name").substringAfterLast('/')).put("_updated", d.optString("updateTime"))
+            d.optJSONObject("fields")?.let { f -> f.keys().forEach { k -> o.put(k, fsValue(f.getJSONObject(k))) } }
+            o
+        }.sortedByDescending { it.optString("_updated") }
+    }
+    private val FS get() = "https://firestore.googleapis.com/v1/projects/$PROJECT/databases/$DB/documents"
+    fun toFs(v: Any?): JSONObject = when (v) {
+        null, JSONObject.NULL -> JSONObject().put("nullValue", JSONObject.NULL)
+        is Boolean -> JSONObject().put("booleanValue", v)
+        is Int, is Long -> JSONObject().put("integerValue", v.toString())
+        is Number -> JSONObject().put("doubleValue", v.toDouble())
+        is JSONObject -> JSONObject().put("mapValue", JSONObject().put("fields", JSONObject().apply { v.keys().forEach { put(it, toFs(v.get(it))) } }))
+        is JSONArray -> JSONObject().put("arrayValue", JSONObject().put("values", JSONArray().apply { for (i in 0 until v.length()) put(toFs(v.get(i))) }))
+        is List<*> -> toFs(JSONArray(v))
+        else -> JSONObject().put("stringValue", v.toString())
+    }
+    private fun fields(o: JSONObject) = JSONObject().put("fields", JSONObject().apply { o.keys().forEach { put(it, toFs(o.get(it))) } })
+    private fun parseDoc(d: JSONObject): JSONObject { val o = JSONObject().put("_id", d.optString("name").substringAfterLast('/')).put("_updated", d.optString("updateTime"))
+        d.optJSONObject("fields")?.let { f -> f.keys().forEach { k -> o.put(k, fsValue(f.getJSONObject(k))) } }; return o }
+    suspend fun fsCreate(coll: String, data: JSONObject): String = parseDoc(JSONObject(raw("$FS/$coll", fields(data)))).getString("_id")
+    suspend fun fsPatch(coll: String, id: String, data: JSONObject) {
+        val mask = data.keys().asSequence().joinToString("&") { "updateMask.fieldPaths=" + java.net.URLEncoder.encode(it, "UTF-8") }
+        raw("$FS/$coll/$id?$mask", fields(data), "PATCH") }
+    suspend fun fsGet(coll: String, id: String): JSONObject = parseDoc(JSONObject(raw("$FS/$coll/$id", null)))
+    suspend fun fsQuery(coll: String, eq: Map<String, String>, limit: Int = 200): List<JSONObject> {
+        val filters = org.json.JSONArray(); eq.forEach { (k, v) -> filters.put(JSONObject().put("fieldFilter", JSONObject().put("field", JSONObject().put("fieldPath", k)).put("op", "EQUAL").put("value", JSONObject().put("stringValue", v)))) }
+        val where = if (filters.length() == 1) filters.getJSONObject(0) else JSONObject().put("compositeFilter", JSONObject().put("op", "AND").put("filters", filters))
+        val q = JSONObject().put("structuredQuery", JSONObject().put("from", JSONArray().put(JSONObject().put("collectionId", coll))).put("where", where).put("limit", limit))
+        val arr = JSONArray(raw("$FS:runQuery", q))
+        return (0 until arr.length()).mapNotNull { arr.getJSONObject(it).optJSONObject("document") }.map { parseDoc(it) }
+    }
+
+    // ---- web-compatible chat history (collections: chats, messages) ----
+    suspend fun remoteChats(): List<JSONObject> = fsQuery("chats", mapOf("ownerId" to (uid ?: ""))).sortedByDescending { it.optLong("updatedAt", it.optLong("createdAt")) }
+    suspend fun remoteMessages(chatId: String): List<JSONObject> = fsQuery("messages", mapOf("chatId" to chatId, "ownerId" to (uid ?: ""))).sortedBy { it.optLong("createdAt") }
+    suspend fun newChat(type: String, title: String): String = fsCreate("chats", JSONObject().put("ownerId", uid).put("type", type).put("title", title)
+        .put("createdAt", System.currentTimeMillis()).put("updatedAt", System.currentTimeMillis()).put("platform", "android"))
+    suspend fun saveMessage(chatId: String, role: String, content: String, extra: JSONObject? = null) { fsCreate("messages", JSONObject().put("chatId", chatId).put("ownerId", uid).put("userId", uid)
+        .put("role", role).put("content", content).put("createdAt", System.currentTimeMillis()).apply { extra?.keys()?.forEach { put(it, extra.get(it)) } }) }
+    suspend fun touchChat(chatId: String, title: String?) = fsPatch("chats", chatId, JSONObject().put("updatedAt", System.currentTimeMillis()).apply { if (title != null) put("title", title) })
+
+    // ---- uploads (same endpoints as web) ----
+    suspend fun devUnpack(zipB64: String, name: String) = call("/api/developer/unpack", JSONObject().put("zipBase64", zipB64).put("fileName", name))
+    suspend fun sourceAdd(ws: String?, type: String, title: String, content: String?, fileB64: String?, fileName: String?, mime: String?) =
+        call("/api/source/add", JSONObject().put("workspaceId", ws ?: "").put("type", type).put("title", title).apply {
+            content?.let { put("content", it) }; fileB64?.let { put("fileBase64", it) }; fileName?.let { put("fileName", it) }; mime?.let { put("mimeType", it) } })
+
+    /** SSE reader (format of readNajeSse on web): "data: {json}" blocks, "[DONE]" ends. */
+    suspend fun sse(path: String, body: JSONObject, onEvent: suspend (JSONObject) -> Unit) = withContext(Dispatchers.IO) {
+        val b = Request.Builder().url(BuildConfig.API_BASE + path).header("Accept", "text/event-stream")
+        token()?.let { b.header("Authorization", "Bearer $it") }
+        b.post(body.toString().toRequestBody("application/json".toMediaType()))
+        http.newCall(b.build()).execute().use { r ->
+            if (!r.isSuccessful) { val t = r.body?.string().orEmpty(); throw ApiError(runCatching { JSONObject(t).optString("error") }.getOrNull()?.ifBlank { null } ?: if (r.code == 402) "رصيدك ما بكفي" else "خطأ ${r.code}", r.code) }
+            val src = r.body!!.source()
+            while (!src.exhausted()) { val line = src.readUtf8Line() ?: break
+                val raw = when { line.startsWith("data: ") -> line.substring(6); line.startsWith("{") -> line; else -> continue }
+                if (raw == "[DONE]") break
+                val ev = runCatching { JSONObject(raw) }.getOrNull() ?: continue
+                if (ev.optString("error").isNotBlank() && ev.optString("type") != "progress") throw ApiError(ev.optString("error"))
+                withContext(Dispatchers.Main) { onEvent(ev) } }
+        }
+    }
+    suspend fun executeToolStream(body: JSONObject, onEvent: suspend (JSONObject) -> Unit) = sse("/api/agent/execute-tool-stream", body, onEvent)
+
+    /** generation_jobs (Firestore) and surface work (/api/work) polling until terminal. */
+    suspend fun pollJob(jobId: String, surface: Boolean, onTick: (String) -> Unit): JSONObject {
+        repeat(120) { i ->
+            val j = runCatching { if (surface) call("/api/work/$jobId") else fsGet("generation_jobs", jobId) }.getOrNull()
+            val st = j?.optString("status").orEmpty().lowercase()
+            if (st in listOf("completed", "succeeded", "done")) return j!!
+            if (st in listOf("failed", "expired", "cancelled")) throw ApiError(j!!.optString("error").ifBlank { "تعذّر إكمال التوليد. ما انخصمت نقاط." })
+            onTick(when { j == null -> "عم ننتظر…"; j.has("progress") -> "${j.optInt("progress")}%"; j.has("stepLabel") -> j.optString("stepLabel"); else -> st.ifBlank { "بالطابور" } })
+            kotlinx.coroutines.delay(if (i < 10) 3000 else 6000)
+        }
+        throw ApiError("التوليد أخذ وقت أطول من المتوقع")
+    }
+
+    private fun fsValue(v: JSONObject): Any = when {
+        v.has("stringValue") -> v.getString("stringValue"); v.has("integerValue") -> v.getString("integerValue").toLong()
+        v.has("doubleValue") -> v.getDouble("doubleValue"); v.has("booleanValue") -> v.getBoolean("booleanValue")
+        v.has("timestampValue") -> v.getString("timestampValue")
+        v.has("mapValue") -> JSONObject().apply { v.getJSONObject("mapValue").optJSONObject("fields")?.let { f -> f.keys().forEach { put(it, fsValue(f.getJSONObject(it))) } } }
+        v.has("arrayValue") -> JSONArray().apply { v.getJSONObject("arrayValue").optJSONArray("values")?.let { a -> for (i in 0 until a.length()) put(fsValue(a.getJSONObject(i))) } }
+        else -> JSONObject.NULL
+    }
+}
+
+/** kinds: user, reply, clarify, proposal, progress, result, error */
+data class Msg(val role: String, val text: String, val kind: String = if (role == "user") "user" else "reply",
+               val quick: List<String> = emptyList(), val proposal: JSONObject? = null, val media: List<String> = emptyList(),
+               val steps: List<Step> = emptyList(), val id: Long = System.nanoTime()) {
+    fun memoryText(): String = when (kind) {
+        "proposal" -> "اقترحت خطة: " + (proposal?.optString("missionTitle") ?: "") + " — " + text
+        else -> text.take(4000)
+    }
+}
+data class Step(val title: String, val tools: List<String>, val status: String = "pending", val output: String = "")
+
+/** Pull http(s) media urls out of any server payload. */
+fun findMedia(any: Any?, out: MutableList<String> = mutableListOf()): List<String> {
+    when (any) {
+        is JSONObject -> any.keys().forEach { findMedia(any.get(it), out) }
+        is JSONArray -> for (i in 0 until any.length()) findMedia(any.get(i), out)
+        is String -> if ((any.startsWith("https://") || any.startsWith("/api/media")) && Regex("(?i)\\.(png|jpe?g|webp|gif|mp4|webm|pdf|zip|mp3|wav)(\\?|$)|/api/media|/api/artifacts|storage.googleapis|firebasestorage").containsMatchIn(any)) out.add(if (any.startsWith("/")) BuildConfig.API_BASE + any else any)
+    }
+    return out.distinct()
+}
+fun outputText(o: Any?): String = when (o) {
+    null, JSONObject.NULL -> ""; is String -> o
+    is JSONObject -> listOf("summary", "message", "text", "content", "markdown", "result", "output").firstNotNullOfOrNull { k -> o.opt(k)?.let { outputText(it) }?.takeIf { it.isNotBlank() } } ?: ""
+    else -> o.toString()
+}

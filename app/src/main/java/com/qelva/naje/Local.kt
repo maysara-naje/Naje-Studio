@@ -1,0 +1,31 @@
+package com.qelva.naje
+
+import android.content.Context
+import org.json.JSONArray
+import org.json.JSONObject
+
+/** Small on-device store: conversations + produced files (so History/Files work offline too). */
+object Local {
+    private fun p(c: Context) = c.getSharedPreferences("naje", Context.MODE_PRIVATE)
+    fun saveChat(c: Context, id: String, title: String, msgs: List<Msg>) {
+        val all = JSONObject(p(c).getString("chats", "{}")!!)
+        val arr = JSONArray(); msgs.filter { it.kind != "progress" }.forEach { arr.put(JSONObject().put("r", it.role).put("t", it.text).put("k", it.kind)
+            .put("m", JSONArray(it.media)).put("p", it.proposal ?: JSONObject.NULL)) }
+        all.put(id, JSONObject().put("title", title).put("at", System.currentTimeMillis()).put("msgs", arr))
+        p(c).edit().putString("chats", all.toString()).apply()
+        msgs.flatMap { it.media }.forEach { addFile(c, it, title) }
+    }
+    fun chats(c: Context): List<Triple<String, String, Long>> { val all = JSONObject(p(c).getString("chats", "{}")!!)
+        return all.keys().asSequence().map { k -> val o = all.getJSONObject(k); Triple(k, o.optString("title"), o.optLong("at")) }.sortedByDescending { it.third }.toList() }
+    fun load(c: Context, id: String): List<Msg> { val o = JSONObject(p(c).getString("chats", "{}")!!).optJSONObject(id) ?: return emptyList()
+        val a = o.getJSONArray("msgs"); return (0 until a.length()).map { a.getJSONObject(it) }.map { m ->
+            Msg(m.getString("r"), m.getString("t"), m.optString("k"), media = (0 until m.getJSONArray("m").length()).map { i -> m.getJSONArray("m").getString(i) },
+                proposal = m.optJSONObject("p")) } }
+    fun addFile(c: Context, url: String, from: String) { val a = JSONArray(p(c).getString("files", "[]")!!)
+        for (i in 0 until a.length()) if (a.getJSONObject(i).getString("u") == url) return
+        a.put(JSONObject().put("u", url).put("f", from).put("at", System.currentTimeMillis())); p(c).edit().putString("files", a.toString()).apply() }
+    fun files(c: Context): List<Triple<String, String, Long>> { val a = JSONArray(p(c).getString("files", "[]")!!)
+        return (0 until a.length()).map { a.getJSONObject(it) }.map { Triple(it.getString("u"), it.optString("f"), it.optLong("at")) }.sortedByDescending { it.third } }
+    fun theme(c: Context) = p(c).getString("theme", "system")!!
+    fun setTheme(c: Context, v: String) = p(c).edit().putString("theme", v).apply()
+}

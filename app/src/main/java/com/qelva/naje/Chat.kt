@@ -1,0 +1,387 @@
+package com.qelva.naje
+
+import android.app.DownloadManager
+import android.content.Context
+import android.content.Intent
+import android.net.Uri
+import android.os.Environment
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.expandVertically
+import androidx.compose.foundation.*
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.outlined.Send
+import androidx.compose.material.icons.outlined.*
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import coil.compose.AsyncImage
+import kotlinx.coroutines.launch
+import org.json.JSONObject
+
+val TIERS = listOf("تلقائي" to null, "سريع" to "lite", "متوازن" to "core", "أقوى" to "max")
+
+data class Attachment(val name: String, val mime: String, val bytes: ByteArray) {
+    val isText get() = mime.startsWith("text/") || mime.contains("json") || mime.contains("csv") || mime.contains("xml") || Regex("(?i)\\.(txt|md|csv|json|js|ts|tsx|py|kt|java|html|css|sql|yaml|yml)$").containsMatchIn(name)
+    val isImage get() = mime.startsWith("image/")
+    val isZip get() = mime.contains("zip") || name.endsWith(".zip", true)
+    fun b64() = android.util.Base64.encodeToString(bytes, android.util.Base64.NO_WRAP)
+    fun dataUrl() = "data:$mime;base64," + b64()
+}
+
+fun jobIds(any: Any?, out: MutableList<Pair<String, Boolean>> = mutableListOf()): List<Pair<String, Boolean>> {
+    when (any) {
+        is JSONObject -> { any.optJSONObject("surfaceWork")?.optString("jobId")?.takeIf { it.isNotBlank() }?.let { out.add(it to true) }
+            any.optString("jobId").takeIf { it.isNotBlank() && !any.has("op") }?.let { out.add(it to false) }
+            if (any.has("op") && any.optString("jobId").isNotBlank()) out.add(any.optString("jobId") to true)
+            any.keys().forEach { k -> if (k != "surfaceWork") jobIds(any.get(k), out) } }
+        is org.json.JSONArray -> for (i in 0 until any.length()) jobIds(any.get(i), out)
+    }
+    return out.distinctBy { it.first }
+}
+
+/** Shared chat surface: the main chat and every conversational studio use it, with their own context. */
+@Composable
+fun ChatScreen(preview: Boolean, draft: String = "", sample: List<Msg> = emptyList(), studio: Studio? = null, chatIdIn: String? = null, sampleAttach: List<String> = emptyList()) {
+    val ctx = LocalContext.current
+    var remoteId by remember { mutableStateOf(chatIdIn?.takeIf { !it.startsWith("android-") }) }
+    val localId = remember { chatIdIn ?: "android-" + System.currentTimeMillis().toString(36) }
+    val msgs = remember { mutableStateListOf<Msg>().apply { addAll(if (chatIdIn != null) Local.load(ctx, chatIdIn) else sample) } }
+    var loading by remember { mutableStateOf(remoteId != null && msgs.isEmpty()) }
+    var input by remember { mutableStateOf(draft) }
+    var mode by remember { mutableStateOf(studio?.modes?.firstOrNull() ?: "محادثة") }
+    var tier by remember { mutableStateOf(TIERS[0]) }
+    var busy by remember { mutableStateOf(false) }
+    val attachments = remember { mutableStateListOf<Attachment>() }
+    val attachNames = remember { mutableStateListOf<String>().apply { addAll(sampleAttach) } }
+    var workspaceId by remember { mutableStateOf<String?>(null) }
+    var attachErr by remember { mutableStateOf<String?>(null) }
+    val scope = rememberCoroutineScope(); val list = rememberLazyListState()
+    LaunchedEffect(msgs.size) { if (msgs.isNotEmpty()) list.animateScrollToItem(msgs.size - 1) }
+    LaunchedEffect(remoteId) { val rid = remoteId; if (!preview && rid != null && msgs.isEmpty()) {
+        runCatching { Backend.remoteMessages(rid) }.onSuccess { r -> msgs.addAll(r.map { m -> Msg(if (m.optString("role") == "user") "user" else "assistant", m.optString("content"),
+            media = findMedia(m)) }) }.onFailure { attachErr = "ما قدرنا نحمّل المحادثة: ${it.message}" }
+        loading = false } }
+    val chatType = studio?.id ?: "chat"
+    fun persist() { if (!preview && msgs.isNotEmpty()) Local.saveChat(ctx, remoteId ?: localId, (studio?.name?.let { "$it · " } ?: "") + msgs.first().text.take(48), msgs) }
+    suspend fun remote(role: String, text: String) { if (preview || text.isBlank()) return
+        runCatching { val id = remoteId ?: Backend.newChat(chatType, (studio?.name?.let { "$it: " } ?: "") + text.take(40)).also { remoteId = it }
+            Backend.saveMessage(id, role, text); Backend.touchChat(id, null) } }
+
+    val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris ->
+        uris.forEach { u -> runCatching {
+            val cr = ctx.contentResolver; val mime = cr.getType(u) ?: "application/octet-stream"
+            val name = cr.query(u, null, null, null, null)?.use { c -> val i = c.getColumnIndex(android.provider.OpenableColumns.DISPLAY_NAME); if (c.moveToFirst() && i >= 0) c.getString(i) else null } ?: "file"
+            val bytes = cr.openInputStream(u)!!.use { it.readBytes() }
+            if (bytes.size > 25 * 1024 * 1024) throw Exception("الملف أكبر من 25MB")
+            val a = Attachment(name, mime, bytes)
+            attachments.add(a); attachNames.add(name)
+            if (studio?.id == "dev" && a.isZip) scope.launch { attachErr = null
+                runCatching { Backend.devUnpack(a.b64(), a.name) }.onSuccess { workspaceId = it.optString("workspaceId"); attachments.remove(a)
+                    msgs.add(Msg("assistant", "فكّيت المشروع ${a.name}: ${it.optInt("fileCount")} ملف. اسألني عنه أو اطلب تعديل.")) }
+                    .onFailure { attachErr = "ما قدرنا نفك الملف: ${it.message}"; attachments.remove(a); attachNames.remove(name) } }
+            if (studio?.id == "source") scope.launch { attachErr = null
+                runCatching { if (a.isText) Backend.sourceAdd(workspaceId, "text", a.name, a.bytes.decodeToString().take(200_000), null, null, null)
+                    else Backend.sourceAdd(workspaceId, if (a.isImage) "image" else "file", a.name, null, a.b64(), a.name, a.mime) }
+                    .onSuccess { workspaceId = it.optString("workspaceId").ifBlank { workspaceId }; attachments.remove(a) }
+                    .onFailure { attachErr = "ما قدرنا نضيف المصدر: ${it.message}"; attachments.remove(a); attachNames.remove(name) } }
+        }.onFailure { attachErr = it.message } }
+    }
+
+    fun send(text: String) {
+        val t = text.trim(); if (t.isEmpty() || busy) return
+        msgs.add(Msg("user", t + if (attachNames.isNotEmpty() && studio?.id != "source") "\nمرفق: " + attachNames.joinToString("، ") else "")); input = ""; busy = true
+        val pending = attachments.toList(); attachments.clear(); val names = attachNames.toList(); if (studio?.id != "source") attachNames.clear()
+        scope.launch {
+            if (preview) { busy = false; return@launch }
+            remote("user", t)
+            val history = org.json.JSONArray().apply { msgs.dropLast(1).filter { it.role == "user" || it.kind == "reply" || it.kind == "result" }.takeLast(10).forEach { put(JSONObject().put("role", if (it.role == "user") "user" else "assistant").put("content", it.text.take(4000))) } }
+            val ws = workspaceId
+            if ((studio?.id == "dev" && ws != null) || studio?.id == "source") {
+                // Streaming studios (same endpoints/SSE as web Naje Developer / Naje Source)
+                val live = Msg("assistant", ""); msgs.add(live); var cur = live; val acc = StringBuilder(); val media = mutableListOf<String>()
+                fun upd() { val i = msgs.indexOfFirst { it.id == cur.id }; cur = cur.copy(text = acc.toString(), media = media.distinct()); if (i >= 0) msgs[i] = cur }
+                val imgs = org.json.JSONArray().apply { pending.filter { it.isImage }.forEach { put(it.dataUrl()) } }
+                val body = JSONObject().put("prompt", t).put("history", history).put("images", imgs).put("workspaceId", ws ?: "")
+                    .put("modelTier", tier.second ?: "core")
+                if (studio.id == "dev") body.put("intent", when (mode) { "مراجعة" -> "audit"; "تنفيذ" -> "brief"; else -> "chat" })
+                else body.put("allowWeb", mode == "بحث")
+                runCatching { Backend.sse(if (studio.id == "dev") "/api/developer/chat" else "/api/source/chat", body) { ev ->
+                    ev.optString("text").takeIf { it.isNotEmpty() }?.let { acc.append(it) }
+                    ev.optJSONObject("surfaceWork")?.let { w -> acc.append("\n" + (w.optString("error").ifBlank { "طُلب ${w.optString("op")}. الحالة ${w.optString("status")}." }) + "\n")
+                        w.optString("jobId").takeIf { it.isNotBlank() }?.let { jid -> scope.launch { runCatching { Backend.pollJob(jid, true) {} }.onSuccess { media += findMedia(it); upd() } } } }
+                    ev.optJSONObject("mediaAccess")?.let { m -> m.optString("error").takeIf { m.optBoolean("blocked") && it.isNotBlank() }?.let { acc.append("\n$it\n") } }
+                    media += findMedia(ev); upd() } }
+                    .onFailure { if (acc.isEmpty()) { val i = msgs.indexOfFirst { it.id == cur.id }; if (i >= 0) msgs[i] = cur.copy(text = it.message ?: "صار خطأ", kind = "error") } }
+                if (acc.isEmpty() && cur.kind != "error") { acc.append("ما وصل رد."); upd() }
+                remote("assistant", acc.toString()); busy = false; persist(); return@launch
+            }
+            val sources = org.json.JSONArray().apply { pending.forEach { a -> put(JSONObject().put("title", a.name).put("type", if (a.isImage) "image" else "file")
+                .put("snippet", if (a.isText) a.bytes.decodeToString().take(12_000) else "ملف مرفق: ${a.name} (${a.mime}, ${a.bytes.size / 1024}KB)")) } }
+            val c = Backend.ctx(studio?.id, mode, JSONObject().put("chatId", remoteId ?: localId).put("studioBrief", studio?.brief ?: "")
+                .put("intent", when (mode) { "خطة" -> "plan_first"; "تنفيذ" -> "execute"; else -> "converse" }).put("sources", sources).put("sourceCount", sources.length()))
+            runCatching { Backend.chatTurn(msgs, tier.second, c) }.onSuccess { j ->
+                val r = j.optJSONObject("result") ?: JSONObject()
+                val media = (findMedia(j.opt("media")) + findMedia(j.opt("surfaceWork"))).toMutableList()
+                when (r.optString("type")) {
+                    "clarification" -> { val q = r.optJSONArray("suggestedQuickReplies")
+                        msgs.add(Msg("assistant", r.optString("question"), "clarify", quick = (0 until (q?.length() ?: 0)).map { q!!.getString(it) })) }
+                    "proposal" -> { val p = r.getJSONObject("proposal"); msgs.add(Msg("assistant", p.optString("planSummary"), "proposal", proposal = p)) }
+                    else -> { val m = Msg("assistant", r.optString("message").ifBlank { outputText(r) }.ifBlank { "تم." }, media = media); msgs.add(m)
+                        val jobs = jobIds(j.opt("surfaceWork")).ifEmpty { jobIds(j.opt("media")) }
+                        jobs.forEach { (jid, surf) -> scope.launch { var cur = m
+                            runCatching { Backend.pollJob(jid, surf) { tick -> val i = msgs.indexOfFirst { it.id == cur.id }; cur = cur.copy(steps = listOf(Step("التوليد", emptyList(), "running", tick))); if (i >= 0) msgs[i] = cur } }
+                                .onSuccess { res -> val i = msgs.indexOfFirst { it.id == cur.id }; cur = cur.copy(steps = listOf(Step("التوليد", emptyList(), "done")), media = (cur.media + findMedia(res)).distinct()); if (i >= 0) msgs[i] = cur; persist() }
+                                .onFailure { e -> val i = msgs.indexOfFirst { it.id == cur.id }; cur = cur.copy(steps = listOf(Step("التوليد", emptyList(), "failed", e.message ?: ""))); if (i >= 0) msgs[i] = cur } } }
+                    }
+                }
+                remote("assistant", msgs.last().memoryText())
+            }.onFailure { msgs.add(Msg("assistant", it.message ?: "صار خطأ", "error")) }
+            busy = false; persist()
+        }
+    }
+
+    fun runPlan(m: Msg) {
+        val p = m.proposal ?: return; val idx = msgs.indexOf(m)
+        val stepsJ = p.optJSONArray("steps") ?: org.json.JSONArray()
+        // Same mission model as web NajeAgent: autonoma_missions doc, statuses waiting_approval → executing → completed|failed.
+        val wsteps = org.json.JSONArray(); val steps = mutableListOf<Step>()
+        for (i in 0 until stepsJ.length()) { val s = stepsJ.getJSONObject(i); val tl = s.optJSONArray("tools") ?: s.optJSONArray("toolCalls") ?: org.json.JSONArray()
+            val tcs = org.json.JSONArray(); for (k in 0 until tl.length()) { val t = tl.getJSONObject(k)
+                tcs.put(JSONObject().put("id", t.optString("id").ifBlank { "tool_${i + 1}_${k + 1}" }).put("name", t.optString("name").ifBlank { t.optString("tool").ifBlank { "creative_writer" } })
+                    .put("title", t.optString("title").ifBlank { t.optString("name", "أداة") }).put("status", "pending").put("input", t.optJSONObject("inputParams") ?: t.optJSONObject("input") ?: JSONObject())) }
+            wsteps.put(JSONObject().put("id", "step_${i + 1}").put("title", s.optString("title").ifBlank { "المرحلة ${i + 1}" }).put("description", s.optString("description")).put("status", "pending").put("toolCalls", tcs))
+            steps.add(Step(s.optString("title"), (0 until tcs.length()).map { tcs.getJSONObject(it).optString("title") })) }
+        val run = Msg("assistant", "عم بنفّذ: " + p.optString("missionTitle"), "progress", steps = steps.toList()); msgs.add(run)
+        var cur = run
+        fun upd(newSteps: List<Step>, text: String = cur.text, kind: String = cur.kind, media: List<String> = cur.media) {
+            val i = msgs.indexOfFirst { it.id == cur.id }; cur = cur.copy(steps = newSteps, text = text, kind = kind, media = media); if (i >= 0) msgs[i] = cur }
+        busy = true
+        scope.launch {
+            if (preview) { busy = false; return@launch }
+            val userPrompt = msgs.take(idx + 1).filter { it.role == "user" }.joinToString(" | ") { it.text }.ifBlank { p.optString("missionTitle") }
+            val bc = p.optJSONObject("brandContext")
+            var brand = JSONObject().put("brandName", bc?.optString("brandName") ?: "").put("industry", bc?.optString("industry") ?: "").put("tone", bc?.optString("tone") ?: "")
+                .put("colors", bc?.optJSONArray("colors") ?: org.json.JSONArray())
+            val now = System.currentTimeMillis()
+            val missionId = runCatching { Backend.fsCreate("autonoma_missions", JSONObject().put("ownerId", Backend.uid).put("title", p.optString("missionTitle", "مهمة وكيل ناجي"))
+                .put("userPrompt", userPrompt).put("status", "waiting_approval").put("estimatedPoints", p.optDouble("totalEstimatedPoints", 0.0)).put("consumedPoints", 0)
+                .put("planSummary", p.optString("planSummary")).put("steps", wsteps).put("artifacts", org.json.JSONArray()).put("auditHistory", org.json.JSONArray()).put("brandContext", brand)
+                .put("decisions", org.json.JSONArray().put(JSONObject().put("at", now).put("choice", "accept_plan").put("reason", p.optString("planSummary").take(280))))
+                .put("checkpoint", JSONObject().put("index", 0).put("title", "accepted").put("at", now)).put("createdAt", now).put("updatedAt", now).put("platform", "android")) }
+                .getOrElse { e -> upd(steps, "ما قدرنا ننشئ المهمة: ${e.message}", "error"); busy = false; persist(); return@launch }
+            remoteId?.let { rid -> runCatching { Backend.fsPatch("chats", rid, JSONObject().put("missionId", missionId).put("updatedAt", now)) } }
+            suspend fun write(o: JSONObject) { runCatching { Backend.fsPatch("autonoma_missions", missionId, o.put("updatedAt", System.currentTimeMillis())) } }
+            write(JSONObject().put("status", "executing"))
+            var consumed = 0.0; val allMedia = mutableListOf<String>(); val audit = org.json.JSONArray()
+            for (i in steps.indices) {
+                steps[i] = steps[i].copy(status = "running"); upd(steps.toList()); wsteps.getJSONObject(i).put("status", "running"); write(JSONObject().put("steps", wsteps))
+                val tcs = wsteps.getJSONObject(i).getJSONArray("toolCalls"); var ok = true; val outStep = StringBuilder()
+                for (k in 0 until tcs.length()) {
+                    val tc = tcs.getJSONObject(k); val key = "$missionId:step_${i + 1}:${tc.optString("id")}:1"
+                    val mctx = JSONObject().put("missionId", missionId).put("ownerId", Backend.uid).put("brandContext", brand).put("userPrompt", userPrompt).put("auditHistory", audit)
+                    fun body(k2: String, note: String?) = JSONObject().put("toolName", tc.optString("name")).put("inputParams", JSONObject(tc.optJSONObject("input")?.toString() ?: "{}").put("brandContext", brand).apply { note?.let { put("repairNote", it) } })
+                        .put("brandContext", brand).put("missionContext", mctx).put("stepTitle", tc.optString("title")).put("idempotencyKey", k2)
+                    suspend fun exec(k2: String, note: String?): JSONObject = if (tc.optString("name") == "fullstack_engineer") {
+                        var done: JSONObject? = null
+                        Backend.executeToolStream(body(k2, note)) { ev -> when (ev.optString("type")) {
+                            "progress" -> { steps[i] = steps[i].copy(output = ev.optString("statusMessage")); upd(steps.toList()) }
+                            "complete" -> done = ev
+                            "error" -> throw ApiError(ev.optString("error", "تعذّر التنفيذ")) } }
+                        done ?: throw ApiError("انقطع البث قبل ما تخلص الأداة")
+                    } else Backend.call("/api/agent/execute-tool", body(k2, note))
+                    val res = runCatching {
+                        var r = exec(key, null)
+                        val a = r.optJSONObject("audit")
+                        if (a != null && !a.optBoolean("passed", true)) { audit.put(JSONObject().put("stepTitle", tc.optString("title")).put("feedback", a.optString("feedback")).put("passed", false).put("timestamp", System.currentTimeMillis()))
+                            steps[i] = steps[i].copy(output = "عم نصلّح النتيجة حسب المراجعة…"); upd(steps.toList())
+                            r = exec(key.removeSuffix(":1") + ":2", a.optString("feedback"))
+                            r.optJSONObject("audit")?.takeIf { !it.optBoolean("passed", true) }?.let { throw ApiError("المراجعة ما قبلت النتيجة: " + it.optString("feedback").take(200)) } }
+                        r }
+                    res.onSuccess { r -> consumed += if (r.optBoolean("duplicate")) 0.0 else r.optDouble("pointsDeducted", 0.0)
+                        val out = r.opt("output"); allMedia += findMedia(r); outStep.append(outputText(out).take(1500)).append('\n')
+                        if (tc.optString("name") == "brand_identity" && out is JSONObject && out.has("palette")) brand = JSONObject(brand.toString()).apply { out.keys().forEach { put(it, out.get(it)) } }
+                        tc.put("status", "completed").put("output", outputText(out).take(2000))
+                        jobIds(r).forEach { (jid, surf) -> steps[i] = steps[i].copy(output = "عم يتولّد…"); upd(steps.toList())
+                            runCatching { Backend.pollJob(jid, surf) { tick -> steps[i] = steps[i].copy(output = "التوليد: $tick"); upd(steps.toList()) } }
+                                .onSuccess { allMedia += findMedia(it) }.onFailure { e -> outStep.append(e.message).append('\n') } }
+                    }.onFailure { e -> ok = false; outStep.append(e.message); tc.put("status", "failed") }
+                    if (!ok) break
+                }
+                steps[i] = steps[i].copy(status = if (ok) "done" else "failed", output = outStep.toString().trim())
+                wsteps.getJSONObject(i).put("status", if (ok) "completed" else "failed"); write(JSONObject().put("steps", wsteps).put("consumedPoints", consumed).put("auditHistory", audit))
+                upd(steps.toList(), media = allMedia.distinct())
+                if (!ok) { write(JSONObject().put("status", "failed")); upd(steps.toList(), "توقّفت المهمة عند: ${steps[i].title}. انخصم بس اللي اتنفّذ (${consumed.toInt()} نقطة).", "error"); remote("assistant", cur.text); busy = false; persist(); return@launch }
+            }
+            write(JSONObject().put("status", "completed").put("consumedPoints", consumed).put("artifacts", org.json.JSONArray(allMedia.distinct())).put("checkpoint", JSONObject().put("index", steps.size).put("title", "delivery").put("at", System.currentTimeMillis())))
+            upd(steps.toList(), "خلصت المهمة: " + p.optString("missionTitle") + " · انخصم ${if (consumed % 1.0 == 0.0) consumed.toInt() else consumed} نقطة", "result", allMedia.distinct())
+            remote("assistant", cur.text + "\n" + allMedia.joinToString("\n")); busy = false; persist()
+        }
+    }
+
+    Column(Modifier.fillMaxSize()) {
+        when {
+            loading -> Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) { CircularProgressIndicator(Modifier.size(28.dp), strokeWidth = 2.5.dp) }
+            msgs.isEmpty() -> EmptyChat(studio, Modifier.weight(1f)) { input = it }
+            else -> LazyColumn(Modifier.weight(1f).fillMaxWidth(), state = list, contentPadding = PaddingValues(16.dp, 20.dp), verticalArrangement = Arrangement.spacedBy(18.dp)) {
+                items(msgs, key = { it.id }) { m -> MessageView(m, busy, onQuick = ::send, onApprove = { runPlan(m) }) }
+                if (busy && msgs.lastOrNull()?.kind != "progress" && msgs.lastOrNull()?.let { it.role == "assistant" && it.text.isNotEmpty() && it.kind == "reply" && it.steps.isEmpty() } != true) item { Thinking() }
+            }
+        }
+        if (attachNames.isNotEmpty() || attachErr != null || workspaceId != null) Row(Modifier.fillMaxWidth().background(Bar).horizontalScroll(rememberScrollState()).padding(horizontal = 12.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+            if (workspaceId != null) AssistChip({}, { Text(if (studio?.id == "dev") "المشروع جاهز" else "المصادر: ${attachNames.size}") }, leadingIcon = { Icon(Icons.Outlined.CheckCircle, null, Modifier.size(16.dp)) }, modifier = Modifier.padding(end = 6.dp))
+            if (studio?.id != "source") attachNames.forEach { n -> InputChip(true, { val i = attachNames.indexOf(n); attachNames.remove(n); attachments.removeAll { it.name == n } }, { Text(n.take(28)) },
+                trailingIcon = { Icon(Icons.Outlined.Close, "إزالة", Modifier.size(16.dp)) }, modifier = Modifier.padding(end = 6.dp)) }
+            attachErr?.let { Text(it, color = MaterialTheme.colorScheme.error, fontSize = 12.sp) }
+        }
+        Composer(input, { input = it }, busy, studio, mode, { mode = it }, tier, { tier = it }, onAttach = { picker.launch(arrayOf(if (studio?.id == "dev") "*/*" else "*/*")) }) { send(input) }
+    }
+}
+
+@Composable
+fun EmptyChat(studio: Studio?, modifier: Modifier, pick: (String) -> Unit) {
+    Column(modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(24.dp), verticalArrangement = Arrangement.Center) {
+        Text(studio?.name ?: "شو بدك نشتغل اليوم؟", style = MaterialTheme.typography.headlineSmall, color = Ink)
+        Text(studio?.desc ?: "اكتب طلبك بكلماتك. ناجي بيفهم، بيسأل إذا احتاج، وبيعطيك السعر قبل ما يبدأ أي شغل مدفوع.",
+            style = MaterialTheme.typography.bodyMedium, color = Muted, modifier = Modifier.padding(top = 8.dp))
+        Spacer(Modifier.height(24.dp))
+        (studio?.starters ?: listOf("حوّل ملف Excel لتقرير PDF مع رسوم بيانية", "اكتبلي خطة تسويق لمطعم صغير", "صمّم شعار وهوية لمتجر قهوة")).forEach {
+            Surface(onClick = { pick(it) }, shape = RoundedCornerShape(12.dp), border = BorderStroke(1.dp, Line), color = MaterialTheme.colorScheme.surface,
+                modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp).heightIn(min = 52.dp)) {
+                Box(Modifier.padding(16.dp, 14.dp), contentAlignment = Alignment.CenterStart) { Text(it, color = Ink, style = MaterialTheme.typography.bodyMedium) } }
+        }
+    }
+}
+
+@Composable
+fun Composer(input: String, onInput: (String) -> Unit, busy: Boolean, studio: Studio?, mode: String, onMode: (String) -> Unit,
+             tier: Pair<String, String?>, onTier: (Pair<String, String?>) -> Unit, onAttach: () -> Unit = {}, onSend: () -> Unit) {
+    var tierMenu by remember { mutableStateOf(false) }
+    val modes = studio?.modes ?: listOf("محادثة", "خطة", "تنفيذ")
+    Surface(color = Bar, tonalElevation = 0.dp) { Column {
+        HorizontalDivider(color = Line)
+        Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 12.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+            modes.forEach { m -> FilterChip(m == mode, { onMode(m) }, { Text(m) }, Modifier.padding(end = 6.dp)) }
+            Spacer(Modifier.width(6.dp))
+            Box { AssistChip({ tierMenu = true }, { Text("النموذج: ${tier.first}") }, trailingIcon = { Icon(Icons.Outlined.ExpandMore, null, Modifier.size(18.dp)) })
+                DropdownMenu(tierMenu, { tierMenu = false }) { TIERS.forEach { t -> DropdownMenuItem({ Text(t.first) }, { onTier(t); tierMenu = false }) } } }
+        }
+        Row(Modifier.fillMaxWidth().padding(start = 4.dp, end = 8.dp, bottom = 10.dp), verticalAlignment = Alignment.Bottom) {
+            IconButton(onAttach, Modifier.size(52.dp)) { Icon(Icons.Outlined.AttachFile, if (studio?.id == "dev") "إرفاق مشروع ZIP" else "إرفاق ملف", tint = Muted) }
+            OutlinedTextField(input, onInput, Modifier.weight(1f), placeholder = { Text(studio?.inputLabel ?: "اكتب رسالتك…") }, maxLines = 6, shape = RoundedCornerShape(16.dp))
+            Spacer(Modifier.width(6.dp))
+            FilledIconButton(onSend, Modifier.size(52.dp), enabled = input.isNotBlank() && !busy) {
+                Icon(Icons.AutoMirrored.Outlined.Send, "إرسال") }
+        }
+    } }
+}
+
+@Composable fun Thinking() = Row(verticalAlignment = Alignment.CenterVertically) {
+    CircularProgressIndicator(Modifier.size(16.dp), strokeWidth = 2.dp, color = Muted); Spacer(Modifier.width(10.dp))
+    Text("ناجي عم يفكّر…", color = Muted, style = MaterialTheme.typography.bodyMedium) }
+
+@Composable
+fun MessageView(m: Msg, busy: Boolean, onQuick: (String) -> Unit, onApprove: () -> Unit) {
+    if (m.role == "user") {
+        Row(Modifier.fillMaxWidth()) { Spacer(Modifier.weight(1f, fill = false).widthIn(min = 48.dp))
+            Text(m.text, Modifier.clip(RoundedCornerShape(18.dp, 18.dp, 4.dp, 18.dp)).background(Raised).padding(14.dp, 10.dp), color = Ink, style = MaterialTheme.typography.bodyLarge.copy(textDirection = androidx.compose.ui.text.style.TextDirection.Content)) }
+        return
+    }
+    Column(Modifier.fillMaxWidth().semantics { contentDescription = "رد ناجي" }) {
+        if (m.kind == "error") Row(verticalAlignment = Alignment.CenterVertically) { Icon(Icons.Outlined.ErrorOutline, null, tint = MaterialTheme.colorScheme.error, modifier = Modifier.size(18.dp)); Spacer(Modifier.width(8.dp))
+            Text(m.text, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodyMedium) }
+        else RichText(m.text)
+        if (m.quick.isNotEmpty()) Row(Modifier.padding(top = 10.dp).horizontalScroll(rememberScrollState())) {
+            m.quick.forEach { q -> SuggestionChip({ onQuick(q) }, { Text(q) }, Modifier.padding(end = 8.dp)) } }
+        m.proposal?.takeIf { m.kind == "proposal" }?.let { ProposalCard(it, busy, onApprove) }
+        if (m.steps.isNotEmpty()) StepList(m.steps)
+        m.media.forEach { MediaItem(it) }
+    }
+}
+
+@Composable
+fun ProposalCard(p: JSONObject, busy: Boolean, onApprove: () -> Unit) {
+    var state by remember { mutableStateOf("open") }
+    val steps = p.optJSONArray("steps"); val pts = p.optDouble("totalEstimatedPoints", 0.0)
+    Column(Modifier.padding(top = 12.dp).fillMaxWidth().border(1.dp, Line, RoundedCornerShape(14.dp)).padding(16.dp)) {
+        Text(p.optString("missionTitle"), style = MaterialTheme.typography.titleMedium, color = Ink)
+        for (i in 0 until (steps?.length() ?: 0)) { val s = steps!!.getJSONObject(i)
+            Row(Modifier.padding(top = 10.dp)) { Text("${i + 1}", color = Muted, modifier = Modifier.width(22.dp), style = MaterialTheme.typography.bodyMedium)
+                Column { Text(s.optString("title"), color = Ink, style = MaterialTheme.typography.bodyMedium)
+                    s.optString("description").takeIf { it.isNotBlank() }?.let { Text(it, color = Muted, fontSize = 13.sp, lineHeight = 19.sp) } } } }
+        HorizontalDivider(color = Line, modifier = Modifier.padding(vertical = 14.dp))
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) { Text("السعر قبل البدء", color = Muted, fontSize = 12.sp)
+                Text("${if (pts % 1.0 == 0.0) pts.toInt().toString() else "%.1f".format(pts)} نقطة", style = MaterialTheme.typography.titleMedium, color = Ink) }
+            when (state) {
+                "open" -> { TextButton({ state = "declined" }, Modifier.heightIn(min = 48.dp)) { Text("مش هلأ") }
+                    Button({ state = "approved"; onApprove() }, Modifier.heightIn(min = 48.dp), enabled = !busy, shape = RoundedCornerShape(10.dp)) { Text("موافق، ابدأ") } }
+                "approved" -> Text("تمت الموافقة", color = Accent, style = MaterialTheme.typography.bodyMedium)
+                else -> Text("ألغيت", color = Muted, style = MaterialTheme.typography.bodyMedium)
+            }
+        }
+        Text("ما بينخصم شي قبل موافقتك، وبينخصم بس اللي استُخدم فعلًا.", color = Muted, fontSize = 12.sp, modifier = Modifier.padding(top = 8.dp))
+    }
+}
+
+@Composable
+fun StepList(steps: List<Step>) = Column(Modifier.padding(top = 12.dp).fillMaxWidth().border(1.dp, Line, RoundedCornerShape(14.dp)).padding(14.dp)) {
+    Text("خطوات التنفيذ", color = Muted, fontSize = 12.sp)
+    steps.forEach { s -> var open by remember { mutableStateOf(false) }
+        Row(Modifier.fillMaxWidth().clickable(enabled = s.output.isNotBlank()) { open = !open }.heightIn(min = 44.dp).padding(vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+            Box(Modifier.size(22.dp), contentAlignment = Alignment.Center) { when (s.status) {
+                "running" -> CircularProgressIndicator(Modifier.size(16.dp), strokeWidth = 2.dp)
+                "done" -> Icon(Icons.Outlined.CheckCircle, "تم", tint = Accent, modifier = Modifier.size(20.dp))
+                "failed" -> Icon(Icons.Outlined.ErrorOutline, "فشل", tint = MaterialTheme.colorScheme.error, modifier = Modifier.size(20.dp))
+                else -> Box(Modifier.size(10.dp).border(1.5.dp, Muted, CircleShape)) } }
+            Spacer(Modifier.width(12.dp))
+            Column(Modifier.weight(1f)) { Text(s.title, color = if (s.status == "pending") Muted else Ink, style = MaterialTheme.typography.bodyMedium)
+                if (s.tools.isNotEmpty()) Text(s.tools.joinToString(" · "), color = Muted, fontSize = 12.sp) }
+        }
+        AnimatedVisibility(open, enter = fadeIn() + expandVertically()) { Text(s.output.take(1200), color = Muted, fontSize = 13.sp, lineHeight = 20.sp, modifier = Modifier.padding(start = 34.dp, bottom = 6.dp)) }
+    }
+}
+
+fun download(ctx: Context, url: String) {
+    val name = url.substringAfterLast('/').substringBefore('?').ifBlank { "naje-file" }.take(80)
+    val r = DownloadManager.Request(Uri.parse(url)).setTitle(name).setNotificationVisibility(DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED)
+        .setDestinationInExternalPublicDir(Environment.DIRECTORY_DOWNLOADS, "Naje/$name")
+    (ctx.getSystemService(Context.DOWNLOAD_SERVICE) as DownloadManager).enqueue(r)
+    android.widget.Toast.makeText(ctx, "عم بنزّل $name", android.widget.Toast.LENGTH_SHORT).show()
+}
+fun isImage(u: String) = Regex("(?i)\\.(png|jpe?g|webp|gif)(\\?|$)").containsMatchIn(u) || u.contains("/api/media")
+
+@Composable
+fun MediaItem(url: String) {
+    val ctx = LocalContext.current
+    Column(Modifier.padding(top = 12.dp).fillMaxWidth().clip(RoundedCornerShape(14.dp)).border(1.dp, Line, RoundedCornerShape(14.dp))) {
+        if (isImage(url)) AsyncImage(url, "معاينة", Modifier.fillMaxWidth().heightIn(max = 360.dp).background(Raised), contentScale = ContentScale.Fit)
+        Row(Modifier.fillMaxWidth().padding(start = 14.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+            Icon(fileIcon(url), null, tint = Muted, modifier = Modifier.size(20.dp)); Spacer(Modifier.width(10.dp))
+            Text(url.substringAfterLast('/').substringBefore('?').take(40), Modifier.weight(1f), color = Ink, fontSize = 13.sp, maxLines = 1)
+            IconButton({ ctx.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url))) }) { Icon(Icons.Outlined.OpenInNew, "فتح") }
+            IconButton({ download(ctx, url) }) { Icon(Icons.Outlined.Download, "تنزيل") }
+        }
+    }
+}
+fun fileIcon(u: String) = when {
+    isImage(u) -> Icons.Outlined.Image; u.contains(".pdf") -> Icons.Outlined.PictureAsPdf
+    Regex("(?i)\\.(mp4|webm)|video").containsMatchIn(u) -> Icons.Outlined.Movie; Regex("(?i)\\.(mp3|wav)").containsMatchIn(u) -> Icons.Outlined.Audiotrack
+    else -> Icons.Outlined.InsertDriveFile }

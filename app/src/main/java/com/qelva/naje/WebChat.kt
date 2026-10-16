@@ -194,14 +194,16 @@ fun WebChatScreen(preview: Boolean, type: String, draft: String = "", sample: Li
             msgs.isEmpty() -> WebEmpty(type, Modifier.weight(1f), onType) { input = it }
             else -> LazyColumn(Modifier.weight(1f).fillMaxWidth(), state = list, contentPadding = PaddingValues(horizontal = 20.dp, vertical = 24.dp), verticalArrangement = Arrangement.spacedBy(24.dp)) {
                 items(msgs, key = { it.id }) { m -> val last = m.role == "assistant" && m.id == msgs.lastOrNull()?.id
-                    MessageView(m, busy, onQuick = { send(it) }, onApprove = {}, fav = m.remoteId?.let { it in favs }, onFav = { toggleFav(m) }, voted = m.remoteId?.let { votes[it] }, onVote = { sig -> fb = m to sig }, onOpenVideo = { onNewChat("video", it) },
+                    AppearIn(m.id) { MessageView(m, busy, onQuick = { send(it) }, onApprove = {}, fav = m.remoteId?.let { it in favs }, onFav = { toggleFav(m) }, voted = m.remoteId?.let { votes[it] }, onVote = { sig -> fb = m to sig }, onOpenVideo = { onNewChat("video", it) },
                         onRegenerate = if (last && !busy) ({ val u = msgs.lastOrNull { it.role == "user" }; msgs.remove(m); u?.let { send(it.text, resend = true) } }) else null,
                         onVersions = if (m.role == "assistant" && (type == "ui" || (type == "image" && m.media.isNotEmpty()))) ({ versions = true }) else null,
-                        onEdit = if (m.role == "user" && !busy) ({ val i = msgs.indexOf(m); input = m.text; while (msgs.size > i) msgs.removeAt(msgs.size - 1) }) else null) }
+                        onEdit = if (m.role == "user" && !busy) ({ val i = msgs.indexOf(m); input = m.text; while (msgs.size > i) msgs.removeAt(msgs.size - 1) }) else null) } }
                 if (!busy && msgs.size >= 2) item { TextButton({ exportChatPdf(ctx, msgs.toList(), CHAT_TYPES.first { it.id == type }.label) }) { Icon(Icons.Outlined.PictureAsPdf, null, Modifier.size(16.dp)); Spacer(Modifier.width(6.dp)); Text(tr(R.string.s_8de2a758)) } }
                 if (busy) item { val lbl = activity ?: tr(R.string.s_aef8ad6f)
+                    val streaming = msgs.lastOrNull()?.let { it.role == "assistant" && it.text.isNotBlank() && it.media.isEmpty() } == true
+                    if (streaming) InkCaret() else {
                     when (type) { "image" -> InkPlaceholder("image", st.aspect.split(":").let { (it.getOrNull(0)?.toFloatOrNull() ?: 1f) / (it.getOrNull(1)?.toFloatOrNull() ?: 1f) }, null); "video" -> InkPlaceholder("video", 16f / 9f, null); "voice" -> InkPlaceholder("voice", 1f, null) }
-                    Box(Modifier.padding(top = if (type in listOf("image", "video", "voice")) 10.dp else 0.dp)) { NajeThinking(label = lbl) } }
+                    Box(Modifier.padding(top = if (type in listOf("image", "video", "voice")) 10.dp else 0.dp)) { NajeThinking(label = lbl) } } }
             }
         }
         WebComposer(input, { input = it }, busy, { job?.cancel(); busy = false; activity = null; haptic.performHapticFeedback(HapticFeedbackType.LongPress) }, type, files.map { it.optString("name") }, onAttach = { attachMenu = true }, onMic = { listen() }, style = if (type == "image" || type == "video") (tmpl?.name ?: tr(R.string.s_e676bb79)) else null, onStyle = { showTmpl = true }, onRemove = { files.removeAt(it) }, onSettings = { showSettings = true }, grounding = st.grounding,
@@ -226,10 +228,11 @@ fun WebChatScreen(preview: Boolean, type: String, draft: String = "", sample: Li
 fun WebEmpty(type: String, modifier: Modifier, onType: (String) -> Unit, pick: (String) -> Unit) =
     Column(modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 24.dp, vertical = 32.dp)) {
         Text(tr(R.string.s_a1c067e9), style = MaterialTheme.typography.headlineSmall, color = Ink)
+        InkAccent(Modifier.padding(top = 6.dp).size(64.dp, 10.dp))
         Text(CHAT_TYPES.first { it.id == type }.hint, style = MaterialTheme.typography.bodyMedium, color = Muted, modifier = Modifier.padding(top = 8.dp))
         Spacer(Modifier.height(24.dp))
         (if (type == "text") TEXT_STARTERS else TYPE_STARTERS[type].orEmpty()).forEach { s ->
-            Surface(onClick = { pick(s.prompt) }, shape = RoundedCornerShape(16.dp), color = Raised, modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp)) {
+            Surface(onClick = { pick(s.prompt) }, shape = RoundedCornerShape(16.dp), color = Raised, modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp).pressScale()) {
                 Column(Modifier.padding(16.dp)) { Text(s.title, color = Ink, style = MaterialTheme.typography.bodyLarge); Text(s.desc, color = Muted, fontSize = 13.sp, lineHeight = 20.sp) } } }
     }
 
@@ -251,12 +254,13 @@ fun WebComposer(input: String, onInput: (String) -> Unit, busy: Boolean, onStop:
                 Row(Modifier.weight(1f).horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
                     style?.let { Row(Modifier.clip(RoundedCornerShape(14.dp)).background(Raised).clickable(onClick = onStyle).heightIn(min = 36.dp).padding(horizontal = 10.dp), verticalAlignment = Alignment.CenterVertically) {
                         Icon(Icons.Outlined.AutoAwesome, null, Modifier.size(14.dp), tint = Ink); Spacer(Modifier.width(4.dp)); Text(it.take(18), color = Ink, fontSize = 13.sp, maxLines = 1) } }
-                    controls.forEach { (label, isModel) -> Row(Modifier.clip(RoundedCornerShape(14.dp)).background(Raised).clickable(onClick = if (isModel) onModel else onSettings).heightIn(min = 36.dp).padding(horizontal = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+                    controls.forEach { (label, isModel) -> Row(Modifier.pressScale().clip(RoundedCornerShape(14.dp)).background(Raised).clickable(onClick = if (isModel) onModel else onSettings).heightIn(min = 36.dp).padding(horizontal = 10.dp), verticalAlignment = Alignment.CenterVertically) {
                         Text(label, color = Ink, fontSize = 13.sp, maxLines = 1); Icon(Icons.Outlined.ExpandMore, null, Modifier.size(14.dp), tint = Muted) } } }
                 Spacer(Modifier.width(8.dp))
                 if (onMic != null && input.isBlank() && !busy) IconButton(onMic) { Icon(Icons.Outlined.Mic, tr(R.string.s_898844b8), tint = Muted) }
                 val can = (input.isNotBlank() && !busy) || (busy && onStop != null)
-                FilledIconButton({ if (busy) onStop?.invoke() else onSend() }, Modifier.size(40.dp), enabled = can, colors = IconButtonDefaults.filledIconButtonColors(containerColor = Ink, contentColor = Bar, disabledContainerColor = Raised, disabledContentColor = Muted)) {
+                val hap = androidx.compose.ui.platform.LocalHapticFeedback.current
+                FilledIconButton({ hap.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.LongPress); if (busy) onStop?.invoke() else onSend() }, Modifier.size(40.dp).pressScale(.9f), enabled = can, colors = IconButtonDefaults.filledIconButtonColors(containerColor = Ink, contentColor = Bar, disabledContainerColor = Raised, disabledContentColor = Muted)) {
                     if (busy && onStop != null) Icon(Icons.Outlined.Stop, tr(R.string.s_40ae792b), Modifier.size(20.dp)) else if (busy) CircularProgressIndicator(Modifier.size(16.dp), strokeWidth = 2.dp, color = Muted) else Icon(Icons.Outlined.ArrowUpward, tr(R.string.s_6dbd36c3), Modifier.size(20.dp)) }
             }
         }

@@ -15,6 +15,8 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.*
+import androidx.compose.animation.*
+import androidx.compose.animation.core.*
 import androidx.compose.material.icons.automirrored.outlined.ArrowBack
 import androidx.compose.ui.res.painterResource
 import androidx.compose.foundation.layout.*
@@ -49,20 +51,20 @@ val Line @Composable get() = MaterialTheme.colorScheme.outlineVariant
 val Raised @Composable get() = MaterialTheme.colorScheme.surfaceContainerHigh
 val Bar @Composable get() = MaterialTheme.colorScheme.surface
 val Accent @Composable get() = MaterialTheme.colorScheme.primary
-val LightC = lightColorScheme(primary = Color(0xFF09090B), onPrimary = Color.White, primaryContainer = Color(0xFFE4E4E7), onPrimaryContainer = Color(0xFF09090B),
-    background = Color(0xFFFAFAFA), surface = Color(0xFFFFFFFF), onSurface = Color(0xFF09090B), onSurfaceVariant = Color(0xFF52525B), outlineVariant = Color(0xFFE4E4E7),
-    outline = Color(0xFFA1A1AA), surfaceContainerHigh = Color(0xFFF4F4F5), surfaceContainer = Color(0xFFFFFFFF), surfaceContainerLow = Color(0xFFFAFAFA),
+val LightC = lightColorScheme(primary = Color(0xFF000000), onPrimary = Color.White, primaryContainer = Color(0xFFE4E4E7), onPrimaryContainer = Color(0xFF09090B),
+    background = Color(0xFFFFFFFF), surface = Color(0xFFFFFFFF), onSurface = Color(0xFF000000), onSurfaceVariant = Color(0xFF3F3F46), outlineVariant = Color(0xFFE4E4E7),
+    outline = Color(0xFFA1A1AA), surfaceContainerHigh = Color(0xFFF2F2F3), surfaceContainer = Color(0xFFFFFFFF), surfaceContainerLow = Color(0xFFF7F7F8),
     secondaryContainer = Color(0xFFF4F4F5), onSecondaryContainer = Color(0xFF27272A), error = Color(0xFFB3261E))
-val DarkC = darkColorScheme(primary = Color(0xFFF4F4F5), onPrimary = Color(0xFF09090B), primaryContainer = Color(0xFF27272A), onPrimaryContainer = Color(0xFFF4F4F5),
-    background = Color(0xFF09090B), surface = Color(0xFF121215), onSurface = Color(0xFFF4F4F5), onSurfaceVariant = Color(0xFFA1A1AA), outlineVariant = Color(0xFF27272A),
-    outline = Color(0xFF52525B), surfaceContainerHigh = Color(0xFF1C1C20), surfaceContainer = Color(0xFF121215), surfaceContainerLow = Color(0xFF0E0E10),
+val DarkC = darkColorScheme(primary = Color(0xFFFFFFFF), onPrimary = Color(0xFF000000), primaryContainer = Color(0xFF27272A), onPrimaryContainer = Color(0xFFF4F4F5),
+    background = Color(0xFF000000), surface = Color(0xFF0B0B0C), onSurface = Color(0xFFFFFFFF), onSurfaceVariant = Color(0xFFB4B4BC), outlineVariant = Color(0xFF232326),
+    outline = Color(0xFF52525B), surfaceContainerHigh = Color(0xFF18181A), surfaceContainer = Color(0xFF0B0B0C), surfaceContainerLow = Color(0xFF060607),
     secondaryContainer = Color(0xFF1C1C20), onSecondaryContainer = Color(0xFFE4E4E7), error = Color(0xFFF2B8B5))
 @OptIn(androidx.compose.ui.text.ExperimentalTextApi::class)
 private fun cairo(w: Int) = androidx.compose.ui.text.font.Font(R.font.cairo, FontWeight(w), variationSettings = androidx.compose.ui.text.font.FontVariation.Settings(androidx.compose.ui.text.font.FontVariation.weight(w)))
 val Cairo = androidx.compose.ui.text.font.FontFamily(cairo(400), cairo(500), cairo(600), cairo(700))
 val NajeType = Typography().let { t -> fun androidx.compose.ui.text.TextStyle.c() = copy(fontFamily = Cairo)
     t.copy(displaySmall = t.displaySmall.c(), headlineLarge = t.headlineLarge.c(), headlineMedium = t.headlineMedium.c(),
-    headlineSmall = t.headlineSmall.c().copy(fontSize = 24.sp, lineHeight = 36.sp, fontWeight = FontWeight.Bold),
+    headlineSmall = t.headlineSmall.c().copy(fontSize = 28.sp, lineHeight = 40.sp, fontWeight = FontWeight.Bold, letterSpacing = (-0.3).sp),
     titleLarge = t.titleLarge.c().copy(fontWeight = FontWeight.Bold), titleMedium = t.titleMedium.c().copy(fontSize = 17.sp, lineHeight = 26.sp, fontWeight = FontWeight.SemiBold),
     titleSmall = t.titleSmall.c(), bodyLarge = t.bodyLarge.c().copy(fontSize = 16.sp, lineHeight = 28.sp), bodyMedium = t.bodyMedium.c().copy(fontSize = 14.sp, lineHeight = 22.sp),
     bodySmall = t.bodySmall.c(), labelLarge = t.labelLarge.c().copy(fontWeight = FontWeight.SemiBold), labelMedium = t.labelMedium.c(), labelSmall = t.labelSmall.c()) }
@@ -144,7 +146,7 @@ fun App(preview: Boolean, a: StartArgs, theme: String, setTheme: (String) -> Uni
         val chatMode = tab == Tab.Chat && (openChat == null || CHAT_TYPES.any { it.id == openChat!!.second })
         if (studio == null) TopBar(tab, if (chatMode) st.modelLabel(chatType) else null, onMenu = { scope.launch { drawer.open() } }, onModel = { showModels = true }, onNew = { newChat() }, preview = preview)
         Box(Modifier.weight(1f)) {
-            AnimatedContent(Triple(tab, studio, openChat), transitionSpec = { fadeIn(tween(180)) togetherWith fadeOut(tween(120)) }, label = "nav") { (t, st0, oc) ->
+            AnimatedContent(Triple(tab, studio, openChat), transitionSpec = { (fadeIn(tween(240, 60)) + scaleIn(tween(320, easing = FastOutSlowInEasing), initialScale = .985f) + slideInVertically(tween(320, easing = FastOutSlowInEasing)) { it / 40 }) togetherWith fadeOut(tween(140)) }, label = "nav") { (t, st0, oc) ->
                 when {
                     st0 != null -> StudioScreen(st0, preview) { studio = null }
                     t == Tab.Chat -> key(chatKey, oc, if (oc == null) chatType else "") { val ty = oc?.second?.takeIf { x -> CHAT_TYPES.any { it.id == x } } ?: chatType
@@ -174,7 +176,7 @@ fun App(preview: Boolean, a: StartArgs, theme: String, setTheme: (String) -> Uni
     Row(Modifier.fillMaxWidth().padding(vertical = 8.dp).clip(RoundedCornerShape(12.dp)).background(if (selected) Raised else androidx.compose.ui.graphics.Color.Transparent).clickable(onClick = onClick).padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
         Box(Modifier.size(36.dp).clip(CircleShape).background(Ink), contentAlignment = Alignment.Center) { Text(name.take(1).uppercase(), color = Bar, style = MaterialTheme.typography.titleSmall) }
         Column(Modifier.weight(1f).padding(start = 12.dp)) { Text(name, color = Ink, style = MaterialTheme.typography.bodyLarge, maxLines = 1)
-            Text(bal?.let { tr(R.string.s_b2b7a3a0, it) } ?: tr(R.string.s_67046956), color = Muted, fontSize = 12.sp) }
+            if (bal != null) AnimatedPoints(bal!!.toDouble(), androidx.compose.ui.text.TextStyle(fontSize = 12.sp), Muted) { tr(R.string.s_b2b7a3a0, it) } else Text(tr(R.string.s_67046956), color = Muted, fontSize = 12.sp) }
         Icon(Icons.Outlined.Settings, tr(R.string.s_1f600209), tint = Muted, modifier = Modifier.size(20.dp)) }
 }
 
@@ -312,7 +314,7 @@ fun fmtTime(ms: Long): String = SimpleDateFormat(tr(R.string.s_ac20e283), Locale
     Column(Modifier.fillMaxSize().verticalScroll(sc)) {
         Column(Modifier.padding(20.dp)) {
             Text(tr(R.string.s_3a5dee6a), color = Muted, style = MaterialTheme.typography.bodyMedium)
-            Text(when { bal != null -> tr(R.string.s_b2b7a3a0, bal); err -> tr(R.string.s_7a60c078); else -> "…" }, fontSize = 34.sp, fontWeight = FontWeight.SemiBold, color = Ink)
+            if (bal != null) AnimatedPoints(bal!!.toDouble(), androidx.compose.ui.text.TextStyle(fontFamily = Cairo, fontSize = 40.sp, fontWeight = FontWeight.Bold), Ink) { tr(R.string.s_b2b7a3a0, it) } else Text(if (err) tr(R.string.s_7a60c078) else "…", fontSize = 34.sp, fontWeight = FontWeight.SemiBold, color = Ink)
             Text(tr(R.string.s_fd82889c), color = Muted, fontSize = 13.sp)
             Spacer(Modifier.height(24.dp)); Text(tr(R.string.s_c8f02387), style = MaterialTheme.typography.titleMedium, color = Ink)
             PACKAGES.forEach { PackageCard(it) }

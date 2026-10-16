@@ -15,6 +15,7 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
@@ -64,12 +65,12 @@ val STUDIOS get() = listOf(
 fun StudiosHub(open: (Studio) -> Unit) = LazyColumn(contentPadding = PaddingValues(bottom = 16.dp)) {
     STUDIOS.groupBy { it.group }.forEach { (g, list) ->
         item { Text(g, color = Muted, fontSize = 12.sp, modifier = Modifier.padding(start = 20.dp, top = 20.dp, bottom = 6.dp)) }
-        items(list) { s ->
-            Row(Modifier.fillMaxWidth().clickable { open(s) }.heightIn(min = 68.dp).padding(horizontal = 20.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+        items(list) { s -> AppearIn(s.id) {
+            Row(Modifier.fillMaxWidth().pressScale(.98f).clickable { open(s) }.heightIn(min = 68.dp).padding(horizontal = 20.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
                 Icon(s.icon, null, tint = Accent, modifier = Modifier.size(22.dp)); Spacer(Modifier.width(16.dp))
                 Column(Modifier.weight(1f)) { Text(s.name, color = Ink, style = MaterialTheme.typography.bodyLarge); Text(s.desc, color = Muted, fontSize = 13.sp, lineHeight = 19.sp, maxLines = 2) }
-                Icon(Icons.Outlined.ChevronLeft, null, tint = Muted)
-            }
+                Icon(Icons.Outlined.ChevronLeft, null, tint = Muted, modifier = Modifier.graphicsLayer { scaleX = if (Lang.en) -1f else 1f })
+            } }
         }
     }
 }
@@ -228,7 +229,7 @@ fun StateMsg(icon: ImageVector, title: String, sub: String, action: (@Composable
 
 @Composable
 fun ListRow(a: String, b: String, icon: ImageVector? = null, onClick: (() -> Unit)? = null, trailing: (@Composable () -> Unit)? = null) =
-    Row(Modifier.fillMaxWidth().then(if (onClick != null) Modifier.clickable { onClick() } else Modifier).heightIn(min = 60.dp).padding(horizontal = 20.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+    Row(Modifier.fillMaxWidth().then(if (onClick != null) Modifier.pressScale(.98f).clickable { onClick() } else Modifier).heightIn(min = 60.dp).padding(horizontal = 20.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
         icon?.let { Icon(it, null, tint = Muted, modifier = Modifier.size(22.dp)); Spacer(Modifier.width(16.dp)) }
         Column(Modifier.weight(1f)) { Text(a, color = Ink, style = MaterialTheme.typography.bodyLarge, maxLines = 1); if (b.isNotBlank()) Text(b, color = Muted, fontSize = 13.sp) }
         trailing?.invoke()

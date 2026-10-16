@@ -128,7 +128,9 @@ fun ChatScreen(preview: Boolean, draft: String = "", sample: List<Msg> = emptyLi
     LaunchedEffect(hl) { if (hl != null) { kotlinx.coroutines.delay(1400); hl = null } }
     fun send(text: String) {
         val t = text.trim(); if (t.isEmpty()) return
-        if (busy) { liveMission?.let { mid -> scope.launch { runCatching { Backend.call("/api/agent/steer", JSONObject().put("missionId", mid).put("text", t)) } } }; steer.add(t); msgs.add(Msg("user", t)); msgs.add(Msg("assistant", tr(R.string.ix_steer_ack) + " «" + t.take(80) + "»", kind = "note")); input = ""; return }
+        if (busy) { liveMission?.let { mid -> val stop = stopWords.containsMatchIn(t)
+                scope.launch { runCatching { if (stop) Backend.call("/api/agent/missions/$mid/cancel", JSONObject())
+                    else Backend.call("/api/agent/steer", JSONObject().put("missionId", mid).put("text", t)) }.onFailure { if (stop) runCatching { Backend.call("/api/agent/steer", JSONObject().put("missionId", mid).put("text", t).put("mode", "interrupt")) } } } }; steer.add(t); msgs.add(Msg("user", t)); msgs.add(Msg("assistant", tr(R.string.ix_steer_ack) + " «" + t.take(80) + "»", kind = "note")); input = ""; return }
         msgs.add(Msg("user", t + if (attachNames.isNotEmpty() && studio?.id != "source") tr(R.string.s_9f4a9fe9) + attachNames.joinToString(tr(R.string.s_8a78cc5f)) else "", quote = quote?.text?.take(140), quoteId = quote?.id)); quote = null; input = ""; busy = true
         val pending = attachments.toList(); attachments.clear(); val names = attachNames.toList(); if (studio?.id != "source") attachNames.clear()
         scope.launch {
@@ -237,6 +239,8 @@ fun ChatScreen(preview: Boolean, draft: String = "", sample: List<Msg> = emptyLi
                     val tc = tcs.getJSONObject(k); val key = "$missionId:step_${i + 1}:${tc.optString("id")}:1"
                     // Mid-run steering: anything the user typed while this ran is applied from the next tool call on.
                     val steerNow = steer.toList(); if (steerNow.isNotEmpty()) { steer.clear(); steered += steerNow
+                        if (steerNow.any { stopWords.containsMatchIn(it) }) { steps[i] = steps[i].copy(status = "pending"); write(JSONObject().put("status", "cancelled").put("checkpoint", JSONObject().put("index", i).put("title", "user_stop").put("at", System.currentTimeMillis())))
+                            upd(steps.toList(), tr(R.string.bg_cancelled)); busy = false; persist(); return@launch }
                         steps[i] = steps[i].copy(output = (steps[i].output + "\n" + tr(R.string.st_applied) + " " + steerNow.joinToString(" / ")).trim()); upd(steps.toList())
                         write(JSONObject().put("decisions", org.json.JSONArray().put(JSONObject().put("at", System.currentTimeMillis()).put("choice", "user_steer").put("reason", steerNow.joinToString(" / ").take(280))))) }
                     val up2 = if (steered.isEmpty()) userPrompt else userPrompt + " | " + tr(R.string.st_prompt) + " " + steered.joinToString(" / ")
@@ -410,6 +414,8 @@ fun ProposalCard(p: JSONObject, busy: Boolean, onApprove: () -> Unit) {
         Text(tr(R.string.s_aaa0522d), color = Muted, fontSize = 12.sp, modifier = Modifier.padding(top = 8.dp))
     }
 }
+
+val stopWords = Regex("(?i)^\\s*(وقف|اوقف|أوقف|توقف|الغ|ألغ|إلغاء|stop|cancel|abort)")
 
 /** Follow a server-side mission (autonoma_missions/{id}) until it ends: live steps, outputs, artifacts. Survives reconnects. */
 suspend fun watchMission(id: String, onUpdate: (List<Step>, String?, String?, List<String>?) -> Unit) {

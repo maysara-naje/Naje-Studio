@@ -118,7 +118,7 @@ fun App(preview: Boolean, a: StartArgs, theme: String, setTheme: (String) -> Uni
     var openChat by remember { mutableStateOf<Pair<String, String>?>(null) }
     var chatType by remember { mutableStateOf(a.chatType ?: "text") }
     var chatKey by remember { mutableIntStateOf(0) }
-    val drawer = rememberDrawerState(if (a.screen == "history") DrawerValue.Open else DrawerValue.Closed); val scope = rememberCoroutineScope()
+    val drawer = rememberDrawerState(if (a.screen == "history" || a.screen == "chatactions") DrawerValue.Open else DrawerValue.Closed); val scope = rememberCoroutineScope()
     BackHandler(studio != null) { studio = null }
     val st = remember(chatKey) { GenSettings() }; var showModels by remember { mutableStateOf(false) }
     fun go(t: Tab) { tab = t; studio = null; scope.launch { drawer.close() } }
@@ -277,16 +277,18 @@ fun fmtTime(ms: Long): String = SimpleDateFormat(tr(R.string.s_ac20e283), Locale
     var list by remember { mutableStateOf<List<Triple<String, String, Long>>?>(if (preview) listOf(Triple("s1", tr(R.string.s_288b042f), System.currentTimeMillis() - 3_600_000),
         Triple("s2", tr(R.string.s_770f88f0), System.currentTimeMillis() - 86_400_000), Triple("s3", tr(R.string.s_9a311734), System.currentTimeMillis() - 3 * 86_400_000)) else null) }
     var offline by remember { mutableStateOf(false) }; var refresh by remember { mutableIntStateOf(0) }
+    var pinned by remember { mutableStateOf(if (preview) setOf("s1") else emptySet<String>()) }; var menu by remember { mutableStateOf<Pair<String, String>?>(if (preview && PreviewFlags.screen == "chatactions") "s1" to tr(R.string.s_288b042f) else null) }
+    menu?.let { (id, t) -> ChatActions(id, t, id in pinned, preview, { menu = null }) { refresh++ } }
     LaunchedEffect(refresh) { if (preview) return@LaunchedEffect
         val local = Local.chats(ctx).filter { it.first.startsWith("android-") }
-        runCatching { Backend.remoteChats() }.onSuccess { r -> offline = false; types = r.associate { it.getString("_id") to it.optString("type", "text") }
+        runCatching { Backend.remoteChats() }.onSuccess { r -> offline = false; types = r.associate { it.getString("_id") to it.optString("type", "text") }; pinned = r.filter { it.optBoolean("isPinned") }.map { it.getString("_id") }.toSet()
             list = (r.map { Triple(it.getString("_id"), it.optString("title").ifBlank { tr(R.string.s_b9dae952) } + (if (it.optString("platform") == "android") "" else tr(R.string.s_013bc80a)), it.optLong("updatedAt", it.optLong("createdAt"))) } + local).sortedByDescending { it.third } }
             .onFailure { offline = true; list = Local.chats(ctx) } }
     when {
-        list == null -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { CircularProgressIndicator(Modifier.size(28.dp), strokeWidth = 2.5.dp) }
+        list == null -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { NajeThinking() }
         list!!.isEmpty() -> StateMsg(Icons.Outlined.History, tr(R.string.s_71d8c626), tr(R.string.s_fb7229fa))
         else -> Column { if (offline) Text(tr(R.string.s_993f22e5), Modifier.fillMaxWidth().clickable { refresh++ }.padding(20.dp, 10.dp), color = Muted, fontSize = 12.sp)
-            LazyColumn { items(list!!) { (id, t, at) -> ListRow(t, if (at > 0) fmtTime(at) else "", typeIcon(types[id] ?: "text"), onClick = { if (!preview) open(id, types[id] ?: "text") }); HorizontalDivider(color = Line, modifier = Modifier.padding(start = 58.dp)) } } }
+            LazyColumn { items(list!!.sortedByDescending { it.first in pinned }, key = { it.first }) { (id, t, at) -> ChatRow(t, if (at > 0) fmtTime(at) else "", typeIcon(types[id] ?: "text"), id in pinned, { if (!preview) open(id, types[id] ?: "text") }) { if (!id.startsWith("android-")) menu = id to t }; HorizontalDivider(color = Line, modifier = Modifier.padding(start = 58.dp)) } } }
     }
 }
 

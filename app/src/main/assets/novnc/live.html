@@ -1,0 +1,18 @@
+<!doctype html><html><head><meta name="viewport" content="width=device-width,initial-scale=1">
+<style>html,body{margin:0;height:100%;background:#000;overflow:hidden}#s{width:100%;height:100%}</style></head>
+<body><div id="s"></div><script type="module">
+import RFB from './core/rfb.js';
+const q = new URLSearchParams(location.search); let rfb;
+const say = (s) => { try { NajeLive.state(s) } catch (e) {} };
+function connect() {
+  say('opening');
+  rfb = new RFB(document.getElementById('s'), q.get('url'), { wsProtocols: ['binary'] });
+  rfb.scaleViewport = true; rfb.resizeSession = false; rfb.viewOnly = q.get('control') !== '1'; rfb.background = '#000';
+  rfb.addEventListener('connect', () => say('live'));
+  rfb.addEventListener('disconnect', (e) => say(e.detail.clean ? 'closed' : 'lost'));
+}
+window.najeControl = (on) => { if (rfb) rfb.viewOnly = !on; };
+window.najeKeys = (combo) => { if (rfb) rfb.sendCtrlAltDel && combo === 'cad' && rfb.sendCtrlAltDel(); };
+window.najeShot = () => { const c = document.querySelector('canvas'); return c ? c.toDataURL('image/png') : ''; };
+connect();
+</script></body></html>

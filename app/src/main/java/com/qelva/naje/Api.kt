@@ -72,6 +72,7 @@ object Backend {
         val b = Request.Builder().url(BuildConfig.API_BASE + path); token()?.let { b.header("Authorization", "Bearer $it") }
         b.post(body.toString().toRequestBody("application/json".toMediaType()))
         http.newCall(b.build()).execute().use { r -> if (!r.isSuccessful) throw ApiError(tr(R.string.dv_export_fail), r.code); r.body?.byteStream()?.use { i -> out.outputStream().use { i.copyTo(it) } } }; out }
+    suspend fun send(path: String, body: JSONObject, method: String) = JSONObject(raw(BuildConfig.API_BASE + path, body, method).ifBlank { "{}" })
     suspend fun call(path: String, body: JSONObject? = null) = JSONObject(raw(BuildConfig.API_BASE + path, body).ifBlank { "{}" })
 
     suspend fun balance(): Double = call("/api/user/balance").optDouble("balance", 0.0)

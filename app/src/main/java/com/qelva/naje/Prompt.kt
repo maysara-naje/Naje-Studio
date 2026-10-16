@@ -88,6 +88,6 @@ fun PromptStudio(preview: Boolean) {
             } }
             if (busy) item { Thinking() }
         }
-        WebComposer(input, { input = it }, busy, "text", emptyList(), onAttach = {}, onRemove = {}, onSettings = {}, grounding = false, onGrounding = {}) { turn(input) }
+        WebComposer(input, { input = it }, busy, null, "text", emptyList(), onAttach = {}, onRemove = {}, onSettings = {}, grounding = false, onGrounding = {}) { turn(input) }
     }
 }

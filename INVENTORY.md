@@ -4,95 +4,95 @@ The inventory is generated mechanically from `naje-qv/src/**/*.tsx|ts` and `serv
 
 | Category | total | in app | partial | missing | n/a | coverage |
 |---|---|---|---|---|---|---|
-| interactive | 1407 | 188 | 0 | 1082 | 137 | 14.8% |
-| data_lists | 238 | 29 | 55 | 152 | 2 | 23.9% |
+| interactive | 1407 | 319 | 0 | 951 | 137 | 25.1% |
+| data_lists | 238 | 41 | 48 | 147 | 2 | 27.5% |
 | client_api_calls | 72 | 25 | 0 | 29 | 18 | 46.3% |
-| server_endpoints | 99 | 26 | 0 | 54 | 19 | 32.5% |
+| server_endpoints | 99 | 27 | 0 | 53 | 19 | 33.8% |
 
 ## Interactive elements by file
 
-### src/components/chat/ImageChatPanel.tsx: 1/6 in app
+### src/components/chat/ImageChatPanel.tsx: 6/6 in app
 | line | kind | element | label | action | status |
 |---|---|---|---|---|---|
 | 68 | button | button | إغلاق | `() => setShowImageSettings(false)` | in app |
-| 80 | input | NajeSelect |  | `(val) => { setImageModel(val); if (val === 'lite') setImageQ` | missing |
-| 95 | input | NajeSelect |  | `(val) => setImageQuality(val as 'standard' / 'hd')` | missing |
-| 110 | input | NajeSelect |  | `(val) => { setImagePreset(val); if (val !== 'custom' && PRES` | missing |
-| 139 | input | NajeSelect |  | `(val) => setAspectRatio(val)` | missing |
-| 167 | button | button | تأكيد وإغلاق | `() => setShowImageSettings(false)` | missing |
+| 80 | input | NajeSelect |  | `(val) => { setImageModel(val); if (val === 'lite') setImageQ` | in app |
+| 95 | input | NajeSelect |  | `(val) => setImageQuality(val as 'standard' / 'hd')` | in app |
+| 110 | input | NajeSelect |  | `(val) => { setImagePreset(val); if (val !== 'custom' && PRES` | in app |
+| 139 | input | NajeSelect |  | `(val) => setAspectRatio(val)` | in app |
+| 167 | button | button | تأكيد وإغلاق | `() => setShowImageSettings(false)` | in app |
 
-### src/components/chat/MessageBubble.tsx: 8/20 in app
+### src/components/chat/MessageBubble.tsx: 19/20 in app
 | line | kind | element | label | action | status |
 |---|---|---|---|---|---|
 | 55 | button | button | تكلفة الرسالة بالنقاط | `() => setOpen(v => !v)` | missing |
 | 177 | button | button | المعاينة | `() => setActiveUiTab('preview')` | in app |
 | 185 | button | button | الكود | `() => setActiveUiTab('code')` | in app |
 | 221 | click | div | ملف | `() => { if (fileSrc) { setPreviewModalSrc(fileSrc); setPrevi` | in app |
-| 290 | button | button | تحميل PDF | `() => { downloadBase64File( (msg as any).documentData.pdfBas` | missing |
-| 305 | button | button | تحميل PNG تحميل الملف | `async () => { const textBody = (msg as any).documentData.tex` | missing |
-| 394 | button | button | تعديل أو إعادة تصميم هذه الصورة | `() => setEditingMessageId(editingMessageId === msg.id ? null` | missing |
-| 411 | button | button | أداة الفرشاة والممحاة (Inpaint) لتعديل جزء محدد | `async () => { let b64 = msg.mediaUrl; if (b64 && b64.startsW` | missing |
-| 435 | button | button |  | `() => handleDownloadPNG(msg)` | missing |
-| 450 | button | button |  | `handleCopyMessage` | missing |
-| 468 | button | button |  | `() => handleFavorite(msg.id)` | missing |
-| 483 | button | button | مفيد | `() => openFeedback(msg.id, 'up')` | missing |
-| 494 | button | button | غير مفيد | `() => openFeedback(msg.id, 'down')` | missing |
-| 511 | input | input | اكتب تعديلك هنا... | `e => setEditInstruction(e.target.value)` | missing |
+| 290 | button | button | تحميل PDF | `() => { downloadBase64File( (msg as any).documentData.pdfBas` | in app |
+| 305 | button | button | تحميل PNG تحميل الملف | `async () => { const textBody = (msg as any).documentData.tex` | in app |
+| 394 | button | button | تعديل أو إعادة تصميم هذه الصورة | `() => setEditingMessageId(editingMessageId === msg.id ? null` | in app |
+| 411 | button | button | أداة الفرشاة والممحاة (Inpaint) لتعديل جزء محدد | `async () => { let b64 = msg.mediaUrl; if (b64 && b64.startsW` | in app |
+| 435 | button | button |  | `() => handleDownloadPNG(msg)` | in app |
+| 450 | button | button |  | `handleCopyMessage` | in app |
+| 468 | button | button |  | `() => handleFavorite(msg.id)` | in app |
+| 483 | button | button | مفيد | `() => openFeedback(msg.id, 'up')` | in app |
+| 494 | button | button | غير مفيد | `() => openFeedback(msg.id, 'down')` | in app |
+| 511 | input | input | اكتب تعديلك هنا... | `e => setEditInstruction(e.target.value)` | in app |
 | 524 | button | button | تطبيق | `() => { if (!editInstruction.trim()) return; executeSubmissi` | in app |
 | 535 | button | button | إلغاء | `() => setEditingMessageId(null)` | in app |
-| 544 | overlay | ImageZoomModal | ImageZoomModal | `` | missing |
+| 544 | overlay | ImageZoomModal | ImageZoomModal | `` | in app |
 | 177 | tab | tab | preview | `` | in app |
 | 185 | tab | tab | code | `` | in app |
 | 265 | tab | tab | preview | `` | in app |
 
-### src/components/chat/NajeCameraCaptureModal.tsx: 0/6 in app
+### src/components/chat/NajeCameraCaptureModal.tsx: 6/6 in app
 | line | kind | element | label | action | status |
 |---|---|---|---|---|---|
-| 164 | button | button |  | `() => { stopStream(); onClose(); }` | missing |
-| 184 | button | button |  | `() => { stopStream(); onClose(); onTriggerNativeCamera(); }` | missing |
-| 222 | button | button |  | `toggleFacingMode` | missing |
-| 238 | button | button |  | `() => { stopStream(); onClose(); onTriggerNativeCamera(); }` | missing |
-| 254 | button | button |  | `handleCapture` | missing |
-| 265 | button | button |  | `() => { stopStream(); onClose(); }` | missing |
+| 164 | button | button |  | `() => { stopStream(); onClose(); }` | in app |
+| 184 | button | button |  | `() => { stopStream(); onClose(); onTriggerNativeCamera(); }` | in app |
+| 222 | button | button |  | `toggleFacingMode` | in app |
+| 238 | button | button |  | `() => { stopStream(); onClose(); onTriggerNativeCamera(); }` | in app |
+| 254 | button | button |  | `handleCapture` | in app |
+| 265 | button | button |  | `() => { stopStream(); onClose(); }` | in app |
 
-### src/components/chat/NajeImageAttachmentMenu.tsx: 0/5 in app
+### src/components/chat/NajeImageAttachmentMenu.tsx: 5/5 in app
 | line | kind | element | label | action | status |
 |---|---|---|---|---|---|
-| 51 | click | div |  | `onClose` | missing |
-| 84 | button | button |  | `onClose` | missing |
-| 95 | button | button |  | `() => { onClose(); onUploadImage(); }` | missing |
-| 122 | button | button |  | `() => { onClose(); onOpenCamera(); }` | missing |
-| 149 | button | button |  | `() => { onClose(); onAttachFiles(); }` | missing |
+| 51 | click | div |  | `onClose` | in app |
+| 84 | button | button |  | `onClose` | in app |
+| 95 | button | button |  | `() => { onClose(); onUploadImage(); }` | in app |
+| 122 | button | button |  | `() => { onClose(); onOpenCamera(); }` | in app |
+| 149 | button | button |  | `() => { onClose(); onAttachFiles(); }` | in app |
 
-### src/components/chat/NajeImageStudioModal.tsx: 5/15 in app
+### src/components/chat/NajeImageStudioModal.tsx: 15/15 in app
 | line | kind | element | label | action | status |
 |---|---|---|---|---|---|
-| 206 | click | motion.div |  | `onClose` | missing |
+| 206 | click | motion.div |  | `onClose` | in app |
 | 247 | button | button | إغلاق | `onClose` | in app |
 | 260 | button | button | ( ) | `() => setActiveTab('aspect')` | in app |
-| 276 | button | button |  | `() => setActiveTab('reference')` | missing |
-| 294 | button | button |  | `() => setActiveTab('styles')` | missing |
-| 362 | button | button |  | `() => setAspectRatio(preset.id)` | missing |
+| 276 | button | button |  | `() => setActiveTab('reference')` | in app |
+| 294 | button | button |  | `() => setActiveTab('styles')` | in app |
+| 362 | button | button |  | `() => setAspectRatio(preset.id)` | in app |
 | 451 | button | button | حذف | `() => removeFile(idx)` | in app |
-| 482 | input | input |  | `handleFileChange` | missing |
-| 497 | input | input |  | `(e) => setStyleSearch(e.target.value)` | missing |
-| 517 | button | button |  | `() => setSelectedImageTemplate(null)` | missing |
-| 533 | button | button |  | `() => setSelectedImageTemplate(isSelected ? null : item.id)` | missing |
-| 589 | button | button |  | `onClose` | missing |
+| 482 | input | input |  | `handleFileChange` | in app |
+| 497 | input | input |  | `(e) => setStyleSearch(e.target.value)` | in app |
+| 517 | button | button |  | `() => setSelectedImageTemplate(null)` | in app |
+| 533 | button | button |  | `() => setSelectedImageTemplate(isSelected ? null : item.id)` | in app |
+| 589 | button | button |  | `onClose` | in app |
 | 260 | tab | tab | aspect | `` | in app |
 | 276 | tab | tab | reference | `` | in app |
-| 294 | tab | tab | styles | `` | missing |
+| 294 | tab | tab | styles | `` | in app |
 
-### src/components/chat/NajeVideoCardsToolbar.tsx: 0/7 in app
+### src/components/chat/NajeVideoCardsToolbar.tsx: 7/7 in app
 | line | kind | element | label | action | status |
 |---|---|---|---|---|---|
-| 196 | input | NajeVideoModelSelector |  | `handleModelChange` | missing |
-| 206 | button | button | جودة الفيديو | `() => { if (activeMenu === 'quality') { setActiveMenu(null);` | missing |
-| 232 | button | button | مدة الفيديو | `() => { if (activeMenu === 'duration') { setActiveMenu(null)` | missing |
-| 258 | button | button |  | `() => { // تبديل فوري مباشر بين الطولي والعرضي أو فتح القائم` | missing |
-| 330 | button | button |  | `() => { setVideoResolution(opt.value); setActiveMenu(null); ` | missing |
-| 353 | button | button |  | `() => { setVideoDuration(opt.value); setActiveMenu(null); }` | missing |
-| 376 | button | button |  | `() => { setAspectRatio(opt.value); setActiveMenu(null); }` | missing |
+| 196 | input | NajeVideoModelSelector |  | `handleModelChange` | in app |
+| 206 | button | button | جودة الفيديو | `() => { if (activeMenu === 'quality') { setActiveMenu(null);` | in app |
+| 232 | button | button | مدة الفيديو | `() => { if (activeMenu === 'duration') { setActiveMenu(null)` | in app |
+| 258 | button | button |  | `() => { // تبديل فوري مباشر بين الطولي والعرضي أو فتح القائم` | in app |
+| 330 | button | button |  | `() => { setVideoResolution(opt.value); setActiveMenu(null); ` | in app |
+| 353 | button | button |  | `() => { setVideoDuration(opt.value); setActiveMenu(null); }` | in app |
+| 376 | button | button |  | `() => { setAspectRatio(opt.value); setActiveMenu(null); }` | in app |
 
 ### src/components/chat/SkillWorkCard.tsx: 2/2 in app
 | line | kind | element | label | action | status |
@@ -100,126 +100,126 @@ The inventory is generated mechanically from `naje-qv/src/**/*.tsx|ts` and `serv
 | 75 | button | button | إلغاء | `() => { setAnswered(true); onCancel(); }` | in app |
 | 82 | button | button | ابدأ | `() => { setAnswered(true); onApprove(); }` | in app |
 
-### src/components/chat/TextChatPanel.tsx: 4/52 in app
+### src/components/chat/TextChatPanel.tsx: 44/52 in app
 | line | kind | element | label | action | status |
 |---|---|---|---|---|---|
-| 494 | button | button |  | `() => handleInsertPromptStarter(item.prompt)` | missing |
-| 565 | input | input |  | `(e) => setImageStyleSearch(e.target.value)` | missing |
-| 572 | button | button |  | `() => setImageStyleSearch('')` | missing |
-| 583 | button | button | إلغاء المحدد | `() => setSelectedImageTemplate(null)` | missing |
-| 601 | button | button | } /> {tmpl.requiresPhoto && ( )} | `() => { setSelectedImageTemplate(isSelected ? null : tmpl.id` | missing |
-| 667 | button | button | إلغاء المحدد | `() => setSelectedVideoTemplate(null)` | missing |
-| 683 | button | button | } /> | `() => { setSelectedVideoTemplate(isSelected ? null : tmpl.id` | missing |
-| 745 | button | button | {feat.badge && ( )} تجربة سريعة: " " | `() => { setInput(feat.prompt); executeSubmission(feat.prompt` | missing |
+| 494 | button | button |  | `() => handleInsertPromptStarter(item.prompt)` | in app |
+| 565 | input | input |  | `(e) => setImageStyleSearch(e.target.value)` | in app |
+| 572 | button | button |  | `() => setImageStyleSearch('')` | in app |
+| 583 | button | button | إلغاء المحدد | `() => setSelectedImageTemplate(null)` | in app |
+| 601 | button | button | } /> {tmpl.requiresPhoto && ( )} | `() => { setSelectedImageTemplate(isSelected ? null : tmpl.id` | in app |
+| 667 | button | button | إلغاء المحدد | `() => setSelectedVideoTemplate(null)` | in app |
+| 683 | button | button | } /> | `() => { setSelectedVideoTemplate(isSelected ? null : tmpl.id` | in app |
+| 745 | button | button | {feat.badge && ( )} تجربة سريعة: " " | `() => { setInput(feat.prompt); executeSubmission(feat.prompt` | in app |
 | 966 | button | button | create.make توليد المستند ({{cost}} نقاط) {isOpenFormatId(pe | `async () => { const { docType, prompt, estimatedCount } = pe` | missing |
 | 993 | button | button | إلغاء | `() => { setPendingDocConfirm(null); }` | in app |
-| 1015 | form | form | {chat.type === 'video' && selectedVideoTemplate && (() => {  | `handleSend` | missing |
-| 1048 | button | button | إلغاء الأسلوب | `() => setSelectedVideoTemplate(null)` | missing |
-| 1088 | button | button | إلغاء الأسلوب | `() => setSelectedImageTemplate(null)` | missing |
-| 1117 | button | button |  | `() => setShowDocSettings(false)` | missing |
-| 1142 | button | button |  | `() => setDocType(opt.id)` | missing |
-| 1166 | button | button | {{count}} شرائح {t('chatui.nSlides', )} | `() => setSlidesCount(num)` | missing |
-| 1187 | input | NajeSelect |  | `(val) => setPaperSize(val as 'a4' / 'a5')` | missing |
-| 1198 | input | NajeSelect |  | `(val) => setPagesCount(parseInt(val))` | missing |
+| 1015 | form | form | {chat.type === 'video' && selectedVideoTemplate && (() => {  | `handleSend` | in app |
+| 1048 | button | button | إلغاء الأسلوب | `() => setSelectedVideoTemplate(null)` | in app |
+| 1088 | button | button | إلغاء الأسلوب | `() => setSelectedImageTemplate(null)` | in app |
+| 1117 | button | button |  | `() => setShowDocSettings(false)` | in app |
+| 1142 | button | button |  | `() => setDocType(opt.id)` | in app |
+| 1166 | button | button | {{count}} شرائح {t('chatui.nSlides', )} | `() => setSlidesCount(num)` | in app |
+| 1187 | input | NajeSelect |  | `(val) => setPaperSize(val as 'a4' / 'a5')` | in app |
+| 1198 | input | NajeSelect |  | `(val) => setPagesCount(parseInt(val))` | in app |
 | 1222 | button | button | تأكيد | `() => setShowDocSettings(false)` | in app |
-| 1299 | button | button |  | `() => setFileError(null)` | missing |
-| 1317 | button | button |  | `() => removeFile(idx)` | missing |
-| 1333 | click | div | مستند: {{type}} ({{detail}}) create.deck {t('chatui.docBadge | `() => { setShowDocSettings(!showDocSettings); setShowImageSe` | missing |
-| 1345 | button | button |  | `(e) => { e.stopPropagation(); setDocType('none'); }` | missing |
-| 1359 | click | div | المتحدث 1 المتحدث 2 Naje Voice ({voiceMode === 'single' ? t( | `() => { setShowVoiceSettings(!showVoiceSettings); setShowDoc` | missing |
+| 1299 | button | button |  | `() => setFileError(null)` | in app |
+| 1317 | button | button |  | `() => removeFile(idx)` | in app |
+| 1333 | click | div | مستند: {{type}} ({{detail}}) create.deck {t('chatui.docBadge | `() => { setShowDocSettings(!showDocSettings); setShowImageSe` | in app |
+| 1345 | button | button |  | `(e) => { e.stopPropagation(); setDocType('none'); }` | in app |
+| 1359 | click | div | المتحدث 1 المتحدث 2 Naje Voice ({voiceMode === 'single' ? t( | `() => { setShowVoiceSettings(!showVoiceSettings); setShowDoc` | in app |
 | 1390 | button | button | تصميم إنفوجرافيك ذكي | `() => { if (!input.startsWith('صمم إنفوجرافيك')) { setInput(` | missing |
 | 1403 | button | button | تصفح الهياكل والقوالب | `() => { setShowInfographicModal(true); setDismissedInfograph` | missing |
 | 1414 | button | button | إغلاق الاقتراح | `() => setDismissedInfographicChip(true)` | missing |
-| 1431 | input | textarea |  | `e => { setInput(e.target.value); const target = e.target; ta` | missing |
+| 1431 | input | textarea |  | `e => { setInput(e.target.value); const target = e.target; ta` | in app |
 | 1474 | button | button | نموذج تصميم الهوية والشعار (Brand Kit Studio) | `() => setIsBrandKitModalOpen(true)` | missing |
-| 1487 | button | button |  | `() => setShowAttachmentMenu(prev => !prev)` | missing |
-| 1520 | button | button | أبعاد الصورة | `() => { setShowImageStudioModal(true); setImageStudioModalTa` | missing |
-| 1543 | button | button | إعدادات استوديو الصوت | `() => { setShowVoiceSettings(!showVoiceSettings); setShowDoc` | missing |
-| 1561 | button | button |  | `() => setShowAttachmentMenu(prev => !prev)` | missing |
-| 1594 | button | button |  | `toggleListening` | missing |
-| 1611 | button | button | بحث مباشر بحث | `() => setEnableSearchGrounding(prev => !prev)` | missing |
-| 1629 | input | NajeModelTierSelector |  | `setTextModelTier` | missing |
-| 1638 | input | NajeImageModelSelector |  | `(val) => { setImageModel(val); if (val === 'lite') setImageQ` | missing |
-| 1648 | input | NajeImageQualitySelector |  | `(val) => setImageQuality(val)` | missing |
-| 1675 | input | NajeModelTierSelector |  | `setUiModelTier` | missing |
-| 1687 | button | button | إيقاف التوليد | `() => { setLoading(false); setIsJobCompleted(true); }` | missing |
+| 1487 | button | button |  | `() => setShowAttachmentMenu(prev => !prev)` | in app |
+| 1520 | button | button | أبعاد الصورة | `() => { setShowImageStudioModal(true); setImageStudioModalTa` | in app |
+| 1543 | button | button | إعدادات استوديو الصوت | `() => { setShowVoiceSettings(!showVoiceSettings); setShowDoc` | in app |
+| 1561 | button | button |  | `() => setShowAttachmentMenu(prev => !prev)` | in app |
+| 1594 | button | button |  | `toggleListening` | in app |
+| 1611 | button | button | بحث مباشر بحث | `() => setEnableSearchGrounding(prev => !prev)` | in app |
+| 1629 | input | NajeModelTierSelector |  | `setTextModelTier` | in app |
+| 1638 | input | NajeImageModelSelector |  | `(val) => { setImageModel(val); if (val === 'lite') setImageQ` | in app |
+| 1648 | input | NajeImageQualitySelector |  | `(val) => setImageQuality(val)` | in app |
+| 1675 | input | NajeModelTierSelector |  | `setUiModelTier` | in app |
+| 1687 | button | button | إيقاف التوليد | `() => { setLoading(false); setIsJobCompleted(true); }` | in app |
 | 1725 | form | BrandKitFormModal |  | `(compiledPrompt) => { setInput(compiledPrompt); executeSubmi` | missing |
 | 1763 | button | button |  | `() => setShowInfographicModal(false)` | missing |
 | 1825 | click | div | ig | `() => { setInput(tpl.samplePrompt); setShowInfographicModal(` | in app |
-| 1857 | input | input |  | `handleFileChange` | missing |
-| 1865 | input | input |  | `handleFileChange` | missing |
-| 1873 | input | input |  | `handleFileChange` | missing |
-| 1500 | overlay | NajeImageAttachmentMenu | NajeImageAttachmentMenu | `` | missing |
-| 1574 | overlay | NajeImageAttachmentMenu | NajeImageAttachmentMenu | `` | missing |
+| 1857 | input | input |  | `handleFileChange` | in app |
+| 1865 | input | input |  | `handleFileChange` | in app |
+| 1873 | input | input |  | `handleFileChange` | in app |
+| 1500 | overlay | NajeImageAttachmentMenu | NajeImageAttachmentMenu | `` | in app |
+| 1574 | overlay | NajeImageAttachmentMenu | NajeImageAttachmentMenu | `` | in app |
 | 1722 | overlay | BrandKitFormModal | BrandKitFormModal | `` | missing |
-| 1732 | overlay | NajeImageStudioModal | NajeImageStudioModal | `` | missing |
-| 1877 | overlay | NajeCameraCaptureModal | NajeCameraCaptureModal | `` | missing |
+| 1732 | overlay | NajeImageStudioModal | NajeImageStudioModal | `` | in app |
+| 1877 | overlay | NajeCameraCaptureModal | NajeCameraCaptureModal | `` | in app |
 | 1522 | tab | tab | aspect | `` | in app |
 
-### src/components/chat/UiChatPanel.tsx: 8/19 in app
+### src/components/chat/UiChatPanel.tsx: 16/19 in app
 | line | kind | element | label | action | status |
 |---|---|---|---|---|---|
 | 124 | button | button | surface.ui.agentGo | `onAgentGo` | missing |
 | 127 | button | button | surface.ui.agentStay | `onAgentStay` | missing |
-| 177 | button | button |  | `() => { setInput(tmpl.prompt); executeSubmission(tmpl.prompt` | missing |
+| 177 | button | button |  | `() => { setInput(tmpl.prompt); executeSubmission(tmpl.prompt` | in app |
 | 255 | button | button | المعاينة | `() => setActiveUiTab('preview')` | in app |
 | 263 | button | button | الكود | `() => setActiveUiTab('code')` | in app |
-| 330 | form | form | setUiMode('plan')} className={cn( "px-2.5 py-1 rounded-md te | `handleSend` | missing |
+| 330 | form | form | setUiMode('plan')} className={cn( "px-2.5 py-1 rounded-md te | `handleSend` | in app |
 | 337 | button | button | تخطيط | `() => setUiMode('plan')` | in app |
 | 350 | button | button | بناء | `() => setUiMode('build')` | in app |
-| 366 | input | NajeModelTierSelector |  | `setUiModelTier` | missing |
-| 398 | button | button | التبديل للتخطيط التبديل للبناء | `() => setUiMode(mismatch)` | missing |
+| 366 | input | NajeModelTierSelector |  | `setUiModelTier` | in app |
+| 398 | button | button | التبديل للتخطيط التبديل للبناء | `() => setUiMode(mismatch)` | in app |
 | 413 | button | button |  | `() => setSelectedUiElement(null)` | missing |
-| 428 | button | button |  | `() => onRemoveFile?.(index)` | missing |
-| 439 | input | input |  | `onAttachFiles` | missing |
-| 444 | input | textarea |  | `e => setInput(e.target.value)` | missing |
-| 458 | button | button | إيقاف التوليد | `() => { if (abortControllerRef.current) abortControllerRef.c` | missing |
+| 428 | button | button |  | `() => onRemoveFile?.(index)` | in app |
+| 439 | input | input |  | `onAttachFiles` | in app |
+| 444 | input | textarea |  | `e => setInput(e.target.value)` | in app |
+| 458 | button | button | إيقاف التوليد | `() => { if (abortControllerRef.current) abortControllerRef.c` | in app |
 | 255 | tab | tab | preview | `` | in app |
 | 263 | tab | tab | code | `` | in app |
 | 494 | tab | tab | chat | `` | in app |
 | 577 | tab | tab | chat | `` | in app |
 
-### src/components/chat/VideoChatPanel.tsx: 1/6 in app
+### src/components/chat/VideoChatPanel.tsx: 6/6 in app
 | line | kind | element | label | action | status |
 |---|---|---|---|---|---|
 | 55 | button | button | إغلاق | `() => setShowVideoSettings(false)` | in app |
-| 67 | input | NajeSelect |  | `(val) => { setVideoModel(val); if (val === 'veo') { setVideo` | missing |
-| 98 | input | NajeSelect |  | `(val) => { if (videoModel === 'veo') { setVideoResolution('7` | missing |
-| 119 | input | NajeSelect |  | `(val) => setVideoDuration(val)` | missing |
-| 149 | input | NajeSelect |  | `(val) => setAspectRatio(val)` | missing |
-| 170 | button | button | تأكيد وإغلاق | `() => setShowVideoSettings(false)` | missing |
+| 67 | input | NajeSelect |  | `(val) => { setVideoModel(val); if (val === 'veo') { setVideo` | in app |
+| 98 | input | NajeSelect |  | `(val) => { if (videoModel === 'veo') { setVideoResolution('7` | in app |
+| 119 | input | NajeSelect |  | `(val) => setVideoDuration(val)` | in app |
+| 149 | input | NajeSelect |  | `(val) => setAspectRatio(val)` | in app |
+| 170 | button | button | تأكيد وإغلاق | `() => setShowVideoSettings(false)` | in app |
 
-### src/components/chat/VoiceChatPanel.tsx: 1/14 in app
+### src/components/chat/VoiceChatPanel.tsx: 14/14 in app
 | line | kind | element | label | action | status |
 |---|---|---|---|---|---|
-| 129 | button | button | نموذج الصوت الأساسي والسريع (NAJE_MODEL_VOICE_CORE) | `() => setVoiceTier?.('core')` | missing |
-| 143 | button | button | نموذج الصوت الاحترافي الفائق (NAJE_MODEL_VOICE_PRO) | `() => setVoiceTier?.('pro')` | missing |
+| 129 | button | button | نموذج الصوت الأساسي والسريع (NAJE_MODEL_VOICE_CORE) | `() => setVoiceTier?.('core')` | in app |
+| 143 | button | button | نموذج الصوت الاحترافي الفائق (NAJE_MODEL_VOICE_PRO) | `() => setVoiceTier?.('pro')` | in app |
 | 161 | button | button | صوت واحد | `() => setVoiceMode('single')` | in app |
-| 174 | button | button | صوتان (حوار) | `() => setVoiceMode('dual')` | missing |
-| 195 | input | NajeSelect |  | `val => setSelectedVoice(val)` | missing |
-| 203 | button | button | استماع لعينة الصوت الحية | `() => playVoicePreview(selectedVoice)` | missing |
-| 225 | input | NajeSelect |  | `val => setDeliveryStyle(val)` | missing |
-| 247 | input | input | اسم المتحدث الأول (مثال: {{name}}) | `e => setSpeaker1Name(e.target.value)` | missing |
-| 255 | input | NajeSelect |  | `val => setSpeaker1Voice(val)` | missing |
-| 263 | button | button | استماع لعينة الصوت | `() => playVoicePreview(speaker1Voice)` | missing |
-| 284 | input | input | اسم المتحدث الثاني (مثال: {{name}}) | `e => setSpeaker2Name(e.target.value)` | missing |
-| 292 | input | NajeSelect |  | `val => setSpeaker2Voice(val)` | missing |
-| 300 | button | button | استماع لعينة الصوت | `() => playVoicePreview(speaker2Voice)` | missing |
-| 318 | input | NajeSelect |  | `val => setDeliveryStyle(val)` | missing |
+| 174 | button | button | صوتان (حوار) | `() => setVoiceMode('dual')` | in app |
+| 195 | input | NajeSelect |  | `val => setSelectedVoice(val)` | in app |
+| 203 | button | button | استماع لعينة الصوت الحية | `() => playVoicePreview(selectedVoice)` | in app |
+| 225 | input | NajeSelect |  | `val => setDeliveryStyle(val)` | in app |
+| 247 | input | input | اسم المتحدث الأول (مثال: {{name}}) | `e => setSpeaker1Name(e.target.value)` | in app |
+| 255 | input | NajeSelect |  | `val => setSpeaker1Voice(val)` | in app |
+| 263 | button | button | استماع لعينة الصوت | `() => playVoicePreview(speaker1Voice)` | in app |
+| 284 | input | input | اسم المتحدث الثاني (مثال: {{name}}) | `e => setSpeaker2Name(e.target.value)` | in app |
+| 292 | input | NajeSelect |  | `val => setSpeaker2Voice(val)` | in app |
+| 300 | button | button | استماع لعينة الصوت | `() => playVoicePreview(speaker2Voice)` | in app |
+| 318 | input | NajeSelect |  | `val => setDeliveryStyle(val)` | in app |
 
-### src/pages/Chat.tsx: 18/40 in app
+### src/pages/Chat.tsx: 33/40 in app
 | line | kind | element | label | action | status |
 |---|---|---|---|---|---|
-| 133 | click | a |  | `(e) => { e.stopPropagation(); if (cleanUrl.startsWith('http'` | missing |
-| 187 | toggle | button |  | `() => setUserToggledThought(!isThoughtExpanded)` | missing |
-| 214 | click | a |  | `(e) => { e.stopPropagation(); if (cleanHref && cleanHref.sta` | missing |
-| 270 | button | button | نسخ الرسالة | `() => { navigator.clipboard.writeText(content); setCopied(tr` | missing |
+| 133 | click | a |  | `(e) => { e.stopPropagation(); if (cleanUrl.startsWith('http'` | in app |
+| 187 | toggle | button |  | `() => setUserToggledThought(!isThoughtExpanded)` | in app |
+| 214 | click | a |  | `(e) => { e.stopPropagation(); if (cleanHref && cleanHref.sta` | in app |
+| 270 | button | button | نسخ الرسالة | `() => { navigator.clipboard.writeText(content); setCopied(tr` | in app |
 | 2489 | button | button | المحادثة | `() => setActiveUiTab('chat')` | in app |
 | 2506 | button | button | المعاينة | `() => setActiveUiTab('preview')` | in app |
-| 2524 | button | button | الكود {latestUiCodeLines > 0 && ( ( ) )} | `() => setActiveUiTab('code')` | missing |
+| 2524 | button | button | الكود {latestUiCodeLines > 0 && ( ( ) )} | `() => setActiveUiTab('code')` | in app |
 | 2547 | button | button | المحادثة | `() => setActiveUiTab('chat')` | in app |
 | 2563 | button | button | المعاينة | `() => setActiveUiTab('preview')` | in app |
-| 2582 | button | button | تصدير PDF | `handleExportChatToPDF` | missing |
+| 2582 | button | button | تصدير PDF | `handleExportChatToPDF` | in app |
 | 2804 | click | div |  | `() => { setShowAuthModal(false); setInterceptedPrompt(null);` | missing |
 | 2840 | button | button |  | `() => setChosenAuthDocType(opt.id)` | missing |
 | 2864 | button | button | {{count}} شرائح {t('chatui.nSlides', )} | `() => setSlidesCount(num)` | missing |
@@ -227,17 +227,17 @@ The inventory is generated mechanically from `naje-qv/src/**/*.tsx|ts` and `serv
 | 2906 | button | button |  | `() => setPagesCount(num)` | missing |
 | 2933 | button | button | نعم، تفعيل محرك الملفات وتوليد المستند | `async () => { const textToSend = interceptedPrompt // input;` | missing |
 | 2951 | button | button | استمرار كدردشة نصية فقط | `async () => { setDocType('none'); setShowAuthModal(false); a` | missing |
-| 2962 | button | button | تراجع وإلغاء الأمر | `() => { setShowAuthModal(false); setInterceptedPrompt(null);` | missing |
-| 2978 | click | div | e.stopPropagation()} dir= className="relative w-full max-w-l | `() => setFeedbackTarget(null)` | missing |
-| 2985 | click | motion.div | ليش اخترت هالتقييم؟ تقديم ملاحظات إضافية (اختياري) className | `e => e.stopPropagation()` | missing |
-| 3001 | button | button |  | `() => toggleFeedbackReason(r)` | missing |
-| 3011 | input | textarea | تقديم ملاحظات إضافية (اختياري) | `e => setFeedbackNote(e.target.value)` | missing |
+| 2962 | button | button | تراجع وإلغاء الأمر | `() => { setShowAuthModal(false); setInterceptedPrompt(null);` | in app |
+| 2978 | click | div | e.stopPropagation()} dir= className="relative w-full max-w-l | `() => setFeedbackTarget(null)` | in app |
+| 2985 | click | motion.div | ليش اخترت هالتقييم؟ تقديم ملاحظات إضافية (اختياري) className | `e => e.stopPropagation()` | in app |
+| 3001 | button | button |  | `() => toggleFeedbackReason(r)` | in app |
+| 3011 | input | textarea | تقديم ملاحظات إضافية (اختياري) | `e => setFeedbackNote(e.target.value)` | in app |
 | 3023 | button | button | إرسال | `submitFeedback` | in app |
 | 3030 | button | button | إلغاء | `() => setFeedbackTarget(null)` | in app |
-| 3082 | button | button | عرض أقل عرض المزيد | `() => setShowFullTextRisk(!showFullTextRisk)` | missing |
-| 3103 | button | button | الترقية إلى Naje Imagen Pro والمتابعة | `() => { const p = textRiskPrompt.originalPrompt; setTextRisk` | missing |
-| 3115 | button | button | المتابعة بالنموذج العادي الحالي | `() => { const p = textRiskPrompt.originalPrompt; setTextRisk` | missing |
-| 3126 | button | button | تراجع وإلغاء الأمر | `() => { setTextRiskPrompt(null); setShowFullTextRisk(false);` | missing |
+| 3082 | button | button | عرض أقل عرض المزيد | `() => setShowFullTextRisk(!showFullTextRisk)` | in app |
+| 3103 | button | button | الترقية إلى Naje Imagen Pro والمتابعة | `() => { const p = textRiskPrompt.originalPrompt; setTextRisk` | in app |
+| 3115 | button | button | المتابعة بالنموذج العادي الحالي | `() => { const p = textRiskPrompt.originalPrompt; setTextRisk` | in app |
+| 3126 | button | button | تراجع وإلغاء الأمر | `() => { setTextRiskPrompt(null); setShowFullTextRisk(false);` | in app |
 | 3160 | overlay | NajeVersionHistoryDrawer | NajeVersionHistoryDrawer | `` | in app |
 | 1136 | tab | tab | chat | `` | in app |
 | 1219 | tab | tab | preview | `` | in app |
@@ -823,7 +823,7 @@ The inventory is generated mechanically from `naje-qv/src/**/*.tsx|ts` and `serv
 | 661 | tab | tab | chat | `` | in app |
 | 721 | tab | tab | sources | `` | in app |
 
-### src/pages/Profile.tsx: 3/31 in app
+### src/pages/Profile.tsx: 4/31 in app
 | line | kind | element | label | action | status |
 |---|---|---|---|---|---|
 | 434 | button | button | الإعدادات والتفضيلات | `() => setActiveTab('settings')` | missing |
@@ -856,7 +856,7 @@ The inventory is generated mechanically from `naje-qv/src/**/*.tsx|ts` and `serv
 | 1110 | button | button | shell.profile.deleteCancel | `() => { setDeleteStep(1); setShowDeleteModal(false); }` | missing |
 | 943 | overlay | Tooltip | Tooltip | `` | missing |
 | 434 | tab | tab | settings | `` | in app |
-| 441 | tab | tab | about | `` | missing |
+| 441 | tab | tab | about | `` | in app |
 
 ### src/pages/Projects.tsx: 5/37 in app
 | line | kind | element | label | action | status |
@@ -996,10 +996,10 @@ The inventory is generated mechanically from `naje-qv/src/**/*.tsx|ts` and `serv
 | 155 | click | img | Generated Design | `(e) => { if (onImageClick) { const rect = e.currentTarget.ge` | missing |
 | 172 | overlay | ImageZoomModal | ImageZoomModal | `` | missing |
 
-### src/components/NajeCodePane.tsx: 0/2 in app
+### src/components/NajeCodePane.tsx: 1/2 in app
 | line | kind | element | label | action | status |
 |---|---|---|---|---|---|
-| 154 | button | button | نسخ الكود | `handleCopy` | missing |
+| 154 | button | button | نسخ الكود | `handleCopy` | in app |
 | 163 | button | button | تنزيل الملف | `handleDownload` | missing |
 
 ### src/components/NajeFlowStepper.tsx: 0/1 in app
@@ -1306,7 +1306,7 @@ The inventory is generated mechanically from `naje-qv/src/**/*.tsx|ts` and `serv
 | 237 | button | button | creative.m134 creative.m133 {isSimulating ? ( ) : ( )} | `startSimulation` | missing |
 | 448 | button | button | creative.m120 creative.m119 | `() => setSimNightView(!simNightView)` | missing |
 
-### src/components/creatively/ChatDesigner.tsx: 7/46 in app
+### src/components/creatively/ChatDesigner.tsx: 8/46 in app
 | line | kind | element | label | action | status |
 |---|---|---|---|---|---|
 | 219 | click | div | creative.m019 | `(e) => e.stopPropagation()` | missing |
@@ -1350,7 +1350,7 @@ The inventory is generated mechanically from `naje-qv/src/**/*.tsx|ts` and `serv
 | 1734 | button | button | creative.m143 | `() => { if (!editPromptText.trim() // isLoading) return; set` | missing |
 | 1015 | overlay | Menu | Menu | `` | in app |
 | 514 | tab | tab | chat | `` | in app |
-| 918 | tab | tab | library | `` | missing |
+| 918 | tab | tab | library | `` | in app |
 | 929 | tab | tab | settings | `` | in app |
 | 965 | tab | tab | chat | `` | in app |
 | 988 | tab | tab | settings | `` | in app |
@@ -1586,7 +1586,7 @@ The inventory is generated mechanically from `naje-qv/src/**/*.tsx|ts` and `serv
 | 180 | button | button | cv.coach.improve | `() => onImprove(tip.id)` | missing |
 | 183 | button | button | cv.coach.dismiss | `() => onDismiss(tip.id)` | missing |
 
-### src/components/najeCv/CvEditors.tsx: 4/35 in app
+### src/components/najeCv/CvEditors.tsx: 5/35 in app
 | line | kind | element | label | action | status |
 |---|---|---|---|---|---|
 | 46 | button | button | cv.field.delete | `onRemove` | missing |
@@ -1621,7 +1621,7 @@ The inventory is generated mechanically from `naje-qv/src/**/*.tsx|ts` and `serv
 | 157 | option | option | 5 | `` | in app |
 | 158 | option | option | 4 | `` | in app |
 | 159 | option | option | 100 | `` | in app |
-| 207 | option | option | yes | `` | missing |
+| 207 | option | option | yes | `` | in app |
 | 208 | option | option | no | `` | in app |
 | 209 | option | option | internal | `` | missing |
 
@@ -1715,14 +1715,14 @@ The inventory is generated mechanically from `naje-qv/src/**/*.tsx|ts` and `serv
 | 57 | toggle | div | {hint && } | `onToggle` | missing |
 | 80 | click | div |  | `(e) => e.stopPropagation()` | missing |
 
-### src/components/najeMotion/BrandKit.tsx: 5/24 in app
+### src/components/najeMotion/BrandKit.tsx: 6/24 in app
 | line | kind | element | label | action | status |
 |---|---|---|---|---|---|
 | 42 | input | input |  | `(e) => onChange(e.target.value)` | missing |
 | 52 | input | input |  | `(e) => { const v = e.target.value; setText(v); if (isHex(v))` | missing |
 | 139 | input | StudioInput | مثال: أكاديمية الإبداع / Naje Media | `(brandName) => onChange({ brandName })` | missing |
 | 147 | input | StudioInput | مثال: بوابتك نحو المستقبل الرقمي | `(tagline) => onChange({ tagline })` | missing |
-| 164 | button | button | شفاف | `() => setPreviewBg('checker')` | missing |
+| 164 | button | button | شفاف | `() => setPreviewBg('checker')` | in app |
 | 171 | button | button | داكن | `() => setPreviewBg('dark')` | in app |
 | 178 | button | button | فاتح | `() => setPreviewBg('light')` | in app |
 | 188 | click | div | شعار العلامة {draft.logo ? ( انقر لتغيير الشعار | `() => fileRef.current?.click()` | missing |
@@ -1753,13 +1753,13 @@ The inventory is generated mechanically from `naje-qv/src/**/*.tsx|ts` and `serv
 | 78 | input | StudioInput | @channel · instagram.com/brand | `(socials) => onChange({ socials })` | missing |
 | 88 | click | Chip | layout | `() => onChange({ outroLayout: x.id })` | in app |
 
-### src/components/najeMotion/DirectionPanel.tsx: 9/14 in app
+### src/components/najeMotion/DirectionPanel.tsx: 10/14 in app
 | line | kind | element | label | action | status |
 |---|---|---|---|---|---|
 | 42 | button | button | الحركة والكاميرا | `() => setActiveGroup('motion')` | missing |
 | 55 | button | button | الإضاءة والأجواء | `() => setActiveGroup('visuals')` | missing |
 | 68 | button | button | الشعار والنصوص | `() => setActiveGroup('typography')` | missing |
-| 94 | button | button | intensity | `() => onChange({ intensity: x.id })` | missing |
+| 94 | button | button | intensity | `() => onChange({ intensity: x.id })` | in app |
 | 112 | click | Chip | motion | `() => onChange({ motion: x.id })` | in app |
 | 121 | click | Chip | camera | `() => onChange({ camera: x.id })` | in app |
 | 134 | click | Chip | light | `() => onChange({ lighting: x.id })` | in app |
@@ -1924,7 +1924,7 @@ The inventory is generated mechanically from `naje-qv/src/**/*.tsx|ts` and `serv
 | src/components/NajeUiPreview.tsx:233 | DEVICE_HEIGHT | 2 | 0/0 | missing |
 | src/components/OnboardingWizard.tsx:14 | STUDIO_CHIPS | 8 | 8/8 | in app |
 | src/components/PayPalRechargeSection.tsx:29 | DEFAULT_PACKAGES | 3 | 1/3 | partial |
-| src/components/WelcomeStudioDeck.tsx:16 | STUDIOS | 11 | 10/11 | in app |
+| src/components/WelcomeStudioDeck.tsx:16 | STUDIOS | 11 | 11/11 | in app |
 | src/components/WorkFileButton.tsx:7 | DONE | 4 | 1/0 | in app |
 | src/components/admin/AdminModelPricing.tsx:16 | FEATURE_GROUPS | 6 | 0/0 | n/a |
 | src/components/admin/AdminNajeAd.tsx:56 | AVAILABLE_DURATION_PRESETS | 4 | 0/0 | n/a |
@@ -1932,7 +1932,7 @@ The inventory is generated mechanically from `naje-qv/src/**/*.tsx|ts` and `serv
 | src/components/chat/NajeImageStudioModal.tsx:26 | ASPECT_RATIO_PRESETS | 8 | 8/8 | in app |
 | src/components/creatively/BrainCreativeTour.tsx:15 | SAMPLE_PROJECTS | 3 | 0/3 | missing |
 | src/components/creatively/CreativeAiProChat.tsx:88 | AVAILABLE_MODES | 6 | 4/6 | partial |
-| src/components/creatively/formConfigs.ts:13 | FORM_CONFIGS | 12 | 52/201 | partial |
+| src/components/creatively/formConfigs.ts:13 | FORM_CONFIGS | 12 | 63/201 | partial |
 | src/components/creatively/formConfigs.ts:263 | BRAND_KIT_ITEMS | 4 | 2/4 | partial |
 | src/components/najeAd/CastBoard.tsx:22 | GROUP_KEYS | 5 | 0/0 | missing |
 | src/components/najeAd/CastingRoom.tsx:9 | REGION_KEYS | 8 | 0/0 | missing |
@@ -1940,7 +1940,7 @@ The inventory is generated mechanically from `naje-qv/src/**/*.tsx|ts` and `serv
 | src/components/najeAd/ProductionPipelineBar.tsx:28 | PIPELINE_STEPS | 7 | 0/0 | missing |
 | src/components/najeAd/StageArea.tsx:47 | SUB_KEYS | 8 | 0/0 | missing |
 | src/components/najeAd/StageArea.tsx:58 | DEFAULT_SUB_KEYS | 3 | 0/0 | missing |
-| src/components/najeCv/CvHero.tsx:16 | PATHS | 4 | 3/4 | partial |
+| src/components/najeCv/CvHero.tsx:16 | PATHS | 4 | 4/4 | in app |
 | src/components/najeMotion/FormatBar.tsx:14 | ASPECTS | 4 | 4/4 | in app |
 | src/components/najeMotion/KindCards.tsx:6 | ICONS | 4 | 0/0 | missing |
 | src/components/najeMotion/KindCards.tsx:13 | PRESET_ICONS | 2 | 0/0 | missing |
@@ -1967,7 +1967,7 @@ The inventory is generated mechanically from `naje-qv/src/**/*.tsx|ts` and `serv
 | src/data/templateThumbnails/index.ts:5 | ALL_TEMPLATE_THUMBNAILS | 3 | 0/0 | missing |
 | src/data/templateThumbnails/infographicThumbnails.ts:7 | INFOGRAPHIC_THUMBNAILS | 7 | 0/0 | missing |
 | src/data/templateThumbnails/videoThumbnails.ts:2 | VIDEO_THUMBNAILS | 100 | 0/0 | missing |
-| src/data/videoStyleTemplates.ts:9 | VIDEO_STYLE_TEMPLATES | 50 | 26/50 | partial |
+| src/data/videoStyleTemplates.ts:9 | VIDEO_STYLE_TEMPLATES | 50 | 50/50 | in app |
 | src/hooks/useLivePlaceholder.ts:5 | TEXT_CHAT_PHRASES | 4 | 0/0 | missing |
 | src/hooks/useLivePlaceholder.ts:12 | IMAGE_CHAT_PHRASES | 4 | 0/0 | missing |
 | src/hooks/useLivePlaceholder.ts:19 | VIDEO_CHAT_PHRASES | 4 | 0/0 | missing |
@@ -1986,11 +1986,11 @@ The inventory is generated mechanically from `naje-qv/src/**/*.tsx|ts` and `serv
 | src/lib/adDnaEngine.ts:56 | LANGUAGE_OPTIONS | 6 | 6/6 | in app |
 | src/lib/adDnaEngine.ts:65 | DIALECT_OPTIONS | 6 | 0/14 | missing |
 | src/lib/adDnaEngine.ts:94 | STYLE_OPTIONS | 6 | 0/6 | missing |
-| src/lib/adDnaEngine.ts:103 | LIGHTING_PRESETS | 6 | 0/6 | missing |
+| src/lib/adDnaEngine.ts:103 | LIGHTING_PRESETS | 6 | 1/6 | partial |
 | src/lib/adDnaEngine.ts:112 | CAMERA_PRESETS | 5 | 0/5 | missing |
 | src/lib/agentCapabilities.ts:22 | AGENT_CAPABILITIES | 18 | 2/18 | partial |
 | src/lib/agentCapabilities.ts:67 | EXECUTOR_TOOL_NAMES | 16 | 0/0 | missing |
-| src/lib/agentFleet.ts:47 | AGENT_FLEET | 15 | 10/15 | partial |
+| src/lib/agentFleet.ts:47 | AGENT_FLEET | 15 | 11/15 | partial |
 | src/lib/agentPricing.ts:225 | DEFAULT_TEXT_TOKEN_RATES | 4 | 0/0 | missing |
 | src/lib/capabilityJobMachine.ts:11 | LEGAL | 8 | 0/0 | missing |
 | src/lib/capabilityRuntime.ts:131 | CAPABILITY_REGISTRY | 10 | 0/0 | missing |
@@ -2007,14 +2007,14 @@ The inventory is generated mechanically from `naje-qv/src/**/*.tsx|ts` and `serv
 | src/lib/cvStudio.ts:226 | COUNTRIES | 9 | 9/9 | in app |
 | src/lib/cvStudio.ts:238 | TEMPLATES | 6 | 3/6 | partial |
 | src/lib/cvStudio.ts:247 | MARKETS | 4 | 2/4 | partial |
-| src/lib/cvStudio.ts:254 | SUMMARY_STYLES | 6 | 2/6 | partial |
-| src/lib/cvStudio.ts:263 | SUMMARY_LENGTHS | 3 | 1/3 | partial |
-| src/lib/cvStudio.ts:269 | PHOTO_STYLES | 5 | 3/5 | partial |
-| src/lib/cvStudio.ts:277 | SKILL_LEVELS | 4 | 0/4 | missing |
+| src/lib/cvStudio.ts:254 | SUMMARY_STYLES | 6 | 3/6 | partial |
+| src/lib/cvStudio.ts:263 | SUMMARY_LENGTHS | 3 | 2/3 | partial |
+| src/lib/cvStudio.ts:269 | PHOTO_STYLES | 5 | 4/5 | in app |
+| src/lib/cvStudio.ts:277 | SKILL_LEVELS | 4 | 1/4 | partial |
 | src/lib/cvStudio.ts:284 | EMPLOYMENT_TYPES | 5 | 3/5 | partial |
 | src/lib/cvStudio.ts:305 | CAREER_BREAKS | 7 | 4/7 | partial |
 | src/lib/cvStudio.ts:326 | CAREER_BREAK_CHIPS | 7 | 0/0 | missing |
-| src/lib/cvStudio.ts:328 | ACCENT_PRESETS | 5 | 2/5 | partial |
+| src/lib/cvStudio.ts:328 | ACCENT_PRESETS | 5 | 4/5 | in app |
 | src/lib/cvStudio.ts:336 | STUDIO_SECTIONS | 10 | 0/10 | missing |
 | src/lib/cvStudio.ts:899 | RAIL_STATUS_AR | 4 | 0/0 | missing |
 | src/lib/cvStudio.ts:1218 | ATS_RISK_AR | 3 | 0/0 | missing |
@@ -2024,7 +2024,7 @@ The inventory is generated mechanically from `naje-qv/src/**/*.tsx|ts` and `serv
 | src/lib/featureAccess.ts:3 | FEATURE_MIN_TIER | 5 | 0/0 | missing |
 | src/lib/featureAccess.ts:11 | TIER_UNLOCK_PACKAGE | 3 | 0/0 | missing |
 | src/lib/featureFlags.ts:12 | DEFAULT_FEATURE_FLAGS | 4 | 0/0 | missing |
-| src/lib/formConfigs.ts:13 | FORM_CONFIGS | 12 | 52/201 | partial |
+| src/lib/formConfigs.ts:13 | FORM_CONFIGS | 12 | 63/201 | partial |
 | src/lib/formConfigs.ts:263 | BRAND_KIT_ITEMS | 4 | 2/4 | partial |
 | src/lib/isolatedRunner.ts:11 | SECRET_FILES | 3 | 0/0 | missing |
 | src/lib/libraryBudget.ts:4 | TOO_HEAVY | 19 | 0/0 | missing |
@@ -2038,30 +2038,30 @@ The inventory is generated mechanically from `naje-qv/src/**/*.tsx|ts` and `serv
 | src/lib/modelRegistry.ts:658 | FALLBACK_OUTPUT_LIMITS | 34 | 0/0 | missing |
 | src/lib/modelRegistry.ts:695 | FALLBACK_DEFAULTS | 39 | 0/0 | missing |
 | src/lib/motionStudio.ts:121 | KIND_OPTIONS | 4 | 4/4 | in app |
-| src/lib/motionStudio.ts:128 | HERO_PRESETS | 2 | 0/2 | missing |
-| src/lib/motionStudio.ts:173 | PLATFORMS | 5 | 2/5 | partial |
-| src/lib/motionStudio.ts:181 | PROJECT_TYPES | 27 | 8/27 | partial |
-| src/lib/motionStudio.ts:211 | SOUND_OPTIONS | 11 | 4/11 | partial |
-| src/lib/motionStudio.ts:229 | STYLE_CATEGORIES | 5 | 2/5 | partial |
-| src/lib/motionStudio.ts:237 | INDUSTRIES | 23 | 9/23 | partial |
-| src/lib/motionStudio.ts:263 | AUDIENCES | 10 | 5/10 | partial |
+| src/lib/motionStudio.ts:128 | HERO_PRESETS | 2 | 1/2 | partial |
+| src/lib/motionStudio.ts:173 | PLATFORMS | 5 | 3/5 | partial |
+| src/lib/motionStudio.ts:181 | PROJECT_TYPES | 27 | 14/27 | partial |
+| src/lib/motionStudio.ts:211 | SOUND_OPTIONS | 11 | 8/11 | partial |
+| src/lib/motionStudio.ts:229 | STYLE_CATEGORIES | 5 | 3/5 | partial |
+| src/lib/motionStudio.ts:237 | INDUSTRIES | 23 | 13/23 | partial |
+| src/lib/motionStudio.ts:263 | AUDIENCES | 10 | 6/10 | partial |
 | src/lib/motionStudio.ts:276 | LANGUAGES | 3 | 2/3 | partial |
 | src/lib/motionStudio.ts:282 | NAME_SCRIPTS | 4 | 2/4 | partial |
-| src/lib/motionStudio.ts:289 | BRAND_VOICES | 9 | 6/9 | partial |
-| src/lib/motionStudio.ts:301 | MOTIONS | 13 | 3/13 | partial |
-| src/lib/motionStudio.ts:317 | INTENSITIES | 4 | 1/4 | partial |
+| src/lib/motionStudio.ts:289 | BRAND_VOICES | 9 | 8/9 | in app |
+| src/lib/motionStudio.ts:301 | MOTIONS | 13 | 5/13 | partial |
+| src/lib/motionStudio.ts:317 | INTENSITIES | 4 | 4/4 | in app |
 | src/lib/motionStudio.ts:324 | CAMERAS | 8 | 3/8 | partial |
-| src/lib/motionStudio.ts:335 | LIGHTS | 10 | 6/10 | partial |
-| src/lib/motionStudio.ts:348 | BACKDROPS | 10 | 7/10 | partial |
+| src/lib/motionStudio.ts:335 | LIGHTS | 10 | 8/10 | in app |
+| src/lib/motionStudio.ts:348 | BACKDROPS | 10 | 10/10 | in app |
 | src/lib/motionStudio.ts:361 | LOGO_BEHAVIORS | 4 | 1/4 | partial |
-| src/lib/motionStudio.ts:368 | LOGO_POSITIONS | 5 | 4/5 | in app |
+| src/lib/motionStudio.ts:368 | LOGO_POSITIONS | 5 | 5/5 | in app |
 | src/lib/motionStudio.ts:376 | LOGO_FINISHES | 4 | 4/4 | in app |
-| src/lib/motionStudio.ts:383 | TEXT_ANIMS | 11 | 9/11 | in app |
-| src/lib/motionStudio.ts:397 | OUTRO_CTAS | 9 | 1/9 | partial |
-| src/lib/motionStudio.ts:409 | OUTRO_LAYOUTS | 7 | 0/7 | missing |
-| src/lib/motionStudio.ts:419 | COLOR_PALETTES | 6 | 0/6 | missing |
+| src/lib/motionStudio.ts:383 | TEXT_ANIMS | 11 | 11/11 | in app |
+| src/lib/motionStudio.ts:397 | OUTRO_CTAS | 9 | 2/9 | partial |
+| src/lib/motionStudio.ts:409 | OUTRO_LAYOUTS | 7 | 2/7 | partial |
+| src/lib/motionStudio.ts:419 | COLOR_PALETTES | 6 | 1/6 | partial |
 | src/lib/motionStudio.ts:452 | STYLE_TEMPLATES | 27 | 0/0 | missing |
-| src/lib/motionStudio.ts:482 | VARIATIONS | 4 | 3/4 | partial |
+| src/lib/motionStudio.ts:482 | VARIATIONS | 4 | 4/4 | in app |
 | src/lib/motionStudio.ts:489 | INDUSTRY_STYLE | 23 | 0/0 | missing |
 | src/lib/motionStudio.ts:582 | IDENTITY_LOCK_KEYS | 12 | 0/0 | missing |
 | src/lib/motionStudio.ts:609 | SOUND_IDS | 11 | 0/0 | missing |
@@ -2077,7 +2077,7 @@ The inventory is generated mechanically from `naje-qv/src/**/*.tsx|ts` and `serv
 | src/lib/najePromptEngine.ts:121 | DEFAULT_SETTINGS | 5 | 0/0 | missing |
 | src/lib/najePromptEngine.ts:129 | MODEL_PROFILES | 2 | 2/2 | in app |
 | src/lib/najePromptEngine.ts:148 | IDEA_CHIPS | 6 | 0/0 | missing |
-| src/lib/najePromptEngine.ts:157 | MODE_OPTIONS | 3 | 2/3 | partial |
+| src/lib/najePromptEngine.ts:157 | MODE_OPTIONS | 3 | 3/3 | in app |
 | src/lib/najePromptEngine.ts:163 | MODEL_OPTIONS | 4 | 4/4 | in app |
 | src/lib/najePromptEngine.ts:170 | REFINE_CHIPS | 5 | 0/0 | missing |
 | src/lib/najePromptEngine.ts:178 | RESULT_ACTIONS | 5 | 2/5 | partial |
@@ -2093,20 +2093,20 @@ The inventory is generated mechanically from `naje-qv/src/**/*.tsx|ts` and `serv
 | src/lib/omniAd.ts:149 | OMNI_RESOLUTIONS | 4 | 4/4 | in app |
 | src/lib/omniAd.ts:161 | CAMERA_MOTIONS | 10 | 2/10 | partial |
 | src/lib/omniAd.ts:174 | LIGHTING_LOOKS | 8 | 7/8 | in app |
-| src/lib/omniAd.ts:185 | MARKETING_GOALS | 8 | 5/8 | partial |
+| src/lib/omniAd.ts:185 | MARKETING_GOALS | 8 | 7/8 | in app |
 | src/lib/omniAd.ts:196 | AUDIO_MODES | 5 | 3/5 | partial |
 | src/lib/omniAd.ts:204 | PACE_OPTIONS | 3 | 2/3 | partial |
-| src/lib/omniAd.ts:210 | COLOR_GRADES | 5 | 3/5 | partial |
+| src/lib/omniAd.ts:210 | COLOR_GRADES | 5 | 5/5 | in app |
 | src/lib/omniAd.ts:218 | PRODUCT_PLACEMENTS | 5 | 3/5 | partial |
 | src/lib/omniAd.ts:226 | CTA_MODES | 4 | 2/4 | partial |
 | src/lib/omniAd.ts:233 | VOICE_CASTS | 4 | 4/4 | in app |
-| src/lib/omniAd.ts:240 | MUSIC_ENERGY | 4 | 2/4 | partial |
+| src/lib/omniAd.ts:240 | MUSIC_ENERGY | 4 | 3/4 | partial |
 | src/lib/omniAd.ts:247 | HOOK_STYLES | 4 | 0/4 | missing |
 | src/lib/omniAd.ts:279 | PRIMARY_SCENE_KINDS | 3 | 0/0 | missing |
 | src/lib/omniAd.ts:281 | TIMED_SCENE_KINDS | 9 | 0/0 | missing |
 | src/lib/omniAd.ts:309 | SCENE_TRANSITIONS | 9 | 4/9 | partial |
 | src/lib/omniAd.ts:321 | SCENE_ADD_GROUPS | 5 | 0/0 | missing |
-| src/lib/omniAd.ts:329 | SCENE_ADD_OPTIONS | 23 | 7/23 | partial |
+| src/lib/omniAd.ts:329 | SCENE_ADD_OPTIONS | 23 | 10/23 | partial |
 | src/lib/opsEvents.ts:7 | SURFACES | 5 | 0/0 | missing |
 | src/lib/opsEvents.ts:8 | STATUSES | 3 | 0/0 | missing |
 | src/lib/pdf-engine.ts:14 | DEFAULT_CONFIG | 7 | 0/0 | missing |
@@ -2126,9 +2126,9 @@ The inventory is generated mechanically from `naje-qv/src/**/*.tsx|ts` and `serv
 | src/lib/skillsPlatform.ts:135 | OFFICIAL_SKILLS | 6 | 0/6 | missing |
 | src/lib/skillsPlatform.ts:702 | ADVERSARIAL_PATTERNS | 7 | 0/0 | missing |
 | src/lib/skillsPlatform.ts:753 | LEGAL_LIFECYCLE_TRANSITIONS | 11 | 0/0 | missing |
-| src/lib/slides-html.ts:42 | LAYOUTS | 19 | 34/59 | partial |
+| src/lib/slides-html.ts:42 | LAYOUTS | 19 | 39/59 | partial |
 | src/lib/themes.ts:4 | THEME_COLOR_IDS | 8 | 0/0 | missing |
-| src/lib/themes.ts:26 | THEMES | 8 | 1/8 | partial |
+| src/lib/themes.ts:26 | THEMES | 8 | 4/8 | partial |
 | src/lib/timeoutBudget.ts:1 | TIMEOUTS_MS | 7 | 0/0 | missing |
 | src/lib/uiStudio.ts:3 | UI_FONT_PAIRINGS | 8 | 3/8 | partial |
 | src/lib/usageMeter.ts:6 | GEMINI_LIST_USD_PER_1M | 7 | 0/0 | missing |
@@ -2270,7 +2270,7 @@ The inventory is generated mechanically from `naje-qv/src/**/*.tsx|ts` and `serv
 | 11259 | PUT | `/api/admin/studios-config` | n/a |
 | 11336 | GET | `/api/admin/naje-ad-jobs` | n/a |
 | 11380 | GET | `/api/pricing/current` | missing |
-| 11392 | GET | `/api/voice-sample` | missing |
+| 11392 | GET | `/api/voice-sample` | in app |
 | 11492 | POST | `/api/admin/generate-voice-samples` | n/a |
 | 11645 | GET | `/api/voice-samples-manifest` | missing |
 | 11668 | GET | `/api/admin/feedback-summary` | n/a |

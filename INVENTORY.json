@@ -2,19 +2,19 @@
  "totals": {
   "interactive": {
    "total": 1407,
-   "in_app": 188,
+   "in_app": 319,
    "partial": 0,
-   "missing": 1082,
+   "missing": 951,
    "na": 137,
-   "coverage": 14.8
+   "coverage": 25.1
   },
   "data_lists": {
    "total": 238,
-   "in_app": 29,
-   "partial": 55,
-   "missing": 152,
+   "in_app": 41,
+   "partial": 48,
+   "missing": 147,
    "na": 2,
-   "coverage": 23.9
+   "coverage": 27.5
   },
   "client_api_calls": {
    "total": 72,
@@ -26,11 +26,11 @@
   },
   "server_endpoints": {
    "total": 99,
-   "in_app": 26,
+   "in_app": 27,
    "partial": 0,
-   "missing": 54,
+   "missing": 53,
    "na": 19,
-   "coverage": 32.5
+   "coverage": 33.8
   }
  },
  "interactive": [
@@ -370,7 +370,7 @@
    "tag": "button",
    "label": "نسخ الكود",
    "action": "handleCopy",
-   "status": "missing"
+   "status": "in app"
   },
   {
    "file": "src/components/NajeCodePane.tsx",
@@ -1971,7 +1971,7 @@
    "tag": "NajeSelect",
    "label": "",
    "action": "(val) => { setImageModel(val); if (val === 'lite') setImageQuality('standard'); }",
-   "status": "missing"
+   "status": "in app"
   },
   {
    "file": "src/components/chat/ImageChatPanel.tsx",
@@ -1980,7 +1980,7 @@
    "tag": "NajeSelect",
    "label": "",
    "action": "(val) => setImageQuality(val as 'standard' | 'hd')",
-   "status": "missing"
+   "status": "in app"
   },
   {
    "file": "src/components/chat/ImageChatPanel.tsx",
@@ -1989,7 +1989,7 @@
    "tag": "NajeSelect",
    "label": "",
    "action": "(val) => { setImagePreset(val); if (val !== 'custom' && PRESET_TO_ASPECT_RATIO[val]) { set",
-   "status": "missing"
+   "status": "in app"
   },
   {
    "file": "src/components/chat/ImageChatPanel.tsx",
@@ -1998,7 +1998,7 @@
    "tag": "NajeSelect",
    "label": "",
    "action": "(val) => setAspectRatio(val)",
-   "status": "missing"
+   "status": "in app"
   },
   {
    "file": "src/components/chat/ImageChatPanel.tsx",
@@ -2007,7 +2007,7 @@
    "tag": "button",
    "label": "تأكيد وإغلاق",
    "action": "() => setShowImageSettings(false)",
-   "status": "missing"
+   "status": "in app"
   },
   {
    "file": "src/components/chat/MessageBubble.tsx",
@@ -2052,7 +2052,7 @@
    "tag": "button",
    "label": "تحميل PDF",
    "action": "() => { downloadBase64File( (msg as any).documentData.pdfBase64, `${(msg as any).documentD",
-   "status": "missing"
+   "status": "in app"
   },
   {
    "file": "src/components/chat/MessageBubble.tsx",
@@ -2061,7 +2061,7 @@
    "tag": "button",
    "label": "تحميل PNG تحميل الملف",
    "action": "async () => { const textBody = (msg as any).documentData.textBody; if (typeof textBody ===",
-   "status": "missing"
+   "status": "in app"
   },
   {
    "file": "src/components/chat/MessageBubble.tsx",
@@ -2070,7 +2070,7 @@
    "tag": "button",
    "label": "تعديل أو إعادة تصميم هذه الصورة",
    "action": "() => setEditingMessageId(editingMessageId === msg.id ? null : msg.id)",
-   "status": "missing"
+   "status": "in app"
   },
   {
    "file": "src/components/chat/MessageBubble.tsx",
@@ -2079,7 +2079,7 @@
    "tag": "button",
    "label": "أداة الفرشاة والممحاة (Inpaint) لتعديل جزء محدد",
    "action": "async () => { let b64 = msg.mediaUrl; if (b64 && b64.startsWith('local:')) { const id = b6",
-   "status": "missing"
+   "status": "in app"
   },
   {
    "file": "src/components/chat/MessageBubble.tsx",
@@ -2088,7 +2088,7 @@
    "tag": "button",
    "label": "",
    "action": "() => handleDownloadPNG(msg)",
-   "status": "missing"
+   "status": "in app"
   },
   {
    "file": "src/components/chat/MessageBubble.tsx",
@@ -2097,7 +2097,7 @@
    "tag": "button",
    "label": "",
    "action": "handleCopyMessage",
-   "status": "missing"
+   "status": "in app"
   },
   {
    "file": "src/components/chat/MessageBubble.tsx",
@@ -2106,7 +2106,7 @@
    "tag": "button",
    "label": "",
    "action": "() => handleFavorite(msg.id)",
-   "status": "missing"
+   "status": "in app"
   },
   {
    "file": "src/components/chat/MessageBubble.tsx",
@@ -2115,7 +2115,7 @@
    "tag": "button",
    "label": "مفيد",
    "action": "() => openFeedback(msg.id, 'up')",
-   "status": "missing"
+   "status": "in app"
   },
   {
    "file": "src/components/chat/MessageBubble.tsx",
@@ -2124,7 +2124,7 @@
    "tag": "button",
    "label": "غير مفيد",
    "action": "() => openFeedback(msg.id, 'down')",
-   "status": "missing"
+   "status": "in app"
   },
   {
    "file": "src/components/chat/MessageBubble.tsx",
@@ -2133,7 +2133,7 @@
    "tag": "input",
    "label": "اكتب تعديلك هنا...",
    "action": "e => setEditInstruction(e.target.value)",
-   "status": "missing"
+   "status": "in app"
   },
   {
    "file": "src/components/chat/MessageBubble.tsx",
@@ -2159,7 +2159,7 @@
    "kind": "overlay",
    "tag": "ImageZoomModal",
    "label": "ImageZoomModal",
-   "status": "missing"
+   "status": "in app"
   },
   {
    "file": "src/components/chat/MessageBubble.tsx",
@@ -2192,7 +2192,7 @@
    "tag": "button",
    "label": "",
    "action": "() => { stopStream(); onClose(); }",
-   "status": "missing"
+   "status": "in app"
   },
   {
    "file": "src/components/chat/NajeCameraCaptureModal.tsx",
@@ -2201,7 +2201,7 @@
    "tag": "button",
    "label": "",
    "action": "() => { stopStream(); onClose(); onTriggerNativeCamera(); }",
-   "status": "missing"
+   "status": "in app"
   },
   {
    "file": "src/components/chat/NajeCameraCaptureModal.tsx",
@@ -2210,7 +2210,7 @@
    "tag": "button",
    "label": "",
    "action": "toggleFacingMode",
-   "status": "missing"
+   "status": "in app"
   },
   {
    "file": "src/components/chat/NajeCameraCaptureModal.tsx",
@@ -2219,7 +2219,7 @@
    "tag": "button",
    "label": "",
    "action": "() => { stopStream(); onClose(); onTriggerNativeCamera(); }",
-   "status": "missing"
+   "status": "in app"
   },
   {
    "file": "src/components/chat/NajeCameraCaptureModal.tsx",
@@ -2228,7 +2228,7 @@
    "tag": "button",
    "label": "",
    "action": "handleCapture",
-   "status": "missing"
+   "status": "in app"
   },
   {
    "file": "src/components/chat/NajeCameraCaptureModal.tsx",
@@ -2237,7 +2237,7 @@
    "tag": "button",
    "label": "",
    "action": "() => { stopStream(); onClose(); }",
-   "status": "missing"
+   "status": "in app"
   },
   {
    "file": "src/components/chat/NajeImageAttachmentMenu.tsx",
@@ -2246,7 +2246,7 @@
    "tag": "div",
    "label": "",
    "action": "onClose",
-   "status": "missing"
+   "status": "in app"
   },
   {
    "file": "src/components/chat/NajeImageAttachmentMenu.tsx",
@@ -2255,7 +2255,7 @@
    "tag": "button",
    "label": "",
    "action": "onClose",
-   "status": "missing"
+   "status": "in app"
   },
   {
    "file": "src/components/chat/NajeImageAttachmentMenu.tsx",
@@ -2264,7 +2264,7 @@
    "tag": "button",
    "label": "",
    "action": "() => { onClose(); onUploadImage(); }",
-   "status": "missing"
+   "status": "in app"
   },
   {
    "file": "src/components/chat/NajeImageAttachmentMenu.tsx",
@@ -2273,7 +2273,7 @@
    "tag": "button",
    "label": "",
    "action": "() => { onClose(); onOpenCamera(); }",
-   "status": "missing"
+   "status": "in app"
   },
   {
    "file": "src/components/chat/NajeImageAttachmentMenu.tsx",
@@ -2282,7 +2282,7 @@
    "tag": "button",
    "label": "",
    "action": "() => { onClose(); onAttachFiles(); }",
-   "status": "missing"
+   "status": "in app"
   },
   {
    "file": "src/components/chat/NajeImageStudioModal.tsx",
@@ -2291,7 +2291,7 @@
    "tag": "motion.div",
    "label": "",
    "action": "onClose",
-   "status": "missing"
+   "status": "in app"
   },
   {
    "file": "src/components/chat/NajeImageStudioModal.tsx",
@@ -2318,7 +2318,7 @@
    "tag": "button",
    "label": "",
    "action": "() => setActiveTab('reference')",
-   "status": "missing"
+   "status": "in app"
   },
   {
    "file": "src/components/chat/NajeImageStudioModal.tsx",
@@ -2327,7 +2327,7 @@
    "tag": "button",
    "label": "",
    "action": "() => setActiveTab('styles')",
-   "status": "missing"
+   "status": "in app"
   },
   {
    "file": "src/components/chat/NajeImageStudioModal.tsx",
@@ -2336,7 +2336,7 @@
    "tag": "button",
    "label": "",
    "action": "() => setAspectRatio(preset.id)",
-   "status": "missing"
+   "status": "in app"
   },
   {
    "file": "src/components/chat/NajeImageStudioModal.tsx",
@@ -2354,7 +2354,7 @@
    "tag": "input",
    "label": "",
    "action": "handleFileChange",
-   "status": "missing"
+   "status": "in app"
   },
   {
    "file": "src/components/chat/NajeImageStudioModal.tsx",
@@ -2363,7 +2363,7 @@
    "tag": "input",
    "label": "",
    "action": "(e) => setStyleSearch(e.target.value)",
-   "status": "missing"
+   "status": "in app"
   },
   {
    "file": "src/components/chat/NajeImageStudioModal.tsx",
@@ -2372,7 +2372,7 @@
    "tag": "button",
    "label": "",
    "action": "() => setSelectedImageTemplate(null)",
-   "status": "missing"
+   "status": "in app"
   },
   {
    "file": "src/components/chat/NajeImageStudioModal.tsx",
@@ -2381,7 +2381,7 @@
    "tag": "button",
    "label": "",
    "action": "() => setSelectedImageTemplate(isSelected ? null : item.id)",
-   "status": "missing"
+   "status": "in app"
   },
   {
    "file": "src/components/chat/NajeImageStudioModal.tsx",
@@ -2390,7 +2390,7 @@
    "tag": "button",
    "label": "",
    "action": "onClose",
-   "status": "missing"
+   "status": "in app"
   },
   {
    "file": "src/components/chat/NajeImageStudioModal.tsx",
@@ -2414,7 +2414,7 @@
    "kind": "tab",
    "tag": "tab",
    "label": "styles",
-   "status": "missing"
+   "status": "in app"
   },
   {
    "file": "src/components/chat/NajeVideoCardsToolbar.tsx",
@@ -2423,7 +2423,7 @@
    "tag": "NajeVideoModelSelector",
    "label": "",
    "action": "handleModelChange",
-   "status": "missing"
+   "status": "in app"
   },
   {
    "file": "src/components/chat/NajeVideoCardsToolbar.tsx",
@@ -2432,7 +2432,7 @@
    "tag": "button",
    "label": "جودة الفيديو",
    "action": "() => { if (activeMenu === 'quality') { setActiveMenu(null); } else { updatePosition(quali",
-   "status": "missing"
+   "status": "in app"
   },
   {
    "file": "src/components/chat/NajeVideoCardsToolbar.tsx",
@@ -2441,7 +2441,7 @@
    "tag": "button",
    "label": "مدة الفيديو",
    "action": "() => { if (activeMenu === 'duration') { setActiveMenu(null); } else { updatePosition(dura",
-   "status": "missing"
+   "status": "in app"
   },
   {
    "file": "src/components/chat/NajeVideoCardsToolbar.tsx",
@@ -2450,7 +2450,7 @@
    "tag": "button",
    "label": "",
    "action": "() => { // تبديل فوري مباشر بين الطولي والعرضي أو فتح القائمة const nextAspect = (aspectRa",
-   "status": "missing"
+   "status": "in app"
   },
   {
    "file": "src/components/chat/NajeVideoCardsToolbar.tsx",
@@ -2459,7 +2459,7 @@
    "tag": "button",
    "label": "",
    "action": "() => { setVideoResolution(opt.value); setActiveMenu(null); }",
-   "status": "missing"
+   "status": "in app"
   },
   {
    "file": "src/components/chat/NajeVideoCardsToolbar.tsx",
@@ -2468,7 +2468,7 @@
    "tag": "button",
    "label": "",
    "action": "() => { setVideoDuration(opt.value); setActiveMenu(null); }",
-   "status": "missing"
+   "status": "in app"
   },
   {
    "file": "src/components/chat/NajeVideoCardsToolbar.tsx",
@@ -2477,7 +2477,7 @@
    "tag": "button",
    "label": "",
    "action": "() => { setAspectRatio(opt.value); setActiveMenu(null); }",
-   "status": "missing"
+   "status": "in app"
   },
   {
    "file": "src/components/chat/SkillWorkCard.tsx",
@@ -2504,7 +2504,7 @@
    "tag": "button",
    "label": "",
    "action": "() => handleInsertPromptStarter(item.prompt)",
-   "status": "missing"
+   "status": "in app"
   },
   {
    "file": "src/components/chat/TextChatPanel.tsx",
@@ -2513,7 +2513,7 @@
    "tag": "input",
    "label": "",
    "action": "(e) => setImageStyleSearch(e.target.value)",
-   "status": "missing"
+   "status": "in app"
   },
   {
    "file": "src/components/chat/TextChatPanel.tsx",
@@ -2522,7 +2522,7 @@
    "tag": "button",
    "label": "",
    "action": "() => setImageStyleSearch('')",
-   "status": "missing"
+   "status": "in app"
   },
   {
    "file": "src/components/chat/TextChatPanel.tsx",
@@ -2531,7 +2531,7 @@
    "tag": "button",
    "label": "إلغاء المحدد",
    "action": "() => setSelectedImageTemplate(null)",
-   "status": "missing"
+   "status": "in app"
   },
   {
    "file": "src/components/chat/TextChatPanel.tsx",
@@ -2540,7 +2540,7 @@
    "tag": "button",
    "label": "} /> {tmpl.requiresPhoto && ( )}",
    "action": "() => { setSelectedImageTemplate(isSelected ? null : tmpl.id); }",
-   "status": "missing"
+   "status": "in app"
   },
   {
    "file": "src/components/chat/TextChatPanel.tsx",
@@ -2549,7 +2549,7 @@
    "tag": "button",
    "label": "إلغاء المحدد",
    "action": "() => setSelectedVideoTemplate(null)",
-   "status": "missing"
+   "status": "in app"
   },
   {
    "file": "src/components/chat/TextChatPanel.tsx",
@@ -2558,7 +2558,7 @@
    "tag": "button",
    "label": "} />",
    "action": "() => { setSelectedVideoTemplate(isSelected ? null : tmpl.id); }",
-   "status": "missing"
+   "status": "in app"
   },
   {
    "file": "src/components/chat/TextChatPanel.tsx",
@@ -2567,7 +2567,7 @@
    "tag": "button",
    "label": "{feat.badge && ( )} تجربة سريعة: \" \"",
    "action": "() => { setInput(feat.prompt); executeSubmission(feat.prompt); }",
-   "status": "missing"
+   "status": "in app"
   },
   {
    "file": "src/components/chat/TextChatPanel.tsx",
@@ -2594,7 +2594,7 @@
    "tag": "form",
    "label": "{chat.type === 'video' && selectedVideoTemplate && (() => { const selected = vid",
    "action": "handleSend",
-   "status": "missing"
+   "status": "in app"
   },
   {
    "file": "src/components/chat/TextChatPanel.tsx",
@@ -2603,7 +2603,7 @@
    "tag": "button",
    "label": "إلغاء الأسلوب",
    "action": "() => setSelectedVideoTemplate(null)",
-   "status": "missing"
+   "status": "in app"
   },
   {
    "file": "src/components/chat/TextChatPanel.tsx",
@@ -2612,7 +2612,7 @@
    "tag": "button",
    "label": "إلغاء الأسلوب",
    "action": "() => setSelectedImageTemplate(null)",
-   "status": "missing"
+   "status": "in app"
   },
   {
    "file": "src/components/chat/TextChatPanel.tsx",
@@ -2621,7 +2621,7 @@
    "tag": "button",
    "label": "",
    "action": "() => setShowDocSettings(false)",
-   "status": "missing"
+   "status": "in app"
   },
   {
    "file": "src/components/chat/TextChatPanel.tsx",
@@ -2630,7 +2630,7 @@
    "tag": "button",
    "label": "",
    "action": "() => setDocType(opt.id)",
-   "status": "missing"
+   "status": "in app"
   },
   {
    "file": "src/components/chat/TextChatPanel.tsx",
@@ -2639,7 +2639,7 @@
    "tag": "button",
    "label": "{{count}} شرائح {t('chatui.nSlides', )}",
    "action": "() => setSlidesCount(num)",
-   "status": "missing"
+   "status": "in app"
   },
   {
    "file": "src/components/chat/TextChatPanel.tsx",
@@ -2648,7 +2648,7 @@
    "tag": "NajeSelect",
    "label": "",
    "action": "(val) => setPaperSize(val as 'a4' | 'a5')",
-   "status": "missing"
+   "status": "in app"
   },
   {
    "file": "src/components/chat/TextChatPanel.tsx",
@@ -2657,7 +2657,7 @@
    "tag": "NajeSelect",
    "label": "",
    "action": "(val) => setPagesCount(parseInt(val))",
-   "status": "missing"
+   "status": "in app"
   },
   {
    "file": "src/components/chat/TextChatPanel.tsx",
@@ -2675,7 +2675,7 @@
    "tag": "button",
    "label": "",
    "action": "() => setFileError(null)",
-   "status": "missing"
+   "status": "in app"
   },
   {
    "file": "src/components/chat/TextChatPanel.tsx",
@@ -2684,7 +2684,7 @@
    "tag": "button",
    "label": "",
    "action": "() => removeFile(idx)",
-   "status": "missing"
+   "status": "in app"
   },
   {
    "file": "src/components/chat/TextChatPanel.tsx",
@@ -2693,7 +2693,7 @@
    "tag": "div",
    "label": "مستند: {{type}} ({{detail}}) create.deck {t('chatui.docBadge', { type: isSlideRe",
    "action": "() => { setShowDocSettings(!showDocSettings); setShowImageSettings(false); setShowVideoSet",
-   "status": "missing"
+   "status": "in app"
   },
   {
    "file": "src/components/chat/TextChatPanel.tsx",
@@ -2702,7 +2702,7 @@
    "tag": "button",
    "label": "",
    "action": "(e) => { e.stopPropagation(); setDocType('none'); }",
-   "status": "missing"
+   "status": "in app"
   },
   {
    "file": "src/components/chat/TextChatPanel.tsx",
@@ -2711,7 +2711,7 @@
    "tag": "div",
    "label": "المتحدث 1 المتحدث 2 Naje Voice ({voiceMode === 'single' ? t(`chatui.voiceName.$ ",
    "action": "() => { setShowVoiceSettings(!showVoiceSettings); setShowDocSettings(false); setShowImageS",
-   "status": "missing"
+   "status": "in app"
   },
   {
    "file": "src/components/chat/TextChatPanel.tsx",
@@ -2747,7 +2747,7 @@
    "tag": "textarea",
    "label": "",
    "action": "e => { setInput(e.target.value); const target = e.target; target.style.height = 'auto'; ta",
-   "status": "missing"
+   "status": "in app"
   },
   {
    "file": "src/components/chat/TextChatPanel.tsx",
@@ -2765,7 +2765,7 @@
    "tag": "button",
    "label": "",
    "action": "() => setShowAttachmentMenu(prev => !prev)",
-   "status": "missing"
+   "status": "in app"
   },
   {
    "file": "src/components/chat/TextChatPanel.tsx",
@@ -2774,7 +2774,7 @@
    "tag": "button",
    "label": "أبعاد الصورة",
    "action": "() => { setShowImageStudioModal(true); setImageStudioModalTab('aspect'); }",
-   "status": "missing"
+   "status": "in app"
   },
   {
    "file": "src/components/chat/TextChatPanel.tsx",
@@ -2783,7 +2783,7 @@
    "tag": "button",
    "label": "إعدادات استوديو الصوت",
    "action": "() => { setShowVoiceSettings(!showVoiceSettings); setShowDocSettings(false); setShowImageS",
-   "status": "missing"
+   "status": "in app"
   },
   {
    "file": "src/components/chat/TextChatPanel.tsx",
@@ -2792,7 +2792,7 @@
    "tag": "button",
    "label": "",
    "action": "() => setShowAttachmentMenu(prev => !prev)",
-   "status": "missing"
+   "status": "in app"
   },
   {
    "file": "src/components/chat/TextChatPanel.tsx",
@@ -2801,7 +2801,7 @@
    "tag": "button",
    "label": "",
    "action": "toggleListening",
-   "status": "missing"
+   "status": "in app"
   },
   {
    "file": "src/components/chat/TextChatPanel.tsx",
@@ -2810,7 +2810,7 @@
    "tag": "button",
    "label": "بحث مباشر بحث",
    "action": "() => setEnableSearchGrounding(prev => !prev)",
-   "status": "missing"
+   "status": "in app"
   },
   {
    "file": "src/components/chat/TextChatPanel.tsx",
@@ -2819,7 +2819,7 @@
    "tag": "NajeModelTierSelector",
    "label": "",
    "action": "setTextModelTier",
-   "status": "missing"
+   "status": "in app"
   },
   {
    "file": "src/components/chat/TextChatPanel.tsx",
@@ -2828,7 +2828,7 @@
    "tag": "NajeImageModelSelector",
    "label": "",
    "action": "(val) => { setImageModel(val); if (val === 'lite') setImageQuality('standard'); }",
-   "status": "missing"
+   "status": "in app"
   },
   {
    "file": "src/components/chat/TextChatPanel.tsx",
@@ -2837,7 +2837,7 @@
    "tag": "NajeImageQualitySelector",
    "label": "",
    "action": "(val) => setImageQuality(val)",
-   "status": "missing"
+   "status": "in app"
   },
   {
    "file": "src/components/chat/TextChatPanel.tsx",
@@ -2846,7 +2846,7 @@
    "tag": "NajeModelTierSelector",
    "label": "",
    "action": "setUiModelTier",
-   "status": "missing"
+   "status": "in app"
   },
   {
    "file": "src/components/chat/TextChatPanel.tsx",
@@ -2855,7 +2855,7 @@
    "tag": "button",
    "label": "إيقاف التوليد",
    "action": "() => { setLoading(false); setIsJobCompleted(true); }",
-   "status": "missing"
+   "status": "in app"
   },
   {
    "file": "src/components/chat/TextChatPanel.tsx",
@@ -2891,7 +2891,7 @@
    "tag": "input",
    "label": "",
    "action": "handleFileChange",
-   "status": "missing"
+   "status": "in app"
   },
   {
    "file": "src/components/chat/TextChatPanel.tsx",
@@ -2900,7 +2900,7 @@
    "tag": "input",
    "label": "",
    "action": "handleFileChange",
-   "status": "missing"
+   "status": "in app"
   },
   {
    "file": "src/components/chat/TextChatPanel.tsx",
@@ -2909,7 +2909,7 @@
    "tag": "input",
    "label": "",
    "action": "handleFileChange",
-   "status": "missing"
+   "status": "in app"
   },
   {
    "file": "src/components/chat/TextChatPanel.tsx",
@@ -2917,7 +2917,7 @@
    "kind": "overlay",
    "tag": "NajeImageAttachmentMenu",
    "label": "NajeImageAttachmentMenu",
-   "status": "missing"
+   "status": "in app"
   },
   {
    "file": "src/components/chat/TextChatPanel.tsx",
@@ -2925,7 +2925,7 @@
    "kind": "overlay",
    "tag": "NajeImageAttachmentMenu",
    "label": "NajeImageAttachmentMenu",
-   "status": "missing"
+   "status": "in app"
   },
   {
    "file": "src/components/chat/TextChatPanel.tsx",
@@ -2941,7 +2941,7 @@
    "kind": "overlay",
    "tag": "NajeImageStudioModal",
    "label": "NajeImageStudioModal",
-   "status": "missing"
+   "status": "in app"
   },
   {
    "file": "src/components/chat/TextChatPanel.tsx",
@@ -2949,7 +2949,7 @@
    "kind": "overlay",
    "tag": "NajeCameraCaptureModal",
    "label": "NajeCameraCaptureModal",
-   "status": "missing"
+   "status": "in app"
   },
   {
    "file": "src/components/chat/TextChatPanel.tsx",
@@ -2984,7 +2984,7 @@
    "tag": "button",
    "label": "",
    "action": "() => { setInput(tmpl.prompt); executeSubmission(tmpl.prompt); }",
-   "status": "missing"
+   "status": "in app"
   },
   {
    "file": "src/components/chat/UiChatPanel.tsx",
@@ -3011,7 +3011,7 @@
    "tag": "form",
    "label": "setUiMode('plan')} className={cn( \"px-2.5 py-1 rounded-md text-[11px] font-bold ",
    "action": "handleSend",
-   "status": "missing"
+   "status": "in app"
   },
   {
    "file": "src/components/chat/UiChatPanel.tsx",
@@ -3038,7 +3038,7 @@
    "tag": "NajeModelTierSelector",
    "label": "",
    "action": "setUiModelTier",
-   "status": "missing"
+   "status": "in app"
   },
   {
    "file": "src/components/chat/UiChatPanel.tsx",
@@ -3047,7 +3047,7 @@
    "tag": "button",
    "label": "التبديل للتخطيط التبديل للبناء",
    "action": "() => setUiMode(mismatch)",
-   "status": "missing"
+   "status": "in app"
   },
   {
    "file": "src/components/chat/UiChatPanel.tsx",
@@ -3065,7 +3065,7 @@
    "tag": "button",
    "label": "",
    "action": "() => onRemoveFile?.(index)",
-   "status": "missing"
+   "status": "in app"
   },
   {
    "file": "src/components/chat/UiChatPanel.tsx",
@@ -3074,7 +3074,7 @@
    "tag": "input",
    "label": "",
    "action": "onAttachFiles",
-   "status": "missing"
+   "status": "in app"
   },
   {
    "file": "src/components/chat/UiChatPanel.tsx",
@@ -3083,7 +3083,7 @@
    "tag": "textarea",
    "label": "",
    "action": "e => setInput(e.target.value)",
-   "status": "missing"
+   "status": "in app"
   },
   {
    "file": "src/components/chat/UiChatPanel.tsx",
@@ -3092,7 +3092,7 @@
    "tag": "button",
    "label": "إيقاف التوليد",
    "action": "() => { if (abortControllerRef.current) abortControllerRef.current.abort(); setLoading(fal",
-   "status": "missing"
+   "status": "in app"
   },
   {
    "file": "src/components/chat/UiChatPanel.tsx",
@@ -3142,7 +3142,7 @@
    "tag": "NajeSelect",
    "label": "",
    "action": "(val) => { setVideoModel(val); if (val === 'veo') { setVideoResolution('720p'); if (!['4',",
-   "status": "missing"
+   "status": "in app"
   },
   {
    "file": "src/components/chat/VideoChatPanel.tsx",
@@ -3151,7 +3151,7 @@
    "tag": "NajeSelect",
    "label": "",
    "action": "(val) => { if (videoModel === 'veo') { setVideoResolution('720p'); } else { setVideoResolu",
-   "status": "missing"
+   "status": "in app"
   },
   {
    "file": "src/components/chat/VideoChatPanel.tsx",
@@ -3160,7 +3160,7 @@
    "tag": "NajeSelect",
    "label": "",
    "action": "(val) => setVideoDuration(val)",
-   "status": "missing"
+   "status": "in app"
   },
   {
    "file": "src/components/chat/VideoChatPanel.tsx",
@@ -3169,7 +3169,7 @@
    "tag": "NajeSelect",
    "label": "",
    "action": "(val) => setAspectRatio(val)",
-   "status": "missing"
+   "status": "in app"
   },
   {
    "file": "src/components/chat/VideoChatPanel.tsx",
@@ -3178,7 +3178,7 @@
    "tag": "button",
    "label": "تأكيد وإغلاق",
    "action": "() => setShowVideoSettings(false)",
-   "status": "missing"
+   "status": "in app"
   },
   {
    "file": "src/components/chat/VoiceChatPanel.tsx",
@@ -3187,7 +3187,7 @@
    "tag": "button",
    "label": "نموذج الصوت الأساسي والسريع (NAJE_MODEL_VOICE_CORE)",
    "action": "() => setVoiceTier?.('core')",
-   "status": "missing"
+   "status": "in app"
   },
   {
    "file": "src/components/chat/VoiceChatPanel.tsx",
@@ -3196,7 +3196,7 @@
    "tag": "button",
    "label": "نموذج الصوت الاحترافي الفائق (NAJE_MODEL_VOICE_PRO)",
    "action": "() => setVoiceTier?.('pro')",
-   "status": "missing"
+   "status": "in app"
   },
   {
    "file": "src/components/chat/VoiceChatPanel.tsx",
@@ -3214,7 +3214,7 @@
    "tag": "button",
    "label": "صوتان (حوار)",
    "action": "() => setVoiceMode('dual')",
-   "status": "missing"
+   "status": "in app"
   },
   {
    "file": "src/components/chat/VoiceChatPanel.tsx",
@@ -3223,7 +3223,7 @@
    "tag": "NajeSelect",
    "label": "",
    "action": "val => setSelectedVoice(val)",
-   "status": "missing"
+   "status": "in app"
   },
   {
    "file": "src/components/chat/VoiceChatPanel.tsx",
@@ -3232,7 +3232,7 @@
    "tag": "button",
    "label": "استماع لعينة الصوت الحية",
    "action": "() => playVoicePreview(selectedVoice)",
-   "status": "missing"
+   "status": "in app"
   },
   {
    "file": "src/components/chat/VoiceChatPanel.tsx",
@@ -3241,7 +3241,7 @@
    "tag": "NajeSelect",
    "label": "",
    "action": "val => setDeliveryStyle(val)",
-   "status": "missing"
+   "status": "in app"
   },
   {
    "file": "src/components/chat/VoiceChatPanel.tsx",
@@ -3250,7 +3250,7 @@
    "tag": "input",
    "label": "اسم المتحدث الأول (مثال: {{name}})",
    "action": "e => setSpeaker1Name(e.target.value)",
-   "status": "missing"
+   "status": "in app"
   },
   {
    "file": "src/components/chat/VoiceChatPanel.tsx",
@@ -3259,7 +3259,7 @@
    "tag": "NajeSelect",
    "label": "",
    "action": "val => setSpeaker1Voice(val)",
-   "status": "missing"
+   "status": "in app"
   },
   {
    "file": "src/components/chat/VoiceChatPanel.tsx",
@@ -3268,7 +3268,7 @@
    "tag": "button",
    "label": "استماع لعينة الصوت",
    "action": "() => playVoicePreview(speaker1Voice)",
-   "status": "missing"
+   "status": "in app"
   },
   {
    "file": "src/components/chat/VoiceChatPanel.tsx",
@@ -3277,7 +3277,7 @@
    "tag": "input",
    "label": "اسم المتحدث الثاني (مثال: {{name}})",
    "action": "e => setSpeaker2Name(e.target.value)",
-   "status": "missing"
+   "status": "in app"
   },
   {
    "file": "src/components/chat/VoiceChatPanel.tsx",
@@ -3286,7 +3286,7 @@
    "tag": "NajeSelect",
    "label": "",
    "action": "val => setSpeaker2Voice(val)",
-   "status": "missing"
+   "status": "in app"
   },
   {
    "file": "src/components/chat/VoiceChatPanel.tsx",
@@ -3295,7 +3295,7 @@
    "tag": "button",
    "label": "استماع لعينة الصوت",
    "action": "() => playVoicePreview(speaker2Voice)",
-   "status": "missing"
+   "status": "in app"
   },
   {
    "file": "src/components/chat/VoiceChatPanel.tsx",
@@ -3304,7 +3304,7 @@
    "tag": "NajeSelect",
    "label": "",
    "action": "val => setDeliveryStyle(val)",
-   "status": "missing"
+   "status": "in app"
   },
   {
    "file": "src/components/creatively/BrainCreativeTour.tsx",
@@ -3715,7 +3715,7 @@
    "kind": "tab",
    "tag": "tab",
    "label": "library",
-   "status": "missing"
+   "status": "in app"
   },
   {
    "file": "src/components/creatively/ChatDesigner.tsx",
@@ -5527,7 +5527,7 @@
    "kind": "option",
    "tag": "option",
    "label": "yes",
-   "status": "missing"
+   "status": "in app"
   },
   {
    "file": "src/components/najeCv/CvEditors.tsx",
@@ -6032,7 +6032,7 @@
    "tag": "button",
    "label": "شفاف",
    "action": "() => setPreviewBg('checker')",
-   "status": "missing"
+   "status": "in app"
   },
   {
    "file": "src/components/najeMotion/BrandKit.tsx",
@@ -6293,7 +6293,7 @@
    "tag": "button",
    "label": "intensity",
    "action": "() => onChange({ intensity: x.id })",
-   "status": "missing"
+   "status": "in app"
   },
   {
    "file": "src/components/najeMotion/DirectionPanel.tsx",
@@ -7745,7 +7745,7 @@
    "tag": "a",
    "label": "",
    "action": "(e) => { e.stopPropagation(); if (cleanUrl.startsWith('http')) { window.open(cleanUrl, '_b",
-   "status": "missing"
+   "status": "in app"
   },
   {
    "file": "src/pages/Chat.tsx",
@@ -7754,7 +7754,7 @@
    "tag": "button",
    "label": "",
    "action": "() => setUserToggledThought(!isThoughtExpanded)",
-   "status": "missing"
+   "status": "in app"
   },
   {
    "file": "src/pages/Chat.tsx",
@@ -7763,7 +7763,7 @@
    "tag": "a",
    "label": "",
    "action": "(e) => { e.stopPropagation(); if (cleanHref && cleanHref.startsWith('http')) { window.open",
-   "status": "missing"
+   "status": "in app"
   },
   {
    "file": "src/pages/Chat.tsx",
@@ -7772,7 +7772,7 @@
    "tag": "button",
    "label": "نسخ الرسالة",
    "action": "() => { navigator.clipboard.writeText(content); setCopied(true); setTimeout(() => setCopie",
-   "status": "missing"
+   "status": "in app"
   },
   {
    "file": "src/pages/Chat.tsx",
@@ -7799,7 +7799,7 @@
    "tag": "button",
    "label": "الكود {latestUiCodeLines > 0 && ( ( ) )}",
    "action": "() => setActiveUiTab('code')",
-   "status": "missing"
+   "status": "in app"
   },
   {
    "file": "src/pages/Chat.tsx",
@@ -7826,7 +7826,7 @@
    "tag": "button",
    "label": "تصدير PDF",
    "action": "handleExportChatToPDF",
-   "status": "missing"
+   "status": "in app"
   },
   {
    "file": "src/pages/Chat.tsx",
@@ -7898,7 +7898,7 @@
    "tag": "button",
    "label": "تراجع وإلغاء الأمر",
    "action": "() => { setShowAuthModal(false); setInterceptedPrompt(null); }",
-   "status": "missing"
+   "status": "in app"
   },
   {
    "file": "src/pages/Chat.tsx",
@@ -7907,7 +7907,7 @@
    "tag": "div",
    "label": "e.stopPropagation()} dir= className=\"relative w-full max-w-lg bg-white dark:bg-[",
    "action": "() => setFeedbackTarget(null)",
-   "status": "missing"
+   "status": "in app"
   },
   {
    "file": "src/pages/Chat.tsx",
@@ -7916,7 +7916,7 @@
    "tag": "motion.div",
    "label": "ليش اخترت هالتقييم؟ تقديم ملاحظات إضافية (اختياري) className={`px-4 py-2 rounded",
    "action": "e => e.stopPropagation()",
-   "status": "missing"
+   "status": "in app"
   },
   {
    "file": "src/pages/Chat.tsx",
@@ -7925,7 +7925,7 @@
    "tag": "button",
    "label": "",
    "action": "() => toggleFeedbackReason(r)",
-   "status": "missing"
+   "status": "in app"
   },
   {
    "file": "src/pages/Chat.tsx",
@@ -7934,7 +7934,7 @@
    "tag": "textarea",
    "label": "تقديم ملاحظات إضافية (اختياري)",
    "action": "e => setFeedbackNote(e.target.value)",
-   "status": "missing"
+   "status": "in app"
   },
   {
    "file": "src/pages/Chat.tsx",
@@ -7961,7 +7961,7 @@
    "tag": "button",
    "label": "عرض أقل عرض المزيد",
    "action": "() => setShowFullTextRisk(!showFullTextRisk)",
-   "status": "missing"
+   "status": "in app"
   },
   {
    "file": "src/pages/Chat.tsx",
@@ -7970,7 +7970,7 @@
    "tag": "button",
    "label": "الترقية إلى Naje Imagen Pro والمتابعة",
    "action": "() => { const p = textRiskPrompt.originalPrompt; setTextRiskPrompt(null); setShowFullTextR",
-   "status": "missing"
+   "status": "in app"
   },
   {
    "file": "src/pages/Chat.tsx",
@@ -7979,7 +7979,7 @@
    "tag": "button",
    "label": "المتابعة بالنموذج العادي الحالي",
    "action": "() => { const p = textRiskPrompt.originalPrompt; setTextRiskPrompt(null); setShowFullTextR",
-   "status": "missing"
+   "status": "in app"
   },
   {
    "file": "src/pages/Chat.tsx",
@@ -7988,7 +7988,7 @@
    "tag": "button",
    "label": "تراجع وإلغاء الأمر",
    "action": "() => { setTextRiskPrompt(null); setShowFullTextRisk(false); }",
-   "status": "missing"
+   "status": "in app"
   },
   {
    "file": "src/pages/Chat.tsx",
@@ -12199,7 +12199,7 @@
    "kind": "tab",
    "tag": "tab",
    "label": "about",
-   "status": "missing"
+   "status": "in app"
   },
   {
    "file": "src/pages/Projects.tsx",
@@ -12704,7 +12704,7 @@
    "name": "STUDIOS",
    "count": 11,
    "ids": 11,
-   "ids_in_app": 10,
+   "ids_in_app": 11,
    "status": "in app"
   },
   {
@@ -12776,7 +12776,7 @@
    "name": "FORM_CONFIGS",
    "count": 12,
    "ids": 201,
-   "ids_in_app": 52,
+   "ids_in_app": 63,
    "status": "partial"
   },
   {
@@ -12848,8 +12848,8 @@
    "name": "PATHS",
    "count": 4,
    "ids": 4,
-   "ids_in_app": 3,
-   "status": "partial"
+   "ids_in_app": 4,
+   "status": "in app"
   },
   {
    "file": "src/components/najeMotion/FormatBar.tsx",
@@ -13091,8 +13091,8 @@
    "name": "VIDEO_STYLE_TEMPLATES",
    "count": 50,
    "ids": 50,
-   "ids_in_app": 26,
-   "status": "partial"
+   "ids_in_app": 50,
+   "status": "in app"
   },
   {
    "file": "src/hooks/useLivePlaceholder.ts",
@@ -13262,8 +13262,8 @@
    "name": "LIGHTING_PRESETS",
    "count": 6,
    "ids": 6,
-   "ids_in_app": 0,
-   "status": "missing"
+   "ids_in_app": 1,
+   "status": "partial"
   },
   {
    "file": "src/lib/adDnaEngine.ts",
@@ -13298,7 +13298,7 @@
    "name": "AGENT_FLEET",
    "count": 15,
    "ids": 15,
-   "ids_in_app": 10,
+   "ids_in_app": 11,
    "status": "partial"
   },
   {
@@ -13451,7 +13451,7 @@
    "name": "SUMMARY_STYLES",
    "count": 6,
    "ids": 6,
-   "ids_in_app": 2,
+   "ids_in_app": 3,
    "status": "partial"
   },
   {
@@ -13460,7 +13460,7 @@
    "name": "SUMMARY_LENGTHS",
    "count": 3,
    "ids": 3,
-   "ids_in_app": 1,
+   "ids_in_app": 2,
    "status": "partial"
   },
   {
@@ -13469,8 +13469,8 @@
    "name": "PHOTO_STYLES",
    "count": 5,
    "ids": 5,
-   "ids_in_app": 3,
-   "status": "partial"
+   "ids_in_app": 4,
+   "status": "in app"
   },
   {
    "file": "src/lib/cvStudio.ts",
@@ -13478,8 +13478,8 @@
    "name": "SKILL_LEVELS",
    "count": 4,
    "ids": 4,
-   "ids_in_app": 0,
-   "status": "missing"
+   "ids_in_app": 1,
+   "status": "partial"
   },
   {
    "file": "src/lib/cvStudio.ts",
@@ -13514,8 +13514,8 @@
    "name": "ACCENT_PRESETS",
    "count": 5,
    "ids": 5,
-   "ids_in_app": 2,
-   "status": "partial"
+   "ids_in_app": 4,
+   "status": "in app"
   },
   {
    "file": "src/lib/cvStudio.ts",
@@ -13604,7 +13604,7 @@
    "name": "FORM_CONFIGS",
    "count": 12,
    "ids": 201,
-   "ids_in_app": 52,
+   "ids_in_app": 63,
    "status": "partial"
   },
   {
@@ -13730,8 +13730,8 @@
    "name": "HERO_PRESETS",
    "count": 2,
    "ids": 2,
-   "ids_in_app": 0,
-   "status": "missing"
+   "ids_in_app": 1,
+   "status": "partial"
   },
   {
    "file": "src/lib/motionStudio.ts",
@@ -13739,7 +13739,7 @@
    "name": "PLATFORMS",
    "count": 5,
    "ids": 5,
-   "ids_in_app": 2,
+   "ids_in_app": 3,
    "status": "partial"
   },
   {
@@ -13748,7 +13748,7 @@
    "name": "PROJECT_TYPES",
    "count": 27,
    "ids": 27,
-   "ids_in_app": 8,
+   "ids_in_app": 14,
    "status": "partial"
   },
   {
@@ -13757,7 +13757,7 @@
    "name": "SOUND_OPTIONS",
    "count": 11,
    "ids": 11,
-   "ids_in_app": 4,
+   "ids_in_app": 8,
    "status": "partial"
   },
   {
@@ -13766,7 +13766,7 @@
    "name": "STYLE_CATEGORIES",
    "count": 5,
    "ids": 5,
-   "ids_in_app": 2,
+   "ids_in_app": 3,
    "status": "partial"
   },
   {
@@ -13775,7 +13775,7 @@
    "name": "INDUSTRIES",
    "count": 23,
    "ids": 23,
-   "ids_in_app": 9,
+   "ids_in_app": 13,
    "status": "partial"
   },
   {
@@ -13784,7 +13784,7 @@
    "name": "AUDIENCES",
    "count": 10,
    "ids": 10,
-   "ids_in_app": 5,
+   "ids_in_app": 6,
    "status": "partial"
   },
   {
@@ -13811,8 +13811,8 @@
    "name": "BRAND_VOICES",
    "count": 9,
    "ids": 9,
-   "ids_in_app": 6,
-   "status": "partial"
+   "ids_in_app": 8,
+   "status": "in app"
   },
   {
    "file": "src/lib/motionStudio.ts",
@@ -13820,7 +13820,7 @@
    "name": "MOTIONS",
    "count": 13,
    "ids": 13,
-   "ids_in_app": 3,
+   "ids_in_app": 5,
    "status": "partial"
   },
   {
@@ -13829,8 +13829,8 @@
    "name": "INTENSITIES",
    "count": 4,
    "ids": 4,
-   "ids_in_app": 1,
-   "status": "partial"
+   "ids_in_app": 4,
+   "status": "in app"
   },
   {
    "file": "src/lib/motionStudio.ts",
@@ -13847,8 +13847,8 @@
    "name": "LIGHTS",
    "count": 10,
    "ids": 10,
-   "ids_in_app": 6,
-   "status": "partial"
+   "ids_in_app": 8,
+   "status": "in app"
   },
   {
    "file": "src/lib/motionStudio.ts",
@@ -13856,8 +13856,8 @@
    "name": "BACKDROPS",
    "count": 10,
    "ids": 10,
-   "ids_in_app": 7,
-   "status": "partial"
+   "ids_in_app": 10,
+   "status": "in app"
   },
   {
    "file": "src/lib/motionStudio.ts",
@@ -13874,7 +13874,7 @@
    "name": "LOGO_POSITIONS",
    "count": 5,
    "ids": 5,
-   "ids_in_app": 4,
+   "ids_in_app": 5,
    "status": "in app"
   },
   {
@@ -13892,7 +13892,7 @@
    "name": "TEXT_ANIMS",
    "count": 11,
    "ids": 11,
-   "ids_in_app": 9,
+   "ids_in_app": 11,
    "status": "in app"
   },
   {
@@ -13901,7 +13901,7 @@
    "name": "OUTRO_CTAS",
    "count": 9,
    "ids": 9,
-   "ids_in_app": 1,
+   "ids_in_app": 2,
    "status": "partial"
   },
   {
@@ -13910,8 +13910,8 @@
    "name": "OUTRO_LAYOUTS",
    "count": 7,
    "ids": 7,
-   "ids_in_app": 0,
-   "status": "missing"
+   "ids_in_app": 2,
+   "status": "partial"
   },
   {
    "file": "src/lib/motionStudio.ts",
@@ -13919,8 +13919,8 @@
    "name": "COLOR_PALETTES",
    "count": 6,
    "ids": 6,
-   "ids_in_app": 0,
-   "status": "missing"
+   "ids_in_app": 1,
+   "status": "partial"
   },
   {
    "file": "src/lib/motionStudio.ts",
@@ -13937,8 +13937,8 @@
    "name": "VARIATIONS",
    "count": 4,
    "ids": 4,
-   "ids_in_app": 3,
-   "status": "partial"
+   "ids_in_app": 4,
+   "status": "in app"
   },
   {
    "file": "src/lib/motionStudio.ts",
@@ -14081,8 +14081,8 @@
    "name": "MODE_OPTIONS",
    "count": 3,
    "ids": 3,
-   "ids_in_app": 2,
-   "status": "partial"
+   "ids_in_app": 3,
+   "status": "in app"
   },
   {
    "file": "src/lib/najePromptEngine.ts",
@@ -14225,8 +14225,8 @@
    "name": "MARKETING_GOALS",
    "count": 8,
    "ids": 8,
-   "ids_in_app": 5,
-   "status": "partial"
+   "ids_in_app": 7,
+   "status": "in app"
   },
   {
    "file": "src/lib/omniAd.ts",
@@ -14252,8 +14252,8 @@
    "name": "COLOR_GRADES",
    "count": 5,
    "ids": 5,
-   "ids_in_app": 3,
-   "status": "partial"
+   "ids_in_app": 5,
+   "status": "in app"
   },
   {
    "file": "src/lib/omniAd.ts",
@@ -14288,7 +14288,7 @@
    "name": "MUSIC_ENERGY",
    "count": 4,
    "ids": 4,
-   "ids_in_app": 2,
+   "ids_in_app": 3,
    "status": "partial"
   },
   {
@@ -14342,7 +14342,7 @@
    "name": "SCENE_ADD_OPTIONS",
    "count": 23,
    "ids": 23,
-   "ids_in_app": 7,
+   "ids_in_app": 10,
    "status": "partial"
   },
   {
@@ -14522,7 +14522,7 @@
    "name": "LAYOUTS",
    "count": 19,
    "ids": 59,
-   "ids_in_app": 34,
+   "ids_in_app": 39,
    "status": "partial"
   },
   {
@@ -14540,7 +14540,7 @@
    "name": "THEMES",
    "count": 8,
    "ids": 8,
-   "ids_in_app": 1,
+   "ids_in_app": 4,
    "status": "partial"
   },
   {
@@ -15435,7 +15435,7 @@
    "line": 11392,
    "method": "GET",
    "endpoint": "/api/voice-sample",
-   "status": "missing"
+   "status": "in app"
   },
   {
    "file": "server.ts",

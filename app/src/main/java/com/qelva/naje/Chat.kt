@@ -1,4 +1,7 @@
 package com.qelva.naje
+import androidx.compose.material.icons.filled.Star
+import androidx.compose.material.icons.filled.ThumbUp
+import androidx.compose.material.icons.filled.ThumbDown
 import androidx.compose.ui.geometry.isSpecified
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.foundation.gestures.detectDragGestures
@@ -306,7 +309,7 @@ fun Composer(input: String, onInput: (String) -> Unit, busy: Boolean, studio: St
     Text("ناجي عم يفكّر…", color = Muted, style = MaterialTheme.typography.bodyMedium) }
 
 @Composable
-fun MessageView(m: Msg, busy: Boolean, onQuick: (String) -> Unit, onApprove: () -> Unit, onRegenerate: (() -> Unit)? = null, onEdit: (() -> Unit)? = null, onOpenVideo: (String) -> Unit = {}, onVersions: (() -> Unit)? = null) {
+fun MessageView(m: Msg, busy: Boolean, onQuick: (String) -> Unit, onApprove: () -> Unit, onRegenerate: (() -> Unit)? = null, onEdit: (() -> Unit)? = null, onOpenVideo: (String) -> Unit = {}, onVersions: (() -> Unit)? = null, fav: Boolean? = null, onFav: () -> Unit = {}, voted: String? = null, onVote: (String) -> Unit = {}) {
     val ctx = LocalContext.current; val clip = androidx.compose.ui.platform.LocalClipboardManager.current
     if (m.role == "user") {
         Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.End) {
@@ -322,7 +325,8 @@ fun MessageView(m: Msg, busy: Boolean, onQuick: (String) -> Unit, onApprove: () 
         if (m.kind == "error") Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(MaterialTheme.colorScheme.errorContainer.copy(alpha = .35f)).padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
             Icon(Icons.Outlined.ErrorOutline, null, tint = MaterialTheme.colorScheme.error, modifier = Modifier.size(18.dp)); Spacer(Modifier.width(8.dp))
             Text(m.text, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f)) }
-        else RichText(m.text)
+        else { if (m.thought.isNotBlank()) ThoughtBlock(m.thought)
+            val ui = parseUi(m.text); if (ui.first.isNotBlank()) RichText(ui.first); ui.second?.let { UiPreview(it) } }
         if (m.quick.isNotEmpty()) Row(Modifier.padding(top = 10.dp).horizontalScroll(rememberScrollState())) {
             m.quick.forEach { q -> SuggestionChip({ onQuick(q) }, { Text(q) }, Modifier.padding(end = 8.dp)) } }
         m.proposal?.takeIf { m.kind == "proposal" }?.let { ProposalCard(it, busy, onApprove) }
@@ -335,6 +339,9 @@ fun MessageView(m: Msg, busy: Boolean, onQuick: (String) -> Unit, onApprove: () 
             ActionIcon(Icons.Outlined.Share, "مشاركة") { ctx.startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, m.text), "مشاركة")) }
             onRegenerate?.let { ActionIcon(Icons.Outlined.Refresh, "إعادة التوليد", it) }
             onVersions?.let { ActionIcon(Icons.Outlined.History, "سجل النسخ", it) }
+            if (fav != null) { ActionIcon(if (fav) Icons.Filled.Star else Icons.Outlined.StarOutline, if (fav) "إزالة من المفضلة" else "إضافة للمفضلة", onFav)
+                ActionIcon(if (voted == "up") Icons.Filled.ThumbUp else Icons.Outlined.ThumbUp, "مفيد") { onVote("up") }
+                ActionIcon(if (voted == "down") Icons.Filled.ThumbDown else Icons.Outlined.ThumbDown, "غير مفيد") { onVote("down") } }
         }
     }
 }
@@ -408,8 +415,11 @@ fun MediaItem(url: String) {
         Row(Modifier.fillMaxWidth().padding(start = 14.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
             Icon(fileIcon(url), null, tint = Muted, modifier = Modifier.size(20.dp)); Spacer(Modifier.width(10.dp))
             Text(url.substringAfterLast('/').substringBefore('?').take(40), Modifier.weight(1f), color = Ink, fontSize = 13.sp, maxLines = 1)
-            IconButton({ ctx.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url))) }) { Icon(Icons.Outlined.OpenInNew, "فتح") }
-            IconButton({ download(ctx, url) }) { Icon(Icons.Outlined.Download, "تنزيل") }
+            if (url.startsWith("file://")) { val u = androidx.core.content.FileProvider.getUriForFile(ctx, ctx.packageName + ".files", java.io.File(url.removePrefix("file://")))
+                IconButton({ runCatching { ctx.startActivity(Intent(Intent.ACTION_VIEW, u).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)) } }) { Icon(Icons.Outlined.OpenInNew, "فتح") }
+                IconButton({ ctx.startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).setType("*/*").putExtra(Intent.EXTRA_STREAM, u).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION), "مشاركة")) }) { Icon(Icons.Outlined.Share, "مشاركة") } }
+            else { IconButton({ ctx.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url))) }) { Icon(Icons.Outlined.OpenInNew, "فتح") }
+            IconButton({ download(ctx, url) }) { Icon(Icons.Outlined.Download, "تنزيل") } }
         }
     }
 }
@@ -480,3 +490,41 @@ val LocalImageEdit = compositionLocalOf<((String, String?) -> Unit)?> { null }
                 apply(android.util.Base64.encodeToString(out.toByteArray(), android.util.Base64.NO_WRAP)) }, enabled = strokes.isNotEmpty(), shape = RoundedCornerShape(12.dp), colors = ButtonDefaults.buttonColors(containerColor = androidx.compose.ui.graphics.Color.White, contentColor = androidx.compose.ui.graphics.Color.Black, disabledContainerColor = androidx.compose.ui.graphics.Color(0x33FFFFFF), disabledContentColor = androidx.compose.ui.graphics.Color(0x99FFFFFF))) { Text("اعتمد التحديد") } }
     }
 }
+
+/** web parseUiMessage: fenced ```html block or raw <!DOCTYPE html>/<html> → (chatText, html) */
+fun parseUi(content: String): Pair<String, String?> {
+    val t = content.trim()
+    Regex("```html?\\s*([\\s\\S]*?)(?:```|$)", RegexOption.IGNORE_CASE).find(t)?.let { val h = it.groupValues[1].trim(); if (h.isNotEmpty()) return t.substring(0, t.indexOf("```")).trim() to h }
+    Regex("(<!DOCTYPE\\s+html[\\s\\S]*|<html[\\s\\S]*)", RegexOption.IGNORE_CASE).find(t)?.let { return t.substring(0, it.range.first).trim() to it.value }
+    return t to null
+}
+
+/** web Chat.tsx thought toggle */
+@Composable fun ThoughtBlock(t: String) { var open by remember { mutableStateOf(false) }
+    Column(Modifier.padding(bottom = 8.dp)) {
+        Row(Modifier.clip(RoundedCornerShape(10.dp)).clickable { open = !open }.heightIn(min = 36.dp).padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+            Icon(Icons.Outlined.Psychology, null, Modifier.size(16.dp), tint = Muted); Spacer(Modifier.width(6.dp)); Text(if (open) "إخفاء التفكير" else "عرض التفكير", color = Muted, fontSize = 13.sp)
+            Icon(if (open) Icons.Outlined.ExpandLess else Icons.Outlined.ExpandMore, null, Modifier.size(16.dp), tint = Muted) }
+        AnimatedVisibility(open) { Text(t, color = Muted, fontSize = 13.sp, lineHeight = 20.sp, modifier = Modifier.padding(start = 12.dp, top = 4.dp).border(width = 0.dp, color = Line).padding(start = 8.dp)) } } }
+
+/** web UI chat: preview / code tabs, full-screen preview */
+@Composable fun UiPreview(html: String) {
+    var tab by remember { mutableStateOf("preview") }; var full by remember { mutableStateOf(false) }; val clip = androidx.compose.ui.platform.LocalClipboardManager.current
+    Column(Modifier.padding(top = 12.dp).fillMaxWidth().clip(RoundedCornerShape(14.dp)).border(1.dp, Line, RoundedCornerShape(14.dp))) {
+        Row(Modifier.fillMaxWidth().background(Raised).padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+            listOf("preview" to "المعاينة", "code" to "الكود").forEach { (id, l) -> TextButton({ tab = id }) { Text(l, color = if (tab == id) Ink else Muted) } }
+            Spacer(Modifier.weight(1f)); Text("${html.lines().size} سطر", color = Muted, fontSize = 12.sp)
+            IconButton({ clip.setText(androidx.compose.ui.text.AnnotatedString(html)) }) { Icon(Icons.Outlined.ContentCopy, "نسخ الكود", Modifier.size(18.dp), tint = Muted) }
+            IconButton({ full = true }) { Icon(Icons.Outlined.OpenInFull, "ملء الشاشة", Modifier.size(18.dp), tint = Muted) } }
+        if (tab == "preview") HtmlView(html, Modifier.fillMaxWidth().height(420.dp))
+        else androidx.compose.runtime.CompositionLocalProvider(androidx.compose.ui.platform.LocalLayoutDirection provides androidx.compose.ui.unit.LayoutDirection.Ltr) {
+            Text(html.take(20000), Modifier.fillMaxWidth().heightIn(max = 420.dp).verticalScroll(rememberScrollState()).horizontalScroll(rememberScrollState()).padding(12.dp), fontFamily = androidx.compose.ui.text.font.FontFamily.Monospace, fontSize = 12.sp, color = Ink) }
+    }
+    if (full) androidx.compose.ui.window.Dialog({ full = false }, androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false)) {
+        Column(Modifier.fillMaxSize().background(Bar).systemBarsPadding()) { Row { IconButton({ full = false }) { Icon(Icons.Outlined.Close, "إغلاق") } }; HtmlView(html, Modifier.fillMaxSize()) } }
+}
+@android.annotation.SuppressLint("SetJavaScriptEnabled")
+@Composable fun HtmlView(html: String, modifier: Modifier) = androidx.compose.ui.viewinterop.AndroidView({ c -> android.webkit.WebView(c).apply {
+    settings.javaScriptEnabled = true; settings.allowFileAccess = false; settings.allowContentAccess = false
+    webViewClient = object : android.webkit.WebViewClient() { override fun shouldOverrideUrlLoading(v: android.webkit.WebView?, r: android.webkit.WebResourceRequest?) = true }
+    loadDataWithBaseURL("about:blank", html, "text/html", "utf-8", null) } }, modifier, update = { })

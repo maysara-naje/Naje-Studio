@@ -114,6 +114,8 @@ object Backend {
     private fun parseDoc(d: JSONObject): JSONObject { val o = JSONObject().put("_id", d.optString("name").substringAfterLast('/')).put("_updated", d.optString("updateTime"))
         d.optJSONObject("fields")?.let { f -> f.keys().forEach { k -> o.put(k, fsValue(f.getJSONObject(k))) } }; return o }
     suspend fun fsList(path: String): List<JSONObject> { val o = JSONObject(raw("$FS/$path?pageSize=100", null)); val a = o.optJSONArray("documents") ?: return emptyList(); return (0 until a.length()).map { parseDoc(a.getJSONObject(it)) } }
+    suspend fun fsSet(coll: String, id: String, data: JSONObject) { raw("$FS/$coll/$id", fields(data), "PATCH") }
+    suspend fun fsDelete(coll: String, id: String) { raw("$FS/$coll/$id", JSONObject(), "DELETE") }
     suspend fun fsCreate(coll: String, data: JSONObject): String = parseDoc(JSONObject(raw("$FS/$coll", fields(data)))).getString("_id")
     suspend fun fsPatch(coll: String, id: String, data: JSONObject) {
         val mask = data.keys().asSequence().joinToString("&") { "updateMask.fieldPaths=" + java.net.URLEncoder.encode(it, "UTF-8") }
@@ -132,8 +134,8 @@ object Backend {
     suspend fun remoteMessages(chatId: String): List<JSONObject> = fsQuery("messages", mapOf("chatId" to chatId, "ownerId" to (uid ?: ""))).sortedBy { it.optLong("createdAt") }
     suspend fun newChat(type: String, title: String): String = fsCreate("chats", JSONObject().put("ownerId", uid).put("type", type).put("title", title)
         .put("createdAt", System.currentTimeMillis()).put("updatedAt", System.currentTimeMillis()).put("platform", "android"))
-    suspend fun saveMessage(chatId: String, role: String, content: String, extra: JSONObject? = null) { fsCreate("messages", JSONObject().put("chatId", chatId).put("ownerId", uid).put("userId", uid)
-        .put("role", role).put("content", content).put("createdAt", System.currentTimeMillis()).apply { extra?.keys()?.forEach { put(it, extra.get(it)) } }) }
+    suspend fun saveMessage(chatId: String, role: String, content: String, extra: JSONObject? = null): String = fsCreate("messages", JSONObject().put("chatId", chatId).put("ownerId", uid).put("userId", uid)
+        .put("role", role).put("content", content).put("createdAt", System.currentTimeMillis()).apply { extra?.keys()?.forEach { put(it, extra.get(it)) } })
     suspend fun touchChat(chatId: String, title: String?) = fsPatch("chats", chatId, JSONObject().put("updatedAt", System.currentTimeMillis()).apply { if (title != null) put("title", title) })
 
     // ---- uploads (same endpoints as web) ----
@@ -203,7 +205,7 @@ object Backend {
 /** kinds: user, reply, clarify, proposal, progress, result, error */
 data class Msg(val role: String, val text: String, val kind: String = if (role == "user") "user" else "reply",
                val quick: List<String> = emptyList(), val proposal: JSONObject? = null, val media: List<String> = emptyList(),
-               val steps: List<Step> = emptyList(), val attach: List<String> = emptyList(), val videoPrompt: String? = null, val id: Long = System.nanoTime()) {
+               val steps: List<Step> = emptyList(), val attach: List<String> = emptyList(), val videoPrompt: String? = null, val remoteId: String? = null, val thought: String = "", val id: Long = System.nanoTime()) {
     fun memoryText(): String = when (kind) {
         "proposal" -> "اقترحت خطة: " + (proposal?.optString("missionTitle") ?: "") + " — " + text
         else -> text.take(4000)

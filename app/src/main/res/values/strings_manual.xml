@@ -38,4 +38,11 @@
     <string name="pf_export">تصدير كافة البيانات (JSON)</string>
     <string name="pf_export_sub">المحادثات والرسائل وبيانات الحساب</string>
     <string name="pf_danger">منطقة الخطر — حذف الحساب</string>
+    <string name="ag_sources">مصادر المشروع</string>
+    <string name="ag_empty">لا مصادر بعد. ارفع ملفاً أو اكتب موجزاً يعتمد عليه الوكيل.</string>
+    <string name="ag_memory">الذاكرة المستمرة</string>
+    <string name="ag_memory_sub">قواعد وتفضيلات يتذكرها الوكيل في كل مشروع.</string>
+    <string name="ag_lesson_ph">أضف قاعدة أو تفضيلاً دائماً</string>
+    <string name="ag_no_lessons">لا دروس محفوظة بعد.</string>
+    <string name="ag_sample_lesson">اكتب العناوين بالعربية الفصحى وضع الشعار أعلى اليمين.</string>
 </resources>

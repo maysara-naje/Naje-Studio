@@ -2,11 +2,11 @@
  "totals": {
   "interactive": {
    "total": 1407,
-   "in_app": 494,
+   "in_app": 496,
    "partial": 0,
-   "missing": 776,
+   "missing": 774,
    "na": 137,
-   "coverage": 38.9
+   "coverage": 39.1
   },
   "data_lists": {
    "total": 238,
@@ -10713,7 +10713,7 @@
    "tag": "input",
    "label": "cv.field.verifyUrl",
    "action": "(e) => setCv((p) => ({ ...p, certificates: p.certificates.map((x) => (x.id === c.id ? { ..",
-   "status": "missing"
+   "status": "in app"
   },
   {
    "file": "src/pages/NajeCv.tsx",
@@ -12130,7 +12130,7 @@
    "tag": "button",
    "label": "منطقة الخطر — حذف الحساب",
    "action": "() => { setDeleteStep(1); setShowDeleteModal(true); }",
-   "status": "missing"
+   "status": "in app"
   },
   {
    "file": "src/pages/Profile.tsx",

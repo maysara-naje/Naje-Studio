@@ -4,7 +4,7 @@ The inventory is generated mechanically from `naje-qv/src/**/*.tsx|ts` and `serv
 
 | Category | total | in app | partial | missing | n/a | coverage |
 |---|---|---|---|---|---|---|
-| interactive | 1407 | 494 | 0 | 776 | 137 | 38.9% |
+| interactive | 1407 | 496 | 0 | 774 | 137 | 39.1% |
 | data_lists | 238 | 59 | 32 | 145 | 2 | 31.8% |
 | client_api_calls | 72 | 28 | 0 | 26 | 18 | 51.9% |
 | server_endpoints | 99 | 31 | 0 | 49 | 19 | 38.8% |
@@ -590,7 +590,7 @@ The inventory is generated mechanically from `naje-qv/src/**/*.tsx|ts` and `serv
 | 2359 | tab | tab | preview | `` | in app |
 | 2365 | tab | tab | code | `` | in app |
 
-### src/pages/NajeCv.tsx: 75/115 in app
+### src/pages/NajeCv.tsx: 76/115 in app
 | line | kind | element | label | action | status |
 |---|---|---|---|---|---|
 | 537 | button | button | cv.studio.undo | `undoCv` | in app |
@@ -668,7 +668,7 @@ The inventory is generated mechanically from `naje-qv/src/**/*.tsx|ts` and `serv
 | 1072 | input | input | cv.field.certId | `(e) => setCv((p) => ({ ...p, certificates: p.certificates.ma` | in app |
 | 1073 | input | input | cv.field.expires | `(e) => setCv((p) => ({ ...p, certificates: p.certificates.ma` | in app |
 | 1074 | input | input | cv.field.status | `(e) => setCv((p) => ({ ...p, certificates: p.certificates.ma` | in app |
-| 1075 | input | input | cv.field.verifyUrl | `(e) => setCv((p) => ({ ...p, certificates: p.certificates.ma` | missing |
+| 1075 | input | input | cv.field.verifyUrl | `(e) => setCv((p) => ({ ...p, certificates: p.certificates.ma` | in app |
 | 1076 | button | button | cv.field.delete | `() => setCv((p) => ({ ...p, certificates: p.certificates.fil` | in app |
 | 1088 | button | button | cv.sec.addAchievement | `() => patch({ achievements: [...cv.achievements, emptyAchiev` | in app |
 | 1095 | input | input | cv.field.title | `(e) => setCv((c) => ({ ...c, achievements: c.achievements.ma` | in app |
@@ -823,7 +823,7 @@ The inventory is generated mechanically from `naje-qv/src/**/*.tsx|ts` and `serv
 | 661 | tab | tab | chat | `` | in app |
 | 721 | tab | tab | sources | `` | in app |
 
-### src/pages/Profile.tsx: 4/31 in app
+### src/pages/Profile.tsx: 5/31 in app
 | line | kind | element | label | action | status |
 |---|---|---|---|---|---|
 | 434 | button | button | الإعدادات والتفضيلات | `() => setActiveTab('settings')` | missing |
@@ -848,7 +848,7 @@ The inventory is generated mechanically from `naje-qv/src/**/*.tsx|ts` and `serv
 | 816 | toggle | button |  | `() => handleToggleEmail(!emailDigest)` | missing |
 | 834 | toggle | button |  | `() => handleToggleBackup(!autoBackup)` | missing |
 | 861 | button | button | تصدير كافة البيانات (JSON) {exportingData ? ( ) : ( )} | `handleExportData` | missing |
-| 1046 | button | button | منطقة الخطر — حذف الحساب | `() => { setDeleteStep(1); setShowDeleteModal(true); }` | missing |
+| 1046 | button | button | منطقة الخطر — حذف الحساب | `() => { setDeleteStep(1); setShowDeleteModal(true); }` | in app |
 | 1057 | button | button | تسجيل الخروج | `handleLogout` | in app |
 | 1081 | button | button | shell.profile.deleteContinue | `() => { setDeleteStep(2); }` | missing |
 | 1089 | button | button | shell.profile.deleteCancel | `() => setShowDeleteModal(false)` | missing |

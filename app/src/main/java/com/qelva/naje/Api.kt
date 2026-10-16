@@ -74,12 +74,12 @@ object Backend {
     fun ctx(studio: String?, mode: String?, extra: JSONObject? = null) = JSONObject().put("platform", "android").put("locale", "ar")
         .put("surface", studio ?: "chat").put("mode", mode).apply { extra?.keys()?.forEach { put(it, extra.get(it)) } }
 
-    suspend fun chatTurn(history: List<Msg>, tier: String?, context: JSONObject): JSONObject {
+    suspend fun chatTurn(history: List<Msg>, tier: String?, context: JSONObject, userMemory: JSONObject? = null): JSONObject {
         val arr = JSONArray()
         history.filter { it.role == "user" || it.role == "assistant" }.takeLast(30).forEach {
             arr.put(JSONObject().put("role", if (it.role == "user") "user" else "model").put("content", it.memoryText())) }
         val b = JSONObject().put("messages", arr).put("projectContext", context)
-        if (tier != null) b.put("modelTier", tier)
+        if (tier != null) b.put("modelTier", tier); if (userMemory != null) b.put("userMemory", userMemory)
         return call("/api/agent/chat-turn", b)
     }
     suspend fun proposePlan(prompt: String, context: JSONObject) =

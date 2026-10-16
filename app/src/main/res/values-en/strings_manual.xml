@@ -38,4 +38,11 @@
     <string name="pf_export">Export all data (JSON)</string>
     <string name="pf_export_sub">Chats, messages and account details</string>
     <string name="pf_danger">Danger zone — delete account</string>
+    <string name="ag_sources">Project sources</string>
+    <string name="ag_empty">No sources yet. Upload a file or write a brief for the agent to rely on.</string>
+    <string name="ag_memory">Persistent memory</string>
+    <string name="ag_memory_sub">Rules and preferences the agent remembers across projects.</string>
+    <string name="ag_lesson_ph">Add a permanent rule or preference</string>
+    <string name="ag_no_lessons">No saved lessons yet.</string>
+    <string name="ag_sample_lesson">Write headlines in formal Arabic and place the logo top-right.</string>
 </resources>

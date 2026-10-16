@@ -73,6 +73,11 @@ fun ChatScreen(preview: Boolean, draft: String = "", sample: List<Msg> = emptyLi
     val ctx = LocalContext.current
     var remoteId by remember { mutableStateOf(chatIdIn?.takeIf { !it.startsWith("android-") }) }
     val localId = remember { chatIdIn ?: "android-" + System.currentTimeMillis().toString(36) }
+    val agentSources = remember { mutableStateListOf<JSONObject>() }; var agentMemory by remember { mutableStateOf<JSONObject?>(null) }
+    var showSources by remember { mutableStateOf(preview && PreviewFlags.sub == "sources") }; var showMemory by remember { mutableStateOf(preview && PreviewFlags.sub == "memory") }
+    if (studio?.id == "agent") LaunchedEffect(remoteId) { if (!preview) {
+        remoteId?.let { id -> runCatching { Backend.fsGet("chats", id).optJSONArray("sources") }.getOrNull()?.let { a -> agentSources.clear(); (0 until a.length()).forEach { agentSources.add(a.getJSONObject(it)) } } }
+        if (agentMemory == null) agentMemory = runCatching { Backend.fsGet("naje_agent_memory", Backend.uid!!) }.getOrNull() } }
     val msgs = remember { mutableStateListOf<Msg>().apply { addAll(if (chatIdIn != null) Local.load(ctx, chatIdIn) else sample) } }
     var loading by remember { mutableStateOf(remoteId != null && msgs.isEmpty()) }
     var input by remember { mutableStateOf(draft) }
@@ -143,11 +148,11 @@ fun ChatScreen(preview: Boolean, draft: String = "", sample: List<Msg> = emptyLi
                 if (acc.isEmpty() && cur.kind != "error") { acc.append(tr(R.string.s_90f65bb8)); upd() }
                 remote("assistant", acc.toString()); busy = false; persist(); return@launch
             }
-            val sources = org.json.JSONArray().apply { pending.forEach { a -> put(JSONObject().put("title", a.name).put("type", if (a.isImage) "image" else "file")
+            val sources = compactSources(agentSources.toList(), tr(R.string.ag_sources)).apply { pending.forEach { a -> put(JSONObject().put("title", a.name).put("type", if (a.isImage) "image" else "file")
                 .put("snippet", if (a.isText) a.bytes.decodeToString().take(12_000) else tr(R.string.s_94598afb, a.name, a.mime, a.bytes.size / 1024))) } }
             val c = Backend.ctx(studio?.id, mode, JSONObject().put("chatId", remoteId ?: localId).put("studioBrief", studio?.brief ?: "")
                 .put("intent", when (mode) { tr(R.string.s_8fc75cd7) -> "plan_first"; tr(R.string.s_7651effd) -> "execute"; else -> "converse" }).put("sources", sources).put("sourceCount", sources.length()))
-            runCatching { Backend.chatTurn(msgs, tier.second, c) }.onSuccess { j ->
+            runCatching { Backend.chatTurn(msgs, tier.second, c, agentMemory) }.onSuccess { j ->
                 val r = j.optJSONObject("result") ?: JSONObject()
                 val media = (findMedia(j.opt("media")) + findMedia(j.opt("surfaceWork"))).toMutableList()
                 when (r.optString("type")) {
@@ -262,6 +267,11 @@ fun ChatScreen(preview: Boolean, draft: String = "", sample: List<Msg> = emptyLi
             attachErr?.let { Text(it, color = MaterialTheme.colorScheme.error, fontSize = 12.sp) }
         }
         if (studio?.id == "cv") CvBar(busy) { send(it) }
+        if (studio?.id == "agent") Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 12.dp, vertical = 4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            AssistChip({ showSources = true }, { Text(tr(R.string.ag_sources) + if (agentSources.isNotEmpty()) " · ${agentSources.size}" else "") }, leadingIcon = { Icon(Icons.Outlined.FolderOpen, null, Modifier.size(18.dp)) })
+            AssistChip({ showMemory = true }, { Text(tr(R.string.ag_memory)) }, leadingIcon = { Icon(Icons.Outlined.Psychology, null, Modifier.size(18.dp)) }) }
+        if (showSources) AgentSourcesSheet(agentSources, { remoteId?.let { id -> if (!preview) scope.launch { runCatching { Backend.fsPatch("chats", id, JSONObject().put("sources", org.json.JSONArray(agentSources.toList())).put("updatedAt", System.currentTimeMillis())) } } } }) { showSources = false }
+        if (showMemory) AgentMemorySheet(preview) { showMemory = false }
         Composer(input, { input = it }, busy, studio, mode, { mode = it }, tier, { tier = it }, onAttach = { picker.launch(arrayOf(if (studio?.id == "dev") "*/*" else "*/*")) }) { send(input) }
     }
 }

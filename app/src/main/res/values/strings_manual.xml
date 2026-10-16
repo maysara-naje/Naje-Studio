@@ -135,4 +135,17 @@
     <string name="sl_ask">نحذف هذا الملف من المكتبة؟</string>
     <string name="sl_sample_note">ملاحظات الاجتماع</string>
     <string name="df_title">ملفات المشروع</string>
+    <string name="pr_title">تكلفة النقاط</string>
+    <string name="pr_sub">الأسعار الحالية من الخادم</string>
+    <string name="pr_img_lite">صورة سريعة</string>
+    <string name="pr_img">صورة</string>
+    <string name="pr_img_pro">صورة احترافية</string>
+    <string name="pr_video">فيديو، لكل ثانية</string>
+    <string name="pr_deck">عرض تقديمي حتى 10 شرائح</string>
+    <string name="pr_word">ملف Word قصير</string>
+    <string name="pr_a4">صفحة A4 مصممة</string>
+    <string name="pr_ui">واجهة UI</string>
+    <string name="pr_voice">مقطع صوتي</string>
+    <string name="pr_err">تعذّر تحميل الأسعار الآن</string>
+    <string name="pr_pts">%1$s نقطة</string>
 </resources>

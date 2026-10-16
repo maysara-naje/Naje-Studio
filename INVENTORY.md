@@ -4,10 +4,10 @@ The inventory is generated mechanically from `naje-qv/src/**/*.tsx|ts` and `serv
 
 | Category | total | in app | partial | missing | n/a | coverage |
 |---|---|---|---|---|---|---|
-| interactive | 1407 | 524 | 0 | 746 | 137 | 41.3% |
+| interactive | 1407 | 523 | 0 | 747 | 137 | 41.2% |
 | data_lists | 238 | 69 | 26 | 141 | 2 | 34.7% |
-| client_api_calls | 72 | 35 | 0 | 19 | 18 | 64.8% |
-| server_endpoints | 102 | 42 | 0 | 41 | 19 | 50.6% |
+| client_api_calls | 72 | 36 | 0 | 18 | 18 | 66.7% |
+| server_endpoints | 102 | 45 | 0 | 38 | 19 | 54.2% |
 
 ## Interactive elements by file
 
@@ -1648,7 +1648,7 @@ The inventory is generated mechanically from `naje-qv/src/**/*.tsx|ts` and `serv
 | 169 | button | button | cv.import.confirm | `() => { onConfirm(patch); onClose(); }` | in app |
 | 176 | button | button | cv.import.reject | `() => setPatch(null)` | in app |
 
-### src/components/najeCv/CvInterview.tsx: 5/9 in app
+### src/components/najeCv/CvInterview.tsx: 4/9 in app
 | line | kind | element | label | action | status |
 |---|---|---|---|---|---|
 | 173 | button | button | cv.interview.close | `onClose` | in app |
@@ -1656,7 +1656,7 @@ The inventory is generated mechanically from `naje-qv/src/**/*.tsx|ts` and `serv
 | 215 | button | button | cv.interview.sendEdit | `() => submitEdit(m)` | missing |
 | 220 | button | button | cv.interview.confirm | `() => confirm(m)` | missing |
 | 223 | button | button | cv.interview.edit | `() => startEdit(m)` | in app |
-| 226 | button | button | cv.interview.reject | `() => reject(m)` | in app |
+| 226 | button | button | cv.interview.reject | `() => reject(m)` | missing |
 | 250 | input | input |  | `(e) => setInput(e.target.value)` | missing |
 | 258 | button | button | cv.interview.send | `() => void send()` | in app |
 | 262 | button | button | cv.interview.enough | `onClose` | in app |
@@ -2184,7 +2184,7 @@ The inventory is generated mechanically from `naje-qv/src/**/*.tsx|ts` and `serv
 | src/components/creatively/CreativeAiProChat.tsx:930 | `/api/creatively/video-status` | in app |
 | src/components/creatively/CreativeAiProChat.tsx:948 | `/api/creatively/video-download` | in app |
 | src/components/creatively/InteractiveLoadingPlaceholder.tsx:435 | `/api/generate-episode` | missing |
-| src/hooks/usePricingConfig.ts:198 | `/api/pricing/current` | missing |
+| src/hooks/usePricingConfig.ts:198 | `/api/pricing/current` | in app |
 | src/lib/askNaje.ts:128 | `/api/generate` | in app |
 | src/lib/clientDiagnostics.ts:55 | `/api/diag/client` | missing |
 | src/lib/mediaStorage.ts:20 | `/api/upload-media` | missing |
@@ -2269,7 +2269,7 @@ The inventory is generated mechanically from `naje-qv/src/**/*.tsx|ts` and `serv
 | 11221 | GET | `/api/admin/studios-config` | n/a |
 | 11260 | PUT | `/api/admin/studios-config` | n/a |
 | 11337 | GET | `/api/admin/naje-ad-jobs` | n/a |
-| 11381 | GET | `/api/pricing/current` | missing |
+| 11381 | GET | `/api/pricing/current` | in app |
 | 11393 | GET | `/api/voice-sample` | in app |
 | 11493 | POST | `/api/admin/generate-voice-samples` | n/a |
 | 11646 | GET | `/api/voice-samples-manifest` | missing |
@@ -2281,8 +2281,8 @@ The inventory is generated mechanically from `naje-qv/src/**/*.tsx|ts` and `serv
 | 12090 | POST | `/api/create/stream` | in app |
 | 12221 | POST | `/api/media/open` | missing |
 | 12246 | POST | `/api/agent/chat-turn` | in app |
-| 12337 | GET | `/api/agent/memory` | missing |
-| 12349 | POST | `/api/agent/memory` | missing |
+| 12337 | GET | `/api/agent/memory` | in app |
+| 12349 | POST | `/api/agent/memory` | in app |
 | 12363 | POST | `/api/agent/propose-plan` | in app |
 | 12547 | POST | `/api/agent/missions/:id/run-background` | in app |
 | 12570 | POST | `/api/agent/missions/:id/cancel` | in app |

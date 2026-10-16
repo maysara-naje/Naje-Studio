@@ -135,4 +135,17 @@
     <string name="sl_ask">Delete this item from the library?</string>
     <string name="sl_sample_note">Meeting notes</string>
     <string name="df_title">Project files</string>
+    <string name="pr_title">Point costs</string>
+    <string name="pr_sub">Current prices from the server</string>
+    <string name="pr_img_lite">Quick image</string>
+    <string name="pr_img">Image</string>
+    <string name="pr_img_pro">Pro image</string>
+    <string name="pr_video">Video, per second</string>
+    <string name="pr_deck">Deck up to 10 slides</string>
+    <string name="pr_word">Short Word file</string>
+    <string name="pr_a4">Designed A4 page</string>
+    <string name="pr_ui">UI screen</string>
+    <string name="pr_voice">Voice clip</string>
+    <string name="pr_err">Couldn\'t load prices right now</string>
+    <string name="pr_pts">%1$s pts</string>
 </resources>

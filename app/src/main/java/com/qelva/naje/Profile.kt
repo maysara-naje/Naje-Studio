@@ -32,7 +32,7 @@ private fun p(ctx: Context, k: String) = WebData.t(ctx, "shell.profile.$k")
     val ctx = LocalContext.current; val scope = rememberCoroutineScope()
     val prefs = remember { ctx.getSharedPreferences("naje", Context.MODE_PRIVATE) }
     var msg by remember { mutableStateOf<Pair<String, Boolean>?>(null) }
-    var form by remember { mutableStateOf(if (preview && PreviewFlags.sub == "password") "password" else "") }
+    var form by remember { mutableStateOf(if (preview && PreviewFlags.sub in listOf("password", "pricing")) PreviewFlags.sub else "") }
     var busy by remember { mutableStateOf(false) }
     val user = Backend.auth?.currentUser
     val hasPassword = preview || user?.providerData?.any { it.providerId == "password" } == true
@@ -57,6 +57,8 @@ private fun p(ctx: Context, k: String) = WebData.t(ctx, "shell.profile.$k")
                     .onSuccess { msg = it to true; form = ""; cur = ""; n1 = ""; n2 = "" }
                     .onFailure { e -> val m = e.message.orEmpty(); msg = when { "password is invalid" in m || "INVALID_LOGIN" in m || "credential" in m -> p(ctx, "wrongCurrentPassword"); "recent" in m -> p(ctx, "reloginPassword"); "WEAK" in m || "weak" in m -> p(ctx, "passwordWeak"); else -> p(ctx, "passwordProcessError") } to false }
                     busy = false } } }
+        Row2(Icons.Outlined.Toll, tr(R.string.pr_title), tr(R.string.pr_sub)) { form = if (form == "pricing") "" else "pricing"; msg = null }
+        if (form == "pricing") PricingTable(preview)
         Row2(Icons.Outlined.AlternateEmail, p(ctx, "accountEmail"), p(ctx, "currentEmail") + " " + (if (preview) "you@example.com" else user?.email ?: "—")) { form = if (form == "email") "" else "email"; msg = null }
         if (form == "email") Column(Modifier.padding(start = 38.dp, bottom = 8.dp)) {
             Field(mail, { mail = it }, tr(R.string.pf_new_email), kb = KeyboardType.Email)
@@ -110,4 +112,19 @@ private suspend fun exportAll(ctx: Context) {
     val name = WebData.t(ctx, "shell.profile.backupTitle").replace("{{name}}", (u?.displayName ?: "").ifBlank { "naje" }).replace(Regex("\\s+"), "_")
     val f = File(File(ctx.cacheDir, "docs").apply { mkdirs() }, "$name.json"); f.writeText(o.toString(2))
     ctx.startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).setType("application/json").putExtra(Intent.EXTRA_STREAM, FileProvider.getUriForFile(ctx, ctx.packageName + ".files", f)).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION), null))
+}
+
+/** Live point costs from GET /api/pricing/current (the same config the server charges with). */
+@Composable private fun PricingTable(preview: Boolean) {
+    var cfg by remember { mutableStateOf<JSONObject?>(if (preview) JSONObject("""{"image":{"liteBase":0.5,"base":1,"proBase":12},"video":{"perSecond":0.5},"document":{"pptx_bracket1_cost":3,"word_bracket1_cost":2,"a4PerPage":5},"ui":{"perGeneration":1},"voice":{"costPerClip":4,"per100Words":2}}""") else null) }
+    var err by remember { mutableStateOf(false) }
+    if (!preview) LaunchedEffect(Unit) { runCatching { cfg = JSONObject(Backend.get("/api/pricing/current")) }.onFailure { err = true } }
+    fun n(o: String, k: String) = cfg?.optJSONObject(o)?.opt(k)?.toString()?.removeSuffix(".0")
+    val rows = listOf(R.string.pr_img_lite to n("image", "liteBase"), R.string.pr_img to n("image", "base"), R.string.pr_img_pro to n("image", "proBase"),
+        R.string.pr_video to n("video", "perSecond"), R.string.pr_deck to n("document", "pptx_bracket1_cost"), R.string.pr_word to n("document", "word_bracket1_cost"),
+        R.string.pr_a4 to n("document", "a4PerPage"), R.string.pr_ui to n("ui", "perGeneration"), R.string.pr_voice to n("voice", "costPerClip"))
+    Column(Modifier.padding(start = 38.dp, bottom = 8.dp)) {
+        when { err -> Text(tr(R.string.pr_err), color = Muted, fontSize = 13.sp); cfg == null -> LinearProgressIndicator(Modifier.fillMaxWidth().padding(vertical = 8.dp))
+            else -> rows.filter { it.second != null }.forEach { (l, v) -> Row(Modifier.fillMaxWidth().padding(vertical = 5.dp)) {
+                Text(tr(l), Modifier.weight(1f), color = Ink, fontSize = 14.sp); Text(tr(R.string.pr_pts, v!!), color = Muted, fontSize = 14.sp) } } } }
 }

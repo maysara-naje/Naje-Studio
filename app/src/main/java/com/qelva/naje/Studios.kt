@@ -52,7 +52,7 @@ val STUDIOS get() = listOf(
         listOf(tr(R.string.s_22d88250)), tr(R.string.s_e79097c7), formats = listOf(tr(R.string.s_1afda052) to "1:1", tr(R.string.s_c154c9cf) to "16:9", tr(R.string.s_76edef5b) to "9:16"), genMode = { "identity" }, group = tr(R.string.s_b603d13f)),
     Studio("creative", tr(R.string.s_bc197513), "/creative-studio", tr(R.string.s_1d339e65), Icons.Outlined.Palette, "gen",
         listOf(tr(R.string.s_7c1243f9), tr(R.string.s_17d305df), tr(R.string.s_0aeb9a08), tr(R.string.s_3de8c8c2)), tr(R.string.s_de7824c3), formats = listOf(tr(R.string.s_1afda052) to "1:1", tr(R.string.s_76edef5b) to "9:16", tr(R.string.s_c154c9cf) to "16:9"), group = tr(R.string.s_b603d13f)),
-    Studio("ident", tr(R.string.s_e8d5c5ec), "/naje-ident", tr(R.string.s_942626a3), Icons.Outlined.AutoAwesomeMotion, "gen",
+    Studio("ident", tr(R.string.s_e8d5c5ec), "/naje-ident", tr(R.string.s_942626a3), Icons.Outlined.Animation, "gen",
         listOf(tr(R.string.s_02a21ca6), tr(R.string.s_19b8ea4c), tr(R.string.s_86c74bcc), tr(R.string.s_f07110a0), tr(R.string.s_4ad3326b), tr(R.string.s_2e495f2e), tr(R.string.s_08ae33b7)), tr(R.string.s_0db45cbe), formats = listOf(tr(R.string.s_7ccd1bec) to "16:9", tr(R.string.s_4d91be93) to "9:16", tr(R.string.s_c1504c34) to "1:1", tr(R.string.s_dcc98494) to "9:16", tr(R.string.s_544a389b) to "9:16", tr(R.string.s_b44aa3e3) to "16:9", tr(R.string.s_73277db2) to "16:9"), genMode = { when (it) { tr(R.string.s_02a21ca6) -> "logo"; tr(R.string.s_86c74bcc) -> "brand_kit"; else -> "identity" } }, group = tr(R.string.s_b603d13f)),
     Studio("ad", "Naje Ad Video", "/naje-ad", tr(R.string.s_e76e6470), Icons.Outlined.Movie, "gen",
         listOf(tr(R.string.s_f58f599d), tr(R.string.s_c8deabf2)), tr(R.string.s_26ae169c), formats = listOf(tr(R.string.s_5b2a48b8) to "5", tr(R.string.s_68cf0542) to "8"), genMode = { "video_ad" }, group = tr(R.string.s_b603d13f)),
@@ -85,6 +85,7 @@ fun StudioScreen(s: Studio, preview: Boolean, back: () -> Unit) = Column(Modifie
     HorizontalDivider(color = Line)
     if (s.id == "creative") { CreativelyStudio(preview); return@Column }
     if (s.id == "projects") { ProjectsScreen(preview); return@Column }
+    if (s.id == "ident") { IdentStudio(preview); return@Column }
     if (s.id == "cv") { CvStudio(preview, PreviewFlags.cvTab, PreviewFlags.sub == "hero"); return@Column }
     when (s.kind) {
         "chat" -> if (s.id == "prompt") PromptStudio(preview) else ChatScreen(preview, sample = if (preview) studioSample(s) else emptyList(), studio = s, sampleAttach = if (preview && s.id == "dev") listOf("naje-web.zip") else if (preview && s.id == "source") listOf(tr(R.string.s_94f40f6e)) else emptyList())

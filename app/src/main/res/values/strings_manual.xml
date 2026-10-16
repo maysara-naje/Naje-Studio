@@ -90,4 +90,13 @@
     <string name="ag_try_again">حاول مجدداً</string>
     <string name="ap_title">تحكم المخرج</string>
     <string name="ap_count">%1$d مختارة</string>
+    <string name="id_kind">ماذا نصنع؟</string>
+    <string name="id_brand">العلامة</string>
+    <string name="id_logo">الشعار</string>
+    <string name="id_tagline">الشعار النصي (اختياري)</string>
+    <string name="id_auto">ألوان من الشعار</string>
+    <string name="id_style">الأسلوب</string>
+    <string name="id_surprise">فاجئني</string>
+    <string name="id_plan">خطة اللقطات</string>
+    <string name="id_make">اصنع الإيدنت</string>
 </resources>

@@ -90,4 +90,13 @@
     <string name="ag_try_again">Try again</string>
     <string name="ap_title">Director controls</string>
     <string name="ap_count">%1$d set</string>
+    <string name="id_kind">What are we making?</string>
+    <string name="id_brand">Brand</string>
+    <string name="id_logo">Logo</string>
+    <string name="id_tagline">Tagline (optional)</string>
+    <string name="id_auto">Colours from logo</string>
+    <string name="id_style">Look</string>
+    <string name="id_surprise">Surprise me</string>
+    <string name="id_plan">Beat sheet</string>
+    <string name="id_make">Make the ident</string>
 </resources>

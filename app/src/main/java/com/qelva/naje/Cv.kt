@@ -1,5 +1,7 @@
 package com.qelva.naje
 
+import androidx.compose.ui.graphics.asImageBitmap
+
 import android.content.Context
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.animateContentSize
@@ -58,7 +60,7 @@ fun CvStudio(preview: Boolean, startTab: Int = 0, gate: Boolean = false) {
     val ctx = LocalContext.current; val scope = rememberCoroutineScope()
     val prefs = remember { ctx.getSharedPreferences("naje", Context.MODE_PRIVATE) }
     var cv by remember { mutableStateOf(runCatching {
-        if (preview) CvJs.obj(ctx, "demoCv").apply { if (gate) put("wizardDone", false) }
+        if (preview) CvJs.obj(ctx, "demoCv").apply { if (gate) put("wizardDone", false); if (PreviewFlags.sub == "photo") put("market", "gulf").put("atsMode", false) }
         else CvJs.obj(ctx, "hydrateCv", prefs.getString(KEY, null)?.let { JSONObject(it) } ?: JSONObject()) }.getOrDefault(JSONObject())) }
     val undo = remember { ArrayDeque<String>() }
     fun set(next: JSONObject) { undo.addLast(cv.toString()); if (undo.size > 40) undo.removeFirst(); cv = next; if (!preview) prefs.edit().putString(KEY, next.toString()).apply() }
@@ -171,6 +173,8 @@ private val SECTIONS = listOf("identity", "contact", "experience", "education", 
         LazyColumn(state = list, contentPadding = PaddingValues(start = 20.dp, end = 20.dp, bottom = 40.dp)) {
             item { Sec("01", w(ctx, "cv.sec.identity"), w(ctx, "cv.studio.lead")) {
                 tf("fullName", w(ctx, "cv.field.name"), w(ctx, "cv.field.namePh"))()
+                // Web NajeCv showPhotoBooth: not in ATS mode, and only for markets/templates where a photo is expected.
+                if (!cv.optBoolean("atsMode") && (cv.optString("market") in listOf("gulf", "creative") || cv.optString("template") in listOf("gulf", "gold", "modern"))) PhotoBooth(cv, upd)
                 tf("headline", w(ctx, "cv.field.headline"), w(ctx, "cv.field.headlinePh"))()
                 AiLink(w(ctx, "cv.field.improveHeadline"), busy == "headline") { polish("headline", null) }
                 tf("targetRole", w(ctx, "cv.field.targetRole"))()
@@ -318,8 +322,11 @@ private val TextStyleBig = androidx.compose.ui.text.TextStyle(fontSize = 64.sp, 
     Box(Modifier.fillMaxSize().background(Raised).verticalScroll(rememberScrollState()).padding(16.dp)) {
         CompositionLocalProvider(androidx.compose.ui.platform.LocalLayoutDirection provides if (ar) LayoutDirection.Rtl else LayoutDirection.Ltr) {
             Column(Modifier.fillMaxWidth().aspectRatio(1f / 1.414f, matchHeightConstraintsFirst = false).background(paper).padding(22.dp)) {
-                Text(cv.optString("fullName"), color = ink, fontSize = 20.sp, fontWeight = FontWeight.Black)
-                Text(cv.optString("headline"), color = ink, fontSize = 12.sp, modifier = Modifier.padding(top = 2.dp))
+                val ph = remember(cv.optString("photo")) { cv.optString("photo").takeIf { it.startsWith("data:") && !cv.optBoolean("atsMode") }?.let { Headshot.decode(it)?.asImageBitmap() } }
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    if (ph != null) androidx.compose.foundation.Image(ph, null, Modifier.padding(end = 12.dp).size(44.dp, 55.dp).clip(RoundedCornerShape(4.dp)), contentScale = androidx.compose.ui.layout.ContentScale.Crop)
+                    Column { Text(cv.optString("fullName"), color = ink, fontSize = 20.sp, fontWeight = FontWeight.Black)
+                        Text(cv.optString("headline"), color = ink, fontSize = 12.sp, modifier = Modifier.padding(top = 2.dp)) } }
                 Text(listOf("email", "phone", "city", "linkedin").map { cv.optString(it) }.filter { it.isNotBlank() }.joinToString("  ·  "), color = sub, fontSize = 8.sp, modifier = Modifier.padding(top = 4.dp))
                 fun h(t: String) = @Composable { Text(t.uppercase(), color = ink, fontSize = 8.sp, letterSpacing = 1.2.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 12.dp, bottom = 3.dp)); HorizontalDivider(color = Color(0xFFCCCCCC), thickness = .5.dp) }
                 if (cv.optString("summary").isNotBlank()) { h(if (ar) "الملخص" else "Summary")(); Text(cv.optString("summary"), color = ink, fontSize = 8.5.sp, lineHeight = 12.sp, modifier = Modifier.padding(top = 4.dp)) }

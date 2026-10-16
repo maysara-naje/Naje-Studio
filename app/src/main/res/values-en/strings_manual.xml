@@ -148,4 +148,7 @@
     <string name="pr_voice">Voice clip</string>
     <string name="pr_err">Couldn\'t load prices right now</string>
     <string name="pr_pts">%1$s pts</string>
+    <string name="id_harmonise">Harmonise from primary</string>
+    <string name="id_lock">Brand lock</string>
+    <string name="id_new">New project</string>
 </resources>

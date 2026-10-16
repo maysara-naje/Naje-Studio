@@ -148,4 +148,7 @@
     <string name="pr_voice">مقطع صوتي</string>
     <string name="pr_err">تعذّر تحميل الأسعار الآن</string>
     <string name="pr_pts">%1$s نقطة</string>
+    <string name="id_harmonise">تنسيق الدرجات من اللون الأساسي</string>
+    <string name="id_lock">قفل الهوية</string>
+    <string name="id_new">مشروع جديد</string>
 </resources>

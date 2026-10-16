@@ -95,6 +95,18 @@ private fun hex(s: String) = runCatching { Color(android.graphics.Color.parseCol
             listOf("primary", "secondary", "accent", "bgColor").forEach { k -> Box(Modifier.size(26.dp).clip(CircleShape).background(hex(d.optString(k))).border(1.dp, Line, CircleShape)) }
             Text("\u2066" + d.optString("primary") + "  " + d.optString("secondary") + "\u2069", color = Muted, fontSize = 12.sp, fontFamily = FontFamily.Monospace, modifier = Modifier.weight(1f), maxLines = 1)
             TextButton({ set(JSONObject(d.toString()).also { n -> mo(ctx, "autoBrandPatch", d).let { p -> p.keys().forEach { k -> n.put(k, p.get(k)) } } }) }) { Text(tr(R.string.id_auto)) } }
+        // Web BrandKit: palette presets, harmonise from primary, website, brand lock.
+        val pals = remember { moConst(ctx, "COLOR_PALETTES") }
+        Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(top = 10.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            for (i in 0 until pals.length()) { val pj = pals.getJSONObject(i); val on = d.optString("primary").equals(pj.optString("primary"), true) && d.optString("bgColor").equals(pj.optString("bgColor"), true)
+                FilterChip(on, { set(JSONObject(d.toString()).apply { listOf("primary", "secondary", "accent", "bgColor", "textColor").forEach { k -> put(k, pj.optString(k)) } }) }, { Text(pj.optString("ar")) },
+                    leadingIcon = { Row { listOf("primary", "accent").forEach { k -> Box(Modifier.size(10.dp).clip(CircleShape).background(hex(pj.optString(k)))) } } }) } }
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            TextButton({ set(JSONObject(d.toString()).also { n -> mo(ctx, "generatePaletteFromPrimary", d.optString("primary")).let { p -> p.keys().forEach { k -> n.put(k, p.get(k)) } } }) }) { Text(tr(R.string.id_harmonise)) }
+            Spacer(Modifier.weight(1f)); Text(tr(R.string.id_lock), color = Ink, fontSize = 13.sp); Switch(d.optBoolean("brandLock", true), { put("brandLock", it) }, Modifier.padding(start = 8.dp)) }
+        CompositionLocalProvider(androidx.compose.ui.platform.LocalLayoutDirection provides androidx.compose.ui.unit.LayoutDirection.Ltr) {
+            OutlinedTextField(d.optString("website"), { put("website", it) }, Modifier.fillMaxWidth(), placeholder = { Text("yoursite.com") }, singleLine = true, shape = RoundedCornerShape(12.dp)) }
+        TextButton({ set(mo(ctx, "emptyDraft")) }) { Text(tr(R.string.id_new)) }
         // 3. Look
         Label(tr(R.string.id_style))
         Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(10.dp)) { styles.forEach { st -> val on = d.optString("styleId") == st.optString("id")

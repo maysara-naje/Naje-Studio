@@ -104,4 +104,13 @@
     <string name="gl_files">Files</string>
     <string name="gl_empty">Nothing here yet</string>
     <string name="gl_empty_sub">Everything you make in chats and studios shows up here.</string>
+    <string name="dv_export">Export ZIP</string>
+    <string name="dv_export_fail">Could not export the archive</string>
+    <string name="dv_snaps">Snapshots</string>
+    <string name="dv_close">Close</string>
+    <string name="dv_none">No snapshots yet. Every edit saves one.</string>
+    <string name="dv_files">files</string>
+    <string name="dv_rollback">Roll back</string>
+    <string name="dv_rolled">Rolled back to that snapshot.</string>
+    <string name="dv_sample">Sample: checkout button edit</string>
 </resources>

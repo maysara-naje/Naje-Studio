@@ -104,4 +104,13 @@
     <string name="gl_files">الملفات</string>
     <string name="gl_empty">لا شيء هنا بعد</string>
     <string name="gl_empty_sub">كل ما تصنعه في المحادثات والاستوديوهات يظهر هنا.</string>
+    <string name="dv_export">تصدير ZIP</string>
+    <string name="dv_export_fail">تعذّر تصدير الأرشيف</string>
+    <string name="dv_snaps">اللقطات</string>
+    <string name="dv_close">إغلاق</string>
+    <string name="dv_none">لا لقطات بعد. كل تعديل يحفظ لقطة.</string>
+    <string name="dv_files">ملفات</string>
+    <string name="dv_rollback">استرجاع</string>
+    <string name="dv_rolled">تم استرجاع اللقطة السابقة.</string>
+    <string name="dv_sample">عيّنة: تعديل زر الدفع</string>
 </resources>

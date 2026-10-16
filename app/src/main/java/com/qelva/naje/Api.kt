@@ -67,6 +67,11 @@ object Backend {
         }
     }
     suspend fun get(path: String) = raw(BuildConfig.API_BASE + path, null)
+    /** POST that returns a file (web developer/export → zip). */
+    suspend fun downloadTo(path: String, body: JSONObject, out: java.io.File): java.io.File = withContext(Dispatchers.IO) {
+        val b = Request.Builder().url(BuildConfig.API_BASE + path); token()?.let { b.header("Authorization", "Bearer $it") }
+        b.post(body.toString().toRequestBody("application/json".toMediaType()))
+        http.newCall(b.build()).execute().use { r -> if (!r.isSuccessful) throw ApiError(tr(R.string.dv_export_fail), r.code); r.body?.byteStream()?.use { i -> out.outputStream().use { i.copyTo(it) } } }; out }
     suspend fun call(path: String, body: JSONObject? = null) = JSONObject(raw(BuildConfig.API_BASE + path, body).ifBlank { "{}" })
 
     suspend fun balance(): Double = call("/api/user/balance").optDouble("balance", 0.0)

@@ -85,7 +85,7 @@ fun NajeRoot(preview: Boolean, args: StartArgs) {
     CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
         MaterialTheme(colorScheme = if (dark) DarkC else LightC, typography = NajeType) {
             Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
-                App(preview, args, theme) { theme = it; Local.setTheme(ctx, it) } }
+                if (preview) App(preview, args, theme) { theme = it; Local.setTheme(ctx, it) } else TermsGate { App(preview, args, theme) { theme = it; Local.setTheme(ctx, it) } } }
         }
     }
 }
@@ -153,7 +153,10 @@ fun TopBar(tab: Tab, preview: Boolean, onMenu: () -> Unit, onNew: () -> Unit, on
         if (tab != Tab.Chat) { Spacer(Modifier.width(10.dp)); Text(tab.label, color = Muted, style = MaterialTheme.typography.bodyMedium) }
         Spacer(Modifier.weight(1f))
         bal?.let { TextButton(onCredits, Modifier.heightIn(min = 48.dp)) { Text("$it نقطة", color = Muted, fontSize = 13.sp) } }
+        var notif by remember { mutableStateOf(false) }
+        IconButton({ notif = true }) { Icon(Icons.Outlined.NotificationsNone, "الإشعارات", tint = Ink) }
         if (tab == Tab.Chat) IconButton(onNew) { Icon(Icons.Outlined.EditNote, "محادثة جديدة", tint = Ink) }
+        if (notif) NotificationsSheet(preview) { notif = false }
     }
     HorizontalDivider(color = Line)
 }
@@ -290,3 +293,33 @@ fun fmtTime(ms: Long): String = SimpleDateFormat("d MMM، h:mm a", Locale("ar"))
             if (open) { Spacer(Modifier.height(12.dp)); p.features.forEach { f -> Row(Modifier.padding(vertical = 3.dp)) { Icon(Icons.Outlined.Check, null, Modifier.size(16.dp).padding(top = 2.dp), tint = Ink); Spacer(Modifier.width(8.dp)); Text(f, color = Ink, fontSize = 14.sp, lineHeight = 22.sp) } }
                 Button({ ctx.startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse(BuildConfig.API_BASE + "/store?package=" + p.id))) }, Modifier.fillMaxWidth().padding(top = 12.dp).height(48.dp), shape = RoundedCornerShape(12.dp)) { Text("اشترِ عبر PayPal") } }
         } } }
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable fun NotificationsSheet(preview: Boolean, dismiss: () -> Unit) = ModalBottomSheet(dismiss, containerColor = Bar) {
+    var items by remember { mutableStateOf<List<org.json.JSONObject>?>(if (preview) listOf(org.json.JSONObject().put("title", "تمت إضافة 50 نقطة (عيّنة)").put("message", "شكراً لشحن رصيدك")) else null) }
+    var err by remember { mutableStateOf<String?>(null) }
+    LaunchedEffect(Unit) { if (!preview) runCatching { Backend.fsQuery("notifications", mapOf("ownerId" to (Backend.uid ?: ""))) }
+        .onSuccess { items = it.sortedByDescending { n -> n.optLong("time", n.optLong("createdAt")) } }.onFailure { err = it.message } }
+    Column(Modifier.padding(horizontal = 24.dp).padding(bottom = 32.dp).heightIn(min = 200.dp)) {
+        Text("الإشعارات", style = MaterialTheme.typography.titleMedium, color = Ink)
+        when { err != null -> Text("ما قدرنا نجيب الإشعارات", color = Muted, modifier = Modifier.padding(top = 16.dp))
+            items == null -> CircularProgressIndicator(Modifier.padding(top = 24.dp).size(24.dp), strokeWidth = 2.dp)
+            items!!.isEmpty() -> Text("ما في إشعارات جديدة", color = Muted, modifier = Modifier.padding(top = 16.dp))
+            else -> items!!.take(30).forEach { n -> Column(Modifier.fillMaxWidth().padding(vertical = 12.dp)) {
+                Text(n.optString("title"), color = Ink, style = MaterialTheme.typography.bodyLarge); Text(n.optString("message"), color = Muted, fontSize = 13.sp) }
+                HorizontalDivider(color = Line) } }
+    }
+}
+
+@Composable fun TermsGate(content: @Composable () -> Unit) {
+    val ctx = LocalContext.current; val p = remember { ctx.getSharedPreferences("naje", 0) }
+    var ok by remember { mutableStateOf(p.getBoolean("terms_ok", false)) }
+    if (ok) { content(); return }
+    Column(Modifier.fillMaxSize().systemBarsPadding().padding(32.dp), verticalArrangement = Arrangement.Center) {
+        Text("قبل ما نبدأ", style = MaterialTheme.typography.headlineSmall, color = Ink)
+        Text("باستخدامك لناجي بتوافق على شروط الاستخدام وسياسة الخصوصية. النقاط بتنخصم بس على الشغل اللي بتوافق عليه.", color = Muted, style = MaterialTheme.typography.bodyLarge, modifier = Modifier.padding(top = 12.dp))
+        Row(Modifier.padding(top = 16.dp)) { TextButton({ ctx.startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse(BuildConfig.API_BASE + "/Terms-of-Service"))) }) { Text("الشروط") }
+            TextButton({ ctx.startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse(BuildConfig.API_BASE + "/Privacy-Policy"))) }) { Text("الخصوصية") } }
+        Button({ p.edit().putBoolean("terms_ok", true).apply(); ok = true }, Modifier.fillMaxWidth().padding(top = 24.dp).height(52.dp), shape = RoundedCornerShape(12.dp)) { Text("موافق") }
+    }
+}

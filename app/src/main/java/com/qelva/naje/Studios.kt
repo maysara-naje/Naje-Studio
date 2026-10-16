@@ -38,7 +38,7 @@ val STUDIOS = listOf(
         listOf("بحث", "تلخيص", "مقارنة"), "سؤالك", "Research assistant. Cite sources, separate facts from assumptions.",
         listOf("لخّصلي أهم اتجاهات التجارة الإلكترونية بالخليج", "قارن بين Firebase وSupabase لتطبيق صغير"), group = "وكلاء"),
     Studio("cv", "سيرة ذاتية", "/naje-cv", "بيكتب سيرتك من خبراتك وبيطلعها PDF مرتب.", Icons.Outlined.Badge, "chat",
-        listOf("كلاسيكي", "حديث", "مختصر"), "احكيلي عن خبراتك", "CV writer. Ask only for missing essentials, then produce an ATS-friendly CV and offer PDF export.",
+        CV_PERSONAS.map { it.label }, "احكيلي عن خبراتك", "CV writer. Ask only for missing essentials, then produce an ATS-friendly CV and offer PDF export.",
         listOf("مهندس برمجيات 4 سنين خبرة React وNode", "خريجة تسويق جديدة بدها أول وظيفة"), group = "كتابة"),
     Studio("prompt", "ناجي برومبت", "/naje-prompt", "بيحوّل فكرتك لأمر دقيق لأي نموذج ذكاء اصطناعي.", Icons.Outlined.EditNote, "chat",
         listOf("صورة", "نص", "كود", "فيديو"), "الفكرة أو البرومبت الحالي", "Prompt engineer. Return an improved prompt plus one-line rationale; adapt to target modality.",
@@ -51,7 +51,7 @@ val STUDIOS = listOf(
     Studio("creative", "الاستوديو الإبداعي", "/creative-studio", "تصاميم سوشال ميديا وبطاقات وأغلفة.", Icons.Outlined.Palette, "gen",
         listOf("بوست", "ستوري", "بطاقة عمل", "غلاف يوتيوب"), "فكرة التصميم", formats = listOf("مربع" to "1:1", "طولي" to "9:16", "عرضي" to "16:9"), group = "استوديوهات"),
     Studio("ident", "هوية وشعار", "/naje-ident", "شعارات وهويات بصرية وحزمة براند كاملة.", Icons.Outlined.AutoAwesomeMotion, "gen",
-        listOf("شعار", "هوية", "حزمة براند"), "اسم البراند ونشاطه", genMode = { when (it) { "شعار" -> "logo"; "حزمة براند" -> "brand_kit"; else -> "identity" } }, group = "استوديوهات"),
+        listOf("شعار", "هوية", "حزمة براند", "انترو", "أوترو", "الاثنان", "تحريك الشعار"), "اسم البراند ونشاطه", genMode = { when (it) { "شعار" -> "logo"; "حزمة براند" -> "brand_kit"; else -> "identity" } }, group = "استوديوهات"),
     Studio("ad", "Naje Ad Video", "/naje-ad", "إعلانات فيديو قصيرة أو صورة إعلانية.", Icons.Outlined.Movie, "gen",
         listOf("فيديو", "صورة إعلانية"), "شو بتعلن عنه؟", formats = listOf("5 ثواني" to "5", "8 ثواني" to "8"), genMode = { "video_ad" }, group = "استوديوهات"),
     Studio("projects", "المشاريع", "/projects", "مشاريعك المحفوظة على حسابك.", Icons.Outlined.Work, "list", emptyList(), "", group = "حسابك"),
@@ -126,6 +126,19 @@ fun GenStudio(s: Studio, preview: Boolean) {
                     "ad" -> { b.put("resultType", if (mode == "فيديو") "video" else "image"); if (mode == "فيديو") b.put("videoDuration", "${fmt?.second ?: 5}s") }
                 }
                 fmt?.let { if (s.id != "ad") { b.put("aspectRatio", it.second); b.put("dimension", it.second) } }
+                val motion = mapOf("انترو" to "intro", "أوترو" to "outro", "الاثنان" to "both", "تحريك الشعار" to "logo")[mode]
+                if (motion != null || (s.id == "ad" && mode == "فيديو")) {
+                    // Same endpoint as web NajeIdent / NajeAd: /api/naje-ad/generate → generation_jobs
+                    val kindLine = when (motion) { "intro" -> "Brand intro sting before content"; "outro" -> "Brand outro with a clear call to action"; "both" -> "Intro then outro"; "logo" -> "Logo animation reveal"; else -> "Short video ad" }
+                    val nb = JSONObject().put("prompt", "$kindLine for ${name.ifBlank { prompt.take(40) }}. $prompt").put("duration", if (s.id == "ad") (fmt?.second ?: "8").toInt() else 10)
+                        .put("aspectRatio", "16:9").put("resolution", "720p").put("model", "omni-1.1").put("productName", name.ifBlank { prompt.take(40) })
+                    runCatching { val j = Backend.call("/api/naje-ad/generate", nb); val jid = j.optString("jobId")
+                        if (jid.isBlank()) throw ApiError(j.optString("error").ifBlank { "ما بدأ التوليد" })
+                        val done = Backend.pollJob(jid, false) { status = "عم يتولّد الفيديو… $it" }
+                        result = (listOfNotNull(done.optString("permanentMediaUrl").takeIf { it.startsWith("http") }) + findMedia(done)).distinct()
+                        result.forEach { Local.addFile(ctx, it, s.name) } }.onFailure { err = it.message }
+                    status = null; busy = false; return@launch
+                }
                 runCatching { Backend.creatively(b) }.onSuccess { j ->
                     if (j.optString("type") == "video_operation") {
                         val op = j.getString("operationName"); var tries = 0

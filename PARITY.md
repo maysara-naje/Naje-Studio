@@ -7,6 +7,7 @@ Source is `/workspace/naje-qv/src` (read-only). Status values: **done**, **parti
 | Before batch 1 (estimated) | 14 | 12 | 28 | 3 | 57 |
 | After batch 2 | 37 | 11 | 6 | 3 | 57 |
 | After batch 3 | 46 | 10 | 3 | 3 | 62 |
+| After batch 7 | 55 | 2 | 1 | 4 | 62 |
 
 ## Auth & onboarding
 | Feature | Source | Status |

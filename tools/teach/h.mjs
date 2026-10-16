@@ -9,4 +9,4 @@ const ID = lit('const NAJE_CORE_IDENTITY =').replace(/\u0000[^\u0000]*\u0000/g,'
 export const SYS = lit('      let systemInstruction = `${NAJE_CORE_IDENTITY}').replace('\u0000NAJE_CORE_IDENTITY\u0000', ID).replace(/\u0000[^\u0000]*\u0000/g,'');
 export const ai = new GoogleGenAI({ vertexai:true, project: sa.project_id, location:'global' });
 export async function ask(prompt, sys=SYS, model='gemini-3.5-flash-lite'){ const r = await ai.models.generateContent({ model, contents:[{role:'user',parts:[{text:prompt}]}], config:{ systemInstruction: sys, maxOutputTokens: 4096 } }); return r.text||'' }
-if (process.argv[2]) console.log(await ask(process.argv.slice(2).join(' ')));
+if (process.argv[1]?.endsWith('h.mjs') && process.argv[2]) console.log(await ask(process.argv.slice(2).join(' ')));

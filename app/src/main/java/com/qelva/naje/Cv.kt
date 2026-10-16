@@ -43,10 +43,17 @@ object CvJs {
             return org.mozilla.javascript.Context.toString(cx.evaluateString(sc, expr, "q", 1, null))
         } finally { org.mozilla.javascript.Context.exit() }
     }
-    fun obj(ctx: Context, fn: String, vararg args: Any): JSONObject = JSONObject(eval(ctx, "JSON.stringify(CV.$fn(${args.joinToString(",") { js(it) }}))"))
-    fun arr(ctx: Context, fn: String, vararg args: Any): JSONArray = JSONArray(eval(ctx, "JSON.stringify(CV.$fn(${args.joinToString(",") { js(it) }}))"))
-    fun str(ctx: Context, fn: String, vararg args: Any): String = eval(ctx, "String(CV.$fn(${args.joinToString(",") { js(it) }}))")
-    fun const(ctx: Context, name: String): String = eval(ctx, "typeof CV.$name==='string'?CV.$name:JSON.stringify(CV.$name)")
+    fun obj(ctx: Context, fn: String, vararg args: Any): JSONObject = JSONObject(en(ctx, fn, eval(ctx, "JSON.stringify(CV.$fn(${args.joinToString(",") { js(it) }}))")))
+    fun arr(ctx: Context, fn: String, vararg args: Any): JSONArray = JSONArray(en(ctx, fn, eval(ctx, "JSON.stringify(CV.$fn(${args.joinToString(",") { js(it) }}))")))
+    fun str(ctx: Context, fn: String, vararg args: Any): String = eval(ctx, "String(CV.$fn(${args.joinToString(",") { js(it) }}))").let { r -> if (wantsEn(ctx, fn)) enMap(ctx)[r] ?: r else r }
+    fun const(ctx: Context, name: String): String = en(ctx, name, eval(ctx, "typeof CV.$name==='string'?CV.$name:JSON.stringify(CV.$name)"))
+    // English UI: the web's motion studio and sample CV are Arabic-only; exact-match labels are swapped from ar_en_motion.json (translated once, offline).
+    private var enM: Map<String, String>? = null
+    private fun enMap(ctx: Context) = enM ?: runCatching { JSONObject(ctx.assets.open("web/ar_en_motion.json").bufferedReader().readText()).let { o -> o.keys().asSequence().associateWith { o.getString(it) } } }.getOrDefault(emptyMap()).also { enM = it }
+    private fun wantsEn(ctx: Context, fn: String) = (fn.startsWith("MOTION.") || fn == "demoCv") && ctx.resources.configuration.locales[0].language == "en"
+    private fun en(ctx: Context, fn: String, json: String): String { if (!wantsEn(ctx, fn)) return json; val m = enMap(ctx)
+        fun w(x: Any?): Any? = when (x) { is JSONObject -> JSONObject().also { o -> x.keys().forEach { k -> o.put(k, w(x.get(k))) } }; is JSONArray -> JSONArray().also { a -> for (i in 0 until x.length()) a.put(w(x.get(i))) }; is String -> m[x] ?: x; else -> x }
+        return runCatching { val t = json.trim(); when { t.startsWith("{") -> w(JSONObject(t)).toString(); t.startsWith("[") -> w(JSONArray(t)).toString(); else -> m[t] ?: json } }.getOrDefault(json) }
     private fun js(a: Any) = when (a) { is JSONObject, is JSONArray -> a.toString(); is String -> JSONObject.quote(a); else -> a.toString() }
 }
 
@@ -60,7 +67,7 @@ fun CvStudio(preview: Boolean, startTab: Int = 0, gate: Boolean = false) {
     val ctx = LocalContext.current; val scope = rememberCoroutineScope()
     val prefs = remember { ctx.getSharedPreferences("naje", Context.MODE_PRIVATE) }
     var cv by remember { mutableStateOf(runCatching {
-        if (preview) CvJs.obj(ctx, "demoCv").apply { if (gate) put("wizardDone", false); if (PreviewFlags.sub == "photo") put("market", "gulf").put("atsMode", false) }
+        if (preview) CvJs.obj(ctx, "demoCv").apply { if (gate) put("wizardDone", false); if (PreviewFlags.sub == "photo") put("market", "gulf").put("atsMode", false).apply { runCatching { put("photo", "data:image/jpeg;base64," + android.util.Base64.encodeToString(ctx.assets.open("preview/headshot.jpg").readBytes(), android.util.Base64.NO_WRAP)) } } }
         else CvJs.obj(ctx, "hydrateCv", prefs.getString(KEY, null)?.let { JSONObject(it) } ?: JSONObject()) }.getOrDefault(JSONObject())) }
     val undo = remember { ArrayDeque<String>() }
     fun set(next: JSONObject) { undo.addLast(cv.toString()); if (undo.size > 40) undo.removeFirst(); cv = next; if (!preview) prefs.edit().putString(KEY, next.toString()).apply() }
@@ -184,11 +191,14 @@ private val SECTIONS = listOf("identity", "contact", "experience", "education", 
                 AiLink(w(ctx, "cv.field.polishSummary"), busy == "summary") { polish("summary", null) } } }
             item { Sec("02", w(ctx, "cv.sec.contact")) {
                 tf("email", w(ctx, "cv.field.email"))(); tf("phone", w(ctx, "cv.field.phone"))(); tf("city", w(ctx, "cv.field.city"))()
-                tf("linkedin", w(ctx, "cv.field.linkedin"))(); tf("portfolio", w(ctx, "cv.field.portfolio"))()
+                tf("linkedin", w(ctx, "cv.field.linkedin"))(); tf("portfolio", w(ctx, "cv.field.portfolio"))(); tf("country", w(ctx, "cv.field.country"))(); tf("github", "GitHub")()
                 Row(verticalAlignment = Alignment.CenterVertically) { Text(w(ctx, "cv.sec.personal"), color = Ink, modifier = Modifier.weight(1f), fontWeight = FontWeight.SemiBold)
                     Switch(cv.optBoolean("showPersonal"), { v -> upd { it.put("showPersonal", v) } }) }
                 Text(w(ctx, "cv.sec.personalHint"), color = Muted, fontSize = 12.sp)
-                if (cv.optBoolean("showPersonal")) { tf("nationality", w(ctx, "cv.field.nationality"))(); tf("visa", w(ctx, "cv.field.visa"), w(ctx, "cv.field.visaPh"))(); tf("notice", w(ctx, "cv.field.notice"), w(ctx, "cv.field.noticePh"))(); tf("license", w(ctx, "cv.field.license"))() } } }
+                if (cv.optBoolean("showPersonal")) { tf("age", w(ctx, "cv.field.age"), "28")(); tf("dob", w(ctx, "cv.field.dob"), "1998-04-12")()
+                    Text(w(ctx, "cv.field.gender"), color = Muted, fontSize = 12.sp, modifier = Modifier.padding(top = 6.dp)); Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) { listOf("", "male", "female").forEach { g -> FilterChip(cv.optString("gender") == g, { upd { it.put("gender", g) } }, { Text(w(ctx, if (g.isEmpty()) "cv.gender.omit" else "cv.gender.$g")) }) } }
+                    Text(w(ctx, "cv.field.marital"), color = Muted, fontSize = 12.sp, modifier = Modifier.padding(top = 6.dp)); Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) { listOf("", "single", "married").forEach { g -> FilterChip(cv.optString("marital") == g, { upd { it.put("marital", g) } }, { Text(w(ctx, if (g.isEmpty()) "cv.marital.omit" else "cv.marital.$g")) }) } }
+                    tf("availability", w(ctx, "cv.field.availability"), w(ctx, "cv.field.availabilityPh"))(); tf("nationality", w(ctx, "cv.field.nationality"))(); tf("visa", w(ctx, "cv.field.visa"), w(ctx, "cv.field.visaPh"))(); tf("notice", w(ctx, "cv.field.notice"), w(ctx, "cv.field.noticePh"))(); tf("license", w(ctx, "cv.field.license"))() } } }
             item { Sec("03", w(ctx, "cv.sec.experience"), w(ctx, "cv.sec.experienceHint")) {
                 Items(cv, "experiences", "emptyExperience", w(ctx, "cv.sec.addExp"), upd, listOf("title" to "cv.exp.titlePh", "company" to "cv.exp.companyPh", "city" to "cv.exp.cityPh", "start" to "cv.exp.fromPh", "end" to "cv.exp.toPh", "bullets" to "cv.exp.bulletsPh"),
                     bool = "current" to "cv.exp.current") { e -> AiLink(w(ctx, "cv.exp.polish"), busy == "exp" + e.optString("id")) { polish("exp", e.optString("id")) } } } }
@@ -207,6 +217,7 @@ private val SECTIONS = listOf("identity", "contact", "experience", "education", 
                 Items(cv, "projects", "emptyProject", w(ctx, "cv.sec.addProject"), upd, listOf("name" to "cv.field.projectName", "role" to "cv.field.role", "year" to "cv.field.year", "detail" to "cv.field.detail", "link" to "cv.field.link")) {}
                 Text(w(ctx, "cv.sec.achievements"), color = Ink, fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 14.dp))
                 Items(cv, "achievements", "emptyAchievement", w(ctx, "cv.sec.addAchievement"), upd, listOf("title" to "cv.field.title", "org" to "cv.field.org", "year" to "cv.field.year", "detail" to "cv.field.detail")) {} } }
+            item { Sec("07b", w(ctx, "cv.sec.extra")) { tf("military", w(ctx, "cv.field.military"))(); tf("volunteer", w(ctx, "cv.field.volunteer"), "", 2)() } }
             item { Sec("08", w(ctx, "cv.pack.title"), w(ctx, "cv.pack.hint")) {
                 tf("coverLetter", w(ctx, "cv.pack.cover"), w(ctx, "cv.field.coverPh"), 4)(); AiLink(w(ctx, "cv.pack.genCover"), busy == "cover") { polish("cover", null) }
                 tf("linkedinAbout", w(ctx, "cv.pack.linkedin"), w(ctx, "cv.pack.linkedinPh"), 3)(); AiLink(w(ctx, "cv.pack.genLinkedin"), busy == "linkedin") { polish("linkedin", null) }
@@ -216,7 +227,12 @@ private val SECTIONS = listOf("identity", "contact", "experience", "education", 
                     FilterChip(cv.optString("market") == m, { upd { c -> CvJs.obj(ctx, "applyMarketDefaults", c, m).let { n -> n.keys().forEach { k -> c.put(k, n.get(k)) } } } }, { Text(w(ctx, "cv.market.$m")) }) } }
                 Row(Modifier.padding(top = 10.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) { listOf("ar", "en").forEach { l -> FilterChip(cv.optString("lang") == l, { upd { it.put("lang", l) } }, { Text(w(ctx, "cv.doc.$l")) }) } } } }
             item { Sec("10", w(ctx, "cv.sec.design")) {
-                val tpls = remember { JSONArray(CvJs.const(ctx, "TEMPLATES")).objs() }
+                val accents = remember { JSONArray(CvJs.const(ctx, "ACCENT_PRESETS")).objs() }
+                Row(Modifier.padding(bottom = 10.dp), horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) { accents.forEach { a -> val hx = a.optString("hex"); val on = cv.optString("accentColor").equals(hx, true)
+                    Box(Modifier.size(if (on) 34.dp else 28.dp).clip(androidx.compose.foundation.shape.CircleShape).background(androidx.compose.ui.graphics.Color(android.graphics.Color.parseColor(hx))).border(if (on) 2.dp else 0.dp, Ink, androidx.compose.foundation.shape.CircleShape).clickable { upd { it.put("accentColor", if (on) "" else hx) } }) } }
+                var tq by remember { mutableStateOf("") }
+                OutlinedTextField(tq, { tq = it }, Modifier.fillMaxWidth().padding(bottom = 6.dp), placeholder = { Text(w(ctx, "cv.field.templateSearch")) }, singleLine = true)
+                val tpls0 = remember { JSONArray(CvJs.const(ctx, "TEMPLATES")).objs() }; val tpls = tpls0.filter { tq.isBlank() || it.toString().contains(tq, true) }
                 tpls.forEach { t -> val on = cv.optString("template") == t.optString("id")
                     Row(Modifier.fillMaxWidth().clickable { upd { it.put("template", t.optString("id")) } }.padding(vertical = 9.dp), verticalAlignment = Alignment.CenterVertically) {
                         RadioButton(on, null); Column(Modifier.padding(start = 8.dp).weight(1f)) { Text(if (Lang.en) t.optString("en") else t.optString("ar"), color = Ink, fontWeight = FontWeight.SemiBold); Text(t.optString("hint"), color = Muted, fontSize = 12.sp) }

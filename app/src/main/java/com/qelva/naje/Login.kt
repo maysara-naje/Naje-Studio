@@ -60,8 +60,16 @@ private fun Landing(still: Boolean, onEmail: () -> Unit, onDone: () -> Unit) {
         Pill(false, { Icon(Icons.Outlined.AlternateEmail, null, Modifier.size(18.dp), tint = Ink) }, if (en) "Continue with email" else "المتابعة باستخدام الإيميل", onEmail)
         err?.let { Text(it, color = MaterialTheme.colorScheme.error, fontSize = 13.sp, modifier = Modifier.padding(top = 12.dp)) }
         Spacer(Modifier.height(40.dp))
-        Text(if (en) "By continuing you agree to the Terms and Privacy Policy" else "بالمتابعة فإنك توافق على الشروط وسياسة الخصوصية",
-            color = Muted, fontSize = 12.sp, textAlign = TextAlign.Center, lineHeight = 18.sp, modifier = Modifier.padding(bottom = 24.dp))
+        val uri = androidx.compose.ui.platform.LocalUriHandler.current
+        val link = androidx.compose.ui.text.SpanStyle(color = Ink, textDecoration = androidx.compose.ui.text.style.TextDecoration.Underline)
+        fun lk(url: String) = androidx.compose.ui.text.LinkAnnotation.Url(url, androidx.compose.ui.text.TextLinkStyles(link)) { uri.openUri(url) }
+        val terms = androidx.compose.ui.text.buildAnnotatedString {
+            append(if (en) "By continuing you agree to the " else "بالمتابعة فإنك توافق على ")
+            withLink(lk(BuildConfig.API_BASE + "/Terms-of-Service")) { append(if (en) "Terms" else "الشروط") }
+            append(if (en) " and " else " و")
+            withLink(lk(BuildConfig.API_BASE + "/Privacy-Policy")) { append(if (en) "Privacy Policy" else "سياسة الخصوصية") }
+        }
+        Text(terms, color = Muted, fontSize = 12.sp, textAlign = TextAlign.Center, lineHeight = 18.sp, modifier = Modifier.padding(bottom = 24.dp).heightIn(min = 48.dp).wrapContentHeight())
     }
 }
 

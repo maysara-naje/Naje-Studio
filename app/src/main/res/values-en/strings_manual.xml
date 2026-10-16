@@ -17,4 +17,12 @@
   <string name="cr_create">Create</string>
   <string name="cr_gallery">Gallery</string>
   <string name="cr_concepts">Pick a concept</string>
+  <string name="pj_new">New project</string>
+  <string name="pj_name">Project name</string>
+  <string name="pj_owner">Owner display name</string>
+  <string name="pj_class">Classification</string>
+  <string name="pj_other">Other</string>
+  <string name="pj_create">Create project</string>
+  <string name="pj_export">Export ZIP</string>
+  <string name="pj_del_body">The chats and messages inside this project will be deleted. This cannot be undone.</string>
 </resources>

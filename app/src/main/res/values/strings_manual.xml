@@ -17,4 +17,12 @@
   <string name="cr_create">إنشاء</string>
   <string name="cr_gallery">المعرض</string>
   <string name="cr_concepts">اختر فكرة</string>
+  <string name="pj_new">مشروع جديد</string>
+  <string name="pj_name">اسم المشروع</string>
+  <string name="pj_owner">اسم المالك كما يظهر</string>
+  <string name="pj_class">التصنيف</string>
+  <string name="pj_other">أخرى</string>
+  <string name="pj_create">إنشاء المشروع</string>
+  <string name="pj_export">تصدير ZIP</string>
+  <string name="pj_del_body">رح تنحذف المحادثات والرسائل اللي جوّا المشروع. ما في تراجع.</string>
 </resources>

@@ -153,7 +153,7 @@ fun App(preview: Boolean, a: StartArgs, theme: String, setTheme: (String) -> Uni
         Box(Modifier.weight(1f)) {
             AnimatedContent(Triple(tab, studio, openChat), transitionSpec = { (fadeIn(tween(240, 60)) + scaleIn(tween(320, easing = FastOutSlowInEasing), initialScale = .985f) + slideInVertically(tween(320, easing = FastOutSlowInEasing)) { it / 40 }) togetherWith fadeOut(tween(140)) }, label = "nav") { (t, st0, oc) ->
                 when {
-                    st0 != null -> StudioScreen(st0, preview) { studio = null }
+                    st0 != null -> CompositionLocalProvider(LocalOpenChat provides { id, ty -> studio = null; openChat = id to ty; chatType = ty; go(Tab.Chat) }) { StudioScreen(st0, preview) { studio = null } }
                     t == Tab.Chat -> key(chatKey, oc, if (oc == null) chatType else "") { val ty = oc?.second?.takeIf { x -> CHAT_TYPES.any { it.id == x } } ?: chatType
                         if (oc != null && CHAT_TYPES.none { it.id == oc.second }) ChatScreen(preview, chatIdIn = oc.first, studio = STUDIOS.firstOrNull { it.id == oc.second || (oc.second == "najeDeveloper" && it.id == "dev") || (oc.second == "najeSource" && it.id == "source") })
                         else WebChatScreen(preview, ty, carry, if (preview) webSample(a.screen, ty) else emptyList(), oc?.first, onType = { chatType = it }, onNewChat = { t2, d -> newChat(t2, d) }, openSettingsInitially = preview && a.screen == "chatsettings", st = st) }
@@ -378,6 +378,7 @@ fun fmtTime(ms: Long): String = SimpleDateFormat(tr(R.string.s_ac20e283), Locale
     }
 }
 
+val LocalOpenChat = staticCompositionLocalOf<(String, String) -> Unit> { { _, _ -> } }
 object PreviewFlags { var screen: String? = null }
 
 @Composable fun OnboardingGate(content: @Composable () -> Unit) {

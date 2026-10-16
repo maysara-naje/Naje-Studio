@@ -128,14 +128,19 @@ private fun hex(s: String) = runCatching { Color(android.graphics.Color.parseCol
                 Text("%.1f–%.1fs".format(b.optDouble("from"), b.optDouble("to")), color = Muted, fontSize = 12.sp, fontFamily = FontFamily.Monospace, modifier = Modifier.width(78.dp))
                 Column { Text(b.optString("title"), fontWeight = FontWeight.SemiBold, color = Ink, fontSize = 14.sp); Text(b.optString("body"), color = Muted, fontSize = 12.sp, lineHeight = 17.sp) } } } }
         hints.forEach { h -> Row(verticalAlignment = Alignment.Top) { Icon(if (h.optString("level") == "warn") Icons.Outlined.ErrorOutline else Icons.Outlined.Info, null, Modifier.size(16.dp).padding(top = 2.dp), tint = Muted)
-            Text(h.optString("ar"), color = Muted, fontSize = 12.sp, modifier = Modifier.padding(start = 8.dp)) } }
+            Text(if (Lang.en) h.optString("en").ifBlank { h.optString("ar") } else h.optString("ar"), color = Muted, fontSize = 12.sp, modifier = Modifier.padding(start = 8.dp)) } }
         // 5. Make it
-        err?.let { Text(it, color = MaterialTheme.colorScheme.error, fontSize = 13.sp) }
+        err?.let { Row(verticalAlignment = Alignment.CenterVertically) { Text(it, Modifier.weight(1f), color = MaterialTheme.colorScheme.error, fontSize = 13.sp); TextButton({ err = null; generate() }) { Text(tr(R.string.id_retry)) } } }
         Button({ generate() }, Modifier.fillMaxWidth().height(52.dp), enabled = !busy, shape = RoundedCornerShape(16.dp)) { if (busy) NajeThinking(20.dp) else Text(tr(R.string.id_make), fontWeight = FontWeight.SemiBold) }
         status?.let { Text(it, color = Muted, fontSize = 13.sp) }
         if (!busy) Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             moConst(ctx, "VARIATIONS").objs().forEach { v -> OutlinedButton({ val n = mo(ctx, "applyVariation", d, v.optString("id")); set(n); generate(n) }, shape = RoundedCornerShape(12.dp)) { Text(if (Lang.en) v.optString("en") else v.optString("ar")) } } }
-        result.forEach { MediaItem(it) }
+        var safe by remember { mutableStateOf(false) }
+        if (result.isNotEmpty()) Row(verticalAlignment = Alignment.CenterVertically) {
+            FilterChip(safe, { safe = !safe }, { Text(tr(R.string.id_safe)) }); Spacer(Modifier.width(8.dp))
+            TextButton({ generate() }, enabled = !busy) { Text(tr(R.string.id_again)) } }
+        // Web najeMotion/Monitor: safe-area guide (10% inset, where platform UI covers the frame).
+        result.forEach { u -> Box { MediaItem(u); if (safe) Box(Modifier.matchParentSize().padding(horizontal = 24.dp, vertical = 28.dp).border(1.dp, androidx.compose.ui.graphics.Color.White.copy(alpha = .7f), RoundedCornerShape(4.dp))) } }
         Text(moStr(ctx, "designExplanation", d, slot), color = Muted, fontSize = 12.sp, lineHeight = 18.sp)
     }
 }

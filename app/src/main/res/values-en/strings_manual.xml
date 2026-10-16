@@ -154,4 +154,7 @@
     <string name="ap_platform">Platform</string>
     <string name="ap_language">Ad language</string>
     <string name="ap_dialect">Dialect</string>
+    <string name="id_retry">Retry</string>
+    <string name="id_safe">Safe area</string>
+    <string name="id_again">Generate another</string>
 </resources>

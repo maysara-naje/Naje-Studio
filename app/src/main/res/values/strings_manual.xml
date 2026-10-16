@@ -154,4 +154,7 @@
     <string name="ap_platform">المنصة</string>
     <string name="ap_language">لغة الإعلان</string>
     <string name="ap_dialect">اللهجة</string>
+    <string name="id_retry">أعد المحاولة</string>
+    <string name="id_safe">الهوامش الآمنة</string>
+    <string name="id_again">ولّد نسخة أخرى</string>
 </resources>

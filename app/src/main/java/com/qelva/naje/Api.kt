@@ -16,7 +16,7 @@ import org.json.JSONArray
 import org.json.JSONObject
 import java.util.concurrent.TimeUnit
 
-class ApiError(msg: String, val code: Int = 0) : Exception(msg)
+class ApiError(msg: String, val code: Int = 0) : Exception(brand(msg))
 
 /** Same Firebase project + live server the web app uses. */
 object Backend {
@@ -57,7 +57,7 @@ object Backend {
         token()?.let { b.header("Authorization", "Bearer $it") }
         if (body != null) b.method(method ?: "POST", body.toString().toRequestBody("application/json".toMediaType()))
         http.newCall(b.build()).execute().use { r ->
-            val t = r.body?.string().orEmpty()
+            val t = brand(r.body?.string().orEmpty())
             if (!r.isSuccessful) {
                 val m = runCatching { JSONObject(t).optString("error") }.getOrNull()?.takeIf { it.isNotBlank() }
                 throw ApiError(m ?: when (r.code) { 401, 403 -> tr(R.string.s_b0f5ce91); 402 -> tr(R.string.s_65c0c18e); 429 -> tr(R.string.s_6fe6139f)
@@ -189,7 +189,7 @@ object Backend {
             if (!r.isSuccessful) { val t = r.body?.string().orEmpty(); throw ApiError(runCatching { JSONObject(t).optString("error") }.getOrNull()?.ifBlank { null } ?: if (r.code == 402) tr(R.string.s_65c0c18e) else tr(R.string.s_a6cc0bd9, r.code), r.code) }
             val src = r.body!!.source()
             while (!src.exhausted()) { val line = src.readUtf8Line() ?: break
-                val raw = when { line.startsWith("data: ") -> line.substring(6); line.startsWith("{") -> line; else -> continue }
+                val raw = brand(when { line.startsWith("data: ") -> line.substring(6); line.startsWith("{") -> line; else -> continue })
                 if (raw == "[DONE]") break
                 val ev = runCatching { JSONObject(raw) }.getOrNull() ?: continue
                 if (ev.optString("error").isNotBlank() && ev.optString("type") != "progress") throw ApiError(ev.optString("error"))

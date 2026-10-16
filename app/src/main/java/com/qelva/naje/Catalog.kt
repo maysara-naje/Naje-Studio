@@ -6,14 +6,14 @@ data class Opt(val id: String, val label: String, val hint: String = "")
 val TEXT_TIERS get() = listOf(Opt("lite", "Naje Lite", tr(R.string.s_bd1d1402)),
     Opt("core", "Naje Core", tr(R.string.s_633b895a)),
     Opt("max", "Naje Pro", tr(R.string.s_9fbcd671)))
-val IMAGE_MODELS get() = listOf(Opt("lite", "Naje Imagen Lite", tr(R.string.s_465da1a5)), Opt("spectra", "Naje Imagen", tr(R.string.s_3e4aba8c)), Opt("nova", "Naje Imagen Pro", tr(R.string.s_61add8bb)))
+val IMAGE_MODELS get() = listOf(Opt("lite", "Naje Imagine Lite", tr(R.string.s_465da1a5)), Opt("spectra", "Naje Imagine", tr(R.string.s_3e4aba8c)), Opt("nova", "Naje Imagine Pro", tr(R.string.s_61add8bb)))
 val IMAGE_QUALITY = listOf(Opt("standard", "Standard 1K", "x1.0"), Opt("hd", "HD 2K", "x1.5"))
 val IMAGE_PRESETS get() = listOf(Opt("", tr(R.string.s_503ef21e), ""), Opt("ig_square", tr(R.string.s_d76de130), "1:1"), Opt("ig_portrait", tr(R.string.s_aaefc168), "4:5"), Opt("ig_story", tr(R.string.s_17d305df), "9:16"),
     Opt("fb_post", tr(R.string.s_912be952), "1:1"), Opt("fb_cover", tr(R.string.s_e8f9155e), "16:9"), Opt("tw_post", tr(R.string.s_dc8b25ed), "16:9"), Opt("tw_header", tr(R.string.s_d53efacb), "16:9"),
     Opt("yt_thumb", tr(R.string.s_5abfc3b3), "16:9"), Opt("yt_cover", tr(R.string.s_3de8c8c2), "16:9"), Opt("li_post", tr(R.string.s_307b0ca7), "1:1"), Opt("li_cover", tr(R.string.s_f176671b), "16:9"),
     Opt("sc_story", tr(R.string.s_4ae80036), "9:16"), Opt("tt_video", tr(R.string.s_4d91be93), "9:16"))
 val ASPECTS get() = listOf(Opt("1:1", tr(R.string.s_1afda052)), Opt("16:9", tr(R.string.s_c154c9cf)), Opt("9:16", tr(R.string.s_76edef5b)), Opt("4:5", "4:5"))
-val VIDEO_MODELS get() = listOf(Opt("veo", "Naje Video Lite", "veo-3.1-lite"), Opt("core", "Naje Video Core", "omni-1.1-flash"), Opt("veo-pro", "Naje Video Pro", tr(R.string.s_b3416de3)), Opt("veo-ultra", "Naje Video Ultra", tr(R.string.s_b33b035a)))
+val VIDEO_MODELS get() = listOf(Opt("veo", "Naje Video Lite", "Naje Motion Lite"), Opt("core", "Naje Video Core", "Naje Motion"), Opt("veo-pro", "Naje Video Pro", tr(R.string.s_b3416de3)), Opt("veo-ultra", "Naje Video Ultra", tr(R.string.s_b33b035a)))
 val VIDEO_RES = listOf(Opt("360p", "360p SD"), Opt("720p", "720p HD"), Opt("1080p", "1080p Full HD"), Opt("4k", "4K Ultra HD"))
 val VIDEO_DUR get() = listOf(Opt("4", tr(R.string.s_e0513328)), Opt("6", tr(R.string.s_b0bdd0bd)), Opt("8", tr(R.string.s_ed25322a)))
 val VOICE_TIERS = listOf(Opt("lite", "Naje Voice Lite"), Opt("core", "Naje Voice Core"))
@@ -23,7 +23,7 @@ private fun V(a: String, b: String, c: String, d: String) = Voice(a, b, c, d)
 val VOICES get() = listOf(V("Kore",tr(R.string.s_a45599ca),"female",tr(R.string.s_64b43029)), V("Puck",tr(R.string.s_6e6caebc),"male",tr(R.string.s_ddd91f23)), V("Charon",tr(R.string.s_d9142bf4),"male",tr(R.string.s_eb6fbd9d)), V("Zephyr",tr(R.string.s_c5deb040),"female",tr(R.string.s_3e6ba34c)), V("Aoede",tr(R.string.s_25b35b15),"female",tr(R.string.s_a6f74dd3)), V("Fenrir",tr(R.string.s_1d8319fa),"male",tr(R.string.s_890670ca)), V("Leda",tr(R.string.s_88380d00),"female",tr(R.string.s_42b7e947)), V("Orus",tr(R.string.s_702be549),"male",tr(R.string.s_21e2a664)), V("Callirrhoe",tr(R.string.s_ebd34d4e),"female",tr(R.string.s_dc69c8fc)), V("Autonoe",tr(R.string.s_70b39c9d),"female",tr(R.string.s_9260b39a)), V("Enceladus",tr(R.string.s_6424395f),"male",tr(R.string.s_77e9775f)), V("Iapetus",tr(R.string.s_6c3555a7),"male",tr(R.string.s_97cd0d04)), V("Umbriel",tr(R.string.s_d659abbe),"male",tr(R.string.s_19a9c9e8)), V("Algieba",tr(R.string.s_91d4deca),"male",tr(R.string.s_293c4966)), V("Despina",tr(R.string.s_b4f889da),"female",tr(R.string.s_dad0d97c)), V("Erinome",tr(R.string.s_2c6ca37a),"female",tr(R.string.s_33ea5c82)), V("Algenib",tr(R.string.s_c25a9098),"male",tr(R.string.s_b7b82e2b)), V("Rasalgethi",tr(R.string.s_37ec7ee0),"male",tr(R.string.s_404af508)), V("Laomedeia",tr(R.string.s_9c4d51ef),"female",tr(R.string.s_7b3236a4)), V("Achernar",tr(R.string.s_308a092e),"female",tr(R.string.s_02f0051a)), V("Alnilam",tr(R.string.s_1cdc4165),"male",tr(R.string.s_3d2c090c)), V("Schedar",tr(R.string.s_1bc2cff2),"female",tr(R.string.s_44a76039)), V("Gacrux",tr(R.string.s_0491e90f),"male",tr(R.string.s_0701db8b)), V("Pulcherrima",tr(R.string.s_ac3ef6db),"female",tr(R.string.s_e9fdcb41)), V("Achird",tr(R.string.s_ae3d7724),"male",tr(R.string.s_ddc75f03)), V("Zubenelgenubi",tr(R.string.s_a562a3e8),"male",tr(R.string.s_780b0ed7)), V("Vindemiatrix",tr(R.string.s_1daa3721),"female",tr(R.string.s_b177c3dc)), V("Sadachbia",tr(R.string.s_b089174a),"female",tr(R.string.s_e87da925)), V("Sadaltager",tr(R.string.s_4a08e4be),"male",tr(R.string.s_a3ec6590)), V("Sulafat",tr(R.string.s_b52e5b26),"female",tr(R.string.s_c7bc2d47)))
 
 data class ChatType(val id: String, val label: String, val hint: String)
-val CHAT_TYPES get() = listOf(ChatType("text", tr(R.string.s_e52d3c00), tr(R.string.s_7deffb42)), ChatType("image", tr(R.string.s_22d88250), "Naje Imagen"), ChatType("video", tr(R.string.s_f58f599d), "Naje Video"),
+val CHAT_TYPES get() = listOf(ChatType("text", tr(R.string.s_e52d3c00), tr(R.string.s_7deffb42)), ChatType("image", tr(R.string.s_22d88250), "Naje Imagine"), ChatType("video", tr(R.string.s_f58f599d), "Naje Video"),
     ChatType("voice", tr(R.string.s_2c65d311), tr(R.string.s_a0e2ae85)), ChatType("ui", tr(R.string.s_97959453), tr(R.string.s_c8b1832a)), ChatType("document", tr(R.string.s_741b3998), tr(R.string.s_6b1c21c7)))
 
 data class Starter(val title: String, val desc: String, val prompt: String)
@@ -36,11 +36,13 @@ val TYPE_STARTERS get() = mapOf(
     "voice" to listOf(Starter(tr(R.string.s_18c26bc7), tr(R.string.s_3706518d), tr(R.string.s_374de868)), Starter(tr(R.string.s_aa0b2657), tr(R.string.s_f7d6b297), tr(R.string.s_ddd59f0b))),
     "ui" to listOf(Starter(tr(R.string.s_d59318f5), tr(R.string.s_72f42675), tr(R.string.s_077b1911)), Starter(tr(R.string.s_7c039ae8), tr(R.string.s_f61e7772), tr(R.string.s_821f8fe9))))
 
-data class Pkg(val id: String, val name: String, val tagline: String, val points: Int, val usd: Int, val badge: String?, val features: List<String>)
+/** Naje tiers (Play one-time products, see PLAY_PRODUCTS.md). tier = highestPurchasedTier the server credits. */
+data class Pkg(val id: String, val name: String, val tagline: String, val points: Int, val usd: Int, val badge: String?, val features: List<String>, val tier: Int = 0)
 val PACKAGES get() = listOf(
-    Pkg("pkg_5", tr(R.string.s_336dd011), tr(R.string.s_a8aa8a5f), 50, 5, null, listOf(tr(R.string.s_2b4d180d), tr(R.string.s_97caf447), tr(R.string.s_c53f99be), tr(R.string.s_fa7d7eba), tr(R.string.s_15ffe170))),
-    Pkg("pkg_10", tr(R.string.s_3c8b271f), tr(R.string.s_8db84c51), 100, 10, tr(R.string.s_6291d34b), listOf(tr(R.string.s_d2ca33b0), tr(R.string.s_d7e41bb3), tr(R.string.s_97caf447), tr(R.string.s_4da1e1d4), tr(R.string.s_85808948))),
-    Pkg("pkg_20", tr(R.string.s_d07205b3), tr(R.string.s_3ca78231), 200, 20, tr(R.string.s_f3c0b947), listOf(tr(R.string.s_23f558b4), tr(R.string.s_db254bf4), tr(R.string.s_616fd54f), tr(R.string.s_020a6427), tr(R.string.s_434577c0))))
+    Pkg("lite", tr(R.string.t_lite), tr(R.string.t_lite_tag), 50, 5, null, listOf(tr(R.string.f_pts50), tr(R.string.f_img_all), tr(R.string.f_vid10), tr(R.string.f_q_lite), tr(R.string.f_creatively), tr(R.string.f_prompt)), tier = 1),
+    Pkg("core", tr(R.string.t_core), tr(R.string.t_core_tag), 100, 10, null, listOf(tr(R.string.f_pts100), tr(R.string.f_all_lite), tr(R.string.f_dev), tr(R.string.f_vid20), tr(R.string.f_q_core), tr(R.string.f_cv), tr(R.string.f_priority)), tier = 2),
+    Pkg("pro", tr(R.string.t_pro), tr(R.string.t_pro_tag), 200, 20, null, listOf(tr(R.string.f_pts200), tr(R.string.f_all_core), tr(R.string.f_bot), tr(R.string.f_agent), tr(R.string.f_4k), tr(R.string.f_vid30)), tier = 3),
+    Pkg("ultra", tr(R.string.t_ultra), tr(R.string.t_ultra_tag), 500, 50, null, listOf(tr(R.string.f_pts500), tr(R.string.f_all_pro), tr(R.string.f_vid40), tr(R.string.f_early), tr(R.string.f_queue), tr(R.string.f_parallel), tr(R.string.f_badge)), tier = 4))
 
 val CV_PERSONAS get() = listOf(Opt("student", tr(R.string.s_79c983e6), tr(R.string.s_427444b4)), Opt("graduate", tr(R.string.s_8af83380), tr(R.string.s_96ccd472)), Opt("employee", tr(R.string.s_841e1ac2), tr(R.string.s_dec635e0)),
     Opt("switcher", tr(R.string.s_494c5cea), tr(R.string.s_b0c3f89a)), Opt("freelancer", tr(R.string.s_409e38e8), tr(R.string.s_9bc53253)), Opt("manager", tr(R.string.s_bd4c63dd), tr(R.string.s_fd7a1fe2)),

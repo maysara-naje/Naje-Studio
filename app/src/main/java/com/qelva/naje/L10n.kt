@@ -26,3 +26,12 @@ fun tr(id: Int, vararg a: Any?): String = runCatching { L10n.res.getString(id, *
 class NajeApp : Application() {
     override fun onCreate() { super.onCreate(); L10n.apply(this) }
 }
+
+/** User-visible text never names underlying model providers. Replaces prose mentions only; ids like "veo-3.1" / "gemini-2.5" (followed by - _ . / or word chars) are left intact. */
+private val BRAND = listOf(
+    "Gemini Omni(?: \\d(?:\\.\\d)?)?" to "Naje Motion", "Gemini TTS" to "Naje Voice", "Imagen(?: \\d(?:\\.\\d)?)?(?: Pro)?" to "Naje Imagine",
+    "Veo(?: \\d(?:\\.\\d)?)?" to "Naje Video", "Vertex(?: AI)?" to "Naje", "Google AI Studio" to "Naje", "Google AI" to "Naje", "Gemini(?: \\d(?:\\.\\d)?)?(?: (?:Pro|Flash|Lite))?" to "Naje",
+    "OpenAI" to "Naje", "ChatGPT" to "Naje", "GPT-\\d\\w*" to "Naje", "Flux" to "Naje Imagine", "Midjourney" to "Naje Imagine", "Sora" to "Naje Video", "Claude" to "Naje",
+    "جيميني" to "ناجي", "جيمناي" to "ناجي"
+).map { (a, b) -> Regex("(?<![\\w/._=-])(?:Naje )?$a(?![\\w/_=-]|\\.\\w)") to b }
+fun brand(s: String): String = if (s.isEmpty()) s else BRAND.fold(s) { acc, (r, b) -> r.replace(acc, b) }

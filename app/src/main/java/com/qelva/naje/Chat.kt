@@ -378,7 +378,11 @@ fun MessageView(m: Msg, busy: Boolean, onQuick: (String) -> Unit, onApprove: () 
     val ctx = LocalContext.current; val clip = androidx.compose.ui.platform.LocalClipboardManager.current
     if (m.role == "user") {
         Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.End) {
-            m.attach.forEach { a -> Row(Modifier.padding(bottom = 6.dp).clip(RoundedCornerShape(12.dp)).border(1.dp, Line, RoundedCornerShape(12.dp)).padding(10.dp, 6.dp), verticalAlignment = Alignment.CenterVertically) {
+            if (m.media.size >= 2) ImageDeck(m.media, alignEnd = true, width = 220.dp)
+            else m.media.firstOrNull()?.let { u -> var z by remember { mutableStateOf(false) }
+                AsyncImage(imageModel(u), null, Modifier.padding(bottom = 6.dp).size(180.dp).clip(RoundedCornerShape(16.dp)).border(1.dp, Line, RoundedCornerShape(16.dp)).background(Raised).clickable { z = true }, contentScale = ContentScale.Crop)
+                if (z) DeckViewer(listOf(u), 0) { z = false } }
+            m.attach.filterIndexed { i, _ -> m.media.isEmpty() || i >= m.media.size }.forEach { a -> Row(Modifier.padding(bottom = 6.dp).clip(RoundedCornerShape(12.dp)).border(1.dp, Line, RoundedCornerShape(12.dp)).padding(10.dp, 6.dp), verticalAlignment = Alignment.CenterVertically) {
                 Icon(Icons.Outlined.AttachFile, null, Modifier.size(14.dp), tint = Muted); Spacer(Modifier.width(6.dp)); Text(a.take(30), fontSize = 12.sp, color = Muted) } }
             Row(Modifier.fillMaxWidth().padding(start = 48.dp), horizontalArrangement = Arrangement.End) {
                 Text(m.text, Modifier.clip(RoundedCornerShape(20.dp)).background(Raised).padding(16.dp, 10.dp), color = Ink, style = MaterialTheme.typography.bodyLarge.copy(textDirection = androidx.compose.ui.text.style.TextDirection.Content)) }
@@ -398,7 +402,8 @@ fun MessageView(m: Msg, busy: Boolean, onQuick: (String) -> Unit, onApprove: () 
         if (m.steps.isNotEmpty()) StepList(m.steps)
         m.videoPrompt?.let { vp -> Button({ onOpenVideo(vp) }, Modifier.padding(top = 12.dp).heightIn(min = 48.dp), shape = RoundedCornerShape(12.dp)) {
             Icon(Icons.Outlined.Movie, null, Modifier.size(18.dp)); Spacer(Modifier.width(8.dp)); Text(tr(R.string.s_cff554aa)) } }
-        m.media.forEach { MediaItem(it) }
+        val imgs = m.media.filter { isImage(it) || it.startsWith("data:image") }
+        if (imgs.size >= 2) { ImageDeck(imgs); m.media.filterNot { it in imgs }.forEach { MediaItem(it) } } else m.media.forEach { MediaItem(it) }
         if (m.text.isNotBlank() && !(busy && onRegenerate == null && m.text.isEmpty())) Row(Modifier.padding(top = 4.dp).offset(x = (-12).dp)) {
             ActionIcon(Icons.Outlined.ContentCopy, tr(R.string.s_eb32f766)) { clip.setText(androidx.compose.ui.text.AnnotatedString(m.text)); android.widget.Toast.makeText(ctx, tr(R.string.s_4631d3f7), android.widget.Toast.LENGTH_SHORT).show() }
             ActionIcon(Icons.Outlined.Share, tr(R.string.s_81a50c9d)) { ctx.startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, m.text), tr(R.string.s_81a50c9d))) }

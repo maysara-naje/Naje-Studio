@@ -1,0 +1,36 @@
+<resources>
+  <string name="t_lite">Naje Lite</string>
+  <string name="t_lite_tag">بداية أنيقة لكل فكرة</string>
+  <string name="t_core">Naje Core</string>
+  <string name="t_core_tag">أدوات أدق لشغل أكبر</string>
+  <string name="t_pro">Naje Pro</string>
+  <string name="t_pro_tag">فريق كامل يشتغل عنك</string>
+  <string name="t_ultra">Naje Ultra</string>
+  <string name="t_ultra_tag">لأكبر المشاريع</string>
+  <string name="f_pts50">50 نقطة تنضاف لرصيدك فورًا</string>
+  <string name="f_pts100">100 نقطة تنضاف لرصيدك فورًا</string>
+  <string name="f_pts200">200 نقطة تنضاف لرصيدك فورًا</string>
+  <string name="f_pts500">500 نقطة تنضاف لرصيدك فورًا</string>
+  <string name="f_img_all">كل نماذج الصور بين إيديك</string>
+  <string name="f_vid10">توليد فيديو حتى 10 ثوانٍ</string>
+  <string name="f_creatively">وصول حصري إلى استوديو Creatively</string>
+  <string name="f_prompt">Naje Prompt: محسّن الأوامر (وصول أساسي)</string>
+  <string name="f_all_lite">كل مزايا Naje Lite</string>
+  <string name="f_dev">Naje Developer: بيئة تطوير لمشاريعك الجاهزة</string>
+  <string name="f_vid20">فيديو حتى 20 ثانية</string>
+  <string name="f_cv">Naje CV: سيرة ذاتية تنبني من سجلك الحقيقي</string>
+  <string name="f_priority">إجابات أدق وأولوية في الرد</string>
+  <string name="f_all_core">كل مزايا Naje Core</string>
+  <string name="f_bot">Naje Bot حصريًا: كمبيوتر سحابي خاص فيك بيشتغل عنك. بيتصفح، وبيعبّي النماذج، وبينفّذ المهام بالخلفية وانت غايب، وبتقدر تتابعه مباشر وتتولّى السيطرة بأي لحظة</string>
+  <string name="f_agent">Naje Agent: ابنِ مشاريع كبيرة بأمر واحد. وكلاء متعددون بيعاينوا وبيصلّحوا وبيشغّلوا</string>
+  <string name="f_4k">صور وفيديو حتى 4K</string>
+  <string name="f_vid30">فيديو حتى 30 ثانية</string>
+  <string name="f_all_pro">كل مزايا Naje Pro</string>
+  <string name="f_vid40">فيديو حتى 40 ثانية بأعلى جودة 4K</string>
+  <string name="f_early">وصول مبكر لكل نموذج وميزة جديدة</string>
+  <string name="f_queue">أولوية قصوى في الطابور (قريبًا)</string>
+  <string name="f_parallel">بوتات ووكلاء أكثر بالتوازي، وجلسات كمبيوتر أطول (قريبًا)</string>
+  <string name="f_badge">شارة Ultra على حسابك (قريبًا)</string>
+  <string name="f_q_lite">صور بدقة 1K وفيديو بدقة 720p</string>
+  <string name="f_q_core">صور حتى 2K وفيديو حتى 1080p</string>
+</resources>

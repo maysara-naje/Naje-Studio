@@ -6,6 +6,8 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.AlternateEmail
+import androidx.compose.ui.draw.clip
+import androidx.compose.foundation.clickable
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -29,9 +31,12 @@ private val TAGLINES get() = listOf(tr(R.string.s_6e9019c8), tr(R.string.s_811fb
 
 /** Landing login. [stillT] freezes the scene at that time (seconds) for screenshots. */
 @Composable
+@OptIn(ExperimentalMaterial3Api::class)
 fun LoginScreen(still: Boolean = false, startEmail: Boolean = false, stillT: Float = 3.4f, onDone: () -> Unit) {
     var email by remember { mutableStateOf(startEmail) }
-    AnimatedContent(email, label = "login") { e -> if (e) EmailLogin({ email = false }, onDone) else Landing(if (still) stillT else null, { email = true }, onDone) }
+    Landing(if (still) stillT else null, { email = true }, onDone)
+    if (email) ModalBottomSheet({ email = false }, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true), containerColor = MaterialTheme.colorScheme.background) {
+        Box(Modifier.fillMaxWidth().heightIn(max = 620.dp)) { EmailLogin({ email = false }, onDone) } }
 }
 
 // ---- timeline: one shared clock drives the tagline and the ink line ----
@@ -79,12 +84,9 @@ private fun Landing(stillT: Float?, onEmail: () -> Unit, onDone: () -> Unit) {
                 Modifier.fillMaxWidth().height(56.dp), enabled = !busy, shape = RoundedCornerShape(28.dp), color = ink) {
                 PillRow(busy, MaterialTheme.colorScheme.background, { Image(painterResource(R.drawable.ic_google), null, Modifier.size(18.dp)) }, tr(R.string.login_google)) }
         }
-        Spacer(Modifier.height(12.dp))
+        Spacer(Modifier.height(18.dp))
         Enter(t, 1.65f) {
-            Surface({ haptic.performHapticFeedback(HapticFeedbackType.LongPress); onEmail() }, Modifier.fillMaxWidth().height(56.dp), shape = RoundedCornerShape(28.dp),
-                color = Color.Transparent, border = BorderStroke(1.dp, ink.copy(alpha = .55f))) {
-                PillRow(false, ink, { Icon(Icons.Outlined.AlternateEmail, null, Modifier.size(18.dp), tint = ink) }, tr(R.string.s_da3a85e1)) }
-        }
+            Text(if (Lang.en) "Sign in with email" else "الدخول بالبريد", fontSize = 13.sp, color = muted, modifier = Modifier.clip(RoundedCornerShape(8.dp)).clickable { onEmail() }.padding(horizontal = 10.dp, vertical = 6.dp)) }
         err?.let { Text(it, color = MaterialTheme.colorScheme.error, fontSize = 13.sp, modifier = Modifier.padding(top = 12.dp)) }
         Spacer(Modifier.height(40.dp))
     }

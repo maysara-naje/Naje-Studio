@@ -356,7 +356,7 @@
   <string name="s_6727df03" formatted="false">A playful idea: the character as a prized toy inside a glowing crane game.</string>
   <string name="s_672891a3" formatted="false">Professional Japanese anime</string>
   <string name="s_673bc103" formatted="false">The idea or current prompt</string>
-  <string name="s_6861069b" formatted="false">Top up credits via PayPal or a code.</string>
+  <string name="s_6861069b" formatted="false">Top up points via Google Play or a code.</string>
   <string name="s_68cf0542" formatted="false">8 seconds</string>
   <string name="s_68d6eb20" formatted="false">Classic nineties character with 35mm grain, warm color, and old nostalgia.</string>
   <string name="s_69aa2bd3" formatted="false">A portrait with a neon future touch and high-tech detail.</string>
@@ -536,7 +536,7 @@
   <string name="s_99dae68e" formatted="false">Download</string>
   <string name="s_9a15db7e" formatted="false">Unsupported account type</string>
   <string name="s_9a1e0364" formatted="false">Artisan bakery sweets</string>
-  <string name="s_9a25dbbd" formatted="false">Payment happens on the official store page via PayPal, and credits land on the same account instantly.</string>
+  <string name="s_9a25dbbd" formatted="false">Payment is handled securely by Google Play, and points land on your account instantly.</string>
   <string name="s_9a311734" formatted="false">Café identity (sample) · from the website</string>
   <string name="s_9a4b436d" formatted="false">Warm children’s book art</string>
   <string name="s_9a7f714b" formatted="false">Luxury night city</string>
@@ -612,7 +612,7 @@
   <string name="s_ac20e283" formatted="false">MMM d, h:mm a</string>
   <string name="s_ac3ef6db" formatted="false">Pulcherrima</string>
   <string name="s_ac419af7" formatted="false">File type</string>
-  <string name="s_ac6714f6" formatted="false">Buy with PayPal</string>
+  <string name="s_ac6714f6" formatted="false">Buy with Google Play</string>
   <string name="s_ad28673a" formatted="false">8-second ad (sample)</string>
   <string name="s_adc52b60" formatted="false">Naje is deciding what fits best…</string>
   <string name="s_add587f2" formatted="false">Naje Source</string>
@@ -880,7 +880,7 @@
   <string name="s_f5d786c4" formatted="false">Energetic</string>
   <string name="s_f61e7772" formatted="false">Charts and tables</string>
   <string name="s_f6aa3713" formatted="false">An artistic blend of a person’s features and natural elements, with a translucent effect.</string>
-  <string name="s_f6f47757" formatted="false">Your balance isn\'t enough or the feature is locked on your account. Choose a plan and pay securely on the website.</string>
+  <string name="s_f6f47757" formatted="false">Your balance isn\'t enough or the feature is locked on your account. Choose a plan and pay securely with Google Play.</string>
   <string name="s_f73ee1fe" formatted="false">Review</string>
   <string name="s_f7d6b297" formatted="false">Two voices</string>
   <string name="s_f904d2fe" formatted="false">No internet connection</string>

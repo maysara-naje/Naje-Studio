@@ -53,7 +53,7 @@ val Bar @Composable get() = MaterialTheme.colorScheme.surface
 val Accent @Composable get() = MaterialTheme.colorScheme.primary
 val LightC = lightColorScheme(primary = Color(0xFF000000), onPrimary = Color.White, primaryContainer = Color(0xFFE4E4E7), onPrimaryContainer = Color(0xFF09090B),
     background = Color(0xFFFFFFFF), surface = Color(0xFFFFFFFF), onSurface = Color(0xFF000000), onSurfaceVariant = Color(0xFF3F3F46), outlineVariant = Color(0xFFE4E4E7),
-    outline = Color(0xFFA1A1AA), surfaceContainerHigh = Color(0xFFF2F2F3), surfaceContainer = Color(0xFFFFFFFF), surfaceContainerLow = Color(0xFFF7F7F8),
+    outline = Color(0xFFA1A1AA), surfaceContainerHigh = Color(0xFFF2F2F3), surfaceContainer = Color(0xFFFFFFFF), surfaceContainerLow = Color(0xFFFFFFFF), surfaceContainerLowest = Color(0xFFFFFFFF), surfaceVariant = Color(0xFFFFFFFF), surfaceDim = Color(0xFFFFFFFF), surfaceBright = Color(0xFFFFFFFF), surfaceContainerHighest = Color(0xFFF2F2F3), surfaceTint = Color.Transparent,
     secondaryContainer = Color(0xFFF4F4F5), onSecondaryContainer = Color(0xFF27272A), error = Color(0xFFB3261E))
 val DarkC = darkColorScheme(primary = Color(0xFFFFFFFF), onPrimary = Color(0xFF000000), primaryContainer = Color(0xFF27272A), onPrimaryContainer = Color(0xFFF4F4F5),
     background = Color(0xFF000000), surface = Color(0xFF0B0B0C), onSurface = Color(0xFFFFFFFF), onSurfaceVariant = Color(0xFFB4B4BC), outlineVariant = Color(0xFF232326),
@@ -75,7 +75,7 @@ class MainActivity : ComponentActivity() {
     override fun attachBaseContext(base: android.content.Context) { super.attachBaseContext(L10n.wrap(base)) }
 
     override fun onCreate(s: Bundle?) {
-        installSplashScreen(); super.onCreate(s); enableEdgeToEdge()
+        installSplashScreen(); super.onCreate(s); enableEdgeToEdge(); Billing.init(this)
         Backend.init(this)
         // Debug-only preview mode: renders auth-gated screens with clearly-marked sample data (for screenshots).
         val preview = BuildConfig.DEBUG && intent.getBooleanExtra("preview", false)
@@ -108,6 +108,7 @@ fun NajeRoot(preview: Boolean, args: StartArgs) {
     CompositionLocalProvider(LocalLayoutDirection provides (if (Lang.en) LayoutDirection.Ltr else LayoutDirection.Rtl), LocalStill provides preview) {
         MaterialTheme(colorScheme = if (dark) DarkC else LightC, typography = NajeType) {
             Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
+                if (PayGate.show) PaywallSheet { PayGate.show = false }
                 when {
                     preview && args.screen == "terms" -> ConsentGate(true, force = true) {}
                     preview && args.screen == "onboarding" -> Onboarding(true) {}
@@ -172,7 +173,7 @@ fun App(preview: Boolean, a: StartArgs, theme: String, setTheme: (String) -> Uni
         VerifyBanner(preview && a.screen == "verify")
         val chatMode = tab == Tab.Chat && (openChat == null || CHAT_TYPES.any { it.id == openChat!!.second })
         botOpen?.let { (bt, v) -> key(bt?.id, v) { BotScreen(preview, bt, if (v.startsWith("live")) "live" else if (v == "profile" || v == "computer") "profile" else "chat") { botOpen = null } }; return@Column }
-        if (studio == null) TopBar(tab, if (chatMode) st.modelLabel(chatType) else null, onMenu = { scope.launch { drawer.open() } }, onModel = { showModels = true }, onNew = { newChat() }, preview = preview)
+        if (studio == null) TopBar(tab, if (chatMode) st.modelLabel(chatType) else null, onMenu = { scope.launch { drawer.open() } }, onModel = { showModels = true }, onNew = { newChat() }, preview = preview, onOpenChat = { id, t -> openChat = id to t; chatType = t; go(Tab.Chat) }, currentType = chatType)
         Box(Modifier.weight(1f)) {
             AnimatedContent(Triple(tab, studio, openChat), transitionSpec = { (fadeIn(tween(240, 60)) + scaleIn(tween(320, easing = FastOutSlowInEasing), initialScale = .985f) + slideInVertically(tween(320, easing = FastOutSlowInEasing)) { it / 40 }) togetherWith fadeOut(tween(140)) }, label = "nav") { (t, st0, oc) ->
                 when {
@@ -211,6 +212,8 @@ fun App(preview: Boolean, a: StartArgs, theme: String, setTheme: (String) -> Uni
 fun webSample(screen: String?, type: String): List<Msg> = when {
     screen == "quote" || screen == "reply" || screen == "react" -> sampleChat()
     screen == "steer" -> sampleChat().let { it.mapIndexed { i, m -> if (i == 2 && m.role == "user") m.copy(quote = it[1].text.take(140), quoteId = it[1].id) else m } }
+    screen == "deck" -> listOf(Msg("user", if (Lang.en) "Four product shots of the perfume bottle, different moods" else "أربع لقطات لزجاجة العطر بأجواء مختلفة"), Msg("assistant", if (Lang.en) "Here are four takes. Swipe the stack to flip through them." else "هاي أربع لقطات. اسحب الكومة لتقلّب بينهم.", media = listOf("file:///android_asset/templates/botanical_illustration.webp", "file:///android_asset/templates/cyberpunk_avatar.webp", "file:///android_asset/templates/monstera_l_2x.webp", "file:///android_asset/templates/desert_western.webp")))
+    screen == "deck-user" -> listOf(Msg("user", if (Lang.en) "Merge these three into one cohesive campaign look" else "ادمج هالتلات صور بهوية حملة وحدة", media = listOf("file:///android_asset/templates/80s_music_video.webp", "file:///android_asset/templates/8bit_adventure_2.webp", "file:///android_asset/templates/360_photo_booth.webp")), Msg("assistant", if (Lang.en) "On it. I'll keep the lighting of the second shot." else "تمام، رح أعتمد إضاءة الصورة التانية."))
     screen == "inpaint" || screen == "imageedit" -> listOf(Msg("user", tr(R.string.s_7b958545)), Msg("assistant", tr(R.string.s_a45eaff2), media = listOf("https://example.com/sample.png")))
     screen == "uipreview" -> listOf(Msg("user", tr(R.string.s_c1b854af)), Msg("assistant", if (Lang.en) "Sample: here is the page.\n```html\n<html><body style=\"font-family:sans-serif;padding:24px;background:#fafafa\"><h1>Hara Coffee</h1><p>Specialty roastery in Nablus</p><button style=\"padding:12px 20px;border-radius:12px;background:#09090b;color:#fff;border:0\">Order now</button></body></html>\n```" else "عيّنة: هاي الواجهة.\n```html\n<html dir=rtl><body style=\"font-family:sans-serif;padding:24px;background:#fafafa\"><h1>قهوة الحارة</h1><p>محمصة مختصة بنابلس</p><button style=\"padding:12px 20px;border-radius:12px;background:#09090b;color:#fff;border:0\">اطلب الآن</button></body></html>\n```", thought = tr(R.string.s_6c828226)))
     // Real model output (captured from Vertex with the server's own system prompt; debug assets only) to judge reply rendering.
@@ -228,14 +231,16 @@ fun webSample(screen: String?, type: String): List<Msg> = when {
 }
 
 @Composable
-fun TopBar(tab: Tab, model: String?, onMenu: () -> Unit, onModel: () -> Unit, onNew: () -> Unit, preview: Boolean) = Box(Modifier.fillMaxWidth().height(60.dp)) {
+fun TopBar(tab: Tab, model: String?, onMenu: () -> Unit, onModel: () -> Unit, onNew: () -> Unit, preview: Boolean, onOpenChat: (String, String) -> Unit = { _, _ -> }, currentType: String = "text") = Box(Modifier.fillMaxWidth().height(60.dp)) {
     Row(Modifier.fillMaxSize().padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
         IconButton(onMenu) { Icon(Icons.Outlined.Menu, tr(R.string.s_426510a4), tint = Ink) }
         if (model == null) Text(tab.label, style = MaterialTheme.typography.titleMedium, color = Ink, modifier = Modifier.padding(start = 8.dp))
         Spacer(Modifier.weight(1f))
         var notif by remember { mutableStateOf(preview && PreviewFlags.screen == "notifications") }
         IconButton({ notif = true }) { Icon(Icons.Outlined.NotificationsNone, tr(R.string.s_27fa7a60), tint = Ink) }
-        IconButton(onNew) { Icon(Icons.Outlined.EditNote, tr(R.string.s_592932e2), tint = Ink) }
+        var chats by remember { mutableStateOf(preview && PreviewFlags.screen == "chats") }
+        IconButton({ chats = true }) { Icon(NajeChatsIcon, if (Lang.en) "Chats" else "المحادثات", Modifier.size(22.dp), tint = Ink) }
+        if (chats) ChatsSheet(preview, currentType, onNew, { id, t -> onOpenChat(id, t) }) { chats = false }
         if (notif) NotificationsSheet(preview) { notif = false }
     }
     // Chat header: Naje's mark centred with a presence dot, and the model as a quiet pill under it (tap → model sheet).
@@ -360,6 +365,7 @@ fun fmtTime(ms: Long): String = SimpleDateFormat(tr(R.string.s_ac20e283), Locale
             Text(tr(R.string.s_fd82889c), color = Muted, fontSize = 13.sp)
             Spacer(Modifier.height(24.dp)); Text(tr(R.string.s_c8f02387), style = MaterialTheme.typography.titleMedium, color = Ink)
             PACKAGES.forEach { PackageCard(it) }
+            Spacer(Modifier.height(24.dp)); SpendSettings(preview)
             Spacer(Modifier.height(24.dp)); RedeemBox(preview)
             ProfileEdit(preview)
         }
@@ -385,16 +391,18 @@ fun fmtTime(ms: Long): String = SimpleDateFormat(tr(R.string.s_ac20e283), Locale
     }
 }
 
-@Composable fun PackageCard(p: Pkg) { val ctx = LocalContext.current; var open by remember { mutableStateOf(p.badge != null) }
-    Surface(shape = RoundedCornerShape(20.dp), color = Bar, border = BorderStroke(1.dp, if (p.badge != null) Ink else Line), modifier = Modifier.fillMaxWidth().padding(top = 12.dp)) {
+@Composable fun PackageCard(p: Pkg) { val ctx = LocalContext.current; var open by remember { mutableStateOf(p.id == "pro") }
+    Surface(shape = RoundedCornerShape(20.dp), color = Bar, border = BorderStroke(if (p.id == "pro") 1.5.dp else 1.dp, if (p.id == "pro") Ink else Line), modifier = Modifier.fillMaxWidth().padding(top = 12.dp)) {
         Column(Modifier.clickable { open = !open }.padding(20.dp).animateContentSize()) {
             Row(verticalAlignment = Alignment.CenterVertically) { Column(Modifier.weight(1f)) {
                 Row(verticalAlignment = Alignment.CenterVertically) { Text(p.name, style = MaterialTheme.typography.titleMedium, color = Ink)
                     p.badge?.let { Spacer(Modifier.width(8.dp)); Text(it, fontSize = 11.sp, color = MaterialTheme.colorScheme.onPrimary, modifier = Modifier.background(Ink, RoundedCornerShape(8.dp)).padding(horizontal = 8.dp, vertical = 2.dp)) } }
                 Text(p.tagline, color = Muted, fontSize = 13.sp) }
-                Column(horizontalAlignment = Alignment.End) { Text("$${p.usd}", style = MaterialTheme.typography.titleLarge, color = Ink); Text(tr(R.string.s_b2b7a3a0, p.points), color = Muted, fontSize = 12.sp) } }
+                Column(horizontalAlignment = Alignment.End) { Text(Billing.prices[p.id]?.takeIf { it.isNotBlank() } ?: "$${p.usd}", style = MaterialTheme.typography.titleLarge, color = Ink); Text(tr(R.string.s_b2b7a3a0, p.points), color = Muted, fontSize = 12.sp) } }
             if (open) { Spacer(Modifier.height(12.dp)); p.features.forEach { f -> Row(Modifier.padding(vertical = 3.dp)) { Icon(Icons.Outlined.Check, null, Modifier.size(16.dp).padding(top = 2.dp), tint = Ink); Spacer(Modifier.width(8.dp)); Text(f, color = Ink, fontSize = 14.sp, lineHeight = 22.sp) } }
-                Button({ ctx.startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse(BuildConfig.API_BASE + "/store?package=" + p.id))) }, Modifier.fillMaxWidth().padding(top = 12.dp).height(48.dp), shape = RoundedCornerShape(12.dp)) { Text(tr(R.string.s_ac6714f6)) } }
+                Button({ (ctx as? android.app.Activity)?.let { Billing.buy(it, p.id) } }, Modifier.fillMaxWidth().padding(top = 12.dp).height(48.dp), shape = RoundedCornerShape(12.dp), enabled = Billing.busy.value == null) {
+                    if (Billing.busy.value == p.id) CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp, color = MaterialTheme.colorScheme.onPrimary) else Text(tr(R.string.s_ac6714f6)) }
+                Billing.status.value?.let { Text(it, color = Muted, fontSize = 12.sp, modifier = Modifier.padding(top = 8.dp)) } }
         } } }
 
 @OptIn(ExperimentalMaterial3Api::class)

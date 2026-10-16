@@ -145,7 +145,7 @@ private val SUGGEST = listOf(
     if (!preview && bot.id.isNotEmpty()) LaunchedEffect(bot.id) { while (true) { runCatching { tasks = Bots.tasks(bot.id) }; delay(3000) } }
     fun send(g: String) { if (g.isBlank()) return; input = ""
         if (preview) { tasks = listOf(JSONObject().put("id", "n").put("goal", g).put("status", "running").put("steps", JSONArray())) + tasks; return }
-        scope.launch { runCatching { Bots.run(bot.id, g) }.onFailure { err = it.message } } }
+        scope.launch { runCatching { Bots.run(bot.id, g) }.onFailure { if ((it as? ApiError)?.code == 402) PayGate.show = true else err = it.message } } }
     Column(Modifier.fillMaxSize()) {
         BotHeader(bot, onBack, action = { IconButton(onProfile) { Icon(Icons.Outlined.Tune, b("ملف البوت", "Bot profile"), tint = Ink) } })
         LazyColumn(Modifier.weight(1f).padding(horizontal = 16.dp), reverseLayout = false) {
@@ -217,7 +217,7 @@ private fun previewTasks(): List<JSONObject> { val now = System.currentTimeMilli
             TextButton({ if (name.isBlank()) { err = b("سمِّ البوت أولاً", "Name the bot first"); return@TextButton }; busy = true
                 if (preview) { onSaved(cur.copy(id = cur.id.ifEmpty { "p" })); return@TextButton }
                 scope.launch { runCatching { if (isNew) Bots.create(name.trim(), av, color, role.trim())!! else { Bots.update(start.id, JSONObject().put("name", name.trim()).put("avatar", "a$av").put("color", color).put("role", role.trim())); cur } }
-                    .onSuccess(onSaved).onFailure { err = it.message }; busy = false } }, enabled = !busy) { Text(if (isNew) b("إنشاء", "Create") else b("حفظ", "Save")) } })
+                    .onSuccess(onSaved).onFailure { if ((it as? ApiError)?.code == 402) PayGate.show = true else err = it.message }; busy = false } }, enabled = !busy) { Text(if (isNew) b("إنشاء", "Create") else b("حفظ", "Save")) } })
         Column(Modifier.fillMaxWidth().padding(top = 8.dp), horizontalAlignment = Alignment.CenterHorizontally) {
             BotMark(av, color, 84.dp)
             OutlinedTextField(name, { name = it.take(40) }, Modifier.padding(top = 12.dp, start = 24.dp, end = 24.dp).fillMaxWidth(), placeholder = { Text(b("اسم البوت", "Bot name")) }, singleLine = true, shape = RoundedCornerShape(14.dp)) }

@@ -1,5 +1,7 @@
 package com.qelva.naje
 
+import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.draw.clip
 import android.content.Intent
 import android.net.Uri
@@ -55,7 +57,7 @@ val STUDIOS get() = listOf(
     Studio("ident", tr(R.string.s_e8d5c5ec), "/naje-ident", tr(R.string.s_942626a3), Icons.Outlined.Animation, "gen",
         listOf(tr(R.string.s_02a21ca6), tr(R.string.s_19b8ea4c), tr(R.string.s_86c74bcc), tr(R.string.s_f07110a0), tr(R.string.s_4ad3326b), tr(R.string.s_2e495f2e), tr(R.string.s_08ae33b7)), tr(R.string.s_0db45cbe), formats = listOf(tr(R.string.s_7ccd1bec) to "16:9", tr(R.string.s_4d91be93) to "9:16", tr(R.string.s_c1504c34) to "1:1", tr(R.string.s_dcc98494) to "9:16", tr(R.string.s_544a389b) to "9:16", tr(R.string.s_b44aa3e3) to "16:9", tr(R.string.s_73277db2) to "16:9"), genMode = { when (it) { tr(R.string.s_02a21ca6) -> "logo"; tr(R.string.s_86c74bcc) -> "brand_kit"; else -> "identity" } }, group = tr(R.string.s_b603d13f)),
     Studio("ad", "Naje Ad Video", "/naje-ad", tr(R.string.s_e76e6470), Icons.Outlined.Movie, "gen",
-        listOf(tr(R.string.s_f58f599d), tr(R.string.s_c8deabf2)), tr(R.string.s_26ae169c), formats = listOf(tr(R.string.s_5b2a48b8) to "5", tr(R.string.s_68cf0542) to "8"), genMode = { "video_ad" }, group = tr(R.string.s_b603d13f)),
+        listOf(tr(R.string.s_f58f599d), tr(R.string.s_c8deabf2)), tr(R.string.s_26ae169c), formats = listOf("10", "20", "30", "40").map { durLabel(it) to it }, genMode = { "video_ad" }, group = tr(R.string.s_b603d13f)),
     Studio("projects", tr(R.string.s_3743d196), "/projects", tr(R.string.s_611a52bf), Icons.Outlined.Work, "list", emptyList(), "", group = tr(R.string.s_57e008a3)),
     Studio("favorites", tr(R.string.s_5018392b), "/favorites", tr(R.string.s_9d37eeeb), Icons.Outlined.StarOutline, "list", emptyList(), "", group = tr(R.string.s_57e008a3)),
     Studio("store", tr(R.string.s_e18fb66b), "/store", tr(R.string.s_6861069b), Icons.Outlined.Storefront, "store", emptyList(), "", group = tr(R.string.s_57e008a3)),
@@ -83,6 +85,9 @@ fun StudioScreen(s: Studio, preview: Boolean, back: () -> Unit) = Column(Modifie
         Text(s.name, style = MaterialTheme.typography.titleMedium, color = Ink)
     }
     HorizontalDivider(color = Line)
+    LaunchedEffect(Unit) { if (!preview) UserTier.load() else if (PreviewFlags.sub == "gate") UserTier.rank = 2 }
+    val need = STUDIO_MIN_TIER[s.id] ?: 0
+    if (((!preview && UserTier.known) || (preview && PreviewFlags.sub == "gate")) && locked(need)) { StudioGate(s.name, need); return@Column }
     if (s.id == "creative") { CreativelyStudio(preview); return@Column }
     if (s.id == "projects") { ProjectsScreen(preview); return@Column }
     if (s.id == "ident") { IdentStudio(preview); return@Column }
@@ -105,8 +110,29 @@ fun studioSample(s: Studio): List<Msg> = when (s.id) {
     else -> listOf(Msg("user", s.starters.firstOrNull() ?: s.name), Msg("assistant", tr(R.string.s_0d15d5d9)))
 }
 
+/** Naje Ad's signature: "Tungsten", the warm amber of a film-set key light. Only this studio carries it. */
+val TungstenLight = androidx.compose.ui.graphics.Color(0xFFB07A1E)
+val TungstenDark = androidx.compose.ui.graphics.Color(0xFFE3A845)
+val Tungsten @Composable get() = if (MaterialTheme.colorScheme.background.luminance() < .5f) TungstenDark else TungstenLight
+
 @Composable
 fun GenStudio(s: Studio, preview: Boolean) {
+    if (s.id != "ad") { GenStudioBody(s, preview); return }
+    val a = Tungsten; val base = MaterialTheme.colorScheme
+    MaterialTheme(colorScheme = base.copy(primary = a, onPrimary = androidx.compose.ui.graphics.Color(0xFF1A1206), secondaryContainer = a.copy(alpha = .16f), onSecondaryContainer = if (base.background.luminance() < .5f) a else androidx.compose.ui.graphics.Color(0xFF6B4708)), typography = MaterialTheme.typography) {
+        CompositionLocalProvider(androidx.compose.foundation.text.selection.LocalTextSelectionColors provides androidx.compose.foundation.text.selection.TextSelectionColors(a, a.copy(alpha = .3f))) { GenStudioBody(s, preview) } }
+}
+
+/** Slate mark: a clapperboard stripe in Tungsten — Naje Ad's corner signature. */
+@Composable fun SlateMark() { val c = Tungsten; androidx.compose.foundation.Canvas(Modifier.size(width = 22.dp, height = 14.dp)) {
+    val w = size.width; val h = size.height
+    drawRect(c, size = androidx.compose.ui.geometry.Size(w, h * .32f))
+    for (i in 0..3) drawRect(androidx.compose.ui.graphics.Color.Black.copy(alpha = .55f), topLeft = androidx.compose.ui.geometry.Offset(i * w / 4f + w / 16f, 0f), size = androidx.compose.ui.geometry.Size(w / 9f, h * .32f))
+    drawRect(c, topLeft = androidx.compose.ui.geometry.Offset(0f, h * .42f), size = androidx.compose.ui.geometry.Size(w, h * .58f), style = androidx.compose.ui.graphics.drawscope.Stroke(h * .1f))
+} }
+
+@Composable
+private fun GenStudioBody(s: Studio, preview: Boolean) {
     val ctx = LocalContext.current
     var mode by remember { mutableStateOf(s.modes.first()) }; var fmt by remember { mutableStateOf(s.formats.firstOrNull()) }
     var prompt by remember { mutableStateOf(if (preview) when (s.id) { "ident" -> tr(R.string.s_02312c81); "ad" -> tr(R.string.s_af0eee04); else -> tr(R.string.s_f0b80743) } else "") }
@@ -115,23 +141,26 @@ fun GenStudio(s: Studio, preview: Boolean) {
     var busy by remember { mutableStateOf(false) }; var result by remember { mutableStateOf<List<String>>(emptyList()) }
     var notes by remember { mutableStateOf<String?>(if (preview) tr(R.string.s_c5f1a8a1) else null) }
     val scope = rememberCoroutineScope()
-    val genScroll = rememberScrollState(); if (preview && PreviewFlags.sub == "pro") LaunchedEffect(Unit) { genScroll.scrollTo(900) }; if (preview && PreviewFlags.sub == "dna") LaunchedEffect(genScroll.maxValue) { genScroll.scrollTo((genScroll.maxValue - 1500).coerceAtLeast(0)) }
+    val adPro = remember { AdPro() }; val produceRef = remember { mutableStateOf<() -> Unit>({}) }
+    val adVid = s.id == "ad" && mode == tr(R.string.s_f58f599d)
+    val genScroll = rememberScrollState(); if (preview && PreviewFlags.sub.startsWith("f")) LaunchedEffect(genScroll.maxValue) { PreviewFlags.sub.drop(1).toFloatOrNull()?.let { genScroll.scrollTo((genScroll.maxValue * it).toInt()) } }; if (preview && PreviewFlags.sub == "pro") LaunchedEffect(Unit) { genScroll.scrollTo(900) }; if (preview && PreviewFlags.sub == "beats") LaunchedEffect(genScroll.maxValue) { genScroll.scrollTo(1250) }; if (preview && PreviewFlags.sub == "produce") LaunchedEffect(genScroll.maxValue) { genScroll.scrollTo(genScroll.maxValue) }; if (preview && PreviewFlags.sub == "dna") LaunchedEffect(genScroll.maxValue) { genScroll.scrollTo((genScroll.maxValue - 1500).coerceAtLeast(0)) }
     if (preview && PreviewFlags.sub == "scenes") LaunchedEffect(Unit) { kotlinx.coroutines.delay(300); genScroll.scrollTo((genScroll.maxValue - if (PreviewFlags.sub == "dna") 2300 else 3550).coerceAtLeast(0)) }
+    Box(Modifier.fillMaxSize()) {
     Column(Modifier.fillMaxSize().verticalScroll(genScroll).padding(20.dp)) {
+        if (s.id == "ad") Row(Modifier.padding(bottom = 10.dp), verticalAlignment = Alignment.CenterVertically) { SlateMark(); Spacer(Modifier.width(8.dp))
+            Text("NAJE AD", color = Ink, fontWeight = FontWeight.SemiBold, fontSize = 12.sp, letterSpacing = 2.sp); Text("  ·  " + (if (Lang.en) "agency-grade video ads" else "إعلانات بمستوى الوكالات"), color = Muted, fontSize = 12.sp) }
         Text(s.desc, color = Muted, style = MaterialTheme.typography.bodyMedium)
         Row(Modifier.padding(top = 16.dp).horizontalScroll(rememberScrollState())) { s.modes.forEach { m -> FilterChip(m == mode, { mode = m }, { Text(m) }, Modifier.padding(end = 8.dp).heightIn(min = 40.dp)) } }
         if (s.id == "ident") OutlinedTextField(name, { name = it }, Modifier.fillMaxWidth().padding(top = 12.dp), label = { Text(tr(R.string.s_e96f4041)) }, singleLine = true, shape = RoundedCornerShape(12.dp))
-        OutlinedTextField(prompt, { prompt = it }, Modifier.fillMaxWidth().padding(top = 12.dp).heightIn(min = 120.dp), label = { Text(s.inputLabel) }, shape = RoundedCornerShape(12.dp))
+        if (!adVid) OutlinedTextField(prompt, { prompt = it }, Modifier.fillMaxWidth().padding(top = 12.dp).heightIn(min = 120.dp), label = { Text(s.inputLabel) }, shape = RoundedCornerShape(12.dp))
         var style by remember { mutableStateOf<AdOpt?>(null) }; var cast by remember { mutableStateOf<AdOpt?>(null) }; var loc by remember { mutableStateOf<AdOpt?>(null) }
-        val adPro = remember { AdPro() }; var lastJob by remember { mutableStateOf<String?>(null) }; var editText by remember { mutableStateOf("") }
+        var adRecentTick by remember { mutableIntStateOf(0) }; LaunchedEffect(fmt) { if (s.id == "ad") { adPro.duration = fmt?.second?.toIntOrNull() ?: 10; if (preview && (PreviewFlags.sub == "beats" || PreviewFlags.sub.startsWith("f"))) { adPro.beatInterval = 10; if (adPro.pick.isEmpty()) { adPro.pick["lighting"] = "studio"; adPro.pick["marketingGoal"] = "showcase"; adPro.pick["audioMode"] = "native" }; adPro.productName = "Qelva Cold Brew" }; adPro.rebuildBeats(adPro.duration) } }; LaunchedEffect(Unit) { if (!preview) GenPricing.load() else if (s.id == "ad") UserTier.rank = 3 }; var lastJob by remember { mutableStateOf<String?>(null) }; var editText by remember { mutableStateOf("") }
         if (s.id == "ad" && mode == tr(R.string.s_f58f599d)) {
-            AdPicker(tr(R.string.s_e676bb79), AD_STYLES, style, thumbs = false) { style = it }
-            AdPicker(tr(R.string.s_884b46e3), AD_AVATARS, cast, thumbs = true, path = "avatars") { cast = it }
-            AdPicker(tr(R.string.s_d39f6924), AD_LOCATIONS, loc, thumbs = true, path = "locations") { loc = it }
-            AdProControls(adPro, preview && PreviewFlags.sub in listOf("pro", "scenes", "dna"), preview && PreviewFlags.sub == "scenes")
+            AdStage(adPro, prompt, { prompt = it }, style, { style = it }, cast, { cast = it }, loc, { loc = it }, preview)
         }
-        if (s.formats.isNotEmpty() && !(s.id == "ad" && mode != tr(R.string.s_f58f599d)) && !(s.id == "ident" && mode in listOf(tr(R.string.s_02a21ca6), tr(R.string.s_19b8ea4c), tr(R.string.s_86c74bcc)))) Row(Modifier.padding(top = 12.dp).horizontalScroll(rememberScrollState())) { s.formats.forEach { f -> FilterChip(f == fmt, { fmt = f }, { Text(f.first) }, Modifier.padding(end = 8.dp).heightIn(min = 40.dp)) } }
-        Button({ busy = true; err = null; result = emptyList(); notes = null; status = tr(R.string.s_3c7255bc)
+        if (s.formats.isNotEmpty() && s.id != "ad" && !(s.id == "ident" && mode in listOf(tr(R.string.s_02a21ca6), tr(R.string.s_19b8ea4c), tr(R.string.s_86c74bcc)))) Row(Modifier.padding(top = 12.dp).horizontalScroll(rememberScrollState())) { s.formats.forEach { f -> val need = if (s.id == "ad") needVideo(f.second.toIntOrNull() ?: 0, "720p") else 0; val lk = locked(need)
+            FilterChip(f == fmt, { if (lk) PayGate.show = true else fmt = f }, { Text(f.first) }, Modifier.padding(end = 8.dp).heightIn(min = 40.dp), trailingIcon = if (lk) ({ Icon(Icons.Outlined.Lock, TIER_NAME[need], Modifier.size(14.dp)) }) else null) } }
+        val produce: () -> Unit = { busy = true; err = null; result = emptyList(); notes = null; status = tr(R.string.s_3c7255bc)
             scope.launch {
                 if (preview) { delay(300); status = null; notes = tr(R.string.s_c1a11b69); busy = false; return@launch }
                 val gm = s.genMode(mode)
@@ -139,7 +168,7 @@ fun GenStudio(s: Studio, preview: Boolean) {
                 when (s.id) {
                     "creative" -> b.put("identityFormat", mapOf(tr(R.string.s_7c1243f9) to "social_post", tr(R.string.s_17d305df) to "story", tr(R.string.s_0aeb9a08) to "business_card", tr(R.string.s_3de8c8c2) to "youtube_cover")[mode])
                     "imagine" -> b.put("identityFormat", "social_post")
-                    "ad" -> { b.put("resultType", if (mode == tr(R.string.s_f58f599d)) "video" else "image"); if (mode == tr(R.string.s_f58f599d)) b.put("videoDuration", "${fmt?.second ?: 5}s") }
+                    "ad" -> { b.put("resultType", if (mode == tr(R.string.s_f58f599d)) "video" else "image"); if (mode == tr(R.string.s_f58f599d)) b.put("videoDuration", "${adPro.duration}s") }
                 }
                 fmt?.let { if (s.id != "ad") { b.put("aspectRatio", it.second); b.put("dimension", it.second) } }
                 val motion = mapOf(tr(R.string.s_f07110a0) to "intro", tr(R.string.s_4ad3326b) to "outro", tr(R.string.s_2e495f2e) to "both", tr(R.string.s_08ae33b7) to "logo")[mode]
@@ -148,13 +177,19 @@ fun GenStudio(s: Studio, preview: Boolean) {
                     val kindLine = when (motion) { "intro" -> "Brand intro sting before content"; "outro" -> "Brand outro with a clear call to action"; "both" -> "Intro then outro"; "logo" -> "Logo animation reveal"; else -> "Short video ad" }
                     val nb = JSONObject().put("prompt", "$kindLine for ${name.ifBlank { prompt.take(40) }}. $prompt").put("duration", if (s.id == "ad") (fmt?.second ?: "8").toInt() else 10)
                         .put("aspectRatio", if (s.id == "ident") (fmt?.second ?: "16:9") else "16:9").put("resolution", "720p").put("model", "omni-1.1").put("productName", name.ifBlank { prompt.take(40) })
-                    if (s.id == "ad") { nb.put("prompt", composeAdPrompt(ctx, prompt, style?.id, adPro, nb.getInt("duration"))).put("aspectRatio", adPro.aspect).put("resolution", adPro.resolution)
+                    if (s.id == "ad") { nb.put("duration", adPro.duration)
+                        nb.put("beatInterval", adPro.beatInterval ?: JSONObject.NULL).put("beats", org.json.JSONArray(adPro.beats.map { JSONObject().put("from", it.first).put("to", it.second).put("text", it.third) }))
+                        nb.put("sceneCards", org.json.JSONArray(adPro.cards.map { JSONObject(it.toString()).apply { remove("preview") } }))
+                        listOf("cameraMotion", "lighting", "marketingGoal", "audioMode").forEach { k -> nb.put(k, adPro.pick[k] ?: "") }
+                        if (adPro.productName.isNotBlank()) nb.put("productName", adPro.productName); adPro.productImg?.let { nb.put("productImageBase64", it) }
+                        adPro.customChar?.let { nb.put("characterImageBase64", it) }; adPro.customLoc?.let { nb.put("locationImageBase64", it) }
+                        nb.put("prompt", composeAdPrompt(ctx, prompt, style?.id, adPro, adPro.duration)).put("aspectRatio", adPro.aspect).put("resolution", adPro.resolution)
                         style?.let { st0 -> if (adPro.pick.isEmpty() && !nb.getString("prompt").contains(st0.prompt.take(30))) nb.put("prompt", nb.getString("prompt") + "\nStyle: " + st0.prompt) }; cast?.let { nb.put("selectedAvatarId", it.id) }; loc?.let { nb.put("selectedLocationId", it.id) } }
                     runCatching { val j = Backend.call("/api/naje-ad/generate", nb); val jid = j.optString("jobId")
                         if (jid.isBlank()) throw ApiError(j.optString("error").ifBlank { tr(R.string.s_1e6d2e6b) }); lastJob = jid
                         val done = Backend.pollJob(jid, false) { status = tr(R.string.s_cdbce2dd, it) }
                         result = (listOfNotNull(done.optString("permanentMediaUrl").takeIf { it.startsWith("http") }) + findMedia(done)).distinct()
-                        result.forEach { Local.addFile(ctx, it, s.name) } }.onFailure { err = it.message }
+                        result.forEach { Local.addFile(ctx, it, s.name) }; adRecentTick++ }.onFailure { if ((it as? ApiError)?.code == 402) PayGate.show = true else err = it.message }
                     status = null; busy = false; return@launch
                 }
                 runCatching { Backend.creatively(b) }.onSuccess { j ->
@@ -174,9 +209,12 @@ fun GenStudio(s: Studio, preview: Boolean) {
                     }
                     result.forEach { Local.addFile(ctx, it, s.name) }
                 }.onFailure { err = it.message }
-                status = null; busy = false } },
+                status = null; busy = false } }
+        produceRef.value = produce
+        if (!adVid) Button(produce,
             Modifier.fillMaxWidth().padding(top = 18.dp).height(52.dp), enabled = !busy && prompt.isNotBlank(), shape = RoundedCornerShape(12.dp)) {
-            if (busy) CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp, color = MaterialTheme.colorScheme.onPrimary) else Text(tr(R.string.s_a761ed65)) }
+            if (busy) CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp, color = MaterialTheme.colorScheme.onPrimary) else Text(if (s.id == "ad" && mode == tr(R.string.s_f58f599d)) WebData.t(ctx, "adui.produceCta").replace("{{points}}", "${adPoints(adPro.duration, adPro.resolution, remember { WebData.load(ctx, "lib__omniAd") })}") else tr(R.string.s_a761ed65)) }
+        if (false) Text(WebData.t(ctx, "adui.omniPolicy"), color = Muted, fontSize = 11.sp, lineHeight = 16.sp, modifier = Modifier.padding(top = 8.dp))
         status?.let { Text(it, color = Muted, fontSize = 13.sp, modifier = Modifier.padding(top = 10.dp)) }
         err?.let { Text(it, color = MaterialTheme.colorScheme.error, fontSize = 13.sp, modifier = Modifier.padding(top = 10.dp)) }
         notes?.let { Text(it, color = Ink, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.padding(top = 16.dp)) }
@@ -191,7 +229,30 @@ fun GenStudio(s: Studio, preview: Boolean) {
             Row(Modifier.padding(top = 8.dp)) { Button({ follow("/api/naje-ad/edit", JSONObject().put("jobId", lastJob).put("instruction", editText.trim())); editText = "" }, enabled = editText.isNotBlank(), shape = RoundedCornerShape(12.dp)) { Text(tr(R.string.s_b453ea20)) }
                 Spacer(Modifier.width(8.dp)); OutlinedButton({ follow("/api/naje-ad/extend", JSONObject().put("jobId", lastJob)) }, shape = RoundedCornerShape(12.dp)) { Text(tr(R.string.s_436495be)) } }
         }
+        if (s.id == "ad") AdRecent(preview, adRecentTick)
+        if (adVid) Spacer(Modifier.height(84.dp))
     }
+    if (adVid) { val pts = adPoints(adPro.duration, adPro.resolution, remember { WebData.load(ctx, "lib__omniAd") })
+        Surface(color = MaterialTheme.colorScheme.background.copy(alpha = .9f), modifier = Modifier.align(Alignment.BottomCenter).fillMaxWidth()) { Column { HorizontalDivider(color = Line, thickness = 0.75.dp)
+            var ask by remember { mutableStateOf<String?>(null) }; var short by remember { mutableStateOf(false) }; var bal by remember { mutableStateOf<Double?>(null) }
+            LaunchedEffect(Unit) { if (!preview) { SpendGuard.load(ctx); bal = runCatching { Backend.balance() }.getOrNull() } }
+            ask?.let { r -> SpendConfirm(r, short, { ask = null; produceRef.value() }, { ask = null; PayGate.show = true }) { ask = null } }
+            SpendGuard.hint()?.let { Text(it, Modifier.fillMaxWidth().padding(top = 6.dp), color = Muted, fontSize = 11.sp, textAlign = androidx.compose.ui.text.style.TextAlign.Center) }
+            Button({ val r = if (preview) null else SpendGuard.ask(pts.toDouble(), bal); if (r == null) produceRef.value() else { short = bal != null && bal!! < pts; ask = r } }, Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp).height(50.dp), enabled = !busy && prompt.isNotBlank(), shape = RoundedCornerShape(14.dp), colors = ButtonDefaults.buttonColors(Ink, MaterialTheme.colorScheme.background)) {
+                if (busy) CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp) else { Icon(Icons.Outlined.Movie, null, Modifier.size(16.dp)); Spacer(Modifier.width(8.dp)); Text(WebData.t(ctx, "adui.produceCta").replace("{{points}}", "$pts"), fontWeight = FontWeight.SemiBold) } } } } }
+    }
+}
+
+/** web NajeAd "آخر الإعلانات": generated_media (ownerId, type=video), newest 6. Tap plays/downloads. */
+@Composable fun AdRecent(preview: Boolean, tick: Int) {
+    val ctx = LocalContext.current; var list by remember { mutableStateOf<List<JSONObject>>(emptyList()) }
+    LaunchedEffect(tick) { if (!preview) runCatching { Backend.fsQuery("generated_media", mapOf("ownerId" to (Backend.uid ?: ""), "type" to "video")) }.onSuccess { l -> list = l.sortedByDescending { it.optLong("createdAt", 0) }.take(6) } }
+    if (list.isEmpty()) return
+    Text(WebData.t(ctx, "adui.recentAds"), color = Ink, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(top = 24.dp, bottom = 8.dp))
+    Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(10.dp)) { list.forEach { v -> val u = v.optString("mediaUrl")
+        Surface(onClick = { ctx.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(u))) }, shape = RoundedCornerShape(14.dp), color = Raised, border = androidx.compose.foundation.BorderStroke(1.dp, Line), modifier = Modifier.size(148.dp, 96.dp)) {
+            Box(contentAlignment = Alignment.Center) { Icon(Icons.Outlined.PlayCircleOutline, null, tint = Ink, modifier = Modifier.size(30.dp))
+                Text(v.optString("prompt").take(40), Modifier.align(Alignment.BottomStart).padding(8.dp), fontSize = 10.sp, color = Muted, maxLines = 1) } } } }
 }
 
 @Composable
@@ -220,8 +281,7 @@ fun StoreStudio(preview: Boolean) {
     val ctx = LocalContext.current
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(20.dp)) {
         Text(tr(R.string.s_9a25dbbd), color = Muted, style = MaterialTheme.typography.bodyMedium)
-        Button({ ctx.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(BuildConfig.API_BASE + "/store"))) }, Modifier.fillMaxWidth().padding(top = 18.dp).height(52.dp), shape = RoundedCornerShape(12.dp)) {
-            Icon(Icons.Outlined.OpenInNew, null, Modifier.size(18.dp)); Spacer(Modifier.width(8.dp)); Text(tr(R.string.s_9e986a18)) }
+        PACKAGES.forEach { PackageCard(it) }
         Spacer(Modifier.height(28.dp)); RedeemBox(preview)
     }
 }
@@ -312,4 +372,15 @@ fun ListRow(a: String, b: String, icon: ImageVector? = null, onClick: (() -> Uni
             when (tab) { "text" -> OutlinedTextField(text, { text = it }, Modifier.padding(top = 8.dp), label = { Text(tr(R.string.s_09cff955)) }, minLines = 4)
                 "url" -> OutlinedTextField(url, { url = it }, Modifier.padding(top = 8.dp), label = { Text(tr(R.string.s_615e66bc)) }, singleLine = true)
                 else -> OutlinedButton({ pick.launch(arrayOf("*/*")) }, Modifier.padding(top = 8.dp)) { Text(file?.optString("fileName") ?: tr(R.string.s_5bae1e23)) } } } })
+}
+
+
+/** Mirrors server FEATURE_MIN_TIER (android-steer): Agent/Ad/Bot Pro+, Developer Core+, Creatively/Source Lite+. */
+val STUDIO_MIN_TIER = mapOf("agent" to 3, "ad" to 3, "bot" to 3, "dev" to 2, "creative" to 1, "source" to 1)
+
+@Composable fun StudioGate(name: String, need: Int) = Column(Modifier.fillMaxSize().padding(32.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
+    Icon(Icons.Outlined.Lock, null, tint = Ink, modifier = Modifier.size(36.dp))
+    Text(name, color = Ink, fontWeight = FontWeight.SemiBold, fontSize = 18.sp, modifier = Modifier.padding(top = 14.dp))
+    Text(if (Lang.en) "Available from ${TIER_NAME[need]}" else "متاح من ${TIER_NAME[need]}", color = Muted, modifier = Modifier.padding(top = 6.dp))
+    Button({ PayGate.show = true }, Modifier.padding(top = 18.dp), colors = ButtonDefaults.buttonColors(Ink, MaterialTheme.colorScheme.background)) { Text(if (Lang.en) "Upgrade to ${TIER_NAME[need]}" else "ترقية إلى ${TIER_NAME[need]}") }
 }

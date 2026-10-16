@@ -1,0 +1,157 @@
+package com.qelva.naje
+
+import androidx.compose.animation.animateContentSize
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.*
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import org.json.JSONObject
+
+/**
+ * Image/video composer controls, ported 1:1 from the web (NajeModelTierSelector.tsx, NajeImageQualitySelector.tsx,
+ * chat/NajeVideoCardsToolbar.tsx, Chat.tsx cost estimate, hooks/usePricingConfig.ts defaults). Underlying model names
+ * that the web hints carry (e.g. "(nano-banana-2)", "veo-3.1-lite") are intentionally dropped.
+ */
+private fun L(ar: String, en: String) = if (Lang.en) en else ar
+
+object UserTier { var rank by mutableStateOf(0); var known by mutableStateOf(false)
+    suspend fun load() { val u = Backend.uid ?: return; runCatching { rank = Backend.fsGet("users", u).optInt("highestPurchasedTier", 0) }; known = true } }
+val TIER_NAME = mapOf(1 to "Naje Lite", 2 to "Naje Core", 3 to "Naje Pro", 4 to "Naje Ultra")
+/** image: standard→Lite(1), hd 2K→Core(2), ultra 4K→Pro(3). video: 720p→1, 1080p→2, 4k→3; seconds: ≤10→1, ≤20→2, ≤30→3, 40→4 */
+fun needImage(q: String) = when (q) { "ultra" -> 3; "hd" -> 2; else -> 0 }
+fun needVideo(sec: Int, res: String) = maxOf(when (res) { "4k" -> 3; "1080p" -> 2; else -> 0 }, when { sec > 30 -> 4; sec > 20 -> 3; sec > 10 -> 2; else -> 0 })
+fun locked(need: Int) = need > 0 && need > UserTier.rank
+
+object GenPricing {
+    var cfg by mutableStateOf<JSONObject?>(null); private var loading = false
+    suspend fun load() { if (!UserTier.known) UserTier.load(); if (cfg != null || loading) return; loading = true; runCatching { cfg = JSONObject(Backend.get("/api/pricing/current")) }; loading = false }
+    private fun d(sec: String, k: String, def: Double) = cfg?.optJSONObject(sec)?.optDouble(k, def)?.takeIf { !it.isNaN() } ?: def
+    private fun dd(sec: String, o: String, k: String, def: Double) = cfg?.optJSONObject(sec)?.optJSONObject(o)?.optDouble(k, def)?.takeIf { !it.isNaN() } ?: def
+    fun imageBase(m: String) = when (m) { "lite" -> d("image", "liteBase", .5); "nova" -> d("image", "proBase", 1.5); else -> d("image", "base", 1.0) }
+    val hdMult get() = dd("image", "qualityMultiplier", "hd", 1.5)
+    /** Chat.tsx: image = base × (lite|standard ? 1 : hd) + 0.1/attached image (max 3) */
+    val ultraMult get() = dd("image", "qualityMultiplier", "ultra", 2.4)
+    fun image(st: GenSettings, imgs: Int) = imageBase(st.imageModel) * (if (st.imageModel == "lite" || st.imageQuality == "standard") 1.0 else if (st.imageQuality == "ultra" && st.imageModel == "nova") ultraMult else hdMult) + minOf(imgs, 3) * d("image", "imageAddon", .1)
+    /** Chat.tsx: video = sec × (pro/ultra 1.0 | perSecond) × res(1080p 1.6, 4k 2.5) + addon */
+    fun video(st: GenSettings, imgs: Int): Double { val long = st.videoModel == "veo-pro" || st.videoModel == "veo-ultra"
+        val sec = st.videoDur.toDoubleOrNull() ?: if (st.videoModel == "veo") 4.0 else if (long) 10.0 else 5.0
+        val res = when (st.videoRes) { "1080p" -> dd("video", "resolutionMultiplier", "1080p", 1.6); "4k" -> 2.5; else -> 1.0 }
+        return sec * (if (long) 1.0 else d("video", "perSecond", .5)) * res + minOf(imgs, 3) * d("video", "imageAddon", .1) }
+    fun fmt(v: Double): String { val r = Math.round(v * 100) / 100.0; val n = if (r % 1.0 == 0.0) r.toLong().toString() else r.toString()
+        return if (Lang.en) "$n ${if (r == 1.0) "point" else "points"}" else "$n " + when { r == 1.0 -> "نقطة"; r % 1.0 == 0.0 && r in 2.0..10.0 -> "نقاط"; else -> "نقطة" } }
+}
+
+data class GenModel(val id: String, val name: String, val desc: String, val badges: List<String>, val icon: ImageVector)
+val IMAGE_GEN_MODELS get() = listOf(
+    GenModel("lite", "Naje Imagine Lite", L("خفيف وفائق السرعة للمسودات والأفكار السريعة.", "Light and ultra-fast for drafts and quick ideas."), listOf(GenPricing.fmt(GenPricing.imageBase("lite")), L("1K فقط", "1K only")), Icons.Outlined.Bolt),
+    GenModel("spectra", "Naje Imagine", L("توازن مثالي بين الدقة العالية وتفاصيل الألوان.", "The ideal balance of high fidelity and rich colour."), listOf(GenPricing.fmt(GenPricing.imageBase("spectra")) + L(" (افتراضي)", " (default)"), "1K & 2K"), Icons.Outlined.AutoAwesome),
+    GenModel("nova", "Naje Imagine Pro", L("أقصى واقعية سينمائية ودقة متناهية بالتفاصيل.", "Peak cinematic realism and exquisite detail."), listOf(GenPricing.fmt(GenPricing.imageBase("nova")) + L(" (احترافي)", " (pro)"), "1K · 2K · 4K"), Icons.Outlined.Diamond))
+val VIDEO_GEN_MODELS get() = listOf(
+    GenModel("veo", "Naje Video Lite", L("توليد فوري وانسيابي للمشاهد السريعة والحركات اليومية بجودة 720p HD.", "Instant, fluid generation for quick scenes and everyday motion in 720p HD."), listOf("720p", L("4–8 ث", "4–8 s")), Icons.Outlined.PlayCircleOutline),
+    GenModel("core", "Naje Video Core", L("محرك ذكي متعدد الجودات حتى 4K لإنتاج مقاطع ديناميكية بتفاصيل سينمائية متزنة.", "A smart multi-quality engine up to 4K for dynamic clips with balanced cinematic detail."), listOf(L("حتى 4K", "up to 4K"), L("3–10 ث", "3–10 s")), Icons.Outlined.HighQuality),
+    GenModel("veo-pro", "Naje Video Pro", L("إخراج سينمائي متقدم لمدد أطول حتى 30 ثانية بدقة 4K مع تحكم بصري عميق وثبات عالٍ.", "Advanced cinematic direction for longer takes up to 30 s in 4K, with deep visual control and stability."), listOf("4K", L("10–30 ث", "10–30 s")), Icons.Outlined.Videocam),
+    GenModel("veo-ultra", "Naje Video Ultra", L("أعلى قدرة إخراجية سينمائية للمشاهد الطويلة حتى 40 ثانية متواصلة بدقة 4K Ultra HD.", "Our highest cinematic power for long scenes up to 40 continuous seconds in 4K Ultra HD."), listOf("4K Ultra", L("40 ث", "40 s")), Icons.Outlined.Stars))
+
+/** NajeVideoCardsToolbar rules */
+fun videoResFor(m: String) = if (m == "veo") listOf("720p" to "720p HD") else listOf("360p" to "360p SD", "720p" to "720p HD", "1080p" to "1080p Full HD", "4k" to "4K Ultra HD")
+fun videoDursFor(m: String) = when (m) { "veo" -> listOf("4", "6", "8"); "core" -> (3..10).map { "$it" }; "veo-pro" -> listOf("10", "20", "30"); "veo-ultra" -> listOf("40"); else -> listOf("5", "10") }
+fun normalizeVideo(st: GenSettings) {
+    if (st.videoModel == "veo") st.videoRes = "720p"
+    if (st.videoDur !in videoDursFor(st.videoModel)) st.videoDur = when (st.videoModel) { "veo" -> "4"; "core" -> "5"; "veo-pro" -> "10"; "veo-ultra" -> "40"; else -> "5" }
+    if (st.videoAspect !in listOf("16:9", "9:16")) st.videoAspect = "16:9"
+}
+val IMAGE_ASPECT_IDS = listOf("1:1", "16:9", "9:16", "4:3", "3:4", "21:9", "4:5", "5:4")
+/** Mirrors server VIDEO_TIER_LIMITS: Lite 10s/720p · Core 20s/1080p · Pro 30s/4K · Ultra 40s/4K */
+fun tierForVideo(sec: Int, res: String): String? = when { sec > 30 -> "Naje Ultra"; sec > 20 || res == "4k" -> "Naje Pro"; sec > 10 || res == "1080p" -> "Naje Core"; else -> null }
+fun durLabel(s: String) = if (Lang.en) "$s s" else "$s " + (if ((s.toIntOrNull() ?: 0) in 3..10) "ثوانٍ" else "ثانية")
+
+/** Composer chips (site order): image = model · quality · aspect ; video = model · quality · duration · aspect */
+fun genChips(type: String, st: GenSettings): List<Pair<String, String>> = when (type) {
+    "image" -> listOf("model" to IMAGE_GEN_MODELS.first { it.id == st.imageModel }.name, "quality" to (if (st.imageModel == "lite") "1K" else if (st.imageQuality == "ultra" && st.imageModel == "nova") "4K" else if (st.imageQuality != "standard") "2K" else "1K"), "aspect" to st.aspect)
+    "video" -> listOf("model" to VIDEO_GEN_MODELS.first { it.id == st.videoModel }.name, "quality" to st.videoRes, "duration" to (if (Lang.en) "${st.videoDur}s" else "${st.videoDur}ث"), "aspect" to st.videoAspect)
+    else -> emptyList() }
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable fun GenPopover(kind: String, type: String, st: GenSettings, dismiss: () -> Unit) = ModalBottomSheet(dismiss, containerColor = Bar, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
+    val img = type == "image"
+    fun done() = dismiss()
+    Column(Modifier.padding(horizontal = 20.dp).padding(bottom = 28.dp).verticalScroll(rememberScrollState()).animateContentSize()) {
+        val (title, sub, icon) = when (kind) {
+            "model" -> Triple(if (img) L("اختر نموذج توليد الصور", "Choose an image model") else L("اختر نموذج توليد الفيديو", "Choose a video model"), if (img) "Naje Imagine Studio" else "Naje Video Studio", if (img) Icons.Outlined.Image else Icons.Outlined.Movie)
+            "quality" -> Triple(if (img) L("جودة ودقة الصورة", "Image quality & resolution") else L("اختر الجودة", "Choose quality"), if (img) IMAGE_GEN_MODELS.first { it.id == st.imageModel }.name else VIDEO_GEN_MODELS.first { it.id == st.videoModel }.name.removePrefix("Naje Video "), Icons.Outlined.Tune)
+            "duration" -> Triple(L("اختر المدة", "Choose duration"), VIDEO_GEN_MODELS.first { it.id == st.videoModel }.name.removePrefix("Naje Video "), Icons.Outlined.Timer)
+            else -> Triple(L("الأبعاد", "Aspect ratio"), if (img) "Naje Imagine" else "Naje Video", Icons.Outlined.AspectRatio) }
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Box(Modifier.size(36.dp).background(Raised, RoundedCornerShape(10.dp)), contentAlignment = Alignment.Center) { Icon(icon, null, Modifier.size(18.dp), tint = Ink) }
+            Spacer(Modifier.width(12.dp)); Column(Modifier.weight(1f)) { Text(title, color = Ink, fontWeight = FontWeight.SemiBold, fontSize = 16.sp); Text(sub, color = Muted, fontSize = 12.sp) } }
+        Spacer(Modifier.height(14.dp))
+        when (kind) {
+            "model" -> (if (img) IMAGE_GEN_MODELS else VIDEO_GEN_MODELS).forEach { m -> val on = m.id == (if (img) st.imageModel else st.videoModel)
+                GenRow(on, m.icon, m.name, m.desc, m.badges) { if (img) { st.imageModel = m.id; if (m.id == "lite") st.imageQuality = "standard" } else { st.videoModel = m.id; normalizeVideo(st) }; done() } }
+            "quality" -> if (img) {
+                val b = GenPricing.imageBase(st.imageModel); val lite = st.imageModel == "lite"
+                Row(Modifier.fillMaxWidth().background(Raised, RoundedCornerShape(10.dp)).padding(horizontal = 12.dp, vertical = 8.dp)) { Text(L("النموذج النشط:", "Active model:"), color = Muted, fontSize = 12.sp); Spacer(Modifier.weight(1f)); Text(IMAGE_GEN_MODELS.first { it.id == st.imageModel }.name, color = Ink, fontSize = 12.sp, fontWeight = FontWeight.SemiBold) }
+                Spacer(Modifier.height(10.dp))
+                GenRow(st.imageQuality == "standard" || lite, null, "Standard 1K", L("دقة قياسية وتوليد فوري فائق السرعة.", "Standard 1024px, fastest response."), listOf("1024×1024", "${GenPricing.fmt(b)} (1.0x)"), tag = "1K") { st.imageQuality = "standard"; done() }
+                val hdLock = locked(2); val uLock = locked(3); val pro = st.imageModel == "nova"
+                GenRow(st.imageQuality == "hd" && !lite, null, "HD 2K", if (lite) L("غير متاح على Lite — اختر Naje Imagine أو Pro.", "Not on Lite — switch to Naje Imagine or Pro.") else L("أقصى نقاء سينمائي وتفاصيل فائقة الوضوح.", "Ultra-crisp 2048px cinematic sharpness."),
+                    listOf("2048×2048", "${GenPricing.fmt(b * GenPricing.hdMult)} (${GenPricing.hdMult}x)"), tag = "2K", enabled = !lite, lockTier = if (hdLock) 2 else null) { if (hdLock) PayGate.show = true else st.imageQuality = "hd"; done() }
+                GenRow(st.imageQuality == "ultra" && pro, null, "Ultra 4K", if (!pro) L("متاح على Naje Imagine Pro فقط.", "Available on Naje Imagine Pro only.") else L("أعلى دقة ممكنة للطباعة والعرض الكبير.", "Maximum resolution for print and large displays."),
+                    listOf("4096×4096", "${GenPricing.fmt(GenPricing.imageBase("nova") * GenPricing.ultraMult)} (${GenPricing.ultraMult}x)"), tag = "4K", enabled = pro || uLock, lockTier = if (uLock) 3 else null) { if (uLock) PayGate.show = true else { st.imageQuality = "ultra" }; done() }
+                if (lite) TextButton({ st.imageModel = "spectra"; st.imageQuality = "hd"; done() }, Modifier.fillMaxWidth()) { Text(L("الترقية إلى Naje Imagine بدقة 2K", "Upgrade to Naje Imagine in 2K"), color = Ink) }
+            } else videoResFor(st.videoModel).forEach { (id, lbl) -> val need = needVideo(0, id); PillRow(st.videoRes == id, lbl, if (locked(need)) need else null) { if (locked(need)) PayGate.show = true else st.videoRes = id; done() } }
+            "duration" -> videoDursFor(st.videoModel).forEach { d -> val need = needVideo(d.toInt(), "720p"); PillRow(st.videoDur == d, durLabel(d), if (locked(need)) need else null) { if (locked(need)) PayGate.show = true else st.videoDur = d; done() } }
+            else -> (if (img) IMAGE_ASPECT_IDS else listOf("16:9", "9:16")).forEach { a -> PillRow((if (img) st.aspect else st.videoAspect) == a, if (img) a else a + L(if (a == "16:9") "  عرضي" else "  طولي", if (a == "16:9") "  landscape" else "  portrait")) {
+                if (img) { st.aspect = a; st.imagePreset = "" } else st.videoAspect = a; done() } }
+        }
+    }
+}
+
+@Composable private fun GenRow(on: Boolean, icon: ImageVector?, name: String, desc: String, badges: List<String>, tag: String? = null, enabled: Boolean = true, lockTier: Int? = null, pick: () -> Unit) =
+    Surface(onClick = pick, enabled = enabled, shape = RoundedCornerShape(16.dp), color = if (on) Raised else Bar, border = BorderStroke(if (on) 1.5.dp else 1.dp, if (on) Ink else Line),
+        modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp).pressScale()) {
+        Row(Modifier.padding(14.dp).then(if (enabled) Modifier else Modifier.background(Bar.copy(alpha = 0f))), verticalAlignment = Alignment.Top) {
+            Box(Modifier.size(38.dp).background(if (on) Ink else Raised, RoundedCornerShape(10.dp)), contentAlignment = Alignment.Center) {
+                if (icon != null) Icon(icon, null, Modifier.size(20.dp), tint = if (on) MaterialTheme.colorScheme.surface else Ink)
+                else Text(tag.orEmpty(), color = if (on) MaterialTheme.colorScheme.surface else Ink, fontWeight = FontWeight.Bold, fontSize = 13.sp) }
+            Spacer(Modifier.width(12.dp))
+            Column(Modifier.weight(1f)) {
+                Text(name, color = if (enabled) Ink else Muted, fontWeight = FontWeight.SemiBold, fontSize = 15.sp)
+                Text(desc, color = Muted, fontSize = 12.sp, lineHeight = 18.sp, modifier = Modifier.padding(top = 2.dp))
+                Row(Modifier.padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) { badges.forEach { b ->
+                    Text(b, fontSize = 10.sp, fontFamily = FontFamily.Monospace, color = Ink, modifier = Modifier.clip(RoundedCornerShape(6.dp)).background(if (on) Bar else Raised).padding(horizontal = 6.dp, vertical = 2.dp)) } }
+            }
+            lockTier?.let { LockTag(it) }
+            if (on) Box(Modifier.size(22.dp).background(Ink, CircleShape), contentAlignment = Alignment.Center) { Icon(Icons.Outlined.Check, null, Modifier.size(14.dp), tint = MaterialTheme.colorScheme.surface) }
+        }
+    }
+
+@Composable private fun PillRow(on: Boolean, label: String, lockTier: Int? = null, pick: () -> Unit) =
+    Row(Modifier.fillMaxWidth().padding(vertical = 3.dp).clip(RoundedCornerShape(12.dp)).background(if (on) Ink else Bar).clickable(onClick = pick).heightIn(min = 48.dp).padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
+        if (on) Icon(Icons.Outlined.Check, null, Modifier.size(16.dp), tint = MaterialTheme.colorScheme.surface) else Spacer(Modifier.size(16.dp))
+        Spacer(Modifier.width(12.dp)); Text(label, color = if (on) MaterialTheme.colorScheme.surface else Ink, fontWeight = if (on) FontWeight.SemiBold else FontWeight.Normal, fontSize = 15.sp)
+        lockTier?.let { LockTag(it) }
+    }
+
+/** Small lock + "upgrade to <plan>" pill shown on options above the user's plan; tapping the row opens the plans sheet. */
+@Composable private fun RowScope.LockTag(tier: Int) { Spacer(Modifier.weight(1f).widthIn(min = 8.dp))
+    Row(Modifier.clip(RoundedCornerShape(8.dp)).border(1.dp, Line, RoundedCornerShape(8.dp)).padding(horizontal = 7.dp, vertical = 3.dp), verticalAlignment = Alignment.CenterVertically) {
+        Icon(Icons.Outlined.Lock, null, Modifier.size(11.dp), tint = Muted); Spacer(Modifier.width(4.dp))
+        Text(L("ترقية إلى ", "Upgrade to ") + TIER_NAME[tier], fontSize = 10.sp, color = Muted) } }

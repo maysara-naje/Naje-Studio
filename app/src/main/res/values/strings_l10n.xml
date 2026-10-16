@@ -356,7 +356,7 @@
   <string name="s_6727df03" formatted="false">فكرة إبداعية كأن الشخصية لعبة مميزة داخل صندوق ألعاب الكرين المضيء.</string>
   <string name="s_672891a3" formatted="false">أنمي ياباني احترافي</string>
   <string name="s_673bc103" formatted="false">الفكرة أو البرومبت الحالي</string>
-  <string name="s_6861069b" formatted="false">اشحن نقاط عن طريق PayPal أو كود.</string>
+  <string name="s_6861069b" formatted="false">اشحن نقاط عبر Google Play أو كود.</string>
   <string name="s_68cf0542" formatted="false">8 ثواني</string>
   <string name="s_68d6eb20" formatted="false">طابع التسعينيات الكلاسيكي بحبيبات فيلم 35mm وألوان دافئة ونوستالجيا عريقة.</string>
   <string name="s_69aa2bd3" formatted="false">صورة شخصية بلمسة مستقبلية نيون وتفاصيل تقنية عالية.</string>
@@ -536,7 +536,7 @@
   <string name="s_99dae68e" formatted="false">تنزيل</string>
   <string name="s_9a15db7e" formatted="false">نوع حساب غير مدعوم</string>
   <string name="s_9a1e0364" formatted="false">حلويات مخبز فنية</string>
-  <string name="s_9a25dbbd" formatted="false">الدفع بيتم على صفحة المتجر الرسمية عن طريق PayPal، والنقاط بتنزل على نفس حسابك فورًا.</string>
+  <string name="s_9a25dbbd" formatted="false">الدفع بيتم عبر Google Play بأمان، والنقاط بتنزل على حسابك فورًا.</string>
   <string name="s_9a311734" formatted="false">هوية مقهى (عيّنة) · من الموقع</string>
   <string name="s_9a4b436d" formatted="false">رسوم كتاب أطفال دافئة</string>
   <string name="s_9a7f714b" formatted="false">مدينة ليلية فاخرة</string>
@@ -612,7 +612,7 @@
   <string name="s_ac20e283" formatted="false">d MMM، h:mm a</string>
   <string name="s_ac3ef6db" formatted="false">بولكيريما</string>
   <string name="s_ac419af7" formatted="false">نوع الملف</string>
-  <string name="s_ac6714f6" formatted="false">اشترِ عبر PayPal</string>
+  <string name="s_ac6714f6" formatted="false">اشترِ عبر Google Play</string>
   <string name="s_ad28673a" formatted="false">إعلان 8 ثواني (عيّنة)</string>
   <string name="s_adc52b60" formatted="false">ناجي عم يقرر شو الأنسب…</string>
   <string name="s_add587f2" formatted="false">ناجي المصدر</string>
@@ -880,7 +880,7 @@
   <string name="s_f5d786c4" formatted="false">حماسي</string>
   <string name="s_f61e7772" formatted="false">مخططات وجداول</string>
   <string name="s_f6aa3713" formatted="false">دمج فني بين ملامح الشخص وعناصر طبيعية بتأثير شفاف ساحر.</string>
-  <string name="s_f6f47757" formatted="false">رصيدك ما بكفي أو الميزة مقفلة على حسابك. اختار باقة وكمّل الدفع بأمان على الموقع.</string>
+  <string name="s_f6f47757" formatted="false">رصيدك ما بكفي أو الميزة مقفلة على حسابك. اختار باقة وكمّل الدفع بأمان عبر Google Play.</string>
   <string name="s_f73ee1fe" formatted="false">مراجعة</string>
   <string name="s_f7d6b297" formatted="false">صوتين</string>
   <string name="s_f904d2fe" formatted="false">ما في اتصال بالإنترنت</string>

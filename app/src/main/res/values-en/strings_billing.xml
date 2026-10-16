@@ -1,0 +1,8 @@
+<resources>
+  <string name="bill_login">Please sign in first.</string>
+  <string name="bill_unavailable">The store isn\'t ready yet, try again shortly.</string>
+  <string name="bill_failed">Purchase didn\'t go through. You were not charged.</string>
+  <string name="bill_pending">Payment is pending; points arrive once it completes.</string>
+  <string name="bill_done">%1$d points added ✓</string>
+  <string name="bill_retry">Payment received; we\'re finishing adding your points automatically.</string>
+</resources>

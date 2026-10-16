@@ -16,3 +16,6 @@
 | propose_mission sometimes came back with **empty steps** | Retry once with an explicit note (never hand back an empty plan) | 4/4 full plans |
 
 Server and planner changes are on naje-qv branch `android-steer` (not pushed, not deployed).
+
+## Round (17:15 Hebron): router cases3.json
+14 new cases covering reactions (يسلمو, merci, حلو, 👍), corrective short messages, greetings and tools. Result: 13/14 as scored. The one miss was a bad test case: "سيرة ذاتية لمهندس مدني" routed to `document`. The router has no `cv` tool, so `document` is correct, which makes the true score 14/14. Every reaction was a single emoji. "تمام بس خليها أقصر", "ok but in arabic" and "شكرا، وكم سعرها؟" all got replies, as intended.

@@ -234,6 +234,9 @@ var CV = function () {
     completeness: function completeness() {
       return _completeness;
     },
+    cvDocxXml: function cvDocxXml() {
+      return _cvDocxXml;
+    },
     cvFactsForPrompt: function cvFactsForPrompt() {
       return _cvFactsForPrompt;
     },
@@ -2552,6 +2555,64 @@ var CV = function () {
       return Boolean(x);
     }).map(esc).join(" \xB7 ");
     return "<!DOCTYPE html><html lang=\"".concat(cv.lang, "\" dir=\"").concat(dir, "\"><head><meta charset=\"utf-8\"/><title>").concat(esc(cv.fullName || "CV By Naje"), "</title></head><body style=\"font-family:Cairo,Arial,Tahoma,sans-serif;color:#111;max-width:720px;margin:24px auto;line-height:1.45\">\n  <h1 style=\"margin:0;font-size:26px\">").concat(esc(cv.fullName || ""), "</h1>\n  <p style=\"margin:4px 0 8px;color:#6a5420;font-weight:700\">").concat(esc(cv.headline || ""), "</p>\n  <p style=\"font-size:12px;color:#444\">").concat(contact, "</p>\n  ").concat(h(ar ? "\u0627\u0644\u0645\u0644\u062E\u0635 \u0627\u0644\u0645\u0647\u0646\u064A" : "Professional Summary", cv.summary ? "<p>".concat(esc(cv.summary), "</p>") : ""), "\n  ").concat(h(ar ? "\u0646\u0628\u0630\u0629 \u0642\u0635\u064A\u0631\u0629" : "Short bio", cv.shortBio ? "<p>".concat(esc(cv.shortBio), "</p>") : ""), "\n  ").concat(cv.showPersonal ? h(ar ? "\u0628\u064A\u0627\u0646\u0627\u062A \u0634\u062E\u0635\u064A\u0629" : "Personal", personal ? "<p>".concat(personal, "</p>") : "") : "", "\n  ").concat(h(ar ? "\u0627\u0644\u062E\u0628\u0631\u0627\u062A \u0627\u0644\u0639\u0645\u0644\u064A\u0629" : "Work Experience", exp + gapNote), "\n  ").concat(h(ar ? "\u0627\u0644\u062A\u0639\u0644\u064A\u0645" : "Education", edu), "\n  ").concat(h(ar ? "\u0627\u0644\u0645\u0647\u0627\u0631\u0627\u062A" : "Skills", skills ? "<p>".concat(skills, "</p>") : ""), "\n  ").concat(h(ar ? "\u0627\u0644\u0645\u0634\u0627\u0631\u064A\u0639" : "Projects", projects), "\n  ").concat(h(ar ? "\u0627\u0644\u062F\u0648\u0631\u0627\u062A \u0627\u0644\u062A\u062F\u0631\u064A\u0628\u064A\u0629" : "Training", courses), "\n  ").concat(h(ar ? "\u0627\u0644\u0634\u0647\u0627\u062F\u0627\u062A" : "Certifications", certs), "\n  ").concat(h(ar ? "\u0627\u0644\u0644\u063A\u0627\u062A" : "Languages", langs ? "<p>".concat(langs, "</p>") : ""), "\n  ").concat(h(ar ? "\u0627\u0644\u0625\u0646\u062C\u0627\u0632\u0627\u062A" : "Achievements", ach), "\n  ").concat(h(ar ? "\u0627\u0644\u0623\u0628\u062D\u0627\u062B \u0648\u0627\u0644\u0645\u0646\u0634\u0648\u0631\u0627\u062A" : "Publications", pubs), "\n  ").concat(h(ar ? "\u0627\u0644\u062A\u0637\u0648\u0639" : "Volunteer", cv.volunteer ? "<p>".concat(esc(cv.volunteer), "</p>") : ""), "\n  ").concat(h(ar ? "\u0627\u0644\u062E\u062F\u0645\u0629 \u0627\u0644\u0648\u0637\u0646\u064A\u0629" : "National Service", cv.military ? "<p>".concat(esc(cv.military), "</p>") : ""), "\n  ").concat(custom, "\n  ").concat(h(ar ? "\u0627\u0644\u0645\u0631\u0627\u062C\u0639" : "References", cv.references ? "<p>".concat(esc(cv.references), "</p>") : ""), "\n  <p style=\"margin-top:28px;font-size:10px;color:#999\">CV By Naje \xB7 \u0633\u064A\u0631\u062A\u0643 \u0627\u0644\u0630\u0627\u062A\u064A\u0629 \u0628\u0648\u0627\u0633\u0637\u0629 \u0646\u0627\u062C\u064A</p>\n  </body></html>");
+  }
+  function _cvDocxXml(cv) {
+    var _a;
+    var rtl = cv.lang === "ar" ? "rtl" : "ltr";
+    var paras = [];
+    var p = function p(text) {
+      var bold = arguments.length > 1 && arguments[1] !== undefined ? arguments[1] : false;
+      var size = arguments.length > 2 && arguments[2] !== undefined ? arguments[2] : 22;
+      paras.push("<w:p><w:pPr><w:bidi w:val=\"".concat(rtl === "rtl" ? "1" : "0", "\"/><w:jc w:val=\"").concat(rtl === "rtl" ? "right" : "left", "\"/></w:pPr><w:r><w:rPr><w:sz w:val=\"").concat(size, "\"/>").concat(bold ? "<w:b/>" : "", "<w:rtl w:val=\"").concat(rtl === "rtl" ? "1" : "0", "\"/></w:rPr><w:t xml:space=\"preserve\">").concat(text.replace(/&/g, "&amp;").replace(/</g, "&lt;"), "</w:t></w:r></w:p>"));
+    };
+    p(cv.fullName || "CV", true, 36);
+    if (cv.headline) p(cv.headline, true, 24);
+    p([cv.city, cv.country, cv.phone, cv.email].filter(Boolean).join("  |  "));
+    if (cv.summary) {
+      p(cv.lang === "ar" ? "\u0627\u0644\u0645\u0644\u062E\u0635 \u0627\u0644\u0645\u0647\u0646\u064A" : "Professional Summary", true, 24);
+      p(cv.summary);
+    }
+    if ((_a = cv.shortBio) == null ? void 0 : _a.trim()) {
+      p(cv.lang === "ar" ? "\u0646\u0628\u0630\u0629 \u0642\u0635\u064A\u0631\u0629" : "Short bio", true, 24);
+      p(cv.shortBio.trim());
+    }
+    var realExp = cv.experiences.filter(function (e) {
+      return e.title || e.company;
+    });
+    if (realExp.length) {
+      p(cv.lang === "ar" ? "\u0627\u0644\u062E\u0628\u0631\u0627\u062A \u0627\u0644\u0639\u0645\u0644\u064A\u0629" : "Work Experience", true, 24);
+      realExp.forEach(function (e) {
+        p("".concat(e.title, " \u2014 ").concat(e.company, "  ").concat(_rangeLabel(e.start, e.end, e.current, cv.lang)), true);
+        _bulletsOf(e.bullets).forEach(function (b) {
+          return p("\u2022 ".concat(b));
+        });
+      });
+    }
+    var edu = cv.education.filter(function (e) {
+      return e.school || e.field;
+    });
+    if (edu.length) {
+      p(cv.lang === "ar" ? "\u0627\u0644\u062A\u0639\u0644\u064A\u0645" : "Education", true, 24);
+      edu.forEach(function (e) {
+        p("".concat(_DEGREE_LABELS[e.degreeLevel][cv.lang], " ").concat(e.field, " \u2014 ").concat(e.school).concat(e.gpa ? " \xB7 GPA ".concat(e.gpa, "/").concat(e.gpaScale) : "").concat(e.year ? " \xB7 ".concat(e.year) : ""));
+      });
+    }
+    if (cv.skills.trim()) {
+      p(cv.lang === "ar" ? "\u0627\u0644\u0645\u0647\u0627\u0631\u0627\u062A" : "Skills", true, 24);
+      p(cv.skills);
+    }
+    var courses = cv.courses.filter(function (c) {
+      return c.name;
+    });
+    if (courses.length) {
+      p(cv.lang === "ar" ? "\u0627\u0644\u062F\u0648\u0631\u0627\u062A \u0627\u0644\u062A\u062F\u0631\u064A\u0628\u064A\u0629" : "Training", true, 24);
+      courses.forEach(function (c) {
+        var acc = c.accredited ? _ACCREDIT_LABELS[c.accredited][cv.lang] : "";
+        p("".concat(c.name, " \u2014 ").concat(c.issuer, " ").concat([c.year, acc].filter(Boolean).join(" \xB7 ")), true);
+        if (c.gained) p(c.gained);
+      });
+    }
+    return "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?>\n<w:document xmlns:w=\"http://schemas.openxmlformats.org/wordprocessingml/2006/main\">\n  <w:body>\n    ".concat(paras.join(""), "\n    <w:sectPr><w:pgSz w:w=\"11906\" w:h=\"16838\"/><w:pgMar w:top=\"1134\" w:right=\"1134\" w:bottom=\"1134\" w:left=\"1134\"/></w:sectPr>\n  </w:body>\n</w:document>");
   }
 
   // ../naje-qv/src/lib/motionStudio.ts

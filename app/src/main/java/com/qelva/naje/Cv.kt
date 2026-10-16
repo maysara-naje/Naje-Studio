@@ -95,6 +95,7 @@ fun CvStudio(preview: Boolean, startTab: Int = 0, gate: Boolean = false) {
             IconButton({ undo.removeLastOrNull()?.let { cv = JSONObject(it); if (!preview) prefs.edit().putString(KEY, it).apply() } }, enabled = undo.isNotEmpty()) { Icon(Icons.Outlined.Undo, w(ctx, "cv.studio.undo"), tint = Ink) }
             IconButton({ importing = true }) { Icon(Icons.Outlined.FileUpload, w(ctx, "cv.studio.import"), tint = Ink) }
             IconButton({ exportPdf(ctx, cv) }) { Icon(Icons.Outlined.PictureAsPdf, w(ctx, "cv.studio.pdf"), tint = Ink) }
+            IconButton({ exportDocx(ctx, cv) }) { Icon(Icons.Outlined.Description, "Word", tint = Ink) }
         }
         Row(Modifier.padding(horizontal = 20.dp), horizontalArrangement = Arrangement.spacedBy(22.dp)) { tabs.forEachIndexed { i, l ->
             Column(Modifier.clickable(remember { androidx.compose.foundation.interaction.MutableInteractionSource() }, null) { tab = i }.padding(vertical = 8.dp)) {
@@ -345,6 +346,21 @@ fun exportPdf(ctx: Context, cv: JSONObject) {
     wv.webViewClient = object : android.webkit.WebViewClient() { override fun onPageFinished(v: android.webkit.WebView, url: String?) {
         (ctx.getSystemService(Context.PRINT_SERVICE) as android.print.PrintManager).print(name, v.createPrintDocumentAdapter(name), android.print.PrintAttributes.Builder().setMediaSize(android.print.PrintAttributes.MediaSize.ISO_A4).build()) } }
     wv.loadDataWithBaseURL(null, html, "text/html", "utf-8", null)
+}
+
+/** Word via the web's own cvDocxXml() (same WordprocessingML as exportCvDocx), zipped here and shared. */
+fun exportDocx(ctx: Context, cv: JSONObject) {
+    val xml = runCatching { CvJs.str(ctx, "cvDocxXml", cv) }.getOrNull() ?: return
+    val name = runCatching { CvJs.str(ctx, "fileBase", cv) }.getOrDefault("CV")
+    val f = java.io.File(ctx.cacheDir, "docs").apply { mkdirs() }.let { java.io.File(it, "$name.docx") }
+    java.util.zip.ZipOutputStream(f.outputStream()).use { z ->
+        fun put(n: String, t: String) { z.putNextEntry(java.util.zip.ZipEntry(n)); z.write(t.toByteArray()); z.closeEntry() }
+        put("[Content_Types].xml", "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?><Types xmlns=\"http://schemas.openxmlformats.org/package/2006/content-types\"><Default Extension=\"rels\" ContentType=\"application/vnd.openxmlformats-package.relationships+xml\"/><Default Extension=\"xml\" ContentType=\"application/xml\"/><Override PartName=\"/word/document.xml\" ContentType=\"application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml\"/></Types>")
+        put("_rels/.rels", "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?><Relationships xmlns=\"http://schemas.openxmlformats.org/package/2006/relationships\"><Relationship Id=\"rId1\" Type=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument\" Target=\"word/document.xml\"/></Relationships>")
+        put("word/document.xml", xml) }
+    val uri = androidx.core.content.FileProvider.getUriForFile(ctx, ctx.packageName + ".files", f)
+    ctx.startActivity(android.content.Intent.createChooser(android.content.Intent(android.content.Intent.ACTION_SEND).setType("application/vnd.openxmlformats-officedocument.wordprocessingml.document")
+        .putExtra(android.content.Intent.EXTRA_STREAM, uri).addFlags(android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION), name))
 }
 
 /* ---------------- Import (CvImport.tsx — paste text) ---------------- */

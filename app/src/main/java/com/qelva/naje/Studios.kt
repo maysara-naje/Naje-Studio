@@ -114,7 +114,8 @@ fun GenStudio(s: Studio, preview: Boolean) {
     var busy by remember { mutableStateOf(false) }; var result by remember { mutableStateOf<List<String>>(emptyList()) }
     var notes by remember { mutableStateOf<String?>(if (preview) tr(R.string.s_c5f1a8a1) else null) }
     val scope = rememberCoroutineScope()
-    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(20.dp)) {
+    val genScroll = rememberScrollState(); if (preview && PreviewFlags.sub == "pro") LaunchedEffect(Unit) { genScroll.scrollTo(900) }
+    Column(Modifier.fillMaxSize().verticalScroll(genScroll).padding(20.dp)) {
         Text(s.desc, color = Muted, style = MaterialTheme.typography.bodyMedium)
         Row(Modifier.padding(top = 16.dp).horizontalScroll(rememberScrollState())) { s.modes.forEach { m -> FilterChip(m == mode, { mode = m }, { Text(m) }, Modifier.padding(end = 8.dp).heightIn(min = 40.dp)) } }
         if (s.id == "ident") OutlinedTextField(name, { name = it }, Modifier.fillMaxWidth().padding(top = 12.dp), label = { Text(tr(R.string.s_e96f4041)) }, singleLine = true, shape = RoundedCornerShape(12.dp))

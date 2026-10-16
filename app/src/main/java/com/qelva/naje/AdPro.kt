@@ -38,7 +38,7 @@ class AdPro { val pick: SnapshotStateMap<String, String> = mutableStateMapOf(); 
     Column(Modifier.fillMaxWidth().padding(top = 14.dp).animateContentSize()) {
         Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
             Icon(Icons.Outlined.Tune, null, tint = Muted, modifier = Modifier.size(18.dp))
-            Text(WebData.t(ctx, "adui.modelGuide", tr(R.string.ap_title)), Modifier.weight(1f).padding(start = 8.dp), fontWeight = FontWeight.SemiBold, color = Ink)
+            Text(tr(R.string.ap_title), Modifier.weight(1f).padding(start = 8.dp), fontWeight = FontWeight.SemiBold, color = Ink)
             if (st.pick.isNotEmpty()) Text(tr(R.string.ap_count, st.pick.size), color = Muted, fontSize = 12.sp)
             IconButton({ open = !open }) { Icon(if (open) Icons.Outlined.ExpandLess else Icons.Outlined.ExpandMore, null, tint = Muted) } }
         if (open) {

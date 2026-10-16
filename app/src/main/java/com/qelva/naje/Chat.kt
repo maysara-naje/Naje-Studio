@@ -165,7 +165,9 @@ fun ChatScreen(preview: Boolean, draft: String = "", sample: List<Msg> = emptyLi
                 when (r.optString("type")) {
                     "clarification" -> { val q = r.optJSONArray("suggestedQuickReplies")
                         msgs.add(Msg("assistant", r.optString("question"), "clarify", quick = (0 until (q?.length() ?: 0)).map { q!!.getString(it) })) }
-                    "proposal" -> { val p = r.getJSONObject("proposal"); msgs.add(Msg("assistant", p.optString("planSummary"), "proposal", proposal = p)) }
+                    "proposal" -> { val p = r.getJSONObject("proposal")
+                        if ((p.optJSONArray("steps")?.length() ?: 0) == 0) msgs.add(Msg("assistant", p.optString("planSummary").takeIf { it.isNotBlank() }?.plus("\n\n").orEmpty() + tr(R.string.ag_empty_plan), "clarify", quick = listOf(tr(R.string.ag_try_again))))
+                        else msgs.add(Msg("assistant", p.optString("planSummary"), "proposal", proposal = p)) }
                     else -> { val m = Msg("assistant", r.optString("message").ifBlank { outputText(r) }.ifBlank { tr(R.string.s_dbe22575) }, media = media); msgs.add(m)
                         val jobs = jobIds(j.opt("surfaceWork")).ifEmpty { jobIds(j.opt("media")) }
                         jobs.forEach { (jid, surf) -> scope.launch { var cur = m

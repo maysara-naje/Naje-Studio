@@ -86,4 +86,6 @@
     <string name="bg_list">Running in background</string>
     <string name="bg_step">Step %1$d of %2$d</string>
     <string name="bg_sample">Ward café launch campaign</string>
+    <string name="ag_empty_plan">I understood the goal but the plan came back without steps, so I have not started anything. Send again or tap "Try again".</string>
+    <string name="ag_try_again">Try again</string>
 </resources>

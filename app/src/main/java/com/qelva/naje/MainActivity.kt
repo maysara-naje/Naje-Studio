@@ -136,6 +136,7 @@ fun App(preview: Boolean, a: StartArgs, theme: String, setTheme: (String) -> Uni
     Column(Modifier.fillMaxSize().systemBarsPadding().imePadding()) {
         if (preview) Text("وضع المعاينة: بيانات تجريبية وليست من حسابك", Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.secondaryContainer).padding(horizontal = 24.dp, vertical = 6.dp),
             fontSize = 12.sp, color = MaterialTheme.colorScheme.onSecondaryContainer)
+        VerifyBanner(preview && a.screen == "verify")
         val chatMode = tab == Tab.Chat && (openChat == null || CHAT_TYPES.any { it.id == openChat!!.second })
         if (studio == null) TopBar(tab, if (chatMode) st.modelLabel(chatType) else null, onMenu = { scope.launch { drawer.open() } }, onModel = { showModels = true }, onNew = { newChat() }, preview = preview)
         Box(Modifier.weight(1f)) {
@@ -175,6 +176,7 @@ fun App(preview: Boolean, a: StartArgs, theme: String, setTheme: (String) -> Uni
 
 fun webSample(screen: String?, type: String): List<Msg> = when {
     screen == "quote" -> sampleChat()
+    screen == "routed" -> listOf(Msg("user", "صمملي بوستر لافتتاح مقهى بنابلس"), Msg("assistant", "عيّنة: جاهز، هذا البوستر بمقاس 4:5 مناسب لإنستغرام.", steps = listOf(Step("ناجي اختار: صورة · ${IMAGE_MODELS.first { it.id == "spectra" }.label} · HD · 4:5", emptyList(), "done"))))
     screen == "videoredirect" -> listOf(Msg("user", "اعملي فيديو قصير لافتتاح مقهى"), Msg("assistant", "عيّنة: الفيديو بينعمل بمحادثة فيديو مخصّصة، فيها اختيار النموذج والدقة والمدة. افتحها وطلبك بيكون جاهز فيها.", videoPrompt = "اعملي فيديو قصير لافتتاح مقهى"))
     screen == "chatreply" && type == "text" -> listOf(Msg("user", "لخّصلي أهم 3 اتجاهات بالتجارة الإلكترونية هالسنة"),
         Msg("assistant", "عيّنة:\n\n## أهم الاتجاهات\n1. **الدفع المؤجل** صار متوقع بكل متجر.\n2. **البيع عبر السوشال** مباشرة من الفيديو.\n3. **التوصيل بنفس اليوم** بالمدن الكبيرة.\n\nبدك أفصّل أي واحد؟", steps = listOf(Step("بحث مباشر", emptyList(), "done"))))
@@ -408,4 +410,19 @@ object PreviewFlags { var screen: String? = null }
                 .onSuccess { android.widget.Toast.makeText(ctx, "انحفظ الاسم", android.widget.Toast.LENGTH_SHORT).show() }
                 .onFailure { android.widget.Toast.makeText(ctx, "ما انحفظ: ${it.message}", android.widget.Toast.LENGTH_SHORT).show() }; saving = false } },
             Modifier.heightIn(min = 56.dp), enabled = name.isNotBlank() && !saving, shape = RoundedCornerShape(12.dp)) { Text("حفظ") } }
+}
+
+/** web email-verification banner: unverified users get a resend action (Firebase sendEmailVerification). */
+@Composable fun VerifyBanner(force: Boolean) {
+    val u = Backend.auth?.currentUser; val scope = rememberCoroutineScope(); val ctx = LocalContext.current
+    var hide by remember { mutableStateOf(false) }
+    if (hide || !(force || (u != null && !u.isEmailVerified && u.providerData.any { it.providerId == "password" }))) return
+    Row(Modifier.fillMaxWidth().background(Raised).padding(start = 16.dp, end = 4.dp, top = 4.dp, bottom = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+        Icon(Icons.Outlined.MarkEmailUnread, null, Modifier.size(18.dp), tint = Ink); Spacer(Modifier.width(10.dp))
+        Text("أكّد بريدك الإلكتروني عشان تفتح كل الميزات", Modifier.weight(1f), color = Ink, fontSize = 13.sp)
+        TextButton({ if (u == null) return@TextButton; scope.launch { runCatching { u.sendEmailVerification().await() }
+            .onSuccess { android.widget.Toast.makeText(ctx, "بعتنا رابط التأكيد لبريدك", android.widget.Toast.LENGTH_SHORT).show() }
+            .onFailure { android.widget.Toast.makeText(ctx, "ما قدرنا نبعت: ${it.message}", android.widget.Toast.LENGTH_SHORT).show() } } }) { Text("أعد الإرسال") }
+        IconButton({ hide = true }) { Icon(Icons.Outlined.Close, "إخفاء", Modifier.size(18.dp), tint = Muted) }
+    }
 }

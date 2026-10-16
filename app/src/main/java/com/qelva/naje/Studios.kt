@@ -1,5 +1,6 @@
 package com.qelva.naje
 
+import androidx.compose.ui.draw.clip
 import android.content.Intent
 import android.net.Uri
 import androidx.compose.foundation.*
@@ -51,7 +52,7 @@ val STUDIOS = listOf(
     Studio("creative", "الاستوديو الإبداعي", "/creative-studio", "تصاميم سوشال ميديا وبطاقات وأغلفة.", Icons.Outlined.Palette, "gen",
         listOf("بوست", "ستوري", "بطاقة عمل", "غلاف يوتيوب"), "فكرة التصميم", formats = listOf("مربع" to "1:1", "طولي" to "9:16", "عرضي" to "16:9"), group = "استوديوهات"),
     Studio("ident", "هوية وشعار", "/naje-ident", "شعارات وهويات بصرية وحزمة براند كاملة.", Icons.Outlined.AutoAwesomeMotion, "gen",
-        listOf("شعار", "هوية", "حزمة براند", "انترو", "أوترو", "الاثنان", "تحريك الشعار"), "اسم البراند ونشاطه", genMode = { when (it) { "شعار" -> "logo"; "حزمة براند" -> "brand_kit"; else -> "identity" } }, group = "استوديوهات"),
+        listOf("شعار", "هوية", "حزمة براند", "انترو", "أوترو", "الاثنان", "تحريك الشعار"), "اسم البراند ونشاطه", formats = listOf("يوتيوب" to "16:9", "تيك توك" to "9:16", "إنستغرام" to "1:1", "ريلز" to "9:16", "شورتس" to "9:16", "بودكاست" to "16:9", "شركات" to "16:9"), genMode = { when (it) { "شعار" -> "logo"; "حزمة براند" -> "brand_kit"; else -> "identity" } }, group = "استوديوهات"),
     Studio("ad", "Naje Ad Video", "/naje-ad", "إعلانات فيديو قصيرة أو صورة إعلانية.", Icons.Outlined.Movie, "gen",
         listOf("فيديو", "صورة إعلانية"), "شو بتعلن عنه؟", formats = listOf("5 ثواني" to "5", "8 ثواني" to "8"), genMode = { "video_ad" }, group = "استوديوهات"),
     Studio("projects", "المشاريع", "/projects", "مشاريعك المحفوظة على حسابك.", Icons.Outlined.Work, "list", emptyList(), "", group = "حسابك"),
@@ -82,7 +83,7 @@ fun StudioScreen(s: Studio, preview: Boolean, back: () -> Unit) = Column(Modifie
     }
     HorizontalDivider(color = Line)
     when (s.kind) {
-        "chat" -> ChatScreen(preview, sample = if (preview) studioSample(s) else emptyList(), studio = s, sampleAttach = if (preview && s.id == "dev") listOf("naje-web.zip") else if (preview && s.id == "source") listOf("تقرير-السوق.pdf") else emptyList())
+        "chat" -> if (s.id == "prompt") PromptStudio(preview) else ChatScreen(preview, sample = if (preview) studioSample(s) else emptyList(), studio = s, sampleAttach = if (preview && s.id == "dev") listOf("naje-web.zip") else if (preview && s.id == "source") listOf("تقرير-السوق.pdf") else emptyList())
         "gen" -> GenStudio(s, preview)
         "list" -> ListStudio(s, preview)
         else -> StoreStudio(preview)
@@ -114,7 +115,14 @@ fun GenStudio(s: Studio, preview: Boolean) {
         Row(Modifier.padding(top = 16.dp).horizontalScroll(rememberScrollState())) { s.modes.forEach { m -> FilterChip(m == mode, { mode = m }, { Text(m) }, Modifier.padding(end = 8.dp).heightIn(min = 40.dp)) } }
         if (s.id == "ident") OutlinedTextField(name, { name = it }, Modifier.fillMaxWidth().padding(top = 12.dp), label = { Text("الاسم كما بيظهر بالشعار") }, singleLine = true, shape = RoundedCornerShape(12.dp))
         OutlinedTextField(prompt, { prompt = it }, Modifier.fillMaxWidth().padding(top = 12.dp).heightIn(min = 120.dp), label = { Text(s.inputLabel) }, shape = RoundedCornerShape(12.dp))
-        if (s.formats.isNotEmpty() && !(s.id == "ad" && mode != "فيديو")) Row(Modifier.padding(top = 12.dp)) { s.formats.forEach { f -> FilterChip(f == fmt, { fmt = f }, { Text(f.first) }, Modifier.padding(end = 8.dp).heightIn(min = 40.dp)) } }
+        var style by remember { mutableStateOf<AdOpt?>(null) }; var cast by remember { mutableStateOf<AdOpt?>(null) }; var loc by remember { mutableStateOf<AdOpt?>(null) }
+        var lastJob by remember { mutableStateOf<String?>(null) }; var editText by remember { mutableStateOf("") }
+        if (s.id == "ad" && mode == "فيديو") {
+            AdPicker("الأسلوب", AD_STYLES, style, thumbs = false) { style = it }
+            AdPicker("الممثل", AD_AVATARS, cast, thumbs = true, path = "avatars") { cast = it }
+            AdPicker("الموقع", AD_LOCATIONS, loc, thumbs = true, path = "locations") { loc = it }
+        }
+        if (s.formats.isNotEmpty() && !(s.id == "ad" && mode != "فيديو") && !(s.id == "ident" && mode in listOf("شعار", "هوية", "حزمة براند"))) Row(Modifier.padding(top = 12.dp).horizontalScroll(rememberScrollState())) { s.formats.forEach { f -> FilterChip(f == fmt, { fmt = f }, { Text(f.first) }, Modifier.padding(end = 8.dp).heightIn(min = 40.dp)) } }
         Button({ busy = true; err = null; result = emptyList(); notes = null; status = "عم يجهّز ناجي الفكرة…"
             scope.launch {
                 if (preview) { delay(300); status = null; notes = "عيّنة: بدون اتصال حقيقي بوضع المعاينة."; busy = false; return@launch }
@@ -131,9 +139,10 @@ fun GenStudio(s: Studio, preview: Boolean) {
                     // Same endpoint as web NajeIdent / NajeAd: /api/naje-ad/generate → generation_jobs
                     val kindLine = when (motion) { "intro" -> "Brand intro sting before content"; "outro" -> "Brand outro with a clear call to action"; "both" -> "Intro then outro"; "logo" -> "Logo animation reveal"; else -> "Short video ad" }
                     val nb = JSONObject().put("prompt", "$kindLine for ${name.ifBlank { prompt.take(40) }}. $prompt").put("duration", if (s.id == "ad") (fmt?.second ?: "8").toInt() else 10)
-                        .put("aspectRatio", "16:9").put("resolution", "720p").put("model", "omni-1.1").put("productName", name.ifBlank { prompt.take(40) })
+                        .put("aspectRatio", if (s.id == "ident") (fmt?.second ?: "16:9") else "16:9").put("resolution", "720p").put("model", "omni-1.1").put("productName", name.ifBlank { prompt.take(40) })
+                    if (s.id == "ad") { style?.let { nb.put("prompt", nb.getString("prompt") + "\nStyle: " + it.prompt) }; cast?.let { nb.put("selectedAvatarId", it.id) }; loc?.let { nb.put("selectedLocationId", it.id) } }
                     runCatching { val j = Backend.call("/api/naje-ad/generate", nb); val jid = j.optString("jobId")
-                        if (jid.isBlank()) throw ApiError(j.optString("error").ifBlank { "ما بدأ التوليد" })
+                        if (jid.isBlank()) throw ApiError(j.optString("error").ifBlank { "ما بدأ التوليد" }); lastJob = jid
                         val done = Backend.pollJob(jid, false) { status = "عم يتولّد الفيديو… $it" }
                         result = (listOfNotNull(done.optString("permanentMediaUrl").takeIf { it.startsWith("http") }) + findMedia(done)).distinct()
                         result.forEach { Local.addFile(ctx, it, s.name) } }.onFailure { err = it.message }
@@ -165,6 +174,14 @@ fun GenStudio(s: Studio, preview: Boolean) {
         if (result.isEmpty() && !busy) Box(Modifier.padding(top = 16.dp).fillMaxWidth().aspectRatio(if (fmt?.second == "16:9") 16f / 9 else 1f).border(1.dp, Line, RoundedCornerShape(14.dp)), contentAlignment = Alignment.Center) {
             Text(if (preview) "مكان النتيجة (عيّنة)" else "النتيجة بتظهر هون", color = Muted, fontSize = 13.sp) }
         result.forEach { MediaItem(it) }
+        if (s.id == "ad" && lastJob != null && result.isNotEmpty() && !busy) Column(Modifier.padding(top = 12.dp)) {
+            // web NajeAd: /api/naje-ad/edit {jobId, instruction} and /api/naje-ad/extend {jobId}
+            fun follow(path: String, body: JSONObject) { busy = true; err = null; scope.launch { runCatching { val j = Backend.call(path, body); val jid = j.optString("jobId").ifBlank { throw ApiError(j.optString("error").ifBlank { "ما بدأ" }) }; lastJob = jid
+                val done = Backend.pollJob(jid, false) { status = "عم نجهّز النسخة الجديدة… $it" }; result = (listOfNotNull(done.optString("permanentMediaUrl").takeIf { it.startsWith("http") }) + findMedia(done)).distinct() }.onFailure { err = it.message }; status = null; busy = false } }
+            OutlinedTextField(editText, { editText = it }, Modifier.fillMaxWidth(), label = { Text("عدّل على الفيديو (مثلاً: خلّي الإضاءة أدفى)") }, shape = RoundedCornerShape(12.dp))
+            Row(Modifier.padding(top = 8.dp)) { Button({ follow("/api/naje-ad/edit", JSONObject().put("jobId", lastJob).put("instruction", editText.trim())); editText = "" }, enabled = editText.isNotBlank(), shape = RoundedCornerShape(12.dp)) { Text("عدّل") }
+                Spacer(Modifier.width(8.dp)); OutlinedButton({ follow("/api/naje-ad/extend", JSONObject().put("jobId", lastJob)) }, shape = RoundedCornerShape(12.dp)) { Text("مدّد المقطع") } }
+        }
     }
 }
 
@@ -212,3 +229,15 @@ fun ListRow(a: String, b: String, icon: ImageVector? = null, onClick: (() -> Uni
         Column(Modifier.weight(1f)) { Text(a, color = Ink, style = MaterialTheme.typography.bodyLarge, maxLines = 1); if (b.isNotBlank()) Text(b, color = Muted, fontSize = 13.sp) }
         trailing?.invoke()
     }
+
+@Composable fun AdPicker(title: String, opts: List<AdOpt>, sel: AdOpt?, thumbs: Boolean, path: String = "", pick: (AdOpt?) -> Unit) = Column(Modifier.padding(top = 16.dp)) {
+    Text(title + (sel?.let { ": ${it.name}" } ?: ""), color = Muted, fontSize = 13.sp)
+    androidx.compose.foundation.lazy.LazyRow(Modifier.padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        item { FilterChip(sel == null, { pick(null) }, { Text("تلقائي") }, Modifier.heightIn(min = 40.dp)) }
+        items(opts.size) { i -> val o = opts[i]
+            if (!thumbs) FilterChip(o == sel, { pick(o) }, { Text(o.name) }, Modifier.heightIn(min = 40.dp))
+            else Column(Modifier.width(96.dp).clip(RoundedCornerShape(12.dp)).border(if (o == sel) 2.dp else 1.dp, if (o == sel) Ink else Line, RoundedCornerShape(12.dp)).clickable { pick(o) }) {
+                coil.compose.AsyncImage(BuildConfig.API_BASE + "/$path/${o.id}." + (if (path == "locations") "webp" else "jpg"), o.name, Modifier.fillMaxWidth().height(96.dp).background(Raised), contentScale = androidx.compose.ui.layout.ContentScale.Crop)
+                Text(o.name, Modifier.padding(6.dp), fontSize = 11.sp, color = Ink, maxLines = 1) } }
+    }
+}

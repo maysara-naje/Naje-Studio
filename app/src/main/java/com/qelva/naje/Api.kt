@@ -25,6 +25,9 @@ object Backend {
     // Chat replies must never hang silently: bounded connect/read/write, a per-call cap, and real cancellation (Stop / timeouts abort the socket).
     // readTimeout 75s > server SSE heartbeat (25s) so an idle-but-alive stream survives, a dead one fails within ~75s.
     private val http = OkHttpClient.Builder().connectTimeout(15, TimeUnit.SECONDS).readTimeout(75, TimeUnit.SECONDS).writeTimeout(30, TimeUnit.SECONDS)
+        // Every request to the Naje API says it comes from the Android app (server gates app-only plan limits on it).
+        .addInterceptor { ch -> val r = ch.request(); val api = runCatching { java.net.URI(BuildConfig.API_BASE).host }.getOrNull()
+            ch.proceed(if (api == null || r.url.host == api) r.newBuilder().header("X-Naje-Client", "android").header("X-Naje-Client-Version", BuildConfig.VERSION_CODE.toString()).build() else r) }
         .retryOnConnectionFailure(true).build()
     const val CALL_CAP_S = 300L; const val SSE_CAP_S = 300L
     /** Executes a blocking OkHttp call so coroutine cancellation (Stop, withTimeout) cancels the socket. Retries once on transient connect errors / 502-504 before any byte was consumed. */

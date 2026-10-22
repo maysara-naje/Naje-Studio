@@ -60,14 +60,17 @@ val Paper @Composable get() = MaterialTheme.colorScheme.background
 val Tile @Composable get() = MaterialTheme.colorScheme.surface
 val Field @Composable get() = MaterialTheme.colorScheme.surfaceVariant
 val Pop @Composable get() = MaterialTheme.colorScheme.surfaceContainer
-val LightC = lightColorScheme(primary = Color(0xFF000000), onPrimary = Color.White, primaryContainer = Color(0xFFE6E6E2), onPrimaryContainer = Color(0xFF09090B),
-    background = Color(0xFFF7F7F5), onBackground = Color(0xFF000000), surface = Color(0xFFFFFFFF), onSurface = Color(0xFF000000), onSurfaceVariant = Color(0xFF3F3F46), outlineVariant = Color(0xFFE6E6E1),
-    outline = Color(0xFFA1A1AA), surfaceContainerHigh = Color(0xFFECECE8), surfaceContainer = Color(0xFFFFFFFF), surfaceContainerLow = Color(0xFFFFFFFF), surfaceContainerLowest = Color(0xFFFFFFFF), surfaceVariant = Color(0xFFF1F1EE), surfaceDim = Color(0xFFEDEDEA), surfaceBright = Color(0xFFFFFFFF), surfaceContainerHighest = Color(0xFFE6E6E2), surfaceTint = Color.Transparent,
-    secondaryContainer = Color(0xFFF1F1EE), onSecondaryContainer = Color(0xFF27272A), error = Color(0xFFB3261E))
-val DarkC = darkColorScheme(primary = Color(0xFFFFFFFF), onPrimary = Color(0xFF0E0E10), primaryContainer = Color(0xFF2A2A2F), onPrimaryContainer = Color(0xFFF4F4F5),
-    background = Color(0xFF0E0E10), onBackground = Color(0xFFF4F4F5), surface = Color(0xFF17171A), onSurface = Color(0xFFF4F4F5), onSurfaceVariant = Color(0xFFB4B4BC), outlineVariant = Color(0xFF2A2A2F),
-    outline = Color(0xFF5A5A63), surfaceContainerHigh = Color(0xFF2A2A2F), surfaceContainer = Color(0xFF1F1F23), surfaceContainerLow = Color(0xFF17171A), surfaceContainerLowest = Color(0xFF121214), surfaceVariant = Color(0xFF232327), surfaceDim = Color(0xFF0E0E10), surfaceBright = Color(0xFF2A2A2F), surfaceContainerHighest = Color(0xFF2E2E33), surfaceTint = Color.Transparent,
-    secondaryContainer = Color(0xFF232327), onSecondaryContainer = Color(0xFFE4E4E7), error = Color(0xFFF2B8B5))
+/** §A group card tone (F0F0EE / 1F1F22): grouped rows sit on this, no dividers. */
+val Group @Composable get() = MaterialTheme.colorScheme.surfaceContainerLow
+// DESIGN_BRIEF §A: page / raised / group / field / hair, near-black ink, accents stay tiny.
+val LightC = lightColorScheme(primary = Color(0xFF111111), onPrimary = Color.White, primaryContainer = Color(0xFFEAEAE8), onPrimaryContainer = Color(0xFF111111),
+    background = Color(0xFFFFFFFF), onBackground = Color(0xFF111111), surface = Color(0xFFFFFFFF), onSurface = Color(0xFF111111), onSurfaceVariant = Color(0xFF6B6B6B), outlineVariant = Color(0xFFE3E3E0),
+    outline = Color(0xFFA3A3A0), surfaceContainerHigh = Color(0xFFF6F6F5), surfaceContainer = Color(0xFFFFFFFF), surfaceContainerLow = Color(0xFFF0F0EE), surfaceContainerLowest = Color(0xFFFFFFFF), surfaceVariant = Color(0xFFEAEAE8), surfaceDim = Color(0xFFF0F0EE), surfaceBright = Color(0xFFFFFFFF), surfaceContainerHighest = Color(0xFFE3E3E0), surfaceTint = Color.Transparent,
+    secondaryContainer = Color(0xFFEAEAE8), onSecondaryContainer = Color(0xFF111111), error = Color(0xFFB3261E))
+val DarkC = darkColorScheme(primary = Color(0xFFF3F3F1), onPrimary = Color(0xFF0F0F10), primaryContainer = Color(0xFF27272A), onPrimaryContainer = Color(0xFFF3F3F1),
+    background = Color(0xFF0F0F10), onBackground = Color(0xFFF3F3F1), surface = Color(0xFF0F0F10), onSurface = Color(0xFFF3F3F1), onSurfaceVariant = Color(0xFFA1A1A6), outlineVariant = Color(0xFF2E2E32),
+    outline = Color(0xFF5A5A60), surfaceContainerHigh = Color(0xFF18181A), surfaceContainer = Color(0xFF1F1F22), surfaceContainerLow = Color(0xFF1F1F22), surfaceContainerLowest = Color(0xFF0F0F10), surfaceVariant = Color(0xFF27272A), surfaceDim = Color(0xFF0F0F10), surfaceBright = Color(0xFF27272A), surfaceContainerHighest = Color(0xFF2E2E32), surfaceTint = Color.Transparent,
+    secondaryContainer = Color(0xFF27272A), onSecondaryContainer = Color(0xFFE4E4E2), error = Color(0xFFF2B8B5))
 @OptIn(androidx.compose.ui.text.ExperimentalTextApi::class)
 private fun cairo(w: Int) = androidx.compose.ui.text.font.Font(R.font.cairo, FontWeight(w), variationSettings = androidx.compose.ui.text.font.FontVariation.Settings(androidx.compose.ui.text.font.FontVariation.weight(w)))
 val Cairo = androidx.compose.ui.text.font.FontFamily(cairo(400), cairo(500), cairo(600), cairo(700))

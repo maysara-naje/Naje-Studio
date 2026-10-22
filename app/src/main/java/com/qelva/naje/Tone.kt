@@ -27,11 +27,12 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 /** True when the active scheme is the charcoal (dark) one. */
 val IsDark @Composable get() = MaterialTheme.colorScheme.background.luminance() < .5f
 
-/** Card on paper: pure tile tone, a hairline that only whispers, and (light only) a very soft lift. */
-fun Modifier.tile(radius: Dp = 16.dp, lift: Dp = 1.dp): Modifier = composed {
+/** Group card (§A): a flat tonal block on the white/charcoal page — no hairline, no shadow; radius defaults to 20dp.
+ *  `lift` > 0 keeps a whisper of shadow for floating cards (light only). */
+fun Modifier.tile(radius: Dp = 20.dp, lift: Dp = 0.dp): Modifier = composed {
     val shape = RoundedCornerShape(radius); val dark = IsDark
-    (if (!dark && lift > 0.dp) shadow(lift, shape, ambientColor = Color.Black.copy(alpha = .05f), spotColor = Color.Black.copy(alpha = .07f)) else this)
-        .clip(shape).background(Tile).border(0.75.dp, Line.copy(alpha = if (dark) .55f else .75f), shape)
+    (if (!dark && lift > 1.dp) shadow(lift, shape, ambientColor = Color.Black.copy(alpha = .05f), spotColor = Color.Black.copy(alpha = .07f)) else this)
+        .clip(shape).background(Group)
 }
 
 /** Filled well: inputs, unselected chips and option tiles. Tone, not lines. */

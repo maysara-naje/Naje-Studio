@@ -1,6 +1,6 @@
 <resources>
   <style name="Naje.Splash" parent="Theme.SplashScreen">
-    <item name="windowSplashScreenBackground">#F7F7F5</item>
+    <item name="windowSplashScreenBackground">#FFFFFF</item>
     <item name="windowSplashScreenAnimatedIcon">@drawable/ic_splash</item>
         <item name="android:windowActionBar">false</item>
     <item name="android:windowNoTitle">true</item>

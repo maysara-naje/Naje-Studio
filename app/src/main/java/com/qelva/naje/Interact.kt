@@ -136,7 +136,7 @@ fun najeReaction(t: String): String? = when {
     // Quiet elapsed counter: appears only after 4s, so quick answers stay clean; long runs show they are alive.
     var secs by remember { mutableStateOf(0) }
     LaunchedEffect(Unit) { if (!still) while (true) { kotlinx.coroutines.delay(1000); secs++ } }
-    Row(verticalAlignment = Alignment.CenterVertically) { NajeThinking(26.dp); Text(shown, color = Muted, fontSize = 14.sp, modifier = Modifier.padding(start = 10.dp)); InkCaret()
+    Row(verticalAlignment = Alignment.CenterVertically) { Box(Modifier.breathe()) { NajeThinking(26.dp) }; Text(shown, color = Muted, fontSize = 14.sp, modifier = Modifier.padding(start = 10.dp)); InkCaret()
         if (secs >= 4) Text(if (secs < 60) "${secs}s" else "${secs / 60}m ${secs % 60}s", color = Muted.copy(alpha = .6f), fontSize = 12.sp, fontFamily = androidx.compose.ui.text.font.FontFamily.Monospace, modifier = Modifier.padding(start = 8.dp)) }
     queued.forEach { q -> Row(Modifier.padding(top = 8.dp, start = 36.dp), verticalAlignment = Alignment.CenterVertically) {
         Icon(Icons.Outlined.Schedule, null, tint = Muted, modifier = Modifier.size(14.dp))

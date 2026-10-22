@@ -119,6 +119,7 @@ fun NajeRoot(preview: Boolean, args: StartArgs) {
                 when {
                     preview && args.screen == "terms" -> ConsentGate(true, force = true) {}
                     preview && args.screen == "onboarding" -> Onboarding(true) {}
+                    preview && args.screen == "motion" -> MotionFrames()
                     preview -> App(preview, args, theme) { theme = it; Local.setTheme(ctx, it) }
                     else -> OnboardingGate { App(preview, args, theme) { theme = it; Local.setTheme(ctx, it) } } } }
         }
@@ -160,11 +161,11 @@ fun App(preview: Boolean, a: StartArgs, theme: String, setTheme: (String) -> Uni
                 Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(start = 8.dp, top = 4.dp, bottom = 8.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     CHAT_TYPES.drop(1).forEach { c -> Row(Modifier.tile(16.dp).clickable { newChat(c.id) }.heightIn(min = 36.dp).padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically) {
                         Icon(typeIcon(c.id), null, Modifier.size(16.dp), tint = Muted); Spacer(Modifier.width(6.dp)); Text(c.label, color = Ink, fontSize = 13.sp) } } }
-                DrawerRow(Icons.Outlined.GridView, tr(R.string.s_70f1b78c), tab == Tab.Studios && studio == null) { go(Tab.Studios) }
+                DrawerRow(Icons.Outlined.GridView, tr(R.string.s_70f1b78c), tab == Tab.Studios && studio == null, filled = Filled.GridView) { go(Tab.Studios) }
                 listOf("agent", "imagine", "dev").mapNotNull { id -> STUDIOS.firstOrNull { it.id == id } }.forEach { s0 ->
                     DrawerRow(Icons.Outlined.ChevronLeft, s0.name, studio?.id == s0.id, indent = true) { studio = s0; scope.launch { drawer.close() } } }
-                DrawerRow(Icons.Outlined.Folder, tr(R.string.s_340ba91b), tab == Tab.Files) { go(Tab.Files) }
-                DrawerRow(Icons.Outlined.Toll, tr(R.string.s_aa28150a), false) { go(Tab.Account) }
+                DrawerRow(Icons.Outlined.Folder, tr(R.string.s_340ba91b), tab == Tab.Files, filled = Filled.Folder) { go(Tab.Files) }
+                DrawerRow(Icons.Outlined.Toll, tr(R.string.s_aa28150a), false, filled = Filled.Toll) { go(Tab.Account) }
                 HorizontalDivider(color = Line, modifier = Modifier.padding(vertical = 8.dp))
                 BotsSection(preview, onOpen = { botOpen = it to "chat"; scope.launch { drawer.close() } }, onNew = { botOpen = null to "new"; scope.launch { drawer.close() } })
                 BackgroundRuns(preview) { id -> openChat = id to "agent"; go(Tab.Chat) }
@@ -198,10 +199,10 @@ fun App(preview: Boolean, a: StartArgs, theme: String, setTheme: (String) -> Uni
     if (showModels) ModelSheet(chatType, st) { showModels = false }
 }
 
-@Composable fun DrawerRow(icon: androidx.compose.ui.graphics.vector.ImageVector, label: String, selected: Boolean = false, strong: Boolean = false, indent: Boolean = false, onClick: () -> Unit) =
+@Composable fun DrawerRow(icon: androidx.compose.ui.graphics.vector.ImageVector, label: String, selected: Boolean = false, strong: Boolean = false, indent: Boolean = false, filled: androidx.compose.ui.graphics.vector.ImageVector? = null, onClick: () -> Unit) =
     Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(if (selected) Raised else androidx.compose.ui.graphics.Color.Transparent).clickable(onClick = onClick)
         .heightIn(min = if (indent) 40.dp else 48.dp).padding(start = if (indent) 40.dp else 12.dp, end = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-        if (!indent) { Icon(icon, null, Modifier.size(20.dp), tint = Ink); Spacer(Modifier.width(12.dp)) }
+        if (!indent) { Box(Modifier.selectPulse(selected, Accent)) { FillIcon(icon, filled, selected) }; Spacer(Modifier.width(12.dp)) }
         Text(label, color = if (indent) Muted else Ink, style = if (strong) MaterialTheme.typography.titleSmall else MaterialTheme.typography.bodyLarge, fontSize = if (indent) 14.sp else 15.sp) }
 
 @Composable fun ProfileRow(preview: Boolean, selected: Boolean, onClick: () -> Unit) {

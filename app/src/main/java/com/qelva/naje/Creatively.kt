@@ -139,7 +139,7 @@ private fun CreativelyBody(preview: Boolean) {
             Text("  ·  " + (if (Lang.en) "for designers" else "للمصممين"), color = Muted, fontSize = 12.sp)
             Spacer(Modifier.weight(1f)); Box(Modifier.size(width = 22.dp, height = 3.dp).background(Vermilion, RoundedCornerShape(2.dp))) }
         TabRow(tab, containerColor = Paper, divider = { HorizontalDivider(color = Line.copy(alpha = .6f), thickness = 0.5.dp) }, contentColor = Ink, indicator = { pos -> TabRowDefaults.SecondaryIndicator(Modifier.tabIndicatorOffset(pos[tab]), color = Vermilion, height = 2.dp) }) {
-            listOf(WebData.t(ctx, "creative.create", tr(R.string.cr_create)), WebData.t(ctx, "creative.gallery", tr(R.string.cr_gallery))).forEachIndexed { i, l -> Tab(tab == i, { tab = i }, text = { Text(l) }) } }
+            listOf(WebData.t(ctx, "creative.create", tr(R.string.cr_create)), WebData.t(ctx, "creative.gallery", tr(R.string.cr_gallery))).forEachIndexed { i, l -> Tab(tab == i, { tab = i }, text = { Text(l, Modifier.selectPulse(tab == i, Accent).padding(horizontal = 6.dp)) }) } }
         if (tab == 1) { CreativelyGallery(preview); return@Column }
         val formScroll = rememberScrollState(); if (preview && PreviewFlags.sub.endsWith("@form")) LaunchedEffect(formScroll.maxValue) { formScroll.scrollTo(1500.coerceAtMost(formScroll.maxValue)) }
         Column(Modifier.weight(1f).verticalScroll(formScroll).padding(20.dp).animateContentSize()) {

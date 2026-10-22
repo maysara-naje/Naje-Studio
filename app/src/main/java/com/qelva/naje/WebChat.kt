@@ -1,5 +1,7 @@
 package com.qelva.naje
 
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 
 import androidx.compose.foundation.layout.FlowRow
@@ -389,7 +391,8 @@ fun WebComposer(input: String, onInput: (String) -> Unit, busy: Boolean, onStop:
                 val can = input.isNotBlank() || (busy && onStop != null)
                 val hap = androidx.compose.ui.platform.LocalHapticFeedback.current
                 FilledIconButton({ hap.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.LongPress); if (input.isNotBlank()) onSend() else if (busy) onStop?.invoke() }, Modifier.size(40.dp).pressScale(.9f), enabled = can, colors = IconButtonDefaults.filledIconButtonColors(containerColor = Ink, contentColor = Bar, disabledContainerColor = Raised, disabledContentColor = Muted)) {
-                    if (busy && onStop != null && input.isBlank()) Icon(Icons.Outlined.Stop, tr(R.string.s_40ae792b), Modifier.size(20.dp)) else if (busy && input.isBlank()) CircularProgressIndicator(Modifier.size(16.dp), strokeWidth = 2.dp, color = Muted) else Icon(Icons.Outlined.ArrowUpward, tr(R.string.s_6dbd36c3), Modifier.size(20.dp)) }
+                    if (busy && onStop == null && input.isBlank()) CircularProgressIndicator(Modifier.size(16.dp), strokeWidth = 2.dp, color = Muted)
+                    else { val stopNow = busy && input.isBlank(); Box(Modifier.semantics { contentDescription = if (stopNow) tr(R.string.s_40ae792b) else tr(R.string.s_6dbd36c3) }) { SendStopGlyph(stopNow, LocalContentColor.current) } } }
             }
         }
     } }

@@ -46,6 +46,7 @@ class Screens(private val name: String, private val args: StartArgs) {
             l.add(arrayOf("68-image-low-balance", StartArgs("chat", chatType = "image", draft = "lowbal")))
             l.add(arrayOf("62-agent-gate-core", StartArgs("studios", "agent", "gate")))
             l.add(arrayOf("60-creatively-dark", StartArgs("studios", "creative", dark = true))); l.add(arrayOf("60-creatively", StartArgs("studios", "creative"))); l.add(arrayOf("60-creatively-form", StartArgs("studios", "creative", "identity@form"))); l.add(arrayOf("60-creatively-form-dark", StartArgs("studios", "creative", "identity@form", dark = true)))
+            l.add(arrayOf("70-motion-frames", StartArgs("motion"))); l.add(arrayOf("70-motion-frames-dark", StartArgs("motion", dark = true)))
             // Dark audit set: every Arabic light screen again in dark
             l.toList().filter { (it[1] as StartArgs).dark != true && !(it[0] as String).contains("dark") }.forEach { l.add(arrayOf("D-" + it[0], (it[1] as StartArgs).copy(dark = true))) }
             // English (LTR) set: mirror every Arabic screen

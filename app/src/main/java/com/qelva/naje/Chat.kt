@@ -386,7 +386,7 @@ fun MessageView(m: Msg, busy: Boolean, onQuick: (String) -> Unit, onApprove: () 
                 Icon(Icons.Outlined.AttachFile, null, Modifier.size(14.dp), tint = Muted); Spacer(Modifier.width(6.dp)); Text(a.take(30), fontSize = 12.sp, color = Muted) } }
             Row(Modifier.fillMaxWidth().padding(start = 48.dp), horizontalArrangement = Arrangement.End) {
                 Text(m.text, Modifier.clip(RoundedCornerShape(20.dp)).background(Raised).padding(16.dp, 10.dp), color = Ink, style = MaterialTheme.typography.bodyLarge.copy(textDirection = androidx.compose.ui.text.style.TextDirection.Content)) }
-            if (onEdit != null) Row { ActionIcon(Icons.Outlined.Edit, tr(R.string.s_2b6ec16b), onEdit); ActionIcon(Icons.Outlined.ContentCopy, tr(R.string.s_eb32f766)) { clip.setText(androidx.compose.ui.text.AnnotatedString(m.text)) } }
+            if (onEdit != null) Row { ActionIcon(Icons.Outlined.Edit, tr(R.string.s_2b6ec16b), onEdit); CopyAction(tr(R.string.s_eb32f766)) { clip.setText(androidx.compose.ui.text.AnnotatedString(m.text)) } }
         }
         return
     }
@@ -406,7 +406,7 @@ fun MessageView(m: Msg, busy: Boolean, onQuick: (String) -> Unit, onApprove: () 
         val imgs = m.media.filter { isImage(it) || it.startsWith("data:image") }
         if (imgs.size >= 2) { ImageDeck(imgs); m.media.filterNot { it in imgs }.forEach { MediaItem(it) } } else m.media.forEach { MediaItem(it) }
         if (m.text.isNotBlank() && !(busy && onRegenerate == null && m.text.isEmpty())) Row(Modifier.padding(top = 4.dp).offset(x = (-12).dp)) {
-            ActionIcon(Icons.Outlined.ContentCopy, tr(R.string.s_eb32f766)) { clip.setText(androidx.compose.ui.text.AnnotatedString(m.text)); android.widget.Toast.makeText(ctx, tr(R.string.s_4631d3f7), android.widget.Toast.LENGTH_SHORT).show() }
+            CopyAction(tr(R.string.s_eb32f766)) { clip.setText(androidx.compose.ui.text.AnnotatedString(m.text)); android.widget.Toast.makeText(ctx, tr(R.string.s_4631d3f7), android.widget.Toast.LENGTH_SHORT).show() }
             ActionIcon(Icons.Outlined.Share, tr(R.string.s_81a50c9d)) { ctx.startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, m.text), tr(R.string.s_81a50c9d))) }
             onRegenerate?.let { ActionIcon(Icons.Outlined.Refresh, tr(R.string.s_cfb84c6a), it) }
             onVersions?.let { ActionIcon(Icons.Outlined.History, tr(R.string.s_70c71ac7), it) }

@@ -97,8 +97,8 @@ private class AboveAnchor(val gap: Int) : androidx.compose.ui.window.PopupPositi
     val img = type == "image"
     fun done() = dismiss()
     val wide = kind == "model" || (kind == "quality" && img)
-    val shown = remember { androidx.compose.animation.core.Animatable(0f) }; LaunchedEffect(Unit) { shown.animateTo(1f, androidx.compose.animation.core.spring(dampingRatio = .85f, stiffness = 600f)) }
-    Surface(Modifier.then(if (wide) Modifier.fillMaxWidth(.94f) else Modifier.width(260.dp)).heightIn(max = 460.dp).graphicsLayerCompat(shown.value, .96f + .04f * shown.value), shape = RoundedCornerShape(22.dp), color = Pop, border = BorderStroke(0.75.dp, Line.copy(alpha = .7f)), shadowElevation = if (IsDark) 0.dp else 10.dp) {
+    val shown = remember { androidx.compose.animation.core.Animatable(0f) }; val calm = reducedMotion(); LaunchedEffect(Unit) { if (calm) shown.snapTo(1f) else shown.animateTo(1f, androidx.compose.animation.core.spring(dampingRatio = .62f, stiffness = 520f)) }
+    Surface(Modifier.then(if (wide) Modifier.fillMaxWidth(.94f) else Modifier.width(260.dp)).heightIn(max = 460.dp).graphicsLayerCompat(shown.value.coerceIn(0f, 1f), .9f + .1f * shown.value), shape = RoundedCornerShape(22.dp), color = Pop, border = BorderStroke(0.75.dp, Line.copy(alpha = .7f)), shadowElevation = if (IsDark) 0.dp else 10.dp) {
     Column(Modifier.padding(horizontal = 12.dp).padding(top = 14.dp, bottom = 10.dp).verticalScroll(rememberScrollState()).animateContentSize()) {
         val (title, sub, icon) = when (kind) {
             "model" -> Triple(if (img) L("اختر نموذج توليد الصور", "Choose an image model") else L("اختر نموذج توليد الفيديو", "Choose a video model"), if (img) "Naje Imagine Studio" else "Naje Video Studio", if (img) Icons.Outlined.Image else Icons.Outlined.Movie)
@@ -149,7 +149,7 @@ private class AboveAnchor(val gap: Int) : androidx.compose.ui.window.PopupPositi
                 Text(desc, color = Muted, fontSize = 12.sp, lineHeight = 18.sp, modifier = Modifier.padding(top = 4.dp))
             }
             lockTier?.let { LockTag(it) }
-            if (on) { Spacer(Modifier.width(8.dp)); Box(Modifier.size(22.dp).background(Ink, CircleShape), contentAlignment = Alignment.Center) { Icon(Icons.Outlined.Check, null, Modifier.size(14.dp), tint = MaterialTheme.colorScheme.background) } }
+            if (on) { Spacer(Modifier.width(8.dp)); Box(Modifier.size(22.dp).background(Ink, CircleShape), contentAlignment = Alignment.Center) { DrawnCheck(true, MaterialTheme.colorScheme.background, 14.dp) } }
         }
     }
 
@@ -157,7 +157,7 @@ private class AboveAnchor(val gap: Int) : androidx.compose.ui.window.PopupPositi
     Row(Modifier.fillMaxWidth().padding(vertical = 2.dp).clip(RoundedCornerShape(14.dp)).background(if (on) Ink else androidx.compose.ui.graphics.Color.Transparent).clickable(onClick = pick).heightIn(min = 46.dp).padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
         Text(label, Modifier.weight(1f), color = if (on) MaterialTheme.colorScheme.background else Ink, fontWeight = if (on) FontWeight.SemiBold else FontWeight.Normal, fontSize = 15.sp)
         lockTier?.let { LockTag(it) }
-        if (on) Icon(Icons.Outlined.Check, null, Modifier.size(18.dp), tint = MaterialTheme.colorScheme.background)
+        DrawnCheck(on, MaterialTheme.colorScheme.background, 18.dp)
     }
 
 /** Small lock + "upgrade to <plan>" pill shown on options above the user's plan; tapping the row opens the plans sheet. */

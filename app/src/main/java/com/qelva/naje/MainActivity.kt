@@ -421,6 +421,15 @@ fun fmtTime(ms: Long): String = SimpleDateFormat(tr(R.string.s_ac20e283), Locale
             // Long-press copies the exact build for support messages.
             (ctx.getSystemService(android.content.Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager).setPrimaryClip(android.content.ClipData.newPlainText("Naje", "Naje ${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE})"))
             android.widget.Toast.makeText(ctx, if (Lang.en) "Version copied" else "انتسخ رقم الإصدار", android.widget.Toast.LENGTH_SHORT).show() }) }) { ListRow(tr(R.string.s_8c0c0631), "${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE})", Icons.Outlined.Info) }
+        // §G2 floating settings search + §G3 report-a-problem
+        var settingsQ by remember { mutableStateOf("") }; var report by remember { mutableStateOf(false) }
+        Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 8.dp).clip(RoundedCornerShape(22.dp)).background(Group).padding(horizontal = 14.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+            Icon(Icons.Outlined.Search, null, Modifier.size(18.dp), tint = Muted); Spacer(Modifier.width(8.dp))
+            androidx.compose.foundation.text.BasicTextField(settingsQ, { settingsQ = it }, Modifier.weight(1f), singleLine = true,
+                textStyle = androidx.compose.ui.text.TextStyle(color = Ink, fontSize = 14.sp),
+                decorationBox = { inner -> Box { if (settingsQ.isEmpty()) Text(if (Lang.en) "Search settings" else "ابحث بالإعدادات", color = Muted, fontSize = 14.sp); inner() } }) }
+        TextButton({ report = true }, Modifier.fillMaxWidth().padding(horizontal = 16.dp)) { Text(if (Lang.en) "Report a problem" else "بلّغ عن مشكلة", color = Muted) }
+        if (report) ReportProblemSheet { report = false }
         // §G1: red sign-out in its own card; delete account stays centred red text inside ProfileExtras.
         Surface(onClick = onOut, Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp), shape = RoundedCornerShape(18.dp), color = MaterialTheme.colorScheme.errorContainer.copy(alpha = .35f)) {
             Row(Modifier.fillMaxWidth().heightIn(min = 52.dp).padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.Center) {
@@ -521,5 +530,35 @@ object PreviewFlags { var screen: String? = null; var sub = ""; val cvTab get() 
             .onSuccess { android.widget.Toast.makeText(ctx, tr(R.string.s_5ad3331a), android.widget.Toast.LENGTH_SHORT).show() }
             .onFailure { android.widget.Toast.makeText(ctx, tr(R.string.s_7cff13fa, it.message), android.widget.Toast.LENGTH_SHORT).show() } } }) { Text(tr(R.string.s_7a94a7e2)) }
         IconButton({ hide = true }) { Icon(Icons.Outlined.Close, tr(R.string.s_cdd3df9b), Modifier.size(18.dp), tint = Muted) }
+    }
+}
+
+
+/** §G3 report-a-problem sheet. */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable fun ReportProblemSheet(dismiss: () -> Unit) {
+    var cat by remember { mutableStateOf(if (Lang.en) "General feedback" else "ملاحظة عامة") }
+    var body by remember { mutableStateOf("") }; var contact by remember { mutableStateOf(true) }; var openCat by remember { mutableStateOf(false) }
+    val cats = if (Lang.en) listOf("General feedback", "Bug", "Rate a reply", "Harmful content", "Scam", "Privacy", "Copyright")
+        else listOf("ملاحظة عامة", "خلل", "تقييم رد", "محتوى مؤذي", "احتيال", "خصوصية", "حقوق نشر")
+    ModalBottomSheet(dismiss, containerColor = Bar) {
+        Column(Modifier.padding(horizontal = 20.dp).padding(bottom = 32.dp).verticalScroll(rememberScrollState())) {
+            Text(if (Lang.en) "Report a problem" else "بلّغ عن مشكلة", style = MaterialTheme.typography.titleMedium, color = Ink)
+            Text(if (Lang.en) "Category" else "التصنيف", color = Muted, fontSize = 12.sp, modifier = Modifier.padding(top = 16.dp))
+            Box { Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(Group).clickable { openCat = true }.padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
+                Text(cat, Modifier.weight(1f), color = Ink); Icon(Icons.Outlined.ExpandMore, null, tint = Muted) }
+                DropdownMenu(openCat, { openCat = false }) { cats.forEach { c -> DropdownMenuItem(text = { Text(c) }, onClick = { cat = c; openCat = false }) } } }
+            OutlinedTextField(body, { body = it }, Modifier.fillMaxWidth().padding(top = 12.dp).heightIn(min = 120.dp),
+                placeholder = { Text(if (Lang.en) "What happened?" else "شو صار؟") }, shape = RoundedCornerShape(14.dp))
+            Row(Modifier.padding(top = 10.dp).clip(RoundedCornerShape(14.dp)).background(Field).padding(horizontal = 12.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+                Icon(Icons.Outlined.Image, null, Modifier.size(18.dp), tint = Muted); Spacer(Modifier.width(8.dp))
+                Text(if (Lang.en) "Attach screenshot" else "أرفق لقطة شاشة", color = Ink, fontSize = 14.sp) }
+            Row(Modifier.fillMaxWidth().padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                Text(if (Lang.en) "Contact me back" else "تواصل معي", Modifier.weight(1f), color = Ink)
+                Switch(contact, { contact = it }, colors = SwitchDefaults.colors(checkedTrackColor = Ink, checkedThumbColor = Paper)) }
+            Button({ /* local only until a support endpoint exists */ dismiss() }, Modifier.fillMaxWidth().padding(top = 16.dp).height(48.dp),
+                enabled = body.isNotBlank(), shape = RoundedCornerShape(14.dp), colors = ButtonDefaults.buttonColors(containerColor = Ink, contentColor = Paper)) {
+                Text(if (Lang.en) "Send" else "إرسال") }
+        }
     }
 }

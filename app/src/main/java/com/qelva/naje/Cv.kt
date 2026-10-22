@@ -70,6 +70,7 @@ private fun w(ctx: Context, k: String, fb: String = "") = WebData.t(ctx, k, fb.i
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun CvStudio(preview: Boolean, startTab: Int = 0, gate: Boolean = false) {
+    var review by remember { mutableStateOf(false) }
     val ctx = LocalContext.current; val scope = rememberCoroutineScope()
     val prefs = remember { ctx.getSharedPreferences("naje", Context.MODE_PRIVATE) }
     var cv by remember { mutableStateOf(runCatching {
@@ -103,12 +104,16 @@ fun CvStudio(preview: Boolean, startTab: Int = 0, gate: Boolean = false) {
             } }.onFailure { toast = if (it is IllegalArgumentException) w(ctx, "cv.toast.fail") else it.message ?: w(ctx, "cv.toast.fail") }; busy = null } }
 
     var tab by remember { mutableIntStateOf(startTab) }
+    if (review) androidx.compose.ui.window.Dialog({ review = false }) {
+        Surface(shape = RoundedCornerShape(20.dp), color = Paper, tonalElevation = 6.dp) {
+            CvReview(onExport = { review = false; exportPdf(ctx, cv) }, dismiss = { review = false }) } }
     val tabs = listOf(tr(R.string.cv_build), w(ctx, "cv.coach.title"), w(ctx, "cv.scan.preview").substringBefore(" —"))
     Column(Modifier.fillMaxSize()) {
         Row(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
             Text(w(ctx, "cv.brand"), color = Ink, fontSize = 11.sp, letterSpacing = 3.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
             IconButton({ undo.removeLastOrNull()?.let { cv = JSONObject(it); if (!preview) prefs.edit().putString(KEY, it).apply() } }, enabled = undo.isNotEmpty()) { Icon(Icons.Outlined.Undo, w(ctx, "cv.studio.undo"), tint = Ink) }
             IconButton({ importing = true }) { Icon(Icons.Outlined.FileUpload, w(ctx, "cv.studio.import"), tint = Ink) }
+            IconButton({ review = true }) { Icon(Icons.Outlined.Checklist, if (Lang.en) "Review" else "راجِع", tint = Ink) }
             IconButton({ exportPdf(ctx, cv) }) { Icon(Icons.Outlined.PictureAsPdf, w(ctx, "cv.studio.pdf"), tint = Ink) }
             IconButton({ exportDocx(ctx, cv) }) { Icon(Icons.Outlined.Description, "Word", tint = Ink) }
         }
@@ -426,4 +431,24 @@ fun exportDocx(ctx: Context, cv: JSONObject) {
                 Button({ apply(CvJs.obj(ctx, "mergeCvPatch", cv, patch!!)) }, Modifier.weight(1f), shape = RoundedCornerShape(24.dp), colors = ButtonDefaults.buttonColors(Ink, MaterialTheme.colorScheme.background)) { Text(w(ctx, "cv.import.confirm"), fontWeight = FontWeight.Bold) } }
         }
     } }
+}
+
+
+/** §J «راجِع» step timeline before export. */
+@Composable fun CvReview(onExport: () -> Unit, dismiss: () -> Unit) {
+    val steps = if (Lang.en) listOf("Role & level", "Experience", "Education", "Skills", "Template", "Export")
+        else listOf("الدور والمستوى", "الخبرة", "التعليم", "المهارات", "القالب", "التصدير")
+    Column(Modifier.fillMaxWidth().tile(20.dp).padding(16.dp)) {
+        Text(if (Lang.en) "Review" else "راجِع", color = Ink, fontWeight = FontWeight.SemiBold, fontSize = 16.sp)
+        steps.forEachIndexed { i, t ->
+            Row(Modifier.padding(top = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+                Box(Modifier.size(22.dp).clip(CircleShape).background(if (i < steps.lastIndex) Ink else Field), contentAlignment = Alignment.Center) {
+                    if (i < steps.lastIndex) Icon(Icons.Outlined.Check, null, Modifier.size(14.dp), tint = Paper)
+                    else Text("${i + 1}", color = Ink, fontSize = 11.sp) }
+                Spacer(Modifier.width(10.dp)); Text(t, color = Ink, fontSize = 14.sp) } }
+        Row(Modifier.padding(top = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            TextButton(dismiss, Modifier.weight(1f)) { Text(if (Lang.en) "Back" else "رجوع") }
+            Button(onExport, Modifier.weight(1f), shape = RoundedCornerShape(14.dp), colors = ButtonDefaults.buttonColors(Ink, Paper)) {
+                Text(if (Lang.en) "Export" else "صدّر") } }
+    }
 }

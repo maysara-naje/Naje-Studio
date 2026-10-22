@@ -91,6 +91,7 @@ fun StudioScreen(s0: Studio, preview: Boolean, back: () -> Unit) = Column(Modifi
         if (build) BuildSwitch(s.id) { id -> s = STUDIOS.first { it.id == id } }
     }
     HorizontalDivider(color = Line.copy(alpha = .6f), thickness = 0.5.dp)
+    if (build) BuildChrome(preview, s.id == "dev")
     LaunchedEffect(Unit) { if (!preview) UserTier.load() else if (PreviewFlags.sub == "gate") UserTier.rank = 2 }
     val need = STUDIO_MIN_TIER[s.id] ?: 0
     if (((!preview && UserTier.known) || (preview && PreviewFlags.sub == "gate")) && locked(need)) { StudioGate(s.name, need); return@Column }
@@ -402,4 +403,38 @@ val BUILD_NAME get() = if (Lang.en) "Naje Build" else "ناجي بيلد"
             Text(label, color = if (on) Ink else Muted, fontSize = 13.sp, fontWeight = if (on) FontWeight.SemiBold else FontWeight.Normal,
                 modifier = Modifier.selectPulse(on, Ink).then(if (on) Modifier.tile(10.dp, lift = 0.dp) else Modifier).clip(RoundedCornerShape(10.dp))
                     .clickable { if (!on) { Haptic.segment(view); pick(id) } }.padding(horizontal = 12.dp, vertical = 6.dp)) } }
+}
+
+
+/** §E2 Naje Build header: project chip, artifact tiles, open-link bar, plan-first + cost chips. */
+@Composable fun BuildChrome(preview: Boolean, code: Boolean) {
+    var project by remember { mutableStateOf(if (Lang.en) "My project" else "مشروعي") }
+    var planFirst by remember { mutableStateOf(true) }
+    var art by remember { mutableStateOf(if (code) "code" else "site") }
+    val subdomain = remember { (if (preview) "demo" else "app") + ".qelva.site" }
+    Column(Modifier.fillMaxWidth().padding(start = 12.dp, end = 12.dp, bottom = 8.dp)) {
+        Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Row(Modifier.clip(RoundedCornerShape(14.dp)).background(Group).padding(horizontal = 12.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                Text(project, color = Ink, fontSize = 13.sp, maxLines = 1); Icon(Icons.Outlined.ExpandMore, null, Modifier.size(16.dp), tint = Muted) }
+            listOf("site" to (if (Lang.en) "Site" else "موقع"), "design" to (if (Lang.en) "Design" else "تصميم"), "code" to (if (Lang.en) "Code" else "كود"), "new" to "+").forEach { (id, l) ->
+                val on = art == id
+                Text(l, Modifier.clip(RoundedCornerShape(14.dp)).background(if (on) Ink else Field).clickable { if (id == "new") art = "site" else art = id }
+                    .padding(horizontal = 12.dp, vertical = 8.dp), color = if (on) Paper else Ink, fontSize = 13.sp) }
+        }
+        val ctx = androidx.compose.ui.platform.LocalContext.current
+        Row(Modifier.fillMaxWidth().padding(top = 8.dp).clip(RoundedCornerShape(14.dp)).background(Group).clickable {
+            runCatching { ctx.startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse("https://$subdomain"))) }
+        }.padding(horizontal = 14.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+            Icon(Icons.Outlined.OpenInNew, null, Modifier.size(16.dp), tint = Muted); Spacer(Modifier.width(8.dp))
+            Text(if (Lang.en) "Open $subdomain" else "افتح $subdomain", Modifier.weight(1f), color = Ink, fontSize = 13.sp, maxLines = 1)
+            IconButton({
+                (ctx.getSystemService(android.content.Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager)
+                    .setPrimaryClip(android.content.ClipData.newPlainText("link", "https://$subdomain"))
+            }, Modifier.size(32.dp)) { Icon(Icons.Outlined.ContentCopy, null, Modifier.size(16.dp), tint = Muted) } }
+        Row(Modifier.padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+            Row(Modifier.clip(RoundedCornerShape(14.dp)).background(if (planFirst) Ink else Field).clickable { planFirst = !planFirst }.padding(horizontal = 12.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                androidx.compose.material3.Checkbox(planFirst, { planFirst = it }, Modifier.size(18.dp), colors = androidx.compose.material3.CheckboxDefaults.colors(checkedColor = if (planFirst) Paper else Ink, uncheckedColor = Ink, checkmarkColor = Ink))
+                Spacer(Modifier.width(6.dp)); Text(if (Lang.en) "Plan first" else "خطة أولاً", color = if (planFirst) Paper else Ink, fontSize = 13.sp) }
+            Text(if (Lang.en) "from 2 pts" else "من ٢ نقطة", Modifier.clip(RoundedCornerShape(14.dp)).background(Field).padding(horizontal = 12.dp, vertical = 8.dp), color = Muted, fontSize = 13.sp) }
+    }
 }

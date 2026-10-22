@@ -26,7 +26,7 @@ Status: [x] done in this build · [ ] not yet · [s] needs server work (contract
 17. [ ] Pressed state on Tiles darkens the fill one step instead of a ripple flash
 18. [x] surfaceTint transparent: no purple tint from M3 elevation
 19. [ ] Scroll edge: hairline under the header appears only after content scrolls under it
-20. [ ] Bottom bars (produce bar, composer) get a 12dp Paper fade above them, not a line
+20. [x] Bottom bars (produce bar, composer) get a 12dp Paper fade above them, not a line
 
 ## 2. Motion (restrained, 150–300 ms, honours "Remove animations")
 21. [x] Send arrow morphs into a stop square (shaft widens, chevron folds onto the top edge), 240 ms spring
@@ -74,7 +74,7 @@ Status: [x] done in this build · [ ] not yet · [s] needs server work (contract
 59. [ ] A long paste (>1200 chars) collapses into a "pasted text · N lines" chip
 60. [ ] Attachment chips show a 48dp remove target
 61. [ ] Placeholder per chat type, and a different one in a temporary chat
-62. [ ] Composer grows to 6 lines, then scrolls internally
+62. [x] Composer grows to 6 lines, then scrolls internally
 63. [ ] Character count appears only past 80% of the limit
 64. [ ] Draft survives process death (already per chat); never for temporary chats
 65. [x] Temporary chat never writes drafts
@@ -100,7 +100,7 @@ Status: [x] done in this build · [ ] not yet · [s] needs server work (contract
 83. [ ] Long replies get a "Back to top of this reply" chip
 84. [ ] Tables in replies scroll horizontally inside a Tile
 85. [ ] Links show the domain in Muted after the anchor text
-86. [ ] Images in replies open full-screen with pinch zoom and a drag-to-dismiss
+86. [x] Images in replies open full-screen with pinch zoom and a drag-to-dismiss
 87. [ ] Assistant reactions stay small and never cover text
 88. [ ] Selection mode: a native text-selection sheet for any message
 89. [ ] Streaming cursor (ink caret) stops blinking once streaming ends

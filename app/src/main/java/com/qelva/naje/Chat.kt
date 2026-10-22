@@ -496,28 +496,58 @@ suspend fun watchMission(id: String, onUpdate: (List<Step>, String?, String?, Li
     }
 }
 
-@Composable
-fun StepList(steps: List<Step>) = Column(Modifier.padding(top = 14.dp).fillMaxWidth().animateContentSize(spring(.9f, 400f))) {
-    // "Ink thread": one hairline that the work travels down; each real step is a node on it.
-    Text(tr(R.string.s_7c7e05ac).uppercase(), color = Muted, fontSize = 11.sp, letterSpacing = 1.5.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(bottom = 6.dp))
+/** §E1 step timeline: 2dp hair connector, 10dp state dots, collapsed by default to «N خطوات ⌄». */
+@Composable fun StepList(steps: List<Step>) {
+    if (steps.isEmpty()) return
+    var expanded by remember { mutableStateOf(false) }
     val ink = MaterialTheme.colorScheme.onSurface; val line = MaterialTheme.colorScheme.outlineVariant; val err = MaterialTheme.colorScheme.error
-    steps.forEachIndexed { i, s -> var open by remember { mutableStateOf(false) }; val lastNode = i == steps.lastIndex
-        AppearIn(s.title) { Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min)) {
-            Box(Modifier.width(22.dp).fillMaxHeight()) {
-                androidx.compose.foundation.Canvas(Modifier.matchParentSize()) { val cx = size.width / 2; val cy = 19.dp.toPx()
-                    if (i > 0) drawLine(line, androidx.compose.ui.geometry.Offset(cx, 0f), androidx.compose.ui.geometry.Offset(cx, cy - 6.dp.toPx()), 1.dp.toPx())
-                    if (!lastNode) drawLine(line, androidx.compose.ui.geometry.Offset(cx, cy + 6.dp.toPx()), androidx.compose.ui.geometry.Offset(cx, size.height), 1.dp.toPx())
-                    when (s.status) { "done" -> drawCircle(ink, 4.dp.toPx(), androidx.compose.ui.geometry.Offset(cx, cy))
-                        "failed" -> { val d = 4.dp.toPx(); drawLine(err, androidx.compose.ui.geometry.Offset(cx - d, cy - d), androidx.compose.ui.geometry.Offset(cx + d, cy + d), 1.6.dp.toPx()); drawLine(err, androidx.compose.ui.geometry.Offset(cx + d, cy - d), androidx.compose.ui.geometry.Offset(cx - d, cy + d), 1.6.dp.toPx()) }
-                        "running" -> {}
-                        else -> drawCircle(line, 4.dp.toPx(), androidx.compose.ui.geometry.Offset(cx, cy), style = androidx.compose.ui.graphics.drawscope.Stroke(1.2.dp.toPx())) } }
-                if (s.status == "running") Box(Modifier.align(Alignment.TopCenter).padding(top = 12.dp)) { NajeThinking(16.dp) } }
-            Column(Modifier.weight(1f).padding(start = 10.dp, bottom = if (lastNode) 0.dp else 4.dp).clickable(enabled = s.output.isNotBlank()) { open = !open }.padding(vertical = 8.dp)) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    TypedOnce(s.title, color = if (s.status == "pending") Muted else Ink, modifier = Modifier.weight(1f, false))
-                    if (s.output.isNotBlank()) Icon(if (open) Icons.Outlined.ExpandLess else Icons.Outlined.ExpandMore, null, tint = Muted, modifier = Modifier.padding(start = 4.dp).size(16.dp)) }
-                if (s.tools.isNotEmpty()) Text(s.tools.joinToString("  ·  "), color = Muted, fontSize = 12.sp, fontFamily = androidx.compose.ui.text.font.FontFamily.Monospace)
-                AnimatedVisibility(open, enter = fadeIn() + expandVertically(), exit = fadeOut() + shrinkVertically()) { Text(s.output.take(1200), color = Muted, fontSize = 13.sp, lineHeight = 20.sp, modifier = Modifier.padding(top = 4.dp)) } } } }
+    Column(Modifier.padding(top = 14.dp).fillMaxWidth().animateContentSize(spring(.9f, 400f))) {
+        Row(Modifier.clip(RoundedCornerShape(12.dp)).clickable { expanded = !expanded }.padding(vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+            Text(if (Lang.en) "${steps.size} steps" else "${steps.size} خطوات", color = Ink, fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
+            Icon(if (expanded) Icons.Outlined.ExpandLess else Icons.Outlined.ExpandMore, null, Modifier.size(18.dp).padding(start = 2.dp), tint = Muted)
+            Spacer(Modifier.weight(1f))
+            TextButton({ StepsSheetState.open = steps }) { Text(if (Lang.en) "Steps" else "الخطوات", fontSize = 12.sp, color = Muted) } }
+        AnimatedVisibility(expanded) {
+            Column {
+                steps.forEachIndexed { i, s -> var open by remember { mutableStateOf(false) }; val lastNode = i == steps.lastIndex
+                    AppearIn(s.title) { Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min)) {
+                        Box(Modifier.width(22.dp).fillMaxHeight()) {
+                            androidx.compose.foundation.Canvas(Modifier.matchParentSize()) {
+                                val cx = size.width / 2; val cy = 19.dp.toPx()
+                                if (i > 0) drawLine(line, androidx.compose.ui.geometry.Offset(cx, 0f), androidx.compose.ui.geometry.Offset(cx, cy - 6.dp.toPx()), 2.dp.toPx())
+                                if (!lastNode) drawLine(line, androidx.compose.ui.geometry.Offset(cx, cy + 6.dp.toPx()), androidx.compose.ui.geometry.Offset(cx, size.height), 2.dp.toPx())
+                                when (s.status) {
+                                    "done" -> drawCircle(ink, 5.dp.toPx(), androidx.compose.ui.geometry.Offset(cx, cy))
+                                    "failed" -> { val d = 4.dp.toPx(); drawLine(err, androidx.compose.ui.geometry.Offset(cx - d, cy - d), androidx.compose.ui.geometry.Offset(cx + d, cy + d), 1.6.dp.toPx()); drawLine(err, androidx.compose.ui.geometry.Offset(cx + d, cy - d), androidx.compose.ui.geometry.Offset(cx - d, cy + d), 1.6.dp.toPx()) }
+                                    "running" -> {}
+                                    else -> drawCircle(line, 5.dp.toPx(), androidx.compose.ui.geometry.Offset(cx, cy), style = androidx.compose.ui.graphics.drawscope.Stroke(1.2.dp.toPx())) } }
+                            if (s.status == "running") Box(Modifier.align(Alignment.TopCenter).padding(top = 12.dp)) { NajeThinking(16.dp) } }
+                        Column(Modifier.weight(1f).padding(start = 10.dp, bottom = if (lastNode) 0.dp else 4.dp).clickable(enabled = s.output.isNotBlank()) { open = !open }.padding(vertical = 8.dp)) {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                TypedOnce(s.title, color = if (s.status == "pending") Muted else Ink, modifier = Modifier.weight(1f, false))
+                                if (s.output.isNotBlank()) Icon(if (open) Icons.Outlined.ExpandLess else Icons.Outlined.ExpandMore, null, tint = Muted, modifier = Modifier.padding(start = 4.dp).size(16.dp)) }
+                            if (s.tools.isNotEmpty()) Text(s.tools.joinToString("  ·  "), color = Muted, fontSize = 12.sp, fontFamily = androidx.compose.ui.text.font.FontFamily.Monospace)
+                            AnimatedVisibility(open) { Text(s.output.take(1200), color = Muted, fontSize = 13.sp, lineHeight = 20.sp, modifier = Modifier.padding(top = 4.dp)) } } } } }
+            }
+        }
+    }
+    if (StepsSheetState.open != null) StepsSheet()
+}
+
+object StepsSheetState { var open by mutableStateOf<List<Step>?>(null) }
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable fun StepsSheet() {
+    val steps = StepsSheetState.open ?: return
+    ModalBottomSheet({ StepsSheetState.open = null }, containerColor = Bar) {
+        Column(Modifier.padding(horizontal = 20.dp).padding(bottom = 32.dp).verticalScroll(rememberScrollState())) {
+            Text(if (Lang.en) "Steps" else "الخطوات", style = MaterialTheme.typography.titleMedium, color = Ink, modifier = Modifier.padding(bottom = 12.dp))
+            steps.forEachIndexed { i, s ->
+                Row(Modifier.padding(vertical = 8.dp), verticalAlignment = Alignment.Top) {
+                    Text("${i + 1}.", color = Muted, modifier = Modifier.width(28.dp))
+                    Column { Text(s.title, color = Ink, fontWeight = FontWeight.SemiBold)
+                        if (s.tools.isNotEmpty()) Text(s.tools.joinToString(" · "), color = Muted, fontSize = 12.sp)
+                        if (s.output.isNotBlank()) Text(s.output.take(800), color = Muted, fontSize = 13.sp, modifier = Modifier.padding(top = 4.dp)) } } }
+        }
     }
 }
 
@@ -568,14 +598,29 @@ fun fileIcon(u: String) = when {
     Regex("(?i)\\.(mp4|webm)|video").containsMatchIn(u) -> Icons.Outlined.Movie; Regex("(?i)\\.(mp3|wav)").containsMatchIn(u) -> Icons.Outlined.Audiotrack
     else -> Icons.Outlined.InsertDriveFile }
 
+/** §H2 full-screen black viewer: top share/download/more, bottom tools; swipe-down via Back/close. */
 @Composable fun ZoomDialog(url: String, dismiss: () -> Unit) = androidx.compose.ui.window.Dialog(dismiss, androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false)) {
     var sc by remember { mutableFloatStateOf(1f) }; var off by remember { mutableStateOf(androidx.compose.ui.geometry.Offset.Zero) }
+    val ctx = LocalContext.current
     val ts = androidx.compose.foundation.gestures.rememberTransformableState { z, p, _ -> sc = (sc * z).coerceIn(1f, 5f); off = if (sc == 1f) androidx.compose.ui.geometry.Offset.Zero else off + p }
+    val W = androidx.compose.ui.graphics.Color.White
     Box(Modifier.fillMaxSize().background(androidx.compose.ui.graphics.Color.Black)) {
         AsyncImage(url, tr(R.string.s_cb07e96d), Modifier.fillMaxSize().transformable(ts).graphicsLayer(scaleX = sc, scaleY = sc, translationX = off.x, translationY = off.y), contentScale = ContentScale.Fit)
-        Row(Modifier.align(Alignment.TopEnd).systemBarsPadding().padding(8.dp)) { val ctx = LocalContext.current
-            IconButton({ download(ctx, url) }) { Icon(Icons.Outlined.Download, tr(R.string.s_99dae68e), tint = androidx.compose.ui.graphics.Color.White) }
-            IconButton(dismiss) { Icon(Icons.Outlined.Close, tr(R.string.s_9932cca0), tint = androidx.compose.ui.graphics.Color.White) } }
+        Row(Modifier.align(Alignment.TopCenter).fillMaxWidth().systemBarsPadding().padding(8.dp), verticalAlignment = Alignment.CenterVertically) {
+            IconButton(dismiss) { Icon(Icons.Outlined.Close, tr(R.string.s_9932cca0), tint = W) }
+            Spacer(Modifier.weight(1f))
+            IconButton({
+                ctx.startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, url), tr(R.string.s_81a50c9d)))
+            }) { Icon(Icons.Outlined.Share, tr(R.string.s_81a50c9d), tint = W) }
+            IconButton({ download(ctx, url) }) { Icon(Icons.Outlined.Download, tr(R.string.s_99dae68e), tint = W) }
+            IconButton({ /* more */ }) { Icon(Icons.Outlined.MoreHoriz, if (Lang.en) "More" else "المزيد", tint = W) }
+        }
+        Row(Modifier.align(Alignment.BottomCenter).fillMaxWidth().systemBarsPadding().padding(16.dp), horizontalArrangement = Arrangement.SpaceEvenly) {
+            listOf(Icons.Outlined.Delete to (if (Lang.en) "Delete" else "احذف"), Icons.Outlined.AspectRatio to (if (Lang.en) "Resize" else "حجم"),
+                Icons.Outlined.Brush to (if (Lang.en) "Draw" else "ارسم"), Icons.Outlined.Edit to (if (Lang.en) "Edit" else "عدّل")).forEach { (ic, l) ->
+                Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.clickable { /* wired by callers */ }) {
+                    Icon(ic, l, tint = W, modifier = Modifier.size(22.dp)); Text(l, color = W, fontSize = 11.sp, modifier = Modifier.padding(top = 4.dp)) } }
+        }
     }
 }
 

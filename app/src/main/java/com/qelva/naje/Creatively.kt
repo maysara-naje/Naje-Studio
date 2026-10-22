@@ -1,26 +1,27 @@
 package com.qelva.naje
 
-import androidx.compose.material.icons.outlined.*
-
-import androidx.compose.foundation.layout.FlowRow
-
-import androidx.compose.ui.draw.drawBehind
-
-import androidx.compose.ui.graphics.luminance
-import androidx.compose.material3.TabRowDefaults.tabIndicatorOffset
 import android.content.Context
 import androidx.compose.animation.animateContentSize
 import androidx.compose.foundation.*
+import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Star
+import androidx.compose.material.icons.outlined.*
 import androidx.compose.material.icons.outlined.StarOutline
 import androidx.compose.material3.*
+import androidx.compose.material3.TabRowDefaults.tabIndicatorOffset
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
@@ -31,6 +32,11 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import org.json.JSONArray
 import org.json.JSONObject
+
+
+
+
+
 
 /** Web data bundled verbatim from naje-qv (tools/export_web_data.ts → assets/web). */
 object WebData {
@@ -279,13 +285,55 @@ private fun CreativelyBody(preview: Boolean) {
 
 
 /** §H1 stub: a sketch sheet. Full pen/shapes/eraser rail ships next; this opens the surface so Creatively can grow into it. */
+/** §H1 doodle rail: pen colours, thickness, undo, clear; paths drawn on canvas. */
 @Composable fun DoodlePad(onDone: (String) -> Unit) {
-    var strokes by remember { mutableStateOf(0) }
+    data class InkStroke(val path: androidx.compose.ui.graphics.Path, val color: Color, val width: Float)
+    val strokes = remember { mutableStateListOf<InkStroke>() }
+    var cur by remember { mutableStateOf<InkStroke?>(null) }
+    val inkC = Ink; val fieldC = Field; val paperC = Paper; val mutedC = Muted
+    var color by remember { mutableStateOf(inkC) }
+    var thick by remember { mutableStateOf(4f) }
+    var erase by remember { mutableStateOf(false) }
+    val palette = listOf(inkC, Color(0xFFE11D48), Color(0xFF2563EB), Color(0xFF059669), Color(0xFFF59E0B), Color(0xFFFFFFFF))
     Column(Modifier.fillMaxWidth().tile(20.dp).padding(16.dp)) {
         Text(if (Lang.en) "Sketch a frame" else "ارسم إطاراً", color = Ink, fontWeight = FontWeight.SemiBold)
-        Text(if (Lang.en) "Pen · shapes · eraser · thickness — coming next." else "قلم · أشكال · ممحاة · سماكة — قريباً.", color = Muted, fontSize = 13.sp, modifier = Modifier.padding(top = 4.dp))
-        Box(Modifier.fillMaxWidth().padding(top = 12.dp).aspectRatio(1f).clip(RoundedCornerShape(16.dp)).background(Field).clickable { strokes++ }, contentAlignment = Alignment.Center) {
-            Text(if (strokes == 0) (if (Lang.en) "Tap to sketch" else "اضغط للرسم") else "$strokes", color = Muted) }
+        Row(Modifier.padding(top = 10.dp).horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+            palette.forEach { c ->
+                Box(Modifier.size(28.dp).clip(CircleShape).background(c).border(if (c == color && !erase) 2.dp else 0.dp, inkC, CircleShape)
+                    .clickable { color = c; erase = false }) }
+            Box(Modifier.size(28.dp).clip(CircleShape).background(if (erase) inkC else fieldC).clickable { erase = !erase }, contentAlignment = Alignment.Center) {
+                Icon(Icons.Outlined.FormatColorReset, if (Lang.en) "Eraser" else "ممحاة", Modifier.size(16.dp), tint = if (erase) paperC else inkC) }
+            listOf(2f to "S", 4f to "M", 8f to "L").forEach { (w, l) ->
+                Text(l, Modifier.clip(RoundedCornerShape(10.dp)).background(if (thick == w) inkC else fieldC).clickable { thick = w }
+                    .padding(horizontal = 10.dp, vertical = 6.dp), color = if (thick == w) paperC else inkC, fontSize = 12.sp) }
+            Spacer(Modifier.weight(1f))
+            IconButton({ if (strokes.isNotEmpty()) strokes.removeAt(strokes.lastIndex) }, enabled = strokes.isNotEmpty()) { Icon(Icons.Outlined.Undo, null, tint = inkC) }
+            IconButton({ strokes.clear(); cur = null }, enabled = strokes.isNotEmpty() || cur != null) { Icon(Icons.Outlined.Delete, null, tint = mutedC) }
+        }
+        Box(Modifier.fillMaxWidth().padding(top = 12.dp).aspectRatio(1f).clip(RoundedCornerShape(16.dp)).background(fieldC)
+            .pointerInput(color, thick, erase, fieldC) {
+                detectDragGestures(
+                    onDragStart = { off ->
+                        val p = androidx.compose.ui.graphics.Path().apply { moveTo(off.x, off.y) }
+                        cur = InkStroke(p, if (erase) fieldC else color, if (erase) thick * 3f else thick)
+                    },
+                    onDrag = { change, _ ->
+                        change.consume()
+                        cur?.path?.lineTo(change.position.x, change.position.y)
+                    },
+                    onDragEnd = { cur?.let { strokes.add(it) }; cur = null },
+                    onDragCancel = { cur = null })
+            }) {
+            var tick by remember { mutableIntStateOf(0) }
+            // Force recomposition while drawing
+            LaunchedEffect(cur) { while (cur != null) { tick++; kotlinx.coroutines.delay(16) } }
+            androidx.compose.foundation.Canvas(Modifier.fillMaxSize()) {
+                @Suppress("UNUSED_EXPRESSION") tick
+                strokes.forEach { s -> drawPath(s.path, s.color, style = androidx.compose.ui.graphics.drawscope.Stroke(width = s.width, cap = androidx.compose.ui.graphics.StrokeCap.Round, join = androidx.compose.ui.graphics.StrokeJoin.Round)) }
+                cur?.let { s -> drawPath(s.path, s.color, style = androidx.compose.ui.graphics.drawscope.Stroke(width = s.width, cap = androidx.compose.ui.graphics.StrokeCap.Round, join = androidx.compose.ui.graphics.StrokeJoin.Round)) }
+            }
+            if (strokes.isEmpty() && cur == null) Text(if (Lang.en) "Draw here" else "ارسم هنا", Modifier.align(Alignment.Center), color = Muted)
+        }
         Button({ onDone(if (Lang.en) "Animate my doodle" else "حرّك رسمتي") }, Modifier.fillMaxWidth().padding(top = 12.dp).height(48.dp), shape = RoundedCornerShape(14.dp), colors = ButtonDefaults.buttonColors(containerColor = Ink, contentColor = Paper)) {
             Text(if (Lang.en) "Animate" else "حرّك") }
     }

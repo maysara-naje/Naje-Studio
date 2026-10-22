@@ -1,5 +1,10 @@
 package com.qelva.naje
 
+import androidx.compose.ui.text.font.FontWeight
+
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
@@ -38,7 +43,7 @@ import org.json.JSONObject
 
 /** Settings state of one web chat (mirrors Chat.tsx + *ChatPanel.tsx). */
 class GenSettings {
-    var textTier by mutableStateOf("core"); var grounding by mutableStateOf(false)
+    var textTier by mutableStateOf("core"); var grounding by mutableStateOf(false); var thinkDeep by mutableStateOf(false)
     var imageModel by mutableStateOf("spectra"); var imageQuality by mutableStateOf("standard"); var imagePreset by mutableStateOf(""); var aspect by mutableStateOf("1:1")
     var videoModel by mutableStateOf("veo"); var videoRes by mutableStateOf("720p"); var videoDur by mutableStateOf("4"); var videoAspect by mutableStateOf("16:9")
     var voiceMode by mutableStateOf("single"); var voiceTier by mutableStateOf("core"); var voice by mutableStateOf("Kore"); var spk1 by mutableStateOf("Puck"); var spk2 by mutableStateOf("Kore")
@@ -320,7 +325,9 @@ fun WebChatScreen(preview: Boolean, type: String, draft: String = "", sample: Li
     if (showModels) ModelSheet(type, st) { showModels = false }
     if (paywall) PaywallSheet { paywall = false }
     risk?.let { (p, r) -> TextRiskSheet(r, onPro = { risk = null; st.imageModel = "nova"; send(p, resend = true, ack = true, forceModel = "nova") }, onKeep = { risk = null; send(p, resend = true, ack = true) }) { risk = null } }
-    if (attachMenu) AttachSheet(type == "image", { attachMenu = false; picker.launch(arrayOf("image/*")) }, { attachMenu = false; openCamera() }, { attachMenu = false; picker.launch(arrayOf("*/*")) }) { attachMenu = false }
+    if (attachMenu) AttachSheet(type == "image", { attachMenu = false; picker.launch(arrayOf("image/*")) }, { attachMenu = false; openCamera() }, { attachMenu = false; picker.launch(arrayOf("*/*")) },
+        { attachMenu = false }, thinking = st.thinkDeep, onThinking = { st.thinkDeep = it }, search = st.grounding, onSearch = { st.grounding = it },
+        onSkills = { attachMenu = false; OpenStudio.id = "skills" }, onConnectors = { attachMenu = false })
     if (showTmpl) TemplateSheet(if (type == "video") VIDEO_TEMPLATES else IMAGE_TEMPLATES, tmpl, { tmpl = it; showTmpl = false }) { showTmpl = false }
     fb?.let { (m, sig) -> FeedbackSheet(sig) { reasons, note -> fb = null; m.remoteId?.let { votes[it] = sig }
         if (!preview) scope.launch { runCatching { Backend.fsCreate("feedback_signals", JSONObject().put("ownerId", Backend.uid).put("chatId", remoteId).put("messageId", m.remoteId).put("chatType", type)
@@ -375,7 +382,11 @@ fun typeIcon(t: String) = when (t) { "image" -> Icons.Outlined.Image; "video" ->
 
 @Composable
 fun WebComposer(input: String, onInput: (String) -> Unit, busy: Boolean, onStop: (() -> Unit)? = null, type: String, files: List<String>, onAttach: () -> Unit, onMic: (() -> Unit)? = null, style: String? = null, onStyle: () -> Unit = {}, onRemove: (Int) -> Unit, onSettings: () -> Unit, grounding: Boolean, controls: List<Pair<String, Boolean>> = emptyList(), onModel: () -> Unit = {}, chips: List<Pair<String, String>> = emptyList(), onChip: (String) -> Unit = {}, cost: String? = null, activeChip: String? = null, overlay: (@Composable () -> Unit)? = null, actions: List<Triple<String, androidx.compose.ui.graphics.vector.ImageVector, () -> Unit>> = emptyList(), onGrounding: () -> Unit, onSend: () -> Unit) =
-    Box(Modifier.fillMaxWidth().padding(start = 12.dp, end = 12.dp, bottom = 8.dp, top = 4.dp)) {
+    Column(Modifier.fillMaxWidth()) {
+    // DETAILS §20: 12dp Paper fade above the composer, not a hard line.
+    Box(Modifier.fillMaxWidth().height(12.dp).background(
+        androidx.compose.ui.graphics.Brush.verticalGradient(listOf(Paper.copy(alpha = 0f), Paper))))
+    Box(Modifier.fillMaxWidth().padding(start = 12.dp, end = 12.dp, bottom = 8.dp, top = 0.dp)) {
     overlay?.invoke()
     Column {
     if (actions.isNotEmpty()) Row(Modifier.fillMaxWidth().padding(bottom = 8.dp).horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -417,6 +428,7 @@ fun WebComposer(input: String, onInput: (String) -> Unit, busy: Boolean, onStop:
         }
     } } }
 
+    }
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable fun PaywallSheet(dismiss: () -> Unit) = ModalBottomSheet(dismiss, containerColor = Bar) {
     val ctx = LocalContext.current
@@ -431,20 +443,54 @@ fun WebComposer(input: String, onInput: (String) -> Unit, busy: Boolean, onStop:
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
+/** §B5: model sheet — NAJE name, purpose, tiny plan badge, trailing point cost. Selected = grey fill + check. No provider names. */
 fun ModelSheet(type: String, st: GenSettings, dismiss: () -> Unit) = ModalBottomSheet(dismiss, containerColor = Bar) {
-    Column(Modifier.padding(horizontal = 24.dp).padding(bottom = 32.dp)) {
-        Text(tr(R.string.s_0663b269), style = MaterialTheme.typography.titleMedium, color = Ink, modifier = Modifier.padding(bottom = 8.dp))
-        val (opts, sel, set) = when (type) {
-            "image" -> Triple(IMAGE_MODELS, st.imageModel) { v: String -> st.imageModel = v; if (v == "lite") st.imageQuality = "standard" }
-            "video" -> Triple(VIDEO_MODELS, st.videoModel) { v: String -> st.videoModel = v }
-            "voice" -> Triple(VOICE_TIERS, st.voiceTier) { v: String -> st.voiceTier = v }
-            "ui", "document" -> Triple(TEXT_TIERS, st.uiTier) { v: String -> st.uiTier = v }
-            else -> Triple(TEXT_TIERS, st.textTier) { v: String -> st.textTier = v } }
-        opts.forEach { o -> Row(Modifier.fillMaxWidth().clip16().clickable { set(o.id); dismiss() }.heightIn(min = 64.dp).padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
-            Column(Modifier.weight(1f)) { Text(o.label, color = Ink, style = MaterialTheme.typography.bodyLarge); if (o.hint.isNotBlank()) Text(o.hint, color = Muted, fontSize = 13.sp, lineHeight = 20.sp) }
-            if (o.id == sel) Icon(Icons.Outlined.Check, tr(R.string.s_4ebc596b), tint = Accent) } }
+    data class ModelRow(val id: String, val name: String, val purpose: String, val badge: String?, val cost: String, val set: () -> Unit)
+    fun loc(ar: String, en: String) = if (Lang.en) en else ar
+    Column(Modifier.padding(horizontal = 20.dp).padding(bottom = 32.dp)) {
+        Text(tr(R.string.s_0663b269), style = MaterialTheme.typography.titleMedium, color = Ink, modifier = Modifier.padding(bottom = 12.dp))
+        val rows: List<ModelRow> = when (type) {
+            "image" -> listOf(
+                ModelRow("lite", "Naje Imagine Lite", loc("مسودات سريعة", "Quick drafts"), null, GenPricing.fmt(GenPricing.imageBase("lite"))) { st.imageModel = "lite"; st.imageQuality = "standard" },
+                ModelRow("spectra", "Naje Imagine", loc("توازن الدقة واللون", "Balance of fidelity and colour"), null, GenPricing.fmt(GenPricing.imageBase("spectra"))) { st.imageModel = "spectra" },
+                ModelRow("nova", "Naje Imagine Pro", loc("واقعية سينمائية", "Cinematic realism"), loc("Pro وفوق", "Pro+"), GenPricing.fmt(GenPricing.imageBase("nova"))) { st.imageModel = "nova" })
+            "video" -> listOf(
+                ModelRow("veo", "Naje Video Lite", loc("مشاهد سريعة 720p", "Quick 720p scenes"), null, GenPricing.fmt(GenPricing.videoPerSecond("veo", "720p")) + loc("/ث", "/s")) { st.videoModel = "veo" },
+                ModelRow("core", "Naje Video Core", loc("حتى 4K", "Up to 4K"), loc("Core وفوق", "Core+"), GenPricing.fmt(GenPricing.videoPerSecond("core", "720p")) + loc("/ث", "/s")) { st.videoModel = "core" },
+                ModelRow("veo-pro", "Naje Video Pro", loc("لقطات أطول", "Longer takes"), loc("Pro وفوق", "Pro+"), GenPricing.fmt(GenPricing.videoPerSecond("veo-pro", "720p")) + loc("/ث", "/s")) { st.videoModel = "veo-pro" },
+                ModelRow("veo-ultra", "Naje Video Ultra", loc("أعلى قدرة", "Highest power"), "Ultra", GenPricing.fmt(GenPricing.videoPerSecond("veo-ultra", "720p")) + loc("/ث", "/s")) { st.videoModel = "veo-ultra" })
+            else -> {
+                val setT: (String) -> Unit = if (type in listOf("ui", "document")) ({ st.uiTier = it }) else ({ st.textTier = it })
+                TEXT_TIERS.map { o ->
+                    ModelRow(o.id, o.label, o.hint, when (o.id) { "pro" -> loc("Pro وفوق", "Pro+"); "ultra" -> "Ultra"; else -> null }, "—") { setT(o.id) }
+                }
+            }
+        }
+        val sel = when (type) {
+            "image" -> st.imageModel
+            "video" -> st.videoModel
+            "voice" -> st.voiceTier
+            "ui", "document" -> st.uiTier
+            else -> st.textTier
+        }
+        rows.forEach { r ->
+            val on = r.id == sel
+            Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(if (on) Group else Color.Transparent).clickable { r.set(); dismiss() }
+                .heightIn(min = 64.dp).padding(horizontal = 14.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text(r.name, color = Ink, style = MaterialTheme.typography.bodyLarge, fontWeight = if (on) FontWeight.SemiBold else FontWeight.Normal)
+                        r.badge?.let { Text(it, Modifier.padding(start = 8.dp).clip(RoundedCornerShape(8.dp)).background(Field).padding(horizontal = 8.dp, vertical = 2.dp), color = Muted, fontSize = 11.sp) }
+                    }
+                    if (r.purpose.isNotBlank()) Text(r.purpose, color = Muted, fontSize = 13.sp, lineHeight = 18.sp)
+                }
+                Text(r.cost, color = Muted, fontSize = 13.sp, modifier = Modifier.padding(end = 8.dp))
+                if (on) Icon(Icons.Outlined.Check, tr(R.string.s_4ebc596b), tint = Ink, modifier = Modifier.size(20.dp))
+            }
+        }
     }
 }
+
 fun Modifier.clip16() = this.clip(RoundedCornerShape(16.dp))
 
 @Composable fun OptRow(title: String, opts: List<Opt>, sel: String, set: (String) -> Unit) = Column(Modifier.padding(top = 16.dp)) {
@@ -536,11 +582,32 @@ fun playSample(voice: String) { runCatching { samplePlayer?.release(); samplePla
 
 /** web NajeImageAttachmentMenu: upload image / camera / attach files */
 @OptIn(ExperimentalMaterial3Api::class)
-@Composable fun AttachSheet(image: Boolean, onImage: () -> Unit, onCamera: () -> Unit, onFiles: () -> Unit, dismiss: () -> Unit) = ModalBottomSheet(dismiss, containerColor = Bar) {
-    Column(Modifier.padding(horizontal = 16.dp).padding(bottom = 32.dp)) {
-        listOf(Triple(Icons.Outlined.Image, tr(R.string.s_d31448ad), onImage), Triple(Icons.Outlined.PhotoCamera, tr(R.string.s_f923fb69), onCamera), Triple(Icons.Outlined.AttachFile, tr(R.string.s_1eb51895), onFiles)).forEach { (i, l, f) ->
-            Row(Modifier.fillMaxWidth().clip16().clickable(onClick = f).heightIn(min = 56.dp).padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-                Icon(i, null, tint = Ink); Spacer(Modifier.width(16.dp)); Text(l, color = Ink, style = MaterialTheme.typography.bodyLarge) } }
+/** §B4 + §B6: attach popover groups (camera/photos/files · skills/connectors) and think/search toggles. */
+@Composable fun AttachSheet(image: Boolean, onImage: () -> Unit, onCamera: () -> Unit, onFiles: () -> Unit, dismiss: () -> Unit,
+    thinking: Boolean = false, onThinking: ((Boolean) -> Unit)? = null, search: Boolean = false, onSearch: ((Boolean) -> Unit)? = null,
+    onSkills: (() -> Unit)? = null, onConnectors: (() -> Unit)? = null) = ModalBottomSheet(dismiss, containerColor = Bar) {
+    Column(Modifier.padding(horizontal = 16.dp).padding(bottom = 28.dp)) {
+        @Composable fun row(ic: androidx.compose.ui.graphics.vector.ImageVector, label: String, go: () -> Unit) {
+            Row(Modifier.fillMaxWidth().clip16().clickable(onClick = go).heightIn(min = 52.dp).padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                Box(Modifier.size(40.dp).clip(RoundedCornerShape(20.dp)).background(Field), contentAlignment = Alignment.Center) { Icon(ic, null, Modifier.size(20.dp), tint = Ink) }
+                Spacer(Modifier.width(14.dp)); Text(label, color = Ink, style = MaterialTheme.typography.bodyLarge) } }
+        row(Icons.Outlined.PhotoCamera, tr(R.string.s_f923fb69), onCamera)
+        row(Icons.Outlined.Image, tr(R.string.s_d31448ad), onImage)
+        row(Icons.Outlined.AttachFile, tr(R.string.s_1eb51895), onFiles)
+        HorizontalDivider(Modifier.padding(vertical = 10.dp), color = Line.copy(alpha = .6f), thickness = 0.5.dp)
+        row(Icons.Outlined.Extension, if (Lang.en) "Skills" else "المهارات") { onSkills?.invoke() ?: dismiss() }
+        row(Icons.Outlined.Hub, if (Lang.en) "Connectors" else "الموصلات") { onConnectors?.invoke() ?: dismiss() }
+        if (onThinking != null || onSearch != null) {
+            HorizontalDivider(Modifier.padding(vertical = 10.dp), color = Line.copy(alpha = .6f), thickness = 0.5.dp)
+            onThinking?.let { set -> Row(Modifier.fillMaxWidth().heightIn(min = 52.dp).padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                Box(Modifier.size(40.dp).clip(RoundedCornerShape(20.dp)).background(Field), contentAlignment = Alignment.Center) { Icon(Icons.Outlined.Psychology, null, Modifier.size(20.dp), tint = Ink) }
+                Spacer(Modifier.width(14.dp)); Text(if (Lang.en) "Think deeper" else "تفكير أعمق", Modifier.weight(1f), color = Ink)
+                Switch(thinking, set, colors = SwitchDefaults.colors(checkedTrackColor = Ink, checkedThumbColor = Paper)) } }
+            onSearch?.let { set -> Row(Modifier.fillMaxWidth().heightIn(min = 52.dp).padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                Box(Modifier.size(40.dp).clip(RoundedCornerShape(20.dp)).background(Field), contentAlignment = Alignment.Center) { Icon(Icons.Outlined.TravelExplore, null, Modifier.size(20.dp), tint = Ink) }
+                Spacer(Modifier.width(14.dp)); Text(if (Lang.en) "Web search" else "بحث", Modifier.weight(1f), color = Ink)
+                Switch(search, set, colors = SwitchDefaults.colors(checkedTrackColor = Ink, checkedThumbColor = Paper)) } }
+        }
     }
 }
 

@@ -32,7 +32,8 @@ data class Studio(val id: String, val name: String, val route: String, val desc:
                   val genMode: (String) -> String = { "identity" }, val formats: List<Pair<String, String>> = emptyList(), val group: String = "")
 
 val STUDIOS get() = listOf(
-    Studio("agent", tr(R.string.s_96b40f81), "/naje-agent", tr(R.string.s_4c667e8e), Icons.Outlined.SmartToy, "chat",
+    // Naje Build = Agent + Developer merged (MASTER_PLAN §A). One door; inside, «بناء» runs priced missions and «كود» is the developer chat.
+    Studio("agent", BUILD_NAME, "/naje-agent", if (Lang.en) "Plan it, price it, build it. Missions with tools, plus code that runs in an isolated sandbox." else "خطّط، اعرف السعر، وابنِ. مهام بأدوات حقيقية، وكود يشتغل في ساندبوكس معزول.", Icons.Outlined.SmartToy, "chat",
         listOf(tr(R.string.s_8fc75cd7), tr(R.string.s_b9dae952), tr(R.string.s_7651effd)), tr(R.string.s_2e4ff434), "Autonomous mission agent. Prefer proposing a priced multi-step mission when the request needs tools.",
         listOf(tr(R.string.s_9bd70279), tr(R.string.s_d033b7e1)), group = tr(R.string.s_5c7d4545)),
     Studio("dev", tr(R.string.s_89e1f3d0), "/naje-developer", tr(R.string.s_6bfbfb93), Icons.Outlined.Code, "chat",
@@ -50,13 +51,13 @@ val STUDIOS get() = listOf(
     Studio("voice", tr(R.string.s_219c301d), tr(R.string.s_a6810174), tr(R.string.s_7522adad), Icons.Outlined.RecordVoiceOver, "chat",
         listOf(tr(R.string.s_0f581dc4), tr(R.string.s_737aa056), tr(R.string.s_b44aa3e3)), tr(R.string.s_29d5ea92), "Voice-over scriptwriter. Write timed scripts with tone notes; offer to generate audio when available.",
         listOf(tr(R.string.s_5e8c6afb), tr(R.string.s_63307ce5)), group = tr(R.string.s_a4cfb40b)),
-    Studio("imagine", "Naje Imagine Pro", "/creative-ai", tr(R.string.s_6a0ad2f2), Icons.Outlined.Image, "gen",
+    Studio("imagine", if (Lang.en) "Naje Imagine" else "ناجي تخيّل", "/creative-ai", tr(R.string.s_6a0ad2f2), Icons.Outlined.Image, "gen",
         listOf(tr(R.string.s_22d88250)), tr(R.string.s_e79097c7), formats = listOf(tr(R.string.s_1afda052) to "1:1", tr(R.string.s_c154c9cf) to "16:9", tr(R.string.s_76edef5b) to "9:16"), genMode = { "identity" }, group = tr(R.string.s_b603d13f)),
     Studio("creative", tr(R.string.s_bc197513), "/creative-studio", tr(R.string.s_1d339e65), Icons.Outlined.Palette, "gen",
         listOf(tr(R.string.s_7c1243f9), tr(R.string.s_17d305df), tr(R.string.s_0aeb9a08), tr(R.string.s_3de8c8c2)), tr(R.string.s_de7824c3), formats = listOf(tr(R.string.s_1afda052) to "1:1", tr(R.string.s_76edef5b) to "9:16", tr(R.string.s_c154c9cf) to "16:9"), group = tr(R.string.s_b603d13f)),
     Studio("ident", tr(R.string.s_e8d5c5ec), "/naje-ident", tr(R.string.s_942626a3), Icons.Outlined.Animation, "gen",
         listOf(tr(R.string.s_02a21ca6), tr(R.string.s_19b8ea4c), tr(R.string.s_86c74bcc), tr(R.string.s_f07110a0), tr(R.string.s_4ad3326b), tr(R.string.s_2e495f2e), tr(R.string.s_08ae33b7)), tr(R.string.s_0db45cbe), formats = listOf(tr(R.string.s_7ccd1bec) to "16:9", tr(R.string.s_4d91be93) to "9:16", tr(R.string.s_c1504c34) to "1:1", tr(R.string.s_dcc98494) to "9:16", tr(R.string.s_544a389b) to "9:16", tr(R.string.s_b44aa3e3) to "16:9", tr(R.string.s_73277db2) to "16:9"), genMode = { when (it) { tr(R.string.s_02a21ca6) -> "logo"; tr(R.string.s_86c74bcc) -> "brand_kit"; else -> "identity" } }, group = tr(R.string.s_b603d13f)),
-    Studio("ad", "Naje Ad Video", "/naje-ad", tr(R.string.s_e76e6470), Icons.Outlined.Movie, "gen",
+    Studio("ad", if (Lang.en) "Naje Ad" else "ناجي إعلان", "/naje-ad", tr(R.string.s_e76e6470), Icons.Outlined.Movie, "gen",
         listOf(tr(R.string.s_f58f599d), tr(R.string.s_c8deabf2)), tr(R.string.s_26ae169c), formats = listOf("10", "20", "30", "40").map { durLabel(it) to it }, genMode = { "video_ad" }, group = tr(R.string.s_b603d13f)),
     Studio("projects", tr(R.string.s_3743d196), "/projects", tr(R.string.s_611a52bf), Icons.Outlined.Work, "list", emptyList(), "", group = tr(R.string.s_57e008a3)),
     Studio("favorites", tr(R.string.s_5018392b), "/favorites", tr(R.string.s_9d37eeeb), Icons.Outlined.StarOutline, "list", emptyList(), "", group = tr(R.string.s_57e008a3)),
@@ -65,7 +66,7 @@ val STUDIOS get() = listOf(
 
 @Composable
 fun StudiosHub(open: (Studio) -> Unit) = LazyColumn(contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 24.dp)) {
-    STUDIOS.groupBy { it.group }.forEach { (g, list) ->
+    STUDIOS.filter { it.id != "dev" }.groupBy { it.group }.forEach { (g, list) ->
         item(key = "g_$g") { Text(g, color = Muted, fontSize = 12.sp, fontWeight = FontWeight.Medium, letterSpacing = .3.sp, modifier = Modifier.padding(start = 8.dp, top = 22.dp, bottom = 8.dp)) }
         item(key = "c_$g") { AppearIn(g) { Column(Modifier.fillMaxWidth().tile(18.dp)) {
             list.forEachIndexed { i, s -> val tint = when (s.id) { "creative" -> Vermilion; "ad" -> Tungsten; else -> Ink }
@@ -80,11 +81,14 @@ fun StudiosHub(open: (Studio) -> Unit) = LazyColumn(contentPadding = PaddingValu
 }
 
 @Composable
-fun StudioScreen(s: Studio, preview: Boolean, back: () -> Unit) = Column(Modifier.fillMaxSize()) {
+fun StudioScreen(s0: Studio, preview: Boolean, back: () -> Unit) = Column(Modifier.fillMaxSize()) {
+    var s by remember(s0.id) { mutableStateOf(if (preview && s0.id == "agent" && PreviewFlags.sub == "code") STUDIOS.first { it.id == "dev" } else s0) }
+    val build = s.id == "agent" || s.id == "dev"
     Row(Modifier.fillMaxWidth().padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
         IconButton(back) { Icon(Icons.AutoMirrored.Outlined.ArrowBack, tr(R.string.s_11e83767)) }
         Icon(s.icon, null, tint = Accent, modifier = Modifier.size(20.dp)); Spacer(Modifier.width(10.dp))
-        Text(s.name, style = MaterialTheme.typography.titleMedium, color = Ink)
+        Text(if (build) BUILD_NAME else s.name, style = MaterialTheme.typography.titleMedium, color = Ink, modifier = Modifier.weight(1f))
+        if (build) BuildSwitch(s.id) { id -> s = STUDIOS.first { it.id == id } }
     }
     HorizontalDivider(color = Line.copy(alpha = .6f), thickness = 0.5.dp)
     LaunchedEffect(Unit) { if (!preview) UserTier.load() else if (PreviewFlags.sub == "gate") UserTier.rank = 2 }
@@ -95,7 +99,7 @@ fun StudioScreen(s: Studio, preview: Boolean, back: () -> Unit) = Column(Modifie
     if (s.id == "ident") { IdentStudio(preview); return@Column }
     if (s.id == "cv") { CvStudio(preview, PreviewFlags.cvTab, PreviewFlags.sub == "hero"); return@Column }
     when (s.kind) {
-        "chat" -> if (s.id == "prompt") PromptStudio(preview) else ChatScreen(preview, sample = if (preview) studioSample(s) else emptyList(), studio = s, sampleAttach = if (preview && s.id == "dev") listOf("naje-web.zip") else if (preview && s.id == "source") listOf(tr(R.string.s_94f40f6e)) else emptyList())
+        "chat" -> if (s.id == "prompt") PromptStudio(preview) else key(s.id) { ChatScreen(preview, sample = if (preview) studioSample(s) else emptyList(), studio = s, sampleAttach = if (preview && s.id == "dev") listOf("naje-web.zip") else if (preview && s.id == "source") listOf(tr(R.string.s_94f40f6e)) else emptyList()) }
         "gen" -> GenStudio(s, preview)
         "list" -> ListStudio(s, preview)
         else -> StoreStudio(preview)
@@ -386,4 +390,16 @@ val STUDIO_MIN_TIER = mapOf("agent" to 3, "ad" to 3, "bot" to 3, "dev" to 2, "cr
     Text(name, color = Ink, fontWeight = FontWeight.SemiBold, fontSize = 18.sp, modifier = Modifier.padding(top = 14.dp))
     Text(if (Lang.en) "Available from ${TIER_NAME[need]}" else "متاح من ${TIER_NAME[need]}", color = Muted, modifier = Modifier.padding(top = 6.dp))
     Button({ PayGate.show = true }, Modifier.padding(top = 18.dp), colors = ButtonDefaults.buttonColors(Ink, MaterialTheme.colorScheme.background)) { Text(if (Lang.en) "Upgrade to ${TIER_NAME[need]}" else "ترقية إلى ${TIER_NAME[need]}") }
+}
+
+val BUILD_NAME get() = if (Lang.en) "Naje Build" else "ناجي بيلد"
+
+/** Two-way switch inside Naje Build: missions (agent) vs. code (developer). Plan locks still apply per side. */
+@Composable fun BuildSwitch(cur: String, pick: (String) -> Unit) {
+    val view = rememberView()
+    Row(Modifier.padding(end = 8.dp).field(12.dp).padding(3.dp)) {
+        listOf("agent" to (if (Lang.en) "Build" else "بناء"), "dev" to (if (Lang.en) "Code" else "كود")).forEach { (id, label) -> val on = cur == id
+            Text(label, color = if (on) Ink else Muted, fontSize = 13.sp, fontWeight = if (on) FontWeight.SemiBold else FontWeight.Normal,
+                modifier = Modifier.selectPulse(on, Ink).then(if (on) Modifier.tile(10.dp, lift = 0.dp) else Modifier).clip(RoundedCornerShape(10.dp))
+                    .clickable { if (!on) { Haptic.segment(view); pick(id) } }.padding(horizontal = 12.dp, vertical = 6.dp)) } }
 }

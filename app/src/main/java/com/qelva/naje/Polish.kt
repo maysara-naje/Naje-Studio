@@ -16,6 +16,7 @@ import androidx.compose.material.icons.outlined.CloudDone
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
@@ -77,3 +78,33 @@ object Haptic {
 }
 
 @Composable fun rememberView(): View = LocalView.current
+
+/** Under each produced file: a real look inside (first PDF page, or the first lines of a text file) before you open or save it. */
+@Composable fun LocalFilePreview(url: String) {
+    val f = remember(url) { java.io.File(url.removePrefix("file://")) }
+    val pdf = f.name.endsWith(".pdf", true)
+    val thumb by produceState<androidx.compose.ui.graphics.ImageBitmap?>(null, url) { value = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+        if (!pdf) null else runCatching { val r = android.graphics.pdf.PdfRenderer(android.os.ParcelFileDescriptor.open(f, android.os.ParcelFileDescriptor.MODE_READ_ONLY)); try {
+            val p = r.openPage(0); try { val w = 720; val h = (w * p.height / p.width.toFloat()).toInt().coerceAtMost(1100)
+                val b = android.graphics.Bitmap.createBitmap(w, h, android.graphics.Bitmap.Config.ARGB_8888); b.eraseColor(android.graphics.Color.WHITE)
+                p.render(b, null, null, android.graphics.pdf.PdfRenderer.Page.RENDER_MODE_FOR_DISPLAY); b.asImageBitmapCompat() } finally { p.close() } } finally { r.close() } }.getOrNull() } }
+    val head = remember(url) { if (pdf) null else runCatching { f.bufferedReader().useLines { it.take(6).joinToString("\n") } }.getOrNull() }
+    when { thumb != null -> androidx.compose.foundation.Image(thumb!!, null, Modifier.fillMaxWidth().heightIn(max = 240.dp).background(Field), contentScale = androidx.compose.ui.layout.ContentScale.Crop, alignment = Alignment.TopCenter)
+        !head.isNullOrBlank() -> Text(head, Modifier.fillMaxWidth().background(Field).padding(14.dp, 10.dp), color = Muted, fontSize = 12.sp, lineHeight = 17.sp, maxLines = 6) }
+}
+
+private fun android.graphics.Bitmap.asImageBitmapCompat(): androidx.compose.ui.graphics.ImageBitmap = asImageBitmap()
+
+fun fileMeta(url: String): String { val f = java.io.File(url.removePrefix("file://")); if (!f.exists()) return ""
+    val kb = f.length() / 1024.0; val size = if (kb > 1024) "%.1f MB".format(kb / 1024) else "%.0f KB".format(maxOf(kb, 1.0))
+    return f.extension.uppercase().ifBlank { "FILE" } + " · " + size }
+
+/** Save a produced file into Downloads (MediaStore on 29+, app files otherwise) and say where it went. */
+fun saveToDownloads(ctx: Context, url: String) { val f = java.io.File(url.removePrefix("file://"))
+    val ok = runCatching {
+        if (android.os.Build.VERSION.SDK_INT >= 29) { val cv = android.content.ContentValues().apply { put(android.provider.MediaStore.Downloads.DISPLAY_NAME, f.name); put(android.provider.MediaStore.Downloads.IS_PENDING, 1) }
+            val u = ctx.contentResolver.insert(android.provider.MediaStore.Downloads.EXTERNAL_CONTENT_URI, cv)!!
+            ctx.contentResolver.openOutputStream(u)!!.use { o -> f.inputStream().use { it.copyTo(o) } }
+            cv.clear(); cv.put(android.provider.MediaStore.Downloads.IS_PENDING, 0); ctx.contentResolver.update(u, cv, null, null) }
+        else f.copyTo(java.io.File(ctx.getExternalFilesDir(android.os.Environment.DIRECTORY_DOWNLOADS), f.name), true) }.isSuccess
+    android.widget.Toast.makeText(ctx, if (ok) (if (Lang.en) "Saved to Downloads" else "انحفظ في التنزيلات") else (if (Lang.en) "Couldn't save the file" else "ما قدرنا نحفظ الملف"), android.widget.Toast.LENGTH_SHORT).show() }

@@ -521,11 +521,14 @@ fun MediaItem(url: String) {
             TextButton({ edit(url, null) }) { Icon(Icons.Outlined.Edit, null, Modifier.size(16.dp)); Spacer(Modifier.width(6.dp)); Text(tr(R.string.s_b453ea20)) }
             TextButton({ paint = true }) { Icon(Icons.Outlined.Brush, null, Modifier.size(16.dp)); Spacer(Modifier.width(6.dp)); Text(tr(R.string.s_5ecc1faf)) } }
         if (paint && edit != null) InpaintDialog(url, { m -> paint = false; edit(url, m) }) { paint = false }
+        if (url.startsWith("file://") && !isImage(url)) LocalFilePreview(url)
         Row(Modifier.fillMaxWidth().padding(start = 14.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
             Icon(fileIcon(url), null, tint = Muted, modifier = Modifier.size(20.dp)); Spacer(Modifier.width(10.dp))
-            Text(url.substringAfterLast('/').substringBefore('?').take(40), Modifier.weight(1f), color = Ink, fontSize = 13.sp, maxLines = 1)
+            Column(Modifier.weight(1f).padding(vertical = 8.dp)) { Text(url.substringAfterLast('/').substringBefore('?').take(40), color = Ink, fontSize = 13.sp, maxLines = 1)
+                fileMeta(url).takeIf { it.isNotBlank() }?.let { Text(it, color = Muted, fontSize = 11.sp) } }
             if (url.startsWith("file://")) { val u = androidx.core.content.FileProvider.getUriForFile(ctx, ctx.packageName + ".files", java.io.File(url.removePrefix("file://")))
                 IconButton({ runCatching { ctx.startActivity(Intent(Intent.ACTION_VIEW, u).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)) } }) { Icon(Icons.Outlined.OpenInNew, tr(R.string.s_b42b9ec2)) }
+                IconButton({ saveToDownloads(ctx, url) }) { Icon(Icons.Outlined.Download, tr(R.string.s_99dae68e)) }
                 IconButton({ ctx.startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).setType("*/*").putExtra(Intent.EXTRA_STREAM, u).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION), tr(R.string.s_81a50c9d))) }) { Icon(Icons.Outlined.Share, tr(R.string.s_81a50c9d)) } }
             else { IconButton({ ctx.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url))) }) { Icon(Icons.Outlined.OpenInNew, tr(R.string.s_b42b9ec2)) }
             IconButton({ download(ctx, url) }) { Icon(Icons.Outlined.Download, tr(R.string.s_99dae68e)) } }

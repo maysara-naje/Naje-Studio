@@ -193,7 +193,7 @@ fun App(preview: Boolean, a: StartArgs, theme: String, setTheme: (String) -> Uni
         OfflineStrip(preview, forced = if (preview && a.screen == "offline") true else null)
         val chatMode = tab == Tab.Chat && (openChat == null || CHAT_TYPES.any { it.id == openChat!!.second })
         botOpen?.let { (bt, v) -> key(bt?.id, v) { BotScreen(preview, bt, if (v.startsWith("live")) "live" else if (v == "profile" || v == "computer") "profile" else "chat") { botOpen = null } }; return@Column }
-        if (studio == null) TopBar(tab, if (chatMode) st.modelLabel(chatType) else null, onMenu = { scope.launch { drawer.open() } }, onModel = { showModels = true }, onNew = { newChat() }, temp = TempChat.on, onTemp = { newChat(chatType, temp = !TempChat.on) }, preview = preview, onOpenChat = { id, t -> openChat = id to t; chatType = t; go(Tab.Chat) }, currentType = chatType)
+        if (studio == null) TopBar(tab, if (chatMode) st.modelLabel(chatType) else null, onMenu = { scope.launch { drawer.open() } }, onModel = { showModels = true }, onNew = { newChat() }, temp = TempChat.on, onTemp = { newChat(chatType, temp = !TempChat.on) }, preview = preview, onOpenChat = { id, t -> openChat = id to t; chatType = t; go(Tab.Chat) }, currentType = chatType, onSettings = { go(Tab.Account) })
         Box(Modifier.weight(1f)) {
             AnimatedContent(Triple(tab, studio, openChat), transitionSpec = { (fadeIn(tween(240, 60)) + scaleIn(tween(320, easing = FastOutSlowInEasing), initialScale = .985f) + slideInVertically(tween(320, easing = FastOutSlowInEasing)) { it / 40 }) togetherWith fadeOut(tween(140)) }, label = "nav") { (t, st0, oc) ->
                 when {
@@ -254,7 +254,7 @@ fun webSample(screen: String?, type: String): List<Msg> = when {
 }
 
 @Composable
-fun TopBar(tab: Tab, model: String?, onMenu: () -> Unit, onModel: () -> Unit, onNew: () -> Unit, temp: Boolean = false, onTemp: (() -> Unit)? = null, preview: Boolean, onOpenChat: (String, String) -> Unit = { _, _ -> }, currentType: String = "text") = Box(Modifier.fillMaxWidth().height(60.dp)) {
+fun TopBar(tab: Tab, model: String?, onMenu: () -> Unit, onModel: () -> Unit, onNew: () -> Unit, temp: Boolean = false, onTemp: (() -> Unit)? = null, preview: Boolean, onOpenChat: (String, String) -> Unit = { _, _ -> }, currentType: String = "text", onSettings: () -> Unit = {}) = Box(Modifier.fillMaxWidth().height(60.dp)) {
     Row(Modifier.fillMaxSize().padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
         IconButton(onMenu) { Icon(Icons.Outlined.Menu, tr(R.string.s_426510a4), tint = Ink) }
         if (model == null) Text(tab.label, style = MaterialTheme.typography.titleMedium, color = Ink, modifier = Modifier.padding(start = 8.dp))
@@ -265,7 +265,7 @@ fun TopBar(tab: Tab, model: String?, onMenu: () -> Unit, onModel: () -> Unit, on
                 Icon(TempChat.icon, if (temp) (if (Lang.en) "Temporary chat on. Tap to end" else "المحادثة المؤقتة مفعّلة، اضغط لإنهائها") else (if (Lang.en) "Start a temporary chat" else "ابدأ محادثة مؤقتة"), Modifier.size(21.dp), tint = if (temp) Paper else Ink) } }
         var chats by remember { mutableStateOf(preview && PreviewFlags.screen == "chats") }
         IconButton({ chats = true }) { Icon(NajeChatsIcon, if (Lang.en) "Chats" else "المحادثات", Modifier.size(22.dp), tint = Ink) }
-        if (chats) ChatsSheet(preview, currentType, onNew, { id, t -> onOpenChat(id, t) }) { chats = false }
+        if (chats) ChatsSheet(preview, currentType, onNew, { id, t -> onOpenChat(id, t) }, onSettings) { chats = false }
     }
     // Chat header: Naje's mark centred with a presence dot, and the model as a quiet pill under it (tap → model sheet).
     if (model != null) Column(Modifier.align(Alignment.Center).clip(RoundedCornerShape(14.dp)).clickable(onClick = onModel).padding(horizontal = 10.dp, vertical = 2.dp), horizontalAlignment = Alignment.CenterHorizontally) {
@@ -421,7 +421,10 @@ fun fmtTime(ms: Long): String = SimpleDateFormat(tr(R.string.s_ac20e283), Locale
             // Long-press copies the exact build for support messages.
             (ctx.getSystemService(android.content.Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager).setPrimaryClip(android.content.ClipData.newPlainText("Naje", "Naje ${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE})"))
             android.widget.Toast.makeText(ctx, if (Lang.en) "Version copied" else "انتسخ رقم الإصدار", android.widget.Toast.LENGTH_SHORT).show() }) }) { ListRow(tr(R.string.s_8c0c0631), "${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE})", Icons.Outlined.Info) }
-        TextButton(onOut, Modifier.padding(12.dp).heightIn(min = 48.dp)) { Icon(Icons.Outlined.Logout, null, tint = MaterialTheme.colorScheme.error); Spacer(Modifier.width(8.dp)); Text(tr(R.string.s_5c4e4796), color = MaterialTheme.colorScheme.error) }
+        // §G1: red sign-out in its own card; delete account stays centred red text inside ProfileExtras.
+        Surface(onClick = onOut, Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp), shape = RoundedCornerShape(18.dp), color = MaterialTheme.colorScheme.errorContainer.copy(alpha = .35f)) {
+            Row(Modifier.fillMaxWidth().heightIn(min = 52.dp).padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.Center) {
+                Icon(Icons.Outlined.Logout, null, tint = MaterialTheme.colorScheme.error); Spacer(Modifier.width(8.dp)); Text(tr(R.string.s_5c4e4796), color = MaterialTheme.colorScheme.error, fontWeight = FontWeight.SemiBold) } }
     }
 }
 

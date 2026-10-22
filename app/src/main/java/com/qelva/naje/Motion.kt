@@ -36,7 +36,7 @@ val NajeSpring = spring<Float>(dampingRatio = Spring.DampingRatioNoBouncy, stiff
 /** Press feedback for any tappable surface: scales to 97% on touch with a damped spring. Observes touches without consuming them. */
 fun Modifier.pressScale(to: Float = .97f): Modifier = composed {
     var down by remember { mutableStateOf(false) }
-    val s by animateFloatAsState(if (down) to else 1f, spring(dampingRatio = .9f, stiffness = Spring.StiffnessMedium), label = "press")
+    val s by animateFloatAsState(if (down) to else 1f, if (reducedMotion()) snap() else tween(120), label = "press")
     this.graphicsLayer { scaleX = s; scaleY = s }.pointerInput(Unit) {
         awaitPointerEventScope { while (true) { val e = awaitPointerEvent(PointerEventPass.Initial); down = e.changes.any { it.pressed } } }
     }
@@ -81,32 +81,31 @@ val LocalStill = staticCompositionLocalOf { false }
     }
 }
 
-/** Generation placeholder for media. kind: image | video | voice. A single ink line traces the medium's outline / waveform. */
+/** §D3 generation placeholder: a 6dp-pitch dot matrix whose opacity wave travels diagonally, sized to the final aspect.
+ *  One grey status line cycles «بجهّز المشهد… بصقل التفاصيل… آخر لمسات». Still under reduce-motion. */
 @Composable fun InkPlaceholder(kind: String, aspect: Float = 1f, label: String? = null) {
-    val t = clock(); val ink = MaterialTheme.colorScheme.onSurface; val bg = MaterialTheme.colorScheme.surfaceContainerHigh
+    val still = reducedMotion(); val t = if (still) 0f else clock()
+    val ink = MaterialTheme.colorScheme.onSurface; val bg = MaterialTheme.colorScheme.surfaceContainerHigh
+    val lines = if (Lang.en) listOf("Setting the scene…", "Sharpening the details…", "Last touches…") else listOf("بجهّز المشهد…", "بصقل التفاصيل…", "آخر لمسات…")
+    val line = lines[((t * .45f).toInt()) % lines.size]
     Column {
         Box(Modifier.fillMaxWidth(if (kind == "voice") 1f else .82f).then(if (kind == "voice") Modifier.height(72.dp) else Modifier.aspectRatio(aspect))
-            .clip(RoundedCornerShape(16.dp)).graphicsLayer { }.let { it }, contentAlignment = Alignment.Center) {
+            .clip(RoundedCornerShape(16.dp)).background(bg), contentAlignment = Alignment.Center) {
             Canvas(Modifier.matchParentSize()) {
-                drawRect(bg)
-                val w = size.width; val h = size.height
-                when (kind) {
-                    "voice" -> { val n = 48; for (i in 0 until n) { val x = w * (i + .5f) / n
-                        val a = (.25f + .75f * abs(sin(i * .7f + t * 3.2f) * sin(i * .23f + t * 1.1f))) * h * .34f
-                        drawLine(ink.copy(alpha = .85f), Offset(x, h / 2 - a), Offset(x, h / 2 + a), 2.dp.toPx(), StrokeCap.Round) } }
-                    else -> {
-                        // a line that sweeps across like a scanning nib, leaving faint ruled traces
-                        val s = (t * .45f) % 1f; val x = w * (s * 1.2f - .1f)
-                        for (k in 1..6) drawLine(ink.copy(alpha = .06f), Offset(0f, h * k / 7f), Offset(w, h * k / 7f), 1f)
-                        drawLine(ink.copy(alpha = .9f), Offset(x, h * .12f), Offset(x - w * .06f, h * .88f), 2.dp.toPx(), StrokeCap.Round)
-                        if (kind == "video") { val r = 7.dp.toPx(); for (k in 0 until 8) { val cx = w * (k + .5f) / 8
-                            drawRoundRect(ink.copy(alpha = .25f), Offset(cx - r / 2, 8.dp.toPx()), androidx.compose.ui.geometry.Size(r, r * .7f), androidx.compose.ui.geometry.CornerRadius(2f), style = Stroke(1.2f))
-                            drawRoundRect(ink.copy(alpha = .25f), Offset(cx - r / 2, h - 8.dp.toPx() - r * .7f), androidx.compose.ui.geometry.Size(r, r * .7f), androidx.compose.ui.geometry.CornerRadius(2f), style = Stroke(1.2f)) } }
-                    }
-                }
+                val pitch = 6.dp.toPx(); var y = pitch / 2
+                while (y < size.height) { var x = pitch / 2
+                    while (x < size.width) {
+                        val wave = ((x + y) / (size.width + size.height) + t * .35f) % 1f
+                        val a = .08f + .22f * (1f - abs(wave - .5f) * 2f)
+                        drawCircle(ink.copy(alpha = a), 1.1.dp.toPx(), Offset(x, y)); x += pitch }
+                    y += pitch }
+                if (kind == "video") { val r = 7.dp.toPx(); for (k in 0 until 8) { val cx = size.width * (k + .5f) / 8
+                    drawRoundRect(ink.copy(alpha = .2f), Offset(cx - r / 2, 8.dp.toPx()), androidx.compose.ui.geometry.Size(r, r * .7f), androidx.compose.ui.geometry.CornerRadius(2f), style = Stroke(1.2f))
+                    drawRoundRect(ink.copy(alpha = .2f), Offset(cx - r / 2, size.height - 8.dp.toPx() - r * .7f), androidx.compose.ui.geometry.Size(r, r * .7f), androidx.compose.ui.geometry.CornerRadius(2f), style = Stroke(1.2f)) } }
             }
         }
-        if (label != null) Box(Modifier.padding(top = 8.dp)) { InkThinking(label) }
+        Text(label ?: line, color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.labelMedium, modifier = Modifier.padding(top = 8.dp)
+            .semantics { liveRegion = LiveRegionMode.Polite })
     }
 }
 

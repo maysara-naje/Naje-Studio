@@ -33,6 +33,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.Send
+import androidx.compose.material.icons.automirrored.outlined.VolumeUp
 import androidx.compose.material.icons.outlined.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -405,19 +406,46 @@ fun MessageView(m: Msg, busy: Boolean, onQuick: (String) -> Unit, onApprove: () 
             Icon(Icons.Outlined.Movie, null, Modifier.size(18.dp)); Spacer(Modifier.width(8.dp)); Text(tr(R.string.s_cff554aa)) } }
         val imgs = m.media.filter { isImage(it) || it.startsWith("data:image") }
         if (imgs.size >= 2) { ImageDeck(imgs); m.media.filterNot { it in imgs }.forEach { MediaItem(it) } } else m.media.forEach { MediaItem(it) }
-        if (m.text.isNotBlank() && !(busy && onRegenerate == null && m.text.isEmpty())) Row(Modifier.padding(top = 4.dp).offset(x = (-12).dp)) {
+        // §D1: copy · read aloud · like · dislike · share · more — 20dp line glyphs at 60% ink, 6dp above.
+        if (m.text.isNotBlank() && !(busy && onRegenerate == null && m.text.isEmpty())) Row(Modifier.padding(top = 6.dp).offset(x = (-12).dp)) {
             CopyAction(tr(R.string.s_eb32f766)) { clip.setText(androidx.compose.ui.text.AnnotatedString(m.text)); android.widget.Toast.makeText(ctx, tr(R.string.s_4631d3f7), android.widget.Toast.LENGTH_SHORT).show() }
-            ActionIcon(Icons.Outlined.Share, tr(R.string.s_81a50c9d)) { ctx.startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, m.text), tr(R.string.s_81a50c9d))) }
-            onRegenerate?.let { ActionIcon(Icons.Outlined.Refresh, tr(R.string.s_cfb84c6a), it) }
-            onVersions?.let { ActionIcon(Icons.Outlined.History, tr(R.string.s_70c71ac7), it) }
-            if (fav != null) { ActionIcon(if (fav) Icons.Filled.Star else Icons.Outlined.StarOutline, if (fav) tr(R.string.s_62ed508c) else tr(R.string.s_c004e4a3), onFav)
+            val speaking = ReadAloud.current == m.id
+            ActionIcon(if (speaking) Icons.Outlined.StopCircle else Icons.AutoMirrored.Outlined.VolumeUp, if (speaking) (if (Lang.en) "Stop reading" else "وقّف القراءة") else (if (Lang.en) "Read aloud" else "اقرأ بصوت")) { ReadAloud.toggle(ctx, m.id, m.text) }
+            if (fav != null) {
                 ActionIcon(if (voted == "up") Icons.Filled.ThumbUp else Icons.Outlined.ThumbUp, tr(R.string.s_d5ac0dd2)) { onVote("up") }
                 ActionIcon(if (voted == "down") Icons.Filled.ThumbDown else Icons.Outlined.ThumbDown, tr(R.string.s_d9fde492)) { onVote("down") } }
+            ActionIcon(Icons.Outlined.Share, tr(R.string.s_81a50c9d)) { ctx.startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, m.text), tr(R.string.s_81a50c9d))) }
+            if (onRegenerate != null || onVersions != null || fav != null) Box {
+                var more by remember { mutableStateOf(false) }
+                ActionIcon(Icons.Outlined.MoreHoriz, if (Lang.en) "More" else "المزيد") { more = true }
+                DropdownMenu(more, { more = false }, containerColor = Pop, shape = RoundedCornerShape(16.dp)) {
+                    onRegenerate?.let { r -> DropdownMenuItem({ Text(tr(R.string.s_cfb84c6a)) }, { more = false; r() }, leadingIcon = { Icon(Icons.Outlined.Refresh, null, Modifier.size(20.dp)) }) }
+                    onVersions?.let { v -> DropdownMenuItem({ Text(tr(R.string.s_70c71ac7)) }, { more = false; v() }, leadingIcon = { Icon(Icons.Outlined.History, null, Modifier.size(20.dp)) }) }
+                    if (fav != null) DropdownMenuItem({ Text(if (fav) tr(R.string.s_62ed508c) else tr(R.string.s_c004e4a3)) }, { more = false; onFav() }, leadingIcon = { Icon(if (fav) Icons.Filled.Star else Icons.Outlined.StarOutline, null, Modifier.size(20.dp)) })
+                } }
         }
     }
 }
 @Composable fun ActionIcon(i: androidx.compose.ui.graphics.vector.ImageVector, d: String, onClick: () -> Unit) =
-    IconButton(onClick, Modifier.size(48.dp)) { Icon(i, d, Modifier.size(18.dp), tint = Muted) }
+    IconButton(onClick, Modifier.size(48.dp)) { Icon(i, d, Modifier.size(20.dp), tint = Ink.copy(alpha = .6f)) }
+
+/** On-device read-aloud (Android TextToSpeech): nothing leaves the phone. One reply at a time; tap again to stop. */
+object ReadAloud {
+    var current by mutableStateOf<Long?>(null); private var tts: android.speech.tts.TextToSpeech? = null
+    fun toggle(ctx: android.content.Context, id: Long, text: String) {
+        if (current == id) { tts?.stop(); current = null; return }
+        val plain = text.replace(Regex("```[\\s\\S]*?```"), " ").replace(Regex("[*_#`>|]"), " ").take(3900)
+        fun go(t: android.speech.tts.TextToSpeech) { t.language = if (Lang.en) java.util.Locale.ENGLISH else java.util.Locale("ar"); current = id; t.speak(plain, android.speech.tts.TextToSpeech.QUEUE_FLUSH, null, id.toString()) }
+        tts?.let { go(it); return }
+        var t: android.speech.tts.TextToSpeech? = null
+        t = android.speech.tts.TextToSpeech(ctx.applicationContext) { st -> if (st == android.speech.tts.TextToSpeech.SUCCESS) t?.let { e ->
+            e.setOnUtteranceProgressListener(object : android.speech.tts.UtteranceProgressListener() {
+                override fun onStart(u: String?) {}
+                override fun onDone(u: String?) { if (u != null && current.toString() == u) current = null }
+                @Deprecated("Deprecated in Java") override fun onError(u: String?) { if (u != null && current.toString() == u) current = null } })
+            tts = e; go(e) } }
+    }
+}
 
 @Composable
 fun ProposalCard(p: JSONObject, busy: Boolean, onApprove: () -> Unit) {

@@ -66,18 +66,22 @@ private fun col(h: String) = runCatching { Color(android.graphics.Color.parseCol
  * Naje Bot face. Alive by default: a blink every few seconds (phase differs per face so a list never blinks in unison),
  * an occasional glance, and when [busy] the eyes scan side to side like reading a screen. Still under reduce-motion.
  */
-@Composable fun BotMark(kind: Int, color: String, size: androidx.compose.ui.unit.Dp, modifier: Modifier = Modifier, busy: Boolean = false) {
+@Composable fun BotMark(kind: Int, color: String, size: androidx.compose.ui.unit.Dp, modifier: Modifier = Modifier, busy: Boolean = false, state: String = if (busy) "thinking" else "idle") {
     val c = col(color); val ink = if (color == "#111111") Color.White else Color(0xFF15120E)
     val calm = reducedMotion(); val itr = androidx.compose.animation.core.rememberInfiniteTransition(label = "bot")
     val period = 3600 + (kind * 523) % 1800
     val blink by itr.animateFloat(0f, 1f, androidx.compose.animation.core.infiniteRepeatable(androidx.compose.animation.core.keyframes { durationMillis = period
         0f at 0; 0f at period - 260; 1f at period - 180; 0f at period - 90 }), label = "blink")
-    val look by itr.animateFloat(0f, 1f, androidx.compose.animation.core.infiniteRepeatable(androidx.compose.animation.core.keyframes { durationMillis = if (busy) 1400 else period * 2
-        if (busy) { -1f at 0; 1f at 700; -1f at 1400 } else { 0f at 0; 0f at period; .8f at period + 220; .8f at period + 900; 0f at period + 1120; 0f at period * 2 } }), label = "look")
+    val look by itr.animateFloat(0f, 1f, androidx.compose.animation.core.infiniteRepeatable(androidx.compose.animation.core.keyframes { durationMillis = if (state == "thinking" || busy) 1400 else period * 2
+        if (state == "thinking" || busy) { -1f at 0; 1f at 700; -1f at 1400 } else { 0f at 0; 0f at period; .8f at period + 220; .8f at period + 900; 0f at period + 1120; 0f at period * 2 } }), label = "look")
+    val widen = if (state == "listening") 1.15f else if (state == "speaking") .85f else 1f
+    val eyeYShift = if (state == "thinking") -.08f else 0f
+    val flat = state == "error"
     Canvas(modifier.size(size)) {
         val s = this.size.minDimension; val r = s * .30f
         drawRoundRect(c, size = Size(s, s), cornerRadius = CornerRadius(r, r))
-        val e = s * .075f; val y = s * .46f; val st = Stroke(width = s * .06f, cap = androidx.compose.ui.graphics.StrokeCap.Round)
+        val e = s * .075f * widen; val y = s * (.46f + eyeYShift); val st = Stroke(width = s * .06f, cap = androidx.compose.ui.graphics.StrokeCap.Round)
+        if (flat) { drawLine(ink, Offset(s * .28f, y), Offset(s * .42f, y), s * .06f, androidx.compose.ui.graphics.StrokeCap.Round); drawLine(ink, Offset(s * .58f, y), Offset(s * .72f, y), s * .06f, androidx.compose.ui.graphics.StrokeCap.Round); return@Canvas }
         val dx = if (calm) 0f else look * s * .05f; val sy = if (calm) 1f else 1f - .85f * blink
         withTransform({ translate(dx, 0f); scale(1f, sy, Offset(s / 2, y)) }) {
         when (kind % 8) {

@@ -46,7 +46,7 @@ private data class ChatItem(val id: String, val title: String, val at: Long, val
 
 /** Chats panel: new chat on top, search, type filter (defaults to the current chat type), grouped by date, swipe a row to act on it. */
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class, ExperimentalFoundationApi::class)
-@Composable fun ChatsSheet(preview: Boolean, currentType: String, onNew: () -> Unit, onOpen: (String, String) -> Unit, dismiss: () -> Unit) {
+@Composable fun ChatsSheet(preview: Boolean, currentType: String, onNew: () -> Unit, onOpen: (String, String) -> Unit, onSettings: () -> Unit = {}, dismiss: () -> Unit) {
     val ctx = LocalContext.current
     var list by remember { mutableStateOf<List<ChatItem>?>(if (preview) { val n = System.currentTimeMillis(); listOf(ChatItem("s1", tr(R.string.s_288b042f), n - 3_600_000, "text"), ChatItem("s4", "شعار مقهى بلون ترابي", n - 5_000_000, "image"),
         ChatItem("s2", tr(R.string.s_770f88f0), n - 86_400_000, "text"), ChatItem("s5", "إعلان عطر 9:16", n - 2 * 86_400_000, "video"), ChatItem("s3", tr(R.string.s_9a311734), n - 9 * 86_400_000, "document")) } else null) }
@@ -61,10 +61,7 @@ private data class ChatItem(val id: String, val title: String, val at: Long, val
     menu?.let { m -> ChatActions(m.id, m.title, m.id in pinned, preview, { menu = null }) { refresh++ } }
     ModalBottomSheet(dismiss, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true), containerColor = Tile, dragHandle = { BottomSheetDefaults.DragHandle(color = Line) }) {
         Column(Modifier.fillMaxHeight(.92f).padding(horizontal = 16.dp)) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(if (Lang.en) "Chats" else "المحادثات", Modifier.weight(1f).padding(start = 4.dp), color = Ink, fontWeight = FontWeight.Medium, fontSize = 18.sp)
-                TextButton({ onNew(); dismiss() }, contentPadding = PaddingValues(horizontal = 10.dp)) {
-                    Icon(Icons.Outlined.Add, null, Modifier.size(16.dp), tint = Muted); Spacer(Modifier.width(4.dp)); Text(tr(R.string.s_592932e2), fontSize = 13.sp, color = Muted) } }
+            Text(if (Lang.en) "Chats" else "المحادثات", Modifier.padding(start = 4.dp, top = 4.dp), color = Ink, fontWeight = FontWeight.Medium, fontSize = 18.sp)
             androidx.compose.foundation.text.BasicTextField(q, { q = it }, Modifier.fillMaxWidth().padding(top = 10.dp), singleLine = true, textStyle = androidx.compose.ui.text.TextStyle(color = Ink, fontSize = 14.sp), cursorBrush = SolidColor(Ink)) { inner ->
                 Row(Modifier.clip(RoundedCornerShape(12.dp)).background(Field).heightIn(min = 44.dp).padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically) {
                     Icon(Icons.Outlined.Search, null, Modifier.size(16.dp), tint = Muted.copy(alpha = .7f)); Spacer(Modifier.width(8.dp))
@@ -74,6 +71,13 @@ private data class ChatItem(val id: String, val title: String, val at: Long, val
                     Column(Modifier.minimumInteractiveComponentSize().clip(RoundedCornerShape(10.dp)).clickable { filter = id }.padding(horizontal = 10.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
                         Text(l, color = if (on) Ink else Muted.copy(alpha = .75f), fontSize = 13.sp, fontWeight = if (on) FontWeight.Medium else null)
                         Box(Modifier.padding(top = 3.dp).size(3.dp).clip(RoundedCornerShape(2.dp)).background(if (on) Ink else Color.Transparent)) } } }
+            // §F3 bots mini-section (preview samples when signed out of bots)
+            if (preview || Bots.samples.isNotEmpty()) {
+                Text(if (Lang.en) "Bots" else "البوتات", Modifier.padding(top = 14.dp, start = 4.dp, bottom = 4.dp), color = Muted, fontSize = 12.sp, fontWeight = FontWeight.Medium)
+                Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Bots.samples.take(4).forEach { b -> Column(Modifier.width(72.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                        BotMark(b.avatar, b.color, 40.dp); Text(b.name, color = Ink, fontSize = 11.sp, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis, modifier = Modifier.padding(top = 4.dp)) } } }
+            }
             val shown = list?.filter { (filter == null || it.type == filter) && (q.isBlank() || it.title.contains(q, true)) }
             when {
                 shown == null -> Column(Modifier.fillMaxWidth().weight(1f).padding(top = 12.dp)) { repeat(7) { SkeletonRow() } }
@@ -92,6 +96,13 @@ private data class ChatItem(val id: String, val title: String, val at: Long, val
                             itemsIndexed(items, key = { _, it -> it.id }) { idx, c -> val inA = remember { androidx.compose.animation.core.Animatable(if (preview) 1f else 0f) }
                                 LaunchedEffect(Unit) { kotlinx.coroutines.delay(minOf(idx, 8) * 28L); inA.animateTo(1f, tween(320, easing = FastOutSlowInEasing)) }
                                 Box(Modifier.animateItem().graphicsLayerCompat(inA.value, 1f).offset(y = ((1f - inA.value) * 8).dp)) { SwipeRow(c, c.id in pinned, onAct = { if (!c.id.startsWith("android-")) menu = c }) { if (!preview) { onOpen(c.id, c.type); dismiss() } } } } } } } } }
+            // §F2: gear + ink «محادثة جديدة» pill. Temp chat stays in the chat header.
+            Row(Modifier.fillMaxWidth().padding(vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+                IconButton({ onSettings(); dismiss() }, Modifier.size(44.dp)) { Icon(Icons.Outlined.Settings, if (Lang.en) "Settings" else "الإعدادات", tint = Muted) }
+                Spacer(Modifier.weight(1f))
+                Row(Modifier.pressScale(.97f).clip(RoundedCornerShape(22.dp)).background(Ink).clickable { onNew(); dismiss() }.heightIn(min = 44.dp).padding(horizontal = 18.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Icon(Icons.Outlined.Add, null, Modifier.size(18.dp), tint = Paper); Spacer(Modifier.width(6.dp))
+                    Text(if (Lang.en) "New chat" else "محادثة جديدة", color = Paper, fontWeight = FontWeight.SemiBold, fontSize = 14.sp) } }
         }
     }
 }
@@ -103,7 +114,7 @@ private data class ChatItem(val id: String, val title: String, val at: Long, val
     SwipeToDismissBox(st, backgroundContent = {
         Row(Modifier.fillMaxSize().clip(RoundedCornerShape(12.dp)).background(Raised.copy(alpha = .6f)).padding(horizontal = 18.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = if (st.dismissDirection == SwipeToDismissBoxValue.StartToEnd) Arrangement.Start else Arrangement.End) {
             Icon(Icons.Outlined.PushPin, null, Modifier.size(18.dp), tint = Ink); Spacer(Modifier.width(14.dp)); Icon(Icons.Outlined.DriveFileRenameOutline, null, Modifier.size(18.dp), tint = Ink); Spacer(Modifier.width(14.dp)); Icon(Icons.Outlined.DeleteOutline, null, Modifier.size(18.dp), tint = MaterialTheme.colorScheme.error) } }) {
-        Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(Tile).combinedClickable(onClick = onOpen, onLongClick = onAct).heightIn(min = 48.dp).padding(horizontal = 10.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+        Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(Group).combinedClickable(onClick = onOpen, onLongClick = onAct).heightIn(min = 48.dp).padding(horizontal = 10.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
             Icon(typeIcon(c.type), null, Modifier.size(17.dp), tint = Muted.copy(alpha = .55f))
             Text(c.title, Modifier.weight(1f).padding(start = 14.dp, end = 10.dp), color = Ink, fontSize = 15.sp, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
             if (pinned) Icon(Icons.Outlined.PushPin, null, Modifier.padding(end = 6.dp).size(12.dp), tint = Muted.copy(alpha = .5f))

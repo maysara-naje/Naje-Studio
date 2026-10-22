@@ -47,7 +47,7 @@ object WebData {
 fun JSONObject.label(): String = if (Lang.en) optString("labelEn", optString("nameEn", optString("labelAr"))) else optString("labelAr", optString("nameAr", optString("labelEn")))
 
 private data class CMode(val id: String, val key: String)
-private val MODES get() = listOf(CMode("logo", "creative.logoCardTitle"), CMode("identity", "creative.identityCardTitle"), CMode("video_ad", "creative.videoCardTitle"), CMode("brand_kit", ""))
+private val MODES get() = listOf(CMode("logo", "creative.logoCardTitle"), CMode("identity", "creative.identityCardTitle"), CMode("video_ad", "creative.videoCardTitle"), CMode("brand_kit", ""), CMode("doodle", ""))
 private val LOGO_FORMATS = listOf("default" to "creative.logoDefault", "app_icon" to "creative.logoAppIcon", "billboard" to "creative.logoBillboard")
 private val ID_FORMATS = listOf("logo_and_identity" to "creative.idLogoAndIdentity", "horizontal_logo" to "creative.idHorizontal", "youtube_cover" to "creative.idYoutubeCover", "youtube_thumbnail" to "creative.idYoutubeThumbnail",
     "social_post" to "creative.idSocialPost", "story" to "creative.idStory", "business_card" to "creative.idBusinessCard", "whatsapp_channel" to "creative.idWhatsappChannel")
@@ -112,7 +112,7 @@ private fun CreativelyBody(preview: Boolean) {
                     ?.optJSONArray("options")?.let { o -> (0 until o.length()).map { o.getJSONObject(it) }.firstOrNull { it.optString("labelAr") == df["resultType"] || it.optString("labelEn") == df["resultType"] }?.optString("id") } ?: "video" else null
                 val b = JSONObject().put("prompt", p).put("mode", mode).put("logoName", logoName).put("chatId", "creatively_${mode}_${System.currentTimeMillis()}")
                 if (mode == "identity") b.put("identityFormat", idFmt); if (mode == "logo") b.put("logoFormat", logoFmt)
-                if (mode == "video_ad") { b.put("resultType", rt); df["videoDuration"]?.let { b.put("videoDuration", it) }; (df["aspectRatio"] as? String)?.let { b.put("aspectRatio", it.replace('_', ':')) } }
+                if (mode == "doodle") { /* local sketch → animation; server path TBD */ }; if (mode == "video_ad") { b.put("resultType", rt); df["videoDuration"]?.let { b.put("videoDuration", it) }; (df["aspectRatio"] as? String)?.let { b.put("aspectRatio", it.replace('_', ':')) } }
                 concept?.let { b.put("selectedConceptPrompt", it) }
                 b.put("entityType", entity).put("lang", if (Lang.en) "en" else "ar").put("selectedTraits", JSONArray(traits.toList())).put("otherTrait", otherTrait)
                     .put("productImages", JSONArray(refs.toList())).put("useCreativePro", genTier == "pro").put("complexity", when (genTier) { "lite" -> "low"; "pro" -> "high"; else -> "medium" })
@@ -149,13 +149,14 @@ private fun CreativelyBody(preview: Boolean) {
                 Text(WebData.t(ctx, "creative.workspaceTitle", if (Lang.en) "Design your identity, build your brand." else "صمّم هويتك، وابنِ علامتك."), Modifier.padding(top = 12.dp), color = Ink, fontSize = 26.sp, lineHeight = 32.sp, fontWeight = FontWeight.Bold, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
                 Text(WebData.t(ctx, "creative.workspaceSub", if (Lang.en) "Choose the design type and start your professional creative journey with ease." else "اختر نوع التصميم وابدأ رحلتك الإبداعية الاحترافية بسهولة."), Modifier.padding(top = 8.dp), color = Muted, fontSize = 13.sp, textAlign = androidx.compose.ui.text.style.TextAlign.Center) }
             Row(Modifier.fillMaxWidth().padding(top = 18.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                listOf(Triple("logo", Icons.Outlined.Image, "creative.logoCard"), Triple("identity", Icons.Outlined.Tag, "creative.identityCard"), Triple("video_ad", Icons.Outlined.Movie, "creative.videoCard")).forEach { (id, ic, k) -> val on = mode == id || (id == "identity" && mode == "brand_kit")
+                listOf(Triple("logo", Icons.Outlined.Image, "creative.logoCard"), Triple("identity", Icons.Outlined.Tag, "creative.identityCard"), Triple("doodle", Icons.Outlined.Draw, "creative.doodleCard"), Triple("video_ad", Icons.Outlined.Movie, "creative.videoCard")).forEach { (id, ic, k) -> val on = mode == id || (id == "identity" && mode == "brand_kit")
                     Column(Modifier.weight(1f).then(if (on) Modifier.option(true, 16.dp, Vermilion, 1.5.dp) else Modifier.tile(16.dp)).clickable { mode = id; df.clear() }.padding(vertical = 16.dp, horizontal = 8.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                         Box(Modifier.size(30.dp).clip(RoundedCornerShape(8.dp)).background(if (on) Vermilion else Field), contentAlignment = Alignment.Center) { Icon(ic, null, Modifier.size(16.dp), tint = if (on) androidx.compose.ui.graphics.Color.White else Ink) }
                         Text(WebData.t(ctx, k + "Title"), Modifier.padding(top = 8.dp), color = Ink, fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
                         Text(WebData.t(ctx, k + "Desc"), Modifier.padding(top = 4.dp), color = Muted, fontSize = 9.5.sp, lineHeight = 13.sp, textAlign = androidx.compose.ui.text.style.TextAlign.Center, maxLines = 3) } } }
             // ---- form panel ----
             Column(Modifier.fillMaxWidth().padding(top = 14.dp).tile(18.dp).padding(14.dp)) {
+                if (mode == "doodle") { DoodlePad { prompt = it; mode = "video_ad" }; return@Column }
                 when (mode) {
                     "logo" -> { CLabel(Icons.Outlined.Tag, WebData.t(ctx, "creative.selectLogoType")); FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) { LOGO_FORMATS.forEach { (id, k) -> CChip(logoFmt == id, WebData.t(ctx, k, id)) { logoFmt = id } } } }
                     "identity", "brand_kit" -> { CLabel(Icons.Outlined.Tag, WebData.t(ctx, "creative.selectIdentityType"))
@@ -275,3 +276,17 @@ private fun CreativelyBody(preview: Boolean) {
 @Composable private fun CBox(c: @Composable ColumnScope.() -> Unit) = Column(Modifier.fillMaxWidth().padding(top = 12.dp), content = c)
 @Composable private fun CChip(on: Boolean, l: String, click: () -> Unit) = Surface(click, shape = RoundedCornerShape(10.dp), color = if (on) Ink else Field) {
     Text(l, Modifier.padding(horizontal = 10.dp, vertical = 6.dp), fontSize = 11.sp, color = if (on) MaterialTheme.colorScheme.background else Ink, fontWeight = if (on) FontWeight.SemiBold else FontWeight.Normal) }
+
+
+/** §H1 stub: a sketch sheet. Full pen/shapes/eraser rail ships next; this opens the surface so Creatively can grow into it. */
+@Composable fun DoodlePad(onDone: (String) -> Unit) {
+    var strokes by remember { mutableStateOf(0) }
+    Column(Modifier.fillMaxWidth().tile(20.dp).padding(16.dp)) {
+        Text(if (Lang.en) "Sketch a frame" else "ارسم إطاراً", color = Ink, fontWeight = FontWeight.SemiBold)
+        Text(if (Lang.en) "Pen · shapes · eraser · thickness — coming next." else "قلم · أشكال · ممحاة · سماكة — قريباً.", color = Muted, fontSize = 13.sp, modifier = Modifier.padding(top = 4.dp))
+        Box(Modifier.fillMaxWidth().padding(top = 12.dp).aspectRatio(1f).clip(RoundedCornerShape(16.dp)).background(Field).clickable { strokes++ }, contentAlignment = Alignment.Center) {
+            Text(if (strokes == 0) (if (Lang.en) "Tap to sketch" else "اضغط للرسم") else "$strokes", color = Muted) }
+        Button({ onDone(if (Lang.en) "Animate my doodle" else "حرّك رسمتي") }, Modifier.fillMaxWidth().padding(top = 12.dp).height(48.dp), shape = RoundedCornerShape(14.dp), colors = ButtonDefaults.buttonColors(containerColor = Ink, contentColor = Paper)) {
+            Text(if (Lang.en) "Animate" else "حرّك") }
+    }
+}

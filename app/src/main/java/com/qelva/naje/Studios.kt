@@ -64,16 +64,18 @@ val STUDIOS get() = listOf(
 )
 
 @Composable
-fun StudiosHub(open: (Studio) -> Unit) = LazyColumn(contentPadding = PaddingValues(bottom = 16.dp)) {
+fun StudiosHub(open: (Studio) -> Unit) = LazyColumn(contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 24.dp)) {
     STUDIOS.groupBy { it.group }.forEach { (g, list) ->
-        item { Text(g, color = Muted, fontSize = 12.sp, modifier = Modifier.padding(start = 20.dp, top = 20.dp, bottom = 6.dp)) }
-        items(list) { s -> AppearIn(s.id) {
-            Row(Modifier.fillMaxWidth().pressScale(.98f).clickable { open(s) }.heightIn(min = 68.dp).padding(horizontal = 20.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-                Icon(s.icon, null, tint = Accent, modifier = Modifier.size(22.dp)); Spacer(Modifier.width(16.dp))
-                Column(Modifier.weight(1f)) { Text(s.name, color = Ink, style = MaterialTheme.typography.bodyLarge); Text(s.desc, color = Muted, fontSize = 13.sp, lineHeight = 19.sp, maxLines = 2) }
-                Icon(Icons.Outlined.ChevronLeft, null, tint = Muted, modifier = Modifier.graphicsLayer { scaleX = if (Lang.en) -1f else 1f })
-            } }
-        }
+        item(key = "g_$g") { Text(g, color = Muted, fontSize = 12.sp, fontWeight = FontWeight.Medium, letterSpacing = .3.sp, modifier = Modifier.padding(start = 8.dp, top = 22.dp, bottom = 8.dp)) }
+        item(key = "c_$g") { AppearIn(g) { Column(Modifier.fillMaxWidth().tile(18.dp)) {
+            list.forEachIndexed { i, s -> val tint = when (s.id) { "creative" -> Vermilion; "ad" -> Tungsten; else -> Ink }
+                if (i > 0) HorizontalDivider(Modifier.padding(start = 64.dp), color = Line.copy(alpha = .6f), thickness = 0.5.dp)
+                Row(Modifier.fillMaxWidth().clickable { open(s) }.heightIn(min = 68.dp).padding(horizontal = 14.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Box(Modifier.size(36.dp).clip(RoundedCornerShape(11.dp)).background(if (tint == Ink) Field else tint.copy(alpha = if (IsDark) .18f else .1f)), contentAlignment = Alignment.Center) { Icon(s.icon, null, tint = tint, modifier = Modifier.size(19.dp)) }
+                    Spacer(Modifier.width(14.dp))
+                    Column(Modifier.weight(1f)) { Text(s.name, color = Ink, style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.Medium); Text(s.desc, color = Muted, fontSize = 12.5.sp, lineHeight = 18.sp, maxLines = 2) }
+                    Icon(Icons.Outlined.ChevronLeft, null, tint = Muted.copy(alpha = .7f), modifier = Modifier.size(20.dp).graphicsLayer { scaleX = if (Lang.en) -1f else 1f })
+                } } } } }
     }
 }
 
@@ -84,7 +86,7 @@ fun StudioScreen(s: Studio, preview: Boolean, back: () -> Unit) = Column(Modifie
         Icon(s.icon, null, tint = Accent, modifier = Modifier.size(20.dp)); Spacer(Modifier.width(10.dp))
         Text(s.name, style = MaterialTheme.typography.titleMedium, color = Ink)
     }
-    HorizontalDivider(color = Line)
+    HorizontalDivider(color = Line.copy(alpha = .6f), thickness = 0.5.dp)
     LaunchedEffect(Unit) { if (!preview) UserTier.load() else if (PreviewFlags.sub == "gate") UserTier.rank = 2 }
     val need = STUDIO_MIN_TIER[s.id] ?: 0
     if (((!preview && UserTier.known) || (preview && PreviewFlags.sub == "gate")) && locked(need)) { StudioGate(s.name, need); return@Column }
@@ -233,7 +235,7 @@ private fun GenStudioBody(s: Studio, preview: Boolean) {
         if (adVid) Spacer(Modifier.height(84.dp))
     }
     if (adVid) { val pts = adPoints(adPro.duration, adPro.resolution, remember { WebData.load(ctx, "lib__omniAd") })
-        Surface(color = MaterialTheme.colorScheme.background.copy(alpha = .9f), modifier = Modifier.align(Alignment.BottomCenter).fillMaxWidth()) { Column { HorizontalDivider(color = Line, thickness = 0.75.dp)
+        Surface(color = Paper.copy(alpha = .94f), modifier = Modifier.align(Alignment.BottomCenter).fillMaxWidth()) { Column { HorizontalDivider(color = Line, thickness = 0.75.dp)
             var ask by remember { mutableStateOf<String?>(null) }; var short by remember { mutableStateOf(false) }; var bal by remember { mutableStateOf<Double?>(null) }
             LaunchedEffect(Unit) { if (!preview) { SpendGuard.load(ctx); bal = runCatching { Backend.balance() }.getOrNull() } }
             ask?.let { r -> SpendConfirm(r, short, { ask = null; produceRef.value() }, { ask = null; PayGate.show = true }) { ask = null } }

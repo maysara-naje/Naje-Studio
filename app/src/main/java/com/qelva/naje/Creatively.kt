@@ -84,7 +84,7 @@ private fun CreativelyBody(preview: Boolean) {
     var genTier by remember { mutableStateOf("standard") }; var bal by remember { mutableStateOf<String?>(if (preview) "194.42" else null) }
     LaunchedEffect(Unit) { if (!preview) bal = runCatching { Backend.balance().let { if (it % 1.0 == 0.0) it.toInt().toString() else "%.2f".format(java.util.Locale.US, it) } }.getOrNull() }
     val Line0 = Line
-    var mode by remember { mutableStateOf(if (preview && PreviewFlags.sub in listOf("logo", "identity", "video_ad")) PreviewFlags.sub else "identity") }; var logoFmt by remember { mutableStateOf("default") }; var idFmt by remember { mutableStateOf("social_post") }
+    var mode by remember { mutableStateOf(if (preview && PreviewFlags.sub.substringBefore("@") in listOf("logo", "identity", "video_ad")) PreviewFlags.sub.substringBefore("@") else "identity") }; var logoFmt by remember { mutableStateOf("default") }; var idFmt by remember { mutableStateOf("social_post") }
     val df = remember { mutableStateMapOf<String, Any>() }
     var prompt by remember { mutableStateOf("") }; var logoName by remember { mutableStateOf("") }
     var busy by remember { mutableStateOf(false) }; var err by remember { mutableStateOf<String?>(null) }; var progress by remember { mutableIntStateOf(0) }
@@ -138,23 +138,24 @@ private fun CreativelyBody(preview: Boolean) {
             RegMark(); Spacer(Modifier.width(8.dp)); Text("Creatively", color = Ink, fontWeight = FontWeight.SemiBold, fontSize = 13.sp, letterSpacing = 1.5.sp)
             Text("  ·  " + (if (Lang.en) "for designers" else "للمصممين"), color = Muted, fontSize = 12.sp)
             Spacer(Modifier.weight(1f)); Box(Modifier.size(width = 22.dp, height = 3.dp).background(Vermilion, RoundedCornerShape(2.dp))) }
-        TabRow(tab, containerColor = MaterialTheme.colorScheme.background, contentColor = Ink, indicator = { pos -> TabRowDefaults.SecondaryIndicator(Modifier.tabIndicatorOffset(pos[tab]), color = Vermilion, height = 2.dp) }) {
+        TabRow(tab, containerColor = Paper, divider = { HorizontalDivider(color = Line.copy(alpha = .6f), thickness = 0.5.dp) }, contentColor = Ink, indicator = { pos -> TabRowDefaults.SecondaryIndicator(Modifier.tabIndicatorOffset(pos[tab]), color = Vermilion, height = 2.dp) }) {
             listOf(WebData.t(ctx, "creative.create", tr(R.string.cr_create)), WebData.t(ctx, "creative.gallery", tr(R.string.cr_gallery))).forEachIndexed { i, l -> Tab(tab == i, { tab = i }, text = { Text(l) }) } }
         if (tab == 1) { CreativelyGallery(preview); return@Column }
-        Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(20.dp).animateContentSize()) {
+        val formScroll = rememberScrollState(); if (preview && PreviewFlags.sub.endsWith("@form")) LaunchedEffect(formScroll.maxValue) { formScroll.scrollTo(1500.coerceAtMost(formScroll.maxValue)) }
+        Column(Modifier.weight(1f).verticalScroll(formScroll).padding(20.dp).animateContentSize()) {
             // ---- workspace hero (web CreativeStudio workspace) ----
             Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
-                Text("●  NAJE STUDIO ENGINE", Modifier.border(0.75.dp, Line, RoundedCornerShape(10.dp)).padding(horizontal = 10.dp, vertical = 3.dp), fontSize = 9.sp, letterSpacing = 1.sp, color = Muted, fontFamily = androidx.compose.ui.text.font.FontFamily.Monospace)
+                Text("●  NAJE STUDIO ENGINE", Modifier.field(10.dp).padding(horizontal = 10.dp, vertical = 4.dp), fontSize = 9.sp, letterSpacing = 1.sp, color = Muted, fontFamily = androidx.compose.ui.text.font.FontFamily.Monospace)
                 Text(WebData.t(ctx, "creative.workspaceTitle", if (Lang.en) "Design your identity, build your brand." else "صمّم هويتك، وابنِ علامتك."), Modifier.padding(top = 12.dp), color = Ink, fontSize = 26.sp, lineHeight = 32.sp, fontWeight = FontWeight.Bold, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
                 Text(WebData.t(ctx, "creative.workspaceSub", if (Lang.en) "Choose the design type and start your professional creative journey with ease." else "اختر نوع التصميم وابدأ رحلتك الإبداعية الاحترافية بسهولة."), Modifier.padding(top = 8.dp), color = Muted, fontSize = 13.sp, textAlign = androidx.compose.ui.text.style.TextAlign.Center) }
             Row(Modifier.fillMaxWidth().padding(top = 18.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 listOf(Triple("logo", Icons.Outlined.Image, "creative.logoCard"), Triple("identity", Icons.Outlined.Tag, "creative.identityCard"), Triple("video_ad", Icons.Outlined.Movie, "creative.videoCard")).forEach { (id, ic, k) -> val on = mode == id || (id == "identity" && mode == "brand_kit")
-                    Column(Modifier.weight(1f).clip(RoundedCornerShape(16.dp)).background(if (on) Raised else MaterialTheme.colorScheme.background).border(if (on) 1.5.dp else 0.75.dp, if (on) Vermilion else Line, RoundedCornerShape(16.dp)).clickable { mode = id; df.clear() }.padding(vertical = 16.dp, horizontal = 8.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                        Box(Modifier.size(30.dp).clip(RoundedCornerShape(8.dp)).background(if (on) Vermilion else Raised), contentAlignment = Alignment.Center) { Icon(ic, null, Modifier.size(16.dp), tint = if (on) androidx.compose.ui.graphics.Color.White else Ink) }
+                    Column(Modifier.weight(1f).then(if (on) Modifier.option(true, 16.dp, Vermilion, 1.5.dp) else Modifier.tile(16.dp)).clickable { mode = id; df.clear() }.padding(vertical = 16.dp, horizontal = 8.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                        Box(Modifier.size(30.dp).clip(RoundedCornerShape(8.dp)).background(if (on) Vermilion else Field), contentAlignment = Alignment.Center) { Icon(ic, null, Modifier.size(16.dp), tint = if (on) androidx.compose.ui.graphics.Color.White else Ink) }
                         Text(WebData.t(ctx, k + "Title"), Modifier.padding(top = 8.dp), color = Ink, fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
                         Text(WebData.t(ctx, k + "Desc"), Modifier.padding(top = 4.dp), color = Muted, fontSize = 9.5.sp, lineHeight = 13.sp, textAlign = androidx.compose.ui.text.style.TextAlign.Center, maxLines = 3) } } }
             // ---- form panel ----
-            Column(Modifier.fillMaxWidth().padding(top = 14.dp).clip(RoundedCornerShape(18.dp)).border(0.75.dp, Line, RoundedCornerShape(18.dp)).padding(14.dp)) {
+            Column(Modifier.fillMaxWidth().padding(top = 14.dp).tile(18.dp).padding(14.dp)) {
                 when (mode) {
                     "logo" -> { CLabel(Icons.Outlined.Tag, WebData.t(ctx, "creative.selectLogoType")); FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) { LOGO_FORMATS.forEach { (id, k) -> CChip(logoFmt == id, WebData.t(ctx, k, id)) { logoFmt = id } } } }
                     "identity", "brand_kit" -> { CLabel(Icons.Outlined.Tag, WebData.t(ctx, "creative.selectIdentityType"))
@@ -164,15 +165,15 @@ private fun CreativelyBody(preview: Boolean) {
                 // upload
                 val up = androidx.activity.compose.rememberLauncherForActivityResult(androidx.activity.result.contract.ActivityResultContracts.GetMultipleContents()) { us -> us.take(4).forEach { u -> runCatching { encodeImage(ctx, u) }.getOrNull()?.let { refs.add("data:image/jpeg;base64,$it") } } }
                 CLabel(Icons.Outlined.FileUpload, WebData.t(ctx, when { mode == "video_ad" -> "creative.uploadProductTitleVideo"; mode == "logo" && logoFmt == "billboard" -> "creative.uploadProductTitleBillboard"; else -> "creative.uploadProductTitle" }), Modifier.padding(top = 14.dp))
-                Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).drawBehind { drawRoundRect(Line0, style = androidx.compose.ui.graphics.drawscope.Stroke(1.dp.toPx(), pathEffect = androidx.compose.ui.graphics.PathEffect.dashPathEffect(floatArrayOf(8f, 8f))), cornerRadius = androidx.compose.ui.geometry.CornerRadius(12.dp.toPx())) }.clickable { up.launch("image/*") }.padding(18.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                Column(Modifier.fillMaxWidth().field(12.dp).clickable { up.launch("image/*") }.padding(18.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                     if (refs.isEmpty()) { Icon(Icons.Outlined.FileUpload, null, Modifier.size(18.dp), tint = Muted); Text(WebData.t(ctx, "creative.uploadPlaceholder"), Modifier.padding(top = 6.dp), color = Muted, fontSize = 11.sp, textAlign = androidx.compose.ui.text.style.TextAlign.Center) }
                     else Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) { refs.forEachIndexed { i, r -> Box { AsyncImage(android.util.Base64.decode(r.substringAfter(","), 0), null, Modifier.size(56.dp).clip(RoundedCornerShape(8.dp)), contentScale = ContentScale.Crop)
-                        Icon(Icons.Outlined.Close, null, Modifier.align(Alignment.TopEnd).size(16.dp).background(MaterialTheme.colorScheme.background, RoundedCornerShape(8.dp)).clickable { refs.removeAt(i) }, tint = Ink) } } } }
+                        Icon(Icons.Outlined.Close, null, Modifier.align(Alignment.TopEnd).size(16.dp).background(Tile, RoundedCornerShape(8.dp)).clickable { refs.removeAt(i) }, tint = Ink) } } } }
                 // entity
-                Column(Modifier.fillMaxWidth().padding(top = 14.dp).clip(RoundedCornerShape(14.dp)).border(0.75.dp, Line, RoundedCornerShape(14.dp)).padding(10.dp)) {
+                Column(Modifier.fillMaxWidth().padding(top = 14.dp)) {
                     CLabel(Icons.Outlined.Person, WebData.t(ctx, "creative.areYou"))
                     Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) { listOf("company" to Icons.Outlined.Business, "non_profit" to Icons.Outlined.FavoriteBorder, "government" to Icons.Outlined.AccountBalance, "individual" to Icons.Outlined.Person).forEach { (id, ic) -> val on = entity == id
-                        Column(Modifier.weight(1f).clip(RoundedCornerShape(10.dp)).background(if (on) Ink else MaterialTheme.colorScheme.background).border(0.75.dp, if (on) Ink else Line, RoundedCornerShape(10.dp)).clickable { entity = id }.padding(vertical = 10.dp, horizontal = 2.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                        Column(Modifier.weight(1f).clip(RoundedCornerShape(10.dp)).background(if (on) Ink else Field).clickable { entity = id }.padding(vertical = 10.dp, horizontal = 2.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                             Icon(ic, null, Modifier.size(15.dp), tint = if (on) MaterialTheme.colorScheme.background else Ink); Text(WebData.t(ctx, "creative.entity.$id"), Modifier.padding(top = 4.dp), fontSize = 9.sp, color = if (on) MaterialTheme.colorScheme.background else Ink, textAlign = androidx.compose.ui.text.style.TextAlign.Center, maxLines = 2, lineHeight = 11.sp) } } } }
                 // section title
                 Row(Modifier.padding(top = 16.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) { Box(Modifier.size(6.dp).background(Vermilion, androidx.compose.foundation.shape.CircleShape)); Spacer(Modifier.width(8.dp))
@@ -183,18 +184,18 @@ private fun CreativelyBody(preview: Boolean) {
                     if (mode == "logo") CBox { Text(WebData.t(ctx, if (logoFmt == "app_icon") "creative.traitsQuestionIcon" else "creative.traitsQuestionLogo"), color = Ink, fontSize = 12.sp, fontWeight = FontWeight.Medium, modifier = Modifier.padding(bottom = 6.dp))
                         FlowRow(maxItemsInEachRow = 3) { (0..26).forEach { i -> val l = WebData.t(ctx, "creative.trait.$i"); val on = l in traits
                             Row(Modifier.weight(1f).clickable { if (on) traits.remove(l) else traits.add(l) }.padding(vertical = 3.dp), verticalAlignment = Alignment.CenterVertically) {
-                                Box(Modifier.size(14.dp).clip(RoundedCornerShape(3.dp)).background(if (on) Vermilion else MaterialTheme.colorScheme.background).border(0.75.dp, if (on) Vermilion else Muted, RoundedCornerShape(3.dp)), contentAlignment = Alignment.Center) { if (on) Icon(Icons.Outlined.Check, null, Modifier.size(11.dp), tint = androidx.compose.ui.graphics.Color.White) }
+                                Box(Modifier.size(14.dp).clip(RoundedCornerShape(3.dp)).background(if (on) Vermilion else Tile).border(0.75.dp, if (on) Vermilion else Muted.copy(alpha = .6f), RoundedCornerShape(3.dp)), contentAlignment = Alignment.Center) { if (on) Icon(Icons.Outlined.Check, null, Modifier.size(11.dp), tint = androidx.compose.ui.graphics.Color.White) }
                                 Text(l, Modifier.padding(start = 6.dp), fontSize = 11.sp, color = Ink, maxLines = 1) } } }
                         OutlinedTextField(otherTrait, { otherTrait = it }, Modifier.fillMaxWidth().padding(top = 8.dp), placeholder = { Text(WebData.t(ctx, "creative.otherTraits"), fontSize = 12.sp) }, singleLine = true, shape = RoundedCornerShape(10.dp)) }
                 } else (0 until fields.length()).forEach { i -> val f = fields.getJSONObject(i); if (f.optString("type") != "image_upload") CBox { FormField(f, df) } }
                 // balance
-                Row(Modifier.fillMaxWidth().padding(top = 12.dp).clip(RoundedCornerShape(12.dp)).border(0.75.dp, Line, RoundedCornerShape(12.dp)).padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Box(Modifier.size(28.dp).clip(RoundedCornerShape(8.dp)).background(Raised), contentAlignment = Alignment.Center) { Icon(Icons.Outlined.AccountBalanceWallet, null, Modifier.size(15.dp), tint = Ink) }
+                Row(Modifier.fillMaxWidth().padding(top = 12.dp).field(12.dp).padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Box(Modifier.size(28.dp).clip(RoundedCornerShape(8.dp)).background(Tile), contentAlignment = Alignment.Center) { Icon(Icons.Outlined.AccountBalanceWallet, null, Modifier.size(15.dp), tint = Ink) }
                     Column(Modifier.weight(1f).padding(start = 10.dp)) { Text(WebData.t(ctx, "creative.balanceLabel"), color = Muted, fontSize = 10.sp); Text(WebData.t(ctx, "creative.pointsValue").replace("{{n}}", bal ?: "—"), color = Ink, fontWeight = FontWeight.Bold, fontSize = 14.sp) }
                     Text(WebData.t(ctx, "creative.pointsAuto"), Modifier.weight(1f), color = Muted, fontSize = 9.sp, lineHeight = 12.sp, textAlign = androidx.compose.ui.text.style.TextAlign.End) }
                 if (mode != "video_ad") { Text(WebData.t(ctx, "creative.chooseModel"), Modifier.padding(top = 12.dp, bottom = 6.dp), color = Ink, fontSize = 12.sp)
                     Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) { listOf(Triple("lite", "Naje Imagine Lite", "0.5"), Triple("standard", "Naje Imagine", "1"), Triple("pro", "Naje Imagine Pro", "1.5")).forEach { (id, n, pr) -> val on = genTier == id
-                        Column(Modifier.weight(1f).clip(RoundedCornerShape(10.dp)).background(if (on) Raised else MaterialTheme.colorScheme.background).border(if (on) 1.25.dp else 0.75.dp, if (on) Ink else Line, RoundedCornerShape(10.dp)).clickable { genTier = id }.padding(vertical = 9.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                        Column(Modifier.weight(1f).option(on, 10.dp).clickable { genTier = id }.padding(vertical = 9.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                             Text(n, fontSize = 11.sp, fontWeight = FontWeight.SemiBold, color = Ink, maxLines = 1); Text(WebData.t(ctx, "creative.modelPoints").replace("{{price}}", pr), fontSize = 9.sp, color = Muted) } } } }
                 err?.let { Text(it, color = MaterialTheme.colorScheme.error, fontSize = 13.sp, modifier = Modifier.padding(top = 12.dp)) }
                 Box(Modifier.fillMaxWidth().padding(top = 16.dp), contentAlignment = Alignment.Center) {
@@ -271,6 +272,6 @@ private fun CreativelyBody(preview: Boolean) {
 
 @Composable private fun CLabel(ic: androidx.compose.ui.graphics.vector.ImageVector, t: String, m: Modifier = Modifier) = Row(m.padding(bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
     Icon(ic, null, Modifier.size(14.dp), tint = Muted); Spacer(Modifier.width(6.dp)); Text(t, color = Ink, fontSize = 12.sp, fontWeight = FontWeight.Medium) }
-@Composable private fun CBox(c: @Composable ColumnScope.() -> Unit) = Column(Modifier.fillMaxWidth().padding(top = 10.dp).clip(RoundedCornerShape(12.dp)).border(0.75.dp, Line, RoundedCornerShape(12.dp)).padding(10.dp), content = c)
-@Composable private fun CChip(on: Boolean, l: String, click: () -> Unit) = Surface(click, shape = RoundedCornerShape(10.dp), color = if (on) Ink else MaterialTheme.colorScheme.background, border = androidx.compose.foundation.BorderStroke(0.75.dp, if (on) Ink else Line)) {
+@Composable private fun CBox(c: @Composable ColumnScope.() -> Unit) = Column(Modifier.fillMaxWidth().padding(top = 12.dp), content = c)
+@Composable private fun CChip(on: Boolean, l: String, click: () -> Unit) = Surface(click, shape = RoundedCornerShape(10.dp), color = if (on) Ink else Field) {
     Text(l, Modifier.padding(horizontal = 10.dp, vertical = 6.dp), fontSize = 11.sp, color = if (on) MaterialTheme.colorScheme.background else Ink, fontWeight = if (on) FontWeight.SemiBold else FontWeight.Normal) }

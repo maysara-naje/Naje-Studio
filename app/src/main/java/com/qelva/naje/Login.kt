@@ -35,7 +35,7 @@ private val TAGLINES get() = listOf(tr(R.string.s_6e9019c8), tr(R.string.s_811fb
 fun LoginScreen(still: Boolean = false, startEmail: Boolean = false, stillT: Float = 3.4f, onDone: () -> Unit) {
     var email by remember { mutableStateOf(startEmail) }
     Landing(if (still) stillT else null, { email = true }, onDone)
-    if (email) ModalBottomSheet({ email = false }, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true), containerColor = MaterialTheme.colorScheme.background) {
+    if (email) ModalBottomSheet({ email = false }, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true), containerColor = Tile) {
         Box(Modifier.fillMaxWidth().heightIn(max = 620.dp)) { EmailLogin({ email = false }, onDone) } }
 }
 

@@ -78,7 +78,7 @@ fun PromptStudio(preview: Boolean) {
                     Row(Modifier.padding(top = 8.dp).horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         it.opts.forEach { o -> SuggestionChip({ turn(o) }, { Text(o) }) }
                         AssistChip({ turn(tr(R.string.s_1ef978b1), force = true) }, { Text(tr(R.string.s_d8205a44)) }) } }
-                is PItem.Ready -> Column(Modifier.fillMaxWidth().border(1.dp, Line, RoundedCornerShape(16.dp)).padding(16.dp)) {
+                is PItem.Ready -> Column(Modifier.fillMaxWidth().tile(16.dp).padding(16.dp)) {
                     Text(it.title.ifBlank { tr(R.string.s_563ffdeb) }, style = MaterialTheme.typography.titleMedium, color = Ink)
                     if (it.bestFor.isNotBlank()) Text(tr(R.string.s_b53887c2, it.bestFor), color = Muted, fontSize = 12.sp)
                     Text(it.prompt, color = Ink, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.padding(top = 10.dp))

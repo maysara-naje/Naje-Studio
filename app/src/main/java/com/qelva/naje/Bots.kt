@@ -155,7 +155,7 @@ private val SUGGEST = listOf(
                     color = Ink, fontSize = 15.sp, lineHeight = 22.sp, modifier = Modifier.padding(top = 12.dp)) } }
             if (tasks.isEmpty()) item {
                 Text(b("اختر شيئاً أبدأ فيه", "Pick something to start with"), color = Muted, fontSize = 13.sp, modifier = Modifier.padding(top = 10.dp, bottom = 6.dp))
-                Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).border(1.dp, Line, RoundedCornerShape(16.dp))) {
+                Column(Modifier.fillMaxWidth().tile(16.dp)) {
                     SUGGEST.forEachIndexed { i, (ar, en) -> Row(Modifier.fillMaxWidth().clickable { send(b(ar, en)) }.padding(horizontal = 14.dp, vertical = 13.dp), verticalAlignment = Alignment.CenterVertically) {
                         Text("${i + 1}", color = Muted, fontSize = 12.sp, fontFamily = FontFamily.Monospace, modifier = Modifier.width(22.dp)); Text(b(ar, en), color = Ink, fontSize = 14.sp) }
                         if (i < SUGGEST.lastIndex) HorizontalDivider(color = Line) } } }
@@ -163,7 +163,7 @@ private val SUGGEST = listOf(
                 onCancel = { if (!preview) scope.launch { runCatching { Bots.cancel(bot.id, t.optString("id")) } } }) }
             item { Spacer(Modifier.height(12.dp)) } }
         err?.let { Text(it, color = MaterialTheme.colorScheme.error, fontSize = 12.sp, modifier = Modifier.padding(horizontal = 16.dp)) }
-        Row(Modifier.fillMaxWidth().padding(12.dp).clip(RoundedCornerShape(24.dp)).border(1.dp, Line, RoundedCornerShape(24.dp)).padding(start = 16.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+        Row(Modifier.fillMaxWidth().padding(12.dp).tile(24.dp).padding(start = 16.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
             TextField(input, { input = it }, Modifier.weight(1f), placeholder = { Text(b("اطلب مهمة من ${bot.name}…", "Give ${bot.name} a task…")) }, colors = TextFieldDefaults.colors(focusedContainerColor = Color.Transparent, unfocusedContainerColor = Color.Transparent, focusedIndicatorColor = Color.Transparent, unfocusedIndicatorColor = Color.Transparent))
             IconButton({ send(input) }, enabled = input.isNotBlank()) { Icon(Icons.AutoMirrored.Outlined.Send, null, tint = Ink) } }
     }
@@ -192,7 +192,7 @@ private fun previewTasks(): List<JSONObject> { val now = System.currentTimeMilli
         if (open) steps.takeLast(6).forEach { s -> Row(Modifier.padding(top = 6.dp), verticalAlignment = Alignment.CenterVertically) {
             Text(s.optString("action"), color = Muted, fontSize = 11.sp, fontFamily = FontFamily.Monospace, modifier = Modifier.width(70.dp)); Text(s.optString("intent"), color = Ink, fontSize = 13.sp) } }
         t.optString("summary").takeIf { it.isNotBlank() && it != "null" }?.let { Text(it, color = Ink, fontSize = 14.sp, lineHeight = 20.sp, modifier = Modifier.padding(top = 10.dp)) }
-        t.optJSONObject("permission")?.let { p -> Column(Modifier.fillMaxWidth().padding(top = 12.dp).clip(RoundedCornerShape(12.dp)).border(1.dp, Line, RoundedCornerShape(12.dp)).background(Bar).padding(12.dp)) {
+        t.optJSONObject("permission")?.let { p -> Column(Modifier.fillMaxWidth().padding(top = 12.dp).tile(12.dp).background(Bar).padding(12.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) { Icon(Icons.Outlined.Shield, null, tint = Ink, modifier = Modifier.size(18.dp)); Text(b("أكمل هذه الخطوة؟", "May I take this step?"), color = Ink, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(start = 8.dp)) }
             Text(p.optString("intent"), color = Ink, fontSize = 14.sp, modifier = Modifier.padding(top = 6.dp))
             p.optString("site").takeIf { it.isNotBlank() }?.let { Text(it, color = Muted, fontSize = 12.sp, fontFamily = FontFamily.Monospace) }

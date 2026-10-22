@@ -40,6 +40,6 @@ object SpendGuard {
 
 /** Confirmation dialog used before spending points. */
 @Composable fun SpendConfirm(reason: String, short: Boolean, onOk: () -> Unit, onTopUp: () -> Unit, dismiss: () -> Unit) =
-    AlertDialog(dismiss, containerColor = MaterialTheme.colorScheme.background, title = { Text(if (Lang.en) "Spend points?" else "نصرف نقاط؟", fontSize = 17.sp) }, text = { Text(reason) },
+    AlertDialog(dismiss, containerColor = Tile, title = { Text(if (Lang.en) "Spend points?" else "نصرف نقاط؟", fontSize = 17.sp) }, text = { Text(reason) },
         confirmButton = { if (short) Button(onTopUp, colors = ButtonDefaults.buttonColors(Ink, MaterialTheme.colorScheme.background)) { Text(if (Lang.en) "Top up" else "اشحن رصيد") } else Button(onOk, colors = ButtonDefaults.buttonColors(Ink, MaterialTheme.colorScheme.background)) { Text(if (Lang.en) "Go ahead" else "يلا") } },
         dismissButton = { TextButton(dismiss) { Text(if (Lang.en) "Cancel" else "إلغاء", color = Ink) } })

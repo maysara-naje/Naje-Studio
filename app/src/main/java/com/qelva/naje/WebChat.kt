@@ -360,16 +360,16 @@ fun typeIcon(t: String) = when (t) { "image" -> Icons.Outlined.Image; "video" ->
 fun WebComposer(input: String, onInput: (String) -> Unit, busy: Boolean, onStop: (() -> Unit)? = null, type: String, files: List<String>, onAttach: () -> Unit, onMic: (() -> Unit)? = null, style: String? = null, onStyle: () -> Unit = {}, onRemove: (Int) -> Unit, onSettings: () -> Unit, grounding: Boolean, controls: List<Pair<String, Boolean>> = emptyList(), onModel: () -> Unit = {}, chips: List<Pair<String, String>> = emptyList(), onChip: (String) -> Unit = {}, cost: String? = null, activeChip: String? = null, overlay: (@Composable () -> Unit)? = null, onGrounding: () -> Unit, onSend: () -> Unit) =
     Box(Modifier.fillMaxWidth().padding(start = 12.dp, end = 12.dp, bottom = 8.dp, top = 4.dp)) {
     overlay?.invoke()
-    Surface(color = MaterialTheme.colorScheme.background.copy(alpha = .94f), shadowElevation = 2.dp, shape = RoundedCornerShape(24.dp), border = BorderStroke(0.75.dp, Line)) {
+    Surface(color = Tile.copy(alpha = .97f), shadowElevation = if (IsDark) 0.dp else 3.dp, shape = RoundedCornerShape(24.dp), border = BorderStroke(0.75.dp, Line.copy(alpha = if (IsDark) .9f else .6f))) {
         Column(Modifier.padding(start = 8.dp, end = 8.dp, top = 6.dp, bottom = 6.dp).animateContentSize()) {
             if (files.isNotEmpty()) Row(Modifier.padding(horizontal = 8.dp, vertical = 4.dp).horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 files.forEachIndexed { i, f -> InputChip(true, { onRemove(i) }, { Text(f.take(24), fontSize = 13.sp) }, leadingIcon = { Icon(Icons.Outlined.AttachFile, null, Modifier.size(16.dp)) },
                     trailingIcon = { Icon(Icons.Outlined.Close, tr(R.string.s_eed790a8), Modifier.size(16.dp)) }) } }
             cost?.let { Text(it, Modifier.padding(start = 14.dp, top = 6.dp), color = Muted, fontSize = 11.sp) }
             TextField(input, onInput, Modifier.fillMaxWidth().heightIn(min = 48.dp), placeholder = { Text(when (type) { "image" -> tr(R.string.s_bc7cb5f4); "video" -> tr(R.string.s_741405ec); "voice" -> tr(R.string.s_5147eef0); "ui" -> tr(R.string.s_a37302d1); else -> tr(R.string.s_42a8d727) }, color = Muted) },
-                maxLines = 6, textStyle = MaterialTheme.typography.bodyLarge.copy(textDirection = androidx.compose.ui.text.style.TextDirection.Content), colors = TextFieldDefaults.colors(focusedContainerColor = Bar, unfocusedContainerColor = Bar, focusedIndicatorColor = androidx.compose.ui.graphics.Color.Transparent, unfocusedIndicatorColor = androidx.compose.ui.graphics.Color.Transparent))
+                maxLines = 6, textStyle = MaterialTheme.typography.bodyLarge.copy(textDirection = androidx.compose.ui.text.style.TextDirection.Content), colors = TextFieldDefaults.colors(focusedContainerColor = androidx.compose.ui.graphics.Color.Transparent, unfocusedContainerColor = androidx.compose.ui.graphics.Color.Transparent, focusedIndicatorColor = androidx.compose.ui.graphics.Color.Transparent, unfocusedIndicatorColor = androidx.compose.ui.graphics.Color.Transparent))
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                Box(Modifier.size(40.dp).pressScale(.92f).clip(RoundedCornerShape(12.dp)).border(0.75.dp, Line, RoundedCornerShape(12.dp)).clickable(onClick = onAttach), contentAlignment = Alignment.Center) { Icon(Icons.Outlined.Add, tr(R.string.s_02e23e7e), tint = Ink, modifier = Modifier.size(20.dp)) }
+                Box(Modifier.size(40.dp).pressScale(.92f).clip(RoundedCornerShape(12.dp)).background(Field).clickable(onClick = onAttach), contentAlignment = Alignment.Center) { Icon(Icons.Outlined.Add, tr(R.string.s_02e23e7e), tint = Ink, modifier = Modifier.size(20.dp)) }
                 Spacer(Modifier.width(6.dp))
                 // general chat: no manual controls (the router decides). Specialized chats: full controls inline.
                 Row(Modifier.weight(1f).horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -377,12 +377,12 @@ fun WebComposer(input: String, onInput: (String) -> Unit, busy: Boolean, onStop:
                         Row(Modifier.minimumInteractiveComponentSize().graphicsLayerCompat(pop.value.coerceIn(0f, 1f), .55f + .45f * pop.value).clip(RoundedCornerShape(14.dp)).background(Raised).clickable(onClick = onStyle).heightIn(min = 40.dp).padding(horizontal = 10.dp), verticalAlignment = Alignment.CenterVertically) {
                         Icon(Icons.Outlined.Tune, null, Modifier.size(14.dp), tint = Ink); Spacer(Modifier.width(4.dp)); Text(it.take(18), color = Ink, fontSize = 13.sp, maxLines = 1) } }
                     if (chips.isNotEmpty()) chips.forEach { (k, label) -> val open = activeChip == k; val isModel = k == "model"
-                        Row(Modifier.minimumInteractiveComponentSize().pressScale().clip(RoundedCornerShape(18.dp)).background(if (open) Ink else if (isModel) Raised else MaterialTheme.colorScheme.background).border(0.75.dp, if (open) Ink else if (isModel) Ink.copy(alpha = .25f) else Line, RoundedCornerShape(18.dp)).clickable { onChip(k) }.heightIn(min = 36.dp).padding(horizontal = 11.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Row(Modifier.minimumInteractiveComponentSize().pressScale().clip(RoundedCornerShape(18.dp)).background(if (open) Ink else if (isModel) Raised else Field).clickable { onChip(k) }.heightIn(min = 36.dp).padding(horizontal = 11.dp), verticalAlignment = Alignment.CenterVertically) {
                             val fg = if (open) MaterialTheme.colorScheme.background else Ink
                             if (k == "aspect") { Box(Modifier.padding(end = 6.dp).size(if (label == "9:16") 8.dp else if (label == "1:1") 11.dp else 14.dp, if (label == "9:16") 13.dp else if (label == "1:1") 11.dp else 9.dp).border(1.5.dp, fg, RoundedCornerShape(2.dp))) }
                             Text(label, color = fg, fontSize = 13.sp, maxLines = 1, fontWeight = if (isModel || open) androidx.compose.ui.text.font.FontWeight.SemiBold else null)
                             if (k != "aspect") Icon(if (open) Icons.Outlined.ExpandLess else Icons.Outlined.ExpandMore, null, Modifier.padding(start = 3.dp).size(14.dp), tint = if (open) fg else Muted) } }
-                    else controls.forEach { (label, isModel) -> Row(Modifier.minimumInteractiveComponentSize().pressScale().clip(RoundedCornerShape(14.dp)).background(Raised).clickable(onClick = if (isModel) onModel else onSettings).heightIn(min = 36.dp).padding(horizontal = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+                    else controls.forEach { (label, isModel) -> Row(Modifier.minimumInteractiveComponentSize().pressScale().clip(RoundedCornerShape(14.dp)).background(Field).clickable(onClick = if (isModel) onModel else onSettings).heightIn(min = 36.dp).padding(horizontal = 10.dp), verticalAlignment = Alignment.CenterVertically) {
                         Text(label, color = Ink, fontSize = 13.sp, maxLines = 1); Icon(Icons.Outlined.ExpandMore, null, Modifier.size(14.dp), tint = Muted) } } }
                 Spacer(Modifier.width(8.dp))
                 if (onMic != null && input.isBlank() && type != "image" && type != "video") IconButton(onMic) { Icon(Icons.Outlined.Mic, tr(R.string.s_898844b8), tint = Muted) }
@@ -600,9 +600,9 @@ private val STARTER_LABEL_EN = listOf("Summarize for me...", "Create slides expl
     Box(modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 20.dp, vertical = 24.dp), contentAlignment = Alignment.Center) {
         FlowRow(Modifier.fillMaxWidth().padding(top = 120.dp), horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             P_STARTERS.forEachIndexed { i, st -> val c = androidx.compose.ui.graphics.Color(if (dark) st.dark else st.light)
-                Surface({ pick(if (Lang.en) st.en else st.ar) }, shape = RoundedCornerShape(16.dp), color = MaterialTheme.colorScheme.background, border = BorderStroke(0.75.dp, Line)) {
+                Surface({ pick(if (Lang.en) st.en else st.ar) }, shape = RoundedCornerShape(16.dp), color = Tile, shadowElevation = if (dark) 0.dp else 1.dp, border = BorderStroke(0.75.dp, Line.copy(alpha = if (dark) .8f else .55f))) {
                     Row(Modifier.padding(start = 6.dp, end = 12.dp, top = 6.dp, bottom = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Box(Modifier.size(26.dp).clip(RoundedCornerShape(8.dp)).background(c.copy(alpha = if (dark) .2f else .1f)).border(0.75.dp, c.copy(alpha = .25f), RoundedCornerShape(8.dp)), contentAlignment = Alignment.Center) { Icon(st.icon, null, Modifier.size(14.dp), tint = c) }
+                        Box(Modifier.size(26.dp).clip(RoundedCornerShape(8.dp)).background(c.copy(alpha = if (dark) .2f else .1f)), contentAlignment = Alignment.Center) { Icon(st.icon, null, Modifier.size(14.dp), tint = c) }
                         Text(if (Lang.en) STARTER_LABEL_EN[i] else st.ar.trimEnd().removeSuffix(":") + "...", Modifier.padding(start = 8.dp), fontSize = 13.sp, color = Ink) } } } } }
 }
 

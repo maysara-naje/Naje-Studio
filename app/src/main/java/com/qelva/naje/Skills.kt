@@ -29,7 +29,7 @@ import org.json.JSONObject
     val ctx = LocalContext.current; var q by remember { mutableStateOf("") }; var inspect by remember { mutableStateOf<JSONObject?>(null) }
     var tab by remember { mutableIntStateOf(if (PreviewFlags.sub == "skills-validate") 1 else 0) }
     val results = remember(q) { runCatching { CvJs.arr(ctx, "SKILLS.discoverSkills", q, JSONObject().put("limit", 20)) }.getOrDefault(JSONArray()).let { a -> (0 until a.length()).map { a.getJSONObject(it) } } }
-    ModalBottomSheet(onDismiss, containerColor = MaterialTheme.colorScheme.background) {
+    ModalBottomSheet(onDismiss, containerColor = Tile) {
         Column(Modifier.padding(horizontal = 20.dp).fillMaxHeight(.9f)) {
             Text(tr(R.string.sk_title), style = MaterialTheme.typography.titleLarge, color = Ink)
             TabRow(tab, containerColor = androidx.compose.ui.graphics.Color.Transparent, modifier = Modifier.padding(vertical = 8.dp)) {

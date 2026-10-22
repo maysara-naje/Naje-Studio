@@ -45,13 +45,14 @@ class Screens(private val name: String, private val args: StartArgs) {
             listOf(1800, 2600, 3400, 4200).forEach { o -> l.add(arrayOf("67-settings-spend-$o", StartArgs("settings", draft = "spend:$o"))) }; l.add(arrayOf("63-ad-add-sheet", StartArgs("studios", "ad", "fadd")))
             l.add(arrayOf("68-image-low-balance", StartArgs("chat", chatType = "image", draft = "lowbal")))
             l.add(arrayOf("62-agent-gate-core", StartArgs("studios", "agent", "gate")))
-            l.add(arrayOf("60-creatively-dark", StartArgs("studios", "creative", dark = true)))
+            l.add(arrayOf("60-creatively-dark", StartArgs("studios", "creative", dark = true))); l.add(arrayOf("60-creatively", StartArgs("studios", "creative"))); l.add(arrayOf("60-creatively-form", StartArgs("studios", "creative", "identity@form"))); l.add(arrayOf("60-creatively-form-dark", StartArgs("studios", "creative", "identity@form", dark = true)))
             // Dark audit set: every Arabic light screen again in dark
             l.toList().filter { (it[1] as StartArgs).dark != true && !(it[0] as String).contains("dark") }.forEach { l.add(arrayOf("D-" + it[0], (it[1] as StartArgs).copy(dark = true))) }
             // English (LTR) set: mirror every Arabic screen
             val ar = l.toList()
             ar.forEach { (n, a) -> l.add(arrayOf("en-$n", a)) }
-            return l
+            val only = System.getenv("SHOTS")?.takeIf { it.isNotBlank() }?.let { Regex(it) }
+            return if (only == null) l else l.filter { only.matches(it[0] as String) }
         }
     }
     @Test fun shot() {
@@ -60,6 +61,6 @@ class Screens(private val name: String, private val args: StartArgs) {
         rule.setContent { NajeRoot(true, args) }
         rule.waitForIdle()
         rule.waitForIdle(); Thread.sleep(300); rule.waitForIdle()
-        com.github.takahirom.roborazzi.captureScreenRoboImage("/workspace/naje-android/screens/$name.png")
+        com.github.takahirom.roborazzi.captureScreenRoboImage((System.getenv("SHOTS_DIR") ?: "/workspace/naje-android/screens") + "/$name.png")
     }
 }

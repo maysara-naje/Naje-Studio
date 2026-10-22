@@ -103,7 +103,7 @@ fun RichText(text: String) = Column(verticalArrangement = Arrangement.spacedBy(1
 private fun colW(rows: List<List<String>>, c: Int) = (rows.maxOf { it.getOrElse(c) { "" }.replace("**", "").length } * 6.5f + 24).coerceIn(84f, 140f).dp
 
 @Composable private fun MdTable(rows: List<List<String>>) { val n = rows.maxOf { it.size }
-    Box(Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).border(1.dp, Line, RoundedCornerShape(12.dp))) {
+    Box(Modifier.fillMaxWidth().tile(12.dp)) {
         Column(Modifier.horizontalScroll(rememberScrollState())) {
             rows.forEachIndexed { r, row -> Row(Modifier.then(if (r == 0) Modifier.background(Raised) else Modifier)) {
                     for (c in 0 until n) Box(Modifier.width(colW(rows, c)).padding(horizontal = 12.dp, vertical = 9.dp)) {

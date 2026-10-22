@@ -256,7 +256,7 @@ private val SECTIONS = listOf("identity", "contact", "experience", "education", 
     val ctx = LocalContext.current
     Row(Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 10.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
         ids.forEachIndexed { i, id -> val st = status["cv-sec-$id"] ?: "optional"
-            Row(Modifier.clip(RoundedCornerShape(16.dp)).border(1.dp, Line, RoundedCornerShape(16.dp)).clickable { go(i) }.padding(horizontal = 12.dp, vertical = 7.dp), verticalAlignment = Alignment.CenterVertically) {
+            Row(Modifier.tile(16.dp).clickable { go(i) }.padding(horizontal = 12.dp, vertical = 7.dp), verticalAlignment = Alignment.CenterVertically) {
                 Box(Modifier.size(7.dp).clip(CircleShape).then(if (st == "done") Modifier.background(Ink) else Modifier.border(1.5.dp, if (st == "missing") Ink else Muted, CircleShape)))
                 Text(w(ctx, "cv.rail.cv-sec-$id", id), color = Ink, fontSize = 13.sp, modifier = Modifier.padding(start = 7.dp)) } } }
 }
@@ -278,7 +278,7 @@ private val SECTIONS = listOf("identity", "contact", "experience", "education", 
     val ctx = LocalContext.current; val items = cv.optJSONArray(key)?.objs().orEmpty()
     items.forEachIndexed { idx, e -> val id = e.optString("id")
         fun set(k: String, v: Any) = upd { c -> c.getJSONArray(key).objs().first { it.optString("id") == id }.put(k, v) }
-        Column(Modifier.padding(top = 10.dp).fillMaxWidth().border(1.dp, Line, RoundedCornerShape(14.dp)).padding(horizontal = 14.dp, vertical = 10.dp)) {
+        Column(Modifier.padding(top = 10.dp).fillMaxWidth().tile(14.dp).padding(horizontal = 14.dp, vertical = 10.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) { Text("${idx + 1}", color = Muted, fontWeight = FontWeight.Bold, fontSize = 12.sp, modifier = Modifier.weight(1f))
                 IconButton({ upd { c -> val a = c.getJSONArray(key); c.put(key, JSONArray(a.objs().filter { it.optString("id") != id })) } }, Modifier.size(32.dp)) { Icon(Icons.Outlined.Close, w(ctx, "cv.field.delete"), tint = Muted, modifier = Modifier.size(18.dp)) } }
             fields.forEach { (f, lk) -> OutlinedTextField(e.optString(f), { set(f, it) }, Modifier.fillMaxWidth().padding(vertical = 3.dp), label = { Text(w(ctx, lk).removeSuffix("…")) },
@@ -308,7 +308,7 @@ private val SECTIONS = listOf("identity", "contact", "experience", "education", 
             Box(Modifier.padding(top = 10.dp).fillMaxWidth().height(3.dp).background(Line)) { Box(Modifier.fillMaxWidth(score.optInt("score") / 100f).fillMaxHeight().background(Ink)) }
             Text(w(ctx, "cv.coach.scanNote"), color = Muted, fontSize = 12.sp, modifier = Modifier.padding(top = 8.dp)) }
         item { Sec("", w(ctx, "cv.coach.twoLines")) {
-            Column(Modifier.fillMaxWidth().border(1.dp, Line, RoundedCornerShape(12.dp)).padding(16.dp)) {
+            Column(Modifier.fillMaxWidth().tile(12.dp).padding(16.dp)) {
                 Text(two.optString("name").ifBlank { w(ctx, "cv.coach.namePh") }, color = Ink, fontSize = 20.sp, fontWeight = FontWeight.Black)
                 Text(two.optString("headline").ifBlank { w(ctx, "cv.coach.headlinePh") }, color = Ink, fontSize = 15.sp, modifier = Modifier.padding(top = 2.dp))
                 Text(two.optString("summaryFirst").ifBlank { w(ctx, "cv.coach.summaryPh") }, color = Muted, fontSize = 13.sp, maxLines = 2, modifier = Modifier.padding(top = 8.dp)) } } }

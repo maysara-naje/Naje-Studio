@@ -98,7 +98,7 @@ private class AboveAnchor(val gap: Int) : androidx.compose.ui.window.PopupPositi
     fun done() = dismiss()
     val wide = kind == "model" || (kind == "quality" && img)
     val shown = remember { androidx.compose.animation.core.Animatable(0f) }; LaunchedEffect(Unit) { shown.animateTo(1f, androidx.compose.animation.core.spring(dampingRatio = .85f, stiffness = 600f)) }
-    Surface(Modifier.then(if (wide) Modifier.fillMaxWidth(.94f) else Modifier.width(260.dp)).heightIn(max = 460.dp).graphicsLayerCompat(shown.value, .96f + .04f * shown.value), shape = RoundedCornerShape(22.dp), color = MaterialTheme.colorScheme.background, border = BorderStroke(0.75.dp, Line), shadowElevation = 10.dp) {
+    Surface(Modifier.then(if (wide) Modifier.fillMaxWidth(.94f) else Modifier.width(260.dp)).heightIn(max = 460.dp).graphicsLayerCompat(shown.value, .96f + .04f * shown.value), shape = RoundedCornerShape(22.dp), color = Pop, border = BorderStroke(0.75.dp, Line.copy(alpha = .7f)), shadowElevation = if (IsDark) 0.dp else 10.dp) {
     Column(Modifier.padding(horizontal = 12.dp).padding(top = 14.dp, bottom = 10.dp).verticalScroll(rememberScrollState()).animateContentSize()) {
         val (title, sub, icon) = when (kind) {
             "model" -> Triple(if (img) L("اختر نموذج توليد الصور", "Choose an image model") else L("اختر نموذج توليد الفيديو", "Choose a video model"), if (img) "Naje Imagine Studio" else "Naje Video Studio", if (img) Icons.Outlined.Image else Icons.Outlined.Movie)
@@ -134,10 +134,10 @@ private class AboveAnchor(val gap: Int) : androidx.compose.ui.window.PopupPositi
 
 @OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
 @Composable private fun GenRow(on: Boolean, icon: ImageVector?, name: String, desc: String, badges: List<String>, tag: String? = null, enabled: Boolean = true, lockTier: Int? = null, pick: () -> Unit) =
-    Surface(onClick = pick, enabled = enabled, shape = RoundedCornerShape(16.dp), color = if (on) Raised else MaterialTheme.colorScheme.background, border = if (on) BorderStroke(1.25.dp, Ink) else null,
+    Surface(onClick = pick, enabled = enabled, shape = RoundedCornerShape(16.dp), color = if (on) Field else androidx.compose.ui.graphics.Color.Transparent, border = if (on) BorderStroke(1.25.dp, Ink) else null,
         modifier = Modifier.fillMaxWidth().padding(vertical = 3.dp).pressScale()) {
         Row(Modifier.padding(horizontal = 12.dp, vertical = 12.dp), verticalAlignment = Alignment.Top) {
-            Box(Modifier.size(40.dp).background(if (on) MaterialTheme.colorScheme.background else Raised, RoundedCornerShape(12.dp)).border(0.75.dp, if (on) Line else Raised, RoundedCornerShape(12.dp)), contentAlignment = Alignment.Center) {
+            Box(Modifier.size(40.dp).background(if (on) Tile else Field, RoundedCornerShape(12.dp)), contentAlignment = Alignment.Center) {
                 if (icon != null) Icon(icon, null, Modifier.size(19.dp), tint = Ink) else Text(tag.orEmpty(), color = Ink, fontWeight = FontWeight.Bold, fontSize = 13.sp) }
             Spacer(Modifier.width(12.dp))
             Column(Modifier.weight(1f)) {
@@ -154,7 +154,7 @@ private class AboveAnchor(val gap: Int) : androidx.compose.ui.window.PopupPositi
     }
 
 @Composable private fun PillRow(on: Boolean, label: String, lockTier: Int? = null, pick: () -> Unit) =
-    Row(Modifier.fillMaxWidth().padding(vertical = 2.dp).clip(RoundedCornerShape(14.dp)).background(if (on) Ink else MaterialTheme.colorScheme.background).clickable(onClick = pick).heightIn(min = 46.dp).padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
+    Row(Modifier.fillMaxWidth().padding(vertical = 2.dp).clip(RoundedCornerShape(14.dp)).background(if (on) Ink else androidx.compose.ui.graphics.Color.Transparent).clickable(onClick = pick).heightIn(min = 46.dp).padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
         Text(label, Modifier.weight(1f), color = if (on) MaterialTheme.colorScheme.background else Ink, fontWeight = if (on) FontWeight.SemiBold else FontWeight.Normal, fontSize = 15.sp)
         lockTier?.let { LockTag(it) }
         if (on) Icon(Icons.Outlined.Check, null, Modifier.size(18.dp), tint = MaterialTheme.colorScheme.background)
@@ -162,6 +162,6 @@ private class AboveAnchor(val gap: Int) : androidx.compose.ui.window.PopupPositi
 
 /** Small lock + "upgrade to <plan>" pill shown on options above the user's plan; tapping the row opens the plans sheet. */
 @Composable private fun RowScope.LockTag(tier: Int) { Spacer(Modifier.width(8.dp))
-    Row(Modifier.clip(RoundedCornerShape(8.dp)).border(1.dp, Line, RoundedCornerShape(8.dp)).padding(horizontal = 7.dp, vertical = 3.dp), verticalAlignment = Alignment.CenterVertically) {
+    Row(Modifier.tile(8.dp).padding(horizontal = 7.dp, vertical = 3.dp), verticalAlignment = Alignment.CenterVertically) {
         Icon(Icons.Outlined.Lock, null, Modifier.size(11.dp), tint = Muted); Spacer(Modifier.width(4.dp))
         Text(L("ترقية إلى ", "Upgrade to ") + TIER_NAME[tier], fontSize = 10.sp, color = Muted) } }

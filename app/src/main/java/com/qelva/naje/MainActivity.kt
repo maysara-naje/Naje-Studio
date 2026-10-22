@@ -51,14 +51,21 @@ val Line @Composable get() = MaterialTheme.colorScheme.outlineVariant
 val Raised @Composable get() = MaterialTheme.colorScheme.surfaceContainerHigh
 val Bar @Composable get() = MaterialTheme.colorScheme.surface
 val Accent @Composable get() = MaterialTheme.colorScheme.primary
-val LightC = lightColorScheme(primary = Color(0xFF000000), onPrimary = Color.White, primaryContainer = Color(0xFFE4E4E7), onPrimaryContainer = Color(0xFF09090B),
-    background = Color(0xFFFFFFFF), surface = Color(0xFFFFFFFF), onSurface = Color(0xFF000000), onSurfaceVariant = Color(0xFF3F3F46), outlineVariant = Color(0xFFE4E4E7),
-    outline = Color(0xFFA1A1AA), surfaceContainerHigh = Color(0xFFF2F2F3), surfaceContainer = Color(0xFFFFFFFF), surfaceContainerLow = Color(0xFFFFFFFF), surfaceContainerLowest = Color(0xFFFFFFFF), surfaceVariant = Color(0xFFFFFFFF), surfaceDim = Color(0xFFFFFFFF), surfaceBright = Color(0xFFFFFFFF), surfaceContainerHighest = Color(0xFFF2F2F3), surfaceTint = Color.Transparent,
-    secondaryContainer = Color(0xFFF4F4F5), onSecondaryContainer = Color(0xFF27272A), error = Color(0xFFB3261E))
-val DarkC = darkColorScheme(primary = Color(0xFFFFFFFF), onPrimary = Color(0xFF000000), primaryContainer = Color(0xFF27272A), onPrimaryContainer = Color(0xFFF4F4F5),
-    background = Color(0xFF000000), surface = Color(0xFF0B0B0C), onSurface = Color(0xFFFFFFFF), onSurfaceVariant = Color(0xFFB4B4BC), outlineVariant = Color(0xFF232326),
-    outline = Color(0xFF52525B), surfaceContainerHigh = Color(0xFF18181A), surfaceContainer = Color(0xFF0B0B0C), surfaceContainerLow = Color(0xFF060607),
-    secondaryContainer = Color(0xFF1C1C20), onSecondaryContainer = Color(0xFFE4E4E7), error = Color(0xFFF2B8B5))
+/* Tonal elevation (v1.3.7): calm steps instead of one flat white.
+   Paper (screen) < Tile (cards, composer, sheets) ; Field = filled inputs / unselected options ; Raised = icon wells, hover/selected fills.
+   Light keeps a near-white base; dark uses charcoal steps (never #000). */
+val Paper @Composable get() = MaterialTheme.colorScheme.background
+val Tile @Composable get() = MaterialTheme.colorScheme.surface
+val Field @Composable get() = MaterialTheme.colorScheme.surfaceVariant
+val Pop @Composable get() = MaterialTheme.colorScheme.surfaceContainer
+val LightC = lightColorScheme(primary = Color(0xFF000000), onPrimary = Color.White, primaryContainer = Color(0xFFE6E6E2), onPrimaryContainer = Color(0xFF09090B),
+    background = Color(0xFFF7F7F5), onBackground = Color(0xFF000000), surface = Color(0xFFFFFFFF), onSurface = Color(0xFF000000), onSurfaceVariant = Color(0xFF3F3F46), outlineVariant = Color(0xFFE6E6E1),
+    outline = Color(0xFFA1A1AA), surfaceContainerHigh = Color(0xFFECECE8), surfaceContainer = Color(0xFFFFFFFF), surfaceContainerLow = Color(0xFFFFFFFF), surfaceContainerLowest = Color(0xFFFFFFFF), surfaceVariant = Color(0xFFF1F1EE), surfaceDim = Color(0xFFEDEDEA), surfaceBright = Color(0xFFFFFFFF), surfaceContainerHighest = Color(0xFFE6E6E2), surfaceTint = Color.Transparent,
+    secondaryContainer = Color(0xFFF1F1EE), onSecondaryContainer = Color(0xFF27272A), error = Color(0xFFB3261E))
+val DarkC = darkColorScheme(primary = Color(0xFFFFFFFF), onPrimary = Color(0xFF0E0E10), primaryContainer = Color(0xFF2A2A2F), onPrimaryContainer = Color(0xFFF4F4F5),
+    background = Color(0xFF0E0E10), onBackground = Color(0xFFF4F4F5), surface = Color(0xFF17171A), onSurface = Color(0xFFF4F4F5), onSurfaceVariant = Color(0xFFB4B4BC), outlineVariant = Color(0xFF2A2A2F),
+    outline = Color(0xFF5A5A63), surfaceContainerHigh = Color(0xFF2A2A2F), surfaceContainer = Color(0xFF1F1F23), surfaceContainerLow = Color(0xFF17171A), surfaceContainerLowest = Color(0xFF121214), surfaceVariant = Color(0xFF232327), surfaceDim = Color(0xFF0E0E10), surfaceBright = Color(0xFF2A2A2F), surfaceContainerHighest = Color(0xFF2E2E33), surfaceTint = Color.Transparent,
+    secondaryContainer = Color(0xFF232327), onSecondaryContainer = Color(0xFFE4E4E7), error = Color(0xFFF2B8B5))
 @OptIn(androidx.compose.ui.text.ExperimentalTextApi::class)
 private fun cairo(w: Int) = androidx.compose.ui.text.font.Font(R.font.cairo, FontWeight(w), variationSettings = androidx.compose.ui.text.font.FontVariation.Settings(androidx.compose.ui.text.font.FontVariation.weight(w)))
 val Cairo = androidx.compose.ui.text.font.FontFamily(cairo(400), cairo(500), cairo(600), cairo(700))
@@ -151,7 +158,7 @@ fun App(preview: Boolean, a: StartArgs, theme: String, setTheme: (String) -> Uni
                 Spacer(Modifier.height(16.dp))
                 DrawerRow(Icons.Outlined.EditNote, tr(R.string.s_592932e2), strong = true) { newChat() }
                 Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(start = 8.dp, top = 4.dp, bottom = 8.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    CHAT_TYPES.drop(1).forEach { c -> Row(Modifier.clip(RoundedCornerShape(16.dp)).border(1.dp, Line, RoundedCornerShape(16.dp)).clickable { newChat(c.id) }.heightIn(min = 36.dp).padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+                    CHAT_TYPES.drop(1).forEach { c -> Row(Modifier.tile(16.dp).clickable { newChat(c.id) }.heightIn(min = 36.dp).padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically) {
                         Icon(typeIcon(c.id), null, Modifier.size(16.dp), tint = Muted); Spacer(Modifier.width(6.dp)); Text(c.label, color = Ink, fontSize = 13.sp) } } }
                 DrawerRow(Icons.Outlined.GridView, tr(R.string.s_70f1b78c), tab == Tab.Studios && studio == null) { go(Tab.Studios) }
                 listOf("agent", "imagine", "dev").mapNotNull { id -> STUDIOS.firstOrNull { it.id == id } }.forEach { s0 ->
@@ -368,34 +375,38 @@ fun fmtTime(ms: Long): String = SimpleDateFormat(tr(R.string.s_ac20e283), Locale
             Text(tr(R.string.s_fd82889c), color = Muted, fontSize = 13.sp)
             Spacer(Modifier.height(24.dp)); Text(tr(R.string.s_c8f02387), style = MaterialTheme.typography.titleMedium, color = Ink)
             PACKAGES.forEach { PackageCard(it) }
-            Spacer(Modifier.height(24.dp)); SpendSettings(preview)
-            Spacer(Modifier.height(24.dp)); RedeemBox(preview)
+            Spacer(Modifier.height(20.dp)); Column(Modifier.fillMaxWidth().tile(18.dp).padding(16.dp)) { SpendSettings(preview) }
+            Spacer(Modifier.height(12.dp)); Column(Modifier.fillMaxWidth().tile(18.dp).padding(16.dp)) { RedeemBox(preview) }
             ProfileEdit(preview)
         }
         if (focusCredits || focusStore) return@Column
-        HorizontalDivider(color = Line, thickness = 8.dp)
-        Text(tr(R.string.s_1f600209), color = Muted, fontSize = 12.sp, modifier = Modifier.padding(start = 20.dp, top = 16.dp, bottom = 4.dp))
+        Spacer(Modifier.height(8.dp))
+        Text(tr(R.string.s_1f600209), color = Muted, fontSize = 12.sp, fontWeight = FontWeight.Medium, modifier = Modifier.padding(start = 24.dp, top = 16.dp, bottom = 8.dp))
+        Column(Modifier.padding(horizontal = 16.dp).fillMaxWidth().tile(18.dp)) {
         ListRow(tr(R.string.s_0869f7a3), if (preview) tr(R.string.s_34f85f68) else Backend.auth?.currentUser?.email ?: "—", Icons.Outlined.PersonOutline)
         Column(Modifier.padding(horizontal = 20.dp, vertical = 8.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) { Icon(Icons.Outlined.DarkMode, null, tint = Muted, modifier = Modifier.size(22.dp)); Spacer(Modifier.width(16.dp)); Text(tr(R.string.s_98b5984f), color = Ink, style = MaterialTheme.typography.bodyLarge) }
             SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth().padding(start = 38.dp, top = 8.dp)) {
                 listOf("system" to tr(R.string.s_f3d8cfb6), "light" to tr(R.string.s_f9d987e7), "dark" to tr(R.string.s_31546428)).forEachIndexed { i, (k, l) ->
-                    SegmentedButton(theme == k, { setTheme(k) }, SegmentedButtonDefaults.itemShape(i, 3)) { Text(l) } } }
+                    SegmentedButton(theme == k, { setTheme(k) }, SegmentedButtonDefaults.itemShape(i, 3), colors = najeSegColors()) { Text(l) } } }
             Row(Modifier.padding(top = 16.dp), verticalAlignment = Alignment.CenterVertically) { Icon(Icons.Outlined.Language, null, tint = Muted, modifier = Modifier.size(22.dp)); Spacer(Modifier.width(16.dp)); Text(tr(R.string.lang_title), color = Ink, style = MaterialTheme.typography.bodyLarge) }
             SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth().padding(start = 38.dp, top = 8.dp)) {
                 listOf("ar" to tr(R.string.lang_ar), "en" to tr(R.string.lang_en)).forEachIndexed { i, (k, l) ->
-                    SegmentedButton((if (Lang.en) "en" else "ar") == k, { if ((k == "en") != Lang.en) { L10n.set(ctx, k); (ctx as? android.app.Activity)?.recreate() } }, SegmentedButtonDefaults.itemShape(i, 2)) { Text(l) } } }
+                    SegmentedButton((if (Lang.en) "en" else "ar") == k, { if ((k == "en") != Lang.en) { L10n.set(ctx, k); (ctx as? android.app.Activity)?.recreate() } }, SegmentedButtonDefaults.itemShape(i, 2), colors = najeSegColors()) { Text(l) } } }
         }
+        Spacer(Modifier.height(8.dp)) }
+        Column(Modifier.padding(start = 16.dp, end = 16.dp, top = 12.dp).fillMaxWidth().tile(18.dp)) {
         ListRow(tr(R.string.s_c7a00bae), tr(R.string.s_e43dd217), Icons.Outlined.Policy, onClick = { legalDoc = "privacy" })
-        ListRow(tr(R.string.s_0abee586), "", Icons.Outlined.Description, onClick = { legalDoc = "terms" })
-        ProfileExtras(preview, onOut)
-        ListRow(tr(R.string.s_8c0c0631), BuildConfig.VERSION_NAME, Icons.Outlined.Info)
+        HorizontalDivider(Modifier.padding(start = 58.dp), color = Line.copy(alpha = .6f), thickness = 0.5.dp)
+        ListRow(tr(R.string.s_0abee586), "", Icons.Outlined.Description, onClick = { legalDoc = "terms" }) }
+        Column(Modifier.padding(start = 16.dp, end = 16.dp, top = 12.dp).fillMaxWidth().tile(18.dp)) { ProfileExtras(preview, onOut) }
+        Column(Modifier.padding(start = 16.dp, end = 16.dp, top = 12.dp).fillMaxWidth().tile(18.dp)) { ListRow(tr(R.string.s_8c0c0631), BuildConfig.VERSION_NAME, Icons.Outlined.Info) }
         TextButton(onOut, Modifier.padding(12.dp).heightIn(min = 48.dp)) { Icon(Icons.Outlined.Logout, null, tint = MaterialTheme.colorScheme.error); Spacer(Modifier.width(8.dp)); Text(tr(R.string.s_5c4e4796), color = MaterialTheme.colorScheme.error) }
     }
 }
 
 @Composable fun PackageCard(p: Pkg) { val ctx = LocalContext.current; var open by remember { mutableStateOf(p.id == "pro") }
-    Surface(shape = RoundedCornerShape(20.dp), color = Bar, border = BorderStroke(if (p.id == "pro") 1.5.dp else 1.dp, if (p.id == "pro") Ink else Line), modifier = Modifier.fillMaxWidth().padding(top = 12.dp)) {
+    Surface(shape = RoundedCornerShape(20.dp), color = Tile, shadowElevation = if (IsDark) 0.dp else 1.dp, border = BorderStroke(if (p.id == "pro") 1.5.dp else 0.75.dp, if (p.id == "pro") Ink else Line.copy(alpha = .7f)), modifier = Modifier.fillMaxWidth().padding(top = 12.dp)) {
         Column(Modifier.clickable { open = !open }.padding(20.dp).animateContentSize()) {
             Row(verticalAlignment = Alignment.CenterVertically) { Column(Modifier.weight(1f)) {
                 Row(verticalAlignment = Alignment.CenterVertically) { Text(p.name, style = MaterialTheme.typography.titleMedium, color = Ink)

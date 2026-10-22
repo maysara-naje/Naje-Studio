@@ -185,7 +185,7 @@ class AdCustom(val name: String, val note: String)
 /** One stacked-card carousel (web CastingRoom / LocationScout / StyleGallery / CastBoard): the centre card is large and upright, neighbours sit behind it, smaller and tilted. */
 @OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
 @Composable fun StackDeck(count: Int, state: androidx.compose.foundation.pager.PagerState, cardH: androidx.compose.ui.unit.Dp = 270.dp, card: @Composable (Int, Boolean) -> Unit) {
-    Box(Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(Raised.copy(alpha = .5f)).border(0.75.dp, Line, RoundedCornerShape(18.dp)).padding(vertical = 18.dp)) {
+    Box(Modifier.fillMaxWidth().field(18.dp).padding(vertical = 18.dp)) {
         androidx.compose.foundation.pager.HorizontalPager(state, Modifier.fillMaxWidth().height(cardH), contentPadding = PaddingValues(horizontal = 88.dp), pageSpacing = (-28).dp, beyondViewportPageCount = 2) { p ->
             val off = ((state.currentPage - p) + state.currentPageOffsetFraction).coerceIn(-2f, 2f); val a = kotlin.math.abs(off)
             Box(Modifier.fillMaxSize().zIndexCompat(1f - a).graphicsLayer { scaleX = 1f - .2f * a.coerceAtMost(1f); scaleY = scaleX; rotationZ = off * 5f; alpha = 1f - .35f * a.coerceAtMost(1.5f) }) { card(p, a < .5f) } }
@@ -195,10 +195,10 @@ class AdCustom(val name: String, val note: String)
 private fun Modifier.zIndexCompat(z: Float) = this.zIndex(z)
 
 @Composable private fun StagePanel(title: String, sub: String? = null, counter: String? = null, action: (@Composable () -> Unit)? = null, body: @Composable ColumnScope.() -> Unit) =
-    Column(Modifier.fillMaxWidth().padding(top = 14.dp).clip(RoundedCornerShape(18.dp)).background(MaterialTheme.colorScheme.background).border(0.75.dp, Line, RoundedCornerShape(18.dp)).padding(14.dp)) {
+    Column(Modifier.fillMaxWidth().padding(top = 14.dp).tile(18.dp).padding(14.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) { Text(title, color = Ink, fontWeight = FontWeight.SemiBold, fontSize = 15.sp); sub?.let { Text(it, color = Muted, fontSize = 12.sp) } }
-            counter?.let { Text("\u2066$it\u2069", Modifier.border(0.75.dp, Line, RoundedCornerShape(8.dp)).padding(horizontal = 8.dp, vertical = 3.dp), color = Ink, fontSize = 11.sp, fontFamily = androidx.compose.ui.text.font.FontFamily.Monospace) }
+            counter?.let { Text("\u2066$it\u2069", Modifier.clip(RoundedCornerShape(8.dp)).background(Tile).padding(horizontal = 8.dp, vertical = 3.dp), color = Ink, fontSize = 11.sp, fontFamily = androidx.compose.ui.text.font.FontFamily.Monospace) }
             action?.invoke() }
         Spacer(Modifier.height(10.dp)); body() }
 
@@ -206,7 +206,7 @@ private fun Modifier.zIndexCompat(z: Float) = this.zIndex(z)
     OutlinedTextField(v, on, Modifier.fillMaxWidth().heightIn(min = 48.dp), placeholder = { Text(hint, fontSize = 13.sp) }, leadingIcon = { Icon(Icons.Outlined.Search, null, Modifier.size(18.dp)) }, singleLine = true, shape = RoundedCornerShape(12.dp), textStyle = MaterialTheme.typography.bodyMedium)
 
 @Composable private fun DropSel(label: String, opts: List<Pair<String?, String>>, sel: String?, m: Modifier, on: (String?) -> Unit) { var open by remember { mutableStateOf(false) }
-    Box(m) { OutlinedButton({ open = true }, Modifier.fillMaxWidth(), shape = RoundedCornerShape(12.dp), contentPadding = PaddingValues(horizontal = 12.dp)) {
+    Box(m) { Button({ open = true }, Modifier.fillMaxWidth(), shape = RoundedCornerShape(12.dp), colors = ButtonDefaults.buttonColors(containerColor = Field, contentColor = Ink), elevation = null, contentPadding = PaddingValues(horizontal = 12.dp)) {
             Text(opts.firstOrNull { it.first == sel }?.second ?: label, Modifier.weight(1f), color = Ink, fontSize = 13.sp, maxLines = 1); Icon(Icons.Outlined.ExpandMore, null, Modifier.size(18.dp), tint = Muted) }
         DropdownMenu(open, { open = false }) { opts.forEach { (id, n) -> DropdownMenuItem({ Text(n) }, { on(id); open = false }, trailingIcon = if (id == sel) ({ Icon(Icons.Outlined.Check, null, Modifier.size(16.dp)) }) else null) } } } }
 
@@ -222,7 +222,7 @@ private fun Modifier.dashed(c: androidx.compose.ui.graphics.Color) = this.drawBe
     drawRoundRect(c, style = androidx.compose.ui.graphics.drawscope.Stroke(1.dp.toPx(), pathEffect = androidx.compose.ui.graphics.PathEffect.dashPathEffect(floatArrayOf(6f, 6f))), cornerRadius = androidx.compose.ui.geometry.CornerRadius(12.dp.toPx())) }
 
 @Composable private fun PhotoCard(url: String?, title: String, sub: String, selected: Boolean, front: Boolean, badge: String?, cta: String, onChoose: () -> Unit) =
-    Column(Modifier.fillMaxSize().clip(RoundedCornerShape(16.dp)).background(MaterialTheme.colorScheme.background).border(if (selected) 1.5.dp else 0.75.dp, if (selected) Tungsten else Line, RoundedCornerShape(16.dp)).padding(6.dp)) {
+    Column(Modifier.fillMaxSize().then(if (selected) Modifier.option(true, 16.dp, Tungsten, 1.5.dp) else Modifier.tile(16.dp)).padding(6.dp)) {
         Box(Modifier.fillMaxWidth().weight(1f).clip(RoundedCornerShape(12.dp)).background(Raised)) {
             if (url != null) coil.compose.AsyncImage(url, title, Modifier.fillMaxSize(), contentScale = androidx.compose.ui.layout.ContentScale.Crop)
             val tag = if (selected) "✓ " + (if (Lang.en) "Selected" else "مختار") else badge
@@ -252,7 +252,7 @@ private val AGE_EN = mapOf("young_adult" to "18–25", "adult_26_35" to "26–35
             DropSel(WebData.t(ctx, "adui.allRegions"), listOf<Pair<String?, String>>(null to WebData.t(ctx, "adui.allRegions")) + regs.map { it to (if (Lang.en) it else regAr?.optString(it) ?: it) }, region, Modifier.weight(1f)) { region = it }
             DropSel(WebData.t(ctx, "adui.ageAll"), listOf<Pair<String?, String>>(null to WebData.t(ctx, "adui.ageAll")) + AGE_EN.map { it.key to it.value }, age, Modifier.weight(1f)) { age = it } }
         Spacer(Modifier.height(10.dp))
-        StackDeck(avF.size + 1, tp) { p, front -> if (p == 0) UploadCard(WebData.t(ctx, "adui.uploadTalent"), st.customChar, MaterialTheme.colorScheme.background) { pc.launch("image/*") }
+        StackDeck(avF.size + 1, tp) { p, front -> if (p == 0) UploadCard(WebData.t(ctx, "adui.uploadTalent"), st.customChar, Tile) { pc.launch("image/*") }
             else { val a = avF[p - 1]; val id = a.optString("id"); PhotoCard(BuildConfig.API_BASE + "/avatars/$id.jpg", a.optString("name"), a.optString("profession"), cast?.id == id, front, null, WebData.t(ctx, "adui.choose")) { onCast(if (cast?.id == id) null else AdOpt(id, a.optString("name"), a.optString("profession"))); st.customChar = null } } } }
     // ---- Location ----
     val locReg = remember { WebData.load(ctx, "data__locations__locationRegistry") }; val catAr = remember { WebData.load(ctx, "data__locations__locationCategoryLabels").optJSONObject("CATEGORY_LABEL_AR") }
@@ -284,9 +284,9 @@ private val AGE_EN = mapOf("young_adult" to "18–25", "adult_26_35" to "26–35
     val slots = 3 + st.cards.size + 1; val bp = androidx.compose.foundation.pager.rememberPagerState { slots }
     StagePanel(WebData.t(ctx, "adui.boardTitle"), if (Lang.en) "Swipe the cards. Add is always there — talent or place appears at the second you choose." else "اسحب الكروت. الإضافة موجودة دائماً — الشخصية أو المكان تظهر في الثانية التي تختارها.", "${bp.currentPage + 1} / $slots") {
         StackDeck(slots, bp, 250.dp) { p, front -> when (p) {
-            0 -> if (st.productImg == null) UploadCard(WebData.t(ctx, "adui.uploadProduct"), null, MaterialTheme.colorScheme.background) { pp.launch("image/*") } else SlotCard(sl("منتج"), st.productImg, null, Tungsten) { st.productImg = null }
-            1 -> if (cast == null && st.customChar == null) UploadCard(WebData.t(ctx, "adui.uploadCharacter"), null, MaterialTheme.colorScheme.background) { pc.launch("image/*") } else SlotCard(WebData.t(ctx, "adui.kind.character"), st.customChar, cast?.let { BuildConfig.API_BASE + "/avatars/${it.id}.jpg" }, Tungsten) { onCast(null); st.customChar = null }
-            2 -> if (loc == null && st.customLoc == null) UploadCard(WebData.t(ctx, "adui.uploadLocation"), null, MaterialTheme.colorScheme.background) { pl.launch("image/*") } else SlotCard(WebData.t(ctx, "adui.kind.location"), st.customLoc, loc?.let { BuildConfig.API_BASE + "/locations/${it.id}.webp" }, Tungsten) { onLoc(null); st.customLoc = null }
+            0 -> if (st.productImg == null) UploadCard(WebData.t(ctx, "adui.uploadProduct"), null, Tile) { pp.launch("image/*") } else SlotCard(sl("منتج"), st.productImg, null, Tungsten) { st.productImg = null }
+            1 -> if (cast == null && st.customChar == null) UploadCard(WebData.t(ctx, "adui.uploadCharacter"), null, Tile) { pc.launch("image/*") } else SlotCard(WebData.t(ctx, "adui.kind.character"), st.customChar, cast?.let { BuildConfig.API_BASE + "/avatars/${it.id}.jpg" }, Tungsten) { onCast(null); st.customChar = null }
+            2 -> if (loc == null && st.customLoc == null) UploadCard(WebData.t(ctx, "adui.uploadLocation"), null, Tile) { pl.launch("image/*") } else SlotCard(WebData.t(ctx, "adui.kind.location"), st.customLoc, loc?.let { BuildConfig.API_BASE + "/locations/${it.id}.webp" }, Tungsten) { onLoc(null); st.customLoc = null }
             slots - 1 -> Column(Modifier.fillMaxSize().clip(RoundedCornerShape(16.dp)).dashed(Ink).clickable { adding = true }, horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) { Icon(Icons.Outlined.Add, null, tint = Ink); Text(WebData.t(ctx, "adui.addSwipe"), fontSize = 12.sp, color = Ink) }
             else -> { val c = st.cards[p - 3]; val o = byId[c.optString("kind")]; SlotCard(sl(o?.optString("label") ?: c.optString("kind")), null, null, runCatching { androidx.compose.ui.graphics.Color(android.graphics.Color.parseColor(o?.optString("accent") ?: "#888888")) }.getOrDefault(Muted), sub = sl(o?.optString("desc").orEmpty()) + (if (c.optString("kind") in timed) " · ${c.optInt("appearAtSec", 3)}s" else "")) { st.cards.removeAt(p - 3) } } } }
         val cur = bp.currentPage - 3; if (cur in st.cards.indices) { val c = st.cards[cur]; val k = c.optString("kind"); val trans = data.optJSONArray("SCENE_TRANSITIONS")
@@ -295,7 +295,7 @@ private val AGE_EN = mapOf("young_adult" to "18–25", "adult_26_35" to "26–35
                 if (trans != null) FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) { for (t in 0 until trans.length()) { val tj = trans.getJSONObject(t); OptChip(c.optString("transition") == tj.optString("id"), sl(tj.optString("label"))) { st.cards[cur] = JSONObject(c.toString()).put("transition", tj.optString("id")) } } } }
             OutlinedTextField(c.optString("note"), { v -> st.cards[cur] = JSONObject(c.toString()).put("note", v) }, Modifier.fillMaxWidth().padding(top = 8.dp), placeholder = { Text(sl(byId[k]?.optString("desc").orEmpty()), fontSize = 13.sp) }, singleLine = true, shape = RoundedCornerShape(12.dp)) }
         if (bp.currentPage == 0) OutlinedTextField(st.productName, { st.productName = it.take(80) }, Modifier.fillMaxWidth().padding(top = 10.dp), placeholder = { Text(if (Lang.en) "Product name" else "اسم المنتج", fontSize = 13.sp) }, singleLine = true, shape = RoundedCornerShape(12.dp)) }
-    if (adding) ModalBottomSheet({ adding = false }, containerColor = MaterialTheme.colorScheme.background) { Column(Modifier.padding(horizontal = 20.dp).padding(bottom = 24.dp).verticalScrollCompat()) {
+    if (adding) ModalBottomSheet({ adding = false }, containerColor = Tile) { Column(Modifier.padding(horizontal = 20.dp).padding(bottom = 24.dp).verticalScrollCompat()) {
         val groups = data.optJSONArray("SCENE_ADD_GROUPS"); if (groups != null) for (g in 0 until groups.length()) { val gj = groups.getJSONObject(g); val ids = gj.optJSONArray("ids") ?: continue
             Text(sl(gj.optString("title")), color = Muted, fontSize = 12.sp, modifier = Modifier.padding(top = 10.dp, bottom = 4.dp))
             for (x in 0 until ids.length()) { val id = ids.optString(x); val o = byId[id] ?: continue; if (id in listOf("product", "character", "location")) continue
@@ -308,7 +308,7 @@ private val AGE_EN = mapOf("young_adult" to "18–25", "adult_26_35" to "26–35
             OptChip(st.resolution == id, r.optString("name") + "  ·  " + adPoints(st.duration, id, data), lock = lk) { if (lk) PayGate.show = true else st.resolution = id } } } }
     StagePanel(WebData.t(ctx, "adui.aspect")) { Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         listOf(Triple("9:16", "adui.portrait", "TikTok · Reels · Shorts · Snap · Stories"), Triple("16:9", "adui.landscape", "YouTube · TV · Web")).forEach { (id, k, sub) -> val on = st.aspect == id
-            Column(Modifier.weight(1f).clip(RoundedCornerShape(12.dp)).background(if (on) Raised else MaterialTheme.colorScheme.background).border(if (on) 1.5.dp else 0.75.dp, if (on) Ink else Line, RoundedCornerShape(12.dp)).clickable { st.aspect = id }.padding(12.dp)) {
+            Column(Modifier.weight(1f).option(on, 12.dp, Ink, 1.5.dp).clickable { st.aspect = id }.padding(12.dp)) {
                 Text(WebData.t(ctx, k) + "  " + id, color = Ink, fontWeight = FontWeight.SemiBold, fontSize = 14.sp); Text(sub, color = Muted, fontSize = 10.sp, maxLines = 1) } } } }
     // ---- Option panels: single-select chips + "Add" (custom option modal) ----
     var addTo by remember { mutableStateOf<Pair<String, String>?>(if (preview && PreviewFlags.sub == "fmodal") "marketingGoal" to WebData.t(ctx, "adui.goal") else null) }
@@ -329,7 +329,7 @@ private val AGE_EN = mapOf("young_adult" to "18–25", "adult_26_35" to "26–35
     // ---- Model direction ----
     StagePanel(WebData.t(ctx, "adui.modelGuide")) {
         FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) { listOf(5, 10, 20, 40).forEach { iv -> OptChip(st.beatInterval == iv, WebData.t(ctx, "adui.beat.$iv")) { st.beatInterval = if (st.beatInterval == iv) null else iv; st.rebuildBeats(st.duration) } } }
-        st.beats.forEachIndexed { i, b -> Column(Modifier.fillMaxWidth().padding(top = 8.dp).clip(RoundedCornerShape(12.dp)).border(0.75.dp, Line, RoundedCornerShape(12.dp)).padding(10.dp)) {
+        st.beats.forEachIndexed { i, b -> Column(Modifier.fillMaxWidth().padding(top = 8.dp).tile(12.dp).padding(10.dp)) {
             Text(WebData.t(ctx, "adui.beatRange").replace("{{from}}", "${b.first}").replace("{{to}}", "${b.second}"), color = Muted, fontSize = 11.sp, fontFamily = androidx.compose.ui.text.font.FontFamily.Monospace)
             OutlinedTextField(b.third, { t -> st.beats[i] = b.copy(third = t.take(400)) }, Modifier.fillMaxWidth().padding(top = 4.dp), placeholder = { Text(WebData.t(ctx, "adui.beatPlaceholder"), fontSize = 13.sp) }, shape = RoundedCornerShape(10.dp), maxLines = 3) } } }
     Text(WebData.t(ctx, "adui.omniPolicy"), color = Muted, fontSize = 11.sp, lineHeight = 16.sp, modifier = Modifier.padding(top = 12.dp))
@@ -337,7 +337,7 @@ private val AGE_EN = mapOf("young_adult" to "18–25", "adult_26_35" to "26–35
     StagePanel(WebData.t(ctx, "adui.scriptLabel")) { OutlinedTextField(script, onScript, Modifier.fillMaxWidth().heightIn(min = 110.dp), placeholder = { Text(if (Lang.en) "Describe your idea, product and audience…" else "صف فكرتك ومنتجك وجمهورك…", fontSize = 13.sp) }, shape = RoundedCornerShape(12.dp)) }
     DnaBar(st)
     addTo?.let { (key, title) -> var n by remember { mutableStateOf("") }; var note by remember { mutableStateOf("") }
-        AlertDialog({ addTo = null }, containerColor = MaterialTheme.colorScheme.background, title = { Text(WebData.t(ctx, "adui.addTo").replace("{{title}}", title), fontSize = 16.sp) }, text = { Column {
+        AlertDialog({ addTo = null }, containerColor = Tile, title = { Text(WebData.t(ctx, "adui.addTo").replace("{{title}}", title), fontSize = 16.sp) }, text = { Column {
                 Text(WebData.t(ctx, "adui.visibleName"), color = Muted, fontSize = 12.sp); OutlinedTextField(n, { n = it.take(40) }, Modifier.fillMaxWidth(), placeholder = { Text(if (Lang.en) "Example: Ramadan launch" else "مثال: إطلاق رمضان") }, singleLine = true, shape = RoundedCornerShape(10.dp))
                 Text(WebData.t(ctx, "adui.modelWillDo"), color = Muted, fontSize = 12.sp, modifier = Modifier.padding(top = 10.dp)); OutlinedTextField(note, { note = it.take(300) }, Modifier.fillMaxWidth().heightIn(min = 80.dp), placeholder = { Text(if (Lang.en) "A short note added to the direction" else "ملاحظة قصيرة تُضاف إلى التوجيه") }, shape = RoundedCornerShape(10.dp)) } },
             confirmButton = { Button({ if (n.isNotBlank()) { st.custom[key] = (st.custom[key] ?: emptyList()) + AdCustom(n.trim(), note.trim()); if (key == "dialogue") st.dna["language"] = n.trim() else st.pick[key] = "custom:" + n.trim() }; addTo = null }, enabled = n.isNotBlank(), colors = ButtonDefaults.buttonColors(Ink, MaterialTheme.colorScheme.background)) { Text(WebData.t(ctx, "common.save", "Save")) } },
@@ -345,18 +345,18 @@ private val AGE_EN = mapOf("young_adult" to "18–25", "adult_26_35" to "26–35
 }
 
 @Composable private fun SlotCard(title: String, b64: String?, url: String?, accent: androidx.compose.ui.graphics.Color, sub: String = "", onClear: () -> Unit) =
-    Column(Modifier.fillMaxSize().clip(RoundedCornerShape(16.dp)).background(MaterialTheme.colorScheme.background).border(0.75.dp, Line, RoundedCornerShape(16.dp)).padding(8.dp)) {
+    Column(Modifier.fillMaxSize().tile(16.dp).padding(8.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) { Text(title, Modifier.weight(1f), color = accent, fontSize = 11.sp, fontWeight = FontWeight.SemiBold); Icon(Icons.Outlined.Close, null, Modifier.size(14.dp).clickable(onClick = onClear), tint = Muted) }
         Box(Modifier.fillMaxWidth().weight(1f).padding(top = 6.dp).clip(RoundedCornerShape(10.dp)).background(Raised), contentAlignment = Alignment.Center) {
             when { b64 != null -> coil.compose.AsyncImage(android.util.Base64.decode(b64, android.util.Base64.DEFAULT), null, Modifier.fillMaxSize(), contentScale = androidx.compose.ui.layout.ContentScale.Crop)
                 url != null -> coil.compose.AsyncImage(url, null, Modifier.fillMaxSize(), contentScale = androidx.compose.ui.layout.ContentScale.Crop)
                 else -> Text(sub, Modifier.padding(10.dp), color = Muted, fontSize = 11.sp, textAlign = androidx.compose.ui.text.style.TextAlign.Center) } } }
 
-@Composable private fun AddBtn(on: () -> Unit) = Surface(on, shape = RoundedCornerShape(8.dp), color = MaterialTheme.colorScheme.background, border = androidx.compose.foundation.BorderStroke(0.75.dp, Line)) {
+@Composable private fun AddBtn(on: () -> Unit) = Surface(on, shape = RoundedCornerShape(8.dp), color = Field) {
     Text("+ " + (if (Lang.en) "Add" else "إضافة"), Modifier.padding(horizontal = 8.dp, vertical = 3.dp), fontSize = 11.sp, color = Ink) }
 
 @Composable fun OptChip(on: Boolean, label: String, lock: Boolean = false, click: () -> Unit) { val hap = androidx.compose.ui.platform.LocalHapticFeedback.current
-    Surface({ hap.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.TextHandleMove); click() }, Modifier.heightIn(min = 36.dp), shape = RoundedCornerShape(10.dp), color = if (on) Raised else MaterialTheme.colorScheme.background, border = androidx.compose.foundation.BorderStroke(if (on) 1.25.dp else 0.75.dp, if (on) Ink else Line)) {
+    Surface({ hap.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.TextHandleMove); click() }, Modifier.heightIn(min = 36.dp), shape = RoundedCornerShape(10.dp), color = if (on) Tile else Field, border = if (on) androidx.compose.foundation.BorderStroke(1.25.dp, Ink) else null, shadowElevation = if (on && !IsDark) 1.dp else 0.dp) {
         Row(Modifier.padding(horizontal = 11.dp, vertical = 7.dp), verticalAlignment = Alignment.CenterVertically) {
             if (on) { Icon(Icons.Outlined.Check, null, Modifier.size(13.dp), tint = Ink); Spacer(Modifier.width(4.dp)) }
             Text(label, fontSize = 12.sp, color = if (lock) Muted else Ink)

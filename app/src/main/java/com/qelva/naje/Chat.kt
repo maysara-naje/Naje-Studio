@@ -380,9 +380,9 @@ fun MessageView(m: Msg, busy: Boolean, onQuick: (String) -> Unit, onApprove: () 
         Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.End) {
             if (m.media.size >= 2) ImageDeck(m.media, alignEnd = true, width = 220.dp)
             else m.media.firstOrNull()?.let { u -> var z by remember { mutableStateOf(false) }
-                AsyncImage(imageModel(u), null, Modifier.padding(bottom = 6.dp).size(180.dp).clip(RoundedCornerShape(16.dp)).border(1.dp, Line, RoundedCornerShape(16.dp)).background(Raised).clickable { z = true }, contentScale = ContentScale.Crop)
+                AsyncImage(imageModel(u), null, Modifier.padding(bottom = 6.dp).size(180.dp).tile(16.dp).background(Raised).clickable { z = true }, contentScale = ContentScale.Crop)
                 if (z) DeckViewer(listOf(u), 0) { z = false } }
-            m.attach.filterIndexed { i, _ -> m.media.isEmpty() || i >= m.media.size }.forEach { a -> Row(Modifier.padding(bottom = 6.dp).clip(RoundedCornerShape(12.dp)).border(1.dp, Line, RoundedCornerShape(12.dp)).padding(10.dp, 6.dp), verticalAlignment = Alignment.CenterVertically) {
+            m.attach.filterIndexed { i, _ -> m.media.isEmpty() || i >= m.media.size }.forEach { a -> Row(Modifier.padding(bottom = 6.dp).tile(12.dp).padding(10.dp, 6.dp), verticalAlignment = Alignment.CenterVertically) {
                 Icon(Icons.Outlined.AttachFile, null, Modifier.size(14.dp), tint = Muted); Spacer(Modifier.width(6.dp)); Text(a.take(30), fontSize = 12.sp, color = Muted) } }
             Row(Modifier.fillMaxWidth().padding(start = 48.dp), horizontalArrangement = Arrangement.End) {
                 Text(m.text, Modifier.clip(RoundedCornerShape(20.dp)).background(Raised).padding(16.dp, 10.dp), color = Ink, style = MaterialTheme.typography.bodyLarge.copy(textDirection = androidx.compose.ui.text.style.TextDirection.Content)) }
@@ -423,7 +423,7 @@ fun MessageView(m: Msg, busy: Boolean, onQuick: (String) -> Unit, onApprove: () 
 fun ProposalCard(p: JSONObject, busy: Boolean, onApprove: () -> Unit) {
     var state by remember { mutableStateOf("open") }
     val steps = p.optJSONArray("steps"); val pts = p.optDouble("totalEstimatedPoints", 0.0)
-    Column(Modifier.padding(top = 12.dp).fillMaxWidth().border(1.dp, Line, RoundedCornerShape(14.dp)).padding(16.dp)) {
+    Column(Modifier.padding(top = 12.dp).fillMaxWidth().tile(14.dp).padding(16.dp)) {
         Text(p.optString("missionTitle"), style = MaterialTheme.typography.titleMedium, color = Ink)
         for (i in 0 until (steps?.length() ?: 0)) { val s = steps!!.getJSONObject(i)
             Row(Modifier.padding(top = 10.dp)) { Text("${i + 1}", color = Muted, modifier = Modifier.width(22.dp), style = MaterialTheme.typography.bodyMedium)
@@ -512,7 +512,7 @@ fun isImage(u: String) = Regex("(?i)\\.(png|jpe?g|webp|gif)(\\?|$)").containsMat
 @Composable
 fun MediaItem(url: String) {
     val ctx = LocalContext.current
-    Column(Modifier.padding(top = 12.dp).fillMaxWidth().clip(RoundedCornerShape(14.dp)).border(1.dp, Line, RoundedCornerShape(14.dp))) {
+    Column(Modifier.padding(top = 12.dp).fillMaxWidth().tile(14.dp)) {
         var zoom by remember { mutableStateOf(false) }
         if (isImage(url)) AsyncImage(url, tr(R.string.s_fada903d), Modifier.fillMaxWidth().heightIn(max = 360.dp).background(Raised).clickable { zoom = true }, contentScale = ContentScale.Fit)
         if (zoom) ZoomDialog(url) { zoom = false }
@@ -619,7 +619,7 @@ fun parseUi(content: String): Pair<String, String?> {
 /** web UI chat: preview / code tabs, full-screen preview */
 @Composable fun UiPreview(html: String) {
     var tab by remember { mutableStateOf("preview") }; var full by remember { mutableStateOf(false) }; val clip = androidx.compose.ui.platform.LocalClipboardManager.current
-    Column(Modifier.padding(top = 12.dp).fillMaxWidth().clip(RoundedCornerShape(14.dp)).border(1.dp, Line, RoundedCornerShape(14.dp))) {
+    Column(Modifier.padding(top = 12.dp).fillMaxWidth().tile(14.dp)) {
         Row(Modifier.fillMaxWidth().background(Raised).padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
             listOf("preview" to tr(R.string.s_d9d31308), "code" to tr(R.string.s_1f41be38)).forEach { (id, l) -> TextButton({ tab = id }) { Text(l, color = if (tab == id) Ink else Muted) } }
             Spacer(Modifier.weight(1f)); Text(tr(R.string.s_8e6c7fe5, html.lines().size), color = Muted, fontSize = 12.sp)

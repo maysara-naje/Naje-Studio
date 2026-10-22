@@ -115,6 +115,7 @@ data class StartArgs(val screen: String? = null, val studio: String? = null, val
 @Composable
 fun NajeRoot(preview: Boolean, args: StartArgs) {
     val ctx = LocalContext.current
+    remember { Prefs.hydrate(ctx) }
     var theme by remember { mutableStateOf(Local.theme(ctx)) }
     val dark = args.dark ?: when (theme) { "dark" -> true; "light" -> false; else -> isSystemInDarkTheme() }
     CompositionLocalProvider(LocalLayoutDirection provides (if (Lang.en) LayoutDirection.Ltr else LayoutDirection.Rtl), LocalStill provides preview) {
@@ -141,7 +142,7 @@ fun App(preview: Boolean, a: StartArgs, theme: String, setTheme: (String) -> Uni
     LaunchedEffect(link) { val l = link ?: return@LaunchedEffect; DeepLink.pending.value = null; DeepLink.resolveChat(l)?.let { DeepLinkTarget.value = it } }
     val notifPerm = androidx.activity.compose.rememberLauncherForActivityResult(androidx.activity.result.contract.ActivityResultContracts.RequestPermission()) { }
     LaunchedEffect(Unit) { if (!preview) { if (android.os.Build.VERSION.SDK_INT >= 33) notifPerm.launch(android.Manifest.permission.POST_NOTIFICATIONS); Push.register() } }
-    ConsentGate(preview) { AppMain(preview, a, theme, setTheme) { signedIn = false } }
+    ConsentGate(preview) { AppMain(preview, a, theme, setTheme) { signedIn = false }; TempLeaveDialog() }
 }
 
 @Composable fun AppMain(preview: Boolean, a: StartArgs, theme: String, setTheme: (String) -> Unit, onSignedOut: () -> Unit) {
@@ -161,8 +162,17 @@ fun App(preview: Boolean, a: StartArgs, theme: String, setTheme: (String) -> Uni
     val dl by DeepLinkTarget; LaunchedEffect(dl) { dl?.let { openChat = it; chatType = it.second; DeepLinkTarget.value = null; go(Tab.Chat) } }
     var botOpen by remember { mutableStateOf<Pair<Bot?, String>?>(when (a.screen) { "bot" -> Bots.samples[0] to (a.draft.ifBlank { "chat" }); "bot-new" -> null to "new"; else -> null }) }
     var notif by remember { mutableStateOf(preview && a.screen == "notifications") }
-    LaunchedEffect(tab, openChat, studio) { if (tab != Tab.Chat || openChat != null || studio != null) TempChat.on = false }
-    fun newChat(type: String = "text", draft: String = "", temp: Boolean = false) { TempChat.on = temp; openChat = null; chatType = type; carry = draft; chatKey++; go(Tab.Chat) }
+    LaunchedEffect(tab, openChat, studio) {
+        if (!TempChat.on) return@LaunchedEffect
+        if (tab != Tab.Chat || openChat != null || studio != null) {
+            TempLeave.ask(ChatBusy.msgCount) { TempChat.on = false }
+        }
+    }
+    fun newChat(type: String = "text", draft: String = "", temp: Boolean = false) {
+        TempLeave.ask(ChatBusy.msgCount) {
+            TempChat.on = temp; openChat = null; chatType = type; carry = draft; chatKey++; go(Tab.Chat)
+        }
+    }
     ModalNavigationDrawer(drawerState = drawer, gesturesEnabled = studio == null, drawerContent = {
         ModalDrawerSheet(drawerContainerColor = Bar, modifier = Modifier.width(304.dp)) {
             Column(Modifier.fillMaxHeight().padding(horizontal = 12.dp)) {
@@ -193,7 +203,7 @@ fun App(preview: Boolean, a: StartArgs, theme: String, setTheme: (String) -> Uni
         OfflineStrip(preview, forced = if (preview && a.screen == "offline") true else null)
         val chatMode = tab == Tab.Chat && (openChat == null || CHAT_TYPES.any { it.id == openChat!!.second })
         botOpen?.let { (bt, v) -> key(bt?.id, v) { BotScreen(preview, bt, if (v.startsWith("live")) "live" else if (v == "profile" || v == "computer") "profile" else "chat") { botOpen = null } }; return@Column }
-        if (studio == null) TopBar(tab, if (chatMode) st.modelLabel(chatType) else null, onMenu = { scope.launch { drawer.open() } }, onModel = { showModels = true }, onNew = { newChat() }, temp = TempChat.on, onTemp = { newChat(chatType, temp = !TempChat.on) }, preview = preview, onOpenChat = { id, t -> openChat = id to t; chatType = t; go(Tab.Chat) }, currentType = chatType, onSettings = { go(Tab.Account) })
+        if (studio == null) TopBar(tab, if (chatMode) st.modelLabel(chatType) else null, onMenu = { scope.launch { drawer.open() } }, onModel = { showModels = true }, onNew = { newChat() }, temp = TempChat.on, onTemp = { newChat(chatType, temp = !TempChat.on) }, preview = preview, onOpenChat = { id, t -> openChat = id to t; chatType = t; go(Tab.Chat) }, currentType = chatType, onSettings = { go(Tab.Account) }, scrolled = ChatScroll.under)
         Box(Modifier.weight(1f)) {
             AnimatedContent(Triple(tab, studio, openChat), transitionSpec = { (fadeIn(tween(240, 60)) + scaleIn(tween(320, easing = FastOutSlowInEasing), initialScale = .985f) + slideInVertically(tween(320, easing = FastOutSlowInEasing)) { it / 40 }) togetherWith fadeOut(tween(140)) }, label = "nav") { (t, st0, oc) ->
                 when {
@@ -254,7 +264,7 @@ fun webSample(screen: String?, type: String): List<Msg> = when {
 }
 
 @Composable
-fun TopBar(tab: Tab, model: String?, onMenu: () -> Unit, onModel: () -> Unit, onNew: () -> Unit, temp: Boolean = false, onTemp: (() -> Unit)? = null, preview: Boolean, onOpenChat: (String, String) -> Unit = { _, _ -> }, currentType: String = "text", onSettings: () -> Unit = {}) = Box(Modifier.fillMaxWidth().height(60.dp)) {
+fun TopBar(tab: Tab, model: String?, onMenu: () -> Unit, onModel: () -> Unit, onNew: () -> Unit, temp: Boolean = false, onTemp: (() -> Unit)? = null, preview: Boolean, onOpenChat: (String, String) -> Unit = { _, _ -> }, currentType: String = "text", onSettings: () -> Unit = {}, scrolled: Boolean = false) = Box(Modifier.fillMaxWidth().height(60.dp).scrollEdgeHairline(scrolled)) {
     Row(Modifier.fillMaxSize().padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
         IconButton(onMenu) { Icon(Icons.Outlined.Menu, tr(R.string.s_426510a4), tint = Ink) }
         if (model == null) Text(tab.label, style = MaterialTheme.typography.titleMedium, color = Ink, modifier = Modifier.padding(start = 8.dp))
@@ -431,9 +441,31 @@ fun fmtTime(ms: Long): String = SimpleDateFormat(tr(R.string.s_ac20e283), Locale
         TextButton({ report = true }, Modifier.fillMaxWidth().padding(horizontal = 16.dp)) { Text(if (Lang.en) "Report a problem" else "بلّغ عن مشكلة", color = Muted) }
         if (report) ReportProblemSheet { report = false }
         // §G1: red sign-out in its own card; delete account stays centred red text inside ProfileExtras.
-        Surface(onClick = onOut, Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp), shape = RoundedCornerShape(18.dp), color = MaterialTheme.colorScheme.errorContainer.copy(alpha = .35f)) {
+        var confirmOut by remember { mutableStateOf(false) }
+        // DETAILS §149–150: reduce motion + haptics toggles
+        Column(Modifier.padding(start = 16.dp, end = 16.dp, top = 12.dp).fillMaxWidth().tile(18.dp)) {
+            var rm by remember { mutableStateOf(Prefs.reduceMotion(ctx)) }
+            var hap by remember { mutableStateOf(Prefs.haptics(ctx)) }
+            Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+                Text(if (Lang.en) "Reduce motion" else "تقليل الحركة", Modifier.weight(1f), color = Ink)
+                Switch(rm, { rm = it; Prefs.setReduceMotion(ctx, it); Prefs.reduceMotionOn = it }, colors = SwitchDefaults.colors(checkedTrackColor = Ink, checkedThumbColor = Paper)) }
+            HorizontalDivider(Modifier.padding(start = 16.dp), color = Line.copy(alpha = .6f), thickness = 0.5.dp)
+            Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+                Text(if (Lang.en) "Haptics" else "الاهتزاز", Modifier.weight(1f), color = Ink)
+                Switch(hap, { hap = it; Prefs.setHaptics(ctx, it); Prefs.hapticsOn = it }, colors = SwitchDefaults.colors(checkedTrackColor = Ink, checkedThumbColor = Paper)) }
+            Text(if (Lang.en) "This is how replies will look" else "هيك رح تبين الردود", color = Muted, fontSize = 13.sp, modifier = Modifier.padding(start = 16.dp, end = 16.dp, bottom = 12.dp))
+        }
+        Surface(onClick = { confirmOut = true }, Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp), shape = RoundedCornerShape(18.dp), color = MaterialTheme.colorScheme.errorContainer.copy(alpha = .35f)) {
             Row(Modifier.fillMaxWidth().heightIn(min = 52.dp).padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.Center) {
                 Icon(Icons.Outlined.Logout, null, tint = MaterialTheme.colorScheme.error); Spacer(Modifier.width(8.dp)); Text(tr(R.string.s_5c4e4796), color = MaterialTheme.colorScheme.error, fontWeight = FontWeight.SemiBold) } }
+        if (confirmOut) {
+            val email = if (preview) "demo@example.com" else (Backend.auth?.currentUser?.email ?: "")
+            AlertDialog({ confirmOut = false },
+                title = { Text(if (Lang.en) "Sign out?" else "تسجيل الخروج؟") },
+                text = { Text(if (Lang.en) "Sign out of $email" else "الخروج من $email") },
+                confirmButton = { TextButton({ confirmOut = false; onOut() }) { Text(tr(R.string.s_5c4e4796), color = MaterialTheme.colorScheme.error) } },
+                dismissButton = { TextButton({ confirmOut = false }) { Text(if (Lang.en) "Cancel" else "إلغاء") } })
+        }
     }
 }
 

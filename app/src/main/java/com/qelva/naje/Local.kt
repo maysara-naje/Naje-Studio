@@ -29,3 +29,17 @@ object Local {
     fun theme(c: Context) = p(c).getString("theme", "system")!!
     fun setTheme(c: Context, v: String) = p(c).edit().putString("theme", v).apply()
 }
+
+
+/** In-app toggles that override or gate system behaviour (DETAILS settings §149–150). */
+object Prefs {
+    private fun p(c: Context) = c.getSharedPreferences("naje", Context.MODE_PRIVATE)
+    fun reduceMotion(c: Context) = p(c).getBoolean("reduce_motion", false)
+    fun setReduceMotion(c: Context, v: Boolean) = p(c).edit().putBoolean("reduce_motion", v).apply()
+    fun haptics(c: Context) = p(c).getBoolean("haptics", true)
+    fun setHaptics(c: Context, v: Boolean) = p(c).edit().putBoolean("haptics", v).apply()
+    /** Runtime mirrors so non-Compose call sites (Haptic) stay cheap. */
+    @JvmField var reduceMotionOn = false
+    @JvmField var hapticsOn = true
+    fun hydrate(c: Context) { reduceMotionOn = reduceMotion(c); hapticsOn = haptics(c) }
+}

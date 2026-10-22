@@ -22,6 +22,7 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.gestures.scrollBy
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -81,6 +82,7 @@ fun WebChatScreen(preview: Boolean, type: String, draft: String = "", sample: Li
     var remoteId by remember { mutableStateOf(chatIdIn) }
     val temp = remember { TempChat.on && chatIdIn == null }
     val msgs = remember { mutableStateListOf<Msg>().apply { addAll(sample) } }
+    SideEffect { ChatBusy.msgCount = msgs.size }
     var loading by remember { mutableStateOf(chatIdIn != null && !preview) }
     val draftPrefs = remember { ctx.getSharedPreferences("naje_drafts", 0) }
     val fav = remember { ctx.getSharedPreferences("naje_fav", 0) }
@@ -293,7 +295,11 @@ fun WebChatScreen(preview: Boolean, type: String, draft: String = "", sample: Li
             loading -> Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) { CircularProgressIndicator(Modifier.size(28.dp), strokeWidth = 2.5.dp) }
             msgs.isEmpty() -> WebEmpty(type, Modifier.weight(1f), onType, tmpl, { tmpl = it; haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove) }, st.modelLabel(type)) { input = it }
             else -> Box(Modifier.weight(1f).fillMaxWidth()) { LazyColumn(Modifier.fillMaxSize(), state = list, contentPadding = PaddingValues(horizontal = 20.dp, vertical = 24.dp), verticalArrangement = Arrangement.spacedBy(24.dp)) {
-                items(msgs, key = { it.id }) { m -> val last = m.role == "assistant" && m.id == msgs.lastOrNull()?.id
+                itemsIndexed(msgs, key = { _, it -> it.id }) { i, m ->
+                    if (i == 0 || dayLabel(m.at) != dayLabel(msgs[i - 1].at)) {
+                        Text(dayLabel(m.at), Modifier.fillMaxWidth().padding(vertical = 8.dp), color = Muted, fontSize = 12.sp, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+                    }
+                    val last = m.role == "assistant" && m.id == msgs.lastOrNull()?.id
                     AppearIn(m.id) { MessageShell(m, hl == m.id, onReply = { quote = it }, onQuoteTap = { qid -> val i = msgs.indexOfFirst { it.id == qid }; if (i >= 0) { hl = qid; scope.launch { list.animateScrollToItem(i) } } },
                         onRegenerate = if (last && !busy) ({ val u = msgs.lastOrNull { it.role == "user" }; msgs.remove(m); u?.let { send(it.text, resend = true) } }) else null,
                         onEdit = if (m.role == "user" && !busy) ({ val i = msgs.indexOf(m); input = m.text; while (msgs.size > i) msgs.removeAt(msgs.size - 1) }) else null) { MessageView(m, busy, onQuick = { send(it) }, onApprove = {}, fav = m.remoteId?.let { it in favs }, onFav = { toggleFav(m) }, voted = m.remoteId?.let { votes[it] }, onVote = { sig -> fb = m to sig }, onOpenVideo = { onNewChat("video", it) },
@@ -327,7 +333,22 @@ fun WebChatScreen(preview: Boolean, type: String, draft: String = "", sample: Li
     risk?.let { (p, r) -> TextRiskSheet(r, onPro = { risk = null; st.imageModel = "nova"; send(p, resend = true, ack = true, forceModel = "nova") }, onKeep = { risk = null; send(p, resend = true, ack = true) }) { risk = null } }
     if (attachMenu) AttachSheet(type == "image", { attachMenu = false; picker.launch(arrayOf("image/*")) }, { attachMenu = false; openCamera() }, { attachMenu = false; picker.launch(arrayOf("*/*")) },
         { attachMenu = false }, thinking = st.thinkDeep, onThinking = { st.thinkDeep = it }, search = st.grounding, onSearch = { st.grounding = it },
-        onSkills = { attachMenu = false; OpenStudio.id = "skills" }, onConnectors = { attachMenu = false })
+        onSkills = { attachMenu = false; OpenStudio.id = "skills" }, onConnectors = { attachMenu = false },
+        onPaste = {
+            attachMenu = false
+            val cm = ctx.getSystemService(android.content.Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager
+            val item = cm.primaryClip?.getItemAt(0)
+            val uri = item?.uri ?: item?.coerceToText(ctx)?.let { null }
+            val imgUri = item?.uri
+            if (imgUri != null) {
+                runCatching {
+                    val name = "paste_${System.currentTimeMillis()}.png"
+                    val out = java.io.File(ctx.cacheDir, name)
+                    ctx.contentResolver.openInputStream(imgUri)?.use { inp -> out.outputStream().use { inp.copyTo(it) } }
+                    files.add(org.json.JSONObject().put("name", name).put("path", "file://" + out.path).put("mimeType", "image/png"))
+                }
+            } else android.widget.Toast.makeText(ctx, if (Lang.en) "No image on clipboard" else "لا صورة في الحافظة", android.widget.Toast.LENGTH_SHORT).show()
+        })
     if (showTmpl) TemplateSheet(if (type == "video") VIDEO_TEMPLATES else IMAGE_TEMPLATES, tmpl, { tmpl = it; showTmpl = false }) { showTmpl = false }
     fb?.let { (m, sig) -> FeedbackSheet(sig) { reasons, note -> fb = null; m.remoteId?.let { votes[it] = sig }
         if (!preview) scope.launch { runCatching { Backend.fsCreate("feedback_signals", JSONObject().put("ownerId", Backend.uid).put("chatId", remoteId).put("messageId", m.remoteId).put("chatType", type)
@@ -387,7 +408,13 @@ fun WebComposer(input: String, onInput: (String) -> Unit, busy: Boolean, onStop:
     Box(Modifier.fillMaxWidth().height(12.dp).background(
         androidx.compose.ui.graphics.Brush.verticalGradient(listOf(Paper.copy(alpha = 0f), Paper))))
     Box(Modifier.fillMaxWidth().padding(start = 12.dp, end = 12.dp, bottom = 8.dp, top = 0.dp)) {
-    overlay?.invoke()
+    var heldOverlay by remember { mutableStateOf<(@Composable () -> Unit)?>(null) }
+    androidx.compose.runtime.SideEffect { if (overlay != null) heldOverlay = overlay }
+    androidx.compose.animation.AnimatedVisibility(
+        visible = overlay != null,
+        enter = androidx.compose.animation.fadeIn(androidx.compose.animation.core.tween(140)) + androidx.compose.animation.scaleIn(initialScale = .9f, animationSpec = androidx.compose.animation.core.tween(140)),
+        exit = androidx.compose.animation.fadeOut(androidx.compose.animation.core.tween(120)) + androidx.compose.animation.scaleOut(targetScale = .92f, animationSpec = androidx.compose.animation.core.tween(120)),
+    ) { heldOverlay?.invoke() }
     Column {
     if (actions.isNotEmpty()) Row(Modifier.fillMaxWidth().padding(bottom = 8.dp).horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         actions.forEach { (label, icon, go) -> Row(Modifier.pressScale(.97f).clip(RoundedCornerShape(18.dp)).background(Group).clickable(onClick = go).heightIn(min = 40.dp).padding(horizontal = 14.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -397,10 +424,11 @@ fun WebComposer(input: String, onInput: (String) -> Unit, busy: Boolean, onStop:
         Column(Modifier.padding(start = 8.dp, end = 8.dp, top = 6.dp, bottom = 6.dp).animateContentSize()) {
             if (files.isNotEmpty()) Row(Modifier.padding(horizontal = 8.dp, vertical = 4.dp).horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 files.forEachIndexed { i, f -> InputChip(true, { onRemove(i) }, { Text(f.take(24), fontSize = 13.sp) }, leadingIcon = { Icon(Icons.Outlined.AttachFile, null, Modifier.size(16.dp)) },
-                    trailingIcon = { Icon(Icons.Outlined.Close, tr(R.string.s_eed790a8), Modifier.size(16.dp)) }) } }
+                    trailingIcon = { Box(Modifier.size(48.dp).clickable { onRemove(i) }, contentAlignment = Alignment.Center) { Icon(Icons.Outlined.Close, tr(R.string.s_eed790a8), Modifier.size(18.dp)) } }) } }
             cost?.let { Text(it, Modifier.padding(start = 14.dp, top = 6.dp), color = Muted, fontSize = 11.sp) }
             TextField(input, onInput, Modifier.fillMaxWidth().heightIn(min = 48.dp), placeholder = { Text(when (type) { "image" -> tr(R.string.s_bc7cb5f4); "video" -> tr(R.string.s_741405ec); "voice" -> tr(R.string.s_5147eef0); "ui" -> tr(R.string.s_a37302d1); else -> tr(R.string.s_42a8d727) }.let { if (TempChat.on) (if (Lang.en) "Temporary message…" else "رسالة مؤقتة…") else it }, color = Muted) },
                 maxLines = 6, textStyle = MaterialTheme.typography.bodyLarge.copy(textDirection = androidx.compose.ui.text.style.TextDirection.Content), colors = TextFieldDefaults.colors(focusedContainerColor = androidx.compose.ui.graphics.Color.Transparent, unfocusedContainerColor = androidx.compose.ui.graphics.Color.Transparent, focusedIndicatorColor = androidx.compose.ui.graphics.Color.Transparent, unfocusedIndicatorColor = androidx.compose.ui.graphics.Color.Transparent))
+            if (input.length > 6400) Text("${input.length}/8000", Modifier.padding(start = 14.dp), color = Muted, fontSize = 11.sp)
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 Box(Modifier.size(40.dp).pressScale(.92f).clip(RoundedCornerShape(12.dp)).background(Field).clickable(onClick = onAttach), contentAlignment = Alignment.Center) { Icon(Icons.Outlined.Add, tr(R.string.s_02e23e7e), tint = Ink, modifier = Modifier.size(20.dp)) }
                 Spacer(Modifier.width(6.dp))
@@ -421,7 +449,7 @@ fun WebComposer(input: String, onInput: (String) -> Unit, busy: Boolean, onStop:
                 if (onMic != null && input.isBlank() && type != "image" && type != "video") IconButton(onMic) { Icon(Icons.Outlined.Mic, tr(R.string.s_898844b8), tint = Muted) }
                 val can = input.isNotBlank() || (busy && onStop != null)
                 val hap = androidx.compose.ui.platform.LocalHapticFeedback.current
-                Box(Modifier.animateContentSize(androidx.compose.animation.core.tween(180))) { if (input.isBlank() && !busy && Caps.live && (type == "text" || type == "general")) LiveCallButton() else FilledIconButton({ hap.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.LongPress); if (input.isNotBlank()) onSend() else if (busy) onStop?.invoke() }, Modifier.size(40.dp).pressScale(.9f), enabled = can, colors = IconButtonDefaults.filledIconButtonColors(containerColor = Ink, contentColor = Bar, disabledContainerColor = Raised, disabledContentColor = Muted)) {
+                Box(Modifier.animateContentSize(androidx.compose.animation.core.tween(180))) { if (input.isBlank() && !busy && Caps.live && (type == "text" || type == "general")) LiveCallButton() else FilledIconButton({ hap.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.LongPress); if (input.isNotBlank()) onSend() else if (busy) onStop?.invoke() }, Modifier.size(40.dp).pressScale(.9f).semantics { contentDescription = if (can) (if (busy) (if (Lang.en) "Stop" else "إيقاف") else (if (Lang.en) "Send" else "إرسال")) else (if (Lang.en) "Write something first" else "اكتب شيئاً أولاً") }, enabled = can, colors = IconButtonDefaults.filledIconButtonColors(containerColor = Ink, contentColor = Bar, disabledContainerColor = Raised, disabledContentColor = Muted)) {
                     if (busy && onStop == null && input.isBlank()) CircularProgressIndicator(Modifier.size(16.dp), strokeWidth = 2.dp, color = Muted)
                     else { val stopNow = busy && input.isBlank(); Box(Modifier.semantics { contentDescription = if (stopNow) tr(R.string.s_40ae792b) else tr(R.string.s_6dbd36c3) }) { SendStopGlyph(stopNow, LocalContentColor.current) } } } }
             }
@@ -430,7 +458,18 @@ fun WebComposer(input: String, onInput: (String) -> Unit, busy: Boolean, onStop:
 
     }
 @OptIn(ExperimentalMaterial3Api::class)
-@Composable fun PaywallSheet(dismiss: () -> Unit) = ModalBottomSheet(dismiss, containerColor = Bar) {
+@Composable fun PaywallSheet(dismiss: () -> Unit) {
+    val window = (LocalContext.current as? android.app.Activity)?.window
+    val view = androidx.compose.ui.platform.LocalView.current
+    DisposableEffect(Unit) {
+        window?.addFlags(android.view.WindowManager.LayoutParams.FLAG_SECURE)
+        Billing.hapticView = view
+        onDispose {
+            window?.clearFlags(android.view.WindowManager.LayoutParams.FLAG_SECURE)
+            if (Billing.hapticView === view) Billing.hapticView = null
+        }
+    }
+    ModalBottomSheet(dismiss, containerColor = Bar) {
     val ctx = LocalContext.current
     Column(Modifier.padding(horizontal = 24.dp).padding(bottom = 32.dp).verticalScroll(rememberScrollState())) {
         Icon(Icons.Outlined.Lock, null, tint = Ink, modifier = Modifier.size(28.dp))
@@ -439,6 +478,7 @@ fun WebComposer(input: String, onInput: (String) -> Unit, busy: Boolean, onStop:
         PACKAGES.forEach { PackageCard(it) }
         TextButton(dismiss, Modifier.fillMaxWidth().padding(top = 8.dp).heightIn(min = 48.dp)) { Text(tr(R.string.s_b4ebd2b7)) }
     }
+}
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -585,7 +625,7 @@ fun playSample(voice: String) { runCatching { samplePlayer?.release(); samplePla
 /** §B4 + §B6: attach popover groups (camera/photos/files · skills/connectors) and think/search toggles. */
 @Composable fun AttachSheet(image: Boolean, onImage: () -> Unit, onCamera: () -> Unit, onFiles: () -> Unit, dismiss: () -> Unit,
     thinking: Boolean = false, onThinking: ((Boolean) -> Unit)? = null, search: Boolean = false, onSearch: ((Boolean) -> Unit)? = null,
-    onSkills: (() -> Unit)? = null, onConnectors: (() -> Unit)? = null) = ModalBottomSheet(dismiss, containerColor = Bar) {
+    onSkills: (() -> Unit)? = null, onConnectors: (() -> Unit)? = null, onPaste: (() -> Unit)? = null) = ModalBottomSheet(dismiss, containerColor = Bar) {
     Column(Modifier.padding(horizontal = 16.dp).padding(bottom = 28.dp)) {
         @Composable fun row(ic: androidx.compose.ui.graphics.vector.ImageVector, label: String, go: () -> Unit) {
             Row(Modifier.fillMaxWidth().clip16().clickable(onClick = go).heightIn(min = 52.dp).padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -594,6 +634,7 @@ fun playSample(voice: String) { runCatching { samplePlayer?.release(); samplePla
         row(Icons.Outlined.PhotoCamera, tr(R.string.s_f923fb69), onCamera)
         row(Icons.Outlined.Image, tr(R.string.s_d31448ad), onImage)
         row(Icons.Outlined.AttachFile, tr(R.string.s_1eb51895), onFiles)
+        if (onPaste != null) row(Icons.Outlined.ContentPaste, if (Lang.en) "Paste image" else "الصق صورة", onPaste)
         HorizontalDivider(Modifier.padding(vertical = 10.dp), color = Line.copy(alpha = .6f), thickness = 0.5.dp)
         row(Icons.Outlined.Extension, if (Lang.en) "Skills" else "المهارات") { onSkills?.invoke() ?: dismiss() }
         row(Icons.Outlined.Hub, if (Lang.en) "Connectors" else "الموصلات") { onConnectors?.invoke() ?: dismiss() }

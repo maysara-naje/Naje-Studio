@@ -62,7 +62,7 @@ fun najeReaction(t: String): String? = when {
     val ctx = LocalContext.current; val hap = LocalHapticFeedback.current; val scope = rememberCoroutineScope(); LaunchedEffect(Unit) { Reactions.load(ctx) }
     val rtl = LocalLayoutDirection.current == LayoutDirection.Rtl; val dens = LocalDensity.current
     val off = remember { Animatable(0f) }; val th = with(dens) { 64.dp.toPx() }; var armed by remember { mutableStateOf(false) }
-    var sheet by remember { mutableStateOf(PreviewFlags.screen == "react" && m.role == "assistant" && m.text.isNotBlank() && !sheetShown.also { if (PreviewFlags.screen == "react" && m.role == "assistant") sheetShown = true }) }; var select by remember { mutableStateOf(false) }
+    var sheet by remember { mutableStateOf(PreviewFlags.screen == "react" && m.role == "assistant" && m.text.isNotBlank() && !sheetShown.also { if (PreviewFlags.screen == "react" && m.role == "assistant") sheetShown = true }) }; var select by remember { mutableStateOf(false) }; var showTime by remember { mutableStateOf(false) }
     val flash by animateFloatAsState(if (highlighted) 1f else 0f, tween(if (highlighted) 120 else 900), label = "hl")
     val user = m.role == "user"
     Box(Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.onSurface.copy(alpha = .06f * flash), RoundedCornerShape(14.dp))) {
@@ -77,8 +77,9 @@ fun najeReaction(t: String): String? = when {
                 val dir = if (rtl) -1f else 1f; val nv = (off.value + d).let { if (it * dir < 0) 0f else it }.coerceIn(-th * 1.4f, th * 1.4f)
                 ch.consume(); scope.launch { off.snapTo(nv) }
                 val now = abs(nv) >= th; if (now && !armed) hap.performHapticFeedback(HapticFeedbackType.LongPress); armed = now } }
-            .combinedClickable(remember { androidx.compose.foundation.interaction.MutableInteractionSource() }, null, onClick = {}, onLongClick = { hap.performHapticFeedback(HapticFeedbackType.LongPress); sheet = true }),
+            .combinedClickable(remember { androidx.compose.foundation.interaction.MutableInteractionSource() }, null, onClick = { showTime = !showTime }, onLongClick = { hap.performHapticFeedback(HapticFeedbackType.LongPress); sheet = true }),
             horizontalAlignment = if (user) Alignment.End else Alignment.Start) {
+            AnimatedVisibility(showTime) { Text(fmtTime(m.at), color = Muted, fontSize = 11.sp, modifier = Modifier.padding(bottom = 4.dp, start = 4.dp, end = 4.dp)) }
             m.quote?.let { q -> Row(Modifier.padding(bottom = 4.dp).clip(RoundedCornerShape(10.dp)).clickable { m.quoteId?.let(onQuoteTap) }.padding(horizontal = 6.dp, vertical = 3.dp), verticalAlignment = Alignment.CenterVertically) {
                 Icon(Icons.AutoMirrored.Outlined.Reply, null, tint = Muted, modifier = Modifier.size(14.dp))
                 Box(Modifier.padding(horizontal = 6.dp).width(2.dp).height(14.dp).background(Muted))
@@ -150,3 +151,14 @@ fun najeReaction(t: String): String? = when {
 @Composable fun BoxScope.JumpDown(visible: Boolean, unread: Int = 0, go: () -> Unit) = AnimatedVisibility(visible, Modifier.align(Alignment.BottomEnd).padding(16.dp), enter = scaleIn(spring(.6f)) + fadeIn(), exit = scaleOut() + fadeOut()) {
     Box { Box(Modifier.size(48.dp).pressScale(.9f).clip(CircleShape).background(Bar).border(1.dp, Line, CircleShape).clickable { go() }, contentAlignment = Alignment.Center) { Icon(Icons.Outlined.ArrowDownward, if (Lang.en) "Jump to latest" else "انزل لآخر رسالة", tint = Ink, modifier = Modifier.size(20.dp)) }
         if (unread > 0) androidx.compose.material3.Text(if (unread > 9) "9+" else "$unread", Modifier.align(Alignment.TopEnd).clip(CircleShape).background(Ink).padding(horizontal = 6.dp, vertical = 1.dp), color = MaterialTheme.colorScheme.background, fontSize = 10.sp) } }
+
+
+/** DETAILS §78: day separators for the thread. */
+fun dayLabel(at: Long): String {
+    val day = 86_400_000L; val now = System.currentTimeMillis(); val today0 = now - (now % day)
+    return when {
+        at >= today0 -> if (Lang.en) "Today" else "اليوم"
+        at >= today0 - day -> if (Lang.en) "Yesterday" else "أمس"
+        else -> fmtTime(at)
+    }
+}

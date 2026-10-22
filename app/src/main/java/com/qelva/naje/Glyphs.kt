@@ -47,8 +47,9 @@ import kotlin.math.sin
 /** True when motion should be skipped: still previews, or animator duration scale set to 0. */
 @Composable fun reducedMotion(): Boolean {
     if (LocalStill.current) return true
+    if (Prefs.reduceMotionOn) return true
     val ctx = LocalContext.current
-    return remember { runCatching { android.provider.Settings.Global.getFloat(ctx.contentResolver, android.provider.Settings.Global.ANIMATOR_DURATION_SCALE, 1f) == 0f }.getOrDefault(false) }
+    return remember(Prefs.reduceMotionOn) { Prefs.reduceMotionOn || runCatching { android.provider.Settings.Global.getFloat(ctx.contentResolver, android.provider.Settings.Global.ANIMATOR_DURATION_SCALE, 1f) == 0f }.getOrDefault(false) }
 }
 
 @Composable private fun motion(target: Float, ms: Int, label: String, spec: AnimationSpec<Float>? = null): Float {

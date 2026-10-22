@@ -1,6 +1,14 @@
 package com.qelva.naje
 
 import androidx.compose.foundation.border
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.waitForUpOrCancellation
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.foundation.background
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.text.KeyboardActions
@@ -14,6 +22,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.composed
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
@@ -29,10 +38,19 @@ val IsDark @Composable get() = MaterialTheme.colorScheme.background.luminance() 
 
 /** Group card (§A): a flat tonal block on the white/charcoal page — no hairline, no shadow; radius defaults to 20dp.
  *  `lift` > 0 keeps a whisper of shadow for floating cards (light only). */
+/** DETAILS §17: pressed tile darkens one step (no ripple flash). */
 fun Modifier.tile(radius: Dp = 20.dp, lift: Dp = 0.dp): Modifier = composed {
     val shape = RoundedCornerShape(radius); val dark = IsDark
+    var pressed by remember { mutableStateOf(false) }
+    val fill = if (pressed) lerp(Group, if (dark) Color.White else Color.Black, if (dark) 0.08f else 0.06f) else Group
     (if (!dark && lift > 1.dp) shadow(lift, shape, ambientColor = Color.Black.copy(alpha = .05f), spotColor = Color.Black.copy(alpha = .07f)) else this)
-        .clip(shape).background(Group)
+        .clip(shape).background(fill)
+        .pointerInput(Unit) {
+            awaitEachGesture {
+                awaitFirstDown(requireUnconsumed = false); pressed = true
+                waitForUpOrCancellation(); pressed = false
+            }
+        }
 }
 
 /** Filled well: inputs, unselected chips and option tiles. Tone, not lines. */
@@ -68,3 +86,19 @@ fun Modifier.option(on: Boolean, radius: Dp = 12.dp, accent: Color? = null, widt
 @Composable fun najeSegColors() = androidx.compose.material3.SegmentedButtonDefaults.colors(
     activeContainerColor = Tile, activeContentColor = Ink, activeBorderColor = Ink.copy(alpha = .18f),
     inactiveContainerColor = Field, inactiveContentColor = Muted, inactiveBorderColor = Field)
+
+
+/** DETAILS §19: hairline under header only after content scrolls under it. */
+fun Modifier.scrollEdgeHairline(scrolled: Boolean): Modifier = composed {
+    val line = Line
+    if (!scrolled) this
+    else this.drawBehind {
+        val y = size.height
+        drawLine(
+            color = line.copy(alpha = .6f),
+            start = androidx.compose.ui.geometry.Offset(0f, y),
+            end = androidx.compose.ui.geometry.Offset(size.width, y),
+            strokeWidth = 0.5.dp.toPx(),
+        )
+    }
+}

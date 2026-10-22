@@ -25,6 +25,7 @@ object Billing : PurchasesUpdatedListener {
     val status = mutableStateOf<String?>(null)                 // last user-visible result
     val busy = mutableStateOf<String?>(null)                   // pkg id being bought
     private var client: BillingClient? = null
+    @Volatile var hapticView: android.view.View? = null
     private val details = mutableMapOf<String, ProductDetails>()
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
 
@@ -84,6 +85,7 @@ object Billing : PurchasesUpdatedListener {
         res.onSuccess { j ->
             if (j.optString("status") in setOf("credited", "already_credited")) {
                 status.value = tr(R.string.bill_done, j.optInt("points_added"))
+                hapticView?.let { Haptic.confirm(it) }
                 client?.consumeAsync(ConsumeParams.newBuilder().setPurchaseToken(p.purchaseToken).build()) { _, _ -> }
             } else status.value = tr(R.string.bill_failed)
         }.onFailure { status.value = tr(R.string.bill_retry) } // not consumed → retried on next launch

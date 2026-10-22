@@ -34,7 +34,12 @@ object SpendGuard {
         Switch(SpendGuard.autoAllow, { SpendGuard.autoAllow = it; SpendGuard.save(ctx) }, colors = SwitchDefaults.colors(checkedTrackColor = Ink, checkedThumbColor = MaterialTheme.colorScheme.background)) }
     if (SpendGuard.autoAllow) {
         Text((if (Lang.en) "Ask me if one task costs more than " else "اسألني إذا مهمة وحدة كلّفت أكتر من ") + (if (SpendGuard.cap == 0) (if (Lang.en) "— (no cap)" else "— (بلا حد)") else "${SpendGuard.cap} " + (if (Lang.en) "points" else "نقطة")), color = Muted, fontSize = 13.sp, modifier = Modifier.padding(top = 12.dp))
-        Slider(SpendGuard.cap.toFloat(), { SpendGuard.cap = (it / 5).toInt() * 5 }, onValueChangeFinished = { SpendGuard.save(ctx) }, valueRange = 0f..500f, colors = SliderDefaults.colors(thumbColor = Ink, activeTrackColor = Ink))
+        val view = rememberView(); var lastTick by remember { mutableIntStateOf(SpendGuard.cap / 50) }
+        Slider(SpendGuard.cap.toFloat(), {
+            SpendGuard.cap = (it / 5).toInt() * 5
+            val step = SpendGuard.cap / 50
+            if (step != lastTick) { Haptic.tick(view); lastTick = step }
+        }, onValueChangeFinished = { SpendGuard.save(ctx) }, valueRange = 0f..500f, colors = SliderDefaults.colors(thumbColor = Ink, activeTrackColor = Ink))
     }
 }
 

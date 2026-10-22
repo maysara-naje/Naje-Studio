@@ -74,7 +74,17 @@ fun StudiosHub(open: (Studio) -> Unit) = LazyColumn(contentPadding = PaddingValu
                 Row(Modifier.fillMaxWidth().clickable { open(s) }.heightIn(min = 68.dp).padding(horizontal = 14.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
                     Box(Modifier.size(36.dp).clip(RoundedCornerShape(11.dp)).background(if (tint == Ink) Field else tint.copy(alpha = if (IsDark) .18f else .1f)), contentAlignment = Alignment.Center) { Icon(s.icon, null, tint = tint, modifier = Modifier.size(19.dp)) }
                     Spacer(Modifier.width(14.dp))
-                    Column(Modifier.weight(1f)) { Text(s.name, color = Ink, style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.Medium); Text(s.desc, color = Muted, fontSize = 12.5.sp, lineHeight = 18.sp, maxLines = 2) }
+                    Column(Modifier.weight(1f)) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Text(s.name, color = Ink, style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.Medium)
+                            if (s.id in listOf("agent", "learn")) Text(if (Lang.en) "New" else "جديد", Modifier.padding(start = 8.dp).clip(RoundedCornerShape(8.dp)).background(Field).padding(horizontal = 7.dp, vertical = 2.dp), color = Muted, fontSize = 10.sp)
+                        }
+                        Text(s.desc, color = Muted, fontSize = 12.5.sp, lineHeight = 18.sp, maxLines = 2)
+                        val pts = when (s.id) { "ad" -> if (Lang.en) "from 12 pts" else "من ١٢ نقطة"; "agent", "dev" -> if (Lang.en) "from 2 pts" else "من ٢ نقطة"; "creative" -> if (Lang.en) "from 3 pts" else "من ٣ نقاط"; "cv" -> if (Lang.en) "from 1 pt" else "من نقطة"; else -> if (Lang.en) "from 1 pt" else "من نقطة" }
+                        Text(pts, color = Muted, fontSize = 11.sp, modifier = Modifier.padding(top = 2.dp))
+                    }
+                    val need = STUDIO_MIN_TIER[s.id] ?: 0
+                    if (need > 0 && UserTier.known && locked(need)) Icon(Icons.Outlined.Lock, null, Modifier.size(16.dp).padding(end = 6.dp), tint = Muted)
                     Icon(Icons.Outlined.ChevronLeft, null, tint = Muted.copy(alpha = .7f), modifier = Modifier.size(20.dp).graphicsLayer { scaleX = if (Lang.en) -1f else 1f })
                 } } } } }
     }

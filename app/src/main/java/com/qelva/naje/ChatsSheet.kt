@@ -83,10 +83,11 @@ private data class ChatItem(val id: String, val title: String, val at: Long, val
                 shown == null -> Column(Modifier.fillMaxWidth().weight(1f).padding(top = 12.dp)) { repeat(7) { SkeletonRow() } }
                 shown.isEmpty() -> Column(Modifier.fillMaxWidth().weight(1f), verticalArrangement = Arrangement.Center, horizontalAlignment = Alignment.CenterHorizontally) {
                     Vignette(if (q.isNotBlank()) Icons.Outlined.Search else NajeChatsIcon); Spacer(Modifier.height(14.dp))
-                    Text(if (q.isNotBlank()) (if (Lang.en) "Nothing matches “$q”" else "ما لقينا شي بـ «$q»") else (if (Lang.en) "No chats yet" else "لسا ما في محادثات"), color = Ink, fontWeight = FontWeight.Medium)
-                    Text(if (Lang.en) "Start a new one — Naje is ready." else "ابدأ محادثة جديدة، ناجي جاهز.", color = Muted, fontSize = 13.sp, modifier = Modifier.padding(top = 4.dp)) }
+                    Text(if (q.isNotBlank()) (if (Lang.en) "No chats match «$q»" else "ما في محادثات تطابق «$q»") else (if (Lang.en) "Your conversations will live here" else "محادثاتك رح تعيش هون"), color = Ink, fontWeight = FontWeight.Medium)
+                    if (q.isNotBlank()) TextButton({}) { Text(if (Lang.en) "Search in messages" else "ابحث بالرسائل", color = Muted) }
+                    else Text(if (Lang.en) "Start a new one — Naje is ready." else "ابدأ محادثة جديدة، ناجي جاهز.", color = Muted, fontSize = 13.sp, modifier = Modifier.padding(top = 4.dp)) }
                 else -> { val day = 86_400_000L; val now = System.currentTimeMillis(); val today0 = now - (now % day)
-                    fun grp(c: ChatItem) = when { c.id in pinned -> if (Lang.en) "Pinned" else "مثبّتة"; c.at >= today0 -> if (Lang.en) "Today" else "اليوم"; c.at >= today0 - day -> if (Lang.en) "Yesterday" else "أمس"; else -> if (Lang.en) "Earlier" else "سابقاً" }
+                    fun grp(c: ChatItem) = when { c.id in pinned -> (if (Lang.en) "Pinned" else "مثبّتة") + (if (pinned.isNotEmpty()) " · ${pinned.size}" else ""); c.at >= today0 -> if (Lang.en) "Today" else "اليوم"; c.at >= today0 - 7 * day -> if (Lang.en) "This week" else "هذا الأسبوع"; else -> if (Lang.en) "Earlier" else "سابقاً" }
                     val groups = shown.groupBy(::grp)
                     var refreshing by remember { mutableStateOf(false) }; LaunchedEffect(list) { refreshing = false }
                     androidx.compose.material3.pulltorefresh.PullToRefreshBox(refreshing, { refreshing = true; refresh++ }, Modifier.weight(1f)) {
@@ -95,7 +96,7 @@ private data class ChatItem(val id: String, val title: String, val at: Long, val
                             item(key = "h_$g") { Text(g, Modifier.padding(top = 22.dp, bottom = 2.dp, start = 10.dp), color = Muted.copy(alpha = if (androidx.compose.foundation.isSystemInDarkTheme() || MaterialTheme.colorScheme.background.luminance() < .5f) .85f else .6f), fontSize = 11.sp, letterSpacing = .6.sp) }
                             itemsIndexed(items, key = { _, it -> it.id }) { idx, c -> val inA = remember { androidx.compose.animation.core.Animatable(if (preview) 1f else 0f) }
                                 LaunchedEffect(Unit) { kotlinx.coroutines.delay(minOf(idx, 8) * 28L); inA.animateTo(1f, tween(320, easing = FastOutSlowInEasing)) }
-                                Box(Modifier.animateItem().graphicsLayerCompat(inA.value, 1f).offset(y = ((1f - inA.value) * 8).dp)) { SwipeRow(c, c.id in pinned, onAct = { if (!c.id.startsWith("android-")) menu = c }) { if (!preview) { onOpen(c.id, c.type); dismiss() } } } } } } } } }
+                                Box(Modifier.animateItem().graphicsLayerCompat(inA.value, 1f).offset(y = ((1f - inA.value) * 8).dp)) { SwipeRow(c, c.id in pinned, onAct = { if (!c.id.startsWith("android-")) menu = c }, onOpen = { if (!preview) { onOpen(c.id, c.type); dismiss() } }, highlight = q) } } } } } } }
             // §F2: gear + ink «محادثة جديدة» pill. Temp chat stays in the chat header.
             Row(Modifier.fillMaxWidth().padding(vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
                 IconButton({ onSettings(); dismiss() }, Modifier.size(44.dp)) { Icon(Icons.Outlined.Settings, if (Lang.en) "Settings" else "الإعدادات", tint = Muted) }
@@ -109,14 +110,29 @@ private data class ChatItem(val id: String, val title: String, val at: Long, val
 
 
 @OptIn(ExperimentalMaterial3Api::class, androidx.compose.foundation.ExperimentalFoundationApi::class)
-@Composable private fun SwipeRow(c: ChatItem, pinned: Boolean, onAct: () -> Unit, onOpen: () -> Unit) {
-    val st = rememberSwipeToDismissBoxState(confirmValueChange = { if (it != SwipeToDismissBoxValue.Settled) onAct(); false })
+@Composable private fun SwipeRow(c: ChatItem, pinned: Boolean, onAct: () -> Unit, onOpen: () -> Unit, highlight: String = "") {
+    val view = rememberView()
+    var ticked by remember { mutableStateOf(false) }
+    val st = rememberSwipeToDismissBoxState(confirmValueChange = { v ->
+        if (v != SwipeToDismissBoxValue.Settled && !ticked) { Haptic.tick(view); ticked = true }
+        if (v == SwipeToDismissBoxValue.Settled) ticked = false
+        if (v != SwipeToDismissBoxValue.Settled) onAct(); false
+    })
+    val titleAnnotated = remember(c.title, highlight) {
+        if (highlight.isBlank()) androidx.compose.ui.text.AnnotatedString(c.title)
+        else {
+            val b = androidx.compose.ui.text.AnnotatedString.Builder(c.title)
+            val low = c.title.lowercase(); val q = highlight.lowercase(); var i = low.indexOf(q)
+            while (i >= 0) { b.addStyle(androidx.compose.ui.text.SpanStyle(fontWeight = FontWeight.Bold), i, i + q.length); i = low.indexOf(q, i + q.length) }
+            b.toAnnotatedString()
+        }
+    }
     SwipeToDismissBox(st, backgroundContent = {
         Row(Modifier.fillMaxSize().clip(RoundedCornerShape(12.dp)).background(Raised.copy(alpha = .6f)).padding(horizontal = 18.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = if (st.dismissDirection == SwipeToDismissBoxValue.StartToEnd) Arrangement.Start else Arrangement.End) {
             Icon(Icons.Outlined.PushPin, null, Modifier.size(18.dp), tint = Ink); Spacer(Modifier.width(14.dp)); Icon(Icons.Outlined.DriveFileRenameOutline, null, Modifier.size(18.dp), tint = Ink); Spacer(Modifier.width(14.dp)); Icon(Icons.Outlined.DeleteOutline, null, Modifier.size(18.dp), tint = MaterialTheme.colorScheme.error) } }) {
         Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(Group).combinedClickable(onClick = onOpen, onLongClick = onAct).heightIn(min = 48.dp).padding(horizontal = 10.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
             Icon(typeIcon(c.type), null, Modifier.size(17.dp), tint = Muted.copy(alpha = .55f))
-            Text(c.title, Modifier.weight(1f).padding(start = 14.dp, end = 10.dp), color = Ink, fontSize = 15.sp, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+            Text(titleAnnotated, Modifier.weight(1f).padding(start = 14.dp, end = 10.dp), color = Ink, fontSize = 15.sp, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
             if (pinned) Icon(Icons.Outlined.PushPin, null, Modifier.padding(end = 6.dp).size(12.dp), tint = Muted.copy(alpha = .5f))
             if (c.at > 0) Text(fmtTime(c.at), color = Muted.copy(alpha = .55f), fontSize = 11.sp) } }
 }

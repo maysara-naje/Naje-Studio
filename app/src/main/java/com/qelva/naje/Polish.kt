@@ -31,10 +31,11 @@ import androidx.compose.ui.unit.sp
  * system constants, clear not buzzy, stronger only for rarer and more important moments).
  */
 object Haptic {
-    fun confirm(v: View) = v.performHapticFeedback(if (android.os.Build.VERSION.SDK_INT >= 30) HapticFeedbackConstants.CONFIRM else HapticFeedbackConstants.CONTEXT_CLICK)
-    fun reject(v: View) = v.performHapticFeedback(if (android.os.Build.VERSION.SDK_INT >= 30) HapticFeedbackConstants.REJECT else HapticFeedbackConstants.LONG_PRESS)
-    fun tick(v: View) = v.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
-    fun segment(v: View) = v.performHapticFeedback(if (android.os.Build.VERSION.SDK_INT >= 34) HapticFeedbackConstants.SEGMENT_FREQUENT_TICK else HapticFeedbackConstants.CLOCK_TICK)
+    private fun go(v: View, code: Int) { if (Prefs.hapticsOn) v.performHapticFeedback(code) }
+    fun confirm(v: View) = go(v, if (android.os.Build.VERSION.SDK_INT >= 30) HapticFeedbackConstants.CONFIRM else HapticFeedbackConstants.CONTEXT_CLICK)
+    fun reject(v: View) = go(v, if (android.os.Build.VERSION.SDK_INT >= 30) HapticFeedbackConstants.REJECT else HapticFeedbackConstants.LONG_PRESS)
+    fun tick(v: View) = go(v, HapticFeedbackConstants.CLOCK_TICK)
+    fun segment(v: View) = go(v, if (android.os.Build.VERSION.SDK_INT >= 34) HapticFeedbackConstants.SEGMENT_FREQUENT_TICK else HapticFeedbackConstants.CLOCK_TICK)
 }
 
 /** Live connectivity as Compose state (validated internet). */
@@ -108,3 +109,8 @@ fun saveToDownloads(ctx: Context, url: String) { val f = java.io.File(url.remove
             cv.clear(); cv.put(android.provider.MediaStore.Downloads.IS_PENDING, 0); ctx.contentResolver.update(u, cv, null, null) }
         else f.copyTo(java.io.File(ctx.getExternalFilesDir(android.os.Environment.DIRECTORY_DOWNLOADS), f.name), true) }.isSuccess
     android.widget.Toast.makeText(ctx, if (ok) (if (Lang.en) "Saved to Downloads" else "انحفظ في التنزيلات") else (if (Lang.en) "Couldn't save the file" else "ما قدرنا نحفظ الملف"), android.widget.Toast.LENGTH_SHORT).show() }
+
+
+/** DETAILS §19: chat list has scrolled under the top bar. */
+object ChatScroll { var under by mutableStateOf(false) }
+object ChatBusy { var msgCount by mutableIntStateOf(0) }

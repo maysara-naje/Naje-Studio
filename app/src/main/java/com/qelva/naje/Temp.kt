@@ -32,3 +32,28 @@ object TempChat {
     }
 }
 private fun L(ar: String, en: String) = if (Lang.en) en else ar
+
+
+/** DETAILS §238: leaving a temporary chat with messages asks once. */
+object TempLeave {
+    var pending by mutableStateOf<(() -> Unit)?>(null)
+    fun ask(msgCount: Int, go: () -> Unit) {
+        if (!TempChat.on || msgCount <= 3) go() else pending = go
+    }
+}
+
+@Composable fun TempLeaveDialog() {
+    val go = TempLeave.pending ?: return
+    AlertDialog(
+        onDismissRequest = { TempLeave.pending = null },
+        title = { Text(if (Lang.en) "Leave temporary chat?" else "مغادرة المحادثة المؤقتة؟") },
+        text = { Text(if (Lang.en) "This chat will be deleted." else "ستُحذف هذه المحادثة.") },
+        confirmButton = {
+            TextButton({ TempLeave.pending = null; TempChat.on = false; go() }) {
+                Text(if (Lang.en) "Leave" else "غادر", color = MaterialTheme.colorScheme.error)
+            }
+        },
+        dismissButton = {
+            TextButton({ TempLeave.pending = null }) { Text(if (Lang.en) "Stay" else "ابقَ") }
+        })
+}

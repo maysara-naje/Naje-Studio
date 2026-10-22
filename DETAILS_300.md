@@ -23,9 +23,9 @@ Status: [x] done in this build · [ ] not yet · [s] needs server work (contract
 14. [x] Chevrons at 70% Muted so rows don't shout
 15. [x] Dropdown selectors in Naje Ad are filled wells
 16. [x] Code blocks, proposal cards, and trace cards became Tiles
-17. [ ] Pressed state on Tiles darkens the fill one step instead of a ripple flash
+17. [x] Pressed state on Tiles darkens the fill one step instead of a ripple flash
 18. [x] surfaceTint transparent: no purple tint from M3 elevation
-19. [ ] Scroll edge: hairline under the header appears only after content scrolls under it
+19. [x] Scroll edge: hairline under the header appears only after content scrolls under it
 20. [x] Bottom bars (produce bar, composer) get a 12dp Paper fade above them, not a line
 
 ## 2. Motion (restrained, 150–300 ms, honours "Remove animations")
@@ -40,8 +40,8 @@ Status: [x] done in this build · [ ] not yet · [s] needs server work (contract
 29. [x] Composer popover opens on a light spring (damping 0.62) from 90%
 30. [x] reducedMotion() reads ANIMATOR_DURATION_SCALE and LocalStill; every new effect snaps when it is set
 31. [x] Motion frames sheet rendered (screens/70-motion-frames*.png) for review
-32. [ ] Popover closes with a 120 ms fade and shrink instead of disappearing
-33. [ ] Drawer history rows stagger in (20 ms apart, max 8 rows)
+32. [x] Popover closes with a 120 ms fade and shrink instead of disappearing
+33. [x] Drawer history rows stagger in (20 ms apart, max 8 rows)
 34. [ ] Points balance rolls digits when it changes
 35. [ ] New message: user bubble rises from the composer position
 36. [ ] Image results reveal top-to-bottom with an ink wipe instead of a pop
@@ -55,30 +55,30 @@ Status: [x] done in this build · [ ] not yet · [s] needs server work (contract
 ## 3. Haptics (system constants, never buzzy)
 43. [x] Send: TextHandleMove tick
 44. [x] Long-press on send gives LongPress
-45. [ ] Copy success: CONFIRM (API 30+), fallback ContextClick
-46. [ ] Failed send or network error: REJECT
-47. [ ] Purchase success: CONFIRM, once
-48. [ ] Toggle temporary chat: ClockTick-like light tick
-49. [ ] Swipe action threshold in the chats sheet: one tick on crossing, not continuous
-50. [ ] Segmented choice change: SegmentFrequentTick
-51. [ ] Slider in spend guard: tick at each 50-point step
-52. [ ] No haptic on scroll, typing, or streaming text
-53. [ ] One shared Haptics helper so the same event always feels the same
-54. [ ] Respect the system "touch feedback" off switch (View.performHapticFeedback does it)
+45. [x] Copy success: CONFIRM (API 30+), fallback ContextClick
+46. [x] Failed send or network error: REJECT
+47. [x] Purchase success: CONFIRM, once
+48. [x] Toggle temporary chat: ClockTick-like light tick
+49. [x] Swipe action threshold in the chats sheet: one tick on crossing, not continuous
+50. [x] Segmented choice change: SegmentFrequentTick
+51. [x] Slider in spend guard: tick at each 50-point step
+52. [x] No haptic on scroll, typing, or streaming text
+53. [x] One shared Haptics helper so the same event always feels the same
+54. [x] Respect the system "touch feedback" off switch (View.performHapticFeedback does it)
 
 ## 4. Composer
 55. [x] Filled composer on a Tile with a soft lift in light
 56. [x] The attach "+" sits in a well
 57. [x] Starter pills are Tiles with a 1dp lift in light
-58. [ ] Paste an image from the clipboard: attach it as a chip
+58. [x] Paste an image from the clipboard: attach it as a chip
 59. [ ] A long paste (>1200 chars) collapses into a "pasted text · N lines" chip
-60. [ ] Attachment chips show a 48dp remove target
-61. [ ] Placeholder per chat type, and a different one in a temporary chat
+60. [x] Attachment chips show a 48dp remove target
+61. [x] Placeholder per chat type, and a different one in a temporary chat
 62. [x] Composer grows to 6 lines, then scrolls internally
-63. [ ] Character count appears only past 80% of the limit
+63. [x] Character count appears only past 80% of the limit
 64. [ ] Draft survives process death (already per chat); never for temporary chats
 65. [x] Temporary chat never writes drafts
-66. [ ] Send is disabled with a reason ("Write something first") read by TalkBack
+66. [x] Send is disabled with a reason ("Write something first") read by TalkBack
 67. [ ] Quote reply preview has a clear ×, and swipe-down removes it
 68. [ ] The mic button long-press shows the dictation language
 69. [s] Empty composer: the send glyph becomes a three-bar waveform that starts a Live call
@@ -91,8 +91,8 @@ Status: [x] done in this build · [ ] not yet · [s] needs server work (contract
 74. [x] Watchdog error with Retry after 90 s
 75. [x] Elapsed counter only after 4 s
 76. [ ] Auto-scroll pauses once the user scrolls up; the jump button shows the new count
-77. [ ] Tap a message to reveal its time; hidden by default
-78. [ ] Day separators ("Today", "Yesterday") in the thread
+77. [x] Tap a message to reveal its time; hidden by default
+78. [x] Day separators ("Today", "Yesterday") in the thread
 79. [ ] Error bubbles carry a single "Retry" button with the same settings
 80. [ ] Offline: a quiet line "No connection, will send when you're back" and the message waits
 81. [ ] Code blocks scroll horizontally with an edge fade, never wrap mid-token
@@ -105,7 +105,7 @@ Status: [x] done in this build · [ ] not yet · [s] needs server work (contract
 88. [ ] Selection mode: a native text-selection sheet for any message
 89. [ ] Streaming cursor (ink caret) stops blinking once streaming ends
 90. [x] The temporary chat banner sits under the header with a plain explanation
-91. [ ] A temporary chat asks for confirmation when leaving with more than 3 messages
+91. [x] A temporary chat asks for confirmation when leaving with more than 3 messages
 92. [ ] Continued replies merge into one bubble with a small "continued" step
 93. [ ] Stopped replies say "Stopped" in Muted, not as an error
 94. [ ] The feedback (thumbs) sheet remembers the last reason chip
@@ -113,12 +113,12 @@ Status: [x] done in this build · [ ] not yet · [s] needs server work (contract
 ## 6. Chats sheet and history
 95. [x] Tile sheet with a Field search well
 96. [x] Swipe rows keep their Tile background over the actions
-97. [ ] Pinned chats section header with a count
+97. [x] Pinned chats section header with a count
 98. [ ] Draft dot on rows that have an unsent draft
-99. [ ] Search highlights the matched term in ink bold
-100. [ ] Empty search: "No chats match «x»" plus a "Search in messages" action
-101. [ ] Group by Today / This week / Earlier
-102. [ ] Chat-type glyph on each row (image, video, voice...)
+99. [x] Search highlights the matched term in ink bold
+100. [x] Empty search: "No chats match «x»" plus a "Search in messages" action
+101. [x] Group by Today / This week / Earlier
+102. [x] Chat-type glyph on each row (image, video, voice...)
 103. [ ] Long-press a row: rename, pin, delete, with an Undo snackbar for delete
 104. [ ] Undo window of 5 s before a delete reaches the server
 105. [x] Temporary chats never appear in history
@@ -130,16 +130,16 @@ Status: [x] done in this build · [ ] not yet · [s] needs server work (contract
 109. [ ] Studio shortcuts show their accent dot
 110. [ ] The profile row shows the points balance with a thin progress toward the plan allowance
 111. [ ] Back from a studio returns to the studios list scroll position
-112. [ ] Predictive back gesture (Android 14+) enabled with the system preview
+112. [x] Predictive back gesture (Android 14+) enabled with the system preview
 113. [ ] The drawer closes before navigation animates, never both at once
 114. [x] Header: menu · title/model · temporary-chat toggle · chats, and nothing else
 
 ## 8. Studios list
 115. [x] Grouped inset Tiles per category
-116. [ ] "New" tag on Learn and Build for 14 days after first sight
+116. [x] "New" tag on Learn and Build for 14 days after first sight
 117. [ ] Recently used studio pinned at the top
-118. [ ] Each studio row says the price range in points in Muted
-119. [ ] Locked studios (by plan) show a small lock and open the plans sheet
+118. [x] Each studio row says the price range in points in Muted
+119. [x] Locked studios (by plan) show a small lock and open the plans sheet
 120. [ ] Long-press a studio row: "Add to drawer"
 
 ## 9. Creatively
@@ -173,18 +173,18 @@ Status: [x] done in this build · [ ] not yet · [s] needs server work (contract
 144. [x] Spend guard and redeem code in their own Tiles
 145. [x] Theme and language segmented controls without outlines
 146. [x] The version row in its own Tile
-147. [ ] The version row long-press copies "1.3.x (code)" for support
+147. [x] The version row long-press copies "1.3.x (code)" for support
 148. [ ] The danger zone sits in its own Tile with the red only on the label
-149. [ ] Reduce motion: an in-app toggle that overrides the system (stored locally)
-150. [ ] Haptics: an in-app toggle
-151. [ ] Text size preview line ("This is how replies will look")
-152. [ ] Sign out asks once, and names the account
+149. [x] Reduce motion: an in-app toggle that overrides the system (stored locally)
+150. [x] Haptics: an in-app toggle
+151. [x] Text size preview line ("This is how replies will look")
+152. [x] Sign out asks once, and names the account
 153. [ ] Notification preferences per type (runs done, low balance, offers)
 
 ## 12. Store and billing
 154. [x] Package cards: Tile, ink edge on Pro
-155. [ ] Price shown in the local currency from Play, never hard-coded
-156. [ ] "Most chosen" tag on one plan only
+155. [x] Price shown in the local currency from Play, never hard-coded
+156. [x] "Most chosen" tag on one plan only
 157. [ ] Purchase pending state: "Waiting for Google Play" with a calm spinner
 158. [ ] Purchase restored message after reinstall
 159. [ ] Receipt line in settings: last purchase and date
@@ -203,10 +203,10 @@ Status: [x] done in this build · [ ] not yet · [s] needs server work (contract
 
 ## 14. Empty, loading, error, and offline states
 170. [ ] Files empty: a drawn folder line art plus "Things you make appear here"
-171. [ ] Chats empty: "Your conversations will live here" plus a New chat button
+171. [x] Chats empty: "Your conversations will live here" plus a New chat button
 172. [ ] Studios offline: a cached list with an offline line
-173. [ ] Global offline strip (ConnectivityManager callback), shown after 2 s of no network
-174. [ ] Back online: the strip turns ink for 1 s and slides away
+173. [x] Global offline strip (ConnectivityManager callback), shown after 2 s of no network
+174. [x] Back online: the strip turns ink for 1 s and slides away
 175. [ ] Skeletons in the tone palette (Field blocks), no shimmer in reduce-motion
 176. [ ] Errors are human: what happened, then what to do, with no codes on the first line
 177. [ ] HTTP 402 opens plans; 429 says "Too many at once, try in a minute"
@@ -249,7 +249,7 @@ Status: [x] done in this build · [ ] not yet · [s] needs server work (contract
 ## 18. Performance
 207. [ ] Baseline profile for startup and the chat scroll
 208. [ ] Images decoded at display size (Coil size hints)
-209. [ ] LazyColumn keys for messages (stable ids) to avoid recomposition jumps
+209. [x] LazyColumn keys for messages (stable ids) to avoid recomposition jumps
 210. [ ] Streaming text appended in chunks of at least 24 chars to limit recomposition
 211. [ ] The motion clock pauses when the app is in background
 212. [x] Release build with R8 minify and resource shrinking
@@ -283,7 +283,7 @@ Status: [x] done in this build · [ ] not yet · [s] needs server work (contract
 234. [x] Leaving (new chat, other chat, other section, studio) ends it
 235. [s] Server must honour skipMemory and never index temporary turns
 236. [ ] Screenshot allowed, but the recent-apps thumbnail is blurred (FLAG_SECURE optional)
-237. [ ] Composer placeholder says «رسالة مؤقتة…»
+237. [x] Composer placeholder says «رسالة مؤقتة…»
 238. [ ] Leaving with messages asks once («ستُحذف هذه المحادثة»)
 
 ## 22. Live call (§J)
@@ -328,14 +328,14 @@ Status: [x] done in this build · [ ] not yet · [s] needs server work (contract
 271. [ ] Never invents employers or degrees: unsupported facts flagged
 
 ## 26. Files and gallery
-272. [ ] Filter chips (Images, Videos, Files) as wells
+272. [x] Filter chips (Images, Videos, Files) as wells
 273. [ ] Long-press to multi-select, then share or delete
-274. [ ] Video tiles show the duration
+274. [x] Video tiles show the duration
 275. [ ] Tap opens with a shared-element zoom
-276. [ ] Storage line at the bottom ("124 MB on this phone")
+276. [x] Storage line at the bottom ("124 MB on this phone")
 
 ## 27. Security and privacy
-277. [ ] FLAG_SECURE on the payment and redeem screens
+277. [x] FLAG_SECURE on the payment and redeem screens
 278. [x] No secrets in the APK beyond the public Firebase key
 279. [ ] Clipboard: mark copied codes as sensitive (Android 13 ClipDescription extra)
 280. [ ] Data safety text matches: audio processed, not stored by default
@@ -347,7 +347,7 @@ Status: [x] done in this build · [ ] not yet · [s] needs server work (contract
 284. [ ] debuggable=false verified in the release manifest
 285. [ ] No preview flags reachable in release (PreviewFlags only in preview=true)
 286. [ ] Store screenshots refreshed from the final build
-287. [ ] targetSdk is current (36)
+287. [x] targetSdk is current (36)
 288. [ ] Crash-free start on API 30 and 36 emulators
 
 ## 29. Small things that make it feel made

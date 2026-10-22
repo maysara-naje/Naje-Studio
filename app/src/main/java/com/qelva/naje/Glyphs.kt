@@ -101,8 +101,8 @@ fun DrawScope.checkFrame(p: Float, color: Color, weight: Float = 2f) {
 @Composable fun CopyAction(d: String, onCopy: () -> Unit) {
     var done by remember { mutableStateOf(false) }
     LaunchedEffect(done) { if (done) { kotlinx.coroutines.delay(1400); done = false } }
-    val p = motion(if (done) 1f else 0f, 200, "copy")
-    IconButton({ onCopy(); done = true }, Modifier.size(40.dp).pressScale(.9f)) {
+    val p = motion(if (done) 1f else 0f, 200, "copy"); val view = androidx.compose.ui.platform.LocalView.current
+    IconButton({ onCopy(); done = true; Haptic.confirm(view) }, Modifier.size(48.dp).pressScale(.9f)) {
         Box(contentAlignment = Alignment.Center) {
             Icon(Icons.Outlined.ContentCopy, d, Modifier.size(18.dp).graphicsLayer { alpha = 1f - p; scaleX = 1f - .3f * p; scaleY = scaleX }, tint = Muted)
             if (p > 0f) DrawnCheck(done, Ink, 20.dp)

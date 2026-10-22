@@ -72,7 +72,7 @@ class GenSettings {
 /** Main chat = web /chat/:id: typed chats (text/image/video/voice/ui) through /api/generate. */
 @Composable
 fun WebChatScreen(preview: Boolean, type: String, draft: String = "", sample: List<Msg> = emptyList(), chatIdIn: String? = null, onType: (String) -> Unit, onNewChat: (String, String) -> Unit = { _, _ -> }, openSettingsInitially: Boolean = false, st: GenSettings = remember { GenSettings() }) {
-    val ctx = LocalContext.current; val haptic = LocalHapticFeedback.current
+    val ctx = LocalContext.current; val haptic = LocalHapticFeedback.current; val view = androidx.compose.ui.platform.LocalView.current
     var remoteId by remember { mutableStateOf(chatIdIn) }
     val temp = remember { TempChat.on && chatIdIn == null }
     val msgs = remember { mutableStateListOf<Msg>().apply { addAll(sample) } }
@@ -93,7 +93,12 @@ fun WebChatScreen(preview: Boolean, type: String, draft: String = "", sample: Li
     if (preview && PreviewFlags.screen == "steer") LaunchedEffect(Unit) { kotlinx.coroutines.delay(50); list.scrollToItem(maxOf(0, list.layoutInfo.totalItemsCount - 1)); list.scrollBy(4000f) }
     if (preview && PreviewFlags.screen in listOf("reply", "react", "steer")) LaunchedEffect(Unit) { sample.firstOrNull { it.role == "user" }?.let { Reactions.map[it.id] = "❤️" }; sample.lastOrNull { it.role == "assistant" }?.let { Reactions.map[it.id] = "👍" } }
     LaunchedEffect(hl) { if (hl != null) { kotlinx.coroutines.delay(1400); hl = null } }
-    LaunchedEffect(msgs.size, msgs.lastOrNull()?.text?.length) { if (msgs.isNotEmpty()) list.animateScrollToItem(msgs.size - 1) }
+    // Follow the stream only while the reader is at the bottom; a new message from the user always brings the view down.
+    var lastCount by remember { mutableIntStateOf(0) }
+    LaunchedEffect(msgs.size, msgs.lastOrNull()?.text?.length) { if (msgs.isEmpty()) return@LaunchedEffect
+        val li = list.layoutInfo; val nearEnd = (li.visibleItemsInfo.lastOrNull()?.index ?: 0) >= li.totalItemsCount - 2
+        val grew = msgs.size != lastCount; lastCount = msgs.size
+        if (nearEnd || (grew && msgs.last().role == "user") || li.totalItemsCount == 0) list.animateScrollToItem(msgs.size - 1) }
     LaunchedEffect(chatIdIn) { val id = chatIdIn ?: return@LaunchedEffect; if (preview) return@LaunchedEffect
         runCatching { Backend.remoteMessages(id) }.onSuccess { r -> msgs.addAll(r.map { m -> Msg(if (m.optString("role") == "user") "user" else "assistant", m.optString("content"), media = findMedia(m)) }) }
             .onFailure { msgs.add(Msg("assistant", tr(R.string.s_0a51d9d6, it.message), "error")) }; loading = false }
@@ -247,7 +252,7 @@ fun WebChatScreen(preview: Boolean, type: String, draft: String = "", sample: Li
                         upd { it.copy(text = done.optString("message").ifBlank { tr(R.string.s_9d6429f7) }, media = (listOfNotNull(done.optString("permanentMediaUrl").takeIf { u -> u.startsWith("http") }) + findMedia(done)).distinct()) } }
                     else upd { it.copy(text = j.optString("message").ifBlank { j.optString("chatReply").ifBlank { outputText(j).ifBlank { tr(R.string.s_dbe22575) } } }, media = findMedia(j)) }
                 }
-            }.onFailure { e -> if (e is Done) Unit else if (e is kotlinx.coroutines.CancellationException) { if (cur.text.isBlank() && cur.media.isEmpty()) upd { it.copy(text = if (e is StallCancel) tr(R.string.ct_stalled) else tr(R.string.ct_stopped), kind = if (e is StallCancel) "error" else "note") } } else if ((e as? ApiError)?.code == 402 || e.message?.contains("feature_locked") == true) { paywall = true; msgs.remove(cur) } else upd { it.copy(text = e.message ?: tr(R.string.s_ab6d4a0b), kind = "error") } }
+            }.onFailure { e -> if (e is Done) Unit else if (e is kotlinx.coroutines.CancellationException) { if (cur.text.isBlank() && cur.media.isEmpty()) upd { it.copy(text = if (e is StallCancel) tr(R.string.ct_stalled) else tr(R.string.ct_stopped), kind = if (e is StallCancel) "error" else "note") } } else if ((e as? ApiError)?.code == 402 || e.message?.contains("feature_locked") == true) { paywall = true; msgs.remove(cur) } else { Haptic.reject(view); upd { it.copy(text = e.message ?: tr(R.string.s_ab6d4a0b), kind = "error") } } }
             activity = null; busy = false
             if (et == "ui" && cur.kind != "error" && cur.text.isNotBlank()) id?.let { rid -> runCatching { val n = Backend.fsQuery("edit_history", mapOf("docId" to rid, "ownerId" to (Backend.uid ?: ""))).size + 1
                 Backend.fsCreate("edit_history", JSONObject().put("docId", rid).put("ownerId", Backend.uid).put("version", n).put("changeSummary", t.take(100)).put("content", cur.text).put("timestamp", System.currentTimeMillis())) } }
@@ -371,7 +376,7 @@ fun WebComposer(input: String, onInput: (String) -> Unit, busy: Boolean, onStop:
                 files.forEachIndexed { i, f -> InputChip(true, { onRemove(i) }, { Text(f.take(24), fontSize = 13.sp) }, leadingIcon = { Icon(Icons.Outlined.AttachFile, null, Modifier.size(16.dp)) },
                     trailingIcon = { Icon(Icons.Outlined.Close, tr(R.string.s_eed790a8), Modifier.size(16.dp)) }) } }
             cost?.let { Text(it, Modifier.padding(start = 14.dp, top = 6.dp), color = Muted, fontSize = 11.sp) }
-            TextField(input, onInput, Modifier.fillMaxWidth().heightIn(min = 48.dp), placeholder = { Text(when (type) { "image" -> tr(R.string.s_bc7cb5f4); "video" -> tr(R.string.s_741405ec); "voice" -> tr(R.string.s_5147eef0); "ui" -> tr(R.string.s_a37302d1); else -> tr(R.string.s_42a8d727) }, color = Muted) },
+            TextField(input, onInput, Modifier.fillMaxWidth().heightIn(min = 48.dp), placeholder = { Text(when (type) { "image" -> tr(R.string.s_bc7cb5f4); "video" -> tr(R.string.s_741405ec); "voice" -> tr(R.string.s_5147eef0); "ui" -> tr(R.string.s_a37302d1); else -> tr(R.string.s_42a8d727) }.let { if (TempChat.on) (if (Lang.en) "Temporary message…" else "رسالة مؤقتة…") else it }, color = Muted) },
                 maxLines = 6, textStyle = MaterialTheme.typography.bodyLarge.copy(textDirection = androidx.compose.ui.text.style.TextDirection.Content), colors = TextFieldDefaults.colors(focusedContainerColor = androidx.compose.ui.graphics.Color.Transparent, unfocusedContainerColor = androidx.compose.ui.graphics.Color.Transparent, focusedIndicatorColor = androidx.compose.ui.graphics.Color.Transparent, unfocusedIndicatorColor = androidx.compose.ui.graphics.Color.Transparent))
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 Box(Modifier.size(40.dp).pressScale(.92f).clip(RoundedCornerShape(12.dp)).background(Field).clickable(onClick = onAttach), contentAlignment = Alignment.Center) { Icon(Icons.Outlined.Add, tr(R.string.s_02e23e7e), tint = Ink, modifier = Modifier.size(20.dp)) }

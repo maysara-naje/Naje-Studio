@@ -417,7 +417,7 @@ fun MessageView(m: Msg, busy: Boolean, onQuick: (String) -> Unit, onApprove: () 
     }
 }
 @Composable fun ActionIcon(i: androidx.compose.ui.graphics.vector.ImageVector, d: String, onClick: () -> Unit) =
-    IconButton(onClick, Modifier.size(40.dp)) { Icon(i, d, Modifier.size(18.dp), tint = Muted) }
+    IconButton(onClick, Modifier.size(48.dp)) { Icon(i, d, Modifier.size(18.dp), tint = Muted) }
 
 @Composable
 fun ProposalCard(p: JSONObject, busy: Boolean, onApprove: () -> Unit) {

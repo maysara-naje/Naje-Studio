@@ -1,9 +1,14 @@
 <resources>
   <style name="Naje.Splash" parent="Theme.SplashScreen">
-    <item name="windowSplashScreenBackground">#000000</item>
+    <item name="windowSplashScreenBackground">#0E0E10</item>
     <item name="windowSplashScreenAnimatedIcon">@drawable/ic_splash</item>
         <item name="android:windowActionBar">false</item>
     <item name="android:windowNoTitle">true</item>
-    <item name="postSplashScreenTheme">@android:style/Theme.Material.NoActionBar</item>
+    <item name="postSplashScreenTheme">@style/Naje.App</item>
+  </style>
+  <!-- Paper tone behind the first Compose frame: no white or black flash on cold start. -->
+  <style name="Naje.App" parent="@android:style/Theme.Material.NoActionBar">
+    <item name="android:windowBackground">@color/naje_paper</item>
+    <item name="android:statusBarColor">@android:color/transparent</item>
   </style>
 </resources>

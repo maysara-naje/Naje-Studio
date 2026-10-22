@@ -154,6 +154,7 @@ fun App(preview: Boolean, a: StartArgs, theme: String, setTheme: (String) -> Uni
     var chatKey by remember { mutableIntStateOf(0) }
     val drawer = rememberDrawerState(if (a.screen == "history" || a.screen == "chatactions") DrawerValue.Open else DrawerValue.Closed); val scope = rememberCoroutineScope()
     BackHandler(studio != null) { studio = null }
+    LaunchedEffect(OpenStudio.id) { OpenStudio.id?.let { id -> STUDIOS.firstOrNull { it.id == id }?.let { studio = it }; OpenStudio.id = null } }
     val st = remember(chatKey) { GenSettings() }; var showModels by remember { mutableStateOf(false) }
     fun go(t: Tab) { tab = t; studio = null; scope.launch { drawer.close() } }
     var carry by remember { mutableStateOf(a.draft) }

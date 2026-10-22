@@ -150,15 +150,14 @@ class LiveSession(private val ctx: Context, private val scope: CoroutineScope) {
 }
 
 /** Empty composer → call button: a three-bar waveform glyph whose bars idle-sway. */
+/** §B2 empty-composer state: an ink «كلّمني» pill with a still waveform glyph. Opens the live call. */
 @Composable fun LiveCallButton(size: Dp = 40.dp) {
-    val calm = reducedMotion(); val t = rememberInfiniteTransition(label = "wave")
-    val ph by t.animateFloat(0f, 6.283f, infiniteRepeatable(tween(1800, easing = LinearEasing)), label = "ph")
-    Box(Modifier.size(size).pressScale(.9f).clip(CircleShape).background(Ink).clickable { LiveCall.open = true }
-        .semantics { contentDescription = L("مكالمة مباشرة مع ناجي", "Live call with NAJE") }, contentAlignment = Alignment.Center) {
+    Row(Modifier.height(size).pressScale(.97f).clip(CircleShape).background(Ink).clickable { LiveCall.open = true }.padding(horizontal = 14.dp)
+        .semantics { contentDescription = L("مكالمة مباشرة مع ناجي", "Live call with NAJE") }, verticalAlignment = Alignment.CenterVertically) {
         val c = Paper
-        Canvas(Modifier.size(18.dp)) { val w = size.toPx() * 0 + this.size.width; val h = this.size.height
-            listOf(.45f, .9f, .6f).forEachIndexed { i, base -> val k = if (calm) base else base * (.75f + .25f * sin(ph + i * 1.7f))
-                val x = w * (.2f + .3f * i); drawLine(c, Offset(x, h / 2 - h * k / 2), Offset(x, h / 2 + h * k / 2), 2.2.dp.toPx(), StrokeCap.Round) } }
+        Canvas(Modifier.size(16.dp)) { val w = this.size.width; val h = this.size.height
+            listOf(.45f, .9f, .6f).forEachIndexed { i, k -> val x = w * (.2f + .3f * i); drawLine(c, Offset(x, h / 2 - h * k / 2), Offset(x, h / 2 + h * k / 2), 2.dp.toPx(), StrokeCap.Round) } }
+        Spacer(Modifier.width(6.dp)); Text(L("كلّمني", "Talk"), color = c, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
     }
 }
 

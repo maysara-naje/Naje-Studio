@@ -286,7 +286,7 @@ fun WebChatScreen(preview: Boolean, type: String, draft: String = "", sample: Li
             IconButton({ editSrc = null; mask = null }) { Icon(Icons.Outlined.Close, tr(R.string.s_c5f60175), Modifier.size(18.dp), tint = Muted) } }
         when {
             loading -> Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) { CircularProgressIndicator(Modifier.size(28.dp), strokeWidth = 2.5.dp) }
-            msgs.isEmpty() -> WebEmpty(type, Modifier.weight(1f), onType, tmpl, { tmpl = it; haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove) }) { input = it }
+            msgs.isEmpty() -> WebEmpty(type, Modifier.weight(1f), onType, tmpl, { tmpl = it; haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove) }, st.modelLabel(type)) { input = it }
             else -> Box(Modifier.weight(1f).fillMaxWidth()) { LazyColumn(Modifier.fillMaxSize(), state = list, contentPadding = PaddingValues(horizontal = 20.dp, vertical = 24.dp), verticalArrangement = Arrangement.spacedBy(24.dp)) {
                 items(msgs, key = { it.id }) { m -> val last = m.role == "assistant" && m.id == msgs.lastOrNull()?.id
                     AppearIn(m.id) { MessageShell(m, hl == m.id, onReply = { quote = it }, onQuoteTap = { qid -> val i = msgs.indexOfFirst { it.id == qid }; if (i >= 0) { hl = qid; scope.launch { list.animateScrollToItem(i) } } },
@@ -306,8 +306,14 @@ fun WebChatScreen(preview: Boolean, type: String, draft: String = "", sample: Li
         }
         spendAsk?.let { (r, short) -> SpendConfirm(r, short, { spendAsk = null; spendOk = true; send(input) }, { spendAsk = null; PayGate.show = true }) { spendAsk = null } }
         QuoteBar(quote) { quote = null }
-        WebComposer(input, { input = it }, busy, { job?.cancel(); busy = false; activity = null; haptic.performHapticFeedback(HapticFeedbackType.LongPress) }, type, files.map { it.optString("name") }, onAttach = { attachMenu = true }, onMic = { listen() }, style = if ((type == "image" || type == "video") && (tmpl != null || msgs.isNotEmpty())) (tmpl?.name ?: tr(R.string.s_e676bb79)) else null, onStyle = { showTmpl = true }, onRemove = { files.removeAt(it) }, onSettings = { showSettings = true }, grounding = st.grounding,
-            controls = st.summary(type), onModel = { showModels = true }, chips = genChips(type, st), onChip = { pop = if (pop == it) null else it; haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove) }, activeChip = pop, overlay = pop?.let { k -> { GenPopover(k, type, st) { pop = null } } },
+        val composerActions: List<Triple<String, androidx.compose.ui.graphics.vector.ImageVector, () -> Unit>> = if (msgs.isEmpty() && input.isBlank() && !busy && (type == "text" || type == "general")) listOf(
+                Triple(L("اعمل صورة", "Make an image"), Icons.Outlined.Image, { onType("image") }),
+                Triple(L("حلّل ملف", "Analyse a file"), Icons.Outlined.AttachFile, { attachMenu = true }),
+                Triple(L("ابني موقع/تطبيق", "Build a site/app"), Icons.Outlined.Web, { OpenStudio.id = "agent" }),
+                Triple(L("تعلّم مع ناجي", "Learn with NAJE"), Icons.Outlined.School, { input = L("علّمني عن ", "Teach me about ") }),
+                Triple(L("سيرة ذاتية", "CV"), Icons.Outlined.Badge, { OpenStudio.id = "cv" })) else emptyList()
+        WebComposer(input, { input = it }, busy, onStop = { job?.cancel(); busy = false; activity = null; haptic.performHapticFeedback(HapticFeedbackType.LongPress) }, type, files.map { it.optString("name") }, onAttach = { attachMenu = true }, onMic = { listen() }, style = if ((type == "image" || type == "video") && (tmpl != null || msgs.isNotEmpty())) (tmpl?.name ?: tr(R.string.s_e676bb79)) else null, onStyle = { showTmpl = true }, onRemove = { files.removeAt(it) }, onSettings = { showSettings = true }, grounding = st.grounding,
+            actions = composerActions, controls = st.summary(type), onModel = { showModels = true }, chips = genChips(type, st), onChip = { pop = if (pop == it) null else it; haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove) }, activeChip = pop, overlay = pop?.let { k -> { GenPopover(k, type, st) { pop = null } } },
             cost = when (type) { "image" -> GenPricing.image(st, files.size); "video" -> GenPricing.video(st, files.size); else -> null }?.let { c -> GenPricing.fmt(c) + (if (balance != null && balance!! < c) (if (Lang.en) " · not enough balance" else " · رصيدك ما بيكفي") else SpendGuard.hint()?.let { " · $it" } ?: "") },
             onGrounding = { st.grounding = !st.grounding; haptic.performHapticFeedback(HapticFeedbackType.LongPress) }) { send(input) }
     } }
@@ -326,8 +332,8 @@ fun WebChatScreen(preview: Boolean, type: String, draft: String = "", sample: Li
 }
 
 @Composable
-fun WebEmpty(type: String, modifier: Modifier, onType: (String) -> Unit, tmpl: Tmpl? = null, onTmpl: (Tmpl?) -> Unit = {}, pick: (String) -> Unit) =
-    if (type == "text" || type == "general") PromptStarters(modifier, pick) else
+fun WebEmpty(type: String, modifier: Modifier, onType: (String) -> Unit, tmpl: Tmpl? = null, onTmpl: (Tmpl?) -> Unit = {}, modelName: String = "", pick: (String) -> Unit) =
+    if (type == "text" || type == "general") EmptyHeadline(modifier, modelName) else
     Column(modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 24.dp, vertical = 32.dp)) {
         Text(tr(R.string.s_a1c067e9), style = MaterialTheme.typography.headlineSmall, color = Ink)
         InkAccent(Modifier.padding(top = 6.dp).size(64.dp, 10.dp))
@@ -368,10 +374,15 @@ fun WebEmpty(type: String, modifier: Modifier, onType: (String) -> Unit, tmpl: T
 fun typeIcon(t: String) = when (t) { "image" -> Icons.Outlined.Image; "video" -> Icons.Outlined.Movie; "voice" -> Icons.Outlined.GraphicEq; "ui" -> Icons.Outlined.Web; "document" -> Icons.Outlined.Description; else -> Icons.Outlined.Notes }
 
 @Composable
-fun WebComposer(input: String, onInput: (String) -> Unit, busy: Boolean, onStop: (() -> Unit)? = null, type: String, files: List<String>, onAttach: () -> Unit, onMic: (() -> Unit)? = null, style: String? = null, onStyle: () -> Unit = {}, onRemove: (Int) -> Unit, onSettings: () -> Unit, grounding: Boolean, controls: List<Pair<String, Boolean>> = emptyList(), onModel: () -> Unit = {}, chips: List<Pair<String, String>> = emptyList(), onChip: (String) -> Unit = {}, cost: String? = null, activeChip: String? = null, overlay: (@Composable () -> Unit)? = null, onGrounding: () -> Unit, onSend: () -> Unit) =
+fun WebComposer(input: String, onInput: (String) -> Unit, busy: Boolean, onStop: (() -> Unit)? = null, type: String, files: List<String>, onAttach: () -> Unit, onMic: (() -> Unit)? = null, style: String? = null, onStyle: () -> Unit = {}, onRemove: (Int) -> Unit, onSettings: () -> Unit, grounding: Boolean, controls: List<Pair<String, Boolean>> = emptyList(), onModel: () -> Unit = {}, chips: List<Pair<String, String>> = emptyList(), onChip: (String) -> Unit = {}, cost: String? = null, activeChip: String? = null, overlay: (@Composable () -> Unit)? = null, actions: List<Triple<String, androidx.compose.ui.graphics.vector.ImageVector, () -> Unit>> = emptyList(), onGrounding: () -> Unit, onSend: () -> Unit) =
     Box(Modifier.fillMaxWidth().padding(start = 12.dp, end = 12.dp, bottom = 8.dp, top = 4.dp)) {
     overlay?.invoke()
-    Surface(color = Tile.copy(alpha = .97f), shadowElevation = if (IsDark) 0.dp else 3.dp, shape = RoundedCornerShape(24.dp), border = BorderStroke(0.75.dp, Line.copy(alpha = if (IsDark) .9f else .6f))) {
+    Column {
+    if (actions.isNotEmpty()) Row(Modifier.fillMaxWidth().padding(bottom = 8.dp).horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        actions.forEach { (label, icon, go) -> Row(Modifier.pressScale(.97f).clip(RoundedCornerShape(18.dp)).background(Group).clickable(onClick = go).heightIn(min = 40.dp).padding(horizontal = 14.dp), verticalAlignment = Alignment.CenterVertically) {
+            Icon(icon, null, Modifier.size(16.dp), tint = Muted); Spacer(Modifier.width(6.dp)); Text(label, color = Ink, fontSize = 13.sp, maxLines = 1) } } }
+    // §B1: one raised card, 26dp, hairline in light mode only, no shadow.
+    Surface(color = Raised, shadowElevation = 0.dp, shape = RoundedCornerShape(26.dp), border = if (IsDark) null else BorderStroke(1.dp, Line)) {
         Column(Modifier.padding(start = 8.dp, end = 8.dp, top = 6.dp, bottom = 6.dp).animateContentSize()) {
             if (files.isNotEmpty()) Row(Modifier.padding(horizontal = 8.dp, vertical = 4.dp).horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 files.forEachIndexed { i, f -> InputChip(true, { onRemove(i) }, { Text(f.take(24), fontSize = 13.sp) }, leadingIcon = { Icon(Icons.Outlined.AttachFile, null, Modifier.size(16.dp)) },
@@ -399,12 +410,12 @@ fun WebComposer(input: String, onInput: (String) -> Unit, busy: Boolean, onStop:
                 if (onMic != null && input.isBlank() && type != "image" && type != "video") IconButton(onMic) { Icon(Icons.Outlined.Mic, tr(R.string.s_898844b8), tint = Muted) }
                 val can = input.isNotBlank() || (busy && onStop != null)
                 val hap = androidx.compose.ui.platform.LocalHapticFeedback.current
-                if (input.isBlank() && !busy && Caps.live && (type == "text" || type == "general")) LiveCallButton() else FilledIconButton({ hap.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.LongPress); if (input.isNotBlank()) onSend() else if (busy) onStop?.invoke() }, Modifier.size(40.dp).pressScale(.9f), enabled = can, colors = IconButtonDefaults.filledIconButtonColors(containerColor = Ink, contentColor = Bar, disabledContainerColor = Raised, disabledContentColor = Muted)) {
+                Box(Modifier.animateContentSize(androidx.compose.animation.core.tween(180))) { if (input.isBlank() && !busy && Caps.live && (type == "text" || type == "general")) LiveCallButton() else FilledIconButton({ hap.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.LongPress); if (input.isNotBlank()) onSend() else if (busy) onStop?.invoke() }, Modifier.size(40.dp).pressScale(.9f), enabled = can, colors = IconButtonDefaults.filledIconButtonColors(containerColor = Ink, contentColor = Bar, disabledContainerColor = Raised, disabledContentColor = Muted)) {
                     if (busy && onStop == null && input.isBlank()) CircularProgressIndicator(Modifier.size(16.dp), strokeWidth = 2.dp, color = Muted)
-                    else { val stopNow = busy && input.isBlank(); Box(Modifier.semantics { contentDescription = if (stopNow) tr(R.string.s_40ae792b) else tr(R.string.s_6dbd36c3) }) { SendStopGlyph(stopNow, LocalContentColor.current) } } }
+                    else { val stopNow = busy && input.isBlank(); Box(Modifier.semantics { contentDescription = if (stopNow) tr(R.string.s_40ae792b) else tr(R.string.s_6dbd36c3) }) { SendStopGlyph(stopNow, LocalContentColor.current) } } } }
             }
         }
-    } }
+    } } }
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable fun PaywallSheet(dismiss: () -> Unit) = ModalBottomSheet(dismiss, containerColor = Bar) {
@@ -620,3 +631,19 @@ private val STARTER_LABEL_EN = listOf("Summarize for me...", "Create slides expl
 
 /** Cancellation raised by the chat watchdog when a reply makes no progress for 90s. */
 class StallCancel(msg: String) : kotlinx.coroutines.CancellationException(msg)
+
+
+/** §C1: one personality mark per surface — a bold headline and the model name in quiet grey. No watermark, no gradient. */
+@Composable fun EmptyHeadline(modifier: Modifier, model: String) {
+    Column(modifier.fillMaxWidth().padding(horizontal = 28.dp), verticalArrangement = Arrangement.Center, horizontalAlignment = Alignment.CenterHorizontally) {
+        NajeMarkReveal(Modifier.size(44.dp))
+        Spacer(Modifier.height(18.dp))
+        Text(if (Lang.en) "What are we working on today?" else "شو بدك نشتغل اليوم؟", color = Ink, fontSize = 28.sp, lineHeight = 38.sp,
+            fontWeight = androidx.compose.ui.text.font.FontWeight.Bold, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+        if (model.isNotBlank()) Text(model, color = Muted, fontSize = 13.sp, modifier = Modifier.padding(top = 6.dp))
+    }
+}
+
+/** Request to open a studio from inside a chat (composer action chips). MainActivity consumes it. */
+object OpenStudio { var id by mutableStateOf<String?>(null) }
+private fun L(ar: String, en: String) = if (Lang.en) en else ar

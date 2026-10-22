@@ -17,6 +17,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.composed
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
@@ -191,3 +193,17 @@ private fun androidx.compose.ui.graphics.drawscope.DrawScope.robot(dx: Float, dy
     }
 }
 private fun Modifier.drawBehindColor(c: Color) = this.then(Modifier.background(c))
+
+private object MarkOnce { var shown = false }
+/** §C2: the NAJE mark draws itself in once per launch — a 900ms ease-out reveal sweeping in reading order. Still under reduced motion and in previews. */
+@Composable fun NajeMarkReveal(modifier: Modifier = Modifier) {
+    val still = reducedMotion() || MarkOnce.shown || androidx.compose.ui.platform.LocalInspectionMode.current || PreviewFlags.screen != null
+    val p = remember { Animatable(if (still) 1f else 0f) }
+    LaunchedEffect(Unit) { MarkOnce.shown = true; if (p.value < 1f) p.animateTo(1f, tween(900, easing = FastOutSlowInEasing)) }
+    val rtl = androidx.compose.ui.platform.LocalLayoutDirection.current == androidx.compose.ui.unit.LayoutDirection.Rtl
+    androidx.compose.material3.Icon(androidx.compose.ui.res.painterResource(R.drawable.ic_logo), null,
+        modifier.graphicsLayer { alpha = .25f + .75f * p.value }.drawWithContent {
+            val w = size.width * p.value
+            clipRect(left = if (rtl) size.width - w else 0f, right = if (rtl) size.width else w) { this@drawWithContent.drawContent() } },
+        tint = MaterialTheme.colorScheme.onSurface)
+}

@@ -17,6 +17,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -87,7 +88,7 @@ private data class ChatItem(val id: String, val title: String, val at: Long, val
                     androidx.compose.material3.pulltorefresh.PullToRefreshBox(refreshing, { refreshing = true; refresh++ }, Modifier.weight(1f)) {
                     LazyColumn(Modifier.fillMaxSize().padding(top = 6.dp)) {
                         groups.forEach { (g, items) ->
-                            item(key = "h_$g") { Text(g, Modifier.padding(top = 22.dp, bottom = 2.dp, start = 10.dp), color = Muted.copy(alpha = .6f), fontSize = 11.sp, letterSpacing = .6.sp) }
+                            item(key = "h_$g") { Text(g, Modifier.padding(top = 22.dp, bottom = 2.dp, start = 10.dp), color = Muted.copy(alpha = if (androidx.compose.foundation.isSystemInDarkTheme() || MaterialTheme.colorScheme.background.luminance() < .5f) .85f else .6f), fontSize = 11.sp, letterSpacing = .6.sp) }
                             itemsIndexed(items, key = { _, it -> it.id }) { idx, c -> val inA = remember { androidx.compose.animation.core.Animatable(if (preview) 1f else 0f) }
                                 LaunchedEffect(Unit) { kotlinx.coroutines.delay(minOf(idx, 8) * 28L); inA.animateTo(1f, tween(320, easing = FastOutSlowInEasing)) }
                                 Box(Modifier.animateItem().graphicsLayerCompat(inA.value, 1f).offset(y = ((1f - inA.value) * 8).dp)) { SwipeRow(c, c.id in pinned, onAct = { if (!c.id.startsWith("android-")) menu = c }) { if (!preview) { onOpen(c.id, c.type); dismiss() } } } } } } } } }

@@ -4,13 +4,13 @@ val lp = Properties().apply { rootProject.file("local.properties").takeIf { it.e
 android {
   namespace = "com.qelva.naje"; compileSdk = 36
   defaultConfig {
-    applicationId = "com.qelva.naje"; minSdk = 26; targetSdk = 36; versionCode = 17; versionName = "1.3.7"
+    applicationId = "com.qelva.naje"; minSdk = 26; targetSdk = 36; versionCode = 18; versionName = "1.4.0"
     buildConfigField("String", "FIREBASE_API_KEY", "\"${lp.getProperty("firebaseApiKey", "")}\"")
     buildConfigField("String", "API_BASE", "\"https://naje-ai.qelvaai.com\"")
   }
   val ks = Properties().apply { rootProject.file("keystore/keystore.properties").takeIf { it.exists() }?.inputStream()?.use { load(it) } }
   signingConfigs { create("release") { if (ks.isNotEmpty()) { storeFile = file(ks.getProperty("storeFile")); storePassword = ks.getProperty("storePassword"); keyAlias = ks.getProperty("keyAlias"); keyPassword = ks.getProperty("keyPassword") } } }
-  buildTypes { release { isMinifyEnabled = false; signingConfig = signingConfigs.getByName("release") } }
+  buildTypes { release { isMinifyEnabled = true; isShrinkResources = true; isDebuggable = false; proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro"); signingConfig = signingConfigs.getByName("release") } }
   buildFeatures { compose = true; buildConfig = true }
   compileOptions { sourceCompatibility = JavaVersion.VERSION_17; targetCompatibility = JavaVersion.VERSION_17 }
   kotlinOptions { jvmTarget = "17" }

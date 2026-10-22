@@ -8,9 +8,9 @@ All purchase buttons (Store studio + paywall/pricing cards → `PackageCard`) us
 | Play product ID | Tier (rank) | Points | Price (USD base) | Highlights |
 |---|---|---|---|---|
 | `naje_lite`  | Naje Lite (1)   | 50  | **4.99**  | All image models · video ≤10s · Creatively (exclusive) · Naje Prompt (basic) |
-| `naje_core`  | Naje Core (2)    | 100 | **9.99**  | + Naje Developer · video ≤20s @1080p · Naje CV · more accurate answers & priority |
-| `naje_pro`   | Naje Pro (3) | 200 | **19.99** | + Naje Bot (own cloud computer, live take-control) · Naje Agent · 4K image/video · video ≤30s |
-| `naje_ultra` | Naje Ultra (4) | 500 | **49.99** | + video ≤40s top quality · early access to new models/features · top queue priority, more parallel bots/agents and longer sessions, Ultra badge (**marked "coming soon" in-app**) |
+| `naje_core`  | Naje Core (2)    | 110 (100 + 10 bonus) | **9.99**  | + Naje Developer · video ≤20s @1080p · Naje CV · more accurate answers & priority |
+| `naje_pro`   | Naje Pro (3) | 230 (200 + 30 bonus) | **19.99** | + Naje Bot (own cloud computer, live take-control) · Naje Agent · 4K image/video · video ≤30s |
+| `naje_ultra` | Naje Ultra (4) | 600 (500 + 100 bonus) | **49.99** | + video ≤40s top quality · early access to new models/features · top queue priority, more parallel bots/agents and longer sessions, Ultra badge (**marked "coming soon" in-app**) |
 
 Old IDs `naje_points_50/100/200` were never created in Play. Don't create them.
 
@@ -31,7 +31,7 @@ Old IDs `naje_points_50/100/200` were never created in Play. Don't create them.
 3. Server (naje-qv branch `android-steer`, commits `74d4870` + `90e9973`, **local, not pushed**):
    - Calls Android Publisher `purchases.products.get`.
    - Requires `purchaseState=0` and a matching account hash.
-   - In a transaction, credits the product's points and tier rank via its own map `PLAY_PRODUCTS` (naje_lite→1/50 … naje_ultra→4/500), with the same fields as PayPal (`users.balance/points_balance/highestPurchasedTier`, `transactions` source=`google_play`).
+   - In a transaction, credits the product's points and tier rank via its own map `PLAY_PRODUCTS` (naje_lite→1/50, naje_core→2/110, naje_pro→3/230, naje_ultra→4/600 per PRICING.md, Oct 2026), with the same fields as PayPal (`users.balance/points_balance/highestPurchasedTier`, `transactions` source=`google_play`).
    - Writes an idempotency doc `play_purchases/{sha256(token)}` and then calls `:consume`.
 4. The client consumes as a fallback. Unconsumed purchases are re-verified on every app start, so a payment is never lost.
 

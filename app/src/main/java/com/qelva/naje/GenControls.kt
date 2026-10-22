@@ -44,19 +44,27 @@ object GenPricing {
     suspend fun load() { if (!UserTier.known) UserTier.load(); if (cfg != null || loading) return; loading = true; runCatching { cfg = JSONObject(Backend.get("/api/pricing/current")) }; loading = false }
     private fun d(sec: String, k: String, def: Double) = cfg?.optJSONObject(sec)?.optDouble(k, def)?.takeIf { !it.isNaN() } ?: def
     private fun dd(sec: String, o: String, k: String, def: Double) = cfg?.optJSONObject(sec)?.optJSONObject(o)?.optDouble(k, def)?.takeIf { !it.isNaN() } ?: def
-    fun imageBase(m: String) = when (m) { "lite" -> d("image", "liteBase", .5); "nova" -> d("image", "proBase", 1.5); else -> d("image", "base", 1.0) }
-    val hdMult get() = dd("image", "qualityMultiplier", "hd", 1.5)
-    /** Chat.tsx: image = base × (lite|standard ? 1 : hd) + 0.1/attached image (max 3) */
-    val ultraMult get() = dd("image", "qualityMultiplier", "ultra", 2.4)
-    fun image(st: GenSettings, imgs: Int) = imageBase(st.imageModel) * (if (st.imageModel == "lite" || st.imageQuality == "standard") 1.0 else if (st.imageQuality == "ultra" && st.imageModel == "nova") ultraMult else hdMult) + minOf(imgs, 3) * d("image", "imageAddon", .1)
-    /** Chat.tsx: video = sec × (pro/ultra 1.0 | perSecond) × res(1080p 1.6, 4k 2.5) + addon */
+    // PRICING.md §3 (Oct 2026). Server values in /api/pricing/current override these defaults.
+    fun imageBase(m: String) = when (m) { "lite" -> d("image", "liteBase", 1.5); "nova" -> d("image", "proBase", 6.0); else -> d("image", "base", 3.0) }
+    /** Points for one image: Lite 1K 1.5 · Imagine 1K/2K/4K 3/4/6 · Pro 1K–2K 6, 4K 10. */
+    fun imagePoints(m: String, q: String) = when (m) {
+        "lite" -> imageBase("lite")
+        "nova" -> if (q == "ultra") d("image", "pro4k", 10.0) else imageBase("nova")
+        else -> when (q) { "hd" -> imageBase("spectra") * dd("image", "qualityMultiplier", "hd", 4.0 / 3.0); "ultra" -> imageBase("spectra") * dd("image", "qualityMultiplier", "ultra", 2.0); else -> imageBase("spectra") } }
+    fun image(st: GenSettings, imgs: Int) = imagePoints(st.imageModel, st.imageQuality) + minOf(imgs, 3) * d("image", "imageAddon", .1)
+    /** Points per second. Video Lite: 720p 2, 1080p 3.5. Core/Pro/Ultra engines: 360p 1.5, 720p 4, 1080p 6, 4K 12. */
+    fun videoPerSecond(model: String, res: String) = if (model == "veo") (if (res == "1080p") dd("video", "lite", "1080p", 3.5) else dd("video", "lite", "720p", 2.0))
+        else when (res) { "360p" -> dd("video", "omni", "360p", 1.5); "1080p" -> dd("video", "omni", "1080p", 6.0); "4k" -> dd("video", "omni", "4k", 12.0); else -> dd("video", "omni", "720p", 4.0) }
     fun video(st: GenSettings, imgs: Int): Double { val long = st.videoModel == "veo-pro" || st.videoModel == "veo-ultra"
         val sec = st.videoDur.toDoubleOrNull() ?: if (st.videoModel == "veo") 4.0 else if (long) 10.0 else 5.0
-        val res = when (st.videoRes) { "1080p" -> dd("video", "resolutionMultiplier", "1080p", 1.6); "4k" -> 2.5; else -> 1.0 }
-        return sec * (if (long) 1.0 else d("video", "perSecond", .5)) * res + minOf(imgs, 3) * d("video", "imageAddon", .1) }
+        return sec * videoPerSecond(st.videoModel, st.videoRes) + minOf(imgs, 3) * d("video", "imageAddon", .1) }
     fun fmt(v: Double): String { val r = Math.round(v * 100) / 100.0; val n = if (r % 1.0 == 0.0) r.toLong().toString() else r.toString()
         return if (Lang.en) "$n ${if (r == 1.0) "point" else "points"}" else "$n " + when { r == 1.0 -> "نقطة"; r % 1.0 == 0.0 && r in 2.0..10.0 -> "نقاط"; else -> "نقطة" } }
 }
+
+/** "from N pts/s" at 720p for a video engine. */
+private fun perSec(m: String): String { val v = GenPricing.videoPerSecond(m, "720p"); val n = if (v % 1.0 == 0.0) v.toLong().toString() else v.toString()
+    return if (Lang.en) "from $n pts/s" else "من $n نقطة/ث" }
 
 data class GenModel(val id: String, val name: String, val desc: String, val badges: List<String>, val icon: ImageVector)
 val IMAGE_GEN_MODELS get() = listOf(
@@ -64,10 +72,10 @@ val IMAGE_GEN_MODELS get() = listOf(
     GenModel("spectra", "Naje Imagine", L("توازن مثالي بين الدقة العالية وتفاصيل الألوان.", "The ideal balance of high fidelity and rich colour."), listOf(GenPricing.fmt(GenPricing.imageBase("spectra")) + L(" (افتراضي)", " (default)"), "1K & 2K"), Icons.Outlined.Diamond),
     GenModel("nova", "Naje Imagine Pro", L("أقصى واقعية سينمائية ودقة متناهية بالتفاصيل.", "Peak cinematic realism and exquisite detail."), listOf(GenPricing.fmt(GenPricing.imageBase("nova")) + L(" (احترافي)", " (pro)"), "1K · 2K · 4K"), Icons.Outlined.Diamond))
 val VIDEO_GEN_MODELS get() = listOf(
-    GenModel("veo", "Naje Video Lite", L("توليد فوري وانسيابي للمشاهد السريعة والحركات اليومية بجودة 720p HD.", "Instant, fluid generation for quick scenes and everyday motion in 720p HD."), listOf("720p", L("4–8 ث", "4–8 s")), Icons.Outlined.PlayCircleOutline),
-    GenModel("core", "Naje Video Core", L("محرك ذكي متعدد الجودات حتى 4K لإنتاج مقاطع ديناميكية بتفاصيل سينمائية متزنة.", "A smart multi-quality engine up to 4K for dynamic clips with balanced cinematic detail."), listOf(L("حتى 4K", "up to 4K"), L("3–10 ث", "3–10 s")), Icons.Outlined.HighQuality),
-    GenModel("veo-pro", "Naje Video Pro", L("إخراج سينمائي متقدم لمدد أطول حتى 30 ثانية بدقة 4K مع تحكم بصري عميق وثبات عالٍ.", "Advanced cinematic direction for longer takes up to 30 s in 4K, with deep visual control and stability."), listOf("4K", L("10–30 ث", "10–30 s")), Icons.Outlined.Videocam),
-    GenModel("veo-ultra", "Naje Video Ultra", L("أعلى قدرة إخراجية سينمائية للمشاهد الطويلة حتى 40 ثانية متواصلة بدقة 4K Ultra HD.", "Our highest cinematic power for long scenes up to 40 continuous seconds in 4K Ultra HD."), listOf("4K Ultra", L("40 ث", "40 s")), Icons.Outlined.Stars))
+    GenModel("veo", "Naje Video Lite", L("توليد فوري وانسيابي للمشاهد السريعة والحركات اليومية بجودة 720p HD.", "Instant, fluid generation for quick scenes and everyday motion in 720p HD."), listOf(perSec("veo"), "720p · 1080p", L("4–8 ث", "4–8 s")), Icons.Outlined.PlayCircleOutline),
+    GenModel("core", "Naje Video Core", L("محرك ذكي متعدد الجودات حتى 4K لإنتاج مقاطع ديناميكية بتفاصيل سينمائية متزنة.", "A smart multi-quality engine up to 4K for dynamic clips with balanced cinematic detail."), listOf(perSec("core"), L("حتى 4K", "up to 4K"), L("3–10 ث", "3–10 s")), Icons.Outlined.HighQuality),
+    GenModel("veo-pro", "Naje Video Pro", L("إخراج سينمائي متقدم لمدد أطول حتى 30 ثانية بدقة 4K مع تحكم بصري عميق وثبات عالٍ.", "Advanced cinematic direction for longer takes up to 30 s in 4K, with deep visual control and stability."), listOf(perSec("veo-pro"), "4K", L("10–30 ث", "10–30 s")), Icons.Outlined.Videocam),
+    GenModel("veo-ultra", "Naje Video Ultra", L("أعلى قدرة إخراجية سينمائية للمشاهد الطويلة حتى 40 ثانية متواصلة بدقة 4K Ultra HD.", "Our highest cinematic power for long scenes up to 40 continuous seconds in 4K Ultra HD."), listOf(perSec("veo-ultra"), "4K Ultra", L("40 ث", "40 s")), Icons.Outlined.Stars))
 
 /** NajeVideoCardsToolbar rules */
 fun videoResFor(m: String) = if (m == "veo") listOf("720p" to "720p HD") else listOf("360p" to "360p SD", "720p" to "720p HD", "1080p" to "1080p Full HD", "4k" to "4K Ultra HD")
@@ -116,12 +124,12 @@ private class AboveAnchor(val gap: Int) : androidx.compose.ui.window.PopupPositi
                 val b = GenPricing.imageBase(st.imageModel); val lite = st.imageModel == "lite"
                 Row(Modifier.fillMaxWidth().background(Raised, RoundedCornerShape(10.dp)).padding(horizontal = 12.dp, vertical = 8.dp)) { Text(L("النموذج النشط:", "Active model:"), color = Muted, fontSize = 12.sp); Spacer(Modifier.weight(1f)); Text(IMAGE_GEN_MODELS.first { it.id == st.imageModel }.name, color = Ink, fontSize = 12.sp, fontWeight = FontWeight.SemiBold) }
                 Spacer(Modifier.height(10.dp))
-                GenRow(st.imageQuality == "standard" || lite, null, "Standard 1K", L("دقة قياسية وتوليد فوري فائق السرعة.", "Standard 1024px, fastest response."), listOf("1024×1024", "${GenPricing.fmt(b)} (1.0x)"), tag = "1K") { st.imageQuality = "standard"; done() }
+                GenRow(st.imageQuality == "standard" || lite, null, "Standard 1K", L("دقة قياسية وتوليد فوري فائق السرعة.", "Standard 1024px, fastest response."), listOf("1024×1024", GenPricing.fmt(GenPricing.imagePoints(st.imageModel, "standard"))), tag = "1K") { st.imageQuality = "standard"; done() }
                 val hdLock = locked(2); val uLock = locked(3); val pro = st.imageModel == "nova"
                 GenRow(st.imageQuality == "hd" && !lite, null, "HD 2K", if (lite) L("غير متاح على Lite — اختر Naje Imagine أو Pro.", "Not on Lite — switch to Naje Imagine or Pro.") else L("أقصى نقاء سينمائي وتفاصيل فائقة الوضوح.", "Ultra-crisp 2048px cinematic sharpness."),
-                    listOf("2048×2048", "${GenPricing.fmt(b * GenPricing.hdMult)} (${GenPricing.hdMult}x)"), tag = "2K", enabled = !lite, lockTier = if (hdLock) 2 else null) { if (hdLock) PayGate.show = true else st.imageQuality = "hd"; done() }
+                    listOf("2048×2048", GenPricing.fmt(GenPricing.imagePoints(st.imageModel, "hd"))), tag = "2K", enabled = !lite, lockTier = if (hdLock) 2 else null) { if (hdLock) PayGate.show = true else st.imageQuality = "hd"; done() }
                 GenRow(st.imageQuality == "ultra" && pro, null, "Ultra 4K", if (!pro) L("متاح على Naje Imagine Pro فقط.", "Available on Naje Imagine Pro only.") else L("أعلى دقة ممكنة للطباعة والعرض الكبير.", "Maximum resolution for print and large displays."),
-                    listOf("4096×4096", "${GenPricing.fmt(GenPricing.imageBase("nova") * GenPricing.ultraMult)} (${GenPricing.ultraMult}x)"), tag = "4K", enabled = pro || uLock, lockTier = if (uLock) 3 else null) { if (uLock) PayGate.show = true else { st.imageQuality = "ultra" }; done() }
+                    listOf("4096×4096", GenPricing.fmt(GenPricing.imagePoints("nova", "ultra"))), tag = "4K", enabled = pro || uLock, lockTier = if (uLock) 3 else null) { if (uLock) PayGate.show = true else { st.imageQuality = "ultra" }; done() }
                 if (lite) TextButton({ st.imageModel = "spectra"; st.imageQuality = "hd"; done() }, Modifier.fillMaxWidth()) { Text(L("الترقية إلى Naje Imagine بدقة 2K", "Upgrade to Naje Imagine in 2K"), color = Ink) }
             } else videoResFor(st.videoModel).forEach { (id, lbl) -> val need = needVideo(0, id); PillRow(st.videoRes == id, lbl, if (locked(need)) need else null) { if (locked(need)) PayGate.show = true else st.videoRes = id; done() } }
             "duration" -> videoDursFor(st.videoModel).forEach { d -> val need = needVideo(d.toInt(), "720p"); PillRow(st.videoDur == d, durLabel(d), if (locked(need)) need else null) { if (locked(need)) PayGate.show = true else st.videoDur = d; done() } }

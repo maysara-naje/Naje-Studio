@@ -116,7 +116,7 @@ private suspend fun exportAll(ctx: Context) {
 
 /** Live point costs from GET /api/pricing/current (the same config the server charges with). */
 @Composable private fun PricingTable(preview: Boolean) {
-    var cfg by remember { mutableStateOf<JSONObject?>(if (preview) JSONObject("""{"image":{"liteBase":0.5,"base":1,"proBase":12},"video":{"perSecond":0.5},"document":{"pptx_bracket1_cost":3,"word_bracket1_cost":2,"a4PerPage":5},"ui":{"perGeneration":1},"voice":{"costPerClip":4,"per100Words":2}}""") else null) }
+    var cfg by remember { mutableStateOf<JSONObject?>(if (preview) JSONObject("""{"image":{"liteBase":1.5,"base":3,"proBase":6},"video":{"perSecond":2},"document":{"pptx_bracket1_cost":3,"word_bracket1_cost":2,"a4PerPage":5},"ui":{"perGeneration":1},"voice":{"costPerClip":4,"per100Words":2}}""") else null) }
     var err by remember { mutableStateOf(false) }
     if (!preview) LaunchedEffect(Unit) { runCatching { cfg = JSONObject(Backend.get("/api/pricing/current")) }.onFailure { err = true } }
     fun n(o: String, k: String) = cfg?.optJSONObject(o)?.opt(k)?.toString()?.removeSuffix(".0")

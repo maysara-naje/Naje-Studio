@@ -170,12 +170,17 @@ fun encodeImage(ctx: Context, u: android.net.Uri): String {
     return android.util.Base64.encodeToString(out.toByteArray(), android.util.Base64.NO_WRAP)
 }
 
-/** web estimateOmniPoints: ceil(clamp(d,10,40) × rate × resMul × 1.1), rate/multipliers from the live najeAd pricing. */
+/** Ad / Ident estimate. PRICING.md §7: Omni per-second rates (360p 1.5, 720p 4, 1080p 6, 4K 12) unless the live
+ *  najeAd config still carries the legacy flat rate + multipliers, in which case the web formula is mirrored. */
 fun adPoints(durationSec: Int, res: String, data: JSONObject?): Int {
-    val cfg = GenPricing.cfg?.optJSONObject("najeAd"); val rate = cfg?.optDouble("pointsRatePerSecond", 2.5)?.takeIf { !it.isNaN() } ?: 2.5
-    val meta = data?.optJSONArray("OMNI_RESOLUTIONS")?.let { a -> (0 until a.length()).map { a.getJSONObject(it) }.firstOrNull { it.optString("id") == res }?.optDouble("multiplier") } ?: 1.0
-    val mul = cfg?.optJSONObject("resolutionMultiplier")?.optDouble(res, meta)?.takeIf { !it.isNaN() } ?: meta
-    return maxOf(1, kotlin.math.ceil(durationSec.coerceIn(10, 40) * rate * mul * 1.1).toInt())
+    val d = durationSec.coerceIn(10, 40); val cfg = GenPricing.cfg?.optJSONObject("najeAd")
+    val legacy = cfg?.optDouble("pointsRatePerSecond")?.takeIf { !it.isNaN() }
+    if (legacy != null) {
+        val meta = data?.optJSONArray("OMNI_RESOLUTIONS")?.let { a -> (0 until a.length()).map { a.getJSONObject(it) }.firstOrNull { it.optString("id") == res }?.optDouble("multiplier") } ?: 1.0
+        val mul = cfg.optJSONObject("resolutionMultiplier")?.optDouble(res, meta)?.takeIf { !it.isNaN() } ?: meta
+        return maxOf(1, kotlin.math.ceil(d * legacy * mul * 1.1).toInt())
+    }
+    return maxOf(1, kotlin.math.ceil(d * GenPricing.videoPerSecond("core", res.lowercase())).toInt())
 }
 
 // ===================== Naje Ad stage: matches the live web page (talent → location → style → scene board → panels → duration → direction → script → produce) =====================

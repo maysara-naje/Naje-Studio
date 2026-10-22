@@ -82,7 +82,7 @@ class LiveSession(private val ctx: Context, private val scope: CoroutineScope) {
     var status by mutableStateOf("connecting"); var muted by mutableStateOf(false)
     var inLevel by mutableFloatStateOf(0f); var outLevel by mutableFloatStateOf(0f)
     var seconds by mutableIntStateOf(0); var points by mutableDoubleStateOf(0.0); var low by mutableStateOf(false)
-    var error by mutableStateOf<String?>(null)
+    var error by mutableStateOf<String?>(null); private var metered = false
     val captions = mutableStateListOf<Caption>()
     private var ws: WebSocket? = null; private var rec: AudioRecord? = null; private var track: AudioTrack? = null
     private val play = Channel<ByteArray>(64); private var jobs = mutableListOf<Job>()
@@ -109,7 +109,7 @@ class LiveSession(private val ctx: Context, private val scope: CoroutineScope) {
             if (last != null && last.role == role && !j.optBoolean("new")) captions[captions.lastIndex] = Caption(role, if (j.optBoolean("delta")) last.text + text else text) else captions.add(Caption(role, text)) }
         "interrupted" -> { while (play.tryReceive().isSuccess) {}; track?.run { pause(); flush(); play() }; status = "listening"; outLevel = 0f }
         "turn_complete" -> { status = "listening"; outLevel = 0f }
-        "meter" -> { seconds = j.optInt("seconds", seconds); points = j.optDouble("points", points) }
+        "meter" -> { seconds = j.optInt("seconds", seconds); points = j.optDouble("points", points); metered = true }
         "low_balance" -> low = true
         "ending", "error" -> { if (j.optString("type") == "error") error = brand(j.optString("message", L("صار خطأ.", "Something went wrong."))); stop() }
     } }
@@ -133,7 +133,7 @@ class LiveSession(private val ctx: Context, private val scope: CoroutineScope) {
             while (isActive && status != "ended") { val n = r.read(buf, 0, buf.size); if (n <= 0) continue
                 inLevel = if (muted) 0f else rms(buf); if (!muted) ws?.send(buf.copyOf(n).toByteString()) } }
         jobs += scope.launch(Dispatchers.IO) { for (a in play) { if (status == "ended") break; t.write(a, 0, a.size) } }
-        jobs += scope.launch { while (isActive && status != "ended") { delay(1000); seconds++; points = seconds / 60.0 * 0.6 } }
+        jobs += scope.launch { while (isActive && status != "ended") { delay(1000); seconds++; if (!metered) points = seconds / 60.0 * 3.0 /* ≈3 pts/min (PRICING.md); server meter wins */ } }
     }
 
     fun toggleMute() { muted = !muted; ws?.send(JSONObject().put("type", "mute").put("on", muted).toString()) }
@@ -201,7 +201,7 @@ class LiveSession(private val ctx: Context, private val scope: CoroutineScope) {
         Column(Modifier.fillMaxSize().background(Paper).systemBarsPadding().padding(20.dp), horizontalAlignment = Alignment.CenterHorizontally) {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) { Text(L("مكالمة مع ناجي", "Call with NAJE"), color = Ink, fontWeight = FontWeight.SemiBold, fontSize = 16.sp)
-                    Text(if (!started) L("٠٫٦ نقطة/دقيقة · تُحسب بالثانية", "0.6 pt/min · billed per second") else "%d:%02d · %.1f %s".format(s.seconds / 60, s.seconds % 60, s.points, L("نقطة", "pt")), color = Muted, fontSize = 12.sp) }
+                    Text(if (!started) L("حوالي ٣ نقاط/دقيقة · تُحسب بالثانية", "About 3 pts/min · billed per second") else "%d:%02d · %.1f %s".format(s.seconds / 60, s.seconds % 60, s.points, L("نقطة", "pt")), color = Muted, fontSize = 12.sp) }
                 if (s.low) Text(L("باقي دقيقة", "1 min left"), color = EndRed, fontSize = 12.sp, modifier = Modifier.clip(RoundedCornerShape(10.dp)).background(EndRed.copy(alpha = .12f)).padding(8.dp, 4.dp)) }
             Spacer(Modifier.weight(.6f))
             NajeOrb(if (started) s.status else "idle", s.inLevel, s.outLevel)

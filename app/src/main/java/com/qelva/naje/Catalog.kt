@@ -7,7 +7,7 @@ val TEXT_TIERS get() = listOf(Opt("lite", "Naje Lite", tr(R.string.s_bd1d1402)),
     Opt("core", "Naje Core", tr(R.string.s_633b895a)),
     Opt("max", "Naje Pro", tr(R.string.s_9fbcd671)))
 val IMAGE_MODELS get() = listOf(Opt("lite", "Naje Imagine Lite", tr(R.string.s_465da1a5)), Opt("spectra", "Naje Imagine", tr(R.string.s_3e4aba8c)), Opt("nova", "Naje Imagine Pro", tr(R.string.s_61add8bb)))
-val IMAGE_QUALITY = listOf(Opt("standard", "Standard 1K", "x1.0"), Opt("hd", "HD 2K", "x1.5"))
+val IMAGE_QUALITY = listOf(Opt("standard", "Standard 1K", "3"), Opt("hd", "HD 2K", "4"))
 val IMAGE_PRESETS get() = listOf(Opt("", tr(R.string.s_503ef21e), ""), Opt("ig_square", tr(R.string.s_d76de130), "1:1"), Opt("ig_portrait", tr(R.string.s_aaefc168), "4:5"), Opt("ig_story", tr(R.string.s_17d305df), "9:16"),
     Opt("fb_post", tr(R.string.s_912be952), "1:1"), Opt("fb_cover", tr(R.string.s_e8f9155e), "16:9"), Opt("tw_post", tr(R.string.s_dc8b25ed), "16:9"), Opt("tw_header", tr(R.string.s_d53efacb), "16:9"),
     Opt("yt_thumb", tr(R.string.s_5abfc3b3), "16:9"), Opt("yt_cover", tr(R.string.s_3de8c8c2), "16:9"), Opt("li_post", tr(R.string.s_307b0ca7), "1:1"), Opt("li_cover", tr(R.string.s_f176671b), "16:9"),
@@ -38,11 +38,11 @@ val TYPE_STARTERS get() = mapOf(
 
 /** Naje tiers (Play one-time products, see PLAY_PRODUCTS.md). tier = highestPurchasedTier the server credits. */
 data class Pkg(val id: String, val name: String, val tagline: String, val points: Int, val usd: Int, val badge: String?, val features: List<String>, val tier: Int = 0)
-val PACKAGES get() = listOf(
-    Pkg("lite", tr(R.string.t_lite), tr(R.string.t_lite_tag), 50, 5, null, listOf(tr(R.string.f_pts50), tr(R.string.f_img_all), tr(R.string.f_vid10), tr(R.string.f_q_lite), tr(R.string.f_creatively), tr(R.string.f_prompt)), tier = 1),
-    Pkg("core", tr(R.string.t_core), tr(R.string.t_core_tag), 100, 10, null, listOf(tr(R.string.f_pts100), tr(R.string.f_all_lite), tr(R.string.f_dev), tr(R.string.f_vid20), tr(R.string.f_q_core), tr(R.string.f_cv), tr(R.string.f_priority)), tier = 2),
-    Pkg("pro", tr(R.string.t_pro), tr(R.string.t_pro_tag), 200, 20, null, listOf(tr(R.string.f_pts200), tr(R.string.f_all_core), tr(R.string.f_bot), tr(R.string.f_agent), tr(R.string.f_4k), tr(R.string.f_vid30)), tier = 3),
-    Pkg("ultra", tr(R.string.t_ultra), tr(R.string.t_ultra_tag), 500, 50, null, listOf(tr(R.string.f_pts500), tr(R.string.f_all_pro), tr(R.string.f_vid40), tr(R.string.f_early), tr(R.string.f_queue), tr(R.string.f_parallel), tr(R.string.f_badge)), tier = 4))
+val PACKAGES get() = listOf(   // PRICING.md §4: names and prices unchanged; Core/Pro/Ultra carry a quiet bonus.
+    Pkg("lite", tr(R.string.t_lite), tr(R.string.t_lite_tag), 50, 5, null, listOf(tr(R.string.f_pts50), tr(R.string.f_img_all), tr(R.string.f_q_lite), tr(R.string.f_vid10), tr(R.string.f_caps_lite), tr(R.string.f_live_lite), tr(R.string.f_creatively), tr(R.string.f_prompt)), tier = 1),
+    Pkg("core", tr(R.string.t_core), tr(R.string.t_core_tag), 110, 10, null, listOf(tr(R.string.f_pts100), tr(R.string.f_all_lite), tr(R.string.f_q_core), tr(R.string.f_vid20), tr(R.string.f_caps_core), tr(R.string.f_live_core), tr(R.string.f_dev), tr(R.string.f_cv), tr(R.string.f_priority)), tier = 2),
+    Pkg("pro", tr(R.string.t_pro), tr(R.string.t_pro_tag), 230, 20, null, listOf(tr(R.string.f_pts200), tr(R.string.f_all_core), tr(R.string.f_4k), tr(R.string.f_vid30), tr(R.string.f_caps_pro), tr(R.string.f_live_pro), tr(R.string.f_agent), tr(R.string.f_build_pro), tr(R.string.f_bot), tr(R.string.f_bots_pro)), tier = 3),
+    Pkg("ultra", tr(R.string.t_ultra), tr(R.string.t_ultra_tag), 600, 50, null, listOf(tr(R.string.f_pts500), tr(R.string.f_all_pro), tr(R.string.f_vid40), tr(R.string.f_caps_ultra), tr(R.string.f_live_ultra), tr(R.string.f_build_ultra), tr(R.string.f_bots_ultra), tr(R.string.f_parallel), tr(R.string.f_early), tr(R.string.f_queue), tr(R.string.f_badge)), tier = 4))
 
 val CV_PERSONAS get() = listOf(Opt("student", tr(R.string.s_79c983e6), tr(R.string.s_427444b4)), Opt("graduate", tr(R.string.s_8af83380), tr(R.string.s_96ccd472)), Opt("employee", tr(R.string.s_841e1ac2), tr(R.string.s_dec635e0)),
     Opt("switcher", tr(R.string.s_494c5cea), tr(R.string.s_b0c3f89a)), Opt("freelancer", tr(R.string.s_409e38e8), tr(R.string.s_9bc53253)), Opt("manager", tr(R.string.s_bd4c63dd), tr(R.string.s_fd7a1fe2)),

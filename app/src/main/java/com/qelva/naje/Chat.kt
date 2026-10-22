@@ -396,7 +396,7 @@ fun MessageView(m: Msg, busy: Boolean, onQuick: (String) -> Unit, onApprove: () 
             Text(m.text, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
             if (onRegenerate != null && !busy) TextButton(onRegenerate) { Text(tr(R.string.ct_retry_btn)) } }
         else { if (m.thought.isNotBlank()) ThoughtBlock(m.thought)
-            val ui = parseUi(m.text); if (ui.first.isNotBlank()) RichText(ui.first); ui.second?.let { UiPreview(it) } }
+            val ui = parseUi(m.text); if (ui.first.isNotBlank()) CompositionLocalProvider(LocalReply provides onQuick) { RichText(ui.first) }; ui.second?.let { UiPreview(it) } }
         if (m.quick.isNotEmpty()) Row(Modifier.padding(top = 10.dp).horizontalScroll(rememberScrollState())) {
             m.quick.forEach { q -> SuggestionChip({ onQuick(q) }, { Text(q) }, Modifier.padding(end = 8.dp)) } }
         m.proposal?.takeIf { m.kind == "proposal" }?.let { ProposalCard(it, busy, onApprove) }

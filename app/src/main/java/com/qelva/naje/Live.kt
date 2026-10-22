@@ -1,0 +1,230 @@
+package com.qelva.naje
+
+import android.Manifest
+import android.annotation.SuppressLint
+import android.content.Context
+import android.content.pm.PackageManager
+import android.media.*
+import android.media.audiofx.AcousticEchoCanceler
+import android.media.audiofx.AutomaticGainControl
+import android.media.audiofx.NoiseSuppressor
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.core.*
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.CallEnd
+import androidx.compose.material.icons.outlined.Mic
+import androidx.compose.material.icons.outlined.MicOff
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
+import androidx.core.content.ContextCompat
+import kotlinx.coroutines.*
+import kotlinx.coroutines.channels.Channel
+import okhttp3.Response
+import okhttp3.WebSocket
+import okhttp3.WebSocketListener
+import okio.ByteString
+import okio.ByteString.Companion.toByteString
+import org.json.JSONObject
+import kotlin.math.sin
+import kotlin.math.sqrt
+
+private fun L(ar: String, en: String) = if (Lang.en) en else ar
+private val EndRed = Color(0xFFE5484D)
+
+/** Server feature flags. Release builds show doors only when the server says the route is live. */
+object Caps {
+    var live by mutableStateOf(false); var learn by mutableStateOf(false); var build by mutableStateOf(false); var forms by mutableStateOf(true)
+    private var loaded = false
+    suspend fun load() { if (loaded) return; loaded = true
+        Backend.capabilities()?.let { j -> live = j.optBoolean("live"); learn = j.optBoolean("learn"); build = j.optBoolean("build"); forms = j.optBoolean("askForms", true) } }
+}
+
+object LiveCall { var open by mutableStateOf(false) }
+data class Caption(val role: String, val text: String)
+
+/** Voices from MASTER_PLAN §J. The id is what the server maps to a voice; the name is what people see. */
+val LiveVoices = listOf("sanad" to "سَند", "layan" to "ليان", "noor" to "نور", "jood" to "جود")
+
+/**
+ * One call. Protocol (ANDROID_CONTRACTS.md §Live):
+ *  client → {"type":"start","voice","lang"} then binary PCM16 16 kHz mono 20 ms frames; {"type":"mute","on"}; {"type":"end"}
+ *  server → {"type":"ready"} · binary PCM16 24 kHz · {"type":"caption","role":"user|naje","text","final"} · {"type":"interrupted"}
+ *           {"type":"meter","seconds","points"} · {"type":"low_balance"} · {"type":"ending","reason"} · {"type":"error","message"}
+ */
+class LiveSession(private val ctx: Context, private val scope: CoroutineScope) {
+    var status by mutableStateOf("connecting"); var muted by mutableStateOf(false)
+    var inLevel by mutableFloatStateOf(0f); var outLevel by mutableFloatStateOf(0f)
+    var seconds by mutableIntStateOf(0); var points by mutableDoubleStateOf(0.0); var low by mutableStateOf(false)
+    var error by mutableStateOf<String?>(null)
+    val captions = mutableStateListOf<Caption>()
+    private var ws: WebSocket? = null; private var rec: AudioRecord? = null; private var track: AudioTrack? = null
+    private val play = Channel<ByteArray>(64); private var jobs = mutableListOf<Job>()
+    private val am = ctx.getSystemService(Context.AUDIO_SERVICE) as AudioManager
+    private var focus: AudioFocusRequest? = null
+
+    fun start(voice: String) {
+        jobs += scope.launch(Dispatchers.IO) {
+            runCatching {
+                ws = Backend.socket("/api/live", object : WebSocketListener() {
+                    override fun onOpen(w: WebSocket, r: Response) { w.send(JSONObject().put("type", "start").put("voice", voice).put("lang", if (Lang.en) "en" else "ar").toString()) }
+                    override fun onMessage(w: WebSocket, b: ByteString) { val a = b.toByteArray(); outLevel = rms(a); if (status != "ended") status = "speaking"; play.trySend(a) }
+                    override fun onMessage(w: WebSocket, t: String) { val j = runCatching { JSONObject(t) }.getOrNull() ?: return; onEvent(j) }
+                    override fun onFailure(w: WebSocket, e: Throwable, r: Response?) { if (status != "ended") { error = if (r?.code == 404) L("المكالمات المباشرة مش متاحة لسا.", "Live calls aren't available yet.") else L("انقطع الاتصال بالمكالمة.", "The call dropped."); stop() } }
+                    override fun onClosed(w: WebSocket, c: Int, r: String) { stop() }
+                })
+            }.onFailure { error = L("ما قدرنا نبدأ المكالمة.", "Couldn't start the call."); stop() }
+        }
+    }
+
+    private fun onEvent(j: JSONObject) { when (j.optString("type")) {
+        "ready" -> { status = "listening"; startAudio() }
+        "caption" -> { val role = j.optString("role"); val text = j.optString("text"); val last = captions.lastOrNull()
+            if (last != null && last.role == role && !j.optBoolean("new")) captions[captions.lastIndex] = Caption(role, if (j.optBoolean("delta")) last.text + text else text) else captions.add(Caption(role, text)) }
+        "interrupted" -> { while (play.tryReceive().isSuccess) {}; track?.run { pause(); flush(); play() }; status = "listening"; outLevel = 0f }
+        "turn_complete" -> { status = "listening"; outLevel = 0f }
+        "meter" -> { seconds = j.optInt("seconds", seconds); points = j.optDouble("points", points) }
+        "low_balance" -> low = true
+        "ending", "error" -> { if (j.optString("type") == "error") error = brand(j.optString("message", L("صار خطأ.", "Something went wrong."))); stop() }
+    } }
+
+    @SuppressLint("MissingPermission")
+    private fun startAudio() {
+        if (ContextCompat.checkSelfPermission(ctx, Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) { error = L("ناجي محتاج المايك عشان يسمعك.", "NAJE needs the microphone to hear you."); stop(); return }
+        focus = AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN_TRANSIENT).setAudioAttributes(AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_VOICE_COMMUNICATION).setContentType(AudioAttributes.CONTENT_TYPE_SPEECH).build()).build().also { am.requestAudioFocus(it) }
+        am.mode = AudioManager.MODE_IN_COMMUNICATION
+        val inMin = AudioRecord.getMinBufferSize(16000, AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT)
+        val r = AudioRecord(MediaRecorder.AudioSource.VOICE_COMMUNICATION, 16000, AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT, maxOf(inMin, 3200)); rec = r
+        if (AcousticEchoCanceler.isAvailable()) AcousticEchoCanceler.create(r.audioSessionId)?.enabled = true
+        if (NoiseSuppressor.isAvailable()) NoiseSuppressor.create(r.audioSessionId)?.enabled = true
+        if (AutomaticGainControl.isAvailable()) AutomaticGainControl.create(r.audioSessionId)?.enabled = true
+        val outMin = AudioTrack.getMinBufferSize(24000, AudioFormat.CHANNEL_OUT_MONO, AudioFormat.ENCODING_PCM_16BIT)
+        val t = AudioTrack.Builder().setAudioAttributes(AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_VOICE_COMMUNICATION).setContentType(AudioAttributes.CONTENT_TYPE_SPEECH).build())
+            .setAudioFormat(AudioFormat.Builder().setSampleRate(24000).setChannelMask(AudioFormat.CHANNEL_OUT_MONO).setEncoding(AudioFormat.ENCODING_PCM_16BIT).build())
+            .setBufferSizeInBytes(maxOf(outMin, 24000 * 2 / 10)).setTransferMode(AudioTrack.MODE_STREAM).build(); track = t
+        r.startRecording(); t.play()
+        jobs += scope.launch(Dispatchers.IO) { val buf = ByteArray(640)   // 20 ms @ 16 kHz PCM16
+            while (isActive && status != "ended") { val n = r.read(buf, 0, buf.size); if (n <= 0) continue
+                inLevel = if (muted) 0f else rms(buf); if (!muted) ws?.send(buf.copyOf(n).toByteString()) } }
+        jobs += scope.launch(Dispatchers.IO) { for (a in play) { if (status == "ended") break; t.write(a, 0, a.size) } }
+        jobs += scope.launch { while (isActive && status != "ended") { delay(1000); seconds++; points = seconds / 60.0 * 0.6 } }
+    }
+
+    fun toggleMute() { muted = !muted; ws?.send(JSONObject().put("type", "mute").put("on", muted).toString()) }
+
+    fun stop() { if (status == "ended") return; status = "ended"
+        runCatching { ws?.send(JSONObject().put("type", "end").toString()); ws?.close(1000, "bye") }
+        runCatching { rec?.stop(); rec?.release() }; runCatching { track?.pause(); track?.flush(); track?.release() }
+        runCatching { focus?.let { am.abandonAudioFocusRequest(it) }; am.mode = AudioManager.MODE_NORMAL }
+        play.close(); jobs.forEach { it.cancel() } }
+
+    private fun rms(a: ByteArray): Float { var s = 0.0; var i = 0; var n = 0
+        while (i + 1 < a.size) { val v = ((a[i + 1].toInt() shl 8) or (a[i].toInt() and 0xff)).toShort() / 32768.0; s += v * v; i += 4; n++ }
+        return if (n == 0) 0f else sqrt(s / n).toFloat().times(4f).coerceIn(0f, 1f) }
+}
+
+/** Empty composer → call button: a three-bar waveform glyph whose bars idle-sway. */
+@Composable fun LiveCallButton(size: Dp = 40.dp) {
+    val calm = reducedMotion(); val t = rememberInfiniteTransition(label = "wave")
+    val ph by t.animateFloat(0f, 6.283f, infiniteRepeatable(tween(1800, easing = LinearEasing)), label = "ph")
+    Box(Modifier.size(size).pressScale(.9f).clip(CircleShape).background(Ink).clickable { LiveCall.open = true }
+        .semantics { contentDescription = L("مكالمة مباشرة مع ناجي", "Live call with NAJE") }, contentAlignment = Alignment.Center) {
+        val c = Paper
+        Canvas(Modifier.size(18.dp)) { val w = size.toPx() * 0 + this.size.width; val h = this.size.height
+            listOf(.45f, .9f, .6f).forEachIndexed { i, base -> val k = if (calm) base else base * (.75f + .25f * sin(ph + i * 1.7f))
+                val x = w * (.2f + .3f * i); drawLine(c, Offset(x, h / 2 - h * k / 2), Offset(x, h / 2 + h * k / 2), 2.2.dp.toPx(), StrokeCap.Round) } }
+    }
+}
+
+/** The NAJE Orb: a soft disc that swells with NAJE's voice and ripples with yours. */
+@Composable fun NajeOrb(status: String, inLevel: Float, outLevel: Float, size: Dp = 200.dp) {
+    val calm = reducedMotion(); val t = rememberInfiniteTransition(label = "orb")
+    val idle by t.animateFloat(0f, 1f, infiniteRepeatable(tween(2400, easing = FastOutSlowInEasing), RepeatMode.Reverse), label = "idle")
+    val out by animateFloatAsState(outLevel, tween(120), label = "out"); val inl by animateFloatAsState(inLevel, tween(90), label = "in")
+    val accent = Accent; val ink = Ink; val field = Field
+    val spin by t.animateFloat(0f, 360f, infiniteRepeatable(tween(9000, easing = LinearEasing)), label = "spin")
+    val paper = Paper
+    Canvas(Modifier.size(size)) { val r0 = this.size.minDimension / 2 * .56f; val c = center
+        val r = r0 * (1f + (if (calm) 0f else idle * .025f) + (if (status == "speaking") out * .18f else 0f))
+        // your voice: two thin rings that open outward with mic level
+        if (status == "listening" && inl > .03f) for (k in 1..2) drawCircle(ink.copy(alpha = (.22f - k * .07f) * (inl * 2).coerceAtMost(1f)), r * (1f + k * .13f + inl * .1f), c, style = Stroke(1.25.dp.toPx()))
+        // NAJE's voice: a halo that swells with output
+        if (status == "speaking") drawCircle(ink.copy(alpha = .07f + out * .1f), r * (1.18f + out * .12f), c)
+        drawCircle(ink, r, c)
+        // a slow travelling light inside the disc, so it reads as a lit object, not a flat dot
+        val a = Math.toRadians(if (calm) 225.0 else spin.toDouble()); val lx = c.x + (r * .38f * kotlin.math.cos(a)).toFloat(); val ly = c.y + (r * .38f * kotlin.math.sin(a)).toFloat()
+        drawCircle(Brush.radialGradient(listOf(paper.copy(alpha = .28f), Color.Transparent), Offset(lx, ly), r * .75f), r, c)
+        drawCircle(accent.copy(alpha = .0f), r, c)
+        if (status == "connecting" || status == "idle") drawArc(ink.copy(alpha = .35f), spin * 2, 60f, false, Offset(c.x - r * 1.16f, c.y - r * 1.16f), androidx.compose.ui.geometry.Size(r * 2.32f, r * 2.32f), style = Stroke(1.5.dp.toPx(), cap = StrokeCap.Round))
+    }
+}
+
+/** Full-screen call. Foreground-only in v1: leaving the screen ends the call. */
+@Composable fun LiveCallScreen(preview: Boolean = false, close: () -> Unit) {
+    val ctx = LocalContext.current; val scope = rememberCoroutineScope()
+    var voice by remember { mutableStateOf(LiveVoices[0].first) }
+    var asked by remember { mutableStateOf(preview) }
+    var granted by remember { mutableStateOf(preview || ContextCompat.checkSelfPermission(ctx, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) }
+    val perm = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted = it; asked = true }
+    val s = remember { LiveSession(ctx, scope).apply { if (preview) { status = "speaking"; outLevel = .55f; seconds = 134; points = 1.34
+        captions.add(Caption("user", "ناجي، ساعدني أرتّب يومي بكرة")); captions.add(Caption("naje", "أكيد. خلّينا نبدأ بالأهم: شو أول موعد عندك الصبح؟")) } } }
+    var started by remember { mutableStateOf(preview) }
+    DisposableEffect(Unit) { onDispose { s.stop() } }
+    val finish = { s.stop(); close() }
+    Dialog(finish, DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)) {
+        Column(Modifier.fillMaxSize().background(Paper).systemBarsPadding().padding(20.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) { Text(L("مكالمة مع ناجي", "Call with NAJE"), color = Ink, fontWeight = FontWeight.SemiBold, fontSize = 16.sp)
+                    Text(if (!started) L("٠٫٦ نقطة/دقيقة · تُحسب بالثانية", "0.6 pt/min · billed per second") else "%d:%02d · %.1f %s".format(s.seconds / 60, s.seconds % 60, s.points, L("نقطة", "pt")), color = Muted, fontSize = 12.sp) }
+                if (s.low) Text(L("باقي دقيقة", "1 min left"), color = EndRed, fontSize = 12.sp, modifier = Modifier.clip(RoundedCornerShape(10.dp)).background(EndRed.copy(alpha = .12f)).padding(8.dp, 4.dp)) }
+            Spacer(Modifier.weight(.6f))
+            NajeOrb(if (started) s.status else "idle", s.inLevel, s.outLevel)
+            Text(when { s.error != null -> s.error!!; !started -> L("اختر صوت ناجي", "Pick NAJE's voice"); s.status == "connecting" -> L("يتصل…", "Connecting…"); s.status == "speaking" -> L("ناجي يحكي", "NAJE is speaking"); s.status == "ended" -> L("انتهت المكالمة", "Call ended"); s.muted -> L("المايك مسكّر", "Mic is off"); else -> L("ناجي يسمعك", "NAJE is listening") },
+                color = if (s.error != null) EndRed else Muted, fontSize = 13.sp, modifier = Modifier.padding(top = 8.dp))
+            if (!started) Row(Modifier.padding(top = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) { LiveVoices.forEach { (id, name) ->
+                Text(name, color = Ink, fontSize = 14.sp, modifier = Modifier.option(voice == id, 14.dp).clickable { voice = id }.padding(14.dp, 9.dp)) } }
+            val list = rememberLazyListState(); LaunchedEffect(s.captions.size, s.captions.lastOrNull()?.text) { if (s.captions.isNotEmpty()) list.animateScrollToItem(s.captions.lastIndex) }
+            LazyColumn(Modifier.weight(1f).fillMaxWidth().padding(top = 16.dp), state = list, verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                items(s.captions) { c -> Text(c.text, color = if (c.role == "naje") Ink else Muted, fontSize = if (c.role == "naje") 16.sp else 14.sp, lineHeight = 22.sp,
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp)) } }
+            if (!granted && asked) Text(L("المكالمة تحتاج إذن المايك. فعّله من الإعدادات.", "Calls need microphone access. Turn it on in Settings."), color = Muted, fontSize = 12.sp, modifier = Modifier.padding(bottom = 8.dp))
+            Row(Modifier.padding(bottom = 12.dp), horizontalArrangement = Arrangement.spacedBy(28.dp), verticalAlignment = Alignment.CenterVertically) {
+                if (started) Box(Modifier.size(60.dp).pressScale(.92f).clip(CircleShape).background(if (s.muted) Ink else Field).clickable { s.toggleMute() }
+                    .semantics { contentDescription = if (s.muted) L("شغّل المايك", "Unmute") else L("سكّر المايك", "Mute") }, contentAlignment = Alignment.Center) {
+                    Icon(if (s.muted) Icons.Outlined.MicOff else Icons.Outlined.Mic, null, tint = if (s.muted) Paper else Ink) }
+                if (!started) Button({ if (!granted) perm.launch(Manifest.permission.RECORD_AUDIO) else { started = true; s.start(voice) } }, Modifier.height(56.dp),
+                    colors = ButtonDefaults.buttonColors(containerColor = Ink, contentColor = Paper), shape = CircleShape) {
+                    Text(if (granted) L("ابدأ المكالمة", "Start call") else L("اسمح بالمايك وابدأ", "Allow mic and start"), fontSize = 15.sp) }
+                Box(Modifier.size(60.dp).pressScale(.92f).clip(CircleShape).background(EndRed).clickable { finish() }
+                    .semantics { contentDescription = L("إنهاء المكالمة", "End call") }, contentAlignment = Alignment.Center) { Icon(Icons.Outlined.CallEnd, null, tint = Color.White) } }
+            if (!started) Text(L("ناجي يستخدم المايك أثناء المكالمة فقط. ما بنخزّن صوتك.", "NAJE uses the mic only during the call. Your voice isn't stored."), color = Muted, fontSize = 11.sp, modifier = Modifier.padding(bottom = 4.dp))
+        }
+    }
+    LaunchedEffect(granted, asked) { if (granted && asked && !started && !preview) { started = true; s.start(voice) } }
+}

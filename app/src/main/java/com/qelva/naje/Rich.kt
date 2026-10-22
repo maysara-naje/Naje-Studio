@@ -63,7 +63,7 @@ private fun parse(text: String): List<Blk> {
 @Composable
 fun RichText(text: String) = Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
     parse(text).forEach { b -> when (b) {
-        is Blk.Code -> CodeBlock(b.body, b.lang)
+        is Blk.Code -> if (!NajeBlock(b.lang, b.body)) CodeBlock(b.body, b.lang)
         is Blk.Table -> MdTable(b.rows)
         is Blk.Quote -> Row(Modifier.height(IntrinsicSize.Min)) { Box(Modifier.width(2.dp).fillMaxHeight().background(Line)); Spacer(Modifier.width(10.dp)); Box(Modifier.weight(1f)) { Prose(b.body, Muted) } }
         Blk.Rule -> HorizontalDivider(color = Line, modifier = Modifier.padding(vertical = 4.dp))

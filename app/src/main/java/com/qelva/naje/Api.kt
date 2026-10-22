@@ -92,6 +92,12 @@ object Backend {
         }
     }
     suspend fun get(path: String) = raw(BuildConfig.API_BASE + path, null)
+    /** Live voice socket (§J): wss on the API host, Firebase ID token + X-Naje-Client via the shared interceptor; no read timeout. */
+    suspend fun socket(path: String, l: okhttp3.WebSocketListener): okhttp3.WebSocket {
+        val b = Request.Builder().url(BuildConfig.API_BASE.replaceFirst("http", "ws") + path); token()?.let { b.header("Authorization", "Bearer $it") }
+        return http.newBuilder().readTimeout(0, TimeUnit.SECONDS).pingInterval(20, TimeUnit.SECONDS).build().newWebSocket(b.build(), l) }
+    /** Server feature flags (GET /api/capabilities → {live, learn, build, askForms}); null when the route does not exist yet. */
+    suspend fun capabilities(): JSONObject? = runCatching { JSONObject(get("/api/capabilities")) }.getOrNull()
     /** POST that returns a file (web developer/export → zip). */
     suspend fun downloadTo(path: String, body: JSONObject, out: java.io.File): java.io.File = withContext(Dispatchers.IO) {
         val b = Request.Builder().url(BuildConfig.API_BASE + path); token()?.let { b.header("Authorization", "Bearer $it") }

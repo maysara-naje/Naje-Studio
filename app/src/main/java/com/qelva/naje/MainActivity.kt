@@ -122,6 +122,7 @@ fun NajeRoot(preview: Boolean, args: StartArgs) {
                     preview && args.screen == "terms" -> ConsentGate(true, force = true) {}
                     preview && args.screen == "onboarding" -> Onboarding(true) {}
                     preview && args.screen == "motion" -> MotionFrames()
+                    preview && args.screen == "blocks" -> BlocksPreview()
                     preview -> App(preview, args, theme) { theme = it; Local.setTheme(ctx, it) }
                     else -> OnboardingGate { App(preview, args, theme) { theme = it; Local.setTheme(ctx, it) } } } }
         }
@@ -205,6 +206,8 @@ fun App(preview: Boolean, a: StartArgs, theme: String, setTheme: (String) -> Uni
     } }
     if (showModels) ModelSheet(chatType, st) { showModels = false }
     if (notif) NotificationsSheet(preview) { notif = false }
+    LaunchedEffect(Unit) { if (preview) { Caps.live = a.screen == "live" || a.screen == "live-door"; LiveCall.open = a.screen == "live" } else Caps.load() }
+    if (LiveCall.open) LiveCallScreen(preview) { LiveCall.open = false }
 }
 
 @Composable fun DrawerRow(icon: androidx.compose.ui.graphics.vector.ImageVector, label: String, selected: Boolean = false, strong: Boolean = false, indent: Boolean = false, filled: androidx.compose.ui.graphics.vector.ImageVector? = null, onClick: () -> Unit) =

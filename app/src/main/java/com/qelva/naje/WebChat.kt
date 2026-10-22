@@ -84,9 +84,10 @@ fun WebChatScreen(preview: Boolean, type: String, draft: String = "", sample: Li
         snapshotFlow { listOf(st.imageModel, st.imageQuality, st.aspect, st.videoModel, st.videoRes, st.videoDur, st.videoAspect) }.collect { v -> fav.edit().putString("imageModel", v[0]).putString("imageQuality", v[1]).putString("aspect", v[2]).putString("videoModel", v[3]).putString("videoRes", v[4]).putString("videoDur", v[5]).putString("videoAspect", v[6]).apply() } } }
     var balance by remember { mutableStateOf<Double?>(if (preview && PreviewFlags.sub == "lowbal") 0.5 else null) }; var spendAsk by remember { mutableStateOf<Pair<String, Boolean>?>(null) }; var spendOk by remember { mutableStateOf(false) }
     LaunchedEffect(Unit) { if (!preview) { SpendGuard.load(ctx); balance = runCatching { Backend.balance() }.getOrNull() } }
-    var input by remember { mutableStateOf(if (draft.startsWith("pop-")) "" else draft.ifBlank { if (preview) "" else (if (temp) "" else draftPrefs.getString("d_" + (chatIdIn ?: "new_$type"), "").orEmpty()) }) }
+    var input by remember { mutableStateOf(if (draft.startsWith("pop-") || (preview && draft == "seg")) "" else draft.ifBlank { if (preview) "" else (if (temp) "" else draftPrefs.getString("d_" + (chatIdIn ?: "new_$type"), "").orEmpty()) }) }
     LaunchedEffect(input) { if (!preview && !temp) { kotlinx.coroutines.delay(400); draftPrefs.edit().putString("d_" + (chatIdIn ?: "new_$type"), input).apply() } }; var busy by remember { mutableStateOf(preview && PreviewFlags.screen in listOf("thinking", "steer", "trace")) }; var activity by remember { mutableStateOf<String?>(null) }
     var pop by remember { mutableStateOf(if (preview && PreviewFlags.sub.startsWith("pop-")) PreviewFlags.sub.removePrefix("pop-") else null) }; LaunchedEffect(Unit) { if (!preview) GenPricing.load() else UserTier.rank = 1 }
+    if (preview) remember { if (PreviewFlags.sub == "seg") { GenSegments.index = 2; GenSegments.count = 3 } else GenSegments.reset(); 0 }
     var showSettings by remember { mutableStateOf(openSettingsInitially) }; var showModels by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope(); val list = rememberLazyListState()
     var quote by remember { mutableStateOf<Msg?>(if (preview && PreviewFlags.screen == "reply") sample.lastOrNull { it.role == "assistant" } else null) }; val queued = remember { mutableStateListOf<String>().apply { if (preview && PreviewFlags.screen == "steer") add(tr(R.string.ix_sample_steer)) } }; var hl by remember { mutableStateOf<Long?>(null) }
@@ -240,13 +241,13 @@ fun WebChatScreen(preview: Boolean, type: String, draft: String = "", sample: Li
                     if (acc.isEmpty()) upd { it.copy(text = tr(R.string.s_90f65bb8)) }
                 } else {
                     activity = tr(R.string.s_bf08afd5)
-                    val myJob = newFsId(); body.put("jobId", myJob)
+                    val myJob = newFsId(); body.put("jobId", myJob); GenSegments.reset(if (et == "video") GenSegments.expected(st.videoDur.toIntOrNull() ?: 0) else 0)
                     if (et == "document") { body.put("type", "document").put("docType", use.docFormat).put("pagesCount", use.pages.toInt()).put("paperSize", use.paper) }
                     val j = Backend.call("/api/generate", body)
                     if (j.optString("action") == "model_upgrade_suggestion") { risk = t to j.optJSONObject("textRisk"); msgs.remove(cur); throw Done() }
                     if (j.optBoolean("needsClarification") || j.optString("action") == "chat") { upd { it.copy(text = j.optString("message").ifBlank { j.optString("chatReply") }) }; throw Done() }
                     val jid = j.optString("jobId").ifBlank { if (j.optString("status") == "queued" || j.optBoolean("success")) myJob else "" }
-                    if (jid.isNotBlank()) { polling = true; val done = try { Backend.pollJob(jid, false) { activity = tr(R.string.s_0b1afb6f, it) } } finally { polling = false }
+                    if (jid.isNotBlank()) { polling = true; val done = try { Backend.pollJob(jid, false, maxMs = if (et == "video") 300_000L + GenSegments.expected(st.videoDur.toIntOrNull() ?: 0) * 240_000L else 690_000L) { activity = GenSegments.label()?.let { seg -> "$seg · $it" } ?: tr(R.string.s_0b1afb6f, it) } } finally { polling = false }
                         docFiles(ctx, done.optJSONObject("documentData") ?: done.optJSONObject("result")?.optJSONObject("documentData")).takeIf { it.isNotEmpty() }?.let { fs -> upd { it.copy(media = (it.media + fs).distinct()) } }
                         if (done.optString("action") == "model_upgrade_suggestion") { risk = t to done.optJSONObject("textRisk"); msgs.remove(cur); throw Done() }
                         upd { it.copy(text = done.optString("message").ifBlank { tr(R.string.s_9d6429f7) }, media = (listOfNotNull(done.optString("permanentMediaUrl").takeIf { u -> u.startsWith("http") }) + findMedia(done)).distinct()) } }
@@ -297,7 +298,7 @@ fun WebChatScreen(preview: Boolean, type: String, draft: String = "", sample: Li
                 if (busy) item { val lbl = (if (slow) tr(R.string.ct_slow) + " · " else "") + (activity ?: msgs.lastOrNull()?.steps?.lastOrNull { it.status == "running" }?.title ?: tr(R.string.s_aef8ad6f))
                     val streaming = msgs.lastOrNull()?.let { it.role == "assistant" && it.text.isNotBlank() && it.media.isEmpty() } == true
                     if (streaming && queued.isEmpty()) InkCaret() else {
-                    when (type) { "image" -> InkPlaceholder("image", st.aspect.split(":").let { (it.getOrNull(0)?.toFloatOrNull() ?: 1f) / (it.getOrNull(1)?.toFloatOrNull() ?: 1f) }, null); "video" -> InkPlaceholder("video", 16f / 9f, null); "voice" -> InkPlaceholder("voice", 1f, null) }
+                    when (type) { "image" -> InkPlaceholder("image", st.aspect.split(":").let { (it.getOrNull(0)?.toFloatOrNull() ?: 1f) / (it.getOrNull(1)?.toFloatOrNull() ?: 1f) }, null); "video" -> Column { InkPlaceholder("video", if (st.videoAspect == "9:16") 9f / 16f else 16f / 9f, null); if (GenSegments.count > 1) SegmentTrack(GenSegments.index, GenSegments.count) }; "voice" -> InkPlaceholder("voice", 1f, null) }
                     Box(Modifier.padding(top = if (type in listOf("image", "video", "voice")) 10.dp else 0.dp)) { LiveStatus(lbl, queued.toList()) } } }
             }
             var seen by remember { mutableIntStateOf(msgs.size) }; LaunchedEffect(list.canScrollForward, msgs.size) { if (!list.canScrollForward) seen = msgs.size }

@@ -72,14 +72,15 @@ val IMAGE_GEN_MODELS get() = listOf(
     GenModel("spectra", "Naje Imagine", L("توازن مثالي بين الدقة العالية وتفاصيل الألوان.", "The ideal balance of high fidelity and rich colour."), listOf(GenPricing.fmt(GenPricing.imageBase("spectra")) + L(" (افتراضي)", " (default)"), "1K & 2K"), Icons.Outlined.Diamond),
     GenModel("nova", "Naje Imagine Pro", L("أقصى واقعية سينمائية ودقة متناهية بالتفاصيل.", "Peak cinematic realism and exquisite detail."), listOf(GenPricing.fmt(GenPricing.imageBase("nova")) + L(" (احترافي)", " (pro)"), "1K · 2K · 4K"), Icons.Outlined.Diamond))
 val VIDEO_GEN_MODELS get() = listOf(
-    GenModel("veo", "Naje Video Lite", L("توليد فوري وانسيابي للمشاهد السريعة والحركات اليومية بجودة 720p HD.", "Instant, fluid generation for quick scenes and everyday motion in 720p HD."), listOf(perSec("veo"), "720p · 1080p", L("4–8 ث", "4–8 s")), Icons.Outlined.PlayCircleOutline),
-    GenModel("core", "Naje Video Core", L("محرك ذكي متعدد الجودات حتى 4K لإنتاج مقاطع ديناميكية بتفاصيل سينمائية متزنة.", "A smart multi-quality engine up to 4K for dynamic clips with balanced cinematic detail."), listOf(perSec("core"), L("حتى 4K", "up to 4K"), L("3–10 ث", "3–10 s")), Icons.Outlined.HighQuality),
-    GenModel("veo-pro", "Naje Video Pro", L("إخراج سينمائي متقدم لمدد أطول حتى 30 ثانية بدقة 4K مع تحكم بصري عميق وثبات عالٍ.", "Advanced cinematic direction for longer takes up to 30 s in 4K, with deep visual control and stability."), listOf(perSec("veo-pro"), "4K", L("10–30 ث", "10–30 s")), Icons.Outlined.Videocam),
-    GenModel("veo-ultra", "Naje Video Ultra", L("أعلى قدرة إخراجية سينمائية للمشاهد الطويلة حتى 40 ثانية متواصلة بدقة 4K Ultra HD.", "Our highest cinematic power for long scenes up to 40 continuous seconds in 4K Ultra HD."), listOf(perSec("veo-ultra"), "4K Ultra", L("40 ث", "40 s")), Icons.Outlined.Stars))
+    GenModel("veo", "Naje Video Lite", L("توليد فوري وانسيابي للمشاهد السريعة والحركات اليومية بجودة 720p HD.", "Instant, fluid generation for quick scenes and everyday motion in 720p HD."), listOf(perSec("veo"), "720p · 1080p", L("4–40 ث", "4–40 s")), Icons.Outlined.PlayCircleOutline),
+    GenModel("core", "Naje Video Core", L("محرك ذكي متعدد الجودات حتى 4K لإنتاج مقاطع ديناميكية بتفاصيل سينمائية متزنة.", "A smart multi-quality engine up to 4K for dynamic clips with balanced cinematic detail."), listOf(perSec("core"), L("حتى 4K", "up to 4K"), L("3–40 ث", "3–40 s")), Icons.Outlined.HighQuality),
+    GenModel("veo-pro", "Naje Video Pro", L("إخراج سينمائي متقدم لمدد أطول حتى 30 ثانية بدقة 4K مع تحكم بصري عميق وثبات عالٍ.", "Advanced cinematic direction for longer takes up to 30 s in 4K, with deep visual control and stability."), listOf(perSec("veo-pro"), "4K", L("10–40 ث", "10–40 s")), Icons.Outlined.Videocam),
+    GenModel("veo-ultra", "Naje Video Ultra", L("أعلى قدرة إخراجية سينمائية للمشاهد الطويلة حتى 40 ثانية متواصلة بدقة 4K Ultra HD.", "Our highest cinematic power for long scenes up to 40 continuous seconds in 4K Ultra HD."), listOf(perSec("veo-ultra"), "4K Ultra", L("10–40 ث", "10–40 s")), Icons.Outlined.Stars))
 
 /** NajeVideoCardsToolbar rules */
 fun videoResFor(m: String) = if (m == "veo") listOf("720p" to "720p HD") else listOf("360p" to "360p SD", "720p" to "720p HD", "1080p" to "1080p Full HD", "4k" to "4K Ultra HD")
-fun videoDursFor(m: String) = when (m) { "veo" -> listOf("4", "6", "8"); "core" -> (3..10).map { "$it" }; "veo-pro" -> listOf("10", "20", "30"); "veo-ultra" -> listOf("40"); else -> listOf("5", "10") }
+/** Native clip lengths, then 20/30/40 s made server-side by chaining extensions. Locks follow needVideo (Lite 10 · Core 20 · Pro 30 · Ultra 40). */
+fun videoDursFor(m: String) = when (m) { "veo" -> listOf("4", "6", "8", "10"); "core" -> (3..10).map { "$it" }; "veo-pro" -> listOf("10"); "veo-ultra" -> listOf("10"); else -> listOf("5", "10") } + listOf("20", "30", "40")
 fun normalizeVideo(st: GenSettings) {
     if (st.videoModel == "veo") st.videoRes = "720p"
     if (st.videoDur !in videoDursFor(st.videoModel)) st.videoDur = when (st.videoModel) { "veo" -> "4"; "core" -> "5"; "veo-pro" -> "10"; "veo-ultra" -> "40"; else -> "5" }
@@ -132,7 +133,7 @@ private class AboveAnchor(val gap: Int) : androidx.compose.ui.window.PopupPositi
                     listOf("4096×4096", GenPricing.fmt(GenPricing.imagePoints("nova", "ultra"))), tag = "4K", enabled = pro || uLock, lockTier = if (uLock) 3 else null) { if (uLock) PayGate.show = true else { st.imageQuality = "ultra" }; done() }
                 if (lite) TextButton({ st.imageModel = "spectra"; st.imageQuality = "hd"; done() }, Modifier.fillMaxWidth()) { Text(L("الترقية إلى Naje Imagine بدقة 2K", "Upgrade to Naje Imagine in 2K"), color = Ink) }
             } else videoResFor(st.videoModel).forEach { (id, lbl) -> val need = needVideo(0, id); PillRow(st.videoRes == id, lbl, if (locked(need)) need else null) { if (locked(need)) PayGate.show = true else st.videoRes = id; done() } }
-            "duration" -> videoDursFor(st.videoModel).forEach { d -> val need = needVideo(d.toInt(), "720p"); PillRow(st.videoDur == d, durLabel(d), if (locked(need)) need else null) { if (locked(need)) PayGate.show = true else st.videoDur = d; done() } }
+            "duration" -> videoDursFor(st.videoModel).forEach { d -> val need = needVideo(d.toInt(), "720p"); PillRow(st.videoDur == d, durLabel(d) + (if (locked(need)) "" else " · " + GenPricing.fmt(d.toDouble() * GenPricing.videoPerSecond(st.videoModel, st.videoRes))), if (locked(need)) need else null) { if (locked(need)) PayGate.show = true else st.videoDur = d; done() } }
             else -> (if (img) IMAGE_ASPECT_IDS else listOf("16:9", "9:16")).forEach { a -> PillRow((if (img) st.aspect else st.videoAspect) == a, if (img) a else a + L(if (a == "16:9") "  عرضي" else "  طولي", if (a == "16:9") "  landscape" else "  portrait")) {
                 if (img) { st.aspect = a; st.imagePreset = "" } else st.videoAspect = a; done() } }
         }

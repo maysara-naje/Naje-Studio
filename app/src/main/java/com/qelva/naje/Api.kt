@@ -1,5 +1,7 @@
 package com.qelva.naje
 
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
 import android.content.Context
 import com.google.firebase.FirebaseApp
 import com.google.firebase.FirebaseOptions
@@ -230,14 +232,19 @@ object Backend {
     suspend fun executeToolStream(body: JSONObject, onEvent: suspend (JSONObject) -> Unit) = sse("/api/agent/execute-tool-stream", body, onEvent)
 
     /** generation_jobs (Firestore) and surface work (/api/work) polling until terminal. */
-    suspend fun pollJob(jobId: String, surface: Boolean, onTick: (String) -> Unit): JSONObject {
-        repeat(120) { i ->
+    /** Polls a job. Long videos are made server-side as chained segments; the job doc may carry
+     *  segmentIndex (1-based) / segmentCount (aliases: segment/segments, currentSegment/totalSegments) → [GenSegments].
+     *  maxMs bounds the whole wait (default ≈11.5 min; long chained videos pass more). */
+    suspend fun pollJob(jobId: String, surface: Boolean, maxMs: Long = 690_000, onTick: (String) -> Unit): JSONObject {
+        val start = System.currentTimeMillis(); var i = 0
+        while (System.currentTimeMillis() - start < maxMs) {
             val j = runCatching { if (surface) call("/api/work/$jobId") else fsGet("generation_jobs", jobId) }.getOrNull()
             val st = j?.optString("status").orEmpty().lowercase()
+            if (j != null) GenSegments.read(j)
             if (st in listOf("completed", "succeeded", "done")) return j!!
             if (st in listOf("failed", "expired", "cancelled")) throw ApiError(j!!.optString("error").ifBlank { tr(R.string.s_bda83563) })
             onTick(when { j == null -> tr(R.string.s_8de2ed4f); j.has("progress") -> "${j.optInt("progress")}%"; j.has("stepLabel") -> j.optString("stepLabel"); else -> st.ifBlank { tr(R.string.s_fc0b6cce) } })
-            kotlinx.coroutines.delay(if (i < 10) 3000 else 6000)
+            kotlinx.coroutines.delay(if (i++ < 10) 3000 else 6000)
         }
         throw ApiError(tr(R.string.s_56673535))
     }
@@ -294,4 +301,18 @@ fun outputText(o: Any?): String = when (o) {
     null, JSONObject.NULL -> ""; is String -> o
     is JSONObject -> listOf("summary", "message", "text", "content", "markdown", "result", "output").firstNotNullOfOrNull { k -> o.opt(k)?.let { outputText(it) }?.takeIf { it.isNotBlank() } } ?: ""
     else -> o.toString()
+}
+
+/** Segment progress of a chained (extended) video job; 0 = unknown. Reset before each generation. */
+object GenSegments {
+    var index by androidx.compose.runtime.mutableIntStateOf(0); var count by androidx.compose.runtime.mutableIntStateOf(0)
+    fun reset(expected: Int = 0) { index = if (expected > 1) 1 else 0; count = expected }
+    fun read(j: JSONObject) {
+        fun pick(vararg k: String) = k.firstNotNullOfOrNull { n -> j.optInt(n, -1).takeIf { it >= 0 } ?: j.optJSONObject("progressDetail")?.optInt(n, -1)?.takeIf { it >= 0 } }
+        pick("segmentCount", "segments", "totalSegments")?.let { if (it > 0) count = it }
+        pick("segmentIndex", "segment", "currentSegment")?.let { if (it > 0) index = it }
+    }
+    /** Client estimate before the server reports: base clip ≤10 s, then +10 s per extension. */
+    fun expected(sec: Int) = if (sec <= 10) 1 else 1 + (sec - 1) / 10
+    fun label(): String? = if (count > 1 && index > 0) (if (Lang.en) "Segment ${index.coerceAtMost(count)} of $count" else "المقطع ${index.coerceAtMost(count)} من $count") else null
 }

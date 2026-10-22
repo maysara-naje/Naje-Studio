@@ -2,6 +2,10 @@ package com.qelva.naje
 
 import androidx.compose.animation.core.*
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.*
@@ -171,3 +175,19 @@ private fun androidx.compose.ui.graphics.drawscope.DrawScope.robot(dx: Float, dy
         moveTo(210f + dx, 242f + dy); lineTo(210f + dx, 252f + dy); moveTo(229f + dx, 242f + dy); lineTo(229f + dx, 252f + dy) }
     drawPath(p, GOLD_BRUSH, style = st, alpha = alphaNow)
 }
+
+/** Chained-video progress: one pill per segment — done = ink, current = breathing ink, pending = hairline. */
+@Composable fun SegmentTrack(index: Int, count: Int) {
+    val ink = MaterialTheme.colorScheme.onSurface; val line = MaterialTheme.colorScheme.outlineVariant
+    val br = if (reducedMotion()) 1f else rememberInfiniteTransition(label = "seg").animateFloat(.35f, 1f, infiniteRepeatable(tween(900, easing = FastOutSlowInEasing), RepeatMode.Reverse), label = "a").value
+    Column(Modifier.fillMaxWidth(.82f).padding(top = 10.dp)) {
+        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            repeat(count) { i -> val n = i + 1
+                Box(Modifier.weight(1f).height(4.dp).clip(RoundedCornerShape(2.dp)).let { m -> m.then(Modifier.graphicsLayer { alpha = if (n == index) br else 1f }) }
+                    .then(Modifier.drawBehindColor(if (n <= index) ink else line))) } }
+        Text(if (Lang.en) "Segment ${index.coerceIn(1, count)} of $count" else "المقطع ${index.coerceIn(1, count)} من $count",
+            color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.labelMedium, modifier = Modifier.padding(top = 6.dp)
+                .semantics { liveRegion = LiveRegionMode.Polite })
+    }
+}
+private fun Modifier.drawBehindColor(c: Color) = this.then(Modifier.background(c))

@@ -32,6 +32,7 @@ import androidx.compose.material.icons.filled.Folder as FFolder
 import androidx.compose.material.icons.filled.GridView as FGridView
 import androidx.compose.material.icons.filled.Toll as FToll
 import androidx.compose.material.icons.filled.EditNote as FEditNote
+import androidx.compose.material.icons.filled.Notifications as FNotifications
 import kotlin.math.cos
 import kotlin.math.sin
 
@@ -111,7 +112,7 @@ fun DrawScope.checkFrame(p: Float, color: Color, weight: Float = 2f) {
 
 /* ---------- fill on select ---------- */
 
-object Filled { val Folder get() = Icons.Filled.FFolder; val GridView get() = Icons.Filled.FGridView; val Toll get() = Icons.Filled.FToll; val EditNote get() = Icons.Filled.FEditNote }
+object Filled { val Folder get() = Icons.Filled.FFolder; val GridView get() = Icons.Filled.FGridView; val Toll get() = Icons.Filled.FToll; val EditNote get() = Icons.Filled.FEditNote; val Notifications get() = Icons.Filled.FNotifications }
 
 /** Outlined icon that fills with ink when selected: the filled glyph swells in from 80% on a soft spring. */
 @Composable fun FillIcon(outlined: ImageVector, filled: ImageVector?, selected: Boolean, tint: Color = Ink, size: Dp = 20.dp) {

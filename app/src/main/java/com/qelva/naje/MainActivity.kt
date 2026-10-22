@@ -140,6 +140,7 @@ fun App(preview: Boolean, a: StartArgs, theme: String, setTheme: (String) -> Uni
 
 @Composable fun AppMain(preview: Boolean, a: StartArgs, theme: String, setTheme: (String) -> Unit, onSignedOut: () -> Unit) {
     var signedIn by remember { mutableStateOf(true) }; LaunchedEffect(signedIn) { if (!signedIn) onSignedOut() }
+    remember { if (preview && a.screen == "temp") TempChat.on = true }
     var tab by remember { mutableStateOf(when (a.screen) { "studios" -> Tab.Studios; "files" -> Tab.Files; "settings", "credits", "store" -> Tab.Account; else -> Tab.Chat }) }
     var studio by remember { mutableStateOf(STUDIOS.firstOrNull { it.id == a.studio }) }
     var openChat by remember { mutableStateOf<Pair<String, String>?>(null) }
@@ -152,7 +153,9 @@ fun App(preview: Boolean, a: StartArgs, theme: String, setTheme: (String) -> Uni
     var carry by remember { mutableStateOf(a.draft) }
     val dl by DeepLinkTarget; LaunchedEffect(dl) { dl?.let { openChat = it; chatType = it.second; DeepLinkTarget.value = null; go(Tab.Chat) } }
     var botOpen by remember { mutableStateOf<Pair<Bot?, String>?>(when (a.screen) { "bot" -> Bots.samples[0] to (a.draft.ifBlank { "chat" }); "bot-new" -> null to "new"; else -> null }) }
-    fun newChat(type: String = "text", draft: String = "") { openChat = null; chatType = type; carry = draft; chatKey++; go(Tab.Chat) }
+    var notif by remember { mutableStateOf(preview && a.screen == "notifications") }
+    LaunchedEffect(tab, openChat, studio) { if (tab != Tab.Chat || openChat != null || studio != null) TempChat.on = false }
+    fun newChat(type: String = "text", draft: String = "", temp: Boolean = false) { TempChat.on = temp; openChat = null; chatType = type; carry = draft; chatKey++; go(Tab.Chat) }
     ModalNavigationDrawer(drawerState = drawer, gesturesEnabled = studio == null, drawerContent = {
         ModalDrawerSheet(drawerContainerColor = Bar, modifier = Modifier.width(304.dp)) {
             Column(Modifier.fillMaxHeight().padding(horizontal = 12.dp)) {
@@ -166,6 +169,7 @@ fun App(preview: Boolean, a: StartArgs, theme: String, setTheme: (String) -> Uni
                     DrawerRow(Icons.Outlined.ChevronLeft, s0.name, studio?.id == s0.id, indent = true) { studio = s0; scope.launch { drawer.close() } } }
                 DrawerRow(Icons.Outlined.Folder, tr(R.string.s_340ba91b), tab == Tab.Files, filled = Filled.Folder) { go(Tab.Files) }
                 DrawerRow(Icons.Outlined.Toll, tr(R.string.s_aa28150a), false, filled = Filled.Toll) { go(Tab.Account) }
+                DrawerRow(Icons.Outlined.NotificationsNone, tr(R.string.s_27fa7a60), notif, filled = Filled.Notifications) { notif = true; scope.launch { drawer.close() } }
                 HorizontalDivider(color = Line, modifier = Modifier.padding(vertical = 8.dp))
                 BotsSection(preview, onOpen = { botOpen = it to "chat"; scope.launch { drawer.close() } }, onNew = { botOpen = null to "new"; scope.launch { drawer.close() } })
                 BackgroundRuns(preview) { id -> openChat = id to "agent"; go(Tab.Chat) }
@@ -181,7 +185,7 @@ fun App(preview: Boolean, a: StartArgs, theme: String, setTheme: (String) -> Uni
         VerifyBanner(preview && a.screen == "verify")
         val chatMode = tab == Tab.Chat && (openChat == null || CHAT_TYPES.any { it.id == openChat!!.second })
         botOpen?.let { (bt, v) -> key(bt?.id, v) { BotScreen(preview, bt, if (v.startsWith("live")) "live" else if (v == "profile" || v == "computer") "profile" else "chat") { botOpen = null } }; return@Column }
-        if (studio == null) TopBar(tab, if (chatMode) st.modelLabel(chatType) else null, onMenu = { scope.launch { drawer.open() } }, onModel = { showModels = true }, onNew = { newChat() }, preview = preview, onOpenChat = { id, t -> openChat = id to t; chatType = t; go(Tab.Chat) }, currentType = chatType)
+        if (studio == null) TopBar(tab, if (chatMode) st.modelLabel(chatType) else null, onMenu = { scope.launch { drawer.open() } }, onModel = { showModels = true }, onNew = { newChat() }, temp = TempChat.on, onTemp = { newChat(chatType, temp = !TempChat.on) }, preview = preview, onOpenChat = { id, t -> openChat = id to t; chatType = t; go(Tab.Chat) }, currentType = chatType)
         Box(Modifier.weight(1f)) {
             AnimatedContent(Triple(tab, studio, openChat), transitionSpec = { (fadeIn(tween(240, 60)) + scaleIn(tween(320, easing = FastOutSlowInEasing), initialScale = .985f) + slideInVertically(tween(320, easing = FastOutSlowInEasing)) { it / 40 }) togetherWith fadeOut(tween(140)) }, label = "nav") { (t, st0, oc) ->
                 when {
@@ -197,6 +201,7 @@ fun App(preview: Boolean, a: StartArgs, theme: String, setTheme: (String) -> Uni
         }
     } }
     if (showModels) ModelSheet(chatType, st) { showModels = false }
+    if (notif) NotificationsSheet(preview) { notif = false }
 }
 
 @Composable fun DrawerRow(icon: androidx.compose.ui.graphics.vector.ImageVector, label: String, selected: Boolean = false, strong: Boolean = false, indent: Boolean = false, filled: androidx.compose.ui.graphics.vector.ImageVector? = null, onClick: () -> Unit) =
@@ -239,17 +244,18 @@ fun webSample(screen: String?, type: String): List<Msg> = when {
 }
 
 @Composable
-fun TopBar(tab: Tab, model: String?, onMenu: () -> Unit, onModel: () -> Unit, onNew: () -> Unit, preview: Boolean, onOpenChat: (String, String) -> Unit = { _, _ -> }, currentType: String = "text") = Box(Modifier.fillMaxWidth().height(60.dp)) {
+fun TopBar(tab: Tab, model: String?, onMenu: () -> Unit, onModel: () -> Unit, onNew: () -> Unit, temp: Boolean = false, onTemp: (() -> Unit)? = null, preview: Boolean, onOpenChat: (String, String) -> Unit = { _, _ -> }, currentType: String = "text") = Box(Modifier.fillMaxWidth().height(60.dp)) {
     Row(Modifier.fillMaxSize().padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
         IconButton(onMenu) { Icon(Icons.Outlined.Menu, tr(R.string.s_426510a4), tint = Ink) }
         if (model == null) Text(tab.label, style = MaterialTheme.typography.titleMedium, color = Ink, modifier = Modifier.padding(start = 8.dp))
         Spacer(Modifier.weight(1f))
-        var notif by remember { mutableStateOf(preview && PreviewFlags.screen == "notifications") }
-        IconButton({ notif = true }) { Icon(Icons.Outlined.NotificationsNone, tr(R.string.s_27fa7a60), tint = Ink) }
+        // Temporary chat toggle (chat only). Filled well when on so the state reads at a glance.
+        if (model != null && onTemp != null) IconButton(onTemp, Modifier.pressScale(.9f).selectPulse(temp, Ink)) {
+            Box(Modifier.size(36.dp).clip(androidx.compose.foundation.shape.CircleShape).background(if (temp) Ink else androidx.compose.ui.graphics.Color.Transparent), contentAlignment = Alignment.Center) {
+                Icon(TempChat.icon, if (temp) (if (Lang.en) "Temporary chat on. Tap to end" else "المحادثة المؤقتة مفعّلة، اضغط لإنهائها") else (if (Lang.en) "Start a temporary chat" else "ابدأ محادثة مؤقتة"), Modifier.size(21.dp), tint = if (temp) Paper else Ink) } }
         var chats by remember { mutableStateOf(preview && PreviewFlags.screen == "chats") }
         IconButton({ chats = true }) { Icon(NajeChatsIcon, if (Lang.en) "Chats" else "المحادثات", Modifier.size(22.dp), tint = Ink) }
         if (chats) ChatsSheet(preview, currentType, onNew, { id, t -> onOpenChat(id, t) }) { chats = false }
-        if (notif) NotificationsSheet(preview) { notif = false }
     }
     // Chat header: Naje's mark centred with a presence dot, and the model as a quiet pill under it (tap → model sheet).
     if (model != null) Column(Modifier.align(Alignment.Center).clip(RoundedCornerShape(14.dp)).clickable(onClick = onModel).padding(horizontal = 10.dp, vertical = 2.dp), horizontalAlignment = Alignment.CenterHorizontally) {

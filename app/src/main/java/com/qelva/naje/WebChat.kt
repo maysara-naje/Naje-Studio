@@ -74,6 +74,7 @@ class GenSettings {
 fun WebChatScreen(preview: Boolean, type: String, draft: String = "", sample: List<Msg> = emptyList(), chatIdIn: String? = null, onType: (String) -> Unit, onNewChat: (String, String) -> Unit = { _, _ -> }, openSettingsInitially: Boolean = false, st: GenSettings = remember { GenSettings() }) {
     val ctx = LocalContext.current; val haptic = LocalHapticFeedback.current
     var remoteId by remember { mutableStateOf(chatIdIn) }
+    val temp = remember { TempChat.on && chatIdIn == null }
     val msgs = remember { mutableStateListOf<Msg>().apply { addAll(sample) } }
     var loading by remember { mutableStateOf(chatIdIn != null && !preview) }
     val draftPrefs = remember { ctx.getSharedPreferences("naje_drafts", 0) }
@@ -83,8 +84,8 @@ fun WebChatScreen(preview: Boolean, type: String, draft: String = "", sample: Li
         snapshotFlow { listOf(st.imageModel, st.imageQuality, st.aspect, st.videoModel, st.videoRes, st.videoDur, st.videoAspect) }.collect { v -> fav.edit().putString("imageModel", v[0]).putString("imageQuality", v[1]).putString("aspect", v[2]).putString("videoModel", v[3]).putString("videoRes", v[4]).putString("videoDur", v[5]).putString("videoAspect", v[6]).apply() } } }
     var balance by remember { mutableStateOf<Double?>(if (preview && PreviewFlags.sub == "lowbal") 0.5 else null) }; var spendAsk by remember { mutableStateOf<Pair<String, Boolean>?>(null) }; var spendOk by remember { mutableStateOf(false) }
     LaunchedEffect(Unit) { if (!preview) { SpendGuard.load(ctx); balance = runCatching { Backend.balance() }.getOrNull() } }
-    var input by remember { mutableStateOf(if (draft.startsWith("pop-")) "" else draft.ifBlank { if (preview) "" else draftPrefs.getString("d_" + (chatIdIn ?: "new_$type"), "").orEmpty() }) }
-    LaunchedEffect(input) { if (!preview) { kotlinx.coroutines.delay(400); draftPrefs.edit().putString("d_" + (chatIdIn ?: "new_$type"), input).apply() } }; var busy by remember { mutableStateOf(preview && PreviewFlags.screen in listOf("thinking", "steer", "trace")) }; var activity by remember { mutableStateOf<String?>(null) }
+    var input by remember { mutableStateOf(if (draft.startsWith("pop-")) "" else draft.ifBlank { if (preview) "" else (if (temp) "" else draftPrefs.getString("d_" + (chatIdIn ?: "new_$type"), "").orEmpty()) }) }
+    LaunchedEffect(input) { if (!preview && !temp) { kotlinx.coroutines.delay(400); draftPrefs.edit().putString("d_" + (chatIdIn ?: "new_$type"), input).apply() } }; var busy by remember { mutableStateOf(preview && PreviewFlags.screen in listOf("thinking", "steer", "trace")) }; var activity by remember { mutableStateOf<String?>(null) }
     var pop by remember { mutableStateOf(if (preview && PreviewFlags.sub.startsWith("pop-")) PreviewFlags.sub.removePrefix("pop-") else null) }; LaunchedEffect(Unit) { if (!preview) GenPricing.load() else UserTier.rank = 1 }
     var showSettings by remember { mutableStateOf(openSettingsInitially) }; var showModels by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope(); val list = rememberLazyListState()
@@ -150,7 +151,7 @@ fun WebChatScreen(preview: Boolean, type: String, draft: String = "", sample: Li
             // Smart reaction: the router model judged this message needs no reply ("تمام", "ok", thanks) → react on it instead of answering.
             if (type == "text" && !resend && d.react != null && fileNames.isEmpty()) { msgs.lastOrNull { it.role == "user" }?.let { um -> Reactions.set(ctx, um, d.react)
                     // Keep it in history like any turn: the user's message, carrying Naje's reaction (web reads messages.reaction).
-                    val cid = remoteId ?: runCatching { Backend.newChat(type, t.take(40)) }.getOrNull()?.also { remoteId = it }
+                    val cid = remoteId ?: (if (temp) null else runCatching { Backend.newChat(type, t.take(40)) }.getOrNull()?.also { remoteId = it })
                     cid?.let { c -> runCatching { val mid = Backend.saveMessage(c, "user", t, JSONObject().put("reaction", d.react).put("reactedBy", "naje"))
                         val i = msgs.indexOfFirst { it.id == um.id }; if (i >= 0) msgs[i] = um.copy(remoteId = mid) } } }
                 haptic.performHapticFeedback(HapticFeedbackType.LongPress); busy = false; activity = null; return@launch }
@@ -163,12 +164,13 @@ fun WebChatScreen(preview: Boolean, type: String, draft: String = "", sample: Li
                 d.voice?.takeIf { v -> VOICES.any { it.id == v } }?.let { voice = it } } else st
             if (type == "text") st.grounding = d.search
             val history = JSONArray().apply { msgs.dropLast(1).takeLast(20).forEach { put(JSONObject().put("role", if (it.role == "user") "user" else "assistant").put("content", it.text.take(6000))) } }
-            val id = remoteId ?: runCatching { Backend.newChat(type, t.take(40)) }.getOrNull()?.also { remoteId = it }
+            val id = remoteId ?: (if (temp) null else runCatching { Backend.newChat(type, t.take(40)) }.getOrNull()?.also { remoteId = it })
             id?.let { runCatching { Backend.saveMessage(it, "user", t) } }
             val tp = tmpl; val finalPrompt = when { tp == null -> t; type == "video" -> "${tp.prompt} Subject: $t"
                 type == "image" -> listOfNotNull(tp.prompt, IDENTITY_LOCK.takeIf { tp.requiresPhoto || sentFiles.length() > 0 }, QUALITY_ANCHOR, t.takeIf { it.isNotBlank() }?.let { "Additional User Details: $it" }, NEGATIVE_DIRECTIVES).joinToString("\n\n")
                 else -> t }
             val body = use.body(if (et == "document") "text" else et, finalPrompt, id, history, sentFiles)
+            if (temp) body.put("temporary", true).put("skipMemory", true).put("saveHistory", false)
             if (ack) body.put("textRiskAcknowledged", true); forceModel?.let { body.put("model", it) }
             if (src != null) { body.put("isEdit", true); sentMask?.let { body.put("maskData", it) } }
             val live = Msg("assistant", ""); msgs.add(live); var cur = live
@@ -250,7 +252,7 @@ fun WebChatScreen(preview: Boolean, type: String, draft: String = "", sample: Li
             if (et == "ui" && cur.kind != "error" && cur.text.isNotBlank()) id?.let { rid -> runCatching { val n = Backend.fsQuery("edit_history", mapOf("docId" to rid, "ownerId" to (Backend.uid ?: ""))).size + 1
                 Backend.fsCreate("edit_history", JSONObject().put("docId", rid).put("ownerId", Backend.uid).put("version", n).put("changeSummary", t.take(100)).put("content", cur.text).put("timestamp", System.currentTimeMillis())) } }
             id?.let { rid -> runCatching { val mid = Backend.saveMessage(rid, "assistant", cur.text, JSONObject().put("mediaUrls", JSONArray(cur.media)).apply { if (cur.thought.isNotBlank()) put("thought", cur.thought) }); upd { it.copy(remoteId = mid) }; Backend.touchChat(rid, null) } }
-            cur.media.forEach { Local.addFile(ctx, it, CHAT_TYPES.first { c -> c.id == type }.label) }
+            if (!temp) cur.media.forEach { Local.addFile(ctx, it, CHAT_TYPES.first { c -> c.id == type }.label) }
         }
         // Watchdog: never a silent wait. "Taking longer" after 20s without progress; after 90s without any progress the turn ends in a visible error with Retry.
         val myJob = job; if (!preview && myJob != null) scope.launch { var sig: Any? = null; var changed = System.currentTimeMillis()
@@ -271,6 +273,7 @@ fun WebChatScreen(preview: Boolean, type: String, draft: String = "", sample: Li
     LaunchedEffect(busy) { if (!busy && queued.isNotEmpty() && !preview) { val n = queued.removeAt(0); msgs.add(Msg("assistant", tr(R.string.ix_steer_ack) + " «" + n.take(80) + "»", kind = "note")); kotlinx.coroutines.delay(250); send(n) } }
     CompositionLocalProvider(LocalImageEdit provides if (type == "image") ({ u: String, m: String? -> editSrc = u; mask = m; haptic.performHapticFeedback(HapticFeedbackType.LongPress) }) else null) {
     Column(Modifier.fillMaxSize()) {
+        if (temp) TempBanner()
         if (editSrc != null) Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
             Icon(if (mask != null) Icons.Outlined.Brush else Icons.Outlined.Edit, null, Modifier.size(16.dp), tint = Ink); Spacer(Modifier.width(8.dp))
             Text(if (mask != null) tr(R.string.s_ca27e89f) else tr(R.string.s_e95fafce), Modifier.weight(1f), color = Ink, fontSize = 13.sp)

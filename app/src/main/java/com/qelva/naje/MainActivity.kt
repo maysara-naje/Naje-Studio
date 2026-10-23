@@ -103,7 +103,7 @@ class MainActivity : ComponentActivity() {
     private fun takeLink(i: android.content.Intent?) { (i?.getStringExtra("naje_link") ?: i?.getStringExtra("url"))?.let { DeepLink.pending.value = it } }
 }
 
-/** Push tap → chat. Links look like /naje-agent?mission=ID (server) or carry chat=ID. */
+/** Push tap → chat. Links look like /naje-build?mission=ID (server; /naje-agent still accepted) or carry chat=ID. */
 val DeepLinkTarget = mutableStateOf<Pair<String, String>?>(null)
 object DeepLink {
     val pending = mutableStateOf<String?>(null)

@@ -34,7 +34,7 @@ data class Studio(val id: String, val name: String, val route: String, val desc:
 
 val STUDIOS get() = listOf(
     // Naje Build = Agent + Developer merged (MASTER_PLAN §A). One door; inside, «بناء» runs priced missions and «كود» is the developer chat.
-    Studio("agent", BUILD_NAME, "/naje-agent", if (Lang.en) "Plan it, price it, build it. Missions with tools, plus code that runs in an isolated sandbox." else "خطّط، اعرف السعر، وابنِ. مهام بأدوات حقيقية، وكود يشتغل في ساندبوكس معزول.", Icons.Outlined.SmartToy, "chat",
+    Studio("agent", BUILD_NAME, "/naje-build", if (Lang.en) "Plan it, price it, build it. Missions with tools, plus code that runs in an isolated sandbox." else "خطّط، اعرف السعر، وابنِ. مهام بأدوات حقيقية، وكود يشتغل في ساندبوكس معزول.", Icons.Outlined.SmartToy, "chat",
         listOf(tr(R.string.s_8fc75cd7), tr(R.string.s_b9dae952), tr(R.string.s_7651effd)), tr(R.string.s_2e4ff434), "Autonomous mission agent. Prefer proposing a priced multi-step mission when the request needs tools.",
         listOf(tr(R.string.s_9bd70279), tr(R.string.s_d033b7e1)), group = tr(R.string.s_5c7d4545)),
     Studio("dev", tr(R.string.s_89e1f3d0), "/naje-developer", tr(R.string.s_6bfbfb93), Icons.Outlined.Code, "chat",
@@ -115,6 +115,10 @@ fun StudiosHub(open: (Studio) -> Unit) {
 fun StudioScreen(s0: Studio, preview: Boolean, back: () -> Unit) = Column(Modifier.fillMaxSize()) {
     var s by remember(s0.id) { mutableStateOf(if (preview && s0.id == "agent" && PreviewFlags.sub == "code") STUDIOS.first { it.id == "dev" } else s0) }
     val build = s.id == "agent" || s.id == "dev"
+    if (s.id == "agent" && !preview && !Caps.build) {
+        StateMsg(Icons.Outlined.CloudOff, if (Lang.en) "Naje Build is waking up" else "ناجي بيلد بيصحى", if (Lang.en) "The build surface is not live on the server yet. Try again in a minute." else "سطح البناء مش مباشر على السيرفر بعد. جرّب بعد دقيقة.")
+        return@Column
+    }
     Row(Modifier.fillMaxWidth().padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
         IconButton(back) { Icon(Icons.AutoMirrored.Outlined.ArrowBack, tr(R.string.s_11e83767)) }
         Icon(s.icon, null, tint = Accent, modifier = Modifier.size(20.dp)); Spacer(Modifier.width(10.dp))
@@ -437,35 +441,50 @@ val BUILD_NAME get() = if (Lang.en) "Naje Build" else "ناجي بيلد"
 }
 
 
-/** §E2 Naje Build header: project chip, artifact tiles, open-link bar, plan-first + cost chips. */
+/** §E2 Naje Build header: live surface at /naje-build, HTTPS *.qelva.site publish, plan-first + cost. */
 @Composable fun BuildChrome(preview: Boolean, code: Boolean) {
     var project by remember { mutableStateOf(if (Lang.en) "My project" else "مشروعي") }
     var planFirst by remember { mutableStateOf(true) }
     var art by remember { mutableStateOf(if (code) "code" else "site") }
-    val subdomain = remember { (if (preview) "demo" else "app") + ".qelva.site" }
+    var slug by remember { mutableStateOf(if (preview) "demo" else "app") }
+    val liveSurface = BuildConfig.API_BASE.trimEnd('/') + "/naje-build"
+    val publishUrl = "https://${slug.ifBlank { "app" }.lowercase().replace(Regex("[^a-z0-9-]"), "-").trim('-').ifBlank { "app" }}.qelva.site"
     Column(Modifier.fillMaxWidth().padding(start = 12.dp, end = 12.dp, bottom = 8.dp)) {
         Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Row(Modifier.clip(RoundedCornerShape(14.dp)).background(Group).padding(horizontal = 12.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                 Text(project, color = Ink, fontSize = 13.sp, maxLines = 1); Icon(Icons.Outlined.ExpandMore, null, Modifier.size(16.dp), tint = Muted) }
+            if (Caps.build || preview) Text(if (Lang.en) "Live" else "مباشر", Modifier.clip(RoundedCornerShape(14.dp)).background(Ink.copy(alpha = .08f)).padding(horizontal = 10.dp, vertical = 8.dp), color = Ink, fontSize = 12.sp)
             listOf("site" to (if (Lang.en) "Site" else "موقع"), "design" to (if (Lang.en) "Design" else "تصميم"), "code" to (if (Lang.en) "Code" else "كود"), "new" to "+").forEach { (id, l) ->
                 val on = art == id
                 Text(l, Modifier.clip(RoundedCornerShape(14.dp)).background(if (on) Ink else Field).clickable { if (id == "new") art = "site" else art = id }
                     .padding(horizontal = 12.dp, vertical = 8.dp), color = if (on) Paper else Ink, fontSize = 13.sp) }
         }
         val ctx = androidx.compose.ui.platform.LocalContext.current
+        // Open the live Naje Build surface (web studio) in the browser — same origin as API_BASE.
         Row(Modifier.fillMaxWidth().padding(top = 8.dp).clip(RoundedCornerShape(14.dp)).background(Group).clickable {
-            runCatching { ctx.startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse("https://$subdomain"))) }
+            runCatching { ctx.startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse(liveSurface))) }
         }.padding(horizontal = 14.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
             Icon(Icons.Outlined.OpenInNew, null, Modifier.size(16.dp), tint = Muted); Spacer(Modifier.width(8.dp))
-            Text(if (Lang.en) "Open $subdomain" else "افتح $subdomain", Modifier.weight(1f), color = Ink, fontSize = 13.sp, maxLines = 1)
+            Text(if (Lang.en) "Open Naje Build" else "افتح ناجي بيلد", Modifier.weight(1f), color = Ink, fontSize = 13.sp, maxLines = 1)
+            Text("/naje-build", color = Muted, fontSize = 11.sp) }
+        // HTTPS publish on *.qelva.site (wildcard cert live).
+        Row(Modifier.fillMaxWidth().padding(top = 8.dp).clip(RoundedCornerShape(14.dp)).background(Group).clickable {
+            runCatching { ctx.startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse(publishUrl))) }
+        }.padding(horizontal = 14.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+            Icon(Icons.Outlined.Language, null, Modifier.size(16.dp), tint = Muted); Spacer(Modifier.width(8.dp))
+            Column(Modifier.weight(1f)) {
+                Text(if (Lang.en) "Published site" else "الموقع المنشور", color = Muted, fontSize = 11.sp)
+                Text(publishUrl.removePrefix("https://"), color = Ink, fontSize = 13.sp, maxLines = 1)
+            }
             IconButton({
                 (ctx.getSystemService(android.content.Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager)
-                    .setPrimaryClip(android.content.ClipData.newPlainText("link", "https://$subdomain"))
+                    .setPrimaryClip(android.content.ClipData.newPlainText("link", publishUrl))
             }, Modifier.size(32.dp)) { Icon(Icons.Outlined.ContentCopy, null, Modifier.size(16.dp), tint = Muted) } }
         Row(Modifier.padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
             Row(Modifier.clip(RoundedCornerShape(14.dp)).background(if (planFirst) Ink else Field).clickable { planFirst = !planFirst }.padding(horizontal = 12.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                 androidx.compose.material3.Checkbox(planFirst, { planFirst = it }, Modifier.size(18.dp), colors = androidx.compose.material3.CheckboxDefaults.colors(checkedColor = if (planFirst) Paper else Ink, uncheckedColor = Ink, checkmarkColor = Ink))
                 Spacer(Modifier.width(6.dp)); Text(if (Lang.en) "Plan first" else "خطة أولاً", color = if (planFirst) Paper else Ink, fontSize = 13.sp) }
-            Text(if (Lang.en) "from 2 pts" else "من ٢ نقطة", Modifier.clip(RoundedCornerShape(14.dp)).background(Field).padding(horizontal = 12.dp, vertical = 8.dp), color = Muted, fontSize = 13.sp) }
+            Text(if (Lang.en) "from 2 pts" else "من ٢ نقطة", Modifier.clip(RoundedCornerShape(14.dp)).background(Field).padding(horizontal = 12.dp, vertical = 8.dp), color = Muted, fontSize = 13.sp)
+            Text("HTTPS", Modifier.clip(RoundedCornerShape(14.dp)).background(Field).padding(horizontal = 12.dp, vertical = 8.dp), color = Muted, fontSize = 12.sp) }
     }
 }

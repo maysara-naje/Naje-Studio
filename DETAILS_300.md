@@ -48,7 +48,7 @@ Status: [x] done in this build · [ ] not yet · [s] needs server work (contract
 37. [ ] Video progress ring eases (no linear spinning)
 38. [x] Temporary-chat toggle: the dashed clock ring rotates 30° on enable
 39. [ ] Empty states draw their line art once (Draw-on signature, 420–700 ms)
-40. [ ] Pull-to-refresh on the chats sheet draws an ink stroke instead of the M3 spinner
+40. [x] Pull-to-refresh on the chats sheet draws an ink stroke instead of the M3 spinner
 41. [x] Press scale 0.9 on the icon buttons (send, copy, temp toggle)
 42. [x] Shared-axis transition when entering a studio (12dp slide plus fade)
 
@@ -151,7 +151,7 @@ Status: [x] done in this build · [ ] not yet · [s] needs server work (contract
 126. [x] Form progress: "2 of 4" next to the title
 127. [x] Colour swatches show their hex on long-press
 128. [ ] The logo result grid offers "Use as Ident"
-129. [ ] The upload zone shows the file name and a thumbnail after picking
+129. [x] The upload zone shows the file name and a thumbnail after picking
 130. [x] Required fields get a quiet dot, not red asterisks
 131. [x] The generate button spells the points cost and the balance after
 132. [x] Gallery tab empty state with a drawn frame
@@ -186,8 +186,8 @@ Status: [x] done in this build · [ ] not yet · [s] needs server work (contract
 155. [x] Price shown in the local currency from Play, never hard-coded
 156. [x] "Most chosen" tag on one plan only
 157. [x] Purchase pending state: "Waiting for Google Play" with a calm spinner
-158. [ ] Purchase restored message after reinstall
-159. [ ] Receipt line in settings: last purchase and date
+158. [x] Purchase restored message after reinstall
+159. [x] Receipt line in settings: last purchase and date
 160. [x] Points top-up sheet lists what each pack buys ("≈ 40 images")
 161. [x] Failed purchase: plain reason plus "Try again" (REJECT haptic)
 162. [x] Never show a paywall in the middle of streaming; queue it after
@@ -195,7 +195,7 @@ Status: [x] done in this build · [ ] not yet · [s] needs server work (contract
 
 ## 13. Notifications
 164. [ ] A run finished: "Your ad is ready" deep-links to the chat
-165. [ ] Low balance at under 10 points, at most once a day
+165. [x] Low balance at under 10 points, at most once a day
 166. [ ] Notification channel names in Arabic and English
 167. [ ] Notification permission asked after the first long run, not on launch
 168. [ ] The in-app inbox marks items read on open, with a "mark all" action
@@ -204,7 +204,7 @@ Status: [x] done in this build · [ ] not yet · [s] needs server work (contract
 ## 14. Empty, loading, error, and offline states
 170. [x] Files empty: a drawn folder line art plus "Things you make appear here"
 171. [x] Chats empty: "Your conversations will live here" plus a New chat button
-172. [ ] Studios offline: a cached list with an offline line
+172. [x] Studios offline: a cached list with an offline line
 173. [x] Global offline strip (ConnectivityManager callback), shown after 2 s of no network
 174. [x] Back online: the strip turns ink for 1 s and slides away
 175. [x] Skeletons in the tone palette (Field blocks), no shimmer in reduce-motion
@@ -212,7 +212,7 @@ Status: [x] done in this build · [ ] not yet · [s] needs server work (contract
 177. [x] HTTP 402 opens plans; 429 says "Too many at once, try in a minute"
 178. [x] Timeouts keep the user's text in the composer
 179. [x] Image load failure: a well with a retry glyph, not a broken icon
-180. [ ] Generation failed after charging: say clearly that points were returned when the server refunds
+180. [x] Generation failed after charging: say clearly that points were returned when the server refunds
 
 ## 15. Accessibility
 181. [x] Contrast AA in both themes (Muted #3F3F46 on #F7F7F5 ≈ 9.6:1; #B4B4BC on #0E0E10 ≈ 9.9:1)
@@ -316,7 +316,7 @@ Status: [x] done in this build · [ ] not yet · [s] needs server work (contract
 261. [ ] Live timeline rows with real events only
 262. [ ] Checkpoint chip per version with rollback
 263. [s] Publish sheet with slug availability on qelva.site
-264. [ ] Empty state with six original pills (shop, bookings, CSV dashboard, game, portfolio, calculator)
+264. [x] Empty state with six original pills (shop, bookings, CSV dashboard, game, portfolio, calculator)
 
 ## 25. Naje CV chat
 265. [ ] Chat-first: paste, upload an old CV, or a job post link
@@ -363,7 +363,7 @@ Status: [x] done in this build · [ ] not yet · [s] needs server work (contract
 298. [ ] Dividers are 0.5dp at 60% Line everywhere they remain
 299. [x] The model pill caps at 18 chars with a fade, not "…"
 300. [ ] Star/favourite fills with a drawn stroke, same family as the check
-301. [ ] The empty Files icon in the drawer gets the same fill-on-select as the others
+301. [x] The empty Files icon in the drawer gets the same fill-on-select as the others
 302. [x] The redeem code field uppercases and groups as you type (XXXX-XXXX)
 303. [ ] Successful redeem: drawn check plus the points rolling up
 304. [ ] Version row shows "Up to date" after a Play in-app update check

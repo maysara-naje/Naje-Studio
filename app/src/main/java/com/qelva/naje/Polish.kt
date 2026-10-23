@@ -58,6 +58,21 @@ object Haptic {
  * Quiet offline strip: shows only after 2s without a network (no flicker on handovers), says what
  * still works, and on reconnect turns ink for a second before sliding away.
  */
+@Composable fun rememberNetworkOnline(): Boolean {
+    val ctx = LocalContext.current
+    val cm = remember { ctx.getSystemService(Context.CONNECTIVITY_SERVICE) as? ConnectivityManager }
+    var online by remember { mutableStateOf(cm?.activeNetwork?.let { n -> cm.getNetworkCapabilities(n)?.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET) } ?: true) }
+    DisposableEffect(cm) {
+        val cb = object : ConnectivityManager.NetworkCallback() {
+            override fun onAvailable(network: Network) { online = true }
+            override fun onLost(network: Network) { online = cm?.activeNetwork != null }
+        }
+        runCatching { cm?.registerDefaultNetworkCallback(cb) }
+        onDispose { runCatching { cm?.unregisterNetworkCallback(cb) } }
+    }
+    return online
+}
+
 @Composable fun OfflineStrip(preview: Boolean = false, forced: Boolean? = null) {
     val online by rememberOnline()
     val isOn = forced?.let { !it } ?: (preview || online)

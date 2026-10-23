@@ -100,7 +100,19 @@ private data class ChatItem(val id: String, val title: String, val at: Long, val
                     fun grp(c: ChatItem) = when { c.id in pinned -> (if (Lang.en) "Pinned" else "مثبّتة") + (if (pinned.isNotEmpty()) " · ${pinned.size}" else ""); c.at >= today0 -> if (Lang.en) "Today" else "اليوم"; c.at >= today0 - 7 * day -> if (Lang.en) "This week" else "هذا الأسبوع"; else -> if (Lang.en) "Earlier" else "سابقاً" }
                     val groups = shown.groupBy(::grp)
                     var refreshing by remember { mutableStateOf(false) }; LaunchedEffect(list) { refreshing = false }
-                    androidx.compose.material3.pulltorefresh.PullToRefreshBox(refreshing, { refreshing = true; refresh++ }, Modifier.weight(1f)) {
+                    val ptr = androidx.compose.material3.pulltorefresh.rememberPullToRefreshState()
+                    androidx.compose.material3.pulltorefresh.PullToRefreshBox(
+                        isRefreshing = refreshing, onRefresh = { refreshing = true; refresh++ },
+                        modifier = Modifier.weight(1f), state = ptr,
+                        indicator = {
+                            // DETAILS #40: ink stroke instead of the M3 spinner
+                            val frac = (if (refreshing) 1f else ptr.distanceFraction).coerceIn(0f, 1f)
+                            Box(Modifier.align(Alignment.TopCenter).fillMaxWidth().padding(top = 8.dp).height(3.dp)) {
+                                Box(Modifier.fillMaxWidth(frac).fillMaxHeight().align(Alignment.Center)
+                                    .clip(RoundedCornerShape(2.dp)).background(Ink.copy(alpha = .85f)))
+                            }
+                        }
+                    ) {
                     LazyColumn(Modifier.fillMaxSize().padding(top = 6.dp)) {
                         groups.forEach { (g, items) ->
                             item(key = "h_$g") { Text(g, Modifier.padding(top = 22.dp, bottom = 2.dp, start = 10.dp), color = Muted.copy(alpha = if (androidx.compose.foundation.isSystemInDarkTheme() || MaterialTheme.colorScheme.background.luminance() < .5f) .85f else .6f), fontSize = 11.sp, letterSpacing = .6.sp) }

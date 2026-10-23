@@ -71,10 +71,14 @@ object Billing : PurchasesUpdatedListener {
         }
     }
 
+    @Volatile private var recovering = false
     private suspend fun recover() {
         val c = client ?: return
-        val owned = suspendCancellableCoroutine { k -> c.queryPurchasesAsync(QueryPurchasesParams.newBuilder().setProductType(BillingClient.ProductType.INAPP).build()) { _, l -> k.resume(l) } }
-        owned.forEach { handle(it) }
+        recovering = true
+        try {
+            val owned = suspendCancellableCoroutine { k -> c.queryPurchasesAsync(QueryPurchasesParams.newBuilder().setProductType(BillingClient.ProductType.INAPP).build()) { _, l -> k.resume(l) } }
+            owned.forEach { handle(it) }
+        } finally { recovering = false }
     }
 
     private suspend fun handle(p: Purchase) {
@@ -83,9 +87,19 @@ object Billing : PurchasesUpdatedListener {
         val res = runCatching { withContext(Dispatchers.IO) { Backend.call("/api/play/verify", JSONObject().put("productId", p.products.firstOrNull()).put("purchaseToken", p.purchaseToken).put("orderId", p.orderId)) } }
         busy.value = null
         res.onSuccess { j ->
-            if (j.optString("status") in setOf("credited", "already_credited")) {
-                status.value = tr(R.string.bill_done, j.optInt("points_added"))
+            val st = j.optString("status")
+            if (st in setOf("credited", "already_credited")) {
+                val pts = j.optInt("points_added")
+                val restored = st == "already_credited" || recovering
+                status.value = if (restored)
+                    (if (Lang.en) "Purchase restored · $pts points" else "استُعيد الشراء · $pts نقطة")
+                else tr(R.string.bill_done, pts)
                 hapticView?.let { Haptic.confirm(it) }
+                // Receipt for settings (§159)
+                runCatching {
+                    val app = hapticView?.context?.applicationContext
+                    if (app != null) Prefs.setLastPurchase(app, p.products.firstOrNull() ?: "", pts, System.currentTimeMillis())
+                }
                 client?.consumeAsync(ConsumeParams.newBuilder().setPurchaseToken(p.purchaseToken).build()) { _, _ -> }
             } else status.value = tr(R.string.bill_failed)
         }.onFailure { status.value = tr(R.string.bill_retry) } // not consumed → retried on next launch

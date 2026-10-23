@@ -36,7 +36,21 @@ val STUDIOS get() = listOf(
     // Naje Build = Agent + Developer merged (MASTER_PLAN §A). One door; inside, «بناء» runs priced missions and «كود» is the developer chat.
     Studio("agent", BUILD_NAME, "/naje-build", if (Lang.en) "Plan it, price it, build it. Missions with tools, plus code that runs in an isolated sandbox." else "خطّط، اعرف السعر، وابنِ. مهام بأدوات حقيقية، وكود يشتغل في ساندبوكس معزول.", Icons.Outlined.SmartToy, "chat",
         listOf(tr(R.string.s_8fc75cd7), tr(R.string.s_b9dae952), tr(R.string.s_7651effd)), tr(R.string.s_2e4ff434), "Autonomous mission agent. Prefer proposing a priced multi-step mission when the request needs tools.",
-        listOf(tr(R.string.s_9bd70279), tr(R.string.s_d033b7e1)), group = tr(R.string.s_5c7d4545)),
+        if (Lang.en) listOf(
+            "Build a shop with cart and checkout",
+            "Booking calendar for a clinic",
+            "CSV dashboard with charts",
+            "A small browser game",
+            "Portfolio site for a designer",
+            "Tip calculator with split bill"
+        ) else listOf(
+            "ابنِ متجراً مع سلة ودفع",
+            "تقويم حجوزات لعيادة",
+            "لوحة بيانات من ملف CSV",
+            "لعبة صغيرة في المتصفح",
+            "موقع معرض أعمال لمصمم",
+            "حاسبة بقشيش وتقسيم فاتورة"
+        ), group = tr(R.string.s_5c7d4545)),
     Studio("dev", tr(R.string.s_89e1f3d0), "/naje-developer", tr(R.string.s_6bfbfb93), Icons.Outlined.Code, "chat",
         listOf(tr(R.string.s_b9dae952), tr(R.string.s_f73ee1fe), tr(R.string.s_7651effd)), tr(R.string.s_303b7b1f), "Senior software engineer. Give working code, explain briefly, run it in the sandbox when useful.",
         listOf(tr(R.string.s_313fda90), tr(R.string.s_29079bc7)), group = tr(R.string.s_5c7d4545)),
@@ -74,7 +88,12 @@ fun StudiosHub(open: (Studio) -> Unit) {
     }
     val recentId = Prefs.recentStudio(ctx)
     val all = STUDIOS.filter { it.id != "dev" }
-    LazyColumn(state = listState, contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 24.dp)) {
+    // Cached local catalogue always available; quiet offline line when the network is gone (#172).
+    val online = rememberNetworkOnline()
+    Column(Modifier.fillMaxSize()) {
+    if (!online) Text(if (Lang.en) "Offline · showing saved studios" else "بدون نت · الاستوديوهات المحفوظة",
+        Modifier.fillMaxWidth().background(Field).padding(horizontal = 16.dp, vertical = 8.dp), color = Muted, fontSize = 12.sp)
+    LazyColumn(state = listState, contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 24.dp), modifier = Modifier.weight(1f)) {
     recentId?.let { rid -> all.firstOrNull { it.id == rid } }?.let { recent ->
         item(key = "recent_h") { Text(if (Lang.en) "Recently used" else "استخدمته مؤخراً", color = Muted, fontSize = 12.sp, fontWeight = FontWeight.Medium, letterSpacing = .3.sp, modifier = Modifier.padding(start = 8.dp, top = 12.dp, bottom = 8.dp)) }
         item(key = "recent_r") {
@@ -107,6 +126,7 @@ fun StudiosHub(open: (Studio) -> Unit) {
                     if (need > 0 && UserTier.known && locked(need)) Icon(Icons.Outlined.Lock, null, Modifier.size(16.dp).padding(end = 6.dp), tint = Muted)
                     Icon(Icons.Outlined.ChevronLeft, null, tint = Muted.copy(alpha = .7f), modifier = Modifier.size(20.dp).graphicsLayer { scaleX = if (Lang.en) -1f else 1f })
                 } } } } }
+    }
     }
     }
 }
@@ -231,7 +251,7 @@ private fun GenStudioBody(s: Studio, preview: Boolean) {
                         if (jid.isBlank()) throw ApiError(j.optString("error").ifBlank { tr(R.string.s_1e6d2e6b) }); lastJob = jid
                         val done = Backend.pollJob(jid, false) { status = tr(R.string.s_cdbce2dd, it) }
                         result = (listOfNotNull(done.optString("permanentMediaUrl").takeIf { it.startsWith("http") }) + findMedia(done)).distinct()
-                        result.forEach { Local.addFile(ctx, it, s.name) }; adRecentTick++ }.onFailure { if ((it as? ApiError)?.code == 402) PayGate.show = true else err = it.message }
+                        result.forEach { Local.addFile(ctx, it, s.name) }; adRecentTick++ }.onFailure { if ((it as? ApiError)?.code == 402) PayGate.show = true else { val m = it.message.orEmpty(); err = if (m.contains("refund", true) || m.contains("returned", true) || m.contains("أُعيد") || m.contains("رجّع")) (if (Lang.en) "Generation failed — your points were returned." else "التوليد فشل — رجّعنا نقاطك.") else m.ifBlank { tr(R.string.s_eb653a7c) } } }
                     status = null; busy = false; return@launch
                 }
                 runCatching { Backend.creatively(b) }.onSuccess { j ->
@@ -240,7 +260,7 @@ private fun GenStudioBody(s: Studio, preview: Boolean) {
                         while (tries++ < 60) { status = tr(R.string.s_9e26629f, tries * 5); delay(5000)
                             val st = runCatching { Backend.videoStatus(op) }.getOrNull() ?: continue
                             if (st.optBoolean("done") || st.optString("status") in listOf("done", "completed")) { result = listOf(Backend.videoDownloadUrl(op)); break }
-                            if (st.optString("error").isNotBlank()) { err = st.optString("error"); break } }
+                            if (st.optString("error").isNotBlank()) { val e = st.optString("error"); err = if (st.optBoolean("refunded") || e.contains("refund", true)) (if (Lang.en) "Generation failed — your points were returned." else "التوليد فشل — رجّعنا نقاطك.") else e; break } }
                         if (result.isEmpty() && err == null) err = tr(R.string.s_eb653a7c)
                     } else if (j.optString("jobId").isNotBlank() && j.optString("imageUrl").isBlank()) {
                         val done = Backend.pollJob(j.getString("jobId"), false) { status = tr(R.string.s_0b1afb6f, it) }

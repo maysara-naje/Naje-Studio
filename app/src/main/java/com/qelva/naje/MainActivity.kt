@@ -439,14 +439,28 @@ fun fmtTime(ms: Long): String = SimpleDateFormat(tr(R.string.s_ac20e283), Locale
 @Composable fun AccountScreen(preview: Boolean, focusCredits: Boolean, focusStore: Boolean, theme: String, setTheme: (String) -> Unit, focusSettings: Boolean = false, onOut: () -> Unit) {
     val ctx = LocalContext.current
     var bal by remember { mutableStateOf<String?>(if (preview) "240" else null) }; var err by remember { mutableStateOf(false) }
-    LaunchedEffect(Unit) { if (!preview) runCatching { Backend.balance() }.onSuccess { bal = if (it % 1.0 == 0.0) it.toInt().toString() else "%.1f".format(it) }.onFailure { err = true } }
+    var lowBal by remember { mutableStateOf(false) }
+    LaunchedEffect(Unit) { if (!preview) runCatching { Backend.balance() }.onSuccess {
+        bal = if (it % 1.0 == 0.0) it.toInt().toString() else "%.1f".format(it)
+        if (it < 10.0) {
+            val day = java.text.SimpleDateFormat("yyyy-MM-dd", java.util.Locale.US).format(java.util.Date())
+            if (Prefs.lowBalWarnedDay(ctx) != day) { Prefs.setLowBalWarnedDay(ctx, day); lowBal = true }
+        }
+    }.onFailure { err = true } }
     var legalDoc by remember { mutableStateOf<String?>(null) }; legalDoc?.let { LegalReader(it) { legalDoc = null } }
     val sc = rememberScrollState(); if (focusSettings) LaunchedEffect(sc.maxValue) { sc.scrollTo(if (PreviewFlags.sub == "pricing") (sc.maxValue - 1500).coerceAtLeast(0) else if (PreviewFlags.sub.startsWith("spend:")) (sc.maxValue - (PreviewFlags.sub.removePrefix("spend:").toIntOrNull() ?: 0)).coerceAtLeast(0) else sc.maxValue) }
     Column(Modifier.fillMaxSize().verticalScroll(sc)) {
         Column(Modifier.padding(20.dp)) {
             Text(tr(R.string.s_3a5dee6a), color = Muted, style = MaterialTheme.typography.bodyMedium)
             if (bal != null) AnimatedPoints(bal!!.toDouble(), androidx.compose.ui.text.TextStyle(fontFamily = Cairo, fontSize = 40.sp, fontWeight = FontWeight.Bold), Ink) { tr(R.string.s_b2b7a3a0, it) } else Text(if (err) tr(R.string.s_7a60c078) else "…", fontSize = 34.sp, fontWeight = FontWeight.SemiBold, color = Ink)
+            if (lowBal) Text(if (Lang.en) "Balance is under 10 points — top up when you're ready." else "رصيدك تحت ١٠ نقاط — اشحن متى ما بدك.",
+                color = Vermilion, fontSize = 13.sp, modifier = Modifier.padding(top = 8.dp).clip(RoundedCornerShape(12.dp)).background(Vermilion.copy(alpha = .08f)).padding(12.dp).fillMaxWidth())
             Text(tr(R.string.s_fd82889c), color = Muted, fontSize = 13.sp)
+            Prefs.lastPurchase(ctx)?.let { (prod, pts, at) ->
+                val whenStr = java.text.DateFormat.getDateInstance(java.text.DateFormat.MEDIUM).format(java.util.Date(at))
+                Text(if (Lang.en) "Last purchase · $pts pts · $whenStr" else "آخر شراء · $pts نقطة · $whenStr",
+                    color = Muted, fontSize = 12.sp, modifier = Modifier.padding(top = 6.dp))
+            }
             Spacer(Modifier.height(24.dp)); Text(tr(R.string.s_c8f02387), style = MaterialTheme.typography.titleMedium, color = Ink)
             PACKAGES.forEach { PackageCard(it) }
             Spacer(Modifier.height(20.dp)); Column(Modifier.fillMaxWidth().tile(18.dp).padding(16.dp)) { SpendSettings(preview) }

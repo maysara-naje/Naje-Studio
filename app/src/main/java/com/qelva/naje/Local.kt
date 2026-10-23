@@ -52,4 +52,14 @@ object Prefs {
     fun setStudioListScroll(c: Context, v: Int) = p(c).edit().putInt("studio_scroll", v).apply()
     fun recentStudio(c: Context) = p(c).getString("recent_studio", null)
     fun setRecentStudio(c: Context, id: String) = p(c).edit().putString("recent_studio", id).apply()
+    fun setLastPurchase(c: Context, productId: String, points: Int, at: Long) =
+        p(c).edit().putString("last_purchase", "$productId|$points|$at").apply()
+    /** productId, points, epochMillis — or null if never purchased on this device. */
+    fun lastPurchase(c: Context): Triple<String, Int, Long>? {
+        val raw = p(c).getString("last_purchase", null) ?: return null
+        val parts = raw.split("|"); if (parts.size < 3) return null
+        return Triple(parts[0], parts[1].toIntOrNull() ?: 0, parts[2].toLongOrNull() ?: 0L)
+    }
+    fun lowBalWarnedDay(c: Context) = p(c).getString("low_bal_day", "") ?: ""
+    fun setLowBalWarnedDay(c: Context, day: String) = p(c).edit().putString("low_bal_day", day).apply()
 }

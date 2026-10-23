@@ -87,7 +87,7 @@ private fun CreativelyBody(preview: Boolean) {
     val ctx = LocalContext.current; val scope = rememberCoroutineScope(); val hap = androidx.compose.ui.platform.LocalHapticFeedback.current
     val forms = remember { WebData.load(ctx, "lib__formConfigs").optJSONObject("FORM_CONFIGS") ?: JSONObject() }
     var tab by remember { mutableIntStateOf(0) }
-    val refs = remember { mutableStateListOf<String>() }; var entity by remember { mutableStateOf("company") }; val traits = remember { mutableStateListOf<String>() }; var otherTrait by remember { mutableStateOf("") }
+    val refs = remember { mutableStateListOf<Pair<String, String>>() }; var entity by remember { mutableStateOf("company") }; val traits = remember { mutableStateListOf<String>() }; var otherTrait by remember { mutableStateOf("") }
     var genTier by remember { mutableStateOf("standard") }; var bal by remember { mutableStateOf<String?>(if (preview) "194.42" else null) }
     LaunchedEffect(Unit) { if (!preview) bal = runCatching { Backend.balance().let { if (it % 1.0 == 0.0) it.toInt().toString() else "%.2f".format(java.util.Locale.US, it) } }.getOrNull() }
     val Line0 = Line
@@ -122,7 +122,7 @@ private fun CreativelyBody(preview: Boolean) {
                 if (mode == "doodle") { /* local sketch → animation; server path TBD */ }; if (mode == "video_ad") { b.put("resultType", rt); df["videoDuration"]?.let { b.put("videoDuration", it) }; (df["aspectRatio"] as? String)?.let { b.put("aspectRatio", it.replace('_', ':')) } }
                 concept?.let { b.put("selectedConceptPrompt", it) }
                 b.put("entityType", entity).put("lang", if (Lang.en) "en" else "ar").put("selectedTraits", JSONArray(traits.toList())).put("otherTrait", otherTrait)
-                    .put("productImages", JSONArray(refs.toList())).put("useCreativePro", genTier == "pro").put("complexity", when (genTier) { "lite" -> "low"; "pro" -> "high"; else -> "medium" })
+                    .put("productImages", JSONArray(refs.map { it.second })).put("useCreativePro", genTier == "pro").put("complexity", when (genTier) { "lite" -> "low"; "pro" -> "high"; else -> "medium" })
                 val d = Backend.creatively(b)
                 when {
                     d.optString("type") == "concepts" -> result = d
@@ -171,12 +171,23 @@ private fun CreativelyBody(preview: Boolean) {
                             val on = if (id == "brand_kit") mode == "brand_kit" else mode == "identity" && idFmt == id; CChip(on, l) { if (id == "brand_kit") { mode = "brand_kit" } else { mode = "identity"; idFmt = id }; df.clear() } } } }
                 }
                 // upload
-                val up = androidx.activity.compose.rememberLauncherForActivityResult(androidx.activity.result.contract.ActivityResultContracts.GetMultipleContents()) { us -> us.take(4).forEach { u -> runCatching { encodeImage(ctx, u) }.getOrNull()?.let { refs.add("data:image/jpeg;base64,$it") } } }
+                val up = androidx.activity.compose.rememberLauncherForActivityResult(androidx.activity.result.contract.ActivityResultContracts.GetMultipleContents()) { us -> us.take(4 - refs.size).forEach { u ->
+                    val name = runCatching {
+                        ctx.contentResolver.query(u, arrayOf(android.provider.OpenableColumns.DISPLAY_NAME), null, null, null)?.use { c ->
+                            if (c.moveToFirst()) c.getString(0) else null
+                        }
+                    }.getOrNull()?.takeIf { !it.isNullOrBlank() } ?: "photo_${refs.size + 1}.jpg"
+                    runCatching { encodeImage(ctx, u) }.getOrNull()?.let { refs.add(name to "data:image/jpeg;base64,$it") }
+                } }
                 CLabel(Icons.Outlined.FileUpload, WebData.t(ctx, when { mode == "video_ad" -> "creative.uploadProductTitleVideo"; mode == "logo" && logoFmt == "billboard" -> "creative.uploadProductTitleBillboard"; else -> "creative.uploadProductTitle" }), Modifier.padding(top = 14.dp))
                 Column(Modifier.fillMaxWidth().field(12.dp).clickable { up.launch("image/*") }.padding(18.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                     if (refs.isEmpty()) { Icon(Icons.Outlined.FileUpload, null, Modifier.size(18.dp), tint = Muted); Text(WebData.t(ctx, "creative.uploadPlaceholder"), Modifier.padding(top = 6.dp), color = Muted, fontSize = 11.sp, textAlign = androidx.compose.ui.text.style.TextAlign.Center) }
-                    else Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) { refs.forEachIndexed { i, r -> Box { AsyncImage(android.util.Base64.decode(r.substringAfter(","), 0), null, Modifier.size(56.dp).clip(RoundedCornerShape(8.dp)), contentScale = ContentScale.Crop)
-                        Icon(Icons.Outlined.Close, null, Modifier.align(Alignment.TopEnd).size(16.dp).background(Tile, RoundedCornerShape(8.dp)).clickable { refs.removeAt(i) }, tint = Ink) } } } }
+                    else Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) { refs.forEachIndexed { i, (name, r) ->
+                        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                            Box { AsyncImage(android.util.Base64.decode(r.substringAfter(","), 0), null, Modifier.size(56.dp).clip(RoundedCornerShape(8.dp)), contentScale = ContentScale.Crop)
+                                Icon(Icons.Outlined.Close, null, Modifier.align(Alignment.TopEnd).size(16.dp).background(Tile, RoundedCornerShape(8.dp)).clickable { refs.removeAt(i) }, tint = Ink) }
+                            Text(name.take(14), color = Muted, fontSize = 10.sp, maxLines = 1, modifier = Modifier.padding(top = 4.dp))
+                        } } } }
                 // entity
                 Column(Modifier.fillMaxWidth().padding(top = 14.dp)) {
                     CLabel(Icons.Outlined.Person, WebData.t(ctx, "creative.areYou"))

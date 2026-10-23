@@ -90,7 +90,7 @@ fun najeReaction(t: String): String? = when {
             val r = Reactions.map[m.id]
             AnimatedVisibility(r != null || Reactions.marks[m.id] == true, enter = scaleIn(spring(.5f)) + fadeIn(), exit = scaleOut() + fadeOut()) {
                 Row(Modifier.padding(top = 4.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    r?.let { Text(it, fontSize = 14.sp, modifier = Modifier.clip(RoundedCornerShape(12.dp)).background(Bar).border(1.dp, Line, RoundedCornerShape(12.dp)).clickable { Reactions.set(ctx, m, null) }.padding(horizontal = 8.dp, vertical = 2.dp)) }
+                    r?.let { Text(it, fontSize = 12.sp, modifier = Modifier.clip(RoundedCornerShape(10.dp)).background(Bar).border(1.dp, Line, RoundedCornerShape(10.dp)).clickable { Reactions.set(ctx, m, null) }.padding(horizontal = 6.dp, vertical = 1.dp)) }
                     if (Reactions.marks[m.id] == true) Icon(Icons.Outlined.Bookmark, null, tint = Ink, modifier = Modifier.size(16.dp).align(Alignment.CenterVertically)) } } }
     }
     if (sheet) MsgSheet(m, { sheet = false }, { onReply(m) }, { select = true }, onRegenerate, onEdit)

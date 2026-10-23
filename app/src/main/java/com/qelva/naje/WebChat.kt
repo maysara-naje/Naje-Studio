@@ -1,5 +1,8 @@
 package com.qelva.naje
 
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.ui.input.pointer.pointerInput
+
 import androidx.compose.ui.text.font.FontWeight
 
 import androidx.compose.ui.graphics.Brush
@@ -145,8 +148,10 @@ fun WebChatScreen(preview: Boolean, type: String, draft: String = "", sample: Li
         camUri = androidx.core.content.FileProvider.getUriForFile(ctx, ctx.packageName + ".files", f); camera.launch(camUri!!) }
     val mic = androidx.activity.compose.rememberLauncherForActivityResult(androidx.activity.result.contract.ActivityResultContracts.StartActivityForResult()) { r ->
         r.data?.getStringArrayListExtra(android.speech.RecognizerIntent.EXTRA_RESULTS)?.firstOrNull()?.let { input = (input + " " + it).trim() } }
-    fun listen() = runCatching { mic.launch(android.content.Intent(android.speech.RecognizerIntent.ACTION_RECOGNIZE_SPEECH).putExtra(android.speech.RecognizerIntent.EXTRA_SPEECH_INPUT_COMPLETE_SILENCE_LENGTH_MILLIS, 1600L).putExtra(android.speech.RecognizerIntent.EXTRA_SPEECH_INPUT_POSSIBLY_COMPLETE_SILENCE_LENGTH_MILLIS, 1200L).putExtra(android.speech.RecognizerIntent.EXTRA_LANGUAGE_MODEL, android.speech.RecognizerIntent.LANGUAGE_MODEL_FREE_FORM).putExtra(android.speech.RecognizerIntent.EXTRA_LANGUAGE, "ar")) }
+    var micLang by remember { mutableStateOf(if (Lang.en) "en" else "ar") }
+    fun listen() = runCatching { mic.launch(android.content.Intent(android.speech.RecognizerIntent.ACTION_RECOGNIZE_SPEECH).putExtra(android.speech.RecognizerIntent.EXTRA_SPEECH_INPUT_COMPLETE_SILENCE_LENGTH_MILLIS, 1600L).putExtra(android.speech.RecognizerIntent.EXTRA_SPEECH_INPUT_POSSIBLY_COMPLETE_SILENCE_LENGTH_MILLIS, 1200L).putExtra(android.speech.RecognizerIntent.EXTRA_LANGUAGE_MODEL, android.speech.RecognizerIntent.LANGUAGE_MODEL_FREE_FORM).putExtra(android.speech.RecognizerIntent.EXTRA_LANGUAGE, micLang)) }
         .onFailure { android.widget.Toast.makeText(ctx, tr(R.string.s_6e072cea), android.widget.Toast.LENGTH_SHORT).show() }
+    fun micLong() { micLang = if (micLang.startsWith("ar")) "en" else "ar"; android.widget.Toast.makeText(ctx, if (Lang.en) "Dictation: ${if (micLang.startsWith("ar")) "Arabic" else "English"}" else "الإملاء: ${if (micLang.startsWith("ar")) "عربي" else "إنجليزي"}", android.widget.Toast.LENGTH_SHORT).show() }
     fun send(t0: String, resend: Boolean = false, ack: Boolean = false, forceModel: String? = null) {
         val raw = t0.trim(); if (raw.isEmpty()) return
         val spend = when (type) { "image" -> GenPricing.image(st, files.size); "video" -> GenPricing.video(st, files.size); else -> null }
@@ -266,7 +271,7 @@ fun WebChatScreen(preview: Boolean, type: String, draft: String = "", sample: Li
                         upd { it.copy(text = done.optString("message").ifBlank { tr(R.string.s_9d6429f7) }, media = (listOfNotNull(done.optString("permanentMediaUrl").takeIf { u -> u.startsWith("http") }) + findMedia(done)).distinct()) } }
                     else upd { it.copy(text = j.optString("message").ifBlank { j.optString("chatReply").ifBlank { outputText(j).ifBlank { tr(R.string.s_dbe22575) } } }, media = findMedia(j)) }
                 }
-            }.onFailure { e -> if (e is Done) Unit else if (e is kotlinx.coroutines.CancellationException) { if (cur.text.isBlank() && cur.media.isEmpty()) upd { it.copy(text = if (e is StallCancel) tr(R.string.ct_stalled) else tr(R.string.ct_stopped), kind = if (e is StallCancel) "error" else "note") } } else if ((e as? ApiError)?.code == 402 || e.message?.contains("feature_locked") == true) { msgs.remove(cur); pendingPaywall = true } else if ((e as? ApiError)?.code == 429) { Haptic.reject(view); upd { it.copy(text = if (Lang.en) "Too many at once, try in a minute." else "طلبات كثيرة دفعة وحدة، جرّب بعد دقيقة.", kind = "error") } } else { Haptic.reject(view); upd { it.copy(text = e.message ?: tr(R.string.s_ab6d4a0b), kind = "error") } } }
+            }.onFailure { e -> if (e is Done) Unit else if (e is kotlinx.coroutines.CancellationException) { if (e is StallCancel && input.isBlank()) input = raw; if (cur.text.isBlank() && cur.media.isEmpty()) upd { it.copy(text = if (e is StallCancel) tr(R.string.ct_stalled) else tr(R.string.ct_stopped), kind = if (e is StallCancel) "error" else "note") } } else if ((e as? ApiError)?.code == 402 || e.message?.contains("feature_locked") == true) { msgs.remove(cur); pendingPaywall = true } else if ((e as? ApiError)?.code == 429) { Haptic.reject(view); upd { it.copy(text = if (Lang.en) "Too many at once, try in a minute." else "طلبات كثيرة دفعة وحدة، جرّب بعد دقيقة.", kind = "error") } } else { Haptic.reject(view); upd { it.copy(text = e.message ?: tr(R.string.s_ab6d4a0b), kind = "error") } } }
             activity = null; busy = false
             if (et == "ui" && cur.kind != "error" && cur.text.isNotBlank()) id?.let { rid -> runCatching { val n = Backend.fsQuery("edit_history", mapOf("docId" to rid, "ownerId" to (Backend.uid ?: ""))).size + 1
                 Backend.fsCreate("edit_history", JSONObject().put("docId", rid).put("ownerId", Backend.uid).put("version", n).put("changeSummary", t.take(100)).put("content", cur.text).put("timestamp", System.currentTimeMillis())) } }
@@ -336,7 +341,7 @@ fun WebChatScreen(preview: Boolean, type: String, draft: String = "", sample: Li
                 Triple(L("ابني موقع/تطبيق", "Build a site/app"), Icons.Outlined.Web, { OpenStudio.id = "agent" }),
                 Triple(L("تعلّم مع ناجي", "Learn with NAJE"), Icons.Outlined.School, { input = L("علّمني عن ", "Teach me about ") }),
                 Triple(L("سيرة ذاتية", "CV"), Icons.Outlined.Badge, { OpenStudio.id = "cv" })) else emptyList()
-        WebComposer(input, ::setInput, busy, onStop = { job?.cancel(); busy = false; activity = null; haptic.performHapticFeedback(HapticFeedbackType.LongPress) }, type, files.map { it.optString("name") }, onAttach = { attachMenu = true }, onMic = { listen() }, style = if ((type == "image" || type == "video") && (tmpl != null || msgs.isNotEmpty())) (tmpl?.name ?: tr(R.string.s_e676bb79)) else null, onStyle = { showTmpl = true }, onRemove = { files.removeAt(it) }, onSettings = { showSettings = true }, grounding = st.grounding,
+        WebComposer(input, ::setInput, busy, onStop = { job?.cancel(); busy = false; activity = null; haptic.performHapticFeedback(HapticFeedbackType.LongPress) }, type, files.map { it.optString("name") }, onAttach = { attachMenu = true }, onMic = { listen() }, onMicLong = { micLong() }, style = if ((type == "image" || type == "video") && (tmpl != null || msgs.isNotEmpty())) (tmpl?.name ?: tr(R.string.s_e676bb79)) else null, onStyle = { showTmpl = true }, onRemove = { files.removeAt(it) }, onSettings = { showSettings = true }, grounding = st.grounding,
             actions = composerActions, controls = st.summary(type), onModel = { showModels = true }, chips = genChips(type, st), onChip = { pop = if (pop == it) null else it; haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove) }, activeChip = pop, overlay = pop?.let { k -> { GenPopover(k, type, st) { pop = null } } },
             cost = when (type) { "image" -> GenPricing.image(st, files.size); "video" -> GenPricing.video(st, files.size); else -> null }?.let { c -> GenPricing.fmt(c) + (if (balance != null && balance!! < c) (if (Lang.en) " · not enough balance" else " · رصيدك ما بيكفي") else SpendGuard.hint()?.let { " · $it" } ?: "") },
             onGrounding = { st.grounding = !st.grounding; haptic.performHapticFeedback(HapticFeedbackType.LongPress) },
@@ -428,7 +433,7 @@ fun WebEmpty(type: String, modifier: Modifier, onType: (String) -> Unit, tmpl: T
 fun typeIcon(t: String) = when (t) { "image" -> Icons.Outlined.Image; "video" -> Icons.Outlined.Movie; "voice" -> Icons.Outlined.GraphicEq; "ui" -> Icons.Outlined.Web; "document" -> Icons.Outlined.Description; else -> Icons.Outlined.Notes }
 
 @Composable
-fun WebComposer(input: String, onInput: (String) -> Unit, busy: Boolean, onStop: (() -> Unit)? = null, type: String, files: List<String>, onAttach: () -> Unit, onMic: (() -> Unit)? = null, style: String? = null, onStyle: () -> Unit = {}, onRemove: (Int) -> Unit, onSettings: () -> Unit, grounding: Boolean, controls: List<Pair<String, Boolean>> = emptyList(), onModel: () -> Unit = {}, chips: List<Pair<String, String>> = emptyList(), onChip: (String) -> Unit = {}, cost: String? = null, activeChip: String? = null, overlay: (@Composable () -> Unit)? = null, actions: List<Triple<String, androidx.compose.ui.graphics.vector.ImageVector, () -> Unit>> = emptyList(), onGrounding: () -> Unit, onSend: () -> Unit, hasPaste: Boolean = false) =
+fun WebComposer(input: String, onInput: (String) -> Unit, busy: Boolean, onStop: (() -> Unit)? = null, type: String, files: List<String>, onAttach: () -> Unit, onMic: (() -> Unit)? = null, onMicLong: (() -> Unit)? = null, style: String? = null, onStyle: () -> Unit = {}, onRemove: (Int) -> Unit, onSettings: () -> Unit, grounding: Boolean, controls: List<Pair<String, Boolean>> = emptyList(), onModel: () -> Unit = {}, chips: List<Pair<String, String>> = emptyList(), onChip: (String) -> Unit = {}, cost: String? = null, activeChip: String? = null, overlay: (@Composable () -> Unit)? = null, actions: List<Triple<String, androidx.compose.ui.graphics.vector.ImageVector, () -> Unit>> = emptyList(), onGrounding: () -> Unit, onSend: () -> Unit, hasPaste: Boolean = false) =
     Column(Modifier.fillMaxWidth()) {
     // DETAILS §20: 12dp Paper fade above the composer, not a hard line.
     Box(Modifier.fillMaxWidth().height(12.dp).background(
@@ -476,7 +481,11 @@ fun WebComposer(input: String, onInput: (String) -> Unit, busy: Boolean, onStop:
                     else controls.forEach { (label, isModel) -> Row(Modifier.minimumInteractiveComponentSize().pressScale().clip(RoundedCornerShape(14.dp)).background(Field).clickable(onClick = if (isModel) onModel else onSettings).heightIn(min = 36.dp).padding(horizontal = 10.dp), verticalAlignment = Alignment.CenterVertically) {
                         Text(label, color = Ink, fontSize = 13.sp, maxLines = 1); Icon(Icons.Outlined.ExpandMore, null, Modifier.size(14.dp), tint = Muted) } } }
                 Spacer(Modifier.width(8.dp))
-                if (onMic != null && input.isBlank() && type != "image" && type != "video") IconButton(onMic) { Icon(Icons.Outlined.Mic, tr(R.string.s_898844b8), tint = Muted) }
+                if (onMic != null && input.isBlank() && type != "image" && type != "video") {
+                    Box(Modifier.size(48.dp).pointerInput(onMicLong) {
+                        detectTapGestures(onLongPress = { onMicLong?.invoke() }, onTap = { onMic() })
+                    }, contentAlignment = Alignment.Center) { Icon(Icons.Outlined.Mic, tr(R.string.s_898844b8), tint = Muted) }
+                }
                 val can = input.isNotBlank() || hasPaste || (busy && onStop != null)
                 val hap = androidx.compose.ui.platform.LocalHapticFeedback.current
                 Box(Modifier.animateContentSize(androidx.compose.animation.core.tween(180))) { if (input.isBlank() && !busy && Caps.live && (type == "text" || type == "general")) LiveCallButton() else FilledIconButton({ hap.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.LongPress); if (input.isNotBlank() || hasPaste) onSend() else if (busy) onStop?.invoke() }, Modifier.size(40.dp).pressScale(.9f).semantics { contentDescription = if (can) (if (busy) (if (Lang.en) "Stop" else "إيقاف") else (if (Lang.en) "Send" else "إرسال")) else (if (Lang.en) "Write something first" else "اكتب شيئاً أولاً") }, enabled = can, colors = IconButtonDefaults.filledIconButtonColors(containerColor = Ink, contentColor = Bar, disabledContainerColor = Raised, disabledContentColor = Muted)) {

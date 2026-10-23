@@ -80,7 +80,7 @@ Status: [x] done in this build · [ ] not yet · [s] needs server work (contract
 65. [x] Temporary chat never writes drafts
 66. [x] Send is disabled with a reason ("Write something first") read by TalkBack
 67. [x] Quote reply preview has a clear ×, and swipe-down removes it
-68. [ ] The mic button long-press shows the dictation language
+68. [x] The mic button long-press shows the dictation language
 69. [s] Empty composer: the send glyph becomes a three-bar waveform that starts a Live call
 70. [x] Keyboard-safe: the composer is never covered by the IME, and the last message stays visible
 71. [x] The points estimate chip pulses once when the price changes
@@ -101,7 +101,7 @@ Status: [x] done in this build · [ ] not yet · [s] needs server work (contract
 84. [x] Tables in replies scroll horizontally inside a Tile
 85. [x] Links show the domain in Muted after the anchor text
 86. [x] Images in replies open full-screen with pinch zoom and a drag-to-dismiss
-87. [ ] Assistant reactions stay small and never cover text
+87. [x] Assistant reactions stay small and never cover text
 88. [x] Selection mode: a native text-selection sheet for any message
 89. [x] Streaming cursor (ink caret) stops blinking once streaming ends
 90. [x] The temporary chat banner sits under the header with a plain explanation
@@ -210,7 +210,7 @@ Status: [x] done in this build · [ ] not yet · [s] needs server work (contract
 175. [x] Skeletons in the tone palette (Field blocks), no shimmer in reduce-motion
 176. [ ] Errors are human: what happened, then what to do, with no codes on the first line
 177. [x] HTTP 402 opens plans; 429 says "Too many at once, try in a minute"
-178. [ ] Timeouts keep the user's text in the composer
+178. [x] Timeouts keep the user's text in the composer
 179. [ ] Image load failure: a well with a retry glyph, not a broken icon
 180. [ ] Generation failed after charging: say clearly that points were returned when the server refunds
 

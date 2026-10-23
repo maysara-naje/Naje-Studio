@@ -578,7 +578,18 @@ fun MediaItem(url: String) {
     val ctx = LocalContext.current
     Column(Modifier.padding(top = 12.dp).fillMaxWidth().tile(14.dp)) {
         var zoom by remember { mutableStateOf(false) }
-        if (isImage(url)) AsyncImage(url, tr(R.string.s_fada903d), Modifier.fillMaxWidth().heightIn(max = 360.dp).background(Raised).clickable { zoom = true }, contentScale = ContentScale.Fit)
+        if (isImage(url)) {
+            var failed by remember(url) { mutableStateOf(false) }; var tick by remember(url) { mutableIntStateOf(0) }
+            if (failed) Box(Modifier.fillMaxWidth().height(160.dp).background(Field).clickable { failed = false; tick++ }, contentAlignment = Alignment.Center) {
+                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                    Icon(Icons.Outlined.Refresh, if (Lang.en) "Retry" else "أعد المحاولة", tint = Muted, modifier = Modifier.size(28.dp))
+                    Text(if (Lang.en) "Couldn't load — tap to retry" else "ما تحمّلت — اضغط لإعادة المحاولة", color = Muted, fontSize = 13.sp, modifier = Modifier.padding(top = 8.dp))
+                }
+            } else key(tick) {
+                coil.compose.SubcomposeAsyncImage(url, tr(R.string.s_fada903d), Modifier.fillMaxWidth().heightIn(max = 360.dp).background(Raised).clickable { zoom = true }, contentScale = ContentScale.Fit,
+                    onError = { failed = true })
+            }
+        }
         if (zoom) ZoomDialog(url) { zoom = false }
         val edit = LocalImageEdit.current; var paint by remember { mutableStateOf(PreviewFlags.screen == "inpaint") }
         if (edit != null && isImage(url)) Row(Modifier.padding(start = 8.dp, top = 4.dp)) {

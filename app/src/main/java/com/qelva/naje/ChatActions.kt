@@ -58,8 +58,33 @@ import org.json.JSONObject
                 Text(WebData.t(ctx, "shell.deleteChatDesc", tr(R.string.pj_del_body)), color = Muted, style = MaterialTheme.typography.bodyMedium)
                 Row(Modifier.padding(top = 16.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                     OutlinedButton({ mode = "menu" }, Modifier.weight(1f).height(48.dp), shape = RoundedCornerShape(24.dp)) { Text(WebData.t(ctx, "shell.goBackClose", tr(R.string.s_eed790a8))) }
-                    Button({ run { Backend.fsQuery("messages", mapOf("chatId" to id, "ownerId" to (Backend.uid ?: ""))).forEach { Backend.fsDelete("messages", it.optString("_id")) }; Backend.fsDelete("chats", id) } },
-                        Modifier.weight(1f).height(48.dp), shape = RoundedCornerShape(24.dp), colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error)) { Text(WebData.t(ctx, "shell.confirmDeleteSpace", tr(R.string.s_b9568e86))) } } }
+                    Button({
+                        val scope = kotlinx.coroutines.MainScope()
+                        PendingChatDelete.schedule(id, title, scope) { }
+                        dismiss(); changed()
+                    }, Modifier.weight(1f).height(48.dp), shape = RoundedCornerShape(24.dp), colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error)) { Text(WebData.t(ctx, "shell.confirmDeleteSpace", tr(R.string.s_b9568e86))) } } }
         }
     } }
+}
+
+
+/** Deferred chat delete: 5 s undo window before the server delete runs. */
+object PendingChatDelete {
+    var id by androidx.compose.runtime.mutableStateOf<String?>(null)
+    var title by androidx.compose.runtime.mutableStateOf("")
+    private var job: kotlinx.coroutines.Job? = null
+    fun schedule(id: String, title: String, scope: kotlinx.coroutines.CoroutineScope, onGone: () -> Unit) {
+        cancel(); this.id = id; this.title = title
+        job = scope.launch {
+            kotlinx.coroutines.delay(5_000)
+            runCatching {
+                Backend.fsQuery("messages", mapOf("chatId" to id, "ownerId" to (Backend.uid ?: ""))).forEach { Backend.fsDelete("messages", it.optString("_id")) }
+                Backend.fsDelete("chats", id)
+            }
+            clear(); onGone()
+        }
+    }
+    fun undo() { cancel(); clear() }
+    private fun cancel() { job?.cancel(); job = null }
+    private fun clear() { id = null; title = "" }
 }

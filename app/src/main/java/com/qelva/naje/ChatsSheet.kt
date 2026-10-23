@@ -61,8 +61,16 @@ private data class ChatItem(val id: String, val title: String, val at: Long, val
             list = (r.map { ChatItem(it.getString("_id"), it.optString("title").ifBlank { tr(R.string.s_b9dae952) }, it.optLong("updatedAt", it.optLong("createdAt")), it.optString("type", "text")) } + local).sortedByDescending { it.at } }
             .onFailure { list = local } }
     menu?.let { m -> ChatActions(m.id, m.title, m.id in pinned, preview, { menu = null }) { refresh++ } }
+    val snack = remember { SnackbarHostState() }
+    val scopeSnack = rememberCoroutineScope()
+    LaunchedEffect(PendingChatDelete.id) {
+        val pid = PendingChatDelete.id ?: return@LaunchedEffect
+        val r = snack.showSnackbar(if (Lang.en) "Chat deleted" else "انمسحت المحادثة", if (Lang.en) "Undo" else "تراجع", duration = SnackbarDuration.Long)
+        if (r == SnackbarResult.ActionPerformed) { PendingChatDelete.undo(); refresh++ }
+    }
     ModalBottomSheet(dismiss, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true), containerColor = Tile, dragHandle = { NajeGrabber() }) {
-        Column(Modifier.fillMaxHeight(.92f).padding(horizontal = 16.dp)) {
+        Box(Modifier.fillMaxHeight(.92f)) {
+        Column(Modifier.fillMaxSize().padding(horizontal = 16.dp)) {
             Text(if (Lang.en) "Chats" else "المحادثات", Modifier.padding(start = 4.dp, top = 4.dp).semantics { heading() }, color = Ink, fontWeight = FontWeight.Medium, fontSize = 18.sp)
             androidx.compose.foundation.text.BasicTextField(q, { q = it }, Modifier.fillMaxWidth().padding(top = 10.dp), singleLine = true, textStyle = androidx.compose.ui.text.TextStyle(color = Ink, fontSize = 14.sp), cursorBrush = SolidColor(Ink)) { inner ->
                 Row(Modifier.clip(RoundedCornerShape(12.dp)).background(Field).heightIn(min = 44.dp).padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -80,7 +88,7 @@ private data class ChatItem(val id: String, val title: String, val at: Long, val
                     Bots.samples.take(4).forEach { b -> Column(Modifier.width(72.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                         BotMark(b.avatar, b.color, 40.dp); Text(b.name, color = Ink, fontSize = 11.sp, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis, modifier = Modifier.padding(top = 4.dp)) } } }
             }
-            val shown = list?.filter { (filter == null || it.type == filter) && (q.isBlank() || it.title.contains(q, true)) }
+            val shown = list?.filter { it.id != PendingChatDelete.id && (filter == null || it.type == filter) && (q.isBlank() || it.title.contains(q, true)) }
             when {
                 shown == null -> Column(Modifier.fillMaxWidth().weight(1f).padding(top = 12.dp)) { repeat(7) { SkeletonRow() } }
                 shown.isEmpty() -> Column(Modifier.fillMaxWidth().weight(1f), verticalArrangement = Arrangement.Center, horizontalAlignment = Alignment.CenterHorizontally) {
@@ -106,6 +114,8 @@ private data class ChatItem(val id: String, val title: String, val at: Long, val
                 Row(Modifier.pressScale(.97f).clip(RoundedCornerShape(22.dp)).background(Ink).clickable { onNew(); dismiss() }.heightIn(min = 44.dp).padding(horizontal = 18.dp), verticalAlignment = Alignment.CenterVertically) {
                     Icon(Icons.Outlined.Add, null, Modifier.size(18.dp), tint = Paper); Spacer(Modifier.width(6.dp))
                     Text(if (Lang.en) "New chat" else "محادثة جديدة", color = Paper, fontWeight = FontWeight.SemiBold, fontSize = 14.sp) } }
+        }
+        SnackbarHost(snack, Modifier.align(Alignment.BottomCenter).padding(16.dp))
         }
     }
 }

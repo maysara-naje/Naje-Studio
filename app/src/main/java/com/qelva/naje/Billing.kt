@@ -59,7 +59,7 @@ object Billing : PurchasesUpdatedListener {
         val r = client!!.launchBillingFlow(activity, BillingFlowParams.newBuilder()
             .setProductDetailsParamsList(listOf(BillingFlowParams.ProductDetailsParams.newBuilder().setProductDetails(d).build()))
             .setObfuscatedAccountId(accountHash(uid)).build())
-        if (r.responseCode != BillingClient.BillingResponseCode.OK) { busy.value = null; status.value = tr(R.string.bill_failed) }
+        if (r.responseCode != BillingClient.BillingResponseCode.OK) { busy.value = null; status.value = (if (Lang.en) "Purchase didn't go through — try again" else "الشراء ما تم — جرّب مرة ثانية"); hapticView?.let { Haptic.reject(it) } }
     }
 
     override fun onPurchasesUpdated(r: BillingResult, purchases: MutableList<Purchase>?) {
@@ -67,7 +67,7 @@ object Billing : PurchasesUpdatedListener {
             BillingClient.BillingResponseCode.OK -> purchases?.forEach { p -> scope.launch { handle(p) } }
             BillingClient.BillingResponseCode.USER_CANCELED -> busy.value = null
             BillingClient.BillingResponseCode.ITEM_ALREADY_OWNED -> scope.launch { recover() }
-            else -> { busy.value = null; status.value = tr(R.string.bill_failed) }
+            else -> { busy.value = null; status.value = (if (Lang.en) "Purchase didn't go through — try again" else "الشراء ما تم — جرّب مرة ثانية"); hapticView?.let { Haptic.reject(it) } }
         }
     }
 

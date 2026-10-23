@@ -119,8 +119,8 @@ Status: [x] done in this build · [ ] not yet · [s] needs server work (contract
 100. [x] Empty search: "No chats match «x»" plus a "Search in messages" action
 101. [x] Group by Today / This week / Earlier
 102. [x] Chat-type glyph on each row (image, video, voice...)
-103. [ ] Long-press a row: rename, pin, delete, with an Undo snackbar for delete
-104. [ ] Undo window of 5 s before a delete reaches the server
+103. [x] Long-press a row: rename, pin, delete, with an Undo snackbar for delete
+104. [x] Undo window of 5 s before a delete reaches the server
 105. [x] Temporary chats never appear in history
 106. [ ] Unread run-completed badge for background runs
 
@@ -189,7 +189,7 @@ Status: [x] done in this build · [ ] not yet · [s] needs server work (contract
 158. [ ] Purchase restored message after reinstall
 159. [ ] Receipt line in settings: last purchase and date
 160. [x] Points top-up sheet lists what each pack buys ("≈ 40 images")
-161. [ ] Failed purchase: plain reason plus "Try again" (REJECT haptic)
+161. [x] Failed purchase: plain reason plus "Try again" (REJECT haptic)
 162. [x] Never show a paywall in the middle of streaming; queue it after
 163. [ ] The plan comparison table scrolls horizontally with the feature column fixed
 
@@ -211,7 +211,7 @@ Status: [x] done in this build · [ ] not yet · [s] needs server work (contract
 176. [ ] Errors are human: what happened, then what to do, with no codes on the first line
 177. [x] HTTP 402 opens plans; 429 says "Too many at once, try in a minute"
 178. [x] Timeouts keep the user's text in the composer
-179. [ ] Image load failure: a well with a retry glyph, not a broken icon
+179. [x] Image load failure: a well with a retry glyph, not a broken icon
 180. [ ] Generation failed after charging: say clearly that points were returned when the server refunds
 
 ## 15. Accessibility

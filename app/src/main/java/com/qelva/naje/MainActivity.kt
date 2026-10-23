@@ -183,7 +183,6 @@ fun App(preview: Boolean, a: StartArgs, theme: String, setTheme: (String) -> Uni
         mutableStateOf(resolveStudio(id))
     }
     var openChat by remember { mutableStateOf<Pair<String, String>?>(null) }
-    var showTempCoach by remember { mutableStateOf(!preview && !Prefs.tempCoachSeen(ctxApp)) }
     var chatType by remember { mutableStateOf(a.chatType ?: Prefs.lastChatType(ctxApp)) }
     var chatKey by remember { mutableIntStateOf(0) }
     val drawer = rememberDrawerState(if (a.screen == "history" || a.screen == "chatactions") DrawerValue.Open else DrawerValue.Closed); val scope = rememberCoroutineScope()
@@ -248,12 +247,6 @@ fun App(preview: Boolean, a: StartArgs, theme: String, setTheme: (String) -> Uni
         val chatMode = tab == Tab.Chat && (openChat == null || CHAT_TYPES.any { it.id == openChat!!.second })
         botOpen?.let { (bt, v) -> key(bt?.id, v) { BotScreen(preview, bt, if (v.startsWith("live")) "live" else if (v == "profile" || v == "computer") "profile" else "chat") { botOpen = null } }; return@Column }
         if (studio == null) TopBar(tab, if (chatMode) st.modelLabel(chatType) else null, onMenu = { scope.launch { drawer.open() } }, onModel = { showModels = true }, onNew = { newChat() }, temp = TempChat.on, onTemp = { newChat(chatType, temp = !TempChat.on) }, preview = preview, onOpenChat = { id, t -> openChat = id to t; chatType = t; go(Tab.Chat) }, currentType = chatType, onSettings = { go(Tab.Account) }, scrolled = ChatScroll.under)
-        if (showTempCoach && chatMode && studio == null) {
-            Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp).clip(RoundedCornerShape(14.dp)).background(Ink).padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
-                Text(if (Lang.en) "Temporary chat: off the record. Tap the dashed clock to turn it on." else "محادثة مؤقتة: خارج السجل. اضغط ساعة الخطوط المتقطعة لتفعيلها.", Modifier.weight(1f), color = Paper, fontSize = 13.sp)
-                TextButton({ showTempCoach = false; Prefs.setTempCoachSeen(ctxApp) }) { Text(if (Lang.en) "Got it" else "حسناً", color = Paper) }
-            }
-        }
         Box(Modifier.weight(1f)) {
             AnimatedContent(Triple(tab, studio, openChat), transitionSpec = {
                 val intoStudio = targetState.second != null && initialState.second == null

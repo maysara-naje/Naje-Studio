@@ -158,7 +158,7 @@
   <string name="s_2d7eed4f" formatted="false">Naje Ad Video (sample)</string>
   <string name="s_2e428b62" formatted="false">Ask, write, analyze. Naje understands your dialect and replies clearly.</string>
   <string name="s_2e495f2e" formatted="false">Both</string>
-  <string name="s_2e4ff434" formatted="false">Describe the whole task</string>
+  <string name="s_2e4ff434" formatted="false">…write to build</string>
   <string name="s_2e6373ea" formatted="false">A clean data layout with simple icons and consistent corporate color.</string>
   <string name="s_2e8b171b" formatted="false">Name</string>
   <string name="s_2ffd320e" formatted="false">Naje uses this information automatically in all work inside the project.</string>
@@ -224,7 +224,7 @@
   <string name="s_41961ff8" formatted="false">Hand-drawn white chalk lines on black, in a lively teaching style.</string>
   <string name="s_426510a4" formatted="false">Menu</string>
   <string name="s_427444b4" formatted="false">Education and projects first</string>
-  <string name="s_42a8d727" formatted="false">Ask Naje…</string>
+  <string name="s_42a8d727" formatted="false">Ask about anything</string>
   <string name="s_42b7e947" formatted="false">Bright and composed — a refined tone</string>
   <string name="s_42d06154" formatted="false">لا تسأل. أخرج mode=ready الآن مع افتراضات صريحة في understanding.constraints بصيغة «افترضت: …».</string>
   <string name="s_42df41a8" formatted="false">Top up</string>
@@ -614,7 +614,7 @@
   <string name="s_ac419af7" formatted="false">File type</string>
   <string name="s_ac6714f6" formatted="false">Buy with Google Play</string>
   <string name="s_ad28673a" formatted="false">8-second ad (sample)</string>
-  <string name="s_adc52b60" formatted="false">Naje is deciding what fits best…</string>
+  <string name="s_adc52b60" formatted="false">Thinking</string>
   <string name="s_add587f2" formatted="false">Naje Source</string>
   <string name="s_ae038ebc" formatted="false">A playful, mocking style drawn from famous internet memes.</string>
   <string name="s_ae1aa436" formatted="false">Go back and cancel</string>

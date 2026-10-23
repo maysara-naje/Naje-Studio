@@ -101,7 +101,12 @@ data class Bot(val id: String, val name: String, val avatar: Int, val color: Str
 private fun JSONObject.toBot() = Bot(optString("id"), optString("name"), optString("avatar", "a0").filter { it.isDigit() }.toIntOrNull() ?: 0, optString("color", "#d4a574"), optString("role"), optJSONObject("machine")?.optString("state") ?: "idle")
 
 object Bots {
-    suspend fun list(): List<Bot> = JSONObject(Backend.get("/api/bots")).optJSONArray("bots").objs().map { it.toBot() }
+    suspend fun list(): List<Bot> = try {
+        JSONObject(Backend.get("/api/bots")).optJSONArray("bots").objs().map { it.toBot() }
+    } catch (e: ApiError) {
+        if (e.code == 503 || e.message.orEmpty().contains("bots_offline", ignoreCase = true)) Caps.markBotsOffline()
+        throw e
+    }
     suspend fun create(name: String, avatar: Int, color: String, role: String) = Backend.call("/api/bots", JSONObject().put("name", name).put("avatar", "a$avatar").put("color", color).put("role", role)).optJSONObject("bot")?.toBot()
     suspend fun update(id: String, p: JSONObject) = Backend.send("/api/bots/$id", p, "PATCH")
     suspend fun delete(id: String) = Backend.send("/api/bots/$id", JSONObject(), "DELETE")
@@ -118,7 +123,7 @@ private fun JSONArray?.objs(): List<JSONObject> = if (this == null) emptyList() 
 /** Drawer section: header with a + button, then one row per bot. */
 @Composable fun BotsSection(preview: Boolean, onOpen: (Bot) -> Unit, onNew: () -> Unit) {
     var bots by remember { mutableStateOf(if (preview) Bots.samples else emptyList()) }
-    LaunchedEffect(Unit) { if (!preview) bots = runCatching { Bots.list() }.getOrDefault(emptyList()) }
+    LaunchedEffect(Unit) { if (!preview) bots = runCatching { Bots.list() }.onFailure { e -> if ((e as? ApiError)?.code == 503 || e.message.orEmpty().contains("bots_offline", true)) Caps.markBotsOffline() }.getOrDefault(emptyList()) }
     Row(Modifier.fillMaxWidth().padding(start = 12.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
         Text(b("البوتات", "Bots"), color = Muted, fontSize = 12.sp, modifier = Modifier.weight(1f))
         IconButton(onNew, Modifier.size(36.dp)) { Icon(Icons.Outlined.Add, b("بوت جديد", "New bot"), tint = Ink, modifier = Modifier.size(20.dp)) } }
@@ -164,7 +169,7 @@ private val SUGGEST = listOf(
     if (!preview && bot.id.isNotEmpty()) LaunchedEffect(bot.id) { while (true) { runCatching { tasks = Bots.tasks(bot.id) }; delay(3000) } }
     fun send(g: String) { if (g.isBlank()) return; input = ""
         if (preview) { tasks = listOf(JSONObject().put("id", "n").put("goal", g).put("status", "running").put("steps", JSONArray())) + tasks; return }
-        scope.launch { runCatching { Bots.run(bot.id, g) }.onFailure { if ((it as? ApiError)?.code == 402) PayGate.show = true else err = it.message } } }
+        scope.launch { runCatching { Bots.run(bot.id, g) }.onFailure { e -> when { (e as? ApiError)?.code == 402 -> PayGate.show = true; e.message.orEmpty().contains("bots_offline", true) || (e as? ApiError)?.code == 503 -> { Caps.markBotsOffline(); err = b("الكمبيوتر غير متاح بعد.", "Computer isn’t available yet.") }; else -> err = e.message } } } }
     Column(Modifier.fillMaxSize()) {
         BotHeader(bot, onBack, action = { IconButton(onProfile) { Icon(Icons.Outlined.Tune, b("ملف البوت", "Bot profile"), tint = Ink) } })
         LazyColumn(Modifier.weight(1f).padding(horizontal = 16.dp), reverseLayout = false) {
@@ -280,10 +285,15 @@ private fun previewTasks(): List<JSONObject> { val now = System.currentTimeMilli
         Text(if (on) b("الكمبيوتر شغّال", "Computer is on") else b("الكمبيوتر نائم ويصحى عند أول مهمة", "Computer is asleep and wakes with the first task"), color = Ink, fontSize = 14.sp, modifier = Modifier.padding(start = 8.dp)) }
     Text(b("لينكس مع كروم، 2 معالج و8 جيجا. يتوقف تلقائياً بعد 10 دقائق بلا عمل، وتبقى ملفاته وجلسات الدخول.", "Linux with Chrome, 2 vCPU and 8 GB. Stops by itself after 10 idle minutes; its files and sign-ins stay."),
         color = Muted, fontSize = 13.sp, lineHeight = 19.sp, modifier = Modifier.padding(top = 6.dp))
-    Button(onLive, Modifier.fillMaxWidth().padding(top = 16.dp).height(50.dp), shape = RoundedCornerShape(14.dp), enabled = bot.id.isNotEmpty() || preview) {
-        Icon(Icons.Outlined.TouchApp, null, Modifier.size(18.dp)); Spacer(Modifier.width(8.dp)); Text(b("استلم التحكم", "Take control"), fontWeight = FontWeight.SemiBold) }
-    Text(b("تشاهد شاشته مباشرة وتقدر تتحكم بالماوس والكيبورد، مثلاً لتسجيل الدخول لموقع بنفسك.", "Watch its screen live and use mouse and keyboard yourself, for example to sign in to a site."),
-        color = Muted, fontSize = 12.sp, modifier = Modifier.padding(top = 8.dp))
+    if (Caps.botsCompute || preview) {
+        Button(onLive, Modifier.fillMaxWidth().padding(top = 16.dp).height(50.dp), shape = RoundedCornerShape(14.dp), enabled = bot.id.isNotEmpty() || preview) {
+            Icon(Icons.Outlined.TouchApp, null, Modifier.size(18.dp)); Spacer(Modifier.width(8.dp)); Text(b("استلم التحكم", "Take control"), fontWeight = FontWeight.SemiBold) }
+        Text(b("تشاهد شاشته مباشرة وتقدر تتحكم بالماوس والكيبورد، مثلاً لتسجيل الدخول لموقع بنفسك.", "Watch its screen live and use mouse and keyboard yourself, for example to sign in to a site."),
+            color = Muted, fontSize = 12.sp, modifier = Modifier.padding(top = 8.dp))
+    } else {
+        // VMs off — calm one-liner, no acquire spinner, no connection error.
+        Text(b("الكمبيوتر غير متاح بعد.", "Computer isn’t available yet."), color = Muted, fontSize = 13.sp, modifier = Modifier.padding(top = 16.dp))
+    }
 }
 
 /** Live view: acquiring → opening its screen → live (noVNC canvas in a WebView, assets served via WebViewAssetLoader). */
@@ -293,7 +303,16 @@ private fun previewTasks(): List<JSONObject> { val now = System.currentTimeMilli
     var phase by remember { mutableStateOf(if (preview) (PreviewFlags.sub.removePrefix("live-").takeIf { it in listOf("acquiring", "opening") } ?: "live") else "acquiring") }
     var url by remember { mutableStateOf<String?>(null) }; var err by remember { mutableStateOf<String?>(null) }; var control by remember { mutableStateOf(true) }
     var web by remember { mutableStateOf<WebView?>(null) }
-    if (!preview) LaunchedEffect(bot.id) { runCatching { val r = Bots.acquire(bot.id); url = BuildConfig.API_BASE.replace("https://", "wss://").replace("http://", "ws://") + r.optString("vncPath"); phase = "opening" }.onFailure { err = it.message } }
+    if (!preview) LaunchedEffect(bot.id) {
+        if (!Caps.botsCompute) { phase = "live"; err = b("الكمبيوتر غير متاح بعد.", "Computer isn’t available yet."); return@LaunchedEffect }
+        runCatching { val r = Bots.acquire(bot.id); url = BuildConfig.API_BASE.replace("https://", "wss://").replace("http://", "ws://") + r.optString("vncPath"); phase = "opening" }
+            .onFailure { e ->
+                val m = e.message.orEmpty()
+                if (m.contains("bots_offline", true) || (e as? ApiError)?.code == 503 || (e as? ApiError)?.code == 409) {
+                    Caps.markBotsOffline(); err = b("الكمبيوتر غير متاح بعد.", "Computer isn’t available yet.")
+                } else err = m
+            }
+    }
     Column(Modifier.fillMaxSize().background(Color(0xFF0B0B0C))) {
         Row(Modifier.fillMaxWidth().height(56.dp).padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
             IconButton(onBack) { Icon(Icons.AutoMirrored.Outlined.ArrowBack, null, tint = Color.White) }

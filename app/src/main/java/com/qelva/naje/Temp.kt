@@ -1,12 +1,21 @@
 package com.qelva.naje
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.DeleteOutline
 import androidx.compose.material.icons.outlined.HistoryToggleOff
+import androidx.compose.material.icons.outlined.MoreVert
+import androidx.compose.material.icons.outlined.Share
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
@@ -21,6 +30,13 @@ object TempChat {
     val icon get() = Icons.Outlined.HistoryToggleOff
 }
 
+/** Subtle vertical tonal wash behind a temp chat — calm ink/paper, never a purple glow. */
+@Composable fun Modifier.tempWash(): Modifier {
+    val top = Field.copy(alpha = if (IsDark) .35f else .55f)
+    val paper = Paper
+    return this.then(Modifier.background(Brush.verticalGradient(colorStops = arrayOf(0f to top, 0.45f to paper, 1f to paper))))
+}
+
 /** Quiet strip under the header so it's always clear this conversation won't be kept. */
 @Composable fun TempBanner() = AppearIn("temp") {
     Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp).field(14.dp).padding(horizontal = 12.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -31,8 +47,54 @@ object TempChat {
         }
     }
 }
-private fun L(ar: String, en: String) = if (Lang.en) en else ar
 
+/** Empty temp home: ghost mark + short note — text-only, no suggestion chips. */
+@Composable fun TempEmpty(modifier: Modifier) {
+    Column(modifier.fillMaxWidth().padding(horizontal = 32.dp), verticalArrangement = Arrangement.Center, horizontalAlignment = Alignment.CenterHorizontally) {
+        Spacer(Modifier.height(16.dp))
+        Text(L("محادثة مؤقتة", "Temporary chat"), color = Ink, fontSize = 22.sp, fontWeight = FontWeight.SemiBold, textAlign = TextAlign.Center)
+        Spacer(Modifier.height(8.dp))
+        Text(
+            L("هالمحادثة ما بتنحفظ بالسجل. اكتب أي شي، ولما تطلع بتنمحي.", "This chat isn’t saved to history. Write anything — it disappears when you leave."),
+            color = Muted, fontSize = 14.sp, lineHeight = 22.sp, textAlign = TextAlign.Center,
+        )
+    }
+}
+
+/**
+ * Top ⋮ overflow for an active temp chat (after the first message) — share transcript, end/delete.
+ * Hidden on empty temp so the header stays calm.
+ */
+@Composable fun TempOverflowMenu(hasMessages: Boolean, transcript: String, onEnd: () -> Unit) {
+    if (!TempChat.on || !hasMessages) return
+    val ctx = LocalContext.current
+    var open by remember { mutableStateOf(false) }
+    Box {
+        IconButton({ open = true }, Modifier.size(44.dp)) {
+            Icon(Icons.Outlined.MoreVert, if (Lang.en) "Temporary chat options" else "خيارات المحادثة المؤقتة", tint = Ink, modifier = Modifier.size(22.dp))
+        }
+        DropdownMenu(open, { open = false }, containerColor = Pop, shape = RoundedCornerShape(16.dp)) {
+            DropdownMenuItem(
+                { Text(if (Lang.en) "Share" else "مشاركة") },
+                {
+                    open = false
+                    val body = transcript.ifBlank { if (Lang.en) "(empty temporary chat)" else "(محادثة مؤقتة فارغة)" }
+                    ctx.startActivity(android.content.Intent.createChooser(
+                        android.content.Intent(android.content.Intent.ACTION_SEND).setType("text/plain").putExtra(android.content.Intent.EXTRA_TEXT, body),
+                        if (Lang.en) "Share" else "مشاركة"))
+                },
+                leadingIcon = { Icon(Icons.Outlined.Share, null, Modifier.size(18.dp)) },
+            )
+            DropdownMenuItem(
+                { Text(if (Lang.en) "End temporary chat" else "إنهاء المحادثة المؤقتة") },
+                { open = false; onEnd() },
+                leadingIcon = { Icon(Icons.Outlined.DeleteOutline, null, Modifier.size(18.dp), tint = MaterialTheme.colorScheme.error) },
+            )
+        }
+    }
+}
+
+private fun L(ar: String, en: String) = if (Lang.en) en else ar
 
 /** DETAILS §238: leaving a temporary chat with messages asks once. */
 object TempLeave {

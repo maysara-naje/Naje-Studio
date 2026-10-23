@@ -60,10 +60,19 @@ private val EndRed = Color(0xFFE5484D)
 
 /** Server feature flags. Release builds show doors only when the server says the route is live. */
 object Caps {
+    // bots / botsCompute: missing key = false. Hide Omar until capabilities.bots===true; never acquire until botsCompute.
     var live by mutableStateOf(false); var learn by mutableStateOf(false); var build by mutableStateOf(false); var forms by mutableStateOf(true)
+    var bots by mutableStateOf(false); var botsCompute by mutableStateOf(false)
     private var loaded = false
     suspend fun load() { if (loaded) return; loaded = true
-        Backend.capabilities()?.let { j -> live = j.optBoolean("live"); learn = j.optBoolean("learn"); build = j.optBoolean("build"); forms = j.optBoolean("askForms", true) } }
+        Backend.capabilities()?.let { j ->
+            live = j.optBoolean("live"); learn = j.optBoolean("learn"); build = j.optBoolean("build")
+            forms = j.optBoolean("askForms", true)
+            bots = j.optBoolean("bots") // missing → false
+            botsCompute = j.optBoolean("botsCompute")
+        } }
+    /** 503 bots_offline from any /api/bots* — hide the section; never toast as connection error. */
+    fun markBotsOffline() { bots = false; botsCompute = false }
 }
 
 object LiveCall { var open by mutableStateOf(false) }
@@ -157,7 +166,7 @@ class LiveSession(private val ctx: Context, private val scope: CoroutineScope) {
         val c = Paper
         Canvas(Modifier.size(16.dp)) { val w = this.size.width; val h = this.size.height
             listOf(.45f, .9f, .6f).forEachIndexed { i, k -> val x = w * (.2f + .3f * i); drawLine(c, Offset(x, h / 2 - h * k / 2), Offset(x, h / 2 + h * k / 2), 2.dp.toPx(), StrokeCap.Round) } }
-        Spacer(Modifier.width(6.dp)); Text(L("كلّمني", "Talk"), color = c, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+        Spacer(Modifier.width(6.dp)); Text(L("تكلم", "Talk"), color = c, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
     }
 }
 

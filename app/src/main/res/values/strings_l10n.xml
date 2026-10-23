@@ -158,7 +158,7 @@
   <string name="s_2d7eed4f" formatted="false">Naje Ad Video (عيّنة)</string>
   <string name="s_2e428b62" formatted="false">اسأل، اكتب، حلّل. ناجي بيفهم لهجتك وبيرد بالعربي الواضح.</string>
   <string name="s_2e495f2e" formatted="false">الاثنان</string>
-  <string name="s_2e4ff434" formatted="false">اوصف المهمة كاملة</string>
+  <string name="s_2e4ff434" formatted="false">…اكتب عشان تبني</string>
   <string name="s_2e6373ea" formatted="false">عرض بيانات نظيف بأيقونات بسيطة وألوان مؤسسية متناسقة.</string>
   <string name="s_2e8b171b" formatted="false">الاسم</string>
   <string name="s_2ffd320e" formatted="false">ناجي بيستخدم هالمعلومات تلقائياً بكل شغل جوّا المشروع.</string>
@@ -224,7 +224,7 @@
   <string name="s_41961ff8" formatted="false">خطوط طباشير بيضاء يدوية على خلفية سوداء بأسلوب تعليمي شيق.</string>
   <string name="s_426510a4" formatted="false">القائمة</string>
   <string name="s_427444b4" formatted="false">التعليم والمشاريع أولاً</string>
-  <string name="s_42a8d727" formatted="false">اسأل ناجي…</string>
+  <string name="s_42a8d727" formatted="false">اسأل عن أي شيء</string>
   <string name="s_42b7e947" formatted="false">أنشطة ورزينة - نبرة راقية ومتقنة</string>
   <string name="s_42d06154" formatted="false">لا تسأل. أخرج mode=ready الآن مع افتراضات صريحة في understanding.constraints بصيغة «افترضت: …».</string>
   <string name="s_42df41a8" formatted="false">شحن</string>
@@ -614,7 +614,7 @@
   <string name="s_ac419af7" formatted="false">نوع الملف</string>
   <string name="s_ac6714f6" formatted="false">اشترِ عبر Google Play</string>
   <string name="s_ad28673a" formatted="false">إعلان 8 ثواني (عيّنة)</string>
-  <string name="s_adc52b60" formatted="false">ناجي عم يقرر شو الأنسب…</string>
+  <string name="s_adc52b60" formatted="false">بفكر</string>
   <string name="s_add587f2" formatted="false">ناجي المصدر</string>
   <string name="s_ae038ebc" formatted="false">أسلوب كوميدي مرح وساخر مستوحى من أشهر ميمز الإنترنت.</string>
   <string name="s_ae1aa436" formatted="false">تراجع وإلغاء الأمر</string>

@@ -68,7 +68,7 @@ private fun perSec(m: String): String { val v = GenPricing.videoPerSecond(m, "72
 
 data class GenModel(val id: String, val name: String, val desc: String, val badges: List<String>, val icon: ImageVector)
 val IMAGE_GEN_MODELS get() = listOf(
-    GenModel("lite", "Naje Imagine Lite", L("خفيف وفائق السرعة للمسودات والأفكار السريعة.", "Light and ultra-fast for drafts and quick ideas."), listOf(GenPricing.fmt(GenPricing.imageBase("lite")), L("1K فقط", "1K only")), Icons.Outlined.Bolt),
+    GenModel("lite", "Naje Imagine Lite", L("خفيف وفائق السرعة للمسودات والأفكار السريعة.", "Light and ultra-fast for drafts and quick ideas."), listOf(GenPricing.fmt(GenPricing.imageBase("lite")), L("1K فقط", "1K only")), Icons.Outlined.AutoAwesome),
     GenModel("spectra", "Naje Imagine", L("توازن مثالي بين الدقة العالية وتفاصيل الألوان.", "The ideal balance of high fidelity and rich colour."), listOf(GenPricing.fmt(GenPricing.imageBase("spectra")) + L(" (افتراضي)", " (default)"), "1K & 2K"), Icons.Outlined.Diamond),
     GenModel("nova", "Naje Imagine Pro", L("أقصى واقعية سينمائية ودقة متناهية بالتفاصيل.", "Peak cinematic realism and exquisite detail."), listOf(GenPricing.fmt(GenPricing.imageBase("nova")) + L(" (احترافي)", " (pro)"), "1K · 2K · 4K"), Icons.Outlined.Diamond))
 val VIDEO_GEN_MODELS get() = listOf(
@@ -91,10 +91,16 @@ val IMAGE_ASPECT_IDS = listOf("1:1", "16:9", "9:16", "4:3", "3:4", "21:9", "4:5"
 fun tierForVideo(sec: Int, res: String): String? = when { sec > 30 -> "Naje Ultra"; sec > 20 || res == "4k" -> "Naje Pro"; sec > 10 || res == "1080p" -> "Naje Core"; else -> null }
 fun durLabel(s: String) = if (Lang.en) "$s s" else "$s " + (if ((s.toIntOrNull() ?: 0) in 3..10) "ثوانٍ" else "ثانية")
 
-/** Composer chips (site order): image = model · quality · aspect ; video = model · quality · duration · aspect */
+/** Composer toolbar chips (site order): quality · model · aspect. Duration lives in the quality sheet for video. */
 fun genChips(type: String, st: GenSettings): List<Pair<String, String>> = when (type) {
-    "image" -> listOf("aspect" to st.aspect, "model" to IMAGE_GEN_MODELS.first { it.id == st.imageModel }.name, "quality" to (if (st.imageModel == "lite") "1K" else if (st.imageQuality == "ultra" && st.imageModel == "nova") "4K" else if (st.imageQuality != "standard") "2K" else "1K"))
-    "video" -> listOf("model" to VIDEO_GEN_MODELS.first { it.id == st.videoModel }.name, "quality" to st.videoRes, "duration" to (if (Lang.en) "${st.videoDur}s" else "${st.videoDur}ث"), "aspect" to st.videoAspect)
+    "image" -> listOf(
+        "quality" to (if (st.imageModel == "lite") "1K" else if (st.imageQuality == "ultra" && st.imageModel == "nova") "4K" else if (st.imageQuality != "standard") "2K" else "1K"),
+        "model" to IMAGE_GEN_MODELS.first { it.id == st.imageModel }.name,
+        "aspect" to st.aspect)
+    "video" -> listOf(
+        "quality" to st.videoRes,
+        "model" to VIDEO_GEN_MODELS.first { it.id == st.videoModel }.name,
+        "aspect" to st.videoAspect)
     else -> emptyList() }
 
 /** Anchored above the composer, like the site: a floating card that grows up from the chip row. */
@@ -132,7 +138,11 @@ private class AboveAnchor(val gap: Int) : androidx.compose.ui.window.PopupPositi
                 GenRow(st.imageQuality == "ultra" && pro, null, "Ultra 4K", if (!pro) L("متاح على Naje Imagine Pro فقط.", "Available on Naje Imagine Pro only.") else L("أعلى دقة ممكنة للطباعة والعرض الكبير.", "Maximum resolution for print and large displays."),
                     listOf("4096×4096", GenPricing.fmt(GenPricing.imagePoints("nova", "ultra"))), tag = "4K", enabled = pro || uLock, lockTier = if (uLock) 3 else null) { if (uLock) PayGate.show = true else { st.imageQuality = "ultra" }; done() }
                 if (lite) TextButton({ st.imageModel = "spectra"; st.imageQuality = "hd"; done() }, Modifier.fillMaxWidth()) { Text(L("الترقية إلى Naje Imagine بدقة 2K", "Upgrade to Naje Imagine in 2K"), color = Ink) }
-            } else videoResFor(st.videoModel).forEach { (id, lbl) -> val need = needVideo(0, id); PillRow(st.videoRes == id, lbl, if (locked(need)) need else null) { if (locked(need)) PayGate.show = true else st.videoRes = id; done() } }
+            } else {
+                videoResFor(st.videoModel).forEach { (id, lbl) -> val need = needVideo(0, id); PillRow(st.videoRes == id, lbl, if (locked(need)) need else null) { if (locked(need)) PayGate.show = true else st.videoRes = id; done() } }
+                Text(L("المدة", "Duration"), Modifier.padding(start = 8.dp, top = 12.dp, bottom = 4.dp), color = Muted, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                videoDursFor(st.videoModel).forEach { d -> val need = needVideo(d.toInt(), "720p"); PillRow(st.videoDur == d, durLabel(d) + (if (locked(need)) "" else " · " + GenPricing.fmt(d.toDouble() * GenPricing.videoPerSecond(st.videoModel, st.videoRes))), if (locked(need)) need else null) { if (locked(need)) PayGate.show = true else st.videoDur = d; done() } }
+            }
             "duration" -> videoDursFor(st.videoModel).forEach { d -> val need = needVideo(d.toInt(), "720p"); PillRow(st.videoDur == d, durLabel(d) + (if (locked(need)) "" else " · " + GenPricing.fmt(d.toDouble() * GenPricing.videoPerSecond(st.videoModel, st.videoRes))), if (locked(need)) need else null) { if (locked(need)) PayGate.show = true else st.videoDur = d; done() } }
             else -> (if (img) IMAGE_ASPECT_IDS else listOf("16:9", "9:16")).forEach { a -> PillRow((if (img) st.aspect else st.videoAspect) == a, if (img) a else a + L(if (a == "16:9") "  عرضي" else "  طولي", if (a == "16:9") "  landscape" else "  portrait")) {
                 if (img) { st.aspect = a; st.imagePreset = "" } else st.videoAspect = a; done() } }

@@ -40,16 +40,30 @@ object Haptic {
 }
 
 /** Live connectivity as Compose state (validated internet). */
+private fun ConnectivityManager.hasUsableNet(): Boolean {
+    val n = activeNetwork ?: return false
+    val caps = getNetworkCapabilities(n) ?: return false
+    return caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET) &&
+        (caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED) ||
+            caps.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) ||
+            caps.hasTransport(NetworkCapabilities.TRANSPORT_CELLULAR) ||
+            caps.hasTransport(NetworkCapabilities.TRANSPORT_ETHERNET))
+}
+
 @Composable fun rememberOnline(): State<Boolean> {
     val ctx = LocalContext.current
     val cm = remember { ctx.getSystemService(Context.CONNECTIVITY_SERVICE) as? ConnectivityManager }
-    val st = remember { mutableStateOf(cm?.activeNetwork?.let { n -> cm.getNetworkCapabilities(n)?.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET) } ?: true) }
+    // Default true — never flash "offline" before the first callback when Wi‑Fi is up.
+    val st = remember { mutableStateOf(cm?.hasUsableNet() ?: true) }
     DisposableEffect(cm) {
+        fun refresh() { st.value = cm?.hasUsableNet() ?: true }
         val cb = object : ConnectivityManager.NetworkCallback() {
-            override fun onAvailable(network: Network) { st.value = true }
-            override fun onLost(network: Network) { st.value = cm?.activeNetwork != null && cm.activeNetwork != network }
+            override fun onAvailable(network: Network) { refresh() }
+            override fun onLost(network: Network) { refresh() }
+            override fun onCapabilitiesChanged(network: Network, networkCapabilities: NetworkCapabilities) { refresh() }
         }
         runCatching { cm?.registerDefaultNetworkCallback(cb) }
+        refresh()
         onDispose { runCatching { cm?.unregisterNetworkCallback(cb) } }
     }
     return st
@@ -62,13 +76,16 @@ object Haptic {
 @Composable fun rememberNetworkOnline(): Boolean {
     val ctx = LocalContext.current
     val cm = remember { ctx.getSystemService(Context.CONNECTIVITY_SERVICE) as? ConnectivityManager }
-    var online by remember { mutableStateOf(cm?.activeNetwork?.let { n -> cm.getNetworkCapabilities(n)?.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET) } ?: true) }
+    var online by remember { mutableStateOf(cm?.hasUsableNet() ?: true) }
     DisposableEffect(cm) {
+        fun refresh() { online = cm?.hasUsableNet() ?: true }
         val cb = object : ConnectivityManager.NetworkCallback() {
-            override fun onAvailable(network: Network) { online = true }
-            override fun onLost(network: Network) { online = cm?.activeNetwork != null }
+            override fun onAvailable(network: Network) { refresh() }
+            override fun onLost(network: Network) { refresh() }
+            override fun onCapabilitiesChanged(network: Network, networkCapabilities: NetworkCapabilities) { refresh() }
         }
         runCatching { cm?.registerDefaultNetworkCallback(cb) }
+        refresh()
         onDispose { runCatching { cm?.unregisterNetworkCallback(cb) } }
     }
     return online
@@ -129,7 +146,7 @@ fun saveToDownloads(ctx: Context, url: String) { val f = java.io.File(url.remove
 
 /** DETAILS §19: chat list has scrolled under the top bar. */
 object ChatScroll { var under by mutableStateOf(false) }
-object ChatBusy { var msgCount by mutableIntStateOf(0) }
+object ChatBusy { var msgCount by mutableIntStateOf(0); var transcript by mutableStateOf("") }
 object ComposerFocus { var tick by mutableIntStateOf(0); fun request() { tick++ } }
 
 
@@ -162,6 +179,11 @@ fun bidiIsolate(s: String): String = if (s.isBlank()) s else "\u2068${keepLatn(s
 /** DETAILS #176 — human first line, no codes. */
 fun humanError(t: Throwable, fallbackAr: String = "صار شي غلط — جرّب مرة ثانية", fallbackEn: String = "Something went wrong — try again"): String {
     val m = (t as? ApiError)?.message ?: t.message.orEmpty()
+    // Never surface bots_offline / VM-not-enabled as a chat "connection failed".
+    if (m.contains("bots_offline", ignoreCase = true) ||
+        Regex("""(?i)vms?\s+not\s+enabled|compute\s+not\s+enabled|الكمبيوتر غير متاح""").containsMatchIn(m)) {
+        return if (Lang.en) "Computer isn’t available yet." else "الكمبيوتر غير متاح بعد."
+    }
     return when {
         m.isBlank() -> if (Lang.en) fallbackEn else fallbackAr
         m.firstOrNull()?.isDigit() == true -> if (Lang.en) fallbackEn else fallbackAr

@@ -81,8 +81,8 @@ private data class ChatItem(val id: String, val title: String, val at: Long, val
                     Column(Modifier.minimumInteractiveComponentSize().clip(RoundedCornerShape(10.dp)).clickable { filter = id }.padding(horizontal = 10.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
                         Text(l, color = if (on) Ink else Muted.copy(alpha = .75f), fontSize = 13.sp, fontWeight = if (on) FontWeight.Medium else null)
                         Box(Modifier.padding(top = 3.dp).size(3.dp).clip(RoundedCornerShape(2.dp)).background(if (on) Ink else Color.Transparent)) } } }
-            // §F3 bots mini-section (preview samples when signed out of bots)
-            if (preview || Bots.samples.isNotEmpty()) {
+            // Bots hub entry only when Caps.bots (server NAJE_BOTS) — never tease offline Omar/Naje Bot.
+            if (Caps.bots && preview) { // samples only in preview; live list is drawer BotsSection
                 Text(if (Lang.en) "Bots" else "البوتات", Modifier.padding(top = 14.dp, start = 4.dp, bottom = 4.dp), color = Muted, fontSize = 12.sp, fontWeight = FontWeight.Medium)
                 Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     Bots.samples.take(4).forEach { b -> Column(Modifier.width(72.dp), horizontalAlignment = Alignment.CenterHorizontally) {

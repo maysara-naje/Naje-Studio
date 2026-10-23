@@ -157,25 +157,49 @@ private fun CreativelyBody(preview: Boolean) {
         if (tab == 1) { CreativelyGallery(preview); return@Column }
         val formScroll = rememberScrollState(); if (preview && PreviewFlags.sub.endsWith("@form")) LaunchedEffect(formScroll.maxValue) { formScroll.scrollTo(1500.coerceAtMost(formScroll.maxValue)) }
         Column(Modifier.weight(1f).verticalScroll(formScroll).padding(20.dp).animateContentSize()) {
-            // ---- workspace hero (web CreativeStudio workspace) ----
-            Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
-                Text("●  NAJE STUDIO ENGINE", Modifier.field(10.dp).padding(horizontal = 10.dp, vertical = 4.dp), fontSize = 9.sp, letterSpacing = 1.sp, color = Muted, fontFamily = androidx.compose.ui.text.font.FontFamily.Monospace)
-                Text(WebData.t(ctx, "creative.workspaceTitle", if (Lang.en) "Design your identity, build your brand." else "صمّم هويتك، وابنِ علامتك."), Modifier.padding(top = 12.dp), color = Ink, fontSize = 26.sp, lineHeight = 32.sp, fontWeight = FontWeight.Bold, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
-                Text(WebData.t(ctx, "creative.workspaceSub", if (Lang.en) "Choose the design type and start your professional creative journey with ease." else "اختر نوع التصميم وابدأ رحلتك الإبداعية الاحترافية بسهولة."), Modifier.padding(top = 8.dp), color = Muted, fontSize = 13.sp, textAlign = androidx.compose.ui.text.style.TextAlign.Center) }
-            Row(Modifier.fillMaxWidth().padding(top = 18.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                listOf(Triple("logo", Icons.Outlined.Image, "creative.logoCard"), Triple("identity", Icons.Outlined.Tag, "creative.identityCard"), Triple("doodle", Icons.Outlined.Draw, "creative.doodleCard"), Triple("video_ad", Icons.Outlined.Movie, "creative.videoCard")).forEach { (id, ic, k) -> val on = mode == id || (id == "identity" && mode == "brand_kit")
-                    Column(Modifier.weight(1f).then(if (on) Modifier.option(true, 16.dp, Vermilion, 1.5.dp) else Modifier.tile(16.dp)).clickable { mode = id; df.clear() }.padding(vertical = 16.dp, horizontal = 8.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                        Box(Modifier.size(30.dp).clip(RoundedCornerShape(8.dp)).background(if (on) Vermilion else Field), contentAlignment = Alignment.Center) { Icon(ic, null, Modifier.size(16.dp), tint = if (on) androidx.compose.ui.graphics.Color.White else Ink) }
-                        Text(WebData.t(ctx, k + "Title"), Modifier.padding(top = 8.dp), color = Ink, fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
-                        Text(WebData.t(ctx, k + "Desc"), Modifier.padding(top = 4.dp), color = Muted, fontSize = 9.5.sp, lineHeight = 13.sp, textAlign = androidx.compose.ui.text.style.TextAlign.Center, maxLines = 3) } } }
+            // Quiet open — no engine badge, no hype journey copy.
+            Text(WebData.t(ctx, "creative.workspaceTitle", if (Lang.en) "What are you making?" else "شو بدك تصمّم؟"), color = Ink, fontSize = 22.sp, fontWeight = FontWeight.SemiBold, lineHeight = 28.sp)
+            Text(WebData.t(ctx, "creative.workspaceSub", if (Lang.en) "Pick a type, fill in the details, then create." else "اختر النوع، عبّي التفاصيل، واضغط إنشاء."), Modifier.padding(top = 6.dp, bottom = 16.dp), color = Muted, fontSize = 14.sp, lineHeight = 20.sp)
+            // 2×2 mode grid — breathing room, vermilion only on the active card.
+            val modes = listOf(
+                Triple("logo", Icons.Outlined.Image, Triple("creative.logoCardTitle", if (Lang.en) "Logo" else "شعار", if (Lang.en) "A mark for your name or product." else "علامة لاسمك أو منتجك.")),
+                Triple("identity", Icons.Outlined.Tag, Triple("creative.identityCardTitle", if (Lang.en) "Identity" else "هوية", if (Lang.en) "Posts, covers, cards — one look." else "منشورات وبطاقات بنفس الروح.")),
+                Triple("doodle", Icons.Outlined.Draw, Triple("creative.doodleCardTitle", if (Lang.en) "Doodle" else "رسمة", if (Lang.en) "Sketch a frame, then animate it." else "ارسم إطاراً وحرّكه.")),
+                Triple("video_ad", Icons.Outlined.Movie, Triple("creative.videoCardTitle", if (Lang.en) "Video ad" else "إعلان فيديو", if (Lang.en) "A short promotional clip." else "مقطع ترويجي قصير.")),
+            )
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                modes.chunked(2).forEach { row ->
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        row.forEach { (id, ic, labels) ->
+                            val (titleKey, titleFb, descFb) = labels
+                            val on = mode == id || (id == "identity" && mode == "brand_kit")
+                            Column(Modifier.weight(1f).then(if (on) Modifier.option(true, 16.dp, Vermilion, 1.5.dp) else Modifier.tile(16.dp)).clickable { mode = id; df.clear() }.padding(14.dp)) {
+                                Box(Modifier.size(28.dp).clip(RoundedCornerShape(8.dp)).background(if (on) Vermilion else Field), contentAlignment = Alignment.Center) {
+                                    Icon(ic, null, Modifier.size(15.dp), tint = if (on) androidx.compose.ui.graphics.Color.White else Ink)
+                                }
+                                Text(WebData.t(ctx, titleKey, titleFb), Modifier.padding(top = 10.dp), color = Ink, fontWeight = FontWeight.SemiBold, fontSize = 15.sp)
+                                Text(WebData.t(ctx, titleKey.replace("Title", "Desc"), descFb), Modifier.padding(top = 4.dp), color = Muted, fontSize = 12.sp, lineHeight = 16.sp, maxLines = 2)
+                            }
+                        }
+                        if (row.size == 1) Spacer(Modifier.weight(1f))
+                    }
+                }
+            }
             // ---- form panel ----
             Column(Modifier.fillMaxWidth().padding(top = 14.dp).tile(18.dp).padding(14.dp)) {
                 if (mode == "doodle") { DoodlePad { prompt = it; mode = "video_ad" }; return@Column }
                 when (mode) {
-                    "logo" -> { CLabel(Icons.Outlined.Tag, WebData.t(ctx, "creative.selectLogoType")); FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) { LOGO_FORMATS.forEach { (id, k) -> CChip(logoFmt == id, WebData.t(ctx, k, id)) { logoFmt = id } } } }
-                    "identity", "brand_kit" -> { CLabel(Icons.Outlined.Tag, WebData.t(ctx, "creative.selectIdentityType"))
-                        FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) { (ID_FORMATS.map { it.first to WebData.t(ctx, it.second, it.first) } + ("brand_kit" to WebData.t(ctx, "creative.welcome.card.app_brand_kit.name"))).forEach { (id, l) ->
-                            val on = if (id == "brand_kit") mode == "brand_kit" else mode == "identity" && idFmt == id; CChip(on, l) { if (id == "brand_kit") { mode = "brand_kit" } else { mode = "identity"; idFmt = id }; df.clear() } } } }
+                    "logo" -> {
+                        Text(WebData.t(ctx, "creative.selectLogoType", if (Lang.en) "Logo format" else "نوع الشعار"), color = Muted, fontSize = 12.sp, modifier = Modifier.padding(bottom = 8.dp))
+                        Seg(LOGO_FORMATS.map { (id, k) -> id to WebData.t(ctx, k, id) }, logoFmt) { logoFmt = it }
+                    }
+                    "identity", "brand_kit" -> {
+                        Text(WebData.t(ctx, "creative.selectIdentityType", if (Lang.en) "Format" else "الصيغة"), color = Muted, fontSize = 12.sp, modifier = Modifier.padding(bottom = 8.dp))
+                        val idOpts = ID_FORMATS.map { it.first to WebData.t(ctx, it.second, it.first) } + ("brand_kit" to WebData.t(ctx, "creative.welcome.card.app_brand_kit.name", if (Lang.en) "Brand kit" else "طقم الهوية"))
+                        Seg(idOpts, if (mode == "brand_kit") "brand_kit" else idFmt) { id ->
+                            if (id == "brand_kit") mode = "brand_kit" else { mode = "identity"; idFmt = id }; df.clear()
+                        }
+                    }
                 }
                 // upload
                 val up = androidx.activity.compose.rememberLauncherForActivityResult(androidx.activity.result.contract.ActivityResultContracts.GetMultipleContents()) { us -> us.take(4 - refs.size).forEach { u ->
@@ -196,15 +220,11 @@ private fun CreativelyBody(preview: Boolean) {
                             Text(name.take(14), color = Muted, fontSize = 10.sp, maxLines = 1, modifier = Modifier.padding(top = 4.dp))
                         } } } }
                 Text(if (Lang.en) "Plain backgrounds work best" else "الخلفيات البسيطة أفضل", color = Muted, fontSize = 11.sp, modifier = Modifier.padding(top = 6.dp))
-                // entity
-                Column(Modifier.fillMaxWidth().padding(top = 14.dp)) {
-                    CLabel(Icons.Outlined.Person, WebData.t(ctx, "creative.areYou"))
-                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) { listOf("company" to Icons.Outlined.Business, "non_profit" to Icons.Outlined.FavoriteBorder, "government" to Icons.Outlined.AccountBalance, "individual" to Icons.Outlined.Person).forEach { (id, ic) -> val on = entity == id
-                        Column(Modifier.weight(1f).clip(RoundedCornerShape(10.dp)).background(if (on) Ink else Field).clickable { entity = id }.padding(vertical = 10.dp, horizontal = 2.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                            Icon(ic, null, Modifier.size(15.dp), tint = if (on) MaterialTheme.colorScheme.background else Ink); Text(WebData.t(ctx, "creative.entity.$id"), Modifier.padding(top = 4.dp), fontSize = 9.sp, color = if (on) MaterialTheme.colorScheme.background else Ink, textAlign = androidx.compose.ui.text.style.TextAlign.Center, maxLines = 2, lineHeight = 11.sp) } } } }
-                // section title
-                Row(Modifier.padding(top = 16.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) { Box(Modifier.size(6.dp).background(Vermilion, androidx.compose.foundation.shape.CircleShape)); Spacer(Modifier.width(8.dp))
-                    Text(WebData.t(ctx, when (mode) { "video_ad" -> "creative.promptVideoTitle"; "logo" -> "creative.promptLogoTitle"; else -> "creative.promptIdentityTitle" }), color = Ink, fontWeight = FontWeight.SemiBold, fontSize = 14.sp) }
+                // Step 1 — who (calm segment, not four cramped tiles)
+                Text(if (Lang.en) "1 · Who is this for?" else "١ · لمين التصميم؟", Modifier.padding(top = 18.dp, bottom = 8.dp), color = Ink, fontWeight = FontWeight.SemiBold, fontSize = 14.sp)
+                Seg(listOf("company", "individual", "non_profit", "government").map { it to WebData.t(ctx, "creative.entity.$it") }, entity) { entity = it }
+                // Step 2 — what
+                Text(if (Lang.en) "2 · What should it say?" else "٢ · شو المحتوى؟", Modifier.padding(top = 18.dp, bottom = 8.dp), color = Ink, fontWeight = FontWeight.SemiBold, fontSize = 14.sp)
                 if (fields == null) {
                     OutlinedTextField(prompt, { prompt = it }, Modifier.fillMaxWidth().heightIn(min = 110.dp), placeholder = { Text(WebData.t(ctx, if (mode == "identity" && idFmt == "logo_and_identity") "creative.ph.logoIdentity" else "creative.ph.logo"), fontSize = 13.sp) }, shape = RoundedCornerShape(12.dp))
                     CBox { Text(WebData.t(ctx, "creative.logoNameQuestion"), color = Ink, fontSize = 12.sp); OutlinedTextField(logoName, { logoName = it }, Modifier.fillMaxWidth().padding(top = 6.dp), placeholder = { Text(if (Lang.en) "Enter name here..." else "اكتب الاسم هنا...", fontSize = 13.sp) }, singleLine = true, shape = RoundedCornerShape(10.dp)) }
@@ -284,17 +304,31 @@ private fun CreativelyBody(preview: Boolean) {
 @OptIn(ExperimentalLayoutApi::class)
 @Composable private fun FormField(f: JSONObject, df: MutableMap<String, Any>) {
     val id = f.optString("id"); val opts = f.optJSONArray("options")?.let { a -> (0 until a.length()).map { a.getJSONObject(it) } }.orEmpty()
+    // Duration / cost chips come last in the form — keep them as a quiet scroll row, not a wrapping soup.
+    val isDuration = id.contains("duration", true) || id.contains("videoDuration", true)
     Column(Modifier.padding(vertical = 6.dp)) {
         when (f.optString("type")) {
-            "radio", "select" -> { Text(f.label(), color = Ink, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.padding(bottom = 6.dp))
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) { opts.forEach { o -> val l = o.label()
-                    CChip(df[id] == l, l) { df[id] = l } } } }
-            "multicheckbox", "checkbox" -> { Text(f.label(), color = Ink, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.padding(bottom = 6.dp))
+            "radio", "select" -> {
+                Text(if (isDuration) (if (Lang.en) "3 · Length" else "٣ · المدة") else f.label(), color = Ink, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.padding(bottom = 8.dp))
+                val pairs = opts.map { o -> o.label() to o.label() }
+                val sel = (df[id] as? String) ?: pairs.firstOrNull()?.first.orEmpty()
+                if (df[id] == null && pairs.isNotEmpty()) df[id] = pairs.first().first
+                Seg(pairs, sel) { df[id] = it }
+            }
+            "multicheckbox", "checkbox" -> {
+                Text(f.label(), color = Ink, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.padding(bottom = 6.dp))
                 @Suppress("UNCHECKED_CAST") val cur = (df[id] as? List<String>).orEmpty()
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) { opts.forEach { o -> val l = o.label()
-                    CChip(l in cur, l) { df[id] = if (l in cur) cur - l else cur + l } } } }
-            else -> { Text(f.label(), color = Ink, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.padding(bottom = 6.dp)); OutlinedTextField((df[id] as? String).orEmpty(), { df[id] = it }, Modifier.fillMaxWidth().then(if (f.optString("type") == "textarea") Modifier.heightIn(min = 90.dp) else Modifier),
-                placeholder = { Text(f.optString(if (Lang.en) "placeholderEn" else "placeholderAr", f.label() + "..."), fontSize = 12.sp) }, singleLine = f.optString("type") != "textarea", shape = RoundedCornerShape(10.dp)) }
+                // At most one row of calm chips; prefer short labels.
+                Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    opts.forEach { o -> val l = o.label()
+                        CChip(l in cur, l) { df[id] = if (l in cur) cur - l else cur + l } }
+                }
+            }
+            else -> {
+                Text(f.label(), color = Ink, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.padding(bottom = 6.dp))
+                OutlinedTextField((df[id] as? String).orEmpty(), { df[id] = it }, Modifier.fillMaxWidth().then(if (f.optString("type") == "textarea") Modifier.heightIn(min = 90.dp) else Modifier),
+                    placeholder = { Text(f.optString(if (Lang.en) "placeholderEn" else "placeholderAr", f.label() + "..."), fontSize = 12.sp) }, singleLine = f.optString("type") != "textarea", shape = RoundedCornerShape(10.dp), colors = creativelyFieldColors())
+            }
         }
     }
 }

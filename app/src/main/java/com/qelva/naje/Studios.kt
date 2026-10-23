@@ -532,59 +532,42 @@ val BUILD_NAME get() = if (Lang.en) "Naje Build" else "ناجي بيلد"
 
 
 /** §E2 Naje Build header: live surface at /naje-build, HTTPS *.qelva.site publish, plan-first + cost. */
+/** One-shot actions from Build chrome overflow → ChatScreen sheets. */
+object BuildMore {
+    var action by mutableStateOf<String?>(null)
+    var tick by mutableStateOf(0)
+    fun fire(a: String) { action = a; tick++ }
+    fun consume() { action = null }
+}
+
 @Composable fun BuildChrome(preview: Boolean, code: Boolean) {
-    var project by remember { mutableStateOf(if (Lang.en) "My project" else "مشروعي") }
-    var planFirst by remember { mutableStateOf(true) }
-    var art by remember { mutableStateOf(if (code) "code" else "site") }
-    var slug by remember { mutableStateOf(if (preview) "demo" else "app") }
-    val liveSurface = BuildConfig.API_BASE.trimEnd('/') + "/naje-build"
-    val publishUrl = "https://${slug.ifBlank { "app" }.lowercase().replace(Regex("[^a-z0-9-]"), "-").trim('-').ifBlank { "app" }}.qelva.site"
-    Column(Modifier.fillMaxWidth().padding(start = 12.dp, end = 12.dp, bottom = 8.dp)) {
-        Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            Row(Modifier.clip(RoundedCornerShape(14.dp)).background(Group).padding(horizontal = 12.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                Text(project, color = Ink, fontSize = 13.sp, maxLines = 1); Icon(Icons.Outlined.ExpandMore, null, Modifier.size(16.dp), tint = Muted) }
-            if (Caps.build || preview) Text(if (Lang.en) "Live" else "مباشر", Modifier.clip(RoundedCornerShape(14.dp)).background(Ink.copy(alpha = .08f)).padding(horizontal = 10.dp, vertical = 8.dp), color = Ink, fontSize = 12.sp)
-            listOf("site" to (if (Lang.en) "Site" else "موقع"), "design" to (if (Lang.en) "Design" else "تصميم"), "code" to (if (Lang.en) "Code" else "كود"), "new" to "+").forEach { (id, l) ->
-                val on = art == id
-                Text(l, Modifier.clip(RoundedCornerShape(14.dp)).background(if (on) Ink else Field).clickable { if (id == "new") art = "site" else art = id }
-                    .padding(horizontal = 12.dp, vertical = 8.dp), color = if (on) Paper else Ink, fontSize = 13.sp) }
-        }
-        val ctx = androidx.compose.ui.platform.LocalContext.current
-        // Open the live Naje Build surface (web studio) in the browser — same origin as API_BASE.
-        Row(Modifier.fillMaxWidth().padding(top = 8.dp).clip(RoundedCornerShape(14.dp)).background(Group).clickable {
-            runCatching { ctx.startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse(liveSurface))) }
-        }.padding(horizontal = 14.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
-            Icon(Icons.Outlined.OpenInNew, null, Modifier.size(16.dp), tint = Muted); Spacer(Modifier.width(8.dp))
-            Text(if (Lang.en) "Open Naje Build" else "افتح ناجي بيلد", Modifier.weight(1f), color = Ink, fontSize = 13.sp, maxLines = 1)
-            Text("/naje-build", color = Muted, fontSize = 11.sp) }
-        // HTTPS publish on *.qelva.site (wildcard cert live).
-        Row(Modifier.fillMaxWidth().padding(top = 8.dp).clip(RoundedCornerShape(14.dp)).background(Group).clickable {
-            runCatching { ctx.startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse(publishUrl))) }
-        }.padding(horizontal = 14.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
-            Icon(Icons.Outlined.Language, null, Modifier.size(16.dp), tint = Muted); Spacer(Modifier.width(8.dp))
-            Column(Modifier.weight(1f)) {
-                Text(if (Lang.en) "Published site" else "الموقع المنشور", color = Muted, fontSize = 11.sp)
-                Text(publishUrl.removePrefix("https://"), color = Ink, fontSize = 13.sp, maxLines = 1)
-            }
-            IconButton({ copySensitive(ctx, "link", publishUrl) }, Modifier.size(32.dp)) { Icon(Icons.Outlined.ContentCopy, null, Modifier.size(16.dp), tint = Muted) } }
-        Row(Modifier.padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-            Row(Modifier.clip(RoundedCornerShape(14.dp)).background(if (planFirst) Ink else Field).clickable { planFirst = !planFirst }.padding(horizontal = 12.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                androidx.compose.material3.Checkbox(planFirst, { planFirst = it }, Modifier.size(18.dp), colors = androidx.compose.material3.CheckboxDefaults.colors(checkedColor = if (planFirst) Paper else Ink, uncheckedColor = Ink, checkmarkColor = Ink))
-                Spacer(Modifier.width(6.dp)); Text(if (Lang.en) "Plan first" else "خطة أولاً", color = if (planFirst) Paper else Ink, fontSize = 13.sp) }
-            Text(if (Lang.en) "2 pts" else "٢ نقطة", Modifier.clip(RoundedCornerShape(14.dp)).background(Field).padding(horizontal = 12.dp, vertical = 8.dp), color = Muted, fontSize = 13.sp)
-            Text("HTTPS", Modifier.clip(RoundedCornerShape(14.dp)).background(Field).padding(horizontal = 12.dp, vertical = 8.dp), color = Muted, fontSize = 12.sp) }
-        // DETAILS #260 — plan card: steps, price range, hard cap before spending
-        if (planFirst) Column(Modifier.fillMaxWidth().padding(top = 10.dp).tile(14.dp).padding(14.dp)) {
-            Text(if (Lang.en) "Plan before spend" else "خطة قبل الصرف", color = Ink, fontWeight = FontWeight.SemiBold, fontSize = 14.sp)
-            listOf(
-                if (Lang.en) "1. Scope the mission" else "١. حدّد المهمة",
-                if (Lang.en) "2. Price each step" else "٢. سعّر كل خطوة",
-                if (Lang.en) "3. Cap spend, then run" else "٣. ضع سقفاً، بعدين نفّذ",
-            ).forEach { Text(it, color = Muted, fontSize = 13.sp, modifier = Modifier.padding(top = 4.dp)) }
-            Row(Modifier.padding(top = 10.dp).fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                Text(if (Lang.en) "Est. 2–14 pts" else "تقدير ٢–١٤ نقطة", color = Ink, fontSize = 13.sp, fontWeight = FontWeight.Medium)
-                Text(if (Lang.en) "Hard cap: ask first" else "سقف: اسأل أولاً", color = Muted, fontSize = 12.sp)
+    var showPublish by remember { mutableStateOf(preview && PreviewFlags.sub in listOf("publish", "secrets", "settings")) }
+    var slug by remember { mutableStateOf(if (preview) "naje" else "app") }
+    var menu by remember { mutableStateOf(false) }
+    // Quiet strip: label + Publish + ⋯ — no pill stacks, no plan card.
+    Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+        Text(if (code) (if (Lang.en) "Code sandbox" else "ساندبوكس الكود") else (if (Lang.en) "Build apps & sites" else "بناء التطبيقات والمواقع"),
+            Modifier.weight(1f), color = Muted, fontSize = 13.sp, maxLines = 1)
+        Text(if (Lang.en) "Publish" else "نشر", Modifier.clip(RoundedCornerShape(18.dp)).background(Ink).clickable { showPublish = true }
+            .padding(horizontal = 14.dp, vertical = 8.dp), color = Paper, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+        Spacer(Modifier.width(6.dp))
+        Box {
+            IconButton({ menu = true }, Modifier.size(40.dp)) { Icon(Icons.Outlined.MoreVert, if (Lang.en) "More" else "المزيد", tint = Ink) }
+            DropdownMenu(menu, { menu = false }, containerColor = Pop, shape = RoundedCornerShape(16.dp)) {
+                if (code) {
+                    DropdownMenuItem({ Text(if (Lang.en) "Export ZIP" else "تصدير ZIP") }, { menu = false; BuildMore.fire("export") }, leadingIcon = { Icon(Icons.Outlined.Archive, null, Modifier.size(18.dp)) })
+                    DropdownMenuItem({ Text(if (Lang.en) "Snapshots" else "اللقطات") }, { menu = false; BuildMore.fire("snaps") }, leadingIcon = { Icon(Icons.Outlined.History, null, Modifier.size(18.dp)) })
+                    DropdownMenuItem({ Text(if (Lang.en) "Project files" else "ملفات المشروع") }, { menu = false; BuildMore.fire("files") }, leadingIcon = { Icon(Icons.Outlined.FolderOpen, null, Modifier.size(18.dp)) })
+                    DropdownMenuItem({ Text(if (Lang.en) "Skills" else "المهارات") }, { menu = false; BuildMore.fire("skills") }, leadingIcon = { Icon(Icons.Outlined.Extension, null, Modifier.size(18.dp)) })
+                } else {
+                    DropdownMenuItem({ Text(if (Lang.en) "Sources" else "المصادر") }, { menu = false; BuildMore.fire("sources") }, leadingIcon = { Icon(Icons.Outlined.FolderOpen, null, Modifier.size(18.dp)) })
+                    DropdownMenuItem({ Text(if (Lang.en) "Memory" else "الذاكرة") }, { menu = false; BuildMore.fire("memory") }, leadingIcon = { Icon(Icons.Outlined.Psychology, null, Modifier.size(18.dp)) })
+                }
+                DropdownMenuItem({ Text(if (Lang.en) "Publish settings" else "إعدادات النشر") }, { menu = false; showPublish = true }, leadingIcon = { Icon(Icons.Outlined.Publish, null, Modifier.size(18.dp)) })
             }
         }
     }
+    if (showPublish) BuildPublishSheet(preview, projectId = null, initialSlug = slug) { showPublish = false }
 }
+
+

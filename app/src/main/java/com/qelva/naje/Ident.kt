@@ -91,7 +91,7 @@ private fun hex(s: String) = runCatching { Color(android.graphics.Color.parseCol
         // 1. What are we making
         Label(tr(R.string.id_kind))
         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) { moConst(ctx, "KIND_OPTIONS").objs().forEach { k -> FilterChip(d.optString("kind") == k.optString("id"), { set(mo(ctx, "applyHeroPreset", d, k.optString("id"))) }, { Text(if (Lang.en) k.optString("en") else k.optString("ar")) }) }
-            moConst(ctx, "HERO_PRESETS").objs().forEach { h -> AssistChip({ set(mo(ctx, "applyHeroPreset", d, h.optString("id"))) }, { Text(if (Lang.en) h.optString("en") else h.optString("ar")) }, leadingIcon = { Icon(Icons.Outlined.Bolt, null, Modifier.size(16.dp)) }) } }
+            moConst(ctx, "HERO_PRESETS").objs().forEach { h -> AssistChip({ set(mo(ctx, "applyHeroPreset", d, h.optString("id"))) }, { Text(if (Lang.en) h.optString("en") else h.optString("ar")) }, leadingIcon = { Icon(Icons.Outlined.AutoAwesome, null, Modifier.size(16.dp)) }) } }
         // 2. Brand
         Label(tr(R.string.id_brand))
         Row(verticalAlignment = Alignment.CenterVertically) {

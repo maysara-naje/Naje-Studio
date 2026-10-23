@@ -311,20 +311,47 @@ fun ChatScreen(preview: Boolean, draft: String = "", sample: List<Msg> = emptyLi
         }
         QuoteBar(quote) { quote = null }
         if (studio?.id == "cv") CvBar(busy) { send(it) }
-        if (studio?.id == "agent") Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 12.dp, vertical = 4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            AssistChip({ showSources = true }, { Text(tr(R.string.ag_sources) + if (agentSources.isNotEmpty()) " · ${agentSources.size}" else "") }, leadingIcon = { Icon(Icons.Outlined.FolderOpen, null, Modifier.size(18.dp)) })
-            AssistChip({ showMemory = true }, { Text(tr(R.string.ag_memory)) }, leadingIcon = { Icon(Icons.Outlined.Psychology, null, Modifier.size(18.dp)) }) }
+        var showPublish by remember { mutableStateOf(preview && PreviewFlags.sub == "publish") }
+        var projectSlug by remember { mutableStateOf("naje") }
+        if (studio?.id == "agent" && msgs.isNotEmpty() && msgs.any { it.kind == "result" || it.media.isNotEmpty() }) {
+            BuildProjectCard(projectSlug, preview = preview, onOpen = {
+                val url = "https://$projectSlug.qelva.site"
+                runCatching { ctx.startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse(url))) }
+            }, onPublish = { showPublish = true })
+        }
+        // Agent secondary actions live in BuildChrome overflow — no chip row clutter.
+        if (showPublish) BuildPublishSheet(preview, projectId = remoteId, initialSlug = projectSlug) { showPublish = false }
         // Web NajeDeveloper: export the workspace as a zip, list snapshots and roll one back.
-        var snaps by remember { mutableStateOf<List<JSONObject>?>(null) }; var showSkills by remember { mutableStateOf(preview && PreviewFlags.sub.startsWith("skills")) }; var showFiles by remember { mutableStateOf(preview && PreviewFlags.sub.startsWith("files")) }
-        if (studio?.id == "dev") Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 12.dp, vertical = 4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            AssistChip({ if (!preview) scope.launch { runCatching { val f = Backend.downloadTo("/api/developer/export", JSONObject().put("workspaceId", workspaceId), java.io.File(java.io.File(ctx.cacheDir, "docs").apply { mkdirs() }, "workspace-naje.zip"))
-                    ctx.startActivity(android.content.Intent.createChooser(android.content.Intent(android.content.Intent.ACTION_SEND).setType("application/zip").putExtra(android.content.Intent.EXTRA_STREAM, androidx.core.content.FileProvider.getUriForFile(ctx, ctx.packageName + ".files", f)).addFlags(android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION), f.name)) }
-                    .onFailure { android.widget.Toast.makeText(ctx, it.message, android.widget.Toast.LENGTH_SHORT).show() } } }, { Text(tr(R.string.dv_export)) }, enabled = workspaceId != null || preview, leadingIcon = { Icon(Icons.Outlined.Archive, null, Modifier.size(18.dp)) })
-            AssistChip({ scope.launch { snaps = if (preview) listOf(JSONObject().put("id", "s1").put("summary", tr(R.string.dv_sample)).put("createdAt", System.currentTimeMillis() - 600_000).put("modifiedPaths", org.json.JSONArray().put("src/App.tsx")))
-                    else runCatching { JSONObject(Backend.get("/api/developer/snapshots?workspaceId=" + java.net.URLEncoder.encode(workspaceId, "UTF-8"))).optJSONArray("snapshots")?.let { a -> (0 until a.length()).map { a.getJSONObject(it) } } }.getOrNull() ?: emptyList() } },
-                { Text(tr(R.string.dv_snaps)) }, enabled = workspaceId != null || preview, leadingIcon = { Icon(Icons.Outlined.History, null, Modifier.size(18.dp)) })
-            AssistChip({ showFiles = true }, { Text(tr(R.string.df_title)) }, enabled = workspaceId != null || preview, leadingIcon = { Icon(Icons.Outlined.FolderOpen, null, Modifier.size(18.dp)) })
-            AssistChip({ showSkills = true }, { Text(tr(R.string.sk_title)) }, leadingIcon = { Icon(Icons.Outlined.Extension, null, Modifier.size(18.dp)) }) }
+        var snaps by remember { mutableStateOf<List<JSONObject>?>(null) }
+        var showSkills by remember { mutableStateOf(preview && PreviewFlags.sub.startsWith("skills")) }
+        var showFiles by remember { mutableStateOf(preview && PreviewFlags.sub.startsWith("files")) }
+        // Dev export/snapshots/files/skills → BuildChrome overflow (BuildMore), not a chip row.
+        LaunchedEffect(BuildMore.tick) {
+            when (BuildMore.action) {
+                "skills" -> { showSkills = true; BuildMore.consume() }
+                "files" -> { showFiles = true; BuildMore.consume() }
+                "export" -> {
+                    BuildMore.consume()
+                    if (!preview) scope.launch {
+                        runCatching {
+                            val f = Backend.downloadTo("/api/developer/export", JSONObject().put("workspaceId", workspaceId), java.io.File(java.io.File(ctx.cacheDir, "docs").apply { mkdirs() }, "workspace-naje.zip"))
+                            ctx.startActivity(android.content.Intent.createChooser(android.content.Intent(android.content.Intent.ACTION_SEND).setType("application/zip").putExtra(android.content.Intent.EXTRA_STREAM, androidx.core.content.FileProvider.getUriForFile(ctx, ctx.packageName + ".files", f)).addFlags(android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION), f.name))
+                        }.onFailure { android.widget.Toast.makeText(ctx, it.message, android.widget.Toast.LENGTH_SHORT).show() }
+                    }
+                }
+                "snaps" -> {
+                    BuildMore.consume()
+                    scope.launch {
+                        snaps = if (preview) listOf(JSONObject().put("id", "s1").put("summary", tr(R.string.dv_sample)).put("createdAt", System.currentTimeMillis() - 600_000).put("modifiedPaths", org.json.JSONArray().put("src/App.tsx")))
+                        else runCatching { JSONObject(Backend.get("/api/developer/snapshots?workspaceId=" + java.net.URLEncoder.encode(workspaceId ?: "", "UTF-8"))).optJSONArray("snapshots")?.let { a -> (0 until a.length()).map { a.getJSONObject(it) } } }.getOrNull() ?: emptyList()
+                    }
+                }
+                "sources" -> { showSources = true; BuildMore.consume() }
+                "memory" -> { showMemory = true; BuildMore.consume() }
+                "publish" -> { showPublish = true; BuildMore.consume() }
+                else -> {}
+            }
+        }
         if (showSkills) SkillsSheet { showSkills = false }
         if (showFiles) DevFiles(workspaceId, preview) { showFiles = false }
         var showLib by remember { mutableStateOf(preview && PreviewFlags.sub == "library") }
@@ -346,22 +373,22 @@ fun ChatScreen(preview: Boolean, draft: String = "", sample: List<Msg> = emptyLi
 @Composable
 @OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
 fun EmptyChat(studio: Studio?, modifier: Modifier, pick: (String) -> Unit) {
+    if (studio?.id == "agent" || studio?.id == "dev") {
+        var apps by remember { mutableStateOf<List<org.json.JSONObject>>(emptyList()) }
+        LaunchedEffect(studio.id) { apps = loadBuildProjects(preview = PreviewFlags.screen != null) }
+        BuildEmptyHome(modifier, apps, onPickTemplate = pick, onOpenApp = { a ->
+            pick(if (Lang.en) "Open and improve «${a.optString("name").ifBlank { a.optString("slug") }}»" else "افتح وحسّن «${a.optString("name").ifBlank { a.optString("slug") }}»")
+        }, onRefreshTemplates = {})
+        return
+    }
     Column(modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(24.dp), verticalArrangement = Arrangement.Center) {
-        NajeMarkReveal(Modifier.size(36.dp))
         Spacer(Modifier.height(14.dp))
         Text(studio?.name ?: tr(R.string.s_a1c067e9), style = MaterialTheme.typography.headlineSmall, color = Ink)
         Text(studio?.desc ?: tr(R.string.s_01735082),
             style = MaterialTheme.typography.bodyMedium, color = Muted, modifier = Modifier.padding(top = 8.dp))
         Spacer(Modifier.height(24.dp))
         val starters = studio?.starters ?: listOf(tr(R.string.s_97f49e10), tr(R.string.s_bc739e81), tr(R.string.s_5b601efa))
-        if (studio?.id == "agent" || studio?.id == "dev") {
-            androidx.compose.foundation.layout.FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                starters.forEach { st ->
-                    Text(st, Modifier.clip(RoundedCornerShape(16.dp)).background(Field).clickable { pick(st) }.padding(horizontal = 14.dp, vertical = 10.dp),
-                        color = Ink, fontSize = 13.sp, maxLines = 2)
-                }
-            }
-        } else starters.forEach {
+        starters.forEach {
             Surface(onClick = { pick(it) }, shape = RoundedCornerShape(12.dp), border = BorderStroke(1.dp, Line), color = MaterialTheme.colorScheme.surface,
                 modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp).heightIn(min = 52.dp)) {
                 Box(Modifier.padding(16.dp, 14.dp), contentAlignment = Alignment.CenterStart) { Text(it, color = Ink, style = MaterialTheme.typography.bodyMedium) } }
@@ -373,6 +400,46 @@ fun EmptyChat(studio: Studio?, modifier: Modifier, pick: (String) -> Unit) {
 fun Composer(input: String, onInput: (String) -> Unit, busy: Boolean, studio: Studio?, mode: String, onMode: (String) -> Unit,
              tier: Pair<String, String?>, onTier: (Pair<String, String?>) -> Unit, onAttach: () -> Unit = {}, onSend: () -> Unit) {
     var tierMenu by remember { mutableStateOf(false) }
+    val build = studio?.id == "agent" || studio?.id == "dev"
+    if (build) {
+        // Calm floating Build composer: + | placeholder | mic | send — secondary modes hidden in +.
+        Column(Modifier.fillMaxWidth()) {
+            Box(Modifier.fillMaxWidth().height(14.dp).background(
+                androidx.compose.ui.graphics.Brush.verticalGradient(listOf(Paper.copy(alpha = 0f), Paper))))
+            Surface(
+                Modifier.padding(start = 14.dp, end = 14.dp, bottom = 10.dp),
+                color = Tile,
+                tonalElevation = 0.dp,
+                shadowElevation = 0.dp,
+                shape = RoundedCornerShape(28.dp),
+                border = BorderStroke(0.75.dp, Line.copy(alpha = if (IsDark) .55f else .7f)),
+            ) {
+                Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Box(Modifier.size(40.dp).clip(androidx.compose.foundation.shape.CircleShape).background(Field).clickable(onClick = onAttach), contentAlignment = Alignment.Center) {
+                        Icon(Icons.Outlined.Add, tr(R.string.s_02e23e7e), tint = Ink, modifier = Modifier.size(20.dp)) }
+                    TextField(input, onInput, Modifier.weight(1f).heightIn(min = 40.dp),
+                        placeholder = { Text(studio?.inputLabel ?: (if (Lang.en) "…write to build" else "…اكتب عشان تبني"), color = Muted) },
+                        maxLines = 5,
+                        colors = TextFieldDefaults.colors(
+                            focusedContainerColor = androidx.compose.ui.graphics.Color.Transparent,
+                            unfocusedContainerColor = androidx.compose.ui.graphics.Color.Transparent,
+                            focusedIndicatorColor = androidx.compose.ui.graphics.Color.Transparent,
+                            unfocusedIndicatorColor = androidx.compose.ui.graphics.Color.Transparent,
+                            cursorColor = Ink, focusedTextColor = Ink, unfocusedTextColor = Ink))
+                    Box(Modifier.size(40.dp).clip(androidx.compose.foundation.shape.CircleShape).background(Field), contentAlignment = Alignment.Center) {
+                        Icon(Icons.Outlined.Mic, null, tint = Ink, modifier = Modifier.size(20.dp)) }
+                    Spacer(Modifier.width(6.dp))
+                    val can = input.isNotBlank() && !busy
+                    Box(Modifier.size(40.dp).clip(androidx.compose.foundation.shape.CircleShape).background(if (can || busy) Ink else Field).clickable(enabled = can || busy) {
+                        if (busy) { /* stop handled upstream via busy flag */ } else onSend()
+                    }, contentAlignment = Alignment.Center) {
+                        Icon(if (busy) Icons.Outlined.Stop else Icons.Outlined.ArrowUpward, if (busy) (if (Lang.en) "Stop" else "إيقاف") else tr(R.string.s_6dbd36c3),
+                            tint = if (can || busy) Paper else Muted, modifier = Modifier.size(20.dp)) }
+                }
+            }
+        }
+        return
+    }
     val modes = studio?.modes ?: listOf(tr(R.string.s_b9dae952), tr(R.string.s_8fc75cd7), tr(R.string.s_7651effd))
     Surface(color = Bar, tonalElevation = 0.dp) { Column {
         NajeDivider()
@@ -456,7 +523,7 @@ fun MessageView(m: Msg, busy: Boolean, onQuick: (String) -> Unit, onApprove: () 
     }
 }
 @Composable fun ActionIcon(i: androidx.compose.ui.graphics.vector.ImageVector, d: String, onClick: () -> Unit) =
-    IconButton(onClick, Modifier.size(48.dp)) { Icon(i, d, Modifier.size(20.dp), tint = Ink.copy(alpha = .6f)) }
+    IconButton(onClick, Modifier.size(44.dp)) { Icon(i, d, Modifier.size(18.dp), tint = Ink.copy(alpha = .42f)) }
 
 /** On-device read-aloud (Android TextToSpeech): nothing leaves the phone. One reply at a time; tap again to stop. */
 object ReadAloud {

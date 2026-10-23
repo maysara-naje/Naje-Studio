@@ -218,17 +218,21 @@ fun App(preview: Boolean, a: StartArgs, theme: String, setTheme: (String) -> Uni
                     CHAT_TYPES.drop(1).forEach { c -> Row(Modifier.tile(16.dp).clickable { newChat(c.id) }.heightIn(min = 36.dp).padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically) {
                         Icon(typeIcon(c.id), null, Modifier.size(16.dp), tint = Muted); Spacer(Modifier.width(6.dp)); Text(c.label, color = Ink, fontSize = 13.sp) } } }
                 DrawerRow(Icons.Outlined.GridView, tr(R.string.s_70f1b78c), tab == Tab.Studios && studio == null, filled = Filled.GridView) { go(Tab.Studios) }
-                val pinnedStudios = remember { mutableStateOf(Prefs.drawerStudios(ctxApp)) }
-                // Refresh when drawer opens
-                LaunchedEffect(drawer.isOpen) { if (drawer.isOpen) pinnedStudios.value = Prefs.drawerStudios(ctxApp) }
-                (listOf("agent", "imagine", "creative") + pinnedStudios.value).distinct().mapNotNull { id -> STUDIOS.firstOrNull { it.id == id } }.forEach { s0 ->
-                    val accent = when (s0.id) { "creative" -> Vermilion; "imagine" -> Tungsten; "ad" -> Tungsten; else -> Ink }
-                    DrawerRow(Icons.Outlined.ChevronLeft, s0.name, studio?.id == s0.id, indent = true, accent = accent) { studio = s0; Prefs.setRecentStudio(ctxApp, s0.id); scope.launch { drawer.close() } } }
+                // Owner t227: plain action labels — no «ناجي بيلد / تخيّل / إبداعي» brand names in the drawer.
+                DrawerRow(Icons.Outlined.Image, if (Lang.en) "Create images" else "إنشاء صور", indent = true, accent = Tungsten) {
+                    newChat("image"); scope.launch { drawer.close() } }
+                DrawerRow(Icons.Outlined.Movie, if (Lang.en) "Create videos" else "إنشاء فيديوهات", indent = true, accent = Tungsten) {
+                    newChat("video"); scope.launch { drawer.close() } }
+                DrawerRow(Icons.Outlined.Handyman, if (Lang.en) "Build apps & sites" else "بناء تطبيقات ومواقع", studio?.id == "agent" || studio?.id == "dev", indent = true, accent = Ink) {
+                    studio = STUDIOS.first { it.id == "agent" }; Prefs.setRecentStudio(ctxApp, "agent"); scope.launch { drawer.close() } }
+                DrawerRow(Icons.Outlined.Palette, if (Lang.en) "Create visual identities" else "إنشاء هويات بصرية", studio?.id == "ident" || studio?.id == "creative", indent = true, accent = Vermilion) {
+                    studio = STUDIOS.firstOrNull { it.id == "ident" } ?: STUDIOS.first { it.id == "creative" }
+                    Prefs.setRecentStudio(ctxApp, studio!!.id); scope.launch { drawer.close() } }
                 DrawerRow(Icons.Outlined.Folder, tr(R.string.s_340ba91b), tab == Tab.Files, filled = Filled.Folder) { go(Tab.Files) }
                 DrawerRow(Icons.Outlined.Toll, tr(R.string.s_aa28150a), false, filled = Filled.Toll) { go(Tab.Account) }
                 DrawerRow(Icons.Outlined.NotificationsNone, tr(R.string.s_27fa7a60), notif, filled = Filled.Notifications) { notif = true; scope.launch { drawer.close() } }
                 NajeDivider(Modifier.padding(vertical = 8.dp))
-                BotsSection(preview, onOpen = { botOpen = it to "chat"; scope.launch { drawer.close() } }, onNew = { botOpen = null to "new"; scope.launch { drawer.close() } })
+                if (Caps.bots) BotsSection(preview, onOpen = { botOpen = it to "chat"; scope.launch { drawer.close() } }, onNew = { botOpen = null to "new"; scope.launch { drawer.close() } })
                 BackgroundRuns(preview) { id -> openChat = id to "agent"; go(Tab.Chat) }
                 Text(tr(R.string.s_4875299b), color = Muted, fontSize = 12.sp, modifier = Modifier.padding(start = 12.dp, bottom = 4.dp))
                 Box(Modifier.weight(1f)) { HistoryScreen(preview) { id, t -> openChat = id to t; chatType = t; go(Tab.Chat) } }
@@ -244,7 +248,6 @@ fun App(preview: Boolean, a: StartArgs, theme: String, setTheme: (String) -> Uni
         val chatMode = tab == Tab.Chat && (openChat == null || CHAT_TYPES.any { it.id == openChat!!.second })
         botOpen?.let { (bt, v) -> key(bt?.id, v) { BotScreen(preview, bt, if (v.startsWith("live")) "live" else if (v == "profile" || v == "computer") "profile" else "chat") { botOpen = null } }; return@Column }
         if (studio == null) TopBar(tab, if (chatMode) st.modelLabel(chatType) else null, onMenu = { scope.launch { drawer.open() } }, onModel = { showModels = true }, onNew = { newChat() }, temp = TempChat.on, onTemp = { newChat(chatType, temp = !TempChat.on) }, preview = preview, onOpenChat = { id, t -> openChat = id to t; chatType = t; go(Tab.Chat) }, currentType = chatType, onSettings = { go(Tab.Account) }, scrolled = ChatScroll.under)
-
         if (showTempCoach && chatMode && studio == null) {
             Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp).clip(RoundedCornerShape(14.dp)).background(Ink).padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
                 Text(if (Lang.en) "Temporary chat: off the record. Tap the dashed clock to turn it on." else "محادثة مؤقتة: خارج السجل. اضغط ساعة الخطوط المتقطعة لتفعيلها.", Modifier.weight(1f), color = Paper, fontSize = 13.sp)
@@ -342,32 +345,17 @@ fun TopBar(tab: Tab, model: String?, onMenu: () -> Unit, onModel: () -> Unit, on
             Box(Modifier.size(36.dp).clip(androidx.compose.foundation.shape.CircleShape).background(if (temp) Ink else androidx.compose.ui.graphics.Color.Transparent), contentAlignment = Alignment.Center) {
                 val rot = androidx.compose.animation.core.animateFloatAsState(if (temp) 30f else 0f, androidx.compose.animation.core.tween(280), label = "tempRot").value
                 Icon(TempChat.icon, if (temp) (if (Lang.en) "Temporary chat on. Tap to end" else "المحادثة المؤقتة مفعّلة، اضغط لإنهائها") else (if (Lang.en) "Start a temporary chat" else "ابدأ محادثة مؤقتة"), Modifier.size(21.dp).graphicsLayer { rotationZ = rot }, tint = if (temp) Paper else Ink) } }
+        // Temp ⋮ only after the first message — share / end. Hidden on empty temp.
+        if (temp && ChatBusy.msgCount > 0) TempOverflowMenu(hasMessages = true, transcript = ChatBusy.transcript, onEnd = {
+            TempLeave.ask(ChatBusy.msgCount) { TempChat.on = false; onNew() }
+        })
         var chats by remember { mutableStateOf(preview && PreviewFlags.screen == "chats") }
         IconButton({ chats = true; RunsDot.has = false }, Modifier.size(48.dp)) {
             Box { Icon(NajeChatsIcon, if (Lang.en) "Chats" else "المحادثات", Modifier.size(22.dp), tint = Ink)
                 if (RunsDot.has) Box(Modifier.align(Alignment.TopEnd).padding(top = 10.dp, end = 10.dp).size(7.dp).clip(CircleShape).background(Ink)) } }
         if (chats) ChatsSheet(preview, currentType, onNew, { id, t -> onOpenChat(id, t) }, onSettings) { chats = false }
     }
-    // Chat header: Naje's mark centred with a presence dot, and the model as a quiet pill under it (tap → model sheet).
-    var about by remember { mutableStateOf(false) }
-    if (about) AlertDialog(onDismissRequest = { about = false }, title = { Text("Naje Studio") }, text = { Text("Build " + BuildConfig.VERSION_NAME + " (" + BuildConfig.VERSION_CODE + ")") }, confirmButton = { TextButton({ about = false }) { Text("OK") } })
-    if (model != null) Column(Modifier.align(Alignment.Center).clip(RoundedCornerShape(14.dp)).combinedClickable(onClick = onModel, onLongClick = { about = true }).padding(horizontal = 10.dp, vertical = 2.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-        val blink = System.currentTimeMillis() < ReplyBlink.until
-        // force recomposition while blink window is open
-        if (blink) LaunchedEffect(ReplyBlink.until) { kotlinx.coroutines.delay(50); while (System.currentTimeMillis() < ReplyBlink.until) { kotlinx.coroutines.delay(50) } }
-        val pulse = androidx.compose.animation.core.animateFloatAsState(if (blink) 1f else 0f, androidx.compose.animation.core.tween(180), label = "logoBlink").value
-        Box { Box(Modifier.size(28.dp).clip(androidx.compose.foundation.shape.CircleShape).background(MaterialTheme.colorScheme.surfaceVariant), contentAlignment = Alignment.Center) {
-                Icon(androidx.compose.ui.res.painterResource(R.drawable.ic_logo), null, Modifier.size(17.dp).graphicsLayer { alpha = 1f - pulse * .35f; scaleX = 1f + pulse * .08f; scaleY = 1f + pulse * .08f }, tint = Ink) }
-            Box(Modifier.align(Alignment.BottomEnd).size(9.dp).clip(androidx.compose.foundation.shape.CircleShape).background(MaterialTheme.colorScheme.background).padding(1.5.dp).clip(androidx.compose.foundation.shape.CircleShape).background(androidx.compose.ui.graphics.Color(0xFF2E9E6B))) }
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            val paper = Paper
-            Text(model.take(18), fontSize = 12.sp, color = Muted, fontWeight = androidx.compose.ui.text.font.FontWeight.Medium, maxLines = 1,
-                modifier = if (model.length > 18) Modifier.widthIn(max = 108.dp).drawWithContent {
-                    drawContent()
-                    drawRect(brush = androidx.compose.ui.graphics.Brush.horizontalGradient(listOf(paper.copy(alpha = 0f), paper), startX = size.width * .55f, endX = size.width), size = size)
-                } else Modifier)
-            Icon(Icons.Outlined.ExpandMore, tr(R.string.s_09ab4889), Modifier.size(14.dp), tint = Muted) }
-    }
+    // No centered logo mark — model chip lives in the composer only.
 }
 
 @Composable
@@ -441,7 +429,15 @@ fun fmtTime(ms: Long): String = keepLatn(SimpleDateFormat(tr(R.string.s_ac20e283
         val local = Local.chats(ctx).filter { it.first.startsWith("android-") }
         runCatching { Backend.remoteChats() }.onSuccess { r -> offline = false; types = r.associate { it.getString("_id") to it.optString("type", "text") }; pinned = r.filter { it.optBoolean("isPinned") }.map { it.getString("_id") }.toSet()
             list = (r.map { Triple(it.getString("_id"), it.optString("title").ifBlank { tr(R.string.s_b9dae952) } + (if (it.optString("platform") == "android") "" else tr(R.string.s_013bc80a)), it.optLong("updatedAt", it.optLong("createdAt"))) } + local).sortedByDescending { it.third } }
-            .onFailure { offline = true; list = Local.chats(ctx) } }
+            .onFailure { e ->
+                val net = e is java.net.UnknownHostException || e is java.net.ConnectException || e is java.net.SocketTimeoutException ||
+                    e.cause is java.net.UnknownHostException || e.cause is java.net.ConnectException ||
+                    (e.message?.contains("Unable to resolve", true) == true) || (e.message?.contains("Failed to connect", true) == true) ||
+                    (e.message?.contains("timeout", true) == true && e !is ApiError)
+                offline = net
+                list = Local.chats(ctx)
+                android.util.Log.w("NajeHistory", "remoteChats failed net=$net: ${e.javaClass.simpleName} ${e.message}")
+            } }
     when {
         list == null -> Column(Modifier.fillMaxSize().padding(top = 8.dp)) { repeat(8) { SkeletonRow() } }
         list!!.isEmpty() -> StateMsg(Icons.Outlined.History, tr(R.string.s_71d8c626), tr(R.string.s_fb7229fa))

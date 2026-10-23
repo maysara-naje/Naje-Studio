@@ -1,5 +1,7 @@
 package com.qelva.naje
 
+import androidx.compose.runtime.snapshotFlow
+
 import android.content.Context
 import androidx.compose.animation.animateContentSize
 import androidx.compose.foundation.background
@@ -190,6 +192,8 @@ class AdCustom(val name: String, val note: String)
 /** One stacked-card carousel (web CastingRoom / LocationScout / StyleGallery / CastBoard): the centre card is large and upright, neighbours sit behind it, smaller and tilted. */
 @OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
 @Composable fun StackDeck(count: Int, state: androidx.compose.foundation.pager.PagerState, cardH: androidx.compose.ui.unit.Dp = 270.dp, card: @Composable (Int, Boolean) -> Unit) {
+    val view = androidx.compose.ui.platform.LocalView.current
+    LaunchedEffect(state) { var last = state.currentPage; snapshotFlow { state.currentPage }.collect { p -> if (p != last) { last = p; Haptic.segment(view) } } }
     Box(Modifier.fillMaxWidth().field(18.dp).padding(vertical = 18.dp)) {
         androidx.compose.foundation.pager.HorizontalPager(state, Modifier.fillMaxWidth().height(cardH), contentPadding = PaddingValues(horizontal = 88.dp), pageSpacing = (-28).dp, beyondViewportPageCount = 2) { p ->
             val off = ((state.currentPage - p) + state.currentPageOffsetFraction).coerceIn(-2f, 2f); val a = kotlin.math.abs(off)

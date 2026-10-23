@@ -1,5 +1,10 @@
 package com.qelva.naje
 
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+
+import androidx.compose.foundation.combinedClickable
+
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.draw.clip
@@ -80,8 +85,9 @@ val STUDIOS get() = listOf(
 )
 
 @Composable
+@OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
 fun StudiosHub(open: (Studio) -> Unit) {
-    val ctx = LocalContext.current
+    val ctx = LocalContext.current; val view = androidx.compose.ui.platform.LocalView.current
     val listState = rememberLazyListState(initialFirstVisibleItemIndex = Prefs.studioListScroll(ctx).coerceAtLeast(0))
     LaunchedEffect(listState.isScrollInProgress) {
         if (!listState.isScrollInProgress) Prefs.setStudioListScroll(ctx, listState.firstVisibleItemIndex)
@@ -110,7 +116,13 @@ fun StudiosHub(open: (Studio) -> Unit) {
         item(key = "c_$g") { AppearIn(g) { Column(Modifier.fillMaxWidth().tile(18.dp)) {
             list.forEachIndexed { i, s -> val tint = when (s.id) { "creative" -> Vermilion; "ad" -> Tungsten; else -> Ink }
                 if (i > 0) HorizontalDivider(Modifier.padding(start = 64.dp), color = Line.copy(alpha = .6f), thickness = 0.5.dp)
-                Row(Modifier.fillMaxWidth().clickable { Prefs.setRecentStudio(ctx, s.id); open(s) }.heightIn(min = 68.dp).padding(horizontal = 14.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+                Row(Modifier.fillMaxWidth().combinedClickable(
+                    onClick = { Prefs.setRecentStudio(ctx, s.id); open(s) },
+                    onLongClick = {
+                        Prefs.addDrawerStudio(ctx, s.id); Haptic.confirm(view)
+                        android.widget.Toast.makeText(ctx, if (Lang.en) "Added to drawer" else "انضاف للدرج", android.widget.Toast.LENGTH_SHORT).show()
+                    }
+                ).heightIn(min = 68.dp).padding(horizontal = 14.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
                     Box(Modifier.size(36.dp).clip(RoundedCornerShape(11.dp)).background(if (tint == Ink) Field else tint.copy(alpha = if (IsDark) .18f else .1f)), contentAlignment = Alignment.Center) { Icon(s.icon, null, tint = tint, modifier = Modifier.size(19.dp)) }
                     Spacer(Modifier.width(14.dp))
                     Column(Modifier.weight(1f)) {
@@ -283,6 +295,37 @@ private fun GenStudioBody(s: Studio, preview: Boolean) {
         if (result.isEmpty() && !busy) Box(Modifier.padding(top = 16.dp).fillMaxWidth().aspectRatio(if (fmt?.second == "16:9") 16f / 9 else 1f).border(1.dp, Line, RoundedCornerShape(14.dp)), contentAlignment = Alignment.Center) {
             Text(if (preview) tr(R.string.s_8381849a) else tr(R.string.s_cddbb0a6), color = Muted, fontSize = 13.sp) }
         result.forEach { MediaItem(it) }
+        if (s.id == "ad" && result.isNotEmpty() && !busy) {
+            val shareUrl = result.first()
+            TextButton({
+                // DETAILS #141: share the file bytes, not a bare link
+                scope.launch {
+                    runCatching {
+                        val dir = java.io.File(ctx.cacheDir, "shared").apply { mkdirs() }
+                        val ext = when {
+                            shareUrl.contains(".mp4") || shareUrl.contains("video") -> "mp4"
+                            shareUrl.contains(".png") -> "png"
+                            shareUrl.contains(".jpg") || shareUrl.contains(".jpeg") -> "jpg"
+                            else -> "mp4"
+                        }
+                        val f = java.io.File(dir, "naje-ad.$ext")
+                        if (shareUrl.startsWith("file://")) java.io.File(shareUrl.removePrefix("file://")).copyTo(f, true)
+                        else withContext(Dispatchers.IO) {
+                            java.net.URL(shareUrl).openStream().use { inp -> f.outputStream().use { inp.copyTo(it) } }
+                        }
+                        val uri = androidx.core.content.FileProvider.getUriForFile(ctx, ctx.packageName + ".files", f)
+                        val mime = if (ext == "mp4") "video/mp4" else "image/$ext"
+                        ctx.startActivity(android.content.Intent.createChooser(
+                            android.content.Intent(android.content.Intent.ACTION_SEND).setType(mime)
+                                .putExtra(android.content.Intent.EXTRA_STREAM, uri)
+                                .addFlags(android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION),
+                            if (Lang.en) "Share ad" else "شارك الإعلان"))
+                    }.onFailure {
+                        android.widget.Toast.makeText(ctx, it.message ?: "—", android.widget.Toast.LENGTH_SHORT).show()
+                    }
+                }
+            }, Modifier.padding(top = 8.dp)) { Icon(Icons.Outlined.Share, null, Modifier.size(16.dp)); Spacer(Modifier.width(6.dp)); Text(if (Lang.en) "Share file" else "شارك الملف") }
+        }
         if (s.id == "ad" && lastJob != null && result.isNotEmpty() && !busy) Column(Modifier.padding(top = 12.dp)) {
             // web NajeAd: /api/naje-ad/edit {jobId, instruction} and /api/naje-ad/extend {jobId}
             fun follow(path: String, body: JSONObject) { busy = true; err = null; scope.launch { runCatching { val j = Backend.call(path, body); val jid = j.optString("jobId").ifBlank { throw ApiError(j.optString("error").ifBlank { tr(R.string.s_b1cd8cbc) }) }; lastJob = jid

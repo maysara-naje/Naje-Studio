@@ -62,4 +62,14 @@ object Prefs {
     }
     fun lowBalWarnedDay(c: Context) = p(c).getString("low_bal_day", "") ?: ""
     fun setLowBalWarnedDay(c: Context, day: String) = p(c).edit().putString("low_bal_day", day).apply()
+    fun drawerStudios(c: Context): List<String> = (p(c).getString("drawer_studios", "") ?: "").split(',').filter { it.isNotBlank() }
+    fun addDrawerStudio(c: Context, id: String) {
+        val cur = drawerStudios(c).toMutableList(); if (id !in cur) cur.add(id)
+        p(c).edit().putString("drawer_studios", cur.joinToString(",")).apply()
+    }
+    fun seenCompletedRuns(c: Context): Set<String> = p(c).getStringSet("seen_runs", emptySet()) ?: emptySet()
+    fun markRunSeen(c: Context, id: String) {
+        val s = seenCompletedRuns(c).toMutableSet(); s.add(id); p(c).edit().putStringSet("seen_runs", s).apply()
+    }
 }
+

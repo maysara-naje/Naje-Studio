@@ -97,7 +97,7 @@ Status: [x] done in this build · [ ] not yet · [s] needs server work (contract
 80. [x] Offline: a quiet line "No connection, will send when you're back" and the message waits
 81. [x] Code blocks scroll horizontally with an edge fade, never wrap mid-token
 82. [x] Copy code with a line count in the toast
-83. [ ] Long replies get a "Back to top of this reply" chip
+83. [x] Long replies get a "Back to top of this reply" chip
 84. [x] Tables in replies scroll horizontally inside a Tile
 85. [x] Links show the domain in Muted after the anchor text
 86. [x] Images in replies open full-screen with pinch zoom and a drag-to-dismiss
@@ -122,7 +122,7 @@ Status: [x] done in this build · [ ] not yet · [s] needs server work (contract
 103. [x] Long-press a row: rename, pin, delete, with an Undo snackbar for delete
 104. [x] Undo window of 5 s before a delete reaches the server
 105. [x] Temporary chats never appear in history
-106. [ ] Unread run-completed badge for background runs
+106. [x] Unread run-completed badge for background runs
 
 ## 7. Drawer and navigation
 107. [x] The notifications bell moved out of the header into the drawer
@@ -140,7 +140,7 @@ Status: [x] done in this build · [ ] not yet · [s] needs server work (contract
 117. [x] Recently used studio pinned at the top
 118. [x] Each studio row says the price range in points in Muted
 119. [x] Locked studios (by plan) show a small lock and open the plans sheet
-120. [ ] Long-press a studio row: "Add to drawer"
+120. [x] Long-press a studio row: "Add to drawer"
 
 ## 9. Creatively
 121. [x] Vermilion accent kept, selected mode cards carry a 1.5dp vermilion edge
@@ -161,12 +161,12 @@ Status: [x] done in this build · [ ] not yet · [s] needs server work (contract
 134. [x] Option chips: lifted Tile with ink edge when on, well when off
 135. [x] Region and age selectors are filled wells
 136. [x] Persona counter on a Tile pill
-137. [ ] Persona deck: haptic tick on each card snap
+137. [x] Persona deck: haptic tick on each card snap
 138. [ ] Scene beats: drag to reorder with a lift shadow
 139. [ ] The produce bar shows time estimate plus points
 140. [ ] Rendering progress names the current beat ("Scene 2 of 4")
-141. [ ] Finished ad: share sheet with the file, not a link
-142. [ ] Uploaded product photo gets a background-check hint ("plain backgrounds work best")
+141. [x] Finished ad: share sheet with the file, not a link
+142. [x] Uploaded product photo gets a background-check hint ("plain backgrounds work best")
 
 ## 11. Settings
 143. [x] Account, appearance, and language in one Tile; privacy and terms in another

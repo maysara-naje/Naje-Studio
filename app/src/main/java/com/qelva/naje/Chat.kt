@@ -1,4 +1,8 @@
 package com.qelva.naje
+
+import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.relocation.BringIntoViewRequester
+import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.fadeOut
@@ -389,8 +393,11 @@ fun Composer(input: String, onInput: (String) -> Unit, busy: Boolean, studio: St
 @Composable fun Thinking() = NajeThinking(label = tr(R.string.s_19642046))
 
 @Composable
+@OptIn(ExperimentalFoundationApi::class)
 fun MessageView(m: Msg, busy: Boolean, onQuick: (String) -> Unit, onApprove: () -> Unit, onRegenerate: (() -> Unit)? = null, onEdit: (() -> Unit)? = null, onOpenVideo: (String) -> Unit = {}, onVersions: (() -> Unit)? = null, fav: Boolean? = null, onFav: () -> Unit = {}, voted: String? = null, onVote: (String) -> Unit = {}) {
     val ctx = LocalContext.current; val clip = androidx.compose.ui.platform.LocalClipboardManager.current
+    val topReq = remember { androidx.compose.foundation.relocation.BringIntoViewRequester() }
+    val scopeTop = rememberCoroutineScope()
     if (m.role == "user") {
         Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.End) {
             if (m.media.size >= 2) ImageDeck(m.media, alignEnd = true, width = 220.dp)
@@ -405,7 +412,7 @@ fun MessageView(m: Msg, busy: Boolean, onQuick: (String) -> Unit, onApprove: () 
         }
         return
     }
-    Column(Modifier.fillMaxWidth().semantics { contentDescription = tr(R.string.s_766df3f4) }) {
+    Column(Modifier.fillMaxWidth().semantics { contentDescription = tr(R.string.s_766df3f4) }.bringIntoViewRequester(topReq)) {
         if (m.kind == "error") Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(MaterialTheme.colorScheme.errorContainer.copy(alpha = .35f)).padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
             Icon(Icons.Outlined.ErrorOutline, null, tint = MaterialTheme.colorScheme.error, modifier = Modifier.size(18.dp)); Spacer(Modifier.width(8.dp))
             Text(m.text, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
@@ -421,6 +428,11 @@ fun MessageView(m: Msg, busy: Boolean, onQuick: (String) -> Unit, onApprove: () 
             Icon(Icons.Outlined.Movie, null, Modifier.size(18.dp)); Spacer(Modifier.width(8.dp)); Text(tr(R.string.s_cff554aa)) } }
         val imgs = m.media.filter { isImage(it) || it.startsWith("data:image") }
         if (imgs.size >= 2) { ImageDeck(imgs); m.media.filterNot { it in imgs }.forEach { MediaItem(it) } } else m.media.forEach { MediaItem(it) }
+        if (m.text.length > 900) {
+            TextButton({ scopeTop.launch { topReq.bringIntoView() } }, Modifier.padding(top = 4.dp)) {
+                Text(if (Lang.en) "Back to top of this reply" else "ارجع لأعلى الرد", fontSize = 12.sp, color = Muted)
+            }
+        }
         // §D1: copy · read aloud · like · dislike · share · more — 20dp line glyphs at 60% ink, 6dp above.
         if (m.text.isNotBlank() && !(busy && onRegenerate == null && m.text.isEmpty())) Row(Modifier.padding(top = 6.dp).offset(x = (-12).dp)) {
             CopyAction(tr(R.string.s_eb32f766)) { clip.setText(androidx.compose.ui.text.AnnotatedString(m.text)); android.widget.Toast.makeText(ctx, tr(R.string.s_4631d3f7), android.widget.Toast.LENGTH_SHORT).show() }

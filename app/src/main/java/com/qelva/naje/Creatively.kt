@@ -188,6 +188,7 @@ private fun CreativelyBody(preview: Boolean) {
                                 Icon(Icons.Outlined.Close, null, Modifier.align(Alignment.TopEnd).size(16.dp).background(Tile, RoundedCornerShape(8.dp)).clickable { refs.removeAt(i) }, tint = Ink) }
                             Text(name.take(14), color = Muted, fontSize = 10.sp, maxLines = 1, modifier = Modifier.padding(top = 4.dp))
                         } } } }
+                Text(if (Lang.en) "Plain backgrounds work best" else "الخلفيات البسيطة أفضل", color = Muted, fontSize = 11.sp, modifier = Modifier.padding(top = 6.dp))
                 // entity
                 Column(Modifier.fillMaxWidth().padding(top = 14.dp)) {
                     CLabel(Icons.Outlined.Person, WebData.t(ctx, "creative.areYou"))

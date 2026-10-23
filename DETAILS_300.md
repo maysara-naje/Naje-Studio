@@ -162,9 +162,9 @@ Status: [x] done in this build · [ ] not yet · [s] needs server work (contract
 135. [x] Region and age selectors are filled wells
 136. [x] Persona counter on a Tile pill
 137. [x] Persona deck: haptic tick on each card snap
-138. [ ] Scene beats: drag to reorder with a lift shadow
-139. [ ] The produce bar shows time estimate plus points
-140. [ ] Rendering progress names the current beat ("Scene 2 of 4")
+138. [x] Scene beats: drag to reorder with a lift shadow
+139. [x] The produce bar shows time estimate plus points
+140. [x] Rendering progress names the current beat ("Scene 2 of 4")
 141. [x] Finished ad: share sheet with the file, not a link
 142. [x] Uploaded product photo gets a background-check hint ("plain backgrounds work best")
 
@@ -225,7 +225,7 @@ Status: [x] done in this build · [ ] not yet · [s] needs server work (contract
 188. [ ] Focus order in Creatively forms follows the visual order in RTL
 189. [x] Decorative glyphs marked as null contentDescription (done for most)
 190. [x] Colour is never the only signal (selected = edge plus check)
-191. [ ] Captions on by default for Live call when system captions are on
+191. [x] Captions on by default for Live call when system captions are on
 192. [x] Reduce-motion also stops breathing and pulsing (done) and the login wave
 
 ## 16. RTL and language
@@ -338,8 +338,8 @@ Status: [x] done in this build · [ ] not yet · [s] needs server work (contract
 277. [x] FLAG_SECURE on the payment and redeem screens
 278. [x] No secrets in the APK beyond the public Firebase key
 279. [x] Clipboard: mark copied codes as sensitive (Android 13 ClipDescription extra)
-280. [ ] Data safety text matches: audio processed, not stored by default
-281. [ ] Delete account flow with typed confirmation
+280. [x] Data safety text matches: audio processed, not stored by default
+281. [x] Delete account flow with typed confirmation
 
 ## 28. Release readiness
 282. [x] Signed with the Qelva upload key (CN=Qelva)

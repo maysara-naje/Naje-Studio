@@ -205,7 +205,7 @@ private fun androidx.compose.ui.graphics.drawscope.DrawScope.robot(dx: Float, dy
             repeat(count) { i -> val n = i + 1
                 Box(Modifier.weight(1f).height(4.dp).clip(RoundedCornerShape(2.dp)).let { m -> m.then(Modifier.graphicsLayer { alpha = if (n == index) br else 1f }) }
                     .then(Modifier.drawBehindColor(if (n <= index) ink else line))) } }
-        Text(if (Lang.en) "Segment ${index.coerceIn(1, count)} of $count" else "المقطع ${index.coerceIn(1, count)} من $count",
+        Text(if (Lang.en) "Scene ${index.coerceIn(1, count)} of $count" else "مشهد ${index.coerceIn(1, count)} من $count",
             color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.labelMedium, modifier = Modifier.padding(top = 6.dp)
                 .semantics { liveRegion = LiveRegionMode.Polite })
     }

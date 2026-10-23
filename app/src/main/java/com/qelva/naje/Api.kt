@@ -349,5 +349,7 @@ object GenSegments {
     }
     /** Client estimate before the server reports: base clip ≤10 s, then +10 s per extension. */
     fun expected(sec: Int) = if (sec <= 10) 1 else 1 + (sec - 1) / 10
-    fun label(): String? = if (count > 1 && index > 0) (if (Lang.en) "Segment ${index.coerceAtMost(count)} of $count" else "المقطع ${index.coerceAtMost(count)} من $count") else null
+    /** DETAILS #140 — name the current beat/scene while rendering. */
+    fun label(nounEn: String = "Scene", nounAr: String = "مشهد"): String? =
+        if (count > 1 && index > 0) (if (Lang.en) "$nounEn ${index.coerceAtMost(count)} of $count" else "$nounAr ${index.coerceAtMost(count)} من $count") else null
 }

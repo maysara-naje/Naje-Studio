@@ -364,7 +364,12 @@ private fun GenStudioBody(s: Studio, preview: Boolean) {
             var ask by remember { mutableStateOf<String?>(null) }; var short by remember { mutableStateOf(false) }; var bal by remember { mutableStateOf<Double?>(null) }
             LaunchedEffect(Unit) { if (!preview) { SpendGuard.load(ctx); bal = runCatching { Backend.balance() }.getOrNull() } }
             ask?.let { r -> SpendConfirm(r, short, { ask = null; produceRef.value() }, { ask = null; PayGate.show = true }) { ask = null } }
-            SpendGuard.hint()?.let { Text(it, Modifier.fillMaxWidth().padding(top = 6.dp), color = Muted, fontSize = 11.sp, textAlign = androidx.compose.ui.text.style.TextAlign.Center) }
+            // DETAILS #139 — produce bar: time estimate plus points
+            Text(
+                if (Lang.en) "≈ ${adPro.duration}s · $pts pts" else "≈ ${adPro.duration}ث · $pts نقاط",
+                Modifier.fillMaxWidth().padding(top = 6.dp), color = Muted, fontSize = 12.sp, textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+                fontFamily = androidx.compose.ui.text.font.FontFamily.Monospace)
+            SpendGuard.hint()?.let { Text(it, Modifier.fillMaxWidth().padding(top = 2.dp), color = Muted, fontSize = 11.sp, textAlign = androidx.compose.ui.text.style.TextAlign.Center) }
             Button({ val r = if (preview) null else SpendGuard.ask(pts.toDouble(), bal); if (r == null) produceRef.value() else { short = bal != null && bal!! < pts; ask = r } }, Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp).height(50.dp), enabled = !busy && prompt.isNotBlank(), shape = RoundedCornerShape(14.dp), colors = ButtonDefaults.buttonColors(Ink, MaterialTheme.colorScheme.background)) {
                 if (busy) CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp) else { Icon(Icons.Outlined.Movie, null, Modifier.size(16.dp)); Spacer(Modifier.width(8.dp)); Text(WebData.t(ctx, "adui.produceCta").replace("{{points}}", "$pts"), fontWeight = FontWeight.SemiBold) } } } } }
     }

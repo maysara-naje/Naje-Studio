@@ -193,6 +193,14 @@ class LiveSession(private val ctx: Context, private val scope: CoroutineScope) {
     val perm = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted = it; asked = true }
     val s = remember { LiveSession(ctx, scope).apply { if (preview) { status = "speaking"; outLevel = .55f; seconds = 134; points = 1.34
         captions.add(Caption("user", "ناجي، ساعدني أرتّب يومي بكرة")); captions.add(Caption("naje", "أكيد. خلّينا نبدأ بالأهم: شو أول موعد عندك الصبح؟")) } } }
+    // DETAILS #191 — captions on by default when system captions are enabled
+    val sysCaptions = remember {
+        runCatching {
+            val cm = ctx.getSystemService(android.content.Context.CAPTIONING_SERVICE) as? android.view.accessibility.CaptioningManager
+            cm?.isEnabled == true
+        }.getOrDefault(true)
+    }
+    var showCaptions by remember { mutableStateOf(preview || sysCaptions) }
     var started by remember { mutableStateOf(preview) }
     DisposableEffect(Unit) { onDispose { s.stop() } }
     val finish = { s.stop(); close() }
@@ -208,10 +216,13 @@ class LiveSession(private val ctx: Context, private val scope: CoroutineScope) {
                 color = if (s.error != null) EndRed else Muted, fontSize = 13.sp, modifier = Modifier.padding(top = 8.dp))
             if (!started) Row(Modifier.padding(top = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) { LiveVoices.forEach { (id, name) ->
                 Text(name, color = Ink, fontSize = 14.sp, modifier = Modifier.option(voice == id, 14.dp).clickable { voice = id }.padding(14.dp, 9.dp)) } }
-            val list = rememberLazyListState(); LaunchedEffect(s.captions.size, s.captions.lastOrNull()?.text) { if (s.captions.isNotEmpty()) list.animateScrollToItem(s.captions.lastIndex) }
-            LazyColumn(Modifier.weight(1f).fillMaxWidth().padding(top = 16.dp), state = list, verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            val list = rememberLazyListState(); LaunchedEffect(s.captions.size, s.captions.lastOrNull()?.text) { if (showCaptions && s.captions.isNotEmpty()) list.animateScrollToItem(s.captions.lastIndex) }
+            if (showCaptions) LazyColumn(Modifier.weight(1f).fillMaxWidth().padding(top = 16.dp), state = list, verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 items(s.captions) { c -> Text(c.text, color = if (c.role == "naje") Ink else Muted, fontSize = if (c.role == "naje") 16.sp else 14.sp, lineHeight = 22.sp,
                     modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp)) } }
+            else Spacer(Modifier.weight(1f))
+            TextButton({ showCaptions = !showCaptions }, Modifier.align(Alignment.CenterHorizontally)) {
+                Text(if (showCaptions) (if (Lang.en) "Hide captions" else "إخفاء الترجمة") else (if (Lang.en) "Show captions" else "إظهار الترجمة"), fontSize = 12.sp, color = Muted) }
             if (!granted && asked) Text(L("المكالمة تحتاج إذن المايك. فعّله من الإعدادات.", "Calls need microphone access. Turn it on in Settings."), color = Muted, fontSize = 12.sp, modifier = Modifier.padding(bottom = 8.dp))
             Row(Modifier.padding(bottom = 12.dp), horizontalArrangement = Arrangement.spacedBy(28.dp), verticalAlignment = Alignment.CenterVertically) {
                 if (started) Box(Modifier.size(60.dp).pressScale(.92f).clip(CircleShape).background(if (s.muted) Ink else Field).clickable { s.toggleMute() }

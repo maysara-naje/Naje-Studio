@@ -1,4 +1,8 @@
 package com.qelva.naje
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.draw.shadow
+import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
 
 import androidx.compose.runtime.snapshotFlow
 
@@ -97,10 +101,28 @@ fun composeAdPrompt(ctx: Context, script: String, styleId: String?, st: AdPro, d
     val timed = data.optJSONArray("TIMED_SCENE_KINDS")?.let { a -> (0 until a.length()).map { a.optString(it) }.toSet() } ?: emptySet()
     val trans = data.optJSONArray("SCENE_TRANSITIONS")
     Text(tr(R.string.ap_scenes), color = Muted, fontSize = 12.sp, modifier = Modifier.padding(top = 14.dp, bottom = 4.dp))
+    // DETAILS #138 — drag (long-press) to reorder with a lift shadow
+    var lift by remember { mutableStateOf(-1) }
     st.cards.forEachIndexed { i, c -> val k = c.optString("kind"); val o = byId[k]
-        Column(Modifier.fillMaxWidth().padding(vertical = 6.dp)) {
+        val elev by androidx.compose.animation.core.animateDpAsState(if (lift == i) 10.dp else 0.dp, label = "lift")
+        Column(Modifier.fillMaxWidth().padding(vertical = 6.dp).shadow(elev, RoundedCornerShape(12.dp)).clip(RoundedCornerShape(12.dp)).background(if (lift == i) Raised else androidx.compose.ui.graphics.Color.Transparent)
+            .pointerInput(i, st.cards.size) {
+                detectDragGesturesAfterLongPress(
+                    onDragStart = { lift = i },
+                    onDragEnd = { lift = -1 },
+                    onDragCancel = { lift = -1 },
+                    onDrag = { change, drag ->
+                        change.consume()
+                        if (drag.y > 48 && i < st.cards.lastIndex) {
+                            val a = st.cards.removeAt(i); st.cards.add(i + 1, a); lift = i + 1
+                        } else if (drag.y < -48 && i > 0) {
+                            val a = st.cards.removeAt(i); st.cards.add(i - 1, a); lift = i - 1
+                        }
+                    })
+            }) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Box(Modifier.size(8.dp).background(runCatching { androidx.compose.ui.graphics.Color(android.graphics.Color.parseColor(o?.optString("accent") ?: "#888888")) }.getOrDefault(Muted), androidx.compose.foundation.shape.CircleShape))
+                Text("⋮⋮", color = Muted, fontSize = 14.sp, modifier = Modifier.padding(end = 2.dp))
+                Box(Modifier.padding(start = 6.dp).size(8.dp).background(runCatching { androidx.compose.ui.graphics.Color(android.graphics.Color.parseColor(o?.optString("accent") ?: "#888888")) }.getOrDefault(Muted), androidx.compose.foundation.shape.CircleShape))
                 Text(sl(o?.optString("label") ?: k), Modifier.weight(1f).padding(start = 8.dp), color = Ink, fontWeight = FontWeight.Medium)
                 if (k in timed) Text("${c.optInt("appearAtSec", 3)}s", color = Muted, fontSize = 12.sp)
                 TextButton({ st.cards.removeAt(i) }) { Text(tr(R.string.ap_remove)) } }

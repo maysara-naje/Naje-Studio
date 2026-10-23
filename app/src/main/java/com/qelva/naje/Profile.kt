@@ -92,13 +92,29 @@ private fun p(ctx: Context, k: String) = WebData.t(ctx, "shell.profile.$k")
             scope.launch { runCatching { exportAll(ctx) }.onSuccess { msg = p(ctx, "exportOk") to true }.onFailure { msg = p(ctx, "exportFail") to false }; busy = false } }
         Row2(Icons.Outlined.DeleteForever, tr(R.string.pf_danger), p(ctx, "deleteModalRest"), danger = true) { del = 1 }
     }
-    if (del > 0) AlertDialog({ del = 0 },
+    // DETAILS #281 — typed confirmation on the final step
+    var delConfirm by remember { mutableStateOf("") }
+    val needType = if (Lang.en) "DELETE" else "حذف"
+    if (del > 0) AlertDialog({ del = 0; delConfirm = "" },
         title = { Text(if (del == 1) p(ctx, "deleteModalTitle") else p(ctx, "deleteFinalWarn"), fontWeight = FontWeight.Bold) },
-        text = { Column { if (del == 1) { Text(p(ctx, "deleteModalBody")); Text(p(ctx, "deleteModalStrong"), fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 8.dp)); Text(p(ctx, "deleteModalRest"), color = Muted, modifier = Modifier.padding(top = 8.dp)) } else Text(p(ctx, "deleteFinalBody")) } },
-        confirmButton = { TextButton({ if (del == 1) del = 2 else { del = 0; busy = true
-            scope.launch { runCatching { Backend.deleteAccount() }.onSuccess { Backend.auth?.signOut(); onOut() }.onFailure { msg = (it.message ?: p(ctx, "deleteError")) to false }; busy = false } } }) {
+        text = { Column {
+            if (del == 1) {
+                Text(p(ctx, "deleteModalBody")); Text(p(ctx, "deleteModalStrong"), fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 8.dp)); Text(p(ctx, "deleteModalRest"), color = Muted, modifier = Modifier.padding(top = 8.dp))
+            } else {
+                Text(p(ctx, "deleteFinalBody"))
+                Text(if (Lang.en) "Type $needType to confirm" else "اكتب $needType للتأكيد", color = Muted, fontSize = 13.sp, modifier = Modifier.padding(top = 12.dp))
+                OutlinedTextField(delConfirm, { delConfirm = it }, Modifier.fillMaxWidth().padding(top = 8.dp), singleLine = true, shape = RoundedCornerShape(12.dp))
+            }
+        } },
+        confirmButton = { TextButton({
+            if (del == 1) { del = 2; delConfirm = "" }
+            else if (delConfirm.trim() == needType) {
+                del = 0; delConfirm = ""; busy = true
+                scope.launch { runCatching { Backend.deleteAccount() }.onSuccess { Backend.auth?.signOut(); onOut() }.onFailure { msg = (it.message ?: p(ctx, "deleteError")) to false }; busy = false }
+            }
+        }, enabled = del == 1 || delConfirm.trim() == needType) {
             Text(if (del == 1) p(ctx, "deleteContinue") else p(ctx, "deleteConfirmBtn"), color = MaterialTheme.colorScheme.error, fontWeight = FontWeight.Bold) } },
-        dismissButton = { TextButton({ del = 0 }) { Text(p(ctx, "deleteCancel")) } })
+        dismissButton = { TextButton({ del = 0; delConfirm = "" }) { Text(p(ctx, "deleteCancel")) } })
 }
 
 @Composable private fun Row2(icon: androidx.compose.ui.graphics.vector.ImageVector, a: String, b: String, danger: Boolean = false, go: () -> Unit) =

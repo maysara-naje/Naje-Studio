@@ -42,4 +42,10 @@ object Prefs {
     @JvmField var reduceMotionOn = false
     @JvmField var hapticsOn = true
     fun hydrate(c: Context) { reduceMotionOn = reduceMotion(c); hapticsOn = haptics(c) }
+    fun lastChatType(c: Context) = p(c).getString("last_chat_type", "text") ?: "text"
+    fun setLastChatType(c: Context, t: String) = p(c).edit().putString("last_chat_type", t).apply()
+    fun feedbackReasons(c: Context): Set<String> = p(c).getStringSet("fb_reasons", emptySet()) ?: emptySet()
+    fun setFeedbackReasons(c: Context, r: Set<String>) = p(c).edit().putStringSet("fb_reasons", r).apply()
+    fun tempCoachSeen(c: Context) = p(c).getBoolean("temp_coach", false)
+    fun setTempCoachSeen(c: Context) = p(c).edit().putBoolean("temp_coach", true).apply()
 }

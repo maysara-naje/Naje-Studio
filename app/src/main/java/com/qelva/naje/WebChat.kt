@@ -92,7 +92,12 @@ fun WebChatScreen(preview: Boolean, type: String, draft: String = "", sample: Li
     var balance by remember { mutableStateOf<Double?>(if (preview && PreviewFlags.sub == "lowbal") 0.5 else null) }; var spendAsk by remember { mutableStateOf<Pair<String, Boolean>?>(null) }; var spendOk by remember { mutableStateOf(false) }
     LaunchedEffect(Unit) { if (!preview) { SpendGuard.load(ctx); balance = runCatching { Backend.balance() }.getOrNull() } }
     var input by remember { mutableStateOf(if (draft.startsWith("pop-") || (preview && draft == "seg")) "" else draft.ifBlank { if (preview) "" else (if (temp) "" else draftPrefs.getString("d_" + (chatIdIn ?: "new_$type"), "").orEmpty()) }) }
-    LaunchedEffect(input) { if (!preview && !temp) { kotlinx.coroutines.delay(400); draftPrefs.edit().putString("d_" + (chatIdIn ?: "new_$type"), input).apply() } }; var busy by remember { mutableStateOf(preview && PreviewFlags.screen in listOf("thinking", "steer", "trace")) }; var activity by remember { mutableStateOf<String?>(null) }
+    LaunchedEffect(input) { if (!preview && !temp) { kotlinx.coroutines.delay(400); draftPrefs.edit().putString("d_" + (chatIdIn ?: "new_$type"), input).apply() } }
+    var pasteChip by remember { mutableStateOf<Pair<String, Int>?>(null) }
+    fun setInput(v: String) {
+        if (v.length - input.length > 1200) { pasteChip = v to (v.count { it == '\n' } + 1); input = "" }
+        else { input = v; if (v.isEmpty()) pasteChip = null }
+    }; var busy by remember { mutableStateOf(preview && PreviewFlags.screen in listOf("thinking", "steer", "trace")) }; var activity by remember { mutableStateOf<String?>(null) }
     var pop by remember { mutableStateOf(if (preview && PreviewFlags.sub.startsWith("pop-")) PreviewFlags.sub.removePrefix("pop-") else null) }; LaunchedEffect(Unit) { if (!preview) GenPricing.load() else UserTier.rank = 1 }
     if (preview) remember { if (PreviewFlags.sub == "seg") { GenSegments.index = 2; GenSegments.count = 3 } else GenSegments.reset(); 0 }
     var showSettings by remember { mutableStateOf(openSettingsInitially) }; var showModels by remember { mutableStateOf(false) }
@@ -317,17 +322,37 @@ fun WebChatScreen(preview: Boolean, type: String, draft: String = "", sample: Li
         }
         spendAsk?.let { (r, short) -> SpendConfirm(r, short, { spendAsk = null; spendOk = true; send(input) }, { spendAsk = null; PayGate.show = true }) { spendAsk = null } }
         QuoteBar(quote) { quote = null }
+        pasteChip?.let { (txt, lines) ->
+            Row(Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 4.dp).clip(RoundedCornerShape(14.dp)).background(Raised).padding(start = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+                Icon(Icons.Outlined.ContentPaste, null, Modifier.size(18.dp), tint = Ink)
+                Text(if (Lang.en) "Pasted text · $lines lines" else "نص ملصق · $lines أسطر", Modifier.weight(1f).padding(horizontal = 10.dp), color = Ink, fontSize = 13.sp, maxLines = 1)
+                IconButton({ pasteChip = null }, Modifier.size(48.dp)) { Icon(Icons.Outlined.Close, tr(R.string.s_eed790a8), tint = Muted, modifier = Modifier.size(18.dp)) }
+            }
+        }
         val composerActions: List<Triple<String, androidx.compose.ui.graphics.vector.ImageVector, () -> Unit>> = if (msgs.isEmpty() && input.isBlank() && !busy && (type == "text" || type == "general")) listOf(
                 Triple(L("اعمل صورة", "Make an image"), Icons.Outlined.Image, { onType("image") }),
                 Triple(L("حلّل ملف", "Analyse a file"), Icons.Outlined.AttachFile, { attachMenu = true }),
                 Triple(L("ابني موقع/تطبيق", "Build a site/app"), Icons.Outlined.Web, { OpenStudio.id = "agent" }),
                 Triple(L("تعلّم مع ناجي", "Learn with NAJE"), Icons.Outlined.School, { input = L("علّمني عن ", "Teach me about ") }),
                 Triple(L("سيرة ذاتية", "CV"), Icons.Outlined.Badge, { OpenStudio.id = "cv" })) else emptyList()
-        WebComposer(input, { input = it }, busy, onStop = { job?.cancel(); busy = false; activity = null; haptic.performHapticFeedback(HapticFeedbackType.LongPress) }, type, files.map { it.optString("name") }, onAttach = { attachMenu = true }, onMic = { listen() }, style = if ((type == "image" || type == "video") && (tmpl != null || msgs.isNotEmpty())) (tmpl?.name ?: tr(R.string.s_e676bb79)) else null, onStyle = { showTmpl = true }, onRemove = { files.removeAt(it) }, onSettings = { showSettings = true }, grounding = st.grounding,
+        WebComposer(input, ::setInput, busy, onStop = { job?.cancel(); busy = false; activity = null; haptic.performHapticFeedback(HapticFeedbackType.LongPress) }, type, files.map { it.optString("name") }, onAttach = { attachMenu = true }, onMic = { listen() }, style = if ((type == "image" || type == "video") && (tmpl != null || msgs.isNotEmpty())) (tmpl?.name ?: tr(R.string.s_e676bb79)) else null, onStyle = { showTmpl = true }, onRemove = { files.removeAt(it) }, onSettings = { showSettings = true }, grounding = st.grounding,
             actions = composerActions, controls = st.summary(type), onModel = { showModels = true }, chips = genChips(type, st), onChip = { pop = if (pop == it) null else it; haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove) }, activeChip = pop, overlay = pop?.let { k -> { GenPopover(k, type, st) { pop = null } } },
             cost = when (type) { "image" -> GenPricing.image(st, files.size); "video" -> GenPricing.video(st, files.size); else -> null }?.let { c -> GenPricing.fmt(c) + (if (balance != null && balance!! < c) (if (Lang.en) " · not enough balance" else " · رصيدك ما بيكفي") else SpendGuard.hint()?.let { " · $it" } ?: "") },
-            onGrounding = { st.grounding = !st.grounding; haptic.performHapticFeedback(HapticFeedbackType.LongPress) }) { send(input) }
-    } }
+            onGrounding = { st.grounding = !st.grounding; haptic.performHapticFeedback(HapticFeedbackType.LongPress) },
+            hasPaste = pasteChip != null,
+            onSend = {
+                val body = listOfNotNull(pasteChip?.first, input.takeIf { it.isNotBlank() }).joinToString("\n\n")
+                pasteChip = null; send(body)
+            })
+        val spendNow = when (type) { "image" -> GenPricing.image(st, files.size); "video" -> GenPricing.video(st, files.size); else -> null }
+        if (balance != null && spendNow != null && balance!! < spendNow) {
+        Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, bottom = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+        Text(if (Lang.en) "Not enough points for this." else "نقاطك لا تكفي لهذه المهمة.", Modifier.weight(1f), color = Muted, fontSize = 12.sp)
+        TextButton({ paywall = true }) { Text(if (Lang.en) "Top up" else "اشحن") }
+        }
+        }
+    }
+    }
     if (showModels) ModelSheet(type, st) { showModels = false }
     if (paywall) PaywallSheet { paywall = false }
     risk?.let { (p, r) -> TextRiskSheet(r, onPro = { risk = null; st.imageModel = "nova"; send(p, resend = true, ack = true, forceModel = "nova") }, onKeep = { risk = null; send(p, resend = true, ack = true) }) { risk = null } }
@@ -402,7 +427,7 @@ fun WebEmpty(type: String, modifier: Modifier, onType: (String) -> Unit, tmpl: T
 fun typeIcon(t: String) = when (t) { "image" -> Icons.Outlined.Image; "video" -> Icons.Outlined.Movie; "voice" -> Icons.Outlined.GraphicEq; "ui" -> Icons.Outlined.Web; "document" -> Icons.Outlined.Description; else -> Icons.Outlined.Notes }
 
 @Composable
-fun WebComposer(input: String, onInput: (String) -> Unit, busy: Boolean, onStop: (() -> Unit)? = null, type: String, files: List<String>, onAttach: () -> Unit, onMic: (() -> Unit)? = null, style: String? = null, onStyle: () -> Unit = {}, onRemove: (Int) -> Unit, onSettings: () -> Unit, grounding: Boolean, controls: List<Pair<String, Boolean>> = emptyList(), onModel: () -> Unit = {}, chips: List<Pair<String, String>> = emptyList(), onChip: (String) -> Unit = {}, cost: String? = null, activeChip: String? = null, overlay: (@Composable () -> Unit)? = null, actions: List<Triple<String, androidx.compose.ui.graphics.vector.ImageVector, () -> Unit>> = emptyList(), onGrounding: () -> Unit, onSend: () -> Unit) =
+fun WebComposer(input: String, onInput: (String) -> Unit, busy: Boolean, onStop: (() -> Unit)? = null, type: String, files: List<String>, onAttach: () -> Unit, onMic: (() -> Unit)? = null, style: String? = null, onStyle: () -> Unit = {}, onRemove: (Int) -> Unit, onSettings: () -> Unit, grounding: Boolean, controls: List<Pair<String, Boolean>> = emptyList(), onModel: () -> Unit = {}, chips: List<Pair<String, String>> = emptyList(), onChip: (String) -> Unit = {}, cost: String? = null, activeChip: String? = null, overlay: (@Composable () -> Unit)? = null, actions: List<Triple<String, androidx.compose.ui.graphics.vector.ImageVector, () -> Unit>> = emptyList(), onGrounding: () -> Unit, onSend: () -> Unit, hasPaste: Boolean = false) =
     Column(Modifier.fillMaxWidth()) {
     // DETAILS §20: 12dp Paper fade above the composer, not a hard line.
     Box(Modifier.fillMaxWidth().height(12.dp).background(
@@ -425,7 +450,11 @@ fun WebComposer(input: String, onInput: (String) -> Unit, busy: Boolean, onStop:
             if (files.isNotEmpty()) Row(Modifier.padding(horizontal = 8.dp, vertical = 4.dp).horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 files.forEachIndexed { i, f -> InputChip(true, { onRemove(i) }, { Text(f.take(24), fontSize = 13.sp) }, leadingIcon = { Icon(Icons.Outlined.AttachFile, null, Modifier.size(16.dp)) },
                     trailingIcon = { Box(Modifier.size(48.dp).clickable { onRemove(i) }, contentAlignment = Alignment.Center) { Icon(Icons.Outlined.Close, tr(R.string.s_eed790a8), Modifier.size(18.dp)) } }) } }
-            cost?.let { Text(it, Modifier.padding(start = 14.dp, top = 6.dp), color = Muted, fontSize = 11.sp) }
+            cost?.let { c ->
+                var pulse by remember { mutableFloatStateOf(1f) }
+                LaunchedEffect(c) { pulse = 1.12f; kotlinx.coroutines.delay(280); pulse = 1f }
+                Text(c, Modifier.padding(start = 14.dp, top = 6.dp).graphicsLayer { scaleX = pulse; scaleY = pulse }, color = Muted, fontSize = 11.sp)
+            }
             TextField(input, onInput, Modifier.fillMaxWidth().heightIn(min = 48.dp), placeholder = { Text(when (type) { "image" -> tr(R.string.s_bc7cb5f4); "video" -> tr(R.string.s_741405ec); "voice" -> tr(R.string.s_5147eef0); "ui" -> tr(R.string.s_a37302d1); else -> tr(R.string.s_42a8d727) }.let { if (TempChat.on) (if (Lang.en) "Temporary message…" else "رسالة مؤقتة…") else it }, color = Muted) },
                 maxLines = 6, textStyle = MaterialTheme.typography.bodyLarge.copy(textDirection = androidx.compose.ui.text.style.TextDirection.Content), colors = TextFieldDefaults.colors(focusedContainerColor = androidx.compose.ui.graphics.Color.Transparent, unfocusedContainerColor = androidx.compose.ui.graphics.Color.Transparent, focusedIndicatorColor = androidx.compose.ui.graphics.Color.Transparent, unfocusedIndicatorColor = androidx.compose.ui.graphics.Color.Transparent))
             if (input.length > 6400) Text("${input.length}/8000", Modifier.padding(start = 14.dp), color = Muted, fontSize = 11.sp)
@@ -447,9 +476,9 @@ fun WebComposer(input: String, onInput: (String) -> Unit, busy: Boolean, onStop:
                         Text(label, color = Ink, fontSize = 13.sp, maxLines = 1); Icon(Icons.Outlined.ExpandMore, null, Modifier.size(14.dp), tint = Muted) } } }
                 Spacer(Modifier.width(8.dp))
                 if (onMic != null && input.isBlank() && type != "image" && type != "video") IconButton(onMic) { Icon(Icons.Outlined.Mic, tr(R.string.s_898844b8), tint = Muted) }
-                val can = input.isNotBlank() || (busy && onStop != null)
+                val can = input.isNotBlank() || hasPaste || (busy && onStop != null)
                 val hap = androidx.compose.ui.platform.LocalHapticFeedback.current
-                Box(Modifier.animateContentSize(androidx.compose.animation.core.tween(180))) { if (input.isBlank() && !busy && Caps.live && (type == "text" || type == "general")) LiveCallButton() else FilledIconButton({ hap.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.LongPress); if (input.isNotBlank()) onSend() else if (busy) onStop?.invoke() }, Modifier.size(40.dp).pressScale(.9f).semantics { contentDescription = if (can) (if (busy) (if (Lang.en) "Stop" else "إيقاف") else (if (Lang.en) "Send" else "إرسال")) else (if (Lang.en) "Write something first" else "اكتب شيئاً أولاً") }, enabled = can, colors = IconButtonDefaults.filledIconButtonColors(containerColor = Ink, contentColor = Bar, disabledContainerColor = Raised, disabledContentColor = Muted)) {
+                Box(Modifier.animateContentSize(androidx.compose.animation.core.tween(180))) { if (input.isBlank() && !busy && Caps.live && (type == "text" || type == "general")) LiveCallButton() else FilledIconButton({ hap.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.LongPress); if (input.isNotBlank() || hasPaste) onSend() else if (busy) onStop?.invoke() }, Modifier.size(40.dp).pressScale(.9f).semantics { contentDescription = if (can) (if (busy) (if (Lang.en) "Stop" else "إيقاف") else (if (Lang.en) "Send" else "إرسال")) else (if (Lang.en) "Write something first" else "اكتب شيئاً أولاً") }, enabled = can, colors = IconButtonDefaults.filledIconButtonColors(containerColor = Ink, contentColor = Bar, disabledContainerColor = Raised, disabledContentColor = Muted)) {
                     if (busy && onStop == null && input.isBlank()) CircularProgressIndicator(Modifier.size(16.dp), strokeWidth = 2.dp, color = Muted)
                     else { val stopNow = busy && input.isBlank(); Box(Modifier.semantics { contentDescription = if (stopNow) tr(R.string.s_40ae792b) else tr(R.string.s_6dbd36c3) }) { SendStopGlyph(stopNow, LocalContentColor.current) } } } }
             }
@@ -469,7 +498,7 @@ fun WebComposer(input: String, onInput: (String) -> Unit, busy: Boolean, onStop:
             if (Billing.hapticView === view) Billing.hapticView = null
         }
     }
-    ModalBottomSheet(dismiss, containerColor = Bar) {
+    ModalBottomSheet(dismiss, containerColor = Bar, dragHandle = { NajeGrabber() }) {
     val ctx = LocalContext.current
     Column(Modifier.padding(horizontal = 24.dp).padding(bottom = 32.dp).verticalScroll(rememberScrollState())) {
         Icon(Icons.Outlined.Lock, null, tint = Ink, modifier = Modifier.size(28.dp))
@@ -484,7 +513,7 @@ fun WebComposer(input: String, onInput: (String) -> Unit, busy: Boolean, onStop:
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 /** §B5: model sheet — NAJE name, purpose, tiny plan badge, trailing point cost. Selected = grey fill + check. No provider names. */
-fun ModelSheet(type: String, st: GenSettings, dismiss: () -> Unit) = ModalBottomSheet(dismiss, containerColor = Bar) {
+fun ModelSheet(type: String, st: GenSettings, dismiss: () -> Unit) = ModalBottomSheet(dismiss, containerColor = Bar, dragHandle = { NajeGrabber() }) {
     data class ModelRow(val id: String, val name: String, val purpose: String, val badge: String?, val cost: String, val set: () -> Unit)
     fun loc(ar: String, en: String) = if (Lang.en) en else ar
     Column(Modifier.padding(horizontal = 20.dp).padding(bottom = 32.dp)) {
@@ -540,7 +569,7 @@ fun Modifier.clip16() = this.clip(RoundedCornerShape(16.dp))
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun SettingsSheet(type: String, st: GenSettings, dismiss: () -> Unit) = ModalBottomSheet(dismiss, containerColor = Bar) {
+fun SettingsSheet(type: String, st: GenSettings, dismiss: () -> Unit) = ModalBottomSheet(dismiss, containerColor = Bar, dragHandle = { NajeGrabber() }) {
     Column(Modifier.padding(horizontal = 24.dp).padding(bottom = 32.dp).verticalScroll(rememberScrollState())) {
         Text(tr(R.string.s_33b7f2e9, CHAT_TYPES.first { it.id == type }.label), style = MaterialTheme.typography.titleMedium, color = Ink)
         when (type) {
@@ -585,7 +614,7 @@ fun heuristicDecision(t: String): Decision { val (tool, doc) = routeIntent(t); r
 
 /** web NajeVersionHistoryDrawer (edit_history by docId=chatId) for UI chats; for image chats every generated image is a version. */
 @OptIn(ExperimentalMaterial3Api::class)
-@Composable fun VersionSheet(type: String, chatId: String?, preview: Boolean, replies: List<Msg>, onRestore: (String) -> Unit, dismiss: () -> Unit) = ModalBottomSheet(dismiss, containerColor = Bar) {
+@Composable fun VersionSheet(type: String, chatId: String?, preview: Boolean, replies: List<Msg>, onRestore: (String) -> Unit, dismiss: () -> Unit) = ModalBottomSheet(dismiss, containerColor = Bar, dragHandle = { NajeGrabber() }) {
     var list by remember { mutableStateOf<List<JSONObject>?>(null) }
     LaunchedEffect(chatId) { list = if (type == "image") emptyList() else if (preview) listOf(JSONObject().put("version", 2).put("changeSummary", tr(R.string.s_04df698a)), JSONObject().put("version", 1).put("changeSummary", tr(R.string.s_5eb6bb48)))
         else runCatching { Backend.fsQuery("edit_history", mapOf("docId" to (chatId ?: ""), "ownerId" to (Backend.uid ?: ""))).sortedByDescending { it.optInt("version") } }.getOrDefault(emptyList()) }
@@ -607,12 +636,13 @@ fun heuristicDecision(t: String): Decision { val (tool, doc) = routeIntent(t); r
 @Composable fun FeedbackSheet(signal: String, submit: (List<String>, String) -> Unit) {
     val reasons = if (signal == "up") listOf(tr(R.string.s_956869eb), tr(R.string.s_d54960fe), tr(R.string.s_d8010f46), tr(R.string.s_1c843681), tr(R.string.s_05f2c791))
         else listOf(tr(R.string.s_78384fb7), tr(R.string.s_c62be539), tr(R.string.s_79118cf7), tr(R.string.s_0edd4a74), tr(R.string.s_665660c4), tr(R.string.s_05f2c791))
-    val sel = remember { mutableStateListOf<String>() }; var note by remember { mutableStateOf("") }
+    val ctx = LocalContext.current
+    val sel = remember { mutableStateListOf<String>().also { it.addAll(Prefs.feedbackReasons(ctx).filter { r -> r in reasons }) } }; var note by remember { mutableStateOf("") }
     ModalBottomSheet({ submit(emptyList(), "") }, containerColor = Bar) { Column(Modifier.padding(horizontal = 24.dp).padding(bottom = 32.dp)) {
         Text(tr(R.string.s_28e4e4ac), style = MaterialTheme.typography.titleMedium, color = Ink)
         FlowRow(Modifier.padding(top = 12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) { reasons.forEach { r -> FilterChip(r in sel, { if (r in sel) sel.remove(r) else sel.add(r) }, { Text(r) }) } }
         OutlinedTextField(note, { note = it }, Modifier.fillMaxWidth().padding(top = 12.dp), label = { Text(tr(R.string.s_a37b8c2c)) }, minLines = 3, shape = RoundedCornerShape(12.dp))
-        Button({ submit(sel.toList(), note) }, Modifier.fillMaxWidth().padding(top = 16.dp).heightIn(min = 52.dp), shape = RoundedCornerShape(12.dp)) { Text(tr(R.string.s_6dbd36c3)) } } }
+        Button({ Prefs.setFeedbackReasons(ctx, sel.toSet()); submit(sel.toList(), note) }, Modifier.fillMaxWidth().padding(top = 16.dp).heightIn(min = 52.dp), shape = RoundedCornerShape(12.dp)) { Text(tr(R.string.s_6dbd36c3)) } } }
 }
 
 private var samplePlayer: android.media.MediaPlayer? = null
@@ -625,7 +655,7 @@ fun playSample(voice: String) { runCatching { samplePlayer?.release(); samplePla
 /** §B4 + §B6: attach popover groups (camera/photos/files · skills/connectors) and think/search toggles. */
 @Composable fun AttachSheet(image: Boolean, onImage: () -> Unit, onCamera: () -> Unit, onFiles: () -> Unit, dismiss: () -> Unit,
     thinking: Boolean = false, onThinking: ((Boolean) -> Unit)? = null, search: Boolean = false, onSearch: ((Boolean) -> Unit)? = null,
-    onSkills: (() -> Unit)? = null, onConnectors: (() -> Unit)? = null, onPaste: (() -> Unit)? = null) = ModalBottomSheet(dismiss, containerColor = Bar) {
+    onSkills: (() -> Unit)? = null, onConnectors: (() -> Unit)? = null, onPaste: (() -> Unit)? = null) = ModalBottomSheet(dismiss, containerColor = Bar, dragHandle = { NajeGrabber() }) {
     Column(Modifier.padding(horizontal = 16.dp).padding(bottom = 28.dp)) {
         @Composable fun row(ic: androidx.compose.ui.graphics.vector.ImageVector, label: String, go: () -> Unit) {
             Row(Modifier.fillMaxWidth().clip16().clickable(onClick = go).heightIn(min = 52.dp).padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -654,7 +684,7 @@ fun playSample(voice: String) { runCatching { samplePlayer?.release(); samplePla
 
 /** web NajeImageStudioModal styles tab / TextChatPanel template gallery (50 image + 50 video templates with the web thumbnails) */
 @OptIn(ExperimentalMaterial3Api::class)
-@Composable fun TemplateSheet(list: List<Tmpl>, sel: Tmpl?, pick: (Tmpl?) -> Unit, dismiss: () -> Unit) = ModalBottomSheet(dismiss, containerColor = Bar) {
+@Composable fun TemplateSheet(list: List<Tmpl>, sel: Tmpl?, pick: (Tmpl?) -> Unit, dismiss: () -> Unit) = ModalBottomSheet(dismiss, containerColor = Bar, dragHandle = { NajeGrabber() }) {
     var q by remember { mutableStateOf("") }
     Column(Modifier.padding(horizontal = 16.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) { Text(tr(R.string.s_8fbc9e90), style = MaterialTheme.typography.titleMedium, color = Ink, modifier = Modifier.weight(1f)); if (sel != null) TextButton({ pick(null) }) { Text(tr(R.string.s_1c639f6d)) } }
@@ -672,7 +702,7 @@ fun playSample(voice: String) { runCatching { samplePlayer?.release(); samplePla
 
 /** web Chat.tsx text-risk card (action=model_upgrade_suggestion): upgrade to Nova / keep current model / cancel */
 @OptIn(ExperimentalMaterial3Api::class)
-@Composable fun TextRiskSheet(r: JSONObject?, onPro: () -> Unit, onKeep: () -> Unit, dismiss: () -> Unit) = ModalBottomSheet(dismiss, containerColor = Bar) {
+@Composable fun TextRiskSheet(r: JSONObject?, onPro: () -> Unit, onKeep: () -> Unit, dismiss: () -> Unit) = ModalBottomSheet(dismiss, containerColor = Bar, dragHandle = { NajeGrabber() }) {
     var more by remember { mutableStateOf(false) }
     Column(Modifier.padding(horizontal = 24.dp).padding(bottom = 32.dp)) {
         Text(tr(R.string.s_f3d86af4), style = MaterialTheme.typography.titleMedium, color = Ink)
@@ -726,7 +756,7 @@ private val P_STARTERS = listOf(
 private val STARTER_LABEL_EN = listOf("Summarize for me...", "Create slides explaining the attached file...", "Write me a story about...", "Suggest creative ideas for...", "Draft a marketing strategy for...", "Extract key insights from...")
 
 @OptIn(ExperimentalLayoutApi::class)
-@Composable fun PromptStarters(modifier: Modifier, pick: (String) -> Unit) {
+@Composable fun PromptStarters(modifier: Modifier, pick: (String) -> Unit, type: String = "text") {
     val dark = MaterialTheme.colorScheme.background.luminance() < .5f
     Box(modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 20.dp, vertical = 24.dp), contentAlignment = Alignment.Center) {
         FlowRow(Modifier.fillMaxWidth().padding(top = 120.dp), horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally), verticalArrangement = Arrangement.spacedBy(10.dp)) {

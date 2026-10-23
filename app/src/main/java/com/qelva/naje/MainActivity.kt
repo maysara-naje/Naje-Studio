@@ -17,6 +17,7 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.*
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.animation.*
 import androidx.compose.animation.core.*
 import androidx.compose.material.icons.automirrored.outlined.ArrowBack
@@ -30,6 +31,8 @@ import androidx.compose.material.icons.outlined.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
@@ -112,6 +115,7 @@ object DeepLink {
 }
 data class StartArgs(val screen: String? = null, val studio: String? = null, val draft: String = "", val dark: Boolean? = null, val chatType: String? = null)
 
+@OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
 @Composable
 fun NajeRoot(preview: Boolean, args: StartArgs) {
     val ctx = LocalContext.current
@@ -119,7 +123,9 @@ fun NajeRoot(preview: Boolean, args: StartArgs) {
     var theme by remember { mutableStateOf(Local.theme(ctx)) }
     val dark = args.dark ?: when (theme) { "dark" -> true; "light" -> false; else -> isSystemInDarkTheme() }
     CompositionLocalProvider(LocalLayoutDirection provides (if (Lang.en) LayoutDirection.Ltr else LayoutDirection.Rtl), LocalStill provides preview) {
-        MaterialTheme(colorScheme = if (dark) DarkC else LightC, typography = NajeType) {
+        val scheme = if (dark) DarkC else LightC
+        MaterialTheme(colorScheme = scheme, typography = NajeType) {
+            CompositionLocalProvider(androidx.compose.material3.LocalRippleConfiguration provides androidx.compose.material3.RippleConfiguration(color = scheme.onSurface.copy(alpha = .08f))) {
             Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
                 if (PayGate.show) PaywallSheet { PayGate.show = false }
                 when {
@@ -129,6 +135,7 @@ fun NajeRoot(preview: Boolean, args: StartArgs) {
                     preview && args.screen == "blocks" -> BlocksPreview()
                     preview -> App(preview, args, theme) { theme = it; Local.setTheme(ctx, it) }
                     else -> OnboardingGate { App(preview, args, theme) { theme = it; Local.setTheme(ctx, it) } } } }
+            }
         }
     }
 }
@@ -151,13 +158,15 @@ fun App(preview: Boolean, a: StartArgs, theme: String, setTheme: (String) -> Uni
     var tab by remember { mutableStateOf(when (a.screen) { "studios" -> Tab.Studios; "files" -> Tab.Files; "settings", "credits", "store" -> Tab.Account; else -> Tab.Chat }) }
     var studio by remember { mutableStateOf(STUDIOS.firstOrNull { it.id == a.studio }) }
     var openChat by remember { mutableStateOf<Pair<String, String>?>(null) }
-    var chatType by remember { mutableStateOf(a.chatType ?: "text") }
+    val ctxApp = LocalContext.current
+    var showTempCoach by remember { mutableStateOf(!preview && !Prefs.tempCoachSeen(ctxApp)) }
+    var chatType by remember { mutableStateOf(a.chatType ?: Prefs.lastChatType(ctxApp)) }
     var chatKey by remember { mutableIntStateOf(0) }
     val drawer = rememberDrawerState(if (a.screen == "history" || a.screen == "chatactions") DrawerValue.Open else DrawerValue.Closed); val scope = rememberCoroutineScope()
     BackHandler(studio != null) { studio = null }
     LaunchedEffect(OpenStudio.id) { OpenStudio.id?.let { id -> STUDIOS.firstOrNull { it.id == id }?.let { studio = it }; OpenStudio.id = null } }
     val st = remember(chatKey) { GenSettings() }; var showModels by remember { mutableStateOf(false) }
-    fun go(t: Tab) { tab = t; studio = null; scope.launch { drawer.close() } }
+    fun go(t: Tab) { scope.launch { if (drawer.isOpen) drawer.close(); tab = t; studio = null } }
     var carry by remember { mutableStateOf(a.draft) }
     val dl by DeepLinkTarget; LaunchedEffect(dl) { dl?.let { openChat = it; chatType = it.second; DeepLinkTarget.value = null; go(Tab.Chat) } }
     var botOpen by remember { mutableStateOf<Pair<Bot?, String>?>(when (a.screen) { "bot" -> Bots.samples[0] to (a.draft.ifBlank { "chat" }); "bot-new" -> null to "new"; else -> null }) }
@@ -168,9 +177,9 @@ fun App(preview: Boolean, a: StartArgs, theme: String, setTheme: (String) -> Uni
             TempLeave.ask(ChatBusy.msgCount) { TempChat.on = false }
         }
     }
-    fun newChat(type: String = "text", draft: String = "", temp: Boolean = false) {
+    fun newChat(type: String = Prefs.lastChatType(ctxApp), draft: String = "", temp: Boolean = false) {
         TempLeave.ask(ChatBusy.msgCount) {
-            TempChat.on = temp; openChat = null; chatType = type; carry = draft; chatKey++; go(Tab.Chat)
+            TempChat.on = temp; openChat = null; chatType = type; Prefs.setLastChatType(ctxApp, type); carry = draft; chatKey++; go(Tab.Chat)
         }
     }
     ModalNavigationDrawer(drawerState = drawer, gesturesEnabled = studio == null, drawerContent = {
@@ -204,6 +213,13 @@ fun App(preview: Boolean, a: StartArgs, theme: String, setTheme: (String) -> Uni
         val chatMode = tab == Tab.Chat && (openChat == null || CHAT_TYPES.any { it.id == openChat!!.second })
         botOpen?.let { (bt, v) -> key(bt?.id, v) { BotScreen(preview, bt, if (v.startsWith("live")) "live" else if (v == "profile" || v == "computer") "profile" else "chat") { botOpen = null } }; return@Column }
         if (studio == null) TopBar(tab, if (chatMode) st.modelLabel(chatType) else null, onMenu = { scope.launch { drawer.open() } }, onModel = { showModels = true }, onNew = { newChat() }, temp = TempChat.on, onTemp = { newChat(chatType, temp = !TempChat.on) }, preview = preview, onOpenChat = { id, t -> openChat = id to t; chatType = t; go(Tab.Chat) }, currentType = chatType, onSettings = { go(Tab.Account) }, scrolled = ChatScroll.under)
+
+        if (showTempCoach && chatMode && studio == null) {
+            Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp).clip(RoundedCornerShape(14.dp)).background(Ink).padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
+                Text(if (Lang.en) "Temporary chat: off the record. Tap the dashed clock to turn it on." else "محادثة مؤقتة: خارج السجل. اضغط ساعة الخطوط المتقطعة لتفعيلها.", Modifier.weight(1f), color = Paper, fontSize = 13.sp)
+                TextButton({ showTempCoach = false; Prefs.setTempCoachSeen(ctxApp) }) { Text(if (Lang.en) "Got it" else "حسناً", color = Paper) }
+            }
+        }
         Box(Modifier.weight(1f)) {
             AnimatedContent(Triple(tab, studio, openChat), transitionSpec = { (fadeIn(tween(240, 60)) + scaleIn(tween(320, easing = FastOutSlowInEasing), initialScale = .985f) + slideInVertically(tween(320, easing = FastOutSlowInEasing)) { it / 40 }) togetherWith fadeOut(tween(140)) }, label = "nav") { (t, st0, oc) ->
                 when {
@@ -263,6 +279,7 @@ fun webSample(screen: String?, type: String): List<Msg> = when {
     else -> emptyList()
 }
 
+@OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
 @Composable
 fun TopBar(tab: Tab, model: String?, onMenu: () -> Unit, onModel: () -> Unit, onNew: () -> Unit, temp: Boolean = false, onTemp: (() -> Unit)? = null, preview: Boolean, onOpenChat: (String, String) -> Unit = { _, _ -> }, currentType: String = "text", onSettings: () -> Unit = {}, scrolled: Boolean = false) = Box(Modifier.fillMaxWidth().height(60.dp).scrollEdgeHairline(scrolled)) {
     Row(Modifier.fillMaxSize().padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -272,17 +289,27 @@ fun TopBar(tab: Tab, model: String?, onMenu: () -> Unit, onModel: () -> Unit, on
         // Temporary chat toggle (chat only). Filled well when on so the state reads at a glance.
         if (model != null && onTemp != null) IconButton(onTemp, Modifier.pressScale(.9f).selectPulse(temp, Ink)) {
             Box(Modifier.size(36.dp).clip(androidx.compose.foundation.shape.CircleShape).background(if (temp) Ink else androidx.compose.ui.graphics.Color.Transparent), contentAlignment = Alignment.Center) {
-                Icon(TempChat.icon, if (temp) (if (Lang.en) "Temporary chat on. Tap to end" else "المحادثة المؤقتة مفعّلة، اضغط لإنهائها") else (if (Lang.en) "Start a temporary chat" else "ابدأ محادثة مؤقتة"), Modifier.size(21.dp), tint = if (temp) Paper else Ink) } }
+                val rot = androidx.compose.animation.core.animateFloatAsState(if (temp) 30f else 0f, androidx.compose.animation.core.tween(280), label = "tempRot").value
+                Icon(TempChat.icon, if (temp) (if (Lang.en) "Temporary chat on. Tap to end" else "المحادثة المؤقتة مفعّلة، اضغط لإنهائها") else (if (Lang.en) "Start a temporary chat" else "ابدأ محادثة مؤقتة"), Modifier.size(21.dp).graphicsLayer { rotationZ = rot }, tint = if (temp) Paper else Ink) } }
         var chats by remember { mutableStateOf(preview && PreviewFlags.screen == "chats") }
         IconButton({ chats = true }) { Icon(NajeChatsIcon, if (Lang.en) "Chats" else "المحادثات", Modifier.size(22.dp), tint = Ink) }
         if (chats) ChatsSheet(preview, currentType, onNew, { id, t -> onOpenChat(id, t) }, onSettings) { chats = false }
     }
     // Chat header: Naje's mark centred with a presence dot, and the model as a quiet pill under it (tap → model sheet).
-    if (model != null) Column(Modifier.align(Alignment.Center).clip(RoundedCornerShape(14.dp)).clickable(onClick = onModel).padding(horizontal = 10.dp, vertical = 2.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+    var about by remember { mutableStateOf(false) }
+    if (about) AlertDialog(onDismissRequest = { about = false }, title = { Text("Naje Studio") }, text = { Text("Build " + BuildConfig.VERSION_NAME + " (" + BuildConfig.VERSION_CODE + ")") }, confirmButton = { TextButton({ about = false }) { Text("OK") } })
+    if (model != null) Column(Modifier.align(Alignment.Center).clip(RoundedCornerShape(14.dp)).combinedClickable(onClick = onModel, onLongClick = { about = true }).padding(horizontal = 10.dp, vertical = 2.dp), horizontalAlignment = Alignment.CenterHorizontally) {
         Box { Box(Modifier.size(28.dp).clip(androidx.compose.foundation.shape.CircleShape).background(MaterialTheme.colorScheme.surfaceVariant), contentAlignment = Alignment.Center) {
                 Icon(androidx.compose.ui.res.painterResource(R.drawable.ic_logo), null, Modifier.size(17.dp), tint = Ink) }
             Box(Modifier.align(Alignment.BottomEnd).size(9.dp).clip(androidx.compose.foundation.shape.CircleShape).background(MaterialTheme.colorScheme.background).padding(1.5.dp).clip(androidx.compose.foundation.shape.CircleShape).background(androidx.compose.ui.graphics.Color(0xFF2E9E6B))) }
-        Row(verticalAlignment = Alignment.CenterVertically) { Text(model, fontSize = 12.sp, color = Muted, fontWeight = androidx.compose.ui.text.font.FontWeight.Medium); Icon(Icons.Outlined.ExpandMore, tr(R.string.s_09ab4889), Modifier.size(14.dp), tint = Muted) }
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            val paper = Paper
+            Text(model.take(18), fontSize = 12.sp, color = Muted, fontWeight = androidx.compose.ui.text.font.FontWeight.Medium, maxLines = 1,
+                modifier = if (model.length > 18) Modifier.widthIn(max = 108.dp).drawWithContent {
+                    drawContent()
+                    drawRect(brush = androidx.compose.ui.graphics.Brush.horizontalGradient(listOf(paper.copy(alpha = 0f), paper), startX = size.width * .55f, endX = size.width), size = size)
+                } else Modifier)
+            Icon(Icons.Outlined.ExpandMore, tr(R.string.s_09ab4889), Modifier.size(14.dp), tint = Muted) }
     }
 }
 
@@ -382,7 +409,10 @@ fun fmtTime(ms: Long): String = SimpleDateFormat(tr(R.string.s_ac20e283), Locale
     val scope = rememberCoroutineScope()
     Text(tr(R.string.s_a7164d8e), color = Ink, style = MaterialTheme.typography.bodyLarge)
     Row(Modifier.padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-        Field(code, { code = it }, tr(R.string.s_1f41be38), modifier = Modifier.weight(1f)); Spacer(Modifier.width(10.dp))
+        Field(code, { raw ->
+            val cleaned = raw.uppercase().filter { it.isLetterOrDigit() }.take(8)
+            code = cleaned.chunked(4).joinToString("-")
+        }, tr(R.string.s_1f41be38), modifier = Modifier.weight(1f)); Spacer(Modifier.width(10.dp))
         OutlinedButton({ busy = true; scope.launch { msg = if (preview) true to tr(R.string.s_79dd3e57) else runCatching { Backend.redeem(code.trim()) }.fold({ true to tr(R.string.s_c8ebe004) }, { false to (it.message ?: tr(R.string.s_bdab407c)) }); busy = false } },
             Modifier.height(56.dp), enabled = code.isNotBlank() && !busy, shape = RoundedCornerShape(12.dp)) { Text(tr(R.string.s_42df41a8)) }
     }
@@ -476,7 +506,12 @@ fun fmtTime(ms: Long): String = SimpleDateFormat(tr(R.string.s_ac20e283), Locale
                 Row(verticalAlignment = Alignment.CenterVertically) { Text(p.name, style = MaterialTheme.typography.titleMedium, color = Ink)
                     p.badge?.let { Spacer(Modifier.width(8.dp)); Text(it, fontSize = 11.sp, color = MaterialTheme.colorScheme.onPrimary, modifier = Modifier.background(Ink, RoundedCornerShape(8.dp)).padding(horizontal = 8.dp, vertical = 2.dp)) } }
                 Text(p.tagline, color = Muted, fontSize = 13.sp) }
-                Column(horizontalAlignment = Alignment.End) { Text(Billing.prices[p.id]?.takeIf { it.isNotBlank() } ?: "$${p.usd}", style = MaterialTheme.typography.titleLarge, color = Ink); Text(tr(R.string.s_b2b7a3a0, p.points), color = Muted, fontSize = 12.sp) } }
+                Column(horizontalAlignment = Alignment.End) {
+                Text(Billing.prices[p.id]?.takeIf { it.isNotBlank() } ?: "$${p.usd}", style = MaterialTheme.typography.titleLarge, color = Ink)
+                Text(tr(R.string.s_b2b7a3a0, p.points), color = Muted, fontSize = 12.sp)
+                val imgs = (p.points * 0.8).toInt()
+                Text(if (Lang.en) "≈ $imgs images" else "≈ $imgs صورة", color = Muted, fontSize = 11.sp)
+            } }
             if (open) { Spacer(Modifier.height(12.dp)); p.features.forEach { f -> Row(Modifier.padding(vertical = 3.dp)) { Icon(Icons.Outlined.Check, null, Modifier.size(16.dp).padding(top = 2.dp), tint = Ink); Spacer(Modifier.width(8.dp)); Text(f, color = Ink, fontSize = 14.sp, lineHeight = 22.sp) } }
                 Button({ (ctx as? android.app.Activity)?.let { Billing.buy(it, p.id) } }, Modifier.fillMaxWidth().padding(top = 12.dp).height(48.dp), shape = RoundedCornerShape(12.dp), enabled = Billing.busy.value == null) {
                     if (Billing.busy.value == p.id) CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp, color = MaterialTheme.colorScheme.onPrimary) else Text(tr(R.string.s_ac6714f6)) }

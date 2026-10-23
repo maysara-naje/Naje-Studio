@@ -42,11 +42,11 @@ Status: [x] done in this build · [ ] not yet · [s] needs server work (contract
 31. [x] Motion frames sheet rendered (screens/70-motion-frames*.png) for review
 32. [x] Popover closes with a 120 ms fade and shrink instead of disappearing
 33. [x] Drawer history rows stagger in (20 ms apart, max 8 rows)
-34. [ ] Points balance rolls digits when it changes
+34. [x] Points balance rolls digits when it changes
 35. [ ] New message: user bubble rises from the composer position
 36. [ ] Image results reveal top-to-bottom with an ink wipe instead of a pop
 37. [ ] Video progress ring eases (no linear spinning)
-38. [ ] Temporary-chat toggle: the dashed clock ring rotates 30° on enable
+38. [x] Temporary-chat toggle: the dashed clock ring rotates 30° on enable
 39. [ ] Empty states draw their line art once (Draw-on signature, 420–700 ms)
 40. [ ] Pull-to-refresh on the chats sheet draws an ink stroke instead of the M3 spinner
 41. [x] Press scale 0.9 on the icon buttons (send, copy, temp toggle)
@@ -71,7 +71,7 @@ Status: [x] done in this build · [ ] not yet · [s] needs server work (contract
 56. [x] The attach "+" sits in a well
 57. [x] Starter pills are Tiles with a 1dp lift in light
 58. [x] Paste an image from the clipboard: attach it as a chip
-59. [ ] A long paste (>1200 chars) collapses into a "pasted text · N lines" chip
+59. [x] A long paste (>1200 chars) collapses into a "pasted text · N lines" chip
 60. [x] Attachment chips show a 48dp remove target
 61. [x] Placeholder per chat type, and a different one in a temporary chat
 62. [x] Composer grows to 6 lines, then scrolls internally
@@ -79,21 +79,21 @@ Status: [x] done in this build · [ ] not yet · [s] needs server work (contract
 64. [ ] Draft survives process death (already per chat); never for temporary chats
 65. [x] Temporary chat never writes drafts
 66. [x] Send is disabled with a reason ("Write something first") read by TalkBack
-67. [ ] Quote reply preview has a clear ×, and swipe-down removes it
+67. [x] Quote reply preview has a clear ×, and swipe-down removes it
 68. [ ] The mic button long-press shows the dictation language
 69. [s] Empty composer: the send glyph becomes a three-bar waveform that starts a Live call
 70. [ ] Keyboard-safe: the composer is never covered by the IME, and the last message stays visible
-71. [ ] The points estimate chip pulses once when the price changes
-72. [ ] Low balance: the hint sits under the composer with "Top up", never as a modal
+71. [x] The points estimate chip pulses once when the price changes
+72. [x] Low balance: the hint sits under the composer with "Top up", never as a modal
 
 ## 5. Chat thread
 73. [x] "Taking longer" note after 20 s
 74. [x] Watchdog error with Retry after 90 s
 75. [x] Elapsed counter only after 4 s
-76. [ ] Auto-scroll pauses once the user scrolls up; the jump button shows the new count
+76. [x] Auto-scroll pauses once the user scrolls up; the jump button shows the new count
 77. [x] Tap a message to reveal its time; hidden by default
 78. [x] Day separators ("Today", "Yesterday") in the thread
-79. [ ] Error bubbles carry a single "Retry" button with the same settings
+79. [x] Error bubbles carry a single "Retry" button with the same settings
 80. [ ] Offline: a quiet line "No connection, will send when you're back" and the message waits
 81. [ ] Code blocks scroll horizontally with an edge fade, never wrap mid-token
 82. [x] Copy code with a line count in the toast
@@ -107,8 +107,8 @@ Status: [x] done in this build · [ ] not yet · [s] needs server work (contract
 90. [x] The temporary chat banner sits under the header with a plain explanation
 91. [x] A temporary chat asks for confirmation when leaving with more than 3 messages
 92. [ ] Continued replies merge into one bubble with a small "continued" step
-93. [ ] Stopped replies say "Stopped" in Muted, not as an error
-94. [ ] The feedback (thumbs) sheet remembers the last reason chip
+93. [x] Stopped replies say "Stopped" in Muted, not as an error
+94. [x] The feedback (thumbs) sheet remembers the last reason chip
 
 ## 6. Chats sheet and history
 95. [x] Tile sheet with a Field search well
@@ -131,7 +131,7 @@ Status: [x] done in this build · [ ] not yet · [s] needs server work (contract
 110. [ ] The profile row shows the points balance with a thin progress toward the plan allowance
 111. [ ] Back from a studio returns to the studios list scroll position
 112. [x] Predictive back gesture (Android 14+) enabled with the system preview
-113. [ ] The drawer closes before navigation animates, never both at once
+113. [x] The drawer closes before navigation animates, never both at once
 114. [x] Header: menu · title/model · temporary-chat toggle · chats, and nothing else
 
 ## 8. Studios list
@@ -174,7 +174,7 @@ Status: [x] done in this build · [ ] not yet · [s] needs server work (contract
 145. [x] Theme and language segmented controls without outlines
 146. [x] The version row in its own Tile
 147. [x] The version row long-press copies "1.3.x (code)" for support
-148. [ ] The danger zone sits in its own Tile with the red only on the label
+148. [x] The danger zone sits in its own Tile with the red only on the label
 149. [x] Reduce motion: an in-app toggle that overrides the system (stored locally)
 150. [x] Haptics: an in-app toggle
 151. [x] Text size preview line ("This is how replies will look")
@@ -188,7 +188,7 @@ Status: [x] done in this build · [ ] not yet · [s] needs server work (contract
 157. [ ] Purchase pending state: "Waiting for Google Play" with a calm spinner
 158. [ ] Purchase restored message after reinstall
 159. [ ] Receipt line in settings: last purchase and date
-160. [ ] Points top-up sheet lists what each pack buys ("≈ 40 images")
+160. [x] Points top-up sheet lists what each pack buys ("≈ 40 images")
 161. [ ] Failed purchase: plain reason plus "Try again" (REJECT haptic)
 162. [ ] Never show a paywall in the middle of streaming; queue it after
 163. [ ] The plan comparison table scrolls horizontally with the feature column fixed
@@ -233,7 +233,7 @@ Status: [x] done in this build · [ ] not yet · [s] needs server work (contract
 194. [ ] Numbers in Arabic UI keep Latin digits consistently (owner preference) with bidi isolation
 195. [ ] Mixed Arabic/English model names wrapped in FSI/PDI
 196. [ ] Chevron and back icons auto-mirror (AutoMirrored set)
-197. [ ] Points formatting "12.5 نقطة" with a narrow no-break space
+197. [x] Points formatting "12.5 نقطة" with a narrow no-break space
 198. [ ] Dates formatted with the device locale ("٢٢ أكتوبر" vs "Oct 22")
 199. [ ] English mode: every new string has an English twin (Temp chat done)
 200. [ ] Typing direction follows the first strong character in the composer
@@ -270,8 +270,8 @@ Status: [x] done in this build · [ ] not yet · [s] needs server work (contract
 223. [ ] First launch: three real things to try, each one tap, not a carousel
 224. [ ] Ask for notifications only when a long task starts
 225. [ ] Ask for the mic only when the user taps Live call or dictation
-226. [ ] Starter pills adapt to the chosen chat type
-227. [ ] Coach mark once for the temporary chat toggle ("Off the record")
+226. [x] Starter pills adapt to the chosen chat type
+227. [x] Coach mark once for the temporary chat toggle ("Off the record")
 228. [ ] The welcome points gift is shown once with the drawn-check
 
 ## 21. Temporary chat
@@ -284,7 +284,7 @@ Status: [x] done in this build · [ ] not yet · [s] needs server work (contract
 235. [s] Server must honour skipMemory and never index temporary turns
 236. [ ] Screenshot allowed, but the recent-apps thumbnail is blurred (FLAG_SECURE optional)
 237. [x] Composer placeholder says «رسالة مؤقتة…»
-238. [ ] Leaving with messages asks once («ستُحذف هذه المحادثة»)
+238. [x] Leaving with messages asks once («ستُحذف هذه المحادثة»)
 
 ## 22. Live call (§J)
 239. [s] Empty composer waveform glyph starts a call
@@ -353,23 +353,23 @@ Status: [x] done in this build · [ ] not yet · [s] needs server work (contract
 ## 29. Small things that make it feel made
 289. [ ] The logo dot in the header blinks once on a new reply when the app returns to the foreground
 290. [ ] The chats icon shows a tiny ink dot when a background run finishes
-291. [ ] Long-press the Naje mark: a hidden "about" card with the build number
+291. [x] Long-press the Naje mark: a hidden "about" card with the build number
 292. [ ] The first message of the day gets «صباح الخير» or «مساء الخير» in the starter greeting
 293. [ ] The cursor caret uses the section accent inside studios
 294. [ ] The points pill in the composer turns ink for 600 ms after a charge
-295. [ ] Ripple colour is Ink at 8%, never the M3 purple
+295. [x] Ripple colour is Ink at 8%, never the M3 purple
 296. [ ] Snackbars sit above the composer, never over it
-297. [ ] Sheets have a 36x4dp grabber in Line, centred
+297. [x] Sheets have a 36x4dp grabber in Line, centred
 298. [ ] Dividers are 0.5dp at 60% Line everywhere they remain
-299. [ ] The model pill caps at 18 chars with a fade, not "…"
+299. [x] The model pill caps at 18 chars with a fade, not "…"
 300. [ ] Star/favourite fills with a drawn stroke, same family as the check
 301. [ ] The empty Files icon in the drawer gets the same fill-on-select as the others
-302. [ ] The redeem code field uppercases and groups as you type (XXXX-XXXX)
+302. [x] The redeem code field uppercases and groups as you type (XXXX-XXXX)
 303. [ ] Successful redeem: drawn check plus the points rolling up
 304. [ ] Version row shows "Up to date" after a Play in-app update check
 305. [ ] Night-time dark auto switch follows the system without a flash on cold start
 306. [ ] The splash uses the Paper tone so there's no white flash in dark mode
 307. [ ] Error toasts are replaced by inline messages where a place exists
-308. [ ] The app remembers the last chat type for the next new chat
+308. [x] The app remembers the last chat type for the next new chat
 309. [ ] A new chat from the drawer keeps the composer focused with the keyboard up
 310. [ ] Language switch applies without an app restart

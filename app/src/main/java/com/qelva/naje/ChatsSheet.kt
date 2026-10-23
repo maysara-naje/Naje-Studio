@@ -59,7 +59,7 @@ private data class ChatItem(val id: String, val title: String, val at: Long, val
             list = (r.map { ChatItem(it.getString("_id"), it.optString("title").ifBlank { tr(R.string.s_b9dae952) }, it.optLong("updatedAt", it.optLong("createdAt")), it.optString("type", "text")) } + local).sortedByDescending { it.at } }
             .onFailure { list = local } }
     menu?.let { m -> ChatActions(m.id, m.title, m.id in pinned, preview, { menu = null }) { refresh++ } }
-    ModalBottomSheet(dismiss, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true), containerColor = Tile, dragHandle = { BottomSheetDefaults.DragHandle(color = Line) }) {
+    ModalBottomSheet(dismiss, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true), containerColor = Tile, dragHandle = { NajeGrabber() }) {
         Column(Modifier.fillMaxHeight(.92f).padding(horizontal = 16.dp)) {
             Text(if (Lang.en) "Chats" else "المحادثات", Modifier.padding(start = 4.dp, top = 4.dp), color = Ink, fontWeight = FontWeight.Medium, fontSize = 18.sp)
             androidx.compose.foundation.text.BasicTextField(q, { q = it }, Modifier.fillMaxWidth().padding(top = 10.dp), singleLine = true, textStyle = androidx.compose.ui.text.TextStyle(color = Ink, fontSize = 14.sp), cursorBrush = SolidColor(Ink)) { inner ->

@@ -9,6 +9,11 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.graphics.lerp
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.ui.Alignment
 import androidx.compose.foundation.background
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.text.KeyboardActions
@@ -101,4 +106,10 @@ fun Modifier.scrollEdgeHairline(scrolled: Boolean): Modifier = composed {
             strokeWidth = 0.5.dp.toPx(),
         )
     }
+}
+
+
+/** DETAILS §297: 36×4 dp grabber in Line, centred. */
+@Composable fun NajeGrabber() = Box(Modifier.fillMaxWidth().padding(vertical = 10.dp), contentAlignment = Alignment.Center) {
+    Box(Modifier.size(36.dp, 4.dp).clip(RoundedCornerShape(2.dp)).background(Line))
 }

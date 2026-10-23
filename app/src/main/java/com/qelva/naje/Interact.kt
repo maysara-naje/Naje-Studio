@@ -9,6 +9,7 @@ import androidx.compose.animation.*
 import androidx.compose.animation.core.*
 import androidx.compose.foundation.*
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
+import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -20,6 +21,7 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.snapshots.SnapshotStateMap
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
@@ -122,12 +124,15 @@ fun najeReaction(t: String): String? = when {
 /** Reply preview above the composer. */
 @Composable fun QuoteBar(q: Msg?, dismiss: () -> Unit) = AnimatedVisibility(q != null, enter = expandVertically(spring(.8f)) + fadeIn(), exit = shrinkVertically() + fadeOut()) {
     val last = remember { mutableStateOf(q) }; if (q != null) last.value = q; val m = last.value ?: return@AnimatedVisibility
-    Row(Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 4.dp).clip(RoundedCornerShape(14.dp)).background(Raised).padding(start = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+    val drag = remember { androidx.compose.runtime.mutableFloatStateOf(0f) }
+    Row(Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 4.dp).graphicsLayer { translationY = drag.floatValue.coerceAtLeast(0f); alpha = 1f - (drag.floatValue / 120f).coerceIn(0f, .6f) }
+        .pointerInput(Unit) { detectVerticalDragGestures(onDragEnd = { if (drag.floatValue > 48f) dismiss(); drag.floatValue = 0f }, onVerticalDrag = { _, dy -> drag.floatValue = (drag.floatValue + dy).coerceAtLeast(0f) }) }
+        .clip(RoundedCornerShape(14.dp)).background(Raised).padding(start = 12.dp), verticalAlignment = Alignment.CenterVertically) {
         Box(Modifier.width(3.dp).height(34.dp).background(Ink, RoundedCornerShape(2.dp)))
         Column(Modifier.weight(1f).padding(horizontal = 10.dp, vertical = 8.dp)) {
             Text(tr(R.string.ix_reply_to) + " " + if (m.role == "user") tr(R.string.ix_you) else tr(R.string.ix_naje), color = Ink, fontSize = 12.sp, fontWeight = FontWeight.Bold)
             Text(m.text.ifBlank { m.media.firstOrNull() ?: "" }.replace('\n', ' '), color = Muted, fontSize = 13.sp, maxLines = 1) }
-        IconButton(dismiss) { Icon(Icons.Outlined.Close, tr(R.string.s_eed790a8), tint = Muted, modifier = Modifier.size(18.dp)) } }
+        IconButton(dismiss, Modifier.size(48.dp)) { Icon(Icons.Outlined.Close, tr(R.string.s_eed790a8), tint = Muted, modifier = Modifier.size(18.dp)) } }
 }
 
 /** Live status line: the real server activity, typed in and erased when it changes. */

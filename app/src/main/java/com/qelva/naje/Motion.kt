@@ -114,7 +114,8 @@ val LocalStill = staticCompositionLocalOf { false }
     val still = LocalStill.current
     val v by animateFloatAsState(value.toFloat(), if (still) snap() else tween(900, easing = FastOutSlowInEasing), label = "pts")
     val txt = if (value % 1.0 == 0.0) v.roundToInt().toString() else String.format(java.util.Locale.US, "%.1f", v)
-    Text(suffix(txt), style = style, color = color)
+    val labeled = suffix(txt).replace(" ", "\u202F").replace("\u00A0", "\u202F")
+    Text(labeled, style = style, color = color)
 }
 
 /** Short calligraphic underline: the login ink stroke in miniature. */

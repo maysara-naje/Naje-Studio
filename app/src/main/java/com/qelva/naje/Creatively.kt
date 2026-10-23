@@ -1,5 +1,7 @@
 package com.qelva.naje
 
+import androidx.compose.foundation.BorderStroke
+
 import android.content.Context
 import androidx.compose.animation.animateContentSize
 import androidx.compose.foundation.*
@@ -237,7 +239,16 @@ private fun CreativelyBody(preview: Boolean) {
             val shownProg by androidx.compose.animation.core.animateIntAsState(progress, androidx.compose.animation.core.tween(480, easing = androidx.compose.animation.core.FastOutSlowInEasing), label = "vprog") // DETAILS #37
             if (busy) InkPlaceholder(if (mode == "video_ad") "video" else "image", if (mode == "video_ad") 16f / 9f else 1f, if (shownProg > 0) "$shownProg%" else tr(R.string.s_3c7255bc))
             result?.let { r ->
-                r.optString("imageUrl").takeIf { it.isNotBlank() }?.let { MediaItem(it) }
+                r.optString("imageUrl").takeIf { it.isNotBlank() }?.let { url ->
+                    MediaItem(url)
+                    // DETAILS #128 — logo/identity result offers "Use as Ident"
+                    if (mode == "logo" || mode == "identity" || mode == "brand_kit") {
+                        TextButton({ IdentSeed.url = url; IdentSeed.name = logoName; OpenStudio.id = "ident" }) {
+                            Icon(Icons.Outlined.Brush, null, Modifier.size(16.dp)); Spacer(Modifier.width(6.dp))
+                            Text(if (Lang.en) "Use as Ident" else "استخدم كمعرّف")
+                        }
+                    }
+                }
                 videoUrl?.let { MediaItem(it) }
                 r.optJSONArray("concepts")?.let { cs -> Text(WebData.t(ctx, "creative.chooseConcept", tr(R.string.cr_concepts)), style = MaterialTheme.typography.titleMedium, color = Ink, modifier = Modifier.padding(bottom = 8.dp))
                     (0 until cs.length()).forEach { i -> val c = cs.optJSONObject(i) ?: return@forEach
@@ -264,8 +275,11 @@ private fun CreativelyBody(preview: Boolean) {
 @Composable private fun Seg(items: List<Pair<String, String>>, sel: String, on: (String) -> Unit) =
     Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         items.forEach { (id, l) -> val on2 = id == sel
-            Surface({ on(id) }, Modifier.pressScale(), shape = RoundedCornerShape(20.dp), color = if (on2) Vermilion else Raised) {
-                Text(l, color = if (on2) androidx.compose.ui.graphics.Color.White else Ink, fontSize = 14.sp, fontWeight = if (on2) FontWeight.SemiBold else FontWeight.Normal, modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp)) } } }
+            Surface({ on(id) }, Modifier.pressScale(), shape = RoundedCornerShape(20.dp), color = if (on2) Vermilion else Raised,
+                border = if (on2) BorderStroke(1.5.dp, Vermilion) else BorderStroke(1.dp, Line)) {
+                Row(Modifier.padding(horizontal = 16.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Text(l, color = if (on2) androidx.compose.ui.graphics.Color.White else Ink, fontSize = 14.sp, fontWeight = if (on2) FontWeight.SemiBold else FontWeight.Normal)
+                    if (on2) { Spacer(Modifier.width(6.dp)); DrawnCheck(true, androidx.compose.ui.graphics.Color.White, 14.dp) } } } } }
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable private fun FormField(f: JSONObject, df: MutableMap<String, Any>) {
@@ -296,8 +310,13 @@ private fun CreativelyBody(preview: Boolean) {
             InkAccent(); Text(tr(R.string.s_364ccbe7), color = Ink, style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(top = 12.dp)) }
         else -> androidx.compose.foundation.lazy.grid.LazyVerticalGrid(androidx.compose.foundation.lazy.grid.GridCells.Fixed(2), contentPadding = PaddingValues(12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             items(list!!.size) { i -> val d = list!![i]; var zoom by remember { mutableStateOf(false) }
-                AsyncImage(d.optString("url", d.optString("imageUrl")), d.optString("prompt"), Modifier.aspectRatio(1f).clip(RoundedCornerShape(12.dp)).background(Raised).clickable { zoom = true }, contentScale = ContentScale.Crop)
-                if (zoom) ZoomDialog(d.optString("url", d.optString("imageUrl"))) { zoom = false } } }
+                val url = d.optString("url", d.optString("imageUrl"))
+                Column {
+                    AsyncImage(url, d.optString("prompt"), Modifier.aspectRatio(1f).clip(RoundedCornerShape(12.dp)).background(Raised).clickable { zoom = true }, contentScale = ContentScale.Crop)
+                    TextButton({ IdentSeed.url = url; OpenStudio.id = "ident" }, Modifier.heightIn(min = 32.dp), contentPadding = PaddingValues(horizontal = 8.dp, vertical = 0.dp)) {
+                        Text(if (Lang.en) "Use as Ident" else "كمعرّف", fontSize = 11.sp) }
+                }
+                if (zoom) ZoomDialog(url) { zoom = false } } }
     }
 }
 
@@ -305,8 +324,12 @@ private fun CreativelyBody(preview: Boolean) {
 @Composable private fun CLabel(ic: androidx.compose.ui.graphics.vector.ImageVector, t: String, m: Modifier = Modifier) = Row(m.padding(bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
     Icon(ic, null, Modifier.size(14.dp), tint = Muted); Spacer(Modifier.width(6.dp)); Text(t, color = Ink, fontSize = 12.sp, fontWeight = FontWeight.Medium) }
 @Composable private fun CBox(c: @Composable ColumnScope.() -> Unit) = Column(Modifier.fillMaxWidth().padding(top = 12.dp), content = c)
-@Composable private fun CChip(on: Boolean, l: String, click: () -> Unit) = Surface(click, shape = RoundedCornerShape(10.dp), color = if (on) Ink else Field) {
-    Text(l, Modifier.padding(horizontal = 10.dp, vertical = 6.dp), fontSize = 11.sp, color = if (on) MaterialTheme.colorScheme.background else Ink, fontWeight = if (on) FontWeight.SemiBold else FontWeight.Normal) }
+/** DETAILS #190 — selected = edge plus check, not colour alone. */
+@Composable private fun CChip(on: Boolean, l: String, click: () -> Unit) = Surface(click, shape = RoundedCornerShape(10.dp), color = if (on) Ink else Field,
+    border = if (on) BorderStroke(1.5.dp, Ink) else BorderStroke(1.dp, Line)) {
+    Row(Modifier.padding(horizontal = 10.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+        Text(l, fontSize = 11.sp, color = if (on) MaterialTheme.colorScheme.background else Ink, fontWeight = if (on) FontWeight.SemiBold else FontWeight.Normal)
+        if (on) { Spacer(Modifier.width(4.dp)); DrawnCheck(true, MaterialTheme.colorScheme.background, 12.dp) } } }
 
 
 /** §H1 stub: a sketch sheet. Full pen/shapes/eraser rail ships next; this opens the surface so Creatively can grow into it. */

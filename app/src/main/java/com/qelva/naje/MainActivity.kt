@@ -160,8 +160,8 @@ fun App(preview: Boolean, a: StartArgs, theme: String, setTheme: (String) -> Uni
     if (!signedIn || a.screen == "login" || a.screen == "login-email") { LoginScreen(still = preview, startEmail = a.screen == "login-email", stillT = a.draft.toFloatOrNull() ?: 3.4f) { signedIn = true }; return }
     val link by DeepLink.pending
     LaunchedEffect(link) { val l = link ?: return@LaunchedEffect; DeepLink.pending.value = null; DeepLink.resolveChat(l)?.let { DeepLinkTarget.value = it } }
-    val notifPerm = androidx.activity.compose.rememberLauncherForActivityResult(androidx.activity.result.contract.ActivityResultContracts.RequestPermission()) { }
-    LaunchedEffect(Unit) { if (!preview) { if (android.os.Build.VERSION.SDK_INT >= 33) notifPerm.launch(android.Manifest.permission.POST_NOTIFICATIONS); Push.register() } }
+    // DETAILS #224/#167 — ask notifications only when a long task starts (see NotifAsk), not on launch
+    LaunchedEffect(Unit) { if (!preview) Push.register() }
     ConsentGate(preview) { AppMain(preview, a, theme, setTheme) { signedIn = false }; TempLeaveDialog() }
 }
 
@@ -426,7 +426,7 @@ fun sampleChat() = listOf(
     Msg("assistant", tr(R.string.s_65030291), "proposal",
         proposal = org.json.JSONObject("""{"missionTitle":"تقرير مبيعات الربع الثالث","totalEstimatedPoints":12,"steps":[{"title":"تحليل البيانات","description":"تنظيف الأعمدة وحساب المجاميع الشهرية"},{"title":"الرسوم البيانية","description":"رسم أعمدة للمبيعات وخط للنمو"},{"title":"إخراج PDF","description":"صفحتين بخط عربي واضح"}]}""")))
 
-fun fmtTime(ms: Long): String = SimpleDateFormat(tr(R.string.s_ac20e283), Locale.getDefault()).format(Date(ms))
+fun fmtTime(ms: Long): String = keepLatn(SimpleDateFormat(tr(R.string.s_ac20e283), Locale.getDefault()).format(Date(ms)))
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable fun HistoryScreen(preview: Boolean, open: (String, String) -> Unit) {

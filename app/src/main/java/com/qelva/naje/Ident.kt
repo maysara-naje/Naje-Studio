@@ -46,6 +46,17 @@ private fun hex(s: String) = runCatching { Color(android.graphics.Color.parseCol
     val ctx = LocalContext.current; val scope = rememberCoroutineScope(); val prefs = remember { ctx.getSharedPreferences("naje", 0) }
     var d by remember { mutableStateOf(runCatching { if (!preview) prefs.getString("naje-motion-draft-v1", null)?.let { JSONObject(it) } else null }.getOrNull()
         ?: mo(ctx, "emptyDraft").apply { if (preview) put("brandName", if (Lang.en) "Ward Café" else "مقهى ورد").put("tagline", if (Lang.en) "Coffee with a rose" else "قهوة بعطر الورد").put("industry", "restaurant") }) }
+    // DETAILS #128 — apply seed from Creatively "Use as Ident"
+    LaunchedEffect(IdentSeed.url, IdentSeed.name) {
+        val n = IdentSeed.name.trim(); val u = IdentSeed.url
+        if (n.isNotEmpty() || u != null) {
+            val next = JSONObject(d.toString())
+            if (n.isNotEmpty()) next.put("brandName", n)
+            u?.let { next.put("logoRef", it) }
+            d = next; if (!preview) prefs.edit().putString("naje-motion-draft-v1", next.toString()).apply()
+            IdentSeed.name = ""; IdentSeed.url = null
+        }
+    }
     fun set(n: JSONObject) { d = n; if (!preview) prefs.edit().putString("naje-motion-draft-v1", n.toString()).apply() }
     fun put(k: String, v: Any) = set(JSONObject(d.toString()).put(k, v))
     val slot = remember(d.toString()) { moStr(ctx, "resolveSlot", d.optString("kind"), d.optString("activePiece")) }

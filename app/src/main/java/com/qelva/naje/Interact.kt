@@ -160,10 +160,16 @@ fun najeReaction(t: String): String? = when {
 
 /** DETAILS §78: day separators for the thread. */
 fun dayLabel(at: Long): String {
-    val day = 86_400_000L; val now = System.currentTimeMillis(); val today0 = now - (now % day)
-    return when {
-        at >= today0 -> if (Lang.en) "Today" else "اليوم"
-        at >= today0 - day -> if (Lang.en) "Yesterday" else "أمس"
-        else -> fmtTime(at)
+    val cal = java.util.Calendar.getInstance()
+    val today = cal.clone() as java.util.Calendar
+    today.set(java.util.Calendar.HOUR_OF_DAY, 0); today.set(java.util.Calendar.MINUTE, 0); today.set(java.util.Calendar.SECOND, 0); today.set(java.util.Calendar.MILLISECOND, 0)
+    val that = java.util.Calendar.getInstance().apply { timeInMillis = at }
+    that.set(java.util.Calendar.HOUR_OF_DAY, 0); that.set(java.util.Calendar.MINUTE, 0); that.set(java.util.Calendar.SECOND, 0); that.set(java.util.Calendar.MILLISECOND, 0)
+    val diff = ((today.timeInMillis - that.timeInMillis) / 86_400_000L).toInt()
+    return when (diff) {
+        0 -> if (Lang.en) "Today" else "اليوم"
+        1 -> if (Lang.en) "Yesterday" else "أمس"
+        // DETAILS #198 — device locale month names; #194 Latin digits
+        else -> keepLatn(java.text.SimpleDateFormat("d MMM", java.util.Locale.getDefault()).format(java.util.Date(at)))
     }
 }

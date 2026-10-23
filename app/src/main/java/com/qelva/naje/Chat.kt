@@ -347,6 +347,8 @@ fun ChatScreen(preview: Boolean, draft: String = "", sample: List<Msg> = emptyLi
 @OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
 fun EmptyChat(studio: Studio?, modifier: Modifier, pick: (String) -> Unit) {
     Column(modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(24.dp), verticalArrangement = Arrangement.Center) {
+        NajeMarkReveal(Modifier.size(36.dp))
+        Spacer(Modifier.height(14.dp))
         Text(studio?.name ?: tr(R.string.s_a1c067e9), style = MaterialTheme.typography.headlineSmall, color = Ink)
         Text(studio?.desc ?: tr(R.string.s_01735082),
             style = MaterialTheme.typography.bodyMedium, color = Muted, modifier = Modifier.padding(top = 8.dp))
@@ -607,7 +609,7 @@ fun MediaItem(url: String) {
                     Text(if (Lang.en) "Couldn't load — tap to retry" else "ما تحمّلت — اضغط لإعادة المحاولة", color = Muted, fontSize = 13.sp, modifier = Modifier.padding(top = 8.dp))
                 }
             } else key(tick) {
-                coil.compose.SubcomposeAsyncImage(url, tr(R.string.s_fada903d), Modifier.fillMaxWidth().heightIn(max = 360.dp).background(Raised).clickable { zoom = true }, contentScale = ContentScale.Fit,
+                coil.compose.SubcomposeAsyncImage(url, tr(R.string.s_fada903d), Modifier.fillMaxWidth().heightIn(max = 360.dp).background(Raised).inkWipe(url).clickable { zoom = true }, contentScale = ContentScale.Fit,
                     onError = { failed = true })
             }
         }

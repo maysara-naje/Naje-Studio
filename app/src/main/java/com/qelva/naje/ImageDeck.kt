@@ -77,7 +77,7 @@ import kotlinx.coroutines.launch
                             else scope.launch { dx.animateTo(0f, spring(dampingRatio = .5f, stiffness = 500f)) } },
                             onDragCancel = { scope.launch { dx.animateTo(0f, spring()) } }) { ch, d -> ch.consume(); scope.launch { dx.snapTo(dx.value + d) } }
                     }.pointerInput(urls, top) { detectTapGestures(onDoubleTap = { viewer = top }, onTap = { viewer = top }) } else Modifier)) {
-                    AsyncImage(imageModel(urls[idx]), null, Modifier.fillMaxSize().background(Raised), contentScale = ContentScale.Crop)
+                    AsyncImage(imageModel(urls[idx]), null, Modifier.fillMaxSize().background(Raised).inkWipe(urls[idx]), contentScale = ContentScale.Crop)
                 }
             }
         }

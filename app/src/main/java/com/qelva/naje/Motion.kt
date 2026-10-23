@@ -42,12 +42,25 @@ fun Modifier.pressScale(to: Float = .97f): Modifier = composed {
     }
 }
 
-/** Entrance for list items/messages: rises 12dp and fades in once. */
-@Composable fun AppearIn(key: Any, content: @Composable () -> Unit) {
+/** Entrance for list items/messages: rises 12dp and fades in once.
+ *  DETAILS #35 — user bubbles use fromComposer=true to rise farther, as if from the composer. */
+@Composable fun AppearIn(key: Any, fromComposer: Boolean = false, content: @Composable () -> Unit) {
     val still = LocalStill.current
     val a = remember(key) { Animatable(if (still) 1f else 0f) }
-    LaunchedEffect(key) { a.animateTo(1f, tween(320, easing = FastOutSlowInEasing)) }
-    Box(Modifier.graphicsLayer { alpha = a.value; translationY = (1 - a.value) * 12.dp.toPx() }) { content() }
+    LaunchedEffect(key) { a.animateTo(1f, tween(if (fromComposer) 380 else 320, easing = FastOutSlowInEasing)) }
+    val dy = if (fromComposer) 48f else 12f
+    Box(Modifier.graphicsLayer { alpha = a.value; translationY = (1 - a.value) * dy.dp.toPx() }) { content() }
+}
+
+/** DETAILS #36 — image results reveal top-to-bottom with an ink wipe instead of a pop. */
+fun Modifier.inkWipe(key: Any = Unit): Modifier = composed {
+    val still = reducedMotion() || LocalStill.current
+    val a = remember(key) { Animatable(if (still) 1f else 0f) }
+    LaunchedEffect(key) { if (a.value < 1f) a.animateTo(1f, tween(520, easing = FastOutSlowInEasing)) }
+    this.drawWithContent {
+        val h = size.height * a.value
+        clipRect(left = 0f, top = 0f, right = size.width, bottom = h) { this@drawWithContent.drawContent() }
+    }
 }
 
 /** True in screenshot/preview runs: animations rest on a representative frame. */

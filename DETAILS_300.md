@@ -43,11 +43,11 @@ Status: [x] done in this build · [ ] not yet · [s] needs server work (contract
 32. [x] Popover closes with a 120 ms fade and shrink instead of disappearing
 33. [x] Drawer history rows stagger in (20 ms apart, max 8 rows)
 34. [x] Points balance rolls digits when it changes
-35. [ ] New message: user bubble rises from the composer position
-36. [ ] Image results reveal top-to-bottom with an ink wipe instead of a pop
+35. [x] New message: user bubble rises from the composer position
+36. [x] Image results reveal top-to-bottom with an ink wipe instead of a pop
 37. [x] Video progress ring eases (no linear spinning)
 38. [x] Temporary-chat toggle: the dashed clock ring rotates 30° on enable
-39. [ ] Empty states draw their line art once (Draw-on signature, 420–700 ms)
+39. [x] Empty states draw their line art once (Draw-on signature, 420–700 ms)
 40. [x] Pull-to-refresh on the chats sheet draws an ink stroke instead of the M3 spinner
 41. [x] Press scale 0.9 on the icon buttons (send, copy, temp toggle)
 42. [x] Shared-axis transition when entering a studio (12dp slide plus fade)
@@ -106,7 +106,7 @@ Status: [x] done in this build · [ ] not yet · [s] needs server work (contract
 89. [x] Streaming cursor (ink caret) stops blinking once streaming ends
 90. [x] The temporary chat banner sits under the header with a plain explanation
 91. [x] A temporary chat asks for confirmation when leaving with more than 3 messages
-92. [ ] Continued replies merge into one bubble with a small "continued" step
+92. [x] Continued replies merge into one bubble with a small "continued" step
 93. [x] Stopped replies say "Stopped" in Muted, not as an error
 94. [x] The feedback (thumbs) sheet remembers the last reason chip
 
@@ -150,7 +150,7 @@ Status: [x] done in this build · [ ] not yet · [s] needs server work (contract
 125. [x] Balance row in a well with an icon Tile
 126. [x] Form progress: "2 of 4" next to the title
 127. [x] Colour swatches show their hex on long-press
-128. [ ] The logo result grid offers "Use as Ident"
+128. [x] The logo result grid offers "Use as Ident"
 129. [x] The upload zone shows the file name and a thumbnail after picking
 130. [x] Required fields get a quiet dot, not red asterisks
 131. [x] The generate button spells the points cost and the balance after
@@ -197,7 +197,7 @@ Status: [x] done in this build · [ ] not yet · [s] needs server work (contract
 164. [ ] A run finished: "Your ad is ready" deep-links to the chat
 165. [x] Low balance at under 10 points, at most once a day
 166. [ ] Notification channel names in Arabic and English
-167. [ ] Notification permission asked after the first long run, not on launch
+167. [x] Notification permission asked after the first long run, not on launch
 168. [ ] The in-app inbox marks items read on open, with a "mark all" action
 169. [ ] Quiet hours respected (no sounds between 23:00 and 08:00 local)
 
@@ -221,28 +221,28 @@ Status: [x] done in this build · [ ] not yet · [s] needs server work (contract
 184. [x] All icon buttons have 48dp targets (audit the 40dp ones and add padding)
 185. [x] Headings marked with semantics heading() on section titles
 186. [x] Live region on the thinking status so TalkBack hears progress changes
-187. [ ] Font scale 200%: the composer chips wrap, nothing clips
+187. [x] Font scale 200%: the composer chips wrap, nothing clips
 188. [ ] Focus order in Creatively forms follows the visual order in RTL
 189. [ ] Decorative glyphs marked as null contentDescription (done for most)
-190. [ ] Colour is never the only signal (selected = edge plus check)
+190. [x] Colour is never the only signal (selected = edge plus check)
 191. [ ] Captions on by default for Live call when system captions are on
 192. [x] Reduce-motion also stops breathing and pulsing (done) and the login wave
 
 ## 16. RTL and language
 193. [x] Inset dividers use start padding so they mirror
-194. [ ] Numbers in Arabic UI keep Latin digits consistently (owner preference) with bidi isolation
-195. [ ] Mixed Arabic/English model names wrapped in FSI/PDI
+194. [x] Numbers in Arabic UI keep Latin digits consistently (owner preference) with bidi isolation
+195. [x] Mixed Arabic/English model names wrapped in FSI/PDI
 196. [x] Chevron and back icons auto-mirror (AutoMirrored set)
 197. [x] Points formatting "12.5 نقطة" with a narrow no-break space
-198. [ ] Dates formatted with the device locale ("٢٢ أكتوبر" vs "Oct 22")
+198. [x] Dates formatted with the device locale ("٢٢ أكتوبر" vs "Oct 22")
 199. [ ] English mode: every new string has an English twin (Temp chat done)
 200. [x] Typing direction follows the first strong character in the composer
 
 ## 17. Gestures
-201. [ ] Swipe from the start edge opens the drawer only on the chat screen
+201. [x] Swipe from the start edge opens the drawer only on the chat screen
 202. [x] Swipe right on a message to quote-reply (tick at threshold)
 203. [x] Double-tap an image to zoom
-204. [ ] Long-press the model pill to change the model in place
+204. [x] Long-press the model pill to change the model in place
 205. [ ] Drag down on any sheet to dismiss with velocity
 206. [ ] Pinch on code to change its font size (session-only)
 
@@ -259,8 +259,8 @@ Status: [x] done in this build · [ ] not yet · [s] needs server work (contract
 ## 19. Copy (Arabic first, plain, warm, no clichés)
 215. [x] Temporary chat explained in one line: not saved, not remembered, gone on leave
 216. [x] No "AI", "magic", or "revolutionary" words in UI copy
-217. [ ] Buttons are verbs: «أنشئ», «جرّب مرة ثانية», «اشحن»
-218. [ ] Errors never blame the user
+217. [x] Buttons are verbs: «أنشئ», «جرّب مرة ثانية», «اشحن»
+218. [x] Errors never blame the user
 219. [x] Points always written with the number first
 220. [x] Empty states end with what to do, not with what's missing
 221. [x] The same term everywhere: «نقاط» (never «رصيد» and «نقاط» mixed in one screen)
@@ -268,8 +268,8 @@ Status: [x] done in this build · [ ] not yet · [s] needs server work (contract
 
 ## 20. Onboarding
 223. [x] First launch: three real things to try, each one tap, not a carousel
-224. [ ] Ask for notifications only when a long task starts
-225. [ ] Ask for the mic only when the user taps Live call or dictation
+224. [x] Ask for notifications only when a long task starts
+225. [x] Ask for the mic only when the user taps Live call or dictation
 226. [x] Starter pills adapt to the chosen chat type
 227. [x] Coach mark once for the temporary chat toggle ("Off the record")
 228. [x] The welcome points gift is shown once with the drawn-check
@@ -358,7 +358,7 @@ Status: [x] done in this build · [ ] not yet · [s] needs server work (contract
 293. [x] The cursor caret uses the section accent inside studios
 294. [x] The points pill in the composer turns ink for 600 ms after a charge
 295. [x] Ripple colour is Ink at 8%, never the M3 purple
-296. [ ] Snackbars sit above the composer, never over it
+296. [x] Snackbars sit above the composer, never over it
 297. [x] Sheets have a 36x4dp grabber in Line, centred
 298. [x] Dividers are 0.5dp at 60% Line everywhere they remain
 299. [x] The model pill caps at 18 chars with a fade, not "…"
@@ -369,7 +369,7 @@ Status: [x] done in this build · [ ] not yet · [s] needs server work (contract
 304. [x] Version row shows "Up to date" after a Play in-app update check
 305. [x] Night-time dark auto switch follows the system without a flash on cold start
 306. [x] The splash uses the Paper tone so there's no white flash in dark mode
-307. [ ] Error toasts are replaced by inline messages where a place exists
+307. [x] Error toasts are replaced by inline messages where a place exists
 308. [x] The app remembers the last chat type for the next new chat
 309. [x] A new chat from the drawer keeps the composer focused with the keyboard up
 310. [x] Language switch applies without an app restart

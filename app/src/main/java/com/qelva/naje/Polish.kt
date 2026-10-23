@@ -148,6 +148,17 @@ object RunsDot { var has by mutableStateOf(false) }
     HorizontalDivider(modifier.then(if (startInset > 0.dp) Modifier.padding(start = startInset) else Modifier),
         color = Line.copy(alpha = .6f), thickness = 0.5.dp)
 
+
+/** DETAILS #194/#195 — Latin digits + FSI/PDI isolation for mixed Arabic/Latin runs. */
+fun keepLatn(s: String): String = buildString(s.length) {
+    for (c in s) append(when (c) {
+        in '\u0660'..'\u0669' -> ('0'.code + (c.code - 0x0660)).toChar()
+        in '\u06F0'..'\u06F9' -> ('0'.code + (c.code - 0x06F0)).toChar()
+        else -> c
+    })
+}
+fun bidiIsolate(s: String): String = if (s.isBlank()) s else "\u2068${keepLatn(s)}\u2069"
+
 /** DETAILS #176 — human first line, no codes. */
 fun humanError(t: Throwable, fallbackAr: String = "صار شي غلط — جرّب مرة ثانية", fallbackEn: String = "Something went wrong — try again"): String {
     val m = (t as? ApiError)?.message ?: t.message.orEmpty()
@@ -186,4 +197,26 @@ class StreamBuf(private val minChars: Int = 24) {
     }
     fun peek(): String = buf.toString()
     fun flush(emit: (String) -> Unit) { if (buf.isNotEmpty()) { emit(buf.toString()); buf.clear() } }
+}
+
+
+/** DETAILS #224/#167 — request POST_NOTIFICATIONS once, only when a long job starts. */
+object NotifAsk {
+    @Volatile private var asked = false
+    fun maybe(ctx: android.content.Context) {
+        if (asked || android.os.Build.VERSION.SDK_INT < 33) return
+        if (androidx.core.content.ContextCompat.checkSelfPermission(ctx, android.Manifest.permission.POST_NOTIFICATIONS) == android.content.pm.PackageManager.PERMISSION_GRANTED) { asked = true; return }
+        asked = true
+        runCatching {
+            val act = ctx as? android.app.Activity ?: return
+            androidx.core.app.ActivityCompat.requestPermissions(act, arrayOf(android.Manifest.permission.POST_NOTIFICATIONS), 224)
+        }
+    }
+}
+
+
+/** DETAILS #128 — seed Ident studio from a Creatively logo result. */
+object IdentSeed {
+    var url by mutableStateOf<String?>(null)
+    var name by mutableStateOf("")
 }

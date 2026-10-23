@@ -127,7 +127,7 @@ private data class ChatItem(val id: String, val title: String, val at: Long, val
                     Icon(Icons.Outlined.Add, null, Modifier.size(18.dp), tint = Paper); Spacer(Modifier.width(6.dp))
                     Text(if (Lang.en) "New chat" else "محادثة جديدة", color = Paper, fontWeight = FontWeight.SemiBold, fontSize = 14.sp) } }
         }
-        SnackbarHost(snack, Modifier.align(Alignment.BottomCenter).padding(16.dp))
+        SnackbarHost(snack, Modifier.align(Alignment.BottomCenter).padding(start = 16.dp, end = 16.dp, bottom = 88.dp)) // DETAILS #296 above composer/nav
         }
     }
 }

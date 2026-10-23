@@ -612,17 +612,35 @@ fun fmtTime(ms: Long): String = keepLatn(SimpleDateFormat(tr(R.string.s_ac20e283
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable fun NotificationsSheet(preview: Boolean, dismiss: () -> Unit) = ModalBottomSheet(dismiss, containerColor = Bar) {
-    var items by remember { mutableStateOf<List<org.json.JSONObject>?>(if (preview) listOf(org.json.JSONObject().put("title", tr(R.string.s_356f55c0)).put("message", tr(R.string.s_e5c7c893))) else null) }
+    val scope = rememberCoroutineScope()
+    var items by remember { mutableStateOf<List<org.json.JSONObject>?>(if (preview) listOf(org.json.JSONObject().put("title", tr(R.string.s_356f55c0)).put("message", tr(R.string.s_e5c7c893)).put("read", false)) else null) }
     var err by remember { mutableStateOf<String?>(null) }
+    fun markRead(n: org.json.JSONObject) {
+        if (n.optBoolean("read")) return
+        n.put("read", true)
+        val id = n.optString("_id").ifBlank { n.optString("id") }
+        if (!preview && id.isNotBlank()) scope.launch { runCatching { Backend.fsPatch("notifications", id, org.json.JSONObject().put("read", true)) } }
+        items = items?.toList()
+    }
+    fun markAll() {
+        items?.forEach { markRead(it) }
+        items = items?.toList()
+    }
+    // DETAILS #168 — mark items read on open
     LaunchedEffect(Unit) { if (!preview) runCatching { Backend.fsQuery("notifications", mapOf("ownerId" to (Backend.uid ?: ""))) }
-        .onSuccess { items = it.sortedByDescending { n -> n.optLong("time", n.optLong("createdAt")) } }.onFailure { err = it.message } }
+        .onSuccess { list -> items = list.sortedByDescending { n -> n.optLong("time", n.optLong("createdAt")) }; list.take(20).forEach { markRead(it) } }
+        .onFailure { err = it.message } }
     Column(Modifier.padding(horizontal = 24.dp).padding(bottom = 32.dp).heightIn(min = 200.dp)) {
-        Text(tr(R.string.s_27fa7a60), style = MaterialTheme.typography.titleMedium, color = Ink)
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            Text(tr(R.string.s_27fa7a60), style = MaterialTheme.typography.titleMedium, color = Ink, modifier = Modifier.weight(1f))
+            if (items?.any { !it.optBoolean("read") } == true) TextButton(onClick = { markAll() }) { Text(if (Lang.en) "Mark all" else "تعليم الكل") }
+        }
         when { err != null -> Text(tr(R.string.s_7bd1de9d), color = Muted, modifier = Modifier.padding(top = 16.dp))
             items == null -> CircularProgressIndicator(Modifier.padding(top = 24.dp).size(24.dp), strokeWidth = 2.dp)
             items!!.isEmpty() -> Text(tr(R.string.s_a6b8e967), color = Muted, modifier = Modifier.padding(top = 16.dp))
-            else -> items!!.take(30).forEach { n -> Column(Modifier.fillMaxWidth().padding(vertical = 12.dp)) {
-                Text(n.optString("title"), color = Ink, style = MaterialTheme.typography.bodyLarge); Text(n.optString("message"), color = Muted, fontSize = 13.sp) }
+            else -> items!!.take(30).forEach { n -> Column(Modifier.fillMaxWidth().padding(vertical = 12.dp).clickable { markRead(n) }) {
+                Text(n.optString("title"), color = if (n.optBoolean("read")) Muted else Ink, style = MaterialTheme.typography.bodyLarge, fontWeight = if (n.optBoolean("read")) null else FontWeight.SemiBold)
+                Text(n.optString("message"), color = Muted, fontSize = 13.sp) }
                 NajeDivider() } }
     }
 }

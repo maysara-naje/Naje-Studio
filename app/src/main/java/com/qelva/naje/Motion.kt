@@ -5,6 +5,7 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
@@ -139,7 +140,7 @@ object MotionClock { var foreground by mutableStateOf(true) }
 @Composable fun InkAccent(modifier: Modifier = Modifier.size(56.dp, 10.dp), color: Color = MaterialTheme.colorScheme.onSurface) {
     val still = LocalStill.current; val d = remember { Animatable(if (still) 1f else 0f) }
     LaunchedEffect(Unit) { d.animateTo(1f, tween(900, 150, FastOutSlowInEasing)) }
-    Canvas(modifier) { val n = 30; val last = (n * d.value).toInt()
+    Canvas(modifier.clearAndSetSemantics { }) { val n = 30; val last = (n * d.value).toInt()
         for (i in 1..last) { val s0 = (i - 1f) / n; val s1 = i.toFloat() / n
             fun p(s: Float) = Offset(size.width * s, size.height * (.55f - .35f * sin(s * PI.toFloat() * 1.6f)))
             val taper = min(1f, min(i / 6f, (n - i) / 6f)).coerceAtLeast(.3f)

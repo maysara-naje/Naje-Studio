@@ -1,5 +1,7 @@
 package com.qelva.naje
 
+import androidx.compose.ui.semantics.clearAndSetSemantics
+
 import androidx.compose.animation.core.*
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
@@ -95,7 +97,7 @@ fun DrawScope.checkFrame(p: Float, color: Color, weight: Float = 2f) {
     val reduce = reducedMotion()
     val a = remember { Animatable(if (on && reduce) 1f else 0f) }
     LaunchedEffect(on, reduce) { val t = if (on) 1f else 0f; if (reduce) a.snapTo(t) else a.animateTo(t, tween(if (on) 260 else 120, easing = FastOutSlowInEasing)) }
-    Canvas(modifier.size(size)) { checkFrame(a.value, color) }
+    Canvas(modifier.size(size).clearAndSetSemantics { }) { checkFrame(a.value, color) }
 }
 
 /** Copy action whose icon is redrawn as a check for a moment after copying. */
@@ -122,7 +124,7 @@ object Filled { val Folder get() = Icons.Filled.FFolder; val GridView get() = Ic
 @Composable fun DrawnStar(on: Boolean, color: Color = LocalContentColor.current, size: Dp = 18.dp, modifier: Modifier = Modifier) {
     val still = LocalStill.current
     val p by animateFloatAsState(if (on) 1f else 0f, if (still) snap() else tween(420, easing = FastOutSlowInEasing), label = "star")
-    Canvas(modifier.size(size)) {
+    Canvas(modifier.size(size).clearAndSetSemantics { }) { // DETAILS #189
         val cx = this.size.width / 2; val cy = this.size.height / 2; val r = this.size.minDimension * .42f
         val path = Path()
         for (i in 0..4) {

@@ -75,7 +75,13 @@ private fun p(ctx: Context, k: String) = WebData.t(ctx, "shell.profile.$k")
                     busy = false } } }
 
         NajeDivider(Modifier.padding(vertical = 10.dp))
-        listOf(Triple("pref_notify_realtime", tr(R.string.pf_push), Icons.Outlined.NotificationsActive), Triple("pref_email_digest", tr(R.string.pf_digest), Icons.Outlined.MarkEmailUnread),
+        listOf(
+            // DETAILS #153 — notification preferences per type
+            Triple("pref_notify_realtime", tr(R.string.pf_push), Icons.Outlined.NotificationsActive),
+            Triple("pref_notify_runs", if (Lang.en) "Runs finished" else "تشغيلات جاهزة", Icons.Outlined.CheckCircle),
+            Triple("pref_notify_balance", if (Lang.en) "Low balance" else "رصيد منخفض", Icons.Outlined.AccountBalanceWallet),
+            Triple("pref_notify_offers", if (Lang.en) "Offers" else "عروض", Icons.Outlined.LocalOffer),
+            Triple("pref_email_digest", tr(R.string.pf_digest), Icons.Outlined.MarkEmailUnread),
             Triple("pref_auto_backup", tr(R.string.pf_backup), Icons.Outlined.CloudSync)).forEach { (k, l, ic) -> var on by remember { mutableStateOf(prefs.getBoolean(k, k != "pref_email_digest")) }
             Row(Modifier.fillMaxWidth().heightIn(min = 52.dp), verticalAlignment = Alignment.CenterVertically) {
                 Icon(ic, null, tint = Muted, modifier = Modifier.size(22.dp)); Text(l, color = Ink, modifier = Modifier.padding(start = 16.dp).weight(1f))

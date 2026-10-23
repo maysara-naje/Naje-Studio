@@ -179,7 +179,7 @@ Status: [x] done in this build · [ ] not yet · [s] needs server work (contract
 150. [x] Haptics: an in-app toggle
 151. [x] Text size preview line ("This is how replies will look")
 152. [x] Sign out asks once, and names the account
-153. [ ] Notification preferences per type (runs done, low balance, offers)
+153. [x] Notification preferences per type (runs done, low balance, offers)
 
 ## 12. Store and billing
 154. [x] Package cards: Tile, ink edge on Pro
@@ -196,10 +196,10 @@ Status: [x] done in this build · [ ] not yet · [s] needs server work (contract
 ## 13. Notifications
 164. [ ] A run finished: "Your ad is ready" deep-links to the chat
 165. [x] Low balance at under 10 points, at most once a day
-166. [ ] Notification channel names in Arabic and English
+166. [x] Notification channel names in Arabic and English
 167. [x] Notification permission asked after the first long run, not on launch
-168. [ ] The in-app inbox marks items read on open, with a "mark all" action
-169. [ ] Quiet hours respected (no sounds between 23:00 and 08:00 local)
+168. [x] The in-app inbox marks items read on open, with a "mark all" action
+169. [x] Quiet hours respected (no sounds between 23:00 and 08:00 local)
 
 ## 14. Empty, loading, error, and offline states
 170. [x] Files empty: a drawn folder line art plus "Things you make appear here"
@@ -223,7 +223,7 @@ Status: [x] done in this build · [ ] not yet · [s] needs server work (contract
 186. [x] Live region on the thinking status so TalkBack hears progress changes
 187. [x] Font scale 200%: the composer chips wrap, nothing clips
 188. [ ] Focus order in Creatively forms follows the visual order in RTL
-189. [ ] Decorative glyphs marked as null contentDescription (done for most)
+189. [x] Decorative glyphs marked as null contentDescription (done for most)
 190. [x] Colour is never the only signal (selected = edge plus check)
 191. [ ] Captions on by default for Live call when system captions are on
 192. [x] Reduce-motion also stops breathing and pulsing (done) and the login wave
@@ -243,7 +243,7 @@ Status: [x] done in this build · [ ] not yet · [s] needs server work (contract
 202. [x] Swipe right on a message to quote-reply (tick at threshold)
 203. [x] Double-tap an image to zoom
 204. [x] Long-press the model pill to change the model in place
-205. [ ] Drag down on any sheet to dismiss with velocity
+205. [x] Drag down on any sheet to dismiss with velocity
 206. [ ] Pinch on code to change its font size (session-only)
 
 ## 18. Performance

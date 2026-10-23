@@ -301,7 +301,10 @@ fun WebChatScreen(preview: Boolean, type: String, draft: String = "", sample: Li
                         upd { it.copy(text = done.optString("message").ifBlank { tr(R.string.s_9d6429f7) }, media = (listOfNotNull(done.optString("permanentMediaUrl").takeIf { u -> u.startsWith("http") }) + findMedia(done)).distinct()) } }
                     else upd { it.copy(text = j.optString("message").ifBlank { j.optString("chatReply").ifBlank { outputText(j).ifBlank { tr(R.string.s_dbe22575) } } }, media = findMedia(j)) }
                 }
-            }.onFailure { e -> if (e is Done) Unit else if (e is kotlinx.coroutines.CancellationException) { if (e is StallCancel && input.isBlank()) input = raw; if (cur.text.isBlank() && cur.media.isEmpty()) upd { it.copy(text = if (e is StallCancel) tr(R.string.ct_stalled) else tr(R.string.ct_stopped), kind = if (e is StallCancel) "error" else "note") } } else if ((e as? ApiError)?.code == 402 || e.message?.contains("feature_locked") == true) { msgs.remove(cur); pendingPaywall = true } else if ((e as? ApiError)?.code == 429) { Haptic.reject(view); upd { it.copy(text = if (Lang.en) "Too many at once, try in a minute." else "طلبات كثيرة دفعة وحدة، جرّب بعد دقيقة.", kind = "error") } } else { Haptic.reject(view); upd { it.copy(text = humanError(e, tr(R.string.s_ab6d4a0b), tr(R.string.s_ab6d4a0b)), kind = "error") } } }
+            }.onFailure { e -> if (e is Done) Unit else if (e is kotlinx.coroutines.CancellationException) { if (e is StallCancel && input.isBlank()) input = raw; if (cur.text.isBlank() && cur.media.isEmpty()) upd { it.copy(text = if (e is StallCancel) tr(R.string.ct_stalled) else tr(R.string.ct_stopped), kind = if (e is StallCancel) "error" else "note") } } else if ((e as? ApiError)?.code == 402 || e.message?.contains("feature_locked") == true) { msgs.remove(cur); pendingPaywall = true } else if ((e as? ApiError)?.code == 429) { Haptic.reject(view); upd { it.copy(text = when {
+                            (e as ApiError).errorCode == "in_flight" -> if (Lang.en) "Still finishing the last request — tap retry." else "لسا بنخلّص الطلب السابق — اضغط إعادة المحاولة."
+                            else -> if (Lang.en) "Too many at once, try in a minute." else "طلبات كثيرة دفعة وحدة، جرّب بعد دقيقة."
+                        }, kind = "error") } } else { Haptic.reject(view); upd { it.copy(text = humanError(e, tr(R.string.s_ab6d4a0b), tr(R.string.s_ab6d4a0b)), kind = "error") } } }
             activity = null; busy = false
             if (et == "ui" && cur.kind != "error" && cur.text.isNotBlank()) id?.let { rid -> runCatching { val n = Backend.fsQuery("edit_history", mapOf("docId" to rid, "ownerId" to (Backend.uid ?: ""))).size + 1
                 Backend.fsCreate("edit_history", JSONObject().put("docId", rid).put("ownerId", Backend.uid).put("version", n).put("changeSummary", t.take(100)).put("content", cur.text).put("timestamp", System.currentTimeMillis())) } }
@@ -558,66 +561,49 @@ fun WebComposer(input: String, onInput: (String) -> Unit, busy: Boolean, onStop:
                 focusedIndicatorColor = androidx.compose.ui.graphics.Color.Transparent,
                 unfocusedIndicatorColor = androidx.compose.ui.graphics.Color.Transparent,
                 cursorColor = caretAccent, focusedTextColor = Ink, unfocusedTextColor = Ink)
-            // Composer chrome is LTR so + stays left and send/تكلم stays right (Grok-like),
-            // even when the app shell is Arabic RTL. Field text still follows Content direction.
-            CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
-            if (textBox) {
-                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    AttachPlus()
-                    TextField(input, onInput, Modifier.weight(1f).heightIn(min = 36.dp).focusRequester(focusReq),
-                        placeholder = { Text(ph, color = Muted, fontSize = 15.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, softWrap = false) },
-                        maxLines = 5, singleLine = false,
-                        textStyle = MaterialTheme.typography.bodyLarge.copy(fontSize = 15.sp, textDirection = androidx.compose.ui.text.style.TextDirection.Content),
-                        colors = fieldColors)
-                    MicBtn()
-                    TextModelChip()
-                    SendOrStop()
+            // Arabic WhatsApp-style chrome: force Rtl so visual is ↑/تكلم … field … +
+            // (send on the left, + on the right). Same single row for text AND image/video.
+            CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
+            @Composable fun MediaChips() {
+                if (type == "ui" && uiMode != null && onUiMode != null) {
+                    Row(Modifier.clip(RoundedCornerShape(18.dp)).background(Field).padding(2.dp), verticalAlignment = Alignment.CenterVertically) {
+                        listOf("plan" to tr(R.string.s_660cb876), "build" to tr(R.string.s_871d4b43)).forEach { (id, label) ->
+                            val on = uiMode == id
+                            Text(label, Modifier.clip(RoundedCornerShape(16.dp)).background(if (on) Ink else androidx.compose.ui.graphics.Color.Transparent)
+                                .clickable { onUiMode(id) }.padding(horizontal = 10.dp, vertical = 6.dp),
+                                color = if (on) Paper else Muted, fontSize = 12.sp, fontWeight = if (on) androidx.compose.ui.text.font.FontWeight.SemiBold else androidx.compose.ui.text.font.FontWeight.Normal, maxLines = 1)
+                        }
+                    }
                 }
-                if (input.length > 6400) Text("${input.length}/8000", Modifier.padding(start = 8.dp), color = Muted, fontSize = 11.sp)
-            } else {
-            TextField(input, onInput, Modifier.fillMaxWidth().heightIn(min = 36.dp).focusRequester(focusReq),
-                placeholder = { Text(ph, color = Muted, fontSize = 15.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, softWrap = false) },
-                maxLines = 5, singleLine = false,
-                textStyle = MaterialTheme.typography.bodyLarge.copy(fontSize = 15.sp, textDirection = androidx.compose.ui.text.style.TextDirection.Content),
-                colors = fieldColors)
-            if (input.length > 6400) Text("${input.length}/8000", Modifier.padding(start = 8.dp), color = Muted, fontSize = 11.sp)
-            // One LTR toolbar: + · mic · chips · ↑  (no weight+scroll combo that hid +)
-            Row(Modifier.fillMaxWidth().padding(top = 2.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                val toolbarKinds = listOf("quality", "model", "aspect")
+                val toolbarChips = chips.filter { it.first in toolbarKinds }.sortedBy { toolbarKinds.indexOf(it.first) }
+                if (toolbarChips.isEmpty()) {
+                    if (style != null) ComposerChip(style.take(16), active = false, onClick = onStyle)
+                } else {
+                    toolbarChips.forEach { (kind, raw) ->
+                        val label = raw.removeSuffix(" ⚡").trim().let { bidiIsolate(it) }.let { if (kind == "model") it.removePrefix("Naje ").take(16) else it.take(10) }
+                        val leading: androidx.compose.ui.graphics.vector.ImageVector? = when (kind) {
+                            "quality" -> Icons.Outlined.AutoAwesome
+                            "aspect" -> Icons.Outlined.AspectRatio
+                            else -> null
+                        }
+                        ComposerChip(label, active = activeChip == kind, leading = leading, trailing = kind == "model" || kind == "quality",
+                            onClick = { onChip(kind) }, onLongClick = if (kind == "model") onModel else null)
+                    }
+                }
+            }
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 AttachPlus()
-                Row(Modifier.weight(1f).horizontalScroll(rememberScrollState()), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    MicBtn()
-                    if (type == "ui" && uiMode != null && onUiMode != null) {
-                        Row(Modifier.clip(RoundedCornerShape(18.dp)).background(Field).padding(2.dp), verticalAlignment = Alignment.CenterVertically) {
-                            listOf("plan" to tr(R.string.s_660cb876), "build" to tr(R.string.s_871d4b43)).forEach { (id, label) ->
-                                val on = uiMode == id
-                                Text(label, Modifier.clip(RoundedCornerShape(16.dp)).background(if (on) Ink else androidx.compose.ui.graphics.Color.Transparent)
-                                    .clickable { onUiMode(id) }.padding(horizontal = 10.dp, vertical = 6.dp),
-                                    color = if (on) Paper else Muted, fontSize = 12.sp, fontWeight = if (on) androidx.compose.ui.text.font.FontWeight.SemiBold else androidx.compose.ui.text.font.FontWeight.Normal, maxLines = 1)
-                            }
-                        }
-                    }
-                    run {
-                        val toolbarKinds = listOf("quality", "model", "aspect")
-                        val toolbarChips = chips.filter { it.first in toolbarKinds }.sortedBy { toolbarKinds.indexOf(it.first) }
-                        if (toolbarChips.isEmpty()) {
-                            if (style != null) ComposerChip(style.take(16), active = false, onClick = onStyle)
-                        } else {
-                            toolbarChips.forEach { (kind, raw) ->
-                                val label = raw.removeSuffix(" ⚡").trim().let { bidiIsolate(it) }.let { if (kind == "model") it.removePrefix("Naje ").take(16) else it.take(10) }
-                                val leading: androidx.compose.ui.graphics.vector.ImageVector? = when (kind) {
-                                    "quality" -> Icons.Outlined.AutoAwesome
-                                    "aspect" -> Icons.Outlined.AspectRatio
-                                    else -> null
-                                }
-                                ComposerChip(label, active = activeChip == kind, leading = leading, trailing = kind == "model" || kind == "quality",
-                                    onClick = { onChip(kind) }, onLongClick = if (kind == "model") onModel else null)
-                            }
-                        }
-                    }
-                }
+                TextField(input, onInput, Modifier.weight(1f).heightIn(min = 36.dp).focusRequester(focusReq),
+                    placeholder = { Text(ph, color = Muted, fontSize = 15.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, softWrap = false) },
+                    maxLines = 5, singleLine = false,
+                    textStyle = MaterialTheme.typography.bodyLarge.copy(fontSize = 15.sp, textDirection = androidx.compose.ui.text.style.TextDirection.Content),
+                    colors = fieldColors)
+                MicBtn()
+                if (textBox) TextModelChip() else MediaChips()
                 SendOrStop()
             }
-            }
+            if (input.length > 6400) Text("${input.length}/8000", Modifier.padding(start = 8.dp), color = Muted, fontSize = 11.sp)
             }
         }
     }

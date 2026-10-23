@@ -110,6 +110,13 @@ class LiveSession(private val ctx: Context, private val scope: CoroutineScope) {
                 })
             }.onFailure { error = L("ما قدرنا نبدأ المكالمة.", "Couldn't start the call."); stop() }
         }
+        jobs += scope.launch {
+            delay(12_000)
+            if (status == "connecting") {
+                error = L("المكالمة ما اتصلت — السيرفر ما رد. سكّر وجرّب كمان مرة.", "Call didn't connect — server never answered. Close and try again.")
+                stop()
+            }
+        }
     }
 
     private fun onEvent(j: JSONObject) { when (j.optString("type")) {

@@ -20,7 +20,7 @@ import org.json.JSONArray
 import org.json.JSONObject
 import java.util.concurrent.TimeUnit
 
-class ApiError(msg: String, val code: Int = 0) : Exception(brand(msg))
+class ApiError(msg: String, val code: Int = 0, val errorCode: String? = null, val retryAfterSec: Int = 0) : Exception(brand(msg))
 
 /** DEBUG-only: exact URL + status for connection diagnosis (never invent tokens). */
 private fun apiLog(msg: String) { if (BuildConfig.DEBUG) android.util.Log.w("NajeApi", msg) }
@@ -268,25 +268,58 @@ object Backend {
     /** SSE reader (format of readNajeSse on web): "data: {json}" blocks, "[DONE]" ends. */
     suspend fun sse(path: String, body: JSONObject, onEvent: suspend (JSONObject) -> Unit) = withContext(Dispatchers.IO) {
         var force = false
+        var inflightTries = 0
         while (true) {
             val b = Request.Builder().url(BuildConfig.API_BASE + path).header("Accept", "text/event-stream")
             val tok = token(force = force)
             if (auth?.currentUser != null && tok.isNullOrBlank()) throw ApiError(tr(R.string.s_b0f5ce91), 401)
             tok?.let { b.header("Authorization", "Bearer $it") }
             b.post(body.toString().toRequestBody("application/json".toMediaType()))
-            val retry = exec(b.build(), SSE_CAP_S) { r ->
-                if (!r.isSuccessful) {
-                    if (r.code == 401 && !force && auth?.currentUser != null) { r.close(); return@exec true }
-                    val t = r.body?.string().orEmpty(); apiLog("SSE HTTP ${r.code} ${BuildConfig.API_BASE}$path body=${t.take(180)}"); throw ApiError(runCatching { JSONObject(t).optString("error") }.getOrNull()?.ifBlank { null } ?: if (r.code == 402) tr(R.string.s_65c0c18e) else if (r.code in listOf(401, 403)) tr(R.string.s_b0f5ce91) else tr(R.string.s_a6cc0bd9, r.code), r.code)
+            val retry = try {
+                exec(b.build(), SSE_CAP_S) { r ->
+                    if (!r.isSuccessful) {
+                        if (r.code == 401 && !force && auth?.currentUser != null) { r.close(); return@exec true }
+                        val t = r.body?.string().orEmpty(); apiLog("SSE HTTP ${r.code} ${BuildConfig.API_BASE}$path body=${t.take(180)}")
+                        val parsed = runCatching { JSONObject(t) }.getOrNull()
+                        val errObj = parsed?.opt("error")
+                        val errCode = when (errObj) {
+                            is JSONObject -> errObj.optString("code").ifBlank { null }
+                            is String -> if (errObj == "in_flight") "in_flight" else null
+                            else -> parsed?.optString("code")?.ifBlank { null }
+                        }
+                        val errMsg = when (errObj) {
+                            is JSONObject -> errObj.optString("message").ifBlank { errObj.optString("code") }
+                            is String -> errObj
+                            else -> parsed?.optString("error").orEmpty()
+                        }.ifBlank { null }
+                        val retryAfter = when (errObj) {
+                            is JSONObject -> errObj.optInt("retryAfterSec", parsed?.optInt("retryAfterSec", 2) ?: 2)
+                            else -> parsed?.optInt("retryAfterSec", 2) ?: 2
+                        }.coerceIn(1, 30)
+                        if (r.code == 429 && errCode == "in_flight") {
+                            throw ApiError(
+                                if (Lang.en) "Still finishing the last request…" else "لسا بنخلّص الطلب السابق…",
+                                429, "in_flight", retryAfter
+                            )
+                        }
+                        throw ApiError(errMsg ?: if (r.code == 402) tr(R.string.s_65c0c18e) else if (r.code in listOf(401, 403)) tr(R.string.s_b0f5ce91) else if (r.code == 429) tr(R.string.s_6fe6139f) else tr(R.string.s_a6cc0bd9, r.code), r.code, errCode, retryAfter)
+                    }
+                    val src = r.body!!.source()
+                    while (!src.exhausted()) { val line = src.readUtf8Line() ?: break
+                        val raw = brand(when { line.startsWith("data: ") -> line.substring(6); line.startsWith("{") -> line; else -> continue })
+                        if (raw == "[DONE]") break
+                        val ev = runCatching { JSONObject(raw) }.getOrNull() ?: continue
+                        if (ev.optString("error").isNotBlank() && ev.optString("type") != "progress") throw ApiError(ev.optString("error"))
+                        withContext(Dispatchers.Main) { onEvent(ev) } }
+                    false
                 }
-                val src = r.body!!.source()
-                while (!src.exhausted()) { val line = src.readUtf8Line() ?: break
-                    val raw = brand(when { line.startsWith("data: ") -> line.substring(6); line.startsWith("{") -> line; else -> continue })
-                    if (raw == "[DONE]") break
-                    val ev = runCatching { JSONObject(raw) }.getOrNull() ?: continue
-                    if (ev.optString("error").isNotBlank() && ev.optString("type") != "progress") throw ApiError(ev.optString("error"))
-                    withContext(Dispatchers.Main) { onEvent(ev) } }
-                false
+            } catch (e: ApiError) {
+                if (e.code == 429 && e.errorCode == "in_flight" && inflightTries < 4) {
+                    inflightTries++
+                    kotlinx.coroutines.delay(e.retryAfterSec.coerceAtLeast(1) * 1000L)
+                    continue
+                }
+                throw e
             }
             if (!retry) return@withContext
             force = true

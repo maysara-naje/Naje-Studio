@@ -592,16 +592,23 @@ fun WebComposer(input: String, onInput: (String) -> Unit, busy: Boolean, onStop:
                     }
                 }
             }
-            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                AttachPlus()
+            run {
+                CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                // Physical order (owner): send left … field (Rtl text) … mic, + right.
+                SendOrStop()
+                if (textBox) TextModelChip() else MediaChips()
+                CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
                 TextField(input, onInput, Modifier.weight(1f).heightIn(min = 36.dp).focusRequester(focusReq),
                     placeholder = { Text(ph, color = Muted, fontSize = 15.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, softWrap = false) },
                     maxLines = 5, singleLine = false,
                     textStyle = MaterialTheme.typography.bodyLarge.copy(fontSize = 15.sp, textDirection = androidx.compose.ui.text.style.TextDirection.Content),
                     colors = fieldColors)
+                }
                 MicBtn()
-                if (textBox) TextModelChip() else MediaChips()
-                SendOrStop()
+                AttachPlus()
+                }
+                }
             }
             if (input.length > 6400) Text("${input.length}/8000", Modifier.padding(start = 8.dp), color = Muted, fontSize = 11.sp)
             }

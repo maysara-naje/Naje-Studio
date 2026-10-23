@@ -183,7 +183,7 @@ fun App(preview: Boolean, a: StartArgs, theme: String, setTheme: (String) -> Uni
         mutableStateOf(resolveStudio(id))
     }
     var openChat by remember { mutableStateOf<Pair<String, String>?>(null) }
-    var chatType by remember { mutableStateOf(a.chatType ?: Prefs.lastChatType(ctxApp)) }
+    var chatType by remember { mutableStateOf(a.chatType ?: "text") } // cold start: always new text chat
     var chatKey by remember { mutableIntStateOf(0) }
     val drawer = rememberDrawerState(if (a.screen == "history" || a.screen == "chatactions") DrawerValue.Open else DrawerValue.Closed); val scope = rememberCoroutineScope()
     BackHandler(studio != null) { studio = null }

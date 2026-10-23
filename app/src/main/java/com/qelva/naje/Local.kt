@@ -71,5 +71,9 @@ object Prefs {
     fun markRunSeen(c: Context, id: String) {
         val s = seenCompletedRuns(c).toMutableSet(); s.add(id); p(c).edit().putStringSet("seen_runs", s).apply()
     }
+    /** Naje Build inner tab: "agent" (Build) or "dev" (Code). One door in the hub. */
+    fun buildMode(c: Context) = p(c).getString("build_mode", "agent") ?: "agent"
+    fun setBuildMode(c: Context, id: String) = p(c).edit().putString("build_mode", id).apply()
 }
+
 

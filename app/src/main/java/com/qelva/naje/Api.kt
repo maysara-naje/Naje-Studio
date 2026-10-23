@@ -86,7 +86,14 @@ object Backend {
         exec(b.build(), CALL_CAP_S) { r ->
             val t = brand(r.body?.string().orEmpty())
             if (!r.isSuccessful) {
-                val m = runCatching { JSONObject(t).optString("error") }.getOrNull()?.takeIf { it.isNotBlank() }
+                val m = runCatching {
+                    val e = JSONObject(t).opt("error")
+                    when (e) {
+                        is String -> e.takeIf { it.isNotBlank() }
+                        is JSONObject -> e.optString("message").ifBlank { e.optString("code") }.takeIf { it.isNotBlank() }
+                        else -> null
+                    }
+                }.getOrNull()
                 throw ApiError(m ?: when (r.code) { 401, 403 -> tr(R.string.s_b0f5ce91); 402 -> tr(R.string.s_65c0c18e); 429 -> tr(R.string.s_6fe6139f)
                     in 500..599 -> tr(R.string.s_c40ee655); else -> tr(R.string.s_a6cc0bd9, r.code) }, r.code)
             }
@@ -100,6 +107,31 @@ object Backend {
         return http.newBuilder().readTimeout(0, TimeUnit.SECONDS).pingInterval(20, TimeUnit.SECONDS).build().newWebSocket(b.build(), l) }
     /** Server feature flags (GET /api/capabilities → {live, learn, build, askForms}); null when the route does not exist yet. */
     suspend fun capabilities(): JSONObject? = runCatching { JSONObject(get("/api/capabilities")) }.getOrNull()
+
+    /** NAJE API v1 (metered). Firebase ID token is accepted as a session bearer. */
+    suspend fun v1Get(path: String) = JSONObject(get("/v1$path").ifBlank { "{}" })
+    suspend fun v1(path: String, body: JSONObject = JSONObject()) = call("/v1$path", body)
+
+    suspend fun learnNotebooks(): List<JSONObject> {
+        val j = v1Get("/learn/notebooks")
+        val a = j.optJSONArray("notebooks") ?: j.optJSONArray("items") ?: j.optJSONArray("data")
+        return if (a != null) (0 until a.length()).map { a.getJSONObject(it) } else emptyList()
+    }
+    suspend fun learnCreate(title: String) = v1("/learn/notebooks", JSONObject().put("title", title))
+    suspend fun learnAddSource(nid: String, body: JSONObject) = v1("/learn/notebooks/$nid/sources", body)
+    suspend fun learnAsk(nid: String, question: String, sourcesOnly: Boolean = true) =
+        v1("/learn/notebooks/$nid/ask", JSONObject().put("question", question).put("sources_only", sourcesOnly).put("depth", if (sourcesOnly) "sources" else "general"))
+    suspend fun learnFlashcards(nid: String, count: Int = 8) =
+        v1("/learn/notebooks/$nid/flashcards", JSONObject().put("count", count).put("lang", if (Lang.en) "en" else "ar"))
+    suspend fun learnQuiz(nid: String, count: Int = 5) =
+        v1("/learn/notebooks/$nid/quiz", JSONObject().put("count", count).put("difficulty", "medium"))
+    suspend fun learnBriefing(nid: String) = v1("/learn/notebooks/$nid/briefing", JSONObject())
+
+    /** CV ask-form: server returns fields to fill; apply merges answers into CV JSON. */
+    suspend fun cvAskForm(cv: JSONObject, targetRole: String = "") =
+        v1("/cv/ask-form", JSONObject().put("cv", cv).put("target_role", targetRole))
+    suspend fun cvAskFormApply(cv: JSONObject, answers: JSONObject) =
+        v1("/cv/ask-form/apply", JSONObject().put("cv", cv).put("answers", answers))
     /** POST that returns a file (web developer/export → zip). */
     suspend fun downloadTo(path: String, body: JSONObject, out: java.io.File): java.io.File = withContext(Dispatchers.IO) {
         val b = Request.Builder().url(BuildConfig.API_BASE + path); token()?.let { b.header("Authorization", "Bearer $it") }

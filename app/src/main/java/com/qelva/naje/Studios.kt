@@ -56,12 +56,17 @@ val STUDIOS get() = listOf(
             "موقع معرض أعمال لمصمم",
             "حاسبة بقشيش وتقسيم فاتورة"
         ), group = tr(R.string.s_5c7d4545)),
-    Studio("dev", tr(R.string.s_89e1f3d0), "/naje-developer", tr(R.string.s_6bfbfb93), Icons.Outlined.Code, "chat",
+    Studio("dev", BUILD_NAME, "/naje-build", if (Lang.en) "Code sandbox inside Naje Build." else "ساندبوكس الكود داخل ناجي بيلد.", Icons.Outlined.Code, "chat",
         listOf(tr(R.string.s_b9dae952), tr(R.string.s_f73ee1fe), tr(R.string.s_7651effd)), tr(R.string.s_303b7b1f), "Senior software engineer. Give working code, explain briefly, run it in the sandbox when useful.",
         listOf(tr(R.string.s_313fda90), tr(R.string.s_29079bc7)), group = tr(R.string.s_5c7d4545)),
     Studio("source", tr(R.string.s_add587f2), "/naje-source", tr(R.string.s_e26773fb), Icons.Outlined.MenuBook, "chat",
         listOf(tr(R.string.s_ab79fc14), tr(R.string.s_63ae9a15), tr(R.string.s_5b3a338f)), tr(R.string.s_89754563), "Research assistant. Cite sources, separate facts from assumptions.",
         listOf(tr(R.string.s_483e21a3), tr(R.string.s_d558a91a)), group = tr(R.string.s_5c7d4545)),
+    Studio("learn", if (Lang.en) "Learn with NAJE" else "تعلّم مع ناجي", "/naje-learn",
+        if (Lang.en) "Notebooks grounded in your sources — ask, flashcards, quiz, briefing." else "دفاتر من مصادرك: اسأل، بطاقات، اختبار، إحاطة.",
+        Icons.Outlined.MenuBook, "learn", emptyList(), if (Lang.en) "Ask your notebook…" else "اسأل دفتر ملاحظاتك…",
+        starters = if (Lang.en) listOf("Summarise my sources", "Make flashcards", "Quiz me") else listOf("لخّص مصادري", "اعمل بطاقات", "اختبرني"),
+        group = tr(R.string.s_a4cfb40b)),
     Studio("cv", tr(R.string.s_2553d21d), "/naje-cv", tr(R.string.s_2866c84a), Icons.Outlined.Badge, "chat",
         CV_PERSONAS.map { it.label }, tr(R.string.s_93856b96), "CV writer. Ask only for missing essentials, then produce an ATS-friendly CV and offer PDF export.",
         listOf(tr(R.string.s_1f6d4893), tr(R.string.s_b603fa77)), group = tr(R.string.s_a4cfb40b)),
@@ -131,7 +136,7 @@ fun StudiosHub(open: (Studio) -> Unit) {
                             if (s.id in listOf("agent", "learn")) Text(if (Lang.en) "New" else "جديد", Modifier.padding(start = 8.dp).clip(RoundedCornerShape(8.dp)).background(Field).padding(horizontal = 7.dp, vertical = 2.dp), color = Muted, fontSize = 10.sp)
                         }
                         Text(s.desc, color = Muted, fontSize = 12.5.sp, lineHeight = 18.sp, maxLines = 2)
-                        val pts = when (s.id) { "ad" -> if (Lang.en) "from 12 pts" else "من ١٢ نقطة"; "agent", "dev" -> if (Lang.en) "from 2 pts" else "من ٢ نقطة"; "creative" -> if (Lang.en) "from 3 pts" else "من ٣ نقاط"; "cv" -> if (Lang.en) "from 1 pt" else "من نقطة"; else -> if (Lang.en) "from 1 pt" else "من نقطة" }
+                        val pts = when (s.id) { "ad" -> if (Lang.en) "from 12 pts" else "من ١٢ نقطة"; "agent", "dev", "learn" -> if (Lang.en) "from 2 pts" else "من ٢ نقطة"; "creative" -> if (Lang.en) "from 3 pts" else "من ٣ نقاط"; "cv" -> if (Lang.en) "from 1 pt" else "من نقطة"; else -> if (Lang.en) "from 1 pt" else "من نقطة" }
                         Text(pts, color = Muted, fontSize = 11.sp, modifier = Modifier.padding(top = 2.dp))
                     }
                     val need = STUDIO_MIN_TIER[s.id] ?: 0
@@ -145,9 +150,18 @@ fun StudiosHub(open: (Studio) -> Unit) {
 
 @Composable
 fun StudioScreen(s0: Studio, preview: Boolean, back: () -> Unit) = Column(Modifier.fillMaxSize()) {
-    var s by remember(s0.id) { mutableStateOf(if (preview && s0.id == "agent" && PreviewFlags.sub == "code") STUDIOS.first { it.id == "dev" } else s0) }
+    val ctxBuild = LocalContext.current
+    var s by remember(s0.id) {
+        val start = when {
+            preview && s0.id == "agent" && PreviewFlags.sub == "code" -> STUDIOS.first { it.id == "dev" }
+            s0.id == "agent" && Prefs.buildMode(ctxBuild) == "dev" -> STUDIOS.first { it.id == "dev" }
+            s0.id == "dev" -> STUDIOS.first { it.id == "dev" } // internal Code tab only
+            else -> s0
+        }
+        mutableStateOf(start)
+    }
     val build = s.id == "agent" || s.id == "dev"
-    if (s.id == "agent" && !preview && !Caps.build) {
+    if (build && !preview && !Caps.build) {
         StateMsg(Icons.Outlined.CloudOff, if (Lang.en) "Naje Build is waking up" else "ناجي بيلد بيصحى", if (Lang.en) "The build surface is not live on the server yet. Try again in a minute." else "سطح البناء مش مباشر على السيرفر بعد. جرّب بعد دقيقة.")
         return@Column
     }
@@ -155,7 +169,7 @@ fun StudioScreen(s0: Studio, preview: Boolean, back: () -> Unit) = Column(Modifi
         IconButton(back) { Icon(Icons.AutoMirrored.Outlined.ArrowBack, tr(R.string.s_11e83767)) }
         Icon(s.icon, null, tint = Accent, modifier = Modifier.size(20.dp)); Spacer(Modifier.width(10.dp))
         Text(if (build) BUILD_NAME else s.name, style = MaterialTheme.typography.titleMedium, color = Ink, modifier = Modifier.weight(1f))
-        if (build) BuildSwitch(s.id) { id -> s = STUDIOS.first { it.id == id } }
+        if (build) BuildSwitch(s.id) { id -> Prefs.setBuildMode(ctxBuild, id); s = STUDIOS.first { it.id == id } }
     }
     HorizontalDivider(color = Line.copy(alpha = .6f), thickness = 0.5.dp)
     if (build) BuildChrome(preview, s.id == "dev")
@@ -165,6 +179,14 @@ fun StudioScreen(s0: Studio, preview: Boolean, back: () -> Unit) = Column(Modifi
     if (s.id == "creative") { CreativelyStudio(preview); return@Column }
     if (s.id == "projects") { ProjectsScreen(preview); return@Column }
     if (s.id == "ident") { IdentStudio(preview); return@Column }
+    if (s.id == "learn") {
+        if (!preview && !Caps.learn) {
+            StateMsg(Icons.Outlined.CloudOff, if (Lang.en) "Learn with NAJE is waking up" else "تعلّم مع ناجي بيصحى",
+                if (Lang.en) "The learn surface is not live on the server yet." else "سطح التعلّم مش مباشر على السيرفر بعد.")
+            return@Column
+        }
+        LearnStudio(preview); return@Column
+    }
     if (s.id == "cv") { CvStudio(preview, PreviewFlags.cvTab, PreviewFlags.sub == "hero"); return@Column }
     when (s.kind) {
         "chat" -> if (s.id == "prompt") PromptStudio(preview) else key(s.id) { ChatScreen(preview, sample = if (preview) studioSample(s) else emptyList(), studio = s, sampleAttach = if (preview && s.id == "dev") listOf("naje-web.zip") else if (preview && s.id == "source") listOf(tr(R.string.s_94f40f6e)) else emptyList()) }

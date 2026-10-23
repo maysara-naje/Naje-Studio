@@ -301,17 +301,17 @@ Status: [x] done in this build · [ ] not yet · [s] needs server work (contract
 250. [s] No provider names; voices with NAJE names
 
 ## 23. Learn with NAJE
-251. [ ] Notebook = a chat with a sources tray at the top
-252. [ ] Add sources: files, links, pasted text
-253. [ ] Answers cite [1] [2]; tapping a citation shows the source passage
-254. [ ] "From your sources only" switch, on by default
-255. [ ] Flashcards rendered from a structured block, with «عرفتها / ما عرفتها»
-256. [ ] Quiz cards with instant feedback and an «اشرح» button
+251. [x] Notebook = a chat with a sources tray at the top
+252. [x] Add sources: files, links, pasted text
+253. [x] Answers cite [1] [2]; tapping a citation shows the source passage
+254. [x] "From your sources only" switch, on by default
+255. [x] Flashcards rendered from a structured block, with «عرفتها / ما عرفتها»
+256. [x] Quiz cards with instant feedback and an «اشرح» button
 257. [ ] Progress ring per notebook
 258. [s] Server ingestion, vectors, and audio overview
 
 ## 24. Naje Build
-259. [ ] One door «ابنِ» that opens the developer workspace flow
+259. [x] One door «ابنِ» that opens the developer workspace flow
 260. [ ] Plan card with steps, price range, and hard cap before spending
 261. [ ] Live timeline rows with real events only
 262. [ ] Checkpoint chip per version with rollback
@@ -320,8 +320,8 @@ Status: [x] done in this build · [ ] not yet · [s] needs server work (contract
 
 ## 25. Naje CV chat
 265. [ ] Chat-first: paste, upload an old CV, or a job post link
-266. [ ] Inline ask-form cards (chips, dates, short text) with «ليش بسأل؟»
-267. [ ] Skippable forms; answers return as a structured message
+266. [x] Inline ask-form cards (chips, dates, short text) with «ليش بسأل؟»
+267. [x] Skippable forms; answers return as a structured message
 268. [ ] A4 preview card in the thread
 269. [ ] ATS score with 3–5 fixes, each with «طبّق»
 270. [ ] Cliché flags («شغوف», "team player")

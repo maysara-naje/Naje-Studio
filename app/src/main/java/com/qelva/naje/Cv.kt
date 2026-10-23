@@ -301,10 +301,14 @@ private val SECTIONS = listOf("identity", "contact", "experience", "education", 
 /* ---------------- Coach (CvCoachPanel + CvJobMatch) ---------------- */
 @Composable private fun CvCoach(cv: JSONObject, upd: ((JSONObject) -> Unit) -> Unit, toBuild: () -> Unit) {
     val ctx = LocalContext.current
+    val scope = rememberCoroutineScope()
     val score = remember(cv.toString()) { runCatching { CvJs.obj(ctx, "scoreCv", cv) }.getOrDefault(JSONObject()) }
     val risk = remember(cv.toString()) { runCatching { CvJs.obj(ctx, "atsRisk", cv) }.getOrDefault(JSONObject()) }
     val comp = remember(cv.toString()) { runCatching { CvJs.arr(ctx, "completeness", cv).objs() }.getOrDefault(emptyList()) }
     val two = remember(cv.toString()) { runCatching { CvJs.obj(ctx, "firstTwoLines", cv) }.getOrDefault(JSONObject()) }
+    var form by remember { mutableStateOf<JSONObject?>(null) }
+    var formBusy by remember { mutableStateOf(false) }
+    var formErr by remember { mutableStateOf<String?>(null) }
     LazyColumn(contentPadding = PaddingValues(20.dp)) {
         item { Row(verticalAlignment = Alignment.Bottom) {
             AnimatedPoints(score.optInt("score").toDouble(), TextStyleBig, Ink)
@@ -330,6 +334,45 @@ private val SECTIONS = listOf("identity", "contact", "experience", "education", 
         if (tips.isNotEmpty()) item { Sec("", w(ctx, "cv.coach.improve")) { tips.forEach { t ->
             Column(Modifier.padding(vertical = 8.dp)) { Text(t.optString("title"), color = Ink, fontWeight = FontWeight.Bold); Text(t.optString("body"), color = Muted, fontSize = 13.sp, modifier = Modifier.padding(top = 2.dp)) }
             HorizontalDivider(color = Line) } } }
+        // REQUESTS_AUDIT #85 — AskForm wired to /v1/cv/ask-form + /apply
+        item { Sec("", if (Lang.en) "Fill the gaps" else "كمّل الناقص", if (Lang.en) "Only the fields still missing — applied into your CV." else "بس الحقول الناقصة، بتنضاف على سيرتك.") {
+            formErr?.let { Text(it, color = MaterialTheme.colorScheme.error, fontSize = 13.sp, modifier = Modifier.padding(bottom = 8.dp)) }
+            when {
+                formBusy -> Row(Modifier.padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                    CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp, color = Ink); Spacer(Modifier.width(10.dp))
+                    Text(if (Lang.en) "Checking what's missing…" else "عم نشوف شو ناقص…", color = Muted, fontSize = 13.sp) }
+                form != null -> AskForm(form!!) { answers ->
+                    formBusy = true; formErr = null
+                    scope.launch {
+                        runCatching { Backend.cvAskFormApply(cv, answers) }.onSuccess { j ->
+                            val next = j.optJSONObject("cv") ?: j.optJSONObject("patch") ?: j
+                            upd { cur ->
+                                next.keys().forEach { k -> if (k != "error" && k != "ok") cur.put(k, next.get(k)) }
+                                cur
+                            }
+                            form = null
+                        }.onFailure { formErr = it.message }
+                        formBusy = false
+                    }
+                }
+                else -> Button({
+                    formBusy = true; formErr = null
+                    scope.launch {
+                        runCatching { Backend.cvAskForm(cv, cv.optString("headline").ifBlank { cv.optString("jobPosting").take(80) }) }
+                            .onSuccess { j ->
+                                val f = j.optJSONObject("form") ?: j
+                                if (f.optJSONArray("fields") == null || f.optJSONArray("fields")!!.length() == 0) {
+                                    formErr = if (Lang.en) "Looks complete — nothing to ask." else "يبدو مكتمل — ما في شي نسأل عنه."
+                                    form = null
+                                } else form = f
+                            }.onFailure { formErr = it.message }
+                        formBusy = false
+                    }
+                }, colors = ButtonDefaults.buttonColors(Ink, Paper), shape = RoundedCornerShape(12.dp)) {
+                    Text(if (Lang.en) "Ask me what's missing" else "اسألني شو ناقص")
+                }
+            }
+        } }
         item { Sec("", w(ctx, "cv.jobmatch.title"), w(ctx, "cv.jobmatch.hint")) {
             OutlinedTextField(cv.optString("jobPosting"), { v -> upd { it.put("jobPosting", v) } }, Modifier.fillMaxWidth(), placeholder = { Text(w(ctx, "cv.jobmatch.ph")) }, minLines = 3, shape = RoundedCornerShape(12.dp))
             val cov = remember(cv.toString()) { runCatching { CvJs.obj(ctx, "jobKeywordCoverage", cv) }.getOrDefault(JSONObject()) }

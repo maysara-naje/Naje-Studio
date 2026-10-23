@@ -51,7 +51,7 @@ private fun L(ar: String, en: String) = if (Lang.en) en else ar
  * ask_user form (MASTER_PLAN §C): only the missing fields, each with a «ليش بسأل؟» hint, skippable.
  * Field types: text, number, date, chips (single), multi.
  */
-@Composable fun AskForm(j: JSONObject) {
+@Composable fun AskForm(j: JSONObject, onAnswers: ((org.json.JSONObject) -> Unit)? = null) {
     val reply = LocalReply.current
     val fields = j.optJSONArray("fields") ?: return
     val vals = remember { mutableStateMapOf<String, String>() }
@@ -91,11 +91,13 @@ private fun L(ar: String, en: String) = if (Lang.en) en else ar
         Row(verticalAlignment = Alignment.CenterVertically) {
             if (sent) Row(verticalAlignment = Alignment.CenterVertically) { DrawnCheck(true, Ink, 18.dp); Spacer(Modifier.width(6.dp)); Text(L("انبعتت الإجابات", "Answers sent"), color = Muted, fontSize = 13.sp) }
             else { Button({ sent = true
-                    reply(buildString { append(j.optString("title")).append('\n')
+                    val answers = org.json.JSONObject(); for (i in 0 until fields.length()) { val f = fields.optJSONObject(i) ?: continue; val id = f.optString("id", "f$i"); val v = vals[id].orEmpty(); if (v.isNotBlank()) answers.put(id, v) }
+                    if (onAnswers != null) onAnswers(answers)
+                    else reply(buildString { append(j.optString("title")).append('\n')
                         for (i in 0 until fields.length()) { val f = fields.optJSONObject(i) ?: continue; val v = vals[f.optString("id", "f$i")].orEmpty(); if (v.isNotBlank()) append("• ").append(f.optString("label")).append(": ").append(v).append('\n') } }.trim()) },
                     enabled = !missing, colors = ButtonDefaults.buttonColors(containerColor = Ink, contentColor = Paper)) { Text(L("أرسل", "Send")) }
                 Spacer(Modifier.width(8.dp))
-                if (j.optBoolean("skippable", true)) TextButton({ sent = true; reply(L("تخطّيت الأسئلة، كمّل باللي عندك.", "Skipped — continue with what you have.")) }) { Text(L("تخطَّ", "Skip"), color = Muted) } }
+                if (j.optBoolean("skippable", true)) TextButton({ sent = true; if (onAnswers != null) onAnswers(org.json.JSONObject()) else reply(L("تخطّيت الأسئلة، كمّل باللي عندك.", "Skipped — continue with what you have.")) }) { Text(L("تخطَّ", "Skip"), color = Muted) } }
         }
     }
 }
@@ -121,7 +123,7 @@ private fun L(ar: String, en: String) = if (Lang.en) en else ar
                 pick = k; if (right) { score++; Haptic.confirm(view) } else Haptic.reject(view) }.padding(14.dp, 11.dp), verticalAlignment = Alignment.CenterVertically) {
                 Text(opts!!.optString(k), color = Ink, fontSize = 14.sp, modifier = Modifier.weight(1f))
                 if (pick >= 0 && right) DrawnCheck(true, Accent, 16.dp) } }
-        if (pick >= 0) { q.optString("why").takeIf { it.isNotBlank() }?.let { Text(it, color = Muted, fontSize = 13.sp, lineHeight = 19.sp, modifier = Modifier.padding(top = 8.dp)) }
+        if (pick >= 0) { q.optString("why").takeIf { it.isNotBlank() }?.let { Text(L("اشرح: ", "Why: ") + it, color = Muted, fontSize = 13.sp, lineHeight = 19.sp, modifier = Modifier.padding(top = 8.dp)) }
             TextButton({ i++; pick = -1 }, Modifier.align(Alignment.End)) { Text(if (i + 1 < qs.length()) L("التالي", "Next") else L("النتيجة", "Result")) } }
     }
 }
@@ -130,18 +132,24 @@ private fun L(ar: String, en: String) = if (Lang.en) en else ar
 @Composable fun FlashCards(j: JSONObject) {
     val cs = j.optJSONArray("cards") ?: return; if (cs.length() == 0) return
     var i by rememberSaveable { mutableIntStateOf(0) }; var back by remember(i) { mutableStateOf(false) }
+    var known by rememberSaveable { mutableIntStateOf(0) }; var unknown by rememberSaveable { mutableIntStateOf(0) }
     val calm = reducedMotion()
     val rot by animateFloatAsState(if (back) 180f else 0f, if (calm) snap() else tween(280, easing = FastOutSlowInEasing), label = "flip")
     val c = cs.optJSONObject(i) ?: return
     Column(Modifier.fillMaxWidth().padding(vertical = 4.dp)) {
         Box(Modifier.fillMaxWidth().heightIn(min = 150.dp).graphicsLayer { rotationY = rot; cameraDistance = 14 * density }.tile(18.dp).clickable { back = !back }.padding(20.dp), contentAlignment = Alignment.Center) {
-            Text(if (rot <= 90f) c.optString("front") else c.optString("back"), color = if (rot <= 90f) Ink else Ink, fontSize = if (rot <= 90f) 18.sp else 15.sp, lineHeight = 24.sp,
+            Text(if (rot <= 90f) c.optString("front") else c.optString("back"), color = Ink, fontSize = if (rot <= 90f) 18.sp else 15.sp, lineHeight = 24.sp,
                 fontWeight = if (rot <= 90f) FontWeight.SemiBold else FontWeight.Normal, modifier = Modifier.graphicsLayer { rotationY = if (rot > 90f) 180f else 0f }) }
+        // DETAILS #255 — عرفتها / ما عرفتها after the flip
+        if (back) Row(Modifier.fillMaxWidth().padding(top = 10.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            OutlinedButton({ known++; if (i < cs.length() - 1) { i++; back = false } else back = false }, Modifier.weight(1f), shape = RoundedCornerShape(12.dp)) { Text(L("عرفتها", "Knew it")) }
+            OutlinedButton({ unknown++; if (i < cs.length() - 1) { i++; back = false } else back = false }, Modifier.weight(1f), shape = RoundedCornerShape(12.dp)) { Text(L("ما عرفتها", "Missed it")) }
+        }
         Row(Modifier.fillMaxWidth().padding(top = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-            Text(j.optString("title"), color = Muted, fontSize = 12.sp, modifier = Modifier.weight(1f))
-            TextButton({ if (i > 0) i-- }, enabled = i > 0) { Text(L("السابقة", "Prev")) }
+            Text(j.optString("title") + if (known + unknown > 0) L(" · ✓$known · ✗$unknown", " · ✓$known · ✗$unknown") else "", color = Muted, fontSize = 12.sp, modifier = Modifier.weight(1f))
+            TextButton({ if (i > 0) { i--; back = false } }, enabled = i > 0) { Text(L("السابقة", "Prev")) }
             Text("${i + 1}/${cs.length()}", color = Muted, fontSize = 12.sp)
-            TextButton({ if (i < cs.length() - 1) i++ }, enabled = i < cs.length() - 1) { Text(L("التالية", "Next")) } }
+            TextButton({ if (i < cs.length() - 1) { i++; back = false } }, enabled = i < cs.length() - 1) { Text(L("التالية", "Next")) } }
     }
 }
 

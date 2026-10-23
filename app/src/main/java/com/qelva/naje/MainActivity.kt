@@ -156,15 +156,29 @@ fun App(preview: Boolean, a: StartArgs, theme: String, setTheme: (String) -> Uni
     var signedIn by remember { mutableStateOf(true) }; LaunchedEffect(signedIn) { if (!signedIn) onSignedOut() }
     remember { if (preview && a.screen == "temp") TempChat.on = true }
     var tab by remember { mutableStateOf(when (a.screen) { "studios" -> Tab.Studios; "files" -> Tab.Files; "settings", "credits", "store" -> Tab.Account; else -> Tab.Chat }) }
-    var studio by remember { mutableStateOf(STUDIOS.firstOrNull { it.id == a.studio }) }
-    var openChat by remember { mutableStateOf<Pair<String, String>?>(null) }
     val ctxApp = LocalContext.current
+    fun resolveStudio(id: String?) = when (id) {
+        null -> null
+        "dev", "naje-developer", "najeDeveloper", "developer" -> STUDIOS.firstOrNull { it.id == "agent" }
+        "naje-build", "naje-agent", "build" -> STUDIOS.firstOrNull { it.id == "agent" }
+        "learn", "naje-learn", "najeLearn" -> STUDIOS.firstOrNull { it.id == "learn" }
+        else -> STUDIOS.firstOrNull { it.id == id }
+    }
+    var studio by remember {
+        val id = a.studio
+        if (id in listOf("dev", "naje-developer", "najeDeveloper", "developer")) Prefs.setBuildMode(ctxApp, "dev")
+        mutableStateOf(resolveStudio(id))
+    }
+    var openChat by remember { mutableStateOf<Pair<String, String>?>(null) }
     var showTempCoach by remember { mutableStateOf(!preview && !Prefs.tempCoachSeen(ctxApp)) }
     var chatType by remember { mutableStateOf(a.chatType ?: Prefs.lastChatType(ctxApp)) }
     var chatKey by remember { mutableIntStateOf(0) }
     val drawer = rememberDrawerState(if (a.screen == "history" || a.screen == "chatactions") DrawerValue.Open else DrawerValue.Closed); val scope = rememberCoroutineScope()
     BackHandler(studio != null) { studio = null }
-    LaunchedEffect(OpenStudio.id) { OpenStudio.id?.let { id -> STUDIOS.firstOrNull { it.id == id }?.let { studio = it }; OpenStudio.id = null } }
+    LaunchedEffect(OpenStudio.id) { OpenStudio.id?.let { id ->
+        if (id in listOf("dev", "naje-developer", "najeDeveloper", "developer")) Prefs.setBuildMode(ctxApp, "dev")
+        resolveStudio(id)?.let { studio = it }; OpenStudio.id = null
+    } }
     val st = remember(chatKey) { GenSettings() }; var showModels by remember { mutableStateOf(false) }
     fun go(t: Tab) { scope.launch { if (drawer.isOpen) drawer.close(); tab = t; studio = null } }
     var carry by remember { mutableStateOf(a.draft) }
@@ -237,7 +251,11 @@ fun App(preview: Boolean, a: StartArgs, theme: String, setTheme: (String) -> Uni
                 when {
                     st0 != null -> CompositionLocalProvider(LocalOpenChat provides { id, ty -> studio = null; openChat = id to ty; chatType = ty; go(Tab.Chat) }) { StudioScreen(st0, preview) { studio = null } }
                     t == Tab.Chat -> key(chatKey, oc, if (oc == null) chatType else "") { val ty = oc?.second?.takeIf { x -> CHAT_TYPES.any { it.id == x } } ?: chatType
-                        if (oc != null && CHAT_TYPES.none { it.id == oc.second }) ChatScreen(preview, chatIdIn = oc.first, studio = STUDIOS.firstOrNull { it.id == oc.second || (oc.second == "najeDeveloper" && it.id == "dev") || (oc.second == "najeSource" && it.id == "source") })
+                        if (oc != null && CHAT_TYPES.none { it.id == oc.second }) ChatScreen(preview, chatIdIn = oc.first, studio = run {
+                            val sid = oc.second
+                            if (sid == "najeDeveloper" || sid == "dev") Prefs.setBuildMode(ctxApp, "dev")
+                            resolveStudio(when (sid) { "najeDeveloper", "dev" -> "agent"; "najeSource" -> "source"; else -> sid })
+                        })
                         else WebChatScreen(preview, ty, carry, if (preview) webSample(a.screen, ty) else emptyList(), oc?.first, onType = { chatType = it }, onNewChat = { t2, d -> newChat(t2, d) }, openSettingsInitially = preview && a.screen == "chatsettings", st = st) }
                     t == Tab.Studios -> StudiosHub { studio = it }
                     t == Tab.Files -> GalleryScreen(preview)

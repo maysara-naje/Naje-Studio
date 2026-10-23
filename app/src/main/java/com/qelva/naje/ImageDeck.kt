@@ -71,7 +71,7 @@ fun imageModel(u: String): Any = if (u.startsWith("data:")) runCatching { androi
                             if (kotlin.math.abs(dx.value) > wPx * .28f) advance(if (dx.value > 0) 1 else -1)
                             else scope.launch { dx.animateTo(0f, spring(dampingRatio = .5f, stiffness = 500f)) } },
                             onDragCancel = { scope.launch { dx.animateTo(0f, spring()) } }) { ch, d -> ch.consume(); scope.launch { dx.snapTo(dx.value + d) } }
-                    }.pointerInput(urls, top) { detectTapGestures { viewer = top } } else Modifier)) {
+                    }.pointerInput(urls, top) { detectTapGestures(onDoubleTap = { viewer = top }, onTap = { viewer = top }) } else Modifier)) {
                     AsyncImage(imageModel(urls[idx]), null, Modifier.fillMaxSize().background(Raised), contentScale = ContentScale.Crop)
                 }
             }

@@ -74,7 +74,8 @@ val LocalStill = staticCompositionLocalOf { false }
 }
 
 /** Streaming caret appended to text while a reply is arriving. */
-@Composable fun InkCaret(color: Color = MaterialTheme.colorScheme.onSurface) {
+@Composable fun InkCaret(color: Color = MaterialTheme.colorScheme.onSurface, blinking: Boolean = true) {
+    if (!blinking) return
     val t = clock(); val on = LocalStill.current || (t * 1.8f).toInt() % 2 == 0
     Box(Modifier.padding(top = 4.dp).size(8.dp, 18.dp).graphicsLayer { alpha = if (on) 1f else .15f }) {
         Canvas(Modifier.matchParentSize()) { drawLine(color, Offset(size.width / 2, 0f), Offset(size.width / 2, size.height), 2.5f.dp.toPx(), StrokeCap.Round) }

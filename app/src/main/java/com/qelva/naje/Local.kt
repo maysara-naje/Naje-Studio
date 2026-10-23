@@ -48,4 +48,8 @@ object Prefs {
     fun setFeedbackReasons(c: Context, r: Set<String>) = p(c).edit().putStringSet("fb_reasons", r).apply()
     fun tempCoachSeen(c: Context) = p(c).getBoolean("temp_coach", false)
     fun setTempCoachSeen(c: Context) = p(c).edit().putBoolean("temp_coach", true).apply()
+    fun studioListScroll(c: Context) = p(c).getInt("studio_scroll", 0)
+    fun setStudioListScroll(c: Context, v: Int) = p(c).edit().putInt("studio_scroll", v).apply()
+    fun recentStudio(c: Context) = p(c).getString("recent_studio", null)
+    fun setRecentStudio(c: Context, id: String) = p(c).edit().putString("recent_studio", id).apply()
 }

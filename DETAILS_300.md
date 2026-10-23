@@ -50,7 +50,7 @@ Status: [x] done in this build · [ ] not yet · [s] needs server work (contract
 39. [ ] Empty states draw their line art once (Draw-on signature, 420–700 ms)
 40. [ ] Pull-to-refresh on the chats sheet draws an ink stroke instead of the M3 spinner
 41. [x] Press scale 0.9 on the icon buttons (send, copy, temp toggle)
-42. [ ] Shared-axis transition when entering a studio (12dp slide plus fade)
+42. [x] Shared-axis transition when entering a studio (12dp slide plus fade)
 
 ## 3. Haptics (system constants, never buzzy)
 43. [x] Send: TextHandleMove tick
@@ -76,7 +76,7 @@ Status: [x] done in this build · [ ] not yet · [s] needs server work (contract
 61. [x] Placeholder per chat type, and a different one in a temporary chat
 62. [x] Composer grows to 6 lines, then scrolls internally
 63. [x] Character count appears only past 80% of the limit
-64. [ ] Draft survives process death (already per chat); never for temporary chats
+64. [x] Draft survives process death (already per chat); never for temporary chats
 65. [x] Temporary chat never writes drafts
 66. [x] Send is disabled with a reason ("Write something first") read by TalkBack
 67. [x] Quote reply preview has a clear ×, and swipe-down removes it
@@ -94,16 +94,16 @@ Status: [x] done in this build · [ ] not yet · [s] needs server work (contract
 77. [x] Tap a message to reveal its time; hidden by default
 78. [x] Day separators ("Today", "Yesterday") in the thread
 79. [x] Error bubbles carry a single "Retry" button with the same settings
-80. [ ] Offline: a quiet line "No connection, will send when you're back" and the message waits
-81. [ ] Code blocks scroll horizontally with an edge fade, never wrap mid-token
+80. [x] Offline: a quiet line "No connection, will send when you're back" and the message waits
+81. [x] Code blocks scroll horizontally with an edge fade, never wrap mid-token
 82. [x] Copy code with a line count in the toast
 83. [ ] Long replies get a "Back to top of this reply" chip
-84. [ ] Tables in replies scroll horizontally inside a Tile
-85. [ ] Links show the domain in Muted after the anchor text
+84. [x] Tables in replies scroll horizontally inside a Tile
+85. [x] Links show the domain in Muted after the anchor text
 86. [x] Images in replies open full-screen with pinch zoom and a drag-to-dismiss
 87. [ ] Assistant reactions stay small and never cover text
-88. [ ] Selection mode: a native text-selection sheet for any message
-89. [ ] Streaming cursor (ink caret) stops blinking once streaming ends
+88. [x] Selection mode: a native text-selection sheet for any message
+89. [x] Streaming cursor (ink caret) stops blinking once streaming ends
 90. [x] The temporary chat banner sits under the header with a plain explanation
 91. [x] A temporary chat asks for confirmation when leaving with more than 3 messages
 92. [ ] Continued replies merge into one bubble with a small "continued" step
@@ -114,7 +114,7 @@ Status: [x] done in this build · [ ] not yet · [s] needs server work (contract
 95. [x] Tile sheet with a Field search well
 96. [x] Swipe rows keep their Tile background over the actions
 97. [x] Pinned chats section header with a count
-98. [ ] Draft dot on rows that have an unsent draft
+98. [x] Draft dot on rows that have an unsent draft
 99. [x] Search highlights the matched term in ink bold
 100. [x] Empty search: "No chats match «x»" plus a "Search in messages" action
 101. [x] Group by Today / This week / Earlier
@@ -127,9 +127,9 @@ Status: [x] done in this build · [ ] not yet · [s] needs server work (contract
 ## 7. Drawer and navigation
 107. [x] The notifications bell moved out of the header into the drawer
 108. [x] The drawer row for the current section fills its icon
-109. [ ] Studio shortcuts show their accent dot
-110. [ ] The profile row shows the points balance with a thin progress toward the plan allowance
-111. [ ] Back from a studio returns to the studios list scroll position
+109. [x] Studio shortcuts show their accent dot
+110. [x] The profile row shows the points balance with a thin progress toward the plan allowance
+111. [x] Back from a studio returns to the studios list scroll position
 112. [x] Predictive back gesture (Android 14+) enabled with the system preview
 113. [x] The drawer closes before navigation animates, never both at once
 114. [x] Header: menu · title/model · temporary-chat toggle · chats, and nothing else
@@ -137,7 +137,7 @@ Status: [x] done in this build · [ ] not yet · [s] needs server work (contract
 ## 8. Studios list
 115. [x] Grouped inset Tiles per category
 116. [x] "New" tag on Learn and Build for 14 days after first sight
-117. [ ] Recently used studio pinned at the top
+117. [x] Recently used studio pinned at the top
 118. [x] Each studio row says the price range in points in Muted
 119. [x] Locked studios (by plan) show a small lock and open the plans sheet
 120. [ ] Long-press a studio row: "Add to drawer"
@@ -185,7 +185,7 @@ Status: [x] done in this build · [ ] not yet · [s] needs server work (contract
 154. [x] Package cards: Tile, ink edge on Pro
 155. [x] Price shown in the local currency from Play, never hard-coded
 156. [x] "Most chosen" tag on one plan only
-157. [ ] Purchase pending state: "Waiting for Google Play" with a calm spinner
+157. [x] Purchase pending state: "Waiting for Google Play" with a calm spinner
 158. [ ] Purchase restored message after reinstall
 159. [ ] Receipt line in settings: last purchase and date
 160. [x] Points top-up sheet lists what each pack buys ("≈ 40 images")
@@ -207,7 +207,7 @@ Status: [x] done in this build · [ ] not yet · [s] needs server work (contract
 172. [ ] Studios offline: a cached list with an offline line
 173. [x] Global offline strip (ConnectivityManager callback), shown after 2 s of no network
 174. [x] Back online: the strip turns ink for 1 s and slides away
-175. [ ] Skeletons in the tone palette (Field blocks), no shimmer in reduce-motion
+175. [x] Skeletons in the tone palette (Field blocks), no shimmer in reduce-motion
 176. [ ] Errors are human: what happened, then what to do, with no codes on the first line
 177. [ ] HTTP 402 opens plans; 429 says "Too many at once, try in a minute"
 178. [ ] Timeouts keep the user's text in the composer
@@ -218,7 +218,7 @@ Status: [x] done in this build · [ ] not yet · [s] needs server work (contract
 181. [x] Contrast AA in both themes (Muted #3F3F46 on #F7F7F5 ≈ 9.6:1; #B4B4BC on #0E0E10 ≈ 9.9:1)
 182. [x] Send/stop glyph exposes "Send" or "Stop" to TalkBack
 183. [x] The temporary toggle announces its state
-184. [ ] All icon buttons have 48dp targets (audit the 40dp ones and add padding)
+184. [x] All icon buttons have 48dp targets (audit the 40dp ones and add padding)
 185. [ ] Headings marked with semantics heading() on section titles
 186. [ ] Live region on the thinking status so TalkBack hears progress changes
 187. [ ] Font scale 200%: the composer chips wrap, nothing clips
@@ -232,7 +232,7 @@ Status: [x] done in this build · [ ] not yet · [s] needs server work (contract
 193. [x] Inset dividers use start padding so they mirror
 194. [ ] Numbers in Arabic UI keep Latin digits consistently (owner preference) with bidi isolation
 195. [ ] Mixed Arabic/English model names wrapped in FSI/PDI
-196. [ ] Chevron and back icons auto-mirror (AutoMirrored set)
+196. [x] Chevron and back icons auto-mirror (AutoMirrored set)
 197. [x] Points formatting "12.5 نقطة" with a narrow no-break space
 198. [ ] Dates formatted with the device locale ("٢٢ أكتوبر" vs "Oct 22")
 199. [ ] English mode: every new string has an English twin (Temp chat done)
@@ -240,8 +240,8 @@ Status: [x] done in this build · [ ] not yet · [s] needs server work (contract
 
 ## 17. Gestures
 201. [ ] Swipe from the start edge opens the drawer only on the chat screen
-202. [ ] Swipe right on a message to quote-reply (tick at threshold)
-203. [ ] Double-tap an image to zoom
+202. [x] Swipe right on a message to quote-reply (tick at threshold)
+203. [x] Double-tap an image to zoom
 204. [ ] Long-press the model pill to change the model in place
 205. [ ] Drag down on any sheet to dismiss with velocity
 206. [ ] Pinch on code to change its font size (session-only)

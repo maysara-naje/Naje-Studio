@@ -192,7 +192,8 @@ fun App(preview: Boolean, a: StartArgs, theme: String, setTheme: (String) -> Uni
                         Icon(typeIcon(c.id), null, Modifier.size(16.dp), tint = Muted); Spacer(Modifier.width(6.dp)); Text(c.label, color = Ink, fontSize = 13.sp) } } }
                 DrawerRow(Icons.Outlined.GridView, tr(R.string.s_70f1b78c), tab == Tab.Studios && studio == null, filled = Filled.GridView) { go(Tab.Studios) }
                 listOf("agent", "imagine", "creative").mapNotNull { id -> STUDIOS.firstOrNull { it.id == id } }.forEach { s0 ->
-                    DrawerRow(Icons.Outlined.ChevronLeft, s0.name, studio?.id == s0.id, indent = true) { studio = s0; scope.launch { drawer.close() } } }
+                    val accent = when (s0.id) { "creative" -> Vermilion; "imagine" -> Tungsten; else -> Ink }
+                    DrawerRow(Icons.Outlined.ChevronLeft, s0.name, studio?.id == s0.id, indent = true, accent = accent) { studio = s0; Prefs.setRecentStudio(ctxApp, s0.id); scope.launch { drawer.close() } } }
                 DrawerRow(Icons.Outlined.Folder, tr(R.string.s_340ba91b), tab == Tab.Files, filled = Filled.Folder) { go(Tab.Files) }
                 DrawerRow(Icons.Outlined.Toll, tr(R.string.s_aa28150a), false, filled = Filled.Toll) { go(Tab.Account) }
                 DrawerRow(Icons.Outlined.NotificationsNone, tr(R.string.s_27fa7a60), notif, filled = Filled.Notifications) { notif = true; scope.launch { drawer.close() } }
@@ -221,7 +222,15 @@ fun App(preview: Boolean, a: StartArgs, theme: String, setTheme: (String) -> Uni
             }
         }
         Box(Modifier.weight(1f)) {
-            AnimatedContent(Triple(tab, studio, openChat), transitionSpec = { (fadeIn(tween(240, 60)) + scaleIn(tween(320, easing = FastOutSlowInEasing), initialScale = .985f) + slideInVertically(tween(320, easing = FastOutSlowInEasing)) { it / 40 }) togetherWith fadeOut(tween(140)) }, label = "nav") { (t, st0, oc) ->
+            AnimatedContent(Triple(tab, studio, openChat), transitionSpec = {
+                val intoStudio = targetState.second != null && initialState.second == null
+                val outStudio = initialState.second != null && targetState.second == null
+                when {
+                    intoStudio -> (fadeIn(tween(240)) + slideInHorizontally(tween(320, easing = FastOutSlowInEasing)) { it / 12 }) togetherWith (fadeOut(tween(160)) + slideOutHorizontally(tween(240)) { -it / 18 })
+                    outStudio -> (fadeIn(tween(220)) + slideInHorizontally(tween(300, easing = FastOutSlowInEasing)) { -it / 18 }) togetherWith (fadeOut(tween(160)) + slideOutHorizontally(tween(240)) { it / 12 })
+                    else -> (fadeIn(tween(240, 60)) + scaleIn(tween(320, easing = FastOutSlowInEasing), initialScale = .985f) + slideInVertically(tween(320, easing = FastOutSlowInEasing)) { it / 40 }) togetherWith fadeOut(tween(140))
+                }
+            }, label = "nav") { (t, st0, oc) ->
                 when {
                     st0 != null -> CompositionLocalProvider(LocalOpenChat provides { id, ty -> studio = null; openChat = id to ty; chatType = ty; go(Tab.Chat) }) { StudioScreen(st0, preview) { studio = null } }
                     t == Tab.Chat -> key(chatKey, oc, if (oc == null) chatType else "") { val ty = oc?.second?.takeIf { x -> CHAT_TYPES.any { it.id == x } } ?: chatType
@@ -240,10 +249,11 @@ fun App(preview: Boolean, a: StartArgs, theme: String, setTheme: (String) -> Uni
     if (LiveCall.open) LiveCallScreen(preview) { LiveCall.open = false }
 }
 
-@Composable fun DrawerRow(icon: androidx.compose.ui.graphics.vector.ImageVector, label: String, selected: Boolean = false, strong: Boolean = false, indent: Boolean = false, filled: androidx.compose.ui.graphics.vector.ImageVector? = null, onClick: () -> Unit) =
+@Composable fun DrawerRow(icon: androidx.compose.ui.graphics.vector.ImageVector, label: String, selected: Boolean = false, strong: Boolean = false, indent: Boolean = false, filled: androidx.compose.ui.graphics.vector.ImageVector? = null, accent: androidx.compose.ui.graphics.Color? = null, onClick: () -> Unit) =
     Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(if (selected) Raised else androidx.compose.ui.graphics.Color.Transparent).clickable(onClick = onClick)
         .heightIn(min = if (indent) 40.dp else 48.dp).padding(start = if (indent) 40.dp else 12.dp, end = 12.dp), verticalAlignment = Alignment.CenterVertically) {
         if (!indent) { Box(Modifier.selectPulse(selected, Accent)) { FillIcon(icon, filled, selected) }; Spacer(Modifier.width(12.dp)) }
+        if (indent && accent != null) { Box(Modifier.padding(end = 10.dp).size(6.dp).clip(CircleShape).background(accent)); }
         Text(label, color = if (indent) Muted else Ink, style = if (strong) MaterialTheme.typography.titleSmall else MaterialTheme.typography.bodyLarge, fontSize = if (indent) 14.sp else 15.sp) }
 
 @Composable fun ProfileRow(preview: Boolean, selected: Boolean, onClick: () -> Unit) {
@@ -251,10 +261,17 @@ fun App(preview: Boolean, a: StartArgs, theme: String, setTheme: (String) -> Uni
     val name = if (preview) tr(R.string.s_6ff29903) else (u?.displayName?.takeIf { it.isNotBlank() } ?: u?.email?.substringBefore("@") ?: tr(R.string.s_c0f5269a))
     var bal by remember { mutableStateOf(if (preview) "240" else null) }
     LaunchedEffect(Unit) { if (!preview) bal = runCatching { Backend.balance().toInt().toString() }.getOrNull() }
+    val planCap = 600f // top plan allowance for thin progress; not a hard gate
     Row(Modifier.fillMaxWidth().padding(vertical = 8.dp).clip(RoundedCornerShape(12.dp)).background(if (selected) Raised else androidx.compose.ui.graphics.Color.Transparent).clickable(onClick = onClick).padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
         Box(Modifier.size(36.dp).clip(CircleShape).background(Ink), contentAlignment = Alignment.Center) { Text(name.take(1).uppercase(), color = Bar, style = MaterialTheme.typography.titleSmall) }
         Column(Modifier.weight(1f).padding(start = 12.dp)) { Text(name, color = Ink, style = MaterialTheme.typography.bodyLarge, maxLines = 1)
-            if (bal != null) AnimatedPoints(bal!!.toDouble(), androidx.compose.ui.text.TextStyle(fontSize = 12.sp), Muted) { tr(R.string.s_b2b7a3a0, it) } else Text(tr(R.string.s_67046956), color = Muted, fontSize = 12.sp) }
+            if (bal != null) {
+                AnimatedPoints(bal!!.toDouble(), androidx.compose.ui.text.TextStyle(fontSize = 12.sp), Muted) { tr(R.string.s_b2b7a3a0, it) }
+                val frac = ((bal!!.toFloatOrNull() ?: 0f) / planCap).coerceIn(0f, 1f)
+                Box(Modifier.padding(top = 6.dp).fillMaxWidth(.72f).height(2.dp).clip(RoundedCornerShape(1.dp)).background(Line)) {
+                    Box(Modifier.fillMaxHeight().fillMaxWidth(frac).background(Ink.copy(alpha = .55f)))
+                }
+            } else Text(tr(R.string.s_67046956), color = Muted, fontSize = 12.sp) }
         Icon(Icons.Outlined.Settings, tr(R.string.s_1f600209), tint = Muted, modifier = Modifier.size(20.dp)) }
 }
 
@@ -283,7 +300,7 @@ fun webSample(screen: String?, type: String): List<Msg> = when {
 @Composable
 fun TopBar(tab: Tab, model: String?, onMenu: () -> Unit, onModel: () -> Unit, onNew: () -> Unit, temp: Boolean = false, onTemp: (() -> Unit)? = null, preview: Boolean, onOpenChat: (String, String) -> Unit = { _, _ -> }, currentType: String = "text", onSettings: () -> Unit = {}, scrolled: Boolean = false) = Box(Modifier.fillMaxWidth().height(60.dp).scrollEdgeHairline(scrolled)) {
     Row(Modifier.fillMaxSize().padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-        IconButton(onMenu) { Icon(Icons.Outlined.Menu, tr(R.string.s_426510a4), tint = Ink) }
+        IconButton(onMenu, Modifier.size(48.dp)) { Icon(Icons.Outlined.Menu, tr(R.string.s_426510a4), tint = Ink) }
         if (model == null) Text(tab.label, style = MaterialTheme.typography.titleMedium, color = Ink, modifier = Modifier.padding(start = 8.dp))
         Spacer(Modifier.weight(1f))
         // Temporary chat toggle (chat only). Filled well when on so the state reads at a glance.
@@ -292,7 +309,7 @@ fun TopBar(tab: Tab, model: String?, onMenu: () -> Unit, onModel: () -> Unit, on
                 val rot = androidx.compose.animation.core.animateFloatAsState(if (temp) 30f else 0f, androidx.compose.animation.core.tween(280), label = "tempRot").value
                 Icon(TempChat.icon, if (temp) (if (Lang.en) "Temporary chat on. Tap to end" else "المحادثة المؤقتة مفعّلة، اضغط لإنهائها") else (if (Lang.en) "Start a temporary chat" else "ابدأ محادثة مؤقتة"), Modifier.size(21.dp).graphicsLayer { rotationZ = rot }, tint = if (temp) Paper else Ink) } }
         var chats by remember { mutableStateOf(preview && PreviewFlags.screen == "chats") }
-        IconButton({ chats = true }) { Icon(NajeChatsIcon, if (Lang.en) "Chats" else "المحادثات", Modifier.size(22.dp), tint = Ink) }
+        IconButton({ chats = true }, Modifier.size(48.dp)) { Icon(NajeChatsIcon, if (Lang.en) "Chats" else "المحادثات", Modifier.size(22.dp), tint = Ink) }
         if (chats) ChatsSheet(preview, currentType, onNew, { id, t -> onOpenChat(id, t) }, onSettings) { chats = false }
     }
     // Chat header: Naje's mark centred with a presence dot, and the model as a quiet pill under it (tap → model sheet).
@@ -449,7 +466,7 @@ fun fmtTime(ms: Long): String = SimpleDateFormat(tr(R.string.s_ac20e283), Locale
             Row(Modifier.padding(top = 16.dp), verticalAlignment = Alignment.CenterVertically) { Icon(Icons.Outlined.Language, null, tint = Muted, modifier = Modifier.size(22.dp)); Spacer(Modifier.width(16.dp)); Text(tr(R.string.lang_title), color = Ink, style = MaterialTheme.typography.bodyLarge) }
             SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth().padding(start = 38.dp, top = 8.dp)) {
                 listOf("ar" to tr(R.string.lang_ar), "en" to tr(R.string.lang_en)).forEachIndexed { i, (k, l) ->
-                    SegmentedButton((if (Lang.en) "en" else "ar") == k, { if ((k == "en") != Lang.en) { L10n.set(ctx, k); (ctx as? android.app.Activity)?.recreate() } }, SegmentedButtonDefaults.itemShape(i, 2), colors = najeSegColors()) { Text(l) } } }
+                    SegmentedButton((if (Lang.en) "en" else "ar") == k, { if ((k == "en") != Lang.en) { L10n.set(ctx, k) } }, SegmentedButtonDefaults.itemShape(i, 2), colors = najeSegColors()) { Text(l) } } }
         }
         Spacer(Modifier.height(8.dp)) }
         Column(Modifier.padding(start = 16.dp, end = 16.dp, top = 12.dp).fillMaxWidth().tile(18.dp)) {
@@ -514,7 +531,10 @@ fun fmtTime(ms: Long): String = SimpleDateFormat(tr(R.string.s_ac20e283), Locale
             } }
             if (open) { Spacer(Modifier.height(12.dp)); p.features.forEach { f -> Row(Modifier.padding(vertical = 3.dp)) { Icon(Icons.Outlined.Check, null, Modifier.size(16.dp).padding(top = 2.dp), tint = Ink); Spacer(Modifier.width(8.dp)); Text(f, color = Ink, fontSize = 14.sp, lineHeight = 22.sp) } }
                 Button({ (ctx as? android.app.Activity)?.let { Billing.buy(it, p.id) } }, Modifier.fillMaxWidth().padding(top = 12.dp).height(48.dp), shape = RoundedCornerShape(12.dp), enabled = Billing.busy.value == null) {
-                    if (Billing.busy.value == p.id) CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp, color = MaterialTheme.colorScheme.onPrimary) else Text(tr(R.string.s_ac6714f6)) }
+                    if (Billing.busy.value == p.id) Row(verticalAlignment = Alignment.CenterVertically) {
+                        CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp, color = MaterialTheme.colorScheme.onPrimary)
+                        Spacer(Modifier.width(10.dp)); Text(if (Lang.en) "Waiting for Google Play" else "بانتظار Google Play", color = MaterialTheme.colorScheme.onPrimary, fontSize = 13.sp)
+                    } else Text(tr(R.string.s_ac6714f6)) }
                 Billing.status.value?.let { Text(it, color = Muted, fontSize = 12.sp, modifier = Modifier.padding(top = 8.dp)) } }
         } } }
 

@@ -16,6 +16,8 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalLayoutDirection
@@ -91,7 +93,11 @@ fun RichText(text: String) = Column(verticalArrangement = Arrangement.spacedBy(1
             when {
                 g[1].isNotEmpty() -> withStyle(SpanStyle(fontWeight = FontWeight.SemiBold)) { append(g[1]) }
                 g[2].isNotEmpty() -> withStyle(SpanStyle(fontFamily = FontFamily.Monospace, background = code, fontSize = 14.sp)) { append("\u2009" + g[2] + "\u2009") }
-                g[3].isNotEmpty() -> withLink(LinkAnnotation.Url(g[4], TextLinkStyles(SpanStyle(color = link, textDecoration = TextDecoration.Underline)))) { append(g[3]) }
+                g[3].isNotEmpty() -> {
+                    withLink(LinkAnnotation.Url(g[4], TextLinkStyles(SpanStyle(color = link, textDecoration = TextDecoration.Underline)))) { append(g[3]) }
+                    val host = runCatching { java.net.URI(g[4]).host?.removePrefix("www.") }.getOrNull()
+                    if (!host.isNullOrBlank() && !g[3].contains(host, ignoreCase = true)) withStyle(SpanStyle(color = Muted, fontSize = 12.sp)) { append(" · $host") }
+                }
                 g[5].isNotEmpty() -> withLink(LinkAnnotation.Url(g[5], TextLinkStyles(SpanStyle(color = link, textDecoration = TextDecoration.Underline)))) { append(g[5].removePrefix("https://").removePrefix("http://").removePrefix("www.").let { if (it.length > 38) it.take(36) + "…" else it }) }
                 g[6].isNotEmpty() -> withStyle(SpanStyle(fontStyle = FontStyle.Italic)) { append(g[6]) }
                 else -> withStyle(SpanStyle(fontSize = 11.sp, color = Muted, baselineShift = androidx.compose.ui.text.style.BaselineShift.Superscript, fontWeight = FontWeight.Medium)) { append(g[7]) }   // citation mark
@@ -133,7 +139,16 @@ private val KW = Regex("\\b(fun|val|var|class|object|if|else|when|for|while|retu
                 IconButton({ shareCode(cctx, code, lang) }) { Icon(Icons.Outlined.IosShare, if (Lang.en) "Share as file" else "شارك كملف", tint = Muted, modifier = Modifier.size(18.dp)) }
                 IconButton({ clip.setText(AnnotatedString(code)); copied = true; android.widget.Toast.makeText(cctx, if (Lang.en) "Copied · ${code.lines().size} lines" else "انسخ · ${code.lines().size} سطر", android.widget.Toast.LENGTH_SHORT).show() }) { Icon(if (copied) Icons.Outlined.Check else Icons.Outlined.ContentCopy, tr(R.string.s_eb32f766), tint = Muted, modifier = Modifier.size(18.dp)) } }
             HorizontalDivider(color = Line, thickness = .5.dp)
-            SelectionContainer { Text(highlight(code), Modifier.horizontalScroll(rememberScrollState()).padding(14.dp), fontFamily = FontFamily.Monospace, fontSize = 13.sp, lineHeight = 20.sp, color = Ink, softWrap = false) }
+            val scroll = rememberScrollState()
+            val edge = Raised
+            Box(Modifier.fillMaxWidth().drawWithContent {
+                drawContent()
+                val w = 28.dp.toPx()
+                if (scroll.canScrollBackward) drawRect(Brush.horizontalGradient(listOf(edge, edge.copy(alpha = 0f)), endX = w), size = androidx.compose.ui.geometry.Size(w, size.height))
+                if (scroll.canScrollForward) drawRect(Brush.horizontalGradient(listOf(edge.copy(alpha = 0f), edge), startX = size.width - w, endX = size.width), topLeft = androidx.compose.ui.geometry.Offset(size.width - w, 0f), size = androidx.compose.ui.geometry.Size(w, size.height))
+            }) {
+                SelectionContainer { Text(highlight(code), Modifier.horizontalScroll(scroll).padding(14.dp), fontFamily = FontFamily.Monospace, fontSize = 13.sp, lineHeight = 20.sp, color = Ink, softWrap = false) }
+            }
         }
     }
 }

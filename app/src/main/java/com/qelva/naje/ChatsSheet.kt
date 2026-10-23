@@ -112,6 +112,8 @@ private data class ChatItem(val id: String, val title: String, val at: Long, val
 @OptIn(ExperimentalMaterial3Api::class, androidx.compose.foundation.ExperimentalFoundationApi::class)
 @Composable private fun SwipeRow(c: ChatItem, pinned: Boolean, onAct: () -> Unit, onOpen: () -> Unit, highlight: String = "") {
     val view = rememberView()
+    val ctx = LocalContext.current
+    val hasDraft = remember(c.id) { val p = ctx.getSharedPreferences("naje_drafts", 0); !p.getString("d_" + c.id, "").isNullOrBlank() }
     var ticked by remember { mutableStateOf(false) }
     val st = rememberSwipeToDismissBoxState(confirmValueChange = { v ->
         if (v != SwipeToDismissBoxValue.Settled && !ticked) { Haptic.tick(view); ticked = true }
@@ -133,6 +135,7 @@ private data class ChatItem(val id: String, val title: String, val at: Long, val
         Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(Group).combinedClickable(onClick = onOpen, onLongClick = onAct).heightIn(min = 48.dp).padding(horizontal = 10.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
             Icon(typeIcon(c.type), null, Modifier.size(17.dp), tint = Muted.copy(alpha = .55f))
             Text(titleAnnotated, Modifier.weight(1f).padding(start = 14.dp, end = 10.dp), color = Ink, fontSize = 15.sp, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+            if (hasDraft) Box(Modifier.padding(end = 8.dp).size(7.dp).clip(RoundedCornerShape(4.dp)).background(Ink.copy(alpha = .55f)))
             if (pinned) Icon(Icons.Outlined.PushPin, null, Modifier.padding(end = 6.dp).size(12.dp), tint = Muted.copy(alpha = .5f))
             if (c.at > 0) Text(fmtTime(c.at), color = Muted.copy(alpha = .55f), fontSize = 11.sp) } }
 }
@@ -140,8 +143,11 @@ private data class ChatItem(val id: String, val title: String, val at: Long, val
 
 /** Shimmering placeholder in the exact shape of a chat row. */
 @Composable fun SkeletonRow() {
-    val t = rememberInfiniteTransition(label = "sk"); val a by t.animateFloat(.35f, .75f, infiniteRepeatable(tween(900, easing = LinearEasing), RepeatMode.Reverse), label = "a")
+    val still = LocalStill.current
+    val t = rememberInfiniteTransition(label = "sk")
+    val pulse by t.animateFloat(.35f, .75f, infiniteRepeatable(tween(900, easing = LinearEasing), RepeatMode.Reverse), label = "a")
+    val a = if (still) .55f else pulse
     Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
-        Box(Modifier.size(34.dp).clip(RoundedCornerShape(10.dp)).background(Raised.copy(alpha = a)))
-        Column(Modifier.weight(1f).padding(start = 12.dp)) { Box(Modifier.fillMaxWidth(.7f).height(12.dp).clip(RoundedCornerShape(6.dp)).background(Raised.copy(alpha = a))); Spacer(Modifier.height(6.dp)); Box(Modifier.fillMaxWidth(.35f).height(10.dp).clip(RoundedCornerShape(5.dp)).background(Raised.copy(alpha = a))) } }
+        Box(Modifier.size(34.dp).clip(RoundedCornerShape(10.dp)).background(Field.copy(alpha = a)))
+        Column(Modifier.weight(1f).padding(start = 12.dp)) { Box(Modifier.fillMaxWidth(.7f).height(12.dp).clip(RoundedCornerShape(6.dp)).background(Field.copy(alpha = a))); Spacer(Modifier.height(6.dp)); Box(Modifier.fillMaxWidth(.35f).height(10.dp).clip(RoundedCornerShape(5.dp)).background(Field.copy(alpha = a))) } }
 }

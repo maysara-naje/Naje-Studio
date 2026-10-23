@@ -8,6 +8,7 @@ import android.net.Uri
 import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -65,13 +66,32 @@ val STUDIOS get() = listOf(
 )
 
 @Composable
-fun StudiosHub(open: (Studio) -> Unit) = LazyColumn(contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 24.dp)) {
-    STUDIOS.filter { it.id != "dev" }.groupBy { it.group }.forEach { (g, list) ->
+fun StudiosHub(open: (Studio) -> Unit) {
+    val ctx = LocalContext.current
+    val listState = rememberLazyListState(initialFirstVisibleItemIndex = Prefs.studioListScroll(ctx).coerceAtLeast(0))
+    LaunchedEffect(listState.isScrollInProgress) {
+        if (!listState.isScrollInProgress) Prefs.setStudioListScroll(ctx, listState.firstVisibleItemIndex)
+    }
+    val recentId = Prefs.recentStudio(ctx)
+    val all = STUDIOS.filter { it.id != "dev" }
+    LazyColumn(state = listState, contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 24.dp)) {
+    recentId?.let { rid -> all.firstOrNull { it.id == rid } }?.let { recent ->
+        item(key = "recent_h") { Text(if (Lang.en) "Recently used" else "استخدمته مؤخراً", color = Muted, fontSize = 12.sp, fontWeight = FontWeight.Medium, letterSpacing = .3.sp, modifier = Modifier.padding(start = 8.dp, top = 12.dp, bottom = 8.dp)) }
+        item(key = "recent_r") {
+            val tint = when (recent.id) { "creative" -> Vermilion; "ad" -> Tungsten; else -> Ink }
+            Row(Modifier.fillMaxWidth().tile(18.dp).clickable { Prefs.setRecentStudio(ctx, recent.id); open(recent) }.heightIn(min = 68.dp).padding(horizontal = 14.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+                Box(Modifier.size(36.dp).clip(RoundedCornerShape(11.dp)).background(if (tint == Ink) Field else tint.copy(alpha = if (IsDark) .18f else .1f)), contentAlignment = Alignment.Center) { Icon(recent.icon, null, tint = tint, modifier = Modifier.size(19.dp)) }
+                Spacer(Modifier.width(14.dp)); Text(recent.name, Modifier.weight(1f), color = Ink, style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.Medium)
+                Icon(Icons.Outlined.ChevronLeft, null, tint = Muted.copy(alpha = .7f), modifier = Modifier.size(20.dp).graphicsLayer { scaleX = if (Lang.en) -1f else 1f })
+            }
+        }
+    }
+    all.groupBy { it.group }.forEach { (g, list) ->
         item(key = "g_$g") { Text(g, color = Muted, fontSize = 12.sp, fontWeight = FontWeight.Medium, letterSpacing = .3.sp, modifier = Modifier.padding(start = 8.dp, top = 22.dp, bottom = 8.dp)) }
         item(key = "c_$g") { AppearIn(g) { Column(Modifier.fillMaxWidth().tile(18.dp)) {
             list.forEachIndexed { i, s -> val tint = when (s.id) { "creative" -> Vermilion; "ad" -> Tungsten; else -> Ink }
                 if (i > 0) HorizontalDivider(Modifier.padding(start = 64.dp), color = Line.copy(alpha = .6f), thickness = 0.5.dp)
-                Row(Modifier.fillMaxWidth().clickable { open(s) }.heightIn(min = 68.dp).padding(horizontal = 14.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+                Row(Modifier.fillMaxWidth().clickable { Prefs.setRecentStudio(ctx, s.id); open(s) }.heightIn(min = 68.dp).padding(horizontal = 14.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
                     Box(Modifier.size(36.dp).clip(RoundedCornerShape(11.dp)).background(if (tint == Ink) Field else tint.copy(alpha = if (IsDark) .18f else .1f)), contentAlignment = Alignment.Center) { Icon(s.icon, null, tint = tint, modifier = Modifier.size(19.dp)) }
                     Spacer(Modifier.width(14.dp))
                     Column(Modifier.weight(1f)) {
@@ -87,6 +107,7 @@ fun StudiosHub(open: (Studio) -> Unit) = LazyColumn(contentPadding = PaddingValu
                     if (need > 0 && UserTier.known && locked(need)) Icon(Icons.Outlined.Lock, null, Modifier.size(16.dp).padding(end = 6.dp), tint = Muted)
                     Icon(Icons.Outlined.ChevronLeft, null, tint = Muted.copy(alpha = .7f), modifier = Modifier.size(20.dp).graphicsLayer { scaleX = if (Lang.en) -1f else 1f })
                 } } } } }
+    }
     }
 }
 

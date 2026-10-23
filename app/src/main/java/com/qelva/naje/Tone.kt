@@ -23,6 +23,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.TextFieldColors
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.composed
@@ -69,11 +70,16 @@ fun Modifier.option(on: Boolean, radius: Dp = 12.dp, accent: Color? = null, widt
 }
 
 /** Text field colours: filled with the Field tone, no outline at rest, a calm ink edge on focus. */
-@Composable fun najeFieldColors(): TextFieldColors = OutlinedTextFieldDefaults.colors(
+val LocalCursorAccent = staticCompositionLocalOf<Color?> { null }
+
+@Composable fun najeFieldColors(cursor: Color? = null): TextFieldColors {
+    val c = cursor ?: LocalCursorAccent.current ?: Ink
+    return OutlinedTextFieldDefaults.colors(
     focusedContainerColor = Tile, unfocusedContainerColor = Field, disabledContainerColor = Field, errorContainerColor = Field,
     focusedBorderColor = Ink.copy(alpha = .55f), unfocusedBorderColor = Color.Transparent, disabledBorderColor = Color.Transparent,
     focusedTextColor = Ink, unfocusedTextColor = Ink, focusedPlaceholderColor = Muted, unfocusedPlaceholderColor = Muted,
-    focusedLabelColor = Ink, unfocusedLabelColor = Muted, cursorColor = Ink)
+    focusedLabelColor = Ink, unfocusedLabelColor = Muted, cursorColor = c)
+}
 
 /** Project-wide OutlinedTextField: shadows material3's (star imports resolve to this package first) so every form field gets the filled tonal look. */
 @Composable fun OutlinedTextField(

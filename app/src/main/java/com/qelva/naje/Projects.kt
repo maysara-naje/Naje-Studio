@@ -51,7 +51,7 @@ private fun classLabel(ctx: android.content.Context, id: String) = WebData.t(ctx
                         Column(Modifier.weight(1f)) { Text(p.optString("name"), color = Ink, style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.SemiBold)
                             Text(listOf(p.optString("entityType").ifBlank { CLASSES.firstOrNull { it.first == p.optString("classification") }?.second.orEmpty() }, fmtTime(p.optLong("createdAt"))).filter { it.isNotBlank() }.joinToString(" · "), color = Muted, fontSize = 13.sp) }
                     }
-                    HorizontalDivider(color = Line, modifier = Modifier.padding(start = 58.dp)) } }
+                    NajeDivider(Modifier.padding(start = 58.dp)) } }
             }
         }
         ExtendedFloatingActionButton(onClick = { creating = true }, modifier = Modifier.align(Alignment.BottomEnd).padding(20.dp).pressScale(), containerColor = Ink, contentColor = MaterialTheme.colorScheme.background,
@@ -106,8 +106,8 @@ private fun classLabel(ctx: android.content.Context, id: String) = WebData.t(ctx
             CHAT_TYPES.forEach { ct -> val ty = ct.id; AssistChip({ if (busy == null) { busy = "new"; scope.launch { runCatching {
                     val id = if (preview) "p" else Backend.newChat(ty, p.optString("name")).also { Backend.fsPatch("chats", it, JSONObject().put("projectId", pid)) }
                     onClose(); openChat(id, ty) }; busy = null } } }, { Text(ct.label) }, leadingIcon = { Icon(typeIcon(ty), null, Modifier.size(18.dp)) }) } }
-        HorizontalDivider(color = Line)
-        HorizontalDivider(color = Line)
+        NajeDivider()
+        NajeDivider()
         when { chats == null -> Box(Modifier.fillMaxWidth().padding(24.dp), contentAlignment = Alignment.Center) { NajeThinking() }
             chats!!.isEmpty() -> Text(tr(R.string.s_71d8c626), color = Muted, modifier = Modifier.padding(24.dp))
             else -> chats!!.forEach { c -> ChatRow(c.optString("title").ifBlank { tr(R.string.s_64997986) }, fmtTime(c.optLong("updatedAt", c.optLong("createdAt"))), typeIcon(c.optString("type", "text")), c.optBoolean("isPinned"),

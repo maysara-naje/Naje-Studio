@@ -64,13 +64,18 @@ private val ID_FORMATS = listOf("logo_and_identity" to "creative.idLogoAndIdenti
 val VermilionLight = androidx.compose.ui.graphics.Color(0xFFD2412A)
 val VermilionDark = androidx.compose.ui.graphics.Color(0xFFFF6B4F)
 val Vermilion @Composable get() = if (MaterialTheme.colorScheme.background.luminance() < .5f) VermilionDark else VermilionLight
+@Composable fun creativelyFieldColors() = najeFieldColors(cursor = Vermilion) // DETAILS #293
+
 
 @Composable
 fun CreativelyStudio(preview: Boolean) {
     val a = Vermilion; val base = MaterialTheme.colorScheme
     MaterialTheme(colorScheme = base.copy(primary = a, onPrimary = androidx.compose.ui.graphics.Color.White, secondaryContainer = a.copy(alpha = .13f), onSecondaryContainer = a),
         typography = MaterialTheme.typography) {
-        CompositionLocalProvider(androidx.compose.foundation.text.selection.LocalTextSelectionColors provides androidx.compose.foundation.text.selection.TextSelectionColors(a, a.copy(alpha = .28f))) { CreativelyBody(preview) } }
+        CompositionLocalProvider(
+            androidx.compose.foundation.text.selection.LocalTextSelectionColors provides androidx.compose.foundation.text.selection.TextSelectionColors(a, a.copy(alpha = .28f)),
+            LocalCursorAccent provides a,
+        ) { CreativelyBody(preview) } }
 }
 
 /** Registration mark: crosshair + ring, the designer's signature in the corner of every proof. */
@@ -145,7 +150,7 @@ private fun CreativelyBody(preview: Boolean) {
             RegMark(); Spacer(Modifier.width(8.dp)); Text("Creatively", color = Ink, fontWeight = FontWeight.SemiBold, fontSize = 13.sp, letterSpacing = 1.5.sp)
             Text("  ·  " + (if (Lang.en) "for designers" else "للمصممين"), color = Muted, fontSize = 12.sp)
             Spacer(Modifier.weight(1f)); Box(Modifier.size(width = 22.dp, height = 3.dp).background(Vermilion, RoundedCornerShape(2.dp))) }
-        TabRow(tab, containerColor = Paper, divider = { HorizontalDivider(color = Line.copy(alpha = .6f), thickness = 0.5.dp) }, contentColor = Ink, indicator = { pos -> TabRowDefaults.SecondaryIndicator(Modifier.tabIndicatorOffset(pos[tab]), color = Vermilion, height = 2.dp) }) {
+        TabRow(tab, containerColor = Paper, divider = { NajeDivider() }, contentColor = Ink, indicator = { pos -> TabRowDefaults.SecondaryIndicator(Modifier.tabIndicatorOffset(pos[tab]), color = Vermilion, height = 2.dp) }) {
             listOf(WebData.t(ctx, "creative.create", tr(R.string.cr_create)), WebData.t(ctx, "creative.gallery", tr(R.string.cr_gallery))).forEachIndexed { i, l -> Tab(tab == i, { tab = i }, text = { Text(l, Modifier.selectPulse(tab == i, Accent).padding(horizontal = 6.dp)) }) } }
         if (tab == 1) { CreativelyGallery(preview); return@Column }
         val formScroll = rememberScrollState(); if (preview && PreviewFlags.sub.endsWith("@form")) LaunchedEffect(formScroll.maxValue) { formScroll.scrollTo(1500.coerceAtMost(formScroll.maxValue)) }
@@ -229,7 +234,8 @@ private fun CreativelyBody(preview: Boolean) {
                         }, fontWeight = FontWeight.SemiBold, fontSize = 13.sp) } }
             }
             Spacer(Modifier.height(20.dp))
-            if (busy) InkPlaceholder(if (mode == "video_ad") "video" else "image", if (mode == "video_ad") 16f / 9f else 1f, if (progress > 0) "$progress%" else tr(R.string.s_3c7255bc))
+            val shownProg by androidx.compose.animation.core.animateIntAsState(progress, androidx.compose.animation.core.tween(480, easing = androidx.compose.animation.core.FastOutSlowInEasing), label = "vprog") // DETAILS #37
+            if (busy) InkPlaceholder(if (mode == "video_ad") "video" else "image", if (mode == "video_ad") 16f / 9f else 1f, if (shownProg > 0) "$shownProg%" else tr(R.string.s_3c7255bc))
             result?.let { r ->
                 r.optString("imageUrl").takeIf { it.isNotBlank() }?.let { MediaItem(it) }
                 videoUrl?.let { MediaItem(it) }

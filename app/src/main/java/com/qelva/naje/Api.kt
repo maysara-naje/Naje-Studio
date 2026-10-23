@@ -125,7 +125,10 @@ object Backend {
         v1("/learn/notebooks/$nid/flashcards", JSONObject().put("count", count).put("lang", if (Lang.en) "en" else "ar"))
     suspend fun learnQuiz(nid: String, count: Int = 5) =
         v1("/learn/notebooks/$nid/quiz", JSONObject().put("count", count).put("difficulty", "medium"))
-    suspend fun learnBriefing(nid: String) = v1("/learn/notebooks/$nid/briefing", JSONObject())
+    suspend fun learnBriefing(nid: String) = learnTool(nid, "briefing")
+    /** Web `/naje-learn` tools: briefing|flashcards|quiz|guide|mindmap|timeline|faq|report|audio-overview */
+    suspend fun learnTool(nid: String, kind: String, extra: JSONObject = JSONObject()) =
+        v1("/learn/notebooks/$nid/$kind", extra)
 
     /** CV ask-form: server returns fields to fill; apply merges answers into CV JSON. */
     suspend fun cvAskForm(cv: JSONObject, targetRole: String = "") =

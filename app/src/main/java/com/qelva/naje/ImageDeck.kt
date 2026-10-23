@@ -31,8 +31,13 @@ import androidx.compose.ui.unit.sp
 import coil.compose.AsyncImage
 import kotlinx.coroutines.launch
 
-/** data:…;base64 → bytes (Coil 2 can't load data URIs); anything else passes through as the Coil model. */
-fun imageModel(u: String): Any = if (u.startsWith("data:")) runCatching { android.util.Base64.decode(u.substringAfter(","), android.util.Base64.DEFAULT) }.getOrDefault(u) else u
+/** data:…;base64 → bytes (Coil 2 can't load data URIs); else Coil ImageRequest with display-size hint (DETAILS #208). */
+@Composable fun imageModel(u: String, px: Int = 0): Any {
+    val sizePx = if (px > 0) px else with(androidx.compose.ui.platform.LocalDensity.current) { 360.dp.roundToPx() }
+    val data: Any = if (u.startsWith("data:")) runCatching { android.util.Base64.decode(u.substringAfter(","), android.util.Base64.DEFAULT) }.getOrDefault(u) else u
+    val ctx = androidx.compose.ui.platform.LocalContext.current
+    return coil.request.ImageRequest.Builder(ctx).data(data).size(sizePx).crossfade(false).build()
+}
 
 /**
  * A message with 2+ images becomes a physical deck: the top card follows the finger (tilting with the drag), and a fling past

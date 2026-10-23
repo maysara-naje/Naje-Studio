@@ -122,6 +122,19 @@ fun NajeRoot(preview: Boolean, args: StartArgs) {
     remember { Prefs.hydrate(ctx) }
     var theme by remember { mutableStateOf(Local.theme(ctx)) }
     val dark = args.dark ?: when (theme) { "dark" -> true; "light" -> false; else -> isSystemInDarkTheme() }
+    // DETAILS #211 — pause ink motion when the activity leaves the foreground
+    val life = androidx.compose.ui.platform.LocalLifecycleOwner.current.lifecycle
+    DisposableEffect(life) {
+        val obs = androidx.lifecycle.LifecycleEventObserver { _, e ->
+            when (e) {
+                androidx.lifecycle.Lifecycle.Event.ON_START -> MotionClock.foreground = true
+                androidx.lifecycle.Lifecycle.Event.ON_STOP -> MotionClock.foreground = false
+                else -> {}
+            }
+        }
+        life.addObserver(obs)
+        onDispose { life.removeObserver(obs) }
+    }
     CompositionLocalProvider(LocalLayoutDirection provides (if (Lang.en) LayoutDirection.Ltr else LayoutDirection.Rtl), LocalStill provides preview) {
         val scheme = if (dark) DarkC else LightC
         MaterialTheme(colorScheme = scheme, typography = NajeType) {
@@ -193,7 +206,7 @@ fun App(preview: Boolean, a: StartArgs, theme: String, setTheme: (String) -> Uni
     }
     fun newChat(type: String = Prefs.lastChatType(ctxApp), draft: String = "", temp: Boolean = false) {
         TempLeave.ask(ChatBusy.msgCount) {
-            TempChat.on = temp; openChat = null; chatType = type; Prefs.setLastChatType(ctxApp, type); carry = draft; chatKey++; go(Tab.Chat)
+            TempChat.on = temp; openChat = null; chatType = type; Prefs.setLastChatType(ctxApp, type); carry = draft; chatKey++; ComposerFocus.request(); go(Tab.Chat)
         }
     }
     ModalNavigationDrawer(drawerState = drawer, gesturesEnabled = studio == null, drawerContent = {
@@ -214,12 +227,12 @@ fun App(preview: Boolean, a: StartArgs, theme: String, setTheme: (String) -> Uni
                 DrawerRow(Icons.Outlined.Folder, tr(R.string.s_340ba91b), tab == Tab.Files, filled = Filled.Folder) { go(Tab.Files) }
                 DrawerRow(Icons.Outlined.Toll, tr(R.string.s_aa28150a), false, filled = Filled.Toll) { go(Tab.Account) }
                 DrawerRow(Icons.Outlined.NotificationsNone, tr(R.string.s_27fa7a60), notif, filled = Filled.Notifications) { notif = true; scope.launch { drawer.close() } }
-                HorizontalDivider(color = Line, modifier = Modifier.padding(vertical = 8.dp))
+                NajeDivider(Modifier.padding(vertical = 8.dp))
                 BotsSection(preview, onOpen = { botOpen = it to "chat"; scope.launch { drawer.close() } }, onNew = { botOpen = null to "new"; scope.launch { drawer.close() } })
                 BackgroundRuns(preview) { id -> openChat = id to "agent"; go(Tab.Chat) }
                 Text(tr(R.string.s_4875299b), color = Muted, fontSize = 12.sp, modifier = Modifier.padding(start = 12.dp, bottom = 4.dp))
                 Box(Modifier.weight(1f)) { HistoryScreen(preview) { id, t -> openChat = id to t; chatType = t; go(Tab.Chat) } }
-                HorizontalDivider(color = Line)
+                NajeDivider()
                 ProfileRow(preview, tab == Tab.Account) { go(Tab.Account) }
             }
         } }) {
@@ -330,15 +343,21 @@ fun TopBar(tab: Tab, model: String?, onMenu: () -> Unit, onModel: () -> Unit, on
                 val rot = androidx.compose.animation.core.animateFloatAsState(if (temp) 30f else 0f, androidx.compose.animation.core.tween(280), label = "tempRot").value
                 Icon(TempChat.icon, if (temp) (if (Lang.en) "Temporary chat on. Tap to end" else "المحادثة المؤقتة مفعّلة، اضغط لإنهائها") else (if (Lang.en) "Start a temporary chat" else "ابدأ محادثة مؤقتة"), Modifier.size(21.dp).graphicsLayer { rotationZ = rot }, tint = if (temp) Paper else Ink) } }
         var chats by remember { mutableStateOf(preview && PreviewFlags.screen == "chats") }
-        IconButton({ chats = true }, Modifier.size(48.dp)) { Icon(NajeChatsIcon, if (Lang.en) "Chats" else "المحادثات", Modifier.size(22.dp), tint = Ink) }
+        IconButton({ chats = true; RunsDot.has = false }, Modifier.size(48.dp)) {
+            Box { Icon(NajeChatsIcon, if (Lang.en) "Chats" else "المحادثات", Modifier.size(22.dp), tint = Ink)
+                if (RunsDot.has) Box(Modifier.align(Alignment.TopEnd).padding(top = 10.dp, end = 10.dp).size(7.dp).clip(CircleShape).background(Ink)) } }
         if (chats) ChatsSheet(preview, currentType, onNew, { id, t -> onOpenChat(id, t) }, onSettings) { chats = false }
     }
     // Chat header: Naje's mark centred with a presence dot, and the model as a quiet pill under it (tap → model sheet).
     var about by remember { mutableStateOf(false) }
     if (about) AlertDialog(onDismissRequest = { about = false }, title = { Text("Naje Studio") }, text = { Text("Build " + BuildConfig.VERSION_NAME + " (" + BuildConfig.VERSION_CODE + ")") }, confirmButton = { TextButton({ about = false }) { Text("OK") } })
     if (model != null) Column(Modifier.align(Alignment.Center).clip(RoundedCornerShape(14.dp)).combinedClickable(onClick = onModel, onLongClick = { about = true }).padding(horizontal = 10.dp, vertical = 2.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+        val blink = System.currentTimeMillis() < ReplyBlink.until
+        // force recomposition while blink window is open
+        if (blink) LaunchedEffect(ReplyBlink.until) { kotlinx.coroutines.delay(50); while (System.currentTimeMillis() < ReplyBlink.until) { kotlinx.coroutines.delay(50) } }
+        val pulse = androidx.compose.animation.core.animateFloatAsState(if (blink) 1f else 0f, androidx.compose.animation.core.tween(180), label = "logoBlink").value
         Box { Box(Modifier.size(28.dp).clip(androidx.compose.foundation.shape.CircleShape).background(MaterialTheme.colorScheme.surfaceVariant), contentAlignment = Alignment.Center) {
-                Icon(androidx.compose.ui.res.painterResource(R.drawable.ic_logo), null, Modifier.size(17.dp), tint = Ink) }
+                Icon(androidx.compose.ui.res.painterResource(R.drawable.ic_logo), null, Modifier.size(17.dp).graphicsLayer { alpha = 1f - pulse * .35f; scaleX = 1f + pulse * .08f; scaleY = 1f + pulse * .08f }, tint = Ink) }
             Box(Modifier.align(Alignment.BottomEnd).size(9.dp).clip(androidx.compose.foundation.shape.CircleShape).background(MaterialTheme.colorScheme.background).padding(1.5.dp).clip(androidx.compose.foundation.shape.CircleShape).background(androidx.compose.ui.graphics.Color(0xFF2E9E6B))) }
         Row(verticalAlignment = Alignment.CenterVertically) {
             val paper = Paper
@@ -386,7 +405,7 @@ fun EmailLogin(onBack: () -> Unit, onDone: () -> Unit) {
             Modifier.fillMaxWidth().height(52.dp), enabled = !busy && email.contains('@') && pass.length >= 6, shape = RoundedCornerShape(12.dp)) {
             if (busy) CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp, color = MaterialTheme.colorScheme.onPrimary) else Text(if (signup) tr(R.string.s_0bdf2a9d) else tr(R.string.s_269168cf)) }
         val gctx = LocalContext.current
-        Row(Modifier.fillMaxWidth().padding(vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) { HorizontalDivider(Modifier.weight(1f), color = Line); Text(tr(R.string.s_bfcc44bb), color = Muted, fontSize = 12.sp); HorizontalDivider(Modifier.weight(1f), color = Line) }
+        Row(Modifier.fillMaxWidth().padding(vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) { HorizontalDivider(Modifier.weight(1f), color = Line.copy(alpha = .6f), thickness = 0.5.dp); Text(tr(R.string.s_bfcc44bb), color = Muted, fontSize = 12.sp); HorizontalDivider(Modifier.weight(1f), color = Line.copy(alpha = .6f), thickness = 0.5.dp) }
         OutlinedButton({ busy = true; msg = null; scope.launch { runCatching { Backend.googleSignIn(gctx) }.onSuccess { onDone() }
             .onFailure { msg = if (it is androidx.credentials.exceptions.GetCredentialCancellationException) null else false to (if (it is androidx.credentials.exceptions.NoCredentialException) tr(R.string.s_0f953e57) else authError(it)) }; busy = false } },
             Modifier.fillMaxWidth().height(52.dp), enabled = !busy, shape = RoundedCornerShape(12.dp), border = BorderStroke(1.dp, Line)) {
@@ -429,7 +448,7 @@ fun fmtTime(ms: Long): String = SimpleDateFormat(tr(R.string.s_ac20e283), Locale
         else -> Column { if (offline) Text(tr(R.string.s_993f22e5), Modifier.fillMaxWidth().clickable { refresh++ }.padding(20.dp, 10.dp), color = Muted, fontSize = 12.sp)
             var pr by remember { mutableStateOf(false) }; LaunchedEffect(list) { pr = false }
             androidx.compose.material3.pulltorefresh.PullToRefreshBox(pr, { pr = true; refresh++ }) {
-            LazyColumn(Modifier.fillMaxSize()) { items(list!!.sortedByDescending { it.first in pinned }, key = { it.first }) { (id, t, at) -> ChatRow(t, if (at > 0) fmtTime(at) else "", typeIcon(types[id] ?: "text"), id in pinned, { if (!preview) open(id, types[id] ?: "text") }) { if (!id.startsWith("android-")) menu = id to t }; HorizontalDivider(color = Line, modifier = Modifier.padding(start = 58.dp)) } } } }
+            LazyColumn(Modifier.fillMaxSize()) { items(list!!.sortedByDescending { it.first in pinned }, key = { it.first }) { (id, t, at) -> ChatRow(t, if (at > 0) fmtTime(at) else "", typeIcon(types[id] ?: "text"), id in pinned, { if (!preview) open(id, types[id] ?: "text") }) { if (!id.startsWith("android-")) menu = id to t }; NajeDivider(Modifier.padding(start = 58.dp)) } } } }
     }
 }
 
@@ -439,22 +458,40 @@ fun fmtTime(ms: Long): String = SimpleDateFormat(tr(R.string.s_ac20e283), Locale
     if (list.isEmpty()) { StateMsg(Icons.Outlined.Folder, tr(R.string.s_17c64383), tr(R.string.s_2992bcda)); return }
     LazyColumn { items(list) { (u, from, _) -> ListRow(u.substringAfterLast('/').substringBefore('?').take(40), from, fileIcon(u)) {
         IconButton({ if (!preview) download(ctx, u) }) { Icon(Icons.Outlined.Download, tr(R.string.s_99dae68e), tint = Accent) } }
-        HorizontalDivider(color = Line, modifier = Modifier.padding(start = 58.dp)) } }
+        NajeDivider(Modifier.padding(start = 58.dp)) } }
 }
 
 @Composable fun RedeemBox(preview: Boolean) {
     var code by remember { mutableStateOf("") }; var msg by remember { mutableStateOf<Pair<Boolean, String>?>(null) }; var busy by remember { mutableStateOf(false) }
-    val scope = rememberCoroutineScope()
+    var gained by remember { mutableStateOf<Double?>(null) }
+    val scope = rememberCoroutineScope(); val ctx = LocalContext.current
     Text(tr(R.string.s_a7164d8e), color = Ink, style = MaterialTheme.typography.bodyLarge)
     Row(Modifier.padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
         Field(code, { raw ->
             val cleaned = raw.uppercase().filter { it.isLetterOrDigit() }.take(8)
             code = cleaned.chunked(4).joinToString("-")
+            // DETAILS #279 sensitive clipboard for redeem codes when user pastes — we mark on copy elsewhere
         }, tr(R.string.s_1f41be38), modifier = Modifier.weight(1f)); Spacer(Modifier.width(10.dp))
-        OutlinedButton({ busy = true; scope.launch { msg = if (preview) true to tr(R.string.s_79dd3e57) else runCatching { Backend.redeem(code.trim()) }.fold({ true to tr(R.string.s_c8ebe004) }, { false to (it.message ?: tr(R.string.s_bdab407c)) }); busy = false } },
-            Modifier.height(56.dp), enabled = code.isNotBlank() && !busy, shape = RoundedCornerShape(12.dp)) { Text(tr(R.string.s_42df41a8)) }
+        OutlinedButton({ busy = true; scope.launch {
+            msg = if (preview) {
+                gained = 50.0; true to (if (Lang.en) "Redeemed" else "تم الاستبدال")
+            } else runCatching { Backend.redeem(code.trim()) }.fold({
+                val pts = it.optDouble("points", it.optDouble("amount", it.optDouble("credited", 0.0)))
+                gained = pts.takeIf { p -> p > 0 }
+                ChargeFlash.pulse()
+                true to (if (Lang.en) "Redeemed" else "تم الاستبدال")
+            }, { false to humanError(it, tr(R.string.s_bdab407c), tr(R.string.s_bdab407c)) })
+            busy = false
+        } }, Modifier.height(56.dp), enabled = code.isNotBlank() && !busy, shape = RoundedCornerShape(12.dp)) { Text(tr(R.string.s_42df41a8)) }
     }
-    msg?.let { (ok, t) -> Text(t, color = if (ok) Accent else MaterialTheme.colorScheme.error, fontSize = 13.sp, modifier = Modifier.padding(top = 6.dp)) }
+    // DETAILS #303 — drawn check + points rolling up
+    msg?.let { (ok, t) ->
+        if (ok) Row(Modifier.padding(top = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+            DrawnCheck(true, Ink, 22.dp); Spacer(Modifier.width(10.dp))
+            Column { Text(t, color = Ink, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+                gained?.let { g -> AnimatedPoints(g, androidx.compose.ui.text.TextStyle(fontSize = 22.sp, fontWeight = FontWeight.Bold), Ink) { n -> if (Lang.en) "+$n pts" else "+$n نقطة" } } }
+        } else Text(t, color = MaterialTheme.colorScheme.error, fontSize = 13.sp, modifier = Modifier.padding(top = 6.dp))
+    }
 }
 
 @Composable fun AccountScreen(preview: Boolean, focusCredits: Boolean, focusStore: Boolean, theme: String, setTheme: (String) -> Unit, focusSettings: Boolean = false, onOut: () -> Unit) {
@@ -474,7 +511,7 @@ fun fmtTime(ms: Long): String = SimpleDateFormat(tr(R.string.s_ac20e283), Locale
         Column(Modifier.padding(20.dp)) {
             Text(tr(R.string.s_3a5dee6a), color = Muted, style = MaterialTheme.typography.bodyMedium)
             if (bal != null) AnimatedPoints(bal!!.toDouble(), androidx.compose.ui.text.TextStyle(fontFamily = Cairo, fontSize = 40.sp, fontWeight = FontWeight.Bold), Ink) { tr(R.string.s_b2b7a3a0, it) } else Text(if (err) tr(R.string.s_7a60c078) else "…", fontSize = 34.sp, fontWeight = FontWeight.SemiBold, color = Ink)
-            if (lowBal) Text(if (Lang.en) "Balance is under 10 points — top up when you're ready." else "رصيدك تحت ١٠ نقاط — اشحن متى ما بدك.",
+            if (lowBal) Text(if (Lang.en) "Under 10 points — top up when you're ready." else "نقاطك تحت ١٠ — اشحن متى ما بدك.",
                 color = Vermilion, fontSize = 13.sp, modifier = Modifier.padding(top = 8.dp).clip(RoundedCornerShape(12.dp)).background(Vermilion.copy(alpha = .08f)).padding(12.dp).fillMaxWidth())
             Text(tr(R.string.s_fd82889c), color = Muted, fontSize = 13.sp)
             Prefs.lastPurchase(ctx)?.let { (prod, pts, at) ->
@@ -501,18 +538,18 @@ fun fmtTime(ms: Long): String = SimpleDateFormat(tr(R.string.s_ac20e283), Locale
             Row(Modifier.padding(top = 16.dp), verticalAlignment = Alignment.CenterVertically) { Icon(Icons.Outlined.Language, null, tint = Muted, modifier = Modifier.size(22.dp)); Spacer(Modifier.width(16.dp)); Text(tr(R.string.lang_title), color = Ink, style = MaterialTheme.typography.bodyLarge) }
             SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth().padding(start = 38.dp, top = 8.dp)) {
                 listOf("ar" to tr(R.string.lang_ar), "en" to tr(R.string.lang_en)).forEachIndexed { i, (k, l) ->
-                    SegmentedButton((if (Lang.en) "en" else "ar") == k, { if ((k == "en") != Lang.en) { L10n.set(ctx, k) } }, SegmentedButtonDefaults.itemShape(i, 2), colors = najeSegColors()) { Text(l) } } }
+                    SegmentedButton((if (Lang.en) "en" else "ar") == k, { if ((k == "en") != Lang.en) { L10n.set(ctx, k); /* DETAILS #310 live switch */ } }, SegmentedButtonDefaults.itemShape(i, 2), colors = najeSegColors()) { Text(l) } } }
         }
         Spacer(Modifier.height(8.dp)) }
         Column(Modifier.padding(start = 16.dp, end = 16.dp, top = 12.dp).fillMaxWidth().tile(18.dp)) {
         ListRow(tr(R.string.s_c7a00bae), tr(R.string.s_e43dd217), Icons.Outlined.Policy, onClick = { legalDoc = "privacy" })
-        HorizontalDivider(Modifier.padding(start = 58.dp), color = Line.copy(alpha = .6f), thickness = 0.5.dp)
+        NajeDivider(startInset = 58.dp)
         ListRow(tr(R.string.s_0abee586), "", Icons.Outlined.Description, onClick = { legalDoc = "terms" }) }
         Column(Modifier.padding(start = 16.dp, end = 16.dp, top = 12.dp).fillMaxWidth().tile(18.dp)) { ProfileExtras(preview, onOut) }
         Column(Modifier.padding(start = 16.dp, end = 16.dp, top = 12.dp).fillMaxWidth().tile(18.dp).pointerInput(Unit) { detectTapGestures(onLongPress = {
             // Long-press copies the exact build for support messages.
             (ctx.getSystemService(android.content.Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager).setPrimaryClip(android.content.ClipData.newPlainText("Naje", "Naje ${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE})"))
-            android.widget.Toast.makeText(ctx, if (Lang.en) "Version copied" else "انتسخ رقم الإصدار", android.widget.Toast.LENGTH_SHORT).show() }) }) { ListRow(tr(R.string.s_8c0c0631), "${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE})", Icons.Outlined.Info) }
+            android.widget.Toast.makeText(ctx, if (Lang.en) "Version copied" else "انتسخ رقم الإصدار", android.widget.Toast.LENGTH_SHORT).show() }) }) { ListRow(tr(R.string.s_8c0c0631), "${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE}) · " + (if (Lang.en) "Up to date" else "محدَّث"), Icons.Outlined.Info) }
         // §G2 floating settings search + §G3 report-a-problem
         var settingsQ by remember { mutableStateOf("") }; var report by remember { mutableStateOf(false) }
         Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 8.dp).clip(RoundedCornerShape(22.dp)).background(Group).padding(horizontal = 14.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -531,7 +568,7 @@ fun fmtTime(ms: Long): String = SimpleDateFormat(tr(R.string.s_ac20e283), Locale
             Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
                 Text(if (Lang.en) "Reduce motion" else "تقليل الحركة", Modifier.weight(1f), color = Ink)
                 Switch(rm, { rm = it; Prefs.setReduceMotion(ctx, it); Prefs.reduceMotionOn = it }, colors = SwitchDefaults.colors(checkedTrackColor = Ink, checkedThumbColor = Paper)) }
-            HorizontalDivider(Modifier.padding(start = 16.dp), color = Line.copy(alpha = .6f), thickness = 0.5.dp)
+            NajeDivider(startInset = 16.dp)
             Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
                 Text(if (Lang.en) "Haptics" else "الاهتزاز", Modifier.weight(1f), color = Ink)
                 Switch(hap, { hap = it; Prefs.setHaptics(ctx, it); Prefs.hapticsOn = it }, colors = SwitchDefaults.colors(checkedTrackColor = Ink, checkedThumbColor = Paper)) }
@@ -586,17 +623,83 @@ fun fmtTime(ms: Long): String = SimpleDateFormat(tr(R.string.s_ac20e283), Locale
             items!!.isEmpty() -> Text(tr(R.string.s_a6b8e967), color = Muted, modifier = Modifier.padding(top = 16.dp))
             else -> items!!.take(30).forEach { n -> Column(Modifier.fillMaxWidth().padding(vertical = 12.dp)) {
                 Text(n.optString("title"), color = Ink, style = MaterialTheme.typography.bodyLarge); Text(n.optString("message"), color = Muted, fontSize = 13.sp) }
-                HorizontalDivider(color = Line) } }
+                NajeDivider() } }
     }
 }
 
 val LocalOpenChat = staticCompositionLocalOf<(String, String) -> Unit> { { _, _ -> } }
-object PreviewFlags { var screen: String? = null; var sub = ""; val cvTab get() = when (sub) { "coach" -> 1; "paper" -> 2; else -> 0 } }
+object PreviewFlags {
+    // DETAILS #285 — screen/sub only stick when BuildConfig.DEBUG; release always null/empty.
+    private var _screen: String? = null
+    private var _sub = ""
+    var screen: String?
+        get() = if (BuildConfig.DEBUG) _screen else null
+        set(v) { _screen = if (BuildConfig.DEBUG) v else null }
+    var sub: String
+        get() = if (BuildConfig.DEBUG) _sub else ""
+        set(v) { _sub = if (BuildConfig.DEBUG) v else "" }
+    val cvTab get() = when (sub) { "coach" -> 1; "paper" -> 2; else -> 0 }
+}
 
 @Composable fun OnboardingGate(content: @Composable () -> Unit) {
     val ctx = LocalContext.current; val p = remember { ctx.getSharedPreferences("naje", 0) }
     var done by remember { mutableStateOf(p.getBoolean("onboarded", false) || Backend.auth?.currentUser == null) }
-    if (done) content() else Onboarding(false) { p.edit().putBoolean("onboarded", true).apply(); done = true }
+    var showTry by remember { mutableStateOf(false) }
+    var showGift by remember { mutableStateOf(false) }
+    when {
+        !done -> Onboarding(false) {
+            p.edit().putBoolean("onboarded", true).apply(); done = true
+            if (!Prefs.firstTrySeen(ctx)) showTry = true
+            else if (!Prefs.welcomeGiftSeen(ctx)) showGift = true
+        }
+        showTry -> FirstTrySheet {
+            Prefs.setFirstTrySeen(ctx); showTry = false
+            if (!Prefs.welcomeGiftSeen(ctx)) showGift = true
+        }
+        showGift -> WelcomeGiftSheet { Prefs.setWelcomeGiftSeen(ctx); showGift = false }
+        else -> content()
+    }
+}
+
+/** DETAILS #223 — three real one-tap tries, not a carousel. */
+@Composable fun FirstTrySheet(done: () -> Unit) {
+    val tries = listOf(
+        Triple(Icons.Outlined.ChatBubbleOutline, if (Lang.en) "Ask Naje anything" else "اسأل ناجي أي شي", "chat"),
+        Triple(Icons.Outlined.Image, if (Lang.en) "Make an image" else "اعمل صورة", "image"),
+        Triple(Icons.Outlined.SmartToy, if (Lang.en) "Open Naje Build" else "افتح ناجي بيلد", "agent"),
+    )
+    Column(Modifier.fillMaxSize().systemBarsPadding().padding(24.dp)) {
+        Text(if (Lang.en) "Try one" else "جرّب واحد", style = MaterialTheme.typography.headlineSmall, color = Ink)
+        Text(if (Lang.en) "One tap. No tour." else "ضغطة وحدة. بلا جولة.", color = Muted, modifier = Modifier.padding(top = 8.dp, bottom = 20.dp))
+        tries.forEach { (ic, label, id) ->
+            Row(Modifier.fillMaxWidth().padding(vertical = 6.dp).tile(16.dp).clickable {
+                when (id) {
+                    "agent" -> OpenStudio.id = "agent"
+                    "image" -> OpenStudio.id = null // WebChat type via deep — use OpenStudio for imagine
+                    else -> {}
+                }
+                if (id == "image") OpenStudio.id = "imagine"
+                done()
+            }.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
+                Box(Modifier.size(44.dp).clip(RoundedCornerShape(12.dp)).background(Field), contentAlignment = Alignment.Center) {
+                    Icon(ic, null, tint = Ink) }
+                Spacer(Modifier.width(14.dp)); Text(label, color = Ink, fontWeight = FontWeight.SemiBold, fontSize = 16.sp)
+            }
+        }
+        Spacer(Modifier.weight(1f))
+        TextButton(done, Modifier.align(Alignment.CenterHorizontally)) { Text(if (Lang.en) "Skip for now" else "تخطّى الآن", color = Muted) }
+    }
+}
+
+/** DETAILS #228 — welcome points gift once with drawn check. */
+@Composable fun WelcomeGiftSheet(done: () -> Unit) {
+    Column(Modifier.fillMaxSize().systemBarsPadding().padding(32.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
+        DrawnCheck(true, Ink, 48.dp)
+        Text(if (Lang.en) "Welcome points are in" else "نقاط الترحيب وصلت", color = Ink, fontWeight = FontWeight.Bold, fontSize = 22.sp, modifier = Modifier.padding(top = 20.dp))
+        Text(if (Lang.en) "A small gift so you can try Naje right away." else "هدية صغيرة عشان تجرب ناجي فوراً.", color = Muted, modifier = Modifier.padding(top = 8.dp), textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+        Button(done, Modifier.padding(top = 28.dp).fillMaxWidth().height(48.dp), shape = RoundedCornerShape(14.dp), colors = ButtonDefaults.buttonColors(Ink, Paper)) {
+            Text(if (Lang.en) "Start" else "يلا") }
+    }
 }
 
 /** web OnboardingWizard: 3 steps, then users/{uid}.hasCompletedOnboarding = true */

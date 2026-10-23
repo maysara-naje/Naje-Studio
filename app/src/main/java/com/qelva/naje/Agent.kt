@@ -61,7 +61,7 @@ fun compactSources(src: List<JSONObject>, mediaLabel: String): JSONArray { var u
                 OutlinedButton({ adding = null }, shape = RoundedCornerShape(24.dp)) { Text(tr(R.string.s_eed790a8)) }
                 Button({ if (title.isBlank()) return@Button; add(if (t == "link") JSONObject().put("title", title.trim()).put("type", "link").put("url", body.trim()).put("content", body.trim()) else JSONObject().put("title", title.trim()).put("type", "text").put("content", body.trim())) },
                     Modifier.weight(1f), shape = RoundedCornerShape(24.dp), colors = ButtonDefaults.buttonColors(Ink, MaterialTheme.colorScheme.background)) { Text(a(ctx, "saveSource"), fontWeight = FontWeight.Bold) } } } }
-        HorizontalDivider(color = Line, modifier = Modifier.padding(vertical = 14.dp))
+        NajeDivider(Modifier.padding(vertical = 14.dp))
         if (sources.isEmpty()) Text(a(ctx, "noSources", tr(R.string.ag_empty)), color = Muted)
         sources.toList().forEach { s -> Row(Modifier.fillMaxWidth().padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
             Icon(when (s.optString("type")) { "image" -> Icons.Outlined.Image; "link" -> Icons.Outlined.Link; "text" -> Icons.Outlined.Notes; else -> Icons.Outlined.Description }, null, tint = Muted, modifier = Modifier.size(22.dp))
@@ -90,7 +90,7 @@ fun compactSources(src: List<JSONObject>, mediaLabel: String): JSONArray { var u
             else -> lessons!!.forEach { l -> Row(Modifier.fillMaxWidth().padding(vertical = 10.dp), verticalAlignment = Alignment.Top) {
                 Text("—", color = Muted, modifier = Modifier.padding(end = 10.dp)); Text(l.optString("lesson"), color = Ink, modifier = Modifier.weight(1f))
                 IconButton({ save(lessons!!.filter { it.optString("id") != l.optString("id") }) }, Modifier.size(28.dp)) { Icon(Icons.Outlined.Close, null, tint = Muted, modifier = Modifier.size(16.dp)) } }
-                HorizontalDivider(color = Line) } }
+                NajeDivider() } }
     } }
 }
 
@@ -106,8 +106,8 @@ fun BackgroundRuns(preview: Boolean, onOpen: (String) -> Unit) {
         val all = runCatching { Backend.fsQuery("autonoma_missions", mapOf("ownerId" to (Backend.uid ?: return@LaunchedEffect)), 40) }.getOrDefault(emptyList())
         val active = all.filter { it.optString("status") in listOf("executing", "paused", "needs_input") }
         val unreadDone = all.filter { it.optString("status") == "completed" && it.optString("_id") !in seen }
-            .sortedByDescending { it.optLong("updatedAt") }.take(3)
-        runs = (active + unreadDone).sortedByDescending { it.optLong("updatedAt") }
+        RunsDot.has = unreadDone.isNotEmpty()
+        runs = (active + unreadDone).sortedByDescending { it.optLong("updatedAt") }.take(3)
         kotlinx.coroutines.delay(8000) } }
     if (runs.isEmpty()) return
     Text(tr(R.string.bg_list), color = Muted, fontSize = 12.sp, modifier = Modifier.padding(start = 12.dp, top = 4.dp, bottom = 2.dp))

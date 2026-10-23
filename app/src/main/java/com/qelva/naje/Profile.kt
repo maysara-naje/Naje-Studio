@@ -74,14 +74,14 @@ private fun p(ctx: Context, k: String) = WebData.t(ctx, "shell.profile.$k")
                     .onFailure { e -> val m = e.message.orEmpty(); msg = when { "already" in m -> p(ctx, "emailInUse"); "recent" in m -> p(ctx, "reloginEmail"); "credential" in m || "password" in m -> p(ctx, "wrongCurrentPassword"); else -> p(ctx, "emailChangeError") } to false }
                     busy = false } } }
 
-        HorizontalDivider(color = Line, modifier = Modifier.padding(vertical = 10.dp))
+        NajeDivider(Modifier.padding(vertical = 10.dp))
         listOf(Triple("pref_notify_realtime", tr(R.string.pf_push), Icons.Outlined.NotificationsActive), Triple("pref_email_digest", tr(R.string.pf_digest), Icons.Outlined.MarkEmailUnread),
             Triple("pref_auto_backup", tr(R.string.pf_backup), Icons.Outlined.CloudSync)).forEach { (k, l, ic) -> var on by remember { mutableStateOf(prefs.getBoolean(k, k != "pref_email_digest")) }
             Row(Modifier.fillMaxWidth().heightIn(min = 52.dp), verticalAlignment = Alignment.CenterVertically) {
                 Icon(ic, null, tint = Muted, modifier = Modifier.size(22.dp)); Text(l, color = Ink, modifier = Modifier.padding(start = 16.dp).weight(1f))
                 Switch(on, { on = it; prefs.edit().putBoolean(k, it).apply(); if (k == "pref_notify_realtime") msg = p(ctx, if (it) "pushOn" else "pushOff") to true }) } }
 
-        HorizontalDivider(color = Line, modifier = Modifier.padding(vertical = 10.dp))
+        NajeDivider(Modifier.padding(vertical = 10.dp))
         Row2(Icons.Outlined.Download, tr(R.string.pf_export), tr(R.string.pf_export_sub)) { if (busy || preview) return@Row2; busy = true
             scope.launch { runCatching { exportAll(ctx) }.onSuccess { msg = p(ctx, "exportOk") to true }.onFailure { msg = p(ctx, "exportFail") to false }; busy = false } }
         Row2(Icons.Outlined.DeleteForever, tr(R.string.pf_danger), p(ctx, "deleteModalRest"), danger = true) { del = 1 }

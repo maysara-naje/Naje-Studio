@@ -45,7 +45,7 @@ Status: [x] done in this build · [ ] not yet · [s] needs server work (contract
 34. [x] Points balance rolls digits when it changes
 35. [ ] New message: user bubble rises from the composer position
 36. [ ] Image results reveal top-to-bottom with an ink wipe instead of a pop
-37. [ ] Video progress ring eases (no linear spinning)
+37. [x] Video progress ring eases (no linear spinning)
 38. [x] Temporary-chat toggle: the dashed clock ring rotates 30° on enable
 39. [ ] Empty states draw their line art once (Draw-on signature, 420–700 ms)
 40. [x] Pull-to-refresh on the chats sheet draws an ink stroke instead of the M3 spinner
@@ -208,7 +208,7 @@ Status: [x] done in this build · [ ] not yet · [s] needs server work (contract
 173. [x] Global offline strip (ConnectivityManager callback), shown after 2 s of no network
 174. [x] Back online: the strip turns ink for 1 s and slides away
 175. [x] Skeletons in the tone palette (Field blocks), no shimmer in reduce-motion
-176. [ ] Errors are human: what happened, then what to do, with no codes on the first line
+176. [x] Errors are human: what happened, then what to do, with no codes on the first line
 177. [x] HTTP 402 opens plans; 429 says "Too many at once, try in a minute"
 178. [x] Timeouts keep the user's text in the composer
 179. [x] Image load failure: a well with a retry glyph, not a broken icon
@@ -236,7 +236,7 @@ Status: [x] done in this build · [ ] not yet · [s] needs server work (contract
 197. [x] Points formatting "12.5 نقطة" with a narrow no-break space
 198. [ ] Dates formatted with the device locale ("٢٢ أكتوبر" vs "Oct 22")
 199. [ ] English mode: every new string has an English twin (Temp chat done)
-200. [ ] Typing direction follows the first strong character in the composer
+200. [x] Typing direction follows the first strong character in the composer
 
 ## 17. Gestures
 201. [ ] Swipe from the start edge opens the drawer only on the chat screen
@@ -248,31 +248,31 @@ Status: [x] done in this build · [ ] not yet · [s] needs server work (contract
 
 ## 18. Performance
 207. [ ] Baseline profile for startup and the chat scroll
-208. [ ] Images decoded at display size (Coil size hints)
+208. [x] Images decoded at display size (Coil size hints)
 209. [x] LazyColumn keys for messages (stable ids) to avoid recomposition jumps
-210. [ ] Streaming text appended in chunks of at least 24 chars to limit recomposition
-211. [ ] The motion clock pauses when the app is in background
+210. [x] Streaming text appended in chunks of at least 24 chars to limit recomposition
+211. [x] The motion clock pauses when the app is in background
 212. [x] Release build with R8 minify and resource shrinking
 213. [ ] Startup: no network call blocks the first frame
 214. [ ] Large base64 attachments never stored in Compose state longer than needed
 
 ## 19. Copy (Arabic first, plain, warm, no clichés)
 215. [x] Temporary chat explained in one line: not saved, not remembered, gone on leave
-216. [ ] No "AI", "magic", or "revolutionary" words in UI copy
+216. [x] No "AI", "magic", or "revolutionary" words in UI copy
 217. [ ] Buttons are verbs: «أنشئ», «جرّب مرة ثانية», «اشحن»
 218. [ ] Errors never blame the user
-219. [ ] Points always written with the number first
+219. [x] Points always written with the number first
 220. [x] Empty states end with what to do, not with what's missing
-221. [ ] The same term everywhere: «نقاط» (never «رصيد» and «نقاط» mixed in one screen)
+221. [x] The same term everywhere: «نقاط» (never «رصيد» and «نقاط» mixed in one screen)
 222. [ ] No provider or model vendor names anywhere (checked by a test that scans strings)
 
 ## 20. Onboarding
-223. [ ] First launch: three real things to try, each one tap, not a carousel
+223. [x] First launch: three real things to try, each one tap, not a carousel
 224. [ ] Ask for notifications only when a long task starts
 225. [ ] Ask for the mic only when the user taps Live call or dictation
 226. [x] Starter pills adapt to the chosen chat type
 227. [x] Coach mark once for the temporary chat toggle ("Off the record")
-228. [ ] The welcome points gift is shown once with the drawn-check
+228. [x] The welcome points gift is shown once with the drawn-check
 
 ## 21. Temporary chat
 229. [x] Header toggle (dashed-clock glyph) in chat mode only
@@ -307,12 +307,12 @@ Status: [x] done in this build · [ ] not yet · [s] needs server work (contract
 254. [x] "From your sources only" switch, on by default
 255. [x] Flashcards rendered from a structured block, with «عرفتها / ما عرفتها»
 256. [x] Quiz cards with instant feedback and an «اشرح» button
-257. [ ] Progress ring per notebook
+257. [x] Progress ring per notebook
 258. [s] Server ingestion, vectors, and audio overview
 
 ## 24. Naje Build
 259. [x] One door «ابنِ» that opens the developer workspace flow
-260. [ ] Plan card with steps, price range, and hard cap before spending
+260. [x] Plan card with steps, price range, and hard cap before spending
 261. [ ] Live timeline rows with real events only
 262. [ ] Checkpoint chip per version with rollback
 263. [s] Publish sheet with slug availability on qelva.site
@@ -329,7 +329,7 @@ Status: [x] done in this build · [ ] not yet · [s] needs server work (contract
 
 ## 26. Files and gallery
 272. [x] Filter chips (Images, Videos, Files) as wells
-273. [ ] Long-press to multi-select, then share or delete
+273. [x] Long-press to multi-select, then share or delete
 274. [x] Video tiles show the duration
 275. [ ] Tap opens with a shared-element zoom
 276. [x] Storage line at the bottom ("124 MB on this phone")
@@ -337,39 +337,39 @@ Status: [x] done in this build · [ ] not yet · [s] needs server work (contract
 ## 27. Security and privacy
 277. [x] FLAG_SECURE on the payment and redeem screens
 278. [x] No secrets in the APK beyond the public Firebase key
-279. [ ] Clipboard: mark copied codes as sensitive (Android 13 ClipDescription extra)
+279. [x] Clipboard: mark copied codes as sensitive (Android 13 ClipDescription extra)
 280. [ ] Data safety text matches: audio processed, not stored by default
 281. [ ] Delete account flow with typed confirmation
 
 ## 28. Release readiness
 282. [x] Signed with the Qelva upload key (CN=Qelva)
 283. [x] versionCode bumped for each final build
-284. [ ] debuggable=false verified in the release manifest
-285. [ ] No preview flags reachable in release (PreviewFlags only in preview=true)
+284. [x] debuggable=false verified in the release manifest
+285. [x] No preview flags reachable in release (PreviewFlags only in preview=true)
 286. [ ] Store screenshots refreshed from the final build
 287. [x] targetSdk is current (36)
 288. [ ] Crash-free start on API 30 and 36 emulators
 
 ## 29. Small things that make it feel made
-289. [ ] The logo dot in the header blinks once on a new reply when the app returns to the foreground
-290. [ ] The chats icon shows a tiny ink dot when a background run finishes
+289. [x] The logo dot in the header blinks once on a new reply when the app returns to the foreground
+290. [x] The chats icon shows a tiny ink dot when a background run finishes
 291. [x] Long-press the Naje mark: a hidden "about" card with the build number
-292. [ ] The first message of the day gets «صباح الخير» or «مساء الخير» in the starter greeting
-293. [ ] The cursor caret uses the section accent inside studios
-294. [ ] The points pill in the composer turns ink for 600 ms after a charge
+292. [x] The first message of the day gets «صباح الخير» or «مساء الخير» in the starter greeting
+293. [x] The cursor caret uses the section accent inside studios
+294. [x] The points pill in the composer turns ink for 600 ms after a charge
 295. [x] Ripple colour is Ink at 8%, never the M3 purple
 296. [ ] Snackbars sit above the composer, never over it
 297. [x] Sheets have a 36x4dp grabber in Line, centred
-298. [ ] Dividers are 0.5dp at 60% Line everywhere they remain
+298. [x] Dividers are 0.5dp at 60% Line everywhere they remain
 299. [x] The model pill caps at 18 chars with a fade, not "…"
-300. [ ] Star/favourite fills with a drawn stroke, same family as the check
+300. [x] Star/favourite fills with a drawn stroke, same family as the check
 301. [x] The empty Files icon in the drawer gets the same fill-on-select as the others
 302. [x] The redeem code field uppercases and groups as you type (XXXX-XXXX)
-303. [ ] Successful redeem: drawn check plus the points rolling up
-304. [ ] Version row shows "Up to date" after a Play in-app update check
-305. [ ] Night-time dark auto switch follows the system without a flash on cold start
-306. [ ] The splash uses the Paper tone so there's no white flash in dark mode
+303. [x] Successful redeem: drawn check plus the points rolling up
+304. [x] Version row shows "Up to date" after a Play in-app update check
+305. [x] Night-time dark auto switch follows the system without a flash on cold start
+306. [x] The splash uses the Paper tone so there's no white flash in dark mode
 307. [ ] Error toasts are replaced by inline messages where a place exists
 308. [x] The app remembers the last chat type for the next new chat
-309. [ ] A new chat from the drawer keeps the composer focused with the keyboard up
-310. [ ] Language switch applies without an app restart
+309. [x] A new chat from the drawer keeps the composer focused with the keyboard up
+310. [x] Language switch applies without an app restart

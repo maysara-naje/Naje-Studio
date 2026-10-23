@@ -63,9 +63,9 @@ val STUDIOS get() = listOf(
         listOf(tr(R.string.s_ab79fc14), tr(R.string.s_63ae9a15), tr(R.string.s_5b3a338f)), tr(R.string.s_89754563), "Research assistant. Cite sources, separate facts from assumptions.",
         listOf(tr(R.string.s_483e21a3), tr(R.string.s_d558a91a)), group = tr(R.string.s_5c7d4545)),
     Studio("learn", if (Lang.en) "Learn with NAJE" else "تعلّم مع ناجي", "/naje-learn",
-        if (Lang.en) "Notebooks grounded in your sources — ask, flashcards, quiz, briefing." else "دفاتر من مصادرك: اسأل، بطاقات، اختبار، إحاطة.",
-        Icons.Outlined.MenuBook, "learn", emptyList(), if (Lang.en) "Ask your notebook…" else "اسأل دفتر ملاحظاتك…",
-        starters = if (Lang.en) listOf("Summarise my sources", "Make flashcards", "Quiz me") else listOf("لخّص مصادري", "اعمل بطاقات", "اختبرني"),
+        if (Lang.en) "Source notebooks, cited answers, quizzes." else "دفاتر مصادر، أسئلة باقتباسات، واختبارات.",
+        Icons.Outlined.MenuBook, "learn", emptyList(), if (Lang.en) "Ask your notebook…" else "اسأل دفترك…",
+        starters = if (Lang.en) listOf("Summarise my sources", "Make flashcards", "Quiz me") else listOf("لخّص مصادري", "اعمل بطاقات حفظ", "اختبرني"),
         group = tr(R.string.s_a4cfb40b)),
     Studio("cv", tr(R.string.s_2553d21d), "/naje-cv", tr(R.string.s_2866c84a), Icons.Outlined.Badge, "chat",
         CV_PERSONAS.map { it.label }, tr(R.string.s_93856b96), "CV writer. Ask only for missing essentials, then produce an ATS-friendly CV and offer PDF export.",
@@ -120,7 +120,7 @@ fun StudiosHub(open: (Studio) -> Unit) {
         item(key = "g_$g") { Text(g, color = Muted, fontSize = 12.sp, fontWeight = FontWeight.Medium, letterSpacing = .3.sp, modifier = Modifier.padding(start = 8.dp, top = 22.dp, bottom = 8.dp)) }
         item(key = "c_$g") { AppearIn(g) { Column(Modifier.fillMaxWidth().tile(18.dp)) {
             list.forEachIndexed { i, s -> val tint = when (s.id) { "creative" -> Vermilion; "ad" -> Tungsten; else -> Ink }
-                if (i > 0) HorizontalDivider(Modifier.padding(start = 64.dp), color = Line.copy(alpha = .6f), thickness = 0.5.dp)
+                if (i > 0) NajeDivider(startInset = 64.dp)
                 Row(Modifier.fillMaxWidth().combinedClickable(
                     onClick = { Prefs.setRecentStudio(ctx, s.id); open(s) },
                     onLongClick = {
@@ -136,7 +136,7 @@ fun StudiosHub(open: (Studio) -> Unit) {
                             if (s.id in listOf("agent", "learn")) Text(if (Lang.en) "New" else "جديد", Modifier.padding(start = 8.dp).clip(RoundedCornerShape(8.dp)).background(Field).padding(horizontal = 7.dp, vertical = 2.dp), color = Muted, fontSize = 10.sp)
                         }
                         Text(s.desc, color = Muted, fontSize = 12.5.sp, lineHeight = 18.sp, maxLines = 2)
-                        val pts = when (s.id) { "ad" -> if (Lang.en) "from 12 pts" else "من ١٢ نقطة"; "agent", "dev", "learn" -> if (Lang.en) "from 2 pts" else "من ٢ نقطة"; "creative" -> if (Lang.en) "from 3 pts" else "من ٣ نقاط"; "cv" -> if (Lang.en) "from 1 pt" else "من نقطة"; else -> if (Lang.en) "from 1 pt" else "من نقطة" }
+                        val pts = when (s.id) { "ad" -> if (Lang.en) "12 pts+" else "١٢ نقطة+"; "agent", "dev", "learn" -> if (Lang.en) "2 pts+" else "٢ نقطة+"; "creative" -> if (Lang.en) "3 pts+" else "٣ نقاط+"; "cv" -> if (Lang.en) "1 pt+" else "١ نقطة+"; else -> if (Lang.en) "1 pt+" else "١ نقطة+" }
                         Text(pts, color = Muted, fontSize = 11.sp, modifier = Modifier.padding(top = 2.dp))
                     }
                     val need = STUDIO_MIN_TIER[s.id] ?: 0
@@ -171,7 +171,7 @@ fun StudioScreen(s0: Studio, preview: Boolean, back: () -> Unit) = Column(Modifi
         Text(if (build) BUILD_NAME else s.name, style = MaterialTheme.typography.titleMedium, color = Ink, modifier = Modifier.weight(1f))
         if (build) BuildSwitch(s.id) { id -> Prefs.setBuildMode(ctxBuild, id); s = STUDIOS.first { it.id == id } }
     }
-    HorizontalDivider(color = Line.copy(alpha = .6f), thickness = 0.5.dp)
+    NajeDivider()
     if (build) BuildChrome(preview, s.id == "dev")
     LaunchedEffect(Unit) { if (!preview) UserTier.load() else if (PreviewFlags.sub == "gate") UserTier.rank = 2 }
     val need = STUDIO_MIN_TIER[s.id] ?: 0
@@ -181,8 +181,8 @@ fun StudioScreen(s0: Studio, preview: Boolean, back: () -> Unit) = Column(Modifi
     if (s.id == "ident") { IdentStudio(preview); return@Column }
     if (s.id == "learn") {
         if (!preview && !Caps.learn) {
-            StateMsg(Icons.Outlined.CloudOff, if (Lang.en) "Learn with NAJE is waking up" else "تعلّم مع ناجي بيصحى",
-                if (Lang.en) "The learn surface is not live on the server yet." else "سطح التعلّم مش مباشر على السيرفر بعد.")
+            StateMsg(Icons.Outlined.CloudOff, if (Lang.en) "Learn with NAJE is offline" else "تعلّم مع ناجي غير متصل",
+                if (Lang.en) "The learn capability flag is off on this server." else "علم التعلّم مطفي على هالسيرفر.")
             return@Column
         }
         LearnStudio(preview); return@Column
@@ -360,7 +360,7 @@ private fun GenStudioBody(s: Studio, preview: Boolean) {
         if (adVid) Spacer(Modifier.height(84.dp))
     }
     if (adVid) { val pts = adPoints(adPro.duration, adPro.resolution, remember { WebData.load(ctx, "lib__omniAd") })
-        Surface(color = Paper.copy(alpha = .94f), modifier = Modifier.align(Alignment.BottomCenter).fillMaxWidth()) { Column { HorizontalDivider(color = Line, thickness = 0.75.dp)
+        Surface(color = Paper.copy(alpha = .94f), modifier = Modifier.align(Alignment.BottomCenter).fillMaxWidth()) { Column { NajeDivider()
             var ask by remember { mutableStateOf<String?>(null) }; var short by remember { mutableStateOf(false) }; var bal by remember { mutableStateOf<Double?>(null) }
             LaunchedEffect(Unit) { if (!preview) { SpendGuard.load(ctx); bal = runCatching { Backend.balance() }.getOrNull() } }
             ask?.let { r -> SpendConfirm(r, short, { ask = null; produceRef.value() }, { ask = null; PayGate.show = true }) { ask = null } }
@@ -398,7 +398,7 @@ fun ListStudio(s: Studio, preview: Boolean) {
         items == null -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { CircularProgressIndicator(Modifier.size(28.dp), strokeWidth = 2.5.dp) }
         items!!.isEmpty() -> StateMsg(s.icon, tr(R.string.s_364ccbe7), if (s.id == "projects") tr(R.string.s_21bced7c) else tr(R.string.s_cf24e9fc))
         else -> LazyColumn { items(items!!.size) { i -> val (a, b) = items!![i]
-            Box(Modifier.clickable(enabled = s.id == "projects") { mem = (ids.getOrNull(i) ?: "p$i") to a }) { ListRow(a, b, s.icon) }; HorizontalDivider(color = Line, modifier = Modifier.padding(start = 58.dp)) } }
+            Box(Modifier.clickable(enabled = s.id == "projects") { mem = (ids.getOrNull(i) ?: "p$i") to a }) { ListRow(a, b, s.icon) }; NajeDivider(Modifier.padding(start = 58.dp)) } }
     }
     mem?.let { (pid, title) -> MemorySheet(pid, title, preview) { mem = null } }
 }
@@ -469,7 +469,7 @@ fun ListRow(a: String, b: String, icon: ImageVector? = null, onClick: (() -> Uni
                 Column(Modifier.weight(1f)) { Text(m.optString("label"), color = Ink); Text(listOf(m.optString("type"), tr(R.string.s_5d154d23).format(m.optDouble("rawSizeBytes", 0.0) / 1024)).filter { it.isNotBlank() }.joinToString(" · "), color = Muted, fontSize = 12.sp)
                     if (m.optString("summary").isNotBlank()) Text(m.optString("summary"), color = Muted, fontSize = 13.sp, modifier = Modifier.padding(top = 4.dp)) }
                 IconButton({ editing = m }) { Icon(Icons.Outlined.Edit, tr(R.string.s_759fdc24), Modifier.size(18.dp), tint = Muted) }
-                IconButton({ deleting = m }) { Icon(Icons.Outlined.DeleteOutline, tr(R.string.s_3b9854e1), Modifier.size(18.dp), tint = MaterialTheme.colorScheme.error) } }; HorizontalDivider(color = Line) } }
+                IconButton({ deleting = m }) { Icon(Icons.Outlined.DeleteOutline, tr(R.string.s_3b9854e1), Modifier.size(18.dp), tint = MaterialTheme.colorScheme.error) } }; NajeDivider() } }
     }
     if (adding) MemoryAddDialog(preview, { adding = false }) { body -> adding = false; if (preview) return@MemoryAddDialog
         scope.launch { runCatching { Backend.call("/api/projects/$pid/memory", body) }.onSuccess { toast(tr(R.string.s_f553e839)); reload++ }.onFailure { toast(it.message ?: tr(R.string.s_4d3dea65)) } } }
@@ -504,7 +504,7 @@ fun ListRow(a: String, b: String, icon: ImageVector? = null, onClick: (() -> Uni
 
 
 /** Mirrors server FEATURE_MIN_TIER (android-steer): Agent/Ad/Bot Pro+, Developer Core+, Creatively/Source Lite+. */
-val STUDIO_MIN_TIER = mapOf("agent" to 3, "ad" to 3, "bot" to 3, "dev" to 2, "creative" to 1, "source" to 1)
+val STUDIO_MIN_TIER = mapOf("agent" to 3, "ad" to 3, "bot" to 3, "dev" to 2, "creative" to 1, "source" to 1, "learn" to 4)
 
 @Composable fun StudioGate(name: String, need: Int) = Column(Modifier.fillMaxSize().padding(32.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
     Icon(Icons.Outlined.Lock, null, tint = Ink, modifier = Modifier.size(36.dp))
@@ -561,15 +561,25 @@ val BUILD_NAME get() = if (Lang.en) "Naje Build" else "ناجي بيلد"
                 Text(if (Lang.en) "Published site" else "الموقع المنشور", color = Muted, fontSize = 11.sp)
                 Text(publishUrl.removePrefix("https://"), color = Ink, fontSize = 13.sp, maxLines = 1)
             }
-            IconButton({
-                (ctx.getSystemService(android.content.Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager)
-                    .setPrimaryClip(android.content.ClipData.newPlainText("link", publishUrl))
-            }, Modifier.size(32.dp)) { Icon(Icons.Outlined.ContentCopy, null, Modifier.size(16.dp), tint = Muted) } }
+            IconButton({ copySensitive(ctx, "link", publishUrl) }, Modifier.size(32.dp)) { Icon(Icons.Outlined.ContentCopy, null, Modifier.size(16.dp), tint = Muted) } }
         Row(Modifier.padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
             Row(Modifier.clip(RoundedCornerShape(14.dp)).background(if (planFirst) Ink else Field).clickable { planFirst = !planFirst }.padding(horizontal = 12.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                 androidx.compose.material3.Checkbox(planFirst, { planFirst = it }, Modifier.size(18.dp), colors = androidx.compose.material3.CheckboxDefaults.colors(checkedColor = if (planFirst) Paper else Ink, uncheckedColor = Ink, checkmarkColor = Ink))
                 Spacer(Modifier.width(6.dp)); Text(if (Lang.en) "Plan first" else "خطة أولاً", color = if (planFirst) Paper else Ink, fontSize = 13.sp) }
-            Text(if (Lang.en) "from 2 pts" else "من ٢ نقطة", Modifier.clip(RoundedCornerShape(14.dp)).background(Field).padding(horizontal = 12.dp, vertical = 8.dp), color = Muted, fontSize = 13.sp)
+            Text(if (Lang.en) "2 pts" else "٢ نقطة", Modifier.clip(RoundedCornerShape(14.dp)).background(Field).padding(horizontal = 12.dp, vertical = 8.dp), color = Muted, fontSize = 13.sp)
             Text("HTTPS", Modifier.clip(RoundedCornerShape(14.dp)).background(Field).padding(horizontal = 12.dp, vertical = 8.dp), color = Muted, fontSize = 12.sp) }
+        // DETAILS #260 — plan card: steps, price range, hard cap before spending
+        if (planFirst) Column(Modifier.fillMaxWidth().padding(top = 10.dp).tile(14.dp).padding(14.dp)) {
+            Text(if (Lang.en) "Plan before spend" else "خطة قبل الصرف", color = Ink, fontWeight = FontWeight.SemiBold, fontSize = 14.sp)
+            listOf(
+                if (Lang.en) "1. Scope the mission" else "١. حدّد المهمة",
+                if (Lang.en) "2. Price each step" else "٢. سعّر كل خطوة",
+                if (Lang.en) "3. Cap spend, then run" else "٣. ضع سقفاً، بعدين نفّذ",
+            ).forEach { Text(it, color = Muted, fontSize = 13.sp, modifier = Modifier.padding(top = 4.dp)) }
+            Row(Modifier.padding(top = 10.dp).fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                Text(if (Lang.en) "Est. 2–14 pts" else "تقدير ٢–١٤ نقطة", color = Ink, fontSize = 13.sp, fontWeight = FontWeight.Medium)
+                Text(if (Lang.en) "Hard cap: ask first" else "سقف: اسأل أولاً", color = Muted, fontSize = 12.sp)
+            }
+        }
     }
 }

@@ -121,7 +121,7 @@ fun CvStudio(preview: Boolean, startTab: Int = 0, gate: Boolean = false) {
             Column(Modifier.clickable(remember { androidx.compose.foundation.interaction.MutableInteractionSource() }, null) { tab = i }.padding(vertical = 8.dp)) {
                 Text(l, color = if (tab == i) Ink else Muted, fontWeight = if (tab == i) FontWeight.Bold else FontWeight.Medium, fontSize = 15.sp)
                 Box(Modifier.padding(top = 6.dp).height(2.dp).width(if (tab == i) 22.dp else 0.dp).background(Ink)) } } }
-        HorizontalDivider(color = Line)
+        NajeDivider()
         if (cv.optBoolean("_demo") || runCatching { CvJs.eval(ctx, "CV.isDemoCv(${cv})") == "true" }.getOrDefault(false))
             Text(w(ctx, "cv.studio.demoBanner"), color = Muted, fontSize = 12.sp, modifier = Modifier.fillMaxWidth().background(Raised).padding(horizontal = 20.dp, vertical = 8.dp))
         Box(Modifier.weight(1f)) {
@@ -151,7 +151,7 @@ fun CvStudio(preview: Boolean, startTab: Int = 0, gate: Boolean = false) {
                 .forEachIndexed { i, (a, b, go) -> AppearIn(i) { Row(Modifier.fillMaxWidth().pressScale().clickable { go() }.padding(vertical = 16.dp), verticalAlignment = Alignment.Top) {
                     Text("0${i + 1}", color = Muted, fontSize = 13.sp, fontWeight = FontWeight.Bold, modifier = Modifier.width(36.dp).padding(top = 3.dp))
                     Column(Modifier.weight(1f)) { Text(w(ctx, a), color = Ink, fontSize = 18.sp, fontWeight = FontWeight.Bold); Text(w(ctx, b), color = Muted, fontSize = 14.sp, modifier = Modifier.padding(top = 2.dp)) } }
-                    HorizontalDivider(color = Line) } }
+                    NajeDivider() } }
         } else {
             var c by remember { mutableStateOf(JSONObject(cv.toString())) }
             fun put(k: String, v: Any) { c = JSONObject(c.toString()).put(k, v) }
@@ -333,7 +333,7 @@ private val SECTIONS = listOf("identity", "contact", "experience", "education", 
         val tips = score.optJSONArray("tips")?.objs().orEmpty()
         if (tips.isNotEmpty()) item { Sec("", w(ctx, "cv.coach.improve")) { tips.forEach { t ->
             Column(Modifier.padding(vertical = 8.dp)) { Text(t.optString("title"), color = Ink, fontWeight = FontWeight.Bold); Text(t.optString("body"), color = Muted, fontSize = 13.sp, modifier = Modifier.padding(top = 2.dp)) }
-            HorizontalDivider(color = Line) } } }
+            NajeDivider() } } }
         // REQUESTS_AUDIT #85 — AskForm wired to /v1/cv/ask-form + /apply
         item { Sec("", if (Lang.en) "Fill the gaps" else "كمّل الناقص", if (Lang.en) "Only the fields still missing — applied into your CV." else "بس الحقول الناقصة، بتنضاف على سيرتك.") {
             formErr?.let { Text(it, color = MaterialTheme.colorScheme.error, fontSize = 13.sp, modifier = Modifier.padding(bottom = 8.dp)) }

@@ -74,6 +74,13 @@ object Prefs {
     /** Naje Build inner tab: "agent" (Build) or "dev" (Code). One door in the hub. */
     fun buildMode(c: Context) = p(c).getString("build_mode", "agent") ?: "agent"
     fun setBuildMode(c: Context, id: String) = p(c).edit().putString("build_mode", id).apply()
+    fun greetingDay(c: Context) = p(c).getString("greet_day", "") ?: ""
+    fun setGreetingDay(c: Context, d: String) = p(c).edit().putString("greet_day", d).apply()
+    fun welcomeGiftSeen(c: Context) = p(c).getBoolean("welcome_gift", false)
+    fun setWelcomeGiftSeen(c: Context) = p(c).edit().putBoolean("welcome_gift", true).apply()
+    fun firstTrySeen(c: Context) = p(c).getBoolean("first_try", false)
+    fun setFirstTrySeen(c: Context) = p(c).edit().putBoolean("first_try", true).apply()
 }
+
 
 

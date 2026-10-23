@@ -177,7 +177,7 @@ private val SUGGEST = listOf(
                 Column(Modifier.fillMaxWidth().tile(16.dp)) {
                     SUGGEST.forEachIndexed { i, (ar, en) -> Row(Modifier.fillMaxWidth().clickable { send(b(ar, en)) }.padding(horizontal = 14.dp, vertical = 13.dp), verticalAlignment = Alignment.CenterVertically) {
                         Text("${i + 1}", color = Muted, fontSize = 12.sp, fontFamily = FontFamily.Monospace, modifier = Modifier.width(22.dp)); Text(b(ar, en), color = Ink, fontSize = 14.sp) }
-                        if (i < SUGGEST.lastIndex) HorizontalDivider(color = Line) } } }
+                        if (i < SUGGEST.lastIndex) NajeDivider() } } }
             items(tasks, key = { it.optString("id") }) { t -> TaskCard(t, onDecide = { d -> if (preview) tasks = tasks.map { x -> if (x === t) JSONObject(x.toString()).put("status", if (d == "deny") "cancelled" else "running").put("permission", JSONObject.NULL) else x } else scope.launch { runCatching { Bots.decide(bot.id, t.optString("id"), d) } } },
                 onCancel = { if (!preview) scope.launch { runCatching { Bots.cancel(bot.id, t.optString("id")) } } }) }
             item { Spacer(Modifier.height(12.dp)) } }

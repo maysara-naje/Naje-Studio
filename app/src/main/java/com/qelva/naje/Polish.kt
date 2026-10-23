@@ -23,6 +23,7 @@ import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
@@ -129,3 +130,60 @@ fun saveToDownloads(ctx: Context, url: String) { val f = java.io.File(url.remove
 /** DETAILS §19: chat list has scrolled under the top bar. */
 object ChatScroll { var under by mutableStateOf(false) }
 object ChatBusy { var msgCount by mutableIntStateOf(0) }
+object ComposerFocus { var tick by mutableIntStateOf(0); fun request() { tick++ } }
+
+
+/** DETAILS #294 — composer points pill flashes ink briefly after a charge. */
+object ChargeFlash { var until by mutableStateOf(0L); fun pulse() { until = System.currentTimeMillis() + 600 } }
+
+/** DETAILS #289 — logo presence blink when a new reply arrives while returning to foreground. */
+object ReplyBlink { var until by mutableStateOf(0L); fun pulse() { until = System.currentTimeMillis() + 900 } }
+object PendingReplyBlink { @Volatile private var pending = false; fun arm() { pending = true }; fun take(): Boolean { val p = pending; pending = false; return p } }
+
+/** DETAILS #290 — chats icon ink dot when a background run finishes unseen. */
+object RunsDot { var has by mutableStateOf(false) }
+
+/** DETAILS #298 — hairline divider: 0.5dp at 60% Line. */
+@Composable fun NajeDivider(modifier: Modifier = Modifier, startInset: Dp = 0.dp) =
+    HorizontalDivider(modifier.then(if (startInset > 0.dp) Modifier.padding(start = startInset) else Modifier),
+        color = Line.copy(alpha = .6f), thickness = 0.5.dp)
+
+/** DETAILS #176 — human first line, no codes. */
+fun humanError(t: Throwable, fallbackAr: String = "صار شي غلط — جرّب مرة ثانية", fallbackEn: String = "Something went wrong — try again"): String {
+    val m = (t as? ApiError)?.message ?: t.message.orEmpty()
+    return when {
+        m.isBlank() -> if (Lang.en) fallbackEn else fallbackAr
+        m.firstOrNull()?.isDigit() == true -> if (Lang.en) fallbackEn else fallbackAr
+        Regex("""(?i)^(error|code|http)\b""").containsMatchIn(m) -> if (Lang.en) fallbackEn else fallbackAr
+        else -> m
+    }
+}
+
+/** DETAILS #279 — mark clipboard as sensitive on API 33+. */
+fun copySensitive(ctx: Context, label: String, text: String) {
+    val cm = ctx.getSystemService(Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager
+    val clip = android.content.ClipData.newPlainText(label, text)
+    if (android.os.Build.VERSION.SDK_INT >= 33) {
+        clip.description.extras = android.os.PersistableBundle().apply {
+            putBoolean(android.content.ClipDescription.EXTRA_IS_SENSITIVE, true)
+        }
+    }
+    cm.setPrimaryClip(clip)
+}
+
+
+/** DETAILS #210 — coalesce SSE text into ≥24-char flushes to limit recomposition. */
+class StreamBuf(private val minChars: Int = 24) {
+    private val buf = StringBuilder()
+    private var lastFlush = 0L
+    fun append(chunk: String, force: Boolean = false, emit: (String) -> Unit) {
+        if (chunk.isEmpty() && !force) return
+        buf.append(chunk)
+        val now = System.currentTimeMillis()
+        if (force || buf.length >= minChars || now - lastFlush > 80) {
+            emit(buf.toString()); buf.clear(); lastFlush = now
+        }
+    }
+    fun peek(): String = buf.toString()
+    fun flush(emit: (String) -> Unit) { if (buf.isNotEmpty()) { emit(buf.toString()); buf.clear() } }
+}

@@ -1,5 +1,10 @@
 package com.qelva.naje
 
+import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.combinedClickable
+import androidx.compose.runtime.mutableStateListOf
+import androidx.compose.foundation.shape.CircleShape
+
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.ui.text.font.FontWeight
@@ -40,17 +45,41 @@ object GallerySource {
     fun isVideo(u: String) = Regex("(?i)\\.(mp4|webm|mov)(\\?|$)").containsMatchIn(u)
 }
 
+@OptIn(ExperimentalFoundationApi::class)
 @Composable fun GalleryScreen(preview: Boolean) {
     val ctx = LocalContext.current; var tab by remember { mutableIntStateOf(0) }
     var items by remember { mutableStateOf<List<GalleryItem>?>(if (preview) (AD_LOCATIONS.take(5).map { GalleryItem(BuildConfig.API_BASE + "/locations/${it.id}.webp", false, 0, "") } + AD_AVATARS.take(4).map { GalleryItem(BuildConfig.API_BASE + "/avatars/${it.id}.jpg", false, 0, "") } + GalleryItem("https://example.com/intro.mp4", true, 0, "", 24)) else null) }
     var zoom by remember { mutableStateOf<String?>(null) }
+    var selecting by remember { mutableStateOf(false) }
+    val selected = remember { mutableStateListOf<String>() }
     LaunchedEffect(Unit) { if (!preview) items = GallerySource.load() }
     Column(Modifier.fillMaxSize()) {
-        Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
             listOf(tr(R.string.gl_images), tr(R.string.gl_videos), tr(R.string.gl_files)).forEachIndexed { i, t ->
                 val on = tab == i
-                Text(t, Modifier.clip(RoundedCornerShape(14.dp)).background(if (on) Ink else Field).clickable { tab = i }
-                    .padding(horizontal = 14.dp, vertical = 8.dp), color = if (on) Paper else Ink, fontSize = 13.sp) } }
+                Text(t, Modifier.clip(RoundedCornerShape(14.dp)).background(if (on) Ink else Field).clickable { tab = i; selecting = false; selected.clear() }
+                    .padding(horizontal = 14.dp, vertical = 8.dp), color = if (on) Paper else Ink, fontSize = 13.sp) }
+            Spacer(Modifier.weight(1f))
+            if (selecting) {
+                TextButton({
+                    val urls = selected.toList()
+                    if (urls.isNotEmpty()) {
+                        val intent = android.content.Intent(android.content.Intent.ACTION_SEND_MULTIPLE).setType("*/*")
+                        // best-effort: share first as text links when remote
+                        intent.putExtra(android.content.Intent.EXTRA_TEXT, urls.joinToString("\n"))
+                        ctx.startActivity(android.content.Intent.createChooser(intent, if (Lang.en) "Share" else "شارك"))
+                    }
+                }) { Text(if (Lang.en) "Share" else "شارك") }
+                TextButton({
+                    val urls = selected.toSet()
+                    items = items?.filterNot { it.url in urls }
+                    // local files only
+                    urls.forEach { u -> if (u.startsWith("file:")) runCatching { java.io.File(u.removePrefix("file://")).delete() } }
+                    selected.clear(); selecting = false
+                }) { Text(if (Lang.en) "Delete" else "احذف", color = MaterialTheme.colorScheme.error) }
+                TextButton({ selecting = false; selected.clear() }) { Text(if (Lang.en) "Done" else "تم") }
+            }
+        }
         if (tab == 2) { FilesScreen(preview); return@Column }
         val shown = items?.filter { it.video == (tab == 1) }
         Box(Modifier.weight(1f).fillMaxWidth()) {
@@ -65,13 +94,27 @@ object GallerySource {
                 }
                 else -> LazyVerticalGrid(GridCells.Fixed(3), contentPadding = PaddingValues(2.dp), horizontalArrangement = Arrangement.spacedBy(2.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                     items(shown, key = { it.url }) { g ->
-                        Box(Modifier.aspectRatio(1f).background(Raised).clickable { if (g.video) { if (!preview) download(ctx, g.url) } else zoom = g.url }) {
+                        val on = g.url in selected
+                        Box(Modifier.aspectRatio(1f).background(Raised).combinedClickable(
+                            onClick = {
+                                if (selecting) { if (on) selected.remove(g.url) else selected.add(g.url) }
+                                else if (g.video) { if (!preview) download(ctx, g.url) } else zoom = g.url
+                            },
+                            onLongClick = {
+                                selecting = true
+                                if (g.url !in selected) selected.add(g.url)
+                                
+                            }
+                        )) {
                             if (!g.video) AsyncImage(g.url, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
                             else {
                                 Icon(Icons.Outlined.PlayArrow, null, Modifier.align(Alignment.Center).size(30.dp), tint = Muted)
                                 if (g.durationSec > 0) Text("%d:%02d".format(g.durationSec / 60, g.durationSec % 60),
                                     Modifier.align(Alignment.BottomEnd).padding(4.dp).background(Color.Black.copy(alpha = .55f), RoundedCornerShape(6.dp)).padding(horizontal = 6.dp, vertical = 2.dp),
                                     color = Color.White, fontSize = 11.sp)
+                            }
+                            if (selecting) Box(Modifier.align(Alignment.TopStart).padding(6.dp).size(22.dp).clip(CircleShape).background(if (on) Ink else Color.Black.copy(alpha = .35f)).border(1.dp, Color.White, CircleShape), contentAlignment = Alignment.Center) {
+                                if (on) DrawnCheck(true, Paper, 14.dp)
                             }
                         }
                     }

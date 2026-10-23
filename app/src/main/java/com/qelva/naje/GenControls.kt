@@ -117,7 +117,7 @@ private class AboveAnchor(val gap: Int) : androidx.compose.ui.window.PopupPositi
         Row(Modifier.padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically) {
             if (wide) { Icon(icon, null, Modifier.size(18.dp), tint = Ink); Spacer(Modifier.width(8.dp)) }
             Text(title, Modifier.weight(1f), color = Ink, fontWeight = FontWeight.SemiBold, fontSize = 15.sp); Text(sub, color = Muted, fontSize = 12.sp) }
-        HorizontalDivider(Modifier.padding(top = 12.dp, bottom = 6.dp), color = Line, thickness = 0.75.dp)
+        NajeDivider(Modifier.padding(top = 12.dp, bottom = 6.dp))
         when (kind) {
             "model" -> (if (img) IMAGE_GEN_MODELS else VIDEO_GEN_MODELS).forEach { m -> val on = m.id == (if (img) st.imageModel else st.videoModel)
                 GenRow(on, m.icon, m.name, m.desc, m.badges) { if (img) { st.imageModel = m.id; if (m.id == "lite") st.imageQuality = "standard" } else { st.videoModel = m.id; normalizeVideo(st) }; done() } }

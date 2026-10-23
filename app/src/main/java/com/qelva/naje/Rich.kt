@@ -68,7 +68,7 @@ fun RichText(text: String) = Column(verticalArrangement = Arrangement.spacedBy(1
         is Blk.Code -> if (!NajeBlock(b.lang, b.body)) CodeBlock(b.body, b.lang)
         is Blk.Table -> MdTable(b.rows)
         is Blk.Quote -> Row(Modifier.height(IntrinsicSize.Min)) { Box(Modifier.width(2.dp).fillMaxHeight().background(Line)); Spacer(Modifier.width(10.dp)); Box(Modifier.weight(1f)) { Prose(b.body, Muted) } }
-        Blk.Rule -> HorizontalDivider(color = Line, modifier = Modifier.padding(vertical = 4.dp))
+        Blk.Rule -> NajeDivider(Modifier.padding(vertical = 4.dp))
         is Blk.Prose -> Prose(b.body, Ink) } }
 }
 
@@ -115,7 +115,7 @@ private fun colW(rows: List<List<String>>, c: Int) = (rows.maxOf { it.getOrElse(
                     for (c in 0 until n) Box(Modifier.width(colW(rows, c)).padding(horizontal = 12.dp, vertical = 9.dp)) {
                         Text(inline(row.getOrElse(c) { "" }), fontSize = 14.sp, lineHeight = 20.sp, color = if (r == 0) Ink else Ink.copy(alpha = .88f), fontWeight = if (r == 0) FontWeight.SemiBold else FontWeight.Normal,
                             style = LocalTextStyle.current.copy(textDirection = TextDirection.Content)) } }
-                if (r < rows.lastIndex) HorizontalDivider(color = Line, thickness = .5.dp) } } } }
+                if (r < rows.lastIndex) NajeDivider() } } } }
 
 private val KW = Regex("\\b(fun|val|var|class|object|if|else|when|for|while|return|import|from|def|const|let|function|public|private|static|new|true|false|null|None|True|False|async|await|try|catch|except|in|is|interface|type|export|default|package|struct|enum|void|int|string|bool|select|where|insert|update|delete)\\b")
 
@@ -138,7 +138,7 @@ private val KW = Regex("\\b(fun|val|var|class|object|if|else|when|for|while|retu
                 val cctx = androidx.compose.ui.platform.LocalContext.current
                 IconButton({ shareCode(cctx, code, lang) }) { Icon(Icons.Outlined.IosShare, if (Lang.en) "Share as file" else "شارك كملف", tint = Muted, modifier = Modifier.size(18.dp)) }
                 IconButton({ clip.setText(AnnotatedString(code)); copied = true; android.widget.Toast.makeText(cctx, if (Lang.en) "Copied · ${code.lines().size} lines" else "انسخ · ${code.lines().size} سطر", android.widget.Toast.LENGTH_SHORT).show() }) { Icon(if (copied) Icons.Outlined.Check else Icons.Outlined.ContentCopy, tr(R.string.s_eb32f766), tint = Muted, modifier = Modifier.size(18.dp)) } }
-            HorizontalDivider(color = Line, thickness = .5.dp)
+            NajeDivider()
             val scroll = rememberScrollState()
             val edge = Raised
             Box(Modifier.fillMaxWidth().drawWithContent {

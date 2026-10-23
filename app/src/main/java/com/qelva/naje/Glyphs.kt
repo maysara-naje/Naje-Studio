@@ -116,6 +116,29 @@ fun DrawScope.checkFrame(p: Float, color: Color, weight: Float = 2f) {
 object Filled { val Folder get() = Icons.Filled.FFolder; val GridView get() = Icons.Filled.FGridView; val Toll get() = Icons.Filled.FToll; val EditNote get() = Icons.Filled.FEditNote; val Notifications get() = Icons.Filled.FNotifications }
 
 /** Outlined icon that fills with ink when selected: the filled glyph swells in from 80% on a soft spring. */
+
+
+/** DETAILS #300 — favourite fills with a drawn stroke, same family as the check. */
+@Composable fun DrawnStar(on: Boolean, color: Color = LocalContentColor.current, size: Dp = 18.dp, modifier: Modifier = Modifier) {
+    val still = LocalStill.current
+    val p by animateFloatAsState(if (on) 1f else 0f, if (still) snap() else tween(420, easing = FastOutSlowInEasing), label = "star")
+    Canvas(modifier.size(size)) {
+        val cx = this.size.width / 2; val cy = this.size.height / 2; val r = this.size.minDimension * .42f
+        val path = Path()
+        for (i in 0..4) {
+            val a = Math.toRadians((-90 + i * 72).toDouble())
+            val x = cx + r * cos(a).toFloat(); val y = cy + r * sin(a).toFloat()
+            if (i == 0) path.moveTo(x, y) else path.lineTo(x, y)
+            val a2 = Math.toRadians((-90 + i * 72 + 36).toDouble())
+            val r2 = r * .42f
+            path.lineTo(cx + r2 * cos(a2).toFloat(), cy + r2 * sin(a2).toFloat())
+        }
+        path.close()
+        drawPath(path, color.copy(alpha = .3f), style = Stroke(width = 1.6.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round))
+        if (p > .05f) drawPath(path, color.copy(alpha = p), style = if (p > .85f) androidx.compose.ui.graphics.drawscope.Fill else Stroke(width = 1.6.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round))
+    }
+}
+
 @Composable fun FillIcon(outlined: ImageVector, filled: ImageVector?, selected: Boolean, tint: Color = Ink, size: Dp = 20.dp) {
     val p = motion(if (selected && filled != null) 1f else 0f, 220, "fill", spring(dampingRatio = .6f, stiffness = 700f))
     Box(Modifier.size(size), contentAlignment = Alignment.Center) {

@@ -64,12 +64,12 @@ private fun legal(ctx: Context, doc: String): List<Pair<String, String>> = runCa
             InkAccent(Modifier.padding(top = 6.dp).size(64.dp, 10.dp))
             Text(tr(R.string.consent_hint), color = Muted, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.padding(top = 8.dp))
         }
-        HorizontalDivider(Modifier.padding(top = 16.dp), color = Line)
+        NajeDivider(Modifier.padding(top = 16.dp))
         LazyColumn(Modifier.weight(1f).fillMaxWidth(), state = list, contentPadding = PaddingValues(horizontal = 24.dp, vertical = 8.dp)) {
-            items(blocks) { (tag, text) -> if (tag == "hr") HorizontalDivider(Modifier.padding(top = 28.dp), color = Line) else LegalBlock(tag, text) }
+            items(blocks) { (tag, text) -> if (tag == "hr") NajeDivider(Modifier.padding(top = 28.dp)) else LegalBlock(tag, text) }
             item { Spacer(Modifier.height(24.dp)) }
         }
-        HorizontalDivider(color = Line)
+        NajeDivider()
         Column(Modifier.padding(24.dp)) {
             err?.let { Text(it, color = MaterialTheme.colorScheme.error, fontSize = 13.sp, modifier = Modifier.padding(bottom = 8.dp)) }
             Button({ hap.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.LongPress); busy = true; err = null

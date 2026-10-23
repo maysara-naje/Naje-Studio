@@ -56,8 +56,8 @@ import org.json.JSONObject
     Column(Modifier.fillMaxSize()) {
         Row(Modifier.fillMaxWidth().padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
-                Text(if (Lang.en) "Your notebooks" else "دفاترك", color = Ink, fontWeight = FontWeight.SemiBold, fontSize = 18.sp)
-                Text(if (Lang.en) "Answers cite your sources" else "الإجابات تستشهد بمصادرك", color = Muted, fontSize = 13.sp)
+                Text(if (Lang.en) "My notebooks" else "دفاتري", color = Ink, fontWeight = FontWeight.SemiBold, fontSize = 18.sp)
+                Text(if (Lang.en) "Source notebooks · cited answers · study tools" else "دفاتر مصادر · إجابات باقتباس · أدوات دراسة", color = Muted, fontSize = 13.sp)
             }
             Button({ creating = true }, shape = RoundedCornerShape(12.dp), colors = ButtonDefaults.buttonColors(Ink, Paper)) {
                 Icon(Icons.Outlined.Add, null, Modifier.size(18.dp)); Spacer(Modifier.width(6.dp))
@@ -69,15 +69,24 @@ import org.json.JSONObject
             loading -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { NajeThinking(28.dp) }
             notebooks.isEmpty() -> Column(Modifier.fillMaxSize().padding(32.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
                 Icon(Icons.Outlined.MenuBook, null, Modifier.size(40.dp), tint = Muted)
-                Text(if (Lang.en) "Start a notebook" else "ابدأ دفتراً", color = Ink, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(top = 12.dp))
-                Text(if (Lang.en) "Add files, links, or pasted text — then ask." else "أضف ملفات أو روابط أو نصاً، بعدين اسأل.", color = Muted, fontSize = 13.sp, modifier = Modifier.padding(top = 6.dp))
+                Text(if (Lang.en) "No notebooks yet — create one." else "ما في دفاتر بعد — أنشئ واحداً.", color = Ink, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(top = 12.dp))
+                Text(if (Lang.en) "Add text, a link, or a file — then ask." else "أضف نصاً أو رابطاً أو ملفاً، بعدين اسأل.", color = Muted, fontSize = 13.sp, modifier = Modifier.padding(top = 6.dp))
             }
             else -> LazyColumn(contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 items(notebooks, key = { it.optString("id").ifBlank { it.optString("_id") } }) { n ->
                     val id = n.optString("id").ifBlank { n.optString("_id") }
                     Row(Modifier.fillMaxWidth().tile(16.dp).clickable { openId = id }.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Box(Modifier.size(40.dp).clip(RoundedCornerShape(12.dp)).background(Field), contentAlignment = Alignment.Center) {
-                            Icon(Icons.Outlined.MenuBook, null, tint = Ink, modifier = Modifier.size(20.dp)) }
+                        Box(Modifier.size(40.dp), contentAlignment = Alignment.Center) {
+                            val prog = (n.optDouble("progress", n.optInt("sourceCount", n.optJSONArray("sources")?.length() ?: 0) / 5.0).coerceIn(0.0, 1.0)).toFloat()
+                            val ringTrack = Field; val ringInk = Ink
+                            androidx.compose.foundation.Canvas(Modifier.fillMaxSize()) {
+                                drawCircle(color = ringTrack, radius = size.minDimension / 2)
+                                drawArc(color = ringInk, startAngle = -90f, sweepAngle = 360f * prog, useCenter = false,
+                                    style = androidx.compose.ui.graphics.drawscope.Stroke(width = 3.dp.toPx(), cap = androidx.compose.ui.graphics.StrokeCap.Round),
+                                    size = size)
+                            }
+                            Icon(Icons.Outlined.MenuBook, null, tint = Ink, modifier = Modifier.size(18.dp))
+                        }
                         Spacer(Modifier.width(14.dp))
                         Column(Modifier.weight(1f)) {
                             Text(n.optString("title").ifBlank { if (Lang.en) "Untitled" else "بدون عنوان" }, color = Ink, fontWeight = FontWeight.Medium)
@@ -129,7 +138,7 @@ import org.json.JSONObject
             IconButton(back) { Icon(Icons.AutoMirrored.Outlined.ArrowBack, if (Lang.en) "Back" else "رجوع") }
             Text(title.ifBlank { if (Lang.en) "Notebook" else "دفتر" }, Modifier.weight(1f), color = Ink, fontWeight = FontWeight.SemiBold, maxLines = 1)
         }
-        HorizontalDivider(color = Line.copy(alpha = .6f), thickness = 0.5.dp)
+        NajeDivider()
 
         Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(16.dp)) {
             // Sources tray (DETAILS #251/#252)
@@ -160,15 +169,15 @@ import org.json.JSONObject
             // From your sources only (DETAILS #254)
             Row(Modifier.padding(top = 16.dp).fillMaxWidth().tile(14.dp).padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
-                    Text(if (Lang.en) "From your sources only" else "من مصادرك فقط", color = Ink, fontSize = 14.sp)
-                    Text(if (Lang.en) "On by default" else "مفعّل افتراضياً", color = Muted, fontSize = 12.sp)
+                    Text(if (Lang.en) "Material only from your sources" else "المادة من مصادرك فقط", color = Ink, fontSize = 14.sp)
+                    Text(if (Lang.en) "Answers stay grounded in your sources" else "الإجابات تبقى مربوطة بمصادرك", color = Muted, fontSize = 12.sp)
                 }
                 Switch(sourcesOnly, { sourcesOnly = it }, colors = SwitchDefaults.colors(checkedTrackColor = Ink, checkedThumbColor = Paper))
             }
 
             // Ask
-            Text(if (Lang.en) "Ask" else "اسأل", color = Ink, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(top = 18.dp))
-            OutlinedTextField(question, { question = it }, Modifier.fillMaxWidth().padding(top = 8.dp), placeholder = { Text(if (Lang.en) "What should I know for the exam?" else "شو لازم أعرف للامتحان؟") }, shape = RoundedCornerShape(12.dp), minLines = 2)
+            Text(if (Lang.en) "Ask your notebook" else "اسأل دفترك", color = Ink, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(top = 18.dp))
+            OutlinedTextField(question, { question = it }, Modifier.fillMaxWidth().padding(top = 8.dp), placeholder = { Text(if (Lang.en) "Ask anything about this notebook’s sources…" else "اسأل أي شي عن مصادر هالدفتر…") }, shape = RoundedCornerShape(12.dp), minLines = 2)
             Button({
                 if (question.isBlank()) return@Button
                 if (preview) {
@@ -204,24 +213,46 @@ import org.json.JSONObject
                 }
             }
 
-            // Study tools
+            // Study tools — labels/kinds match web /naje-learn
             Text(if (Lang.en) "Study tools" else "أدوات الدراسة", color = Ink, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(top = 20.dp))
+            Text(if (Lang.en) "Grounded in your sources only" else "من مصادرك فقط", color = Muted, fontSize = 12.sp)
             Row(Modifier.padding(top = 8.dp).horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                fun run(kind: String, call: suspend () -> JSONObject) {
+                data class Tool(val id: String, val ar: String, val en: String, val icon: androidx.compose.ui.graphics.vector.ImageVector)
+                val tools = listOf(
+                    Tool("briefing", "إحاطة سريعة", "Briefing", Icons.Outlined.Article),
+                    Tool("flashcards", "بطاقات حفظ", "Flashcards", Icons.Outlined.Style),
+                    Tool("quiz", "اختبار", "Quiz", Icons.Outlined.Quiz),
+                    Tool("guide", "دليل دراسة", "Study guide", Icons.Outlined.MenuBook),
+                    Tool("mindmap", "خريطة ذهنية", "Mind map", Icons.Outlined.AccountTree),
+                    Tool("timeline", "خط زمني", "Timeline", Icons.Outlined.Timeline),
+                    Tool("faq", "أسئلة شائعة", "FAQ", Icons.Outlined.HelpOutline),
+                    Tool("report", "تقرير دراسي", "Study report", Icons.Outlined.Description),
+                    Tool("audio-overview", "نظرة صوتية", "Audio overview", Icons.Outlined.Headphones),
+                )
+                fun run(kind: String) {
                     if (preview) {
                         block = when (kind) {
-                            "cards" -> "naje-cards" to JSONObject("""{"title":"Cards","cards":[{"front":"Chlorophyll?","back":"Green pigment"},{"front":"CO₂","back":"Carbon dioxide"}]}""")
-                            else -> "naje-quiz" to JSONObject("""{"title":"Quiz","questions":[{"q":"Where does photosynthesis happen?","options":["Mitochondria","Chloroplasts","Nucleus"],"answer":1,"why":"Chlorophyll lives there."}]}""")
+                            "flashcards" -> "naje-cards" to JSONObject("""{"title":"Cards","cards":[{"front":"Chlorophyll?","back":"Green pigment"},{"front":"CO₂","back":"Carbon dioxide"}]}""")
+                            "quiz" -> "naje-quiz" to JSONObject("""{"title":"Quiz","questions":[{"q":"Where does photosynthesis happen?","options":["Mitochondria","Chloroplasts","Nucleus"],"answer":1,"why":"Chlorophyll lives there."}]}""")
+                            else -> "naje-cards" to JSONObject().put("title", kind).put("cards", org.json.JSONArray().put(JSONObject().put("front", kind).put("back", "sample")))
                         }
                         return
                     }
-                    busy = kind; err = null
+                    busy = kind; err = null; block = null
                     scope.launch {
-                        runCatching { call() }.onSuccess { j ->
+                        val extra = JSONObject().apply {
                             when (kind) {
-                                "cards" -> {
+                                "flashcards" -> put("count", 16).put("lang", if (Lang.en) "en" else "ar")
+                                "quiz" -> put("count", 8).put("difficulty", "medium")
+                                "faq" -> put("count", 10)
+                                "audio-overview" -> put("minutes", 4).put("language", if (Lang.en) "en" else "ar")
+                            }
+                        }
+                        runCatching { Backend.learnTool(nid, kind, extra) }.onSuccess { j ->
+                            when (kind) {
+                                "flashcards" -> {
                                     val cards = j.optJSONArray("cards") ?: j.optJSONArray("flashcards")
-                                    if (cards != null) block = "naje-cards" to JSONObject().put("title", j.optString("title", if (Lang.en) "Flashcards" else "بطاقات")).put("cards", cards)
+                                    if (cards != null) block = "naje-cards" to JSONObject().put("title", j.optString("title", if (Lang.en) "Flashcards" else "بطاقات حفظ")).put("cards", cards)
                                     else err = if (Lang.en) "No cards returned" else "ما رجعت بطاقات"
                                 }
                                 "quiz" -> {
@@ -229,15 +260,37 @@ import org.json.JSONObject
                                     if (qs != null) block = "naje-quiz" to JSONObject().put("title", j.optString("title", if (Lang.en) "Quiz" else "اختبار")).put("questions", qs)
                                     else err = if (Lang.en) "No quiz returned" else "ما رجع اختبار"
                                 }
-                                "brief" -> answer = j.optString("briefing").ifBlank { j.optString("text").ifBlank { j.toString().take(800) } }
+                                "briefing" -> answer = j.optString("briefing").ifBlank { j.optString("text").ifBlank { j.toString().take(1200) } }
+                                "audio-overview" -> {
+                                    val script = j.optString("script").ifBlank { j.optString("text") }
+                                    answer = script.ifBlank { j.optString("url").ifBlank { j.toString().take(800) } }
+                                    j.optString("url").takeIf { it.startsWith("http") }?.let { u ->
+                                        answer = listOfNotNull(answer?.takeIf { it.isNotBlank() }, u).joinToString("\n\n")
+                                    }
+                                }
+                                else -> {
+                                    // guide / mindmap / timeline / faq / report — show readable text
+                                    val faqArr = j.optJSONArray("faq")
+                                    val faqTxt = if (faqArr != null) (0 until faqArr.length()).joinToString("\n\n") { i ->
+                                        val o = faqArr.optJSONObject(i)
+                                        "Q: " + (o?.optString("q") ?: "") + "\nA: " + (o?.optString("a") ?: "")
+                                    } else null
+                                    val txt = j.optString("text").ifBlank {
+                                        j.optString("markdown").ifBlank {
+                                            j.optString("summary").ifBlank { faqTxt ?: j.toString().take(2000) }
+                                        }
+                                    }
+                                    answer = txt
+                                }
                             }
                         }.onFailure { err = humanErr(it) }
                         busy = null
                     }
                 }
-                AssistChip({ run("cards") { Backend.learnFlashcards(nid) } }, { Text(if (Lang.en) "Flashcards" else "بطاقات") }, leadingIcon = { Icon(Icons.Outlined.Style, null, Modifier.size(16.dp)) }, enabled = busy == null)
-                AssistChip({ run("quiz") { Backend.learnQuiz(nid) } }, { Text(if (Lang.en) "Quiz" else "اختبار") }, leadingIcon = { Icon(Icons.Outlined.Quiz, null, Modifier.size(16.dp)) }, enabled = busy == null)
-                AssistChip({ run("brief") { Backend.learnBriefing(nid) } }, { Text(if (Lang.en) "Briefing" else "إحاطة") }, leadingIcon = { Icon(Icons.Outlined.Article, null, Modifier.size(16.dp)) }, enabled = busy == null)
+                tools.forEach { t ->
+                    AssistChip({ run(t.id) }, { Text(if (Lang.en) t.en else t.ar) },
+                        leadingIcon = { Icon(t.icon, null, Modifier.size(16.dp)) }, enabled = busy == null)
+                }
             }
 
             block?.let { (lang, j) ->

@@ -373,7 +373,7 @@ fun Composer(input: String, onInput: (String) -> Unit, busy: Boolean, studio: St
     var tierMenu by remember { mutableStateOf(false) }
     val modes = studio?.modes ?: listOf(tr(R.string.s_b9dae952), tr(R.string.s_8fc75cd7), tr(R.string.s_7651effd))
     Surface(color = Bar, tonalElevation = 0.dp) { Column {
-        HorizontalDivider(color = Line)
+        NajeDivider()
         Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 12.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
             modes.forEach { m -> FilterChip(m == mode, { onMode(m) }, { Text(m) }, Modifier.padding(end = 6.dp)) }
             Spacer(Modifier.width(6.dp))
@@ -448,7 +448,7 @@ fun MessageView(m: Msg, busy: Boolean, onQuick: (String) -> Unit, onApprove: () 
                 DropdownMenu(more, { more = false }, containerColor = Pop, shape = RoundedCornerShape(16.dp)) {
                     onRegenerate?.let { r -> DropdownMenuItem({ Text(tr(R.string.s_cfb84c6a)) }, { more = false; r() }, leadingIcon = { Icon(Icons.Outlined.Refresh, null, Modifier.size(20.dp)) }) }
                     onVersions?.let { v -> DropdownMenuItem({ Text(tr(R.string.s_70c71ac7)) }, { more = false; v() }, leadingIcon = { Icon(Icons.Outlined.History, null, Modifier.size(20.dp)) }) }
-                    if (fav != null) DropdownMenuItem({ Text(if (fav) tr(R.string.s_62ed508c) else tr(R.string.s_c004e4a3)) }, { more = false; onFav() }, leadingIcon = { Icon(if (fav) Icons.Filled.Star else Icons.Outlined.StarOutline, null, Modifier.size(20.dp)) })
+                    if (fav != null) DropdownMenuItem({ Text(if (fav) tr(R.string.s_62ed508c) else tr(R.string.s_c004e4a3)) }, { more = false; onFav() }, leadingIcon = { DrawnStar(fav == true, Ink, 20.dp) })
                 } }
         }
     }
@@ -484,7 +484,7 @@ fun ProposalCard(p: JSONObject, busy: Boolean, onApprove: () -> Unit) {
             Row(Modifier.padding(top = 10.dp)) { Text("${i + 1}", color = Muted, modifier = Modifier.width(22.dp), style = MaterialTheme.typography.bodyMedium)
                 Column { Text(s.optString("title"), color = Ink, style = MaterialTheme.typography.bodyMedium)
                     s.optString("description").takeIf { it.isNotBlank() }?.let { Text(it, color = Muted, fontSize = 13.sp, lineHeight = 19.sp) } } } }
-        HorizontalDivider(color = Line, modifier = Modifier.padding(vertical = 14.dp))
+        NajeDivider(Modifier.padding(vertical = 14.dp))
         Row(verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) { Text(tr(R.string.s_ab09c15b), color = Muted, fontSize = 12.sp)
                 Text(tr(R.string.s_b2b7a3a0, if (pts % 1.0 == 0.0) pts.toInt().toString() else "%.1f".format(pts)), style = MaterialTheme.typography.titleMedium, color = Ink) }

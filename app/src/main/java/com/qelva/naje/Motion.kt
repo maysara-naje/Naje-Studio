@@ -53,8 +53,11 @@ fun Modifier.pressScale(to: Float = .97f): Modifier = composed {
 /** True in screenshot/preview runs: animations rest on a representative frame. */
 val LocalStill = staticCompositionLocalOf { false }
 
+/** DETAILS #211 — freeze the ink clock while the process is backgrounded. */
+object MotionClock { var foreground by mutableStateOf(true) }
+
 @Composable private fun clock(): Float {
-    if (LocalStill.current) return 1.35f
+    if (LocalStill.current || !MotionClock.foreground) return 1.35f
     val tr = rememberInfiniteTransition(label = "ink")
     return tr.animateFloat(0f, 1000f, infiniteRepeatable(tween(1_000_000, easing = LinearEasing)), label = "t").value
 }

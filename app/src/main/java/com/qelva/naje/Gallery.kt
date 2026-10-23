@@ -1,6 +1,9 @@
 package com.qelva.naje
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.grid.GridCells
@@ -53,7 +56,13 @@ object GallerySource {
         Box(Modifier.weight(1f).fillMaxWidth()) {
             when {
                 shown == null -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { NajeThinking(30.dp) }
-                shown.isEmpty() -> StateMsg(Icons.Outlined.PhotoLibrary, tr(R.string.gl_empty), tr(R.string.gl_empty_sub))
+                shown.isEmpty() -> Column(Modifier.fillMaxSize().padding(36.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
+                    Box(Modifier.size(120.dp).clip(RoundedCornerShape(18.dp)).border(1.5.dp, Line, RoundedCornerShape(18.dp)).background(Field), contentAlignment = Alignment.Center) {
+                        Icon(Icons.Outlined.PhotoLibrary, null, Modifier.size(36.dp), tint = Muted.copy(alpha = .55f))
+                    }
+                    Text(tr(R.string.gl_empty), color = Ink, fontWeight = FontWeight.Bold, fontSize = 20.sp, modifier = Modifier.padding(top = 18.dp))
+                    Text(tr(R.string.gl_empty_sub), color = Muted, fontSize = 14.sp, modifier = Modifier.padding(top = 8.dp), textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+                }
                 else -> LazyVerticalGrid(GridCells.Fixed(3), contentPadding = PaddingValues(2.dp), horizontalArrangement = Arrangement.spacedBy(2.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                     items(shown, key = { it.url }) { g ->
                         Box(Modifier.aspectRatio(1f).background(Raised).clickable { if (g.video) { if (!preview) download(ctx, g.url) } else zoom = g.url }) {

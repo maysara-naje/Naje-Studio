@@ -129,7 +129,8 @@ fun WebChatScreen(preview: Boolean, type: String, draft: String = "", sample: Li
         scope.launch { runCatching { if (on) Backend.fsDelete("favorites", did) else Backend.fsSet("favorites", did, JSONObject().put("messageId", mid).put("ownerId", Backend.uid).put("userId", Backend.uid).put("createdAt", System.currentTimeMillis())) } } }
     var editSrc by remember { mutableStateOf<String?>(null) }; var mask by remember { mutableStateOf<String?>(null) }
     var versions by remember { mutableStateOf(preview && PreviewFlags.screen == "versions") }
-    var paywall by remember { mutableStateOf(preview && PreviewFlags.screen == "paywall") }
+    var paywall by remember { mutableStateOf(preview && PreviewFlags.screen == "paywall") }; var pendingPaywall by remember { mutableStateOf(false) }
+    LaunchedEffect(busy, pendingPaywall) { if (!busy && pendingPaywall) { pendingPaywall = false; paywall = true } }
     val picker = androidx.activity.compose.rememberLauncherForActivityResult(androidx.activity.result.contract.ActivityResultContracts.OpenMultipleDocuments()) { uris ->
         uris.forEach { u -> runCatching { val cr = ctx.contentResolver; val bytes = cr.openInputStream(u)!!.use { it.readBytes() }
             require(bytes.size < 15_000_000) { tr(R.string.s_f54beaa5) }
@@ -265,7 +266,7 @@ fun WebChatScreen(preview: Boolean, type: String, draft: String = "", sample: Li
                         upd { it.copy(text = done.optString("message").ifBlank { tr(R.string.s_9d6429f7) }, media = (listOfNotNull(done.optString("permanentMediaUrl").takeIf { u -> u.startsWith("http") }) + findMedia(done)).distinct()) } }
                     else upd { it.copy(text = j.optString("message").ifBlank { j.optString("chatReply").ifBlank { outputText(j).ifBlank { tr(R.string.s_dbe22575) } } }, media = findMedia(j)) }
                 }
-            }.onFailure { e -> if (e is Done) Unit else if (e is kotlinx.coroutines.CancellationException) { if (cur.text.isBlank() && cur.media.isEmpty()) upd { it.copy(text = if (e is StallCancel) tr(R.string.ct_stalled) else tr(R.string.ct_stopped), kind = if (e is StallCancel) "error" else "note") } } else if ((e as? ApiError)?.code == 402 || e.message?.contains("feature_locked") == true) { paywall = true; msgs.remove(cur) } else { Haptic.reject(view); upd { it.copy(text = e.message ?: tr(R.string.s_ab6d4a0b), kind = "error") } } }
+            }.onFailure { e -> if (e is Done) Unit else if (e is kotlinx.coroutines.CancellationException) { if (cur.text.isBlank() && cur.media.isEmpty()) upd { it.copy(text = if (e is StallCancel) tr(R.string.ct_stalled) else tr(R.string.ct_stopped), kind = if (e is StallCancel) "error" else "note") } } else if ((e as? ApiError)?.code == 402 || e.message?.contains("feature_locked") == true) { msgs.remove(cur); pendingPaywall = true } else if ((e as? ApiError)?.code == 429) { Haptic.reject(view); upd { it.copy(text = if (Lang.en) "Too many at once, try in a minute." else "طلبات كثيرة دفعة وحدة، جرّب بعد دقيقة.", kind = "error") } } else { Haptic.reject(view); upd { it.copy(text = e.message ?: tr(R.string.s_ab6d4a0b), kind = "error") } } }
             activity = null; busy = false
             if (et == "ui" && cur.kind != "error" && cur.text.isNotBlank()) id?.let { rid -> runCatching { val n = Backend.fsQuery("edit_history", mapOf("docId" to rid, "ownerId" to (Backend.uid ?: ""))).size + 1
                 Backend.fsCreate("edit_history", JSONObject().put("docId", rid).put("ownerId", Backend.uid).put("version", n).put("changeSummary", t.take(100)).put("content", cur.text).put("timestamp", System.currentTimeMillis())) } }

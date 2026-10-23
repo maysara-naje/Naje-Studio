@@ -82,7 +82,7 @@ Status: [x] done in this build · [ ] not yet · [s] needs server work (contract
 67. [x] Quote reply preview has a clear ×, and swipe-down removes it
 68. [ ] The mic button long-press shows the dictation language
 69. [s] Empty composer: the send glyph becomes a three-bar waveform that starts a Live call
-70. [ ] Keyboard-safe: the composer is never covered by the IME, and the last message stays visible
+70. [x] Keyboard-safe: the composer is never covered by the IME, and the last message stays visible
 71. [x] The points estimate chip pulses once when the price changes
 72. [x] Low balance: the hint sits under the composer with "Top up", never as a modal
 
@@ -148,13 +148,13 @@ Status: [x] done in this build · [ ] not yet · [s] needs server work (contract
 123. [x] Entity tiles: Field when unselected, ink when selected
 124. [x] Tier tiles use the option style
 125. [x] Balance row in a well with an icon Tile
-126. [ ] Form progress: "2 of 4" next to the title
-127. [ ] Colour swatches show their hex on long-press
+126. [x] Form progress: "2 of 4" next to the title
+127. [x] Colour swatches show their hex on long-press
 128. [ ] The logo result grid offers "Use as Ident"
 129. [ ] The upload zone shows the file name and a thumbnail after picking
-130. [ ] Required fields get a quiet dot, not red asterisks
-131. [ ] The generate button spells the points cost and the balance after
-132. [ ] Gallery tab empty state with a drawn frame
+130. [x] Required fields get a quiet dot, not red asterisks
+131. [x] The generate button spells the points cost and the balance after
+132. [x] Gallery tab empty state with a drawn frame
 
 ## 10. Naje Ad
 133. [x] Stack cards: Tungsten edge when selected, Tile otherwise
@@ -190,7 +190,7 @@ Status: [x] done in this build · [ ] not yet · [s] needs server work (contract
 159. [ ] Receipt line in settings: last purchase and date
 160. [x] Points top-up sheet lists what each pack buys ("≈ 40 images")
 161. [ ] Failed purchase: plain reason plus "Try again" (REJECT haptic)
-162. [ ] Never show a paywall in the middle of streaming; queue it after
+162. [x] Never show a paywall in the middle of streaming; queue it after
 163. [ ] The plan comparison table scrolls horizontally with the feature column fixed
 
 ## 13. Notifications
@@ -202,14 +202,14 @@ Status: [x] done in this build · [ ] not yet · [s] needs server work (contract
 169. [ ] Quiet hours respected (no sounds between 23:00 and 08:00 local)
 
 ## 14. Empty, loading, error, and offline states
-170. [ ] Files empty: a drawn folder line art plus "Things you make appear here"
+170. [x] Files empty: a drawn folder line art plus "Things you make appear here"
 171. [x] Chats empty: "Your conversations will live here" plus a New chat button
 172. [ ] Studios offline: a cached list with an offline line
 173. [x] Global offline strip (ConnectivityManager callback), shown after 2 s of no network
 174. [x] Back online: the strip turns ink for 1 s and slides away
 175. [x] Skeletons in the tone palette (Field blocks), no shimmer in reduce-motion
 176. [ ] Errors are human: what happened, then what to do, with no codes on the first line
-177. [ ] HTTP 402 opens plans; 429 says "Too many at once, try in a minute"
+177. [x] HTTP 402 opens plans; 429 says "Too many at once, try in a minute"
 178. [ ] Timeouts keep the user's text in the composer
 179. [ ] Image load failure: a well with a retry glyph, not a broken icon
 180. [ ] Generation failed after charging: say clearly that points were returned when the server refunds
@@ -219,14 +219,14 @@ Status: [x] done in this build · [ ] not yet · [s] needs server work (contract
 182. [x] Send/stop glyph exposes "Send" or "Stop" to TalkBack
 183. [x] The temporary toggle announces its state
 184. [x] All icon buttons have 48dp targets (audit the 40dp ones and add padding)
-185. [ ] Headings marked with semantics heading() on section titles
-186. [ ] Live region on the thinking status so TalkBack hears progress changes
+185. [x] Headings marked with semantics heading() on section titles
+186. [x] Live region on the thinking status so TalkBack hears progress changes
 187. [ ] Font scale 200%: the composer chips wrap, nothing clips
 188. [ ] Focus order in Creatively forms follows the visual order in RTL
 189. [ ] Decorative glyphs marked as null contentDescription (done for most)
 190. [ ] Colour is never the only signal (selected = edge plus check)
 191. [ ] Captions on by default for Live call when system captions are on
-192. [ ] Reduce-motion also stops breathing and pulsing (done) and the login wave
+192. [x] Reduce-motion also stops breathing and pulsing (done) and the login wave
 
 ## 16. RTL and language
 193. [x] Inset dividers use start padding so they mirror
@@ -262,7 +262,7 @@ Status: [x] done in this build · [ ] not yet · [s] needs server work (contract
 217. [ ] Buttons are verbs: «أنشئ», «جرّب مرة ثانية», «اشحن»
 218. [ ] Errors never blame the user
 219. [ ] Points always written with the number first
-220. [ ] Empty states end with what to do, not with what's missing
+220. [x] Empty states end with what to do, not with what's missing
 221. [ ] The same term everywhere: «نقاط» (never «رصيد» and «نقاط» mixed in one screen)
 222. [ ] No provider or model vendor names anywhere (checked by a test that scans strings)
 

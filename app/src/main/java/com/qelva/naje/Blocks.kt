@@ -58,13 +58,20 @@ private fun L(ar: String, en: String) = if (Lang.en) en else ar
     var sent by rememberSaveable { mutableStateOf(false) }
     var why by remember { mutableStateOf<String?>(null) }
     Column(Modifier.fillMaxWidth().padding(vertical = 4.dp).tile(18.dp).padding(16.dp)) {
-        Text(j.optString("title", L("كم تفصيلة ناقصة", "A few details")), color = Ink, fontWeight = FontWeight.SemiBold, fontSize = 15.sp, modifier = Modifier.semantics { heading() })
+        val filled = (0 until fields.length()).count { i -> !vals[fields.optJSONObject(i)?.optString("id", "f$i").orEmpty()].isNullOrBlank() }
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(j.optString("title", L("كم تفصيلة ناقصة", "A few details")), color = Ink, fontWeight = FontWeight.SemiBold, fontSize = 15.sp, modifier = Modifier.weight(1f).semantics { heading() })
+            Text(L("$filled من ${fields.length()}", "$filled of ${fields.length()}"), color = Muted, fontSize = 12.sp)
+        }
         j.optString("subtitle").takeIf { it.isNotBlank() }?.let { Text(it, color = Muted, fontSize = 12.sp, modifier = Modifier.padding(top = 2.dp)) }
         for (i in 0 until fields.length()) { val f = fields.optJSONObject(i) ?: continue; val id = f.optString("id", "f$i")
             val label = f.optString("label"); val req = f.optBoolean("required")
             Spacer(Modifier.height(12.dp))
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(label + if (req) " *" else "", color = Ink, fontSize = 13.sp, modifier = Modifier.weight(1f))
+                Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically) {
+                    Text(label, color = Ink, fontSize = 13.sp)
+                    if (req) Box(Modifier.padding(start = 6.dp).size(5.dp).clip(CircleShape).background(Ink.copy(alpha = .45f)))
+                }
                 f.optString("why").takeIf { it.isNotBlank() }?.let { w -> Text(L("ليش بسأل؟", "Why?"), color = Muted, fontSize = 11.sp,
                     modifier = Modifier.clip(RoundedCornerShape(8.dp)).clickable { why = if (why == w) null else w }.padding(6.dp, 2.dp)) } }
             f.optString("why").takeIf { it.isNotBlank() && why == it }?.let { Text(it, color = Muted, fontSize = 12.sp, modifier = Modifier.padding(top = 2.dp)) }

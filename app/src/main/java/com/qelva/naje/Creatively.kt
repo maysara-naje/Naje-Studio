@@ -22,6 +22,7 @@ import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
@@ -206,8 +207,14 @@ private fun CreativelyBody(preview: Boolean) {
                             Text(n, fontSize = 11.sp, fontWeight = FontWeight.SemiBold, color = Ink, maxLines = 1); Text(WebData.t(ctx, "creative.modelPoints").replace("{{price}}", pr), fontSize = 9.sp, color = Muted) } } } }
                 err?.let { Text(it, color = MaterialTheme.colorScheme.error, fontSize = 13.sp, modifier = Modifier.padding(top = 12.dp)) }
                 Box(Modifier.fillMaxWidth().padding(top = 16.dp), contentAlignment = Alignment.Center) {
+                    val pts = cost(); val after = bal?.toDoubleOrNull()?.let { (it - pts).coerceAtLeast(0.0) }
                     Button({ generate() }, Modifier.height(46.dp).pressScale(), enabled = !busy, shape = RoundedCornerShape(12.dp), colors = ButtonDefaults.buttonColors(Ink, MaterialTheme.colorScheme.background), contentPadding = PaddingValues(horizontal = 22.dp)) {
-                        Icon(Icons.Outlined.Brush, null, Modifier.size(16.dp)); Spacer(Modifier.width(8.dp)); Text(WebData.t(ctx, "creative.startInnovatingBtn", tr(R.string.s_a761ed65)), fontWeight = FontWeight.SemiBold) } }
+                        Icon(Icons.Outlined.Brush, null, Modifier.size(16.dp)); Spacer(Modifier.width(8.dp))
+                        Text(buildString {
+                            append(WebData.t(ctx, "creative.startInnovatingBtn", tr(R.string.s_a761ed65)))
+                            append(" · "); append(if (Lang.en) "${pts.toString().trimEnd('0').trimEnd('.')} pts" else "${pts.toString().trimEnd('0').trimEnd('.')} نقاط")
+                            after?.let { append(if (Lang.en) " → ${it.toInt()} left" else " ← يبقى ${it.toInt()}") }
+                        }, fontWeight = FontWeight.SemiBold, fontSize = 13.sp) } }
             }
             Spacer(Modifier.height(20.dp))
             if (busy) InkPlaceholder(if (mode == "video_ad") "video" else "image", if (mode == "video_ad") 16f / 9f else 1f, if (progress > 0) "$progress%" else tr(R.string.s_3c7255bc))
@@ -224,7 +231,7 @@ private fun CreativelyBody(preview: Boolean) {
                     r.optString("brandKitSlogan").takeIf { it.isNotBlank() }?.let { Text("“$it”", style = MaterialTheme.typography.titleMedium, color = Ink, modifier = Modifier.padding(top = 12.dp)) }
                     r.optJSONArray("brandKitColors")?.let { cs -> Row(Modifier.padding(top = 12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) { (0 until cs.length()).forEach { i ->
                         val hex = cs.opt(i).let { if (it is JSONObject) it.optString("hex") else it.toString() }
-                        runCatching { androidx.compose.ui.graphics.Color(android.graphics.Color.parseColor(hex)) }.getOrNull()?.let { c -> Column(horizontalAlignment = Alignment.CenterHorizontally) { Box(Modifier.size(40.dp).clip(RoundedCornerShape(10.dp)).background(c).border(1.dp, Line, RoundedCornerShape(10.dp))); Text(hex, fontSize = 10.sp, color = Muted) } } } } }
+                        runCatching { androidx.compose.ui.graphics.Color(android.graphics.Color.parseColor(hex)) }.getOrNull()?.let { c -> Column(horizontalAlignment = Alignment.CenterHorizontally) { Box(Modifier.size(40.dp).clip(RoundedCornerShape(10.dp)).background(c).border(1.dp, Line, RoundedCornerShape(10.dp)).pointerInput(hex) { detectTapGestures(onLongPress = { android.widget.Toast.makeText(ctx, hex, android.widget.Toast.LENGTH_SHORT).show() }) }); Text(hex, fontSize = 10.sp, color = Muted) } } } } }
                     r.optString("brandKitGuidelines").takeIf { it.isNotBlank() }?.let { Text(it, color = Ink, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.padding(top = 12.dp)) }
                 }
                 if (designId != null) Row(Modifier.padding(top = 12.dp)) { (1..5).forEach { n -> IconButton({ rating = n; scope.launch { runCatching { Backend.call("/api/creatively/designs/rate", JSONObject().put("id", designId).put("rating", n)) } } }) {

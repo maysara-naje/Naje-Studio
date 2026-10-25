@@ -33,6 +33,10 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.geometry.RoundRect
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
@@ -58,16 +62,13 @@ import org.json.JSONObject
  */
 private fun b(ar: String, en: String) = if (Lang.en) en else ar
 
-val BOT_COLORS = listOf("#d4a574", "#7dd3c7", "#c45c4a", "#93c5fd", "#b8e05a", "#e8b86d", "#a78bfa", "#111111")
+val BOT_COLORS = listOf("#22c55e", "#f5a524", "#f97316", "#ef4444", "#8d6e63", "#111111", "#9ca3af", "#ec4899", "#a855f7", "#3b82f6", "#14b8a6", "#d4a574")
 private fun col(h: String) = runCatching { Color(android.graphics.Color.parseColor(h)) }.getOrDefault(Color(0xFFD4A574))
 
-/** Naje's own bot marks: a soft tile with one of eight faces built from lines and dots. */
-/**
- * Naje Bot face. Alive by default: a blink every few seconds (phase differs per face so a list never blinks in unison),
- * an occasional glance, and when [busy] the eyes scan side to side like reading a screen. Still under reduce-motion.
- */
+/** Agent face: a coloured blob and two capsule eyes. The shape is the identity; the eyes blink and glance. */
 @Composable fun BotMark(kind: Int, color: String, size: androidx.compose.ui.unit.Dp, modifier: Modifier = Modifier, busy: Boolean = false, state: String = if (busy) "thinking" else "idle") {
-    val c = col(color); val ink = if (color == "#111111") Color.White else Color(0xFF15120E)
+    val c = col(color)
+    val eye = if (c.luminance() > .62f) Color(0xFF1A1A1A) else Color.White
     val calm = reducedMotion(); val itr = androidx.compose.animation.core.rememberInfiniteTransition(label = "bot")
     val period = 3600 + (kind * 523) % 1800
     val blink by itr.animateFloat(0f, 1f, androidx.compose.animation.core.infiniteRepeatable(androidx.compose.animation.core.keyframes { durationMillis = period
@@ -75,27 +76,62 @@ private fun col(h: String) = runCatching { Color(android.graphics.Color.parseCol
     val look by itr.animateFloat(0f, 1f, androidx.compose.animation.core.infiniteRepeatable(androidx.compose.animation.core.keyframes { durationMillis = if (state == "thinking" || busy) 1400 else period * 2
         if (state == "thinking" || busy) { -1f at 0; 1f at 700; -1f at 1400 } else { 0f at 0; 0f at period; .8f at period + 220; .8f at period + 900; 0f at period + 1120; 0f at period * 2 } }), label = "look")
     val widen = if (state == "listening") 1.15f else if (state == "speaking") .85f else 1f
-    val eyeYShift = if (state == "thinking") -.08f else 0f
+    val eyeYShift = if (state == "thinking") -.06f else 0f
     val flat = state == "error"
     Canvas(modifier.size(size)) {
-        val s = this.size.minDimension; val r = s * .42f
-        drawOval(Color.Black.copy(alpha = .10f), Offset(s * .14f, s * .84f), Size(s * .72f, s * .12f))
-        drawRoundRect(c, size = Size(s, s), cornerRadius = CornerRadius(r, r))
-        drawCircle(Color.White.copy(alpha = .28f), s * .16f, Offset(s * .34f, s * .28f))
-        val e = s * .075f * widen; val y = s * (.46f + eyeYShift); val st = Stroke(width = s * .06f, cap = androidx.compose.ui.graphics.StrokeCap.Round)
-        if (flat) { drawLine(ink, Offset(s * .28f, y), Offset(s * .42f, y), s * .06f, androidx.compose.ui.graphics.StrokeCap.Round); drawLine(ink, Offset(s * .58f, y), Offset(s * .72f, y), s * .06f, androidx.compose.ui.graphics.StrokeCap.Round); return@Canvas }
-        val dx = if (calm) 0f else look * s * .05f; val sy = if (calm) 1f else 1f - .85f * blink
-        withTransform({ translate(dx, 0f); scale(1f, sy, Offset(s / 2, y)) }) {
-        when (kind % 8) {
-            0 -> { drawCircle(ink, e, Offset(s * .36f, y)); drawCircle(ink, e, Offset(s * .64f, y)) }
-            1 -> drawLine(ink, Offset(s * .28f, y), Offset(s * .72f, y), s * .09f, androidx.compose.ui.graphics.StrokeCap.Round)
-            2 -> { drawArc(ink, 200f, 140f, false, Offset(s * .26f, y - s * .06f), Size(s * .2f, s * .16f), style = st); drawArc(ink, 200f, 140f, false, Offset(s * .54f, y - s * .06f), Size(s * .2f, s * .16f), style = st) }
-            3 -> { drawCircle(ink, e, Offset(s * .5f, y)); drawCircle(ink, s * .2f, Offset(s * .5f, y), style = Stroke(s * .045f)) }
-            4 -> { drawCircle(ink, e, Offset(s * .36f, y)); drawLine(ink, Offset(s * .56f, y), Offset(s * .72f, y), s * .07f, androidx.compose.ui.graphics.StrokeCap.Round) }
-            5 -> { for (i in 0..2) drawCircle(ink, e * .8f, Offset(s * (.32f + i * .18f), y)) }
-            6 -> { drawCircle(ink, e, Offset(s * .36f, y)); drawCircle(ink, e, Offset(s * .64f, y)); drawArc(ink, 20f, 140f, false, Offset(s * .38f, y + s * .02f), Size(s * .24f, s * .16f), style = st) }
-            else -> { drawRoundRect(ink, Offset(s * .27f, y - s * .07f), Size(s * .46f, s * .14f), CornerRadius(s * .07f, s * .07f)) }
-        } }
+        val s = this.size.minDimension
+        drawOval(Color.Black.copy(alpha = .12f), Offset(s * .16f, s * .86f), Size(s * .68f, s * .10f))
+        drawPath(agentBlob(kind, s), c)
+        drawCircle(Color.White.copy(alpha = .22f), s * .13f, Offset(s * .36f, s * .30f))
+        val ew = s * .085f; val eh = s * .20f * widen; val y = s * (.42f + eyeYShift)
+        val dx = if (calm) 0f else look * s * .04f; val sy = if (calm || flat) 1f else 1f - .88f * blink
+        withTransform({ translate(dx, 0f); scale(1f, if (flat) .22f else sy, Offset(s / 2, y)) }) {
+            drawRoundRect(eye, Offset(s * .34f - ew / 2, y - eh / 2), Size(ew, eh), CornerRadius(ew, ew))
+            drawRoundRect(eye, Offset(s * .66f - ew / 2, y - eh / 2), Size(ew, eh), CornerRadius(ew, ew))
+        }
+    }
+}
+
+private fun agentBlob(kind: Int, s: Float) = Path().apply {
+    when (kind % 8) {
+        0 -> addOval(Rect(s * .08f, s * .08f, s * .92f, s * .92f))
+        1 -> addRoundRect(RoundRect(Rect(s * .12f, s * .12f, s * .88f, s * .88f), CornerRadius(s * .22f, s * .22f)))
+        2 -> {
+            addOval(Rect(s * .06f, s * .34f, s * .46f, s * .78f))
+            addOval(Rect(s * .26f, s * .16f, s * .74f, s * .74f))
+            addOval(Rect(s * .54f, s * .32f, s * .96f, s * .80f))
+        }
+        3 -> {
+            moveTo(s * .5f, s * .04f)
+            cubicTo(s * .64f, s * .28f, s * .72f, s * .36f, s * .96f, s * .5f)
+            cubicTo(s * .72f, s * .64f, s * .64f, s * .72f, s * .5f, s * .96f)
+            cubicTo(s * .36f, s * .72f, s * .28f, s * .64f, s * .04f, s * .5f)
+            cubicTo(s * .28f, s * .36f, s * .36f, s * .28f, s * .5f, s * .04f)
+            close()
+        }
+        4 -> {
+            moveTo(s * .5f, s * .06f)
+            cubicTo(s * .66f, s * .30f, s * .86f, s * .58f, s * .90f, s * .80f)
+            cubicTo(s * .72f, s * .94f, s * .28f, s * .94f, s * .10f, s * .80f)
+            cubicTo(s * .14f, s * .58f, s * .34f, s * .30f, s * .5f, s * .06f)
+            close()
+        }
+        5 -> addRoundRect(RoundRect(Rect(s * .04f, s * .28f, s * .96f, s * .74f), CornerRadius(s * .24f, s * .24f)))
+        6 -> {
+            moveTo(s * .5f, s * .04f)
+            cubicTo(s * .86f, s * .28f, s * .94f, s * .55f, s * .82f, s * .76f)
+            cubicTo(s * .70f, s * .94f, s * .30f, s * .94f, s * .18f, s * .76f)
+            cubicTo(s * .06f, s * .55f, s * .14f, s * .28f, s * .5f, s * .04f)
+            close()
+        }
+        else -> {
+            moveTo(s * .50f, s * .10f)
+            cubicTo(s * .70f, s * .02f, s * .92f, s * .22f, s * .90f, s * .42f)
+            cubicTo(s * .98f, s * .62f, s * .78f, s * .92f, s * .55f, s * .88f)
+            cubicTo(s * .36f, s * .98f, s * .10f, s * .78f, s * .12f, s * .55f)
+            cubicTo(s * .02f, s * .32f, s * .28f, s * .08f, s * .50f, s * .10f)
+            close()
+        }
     }
 }
 

@@ -434,7 +434,6 @@ fun WebEmpty(type: String, modifier: Modifier, onType: (String) -> Unit, tmpl: T
         // No mark icon — text-only empty.
         Spacer(Modifier.height(14.dp))
         Text(tr(R.string.s_a1c067e9), style = MaterialTheme.typography.headlineSmall, color = Ink)
-        InkAccent(Modifier.padding(top = 6.dp).size(64.dp, 10.dp))
         Text(CHAT_TYPES.first { it.id == type }.hint, style = MaterialTheme.typography.bodyMedium, color = Muted, modifier = Modifier.padding(top = 8.dp))
         Spacer(Modifier.height(28.dp))
         val starters = if (type == "text") TEXT_STARTERS else if (type == "image" || type == "video") emptyList() else TYPE_STARTERS[type].orEmpty()
@@ -461,17 +460,12 @@ fun WebEmpty(type: String, modifier: Modifier, onType: (String) -> Unit, tmpl: T
         row.forEachIndexed { c, t -> val on = t == sel
             val shown = remember { androidx.compose.animation.core.Animatable(if (still) 1f else 0f) }
             LaunchedEffect(Unit) { kotlinx.coroutines.delay(((r * 2 + c).coerceAtMost(12) * 45).toLong()); shown.animateTo(1f, androidx.compose.animation.core.tween(420, easing = androidx.compose.animation.core.FastOutSlowInEasing)) }
-            val sat by androidx.compose.animation.core.animateFloatAsState(if (on) 1f else 0f, androidx.compose.animation.core.tween(380), label = "sat")
             val scale by androidx.compose.animation.core.animateFloatAsState(if (on) 0.97f else 1f, androidx.compose.animation.core.spring(dampingRatio = .6f), label = "sc")
             Column(Modifier.weight(1f).graphicsLayerCompat(shown.value, scale)
-                .clip(RoundedCornerShape(16.dp)).border(if (on) 2.dp else 1.dp, if (on) Ink else Line, RoundedCornerShape(16.dp)).clickable { pick(if (on) null else t) }) {
-                Box { coil.compose.AsyncImage(t.thumb?.let { "file:///android_asset/$it" }, t.name, Modifier.fillMaxWidth().aspectRatio(1.18f).background(Raised), contentScale = androidx.compose.ui.layout.ContentScale.Crop,
-                        colorFilter = if (sel == null || on) null else androidx.compose.ui.graphics.ColorFilter.colorMatrix(androidx.compose.ui.graphics.ColorMatrix().apply { setToSaturation(.15f + sat * .85f) }))
-                    Box(Modifier.matchParentSize().background(androidx.compose.ui.graphics.Brush.verticalGradient(0.45f to androidx.compose.ui.graphics.Color.Transparent, 1f to androidx.compose.ui.graphics.Color.Black.copy(alpha = .78f))))
-                    Text(t.name, Modifier.align(Alignment.BottomStart).padding(horizontal = 10.dp, vertical = 8.dp), fontSize = 14.sp, color = androidx.compose.ui.graphics.Color.White, maxLines = 1, fontWeight = androidx.compose.ui.text.font.FontWeight.Bold)
-                    if (on) Box(Modifier.align(Alignment.TopEnd).padding(8.dp).size(24.dp).background(androidx.compose.ui.graphics.Color.White, androidx.compose.foundation.shape.CircleShape), contentAlignment = Alignment.Center) {
-                        Icon(Icons.Outlined.Check, null, Modifier.size(14.dp), tint = androidx.compose.ui.graphics.Color.Black) } }
-                Text(t.desc, Modifier.padding(horizontal = 10.dp, vertical = 8.dp).heightIn(min = 34.dp), fontSize = 11.sp, lineHeight = 16.sp, color = Muted, maxLines = 2)
+                .clip(RoundedCornerShape(16.dp)).background(Tile).border(if (on) 1.5.dp else 0.dp, if (on) Ink else androidx.compose.ui.graphics.Color.Transparent, RoundedCornerShape(16.dp)).clickable { pick(if (on) null else t) }) {
+                coil.compose.AsyncImage(t.thumb?.let { "file:///android_asset/$it" }, t.name, Modifier.fillMaxWidth().aspectRatio(1.15f).background(Raised), contentScale = androidx.compose.ui.layout.ContentScale.Crop)
+                Text(t.name, Modifier.padding(horizontal = 10.dp, vertical = 8.dp), fontSize = 14.sp, color = Ink, maxLines = 1, fontWeight = if (on) androidx.compose.ui.text.font.FontWeight.Medium else null)
+                Text(t.desc, Modifier.padding(start = 10.dp, end = 10.dp, bottom = 10.dp).heightIn(min = 32.dp), fontSize = 12.sp, lineHeight = 16.sp, color = Muted, maxLines = 2)
             } }
         if (row.size == 1) Spacer(Modifier.weight(1f)) } }
 }
@@ -652,10 +646,11 @@ fun WebComposer(input: String, onInput: (String) -> Unit, busy: Boolean, onStop:
     ModalBottomSheet(dismiss, containerColor = Bar, dragHandle = { NajeGrabber() }) {
     val ctx = LocalContext.current
     Column(Modifier.padding(horizontal = 24.dp).padding(bottom = 32.dp).verticalScroll(rememberScrollState())) {
-        Icon(Icons.Outlined.Lock, null, tint = Ink, modifier = Modifier.size(28.dp))
-        Text(tr(R.string.s_04a769d7), style = MaterialTheme.typography.titleLarge, color = Ink, modifier = Modifier.padding(top = 12.dp))
+        Text(tr(R.string.s_04a769d7), style = MaterialTheme.typography.titleLarge, color = Ink)
         Text(tr(R.string.s_f6f47757), color = Muted, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.padding(top = 8.dp))
-        PACKAGES.forEach { PackageCard(it) }
+        Column(Modifier.fillMaxWidth().padding(top = 8.dp).tile(18.dp)) {
+            PACKAGES.forEachIndexed { i, p -> if (i > 0) NajeDivider(startInset = 16.dp); PackageCard(p) }
+        }
         TextButton(dismiss, Modifier.fillMaxWidth().padding(top = 8.dp).heightIn(min = 48.dp)) { Text(tr(R.string.s_b4ebd2b7)) }
     }
 }
@@ -693,20 +688,19 @@ fun ModelSheet(type: String, st: GenSettings, dismiss: () -> Unit) = ModalBottom
             "ui", "document" -> st.uiTier
             else -> st.textTier
         }
-        rows.forEach { r ->
+        Column(Modifier.padding(horizontal = 16.dp).padding(bottom = 28.dp).fillMaxWidth().tile(18.dp)) {
+        rows.forEachIndexed { i, r ->
             val on = r.id == sel
-            Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(if (on) Group else Color.Transparent).clickable { r.set(); dismiss() }
-                .heightIn(min = 64.dp).padding(horizontal = 14.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+            if (i > 0) NajeDivider(startInset = 16.dp)
+            Row(Modifier.fillMaxWidth().background(if (on) Group else androidx.compose.ui.graphics.Color.Transparent).clickable { r.set(); dismiss() }
+                .heightIn(min = 60.dp).padding(horizontal = 16.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text(r.name, color = Ink, style = MaterialTheme.typography.bodyLarge, fontWeight = if (on) FontWeight.SemiBold else FontWeight.Normal)
-                        r.badge?.let { Text(it, Modifier.padding(start = 8.dp).clip(RoundedCornerShape(8.dp)).background(Field).padding(horizontal = 8.dp, vertical = 2.dp), color = Muted, fontSize = 11.sp) }
-                    }
+                    Text(r.name + (r.badge?.let { " · $it" } ?: ""), color = Ink, style = MaterialTheme.typography.bodyLarge, fontWeight = if (on) FontWeight.Medium else FontWeight.Normal)
                     if (r.purpose.isNotBlank()) Text(r.purpose, color = Muted, fontSize = 13.sp, lineHeight = 18.sp)
                 }
-                Text(r.cost, color = Muted, fontSize = 13.sp, modifier = Modifier.padding(end = 8.dp))
-                if (on) Icon(Icons.Outlined.Check, tr(R.string.s_4ebc596b), tint = Ink, modifier = Modifier.size(20.dp))
+                Text(r.cost, color = Muted, fontSize = 13.sp)
             }
+        }
         }
     }
 }
@@ -911,14 +905,15 @@ private val STARTER_LABEL_EN = listOf("Summarize for me...", "Create slides expl
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable fun PromptStarters(modifier: Modifier, pick: (String) -> Unit, type: String = "text") {
-    val dark = MaterialTheme.colorScheme.background.luminance() < .5f
-    Box(modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 20.dp, vertical = 24.dp), contentAlignment = Alignment.Center) {
-        FlowRow(Modifier.fillMaxWidth().padding(top = 120.dp), horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            P_STARTERS.forEachIndexed { i, st -> val c = androidx.compose.ui.graphics.Color(if (dark) st.dark else st.light)
-                Surface({ pick(if (Lang.en) st.en else st.ar) }, shape = RoundedCornerShape(16.dp), color = Tile, shadowElevation = if (dark) 0.dp else 1.dp, border = BorderStroke(0.75.dp, Line.copy(alpha = if (dark) .8f else .55f))) {
-                    Row(Modifier.padding(start = 6.dp, end = 12.dp, top = 6.dp, bottom = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Box(Modifier.size(26.dp).clip(RoundedCornerShape(8.dp)).background(c.copy(alpha = if (dark) .2f else .1f)), contentAlignment = Alignment.Center) { Icon(st.icon, null, Modifier.size(14.dp), tint = c) }
-                        Text(if (Lang.en) STARTER_LABEL_EN[i] else st.ar.trimEnd().removeSuffix(":") + "...", Modifier.padding(start = 8.dp), fontSize = 13.sp, color = Ink) } } } } }
+    Column(modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 20.dp, vertical = 28.dp)) {
+        Text(if (Lang.en) "Start with" else "ابدأ بـ", color = Muted, fontSize = 13.sp, modifier = Modifier.padding(bottom = 8.dp, start = 4.dp))
+        Column(Modifier.fillMaxWidth().tile(18.dp)) {
+            P_STARTERS.forEachIndexed { i, st ->
+                if (i > 0) NajeDivider(startInset = 16.dp)
+                Text(if (Lang.en) STARTER_LABEL_EN[i] else st.ar.trimEnd().removeSuffix(":") , Modifier.fillMaxWidth().clickable { pick(if (Lang.en) st.en else st.ar) }.padding(horizontal = 16.dp, vertical = 16.dp), color = Ink, fontSize = 15.sp)
+            }
+        }
+    }
 }
 
 /** Cancellation raised by the chat watchdog when a reply makes no progress for 90s. */

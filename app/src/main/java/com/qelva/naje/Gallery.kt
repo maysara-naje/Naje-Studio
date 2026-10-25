@@ -54,11 +54,14 @@ object GallerySource {
     val selected = remember { mutableStateListOf<String>() }
     LaunchedEffect(Unit) { if (!preview) items = GallerySource.load() }
     Column(Modifier.fillMaxSize()) {
-        Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+        Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
             listOf(tr(R.string.gl_images), tr(R.string.gl_videos), tr(R.string.gl_files)).forEachIndexed { i, t ->
                 val on = tab == i
-                Text(t, Modifier.clip(RoundedCornerShape(14.dp)).background(if (on) Ink else Field).clickable { tab = i; selecting = false; selected.clear() }
-                    .padding(horizontal = 14.dp, vertical = 8.dp), color = if (on) Paper else Ink, fontSize = 13.sp) }
+                Column(Modifier.clip(RoundedCornerShape(10.dp)).clickable { tab = i; selecting = false; selected.clear() }.padding(horizontal = 12.dp, vertical = 8.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                    Text(t, color = if (on) Ink else Muted, fontSize = 15.sp, fontWeight = if (on) FontWeight.Medium else null)
+                    Box(Modifier.padding(top = 4.dp).size(4.dp).clip(CircleShape).background(if (on) Ink else Color.Transparent))
+                }
+            }
             Spacer(Modifier.weight(1f))
             if (selecting) {
                 TextButton({
@@ -89,10 +92,10 @@ object GallerySource {
                     Text(tr(R.string.gl_empty), color = Ink, fontWeight = FontWeight.Bold, fontSize = 26.sp, textAlign = androidx.compose.ui.text.style.TextAlign.Center, lineHeight = 34.sp)
                     Text(tr(R.string.gl_empty_sub), color = Muted, fontSize = 15.sp, modifier = Modifier.padding(top = 10.dp), textAlign = androidx.compose.ui.text.style.TextAlign.Center, lineHeight = 22.sp)
                 }
-                else -> LazyVerticalGrid(GridCells.Fixed(3), contentPadding = PaddingValues(2.dp), horizontalArrangement = Arrangement.spacedBy(2.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                else -> LazyVerticalGrid(GridCells.Fixed(2), contentPadding = PaddingValues(12.dp), horizontalArrangement = Arrangement.spacedBy(10.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     items(shown, key = { it.url }) { g ->
                         val on = g.url in selected
-                        Box(Modifier.aspectRatio(1f).background(Raised).combinedClickable(
+                        Box(Modifier.aspectRatio(.86f).clip(RoundedCornerShape(16.dp)).background(Raised).combinedClickable(
                             onClick = {
                                 if (selecting) { if (on) selected.remove(g.url) else selected.add(g.url) }
                                 else if (g.video) { if (!preview) download(ctx, g.url) } else zoom = g.url

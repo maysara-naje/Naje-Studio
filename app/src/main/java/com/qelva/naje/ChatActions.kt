@@ -23,11 +23,9 @@ import org.json.JSONObject
 @Composable fun ChatRow(title: String, sub: String, icon: ImageVector, pinned: Boolean, onOpen: () -> Unit, onMenu: () -> Unit) {
     val hap = LocalHapticFeedback.current
     Row(Modifier.fillMaxWidth().pressScale(.98f).combinedClickable(onClick = onOpen, onLongClick = { hap.performHapticFeedback(HapticFeedbackType.LongPress); onMenu() })
-        .heightIn(min = 60.dp).padding(start = 20.dp, end = 8.dp, top = 10.dp, bottom = 10.dp), verticalAlignment = Alignment.CenterVertically) {
-        Icon(icon, null, tint = Muted, modifier = Modifier.size(22.dp)); Spacer(Modifier.width(16.dp))
+        .heightIn(min = 56.dp).padding(horizontal = 16.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
         Column(Modifier.weight(1f)) { Text(title, color = Ink, style = MaterialTheme.typography.bodyLarge, maxLines = 1); if (sub.isNotBlank()) Text(sub, color = Muted, fontSize = 13.sp) }
-        if (pinned) Icon(Icons.Outlined.PushPin, null, tint = Ink, modifier = Modifier.size(16.dp))
-        IconButton(onMenu) { Icon(Icons.Outlined.MoreVert, WebData.t(androidx.compose.ui.platform.LocalContext.current, "common.options", "…"), tint = Muted) }
+        if (pinned) Text(if (Lang.en) "Pinned" else "مثبت", color = Muted, fontSize = 12.sp)
     }
 }
 

@@ -443,7 +443,7 @@ fun fmtTime(ms: Long): String = keepLatn(SimpleDateFormat(tr(R.string.s_ac20e283
         else -> Column { if (offline) Text(tr(R.string.s_993f22e5), Modifier.fillMaxWidth().clickable { refresh++ }.padding(20.dp, 10.dp), color = Muted, fontSize = 12.sp)
             var pr by remember { mutableStateOf(false) }; LaunchedEffect(list) { pr = false }
             androidx.compose.material3.pulltorefresh.PullToRefreshBox(pr, { pr = true; refresh++ }) {
-            LazyColumn(Modifier.fillMaxSize()) { items(list!!.sortedByDescending { it.first in pinned }, key = { it.first }) { (id, t, at) -> ChatRow(t, if (at > 0) fmtTime(at) else "", typeIcon(types[id] ?: "text"), id in pinned, { if (!preview) open(id, types[id] ?: "text") }) { if (!id.startsWith("android-")) menu = id to t }; NajeDivider(Modifier.padding(start = 58.dp)) } } } }
+            LazyColumn(Modifier.fillMaxSize()) { items(list!!.sortedByDescending { it.first in pinned }, key = { it.first }) { (id, t, at) -> ChatRow(t, if (at > 0) fmtTime(at) else "", typeIcon(types[id] ?: "text"), id in pinned, { if (!preview) open(id, types[id] ?: "text") }) { if (!id.startsWith("android-")) menu = id to t }; NajeDivider(startInset = 16.dp) } } } }
     }
 }
 
@@ -722,8 +722,7 @@ object PreviewFlags {
             steps.indices.forEach { k -> Box(Modifier.weight(1f).height(3.dp).clip(RoundedCornerShape(2.dp)).background(if (k <= i) Ink else Line)) } }
         Spacer(Modifier.weight(1f))
         AnimatedContent(i, transitionSpec = { fadeIn(tween(200)) togetherWith fadeOut(tween(120)) }, label = "ob") { k -> Column {
-            Box(Modifier.size(56.dp).clip(RoundedCornerShape(16.dp)).background(Raised), contentAlignment = Alignment.Center) { Icon(steps[k].first, null, tint = Ink) }
-            Text(steps[k].second, style = MaterialTheme.typography.headlineSmall, color = Ink, modifier = Modifier.padding(top = 24.dp))
+            Text(steps[k].second, style = MaterialTheme.typography.headlineMedium, color = Ink)
             Text(steps[k].third, style = MaterialTheme.typography.bodyLarge, color = Muted, modifier = Modifier.padding(top = 12.dp)) } }
         Spacer(Modifier.weight(1.4f))
         Row(verticalAlignment = Alignment.CenterVertically) {

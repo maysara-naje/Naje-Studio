@@ -209,33 +209,27 @@ fun App(preview: Boolean, a: StartArgs, theme: String, setTheme: (String) -> Uni
         }
     }
     ModalNavigationDrawer(drawerState = drawer, gesturesEnabled = studio == null, drawerContent = {
-        ModalDrawerSheet(drawerContainerColor = Bar, modifier = Modifier.width(304.dp)) {
-            Column(Modifier.fillMaxHeight().padding(horizontal = 12.dp)) {
-                Spacer(Modifier.height(16.dp))
-                DrawerRow(Icons.Outlined.EditNote, tr(R.string.s_592932e2), strong = true) { newChat() }
-                Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(start = 12.dp, top = 2.dp, bottom = 10.dp), horizontalArrangement = Arrangement.spacedBy(14.dp), verticalAlignment = Alignment.CenterVertically) {
-                    CHAT_TYPES.drop(1).forEach { c -> Text(c.label, Modifier.clickable { newChat(c.id) }.padding(vertical = 6.dp), color = Muted, fontSize = 14.sp) } }
-                DrawerRow(Icons.Outlined.GridView, tr(R.string.s_70f1b78c), tab == Tab.Studios && studio == null, filled = Filled.GridView) { go(Tab.Studios) }
-                // Owner t227: plain action labels — no «ناجي بيلد / تخيّل / إبداعي» brand names in the drawer.
-                DrawerRow(Icons.Outlined.Image, if (Lang.en) "Create images" else "إنشاء صور", indent = true, accent = Tungsten) {
-                    newChat("image"); scope.launch { drawer.close() } }
-                DrawerRow(Icons.Outlined.Movie, if (Lang.en) "Create videos" else "إنشاء فيديوهات", indent = true, accent = Tungsten) {
-                    newChat("video"); scope.launch { drawer.close() } }
-                DrawerRow(Icons.Outlined.Handyman, if (Lang.en) "Build apps & sites" else "بناء تطبيقات ومواقع", studio?.id == "agent" || studio?.id == "dev", indent = true, accent = Ink) {
-                    studio = STUDIOS.first { it.id == "agent" }; Prefs.setRecentStudio(ctxApp, "agent"); scope.launch { drawer.close() } }
-                DrawerRow(Icons.Outlined.Palette, if (Lang.en) "Create visual identities" else "إنشاء هويات بصرية", studio?.id == "ident" || studio?.id == "creative", indent = true, accent = Vermilion) {
-                    studio = STUDIOS.firstOrNull { it.id == "ident" } ?: STUDIOS.first { it.id == "creative" }
-                    Prefs.setRecentStudio(ctxApp, studio!!.id); scope.launch { drawer.close() } }
-                DrawerRow(Icons.Outlined.Folder, tr(R.string.s_340ba91b), tab == Tab.Files, filled = Filled.Folder) { go(Tab.Files) }
-                DrawerRow(Icons.Outlined.Toll, tr(R.string.s_aa28150a), false, filled = Filled.Toll) { go(Tab.Account) }
-                DrawerRow(Icons.Outlined.NotificationsNone, tr(R.string.s_27fa7a60), notif, filled = Filled.Notifications) { notif = true; scope.launch { drawer.close() } }
-                NajeDivider(Modifier.padding(vertical = 8.dp))
-                if (Caps.bots) BotsSection(preview, onOpen = { botOpen = it to "chat"; scope.launch { drawer.close() } }, onNew = { botOpen = null to "new"; scope.launch { drawer.close() } })
-                BackgroundRuns(preview) { id -> openChat = id to "agent"; go(Tab.Chat) }
-                Text(tr(R.string.s_4875299b), color = Muted, fontSize = 12.sp, modifier = Modifier.padding(start = 12.dp, bottom = 4.dp))
-                Box(Modifier.weight(1f)) { HistoryScreen(preview) { id, t -> openChat = id to t; chatType = t; go(Tab.Chat) } }
-                NajeDivider()
+        ModalDrawerSheet(drawerContainerColor = Paper, modifier = Modifier.width(320.dp)) {
+            Column(Modifier.fillMaxHeight().padding(horizontal = 16.dp)) {
+                Spacer(Modifier.height(12.dp))
                 ProfileRow(preview, tab == Tab.Account) { go(Tab.Account) }
+                Spacer(Modifier.height(14.dp))
+                Column(Modifier.fillMaxWidth().tile(22.dp)) {
+                    DrawerLine(Icons.Outlined.EditNote, if (Lang.en) "New chat" else "محادثة جديدة") { newChat() }
+                    NajeDivider(startInset = 16.dp)
+                    DrawerLine(Icons.Outlined.GridView, if (Lang.en) "Naje Studios" else "استوديوهات ناجي", tab == Tab.Studios && studio == null) { go(Tab.Studios) }
+                    NajeDivider(startInset = 16.dp)
+                    DrawerLine(Icons.Outlined.Folder, tr(R.string.s_340ba91b), tab == Tab.Files) { go(Tab.Files) }
+                    NajeDivider(startInset = 16.dp)
+                    DrawerLine(Icons.Outlined.NotificationsNone, tr(R.string.s_27fa7a60), notif) { notif = true; scope.launch { drawer.close() } }
+                }
+                if (Caps.bots) {
+                    Spacer(Modifier.height(16.dp))
+                    BotsSection(preview, onOpen = { botOpen = it to "chat"; scope.launch { drawer.close() } }, onNew = { botOpen = null to "new"; scope.launch { drawer.close() } })
+                }
+                BackgroundRuns(preview) { id -> openChat = id to "agent"; go(Tab.Chat) }
+                Text(tr(R.string.s_4875299b), color = Muted, fontSize = 12.sp, modifier = Modifier.padding(start = 8.dp, top = 16.dp, bottom = 4.dp))
+                Box(Modifier.weight(1f)) { HistoryScreen(preview) { id, t -> openChat = id to t; chatType = t; go(Tab.Chat) } }
             }
         } }) {
     Column(Modifier.fillMaxSize().systemBarsPadding().imePadding()) {
@@ -278,30 +272,43 @@ fun App(preview: Boolean, a: StartArgs, theme: String, setTheme: (String) -> Uni
     if (LiveCall.open) LiveCallScreen(preview) { LiveCall.open = false }
 }
 
-@Composable fun DrawerRow(icon: androidx.compose.ui.graphics.vector.ImageVector, label: String, selected: Boolean = false, strong: Boolean = false, indent: Boolean = false, filled: androidx.compose.ui.graphics.vector.ImageVector? = null, accent: androidx.compose.ui.graphics.Color? = null, onClick: () -> Unit) =
-    Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(if (selected) Raised else androidx.compose.ui.graphics.Color.Transparent).clickable(onClick = onClick)
-        .heightIn(min = if (indent) 40.dp else 48.dp).padding(start = if (indent) 40.dp else 12.dp, end = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-        if (!indent) { Box(Modifier.selectPulse(selected, Accent)) { FillIcon(icon, filled, selected) }; Spacer(Modifier.width(12.dp)) }
-        if (indent && accent != null) { Box(Modifier.padding(end = 10.dp).size(6.dp).clip(CircleShape).background(accent)); }
-        Text(label, color = if (indent) Muted else Ink, style = if (strong) MaterialTheme.typography.titleSmall else MaterialTheme.typography.bodyLarge, fontSize = if (indent) 14.sp else 15.sp) }
+@Composable fun SetRow(label: String, icon: androidx.compose.ui.graphics.vector.ImageVector, sub: String = "", onClick: (() -> Unit)? = null) =
+    Row(Modifier.fillMaxWidth().then(if (onClick != null) Modifier.clickable { onClick() } else Modifier).heightIn(min = 48.dp).padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
+        Icon(icon, null, Modifier.size(20.dp), tint = Ink)
+        Spacer(Modifier.width(14.dp))
+        Column(Modifier.weight(1f)) {
+            Text(label, color = Ink, fontSize = 16.sp, maxLines = 1)
+            if (sub.isNotBlank()) Text(sub, color = Muted, fontSize = 12.sp)
+        }
+    }
+
+@Composable fun DrawerLine(icon: androidx.compose.ui.graphics.vector.ImageVector, label: String, selected: Boolean = false, onClick: () -> Unit) =
+    Row(Modifier.fillMaxWidth().background(if (selected) Raised else androidx.compose.ui.graphics.Color.Transparent).clickable(onClick = onClick)
+        .heightIn(min = 52.dp).padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
+        Icon(icon, null, Modifier.size(20.dp), tint = Ink)
+        Spacer(Modifier.width(14.dp))
+        Text(label, color = Ink, fontSize = 16.sp)
+    }
 
 @Composable fun ProfileRow(preview: Boolean, selected: Boolean, onClick: () -> Unit) {
     val u = Backend.auth?.currentUser
     val name = if (preview) tr(R.string.s_6ff29903) else (u?.displayName?.takeIf { it.isNotBlank() } ?: u?.email?.substringBefore("@") ?: tr(R.string.s_c0f5269a))
     var bal by remember { mutableStateOf(if (preview) "240" else null) }
     LaunchedEffect(Unit) { if (!preview) bal = runCatching { Backend.balance().toInt().toString() }.getOrNull() }
-    val planCap = 600f // top plan allowance for thin progress; not a hard gate
-    Row(Modifier.fillMaxWidth().padding(vertical = 8.dp).clip(RoundedCornerShape(12.dp)).background(if (selected) Raised else androidx.compose.ui.graphics.Color.Transparent).clickable(onClick = onClick).padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
-        Box(Modifier.size(36.dp).clip(CircleShape).background(Ink), contentAlignment = Alignment.Center) { Text(name.take(1).uppercase(), color = Bar, style = MaterialTheme.typography.titleSmall) }
-        Column(Modifier.weight(1f).padding(start = 12.dp)) { Text(name, color = Ink, style = MaterialTheme.typography.bodyLarge, maxLines = 1)
-            if (bal != null) {
-                AnimatedPoints(bal!!.toDouble(), androidx.compose.ui.text.TextStyle(fontSize = 12.sp), Muted) { tr(R.string.s_b2b7a3a0, it) }
-                val frac = ((bal!!.toFloatOrNull() ?: 0f) / planCap).coerceIn(0f, 1f)
-                Box(Modifier.padding(top = 6.dp).fillMaxWidth(.72f).height(2.dp).clip(RoundedCornerShape(1.dp)).background(Line)) {
-                    Box(Modifier.fillMaxHeight().fillMaxWidth(frac).background(Ink.copy(alpha = .55f)))
-                }
-            } else Text(tr(R.string.s_67046956), color = Muted, fontSize = 12.sp) }
-        Icon(Icons.Outlined.Settings, tr(R.string.s_1f600209), tint = Muted, modifier = Modifier.size(20.dp)) }
+    val email = if (preview) "you@naje.ai" else (u?.email ?: "")
+    Column(Modifier.fillMaxWidth().tile(22.dp).clickable(onClick = onClick).padding(14.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Box(Modifier.size(44.dp).clip(CircleShape).background(Ink), contentAlignment = Alignment.Center) { Text(name.take(1).uppercase(), color = Paper, style = MaterialTheme.typography.titleSmall) }
+            Column(Modifier.weight(1f).padding(start = 12.dp)) {
+                Text(name, color = Ink, fontSize = 16.sp, maxLines = 1, fontWeight = FontWeight.Medium)
+                Text(email, color = Muted, fontSize = 12.sp, maxLines = 1)
+            }
+        }
+        if (bal != null) {
+            Spacer(Modifier.height(10.dp))
+            AnimatedPoints(bal!!.toDouble(), androidx.compose.ui.text.TextStyle(fontSize = 12.sp), Muted) { tr(R.string.s_b2b7a3a0, it) }
+        }
+    }
 }
 
 fun webSample(screen: String?, type: String): List<Msg> = when {
@@ -516,55 +523,54 @@ fun fmtTime(ms: Long): String = keepLatn(SimpleDateFormat(tr(R.string.s_ac20e283
             ProfileEdit(preview)
         }
         if (focusCredits || focusStore) return@Column
-        Spacer(Modifier.height(8.dp))
-        Text(tr(R.string.s_1f600209), color = Muted, fontSize = 12.sp, fontWeight = FontWeight.Medium, modifier = Modifier.padding(start = 24.dp, top = 16.dp, bottom = 8.dp))
-        Column(Modifier.padding(horizontal = 16.dp).fillMaxWidth().tile(18.dp)) {
-        ListRow(tr(R.string.s_0869f7a3), if (preview) tr(R.string.s_34f85f68) else Backend.auth?.currentUser?.email ?: "—", Icons.Outlined.PersonOutline)
-        Column(Modifier.padding(horizontal = 20.dp, vertical = 8.dp)) {
-            Row(verticalAlignment = Alignment.CenterVertically) { Text(tr(R.string.s_98b5984f), color = Ink, style = MaterialTheme.typography.bodyLarge) }
-            SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth().padding(top = 8.dp)) {
+        var report by remember { mutableStateOf(false) }
+        var confirmOut by remember { mutableStateOf(false) }
+        Text(if (Lang.en) "App" else "التطبيق", color = Muted, fontSize = 13.sp, modifier = Modifier.padding(start = 24.dp, top = 18.dp, bottom = 8.dp))
+        Column(Modifier.padding(horizontal = 16.dp).fillMaxWidth().tile(22.dp)) {
+            SetRow(tr(R.string.s_98b5984f), Icons.Outlined.DarkMode, when (theme) { "dark" -> tr(R.string.s_31546428); "light" -> tr(R.string.s_f9d987e7); else -> tr(R.string.s_f3d8cfb6) })
+            SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth().padding(start = 50.dp, end = 16.dp, bottom = 8.dp)) {
                 listOf("system" to tr(R.string.s_f3d8cfb6), "light" to tr(R.string.s_f9d987e7), "dark" to tr(R.string.s_31546428)).forEachIndexed { i, (k, l) ->
                     SegmentedButton(theme == k, { setTheme(k) }, SegmentedButtonDefaults.itemShape(i, 3), colors = najeSegColors()) { Text(l) } } }
-            Row(Modifier.padding(top = 16.dp), verticalAlignment = Alignment.CenterVertically) { Text(tr(R.string.lang_title), color = Ink, style = MaterialTheme.typography.bodyLarge) }
-            SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth().padding(top = 8.dp)) {
+            NajeDivider(startInset = 16.dp)
+            SetRow(tr(R.string.lang_title), Icons.Outlined.Language, if (Lang.en) tr(R.string.lang_en) else tr(R.string.lang_ar))
+            SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth().padding(start = 50.dp, end = 16.dp, bottom = 10.dp)) {
                 listOf("ar" to tr(R.string.lang_ar), "en" to tr(R.string.lang_en)).forEachIndexed { i, (k, l) ->
-                    SegmentedButton((if (Lang.en) "en" else "ar") == k, { if ((k == "en") != Lang.en) { L10n.set(ctx, k); /* DETAILS #310 live switch */ } }, SegmentedButtonDefaults.itemShape(i, 2), colors = najeSegColors()) { Text(l) } } }
+                    SegmentedButton((if (Lang.en) "en" else "ar") == k, { if ((k == "en") != Lang.en) { L10n.set(ctx, k) } }, SegmentedButtonDefaults.itemShape(i, 2), colors = najeSegColors()) { Text(l) } } }
         }
-        Spacer(Modifier.height(8.dp)) }
-        Column(Modifier.padding(start = 16.dp, end = 16.dp, top = 12.dp).fillMaxWidth().tile(18.dp)) {
-        ListRow(tr(R.string.s_c7a00bae), tr(R.string.s_e43dd217), Icons.Outlined.Policy, onClick = { legalDoc = "privacy" })
-        NajeDivider(startInset = 58.dp)
-        ListRow(tr(R.string.s_0abee586), "", Icons.Outlined.Description, onClick = { legalDoc = "terms" }) }
-        Column(Modifier.padding(start = 16.dp, end = 16.dp, top = 12.dp).fillMaxWidth().tile(18.dp)) { ProfileExtras(preview, onOut) }
-        Column(Modifier.padding(start = 16.dp, end = 16.dp, top = 12.dp).fillMaxWidth().tile(18.dp).pointerInput(Unit) { detectTapGestures(onLongPress = {
-            // Long-press copies the exact build for support messages.
-            (ctx.getSystemService(android.content.Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager).setPrimaryClip(android.content.ClipData.newPlainText("Naje", "Naje ${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE})"))
-            android.widget.Toast.makeText(ctx, if (Lang.en) "Version copied" else "انتسخ رقم الإصدار", android.widget.Toast.LENGTH_SHORT).show() }) }) { ListRow(tr(R.string.s_8c0c0631), "${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE}) · " + (if (Lang.en) "Up to date" else "محدَّث"), Icons.Outlined.Info) }
-        // §G2 floating settings search + §G3 report-a-problem
-        var settingsQ by remember { mutableStateOf("") }; var report by remember { mutableStateOf(false) }
-        Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 8.dp).clip(RoundedCornerShape(22.dp)).background(Group).padding(horizontal = 14.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
-            Icon(Icons.Outlined.Search, null, Modifier.size(18.dp), tint = Muted); Spacer(Modifier.width(8.dp))
-            androidx.compose.foundation.text.BasicTextField(settingsQ, { settingsQ = it }, Modifier.weight(1f), singleLine = true,
-                textStyle = androidx.compose.ui.text.TextStyle(color = Ink, fontSize = 14.sp),
-                decorationBox = { inner -> Box { if (settingsQ.isEmpty()) Text(if (Lang.en) "Search settings" else "ابحث بالإعدادات", color = Muted, fontSize = 14.sp); inner() } }) }
-        TextButton({ report = true }, Modifier.fillMaxWidth().padding(horizontal = 16.dp)) { Text(if (Lang.en) "Report a problem" else "بلّغ عن مشكلة", color = Muted) }
-        if (report) ReportProblemSheet { report = false }
-        // §G1: red sign-out in its own card; delete account stays centred red text inside ProfileExtras.
-        var confirmOut by remember { mutableStateOf(false) }
-        // DETAILS §149–150: reduce motion + haptics toggles
-        Column(Modifier.padding(start = 16.dp, end = 16.dp, top = 12.dp).fillMaxWidth().tile(18.dp)) {
+        Text(if (Lang.en) "Naje" else "ناجي", color = Muted, fontSize = 13.sp, modifier = Modifier.padding(start = 24.dp, top = 18.dp, bottom = 8.dp))
+        Column(Modifier.padding(horizontal = 16.dp).fillMaxWidth().tile(22.dp)) {
+            SetRow(tr(R.string.s_c7a00bae), Icons.Outlined.Lock) { legalDoc = "privacy" }
+            NajeDivider(startInset = 16.dp)
+            SetRow(tr(R.string.s_0abee586), Icons.Outlined.Description) { legalDoc = "terms" }
+            NajeDivider(startInset = 16.dp)
+            SetRow(if (Lang.en) "Report a problem" else "الإبلاغ عن مشكلة", Icons.Outlined.Campaign) { report = true }
+        }
+        Column(Modifier.padding(start = 16.dp, end = 16.dp, top = 12.dp).fillMaxWidth().tile(22.dp)) { ProfileExtras(preview, onOut) }
+        Text(if (Lang.en) "Feel" else "الإحساس", color = Muted, fontSize = 13.sp, modifier = Modifier.padding(start = 24.dp, top = 18.dp, bottom = 8.dp))
+        Column(Modifier.padding(horizontal = 16.dp).fillMaxWidth().tile(22.dp)) {
             var rm by remember { mutableStateOf(Prefs.reduceMotion(ctx)) }
             var hap by remember { mutableStateOf(Prefs.haptics(ctx)) }
-            Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-                Text(if (Lang.en) "Reduce motion" else "تقليل الحركة", Modifier.weight(1f), color = Ink)
+            Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                Text(if (Lang.en) "Reduce motion" else "تقليل الحركة", Modifier.weight(1f), color = Ink, fontSize = 16.sp)
                 Switch(rm, { rm = it; Prefs.setReduceMotion(ctx, it); Prefs.reduceMotionOn = it }, colors = SwitchDefaults.colors(checkedTrackColor = Ink, checkedThumbColor = Paper)) }
             NajeDivider(startInset = 16.dp)
-            Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-                Text(if (Lang.en) "Haptics" else "الاهتزاز", Modifier.weight(1f), color = Ink)
+            Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                Text(if (Lang.en) "Haptics" else "اللمس التفاعلي", Modifier.weight(1f), color = Ink, fontSize = 16.sp)
                 Switch(hap, { hap = it; Prefs.setHaptics(ctx, it); Prefs.hapticsOn = it }, colors = SwitchDefaults.colors(checkedTrackColor = Ink, checkedThumbColor = Paper)) }
-            Text(if (Lang.en) "This is how replies will look" else "هيك رح تبين الردود", color = Muted, fontSize = 13.sp, modifier = Modifier.padding(start = 16.dp, end = 16.dp, bottom = 12.dp))
         }
-        TextButton({ confirmOut = true }, Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp)) { Text(tr(R.string.s_5c4e4796), color = MaterialTheme.colorScheme.error) }
+        Column(Modifier.padding(start = 16.dp, end = 16.dp, top = 12.dp).fillMaxWidth().tile(22.dp).pointerInput(Unit) { detectTapGestures(onLongPress = {
+            (ctx.getSystemService(android.content.Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager).setPrimaryClip(android.content.ClipData.newPlainText("Naje", "Naje ${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE})"))
+            android.widget.Toast.makeText(ctx, if (Lang.en) "Version copied" else "انتسخ رقم الإصدار", android.widget.Toast.LENGTH_SHORT).show() }) }) {
+            Text("${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE})", Modifier.fillMaxWidth().padding(vertical = 14.dp), color = Muted, fontSize = 13.sp, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+        }
+        if (report) ReportProblemSheet { report = false }
+        Surface(onClick = { confirmOut = true }, Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp), shape = RoundedCornerShape(22.dp), color = Tile) {
+            Row(Modifier.fillMaxWidth().heightIn(min = 52.dp).padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.Center) {
+                Icon(Icons.Outlined.Logout, null, tint = MaterialTheme.colorScheme.error, modifier = Modifier.size(18.dp))
+                Spacer(Modifier.width(8.dp))
+                Text(tr(R.string.s_5c4e4796), color = MaterialTheme.colorScheme.error, fontSize = 16.sp)
+            }
+        }
         if (confirmOut) {
             val email = if (preview) "demo@example.com" else (Backend.auth?.currentUser?.email ?: "")
             AlertDialog({ confirmOut = false },

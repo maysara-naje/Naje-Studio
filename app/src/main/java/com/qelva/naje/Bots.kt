@@ -78,8 +78,10 @@ private fun col(h: String) = runCatching { Color(android.graphics.Color.parseCol
     val eyeYShift = if (state == "thinking") -.08f else 0f
     val flat = state == "error"
     Canvas(modifier.size(size)) {
-        val s = this.size.minDimension; val r = s * .30f
+        val s = this.size.minDimension; val r = s * .42f
+        drawOval(Color.Black.copy(alpha = .10f), Offset(s * .14f, s * .84f), Size(s * .72f, s * .12f))
         drawRoundRect(c, size = Size(s, s), cornerRadius = CornerRadius(r, r))
+        drawCircle(Color.White.copy(alpha = .28f), s * .16f, Offset(s * .34f, s * .28f))
         val e = s * .075f * widen; val y = s * (.46f + eyeYShift); val st = Stroke(width = s * .06f, cap = androidx.compose.ui.graphics.StrokeCap.Round)
         if (flat) { drawLine(ink, Offset(s * .28f, y), Offset(s * .42f, y), s * .06f, androidx.compose.ui.graphics.StrokeCap.Round); drawLine(ink, Offset(s * .58f, y), Offset(s * .72f, y), s * .06f, androidx.compose.ui.graphics.StrokeCap.Round); return@Canvas }
         val dx = if (calm) 0f else look * s * .05f; val sy = if (calm) 1f else 1f - .85f * blink

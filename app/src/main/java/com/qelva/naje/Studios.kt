@@ -129,6 +129,7 @@ fun StudiosHub(open: (Studio) -> Unit) {
                         android.widget.Toast.makeText(ctx, if (Lang.en) "Added to drawer" else "انضاف للدرج", android.widget.Toast.LENGTH_SHORT).show()
                     }
                 ).heightIn(min = 64.dp).padding(horizontal = 16.dp, vertical = 14.dp), verticalAlignment = Alignment.CenterVertically) {
+                    if (s.id == "agent") { BuildMark(); Spacer(Modifier.width(12.dp)) }
                     Column(Modifier.weight(1f)) {
                         Text(s.name, color = Ink, style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.Medium)
                         Text(s.desc, color = Muted, fontSize = 13.sp, lineHeight = 18.sp, maxLines = 2, modifier = Modifier.padding(top = 2.dp))
@@ -510,6 +511,18 @@ val STUDIO_MIN_TIER = mapOf("agent" to 3, "ad" to 3, "bot" to 3, "dev" to 2, "cr
 }
 
 val BUILD_NAME get() = if (Lang.en) "Naje Build" else "ناجي بيلد"
+
+/** Stacked slabs with a soft ground shadow. One mark for Naje Build, not a generic robot. */
+@Composable fun BuildMark(size: androidx.compose.ui.unit.Dp = 28.dp) {
+    val ink = Ink
+    Canvas(Modifier.size(size)) {
+        val s = this.size.minDimension
+        drawOval(ink.copy(alpha = .10f), androidx.compose.ui.geometry.Offset(s * .14f, s * .82f), androidx.compose.ui.geometry.Size(s * .72f, s * .12f))
+        listOf(.58f to .28f, .42f to .55f, .26f to 1f).forEach { (y, a) ->
+            drawRoundRect(ink.copy(alpha = a), androidx.compose.ui.geometry.Offset(s * .14f, s * y), androidx.compose.ui.geometry.Size(s * .72f, s * .16f), androidx.compose.ui.geometry.CornerRadius(s * .08f, s * .08f))
+        }
+    }
+}
 
 /** Two-way switch inside Naje Build: missions (agent) vs. code (developer). Plan locks still apply per side. */
 @Composable fun BuildSwitch(cur: String, pick: (String) -> Unit) {

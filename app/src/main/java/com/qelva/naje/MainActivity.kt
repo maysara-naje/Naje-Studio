@@ -213,9 +213,8 @@ fun App(preview: Boolean, a: StartArgs, theme: String, setTheme: (String) -> Uni
             Column(Modifier.fillMaxHeight().padding(horizontal = 12.dp)) {
                 Spacer(Modifier.height(16.dp))
                 DrawerRow(Icons.Outlined.EditNote, tr(R.string.s_592932e2), strong = true) { newChat() }
-                Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(start = 8.dp, top = 4.dp, bottom = 8.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    CHAT_TYPES.drop(1).forEach { c -> Row(Modifier.tile(16.dp).clickable { newChat(c.id) }.heightIn(min = 36.dp).padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Icon(typeIcon(c.id), null, Modifier.size(16.dp), tint = Muted); Spacer(Modifier.width(6.dp)); Text(c.label, color = Ink, fontSize = 13.sp) } } }
+                Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(start = 12.dp, top = 2.dp, bottom = 10.dp), horizontalArrangement = Arrangement.spacedBy(14.dp), verticalAlignment = Alignment.CenterVertically) {
+                    CHAT_TYPES.drop(1).forEach { c -> Text(c.label, Modifier.clickable { newChat(c.id) }.padding(vertical = 6.dp), color = Muted, fontSize = 14.sp) } }
                 DrawerRow(Icons.Outlined.GridView, tr(R.string.s_70f1b78c), tab == Tab.Studios && studio == null, filled = Filled.GridView) { go(Tab.Studios) }
                 // Owner t227: plain action labels — no «ناجي بيلد / تخيّل / إبداعي» brand names in the drawer.
                 DrawerRow(Icons.Outlined.Image, if (Lang.en) "Create images" else "إنشاء صور", indent = true, accent = Tungsten) {

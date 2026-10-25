@@ -436,10 +436,17 @@ fun WebEmpty(type: String, modifier: Modifier, onType: (String) -> Unit, tmpl: T
         Text(tr(R.string.s_a1c067e9), style = MaterialTheme.typography.headlineSmall, color = Ink)
         InkAccent(Modifier.padding(top = 6.dp).size(64.dp, 10.dp))
         Text(CHAT_TYPES.first { it.id == type }.hint, style = MaterialTheme.typography.bodyMedium, color = Muted, modifier = Modifier.padding(top = 8.dp))
-        Spacer(Modifier.height(24.dp))
-        (if (type == "text") TEXT_STARTERS else if (type == "image" || type == "video") emptyList() else TYPE_STARTERS[type].orEmpty()).forEach { s ->
-            Surface(onClick = { pick(s.prompt) }, shape = RoundedCornerShape(16.dp), color = Raised, modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp).pressScale()) {
-                Column(Modifier.padding(16.dp)) { Text(s.title, color = Ink, style = MaterialTheme.typography.bodyLarge); Text(s.desc, color = Muted, fontSize = 13.sp, lineHeight = 20.sp) } } }
+        Spacer(Modifier.height(28.dp))
+        val starters = if (type == "text") TEXT_STARTERS else if (type == "image" || type == "video") emptyList() else TYPE_STARTERS[type].orEmpty()
+        if (starters.isNotEmpty()) Column(Modifier.fillMaxWidth().tile(18.dp)) {
+            starters.forEachIndexed { i, s ->
+                if (i > 0) NajeDivider()
+                Column(Modifier.fillMaxWidth().clickable { pick(s.prompt) }.padding(horizontal = 16.dp, vertical = 14.dp)) {
+                    Text(s.title, color = Ink, style = MaterialTheme.typography.bodyLarge)
+                    Text(s.desc, color = Muted, fontSize = 13.sp, lineHeight = 18.sp, modifier = Modifier.padding(top = 2.dp))
+                }
+            }
+        }
         if (type == "image" || type == "video") StyleWall(if (type == "video") VIDEO_TEMPLATES else IMAGE_TEMPLATES, tmpl, onTmpl)
     }
 

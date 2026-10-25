@@ -85,12 +85,9 @@ object GallerySource {
         Box(Modifier.weight(1f).fillMaxWidth()) {
             when {
                 shown == null -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { NajeThinking(30.dp) }
-                shown.isEmpty() -> Column(Modifier.fillMaxSize().padding(36.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
-                    Box(Modifier.size(120.dp).clip(RoundedCornerShape(18.dp)).border(1.5.dp, Line, RoundedCornerShape(18.dp)).background(Field), contentAlignment = Alignment.Center) {
-                        Icon(Icons.Outlined.PhotoLibrary, null, Modifier.size(36.dp), tint = Muted.copy(alpha = .55f))
-                    }
-                    Text(tr(R.string.gl_empty), color = Ink, fontWeight = FontWeight.Bold, fontSize = 20.sp, modifier = Modifier.padding(top = 18.dp))
-                    Text(tr(R.string.gl_empty_sub), color = Muted, fontSize = 14.sp, modifier = Modifier.padding(top = 8.dp), textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+                shown.isEmpty() -> Column(Modifier.fillMaxSize().padding(horizontal = 36.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
+                    Text(tr(R.string.gl_empty), color = Ink, fontWeight = FontWeight.Bold, fontSize = 26.sp, textAlign = androidx.compose.ui.text.style.TextAlign.Center, lineHeight = 34.sp)
+                    Text(tr(R.string.gl_empty_sub), color = Muted, fontSize = 15.sp, modifier = Modifier.padding(top = 10.dp), textAlign = androidx.compose.ui.text.style.TextAlign.Center, lineHeight = 22.sp)
                 }
                 else -> LazyVerticalGrid(GridCells.Fixed(3), contentPadding = PaddingValues(2.dp), horizontalArrangement = Arrangement.spacedBy(2.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                     items(shown, key = { it.url }) { g ->

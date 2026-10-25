@@ -108,40 +108,34 @@ fun StudiosHub(open: (Studio) -> Unit) {
     recentId?.let { rid -> all.firstOrNull { it.id == rid } }?.let { recent ->
         item(key = "recent_h") { Text(if (Lang.en) "Recently used" else "استخدمته مؤخراً", color = Muted, fontSize = 12.sp, fontWeight = FontWeight.Medium, letterSpacing = .3.sp, modifier = Modifier.padding(start = 8.dp, top = 12.dp, bottom = 8.dp)) }
         item(key = "recent_r") {
-            val tint = when (recent.id) { "creative" -> Vermilion; "ad" -> Tungsten; else -> Ink }
-            Row(Modifier.fillMaxWidth().tile(18.dp).clickable { Prefs.setRecentStudio(ctx, recent.id); open(recent) }.heightIn(min = 68.dp).padding(horizontal = 14.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-                Box(Modifier.size(36.dp).clip(RoundedCornerShape(11.dp)).background(if (tint == Ink) Field else tint.copy(alpha = if (IsDark) .18f else .1f)), contentAlignment = Alignment.Center) { Icon(recent.icon, null, tint = tint, modifier = Modifier.size(19.dp)) }
-                Spacer(Modifier.width(14.dp)); Text(recent.name, Modifier.weight(1f), color = Ink, style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.Medium)
-                Icon(Icons.Outlined.ChevronLeft, null, tint = Muted.copy(alpha = .7f), modifier = Modifier.size(20.dp).graphicsLayer { scaleX = if (Lang.en) -1f else 1f })
+            Row(Modifier.fillMaxWidth().tile(18.dp).clickable { Prefs.setRecentStudio(ctx, recent.id); open(recent) }.heightIn(min = 64.dp).padding(horizontal = 16.dp, vertical = 14.dp), verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    Text(recent.name, color = Ink, style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.Medium)
+                    Text(recent.desc, color = Muted, fontSize = 13.sp, lineHeight = 18.sp, maxLines = 1)
+                }
             }
         }
     }
     all.groupBy { it.group }.forEach { (g, list) ->
         item(key = "g_$g") { Text(g, color = Muted, fontSize = 12.sp, fontWeight = FontWeight.Medium, letterSpacing = .3.sp, modifier = Modifier.padding(start = 8.dp, top = 22.dp, bottom = 8.dp)) }
         item(key = "c_$g") { AppearIn(g) { Column(Modifier.fillMaxWidth().tile(18.dp)) {
-            list.forEachIndexed { i, s -> val tint = when (s.id) { "creative" -> Vermilion; "ad" -> Tungsten; else -> Ink }
-                if (i > 0) NajeDivider(startInset = 64.dp)
+            list.forEachIndexed { i, s ->
+                if (i > 0) NajeDivider(startInset = 16.dp)
+                val pts = when (s.id) { "ad" -> if (Lang.en) "12+" else "١٢+"; "agent", "dev", "learn" -> if (Lang.en) "2+" else "٢+"; "creative" -> if (Lang.en) "3+" else "٣+"; else -> if (Lang.en) "1+" else "١+" }
                 Row(Modifier.fillMaxWidth().combinedClickable(
                     onClick = { Prefs.setRecentStudio(ctx, s.id); open(s) },
                     onLongClick = {
                         Prefs.addDrawerStudio(ctx, s.id); Haptic.confirm(view)
                         android.widget.Toast.makeText(ctx, if (Lang.en) "Added to drawer" else "انضاف للدرج", android.widget.Toast.LENGTH_SHORT).show()
                     }
-                ).heightIn(min = 68.dp).padding(horizontal = 14.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Box(Modifier.size(36.dp).clip(RoundedCornerShape(11.dp)).background(if (tint == Ink) Field else tint.copy(alpha = if (IsDark) .18f else .1f)), contentAlignment = Alignment.Center) { Icon(s.icon, null, tint = tint, modifier = Modifier.size(19.dp)) }
-                    Spacer(Modifier.width(14.dp))
+                ).heightIn(min = 64.dp).padding(horizontal = 16.dp, vertical = 14.dp), verticalAlignment = Alignment.CenterVertically) {
                     Column(Modifier.weight(1f)) {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Text(s.name, color = Ink, style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.Medium)
-                            if (s.id in listOf("agent", "learn")) Text(if (Lang.en) "New" else "جديد", Modifier.padding(start = 8.dp).clip(RoundedCornerShape(8.dp)).background(Field).padding(horizontal = 7.dp, vertical = 2.dp), color = Muted, fontSize = 10.sp)
-                        }
-                        Text(s.desc, color = Muted, fontSize = 12.5.sp, lineHeight = 18.sp, maxLines = 2)
-                        val pts = when (s.id) { "ad" -> if (Lang.en) "12 pts+" else "١٢ نقطة+"; "agent", "dev", "learn" -> if (Lang.en) "2 pts+" else "٢ نقطة+"; "creative" -> if (Lang.en) "3 pts+" else "٣ نقاط+"; "cv" -> if (Lang.en) "1 pt+" else "١ نقطة+"; else -> if (Lang.en) "1 pt+" else "١ نقطة+" }
-                        Text(pts, color = Muted, fontSize = 11.sp, modifier = Modifier.padding(top = 2.dp))
+                        Text(s.name, color = Ink, style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.Medium)
+                        Text(s.desc, color = Muted, fontSize = 13.sp, lineHeight = 18.sp, maxLines = 2, modifier = Modifier.padding(top = 2.dp))
                     }
                     val need = STUDIO_MIN_TIER[s.id] ?: 0
-                    if (need > 0 && UserTier.known && locked(need)) Icon(Icons.Outlined.Lock, null, Modifier.size(16.dp).padding(end = 6.dp), tint = Muted)
-                    Icon(Icons.Outlined.ChevronLeft, null, tint = Muted.copy(alpha = .7f), modifier = Modifier.size(20.dp).graphicsLayer { scaleX = if (Lang.en) -1f else 1f })
+                    if (need > 0 && UserTier.known && locked(need)) Icon(Icons.Outlined.Lock, null, Modifier.padding(start = 10.dp).size(16.dp), tint = Muted)
+                    else Text(pts, Modifier.padding(start = 12.dp), color = Muted, fontSize = 12.sp)
                 } } } } }
     }
     }

@@ -490,13 +490,13 @@ fun WebComposer(input: String, onInput: (String) -> Unit, busy: Boolean, onStop:
         actions.forEach { (label, icon, go) ->
             Row(Modifier.pressScale(.97f).clip(RoundedCornerShape(20.dp)).background(Field.copy(alpha = if (IsDark) .55f else 1f)).border(0.75.dp, Line.copy(alpha = .55f), RoundedCornerShape(20.dp)).clickable(onClick = go).heightIn(min = 36.dp).padding(horizontal = 12.dp, vertical = 7.dp), verticalAlignment = Alignment.CenterVertically) {
                 Icon(icon, null, Modifier.size(14.dp), tint = Muted); Spacer(Modifier.width(6.dp)); Text(label, color = Ink, fontSize = 12.sp, maxLines = 1) } } }
-    // Short floating card — website: placeholder + one toolbar row.
+    // Website chat card: text on top, tools underneath, send at the end.
     Surface(
-        color = Tile,
+        color = if (IsDark) androidx.compose.ui.graphics.Color(0xFF131620) else androidx.compose.ui.graphics.Color(0xFFF4F4F7),
         tonalElevation = 0.dp,
-        shadowElevation = 0.dp,
-        shape = RoundedCornerShape(24.dp),
-        border = BorderStroke(0.75.dp, Line.copy(alpha = if (IsDark) .55f else .7f)),
+        shadowElevation = 8.dp,
+        shape = RoundedCornerShape(28.dp),
+        border = BorderStroke(1.dp, if (IsDark) androidx.compose.ui.graphics.Color(0xFF3F3F46) else androidx.compose.ui.graphics.Color(0xFFE4E4E7)),
     ) {
         Column(Modifier.padding(start = 10.dp, end = 10.dp, top = 8.dp, bottom = 8.dp).animateContentSize()) {
             if (files.isNotEmpty()) Row(Modifier.padding(horizontal = 2.dp, vertical = 2.dp).horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -527,14 +527,14 @@ fun WebComposer(input: String, onInput: (String) -> Unit, busy: Boolean, onStop:
             @Composable fun SendOrStop() {
                 when {
                     showTalk -> LiveCallButton(size = 36.dp)
-                    showStop -> Box(Modifier.size(36.dp).pressScale(.92f).clip(androidx.compose.foundation.shape.CircleShape).background(Ink).clickable {
+                    showStop -> Box(Modifier.size(36.dp).pressScale(.92f).clip(RoundedCornerShape(12.dp)).background(Ink).clickable {
                         hap.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.LongPress); onStop?.invoke()
                     }.semantics { contentDescription = if (Lang.en) "Stop" else "إيقاف" }, contentAlignment = Alignment.Center) {
-                        Icon(Icons.Outlined.Stop, null, Modifier.size(18.dp), tint = Paper) }
-                    else -> Box(Modifier.size(36.dp).pressScale(.92f).clip(androidx.compose.foundation.shape.CircleShape).background(if (canSend) Ink else Field).clickable(enabled = canSend) {
+                        Box(Modifier.size(10.dp).clip(RoundedCornerShape(2.dp)).background(Paper)) }
+                    else -> Box(Modifier.size(36.dp).pressScale(.92f).clip(RoundedCornerShape(12.dp)).background(if (canSend) androidx.compose.ui.graphics.Color(0xFF52525B) else Field).clickable(enabled = canSend) {
                         hap.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.LongPress); onSend()
                     }.semantics { contentDescription = if (Lang.en) "Send" else "إرسال" }, contentAlignment = Alignment.Center) {
-                        Icon(Icons.Outlined.ArrowUpward, null, Modifier.size(18.dp), tint = if (canSend) Paper else Muted) }
+                        Icon(Icons.Outlined.ArrowUpward, null, Modifier.size(18.dp), tint = if (canSend) androidx.compose.ui.graphics.Color.White else Muted) }
                 }
             }
             @Composable fun AttachPlus() {
@@ -593,21 +593,20 @@ fun WebComposer(input: String, onInput: (String) -> Unit, busy: Boolean, onStop:
                 }
             }
             run {
-                CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
-                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                // Physical order (owner): send left … field (Rtl text) … mic, + right.
-                SendOrStop()
-                if (textBox) TextModelChip() else MediaChips()
-                CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
-                TextField(input, onInput, Modifier.weight(1f).heightIn(min = 36.dp).focusRequester(focusReq),
-                    placeholder = { Text(ph, color = Muted, fontSize = 15.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, softWrap = false) },
-                    maxLines = 5, singleLine = false,
-                    textStyle = MaterialTheme.typography.bodyLarge.copy(fontSize = 15.sp, textDirection = androidx.compose.ui.text.style.TextDirection.Content),
-                    colors = fieldColors)
-                }
-                MicBtn()
-                AttachPlus()
-                }
+                Column(Modifier.fillMaxWidth()) {
+                    TextField(input, onInput, Modifier.fillMaxWidth().heightIn(min = 48.dp, max = 140.dp).focusRequester(focusReq),
+                        placeholder = { Text(ph, color = Muted, fontSize = 15.sp) },
+                        maxLines = 6,
+                        textStyle = MaterialTheme.typography.bodyLarge.copy(fontSize = 15.sp, textDirection = androidx.compose.ui.text.style.TextDirection.Content),
+                        colors = fieldColors)
+                    Row(Modifier.fillMaxWidth().padding(top = 2.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Row(Modifier.weight(1f).horizontalScroll(rememberScrollState()), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            AttachPlus()
+                            MicBtn()
+                            if (textBox) TextModelChip() else MediaChips()
+                        }
+                        SendOrStop()
+                    }
                 }
             }
             if (input.length > 6400) Text("${input.length}/8000", Modifier.padding(start = 8.dp), color = Muted, fontSize = 11.sp)

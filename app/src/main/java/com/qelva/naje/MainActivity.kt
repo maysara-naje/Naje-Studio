@@ -499,8 +499,8 @@ fun fmtTime(ms: Long): String = keepLatn(SimpleDateFormat(tr(R.string.s_ac20e283
         Column(Modifier.padding(20.dp)) {
             Text(tr(R.string.s_3a5dee6a), color = Muted, style = MaterialTheme.typography.bodyMedium)
             if (bal != null) AnimatedPoints(bal!!.toDouble(), androidx.compose.ui.text.TextStyle(fontFamily = Cairo, fontSize = 40.sp, fontWeight = FontWeight.Bold), Ink) { tr(R.string.s_b2b7a3a0, it) } else Text(if (err) tr(R.string.s_7a60c078) else "…", fontSize = 34.sp, fontWeight = FontWeight.SemiBold, color = Ink)
-            if (lowBal) Text(if (Lang.en) "Under 10 points — top up when you're ready." else "نقاطك تحت ١٠ — اشحن متى ما بدك.",
-                color = Vermilion, fontSize = 13.sp, modifier = Modifier.padding(top = 8.dp).clip(RoundedCornerShape(12.dp)).background(Vermilion.copy(alpha = .08f)).padding(12.dp).fillMaxWidth())
+            if (lowBal) Text(if (Lang.en) "Under 10 points. Top up when you want." else "نقاطك تحت ١٠. اشحن متى ما بدك.",
+                color = Muted, fontSize = 13.sp, modifier = Modifier.padding(top = 8.dp))
             Text(tr(R.string.s_fd82889c), color = Muted, fontSize = 13.sp)
             Prefs.lastPurchase(ctx)?.let { (prod, pts, at) ->
                 val whenStr = java.text.DateFormat.getDateInstance(java.text.DateFormat.MEDIUM).format(java.util.Date(at))
@@ -508,7 +508,9 @@ fun fmtTime(ms: Long): String = keepLatn(SimpleDateFormat(tr(R.string.s_ac20e283
                     color = Muted, fontSize = 12.sp, modifier = Modifier.padding(top = 6.dp))
             }
             Spacer(Modifier.height(24.dp)); Text(tr(R.string.s_c8f02387), style = MaterialTheme.typography.titleMedium, color = Ink)
-            PACKAGES.forEach { PackageCard(it) }
+            Column(Modifier.fillMaxWidth().padding(top = 8.dp).tile(18.dp)) {
+                PACKAGES.forEachIndexed { i, p -> if (i > 0) NajeDivider(startInset = 16.dp); PackageCard(p) }
+            }
             Spacer(Modifier.height(20.dp)); Column(Modifier.fillMaxWidth().tile(18.dp).padding(16.dp)) { SpendSettings(preview) }
             Spacer(Modifier.height(12.dp)); Column(Modifier.fillMaxWidth().tile(18.dp).padding(16.dp)) { RedeemBox(preview) }
             ProfileEdit(preview)
@@ -519,12 +521,12 @@ fun fmtTime(ms: Long): String = keepLatn(SimpleDateFormat(tr(R.string.s_ac20e283
         Column(Modifier.padding(horizontal = 16.dp).fillMaxWidth().tile(18.dp)) {
         ListRow(tr(R.string.s_0869f7a3), if (preview) tr(R.string.s_34f85f68) else Backend.auth?.currentUser?.email ?: "—", Icons.Outlined.PersonOutline)
         Column(Modifier.padding(horizontal = 20.dp, vertical = 8.dp)) {
-            Row(verticalAlignment = Alignment.CenterVertically) { Icon(Icons.Outlined.DarkMode, null, tint = Muted, modifier = Modifier.size(22.dp)); Spacer(Modifier.width(16.dp)); Text(tr(R.string.s_98b5984f), color = Ink, style = MaterialTheme.typography.bodyLarge) }
-            SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth().padding(start = 38.dp, top = 8.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) { Text(tr(R.string.s_98b5984f), color = Ink, style = MaterialTheme.typography.bodyLarge) }
+            SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth().padding(top = 8.dp)) {
                 listOf("system" to tr(R.string.s_f3d8cfb6), "light" to tr(R.string.s_f9d987e7), "dark" to tr(R.string.s_31546428)).forEachIndexed { i, (k, l) ->
                     SegmentedButton(theme == k, { setTheme(k) }, SegmentedButtonDefaults.itemShape(i, 3), colors = najeSegColors()) { Text(l) } } }
-            Row(Modifier.padding(top = 16.dp), verticalAlignment = Alignment.CenterVertically) { Icon(Icons.Outlined.Language, null, tint = Muted, modifier = Modifier.size(22.dp)); Spacer(Modifier.width(16.dp)); Text(tr(R.string.lang_title), color = Ink, style = MaterialTheme.typography.bodyLarge) }
-            SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth().padding(start = 38.dp, top = 8.dp)) {
+            Row(Modifier.padding(top = 16.dp), verticalAlignment = Alignment.CenterVertically) { Text(tr(R.string.lang_title), color = Ink, style = MaterialTheme.typography.bodyLarge) }
+            SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth().padding(top = 8.dp)) {
                 listOf("ar" to tr(R.string.lang_ar), "en" to tr(R.string.lang_en)).forEachIndexed { i, (k, l) ->
                     SegmentedButton((if (Lang.en) "en" else "ar") == k, { if ((k == "en") != Lang.en) { L10n.set(ctx, k); /* DETAILS #310 live switch */ } }, SegmentedButtonDefaults.itemShape(i, 2), colors = najeSegColors()) { Text(l) } } }
         }
@@ -562,9 +564,7 @@ fun fmtTime(ms: Long): String = keepLatn(SimpleDateFormat(tr(R.string.s_ac20e283
                 Switch(hap, { hap = it; Prefs.setHaptics(ctx, it); Prefs.hapticsOn = it }, colors = SwitchDefaults.colors(checkedTrackColor = Ink, checkedThumbColor = Paper)) }
             Text(if (Lang.en) "This is how replies will look" else "هيك رح تبين الردود", color = Muted, fontSize = 13.sp, modifier = Modifier.padding(start = 16.dp, end = 16.dp, bottom = 12.dp))
         }
-        Surface(onClick = { confirmOut = true }, Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp), shape = RoundedCornerShape(18.dp), color = MaterialTheme.colorScheme.errorContainer.copy(alpha = .35f)) {
-            Row(Modifier.fillMaxWidth().heightIn(min = 52.dp).padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.Center) {
-                Icon(Icons.Outlined.Logout, null, tint = MaterialTheme.colorScheme.error); Spacer(Modifier.width(8.dp)); Text(tr(R.string.s_5c4e4796), color = MaterialTheme.colorScheme.error, fontWeight = FontWeight.SemiBold) } }
+        TextButton({ confirmOut = true }, Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp)) { Text(tr(R.string.s_5c4e4796), color = MaterialTheme.colorScheme.error) }
         if (confirmOut) {
             val email = if (preview) "demo@example.com" else (Backend.auth?.currentUser?.email ?: "")
             AlertDialog({ confirmOut = false },
@@ -576,27 +576,23 @@ fun fmtTime(ms: Long): String = keepLatn(SimpleDateFormat(tr(R.string.s_ac20e283
     }
 }
 
-@Composable fun PackageCard(p: Pkg) { val ctx = LocalContext.current; var open by remember { mutableStateOf(p.id == "pro") }
-    Surface(shape = RoundedCornerShape(20.dp), color = Tile, shadowElevation = if (IsDark) 0.dp else 1.dp, border = BorderStroke(if (p.id == "pro") 1.5.dp else 0.75.dp, if (p.id == "pro") Ink else Line.copy(alpha = .7f)), modifier = Modifier.fillMaxWidth().padding(top = 12.dp)) {
-        Column(Modifier.clickable { open = !open }.padding(20.dp).animateContentSize()) {
+@Composable fun PackageCard(p: Pkg) { val ctx = LocalContext.current; var open by remember { mutableStateOf(false) }
+    Column(Modifier.fillMaxWidth().clickable { open = !open }.padding(horizontal = 16.dp, vertical = 14.dp).animateContentSize()) {
             Row(verticalAlignment = Alignment.CenterVertically) { Column(Modifier.weight(1f)) {
-                Row(verticalAlignment = Alignment.CenterVertically) { Text(p.name, style = MaterialTheme.typography.titleMedium, color = Ink)
-                    p.badge?.let { Spacer(Modifier.width(8.dp)); Text(it, fontSize = 11.sp, color = MaterialTheme.colorScheme.onPrimary, modifier = Modifier.background(Ink, RoundedCornerShape(8.dp)).padding(horizontal = 8.dp, vertical = 2.dp)) } }
-                Text(p.tagline, color = Muted, fontSize = 13.sp) }
+                Text(p.name, style = MaterialTheme.typography.titleMedium, color = Ink)
+                Text(listOfNotNull(p.tagline, p.badge).joinToString(" · "), color = Muted, fontSize = 13.sp) }
                 Column(horizontalAlignment = Alignment.End) {
-                Text(Billing.prices[p.id]?.takeIf { it.isNotBlank() } ?: "$${p.usd}", style = MaterialTheme.typography.titleLarge, color = Ink)
+                Text(Billing.prices[p.id]?.takeIf { it.isNotBlank() } ?: "$${p.usd}", style = MaterialTheme.typography.titleMedium, color = Ink)
                 Text(tr(R.string.s_b2b7a3a0, p.points), color = Muted, fontSize = 12.sp)
-                val imgs = (p.points * 0.8).toInt()
-                Text(if (Lang.en) "≈ $imgs images" else "≈ $imgs صورة", color = Muted, fontSize = 11.sp)
             } }
-            if (open) { Spacer(Modifier.height(12.dp)); p.features.forEach { f -> Row(Modifier.padding(vertical = 3.dp)) { Icon(Icons.Outlined.Check, null, Modifier.size(16.dp).padding(top = 2.dp), tint = Ink); Spacer(Modifier.width(8.dp)); Text(f, color = Ink, fontSize = 14.sp, lineHeight = 22.sp) } }
+            if (open) { Spacer(Modifier.height(10.dp)); p.features.forEach { f -> Text(f, color = Ink, fontSize = 14.sp, lineHeight = 22.sp, modifier = Modifier.padding(vertical = 3.dp)) }
                 Button({ (ctx as? android.app.Activity)?.let { Billing.buy(it, p.id) } }, Modifier.fillMaxWidth().padding(top = 12.dp).height(48.dp), shape = RoundedCornerShape(12.dp), enabled = Billing.busy.value == null) {
                     if (Billing.busy.value == p.id) Row(verticalAlignment = Alignment.CenterVertically) {
                         CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp, color = MaterialTheme.colorScheme.onPrimary)
                         Spacer(Modifier.width(10.dp)); Text(if (Lang.en) "Waiting for Google Play" else "بانتظار Google Play", color = MaterialTheme.colorScheme.onPrimary, fontSize = 13.sp)
                     } else Text(tr(R.string.s_ac6714f6)) }
                 Billing.status.value?.let { Text(it, color = Muted, fontSize = 12.sp, modifier = Modifier.padding(top = 8.dp)) } }
-        } } }
+        } }
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable fun NotificationsSheet(preview: Boolean, dismiss: () -> Unit) = ModalBottomSheet(dismiss, containerColor = Bar) {

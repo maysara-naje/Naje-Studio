@@ -212,18 +212,16 @@ data class BuildSettings(var najeApi: Boolean = true, var remix: Boolean = false
                 IconButton({ copySensitive(ctx, "link", url) }) { Icon(Icons.Outlined.ContentCopy, null, Modifier.size(18.dp), tint = Muted) }
             }
             Spacer(Modifier.height(14.dp))
+            Column(Modifier.fillMaxWidth().tile(18.dp)) {
             listOf(
-                Triple(Icons.Outlined.Settings, if (Lang.en) "Settings" else "الإعدادات", "settings"),
-                Triple(Icons.Outlined.Lock, if (Lang.en) "Secrets" else "الأسرار", "secrets"),
-                Triple(Icons.Outlined.Public, if (Lang.en) "Access" else "الوصول", "access"),
-                Triple(Icons.Outlined.Link, if (Lang.en) "Custom domain" else "دومين مخصص", "domain"),
-            ).forEach { (ic, label, id) ->
-                Row(Modifier.fillMaxWidth().padding(vertical = 4.dp).clip(RoundedCornerShape(16.dp)).background(Raised).clickable { sheet = id }.padding(horizontal = 14.dp, vertical = 14.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Icon(ic, null, Modifier.size(20.dp), tint = Ink)
-                    Spacer(Modifier.width(12.dp))
-                    Text(label, Modifier.weight(1f), color = Ink, fontSize = 15.sp)
-                    Icon(Icons.Outlined.ChevronLeft, null, Modifier.size(18.dp), tint = Muted)
-                }
+                (if (Lang.en) "Settings" else "الإعدادات") to "settings",
+                (if (Lang.en) "Secrets" else "الأسرار") to "secrets",
+                (if (Lang.en) "Access" else "الوصول") to "access",
+                (if (Lang.en) "Custom domain" else "دومين مخصص") to "domain",
+            ).forEachIndexed { i, (label, id) ->
+                if (i > 0) NajeDivider(startInset = 16.dp)
+                Text(label, Modifier.fillMaxWidth().clickable { sheet = id }.padding(horizontal = 16.dp, vertical = 16.dp), color = Ink, fontSize = 15.sp)
+            }
             }
             Spacer(Modifier.height(16.dp))
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {

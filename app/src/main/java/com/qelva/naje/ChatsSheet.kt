@@ -91,11 +91,9 @@ private data class ChatItem(val id: String, val title: String, val at: Long, val
             val shown = list?.filter { it.id != PendingChatDelete.id && (filter == null || it.type == filter) && (q.isBlank() || it.title.contains(q, true)) }
             when {
                 shown == null -> Column(Modifier.fillMaxWidth().weight(1f).padding(top = 12.dp)) { repeat(7) { SkeletonRow() } }
-                shown.isEmpty() -> Column(Modifier.fillMaxWidth().weight(1f), verticalArrangement = Arrangement.Center, horizontalAlignment = Alignment.CenterHorizontally) {
-                    Vignette(if (q.isNotBlank()) Icons.Outlined.Search else NajeChatsIcon); Spacer(Modifier.height(14.dp))
-                    Text(if (q.isNotBlank()) (if (Lang.en) "No chats match «$q»" else "ما في محادثات تطابق «$q»") else (if (Lang.en) "Your conversations will live here" else "محادثاتك رح تعيش هون"), color = Ink, fontWeight = FontWeight.Medium)
-                    if (q.isNotBlank()) TextButton({}) { Text(if (Lang.en) "Search in messages" else "ابحث بالرسائل", color = Muted) }
-                    else Text(if (Lang.en) "Start a new one — Naje is ready." else "ابدأ محادثة جديدة، ناجي جاهز.", color = Muted, fontSize = 13.sp, modifier = Modifier.padding(top = 4.dp)) }
+                shown.isEmpty() -> Column(Modifier.fillMaxWidth().weight(1f).padding(horizontal = 8.dp), verticalArrangement = Arrangement.Center, horizontalAlignment = Alignment.Start) {
+                    Text(if (q.isNotBlank()) (if (Lang.en) "Nothing matches «$q»" else "ما في شي يطابق «$q»") else (if (Lang.en) "No conversations yet" else "لسا ما في محادثات"), color = Ink, fontWeight = FontWeight.Medium, fontSize = 22.sp)
+                    if (q.isBlank()) Text(if (Lang.en) "A new one starts from the button below." else "الجديدة بتبلش من الزر تحت.", color = Muted, fontSize = 14.sp, modifier = Modifier.padding(top = 8.dp)) }
                 else -> { val day = 86_400_000L; val now = System.currentTimeMillis(); val today0 = now - (now % day)
                     fun grp(c: ChatItem) = when { c.id in pinned -> (if (Lang.en) "Pinned" else "مثبّتة") + (if (pinned.isNotEmpty()) " · ${pinned.size}" else ""); c.at >= today0 -> if (Lang.en) "Today" else "اليوم"; c.at >= today0 - 7 * day -> if (Lang.en) "This week" else "هذا الأسبوع"; else -> if (Lang.en) "Earlier" else "سابقاً" }
                     val groups = shown.groupBy(::grp)

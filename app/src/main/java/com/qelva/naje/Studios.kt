@@ -415,17 +415,14 @@ fun StoreStudio(preview: Boolean) {
 @Composable
 fun StateMsg(icon: ImageVector, title: String, sub: String, action: (@Composable () -> Unit)? = null) =
     Column(Modifier.fillMaxSize().padding(horizontal = 36.dp, vertical = 32.dp), horizontalAlignment = Alignment.Start, verticalArrangement = Arrangement.Center) {
-        Vignette(icon); Spacer(Modifier.height(18.dp))
         Text(title, color = Ink, style = MaterialTheme.typography.headlineSmall, fontWeight = androidx.compose.ui.text.font.FontWeight.Bold)
-        Box(Modifier.padding(top = 6.dp).width(28.dp).height(2.dp).background(Ink))
-        Text(sub, color = Muted, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.padding(top = 10.dp).fillMaxWidth(.82f))
+        Text(sub, color = Muted, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.padding(top = 10.dp).fillMaxWidth(.9f))
         action?.let { Spacer(Modifier.height(16.dp)); it() }
     }
 
 @Composable
 fun ListRow(a: String, b: String, icon: ImageVector? = null, onClick: (() -> Unit)? = null, trailing: (@Composable () -> Unit)? = null) =
-    Row(Modifier.fillMaxWidth().then(if (onClick != null) Modifier.pressScale(.98f).clickable { onClick() } else Modifier).heightIn(min = 60.dp).padding(horizontal = 20.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
-        icon?.let { Icon(it, null, tint = Muted, modifier = Modifier.size(22.dp)); Spacer(Modifier.width(16.dp)) }
+    Row(Modifier.fillMaxWidth().then(if (onClick != null) Modifier.pressScale(.98f).clickable { onClick() } else Modifier).heightIn(min = 56.dp).padding(horizontal = 16.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
         Column(Modifier.weight(1f)) { Text(a, color = Ink, style = MaterialTheme.typography.bodyLarge, maxLines = 1); if (b.isNotBlank()) Text(b, color = Muted, fontSize = 13.sp) }
         trailing?.invoke()
     }

@@ -399,64 +399,68 @@ fun EmptyChat(studio: Studio?, modifier: Modifier, pick: (String) -> Unit) {
 @Composable
 fun Composer(input: String, onInput: (String) -> Unit, busy: Boolean, studio: Studio?, mode: String, onMode: (String) -> Unit,
              tier: Pair<String, String?>, onTier: (Pair<String, String?>) -> Unit, onAttach: () -> Unit = {}, onSend: () -> Unit) {
+    // Same shell as the website chat: card, text on top, tools on the start, send on the end.
     var tierMenu by remember { mutableStateOf(false) }
-    val build = studio?.id == "agent" || studio?.id == "dev"
-    if (build) {
-        // Calm floating Build composer: + | placeholder | mic | send — secondary modes hidden in +.
-        Column(Modifier.fillMaxWidth()) {
-            Box(Modifier.fillMaxWidth().height(14.dp).background(
-                androidx.compose.ui.graphics.Brush.verticalGradient(listOf(Paper.copy(alpha = 0f), Paper))))
-            Surface(
-                Modifier.padding(start = 14.dp, end = 14.dp, bottom = 10.dp),
-                color = Tile,
-                tonalElevation = 0.dp,
-                shadowElevation = 0.dp,
-                shape = RoundedCornerShape(28.dp),
-                border = BorderStroke(0.75.dp, Line.copy(alpha = if (IsDark) .55f else .7f)),
-            ) {
-                Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Box(Modifier.size(40.dp).clip(androidx.compose.foundation.shape.CircleShape).background(Field).clickable(onClick = onAttach), contentAlignment = Alignment.Center) {
-                        Icon(Icons.Outlined.Add, tr(R.string.s_02e23e7e), tint = Ink, modifier = Modifier.size(20.dp)) }
-                    TextField(input, onInput, Modifier.weight(1f).heightIn(min = 40.dp),
-                        placeholder = { Text(studio?.inputLabel ?: (if (Lang.en) "…write to build" else "…اكتب عشان تبني"), color = Muted) },
-                        maxLines = 5,
-                        colors = TextFieldDefaults.colors(
-                            focusedContainerColor = androidx.compose.ui.graphics.Color.Transparent,
-                            unfocusedContainerColor = androidx.compose.ui.graphics.Color.Transparent,
-                            focusedIndicatorColor = androidx.compose.ui.graphics.Color.Transparent,
-                            unfocusedIndicatorColor = androidx.compose.ui.graphics.Color.Transparent,
-                            cursorColor = Ink, focusedTextColor = Ink, unfocusedTextColor = Ink))
-                    Box(Modifier.size(40.dp).clip(androidx.compose.foundation.shape.CircleShape).background(Field), contentAlignment = Alignment.Center) {
-                        Icon(Icons.Outlined.Mic, null, tint = Ink, modifier = Modifier.size(20.dp)) }
-                    Spacer(Modifier.width(6.dp))
-                    val can = input.isNotBlank() && !busy
-                    Box(Modifier.size(40.dp).clip(androidx.compose.foundation.shape.CircleShape).background(if (can || busy) Ink else Field).clickable(enabled = can || busy) {
-                        if (busy) { /* stop handled upstream via busy flag */ } else onSend()
-                    }, contentAlignment = Alignment.Center) {
-                        Icon(if (busy) Icons.Outlined.Stop else Icons.Outlined.ArrowUpward, if (busy) (if (Lang.en) "Stop" else "إيقاف") else tr(R.string.s_6dbd36c3),
-                            tint = if (can || busy) Paper else Muted, modifier = Modifier.size(20.dp)) }
+    val card = if (IsDark) androidx.compose.ui.graphics.Color(0xFF131620) else androidx.compose.ui.graphics.Color(0xFFF4F4F7)
+    val inkOn = if (IsDark) androidx.compose.ui.graphics.Color(0xFFF4F4F5) else androidx.compose.ui.graphics.Color(0xFF18181B)
+    val mute = if (IsDark) androidx.compose.ui.graphics.Color(0xFFA1A1AA) else androidx.compose.ui.graphics.Color(0xFF71717A)
+    val line = if (IsDark) androidx.compose.ui.graphics.Color(0xFF3F3F46) else androidx.compose.ui.graphics.Color(0xFFE4E4E7)
+    val ready = input.isNotBlank()
+    val speech = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { res ->
+        val said = res.data?.getStringArrayListExtra(android.speech.RecognizerIntent.EXTRA_RESULTS)?.firstOrNull().orEmpty()
+        if (said.isNotBlank()) onInput(if (input.isBlank()) said else input.trimEnd() + " " + said)
+    }
+    val modes = studio?.modes ?: listOf(tr(R.string.s_b9dae952), tr(R.string.s_8fc75cd7), tr(R.string.s_7651effd))
+    Column(Modifier.fillMaxWidth().padding(start = 10.dp, end = 10.dp, bottom = 12.dp, top = 4.dp)) {
+        Surface(color = card, shape = RoundedCornerShape(28.dp), border = BorderStroke(1.dp, line), shadowElevation = 8.dp) {
+            Column(Modifier.fillMaxWidth()) {
+                TextField(input, onInput, Modifier.fillMaxWidth().heightIn(min = 52.dp, max = 140.dp).padding(horizontal = 6.dp, vertical = 2.dp),
+                    placeholder = { Text(studio?.inputLabel ?: (if (Lang.en) "Message Naje" else "اكتب لناجي"), color = mute) },
+                    maxLines = 6,
+                    colors = TextFieldDefaults.colors(
+                        focusedContainerColor = androidx.compose.ui.graphics.Color.Transparent,
+                        unfocusedContainerColor = androidx.compose.ui.graphics.Color.Transparent,
+                        focusedIndicatorColor = androidx.compose.ui.graphics.Color.Transparent,
+                        unfocusedIndicatorColor = androidx.compose.ui.graphics.Color.Transparent,
+                        cursorColor = inkOn, focusedTextColor = inkOn, unfocusedTextColor = inkOn))
+                Row(Modifier.fillMaxWidth().padding(start = 8.dp, end = 8.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Row(Modifier.weight(1f).horizontalScroll(rememberScrollState()), verticalAlignment = Alignment.CenterVertically) {
+                        WebTool(onAttach, line) { Icon(Icons.Outlined.Add, if (Lang.en) "Attach" else "إرفاق", tint = inkOn, modifier = Modifier.size(18.dp)) }
+                        Spacer(Modifier.width(6.dp))
+                        WebTool({
+                            val i = Intent(android.speech.RecognizerIntent.ACTION_RECOGNIZE_SPEECH)
+                                .putExtra(android.speech.RecognizerIntent.EXTRA_LANGUAGE_MODEL, android.speech.RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
+                                .putExtra(android.speech.RecognizerIntent.EXTRA_LANGUAGE, if (Lang.en) "en" else "ar")
+                            runCatching { speech.launch(i) }
+                        }, line) { Icon(Icons.Outlined.Mic, if (Lang.en) "Voice" else "صوت", tint = inkOn, modifier = Modifier.size(16.dp)) }
+                        Spacer(Modifier.width(6.dp))
+                        modes.forEach { m ->
+                            val on = m == mode
+                            Box(Modifier.padding(end = 6.dp).height(32.dp).clip(RoundedCornerShape(12.dp)).border(1.dp, if (on) inkOn else line, RoundedCornerShape(12.dp)).background(if (on) inkOn else androidx.compose.ui.graphics.Color.Transparent).clickable { onMode(m) }.padding(horizontal = 10.dp), contentAlignment = Alignment.Center) {
+                                Text(m, color = if (on) card else inkOn, fontSize = 12.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+                            }
+                        }
+                        Box {
+                            Box(Modifier.height(32.dp).clip(RoundedCornerShape(12.dp)).border(1.dp, line, RoundedCornerShape(12.dp)).clickable { tierMenu = true }.padding(horizontal = 10.dp), contentAlignment = Alignment.Center) {
+                                Text(tier.first, color = inkOn, fontSize = 12.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+                            }
+                            DropdownMenu(tierMenu, { tierMenu = false }) { TIERS.forEach { t -> DropdownMenuItem({ Text(t.first) }, { onTier(t); tierMenu = false }) } }
+                        }
+                    }
+                    Spacer(Modifier.width(8.dp))
+                    Box(Modifier.size(36.dp).clip(RoundedCornerShape(12.dp)).background(if (ready) androidx.compose.ui.graphics.Color(0xFF52525B) else (if (IsDark) androidx.compose.ui.graphics.Color(0xFF27272A) else androidx.compose.ui.graphics.Color(0xFFF4F4F5))).border(1.dp, if (ready) androidx.compose.ui.graphics.Color(0xFF71717A) else line, RoundedCornerShape(12.dp)).clickable(enabled = ready || busy, onClick = onSend), contentAlignment = Alignment.Center) {
+                        if (busy) Box(Modifier.size(10.dp).clip(RoundedCornerShape(2.dp)).background(if (IsDark) androidx.compose.ui.graphics.Color.Black else androidx.compose.ui.graphics.Color.White))
+                        else Icon(Icons.Outlined.ArrowUpward, if (Lang.en) "Send" else "إرسال", tint = if (ready) androidx.compose.ui.graphics.Color.White else mute, modifier = Modifier.size(18.dp))
+                    }
                 }
             }
         }
-        return
     }
-    val modes = studio?.modes ?: listOf(tr(R.string.s_b9dae952), tr(R.string.s_8fc75cd7), tr(R.string.s_7651effd))
-    Surface(color = Bar, tonalElevation = 0.dp) { Column {
-        NajeDivider()
-        Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 12.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-            modes.forEach { m -> FilterChip(m == mode, { onMode(m) }, { Text(m) }, Modifier.padding(end = 6.dp)) }
-            Spacer(Modifier.width(6.dp))
-            Box { AssistChip({ tierMenu = true }, { Text(tr(R.string.s_a786f826, tier.first)) }, trailingIcon = { Icon(Icons.Outlined.ExpandMore, null, Modifier.size(18.dp)) })
-                DropdownMenu(tierMenu, { tierMenu = false }) { TIERS.forEach { t -> DropdownMenuItem({ Text(t.first) }, { onTier(t); tierMenu = false }) } } }
-        }
-        Row(Modifier.fillMaxWidth().padding(start = 4.dp, end = 8.dp, bottom = 10.dp), verticalAlignment = Alignment.Bottom) {
-            IconButton(onAttach, Modifier.size(52.dp)) { Icon(Icons.Outlined.AttachFile, if (studio?.id == "dev") tr(R.string.s_82e35424) else tr(R.string.s_02e23e7e), tint = Muted) }
-            OutlinedTextField(input, onInput, Modifier.weight(1f), placeholder = { Text(studio?.inputLabel ?: tr(R.string.s_e1136822)) }, maxLines = 6, shape = RoundedCornerShape(16.dp))
-            Spacer(Modifier.width(6.dp))
-            FilledIconButton(onSend, Modifier.size(52.dp), enabled = input.isNotBlank()) {
-                Icon(Icons.AutoMirrored.Outlined.Send, tr(R.string.s_6dbd36c3)) }
-        }
-    } }
+}
+
+@Composable
+private fun WebTool(onClick: () -> Unit, line: androidx.compose.ui.graphics.Color, icon: @Composable () -> Unit) {
+    Box(Modifier.size(32.dp).clip(RoundedCornerShape(12.dp)).border(1.dp, line, RoundedCornerShape(12.dp)).clickable(onClick = onClick), contentAlignment = Alignment.Center) { icon() }
 }
 
 @Composable fun Thinking() = NajeThinking(label = tr(R.string.s_19642046))
@@ -476,7 +480,7 @@ fun MessageView(m: Msg, busy: Boolean, onQuick: (String) -> Unit, onApprove: () 
             m.attach.filterIndexed { i, _ -> m.media.isEmpty() || i >= m.media.size }.forEach { a -> Row(Modifier.padding(bottom = 6.dp).tile(12.dp).padding(10.dp, 6.dp), verticalAlignment = Alignment.CenterVertically) {
                 Icon(Icons.Outlined.AttachFile, null, Modifier.size(14.dp), tint = Muted); Spacer(Modifier.width(6.dp)); Text(a.take(30), fontSize = 12.sp, color = Muted) } }
             Row(Modifier.fillMaxWidth().padding(start = 48.dp), horizontalArrangement = Arrangement.End) {
-                Text(m.text, Modifier.clip(RoundedCornerShape(20.dp)).background(Raised).padding(16.dp, 10.dp), color = Ink, style = MaterialTheme.typography.bodyLarge.copy(textDirection = androidx.compose.ui.text.style.TextDirection.Content)) }
+                Text(m.text, Modifier.widthIn(max = 320.dp).clip(RoundedCornerShape(22.dp)).border(1.dp, if (IsDark) androidx.compose.ui.graphics.Color(0xFF3F3F46) else androidx.compose.ui.graphics.Color(0xFFE4E4E7), RoundedCornerShape(22.dp)).background(if (IsDark) androidx.compose.ui.graphics.Color(0xFF18181B) else androidx.compose.ui.graphics.Color.White).padding(20.dp, 12.dp), color = Ink, style = MaterialTheme.typography.bodyLarge.copy(textDirection = androidx.compose.ui.text.style.TextDirection.Content)) }
             if (onEdit != null) Row { ActionIcon(Icons.Outlined.Edit, tr(R.string.s_2b6ec16b), onEdit); CopyAction(tr(R.string.s_eb32f766)) { clip.setText(androidx.compose.ui.text.AnnotatedString(m.text)) } }
         }
         return

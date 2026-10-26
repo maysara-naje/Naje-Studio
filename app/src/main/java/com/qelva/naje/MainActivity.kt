@@ -362,6 +362,10 @@ fun Field(v: String, onV: (String) -> Unit, label: String, secret: Boolean = fal
     OutlinedTextField(v, onV, modifier, label = { Text(label) }, singleLine = true, shape = RoundedCornerShape(12.dp), keyboardOptions = KeyboardOptions(keyboardType = kb),
         visualTransformation = if (secret) PasswordVisualTransformation() else VisualTransformation.None)
 
+/** Google sign-in errors are always shown (never swallowed), in Arabic with the exception type. */
+fun googleAuthError(e: Throwable): String = when (e) { is Backend.GoogleSignInError -> e.arabic()
+    else -> "صار خطأ بالدخول بجوجل.\n(${e.javaClass.simpleName}: ${e.message.orEmpty().take(160)})" }
+
 fun authError(e: Throwable): String { val m = e.message.orEmpty()
     return when { "password" in m.lowercase() || "credential" in m.lowercase() -> tr(R.string.s_c9b444ab)
         "no user" in m.lowercase() -> tr(R.string.s_7f173631); "already in use" in m -> tr(R.string.s_a50c5b11)
@@ -379,7 +383,10 @@ fun EmailLogin(onBack: () -> Unit, onDone: () -> Unit) {
         Spacer(Modifier.height(32.dp))
         Text(tr(R.string.s_d760b429), fontSize = 36.sp, fontWeight = FontWeight.Bold, color = Ink)
         Text(if (signup) tr(R.string.s_c26b7ac2) else tr(R.string.s_43c054de), color = Muted, style = MaterialTheme.typography.bodyLarge, modifier = Modifier.padding(top = 6.dp, bottom = 32.dp))
-        Field(email, { email = it }, tr(R.string.s_2436aacc), kb = KeyboardType.Email); Spacer(Modifier.height(12.dp))
+        Field(email, { email = it }, tr(R.string.s_2436aacc), kb = KeyboardType.Email)
+        val emailOk = android.util.Patterns.EMAIL_ADDRESS.matcher(email.trim()).matches() && email.trim().substringAfterLast('.').length >= 2
+        if (email.isNotBlank() && !emailOk) Text(if (Lang.en) "Enter a valid email, like name@gmail.com" else "اكتب بريد صحيح، مثل name@gmail.com", color = MaterialTheme.colorScheme.error, fontSize = 12.sp, modifier = Modifier.padding(top = 4.dp))
+        Spacer(Modifier.height(12.dp))
         OutlinedTextField(pass, { pass = it }, Modifier.fillMaxWidth(), label = { Text(tr(R.string.s_bcb75ee3)) }, singleLine = true, shape = RoundedCornerShape(12.dp),
             visualTransformation = if (show) VisualTransformation.None else PasswordVisualTransformation(), keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
             trailingIcon = { IconButton({ show = !show }) { Icon(if (show) Icons.Outlined.VisibilityOff else Icons.Outlined.Visibility, if (show) tr(R.string.s_cdd3df9b) else tr(R.string.s_fc2df498)) } },
@@ -389,12 +396,12 @@ fun EmailLogin(onBack: () -> Unit, onDone: () -> Unit) {
         Button({ busy = true; msg = null; scope.launch {
             runCatching { if (signup) Backend.signUp(email.trim(), pass) else Backend.signIn(email.trim(), pass) }
                 .onSuccess { onDone() }.onFailure { msg = false to authError(it) }; busy = false } },
-            Modifier.fillMaxWidth().height(52.dp), enabled = !busy && email.contains('@') && pass.length >= 6, shape = RoundedCornerShape(12.dp)) {
+            Modifier.fillMaxWidth().height(52.dp), enabled = !busy && emailOk && pass.length >= 6, shape = RoundedCornerShape(12.dp)) {
             if (busy) CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp, color = MaterialTheme.colorScheme.onPrimary) else Text(if (signup) tr(R.string.s_0bdf2a9d) else tr(R.string.s_269168cf)) }
         val gctx = LocalContext.current
         Row(Modifier.fillMaxWidth().padding(vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) { HorizontalDivider(Modifier.weight(1f), color = Line.copy(alpha = .6f), thickness = 0.5.dp); Text(tr(R.string.s_bfcc44bb), color = Muted, fontSize = 12.sp); HorizontalDivider(Modifier.weight(1f), color = Line.copy(alpha = .6f), thickness = 0.5.dp) }
         OutlinedButton({ busy = true; msg = null; scope.launch { runCatching { Backend.googleSignIn(gctx) }.onSuccess { onDone() }
-            .onFailure { msg = if (it is androidx.credentials.exceptions.GetCredentialCancellationException) null else false to (if (it is androidx.credentials.exceptions.NoCredentialException) tr(R.string.s_0f953e57) else authError(it)) }; busy = false } },
+            .onFailure { android.util.Log.e("NajeAuth", "google login failed", it); msg = false to googleAuthError(it) }; busy = false } },
             Modifier.fillMaxWidth().height(52.dp), enabled = !busy, shape = RoundedCornerShape(12.dp), border = BorderStroke(1.dp, Line)) {
             Image(painterResource(R.drawable.ic_google), null, Modifier.size(18.dp)); Spacer(Modifier.width(10.dp)); Text(tr(R.string.s_6bce7367), color = Ink) }
         Row(Modifier.fillMaxWidth().padding(top = 8.dp), horizontalArrangement = Arrangement.SpaceBetween) {

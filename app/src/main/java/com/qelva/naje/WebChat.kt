@@ -600,13 +600,17 @@ fun WebComposer(input: String, onInput: (String) -> Unit, busy: Boolean, onStop:
                         maxLines = 6,
                         textStyle = MaterialTheme.typography.bodyLarge.copy(fontSize = 15.sp, textDirection = androidx.compose.ui.text.style.TextDirection.Content),
                         colors = fieldColors)
+                    // FINAL owner layout (absolute, never flips): visual LEFT = send, mic, model/chips toward center; visual RIGHT = +.
+                    CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
                     Row(Modifier.fillMaxWidth().padding(top = 2.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        Row(Modifier.weight(1f).horizontalScroll(rememberScrollState()), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                            AttachPlus()
-                            MicBtn()
-                            if (textBox) TextModelChip() else MediaChips()
-                        }
                         SendOrStop()
+                        MicBtn()
+                        Row(Modifier.weight(1f).horizontalScroll(rememberScrollState()), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            CompositionLocalProvider(LocalLayoutDirection provides (if (Lang.en) LayoutDirection.Ltr else LayoutDirection.Rtl)) {
+                                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) { if (textBox) TextModelChip() else MediaChips() } }
+                        }
+                        AttachPlus()
+                    }
                     }
                 }
             }

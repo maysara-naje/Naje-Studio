@@ -423,17 +423,22 @@ fun Composer(input: String, onInput: (String) -> Unit, busy: Boolean, studio: St
                         focusedIndicatorColor = androidx.compose.ui.graphics.Color.Transparent,
                         unfocusedIndicatorColor = androidx.compose.ui.graphics.Color.Transparent,
                         cursorColor = inkOn, focusedTextColor = inkOn, unfocusedTextColor = inkOn))
+                // FINAL owner layout (absolute, never flips): visual LEFT = send, mic, chips toward center; visual RIGHT = +.
+                androidx.compose.runtime.CompositionLocalProvider(androidx.compose.ui.platform.LocalLayoutDirection provides androidx.compose.ui.unit.LayoutDirection.Ltr) {
                 Row(Modifier.fillMaxWidth().padding(start = 8.dp, end = 8.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Row(Modifier.weight(1f).horizontalScroll(rememberScrollState()), verticalAlignment = Alignment.CenterVertically) {
-                        WebTool(onAttach, line) { Icon(Icons.Outlined.Add, if (Lang.en) "Attach" else "إرفاق", tint = inkOn, modifier = Modifier.size(18.dp)) }
-                        Spacer(Modifier.width(6.dp))
-                        WebTool({
+                    Box(Modifier.size(36.dp).clip(RoundedCornerShape(12.dp)).background(if (ready) androidx.compose.ui.graphics.Color(0xFF52525B) else (if (IsDark) androidx.compose.ui.graphics.Color(0xFF27272A) else androidx.compose.ui.graphics.Color(0xFFF4F4F5))).border(1.dp, if (ready) androidx.compose.ui.graphics.Color(0xFF71717A) else line, RoundedCornerShape(12.dp)).clickable(enabled = ready || busy, onClick = onSend), contentAlignment = Alignment.Center) {
+                        if (busy) Box(Modifier.size(10.dp).clip(RoundedCornerShape(2.dp)).background(if (IsDark) androidx.compose.ui.graphics.Color.Black else androidx.compose.ui.graphics.Color.White))
+                        else Icon(Icons.Outlined.ArrowUpward, if (Lang.en) "Send" else "إرسال", tint = if (ready) androidx.compose.ui.graphics.Color.White else mute, modifier = Modifier.size(18.dp))
+                    }
+                    Spacer(Modifier.width(6.dp))
+                    WebTool({
                             val i = Intent(android.speech.RecognizerIntent.ACTION_RECOGNIZE_SPEECH)
                                 .putExtra(android.speech.RecognizerIntent.EXTRA_LANGUAGE_MODEL, android.speech.RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
                                 .putExtra(android.speech.RecognizerIntent.EXTRA_LANGUAGE, if (Lang.en) "en" else "ar")
                             runCatching { speech.launch(i) }
                         }, line) { Icon(Icons.Outlined.Mic, if (Lang.en) "Voice" else "صوت", tint = inkOn, modifier = Modifier.size(16.dp)) }
-                        Spacer(Modifier.width(6.dp))
+                    Spacer(Modifier.width(6.dp))
+                    Row(Modifier.weight(1f).horizontalScroll(rememberScrollState()), verticalAlignment = Alignment.CenterVertically) {
                         modes.forEach { m ->
                             val on = m == mode
                             Box(Modifier.padding(end = 6.dp).height(32.dp).clip(RoundedCornerShape(12.dp)).border(1.dp, if (on) inkOn else line, RoundedCornerShape(12.dp)).background(if (on) inkOn else androidx.compose.ui.graphics.Color.Transparent).clickable { onMode(m) }.padding(horizontal = 10.dp), contentAlignment = Alignment.Center) {
@@ -448,10 +453,8 @@ fun Composer(input: String, onInput: (String) -> Unit, busy: Boolean, studio: St
                         }
                     }
                     Spacer(Modifier.width(8.dp))
-                    Box(Modifier.size(36.dp).clip(RoundedCornerShape(12.dp)).background(if (ready) androidx.compose.ui.graphics.Color(0xFF52525B) else (if (IsDark) androidx.compose.ui.graphics.Color(0xFF27272A) else androidx.compose.ui.graphics.Color(0xFFF4F4F5))).border(1.dp, if (ready) androidx.compose.ui.graphics.Color(0xFF71717A) else line, RoundedCornerShape(12.dp)).clickable(enabled = ready || busy, onClick = onSend), contentAlignment = Alignment.Center) {
-                        if (busy) Box(Modifier.size(10.dp).clip(RoundedCornerShape(2.dp)).background(if (IsDark) androidx.compose.ui.graphics.Color.Black else androidx.compose.ui.graphics.Color.White))
-                        else Icon(Icons.Outlined.ArrowUpward, if (Lang.en) "Send" else "إرسال", tint = if (ready) androidx.compose.ui.graphics.Color.White else mute, modifier = Modifier.size(18.dp))
-                    }
+                    WebTool(onAttach, line) { Icon(Icons.Outlined.Add, if (Lang.en) "Attach" else "إرفاق", tint = inkOn, modifier = Modifier.size(18.dp)) }
+                }
                 }
             }
         }

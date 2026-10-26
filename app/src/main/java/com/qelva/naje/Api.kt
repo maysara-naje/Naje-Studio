@@ -70,16 +70,44 @@ object Backend {
     suspend fun googleSignIn(ctx: Context) {
         val cm = androidx.credentials.CredentialManager.create(ctx)
         val webId = ctx.getString(R.string.default_web_client_id)
-        val opt = com.google.android.libraries.identity.googleid.GetSignInWithGoogleOption.Builder(webId).build()
-        val res = cm.getCredential(ctx, androidx.credentials.GetCredentialRequest.Builder().addCredentialOption(opt).build())
+        android.util.Log.i("NajeAuth", "google: start webClientId=$webId pkg=${ctx.packageName}")
+        suspend fun ask(opt: androidx.credentials.CredentialOption, tag: String): androidx.credentials.GetCredentialResponse =
+            try { withTimeout(120_000) { cm.getCredential(ctx, androidx.credentials.GetCredentialRequest.Builder().addCredentialOption(opt).build()) } }
+            catch (e: androidx.credentials.exceptions.GetCredentialException) { android.util.Log.e("NajeAuth", "google[$tag] ${e.javaClass.simpleName} type=${e.type} msg=${e.message}", e); throw e }
+        // 1) Sign in with Google button flow. 2) If it fails (incl. the silent "cancel" Play services returns for a reauth/config failure), retry once with the bottom-sheet Google ID option over all accounts.
+        val res = try { ask(com.google.android.libraries.identity.googleid.GetSignInWithGoogleOption.Builder(webId).build(), "siwg") }
+        catch (first: androidx.credentials.exceptions.GetCredentialException) {
+            if (first is androidx.credentials.exceptions.GetCredentialCancellationException && first.message.orEmpty().contains("by the user", true)) throw first
+            try { ask(com.google.android.libraries.identity.googleid.GetGoogleIdOption.Builder().setServerClientId(webId).setFilterByAuthorizedAccounts(false).setAutoSelectEnabled(false).build(), "gid") }
+            catch (second: androidx.credentials.exceptions.GetCredentialException) { throw GoogleSignInError(second, first) }
+        }
         val c = res.credential
-        require(c is androidx.credentials.CustomCredential && c.type == com.google.android.libraries.identity.googleid.GoogleIdTokenCredential.TYPE_GOOGLE_ID_TOKEN_CREDENTIAL) { tr(R.string.s_9a15db7e) }
-        val idToken = com.google.android.libraries.identity.googleid.GoogleIdTokenCredential.createFrom(c.data).idToken
-        auth!!.signInWithCredential(com.google.firebase.auth.GoogleAuthProvider.getCredential(idToken, null)).await()
+        android.util.Log.i("NajeAuth", "google: got credential ${c.javaClass.simpleName} type=${c.type}")
+        if (!(c is androidx.credentials.CustomCredential && c.type == com.google.android.libraries.identity.googleid.GoogleIdTokenCredential.TYPE_GOOGLE_ID_TOKEN_CREDENTIAL)) throw GoogleSignInError(IllegalStateException("unexpected credential ${c.type}"), null)
+        val idToken = try { com.google.android.libraries.identity.googleid.GoogleIdTokenCredential.createFrom(c.data).idToken }
+            catch (e: Exception) { android.util.Log.e("NajeAuth", "google: token parse", e); throw GoogleSignInError(e, null) }
+        try { withTimeout(20_000) { auth!!.signInWithCredential(com.google.firebase.auth.GoogleAuthProvider.getCredential(idToken, null)).await() } }
+        catch (e: Exception) { android.util.Log.e("NajeAuth", "google: firebase signInWithCredential ${e.javaClass.simpleName}: ${e.message}", e); throw GoogleSignInError(e, null) }
+        android.util.Log.i("NajeAuth", "google: signed in uid=${auth?.currentUser?.uid}")
     }
-    suspend fun signIn(e: String, p: String) { auth!!.signInWithEmailAndPassword(e, p).await() }
-    suspend fun signUp(e: String, p: String) { auth!!.createUserWithEmailAndPassword(e, p).await() }
-    suspend fun reset(e: String) { auth!!.sendPasswordResetEmail(e).await() }
+    /** Google sign-in failure carrying the real exception so the UI can show it in Arabic instead of swallowing it. */
+    class GoogleSignInError(val real: Throwable, val first: Throwable?) : Exception(real.message, real) {
+        fun arabic(): String {
+            val t = real.javaClass.simpleName; val m = real.message.orEmpty().take(160)
+            val head = when (real) {
+                is androidx.credentials.exceptions.NoCredentialException -> "ما لقينا حساب جوجل على الجهاز. ضيف حساب جوجل من الإعدادات وجرّب مرة ثانية."
+                is androidx.credentials.exceptions.GetCredentialCancellationException -> "جوجل سكّر نافذة الدخول قبل ما يكمّل."
+                is kotlinx.coroutines.TimeoutCancellationException -> "انتهت مهلة الدخول بجوجل. تأكد من الإنترنت وجرّب مرة ثانية."
+                else -> "صار خطأ بالدخول بجوجل."
+            }
+            return "$head\n($t: $m)"
+        }
+    }
+    private suspend fun <T> timed(block: suspend () -> T): T = try { withTimeout(20_000) { block() } }
+        catch (e: kotlinx.coroutines.TimeoutCancellationException) { android.util.Log.e("NajeAuth", "auth timeout", e); throw Exception("network timeout") }
+    suspend fun signIn(e: String, p: String) { timed { auth!!.signInWithEmailAndPassword(e, p).await() } }
+    suspend fun signUp(e: String, p: String) { timed { auth!!.createUserWithEmailAndPassword(e, p).await() } }
+    suspend fun reset(e: String) { timed { auth!!.sendPasswordResetEmail(e).await() } }
     /** Firebase ID token. force=true refreshes after 401. Never send chat without a bearer when signed in. */
     private suspend fun token(force: Boolean = false) = kotlinx.coroutines.withTimeoutOrNull(15_000) { auth?.currentUser?.getIdToken(force)?.await()?.token }
 

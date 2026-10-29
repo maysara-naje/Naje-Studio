@@ -4,7 +4,7 @@ val lp = Properties().apply { rootProject.file("local.properties").takeIf { it.e
 android {
   namespace = "com.qelva.naje"; compileSdk = 36
   defaultConfig {
-    applicationId = "com.qelva.naje"; minSdk = 26; targetSdk = 36; versionCode = 50; versionName = "1.4.32"
+    applicationId = "com.qelva.naje"; minSdk = 26; targetSdk = 36; versionCode = 51; versionName = "1.4.33"
     buildConfigField("String", "FIREBASE_API_KEY", "\"${lp.getProperty("firebaseApiKey", "")}\"")
     buildConfigField("String", "API_BASE", "\"https://naje-ai.qelvaai.com\"")
   }
@@ -35,6 +35,7 @@ dependencies {
   implementation("androidx.credentials:credentials:1.3.0")
   implementation("androidx.credentials:credentials-play-services-auth:1.3.0")
   implementation("com.google.android.libraries.identity.googleid:googleid:1.1.1")
+  implementation("com.google.android.gms:play-services-auth:21.2.0")
   implementation("com.squareup.okhttp3:okhttp:4.12.0")
   implementation("org.mozilla:rhino:1.7.15")
   implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.9.0")

@@ -16,7 +16,7 @@ val ASPECTS get() = listOf(Opt("1:1", tr(R.string.s_1afda052)), Opt("16:9", tr(R
 val VIDEO_MODELS get() = listOf(Opt("veo", "Naje Video Lite", "Naje Motion Lite"), Opt("core", "Naje Video Core", "Naje Motion"), Opt("veo-pro", "Naje Video Pro", tr(R.string.s_b3416de3)), Opt("veo-ultra", "Naje Video Ultra", tr(R.string.s_b33b035a)))
 val VIDEO_RES = listOf(Opt("360p", "360p SD"), Opt("720p", "720p HD"), Opt("1080p", "1080p Full HD"), Opt("4k", "4K Ultra HD"))
 val VIDEO_DUR get() = listOf(Opt("4", tr(R.string.s_e0513328)), Opt("6", tr(R.string.s_b0bdd0bd)), Opt("8", tr(R.string.s_ed25322a)))
-val VOICE_TIERS = listOf(Opt("lite", "Naje Voice Lite"), Opt("core", "Naje Voice Core"))
+val VOICE_TIERS = listOf(Opt("core", "Naje Voice Core"), Opt("pro", "Naje Voice Pro"))
 val DELIVERY get() = listOf(Opt("default", tr(R.string.s_56665fe8)), Opt("professional", tr(R.string.s_bd98ce60)), Opt("warm", tr(R.string.s_d0623d6c)), Opt("energetic", tr(R.string.s_f5d786c4)), Opt("news", tr(R.string.s_33083bea)))
 data class Voice(val id: String, val ar: String, val gender: String, val tone: String)
 private fun V(a: String, b: String, c: String, d: String) = Voice(a, b, c, d)

@@ -40,14 +40,18 @@ object Backend {
         var attempt = 0
         while (true) {
             val call = http.newCall(req); call.timeout().timeout(capS, TimeUnit.SECONDS)
-            val r = try { kotlinx.coroutines.coroutineScope { val w = launch { try { kotlinx.coroutines.awaitCancellation() } finally { call.cancel() } }
-                    try { call.execute() } finally { w.cancel() } } }
+            // Cancel the socket only when the caller is cancelled (Stop / timeout). Finishing execute() normally must NOT cancel the call:
+            // execute() returns at the headers, the body (SSE stream) is read afterwards — cancelling here reset the HTTP/2 stream (CANCEL) mid-reply.
+            val r = try { kotlinx.coroutines.coroutineScope { val handedOff = java.util.concurrent.atomic.AtomicBoolean(false)
+                    val w = launch { try { kotlinx.coroutines.awaitCancellation() } finally { if (!handedOff.get()) call.cancel() } }
+                    try { call.execute() } finally { handedOff.set(true); w.cancel() } } }
                 catch (e: java.io.IOException) { ensureActive()
                     if (attempt++ == 0 && (e is java.net.ConnectException || e is java.net.UnknownHostException || e is java.net.SocketTimeoutException && e.message?.contains("connect", true) == true)) { kotlinx.coroutines.delay(1200); continue }
                     apiLog("IO ${req.method} ${req.url} → ${e.javaClass.simpleName}: ${e.message}"); throw ApiError(if (e is java.net.SocketTimeoutException || e is java.io.InterruptedIOException) tr(R.string.ct_net_timeout) else tr(R.string.ct_net_error), -1) }
             if (r.code in 502..504 && attempt++ == 0) { r.close(); kotlinx.coroutines.delay(1500); continue }
-            return@withContext kotlinx.coroutines.coroutineScope { val w = launch { try { kotlinx.coroutines.awaitCancellation() } finally { call.cancel() } }
-                try { r.use { block(it) } } catch (e: java.io.IOException) { ensureActive(); apiLog("IO-read ${req.method} ${req.url} → ${e.javaClass.simpleName}: ${e.message}"); throw ApiError(if (e is java.io.InterruptedIOException) tr(R.string.ct_net_timeout) else tr(R.string.ct_net_error), -1) } finally { w.cancel() } }
+            return@withContext kotlinx.coroutines.coroutineScope { val readDone = java.util.concurrent.atomic.AtomicBoolean(false)
+                val w = launch { try { kotlinx.coroutines.awaitCancellation() } finally { if (!readDone.get()) call.cancel() } }
+                try { r.use { block(it) }.also { readDone.set(true) } } catch (e: java.io.IOException) { ensureActive(); apiLog("IO-read ${req.method} ${req.url} → ${e.javaClass.simpleName}: ${e.message}"); throw ApiError(if (e is java.io.InterruptedIOException) tr(R.string.ct_net_timeout) else tr(R.string.ct_net_error), -1) } finally { w.cancel() } }
         }
         error("unreachable")
     }
@@ -74,21 +78,46 @@ object Backend {
         suspend fun ask(opt: androidx.credentials.CredentialOption, tag: String): androidx.credentials.GetCredentialResponse =
             try { withTimeout(120_000) { cm.getCredential(ctx, androidx.credentials.GetCredentialRequest.Builder().addCredentialOption(opt).build()) } }
             catch (e: androidx.credentials.exceptions.GetCredentialException) { android.util.Log.e("NajeAuth", "google[$tag] ${e.javaClass.simpleName} type=${e.type} msg=${e.message}", e); throw e }
-        // 1) Sign in with Google button flow. 2) If it fails (incl. the silent "cancel" Play services returns for a reauth/config failure), retry once with the bottom-sheet Google ID option over all accounts.
-        val res = try { ask(com.google.android.libraries.identity.googleid.GetSignInWithGoogleOption.Builder(webId).build(), "siwg") }
-        catch (first: androidx.credentials.exceptions.GetCredentialException) {
-            if (first is androidx.credentials.exceptions.GetCredentialCancellationException && first.message.orEmpty().contains("by the user", true)) throw first
-            try { ask(com.google.android.libraries.identity.googleid.GetGoogleIdOption.Builder().setServerClientId(webId).setFilterByAuthorizedAccounts(false).setAutoSelectEnabled(false).build(), "gid") }
-            catch (second: androidx.credentials.exceptions.GetCredentialException) { throw GoogleSignInError(second, first) }
+        // 1) Bottom-sheet Google ID over all accounts. 2) Sign in with Google button flow. 3) Legacy GoogleSignInClient intent (no Credential Manager) — works on devices where Credential Manager returns NoCredential.
+        var firstErr: Throwable? = null
+        var idToken: String? = null
+        for ((tag, opt) in listOf<Pair<String, androidx.credentials.CredentialOption>>(
+            "gid" to com.google.android.libraries.identity.googleid.GetGoogleIdOption.Builder().setServerClientId(webId).setFilterByAuthorizedAccounts(false).setAutoSelectEnabled(false).build(),
+            "siwg" to com.google.android.libraries.identity.googleid.GetSignInWithGoogleOption.Builder(webId).build())) {
+            val r = try { ask(opt, tag) } catch (e: androidx.credentials.exceptions.GetCredentialException) {
+                if (e is androidx.credentials.exceptions.GetCredentialCancellationException && e.message.orEmpty().contains("by the user", true)) throw e
+                if (firstErr == null) firstErr = e; null } catch (e: kotlinx.coroutines.TimeoutCancellationException) { if (firstErr == null) firstErr = e; null }
+            val c = r?.credential ?: continue
+            android.util.Log.i("NajeAuth", "google[$tag]: got credential ${c.javaClass.simpleName} type=${c.type}")
+            if (c is androidx.credentials.CustomCredential && c.type == com.google.android.libraries.identity.googleid.GoogleIdTokenCredential.TYPE_GOOGLE_ID_TOKEN_CREDENTIAL) {
+                idToken = try { com.google.android.libraries.identity.googleid.GoogleIdTokenCredential.createFrom(c.data).idToken } catch (e: Exception) { android.util.Log.e("NajeAuth", "google: token parse", e); null }
+                if (idToken != null) break
+            }
         }
-        val c = res.credential
-        android.util.Log.i("NajeAuth", "google: got credential ${c.javaClass.simpleName} type=${c.type}")
-        if (!(c is androidx.credentials.CustomCredential && c.type == com.google.android.libraries.identity.googleid.GoogleIdTokenCredential.TYPE_GOOGLE_ID_TOKEN_CREDENTIAL)) throw GoogleSignInError(IllegalStateException("unexpected credential ${c.type}"), null)
-        val idToken = try { com.google.android.libraries.identity.googleid.GoogleIdTokenCredential.createFrom(c.data).idToken }
-            catch (e: Exception) { android.util.Log.e("NajeAuth", "google: token parse", e); throw GoogleSignInError(e, null) }
+        if (idToken == null) idToken = try { legacyGoogleIdToken(ctx, webId) } catch (e: Exception) {
+            android.util.Log.e("NajeAuth", "google[legacy] ${e.javaClass.simpleName}: ${e.message}", e); throw GoogleSignInError(e, firstErr) }
         try { withTimeout(20_000) { auth!!.signInWithCredential(com.google.firebase.auth.GoogleAuthProvider.getCredential(idToken, null)).await() } }
         catch (e: Exception) { android.util.Log.e("NajeAuth", "google: firebase signInWithCredential ${e.javaClass.simpleName}: ${e.message}", e); throw GoogleSignInError(e, null) }
         android.util.Log.i("NajeAuth", "google: signed in uid=${auth?.currentUser?.uid}")
+    }
+    /** Legacy Google Sign-In (play-services-auth) fallback: account chooser intent → ID token for the web client. */
+    @Suppress("DEPRECATION")
+    private suspend fun legacyGoogleIdToken(ctx: Context, webId: String): String {
+        val act = generateSequence(ctx) { (it as? android.content.ContextWrapper)?.baseContext }.filterIsInstance<androidx.activity.ComponentActivity>().firstOrNull()
+            ?: throw IllegalStateException("no activity")
+        val gso = com.google.android.gms.auth.api.signin.GoogleSignInOptions.Builder(com.google.android.gms.auth.api.signin.GoogleSignInOptions.DEFAULT_SIGN_IN)
+            .requestIdToken(webId).requestEmail().build()
+        val client = com.google.android.gms.auth.api.signin.GoogleSignIn.getClient(act, gso)
+        runCatching { client.signOut().await() }
+        val data = withContext(Dispatchers.Main) { kotlinx.coroutines.suspendCancellableCoroutine<android.content.Intent?> { cont ->
+            var l: androidx.activity.result.ActivityResultLauncher<android.content.Intent>? = null
+            l = act.activityResultRegistry.register("naje_legacy_gsi_" + System.nanoTime(), androidx.activity.result.contract.ActivityResultContracts.StartActivityForResult()) { r ->
+                l?.unregister(); if (cont.isActive) cont.resumeWith(Result.success(r.data)) }
+            cont.invokeOnCancellation { l?.unregister() }
+            l.launch(client.signInIntent)
+        } }
+        val acct = com.google.android.gms.auth.api.signin.GoogleSignIn.getSignedInAccountFromIntent(data).await()
+        return acct.idToken ?: throw IllegalStateException("no idToken")
     }
     /** Google sign-in failure carrying the real exception so the UI can show it in Arabic instead of swallowing it. */
     class GoogleSignInError(val real: Throwable, val first: Throwable?) : Exception(real.message, real) {
@@ -98,6 +127,11 @@ object Backend {
                 is androidx.credentials.exceptions.NoCredentialException -> "ما لقينا حساب جوجل على الجهاز. ضيف حساب جوجل من الإعدادات وجرّب مرة ثانية."
                 is androidx.credentials.exceptions.GetCredentialCancellationException -> "جوجل سكّر نافذة الدخول قبل ما يكمّل."
                 is kotlinx.coroutines.TimeoutCancellationException -> "انتهت مهلة الدخول بجوجل. تأكد من الإنترنت وجرّب مرة ثانية."
+                is com.google.android.gms.common.api.ApiException -> when (real.statusCode) {
+                    12501 -> "سكّرت نافذة اختيار الحساب قبل ما تختار."
+                    10 -> "إعدادات جوجل للتطبيق ناقصة (بصمة التوقيع). بلّغنا وبنحلها."
+                    7 -> "ما في إنترنت. تأكد من الاتصال وجرّب مرة ثانية."
+                    else -> "صار خطأ بالدخول بجوجل (رمز ${real.statusCode})." }
                 else -> "صار خطأ بالدخول بجوجل."
             }
             return "$head\n($t: $m)"
@@ -312,7 +346,7 @@ object Backend {
                         val errObj = parsed?.opt("error")
                         val errCode = when (errObj) {
                             is JSONObject -> errObj.optString("code").ifBlank { null }
-                            is String -> if (errObj == "in_flight") "in_flight" else null
+                            is String -> if (errObj == "in_flight") "in_flight" else parsed.optString("code").ifBlank { null }
                             else -> parsed?.optString("code")?.ifBlank { null }
                         }
                         val errMsg = when (errObj) {
@@ -397,7 +431,7 @@ object Backend {
         val j = JSONObject(raw); val tool = j.optString("tool").let { if (it == "chat") "text" else it }
         if (tool !in listOf("text", "image", "voice", "ui", "document", "video")) return@runCatching null
         Decision(tool, j.optString("model").ifBlank { null }, j.optString("quality").ifBlank { null }, j.optString("size").ifBlank { null }, j.optString("docFormat").ifBlank { null },
-            j.optInt("slides").takeIf { it in 1..40 }, j.optInt("pages").takeIf { it in 1..25 }, j.optString("voice").ifBlank { null }, j.optBoolean("search"), prompt, byModel = true, react = j.optString("react").trim().takeIf { it.isNotEmpty() && it.length <= 8 && it.none { c -> c.isLetterOrDigit() } && !prompt.contains('?') && !prompt.contains('؟') && prompt.length <= 40 && prompt.trim().split(Regex("\\s+")).size <= 4 && !Regex("(?i)\\b(but|wrong|send|change|again|no)\\b|بس |لكن|غلط|ابعت|ارسل|غيّر|غير |عدّل|عدل|مش |لا$").containsMatchIn(prompt.trim()) })
+            j.optInt("slides").takeIf { it in 1..40 }, j.optInt("pages").takeIf { it in 1..25 }, j.optString("voice").ifBlank { null }, j.optBoolean("search"), prompt, byModel = true, react = j.optString("react").trim().takeIf { it.isNotEmpty() && it.length <= 8 && it.none { c -> c.isLetterOrDigit() } && !prompt.contains('?') && !prompt.contains('؟') && prompt.length <= 40 && prompt.trim().split(Regex("\\s+")).size <= 4 && !Regex("(?i)^\\s*(هلا|هلو|أهلا|اهلا|أهلين|اهلين|مرحبا|مرحباً|السلام|سلام|hi|hello|hey|hala|salam)").containsMatchIn(prompt) && !Regex("(?i)\\b(but|wrong|send|change|again|no)\\b|بس |لكن|غلط|ابعت|ارسل|غيّر|غير |عدّل|عدل|مش |لا$").containsMatchIn(prompt.trim()) })
     }.getOrNull()
 }
 

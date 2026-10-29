@@ -678,6 +678,9 @@ fun ModelSheet(type: String, st: GenSettings, dismiss: () -> Unit) = ModalBottom
                 ModelRow("core", "Naje Video Core", loc("حتى 4K", "Up to 4K"), loc("Core وفوق", "Core+"), GenPricing.fmt(GenPricing.videoPerSecond("core", "720p")) + loc("/ث", "/s")) { st.videoModel = "core" },
                 ModelRow("veo-pro", "Naje Video Pro", loc("لقطات أطول", "Longer takes"), loc("Pro وفوق", "Pro+"), GenPricing.fmt(GenPricing.videoPerSecond("veo-pro", "720p")) + loc("/ث", "/s")) { st.videoModel = "veo-pro" },
                 ModelRow("veo-ultra", "Naje Video Ultra", loc("أعلى قدرة", "Highest power"), "Ultra", GenPricing.fmt(GenPricing.videoPerSecond("veo-ultra", "720p")) + loc("/ث", "/s")) { st.videoModel = "veo-ultra" })
+            "voice" -> VOICE_TIERS.map { o ->
+                ModelRow(o.id, o.label, if (o.id == "pro") loc("أداء صوتي أغنى", "Richer delivery") else loc("صوت طبيعي وسريع", "Natural and fast"), if (o.id == "pro") loc("Pro وفوق", "Pro+") else null, "—") { st.voiceTier = o.id }
+            }
             else -> {
                 val setT: (String) -> Unit = if (type in listOf("ui", "document")) ({ st.uiTier = it }) else ({ st.textTier = it })
                 TEXT_TIERS.map { o ->

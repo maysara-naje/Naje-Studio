@@ -1,5 +1,10 @@
 package com.qelva.naje
 
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+
 /** Real option lists mirrored from the web app (src/components/chat/(Image|Video|Voice)ChatPanel.tsx, NajeModelTierSelector.tsx, lib/voiceCatalog.ts, pages/Store.tsx). */
 data class Opt(val id: String, val label: String, val hint: String = "")
 
@@ -43,6 +48,45 @@ val PACKAGES get() = listOf(   // PRICING.md §4: names and prices unchanged; Co
     Pkg("core", tr(R.string.t_core), tr(R.string.t_core_tag), 110, 10, null, listOf(tr(R.string.f_pts100), tr(R.string.f_all_lite), tr(R.string.f_q_core), tr(R.string.f_vid20), tr(R.string.f_caps_core), tr(R.string.f_live_core), tr(R.string.f_dev), tr(R.string.f_cv), tr(R.string.f_priority)), tier = 2),
     Pkg("pro", tr(R.string.t_pro), tr(R.string.t_pro_tag), 230, 20, if (Lang.en) "Most chosen" else "الأكثر اختياراً", listOf(tr(R.string.f_pts200), tr(R.string.f_all_core), tr(R.string.f_4k), tr(R.string.f_vid30), tr(R.string.f_caps_pro), tr(R.string.f_live_pro), tr(R.string.f_agent), tr(R.string.f_build_pro), tr(R.string.f_bot), tr(R.string.f_bots_pro)), tier = 3),
     Pkg("ultra", tr(R.string.t_ultra), tr(R.string.t_ultra_tag), 600, 50, null, listOf(tr(R.string.f_pts500), tr(R.string.f_all_pro), tr(R.string.f_vid40), tr(R.string.f_caps_ultra), tr(R.string.f_live_ultra), tr(R.string.f_build_ultra), tr(R.string.f_bots_ultra), tr(R.string.f_parallel), tr(R.string.f_early), tr(R.string.f_queue), tr(R.string.f_badge)), tier = 4))
+
+/** Specialist plans (PRICING.md, Oct 2026): sold beside the 4 tiers, never change highestPurchasedTier; the server adds the id to users.specialistPlans. */
+val SPECIALIST_PACKAGES get() = listOf(
+    Pkg("dev", "Naje Dev", if (Lang.en) "For developers: build, code and bots" else "للمطوّرين: بناء وكود وبوتات", 290, 25, null, if (Lang.en) listOf(
+        "290 points added to your balance instantly · 40 of them a gift",
+        "Studios: Developer, Naje Build, Naje Bot, Naje Source, Naje Prompt",
+        "Full Pro text models",
+        "Images up to 1K",
+        "720p video up to 10 seconds",
+        "Naje Build: 5 apps, 2 GB each, plus a custom domain") else listOf(
+        "290 نقطة تنضاف لرصيدك فورًا · منها 40 هدية",
+        "الاستوديوهات: المطوّر، ناجي بيلد، ناجي بوت، ناجي المصدر، ناجي برومبت",
+        "نصوص Pro كاملة",
+        "صور حتى 1K",
+        "فيديو 720p حتى 10 ثوانٍ",
+        "ناجي بيلد: 5 تطبيقات، 2 غيغابايت لكل تطبيق، مع نطاق خاص")),
+    Pkg("design", "Naje Design", if (Lang.en) "For designers: identity, ads and images" else "للمصمّمين: هوية وإعلانات وصور", 290, 25, null, if (Lang.en) listOf(
+        "290 points added to your balance instantly · 40 of them a gift",
+        "Studios: Naje Brand, Creative Studio, Naje Ad, Naje Prompt",
+        "Core text models (Pro for planning only)",
+        "Images up to 4K including the Pro model, up to 200 images a day",
+        "1080p video up to 30 seconds",
+        "SVG export, a full brand identity kit, and saved brand projects") else listOf(
+        "290 نقطة تنضاف لرصيدك فورًا · منها 40 هدية",
+        "الاستوديوهات: ناجي براند، الاستوديو الإبداعي، ناجي إعلان، ناجي برومبت",
+        "نصوص Core (وPro للتخطيط فقط)",
+        "صور حتى 4K مع نموذج Pro، حتى 200 صورة يوميًا",
+        "فيديو 1080p حتى 30 ثانية",
+        "تصدير SVG، وهوية بصرية كاملة، وحفظ مشاريع الهوية")))
+
+@androidx.compose.runtime.Composable fun SpecialistSection() {
+    androidx.compose.material3.Text(if (Lang.en) "Specialist plans" else "باقات متخصصة", style = androidx.compose.material3.MaterialTheme.typography.titleMedium, color = Ink,
+        modifier = androidx.compose.ui.Modifier.padding(top = 24.dp))
+    androidx.compose.material3.Text(if (Lang.en) "Added on top of your current plan without changing its level." else "تنضاف فوق باقتك الحالية بدون ما تغيّر مستواها.", color = Muted, fontSize = 13.sp,
+        modifier = androidx.compose.ui.Modifier.padding(top = 4.dp))
+    androidx.compose.foundation.layout.Column(androidx.compose.ui.Modifier.fillMaxWidth().padding(top = 8.dp).tile(18.dp)) {
+        SPECIALIST_PACKAGES.forEachIndexed { i, p -> if (i > 0) NajeDivider(startInset = 16.dp); PackageCard(p) }
+    }
+}
 
 val CV_PERSONAS get() = listOf(Opt("student", tr(R.string.s_79c983e6), tr(R.string.s_427444b4)), Opt("graduate", tr(R.string.s_8af83380), tr(R.string.s_96ccd472)), Opt("employee", tr(R.string.s_841e1ac2), tr(R.string.s_dec635e0)),
     Opt("switcher", tr(R.string.s_494c5cea), tr(R.string.s_b0c3f89a)), Opt("freelancer", tr(R.string.s_409e38e8), tr(R.string.s_9bc53253)), Opt("manager", tr(R.string.s_bd4c63dd), tr(R.string.s_fd7a1fe2)),

@@ -655,6 +655,7 @@ fun WebComposer(input: String, onInput: (String) -> Unit, busy: Boolean, onStop:
         Column(Modifier.fillMaxWidth().padding(top = 8.dp).tile(18.dp)) {
             PACKAGES.forEachIndexed { i, p -> if (i > 0) NajeDivider(startInset = 16.dp); PackageCard(p) }
         }
+        SpecialistSection()
         TextButton(dismiss, Modifier.fillMaxWidth().padding(top = 8.dp).heightIn(min = 48.dp)) { Text(tr(R.string.s_b4ebd2b7)) }
     }
 }

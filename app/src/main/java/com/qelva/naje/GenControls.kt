@@ -32,7 +32,8 @@ import org.json.JSONObject
 private fun L(ar: String, en: String) = if (Lang.en) en else ar
 
 object UserTier { var rank by mutableStateOf(0); var known by mutableStateOf(false)
-    suspend fun load() { val u = Backend.uid ?: return; runCatching { rank = Backend.fsGet("users", u).optInt("highestPurchasedTier", 0) }; known = true } }
+    suspend fun load() { val u = Backend.uid ?: return; runCatching { val d = Backend.fsGet("users", u); rank = d.optInt("highestPurchasedTier", 0)
+        d.optJSONArray("specialistPlans")?.let { a -> BrandAccess.specialist = (0 until a.length()).map { a.optString(it) } } }; known = true } }
 val TIER_NAME = mapOf(1 to "Naje Lite", 2 to "Naje Core", 3 to "Naje Pro", 4 to "Naje Ultra")
 /** image: standard→Lite(1), hd 2K→Core(2), ultra 4K→Pro(3). video: 720p→1, 1080p→2, 4k→3; seconds: ≤10→1, ≤20→2, ≤30→3, 40→4 */
 fun needImage(q: String) = when (q) { "ultra" -> 3; "hd" -> 2; else -> 0 }

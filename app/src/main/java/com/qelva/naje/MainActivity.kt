@@ -175,6 +175,7 @@ fun App(preview: Boolean, a: StartArgs, theme: String, setTheme: (String) -> Uni
         "dev", "naje-developer", "najeDeveloper", "developer" -> STUDIOS.firstOrNull { it.id == "agent" }
         "naje-build", "naje-agent", "build" -> STUDIOS.firstOrNull { it.id == "agent" }
         "learn", "naje-learn", "najeLearn" -> STUDIOS.firstOrNull { it.id == "learn" }
+        "brand", "naje-brand", "najeBrand" -> STUDIOS.firstOrNull { it.id == "brand" }
         else -> STUDIOS.firstOrNull { it.id == id }
     }
     var studio by remember {
@@ -525,6 +526,7 @@ fun fmtTime(ms: Long): String = keepLatn(SimpleDateFormat(tr(R.string.s_ac20e283
             Column(Modifier.fillMaxWidth().padding(top = 8.dp).tile(18.dp)) {
                 PACKAGES.forEachIndexed { i, p -> if (i > 0) NajeDivider(startInset = 16.dp); PackageCard(p) }
             }
+            SpecialistSection()
             Spacer(Modifier.height(20.dp)); Column(Modifier.fillMaxWidth().tile(18.dp).padding(16.dp)) { SpendSettings(preview) }
             Spacer(Modifier.height(12.dp)); Column(Modifier.fillMaxWidth().tile(18.dp).padding(16.dp)) { RedeemBox(preview) }
             ProfileEdit(preview)

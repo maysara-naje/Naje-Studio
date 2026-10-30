@@ -20,7 +20,7 @@ import kotlin.coroutines.resume
  */
 object Billing : PurchasesUpdatedListener {
     /** tier id → Play product id (see PLAY_PRODUCTS.md) */
-    val PRODUCT_OF = mapOf("lite" to "naje_lite", "core" to "naje_core", "pro" to "naje_pro", "ultra" to "naje_ultra")
+    val PRODUCT_OF = mapOf("lite" to "naje_lite", "core" to "naje_core", "pro" to "naje_pro", "ultra" to "naje_ultra", "dev" to "naje_dev", "design" to "naje_design")
     val prices = mutableStateMapOf<String, String>()          // pkg id → localized Play price
     val status = mutableStateOf<String?>(null)                 // last user-visible result
     val busy = mutableStateOf<String?>(null)                   // pkg id being bought
@@ -89,6 +89,8 @@ object Billing : PurchasesUpdatedListener {
         res.onSuccess { j ->
             val st = j.optString("status")
             if (st in setOf("credited", "already_credited")) {
+                if (p.products.firstOrNull() == "naje_design") BrandAccess.specialist = (BrandAccess.specialist + "design").distinct()
+                if (p.products.firstOrNull() == "naje_dev") BrandAccess.specialist = (BrandAccess.specialist + "dev").distinct()
                 val pts = j.optInt("points_added")
                 val restored = st == "already_credited" || recovering
                 status.value = if (restored)

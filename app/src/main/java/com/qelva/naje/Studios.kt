@@ -82,6 +82,10 @@ val STUDIOS get() = listOf(
         listOf(tr(R.string.s_7c1243f9), tr(R.string.s_17d305df), tr(R.string.s_0aeb9a08), tr(R.string.s_3de8c8c2)), tr(R.string.s_de7824c3), formats = listOf(tr(R.string.s_1afda052) to "1:1", tr(R.string.s_76edef5b) to "9:16", tr(R.string.s_c154c9cf) to "16:9"), group = tr(R.string.s_b603d13f)),
     Studio("ident", tr(R.string.s_e8d5c5ec), "/naje-ident", tr(R.string.s_942626a3), Icons.Outlined.Animation, "gen",
         listOf(tr(R.string.s_02a21ca6), tr(R.string.s_19b8ea4c), tr(R.string.s_86c74bcc), tr(R.string.s_f07110a0), tr(R.string.s_4ad3326b), tr(R.string.s_2e495f2e), tr(R.string.s_08ae33b7)), tr(R.string.s_0db45cbe), formats = listOf(tr(R.string.s_7ccd1bec) to "16:9", tr(R.string.s_4d91be93) to "9:16", tr(R.string.s_c1504c34) to "1:1", tr(R.string.s_dcc98494) to "9:16", tr(R.string.s_544a389b) to "9:16", tr(R.string.s_b44aa3e3) to "16:9", tr(R.string.s_73277db2) to "16:9"), genMode = { when (it) { tr(R.string.s_02a21ca6) -> "logo"; tr(R.string.s_86c74bcc) -> "brand_kit"; else -> "identity" } }, group = tr(R.string.s_b603d13f)),
+    Studio("brand", if (Lang.en) "Naje Brand" else "ناجي براند", "/naje-brand",
+        if (Lang.en) "Logos, ads and identities designed in code, reviewed by a critic." else "شعارات وإعلانات وهويات مصمَّمة بالكود، ويراجعها ناقد.",
+        Icons.Outlined.AutoAwesome, "brand", listOf(if (Lang.en) "Logo" else "شعار", if (Lang.en) "Ad" else "إعلان", if (Lang.en) "Full identity" else "هوية كاملة"),
+        if (Lang.en) "Describe the design: name, business, style…" else "صِف التصميم: الاسم والنشاط والأسلوب…", group = tr(R.string.s_b603d13f)),
     Studio("ad", if (Lang.en) "Naje Ad" else "ناجي إعلان", "/naje-ad", tr(R.string.s_e76e6470), Icons.Outlined.Movie, "gen",
         listOf(tr(R.string.s_f58f599d), tr(R.string.s_c8deabf2)), tr(R.string.s_26ae169c), formats = listOf("10", "20", "30", "40").map { durLabel(it) to it }, genMode = { "video_ad" }, group = tr(R.string.s_b603d13f)),
     Studio("projects", tr(R.string.s_3743d196), "/projects", tr(R.string.s_611a52bf), Icons.Outlined.Work, "list", emptyList(), "", group = tr(R.string.s_57e008a3)),
@@ -121,7 +125,7 @@ fun StudiosHub(open: (Studio) -> Unit) {
         item(key = "c_$g") { AppearIn(g) { Column(Modifier.fillMaxWidth().tile(18.dp)) {
             list.forEachIndexed { i, s ->
                 if (i > 0) NajeDivider(startInset = 16.dp)
-                val pts = when (s.id) { "ad" -> if (Lang.en) "12+" else "١٢+"; "agent", "dev", "learn" -> if (Lang.en) "2+" else "٢+"; "creative" -> if (Lang.en) "3+" else "٣+"; else -> if (Lang.en) "1+" else "١+" }
+                val pts = when (s.id) { "ad" -> if (Lang.en) "12+" else "١٢+"; "brand" -> if (Lang.en) "5+" else "٥+"; "agent", "dev", "learn" -> if (Lang.en) "2+" else "٢+"; "creative" -> if (Lang.en) "3+" else "٣+"; else -> if (Lang.en) "1+" else "١+" }
                 Row(Modifier.fillMaxWidth().combinedClickable(
                     onClick = { Prefs.setRecentStudio(ctx, s.id); open(s) },
                     onLongClick = {
@@ -135,7 +139,8 @@ fun StudiosHub(open: (Studio) -> Unit) {
                         Text(s.desc, color = Muted, fontSize = 13.sp, lineHeight = 18.sp, maxLines = 2, modifier = Modifier.padding(top = 2.dp))
                     }
                     val need = STUDIO_MIN_TIER[s.id] ?: 0
-                    if (need > 0 && UserTier.known && locked(need)) Icon(Icons.Outlined.Lock, null, Modifier.padding(start = 10.dp).size(16.dp), tint = Muted)
+                    if (s.id == "brand" && UserTier.known && !BrandAccess.allowed) Icon(Icons.Outlined.Lock, null, Modifier.padding(start = 10.dp).size(16.dp), tint = Muted)
+                    else if (need > 0 && UserTier.known && locked(need)) Icon(Icons.Outlined.Lock, null, Modifier.padding(start = 10.dp).size(16.dp), tint = Muted)
                     else Text(pts, Modifier.padding(start = 12.dp), color = Muted, fontSize = 12.sp)
                 } } } } }
     }
@@ -174,6 +179,7 @@ fun StudioScreen(s0: Studio, preview: Boolean, back: () -> Unit) = Column(Modifi
     if (s.id == "creative") { CreativelyStudio(preview); return@Column }
     if (s.id == "projects") { ProjectsScreen(preview); return@Column }
     if (s.id == "ident") { IdentStudio(preview); return@Column }
+    if (s.id == "brand") { BrandStudio(preview); return@Column }
     if (s.id == "learn") {
         if (!preview && !Caps.learn) {
             StateMsg(Icons.Outlined.CloudOff, if (Lang.en) "Learn with NAJE is offline" else "تعلّم مع ناجي غير متصل",
@@ -409,6 +415,7 @@ fun StoreStudio(preview: Boolean) {
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(20.dp)) {
         Text(tr(R.string.s_9a25dbbd), color = Muted, style = MaterialTheme.typography.bodyMedium)
         PACKAGES.forEach { PackageCard(it) }
+        SpecialistSection()
         Spacer(Modifier.height(28.dp)); RedeemBox(preview)
     }
 }

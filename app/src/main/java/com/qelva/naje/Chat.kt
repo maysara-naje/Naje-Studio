@@ -398,7 +398,7 @@ fun EmptyChat(studio: Studio?, modifier: Modifier, pick: (String) -> Unit) {
 
 @Composable
 fun Composer(input: String, onInput: (String) -> Unit, busy: Boolean, studio: Studio?, mode: String, onMode: (String) -> Unit,
-             tier: Pair<String, String?>, onTier: (Pair<String, String?>) -> Unit, onAttach: () -> Unit = {}, onSend: () -> Unit) {
+             tier: Pair<String, String?>, onTier: (Pair<String, String?>) -> Unit, onAttach: () -> Unit = {}, tiers: List<Pair<String, String?>> = TIERS, onSend: () -> Unit) {
     // Same shell as the website chat: card, text on top, tools on the start, send on the end.
     var tierMenu by remember { mutableStateOf(false) }
     val card = if (IsDark) androidx.compose.ui.graphics.Color(0xFF131620) else androidx.compose.ui.graphics.Color(0xFFF4F4F7)
@@ -449,7 +449,7 @@ fun Composer(input: String, onInput: (String) -> Unit, busy: Boolean, studio: St
                             Box(Modifier.height(32.dp).clip(RoundedCornerShape(12.dp)).border(1.dp, line, RoundedCornerShape(12.dp)).clickable { tierMenu = true }.padding(horizontal = 10.dp), contentAlignment = Alignment.Center) {
                                 Text(tier.first, color = inkOn, fontSize = 12.sp, fontWeight = FontWeight.Bold, maxLines = 1)
                             }
-                            DropdownMenu(tierMenu, { tierMenu = false }) { TIERS.forEach { t -> DropdownMenuItem({ Text(t.first) }, { onTier(t); tierMenu = false }) } }
+                            DropdownMenu(tierMenu, { tierMenu = false }) { tiers.forEach { t -> DropdownMenuItem({ Text(t.first) }, { onTier(t); tierMenu = false }) } }
                         }
                     }
                     Spacer(Modifier.width(8.dp))

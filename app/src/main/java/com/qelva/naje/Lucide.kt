@@ -66,3 +66,10 @@ val NajeCallWave: ImageVector by lazy { luFill("call-wave", 24f, "M3.15 12a1.35 
 val NajeGhost: ImageVector by lazy { ImageVector.Builder("ghost", 24.dp, 24.dp, 36f, 36f).apply {
     addPath(addPathNodes("M18 5C11.925 5 7 9.925 7 16V29.5C7 30.6 7.9 31.5 9 31.5C9.7 31.5 10.3 31.1 10.7 30.5L12.5 28L14.3 30.5C14.7 31.1 15.3 31.5 16 31.5C16.7 31.5 17.3 31.1 17.7 30.5L18 30.1L18.3 30.5C18.7 31.1 19.3 31.5 20 31.5C20.7 31.5 21.3 31.1 21.7 30.5L23.5 28L25.3 30.5C25.7 31.1 26.3 31.5 27 31.5C28.1 31.5 29 30.6 29 29.5V16C29 9.925 24.075 5 18 5Z" +
         "M12.2 16.5a1.8 1.8 0 1 0 3.6 0a1.8 1.8 0 1 0 -3.6 0z M20.2 16.5a1.8 1.8 0 1 0 3.6 0a1.8 1.8 0 1 0 -3.6 0z"), fill = SolidColor(Color.Black), pathFillType = PathFillType.EvenOdd) }.build() }
+val LuHistory: ImageVector by lazy { lu("history", "M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8", "M3 3v5h5", "M12 7v5l4 2") }
+val LuUndo2: ImageVector by lazy { lu("undo-2", "M9 14 4 9l5-5", "M4 9h10.5a5.5 5.5 0 0 1 5.5 5.5a5.5 5.5 0 0 1-5.5 5.5H11") }
+val LuScan: ImageVector by lazy { lu("scan", "M3 7V5a2 2 0 0 1 2-2h2", "M17 3h2a2 2 0 0 1 2 2v2", "M21 17v2a2 2 0 0 1-2 2h-2", "M7 21H5a2 2 0 0 1-2-2v-2") }
+val LuColumns2: ImageVector by lazy { lu("columns-2", "M5 3H19A2 2 0 0 1 21 5V19A2 2 0 0 1 19 21H5A2 2 0 0 1 3 19V5A2 2 0 0 1 5 3z", "M12 3v18") }
+val LuCoins: ImageVector by lazy { lu("coins", "M2 8a6 6 0 1 0 12 0a6 6 0 1 0 -12 0", "M18.09 10.37A6 6 0 1 1 10.34 18", "M7 6h1v4", "m16.71 13.88.7.71-2.82 2.82") }
+val LuPalette: ImageVector by lazy { lu("palette", "M12 22a1 1 0 0 1 0-20 10 9 0 0 1 10 9 5 5 0 0 1-5 5h-2.25a1.75 1.75 0 0 0-1.4 2.8l.3.4a1.75 1.75 0 0 1-1.4 2.8z", "M13 6.5a.5.5 0 1 0 1 0a.5.5 0 1 0 -1 0", "M17 10.5a.5.5 0 1 0 1 0a.5.5 0 1 0 -1 0", "M6 12.5a.5.5 0 1 0 1 0a.5.5 0 1 0 -1 0", "M8 7.5a.5.5 0 1 0 1 0a.5.5 0 1 0 -1 0") }
+val LuDownload: ImageVector by lazy { lu("download", "M12 15V3", "M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4", "m7 10 5 5 5-5") }

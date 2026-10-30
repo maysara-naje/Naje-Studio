@@ -196,6 +196,7 @@ fun App(preview: Boolean, a: StartArgs, theme: String, setTheme: (String) -> Uni
     fun go(t: Tab) { scope.launch { if (drawer.isOpen) drawer.close(); tab = t; studio = null } }
     var carry by remember { mutableStateOf(a.draft) }
     val dl by DeepLinkTarget; LaunchedEffect(dl) { dl?.let { openChat = it; chatType = it.second; DeepLinkTarget.value = null; go(Tab.Chat) } }
+    if (preview && a.draft == "bots") Caps.bots = true
     var botOpen by remember { mutableStateOf<Pair<Bot?, String>?>(when (a.screen) { "bot" -> Bots.samples[0] to (a.draft.ifBlank { "chat" }); "bot-new" -> null to "new"; else -> null }) }
     var notif by remember { mutableStateOf(preview && a.screen == "notifications") }
     var chatsSheet by remember { mutableStateOf(preview && a.screen == "chats") }
@@ -227,7 +228,7 @@ fun App(preview: Boolean, a: StartArgs, theme: String, setTheme: (String) -> Uni
                 Box(Modifier.fillMaxWidth().height(1.dp).background(W.line.copy(alpha = .6f)))
                 Column(Modifier.weight(1f).padding(horizontal = 14.dp)) {
                     // Upper links scroll on short screens so the recent-chats list always keeps room below.
-                    Column(Modifier.heightIn(max = 500.dp).verticalScroll(rememberScrollState())) {
+                    Column(Modifier.heightIn(max = if (preview && a.draft == "bots") 900.dp else 500.dp).verticalScroll(rememberScrollState())) {
                     Spacer(Modifier.height(14.dp))
                     WProfileCard(preview) { go(Tab.Account) }
                     Spacer(Modifier.height(14.dp))

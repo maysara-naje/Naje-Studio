@@ -62,81 +62,15 @@ import org.json.JSONObject
  */
 private fun b(ar: String, en: String) = if (Lang.en) en else ar
 
-val BOT_COLORS = listOf("#22c55e", "#f5a524", "#f97316", "#ef4444", "#8d6e63", "#111111", "#9ca3af", "#ec4899", "#a855f7", "#3b82f6", "#14b8a6", "#d4a574")
-private fun col(h: String) = runCatching { Color(android.graphics.Color.parseColor(h)) }.getOrDefault(Color(0xFFD4A574))
+val BOT_COLORS get() = BOT_PALETTE.map { it.hex }
+private fun col(h: String) = botColor(h)
 
-/** Agent face: a coloured blob and two capsule eyes. The shape is the identity; the eyes blink and glance. */
-@Composable fun BotMark(kind: Int, color: String, size: androidx.compose.ui.unit.Dp, modifier: Modifier = Modifier, busy: Boolean = false, state: String = if (busy) "thinking" else "idle") {
-    val c = col(color)
-    val eye = if (c.luminance() > .62f) Color(0xFF1A1A1A) else Color.White
-    val calm = reducedMotion(); val itr = androidx.compose.animation.core.rememberInfiniteTransition(label = "bot")
-    val period = 3600 + (kind * 523) % 1800
-    val blink by itr.animateFloat(0f, 1f, androidx.compose.animation.core.infiniteRepeatable(androidx.compose.animation.core.keyframes { durationMillis = period
-        0f at 0; 0f at period - 260; 1f at period - 180; 0f at period - 90 }), label = "blink")
-    val look by itr.animateFloat(0f, 1f, androidx.compose.animation.core.infiniteRepeatable(androidx.compose.animation.core.keyframes { durationMillis = if (state == "thinking" || busy) 1400 else period * 2
-        if (state == "thinking" || busy) { -1f at 0; 1f at 700; -1f at 1400 } else { 0f at 0; 0f at period; .8f at period + 220; .8f at period + 900; 0f at period + 1120; 0f at period * 2 } }), label = "look")
-    val widen = if (state == "listening") 1.15f else if (state == "speaking") .85f else 1f
-    val eyeYShift = if (state == "thinking") -.06f else 0f
-    val flat = state == "error"
-    Canvas(modifier.size(size)) {
-        val s = this.size.minDimension
-        drawOval(Color.Black.copy(alpha = .12f), Offset(s * .16f, s * .86f), Size(s * .68f, s * .10f))
-        drawPath(agentBlob(kind, s), c)
-        drawCircle(Color.White.copy(alpha = .22f), s * .13f, Offset(s * .36f, s * .30f))
-        val ew = s * .085f; val eh = s * .20f * widen; val y = s * (.42f + eyeYShift)
-        val dx = if (calm) 0f else look * s * .04f; val sy = if (calm || flat) 1f else 1f - .88f * blink
-        withTransform({ translate(dx, 0f); scale(1f, if (flat) .22f else sy, Offset(s / 2, y)) }) {
-            drawRoundRect(eye, Offset(s * .34f - ew / 2, y - eh / 2), Size(ew, eh), CornerRadius(ew, ew))
-            drawRoundRect(eye, Offset(s * .66f - ew / 2, y - eh / 2), Size(ew, eh), CornerRadius(ew, ew))
-        }
-    }
-}
-
-private fun agentBlob(kind: Int, s: Float) = Path().apply {
-    when (kind % 8) {
-        0 -> addOval(Rect(s * .08f, s * .08f, s * .92f, s * .92f))
-        1 -> addRoundRect(RoundRect(Rect(s * .12f, s * .12f, s * .88f, s * .88f), CornerRadius(s * .22f, s * .22f)))
-        2 -> {
-            addOval(Rect(s * .06f, s * .34f, s * .46f, s * .78f))
-            addOval(Rect(s * .26f, s * .16f, s * .74f, s * .74f))
-            addOval(Rect(s * .54f, s * .32f, s * .96f, s * .80f))
-        }
-        3 -> {
-            moveTo(s * .5f, s * .04f)
-            cubicTo(s * .64f, s * .28f, s * .72f, s * .36f, s * .96f, s * .5f)
-            cubicTo(s * .72f, s * .64f, s * .64f, s * .72f, s * .5f, s * .96f)
-            cubicTo(s * .36f, s * .72f, s * .28f, s * .64f, s * .04f, s * .5f)
-            cubicTo(s * .28f, s * .36f, s * .36f, s * .28f, s * .5f, s * .04f)
-            close()
-        }
-        4 -> {
-            moveTo(s * .5f, s * .06f)
-            cubicTo(s * .66f, s * .30f, s * .86f, s * .58f, s * .90f, s * .80f)
-            cubicTo(s * .72f, s * .94f, s * .28f, s * .94f, s * .10f, s * .80f)
-            cubicTo(s * .14f, s * .58f, s * .34f, s * .30f, s * .5f, s * .06f)
-            close()
-        }
-        5 -> addRoundRect(RoundRect(Rect(s * .04f, s * .28f, s * .96f, s * .74f), CornerRadius(s * .24f, s * .24f)))
-        6 -> {
-            moveTo(s * .5f, s * .04f)
-            cubicTo(s * .86f, s * .28f, s * .94f, s * .55f, s * .82f, s * .76f)
-            cubicTo(s * .70f, s * .94f, s * .30f, s * .94f, s * .18f, s * .76f)
-            cubicTo(s * .06f, s * .55f, s * .14f, s * .28f, s * .5f, s * .04f)
-            close()
-        }
-        else -> {
-            moveTo(s * .50f, s * .10f)
-            cubicTo(s * .70f, s * .02f, s * .92f, s * .22f, s * .90f, s * .42f)
-            cubicTo(s * .98f, s * .62f, s * .78f, s * .92f, s * .55f, s * .88f)
-            cubicTo(s * .36f, s * .98f, s * .10f, s * .78f, s * .12f, s * .55f)
-            cubicTo(s * .02f, s * .32f, s * .28f, s * .08f, s * .50f, s * .10f)
-            close()
-        }
-    }
-}
+/** Bot face: the owner's animated mascot (12 shapes) in the bot's colour. busy → thinking. */
+@Composable fun BotMark(kind: Int, color: String, size: androidx.compose.ui.unit.Dp, modifier: Modifier = Modifier, busy: Boolean = false, state: String = if (busy) "thinking" else "idle") =
+    BotAvatar(kind, col(color), size, modifier, state = if (state == "speaking") "talking" else state)
 
 data class Bot(val id: String, val name: String, val avatar: Int, val color: String, val role: String, val machine: String = "idle")
-private fun JSONObject.toBot() = Bot(optString("id"), optString("name"), optString("avatar", "a0").filter { it.isDigit() }.toIntOrNull() ?: 0, optString("color", "#d4a574"), optString("role"), optJSONObject("machine")?.optString("state") ?: "idle")
+private fun JSONObject.toBot() = Bot(optString("id"), optString("name"), optString("avatar", "0").filter { it.isDigit() }.toIntOrNull()?.coerceIn(0, BotAvatars.SHAPES - 1) ?: 0, optString("color", "#777777"), optString("role"), optJSONObject("machine")?.optString("state") ?: "idle")
 
 object Bots {
     suspend fun list(): List<Bot> = try {
@@ -145,7 +79,7 @@ object Bots {
         if (e.code == 503 || e.message.orEmpty().contains("bots_offline", ignoreCase = true)) Caps.markBotsOffline()
         throw e
     }
-    suspend fun create(name: String, avatar: Int, color: String, role: String) = Backend.call("/api/bots", JSONObject().put("name", name).put("avatar", "a$avatar").put("color", color).put("role", role)).optJSONObject("bot")?.toBot()
+    suspend fun create(name: String, avatar: Int, color: String, role: String) = Backend.call("/api/bots", JSONObject().put("name", name).put("avatar", avatar).put("color", color).put("role", role)).optJSONObject("bot")?.toBot()
     suspend fun update(id: String, p: JSONObject) = Backend.send("/api/bots/$id", p, "PATCH")
     suspend fun delete(id: String) = Backend.send("/api/bots/$id", JSONObject(), "DELETE")
     suspend fun acquire(id: String) = Backend.call("/api/bots/$id/machine/acquire", JSONObject())
@@ -153,8 +87,10 @@ object Bots {
     suspend fun run(id: String, goal: String) = Backend.call("/api/bots/$id/tasks", JSONObject().put("goal", goal))
     suspend fun decide(id: String, tid: String, d: String) = Backend.call("/api/bots/$id/tasks/$tid/permission", JSONObject().put("decision", d))
     suspend fun cancel(id: String, tid: String) = Backend.call("/api/bots/$id/tasks/$tid/cancel", JSONObject())
-    val samples get() = listOf(Bot("b1", b("ورد", "Ward"), 6, "#d4a574", b("تتابع طلبات المقهى وترد على الرسائل.", "Follows café orders and answers messages."), "ready"),
-        Bot("b2", b("رصد", "Scout"), 3, "#7dd3c7", b("يبحث عن الأسعار ويجمعها في جدول.", "Finds prices and puts them in a sheet.")))
+    val samples get() = listOf(Bot("b1", b("ورد", "Ward"), 5, "#d96548", b("تتابع طلبات المقهى وترد على الرسائل.", "Follows café orders and answers messages."), "ready"),
+        Bot("b2", b("رصد", "Scout"), 2, "#0ea5e9", b("يبحث عن الأسعار ويجمعها في جدول.", "Finds prices and puts them in a sheet.")),
+        Bot("b3", b("سند", "Sanad"), 8, "#8b5cf6", b("يرتّب فواتير الشهر ويذكّرك بالمواعيد.", "Sorts monthly invoices and reminds you of due dates."), "ready"),
+        Bot("b4", b("نسمة", "Nasma"), 10, "#10b981", b("تكتب منشورات إنستغرام للمتجر كل صباح.", "Writes the shop's Instagram posts every morning.")))
 }
 private fun JSONArray?.objs(): List<JSONObject> = if (this == null) emptyList() else (0 until length()).map { getJSONObject(it) }
 
@@ -172,7 +108,7 @@ private fun JSONArray?.objs(): List<JSONObject> = if (this == null) emptyList() 
 
 /** Full-screen bot surface: chat (default), profile, live computer. */
 @Composable fun BotScreen(preview: Boolean, start: Bot?, startView: String = "chat", onClose: () -> Unit) {
-    var bot by remember { mutableStateOf(start ?: Bot("", "", (0..7).random(), BOT_COLORS.random(), "")) }
+    var bot by remember { mutableStateOf(start ?: Bot("", "", (0 until BotAvatars.SHAPES).random(), BOT_COLORS.drop(1).random(), "")) }
     var view by remember { mutableStateOf(if (start == null) "profile" else startView) }
     androidx.activity.compose.BackHandler { if (view != "chat" && bot.id.isNotEmpty()) view = "chat" else onClose() }
     when (view) {
@@ -278,7 +214,7 @@ private fun previewTasks(): List<JSONObject> { val now = System.currentTimeMilli
         BotHeader(cur, onBack, title = if (isNew) b("بوت جديد", "New bot") else name, action = {
             TextButton({ if (name.isBlank()) { err = b("سمِّ البوت أولاً", "Name the bot first"); return@TextButton }; busy = true
                 if (preview) { onSaved(cur.copy(id = cur.id.ifEmpty { "p" })); return@TextButton }
-                scope.launch { runCatching { if (isNew) Bots.create(name.trim(), av, color, role.trim())!! else { Bots.update(start.id, JSONObject().put("name", name.trim()).put("avatar", "a$av").put("color", color).put("role", role.trim())); cur } }
+                scope.launch { runCatching { if (isNew) Bots.create(name.trim(), av, color, role.trim())!! else { Bots.update(start.id, JSONObject().put("name", name.trim()).put("avatar", av).put("color", color).put("role", role.trim())); cur } }
                     .onSuccess(onSaved).onFailure { if ((it as? ApiError)?.code == 402) PayGate.show = true else err = it.message }; busy = false } }, enabled = !busy) { Text(if (isNew) b("إنشاء", "Create") else b("حفظ", "Save")) } })
         Column(Modifier.fillMaxWidth().padding(top = 8.dp), horizontalAlignment = Alignment.CenterHorizontally) {
             BotMark(av, color, 84.dp)
@@ -292,11 +228,8 @@ private fun previewTasks(): List<JSONObject> { val now = System.currentTimeMilli
                     Text(b("دوره (اختياري)", "Role (optional)"), color = Muted, fontSize = 12.sp)
                     OutlinedTextField(role, { role = it.take(280) }, Modifier.fillMaxWidth().padding(top = 4.dp), placeholder = { Text(b("مثلاً: يتابع طلبات المقهى ويرد على الزبائن", "e.g. follows café orders and replies to customers")) }, minLines = 2, shape = RoundedCornerShape(14.dp))
                     Text(b("الشكل", "Look"), color = Muted, fontSize = 12.sp, modifier = Modifier.padding(top = 18.dp, bottom = 8.dp))
-                    FlowRow(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) { (0..7).forEach { k ->
-                        Box(Modifier.clip(RoundedCornerShape(16.dp)).border(if (k == av) 2.dp else 0.dp, Ink, RoundedCornerShape(16.dp)).clickable { av = k }.padding(4.dp)) { BotMark(k, color, 48.dp) } } }
-                    Row(Modifier.padding(top = 14.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) { BOT_COLORS.forEach { h ->
-                        Box(Modifier.size(if (h == color) 32.dp else 28.dp).clip(CircleShape).background(col(h)).border(if (h == color) 2.dp else 1.dp, if (h == color) Ink else Line, CircleShape).clickable { color = h }) } }
-                    TextButton({ av = 0; color = BOT_COLORS[0] }, Modifier.padding(top = 6.dp)) { Text(b("رجوع للشكل الافتراضي", "Reset look")) }
+                    BotAvatarPicker(av, color, { av = it }, { color = it })
+                    TextButton({ av = 3; color = BOT_COLORS[0] }, Modifier.padding(top = 6.dp)) { Text(b("رجوع للشكل الافتراضي", "Reset look")) }
                     if (!isNew) TextButton({ ask = true }, Modifier.padding(top = 18.dp)) { Icon(Icons.Outlined.DeleteOutline, null, tint = MaterialTheme.colorScheme.error); Spacer(Modifier.width(6.dp)); Text(b("حذف البوت", "Delete bot"), color = MaterialTheme.colorScheme.error) }
                 }
                 1 -> ComputerTab(preview, cur, onLive)

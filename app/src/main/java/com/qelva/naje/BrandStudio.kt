@@ -29,6 +29,25 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import org.json.JSONArray
 import org.json.JSONObject
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.gestures.detectDragGestures
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.PathEffect
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.drawText
+import androidx.compose.ui.text.rememberTextMeasurer
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.IntSize
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.graphics.drawscope.clipRect
 
 /**
  * Naje Brand — logos, ads and identity kits designed in code by one agent loop on the server
@@ -65,42 +84,103 @@ private fun pts(v: Double): String {
     return if (Lang.en) s else s.map { if (it in '0'..'9') ('٠' + (it - '0')) else if (it == '.') '٫' else it }.joinToString("")
 }
 
+/** Normalised rectangle on the design (0..1), sent as `region` with an edit. */
+data class BrandRegion(val x: Float, val y: Float, val w: Float, val h: Float) {
+    fun json(): JSONObject = JSONObject().put("x", r3(x)).put("y", r3(y)).put("w", r3(w)).put("h", r3(h))
+    private fun r3(v: Float) = Math.round(v * 1000) / 1000.0
+}
+
+private val BRAND_FILE_TYPES = arrayOf("image/png", "image/jpeg", "image/webp", "image/svg+xml", "text/plain", "text/markdown", "text/csv", "text/html", "text/css", "application/json")
+private fun brandMimeOk(m: String) = m in BRAND_FILE_TYPES || m.startsWith("text/")
+private fun JSONArray?.objs(): List<JSONObject> = if (this == null) emptyList() else (0 until length()).mapNotNull { optJSONObject(it) }
+
+private fun b(ar: String, en: String) = if (Lang.en) en else ar
+
+/** Preview data: the real quote numbers of the live price tables (core text, Imagine images, 2K). */
+private object BrandSamples {
+    fun line(ar: String, en: String, e: Double, m: Double, name: String? = null) = JSONObject().put("label_ar", ar).put("label_en", en).put("estimate_points", e).put("max_points", m).also { o -> name?.let { o.put("name", it) } }
+    val newLogo get() = JSONObject().put("mode", "new").put("estimate_points", 15).put("max_points", 33).put("allowed", true).put("breakdown", JSONArray(listOf(
+        line("التصميم والمراجعة", "Design and review", 12.8, 28.4), line("حتى صورة واحدة بالنموذج", "Up to 1 model image", 1.8, 4.0))))
+    val withUploads get() = JSONObject().put("mode", "new").put("estimate_points", 17).put("max_points", 37).put("allowed", true).put("breakdown", JSONArray(listOf(
+        line("التصميم والمراجعة", "Design and review", 12.8, 28.4), line("حتى صورة واحدة بالنموذج", "Up to 1 model image", 1.8, 4.0),
+        line("صورة مرفقة", "Attached image", .8, 1.7, "logo-old.png"), line("صورة مرفقة", "Attached image", .8, 1.7, "shop-front.jpg"), line("قراءة ملف", "Read a file", .5, 1.1, "colors.svg"))))
+    val edit get() = JSONObject().put("mode", "edit").put("estimate_points", 4).put("max_points", 8).put("allowed", true).put("breakdown", JSONArray(listOf(
+        line("التعديل على المشروع المحفوظ", "Edit on the saved project", 3.5, 7.1))))
+    fun version(v: Int, instr: String?, pts: Double) = JSONObject().put("id", "bj_p$v").put("version", v).put("mode", if (v == 1) "new" else "edit").put("status", "done")
+        .put("instruction", instr ?: JSONObject.NULL).put("cover", "preview:$v").put("points", pts).put("editable", true).put("created_at", System.currentTimeMillis() - (4 - v) * 3_600_000L)
+    val versions get() = listOf(version(1, null, 14.2), version(2, b("خلّي الدائرة أخضر زيتي بدل القرميدي", "Make the circle olive green instead of terracotta"), 3.1), version(3, b("كبّر ورقة السماق وحطها فوق الاسم", "Make the sumac leaf bigger and put it above the name"), 3.6))
+    fun job(v: Int) = JSONObject().put("id", "bj_p$v").put("kind", "logo").put("status", "done").put("version", v).put("root_id", "bj_p1").put("editable", true)
+        .put("brief", b("شعار عربي لمقهى اسمه «سُمّاق»، دافئ وبسيط", "Arabic logo for a café called «Summaq», warm and simple"))
+        .put("note", b("دائرة بلون زيتي فيها اسم «سُمّاق» بخط نسخي عريض، وورقة سماق صغيرة. سلّمتك PNG وSVG.", "An olive circle with «Summaq» in a bold naskh, plus a small sumac leaf. PNG and SVG delivered."))
+        .put("points", if (v == 1) 14.2 else 3.1).put("files", JSONArray(listOf(JSONObject().put("name", "logo.png").put("mime_type", "image/png").put("url", "preview:$v"), JSONObject().put("name", "logo.svg").put("mime_type", "image/svg+xml").put("url", "preview:$v"))))
+    val projects get() = listOf(
+        JSONObject().put("id", "bj_p3").put("brief", b("شعار عربي لمقهى اسمه «سُمّاق»", "Arabic logo for a café called «Summaq»")).put("kind", "logo").put("versions", 3).put("points", 20.9).put("cover", "preview:3").put("status", "done"),
+        JSONObject().put("id", "bj_q1").put("brief", b("إعلان إنستغرام لافتتاح فرع نابلس", "Instagram ad for the Nablus branch opening")).put("kind", "ad").put("versions", 1).put("points", 18.6).put("cover", "preview:ad").put("status", "done"),
+        JSONObject().put("id", "bj_r1").put("brief", b("هوية كاملة لمتجر عطور «عنبر»", "Full identity for «Anbar» perfume shop")).put("kind", "kit").put("versions", 2).put("points", 31.4).put("cover", "preview:kit").put("status", "done"))
+    val uploads get() = listOf(Attachment("logo-old.png", "image/png", ByteArray(400_000)), Attachment("shop-front.jpg", "image/jpeg", ByteArray(1_200_000)), Attachment("colors.svg", "image/svg+xml", ByteArray(12_000)))
+}
+
 @Composable fun BrandStudio(preview: Boolean) {
     val ctx = LocalContext.current
     val scope = rememberCoroutineScope()
+    val sub = if (preview) PreviewFlags.sub else ""
     var kind by remember { mutableStateOf(BRAND_KINDS[0]) }
     var tier by remember { mutableStateOf(BRAND_TEXT_TIERS[0]) }
     var imageModel by remember { mutableStateOf(BRAND_IMAGE_MODELS[1]) }
-    var input by remember { mutableStateOf("") }
-    var attachments by remember { mutableStateOf<List<Attachment>>(emptyList()) }
-    var quote by remember { mutableStateOf<JSONObject?>(if (preview) JSONObject().put("estimate_points", 9).put("max_points", 19).put("allowed", true) else null) }
-    var job by remember { mutableStateOf<JSONObject?>(null) }
-    var parentId by remember { mutableStateOf<String?>(null) }
+    var input by remember { mutableStateOf(when (sub) { "upload" -> b("شعار جديد لمقهى «سُمّاق»، خذ ألوان الملف وخلّي الشعار القديم أبسط", "A new logo for «Summaq» café: take the colours from the file, simplify the old logo"); "edit" -> b("خلّي ورقة السماق أخضر غامق وكبّرها شوي", "Make the sumac leaf dark green and a bit bigger"); else -> "" }) }
+    var attachments by remember { mutableStateOf(if (sub == "upload") BrandSamples.uploads else emptyList()) }
+    var quote by remember { mutableStateOf<JSONObject?>(if (!preview) null else when (sub) { "upload" -> BrandSamples.withUploads; "edit" -> BrandSamples.edit; else -> BrandSamples.newLogo }) }
+    var job by remember { mutableStateOf<JSONObject?>(if (sub in setOf("edit", "versions", "compare")) BrandSamples.job(if (sub == "edit") 3 else 3) else null) }
+    var versions by remember { mutableStateOf(if (sub in setOf("edit", "versions", "compare")) BrandSamples.versions else emptyList()) }
+    var region by remember { mutableStateOf<BrandRegion?>(if (sub == "edit") BrandRegion(.30f, .16f, .40f, .30f) else null) }
+    var selecting by remember { mutableStateOf(sub == "edit") }
+    var showVersions by remember { mutableStateOf(sub == "versions") }
+    var compare by remember { mutableStateOf<Pair<JSONObject, JSONObject>?>(if (sub == "compare") BrandSamples.versions[1] to BrandSamples.versions[2] else null) }
     var busy by remember { mutableStateOf(false) }
     var err by remember { mutableStateOf<String?>(null) }
-    var projects by remember { mutableStateOf<List<JSONObject>>(emptyList()) }
+    var projects by remember { mutableStateOf<List<JSONObject>>(if (preview) BrandSamples.projects else emptyList()) }
     var accessKnown by remember { mutableStateOf(preview) }
+    val editing = job?.let { it.optString("status") == "done" && it.optBoolean("editable", true) } == true
+
+    suspend fun reloadProjects() { runCatching { Backend.v1Get("/brand/jobs").optJSONArray("data") }.getOrNull()?.let { projects = it.objs() } }
+    suspend fun loadVersions(id: String) { runCatching { Backend.v1Get("/brand/jobs/$id/versions").optJSONArray("data") }.getOrNull()?.let { versions = it.objs() } }
+    fun open(id: String) = scope.launch {
+        if (preview) { versions.firstOrNull { it.optString("id") == id }?.let { v -> job = BrandSamples.job(v.optInt("version")) }; return@launch }
+        runCatching { Backend.v1Get("/brand/jobs/$id") }.onSuccess { job = it; region = null; selecting = false; loadVersions(id) }.onFailure { err = humanError(it) }
+    }
 
     LaunchedEffect(Unit) {
         if (preview) return@LaunchedEffect
         UserTier.load(); BrandAccess.load(); accessKnown = true
-        runCatching { Backend.v1Get("/brand/jobs").optJSONArray("data") }.getOrNull()?.let { a -> projects = (0 until a.length()).map { a.getJSONObject(it) } }
+        reloadProjects()
     }
     val textModel = if (tier.second == "max") "naje-pro" else "naje-core"
-    LaunchedEffect(kind, tier, imageModel) {
+    // Live quote: kind/models + every upload's type and size + (when editing) the saved project and the instruction.
+    val editId = if (editing) job?.optString("id") else null
+    val needsImageHint = editId != null && Regex("(?i)(ولّد|ولد|توليد|ارسم|صورة جديدة|خلفية جديدة|generate|new (photo|image|picture|background)|replace (the )?(photo|image))").containsMatchIn(input)
+    LaunchedEffect(kind, tier, imageModel, attachments.map { it.name to it.bytes.size }, editId, needsImageHint) {
         if (preview) return@LaunchedEffect
-        runCatching { Backend.v1Get("/brand/quote?kind=${kind.second}&model=$textModel&image_model=${imageModel.second}") }
-            .onSuccess { quote = it }.onFailure { err = humanError(it) }
+        delay(250)
+        val body = JSONObject().put("kind", kind.second).put("model", textModel).put("image_model", imageModel.second)
+            .put("files", JSONArray(attachments.map { JSONObject().put("name", it.name).put("mime_type", it.mime).put("bytes", it.bytes.size) }))
+        editId?.let { body.put("parent_id", it).put("instruction", input.take(600)) }
+        runCatching { Backend.v1("/brand/quote", body) }.onSuccess { quote = it; err = null }.onFailure { err = humanError(it) }
     }
-    val picker = rememberLauncherForActivityResult(ActivityResultContracts.GetMultipleContents()) { uris ->
+    val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris ->
+        var skipped = 0
         val add = uris.take(6 - attachments.size).mapNotNull { u ->
             runCatching {
-                val mime = ctx.contentResolver.getType(u) ?: "image/png"
+                val mime = ctx.contentResolver.getType(u) ?: "application/octet-stream"
+                val name = ctx.contentResolver.query(u, arrayOf(android.provider.OpenableColumns.DISPLAY_NAME), null, null, null)?.use { c -> if (c.moveToFirst()) c.getString(0) else null }
+                    ?: u.lastPathSegment?.substringAfterLast('/') ?: "file"
+                val m = if (mime == "application/octet-stream" && name.endsWith(".svg", true)) "image/svg+xml" else mime
+                if (!brandMimeOk(m)) { skipped++; return@runCatching null }
                 val bytes = ctx.contentResolver.openInputStream(u)!!.use { it.readBytes() }
-                if (bytes.size > 8_000_000) null else Attachment(u.lastPathSegment?.substringAfterLast('/')?.take(40) ?: "image", mime, bytes)
+                if (bytes.size > 8_000_000) { skipped++; null } else Attachment(name.take(60), m, bytes)
             }.getOrNull()
         }
         attachments = attachments + add
+        if (skipped > 0) err = b("بعض الملفات ما انقبلت: الصور PNG/JPG/WebP، أو ملفات SVG ونصوص حتى ٨ ميغا. ملفات PDF مش مدعومة هون.", "Some files were skipped: images PNG/JPG/WebP, or SVG and text files up to 8 MB. PDF is not supported here.")
     }
 
     fun poll(id: String) = scope.launch {
@@ -108,148 +188,406 @@ private fun pts(v: Double): String {
             delay(2500)
             val j = runCatching { Backend.v1Get("/brand/jobs/$id") }.getOrNull() ?: continue
             job = j
-            if (j.optString("status") != "running") {
-                busy = false
-                runCatching { Backend.v1Get("/brand/jobs").optJSONArray("data") }.getOrNull()?.let { a -> projects = (0 until a.length()).map { a.getJSONObject(it) } }
-                break
-            }
+            if (j.optString("status") != "running") { busy = false; reloadProjects(); loadVersions(id); break }
         }
     }
     fun send() {
-        val brief = input.trim()
-        if (brief.isBlank() || busy) return
+        val text = input.trim()
+        if (text.length < 3 || busy) return
+        if (preview) return
         busy = true; err = null
-        val body = JSONObject().put("brief", brief).put("kind", kind.second).put("model", textModel).put("image_model", imageModel.second)
-            .put("files", JSONArray(attachments.filter { it.isImage }.map { JSONObject().put("name", it.name).put("mime_type", it.mime).put("data", it.b64()) }))
+        val body = JSONObject().put("brief", text).put("kind", kind.second).put("model", textModel).put("image_model", imageModel.second)
+            .put("files", JSONArray(attachments.map { JSONObject().put("name", it.name).put("mime_type", it.mime).put("data", it.b64()) }))
         quote?.optDouble("max_points")?.takeIf { !it.isNaN() }?.let { body.put("max_points", it) }
-        parentId?.let { body.put("parent_id", it) }
+        editId?.let { body.put("parent_id", it); region?.let { r -> body.put("region", r.json()) } }
+        if (needsImageHint) body.put("allow_image", true)
         scope.launch {
             runCatching { Backend.v1("/brand/jobs", body) }
                 .onSuccess { j ->
-                    job = JSONObject().put("id", j.optString("id")).put("status", "running").put("brief", brief).put("events", JSONArray())
-                    input = ""; attachments = emptyList(); parentId = null
+                    job = JSONObject().put("id", j.optString("id")).put("status", "running").put("brief", job?.optString("brief")?.takeIf { editId != null } ?: text)
+                        .put("instruction", if (editId != null) text else JSONObject.NULL).put("version", (job?.optInt("version", 1) ?: 0) + if (editId != null) 1 else 0).put("events", JSONArray())
+                    input = ""; attachments = emptyList(); region = null; selecting = false
                     poll(j.optString("id"))
                 }
-                .onFailure { busy = false; err = humanError(it) }
+                .onFailure {
+                    busy = false
+                    err = if ((it as? ApiError)?.errorCode == "quote_changed") b("تغيّر السعر لأن الطلب تغيّر. راجع التقدير الجديد وابعث مرة ثانية.", "The price changed with the request. Check the new estimate and send again.") else humanError(it)
+                    if ((it as? ApiError)?.errorCode == "quote_changed") quote = null
+                }
         }
     }
 
     if (accessKnown && !preview && !BrandAccess.allowed && quote?.optBoolean("allowed", false) != true) {
         Column(Modifier.fillMaxSize().padding(32.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
-            Icon(Icons.Outlined.Lock, null, tint = Ink, modifier = Modifier.size(36.dp))
-            Text(if (Lang.en) "Naje Brand" else "ناجي براند", color = Ink, fontWeight = FontWeight.SemiBold, fontSize = 18.sp, modifier = Modifier.padding(top = 14.dp))
-            Text(if (Lang.en) "Available with the Naje Design plan or Naje Ultra." else "متاح مع باقة Naje Design أو Naje Ultra.", color = Muted, modifier = Modifier.padding(top = 6.dp))
-            Button({ PayGate.show = true }, Modifier.padding(top = 18.dp), colors = ButtonDefaults.buttonColors(Ink, MaterialTheme.colorScheme.background)) { Text(if (Lang.en) "See plans" else "عرض الباقات") }
+            Icon(Icons.Outlined.Lock, null, tint = W.ink, modifier = Modifier.size(36.dp))
+            Text(b("ناجي براند", "Naje Brand"), color = W.ink, fontWeight = FontWeight.Bold, fontSize = 18.sp, modifier = Modifier.padding(top = 14.dp))
+            Text(b("متاح مع باقة Naje Design أو Naje Ultra.", "Available with the Naje Design plan or Naje Ultra."), color = W.muted, fontSize = 13.sp, modifier = Modifier.padding(top = 6.dp))
+            Spacer(Modifier.height(18.dp)); WPill(b("عرض الباقات", "See plans"), primary = true) { PayGate.show = true }
         }
         return
     }
 
-    Column(Modifier.fillMaxSize()) {
-        LazyColumn(Modifier.weight(1f).fillMaxWidth(), contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            item {
-                Text(if (Lang.en) "Logos, ads and identities designed in code, reviewed by a critic before delivery." else "شعارات وإعلانات وهويات بصرية مصمَّمة بالكود، ويراجعها ناقد قبل التسليم.", color = Muted, fontSize = 13.sp, lineHeight = 19.sp)
-            }
-            job?.let { j -> item(key = "job") { BrandJobCard(j, onEdit = { parentId = j.optString("id"); kind = BRAND_KINDS.firstOrNull { it.second == j.optString("kind") } ?: kind }) } }
-            if (job == null && projects.isEmpty()) item {
-                Column(Modifier.fillMaxWidth().tile(16.dp).padding(16.dp)) {
-                    Text(if (Lang.en) "Start with a description" else "ابدأ بوصف التصميم", color = Ink, fontWeight = FontWeight.SemiBold)
-                    Text(if (Lang.en) "Write the name, the business and the feel you want. Attach your logo or photos with +." else "اكتب الاسم والنشاط والإحساس اللي بدك ياه، وأرفق شعارك أو صورك من زر +.", color = Muted, fontSize = 13.sp, modifier = Modifier.padding(top = 4.dp))
-                    Row(Modifier.padding(top = 10.dp).horizontalScroll(rememberScrollState())) {
-                        (if (Lang.en) listOf("Arabic logo for a café called Summaq", "Instagram ad for a restaurant opening", "Full identity for a perfume shop")
-                         else listOf("شعار عربي لمقهى اسمه «سُمّاق»", "إعلان إنستغرام لافتتاح مطعم", "هوية كاملة لمتجر عطور")).forEach { s ->
-                            Text(s, Modifier.padding(end = 8.dp).clip(RoundedCornerShape(12.dp)).field(12.dp).clickable { input = s }.padding(horizontal = 12.dp, vertical = 8.dp), color = Ink, fontSize = 13.sp)
-                        }
+    val cur = job
+    Box(Modifier.fillMaxSize().background(W.canvas)) {
+        Column(Modifier.fillMaxSize()) {
+            LazyColumn(Modifier.weight(1f).fillMaxWidth(), contentPadding = PaddingValues(horizontal = 14.dp, vertical = 10.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                if (cur == null) {
+                    item(key = "hero") { BrandHero() }
+                    item(key = "kinds") { BrandKindTabs(kind) { kind = it } }
+                    if (attachments.isEmpty()) item(key = "chips") { BrandSuggestions(kind.second) { input = it } }
+                    if (projects.isNotEmpty()) {
+                        item(key = "ph") { WSection(b("مشاريعي", "My projects")) }
+                        items(projects, key = { "p" + it.optString("id") }) { p -> BrandProjectRow(p) { open(p.optString("id")) } }
+                    }
+                } else {
+                    item(key = "jobhead") {
+                        BrandJobHeader(cur, versions.size.coerceAtLeast(cur.optInt("version", 1)), onBack = { job = null; versions = emptyList(); region = null; selecting = false },
+                            onVersions = { showVersions = true })
+                    }
+                    item(key = "job") {
+                        BrandResult(cur, region, selecting, onRegion = { region = it },
+                            onSelect = { selecting = !selecting; if (!selecting) region = null },
+                            onUndo = versions.takeIf { it.size > 1 }?.let { vs -> {
+                                val i = vs.indexOfFirst { it.optString("id") == cur.optString("id") }
+                                if (i > 0) open(vs[i - 1].optString("id"))
+                            } },
+                            onCompare = versions.takeIf { it.size > 1 }?.let { vs -> {
+                                val i = vs.indexOfFirst { it.optString("id") == cur.optString("id") }.let { if (it <= 0) vs.size - 1 else it }
+                                compare = vs[(i - 1).coerceAtLeast(0)] to vs[i]
+                            } })
                     }
                 }
             }
-            if (projects.isNotEmpty()) {
-                item { Text(if (Lang.en) "My brand projects" else "مشاريعي", color = Muted, fontSize = 12.sp, fontWeight = FontWeight.Medium, modifier = Modifier.padding(top = 8.dp)) }
-                items(projects.filter { it.optString("id") != job?.optString("id") }, key = { it.optString("id") }) { p ->
-                    Row(Modifier.fillMaxWidth().tile(14.dp).clickable {
-                        scope.launch { runCatching { Backend.v1Get("/brand/jobs/${p.optString("id")}") }.onSuccess { job = it } }
-                    }.padding(10.dp), verticalAlignment = Alignment.CenterVertically) {
-                        val cover = p.optString("cover").takeIf { it.isNotBlank() && it != "null" }
-                        Box(Modifier.size(48.dp).clip(RoundedCornerShape(10.dp)).background(Field), contentAlignment = Alignment.Center) {
-                            if (cover != null) coil.compose.AsyncImage(cover, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
-                            else Icon(Icons.Outlined.Palette, null, tint = Muted, modifier = Modifier.size(20.dp))
-                        }
-                        Text(p.optString("brief"), Modifier.weight(1f).padding(start = 12.dp), color = Ink, fontSize = 14.sp, maxLines = 2)
-                    }
-                }
-            }
+            err?.let { Text(it, Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 2.dp), color = W.rose, fontSize = 12.sp, lineHeight = 17.sp) }
+            if (attachments.isNotEmpty()) UploadTray(attachments) { i -> attachments = attachments.filterIndexed { k, _ -> k != i } }
+            if (editing) EditBar(cur!!.optInt("version", 1), region) { region = null }
+            quote?.let { q -> EstimateCard(q, startOpen = attachments.isNotEmpty() || editing) }
+            if (!editing) ImageModelRow(imageModel) { imageModel = it }
+            val studio = STUDIOS.firstOrNull { it.id == "brand" }
+            Composer(input, { input = it }, busy, studio, kind.first, { m -> BRAND_KINDS.firstOrNull { it.first == m }?.let { kind = it } },
+                tier, { tier = it }, onAttach = { if (attachments.size < 6) picker.launch(BRAND_FILE_TYPES) }, tiers = BRAND_TEXT_TIERS) { send() }
         }
-        err?.let { Text(it, color = MaterialTheme.colorScheme.error, fontSize = 13.sp, modifier = Modifier.padding(horizontal = 16.dp)) }
-        // Price before starting.
-        quote?.let { q ->
-            val e = q.optDouble("estimate_points"); val m = q.optDouble("max_points")
-            if (!e.isNaN() && !m.isNaN()) Text(
-                if (Lang.en) "Expected about ${pts(e)} points, at most ${pts(m)}. Only what is used is charged." else "التكلفة المتوقعة نحو ${pts(e)} نقطة، والحد الأقصى ${pts(m)} نقطة. يُخصم فقط ما يُستهلك فعلاً.",
-                Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 4.dp), color = Muted, fontSize = 12.sp)
-        }
-        if (parentId != null) Row(Modifier.padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
-            Text(if (Lang.en) "Editing the last design" else "تعديل على التصميم الأخير", color = Ink, fontSize = 12.sp, fontWeight = FontWeight.Medium)
-            Icon(Icons.Outlined.Close, if (Lang.en) "Cancel" else "إلغاء", Modifier.padding(start = 6.dp).size(16.dp).clickable { parentId = null }, tint = Muted)
-        }
-        // Image model (scenes and photos only; logos and text are drawn in code).
-        Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 14.dp, vertical = 2.dp), verticalAlignment = Alignment.CenterVertically) {
-            Text(if (Lang.en) "Image model" else "نموذج الصور", color = Muted, fontSize = 12.sp, modifier = Modifier.padding(end = 8.dp))
-            BRAND_IMAGE_MODELS.forEach { m ->
-                val on = m == imageModel
-                Text(m.first, Modifier.padding(end = 6.dp).clip(RoundedCornerShape(10.dp)).border(1.dp, if (on) Ink else Field, RoundedCornerShape(10.dp)).background(if (on) Ink else androidx.compose.ui.graphics.Color.Transparent).clickable { imageModel = m }.padding(horizontal = 10.dp, vertical = 5.dp),
-                    color = if (on) Paper else Ink, fontSize = 12.sp, fontWeight = FontWeight.Medium)
-            }
-        }
-        if (attachments.isNotEmpty()) Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 14.dp, vertical = 4.dp)) {
-            attachments.forEachIndexed { i, a ->
-                Box(Modifier.padding(end = 8.dp).size(52.dp).clip(RoundedCornerShape(10.dp)).background(Field)) {
-                    coil.compose.AsyncImage(a.bytes, a.name, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
-                    Icon(Icons.Outlined.Close, if (Lang.en) "Remove" else "إزالة", Modifier.align(Alignment.TopEnd).padding(2.dp).size(16.dp).clip(RoundedCornerShape(8.dp)).background(Paper).clickable { attachments = attachments.filterIndexed { k, _ -> k != i } }, tint = Ink)
-                }
-            }
-        }
-        val studio = STUDIOS.firstOrNull { it.id == "brand" }
-        Composer(input, { input = it }, busy, studio, kind.first, { m -> BRAND_KINDS.firstOrNull { it.first == m }?.let { kind = it } },
-            tier, { tier = it }, onAttach = { picker.launch("image/*") }, tiers = BRAND_TEXT_TIERS) { send() }
+        if (showVersions) VersionsSheet(versions, cur?.optString("id"), onClose = { showVersions = false },
+            onOpen = { v -> showVersions = false; open(v.optString("id")) },
+            onCompare = { v -> showVersions = false; versions.firstOrNull { it.optString("id") == cur?.optString("id") }?.let { c -> compare = v to c } })
+        compare?.let { (a, c) -> CompareView(a, c) { compare = null } }
     }
 }
 
-@Composable private fun BrandJobCard(j: JSONObject, onEdit: () -> Unit) {
-    val ctx = LocalContext.current
-    val status = j.optString("status")
-    Column(Modifier.fillMaxWidth().tile(18.dp).padding(14.dp)) {
-        Text(j.optString("brief"), color = Ink, fontWeight = FontWeight.Medium, maxLines = 3)
-        when (status) {
-            "running" -> {
-                val ev = j.optJSONArray("events")
-                val last = if (ev != null && ev.length() > 0) ev.getJSONObject(ev.length() - 1).optString("text") else (if (Lang.en) "Starting…" else "بلّش…")
-                Row(Modifier.padding(top = 10.dp), verticalAlignment = Alignment.CenterVertically) {
-                    NajeThinking(22.dp); Text(last, Modifier.padding(start = 10.dp), color = Muted, fontSize = 13.sp)
-                }
+@Composable private fun BrandHero() = Column(Modifier.fillMaxWidth().padding(top = 18.dp, bottom = 4.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+    Box(Modifier.size(44.dp).clip(RoundedCornerShape(12.dp)).background(W.terracotta.copy(alpha = .1f)).border(1.dp, W.terracotta.copy(alpha = .2f), RoundedCornerShape(12.dp)), contentAlignment = Alignment.Center) {
+        Icon(LuPalette, null, Modifier.size(22.dp), tint = W.terracotta) }
+    Text(b("ناجي براند", "Naje Brand"), Modifier.padding(top = 12.dp), color = W.ink, fontSize = 22.sp, lineHeight = 30.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+    Text(b("شعارات وإعلانات وهويات مصمَّمة بالكود، وتقدر تعدّل عليها بعدين بجملة.", "Logos, ads and identities designed in code — edit them later with one sentence."),
+        Modifier.padding(top = 4.dp, start = 20.dp, end = 20.dp), color = W.icon, fontSize = 12.sp, lineHeight = 18.sp, fontWeight = FontWeight.Medium, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+}
+
+@Composable private fun BrandKindTabs(kind: Pair<String, String>, onKind: (Pair<String, String>) -> Unit) =
+    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterHorizontally)) {
+        BRAND_KINDS.forEach { k ->
+            val on = k.second == kind.second
+            Box(Modifier.height(32.dp).clip(RoundedCornerShape(12.dp)).background(if (on) W.ink else W.card).border(1.dp, if (on) Color(0xFF09090B) else W.line.copy(alpha = .9f), RoundedCornerShape(12.dp))
+                .clickable { onKind(k) }.padding(horizontal = 14.dp), contentAlignment = Alignment.Center) {
+                Text(k.first, color = if (on) Color.White else W.zinc700, fontSize = 11.sp, fontWeight = if (on) FontWeight.Bold else FontWeight.SemiBold)
             }
-            "failed" -> Text(j.optString("error").ifBlank { if (Lang.en) "The design did not finish." else "ما اكتمل التصميم." }, Modifier.padding(top = 8.dp), color = MaterialTheme.colorScheme.error, fontSize = 13.sp)
-            else -> {
-                val files = j.optJSONArray("files") ?: JSONArray()
-                val pngs = (0 until files.length()).map { files.getJSONObject(it) }.filter { it.optString("mime_type") == "image/png" }
-                pngs.forEach { f ->
-                    coil.compose.AsyncImage(f.optString("url"), f.optString("name"), Modifier.padding(top = 10.dp).fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(Field).clickable {
-                        runCatching { ctx.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(f.optString("url")))) }
-                    }, contentScale = ContentScale.FillWidth)
-                }
-                j.optString("note").takeIf { it.isNotBlank() }?.let { Text(it, Modifier.padding(top = 10.dp), color = Ink, fontSize = 14.sp, lineHeight = 21.sp) }
-                val p = j.optDouble("points")
-                if (!p.isNaN()) Text(if (Lang.en) "Charged ${pts(p)} points" else "انخصم ${pts(p)} نقطة", Modifier.padding(top = 6.dp), color = Muted, fontSize = 12.sp)
-                Row(Modifier.padding(top = 10.dp).horizontalScroll(rememberScrollState())) {
-                    (0 until files.length()).map { files.getJSONObject(it) }.filter { it.optString("mime_type") != "image/png" }.forEach { f ->
-                        val label = when { f.optString("name").endsWith(".svg") -> if (Lang.en) "SVG file" else "ملف SVG"; else -> if (Lang.en) "Source file" else "ملف المصدر" }
-                        OutlinedButton({ runCatching { ctx.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(f.optString("url")))) } }, Modifier.padding(end = 8.dp)) { Text(label) }
-                    }
-                    OutlinedButton({
-                        val urls = pngs.joinToString("\n") { it.optString("url") }
-                        runCatching { ctx.startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, urls), null)) }
-                    }, Modifier.padding(end = 8.dp)) { Icon(Icons.Outlined.Share, null, Modifier.size(16.dp)); Spacer(Modifier.width(6.dp)); Text(if (Lang.en) "Share" else "مشاركة") }
-                    Button(onEdit, colors = ButtonDefaults.buttonColors(Ink, Paper)) { Text(if (Lang.en) "Edit it" else "عدّل عليه") }
-                }
+        }
+    }
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable private fun BrandSuggestions(kind: String, onPick: (String) -> Unit) {
+    val list = when (kind) {
+        "ad" -> listOf(LuTrendingUp to b("إعلان افتتاح مطعم", "Restaurant opening ad"), LuImage to b("ستوري خصم ٣٠٪", "30% off story"), LuSparkles to b("إعلان منتج جديد", "New product ad"))
+        "kit" -> listOf(LuPalette to b("هوية متجر عطور", "Perfume shop identity"), LuLayoutGrid to b("هوية مقهى مع منيو", "Café identity with menu"), LuFileText to b("هوية مكتب محاماة", "Law office identity"))
+        else -> listOf(LuPalette to b("شعار عربي لمقهى «سُمّاق»", "Arabic logo for «Summaq» café"), LuSparkles to b("شعار حرفي لمخبز", "Lettermark for a bakery"), LuWandSparkles to b("بسّط شعاري القديم", "Simplify my old logo"))
+    }
+    FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        list.forEach { (ic, t) ->
+            Row(Modifier.height(38.dp).clip(RoundedCornerShape(12.dp)).background(W.elevated).border(1.dp, W.line.copy(alpha = .9f), RoundedCornerShape(12.dp)).clickable { onPick(t) }.padding(horizontal = 12.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+                Box(Modifier.size(24.dp).clip(RoundedCornerShape(8.dp)).background(W.canvas).border(1.dp, W.line.copy(alpha = .8f), RoundedCornerShape(8.dp)), contentAlignment = Alignment.Center) { Icon(ic, null, Modifier.size(14.dp), tint = Color(0xFF27272A)) }
+                Text(t, Modifier.padding(start = 8.dp), color = W.zinc700, fontSize = 12.sp, lineHeight = 18.sp, fontWeight = FontWeight.Medium)
             }
         }
     }
 }
+
+@Composable private fun BrandProjectRow(p: JSONObject, onOpen: () -> Unit) =
+    Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).border(1.dp, W.line.copy(alpha = .9f), RoundedCornerShape(14.dp)).clickable(onClick = onOpen).padding(10.dp), verticalAlignment = Alignment.CenterVertically) {
+        DesignImage(p.optString("cover").takeIf { it.isNotBlank() && it != "null" }, Modifier.size(52.dp).clip(RoundedCornerShape(10.dp)))
+        Column(Modifier.weight(1f).padding(horizontal = 12.dp)) {
+            Text(p.optString("brief"), color = W.ink, fontSize = 13.sp, lineHeight = 19.sp, fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            val v = p.optInt("versions", 1); val pt = p.optDouble("points")
+            val kindLabel = BRAND_KINDS.firstOrNull { it.second == p.optString("kind") }?.first ?: ""
+            Text(listOfNotNull(kindLabel, if (v > 1) b("${pts(v.toDouble())} نسخ", "$v versions") else b("نسخة واحدة", "1 version"), if (!pt.isNaN() && pt > 0) b("${pts(pt)} نقطة", "${pts(pt)} pts") else null).joinToString(" · "),
+                Modifier.padding(top = 2.dp), color = W.icon, fontSize = 11.sp)
+        }
+        Icon(LuChevronLeft, null, Modifier.size(16.dp), tint = W.muted)
+    }
+
+@Composable private fun BrandJobHeader(j: JSONObject, total: Int, onBack: () -> Unit, onVersions: () -> Unit) =
+    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+        WIconBtn(LuChevronRight, b("مشاريعي", "My projects"), size = 32.dp, glyph = 18.dp, tint = W.zinc700, onClick = onBack)
+        Column(Modifier.weight(1f).padding(horizontal = 6.dp)) {
+            Text(j.optString("brief"), color = W.ink, fontSize = 14.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(b("النسخة ${pts(j.optInt("version", 1).toDouble())} من ${pts(total.toDouble())}", "Version ${j.optInt("version", 1)} of $total"), color = W.icon, fontSize = 11.sp)
+        }
+        Row(Modifier.height(30.dp).clip(RoundedCornerShape(10.dp)).border(1.dp, W.line.copy(alpha = .9f), RoundedCornerShape(10.dp)).clickable(onClick = onVersions).padding(horizontal = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+            Icon(LuHistory, null, Modifier.size(14.dp), tint = W.zinc700); Text(b("النسخ", "Versions"), Modifier.padding(start = 6.dp), color = W.zinc700, fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
+        }
+    }
+
+@Composable private fun BrandResult(j: JSONObject, region: BrandRegion?, selecting: Boolean, onRegion: (BrandRegion?) -> Unit, onSelect: () -> Unit, onUndo: (() -> Unit)?, onCompare: (() -> Unit)?) {
+    val ctx = LocalContext.current
+    Column(Modifier.fillMaxWidth()) {
+        j.optString("instruction").takeIf { it.isNotBlank() && it != "null" }?.let {
+            Text(it, Modifier.align(Alignment.End).padding(bottom = 10.dp).clip(RoundedCornerShape(16.dp)).background(W.canvas).border(1.dp, W.line.copy(alpha = .9f), RoundedCornerShape(16.dp)).padding(horizontal = 16.dp, vertical = 10.dp), color = W.ink, fontSize = 14.sp, lineHeight = 22.sp)
+        }
+        when (j.optString("status")) {
+            "running" -> {
+                val ev = j.optJSONArray("events")
+                val last = if (ev != null && ev.length() > 0) ev.getJSONObject(ev.length() - 1).optString("text") else b("بلّش…", "Starting…")
+                Row(Modifier.padding(vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) { NajeThinking(22.dp); Text(last, Modifier.padding(start = 10.dp), color = W.icon, fontSize = 13.sp) }
+            }
+            "failed" -> Text(j.optString("error").takeIf { it.isNotBlank() && it != "null" } ?: b("ما اكتمل التصميم. ما انخصم إلا اللي انستهلك.", "The design did not finish. Only what was used is charged."), color = W.rose, fontSize = 13.sp)
+            else -> {
+                val files = j.optJSONArray("files").objs()
+                val pngs = files.filter { it.optString("mime_type") == "image/png" }
+                pngs.forEachIndexed { i, f ->
+                    RegionCanvas(f.optString("url"), if (i == 0) region else null, selecting && i == 0, onRegion, Modifier.padding(bottom = 8.dp))
+                }
+                Row(Modifier.fillMaxWidth().padding(top = 2.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    ToolChip(LuScan, if (selecting) b("إلغاء التحديد", "Cancel selection") else b("حدّد منطقة", "Select area"), on = selecting, onClick = onSelect)
+                    onUndo?.let { ToolChip(LuUndo2, b("تراجع", "Undo"), onClick = it) }
+                    onCompare?.let { ToolChip(LuColumns2, b("قارن", "Compare"), onClick = it) }
+                    Spacer(Modifier.weight(1f))
+                    WIconBtn(LuShare2, b("مشاركة", "Share"), size = 30.dp, glyph = 16.dp) {
+                        runCatching { ctx.startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, pngs.joinToString("\n") { it.optString("url") }), null)) } }
+                    files.firstOrNull { it.optString("name").endsWith(".svg") }?.let { f -> WIconBtn(LuDownload, b("ملف SVG", "SVG file"), size = 30.dp, glyph = 16.dp) {
+                        runCatching { ctx.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(f.optString("url")))) } } }
+                }
+                if (selecting) Text(b("اسحب إصبعك على الجزء اللي بدك تعدّله، أو اضغط عليه.", "Drag over the part you want to change, or tap it."), Modifier.padding(top = 6.dp), color = W.icon, fontSize = 11.sp)
+                j.optString("note").takeIf { it.isNotBlank() && it != "null" }?.let { Text(it, Modifier.padding(top = 10.dp), color = W.reply, fontSize = 15.sp, lineHeight = 26.sp) }
+                val p = j.optDouble("points")
+                if (!p.isNaN()) Text(b("انخصم ${pts(p)} نقطة", "Charged ${pts(p)} points"), Modifier.padding(top = 4.dp), color = W.icon, fontSize = 11.sp)
+            }
+        }
+    }
+}
+
+@Composable private fun ToolChip(icon: androidx.compose.ui.graphics.vector.ImageVector, label: String, on: Boolean = false, onClick: () -> Unit) =
+    Row(Modifier.height(30.dp).clip(RoundedCornerShape(10.dp)).background(if (on) W.ink else W.elevated).border(1.dp, if (on) W.ink else W.line.copy(alpha = .9f), RoundedCornerShape(10.dp)).clickable(onClick = onClick).padding(horizontal = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+        Icon(icon, null, Modifier.size(14.dp), tint = if (on) Color.White else W.zinc700)
+        Text(label, Modifier.padding(start = 6.dp), color = if (on) Color.White else W.zinc700, fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
+    }
+
+/** The design, with an optional region rectangle the user draws (drag) or drops (tap). */
+@Composable private fun RegionCanvas(url: String, region: BrandRegion?, selecting: Boolean, onRegion: (BrandRegion?) -> Unit, modifier: Modifier = Modifier) {
+    var box by remember { mutableStateOf(IntSize.Zero) }
+    var start by remember { mutableStateOf<Offset?>(null) }
+    val cur by rememberUpdatedState(onRegion)
+    Box(modifier.fillMaxWidth().aspectRatio(1f).clip(RoundedCornerShape(14.dp)).border(1.dp, W.line.copy(alpha = .9f), RoundedCornerShape(14.dp)).onSizeChanged { box = it }) {
+        DesignImage(url, Modifier.fillMaxSize())
+        val gest = if (!selecting) Modifier else Modifier
+            .pointerInput("tap") { detectTapGestures { p -> val w = box.width.toFloat(); val h = box.height.toFloat(); if (w > 0 && h > 0) cur(BrandRegion((p.x / w - .12f).coerceIn(0f, .76f), (p.y / h - .12f).coerceIn(0f, .76f), .24f, .24f)) } }
+            .pointerInput("drag") { detectDragGestures(onDragStart = { start = it }, onDragEnd = { start = null }) { ch, _ ->
+                val s0 = start ?: return@detectDragGestures; val p = ch.position; val w = box.width.toFloat(); val h = box.height.toFloat()
+                if (w <= 0 || h <= 0) return@detectDragGestures
+                val x0 = (minOf(s0.x, p.x) / w).coerceIn(0f, 1f); val y0 = (minOf(s0.y, p.y) / h).coerceIn(0f, 1f)
+                val x1 = (maxOf(s0.x, p.x) / w).coerceIn(0f, 1f); val y1 = (maxOf(s0.y, p.y) / h).coerceIn(0f, 1f)
+                if (x1 - x0 > .02f && y1 - y0 > .02f) cur(BrandRegion(x0, y0, x1 - x0, y1 - y0))
+            } }
+        Canvas(Modifier.fillMaxSize().then(gest)) {
+            if (selecting && region == null) drawRect(Color.Black.copy(alpha = .04f))
+            region?.let { r ->
+                val tl = Offset(r.x * size.width, r.y * size.height); val sz = Size(r.w * size.width, r.h * size.height)
+                val dim = Color.Black.copy(alpha = .28f) // dim outside the region
+                drawRect(dim, Offset.Zero, Size(size.width, tl.y)); drawRect(dim, Offset(0f, tl.y + sz.height), Size(size.width, size.height - tl.y - sz.height))
+                drawRect(dim, Offset(0f, tl.y), Size(tl.x, sz.height)); drawRect(dim, Offset(tl.x + sz.width, tl.y), Size(size.width - tl.x - sz.width, sz.height))
+                drawRect(W.terracotta.copy(alpha = .10f), tl, sz)
+                drawRect(Color.White, tl, sz, style = Stroke(3.dp.toPx()))
+                drawRect(W.terracotta, tl, sz, style = Stroke(2.dp.toPx(), pathEffect = PathEffect.dashPathEffect(floatArrayOf(10.dp.toPx(), 6.dp.toPx()))))
+                listOf(tl, tl + Offset(sz.width, 0f), tl + Offset(0f, sz.height), tl + Offset(sz.width, sz.height)).forEach { c -> drawCircle(Color.White, 5.dp.toPx(), c); drawCircle(W.terracotta, 3.5.dp.toPx(), c) }
+            }
+        }
+    }
+}
+
+/** A design image from the server, or a drawn stand-in for previews. */
+@Composable fun DesignImage(url: String?, modifier: Modifier = Modifier) {
+    if (url != null && url.startsWith("preview:")) { PreviewArt(url.removePrefix("preview:"), modifier); return }
+    Box(modifier.background(W.card), contentAlignment = Alignment.Center) {
+        if (url != null) coil.compose.AsyncImage(url, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
+        else Icon(LuPalette, null, Modifier.size(20.dp), tint = W.muted)
+    }
+}
+
+@Composable private fun PreviewArt(k: String, modifier: Modifier) {
+    val tm = rememberTextMeasurer()
+    Canvas(modifier.background(Color(0xFFF6F1E8))) {
+        val c = Offset(size.width / 2, size.height / 2); val r = size.minDimension * .34f
+        when (k) {
+            "ad" -> { drawRect(Color(0xFF1F2A44)); drawCircle(Color(0xFFF59E0B), r * .7f, Offset(size.width * .7f, size.height * .3f)); drawRect(Color.White, Offset(size.width * .12f, size.height * .62f), Size(size.width * .5f, size.height * .1f)) }
+            "kit" -> { drawRect(Color(0xFF3B2A20)); drawCircle(Color(0xFFD4A574), r * .8f, c, style = Stroke(r * .12f)) }
+            else -> {
+                val v = k.toIntOrNull() ?: 1
+                drawCircle(if (v == 1) Color(0xFFD96548) else Color(0xFF55642F), r, c)
+                val leaf = androidx.compose.ui.graphics.Path().apply {
+                    val lc = if (v >= 3) Offset(c.x, c.y - r * .42f) else Offset(c.x + r * .5f, c.y - r * .5f); val ls = if (v >= 3) r * .30f else r * .16f
+                    moveTo(lc.x, lc.y - ls); quadraticTo(lc.x + ls, lc.y, lc.x, lc.y + ls); quadraticTo(lc.x - ls, lc.y, lc.x, lc.y - ls); close()
+                }
+                drawPath(leaf, if (v >= 3) Color(0xFF1F3B1A) else Color(0xFFF6F1E8))
+                val t = tm.measure("سُمّاق", TextStyle(color = Color(0xFFF6F1E8), fontSize = (r / density / 2.6f).sp, fontWeight = FontWeight.Bold))
+                drawText(t, topLeft = Offset(c.x - t.size.width / 2, c.y - t.size.height / 2 + if (v >= 3) r * .18f else 0f))
+            }
+        }
+    }
+}
+
+@Composable private fun UploadTray(list: List<Attachment>, onRemove: (Int) -> Unit) = Column(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp)) {
+    Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        list.forEachIndexed { i, a ->
+            Column(Modifier.width(72.dp)) {
+                Box(Modifier.size(72.dp, 56.dp).clip(RoundedCornerShape(12.dp)).background(W.elevated).border(1.dp, W.line.copy(alpha = .9f), RoundedCornerShape(12.dp)), contentAlignment = Alignment.Center) {
+                    val stub = a.bytes.isNotEmpty() && a.bytes[0] == 0.toByte() && a.bytes[a.bytes.size / 2] == 0.toByte()
+                    if (stub && a.isImage && a.mime != "image/svg+xml") PreviewArt(if (a.name.endsWith(".png")) "1" else "ad", Modifier.fillMaxSize())
+                    else if (a.isImage && a.mime != "image/svg+xml") coil.compose.AsyncImage(a.bytes, a.name, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
+                    else Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                        Icon(if (a.isImage && a.mime != "image/svg+xml") LuImage else LuFileText, null, Modifier.size(18.dp), tint = W.icon)
+                        Text(a.name.substringAfterLast('.', "").uppercase().take(4), color = W.icon, fontSize = 9.sp, fontWeight = FontWeight.Bold)
+                    }
+                    Box(Modifier.align(Alignment.TopEnd).padding(3.dp).size(18.dp).clip(CircleShape).background(W.canvas).border(1.dp, W.line, CircleShape).clickable { onRemove(i) }, contentAlignment = Alignment.Center) {
+                        Icon(LuX, b("إزالة", "Remove"), Modifier.size(11.dp), tint = W.zinc700) }
+                }
+                Text(a.name, Modifier.padding(top = 3.dp), color = W.zinc700, fontSize = 10.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(sizeLabel(a.bytes.size), color = W.muted, fontSize = 9.sp)
+            }
+        }
+    }
+    Text(b("ناجي بيقرّر لحاله شو يعمل بكل ملف: يستعمله بالتصميم، أو ياخد منه ألوان وإحساس.", "Naje decides what to do with each file: use it in the design, or take colours and feel from it."),
+        Modifier.padding(top = 4.dp), color = W.icon, fontSize = 11.sp, lineHeight = 16.sp)
+}
+
+private fun sizeLabel(n: Int) = if (n >= 1_000_000) String.format(java.util.Locale.US, "%.1f MB", n / 1_000_000.0) else "${(n / 1000).coerceAtLeast(1)} KB"
+
+@Composable private fun EditBar(version: Int, region: BrandRegion?, onClearRegion: () -> Unit) =
+    Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+        Row(Modifier.height(26.dp).clip(RoundedCornerShape(8.dp)).background(W.zinc100).padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+            Icon(LuPencil, null, Modifier.size(12.dp), tint = W.zinc700)
+            Text(b("تعديل على النسخة ${pts(version.toDouble())}", "Editing version $version"), Modifier.padding(start = 5.dp), color = W.zinc700, fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
+        }
+        if (region != null) Row(Modifier.height(26.dp).clip(RoundedCornerShape(8.dp)).background(W.terracotta.copy(alpha = .1f)).border(1.dp, W.terracotta.copy(alpha = .25f), RoundedCornerShape(8.dp)).clickable(onClick = onClearRegion).padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+            Icon(LuScan, null, Modifier.size(12.dp), tint = W.terracotta)
+            Text(b("المنطقة المحددة", "Selected area"), Modifier.padding(horizontal = 5.dp), color = W.terracotta, fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
+            Icon(LuX, b("إزالة", "Remove"), Modifier.size(11.dp), tint = W.terracotta)
+        }
+    }
+
+/** Price before starting: total, then each line (design, images, every upload). */
+@Composable private fun EstimateCard(q: JSONObject, startOpen: Boolean) {
+    val e = q.optDouble("estimate_points"); val m = q.optDouble("max_points")
+    if (e.isNaN() || m.isNaN()) return
+    var open by remember(startOpen) { mutableStateOf(startOpen) }
+    val edit = q.optString("mode") == "edit"
+    val lines = q.optJSONArray("breakdown").objs()
+    Column(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp).clip(RoundedCornerShape(12.dp)).background(W.zinc50).border(1.dp, W.line.copy(alpha = .8f), RoundedCornerShape(12.dp)).clickable { open = !open }.padding(horizontal = 12.dp, vertical = 9.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Icon(LuCoins, null, Modifier.size(14.dp), tint = W.amber)
+            Text(if (edit) b("تكلفة هذا التعديل", "Cost of this edit") else b("التكلفة قبل البدء", "Cost before you start"), Modifier.weight(1f).padding(start = 6.dp), color = W.ink, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+            Text(b("≈ ${pts(e)} نقطة", "≈ ${pts(e)} pts"), color = W.amber700, fontSize = 12.sp, fontWeight = FontWeight.ExtraBold)
+            Icon(LuChevronDown, null, Modifier.padding(start = 4.dp).size(14.dp).graphicsLayerRotate(if (open) 180f else 0f), tint = W.muted)
+        }
+        if (open) {
+            lines.forEach { l ->
+                Row(Modifier.padding(top = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+                    val label = if (Lang.en) l.optString("label_en") else l.optString("label_ar")
+                    val name = l.optString("name").takeIf { it.isNotBlank() && it != "null" }
+                    Text(label, color = W.zinc700, fontSize = 11.sp, fontWeight = FontWeight.Medium)
+                    if (name != null) Text(" · $name", Modifier.weight(1f, fill = false), color = W.muted, fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Spacer(Modifier.weight(1f))
+                    Text(b("≈ ${pts(l.optDouble("estimate_points"))}", "≈ ${pts(l.optDouble("estimate_points"))}"), color = W.zinc700, fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
+                    Text(b("  حتى ${pts(l.optDouble("max_points"))}", "  up to ${pts(l.optDouble("max_points"))}"), color = W.muted, fontSize = 10.sp)
+                }
+            }
+            Box(Modifier.padding(vertical = 7.dp).fillMaxWidth().height(1.dp).background(W.line.copy(alpha = .7f)))
+            Text(b("الحد الأقصى ${pts(m)} نقطة. يُخصم فقط ما يُستهلك فعلاً.", "At most ${pts(m)} points. Only what is used is charged."), color = W.icon, fontSize = 11.sp)
+        }
+    }
+}
+
+private fun Modifier.graphicsLayerRotate(d: Float) = this.then(Modifier.graphicsLayer(rotationZ = d))
+
+@Composable private fun ImageModelRow(sel: Pair<String, String>, onSel: (Pair<String, String>) -> Unit) =
+    Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 14.dp, vertical = 3.dp), verticalAlignment = Alignment.CenterVertically) {
+        Text(b("نموذج الصور", "Image model"), color = W.icon, fontSize = 11.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(end = 8.dp))
+        BRAND_IMAGE_MODELS.forEach { m ->
+            val on = m == sel
+            Text(m.first, Modifier.padding(end = 6.dp).height(24.dp).clip(RoundedCornerShape(12.dp)).background(if (on) W.zinc100 else W.canvas).border(1.dp, if (on) W.zinc300 else W.line.copy(alpha = .9f), RoundedCornerShape(12.dp)).clickable { onSel(m) }.padding(horizontal = 10.dp, vertical = 3.dp),
+                color = if (on) W.ink else W.zinc700, fontSize = 11.sp, fontWeight = if (on) FontWeight.Bold else FontWeight.Medium)
+        }
+    }
+
+/** Version history: every version of the project; open one, compare it, or continue from it (undo). */
+@Composable private fun VersionsSheet(list: List<JSONObject>, currentId: String?, onClose: () -> Unit, onOpen: (JSONObject) -> Unit, onCompare: (JSONObject) -> Unit) =
+    Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = .4f)).clickable(interactionSource = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }, indication = null, onClick = onClose)) {
+        Column(Modifier.align(Alignment.BottomCenter).fillMaxWidth().clip(RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp)).background(W.canvas).clickable(enabled = false) {}.padding(8.dp)) {
+            Box(Modifier.align(Alignment.CenterHorizontally).padding(top = 2.dp, bottom = 8.dp).size(40.dp, 4.dp).clip(CircleShape).background(W.zinc300))
+            Row(Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                Text(b("نسخ المشروع", "Project versions"), Modifier.weight(1f), color = W.ink, fontSize = 14.sp, fontWeight = FontWeight.Bold)
+                WIconBtn(LuX, b("إغلاق", "Close"), size = 28.dp, glyph = 16.dp, tint = W.muted, onClick = onClose)
+            }
+            Box(Modifier.padding(vertical = 4.dp).fillMaxWidth().height(1.dp).background(W.zinc100))
+            list.asReversed().forEach { v ->
+                val isCur = v.optString("id") == currentId
+                Row(Modifier.fillMaxWidth().padding(vertical = 3.dp).clip(RoundedCornerShape(12.dp)).background(if (isCur) W.elevated else Color.Transparent).border(1.dp, if (isCur) W.line else Color.Transparent, RoundedCornerShape(12.dp)).clickable { onOpen(v) }.padding(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                    DesignImage(v.optString("cover").takeIf { it.isNotBlank() && it != "null" }, Modifier.size(48.dp).clip(RoundedCornerShape(10.dp)))
+                    Column(Modifier.weight(1f).padding(horizontal = 10.dp)) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Text(b("النسخة ${pts(v.optInt("version", 1).toDouble())}", "Version ${v.optInt("version", 1)}"), color = W.ink, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                            if (isCur) Text(b("الحالية", "Current"), Modifier.padding(start = 6.dp).clip(RoundedCornerShape(6.dp)).background(W.ink).padding(horizontal = 6.dp, vertical = 1.dp), color = Color.White, fontSize = 9.sp, fontWeight = FontWeight.Bold)
+                            if (v.optJSONObject("region") != null) Icon(LuScan, null, Modifier.padding(start = 6.dp).size(12.dp), tint = W.terracotta)
+                        }
+                        Text(v.optString("instruction").takeIf { it.isNotBlank() && it != "null" } ?: b("التصميم الأول", "First design"), color = W.zinc700, fontSize = 11.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                        val p = v.optDouble("points"); if (!p.isNaN()) Text(b("${pts(p)} نقطة", "${pts(p)} pts"), color = W.muted, fontSize = 10.sp)
+                    }
+                    if (!isCur) Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        Text(b("كمّل من هون", "Continue here"), Modifier.clip(RoundedCornerShape(8.dp)).background(W.ink).clickable { onOpen(v) }.padding(horizontal = 9.dp, vertical = 4.dp), color = Color.White, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                        Text(b("قارن", "Compare"), Modifier.clip(RoundedCornerShape(8.dp)).border(1.dp, W.line, RoundedCornerShape(8.dp)).clickable { onCompare(v) }.padding(horizontal = 9.dp, vertical = 4.dp), color = W.zinc700, fontSize = 10.sp, fontWeight = FontWeight.SemiBold)
+                    }
+                }
+            }
+            Text(b("التراجع ما بيمسح شي: اختار نسخة قديمة وكمّل تعديل منها، وبتنحفظ كنسخة جديدة.", "Undo never deletes: pick an earlier version and keep editing from it; it saves as a new version."),
+                Modifier.padding(horizontal = 10.dp, vertical = 10.dp), color = W.icon, fontSize = 11.sp, lineHeight = 16.sp)
+        }
+    }
+
+/** Before / after with a draggable split. */
+@Composable private fun CompareView(before: JSONObject, after: JSONObject, onClose: () -> Unit) =
+    Box(Modifier.fillMaxSize().background(W.canvas)) {
+        var split by remember { mutableFloatStateOf(.5f) }
+        var w by remember { mutableIntStateOf(1) }
+        Column(Modifier.fillMaxSize().padding(14.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(b("قارن النسخ", "Compare versions"), Modifier.weight(1f), color = W.ink, fontSize = 14.sp, fontWeight = FontWeight.Bold)
+                WIconBtn(LuX, b("إغلاق", "Close"), size = 30.dp, glyph = 16.dp, tint = W.muted, onClick = onClose)
+            }
+            Box(Modifier.padding(top = 12.dp).fillMaxWidth().aspectRatio(1f).clip(RoundedCornerShape(14.dp)).border(1.dp, W.line.copy(alpha = .9f), RoundedCornerShape(14.dp)).onSizeChanged { w = it.width.coerceAtLeast(1) }
+                .pointerInput(Unit) { detectDragGestures { ch, _ -> split = (ch.position.x / w).coerceIn(0f, 1f) } }) {
+                DesignImage(after.optString("cover"), Modifier.fillMaxSize())
+                DesignImage(before.optString("cover"), Modifier.fillMaxSize().drawWithClipLeft { split })
+                val ink = W.ink
+                Canvas(Modifier.fillMaxSize()) {
+                    val x = size.width * split
+                    drawLine(Color.White, Offset(x, 0f), Offset(x, size.height), 3.dp.toPx())
+                    drawCircle(Color.White, 14.dp.toPx(), Offset(x, size.height / 2)); drawCircle(ink, 14.dp.toPx(), Offset(x, size.height / 2), style = Stroke(1.dp.toPx()))
+                }
+                Text(b("قبل (النسخة ${pts(before.optInt("version", 1).toDouble())})", "Before · v${before.optInt("version", 1)}"), Modifier.align(androidx.compose.ui.AbsoluteAlignment.TopLeft).padding(8.dp).clip(RoundedCornerShape(8.dp)).background(Color.Black.copy(alpha = .55f)).padding(horizontal = 8.dp, vertical = 3.dp), color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                Text(b("بعد (النسخة ${pts(after.optInt("version", 1).toDouble())})", "After · v${after.optInt("version", 1)}"), Modifier.align(androidx.compose.ui.AbsoluteAlignment.TopRight).padding(8.dp).clip(RoundedCornerShape(8.dp)).background(Color.Black.copy(alpha = .55f)).padding(horizontal = 8.dp, vertical = 3.dp), color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+            }
+            after.optString("instruction").takeIf { it.isNotBlank() && it != "null" }?.let { Text(b("التعديل: $it", "Edit: $it"), Modifier.padding(top = 12.dp), color = W.zinc700, fontSize = 13.sp, lineHeight = 20.sp) }
+            Text(b("اسحب الخط لتشوف الفرق.", "Drag the line to see the difference."), Modifier.padding(top = 6.dp), color = W.muted, fontSize = 11.sp)
+        }
+    }
+
+/** Clip to the left `f()` fraction (layout direction independent: "before" is always on the physical left). */
+private fun Modifier.drawWithClipLeft(f: () -> Float) = this.then(Modifier.drawWithContent {
+    clipRect(right = size.width * f()) { this@drawWithContent.drawContent() }
+})

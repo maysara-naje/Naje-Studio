@@ -42,6 +42,8 @@ object Prefs {
     @JvmField var reduceMotionOn = false
     @JvmField var hapticsOn = true
     fun hydrate(c: Context) { reduceMotionOn = reduceMotion(c); hapticsOn = haptics(c) }
+    fun livePersona(c: Context) = p(c).getString("live_persona", "assistant") ?: "assistant"
+    fun setLivePersona(c: Context, v: String) = p(c).edit().putString("live_persona", v).apply()
     fun lastChatType(c: Context) = p(c).getString("last_chat_type", "text") ?: "text"
     fun setLastChatType(c: Context, t: String) = p(c).edit().putString("last_chat_type", t).apply()
     fun feedbackReasons(c: Context): Set<String> = p(c).getStringSet("fb_reasons", emptySet()) ?: emptySet()

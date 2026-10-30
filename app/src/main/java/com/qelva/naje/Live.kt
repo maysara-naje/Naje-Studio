@@ -14,6 +14,9 @@ import androidx.compose.animation.core.*
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.material.icons.automirrored.outlined.Send
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -79,7 +82,13 @@ object LiveCall { var open by mutableStateOf(false) }
 data class Caption(val role: String, val text: String)
 
 /** Voices from MASTER_PLAN §J. The id is what the server maps to a voice; the name is what people see. */
-val LiveVoices = listOf("sanad" to "سَند", "layan" to "ليان", "noor" to "نور", "jood" to "جود")
+val LiveVoices = listOf("sanad" to "سَند", "layan" to "ليان", "noor" to "نور", "joud" to "جود")
+
+/** Call personas (same ids as the web live overlay; the server adds the matching instructions). */
+val LivePersonas get() = listOf(
+    "assistant" to L("مساعد", "Assistant"), "storyteller" to L("راوي", "Storyteller"), "kids_story" to L("وقت القصة · أطفال", "Story time · kids"),
+    "kids_trivia" to L("تريفيا · أطفال", "Trivia · kids"), "meditation" to L("تأمل", "Meditation"), "therapist" to L("مستمع داعم", "Supportive listener"),
+    "doctor" to L("شرح صحي", "Health explainer"), "conspiracy" to L("نظريات للتسلية", "Fun theories"))
 
 /**
  * One call. Protocol (ANDROID_CONTRACTS.md §Live):
@@ -98,11 +107,11 @@ class LiveSession(private val ctx: Context, private val scope: CoroutineScope) {
     private val am = ctx.getSystemService(Context.AUDIO_SERVICE) as AudioManager
     private var focus: AudioFocusRequest? = null
 
-    fun start(voice: String) {
+    fun start(voice: String, persona: String = "assistant") {
         jobs += scope.launch(Dispatchers.IO) {
             runCatching {
                 ws = Backend.socket("/api/live", object : WebSocketListener() {
-                    override fun onOpen(w: WebSocket, r: Response) { w.send(JSONObject().put("type", "start").put("voice", voice).put("lang", if (Lang.en) "en" else "ar").toString()) }
+                    override fun onOpen(w: WebSocket, r: Response) { w.send(JSONObject().put("type", "start").put("voice", voice).put("persona", persona).put("lang", if (Lang.en) "en" else "ar").toString()) }
                     override fun onMessage(w: WebSocket, b: ByteString) { val a = b.toByteArray(); outLevel = rms(a); if (status != "ended") status = "speaking"; play.trySend(a) }
                     override fun onMessage(w: WebSocket, t: String) { val j = runCatching { JSONObject(t) }.getOrNull() ?: return; onEvent(j) }
                     override fun onFailure(w: WebSocket, e: Throwable, r: Response?) { if (status != "ended") { error = if (r?.code == 404) L("المكالمات المباشرة مش متاحة لسا.", "Live calls aren't available yet.") else L("انقطع الاتصال بالمكالمة.", "The call dropped."); stop() } }
@@ -152,6 +161,9 @@ class LiveSession(private val ctx: Context, private val scope: CoroutineScope) {
         jobs += scope.launch { while (isActive && status != "ended") { delay(1000); seconds++; if (!metered) points = seconds / 60.0 * 3.0 /* ≈3 pts/min (PRICING.md); server meter wins */ } }
     }
 
+    /** Type instead of talking (web parity): the server forwards it as a user turn. */
+    fun sendText(t: String) { val x = t.trim(); if (x.isEmpty() || ws == null) return
+        ws?.send(JSONObject().put("type", "text").put("text", x.take(2000)).toString()); captions.add(Caption("user", x)) }
     fun toggleMute() { muted = !muted; ws?.send(JSONObject().put("type", "mute").put("on", muted).toString()) }
 
     fun stop() { if (status == "ended") return; status = "ended"
@@ -204,6 +216,7 @@ class LiveSession(private val ctx: Context, private val scope: CoroutineScope) {
 @Composable fun LiveCallScreen(preview: Boolean = false, close: () -> Unit) {
     val ctx = LocalContext.current; val scope = rememberCoroutineScope()
     var voice by remember { mutableStateOf(LiveVoices[0].first) }
+    var persona by remember { mutableStateOf(if (preview) "kids_story" else Prefs.livePersona(ctx)) }
     var asked by remember { mutableStateOf(preview) }
     var granted by remember { mutableStateOf(preview || ContextCompat.checkSelfPermission(ctx, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) }
     val perm = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted = it; asked = true }
@@ -217,7 +230,7 @@ class LiveSession(private val ctx: Context, private val scope: CoroutineScope) {
         }.getOrDefault(true)
     }
     var showCaptions by remember { mutableStateOf(preview || sysCaptions) }
-    var started by remember { mutableStateOf(preview) }
+    var started by remember { mutableStateOf(preview && PreviewFlags.sub != "pick") }
     DisposableEffect(Unit) { onDispose { s.stop() } }
     val finish = { s.stop(); close() }
     Dialog(finish, DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)) {
@@ -232,11 +245,20 @@ class LiveSession(private val ctx: Context, private val scope: CoroutineScope) {
                 color = if (s.error != null) EndRed else Muted, fontSize = 13.sp, modifier = Modifier.padding(top = 8.dp))
             if (!started) Row(Modifier.padding(top = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) { LiveVoices.forEach { (id, name) ->
                 Text(name, color = Ink, fontSize = 14.sp, modifier = Modifier.option(voice == id, 14.dp).clickable { voice = id }.padding(14.dp, 9.dp)) } }
+            if (!started) Row(Modifier.padding(top = 10.dp).horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) { LivePersonas.forEach { (id, name) ->
+                Text(name, color = if (persona == id) Ink else Muted, fontSize = 12.sp, fontWeight = if (persona == id) FontWeight.SemiBold else FontWeight.Normal,
+                    modifier = Modifier.option(persona == id, 12.dp).clickable { persona = id; Prefs.setLivePersona(ctx, id) }.padding(12.dp, 7.dp)) } }
             val list = rememberLazyListState(); LaunchedEffect(s.captions.size, s.captions.lastOrNull()?.text) { if (showCaptions && s.captions.isNotEmpty()) list.animateScrollToItem(s.captions.lastIndex) }
             if (showCaptions) LazyColumn(Modifier.weight(1f).fillMaxWidth().padding(top = 16.dp), state = list, verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 items(s.captions) { c -> Text(c.text, color = if (c.role == "naje") Ink else Muted, fontSize = if (c.role == "naje") 16.sp else 14.sp, lineHeight = 22.sp,
                     modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp)) } }
             else Spacer(Modifier.weight(1f))
+            if (started && s.status != "ended") { var typed by remember { mutableStateOf("") }
+                Row(Modifier.fillMaxWidth().padding(top = 8.dp).clip(RoundedCornerShape(16.dp)).background(Field).padding(start = 14.dp, end = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+                    androidx.compose.foundation.text.BasicTextField(typed, { typed = it }, Modifier.weight(1f).padding(vertical = 12.dp), singleLine = true,
+                        textStyle = androidx.compose.ui.text.TextStyle(color = Ink, fontSize = 13.sp), cursorBrush = androidx.compose.ui.graphics.SolidColor(Ink)) { inner ->
+                        if (typed.isEmpty()) Text(L("اكتب لناجي بدل ما تحكي…", "Type to NAJE instead…"), color = Muted, fontSize = 13.sp); inner() }
+                    IconButton({ s.sendText(typed); typed = "" }, enabled = typed.isNotBlank()) { Icon(Icons.AutoMirrored.Outlined.Send, L("إرسال", "Send"), tint = if (typed.isNotBlank()) Ink else Muted) } } }
             TextButton({ showCaptions = !showCaptions }, Modifier.align(Alignment.CenterHorizontally)) {
                 Text(if (showCaptions) (if (Lang.en) "Hide captions" else "إخفاء الترجمة") else (if (Lang.en) "Show captions" else "إظهار الترجمة"), fontSize = 12.sp, color = Muted) }
             if (!granted && asked) Text(L("المكالمة تحتاج إذن المايك. فعّله من الإعدادات.", "Calls need microphone access. Turn it on in Settings."), color = Muted, fontSize = 12.sp, modifier = Modifier.padding(bottom = 8.dp))
@@ -244,7 +266,7 @@ class LiveSession(private val ctx: Context, private val scope: CoroutineScope) {
                 if (started) Box(Modifier.size(60.dp).pressScale(.92f).clip(CircleShape).background(if (s.muted) Ink else Field).clickable { s.toggleMute() }
                     .semantics { contentDescription = if (s.muted) L("شغّل المايك", "Unmute") else L("سكّر المايك", "Mute") }, contentAlignment = Alignment.Center) {
                     Icon(if (s.muted) Icons.Outlined.MicOff else Icons.Outlined.Mic, null, tint = if (s.muted) Paper else Ink) }
-                if (!started) Button({ if (!granted) perm.launch(Manifest.permission.RECORD_AUDIO) else { started = true; s.start(voice) } }, Modifier.height(56.dp),
+                if (!started) Button({ if (!granted) perm.launch(Manifest.permission.RECORD_AUDIO) else { started = true; s.start(voice, persona) } }, Modifier.height(56.dp),
                     colors = ButtonDefaults.buttonColors(containerColor = Ink, contentColor = Paper), shape = CircleShape) {
                     Text(if (granted) L("ابدأ المكالمة", "Start call") else L("اسمح بالمايك وابدأ", "Allow mic and start"), fontSize = 15.sp) }
                 Box(Modifier.size(60.dp).pressScale(.92f).clip(CircleShape).background(EndRed).clickable { finish() }
@@ -252,5 +274,5 @@ class LiveSession(private val ctx: Context, private val scope: CoroutineScope) {
             if (!started) Text(L("ناجي يستخدم المايك أثناء المكالمة فقط. ما بنخزّن صوتك.", "NAJE uses the mic only during the call. Your voice isn't stored."), color = Muted, fontSize = 11.sp, modifier = Modifier.padding(bottom = 4.dp))
         }
     }
-    LaunchedEffect(granted, asked) { if (granted && asked && !started && !preview) { started = true; s.start(voice) } }
+    LaunchedEffect(granted, asked) { if (granted && asked && !started && !preview) { started = true; s.start(voice, persona) } }
 }

@@ -49,7 +49,7 @@ class Screens(private val name: String, private val args: StartArgs) {
             l.add(arrayOf("60-creatively-dark", StartArgs("studios", "creative", dark = true))); l.add(arrayOf("60-creatively", StartArgs("studios", "creative"))); l.add(arrayOf("60-creatively-form", StartArgs("studios", "creative", "identity@form"))); l.add(arrayOf("60-creatively-form-dark", StartArgs("studios", "creative", "identity@form", dark = true)))
             l.add(arrayOf("70-motion-frames", StartArgs("motion"))); l.add(arrayOf("70-motion-frames-dark", StartArgs("motion", dark = true)))
             l.add(arrayOf("73-blocks", StartArgs("blocks"))); l.add(arrayOf("73-blocks-dark", StartArgs("blocks", dark = true)))
-            l.add(arrayOf("74-live-call", StartArgs("live"))); l.add(arrayOf("74-live-call-dark", StartArgs("live", dark = true)))
+            l.add(arrayOf("74-live-call", StartArgs("live"))); l.add(arrayOf("77-live-persona", StartArgs("live", draft = "pick"))); l.add(arrayOf("74-live-call-dark", StartArgs("live", dark = true)))
             l.add(arrayOf("75-live-door", StartArgs("live-door"))); l.add(arrayOf("75-live-door-dark", StartArgs("live-door", dark = true)))
             l.add(arrayOf("72-offline", StartArgs("offline"))); l.add(arrayOf("72-offline-dark", StartArgs("offline", dark = true)))
             l.add(arrayOf("71-temp-chat", StartArgs("temp"))); l.add(arrayOf("71-temp-chat-dark", StartArgs("temp", dark = true)))

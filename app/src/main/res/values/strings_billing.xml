@@ -1,6 +1,11 @@
 <resources>
   <string name="bill_login">سجّل دخولك أول.</string>
-  <string name="bill_unavailable">المتجر مش جاهز هلأ، جرّب كمان شوي.</string>
+  <string name="bill_unavailable">ما قدرنا نتصل بـ Google Play هلأ. جرّب كمان شوي.</string>
+  <string name="bill_no_play">Google Play مش متاح على هالجهاز أو الحساب. افتح متجر Play وتأكّد إنك مسجّل دخول وإنه محدَّث.</string>
+  <string name="bill_not_from_play">الشراء بيشتغل بس لما يكون التطبيق منزَّل من Google Play. نزّله من المتجر وجرّب.</string>
+  <string name="bill_not_found">هالباقة لسا مش مفعّلة على Google Play. ما انخصم منك شي، جرّب بعد شوي.</string>
+  <string name="bill_network">في مشكلة بالاتصال. تأكّد من الإنترنت وجرّب مرة ثانية.</string>
+  <string name="bill_code">ما قدرنا نفتح الشراء (رمز %1$d). ما انخصم منك شي، جرّب مرة ثانية.</string>
   <string name="bill_failed">ما زبط الشراء. ما انخصم منك شي.</string>
   <string name="bill_pending">الدفع قيد المعالجة، النقاط بتنزل أول ما يكتمل.</string>
   <string name="bill_done">تمت إضافة %1$d نقطة ✓</string>

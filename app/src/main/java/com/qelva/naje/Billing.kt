@@ -28,25 +28,73 @@ object Billing : PurchasesUpdatedListener {
     @Volatile var hapticView: android.view.View? = null
     private val details = mutableMapOf<String, ProductDetails>()
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
+    private var appCtx: Context? = null
+    @Volatile private var ready = false
+    @Volatile private var lastSetupCode = BillingClient.BillingResponseCode.SERVICE_DISCONNECTED
+    @Volatile private var lastQueryCode = BillingClient.BillingResponseCode.OK
+    /** product ids Play reported as not fetchable (not created / not active / not available to this account) */
+    private val missing = mutableSetOf<String>()
+    private var connecting: CompletableDeferred<Int>? = null
 
     fun init(ctx: Context) {
         if (client != null) return
+        appCtx = ctx.applicationContext
         client = BillingClient.newBuilder(ctx.applicationContext).setListener(this)
             .enablePendingPurchases(PendingPurchasesParams.newBuilder().enableOneTimeProducts().build())
             .enableAutoServiceReconnection().build()
-        client!!.startConnection(object : BillingClientStateListener {
-            override fun onBillingSetupFinished(r: BillingResult) { if (r.responseCode == BillingClient.BillingResponseCode.OK) scope.launch { loadProducts(); recover() } }
-            override fun onBillingServiceDisconnected() {}
-        })
+        scope.launch { if (connect() == BillingClient.BillingResponseCode.OK) { loadProducts(); recover() } }
+    }
+
+    /** Connects (or reuses a live connection). Up to 3 tries with backoff; returns the last setup response code. */
+    private suspend fun connect(): Int {
+        val c = client ?: return BillingClient.BillingResponseCode.SERVICE_DISCONNECTED
+        if (ready && c.isReady) return BillingClient.BillingResponseCode.OK
+        connecting?.let { return it.await() }
+        val d = CompletableDeferred<Int>(); connecting = d
+        var code = BillingClient.BillingResponseCode.SERVICE_DISCONNECTED
+        for (attempt in 0 until 3) {
+            code = suspendCancellableCoroutine { k ->
+                var done = false
+                c.startConnection(object : BillingClientStateListener {
+                    override fun onBillingSetupFinished(r: BillingResult) { ready = r.responseCode == BillingClient.BillingResponseCode.OK; if (!done) { done = true; k.resume(r.responseCode) } }
+                    override fun onBillingServiceDisconnected() { ready = false; if (!done) { done = true; k.resume(BillingClient.BillingResponseCode.SERVICE_DISCONNECTED) } }
+                })
+            }
+            lastSetupCode = code
+            if (code == BillingClient.BillingResponseCode.OK || code == BillingClient.BillingResponseCode.BILLING_UNAVAILABLE) break
+            delay(800L * (attempt + 1))
+        }
+        connecting = null; d.complete(code); return code
     }
 
     private suspend fun loadProducts() {
         val c = client ?: return
         val params = QueryProductDetailsParams.newBuilder().setProductList(PRODUCT_OF.values.map {
             QueryProductDetailsParams.Product.newBuilder().setProductId(it).setProductType(BillingClient.ProductType.INAPP).build() }).build()
-        val list = suspendCancellableCoroutine { k -> c.queryProductDetailsAsync(params) { _, res -> k.resume(res.productDetailsList) } }
-        list.forEach { d -> details[d.productId] = d
+        val (code, list, unfetched) = suspendCancellableCoroutine { k -> c.queryProductDetailsAsync(params) { r, res ->
+            k.resume(Triple(r.responseCode, res.productDetailsList, res.unfetchedProductList.map { it.productId })) } }
+        lastQueryCode = code
+        if (code == BillingClient.BillingResponseCode.OK) { missing.clear(); missing.addAll(unfetched) }
+        android.util.Log.i("NajeBilling", "query code=$code got=${list.map { it.productId }} unfetched=$unfetched")
+        list.forEach { d -> details[d.productId] = d; missing.remove(d.productId)
             PRODUCT_OF.entries.firstOrNull { it.value == d.productId }?.let { prices[it.key] = d.oneTimePurchaseOfferDetails?.formattedPrice ?: "" } }
+    }
+
+    private fun installedFromPlay(): Boolean = runCatching {
+        val ctx = appCtx ?: return true
+        val src = if (android.os.Build.VERSION.SDK_INT >= 30) ctx.packageManager.getInstallSourceInfo(ctx.packageName).installingPackageName
+            else @Suppress("DEPRECATION") ctx.packageManager.getInstallerPackageName(ctx.packageName)
+        src == "com.android.vending"
+    }.getOrDefault(true)
+
+    /** The real reason the buy can't start, in the user's language. */
+    private fun reason(code: Int, productId: String?): String = when {
+        code == BillingClient.BillingResponseCode.BILLING_UNAVAILABLE -> tr(if (installedFromPlay()) R.string.bill_no_play else R.string.bill_not_from_play)
+        code == BillingClient.BillingResponseCode.NETWORK_ERROR || code == BillingClient.BillingResponseCode.SERVICE_UNAVAILABLE -> tr(R.string.bill_network)
+        code == BillingClient.BillingResponseCode.SERVICE_DISCONNECTED -> tr(R.string.bill_unavailable)
+        code == BillingClient.BillingResponseCode.ITEM_UNAVAILABLE || (productId != null && productId in missing) ->
+            tr(if (installedFromPlay()) R.string.bill_not_found else R.string.bill_not_from_play)
+        else -> tr(R.string.bill_code, code)
     }
 
     /** Account binding: Play stores sha256(uid); the server rejects a token whose obfuscatedAccountId isn't the caller's. */
@@ -54,26 +102,37 @@ object Billing : PurchasesUpdatedListener {
 
     fun buy(activity: Activity, pkgId: String) {
         val uid = Backend.uid ?: run { status.value = tr(R.string.bill_login); return }
-        val d = details[PRODUCT_OF[pkgId]] ?: run { status.value = tr(R.string.bill_unavailable); scope.launch { loadProducts() }; return }
-        busy.value = pkgId
-        val r = client!!.launchBillingFlow(activity, BillingFlowParams.newBuilder()
-            .setProductDetailsParamsList(listOf(BillingFlowParams.ProductDetailsParams.newBuilder().setProductDetails(d).build()))
-            .setObfuscatedAccountId(accountHash(uid)).build())
-        if (r.responseCode != BillingClient.BillingResponseCode.OK) { busy.value = null; status.value = (if (Lang.en) "Purchase didn't go through — try again" else "الشراء ما تم — جرّب مرة ثانية"); hapticView?.let { Haptic.reject(it) } }
+        val pid = PRODUCT_OF[pkgId] ?: return
+        busy.value = pkgId; status.value = null
+        scope.launch {
+            val code = connect()
+            if (code != BillingClient.BillingResponseCode.OK) { fail(reason(code, null)); return@launch }
+            if (details[pid] == null) loadProducts()
+            val d = details[pid] ?: run {
+                fail(reason(if (lastQueryCode != BillingClient.BillingResponseCode.OK) lastQueryCode else BillingClient.BillingResponseCode.ITEM_UNAVAILABLE, pid)); return@launch }
+            val r = client!!.launchBillingFlow(activity, BillingFlowParams.newBuilder()
+                .setProductDetailsParamsList(listOf(BillingFlowParams.ProductDetailsParams.newBuilder().setProductDetails(d).build()))
+                .setObfuscatedAccountId(accountHash(uid)).build())
+            if (r.responseCode == BillingClient.BillingResponseCode.ITEM_ALREADY_OWNED) { recover(); return@launch }
+            if (r.responseCode != BillingClient.BillingResponseCode.OK) fail(reason(r.responseCode, pid))
+        }
     }
+
+    private fun fail(msg: String) { busy.value = null; status.value = msg; hapticView?.let { Haptic.reject(it) } }
 
     override fun onPurchasesUpdated(r: BillingResult, purchases: MutableList<Purchase>?) {
         when (r.responseCode) {
             BillingClient.BillingResponseCode.OK -> purchases?.forEach { p -> scope.launch { handle(p) } }
             BillingClient.BillingResponseCode.USER_CANCELED -> busy.value = null
             BillingClient.BillingResponseCode.ITEM_ALREADY_OWNED -> scope.launch { recover() }
-            else -> { busy.value = null; status.value = (if (Lang.en) "Purchase didn't go through — try again" else "الشراء ما تم — جرّب مرة ثانية"); hapticView?.let { Haptic.reject(it) } }
+            else -> fail(reason(r.responseCode, null))
         }
     }
 
     @Volatile private var recovering = false
     private suspend fun recover() {
         val c = client ?: return
+        if (!c.isReady) return
         recovering = true
         try {
             val owned = suspendCancellableCoroutine { k -> c.queryPurchasesAsync(QueryPurchasesParams.newBuilder().setProductType(BillingClient.ProductType.INAPP).build()) { _, l -> k.resume(l) } }

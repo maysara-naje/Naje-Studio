@@ -470,7 +470,8 @@ private fun WebTool(onClick: () -> Unit, line: androidx.compose.ui.graphics.Colo
 
 @Composable
 @OptIn(ExperimentalFoundationApi::class)
-fun MessageView(m: Msg, busy: Boolean, onQuick: (String) -> Unit, onApprove: () -> Unit, onRegenerate: (() -> Unit)? = null, onEdit: (() -> Unit)? = null, onOpenVideo: (String) -> Unit = {}, onVersions: (() -> Unit)? = null, fav: Boolean? = null, onFav: () -> Unit = {}, voted: String? = null, onVote: (String) -> Unit = {}) {
+fun MessageView(m: Msg, busy: Boolean, onQuick: (String) -> Unit, onApprove: () -> Unit, onRegenerate: (() -> Unit)? = null, onEdit: (() -> Unit)? = null, onOpenVideo: (String) -> Unit = {}, onVersions: (() -> Unit)? = null, fav: Boolean? = null, onFav: () -> Unit = {}, voted: String? = null, onVote: (String) -> Unit = {},
+                onBranch: (() -> Unit)? = null, onSearch: (() -> Unit)? = null, balance: Double? = null) {
     val ctx = LocalContext.current; val clip = androidx.compose.ui.platform.LocalClipboardManager.current
     val topReq = remember { androidx.compose.foundation.relocation.BringIntoViewRequester() }
     val scopeTop = rememberCoroutineScope()
@@ -483,8 +484,8 @@ fun MessageView(m: Msg, busy: Boolean, onQuick: (String) -> Unit, onApprove: () 
             m.attach.filterIndexed { i, _ -> m.media.isEmpty() || i >= m.media.size }.forEach { a -> Row(Modifier.padding(bottom = 6.dp).tile(12.dp).padding(10.dp, 6.dp), verticalAlignment = Alignment.CenterVertically) {
                 Icon(Icons.Outlined.AttachFile, null, Modifier.size(14.dp), tint = Muted); Spacer(Modifier.width(6.dp)); Text(a.take(30), fontSize = 12.sp, color = Muted) } }
             Row(Modifier.fillMaxWidth().padding(start = 48.dp), horizontalArrangement = Arrangement.End) {
-                Text(m.text, Modifier.widthIn(max = 320.dp).clip(RoundedCornerShape(22.dp)).border(1.dp, if (IsDark) androidx.compose.ui.graphics.Color(0xFF3F3F46) else androidx.compose.ui.graphics.Color(0xFFE4E4E7), RoundedCornerShape(22.dp)).background(if (IsDark) androidx.compose.ui.graphics.Color(0xFF18181B) else androidx.compose.ui.graphics.Color.White).padding(20.dp, 12.dp), color = Ink, style = MaterialTheme.typography.bodyLarge.copy(textDirection = androidx.compose.ui.text.style.TextDirection.Content)) }
-            if (onEdit != null) Row { ActionIcon(Icons.Outlined.Edit, tr(R.string.s_2b6ec16b), onEdit); CopyAction(tr(R.string.s_eb32f766)) { clip.setText(androidx.compose.ui.text.AnnotatedString(m.text)) } }
+                // web: white, 1px zinc-200/90 border, r16, 12×20 pad, 15/24.4 — no actions under it (edit/copy live in the long-press sheet).
+                Text(m.text, Modifier.widthIn(max = 320.dp).clip(RoundedCornerShape(16.dp)).border(1.dp, W.line90, RoundedCornerShape(16.dp)).background(W.surface).padding(20.dp, 12.dp), color = W.ink, style = MaterialTheme.typography.bodyLarge.copy(textDirection = androidx.compose.ui.text.style.TextDirection.Content)) }
         }
         return
     }
@@ -509,23 +510,23 @@ fun MessageView(m: Msg, busy: Boolean, onQuick: (String) -> Unit, onApprove: () 
                 Text(if (Lang.en) "Back to top of this reply" else "ارجع لأعلى الرد", fontSize = 12.sp, color = Muted)
             }
         }
-        // §D1: copy · read aloud · like · dislike · share · more — 20dp line glyphs at 60% ink, 6dp above.
-        if (m.text.isNotBlank() && !(busy && onRegenerate == null && m.text.isEmpty())) Row(Modifier.padding(top = 6.dp).offset(x = (-12).dp)) {
-            CopyAction(tr(R.string.s_eb32f766)) { clip.setText(androidx.compose.ui.text.AnnotatedString(m.text)); android.widget.Toast.makeText(ctx, tr(R.string.s_4631d3f7), android.widget.Toast.LENGTH_SHORT).show() }
+        // web MessageBubble action row: copy · up · down · volume · share · ⋮ — 30dp r8 buttons, 18dp lucide at #52525B, gap 12, 8 below.
+        if (m.text.isNotBlank() && !(busy && onRegenerate == null && m.text.isEmpty())) Box(Modifier.padding(top = 20.dp)) {
+            var more by remember { mutableStateOf(PreviewFlags.screen == "msgmenu" || PreviewFlags.screen == "msgcost") }
+            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            var copied by remember { mutableStateOf(false) }
+            LaunchedEffect(copied) { if (copied) { kotlinx.coroutines.delay(1600); copied = false } }
+            WIconBtn(if (copied) LuCheck else LuCopy, tr(R.string.s_eb32f766)) { clip.setText(androidx.compose.ui.text.AnnotatedString(m.text)); copied = true }
+            run {
+                WIconBtn(LuThumbsUp, tr(R.string.s_d5ac0dd2), active = voted == "up", tint = if (voted == "up") W.ink else W.icon) { onVote("up") }
+                WIconBtn(LuThumbsDown, tr(R.string.s_d9fde492), active = voted == "down", tint = if (voted == "down") W.ink else W.icon) { onVote("down") } }
             val speaking = ReadAloud.current == m.id
-            ActionIcon(if (speaking) Icons.Outlined.StopCircle else Icons.AutoMirrored.Outlined.VolumeUp, if (speaking) (if (Lang.en) "Stop reading" else "وقّف القراءة") else (if (Lang.en) "Read aloud" else "اقرأ بصوت")) { ReadAloud.toggle(ctx, m.id, m.text) }
-            if (fav != null) {
-                ActionIcon(if (voted == "up") Icons.Filled.ThumbUp else Icons.Outlined.ThumbUp, tr(R.string.s_d5ac0dd2)) { onVote("up") }
-                ActionIcon(if (voted == "down") Icons.Filled.ThumbDown else Icons.Outlined.ThumbDown, tr(R.string.s_d9fde492)) { onVote("down") } }
-            ActionIcon(Icons.Outlined.Share, tr(R.string.s_81a50c9d)) { ctx.startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, m.text), tr(R.string.s_81a50c9d))) }
-            if (onRegenerate != null || onVersions != null || fav != null) Box {
-                var more by remember { mutableStateOf(false) }
-                ActionIcon(Icons.Outlined.MoreHoriz, if (Lang.en) "More" else "المزيد") { more = true }
-                DropdownMenu(more, { more = false }, containerColor = Pop, shape = RoundedCornerShape(16.dp)) {
-                    onRegenerate?.let { r -> DropdownMenuItem({ Text(tr(R.string.s_cfb84c6a)) }, { more = false; r() }, leadingIcon = { Icon(Icons.Outlined.Refresh, null, Modifier.size(20.dp)) }) }
-                    onVersions?.let { v -> DropdownMenuItem({ Text(tr(R.string.s_70c71ac7)) }, { more = false; v() }, leadingIcon = { Icon(Icons.Outlined.History, null, Modifier.size(20.dp)) }) }
-                    if (fav != null) DropdownMenuItem({ Text(if (fav) tr(R.string.s_62ed508c) else tr(R.string.s_c004e4a3)) }, { more = false; onFav() }, leadingIcon = { DrawnStar(fav == true, Ink, 20.dp) })
-                } }
+            WIconBtn(if (speaking) LuSquare else LuVolume2, if (speaking) (if (Lang.en) "Stop reading" else "وقّف القراءة") else (if (Lang.en) "Read aloud" else "اقرأ بصوت"), active = speaking) { ReadAloud.toggle(ctx, m.id, m.text) }
+            WIconBtn(LuShare2, tr(R.string.s_81a50c9d)) { ctx.startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, m.text), tr(R.string.s_81a50c9d))) }
+            WIconBtn(LuEllipsisVertical, if (Lang.en) "More" else "المزيد", active = more) { more = true } }
+            // Anchored under the row, aligned to its start (visual right in Arabic) like the web menu.
+                MsgMoreMenu(more, { more = false }, onBranch = onBranch, onRetry = onRegenerate, onSearch = onSearch, cost = m.cost, balance = balance, tokensIn = m.tokIn, tokensOut = m.tokOut, fav = fav, onFav = onFav,
+                    extra = listOfNotNull(onVersions?.let { v -> Triple(LuRefreshCw, tr(R.string.s_70c71ac7), v) }))
         }
     }
 }

@@ -152,6 +152,11 @@ fun najeReaction(t: String): String? = when {
         Text(tr(R.string.ix_queued) + " «" + q.take(60) + "»", color = Muted, fontSize = 12.sp, modifier = Modifier.padding(start = 6.dp)) } }
 }
 
+/** Steer queue lines (shown under the web thinking row). */
+@Composable fun LiveStatusQueued(queued: List<String>) = Column { queued.forEach { q -> Row(Modifier.padding(top = 8.dp, start = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+    Icon(Icons.Outlined.Schedule, null, tint = Muted, modifier = Modifier.size(14.dp))
+    Text(tr(R.string.ix_queued) + " «" + q.take(60) + "»", color = Muted, fontSize = 12.sp, modifier = Modifier.padding(start = 6.dp)) } } }
+
 /** Floating jump-to-latest. */
 @Composable fun BoxScope.JumpDown(visible: Boolean, unread: Int = 0, go: () -> Unit) = AnimatedVisibility(visible, Modifier.align(Alignment.BottomEnd).padding(16.dp), enter = scaleIn(spring(.6f)) + fadeIn(), exit = scaleOut() + fadeOut()) {
     Box { Box(Modifier.size(48.dp).pressScale(.9f).clip(CircleShape).background(Bar).border(1.dp, Line, CircleShape).clickable { go() }, contentAlignment = Alignment.Center) { Icon(Icons.Outlined.ArrowDownward, if (Lang.en) "Jump to latest" else "انزل لآخر رسالة", tint = Ink, modifier = Modifier.size(20.dp)) }

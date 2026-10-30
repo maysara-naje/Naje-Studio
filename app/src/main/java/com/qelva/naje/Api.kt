@@ -438,7 +438,8 @@ object Backend {
 /** kinds: user, reply, clarify, proposal, progress, result, error */
 data class Msg(val role: String, val text: String, val kind: String = if (role == "user") "user" else "reply",
                val quick: List<String> = emptyList(), val proposal: JSONObject? = null, val media: List<String> = emptyList(),
-               val steps: List<Step> = emptyList(), val attach: List<String> = emptyList(), val videoPrompt: String? = null, val remoteId: String? = null, val thought: String = "", val id: Long = System.nanoTime(), val quote: String? = null, val quoteId: Long? = null, val at: Long = System.currentTimeMillis()) {
+               val steps: List<Step> = emptyList(), val attach: List<String> = emptyList(), val videoPrompt: String? = null, val remoteId: String? = null, val thought: String = "", val id: Long = System.nanoTime(), val quote: String? = null, val quoteId: Long? = null, val at: Long = System.currentTimeMillis(),
+               val cost: Double? = null, val tokIn: Int? = null, val tokOut: Int? = null) {
     fun memoryText(): String = when (kind) {
         "proposal" -> tr(R.string.s_296c3cbf) + (proposal?.optString("missionTitle") ?: "") + " — " + text
         else -> ((quote?.let { "> $it\n\n" }) ?: "") + text.take(4000)

@@ -95,6 +95,8 @@ fun WebChatScreen(preview: Boolean, type: String, draft: String = "", sample: Li
     LaunchedEffect(TempChat.on) { if (TempChat.on && type != "text" && type != "general") onType("text") }
     val msgs = remember { mutableStateListOf<Msg>().apply { addAll(sample) } }
     SideEffect {
+        if (!temp) { CurrentChat.id = remoteId; CurrentChat.title = msgs.firstOrNull { it.role == "user" }?.text?.take(40)?.replace('\n', ' ').orEmpty() }
+        CurrentChat.transcript = msgs.joinToString("\n\n") { m -> (if (m.role == "user") "You: " else "Naje: ") + m.text }
         ChatBusy.msgCount = msgs.size
         ChatBusy.transcript = msgs.joinToString("\n\n") { m -> (if (m.role == "user") "You: " else "Naje: ") + m.text }
         if (msgs.lastOrNull()?.role == "assistant") PendingReplyBlink.arm()
@@ -105,7 +107,7 @@ fun WebChatScreen(preview: Boolean, type: String, draft: String = "", sample: Li
     LaunchedEffect(Unit) { if (!preview) { fav.getString("imageModel", null)?.let { st.imageModel = it }; fav.getString("imageQuality", null)?.let { st.imageQuality = it }; fav.getString("aspect", null)?.let { st.aspect = it }
         fav.getString("videoModel", null)?.let { st.videoModel = it }; fav.getString("videoRes", null)?.let { st.videoRes = it }; fav.getString("videoDur", null)?.let { st.videoDur = it }; fav.getString("videoAspect", null)?.let { st.videoAspect = it }
         snapshotFlow { listOf(st.imageModel, st.imageQuality, st.aspect, st.videoModel, st.videoRes, st.videoDur, st.videoAspect) }.collect { v -> fav.edit().putString("imageModel", v[0]).putString("imageQuality", v[1]).putString("aspect", v[2]).putString("videoModel", v[3]).putString("videoRes", v[4]).putString("videoDur", v[5]).putString("videoAspect", v[6]).apply() } } }
-    var balance by remember { mutableStateOf<Double?>(if (preview && PreviewFlags.sub == "lowbal") 0.5 else null) }; var spendAsk by remember { mutableStateOf<Pair<String, Boolean>?>(null) }; var spendOk by remember { mutableStateOf(false) }
+    var balance by remember { mutableStateOf<Double?>(if (preview && PreviewFlags.sub == "lowbal") 0.5 else if (preview && PreviewFlags.screen == "msgcost") 9880.0 else null) }; var spendAsk by remember { mutableStateOf<Pair<String, Boolean>?>(null) }; var spendOk by remember { mutableStateOf(false) }
     LaunchedEffect(Unit) { if (!preview) { SpendGuard.load(ctx); balance = runCatching { Backend.balance() }.getOrNull() } }
     // DETAILS #289 — blink logo when returning with a finished reply waiting
     val lifeOwner = androidx.compose.ui.platform.LocalLifecycleOwner.current
@@ -140,7 +142,8 @@ fun WebChatScreen(preview: Boolean, type: String, draft: String = "", sample: Li
         val grew = msgs.size != lastCount; lastCount = msgs.size
         if (nearEnd || (grew && msgs.last().role == "user") || li.totalItemsCount == 0) list.animateScrollToItem(msgs.size - 1) }
     LaunchedEffect(chatIdIn) { val id = chatIdIn ?: return@LaunchedEffect; if (preview) return@LaunchedEffect
-        runCatching { Backend.remoteMessages(id) }.onSuccess { r -> msgs.addAll(r.map { m -> Msg(if (m.optString("role") == "user") "user" else "assistant", m.optString("content"), media = findMedia(m)) }) }
+        runCatching { Backend.remoteMessages(id) }.onSuccess { r -> msgs.addAll(r.map { m -> val u = m.optJSONObject("usage"); Msg(if (m.optString("role") == "user") "user" else "assistant", m.optString("content"), media = findMedia(m), remoteId = m.optString("_id").ifBlank { null },
+            cost = if (m.has("costInPoints")) m.optDouble("costInPoints").takeIf { !it.isNaN() } else u?.optDouble("charged")?.takeIf { !it.isNaN() }, tokIn = u?.optInt("inputTokens"), tokOut = u?.optInt("outputTokens")) }) }
             .onFailure { msgs.add(Msg("assistant", tr(R.string.s_0a51d9d6, it.message), "error")) }; loading = false }
 
     val files = remember { mutableStateListOf<JSONObject>().apply { if (preview && PreviewFlags.screen == "attach") add(JSONObject().put("name", tr(R.string.s_d1560145))) } }
@@ -195,8 +198,8 @@ fun WebChatScreen(preview: Boolean, type: String, draft: String = "", sample: Li
             if (preview) { busy = false; return@launch }
             // General chat: the server's text model decides the tool/model/quality/size (free text turn). Heuristic only if that call fails.
             val d: Decision = if (type == "text") {
-                activity = if (Lang.en) "Thinking" else "بفكر"
-                val still = async { kotlinx.coroutines.delay(3500); if (activity == (if (Lang.en) "Thinking" else "بفكر")) activity = if (Lang.en) "Still thinking" else "لسا بفكر" }
+                activity = if (Lang.en) "Thinking" else "جارٍ التفكير"
+                val still = async { kotlinx.coroutines.delay(3500); if (activity == (if (Lang.en) "Thinking" else "جارٍ التفكير")) activity = if (Lang.en) "Still thinking" else "ما زلت أفكر" }
                 try { Backend.decide(t, fileNames.isNotEmpty()) ?: heuristicDecision(t) } finally { still.cancel() }
             } else Decision(if (type == "document") "document" else type, prompt = t)
             // Smart reaction: the router model judged this message needs no reply ("تمام", "ok", thanks) → react on it instead of answering.
@@ -250,6 +253,10 @@ fun WebChatScreen(preview: Boolean, type: String, draft: String = "", sample: Li
                     Backend.sse("/api/generate", body) { ev ->
                         ev.optString("activity").takeIf { it.isNotBlank() }?.let { activity = it; if (it == "surface.activity.searching") ev.optJSONArray("searchQueries")?.takeIf { q -> q.length() > 0 }?.let { q -> activity = WebData.t(ctx, it, "Searching") + " · " + (0 until q.length()).joinToString(" · ") { j -> q.optString(j) } } }
                         ev.optString("skillStep").takeIf { it.isNotBlank() }?.let { s -> upd { m -> m.copy(steps = (m.steps + Step(s, emptyList(), "done")).distinctBy { it.title }) } }
+                        // web Chat.tsx: consumedBalance / usage.charged → the message's cost (shown in the ⋮ menu); newBalance refreshes the wallet.
+                        if (ev.has("consumedBalance") || ev.has("usage")) { val u = ev.optJSONObject("usage"); val c = if (ev.has("consumedBalance")) ev.optDouble("consumedBalance") else u?.optDouble("charged")
+                            upd { m -> m.copy(cost = c?.takeIf { !it.isNaN() } ?: m.cost, tokIn = u?.optInt("inputTokens") ?: m.tokIn, tokOut = u?.optInt("outputTokens") ?: m.tokOut) } }
+                        if (ev.has("newBalance")) ev.optDouble("newBalance").takeIf { !it.isNaN() }?.let { balance = it }
                         (ev.optString("thoughtChunk").ifBlank { ev.optString("thought") }).takeIf { it.isNotBlank() }?.let { thought.append(it); activity = tr(R.string.s_15db0a8c) }
                         if (ev.has("replaceContent")) { acc.clear(); acc.append(ev.optString("replaceContent")); stream.flush { _ -> }; upd { it.copy(text = acc.toString(), thought = thought.toString(), media = (it.media + findMedia(ev)).distinct()) } }
                         else {
@@ -341,7 +348,8 @@ fun WebChatScreen(preview: Boolean, type: String, draft: String = "", sample: Li
             msgs.isEmpty() -> WebEmpty(type, Modifier.weight(1f), onType, tmpl, { tmpl = it; haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove) }, st.modelLabel(type)) { input = it }
             else -> Box(Modifier.weight(1f).fillMaxWidth()) { LazyColumn(Modifier.fillMaxSize(), state = list, contentPadding = PaddingValues(horizontal = 20.dp, vertical = 24.dp), verticalArrangement = Arrangement.spacedBy(24.dp)) {
                 itemsIndexed(msgs, key = { _, it -> it.id }) { i, m ->
-                    if (i == 0 || dayLabel(m.at) != dayLabel(msgs[i - 1].at)) {
+                    // web shows no day chip; keep one only where the day actually changes inside a chat.
+                    if (i > 0 && dayLabel(m.at) != dayLabel(msgs[i - 1].at)) {
                         Text(dayLabel(m.at), Modifier.fillMaxWidth().padding(vertical = 8.dp), color = Muted, fontSize = 12.sp, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
                     }
                     val last = m.role == "assistant" && m.id == msgs.lastOrNull()?.id
@@ -352,19 +360,23 @@ fun WebChatScreen(preview: Boolean, type: String, draft: String = "", sample: Li
                     AppearIn(m.id, fromComposer = m.role == "user") { MessageShell(m, hl == m.id, onReply = { quote = it }, onQuoteTap = { qid -> val i = msgs.indexOfFirst { it.id == qid }; if (i >= 0) { hl = qid; scope.launch { list.animateScrollToItem(i) } } },
                         onRegenerate = if (last && !busy) ({ val u = msgs.lastOrNull { it.role == "user" }; msgs.remove(m); u?.let { send(it.text, resend = true) } }) else null,
                         onEdit = if (m.role == "user" && !busy) ({ val i = msgs.indexOf(m); input = m.text; while (msgs.size > i) msgs.removeAt(msgs.size - 1) }) else null) { MessageView(m, busy, onQuick = { send(it) }, onApprove = {}, fav = m.remoteId?.let { it in favs }, onFav = { toggleFav(m) }, voted = m.remoteId?.let { votes[it] }, onVote = { sig -> fb = m to sig }, onOpenVideo = { onNewChat("video", it) },
+                        onBranch = if (m.role == "assistant" && !temp) ({ onNewChat("text", "> " + m.text.take(600).replace("\n", "\n> ") + "\n\n") }) else null,
+                        onSearch = if (last && !busy && (type == "text" || type == "general")) ({ st.grounding = true; val u = msgs.lastOrNull { it.role == "user" }; msgs.remove(m); u?.let { send(it.text, resend = true) } }) else null,
+                        balance = balance,
                         onRegenerate = if (last && !busy) ({ val u = msgs.lastOrNull { it.role == "user" }; msgs.remove(m); u?.let { send(it.text, resend = true) } }) else null,
                         onVersions = if (m.role == "assistant" && (type == "ui" || (type == "image" && m.media.isNotEmpty()))) ({ versions = true }) else null,
                         onEdit = if (m.role == "user" && !busy) ({ val i = msgs.indexOf(m); input = m.text; while (msgs.size > i) msgs.removeAt(msgs.size - 1) }) else null) } } }
-                if (busy) item { val lbl = (if (slow) tr(R.string.ct_slow) + " · " else "") + (activity ?: msgs.lastOrNull()?.steps?.lastOrNull { it.status == "running" }?.title ?: tr(R.string.s_aef8ad6f))
+                if (busy) item { val lbl = (if (slow) tr(R.string.ct_slow) + " · " else "") + (activity ?: msgs.lastOrNull()?.steps?.lastOrNull { it.status == "running" }?.title ?: if (type == "text" || type == "general") (if (Lang.en) "Thinking" else "جارٍ التفكير") else tr(R.string.s_aef8ad6f))
                     val streaming = msgs.lastOrNull()?.let { it.role == "assistant" && it.text.isNotBlank() && it.media.isEmpty() } == true
                     if (streaming && queued.isEmpty()) InkCaret(blinking = !LocalStill.current) else {
                     when (type) { "image" -> InkPlaceholder("image", st.aspect.split(":").let { (it.getOrNull(0)?.toFloatOrNull() ?: 1f) / (it.getOrNull(1)?.toFloatOrNull() ?: 1f) }, null); "video" -> Column { InkPlaceholder("video", if (st.videoAspect == "9:16") 9f / 16f else 16f / 9f, null); if (GenSegments.count > 1) SegmentTrack(GenSegments.index, GenSegments.count) }; "voice" -> InkPlaceholder("voice", 1f, null) }
-                    Box(Modifier.padding(top = if (type in listOf("image", "video", "voice")) 10.dp else 0.dp)) { LiveStatus(lbl, queued.toList()) } } }
+                    Box(Modifier.padding(top = if (type in listOf("image", "video", "voice")) 10.dp else 0.dp)) { if (type == "text" || type == "general") Column { AiThinking(lbl); if (queued.isNotEmpty()) LiveStatusQueued(queued.toList()) } else LiveStatus(lbl, queued.toList()) } } }
             }
             var seen by remember { mutableIntStateOf(msgs.size) }; LaunchedEffect(list.canScrollForward, msgs.size) { if (!list.canScrollForward) seen = msgs.size }
             JumpDown(list.canScrollForward, (msgs.size - seen).coerceAtLeast(0)) { scope.launch { list.animateScrollToItem(maxOf(0, list.layoutInfo.totalItemsCount - 1)) } } }
         }
         spendAsk?.let { (r, short) -> SpendConfirm(r, short, { spendAsk = null; spendOk = true; send(input) }, { spendAsk = null; PayGate.show = true }) { spendAsk = null } }
+        if (msgs.isEmpty() && !loading && !temp && !TempChat.on && editSrc == null) ModeTabs(type) { id -> if (id.startsWith("studio:")) OpenStudio.id = id.removePrefix("studio:") else if (id != type) onType(id) }
         QuoteBar(quote) { quote = null }
         pasteChip?.let { (txt, lines) ->
             Row(Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 4.dp).clip(RoundedCornerShape(14.dp)).background(Raised).padding(start = 12.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -429,7 +441,7 @@ fun WebChatScreen(preview: Boolean, type: String, draft: String = "", sample: Li
 
 @Composable
 fun WebEmpty(type: String, modifier: Modifier, onType: (String) -> Unit, tmpl: Tmpl? = null, onTmpl: (Tmpl?) -> Unit = {}, modelName: String = "", pick: (String) -> Unit) =
-    if (type == "text" || type == "general") EmptyHeadline(modifier, modelName) else
+    if (type == "text" || type == "general") AiWelcome(modifier, webFirstName(), pick) else
     Column(modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 24.dp, vertical = 32.dp)) {
         // No mark icon — text-only empty.
         Spacer(Modifier.height(14.dp))
@@ -478,7 +490,7 @@ fun WebComposer(input: String, onInput: (String) -> Unit, busy: Boolean, onStop:
     Column(Modifier.fillMaxWidth()) {
     Box(Modifier.fillMaxWidth().height(12.dp).background(
         androidx.compose.ui.graphics.Brush.verticalGradient(listOf(Paper.copy(alpha = 0f), Paper))))
-    Box(Modifier.fillMaxWidth().padding(start = 14.dp, end = 14.dp, bottom = 10.dp)) {
+    Box(Modifier.fillMaxWidth().padding(start = 10.dp, end = 10.dp, bottom = 10.dp)) {
     var heldOverlay by remember { mutableStateOf<(@Composable () -> Unit)?>(null) }
     androidx.compose.runtime.SideEffect { if (overlay != null) heldOverlay = overlay }
     androidx.compose.animation.AnimatedVisibility(
@@ -493,13 +505,14 @@ fun WebComposer(input: String, onInput: (String) -> Unit, busy: Boolean, onStop:
                 Icon(icon, null, Modifier.size(14.dp), tint = Muted); Spacer(Modifier.width(6.dp)); Text(label, color = Ink, fontSize = 12.sp, maxLines = 1) } } }
     // Website chat card: text on top, tools underneath, send at the end.
     Surface(
-        color = if (IsDark) androidx.compose.ui.graphics.Color(0xFF131620) else androidx.compose.ui.graphics.Color(0xFFF4F4F7),
+        // web TextChatPanel composer: #F4F4F7, 1px zinc-200/90, r16, no shadow.
+        color = W.card,
         tonalElevation = 0.dp,
-        shadowElevation = 8.dp,
-        shape = RoundedCornerShape(28.dp),
-        border = BorderStroke(1.dp, if (IsDark) androidx.compose.ui.graphics.Color(0xFF3F3F46) else androidx.compose.ui.graphics.Color(0xFFE4E4E7)),
+        shadowElevation = 0.dp,
+        shape = RoundedCornerShape(16.dp),
+        border = BorderStroke(1.dp, W.line90),
     ) {
-        Column(Modifier.padding(start = 10.dp, end = 10.dp, top = 8.dp, bottom = 8.dp).animateContentSize()) {
+        Column(Modifier.padding(start = 8.dp, end = 8.dp, top = 2.dp, bottom = 8.dp).animateContentSize()) {
             if (files.isNotEmpty()) Row(Modifier.padding(horizontal = 2.dp, vertical = 2.dp).horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 files.forEachIndexed { i, f -> InputChip(true, { onRemove(i) }, { Text(f.take(22), fontSize = 12.sp) }, leadingIcon = { Icon(Icons.Outlined.AttachFile, null, Modifier.size(14.dp)) },
                     trailingIcon = { Box(Modifier.size(40.dp).clickable { onRemove(i) }, contentAlignment = Alignment.Center) { Icon(Icons.Outlined.Close, tr(R.string.s_eed790a8), Modifier.size(16.dp)) } }) } }
@@ -527,33 +540,39 @@ fun WebComposer(input: String, onInput: (String) -> Unit, busy: Boolean, onStop:
             val showStop = busy && onStop != null
             @Composable fun SendOrStop() {
                 when {
-                    showTalk -> LiveCallButton(size = 36.dp)
-                    showStop -> Box(Modifier.size(36.dp).pressScale(.92f).clip(RoundedCornerShape(12.dp)).background(Ink).clickable {
+                    // web: blue #2563EB live-call circle with the white wave glyph.
+                    showTalk -> Box(Modifier.size(32.dp).pressScale(.92f).clip(androidx.compose.foundation.shape.CircleShape).background(W.live).clickable { LiveCall.open = true }
+                        .semantics { contentDescription = if (Lang.en) "Live call with NAJE" else "مكالمة مباشرة مع ناجي" }, contentAlignment = Alignment.Center) {
+                        Icon(NajeCallWave, null, Modifier.size(18.dp), tint = androidx.compose.ui.graphics.Color.White) }
+                    showStop -> Box(Modifier.size(32.dp).pressScale(.92f).clip(androidx.compose.foundation.shape.CircleShape).background(W.ink).clickable {
                         hap.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.LongPress); onStop?.invoke()
                     }.semantics { contentDescription = if (Lang.en) "Stop" else "إيقاف" }, contentAlignment = Alignment.Center) {
-                        Box(Modifier.size(10.dp).clip(RoundedCornerShape(2.dp)).background(Paper)) }
-                    else -> Box(Modifier.size(36.dp).pressScale(.92f).clip(RoundedCornerShape(12.dp)).background(if (canSend) androidx.compose.ui.graphics.Color(0xFF52525B) else Field).clickable(enabled = canSend) {
+                        Box(Modifier.size(10.dp).clip(RoundedCornerShape(2.dp)).background(androidx.compose.ui.graphics.Color.White)) }
+                    else -> Box(Modifier.size(32.dp).pressScale(.92f).clip(androidx.compose.foundation.shape.CircleShape).background(if (canSend) W.ink else W.zinc300).clickable(enabled = canSend) {
                         hap.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.LongPress); onSend()
                     }.semantics { contentDescription = if (Lang.en) "Send" else "إرسال" }, contentAlignment = Alignment.Center) {
-                        Icon(Icons.Outlined.ArrowUpward, null, Modifier.size(18.dp), tint = if (canSend) androidx.compose.ui.graphics.Color.White else Muted) }
+                        Icon(LuArrowUpBold, null, Modifier.size(16.dp), tint = androidx.compose.ui.graphics.Color.White) }
                 }
             }
             @Composable fun AttachPlus() {
-                Box(Modifier.size(36.dp).pressScale(.92f).clip(RoundedCornerShape(10.dp)).background(Field).clickable(onClick = onAttach), contentAlignment = Alignment.Center) {
-                    Icon(Icons.Outlined.Add, tr(R.string.s_02e23e7e), tint = Ink, modifier = Modifier.size(18.dp)) }
+                Box(Modifier.size(40.dp).clickable(onClick = onAttach, indication = null, interactionSource = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }).semantics { contentDescription = tr(R.string.s_02e23e7e) }, contentAlignment = Alignment.Center) {
+                    Box(Modifier.size(28.dp).pressScale(.92f).clip(RoundedCornerShape(8.dp)).background(W.surface).border(1.dp, W.line, RoundedCornerShape(8.dp)), contentAlignment = Alignment.Center) {
+                        Icon(LuPlus, null, tint = W.zinc700, modifier = Modifier.size(16.dp)) } }
             }
             @Composable fun MicBtn() {
                 if (onMic != null && input.isBlank() && type != "ui") {
-                    Box(Modifier.size(36.dp).pressScale(.92f).clip(androidx.compose.foundation.shape.CircleShape).background(Field).pointerInput(onMicLong) {
+                    Box(Modifier.size(32.dp).pressScale(.92f).clip(RoundedCornerShape(12.dp)).border(1.dp, W.line80, RoundedCornerShape(12.dp)).pointerInput(onMicLong) {
                         detectTapGestures(onLongPress = { onMicLong?.invoke() }, onTap = { onMic() })
                     }.semantics { contentDescription = tr(R.string.s_898844b8) }, contentAlignment = Alignment.Center) {
-                        Icon(Icons.Outlined.Mic, null, tint = Ink, modifier = Modifier.size(18.dp)) }
+                        Icon(LuMic, null, tint = W.zinc700, modifier = Modifier.size(16.dp)) }
                 }
             }
             @Composable fun TextModelChip() {
                 controls.firstOrNull { it.second }?.let { (label, _) ->
-                    ComposerChip(label.removeSuffix(" ⚡").trim().let { bidiIsolate(it) }.take(18), active = activeChip == "model", trailing = true,
-                        onClick = onModel, onLongClick = onModel)
+                    // web model chip: h21, 10sp/700, #F4F4F5 on #D4D4D8, r12.
+                    Text(label.removeSuffix(" ⚡").trim().let { bidiIsolate(it) }.take(18), Modifier.pressScale().clip(RoundedCornerShape(12.dp)).background(if (activeChip == "model") W.ink else W.zinc100).border(1.dp, W.zinc300, RoundedCornerShape(12.dp))
+                        .combinedClickable(onClick = onModel, onLongClick = onModel).padding(horizontal = 10.dp, vertical = 2.dp),
+                        color = if (activeChip == "model") W.inverse else W.zinc700, fontSize = 10.sp, lineHeight = 15.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.Bold, maxLines = 1)
                 }
             }
             val fieldColors = TextFieldDefaults.colors(
@@ -596,19 +615,20 @@ fun WebComposer(input: String, onInput: (String) -> Unit, busy: Boolean, onStop:
             run {
                 Column(Modifier.fillMaxWidth()) {
                     TextField(input, onInput, Modifier.fillMaxWidth().heightIn(min = 48.dp, max = 140.dp).focusRequester(focusReq),
-                        placeholder = { Text(ph, color = Muted, fontSize = 15.sp) },
+                        placeholder = { Text(ph, color = W.muted, fontSize = 12.sp) },
                         maxLines = 6,
                         textStyle = MaterialTheme.typography.bodyLarge.copy(fontSize = 15.sp, textDirection = androidx.compose.ui.text.style.TextDirection.Content),
                         colors = fieldColors)
                     // FINAL owner layout (absolute, never flips): visual LEFT = send, mic, model/chips toward center; visual RIGHT = +.
                     CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
-                    Row(Modifier.fillMaxWidth().padding(top = 2.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    // web layout: visual LEFT = send/live · mic; visual RIGHT = model chip · + (chip sits next to +).
+                    Row(Modifier.fillMaxWidth().padding(top = 2.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         SendOrStop()
                         MicBtn()
-                        Row(Modifier.weight(1f).horizontalScroll(rememberScrollState()), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Box(Modifier.weight(1f), contentAlignment = Alignment.CenterEnd) { Row(Modifier.horizontalScroll(rememberScrollState(), reverseScrolling = true), verticalAlignment = Alignment.CenterVertically) {
                             CompositionLocalProvider(LocalLayoutDirection provides (if (Lang.en) LayoutDirection.Ltr else LayoutDirection.Rtl)) {
                                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) { if (textBox) TextModelChip() else MediaChips() } }
-                        }
+                        } }
                         AttachPlus()
                     }
                     }
@@ -927,6 +947,13 @@ private val STARTER_LABEL_EN = listOf("Summarize for me...", "Create slides expl
 /** Cancellation raised by the chat watchdog when a reply makes no progress for 90s. */
 class StallCancel(msg: String) : kotlinx.coroutines.CancellationException(msg)
 
+
+/** web TextChatPanel registeredName: first word of the display name, else a cleaned email prefix. */
+fun webFirstName(): String { if (PreviewFlags.preview) return "Mahmoud"
+    val u = Backend.auth?.currentUser
+    u?.displayName?.trim()?.takeIf { it.isNotBlank() }?.let { return it.split(' ').first() }
+    u?.email?.substringBefore('@')?.replace(Regex("[0-9._-]+"), " ")?.trim()?.takeIf { it.isNotBlank() }?.let { return it.replaceFirstChar { c -> c.uppercase() } }
+    return if (Lang.en) "Mahmud" else "محمود" }
 
 /** §C1: one personality mark per surface — a bold headline and the model name in quiet grey. No watermark, no gradient. */
 @Composable fun EmptyHeadline(modifier: Modifier, model: String) {

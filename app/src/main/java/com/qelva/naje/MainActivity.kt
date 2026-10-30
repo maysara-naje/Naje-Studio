@@ -155,7 +155,7 @@ fun NajeRoot(preview: Boolean, args: StartArgs) {
 
 @Composable
 fun App(preview: Boolean, a: StartArgs, theme: String, setTheme: (String) -> Unit) {
-    PreviewFlags.screen = a.screen; PreviewFlags.sub = a.draft
+    PreviewFlags.screen = a.screen; PreviewFlags.sub = a.draft; PreviewFlags.preview = preview; if (preview) PreviewFlags.hour = 23
     var signedIn by remember { mutableStateOf(preview || Backend.auth?.currentUser != null) }
     if (!signedIn || a.screen == "login" || a.screen == "login-email") { LoginScreen(still = preview, startEmail = a.screen == "login-email", stillT = a.draft.toFloatOrNull() ?: 3.4f) { signedIn = true }; return }
     val link by DeepLink.pending
@@ -198,6 +198,7 @@ fun App(preview: Boolean, a: StartArgs, theme: String, setTheme: (String) -> Uni
     val dl by DeepLinkTarget; LaunchedEffect(dl) { dl?.let { openChat = it; chatType = it.second; DeepLinkTarget.value = null; go(Tab.Chat) } }
     var botOpen by remember { mutableStateOf<Pair<Bot?, String>?>(when (a.screen) { "bot" -> Bots.samples[0] to (a.draft.ifBlank { "chat" }); "bot-new" -> null to "new"; else -> null }) }
     var notif by remember { mutableStateOf(preview && a.screen == "notifications") }
+    var chatsSheet by remember { mutableStateOf(preview && a.screen == "chats") }
     LaunchedEffect(tab, openChat, studio) {
         if (!TempChat.on) return@LaunchedEffect
         if (tab != Tab.Chat || openChat != null || studio != null) {
@@ -210,27 +211,47 @@ fun App(preview: Boolean, a: StartArgs, theme: String, setTheme: (String) -> Uni
         }
     }
     ModalNavigationDrawer(drawerState = drawer, gesturesEnabled = studio == null, drawerContent = {
-        ModalDrawerSheet(drawerContainerColor = Paper, modifier = Modifier.width(320.dp)) {
-            Column(Modifier.fillMaxHeight().padding(horizontal = 16.dp)) {
-                Spacer(Modifier.height(12.dp))
-                ProfileRow(preview, tab == Tab.Account) { go(Tab.Account) }
-                Spacer(Modifier.height(14.dp))
-                Column(Modifier.fillMaxWidth().tile(22.dp)) {
-                    DrawerLine(Icons.Outlined.EditNote, if (Lang.en) "New chat" else "محادثة جديدة") { newChat() }
-                    NajeDivider(startInset = 16.dp)
-                    DrawerLine(Icons.Outlined.GridView, if (Lang.en) "Naje Studios" else "استوديوهات ناجي", tab == Tab.Studios && studio == null) { go(Tab.Studios) }
-                    NajeDivider(startInset = 16.dp)
-                    DrawerLine(Icons.Outlined.Folder, tr(R.string.s_340ba91b), tab == Tab.Files) { go(Tab.Files) }
-                    NajeDivider(startInset = 16.dp)
-                    DrawerLine(Icons.Outlined.NotificationsNone, tr(R.string.s_27fa7a60), notif) { notif = true; scope.launch { drawer.close() } }
+        // web AiStudio sidebar: white, w320, square edge; header 60 · profile card · black new-chat button · links · library · favorites · recent chats · settings footer.
+        ModalDrawerSheet(drawerContainerColor = W.canvas, drawerShape = androidx.compose.ui.graphics.RectangleShape, modifier = Modifier.width(320.dp)) {
+            fun close() { scope.launch { drawer.close() } }
+            Column(Modifier.fillMaxHeight()) {
+                Row(Modifier.fillMaxWidth().height(60.dp).padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Icon(painterResource(R.drawable.ic_logo), null, Modifier.size(20.dp), tint = androidx.compose.ui.graphics.Color(0xFF8B5CF6)); Spacer(Modifier.width(10.dp))
+                    Text(if (Lang.en) "Naje Studio" else "استوديو ناجي", color = W.ink, fontSize = 14.sp, fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false)
+                    Spacer(Modifier.weight(1f))
+                    // Android-only extras kept from the old drawer, folded into quiet header buttons so the list matches the web.
+                    WIconBtn(LuLayoutGrid, if (Lang.en) "All Naje studios" else "كل استوديوهات ناجي", size = 28.dp, glyph = 16.dp, tint = W.zinc700, active = tab == Tab.Studios && studio == null) { go(Tab.Studios) }
+                    Spacer(Modifier.width(4.dp))
+                    WIconBtn(Icons.Outlined.NotificationsNone, tr(R.string.s_27fa7a60), size = 28.dp, glyph = 16.dp, tint = W.zinc700, active = notif) { notif = true; close() }
+                    Spacer(Modifier.width(4.dp)); WIconBtn(LuPanelRight, if (Lang.en) "Close sidebar" else "إغلاق الشريط", size = 28.dp, glyph = 16.dp, tint = W.zinc700) { close() } }
+                Box(Modifier.fillMaxWidth().height(1.dp).background(W.line.copy(alpha = .6f)))
+                Column(Modifier.weight(1f).padding(horizontal = 14.dp)) {
+                    // Upper links scroll on short screens so the recent-chats list always keeps room below.
+                    Column(Modifier.heightIn(max = 500.dp).verticalScroll(rememberScrollState())) {
+                    Spacer(Modifier.height(14.dp))
+                    WProfileCard(preview) { go(Tab.Account) }
+                    Spacer(Modifier.height(14.dp))
+                    WPrimaryButton(if (Lang.en) "New chat space" else "مساحة دردشة جديدة") { newChat() }
+                    Spacer(Modifier.height(12.dp))
+                    WDrawerRow({ WDrawerIcon(LuFolder) }, if (Lang.en) "Your projects & workspaces" else "مشاريعك ومساحات العمل") { OpenStudio.id = "projects"; close() }
+                    WDrawerRow({ WStudioTile(LuSparkles, androidx.compose.ui.graphics.Color(0xFF7C3AED)) }, "Creative Studio") { OpenStudio.id = "creative"; close() }
+                    WDrawerRow({ WStudioTile(LuTrendingUp, W.amber700) }, "Naje AD") { OpenStudio.id = "ad"; close() }
+                    WDrawerRow({ WStudioTile(LuFilm, androidx.compose.ui.graphics.Color(0xFFDB2777)) }, "Naje Motion") { OpenStudio.id = "ident"; close() }
+                    WHair(); WSection(if (Lang.en) "Library" else "المكتبة")
+                    WDrawerRow({ WDrawerIcon(LuImage) }, if (Lang.en) "Images" else "الصور", tab == Tab.Files) { go(Tab.Files) }
+                    WDrawerRow({ WDrawerIcon(LuFilm) }, if (Lang.en) "Videos" else "الفيديوهات") { go(Tab.Files) }
+                    WHair()
+                    WDrawerRow({ WDrawerIcon(LuStar, W.amber) }, if (Lang.en) "Favorites" else "المفضلة") { OpenStudio.id = "favorites"; close() }
+                    if (Caps.bots) { BotsSection(preview, onOpen = { botOpen = it to "chat"; close() }, onNew = { botOpen = null to "new"; close() }) }
+                    BackgroundRuns(preview) { id -> openChat = id to "agent"; go(Tab.Chat) }
+                    }
+                    WHair()
+                    Row(verticalAlignment = Alignment.CenterVertically) { Box(Modifier.weight(1f)) { WSection(if (Lang.en) "Recent chats" else "الدردشات الأخيرة") }
+                        Text(if (Lang.en) "All" else "عرض الكل", Modifier.clip(RoundedCornerShape(8.dp)).clickable { chatsSheet = true; RunsDot.has = false; close() }.padding(horizontal = 8.dp, vertical = 4.dp), color = W.muted, fontSize = 11.sp, fontWeight = FontWeight.SemiBold) }
+                    Box(Modifier.weight(1f)) { HistoryScreen(preview) { id, t -> openChat = id to t; chatType = t; go(Tab.Chat) } }
                 }
-                if (Caps.bots) {
-                    Spacer(Modifier.height(16.dp))
-                    BotsSection(preview, onOpen = { botOpen = it to "chat"; scope.launch { drawer.close() } }, onNew = { botOpen = null to "new"; scope.launch { drawer.close() } })
-                }
-                BackgroundRuns(preview) { id -> openChat = id to "agent"; go(Tab.Chat) }
-                Text(tr(R.string.s_4875299b), color = Muted, fontSize = 12.sp, modifier = Modifier.padding(start = 8.dp, top = 16.dp, bottom = 4.dp))
-                Box(Modifier.weight(1f)) { HistoryScreen(preview) { id, t -> openChat = id to t; chatType = t; go(Tab.Chat) } }
+                Box(Modifier.fillMaxWidth().height(1.dp).background(W.line.copy(alpha = .6f)))
+                Box(Modifier.padding(horizontal = 14.dp, vertical = 8.dp)) { WDrawerRow({ WDrawerIcon(LuUser, androidx.compose.ui.graphics.Color(0xFF9333EA)) }, if (Lang.en) "Settings" else "الإعدادات", tab == Tab.Account, bold = true) { go(Tab.Account) } }
             }
         } }) {
     Column(Modifier.fillMaxSize().systemBarsPadding().imePadding()) {
@@ -269,7 +290,8 @@ fun App(preview: Boolean, a: StartArgs, theme: String, setTheme: (String) -> Uni
     } }
     if (showModels) ModelSheet(chatType, st) { showModels = false }
     if (notif) NotificationsSheet(preview) { notif = false }
-    LaunchedEffect(Unit) { if (preview) { Caps.live = a.screen == "live" || a.screen == "live-door"; LiveCall.open = a.screen == "live" } else Caps.load() }
+    if (chatsSheet) ChatsSheet(preview, chatType, { newChat() }, { id, t -> openChat = id to t; chatType = t; go(Tab.Chat) }, { go(Tab.Account) }) { chatsSheet = false }
+    LaunchedEffect(Unit) { if (preview) { Caps.live = a.screen in listOf("live", "live-door", "chat", "msgmenu", "msgcost", "convsheet", "chatreply", "thinking"); LiveCall.open = a.screen == "live" } else Caps.load() }
     if (LiveCall.open) LiveCallScreen(preview) { LiveCall.open = false }
 }
 
@@ -327,6 +349,8 @@ fun webSample(screen: String?, type: String): List<Msg> = when {
     screen == "thinking" -> listOf(Msg("user", tr(R.string.s_6c849365)))
     screen == "routed" -> listOf(Msg("user", tr(R.string.s_1d3d4e69)), Msg("assistant", tr(R.string.s_81eea76a), steps = listOf(Step("ناجي اختار: صورة · ${IMAGE_MODELS.first { it.id == "spectra" }.label} · HD · 4:5", emptyList(), "done"))))
     screen == "videoredirect" -> listOf(Msg("user", tr(R.string.s_d5d38cce)), Msg("assistant", tr(R.string.s_5e5a6b25), videoPrompt = tr(R.string.s_d5d38cce)))
+    (screen == "msgmenu" || screen == "msgcost" || screen == "convsheet") && type == "text" -> listOf(Msg("user", if (Lang.en) "Hi" else "هلا"),
+        Msg("assistant", if (Lang.en) "Hi! I'm \"Naje\", here to help with any engineering, creative or technical idea you have.\n\nHow can I help you today?" else "أهلاً بك! أنا \"ناجي\"، معك هنا لمساعدتك في أي فكرة هندسية، إبداعية، أو تقنية تخطر ببالك.\n\nكيف يمكنني أن أخدمك اليوم؟", remoteId = "preview-1"))
     screen == "chatreply" && type == "text" -> listOf(Msg("user", tr(R.string.s_6c849365)),
         Msg("assistant", tr(R.string.s_da73a703), steps = listOf(Step(tr(R.string.s_f56daecb), emptyList(), "done"))))
     screen == "chatreply" -> listOf(Msg("user", TYPE_STARTERS[type]?.first()?.prompt ?: ""), Msg("assistant", tr(R.string.s_a45eaff2), steps = listOf(Step(tr(R.string.s_e54198b0), emptyList(), "done"))))
@@ -335,25 +359,25 @@ fun webSample(screen: String?, type: String): List<Msg> = when {
 
 @OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
 @Composable
-fun TopBar(tab: Tab, model: String?, onMenu: () -> Unit, onModel: () -> Unit, onNew: () -> Unit, temp: Boolean = false, onTemp: (() -> Unit)? = null, preview: Boolean, onOpenChat: (String, String) -> Unit = { _, _ -> }, currentType: String = "text", onSettings: () -> Unit = {}, scrolled: Boolean = false) = Box(Modifier.fillMaxWidth().height(60.dp).scrollEdgeHairline(scrolled)) {
-    Row(Modifier.fillMaxSize().padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-        IconButton(onMenu, Modifier.size(48.dp)) { Icon(Icons.Outlined.Menu, tr(R.string.s_426510a4), tint = Ink) }
-        if (model == null) Text(tab.label, style = MaterialTheme.typography.titleMedium, color = Ink, modifier = Modifier.padding(start = 8.dp))
+fun TopBar(tab: Tab, model: String?, onMenu: () -> Unit, onModel: () -> Unit, onNew: () -> Unit, temp: Boolean = false, onTemp: (() -> Unit)? = null, preview: Boolean, onOpenChat: (String, String) -> Unit = { _, _ -> }, currentType: String = "text", onSettings: () -> Unit = {}, scrolled: Boolean = false) = Box(Modifier.fillMaxWidth().height(48.dp)) {
+    // web AiStudio header: 48 tall, no hairline. Visual right: panel-right (drawer). Visual left: ghost on home; new-chat + ⋮ inside a chat.
+    Row(Modifier.fillMaxSize().padding(horizontal = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+        Box { WIconBtn(LuPanelRight, tr(R.string.s_426510a4), size = 34.dp, glyph = 22.dp, tint = W.zinc700, onClick = onMenu)
+            if (RunsDot.has) Box(Modifier.align(Alignment.TopEnd).padding(top = 5.dp, end = 5.dp).size(7.dp).clip(CircleShape).background(W.live)) }
+        if (model == null) Text(tab.label, fontSize = 14.sp, fontWeight = FontWeight.Bold, color = W.ink, modifier = Modifier.padding(start = 8.dp))
         Spacer(Modifier.weight(1f))
-        // Temporary chat toggle (chat only). Filled well when on so the state reads at a glance.
-        if (model != null && onTemp != null) IconButton(onTemp, Modifier.pressScale(.9f).selectPulse(temp, Ink)) {
-            Box(Modifier.size(36.dp).clip(androidx.compose.foundation.shape.CircleShape).background(if (temp) Ink else androidx.compose.ui.graphics.Color.Transparent), contentAlignment = Alignment.Center) {
-                val rot = androidx.compose.animation.core.animateFloatAsState(if (temp) 30f else 0f, androidx.compose.animation.core.tween(280), label = "tempRot").value
-                Icon(TempChat.icon, if (temp) (if (Lang.en) "Temporary chat on. Tap to end" else "المحادثة المؤقتة مفعّلة، اضغط لإنهائها") else (if (Lang.en) "Start a temporary chat" else "ابدأ محادثة مؤقتة"), Modifier.size(21.dp).graphicsLayer { rotationZ = rot }, tint = if (temp) Paper else Ink) } }
-        // Temp ⋮ only after the first message — share / end. Hidden on empty temp.
-        if (temp && ChatBusy.msgCount > 0) TempOverflowMenu(hasMessages = true, transcript = ChatBusy.transcript, onEnd = {
-            TempLeave.ask(ChatBusy.msgCount) { TempChat.on = false; onNew() }
-        })
-        var chats by remember { mutableStateOf(preview && PreviewFlags.screen == "chats") }
-        IconButton({ chats = true; RunsDot.has = false }, Modifier.size(48.dp)) {
-            Box { Icon(NajeChatsIcon, if (Lang.en) "Chats" else "المحادثات", Modifier.size(22.dp), tint = Ink)
-                if (RunsDot.has) Box(Modifier.align(Alignment.TopEnd).padding(top = 10.dp, end = 10.dp).size(7.dp).clip(CircleShape).background(Ink)) } }
-        if (chats) ChatsSheet(preview, currentType, onNew, { id, t -> onOpenChat(id, t) }, onSettings) { chats = false }
+        val inChat = model != null && ChatBusy.msgCount > 0
+        if (inChat) {
+            WIconBtn(LuNewChat, if (Lang.en) "New chat" else "دردشة جديدة", size = 32.dp, glyph = 20.dp, tint = W.zinc700) { onNew() }
+            Spacer(Modifier.width(4.dp))
+            if (temp) TempOverflowMenu(hasMessages = true, transcript = ChatBusy.transcript, onEnd = { TempLeave.ask(ChatBusy.msgCount) { TempChat.on = false; onNew() } })
+            else { var sheet by remember { mutableStateOf(preview && PreviewFlags.screen == "convsheet") }
+                WIconBtn(LuEllipsisVertical, if (Lang.en) "Chat options" else "خيارات المحادثة", size = 32.dp, glyph = 20.dp, tint = W.zinc700, active = sheet) { sheet = true }
+                if (sheet) ConversationSheet(preview, onNew) { sheet = false } }
+        } else if (model != null && onTemp != null) {
+            WIconBtn(NajeGhost, if (temp) (if (Lang.en) "Temporary chat on. Tap to end" else "المحادثة المؤقتة مفعّلة، اضغط لإنهائها") else (if (Lang.en) "Start a temporary chat" else "ابدأ محادثة مؤقتة"),
+                size = 32.dp, glyph = 22.dp, tint = if (temp) W.ink else W.zinc700, active = temp) { onTemp() }
+        }
     }
     // No centered logo mark — model chip lives in the composer only.
 }
@@ -446,12 +470,14 @@ fun fmtTime(ms: Long): String = keepLatn(SimpleDateFormat(tr(R.string.s_ac20e283
                 android.util.Log.w("NajeHistory", "remoteChats failed net=$net: ${e.javaClass.simpleName} ${e.message}")
             } }
     when {
-        list == null -> Column(Modifier.fillMaxSize().padding(top = 8.dp)) { repeat(8) { SkeletonRow() } }
-        list!!.isEmpty() -> StateMsg(Icons.Outlined.History, tr(R.string.s_71d8c626), tr(R.string.s_fb7229fa))
+        list == null -> Column(Modifier.fillMaxSize().padding(top = 8.dp)) { repeat(6) { SkeletonRow() } }
+        list!!.isEmpty() -> Column(Modifier.fillMaxWidth().padding(vertical = 24.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+            Icon(Icons.Outlined.History, null, Modifier.size(28.dp), tint = W.zinc300)
+            Text(if (Lang.en) "No previous chats." else "لا توجد محادثات مسبقة.", Modifier.padding(top = 6.dp), color = androidx.compose.ui.graphics.Color(0xFFA1A1AA), fontSize = 11.sp) }
         else -> Column { if (offline) Text(tr(R.string.s_993f22e5), Modifier.fillMaxWidth().clickable { refresh++ }.padding(20.dp, 10.dp), color = Muted, fontSize = 12.sp)
             var pr by remember { mutableStateOf(false) }; LaunchedEffect(list) { pr = false }
             androidx.compose.material3.pulltorefresh.PullToRefreshBox(pr, { pr = true; refresh++ }) {
-            LazyColumn(Modifier.fillMaxSize()) { items(list!!.sortedByDescending { it.first in pinned }, key = { it.first }) { (id, t, at) -> ChatRow(t, if (at > 0) fmtTime(at) else "", typeIcon(types[id] ?: "text"), id in pinned, { if (!preview) open(id, types[id] ?: "text") }) { if (!id.startsWith("android-")) menu = id to t }; NajeDivider(startInset = 16.dp) } } } }
+            LazyColumn(Modifier.fillMaxSize()) { items(list!!.sortedByDescending { it.first in pinned }, key = { it.first }) { (id, t, at) -> WChatRow(t, types[id] ?: "text", id in pinned, { if (!preview) open(id, types[id] ?: "text") }) { if (!id.startsWith("android-")) menu = id to t } } } } }
     }
 }
 
@@ -655,6 +681,9 @@ object PreviewFlags {
     var sub: String
         get() = if (BuildConfig.DEBUG) _sub else ""
         set(v) { _sub = if (BuildConfig.DEBUG) v else "" }
+    /** Debug screenshots: pin the greeting hour (-1 = real clock). */
+    var hour = -1
+    var preview = false
     val cvTab get() = when (sub) { "coach" -> 1; "paper" -> 2; else -> 0 }
 }
 

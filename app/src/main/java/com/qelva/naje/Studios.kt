@@ -167,11 +167,12 @@ fun StudioScreen(s0: Studio, preview: Boolean, back: () -> Unit) = Column(Modifi
     }
     Row(Modifier.fillMaxWidth().padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
         IconButton(back) { Icon(Icons.AutoMirrored.Outlined.ArrowBack, tr(R.string.s_11e83767)) }
-        if (build) { BuildMark(22.dp); Spacer(Modifier.width(8.dp)) }
-        Text(if (build) BUILD_NAME else s.name, style = MaterialTheme.typography.titleMedium, color = Ink, modifier = Modifier.weight(1f))
+        if (build) { BuildMark(24.dp); Spacer(Modifier.width(8.dp)) }
+        if (build) Text(BUILD_NAME, color = Ink, fontSize = 14.sp, fontWeight = FontWeight.Bold, letterSpacing = (-0.35).sp, modifier = Modifier.weight(1f))
+        else Text(s.name, style = MaterialTheme.typography.titleMedium, color = Ink, modifier = Modifier.weight(1f))
         if (build) BuildSwitch(s.id) { id -> Prefs.setBuildMode(ctxBuild, id); s = STUDIOS.first { it.id == id } }
     }
-    NajeDivider()
+    if (!build) NajeDivider() // SPEC: 48dp header with no hairline
     if (build) BuildChrome(preview, s.id == "dev")
     LaunchedEffect(Unit) { if (!preview) UserTier.load() else if (PreviewFlags.sub == "gate") UserTier.rank = 2 }
     val need = STUDIO_MIN_TIER[s.id] ?: 0
@@ -520,14 +521,20 @@ val STUDIO_MIN_TIER = mapOf("agent" to 3, "ad" to 3, "bot" to 3, "dev" to 2, "cr
 val BUILD_NAME get() = if (Lang.en) "Naje Build" else "ناجي بيلد"
 
 /** Stacked slabs with a soft ground shadow. One mark for Naje Build, not a generic robot. */
+private fun bL(ar: String, en: String) = if (Lang.en) en else ar
+
+/** Naje Build mark (v2): an ink tile holding code brackets around a terracotta building block. */
 @Composable fun BuildMark(size: androidx.compose.ui.unit.Dp = 28.dp) {
-    val ink = Ink
+    val ink = Ink; val paper = Paper; val block = W.terracotta
     Canvas(Modifier.size(size)) {
         val s = this.size.minDimension
-        drawOval(ink.copy(alpha = .10f), androidx.compose.ui.geometry.Offset(s * .14f, s * .82f), androidx.compose.ui.geometry.Size(s * .72f, s * .12f))
-        listOf(.58f to .28f, .42f to .55f, .26f to 1f).forEach { (y, a) ->
-            drawRoundRect(ink.copy(alpha = a), androidx.compose.ui.geometry.Offset(s * .14f, s * y), androidx.compose.ui.geometry.Size(s * .72f, s * .16f), androidx.compose.ui.geometry.CornerRadius(s * .08f, s * .08f))
-        }
+        drawRoundRect(ink, cornerRadius = androidx.compose.ui.geometry.CornerRadius(s * .28f))
+        val st = androidx.compose.ui.graphics.drawscope.Stroke(width = s * .085f, cap = androidx.compose.ui.graphics.StrokeCap.Round, join = androidx.compose.ui.graphics.StrokeJoin.Round)
+        fun chevron(x0: Float, x1: Float) = androidx.compose.ui.graphics.Path().apply { moveTo(s * x0, s * .33f); lineTo(s * x1, s * .5f); lineTo(s * x0, s * .67f) }
+        drawPath(chevron(.30f, .19f), paper, style = st)
+        drawPath(chevron(.70f, .81f), paper, style = st)
+        drawRoundRect(block, androidx.compose.ui.geometry.Offset(s * .385f, s * .385f), androidx.compose.ui.geometry.Size(s * .23f, s * .23f), androidx.compose.ui.geometry.CornerRadius(s * .06f))
+        drawRoundRect(paper.copy(alpha = .9f), androidx.compose.ui.geometry.Offset(s * .385f, s * .66f), androidx.compose.ui.geometry.Size(s * .23f, s * .05f), androidx.compose.ui.geometry.CornerRadius(s * .025f))
     }
 }
 
@@ -555,12 +562,19 @@ object BuildMore {
     var showPublish by remember { mutableStateOf(preview && PreviewFlags.sub in listOf("publish", "secrets", "settings")) }
     var slug by remember { mutableStateOf(if (preview) "naje" else "app") }
     var menu by remember { mutableStateOf(false) }
-    // Quiet strip: label + Publish + ⋯ — no pill stacks, no plan card.
+    // Plan limits from the server (apps used / allowed); hidden until known.
+    var limits by remember { mutableStateOf<JSONObject?>(if (preview) JSONObject().put("apps", 5).put("apps_used", 2).put("plan", "Naje Dev").put("custom_domain", true) else null) }
+    LaunchedEffect(Unit) { if (!preview) limits = runCatching { JSONObject(Backend.get("/v1/build/limits")) }.getOrNull()?.takeIf { it.has("apps") } }
+    // Quiet strip (SPEC): label + plan chip + Publish + ⋯.
     Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-        Text(if (code) (if (Lang.en) "Code sandbox" else "ساندبوكس الكود") else (if (Lang.en) "Build apps & sites" else "بناء التطبيقات والمواقع"),
-            Modifier.weight(1f), color = Muted, fontSize = 13.sp, maxLines = 1)
-        Text(if (Lang.en) "Publish" else "نشر", Modifier.clip(RoundedCornerShape(18.dp)).background(Ink).clickable { showPublish = true }
-            .padding(horizontal = 14.dp, vertical = 8.dp), color = Paper, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+        Column(Modifier.weight(1f)) {
+            Text(if (code) (if (Lang.en) "Code sandbox" else "ساندبوكس الكود") else (if (Lang.en) "Build apps & sites" else "بناء التطبيقات والمواقع"),
+                color = W.zinc700, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
+            limits?.let { l -> val apps = l.optInt("apps"); val used = l.optInt("apps_used")
+                Text(if (apps <= 0) bL("البناء مش ضمن باقتك", "Build isn't in your plan") else bL("التطبيقات $used/$apps · ${l.optString("plan")}${if (l.optBoolean("custom_domain")) " · دومين خاص" else ""}", "Apps $used/$apps · ${l.optString("plan")}${if (l.optBoolean("custom_domain")) " · custom domain" else ""}"),
+                    color = if (apps in 1..used) W.amber700 else W.icon, fontSize = 11.sp, maxLines = 1) } }
+        Text(if (Lang.en) "Publish" else "نشر", Modifier.height(32.dp).clip(RoundedCornerShape(12.dp)).background(Ink).clickable { showPublish = true }
+            .wrapContentHeight(Alignment.CenterVertically).padding(horizontal = 14.dp), color = Paper, fontSize = 12.sp, fontWeight = FontWeight.Bold)
         Spacer(Modifier.width(6.dp))
         Box {
             IconButton({ menu = true }, Modifier.size(40.dp)) { Icon(Icons.Outlined.MoreVert, if (Lang.en) "More" else "المزيد", tint = Ink) }

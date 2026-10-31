@@ -32,6 +32,8 @@ object Billing : PurchasesUpdatedListener {
     @Volatile private var ready = false
     @Volatile private var lastSetupCode = BillingClient.BillingResponseCode.SERVICE_DISCONNECTED
     @Volatile private var lastQueryCode = BillingClient.BillingResponseCode.OK
+    /** Play's own debug text for the last failure — shown (short) so a tester can tell us the exact reason. */
+    @Volatile private var lastDebug: String = ""
     /** product ids Play reported as not fetchable (not created / not active / not available to this account) */
     private val missing = mutableSetOf<String>()
     private var connecting: CompletableDeferred<Int>? = null
@@ -56,7 +58,9 @@ object Billing : PurchasesUpdatedListener {
             code = suspendCancellableCoroutine { k ->
                 var done = false
                 c.startConnection(object : BillingClientStateListener {
-                    override fun onBillingSetupFinished(r: BillingResult) { ready = r.responseCode == BillingClient.BillingResponseCode.OK; if (!done) { done = true; k.resume(r.responseCode) } }
+                    override fun onBillingSetupFinished(r: BillingResult) { ready = r.responseCode == BillingClient.BillingResponseCode.OK
+                        if (!ready) lastDebug = r.debugMessage.orEmpty()
+                        android.util.Log.i("NajeBilling", "setup code=${r.responseCode} debug=${r.debugMessage}"); if (!done) { done = true; k.resume(r.responseCode) } }
                     override fun onBillingServiceDisconnected() { ready = false; if (!done) { done = true; k.resume(BillingClient.BillingResponseCode.SERVICE_DISCONNECTED) } }
                 })
             }
@@ -72,6 +76,8 @@ object Billing : PurchasesUpdatedListener {
         val params = QueryProductDetailsParams.newBuilder().setProductList(PRODUCT_OF.values.map {
             QueryProductDetailsParams.Product.newBuilder().setProductId(it).setProductType(BillingClient.ProductType.INAPP).build() }).build()
         val (code, list, unfetched) = suspendCancellableCoroutine { k -> c.queryProductDetailsAsync(params) { r, res ->
+            if (r.responseCode != BillingClient.BillingResponseCode.OK) lastDebug = r.debugMessage.orEmpty()
+            else if (res.unfetchedProductList.isNotEmpty()) lastDebug = res.unfetchedProductList.joinToString { "${it.productId}:${it.statusCode}" }
             k.resume(Triple(r.responseCode, res.productDetailsList, res.unfetchedProductList.map { it.productId })) } }
         lastQueryCode = code
         if (code == BillingClient.BillingResponseCode.OK) { missing.clear(); missing.addAll(unfetched) }
@@ -87,14 +93,23 @@ object Billing : PurchasesUpdatedListener {
         src == "com.android.vending"
     }.getOrDefault(true)
 
-    /** The real reason the buy can't start, in the user's language. */
-    private fun reason(code: Int, productId: String?): String = when {
-        code == BillingClient.BillingResponseCode.BILLING_UNAVAILABLE -> tr(if (installedFromPlay()) R.string.bill_no_play else R.string.bill_not_from_play)
-        code == BillingClient.BillingResponseCode.NETWORK_ERROR || code == BillingClient.BillingResponseCode.SERVICE_UNAVAILABLE -> tr(R.string.bill_network)
-        code == BillingClient.BillingResponseCode.SERVICE_DISCONNECTED -> tr(R.string.bill_unavailable)
-        code == BillingClient.BillingResponseCode.ITEM_UNAVAILABLE || (productId != null && productId in missing) ->
-            tr(if (installedFromPlay()) R.string.bill_not_found else R.string.bill_not_from_play)
-        else -> tr(R.string.bill_code, code)
+    /** The real reason the buy can't start, in the user's language. Every branch maps exactly one Play response code;
+     *  unknown codes keep the number + Play's debug text so nothing is mislabelled as "Play not available". */
+    private fun reason(code: Int, productId: String?): String {
+        val fromPlay = installedFromPlay()
+        val base = when {
+            !fromPlay -> tr(R.string.bill_not_from_play)
+            code == BillingClient.BillingResponseCode.BILLING_UNAVAILABLE -> tr(R.string.bill_no_billing)          // account country / payments not supported
+            code == BillingClient.BillingResponseCode.NETWORK_ERROR -> tr(R.string.bill_network)
+            code == BillingClient.BillingResponseCode.SERVICE_UNAVAILABLE || code == BillingClient.BillingResponseCode.SERVICE_DISCONNECTED -> tr(R.string.bill_unavailable)
+            code == BillingClient.BillingResponseCode.ITEM_UNAVAILABLE || (productId != null && productId in missing) -> tr(R.string.bill_not_found)
+            code == BillingClient.BillingResponseCode.DEVELOPER_ERROR -> tr(R.string.bill_dev_error)
+            code == BillingClient.BillingResponseCode.FEATURE_NOT_SUPPORTED -> tr(R.string.bill_old_play)
+            code == BillingClient.BillingResponseCode.ERROR -> tr(R.string.bill_play_error)
+            else -> tr(R.string.bill_code, code)
+        }
+        val dbg = lastDebug.trim().take(90)
+        return base + "\n" + tr(R.string.bill_detail, code) + (if (dbg.isNotEmpty()) " · $dbg" else "")
     }
 
     /** Account binding: Play stores sha256(uid); the server rejects a token whose obfuscatedAccountId isn't the caller's. */

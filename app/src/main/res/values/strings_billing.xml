@@ -10,4 +10,9 @@
   <string name="bill_pending">الدفع قيد المعالجة، النقاط بتنزل أول ما يكتمل.</string>
   <string name="bill_done">تمت إضافة %1$d نقطة ✓</string>
   <string name="bill_retry">انخصم الدفع، وعم نكمّل إضافة النقاط تلقائيًا.</string>
+  <string name="bill_no_billing">Google Play ما بيسمح بالدفع على هالحساب. غالبًا السبب إنه بلد حساب Play مش من البلاد اللي فيها شراء داخل التطبيقات، أو إنه ما في طريقة دفع مضافة. افتح Play ← الحساب ← الدفعات والاشتراكات وتأكّد من البلد وطريقة الدفع.</string>
+  <string name="bill_dev_error">في خطأ بإعداد الباقة عندنا، مش منك. ما انخصم منك شي، وعم نصلّحه.</string>
+  <string name="bill_old_play">نسخة متجر Play عندك قديمة وما بتدعم هالنوع من الشراء. حدّث متجر Play وجرّب.</string>
+  <string name="bill_play_error">صار خطأ من جهة Google Play. ما انخصم منك شي، جرّب كمان شوي.</string>
+  <string name="bill_detail">رمز Play: %1$d</string>
 </resources>

@@ -10,4 +10,9 @@
   <string name="bill_pending">Payment is pending; points arrive once it completes.</string>
   <string name="bill_done">%1$d points added ✓</string>
   <string name="bill_retry">Payment received; we\'re finishing adding your points automatically.</string>
+  <string name="bill_no_billing">Google Play won\'t take payments on this account. Usually the Play account\'s country doesn\'t support in-app purchases, or no payment method is set. Open Play → Account → Payments &amp; subscriptions and check the country and payment method.</string>
+  <string name="bill_dev_error">There\'s a setup error with this plan on our side. You were not charged; we\'re fixing it.</string>
+  <string name="bill_old_play">Your Play Store is too old for this purchase. Update the Play Store and try again.</string>
+  <string name="bill_play_error">Google Play returned an error. You were not charged; try again shortly.</string>
+  <string name="bill_detail">Play code: %1$d</string>
 </resources>

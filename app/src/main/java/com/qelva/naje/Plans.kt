@@ -121,7 +121,7 @@ private fun l(ar: String, en: String) = if (Lang.en) en else ar
                 color = W.ink, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(top = 10.dp)); ManageSubscriptionButton(Billing.PRODUCT_OF[p.id]) }
         else if (!blocked) Button({ (ctx as? android.app.Activity)?.let { Billing.buy(it, p.id) } }, Modifier.padding(top = 12.dp).heightIn(min = 40.dp), shape = CircleShape, enabled = busy == null,
             colors = ButtonDefaults.buttonColors(W.ink, W.inverse)) {
-            Text(if (busy == p.id) l("بانتظار Google Play…", "Waiting for Google Play…") else l("اشترك عبر Google Play", "Subscribe with Google Play"), fontSize = 13.sp) }
+            Text(if (busy == p.id) l("بانتظار Google Play…", "Waiting for Google Play…") else l("اشترك الآن", "Subscribe now"), fontSize = 13.sp) }
     }
 }
 

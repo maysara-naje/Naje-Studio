@@ -311,6 +311,7 @@ fun ChatScreen(preview: Boolean, draft: String = "", sample: List<Msg> = emptyLi
                             r.optJSONObject("audit")?.takeIf { !it.optBoolean("passed", true) }?.let { throw ApiError(tr(R.string.s_350ff9fe) + it.optString("feedback").take(200)) } }
                         r }
                     res.onSuccess { r -> consumed += if (r.optBoolean("duplicate")) 0.0 else r.optDouble("pointsDeducted", 0.0)
+                        if (studio?.id == "agent") r.optJSONObject("output")?.let { o -> o.optString("previewHtml").takeIf { it.isNotBlank() }?.let { BuildPub.remember(ctx, remoteId ?: localId, it, o.optString("projectName")) } }
                         val out = r.opt("output"); allMedia += findMedia(r); outStep.append(outputText(out).take(1500)).append('\n')
                         if (tc.optString("name") == "brand_identity" && out is JSONObject && out.has("palette")) brand = JSONObject(brand.toString()).apply { out.keys().forEach { put(it, out.get(it)) } }
                         tc.put("status", "completed").put("output", outputText(out).take(2000))
@@ -342,6 +343,10 @@ fun ChatScreen(preview: Boolean, draft: String = "", sample: List<Msg> = emptyLi
                 }
                 MessageShell(m, hl == m.id, onReply = { quote = it }, onQuoteTap = { qid -> val i2 = msgs.indexOfFirst { it.id == qid }; if (i2 >= 0) { hl = qid; scope.launch { list.animateScrollToItem(i2) } } }, onRegenerate = null, onEdit = null) { MessageView(m, busy, onQuick = ::send, onApprove = { runPlan(m) }) } }
                 if (busy && msgs.lastOrNull()?.kind != "progress" && msgs.lastOrNull()?.let { it.role == "assistant" && it.text.isNotEmpty() && it.kind == "reply" && it.steps.isEmpty() } != true) item { Thinking() }
+                // The published-app card sits right under the build reply.
+                if (studio?.id == "agent" && (if (preview) PreviewFlags.sub.startsWith("pub-") else BuildPub.html != null || BuildPub.project != null)) item("pub-card") {
+                    PublishedAppCard(preview, pubAppName()) { BuildPub.sheet = "publish" }
+                }
             }
         }
         if (attachNames.isNotEmpty() || attachErr != null || workspaceId != null) Row(Modifier.fillMaxWidth().background(Bar).horizontalScroll(rememberScrollState()).padding(horizontal = 12.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -352,17 +357,23 @@ fun ChatScreen(preview: Boolean, draft: String = "", sample: List<Msg> = emptyLi
         }
         QuoteBar(quote) { quote = null }
         if (studio?.id == "cv") CvBar(busy) { send(it) }
-        var showPublish by remember { mutableStateOf(preview && PreviewFlags.sub == "publish") }
-        var projectSlug by remember { mutableStateOf("naje") }
-        if (studio?.id == "agent" || studio?.id == "dev") LaunchedEffect(msgs.size) { BuildView.url = if (msgs.any { it.kind == "result" }) "https://$projectSlug.qelva.site" else null }
-        if (studio?.id == "agent" && msgs.isNotEmpty() && msgs.any { it.kind == "result" || it.media.isNotEmpty() }) {
-            BuildProjectCard(projectSlug, preview = preview, onOpen = {
-                val url = "https://$projectSlug.qelva.site"
-                runCatching { ctx.startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse(url))) }
-            }, onPublish = { showPublish = true })
+        // Naje Build publishing: one project per build chat (BuildPub), card under the build reply, sheets in PublishHost.
+        val pubKey = remoteId ?: localId
+        if (studio?.id == "agent") {
+            LaunchedEffect(pubKey) {
+                BuildPub.bind(ctx, pubKey, preview)
+                if (preview) { BuildPub.project = previewPubProject(PreviewFlags.sub !in listOf("pub-new", "pub-card-new")); BuildPub.sheet = when (PreviewFlags.sub) {
+                    "pub-new", "publish", "pub-live", "pub-unpublish" -> "publish"; "pub-settings" -> "settings"; "pub-secrets" -> "secrets"; "pub-access" -> "access"
+                    "pub-domain", "pub-domain-records" -> "domain"; "pub-files" -> "files"; "pub-github", "pub-github-linked" -> "github"; else -> null } }
+                else BuildPub.load(ctx)
+            }
+            // A page in a plain reply (```html) counts as the latest build too.
+            LaunchedEffect(msgs.size) { if (!preview) msgs.lastOrNull { it.role == "assistant" && it.kind == "reply" }?.let { m -> parseUi(m.text).second?.let { BuildPub.remember(ctx, pubKey, it) } } }
         }
-        // Agent secondary actions live in BuildChrome overflow — no chip row clutter.
-        if (showPublish) BuildPublishSheet(preview, projectId = remoteId, initialSlug = projectSlug) { showPublish = false }
+        if (studio?.id == "agent" || studio?.id == "dev") LaunchedEffect(msgs.size, BuildPub.project) {
+            BuildView.url = BuildPub.openUrl() ?: BuildPub.project?.optString("preview_url")?.takeIf { it.isNotBlank() } ?: if (preview && msgs.any { it.kind == "result" }) "https://naje.qelva.site" else null }
+        if (studio?.id == "agent") PublishHost(preview, pubAppName())
+        if (preview && PreviewFlags.sub.startsWith("pub-")) LaunchedEffect(msgs.size) { kotlinx.coroutines.delay(400); runCatching { list.scrollToItem(msgs.size + 1) } }
         // Web NajeDeveloper: export the workspace as a zip, list snapshots and roll one back.
         var snaps by remember { mutableStateOf<List<JSONObject>?>(null) }
         var showSkills by remember { mutableStateOf(preview && PreviewFlags.sub.startsWith("skills")) }
@@ -391,7 +402,7 @@ fun ChatScreen(preview: Boolean, draft: String = "", sample: List<Msg> = emptyLi
                 }
                 "sources" -> { showSources = true; BuildMore.consume() }
                 "memory" -> { showMemory = true; BuildMore.consume() }
-                "publish" -> { showPublish = true; BuildMore.consume() }
+                "publish" -> { BuildPub.sheet = "publish"; BuildMore.consume() }
                 else -> {}
             }
         }
@@ -981,3 +992,5 @@ fun parseUi(content: String): Pair<String, String?> {
     settings.javaScriptEnabled = true; settings.allowFileAccess = false; settings.allowContentAccess = false
     webViewClient = object : android.webkit.WebViewClient() { override fun shouldOverrideUrlLoading(v: android.webkit.WebView?, r: android.webkit.WebResourceRequest?) = true }
     loadDataWithBaseURL("about:blank", html, "text/html", "utf-8", null) } }, modifier, update = { })
+
+private fun pubAppName(): String = BuildPub.project?.optString("name")?.takeIf { it.isNotBlank() } ?: BuildPub.name ?: if (Lang.en) "My app" else "تطبيقي"

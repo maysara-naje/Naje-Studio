@@ -216,6 +216,10 @@ object Backend {
     suspend fun cvAskFormApply(cv: JSONObject, answers: JSONObject) =
         v1("/cv/ask-form/apply", JSONObject().put("cv", cv).put("answers", answers))
     /** POST that returns a file (web developer/export → zip). */
+    /** GET a binary (zip) with the session token into [out]. */
+    suspend fun downloadGet(path: String, out: java.io.File): java.io.File = withContext(Dispatchers.IO) {
+        val b = Request.Builder().url(BuildConfig.API_BASE + path); token()?.let { b.header("Authorization", "Bearer $it") }
+        http.newCall(b.build()).execute().use { r -> if (!r.isSuccessful) throw ApiError(tr(R.string.dv_export_fail), r.code); r.body?.byteStream()?.use { i -> out.outputStream().use { i.copyTo(it) } } }; out }
     suspend fun downloadTo(path: String, body: JSONObject, out: java.io.File): java.io.File = withContext(Dispatchers.IO) {
         val b = Request.Builder().url(BuildConfig.API_BASE + path); token()?.let { b.header("Authorization", "Bearer $it") }
         b.post(body.toString().toRequestBody("application/json".toMediaType()))

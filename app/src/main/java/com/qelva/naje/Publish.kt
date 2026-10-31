@@ -1,0 +1,757 @@
+package com.qelva.naje
+
+import android.content.Context
+import android.content.Intent
+import android.net.Uri
+import android.widget.Toast
+import androidx.compose.animation.animateContentSize
+import androidx.compose.foundation.*
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.toggleable
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.outlined.ArrowBack
+import androidx.compose.material.icons.outlined.*
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.PathEffect
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.LayoutDirection
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import coil.compose.AsyncImage
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import org.json.JSONArray
+import org.json.JSONObject
+
+/*
+ * Naje Build publishing (owner request): in-chat app card, «نشر التطبيق» sheet and its sub-screens
+ * (settings, secrets, access, custom domain), zip download, files and push to GitHub.
+ * Everything talks to the /v1/build API — nothing here is a mock outside preview mode.
+ */
+
+private fun L(ar: String, en: String) = if (Lang.en) en else ar
+const val SITES_SUFFIX = ".websiteuser.qelva.site"
+private val SLUG_RE = Regex("^[a-z0-9](?:[a-z0-9-]{1,30}[a-z0-9])$")
+
+/** One build chat ↔ one Naje Build project (bp_…). The latest built HTML is kept on disk per chat. */
+object BuildPub {
+    var project by mutableStateOf<JSONObject?>(null)
+    var chatKey by mutableStateOf("")
+    var html by mutableStateOf<String?>(null)
+    var name by mutableStateOf<String?>(null)
+    var htmlTick by mutableStateOf(0)
+    var sheet by mutableStateOf<String?>(null) // publish | settings | secrets | access | domain | files
+    var toast by mutableStateOf<String?>(null)
+
+    private fun prefs(c: Context) = c.getSharedPreferences("naje_build_pub", Context.MODE_PRIVATE)
+    private fun htmlFile(c: Context, key: String) = java.io.File(java.io.File(c.filesDir, "build-pub").apply { mkdirs() }, key.replace(Regex("[^\\w-]"), "_") + ".html")
+    fun pidOf(c: Context, key: String): String? = prefs(c).getString("pid:$key", null)
+    private fun setPid(c: Context, key: String, pid: String) = prefs(c).edit().putString("pid:$key", pid).apply()
+    /** Version of the chat HTML last uploaded to the project; a newer build means «نسخة جديدة». */
+    fun uploadedTick(c: Context, key: String) = prefs(c).getInt("up:$key", -1)
+    private fun setUploaded(c: Context, key: String, t: Int) = prefs(c).edit().putInt("up:$key", t).apply()
+    fun localTick(c: Context, key: String) = prefs(c).getInt("tick:$key", 0)
+
+    fun bind(c: Context, key: String, preview: Boolean) {
+        if (chatKey == key && (project != null || preview)) return
+        // A new chat gets its server id after the first message: carry the local build over.
+        if (chatKey.startsWith("android-") && key != chatKey && pidOf(c, key) == null && localTick(c, key) == 0) {
+            val old = chatKey
+            runCatching { htmlFile(c, old).takeIf { it.exists() }?.copyTo(htmlFile(c, key), overwrite = true) }
+            prefs(c).edit().apply { pidOf(c, old)?.let { putString("pid:$key", it) }; putInt("tick:$key", localTick(c, old)); putInt("up:$key", uploadedTick(c, old)); prefs(c).getString("name:$old", null)?.let { putString("name:$key", it) } }.apply()
+        }
+        chatKey = key; project = null
+        html = if (preview) null else runCatching { htmlFile(c, key).takeIf { it.exists() }?.readText() }.getOrNull()
+        name = prefs(c).getString("name:$key", null)
+        htmlTick = if (preview) 2 else localTick(c, key)
+    }
+    /** Called when a build step returns a page (fullstack previewHtml or an html block). */
+    fun remember(c: Context, key: String, page: String, appName: String? = null) {
+        appName?.takeIf { it.isNotBlank() }?.let { prefs(c).edit().putString("name:$key", it.take(80)).apply(); if (key == chatKey) name = it.take(80) }
+        if (page.isBlank() || page == html) return
+        runCatching { htmlFile(c, key).writeText(page) }
+        val t = localTick(c, key) + 1
+        prefs(c).edit().putInt("tick:$key", t).apply()
+        if (key == chatKey) { html = page; htmlTick = t }
+    }
+    suspend fun load(c: Context) {
+        val pid = pidOf(c, chatKey) ?: return
+        project = runCatching { JSONObject(Backend.get("/v1/build/projects/$pid")) }.getOrNull()?.takeIf { it.has("id") }
+    }
+    /** Make sure a project exists for this chat and holds the latest page; returns the fresh project. */
+    suspend fun sync(c: Context, name: String): JSONObject {
+        val page = html ?: throw ApiError(L("ابنِ التطبيق أول، بعدين انشره.", "Build the app first, then publish it."))
+        var pid = pidOf(c, chatKey)
+        if (pid == null || project == null) {
+            if (pid != null) project = runCatching { JSONObject(Backend.get("/v1/build/projects/$pid")) }.getOrNull()?.takeIf { it.has("id") }
+            if (project == null) {
+                val p = Backend.call("/v1/build/projects", JSONObject().put("name", name.take(80)))
+                pid = p.getString("id"); setPid(c, chatKey, pid); project = p
+            }
+        }
+        if (uploadedTick(c, chatKey) != htmlTick || (project?.optInt("current_version") ?: 0) == 0) {
+            project = Backend.send("/v1/build/projects/$pid/files", JSONObject().put("files", JSONObject().put("index.html", page)).put("message", L("نسخة من ناجي بيلد", "From NAJE Build")), "PUT")
+            setUploaded(c, chatKey, htmlTick)
+        }
+        return project!!
+    }
+    fun hasNewVersion(c: Context): Boolean = project?.optJSONObject("published") != null && uploadedTick(c, chatKey) != htmlTick && html != null
+    fun published(): JSONObject? = project?.optJSONObject("published")
+    fun openUrl(): String? = published()?.let { it.optString("open_url").ifBlank { it.optString("fallback_url") }.ifBlank { it.optString("url") } }
+}
+
+fun randomSlug(): String {
+    val a = listOf("moon", "royal", "quiet", "bright", "swift", "amber", "cedar", "coral", "misty", "olive", "sunny", "silver", "golden", "calm", "brave", "velvet")
+    val b = listOf("thunder", "pepper", "falcon", "river", "garden", "lantern", "harbor", "meadow", "comet", "jasmine", "orbit", "pebble", "breeze", "maple", "dune", "fig")
+    return "${a.random()}-${a.random()}-${b.random()}-${b.random()}"
+}
+fun slugFrom(name: String): String = name.lowercase().replace(Regex("[^a-z0-9]+"), "-").trim('-').take(32).trim('-').takeIf { SLUG_RE.matches(it) } ?: randomSlug()
+
+private fun share(ctx: Context, text: String) = ctx.startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, text), L("مشاركة", "Share")))
+private fun openLink(ctx: Context, url: String) = runCatching { ctx.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url))) }
+private fun copyPlain(ctx: Context, text: String) {
+    val cm = ctx.getSystemService(Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager
+    cm.setPrimaryClip(android.content.ClipData.newPlainText("link", text))
+    Toast.makeText(ctx, L("تم النسخ", "Copied"), Toast.LENGTH_SHORT).show()
+}
+
+/* ───────── (a) in-chat published-app card ───────── */
+
+@Composable fun PublishedAppCard(preview: Boolean, appName: String, onPublish: () -> Unit) {
+    val ctx = LocalContext.current
+    val scope = rememberCoroutineScope()
+    var menu by remember { mutableStateOf(preview && PreviewFlags.sub == "pub-menu") }
+    var busy by remember { mutableStateOf<String?>(null) }
+    val pub = BuildPub.published()
+    val url = pub?.optString("url")
+    val open = BuildPub.openUrl()
+    val newer = !preview && BuildPub.hasNewVersion(ctx) || preview && PreviewFlags.sub == "pub-newer"
+    val title = BuildPub.project?.optString("name")?.takeIf { it.isNotBlank() } ?: appName
+    Column(Modifier.fillMaxWidth().padding(vertical = 6.dp)) {
+        Box(Modifier.fillMaxWidth().height(228.dp).clip(RoundedCornerShape(20.dp)).background(Color(0xFF111113))) {
+            BuildPub.project?.optString("cover_url")?.takeIf { it.isNotBlank() }?.let {
+                AsyncImage(it, null, Modifier.matchParentSize(), contentScale = ContentScale.Crop, alpha = .35f)
+            }
+            Column(Modifier.align(Alignment.TopCenter).padding(start = 20.dp, end = 20.dp, top = 44.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                Text(L("مبني مع ناجي", "Built with NAJE"), color = Color.White.copy(alpha = .55f), fontSize = 11.sp)
+                Spacer(Modifier.height(6.dp))
+                Text(title, color = Color.White, fontSize = 24.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Spacer(Modifier.height(6.dp))
+                CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
+                    Text(url?.removePrefix("https://") ?: L("مش منشور بعد", "Not published yet"), color = Color.White.copy(alpha = .5f), fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                }
+            }
+            Row(Modifier.align(Alignment.BottomCenter).fillMaxWidth().padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
+                Box {
+                    IconButton({ menu = true }, Modifier.size(44.dp).clip(CircleShape).background(Color.White.copy(alpha = .12f))) {
+                        Icon(Icons.Outlined.MoreVert, L("المزيد", "More"), tint = Color.White, modifier = Modifier.size(20.dp))
+                    }
+                    DropdownMenu(menu, { menu = false }, containerColor = Pop, shape = RoundedCornerShape(16.dp)) {
+                        DropdownMenuItem({ Text(L("تحديث", "Update")) }, { menu = false; onPublish() }, leadingIcon = { Icon(Icons.Outlined.Refresh, null, Modifier.size(18.dp)) })
+                        DropdownMenuItem({ Text(L("عرض الملفات", "View files")) }, { menu = false; BuildPub.sheet = "files" }, leadingIcon = { Icon(Icons.Outlined.FolderOpen, null, Modifier.size(18.dp)) })
+                        DropdownMenuItem({ Text(L("تحميل", "Download")) }, { menu = false; if (!preview) scope.launch { busy = "zip"; downloadZip(ctx, appName); busy = null } }, leadingIcon = { Icon(Icons.Outlined.Download, null, Modifier.size(18.dp)) })
+                        DropdownMenuItem({ Text(L("ادفع إلى GitHub", "Push to GitHub")) }, { menu = false; BuildPub.sheet = "github" }, leadingIcon = { Icon(Icons.Outlined.Code, null, Modifier.size(18.dp)) })
+                    }
+                }
+                Spacer(Modifier.weight(1f))
+                Row(Modifier.clip(RoundedCornerShape(24.dp)).background(Color.White).clickable(role = Role.Button) { if (open != null) openLink(ctx, open) else onPublish() }
+                    .heightIn(min = 48.dp).padding(horizontal = 26.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Text(if (open != null) L("افتح", "Open") else L("انشر", "Publish"), color = Color(0xFF111113), fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
+                    Spacer(Modifier.width(6.dp))
+                    Icon(if (open != null) Icons.Outlined.PlayArrow else Icons.Outlined.Publish, null, Modifier.size(18.dp), tint = Color(0xFF111113))
+                }
+                Spacer(Modifier.weight(1f))
+                IconButton({ if (url != null) share(ctx, url) else onPublish() }, Modifier.size(44.dp).clip(CircleShape).background(Color.White.copy(alpha = .12f))) {
+                    Icon(Icons.Outlined.Share, L("مشاركة", "Share"), tint = Color.White, modifier = Modifier.size(19.dp))
+                }
+            }
+            if (busy != null) LinearProgressIndicator(Modifier.align(Alignment.TopCenter).fillMaxWidth().height(2.dp), color = Color.White, trackColor = Color.Transparent)
+        }
+        if (newer) Row(Modifier.fillMaxWidth().padding(top = 8.dp).clip(RoundedCornerShape(14.dp)).background(Field).clickable(onClick = onPublish).padding(horizontal = 14.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+            Icon(Icons.Outlined.NewReleases, null, Modifier.size(18.dp), tint = Ink); Spacer(Modifier.width(8.dp))
+            Text(L("في نسخة جديدة من تطبيقك. بدك تنشرها؟", "There's a new version of your app. Publish it?"), Modifier.weight(1f), color = Ink, fontSize = 13.sp)
+            Text(L("انشر", "Publish"), color = Ink, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+        }
+    }
+}
+
+suspend fun downloadZip(ctx: Context, name: String) {
+    runCatching {
+        val pid = BuildPub.project?.optString("id") ?: BuildPub.sync(ctx, name).getString("id")
+        val f = Backend.downloadGet("/v1/build/projects/$pid/zip", java.io.File(java.io.File(ctx.cacheDir, "docs").apply { mkdirs() }, "${BuildPub.published()?.optString("slug")?.ifBlank { null } ?: "naje-app"}.zip"))
+        ctx.startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).setType("application/zip")
+            .putExtra(Intent.EXTRA_STREAM, androidx.core.content.FileProvider.getUriForFile(ctx, ctx.packageName + ".files", f)).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION), f.name))
+    }.onFailure { Toast.makeText(ctx, it.message, Toast.LENGTH_LONG).show() }
+}
+
+/* ───────── (b) «نشر التطبيق» ───────── */
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable fun PublishSheet(preview: Boolean, appName: String, dismiss: () -> Unit) {
+    val ctx = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val pub = BuildPub.published()
+    var slug by remember { mutableStateOf(pub?.optString("slug")?.ifBlank { null } ?: if (preview) "moon-royal-thunder-pepper" else slugFrom(appName)) }
+    var avail by remember { mutableStateOf<Boolean?>(if (preview) true else null) } // null = checking/unknown
+    var busy by remember { mutableStateOf<String?>(null) }
+    var err by remember { mutableStateOf<String?>(null) }
+    var confirmUnpub by remember { mutableStateOf(preview && PreviewFlags.sub == "pub-unpublish") }
+    val valid = SLUG_RE.matches(slug)
+    LaunchedEffect(slug) {
+        if (preview || !valid) { if (!valid) avail = null; return@LaunchedEffect }
+        avail = null; delay(350)
+        avail = runCatching { JSONObject(Backend.get("/v1/build/slugs/$slug")).optBoolean("available") }.getOrNull()
+    }
+    fun publish(republish: Boolean) {
+        if (preview) { BuildPub.toast = L("تم النشر", "Published"); return }
+        busy = if (republish) "republish" else "publish"; err = null
+        scope.launch {
+            runCatching {
+                val p = BuildPub.sync(ctx, appName)
+                BuildPub.project = Backend.call("/v1/build/projects/${p.getString("id")}/publish", JSONObject().put("slug", slug))
+            }.onSuccess { Toast.makeText(ctx, if (republish) L("تم إعادة النشر", "Republished") else L("تم نشر التطبيق", "App published"), Toast.LENGTH_SHORT).show() }
+                .onFailure { err = it.message }
+            busy = null
+        }
+    }
+    ModalBottomSheet(dismiss, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true), containerColor = Paper, shape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp)) {
+        Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp).padding(bottom = 28.dp).verticalScroll(rememberScrollState()).animateContentSize()) {
+            Box(Modifier.fillMaxWidth().height(48.dp)) {
+                Text(L("نشر التطبيق", "Publish app"), Modifier.align(Alignment.Center), color = Ink, fontSize = 17.sp, fontWeight = FontWeight.SemiBold)
+                IconButton(dismiss, Modifier.align(Alignment.CenterEnd).size(44.dp)) { Icon(Icons.Outlined.Close, L("إغلاق", "Close"), tint = Muted) }
+            }
+            if (pub == null) {
+                // ── before publishing ──
+                Spacer(Modifier.height(10.dp))
+                Text(L("اسم التطبيق", "App name"), color = Ink, fontSize = 14.sp, fontWeight = FontWeight.Medium)
+                Spacer(Modifier.height(8.dp))
+                CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
+                    Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(Raised).border(1.dp, if (valid && avail == false) MaterialTheme.colorScheme.error else Line.copy(alpha = .6f), RoundedCornerShape(14.dp)).padding(start = 14.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                        androidx.compose.foundation.text.BasicTextField(slug, { slug = it.lowercase().replace(Regex("[^a-z0-9-]"), "").take(32) }, Modifier.weight(1f).padding(vertical = 14.dp).semantics { contentDescription = L("اسم التطبيق", "App name") },
+                            singleLine = true, textStyle = androidx.compose.ui.text.TextStyle(color = Ink, fontSize = 15.sp), cursorBrush = androidx.compose.ui.graphics.SolidColor(Ink),
+                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri, autoCorrectEnabled = false))
+                        Text(SITES_SUFFIX, color = Muted, fontSize = 13.sp, maxLines = 1)
+                        IconButton({ slug = randomSlug() }, Modifier.size(44.dp)) { Icon(Icons.Outlined.Casino, L("اقترح اسم", "Suggest a name"), Modifier.size(18.dp), tint = Muted) }
+                    }
+                }
+                Spacer(Modifier.height(6.dp))
+                val (hint, hc) = when {
+                    !valid -> L("حروف إنجليزية صغيرة وأرقام وشَرطات بس (3–32).", "Lowercase letters, numbers and hyphens only (3–32).") to Muted
+                    avail == true -> L("الاسم متاح", "Name available") to Color(0xFF15803D)
+                    avail == false -> L("الاسم محجوز، جرّب غيره", "Name taken, try another") to MaterialTheme.colorScheme.error
+                    else -> L("بنتأكد من الاسم…", "Checking the name…") to Muted
+                }
+                Text(hint, color = hc, fontSize = 12.sp)
+                Spacer(Modifier.height(16.dp))
+                PubRows(listOf("settings" to L("الإعدادات", "Settings")))
+                Spacer(Modifier.height(16.dp))
+                CoverBox(preview, appName)
+                Spacer(Modifier.height(6.dp))
+                Text(L("غلاف التطبيق", "App cover"), Modifier.fillMaxWidth(), color = Muted, fontSize = 12.sp, textAlign = TextAlign.Center)
+                err?.let { Spacer(Modifier.height(10.dp)); Text(it, color = MaterialTheme.colorScheme.error, fontSize = 13.sp) }
+                Spacer(Modifier.height(18.dp))
+                Button({ publish(false) }, Modifier.fillMaxWidth().height(52.dp), shape = RoundedCornerShape(26.dp), colors = ButtonDefaults.buttonColors(Ink, Paper),
+                    enabled = busy == null && valid && avail != false && (preview || BuildPub.html != null)) {
+                    if (busy != null) CircularProgressIndicator(Modifier.size(18.dp), color = Paper, strokeWidth = 2.dp) else Text(L("نشر", "Publish"), fontWeight = FontWeight.SemiBold)
+                }
+                if (!preview && BuildPub.html == null) Text(L("ابنِ التطبيق أول، بعدين انشره.", "Build the app first, then publish it."), Modifier.fillMaxWidth().padding(top = 8.dp), color = Muted, fontSize = 12.sp, textAlign = TextAlign.Center)
+            } else {
+                // ── published ──
+                val url = pub.optString("url"); val open = BuildPub.openUrl() ?: url
+                Spacer(Modifier.height(6.dp))
+                Box(Modifier.fillMaxWidth().aspectRatio(1.9f).clip(RoundedCornerShape(16.dp)).background(Color(0xFF111113))) {
+                    BuildPub.project?.optString("cover_url")?.takeIf { it.isNotBlank() }?.let { AsyncImage(it, null, Modifier.matchParentSize(), contentScale = ContentScale.Crop) }
+                        ?: Text(BuildPub.project?.optString("name") ?: appName, Modifier.align(Alignment.Center), color = Color.White, fontSize = 22.sp, fontWeight = FontWeight.Bold)
+                    Text(L("معاينة 𝕏", "𝕏 preview"), Modifier.align(Alignment.TopStart).padding(10.dp).clip(RoundedCornerShape(10.dp)).background(Color.Black.copy(alpha = .55f)).padding(horizontal = 8.dp, vertical = 4.dp), color = Color.White, fontSize = 11.sp)
+                }
+                Spacer(Modifier.height(16.dp))
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
+                    CircleAction(Icons.Outlined.Share, L("شارك على X", "Share on X")) { openLink(ctx, "https://x.com/intent/post?url=" + Uri.encode(url) + "&text=" + Uri.encode(BuildPub.project?.optString("name") ?: appName)) }
+                    CircleAction(Icons.Outlined.OpenInBrowser, L("افتح", "Open")) { openLink(ctx, open) }
+                    CircleAction(Icons.Outlined.MoreHoriz, L("أكثر", "More")) { share(ctx, url) }
+                }
+                Spacer(Modifier.height(18.dp))
+                Text(L("رابط التطبيق", "App link"), color = Ink, fontSize = 14.sp, fontWeight = FontWeight.Medium)
+                Spacer(Modifier.height(8.dp))
+                CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
+                    Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(Raised).border(1.dp, Line.copy(alpha = .6f), RoundedCornerShape(14.dp)).padding(start = 14.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Text(url.removePrefix("https://"), Modifier.weight(1f).padding(vertical = 14.dp), color = Ink, fontSize = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        IconButton({ copyPlain(ctx, url) }, Modifier.size(44.dp)) { Icon(Icons.Outlined.ContentCopy, L("انسخ الرابط", "Copy link"), Modifier.size(18.dp), tint = Muted) }
+                    }
+                }
+                if (open != url) Text(L("الرابط على websiteuser.qelva.site بيشتغل أول ما تجهز شهادة HTTPS للنطاق؛ لحد هيك «افتح» بيستخدم رابط ناجي الاحتياطي.", "The websiteuser.qelva.site link goes live once its HTTPS certificate is ready; until then Open uses NAJE's fallback link."),
+                    Modifier.padding(top = 6.dp), color = Muted, fontSize = 11.sp, lineHeight = 15.sp)
+                Spacer(Modifier.height(14.dp))
+                PubRows(listOf("settings" to L("الإعدادات", "Settings"), "secrets" to L("الأسرار", "Secrets"), "access" to L("الوصول", "Access"), "domain" to L("النطاق المخصص", "Custom domain")))
+                err?.let { Spacer(Modifier.height(10.dp)); Text(it, color = MaterialTheme.colorScheme.error, fontSize = 13.sp) }
+                Spacer(Modifier.height(18.dp))
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Button({ confirmUnpub = true }, Modifier.weight(1f).height(52.dp), shape = RoundedCornerShape(26.dp),
+                        colors = ButtonDefaults.buttonColors(Field, MaterialTheme.colorScheme.error), enabled = busy == null) { Text(L("إلغاء النشر", "Unpublish"), fontWeight = FontWeight.SemiBold) }
+                    Button({ publish(true) }, Modifier.weight(1f).height(52.dp), shape = RoundedCornerShape(26.dp), colors = ButtonDefaults.buttonColors(Ink, Paper), enabled = busy == null) {
+                        if (busy == "republish") CircularProgressIndicator(Modifier.size(18.dp), color = Paper, strokeWidth = 2.dp) else Text(L("إعادة النشر", "Republish"), fontWeight = FontWeight.SemiBold)
+                    }
+                }
+            }
+        }
+    }
+    if (confirmUnpub) AlertDialog({ confirmUnpub = false },
+        title = { Text(L("إلغاء نشر التطبيق؟", "Unpublish the app?")) },
+        text = { Text(L("الرابط بيوقف يشتغل لكل الناس، وبتقدر تنشره مرة ثانية بأي وقت.", "The link stops working for everyone. You can publish again any time.")) },
+        confirmButton = { TextButton({
+            confirmUnpub = false
+            if (preview) { BuildPub.toast = L("تم إلغاء نشر التطبيق", "App unpublished"); return@TextButton }
+            busy = "unpublish"
+            scope.launch {
+                runCatching { BuildPub.project = Backend.call("/v1/build/projects/${BuildPub.project!!.getString("id")}/unpublish", JSONObject()) }
+                    .onSuccess { Toast.makeText(ctx, L("تم إلغاء نشر التطبيق", "App unpublished"), Toast.LENGTH_SHORT).show() }.onFailure { err = it.message }
+                busy = null
+            }
+        }) { Text(L("إلغاء النشر", "Unpublish"), color = MaterialTheme.colorScheme.error) } },
+        dismissButton = { TextButton({ confirmUnpub = false }) { Text(L("رجوع", "Back")) } }, containerColor = Paper)
+}
+
+@Composable private fun PubRows(rows: List<Pair<String, String>>) {
+    Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).border(1.dp, Line.copy(alpha = .55f), RoundedCornerShape(16.dp))) {
+        rows.forEachIndexed { i, (id, label) ->
+            if (i > 0) NajeDivider(startInset = 16.dp)
+            Row(Modifier.fillMaxWidth().clickable(role = Role.Button) { BuildPub.sheet = id }.heightIn(min = 52.dp).padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
+                Text(label, Modifier.weight(1f), color = Ink, fontSize = 15.sp)
+                Icon(Icons.Outlined.ChevronLeft, null, Modifier.size(18.dp), tint = Muted)
+            }
+        }
+    }
+}
+
+@Composable private fun CircleAction(icon: ImageVector, label: String, onClick: () -> Unit) {
+    Column(Modifier.width(88.dp).clickable(role = Role.Button, onClick = onClick), horizontalAlignment = Alignment.CenterHorizontally) {
+        Box(Modifier.size(52.dp).clip(CircleShape).background(Field), contentAlignment = Alignment.Center) { Icon(icon, null, Modifier.size(22.dp), tint = Ink) }
+        Spacer(Modifier.height(6.dp))
+        Text(label, color = Ink, fontSize = 12.sp, textAlign = TextAlign.Center, maxLines = 1)
+    }
+}
+
+@Composable private fun CoverBox(preview: Boolean, appName: String) {
+    val ctx = LocalContext.current
+    val scope = rememberCoroutineScope()
+    var busy by remember { mutableStateOf(false) }
+    val line = Line
+    val pick = androidx.activity.compose.rememberLauncherForActivityResult(androidx.activity.result.contract.ActivityResultContracts.GetContent()) { uri ->
+        if (uri == null || preview) return@rememberLauncherForActivityResult
+        busy = true
+        scope.launch {
+            runCatching {
+                val mime = ctx.contentResolver.getType(uri) ?: "image/jpeg"
+                val bytes = ctx.contentResolver.openInputStream(uri)!!.use { it.readBytes() }
+                if (bytes.size > 4_000_000) throw ApiError(L("الصورة أكبر من 4 ميغا.", "The image is larger than 4 MB."))
+                val p = BuildPub.sync(ctx, appName)
+                val r = Backend.call("/v1/build/projects/${p.getString("id")}/cover", JSONObject().put("image", "data:$mime;base64," + android.util.Base64.encodeToString(bytes, android.util.Base64.NO_WRAP)))
+                BuildPub.project = JSONObject(p.toString()).put("cover_url", r.optString("url"))
+            }.onFailure { Toast.makeText(ctx, it.message, Toast.LENGTH_LONG).show() }
+            busy = false
+        }
+    }
+    Box(Modifier.fillMaxWidth().aspectRatio(1.9f).clip(RoundedCornerShape(16.dp)).background(Raised).drawBehind {
+        drawRoundRect(line, style = Stroke(1.5.dp.toPx(), pathEffect = PathEffect.dashPathEffect(floatArrayOf(8f, 8f))), cornerRadius = androidx.compose.ui.geometry.CornerRadius(16.dp.toPx()))
+    }) {
+        BuildPub.project?.optString("cover_url")?.takeIf { it.isNotBlank() }?.let { AsyncImage(it, L("غلاف التطبيق", "App cover"), Modifier.matchParentSize().clip(RoundedCornerShape(16.dp)), contentScale = ContentScale.Crop) }
+        Row(Modifier.align(Alignment.Center), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            Row(Modifier.clip(RoundedCornerShape(20.dp)).background(Paper).border(1.dp, Line.copy(alpha = .6f), RoundedCornerShape(20.dp)).clickable(enabled = !busy, role = Role.Button) {
+                if (preview) return@clickable
+                busy = true
+                scope.launch {
+                    runCatching {
+                        val p = BuildPub.sync(ctx, appName)
+                        val r = Backend.call("/v1/build/projects/${p.getString("id")}/cover", JSONObject().put("regenerate", true))
+                        BuildPub.project = JSONObject(p.toString()).put("cover_url", r.optString("url"))
+                    }.onFailure { Toast.makeText(ctx, it.message, Toast.LENGTH_LONG).show() }
+                    busy = false
+                }
+            }.heightIn(min = 44.dp).padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
+                if (busy) CircularProgressIndicator(Modifier.size(16.dp), strokeWidth = 2.dp, color = Ink) else Icon(Icons.Outlined.AutoAwesome, null, Modifier.size(16.dp), tint = Ink)
+                Spacer(Modifier.width(6.dp)); Text(L("إعادة إنشاء", "Regenerate"), color = Ink, fontSize = 13.sp)
+            }
+            Box(Modifier.size(44.dp).clip(CircleShape).background(Paper).border(1.dp, Line.copy(alpha = .6f), CircleShape).clickable(enabled = !busy, role = Role.Button) { pick.launch("image/*") }, contentAlignment = Alignment.Center) {
+                Icon(Icons.Outlined.Upload, L("ارفع غلاف", "Upload a cover"), Modifier.size(18.dp), tint = Ink)
+            }
+        }
+    }
+    Text(L("الغلاف بيتعمل بنموذج الصور وبينخصم بالتكلفة الفعلية.", "Covers are made by the image model and charged at exact cost."), Modifier.fillMaxWidth().padding(top = 6.dp), color = Muted, fontSize = 11.sp, textAlign = TextAlign.Center)
+}
+
+/* ───────── (c) sub-screens ───────── */
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable private fun SubSheet(title: String, desc: String?, dismiss: () -> Unit, content: @Composable ColumnScope.() -> Unit) {
+    ModalBottomSheet(dismiss, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true), containerColor = Paper, shape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp)) {
+        Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp).padding(bottom = 28.dp).verticalScroll(rememberScrollState()).animateContentSize()) {
+            Row(Modifier.fillMaxWidth().height(48.dp), verticalAlignment = Alignment.CenterVertically) {
+                IconButton(dismiss, Modifier.size(44.dp)) { Icon(Icons.AutoMirrored.Outlined.ArrowBack, L("رجوع", "Back"), tint = Ink) }
+                Text(title, color = Ink, fontSize = 18.sp, fontWeight = FontWeight.SemiBold)
+            }
+            desc?.let { Text(it, color = Muted, fontSize = 13.sp, lineHeight = 19.sp, modifier = Modifier.padding(top = 2.dp, bottom = 14.dp)) }
+            content()
+        }
+    }
+}
+
+@Composable private fun SaveButton(busy: Boolean, enabled: Boolean = true, label: String = L("حفظ", "Save"), onClick: () -> Unit) {
+    Button(onClick, Modifier.fillMaxWidth().height(52.dp), shape = RoundedCornerShape(26.dp), colors = ButtonDefaults.buttonColors(Ink, Paper), enabled = !busy && enabled) {
+        if (busy) CircularProgressIndicator(Modifier.size(18.dp), color = Paper, strokeWidth = 2.dp) else Text(label, fontWeight = FontWeight.SemiBold)
+    }
+}
+
+@Composable private fun ToggleCard(on: Boolean, title: String, desc: String, onChange: (Boolean) -> Unit) {
+    Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).border(1.dp, Line.copy(alpha = .55f), RoundedCornerShape(16.dp)).toggleable(on, role = Role.Switch, onValueChange = onChange).padding(16.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(title, Modifier.weight(1f), color = Ink, fontSize = 15.sp, fontWeight = FontWeight.Medium)
+            Switch(on, null, colors = SwitchDefaults.colors(checkedTrackColor = Ink, checkedThumbColor = Paper, uncheckedTrackColor = Field, uncheckedThumbColor = Muted, uncheckedBorderColor = Line))
+        }
+        Spacer(Modifier.height(6.dp))
+        Text(desc, color = Muted, fontSize = 13.sp, lineHeight = 19.sp)
+    }
+}
+
+private fun pid(): String? = BuildPub.project?.optString("id")?.takeIf { it.isNotBlank() }
+
+@Composable fun PubSettingsSheet(preview: Boolean, appName: String, dismiss: () -> Unit) {
+    val ctx = LocalContext.current; val scope = rememberCoroutineScope()
+    var najeApi by remember { mutableStateOf(preview || BuildPub.project?.optJSONObject("settings")?.optBoolean("najeApi") == true) }
+    var remix by remember { mutableStateOf(BuildPub.project?.optJSONObject("settings")?.optBoolean("remix") == true) }
+    var busy by remember { mutableStateOf(false) }
+    SubSheet(L("الإعدادات", "Settings"), null, dismiss) {
+        ToggleCard(najeApi, L("واجهات ناجي البرمجية", "NAJE APIs"),
+            L("اسمح لتطبيقك يستخدم الدردشة والصور والصوت من ناجي. كل طلب بينخصم من نقاطك أنت بالتكلفة الفعلية.", "Let your app use chat, images and voice from NAJE. Every request is charged to your points at exact cost.")) { najeApi = it }
+        Spacer(Modifier.height(12.dp))
+        ToggleCard(remix, L("ريمكس", "Remix"),
+            L("خلّي غيرك يعمل نسخة قابلة للتعديل من تطبيقك. تعديلاتهم ما بتأثر على نسختك الأصلية.", "Let others make an editable copy of your app. Their changes won't affect your original.")) { remix = it }
+        Spacer(Modifier.height(22.dp))
+        SaveButton(busy) {
+            if (preview) { dismiss(); return@SaveButton }
+            busy = true
+            scope.launch {
+                runCatching {
+                    val id = pid() ?: BuildPub.sync(ctx, appName).getString("id")
+                    val s = Backend.call("/v1/build/projects/$id/settings", JSONObject().put("najeApi", najeApi).put("remix", remix))
+                    BuildPub.project = JSONObject(BuildPub.project.toString()).put("settings", JSONObject().put("najeApi", s.optBoolean("najeApi")).put("remix", s.optBoolean("remix")))
+                }.onSuccess { Toast.makeText(ctx, L("تم الحفظ", "Saved"), Toast.LENGTH_SHORT).show(); dismiss() }.onFailure { Toast.makeText(ctx, it.message, Toast.LENGTH_LONG).show() }
+                busy = false
+            }
+        }
+    }
+}
+
+private data class SecretRow(val key: String, val value: String, val saved: Boolean)
+
+@Composable fun PubSecretsSheet(preview: Boolean, dismiss: () -> Unit) {
+    val ctx = LocalContext.current; val scope = rememberCoroutineScope()
+    val rows = remember { mutableStateListOf<SecretRow>().apply { if (preview) { add(SecretRow("WEATHER_API_KEY", "", true)); add(SecretRow("STRIPE_KEY", "", true)); add(SecretRow("", "", false)) } } }
+    var configured by remember { mutableStateOf(true) }
+    var busy by remember { mutableStateOf(false) }
+    var err by remember { mutableStateOf<String?>(null) }
+    LaunchedEffect(Unit) {
+        if (preview) return@LaunchedEffect
+        val id = pid() ?: return@LaunchedEffect
+        runCatching { JSONObject(Backend.get("/v1/build/projects/$id/secrets")) }.onSuccess { j ->
+            configured = j.optBoolean("configured", true)
+            val a = j.optJSONArray("secrets") ?: JSONArray()
+            rows.clear(); (0 until a.length()).forEach { rows.add(SecretRow(a.getJSONObject(it).optString("key"), "", true)) }
+            if (rows.isEmpty()) rows.add(SecretRow("", "", false))
+        }.onFailure { err = it.message }
+    }
+    SubSheet(L("الأسرار", "Secrets"), L("متغيرات البيئة المتاحة لتطبيقك. القيم بتنخفى بعد الحفظ وما بتطلع من سيرفر ناجي.", "Environment variables for your app. Values are hidden after saving and never leave NAJE's server."), dismiss) {
+        if (!configured) Text(L("الأسرار مش متاحة على السيرفر لسّا.", "Secrets aren't available on the server yet."), color = MaterialTheme.colorScheme.error, fontSize = 13.sp, modifier = Modifier.padding(bottom = 10.dp))
+        rows.forEachIndexed { i, r ->
+            Row(Modifier.fillMaxWidth().padding(bottom = 10.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                run {
+                    Row(Modifier.weight(1f), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        OutlinedTextField(r.key, { v -> rows[i] = r.copy(key = v.uppercase().replace(Regex("[^A-Z0-9_]"), "_").take(64)) }, Modifier.weight(1f), enabled = !r.saved, singleLine = true,
+                            placeholder = { Text(L("اسم السر", "Secret name"), fontSize = 13.sp) }, shape = RoundedCornerShape(12.dp), textStyle = androidx.compose.ui.text.TextStyle(fontFamily = FontFamily.Monospace, fontSize = 13.sp, color = Ink, textDirection = androidx.compose.ui.text.style.TextDirection.Ltr))
+                        OutlinedTextField(if (r.saved && r.value.isEmpty()) "••••••••" else r.value, { v -> rows[i] = r.copy(value = v, saved = false) }, Modifier.weight(1f), singleLine = true,
+                            placeholder = { Text(L("القيمة السرية", "Secret value"), fontSize = 13.sp) }, shape = RoundedCornerShape(12.dp), visualTransformation = PasswordVisualTransformation(),
+                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password, autoCorrectEnabled = false), textStyle = androidx.compose.ui.text.TextStyle(fontSize = 13.sp, color = Ink))
+                    }
+                }
+                IconButton({ rows.removeAt(i) }, Modifier.size(44.dp)) { Icon(Icons.Outlined.Close, L("احذف", "Remove"), Modifier.size(18.dp), tint = Muted) }
+            }
+        }
+        Row(Modifier.clip(RoundedCornerShape(20.dp)).border(1.dp, Line.copy(alpha = .6f), RoundedCornerShape(20.dp)).clickable(role = Role.Button) { rows.add(SecretRow("", "", false)) }.heightIn(min = 44.dp).padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
+            Icon(Icons.Outlined.Add, null, Modifier.size(16.dp), tint = Ink); Spacer(Modifier.width(6.dp)); Text(L("إضافة سر", "Add secret"), color = Ink, fontSize = 13.sp)
+        }
+        Spacer(Modifier.height(12.dp))
+        Text(L("استخدمها من تطبيقك بطلب للمسار اللي تحت، واكتب مكان القيمة اسم السر بالصيغة هاي. ناجي بيبدّلها على السيرفر، فما بتوصل للمتصفح أبدًا.", "Call the path below from your app and put the secret name in this form where the value goes. NAJE swaps it in on the server, so it never reaches the browser."), color = Muted, fontSize = 12.sp, lineHeight = 17.sp)
+        CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
+            Text("POST /__naje/fetch   ·   {{secret:WEATHER_API_KEY}}", Modifier.padding(top = 6.dp).clip(RoundedCornerShape(8.dp)).background(Field).padding(horizontal = 10.dp, vertical = 6.dp), color = Ink, fontSize = 12.sp, fontFamily = FontFamily.Monospace)
+        }
+        err?.let { Text(it, color = MaterialTheme.colorScheme.error, fontSize = 13.sp, modifier = Modifier.padding(top = 8.dp)) }
+        Spacer(Modifier.height(18.dp))
+        SaveButton(busy, enabled = configured) {
+            if (preview) { dismiss(); return@SaveButton }
+            val id = pid() ?: run { err = L("انشر التطبيق أول.", "Publish the app first."); return@SaveButton }
+            busy = true; err = null
+            scope.launch {
+                runCatching {
+                    val arr = JSONArray(rows.filter { it.key.isNotBlank() }.map { JSONObject().put("key", it.key).put("value", if (it.saved) "" else it.value) })
+                    val j = Backend.call("/v1/build/projects/$id/secrets", JSONObject().put("secrets", arr))
+                    val a = j.optJSONArray("secrets") ?: JSONArray()
+                    rows.clear(); (0 until a.length()).forEach { rows.add(SecretRow(a.getJSONObject(it).optString("key"), "", true)) }
+                }.onSuccess { Toast.makeText(ctx, L("تم الحفظ", "Saved"), Toast.LENGTH_SHORT).show() }.onFailure { err = it.message }
+                busy = false
+            }
+        }
+    }
+}
+
+@Composable fun PubAccessSheet(preview: Boolean, dismiss: () -> Unit) {
+    val ctx = LocalContext.current; val scope = rememberCoroutineScope()
+    var mode by remember { mutableStateOf(if (preview) "public" else BuildPub.project?.optString("access")?.ifBlank { null } ?: "public") }
+    val invited = remember { mutableStateListOf<String>().apply { if (preview) add("sara@example.com") } }
+    var email by remember { mutableStateOf("") }
+    var busy by remember { mutableStateOf(false) }
+    var err by remember { mutableStateOf<String?>(null) }
+    LaunchedEffect(Unit) {
+        val id = pid() ?: return@LaunchedEffect
+        if (!preview) runCatching { JSONObject(Backend.get("/v1/build/projects/$id/access")) }.onSuccess { j ->
+            mode = j.optString("mode", "public"); invited.clear(); j.optJSONArray("invited")?.let { a -> (0 until a.length()).forEach { invited.add(a.getString(it)) } } }
+    }
+    suspend fun link(who: String?) = runCatching {
+        val r = Backend.call("/v1/build/projects/${pid()}/access/link", JSONObject().apply { who?.let { put("email", it) } })
+        copyPlain(ctx, r.getString("url"))
+    }.onFailure { err = it.message }
+    SubSheet(L("الوصول", "Access"), L("اختار مين بيقدر يشوف تطبيقك المنشور.", "Choose who can view your published app."), dismiss) {
+        Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).border(1.dp, Line.copy(alpha = .55f), RoundedCornerShape(16.dp))) {
+            listOf("public" to L("أي حدا معه الرابط", "Anyone with the link"), "invited" to L("المستخدمين المدعوين", "Invited users"), "private" to L("إنت بس", "Only you")).forEachIndexed { i, (id, label) ->
+                if (i > 0) NajeDivider(startInset = 16.dp)
+                Row(Modifier.fillMaxWidth().selectable(mode == id, role = Role.RadioButton) { mode = id }.heightIn(min = 52.dp).padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Text(label, Modifier.weight(1f), color = Ink, fontSize = 15.sp)
+                    if (mode == id) Icon(Icons.Outlined.Check, null, Modifier.size(20.dp), tint = Ink)
+                }
+            }
+        }
+        if (mode == "invited") {
+            Spacer(Modifier.height(14.dp))
+            CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedTextField(email, { email = it.trim() }, Modifier.weight(1f), singleLine = true, placeholder = { Text("name@example.com", fontSize = 13.sp) }, shape = RoundedCornerShape(12.dp),
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email, autoCorrectEnabled = false))
+                    OutlinedButton({ if (Regex("^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$").matches(email) && email.lowercase() !in invited) { invited.add(email.lowercase()); email = "" } }, Modifier.height(52.dp), shape = RoundedCornerShape(12.dp)) { Text(L("ادعُ", "Invite")) }
+                }
+            }
+            invited.forEach { e ->
+                Row(Modifier.fillMaxWidth().padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Text(e, Modifier.weight(1f), color = Ink, fontSize = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    TextButton({ if (!preview) scope.launch { link(e) } }) { Text(L("انسخ رابط الدعوة", "Copy invite link"), fontSize = 12.sp) }
+                    IconButton({ invited.remove(e) }, Modifier.size(44.dp)) { Icon(Icons.Outlined.Close, L("احذف", "Remove"), Modifier.size(16.dp), tint = Muted) }
+                }
+            }
+            Text(L("احفظ أول، بعدين انسخ رابط كل شخص وابعتله ياه. الرابط صالح 90 يوم.", "Save first, then copy each person's link and send it. Links work for 90 days."), color = Muted, fontSize = 12.sp, modifier = Modifier.padding(top = 6.dp))
+        }
+        if (mode == "private") {
+            Spacer(Modifier.height(12.dp))
+            TextButton({ if (!preview) scope.launch { link(null) } }) { Icon(Icons.Outlined.Link, null, Modifier.size(16.dp)); Spacer(Modifier.width(6.dp)); Text(L("انسخ رابطك الخاص (30 يوم)", "Copy your private link (30 days)")) }
+        }
+        err?.let { Text(it, color = MaterialTheme.colorScheme.error, fontSize = 13.sp, modifier = Modifier.padding(top = 8.dp)) }
+        Spacer(Modifier.height(18.dp))
+        SaveButton(busy) {
+            if (preview) { dismiss(); return@SaveButton }
+            val id = pid() ?: run { err = L("انشر التطبيق أول.", "Publish the app first."); return@SaveButton }
+            busy = true; err = null
+            scope.launch {
+                runCatching {
+                    Backend.call("/v1/build/projects/$id/access", JSONObject().put("mode", mode).put("invited", JSONArray(invited.toList())))
+                    BuildPub.project = JSONObject(BuildPub.project.toString()).put("access", mode)
+                }.onSuccess { Toast.makeText(ctx, L("تم الحفظ", "Saved"), Toast.LENGTH_SHORT).show() }.onFailure { err = it.message }
+                busy = false
+            }
+        }
+    }
+}
+
+@Composable fun PubDomainSheet(preview: Boolean, dismiss: () -> Unit) {
+    val ctx = LocalContext.current; val scope = rememberCoroutineScope()
+    var input by remember { mutableStateOf("") }
+    var d by remember { mutableStateOf<JSONObject?>(if (preview && PreviewFlags.sub == "pub-domain-records") JSONObject("""{"domain":"app.example.com","verified":false,"txt_ok":true,"point_ok":false,"records":[{"type":"CNAME","name":"app.example.com","value":"moon-royal-thunder-pepper.websiteuser.qelva.site"},{"type":"TXT","name":"_naje-verify.app.example.com","value":"naje-verify=3f9c1a7e20b45d6c8e91aa02"}],"ssl":"waiting_for_dns"}""") else null) }
+    var busy by remember { mutableStateOf<String?>(null) }
+    var err by remember { mutableStateOf<String?>(null) }
+    LaunchedEffect(Unit) { val id = pid() ?: return@LaunchedEffect; if (!preview) runCatching { JSONObject(Backend.get("/v1/build/projects/$id/domain")) }.onSuccess { if (!it.isNull("domain")) d = it } }
+    fun act(kind: String, block: suspend () -> JSONObject?) { busy = kind; err = null; scope.launch { runCatching { block() }.onSuccess { d = it?.takeIf { j -> !j.isNull("domain") } }.onFailure { err = it.message }; busy = null } }
+    SubSheet(L("النطاق المخصص", "Custom domain"), L("قدّم تطبيقك المنشور من نطاق بتملكه.", "Serve your published app from a domain you own."), dismiss) {
+        val cur = d
+        if (cur == null) {
+            CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedTextField(input, { input = it.trim().lowercase() }, Modifier.weight(1f), singleLine = true, placeholder = { Text("app.example.com", fontSize = 14.sp) }, shape = RoundedCornerShape(12.dp),
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri, autoCorrectEnabled = false))
+                    Button({ if (preview) return@Button; val id = pid() ?: run { err = L("انشر التطبيق أول.", "Publish the app first."); return@Button }
+                        act("link") { Backend.call("/v1/build/projects/$id/domain", JSONObject().put("domain", input)) } },
+                        Modifier.height(52.dp), shape = RoundedCornerShape(12.dp), colors = ButtonDefaults.buttonColors(Ink, Paper), enabled = busy == null && input.contains('.')) { Text(L("اربط", "Connect")) }
+                }
+            }
+        } else {
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) { Text(cur.optString("domain"), Modifier.weight(1f), color = Ink, fontSize = 15.sp, fontWeight = FontWeight.Medium) }
+                val ok = cur.optBoolean("verified")
+                Text(if (ok) L("تم التحقق", "Verified") else L("بانتظار DNS", "Waiting for DNS"), Modifier.clip(RoundedCornerShape(10.dp)).background(if (ok) Color(0xFFDCFCE7) else Field).padding(horizontal = 10.dp, vertical = 5.dp),
+                    color = if (ok) Color(0xFF166534) else Ink, fontSize = 12.sp)
+            }
+            Spacer(Modifier.height(12.dp))
+            Text(L("ضيف هالسجلات عند مزوّد النطاق تبعك:", "Add these records at your domain provider:"), color = Ink, fontSize = 13.sp)
+            Spacer(Modifier.height(8.dp))
+            val recs = cur.optJSONArray("records") ?: JSONArray()
+            (0 until recs.length()).forEach { i -> val r = recs.getJSONObject(i)
+                val okRow = if (r.optString("type") == "TXT") cur.optBoolean("txt_ok") else cur.optBoolean("point_ok")
+                CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
+                    Column(Modifier.fillMaxWidth().padding(bottom = 8.dp).clip(RoundedCornerShape(12.dp)).background(Raised).padding(12.dp)) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Text(r.optString("type"), color = Ink, fontSize = 12.sp, fontWeight = FontWeight.Bold, fontFamily = FontFamily.Monospace)
+                            Spacer(Modifier.width(8.dp))
+                            Text(r.optString("name"), Modifier.weight(1f), color = Muted, fontSize = 12.sp, fontFamily = FontFamily.Monospace, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            if (cur.has("checked_at") && !cur.isNull("checked_at")) Icon(if (okRow) Icons.Outlined.CheckCircle else Icons.Outlined.Schedule, null, Modifier.size(16.dp), tint = if (okRow) Color(0xFF15803D) else Muted)
+                        }
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Text(r.optString("value"), Modifier.weight(1f), color = Ink, fontSize = 12.sp, fontFamily = FontFamily.Monospace)
+                            IconButton({ copyPlain(ctx, r.optString("value")) }, Modifier.size(40.dp)) { Icon(Icons.Outlined.ContentCopy, L("انسخ", "Copy"), Modifier.size(16.dp), tint = Muted) }
+                        }
+                    }
+                }
+            }
+            if (cur.optBoolean("verified")) Text(L("تم التحقق من النطاق. شهادة HTTPS للنطاق بيفعّلها ناجي على الخادم، وممكن تاخد شوي وقت.", "Domain verified. NAJE enables the HTTPS certificate on the server; it can take a while."), color = Muted, fontSize = 12.sp, lineHeight = 17.sp)
+            else Text(L("تغييرات DNS ممكن تاخد من دقائق لساعات. اضغط «تحقّق» بعد ما تضيفها.", "DNS changes can take minutes to hours. Tap Verify after adding them."), color = Muted, fontSize = 12.sp, lineHeight = 17.sp)
+            Spacer(Modifier.height(14.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                Button({ if (!preview) act("verify") { Backend.call("/v1/build/projects/${pid()}/domain/verify", JSONObject()) } }, Modifier.weight(1f).height(52.dp), shape = RoundedCornerShape(26.dp), colors = ButtonDefaults.buttonColors(Ink, Paper), enabled = busy == null) {
+                    if (busy == "verify") CircularProgressIndicator(Modifier.size(18.dp), color = Paper, strokeWidth = 2.dp) else Text(L("تحقّق", "Verify"), fontWeight = FontWeight.SemiBold) }
+                Button({ if (!preview) act("remove") { Backend.send("/v1/build/projects/${pid()}/domain", JSONObject(), "DELETE") } }, Modifier.weight(1f).height(52.dp), shape = RoundedCornerShape(26.dp),
+                    colors = ButtonDefaults.buttonColors(Field, MaterialTheme.colorScheme.error), enabled = busy == null) { Text(L("إزالة", "Remove"), fontWeight = FontWeight.SemiBold) }
+            }
+        }
+        err?.let { Text(it, color = MaterialTheme.colorScheme.error, fontSize = 13.sp, modifier = Modifier.padding(top = 10.dp)) }
+    }
+}
+
+@Composable fun PubFilesSheet(preview: Boolean, appName: String, dismiss: () -> Unit) {
+    val ctx = LocalContext.current
+    var files by remember { mutableStateOf<List<JSONObject>?>(if (preview) listOf(JSONObject().put("path", "index.html").put("bytes", 18432).put("content", "<!doctype html>\n<html lang=\"ar\" dir=\"rtl\">\n<head><meta charset=\"utf-8\"><title>NAJE</title></head>\n<body>…</body>\n</html>")) else null) }
+    var open by remember { mutableStateOf<JSONObject?>(null) }
+    var err by remember { mutableStateOf<String?>(null) }
+    LaunchedEffect(Unit) {
+        if (preview) return@LaunchedEffect
+        runCatching {
+            val id = pid() ?: BuildPub.sync(ctx, appName).getString("id")
+            val a = JSONObject(Backend.get("/v1/build/projects/$id/files?content=1")).optJSONArray("data") ?: JSONArray()
+            (0 until a.length()).map { a.getJSONObject(it) }
+        }.onSuccess { files = it }.onFailure { err = it.message; files = emptyList() }
+    }
+    SubSheet(open?.optString("path") ?: L("ملفات التطبيق", "App files"), null, { if (open != null) open = null else dismiss() }) {
+        val o = open
+        when {
+            o != null -> CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
+                Text(o.optString("content").take(60_000), Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(Raised).horizontalScroll(rememberScrollState()).padding(12.dp), color = Ink, fontSize = 12.sp, fontFamily = FontFamily.Monospace, lineHeight = 17.sp) }
+            files == null -> Box(Modifier.fillMaxWidth().height(80.dp), contentAlignment = Alignment.Center) { CircularProgressIndicator(Modifier.size(24.dp), strokeWidth = 2.dp) }
+            files!!.isEmpty() -> Text(err ?: L("ما في ملفات لسّا.", "No files yet."), color = Muted, fontSize = 13.sp)
+            else -> files!!.forEach { f ->
+                Row(Modifier.fillMaxWidth().clickable(role = Role.Button) { open = f }.heightIn(min = 52.dp).padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Icon(Icons.Outlined.Description, null, Modifier.size(18.dp), tint = Muted); Spacer(Modifier.width(10.dp))
+                    CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) { Text(f.optString("path"), Modifier.weight(1f), color = Ink, fontSize = 14.sp, fontFamily = FontFamily.Monospace) }
+                    Spacer(Modifier.width(10.dp)); Text("\u2066" + fmtBytes(f.optLong("bytes")) + "\u2069", color = Muted, fontSize = 12.sp)
+                }
+            }
+        }
+    }
+}
+private fun fmtBytes(b: Long) = if (b < 1024) "$b B" else if (b < 1024 * 1024) "${(b / 102.4).toInt() / 10.0} KB" else "${(b / 104857.6).toInt() / 10.0} MB"
+
+/* ───────── (e) Push to GitHub ───────── */
+
+@Composable fun PubGithubSheet(preview: Boolean, appName: String, dismiss: () -> Unit) {
+    val ctx = LocalContext.current; val scope = rememberCoroutineScope()
+    var st by remember { mutableStateOf<JSONObject?>(if (preview) JSONObject().put("configured", true).put("connected", PreviewFlags.sub == "pub-github-linked").put("login", "naje-dev") else null) }
+    var busy by remember { mutableStateOf(false) }
+    var err by remember { mutableStateOf<String?>(null) }
+    var done by remember { mutableStateOf<JSONObject?>(null) }
+    suspend fun refresh() { st = runCatching { JSONObject(Backend.get("/v1/github/status")) }.onFailure { err = it.message }.getOrNull() }
+    LaunchedEffect(Unit) { if (!preview) refresh() }
+    val repo = BuildPub.project?.optJSONObject("github")?.optString("repo")?.ifBlank { null } ?: if (preview && PreviewFlags.sub == "pub-github-linked") "naje-dev/moon-royal-thunder-pepper" else null
+    SubSheet(L("ادفع إلى GitHub", "Push to GitHub"), L("ناجي بيعمل مستودع باسم تطبيقك، وكل تحديث بينرفع كـ commit جديد.", "NAJE creates a repository named after your app and pushes every update as a new commit."), dismiss) {
+        val s = st
+        when {
+            s == null && err == null -> Box(Modifier.fillMaxWidth().height(80.dp), contentAlignment = Alignment.Center) { CircularProgressIndicator(Modifier.size(24.dp), strokeWidth = 2.dp) }
+            s != null && !s.optBoolean("configured") -> Text(L("ربط GitHub مش مفعّل على ناجي لسّا. أول ما يتفعّل بتقدر تربط حسابك من هون.", "GitHub isn't enabled on NAJE yet. Once it is, you can connect your account here."), color = Ink, fontSize = 14.sp, lineHeight = 20.sp)
+            s != null && !s.optBoolean("connected") -> {
+                Text(L("اربط حسابك عن طريق تطبيق ناجي على GitHub. إنت بتختار المستودعات المسموحة، وما بتحتاج تكتب كلمة سر أو توكن.", "Connect through NAJE's GitHub App. You pick which repositories it may use; no password or token to type."), color = Ink, fontSize = 14.sp, lineHeight = 20.sp)
+                Spacer(Modifier.height(16.dp))
+                SaveButton(false, label = L("اربط GitHub", "Connect GitHub")) { s.optString("connect_url").takeIf { it.isNotBlank() }?.let { openLink(ctx, it) } }
+                TextButton({ if (!preview) scope.launch { refresh() } }, Modifier.fillMaxWidth()) { Text(L("ربطت؟ حدّث الحالة", "Connected? Refresh")) }
+            }
+            s != null -> {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Icon(Icons.Outlined.CheckCircle, null, Modifier.size(18.dp), tint = Color(0xFF15803D)); Spacer(Modifier.width(8.dp))
+                    Text(L("مربوط بحساب ", "Connected as ") + "\u2066@" + s.optString("login") + "\u2069", color = Ink, fontSize = 14.sp)
+                }
+                repo?.let { Spacer(Modifier.height(8.dp)); CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) { Text("github.com/$it", color = Muted, fontSize = 13.sp, fontFamily = FontFamily.Monospace) } }
+                done?.let { Spacer(Modifier.height(8.dp)); Text(L("انرفع commit ", "Pushed commit ") + it.optString("short") + L(" للنسخة ", " for version ") + it.optInt("version"), color = Ink, fontSize = 13.sp) }
+                Spacer(Modifier.height(16.dp))
+                SaveButton(busy, label = if (repo == null) L("اعمل مستودع وادفع", "Create repo and push") else L("ادفع التحديث", "Push update")) {
+                    if (preview) return@SaveButton
+                    busy = true; err = null
+                    scope.launch {
+                        runCatching {
+                            val id = BuildPub.sync(ctx, appName).getString("id")
+                            val r = Backend.call("/v1/build/projects/$id/github/push", JSONObject())
+                            BuildPub.project = JSONObject(BuildPub.project.toString()).put("github", JSONObject().put("repo", r.optString("repo")))
+                            r
+                        }.onSuccess { done = it }.onFailure { err = it.message }
+                        busy = false
+                    }
+                }
+                done?.optString("html_url")?.takeIf { it.isNotBlank() }?.let { u -> TextButton({ openLink(ctx, u) }, Modifier.fillMaxWidth()) { Text(L("افتح على GitHub", "Open on GitHub")) } }
+            }
+        }
+        err?.let { Text(it, color = MaterialTheme.colorScheme.error, fontSize = 13.sp, modifier = Modifier.padding(top = 10.dp)) }
+    }
+}
+
+/** Hosts every publish sheet; put once under the Build chat. */
+@Composable fun PublishHost(preview: Boolean, appName: String) {
+    val ctx = LocalContext.current
+    BuildPub.toast?.let { t -> LaunchedEffect(t) { Toast.makeText(ctx, t, Toast.LENGTH_SHORT).show(); BuildPub.toast = null } }
+    when (BuildPub.sheet) {
+        "publish" -> PublishSheet(preview, appName) { BuildPub.sheet = null }
+        "settings" -> PubSettingsSheet(preview, appName) { BuildPub.sheet = "publish" }
+        "secrets" -> PubSecretsSheet(preview) { BuildPub.sheet = "publish" }
+        "access" -> PubAccessSheet(preview) { BuildPub.sheet = "publish" }
+        "domain" -> PubDomainSheet(preview) { BuildPub.sheet = "publish" }
+        "files" -> PubFilesSheet(preview, appName) { BuildPub.sheet = null }
+        "github" -> PubGithubSheet(preview, appName) { BuildPub.sheet = null }
+    }
+}
+
+/** Sample project for preview screenshots. */
+fun previewPubProject(published: Boolean): JSONObject = JSONObject().put("id", "bp_demo").put("name", "Moon Royal").put("current_version", 3).put("access", "public")
+    .put("settings", JSONObject().put("najeApi", true).put("remix", false)).apply {
+        if (published) put("published", JSONObject().put("slug", "moon-royal-thunder-pepper").put("version", 3).put("url", "https://moon-royal-thunder-pepper$SITES_SUFFIX")
+            .put("fallback_url", "https://naje-ai.qelvaai.com/s/moon-royal-thunder-pepper/").put("open_url", "https://naje-ai.qelvaai.com/s/moon-royal-thunder-pepper/"))
+    }

@@ -154,7 +154,7 @@ fun StudioScreen(s0: Studio, preview: Boolean, back: () -> Unit) = Column(Modifi
     var s by remember(s0.id) {
         val start = when {
             preview && s0.id == "agent" && PreviewFlags.sub == "code" -> STUDIOS.first { it.id == "dev" }
-            s0.id == "agent" && Prefs.buildMode(ctxBuild) == "dev" -> STUDIOS.first { it.id == "dev" }
+            !preview && s0.id == "agent" && Prefs.buildMode(ctxBuild) == "dev" -> STUDIOS.first { it.id == "dev" }
             s0.id == "dev" -> STUDIOS.first { it.id == "dev" } // internal Code tab only
             else -> s0
         }
@@ -168,7 +168,8 @@ fun StudioScreen(s0: Studio, preview: Boolean, back: () -> Unit) = Column(Modifi
     if (build) LaunchedEffect(Unit) { if (preview) BuildView.tab = if (PreviewFlags.sub == "tab-preview") "preview" else "chat" }
     if (build) SectionHeader(BUILD_TABS, BuildView.tab, { BuildView.tab = it },
         lead = { IconButton(back) { Icon(Icons.AutoMirrored.Outlined.ArrowBack, tr(R.string.s_11e83767), tint = W.ink) }; BuildMark(22.dp) },
-        trail = { WIconBtn(LuNewChat, if (Lang.en) "New chat" else "دردشة جديدة", size = 34.dp, glyph = 20.dp, tint = W.zinc700) { NewSpace.open = true }
+        trail = { if (s.id == "agent") WIconBtn(Icons.Outlined.Settings, if (Lang.en) "App settings" else "إعدادات التطبيق", size = 34.dp, glyph = 20.dp, tint = W.zinc700) { BuildMore.fire("publish") }
+            WIconBtn(LuNewChat, if (Lang.en) "New chat" else "دردشة جديدة", size = 34.dp, glyph = 20.dp, tint = W.zinc700) { NewSpace.open = true }
             BuildMenu(preview, s.id == "dev") { id -> Prefs.setBuildMode(ctxBuild, id); s = STUDIOS.first { it.id == id } } })
     else Row(Modifier.fillMaxWidth().padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
         IconButton(back) { Icon(Icons.AutoMirrored.Outlined.ArrowBack, tr(R.string.s_11e83767)) }
@@ -570,7 +571,6 @@ object BuildMore {
 
 /** t413u: no strip in the middle of Build. Mode switch, publish, plan usage and the tools all live in the header ⋮ menu. */
 @Composable fun BuildMenu(preview: Boolean, code: Boolean, onMode: (String) -> Unit) {
-    var showPublish by remember { mutableStateOf(preview && PreviewFlags.sub in listOf("publish", "secrets", "settings")) }
     var menu by remember { mutableStateOf(preview && PreviewFlags.sub == "menu") }
     var limits by remember { mutableStateOf<JSONObject?>(if (preview) JSONObject().put("apps", 5).put("apps_used", 2).put("plan", "Naje Dev").put("custom_domain", true) else null) }
     LaunchedEffect(Unit) { if (!preview) limits = runCatching { JSONObject(Backend.get("/v1/build/limits")) }.getOrNull()?.takeIf { it.has("apps") } }
@@ -581,7 +581,7 @@ object BuildMore {
                 MenuRow(Icons.Outlined.RocketLaunch, if (Lang.en) "Build" else "بناء", if (Lang.en) "Plan, price and build an app or site" else "خطّط واعرف السعر وابني تطبيق أو موقع", on = !code) { menu = false; if (code) onMode("agent") },
                 MenuRow(Icons.Outlined.Code, if (Lang.en) "Code" else "كود", if (Lang.en) "Code sandbox: read, edit and run code" else "ساندبوكس: اقرأ الكود وعدّله وشغّله", on = code) { menu = false; if (!code) onMode("dev") })))
             add(MenuGroup(null, listOf(MenuRow(Icons.Outlined.Publish, if (Lang.en) "Publish" else "نشر", limits?.let { l -> val apps = l.optInt("apps"); val used = l.optInt("apps_used")
-                if (apps <= 0) bL("البناء مش ضمن باقتك", "Build isn't in your plan") else bL("على qelva.site · التطبيقات $used/$apps · ${l.optString("plan")}", "On qelva.site · apps $used/$apps · ${l.optString("plan")}") } ?: bL("انشر على qelva.site", "Publish on qelva.site")) { menu = false; showPublish = true })))
+                if (apps <= 0) bL("البناء مش ضمن باقتك", "Build isn't in your plan") else bL("على websiteuser.qelva.site · التطبيقات $used/$apps · ${l.optString("plan")}", "On websiteuser.qelva.site · apps $used/$apps · ${l.optString("plan")}") } ?: bL("انشر على websiteuser.qelva.site", "Publish on websiteuser.qelva.site")) { menu = false; BuildMore.fire("publish") })))
             add(MenuGroup(if (Lang.en) "Tools" else "الأدوات", if (code) listOf(
                 MenuRow(Icons.Outlined.FolderOpen, if (Lang.en) "Project files" else "ملفات المشروع", if (Lang.en) "Browse and open files" else "تصفّح الملفات وافتحها") { menu = false; BuildMore.fire("files") },
                 MenuRow(Icons.Outlined.History, if (Lang.en) "Snapshots" else "اللقطات", if (Lang.en) "Roll back to an earlier state" else "ارجع لحالة قبل") { menu = false; BuildMore.fire("snaps") },
@@ -595,7 +595,6 @@ object BuildMore {
         }
         ComposerSheet(g, null) { menu = false }
     }
-    if (showPublish) BuildPublishSheet(preview, projectId = null, initialSlug = if (preview) "naje" else "app") { showPublish = false }
 }
 
 

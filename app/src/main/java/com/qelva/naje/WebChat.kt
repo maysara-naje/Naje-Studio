@@ -503,6 +503,7 @@ fun WebComposer(input: String, onInput: (String) -> Unit, busy: Boolean, onStop:
     Column(Modifier.fillMaxWidth()) {
     Box(Modifier.fillMaxWidth().height(12.dp).background(
         androidx.compose.ui.graphics.Brush.verticalGradient(listOf(Paper.copy(alpha = 0f), Paper))))
+    BgTaskDock(Modifier.padding(start = 14.dp))
     Box(Modifier.fillMaxWidth().padding(start = 10.dp, end = 10.dp, bottom = 10.dp)) {
     var heldOverlay by remember { mutableStateOf<(@Composable () -> Unit)?>(null) }
     androidx.compose.runtime.SideEffect { if (overlay != null) heldOverlay = overlay }

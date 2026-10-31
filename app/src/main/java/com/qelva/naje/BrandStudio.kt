@@ -219,7 +219,10 @@ private object BrandSamples {
             delay(2500)
             val j = runCatching { Backend.v1Get("/brand/jobs/$id") }.getOrNull() ?: continue
             job = j
-            if (j.optString("status") != "running") { busy = false; reloadProjects(); loadVersions(id); break }
+            // t416u: the designer's own live events feed the shared background-task dock.
+            BgTasks.update(id, j.optJSONArray("events").objs().filter { it.optString("kind") != "say" }.map { it.optString("text") })
+            if (j.optString("status") != "running") { BgTasks.finish(id, when (j.optString("status")) { "done" -> "done"; "cancelled" -> "cancelled"; else -> "failed" })
+                busy = false; reloadProjects(); loadVersions(id); break }
         }
     }
     fun send() {
@@ -239,7 +242,9 @@ private object BrandSamples {
                     job = JSONObject().put("id", j.optString("id")).put("status", "running").put("brief", job?.optString("brief")?.takeIf { editId != null } ?: text)
                         .put("instruction", if (editId != null) text else JSONObject.NULL).put("version", (job?.optInt("version", 1) ?: 0) + if (editId != null) 1 else 0).put("events", JSONArray())
                     input = ""; attachments = emptyList(); region = null; selecting = false
-                    poll(j.optString("id")); talkTurn(text, false, j.optString("id"))
+                    val jid = j.optString("id")
+                    BgTasks.start(jid, "brand", text, stop = { Backend.v1("/brand/jobs/$jid/cancel") })
+                    poll(jid); talkTurn(text, false, jid)
                 }
                 .onFailure {
                     busy = false

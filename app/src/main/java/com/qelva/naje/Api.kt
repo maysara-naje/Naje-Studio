@@ -393,17 +393,26 @@ object Backend {
     /** Polls a job. Long videos are made server-side as chained segments; the job doc may carry
      *  segmentIndex (1-based) / segmentCount (aliases: segment/segments, currentSegment/totalSegments) → [GenSegments].
      *  maxMs bounds the whole wait (default ≈11.5 min; long chained videos pass more). */
-    suspend fun pollJob(jobId: String, surface: Boolean, maxMs: Long = 690_000, onTick: (String) -> Unit): JSONObject {
-        val start = System.currentTimeMillis(); var i = 0
+    suspend fun pollJob(jobId: String, surface: Boolean, maxMs: Long = 690_000, request: String? = null, onTick: (String) -> Unit): JSONObject {
+        val start = System.currentTimeMillis(); var i = 0; var tracked = false
+        try {
         while (System.currentTimeMillis() - start < maxMs) {
             val j = runCatching { if (surface) call("/api/work/$jobId") else fsGet("generation_jobs", jobId) }.getOrNull()
             val st = j?.optString("status").orEmpty().lowercase()
             if (j != null) GenSegments.read(j)
-            if (st in listOf("completed", "succeeded", "done")) return j!!
-            if (st in listOf("failed", "expired", "cancelled")) throw ApiError(j!!.optString("error").ifBlank { tr(R.string.s_bda83563) })
+            // t416u: every polled generation shows in the background-task dock with the job's own state.
+            if (j != null && !tracked) { val req = request ?: j.optString("prompt").ifBlank { j.optString("userPrompt") }
+                if (req.isNotBlank()) { tracked = true; BgTasks.start(jobId, j.optString("type").ifBlank { if (surface) "build" else "image" }, req,
+                    stop = if (surface) ({ call("/api/work/$jobId/cancel", JSONObject()); Unit }) else null) } }
+            if (j != null && tracked) BgTasks.update(jobId, listOfNotNull(j.optString("stepLabel").ifBlank { null }, j.optString("message").ifBlank { null }),
+                if (j.has("progress")) j.optInt("progress") / 100f else null)
+            if (st in listOf("completed", "succeeded", "done")) { if (tracked) BgTasks.finish(jobId, "done"); return j!! }
+            if (st in listOf("failed", "expired", "cancelled")) { if (tracked) BgTasks.finish(jobId, if (st == "cancelled") "cancelled" else "failed"); throw ApiError(j!!.optString("error").ifBlank { tr(R.string.s_bda83563) }) }
             onTick(when { j == null -> tr(R.string.s_8de2ed4f); j.has("progress") -> "${j.optInt("progress")}%"; j.has("stepLabel") -> j.optString("stepLabel"); else -> st.ifBlank { tr(R.string.s_fc0b6cce) } })
             kotlinx.coroutines.delay(if (i++ < 10) 3000 else 6000)
         }
+        } catch (e: kotlinx.coroutines.CancellationException) { if (tracked) BgTasks.finish(jobId, "cancelled"); throw e }
+        if (tracked) BgTasks.finish(jobId, "failed")
         throw ApiError(tr(R.string.s_56673535))
     }
 

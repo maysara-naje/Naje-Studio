@@ -234,9 +234,13 @@ fun ChatScreen(preview: Boolean, draft: String = "", sample: List<Msg> = emptyLi
             wsteps.put(JSONObject().put("id", "step_${i + 1}").put("title", s.optString("title").ifBlank { tr(R.string.s_e0889fd1, i + 1) }).put("description", s.optString("description")).put("status", "pending").put("toolCalls", tcs))
             steps.add(Step(s.optString("title"), (0 until tcs.length()).map { tcs.getJSONObject(it).optString("title") })) }
         val run = Msg("assistant", tr(R.string.s_76d9d83d) + p.optString("missionTitle"), "progress", steps = steps.toList()); msgs.add(run)
-        var cur = run
+        var cur = run; var bgId: String? = null
         fun upd(newSteps: List<Step>, text: String = cur.text, kind: String = cur.kind, media: List<String> = cur.media) {
-            val i = msgs.indexOfFirst { it.id == cur.id }; cur = cur.copy(steps = newSteps, text = text, kind = kind, media = media); if (i >= 0) msgs[i] = cur }
+            val i = msgs.indexOfFirst { it.id == cur.id }; cur = cur.copy(steps = newSteps, text = text, kind = kind, media = media); if (i >= 0) msgs[i] = cur
+            // t416u: mirror the mission's real step states into the shared background-task dock.
+            bgId?.let { id -> BgTasks.update(id, newSteps.map { s -> (when (s.status) { "done" -> "✓ "; "failed" -> "✕ "; "running" -> "… "; else -> "" }) + s.title },
+                if (newSteps.isEmpty()) null else newSteps.count { it.status == "done" }.toFloat() / newSteps.size)
+                when { kind == "result" -> BgTasks.finish(id, "done"); kind == "error" -> BgTasks.finish(id, "failed"); text == tr(R.string.bg_cancelled) -> BgTasks.finish(id, "cancelled") } } }
         busy = true
         scope.launch {
             if (preview) { busy = false; return@launch }
@@ -252,6 +256,8 @@ fun ChatScreen(preview: Boolean, draft: String = "", sample: List<Msg> = emptyLi
                 .put("checkpoint", JSONObject().put("index", 0).put("title", "accepted").put("at", now)).put("createdAt", now).put("updatedAt", now).put("platform", "android").apply { remoteId?.let { put("chatId", it) } }) }
                 .getOrElse { e -> upd(steps, tr(R.string.s_7237dffe, e.message), "error"); busy = false; persist(); return@launch }
             liveMission = missionId
+            bgId = missionId; BgTasks.start(missionId, "build", userPrompt, stop = { stopReq = true; runCatching { Backend.call("/api/agent/missions/$missionId/cancel", JSONObject()) } })
+            upd(steps.toList())
             remoteId?.let { rid -> runCatching { Backend.fsPatch("chats", rid, JSONObject().put("missionId", missionId).put("updatedAt", now)) } }
             suspend fun write(o: JSONObject) { runCatching { Backend.fsPatch("autonoma_missions", missionId, o.put("updatedAt", System.currentTimeMillis())) } }
             // Prefer a server-owned run: it keeps going if the app closes or goes offline; we only watch the mission doc.
@@ -449,6 +455,7 @@ fun Composer(input: String, onInput: (String) -> Unit, busy: Boolean, studio: St
     val modes = studio?.modes ?: emptyList()
     val picked = modeRows && modes.isNotEmpty() && mode != (autoMode ?: modes.first())
     Column(Modifier.fillMaxWidth().padding(start = 12.dp, end = 12.dp, bottom = 12.dp, top = 4.dp)) {
+        BgTaskDock(Modifier.padding(start = 4.dp))
         // Compact context line (cost before start, a chosen mode). Tapping it opens the same + sheet.
         val ctxLine = listOfNotNull(if (picked) mode else null, note).joinToString("  ·  ")
         if (ctxLine.isNotBlank()) Text(ctxLine, Modifier.padding(start = 8.dp, end = 8.dp, bottom = 6.dp).clip(RoundedCornerShape(8.dp)).clickable { sheet = true }.padding(horizontal = 4.dp, vertical = 2.dp),

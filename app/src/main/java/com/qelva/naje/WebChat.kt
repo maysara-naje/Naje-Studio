@@ -225,7 +225,7 @@ fun WebChatScreen(preview: Boolean, type: String, draft: String = "", sample: Li
                     cid?.let { c -> runCatching { val mid = Backend.saveMessage(c, "user", t, JSONObject().put("reaction", d.react).put("reactedBy", "naje"))
                         val i = msgs.indexOfFirst { it.id == um.id }; if (i >= 0) msgs[i] = um.copy(remoteId = mid) } } }
                 haptic.performHapticFeedback(HapticFeedbackType.LongPress); busy = false; activity = null; return@launch }
-            val et = d.tool
+            val et = UserFlags.type(d.tool) // Motion hidden: a video intent is answered as text
             if (et == "video" && type == "text") { busy = false; activity = null
                 msgs.add(Msg("assistant", tr(R.string.s_dce9de14), videoPrompt = t)); return@launch }
             val use = if (type == "text" && et != "text") GenSettings().apply { textTier = st.textTier; uiTier = st.textTier
@@ -690,7 +690,7 @@ fun ModelSheet(type: String, st: GenSettings, dismiss: () -> Unit) = ModalBottom
     fun loc(ar: String, en: String) = if (Lang.en) en else ar
     Column(Modifier.padding(horizontal = 20.dp).padding(bottom = 32.dp)) {
         Text(tr(R.string.s_0663b269), style = MaterialTheme.typography.titleMedium, color = Ink, modifier = Modifier.padding(bottom = 12.dp))
-        val rows: List<ModelRow> = when (type) {
+        val rows: List<ModelRow> = when (UserFlags.type(type)) {
             "image" -> listOf(
                 ModelRow("lite", "Naje Imagine Lite", loc("مسودات سريعة", "Quick drafts"), null, GenPricing.fmt(GenPricing.imageBase("lite"))) { st.imageModel = "lite"; st.imageQuality = "standard" },
                 ModelRow("spectra", "Naje Imagine", loc("توازن الدقة واللون", "Balance of fidelity and colour"), null, GenPricing.fmt(GenPricing.imageBase("spectra"))) { st.imageModel = "spectra" },

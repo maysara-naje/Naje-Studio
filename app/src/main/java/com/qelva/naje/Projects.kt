@@ -103,7 +103,7 @@ private fun classLabel(ctx: android.content.Context, id: String) = WebData.t(ctx
         // New chat inside this project (web: handleDirectCreateChat(type) with projectId)
         Text(tr(R.string.s_592932e2), color = Ink, fontWeight = androidx.compose.ui.text.font.FontWeight.Bold, modifier = Modifier.padding(horizontal = 24.dp, vertical = 4.dp))
         Row(Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 6.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            CHAT_TYPES.forEach { ct -> val ty = ct.id; AssistChip({ if (busy == null) { busy = "new"; scope.launch { runCatching {
+            VISIBLE_CHAT_TYPES.forEach { ct -> val ty = ct.id; AssistChip({ if (busy == null) { busy = "new"; scope.launch { runCatching {
                     val id = if (preview) "p" else Backend.newChat(ty, p.optString("name")).also { Backend.fsPatch("chats", it, JSONObject().put("projectId", pid)) }
                     onClose(); openChat(id, ty) }; busy = null } } }, { Text(ct.label) }, leadingIcon = { Icon(typeIcon(ty), null, Modifier.size(18.dp)) }) } }
         NajeDivider()

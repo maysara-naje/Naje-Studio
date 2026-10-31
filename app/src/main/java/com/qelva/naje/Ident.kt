@@ -76,7 +76,7 @@ private fun hex(s: String) = runCatching { Color(android.graphics.Color.parseCol
             if (preview) { busy = false; status = null; return@launch }
             val sl = moStr(ctx, "resolveSlot", src.optString("kind"), src.optString("activePiece"))
             val body = JSONObject().put("prompt", moStr(ctx, "composeMotionPrompt", src, sl)).put("duration", 10).put("aspectRatio", moStr(ctx, "apiAspect", src.optString("aspect")))
-                .put("resolution", src.optString("resolution", "720p")).put("model", "omni-1.1").put("productName", src.optString("brandName").trim())
+                .put("resolution", src.optString("resolution", "720p")).put("model", "omni-1.1").put("surface", "motion").put("productName", src.optString("brandName").trim())
             src.optString("logo").takeIf { it.startsWith("data:") }?.let { body.put("productImageBase64", it.substringAfter("base64,")) }
             runCatching { val j = Backend.call("/api/naje-ad/generate", body); val jid = j.optString("jobId").ifBlank { throw ApiError(j.optString("error").ifBlank { tr(R.string.s_1e6d2e6b) }) }
                 var pct = 0

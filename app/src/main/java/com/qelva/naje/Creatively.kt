@@ -266,7 +266,7 @@ private fun CreativelyBody(preview: Boolean) {
                     MediaItem(url)
                     // DETAILS #128 — logo/identity result offers "Use as Ident"
                     if (mode == "logo" || mode == "identity" || mode == "brand_kit") {
-                        TextButton({ IdentSeed.url = url; IdentSeed.name = logoName; OpenStudio.id = "ident" }) {
+                        if (UserFlags.motion) TextButton({ IdentSeed.url = url; IdentSeed.name = logoName; OpenStudio.id = "ident" }) {
                             Icon(Icons.Outlined.Brush, null, Modifier.size(16.dp)); Spacer(Modifier.width(6.dp))
                             Text(if (Lang.en) "Use as Ident" else "استخدم كمعرّف")
                         }
@@ -350,7 +350,7 @@ private fun CreativelyBody(preview: Boolean) {
                 val url = d.optString("url", d.optString("imageUrl"))
                 Column {
                     AsyncImage(url, d.optString("prompt"), Modifier.aspectRatio(1f).clip(RoundedCornerShape(12.dp)).background(Raised).clickable { zoom = true }, contentScale = ContentScale.Crop)
-                    TextButton({ IdentSeed.url = url; OpenStudio.id = "ident" }, Modifier.heightIn(min = 32.dp), contentPadding = PaddingValues(horizontal = 8.dp, vertical = 0.dp)) {
+                    if (UserFlags.motion) TextButton({ IdentSeed.url = url; OpenStudio.id = "ident" }, Modifier.heightIn(min = 32.dp), contentPadding = PaddingValues(horizontal = 8.dp, vertical = 0.dp)) {
                         Text(if (Lang.en) "Use as Ident" else "كمعرّف", fontSize = 11.sp) }
                 }
                 if (zoom) ZoomDialog(url) { zoom = false } } }

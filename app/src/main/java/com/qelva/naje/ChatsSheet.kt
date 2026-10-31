@@ -77,7 +77,7 @@ private data class ChatItem(val id: String, val title: String, val at: Long, val
                     Icon(Icons.Outlined.Search, null, Modifier.size(16.dp), tint = Muted.copy(alpha = .7f)); Spacer(Modifier.width(8.dp))
                     Box(Modifier.weight(1f)) { if (q.isEmpty()) Text(if (Lang.en) "Search" else "ابحث", color = Muted.copy(alpha = .7f), fontSize = 14.sp); inner() } } }
             Row(Modifier.padding(top = 6.dp).horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(2.dp)) {
-                (listOf<Pair<String?, String>>(null to (if (Lang.en) "All" else "الكل")) + CHAT_TYPES.map { it.id to it.label }).forEach { (id, l) -> val on = filter == id
+                (listOf<Pair<String?, String>>(null to (if (Lang.en) "All" else "الكل")) + VISIBLE_CHAT_TYPES.map { it.id to it.label }).forEach { (id, l) -> val on = filter == id
                     Column(Modifier.minimumInteractiveComponentSize().clip(RoundedCornerShape(10.dp)).clickable { filter = id }.padding(horizontal = 10.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
                         Text(l, color = if (on) Ink else Muted.copy(alpha = .75f), fontSize = 13.sp, fontWeight = if (on) FontWeight.Medium else null)
                         Box(Modifier.padding(top = 3.dp).size(3.dp).clip(RoundedCornerShape(2.dp)).background(if (on) Ink else Color.Transparent)) } } }

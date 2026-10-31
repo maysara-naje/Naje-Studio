@@ -105,6 +105,7 @@ class MainActivity : ComponentActivity() {
         val preview = BuildConfig.DEBUG && intent.getBooleanExtra("preview", false)
         val args = StartArgs(intent.getStringExtra("screen"), intent.getStringExtra("studio"), intent.getStringExtra("draft").orEmpty(),
             if (intent.hasExtra("dark")) intent.getBooleanExtra("dark", false) else null, intent.getStringExtra("type"))
+        PreviewFlags.admin = preview && intent.getBooleanExtra("admin", false)
         takeLink(intent)
         setContent { NajeRoot(preview, args) }
     }
@@ -186,6 +187,8 @@ fun App(preview: Boolean, a: StartArgs, theme: String, setTheme: (String) -> Uni
         "naje-build", "naje-agent", "build" -> STUDIOS.firstOrNull { it.id == "agent" }
         "learn", "naje-learn", "najeLearn" -> STUDIOS.firstOrNull { it.id == "learn" }
         "brand", "naje-brand", "najeBrand" -> STUDIOS.firstOrNull { it.id == "brand" }
+        // Naje Motion is admin-only (server flag); a link to it from a user account lands nowhere.
+        "ident", "naje-ident", "motion", "naje-motion" -> if (UserFlags.motion) STUDIOS.firstOrNull { it.id == "ident" } else null
         else -> STUDIOS.firstOrNull { it.id == id }
     }
     var studio by remember {
@@ -194,7 +197,7 @@ fun App(preview: Boolean, a: StartArgs, theme: String, setTheme: (String) -> Uni
         mutableStateOf(resolveStudio(id))
     }
     var openChat by remember { mutableStateOf<Pair<String, String>?>(null) }
-    var chatType by remember { mutableStateOf(a.chatType ?: "text") } // cold start: always new text chat
+    var chatType by remember { mutableStateOf(UserFlags.type(a.chatType ?: "text")) } // cold start: always new text chat
     var chatKey by remember { mutableIntStateOf(0) }
     LaunchedEffect(Unit) { if (preview && a.screen == "newspace") NewSpace.open = true }
     val drawer = rememberDrawerState(if (a.screen == "history" || a.screen == "chatactions" || a.screen == "drawer") DrawerValue.Open else DrawerValue.Closed); val scope = rememberCoroutineScope()
@@ -219,7 +222,7 @@ fun App(preview: Boolean, a: StartArgs, theme: String, setTheme: (String) -> Uni
     }
     fun newChat(type: String = Prefs.lastChatType(ctxApp), draft: String = "", temp: Boolean = false) {
         TempLeave.ask(ChatBusy.msgCount) {
-            TempChat.on = temp; openChat = null; chatType = type; Prefs.setLastChatType(ctxApp, type); carry = draft; chatKey++; ComposerFocus.request(); go(Tab.Chat)
+            val type = UserFlags.type(type); TempChat.on = temp; openChat = null; chatType = type; Prefs.setLastChatType(ctxApp, type); carry = draft; chatKey++; ComposerFocus.request(); go(Tab.Chat)
         }
     }
     ModalNavigationDrawer(drawerState = drawer, gesturesEnabled = studio == null, drawerContent = {
@@ -251,7 +254,7 @@ fun App(preview: Boolean, a: StartArgs, theme: String, setTheme: (String) -> Uni
                     WDrawerRow({ BuildMark(24.dp) }, BUILD_NAME) { OpenStudio.id = "agent"; close() }
                     WDrawerRow({ WStudioTile(LuSparkles, androidx.compose.ui.graphics.Color(0xFF7C3AED)) }, "Creative Studio") { OpenStudio.id = "creative"; close() }
                     WDrawerRow({ WStudioTile(LuTrendingUp, W.amber700) }, "Naje AD") { OpenStudio.id = "ad"; close() }
-                    WDrawerRow({ WStudioTile(LuFilm, androidx.compose.ui.graphics.Color(0xFFDB2777)) }, "Naje Motion") { OpenStudio.id = "ident"; close() }
+                    if (UserFlags.motion) WDrawerRow({ WStudioTile(LuFilm, androidx.compose.ui.graphics.Color(0xFFDB2777)) }, "Naje Motion") { OpenStudio.id = "ident"; close() }
                     WHair(); WSection(if (Lang.en) "Library" else "المكتبة")
                     WDrawerRow({ WDrawerIcon(LuImage) }, if (Lang.en) "Images" else "الصور", tab == Tab.Files) { go(Tab.Files) }
                     WDrawerRow({ WDrawerIcon(LuFilm) }, if (Lang.en) "Videos" else "الفيديوهات") { go(Tab.Files) }
@@ -312,6 +315,7 @@ fun App(preview: Boolean, a: StartArgs, theme: String, setTheme: (String) -> Uni
         if (id == "skills") { SkillCreator.show(); return@NewSpaceSheet }
         if (id == "dev" || id == "build") { BuildView.reset++; BuildView.tab = "chat"; if (id == "build") Prefs.setBuildMode(ctxApp, "agent"); OpenStudio.id = if (id == "dev") "dev" else "agent" } else { studio = null; newChat(id) } }) { NewSpace.open = false }
     if (chatsSheet) ChatsSheet(preview, chatType, { NewSpace.open = true }, { id, t -> openChat = id to t; chatType = t; go(Tab.Chat) }, { go(Tab.Account) }) { chatsSheet = false }
+    LaunchedEffect(tab) { if (preview) { UserFlags.admin = PreviewFlags.admin; UserFlags.motion = PreviewFlags.admin } else UserFlags.load() }
     LaunchedEffect(Unit) { if (preview) { Caps.live = a.screen in listOf("live", "live-door", "chat", "msgmenu", "msgcost", "convsheet", "chatreply", "thinking"); LiveCall.open = a.screen == "live" } else Caps.load() }
     if (LiveCall.open) LiveCallScreen(preview) { LiveCall.open = false }
 }
@@ -753,6 +757,8 @@ object PreviewFlags {
     /** Debug screenshots: pin the greeting hour (-1 = real clock). */
     var hour = -1
     var preview = false
+    /** Debug screenshots: render as an admin account (Motion visible). */
+    var admin = false
     val cvTab get() = when (sub) { "coach" -> 1; "paper" -> 2; else -> 0 }
 }
 

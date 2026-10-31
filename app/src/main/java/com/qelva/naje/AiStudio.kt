@@ -140,6 +140,7 @@ val W_MODES get() = listOf(
     "image" to (if (Lang.en) "Images" else "توليد صور"), "video" to (if (Lang.en) "Video" else "توليد فيديو"),
     "studio:cv" to (if (Lang.en) "CV builder" else "بناء سيرة ذاتية"), "voice" to (if (Lang.en) "Voice studio" else "استوديو الصوت"),
     "studio:dev" to (if (Lang.en) "Naje Developer" else "ناجي المطور"), "document" to (if (Lang.en) "Documents" else "مستندات وعروض"))
+    .filter { it.first != "video" || UserFlags.motion }
 
 @Composable fun ModeTabs(current: String, onPick: (String) -> Unit) {
     val hap = androidx.compose.ui.platform.LocalHapticFeedback.current

@@ -41,7 +41,7 @@ private val SPACE_TYPES get() = listOf(
     SpaceType("dev", L("ناجي المطوّر", "Naje Developer"), L("افحص وعدّل كود موقعك أو تطبيقك، واكتب كود جديد", "Inspect and edit your site or app code"), Icons.Outlined.Code, Color(0xFF059669), Color(0xFFECFDF5), Color(0xFF10241C)),
     SpaceType("skills", L("صانع المهارات", "Skill creator"), L("علّم ناجي طريقة شغلك، وجرّبها قبل ما تعتمدها", "Teach Naje how you work, and test it first"), Icons.Outlined.AutoAwesome, Color(0xFF4F46E5), Color(0xFFEEF2FF), Color(0xFF17182A)),
     SpaceType("document", L("تحليل المستندات", "Documents"), L("ارفع ملف واسأل عنه، أو لخّصه", "Upload a file, ask about it or summarise it"), Icons.Outlined.Description, Color(0xFF52525B), Color(0xFFF4F4F5), Color(0xFF222222)),
-)
+).filter { it.id != "video" || UserFlags.motion }
 
 private fun L(ar: String, en: String) = if (Lang.en) en else ar
 

@@ -383,7 +383,8 @@ fun ChatScreen(preview: Boolean, draft: String = "", sample: List<Msg> = emptyLi
             }
         }
         if (showSkills) SkillsSheet(SkillCreator.historyOf(msgs)) { showSkills = false }
-        if (showFiles) DevFiles(workspaceId, preview) { showFiles = false; if (BuildView.tab == "code") BuildView.tab = "chat" }
+        if (studio?.id == "agent" || studio?.id == "dev") LaunchedEffect(workspaceId) { BuildView.workspace = workspaceId }
+        if (showFiles) DevFiles(workspaceId, preview) { showFiles = false }
         var showLib by remember { mutableStateOf(preview && PreviewFlags.sub == "library") }
         if (studio?.id == "source") Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp)) {
             AssistChip({ showLib = true }, { Text(tr(R.string.sl_title)) }, enabled = workspaceId != null || preview, leadingIcon = { Icon(Icons.Outlined.FolderOpen, null, Modifier.size(18.dp)) }) }

@@ -19,6 +19,12 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.draw.shadow
 
 /** Web «بدء مساحة إبداعية جديدة» (t412u): the new-chat button never starts a chat directly; it opens this type picker. */
 object NewSpace { var open by mutableStateOf(false) }
@@ -73,23 +79,46 @@ private fun L(ar: String, en: String) = if (Lang.en) en else ar
 data class SectionTab(val id: String, val icon: ImageVector, val label: String)
 
 @Composable fun SectionHeader(tabs: List<SectionTab>, cur: String, onTab: (String) -> Unit, lead: @Composable RowScope.() -> Unit, trail: @Composable RowScope.() -> Unit) {
-    val view = rememberView()
     Box(Modifier.fillMaxWidth().height(56.dp).background(W.canvas.copy(alpha = .86f))) {
         Row(Modifier.fillMaxSize().padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically) { lead(); Spacer(Modifier.weight(1f)); trail() }
-        CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) { // web order: code · preview · chat, left to right
-        Row(Modifier.align(Alignment.Center).clip(CircleShape).background(W.zinc100).padding(3.dp), verticalAlignment = Alignment.CenterVertically) {
-            tabs.forEach { t -> val on = t.id == cur
-                Box(Modifier.size(width = 40.dp, height = 30.dp).clip(CircleShape).background(if (on) W.canvas else Color.Transparent)
-                    .then(if (on) Modifier.border(1.dp, W.line.copy(alpha = .7f), CircleShape) else Modifier)
-                    .clickable { if (!on) { Haptic.segment(view); onTab(t.id) } }, contentAlignment = Alignment.Center) {
-                    Icon(t.icon, t.label, Modifier.size(17.dp), tint = if (on) W.ink else W.muted) }
+        SegmentedTabs(tabs, cur, onTab, Modifier.align(Alignment.Center))
+    }
+}
+
+/** Web segmented control (t448u): a white pill that slides between icon tabs on a spring, the picked icon scales up and darkens. Order follows the web, left to right. */
+@Composable fun SegmentedTabs(tabs: List<SectionTab>, cur: String, onTab: (String) -> Unit, modifier: Modifier = Modifier, tabW: androidx.compose.ui.unit.Dp = 40.dp, showLabel: Boolean = false) {
+    val view = rememberView()
+    val idx = tabs.indexOfFirst { it.id == cur }.coerceAtLeast(0)
+    val still = LocalStill.current
+    val x by androidx.compose.animation.core.animateDpAsState(tabW * idx,
+        if (still) androidx.compose.animation.core.snap() else androidx.compose.animation.core.spring(dampingRatio = .78f, stiffness = 520f), label = "segPill")
+    CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
+        Box(modifier.clip(CircleShape).background(W.zinc100).padding(3.dp)) {
+            Box(Modifier.offset(x = x).size(width = tabW, height = 30.dp).shadow(1.dp, CircleShape, ambientColor = Color.Black.copy(alpha = .08f), spotColor = Color.Black.copy(alpha = .08f))
+                .clip(CircleShape).background(W.canvas).border(1.dp, W.line.copy(alpha = .6f), CircleShape))
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                tabs.forEach { t -> val on = t.id == cur
+                    val tint by androidx.compose.animation.animateColorAsState(if (on) W.ink else W.muted, androidx.compose.animation.core.tween(180), label = "segTint")
+                    val sc by androidx.compose.animation.core.animateFloatAsState(if (on) 1.08f else 1f,
+                        if (still) androidx.compose.animation.core.snap() else androidx.compose.animation.core.spring(dampingRatio = .5f, stiffness = 600f), label = "segScale")
+                    Box(Modifier.size(width = tabW, height = 30.dp).clip(CircleShape)
+                        .semantics { selected = on; role = androidx.compose.ui.semantics.Role.Tab; contentDescription = t.label }
+                        .clickable { if (!on) { Haptic.segment(view); onTab(t.id) } }, contentAlignment = Alignment.Center) {
+                        Icon(t.icon, null, Modifier.size(17.dp).graphicsLayer { scaleX = sc; scaleY = sc }, tint = tint) }
+                }
             }
-        } }
+        }
     }
 }
 
 /** Naje Build view state shared by the header tabs and the chat surface. */
-object BuildView { var tab by mutableStateOf("chat"); var reset by mutableStateOf(0); var url by mutableStateOf<String?>(null) }
+object BuildView { var tab by mutableStateOf("chat"); var reset by mutableStateOf(0); var url by mutableStateOf<String?>(null)
+    /** Per-tab state survives tab switches: the chat stays composed underneath, the preview WebView is kept, the Code tab keeps its open file. */
+    var workspace by mutableStateOf<String?>(null)
+    private var filesFor = -1; private var filesSt: DevFilesState? = null
+    fun files(preview: Boolean): DevFilesState { if (filesFor != reset || filesSt == null) { filesSt = DevFilesState(preview); filesFor = reset }; return filesSt!! }
+    var web: android.webkit.WebView? = null; var webFor = -1
+}
 
 @Composable fun BuildPreviewPane(preview: Boolean, modifier: Modifier) {
     val url = BuildView.url ?: if (preview) "https://naje.qelva.site" else null
@@ -100,8 +129,12 @@ object BuildView { var tab by mutableStateOf("chat"); var reset by mutableStateO
             Spacer(Modifier.height(4.dp))
             Text(L("احكي لناجي شو بدك يبني، وأول ما يجهز بيطلع هون.", "Tell Naje what to build; it shows up here when ready."), color = W.muted, fontSize = 13.sp,
                 textAlign = androidx.compose.ui.text.style.TextAlign.Center)
-        } else androidx.compose.ui.viewinterop.AndroidView({ c -> android.webkit.WebView(c).apply {
-            settings.javaScriptEnabled = true; settings.domStorageEnabled = true; webViewClient = android.webkit.WebViewClient(); loadUrl(url) } },
+        } else androidx.compose.ui.viewinterop.AndroidView({ c ->
+            // Reuse the same WebView across tab switches so scroll and page state stay where the user left them.
+            (BuildView.web?.takeIf { BuildView.webFor == BuildView.reset }?.also { (it.parent as? android.view.ViewGroup)?.removeView(it) }
+                ?: android.webkit.WebView(c.applicationContext).apply {
+                    settings.javaScriptEnabled = true; settings.domStorageEnabled = true; webViewClient = android.webkit.WebViewClient(); loadUrl(url) }
+                    .also { BuildView.web?.destroy(); BuildView.web = it; BuildView.webFor = BuildView.reset }) },
             Modifier.fillMaxSize().clipToBounds(), update = { if (it.url != url) it.loadUrl(url) })
     }
 }

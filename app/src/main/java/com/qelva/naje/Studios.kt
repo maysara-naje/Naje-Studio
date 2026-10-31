@@ -166,7 +166,7 @@ fun StudioScreen(s0: Studio, preview: Boolean, back: () -> Unit) = Column(Modifi
         return@Column
     }
     if (build) LaunchedEffect(Unit) { if (preview) BuildView.tab = if (PreviewFlags.sub == "tab-preview") "preview" else "chat" }
-    if (build) SectionHeader(BUILD_TABS, BuildView.tab, { BuildView.tab = it; if (it == "code") BuildMore.fire("files") },
+    if (build) SectionHeader(BUILD_TABS, BuildView.tab, { BuildView.tab = it },
         lead = { IconButton(back) { Icon(Icons.AutoMirrored.Outlined.ArrowBack, tr(R.string.s_11e83767), tint = W.ink) }; BuildMark(22.dp) },
         trail = { WIconBtn(LuNewChat, if (Lang.en) "New chat" else "دردشة جديدة", size = 34.dp, glyph = 20.dp, tint = W.zinc700) { NewSpace.open = true }
             BuildMenu(preview, s.id == "dev") { id -> Prefs.setBuildMode(ctxBuild, id); s = STUDIOS.first { it.id == id } } })
@@ -195,7 +195,14 @@ fun StudioScreen(s0: Studio, preview: Boolean, back: () -> Unit) = Column(Modifi
     if (s.id == "cv") { CvStudio(preview, PreviewFlags.cvTab, PreviewFlags.sub == "hero"); return@Column }
     when (s.kind) {
         "chat" -> if (s.id == "prompt") PromptStudio(preview) else key(s.id, BuildView.reset) { Box(Modifier.fillMaxSize()) { ChatScreen(preview, sample = if (preview && PreviewFlags.sub != "empty" && PreviewFlags.sub != "empty-plus") studioSample(s) else emptyList(), studio = s, sampleAttach = if (preview && s.id == "dev") listOf("naje-web.zip") else if (preview && s.id == "source") listOf(tr(R.string.s_94f40f6e)) else emptyList())
-            if (build && BuildView.tab == "preview") BuildPreviewPane(preview, Modifier.matchParentSize()) } }
+            if (build) {
+                androidx.compose.animation.AnimatedVisibility(BuildView.tab == "preview", Modifier.matchParentSize(),
+                    enter = androidx.compose.animation.fadeIn(androidx.compose.animation.core.tween(180)), exit = androidx.compose.animation.fadeOut(androidx.compose.animation.core.tween(140))) {
+                    BuildPreviewPane(preview, Modifier.fillMaxSize()) }
+                androidx.compose.animation.AnimatedVisibility(BuildView.tab == "code", Modifier.matchParentSize(),
+                    enter = androidx.compose.animation.fadeIn(androidx.compose.animation.core.tween(180)), exit = androidx.compose.animation.fadeOut(androidx.compose.animation.core.tween(140))) {
+                    DevFilesPane(BuildView.workspace, preview, BuildView.files(preview), Modifier.fillMaxSize()) }
+            } } }
         "gen" -> GenStudio(s, preview)
         "list" -> ListStudio(s, preview)
         else -> StoreStudio(preview)

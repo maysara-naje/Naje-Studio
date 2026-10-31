@@ -4,6 +4,8 @@ import androidx.compose.foundation.border
 import androidx.compose.animation.animateContentSize
 import androidx.compose.material.icons.outlined.KeyboardArrowDown
 import androidx.compose.material.icons.outlined.ClosedCaption
+import androidx.compose.material.icons.outlined.Videocam
+import androidx.compose.material.icons.outlined.VideocamOff
 import android.Manifest
 import android.annotation.SuppressLint
 import android.content.Context
@@ -93,7 +95,8 @@ object UserFlags {
     /** Any request for the video type falls back to text when Motion is not allowed for this account. */
     fun type(t: String) = if (t == "video" && !motion) "text" else t
 }
-data class Caption(val role: String, val text: String)
+/** original = the raw speech-to-text line when Naje Lite corrected it (tap shows it). */
+data class Caption(val role: String, val text: String, val original: String? = null)
 
 /** Voices from MASTER_PLAN §J. The id is what the server maps to a voice; the name is what people see. */
 val LiveVoices = listOf("sanad" to "سَند", "layan" to "ليان", "noor" to "نور", "joud" to "جود")
@@ -123,14 +126,21 @@ class LiveSession(private val ctx: Context, private val scope: CoroutineScope) {
     private val am = ctx.getSystemService(Context.AUDIO_SERVICE) as AudioManager
     private var focus: AudioFocusRequest? = null
 
+    private var retries = 0; private var lastVoice = ""; private var lastPersona = "assistant"
+    var camera by mutableStateOf(false)
     fun start(voice: String, persona: String = "assistant") {
+        lastVoice = voice; lastPersona = persona
         jobs += scope.launch(Dispatchers.IO) {
             runCatching {
                 ws = Backend.socket("/api/live", object : WebSocketListener() {
                     override fun onOpen(w: WebSocket, r: Response) { w.send(JSONObject().put("type", "start").put("voice", voice).put("persona", persona).put("lang", if (Lang.en) "en" else "ar").toString()) }
                     override fun onMessage(w: WebSocket, b: ByteString) { val a = b.toByteArray(); outLevel = rms(a); if (status != "ended") status = "speaking"; play.trySend(a) }
                     override fun onMessage(w: WebSocket, t: String) { val j = runCatching { JSONObject(t) }.getOrNull() ?: return; onEvent(j) }
-                    override fun onFailure(w: WebSocket, e: Throwable, r: Response?) { if (status != "ended") { error = if (r?.code == 404) L("المكالمات المباشرة مش متاحة لسا.", "Live calls aren't available yet.") else L("انقطع الاتصال بالمكالمة.", "The call dropped."); stop() } }
+                    override fun onFailure(w: WebSocket, e: Throwable, r: Response?) {
+                        // A dropped network mid-call: one quiet reconnect (new metered session) before giving up.
+                        if (status in listOf("listening", "speaking") && retries < 1 && r == null) { retries++; status = "reconnecting"; ws = null
+                            scope.launch { delay(1500); if (status == "reconnecting") start(lastVoice, lastPersona) }; return }
+                        if (status != "ended") { error = if (r?.code == 404) L("المكالمات المباشرة مش متاحة لسا.", "Live calls aren't available yet.") else L("انقطع الاتصال بالمكالمة.", "The call dropped."); stop() } }
                     override fun onClosed(w: WebSocket, c: Int, r: String) { stop() }
                 })
             }.onFailure { error = L("ما قدرنا نبدأ المكالمة.", "Couldn't start the call."); stop() }
@@ -145,11 +155,11 @@ class LiveSession(private val ctx: Context, private val scope: CoroutineScope) {
     }
 
     private fun onEvent(j: JSONObject) { when (j.optString("type")) {
-        "ready" -> { perMinute = j.optDouble("points_per_minute", 0.0).takeIf { !it.isNaN() } ?: 0.0; status = "listening"; startAudio() }
+        "ready" -> { perMinute = j.optDouble("points_per_minute", 0.0).takeIf { !it.isNaN() } ?: 0.0; status = "listening"; if (rec == null) startAudio() }
         "caption" -> { val role = j.optString("role"); val text = j.optString("text"); val last = captions.lastOrNull()
             if (last != null && last.role == role && !j.optBoolean("new")) captions[captions.lastIndex] = Caption(role, if (j.optBoolean("delta")) last.text + text else text) else captions.add(Caption(role, text)) }
         "interrupted" -> { while (play.tryReceive().isSuccess) {}; track?.run { pause(); flush(); play() }; status = "listening"; outLevel = 0f }
-        "turn_complete" -> { status = "listening"; outLevel = 0f }
+        "turn_complete" -> { status = "listening"; outLevel = 0f; correctLastUser() }
         "meter" -> { seconds = j.optInt("seconds", seconds); points = j.optDouble("points", points); metered = true }
         "low_balance" -> { low = true; Insufficient.parse(j)?.let { insufficient = it; PayGate.reason = it } }
         "ending", "error" -> { if (j.optString("type") == "error") error = brand(j.optString("message", L("صار خطأ.", "Something went wrong."))); stop() }
@@ -180,6 +190,13 @@ class LiveSession(private val ctx: Context, private val scope: CoroutineScope) {
     /** Type instead of talking (web parity): the server forwards it as a user turn. */
     fun sendText(t: String) { val x = t.trim(); if (x.isEmpty() || ws == null) return
         ws?.send(JSONObject().put("type", "text").put("text", x.take(2000)).toString()); captions.add(Caption("user", x)) }
+    /** f18: the user's finished line goes through Naje Lite once (metered /v1/live/correct); a fixed line keeps its original for a tap. */
+    private fun correctLastUser() { val i = captions.indexOfLast { it.role == "user" }; if (i < 0) return; val c = captions[i]; if (c.original != null || c.text.length < 3) return
+        val ctxArr = org.json.JSONArray().apply { captions.takeLast(6).forEach { put(JSONObject().put("role", it.role).put("text", it.text)) } }
+        scope.launch { runCatching { Backend.v1("/live/correct", JSONObject().put("text", c.text).put("context", ctxArr)) }.getOrNull()?.let { j ->
+            if (j.optBoolean("changed")) { val k = captions.indexOf(c); if (k >= 0) captions[k] = c.copy(text = j.optString("text", c.text), original = c.text) } } } }
+    /** f25: one JPEG frame (≤1 fps) from the camera; the server meters it as video input. */
+    fun sendImage(b64: String) { if (status in listOf("listening", "speaking")) ws?.send(JSONObject().put("type", "image").put("data", b64).put("mime_type", "image/jpeg").toString()) }
     fun toggleMute() { muted = !muted; ws?.send(JSONObject().put("type", "mute").put("on", muted).toString()) }
 
     fun stop() { if (status == "ended") return; status = "ended"
@@ -219,15 +236,16 @@ class LiveSession(private val ctx: Context, private val scope: CoroutineScope) {
         if (status == "listening" && inl > .03f) for (k in 1..2) drawCircle(ink.copy(alpha = (.22f - k * .07f) * (inl * 2).coerceAtMost(1f)), r * (1f + k * .13f + inl * .1f), c, style = Stroke(1.25.dp.toPx()))
         // NAJE's voice: a halo that swells with output
         if (status == "speaking") drawCircle(ink.copy(alpha = .07f + out * .1f), r * (1.18f + out * .12f), c)
-        drawCircle(ink, r, c)
+        drawCircle(if (status == "muted") ink.copy(alpha = .35f) else ink, r, c)
         // a slow travelling light inside the disc, so it reads as a lit object, not a flat dot
         val a = Math.toRadians(if (calm) 225.0 else spin.toDouble()); val lx = c.x + (r * .38f * kotlin.math.cos(a)).toFloat(); val ly = c.y + (r * .38f * kotlin.math.sin(a)).toFloat()
         drawCircle(Brush.radialGradient(listOf(paper.copy(alpha = .28f), Color.Transparent), Offset(lx, ly), r * .75f), r, c)
         drawCircle(accent.copy(alpha = .0f), r, c)
-        if (status == "connecting" || status == "idle") drawArc(ink.copy(alpha = .35f), spin * 2, 60f, false, Offset(c.x - r * 1.16f, c.y - r * 1.16f), androidx.compose.ui.geometry.Size(r * 2.32f, r * 2.32f), style = Stroke(1.5.dp.toPx(), cap = StrokeCap.Round))
+        if (status == "connecting" || status == "idle" || status == "reconnecting") drawArc(ink.copy(alpha = .35f), spin * 2, 60f, false, Offset(c.x - r * 1.16f, c.y - r * 1.16f), androidx.compose.ui.geometry.Size(r * 2.32f, r * 2.32f), style = Stroke(1.5.dp.toPx(), cap = StrokeCap.Round))
     }
 }
 
+private var s0: LiveSession? = null
 /** Full-screen call. Foreground-only in v1: leaving the screen ends the call. */
 @Composable fun LiveCallScreen(preview: Boolean = false, close: () -> Unit) {
     val ctx = LocalContext.current; val scope = rememberCoroutineScope()
@@ -236,8 +254,14 @@ class LiveSession(private val ctx: Context, private val scope: CoroutineScope) {
     var asked by remember { mutableStateOf(preview) }
     var granted by remember { mutableStateOf(preview || ContextCompat.checkSelfPermission(ctx, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) }
     val perm = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted = it; asked = true }
-    val s = remember { LiveSession(ctx, scope).apply { if (preview) { status = "speaking"; outLevel = .55f; seconds = 134; points = 1.34
-        captions.add(Caption("user", "ناجي، ساعدني أرتّب يومي بكرة")); captions.add(Caption("naje", "أكيد. خلّينا نبدأ بالأهم: شو أول موعد عندك الصبح؟")) } } }
+    var camOk by remember { mutableStateOf(preview || ContextCompat.checkSelfPermission(ctx, Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED) }
+    val camPerm = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { ok -> camOk = ok; if (ok) s0?.camera = true }
+    val s = remember { LiveSession(ctx, scope).apply { if (preview) { val st = PreviewFlags.sub.takeIf { it in listOf("connecting", "listening", "speaking", "muted", "reconnecting", "camera") } ?: "speaking"
+        status = if (st == "muted" || st == "camera") "listening" else st; muted = st == "muted"; camera = st == "camera"
+        outLevel = if (st == "speaking") .55f else 0f; inLevel = if (st == "listening" || st == "camera") .5f else 0f
+        if (st != "connecting") { seconds = 134; points = 1.34 /* sample data, preview only */
+            captions.add(Caption("user", "ناجي، ساعدني أرتّب يومي بكرة", original = "ناجي ساعدني أرتب يومي بكره"))
+            if (st != "listening") captions.add(Caption("naje", "أكيد. خلّينا نبدأ بالأهم: شو أول موعد عندك الصبح؟")) } } } }
     // DETAILS #191 — captions on by default when system captions are enabled
     val sysCaptions = remember {
         runCatching {
@@ -246,6 +270,7 @@ class LiveSession(private val ctx: Context, private val scope: CoroutineScope) {
         }.getOrDefault(true)
     }
     var showCaptions by remember { mutableStateOf(preview || sysCaptions) }
+    SideEffect { s0 = s }
     var started by remember { mutableStateOf(preview && PreviewFlags.sub != "pick") }
     DisposableEffect(Unit) { onDispose { s.stop() } }
     val finish = { s.stop(); close() }
@@ -265,8 +290,10 @@ class LiveSession(private val ctx: Context, private val scope: CoroutineScope) {
                 modifier = Modifier.clip(CircleShape).background(EndRed.copy(alpha = .08f)).padding(12.dp, 5.dp))
             Spacer(Modifier.weight(.5f))
             val small = androidx.compose.ui.platform.LocalConfiguration.current.screenHeightDp < 720
-            NajeOrb(if (started) s.status else "idle", s.inLevel, s.outLevel, size = if (small) (if (started) 180.dp else 132.dp) else 220.dp)
-            val stateLine = when { s.error != null -> s.error!!; !started -> L("اختار صوت ناجي وشخصيته", "Pick NAJE's voice and persona"); s.status == "connecting" -> L("عم يتّصل…", "Connecting…"); s.status == "speaking" -> L("ناجي عم يحكي", "NAJE is speaking"); s.status == "ended" -> L("خلصت المكالمة", "Call ended"); s.muted -> L("المايك مسكّر", "Mic is off"); else -> L("ناجي سامعك", "NAJE is listening") }
+            androidx.compose.animation.AnimatedVisibility(started && s.camera) {
+                LiveCameraTile({ s.sendImage(it) }, Modifier.padding(bottom = 12.dp).fillMaxWidth(.62f).aspectRatio(3f / 4f), preview) }
+            NajeOrb(if (started) (if (s.muted) "muted" else s.status) else "idle", if (s.muted) 0f else s.inLevel, s.outLevel, size = if (s.camera) 96.dp else if (small) (if (started) 180.dp else 132.dp) else 220.dp)
+            val stateLine = when { s.error != null -> s.error!!; !started -> L("اختار صوت ناجي وشخصيته", "Pick NAJE's voice and persona"); s.status == "connecting" -> L("عم يتّصل…", "Connecting…"); s.status == "reconnecting" -> L("الشبكة قطعت، عم نرجع نوصل…", "Network dropped, reconnecting…"); s.status == "speaking" -> L("ناجي عم يحكي", "NAJE is speaking"); s.status == "ended" -> L("خلصت المكالمة", "Call ended"); s.muted -> L("المايك مسكّر", "Mic is off"); else -> L("ناجي سامعك", "NAJE is listening") }
             Text(stateLine, color = if (s.error != null) EndRed else Muted, fontSize = 13.sp, fontWeight = FontWeight.Medium, modifier = Modifier.padding(top = 6.dp))
             // Live line: the newest caption, large and centred (previous turn small above it). Captions toggle in the dock.
             Box(Modifier.weight(1f).fillMaxWidth().padding(top = 18.dp), contentAlignment = Alignment.TopCenter) {
@@ -274,8 +301,12 @@ class LiveSession(private val ctx: Context, private val scope: CoroutineScope) {
                     val last = s.captions.last(); val prev = s.captions.getOrNull(s.captions.lastIndex - 1)
                     if (prev != null) Text(prev.text, color = Muted, fontSize = 13.sp, lineHeight = 20.sp, maxLines = 2, textAlign = androidx.compose.ui.text.style.TextAlign.Center, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
                     Spacer(Modifier.height(8.dp))
-                    Text(last.text, color = if (last.role == "naje") Ink else Muted, fontSize = 19.sp, lineHeight = 30.sp, fontWeight = FontWeight.Medium, maxLines = 5,
-                        textAlign = androidx.compose.ui.text.style.TextAlign.Center, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis, modifier = Modifier.animateContentSize())
+                    var showOrig by remember(last) { mutableStateOf(false) }
+                    Text(if (showOrig) last.original ?: last.text else last.text, color = if (last.role == "naje") Ink else Muted, fontSize = 19.sp, lineHeight = 30.sp, fontWeight = FontWeight.Medium, maxLines = 5,
+                        textAlign = androidx.compose.ui.text.style.TextAlign.Center, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+                        modifier = Modifier.animateContentSize().then(if (last.original != null) Modifier.clickable { showOrig = !showOrig } else Modifier))
+                    if (last.original != null) Text(if (showOrig) L("هاد اللي انسمع · اضغط للتصحيح", "As heard · tap for the fix") else L("ناجي صحّح كلمة · اضغط للأصل", "NAJE fixed a word · tap for the original"),
+                        color = W.muted, fontSize = 11.sp, modifier = Modifier.padding(top = 4.dp))
                 }
                 if (!started) Column(horizontalAlignment = Alignment.CenterHorizontally) {
                     Text(L("الصوت", "Voice"), color = W.muted, fontSize = 11.sp, fontWeight = FontWeight.Bold)
@@ -309,6 +340,8 @@ class LiveSession(private val ctx: Context, private val scope: CoroutineScope) {
                     Box(Modifier.size(56.dp).clip(CircleShape).background(bg ?: if (on) W.ink else W.canvas).clickable(onClick = click).semantics { contentDescription = desc }, contentAlignment = Alignment.Center) {
                         Icon(icon, null, Modifier.size(22.dp), tint = tint ?: if (on) W.inverse else W.ink) }
                 Dock(Icons.Outlined.ClosedCaption, if (showCaptions) L("إخفاء الكلام المكتوب", "Hide captions") else L("إظهار الكلام المكتوب", "Show captions"), showCaptions) { showCaptions = !showCaptions }
+                Dock(if (s.camera) Icons.Outlined.VideocamOff else Icons.Outlined.Videocam, if (s.camera) L("سكّر الكاميرا", "Camera off") else L("افتح الكاميرا", "Camera on"), s.camera) {
+                    if (s.camera) s.camera = false else if (camOk) s.camera = true else camPerm.launch(Manifest.permission.CAMERA) }
                 Dock(if (s.muted) Icons.Outlined.MicOff else Icons.Outlined.Mic, if (s.muted) L("شغّل المايك", "Unmute") else L("سكّر المايك", "Mute"), s.muted) { s.toggleMute() }
                 Dock(Icons.Outlined.CallEnd, L("إنهاء المكالمة", "End call"), false, bg = EndRed, tint = Color.White) { finish() }
             }

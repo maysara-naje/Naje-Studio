@@ -24,7 +24,8 @@ dependencies {
   testImplementation("androidx.compose.ui:ui-test-junit4")
   debugImplementation("androidx.compose.ui:ui-test-manifest")
   implementation(platform("androidx.compose:compose-bom:2025.06.01"))
-  implementation("androidx.profileinstaller:profileinstaller:1.4.1") // f7: installs src/main/baseline-prof.txt at install time
+  implementation("androidx.profileinstaller:profileinstaller:1.4.1")
+  implementation("androidx.camera:camera-camera2:1.4.2"); implementation("androidx.camera:camera-lifecycle:1.4.2"); implementation("androidx.camera:camera-view:1.4.2") // f25 camera call // f7: installs src/main/baseline-prof.txt at install time
   implementation("androidx.compose.material3:material3")
   implementation("androidx.compose.material:material-icons-extended")
   implementation("androidx.activity:activity-compose:1.9.3")

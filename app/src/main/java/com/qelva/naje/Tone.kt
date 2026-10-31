@@ -67,7 +67,7 @@ fun Modifier.field(radius: Dp = 12.dp): Modifier = composed { clip(RoundedCorner
 /** Option tile: unselected sits as a filled well; selected lifts to a tile with an accent edge. */
 fun Modifier.option(on: Boolean, radius: Dp = 12.dp, accent: Color? = null, width: Dp = 1.25.dp): Modifier = composed {
     val shape = RoundedCornerShape(radius); val a = accent ?: Ink
-    if (on) (if (!IsDark) shadow(2.dp, shape, ambientColor = Color.Black.copy(alpha = .05f), spotColor = Color.Black.copy(alpha = .08f)) else this).clip(shape).background(Tile).border(width, a, shape)
+    if (on) clip(shape).background(Tile).border(width, a, shape)
     else clip(shape).background(Field)
 }
 

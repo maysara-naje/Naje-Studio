@@ -126,7 +126,7 @@ fun webGreeting(hour: Int) = when (hour) { in 4..11 -> if (Lang.en) "Good mornin
 }
 
 @Composable private fun StarterChip(label: String, icon: ImageVector, onClick: () -> Unit) =
-    Row(Modifier.pressScale(.97f).shadow(1.dp, RoundedCornerShape(12.dp), ambientColor = Color(0x0D000000), spotColor = Color(0x0D000000)).clip(RoundedCornerShape(12.dp)).background(W.elevated)
+    Row(Modifier.pressScale(.97f).clip(RoundedCornerShape(12.dp)).background(W.elevated)
         .border(1.dp, W.line90, RoundedCornerShape(12.dp)).clickable(onClick = onClick).height(38.dp).padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically) {
         Box(Modifier.size(24.dp).clip(RoundedCornerShape(8.dp)).background(if (IsDark) Color(0xE627272A) else Color.White).border(1.dp, W.line80, RoundedCornerShape(8.dp)), contentAlignment = Alignment.Center) {
             Icon(icon, null, Modifier.size(14.dp), tint = W.zinc800) }

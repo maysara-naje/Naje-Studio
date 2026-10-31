@@ -156,6 +156,7 @@ fun ChatScreen(preview: Boolean, draft: String = "", sample: List<Msg> = emptyLi
                 }
             }
             return }
+        if (!preview && studio?.id == "agent" && SpendGuard.holdFirst { send(t) }) return
         msgs.add(Msg("user", t + if (attachNames.isNotEmpty() && studio?.id != "source") tr(R.string.s_9f4a9fe9) + attachNames.joinToString(tr(R.string.s_8a78cc5f)) else "", quote = quote?.text?.take(140), quoteId = quote?.id)); quote = null; input = ""; busy = true
         val pending = attachments.toList(); attachments.clear(); val names = attachNames.toList(); if (studio?.id != "source") attachNames.clear()
         scope.launch {
@@ -199,7 +200,7 @@ fun ChatScreen(preview: Boolean, draft: String = "", sample: List<Msg> = emptyLi
             val sources = compactSources(agentSources.toList(), tr(R.string.ag_sources)).apply { pending.forEach { a -> put(JSONObject().put("title", a.name).put("type", if (a.isImage) "image" else "file")
                 .put("snippet", if (a.isText) a.bytes.decodeToString().take(12_000) else tr(R.string.s_94598afb, a.name, a.mime, a.bytes.size / 1024))) } }
             val c = Backend.ctx(studio?.id, mode, JSONObject().put("chatId", remoteId ?: localId).put("studioBrief", studio?.brief ?: "")
-                .put("intent", when (effMode) { tr(R.string.s_8fc75cd7) -> "plan_first"; tr(R.string.s_7651effd) -> "execute"; else -> "converse" }).put("sources", sources).put("sourceCount", sources.length()))
+                .put("intent", when (effMode) { tr(R.string.s_8fc75cd7) -> "plan_first"; tr(R.string.s_7651effd) -> if (SpendGuard.autoAllow) "execute" else "plan_first"; else -> "converse" }).put("sources", sources).put("sourceCount", sources.length()))
             runCatching { Backend.chatTurn(msgs, tier.second, c, agentMemory) }.onSuccess { j ->
                 val r = j.optJSONObject("result") ?: JSONObject()
                 val media = (findMedia(j.opt("media")) + findMedia(j.opt("surfaceWork"))).toMutableList()

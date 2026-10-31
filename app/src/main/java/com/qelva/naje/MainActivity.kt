@@ -317,6 +317,9 @@ fun App(preview: Boolean, a: StartArgs, theme: String, setTheme: (String) -> Uni
         if (id == "dev" || id == "build") { BuildView.reset++; BuildView.tab = "chat"; if (id == "build") Prefs.setBuildMode(ctxApp, "agent"); OpenStudio.id = if (id == "dev") "dev" else "agent" } else { studio = null; newChat(id) } }) { NewSpace.open = false }
     if (chatsSheet) ChatsSheet(preview, chatType, { NewSpace.open = true }, { id, t -> openChat = id to t; chatType = t; go(Tab.Chat) }, { go(Tab.Account) }) { chatsSheet = false }
     LaunchedEffect(tab) { if (preview) { UserFlags.admin = PreviewFlags.admin; UserFlags.motion = PreviewFlags.admin } else UserFlags.load() }
+    val ctxSpend = LocalContext.current
+    LaunchedEffect(Unit) { if (preview) { if (PreviewFlags.screen == "spend-consent") { SpendGuard.loaded = true; SpendGuard.sheet = true } } else SpendGuard.loadServer(ctxSpend) }
+    SpendConsentSheet(preview)
     LaunchedEffect(Unit) { if (preview) { Caps.live = a.screen in listOf("live", "live-door", "chat", "msgmenu", "msgcost", "convsheet", "chatreply", "thinking"); LiveCall.open = a.screen == "live" } else Caps.load() }
     if (LiveCall.open) LiveCallScreen(preview) { LiveCall.open = false }
 }

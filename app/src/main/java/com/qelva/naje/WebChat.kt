@@ -197,6 +197,7 @@ fun WebChatScreen(preview: Boolean, type: String, draft: String = "", sample: Li
     fun send(t0: String, resend: Boolean = false, ack: Boolean = false, forceModel: String? = null) {
         val raw = t0.trim(); if (raw.isEmpty()) return
         val spend = when (type) { "image" -> GenPricing.image(st, files.size); "video" -> GenPricing.video(st, files.size); else -> null }
+        if (spend != null && !spendOk && !preview && SpendGuard.holdFirst { send(t0, resend, ack, forceModel) }) return
         if (spend != null && !spendOk && !preview) { SpendGuard.ask(spend, balance)?.let { r -> spendAsk = r to (balance != null && balance!! < spend); return } }
         spendOk = false
         // Shared chat engine: several messages in a row while Naje works. The Lite tier acknowledges each at once (and may react);

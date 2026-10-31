@@ -181,6 +181,7 @@ object Backend {
         @Suppress("UNREACHABLE_CODE") error("unreachable")
     }
     suspend fun get(path: String) = raw(BuildConfig.API_BASE + path, null)
+    suspend fun put(path: String, body: JSONObject) = raw(BuildConfig.API_BASE + path, body, "PUT")
     /** Live voice socket (§J): wss on the API host, Firebase ID token + X-Naje-Client via the shared interceptor; no read timeout. */
     suspend fun socket(path: String, l: okhttp3.WebSocketListener): okhttp3.WebSocket {
         val b = Request.Builder().url(BuildConfig.API_BASE.replaceFirst("http", "ws") + path); token()?.let { b.header("Authorization", "Bearer $it") }

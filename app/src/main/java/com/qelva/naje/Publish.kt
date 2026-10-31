@@ -53,7 +53,7 @@ import org.json.JSONObject
  */
 
 private fun L(ar: String, en: String) = if (Lang.en) en else ar
-const val SITES_SUFFIX = ".websiteuser.qelva.site"
+const val SITES_SUFFIX = ".qelva.site"
 private val SLUG_RE = Regex("^[a-z0-9](?:[a-z0-9-]{1,30}[a-z0-9])$")
 
 /** One build chat ↔ one Naje Build project (bp_…). The latest built HTML is kept on disk per chat. */
@@ -131,6 +131,9 @@ fun randomSlug(): String {
 fun slugFrom(name: String): String = name.lowercase().replace(Regex("[^a-z0-9]+"), "-").trim('-').take(32).trim('-').takeIf { SLUG_RE.matches(it) } ?: randomSlug()
 
 private fun share(ctx: Context, text: String) = ctx.startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, text), L("مشاركة", "Share")))
+/** «شارك على الإنترنت»: the Android share sheet with the app name and its link. */
+private fun shareApp(ctx: Context, name: String?, url: String) = ctx.startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).setType("text/plain")
+    .putExtra(Intent.EXTRA_SUBJECT, name.orEmpty()).putExtra(Intent.EXTRA_TEXT, if (name.isNullOrBlank()) url else "$name\n$url"), L("شارك على الإنترنت", "Share online")))
 private fun openLink(ctx: Context, url: String) = runCatching { ctx.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url))) }
 private fun copyPlain(ctx: Context, text: String) {
     val cm = ctx.getSystemService(Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager
@@ -184,7 +187,7 @@ private fun copyPlain(ctx: Context, text: String) {
                     Icon(if (open != null) Icons.Outlined.PlayArrow else Icons.Outlined.Publish, null, Modifier.size(18.dp), tint = Color(0xFF111113))
                 }
                 Spacer(Modifier.weight(1f))
-                IconButton({ if (url != null) share(ctx, url) else onPublish() }, Modifier.size(44.dp).clip(CircleShape).background(Color.White.copy(alpha = .12f))) {
+                IconButton({ if (url != null) shareApp(ctx, BuildPub.project?.optString("name"), url) else onPublish() }, Modifier.size(44.dp).clip(CircleShape).background(Color.White.copy(alpha = .12f))) {
                     Icon(Icons.Outlined.Share, L("مشاركة", "Share"), tint = Color.White, modifier = Modifier.size(19.dp))
                 }
             }
@@ -216,6 +219,7 @@ suspend fun downloadZip(ctx: Context, name: String) {
     val pub = BuildPub.published()
     var slug by remember { mutableStateOf(pub?.optString("slug")?.ifBlank { null } ?: if (preview) "moon-royal-thunder-pepper" else slugFrom(appName)) }
     var avail by remember { mutableStateOf<Boolean?>(if (preview) true else null) } // null = checking/unknown
+    var why by remember { mutableStateOf("") } // server reason: taken | reserved | offensive | impersonation
     var busy by remember { mutableStateOf<String?>(null) }
     var err by remember { mutableStateOf<String?>(null) }
     var confirmUnpub by remember { mutableStateOf(preview && PreviewFlags.sub == "pub-unpublish") }
@@ -223,7 +227,7 @@ suspend fun downloadZip(ctx: Context, name: String) {
     LaunchedEffect(slug) {
         if (preview || !valid) { if (!valid) avail = null; return@LaunchedEffect }
         avail = null; delay(350)
-        avail = runCatching { JSONObject(Backend.get("/v1/build/slugs/$slug")).optBoolean("available") }.getOrNull()
+        runCatching { JSONObject(Backend.get("/v1/build/slugs/$slug")) }.getOrNull().let { j -> avail = j?.optBoolean("available"); why = j?.optString("reason").orEmpty() }
     }
     fun publish(republish: Boolean) {
         if (preview) { BuildPub.toast = L("تم النشر", "Published"); return }
@@ -261,7 +265,12 @@ suspend fun downloadZip(ctx: Context, name: String) {
                 val (hint, hc) = when {
                     !valid -> L("حروف إنجليزية صغيرة وأرقام وشَرطات بس (3–32).", "Lowercase letters, numbers and hyphens only (3–32).") to Muted
                     avail == true -> L("الاسم متاح", "Name available") to Color(0xFF15803D)
-                    avail == false -> L("الاسم محجوز، جرّب غيره", "Name taken, try another") to MaterialTheme.colorScheme.error
+                    avail == false -> when (why) {
+                        "reserved" -> L("هالاسم محجوز للنظام، اختار اسم تاني.", "This name is reserved, pick another.")
+                        "offensive" -> L("هالاسم مش مسموح، جرّب غيره.", "This name isn't allowed, try another.")
+                        "impersonation" -> L("الاسم بيشبه علامة تجارية أو جهة رسمية، جرّب اسمك أنت.", "This looks like a brand or an official body; try your own name.")
+                        else -> L("الاسم مأخوذ، جرّب غيره.", "Name taken, try another.")
+                    } to MaterialTheme.colorScheme.error
                     else -> L("بنتأكد من الاسم…", "Checking the name…") to Muted
                 }
                 Text(hint, color = hc, fontSize = 12.sp)
@@ -285,13 +294,13 @@ suspend fun downloadZip(ctx: Context, name: String) {
                 Box(Modifier.fillMaxWidth().aspectRatio(1.9f).clip(RoundedCornerShape(16.dp)).background(Color(0xFF111113))) {
                     BuildPub.project?.optString("cover_url")?.takeIf { it.isNotBlank() }?.let { AsyncImage(it, null, Modifier.matchParentSize(), contentScale = ContentScale.Crop) }
                         ?: Text(BuildPub.project?.optString("name") ?: appName, Modifier.align(Alignment.Center), color = Color.White, fontSize = 22.sp, fontWeight = FontWeight.Bold)
-                    Text(L("معاينة 𝕏", "𝕏 preview"), Modifier.align(Alignment.TopStart).padding(10.dp).clip(RoundedCornerShape(10.dp)).background(Color.Black.copy(alpha = .55f)).padding(horizontal = 8.dp, vertical = 4.dp), color = Color.White, fontSize = 11.sp)
+                    Text(L("معاينة الرابط", "Link preview"), Modifier.align(Alignment.TopStart).padding(10.dp).clip(RoundedCornerShape(10.dp)).background(Color.Black.copy(alpha = .55f)).padding(horizontal = 8.dp, vertical = 4.dp), color = Color.White, fontSize = 11.sp)
                 }
                 Spacer(Modifier.height(16.dp))
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
-                    CircleAction(Icons.Outlined.Share, L("شارك على X", "Share on X")) { openLink(ctx, "https://x.com/intent/post?url=" + Uri.encode(url) + "&text=" + Uri.encode(BuildPub.project?.optString("name") ?: appName)) }
+                    CircleAction(Icons.Outlined.Public, L("شارك على الإنترنت", "Share online")) { shareApp(ctx, BuildPub.project?.optString("name")?.takeIf { it.isNotBlank() } ?: appName, url) }
                     CircleAction(Icons.Outlined.OpenInBrowser, L("افتح", "Open")) { openLink(ctx, open) }
-                    CircleAction(Icons.Outlined.MoreHoriz, L("أكثر", "More")) { share(ctx, url) }
+                    CircleAction(Icons.Outlined.Settings, L("الإعدادات", "Settings")) { BuildPub.sheet = "settings" }
                 }
                 Spacer(Modifier.height(18.dp))
                 Text(L("رابط التطبيق", "App link"), color = Ink, fontSize = 14.sp, fontWeight = FontWeight.Medium)
@@ -302,7 +311,7 @@ suspend fun downloadZip(ctx: Context, name: String) {
                         IconButton({ copyPlain(ctx, url) }, Modifier.size(44.dp)) { Icon(Icons.Outlined.ContentCopy, L("انسخ الرابط", "Copy link"), Modifier.size(18.dp), tint = Muted) }
                     }
                 }
-                if (open != url) Text(L("الرابط على websiteuser.qelva.site بيشتغل أول ما تجهز شهادة HTTPS للنطاق؛ لحد هيك «افتح» بيستخدم رابط ناجي الاحتياطي.", "The websiteuser.qelva.site link goes live once its HTTPS certificate is ready; until then Open uses NAJE's fallback link."),
+                if (open != url) Text(L("الرابط المباشر لسّا بيجهز؛ لحد هيك «افتح» بيستخدم رابط ناجي الاحتياطي.", "The direct link is still getting ready; until then Open uses NAJE's fallback link."),
                     Modifier.padding(top = 6.dp), color = Muted, fontSize = 11.sp, lineHeight = 15.sp)
                 Spacer(Modifier.height(14.dp))
                 PubRows(listOf("settings" to L("الإعدادات", "Settings"), "secrets" to L("الأسرار", "Secrets"), "access" to L("الوصول", "Access"), "domain" to L("النطاق المخصص", "Custom domain")))
@@ -593,7 +602,7 @@ private data class SecretRow(val key: String, val value: String, val saved: Bool
 @Composable fun PubDomainSheet(preview: Boolean, dismiss: () -> Unit) {
     val ctx = LocalContext.current; val scope = rememberCoroutineScope()
     var input by remember { mutableStateOf("") }
-    var d by remember { mutableStateOf<JSONObject?>(if (preview && PreviewFlags.sub == "pub-domain-records") JSONObject("""{"domain":"app.example.com","verified":false,"txt_ok":true,"point_ok":false,"records":[{"type":"CNAME","name":"app.example.com","value":"moon-royal-thunder-pepper.websiteuser.qelva.site"},{"type":"TXT","name":"_naje-verify.app.example.com","value":"naje-verify=3f9c1a7e20b45d6c8e91aa02"}],"ssl":"waiting_for_dns"}""") else null) }
+    var d by remember { mutableStateOf<JSONObject?>(if (preview && PreviewFlags.sub == "pub-domain-records") JSONObject("""{"domain":"app.example.com","verified":false,"txt_ok":true,"point_ok":false,"records":[{"type":"CNAME","name":"app.example.com","value":"moon-royal-thunder-pepper.qelva.site"},{"type":"TXT","name":"_naje-verify.app.example.com","value":"naje-verify=3f9c1a7e20b45d6c8e91aa02"}],"ssl":"waiting_for_dns"}""") else null) }
     var busy by remember { mutableStateOf<String?>(null) }
     var err by remember { mutableStateOf<String?>(null) }
     LaunchedEffect(Unit) { val id = pid() ?: return@LaunchedEffect; if (!preview) runCatching { JSONObject(Backend.get("/v1/build/projects/$id/domain")) }.onSuccess { if (!it.isNull("domain")) d = it } }

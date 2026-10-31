@@ -166,10 +166,11 @@ fun StudioScreen(s0: Studio, preview: Boolean, back: () -> Unit) = Column(Modifi
         return@Column
     }
     if (build) LaunchedEffect(Unit) { if (preview) BuildView.tab = if (PreviewFlags.sub == "tab-preview") "preview" else "chat" }
-    if (build) SectionHeader(BUILD_TABS, BuildView.tab, { BuildView.tab = it },
+    // Owner (Oct 31): the app-settings gear is the 4th segment of the middle bar; it opens the app settings sheet, it isn't a tab state.
+    if (build) SectionHeader(if (s.id == "agent") BUILD_TABS + SectionTab("settings", Icons.Outlined.Settings, if (Lang.en) "App settings" else "إعدادات التطبيق") else BUILD_TABS, BuildView.tab,
+        { if (it == "settings") BuildPub.sheet = "settings" else BuildView.tab = it },
         lead = { IconButton(back) { Icon(Icons.AutoMirrored.Outlined.ArrowBack, tr(R.string.s_11e83767), tint = W.ink) }; BuildMark(22.dp) },
-        trail = { if (s.id == "agent") WIconBtn(Icons.Outlined.Settings, if (Lang.en) "App settings" else "إعدادات التطبيق", size = 34.dp, glyph = 20.dp, tint = W.zinc700) { BuildMore.fire("publish") }
-            WIconBtn(LuNewChat, if (Lang.en) "New chat" else "دردشة جديدة", size = 34.dp, glyph = 20.dp, tint = W.zinc700) { NewSpace.open = true }
+        trail = { WIconBtn(LuNewChat, if (Lang.en) "New chat" else "دردشة جديدة", size = 34.dp, glyph = 20.dp, tint = W.zinc700) { NewSpace.open = true }
             BuildMenu(preview, s.id == "dev") { id -> Prefs.setBuildMode(ctxBuild, id); s = STUDIOS.first { it.id == id } } })
     else Row(Modifier.fillMaxWidth().padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
         IconButton(back) { Icon(Icons.AutoMirrored.Outlined.ArrowBack, tr(R.string.s_11e83767)) }
@@ -581,7 +582,7 @@ object BuildMore {
                 MenuRow(Icons.Outlined.RocketLaunch, if (Lang.en) "Build" else "بناء", if (Lang.en) "Plan, price and build an app or site" else "خطّط واعرف السعر وابني تطبيق أو موقع", on = !code) { menu = false; if (code) onMode("agent") },
                 MenuRow(Icons.Outlined.Code, if (Lang.en) "Code" else "كود", if (Lang.en) "Code sandbox: read, edit and run code" else "ساندبوكس: اقرأ الكود وعدّله وشغّله", on = code) { menu = false; if (!code) onMode("dev") })))
             add(MenuGroup(null, listOf(MenuRow(Icons.Outlined.Publish, if (Lang.en) "Publish" else "نشر", limits?.let { l -> val apps = l.optInt("apps"); val used = l.optInt("apps_used")
-                if (apps <= 0) bL("البناء مش ضمن باقتك", "Build isn't in your plan") else bL("على websiteuser.qelva.site · التطبيقات $used/$apps · ${l.optString("plan")}", "On websiteuser.qelva.site · apps $used/$apps · ${l.optString("plan")}") } ?: bL("انشر على websiteuser.qelva.site", "Publish on websiteuser.qelva.site")) { menu = false; BuildMore.fire("publish") })))
+                if (apps <= 0) bL("البناء مش ضمن باقتك", "Build isn't in your plan") else bL("على qelva.site · التطبيقات $used/$apps · ${l.optString("plan")}", "On qelva.site · apps $used/$apps · ${l.optString("plan")}") } ?: bL("انشر على qelva.site", "Publish on qelva.site")) { menu = false; BuildMore.fire("publish") })))
             add(MenuGroup(if (Lang.en) "Tools" else "الأدوات", if (code) listOf(
                 MenuRow(Icons.Outlined.FolderOpen, if (Lang.en) "Project files" else "ملفات المشروع", if (Lang.en) "Browse and open files" else "تصفّح الملفات وافتحها") { menu = false; BuildMore.fire("files") },
                 MenuRow(Icons.Outlined.History, if (Lang.en) "Snapshots" else "اللقطات", if (Lang.en) "Roll back to an earlier state" else "ارجع لحالة قبل") { menu = false; BuildMore.fire("snaps") },

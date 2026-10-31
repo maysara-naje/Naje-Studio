@@ -136,6 +136,7 @@ fun WebChatScreen(preview: Boolean, type: String, draft: String = "", sample: Li
     val scope = rememberCoroutineScope(); val list = rememberLazyListState()
     var quote by remember { mutableStateOf<Msg?>(if (preview && PreviewFlags.screen == "reply") sample.lastOrNull { it.role == "assistant" } else null) }; val queued = remember { mutableStateListOf<String>().apply { if (preview && PreviewFlags.screen == "steer") add(tr(R.string.ix_sample_steer)) } }; var hl by remember { mutableStateOf<Long?>(null) }
     if (preview && PreviewFlags.screen == "steer") LaunchedEffect(Unit) { kotlinx.coroutines.delay(50); list.scrollToItem(maxOf(0, list.layoutInfo.totalItemsCount - 1)); list.scrollBy(4000f) }
+    if (preview && PreviewFlags.screen == "react-only") LaunchedEffect(Unit) { sample.lastOrNull { it.role == "user" }?.let { Reactions.map[it.id] = "👍" } }
     if (preview && PreviewFlags.screen in listOf("reply", "react", "steer")) LaunchedEffect(Unit) { sample.firstOrNull { it.role == "user" }?.let { Reactions.map[it.id] = "❤️" }; sample.lastOrNull { it.role == "assistant" }?.let { Reactions.map[it.id] = "👍" } }
     LaunchedEffect(hl) { if (hl != null) { kotlinx.coroutines.delay(1400); hl = null } }
     // Follow the stream only while the reader is at the bottom; a new message from the user always brings the view down.

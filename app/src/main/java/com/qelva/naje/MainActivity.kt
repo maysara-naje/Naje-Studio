@@ -254,6 +254,7 @@ fun App(preview: Boolean, a: StartArgs, theme: String, setTheme: (String) -> Uni
                     WDrawerRow({ WDrawerIcon(LuFilm) }, if (Lang.en) "Videos" else "الفيديوهات") { go(Tab.Files) }
                     WHair()
                     WDrawerRow({ WDrawerIcon(LuStar, W.amber) }, if (Lang.en) "Favorites" else "المفضلة") { OpenStudio.id = "favorites"; close() }
+                    WDrawerRow({ WDrawerIcon(LuSparkles) }, if (Lang.en) "Skill creator" else "صانع المهارات") { close(); SkillCreator.show() }
                     if (Caps.bots) { BotsSection(preview, onOpen = { botOpen = it to "chat"; close() }, onNew = { botOpen = null to "new"; close() }) }
                     BackgroundRuns(preview) { id -> openChat = id to "agent"; go(Tab.Chat) }
                     }

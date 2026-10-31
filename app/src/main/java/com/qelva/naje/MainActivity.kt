@@ -106,6 +106,7 @@ class MainActivity : ComponentActivity() {
         val args = StartArgs(intent.getStringExtra("screen"), intent.getStringExtra("studio"), intent.getStringExtra("draft").orEmpty(),
             if (intent.hasExtra("dark")) intent.getBooleanExtra("dark", false) else null, intent.getStringExtra("type"))
         PreviewFlags.admin = preview && intent.getBooleanExtra("admin", false)
+        if (preview) { UserFlags.admin = PreviewFlags.admin; UserFlags.motion = PreviewFlags.admin }
         takeLink(intent)
         setContent { NajeRoot(preview, args) }
     }

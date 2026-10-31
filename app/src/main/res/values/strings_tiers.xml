@@ -45,4 +45,11 @@
   <string name="f_build_ultra">10 تطبيقات على Naje Build، 5GB لكل تطبيق، ودومين خاص</string>
   <string name="f_bots_pro">لغاية 3 بوتات Naje Bot</string>
   <string name="f_bots_ultra">لغاية 10 بوتات Naje Bot</string>
+  <string name="f_q_lite_img">صور بدقة 1K</string>
+  <string name="f_q_core_img">صور حتى 2K</string>
+  <string name="f_4k_img">صور حتى 4K</string>
+  <string name="f_caps_lite_img">يوميًا لغاية 20 صورة</string>
+  <string name="f_caps_core_img">يوميًا لغاية 50 صورة</string>
+  <string name="f_caps_pro_img">يوميًا لغاية 150 صورة</string>
+  <string name="f_caps_ultra_img">يوميًا لغاية 400 صورة</string>
 </resources>

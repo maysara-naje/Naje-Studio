@@ -390,16 +390,27 @@ fun TopBar(tab: Tab, model: String?, onMenu: () -> Unit, onModel: () -> Unit, on
         if (model == null) Text(tab.label, fontSize = 14.sp, fontWeight = FontWeight.Bold, color = W.ink, modifier = Modifier.padding(start = 8.dp))
         Spacer(Modifier.weight(1f))
         val inChat = model != null && ChatBusy.msgCount > 0
-        if (inChat) {
-            WIconBtn(LuNewChat, if (Lang.en) "New chat" else "دردشة جديدة", size = 32.dp, glyph = 20.dp, tint = W.zinc700) { NewSpace.open = true }
-            Spacer(Modifier.width(4.dp))
-            if (temp) TempOverflowMenu(hasMessages = true, transcript = ChatBusy.transcript, onEnd = { TempLeave.ask(ChatBusy.msgCount) { TempChat.on = false; onNew() } })
-            else { var sheet by remember { mutableStateOf(preview && PreviewFlags.screen == "convsheet") }
-                WIconBtn(LuEllipsisVertical, if (Lang.en) "Chat options" else "خيارات المحادثة", size = 32.dp, glyph = 20.dp, tint = W.zinc700, active = sheet) { sheet = true }
-                if (sheet) ConversationSheet(preview, onNew) { sheet = false } }
-        } else if (model != null && onTemp != null) {
-            WIconBtn(NajeGhost, if (temp) (if (Lang.en) "Temporary chat on. Tap to end" else "المحادثة المؤقتة مفعّلة، اضغط لإنهائها") else (if (Lang.en) "Start a temporary chat" else "ابدأ محادثة مؤقتة"),
-                size = 32.dp, glyph = 22.dp, tint = if (temp) W.ink else W.zinc700, active = temp) { onTemp() }
+        // t448u: entering a chat shows the temporary-chat ghost; once the first message is sent it morphs (220ms, no jump) into new-chat + ⋮.
+        val mode = when { inChat -> 2; model != null && onTemp != null -> 1; else -> 0 }
+        AnimatedContent(mode, transitionSpec = {
+            (fadeIn(tween(220, easing = FastOutSlowInEasing)) + scaleIn(tween(220, easing = FastOutSlowInEasing), initialScale = .82f))
+                .togetherWith(fadeOut(tween(140)) + scaleOut(tween(140), targetScale = .82f)).using(SizeTransform(clip = false) { _, _ -> tween(220, easing = FastOutSlowInEasing) })
+        }, contentAlignment = Alignment.CenterEnd, label = "headerMorph") { m ->
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                when (m) {
+                    2 -> {
+                        WIconBtn(LuNewChat, if (Lang.en) "New chat" else "دردشة جديدة", size = 36.dp, glyph = 20.dp, tint = W.zinc700) { NewSpace.open = true }
+                        Spacer(Modifier.width(4.dp))
+                        if (temp) TempOverflowMenu(hasMessages = true, transcript = ChatBusy.transcript, onEnd = { TempLeave.ask(ChatBusy.msgCount) { TempChat.on = false; onNew() } })
+                        else { var sheet by remember { mutableStateOf(preview && PreviewFlags.screen == "convsheet") }
+                            WIconBtn(LuEllipsisVertical, if (Lang.en) "Chat options" else "خيارات المحادثة", size = 36.dp, glyph = 20.dp, tint = W.zinc700, active = sheet) { sheet = true }
+                            if (sheet) ConversationSheet(preview, onNew) { sheet = false } }
+                    }
+                    1 -> WIconBtn(NajeGhost, if (temp) (if (Lang.en) "Temporary chat on. Tap to end" else "الدردشة المؤقتة شغّالة، اضغط لإنهائها") else (if (Lang.en) "Start a temporary chat" else "ابدأ دردشة مؤقتة"),
+                        size = 36.dp, glyph = 22.dp, tint = if (temp) W.ink else W.zinc700, active = temp) { onTemp?.invoke() }
+                    else -> Spacer(Modifier.size(1.dp))
+                }
+            }
         }
     }
     // No centered logo mark — model chip lives in the composer only.

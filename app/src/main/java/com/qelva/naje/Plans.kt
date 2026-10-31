@@ -59,6 +59,7 @@ private fun l(ar: String, en: String) = if (Lang.en) en else ar
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 20.dp).padding(bottom = 40.dp)) {
         PayGate.reason?.let { Spacer(Modifier.height(8.dp)); InsufficientNote(it) }
         WalletHero()
+        WalletDetails()
         if (blocked) RegionUnavailableCard()
         Billing.status.value?.let { Text(it, color = W.muted, fontSize = 13.sp, modifier = Modifier.padding(top = 12.dp)) }
         PlansLabel(l("الباقات الشهرية", "Monthly plans"))
@@ -136,7 +137,72 @@ private fun l(ar: String, en: String) = if (Lang.en) en else ar
             } } } } }
 }
 
+/** f13: where the points sit (each live lot and when it expires, straight from /api/points/wallet) and where they went
+ *  (the last 30 days of metered usage from /v1/usage, grouped by meter-line family). Nothing estimated: empty data shows nothing. */
+@Composable private fun WalletDetails() {
+    val w = Billing.wallet.value ?: return
+    var open by remember { mutableStateOf(PreviewFlags.sub == "wallet-open") }
+    var usage by remember { mutableStateOf<JSONObject?>(null) }
+    LaunchedEffect(open) { if (open && usage == null) usage = if (PreviewFlags.preview) previewUsage() else runCatching { JSONObject(Backend.get("/v1/usage?days=30")) }.getOrNull() }
+    val lots = w.optJSONArray("lots")?.let { a -> (0 until a.length()).mapNotNull { a.optJSONObject(it) } }.orEmpty()
+    Text(if (open) l("إخفاء التفاصيل", "Hide details") else l("وين نقاطي ووين راحت؟", "Where are my points, and where did they go?"),
+        color = W.ink, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(top = 10.dp).clickable { open = !open }.padding(vertical = 4.dp))
+    if (!open) return
+    Column(Modifier.fillMaxWidth().padding(top = 8.dp).clip(RoundedCornerShape(18.dp)).background(W.card).padding(16.dp)) {
+        Text(l("رصيدك على دفعات", "Your balance by batch"), color = W.muted, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+        if (lots.isEmpty()) Text(l("ما في دفعات بتاريخ انتهاء.", "No batches with an expiry date."), color = W.row, fontSize = 13.sp, modifier = Modifier.padding(top = 6.dp))
+        lots.forEach { lot ->
+            val exp = lot.optLong("expiresAt", 0L)
+            Row(Modifier.fillMaxWidth().padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    Text(lotSource(lot.optString("source")), color = W.ink, fontSize = 13.sp)
+                    if (exp > 0) Text(l("بتخلص بتاريخ ${walletDate(exp)}", "Expires on ${walletDate(exp)}"), color = W.muted, fontSize = 12.sp) }
+                Text(l("${Insufficient.fmtPts(lot.optDouble("points", 0.0))} نقطة", "${Insufficient.fmtPts(lot.optDouble("points", 0.0))} pts"), color = W.ink, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+            }
+        }
+        Spacer(Modifier.height(14.dp)); Hair()
+        Text(l("وين راحت نقاطك (آخر ٣٠ يوم)", "Where your points went (last 30 days)"), color = W.muted, fontSize = 12.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 12.dp))
+        val u = usage
+        if (u == null) Text("…", color = W.muted, fontSize = 13.sp, modifier = Modifier.padding(top = 6.dp))
+        else {
+            val groups = spendGroups(u); val total = u.optDouble("totalPoints", 0.0)
+            if (groups.isEmpty()) Text(l("ما في استهلاك مسجّل بهالفترة.", "No recorded usage in this period."), color = W.row, fontSize = 13.sp, modifier = Modifier.padding(top = 6.dp))
+            groups.forEach { (k, pts) ->
+                Row(Modifier.fillMaxWidth().padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Text(spendLabel(k), color = W.ink, fontSize = 13.sp, modifier = Modifier.weight(1f))
+                    Text(l("${Insufficient.fmtPts(pts)} نقطة", "${Insufficient.fmtPts(pts)} pts"), color = W.ink, fontSize = 13.sp, fontWeight = FontWeight.SemiBold) }
+                if (total > 0) Box(Modifier.padding(top = 4.dp).fillMaxWidth().height(4.dp).clip(CircleShape).background(W.line)) {
+                    Box(Modifier.fillMaxWidth((pts / total).toFloat().coerceIn(0f, 1f)).fillMaxHeight().clip(CircleShape).background(W.ink)) }
+            }
+            if (total > 0) Text(l("المجموع ${Insufficient.fmtPts(total)} نقطة", "Total ${Insufficient.fmtPts(total)} points"), color = W.muted, fontSize = 12.sp, modifier = Modifier.padding(top = 10.dp))
+        }
+    }
+}
+
+/** Sums every day's byKind and folds meter-line kinds (text_in, video_lite_720p, music_clip…) into their family. Top 4 + the rest. */
+private fun spendGroups(u: JSONObject): List<Pair<String, Double>> {
+    val m = linkedMapOf<String, Double>(); val days = u.optJSONArray("days") ?: return emptyList()
+    for (i in 0 until days.length()) { val bk = days.optJSONObject(i)?.optJSONObject("byKind") ?: continue
+        bk.keys().forEach { k -> val fam = k.substringBefore('_'); m[fam] = (m[fam] ?: 0.0) + bk.optDouble(k, 0.0) } }
+    val sorted = m.entries.filter { it.value > 0 }.sortedByDescending { it.value }.map { it.key to it.value }
+    return if (sorted.size <= 5) sorted else sorted.take(4) + ("other" to sorted.drop(4).sumOf { it.second })
+}
+private fun spendLabel(k: String) = when (k) {
+    "text", "chat", "agent" -> l("محادثات ونصوص", "Chats and text"); "image" -> l("صور", "Images"); "video", "clip" -> l("فيديو", "Video")
+    "music", "audio" -> l("موسيقى وصوت", "Music and audio"); "tts" -> l("تحويل نص لصوت", "Text to speech"); "stt" -> l("تفريغ صوت", "Transcription")
+    "live" -> l("مكالمات ناجي لايف", "Naje Live calls"); "search", "web" -> l("بحث", "Search"); "storage" -> l("تخزين", "Storage")
+    "embed" -> l("فهرسة الملفات", "File indexing"); "translate" -> l("ترجمة", "Translation"); else -> l("أخرى", "Other") }
+private fun lotSource(s: String) = when {
+    s.startsWith("play_sub") || s == "google_play_subscription" -> l("نقاط الباقة الشهرية", "Monthly plan points")
+    s.startsWith("play_inapp") || s == "google_play" || s == "paypal" -> l("شحن رصيد", "Top-up")
+    else -> l("رصيد", "Balance") }
+private fun previewUsage() = JSONObject().put("totalPoints", 41.2).put("days", JSONArray()
+    .put(JSONObject().put("byKind", JSONObject().put("text_out", 12.4).put("text_in", 3.1).put("image_hd", 14.0)))
+    .put(JSONObject().put("byKind", JSONObject().put("live_audio", 8.5).put("tts_core", 3.2))))
+
 fun previewWallet() = JSONObject().put("balance", 137.5).put("nextExpiry", System.currentTimeMillis() + 40L * 86400000).put("nextExpiryPoints", 50)
+    .put("lots", JSONArray().put(JSONObject().put("points", 50).put("source", "play_inapp:naje_topup_5").put("expiresAt", System.currentTimeMillis() + 40L * 86400000))
+        .put(JSONObject().put("points", 87.5).put("source", "play_sub:naje_core_monthly").put("expiresAt", System.currentTimeMillis() + 71L * 86400000)))
     .put("subscriptions", JSONArray().put(JSONObject().put("plan", "core").put("active", true).put("renewsAt", System.currentTimeMillis() + 12L * 86400000)))
 
 /**

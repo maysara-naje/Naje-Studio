@@ -647,9 +647,12 @@ fun ProposalCard(p: JSONObject, busy: Boolean, onApprove: () -> Unit) {
     Column(Modifier.padding(top = 12.dp).fillMaxWidth().tile(14.dp).padding(16.dp)) {
         Text(p.optString("missionTitle"), style = MaterialTheme.typography.titleMedium, color = Ink)
         for (i in 0 until (steps?.length() ?: 0)) { val s = steps!!.getJSONObject(i)
+            // f14: each step's own price = the sum of its tools' server-computed estimatedPoints (agentPlanner.computeProposalPricing).
+            val tools = s.optJSONArray("tools"); val stepPts = (0 until (tools?.length() ?: 0)).sumOf { tools!!.optJSONObject(it)?.optDouble("estimatedPoints", 0.0) ?: 0.0 }
             Row(Modifier.padding(top = 10.dp)) { Text("${i + 1}", color = Muted, modifier = Modifier.width(22.dp), style = MaterialTheme.typography.bodyMedium)
-                Column { Text(s.optString("title"), color = Ink, style = MaterialTheme.typography.bodyMedium)
-                    s.optString("description").takeIf { it.isNotBlank() }?.let { Text(it, color = Muted, fontSize = 13.sp, lineHeight = 19.sp) } } } }
+                Column(Modifier.weight(1f)) { Text(s.optString("title"), color = Ink, style = MaterialTheme.typography.bodyMedium)
+                    s.optString("description").takeIf { it.isNotBlank() }?.let { Text(it, color = Muted, fontSize = 13.sp, lineHeight = 19.sp) } }
+                if (stepPts > 0) Text(tr(R.string.s_b2b7a3a0, Insufficient.fmtPts(stepPts)), color = Muted, fontSize = 12.sp, modifier = Modifier.padding(start = 8.dp)) } }
         NajeDivider(Modifier.padding(vertical = 14.dp))
         Row(verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) { Text(tr(R.string.s_ab09c15b), color = Muted, fontSize = 12.sp)
@@ -662,6 +665,10 @@ fun ProposalCard(p: JSONObject, busy: Boolean, onApprove: () -> Unit) {
             }
         }
         Text(tr(R.string.s_aaa0522d), color = Muted, fontSize = 12.sp, modifier = Modifier.padding(top = 8.dp))
+        // f14: balance after, from the server wallet only (no wallet loaded → no line).
+        Billing.wallet.value?.takeIf { it.has("balance") && !UserFlags.admin }?.optDouble("balance")?.let { bal ->
+            if (pts > bal) Text(if (Lang.en) "Your balance (${Insufficient.fmtPts(bal)}) is less than this estimate." else "رصيدك (${Insufficient.fmtPts(bal)} نقطة) أقل من هالتقدير.", color = Accent, fontSize = 12.sp, modifier = Modifier.padding(top = 4.dp))
+            else if (pts > 0) Text(if (Lang.en) "Expected balance after: ${Insufficient.fmtPts(bal - pts)} points" else "رصيدك المتوقع بعدها: ${Insufficient.fmtPts(bal - pts)} نقطة", color = Muted, fontSize = 12.sp, modifier = Modifier.padding(top = 4.dp)) }
     }
 }
 

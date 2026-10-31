@@ -368,6 +368,7 @@ fun webSample(screen: String?, type: String): List<Msg> = when {
         Msg("assistant", if (Lang.en) "Here are the three options, cheapest first." else "هاي الخيارات التلاتة، من الأرخص للأغلى.", thought = if (Lang.en) "Checked prices on two sources and kept the direct flights first." else "قارنت الأسعار من مصدرين وقدّمت الرحلات المباشرة.",
             steps = listOf(Step(if (Lang.en) "Search fares" else "البحث عن الأسعار", emptyList(), "done"), Step(if (Lang.en) "Compare and sort" else "المقارنة والترتيب", emptyList(), "done")),
             thinkMs = 8200, searches = 2, cost = 3.4, tokIn = 5120, tokOut = 860, balanceAfter = 182.6))
+    screen == "proposal" -> { if (Billing.wallet.value == null) Billing.wallet.value = previewWallet(); sampleChat().take(2) }
     screen == "react-only" -> sampleChat().take(2) + Msg("user", if (Lang.en) "Okay, take your time" else "تمام براحتك")
     screen == "steer" -> sampleChat().let { it.mapIndexed { i, m -> if (i == 2 && m.role == "user") m.copy(quote = it[1].text.take(140), quoteId = it[1].id) else m } }
     screen == "deck" -> listOf(Msg("user", if (Lang.en) "Four product shots of the perfume bottle, different moods" else "أربع لقطات لزجاجة العطر بأجواء مختلفة"), Msg("assistant", if (Lang.en) "Here are four takes. Swipe the stack to flip through them." else "هاي أربع لقطات. اسحب الكومة لتقلّب بينهم.", media = listOf("file:///android_asset/templates/botanical_illustration.webp", "file:///android_asset/templates/cyberpunk_avatar.webp", "file:///android_asset/templates/monstera_l_2x.webp", "file:///android_asset/templates/desert_western.webp")))
@@ -487,7 +488,7 @@ fun EmailLogin(onBack: () -> Unit, onDone: () -> Unit) {
 fun sampleChat() = listOf(
     Msg("user", tr(R.string.s_2337ba1e)),
     Msg("assistant", tr(R.string.s_65030291), "proposal",
-        proposal = org.json.JSONObject("""{"missionTitle":"تقرير مبيعات الربع الثالث","totalEstimatedPoints":12,"steps":[{"title":"تحليل البيانات","description":"تنظيف الأعمدة وحساب المجاميع الشهرية"},{"title":"الرسوم البيانية","description":"رسم أعمدة للمبيعات وخط للنمو"},{"title":"إخراج PDF","description":"صفحتين بخط عربي واضح"}]}""")))
+        proposal = org.json.JSONObject("""{"missionTitle":"تقرير مبيعات الربع الثالث","totalEstimatedPoints":12,"steps":[{"title":"تحليل البيانات","description":"تنظيف الأعمدة وحساب المجاميع الشهرية","tools":[{"name":"analyze","estimatedPoints":4}]},{"title":"الرسوم البيانية","description":"رسم أعمدة للمبيعات وخط للنمو","tools":[{"name":"chart","estimatedPoints":5}]},{"title":"إخراج PDF","description":"صفحتين بخط عربي واضح","tools":[{"name":"pdf","estimatedPoints":3}]}]}""")))
 
 fun fmtTime(ms: Long): String = keepLatn(SimpleDateFormat(tr(R.string.s_ac20e283), Locale.getDefault()).format(Date(ms)))
 

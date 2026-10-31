@@ -37,6 +37,9 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.Send
 import androidx.compose.material.icons.outlined.*
 import androidx.compose.material3.*
+import android.content.Intent
+import android.net.Uri
+import androidx.compose.foundation.border
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -696,10 +699,12 @@ fun WebComposer(input: String, onInput: (String) -> Unit, busy: Boolean, onStop:
         Text(tr(R.string.s_04a769d7), style = MaterialTheme.typography.titleLarge, color = Ink)
         Text(tr(R.string.s_f6f47757), color = Muted, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.padding(top = 8.dp))
         WalletSummary()
+        if (Billing.regionBlocked.value || PreviewFlags.screen == "billing-unavailable") RegionUnavailableCard()
+        else {
         Column(Modifier.fillMaxWidth().padding(top = 8.dp).tile(18.dp)) {
             PACKAGES.forEachIndexed { i, p -> if (i > 0) NajeDivider(startInset = 16.dp); PackageCard(p) }
         }
-        SpecialistSection()
+        SpecialistSection() }
         TextButton(dismiss, Modifier.fillMaxWidth().padding(top = 8.dp).heightIn(min = 48.dp)) { Text(tr(R.string.s_b4ebd2b7)) }
     }
 }
@@ -1010,3 +1015,27 @@ fun webFirstName(): String { if (PreviewFlags.preview) return "Mahmoud"
 /** Request to open a studio from inside a chat (composer action chips). MainActivity consumes it. */
 object OpenStudio { var id by mutableStateOf<String?>(null) }
 private fun L(ar: String, en: String) = if (Lang.en) en else ar
+
+
+/** t435u: Play billing isn't offered in this Play country. Calm white card + support mail. No outside payment link (Play policy). */
+@Composable fun RegionUnavailableCard() {
+    val ctx = LocalContext.current
+    val cc = Billing.country.value ?: if (PreviewFlags.screen == "billing-unavailable") "PS" else null
+    val region = cc?.let { java.util.Locale("", it).getDisplayCountry(if (Lang.en) java.util.Locale.ENGLISH else java.util.Locale("ar")).takeIf { n -> n.isNotBlank() && n != it } }
+    val title = if (Lang.en) (if (region != null) "Payment through Google Play isn’t available in your region ($region) yet." else "Payment through Google Play isn’t available in your region yet.")
+        else (if (region != null) "إنت بمنطقة ($region) الدفع فيها عن طريق Google Play مش متوفّر لسا." else "إنت بمنطقة الدفع فيها عن طريق Google Play مش متوفّر لسا.")
+    val sh = RoundedCornerShape(16.dp)
+    Column(Modifier.fillMaxWidth().padding(top = 12.dp).clip(sh).background(if (IsDark) W.elevated else W.canvas).border(1.dp, W.line.copy(alpha = .7f), sh).padding(18.dp)) {
+        Text(title, color = Ink, style = MaterialTheme.typography.bodyLarge, lineHeight = 24.sp)
+        Text(if (Lang.en) "Contact us at support@qelvaai.com to get support." else "تواصل معنا على support@qelvaai.com للحصول على دعم.",
+            color = Muted, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.padding(top = 8.dp))
+        OutlinedButton({
+            val email = if (PreviewFlags.preview) "you@example.com" else Backend.auth?.currentUser?.email.orEmpty()
+            val body = (if (Lang.en) "Hello, I can’t pay through Google Play.\n" else "مرحبا، ما بقدر أدفع عن طريق Google Play.\n") +
+                "Account: ${email.ifBlank { "—" }}\nPlay country: ${cc ?: "—"}\n"
+            val uri = Uri.parse("mailto:support@qelvaai.com?subject=" + Uri.encode("دعم الدفع - ناجي") + "&body=" + Uri.encode(body))
+            runCatching { ctx.startActivity(Intent(Intent.ACTION_SENDTO, uri)) }
+        }, Modifier.fillMaxWidth().padding(top = 14.dp).height(48.dp), shape = RoundedCornerShape(12.dp)) {
+            Text(if (Lang.en) "Get support" else "الحصول على دعم", color = Ink) }
+    }
+}

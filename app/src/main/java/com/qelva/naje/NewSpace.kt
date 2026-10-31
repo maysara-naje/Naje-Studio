@@ -23,7 +23,7 @@ import androidx.compose.ui.unit.sp
 /** Web «بدء مساحة إبداعية جديدة» (t412u): the new-chat button never starts a chat directly; it opens this type picker. */
 object NewSpace { var open by mutableStateOf(false) }
 
-private data class SpaceType(val id: String, val title: String, val sub: String, val icon: ImageVector, val tint: Color, val soft: Color, val softDark: Color)
+private data class SpaceType(val id: String, val title: String, val sub: String, val icon: ImageVector, val tint: Color, val soft: Color, val softDark: Color, val mark: Boolean = false)
 
 private val SPACE_TYPES get() = listOf(
     SpaceType("text", L("دردشة نصية", "Text chat"), L("اكتب، اسأل، أو حلّل مستند", "Write, ask, or analyse a document"), Icons.Outlined.ChatBubbleOutline, Color(0xFFD97706), Color(0xFFFFF7ED), Color(0xFF2A1F12)),
@@ -31,6 +31,7 @@ private val SPACE_TYPES get() = listOf(
     SpaceType("video", L("دردشة إنشاء فيديوهات", "Video chat"), L("حوّل فكرتك لفيديو سينمائي", "Turn your idea into a cinematic video"), Icons.Outlined.Movie, Color(0xFFDC2626), Color(0xFFFEF2F2), Color(0xFF2A1414)),
     SpaceType("ui", L("تصميم واجهات", "UI design"), L("صمّم واجهة موقع أو تطبيق، وشوفها عم تنبني قدامك", "Design a site or app screen and watch it build"), Icons.Outlined.WebAsset, Color(0xFF0284C7), Color(0xFFF0F9FF), Color(0xFF10202A)),
     SpaceType("voice", L("استوديو الصوتيات", "Voice studio"), L("تسجيلات صوتية احترافية بصوت واحد أو حوار", "Pro voice-overs, one voice or a dialogue"), Icons.Outlined.GraphicEq, Color(0xFF9333EA), Color(0xFFFAF5FF), Color(0xFF1F142A)),
+    SpaceType("build", L("ناجي بيلد", "Naje Build"), L("ابني موقع أو تطبيق وانشره بضغطة", "Build a site or app and publish it in one tap"), Icons.Outlined.RocketLaunch, Color(0xFF111111), Color(0xFFF4F4F5), Color(0xFF222222), mark = true),
     SpaceType("dev", L("ناجي المطوّر", "Naje Developer"), L("افحص وعدّل كود موقعك أو تطبيقك، واكتب كود جديد", "Inspect and edit your site or app code"), Icons.Outlined.Code, Color(0xFF059669), Color(0xFFECFDF5), Color(0xFF10241C)),
     SpaceType("document", L("تحليل المستندات", "Documents"), L("ارفع ملف واسأل عنه، أو لخّصه", "Upload a file, ask about it or summarise it"), Icons.Outlined.Description, Color(0xFF52525B), Color(0xFFF4F4F5), Color(0xFF222222)),
 )
@@ -54,7 +55,7 @@ private fun L(ar: String, en: String) = if (Lang.en) en else ar
                 Row(Modifier.fillMaxWidth().padding(bottom = 10.dp).clip(RoundedCornerShape(16.dp)).border(1.dp, W.line.copy(alpha = .7f), RoundedCornerShape(16.dp))
                     .clickable { onPick(t.id) }.padding(horizontal = 14.dp, vertical = 14.dp), verticalAlignment = Alignment.CenterVertically) {
                     Box(Modifier.size(40.dp).clip(RoundedCornerShape(12.dp)).background(if (IsDark) t.softDark else t.soft), contentAlignment = Alignment.Center) {
-                        Icon(t.icon, null, Modifier.size(20.dp), tint = t.tint) }
+                        if (t.mark) BuildMark(24.dp) else Icon(t.icon, null, Modifier.size(20.dp), tint = t.tint) }
                     Spacer(Modifier.width(12.dp))
                     Column(Modifier.weight(1f)) {
                         Text(t.title, color = W.ink, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)

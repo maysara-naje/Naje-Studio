@@ -168,7 +168,8 @@ fun StudioScreen(s0: Studio, preview: Boolean, back: () -> Unit) = Column(Modifi
     if (build) LaunchedEffect(Unit) { if (preview) BuildView.tab = if (PreviewFlags.sub == "tab-preview") "preview" else "chat" }
     if (build) SectionHeader(BUILD_TABS, BuildView.tab, { BuildView.tab = it; if (it == "code") BuildMore.fire("files") },
         lead = { IconButton(back) { Icon(Icons.AutoMirrored.Outlined.ArrowBack, tr(R.string.s_11e83767), tint = W.ink) }; BuildMark(22.dp) },
-        trail = { WIconBtn(LuNewChat, if (Lang.en) "New chat" else "دردشة جديدة", size = 34.dp, glyph = 20.dp, tint = W.zinc700) { NewSpace.open = true } })
+        trail = { WIconBtn(LuNewChat, if (Lang.en) "New chat" else "دردشة جديدة", size = 34.dp, glyph = 20.dp, tint = W.zinc700) { NewSpace.open = true }
+            BuildMenu(preview, s.id == "dev") { id -> Prefs.setBuildMode(ctxBuild, id); s = STUDIOS.first { it.id == id } } })
     else Row(Modifier.fillMaxWidth().padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
         IconButton(back) { Icon(Icons.AutoMirrored.Outlined.ArrowBack, tr(R.string.s_11e83767)) }
         if (build) { BuildMark(24.dp); Spacer(Modifier.width(8.dp)) }
@@ -176,7 +177,6 @@ fun StudioScreen(s0: Studio, preview: Boolean, back: () -> Unit) = Column(Modifi
         else Text(s.name, style = MaterialTheme.typography.titleMedium, color = Ink, modifier = Modifier.weight(1f))
     }
     if (!build) NajeDivider() // SPEC: 48dp header with no hairline
-    if (build) BuildChrome(preview, s.id == "dev") { BuildSwitch(s.id) { id -> Prefs.setBuildMode(ctxBuild, id); s = STUDIOS.first { it.id == id } } }
     LaunchedEffect(Unit) { if (!preview) UserTier.load() else if (PreviewFlags.sub == "gate") UserTier.rank = 2 }
     val need = STUDIO_MIN_TIER[s.id] ?: 0
     if (((!preview && UserTier.known) || (preview && PreviewFlags.sub == "gate")) && locked(need)) { StudioGate(s.name, need); return@Column }
@@ -194,7 +194,7 @@ fun StudioScreen(s0: Studio, preview: Boolean, back: () -> Unit) = Column(Modifi
     }
     if (s.id == "cv") { CvStudio(preview, PreviewFlags.cvTab, PreviewFlags.sub == "hero"); return@Column }
     when (s.kind) {
-        "chat" -> if (s.id == "prompt") PromptStudio(preview) else key(s.id, BuildView.reset) { Box(Modifier.fillMaxSize()) { ChatScreen(preview, sample = if (preview) studioSample(s) else emptyList(), studio = s, sampleAttach = if (preview && s.id == "dev") listOf("naje-web.zip") else if (preview && s.id == "source") listOf(tr(R.string.s_94f40f6e)) else emptyList())
+        "chat" -> if (s.id == "prompt") PromptStudio(preview) else key(s.id, BuildView.reset) { Box(Modifier.fillMaxSize()) { ChatScreen(preview, sample = if (preview && PreviewFlags.sub != "empty" && PreviewFlags.sub != "empty-plus") studioSample(s) else emptyList(), studio = s, sampleAttach = if (preview && s.id == "dev") listOf("naje-web.zip") else if (preview && s.id == "source") listOf(tr(R.string.s_94f40f6e)) else emptyList())
             if (build && BuildView.tab == "preview") BuildPreviewPane(preview, Modifier.matchParentSize()) } }
         "gen" -> GenStudio(s, preview)
         "list" -> ListStudio(s, preview)
@@ -562,40 +562,32 @@ object BuildMore {
     fun consume() { action = null }
 }
 
-@Composable fun BuildChrome(preview: Boolean, code: Boolean, switch: @Composable () -> Unit = {}) {
+/** t413u: no strip in the middle of Build. Mode switch, publish, plan usage and the tools all live in the header ⋮ menu. */
+@Composable fun BuildMenu(preview: Boolean, code: Boolean, onMode: (String) -> Unit) {
     var showPublish by remember { mutableStateOf(preview && PreviewFlags.sub in listOf("publish", "secrets", "settings")) }
-    var slug by remember { mutableStateOf(if (preview) "naje" else "app") }
-    var menu by remember { mutableStateOf(false) }
-    // Plan limits from the server (apps used / allowed); hidden until known.
+    var menu by remember { mutableStateOf(preview && PreviewFlags.sub == "menu") }
     var limits by remember { mutableStateOf<JSONObject?>(if (preview) JSONObject().put("apps", 5).put("apps_used", 2).put("plan", "Naje Dev").put("custom_domain", true) else null) }
     LaunchedEffect(Unit) { if (!preview) limits = runCatching { JSONObject(Backend.get("/v1/build/limits")) }.getOrNull()?.takeIf { it.has("apps") } }
-    // Quiet strip (SPEC): label + plan chip + Publish + ⋯.
-    Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-        switch()
-        Column(Modifier.weight(1f)) {
-            limits?.let { l -> val apps = l.optInt("apps"); val used = l.optInt("apps_used")
-                Text(if (apps <= 0) bL("البناء مش ضمن باقتك", "Build isn't in your plan") else bL("التطبيقات $used/$apps · ${l.optString("plan")}${if (l.optBoolean("custom_domain")) " · دومين خاص" else ""}", "Apps $used/$apps · ${l.optString("plan")}${if (l.optBoolean("custom_domain")) " · custom domain" else ""}"),
-                    color = if (apps in 1..used) W.amber700 else W.icon, fontSize = 11.sp, maxLines = 1) } }
-        Text(if (Lang.en) "Publish" else "نشر", Modifier.height(32.dp).clip(RoundedCornerShape(12.dp)).background(Ink).clickable { showPublish = true }
-            .wrapContentHeight(Alignment.CenterVertically).padding(horizontal = 14.dp), color = Paper, fontSize = 12.sp, fontWeight = FontWeight.Bold)
-        Spacer(Modifier.width(6.dp))
-        Box {
-            IconButton({ menu = true }, Modifier.size(40.dp)) { Icon(Icons.Outlined.MoreVert, if (Lang.en) "More" else "المزيد", tint = Ink) }
-            DropdownMenu(menu, { menu = false }, containerColor = Pop, shape = RoundedCornerShape(16.dp)) {
-                if (code) {
-                    DropdownMenuItem({ Text(if (Lang.en) "Export ZIP" else "تصدير ZIP") }, { menu = false; BuildMore.fire("export") }, leadingIcon = { Icon(Icons.Outlined.Archive, null, Modifier.size(18.dp)) })
-                    DropdownMenuItem({ Text(if (Lang.en) "Snapshots" else "اللقطات") }, { menu = false; BuildMore.fire("snaps") }, leadingIcon = { Icon(Icons.Outlined.History, null, Modifier.size(18.dp)) })
-                    DropdownMenuItem({ Text(if (Lang.en) "Project files" else "ملفات المشروع") }, { menu = false; BuildMore.fire("files") }, leadingIcon = { Icon(Icons.Outlined.FolderOpen, null, Modifier.size(18.dp)) })
-                    DropdownMenuItem({ Text(if (Lang.en) "Skills" else "المهارات") }, { menu = false; BuildMore.fire("skills") }, leadingIcon = { Icon(Icons.Outlined.Extension, null, Modifier.size(18.dp)) })
-                } else {
-                    DropdownMenuItem({ Text(if (Lang.en) "Sources" else "المصادر") }, { menu = false; BuildMore.fire("sources") }, leadingIcon = { Icon(Icons.Outlined.FolderOpen, null, Modifier.size(18.dp)) })
-                    DropdownMenuItem({ Text(if (Lang.en) "Memory" else "الذاكرة") }, { menu = false; BuildMore.fire("memory") }, leadingIcon = { Icon(Icons.Outlined.Psychology, null, Modifier.size(18.dp)) })
-                }
-                DropdownMenuItem({ Text(if (Lang.en) "Publish settings" else "إعدادات النشر") }, { menu = false; showPublish = true }, leadingIcon = { Icon(Icons.Outlined.Publish, null, Modifier.size(18.dp)) })
-            }
+    WIconBtn(LuEllipsisVertical, if (Lang.en) "More" else "المزيد", size = 34.dp, glyph = 20.dp, tint = W.zinc700, active = menu) { menu = true }
+    if (menu) {
+        val g = buildList {
+            add(MenuGroup(if (Lang.en) "Mode" else "الوضع", listOf(
+                MenuRow(Icons.Outlined.RocketLaunch, if (Lang.en) "Build" else "بناء", if (Lang.en) "Plan, price and build an app or site" else "خطّط واعرف السعر وابني تطبيق أو موقع", on = !code) { menu = false; if (code) onMode("agent") },
+                MenuRow(Icons.Outlined.Code, if (Lang.en) "Code" else "كود", if (Lang.en) "Code sandbox: read, edit and run code" else "ساندبوكس: اقرأ الكود وعدّله وشغّله", on = code) { menu = false; if (!code) onMode("dev") })))
+            add(MenuGroup(null, listOf(MenuRow(Icons.Outlined.Publish, if (Lang.en) "Publish" else "نشر", limits?.let { l -> val apps = l.optInt("apps"); val used = l.optInt("apps_used")
+                if (apps <= 0) bL("البناء مش ضمن باقتك", "Build isn't in your plan") else bL("على qelva.site · التطبيقات $used/$apps · ${l.optString("plan")}", "On qelva.site · apps $used/$apps · ${l.optString("plan")}") } ?: bL("انشر على qelva.site", "Publish on qelva.site")) { menu = false; showPublish = true })))
+            add(MenuGroup(if (Lang.en) "Tools" else "الأدوات", if (code) listOf(
+                MenuRow(Icons.Outlined.FolderOpen, if (Lang.en) "Project files" else "ملفات المشروع", if (Lang.en) "Browse and open files" else "تصفّح الملفات وافتحها") { menu = false; BuildMore.fire("files") },
+                MenuRow(Icons.Outlined.History, if (Lang.en) "Snapshots" else "اللقطات", if (Lang.en) "Roll back to an earlier state" else "ارجع لحالة قبل") { menu = false; BuildMore.fire("snaps") },
+                MenuRow(Icons.Outlined.Archive, if (Lang.en) "Export ZIP" else "تصدير ZIP", if (Lang.en) "Download the whole workspace" else "نزّل المشروع كامل") { menu = false; BuildMore.fire("export") },
+                MenuRow(Icons.Outlined.Extension, if (Lang.en) "Skills" else "المهارات", if (Lang.en) "What Naje can use here" else "شو بيقدر ناجي يستخدم هون") { menu = false; BuildMore.fire("skills") })
+            else listOf(
+                MenuRow(Icons.Outlined.FolderOpen, if (Lang.en) "Sources" else "المصادر", if (Lang.en) "Files and links Naje works from" else "الملفات والروابط اللي بيشتغل منها ناجي") { menu = false; BuildMore.fire("sources") },
+                MenuRow(Icons.Outlined.Psychology, if (Lang.en) "Memory" else "الذاكرة", if (Lang.en) "What Naje remembers about your projects" else "شو بيتذكّر ناجي عن مشاريعك") { menu = false; BuildMore.fire("memory") })))
         }
+        ComposerSheet(g, null) { menu = false }
     }
-    if (showPublish) BuildPublishSheet(preview, projectId = null, initialSlug = slug) { showPublish = false }
+    if (showPublish) BuildPublishSheet(preview, projectId = null, initialSlug = if (preview) "naje" else "app") { showPublish = false }
 }
 
 

@@ -125,6 +125,7 @@ private object BrandSamples {
     val scope = rememberCoroutineScope()
     val sub = if (preview) PreviewFlags.sub else ""
     var kind by remember { mutableStateOf(BRAND_KINDS[0]) }
+    var autoKind by remember { mutableStateOf(true) }   // t413u: type choice is optional; Naje reads it from the brief
     var tier by remember { mutableStateOf(BRAND_TEXT_TIERS[0]) }
     var imageModel by remember { mutableStateOf(BRAND_IMAGE_MODELS[1]) }
     var input by remember { mutableStateOf(when (sub) { "upload" -> b("شعار جديد لمقهى «سُمّاق»، خذ ألوان الملف وخلّي الشعار القديم أبسط", "A new logo for «Summaq» café: take the colours from the file, simplify the old logo"); "edit" -> b("خلّي ورقة السماق أخضر غامق وكبّرها شوي", "Make the sumac leaf dark green and a bit bigger"); else -> "" }) }
@@ -159,11 +160,12 @@ private object BrandSamples {
     val textModel = if (tier.second == "max") "naje-pro" else "naje-core"
     // Live quote: kind/models + every upload's type and size + (when editing) the saved project and the instruction.
     val editId = if (editing) job?.optString("id") else null
+    val effKind = if (autoKind && editId == null) inferBrandKind(input) else kind
     val needsImageHint = editId != null && Regex("(?i)(ولّد|ولد|توليد|ارسم|صورة جديدة|خلفية جديدة|generate|new (photo|image|picture|background)|replace (the )?(photo|image))").containsMatchIn(input)
-    LaunchedEffect(kind, tier, imageModel, attachments.map { it.name to it.bytes.size }, editId, needsImageHint) {
+    LaunchedEffect(effKind, tier, imageModel, attachments.map { it.name to it.bytes.size }, editId, needsImageHint) {
         if (preview) return@LaunchedEffect
         delay(250)
-        val body = JSONObject().put("kind", kind.second).put("model", textModel).put("image_model", imageModel.second)
+        val body = JSONObject().put("kind", effKind.second).put("model", textModel).put("image_model", imageModel.second)
             .put("files", JSONArray(attachments.map { JSONObject().put("name", it.name).put("mime_type", it.mime).put("bytes", it.bytes.size) }))
         editId?.let { body.put("parent_id", it).put("instruction", input.take(600)) }
         runCatching { Backend.v1("/brand/quote", body) }.onSuccess { quote = it; err = null }.onFailure { err = humanError(it) }
@@ -221,7 +223,7 @@ private object BrandSamples {
         if (busy && job?.optString("status") == "running" && text.isNotEmpty()) { input = ""; talkTurn(text, true, job?.optString("id")); return }
         if (text.length < 3 || busy) return
         busy = true; err = null
-        val body = JSONObject().put("brief", text).put("kind", kind.second).put("model", textModel).put("image_model", imageModel.second)
+        val body = JSONObject().put("brief", text).put("kind", effKind.second).put("model", textModel).put("image_model", imageModel.second)
             .put("files", JSONArray(attachments.map { JSONObject().put("name", it.name).put("mime_type", it.mime).put("data", it.b64()) }))
         quote?.optDouble("max_points")?.takeIf { !it.isNaN() }?.let { body.put("max_points", it) }
         editId?.let { body.put("parent_id", it); region?.let { r -> body.put("region", r.json()) } }
@@ -258,8 +260,7 @@ private object BrandSamples {
             LazyColumn(Modifier.weight(1f).fillMaxWidth(), contentPadding = PaddingValues(horizontal = 14.dp, vertical = 10.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 if (cur == null) {
                     item(key = "hero") { BrandHero() }
-                    item(key = "kinds") { BrandKindTabs(kind) { kind = it } }
-                    if (attachments.isEmpty()) item(key = "chips") { BrandSuggestions(kind.second) { input = it } }
+                    if (attachments.isEmpty()) item(key = "chips") { BrandSuggestions(effKind.second) { input = it } }
                     if (projects.isNotEmpty()) {
                         item(key = "ph") { WSection(b("مشاريعي", "My projects")) }
                         items(projects, key = { "p" + it.optString("id") }) { p -> BrandProjectRow(p) { open(p.optString("id")) } }
@@ -291,11 +292,21 @@ private object BrandSamples {
             err?.let { Text(it, Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 2.dp), color = W.rose, fontSize = 12.sp, lineHeight = 17.sp) }
             if (attachments.isNotEmpty()) UploadTray(attachments) { i -> attachments = attachments.filterIndexed { k, _ -> k != i } }
             if (editing) EditBar(cur!!.optInt("version", 1), region) { region = null }
-            quote?.let { q -> EstimateCard(q, startOpen = attachments.isNotEmpty() || editing) }
-            if (!editing) ImageModelRow(imageModel) { imageModel = it }
             val studio = STUDIOS.firstOrNull { it.id == "brand" }
-            Composer(input, { input = it }, busy && job?.optString("status") != "running", studio, kind.first, { m -> BRAND_KINDS.firstOrNull { it.first == m }?.let { kind = it } },
-                tier, { tier = it }, onAttach = { if (attachments.size < 6) picker.launch(BRAND_FILE_TYPES) }, tiers = BRAND_TEXT_TIERS) { send() }
+            val autoLabel = b("تلقائي", "Auto")
+            val menu = buildList {
+                if (!editing) add(MenuGroup(b("شو بدك نصمّم؟", "What are we designing?"), listOf(
+                    MenuRow(LuSparkles, autoLabel, b("ناجي بيعرف النوع من وصفك", "Naje picks the type from your brief"), on = autoKind) { autoKind = true }) +
+                    BRAND_KINDS.map { k -> MenuRow(when (k.second) { "ad" -> LuTrendingUp; "kit" -> LuLayoutGrid; else -> LuPalette }, k.first, brandKindSub(k.second), on = !autoKind && kind == k) { autoKind = false; kind = k } }))
+                if (!editing) add(MenuGroup(b("نموذج الصور", "Image model"), BRAND_IMAGE_MODELS.map { m ->
+                    MenuRow(LuImage, m.first, brandImageSub(m.second), on = imageModel == m) { imageModel = m } }))
+                if (versions.size > 1) add(MenuGroup(null, listOf(MenuRow(LuHistory, b("نسخ المشروع", "Project versions"), b("افتح نسخة قديمة أو قارن بين نسختين", "Open or compare versions")) { showVersions = true })))
+            }
+            val note = quote?.let { q -> val e = q.optDouble("estimate_points"); val m = q.optDouble("max_points")
+                if (e.isNaN() || m.isNaN()) null else b("≈ ${pts(e)} نقطة قبل البدء · حتى ${pts(m)}", "≈ ${pts(e)} pts before start · up to ${pts(m)}") }
+            Composer(input, { input = it }, busy && job?.optString("status") != "running", studio, if (autoKind) autoLabel else kind.first, {},
+                tier, { tier = it }, onAttach = { if (attachments.size < 6) picker.launch(BRAND_FILE_TYPES) }, tiers = BRAND_TEXT_TIERS,
+                menu = menu, note = listOfNotNull(if (!autoKind && !editing) kind.first else null, note).joinToString("  ·  ").ifBlank { null }, modeRows = false) { send() }
         }
         if (showVersions) VersionsSheet(versions, cur?.optString("id"), onClose = { showVersions = false },
             onOpen = { v -> showVersions = false; open(v.optString("id")) },
@@ -621,3 +632,23 @@ private fun Modifier.graphicsLayerRotate(d: Float) = this.then(Modifier.graphics
 private fun Modifier.drawWithClipLeft(f: () -> Float) = this.then(Modifier.drawWithContent {
     clipRect(right = size.width * f()) { this@drawWithContent.drawContent() }
 })
+
+/** t413u: the job type is optional — read it from the brief; logo when unclear. */
+private fun inferBrandKind(t: String): Pair<String, String> {
+    val k = when {
+        Regex("(?i)(هوي[ةه]|identity|brand kit|منيو|كرت|بطاق|كامل)").containsMatchIn(t) -> "kit"
+        Regex("(?i)(إعلان|اعلان|بوستر|ستوري|خصم|عرض|افتتاح|بانر|poster|story|banner|\\bad\\b|promo)").containsMatchIn(t) -> "ad"
+        else -> "logo"
+    }
+    return BRAND_KINDS.first { it.second == k }
+}
+private fun brandKindSub(k: String) = when (k) {
+    "ad" -> b("بوستر، ستوري، أو إعلان منتج", "Poster, story or product ad")
+    "kit" -> b("شعار وألوان وخطوط وتطبيقات", "Logo, colours, type and mockups")
+    else -> b("شعار نظيف بملف قابل للتعديل", "A clean, editable logo")
+}
+private fun brandImageSub(id: String) = when (id) {
+    "naje-imagine-lite" -> b("أسرع وأرخص", "Fastest, cheapest")
+    "naje-imagine-pro" -> b("أعلى جودة وتفاصيل", "Highest quality and detail")
+    else -> b("متوازن بالجودة والسعر", "Balanced quality and price")
+}

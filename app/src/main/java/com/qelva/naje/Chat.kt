@@ -397,23 +397,40 @@ fun EmptyChat(studio: Studio?, modifier: Modifier, pick: (String) -> Unit) {
     }
 }
 
+/** One row in the composer's + sheet (t413u: every option lives here, never as chips in the box). */
+data class MenuRow(val icon: androidx.compose.ui.graphics.vector.ImageVector, val title: String, val sub: String, val on: Boolean = false, val onClick: () -> Unit)
+data class MenuGroup(val title: String?, val rows: List<MenuRow>)
+
+/** Plain-language one-liners for the studio work modes shown in the + sheet. */
+fun modeSub(m: String): String = when (m) {
+    tr(R.string.s_8fc75cd7) -> if (Lang.en) "Naje lays out the steps and the price first" else "ناجي بيرتّب الخطوات والسعر قبل ما يبلّش"
+    tr(R.string.s_b9dae952) -> if (Lang.en) "Just talk it through, nothing runs" else "حكي ونقاش بس، بدون تنفيذ"
+    tr(R.string.s_7651effd) -> if (Lang.en) "Go straight to building" else "يبلّش يبني على طول"
+    tr(R.string.s_f73ee1fe) -> if (Lang.en) "Read and review your code" else "يقرأ كودك ويراجعه"
+    else -> ""
+}
+
 @Composable
 fun Composer(input: String, onInput: (String) -> Unit, busy: Boolean, studio: Studio?, mode: String, onMode: (String) -> Unit,
-             tier: Pair<String, String?>, onTier: (Pair<String, String?>) -> Unit, onAttach: () -> Unit = {}, tiers: List<Pair<String, String?>> = TIERS, onSend: () -> Unit) {
-    // Same shell as the website chat: card, text on top, tools on the start, send on the end.
+             tier: Pair<String, String?>, onTier: (Pair<String, String?>) -> Unit, onAttach: () -> Unit = {}, tiers: List<Pair<String, String?>> = TIERS,
+             menu: List<MenuGroup> = emptyList(), note: String? = null, modeRows: Boolean = true, autoMode: String? = null, onSend: () -> Unit) {
+    // t413u: an uncluttered box. Text on top; one tool row: visual LEFT send + mic, visual RIGHT model chip + "+". Everything else is in the + sheet.
     var tierMenu by remember { mutableStateOf(false) }
-    val card = if (IsDark) androidx.compose.ui.graphics.Color(0xFF131620) else androidx.compose.ui.graphics.Color(0xFFF4F4F7)
-    val inkOn = if (IsDark) androidx.compose.ui.graphics.Color(0xFFF4F4F5) else androidx.compose.ui.graphics.Color(0xFF18181B)
-    val mute = if (IsDark) androidx.compose.ui.graphics.Color(0xFFA1A1AA) else androidx.compose.ui.graphics.Color(0xFF71717A)
-    val line = if (IsDark) androidx.compose.ui.graphics.Color(0xFF3F3F46) else androidx.compose.ui.graphics.Color(0xFFE4E4E7)
+    var sheet by remember { mutableStateOf(PreviewFlags.sub == "plus" || PreviewFlags.sub == "empty-plus") }
+    val inkOn = W.ink; val mute = W.muted; val line = W.line
     val ready = input.isNotBlank()
     val speech = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { res ->
         val said = res.data?.getStringArrayListExtra(android.speech.RecognizerIntent.EXTRA_RESULTS)?.firstOrNull().orEmpty()
         if (said.isNotBlank()) onInput(if (input.isBlank()) said else input.trimEnd() + " " + said)
     }
-    val modes = studio?.modes ?: listOf(tr(R.string.s_b9dae952), tr(R.string.s_8fc75cd7), tr(R.string.s_7651effd))
-    Column(Modifier.fillMaxWidth().padding(start = 10.dp, end = 10.dp, bottom = 12.dp, top = 4.dp)) {
-        Surface(color = card, shape = RoundedCornerShape(28.dp), border = BorderStroke(1.dp, line), shadowElevation = 8.dp) {
+    val modes = studio?.modes ?: emptyList()
+    val picked = modeRows && modes.isNotEmpty() && mode != (autoMode ?: modes.first())
+    Column(Modifier.fillMaxWidth().padding(start = 12.dp, end = 12.dp, bottom = 12.dp, top = 4.dp)) {
+        // Compact context line (cost before start, a chosen mode). Tapping it opens the same + sheet.
+        val ctxLine = listOfNotNull(if (picked) mode else null, note).joinToString("  ·  ")
+        if (ctxLine.isNotBlank()) Text(ctxLine, Modifier.padding(start = 8.dp, end = 8.dp, bottom = 6.dp).clip(RoundedCornerShape(8.dp)).clickable { sheet = true }.padding(horizontal = 4.dp, vertical = 2.dp),
+            color = W.icon, fontSize = 11.sp, fontWeight = FontWeight.Medium, maxLines = 1)
+        Surface(color = if (IsDark) W.elevated else W.canvas, shape = RoundedCornerShape(26.dp), border = BorderStroke(1.dp, line.copy(alpha = .9f)), shadowElevation = 0.dp) {
             Column(Modifier.fillMaxWidth()) {
                 TextField(input, onInput, Modifier.fillMaxWidth().heightIn(min = 52.dp, max = 140.dp).padding(horizontal = 6.dp, vertical = 2.dp),
                     placeholder = { Text(studio?.inputLabel ?: (if (Lang.en) "Message Naje" else "اكتب لناجي"), color = mute) },
@@ -424,47 +441,75 @@ fun Composer(input: String, onInput: (String) -> Unit, busy: Boolean, studio: St
                         focusedIndicatorColor = androidx.compose.ui.graphics.Color.Transparent,
                         unfocusedIndicatorColor = androidx.compose.ui.graphics.Color.Transparent,
                         cursorColor = inkOn, focusedTextColor = inkOn, unfocusedTextColor = inkOn))
-                // FINAL owner layout (absolute, never flips): visual LEFT = send, mic, chips toward center; visual RIGHT = +.
+                // FINAL owner layout (absolute, never flips): visual LEFT = send, mic; visual RIGHT = model chip, +.
                 androidx.compose.runtime.CompositionLocalProvider(androidx.compose.ui.platform.LocalLayoutDirection provides androidx.compose.ui.unit.LayoutDirection.Ltr) {
                 Row(Modifier.fillMaxWidth().padding(start = 8.dp, end = 8.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Box(Modifier.size(36.dp).clip(RoundedCornerShape(12.dp)).background(if (ready) androidx.compose.ui.graphics.Color(0xFF52525B) else (if (IsDark) androidx.compose.ui.graphics.Color(0xFF27272A) else androidx.compose.ui.graphics.Color(0xFFF4F4F5))).border(1.dp, if (ready) androidx.compose.ui.graphics.Color(0xFF71717A) else line, RoundedCornerShape(12.dp)).clickable(enabled = ready || busy, onClick = onSend), contentAlignment = Alignment.Center) {
-                        if (busy) Box(Modifier.size(10.dp).clip(RoundedCornerShape(2.dp)).background(if (IsDark) androidx.compose.ui.graphics.Color.Black else androidx.compose.ui.graphics.Color.White))
-                        else Icon(Icons.Outlined.ArrowUpward, if (Lang.en) "Send" else "إرسال", tint = if (ready) androidx.compose.ui.graphics.Color.White else mute, modifier = Modifier.size(18.dp))
+                    Box(Modifier.size(36.dp).clip(CircleShape).background(if (ready || busy) W.ink else W.zinc100).clickable(enabled = ready || busy) { onSend() }, contentAlignment = Alignment.Center) {
+                        if (busy) Box(Modifier.size(10.dp).clip(RoundedCornerShape(2.dp)).background(W.inverse))
+                        else Icon(LuArrowUp, if (Lang.en) "Send" else "إرسال", tint = if (ready) W.inverse else mute, modifier = Modifier.size(18.dp))
                     }
-                    Spacer(Modifier.width(6.dp))
+                    Spacer(Modifier.width(4.dp))
                     WebTool({
                             val i = Intent(android.speech.RecognizerIntent.ACTION_RECOGNIZE_SPEECH)
                                 .putExtra(android.speech.RecognizerIntent.EXTRA_LANGUAGE_MODEL, android.speech.RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
                                 .putExtra(android.speech.RecognizerIntent.EXTRA_LANGUAGE, if (Lang.en) "en" else "ar")
                             runCatching { speech.launch(i) }
-                        }, line) { Icon(Icons.Outlined.Mic, if (Lang.en) "Voice" else "صوت", tint = inkOn, modifier = Modifier.size(16.dp)) }
-                    Spacer(Modifier.width(6.dp))
-                    Row(Modifier.weight(1f).horizontalScroll(rememberScrollState()), verticalAlignment = Alignment.CenterVertically) {
-                        modes.forEach { m ->
-                            val on = m == mode
-                            Box(Modifier.padding(end = 6.dp).height(32.dp).clip(RoundedCornerShape(12.dp)).border(1.dp, if (on) inkOn else line, RoundedCornerShape(12.dp)).background(if (on) inkOn else androidx.compose.ui.graphics.Color.Transparent).clickable { onMode(m) }.padding(horizontal = 10.dp), contentAlignment = Alignment.Center) {
-                                Text(m, color = if (on) card else inkOn, fontSize = 12.sp, fontWeight = FontWeight.Bold, maxLines = 1)
-                            }
+                        }) { Icon(LuMic, if (Lang.en) "Voice" else "صوت", tint = W.icon, modifier = Modifier.size(18.dp)) }
+                    Spacer(Modifier.weight(1f))
+                    if (tiers.size > 1) Box {
+                        Row(Modifier.height(32.dp).clip(CircleShape).clickable { tierMenu = true }.padding(horizontal = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+                            Text(tier.first, color = W.icon, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
+                            Icon(LuChevronDown, null, Modifier.padding(start = 2.dp).size(14.dp), tint = mute)
                         }
-                        Box {
-                            Box(Modifier.height(32.dp).clip(RoundedCornerShape(12.dp)).border(1.dp, line, RoundedCornerShape(12.dp)).clickable { tierMenu = true }.padding(horizontal = 10.dp), contentAlignment = Alignment.Center) {
-                                Text(tier.first, color = inkOn, fontSize = 12.sp, fontWeight = FontWeight.Bold, maxLines = 1)
-                            }
-                            DropdownMenu(tierMenu, { tierMenu = false }) { tiers.forEach { t -> DropdownMenuItem({ Text(t.first) }, { onTier(t); tierMenu = false }) } }
-                        }
+                        DropdownMenu(tierMenu, { tierMenu = false }) { tiers.forEach { t -> DropdownMenuItem({ Text(t.first) }, { onTier(t); tierMenu = false }) } }
                     }
-                    Spacer(Modifier.width(8.dp))
-                    WebTool(onAttach, line) { Icon(Icons.Outlined.Add, if (Lang.en) "Attach" else "إرفاق", tint = inkOn, modifier = Modifier.size(18.dp)) }
+                    Spacer(Modifier.width(2.dp))
+                    Box { WebTool({ sheet = true }) { Icon(LuPlus, if (Lang.en) "Options" else "خيارات", tint = W.ink, modifier = Modifier.size(20.dp)) }
+                        if (picked) Box(Modifier.align(Alignment.TopEnd).padding(top = 4.dp, end = 4.dp).size(6.dp).clip(CircleShape).background(W.ink)) }
                 }
                 }
             }
         }
     }
+    if (sheet) {
+        val groups = buildList {
+            add(MenuGroup(null, listOf(MenuRow(LuPaperclip, if (Lang.en) "Add files or photos" else "أرفق ملفات أو صور", if (Lang.en) "Images, PDFs, docs, code" else "صور، PDF، مستندات، أو كود") { sheet = false; onAttach() })))
+            if (modeRows && modes.size > 1) add(MenuGroup(if (Lang.en) "How should Naje work?" else "كيف بدك ناجي يشتغل؟", modes.mapIndexed { k, m ->
+                MenuRow(when (m) { tr(R.string.s_8fc75cd7) -> Icons.Outlined.Checklist; tr(R.string.s_7651effd) -> Icons.Outlined.PlayArrow; tr(R.string.s_f73ee1fe) -> Icons.Outlined.RateReview; else -> Icons.Outlined.ChatBubbleOutline },
+                    m + if (k == 0) (if (Lang.en) " (default)" else " (الافتراضي)") else "", modeSub(m), on = m == mode) { onMode(m); sheet = false } }))
+            addAll(menu)
+        }
+        ComposerSheet(groups, note) { sheet = false }
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable fun ComposerSheet(groups: List<MenuGroup>, note: String?, dismiss: () -> Unit) {
+    ModalBottomSheet(dismiss, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true), containerColor = W.canvas, dragHandle = { NajeGrabber() }) {
+        Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 20.dp).padding(bottom = 24.dp)) {
+            groups.forEach { g ->
+                g.title?.let { Text(it, Modifier.padding(start = 4.dp, top = 14.dp, bottom = 8.dp), color = W.muted, fontSize = 12.sp, fontWeight = FontWeight.Bold) }
+                g.rows.forEach { r ->
+                    Row(Modifier.fillMaxWidth().padding(bottom = 8.dp).clip(RoundedCornerShape(16.dp)).border(1.dp, if (r.on) W.ink else W.line.copy(alpha = .7f), RoundedCornerShape(16.dp))
+                        .clickable(onClick = r.onClick).padding(horizontal = 14.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Box(Modifier.size(36.dp).clip(RoundedCornerShape(10.dp)).background(W.zinc100), contentAlignment = Alignment.Center) { Icon(r.icon, null, Modifier.size(18.dp), tint = W.ink) }
+                        Spacer(Modifier.width(12.dp))
+                        Column(Modifier.weight(1f)) {
+                            Text(r.title, color = W.ink, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
+                            if (r.sub.isNotBlank()) Text(r.sub, color = W.muted, fontSize = 12.sp, maxLines = 2, lineHeight = 17.sp)
+                        }
+                        if (r.on) Icon(Icons.Outlined.Check, null, Modifier.size(18.dp), tint = W.ink)
+                    }
+                }
+            }
+            note?.let { Text(it, Modifier.padding(start = 4.dp, top = 10.dp), color = W.icon, fontSize = 12.sp) }
+        }
+    }
 }
 
 @Composable
-private fun WebTool(onClick: () -> Unit, line: androidx.compose.ui.graphics.Color, icon: @Composable () -> Unit) {
-    Box(Modifier.size(32.dp).clip(RoundedCornerShape(12.dp)).border(1.dp, line, RoundedCornerShape(12.dp)).clickable(onClick = onClick), contentAlignment = Alignment.Center) { icon() }
+private fun WebTool(onClick: () -> Unit, icon: @Composable () -> Unit) {
+    Box(Modifier.size(36.dp).clip(CircleShape).clickable(onClick = onClick), contentAlignment = Alignment.Center) { icon() }
 }
 
 @Composable fun Thinking() = NajeThinking(label = tr(R.string.s_19642046))

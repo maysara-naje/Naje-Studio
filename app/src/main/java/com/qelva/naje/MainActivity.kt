@@ -205,7 +205,7 @@ fun App(preview: Boolean, a: StartArgs, theme: String, setTheme: (String) -> Uni
     } }
     val st = remember(chatKey) { GenSettings() }; var showModels by remember { mutableStateOf(false) }
     fun go(t: Tab) { scope.launch { if (drawer.isOpen) drawer.close(); tab = t; studio = null } }
-    var carry by remember { mutableStateOf(a.draft) }
+    var carry by remember { mutableStateOf(if (preview && a.draft.startsWith("bg")) "" else a.draft) }
     val dl by DeepLinkTarget; LaunchedEffect(dl) { dl?.let { openChat = it; chatType = it.second; DeepLinkTarget.value = null; go(Tab.Chat) } }
     if (preview && a.draft == "bots") Caps.bots = true
     var botOpen by remember { mutableStateOf<Pair<Bot?, String>?>(when (a.screen) { "bot" -> Bots.samples[0] to (a.draft.ifBlank { "chat" }); "bot-new" -> null to "new"; else -> null }) }

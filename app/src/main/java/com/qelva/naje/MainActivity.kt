@@ -195,6 +195,7 @@ fun App(preview: Boolean, a: StartArgs, theme: String, setTheme: (String) -> Uni
     var openChat by remember { mutableStateOf<Pair<String, String>?>(null) }
     var chatType by remember { mutableStateOf(a.chatType ?: "text") } // cold start: always new text chat
     var chatKey by remember { mutableIntStateOf(0) }
+    LaunchedEffect(Unit) { if (preview && a.screen == "newspace") NewSpace.open = true }
     val drawer = rememberDrawerState(if (a.screen == "history" || a.screen == "chatactions") DrawerValue.Open else DrawerValue.Closed); val scope = rememberCoroutineScope()
     BackHandler(studio != null) { studio = null }
     LaunchedEffect(OpenStudio.id) { OpenStudio.id?.let { id ->
@@ -241,7 +242,7 @@ fun App(preview: Boolean, a: StartArgs, theme: String, setTheme: (String) -> Uni
                     Spacer(Modifier.height(14.dp))
                     WProfileCard(preview) { go(Tab.Account) }
                     Spacer(Modifier.height(14.dp))
-                    WPrimaryButton(if (Lang.en) "New chat space" else "مساحة دردشة جديدة") { newChat() }
+                    WPrimaryButton(if (Lang.en) "New chat space" else "مساحة دردشة جديدة") { NewSpace.open = true }
                     Spacer(Modifier.height(12.dp))
                     WDrawerRow({ WDrawerIcon(LuFolder) }, if (Lang.en) "Your projects & workspaces" else "مشاريعك ومساحات العمل") { OpenStudio.id = "projects"; close() }
                     WDrawerRow({ BuildMark(24.dp) }, BUILD_NAME) { OpenStudio.id = "agent"; close() }
@@ -302,7 +303,9 @@ fun App(preview: Boolean, a: StartArgs, theme: String, setTheme: (String) -> Uni
     } }
     if (showModels) ModelSheet(chatType, st) { showModels = false }
     if (notif) NotificationsSheet(preview) { notif = false }
-    if (chatsSheet) ChatsSheet(preview, chatType, { newChat() }, { id, t -> openChat = id to t; chatType = t; go(Tab.Chat) }, { go(Tab.Account) }) { chatsSheet = false }
+    if (NewSpace.open) NewSpaceSheet(onPick = { id -> NewSpace.open = false; scope.launch { if (drawer.isOpen) drawer.close() }
+        if (id == "dev") { BuildView.reset++; BuildView.tab = "chat"; OpenStudio.id = "dev" } else { studio = null; newChat(id) } }) { NewSpace.open = false }
+    if (chatsSheet) ChatsSheet(preview, chatType, { NewSpace.open = true }, { id, t -> openChat = id to t; chatType = t; go(Tab.Chat) }, { go(Tab.Account) }) { chatsSheet = false }
     LaunchedEffect(Unit) { if (preview) { Caps.live = a.screen in listOf("live", "live-door", "chat", "msgmenu", "msgcost", "convsheet", "chatreply", "thinking"); LiveCall.open = a.screen == "live" } else Caps.load() }
     if (LiveCall.open) LiveCallScreen(preview) { LiveCall.open = false }
 }
@@ -381,7 +384,7 @@ fun TopBar(tab: Tab, model: String?, onMenu: () -> Unit, onModel: () -> Unit, on
         Spacer(Modifier.weight(1f))
         val inChat = model != null && ChatBusy.msgCount > 0
         if (inChat) {
-            WIconBtn(LuNewChat, if (Lang.en) "New chat" else "دردشة جديدة", size = 32.dp, glyph = 20.dp, tint = W.zinc700) { onNew() }
+            WIconBtn(LuNewChat, if (Lang.en) "New chat" else "دردشة جديدة", size = 32.dp, glyph = 20.dp, tint = W.zinc700) { NewSpace.open = true }
             Spacer(Modifier.width(4.dp))
             if (temp) TempOverflowMenu(hasMessages = true, transcript = ChatBusy.transcript, onEnd = { TempLeave.ask(ChatBusy.msgCount) { TempChat.on = false; onNew() } })
             else { var sheet by remember { mutableStateOf(preview && PreviewFlags.screen == "convsheet") }

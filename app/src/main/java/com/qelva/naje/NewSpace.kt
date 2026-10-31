@@ -1,0 +1,108 @@
+package com.qelva.naje
+
+import androidx.compose.foundation.*
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.*
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.unit.LayoutDirection
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+
+/** Web «بدء مساحة إبداعية جديدة» (t412u): the new-chat button never starts a chat directly; it opens this type picker. */
+object NewSpace { var open by mutableStateOf(false) }
+
+private data class SpaceType(val id: String, val title: String, val sub: String, val icon: ImageVector, val tint: Color, val soft: Color, val softDark: Color)
+
+private val SPACE_TYPES get() = listOf(
+    SpaceType("text", L("دردشة نصية", "Text chat"), L("اكتب، اسأل، أو حلّل مستند", "Write, ask, or analyse a document"), Icons.Outlined.ChatBubbleOutline, Color(0xFFD97706), Color(0xFFFFF7ED), Color(0xFF2A1F12)),
+    SpaceType("image", L("دردشة إنشاء صور", "Image chat"), L("صمّم صورة أو شعار بدقة عالية", "Design an image or logo in high quality"), Icons.Outlined.Image, Color(0xFFE11D48), Color(0xFFFFF1F2), Color(0xFF2A1418)),
+    SpaceType("video", L("دردشة إنشاء فيديوهات", "Video chat"), L("حوّل فكرتك لفيديو سينمائي", "Turn your idea into a cinematic video"), Icons.Outlined.Movie, Color(0xFFDC2626), Color(0xFFFEF2F2), Color(0xFF2A1414)),
+    SpaceType("ui", L("تصميم واجهات", "UI design"), L("صمّم واجهة موقع أو تطبيق، وشوفها عم تنبني قدامك", "Design a site or app screen and watch it build"), Icons.Outlined.WebAsset, Color(0xFF0284C7), Color(0xFFF0F9FF), Color(0xFF10202A)),
+    SpaceType("voice", L("استوديو الصوتيات", "Voice studio"), L("تسجيلات صوتية احترافية بصوت واحد أو حوار", "Pro voice-overs, one voice or a dialogue"), Icons.Outlined.GraphicEq, Color(0xFF9333EA), Color(0xFFFAF5FF), Color(0xFF1F142A)),
+    SpaceType("dev", L("ناجي المطوّر", "Naje Developer"), L("افحص وعدّل كود موقعك أو تطبيقك، واكتب كود جديد", "Inspect and edit your site or app code"), Icons.Outlined.Code, Color(0xFF059669), Color(0xFFECFDF5), Color(0xFF10241C)),
+    SpaceType("document", L("تحليل المستندات", "Documents"), L("ارفع ملف واسأل عنه، أو لخّصه", "Upload a file, ask about it or summarise it"), Icons.Outlined.Description, Color(0xFF52525B), Color(0xFFF4F4F5), Color(0xFF222222)),
+)
+
+private fun L(ar: String, en: String) = if (Lang.en) en else ar
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable fun NewSpaceSheet(onPick: (String) -> Unit, dismiss: () -> Unit) {
+    ModalBottomSheet(dismiss, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true), containerColor = W.canvas, dragHandle = { NajeGrabber() }) {
+        Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 20.dp).padding(bottom = 24.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    Text(L("بدء مساحة إبداعية جديدة", "Start a new creative space"), color = W.ink, fontSize = 17.sp, fontWeight = FontWeight.Bold)
+                    Spacer(Modifier.height(2.dp))
+                    Text(L("اختار نوع الشغل اللي بدك تبلّش فيه.", "Pick what you want to make."), color = W.muted, fontSize = 12.sp)
+                }
+                WIconBtn(LuX, L("إغلاق", "Close"), size = 32.dp, glyph = 18.dp, tint = W.zinc700) { dismiss() }
+            }
+            Spacer(Modifier.height(16.dp))
+            SPACE_TYPES.forEach { t ->
+                Row(Modifier.fillMaxWidth().padding(bottom = 10.dp).clip(RoundedCornerShape(16.dp)).border(1.dp, W.line.copy(alpha = .7f), RoundedCornerShape(16.dp))
+                    .clickable { onPick(t.id) }.padding(horizontal = 14.dp, vertical = 14.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Box(Modifier.size(40.dp).clip(RoundedCornerShape(12.dp)).background(if (IsDark) t.softDark else t.soft), contentAlignment = Alignment.Center) {
+                        Icon(t.icon, null, Modifier.size(20.dp), tint = t.tint) }
+                    Spacer(Modifier.width(12.dp))
+                    Column(Modifier.weight(1f)) {
+                        Text(t.title, color = W.ink, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
+                        Text(t.sub, color = W.muted, fontSize = 12.sp, maxLines = 2, lineHeight = 17.sp)
+                    }
+                    Icon(if (Lang.en) Icons.Outlined.ChevronRight else Icons.Outlined.ChevronLeft, null, Modifier.size(18.dp), tint = W.muted)
+                }
+            }
+        }
+    }
+}
+
+/** Web section header (t412u): blurred-glass bar, small floating segmented icon tabs centred, new-chat + ⋮ at the far edge. */
+data class SectionTab(val id: String, val icon: ImageVector, val label: String)
+
+@Composable fun SectionHeader(tabs: List<SectionTab>, cur: String, onTab: (String) -> Unit, lead: @Composable RowScope.() -> Unit, trail: @Composable RowScope.() -> Unit) {
+    val view = rememberView()
+    Box(Modifier.fillMaxWidth().height(56.dp).background(W.canvas.copy(alpha = .86f))) {
+        Row(Modifier.fillMaxSize().padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically) { lead(); Spacer(Modifier.weight(1f)); trail() }
+        CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) { // web order: code · preview · chat, left to right
+        Row(Modifier.align(Alignment.Center).clip(CircleShape).background(W.zinc100).padding(3.dp), verticalAlignment = Alignment.CenterVertically) {
+            tabs.forEach { t -> val on = t.id == cur
+                Box(Modifier.size(width = 40.dp, height = 30.dp).clip(CircleShape).background(if (on) W.canvas else Color.Transparent)
+                    .then(if (on) Modifier.border(1.dp, W.line.copy(alpha = .7f), CircleShape) else Modifier)
+                    .clickable { if (!on) { Haptic.segment(view); onTab(t.id) } }, contentAlignment = Alignment.Center) {
+                    Icon(t.icon, t.label, Modifier.size(17.dp), tint = if (on) W.ink else W.muted) }
+            }
+        } }
+    }
+}
+
+/** Naje Build view state shared by the header tabs and the chat surface. */
+object BuildView { var tab by mutableStateOf("chat"); var reset by mutableStateOf(0); var url by mutableStateOf<String?>(null) }
+
+@Composable fun BuildPreviewPane(preview: Boolean, modifier: Modifier) {
+    val url = BuildView.url ?: if (preview) "https://naje.qelva.site" else null
+    Box(modifier.clipToBounds().background(W.canvas)) {
+        if (url == null || (preview && PreviewFlags.sub == "nopreview")) Column(Modifier.align(Alignment.Center).padding(32.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+            Icon(Icons.Outlined.Visibility, null, Modifier.size(28.dp), tint = W.muted); Spacer(Modifier.height(10.dp))
+            Text(L("لسّا ما في شي نعاينه", "Nothing to preview yet"), color = W.ink, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
+            Spacer(Modifier.height(4.dp))
+            Text(L("احكي لناجي شو بدك يبني، وأول ما يجهز بيطلع هون.", "Tell Naje what to build; it shows up here when ready."), color = W.muted, fontSize = 13.sp,
+                textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+        } else androidx.compose.ui.viewinterop.AndroidView({ c -> android.webkit.WebView(c).apply {
+            settings.javaScriptEnabled = true; settings.domStorageEnabled = true; webViewClient = android.webkit.WebViewClient(); loadUrl(url) } },
+            Modifier.fillMaxSize().clipToBounds(), update = { if (it.url != url) it.loadUrl(url) })
+    }
+}
+
+val BUILD_TABS get() = listOf(SectionTab("code", Icons.Outlined.Code, L("الكود", "Code")), SectionTab("preview", Icons.Outlined.Visibility, L("المعاينة", "Preview")),
+    SectionTab("chat", Icons.Outlined.ChatBubbleOutline, L("الدردشة", "Chat")))

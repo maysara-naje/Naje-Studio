@@ -165,15 +165,18 @@ fun StudioScreen(s0: Studio, preview: Boolean, back: () -> Unit) = Column(Modifi
         StateMsg(Icons.Outlined.CloudOff, if (Lang.en) "Naje Build is waking up" else "ناجي بيلد بيصحى", if (Lang.en) "The build surface is not live on the server yet. Try again in a minute." else "سطح البناء مش مباشر على السيرفر بعد. جرّب بعد دقيقة.")
         return@Column
     }
-    Row(Modifier.fillMaxWidth().padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+    if (build) LaunchedEffect(Unit) { if (preview) BuildView.tab = if (PreviewFlags.sub == "tab-preview") "preview" else "chat" }
+    if (build) SectionHeader(BUILD_TABS, BuildView.tab, { BuildView.tab = it; if (it == "code") BuildMore.fire("files") },
+        lead = { IconButton(back) { Icon(Icons.AutoMirrored.Outlined.ArrowBack, tr(R.string.s_11e83767), tint = W.ink) }; BuildMark(22.dp) },
+        trail = { WIconBtn(LuNewChat, if (Lang.en) "New chat" else "دردشة جديدة", size = 34.dp, glyph = 20.dp, tint = W.zinc700) { NewSpace.open = true } })
+    else Row(Modifier.fillMaxWidth().padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
         IconButton(back) { Icon(Icons.AutoMirrored.Outlined.ArrowBack, tr(R.string.s_11e83767)) }
         if (build) { BuildMark(24.dp); Spacer(Modifier.width(8.dp)) }
         if (build) Text(BUILD_NAME, color = Ink, fontSize = 14.sp, fontWeight = FontWeight.Bold, letterSpacing = (-0.35).sp, modifier = Modifier.weight(1f))
         else Text(s.name, style = MaterialTheme.typography.titleMedium, color = Ink, modifier = Modifier.weight(1f))
-        if (build) BuildSwitch(s.id) { id -> Prefs.setBuildMode(ctxBuild, id); s = STUDIOS.first { it.id == id } }
     }
     if (!build) NajeDivider() // SPEC: 48dp header with no hairline
-    if (build) BuildChrome(preview, s.id == "dev")
+    if (build) BuildChrome(preview, s.id == "dev") { BuildSwitch(s.id) { id -> Prefs.setBuildMode(ctxBuild, id); s = STUDIOS.first { it.id == id } } }
     LaunchedEffect(Unit) { if (!preview) UserTier.load() else if (PreviewFlags.sub == "gate") UserTier.rank = 2 }
     val need = STUDIO_MIN_TIER[s.id] ?: 0
     if (((!preview && UserTier.known) || (preview && PreviewFlags.sub == "gate")) && locked(need)) { StudioGate(s.name, need); return@Column }
@@ -191,7 +194,8 @@ fun StudioScreen(s0: Studio, preview: Boolean, back: () -> Unit) = Column(Modifi
     }
     if (s.id == "cv") { CvStudio(preview, PreviewFlags.cvTab, PreviewFlags.sub == "hero"); return@Column }
     when (s.kind) {
-        "chat" -> if (s.id == "prompt") PromptStudio(preview) else key(s.id) { ChatScreen(preview, sample = if (preview) studioSample(s) else emptyList(), studio = s, sampleAttach = if (preview && s.id == "dev") listOf("naje-web.zip") else if (preview && s.id == "source") listOf(tr(R.string.s_94f40f6e)) else emptyList()) }
+        "chat" -> if (s.id == "prompt") PromptStudio(preview) else key(s.id, BuildView.reset) { Box(Modifier.fillMaxSize()) { ChatScreen(preview, sample = if (preview) studioSample(s) else emptyList(), studio = s, sampleAttach = if (preview && s.id == "dev") listOf("naje-web.zip") else if (preview && s.id == "source") listOf(tr(R.string.s_94f40f6e)) else emptyList())
+            if (build && BuildView.tab == "preview") BuildPreviewPane(preview, Modifier.matchParentSize()) } }
         "gen" -> GenStudio(s, preview)
         "list" -> ListStudio(s, preview)
         else -> StoreStudio(preview)
@@ -558,7 +562,7 @@ object BuildMore {
     fun consume() { action = null }
 }
 
-@Composable fun BuildChrome(preview: Boolean, code: Boolean) {
+@Composable fun BuildChrome(preview: Boolean, code: Boolean, switch: @Composable () -> Unit = {}) {
     var showPublish by remember { mutableStateOf(preview && PreviewFlags.sub in listOf("publish", "secrets", "settings")) }
     var slug by remember { mutableStateOf(if (preview) "naje" else "app") }
     var menu by remember { mutableStateOf(false) }
@@ -567,9 +571,8 @@ object BuildMore {
     LaunchedEffect(Unit) { if (!preview) limits = runCatching { JSONObject(Backend.get("/v1/build/limits")) }.getOrNull()?.takeIf { it.has("apps") } }
     // Quiet strip (SPEC): label + plan chip + Publish + ⋯.
     Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+        switch()
         Column(Modifier.weight(1f)) {
-            Text(if (code) (if (Lang.en) "Code sandbox" else "ساندبوكس الكود") else (if (Lang.en) "Build apps & sites" else "بناء التطبيقات والمواقع"),
-                color = W.zinc700, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
             limits?.let { l -> val apps = l.optInt("apps"); val used = l.optInt("apps_used")
                 Text(if (apps <= 0) bL("البناء مش ضمن باقتك", "Build isn't in your plan") else bL("التطبيقات $used/$apps · ${l.optString("plan")}${if (l.optBoolean("custom_domain")) " · دومين خاص" else ""}", "Apps $used/$apps · ${l.optString("plan")}${if (l.optBoolean("custom_domain")) " · custom domain" else ""}"),
                     color = if (apps in 1..used) W.amber700 else W.icon, fontSize = 11.sp, maxLines = 1) } }

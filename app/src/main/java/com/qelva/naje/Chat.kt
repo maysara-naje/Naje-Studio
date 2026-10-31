@@ -313,6 +313,7 @@ fun ChatScreen(preview: Boolean, draft: String = "", sample: List<Msg> = emptyLi
         if (studio?.id == "cv") CvBar(busy) { send(it) }
         var showPublish by remember { mutableStateOf(preview && PreviewFlags.sub == "publish") }
         var projectSlug by remember { mutableStateOf("naje") }
+        if (studio?.id == "agent" || studio?.id == "dev") LaunchedEffect(msgs.size) { BuildView.url = if (msgs.any { it.kind == "result" }) "https://$projectSlug.qelva.site" else null }
         if (studio?.id == "agent" && msgs.isNotEmpty() && msgs.any { it.kind == "result" || it.media.isNotEmpty() }) {
             BuildProjectCard(projectSlug, preview = preview, onOpen = {
                 val url = "https://$projectSlug.qelva.site"
@@ -353,7 +354,7 @@ fun ChatScreen(preview: Boolean, draft: String = "", sample: List<Msg> = emptyLi
             }
         }
         if (showSkills) SkillsSheet { showSkills = false }
-        if (showFiles) DevFiles(workspaceId, preview) { showFiles = false }
+        if (showFiles) DevFiles(workspaceId, preview) { showFiles = false; if (BuildView.tab == "code") BuildView.tab = "chat" }
         var showLib by remember { mutableStateOf(preview && PreviewFlags.sub == "library") }
         if (studio?.id == "source") Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp)) {
             AssistChip({ showLib = true }, { Text(tr(R.string.sl_title)) }, enabled = workspaceId != null || preview, leadingIcon = { Icon(Icons.Outlined.FolderOpen, null, Modifier.size(18.dp)) }) }

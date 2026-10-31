@@ -26,6 +26,8 @@ object Billing : PurchasesUpdatedListener {
     val PRODUCT_OF = mapOf("lite" to "naje_lite_monthly", "core" to "naje_core_monthly", "pro" to "naje_pro_monthly", "ultra" to "naje_ultra_monthly", "dev" to "naje_dev_monthly", "design" to "naje_design_monthly")
     /** Old one-time products: only to finish purchases made before subscriptions. */
     private val LEGACY_INAPP = setOf("naje_lite", "naje_core", "naje_pro", "naje_ultra", "naje_dev", "naje_design")
+    /** One-time top-ups (INAPP consumables) → credited by /api/play/verify as a 3-month lot, then consumed. */
+    val TOPUP_OF = mapOf("topup5" to "naje_topup_5", "topup10" to "naje_topup_10", "topup15" to "naje_topup_15", "topup20" to "naje_topup_20")
     const val BASE_PLAN = "monthly"
     private val RANK = mapOf("lite" to 1, "core" to 2, "pro" to 3, "ultra" to 4)
     /** Server wallet (/api/play/sync, /api/points/wallet): balance, next expiry, subscriptions with renewal dates. */
@@ -103,6 +105,10 @@ object Billing : PurchasesUpdatedListener {
             else if (res.unfetchedProductList.isNotEmpty()) lastDebug = res.unfetchedProductList.joinToString { "${it.productId}:${it.statusCode}" }
             k.resume(Triple(r.responseCode, res.productDetailsList, res.unfetchedProductList.map { it.productId })) } }
         lastQueryCode = code
+        runCatching { val tp = QueryProductDetailsParams.newBuilder().setProductList(TOPUP_OF.values.map {
+            QueryProductDetailsParams.Product.newBuilder().setProductId(it).setProductType(BillingClient.ProductType.INAPP).build() }).build()
+            val tl = suspendCancellableCoroutine { k -> c.queryProductDetailsAsync(tp) { _, res -> k.resume(res.productDetailsList) } }
+            tl.forEach { d -> details[d.productId] = d; TOPUP_OF.entries.firstOrNull { it.value == d.productId }?.let { prices[it.key] = d.oneTimePurchaseOfferDetails?.formattedPrice ?: "" } } }
         if (code == BillingClient.BillingResponseCode.OK) { missing.clear(); missing.addAll(unfetched)
             if (list.isEmpty() && country.value in NO_PLAY_BILLING) regionBlocked.value = true else if (list.isNotEmpty()) regionBlocked.value = false }
         android.util.Log.i("NajeBilling", "query code=$code got=${list.map { it.productId }} unfetched=$unfetched")
@@ -145,7 +151,7 @@ object Billing : PurchasesUpdatedListener {
 
     fun buy(activity: Activity, pkgId: String) {
         val uid = Backend.uid ?: run { status.value = tr(R.string.bill_login); return }
-        val pid = PRODUCT_OF[pkgId] ?: return
+        val pid = PRODUCT_OF[pkgId] ?: TOPUP_OF[pkgId] ?: return
         busy.value = pkgId; status.value = null
         scope.launch {
             val code = connect()
@@ -154,6 +160,11 @@ object Billing : PurchasesUpdatedListener {
             if (details[pid] == null) loadProducts()
             val d = details[pid] ?: run {
                 fail(reason(if (lastQueryCode != BillingClient.BillingResponseCode.OK) lastQueryCode else BillingClient.BillingResponseCode.ITEM_UNAVAILABLE, pid)); return@launch }
+            if (pid in TOPUP_OF.values) {
+                val r = client!!.launchBillingFlow(activity, BillingFlowParams.newBuilder()
+                    .setProductDetailsParamsList(listOf(BillingFlowParams.ProductDetailsParams.newBuilder().setProductDetails(d).build()))
+                    .setObfuscatedAccountId(accountHash(uid)).build())
+                if (r.responseCode != BillingClient.BillingResponseCode.OK) fail(reason(r.responseCode, pid)); return@launch }
             val tok = offerToken[pid] ?: run { fail(reason(BillingClient.BillingResponseCode.ITEM_UNAVAILABLE, pid)); return@launch }
             val flow = BillingFlowParams.newBuilder()
                 .setProductDetailsParamsList(listOf(BillingFlowParams.ProductDetailsParams.newBuilder().setProductDetails(d).setOfferToken(tok).build()))
@@ -188,7 +199,7 @@ object Billing : PurchasesUpdatedListener {
         recovering = true
         try {
             val owned = suspendCancellableCoroutine { k -> c.queryPurchasesAsync(QueryPurchasesParams.newBuilder().setProductType(BillingClient.ProductType.INAPP).build()) { _, l -> k.resume(l) } }
-            owned.filter { it.products.any { p -> p in LEGACY_INAPP } }.forEach { handle(it) }
+            owned.filter { it.products.any { p -> p in LEGACY_INAPP || p in TOPUP_OF.values } }.forEach { handle(it) }
             val subs = suspendCancellableCoroutine { k -> c.queryPurchasesAsync(QueryPurchasesParams.newBuilder().setProductType(BillingClient.ProductType.SUBS).build()) { _, l -> k.resume(l) } }
             ownedSubs.clear(); subs.forEach { p -> p.products.firstOrNull()?.let { ownedSubs[it] = p.purchaseToken } }
             subs.filter { !it.isAcknowledged }.forEach { handle(it) }
@@ -207,7 +218,7 @@ object Billing : PurchasesUpdatedListener {
     private suspend fun handle(p: Purchase) {
         if (p.purchaseState == Purchase.PurchaseState.PENDING) { busy.value = null; status.value = tr(R.string.bill_pending); return }
         if (p.purchaseState != Purchase.PurchaseState.PURCHASED) return
-        if (p.products.none { it in LEGACY_INAPP }) { handleSub(p); return }
+        if (p.products.none { it in LEGACY_INAPP || it in TOPUP_OF.values }) { handleSub(p); return }
         val res = runCatching { withContext(Dispatchers.IO) { Backend.call("/api/play/verify", JSONObject().put("productId", p.products.firstOrNull()).put("purchaseToken", p.purchaseToken).put("orderId", p.orderId)) } }
         busy.value = null
         res.onSuccess { j ->

@@ -165,6 +165,7 @@ fun NajeRoot(preview: Boolean, args: StartArgs) {
 @Composable
 fun App(preview: Boolean, a: StartArgs, theme: String, setTheme: (String) -> Unit) {
     PreviewFlags.screen = a.screen; PreviewFlags.sub = a.draft; PreviewFlags.preview = preview; if (preview) PreviewFlags.hour = 23
+    if (preview && (a.screen == "plans" || a.screen == "billing-unavailable")) LaunchedEffect(Unit) { PayGate.show = true }
     var signedIn by remember { mutableStateOf(preview || Backend.auth?.currentUser != null) }
     if (!signedIn || a.screen == "login" || a.screen == "login-email") { LoginScreen(still = preview, startEmail = a.screen == "login-email", stillT = a.draft.toFloatOrNull() ?: 3.4f) { signedIn = true }; return }
     val link by DeepLink.pending
@@ -578,9 +579,7 @@ fun fmtTime(ms: Long): String = keepLatn(SimpleDateFormat(tr(R.string.s_ac20e283
                 val whenStr = java.text.DateFormat.getDateInstance(java.text.DateFormat.MEDIUM).format(java.util.Date(at))
                 Text(if (Lang.en) "Last purchase · $pts pts · $whenStr" else "آخر شراء · $pts نقطة · $whenStr", color = W.muted, fontSize = 12.sp, modifier = Modifier.padding(top = 8.dp)) }
         }
-        SetLabel(tr(R.string.s_c8f02387))
-        SetCard { PACKAGES.forEachIndexed { i, p -> if (i > 0) SetDivider(); PackageCard(p) } }
-        SpecialistSection()
+        Spacer(Modifier.height(10.dp)); PlansSettingsRow()
         SetLabel(if (Lang.en) "Spending" else "الصرف")
         SetCard(Modifier.padding(16.dp)) { SpendSettings(preview) }
         SetLabel(if (Lang.en) "Gift code" else "كود هدية")

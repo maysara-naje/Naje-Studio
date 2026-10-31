@@ -419,8 +419,7 @@ fun StoreStudio(preview: Boolean) {
     val ctx = LocalContext.current
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(20.dp)) {
         Text(tr(R.string.s_9a25dbbd), color = Muted, style = MaterialTheme.typography.bodyMedium)
-        PACKAGES.forEach { PackageCard(it) }
-        SpecialistSection()
+        Spacer(Modifier.height(12.dp)); PlansSettingsRow()
         Spacer(Modifier.height(28.dp)); RedeemBox(preview)
     }
 }

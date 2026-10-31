@@ -679,36 +679,8 @@ fun WebComposer(input: String, onInput: (String) -> Unit, busy: Boolean, onStop:
 }
 
 
-@OptIn(ExperimentalMaterial3Api::class)
-@Composable fun PaywallSheet(dismiss: () -> Unit) {
-    val window = (LocalContext.current as? android.app.Activity)?.window
-    val view = androidx.compose.ui.platform.LocalView.current
-    DisposableEffect(Unit) {
-        window?.addFlags(android.view.WindowManager.LayoutParams.FLAG_SECURE)
-        Billing.hapticView = view
-        onDispose {
-            window?.clearFlags(android.view.WindowManager.LayoutParams.FLAG_SECURE)
-            if (Billing.hapticView === view) Billing.hapticView = null
-        }
-    }
-    ModalBottomSheet(dismiss, containerColor = Bar, dragHandle = { NajeGrabber() }) {
-    val ctx = LocalContext.current
-    Column(Modifier.padding(horizontal = 24.dp).padding(bottom = 32.dp).verticalScroll(rememberScrollState())) {
-        LaunchedEffect(Unit) { Billing.refreshWallet() }
-        PayGate.reason?.let { InsufficientNote(it) }
-        Text(tr(R.string.s_04a769d7), style = MaterialTheme.typography.titleLarge, color = Ink)
-        Text(tr(R.string.s_f6f47757), color = Muted, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.padding(top = 8.dp))
-        WalletSummary()
-        if (Billing.regionBlocked.value || PreviewFlags.screen == "billing-unavailable") RegionUnavailableCard()
-        else {
-        Column(Modifier.fillMaxWidth().padding(top = 8.dp).tile(18.dp)) {
-            PACKAGES.forEachIndexed { i, p -> if (i > 0) NajeDivider(startInset = 16.dp); PackageCard(p) }
-        }
-        SpecialistSection() }
-        TextButton(dismiss, Modifier.fillMaxWidth().padding(top = 8.dp).heightIn(min = 48.dp)) { Text(tr(R.string.s_b4ebd2b7)) }
-    }
-}
-}
+/** All purchase entry points open the dedicated plans screen (t437u). */
+@Composable fun PaywallSheet(dismiss: () -> Unit) = PlansScreen(dismiss)
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable

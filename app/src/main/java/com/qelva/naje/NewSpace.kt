@@ -33,6 +33,7 @@ private val SPACE_TYPES get() = listOf(
     SpaceType("voice", L("استوديو الصوتيات", "Voice studio"), L("تسجيلات صوتية احترافية بصوت واحد أو حوار", "Pro voice-overs, one voice or a dialogue"), Icons.Outlined.GraphicEq, Color(0xFF9333EA), Color(0xFFFAF5FF), Color(0xFF1F142A)),
     SpaceType("build", L("ناجي بيلد", "Naje Build"), L("ابني موقع أو تطبيق وانشره بضغطة", "Build a site or app and publish it in one tap"), Icons.Outlined.RocketLaunch, Color(0xFF111111), Color(0xFFF4F4F5), Color(0xFF222222), mark = true),
     SpaceType("dev", L("ناجي المطوّر", "Naje Developer"), L("افحص وعدّل كود موقعك أو تطبيقك، واكتب كود جديد", "Inspect and edit your site or app code"), Icons.Outlined.Code, Color(0xFF059669), Color(0xFFECFDF5), Color(0xFF10241C)),
+    SpaceType("skills", L("صانع المهارات", "Skill creator"), L("علّم ناجي طريقة شغلك، وجرّبها قبل ما تعتمدها", "Teach Naje how you work, and test it first"), Icons.Outlined.AutoAwesome, Color(0xFF4F46E5), Color(0xFFEEF2FF), Color(0xFF17182A)),
     SpaceType("document", L("تحليل المستندات", "Documents"), L("ارفع ملف واسأل عنه، أو لخّصه", "Upload a file, ask about it or summarise it"), Icons.Outlined.Description, Color(0xFF52525B), Color(0xFFF4F4F5), Color(0xFF222222)),
 )
 

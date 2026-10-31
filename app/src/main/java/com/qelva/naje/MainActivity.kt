@@ -303,7 +303,9 @@ fun App(preview: Boolean, a: StartArgs, theme: String, setTheme: (String) -> Uni
     } }
     if (showModels) ModelSheet(chatType, st) { showModels = false }
     if (notif) NotificationsSheet(preview) { notif = false }
+    SkillCreatorHost(preview && a.screen == "skills")
     if (NewSpace.open) NewSpaceSheet(onPick = { id -> NewSpace.open = false; scope.launch { if (drawer.isOpen) drawer.close() }
+        if (id == "skills") { SkillCreator.show(); return@NewSpaceSheet }
         if (id == "dev" || id == "build") { BuildView.reset++; BuildView.tab = "chat"; if (id == "build") Prefs.setBuildMode(ctxApp, "agent"); OpenStudio.id = if (id == "dev") "dev" else "agent" } else { studio = null; newChat(id) } }) { NewSpace.open = false }
     if (chatsSheet) ChatsSheet(preview, chatType, { NewSpace.open = true }, { id, t -> openChat = id to t; chatType = t; go(Tab.Chat) }, { go(Tab.Account) }) { chatsSheet = false }
     LaunchedEffect(Unit) { if (preview) { Caps.live = a.screen in listOf("live", "live-door", "chat", "msgmenu", "msgcost", "convsheet", "chatreply", "thinking"); LiveCall.open = a.screen == "live" } else Caps.load() }

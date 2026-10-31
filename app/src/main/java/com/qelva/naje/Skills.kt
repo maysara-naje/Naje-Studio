@@ -22,16 +22,22 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import org.json.JSONArray
 import org.json.JSONObject
+import androidx.compose.material.icons.outlined.AutoAwesome
 
 /** Web developer/NajeSkillsStudio: discover, inspect and validate skill manifests — all logic from the web's skillsPlatform.ts (CV.SKILLS). */
 @OptIn(ExperimentalMaterial3Api::class)
-@Composable fun SkillsSheet(onDismiss: () -> Unit) {
+@Composable fun SkillsSheet(history: JSONArray? = null, onDismiss: () -> Unit) {
     val ctx = LocalContext.current; var q by remember { mutableStateOf("") }; var inspect by remember { mutableStateOf<JSONObject?>(null) }
     var tab by remember { mutableIntStateOf(if (PreviewFlags.sub == "skills-validate") 1 else 0) }
     val results = remember(q) { runCatching { CvJs.arr(ctx, "SKILLS.discoverSkills", q, JSONObject().put("limit", 20)) }.getOrDefault(JSONArray()).let { a -> (0 until a.length()).map { a.getJSONObject(it) } } }
     ModalBottomSheet(onDismiss, containerColor = Tile) {
         Column(Modifier.padding(horizontal = 20.dp).fillMaxHeight(.9f)) {
             Text(tr(R.string.sk_title), style = MaterialTheme.typography.titleLarge, color = Ink)
+            // t415u: the user's own skills live in صانع المهارات (create from this conversation, test, attach).
+            Row(Modifier.fillMaxWidth().padding(top = 10.dp).clip(RoundedCornerShape(14.dp)).background(W.zinc50).clickable { onDismiss(); SkillCreator.show(history) }.padding(12.dp), verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
+                Icon(androidx.compose.material.icons.Icons.Outlined.AutoAwesome, null, Modifier.size(18.dp), tint = W.ink); Spacer(Modifier.width(10.dp))
+                Column(Modifier.weight(1f)) { Text(if (Lang.en) "My skills · Skill creator" else "مهاراتي · صانع المهارات", color = W.ink, fontWeight = FontWeight.SemiBold, fontSize = 14.sp)
+                    Text(if (Lang.en) "Make one from this conversation, test it, use it here" else "اعمل مهارة من هالمحادثة، جرّبها، واستعملها هون", color = W.muted, fontSize = 12.sp) } }
             TabRow(tab, containerColor = androidx.compose.ui.graphics.Color.Transparent, modifier = Modifier.padding(vertical = 8.dp)) {
                 Tab(tab == 0, { tab = 0 }, text = { Text(tr(R.string.sk_discover)) }); Tab(tab == 1, { tab = 1 }, text = { Text(tr(R.string.sk_validate)) }) }
             if (tab == 0) {

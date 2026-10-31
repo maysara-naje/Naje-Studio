@@ -358,6 +358,7 @@ fun ChatScreen(preview: Boolean, draft: String = "", sample: List<Msg> = emptyLi
         LaunchedEffect(BuildMore.tick) {
             when (BuildMore.action) {
                 "skills" -> { showSkills = true; BuildMore.consume() }
+                "skill-creator" -> { BuildMore.consume(); SkillCreator.show(SkillCreator.historyOf(msgs)) }
                 "files" -> { showFiles = true; BuildMore.consume() }
                 "export" -> {
                     BuildMore.consume()
@@ -381,7 +382,7 @@ fun ChatScreen(preview: Boolean, draft: String = "", sample: List<Msg> = emptyLi
                 else -> {}
             }
         }
-        if (showSkills) SkillsSheet { showSkills = false }
+        if (showSkills) SkillsSheet(SkillCreator.historyOf(msgs)) { showSkills = false }
         if (showFiles) DevFiles(workspaceId, preview) { showFiles = false; if (BuildView.tab == "code") BuildView.tab = "chat" }
         var showLib by remember { mutableStateOf(preview && PreviewFlags.sub == "library") }
         if (studio?.id == "source") Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp)) {

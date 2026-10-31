@@ -69,8 +69,8 @@ private fun col(h: String) = botColor(h)
 @Composable fun BotMark(kind: Int, color: String, size: androidx.compose.ui.unit.Dp, modifier: Modifier = Modifier, busy: Boolean = false, state: String = if (busy) "thinking" else "idle") =
     BotAvatar(kind, col(color), size, modifier, state = if (state == "speaking") "talking" else state)
 
-data class Bot(val id: String, val name: String, val avatar: Int, val color: String, val role: String, val machine: String = "idle")
-private fun JSONObject.toBot() = Bot(optString("id"), optString("name"), optString("avatar", "0").filter { it.isDigit() }.toIntOrNull()?.coerceIn(0, BotAvatars.SHAPES - 1) ?: 0, optString("color", "#777777"), optString("role"), optJSONObject("machine")?.optString("state") ?: "idle")
+data class Bot(val id: String, val name: String, val avatar: Int, val color: String, val role: String, val machine: String = "idle", val skills: List<String> = emptyList())
+private fun JSONObject.toBot() = Bot(optString("id"), optString("name"), optString("avatar", "0").filter { it.isDigit() }.toIntOrNull()?.coerceIn(0, BotAvatars.SHAPES - 1) ?: 0, optString("color", "#777777"), optString("role"), optJSONObject("machine")?.optString("state") ?: "idle", optJSONArray("skills")?.let { a -> (0 until a.length()).map { a.optString(it) } } ?: emptyList())
 
 object Bots {
     suspend fun list(): List<Bot> = try {
@@ -230,6 +230,11 @@ private fun previewTasks(): List<JSONObject> { val now = System.currentTimeMilli
                     Text(b("الشكل", "Look"), color = Muted, fontSize = 12.sp, modifier = Modifier.padding(top = 18.dp, bottom = 8.dp))
                     BotAvatarPicker(av, color, { av = it }, { color = it })
                     TextButton({ av = 3; color = BOT_COLORS[0] }, Modifier.padding(top = 6.dp)) { Text(b("رجوع للشكل الافتراضي", "Reset look")) }
+                    if (!isNew) Row(Modifier.fillMaxWidth().padding(top = 14.dp).clip(RoundedCornerShape(14.dp)).border(1.dp, W.line, RoundedCornerShape(14.dp))
+                        .clickable { SkillCreator.show(botId = start.id, botSkills = start.skills) }.padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Icon(Icons.Outlined.AutoAwesome, null, Modifier.size(20.dp), tint = W.ink); Spacer(Modifier.width(10.dp))
+                        Column(Modifier.weight(1f)) { Text(b("المهارات", "Skills"), color = W.ink, fontWeight = FontWeight.SemiBold, fontSize = 14.sp)
+                            Text(if (start.skills.isEmpty()) b("اربط مهارات من مهاراتك، أو اعمل وحدة جديدة", "Attach your skills, or make a new one") else b("${start.skills.size} مربوطة · البوت بيقرأها لما الشغل يناسبها", "${start.skills.size} attached · read when the task fits"), color = W.muted, fontSize = 12.sp) } }
                     if (!isNew) TextButton({ ask = true }, Modifier.padding(top = 18.dp)) { Icon(Icons.Outlined.DeleteOutline, null, tint = MaterialTheme.colorScheme.error); Spacer(Modifier.width(6.dp)); Text(b("حذف البوت", "Delete bot"), color = MaterialTheme.colorScheme.error) }
                 }
                 1 -> ComputerTab(preview, cur, onLive)

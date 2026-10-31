@@ -580,10 +580,12 @@ object BuildMore {
                 MenuRow(Icons.Outlined.FolderOpen, if (Lang.en) "Project files" else "ملفات المشروع", if (Lang.en) "Browse and open files" else "تصفّح الملفات وافتحها") { menu = false; BuildMore.fire("files") },
                 MenuRow(Icons.Outlined.History, if (Lang.en) "Snapshots" else "اللقطات", if (Lang.en) "Roll back to an earlier state" else "ارجع لحالة قبل") { menu = false; BuildMore.fire("snaps") },
                 MenuRow(Icons.Outlined.Archive, if (Lang.en) "Export ZIP" else "تصدير ZIP", if (Lang.en) "Download the whole workspace" else "نزّل المشروع كامل") { menu = false; BuildMore.fire("export") },
-                MenuRow(Icons.Outlined.Extension, if (Lang.en) "Skills" else "المهارات", if (Lang.en) "What Naje can use here" else "شو بيقدر ناجي يستخدم هون") { menu = false; BuildMore.fire("skills") })
+                MenuRow(Icons.Outlined.Extension, if (Lang.en) "Skills" else "المهارات", if (Lang.en) "What Naje can use here" else "شو بيقدر ناجي يستخدم هون") { menu = false; BuildMore.fire("skills") },
+                MenuRow(Icons.Outlined.AutoAwesome, if (Lang.en) "Skill creator" else "صانع المهارات", if (Lang.en) "Turn this chat into a reusable skill" else "حوّل هالشغل لمهارة بتتكرر") { menu = false; BuildMore.fire("skill-creator") })
             else listOf(
                 MenuRow(Icons.Outlined.FolderOpen, if (Lang.en) "Sources" else "المصادر", if (Lang.en) "Files and links Naje works from" else "الملفات والروابط اللي بيشتغل منها ناجي") { menu = false; BuildMore.fire("sources") },
-                MenuRow(Icons.Outlined.Psychology, if (Lang.en) "Memory" else "الذاكرة", if (Lang.en) "What Naje remembers about your projects" else "شو بيتذكّر ناجي عن مشاريعك") { menu = false; BuildMore.fire("memory") })))
+                MenuRow(Icons.Outlined.Psychology, if (Lang.en) "Memory" else "الذاكرة", if (Lang.en) "What Naje remembers about your projects" else "شو بيتذكّر ناجي عن مشاريعك") { menu = false; BuildMore.fire("memory") },
+                MenuRow(Icons.Outlined.AutoAwesome, if (Lang.en) "Skill creator" else "صانع المهارات", if (Lang.en) "Turn this chat into a reusable skill" else "حوّل هالشغل لمهارة بتتكرر") { menu = false; BuildMore.fire("skill-creator") })))
         }
         ComposerSheet(g, null) { menu = false }
     }

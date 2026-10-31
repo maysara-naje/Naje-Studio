@@ -104,6 +104,8 @@ class LiveSession(private val ctx: Context, private val scope: CoroutineScope) {
     var status by mutableStateOf("connecting"); var muted by mutableStateOf(false)
     var inLevel by mutableFloatStateOf(0f); var outLevel by mutableFloatStateOf(0f)
     var seconds by mutableIntStateOf(0); var points by mutableDoubleStateOf(0.0); var low by mutableStateOf(false)
+    /** Server estimate (t424u): approximate points per minute from the live meter, and the stop payload. */
+    var perMinute by mutableDoubleStateOf(0.0); var insufficient by mutableStateOf<Insufficient?>(null)
     var error by mutableStateOf<String?>(null); private var metered = false
     val captions = mutableStateListOf<Caption>()
     private var ws: WebSocket? = null; private var rec: AudioRecord? = null; private var track: AudioTrack? = null
@@ -133,13 +135,13 @@ class LiveSession(private val ctx: Context, private val scope: CoroutineScope) {
     }
 
     private fun onEvent(j: JSONObject) { when (j.optString("type")) {
-        "ready" -> { status = "listening"; startAudio() }
+        "ready" -> { perMinute = j.optDouble("points_per_minute", 0.0).takeIf { !it.isNaN() } ?: 0.0; status = "listening"; startAudio() }
         "caption" -> { val role = j.optString("role"); val text = j.optString("text"); val last = captions.lastOrNull()
             if (last != null && last.role == role && !j.optBoolean("new")) captions[captions.lastIndex] = Caption(role, if (j.optBoolean("delta")) last.text + text else text) else captions.add(Caption(role, text)) }
         "interrupted" -> { while (play.tryReceive().isSuccess) {}; track?.run { pause(); flush(); play() }; status = "listening"; outLevel = 0f }
         "turn_complete" -> { status = "listening"; outLevel = 0f }
         "meter" -> { seconds = j.optInt("seconds", seconds); points = j.optDouble("points", points); metered = true }
-        "low_balance" -> low = true
+        "low_balance" -> { low = true; Insufficient.parse(j)?.let { insufficient = it; PayGate.reason = it } }
         "ending", "error" -> { if (j.optString("type") == "error") error = brand(j.optString("message", L("صار خطأ.", "Something went wrong."))); stop() }
     } }
 
@@ -162,7 +164,7 @@ class LiveSession(private val ctx: Context, private val scope: CoroutineScope) {
             while (isActive && status != "ended") { val n = r.read(buf, 0, buf.size); if (n <= 0) continue
                 inLevel = if (muted) 0f else rms(buf); if (!muted) ws?.send(buf.copyOf(n).toByteString()) } }
         jobs += scope.launch(Dispatchers.IO) { for (a in play) { if (status == "ended") break; t.write(a, 0, a.size) } }
-        jobs += scope.launch { while (isActive && status != "ended") { delay(1000); seconds++; if (!metered) points = seconds / 60.0 * 3.0 /* ≈3 pts/min (PRICING.md); server meter wins */ } }
+        jobs += scope.launch { while (isActive && status != "ended") { delay(1000); seconds++; if (!metered && perMinute > 0) points = seconds / 60.0 * perMinute /* server rate until the first real meter */ } }
     }
 
     /** Type instead of talking (web parity): the server forwards it as a user turn. */
@@ -244,11 +246,12 @@ class LiveSession(private val ctx: Context, private val scope: CoroutineScope) {
                 WIconBtn(Icons.Outlined.KeyboardArrowDown, L("تصغير وإنهاء", "Close"), size = 36.dp, glyph = 22.dp, tint = Ink) { finish() }
                 Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
                     Text(L("ناجي", "NAJE"), color = Ink, fontWeight = FontWeight.Bold, fontSize = 15.sp, letterSpacing = (-0.2).sp)
-                    Text(if (!started) L("حوالي ٣ نقاط بالدقيقة · بتنحسب بالثانية", "About 3 pts/min · billed per second")
+                    Text(if (!started) L("بتنحسب حسب الاستهلاك الفعلي بالثانية", "Billed by actual use, per second")
                         else "%d:%02d  ·  %.1f %s".format(s.seconds / 60, s.seconds % 60, s.points, L("نقطة", "pt")), color = Muted, fontSize = 11.sp, fontWeight = FontWeight.Medium) }
-                Box(Modifier.width(36.dp)) { if (s.low) Box(Modifier.size(8.dp).clip(CircleShape).background(EndRed).semantics { contentDescription = L("باقي دقيقة", "1 min left") }) }
+                Box(Modifier.width(36.dp)) { if (s.low) Box(Modifier.size(8.dp).clip(CircleShape).background(EndRed).semantics { contentDescription = L("الرصيد قرب يخلص", "Balance almost out") }) }
             }
-            if (s.low) Text(L("باقي دقيقة بالرصيد", "1 minute of balance left"), color = EndRed, fontSize = 12.sp, fontWeight = FontWeight.SemiBold,
+            s.insufficient?.let { ins -> InsufficientCard(ins, Modifier.padding(vertical = 6.dp)) }
+            if (s.low && s.insufficient == null) Text(L("الرصيد قرب يخلص", "Balance is almost out"), color = EndRed, fontSize = 12.sp, fontWeight = FontWeight.SemiBold,
                 modifier = Modifier.clip(CircleShape).background(EndRed.copy(alpha = .08f)).padding(12.dp, 5.dp))
             Spacer(Modifier.weight(.5f))
             val small = androidx.compose.ui.platform.LocalConfiguration.current.screenHeightDp < 720

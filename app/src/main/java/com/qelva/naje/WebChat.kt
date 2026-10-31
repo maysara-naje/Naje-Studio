@@ -213,7 +213,7 @@ fun WebChatScreen(preview: Boolean, type: String, draft: String = "", sample: Li
             val d: Decision = if (type == "text") {
                 activity = if (Lang.en) "Thinking" else "جارٍ التفكير"
                 val still = async { kotlinx.coroutines.delay(3500); if (activity == (if (Lang.en) "Thinking" else "جارٍ التفكير")) activity = if (Lang.en) "Still thinking" else "ما زلت أفكر" }
-                try { Backend.decide(t, fileNames.isNotEmpty()) ?: heuristicDecision(t) } finally { still.cancel() }
+                try { Backend.decide(t, fileNames.isNotEmpty()) ?: serverRoute(t) } finally { still.cancel() }
             } else Decision(if (type == "document") "document" else type, prompt = t)
             // Smart reaction: the router model judged this message needs no reply ("تمام", "ok", thanks) → react on it instead of answering.
             if (type == "text" && !resend && d.react != null && fileNames.isEmpty()) { msgs.lastOrNull { it.role == "user" }?.let { um -> Reactions.set(ctx, um, d.react)
@@ -796,7 +796,12 @@ fun isCut(t: String, finish: String, tool: String): Boolean {
 fun newFsId(): String { val a = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789"; val r = java.security.SecureRandom(); return (1..20).map { a[r.nextInt(a.length)] }.joinToString("") }
 data class Decision(val tool: String, val model: String? = null, val quality: String? = null, val size: String? = null, val docFormat: String? = null,
                     val slides: Int? = null, val pages: Int? = null, val voice: String? = null, val search: Boolean = false, val prompt: String = "", val byModel: Boolean = false, val react: String? = null)
-fun heuristicDecision(t: String): Decision { val (tool, doc) = routeIntent(t); return Decision(tool, "spectra", "hd", autoAspect(t), doc, search = wantsLive(t), prompt = t) }
+/** Fallback when the in-app Lite router fails: the server's Lite route (/v1/decide chat_route); if that fails too, a plain text answer
+ *  (the text model can still offer to make an image/doc) — never a keyword guess. */
+suspend fun serverRoute(t: String): Decision = runCatching {
+    val j = Backend.v1("/decide", org.json.JSONObject().put("task", "chat_route").put("text", t.take(2000)))
+    Decision(j.optString("tool").ifBlank { "text" }, "spectra", "hd", j.optString("aspect").takeIf { it.isNotBlank() && it != "null" }, j.optString("doc_format").takeIf { it.isNotBlank() && it != "null" }, search = j.optBoolean("search"), prompt = t, byModel = true)
+}.getOrElse { Decision("text", "spectra", "hd", null, null, search = false, prompt = t) }
 
 /** web NajeVersionHistoryDrawer (edit_history by docId=chatId) for UI chats; for image chats every generated image is a version. */
 @OptIn(ExperimentalMaterial3Api::class)

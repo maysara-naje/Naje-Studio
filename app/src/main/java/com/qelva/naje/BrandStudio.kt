@@ -160,16 +160,22 @@ private object BrandSamples {
     val textModel = if (tier.second == "max") "naje-pro" else "naje-core"
     // Live quote: kind/models + every upload's type and size + (when editing) the saved project and the instruction.
     val editId = if (editing) job?.optString("id") else null
-    val effKind = if (autoKind && editId == null) inferBrandKind(input) else kind
-    val needsImageHint = editId != null && Regex("(?i)(ولّد|ولد|توليد|ارسم|صورة جديدة|خلفية جديدة|generate|new (photo|image|picture|background)|replace (the )?(photo|image))").containsMatchIn(input)
-    LaunchedEffect(effKind, tier, imageModel, attachments.map { it.name to it.bytes.size }, editId, needsImageHint) {
+    // Smart routing: in تلقائي (and for every edit) the server's Naje Lite step reads the brief + upload thumbnails and decides
+    // the job type, image strategy and upload roles (and for edits whether a new picture is needed). No keyword rules here.
+    val kindParam = if (autoKind || editId != null) "auto" else kind.second
+    val thumbs = remember(attachments) { JSONArray(attachments.filter { it.isImage }.mapNotNull { brandThumb(it) }) }
+    val briefKey = if (kindParam == "auto") input.trim() else ""
+    LaunchedEffect(kindParam, tier, imageModel, attachments.map { it.name to it.bytes.size }, editId, briefKey) {
         if (preview) return@LaunchedEffect
-        delay(250)
-        val body = JSONObject().put("kind", effKind.second).put("model", textModel).put("image_model", imageModel.second)
+        if (kindParam == "auto" && briefKey.length < 3) { quote = null; return@LaunchedEffect }
+        delay(if (kindParam == "auto") 1100 else 250)   // debounce: one cheap decision per pause, cached server-side per brief
+        val body = JSONObject().put("kind", kindParam).put("model", textModel).put("image_model", imageModel.second).put("thumbs", thumbs)
             .put("files", JSONArray(attachments.map { JSONObject().put("name", it.name).put("mime_type", it.mime).put("bytes", it.bytes.size) }))
-        editId?.let { body.put("parent_id", it).put("instruction", input.take(600)) }
+        if (editId != null) body.put("parent_id", editId).put("instruction", input.take(600)) else body.put("brief", input.take(1500))
         runCatching { Backend.v1("/brand/quote", body) }.onSuccess { quote = it; err = null }.onFailure { err = humanError(it) }
     }
+    val decided = quote?.optJSONObject("decision")
+    val shownKind = BRAND_KINDS.firstOrNull { it.second == (quote?.optString("kind")?.takeIf { k -> k.isNotBlank() && k != "null" } ?: if (autoKind) "" else kind.second) }
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris ->
         var skipped = 0
         val add = uris.take(6 - attachments.size).mapNotNull { u ->
@@ -223,11 +229,10 @@ private object BrandSamples {
         if (busy && job?.optString("status") == "running" && text.isNotEmpty()) { input = ""; talkTurn(text, true, job?.optString("id")); return }
         if (text.length < 3 || busy) return
         busy = true; err = null
-        val body = JSONObject().put("brief", text).put("kind", effKind.second).put("model", textModel).put("image_model", imageModel.second)
+        val body = JSONObject().put("brief", text).put("kind", kindParam).put("model", textModel).put("image_model", imageModel.second).put("thumbs", thumbs)
             .put("files", JSONArray(attachments.map { JSONObject().put("name", it.name).put("mime_type", it.mime).put("data", it.b64()) }))
         quote?.optDouble("max_points")?.takeIf { !it.isNaN() }?.let { body.put("max_points", it) }
         editId?.let { body.put("parent_id", it); region?.let { r -> body.put("region", r.json()) } }
-        if (needsImageHint) body.put("allow_image", true)
         scope.launch {
             runCatching { Backend.v1("/brand/jobs", body) }
                 .onSuccess { j ->
@@ -260,7 +265,7 @@ private object BrandSamples {
             LazyColumn(Modifier.weight(1f).fillMaxWidth(), contentPadding = PaddingValues(horizontal = 14.dp, vertical = 10.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 if (cur == null) {
                     item(key = "hero") { BrandHero() }
-                    if (attachments.isEmpty()) item(key = "chips") { BrandSuggestions(effKind.second) { input = it } }
+                    if (attachments.isEmpty()) item(key = "chips") { BrandSuggestions(shownKind?.second ?: kind.second) { input = it } }
                     if (projects.isNotEmpty()) {
                         item(key = "ph") { WSection(b("مشاريعي", "My projects")) }
                         items(projects, key = { "p" + it.optString("id") }) { p -> BrandProjectRow(p) { open(p.optString("id")) } }
@@ -304,9 +309,10 @@ private object BrandSamples {
             }
             val note = quote?.let { q -> val e = q.optDouble("estimate_points"); val m = q.optDouble("max_points")
                 if (e.isNaN() || m.isNaN()) null else b("≈ ${pts(e)} نقطة قبل البدء · حتى ${pts(m)}", "≈ ${pts(e)} pts before start · up to ${pts(m)}") }
+            val smart = if (autoKind || editing) listOfNotNull(if (!editing) shownKind?.first else null, decided?.optString("image_strategy")?.let { brandStrategyLabel(it) }) else emptyList()
             Composer(input, { input = it }, busy && job?.optString("status") != "running", studio, if (autoKind) autoLabel else kind.first, {},
                 tier, { tier = it }, onAttach = { if (attachments.size < 6) picker.launch(BRAND_FILE_TYPES) }, tiers = BRAND_TEXT_TIERS,
-                menu = menu, note = listOfNotNull(if (!autoKind && !editing) kind.first else null, note).joinToString("  ·  ").ifBlank { null }, modeRows = false) { send() }
+                menu = menu, note = (listOfNotNull(if (!autoKind && !editing) kind.first else null) + smart + listOfNotNull(note)).joinToString("  ·  ").ifBlank { null }, modeRows = false) { send() }
         }
         if (showVersions) VersionsSheet(versions, cur?.optString("id"), onClose = { showVersions = false },
             onOpen = { v -> showVersions = false; open(v.optString("id")) },
@@ -633,14 +639,23 @@ private fun Modifier.drawWithClipLeft(f: () -> Float) = this.then(Modifier.drawW
     clipRect(right = size.width * f()) { this@drawWithContent.drawContent() }
 })
 
-/** t413u: the job type is optional — read it from the brief; logo when unclear. */
-private fun inferBrandKind(t: String): Pair<String, String> {
-    val k = when {
-        Regex("(?i)(هوي[ةه]|identity|brand kit|منيو|كرت|بطاق|كامل)").containsMatchIn(t) -> "kit"
-        Regex("(?i)(إعلان|اعلان|بوستر|ستوري|خصم|عرض|افتتاح|بانر|poster|story|banner|\\bad\\b|promo)").containsMatchIn(t) -> "ad"
-        else -> "logo"
-    }
-    return BRAND_KINDS.first { it.second == k }
+/** Small JPEG thumbnail of an image upload, so the Lite decision can tell a logo from a photo or an existing design. */
+private fun brandThumb(a: Attachment): String? = runCatching {
+    val o = android.graphics.BitmapFactory.Options().apply { inJustDecodeBounds = true }
+    android.graphics.BitmapFactory.decodeByteArray(a.bytes, 0, a.bytes.size, o)
+    var s = 1; while (maxOf(o.outWidth, o.outHeight) / (s * 2) >= 256) s *= 2
+    val bm = android.graphics.BitmapFactory.decodeByteArray(a.bytes, 0, a.bytes.size, android.graphics.BitmapFactory.Options().apply { inSampleSize = s }) ?: return null
+    val k = 256f / maxOf(bm.width, bm.height); val sc = if (k < 1f) android.graphics.Bitmap.createScaledBitmap(bm, (bm.width * k).toInt().coerceAtLeast(1), (bm.height * k).toInt().coerceAtLeast(1), true) else bm
+    val out = java.io.ByteArrayOutputStream(); sc.compress(android.graphics.Bitmap.CompressFormat.JPEG, 70, out)
+    "data:image/jpeg;base64," + android.util.Base64.encodeToString(out.toByteArray(), android.util.Base64.NO_WRAP)
+}.getOrNull()
+private fun brandStrategyLabel(s: String) = when (s) {
+    "generate" -> b("صورة جديدة مولّدة", "New generated image")
+    "stock" -> b("صورة حقيقية من مكتبة", "Real stock photo")
+    "use_uploads" -> b("صورك متل ما هي", "Your uploads as-is")
+    "edit_uploads" -> b("تعديل صورك", "Edit your uploads")
+    "none" -> b("بدون صور", "No images")
+    else -> null
 }
 private fun brandKindSub(k: String) = when (k) {
     "ad" -> b("بوستر، ستوري، أو إعلان منتج", "Poster, story or product ad")

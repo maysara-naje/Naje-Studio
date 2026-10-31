@@ -93,21 +93,3 @@ val CV_PERSONAS get() = listOf(Opt("student", tr(R.string.s_79c983e6), tr(R.stri
 
 val DOC_FORMATS get() = listOf(Opt("deck", tr(R.string.s_1aa3d956)), Opt("pdf_doc", "PDF"), Opt("docx", "Word"), Opt("markdown", "Markdown"), Opt("csv", "CSV"), Opt("json", "JSON"), Opt("html", "HTML"), Opt("txt", tr(R.string.s_ea433dcf)))
 
-/** General chat router: mirrors web creationEngine.resolveOpenFormat + intent cues. Returns (type, docFormat). */
-fun routeIntent(p: String): Pair<String, String?> {
-    val t = p.lowercase()
-    fun has(r: String) = Regex(r, RegexOption.IGNORE_CASE).containsMatchIn(t)
-    return when {
-        has("فيديو|فديو|\\bvideo\\b|مقطع متحرك|ريلز|\\breels?\\b|انيميشن|animation") -> "video" to null
-        has("بوربوينت|powerpoint|\\bpptx\\b|عرض تقديمي|شرائح|سلايد|slides|deck") -> "document" to "deck"
-        has("مارك\\s*داون|markdown|\\.md\\b") -> "document" to "markdown"
-        has("\\bcsv\\b|قيم مفصولة|ملف جدول") -> "document" to "csv"
-        has("\\bjson\\b|جيسون") -> "document" to "json"
-        has("صفحة هبوط|landing page|واجهة|صفحة ويب|موقع ويب|\\bhtml\\b|\\bui\\b") -> "ui" to null
-        has("بصوت|تعليق صوتي|اقرأ.*بصوت|حوّل.*لصوت|voice ?over|\\btts\\b|\\bmp3\\b|بودكاست") -> "voice" to null
-        has("ارسم|رسمة|صورة|صوره|صور |لوقو|شعار|بوستر|ملصق|إنفوجرافيك|انفوجرافيك|\\bimage\\b|\\bpicture\\b|\\blogo\\b|\\bposter\\b") -> "image" to null
-        else -> "text" to null
-    }
-}
-fun autoAspect(p: String) = when { Regex("ستوري|story|ريل|عمودي|portrait|9:16").containsMatchIn(p) -> "9:16"; Regex("بانر|banner|غلاف|cover|يوتيوب|youtube|عريض|16:9").containsMatchIn(p) -> "16:9"; Regex("بوستر|poster|4:5").containsMatchIn(p) -> "4:5"; else -> "1:1" }
-fun wantsLive(p: String) = Regex("اليوم|هلأ|الآن|آخر|أحدث|أخبار|سعر|latest|today|news|current").containsMatchIn(p)

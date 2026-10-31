@@ -13,6 +13,8 @@ import androidx.compose.ui.node.DelegatableNode
 import androidx.compose.ui.node.DrawModifierNode
 import androidx.compose.ui.node.invalidateDraw
 import kotlinx.coroutines.launch
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.graphics.Color
 
 /**
  * App-wide press feedback, taken from the web (`.naje-primary-action:active { transform: scale(0.98) }`, `active:scale-95`).
@@ -50,6 +52,11 @@ private class PressNode(private val source: InteractionSource) : Modifier.Node()
         val small = size.minDimension < 64f * density
         val wide = size.width > 220f * density
         val depth = when { small -> 0.06f; wide -> 0.015f; else -> 0.03f }
-        scale(1f - depth * v) { this@draw.drawContent() }
+        scale(1f - depth * v) {
+            this@draw.drawContent()
+            // soft light veil clipped to a rounded shape (pill for short targets) — never a dark sharp rectangle
+            val r = minOf(size.height / 2f, 16f * density)
+            drawRoundRect(Color(0xFF71717A).copy(alpha = 0.06f * v), cornerRadius = CornerRadius(r, r))
+        }
     }
 }

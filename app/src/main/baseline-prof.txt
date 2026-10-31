@@ -1,0 +1,18 @@
+# Baseline Profile (campaign f7). Hot paths: launch -> new chat -> send -> stream -> drawer.
+# Rules follow the ART profile format; profileinstaller compiles them on install.
+HSPLcom/qelva/naje/MainActivity;->**(**)**
+HSPLcom/qelva/naje/MainActivityKt;->**(**)**
+HSPLcom/qelva/naje/WebChatKt;->**(**)**
+HSPLcom/qelva/naje/ChatKt;->**(**)**
+HSPLcom/qelva/naje/InteractKt;->**(**)**
+HSPLcom/qelva/naje/AiStudioKt;->**(**)**
+HSPLcom/qelva/naje/PolishKt;->**(**)**
+HSPLcom/qelva/naje/StreamBuf;->**(**)**
+HSPLcom/qelva/naje/Backend;->**(**)**
+HSPLcom/qelva/naje/Msg;->**(**)**
+HSPLcom/qelva/naje/CampaignKt;->**(**)**
+HSPLandroidx/compose/runtime/**;->**(**)**
+HSPLandroidx/compose/ui/**;->**(**)**
+HSPLandroidx/compose/foundation/lazy/**;->**(**)**
+HSPLandroidx/compose/foundation/text/**;->**(**)**
+Lcom/qelva/naje/**;

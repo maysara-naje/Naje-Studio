@@ -66,14 +66,17 @@ val Pop @Composable get() = MaterialTheme.colorScheme.surfaceContainer
 /** §A group card tone (F0F0EE / 1F1F22): grouped rows sit on this, no dividers. */
 val Group @Composable get() = MaterialTheme.colorScheme.surfaceContainerLow
 // DESIGN_BRIEF §A: page / raised / group / field / hair, near-black ink, accents stay tiny.
-val LightC = lightColorScheme(primary = Color(0xFF111111), onPrimary = Color.White, primaryContainer = Color(0xFFEAEAE8), onPrimaryContainer = Color(0xFF111111),
-    background = Color(0xFFFFFFFF), onBackground = Color(0xFF111111), surface = Color(0xFFFFFFFF), onSurface = Color(0xFF111111), onSurfaceVariant = Color(0xFF6B6B6B), outlineVariant = Color(0xFFE3E3E0),
-    outline = Color(0xFFA3A3A0), surfaceContainerHigh = Color(0xFFF6F6F5), surfaceContainer = Color(0xFFFFFFFF), surfaceContainerLow = Color(0xFFF0F0EE), surfaceContainerLowest = Color(0xFFFFFFFF), surfaceVariant = Color(0xFFEAEAE8), surfaceDim = Color(0xFFF0F0EE), surfaceBright = Color(0xFFFFFFFF), surfaceContainerHighest = Color(0xFFE3E3E0), surfaceTint = Color.Transparent,
-    secondaryContainer = Color(0xFFEAEAE8), onSecondaryContainer = Color(0xFF111111), error = Color(0xFFB3261E))
-val DarkC = darkColorScheme(primary = Color(0xFFF3F3F1), onPrimary = Color(0xFF0F0F10), primaryContainer = Color(0xFF27272A), onPrimaryContainer = Color(0xFFF3F3F1),
-    background = Color(0xFF0F0F10), onBackground = Color(0xFFF3F3F1), surface = Color(0xFF0F0F10), onSurface = Color(0xFFF3F3F1), onSurfaceVariant = Color(0xFFA1A1A6), outlineVariant = Color(0xFF2E2E32),
-    outline = Color(0xFF5A5A60), surfaceContainerHigh = Color(0xFF18181A), surfaceContainer = Color(0xFF1F1F22), surfaceContainerLow = Color(0xFF1F1F22), surfaceContainerLowest = Color(0xFF0F0F10), surfaceVariant = Color(0xFF27272A), surfaceDim = Color(0xFF0F0F10), surfaceBright = Color(0xFF27272A), surfaceContainerHighest = Color(0xFF2E2E32), surfaceTint = Color.Transparent,
-    secondaryContainer = Color(0xFF27272A), onSecondaryContainer = Color(0xFFE4E4E2), error = Color(0xFFF2B8B5))
+// Web parity (naje-ui-ref/src/src/index.css, theme "noir", the web default): see naje-ui-ref/round2/TOKENS.md.
+// light: canvas #fff · ink #111 · muted zinc-500 #71717a · line zinc-200 #e4e4e7 · fields zinc-100 #f4f4f5 · elevated #f8f8fa
+val LightC = lightColorScheme(primary = Color(0xFF111111), onPrimary = Color.White, primaryContainer = Color(0xFFF4F4F5), onPrimaryContainer = Color(0xFF111111),
+    background = Color(0xFFFFFFFF), onBackground = Color(0xFF111111), surface = Color(0xFFFFFFFF), onSurface = Color(0xFF111111), onSurfaceVariant = Color(0xFF71717A), outlineVariant = Color(0xFFE4E4E7),
+    outline = Color(0xFFA1A1AA), surfaceContainerHigh = Color(0xFFF8F8FA), surfaceContainer = Color(0xFFFFFFFF), surfaceContainerLow = Color(0xFFF4F4F5), surfaceContainerLowest = Color(0xFFFFFFFF), surfaceVariant = Color(0xFFF4F4F5), surfaceDim = Color(0xFFF4F4F5), surfaceBright = Color(0xFFFFFFFF), surfaceContainerHighest = Color(0xFFE4E4E7), surfaceTint = Color.Transparent,
+    secondaryContainer = Color(0xFFF4F4F5), onSecondaryContainer = Color(0xFF111111), error = Color(0xFFB3261E))
+// dark (noir): canvas #0a0a0a · elevated #161616 · card #222 · ink #f5f5f5 · muted #c6c6c6 · line #333
+val DarkC = darkColorScheme(primary = Color(0xFFF5F5F5), onPrimary = Color(0xFF0A0A0A), primaryContainer = Color(0xFF222222), onPrimaryContainer = Color(0xFFF5F5F5),
+    background = Color(0xFF0A0A0A), onBackground = Color(0xFFF5F5F5), surface = Color(0xFF0A0A0A), onSurface = Color(0xFFF5F5F5), onSurfaceVariant = Color(0xFFC6C6C6), outlineVariant = Color(0xFF333333),
+    outline = Color(0xFF5A5A5A), surfaceContainerHigh = Color(0xFF161616), surfaceContainer = Color(0xFF161616), surfaceContainerLow = Color(0xFF161616), surfaceContainerLowest = Color(0xFF0A0A0A), surfaceVariant = Color(0xFF222222), surfaceDim = Color(0xFF0A0A0A), surfaceBright = Color(0xFF222222), surfaceContainerHighest = Color(0xFF333333), surfaceTint = Color.Transparent,
+    secondaryContainer = Color(0xFF222222), onSecondaryContainer = Color(0xFFE6E6E6), error = Color(0xFFF2B8B5))
 @OptIn(androidx.compose.ui.text.ExperimentalTextApi::class)
 private fun cairo(w: Int) = androidx.compose.ui.text.font.Font(R.font.cairo, FontWeight(w), variationSettings = androidx.compose.ui.text.font.FontVariation.Settings(androidx.compose.ui.text.font.FontVariation.weight(w)))
 val Cairo = androidx.compose.ui.text.font.FontFamily(cairo(400), cairo(500), cairo(600), cairo(700))
@@ -138,7 +141,7 @@ fun NajeRoot(preview: Boolean, args: StartArgs) {
     CompositionLocalProvider(LocalLayoutDirection provides (if (Lang.en) LayoutDirection.Ltr else LayoutDirection.Rtl), LocalStill provides preview) {
         val scheme = if (dark) DarkC else LightC
         MaterialTheme(colorScheme = scheme, typography = NajeType) {
-            CompositionLocalProvider(androidx.compose.material3.LocalRippleConfiguration provides androidx.compose.material3.RippleConfiguration(color = scheme.onSurface.copy(alpha = .08f))) {
+            CompositionLocalProvider(androidx.compose.material3.LocalRippleConfiguration provides null, androidx.compose.foundation.LocalIndication provides NajePress) {
             Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
                 if (PayGate.show) PaywallSheet { PayGate.show = false }
                 when {
@@ -226,15 +229,16 @@ fun App(preview: Boolean, a: StartArgs, theme: String, setTheme: (String) -> Uni
                     WIconBtn(Icons.Outlined.NotificationsNone, tr(R.string.s_27fa7a60), size = 28.dp, glyph = 16.dp, tint = W.zinc700, active = notif) { notif = true; close() }
                     Spacer(Modifier.width(4.dp)); WIconBtn(LuPanelRight, if (Lang.en) "Close sidebar" else "إغلاق الشريط", size = 28.dp, glyph = 16.dp, tint = W.zinc700) { close() } }
                 Box(Modifier.fillMaxWidth().height(1.dp).background(W.line.copy(alpha = .6f)))
-                Column(Modifier.weight(1f).padding(horizontal = 14.dp)) {
-                    // Upper links scroll on short screens so the recent-chats list always keeps room below.
-                    Column(Modifier.heightIn(max = if (preview && a.draft == "bots") 900.dp else 500.dp).verticalScroll(rememberScrollState())) {
+                // One scroll for the whole sidebar (owner: it was fixed and could not scroll down). Header and footer stay pinned.
+                Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = 14.dp)) {
+                    Column {
                     Spacer(Modifier.height(14.dp))
                     WProfileCard(preview) { go(Tab.Account) }
                     Spacer(Modifier.height(14.dp))
                     WPrimaryButton(if (Lang.en) "New chat space" else "مساحة دردشة جديدة") { newChat() }
                     Spacer(Modifier.height(12.dp))
                     WDrawerRow({ WDrawerIcon(LuFolder) }, if (Lang.en) "Your projects & workspaces" else "مشاريعك ومساحات العمل") { OpenStudio.id = "projects"; close() }
+                    WDrawerRow({ BuildMark(24.dp) }, BUILD_NAME) { OpenStudio.id = "agent"; close() }
                     WDrawerRow({ WStudioTile(LuSparkles, androidx.compose.ui.graphics.Color(0xFF7C3AED)) }, "Creative Studio") { OpenStudio.id = "creative"; close() }
                     WDrawerRow({ WStudioTile(LuTrendingUp, W.amber700) }, "Naje AD") { OpenStudio.id = "ad"; close() }
                     WDrawerRow({ WStudioTile(LuFilm, androidx.compose.ui.graphics.Color(0xFFDB2777)) }, "Naje Motion") { OpenStudio.id = "ident"; close() }
@@ -249,7 +253,8 @@ fun App(preview: Boolean, a: StartArgs, theme: String, setTheme: (String) -> Uni
                     WHair()
                     Row(verticalAlignment = Alignment.CenterVertically) { Box(Modifier.weight(1f)) { WSection(if (Lang.en) "Recent chats" else "الدردشات الأخيرة") }
                         Text(if (Lang.en) "All" else "عرض الكل", Modifier.clip(RoundedCornerShape(8.dp)).clickable { chatsSheet = true; RunsDot.has = false; close() }.padding(horizontal = 8.dp, vertical = 4.dp), color = W.muted, fontSize = 11.sp, fontWeight = FontWeight.SemiBold) }
-                    Box(Modifier.weight(1f)) { HistoryScreen(preview) { id, t -> openChat = id to t; chatType = t; go(Tab.Chat) } }
+                    HistoryScreen(preview, inline = true) { id, t -> openChat = id to t; chatType = t; go(Tab.Chat) }
+                    Spacer(Modifier.height(12.dp))
                 }
                 Box(Modifier.fillMaxWidth().height(1.dp).background(W.line.copy(alpha = .6f)))
                 Box(Modifier.padding(horizontal = 14.dp, vertical = 8.dp)) { WDrawerRow({ WDrawerIcon(LuUser, androidx.compose.ui.graphics.Color(0xFF9333EA)) }, if (Lang.en) "Settings" else "الإعدادات", tab == Tab.Account, bold = true) { go(Tab.Account) } }
@@ -449,7 +454,7 @@ fun sampleChat() = listOf(
 fun fmtTime(ms: Long): String = keepLatn(SimpleDateFormat(tr(R.string.s_ac20e283), Locale.getDefault()).format(Date(ms)))
 
 @OptIn(ExperimentalMaterial3Api::class)
-@Composable fun HistoryScreen(preview: Boolean, open: (String, String) -> Unit) {
+@Composable fun HistoryScreen(preview: Boolean, inline: Boolean = false, open: (String, String) -> Unit) {
     val ctx = LocalContext.current
     var types by remember { mutableStateOf<Map<String, String>>(emptyMap()) }
     var list by remember { mutableStateOf<List<Triple<String, String, Long>>?>(if (preview) listOf(Triple("s1", tr(R.string.s_288b042f), System.currentTimeMillis() - 3_600_000),
@@ -471,14 +476,17 @@ fun fmtTime(ms: Long): String = keepLatn(SimpleDateFormat(tr(R.string.s_ac20e283
                 android.util.Log.w("NajeHistory", "remoteChats failed net=$net: ${e.javaClass.simpleName} ${e.message}")
             } }
     when {
-        list == null -> Column(Modifier.fillMaxSize().padding(top = 8.dp)) { repeat(6) { SkeletonRow() } }
+        list == null -> Column((if (inline) Modifier.fillMaxWidth() else Modifier.fillMaxSize()).padding(top = 8.dp)) { repeat(if (inline) 4 else 6) { SkeletonRow() } }
         list!!.isEmpty() -> Column(Modifier.fillMaxWidth().padding(vertical = 24.dp), horizontalAlignment = Alignment.CenterHorizontally) {
             Icon(Icons.Outlined.History, null, Modifier.size(28.dp), tint = W.zinc300)
             Text(if (Lang.en) "No previous chats." else "لا توجد محادثات مسبقة.", Modifier.padding(top = 6.dp), color = androidx.compose.ui.graphics.Color(0xFFA1A1AA), fontSize = 11.sp) }
         else -> Column { if (offline) Text(tr(R.string.s_993f22e5), Modifier.fillMaxWidth().clickable { refresh++ }.padding(20.dp, 10.dp), color = Muted, fontSize = 12.sp)
             var pr by remember { mutableStateOf(false) }; LaunchedEffect(list) { pr = false }
-            androidx.compose.material3.pulltorefresh.PullToRefreshBox(pr, { pr = true; refresh++ }) {
-            LazyColumn(Modifier.fillMaxSize()) { items(list!!.sortedByDescending { it.first in pinned }, key = { it.first }) { (id, t, at) -> WChatRow(t, types[id] ?: "text", id in pinned, { if (!preview) open(id, types[id] ?: "text") }) { if (!id.startsWith("android-")) menu = id to t } } } } }
+            val rows = list!!.sortedByDescending { it.first in pinned }
+            // inline = inside the drawer's single scroll (no nested lazy list, so the whole sidebar scrolls as one page).
+            if (inline) Column { rows.take(40).forEach { (id, t, _) -> key(id) { WChatRow(t, types[id] ?: "text", id in pinned, { if (!preview) open(id, types[id] ?: "text") }) { if (!id.startsWith("android-")) menu = id to t } } } }
+            else androidx.compose.material3.pulltorefresh.PullToRefreshBox(pr, { pr = true; refresh++ }) {
+            LazyColumn(Modifier.fillMaxSize()) { items(rows, key = { it.first }) { (id, t, at) -> WChatRow(t, types[id] ?: "text", id in pinned, { if (!preview) open(id, types[id] ?: "text") }) { if (!id.startsWith("android-")) menu = id to t } } } } }
     }
 }
 

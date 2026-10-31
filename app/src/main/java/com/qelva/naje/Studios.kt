@@ -211,13 +211,13 @@ fun studioSample(s: Studio): List<Msg> = when (s.id) {
 /** Naje Ad's signature: "Tungsten", the warm amber of a film-set key light. Only this studio carries it. */
 val TungstenLight = androidx.compose.ui.graphics.Color(0xFFB07A1E)
 val TungstenDark = androidx.compose.ui.graphics.Color(0xFFE3A845)
-val Tungsten @Composable get() = if (MaterialTheme.colorScheme.background.luminance() < .5f) TungstenDark else TungstenLight
+val Tungsten @Composable get() = MaterialTheme.colorScheme.onSurface // web parity: monochrome accent
 
 @Composable
 fun GenStudio(s: Studio, preview: Boolean) {
     if (s.id != "ad") { GenStudioBody(s, preview); return }
     val a = Tungsten; val base = MaterialTheme.colorScheme
-    MaterialTheme(colorScheme = base.copy(primary = a, onPrimary = androidx.compose.ui.graphics.Color(0xFF1A1206), secondaryContainer = a.copy(alpha = .16f), onSecondaryContainer = if (base.background.luminance() < .5f) a else androidx.compose.ui.graphics.Color(0xFF6B4708)), typography = MaterialTheme.typography) {
+    run {
         CompositionLocalProvider(androidx.compose.foundation.text.selection.LocalTextSelectionColors provides androidx.compose.foundation.text.selection.TextSelectionColors(a, a.copy(alpha = .3f))) { GenStudioBody(s, preview) } }
 }
 

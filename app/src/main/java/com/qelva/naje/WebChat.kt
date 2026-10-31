@@ -337,7 +337,7 @@ fun WebChatScreen(preview: Boolean, type: String, draft: String = "", sample: Li
     LaunchedEffect(busy) { if (!busy && queued.isNotEmpty() && !preview) { val n = queued.removeAt(0); msgs.add(Msg("assistant", tr(R.string.ix_steer_ack) + " «" + n.take(80) + "»", kind = "note")); kotlinx.coroutines.delay(250); send(n) } }
     CompositionLocalProvider(LocalImageEdit provides if (type == "image") ({ u: String, m: String? -> editSrc = u; mask = m; haptic.performHapticFeedback(HapticFeedbackType.LongPress) }) else null) {
     Column(Modifier.fillMaxSize().then(if (temp) Modifier.tempWash() else Modifier)) {
-        if (temp) TempBanner()
+        // Temp chat: owner asked to drop the strip under the header — the centred TempEmpty text says it all.
         if (editSrc != null) Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
             Icon(if (mask != null) Icons.Outlined.Brush else Icons.Outlined.Edit, null, Modifier.size(16.dp), tint = Ink); Spacer(Modifier.width(8.dp))
             Text(if (mask != null) tr(R.string.s_ca27e89f) else tr(R.string.s_e95fafce), Modifier.weight(1f), color = Ink, fontSize = 13.sp)
@@ -540,14 +540,14 @@ fun WebComposer(input: String, onInput: (String) -> Unit, busy: Boolean, onStop:
             val showStop = busy && onStop != null
             @Composable fun SendOrStop() {
                 when {
-                    // web: blue #2563EB live-call circle with the white wave glyph.
-                    showTalk -> Box(Modifier.size(32.dp).pressScale(.92f).clip(androidx.compose.foundation.shape.CircleShape).background(W.live).clickable { LiveCall.open = true }
+                    // Owner (t403u): the call button is black (ink) like the web's primary action, not blue.
+                    showTalk -> Box(Modifier.size(32.dp).pressScale(.92f).clip(androidx.compose.foundation.shape.CircleShape).background(W.ink).clickable { LiveCall.open = true }
                         .semantics { contentDescription = if (Lang.en) "Live call with NAJE" else "مكالمة مباشرة مع ناجي" }, contentAlignment = Alignment.Center) {
-                        Icon(NajeCallWave, null, Modifier.size(18.dp), tint = androidx.compose.ui.graphics.Color.White) }
+                        Icon(NajeCallWave, null, Modifier.size(18.dp), tint = W.inverse) }
                     showStop -> Box(Modifier.size(32.dp).pressScale(.92f).clip(androidx.compose.foundation.shape.CircleShape).background(W.ink).clickable {
                         hap.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.LongPress); onStop?.invoke()
                     }.semantics { contentDescription = if (Lang.en) "Stop" else "إيقاف" }, contentAlignment = Alignment.Center) {
-                        Box(Modifier.size(10.dp).clip(RoundedCornerShape(2.dp)).background(androidx.compose.ui.graphics.Color.White)) }
+                        Box(Modifier.size(10.dp).clip(RoundedCornerShape(2.dp)).background(W.inverse)) }
                     else -> Box(Modifier.size(32.dp).pressScale(.92f).clip(androidx.compose.foundation.shape.CircleShape).background(if (canSend) W.ink else W.zinc300).clickable(enabled = canSend) {
                         hap.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.LongPress); onSend()
                     }.semantics { contentDescription = if (Lang.en) "Send" else "إرسال" }, contentAlignment = Alignment.Center) {

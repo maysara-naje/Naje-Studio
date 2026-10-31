@@ -65,15 +65,15 @@ private val ID_FORMATS = listOf("logo_and_identity" to "creative.idLogoAndIdenti
 /** Creatively's signature: "Studio Vermilion", the warm red of a printer's registration mark. Only this studio carries it. */
 val VermilionLight = androidx.compose.ui.graphics.Color(0xFFD2412A)
 val VermilionDark = androidx.compose.ui.graphics.Color(0xFFFF6B4F)
-val Vermilion @Composable get() = if (MaterialTheme.colorScheme.background.luminance() < .5f) VermilionDark else VermilionLight
+// Web parity (owner t406u): studios follow the web's monochrome ink accent; no per-studio red.
+val Vermilion @Composable get() = MaterialTheme.colorScheme.onSurface
 @Composable fun creativelyFieldColors() = najeFieldColors(cursor = Vermilion) // DETAILS #293
 
 
 @Composable
 fun CreativelyStudio(preview: Boolean) {
     val a = Vermilion; val base = MaterialTheme.colorScheme
-    MaterialTheme(colorScheme = base.copy(primary = a, onPrimary = androidx.compose.ui.graphics.Color.White, secondaryContainer = a.copy(alpha = .13f), onSecondaryContainer = a),
-        typography = MaterialTheme.typography) {
+    run {
         CompositionLocalProvider(
             androidx.compose.foundation.text.selection.LocalTextSelectionColors provides androidx.compose.foundation.text.selection.TextSelectionColors(a, a.copy(alpha = .28f)),
             LocalCursorAccent provides a,

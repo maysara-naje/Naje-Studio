@@ -1,5 +1,9 @@
 package com.qelva.naje
 
+import androidx.compose.foundation.border
+import androidx.compose.animation.animateContentSize
+import androidx.compose.material.icons.outlined.KeyboardArrowDown
+import androidx.compose.material.icons.outlined.ClosedCaption
 import android.Manifest
 import android.annotation.SuppressLint
 import android.content.Context
@@ -234,44 +238,66 @@ class LiveSession(private val ctx: Context, private val scope: CoroutineScope) {
     DisposableEffect(Unit) { onDispose { s.stop() } }
     val finish = { s.stop(); close() }
     Dialog(finish, DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)) {
-        Column(Modifier.fillMaxSize().background(Paper).systemBarsPadding().padding(20.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                Column(Modifier.weight(1f)) { Text(L("مكالمة مع ناجي", "Call with NAJE"), color = Ink, fontWeight = FontWeight.SemiBold, fontSize = 16.sp)
-                    Text(if (!started) L("حوالي ٣ نقاط/دقيقة · تُحسب بالثانية", "About 3 pts/min · billed per second") else "%d:%02d · %.1f %s".format(s.seconds / 60, s.seconds % 60, s.points, L("نقطة", "pt")), color = Muted, fontSize = 12.sp) }
-                if (s.low) Text(L("باقي دقيقة", "1 min left"), color = EndRed, fontSize = 12.sp, modifier = Modifier.clip(RoundedCornerShape(10.dp)).background(EndRed.copy(alpha = .12f)).padding(8.dp, 4.dp)) }
-            Spacer(Modifier.weight(.6f))
-            NajeOrb(if (started) s.status else "idle", s.inLevel, s.outLevel)
-            Text(when { s.error != null -> s.error!!; !started -> L("اختر صوت ناجي", "Pick NAJE's voice"); s.status == "connecting" -> L("يتصل…", "Connecting…"); s.status == "speaking" -> L("ناجي يحكي", "NAJE is speaking"); s.status == "ended" -> L("انتهت المكالمة", "Call ended"); s.muted -> L("المايك مسكّر", "Mic is off"); else -> L("ناجي يسمعك", "NAJE is listening") },
-                color = if (s.error != null) EndRed else Muted, fontSize = 13.sp, modifier = Modifier.padding(top = 8.dp))
-            if (!started) Row(Modifier.padding(top = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) { LiveVoices.forEach { (id, name) ->
-                Text(name, color = Ink, fontSize = 14.sp, modifier = Modifier.option(voice == id, 14.dp).clickable { voice = id }.padding(14.dp, 9.dp)) } }
-            if (!started) Row(Modifier.padding(top = 10.dp).horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) { LivePersonas.forEach { (id, name) ->
-                Text(name, color = if (persona == id) Ink else Muted, fontSize = 12.sp, fontWeight = if (persona == id) FontWeight.SemiBold else FontWeight.Normal,
-                    modifier = Modifier.option(persona == id, 12.dp).clickable { persona = id; Prefs.setLivePersona(ctx, id) }.padding(12.dp, 7.dp)) } }
-            val list = rememberLazyListState(); LaunchedEffect(s.captions.size, s.captions.lastOrNull()?.text) { if (showCaptions && s.captions.isNotEmpty()) list.animateScrollToItem(s.captions.lastIndex) }
-            if (showCaptions) LazyColumn(Modifier.weight(1f).fillMaxWidth().padding(top = 16.dp), state = list, verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                items(s.captions) { c -> Text(c.text, color = if (c.role == "naje") Ink else Muted, fontSize = if (c.role == "naje") 16.sp else 14.sp, lineHeight = 22.sp,
-                    modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp)) } }
-            else Spacer(Modifier.weight(1f))
+        // Round 2 call screen: web-style quiet chrome · orb + one large live line · a single control dock.
+        Column(Modifier.fillMaxSize().background(Paper).systemBarsPadding().padding(horizontal = 20.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+            Row(Modifier.fillMaxWidth().height(56.dp), verticalAlignment = Alignment.CenterVertically) {
+                WIconBtn(Icons.Outlined.KeyboardArrowDown, L("تصغير وإنهاء", "Close"), size = 36.dp, glyph = 22.dp, tint = Ink) { finish() }
+                Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
+                    Text(L("ناجي", "NAJE"), color = Ink, fontWeight = FontWeight.Bold, fontSize = 15.sp, letterSpacing = (-0.2).sp)
+                    Text(if (!started) L("حوالي ٣ نقاط بالدقيقة · بتنحسب بالثانية", "About 3 pts/min · billed per second")
+                        else "%d:%02d  ·  %.1f %s".format(s.seconds / 60, s.seconds % 60, s.points, L("نقطة", "pt")), color = Muted, fontSize = 11.sp, fontWeight = FontWeight.Medium) }
+                Box(Modifier.width(36.dp)) { if (s.low) Box(Modifier.size(8.dp).clip(CircleShape).background(EndRed).semantics { contentDescription = L("باقي دقيقة", "1 min left") }) }
+            }
+            if (s.low) Text(L("باقي دقيقة بالرصيد", "1 minute of balance left"), color = EndRed, fontSize = 12.sp, fontWeight = FontWeight.SemiBold,
+                modifier = Modifier.clip(CircleShape).background(EndRed.copy(alpha = .08f)).padding(12.dp, 5.dp))
+            Spacer(Modifier.weight(.5f))
+            NajeOrb(if (started) s.status else "idle", s.inLevel, s.outLevel, size = 220.dp)
+            val stateLine = when { s.error != null -> s.error!!; !started -> L("اختار صوت ناجي وشخصيته", "Pick NAJE's voice and persona"); s.status == "connecting" -> L("عم يتّصل…", "Connecting…"); s.status == "speaking" -> L("ناجي عم يحكي", "NAJE is speaking"); s.status == "ended" -> L("خلصت المكالمة", "Call ended"); s.muted -> L("المايك مسكّر", "Mic is off"); else -> L("ناجي سامعك", "NAJE is listening") }
+            Text(stateLine, color = if (s.error != null) EndRed else Muted, fontSize = 13.sp, fontWeight = FontWeight.Medium, modifier = Modifier.padding(top = 6.dp))
+            // Live line: the newest caption, large and centred (previous turn small above it). Captions toggle in the dock.
+            Box(Modifier.weight(1f).fillMaxWidth().padding(top = 18.dp), contentAlignment = Alignment.TopCenter) {
+                if (showCaptions && s.captions.isNotEmpty()) Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                    val last = s.captions.last(); val prev = s.captions.getOrNull(s.captions.lastIndex - 1)
+                    if (prev != null) Text(prev.text, color = Muted, fontSize = 13.sp, lineHeight = 20.sp, maxLines = 2, textAlign = androidx.compose.ui.text.style.TextAlign.Center, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+                    Spacer(Modifier.height(8.dp))
+                    Text(last.text, color = if (last.role == "naje") Ink else Muted, fontSize = 19.sp, lineHeight = 30.sp, fontWeight = FontWeight.Medium, maxLines = 5,
+                        textAlign = androidx.compose.ui.text.style.TextAlign.Center, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis, modifier = Modifier.animateContentSize())
+                }
+                if (!started) Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                    Text(L("الصوت", "Voice"), color = W.muted, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                    Row(Modifier.padding(top = 6.dp).clip(CircleShape).background(W.zinc100).padding(3.dp)) { LiveVoices.forEach { (id, name) ->
+                        Text(name, color = if (voice == id) W.inverse else W.icon, fontSize = 13.sp, fontWeight = FontWeight.SemiBold,
+                            modifier = Modifier.clip(CircleShape).background(if (voice == id) W.ink else Color.Transparent).clickable { voice = id }.padding(16.dp, 7.dp)) } }
+                    Text(L("الشخصية", "Persona"), color = W.muted, fontSize = 11.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 16.dp))
+                    Row(Modifier.padding(top = 6.dp).horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) { LivePersonas.forEach { (id, name) ->
+                        val on = persona == id
+                        Text(name, color = if (on) W.inverse else W.zinc700, fontSize = 12.sp, fontWeight = FontWeight.SemiBold,
+                            modifier = Modifier.clip(CircleShape).background(if (on) W.ink else W.canvas).border(1.dp, if (on) W.ink else W.line, CircleShape)
+                                .clickable { persona = id; Prefs.setLivePersona(ctx, id) }.padding(12.dp, 7.dp)) } }
+                }
+            }
             if (started && s.status != "ended") { var typed by remember { mutableStateOf("") }
-                Row(Modifier.fillMaxWidth().padding(top = 8.dp).clip(RoundedCornerShape(16.dp)).background(Field).padding(start = 14.dp, end = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+                Row(Modifier.fillMaxWidth().padding(bottom = 10.dp).clip(CircleShape).border(1.dp, W.line, CircleShape).background(W.canvas).padding(start = 16.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
                     androidx.compose.foundation.text.BasicTextField(typed, { typed = it }, Modifier.weight(1f).padding(vertical = 12.dp), singleLine = true,
-                        textStyle = androidx.compose.ui.text.TextStyle(color = Ink, fontSize = 13.sp), cursorBrush = androidx.compose.ui.graphics.SolidColor(Ink)) { inner ->
-                        if (typed.isEmpty()) Text(L("اكتب لناجي بدل ما تحكي…", "Type to NAJE instead…"), color = Muted, fontSize = 13.sp); inner() }
-                    IconButton({ s.sendText(typed); typed = "" }, enabled = typed.isNotBlank()) { Icon(Icons.AutoMirrored.Outlined.Send, L("إرسال", "Send"), tint = if (typed.isNotBlank()) Ink else Muted) } } }
-            TextButton({ showCaptions = !showCaptions }, Modifier.align(Alignment.CenterHorizontally)) {
-                Text(if (showCaptions) (if (Lang.en) "Hide captions" else "إخفاء الترجمة") else (if (Lang.en) "Show captions" else "إظهار الترجمة"), fontSize = 12.sp, color = Muted) }
-            if (!granted && asked) Text(L("المكالمة تحتاج إذن المايك. فعّله من الإعدادات.", "Calls need microphone access. Turn it on in Settings."), color = Muted, fontSize = 12.sp, modifier = Modifier.padding(bottom = 8.dp))
-            Row(Modifier.padding(bottom = 12.dp), horizontalArrangement = Arrangement.spacedBy(28.dp), verticalAlignment = Alignment.CenterVertically) {
-                if (started) Box(Modifier.size(60.dp).pressScale(.92f).clip(CircleShape).background(if (s.muted) Ink else Field).clickable { s.toggleMute() }
-                    .semantics { contentDescription = if (s.muted) L("شغّل المايك", "Unmute") else L("سكّر المايك", "Mute") }, contentAlignment = Alignment.Center) {
-                    Icon(if (s.muted) Icons.Outlined.MicOff else Icons.Outlined.Mic, null, tint = if (s.muted) Paper else Ink) }
-                if (!started) Button({ if (!granted) perm.launch(Manifest.permission.RECORD_AUDIO) else { started = true; s.start(voice, persona) } }, Modifier.height(56.dp),
-                    colors = ButtonDefaults.buttonColors(containerColor = Ink, contentColor = Paper), shape = CircleShape) {
-                    Text(if (granted) L("ابدأ المكالمة", "Start call") else L("اسمح بالمايك وابدأ", "Allow mic and start"), fontSize = 15.sp) }
-                Box(Modifier.size(60.dp).pressScale(.92f).clip(CircleShape).background(EndRed).clickable { finish() }
-                    .semantics { contentDescription = L("إنهاء المكالمة", "End call") }, contentAlignment = Alignment.Center) { Icon(Icons.Outlined.CallEnd, null, tint = Color.White) } }
-            if (!started) Text(L("ناجي يستخدم المايك أثناء المكالمة فقط. ما بنخزّن صوتك.", "NAJE uses the mic only during the call. Your voice isn't stored."), color = Muted, fontSize = 11.sp, modifier = Modifier.padding(bottom = 4.dp))
+                        textStyle = androidx.compose.ui.text.TextStyle(color = Ink, fontSize = 14.sp, fontFamily = Cairo), cursorBrush = androidx.compose.ui.graphics.SolidColor(Ink)) { inner ->
+                        if (typed.isEmpty()) Text(L("اكتب لناجي بدل ما تحكي…", "Type to NAJE instead…"), color = Muted, fontSize = 14.sp); inner() }
+                    Box(Modifier.size(36.dp).clip(CircleShape).background(if (typed.isNotBlank()) W.ink else W.zinc100).clickable(enabled = typed.isNotBlank()) { s.sendText(typed); typed = "" }
+                        .semantics { contentDescription = L("إرسال", "Send") }, contentAlignment = Alignment.Center) {
+                        Icon(LuArrowUp, null, Modifier.size(18.dp), tint = if (typed.isNotBlank()) W.inverse else W.muted) } } }
+            if (!granted && asked) Text(L("المكالمة بدها إذن المايك. فعّله من الإعدادات.", "Calls need microphone access. Turn it on in Settings."), color = Muted, fontSize = 12.sp, modifier = Modifier.padding(bottom = 8.dp))
+            if (!started) {
+                Box(Modifier.fillMaxWidth().height(54.dp).clip(CircleShape).background(W.ink).clickable { if (!granted) perm.launch(Manifest.permission.RECORD_AUDIO) else { started = true; s.start(voice, persona) } }, contentAlignment = Alignment.Center) {
+                    Row(verticalAlignment = Alignment.CenterVertically) { Icon(NajeCallWave, null, Modifier.size(18.dp), tint = W.inverse); Spacer(Modifier.width(8.dp))
+                        Text(if (granted) L("ابدأ المكالمة", "Start call") else L("اسمح بالمايك وابدأ", "Allow mic and start"), color = W.inverse, fontSize = 15.sp, fontWeight = FontWeight.SemiBold) } }
+                Text(L("ناجي بيستخدم المايك وقت المكالمة بس، وما بنخزّن صوتك.", "NAJE uses the mic only during the call. Your voice isn't stored."), color = Muted, fontSize = 11.sp, modifier = Modifier.padding(top = 10.dp, bottom = 12.dp))
+            } else Row(Modifier.padding(bottom = 16.dp).clip(CircleShape).background(W.zinc100).padding(6.dp), horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
+                @Composable fun Dock(icon: androidx.compose.ui.graphics.vector.ImageVector, desc: String, on: Boolean, bg: Color? = null, tint: Color? = null, click: () -> Unit) =
+                    Box(Modifier.size(56.dp).clip(CircleShape).background(bg ?: if (on) W.ink else W.canvas).clickable(onClick = click).semantics { contentDescription = desc }, contentAlignment = Alignment.Center) {
+                        Icon(icon, null, Modifier.size(22.dp), tint = tint ?: if (on) W.inverse else W.ink) }
+                Dock(Icons.Outlined.ClosedCaption, if (showCaptions) L("إخفاء الكلام المكتوب", "Hide captions") else L("إظهار الكلام المكتوب", "Show captions"), showCaptions) { showCaptions = !showCaptions }
+                Dock(if (s.muted) Icons.Outlined.MicOff else Icons.Outlined.Mic, if (s.muted) L("شغّل المايك", "Unmute") else L("سكّر المايك", "Mute"), s.muted) { s.toggleMute() }
+                Dock(Icons.Outlined.CallEnd, L("إنهاء المكالمة", "End call"), false, bg = EndRed, tint = Color.White) { finish() }
+            }
         }
     }
     LaunchedEffect(granted, asked) { if (granted && asked && !started && !preview) { started = true; s.start(voice, persona) } }

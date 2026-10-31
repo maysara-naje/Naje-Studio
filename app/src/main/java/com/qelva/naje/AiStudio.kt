@@ -35,12 +35,12 @@ import androidx.compose.ui.window.PopupProperties
 
 /** AI-Studio web look (naje-ui-ref/SPEC.md). Every value here is measured from the web build at 390×844; dark values follow the web's dark: classes. */
 object W {
-    val canvas @Composable get() = if (IsDark) Color(0xFF0F0F10) else Color.White
-    val elevated @Composable get() = if (IsDark) Color(0xFF131620) else Color(0xFFF8F8FA)
-    val card @Composable get() = if (IsDark) Color(0xFF131620) else Color(0xFFF4F4F7)
-    val zinc50 @Composable get() = if (IsDark) Color(0xE618181B) else Color(0xFFFAFAFA)
-    val zinc100 @Composable get() = if (IsDark) Color(0xFF27272A) else Color(0xFFF4F4F5)
-    val line @Composable get() = if (IsDark) Color(0xFF27272A) else Color(0xFFE4E4E7)
+    val canvas @Composable get() = if (IsDark) Color(0xFF0A0A0A) else Color.White
+    val elevated @Composable get() = if (IsDark) Color(0xFF161616) else Color(0xFFF8F8FA)
+    val card @Composable get() = if (IsDark) Color(0xFF222222) else Color(0xFFF4F4F7)
+    val zinc50 @Composable get() = if (IsDark) Color(0xFF161616) else Color(0xFFFAFAFA)
+    val zinc100 @Composable get() = if (IsDark) Color(0xFF222222) else Color(0xFFF4F4F5)
+    val line @Composable get() = if (IsDark) Color(0xFF333333) else Color(0xFFE4E4E7)
     val line90 @Composable get() = line.copy(alpha = .9f)
     val line80 @Composable get() = line.copy(alpha = .8f)
     val zinc300 @Composable get() = if (IsDark) Color(0xFF3F3F46) else Color(0xFFD4D4D8)
@@ -49,10 +49,10 @@ object W {
     val zinc700 @Composable get() = if (IsDark) Color(0xFFD4D4D8) else Color(0xFF3F3F46)
     val row @Composable get() = if (IsDark) Color(0xFFD4D4D8) else Color(0xFF4B4B55)
     val zinc800 @Composable get() = if (IsDark) Color(0xFFE4E4E7) else Color(0xFF27272A)
-    val ink @Composable get() = if (IsDark) Color(0xFFF4F4F5) else Color(0xFF18181B)
+    val ink @Composable get() = if (IsDark) Color(0xFFF5F5F5) else Color(0xFF111111)
     val reply @Composable get() = if (IsDark) Color(0xFFECECEA) else Color(0xFF141413)
     /** Raised white surface (bubbles, + button): white / zinc-900. */
-    val surface @Composable get() = if (IsDark) Color(0xFF18181B) else Color.White
+    val surface @Composable get() = if (IsDark) Color(0xFF161616) else Color.White
     val inverse @Composable get() = if (IsDark) Color(0xFF18181B) else Color.White
     val live = Color(0xFF2563EB)
     val amber = Color(0xFFF59E0B)

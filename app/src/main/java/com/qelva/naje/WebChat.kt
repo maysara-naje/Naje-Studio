@@ -230,7 +230,7 @@ fun WebChatScreen(preview: Boolean, type: String, draft: String = "", sample: Li
                 aspect = d.size?.takeIf { z -> ASPECTS.any { it.id == z } } ?: "1:1"; docFormat = d.docFormat ?: "deck"; d.slides?.let { slides = it.toString() }; d.pages?.let { pages = it.toString() }
                 d.voice?.takeIf { v -> VOICES.any { it.id == v } }?.let { voice = it } } else st
             if (type == "text") st.grounding = d.search
-            val history = JSONArray().apply { msgs.dropLast(1).takeLast(20).forEach { put(JSONObject().put("role", if (it.role == "user") "user" else "assistant").put("content", it.text.take(6000))) } }
+            val history = JSONArray().apply { msgs.dropLast(1).filter { it.kind != "insufficient" }.takeLast(20).forEach { put(JSONObject().put("role", if (it.role == "user") "user" else "assistant").put("content", it.text.take(6000))) } }
             val id = remoteId ?: (if (temp) null else runCatching { Backend.newChat(type, t.take(40)) }.getOrNull()?.also { remoteId = it })
             id?.let { runCatching { Backend.saveMessage(it, "user", t) } }
             val tp = tmpl; val finalPrompt = when { tp == null -> t; type == "video" -> "${tp.prompt} Subject: $t"
@@ -244,6 +244,7 @@ fun WebChatScreen(preview: Boolean, type: String, draft: String = "", sample: Li
             if (type == "text" && et != "text") { val lbl = CHAT_TYPES.first { it.id == et }.label + when (et) { "image" -> " · ${use.modelLabel("image")} · ${use.imageQuality.uppercase()} · ${use.aspect}"; "document" -> " · " + DOC_FORMATS.first { it.id == use.docFormat }.label; "voice" -> " · " + (VOICES.firstOrNull { it.id == use.voice }?.ar ?: ""); else -> "" }
                 live.let { _ -> val i0 = msgs.indexOfFirst { it.id == cur.id }; cur = cur.copy(steps = listOf(Step((if (d.byModel) tr(R.string.s_5cf83fde) else tr(R.string.s_9ea40c64)) + lbl, emptyList(), "done"))); if (i0 >= 0) msgs[i0] = cur } }
             fun upd(f: (Msg) -> Msg) { val i = msgs.indexOfFirst { it.id == cur.id }; cur = f(cur); if (i >= 0) msgs[i] = cur }
+            var stopIns: Insufficient? = null // server stopped mid-stream: balance reached; the text so far is kept
             runCatching {
                 if (et == "document" && use.docFormat !in listOf("pdf_doc", "docx")) {
                     // web Chat.tsx open-format path → /api/create/stream
@@ -252,6 +253,7 @@ fun WebChatScreen(preview: Boolean, type: String, draft: String = "", sample: Li
                     if (f == "deck") cb.put("slidesCount", use.slides.toInt())
                     activity = tr(R.string.s_8508fc17)
                     Backend.sse("/api/create/stream", cb) { ev ->
+                        Insufficient.parse(ev.optJSONObject("insufficientBalance"))?.let { stopIns = it }
                         ev.optString("activity").takeIf { it.isNotBlank() }?.let { activity = it; if (it == "surface.activity.searching") ev.optJSONArray("searchQueries")?.takeIf { q -> q.length() > 0 }?.let { q -> activity = WebData.t(ctx, it, "Searching") + " · " + (0 until q.length()).joinToString(" · ") { j -> q.optString(j) } } }
                         if (f != "deck") ev.optString("text").takeIf { it.isNotEmpty() }?.let { acc.append(it) }
                         if (ev.has("replaceContent")) { acc.clear(); acc.append(ev.optString("replaceContent")) }
@@ -260,10 +262,13 @@ fun WebChatScreen(preview: Boolean, type: String, draft: String = "", sample: Li
                         docFiles(ctx, ev.optJSONObject("artifact")?.let { a -> JSONObject().put("textBody", a.optString("text")).put("filename", a.optString("filename")) }).takeIf { it.isNotEmpty() }?.let { fs -> upd { it.copy(media = (it.media + fs).distinct()) } }
                         ev.optJSONObject("artifact")?.let { a -> acc.clear(); acc.append("**${a.optString("filename").ifBlank { a.optString("title") }}**\n\n```${a.optString("extension")}\n${a.optString("text")}\n```") }
                         upd { it.copy(text = acc.toString(), media = (it.media + findMedia(ev)).distinct()) } }
-                    if (acc.isEmpty()) upd { it.copy(text = tr(R.string.s_90f65bb8)) }
+                    // The server also appends its message as text for the web; the card below carries it here.
+                    stopIns?.let { si -> val tail = "\n\n" + si.messageAr; if (acc.endsWith(tail)) { acc.setLength(acc.length - tail.length); upd { it.copy(text = acc.toString()) } } }
+                    if (acc.isEmpty() && stopIns == null) upd { it.copy(text = tr(R.string.s_90f65bb8)) }
                 } else if (et == "text" || et == "ui") {
                     val acc = StringBuilder(); val thought = StringBuilder(); var finish = ""; val stream = StreamBuf(24) // DETAILS #210
                     Backend.sse("/api/generate", body) { ev ->
+                        Insufficient.parse(ev.optJSONObject("insufficientBalance"))?.let { stopIns = it }
                         ev.optString("activity").takeIf { it.isNotBlank() }?.let { activity = it; if (it == "surface.activity.searching") ev.optJSONArray("searchQueries")?.takeIf { q -> q.length() > 0 }?.let { q -> activity = WebData.t(ctx, it, "Searching") + " · " + (0 until q.length()).joinToString(" · ") { j -> q.optString(j) } } }
                         ev.optString("skillStep").takeIf { it.isNotBlank() }?.let { s -> upd { m -> m.copy(steps = (m.steps + Step(s, emptyList(), "done")).distinctBy { it.title }) } }
                         // web Chat.tsx: consumedBalance / usage.charged → the message's cost (shown in the ⋮ menu); newBalance refreshes the wallet.
@@ -321,10 +326,12 @@ fun WebChatScreen(preview: Boolean, type: String, draft: String = "", sample: Li
                         upd { it.copy(text = done.optString("message").ifBlank { tr(R.string.s_9d6429f7) }, media = (listOfNotNull(done.optString("permanentMediaUrl").takeIf { u -> u.startsWith("http") }) + findMedia(done)).distinct()) } }
                     else upd { it.copy(text = j.optString("message").ifBlank { j.optString("chatReply").ifBlank { outputText(j).ifBlank { tr(R.string.s_dbe22575) } } }, media = findMedia(j)) }
                 }
-            }.onFailure { e -> if (e is Done) Unit else if (e is kotlinx.coroutines.CancellationException) { if (e is StallCancel && input.isBlank()) input = raw; if (cur.text.isBlank() && cur.media.isEmpty()) upd { it.copy(text = if (e is StallCancel) tr(R.string.ct_stalled) else tr(R.string.ct_stopped), kind = if (e is StallCancel) "error" else "note") } } else if ((e as? ApiError)?.code == 402 || e.message?.contains("feature_locked") == true) { msgs.remove(cur); pendingPaywall = true } else if ((e as? ApiError)?.code == 429) { Haptic.reject(view); upd { it.copy(text = when {
+            }.onFailure { e -> if (e is Done) Unit else if (e is kotlinx.coroutines.CancellationException) { if (e is StallCancel && input.isBlank()) input = raw; if (cur.text.isBlank() && cur.media.isEmpty()) upd { it.copy(text = if (e is StallCancel) tr(R.string.ct_stalled) else tr(R.string.ct_stopped), kind = if (e is StallCancel) "error" else "note") } } else if (Insufficient.of(e) != null) { Haptic.reject(view); val ins = Insufficient.of(e)!!; if (cur.text.isBlank() && cur.media.isEmpty()) { val i = msgs.indexOfFirst { it.id == cur.id }; if (i >= 0) msgs[i] = ins.toMsg() } else msgs.add(ins.toMsg()) }
+              else if ((e as? ApiError)?.code == 402 || e.message?.contains("feature_locked") == true) { msgs.remove(cur); pendingPaywall = true } else if ((e as? ApiError)?.code == 429) { Haptic.reject(view); upd { it.copy(text = when {
                             (e as ApiError).errorCode == "in_flight" -> if (Lang.en) "Still finishing the last request — tap retry." else "لسا بنخلّص الطلب السابق — اضغط إعادة المحاولة."
                             else -> if (Lang.en) "Too many at once, try in a minute." else "طلبات كثيرة دفعة وحدة، جرّب بعد دقيقة."
                         }, kind = "error") } } else { Haptic.reject(view); upd { it.copy(text = humanError(e, tr(R.string.s_ab6d4a0b), tr(R.string.s_ab6d4a0b)), kind = "error") } } }
+            stopIns?.let { ins -> PayGate.reason = ins; msgs.add(ins.toMsg()) }
             activity = null; busy = false
             if (et == "ui" && cur.kind != "error" && cur.text.isNotBlank()) id?.let { rid -> runCatching { val n = Backend.fsQuery("edit_history", mapOf("docId" to rid, "ownerId" to (Backend.uid ?: ""))).size + 1
                 Backend.fsCreate("edit_history", JSONObject().put("docId", rid).put("ownerId", Backend.uid).put("version", n).put("changeSummary", t.take(100)).put("content", cur.text).put("timestamp", System.currentTimeMillis())) } }
@@ -684,6 +691,7 @@ fun WebComposer(input: String, onInput: (String) -> Unit, busy: Boolean, onStop:
     ModalBottomSheet(dismiss, containerColor = Bar, dragHandle = { NajeGrabber() }) {
     val ctx = LocalContext.current
     Column(Modifier.padding(horizontal = 24.dp).padding(bottom = 32.dp).verticalScroll(rememberScrollState())) {
+        PayGate.reason?.let { InsufficientNote(it) }
         Text(tr(R.string.s_04a769d7), style = MaterialTheme.typography.titleLarge, color = Ink)
         Text(tr(R.string.s_f6f47757), color = Muted, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.padding(top = 8.dp))
         Column(Modifier.fillMaxWidth().padding(top = 8.dp).tile(18.dp)) {

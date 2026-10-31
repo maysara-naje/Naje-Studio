@@ -149,7 +149,7 @@ fun NajeRoot(preview: Boolean, args: StartArgs) {
         MaterialTheme(colorScheme = scheme, typography = NajeType) {
             CompositionLocalProvider(androidx.compose.material3.LocalRippleConfiguration provides null, androidx.compose.foundation.LocalIndication provides NajePress) {
             Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
-                if (PayGate.show) PaywallSheet { PayGate.show = false }
+                if (PayGate.show) PaywallSheet { PayGate.show = false; PayGate.reason = null }
                 when {
                     preview && args.screen == "terms" -> ConsentGate(true, force = true) {}
                     preview && args.screen == "onboarding" -> Onboarding(true) {}

@@ -181,4 +181,6 @@ object Billing : PurchasesUpdatedListener {
         }.onFailure { status.value = tr(R.string.bill_retry) } // not consumed → retried on next launch
     }
 }
-object PayGate { var show by androidx.compose.runtime.mutableStateOf(false) }
+object PayGate { var show by androidx.compose.runtime.mutableStateOf(false)
+    /** Why the sheet opened: the server's insufficient_balance payload (real estimate + balance), shown on top. */
+    var reason by androidx.compose.runtime.mutableStateOf<Insufficient?>(null) }

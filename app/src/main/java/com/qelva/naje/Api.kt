@@ -20,7 +20,7 @@ import org.json.JSONArray
 import org.json.JSONObject
 import java.util.concurrent.TimeUnit
 
-class ApiError(msg: String, val code: Int = 0, val errorCode: String? = null, val retryAfterSec: Int = 0) : Exception(brand(msg))
+class ApiError(msg: String, val code: Int = 0, val errorCode: String? = null, val retryAfterSec: Int = 0, val insufficient: Insufficient? = null) : Exception(brand(msg))
 
 /** DEBUG-only: exact URL + status for connection diagnosis (never invent tokens). */
 private fun apiLog(msg: String) { if (BuildConfig.DEBUG) android.util.Log.w("NajeApi", msg) }
@@ -169,8 +169,9 @@ object Backend {
                             else -> null
                         }
                     }.getOrNull()
-                    throw ApiError(m ?: when (r.code) { 401, 403 -> tr(R.string.s_b0f5ce91); 402 -> tr(R.string.s_65c0c18e); 429 -> tr(R.string.s_6fe6139f)
-                        in 500..599 -> tr(R.string.s_c40ee655); else -> tr(R.string.s_a6cc0bd9, r.code) }, r.code)
+                    val ins = if (r.code == 402) Insufficient.parse(t)?.also { PayGate.reason = it } else null
+                    throw ApiError(ins?.message ?: m ?: when (r.code) { 401, 403 -> tr(R.string.s_b0f5ce91); 402 -> tr(R.string.s_65c0c18e); 429 -> tr(R.string.s_6fe6139f)
+                        in 500..599 -> tr(R.string.s_c40ee655); else -> tr(R.string.s_a6cc0bd9, r.code) }, r.code, ins?.let { Insufficient.CODE }, insufficient = ins)
                 }
                 t
             }
@@ -364,6 +365,8 @@ object Backend {
                                 429, "in_flight", retryAfter
                             )
                         }
+                        val ins = if (r.code == 402) Insufficient.parse(parsed)?.also { PayGate.reason = it } else null
+                        if (ins != null) throw ApiError(ins.message, 402, Insufficient.CODE, retryAfter, ins)
                         throw ApiError(errMsg ?: if (r.code == 402) tr(R.string.s_65c0c18e) else if (r.code in listOf(401, 403)) tr(R.string.s_b0f5ce91) else if (r.code == 429) tr(R.string.s_6fe6139f) else tr(R.string.s_a6cc0bd9, r.code), r.code, errCode, retryAfter)
                     }
                     val src = r.body!!.source()
@@ -450,6 +453,7 @@ data class Msg(val role: String, val text: String, val kind: String = if (role =
                val steps: List<Step> = emptyList(), val attach: List<String> = emptyList(), val videoPrompt: String? = null, val remoteId: String? = null, val thought: String = "", val id: Long = System.nanoTime(), val quote: String? = null, val quoteId: Long? = null, val at: Long = System.currentTimeMillis(),
                val cost: Double? = null, val tokIn: Int? = null, val tokOut: Int? = null) {
     fun memoryText(): String = when (kind) {
+        "insufficient" -> Insufficient.parse(text)?.message ?: ""
         "proposal" -> tr(R.string.s_296c3cbf) + (proposal?.optString("missionTitle") ?: "") + " — " + text
         else -> ((quote?.let { "> $it\n\n" }) ?: "") + text.take(4000)
     }

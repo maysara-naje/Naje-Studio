@@ -196,7 +196,7 @@ fun App(preview: Boolean, a: StartArgs, theme: String, setTheme: (String) -> Uni
     var chatType by remember { mutableStateOf(a.chatType ?: "text") } // cold start: always new text chat
     var chatKey by remember { mutableIntStateOf(0) }
     LaunchedEffect(Unit) { if (preview && a.screen == "newspace") NewSpace.open = true }
-    val drawer = rememberDrawerState(if (a.screen == "history" || a.screen == "chatactions") DrawerValue.Open else DrawerValue.Closed); val scope = rememberCoroutineScope()
+    val drawer = rememberDrawerState(if (a.screen == "history" || a.screen == "chatactions" || a.screen == "drawer") DrawerValue.Open else DrawerValue.Closed); val scope = rememberCoroutineScope()
     BackHandler(studio != null) { studio = null }
     LaunchedEffect(OpenStudio.id) { OpenStudio.id?.let { id ->
         if (id in listOf("dev", "naje-developer", "najeDeveloper", "developer")) Prefs.setBuildMode(ctxApp, "dev")
@@ -237,7 +237,9 @@ fun App(preview: Boolean, a: StartArgs, theme: String, setTheme: (String) -> Uni
                     Spacer(Modifier.width(4.dp)); WIconBtn(LuPanelRight, if (Lang.en) "Close sidebar" else "إغلاق الشريط", size = 28.dp, glyph = 16.dp, tint = W.zinc700) { close() } }
                 Box(Modifier.fillMaxWidth().height(1.dp).background(W.line.copy(alpha = .6f)))
                 // One scroll for the whole sidebar (owner: it was fixed and could not scroll down). Header and footer stay pinned.
-                Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = 14.dp)) {
+                val dScroll = rememberScrollState()
+                if (preview && a.screen == "drawer" && a.draft == "bottom") LaunchedEffect(dScroll.maxValue) { if (dScroll.maxValue > 0) dScroll.scrollTo(dScroll.maxValue) }
+                Column(Modifier.weight(1f).verticalScroll(dScroll).padding(horizontal = 14.dp)) {
                     Column {
                     Spacer(Modifier.height(14.dp))
                     WProfileCard(preview) { go(Tab.Account) }
@@ -354,6 +356,7 @@ fun App(preview: Boolean, a: StartArgs, theme: String, setTheme: (String) -> Uni
 }
 
 fun webSample(screen: String?, type: String): List<Msg> = when {
+    screen == "insufficient" -> listOf(Msg("user", if (Lang.en) "Make me a full brand identity for my bakery" else "اعملي هوية كاملة لمخبزي"), Insufficient(14.0, 3.5, true, false, 0.0, null, "brand", "", "").toMsg())
     screen == "quote" || screen == "reply" || screen == "react" -> sampleChat()
     screen == "steer" -> sampleChat().let { it.mapIndexed { i, m -> if (i == 2 && m.role == "user") m.copy(quote = it[1].text.take(140), quoteId = it[1].id) else m } }
     screen == "deck" -> listOf(Msg("user", if (Lang.en) "Four product shots of the perfume bottle, different moods" else "أربع لقطات لزجاجة العطر بأجواء مختلفة"), Msg("assistant", if (Lang.en) "Here are four takes. Swipe the stack to flip through them." else "هاي أربع لقطات. اسحب الكومة لتقلّب بينهم.", media = listOf("file:///android_asset/templates/botanical_illustration.webp", "file:///android_asset/templates/cyberpunk_avatar.webp", "file:///android_asset/templates/monstera_l_2x.webp", "file:///android_asset/templates/desert_western.webp")))

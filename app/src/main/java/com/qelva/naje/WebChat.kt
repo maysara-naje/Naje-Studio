@@ -653,9 +653,9 @@ fun WebComposer(input: String, onInput: (String) -> Unit, busy: Boolean, onStop:
             run {
                 Column(Modifier.fillMaxWidth()) {
                     TextField(input, onInput, Modifier.fillMaxWidth().heightIn(min = 48.dp, max = 140.dp).focusRequester(focusReq),
-                        placeholder = { Text(ph, color = W.muted, fontSize = 12.sp) },
+                        placeholder = { Text(ph, color = W.muted, fontSize = 14.sp, lineHeight = 22.sp) }, // owner decision: composer 14sp
                         maxLines = 6,
-                        textStyle = MaterialTheme.typography.bodyLarge.copy(fontSize = 15.sp, textDirection = androidx.compose.ui.text.style.TextDirection.Content),
+                        textStyle = MaterialTheme.typography.bodyLarge.copy(fontSize = 14.sp, lineHeight = 23.sp, textDirection = androidx.compose.ui.text.style.TextDirection.Content),
                         colors = fieldColors)
                     // FINAL owner layout (absolute, never flips): visual LEFT = send, mic, model/chips toward center; visual RIGHT = +.
                     CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {

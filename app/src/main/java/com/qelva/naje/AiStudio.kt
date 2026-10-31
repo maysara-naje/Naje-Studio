@@ -94,7 +94,7 @@ fun webGreeting(hour: Int) = when (hour) { in 4..11 -> if (Lang.en) "Good mornin
     LaunchedEffect(still) { if (!still) while (true) { kotlinx.coroutines.delay(3800); pi = (pi + 1) % phrases.size } }
     Column(modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 12.dp), verticalArrangement = Arrangement.Center, horizontalAlignment = Alignment.CenterHorizontally) {
         Text(webGreeting(hour) + (if (Lang.en) ", " else "، ") + name, color = W.ink, fontFamily = FontFamily.Serif, fontWeight = FontWeight.Normal,
-            fontSize = 24.sp, lineHeight = 32.sp, letterSpacing = (-0.6).sp, textAlign = TextAlign.Center)
+            fontSize = 24.sp, lineHeight = 34.sp, letterSpacing = 0.sp, textAlign = TextAlign.Center)
         // Live line (round 2): if the server is running a mission for this user, show what Naje is actually doing now
         // (mission title + the running step, from autonoma_missions). Only when nothing runs do the capability phrases rotate.
         var now by remember { mutableStateOf<String?>(if (PreviewFlags.sub == "now") (if (Lang.en) "Working on: Perfume landing page · step 2 of 3 · Generating product images" else "عم يشتغل على: صفحة هبوط للعطر · خطوة ٢ من ٣ · توليد صور المنتج") else null) }

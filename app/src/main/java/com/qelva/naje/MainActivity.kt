@@ -86,12 +86,12 @@ val DarkC = darkColorScheme(primary = Color(0xFFF5F5F5), onPrimary = Color(0xFF0
 @OptIn(androidx.compose.ui.text.ExperimentalTextApi::class)
 private fun cairo(w: Int) = androidx.compose.ui.text.font.Font(R.font.cairo, FontWeight(w), variationSettings = androidx.compose.ui.text.font.FontVariation.Settings(androidx.compose.ui.text.font.FontVariation.weight(w)))
 val Cairo = androidx.compose.ui.text.font.FontFamily(cairo(400), cairo(500), cairo(600), cairo(700))
-val NajeType = Typography().let { t -> fun androidx.compose.ui.text.TextStyle.c() = copy(fontFamily = Cairo)
+val NajeType = Typography().let { t -> fun androidx.compose.ui.text.TextStyle.c() = copy(fontFamily = Cairo, letterSpacing = 0.sp) // f9: Arabic never gets tracking (breaks joining)
     t.copy(displaySmall = t.displaySmall.c(), headlineLarge = t.headlineLarge.c(), headlineMedium = t.headlineMedium.c(),
-    headlineSmall = t.headlineSmall.c().copy(fontSize = 28.sp, lineHeight = 40.sp, fontWeight = FontWeight.Bold, letterSpacing = (-0.3).sp),
+    headlineSmall = t.headlineSmall.c().copy(fontSize = 28.sp, lineHeight = 40.sp, fontWeight = FontWeight.Bold),
     titleLarge = t.titleLarge.c().copy(fontWeight = FontWeight.Bold), titleMedium = t.titleMedium.c().copy(fontSize = 17.sp, lineHeight = 26.sp, fontWeight = FontWeight.SemiBold),
-    titleSmall = t.titleSmall.c(), bodyLarge = t.bodyLarge.c().copy(fontSize = 16.sp, lineHeight = 28.sp), bodyMedium = t.bodyMedium.c().copy(fontSize = 14.sp, lineHeight = 22.sp),
-    bodySmall = t.bodySmall.c(), labelLarge = t.labelLarge.c().copy(fontWeight = FontWeight.SemiBold), labelMedium = t.labelMedium.c(), labelSmall = t.labelSmall.c()) }
+    titleSmall = t.titleSmall.c().copy(lineHeight = 22.sp), bodyLarge = t.bodyLarge.c().copy(fontSize = 16.sp, lineHeight = 28.sp), bodyMedium = t.bodyMedium.c().copy(fontSize = 14.sp, lineHeight = 23.sp),
+    bodySmall = t.bodySmall.c().copy(lineHeight = 20.sp), labelLarge = t.labelLarge.c().copy(fontWeight = FontWeight.SemiBold), labelMedium = t.labelMedium.c(), labelSmall = t.labelSmall.c()) }
 
 enum class Tab(private val k: Int) { Chat(R.string.s_4447dd0d), Studios(R.string.s_70f1b78c), Files(R.string.s_340ba91b), Account(R.string.s_c0f5269a); val label: String get() = tr(k) }
 
@@ -586,7 +586,7 @@ fun fmtTime(ms: Long): String = keepLatn(SimpleDateFormat(tr(R.string.s_ac20e283
         SetLabel(tr(R.string.s_3a5dee6a))
         SetCard(Modifier.padding(18.dp)) {
             Row(verticalAlignment = Alignment.Bottom) {
-                if (bal != null) AnimatedPoints(bal!!.toDouble(), androidx.compose.ui.text.TextStyle(fontFamily = Cairo, fontSize = 36.sp, fontWeight = FontWeight.Bold, letterSpacing = (-0.5).sp), Ink) { tr(R.string.s_b2b7a3a0, it) }
+                if (bal != null) AnimatedPoints(bal!!.toDouble(), androidx.compose.ui.text.TextStyle(fontFamily = Cairo, fontSize = 36.sp, fontWeight = FontWeight.Bold), Ink) { tr(R.string.s_b2b7a3a0, it) }
                 else Text(if (err) tr(R.string.s_7a60c078) else "…", color = Muted, fontSize = 15.sp) }
             Text(tr(R.string.s_fd82889c), color = W.muted, fontSize = 12.sp, modifier = Modifier.padding(top = 2.dp))
             if (lowBal) Text(if (Lang.en) "Under 10 points. Top up when you want." else "نقاطك تحت ١٠. اشحن وقت ما بدك.",

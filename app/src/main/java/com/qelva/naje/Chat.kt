@@ -157,7 +157,7 @@ fun ChatScreen(preview: Boolean, draft: String = "", sample: List<Msg> = emptyLi
             }
             return }
         if (!preview && studio?.id == "agent" && SpendGuard.holdFirst { send(t) }) return
-        msgs.add(Msg("user", t + if (attachNames.isNotEmpty() && studio?.id != "source") tr(R.string.s_9f4a9fe9) + attachNames.joinToString(tr(R.string.s_8a78cc5f)) else "", quote = quote?.text?.take(140), quoteId = quote?.id)); quote = null; input = ""; busy = true
+        msgs.add(Msg("user", t.substringBefore("\n\n[files]\n") + if (attachNames.isNotEmpty() && studio?.id != "source") tr(R.string.s_9f4a9fe9) + attachNames.joinToString(tr(R.string.s_8a78cc5f)) else "", quote = quote?.text?.take(140), quoteId = quote?.id)); quote = null; input = ""; busy = true
         val pending = attachments.toList(); attachments.clear(); val names = attachNames.toList(); if (studio?.id != "source") attachNames.clear()
         scope.launch {
             if (preview) { busy = false; return@launch }
@@ -365,7 +365,7 @@ fun ChatScreen(preview: Boolean, draft: String = "", sample: List<Msg> = emptyLi
                 BuildPub.bind(ctx, pubKey, preview)
                 if (preview) { BuildPub.project = previewPubProject(PreviewFlags.sub !in listOf("pub-new", "pub-card-new")); BuildPub.sheet = when (PreviewFlags.sub) {
                     "pub-new", "publish", "pub-live", "pub-unpublish" -> "publish"; "pub-settings" -> "settings"; "pub-secrets" -> "secrets"; "pub-access" -> "access"
-                    "pub-domain", "pub-domain-records" -> "domain"; "pub-files" -> "files"; "pub-github", "pub-github-linked" -> "github"; else -> null } }
+                    "pub-domain", "pub-domain-records" -> "domain"; "pub-files" -> "files"; "pub-github", "pub-github-linked" -> "github"; "gh-import", "gh-import-branch" -> "gh-import"; else -> null } }
                 else BuildPub.load(ctx)
             }
             // A page in a plain reply (```html) counts as the latest build too.
@@ -422,7 +422,10 @@ fun ChatScreen(preview: Boolean, draft: String = "", sample: List<Msg> = emptyLi
                     .onSuccess { msgs.add(Msg("assistant", it.optString("message").ifBlank { tr(R.string.dv_rolled) })); snaps = null }.onFailure { e -> android.widget.Toast.makeText(ctx, e.message, android.widget.Toast.LENGTH_SHORT).show() } } }) { Text(tr(R.string.dv_rollback)) } } } } }) }
         if (showSources) AgentSourcesSheet(agentSources, { remoteId?.let { id -> if (!preview) scope.launch { runCatching { Backend.fsPatch("chats", id, JSONObject().put("sources", org.json.JSONArray(agentSources.toList())).put("updatedAt", System.currentTimeMillis())) } } } }) { showSources = false }
         if (showMemory) AgentMemorySheet(preview) { showMemory = false }
+        BuildPub.chatPrompt?.let { pr -> LaunchedEffect(pr) { if (!busy) { BuildPub.chatPrompt = null; send(pr) } } }
         Composer(input, { input = it }, busy, studio, mode, { mode = it; decidedMode = null }, tier, { tier = it }, onAttach = { picker.launch(arrayOf(if (studio?.id == "dev") "*/*" else "*/*")) },
+            menu = if (studio?.id == "agent") listOf(MenuGroup(null, listOf(MenuRow(GithubMark(), if (Lang.en) "Import from GitHub" else "استورد من GitHub",
+                if (Lang.en) "Pick a repo and branch; Naje continues on it" else "اختار مستودع وفرع، وناجي بيكمّل عليه") { BuildPub.sheet = "gh-import" }))) else emptyList(),
             autoMode = autoMode, note = decidedMode?.takeIf { mode == autoMode }?.let { if (Lang.en) "Naje chose: $it" else "ناجي اختار: $it" }) { send(input) }
     }
 }
@@ -535,7 +538,7 @@ fun Composer(input: String, onInput: (String) -> Unit, busy: Boolean, studio: St
                 if (Lang.en) "Naje picks plan, chat or run from your message" else "ناجي بيقرّر من رسالتك: خطة، محادثة، أو تنفيذ", on = mode == a) { onMode(a); sheet = false }) } ?: emptyList()) + modes.mapIndexed { k, m ->
                 MenuRow(when (m) { tr(R.string.s_8fc75cd7) -> Icons.Outlined.Checklist; tr(R.string.s_7651effd) -> Icons.Outlined.PlayArrow; tr(R.string.s_f73ee1fe) -> Icons.Outlined.RateReview; else -> Icons.Outlined.ChatBubbleOutline },
                     m + if (k == 0 && autoMode == null) (if (Lang.en) " (default)" else " (الافتراضي)") else "", modeSub(m), on = m == mode) { onMode(m); sheet = false } }))
-            addAll(menu)
+            addAll(menu.map { g -> g.copy(rows = g.rows.map { r -> r.copy(onClick = { sheet = false; r.onClick() }) }) })
         }
         ComposerSheet(groups, note) { sheet = false }
     }

@@ -3,6 +3,8 @@ package com.qelva.naje
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
+import androidx.compose.ui.res.vectorResource
+import androidx.compose.material.icons.automirrored.outlined.KeyboardArrowRight
 import android.widget.Toast
 import androidx.compose.animation.animateContentSize
 import androidx.compose.foundation.*
@@ -65,6 +67,14 @@ object BuildPub {
     var htmlTick by mutableStateOf(0)
     var sheet by mutableStateOf<String?>(null) // publish | settings | secrets | access | domain | files
     var toast by mutableStateOf<String?>(null)
+    /** A prompt the Build chat sends next (e.g. the summary after a GitHub import). */
+    var chatPrompt by mutableStateOf<String?>(null)
+    /** Adopt a server project (GitHub import) as this chat's project; its index.html (if any) becomes the preview. */
+    fun adopt(c: Context, p: JSONObject, indexHtml: String?) {
+        setPid(c, chatKey, p.getString("id")); project = p
+        p.optString("name").takeIf { it.isNotBlank() }?.let { prefs(c).edit().putString("name:$chatKey", it.take(80)).apply(); name = it.take(80) }
+        if (!indexHtml.isNullOrBlank()) { remember(c, chatKey, indexHtml); setUploaded(c, chatKey, htmlTick) }
+    }
 
     private fun prefs(c: Context) = c.getSharedPreferences("naje_build_pub", Context.MODE_PRIVATE)
     private fun htmlFile(c: Context, key: String) = java.io.File(java.io.File(c.filesDir, "build-pub").apply { mkdirs() }, key.replace(Regex("[^\\w-]"), "_") + ".html")
@@ -103,6 +113,7 @@ object BuildPub {
     }
     /** Make sure a project exists for this chat and holds the latest page; returns the fresh project. */
     suspend fun sync(c: Context, name: String): JSONObject {
+        if (html == null && (project?.optInt("current_version") ?: 0) > 0) return project!!
         val page = html ?: throw ApiError(L("ابنِ التطبيق أول، بعدين انشره.", "Build the app first, then publish it."))
         var pid = pidOf(c, chatKey)
         if (pid == null || project == null) {
@@ -134,6 +145,7 @@ private fun share(ctx: Context, text: String) = ctx.startActivity(Intent.createC
 /** «شارك على الإنترنت»: the Android share sheet with the app name and its link. */
 private fun shareApp(ctx: Context, name: String?, url: String) = ctx.startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).setType("text/plain")
     .putExtra(Intent.EXTRA_SUBJECT, name.orEmpty()).putExtra(Intent.EXTRA_TEXT, if (name.isNullOrBlank()) url else "$name\n$url"), L("شارك على الإنترنت", "Share online")))
+@Composable fun GithubMark(): androidx.compose.ui.graphics.vector.ImageVector = androidx.compose.ui.graphics.vector.ImageVector.vectorResource(R.drawable.ic_github_mark)
 private fun openLink(ctx: Context, url: String) = runCatching { ctx.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url))) }
 private fun copyPlain(ctx: Context, text: String) {
     val cm = ctx.getSystemService(Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager
@@ -176,7 +188,7 @@ private fun copyPlain(ctx: Context, text: String) {
                         DropdownMenuItem({ Text(L("تحديث", "Update")) }, { menu = false; onPublish() }, leadingIcon = { Icon(Icons.Outlined.Refresh, null, Modifier.size(18.dp)) })
                         DropdownMenuItem({ Text(L("عرض الملفات", "View files")) }, { menu = false; BuildPub.sheet = "files" }, leadingIcon = { Icon(Icons.Outlined.FolderOpen, null, Modifier.size(18.dp)) })
                         DropdownMenuItem({ Text(L("تحميل", "Download")) }, { menu = false; if (!preview) scope.launch { busy = "zip"; downloadZip(ctx, appName); busy = null } }, leadingIcon = { Icon(Icons.Outlined.Download, null, Modifier.size(18.dp)) })
-                        DropdownMenuItem({ Text(L("ادفع إلى GitHub", "Push to GitHub")) }, { menu = false; BuildPub.sheet = "github" }, leadingIcon = { Icon(Icons.Outlined.Code, null, Modifier.size(18.dp)) })
+                        DropdownMenuItem({ Text(L("ادفع إلى GitHub", "Push to GitHub")) }, { menu = false; BuildPub.sheet = "github" }, leadingIcon = { Icon(GithubMark(), null, Modifier.size(18.dp)) })
                     }
                 }
                 Spacer(Modifier.weight(1f))
@@ -242,7 +254,7 @@ suspend fun downloadZip(ctx: Context, name: String) {
         }
     }
     ModalBottomSheet(dismiss, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true), containerColor = Paper, shape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp)) {
-        Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp).padding(bottom = 28.dp).verticalScroll(rememberScrollState()).animateContentSize()) {
+        Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp).padding(bottom = 28.dp).verticalScroll(androidx.compose.foundation.rememberScrollState()).animateContentSize()) {
             Box(Modifier.fillMaxWidth().height(48.dp)) {
                 Text(L("نشر التطبيق", "Publish app"), Modifier.align(Alignment.Center), color = Ink, fontSize = 17.sp, fontWeight = FontWeight.SemiBold)
                 IconButton(dismiss, Modifier.align(Alignment.CenterEnd).size(44.dp)) { Icon(Icons.Outlined.Close, L("إغلاق", "Close"), tint = Muted) }
@@ -416,7 +428,7 @@ suspend fun downloadZip(ctx: Context, name: String) {
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable private fun SubSheet(title: String, desc: String?, dismiss: () -> Unit, content: @Composable ColumnScope.() -> Unit) {
     ModalBottomSheet(dismiss, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true), containerColor = Paper, shape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp)) {
-        Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp).padding(bottom = 28.dp).verticalScroll(rememberScrollState()).animateContentSize()) {
+        Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp).padding(bottom = 28.dp).verticalScroll(androidx.compose.foundation.rememberScrollState()).animateContentSize()) {
             Row(Modifier.fillMaxWidth().height(48.dp), verticalAlignment = Alignment.CenterVertically) {
                 IconButton(dismiss, Modifier.size(44.dp)) { Icon(Icons.AutoMirrored.Outlined.ArrowBack, L("رجوع", "Back"), tint = Ink) }
                 Text(title, color = Ink, fontSize = 18.sp, fontWeight = FontWeight.SemiBold)
@@ -701,6 +713,7 @@ private fun fmtBytes(b: Long) = if (b < 1024) "$b B" else if (b < 1024 * 1024) "
     var busy by remember { mutableStateOf(false) }
     var err by remember { mutableStateOf<String?>(null) }
     var done by remember { mutableStateOf<JSONObject?>(null) }
+    var newBranch by remember { mutableStateOf(false) }; var branchName by remember { mutableStateOf("") }
     suspend fun refresh() { st = runCatching { JSONObject(Backend.get("/v1/github/status")) }.onFailure { err = it.message }.getOrNull() }
     LaunchedEffect(Unit) { if (!preview) refresh() }
     val repo = BuildPub.project?.optJSONObject("github")?.optString("repo")?.ifBlank { null } ?: if (preview && PreviewFlags.sub == "pub-github-linked") "naje-dev/moon-royal-thunder-pepper" else null
@@ -721,16 +734,27 @@ private fun fmtBytes(b: Long) = if (b < 1024) "$b B" else if (b < 1024 * 1024) "
                     Text(L("مربوط بحساب ", "Connected as ") + "\u2066@" + s.optString("login") + "\u2069", color = Ink, fontSize = 14.sp)
                 }
                 repo?.let { Spacer(Modifier.height(8.dp)); CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) { Text("github.com/$it", color = Muted, fontSize = 13.sp, fontFamily = FontFamily.Monospace) } }
-                done?.let { Spacer(Modifier.height(8.dp)); Text(L("انرفع commit ", "Pushed commit ") + it.optString("short") + L(" للنسخة ", " for version ") + it.optInt("version"), color = Ink, fontSize = 13.sp) }
+                done?.let { Spacer(Modifier.height(8.dp)); Text(L("انرفع commit ", "Pushed commit ") + it.optString("short") + L(" على ", " to ") + "\u2066" + it.optString("branch") + "\u2069" + L(" للنسخة ", " for version ") + it.optInt("version"), color = Ink, fontSize = 13.sp) }
+                val curBranch = BuildPub.project?.optJSONObject("github")?.optString("branch")?.ifBlank { null }
+                if (repo != null) {
+                    Spacer(Modifier.height(12.dp))
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Checkbox(newBranch, { newBranch = it }); Text(L("ادفع على فرع جديد", "Push to a new branch"), color = Ink, fontSize = 14.sp) }
+                    if (newBranch) OutlinedTextField(branchName, { branchName = it.trim().replace(Regex("[^\\w./-]"), "-").take(80) }, Modifier.fillMaxWidth(), singleLine = true,
+                        placeholder = { Text("naje/update", fontSize = 13.sp) }, shape = RoundedCornerShape(12.dp))
+                    else curBranch?.let { Text(L("الفرع: ", "Branch: ") + "\u2066$it\u2069", color = Muted, fontSize = 13.sp) }
+                }
                 Spacer(Modifier.height(16.dp))
-                SaveButton(busy, label = if (repo == null) L("اعمل مستودع وادفع", "Create repo and push") else L("ادفع التحديث", "Push update")) {
+                SaveButton(busy, enabled = !newBranch || branchName.isNotBlank(), label = if (repo == null) L("اعمل مستودع وادفع", "Create repo and push") else L("ادفع التحديث", "Push update")) {
                     if (preview) return@SaveButton
                     busy = true; err = null
                     scope.launch {
                         runCatching {
                             val id = BuildPub.sync(ctx, appName).getString("id")
-                            val r = Backend.call("/v1/build/projects/$id/github/push", JSONObject())
-                            BuildPub.project = JSONObject(BuildPub.project.toString()).put("github", JSONObject().put("repo", r.optString("repo")))
+                            val r = Backend.call("/v1/build/projects/$id/github/push", JSONObject().apply { if (newBranch && branchName.isNotBlank()) put("new_branch", branchName) })
+                            val g = BuildPub.project?.optJSONObject("github") ?: JSONObject()
+                            BuildPub.project = JSONObject(BuildPub.project.toString()).put("github", JSONObject(g.toString()).put("repo", r.optString("repo")).put("branch", r.optString("branch")))
+                            newBranch = false
                             r
                         }.onSuccess { done = it }.onFailure { err = it.message }
                         busy = false
@@ -755,6 +779,7 @@ private fun fmtBytes(b: Long) = if (b < 1024) "$b B" else if (b < 1024 * 1024) "
         "domain" -> PubDomainSheet(preview) { BuildPub.sheet = "publish" }
         "files" -> PubFilesSheet(preview, appName) { BuildPub.sheet = null }
         "github" -> PubGithubSheet(preview, appName) { BuildPub.sheet = null }
+        "gh-import" -> GithubImportSheet(preview) { BuildPub.sheet = null }
     }
 }
 
@@ -764,3 +789,94 @@ fun previewPubProject(published: Boolean): JSONObject = JSONObject().put("id", "
         if (published) put("published", JSONObject().put("slug", "moon-royal-thunder-pepper").put("version", 3).put("url", "https://moon-royal-thunder-pepper$SITES_SUFFIX")
             .put("fallback_url", "https://naje-ai.qelvaai.com/s/moon-royal-thunder-pepper/").put("open_url", "https://naje-ai.qelvaai.com/s/moon-royal-thunder-pepper/"))
     }
+
+/** «استورد من GitHub» (owner, Oct 31): connect through naje-builder if needed → repo (search, recent first) → branch (search, recent first) → import. */
+@Composable fun GithubImportSheet(preview: Boolean, dismiss: () -> Unit) {
+    val ctx = LocalContext.current; val scope = rememberCoroutineScope()
+    val demo = preview && PreviewFlags.sub.startsWith("gh-import")
+    var st by remember { mutableStateOf<JSONObject?>(if (preview) JSONObject().put("configured", true).put("connected", true).put("login", "naje-dev") else null) }
+    var err by remember { mutableStateOf<String?>(null) }
+    var repo by remember { mutableStateOf<String?>(if (demo && PreviewFlags.sub == "gh-import-branch") "naje-dev/moon-store" else null) }
+    var q by remember { mutableStateOf("") }
+    var items by remember { mutableStateOf<List<JSONObject>?>(null) }
+    var busy by remember { mutableStateOf(false) }
+    suspend fun refresh() { st = runCatching { JSONObject(Backend.get("/v1/github/status")) }.onFailure { err = it.message }.getOrNull() }
+    LaunchedEffect(Unit) { if (!preview) refresh() }
+    val connected = st?.optBoolean("connected") == true
+    LaunchedEffect(repo, q, connected) {
+        if (!connected) return@LaunchedEffect
+        if (preview) { items = if (repo == null) listOf(
+                JSONObject().put("full_name", "naje-dev/moon-store").put("private", true).put("pushed_at", "2026-10-31T19:20:00Z").put("description", "Perfume store"),
+                JSONObject().put("full_name", "naje-dev/portfolio").put("private", false).put("pushed_at", "2026-10-28T10:00:00Z"),
+                JSONObject().put("full_name", "qelva/landing-2026").put("private", true).put("pushed_at", "2026-10-20T08:00:00Z"))
+            else listOf(JSONObject().put("name", "main").put("default", true).put("committed_at", "2026-10-31T19:20:00Z"),
+                JSONObject().put("name", "feature/cart").put("committed_at", "2026-10-30T12:00:00Z"), JSONObject().put("name", "dev").put("committed_at", "2026-10-25T12:00:00Z"))
+            return@LaunchedEffect }
+        kotlinx.coroutines.delay(250); items = null; err = null
+        val path = if (repo == null) "/v1/github/repos?q=" + Uri.encode(q) else "/v1/github/branches?repo=" + Uri.encode(repo) + "&q=" + Uri.encode(q)
+        runCatching { JSONObject(Backend.get(path)).optJSONArray("data") }.onSuccess { a -> items = (0 until (a?.length() ?: 0)).map { a!!.getJSONObject(it) } }.onFailure { err = it.message; items = emptyList() }
+    }
+    fun ago(iso: String): String = runCatching { val t = java.time.Instant.parse(iso).toEpochMilli(); fmtTime(t) }.getOrDefault("")
+    fun doImport(branch: String) {
+        if (preview) return
+        busy = true; err = null
+        scope.launch {
+            runCatching { Backend.call("/v1/build/github/import", JSONObject().put("repo", repo).put("branch", branch)) }
+                .onSuccess { r ->
+                    BuildPub.adopt(ctx, r, r.optString("index_html").takeIf { r.has("index_html") && !r.isNull("index_html") })
+                    val kf = r.optJSONArray("key_files"); val paths = r.optJSONArray("paths")
+                    val sb = StringBuilder()
+                    sb.append(L("استوردت المشروع ", "I imported ")).append(r.optString("repo")).append(L(" (فرع ", " (branch ")).append(r.optString("branch")).append(L(") من GitHub: ", ") from GitHub: "))
+                        .append(r.optInt("imported")).append(L(" ملف", " files"))
+                    if (r.optInt("skipped") > 0) sb.append(L("، وتخطّيت ", ", skipped ")).append(r.optInt("skipped")).append(L(" (مكتبات، ملفات ثنائية أو كبيرة)", " (dependencies, binary or large files)"))
+                    sb.append(L(".\nلخّصلي المشروع باختصار: شو بيعمل، التقنيات، والبنية، وبعدين كمّل معي عليه.", ".\nSummarize the project briefly: what it does, the stack and the structure, then let's continue on it."))
+                    sb.append("\n\n[files]\n").append((0 until (paths?.length() ?: 0)).joinToString("\n") { paths!!.getString(it) }.take(6000))
+                    for (i in 0 until (kf?.length() ?: 0)) kf!!.getJSONObject(i).let { sb.append("\n\n[").append(it.optString("path")).append("]\n").append(it.optString("text")) }
+                    BuildPub.chatPrompt = sb.toString(); dismiss()
+                }.onFailure { err = it.message }
+            busy = false
+        }
+    }
+    SubSheet(if (repo == null) L("استورد من GitHub", "Import from GitHub") else L("اختار الفرع", "Pick a branch"),
+        if (repo == null) L("اختار مستودع من اللي سمحت لتطبيق ناجي يوصلها، وناجي بيكمّل عليه.", "Pick a repository you allowed NAJE's app to access, and Naje continues from it.") else repo, dismiss) {
+        val s = st
+        when {
+            s == null && err == null -> Box(Modifier.fillMaxWidth().height(80.dp), contentAlignment = Alignment.Center) { CircularProgressIndicator(Modifier.size(24.dp), strokeWidth = 2.dp) }
+            s != null && !s.optBoolean("configured") -> Text(L("ربط GitHub مش مفعّل على ناجي لسّا.", "GitHub isn't enabled on NAJE yet."), color = Muted, fontSize = 14.sp)
+            s != null && !connected -> {
+                Text(L("اربط حسابك عن طريق تطبيق ناجي على GitHub. إنت بتختار المستودعات المسموحة، وما بتحتاج تكتب كلمة سر أو توكن.", "Connect through NAJE's GitHub App. You choose which repositories it can access; no password or token needed."), color = Muted, fontSize = 14.sp, lineHeight = 22.sp)
+                Spacer(Modifier.height(16.dp))
+                SaveButton(false, label = L("اربط GitHub", "Connect GitHub")) { s.optString("connect_url").takeIf { it.isNotBlank() }?.let { openLink(ctx, it) } }
+                TextButton({ if (!preview) scope.launch { refresh() } }, Modifier.fillMaxWidth()) { Text(L("ربطت؟ حدّث الحالة", "Connected? Refresh")) }
+            }
+            s != null -> {
+                OutlinedTextField(q, { q = it }, Modifier.fillMaxWidth(), singleLine = true, shape = RoundedCornerShape(12.dp), leadingIcon = { Icon(androidx.compose.material.icons.Icons.Outlined.Search, null, Modifier.size(18.dp)) },
+                    placeholder = { Text(if (repo == null) L("ابحث بالمستودعات", "Search repositories") else L("ابحث بالفروع", "Search branches"), fontSize = 13.sp) })
+                Spacer(Modifier.height(8.dp))
+                val list = items
+                if (list == null || busy) Box(Modifier.fillMaxWidth().height(80.dp), contentAlignment = Alignment.Center) { CircularProgressIndicator(Modifier.size(24.dp), strokeWidth = 2.dp) }
+                else if (list.isEmpty()) Text(if (repo == null) L("ما في مستودعات. اسمح لتطبيق ناجي يوصل لمستودعاتك من إعدادات GitHub.", "No repositories. Allow NAJE's app to access them in GitHub settings.") else L("ما في فروع بهالاسم.", "No matching branches."),
+                    color = Muted, fontSize = 13.sp, modifier = Modifier.padding(vertical = 12.dp))
+                else Column(Modifier.heightIn(max = 380.dp).verticalScroll(androidx.compose.foundation.rememberScrollState())) {
+                    list.forEach { o ->
+                        val title = if (repo == null) o.optString("full_name") else o.optString("name")
+                        val sub = buildList {
+                            if (repo == null) add(if (o.optBoolean("private")) L("خاص", "Private") else L("عام", "Public")) else if (o.optBoolean("default")) add(L("الفرع الأساسي", "Default branch"))
+                            ago(o.optString(if (repo == null) "pushed_at" else "committed_at")).takeIf { it.isNotBlank() }?.let { add(it) }
+                        }.joinToString(" · ")
+                        Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).clickable { if (repo == null) { repo = o.optString("full_name"); q = "" } else doImport(o.optString("name")) }
+                            .padding(horizontal = 8.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+                            Icon(if (repo == null) GithubMark() else androidx.compose.material.icons.Icons.Outlined.AltRoute, null, Modifier.size(20.dp), tint = Ink); Spacer(Modifier.width(12.dp))
+                            Column(Modifier.weight(1f)) {
+                                CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) { Text(title, color = Ink, fontSize = 14.sp, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis, modifier = Modifier.fillMaxWidth(), textAlign = if (Lang.en) TextAlign.Start else TextAlign.End) }
+                                if (sub.isNotBlank()) Text(sub, color = Muted, fontSize = 12.sp) }
+                            Icon(androidx.compose.material.icons.Icons.AutoMirrored.Outlined.KeyboardArrowRight, null, Modifier.size(18.dp), tint = Muted)
+                        }
+                    }
+                }
+                if (repo != null) TextButton({ repo = null; q = "" }, Modifier.fillMaxWidth()) { Text(L("مستودع تاني", "Another repository")) }
+            }
+        }
+        err?.let { Text(it, color = MaterialTheme.colorScheme.error, fontSize = 13.sp, modifier = Modifier.padding(top = 10.dp)) }
+    }
+}

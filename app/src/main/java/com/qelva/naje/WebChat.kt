@@ -691,9 +691,11 @@ fun WebComposer(input: String, onInput: (String) -> Unit, busy: Boolean, onStop:
     ModalBottomSheet(dismiss, containerColor = Bar, dragHandle = { NajeGrabber() }) {
     val ctx = LocalContext.current
     Column(Modifier.padding(horizontal = 24.dp).padding(bottom = 32.dp).verticalScroll(rememberScrollState())) {
+        LaunchedEffect(Unit) { Billing.refreshWallet() }
         PayGate.reason?.let { InsufficientNote(it) }
         Text(tr(R.string.s_04a769d7), style = MaterialTheme.typography.titleLarge, color = Ink)
         Text(tr(R.string.s_f6f47757), color = Muted, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.padding(top = 8.dp))
+        WalletSummary()
         Column(Modifier.fillMaxWidth().padding(top = 8.dp).tile(18.dp)) {
             PACKAGES.forEachIndexed { i, p -> if (i > 0) NajeDivider(startInset = 16.dp); PackageCard(p) }
         }

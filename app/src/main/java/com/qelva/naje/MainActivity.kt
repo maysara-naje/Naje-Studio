@@ -674,15 +674,19 @@ fun fmtTime(ms: Long): String = keepLatn(SimpleDateFormat(tr(R.string.s_ac20e283
                 Text(p.name, style = MaterialTheme.typography.titleMedium, color = Ink)
                 Text(listOfNotNull(p.tagline, p.badge).joinToString(" · "), color = Muted, fontSize = 13.sp) }
                 Column(horizontalAlignment = Alignment.End) {
-                Text(Billing.prices[p.id]?.takeIf { it.isNotBlank() } ?: "$${p.usd}", style = MaterialTheme.typography.titleMedium, color = Ink)
-                Text(tr(R.string.s_b2b7a3a0, p.points), color = Muted, fontSize = 12.sp)
+                Text((Billing.prices[p.id]?.takeIf { it.isNotBlank() } ?: "$${p.usd}") + (if (Lang.en) " / month" else " · شهري"), style = MaterialTheme.typography.titleMedium, color = Ink)
+                Text(if (Lang.en) "${p.points} points a month" else "${p.points} نقطة كل شهر", color = Muted, fontSize = 12.sp)
             } }
+            val sub = activeSub(p.id)
+            if (sub != null) Text(sub.optLong("renewsAt", 0L).takeIf { it > 0 }?.let { if (Lang.en) "Subscribed · renews on ${walletDate(it)}" else "مشترك · بيتجدد بتاريخ ${walletDate(it)}" }
+                ?: (if (Lang.en) "Subscribed · renewal is off" else "مشترك · التجديد موقّف"), color = Accent, fontSize = 12.sp, modifier = Modifier.padding(top = 4.dp))
             if (open) { Spacer(Modifier.height(10.dp)); p.features.forEach { f -> Text(f, color = Ink, fontSize = 14.sp, lineHeight = 22.sp, modifier = Modifier.padding(vertical = 3.dp)) }
-                Button({ (ctx as? android.app.Activity)?.let { Billing.buy(it, p.id) } }, Modifier.fillMaxWidth().padding(top = 12.dp).height(48.dp), shape = RoundedCornerShape(12.dp), enabled = Billing.busy.value == null) {
+                Text(subscriptionTerms(p.points), color = Muted, fontSize = 12.sp, lineHeight = 18.sp, modifier = Modifier.padding(top = 8.dp))
+                if (sub != null) ManageSubscriptionButton(Billing.PRODUCT_OF[p.id]) else Button({ (ctx as? android.app.Activity)?.let { Billing.buy(it, p.id) } }, Modifier.fillMaxWidth().padding(top = 12.dp).height(48.dp), shape = RoundedCornerShape(12.dp), enabled = Billing.busy.value == null) {
                     if (Billing.busy.value == p.id) Row(verticalAlignment = Alignment.CenterVertically) {
                         CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp, color = MaterialTheme.colorScheme.onPrimary)
                         Spacer(Modifier.width(10.dp)); Text(if (Lang.en) "Waiting for Google Play" else "بانتظار Google Play", color = MaterialTheme.colorScheme.onPrimary, fontSize = 13.sp)
-                    } else Text(tr(R.string.s_ac6714f6)) }
+                    } else Text(if (Lang.en) "Subscribe with Google Play" else "اشترك عبر Google Play") }
                 Billing.status.value?.let { Text(it, color = Muted, fontSize = 12.sp, modifier = Modifier.padding(top = 8.dp)) } }
         } }
 

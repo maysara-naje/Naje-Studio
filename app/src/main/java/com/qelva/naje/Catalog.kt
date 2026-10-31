@@ -41,7 +41,7 @@ val TYPE_STARTERS get() = mapOf(
     "voice" to listOf(Starter(tr(R.string.s_18c26bc7), tr(R.string.s_3706518d), tr(R.string.s_374de868)), Starter(tr(R.string.s_aa0b2657), tr(R.string.s_f7d6b297), tr(R.string.s_ddd59f0b))),
     "ui" to listOf(Starter(tr(R.string.s_d59318f5), tr(R.string.s_72f42675), tr(R.string.s_077b1911)), Starter(tr(R.string.s_7c039ae8), tr(R.string.s_f61e7772), tr(R.string.s_821f8fe9))))
 
-/** Naje tiers (Play one-time products, see PLAY_PRODUCTS.md). tier = highestPurchasedTier the server credits. */
+/** Naje tiers: monthly Play subscriptions naje_<id>_monthly, base plan `monthly` (t425u). The tier comes from the active subscription. */
 data class Pkg(val id: String, val name: String, val tagline: String, val points: Int, val usd: Int, val badge: String?, val features: List<String>, val tier: Int = 0)
 val PACKAGES get() = listOf(   // PRICING.md §4: names and prices unchanged; Core/Pro/Ultra carry a quiet bonus.
     Pkg("lite", tr(R.string.t_lite), tr(R.string.t_lite_tag), 50, 5, null, listOf(tr(R.string.f_pts50), tr(R.string.f_img_all), tr(R.string.f_q_lite), tr(R.string.f_vid10), tr(R.string.f_caps_lite), tr(R.string.f_live_lite), tr(R.string.f_creatively), tr(R.string.f_prompt)), tier = 1),
@@ -52,26 +52,26 @@ val PACKAGES get() = listOf(   // PRICING.md §4: names and prices unchanged; Co
 /** Specialist plans (PRICING.md, Oct 2026): sold beside the 4 tiers, never change highestPurchasedTier; the server adds the id to users.specialistPlans. */
 val SPECIALIST_PACKAGES get() = listOf(
     Pkg("dev", "Naje Dev", if (Lang.en) "For developers: build, code and bots" else "للمطوّرين: بناء وكود وبوتات", 290, 25, null, if (Lang.en) listOf(
-        "290 points added to your balance instantly · 40 of them a gift",
+        "290 points every month, the first right away · 40 of them a gift",
         "Studios: Developer, Naje Build, Naje Bot, Naje Source, Naje Prompt",
         "Full Pro text models",
         "Images up to 1K",
         "720p video up to 10 seconds",
         "Naje Build: 5 apps, 2 GB each, plus a custom domain") else listOf(
-        "290 نقطة تنضاف لرصيدك فورًا · منها 40 هدية",
+        "290 نقطة كل شهر، أول دفعة فورًا · منها 40 هدية",
         "الاستوديوهات: المطوّر، ناجي بيلد، ناجي بوت، ناجي المصدر، ناجي برومبت",
         "نصوص Pro كاملة",
         "صور حتى 1K",
         "فيديو 720p حتى 10 ثوانٍ",
         "ناجي بيلد: 5 تطبيقات، 2 غيغابايت لكل تطبيق، مع نطاق خاص")),
     Pkg("design", "Naje Design", if (Lang.en) "For designers: identity, ads and images" else "للمصمّمين: هوية وإعلانات وصور", 290, 25, null, if (Lang.en) listOf(
-        "290 points added to your balance instantly · 40 of them a gift",
+        "290 points every month, the first right away · 40 of them a gift",
         "Studios: Naje Brand, Creative Studio, Naje Ad, Naje Prompt",
         "Core text models (Pro for planning only)",
         "Images up to 4K including the Pro model, up to 200 images a day",
         "1080p video up to 30 seconds",
         "SVG export, a full brand identity kit, and saved brand projects") else listOf(
-        "290 نقطة تنضاف لرصيدك فورًا · منها 40 هدية",
+        "290 نقطة كل شهر، أول دفعة فورًا · منها 40 هدية",
         "الاستوديوهات: ناجي براند، الاستوديو الإبداعي، ناجي إعلان، ناجي برومبت",
         "نصوص Core (وPro للتخطيط فقط)",
         "صور حتى 4K مع نموذج Pro، حتى 200 صورة يوميًا",

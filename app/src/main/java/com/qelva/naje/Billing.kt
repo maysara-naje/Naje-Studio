@@ -13,14 +13,26 @@ import java.security.MessageDigest
 import kotlin.coroutines.resume
 
 /**
- * Google Play Billing — the ONLY payment path on Android (Play policy). Each web package (pkg_5/10/20) maps to a
- * consumable in-app product. Flow: launchBillingFlow → onPurchasesUpdated → POST /api/play/verify (server checks the
- * token with the Android Publisher API, credits points idempotently, consumes) → client consume as a fallback.
- * Unfinished purchases are re-sent on every connect so nothing paid is ever lost.
+ * Google Play Billing — the ONLY payment path on Android (Play policy).
+ * Packs are monthly auto-renewing SUBSCRIPTIONS (t425u): product naje_<plan>_monthly, base plan `monthly`.
+ * Flow: launchBillingFlow (offer token) → onPurchasesUpdated → POST /api/play/subscription/verify (server reads
+ * purchases.subscriptionsv2, grants the plan's points as a lot that expires 3 months later, once per orderId,
+ * acknowledges) → client acknowledge as a fallback. Subscriptions are acknowledged, never consumed.
+ * On every connect: owned subscriptions go to /api/play/sync (renewals, lapses) and unfinished old one-time
+ * purchases (naje_<plan>, INAPP) still go to /api/play/verify so nothing paid is ever lost.
  */
 object Billing : PurchasesUpdatedListener {
     /** tier id → Play product id (see PLAY_PRODUCTS.md) */
-    val PRODUCT_OF = mapOf("lite" to "naje_lite", "core" to "naje_core", "pro" to "naje_pro", "ultra" to "naje_ultra", "dev" to "naje_dev", "design" to "naje_design")
+    val PRODUCT_OF = mapOf("lite" to "naje_lite_monthly", "core" to "naje_core_monthly", "pro" to "naje_pro_monthly", "ultra" to "naje_ultra_monthly", "dev" to "naje_dev_monthly", "design" to "naje_design_monthly")
+    /** Old one-time products: only to finish purchases made before subscriptions. */
+    private val LEGACY_INAPP = setOf("naje_lite", "naje_core", "naje_pro", "naje_ultra", "naje_dev", "naje_design")
+    const val BASE_PLAN = "monthly"
+    private val RANK = mapOf("lite" to 1, "core" to 2, "pro" to 3, "ultra" to 4)
+    /** Server wallet (/api/play/sync, /api/points/wallet): balance, next expiry, subscriptions with renewal dates. */
+    val wallet = mutableStateOf<JSONObject?>(null)
+    /** productId → purchase token of subscriptions this Play account owns. */
+    private val ownedSubs = mutableMapOf<String, String>()
+    private val offerToken = mutableMapOf<String, String>()
     val prices = mutableStateMapOf<String, String>()          // pkg id → localized Play price
     val status = mutableStateOf<String?>(null)                 // last user-visible result
     val busy = mutableStateOf<String?>(null)                   // pkg id being bought
@@ -74,7 +86,7 @@ object Billing : PurchasesUpdatedListener {
     private suspend fun loadProducts() {
         val c = client ?: return
         val params = QueryProductDetailsParams.newBuilder().setProductList(PRODUCT_OF.values.map {
-            QueryProductDetailsParams.Product.newBuilder().setProductId(it).setProductType(BillingClient.ProductType.INAPP).build() }).build()
+            QueryProductDetailsParams.Product.newBuilder().setProductId(it).setProductType(BillingClient.ProductType.SUBS).build() }).build()
         val (code, list, unfetched) = suspendCancellableCoroutine { k -> c.queryProductDetailsAsync(params) { r, res ->
             if (r.responseCode != BillingClient.BillingResponseCode.OK) lastDebug = r.debugMessage.orEmpty()
             else if (res.unfetchedProductList.isNotEmpty()) lastDebug = res.unfetchedProductList.joinToString { "${it.productId}:${it.statusCode}" }
@@ -83,7 +95,11 @@ object Billing : PurchasesUpdatedListener {
         if (code == BillingClient.BillingResponseCode.OK) { missing.clear(); missing.addAll(unfetched) }
         android.util.Log.i("NajeBilling", "query code=$code got=${list.map { it.productId }} unfetched=$unfetched")
         list.forEach { d -> details[d.productId] = d; missing.remove(d.productId)
-            PRODUCT_OF.entries.firstOrNull { it.value == d.productId }?.let { prices[it.key] = d.oneTimePurchaseOfferDetails?.formattedPrice ?: "" } }
+            // The base plan `monthly` without an extra offer; its last pricing phase is the recurring monthly price.
+            val offers = d.subscriptionOfferDetails.orEmpty().filter { it.basePlanId == BASE_PLAN }
+            val o = offers.firstOrNull { it.offerId == null } ?: offers.firstOrNull()
+            if (o != null) offerToken[d.productId] = o.offerToken
+            PRODUCT_OF.entries.firstOrNull { it.value == d.productId }?.let { prices[it.key] = o?.pricingPhases?.pricingPhaseList?.lastOrNull()?.formattedPrice ?: "" } }
     }
 
     private fun installedFromPlay(): Boolean = runCatching {
@@ -125,9 +141,17 @@ object Billing : PurchasesUpdatedListener {
             if (details[pid] == null) loadProducts()
             val d = details[pid] ?: run {
                 fail(reason(if (lastQueryCode != BillingClient.BillingResponseCode.OK) lastQueryCode else BillingClient.BillingResponseCode.ITEM_UNAVAILABLE, pid)); return@launch }
-            val r = client!!.launchBillingFlow(activity, BillingFlowParams.newBuilder()
-                .setProductDetailsParamsList(listOf(BillingFlowParams.ProductDetailsParams.newBuilder().setProductDetails(d).build()))
-                .setObfuscatedAccountId(accountHash(uid)).build())
+            val tok = offerToken[pid] ?: run { fail(reason(BillingClient.BillingResponseCode.ITEM_UNAVAILABLE, pid)); return@launch }
+            val flow = BillingFlowParams.newBuilder()
+                .setProductDetailsParamsList(listOf(BillingFlowParams.ProductDetailsParams.newBuilder().setProductDetails(d).setOfferToken(tok).build()))
+                .setObfuscatedAccountId(accountHash(uid))
+            // One main plan at a time: switching replaces the current one. Up = now at the full new price (its points
+            // are granted with the new order); down = from the next renewal. Dev/Design run beside any plan.
+            RANK[pkgId]?.let { newRank -> PRODUCT_OF.entries.firstOrNull { (k, v) -> RANK[k] != null && k != pkgId && ownedSubs[v] != null }?.let { (k, v) ->
+                flow.setSubscriptionUpdateParams(BillingFlowParams.SubscriptionUpdateParams.newBuilder().setOldPurchaseToken(ownedSubs[v]!!)
+                    .setSubscriptionReplacementMode(if (newRank > (RANK[k] ?: 0)) BillingFlowParams.SubscriptionUpdateParams.ReplacementMode.CHARGE_FULL_PRICE
+                        else BillingFlowParams.SubscriptionUpdateParams.ReplacementMode.DEFERRED).build()) } }
+            val r = client!!.launchBillingFlow(activity, flow.build())
             if (r.responseCode == BillingClient.BillingResponseCode.ITEM_ALREADY_OWNED) { recover(); return@launch }
             if (r.responseCode != BillingClient.BillingResponseCode.OK) fail(reason(r.responseCode, pid))
         }
@@ -151,13 +175,26 @@ object Billing : PurchasesUpdatedListener {
         recovering = true
         try {
             val owned = suspendCancellableCoroutine { k -> c.queryPurchasesAsync(QueryPurchasesParams.newBuilder().setProductType(BillingClient.ProductType.INAPP).build()) { _, l -> k.resume(l) } }
-            owned.forEach { handle(it) }
+            owned.filter { it.products.any { p -> p in LEGACY_INAPP } }.forEach { handle(it) }
+            val subs = suspendCancellableCoroutine { k -> c.queryPurchasesAsync(QueryPurchasesParams.newBuilder().setProductType(BillingClient.ProductType.SUBS).build()) { _, l -> k.resume(l) } }
+            ownedSubs.clear(); subs.forEach { p -> p.products.firstOrNull()?.let { ownedSubs[it] = p.purchaseToken } }
+            subs.filter { !it.isAcknowledged }.forEach { handle(it) }
+            sync()
         } finally { recovering = false }
     }
+
+    /** App launch / renewal check: the server re-reads every subscription token (renewals grant once per orderId). */
+    suspend fun sync() {
+        if (Backend.uid == null) return
+        runCatching { withContext(Dispatchers.IO) { Backend.call("/api/play/sync", JSONObject().put("purchaseTokens", org.json.JSONArray(ownedSubs.values.toList()))) } }
+            .onSuccess { j -> j.optJSONObject("wallet")?.let { wallet.value = it } }
+    }
+    fun refreshWallet() { scope.launch { if (client?.isReady == true) recover() else sync() } }
 
     private suspend fun handle(p: Purchase) {
         if (p.purchaseState == Purchase.PurchaseState.PENDING) { busy.value = null; status.value = tr(R.string.bill_pending); return }
         if (p.purchaseState != Purchase.PurchaseState.PURCHASED) return
+        if (p.products.none { it in LEGACY_INAPP }) { handleSub(p); return }
         val res = runCatching { withContext(Dispatchers.IO) { Backend.call("/api/play/verify", JSONObject().put("productId", p.products.firstOrNull()).put("purchaseToken", p.purchaseToken).put("orderId", p.orderId)) } }
         busy.value = null
         res.onSuccess { j ->
@@ -180,6 +217,27 @@ object Billing : PurchasesUpdatedListener {
             } else status.value = tr(R.string.bill_failed)
         }.onFailure { status.value = tr(R.string.bill_retry) } // not consumed → retried on next launch
     }
+
+    private suspend fun handleSub(p: Purchase) {
+        val pid = p.products.firstOrNull() ?: return
+        ownedSubs[pid] = p.purchaseToken
+        val res = runCatching { withContext(Dispatchers.IO) { Backend.call("/api/play/subscription/verify", JSONObject().put("productId", pid).put("purchaseToken", p.purchaseToken)) } }
+        busy.value = null
+        res.onSuccess { j ->
+            j.optJSONObject("wallet")?.let { wallet.value = it }
+            if (pid == "naje_design_monthly") BrandAccess.specialist = (BrandAccess.specialist + "design").distinct()
+            if (pid == "naje_dev_monthly") BrandAccess.specialist = (BrandAccess.specialist + "dev").distinct()
+            val pts = j.optInt("points_added")
+            status.value = if (pts > 0) tr(R.string.bill_done, pts) else if (Lang.en) "Subscription is active" else "اشتراكك فعّال"
+            hapticView?.let { Haptic.confirm(it) }
+            runCatching { val app = hapticView?.context?.applicationContext; if (app != null && pts > 0) Prefs.setLastPurchase(app, pid, pts, System.currentTimeMillis()) }
+            // Subscriptions are acknowledged (the server does it; this is the fallback), never consumed.
+            if (!p.isAcknowledged) client?.acknowledgePurchase(AcknowledgePurchaseParams.newBuilder().setPurchaseToken(p.purchaseToken).build()) { _ -> }
+        }.onFailure { status.value = tr(R.string.bill_retry) } // unacknowledged → re-sent on next launch (Play refunds after 3 days if never acknowledged)
+    }
+
+    /** Play's own page to cancel or change a subscription. */
+    fun manageUrl(productId: String?) = "https://play.google.com/store/account/subscriptions" + (productId?.let { "?sku=$it&package=com.qelva.naje" } ?: "")
 }
 object PayGate { var show by androidx.compose.runtime.mutableStateOf(false)
     /** Why the sheet opened: the server's insufficient_balance payload (real estimate + balance), shown on top. */

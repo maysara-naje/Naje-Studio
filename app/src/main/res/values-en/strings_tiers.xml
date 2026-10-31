@@ -7,10 +7,10 @@
   <string name="t_pro_tag">A whole team working for you</string>
   <string name="t_ultra">Naje Ultra</string>
   <string name="t_ultra_tag">For the largest projects</string>
-  <string name="f_pts50">50 points added instantly</string>
-  <string name="f_pts100">110 points added instantly · 10 of them on us</string>
-  <string name="f_pts200">230 points added instantly · 30 of them on us</string>
-  <string name="f_pts500">600 points added instantly · 100 of them on us</string>
+  <string name="f_pts50">50 points every month, the first right away</string>
+  <string name="f_pts100">110 points every month, the first right away · 10 of them on us</string>
+  <string name="f_pts200">230 points every month, the first right away · 30 of them on us</string>
+  <string name="f_pts500">600 points every month, the first right away · 100 of them on us</string>
   <string name="f_img_all">Every image model at your fingertips</string>
   <string name="f_vid10">720p video up to 10 seconds</string>
   <string name="f_creatively">Exclusive access to the Creatively studio</string>

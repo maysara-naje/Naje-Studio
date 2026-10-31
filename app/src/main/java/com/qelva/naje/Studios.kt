@@ -87,7 +87,7 @@ val STUDIOS get() = listOf(
         Icons.Outlined.AutoAwesome, "brand", listOf(if (Lang.en) "Logo" else "شعار", if (Lang.en) "Ad" else "إعلان", if (Lang.en) "Full identity" else "هوية كاملة"),
         if (Lang.en) "Describe the design: name, business, style…" else "صِف التصميم: الاسم والنشاط والأسلوب…", group = tr(R.string.s_b603d13f)),
     Studio("ad", if (Lang.en) "Naje Ad" else "ناجي إعلان", "/naje-ad", tr(R.string.s_e76e6470), Icons.Outlined.Movie, "gen",
-        listOf(tr(R.string.s_f58f599d), tr(R.string.s_c8deabf2)), tr(R.string.s_26ae169c), formats = listOf("10", "20", "30", "40").map { durLabel(it) to it }, genMode = { "video_ad" }, group = tr(R.string.s_b603d13f)),
+        listOfNotNull(tr(R.string.s_f58f599d).takeIf { UserFlags.motion }, tr(R.string.s_c8deabf2)), tr(R.string.s_26ae169c), formats = listOf("10", "20", "30", "40").map { durLabel(it) to it }, genMode = { "video_ad" }, group = tr(R.string.s_b603d13f)),
     Studio("projects", tr(R.string.s_3743d196), "/projects", tr(R.string.s_611a52bf), Icons.Outlined.Work, "list", emptyList(), "", group = tr(R.string.s_57e008a3)),
     Studio("favorites", tr(R.string.s_5018392b), "/favorites", tr(R.string.s_9d37eeeb), Icons.Outlined.StarOutline, "list", emptyList(), "", group = tr(R.string.s_57e008a3)),
     Studio("store", tr(R.string.s_e18fb66b), "/store", tr(R.string.s_6861069b), Icons.Outlined.Storefront, "store", emptyList(), "", group = tr(R.string.s_57e008a3)),

@@ -190,6 +190,7 @@ private fun previewTasks(): List<JSONObject> { val now = System.currentTimeMilli
         if (open) steps.takeLast(6).forEach { s -> Row(Modifier.padding(top = 6.dp), verticalAlignment = Alignment.CenterVertically) {
             Text(s.optString("action"), color = Muted, fontSize = 11.sp, fontFamily = FontFamily.Monospace, modifier = Modifier.width(70.dp)); Text(s.optString("intent"), color = Ink, fontSize = 13.sp) } }
         t.optString("summary").takeIf { it.isNotBlank() && it != "null" }?.let { Text(it, color = Ink, fontSize = 14.sp, lineHeight = 20.sp, modifier = Modifier.padding(top = 10.dp)) }
+        Insufficient.parse(t.optJSONObject("insufficient"))?.let { InsufficientCard(it, Modifier.padding(top = 10.dp)) }
         t.optJSONObject("permission")?.let { p -> Column(Modifier.fillMaxWidth().padding(top = 12.dp).tile(12.dp).background(Bar).padding(12.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) { Icon(Icons.Outlined.Shield, null, tint = Ink, modifier = Modifier.size(18.dp)); Text(b("أكمل هذه الخطوة؟", "May I take this step?"), color = Ink, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(start = 8.dp)) }
             Text(p.optString("intent"), color = Ink, fontSize = 14.sp, modifier = Modifier.padding(top = 6.dp))

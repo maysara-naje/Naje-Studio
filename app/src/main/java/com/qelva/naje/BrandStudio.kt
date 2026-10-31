@@ -399,7 +399,7 @@ private object BrandSamples {
                 val last = if (ev != null && ev.length() > 0) ev.getJSONObject(ev.length() - 1).optString("text") else b("بلّش…", "Starting…")
                 Row(Modifier.padding(vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) { NajeThinking(22.dp); Text(last, Modifier.padding(start = 10.dp), color = W.icon, fontSize = 13.sp) }
             }
-            "failed" -> Text(j.optString("error").takeIf { it.isNotBlank() && it != "null" } ?: b("ما اكتمل التصميم. ما انخصم إلا اللي انستهلك.", "The design did not finish. Only what was used is charged."), color = W.rose, fontSize = 13.sp)
+            "failed" -> Insufficient.parse(j.optJSONObject("insufficient"))?.let { InsufficientCard(it) } ?: Text(j.optString("error").takeIf { it.isNotBlank() && it != "null" } ?: b("ما اكتمل التصميم. ما انخصم إلا اللي انستهلك.", "The design did not finish. Only what was used is charged."), color = W.rose, fontSize = 13.sp)
             else -> {
                 val files = j.optJSONArray("files").objs()
                 val pngs = files.filter { it.optString("mime_type") == "image/png" }
@@ -418,6 +418,7 @@ private object BrandSamples {
                 }
                 if (selecting) Text(b("اسحب إصبعك على الجزء اللي بدك تعدّله، أو اضغط عليه.", "Drag over the part you want to change, or tap it."), Modifier.padding(top = 6.dp), color = W.icon, fontSize = 11.sp)
                 j.optString("note").takeIf { it.isNotBlank() && it != "null" }?.let { Text(it, Modifier.padding(top = 10.dp), color = W.reply, fontSize = 15.sp, lineHeight = 26.sp) }
+                Insufficient.parse(j.optJSONObject("insufficient"))?.let { InsufficientCard(it, Modifier.padding(top = 10.dp)) }
                 val p = j.optDouble("points")
                 if (!p.isNaN()) Text(b("انخصم ${pts(p)} نقطة", "Charged ${pts(p)} points"), Modifier.padding(top = 4.dp), color = W.icon, fontSize = 11.sp)
             }

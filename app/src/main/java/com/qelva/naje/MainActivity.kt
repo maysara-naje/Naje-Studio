@@ -368,6 +368,10 @@ fun webSample(screen: String?, type: String): List<Msg> = when {
         Msg("assistant", if (Lang.en) "Here are the three options, cheapest first." else "هاي الخيارات التلاتة، من الأرخص للأغلى.", thought = if (Lang.en) "Checked prices on two sources and kept the direct flights first." else "قارنت الأسعار من مصدرين وقدّمت الرحلات المباشرة.",
             steps = listOf(Step(if (Lang.en) "Search fares" else "البحث عن الأسعار", emptyList(), "done"), Step(if (Lang.en) "Compare and sort" else "المقارنة والترتيب", emptyList(), "done")),
             thinkMs = 8200, searches = 2, cost = 3.4, tokIn = 5120, tokOut = 860, balanceAfter = 182.6))
+    screen == "clarify" -> listOf(Msg("user", if (Lang.en) "Make me a launch video for my coffee shop" else "بدي فيديو إطلاق لمحل القهوة تبعي"),
+        Msg("assistant", "", "clarify", proposal = org.json.JSONObject().put("questions", org.json.JSONArray(if (Lang.en)
+            """[{"question":"Where will it be posted?","options":["Instagram Reels","TikTok","YouTube"],"multi":true,"defaultOption":"Instagram Reels"},{"question":"How long?","options":["15 seconds","30 seconds"],"defaultOption":"15 seconds"},{"question":"What mood?","options":["Calm and warm","Fast and energetic"],"defaultOption":"Calm and warm"}]"""
+            else """[{"question":"وين رح تنشره؟","options":["ريلز إنستغرام","تيك توك","يوتيوب"],"multi":true,"defaultOption":"ريلز إنستغرام"},{"question":"قديش طوله؟","options":["15 ثانية","30 ثانية"],"defaultOption":"15 ثانية"},{"question":"شو الجو العام؟","options":["هادي ودافي","سريع وحماسي"],"defaultOption":"هادي ودافي"}]"""))))
     screen == "proposal" -> { if (Billing.wallet.value == null) Billing.wallet.value = previewWallet(); sampleChat().take(2) }
     screen == "react-only" -> sampleChat().take(2) + Msg("user", if (Lang.en) "Okay, take your time" else "تمام براحتك")
     screen == "steer" -> sampleChat().let { it.mapIndexed { i, m -> if (i == 2 && m.role == "user") m.copy(quote = it[1].text.take(140), quoteId = it[1].id) else m } }

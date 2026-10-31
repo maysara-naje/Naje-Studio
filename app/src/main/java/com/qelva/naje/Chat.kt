@@ -49,6 +49,9 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.selected
+import androidx.compose.animation.togetherWith
+import org.json.JSONArray
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -202,7 +205,9 @@ fun ChatScreen(preview: Boolean, draft: String = "", sample: List<Msg> = emptyLi
                 val media = (findMedia(j.opt("media")) + findMedia(j.opt("surfaceWork"))).toMutableList()
                 when (r.optString("type")) {
                     "clarification" -> { val q = r.optJSONArray("suggestedQuickReplies")
-                        msgs.add(Msg("assistant", r.optString("question"), "clarify", quick = (0 until (q?.length() ?: 0)).map { q!!.getString(it) })) }
+                        val qs = r.optJSONArray("questions")?.takeIf { it.length() > 0 }
+                        msgs.add(Msg("assistant", if (qs != null) "" else r.optString("question"), "clarify", quick = if (qs != null) emptyList() else (0 until (q?.length() ?: 0)).map { q!!.getString(it) },
+                            proposal = qs?.let { JSONObject().put("questions", it) })) }
                     "proposal" -> { val p = r.getJSONObject("proposal")
                         if ((p.optJSONArray("steps")?.length() ?: 0) == 0) msgs.add(Msg("assistant", p.optString("planSummary").takeIf { it.isNotBlank() }?.plus("\n\n").orEmpty() + tr(R.string.ag_empty_plan), "clarify", quick = listOf(tr(R.string.ag_try_again))))
                         else msgs.add(Msg("assistant", p.optString("planSummary"), "proposal", proposal = p)) }
@@ -588,6 +593,7 @@ fun MessageView(m: Msg, busy: Boolean, onQuick: (String) -> Unit, onApprove: () 
         if (m.quick.isNotEmpty()) Row(Modifier.padding(top = 10.dp).horizontalScroll(rememberScrollState())) {
             m.quick.forEach { q -> SuggestionChip({ onQuick(q) }, { Text(q) }, Modifier.padding(end = 8.dp)) } }
         m.proposal?.takeIf { m.kind == "proposal" }?.let { ProposalCard(it, busy, onApprove) }
+        m.proposal?.optJSONArray("questions")?.takeIf { m.kind == "clarify" }?.let { ClarifyCard(it, busy, onQuick) }
         if (m.steps.isNotEmpty() && !hasTimeline(m)) StepList(m.steps)
         if (wantsReceipt(m, parseUi(m.text).second != null)) CostReceipt(m, PreviewFlags.screen == "receipt-open")
         m.videoPrompt?.let { vp -> Button({ onOpenVideo(vp) }, Modifier.padding(top = 12.dp).heightIn(min = 48.dp), shape = RoundedCornerShape(12.dp)) {
@@ -669,6 +675,56 @@ fun ProposalCard(p: JSONObject, busy: Boolean, onApprove: () -> Unit) {
         Billing.wallet.value?.takeIf { it.has("balance") && !UserFlags.admin }?.optDouble("balance")?.let { bal ->
             if (pts > bal) Text(if (Lang.en) "Your balance (${Insufficient.fmtPts(bal)}) is less than this estimate." else "رصيدك (${Insufficient.fmtPts(bal)} نقطة) أقل من هالتقدير.", color = Accent, fontSize = 12.sp, modifier = Modifier.padding(top = 4.dp))
             else if (pts > 0) Text(if (Lang.en) "Expected balance after: ${Insufficient.fmtPts(bal - pts)} points" else "رصيدك المتوقع بعدها: ${Insufficient.fmtPts(bal - pts)} نقطة", color = Muted, fontSize = 12.sp, modifier = Modifier.padding(top = 4.dp)) }
+    }
+}
+
+/**
+ * f12: the model's structured clarifying questions (agentPlanner ask_clarifying_question.questions), one at a time.
+ * Chips (36dp, 12dp corners, picked = 1.5dp ink border), «اكتب شي ثاني», «كمّل بالافتراضي» (the model's own defaultOption).
+ * The answers go back as one user message, so the planner sees them in the conversation like any reply.
+ */
+@Composable
+fun ClarifyCard(qs: JSONArray, busy: Boolean, onSend: (String) -> Unit) {
+    val n = qs.length(); val items = (0 until n).mapNotNull { qs.optJSONObject(it) }
+    var step by remember { mutableIntStateOf(0) }
+    val answers = remember { mutableStateMapOf<Int, List<String>>() }
+    var other by remember { mutableStateOf<String?>(null) }
+    var done by remember { mutableStateOf(PreviewFlags.sub == "clarify-done") }
+    fun opts(q: JSONObject) = q.optJSONArray("options")?.let { a -> (0 until a.length()).map { a.optString(it) } }.orEmpty()
+    fun default(q: JSONObject) = q.optString("defaultOption").takeIf { it.isNotBlank() && it != "null" }
+    fun finish() { done = true
+        onSend(items.indices.joinToString("\n") { i -> "${items[i].optString("question")} ${answers[i]?.joinToString("، ") ?: default(items[i]) ?: if (Lang.en) "(your choice)" else "(على راحتك)"}" }) }
+    Column(Modifier.padding(top = 4.dp).fillMaxWidth().tile(14.dp).padding(16.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(if (Lang.en) "Let me get this right for you" else "خليني أحدد لك التنفيذ المناسب", color = Ink, style = MaterialTheme.typography.titleSmall, modifier = Modifier.weight(1f))
+            if (n > 1 && !done) Text(if (Lang.en) "${step + 1} of $n" else "${step + 1} من $n", color = Muted, fontSize = 12.sp) }
+        if (done) { items.forEachIndexed { i, q -> Text("${q.optString("question")} · ${answers[i]?.joinToString("، ") ?: default(q) ?: "—"}", color = Muted, fontSize = 13.sp, modifier = Modifier.padding(top = 6.dp)) }; return@Column }
+        androidx.compose.animation.AnimatedContent(step, transitionSpec = {
+            (androidx.compose.animation.slideInHorizontally(androidx.compose.animation.core.tween(200)) { if (targetState > initialState) -it else it } + androidx.compose.animation.fadeIn(androidx.compose.animation.core.tween(200))) togetherWith
+                (androidx.compose.animation.slideOutHorizontally(androidx.compose.animation.core.tween(200)) { if (targetState > initialState) it else -it } + androidx.compose.animation.fadeOut(androidx.compose.animation.core.tween(200))) }, label = "clarify") { i ->
+            val q = items[i]; val multi = q.optBoolean("multi"); val picked = answers[i].orEmpty()
+            Column {
+                Text(q.optString("question"), color = Ink, style = MaterialTheme.typography.bodyLarge, modifier = Modifier.padding(top = 10.dp))
+                @OptIn(ExperimentalLayoutApi::class) FlowRow(Modifier.padding(top = 10.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    opts(q).forEach { o -> val on = o in picked
+                        Box(Modifier.heightIn(min = 36.dp).clip(RoundedCornerShape(12.dp)).border(if (on) 1.5.dp else 1.dp, if (on) Ink else W.line, RoundedCornerShape(12.dp))
+                            .clickable(enabled = !busy) {
+                                if (multi) answers[i] = if (on) picked - o else picked + o
+                                else { answers[i] = listOf(o); if (i < n - 1) step = i + 1 else finish() } }
+                            .semantics { selected = on }.padding(horizontal = 14.dp, vertical = 8.dp), contentAlignment = Alignment.Center) { Text(o, color = Ink, fontSize = 14.sp) } }
+                    Box(Modifier.heightIn(min = 36.dp).clip(RoundedCornerShape(12.dp)).border(1.dp, W.line, RoundedCornerShape(12.dp)).clickable(enabled = !busy) { other = "" }
+                        .padding(horizontal = 14.dp, vertical = 8.dp), contentAlignment = Alignment.Center) { Text(if (Lang.en) "Something else" else "اكتب شي ثاني", color = Muted, fontSize = 14.sp) }
+                }
+                other?.let { t -> OutlinedTextField(t, { other = it }, Modifier.fillMaxWidth().padding(top = 10.dp), singleLine = true, textStyle = LocalTextStyle.current.copy(fontSize = 14.sp),
+                    trailingIcon = { TextButton({ if (t.isNotBlank()) { answers[i] = listOf(t.trim()); other = null; if (i < n - 1) step = i + 1 else finish() } }) { Text(if (Lang.en) "OK" else "تمام") } }) }
+                Row(Modifier.fillMaxWidth().padding(top = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+                    if (i > 0) TextButton({ step = i - 1 }) { Text(if (Lang.en) "Back" else "رجوع") }
+                    Spacer(Modifier.weight(1f))
+                    TextButton({ finish() }, enabled = !busy) { Text(if (Lang.en) "Continue with defaults" else "كمّل بالافتراضي") }
+                    if (multi && picked.isNotEmpty()) Button({ if (i < n - 1) step = i + 1 else finish() }, enabled = !busy, shape = RoundedCornerShape(10.dp)) { Text(if (i < n - 1) (if (Lang.en) "Next" else "التالي") else (if (Lang.en) "Send" else "إرسال")) }
+                }
+            }
+        }
     }
 }
 

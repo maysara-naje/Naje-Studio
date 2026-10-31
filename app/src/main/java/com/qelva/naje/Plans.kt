@@ -171,10 +171,15 @@ private fun l(ar: String, en: String) = if (Lang.en) en else ar
                 Row(Modifier.fillMaxWidth().padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                     Text(spendLabel(k), color = W.ink, fontSize = 13.sp, modifier = Modifier.weight(1f))
                     Text(l("${Insufficient.fmtPts(pts)} نقطة", "${Insufficient.fmtPts(pts)} pts"), color = W.ink, fontSize = 13.sp, fontWeight = FontWeight.SemiBold) }
-                if (total > 0) Box(Modifier.padding(top = 4.dp).fillMaxWidth().height(4.dp).clip(CircleShape).background(W.line)) {
+                if (total > 0) Box(Modifier.padding(top = 4.dp).fillMaxWidth().height(6.dp).clip(CircleShape).background(W.line)) {
                     Box(Modifier.fillMaxWidth((pts / total).toFloat().coerceIn(0f, 1f)).fillMaxHeight().clip(CircleShape).background(W.ink)) }
             }
             if (total > 0) Text(l("المجموع ${Insufficient.fmtPts(total)} نقطة", "Total ${Insufficient.fmtPts(total)} points"), color = W.muted, fontSize = 12.sp, modifier = Modifier.padding(top = 10.dp))
+            // Run-rate only after 7+ days with recorded usage, and always labelled as an estimate.
+            val activeDays = u.optJSONArray("days")?.let { a -> (0 until a.length()).count { (a.optJSONObject(it)?.optDouble("points", 0.0) ?: 0.0) > 0 } } ?: 0
+            val bal = w.optDouble("balance", 0.0)
+            if (activeDays >= 7 && total > 0 && bal > 0 && !UserFlags.admin) { val perDay = total / 30.0; val until = System.currentTimeMillis() + (bal / perDay * 86400000).toLong()
+                Text(l("على هالمعدل رصيدك بيكفي لحد ${walletDate(until)} (تقدير)", "At this rate your balance lasts until ${walletDate(until)} (estimate)"), color = W.row, fontSize = 12.sp, modifier = Modifier.padding(top = 4.dp)) }
         }
     }
 }

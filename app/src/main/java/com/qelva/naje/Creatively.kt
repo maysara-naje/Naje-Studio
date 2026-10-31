@@ -169,7 +169,7 @@ private fun CreativelyBody(preview: Boolean) {
                 Triple("identity", Icons.Outlined.Tag, Triple("creative.identityCardTitle", if (Lang.en) "Identity" else "هوية", if (Lang.en) "Posts, covers, cards — one look." else "منشورات وبطاقات بنفس الروح.")),
                 Triple("doodle", Icons.Outlined.Draw, Triple("creative.doodleCardTitle", if (Lang.en) "Doodle" else "رسمة", if (Lang.en) "Sketch a frame, then animate it." else "ارسم إطاراً وحرّكه.")),
                 Triple("video_ad", Icons.Outlined.Movie, Triple("creative.videoCardTitle", if (Lang.en) "Video ad" else "إعلان فيديو", if (Lang.en) "A short promotional clip." else "مقطع ترويجي قصير.")),
-            ).filter { UserFlags.motion || it.first !in listOf("doodle", "video_ad") } // video (animation, video ads) is admin-only
+            )
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 modes.chunked(2).forEach { row ->
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {

@@ -45,11 +45,4 @@
   <string name="f_build_ultra">10 apps on Naje Build, 5 GB each, plus a custom domain</string>
   <string name="f_bots_pro">Up to 3 Naje Bots</string>
   <string name="f_bots_ultra">Up to 10 Naje Bots</string>
-  <string name="f_q_lite_img">1K images</string>
-  <string name="f_q_core_img">Images up to 2K</string>
-  <string name="f_4k_img">Images up to 4K</string>
-  <string name="f_caps_lite_img">Daily up to 20 images</string>
-  <string name="f_caps_core_img">Daily up to 50 images</string>
-  <string name="f_caps_pro_img">Daily up to 150 images</string>
-  <string name="f_caps_ultra_img">Daily up to 400 images</string>
 </resources>

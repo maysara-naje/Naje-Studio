@@ -206,14 +206,14 @@ fun copySensitive(ctx: Context, label: String, text: String) {
 
 
 /** DETAILS #210 — coalesce SSE text into ≥24-char flushes to limit recomposition. */
-class StreamBuf(private val minChars: Int = 24) {
+class StreamBuf(private val minChars: Int = 20) {
     private val buf = StringBuilder()
     private var lastFlush = 0L
     fun append(chunk: String, force: Boolean = false, emit: (String) -> Unit) {
         if (chunk.isEmpty() && !force) return
         buf.append(chunk)
         val now = System.currentTimeMillis()
-        if (force || buf.length >= minChars || now - lastFlush > 80) {
+        if (force || buf.length >= minChars || now - lastFlush > 50) { // campaign f5: flush every 50ms or 20 chars
             emit(buf.toString()); buf.clear(); lastFlush = now
         }
     }

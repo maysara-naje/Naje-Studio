@@ -146,7 +146,8 @@ fun WebChatScreen(preview: Boolean, type: String, draft: String = "", sample: Li
         if (nearEnd || (grew && msgs.last().role == "user") || li.totalItemsCount == 0) list.animateScrollToItem(msgs.size - 1) }
     LaunchedEffect(chatIdIn) { val id = chatIdIn ?: return@LaunchedEffect; if (preview) return@LaunchedEffect
         runCatching { Backend.remoteMessages(id) }.onSuccess { r -> msgs.addAll(r.map { m -> val u = m.optJSONObject("usage"); Msg(if (m.optString("role") == "user") "user" else "assistant", m.optString("content"), media = findMedia(m), remoteId = m.optString("_id").ifBlank { null },
-            cost = if (m.has("costInPoints")) m.optDouble("costInPoints").takeIf { !it.isNaN() } else u?.optDouble("charged")?.takeIf { !it.isNaN() }, tokIn = u?.optInt("inputTokens"), tokOut = u?.optInt("outputTokens")) }) }
+            cost = if (m.has("costInPoints")) m.optDouble("costInPoints").takeIf { !it.isNaN() } else u?.optDouble("charged")?.takeIf { !it.isNaN() }, tokIn = u?.optInt("inputTokens"), tokOut = u?.optInt("outputTokens"),
+            thinkMs = m.optLong("thinkMs").takeIf { it > 0 }, searches = m.optInt("searches"), balanceAfter = null, thought = m.optString("thought")) }); restoreReactions(r, msgs) }
             .onFailure { msgs.add(Msg("assistant", tr(R.string.s_0a51d9d6, it.message), "error")) }; loading = false }
 
     val files = remember { mutableStateListOf<JSONObject>().apply { if (preview && PreviewFlags.screen == "attach") add(JSONObject().put("name", tr(R.string.s_d1560145))) } }
@@ -225,6 +226,14 @@ fun WebChatScreen(preview: Boolean, type: String, draft: String = "", sample: Li
                     cid?.let { c -> runCatching { val mid = Backend.saveMessage(c, "user", t, JSONObject().put("reaction", d.react).put("reactedBy", "naje"))
                         val i = msgs.indexOfFirst { it.id == um.id }; if (i >= 0) msgs[i] = um.copy(remoteId = mid) } } }
                 haptic.performHapticFeedback(HapticFeedbackType.LongPress); busy = false; activity = null; return@launch }
+            // Other chat types (image, voice, ui, documents…): same reaction-only judgment via the metered Naje Lite turn, only for short text-only follow-ups.
+            if (type != "text" && !resend && fileNames.isEmpty() && t.length <= 160 && msgs.count { it.role == "user" } > 1) {
+                val hist = msgs.dropLast(1).filter { it.text.isNotBlank() && it.kind != "progress" }.map { (if (it.role == "user") "user" else "assistant") to it.text }
+                Converse.turn(type, hist, listOf(t))?.takeIf { it.silent }?.reaction?.let { e -> msgs.lastOrNull { it.role == "user" }?.let { um -> Reactions.set(ctx, um, e)
+                    remoteId?.let { c -> runCatching { val mid = Backend.saveMessage(c, "user", t, JSONObject().put("reaction", e).put("reactedBy", "naje"))
+                        val i = msgs.indexOfFirst { it.id == um.id }; if (i >= 0) msgs[i] = um.copy(remoteId = mid); Reactions.map[um.id] = e } } }
+                    haptic.performHapticFeedback(HapticFeedbackType.LongPress); busy = false; activity = null; return@launch }
+            }
             val et = UserFlags.type(d.tool) // Motion hidden: a video intent is answered as text
             if (et == "video" && type == "text") { busy = false; activity = null
                 msgs.add(Msg("assistant", tr(R.string.s_dce9de14), videoPrompt = t)); return@launch }
@@ -257,7 +266,7 @@ fun WebChatScreen(preview: Boolean, type: String, draft: String = "", sample: Li
                     activity = tr(R.string.s_8508fc17)
                     Backend.sse("/api/create/stream", cb) { ev ->
                         Insufficient.parse(ev.optJSONObject("insufficientBalance"))?.let { stopIns = it }
-                        ev.optString("activity").takeIf { it.isNotBlank() }?.let { activity = it; if (it == "surface.activity.searching") ev.optJSONArray("searchQueries")?.takeIf { q -> q.length() > 0 }?.let { q -> activity = WebData.t(ctx, it, "Searching") + " · " + (0 until q.length()).joinToString(" · ") { j -> q.optString(j) } } }
+                        ev.optString("activity").takeIf { it.isNotBlank() }?.let { activity = it; if (it == "surface.activity.searching") ev.optJSONArray("searchQueries")?.takeIf { q -> q.length() > 0 }?.let { q -> upd { m -> m.copy(searches = maxOf(m.searches, q.length())) };  activity = WebData.t(ctx, it, "Searching") + " · " + (0 until q.length()).joinToString(" · ") { j -> q.optString(j) } } }
                         if (f != "deck") ev.optString("text").takeIf { it.isNotEmpty() }?.let { acc.append(it) }
                         if (ev.has("replaceContent")) { acc.clear(); acc.append(ev.optString("replaceContent")) }
                         ev.optJSONObject("deck")?.let { d -> acc.clear(); acc.append("## ${d.optString("title")}\n"); val sl = d.optJSONArray("slides") ?: JSONArray()
@@ -269,19 +278,22 @@ fun WebChatScreen(preview: Boolean, type: String, draft: String = "", sample: Li
                     stopIns?.let { si -> val tail = "\n\n" + si.messageAr; if (acc.endsWith(tail)) { acc.setLength(acc.length - tail.length); upd { it.copy(text = acc.toString()) } } }
                     if (acc.isEmpty() && stopIns == null) upd { it.copy(text = tr(R.string.s_90f65bb8)) }
                 } else if (et == "text" || et == "ui") {
-                    val acc = StringBuilder(); val thought = StringBuilder(); var finish = ""; val stream = StreamBuf(24) // DETAILS #210
+                    val acc = StringBuilder(); val thought = StringBuilder(); var finish = ""; val stream = StreamBuf(20) // DETAILS #210 · f5
+                    var thinkAt = 0L; var thinkDone = false
                     Backend.sse("/api/generate", body) { ev ->
                         Insufficient.parse(ev.optJSONObject("insufficientBalance"))?.let { stopIns = it }
-                        ev.optString("activity").takeIf { it.isNotBlank() }?.let { activity = it; if (it == "surface.activity.searching") ev.optJSONArray("searchQueries")?.takeIf { q -> q.length() > 0 }?.let { q -> activity = WebData.t(ctx, it, "Searching") + " · " + (0 until q.length()).joinToString(" · ") { j -> q.optString(j) } } }
+                        ev.optString("activity").takeIf { it.isNotBlank() }?.let { activity = it; if (it == "surface.activity.searching") ev.optJSONArray("searchQueries")?.takeIf { q -> q.length() > 0 }?.let { q -> upd { m -> m.copy(searches = maxOf(m.searches, q.length())) };  activity = WebData.t(ctx, it, "Searching") + " · " + (0 until q.length()).joinToString(" · ") { j -> q.optString(j) } } }
                         ev.optString("skillStep").takeIf { it.isNotBlank() }?.let { s -> upd { m -> m.copy(steps = (m.steps + Step(s, emptyList(), "done")).distinctBy { it.title }) } }
                         // web Chat.tsx: consumedBalance / usage.charged → the message's cost (shown in the ⋮ menu); newBalance refreshes the wallet.
                         if (ev.has("consumedBalance") || ev.has("usage")) { val u = ev.optJSONObject("usage"); val c = if (ev.has("consumedBalance")) ev.optDouble("consumedBalance") else u?.optDouble("charged")
                             upd { m -> m.copy(cost = c?.takeIf { !it.isNaN() } ?: m.cost, tokIn = u?.optInt("inputTokens") ?: m.tokIn, tokOut = u?.optInt("outputTokens") ?: m.tokOut) } }
-                        if (ev.has("newBalance")) ev.optDouble("newBalance").takeIf { !it.isNaN() }?.let { balance = it }
-                        (ev.optString("thoughtChunk").ifBlank { ev.optString("thought") }).takeIf { it.isNotBlank() }?.let { thought.append(it); activity = tr(R.string.s_15db0a8c) }
+                        if (ev.has("newBalance")) ev.optDouble("newBalance").takeIf { !it.isNaN() }?.let { b -> balance = b; upd { m -> m.copy(balanceAfter = b) } }
+                        (ev.optString("thoughtChunk").ifBlank { ev.optString("thought") }).takeIf { it.isNotBlank() }?.let { thought.append(it); activity = tr(R.string.s_15db0a8c); if (thinkAt == 0L) thinkAt = System.currentTimeMillis() }
                         if (ev.has("replaceContent")) { acc.clear(); acc.append(ev.optString("replaceContent")); stream.flush { _ -> }; upd { it.copy(text = acc.toString(), thought = thought.toString(), media = (it.media + findMedia(ev)).distinct()) } }
                         else {
-                            ev.optString("text").takeIf { it.isNotEmpty() }?.let { chunk -> activity = null; stream.append(chunk) { piece -> acc.append(piece); upd { it.copy(text = acc.toString(), thought = thought.toString(), media = (it.media + findMedia(ev)).distinct()) } } }
+                            ev.optString("text").takeIf { it.isNotEmpty() }?.let { chunk -> activity = null
+                                if (thinkAt > 0L && !thinkDone) { thinkDone = true; val ms = System.currentTimeMillis() - thinkAt; upd { m -> m.copy(thinkMs = ms) } }
+                                stream.append(chunk) { piece -> acc.append(piece); upd { it.copy(text = acc.toString(), thought = thought.toString(), media = (it.media + findMedia(ev)).distinct()) } } }
                             ev.optString("finishReason").takeIf { it.isNotBlank() }?.let { finish = it }
                             if (ev.optString("text").isEmpty()) upd { it.copy(thought = thought.toString(), media = (it.media + findMedia(ev)).distinct()) }
                         } }
@@ -338,7 +350,7 @@ fun WebChatScreen(preview: Boolean, type: String, draft: String = "", sample: Li
             activity = null; busy = false
             if (et == "ui" && cur.kind != "error" && cur.text.isNotBlank()) id?.let { rid -> runCatching { val n = Backend.fsQuery("edit_history", mapOf("docId" to rid, "ownerId" to (Backend.uid ?: ""))).size + 1
                 Backend.fsCreate("edit_history", JSONObject().put("docId", rid).put("ownerId", Backend.uid).put("version", n).put("changeSummary", t.take(100)).put("content", cur.text).put("timestamp", System.currentTimeMillis())) } }
-            id?.let { rid -> runCatching { val mid = Backend.saveMessage(rid, "assistant", cur.text, JSONObject().put("mediaUrls", JSONArray(cur.media)).apply { if (cur.thought.isNotBlank()) put("thought", cur.thought) }); upd { it.copy(remoteId = mid) }; Backend.touchChat(rid, null) } }
+            id?.let { rid -> runCatching { val mid = Backend.saveMessage(rid, "assistant", cur.text, JSONObject().put("mediaUrls", JSONArray(cur.media)).apply { if (cur.thought.isNotBlank()) put("thought", cur.thought); cur.thinkMs?.let { put("thinkMs", it) }; if (cur.searches > 0) put("searches", cur.searches) }); upd { it.copy(remoteId = mid) }; Backend.touchChat(rid, null) } }
             if (!temp) cur.media.forEach { Local.addFile(ctx, it, CHAT_TYPES.first { c -> c.id == type }.label) }
         }
         // Watchdog: never a silent wait. "Taking longer" after 20s without progress; after 90s without any progress the turn ends in a visible error with Retry.
@@ -550,6 +562,8 @@ fun WebComposer(input: String, onInput: (String) -> Unit, busy: Boolean, onStop:
             LaunchedEffect(ComposerFocus.tick) { if (ComposerFocus.tick > 0) runCatching { focusReq.requestFocus() } }
             val caretAccent = LocalCursorAccent.current ?: Ink
             val ph = when {
+                // Typing while NAJE works: the message steers the run (applied right after the current step).
+                busy && (type == "text" || type == "general") -> if (Lang.en) "Add to it or steer NAJE while it works…" else "أضف أو وجّه ناجي وهو يشتغل…"
                 TempChat.on -> if (Lang.en) "Temporary message…" else "رسالة مؤقتة…"
                 type == "image" -> tr(R.string.s_bc7cb5f4)
                 type == "video" -> tr(R.string.s_741405ec)
@@ -561,7 +575,7 @@ fun WebComposer(input: String, onInput: (String) -> Unit, busy: Boolean, onStop:
             val hap = androidx.compose.ui.platform.LocalHapticFeedback.current
             val canSend = input.isNotBlank() || hasPaste
             val showTalk = input.isBlank() && !busy && Caps.live && textBox
-            val showStop = busy && onStop != null
+            val showStop = busy && onStop != null && !canSend // typed text while busy → send (steer) instead of stop
             @Composable fun SendOrStop() {
                 when {
                     // Owner (t403u): the call button is black (ink) like the web's primary action, not blue.

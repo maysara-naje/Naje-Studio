@@ -84,9 +84,9 @@ val REACTIONS = listOf("👍", "❤️", "😂", "😮", "🎉", "👎")
                 Text(q.replace('\n', ' '), color = Muted, fontSize = 12.sp, maxLines = 1, modifier = Modifier.widthIn(max = 240.dp)) } }
             content()
             val r = Reactions.map[m.id]
-            AnimatedVisibility(r != null || Reactions.marks[m.id] == true, enter = scaleIn(spring(.5f)) + fadeIn(), exit = scaleOut() + fadeOut()) {
+            AnimatedVisibility(r != null || Reactions.marks[m.id] == true, enter = scaleIn(spring(.62f, 420f), initialScale = .55f) + fadeIn(androidx.compose.animation.core.tween(160)), exit = scaleOut(targetScale = .7f) + fadeOut() // soft pop-in (t448u)) {
                 Row(Modifier.padding(top = 4.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    r?.let { Text(it, fontSize = 12.sp, modifier = Modifier.clip(RoundedCornerShape(10.dp)).background(Bar).border(1.dp, Line, RoundedCornerShape(10.dp)).clickable { Reactions.set(ctx, m, null) }.padding(horizontal = 6.dp, vertical = 1.dp)) }
+                    r?.let { Text(it, fontSize = 14.sp, modifier = Modifier.clip(RoundedCornerShape(12.dp)).background(Bar).border(1.dp, Line, RoundedCornerShape(12.dp)).clickable { Reactions.set(ctx, m, null) }.padding(horizontal = 8.dp, vertical = 2.dp)) }
                     if (Reactions.marks[m.id] == true) Icon(Icons.Outlined.Bookmark, null, tint = Ink, modifier = Modifier.size(16.dp).align(Alignment.CenterVertically)) } } }
     }
     if (sheet) MsgSheet(m, { sheet = false }, { onReply(m) }, { select = true }, onRegenerate, onEdit)

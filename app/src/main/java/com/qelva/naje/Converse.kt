@@ -24,7 +24,7 @@ import org.json.JSONObject
  * server injects into that job. The heavy work stays on the tier picked in the composer.
  */
 object Converse {
-    data class Turn(val reply: String, val reaction: String?, val steer: Boolean, val injected: Boolean)
+    data class Turn(val reply: String, val reaction: String?, val steer: Boolean, val injected: Boolean, val silent: Boolean = false)
     val PALETTE = listOf("👍", "❤️", "😂", "🔥", "🎉", "😮", "🙏", "👏")
 
     suspend fun turn(section: String, history: List<Pair<String, String>>, fresh: List<String>, jobId: String? = null, running: Boolean = false, statusLine: String? = null): Turn? {
@@ -35,7 +35,7 @@ object Converse {
             if (jobId != null || running) body.put("job", JSONObject().put("status", if (running) "running" else "starting").apply { jobId?.let { put("id", it) }; statusLine?.let { put("status_line", it.take(160)) } })
             val j = Backend.v1("/converse/turn", body)
             val st = j.optJSONObject("steer")
-            Turn(j.optString("reply").trim(), j.optString("reaction").takeIf { it.isNotBlank() && it != "null" }, st?.optBoolean("apply") == true, st?.optBoolean("injected") == true)
+            Turn(j.optString("reply").trim(), j.optString("reaction").takeIf { it.isNotBlank() && it != "null" }, st?.optBoolean("apply") == true, st?.optBoolean("injected") == true, j.optBoolean("silent") && j.optString("reaction").let { it.isNotBlank() && it != "null" })
         }.getOrNull()
     }
 }

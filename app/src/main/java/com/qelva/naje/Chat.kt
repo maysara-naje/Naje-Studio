@@ -106,13 +106,13 @@ fun ChatScreen(preview: Boolean, draft: String = "", sample: List<Msg> = emptyLi
     LaunchedEffect(msgs.size) { if (msgs.isNotEmpty()) list.animateScrollToItem(msgs.size - 1) }
     LaunchedEffect(remoteId) { val rid = remoteId; if (!preview && rid != null && msgs.isEmpty()) {
         runCatching { Backend.remoteMessages(rid) }.onSuccess { r -> msgs.addAll(r.map { m -> Msg(if (m.optString("role") == "user") "user" else "assistant", m.optString("content"),
-            media = findMedia(m)) }) }.onFailure { attachErr = tr(R.string.s_0a51d9d6, it.message) }
+            media = findMedia(m), remoteId = m.optString("_id").ifBlank { null }) }); restoreReactions(r, msgs) }.onFailure { attachErr = tr(R.string.s_0a51d9d6, it.message) }
         loading = false } }
     val chatType = studio?.id ?: "chat"
     fun persist() { if (!preview && msgs.isNotEmpty()) Local.saveChat(ctx, remoteId ?: localId, (studio?.name?.let { "$it · " } ?: "") + msgs.first().text.take(48), msgs) }
-    suspend fun remote(role: String, text: String) { if (preview || text.isBlank()) return
-        runCatching { val id = remoteId ?: Backend.newChat(chatType, (studio?.name?.let { "$it: " } ?: "") + text.take(40)).also { remoteId = it }
-            Backend.saveMessage(id, role, text); Backend.touchChat(id, null) } }
+    suspend fun remote(role: String, text: String, extra: JSONObject? = null): String? { if (preview || text.isBlank()) return null
+        return runCatching { val id = remoteId ?: Backend.newChat(chatType, (studio?.name?.let { "$it: " } ?: "") + text.take(40)).also { remoteId = it }
+            Backend.saveMessage(id, role, text, extra).also { Backend.touchChat(id, null) } }.getOrNull() }
 
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris ->
         uris.forEach { u -> runCatching {
@@ -157,6 +157,14 @@ fun ChatScreen(preview: Boolean, draft: String = "", sample: List<Msg> = emptyLi
         val pending = attachments.toList(); attachments.clear(); val names = attachNames.toList(); if (studio?.id != "source") attachNames.clear()
         scope.launch {
             if (preview) { busy = false; return@launch }
+            // Reaction-only turn (t448u): Naje Lite judges (structured output) that this message needs no written reply → one emoji, no text.
+            if (pending.isEmpty() && msgs.size > 1 && t.length <= 160) {
+                val hist = msgs.dropLast(1).filter { it.text.isNotBlank() && it.kind != "progress" }.map { (if (it.role == "user") "user" else "assistant") to it.text }
+                Converse.turn(studio?.id ?: "chat", hist, listOf(t))?.takeIf { it.silent }?.reaction?.let { e ->
+                    val um = msgs.last(); val rid = remote("user", t, JSONObject().put("reaction", e).put("reactedBy", "naje"))
+                    val i = msgs.indexOfFirst { it.id == um.id }; val m2 = um.copy(remoteId = rid); if (i >= 0) msgs[i] = m2; Reactions.map[m2.id] = e
+                    busy = false; return@launch }
+            }
             remote("user", t)
             val effMode = if (autoMode != null && mode == autoMode) {
                 val hist = org.json.JSONArray().apply { msgs.dropLast(1).takeLast(4).forEach { put(JSONObject().put("role", it.role).put("text", it.text.take(300))) } }
@@ -575,12 +583,13 @@ fun MessageView(m: Msg, busy: Boolean, onQuick: (String) -> Unit, onApprove: () 
             if (onRegenerate != null && !busy) TextButton(onRegenerate) { Text(tr(R.string.ct_retry_btn)) } }
         else if (m.kind == "insufficient") InsufficientCard(Insufficient.parse(m.text) ?: Insufficient(0.0, 0.0, true, false, 0.0, null, null, m.text, m.text))
         else if (m.kind == "note") Text(m.text, color = Muted, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.padding(vertical = 4.dp))
-        else { if (m.thought.isNotBlank()) ThoughtBlock(m.thought)
+        else { if (hasTimeline(m)) ThoughtTimeline(m, PreviewFlags.screen == "thinking-open")
             val ui = parseUi(m.text); if (ui.first.isNotBlank()) CompositionLocalProvider(LocalReply provides onQuick) { RichText(ui.first) }; ui.second?.let { UiPreview(it) } }
         if (m.quick.isNotEmpty()) Row(Modifier.padding(top = 10.dp).horizontalScroll(rememberScrollState())) {
             m.quick.forEach { q -> SuggestionChip({ onQuick(q) }, { Text(q) }, Modifier.padding(end = 8.dp)) } }
         m.proposal?.takeIf { m.kind == "proposal" }?.let { ProposalCard(it, busy, onApprove) }
-        if (m.steps.isNotEmpty()) StepList(m.steps)
+        if (m.steps.isNotEmpty() && !hasTimeline(m)) StepList(m.steps)
+        if (wantsReceipt(m, parseUi(m.text).second != null)) CostReceipt(m, PreviewFlags.screen == "receipt-open")
         m.videoPrompt?.let { vp -> Button({ onOpenVideo(vp) }, Modifier.padding(top = 12.dp).heightIn(min = 48.dp), shape = RoundedCornerShape(12.dp)) {
             Icon(Icons.Outlined.Movie, null, Modifier.size(18.dp)); Spacer(Modifier.width(8.dp)); Text(tr(R.string.s_cff554aa)) } }
         val imgs = m.media.filter { isImage(it) || it.startsWith("data:image") }

@@ -451,7 +451,9 @@ object Backend {
 data class Msg(val role: String, val text: String, val kind: String = if (role == "user") "user" else "reply",
                val quick: List<String> = emptyList(), val proposal: JSONObject? = null, val media: List<String> = emptyList(),
                val steps: List<Step> = emptyList(), val attach: List<String> = emptyList(), val videoPrompt: String? = null, val remoteId: String? = null, val thought: String = "", val id: Long = System.nanoTime(), val quote: String? = null, val quoteId: Long? = null, val at: Long = System.currentTimeMillis(),
-               val cost: Double? = null, val tokIn: Int? = null, val tokOut: Int? = null) {
+               val cost: Double? = null, val tokIn: Int? = null, val tokOut: Int? = null,
+               /** Real run facts for the thinking timeline: measured thinking time and search events seen (null/0 = unknown → not shown). */
+               val thinkMs: Long? = null, val searches: Int = 0, val refunded: Double? = null, val balanceAfter: Double? = null) {
     fun memoryText(): String = when (kind) {
         "insufficient" -> Insufficient.parse(text)?.message ?: ""
         "proposal" -> tr(R.string.s_296c3cbf) + (proposal?.optString("missionTitle") ?: "") + " — " + text

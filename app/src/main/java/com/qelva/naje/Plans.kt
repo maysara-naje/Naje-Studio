@@ -16,6 +16,10 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -58,14 +62,14 @@ private fun l(ar: String, en: String) = if (Lang.en) en else ar
         if (blocked) RegionUnavailableCard()
         Billing.status.value?.let { Text(it, color = W.muted, fontSize = 13.sp, modifier = Modifier.padding(top = 12.dp)) }
         PlansLabel(l("الباقات الشهرية", "Monthly plans"))
-        PACKAGES.forEachIndexed { i, p -> if (i > 0) Hair(); PlanRow(p, blocked, big = true) }
+        Column(Modifier.padding(top = 6.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) { PACKAGES.forEach { p -> PlanRow(p, blocked, big = true) } }
         PlansLabel(l("شحن رصيد", "Top up"))
         Text(l("دفعة لمرة وحدة، بدون اشتراك. النقاط بتخلص بعد ٣ شهور من إضافتها.", "One payment, no subscription. Points expire 3 months after they're added."),
             color = W.muted, fontSize = 13.sp, lineHeight = 20.sp)
         TopUpGrid(blocked)
         PlansLabel(l("باقات متخصصة", "Specialist plans"))
         Text(l("بتنضاف فوق باقتك الحالية بدون ما تغيّر مستواها.", "Added on top of your current plan without changing its level."), color = W.muted, fontSize = 13.sp)
-        SPECIALIST_PACKAGES.forEachIndexed { i, p -> if (i > 0) Hair(); PlanRow(p, blocked, big = false) }
+        Column(Modifier.padding(top = 12.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) { SPECIALIST_PACKAGES.forEach { p -> PlanRow(p, blocked, big = false) } }
         Text(l("الاشتراك بيتجدد تلقائياً كل شهر، وبتقدر تلغيه من Google Play بأي وقت. نقاط كل شهر بتخلص بعد ٣ شهور من إضافتها.",
             "Plans renew automatically each month; cancel anytime in Google Play. Each month's points expire 3 months after they're added."),
             color = W.muted, fontSize = 12.sp, lineHeight = 18.sp, modifier = Modifier.padding(top = 28.dp))
@@ -98,12 +102,13 @@ private fun l(ar: String, en: String) = if (Lang.en) en else ar
 @Composable private fun PlanRow(p: Pkg, blocked: Boolean, big: Boolean) {
     val ctx = LocalContext.current; var open by remember { mutableStateOf(false) }
     val sub = activeSub(p.id); val busy = Billing.busy.value
-    Column(Modifier.fillMaxWidth().clickable { open = !open }.padding(vertical = 18.dp)) {
+    val sh = RoundedCornerShape(if (big) 24.dp else 20.dp)
+    Column(Modifier.fillMaxWidth().clip(sh).tierWash(p.id, if (big) 1f else .7f).clickable { open = !open }.padding(horizontal = 20.dp, vertical = if (big) 20.dp else 18.dp)) {
         Row(verticalAlignment = Alignment.Top) {
             Column(Modifier.weight(1f)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text(p.name, color = W.ink, fontSize = if (big) 17.sp else 15.sp, fontWeight = FontWeight.SemiBold)
-                    p.badge?.let { Text(it, color = W.icon, fontSize = 11.sp, modifier = Modifier.padding(start = 8.dp).clip(CircleShape).background(W.zinc100).padding(horizontal = 8.dp, vertical = 2.dp)) } }
+                    p.badge?.let { Text(it, color = W.icon, fontSize = 11.sp, modifier = Modifier.padding(start = 8.dp).clip(CircleShape).background(W.canvas.copy(alpha = .75f)).padding(horizontal = 8.dp, vertical = 2.dp)) } }
                 Text(p.tagline, color = W.muted, fontSize = 13.sp)
             }
             Column(horizontalAlignment = Alignment.End) {
@@ -123,16 +128,50 @@ private fun l(ar: String, en: String) = if (Lang.en) en else ar
 @Composable private fun TopUpGrid(blocked: Boolean) {
     val ctx = LocalContext.current; val busy = Billing.busy.value
     Column(Modifier.padding(top = 12.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) { TOPUPS.chunked(2).forEach { row ->
-        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) { row.forEach { t -> val sh = RoundedCornerShape(16.dp)
-            Column(Modifier.weight(1f).clip(sh).border(1.dp, W.line.copy(alpha = .7f), sh)
+        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) { row.forEach { t -> val sh = RoundedCornerShape(20.dp)
+            Column(Modifier.weight(1f).clip(sh).tierWash(t.id, .55f)
                 .clickable(enabled = !blocked && busy == null) { (ctx as? android.app.Activity)?.let { Billing.buy(it, t.id) } }.padding(16.dp)) {
                 Text(Billing.prices[t.id]?.takeIf { it.isNotBlank() } ?: "$${t.usd}", color = W.ink, fontSize = 18.sp, fontWeight = FontWeight.Bold)
                 Text(if (busy == t.id) l("بانتظار Google Play…", "Waiting…") else l("${t.points} نقطة", "${t.points} points"), color = W.muted, fontSize = 13.sp)
             } } } } }
 }
 
-private fun previewWallet() = JSONObject().put("balance", 137.5).put("nextExpiry", System.currentTimeMillis() + 40L * 86400000).put("nextExpiryPoints", 50)
+fun previewWallet() = JSONObject().put("balance", 137.5).put("nextExpiry", System.currentTimeMillis() + 40L * 86400000).put("nextExpiryPoints", 50)
     .put("subscriptions", JSONArray().put(JSONObject().put("plan", "core").put("active", true).put("renewsAt", System.currentTimeMillis() + 12L * 86400000)))
+
+/**
+ * t442u: each plan sits on its own soft card. A gentle diagonal wash (two close tints) plus one faint glow in the
+ * leading-top corner, distinct per tier; no border, no shadow. [k] < 1 lightens it (specialist plans, top-ups).
+ */
+private val WASH_LIGHT = mapOf(
+    "lite" to Triple(0xFFEEF6F0, 0xFFF8FAF6, 0xFFDDEFE3),      // sage
+    "core" to Triple(0xFFEDF2FA, 0xFFF7F8FC, 0xFFDCE6F7),      // mist blue
+    "pro" to Triple(0xFFF2EEFA, 0xFFFAF4F6, 0xFFE6DDF6),       // lavender → blush
+    "ultra" to Triple(0xFFF7F0E4, 0xFFF5EFF0, 0xFFF0E2C8),     // champagne → warm stone
+    "dev" to Triple(0xFFEDF4F3, 0xFFF7F9F9, 0xFFDCECEA),       // slate teal
+    "design" to Triple(0xFFFBF0EA, 0xFFFAF7F5, 0xFFF6E0D4),    // peach clay
+    "topup5" to Triple(0xFFF4F6F3, 0xFFFAFAF9, 0xFFE8EEE6),
+    "topup10" to Triple(0xFFF2F5F9, 0xFFFAFAFB, 0xFFE4EAF4),
+    "topup15" to Triple(0xFFF5F2F9, 0xFFFBFAFB, 0xFFEBE4F4),
+    "topup20" to Triple(0xFFF8F4EC, 0xFFFBFAF8, 0xFFF2E8D6),
+)
+private val WASH_DARK = mapOf(
+    "lite" to Triple(0xFF17201A, 0xFF141615, 0xFF1F3326), "core" to Triple(0xFF161B24, 0xFF141518, 0xFF1F2B40),
+    "pro" to Triple(0xFF1D1825, 0xFF181518, 0xFF2D2342), "ultra" to Triple(0xFF231E15, 0xFF1A1716, 0xFF3A2E18),
+    "dev" to Triple(0xFF152020, 0xFF141717, 0xFF1D3331), "design" to Triple(0xFF251B17, 0xFF1A1716, 0xFF3D271D),
+)
+@Composable private fun Modifier.tierWash(id: String, k: Float = 1f): Modifier {
+    val dark = IsDark
+    val (a, b, g) = (if (dark) WASH_DARK[id] ?: WASH_DARK[when (id) { "topup5" -> "lite"; "topup10" -> "core"; "topup15" -> "pro"; else -> "ultra" }] else WASH_LIGHT[id]) ?: Triple(0xFFF6F6F8, 0xFFFAFAFA, 0xFFEDEDF0)
+    val base = W.canvas
+    fun mix(c: Long) = lerpColor(base, Color(c), if (dark) k.coerceAtLeast(.6f) else k)
+    val ca = mix(a); val cb = mix(b); val cg = mix(g)
+    val rtl = androidx.compose.ui.platform.LocalLayoutDirection.current == androidx.compose.ui.unit.LayoutDirection.Rtl
+    return this.background(Brush.linearGradient(listOf(ca, cb), start = Offset(if (rtl) Float.POSITIVE_INFINITY else 0f, 0f), end = Offset(if (rtl) 0f else Float.POSITIVE_INFINITY, Float.POSITIVE_INFINITY)))
+        .drawBehind { val r = size.maxDimension * .55f; val c = Offset(if (rtl) size.width else 0f, 0f)
+            drawCircle(Brush.radialGradient(listOf(cg.copy(alpha = .9f), cg.copy(alpha = 0f)), center = c, radius = r), radius = r, center = c) }
+}
+private fun lerpColor(a: Color, b: Color, t: Float) = androidx.compose.ui.graphics.lerp(a, b, t.coerceIn(0f, 1f))
 
 /** Settings: one quiet row, plan + balance as subtitle. */
 @Composable fun PlansSettingsRow() {

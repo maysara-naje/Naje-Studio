@@ -551,7 +551,8 @@ fun fmtTime(ms: Long): String = keepLatn(SimpleDateFormat(tr(R.string.s_ac20e283
 
 @Composable fun AccountScreen(preview: Boolean, focusCredits: Boolean, focusStore: Boolean, theme: String, setTheme: (String) -> Unit, focusSettings: Boolean = false, onOut: () -> Unit) {
     val ctx = LocalContext.current
-    var bal by remember { mutableStateOf<String?>(if (preview) "240" else null) }; var err by remember { mutableStateOf(false) }
+    if (preview && Billing.wallet.value == null) Billing.wallet.value = previewWallet()
+    var bal by remember { mutableStateOf<String?>(if (preview) Insufficient.fmtPts(previewWallet().optDouble("balance", 0.0)) else null) }; var err by remember { mutableStateOf(false) }
     var lowBal by remember { mutableStateOf(false) }
     LaunchedEffect(Unit) { if (!preview) runCatching { Backend.balance() }.onSuccess {
         bal = if (it % 1.0 == 0.0) it.toInt().toString() else "%.1f".format(it)

@@ -130,7 +130,9 @@ private object BrandSamples {
     var input by remember { mutableStateOf(when (sub) { "upload" -> b("شعار جديد لمقهى «سُمّاق»، خذ ألوان الملف وخلّي الشعار القديم أبسط", "A new logo for «Summaq» café: take the colours from the file, simplify the old logo"); "edit" -> b("خلّي ورقة السماق أخضر غامق وكبّرها شوي", "Make the sumac leaf dark green and a bit bigger"); else -> "" }) }
     var attachments by remember { mutableStateOf(if (sub == "upload") BrandSamples.uploads else emptyList()) }
     var quote by remember { mutableStateOf<JSONObject?>(if (!preview) null else when (sub) { "upload" -> BrandSamples.withUploads; "edit" -> BrandSamples.edit; else -> BrandSamples.newLogo }) }
-    var job by remember { mutableStateOf<JSONObject?>(if (sub in setOf("edit", "versions", "compare")) BrandSamples.job(if (sub == "edit") 3 else 3) else null) }
+    var job by remember { mutableStateOf<JSONObject?>(if (sub in setOf("edit", "versions", "compare")) BrandSamples.job(if (sub == "edit") 3 else 3)
+        else if (sub == "talk") JSONObject().put("id", "bj_talk").put("kind", "ad").put("status", "running").put("version", 1).put("brief", "إعلان لعطر «ليل»")
+            .put("events", JSONArray().put(JSONObject().put("kind", "render").put("text", "يطلّع التصميم ويفحصه بعينه").put("at", 1_008L))) else null) }
     var versions by remember { mutableStateOf(if (sub in setOf("edit", "versions", "compare")) BrandSamples.versions else emptyList()) }
     var region by remember { mutableStateOf<BrandRegion?>(if (sub == "edit") BrandRegion(.30f, .16f, .40f, .30f) else null) }
     var selecting by remember { mutableStateOf(sub == "edit") }
@@ -183,6 +185,27 @@ private object BrandSamples {
         if (skipped > 0) err = b("بعض الملفات ما انقبلت: الصور PNG/JPG/WebP، أو ملفات SVG ونصوص حتى ٨ ميغا. ملفات PDF مش مدعومة هون.", "Some files were skipped: images PNG/JPG/WebP, or SVG and text files up to 8 MB. PDF is not supported here.")
     }
 
+    // Shared chat engine: this section's conversation (user turns + Naje Lite acks); designer 'say' events come from the job.
+    val talk = remember { mutableStateListOf<ConvMsg>().apply { if (preview && PreviewFlags.sub == "talk") {
+        val t0 = 1_000L
+        add(ConvMsg("user", "بدي إعلان لعطر جديد اسمه «ليل»، ستايل فخم وهادي", t0))
+        add(ConvMsg("naje", "تمام، فكرتي نبلّش بخلفية غامقة دافية وإضاءة ناعمة على القنينة، وخط عربي رفيع للاسم.", t0 + 1))
+        add(ConvMsg("designer", "طلعت أول مسودة: خلفية كحلي غامق مع لمعة ذهبية خفيفة.", t0 + 3, "draft"))
+        add(ConvMsg("designer", "شو رأيك باللون الكحلي؟ بحسّه فخم، بس إذا بتحب أدفى بجرّب بنّي محروق.", t0 + 4, "question"))
+        add(ConvMsg("user", "حلو كتير 😍", t0 + 5)); add(ConvMsg("user", "بس خلّي الاسم أكبر شوي", t0 + 6))
+        add(ConvMsg("naje", "وصلت، عم نكبّر الاسم ونخلّي الكحلي متل ما هو.", t0 + 7)) } } }
+    val reacts = remember { mutableStateMapOf<String, String>().apply { if (preview && PreviewFlags.sub == "talk") { put("user:1005", "❤️"); put("designer:1004", "👍") } } }
+    fun designerMsgs(j: JSONObject?): List<ConvMsg> = j?.optJSONArray("events").objs().filter { it.optString("kind") == "say" }
+        .map { ConvMsg("designer", it.optString("text"), it.optLong("at"), it.optString("tone"), "designer:" + it.optLong("at")) }
+    LaunchedEffect(job?.optJSONObject("reactions")?.toString()) { job?.optJSONObject("reactions")?.let { r -> r.keys().forEach { k -> reacts["designer:$k"] = r.getString(k) } } }
+    fun talkTurn(text: String, running: Boolean, jobId: String?) = scope.launch {
+        val u = ConvMsg("user", text); talk.add(u)
+        val last = job?.optJSONArray("events")?.let { if (it.length() > 0) it.getJSONObject(it.length() - 1).optString("text") else null }
+        val hist = (talk.toList() + designerMsgs(job)).sortedBy { it.at }.map { (if (it.who == "user") "user" else "assistant") to it.text }
+        Converse.turn("brand", hist.dropLast(1), listOf(text), jobId, running, last)?.let { t ->
+            t.reaction?.let { reacts["user:${u.at}"] = it }
+            if (t.reply.isNotBlank()) talk.add(ConvMsg("naje", t.reply)) }
+    }
     fun poll(id: String) = scope.launch {
         while (true) {
             delay(2500)
@@ -193,8 +216,10 @@ private object BrandSamples {
     }
     fun send() {
         val text = input.trim()
-        if (text.length < 3 || busy) return
         if (preview) return
+        // Several messages in a row while the designer works: each is steering for the running job (not a restart).
+        if (busy && job?.optString("status") == "running" && text.isNotEmpty()) { input = ""; talkTurn(text, true, job?.optString("id")); return }
+        if (text.length < 3 || busy) return
         busy = true; err = null
         val body = JSONObject().put("brief", text).put("kind", kind.second).put("model", textModel).put("image_model", imageModel.second)
             .put("files", JSONArray(attachments.map { JSONObject().put("name", it.name).put("mime_type", it.mime).put("data", it.b64()) }))
@@ -207,7 +232,7 @@ private object BrandSamples {
                     job = JSONObject().put("id", j.optString("id")).put("status", "running").put("brief", job?.optString("brief")?.takeIf { editId != null } ?: text)
                         .put("instruction", if (editId != null) text else JSONObject.NULL).put("version", (job?.optInt("version", 1) ?: 0) + if (editId != null) 1 else 0).put("events", JSONArray())
                     input = ""; attachments = emptyList(); region = null; selecting = false
-                    poll(j.optString("id"))
+                    poll(j.optString("id")); talkTurn(text, false, j.optString("id"))
                 }
                 .onFailure {
                     busy = false
@@ -244,6 +269,11 @@ private object BrandSamples {
                         BrandJobHeader(cur, versions.size.coerceAtLeast(cur.optInt("version", 1)), onBack = { job = null; versions = emptyList(); region = null; selecting = false },
                             onVersions = { showVersions = true })
                     }
+                    val thread = (talk.toList() + designerMsgs(cur)).sortedBy { it.at }
+                    if (thread.isNotEmpty()) item(key = "talk") {
+                        ConvThread(thread, reacts) { m, e -> val k = m.key ?: "${m.who}:${m.at}"
+                            if (e == null) reacts.remove(k) else reacts[k] = e
+                            if (m.who == "designer") cur.optString("id").takeIf { it.isNotBlank() }?.let { id -> scope.launch { runCatching { Backend.v1("/converse/react", JSONObject().put("job_id", id).put("at", m.at).put("emoji", e ?: "")) } } } } }
                     item(key = "job") {
                         BrandResult(cur, region, selecting, onRegion = { region = it },
                             onSelect = { selecting = !selecting; if (!selecting) region = null },
@@ -264,7 +294,7 @@ private object BrandSamples {
             quote?.let { q -> EstimateCard(q, startOpen = attachments.isNotEmpty() || editing) }
             if (!editing) ImageModelRow(imageModel) { imageModel = it }
             val studio = STUDIOS.firstOrNull { it.id == "brand" }
-            Composer(input, { input = it }, busy, studio, kind.first, { m -> BRAND_KINDS.firstOrNull { it.first == m }?.let { kind = it } },
+            Composer(input, { input = it }, busy && job?.optString("status") != "running", studio, kind.first, { m -> BRAND_KINDS.firstOrNull { it.first == m }?.let { kind = it } },
                 tier, { tier = it }, onAttach = { if (attachments.size < 6) picker.launch(BRAND_FILE_TYPES) }, tiers = BRAND_TEXT_TIERS) { send() }
         }
         if (showVersions) VersionsSheet(versions, cur?.optString("id"), onClose = { showVersions = false },

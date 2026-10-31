@@ -256,7 +256,7 @@ class LiveSession(private val ctx: Context, private val scope: CoroutineScope) {
             Text(stateLine, color = if (s.error != null) EndRed else Muted, fontSize = 13.sp, fontWeight = FontWeight.Medium, modifier = Modifier.padding(top = 6.dp))
             // Live line: the newest caption, large and centred (previous turn small above it). Captions toggle in the dock.
             Box(Modifier.weight(1f).fillMaxWidth().padding(top = 18.dp), contentAlignment = Alignment.TopCenter) {
-                if (showCaptions && s.captions.isNotEmpty()) Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                if (started && showCaptions && s.captions.isNotEmpty()) Column(horizontalAlignment = Alignment.CenterHorizontally) {
                     val last = s.captions.last(); val prev = s.captions.getOrNull(s.captions.lastIndex - 1)
                     if (prev != null) Text(prev.text, color = Muted, fontSize = 13.sp, lineHeight = 20.sp, maxLines = 2, textAlign = androidx.compose.ui.text.style.TextAlign.Center, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
                     Spacer(Modifier.height(8.dp))

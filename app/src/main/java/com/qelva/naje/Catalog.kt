@@ -79,12 +79,11 @@ val SPECIALIST_PACKAGES get() = listOf(
         "تصدير SVG، وهوية بصرية كاملة، وحفظ مشاريع الهوية")))
 
 @androidx.compose.runtime.Composable fun SpecialistSection() {
-    androidx.compose.material3.Text(if (Lang.en) "Specialist plans" else "باقات متخصصة", style = androidx.compose.material3.MaterialTheme.typography.titleMedium, color = Ink,
-        modifier = androidx.compose.ui.Modifier.padding(top = 24.dp))
+    SetLabel(if (Lang.en) "Specialist plans" else "باقات متخصصة")
     androidx.compose.material3.Text(if (Lang.en) "Added on top of your current plan without changing its level." else "تنضاف فوق باقتك الحالية بدون ما تغيّر مستواها.", color = Muted, fontSize = 13.sp,
-        modifier = androidx.compose.ui.Modifier.padding(top = 4.dp))
-    androidx.compose.foundation.layout.Column(androidx.compose.ui.Modifier.fillMaxWidth().padding(top = 8.dp).tile(18.dp)) {
-        SPECIALIST_PACKAGES.forEachIndexed { i, p -> if (i > 0) NajeDivider(startInset = 16.dp); PackageCard(p) }
+        modifier = androidx.compose.ui.Modifier.padding(start = 6.dp, end = 6.dp, bottom = 8.dp))
+    SetCard {
+        SPECIALIST_PACKAGES.forEachIndexed { i, p -> if (i > 0) SetDivider(); PackageCard(p) }
     }
 }
 

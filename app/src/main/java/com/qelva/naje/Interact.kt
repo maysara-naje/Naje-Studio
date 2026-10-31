@@ -52,11 +52,7 @@ object Reactions {
 }
 private var sheetShown = false
 val REACTIONS = listOf("👍", "❤️", "😂", "😮", "🎉", "👎")
-/** Naje's own reaction to a user message: only when the message plainly invites one. */
-fun najeReaction(t: String): String? = when {
-    Regex("(?i)شكر|يعطيك العافية|thank|thx|ممتاز|رائع|great|perfect").containsMatchIn(t) -> "❤️"
-    Regex("(?i)هههه|😂|lol|haha").containsMatchIn(t) -> "😂"
-    else -> null }
+// Naje's own reactions are now model-chosen by the shared chat engine (Converse.turn → Naje Lite), not keywords.
 
 /** Message chrome: swipe-to-reply (direction-aware, haptic at threshold, spring back), long-press sheet, reaction chip, highlight. */
 @OptIn(ExperimentalFoundationApi::class)

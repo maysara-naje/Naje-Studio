@@ -29,7 +29,7 @@ object SpendGuard {
 @Composable fun SpendSettings(preview: Boolean) {
     val ctx = LocalContext.current; LaunchedEffect(Unit) { if (preview) { SpendGuard.autoAllow = true; SpendGuard.cap = 50 } else SpendGuard.load(ctx) }
     Row(verticalAlignment = Alignment.CenterVertically) {
-        Column(Modifier.weight(1f)) { Text(if (Lang.en) "Always allow when points cover it" else "اسمح دائماً متى ما يكفي النقاط", color = Ink, style = MaterialTheme.typography.bodyLarge)
+        Column(Modifier.weight(1f)) { Text(if (Lang.en) "Always allow when points cover it" else "اسمح دايمًا لما تكفي نقاطك", color = Ink, style = MaterialTheme.typography.bodyLarge)
             Text(if (Lang.en) "Naje won't ask before spending if your points cover it. It still asks when they don't." else "ناجي ما رح يسألك قبل ما يصرف إذا نقاطك بتكفي، وبيسألك إذا ما كفت.", color = Muted, fontSize = 13.sp, lineHeight = 19.sp) }
         Switch(SpendGuard.autoAllow, { SpendGuard.autoAllow = it; SpendGuard.save(ctx) }, colors = SwitchDefaults.colors(checkedTrackColor = Ink, checkedThumbColor = MaterialTheme.colorScheme.background)) }
     if (SpendGuard.autoAllow) {

@@ -48,9 +48,11 @@ val IsDark @Composable get() = MaterialTheme.colorScheme.background.luminance() 
 fun Modifier.tile(radius: Dp = 20.dp, lift: Dp = 0.dp): Modifier = composed {
     val shape = RoundedCornerShape(radius); val dark = IsDark
     var pressed by remember { mutableStateOf(false) }
-    val fill = if (pressed) lerp(Group, if (dark) Color.White else Color.Black, if (dark) 0.08f else 0.06f) else Group
-    (if (!dark && lift > 1.dp) shadow(lift, shape, ambientColor = Color.Black.copy(alpha = .05f), spotColor = Color.Black.copy(alpha = .07f)) else this)
-        .clip(shape).background(fill)
+    // Round 2 (web parity): cards are white (dark #161616) with a 1dp zinc-200 hairline + shadow-sm, not a grey slab.
+    val base = if (dark) W.elevated else W.canvas
+    val fill = if (pressed) lerp(base, if (dark) Color.White else Color.Black, if (dark) 0.05f else 0.03f) else base
+    // t411u: clean white — no shadow; one quiet hairline only where a group needs an edge.
+    clip(shape).background(fill).border(1.dp, W.line.copy(alpha = .7f), shape)
         .pointerInput(Unit) {
             awaitEachGesture {
                 awaitFirstDown(requireUnconsumed = false); pressed = true

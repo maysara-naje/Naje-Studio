@@ -26,7 +26,7 @@ object Local {
         a.put(JSONObject().put("u", url).put("f", from).put("at", System.currentTimeMillis())); p(c).edit().putString("files", a.toString()).apply() }
     fun files(c: Context): List<Triple<String, String, Long>> { val a = JSONArray(p(c).getString("files", "[]")!!)
         return (0 until a.length()).map { a.getJSONObject(it) }.map { Triple(it.getString("u"), it.optString("f"), it.optLong("at")) }.sortedByDescending { it.third } }
-    fun theme(c: Context) = p(c).getString("theme", "system")!!
+    fun theme(c: Context) = p(c).getString("theme", "light")  /* owner t411u: light (pure white) by default */!!
     fun setTheme(c: Context, v: String) = p(c).edit().putString("theme", v).apply()
 }
 

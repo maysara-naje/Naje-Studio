@@ -1,5 +1,11 @@
 package com.qelva.naje
 
+import androidx.compose.material.icons.outlined.ChevronLeft
+import androidx.compose.material.icons.outlined.ChevronRight
+import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.selected
+
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.ui.draw.clip
@@ -31,7 +37,7 @@ import androidx.compose.material.icons.outlined.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
-import androidx.compose.ui.graphics.graphicsLayer
+
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -302,13 +308,14 @@ fun App(preview: Boolean, a: StartArgs, theme: String, setTheme: (String) -> Uni
 }
 
 @Composable fun SetRow(label: String, icon: androidx.compose.ui.graphics.vector.ImageVector, sub: String = "", onClick: (() -> Unit)? = null) =
-    Row(Modifier.fillMaxWidth().then(if (onClick != null) Modifier.clickable { onClick() } else Modifier).heightIn(min = 48.dp).padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
-        Icon(icon, null, Modifier.size(20.dp), tint = Ink)
-        Spacer(Modifier.width(14.dp))
+    Row(Modifier.fillMaxWidth().then(if (onClick != null) Modifier.clickable { onClick() } else Modifier).heightIn(min = 56.dp).padding(horizontal = 16.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+        SetIcon(icon)
+        Spacer(Modifier.width(12.dp))
         Column(Modifier.weight(1f)) {
-            Text(label, color = Ink, fontSize = 16.sp, maxLines = 1)
-            if (sub.isNotBlank()) Text(sub, color = Muted, fontSize = 12.sp)
+            Text(label, color = Ink, fontSize = 15.sp, fontWeight = FontWeight.Medium, maxLines = 1)
+            if (sub.isNotBlank()) Text(sub, color = W.muted, fontSize = 12.sp)
         }
+        if (onClick != null) Icon(if (Lang.en) Icons.Outlined.ChevronRight else Icons.Outlined.ChevronLeft, null, Modifier.size(18.dp), tint = W.muted)
     }
 
 @Composable fun DrawerLine(icon: androidx.compose.ui.graphics.vector.ImageVector, label: String, selected: Boolean = false, onClick: () -> Unit) =
@@ -545,86 +552,115 @@ fun fmtTime(ms: Long): String = keepLatn(SimpleDateFormat(tr(R.string.s_ac20e283
     }.onFailure { err = true } }
     var legalDoc by remember { mutableStateOf<String?>(null) }; legalDoc?.let { LegalReader(it) { legalDoc = null } }
     val sc = rememberScrollState(); if (focusSettings) LaunchedEffect(sc.maxValue) { sc.scrollTo(if (PreviewFlags.sub == "pricing") (sc.maxValue - 1500).coerceAtLeast(0) else if (PreviewFlags.sub.startsWith("spend:")) (sc.maxValue - (PreviewFlags.sub.removePrefix("spend:").toIntOrNull() ?: 0)).coerceAtLeast(0) else sc.maxValue) }
-    Column(Modifier.fillMaxSize().verticalScroll(sc)) {
-        Column(Modifier.padding(20.dp)) {
-            Text(tr(R.string.s_3a5dee6a), color = Muted, style = MaterialTheme.typography.bodyMedium)
-            if (bal != null) AnimatedPoints(bal!!.toDouble(), androidx.compose.ui.text.TextStyle(fontFamily = Cairo, fontSize = 40.sp, fontWeight = FontWeight.Bold), Ink) { tr(R.string.s_b2b7a3a0, it) } else Text(if (err) tr(R.string.s_7a60c078) else "…", fontSize = 34.sp, fontWeight = FontWeight.SemiBold, color = Ink)
-            if (lowBal) Text(if (Lang.en) "Under 10 points. Top up when you want." else "نقاطك تحت ١٠. اشحن متى ما بدك.",
-                color = Muted, fontSize = 13.sp, modifier = Modifier.padding(top = 8.dp))
-            Text(tr(R.string.s_fd82889c), color = Muted, fontSize = 13.sp)
-            Prefs.lastPurchase(ctx)?.let { (prod, pts, at) ->
+    // Round 2 Settings: web card language (rounded-2xl, zinc-200 hairline, white card), grouped sections with quiet labels.
+    var report by remember { mutableStateOf(false) }
+    var confirmOut by remember { mutableStateOf(false) }
+    Column(Modifier.fillMaxSize().verticalScroll(sc).padding(horizontal = 16.dp).padding(bottom = 28.dp)) {
+        if (!focusCredits && !focusStore) SettingsIdentity(preview)
+        SetLabel(tr(R.string.s_3a5dee6a))
+        SetCard(Modifier.padding(18.dp)) {
+            Row(verticalAlignment = Alignment.Bottom) {
+                if (bal != null) AnimatedPoints(bal!!.toDouble(), androidx.compose.ui.text.TextStyle(fontFamily = Cairo, fontSize = 36.sp, fontWeight = FontWeight.Bold, letterSpacing = (-0.5).sp), Ink) { tr(R.string.s_b2b7a3a0, it) }
+                else Text(if (err) tr(R.string.s_7a60c078) else "…", color = Muted, fontSize = 15.sp) }
+            Text(tr(R.string.s_fd82889c), color = W.muted, fontSize = 12.sp, modifier = Modifier.padding(top = 2.dp))
+            if (lowBal) Text(if (Lang.en) "Under 10 points. Top up when you want." else "نقاطك تحت ١٠. اشحن وقت ما بدك.",
+                color = Ink, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(top = 10.dp).clip(CircleShape).background(W.zinc100).padding(10.dp, 4.dp))
+            Prefs.lastPurchase(ctx)?.let { (_, pts, at) ->
                 val whenStr = java.text.DateFormat.getDateInstance(java.text.DateFormat.MEDIUM).format(java.util.Date(at))
-                Text(if (Lang.en) "Last purchase · $pts pts · $whenStr" else "آخر شراء · $pts نقطة · $whenStr",
-                    color = Muted, fontSize = 12.sp, modifier = Modifier.padding(top = 6.dp))
-            }
-            Spacer(Modifier.height(24.dp)); Text(tr(R.string.s_c8f02387), style = MaterialTheme.typography.titleMedium, color = Ink)
-            Column(Modifier.fillMaxWidth().padding(top = 8.dp).tile(18.dp)) {
-                PACKAGES.forEachIndexed { i, p -> if (i > 0) NajeDivider(startInset = 16.dp); PackageCard(p) }
-            }
-            SpecialistSection()
-            Spacer(Modifier.height(20.dp)); Column(Modifier.fillMaxWidth().tile(18.dp).padding(16.dp)) { SpendSettings(preview) }
-            Spacer(Modifier.height(12.dp)); Column(Modifier.fillMaxWidth().tile(18.dp).padding(16.dp)) { RedeemBox(preview) }
-            ProfileEdit(preview)
+                Text(if (Lang.en) "Last purchase · $pts pts · $whenStr" else "آخر شراء · $pts نقطة · $whenStr", color = W.muted, fontSize = 12.sp, modifier = Modifier.padding(top = 8.dp)) }
         }
+        SetLabel(tr(R.string.s_c8f02387))
+        SetCard { PACKAGES.forEachIndexed { i, p -> if (i > 0) SetDivider(); PackageCard(p) } }
+        SpecialistSection()
+        SetLabel(if (Lang.en) "Spending" else "الصرف")
+        SetCard(Modifier.padding(16.dp)) { SpendSettings(preview) }
+        SetLabel(if (Lang.en) "Gift code" else "كود هدية")
+        SetCard(Modifier.padding(16.dp)) { RedeemBox(preview) }
         if (focusCredits || focusStore) return@Column
-        var report by remember { mutableStateOf(false) }
-        var confirmOut by remember { mutableStateOf(false) }
-        Text(if (Lang.en) "App" else "التطبيق", color = Muted, fontSize = 13.sp, modifier = Modifier.padding(start = 24.dp, top = 18.dp, bottom = 8.dp))
-        Column(Modifier.padding(horizontal = 16.dp).fillMaxWidth().tile(22.dp)) {
+        SetLabel(tr(R.string.s_e9c893dd))
+        SetCard(Modifier.padding(16.dp)) { ProfileEdit(preview) }
+        Spacer(Modifier.height(10.dp)); SetCard { ProfileExtras(preview, onOut) }
+        SetLabel(if (Lang.en) "Appearance" else "الشكل واللغة")
+        SetCard {
             SetRow(tr(R.string.s_98b5984f), Icons.Outlined.DarkMode, when (theme) { "dark" -> tr(R.string.s_31546428); "light" -> tr(R.string.s_f9d987e7); else -> tr(R.string.s_f3d8cfb6) })
-            SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth().padding(start = 50.dp, end = 16.dp, bottom = 8.dp)) {
-                listOf("system" to tr(R.string.s_f3d8cfb6), "light" to tr(R.string.s_f9d987e7), "dark" to tr(R.string.s_31546428)).forEachIndexed { i, (k, l) ->
-                    SegmentedButton(theme == k, { setTheme(k) }, SegmentedButtonDefaults.itemShape(i, 3), colors = najeSegColors()) { Text(l) } } }
-            NajeDivider(startInset = 16.dp)
+            WSeg(listOf("system" to tr(R.string.s_f3d8cfb6), "light" to tr(R.string.s_f9d987e7), "dark" to tr(R.string.s_31546428)), theme, Modifier.padding(start = 16.dp, end = 16.dp, bottom = 14.dp)) { setTheme(it) }
+            SetDivider()
             SetRow(tr(R.string.lang_title), Icons.Outlined.Language, if (Lang.en) tr(R.string.lang_en) else tr(R.string.lang_ar))
-            SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth().padding(start = 50.dp, end = 16.dp, bottom = 10.dp)) {
-                listOf("ar" to tr(R.string.lang_ar), "en" to tr(R.string.lang_en)).forEachIndexed { i, (k, l) ->
-                    SegmentedButton((if (Lang.en) "en" else "ar") == k, { if ((k == "en") != Lang.en) { L10n.set(ctx, k) } }, SegmentedButtonDefaults.itemShape(i, 2), colors = najeSegColors()) { Text(l) } } }
+            WSeg(listOf("ar" to tr(R.string.lang_ar), "en" to tr(R.string.lang_en)), if (Lang.en) "en" else "ar", Modifier.padding(start = 16.dp, end = 16.dp, bottom = 14.dp)) { k -> if ((k == "en") != Lang.en) L10n.set(ctx, k) }
         }
-        Text(if (Lang.en) "Naje" else "ناجي", color = Muted, fontSize = 13.sp, modifier = Modifier.padding(start = 24.dp, top = 18.dp, bottom = 8.dp))
-        Column(Modifier.padding(horizontal = 16.dp).fillMaxWidth().tile(22.dp)) {
-            SetRow(tr(R.string.s_c7a00bae), Icons.Outlined.Lock) { legalDoc = "privacy" }
-            NajeDivider(startInset = 16.dp)
-            SetRow(tr(R.string.s_0abee586), Icons.Outlined.Description) { legalDoc = "terms" }
-            NajeDivider(startInset = 16.dp)
-            SetRow(if (Lang.en) "Report a problem" else "الإبلاغ عن مشكلة", Icons.Outlined.Campaign) { report = true }
-        }
-        Column(Modifier.padding(start = 16.dp, end = 16.dp, top = 12.dp).fillMaxWidth().tile(22.dp)) { ProfileExtras(preview, onOut) }
-        Text(if (Lang.en) "Feel" else "الإحساس", color = Muted, fontSize = 13.sp, modifier = Modifier.padding(start = 24.dp, top = 18.dp, bottom = 8.dp))
-        Column(Modifier.padding(horizontal = 16.dp).fillMaxWidth().tile(22.dp)) {
+        SetLabel(if (Lang.en) "Feel" else "الإحساس")
+        SetCard {
             var rm by remember { mutableStateOf(Prefs.reduceMotion(ctx)) }
             var hap by remember { mutableStateOf(Prefs.haptics(ctx)) }
-            Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                Text(if (Lang.en) "Reduce motion" else "تقليل الحركة", Modifier.weight(1f), color = Ink, fontSize = 16.sp)
-                Switch(rm, { rm = it; Prefs.setReduceMotion(ctx, it); Prefs.reduceMotionOn = it }, colors = SwitchDefaults.colors(checkedTrackColor = Ink, checkedThumbColor = Paper)) }
-            NajeDivider(startInset = 16.dp)
-            Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                Text(if (Lang.en) "Haptics" else "اللمس التفاعلي", Modifier.weight(1f), color = Ink, fontSize = 16.sp)
-                Switch(hap, { hap = it; Prefs.setHaptics(ctx, it); Prefs.hapticsOn = it }, colors = SwitchDefaults.colors(checkedTrackColor = Ink, checkedThumbColor = Paper)) }
+            SetToggle(if (Lang.en) "Reduce motion" else "تقليل الحركة", Icons.Outlined.Animation, rm) { rm = it; Prefs.setReduceMotion(ctx, it); Prefs.reduceMotionOn = it }
+            SetDivider()
+            SetToggle(if (Lang.en) "Haptics" else "الاهتزاز عند اللمس", Icons.Outlined.Vibration, hap) { hap = it; Prefs.setHaptics(ctx, it); Prefs.hapticsOn = it }
         }
-        Column(Modifier.padding(start = 16.dp, end = 16.dp, top = 12.dp).fillMaxWidth().tile(22.dp).pointerInput(Unit) { detectTapGestures(onLongPress = {
+        SetLabel(if (Lang.en) "About Naje" else "عن ناجي")
+        SetCard {
+            SetRow(tr(R.string.s_c7a00bae), Icons.Outlined.Lock) { legalDoc = "privacy" }
+            SetDivider()
+            SetRow(tr(R.string.s_0abee586), Icons.Outlined.Description) { legalDoc = "terms" }
+            SetDivider()
+            SetRow(if (Lang.en) "Report a problem" else "بلّغ عن مشكلة", Icons.Outlined.Campaign) { report = true }
+        }
+        Spacer(Modifier.height(22.dp)); SetCard {
+            Row(Modifier.fillMaxWidth().clickable { confirmOut = true }.heightIn(min = 52.dp).padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.Center) {
+                Icon(Icons.Outlined.Logout, null, tint = MaterialTheme.colorScheme.error, modifier = Modifier.size(18.dp)); Spacer(Modifier.width(8.dp))
+                Text(tr(R.string.s_5c4e4796), color = MaterialTheme.colorScheme.error, fontSize = 15.sp, fontWeight = FontWeight.SemiBold) } }
+        Text("ناجي ${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE})", Modifier.fillMaxWidth().padding(top = 14.dp).pointerInput(Unit) { detectTapGestures(onLongPress = {
             (ctx.getSystemService(android.content.Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager).setPrimaryClip(android.content.ClipData.newPlainText("Naje", "Naje ${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE})"))
-            android.widget.Toast.makeText(ctx, if (Lang.en) "Version copied" else "انتسخ رقم الإصدار", android.widget.Toast.LENGTH_SHORT).show() }) }) {
-            Text("${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE})", Modifier.fillMaxWidth().padding(vertical = 14.dp), color = Muted, fontSize = 13.sp, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
-        }
-        if (report) ReportProblemSheet { report = false }
-        Surface(onClick = { confirmOut = true }, Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp), shape = RoundedCornerShape(22.dp), color = Tile) {
-            Row(Modifier.fillMaxWidth().heightIn(min = 52.dp).padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.Center) {
-                Icon(Icons.Outlined.Logout, null, tint = MaterialTheme.colorScheme.error, modifier = Modifier.size(18.dp))
-                Spacer(Modifier.width(8.dp))
-                Text(tr(R.string.s_5c4e4796), color = MaterialTheme.colorScheme.error, fontSize = 16.sp)
-            }
-        }
-        if (confirmOut) {
-            val email = if (preview) "demo@example.com" else (Backend.auth?.currentUser?.email ?: "")
-            AlertDialog({ confirmOut = false },
-                title = { Text(if (Lang.en) "Sign out?" else "تسجيل الخروج؟") },
-                text = { Text(if (Lang.en) "Sign out of $email" else "الخروج من $email") },
-                confirmButton = { TextButton({ confirmOut = false; onOut() }) { Text(tr(R.string.s_5c4e4796), color = MaterialTheme.colorScheme.error) } },
-                dismissButton = { TextButton({ confirmOut = false }) { Text(if (Lang.en) "Cancel" else "إلغاء") } })
-        }
+            android.widget.Toast.makeText(ctx, if (Lang.en) "Version copied" else "انتسخ رقم الإصدار", android.widget.Toast.LENGTH_SHORT).show() }) },
+            color = W.muted, fontSize = 11.sp, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+    }
+    if (report) ReportProblemSheet { report = false }
+    if (confirmOut) {
+        val email = if (preview) "demo@example.com" else (Backend.auth?.currentUser?.email ?: "")
+        AlertDialog({ confirmOut = false },
+            title = { Text(if (Lang.en) "Sign out?" else "تسجيل الخروج؟") },
+            text = { Text(if (Lang.en) "Sign out of $email" else "رح تطلع من $email") },
+            confirmButton = { TextButton({ confirmOut = false; onOut() }) { Text(tr(R.string.s_5c4e4796), color = MaterialTheme.colorScheme.error) } },
+            dismissButton = { TextButton({ confirmOut = false }) { Text(if (Lang.en) "Cancel" else "إلغاء", color = Ink) } })
     }
 }
+
+/** Settings top: avatar initial + name + email (web profile chip, larger). */
+@Composable fun SettingsIdentity(preview: Boolean) {
+    val u = Backend.auth?.currentUser
+    val name = if (preview) tr(R.string.s_6ff29903) else (u?.displayName?.takeIf { it.isNotBlank() } ?: u?.email?.substringBefore("@") ?: tr(R.string.s_c0f5269a))
+    val email = if (preview) "demo@example.com" else (u?.email ?: "")
+    Row(Modifier.fillMaxWidth().padding(top = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+        Box(Modifier.size(48.dp).clip(CircleShape).background(W.ink), contentAlignment = Alignment.Center) {
+            Text(name.take(1).uppercase(), color = W.inverse, fontSize = 19.sp, fontWeight = FontWeight.Bold) }
+        Spacer(Modifier.width(12.dp))
+        Column(Modifier.weight(1f)) {
+            Text(name, color = Ink, fontSize = 16.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+            if (email.isNotBlank()) Text(email, color = W.muted, fontSize = 12.sp, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis) }
+    }
+}
+
+/** web: section eyebrow — 11px bold zinc-500, generous top air. */
+@Composable fun SetLabel(t: String) = Text(t, color = W.muted, fontSize = 12.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(start = 6.dp, end = 6.dp, top = 22.dp, bottom = 8.dp))
+/** web card: rounded-2xl · 1dp zinc-200 border · white (dark: #161616) · shadow-sm. */
+@Composable fun SetCard(modifier: Modifier = Modifier, content: @Composable androidx.compose.foundation.layout.ColumnScope.() -> Unit) {
+    val sh = RoundedCornerShape(16.dp)
+    Column(Modifier.fillMaxWidth().clip(sh).background(if (IsDark) W.elevated else W.canvas).border(1.dp, W.line.copy(alpha = .7f), sh).then(modifier), content = content)
+}
+@Composable fun SetDivider() = Box(Modifier.fillMaxWidth().padding(start = 60.dp).height(1.dp).background(W.line))
+/** web segmented control: zinc-100 track, ink active pill with on-accent text. */
+@Composable fun WSeg(opts: List<Pair<String, String>>, sel: String, modifier: Modifier = Modifier, onSel: (String) -> Unit) =
+    Row(modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(W.zinc100).padding(3.dp)) { opts.forEach { (k, l) -> val on = k == sel
+        Box(Modifier.weight(1f).height(34.dp).clip(RoundedCornerShape(9.dp)).background(if (on) W.ink else androidx.compose.ui.graphics.Color.Transparent).clickable { onSel(k) }
+            .semantics { selected = on }, contentAlignment = Alignment.Center) {
+            Text(l, color = if (on) W.inverse else W.icon, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, maxLines = 1) } } }
+@Composable fun SetToggle(label: String, icon: androidx.compose.ui.graphics.vector.ImageVector, on: Boolean, set: (Boolean) -> Unit) =
+    Row(Modifier.fillMaxWidth().clickable { set(!on) }.heightIn(min = 56.dp).padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
+        SetIcon(icon); Spacer(Modifier.width(12.dp))
+        Text(label, Modifier.weight(1f), color = Ink, fontSize = 15.sp, fontWeight = FontWeight.Medium)
+        Switch(on, set, colors = SwitchDefaults.colors(checkedTrackColor = W.ink, checkedThumbColor = W.inverse, uncheckedTrackColor = W.zinc100, uncheckedBorderColor = W.line, uncheckedThumbColor = W.muted)) }
+/** web icon tile: 32dp rounded-lg zinc-100 square holding an 18dp glyph. */
+@Composable fun SetIcon(icon: androidx.compose.ui.graphics.vector.ImageVector) =
+    Box(Modifier.size(32.dp).clip(RoundedCornerShape(8.dp)).background(W.zinc100), contentAlignment = Alignment.Center) { Icon(icon, null, Modifier.size(18.dp), tint = Ink) }
 
 @Composable fun PackageCard(p: Pkg) { val ctx = LocalContext.current; var open by remember { mutableStateOf(false) }
     Column(Modifier.fillMaxWidth().clickable { open = !open }.padding(horizontal = 16.dp, vertical = 14.dp).animateContentSize()) {
@@ -785,9 +821,8 @@ object PreviewFlags {
 @Composable fun ProfileEdit(preview: Boolean) {
     val u = Backend.auth?.currentUser; val scope = rememberCoroutineScope(); val ctx = LocalContext.current
     var name by remember { mutableStateOf(if (preview) tr(R.string.s_6ff29903) else u?.displayName.orEmpty()) }; var saving by remember { mutableStateOf(false) }
-    Text(tr(R.string.s_e9c893dd), style = MaterialTheme.typography.titleMedium, color = Ink, modifier = Modifier.padding(top = 24.dp))
-    Text(if (preview) "demo@example.com" else u?.email.orEmpty(), color = Muted, fontSize = 13.sp, modifier = Modifier.padding(top = 4.dp))
-    Row(Modifier.padding(top = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+    Text(if (Lang.en) "Display name" else "الاسم اللي بيظهر", color = Ink, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+    Row(Modifier.padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
         Field(name, { name = it }, tr(R.string.s_2e8b171b), modifier = Modifier.weight(1f)); Spacer(Modifier.width(8.dp))
         Button({ if (preview || u == null) return@Button; saving = true; scope.launch {
             runCatching { u.updateProfile(com.google.firebase.auth.UserProfileChangeRequest.Builder().setDisplayName(name.trim()).build()).await()

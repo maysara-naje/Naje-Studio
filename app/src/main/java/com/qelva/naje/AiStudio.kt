@@ -95,7 +95,25 @@ fun webGreeting(hour: Int) = when (hour) { in 4..11 -> if (Lang.en) "Good mornin
     Column(modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 12.dp), verticalArrangement = Arrangement.Center, horizontalAlignment = Alignment.CenterHorizontally) {
         Text(webGreeting(hour) + (if (Lang.en) ", " else "، ") + name, color = W.ink, fontFamily = FontFamily.Serif, fontWeight = FontWeight.Normal,
             fontSize = 24.sp, lineHeight = 32.sp, letterSpacing = (-0.6).sp, textAlign = TextAlign.Center)
-        Box(Modifier.padding(top = 8.dp).height(28.dp), contentAlignment = Alignment.Center) {
+        // Live line (round 2): if the server is running a mission for this user, show what Naje is actually doing now
+        // (mission title + the running step, from autonoma_missions). Only when nothing runs do the capability phrases rotate.
+        var now by remember { mutableStateOf<String?>(if (PreviewFlags.sub == "now") (if (Lang.en) "Working on: Perfume landing page · step 2 of 3 · Generating product images" else "عم يشتغل على: صفحة هبوط للعطر · خطوة ٢ من ٣ · توليد صور المنتج") else null) }
+        LaunchedEffect(Unit) { if (PreviewFlags.screen == null) while (true) {
+            val uid = Backend.uid
+            if (uid != null) runCatching { Backend.fsQuery("autonoma_missions", mapOf("ownerId" to uid), 20) }.onSuccess { all ->
+                val m = all.filter { it.optString("status") == "executing" }.maxByOrNull { it.optLong("updatedAt") }
+                now = m?.let { r -> val st = r.optJSONArray("steps") ?: org.json.JSONArray(); val n = st.length()
+                    val i = (0 until n).firstOrNull { st.getJSONObject(it).optString("status") == "running" }
+                    val title = r.optString("missionTitle").ifBlank { r.optString("title") }.take(48)
+                    val step = i?.let { st.getJSONObject(it).optString("title").take(48) }.orEmpty()
+                    buildString { append(if (Lang.en) "Working on: " else "عم يشتغل على: "); append(title)
+                        if (i != null) { append(if (Lang.en) " · step ${i + 1} of $n" else " · خطوة ${i + 1} من $n"); if (step.isNotBlank()) append(" · $step") } } } }
+            kotlinx.coroutines.delay(8000) } }
+        if (now != null) Row(Modifier.padding(top = 10.dp).clip(CircleShape).background(W.zinc100).padding(horizontal = 12.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+            val pulse by rememberInfiniteTransition(label = "now").animateFloat(.35f, 1f, infiniteRepeatable(tween(900), RepeatMode.Reverse), label = "dot")
+            Box(Modifier.size(6.dp).graphicsLayer { alpha = if (still) 1f else pulse }.clip(CircleShape).background(W.ink)); Spacer(Modifier.width(8.dp))
+            Text(now!!, color = W.ink, fontSize = 12.sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis) }
+        else Box(Modifier.padding(top = 8.dp).height(28.dp), contentAlignment = Alignment.Center) {
             androidx.compose.animation.AnimatedContent(pi, transitionSpec = {
                 (androidx.compose.animation.fadeIn(tween(300)) + androidx.compose.animation.slideInVertically(tween(300, easing = FastOutSlowInEasing)) { 7 }) togetherWith
                     (androidx.compose.animation.fadeOut(tween(300)) + androidx.compose.animation.slideOutVertically(tween(300)) { -7 }) }, label = "phrase") { i ->

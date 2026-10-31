@@ -179,12 +179,25 @@ fun WebChatScreen(preview: Boolean, type: String, draft: String = "", sample: Li
     fun listen() = runCatching { mic.launch(android.content.Intent(android.speech.RecognizerIntent.ACTION_RECOGNIZE_SPEECH).putExtra(android.speech.RecognizerIntent.EXTRA_SPEECH_INPUT_COMPLETE_SILENCE_LENGTH_MILLIS, 1600L).putExtra(android.speech.RecognizerIntent.EXTRA_SPEECH_INPUT_POSSIBLY_COMPLETE_SILENCE_LENGTH_MILLIS, 1200L).putExtra(android.speech.RecognizerIntent.EXTRA_LANGUAGE_MODEL, android.speech.RecognizerIntent.LANGUAGE_MODEL_FREE_FORM).putExtra(android.speech.RecognizerIntent.EXTRA_LANGUAGE, micLang)) }
         .onFailure { android.widget.Toast.makeText(ctx, tr(R.string.s_6e072cea), android.widget.Toast.LENGTH_SHORT).show() }
     fun micLong() { micLang = if (micLang.startsWith("ar")) "en" else "ar"; android.widget.Toast.makeText(ctx, if (Lang.en) "Dictation: ${if (micLang.startsWith("ar")) "Arabic" else "English"}" else "الإملاء: ${if (micLang.startsWith("ar")) "عربي" else "إنجليزي"}", android.widget.Toast.LENGTH_SHORT).show() }
+    /** Naje Lite instant layer: model-chosen reaction on the user's message + (for heavy work or mid-run messages) a short human reply. */
+    var liteAcks by remember { mutableIntStateOf(0) }
+    fun converseTurn(um: Msg, raw: String, starting: Boolean = false, running: Boolean = false, show: Boolean = true) = scope.launch {
+        val hist = msgs.filter { it.text.isNotBlank() && it.kind != "progress" }.map { (if (it.role == "user") "user" else "assistant") to it.text }
+        val t = Converse.turn(type.ifBlank { "chat" }, hist.dropLast(if (show) 1 else 0), listOf(raw), null, running, if (running) activity else null) ?: return@launch
+        t.reaction?.let { if (show) Reactions.map[um.id] = it }
+        if ((starting || running) && t.reply.isNotBlank()) { val i = msgs.indexOf(um); val ack = Msg("assistant", t.reply, kind = "note")
+            if (running) liteAcks++
+            if (i >= 0 && i < msgs.size) msgs.add(i + 1, ack) else msgs.add(ack) }
+    }
     fun send(t0: String, resend: Boolean = false, ack: Boolean = false, forceModel: String? = null) {
         val raw = t0.trim(); if (raw.isEmpty()) return
         val spend = when (type) { "image" -> GenPricing.image(st, files.size); "video" -> GenPricing.video(st, files.size); else -> null }
         if (spend != null && !spendOk && !preview) { SpendGuard.ask(spend, balance)?.let { r -> spendAsk = r to (balance != null && balance!! < spend); return } }
         spendOk = false
-        if (busy) { queued.add(raw); input = ""; haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove); return }   // steer: queued, acknowledged inline, applied after the current step
+        // Shared chat engine: several messages in a row while Naje works. The Lite tier acknowledges each at once (and may react);
+        // the message is kept as steering and applied right after the current step (chat streams can't be edited mid-flight).
+        if (busy) { queued.add(raw); input = ""; haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+            val um = Msg("user", raw); converseTurn(um, raw, running = true, show = false); return }
         val q = quote; quote = null
         val t = if (q != null) "> " + q.text.take(600).replace("\n", "\n> ") + "\n\n" + raw else raw
         haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
@@ -192,7 +205,7 @@ fun WebChatScreen(preview: Boolean, type: String, draft: String = "", sample: Li
         val src = editSrc; val sentMask = mask; editSrc = null; mask = null
         val sentFiles = JSONArray().apply { src?.let { put(JSONObject().put("name", "source_image.png").put("data", it).put("mimeType", "image/png")) }; files.forEach { put(it) } }; val fileNames = files.map { it.optString("name") }; val files0 = files.toList(); files.clear()
         if (!resend) { val upImgs = (0 until sentFiles.length()).map { sentFiles.getJSONObject(it) }.filter { it.optString("mimeType").startsWith("image/") && it.optString("name") != "source_image.png" }.map { f -> f.optString("data").let { d -> if (d.startsWith("data:")) d else "data:${f.optString("mimeType")};base64,$d" } }
-            val um = Msg("user", raw, media = upImgs, attach = fileNames.filterNot { nm -> files0.any { it.optString("name") == nm && it.optString("mimeType").startsWith("image/") } }, quote = q?.text?.take(140), quoteId = q?.id); msgs.add(um); najeReaction(raw)?.let { Reactions.map[um.id] = it } }; input = ""; busy = true; activity = null
+            val um = Msg("user", raw, media = upImgs, attach = fileNames.filterNot { nm -> files0.any { it.optString("name") == nm && it.optString("mimeType").startsWith("image/") } }, quote = q?.text?.take(140), quoteId = q?.id); msgs.add(um); converseTurn(um, raw, starting = type != "text" && type != "general") }; input = ""; busy = true; activity = null
         slow = false; polling = false
         job = scope.launch {
             if (preview) { busy = false; return@launch }
@@ -334,7 +347,7 @@ fun WebChatScreen(preview: Boolean, type: String, draft: String = "", sample: Li
             slow = false }
     }
 
-    LaunchedEffect(busy) { if (!busy && queued.isNotEmpty() && !preview) { val n = queued.removeAt(0); msgs.add(Msg("assistant", tr(R.string.ix_steer_ack) + " «" + n.take(80) + "»", kind = "note")); kotlinx.coroutines.delay(250); send(n) } }
+    LaunchedEffect(busy) { if (!busy && queued.isNotEmpty() && !preview) { val n = queued.removeAt(0); if (liteAcks > 0) liteAcks-- else msgs.add(Msg("assistant", tr(R.string.ix_steer_ack) + " «" + n.take(80) + "»", kind = "note")); kotlinx.coroutines.delay(250); send(n) } }
     CompositionLocalProvider(LocalImageEdit provides if (type == "image") ({ u: String, m: String? -> editSrc = u; mask = m; haptic.performHapticFeedback(HapticFeedbackType.LongPress) }) else null) {
     Column(Modifier.fillMaxSize().then(if (temp) Modifier.tempWash() else Modifier)) {
         // Temp chat: owner asked to drop the strip under the header — the centred TempEmpty text says it all.

@@ -412,7 +412,7 @@ fun WebChatScreen(preview: Boolean, type: String, draft: String = "", sample: Li
         val composerActions: List<Triple<String, androidx.compose.ui.graphics.vector.ImageVector, () -> Unit>> = emptyList()
         WebComposer(input, ::setInput, busy, onStop = { job?.cancel(); busy = false; activity = null; haptic.performHapticFeedback(HapticFeedbackType.LongPress) }, type, files.map { it.optString("name") }, onAttach = { attachMenu = true }, onMic = { listen() }, onMicLong = { micLong() }, style = if ((type == "image" || type == "video") && (tmpl != null || msgs.isNotEmpty())) (tmpl?.name ?: tr(R.string.s_e676bb79)) else null, onStyle = { showTmpl = true }, onRemove = { files.removeAt(it) }, onSettings = { showSettings = true }, grounding = st.grounding,
             actions = composerActions, controls = if (TempChat.on) emptyList() else st.summary(type), onModel = { showModels = true }, chips = if (TempChat.on) emptyList() else genChips(type, st), onChip = { pop = if (pop == it) null else it; haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove) }, activeChip = pop, overlay = pop?.let { k -> { GenPopover(k, type, st) { pop = null } } },
-            cost = when (type) { "image" -> GenPricing.image(st, files.size); "video" -> GenPricing.video(st, files.size); else -> null }?.let { c -> GenPricing.fmt(c) + (if (balance != null && balance!! < c) (if (Lang.en) " · not enough" else " · ما بتكفي") else "") },
+            cost = when (type) { "image" -> GenPricing.image(st, files.size); "video" -> GenPricing.video(st, files.size); else -> null }?.takeIf { GenPricing.live }?.let { c -> GenPricing.fmt(c) + (if (balance != null && balance!! < c) (if (Lang.en) " · not enough" else " · ما بتكفي") else "") },
             onGrounding = { st.grounding = !st.grounding; haptic.performHapticFeedback(HapticFeedbackType.LongPress) },
             hasPaste = pasteChip != null,
             uiMode = if (type == "ui") st.uiMode else null,
@@ -696,10 +696,10 @@ fun ModelSheet(type: String, st: GenSettings, dismiss: () -> Unit) = ModalBottom
                 ModelRow("spectra", "Naje Imagine", loc("توازن الدقة واللون", "Balance of fidelity and colour"), null, GenPricing.fmt(GenPricing.imageBase("spectra"))) { st.imageModel = "spectra" },
                 ModelRow("nova", "Naje Imagine Pro", loc("واقعية سينمائية", "Cinematic realism"), loc("Pro وفوق", "Pro+"), GenPricing.fmt(GenPricing.imageBase("nova"))) { st.imageModel = "nova" })
             "video" -> listOf(
-                ModelRow("veo", "Naje Video Lite", loc("مشاهد سريعة 720p", "Quick 720p scenes"), null, GenPricing.fmt(GenPricing.videoPerSecond("veo", "720p")) + loc("/ث", "/s")) { st.videoModel = "veo" },
-                ModelRow("core", "Naje Video Core", loc("حتى 4K", "Up to 4K"), loc("Core وفوق", "Core+"), GenPricing.fmt(GenPricing.videoPerSecond("core", "720p")) + loc("/ث", "/s")) { st.videoModel = "core" },
-                ModelRow("veo-pro", "Naje Video Pro", loc("لقطات أطول", "Longer takes"), loc("Pro وفوق", "Pro+"), GenPricing.fmt(GenPricing.videoPerSecond("veo-pro", "720p")) + loc("/ث", "/s")) { st.videoModel = "veo-pro" },
-                ModelRow("veo-ultra", "Naje Video Ultra", loc("أعلى قدرة", "Highest power"), "Ultra", GenPricing.fmt(GenPricing.videoPerSecond("veo-ultra", "720p")) + loc("/ث", "/s")) { st.videoModel = "veo-ultra" })
+                ModelRow("veo", "Naje Video Lite", loc("مشاهد سريعة 720p", "Quick 720p scenes"), null, GenPricing.fmtPer(GenPricing.videoPerSecond("veo", "720p"))) { st.videoModel = "veo" },
+                ModelRow("core", "Naje Video Core", loc("حتى 4K", "Up to 4K"), loc("Core وفوق", "Core+"), GenPricing.fmtPer(GenPricing.videoPerSecond("core", "720p"))) { st.videoModel = "core" },
+                ModelRow("veo-pro", "Naje Video Pro", loc("لقطات أطول", "Longer takes"), loc("Pro وفوق", "Pro+"), GenPricing.fmtPer(GenPricing.videoPerSecond("veo-pro", "720p"))) { st.videoModel = "veo-pro" },
+                ModelRow("veo-ultra", "Naje Video Ultra", loc("أعلى قدرة", "Highest power"), "Ultra", GenPricing.fmtPer(GenPricing.videoPerSecond("veo-ultra", "720p"))) { st.videoModel = "veo-ultra" })
             "voice" -> VOICE_TIERS.map { o ->
                 ModelRow(o.id, o.label, if (o.id == "pro") loc("أداء صوتي أغنى", "Richer delivery") else loc("صوت طبيعي وسريع", "Natural and fast"), if (o.id == "pro") loc("Pro وفوق", "Pro+") else null, "—") { st.voiceTier = o.id }
             }

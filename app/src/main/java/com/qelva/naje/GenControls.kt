@@ -59,12 +59,15 @@ object GenPricing {
     fun video(st: GenSettings, imgs: Int): Double { val long = st.videoModel == "veo-pro" || st.videoModel == "veo-ultra"
         val sec = st.videoDur.toDoubleOrNull() ?: if (st.videoModel == "veo") 4.0 else if (long) 10.0 else 5.0
         return sec * videoPerSecond(st.videoModel, st.videoRes) + minOf(imgs, 3) * d("video", "imageAddon", .1) }
-    fun fmt(v: Double): String { val r = Math.round(v * 100) / 100.0; val n = if (r % 1.0 == 0.0) r.toLong().toString() else r.toString()
+    /** Prices show only once the server config is in (preview shows sample config); the defaults below are for estimates, never for display. */
+    val live get() = cfg != null || PreviewFlags.preview
+    fun fmtPer(v: Double) = fmt(v).ifBlank { null }?.let { it + if (Lang.en) "/s" else "/ث" }.orEmpty()
+    fun fmt(v: Double): String { if (!live) return ""; val r = Math.round(v * 100) / 100.0; val n = if (r % 1.0 == 0.0) r.toLong().toString() else r.toString()
         return if (Lang.en) "$n ${if (r == 1.0) "point" else "points"}" else "$n " + when { r == 1.0 -> "نقطة"; r % 1.0 == 0.0 && r in 2.0..10.0 -> "نقاط"; else -> "نقطة" } }
 }
 
 /** "from N pts/s" at 720p for a video engine. */
-private fun perSec(m: String): String { val v = GenPricing.videoPerSecond(m, "720p"); val n = if (v % 1.0 == 0.0) v.toLong().toString() else v.toString()
+private fun perSec(m: String): String { if (!GenPricing.live) return ""; val v = GenPricing.videoPerSecond(m, "720p"); val n = if (v % 1.0 == 0.0) v.toLong().toString() else v.toString()
     return if (Lang.en) "from $n pts/s" else "من $n نقطة/ث" }
 
 data class GenModel(val id: String, val name: String, val desc: String, val badges: List<String>, val icon: ImageVector)
@@ -142,9 +145,9 @@ private class AboveAnchor(val gap: Int) : androidx.compose.ui.window.PopupPositi
             } else {
                 videoResFor(st.videoModel).forEach { (id, lbl) -> val need = needVideo(0, id); PillRow(st.videoRes == id, lbl, if (locked(need)) need else null) { if (locked(need)) PayGate.show = true else st.videoRes = id; done() } }
                 Text(L("المدة", "Duration"), Modifier.padding(start = 8.dp, top = 12.dp, bottom = 4.dp), color = Muted, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
-                videoDursFor(st.videoModel).forEach { d -> val need = needVideo(d.toInt(), "720p"); PillRow(st.videoDur == d, durLabel(d) + (if (locked(need)) "" else " · " + GenPricing.fmt(d.toDouble() * GenPricing.videoPerSecond(st.videoModel, st.videoRes))), if (locked(need)) need else null) { if (locked(need)) PayGate.show = true else st.videoDur = d; done() } }
+                videoDursFor(st.videoModel).forEach { d -> val need = needVideo(d.toInt(), "720p"); PillRow(st.videoDur == d, durLabel(d) + (if (locked(need)) "" else GenPricing.fmt(d.toDouble() * GenPricing.videoPerSecond(st.videoModel, st.videoRes)).ifBlank { null }?.let { " · $it" }.orEmpty()), if (locked(need)) need else null) { if (locked(need)) PayGate.show = true else st.videoDur = d; done() } }
             }
-            "duration" -> videoDursFor(st.videoModel).forEach { d -> val need = needVideo(d.toInt(), "720p"); PillRow(st.videoDur == d, durLabel(d) + (if (locked(need)) "" else " · " + GenPricing.fmt(d.toDouble() * GenPricing.videoPerSecond(st.videoModel, st.videoRes))), if (locked(need)) need else null) { if (locked(need)) PayGate.show = true else st.videoDur = d; done() } }
+            "duration" -> videoDursFor(st.videoModel).forEach { d -> val need = needVideo(d.toInt(), "720p"); PillRow(st.videoDur == d, durLabel(d) + (if (locked(need)) "" else GenPricing.fmt(d.toDouble() * GenPricing.videoPerSecond(st.videoModel, st.videoRes)).ifBlank { null }?.let { " · $it" }.orEmpty()), if (locked(need)) need else null) { if (locked(need)) PayGate.show = true else st.videoDur = d; done() } }
             else -> (if (img) IMAGE_ASPECT_IDS else listOf("16:9", "9:16")).forEach { a -> PillRow((if (img) st.aspect else st.videoAspect) == a, if (img) a else a + L(if (a == "16:9") "  عرضي" else "  طولي", if (a == "16:9") "  landscape" else "  portrait")) {
                 if (img) { st.aspect = a; st.imagePreset = "" } else st.videoAspect = a; done() } }
         }
@@ -163,9 +166,9 @@ private class AboveAnchor(val gap: Int) : androidx.compose.ui.window.PopupPositi
             Column(Modifier.weight(1f)) {
                 androidx.compose.foundation.layout.FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     Text(name, color = if (enabled) Ink else Muted, fontWeight = FontWeight.Bold, fontSize = 15.sp)
-                    badges.forEachIndexed { i, b -> val pts = i == badges.lastIndex && badges.size > 1
+                    badges.filter { it.isNotBlank() }.let { bs -> bs.forEachIndexed { i, b -> val pts = i == bs.lastIndex && bs.size > 1
                         Text(b, fontSize = 10.sp, fontFamily = if (pts) null else FontFamily.Monospace, color = if (pts && on) MaterialTheme.colorScheme.background else Ink,
-                            modifier = Modifier.align(Alignment.CenterVertically).clip(RoundedCornerShape(7.dp)).background(if (pts) (if (on) Ink else Raised) else MaterialTheme.colorScheme.background).border(0.75.dp, if (pts) androidx.compose.ui.graphics.Color.Transparent else Line, RoundedCornerShape(7.dp)).padding(horizontal = 7.dp, vertical = 2.dp)) } }
+                            modifier = Modifier.align(Alignment.CenterVertically).clip(RoundedCornerShape(7.dp)).background(if (pts) (if (on) Ink else Raised) else MaterialTheme.colorScheme.background).border(0.75.dp, if (pts) androidx.compose.ui.graphics.Color.Transparent else Line, RoundedCornerShape(7.dp)).padding(horizontal = 7.dp, vertical = 2.dp)) } } }
                 Text(desc, color = Muted, fontSize = 12.sp, lineHeight = 18.sp, modifier = Modifier.padding(top = 4.dp))
             }
             lockTier?.let { LockTag(it) }

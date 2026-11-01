@@ -458,14 +458,25 @@ data class Msg(val role: String, val text: String, val kind: String = if (role =
                val steps: List<Step> = emptyList(), val attach: List<String> = emptyList(), val videoPrompt: String? = null, val remoteId: String? = null, val thought: String = "", val id: Long = System.nanoTime(), val quote: String? = null, val quoteId: Long? = null, val at: Long = System.currentTimeMillis(),
                val cost: Double? = null, val tokIn: Int? = null, val tokOut: Int? = null,
                /** Real run facts for the thinking timeline: measured thinking time and search events seen (null/0 = unknown → not shown). */
-               val thinkMs: Long? = null, val searches: Int = 0, val refunded: Double? = null, val balanceAfter: Double? = null) {
+               val thinkMs: Long? = null, val searches: Int = 0, val refunded: Double? = null, val balanceAfter: Double? = null,
+               /** Text of files attached on this turn. Kept so later messages can still see them. Not shown in the bubble. */
+               val fileBody: String = "") {
     fun memoryText(): String = when (kind) {
         "insufficient" -> Insufficient.parse(text)?.message ?: ""
         "proposal" -> tr(R.string.s_296c3cbf) + (proposal?.optString("missionTitle") ?: "") + " — " + text
-        else -> ((quote?.let { "> $it\n\n" }) ?: "") + text.take(4000)
+        else -> ((quote?.let { "> $it\n\n" }) ?: "") + text.take(4000) + if (fileBody.isBlank()) "" else "\n\n" + fileBody.take(12000)
     }
 }
 data class Step(val title: String, val tools: List<String>, val status: String = "pending", val output: String = "")
+
+/** Plain-text excerpt kept on the message so a later turn can still edit the file. */
+fun fileExcerpt(name: String, mime: String, bytes: ByteArray): String? {
+    val textish = mime.startsWith("text/") || mime.contains("json") || mime.contains("csv") || mime.contains("xml") ||
+        Regex("(?i)\\.(txt|md|csv|json|js|ts|tsx|py|kt|java|html|css|sql|yaml|yml|xml)$").containsMatchIn(name)
+    if (!textish || bytes.isEmpty()) return null
+    val text = runCatching { bytes.toString(Charsets.UTF_8).trim() }.getOrNull()?.takeIf { it.isNotBlank() } ?: return null
+    return "[ملف مرفق يبقى في المحادثة: $name]\n" + text.take(8000)
+}
 
 /** Pull http(s) media urls out of any server payload. */
 fun findMedia(any: Any?, out: MutableList<String> = mutableListOf()): List<String> {

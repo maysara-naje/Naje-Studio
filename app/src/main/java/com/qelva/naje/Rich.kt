@@ -73,7 +73,7 @@ fun RichText(text: String) = Column(verticalArrangement = Arrangement.spacedBy(1
 }
 
 @Composable private fun Prose(b: String, color: Color) = SelectionContainer { Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-    val body = MaterialTheme.typography.bodyLarge.copy(textDirection = TextDirection.Content)
+    val body = MaterialTheme.typography.bodyLarge.copy(textDirection = TextDirection.Content, fontSize = 15.5.sp, lineHeight = 27.sp, letterSpacing = 0.sp)
     b.lines().forEach { raw -> val l = raw.trimEnd()
         val lm = Regex("^(\\s*)([-*•]|\\d+[.)])\\s+").find(l)
         when {

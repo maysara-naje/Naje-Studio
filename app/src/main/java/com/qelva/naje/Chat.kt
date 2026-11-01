@@ -142,23 +142,42 @@ fun ChatScreen(preview: Boolean, draft: String = "", sample: List<Msg> = emptyLi
     fun send(text: String) {
         val t = text.trim(); if (t.isEmpty()) return
         if (busy) {
-            // What a mid-run message means (stop / steer / just a remark) is decided by Naje Lite, not by a stop-word list.
+            // The worker keeps running. This turn is the chat model: it answers, and it can stop or steer the job.
             msgs.add(Msg("user", t)); input = ""
             if (preview) { msgs.add(Msg("assistant", tr(R.string.ix_steer_ack) + " «" + t.take(80) + "»", kind = "note")); return }
             scope.launch {
-                val action = runCatching { Backend.v1("/decide", JSONObject().put("task", "interrupt").put("text", t)).optString("action") }.getOrNull() ?: "steer"
+                val action = runCatching { Backend.v1("/decide", JSONObject().put("task", "interrupt").put("text", t)).optString("action") }.getOrNull() ?: "chat"
+                val running = BgTasks.items.firstOrNull { it.status == "running" }
+                val status = running?.let { (it.title ?: it.request).take(80) + it.lines.lastOrNull()?.let { l -> " — $l" }.orEmpty() }
                 when (action) {
-                    "stop" -> { stopReq = true; liveMission?.let { mid -> runCatching { Backend.call("/api/agent/missions/$mid/cancel", JSONObject()) }
-                        .onFailure { runCatching { Backend.call("/api/agent/steer", JSONObject().put("missionId", mid).put("text", t).put("mode", "interrupt")) } } } }
-                    "chat" -> {}
-                    else -> { steer.add(t); liveMission?.let { mid -> runCatching { Backend.call("/api/agent/steer", JSONObject().put("missionId", mid).put("text", t)) } }
-                        msgs.add(Msg("assistant", tr(R.string.ix_steer_ack) + " «" + t.take(80) + "»", kind = "note")) }
+                    "stop" -> {
+                        stopReq = true
+                        liveMission?.let { mid -> runCatching { Backend.call("/api/agent/missions/$mid/cancel", JSONObject()) }
+                            .onFailure { runCatching { Backend.call("/api/agent/steer", JSONObject().put("missionId", mid).put("text", t).put("mode", "interrupt")) } } }
+                        running?.id?.let { BgTasks.finish(it, "cancelled") }
+                        msgs.add(Msg("assistant", if (Lang.en) "Stopped. Tell me what to do next." else "وقّفت الشغل. احكِ شو بدك بعدين.", kind = "note"))
+                    }
+                    else -> {
+                        if (action != "chat") {
+                            steer.add(t)
+                            liveMission?.let { mid -> runCatching { Backend.call("/api/agent/steer", JSONObject().put("missionId", mid).put("text", t)) } }
+                        }
+                        val hist = JSONArray().apply { msgs.dropLast(1).takeLast(8).forEach { put(JSONObject().put("role", if (it.role == "user") "user" else "assistant").put("content", it.memoryText().take(500))) } }
+                        val prompt = (if (Lang.en) "You are the chat voice while Naje works in the background" else "أنت صوت الدردشة بينما ناجي يشتغل في الخلفية") +
+                            (status?.let { (if (Lang.en) ". Progress: " else ". وصل لهون: ") + it } ?: "") +
+                            (if (Lang.en) ".\nAnswer in one or two short sentences. Do not greet. If they asked for a change or a stop, confirm you passed it on.\n\n" else ".\nجاوب بجملة أو جملتين. لا تبدأ بتحية. إذا طلب تعديل أو إيقاف، أكّد إنك ممرّره.\n\n") + t.take(2000)
+                        val reply = runCatching { Backend.askNaje(prompt, "lite", hist).trim() }.getOrNull()?.take(600)
+                            ?: if (action == "chat") (if (Lang.en) "I'm here. The other work is still running." else "أنا هون. الشغل الثاني لسّه ماشي.")
+                            else (if (Lang.en) "Passed that to the work in progress." else "مرّرتها للشغل الجاري.")
+                        msgs.add(Msg("assistant", reply, kind = "note"))
+                    }
                 }
             }
             return }
         if (!preview && studio?.id == "agent" && SpendGuard.holdFirst { send(t) }) return
-        msgs.add(Msg("user", t.substringBefore("\n\n[files]\n") + if (attachNames.isNotEmpty() && studio?.id != "source") tr(R.string.s_9f4a9fe9) + attachNames.joinToString(tr(R.string.s_8a78cc5f)) else "", quote = quote?.text?.take(140), quoteId = quote?.id)); quote = null; input = ""; busy = true
         val pending = attachments.toList(); attachments.clear(); val names = attachNames.toList(); if (studio?.id != "source") attachNames.clear()
+        val fileBody = pending.mapNotNull { fileExcerpt(it.name, it.mime, it.bytes) }.joinToString("\n\n").take(16000)
+        msgs.add(Msg("user", t.substringBefore("\n\n[files]\n") + if (names.isNotEmpty() && studio?.id != "source") tr(R.string.s_9f4a9fe9) + names.joinToString(tr(R.string.s_8a78cc5f)) else "", quote = quote?.text?.take(140), quoteId = quote?.id, fileBody = fileBody)); quote = null; input = ""; busy = true
         scope.launch {
             if (preview) { busy = false; return@launch }
             // Reaction-only turn (t448u): Naje Lite judges (structured output) that this message needs no written reply → one emoji, no text.
@@ -176,7 +195,7 @@ fun ChatScreen(preview: Boolean, draft: String = "", sample: List<Msg> = emptyLi
                 val label = when (m) { "plan_first" -> tr(R.string.s_8fc75cd7); "execute", "brief" -> tr(R.string.s_7651effd); "audit" -> tr(R.string.s_f73ee1fe); else -> tr(R.string.s_b9dae952) }
                 decidedMode = label; label
             } else mode
-            val history = org.json.JSONArray().apply { msgs.dropLast(1).filter { it.role == "user" || it.kind == "reply" || it.kind == "result" }.takeLast(10).forEach { put(JSONObject().put("role", if (it.role == "user") "user" else "assistant").put("content", it.text.take(4000))) } }
+            val history = org.json.JSONArray().apply { msgs.dropLast(1).filter { it.role == "user" || it.kind == "reply" || it.kind == "result" }.takeLast(10).forEach { put(JSONObject().put("role", if (it.role == "user") "user" else "assistant").put("content", it.memoryText().take(8000))) } }
             val ws = workspaceId
             if ((studio?.id == "dev" && ws != null) || studio?.id == "source") {
                 // Streaming studios (same endpoints/SSE as web Naje Developer / Naje Source)
@@ -197,7 +216,9 @@ fun ChatScreen(preview: Boolean, draft: String = "", sample: List<Msg> = emptyLi
                 if (acc.isEmpty() && cur.kind != "error") { acc.append(tr(R.string.s_90f65bb8)); upd() }
                 remote("assistant", acc.toString()); busy = false; persist(); return@launch
             }
-            val sources = compactSources(agentSources.toList(), tr(R.string.ag_sources)).apply { pending.forEach { a -> put(JSONObject().put("title", a.name).put("type", if (a.isImage) "image" else "file")
+            val sources = compactSources(agentSources.toList(), tr(R.string.ag_sources)).apply {
+                msgs.dropLast(1).filter { it.fileBody.isNotBlank() }.takeLast(4).forEach { m -> put(JSONObject().put("title", "earlier-file").put("type", "file").put("snippet", m.fileBody.take(8000))) }
+                pending.forEach { a -> put(JSONObject().put("title", a.name).put("type", if (a.isImage) "image" else "file")
                 .put("snippet", if (a.isText) a.bytes.decodeToString().take(12_000) else tr(R.string.s_94598afb, a.name, a.mime, a.bytes.size / 1024))) } }
             val c = Backend.ctx(studio?.id, mode, JSONObject().put("chatId", remoteId ?: localId).put("studioBrief", studio?.brief ?: "")
                 .put("intent", when (effMode) { tr(R.string.s_8fc75cd7) -> "plan_first"; tr(R.string.s_7651effd) -> if (SpendGuard.autoAllow) "execute" else "plan_first"; else -> "converse" }).put("sources", sources).put("sourceCount", sources.length()))
@@ -426,7 +447,7 @@ fun ChatScreen(preview: Boolean, draft: String = "", sample: List<Msg> = emptyLi
         Composer(input, { input = it }, busy, studio, mode, { mode = it; decidedMode = null }, tier, { tier = it }, onAttach = { picker.launch(arrayOf(if (studio?.id == "dev") "*/*" else "*/*")) },
             menu = if (studio?.id == "agent") listOf(MenuGroup(null, listOf(MenuRow(GithubMark(), if (Lang.en) "Import from GitHub" else "استورد من GitHub",
                 if (Lang.en) "Pick a repo and branch; Naje continues on it" else "اختار مستودع وفرع، وناجي بيكمّل عليه") { BuildPub.sheet = "gh-import" }))) else emptyList(),
-            autoMode = autoMode, note = decidedMode?.takeIf { mode == autoMode }?.let { if (Lang.en) "Naje chose: $it" else "ناجي اختار: $it" }) { send(input) }
+            autoMode = autoMode, glass = studio?.id == "agent" || studio?.id == "dev") { send(input) }
     }
 }
 
@@ -472,7 +493,7 @@ fun modeSub(m: String): String = when (m) {
 @Composable
 fun Composer(input: String, onInput: (String) -> Unit, busy: Boolean, studio: Studio?, mode: String, onMode: (String) -> Unit,
              tier: Pair<String, String?>, onTier: (Pair<String, String?>) -> Unit, onAttach: () -> Unit = {}, tiers: List<Pair<String, String?>> = TIERS,
-             menu: List<MenuGroup> = emptyList(), note: String? = null, modeRows: Boolean = true, autoMode: String? = null, onSend: () -> Unit) {
+             menu: List<MenuGroup> = emptyList(), note: String? = null, modeRows: Boolean = true, autoMode: String? = null, glass: Boolean = false, onSend: () -> Unit) {
     // t413u: an uncluttered box. Text on top; one tool row: visual LEFT send + mic, visual RIGHT model chip + "+". Everything else is in the + sheet.
     var tierMenu by remember { mutableStateOf(false) }
     var sheet by remember { mutableStateOf(PreviewFlags.sub == "plus" || PreviewFlags.sub == "empty-plus") }
@@ -490,7 +511,9 @@ fun Composer(input: String, onInput: (String) -> Unit, busy: Boolean, studio: St
         val ctxLine = listOfNotNull(if (picked) mode else null, note).joinToString("  ·  ")
         if (ctxLine.isNotBlank()) Text(ctxLine, Modifier.padding(start = 8.dp, end = 8.dp, bottom = 6.dp).clip(RoundedCornerShape(8.dp)).clickable { sheet = true }.padding(horizontal = 4.dp, vertical = 2.dp),
             color = W.icon, fontSize = 11.sp, fontWeight = FontWeight.Medium, maxLines = 1)
-        Surface(color = if (IsDark) W.elevated else W.canvas, shape = RoundedCornerShape(26.dp), border = BorderStroke(1.dp, line.copy(alpha = .9f)), shadowElevation = 0.dp) {
+        val fill = if (glass) (if (IsDark) androidx.compose.ui.graphics.Color.White.copy(alpha = .08f) else androidx.compose.ui.graphics.Color.White.copy(alpha = .62f)) else if (IsDark) W.elevated else W.canvas
+        val edge = if (glass) androidx.compose.ui.graphics.Color.White.copy(alpha = if (IsDark) .22f else .9f) else line.copy(alpha = .9f)
+        Surface(color = fill, shape = RoundedCornerShape(26.dp), border = BorderStroke(1.dp, edge), shadowElevation = 0.dp) {
             Column(Modifier.fillMaxWidth()) {
                 TextField(input, onInput, Modifier.fillMaxWidth().heightIn(min = 52.dp, max = 140.dp).padding(horizontal = 6.dp, vertical = 2.dp),
                     placeholder = { Text(studio?.inputLabel ?: (if (Lang.en) "Message Naje" else "اكتب لناجي"), color = mute) },

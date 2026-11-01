@@ -120,7 +120,8 @@ private fun affine(m: Matrix, f: FloatArray) {
 
 private fun DrawScope.drawMascot(d: ShortArray, s: Int, body: List<Path>, color: Color, t: Float, state: String, bob: Float, f: FloatArray, m: Matrix) {
     val k = size.minDimension / 120f
-    withTransform({ translate(size.width / 2f, size.height / 2f); scale(k, k, Offset.Zero) }) {
+    val breathe = if (state == "thinking" || state == "talking" || state == "speaking") 1f + .05f * kotlin.math.sin((t * 6.2832f * if (state == "thinking") 5f else 2.4f).toDouble()).toFloat() else 1f
+    withTransform({ translate(size.width / 2f, size.height / 2f); scale(k * breathe, k * breathe, Offset.Zero) }) {
         val sw = BotAvatars.stroke(s)
         BotAvatars.frame(d, s, 0, t, f); affine(m, f)
         withTransform({ transform(m); if (bob != 0f) scale(1f + .015f * kotlin.math.sin(bob), 1f - .03f * kotlin.math.sin(bob), Offset(0f, 30f)) }) {

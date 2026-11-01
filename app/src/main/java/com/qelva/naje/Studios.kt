@@ -149,7 +149,7 @@ fun StudiosHub(open: (Studio) -> Unit) {
 }
 
 @Composable
-fun StudioScreen(s0: Studio, preview: Boolean, back: () -> Unit) = Column(Modifier.fillMaxSize()) {
+fun StudioScreen(s0: Studio, preview: Boolean, chatId: String? = null, back: () -> Unit) = Column(Modifier.fillMaxSize()) {
     val ctxBuild = LocalContext.current
     var s by remember(s0.id) {
         val start = when {
@@ -196,7 +196,7 @@ fun StudioScreen(s0: Studio, preview: Boolean, back: () -> Unit) = Column(Modifi
     }
     if (s.id == "cv") { CvStudio(preview, PreviewFlags.cvTab, PreviewFlags.sub == "hero"); return@Column }
     when (s.kind) {
-        "chat" -> if (s.id == "prompt") PromptStudio(preview) else key(s.id, BuildView.reset) { Box(Modifier.fillMaxSize()) { ChatScreen(preview, sample = if (preview && PreviewFlags.sub != "empty" && PreviewFlags.sub != "empty-plus") studioSample(s) else emptyList(), studio = s, sampleAttach = if (preview && s.id == "dev") listOf("naje-web.zip") else if (preview && s.id == "source") listOf(tr(R.string.s_94f40f6e)) else emptyList())
+        "chat" -> if (s.id == "prompt") PromptStudio(preview) else key(s.id, BuildView.reset, chatId) { Box(Modifier.fillMaxSize()) { ChatScreen(preview, sample = if (chatId != null) emptyList() else if (preview && PreviewFlags.sub != "empty" && PreviewFlags.sub != "empty-plus") studioSample(s) else emptyList(), studio = s, chatIdIn = chatId, sampleAttach = if (chatId != null) emptyList() else if (preview && s.id == "dev") listOf("naje-web.zip") else if (preview && s.id == "source") listOf(tr(R.string.s_94f40f6e)) else emptyList())
             if (build) {
                 androidx.compose.animation.AnimatedVisibility(BuildView.tab == "preview", Modifier.matchParentSize(),
                     enter = androidx.compose.animation.fadeIn(androidx.compose.animation.core.tween(180)), exit = androidx.compose.animation.fadeOut(androidx.compose.animation.core.tween(140))) {

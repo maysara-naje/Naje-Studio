@@ -198,19 +198,46 @@ fun App(preview: Boolean, a: StartArgs, theme: String, setTheme: (String) -> Uni
         mutableStateOf(resolveStudio(id))
     }
     var openChat by remember { mutableStateOf<Pair<String, String>?>(null) }
+    // A Naje Build / studio chat opened from history. Kept separate from openChat so it
+    // lands inside the studio shell (tabs, preview) instead of the plain chat frame.
+    var studioChatId by remember { mutableStateOf<String?>(null) }
     var chatType by remember { mutableStateOf(UserFlags.type(a.chatType ?: "text")) } // cold start: always new text chat
     var chatKey by remember { mutableIntStateOf(0) }
     LaunchedEffect(Unit) { if (preview && a.screen == "newspace") NewSpace.open = true }
     val drawer = rememberDrawerState(if (a.screen == "history" || a.screen == "chatactions" || a.screen == "drawer") DrawerValue.Open else DrawerValue.Closed); val scope = rememberCoroutineScope()
-    BackHandler(studio != null) { studio = null }
+    BackHandler(studio != null) { studio = null; studioChatId = null }
     LaunchedEffect(OpenStudio.id) { OpenStudio.id?.let { id ->
         if (id in listOf("dev", "naje-developer", "najeDeveloper", "developer")) Prefs.setBuildMode(ctxApp, "dev")
-        resolveStudio(id)?.let { studio = it }; OpenStudio.id = null
+        resolveStudio(id)?.let { studioChatId = null; studio = it }; OpenStudio.id = null
     } }
     val st = remember(chatKey) { GenSettings() }; var showModels by remember { mutableStateOf(false) }
-    fun go(t: Tab) { scope.launch { if (drawer.isOpen) drawer.close(); tab = t; studio = null } }
+    fun go(t: Tab) { scope.launch { if (drawer.isOpen) drawer.close(); tab = t; studio = null; studioChatId = null } }
+    // Build chats (type agent / najeDeveloper / …) are not normal chat types. Opening them
+    // through openChat dropped the Build header and left a stale preview tab covering the thread.
+    fun openSaved(id: String, type: String) {
+        val mapped = when (type) {
+            "najeDeveloper", "dev", "developer", "naje-developer" -> "dev"
+            "najeSource", "source" -> "source"
+            "build", "naje-build", "naje-agent", "najeBuild", "agent" -> "agent"
+            else -> type
+        }
+        val st = resolveStudio(mapped)
+        if (st != null && CHAT_TYPES.none { it.id == type }) {
+            if (mapped == "dev") Prefs.setBuildMode(ctxApp, "dev") else if (st.id == "agent") Prefs.setBuildMode(ctxApp, "agent")
+            BuildView.tab = "chat"
+            studioChatId = id
+            openChat = null
+            studio = st
+            scope.launch { if (drawer.isOpen) drawer.close(); tab = Tab.Chat }
+        } else {
+            studioChatId = null
+            openChat = id to type
+            if (CHAT_TYPES.any { it.id == type }) chatType = type
+            go(Tab.Chat)
+        }
+    }
     var carry by remember { mutableStateOf(if (preview && a.draft.startsWith("bg")) "" else a.draft) }
-    val dl by DeepLinkTarget; LaunchedEffect(dl) { dl?.let { openChat = it; chatType = it.second; DeepLinkTarget.value = null; go(Tab.Chat) } }
+    val dl by DeepLinkTarget; LaunchedEffect(dl) { dl?.let { openSaved(it.first, it.second); DeepLinkTarget.value = null } }
     if (preview && a.draft == "bots") Caps.bots = true
     var botOpen by remember { mutableStateOf<Pair<Bot?, String>?>(when (a.screen) { "bot" -> Bots.samples[0] to (a.draft.ifBlank { "chat" }); "bot-new" -> null to "new"; else -> null }) }
     var notif by remember { mutableStateOf(preview && a.screen == "notifications") }
@@ -223,7 +250,7 @@ fun App(preview: Boolean, a: StartArgs, theme: String, setTheme: (String) -> Uni
     }
     fun newChat(type: String = Prefs.lastChatType(ctxApp), draft: String = "", temp: Boolean = false) {
         TempLeave.ask(ChatBusy.msgCount) {
-            val type = UserFlags.type(type); TempChat.on = temp; openChat = null; chatType = type; Prefs.setLastChatType(ctxApp, type); carry = draft; chatKey++; ComposerFocus.request(); go(Tab.Chat)
+            val type = UserFlags.type(type); TempChat.on = temp; openChat = null; studioChatId = null; chatType = type; Prefs.setLastChatType(ctxApp, type); carry = draft; chatKey++; ComposerFocus.request(); go(Tab.Chat)
         }
     }
     ModalNavigationDrawer(drawerState = drawer, gesturesEnabled = studio == null, drawerContent = {
@@ -263,12 +290,12 @@ fun App(preview: Boolean, a: StartArgs, theme: String, setTheme: (String) -> Uni
                     WDrawerRow({ WDrawerIcon(LuStar, W.amber) }, if (Lang.en) "Favorites" else "المفضلة") { OpenStudio.id = "favorites"; close() }
                     WDrawerRow({ WDrawerIcon(LuSparkles) }, if (Lang.en) "Skill creator" else "صانع المهارات") { close(); SkillCreator.show() }
                     if (Caps.bots) { BotsSection(preview, onOpen = { botOpen = it to "chat"; close() }, onNew = { botOpen = null to "new"; close() }) }
-                    BackgroundRuns(preview) { id -> openChat = id to "agent"; go(Tab.Chat) }
+                    BackgroundRuns(preview) { id -> openSaved(id, "agent") }
                     }
                     WHair()
                     Row(verticalAlignment = Alignment.CenterVertically) { Box(Modifier.weight(1f)) { WSection(if (Lang.en) "Recent chats" else "الدردشات الأخيرة") }
                         Text(if (Lang.en) "All" else "عرض الكل", Modifier.clip(RoundedCornerShape(8.dp)).clickable { chatsSheet = true; RunsDot.has = false; close() }.padding(horizontal = 8.dp, vertical = 4.dp), color = W.muted, fontSize = 11.sp, fontWeight = FontWeight.SemiBold) }
-                    HistoryScreen(preview, inline = true) { id, t -> openChat = id to t; chatType = t; go(Tab.Chat) }
+                    HistoryScreen(preview, inline = true) { id, t -> openSaved(id, t) }
                     Spacer(Modifier.height(12.dp))
                 }
                 Box(Modifier.fillMaxWidth().height(1.dp).background(W.line.copy(alpha = .6f)))
@@ -282,7 +309,7 @@ fun App(preview: Boolean, a: StartArgs, theme: String, setTheme: (String) -> Uni
         OfflineStrip(preview, forced = if (preview && a.screen == "offline") true else null)
         val chatMode = tab == Tab.Chat && (openChat == null || CHAT_TYPES.any { it.id == openChat!!.second })
         botOpen?.let { (bt, v) -> key(bt?.id, v) { BotScreen(preview, bt, if (v.startsWith("live")) "live" else if (v == "profile" || v == "computer") "profile" else "chat") { botOpen = null } }; return@Column }
-        if (studio == null) TopBar(tab, if (chatMode) st.modelLabel(chatType) else null, onMenu = { scope.launch { drawer.open() } }, onModel = { showModels = true }, onNew = { newChat() }, temp = TempChat.on, onTemp = { newChat(chatType, temp = !TempChat.on) }, preview = preview, onOpenChat = { id, t -> openChat = id to t; chatType = t; go(Tab.Chat) }, currentType = chatType, onSettings = { go(Tab.Account) }, scrolled = ChatScroll.under)
+        if (studio == null) TopBar(tab, if (chatMode) st.modelLabel(chatType) else null, onMenu = { scope.launch { drawer.open() } }, onModel = { showModels = true }, onNew = { newChat() }, temp = TempChat.on, onTemp = { newChat(chatType, temp = !TempChat.on) }, preview = preview, onOpenChat = { id, t -> openSaved(id, t) }, currentType = chatType, onSettings = { go(Tab.Account) }, scrolled = ChatScroll.under)
         Box(Modifier.weight(1f)) {
             AnimatedContent(Triple(tab, studio, openChat), transitionSpec = {
                 val intoStudio = targetState.second != null && initialState.second == null
@@ -294,7 +321,7 @@ fun App(preview: Boolean, a: StartArgs, theme: String, setTheme: (String) -> Uni
                 }
             }, label = "nav") { (t, st0, oc) ->
                 when {
-                    st0 != null -> CompositionLocalProvider(LocalOpenChat provides { id, ty -> studio = null; openChat = id to ty; chatType = ty; go(Tab.Chat) }) { StudioScreen(st0, preview) { studio = null } }
+                    st0 != null -> CompositionLocalProvider(LocalOpenChat provides { id, ty -> openSaved(id, ty) }) { StudioScreen(st0, preview, studioChatId) { studio = null; studioChatId = null } }
                     t == Tab.Chat -> key(chatKey, oc, if (oc == null) chatType else "") { val ty = oc?.second?.takeIf { x -> CHAT_TYPES.any { it.id == x } } ?: chatType
                         if (oc != null && CHAT_TYPES.none { it.id == oc.second }) ChatScreen(preview, chatIdIn = oc.first, studio = run {
                             val sid = oc.second
@@ -314,8 +341,8 @@ fun App(preview: Boolean, a: StartArgs, theme: String, setTheme: (String) -> Uni
     SkillCreatorHost(preview && a.screen == "skills")
     if (NewSpace.open) NewSpaceSheet(onPick = { id -> NewSpace.open = false; scope.launch { if (drawer.isOpen) drawer.close() }
         if (id == "skills") { SkillCreator.show(); return@NewSpaceSheet }
-        if (id == "dev" || id == "build") { BuildView.reset++; BuildView.tab = "chat"; if (id == "build") Prefs.setBuildMode(ctxApp, "agent"); OpenStudio.id = if (id == "dev") "dev" else "agent" } else { studio = null; newChat(id) } }) { NewSpace.open = false }
-    if (chatsSheet) ChatsSheet(preview, chatType, { NewSpace.open = true }, { id, t -> openChat = id to t; chatType = t; go(Tab.Chat) }, { go(Tab.Account) }) { chatsSheet = false }
+        if (id == "dev" || id == "build") { studioChatId = null; BuildView.reset++; BuildView.tab = "chat"; if (id == "build") Prefs.setBuildMode(ctxApp, "agent"); OpenStudio.id = if (id == "dev") "dev" else "agent" } else { studio = null; studioChatId = null; newChat(id) } }) { NewSpace.open = false }
+    if (chatsSheet) ChatsSheet(preview, chatType, { NewSpace.open = true }, { id, t -> openSaved(id, t) }, { go(Tab.Account) }) { chatsSheet = false }
     LaunchedEffect(tab) { if (preview) { UserFlags.admin = PreviewFlags.admin; UserFlags.motion = PreviewFlags.admin } else UserFlags.load() }
     val ctxSpend = LocalContext.current
     LaunchedEffect(Unit) { if (preview) { if (PreviewFlags.screen == "spend-consent") { SpendGuard.loaded = true; SpendGuard.sheet = true } } else SpendGuard.loadServer(ctxSpend) }

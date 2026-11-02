@@ -179,6 +179,10 @@ fun bidiIsolate(s: String): String = if (s.isBlank()) s else "\u2068${keepLatn(s
 /** DETAILS #176 — human first line, no codes. */
 fun humanError(t: Throwable, fallbackAr: String = "صار شي غلط — جرّب مرة ثانية", fallbackEn: String = "Something went wrong — try again"): String {
     val m = (t as? ApiError)?.message ?: t.message.orEmpty()
+    if (Regex("""(?i)billing account|outstanding balance|PERMISSION_DENIED|projects/\d{6,}""").containsMatchIn(m)) {
+        return if (Lang.en) "Image and video generation is paused until the service's Google billing is settled. Your Naje balance was not charged."
+        else "توليد الصور والفيديو واقف لين ما تنحل فوترة Google الخاصة بالخدمة. رصيدك في ناجي ما انخصم."
+    }
     // Never surface bots_offline / VM-not-enabled as a chat "connection failed".
     if (m.contains("bots_offline", ignoreCase = true) ||
         Regex("""(?i)vms?\s+not\s+enabled|compute\s+not\s+enabled|الكمبيوتر غير متاح""").containsMatchIn(m)) {
@@ -186,6 +190,7 @@ fun humanError(t: Throwable, fallbackAr: String = "صار شي غلط — جرّ
     }
     return when {
         m.isBlank() -> if (Lang.en) fallbackEn else fallbackAr
+        m.contains('{') || m.contains("\"code\"") -> if (Lang.en) fallbackEn else fallbackAr
         m.firstOrNull()?.isDigit() == true -> if (Lang.en) fallbackEn else fallbackAr
         Regex("""(?i)^(error|code|http)\b""").containsMatchIn(m) -> if (Lang.en) fallbackEn else fallbackAr
         else -> m

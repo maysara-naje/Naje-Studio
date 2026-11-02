@@ -237,7 +237,7 @@ fun WebChatScreen(preview: Boolean, type: String, draft: String = "", sample: Li
         job = scope.launch {
             if (preview) { busy = false; return@launch }
             val liveId = "turn-${System.nanoTime()}"
-            WorkLive.begin(); BgTasks.start(liveId, type.ifBlank { "chat" }, raw.take(140))
+            var track = false
             try {
             // General chat: the server's text model decides the tool/model/quality/size (free text turn). Heuristic only if that call fails.
             val d: Decision = if (type == "text") {
@@ -267,6 +267,7 @@ fun WebChatScreen(preview: Boolean, type: String, draft: String = "", sample: Li
             val et = UserFlags.type(d.tool) // Motion hidden: a video intent is answered as text
             if (et == "video" && type == "text") { busy = false; activity = null
                 msgs.add(Msg("assistant", tr(R.string.s_dce9de14), videoPrompt = t)); return@launch }
+            if (et != "text") { track = true; WorkLive.begin(); BgTasks.start(liveId, et, raw.take(140)) }
             val use = if (type == "text" && et != "text") GenSettings().apply { textTier = st.textTier; uiTier = st.textTier
                 d.model?.takeIf { m -> IMAGE_MODELS.any { it.id == m } }?.let { imageModel = it }; imageQuality = if (imageModel == "lite") "standard" else (d.quality?.takeIf { q -> IMAGE_QUALITY.any { it.id == q } } ?: "hd")
                 aspect = d.size?.takeIf { z -> ASPECTS.any { it.id == z } } ?: "1:1"; docFormat = d.docFormat ?: "deck"; d.slides?.let { slides = it.toString() }; d.pages?.let { pages = it.toString() }
@@ -388,7 +389,7 @@ fun WebChatScreen(preview: Boolean, type: String, draft: String = "", sample: Li
                 Backend.fsCreate("edit_history", JSONObject().put("docId", rid).put("ownerId", Backend.uid).put("version", n).put("changeSummary", t.take(100)).put("content", cur.text).put("timestamp", System.currentTimeMillis())) } }
             id?.let { rid -> runCatching { val mid = Backend.saveMessage(rid, "assistant", cur.text, JSONObject().put("mediaUrls", JSONArray(cur.media)).apply { if (cur.thought.isNotBlank()) put("thought", cur.thought); cur.thinkMs?.let { put("thinkMs", it) }; if (cur.searches > 0) put("searches", cur.searches); if (cur.memoryNotes.isNotEmpty()) put("memoryNotes", notesToJson(cur.memoryNotes)) }); upd { it.copy(remoteId = mid) }; Backend.touchChat(rid, null) } }
             if (!temp) cur.media.forEach { Local.addFile(ctx, it, CHAT_TYPES.first { c -> c.id == type }.label) }
-            } finally { BgTasks.finish(liveId) }
+            } finally { if (track) BgTasks.finish(liveId) }
         }
         // Watchdog: never a silent wait. "Taking longer" after 20s without progress; after 90s without any progress the turn ends in a visible error with Retry.
         val myJob = job; if (!preview && myJob != null) scope.launch { var sig: Any? = null; var changed = System.currentTimeMillis()
@@ -560,8 +561,7 @@ fun typeIcon(t: String) = when (t) { "image" -> Icons.Outlined.Image; "video" ->
 @OptIn(ExperimentalLayoutApi::class, ExperimentalFoundationApi::class)
 fun WebComposer(input: String, onInput: (String) -> Unit, busy: Boolean, onStop: (() -> Unit)? = null, type: String, files: List<String>, onAttach: () -> Unit, onMic: (() -> Unit)? = null, onMicLong: (() -> Unit)? = null, style: String? = null, onStyle: () -> Unit = {}, onRemove: (Int) -> Unit, onSettings: () -> Unit, grounding: Boolean, controls: List<Pair<String, Boolean>> = emptyList(), onModel: () -> Unit = {}, chips: List<Pair<String, String>> = emptyList(), onChip: (String) -> Unit = {}, cost: String? = null, activeChip: String? = null, overlay: (@Composable () -> Unit)? = null, actions: List<Triple<String, androidx.compose.ui.graphics.vector.ImageVector, () -> Unit>> = emptyList(), onGrounding: () -> Unit, onSend: () -> Unit, hasPaste: Boolean = false, uiMode: String? = null, onUiMode: ((String) -> Unit)? = null) =
     Column(Modifier.fillMaxWidth()) {
-    Box(Modifier.fillMaxWidth().height(12.dp).background(
-        androidx.compose.ui.graphics.Brush.verticalGradient(listOf(Paper.copy(alpha = 0f), Paper))))
+    Spacer(Modifier.fillMaxWidth().height(4.dp))
     BgTaskDock(Modifier.padding(start = 14.dp))
     Box(Modifier.fillMaxWidth().padding(start = 10.dp, end = 10.dp, bottom = 10.dp)) {
     var heldOverlay by remember { mutableStateOf<(@Composable () -> Unit)?>(null) }
@@ -578,11 +578,11 @@ fun WebComposer(input: String, onInput: (String) -> Unit, busy: Boolean, onStop:
                 Icon(icon, null, Modifier.size(14.dp), tint = Muted); Spacer(Modifier.width(6.dp)); Text(label, color = Ink, fontSize = 12.sp, maxLines = 1) } } }
     // Website chat card: text on top, tools underneath, send at the end.
     Surface(
-        color = Tile,
+        color = androidx.compose.ui.graphics.Color.Transparent,
         tonalElevation = 0.dp,
         shadowElevation = 0.dp,
         shape = RoundedCornerShape(16.dp),
-        border = BorderStroke(1.dp, Line),
+        border = null,
     ) {
         Column(Modifier.padding(start = 8.dp, end = 8.dp, top = 2.dp, bottom = 8.dp).animateContentSize()) {
             if (files.isNotEmpty()) Row(Modifier.padding(horizontal = 2.dp, vertical = 2.dp).horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -630,12 +630,11 @@ fun WebComposer(input: String, onInput: (String) -> Unit, busy: Boolean, onStop:
             }
             @Composable fun AttachPlus() {
                 Box(Modifier.size(40.dp).clickable(onClick = onAttach, indication = null, interactionSource = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }).semantics { contentDescription = tr(R.string.s_02e23e7e) }, contentAlignment = Alignment.Center) {
-                    Box(Modifier.size(28.dp).pressScale(.92f).clip(RoundedCornerShape(8.dp)).background(W.surface).border(1.dp, W.line, RoundedCornerShape(8.dp)), contentAlignment = Alignment.Center) {
-                        Icon(LuPlus, null, tint = W.zinc700, modifier = Modifier.size(16.dp)) } }
+                    Icon(LuPlus, null, tint = W.zinc700, modifier = Modifier.size(18.dp)) }
             }
             @Composable fun MicBtn() {
                 if (onMic != null && input.isBlank() && type != "ui") {
-                    Box(Modifier.size(32.dp).pressScale(.92f).clip(RoundedCornerShape(12.dp)).border(1.dp, W.line80, RoundedCornerShape(12.dp)).pointerInput(onMicLong) {
+                    Box(Modifier.size(32.dp).pressScale(.92f).pointerInput(onMicLong) {
                         detectTapGestures(onLongPress = { onMicLong?.invoke() }, onTap = { onMic() })
                     }.semantics { contentDescription = tr(R.string.s_898844b8) }, contentAlignment = Alignment.Center) {
                         Icon(LuMic, null, tint = W.zinc700, modifier = Modifier.size(16.dp)) }

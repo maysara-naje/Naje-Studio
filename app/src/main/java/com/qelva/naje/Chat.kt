@@ -184,8 +184,9 @@ fun ChatScreen(preview: Boolean, draft: String = "", sample: List<Msg> = emptyLi
         scope.launch {
             if (preview) { busy = false; return@launch }
             val liveId = "studio-${System.nanoTime()}"
-            WorkLive.begin(); BgTasks.start(liveId, studio?.id ?: "chat", t.take(140))
+            var track = false
             try {
+            if (studio?.id == "agent") { track = true; WorkLive.begin(); BgTasks.start(liveId, "build", t.take(140)) }
             // Reaction-only turn (t448u): Naje Lite judges (structured output) that this message needs no written reply → one emoji, no text.
             if (pending.isEmpty() && msgs.size > 1 && t.length <= 160) {
                 val hist = msgs.dropLast(1).filter { it.text.isNotBlank() && it.kind != "progress" }.map { (if (it.role == "user") "user" else "assistant") to it.text }
@@ -204,6 +205,7 @@ fun ChatScreen(preview: Boolean, draft: String = "", sample: List<Msg> = emptyLi
             val history = org.json.JSONArray().apply { msgs.dropLast(1).filter { it.role == "user" || it.kind == "reply" || it.kind == "result" }.takeLast(10).forEach { put(JSONObject().put("role", if (it.role == "user") "user" else "assistant").put("content", it.memoryText().take(8000))) } }
             val ws = workspaceId
             if ((studio?.id == "dev" && ws != null) || studio?.id == "source") {
+                track = true; WorkLive.begin(); BgTasks.start(liveId, studio.id, t.take(140))
                 // Streaming studios (same endpoints/SSE as web Naje Developer / Naje Source)
                 val live = Msg("assistant", ""); msgs.add(live); var cur = live; val acc = StringBuilder(); val media = mutableListOf<String>()
                 fun upd() { val i = msgs.indexOfFirst { it.id == cur.id }; cur = cur.copy(text = acc.toString(), media = media.distinct()); if (i >= 0) msgs[i] = cur }
@@ -219,7 +221,7 @@ fun ChatScreen(preview: Boolean, draft: String = "", sample: List<Msg> = emptyLi
                         w.optString("jobId").takeIf { it.isNotBlank() }?.let { jid -> scope.launch { runCatching { Backend.pollJob(jid, true) {} }.onSuccess { media += findMedia(it); upd() } } } }
                     ev.optJSONObject("mediaAccess")?.let { m -> m.optString("error").takeIf { m.optBoolean("blocked") && it.isNotBlank() }?.let { acc.append("\n$it\n") } }
                     media += findMedia(ev); upd() } }
-                    .onFailure { if (acc.isEmpty()) { val i = msgs.indexOfFirst { it.id == cur.id }; if (i >= 0) msgs[i] = cur.copy(text = it.message ?: tr(R.string.s_ab6d4a0b), kind = "error") } }
+                    .onFailure { if (acc.isEmpty()) { val i = msgs.indexOfFirst { it.id == cur.id }; if (i >= 0) msgs[i] = cur.copy(text = humanError(it), kind = "error") } }
                 if (acc.isEmpty() && cur.kind != "error") { acc.append(tr(R.string.s_90f65bb8)); upd() }
                 remote("assistant", acc.toString()); busy = false; persist(); return@launch
             }
@@ -245,13 +247,13 @@ fun ChatScreen(preview: Boolean, draft: String = "", sample: List<Msg> = emptyLi
                         jobs.forEach { (jid, surf) -> scope.launch { var cur = m
                             runCatching { Backend.pollJob(jid, surf) { tick -> val i = msgs.indexOfFirst { it.id == cur.id }; cur = cur.copy(steps = listOf(Step(tr(R.string.s_e54198b0), emptyList(), "running", tick))); if (i >= 0) msgs[i] = cur } }
                                 .onSuccess { res -> val i = msgs.indexOfFirst { it.id == cur.id }; cur = cur.copy(steps = listOf(Step(tr(R.string.s_e54198b0), emptyList(), "done")), media = (cur.media + findMedia(res)).distinct()); if (i >= 0) msgs[i] = cur; persist() }
-                                .onFailure { e -> val i = msgs.indexOfFirst { it.id == cur.id }; cur = cur.copy(steps = listOf(Step(tr(R.string.s_e54198b0), emptyList(), "failed", e.message ?: ""))); if (i >= 0) msgs[i] = cur } } }
+                                .onFailure { e -> val i = msgs.indexOfFirst { it.id == cur.id }; cur = cur.copy(steps = listOf(Step(tr(R.string.s_e54198b0), emptyList(), "failed", humanError(e)))); if (i >= 0) msgs[i] = cur } } }
                     }
                 }
                 remote("assistant", msgs.last().memoryText())
-            }.onFailure { msgs.add(Msg("assistant", it.message ?: tr(R.string.s_ab6d4a0b), "error")) }
+            }.onFailure { msgs.add(Msg("assistant", humanError(it), "error")) }
             busy = false; persist()
-            } finally { BgTasks.finish(liveId) }
+            } finally { if (track) BgTasks.finish(liveId) }
         }
     }
 
@@ -297,7 +299,7 @@ fun ChatScreen(preview: Boolean, draft: String = "", sample: List<Msg> = emptyLi
                 .put("planSummary", p.optString("planSummary")).put("steps", wsteps).put("artifacts", org.json.JSONArray()).put("auditHistory", org.json.JSONArray()).put("brandContext", brand)
                 .put("decisions", org.json.JSONArray().put(JSONObject().put("at", now).put("choice", "accept_plan").put("reason", p.optString("planSummary").take(280))))
                 .put("checkpoint", JSONObject().put("index", 0).put("title", "accepted").put("at", now)).put("createdAt", now).put("updatedAt", now).put("platform", "android").apply { remoteId?.let { put("chatId", it) } }) }
-                .getOrElse { e -> upd(steps, tr(R.string.s_7237dffe, e.message), "error"); busy = false; persist(); return@launch }
+                .getOrElse { e -> upd(steps, tr(R.string.s_7237dffe, humanError(e)), "error"); busy = false; persist(); return@launch }
             liveMission = missionId
             bgId = missionId; WorkLive.begin(); BgTasks.start(missionId, "build", userPrompt, stop = { stopReq = true; runCatching { Backend.call("/api/agent/missions/$missionId/cancel", JSONObject()) } })
             upd(steps.toList())
@@ -347,8 +349,8 @@ fun ChatScreen(preview: Boolean, draft: String = "", sample: List<Msg> = emptyLi
                         tc.put("status", "completed").put("output", outputText(out).take(2000))
                         jobIds(r).forEach { (jid, surf) -> steps[i] = steps[i].copy(output = tr(R.string.s_18c08bae)); upd(steps.toList())
                             runCatching { Backend.pollJob(jid, surf) { tick -> steps[i] = steps[i].copy(output = tr(R.string.s_b6b0143d, tick)); upd(steps.toList()) } }
-                                .onSuccess { allMedia += findMedia(it) }.onFailure { e -> outStep.append(e.message).append('\n') } }
-                    }.onFailure { e -> ok = false; outStep.append(e.message); tc.put("status", "failed") }
+                                .onSuccess { allMedia += findMedia(it) }.onFailure { e -> outStep.append(humanError(e)).append('\n') } }
+                    }.onFailure { e -> ok = false; outStep.append(humanError(e)); tc.put("status", "failed") }
                     if (!ok) break
                 }
                 steps[i] = steps[i].copy(status = if (ok) "done" else "failed", output = outStep.toString().trim())

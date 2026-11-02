@@ -103,7 +103,7 @@ fun webGreeting(hour: Int) = when (hour) { in 4..11 -> if (Lang.en) "Good mornin
         LaunchedEffect(Unit) { if (PreviewFlags.screen == null) while (true) {
             val uid = Backend.uid
             if (uid != null) runCatching { Backend.fsQuery("autonoma_missions", mapOf("ownerId" to uid), 20) }.onSuccess { all ->
-                val m = all.filter { it.optString("status") == "executing" }.maxByOrNull { it.optLong("updatedAt") }
+                val m = all.filter { it.optString("status") == "executing" && System.currentTimeMillis() - it.optLong("updatedAt") < 45 * 60 * 1000 }.maxByOrNull { it.optLong("updatedAt") }
                 now = m?.let { r -> val st = r.optJSONArray("steps") ?: org.json.JSONArray(); val n = st.length()
                     val i = (0 until n).firstOrNull { st.getJSONObject(it).optString("status") == "running" }
                     val title = r.optString("missionTitle").ifBlank { r.optString("title") }.take(48)
@@ -130,8 +130,7 @@ fun webGreeting(hour: Int) = when (hour) { in 4..11 -> if (Lang.en) "Good mornin
 @Composable private fun StarterChip(label: String, icon: ImageVector, onClick: () -> Unit) =
     Row(Modifier.pressScale(.97f).clip(RoundedCornerShape(12.dp)).background(Tile)
         .border(1.dp, Line, RoundedCornerShape(12.dp)).clickable(onClick = onClick).height(38.dp).padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-        Box(Modifier.size(24.dp).clip(RoundedCornerShape(8.dp)).background(Field).border(1.dp, Line, RoundedCornerShape(8.dp)), contentAlignment = Alignment.Center) {
-            Icon(icon, null, Modifier.size(14.dp), tint = W.zinc800) }
+        Icon(icon, null, Modifier.size(16.dp), tint = W.zinc800)
         Spacer(Modifier.width(8.dp))
         Text(label, color = W.zinc700, fontSize = 12.sp, lineHeight = 18.sp, fontWeight = FontWeight.Medium, maxLines = 1)
     }

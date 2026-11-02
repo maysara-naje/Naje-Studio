@@ -142,7 +142,7 @@ private fun CreativelyBody(preview: Boolean) {
                             designId = Backend.fsCreate("creatively_designs", JSONObject().put("url", d.optString("imageUrl")).put("prompt", p).put("type", mode).put("conceptTitle", d.optString("conceptTitle")).put("conceptExplanation", d.optString("conceptExplanation")).put("ownerId", uid).put("userId", uid).put("createdAt", java.time.Instant.now().toString()))
                             Backend.fsCreate("generated_media", JSONObject().put("ownerId", uid).put("userId", uid).put("type", "image").put("mediaType", "image").put("mediaUrl", d.optString("imageUrl")).put("prompt", d.optString("conceptTitle").ifBlank { p }).put("studio", "creativelyAI").put("createdAt", System.currentTimeMillis())) } }
                 }
-            }.onFailure { e -> if ((e as? ApiError)?.code == 402 || e.message?.contains("feature_locked") == true) paywall = true else err = e.message }
+            }.onFailure { e -> if ((e as? ApiError)?.code == 402 || e.message?.contains("feature_locked") == true) paywall = true else err = humanError(e) }
             busy = false
         }
     }
@@ -177,9 +177,7 @@ private fun CreativelyBody(preview: Boolean) {
                             val (titleKey, titleFb, descFb) = labels
                             val on = mode == id || (id == "identity" && mode == "brand_kit")
                             Column(Modifier.weight(1f).option(on, 16.dp).clickable { mode = id; df.clear() }.padding(14.dp)) {
-                                Box(Modifier.size(28.dp).clip(RoundedCornerShape(8.dp)).background(if (on) Ink else Tile), contentAlignment = Alignment.Center) {
-                                    Icon(ic, null, Modifier.size(15.dp), tint = if (on) Paper else Ink)
-                                }
+                                Icon(ic, null, Modifier.size(16.dp), tint = if (on) Ink else Ink)
                                 Text(WebData.t(ctx, titleKey, titleFb), Modifier.padding(top = 10.dp), color = Ink, fontWeight = FontWeight.SemiBold, fontSize = 15.sp)
                                 Text(WebData.t(ctx, titleKey.replace("Title", "Desc"), descFb), Modifier.padding(top = 4.dp), color = Muted, fontSize = 12.sp, lineHeight = 16.sp, maxLines = 2)
                             }
@@ -240,7 +238,7 @@ private fun CreativelyBody(preview: Boolean) {
                 } else (0 until fields.length()).forEach { i -> val f = fields.getJSONObject(i); if (f.optString("type") != "image_upload") CBox { FormField(f, df) } }
                 // balance
                 Row(Modifier.fillMaxWidth().padding(top = 12.dp).field(12.dp).padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Box(Modifier.size(28.dp).clip(RoundedCornerShape(8.dp)).background(Tile), contentAlignment = Alignment.Center) { Icon(Icons.Outlined.AccountBalanceWallet, null, Modifier.size(15.dp), tint = Ink) }
+                    Icon(Icons.Outlined.AccountBalanceWallet, null, Modifier.size(18.dp), tint = Ink)
                     Column(Modifier.weight(1f).padding(start = 10.dp)) { Text(WebData.t(ctx, "creative.balanceLabel"), color = Muted, fontSize = 10.sp); Text(WebData.t(ctx, "creative.pointsValue").replace("{{n}}", bal ?: "—"), color = Ink, fontWeight = FontWeight.Bold, fontSize = 14.sp) }
                     Text(WebData.t(ctx, "creative.pointsAuto"), Modifier.weight(1f), color = Muted, fontSize = 9.sp, lineHeight = 12.sp, textAlign = androidx.compose.ui.text.style.TextAlign.End) }
                 if (mode != "video_ad") { Text(WebData.t(ctx, "creative.chooseModel"), Modifier.padding(top = 12.dp, bottom = 6.dp), color = Ink, fontSize = 12.sp)

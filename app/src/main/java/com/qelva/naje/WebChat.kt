@@ -148,7 +148,7 @@ fun WebChatScreen(preview: Boolean, type: String, draft: String = "", sample: Li
     LaunchedEffect(chatIdIn) { val id = chatIdIn ?: return@LaunchedEffect; if (preview) return@LaunchedEffect
         runCatching { Backend.remoteMessages(id) }.onSuccess { r -> msgs.addAll(r.map { m -> val u = m.optJSONObject("usage"); Msg(if (m.optString("role") == "user") "user" else "assistant", m.optString("content"), media = findMedia(m), remoteId = m.optString("_id").ifBlank { null },
             cost = if (m.has("costInPoints")) m.optDouble("costInPoints").takeIf { !it.isNaN() } else u?.optDouble("charged")?.takeIf { !it.isNaN() }, tokIn = u?.optInt("inputTokens"), tokOut = u?.optInt("outputTokens"),
-            thinkMs = m.optLong("thinkMs").takeIf { it > 0 }, searches = m.optInt("searches"), balanceAfter = null, thought = m.optString("thought")) }); restoreReactions(r, msgs) }
+            thinkMs = m.optLong("thinkMs").takeIf { it > 0 }, searches = m.optInt("searches"), balanceAfter = null, thought = m.optString("thought"), memoryNotes = notesFromJson(m)) }); restoreReactions(r, msgs) }
             .onFailure { msgs.add(Msg("assistant", tr(R.string.s_0a51d9d6, it.message), "error")) }; loading = false }
 
     val files = remember { mutableStateListOf<JSONObject>().apply { if (preview && PreviewFlags.screen == "attach") add(JSONObject().put("name", tr(R.string.s_d1560145))) } }
@@ -213,7 +213,7 @@ fun WebChatScreen(preview: Boolean, type: String, draft: String = "", sample: Li
                     msgs.add(Msg("assistant", if (Lang.en) "Stopped." else "وقّفت.", kind = "note")); return@launch }
                 if (action != "chat") queued.add(raw)
                 val hist = JSONArray().apply { msgs.dropLast(1).takeLast(8).forEach { put(JSONObject().put("role", if (it.role == "user") "user" else "assistant").put("content", it.memoryText().take(500))) } }
-                val where = activity?.let { (if (Lang.en) " Progress: " else " وصل لهون: ") + it } ?: ""
+                val where = WorkLive.chatHint().ifBlank { activity?.let { (if (Lang.en) " Progress: " else " وصل لهون: ") + it } ?: "" }
                 val prompt = (if (Lang.en) "You are the chat voice. Heavier work may still be running.$where Answer in one or two sentences. Do not greet. If they asked for a change, say you passed it on.\n\n" else "أنت صوت الدردشة. في شغل أثقل ممكن يكون لسّه ماشي.$where جاوب بجملة أو جملتين. لا تبدأ بتحية. إذا طلب تعديل، قل إنك ممرّره.\n\n") + raw.take(2000)
                 val reply = runCatching { Backend.askNaje(prompt, "lite", hist).trim() }.getOrNull()?.take(600)
                     ?: if (action == "chat") (if (Lang.en) "I'm here." else "أنا هون.") else (if (Lang.en) "Passed that on. It applies after this step." else "مرّرتها. بتنفّذ بعد هالخطوة.")
@@ -236,11 +236,18 @@ fun WebChatScreen(preview: Boolean, type: String, draft: String = "", sample: Li
         slow = false; polling = false
         job = scope.launch {
             if (preview) { busy = false; return@launch }
+            val liveId = "turn-${System.nanoTime()}"
+            WorkLive.begin(); BgTasks.start(liveId, type.ifBlank { "chat" }, raw.take(140))
+            try {
             // General chat: the server's text model decides the tool/model/quality/size (free text turn). Heuristic only if that call fails.
             val d: Decision = if (type == "text") {
                 activity = if (Lang.en) "Thinking" else "جارٍ التفكير"
                 val still = async { kotlinx.coroutines.delay(3500); if (activity == (if (Lang.en) "Thinking" else "جارٍ التفكير")) activity = if (Lang.en) "Still thinking" else "ما زلت أفكر" }
-                try { Backend.decide(t, fileNames.isNotEmpty()) ?: serverRoute(t) } finally { still.cancel() }
+                try {
+                    Backend.decide(t, fileNames.isNotEmpty())
+                        ?: kotlinx.coroutines.withTimeoutOrNull(4_000) { serverRoute(t) }
+                        ?: Decision("text", prompt = t)
+                } finally { still.cancel() }
             } else Decision(if (type == "document") "document" else type, prompt = t)
             // Smart reaction: the router model judged this message needs no reply ("تمام", "ok", thanks) → react on it instead of answering.
             if (type == "text" && !resend && d.react != null && fileNames.isEmpty()) { msgs.lastOrNull { it.role == "user" }?.let { um -> Reactions.set(ctx, um, d.react)
@@ -271,7 +278,7 @@ fun WebChatScreen(preview: Boolean, type: String, draft: String = "", sample: Li
             val tp = tmpl; val finalPrompt = when { tp == null -> t; type == "video" -> "${tp.prompt} Subject: $t"
                 type == "image" -> listOfNotNull(tp.prompt, IDENTITY_LOCK.takeIf { tp.requiresPhoto || sentFiles.length() > 0 }, QUALITY_ANCHOR, t.takeIf { it.isNotBlank() }?.let { "Additional User Details: $it" }, NEGATIVE_DIRECTIVES).joinToString("\n\n")
                 else -> t }
-            val body = use.body(if (et == "document") "text" else et, finalPrompt, id, history, sentFiles)
+            val body = use.body(if (et == "document") "text" else et, if (et == "text") finalPrompt + "\n\n" + ReplyShape.HINT else finalPrompt, id, history, sentFiles)
             if (temp) body.put("temporary", true).put("skipMemory", true).put("saveHistory", false)
             if (ack) body.put("textRiskAcknowledged", true); forceModel?.let { body.put("model", it) }
             if (src != null) { body.put("isEdit", true); sentMask?.let { body.put("maskData", it) } }
@@ -288,6 +295,7 @@ fun WebChatScreen(preview: Boolean, type: String, draft: String = "", sample: Li
                     if (f == "deck") cb.put("slidesCount", use.slides.toInt())
                     activity = tr(R.string.s_8508fc17)
                     Backend.sse("/api/create/stream", cb) { ev ->
+                        WorkLive.ingest(ev)
                         Insufficient.parse(ev.optJSONObject("insufficientBalance"))?.let { stopIns = it }
                         ev.optString("activity").takeIf { it.isNotBlank() }?.let { activity = it; if (it == "surface.activity.searching") ev.optJSONArray("searchQueries")?.takeIf { q -> q.length() > 0 }?.let { q -> upd { m -> m.copy(searches = maxOf(m.searches, q.length())) };  activity = WebData.t(ctx, it, "Searching") + " · " + (0 until q.length()).joinToString(" · ") { j -> q.optString(j) } } }
                         if (f != "deck") ev.optString("text").takeIf { it.isNotEmpty() }?.let { acc.append(it) }
@@ -304,6 +312,11 @@ fun WebChatScreen(preview: Boolean, type: String, draft: String = "", sample: Li
                     val acc = StringBuilder(); val thought = StringBuilder(); var finish = ""; val stream = StreamBuf(20) // DETAILS #210 · f5
                     var thinkAt = 0L; var thinkDone = false
                     Backend.sse("/api/generate", body) { ev ->
+                        ev.optJSONObject("memory")?.let { mem ->
+                            val line = mem.optString("line")
+                            if (line.isNotBlank()) { val bit = encodeMemoryNote(mem.optString("action", "save"), line); upd { m -> if (bit in m.memoryNotes) m else m.copy(memoryNotes = m.memoryNotes + bit) } }
+                        }
+                        WorkLive.ingest(ev)
                         Insufficient.parse(ev.optJSONObject("insufficientBalance"))?.let { stopIns = it }
                         ev.optString("activity").takeIf { it.isNotBlank() }?.let { activity = it; if (it == "surface.activity.searching") ev.optJSONArray("searchQueries")?.takeIf { q -> q.length() > 0 }?.let { q -> upd { m -> m.copy(searches = maxOf(m.searches, q.length())) };  activity = WebData.t(ctx, it, "Searching") + " · " + (0 until q.length()).joinToString(" · ") { j -> q.optString(j) } } }
                         ev.optString("skillStep").takeIf { it.isNotBlank() }?.let { s -> upd { m -> m.copy(steps = (m.steps + Step(s, emptyList(), "done")).distinctBy { it.title }) } }
@@ -373,8 +386,9 @@ fun WebChatScreen(preview: Boolean, type: String, draft: String = "", sample: Li
             activity = null; busy = false
             if (et == "ui" && cur.kind != "error" && cur.text.isNotBlank()) id?.let { rid -> runCatching { val n = Backend.fsQuery("edit_history", mapOf("docId" to rid, "ownerId" to (Backend.uid ?: ""))).size + 1
                 Backend.fsCreate("edit_history", JSONObject().put("docId", rid).put("ownerId", Backend.uid).put("version", n).put("changeSummary", t.take(100)).put("content", cur.text).put("timestamp", System.currentTimeMillis())) } }
-            id?.let { rid -> runCatching { val mid = Backend.saveMessage(rid, "assistant", cur.text, JSONObject().put("mediaUrls", JSONArray(cur.media)).apply { if (cur.thought.isNotBlank()) put("thought", cur.thought); cur.thinkMs?.let { put("thinkMs", it) }; if (cur.searches > 0) put("searches", cur.searches) }); upd { it.copy(remoteId = mid) }; Backend.touchChat(rid, null) } }
+            id?.let { rid -> runCatching { val mid = Backend.saveMessage(rid, "assistant", cur.text, JSONObject().put("mediaUrls", JSONArray(cur.media)).apply { if (cur.thought.isNotBlank()) put("thought", cur.thought); cur.thinkMs?.let { put("thinkMs", it) }; if (cur.searches > 0) put("searches", cur.searches); if (cur.memoryNotes.isNotEmpty()) put("memoryNotes", notesToJson(cur.memoryNotes)) }); upd { it.copy(remoteId = mid) }; Backend.touchChat(rid, null) } }
             if (!temp) cur.media.forEach { Local.addFile(ctx, it, CHAT_TYPES.first { c -> c.id == type }.label) }
+            } finally { BgTasks.finish(liveId) }
         }
         // Watchdog: never a silent wait. "Taking longer" after 20s without progress; after 90s without any progress the turn ends in a visible error with Retry.
         val myJob = job; if (!preview && myJob != null) scope.launch { var sig: Any? = null; var changed = System.currentTimeMillis()
@@ -415,20 +429,20 @@ fun WebChatScreen(preview: Boolean, type: String, draft: String = "", sample: Li
                     if (m.role == "assistant" && i > 0 && msgs[i - 1].role == "assistant") {
                         Text(if (Lang.en) "continued" else "استمرار", Modifier.padding(start = 4.dp, bottom = 2.dp), color = Muted, fontSize = 11.sp)
                     }
-                    AppearIn(m.id, fromComposer = m.role == "user") { MessageShell(m, hl == m.id, onReply = { quote = it }, onQuoteTap = { qid -> val i = msgs.indexOfFirst { it.id == qid }; if (i >= 0) { hl = qid; scope.launch { list.animateScrollToItem(i) } } },
+                    AppearIn(m.id, fromComposer = m.role == "user") { MessageShell(m, hl == m.id, onReply = { quote = it; ComposerFocus.request() }, onQuoteTap = { qid -> val i = msgs.indexOfFirst { it.id == qid }; if (i >= 0) { hl = qid; scope.launch { list.animateScrollToItem(i) } } },
                         onRegenerate = if (last && !busy) ({ val u = msgs.lastOrNull { it.role == "user" }; msgs.remove(m); u?.let { send(it.text, resend = true) } }) else null,
-                        onEdit = if (m.role == "user" && !busy) ({ val i = msgs.indexOf(m); input = m.text; while (msgs.size > i) msgs.removeAt(msgs.size - 1) }) else null) { MessageView(m, busy, onQuick = { send(it) }, onApprove = {}, fav = m.remoteId?.let { it in favs }, onFav = { toggleFav(m) }, voted = m.remoteId?.let { votes[it] }, onVote = { sig -> fb = m to sig }, onOpenVideo = { onNewChat("video", it) },
+                        onEdit = if (m.role == "user") ({ if (busy) { job?.cancel(); busy = false; activity = null }; val i = msgs.indexOf(m); input = m.text; if (i >= 0) while (msgs.size > i) msgs.removeAt(msgs.size - 1); ComposerFocus.request() }) else null) { MessageView(m, busy, onQuick = { send(it) }, onApprove = {}, fav = m.remoteId?.let { it in favs }, onFav = { toggleFav(m) }, voted = m.remoteId?.let { votes[it] }, onVote = { sig -> fb = m to sig }, onOpenVideo = { onNewChat("video", it) },
                         onBranch = if (m.role == "assistant" && !temp) ({ onNewChat("text", "> " + m.text.take(600).replace("\n", "\n> ") + "\n\n") }) else null,
                         onSearch = if (last && !busy && (type == "text" || type == "general")) ({ st.grounding = true; val u = msgs.lastOrNull { it.role == "user" }; msgs.remove(m); u?.let { send(it.text, resend = true) } }) else null,
                         balance = balance,
                         onRegenerate = if (last && !busy) ({ val u = msgs.lastOrNull { it.role == "user" }; msgs.remove(m); u?.let { send(it.text, resend = true) } }) else null,
                         onVersions = if (m.role == "assistant" && (type == "ui" || (type == "image" && m.media.isNotEmpty()))) ({ versions = true }) else null,
-                        onEdit = if (m.role == "user" && !busy) ({ val i = msgs.indexOf(m); input = m.text; while (msgs.size > i) msgs.removeAt(msgs.size - 1) }) else null) } } }
+                        onEdit = if (m.role == "user") ({ if (busy) { job?.cancel(); busy = false; activity = null }; val i = msgs.indexOf(m); input = m.text; if (i >= 0) while (msgs.size > i) msgs.removeAt(msgs.size - 1); ComposerFocus.request() }) else null) } } }
                 if (busy) item { val lbl = (if (slow) tr(R.string.ct_slow) + " · " else "") + (activity ?: msgs.lastOrNull()?.steps?.lastOrNull { it.status == "running" }?.title ?: if (type == "text" || type == "general") (if (Lang.en) "Thinking" else "جارٍ التفكير") else tr(R.string.s_aef8ad6f))
                     val streaming = msgs.lastOrNull()?.let { it.role == "assistant" && it.text.isNotBlank() && it.media.isEmpty() } == true
                     if (streaming && queued.isEmpty()) InkCaret(blinking = !LocalStill.current) else {
                     when (type) { "image" -> InkPlaceholder("image", st.aspect.split(":").let { (it.getOrNull(0)?.toFloatOrNull() ?: 1f) / (it.getOrNull(1)?.toFloatOrNull() ?: 1f) }, null); "video" -> Column { InkPlaceholder("video", if (st.videoAspect == "9:16") 9f / 16f else 16f / 9f, null); if (GenSegments.count > 1) SegmentTrack(GenSegments.index, GenSegments.count) }; "voice" -> InkPlaceholder("voice", 1f, null) }
-                    Box(Modifier.padding(top = if (type in listOf("image", "video", "voice")) 10.dp else 0.dp)) { if (type == "text" || type == "general") Column { AiThinking(lbl); if (queued.isNotEmpty()) LiveStatusQueued(queued.toList()) } else LiveStatus(lbl, queued.toList()) } } }
+                    Box(Modifier.clickable { WorkLive.open = true }.padding(top = if (type in listOf("image", "video", "voice")) 10.dp else 0.dp)) { if (type == "text" || type == "general") Column { AiThinking(lbl); if (queued.isNotEmpty()) LiveStatusQueued(queued.toList()) } else LiveStatus(lbl, queued.toList()) } } }
             }
             var seen by remember { mutableIntStateOf(msgs.size) }; LaunchedEffect(list.canScrollForward, msgs.size) { if (!list.canScrollForward) seen = msgs.size }
             JumpDown(list.canScrollForward, (msgs.size - seen).coerceAtLeast(0)) { scope.launch { list.animateScrollToItem(maxOf(0, list.layoutInfo.totalItemsCount - 1)) } } }
@@ -532,7 +546,7 @@ fun WebEmpty(type: String, modifier: Modifier, onType: (String) -> Unit, tmpl: T
             LaunchedEffect(Unit) { kotlinx.coroutines.delay(((r * 2 + c).coerceAtMost(12) * 45).toLong()); shown.animateTo(1f, androidx.compose.animation.core.tween(420, easing = androidx.compose.animation.core.FastOutSlowInEasing)) }
             val scale by androidx.compose.animation.core.animateFloatAsState(if (on) 0.97f else 1f, androidx.compose.animation.core.spring(dampingRatio = .6f), label = "sc")
             Column(Modifier.weight(1f).graphicsLayerCompat(shown.value, scale)
-                .clip(RoundedCornerShape(16.dp)).background(Tile).border(if (on) 1.5.dp else 0.dp, if (on) Ink else androidx.compose.ui.graphics.Color.Transparent, RoundedCornerShape(16.dp)).clickable { pick(if (on) null else t) }) {
+                .clip(RoundedCornerShape(16.dp)).background(if (on) Tile else Field).border(if (on) 1.5.dp else 1.dp, if (on) Ink else Line, RoundedCornerShape(16.dp)).clickable { pick(if (on) null else t) }) {
                 coil.compose.AsyncImage(t.thumb?.let { "file:///android_asset/$it" }, t.name, Modifier.fillMaxWidth().aspectRatio(1.15f).background(Raised), contentScale = androidx.compose.ui.layout.ContentScale.Crop)
                 Text(t.name, Modifier.padding(horizontal = 10.dp, vertical = 8.dp), fontSize = 14.sp, color = Ink, maxLines = 1, fontWeight = if (on) androidx.compose.ui.text.font.FontWeight.Medium else null)
                 Text(t.desc, Modifier.padding(start = 10.dp, end = 10.dp, bottom = 10.dp).heightIn(min = 32.dp), fontSize = 12.sp, lineHeight = 16.sp, color = Muted, maxLines = 2)
@@ -560,16 +574,15 @@ fun WebComposer(input: String, onInput: (String) -> Unit, busy: Boolean, onStop:
     Column {
     if (actions.isNotEmpty()) Row(Modifier.fillMaxWidth().padding(bottom = 8.dp).horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         actions.forEach { (label, icon, go) ->
-            Row(Modifier.pressScale(.97f).clip(RoundedCornerShape(20.dp)).background(Field.copy(alpha = if (IsDark) .55f else 1f)).border(0.75.dp, Line.copy(alpha = .55f), RoundedCornerShape(20.dp)).clickable(onClick = go).heightIn(min = 36.dp).padding(horizontal = 12.dp, vertical = 7.dp), verticalAlignment = Alignment.CenterVertically) {
+            Row(Modifier.pressScale(.97f).clip(RoundedCornerShape(20.dp)).background(Field).border(1.dp, Line, RoundedCornerShape(20.dp)).clickable(onClick = go).heightIn(min = 36.dp).padding(horizontal = 12.dp, vertical = 7.dp), verticalAlignment = Alignment.CenterVertically) {
                 Icon(icon, null, Modifier.size(14.dp), tint = Muted); Spacer(Modifier.width(6.dp)); Text(label, color = Ink, fontSize = 12.sp, maxLines = 1) } } }
     // Website chat card: text on top, tools underneath, send at the end.
     Surface(
-        // web TextChatPanel composer: #F4F4F7, 1px zinc-200/90, r16, no shadow.
-        color = W.card,
+        color = Tile,
         tonalElevation = 0.dp,
         shadowElevation = 0.dp,
         shape = RoundedCornerShape(16.dp),
-        border = BorderStroke(1.dp, W.line90),
+        border = BorderStroke(1.dp, Line),
     ) {
         Column(Modifier.padding(start = 8.dp, end = 8.dp, top = 2.dp, bottom = 8.dp).animateContentSize()) {
             if (files.isNotEmpty()) Row(Modifier.padding(horizontal = 2.dp, vertical = 2.dp).horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -705,7 +718,7 @@ fun WebComposer(input: String, onInput: (String) -> Unit, busy: Boolean, onStop:
 
 @OptIn(ExperimentalFoundationApi::class)
 @Composable private fun ComposerChip(label: String, active: Boolean, leading: androidx.compose.ui.graphics.vector.ImageVector? = null, trailing: Boolean = false, onClick: () -> Unit, onLongClick: (() -> Unit)? = null) {
-    Row(Modifier.pressScale().clip(RoundedCornerShape(16.dp)).background(if (active) Ink else Field).then(
+    Row(Modifier.pressScale().clip(RoundedCornerShape(16.dp)).background(if (active) Ink else Field).border(1.dp, if (active) Ink else Line, RoundedCornerShape(16.dp)).then(
         if (onLongClick != null) Modifier.combinedClickable(onClick = onClick, onLongClick = onLongClick)
         else Modifier.clickable(onClick = onClick)
     ).heightIn(min = 32.dp).padding(horizontal = 9.dp, vertical = 5.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -722,11 +735,11 @@ fun WebComposer(input: String, onInput: (String) -> Unit, busy: Boolean, onStop:
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 /** §B5: model sheet — NAJE name, purpose, tiny plan badge, trailing point cost. Selected = grey fill + check. No provider names. */
-fun ModelSheet(type: String, st: GenSettings, dismiss: () -> Unit) = ModalBottomSheet(dismiss, containerColor = Bar, dragHandle = { NajeGrabber() }) {
+fun ModelSheet(type: String, st: GenSettings, dismiss: () -> Unit) = ModalBottomSheet(dismiss, containerColor = Tile, dragHandle = { NajeGrabber() }) {
     data class ModelRow(val id: String, val name: String, val purpose: String, val badge: String?, val cost: String, val set: () -> Unit)
     fun loc(ar: String, en: String) = if (Lang.en) en else ar
-    Column(Modifier.padding(horizontal = 20.dp).padding(bottom = 32.dp)) {
-        Text(tr(R.string.s_0663b269), style = MaterialTheme.typography.titleMedium, color = Ink, modifier = Modifier.padding(bottom = 12.dp))
+    Column(Modifier.padding(horizontal = 16.dp).padding(bottom = 28.dp)) {
+        Text(tr(R.string.s_0663b269), style = MaterialTheme.typography.titleMedium, color = Ink, modifier = Modifier.padding(bottom = 12.dp, start = 4.dp))
         val rows: List<ModelRow> = when (UserFlags.type(type)) {
             "image" -> listOf(
                 ModelRow("lite", "Naje Imagine Lite", loc("مسودات سريعة", "Quick drafts"), null, GenPricing.fmt(GenPricing.imageBase("lite"))) { st.imageModel = "lite"; st.imageQuality = "standard" },
@@ -754,19 +767,19 @@ fun ModelSheet(type: String, st: GenSettings, dismiss: () -> Unit) = ModalBottom
             "ui", "document" -> st.uiTier
             else -> st.textTier
         }
-        Column(Modifier.padding(horizontal = 16.dp).padding(bottom = 28.dp).fillMaxWidth().tile(18.dp)) {
-        rows.forEachIndexed { i, r ->
+        rows.forEach { r ->
             val on = r.id == sel
-            if (i > 0) NajeDivider(startInset = 16.dp)
-            Row(Modifier.fillMaxWidth().background(if (on) Group else androidx.compose.ui.graphics.Color.Transparent).clickable { r.set(); dismiss() }
-                .heightIn(min = 60.dp).padding(horizontal = 16.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+            Row(Modifier.fillMaxWidth().padding(bottom = 8.dp).clip(RoundedCornerShape(14.dp)).background(Tile)
+                .border(if (on) 1.5.dp else 1.dp, if (on) Ink else Line, RoundedCornerShape(14.dp))
+                .clickable { r.set(); dismiss() }.padding(horizontal = 14.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
-                    Text(r.name + (r.badge?.let { " · $it" } ?: ""), color = Ink, style = MaterialTheme.typography.bodyLarge, fontWeight = if (on) FontWeight.Medium else FontWeight.Normal)
-                    if (r.purpose.isNotBlank()) Text(r.purpose, color = Muted, fontSize = 13.sp, lineHeight = 18.sp)
+                    Text(r.name, color = Ink, style = MaterialTheme.typography.bodyLarge, fontWeight = if (on) FontWeight.SemiBold else FontWeight.Medium)
+                    if (r.purpose.isNotBlank()) Text(r.purpose, color = Muted, fontSize = 13.sp, lineHeight = 18.sp, modifier = Modifier.padding(top = 2.dp))
                 }
-                Text(r.cost, color = Muted, fontSize = 13.sp)
+                r.badge?.let { Text(it, color = Muted, fontSize = 12.sp, modifier = Modifier.padding(horizontal = 8.dp)) }
+                if (r.cost.isNotBlank() && r.cost != "—") Text(r.cost, color = Muted, fontSize = 13.sp)
+                if (on) Icon(Icons.Outlined.Check, null, tint = Ink, modifier = Modifier.padding(start = 8.dp).size(18.dp))
             }
-        }
         }
     }
 }

@@ -75,6 +75,8 @@ private fun p(ctx: Context, k: String) = WebData.t(ctx, "shell.profile.$k")
                     busy = false } } }
 
         NajeDivider(Modifier.padding(vertical = 10.dp))
+        Row2(Icons.Outlined.Psychology, if (Lang.en) "Memory" else "الذاكرة", if (Lang.en) "What Naje keeps across chats. Same list as the website." else "شو بيتذكّر ناجي بين المحادثات. نفس قائمة الموقع.") { form = if (form == "memory") "" else "memory"; msg = null }
+        if (form == "memory") Column(Modifier.padding(bottom = 8.dp)) { ChatMemoryPanel() }
         listOf(
             // DETAILS #153 — notification preferences per type
             Triple("pref_notify_realtime", tr(R.string.pf_push), Icons.Outlined.NotificationsActive),

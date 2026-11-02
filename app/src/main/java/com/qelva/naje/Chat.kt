@@ -140,7 +140,9 @@ fun ChatScreen(preview: Boolean, draft: String = "", sample: List<Msg> = emptyLi
     val steer = remember { mutableStateListOf<String>() }; var liveMission by remember { mutableStateOf<String?>(null) }; var quote by remember { mutableStateOf<Msg?>(null) }; var hl by remember { mutableStateOf<Long?>(null) }
     LaunchedEffect(hl) { if (hl != null) { kotlinx.coroutines.delay(1400); hl = null } }
     fun send(text: String) {
-        val t = text.trim(); if (t.isEmpty()) return
+        val raw = text.trim(); if (raw.isEmpty()) return
+        val qMsg = if (busy) null else quote
+        val t = if (qMsg != null) "> " + qMsg.text.take(600).replace("\n", "\n> ") + "\n\n" + raw else raw
         if (busy) {
             // The worker keeps running. This turn is the chat model: it answers, and it can stop or steer the job.
             msgs.add(Msg("user", t)); input = ""
@@ -164,8 +166,8 @@ fun ChatScreen(preview: Boolean, draft: String = "", sample: List<Msg> = emptyLi
                         }
                         val hist = JSONArray().apply { msgs.dropLast(1).takeLast(8).forEach { put(JSONObject().put("role", if (it.role == "user") "user" else "assistant").put("content", it.memoryText().take(500))) } }
                         val prompt = (if (Lang.en) "You are the chat voice while Naje works in the background" else "أنت صوت الدردشة بينما ناجي يشتغل في الخلفية") +
-                            (status?.let { (if (Lang.en) ". Progress: " else ". وصل لهون: ") + it } ?: "") +
-                            (if (Lang.en) ".\nAnswer in one or two short sentences. Do not greet. If they asked for a change or a stop, confirm you passed it on.\n\n" else ".\nجاوب بجملة أو جملتين. لا تبدأ بتحية. إذا طلب تعديل أو إيقاف، أكّد إنك ممرّره.\n\n") + t.take(2000)
+                            WorkLive.chatHint().ifBlank { status?.let { (if (Lang.en) ". Progress: " else ". وصل لهون: ") + it } ?: "" } +
+                            (if (Lang.en) "\nAnswer in one or two short sentences. Do not greet. If they asked for a change or a stop, confirm you passed it on.\n\n" else "\nجاوب بجملة أو جملتين. لا تبدأ بتحية. إذا طلب تعديل أو إيقاف، أكّد إنك ممرّره.\n\n") + t.take(2000)
                         val reply = runCatching { Backend.askNaje(prompt, "lite", hist).trim() }.getOrNull()?.take(600)
                             ?: if (action == "chat") (if (Lang.en) "I'm here. The other work is still running." else "أنا هون. الشغل الثاني لسّه ماشي.")
                             else (if (Lang.en) "Passed that to the work in progress." else "مرّرتها للشغل الجاري.")
@@ -174,12 +176,16 @@ fun ChatScreen(preview: Boolean, draft: String = "", sample: List<Msg> = emptyLi
                 }
             }
             return }
-        if (!preview && studio?.id == "agent" && SpendGuard.holdFirst { send(t) }) return
+        if (!preview && studio?.id == "agent" && SpendGuard.holdFirst { send(raw) }) return
+        if (qMsg != null) quote = null
         val pending = attachments.toList(); attachments.clear(); val names = attachNames.toList(); if (studio?.id != "source") attachNames.clear()
         val fileBody = pending.mapNotNull { fileExcerpt(it.name, it.mime, it.bytes) }.joinToString("\n\n").take(16000)
-        msgs.add(Msg("user", t.substringBefore("\n\n[files]\n") + if (names.isNotEmpty() && studio?.id != "source") tr(R.string.s_9f4a9fe9) + names.joinToString(tr(R.string.s_8a78cc5f)) else "", quote = quote?.text?.take(140), quoteId = quote?.id, fileBody = fileBody)); quote = null; input = ""; busy = true
+        msgs.add(Msg("user", raw.substringBefore("\n\n[files]\n") + if (names.isNotEmpty() && studio?.id != "source") tr(R.string.s_9f4a9fe9) + names.joinToString(tr(R.string.s_8a78cc5f)) else "", quote = qMsg?.text?.take(140), quoteId = qMsg?.id, fileBody = fileBody)); input = ""; busy = true
         scope.launch {
             if (preview) { busy = false; return@launch }
+            val liveId = "studio-${System.nanoTime()}"
+            WorkLive.begin(); BgTasks.start(liveId, studio?.id ?: "chat", t.take(140))
+            try {
             // Reaction-only turn (t448u): Naje Lite judges (structured output) that this message needs no written reply → one emoji, no text.
             if (pending.isEmpty() && msgs.size > 1 && t.length <= 160) {
                 val hist = msgs.dropLast(1).filter { it.text.isNotBlank() && it.kind != "progress" }.map { (if (it.role == "user") "user" else "assistant") to it.text }
@@ -207,6 +213,7 @@ fun ChatScreen(preview: Boolean, draft: String = "", sample: List<Msg> = emptyLi
                 if (studio.id == "dev") body.put("intent", when (effMode) { tr(R.string.s_f73ee1fe) -> "audit"; tr(R.string.s_7651effd) -> "brief"; else -> "chat" })
                 else body.put("allowWeb", mode == tr(R.string.s_ab79fc14))
                 runCatching { Backend.sse(if (studio.id == "dev") "/api/developer/chat" else "/api/source/chat", body) { ev ->
+                    WorkLive.ingest(ev)
                     ev.optString("text").takeIf { it.isNotEmpty() }?.let { acc.append(it) }
                     ev.optJSONObject("surfaceWork")?.let { w -> acc.append("\n" + (w.optString("error").ifBlank { tr(R.string.m_surface, w.optString("op"), w.optString("status")) }) + "\n")
                         w.optString("jobId").takeIf { it.isNotBlank() }?.let { jid -> scope.launch { runCatching { Backend.pollJob(jid, true) {} }.onSuccess { media += findMedia(it); upd() } } } }
@@ -244,6 +251,7 @@ fun ChatScreen(preview: Boolean, draft: String = "", sample: List<Msg> = emptyLi
                 remote("assistant", msgs.last().memoryText())
             }.onFailure { msgs.add(Msg("assistant", it.message ?: tr(R.string.s_ab6d4a0b), "error")) }
             busy = false; persist()
+            } finally { BgTasks.finish(liveId) }
         }
     }
 
@@ -291,7 +299,7 @@ fun ChatScreen(preview: Boolean, draft: String = "", sample: List<Msg> = emptyLi
                 .put("checkpoint", JSONObject().put("index", 0).put("title", "accepted").put("at", now)).put("createdAt", now).put("updatedAt", now).put("platform", "android").apply { remoteId?.let { put("chatId", it) } }) }
                 .getOrElse { e -> upd(steps, tr(R.string.s_7237dffe, e.message), "error"); busy = false; persist(); return@launch }
             liveMission = missionId
-            bgId = missionId; BgTasks.start(missionId, "build", userPrompt, stop = { stopReq = true; runCatching { Backend.call("/api/agent/missions/$missionId/cancel", JSONObject()) } })
+            bgId = missionId; WorkLive.begin(); BgTasks.start(missionId, "build", userPrompt, stop = { stopReq = true; runCatching { Backend.call("/api/agent/missions/$missionId/cancel", JSONObject()) } })
             upd(steps.toList())
             remoteId?.let { rid -> runCatching { Backend.fsPatch("chats", rid, JSONObject().put("missionId", missionId).put("updatedAt", now)) } }
             suspend fun write(o: JSONObject) { runCatching { Backend.fsPatch("autonoma_missions", missionId, o.put("updatedAt", System.currentTimeMillis())) } }
@@ -318,8 +326,8 @@ fun ChatScreen(preview: Boolean, draft: String = "", sample: List<Msg> = emptyLi
                         .put("brandContext", brand).put("missionContext", mctx).put("stepTitle", tc.optString("title")).put("idempotencyKey", k2)
                     suspend fun exec(k2: String, note: String?): JSONObject = if (tc.optString("name") == "fullstack_engineer") {
                         var done: JSONObject? = null
-                        Backend.executeToolStream(body(k2, note)) { ev -> when (ev.optString("type")) {
-                            "progress" -> { steps[i] = steps[i].copy(output = ev.optString("statusMessage")); upd(steps.toList()) }
+                        Backend.executeToolStream(body(k2, note)) { ev -> WorkLive.ingest(ev); when (ev.optString("type")) {
+                            "progress" -> { steps[i] = steps[i].copy(output = ev.optString("statusMessage").ifBlank { ev.optString("activeFilePath").ifBlank { ev.optJSONObject("progress")?.optString("statusMessage").orEmpty() } }); upd(steps.toList()) }
                             "complete" -> done = ev
                             "error" -> throw ApiError(ev.optString("error", tr(R.string.s_fa1abcc3))) } }
                         done ?: throw ApiError(tr(R.string.s_4f2b6262))
@@ -363,8 +371,9 @@ fun ChatScreen(preview: Boolean, draft: String = "", sample: List<Msg> = emptyLi
                 if (i == 0 || dayLabel(m.at) != dayLabel(msgs[i - 1].at)) {
                     Text(dayLabel(m.at), Modifier.fillMaxWidth().padding(vertical = 6.dp), color = Muted, fontSize = 12.sp, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
                 }
-                MessageShell(m, hl == m.id, onReply = { quote = it }, onQuoteTap = { qid -> val i2 = msgs.indexOfFirst { it.id == qid }; if (i2 >= 0) { hl = qid; scope.launch { list.animateScrollToItem(i2) } } }, onRegenerate = null, onEdit = null) { MessageView(m, busy, onQuick = ::send, onApprove = { runPlan(m) }) } }
-                if (busy && msgs.lastOrNull()?.kind != "progress" && msgs.lastOrNull()?.let { it.role == "assistant" && it.text.isNotEmpty() && it.kind == "reply" && it.steps.isEmpty() } != true) item { Thinking() }
+                MessageShell(m, hl == m.id, onReply = { quote = it; ComposerFocus.request() }, onQuoteTap = { qid -> val i2 = msgs.indexOfFirst { it.id == qid }; if (i2 >= 0) { hl = qid; scope.launch { list.animateScrollToItem(i2) } } }, onRegenerate = null, onEdit = if (m.role == "user") ({ busy = false; val i2 = msgs.indexOf(m); input = m.text; if (i2 >= 0) while (msgs.size > i2) msgs.removeAt(msgs.size - 1); ComposerFocus.request() }) else null) { MessageView(m, busy, onQuick = ::send, onApprove = { runPlan(m) }) } }
+                if (busy && msgs.lastOrNull()?.kind != "progress" && msgs.lastOrNull()?.let { it.role == "assistant" && it.text.isNotEmpty() && it.kind == "reply" && it.steps.isEmpty() } != true) item {
+                    Box(Modifier.fillMaxWidth().clickable { WorkLive.open = true }) { Thinking() } }
                 // The published-app card sits right under the build reply.
                 if (studio?.id == "agent" && (if (preview) PreviewFlags.sub.startsWith("pub-") else BuildPub.html != null || BuildPub.project != null)) item("pub-card") {
                     PublishedAppCard(preview, pubAppName()) { BuildPub.sheet = "publish" }
@@ -497,7 +506,7 @@ fun Composer(input: String, onInput: (String) -> Unit, busy: Boolean, studio: St
     // t413u: an uncluttered box. Text on top; one tool row: visual LEFT send + mic, visual RIGHT model chip + "+". Everything else is in the + sheet.
     var tierMenu by remember { mutableStateOf(false) }
     var sheet by remember { mutableStateOf(PreviewFlags.sub == "plus" || PreviewFlags.sub == "empty-plus") }
-    val inkOn = W.ink; val mute = W.muted; val line = W.line
+    val inkOn = W.ink; val mute = W.muted
     val ready = input.isNotBlank()
     val speech = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { res ->
         val said = res.data?.getStringArrayListExtra(android.speech.RecognizerIntent.EXTRA_RESULTS)?.firstOrNull().orEmpty()
@@ -511,9 +520,9 @@ fun Composer(input: String, onInput: (String) -> Unit, busy: Boolean, studio: St
         val ctxLine = listOfNotNull(if (picked) mode else null, note).joinToString("  ·  ")
         if (ctxLine.isNotBlank()) Text(ctxLine, Modifier.padding(start = 8.dp, end = 8.dp, bottom = 6.dp).clip(RoundedCornerShape(8.dp)).clickable { sheet = true }.padding(horizontal = 4.dp, vertical = 2.dp),
             color = W.icon, fontSize = 11.sp, fontWeight = FontWeight.Medium, maxLines = 1)
-        val fill = if (glass) (if (IsDark) androidx.compose.ui.graphics.Color.White.copy(alpha = .08f) else androidx.compose.ui.graphics.Color.White.copy(alpha = .62f)) else if (IsDark) W.elevated else W.canvas
-        val edge = if (glass) androidx.compose.ui.graphics.Color.White.copy(alpha = if (IsDark) .22f else .9f) else line.copy(alpha = .9f)
-        Surface(color = fill, shape = RoundedCornerShape(26.dp), border = BorderStroke(1.dp, edge), shadowElevation = 0.dp) {
+        val fill = Tile
+        val edge = Line
+        Surface(color = fill, shape = RoundedCornerShape(26.dp), border = BorderStroke(if (glass) 1.25.dp else 1.dp, edge), shadowElevation = 0.dp) {
             Column(Modifier.fillMaxWidth()) {
                 TextField(input, onInput, Modifier.fillMaxWidth().heightIn(min = 52.dp, max = 140.dp).padding(horizontal = 6.dp, vertical = 2.dp),
                     placeholder = { Text(studio?.inputLabel ?: (if (Lang.en) "Message Naje" else "اكتب لناجي"), color = mute) },
@@ -569,12 +578,12 @@ fun Composer(input: String, onInput: (String) -> Unit, busy: Boolean, studio: St
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable fun ComposerSheet(groups: List<MenuGroup>, note: String?, dismiss: () -> Unit) {
-    ModalBottomSheet(dismiss, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true), containerColor = W.canvas, dragHandle = { NajeGrabber() }) {
+    ModalBottomSheet(dismiss, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true), containerColor = Paper, dragHandle = { NajeGrabber() }) {
         Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 20.dp).padding(bottom = 24.dp)) {
             groups.forEach { g ->
                 g.title?.let { Text(it, Modifier.padding(start = 4.dp, top = 14.dp, bottom = 8.dp), color = W.muted, fontSize = 12.sp, fontWeight = FontWeight.Bold) }
                 g.rows.forEach { r ->
-                    Row(Modifier.fillMaxWidth().padding(bottom = 8.dp).clip(RoundedCornerShape(16.dp)).border(1.dp, if (r.on) W.ink else W.line.copy(alpha = .7f), RoundedCornerShape(16.dp))
+                    Row(Modifier.fillMaxWidth().padding(bottom = 8.dp).clip(RoundedCornerShape(16.dp)).background(Tile).border(if (r.on) 1.5.dp else 1.dp, if (r.on) Ink else Line, RoundedCornerShape(16.dp))
                         .clickable(onClick = r.onClick).padding(horizontal = 14.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
                         Box(Modifier.size(36.dp).clip(RoundedCornerShape(10.dp)).background(W.zinc100), contentAlignment = Alignment.Center) { Icon(r.icon, null, Modifier.size(18.dp), tint = W.ink) }
                         Spacer(Modifier.width(12.dp))
@@ -615,7 +624,7 @@ fun MessageView(m: Msg, busy: Boolean, onQuick: (String) -> Unit, onApprove: () 
                 Icon(Icons.Outlined.AttachFile, null, Modifier.size(14.dp), tint = Muted); Spacer(Modifier.width(6.dp)); Text(a.take(30), fontSize = 12.sp, color = Muted) } }
             Row(Modifier.fillMaxWidth().padding(start = 48.dp), horizontalArrangement = Arrangement.End) {
                 // web: white, 1px zinc-200/90 border, r16, 12×20 pad, 15/24.4 — no actions under it (edit/copy live in the long-press sheet).
-                Text(m.text, Modifier.widthIn(max = 320.dp).clip(RoundedCornerShape(16.dp)).border(1.dp, W.line90, RoundedCornerShape(16.dp)).background(W.surface).padding(20.dp, 12.dp), color = W.ink, style = MaterialTheme.typography.bodyLarge.copy(textDirection = androidx.compose.ui.text.style.TextDirection.Content)) }
+                Text(m.text, Modifier.widthIn(max = 320.dp).clip(RoundedCornerShape(16.dp)).border(1.dp, Line, RoundedCornerShape(16.dp)).background(Tile).padding(20.dp, 12.dp), color = Ink, style = MaterialTheme.typography.bodyLarge.copy(textDirection = androidx.compose.ui.text.style.TextDirection.Content)) }
         }
         return
     }
@@ -627,7 +636,8 @@ fun MessageView(m: Msg, busy: Boolean, onQuick: (String) -> Unit, onApprove: () 
         else if (m.kind == "insufficient") InsufficientCard(Insufficient.parse(m.text) ?: Insufficient(0.0, 0.0, true, false, 0.0, null, null, m.text, m.text))
         else if (m.kind == "note") Text(m.text, color = Muted, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.padding(vertical = 4.dp))
         else { if (hasTimeline(m)) ThoughtTimeline(m, PreviewFlags.screen == "thinking-open")
-            val ui = parseUi(m.text); if (ui.first.isNotBlank()) CompositionLocalProvider(LocalReply provides onQuick) { RichText(ui.first) }; ui.second?.let { UiPreview(it) } }
+            val ui = parseUi(m.text); if (ui.first.isNotBlank()) CompositionLocalProvider(LocalReply provides onQuick) { RichText(ui.first) }; ui.second?.let { UiPreview(it) }
+            if (m.memoryNotes.isNotEmpty()) MemoryChips(m.memoryNotes) }
         if (m.quick.isNotEmpty()) Row(Modifier.padding(top = 10.dp).horizontalScroll(rememberScrollState())) {
             m.quick.forEach { q -> SuggestionChip({ onQuick(q) }, { Text(q) }, Modifier.padding(end = 8.dp)) } }
         m.proposal?.takeIf { m.kind == "proposal" }?.let { ProposalCard(it, busy, onApprove) }
@@ -745,12 +755,12 @@ fun ClarifyCard(qs: JSONArray, busy: Boolean, onSend: (String) -> Unit) {
                 Text(q.optString("question"), color = Ink, style = MaterialTheme.typography.bodyLarge, modifier = Modifier.padding(top = 10.dp))
                 @OptIn(ExperimentalLayoutApi::class) FlowRow(Modifier.padding(top = 10.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     opts(q).forEach { o -> val on = o in picked
-                        Box(Modifier.heightIn(min = 36.dp).clip(RoundedCornerShape(12.dp)).border(if (on) 1.5.dp else 1.dp, if (on) Ink else W.line, RoundedCornerShape(12.dp))
+                        Box(Modifier.heightIn(min = 36.dp).clip(RoundedCornerShape(12.dp)).background(if (on) Ink else Field).border(1.dp, if (on) Ink else Line, RoundedCornerShape(12.dp))
                             .clickable(enabled = !busy) {
                                 if (multi) answers[i] = if (on) picked - o else picked + o
                                 else { answers[i] = listOf(o); if (i < n - 1) step = i + 1 else finish() } }
-                            .semantics { selected = on }.padding(horizontal = 14.dp, vertical = 8.dp), contentAlignment = Alignment.Center) { Text(o, color = Ink, fontSize = 14.sp) } }
-                    Box(Modifier.heightIn(min = 36.dp).clip(RoundedCornerShape(12.dp)).border(1.dp, W.line, RoundedCornerShape(12.dp)).clickable(enabled = !busy) { other = "" }
+                            .semantics { selected = on }.padding(horizontal = 14.dp, vertical = 8.dp), contentAlignment = Alignment.Center) { Text(o, color = if (on) Paper else Ink, fontSize = 14.sp) } }
+                    Box(Modifier.heightIn(min = 36.dp).clip(RoundedCornerShape(12.dp)).background(Field).border(1.dp, Line, RoundedCornerShape(12.dp)).clickable(enabled = !busy) { other = "" }
                         .padding(horizontal = 14.dp, vertical = 8.dp), contentAlignment = Alignment.Center) { Text(if (Lang.en) "Something else" else "اكتب شي ثاني", color = Muted, fontSize = 14.sp) }
                 }
                 other?.let { t -> OutlinedTextField(t, { other = it }, Modifier.fillMaxWidth().padding(top = 10.dp), singleLine = true, textStyle = LocalTextStyle.current.copy(fontSize = 14.sp),

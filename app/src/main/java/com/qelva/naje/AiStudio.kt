@@ -32,6 +32,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Popup
 import androidx.compose.ui.window.PopupProperties
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.Psychology
 
 /** AI-Studio web look (naje-ui-ref/SPEC.md). Every value here is measured from the web build at 390×844; dark values follow the web's dark: classes. */
 object W {
@@ -126,9 +128,9 @@ fun webGreeting(hour: Int) = when (hour) { in 4..11 -> if (Lang.en) "Good mornin
 }
 
 @Composable private fun StarterChip(label: String, icon: ImageVector, onClick: () -> Unit) =
-    Row(Modifier.pressScale(.97f).clip(RoundedCornerShape(12.dp)).background(W.elevated)
-        .border(1.dp, W.line90, RoundedCornerShape(12.dp)).clickable(onClick = onClick).height(38.dp).padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-        Box(Modifier.size(24.dp).clip(RoundedCornerShape(8.dp)).background(if (IsDark) Color(0xE627272A) else Color.White).border(1.dp, W.line80, RoundedCornerShape(8.dp)), contentAlignment = Alignment.Center) {
+    Row(Modifier.pressScale(.97f).clip(RoundedCornerShape(12.dp)).background(Tile)
+        .border(1.dp, Line, RoundedCornerShape(12.dp)).clickable(onClick = onClick).height(38.dp).padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+        Box(Modifier.size(24.dp).clip(RoundedCornerShape(8.dp)).background(Field).border(1.dp, Line, RoundedCornerShape(8.dp)), contentAlignment = Alignment.Center) {
             Icon(icon, null, Modifier.size(14.dp), tint = W.zinc800) }
         Spacer(Modifier.width(8.dp))
         Text(label, color = W.zinc700, fontSize = 12.sp, lineHeight = 18.sp, fontWeight = FontWeight.Medium, maxLines = 1)
@@ -146,10 +148,10 @@ val W_MODES get() = listOf(
     val hap = androidx.compose.ui.platform.LocalHapticFeedback.current
     Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 10.dp, vertical = 6.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
         W_MODES.forEach { (id, label) -> val on = id == current
-            val bg by animateColorAsState(if (on) W.ink else W.card, tween(150), label = "tabbg")
-            Box(Modifier.height(32.dp).clip(RoundedCornerShape(12.dp)).background(bg).border(1.dp, if (on) (if (IsDark) Color.White else Color(0xFF09090B)) else W.line90, RoundedCornerShape(12.dp))
+            val bg by animateColorAsState(if (on) Ink else Tile, tween(150), label = "tabbg")
+            Box(Modifier.height(32.dp).clip(RoundedCornerShape(12.dp)).background(bg).border(1.dp, if (on) Ink else Line, RoundedCornerShape(12.dp))
                 .clickable { hap.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.TextHandleMove); onPick(id) }.padding(horizontal = 12.dp), contentAlignment = Alignment.Center) {
-                Text(label, color = if (on) W.inverse else W.zinc700, fontSize = 11.sp, fontWeight = if (on) FontWeight.Bold else FontWeight.SemiBold, maxLines = 1) } } }
+                Text(label, color = if (on) Paper else Ink, fontSize = 11.sp, fontWeight = if (on) FontWeight.Bold else FontWeight.SemiBold, maxLines = 1) } } }
 }
 
 // ───────────────────────── Thinking ─────────────────────────
@@ -247,6 +249,7 @@ object CurrentChat { var id by mutableStateOf<String?>(null); var title by mutab
                         row(LuShare2, if (Lang.en) "Share" else "مشاركة") { dismiss(); runCatching { ctx.startActivity(android.content.Intent.createChooser(android.content.Intent(android.content.Intent.ACTION_SEND).setType("text/plain").putExtra(android.content.Intent.EXTRA_TEXT, CurrentChat.transcript.ifBlank { title }), null)) } }
                         row(LuPencil, if (Lang.en) "Rename" else "إعادة تسمية") { mode = "rename" }
                         row(LuPin, if (CurrentChat.pinned) (if (Lang.en) "Unpin" else "إلغاء التثبيت") else (if (Lang.en) "Pin" else "تثبيت")) { run { Backend.fsPatch("chats", id!!, org.json.JSONObject().put("isPinned", !CurrentChat.pinned)); CurrentChat.pinned = !CurrentChat.pinned } }
+                        row(Icons.Outlined.Psychology, if (Lang.en) "Memory" else "الذاكرة") { mode = "memory" }
                         row(LuFolderPlus, if (Lang.en) "Add to project" else "إضافة إلى مشروع") { mode = "move"; scope.launch { projects = runCatching { if (preview) emptyList() else Backend.fsQuery("projects", mapOf("ownerId" to (Backend.uid ?: ""))) }.getOrDefault(emptyList()) } }
                         row(LuHouse, if (Lang.en) "Add to home screen" else "إضافة إلى الشاشة الرئيسية") { dismiss(); pinShortcut(ctx, id, title) }
                         Box(Modifier.padding(vertical = 6.dp, horizontal = 8.dp).fillMaxWidth().height(1.dp).background(W.zinc100))
@@ -259,6 +262,7 @@ object CurrentChat { var id by mutableStateOf<String?>(null); var title by mutab
                             WPill(if (Lang.en) "Cancel" else "إلغاء", primary = false, Modifier.weight(1f)) { mode = "menu" } } }
                     "move" -> Column { if (projects.isEmpty()) Text(if (Lang.en) "No projects yet." else "لا توجد مشاريع بعد.", Modifier.padding(14.dp), color = W.muted, fontSize = 12.sp)
                         projects.forEach { p -> row(LuFolder, p.optString("name")) { run { Backend.fsPatch("chats", id!!, org.json.JSONObject().put("projectId", p.optString("_id"))) } } } }
+                    "memory" -> Column(Modifier.padding(horizontal = 12.dp, vertical = 4.dp).heightIn(max = 460.dp)) { ChatMemoryPanel() }
                     "delete" -> Column(Modifier.padding(horizontal = 12.dp, vertical = 4.dp)) {
                         Text(if (Lang.en) "Delete this chat and its messages?" else "حذف هذه المحادثة ورسائلها؟", color = W.zinc700, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
                         Row(Modifier.padding(top = 10.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {

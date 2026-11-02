@@ -11,7 +11,38 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.HelpOutline
+import androidx.compose.material.icons.outlined.Article
+import androidx.compose.material.icons.outlined.CheckCircle
+import androidx.compose.material.icons.outlined.Close
+import androidx.compose.material.icons.outlined.Dns
+import androidx.compose.material.icons.outlined.Folder
+import androidx.compose.material.icons.outlined.Key
+import androidx.compose.material.icons.outlined.KeyboardArrowDown
+import androidx.compose.material.icons.outlined.Layers
+import androidx.compose.material.icons.outlined.Person
+import androidx.compose.material.icons.outlined.Search
+import androidx.compose.material.icons.outlined.SmartToy
+import androidx.compose.material.icons.outlined.AutoAwesome
+import androidx.compose.material.icons.outlined.Bolt
+import androidx.compose.material.icons.outlined.Cloud
+import androidx.compose.material.icons.outlined.Code
+import androidx.compose.material.icons.outlined.Group
+import androidx.compose.material.icons.outlined.Handshake
+import androidx.compose.material.icons.outlined.Image
+import androidx.compose.material.icons.outlined.Lightbulb
+import androidx.compose.material.icons.outlined.Link
+import androidx.compose.material.icons.outlined.MenuBook
+import androidx.compose.material.icons.outlined.Palette
+import androidx.compose.material.icons.outlined.Public
+import androidx.compose.material.icons.outlined.Shield
+import androidx.compose.material.icons.outlined.Star
+import androidx.compose.material.icons.outlined.TrackChanges
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
+import coil.compose.AsyncImage
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -33,7 +64,7 @@ private fun L(ar: String, en: String) = if (Lang.en) en else ar
 
 /** Fenced interactive blocks inside a reply. Returns false when the fence is not one of ours (render as code). */
 @Composable fun NajeBlock(lang: String, body: String): Boolean {
-    if (lang !in setOf("naje-form", "naje-quiz", "naje-cards")) return false
+    if (lang !in setOf("naje-form", "naje-quiz", "naje-cards", "naje-map", "naje-geo", "naje-choose", "naje-split", "naje-doc", "naje-points", "naje-sources")) return false
     val j = runCatching { JSONObject(body) }.getOrNull()
     if (j == null) {   // still streaming: a quiet placeholder instead of raw JSON
         Box(Modifier.fillMaxWidth().height(72.dp).field(18.dp).breathe(), contentAlignment = Alignment.Center) { Text(L("يجهّز…", "Preparing…"), color = Muted, fontSize = 12.sp) }
@@ -42,6 +73,13 @@ private fun L(ar: String, en: String) = if (Lang.en) en else ar
         "naje-form" -> AskForm(j)
         "naje-quiz" -> QuizCard(j)
         "naje-cards" -> FlashCards(j)
+        "naje-map" -> FlowMap(j)
+        "naje-geo" -> PlaceCard(j)
+        "naje-choose" -> ChooseCard(j)
+        "naje-split" -> SplitSteps(j)
+        "naje-doc" -> DocCard(j)
+        "naje-points" -> PointList(j)
+        "naje-sources" -> SourceRow(j)
         else -> return false
     }
     return true
@@ -150,6 +188,275 @@ private fun L(ar: String, en: String) = if (Lang.en) en else ar
             TextButton({ if (i > 0) { i--; back = false } }, enabled = i > 0) { Text(L("السابقة", "Prev")) }
             Text("${i + 1}/${cs.length()}", color = Muted, fontSize = 12.sp)
             TextButton({ if (i < cs.length() - 1) { i++; back = false } }, enabled = i < cs.length() - 1) { Text(L("التالية", "Next")) } }
+    }
+}
+
+/** Shown to the text model only (not in the bubble). The model decides when a visual is clearer than prose. */
+object ReplyShape {
+    const val HINT = """Reply shape — you decide. Do not wait for the word خريطة. When parts, a comparison, colors, a system, or a few sections are clearer as a concept map or icon rows, emit that shape in the same reply. A short direct answer stays prose. One fenced JSON block, no markdown inside the fence. Never invent image URLs.
+```naje-map
+{"title":"...","root":{"title":"...","text":"..."},"nodes":[{"title":"...","text":"...","icon":"layers","swatch":""}],"result":{"title":"...","text":"..."}}
+```
+swatch is a #hex only when that node is a color. icon is one of link, handshake, cloud, palette, spark, book, shield, globe, image, star, users, zap, code, check, search, key, layers, user, agent, server, repo, light, target.
+```naje-points
+{"title":"...","items":[{"n":"1","icon":"handshake","title":"...","text":"..."}]}
+```
+A real side icon, never an emoji. naje-geo only for a real place on earth:
+```naje-geo
+{"title":"...","center":[31.9,35.2],"zoom":12,"markers":[{"lat":31.9,"lng":35.2,"title":"...","text":"..."}]}
+```
+Other shapes only when they fit:
+```naje-choose
+{"title":"...","button":"...","questions":[{"q":"...","options":["..."],"pick":0}]}
+```
+```naje-split
+{"items":[{"n":"1","title":"...","text":"...","image":"https://..."}]}
+```
+```naje-doc
+{"label":"...","title":"...","body":"markdown with \\n"}
+```
+```naje-sources
+{"items":[{"name":"...","url":"https://..."}]}
+```"""
+}
+
+private fun blockIcon(name: String) = when (name.trim().lowercase()) {
+    "user" -> Icons.Outlined.Person
+    "agent" -> Icons.Outlined.SmartToy
+    "server" -> Icons.Outlined.Dns
+    "repo" -> Icons.Outlined.Folder
+    "check" -> Icons.Outlined.CheckCircle
+    "key" -> Icons.Outlined.Key
+    "layers" -> Icons.Outlined.Layers
+    "search" -> Icons.Outlined.Search
+    "link", "chain" -> Icons.Outlined.Link
+    "handshake", "partner" -> Icons.Outlined.Handshake
+    "cloud" -> Icons.Outlined.Cloud
+    "palette", "color" -> Icons.Outlined.Palette
+    "spark" -> Icons.Outlined.AutoAwesome
+    "book" -> Icons.Outlined.MenuBook
+    "shield" -> Icons.Outlined.Shield
+    "globe", "web" -> Icons.Outlined.Public
+    "image", "photo" -> Icons.Outlined.Image
+    "star" -> Icons.Outlined.Star
+    "users", "team" -> Icons.Outlined.Group
+    "zap", "bolt" -> Icons.Outlined.Bolt
+    "code" -> Icons.Outlined.Code
+    "light", "idea" -> Icons.Outlined.Lightbulb
+    "target" -> Icons.Outlined.TrackChanges
+    else -> Icons.Outlined.Layers
+}
+
+private fun hexOrNull(raw: String): Color? {
+    val s = raw.trim()
+    if (!Regex("^#([0-9a-fA-F]{3}|[0-9a-fA-F]{6}|[0-9a-fA-F]{8})$").matches(s)) return null
+    return runCatching { Color(android.graphics.Color.parseColor(s)) }.getOrNull()
+}
+
+private val SoftCard @Composable get() = if (IsDark) Field else Color(0xFFF6F6F6)
+private val SoftTile @Composable get() = if (IsDark) Field else Color(0xFFF2F2F2)
+
+@Composable private fun IconTile(name: String, modifier: Modifier = Modifier) =
+    Box(modifier.size(64.dp).clip(RoundedCornerShape(18.dp)).background(SoftTile), contentAlignment = Alignment.Center) {
+        Icon(blockIcon(name), null, tint = Ink, modifier = Modifier.size(28.dp))
+    }
+
+@Composable private fun ConceptNode(s: JSONObject, modifier: Modifier) {
+    val swatch = hexOrNull(s.optString("swatch").ifBlank { s.optString("color") })
+    val chip = s.optString("label").ifBlank { s.optString("swatch").takeIf { hexOrNull(it) != null }.orEmpty() }
+    Column(modifier.clip(RoundedCornerShape(16.dp)).background(Tile).border(1.dp, Line, RoundedCornerShape(16.dp)).padding(10.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+        if (swatch != null) Box(Modifier.fillMaxWidth().height(92.dp).clip(RoundedCornerShape(12.dp)).background(swatch).border(1.dp, Line, RoundedCornerShape(12.dp)))
+        else Box(Modifier.fillMaxWidth().height(92.dp).clip(RoundedCornerShape(12.dp)).background(SoftCard), contentAlignment = Alignment.Center) { IconTile(s.optString("icon", "layers")) }
+        Text(s.optString("title"), color = Ink, fontWeight = FontWeight.SemiBold, fontSize = 16.sp, lineHeight = 22.sp, textAlign = TextAlign.Center, modifier = Modifier.padding(top = 10.dp))
+        if (chip.isNotBlank()) Text(chip, color = Muted, fontSize = 12.sp, fontFamily = FontFamily.Monospace, modifier = Modifier.padding(top = 6.dp).clip(RoundedCornerShape(6.dp)).background(SoftTile).padding(horizontal = 8.dp, vertical = 2.dp))
+        s.optString("text").takeIf { it.isNotBlank() }?.let { Text(it, color = Muted, fontSize = 13.sp, lineHeight = 19.sp, textAlign = TextAlign.Center, modifier = Modifier.padding(top = 6.dp)) }
+    }
+}
+
+/** Concept map: title, root card, arrow, two columns, then the line that ties them. */
+@Composable fun FlowMap(j: JSONObject) {
+    val nodes = j.optJSONArray("nodes") ?: j.optJSONArray("cards") ?: j.optJSONArray("steps") ?: org.json.JSONArray()
+    val root = j.optJSONObject("root")?.takeIf { it.optString("title").isNotBlank() || it.optString("text").isNotBlank() }
+    val result = j.optJSONObject("result")?.takeIf { it.optString("title").isNotBlank() || it.optString("text").isNotBlank() }
+    Column(Modifier.fillMaxWidth().padding(vertical = 6.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+        j.optString("title").takeIf { it.isNotBlank() }?.let { Text(it, color = Ink, fontWeight = FontWeight.SemiBold, fontSize = 20.sp, lineHeight = 28.sp, textAlign = TextAlign.Center, modifier = Modifier.padding(bottom = 12.dp).semantics { heading() }) }
+        Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(22.dp)).background(Tile).border(1.dp, Line, RoundedCornerShape(22.dp)).padding(12.dp)) {
+            if (root != null) {
+                Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(SoftCard).padding(horizontal = 16.dp, vertical = 22.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                    Text(root.optString("title"), color = Ink, fontWeight = FontWeight.SemiBold, fontSize = 20.sp, lineHeight = 26.sp, textAlign = TextAlign.Center)
+                    root.optString("text").takeIf { it.isNotBlank() }?.let { Text(it, color = Muted, fontSize = 14.sp, lineHeight = 20.sp, textAlign = TextAlign.Center, modifier = Modifier.padding(top = 6.dp)) }
+                }
+                Icon(Icons.Outlined.KeyboardArrowDown, null, tint = Muted, modifier = Modifier.align(Alignment.CenterHorizontally).padding(vertical = 4.dp).size(22.dp))
+            }
+            val rows = (nodes.length() + 1) / 2
+            for (r in 0 until rows) {
+                if (r > 0) Spacer(Modifier.height(10.dp))
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    for (c in 0..1) {
+                        val i = r * 2 + c
+                        if (i < nodes.length()) ConceptNode(nodes.optJSONObject(i) ?: JSONObject(), Modifier.weight(1f))
+                        else Spacer(Modifier.weight(1f))
+                    }
+                }
+            }
+            if (result != null) Column(Modifier.fillMaxWidth().padding(top = 10.dp).clip(RoundedCornerShape(16.dp)).background(SoftCard).padding(horizontal = 16.dp, vertical = 18.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                Text(result.optString("title"), color = Ink, fontWeight = FontWeight.SemiBold, fontSize = 17.sp, textAlign = TextAlign.Center)
+                result.optString("text").takeIf { it.isNotBlank() }?.let { Text(it, color = Muted, fontSize = 13.sp, lineHeight = 20.sp, textAlign = TextAlign.Center, modifier = Modifier.padding(top = 6.dp)) }
+            }
+        }
+    }
+}
+
+/** A real place. Opens the system map; this is not the concept map. */
+@Composable fun PlaceCard(j: JSONObject) {
+    val ctx = androidx.compose.ui.platform.LocalContext.current
+    val markers = j.optJSONArray("markers")
+    val center = j.optJSONArray("center")
+    val lat = center?.optDouble(0) ?: markers?.optJSONObject(0)?.optDouble("lat") ?: Double.NaN
+    val lng = center?.optDouble(1) ?: markers?.optJSONObject(0)?.optDouble("lng") ?: Double.NaN
+    Column(Modifier.fillMaxWidth().padding(vertical = 6.dp).clip(RoundedCornerShape(16.dp)).background(Tile).border(1.dp, Line, RoundedCornerShape(16.dp)).padding(14.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            IconTile(j.optString("icon", "globe"), Modifier)
+            Column(Modifier.padding(start = 12.dp).weight(1f)) {
+                Text(j.optString("title").ifBlank { L("المكان", "Place") }, color = Ink, fontWeight = FontWeight.SemiBold, fontSize = 16.sp)
+                if (markers != null) for (i in 0 until markers.length()) {
+                    val m = markers.optJSONObject(i) ?: continue
+                    Text(m.optString("title").ifBlank { m.optString("text") }, color = Muted, fontSize = 13.sp, modifier = Modifier.padding(top = 2.dp))
+                }
+            }
+        }
+        if (!lat.isNaN() && !lng.isNaN()) TextButton({
+            val uri = android.net.Uri.parse("geo:$lat,$lng?q=$lat,$lng")
+            runCatching { ctx.startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW, uri)) }
+        }) { Text(L("افتح الخريطة", "Open map")) }
+    }
+}
+
+/** Radio questions with one confirm button. The suggested option starts filled; the user can move it. */
+@Composable fun ChooseCard(j: JSONObject) {
+    val qs = j.optJSONArray("questions") ?: return
+    val reply = LocalReply.current
+    val picks = remember { mutableStateMapOf<Int, Int>().apply { for (i in 0 until qs.length()) qs.optJSONObject(i)?.takeIf { it.has("pick") }?.let { this[i] = it.optInt("pick") } } }
+    var sent by rememberSaveable { mutableStateOf(false) }
+    Column(Modifier.fillMaxWidth().padding(vertical = 4.dp).clip(RoundedCornerShape(16.dp)).background(Tile).border(1.dp, Line, RoundedCornerShape(16.dp)).padding(16.dp)) {
+        j.optString("title").takeIf { it.isNotBlank() }?.let { Text(it, color = Ink, fontWeight = FontWeight.SemiBold, fontSize = 16.sp, modifier = Modifier.padding(bottom = 8.dp).semantics { heading() }) }
+        for (i in 0 until qs.length()) {
+            val q = qs.optJSONObject(i) ?: continue
+            val opts = q.optJSONArray("options") ?: continue
+            if (i > 0) NajeDivider(Modifier.padding(vertical = 10.dp))
+            Text("${i + 1}. ${q.optString("q")}", color = Ink, fontWeight = FontWeight.SemiBold, fontSize = 14.sp, lineHeight = 20.sp)
+            for (k in 0 until opts.length()) {
+                val on = picks[i] == k
+                Row(Modifier.fillMaxWidth().padding(top = 8.dp).clip(RoundedCornerShape(12.dp)).clickable(enabled = !sent) { picks[i] = k }.padding(vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Text(opts.optString(k), color = Ink, fontSize = 14.sp, lineHeight = 20.sp, modifier = Modifier.weight(1f).padding(end = 12.dp))
+                    Box(Modifier.size(22.dp).border(1.5.dp, if (on) Ink else Line, CircleShape), contentAlignment = Alignment.Center) {
+                        if (on) Box(Modifier.size(12.dp).clip(CircleShape).background(Ink))
+                    }
+                }
+            }
+        }
+        Spacer(Modifier.height(14.dp))
+        if (sent) Text(L("انبعت الاختيار", "Choice sent"), color = Muted, fontSize = 13.sp)
+        else Button({
+            sent = true
+            reply(buildString {
+                append(j.optString("title")).append('\n')
+                for (i in 0 until qs.length()) {
+                    val q = qs.optJSONObject(i) ?: continue
+                    val opts = q.optJSONArray("options") ?: continue
+                    val k = picks[i] ?: continue
+                    append("${i + 1}. ").append(q.optString("q")).append('\n').append(opts.optString(k)).append('\n')
+                }
+            }.trim())
+        }, Modifier.fillMaxWidth().heightIn(min = 48.dp), shape = RoundedCornerShape(24.dp), colors = ButtonDefaults.buttonColors(containerColor = Ink, contentColor = Paper), enabled = (0 until qs.length()).all { picks[it] != null }) {
+            Text(j.optString("button").ifBlank { L("كمّل", "Continue") })
+        }
+    }
+}
+
+/** Numbered steps. A real image sits beside the text and opens full screen. */
+@Composable fun SplitSteps(j: JSONObject) {
+    val items = j.optJSONArray("items") ?: return
+    var zoom by remember { mutableStateOf<String?>(null) }
+    Column(Modifier.fillMaxWidth().padding(vertical = 4.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+        for (i in 0 until items.length()) {
+            val it = items.optJSONObject(i) ?: continue
+            val url = it.optString("image").takeIf { u -> u.startsWith("http") }
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.Top) {
+                if (url != null) AsyncImage(url, it.optString("title"), Modifier.padding(end = 10.dp).size(72.dp).clip(RoundedCornerShape(14.dp)).background(Field).border(1.dp, Line, RoundedCornerShape(14.dp)).clickable { zoom = url }, contentScale = ContentScale.Crop)
+                Column(Modifier.weight(1f)) {
+                    val n = it.optString("n").ifBlank { "${i + 1}" }
+                    Text("$n. ${it.optString("title")}", color = Ink, fontWeight = FontWeight.SemiBold, fontSize = 15.sp, lineHeight = 22.sp)
+                    it.optString("text").takeIf { t -> t.isNotBlank() }?.let { t -> Text(t, color = Ink, fontSize = 14.sp, lineHeight = 22.sp, modifier = Modifier.padding(top = 4.dp)) }
+                }
+            }
+        }
+    }
+    zoom?.let { u -> DeckViewer(listOf(u), 0) { zoom = null } }
+}
+
+/** A document card. Tap opens the writing; it is not dumped into the thread. */
+@Composable fun DocCard(j: JSONObject) {
+    var open by remember { mutableStateOf(false) }
+    val title = j.optString("title").ifBlank { L("مستند", "Document") }
+    Column(Modifier.fillMaxWidth().padding(vertical = 4.dp).clip(RoundedCornerShape(16.dp)).background(Tile).border(1.dp, Line, RoundedCornerShape(16.dp)).clickable { open = true }.padding(16.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Icon(Icons.Outlined.Article, null, tint = Muted, modifier = Modifier.size(16.dp))
+            Text(j.optString("label").ifBlank { L("الكتابة", "Writing") }, color = Muted, fontSize = 12.sp, modifier = Modifier.padding(start = 6.dp).weight(1f))
+        }
+        Text(title, color = Ink, fontWeight = FontWeight.SemiBold, fontSize = 18.sp, lineHeight = 24.sp, maxLines = 3, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 10.dp))
+        j.optString("body").lineSequence().map { it.trim() }.firstOrNull { it.isNotBlank() && !it.startsWith("#") }?.let {
+            Text(it.take(140), color = Muted, fontSize = 13.sp, lineHeight = 19.sp, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 6.dp))
+        }
+    }
+    if (open) androidx.compose.ui.window.Dialog({ open = false }, androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false)) {
+        Column(Modifier.fillMaxSize().background(Paper)) {
+            Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+                IconButton({ open = false }) { Icon(Icons.Outlined.Close, L("إغلاق", "Close"), tint = Ink) }
+                Text(j.optString("label").ifBlank { L("الكتابة", "Writing") }, color = Muted, fontSize = 13.sp)
+            }
+            Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = 20.dp).padding(bottom = 28.dp)) {
+                Text(title, color = Ink, fontWeight = FontWeight.SemiBold, fontSize = 22.sp, lineHeight = 30.sp, modifier = Modifier.padding(bottom = 12.dp))
+                RichText(j.optString("body"))
+            }
+        }
+    }
+}
+
+/** Numbered sections with a large side icon tile. */
+@Composable fun PointList(j: JSONObject) {
+    val items = j.optJSONArray("items") ?: return
+    Column(Modifier.fillMaxWidth().padding(vertical = 4.dp)) {
+        j.optString("title").takeIf { it.isNotBlank() }?.let { Text(it, color = Ink, fontWeight = FontWeight.SemiBold, fontSize = 18.sp, modifier = Modifier.padding(bottom = 2.dp).semantics { heading() }) }
+        for (i in 0 until items.length()) {
+            val it = items.optJSONObject(i) ?: continue
+            if (i > 0) Box(Modifier.fillMaxWidth().height(1.dp).background(Line))
+            Row(Modifier.fillMaxWidth().padding(vertical = 14.dp), verticalAlignment = Alignment.Top) {
+                IconTile(it.optString("icon", "layers"))
+                Column(Modifier.weight(1f).padding(start = 12.dp)) {
+                    val n = it.optString("n")
+                    Text((if (n.isNotBlank()) "$n. " else "") + it.optString("title"), color = Ink, fontWeight = FontWeight.SemiBold, fontSize = 17.sp, lineHeight = 24.sp)
+                    it.optString("text").takeIf { t -> t.isNotBlank() }?.let { t -> Text(t, color = Ink, fontSize = 15.sp, lineHeight = 24.sp, modifier = Modifier.padding(top = 6.dp)) }
+                }
+            }
+        }
+    }
+}
+
+@Composable fun SourceRow(j: JSONObject) {
+    val items = j.optJSONArray("items") ?: return
+    val ctx = androidx.compose.ui.platform.LocalContext.current
+    Column(Modifier.fillMaxWidth().padding(vertical = 4.dp)) {
+        Text(L("المصادر", "Sources"), color = Muted, fontSize = 12.sp, modifier = Modifier.padding(bottom = 6.dp))
+        Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            for (i in 0 until items.length()) {
+                val it = items.optJSONObject(i) ?: continue
+                val url = it.optString("url")
+                Text(it.optString("name").ifBlank { url }, color = Ink, fontSize = 13.sp, modifier = Modifier.clip(RoundedCornerShape(12.dp)).background(Tile).border(1.dp, Line, RoundedCornerShape(12.dp)).clickable {
+                    if (url.startsWith("http")) runCatching { ctx.startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse(url))) }
+                }.padding(horizontal = 12.dp, vertical = 8.dp))
+            }
+        }
     }
 }
 

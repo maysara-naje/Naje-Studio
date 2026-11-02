@@ -181,6 +181,7 @@ object Backend {
         @Suppress("UNREACHABLE_CODE") error("unreachable")
     }
     suspend fun get(path: String) = raw(BuildConfig.API_BASE + path, null)
+    suspend fun del(path: String) = raw(BuildConfig.API_BASE + path, JSONObject(), "DELETE")
     suspend fun put(path: String, body: JSONObject) = raw(BuildConfig.API_BASE + path, body, "PUT")
     /** Live voice socket (§J): wss on the API host, Firebase ID token + X-Naje-Client via the shared interceptor; no read timeout. */
     suspend fun socket(path: String, l: okhttp3.WebSocketListener): okhttp3.WebSocket {
@@ -433,7 +434,8 @@ object Backend {
         else -> JSONObject.NULL
     }
     /** Asks the server's text model (free text turn on /api/generate) to pick the tool. Null if it fails or returns no valid JSON. */
-    suspend fun decide(prompt: String, hasFiles: Boolean): Decision? = runCatching {
+    suspend fun decide(prompt: String, hasFiles: Boolean): Decision? {
+        return try {
         val sys = """أنت موجّه الأدوات في ناجي. اقرأ طلب المستخدم وقرّر الأداة. أعد JSON فقط بلا أي نص آخر:
 {"tool":"chat|image|voice|ui|document|video","model":"lite|spectra|nova","quality":"standard|hd","size":"1:1|16:9|9:16|4:5|3:4","docFormat":"deck|pdf_doc|docx|markdown|csv|json|html|txt","slides":8,"pages":5,"voice":"Kore","search":false,"react":""}
 - chat: سؤال، نقاش، كتابة نص عادي. search=true إذا يحتاج معلومات حديثة.
@@ -442,14 +444,17 @@ object Backend {
 - video: أي طلب فيديو أو مقطع متحرك.
 - react: فقط إذا كانت الرسالة كلها إقراراً أو شكراً أو ضحكاً أو وداعاً قصيراً لا يحمل أي معلومة أو طلب (أمثلة: تمام، ok، أوكي، شكراً، مشكور، 👍، هههه، تصبح على خير) ضع إيموجي واحداً مناسباً (👍 ❤️ 😂 🙏 👌 🌙) مع tool=chat. اترك react فارغاً إذا احتوت الرسالة على أي طلب أو تعديل أو سؤال أو رفض أو نفي (أمثلة يجب الرد عليها: "تمام بس غيّر اللون"، "تمام ابعتلي نسخة"، "لا"، "مش هيك"، "ok what is…"). التحية في أول المحادثة (هلا، مرحبا، hi) تحتاج رداً وليست react. قيمة react إيموجي واحد فقط، لا كلمات.""" + (if (hasFiles) tr(R.string.s_d63bdf5d) else "") + tr(R.string.s_6c86cf98) + prompt
         val acc = StringBuilder()
-        withTimeout(25_000) { sse("/api/generate", JSONObject().put("prompt", sys).put("type", "text").put("model", "lite").put("history", JSONArray()).put("files", JSONArray())
+        withTimeout(8_000) { sse("/api/generate", JSONObject().put("prompt", sys).put("type", "text").put("model", "lite").put("history", JSONArray()).put("files", JSONArray())
             .put("enableSearchGrounding", false).put("textRiskAcknowledged", false)) { ev -> ev.optString("text").takeIf { it.isNotEmpty() }?.let { acc.append(it) }; if (ev.has("replaceContent")) { acc.clear(); acc.append(ev.optString("replaceContent")) } } }
-        val raw = Regex("\\{[\\s\\S]*\\}").find(acc)?.value ?: return@runCatching null
+        val raw = Regex("\\{[\\s\\S]*\\}").find(acc)?.value ?: return null
         val j = JSONObject(raw); val tool = j.optString("tool").let { if (it == "chat") "text" else it }
-        if (tool !in listOf("text", "image", "voice", "ui", "document", "video")) return@runCatching null
+        if (tool !in listOf("text", "image", "voice", "ui", "document", "video")) return null
         Decision(tool, j.optString("model").ifBlank { null }, j.optString("quality").ifBlank { null }, j.optString("size").ifBlank { null }, j.optString("docFormat").ifBlank { null },
             j.optInt("slides").takeIf { it in 1..40 }, j.optInt("pages").takeIf { it in 1..25 }, j.optString("voice").ifBlank { null }, j.optBoolean("search"), prompt, byModel = true, react = j.optString("react").trim().takeIf { it.isNotEmpty() && it.length <= 8 && it.none { c -> c.isLetterOrDigit() } && !prompt.contains('?') && !prompt.contains('؟') && prompt.length <= 40 && prompt.trim().split(Regex("\\s+")).size <= 4 && !Regex("(?i)^\\s*(هلا|هلو|أهلا|اهلا|أهلين|اهلين|مرحبا|مرحباً|السلام|سلام|hi|hello|hey|hala|salam)").containsMatchIn(prompt) && !Regex("(?i)\\b(but|wrong|send|change|again|no)\\b|بس |لكن|غلط|ابعت|ارسل|غيّر|غير |عدّل|عدل|مش |لا$").containsMatchIn(prompt.trim()) })
-    }.getOrNull()
+    } catch (e: kotlinx.coroutines.CancellationException) {
+        if (e is kotlinx.coroutines.TimeoutCancellationException) null else throw e
+    } catch (_: Exception) { null }
+    }
 }
 
 /** kinds: user, reply, clarify, proposal, progress, result, error */
@@ -460,7 +465,9 @@ data class Msg(val role: String, val text: String, val kind: String = if (role =
                /** Real run facts for the thinking timeline: measured thinking time and search events seen (null/0 = unknown → not shown). */
                val thinkMs: Long? = null, val searches: Int = 0, val refunded: Double? = null, val balanceAfter: Double? = null,
                /** Text of files attached on this turn. Kept so later messages can still see them. Not shown in the bubble. */
-               val fileBody: String = "") {
+               val fileBody: String = "",
+               /** Cross-chat memory notes from this turn: "action\\u0001line". */
+               val memoryNotes: List<String> = emptyList()) {
     fun memoryText(): String = when (kind) {
         "insufficient" -> Insufficient.parse(text)?.message ?: ""
         "proposal" -> tr(R.string.s_296c3cbf) + (proposal?.optString("missionTitle") ?: "") + " — " + text

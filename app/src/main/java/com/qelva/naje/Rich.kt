@@ -2,6 +2,7 @@ package com.qelva.naje
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
@@ -15,6 +16,8 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.layout.ContentScale
+import coil.compose.AsyncImage
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.graphics.Brush
@@ -78,6 +81,9 @@ fun RichText(text: String) = Column(verticalArrangement = Arrangement.spacedBy(1
         val lm = Regex("^(\\s*)([-*•]|\\d+[.)])\\s+").find(l)
         when {
             l.isBlank() -> Spacer(Modifier.height(4.dp))
+            Regex("^!\\[([^\\]]*)\\]\\((https?://[^)\\s]+)\\)\\s*$").matchEntire(l.trim())?.let { im ->
+                ReplyImage(im.groupValues[2], im.groupValues[1]); true
+            } == true -> Unit
             l.startsWith("#") -> { val lvl = l.takeWhile { it == '#' }.length
                 Text(inline(l.trimStart('#', ' ')), Modifier.padding(top = if (lvl <= 2) 6.dp else 2.dp), style = (if (lvl <= 2) MaterialTheme.typography.titleLarge else MaterialTheme.typography.titleMedium).copy(textDirection = TextDirection.Content), color = Ink) }
             lm != null -> Row(Modifier.padding(start = (lm.groupValues[1].length / 2 * 14).dp)) { val mk = lm.groupValues[2]
@@ -104,6 +110,12 @@ fun RichText(text: String) = Column(verticalArrangement = Arrangement.spacedBy(1
             }
             rest = rest.substring(m.range.last + 1) }
         append(rest) } }
+
+@Composable private fun ReplyImage(url: String, alt: String) {
+    var zoom by remember { mutableStateOf(false) }
+    AsyncImage(url, alt.ifBlank { null }, Modifier.fillMaxWidth().heightIn(max = 280.dp).clip(RoundedCornerShape(14.dp)).background(Field).border(1.dp, Line, RoundedCornerShape(14.dp)).clickable { zoom = true }, contentScale = ContentScale.Fit)
+    if (zoom) DeckViewer(listOf(url), 0) { zoom = false }
+}
 
 /** One width per column (so rows line up): from the longest cell, clamped 96–200dp. */
 private fun colW(rows: List<List<String>>, c: Int) = (rows.maxOf { it.getOrElse(c) { "" }.replace("**", "").length } * 6.5f + 24).coerceIn(84f, 140f).dp

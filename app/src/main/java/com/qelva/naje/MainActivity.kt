@@ -71,18 +71,15 @@ val Field @Composable get() = MaterialTheme.colorScheme.surfaceVariant
 val Pop @Composable get() = MaterialTheme.colorScheme.surfaceContainer
 /** §A group card tone (F0F0EE / 1F1F22): grouped rows sit on this, no dividers. */
 val Group @Composable get() = MaterialTheme.colorScheme.surfaceContainerLow
-// DESIGN_BRIEF §A: page / raised / group / field / hair, near-black ink, accents stay tiny.
-// Web parity (naje-ui-ref/src/src/index.css, theme "noir", the web default): see naje-ui-ref/round2/TOKENS.md.
-// light: canvas #fff · ink #111 · muted zinc-500 #71717a · line zinc-200 #e4e4e7 · fields zinc-100 #f4f4f5 · elevated #f8f8fa
-val LightC = lightColorScheme(primary = Color(0xFF111111), onPrimary = Color.White, primaryContainer = Color(0xFFF4F4F5), onPrimaryContainer = Color(0xFF111111),
-    background = Color(0xFFFFFFFF), onBackground = Color(0xFF111111), surface = Color(0xFFFFFFFF), onSurface = Color(0xFF111111), onSurfaceVariant = Color(0xFF71717A), outlineVariant = Color(0xFFE4E4E7),
-    outline = Color(0xFFA1A1AA), surfaceContainerHigh = Color(0xFFF8F8FA), surfaceContainer = Color(0xFFFFFFFF), surfaceContainerLow = Color(0xFFF4F4F5), surfaceContainerLowest = Color(0xFFFFFFFF), surfaceVariant = Color(0xFFF4F4F5), surfaceDim = Color(0xFFF4F4F5), surfaceBright = Color(0xFFFFFFFF), surfaceContainerHighest = Color(0xFFE4E4E7), surfaceTint = Color.Transparent,
-    secondaryContainer = Color(0xFFF4F4F5), onSecondaryContainer = Color(0xFF111111), error = Color(0xFFB3261E))
-// dark (noir): canvas #0a0a0a · elevated #161616 · card #222 · ink #f5f5f5 · muted #c6c6c6 · line #333
-val DarkC = darkColorScheme(primary = Color(0xFFF5F5F5), onPrimary = Color(0xFF0A0A0A), primaryContainer = Color(0xFF222222), onPrimaryContainer = Color(0xFFF5F5F5),
-    background = Color(0xFF0A0A0A), onBackground = Color(0xFFF5F5F5), surface = Color(0xFF0A0A0A), onSurface = Color(0xFFF5F5F5), onSurfaceVariant = Color(0xFFC6C6C6), outlineVariant = Color(0xFF333333),
-    outline = Color(0xFF5A5A5A), surfaceContainerHigh = Color(0xFF161616), surfaceContainer = Color(0xFF161616), surfaceContainerLow = Color(0xFF161616), surfaceContainerLowest = Color(0xFF0A0A0A), surfaceVariant = Color(0xFF222222), surfaceDim = Color(0xFF0A0A0A), surfaceBright = Color(0xFF222222), surfaceContainerHighest = Color(0xFF333333), surfaceTint = Color.Transparent,
-    secondaryContainer = Color(0xFF222222), onSecondaryContainer = Color(0xFFE6E6E6), error = Color(0xFFF2B8B5))
+/* Room (page #F7F7F7) → slip (white cards, composer, sheets) → well (inputs, unselected). */
+val LightC = lightColorScheme(primary = Room.inkL, onPrimary = Room.slipL, primaryContainer = Room.wellL, onPrimaryContainer = Room.inkL,
+    background = Room.pageL, onBackground = Room.inkL, surface = Room.slipL, onSurface = Room.inkL, onSurfaceVariant = Room.muteL, outlineVariant = Room.edgeL,
+    outline = Color(0xFFBDBDBD), surfaceContainerHigh = Room.wellL, surfaceContainer = Room.slipL, surfaceContainerLow = Color(0xFFEEEEEE), surfaceContainerLowest = Color(0xFFE8E8E8), surfaceVariant = Room.wellL, surfaceDim = Color(0xFFE8E8E8), surfaceBright = Room.slipL, surfaceContainerHighest = Color(0xFFE0E0E0), surfaceTint = Color.Transparent,
+    secondaryContainer = Color(0xFFEEEEEE), onSecondaryContainer = Room.inkL, error = Color(0xFFB3261E))
+val DarkC = darkColorScheme(primary = Room.inkD, onPrimary = Room.inkL, primaryContainer = Color(0xFF2C2924), onPrimaryContainer = Room.inkD,
+    background = Room.pageD, onBackground = Room.inkD, surface = Room.slipD, onSurface = Room.inkD, onSurfaceVariant = Room.muteD, outlineVariant = Room.edgeD,
+    outline = Color(0xFF6E675E), surfaceContainerHigh = Color(0xFF2C2924), surfaceContainer = Room.slipD, surfaceContainerLow = Room.wellD, surfaceContainerLowest = Color(0xFF121110), surfaceVariant = Room.wellD, surfaceDim = Room.pageD, surfaceBright = Color(0xFF2C2924), surfaceContainerHighest = Room.edgeD, surfaceTint = Color.Transparent,
+    secondaryContainer = Color(0xFF2C2924), onSecondaryContainer = Room.inkD, error = Color(0xFFF2B8B5))
 @OptIn(androidx.compose.ui.text.ExperimentalTextApi::class)
 private fun cairo(w: Int) = androidx.compose.ui.text.font.Font(R.font.cairo, FontWeight(w), variationSettings = androidx.compose.ui.text.font.FontVariation.Settings(androidx.compose.ui.text.font.FontVariation.weight(w)))
 val Cairo = androidx.compose.ui.text.font.FontFamily(cairo(400), cairo(500), cairo(600), cairo(700))

@@ -96,24 +96,32 @@ val REACTIONS = listOf("👍", "❤️", "😂", "😮", "🎉", "👎")
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable private fun MsgSheet(m: Msg, dismiss: () -> Unit, reply: () -> Unit, select: () -> Unit, regen: (() -> Unit)?, edit: (() -> Unit)?) {
     val ctx = LocalContext.current; val clip = LocalClipboardManager.current
-    ModalBottomSheet(dismiss, containerColor = Bar) { Column(Modifier.padding(horizontal = 16.dp).padding(bottom = 24.dp)) {
-        Text(fmtTime(m.at), color = Muted, fontSize = 12.sp, modifier = Modifier.align(Alignment.CenterHorizontally))
-        Row(Modifier.fillMaxWidth().padding(vertical = 14.dp), horizontalArrangement = Arrangement.SpaceBetween) {
-            REACTIONS.forEachIndexed { i, e -> val on = Reactions.map[m.id] == e
-                AppearIn(i) { Box(Modifier.size(46.dp).pressScale(.85f).clip(CircleShape).background(if (on) Ink.copy(alpha = .12f) else Raised).clickable { Reactions.set(ctx, m, e); dismiss() }, contentAlignment = Alignment.Center) { Text(e, fontSize = 22.sp) } } } }
-        @Composable fun act(ic: androidx.compose.ui.graphics.vector.ImageVector, l: String, go: () -> Unit) = Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).clickable { go(); dismiss() }.padding(horizontal = 12.dp, vertical = 14.dp), verticalAlignment = Alignment.CenterVertically) {
-            Icon(ic, null, tint = Ink, modifier = Modifier.size(20.dp)); Text(l, color = Ink, fontSize = 16.sp, modifier = Modifier.padding(start = 16.dp)) }
-        Column(Modifier.clip(RoundedCornerShape(18.dp)).background(Raised)) {
-            act(Icons.AutoMirrored.Outlined.Reply, tr(R.string.ix_reply), reply)
+    ModalBottomSheet(dismiss, containerColor = Tile, dragHandle = { NajeGrabber() }) { Column(Modifier.padding(horizontal = 16.dp).padding(bottom = 20.dp)) {
+        Text(fmtTime(m.at), color = Muted, fontSize = 12.sp, modifier = Modifier.align(Alignment.CenterHorizontally).padding(bottom = 12.dp))
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+            REACTIONS.forEach { e -> val on = Reactions.map[m.id] == e
+                Box(Modifier.size(44.dp).pressScale(.85f).clip(CircleShape).background(if (on) Ink.copy(alpha = .08f) else Tile).border(1.dp, if (on) Ink else Line, CircleShape).clickable { Reactions.set(ctx, m, e); dismiss() }, contentAlignment = Alignment.Center) { Text(e, fontSize = 20.sp) } } }
+        @Composable fun act(ic: androidx.compose.ui.graphics.vector.ImageVector, l: String, lead: Boolean = false, go: () -> Unit) {
+            if (!lead) NajeDivider()
+            Row(Modifier.fillMaxWidth().clickable { go(); dismiss() }.padding(horizontal = 14.dp, vertical = 13.dp), verticalAlignment = Alignment.CenterVertically) {
+                Icon(ic, null, tint = Ink, modifier = Modifier.size(20.dp))
+                Text(l, color = Ink, fontSize = 16.sp, modifier = Modifier.padding(start = 14.dp))
+            }
+        }
+        Column(Modifier.padding(top = 14.dp).clip(RoundedCornerShape(16.dp)).background(Tile).border(1.dp, Line, RoundedCornerShape(16.dp))) {
+            act(Icons.AutoMirrored.Outlined.Reply, tr(R.string.ix_reply), lead = true, go = reply)
+            if (m.role == "user") edit?.let { act(Icons.Outlined.Edit, tr(R.string.s_2b6ec16b), go = it) }
             act(Icons.Outlined.ContentCopy, tr(R.string.ix_copy)) { clip.setText(AnnotatedString(m.text)) }
-            act(Icons.Outlined.TextFields, tr(R.string.ix_select), select)
-            regen?.let { act(Icons.Outlined.Refresh, tr(R.string.s_cfb84c6a), it) }
-            edit?.let { act(Icons.Outlined.Edit, tr(R.string.s_2b6ec16b), it) }
+            act(Icons.Outlined.TextFields, tr(R.string.ix_select), go = select)
+            regen?.let { act(Icons.Outlined.Refresh, tr(R.string.s_cfb84c6a), go = it) }
+            if (m.role != "user") edit?.let { act(Icons.Outlined.Edit, tr(R.string.s_2b6ec16b), go = it) }
             act(Icons.Outlined.Share, tr(R.string.s_81a50c9d)) { ctx.startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, m.text), null)) }
             act(if (Reactions.marks[m.id] == true) Icons.Outlined.BookmarkRemove else Icons.Outlined.BookmarkBorder, tr(if (Reactions.marks[m.id] == true) R.string.ix_unmark else R.string.ix_mark)) { Reactions.marks[m.id] = Reactions.marks[m.id] != true }
         }
-        Spacer(Modifier.height(10.dp))
-        Column(Modifier.clip(RoundedCornerShape(18.dp)).background(Raised)) { act(Icons.Outlined.Tag, tr(R.string.ix_copy_id)) { clip.setText(AnnotatedString(m.remoteId ?: m.id.toString())) } }
+        Spacer(Modifier.height(8.dp))
+        Column(Modifier.clip(RoundedCornerShape(16.dp)).background(Tile).border(1.dp, Line, RoundedCornerShape(16.dp))) {
+            act(Icons.Outlined.Tag, tr(R.string.ix_copy_id), lead = true) { clip.setText(AnnotatedString(m.remoteId ?: m.id.toString())) }
+        }
     } }
 }
 
@@ -123,7 +131,7 @@ val REACTIONS = listOf("👍", "❤️", "😂", "😮", "🎉", "👎")
     val drag = remember { androidx.compose.runtime.mutableFloatStateOf(0f) }
     Row(Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 4.dp).graphicsLayer { translationY = drag.floatValue.coerceAtLeast(0f); alpha = 1f - (drag.floatValue / 120f).coerceIn(0f, .6f) }
         .pointerInput(Unit) { detectVerticalDragGestures(onDragEnd = { if (drag.floatValue > 48f) dismiss(); drag.floatValue = 0f }, onVerticalDrag = { _, dy -> drag.floatValue = (drag.floatValue + dy).coerceAtLeast(0f) }) }
-        .clip(RoundedCornerShape(14.dp)).background(Raised).padding(start = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+        .clip(RoundedCornerShape(14.dp)).background(Tile).border(1.dp, Line, RoundedCornerShape(14.dp)).padding(start = 12.dp), verticalAlignment = Alignment.CenterVertically) {
         Box(Modifier.width(3.dp).height(34.dp).background(Ink, RoundedCornerShape(2.dp)))
         Column(Modifier.weight(1f).padding(horizontal = 10.dp, vertical = 8.dp)) {
             Text(tr(R.string.ix_reply_to) + " " + if (m.role == "user") tr(R.string.ix_you) else tr(R.string.ix_naje), color = Ink, fontSize = 12.sp, fontWeight = FontWeight.Bold)

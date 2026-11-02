@@ -39,20 +39,33 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.foundation.shape.RoundedCornerShape
 
+/** Three steps: the room (#F7F7F7), the slip (white cards), the well (inputs).
+ *  Light never stacks the same gray on itself. Dark never stacks charcoal on charcoal. */
+object Room {
+    val pageL = Color(0xFFF7F7F7)
+    val slipL = Color(0xFFFFFFFF)
+    val wellL = Color(0xFFEEEEEE)
+    val edgeL = Color(0xFFD4D4D8)
+    val inkL = Color(0xFF111111)
+    val muteL = Color(0xFF71717A)
+    val pageD = Color(0xFF0E0D0C)
+    val slipD = Color(0xFF221F1C)
+    val wellD = Color(0xFF1A1816)
+    val edgeD = Color(0xFF3E3B36)
+    val inkD = Color(0xFFF4F0E8)
+    val muteD = Color(0xFFB7AFA4)
+}
+
 /** True when the active scheme is the charcoal (dark) one. */
 val IsDark @Composable get() = MaterialTheme.colorScheme.background.luminance() < .5f
 
-/** Group card (§A): a flat tonal block on the white/charcoal page — no hairline, no shadow; radius defaults to 20dp.
- *  `lift` > 0 keeps a whisper of shadow for floating cards (light only). */
-/** DETAILS §17: pressed tile darkens one step (no ripple flash). */
+/** Group card: a slip on the page. Hairline only — no shadow, no glass. */
 fun Modifier.tile(radius: Dp = 20.dp, lift: Dp = 0.dp): Modifier = composed {
-    val shape = RoundedCornerShape(radius); val dark = IsDark
+    val shape = RoundedCornerShape(radius)
     var pressed by remember { mutableStateOf(false) }
-    // Round 2 (web parity): cards are white (dark #161616) with a 1dp zinc-200 hairline + shadow-sm, not a grey slab.
-    val base = if (dark) W.elevated else W.canvas
-    val fill = if (pressed) lerp(base, if (dark) Color.White else Color.Black, if (dark) 0.05f else 0.03f) else base
-    // t411u: clean white — no shadow; one quiet hairline only where a group needs an edge.
-    clip(shape).background(fill).border(1.dp, W.line.copy(alpha = .7f), shape)
+    val base = Tile
+    val fill = if (pressed) lerp(base, if (IsDark) Color.White else Color.Black, if (IsDark) 0.06f else 0.035f) else base
+    clip(shape).background(fill).border(1.dp, Line, shape)
         .pointerInput(Unit) {
             awaitEachGesture {
                 awaitFirstDown(requireUnconsumed = false); pressed = true
@@ -61,14 +74,18 @@ fun Modifier.tile(radius: Dp = 20.dp, lift: Dp = 0.dp): Modifier = composed {
         }
 }
 
-/** Filled well: inputs, unselected chips and option tiles. Tone, not lines. */
-fun Modifier.field(radius: Dp = 12.dp): Modifier = composed { clip(RoundedCornerShape(radius)).background(Field) }
+/** Filled well: inputs and trays. Always a step off whatever they sit on, plus an edge. */
+fun Modifier.field(radius: Dp = 12.dp): Modifier = composed {
+    val shape = RoundedCornerShape(radius)
+    clip(shape).background(Field).border(1.dp, Line, shape)
+}
 
-/** Option tile: unselected sits as a filled well; selected lifts to a tile with an accent edge. */
-fun Modifier.option(on: Boolean, radius: Dp = 12.dp, accent: Color? = null, width: Dp = 1.25.dp): Modifier = composed {
-    val shape = RoundedCornerShape(radius); val a = accent ?: Ink
+/** Choice: unselected sinks into a well; selected rises to a slip with an ink edge. Fill and edge both change — never colour alone, never a glow. */
+fun Modifier.option(on: Boolean, radius: Dp = 12.dp, accent: Color? = null, width: Dp = 1.5.dp): Modifier = composed {
+    val shape = RoundedCornerShape(radius)
+    val a = accent ?: Ink
     if (on) clip(shape).background(Tile).border(width, a, shape)
-    else clip(shape).background(Field)
+    else clip(shape).background(Field).border(1.dp, Line, shape)
 }
 
 /** Text field colours: filled with the Field tone, no outline at rest, a calm ink edge on focus. */
@@ -78,7 +95,7 @@ val LocalCursorAccent = staticCompositionLocalOf<Color?> { null }
     val c = cursor ?: LocalCursorAccent.current ?: Ink
     return OutlinedTextFieldDefaults.colors(
     focusedContainerColor = Tile, unfocusedContainerColor = Field, disabledContainerColor = Field, errorContainerColor = Field,
-    focusedBorderColor = Ink.copy(alpha = .55f), unfocusedBorderColor = Color.Transparent, disabledBorderColor = Color.Transparent,
+    focusedBorderColor = Ink.copy(alpha = .7f), unfocusedBorderColor = Line, disabledBorderColor = Line.copy(alpha = .4f),
     focusedTextColor = Ink, unfocusedTextColor = Ink, focusedPlaceholderColor = Muted, unfocusedPlaceholderColor = Muted,
     focusedLabelColor = Ink, unfocusedLabelColor = Muted, cursorColor = c)
 }
@@ -97,8 +114,8 @@ val LocalCursorAccent = staticCompositionLocalOf<Color?> { null }
 
 /** Segmented controls: a filled track with the chosen segment as a raised tile; no outlines. */
 @Composable fun najeSegColors() = androidx.compose.material3.SegmentedButtonDefaults.colors(
-    activeContainerColor = Tile, activeContentColor = Ink, activeBorderColor = Ink.copy(alpha = .18f),
-    inactiveContainerColor = Field, inactiveContentColor = Muted, inactiveBorderColor = Field)
+    activeContainerColor = Tile, activeContentColor = Ink, activeBorderColor = Ink.copy(alpha = .55f),
+    inactiveContainerColor = Field, inactiveContentColor = Muted, inactiveBorderColor = Line)
 
 
 /** DETAILS §19: hairline under header only after content scrolls under it. */

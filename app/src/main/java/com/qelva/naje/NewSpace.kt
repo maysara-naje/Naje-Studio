@@ -24,7 +24,6 @@ import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.draw.shadow
 
 /** Web «بدء مساحة إبداعية جديدة» (t412u): the new-chat button never starts a chat directly; it opens this type picker. */
 object NewSpace { var open by mutableStateOf(false) }
@@ -93,9 +92,8 @@ data class SectionTab(val id: String, val icon: ImageVector, val label: String)
     val x by androidx.compose.animation.core.animateDpAsState(tabW * idx,
         if (still) androidx.compose.animation.core.snap() else androidx.compose.animation.core.spring(dampingRatio = .78f, stiffness = 520f), label = "segPill")
     CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
-        Box(modifier.clip(CircleShape).background(W.zinc100).padding(3.dp)) {
-            Box(Modifier.offset(x = x).size(width = tabW, height = 30.dp).shadow(1.dp, CircleShape, ambientColor = Color.Black.copy(alpha = .08f), spotColor = Color.Black.copy(alpha = .08f))
-                .clip(CircleShape).background(W.canvas).border(1.dp, W.line.copy(alpha = .6f), CircleShape))
+        Box(modifier.clip(CircleShape).background(Field).padding(3.dp)) {
+            Box(Modifier.offset(x = x).size(width = tabW, height = 30.dp).clip(CircleShape).background(Tile).border(1.dp, Line, CircleShape))
             Row(verticalAlignment = Alignment.CenterVertically) {
                 tabs.forEach { t -> val on = t.id == cur
                     val tint by androidx.compose.animation.animateColorAsState(if (on) W.ink else W.muted, androidx.compose.animation.core.tween(180), label = "segTint")

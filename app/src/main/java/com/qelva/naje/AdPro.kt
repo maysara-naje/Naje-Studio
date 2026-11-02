@@ -105,7 +105,7 @@ fun composeAdPrompt(ctx: Context, script: String, styleId: String?, st: AdPro, d
     var lift by remember { mutableStateOf(-1) }
     st.cards.forEachIndexed { i, c -> val k = c.optString("kind"); val o = byId[k]
         val elev by androidx.compose.animation.core.animateDpAsState(if (lift == i) 10.dp else 0.dp, label = "lift")
-        Column(Modifier.fillMaxWidth().padding(vertical = 6.dp).shadow(elev, RoundedCornerShape(12.dp)).clip(RoundedCornerShape(12.dp)).background(if (lift == i) Raised else androidx.compose.ui.graphics.Color.Transparent)
+        Column(Modifier.fillMaxWidth().padding(vertical = 6.dp).shadow(elev, RoundedCornerShape(12.dp)).clip(RoundedCornerShape(12.dp)).background(if (lift == i) Raised else Tile).border(1.dp, if (lift == i) Ink else Line, RoundedCornerShape(12.dp))
             .pointerInput(i, st.cards.size) {
                 detectDragGesturesAfterLongPress(
                     onDragStart = { lift = i },
@@ -237,7 +237,7 @@ private fun Modifier.zIndexCompat(z: Float) = this.zIndex(z)
     OutlinedTextField(v, on, Modifier.fillMaxWidth().heightIn(min = 48.dp), placeholder = { Text(hint, fontSize = 13.sp) }, leadingIcon = { Icon(Icons.Outlined.Search, null, Modifier.size(18.dp)) }, singleLine = true, shape = RoundedCornerShape(12.dp), textStyle = MaterialTheme.typography.bodyMedium)
 
 @Composable private fun DropSel(label: String, opts: List<Pair<String?, String>>, sel: String?, m: Modifier, on: (String?) -> Unit) { var open by remember { mutableStateOf(false) }
-    Box(m) { Button({ open = true }, Modifier.fillMaxWidth(), shape = RoundedCornerShape(12.dp), colors = ButtonDefaults.buttonColors(containerColor = Field, contentColor = Ink), elevation = null, contentPadding = PaddingValues(horizontal = 12.dp)) {
+    Box(m) { Button({ open = true }, Modifier.fillMaxWidth().border(1.dp, Line, RoundedCornerShape(12.dp)), shape = RoundedCornerShape(12.dp), colors = ButtonDefaults.buttonColors(containerColor = Field, contentColor = Ink), elevation = null, contentPadding = PaddingValues(horizontal = 12.dp)) {
             Text(opts.firstOrNull { it.first == sel }?.second ?: label, Modifier.weight(1f), color = Ink, fontSize = 13.sp, maxLines = 1); Icon(Icons.Outlined.ExpandMore, null, Modifier.size(18.dp), tint = Muted) }
         DropdownMenu(open, { open = false }) { opts.forEach { (id, n) -> DropdownMenuItem({ Text(n) }, { on(id); open = false }, trailingIcon = if (id == sel) ({ Icon(Icons.Outlined.Check, null, Modifier.size(16.dp)) }) else null) } } } }
 
@@ -297,7 +297,7 @@ private val AGE_EN = mapOf("young_adult" to "18–25", "adult_26_35" to "26–35
             val cats = locReg.optJSONArray("LOCATION_CATEGORIES")!!.let { a -> (0 until a.length()).map { a.optString(it) } }
             DropSel(WebData.t(ctx, "adui.allCategories"), listOf<Pair<String?, String>>(null to WebData.t(ctx, "adui.allCategories")) + cats.map { it to (if (Lang.en) it else catAr?.optString(it) ?: it) }, cat, Modifier.weight(1f)) { cat = it } }
         Spacer(Modifier.height(10.dp))
-        StackDeck(lF.size + 1, lp) { p, front -> if (p == 0) UploadCard(WebData.t(ctx, "adui.uploadPlace"), st.customLoc, Tungsten.copy(alpha = .07f)) { pl.launch("image/*") }
+        StackDeck(lF.size + 1, lp) { p, front -> if (p == 0) UploadCard(WebData.t(ctx, "adui.uploadPlace"), st.customLoc, Tile) { pl.launch("image/*") }
             else { val l = lF[p - 1]; val id = l.optString("id"); PhotoCard(BuildConfig.API_BASE + "/locations/$id.webp", l.optString("name"), "", loc?.id == id, front, WebData.t(ctx, "adui.approved"), WebData.t(ctx, "adui.choose")) { onLoc(if (loc?.id == id) null else AdOpt(id, l.optString("name"), l.optString("category"))); st.customLoc = null } } } }
     // ---- Ad style ----
     val styles = remember { WebData.load(ctx, "data__adStyles").optJSONArray("AD_STYLES")!!.let { a -> (0 until a.length()).map { a.getJSONObject(it) } } }
@@ -383,11 +383,11 @@ private val AGE_EN = mapOf("young_adult" to "18–25", "adult_26_35" to "26–35
                 url != null -> coil.compose.AsyncImage(url, null, Modifier.fillMaxSize(), contentScale = androidx.compose.ui.layout.ContentScale.Crop)
                 else -> Text(sub, Modifier.padding(10.dp), color = Muted, fontSize = 11.sp, textAlign = androidx.compose.ui.text.style.TextAlign.Center) } } }
 
-@Composable private fun AddBtn(on: () -> Unit) = Surface(on, shape = RoundedCornerShape(8.dp), color = Field) {
+@Composable private fun AddBtn(on: () -> Unit) = Surface(on, shape = RoundedCornerShape(8.dp), color = Field, border = androidx.compose.foundation.BorderStroke(1.dp, Line)) {
     Text("+ " + (if (Lang.en) "Add" else "إضافة"), Modifier.padding(horizontal = 8.dp, vertical = 3.dp), fontSize = 11.sp, color = Ink) }
 
 @Composable fun OptChip(on: Boolean, label: String, lock: Boolean = false, click: () -> Unit) { val hap = androidx.compose.ui.platform.LocalHapticFeedback.current
-    Surface({ hap.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.TextHandleMove); click() }, Modifier.heightIn(min = 36.dp), shape = RoundedCornerShape(10.dp), color = if (on) Tile else Field, border = if (on) androidx.compose.foundation.BorderStroke(1.25.dp, Ink) else null, shadowElevation = if (on && !IsDark) 1.dp else 0.dp) {
+    Surface({ hap.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.TextHandleMove); click() }, Modifier.heightIn(min = 36.dp), shape = RoundedCornerShape(10.dp), color = if (on) Tile else Field, border = androidx.compose.foundation.BorderStroke(if (on) 1.5.dp else 1.dp, if (on) Ink else Line), shadowElevation = 0.dp) {
         Row(Modifier.padding(horizontal = 11.dp, vertical = 7.dp), verticalAlignment = Alignment.CenterVertically) {
             if (on) { Icon(Icons.Outlined.Check, null, Modifier.size(13.dp), tint = Ink); Spacer(Modifier.width(4.dp)) }
             Text(label, fontSize = 12.sp, color = if (lock) Muted else Ink)

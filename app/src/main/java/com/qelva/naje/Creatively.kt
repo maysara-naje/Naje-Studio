@@ -176,9 +176,9 @@ private fun CreativelyBody(preview: Boolean) {
                         row.forEach { (id, ic, labels) ->
                             val (titleKey, titleFb, descFb) = labels
                             val on = mode == id || (id == "identity" && mode == "brand_kit")
-                            Column(Modifier.weight(1f).then(if (on) Modifier.option(true, 16.dp, Vermilion, 1.5.dp) else Modifier.tile(16.dp)).clickable { mode = id; df.clear() }.padding(14.dp)) {
-                                Box(Modifier.size(28.dp).clip(RoundedCornerShape(8.dp)).background(if (on) Vermilion else Field), contentAlignment = Alignment.Center) {
-                                    Icon(ic, null, Modifier.size(15.dp), tint = if (on) androidx.compose.ui.graphics.Color.White else Ink)
+                            Column(Modifier.weight(1f).option(on, 16.dp).clickable { mode = id; df.clear() }.padding(14.dp)) {
+                                Box(Modifier.size(28.dp).clip(RoundedCornerShape(8.dp)).background(if (on) Ink else Tile), contentAlignment = Alignment.Center) {
+                                    Icon(ic, null, Modifier.size(15.dp), tint = if (on) Paper else Ink)
                                 }
                                 Text(WebData.t(ctx, titleKey, titleFb), Modifier.padding(top = 10.dp), color = Ink, fontWeight = FontWeight.SemiBold, fontSize = 15.sp)
                                 Text(WebData.t(ctx, titleKey.replace("Title", "Desc"), descFb), Modifier.padding(top = 4.dp), color = Muted, fontSize = 12.sp, lineHeight = 16.sp, maxLines = 2)
@@ -234,7 +234,7 @@ private fun CreativelyBody(preview: Boolean) {
                     if (mode == "logo") CBox { Text(WebData.t(ctx, if (logoFmt == "app_icon") "creative.traitsQuestionIcon" else "creative.traitsQuestionLogo"), color = Ink, fontSize = 12.sp, fontWeight = FontWeight.Medium, modifier = Modifier.padding(bottom = 6.dp))
                         FlowRow(maxItemsInEachRow = 3) { (0..26).forEach { i -> val l = WebData.t(ctx, "creative.trait.$i"); val on = l in traits
                             Row(Modifier.weight(1f).clickable { if (on) traits.remove(l) else traits.add(l) }.padding(vertical = 3.dp), verticalAlignment = Alignment.CenterVertically) {
-                                Box(Modifier.size(14.dp).clip(RoundedCornerShape(3.dp)).background(if (on) Vermilion else Tile).border(0.75.dp, if (on) Vermilion else Muted.copy(alpha = .6f), RoundedCornerShape(3.dp)), contentAlignment = Alignment.Center) { if (on) Icon(Icons.Outlined.Check, null, Modifier.size(11.dp), tint = androidx.compose.ui.graphics.Color.White) }
+                                Box(Modifier.size(14.dp).clip(RoundedCornerShape(3.dp)).background(if (on) Ink else Tile).border(1.dp, if (on) Ink else Line, RoundedCornerShape(3.dp)), contentAlignment = Alignment.Center) { if (on) Icon(Icons.Outlined.Check, null, Modifier.size(11.dp), tint = Paper) }
                                 Text(l, Modifier.padding(start = 6.dp), fontSize = 11.sp, color = Ink, maxLines = 1) } } }
                         OutlinedTextField(otherTrait, { otherTrait = it }, Modifier.fillMaxWidth().padding(top = 8.dp), placeholder = { Text(WebData.t(ctx, "creative.otherTraits"), fontSize = 12.sp) }, singleLine = true, shape = RoundedCornerShape(10.dp)) }
                 } else (0 until fields.length()).forEach { i -> val f = fields.getJSONObject(i); if (f.optString("type") != "image_upload") CBox { FormField(f, df) } }
@@ -275,7 +275,7 @@ private fun CreativelyBody(preview: Boolean) {
                 videoUrl?.let { MediaItem(it) }
                 r.optJSONArray("concepts")?.let { cs -> Text(WebData.t(ctx, "creative.chooseConcept", tr(R.string.cr_concepts)), style = MaterialTheme.typography.titleMedium, color = Ink, modifier = Modifier.padding(bottom = 8.dp))
                     (0 until cs.length()).forEach { i -> val c = cs.optJSONObject(i) ?: return@forEach
-                        Surface({ generate(c.optString("prompt", c.optString("description"))) }, Modifier.fillMaxWidth().padding(vertical = 4.dp).pressScale(), shape = RoundedCornerShape(16.dp), color = Raised) {
+                        Surface({ generate(c.optString("prompt", c.optString("description"))) }, Modifier.fillMaxWidth().padding(vertical = 4.dp).pressScale(), shape = RoundedCornerShape(16.dp), color = Tile, border = BorderStroke(1.dp, Line)) {
                             Column(Modifier.padding(16.dp)) { Text(c.optString("title"), color = Ink, fontWeight = FontWeight.SemiBold); Text(c.optString("description", c.optString("explanation")), color = Muted, fontSize = 13.sp, lineHeight = 20.sp) } } } }
                 r.optString("conceptTitle").takeIf { it.isNotBlank() }?.let { Text(it, style = MaterialTheme.typography.titleLarge, color = Ink, modifier = Modifier.padding(top = 16.dp)) }
                 r.optString("conceptExplanation").takeIf { it.isNotBlank() }?.let { Text(it, color = Muted, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.padding(top = 6.dp)) }
@@ -301,8 +301,8 @@ private fun CreativelyBody(preview: Boolean) {
             Surface({ on(id) }, Modifier.pressScale(), shape = RoundedCornerShape(20.dp), color = if (on2) Vermilion else Raised,
                 border = if (on2) BorderStroke(1.5.dp, Vermilion) else BorderStroke(1.dp, Line)) {
                 Row(Modifier.padding(horizontal = 16.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Text(l, color = if (on2) androidx.compose.ui.graphics.Color.White else Ink, fontSize = 14.sp, fontWeight = if (on2) FontWeight.SemiBold else FontWeight.Normal)
-                    if (on2) { Spacer(Modifier.width(6.dp)); DrawnCheck(true, androidx.compose.ui.graphics.Color.White, 14.dp) } } } } }
+                    Text(l, color = if (on2) Paper else Ink, fontSize = 14.sp, fontWeight = if (on2) FontWeight.SemiBold else FontWeight.Normal)
+                    if (on2) { Spacer(Modifier.width(6.dp)); DrawnCheck(true, Paper, 14.dp) } } } } }
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable private fun FormField(f: JSONObject, df: MutableMap<String, Any>) {

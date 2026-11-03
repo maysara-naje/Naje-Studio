@@ -167,6 +167,12 @@ val REACTIONS = listOf("👍", "❤️", "😂", "😮", "🎉", "👎")
         if (unread > 0) androidx.compose.material3.Text(if (unread > 9) "9+" else "$unread", Modifier.align(Alignment.TopEnd).clip(CircleShape).background(Ink).padding(horizontal = 6.dp, vertical = 1.dp), color = MaterialTheme.colorScheme.background, fontSize = 10.sp) } }
 
 
+/** Local midnight, not UTC. offsetDays is calendar days (so a timezone like Asia/Hebron does not split "today" at 02:00). */
+fun startOfLocalDay(offsetDays: Int = 0): Long = java.util.Calendar.getInstance().apply {
+    set(java.util.Calendar.HOUR_OF_DAY, 0); set(java.util.Calendar.MINUTE, 0); set(java.util.Calendar.SECOND, 0); set(java.util.Calendar.MILLISECOND, 0)
+    if (offsetDays != 0) add(java.util.Calendar.DATE, offsetDays)
+}.timeInMillis
+
 /** DETAILS §78: day separators for the thread. */
 fun dayLabel(at: Long): String {
     val cal = java.util.Calendar.getInstance()

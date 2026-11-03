@@ -4,6 +4,10 @@ import android.content.Context
 import android.net.ConnectivityManager
 import android.net.Network
 import android.net.NetworkCapabilities
+import android.os.Handler
+import android.os.Looper
+import org.json.JSONArray
+import org.json.JSONObject
 import android.view.HapticFeedbackConstants
 import android.view.View
 import androidx.compose.animation.*
@@ -39,34 +43,105 @@ object Haptic {
     fun segment(v: View) = go(v, if (android.os.Build.VERSION.SDK_INT >= 34) HapticFeedbackConstants.SEGMENT_FREQUENT_TICK else HapticFeedbackConstants.CLOCK_TICK)
 }
 
-/** Live connectivity as Compose state (validated internet). */
-private fun ConnectivityManager.hasUsableNet(): Boolean {
-    val n = activeNetwork ?: return false
-    val caps = getNetworkCapabilities(n) ?: return false
-    return caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET) &&
-        (caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED) ||
-            caps.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) ||
-            caps.hasTransport(NetworkCapabilities.TRANSPORT_CELLULAR) ||
-            caps.hasTransport(NetworkCapabilities.TRANSPORT_ETHERNET))
+/** One process-wide default-network callback. VALIDATED means the OS probed real internet; a captive portal is not usable. */
+object Net {
+    var online by mutableStateOf(true)
+        private set
+    @Volatile private var started = false
+
+    fun ensure(ctx: Context) {
+        if (started) return
+        synchronized(this) {
+            if (started) return
+            val cm = ctx.applicationContext.getSystemService(Context.CONNECTIVITY_SERVICE) as? ConnectivityManager
+            if (cm == null) { started = true; return }
+            online = usableNow(cm)
+            val cb = object : ConnectivityManager.NetworkCallback() {
+                override fun onCapabilitiesChanged(network: Network, caps: NetworkCapabilities) { online = usable(caps) }
+                override fun onLost(network: Network) { online = false }
+                override fun onUnavailable() { online = false }
+            }
+            // Handler overload (API 26) delivers on the main thread. Do not call back into ConnectivityManager from the callback.
+            val ok = runCatching { cm.registerDefaultNetworkCallback(cb, Handler(Looper.getMainLooper())) }.isSuccess
+            started = ok
+            if (!ok) online = true
+        }
+    }
+
+    private fun usable(caps: NetworkCapabilities): Boolean =
+        caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET) &&
+            caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED) &&
+            !caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_CAPTIVE_PORTAL)
+
+    private fun usableNow(cm: ConnectivityManager): Boolean {
+        val n = cm.activeNetwork ?: return false
+        val caps = cm.getNetworkCapabilities(n) ?: return false
+        return usable(caps)
+    }
+}
+
+/** Text the user sent while offline. Pictures and video are never queued — they spend points. One new-chat bucket per type; it is not flushed into an already-open chat. */
+object Outbox {
+    private fun p(c: Context) = c.getSharedPreferences("naje", Context.MODE_PRIVATE)
+    private fun key(chatId: String?, type: String) = chatId ?: "new:${type.ifBlank { "text" }}"
+    private fun read(c: Context): JSONArray {
+        val s = p(c).getString("outbox_v1", "[]") ?: "[]"
+        return runCatching { JSONArray(s) }.getOrElse { JSONArray() }
+    }
+    private fun write(c: Context, a: JSONArray) { p(c).edit().putString("outbox_v1", a.toString()).commit() }
+
+    fun add(c: Context, chatId: String?, type: String, text: String): Long {
+        val arr = read(c)
+        val k = key(chatId, type)
+        if (arr.length() > 0) {
+            val tail = arr.getJSONObject(arr.length() - 1)
+            if (tail.optString("k") == k && tail.optString("t") == text) return tail.optLong("id")
+        }
+        while (arr.length() >= 40) arr.remove(0)
+        val id = System.nanoTime()
+        arr.put(JSONObject().put("id", id).put("k", k).put("t", text))
+        write(c, arr)
+        return id
+    }
+
+    fun first(c: Context, chatId: String?, type: String): JSONObject? {
+        val arr = read(c)
+        val k = key(chatId, type)
+        for (i in 0 until arr.length()) {
+            val o = arr.getJSONObject(i)
+            if (o.optString("k") == k) return o
+        }
+        return null
+    }
+
+    /** A new chat that just received its id keeps the rest of its offline lines. Never call this for a chat the user opened by id. */
+    fun adoptNew(c: Context, chatId: String, type: String) {
+        if (chatId.isBlank()) return
+        val from = key(null, type)
+        val arr = read(c)
+        var changed = false
+        for (i in 0 until arr.length()) {
+            val o = arr.getJSONObject(i)
+            if (o.optString("k") == from) { o.put("k", chatId); changed = true }
+        }
+        if (changed) write(c, arr)
+    }
+
+    fun drop(c: Context, id: Long) {
+        val arr = read(c)
+        val next = JSONArray()
+        for (i in 0 until arr.length()) {
+            val o = arr.getJSONObject(i)
+            if (o.optLong("id") != id) next.put(o)
+        }
+        if (next.length() != arr.length()) write(c, next)
+    }
 }
 
 @Composable fun rememberOnline(): State<Boolean> {
     val ctx = LocalContext.current
-    val cm = remember { ctx.getSystemService(Context.CONNECTIVITY_SERVICE) as? ConnectivityManager }
-    // Default true — never flash "offline" before the first callback when Wi‑Fi is up.
-    val st = remember { mutableStateOf(cm?.hasUsableNet() ?: true) }
-    DisposableEffect(cm) {
-        fun refresh() { st.value = cm?.hasUsableNet() ?: true }
-        val cb = object : ConnectivityManager.NetworkCallback() {
-            override fun onAvailable(network: Network) { refresh() }
-            override fun onLost(network: Network) { refresh() }
-            override fun onCapabilitiesChanged(network: Network, networkCapabilities: NetworkCapabilities) { refresh() }
-        }
-        runCatching { cm?.registerDefaultNetworkCallback(cb) }
-        refresh()
-        onDispose { runCatching { cm?.unregisterNetworkCallback(cb) } }
-    }
-    return st
+    SideEffect { Net.ensure(ctx) }
+    return remember { derivedStateOf { Net.online } }
 }
 
 /**
@@ -75,20 +150,8 @@ private fun ConnectivityManager.hasUsableNet(): Boolean {
  */
 @Composable fun rememberNetworkOnline(): Boolean {
     val ctx = LocalContext.current
-    val cm = remember { ctx.getSystemService(Context.CONNECTIVITY_SERVICE) as? ConnectivityManager }
-    var online by remember { mutableStateOf(cm?.hasUsableNet() ?: true) }
-    DisposableEffect(cm) {
-        fun refresh() { online = cm?.hasUsableNet() ?: true }
-        val cb = object : ConnectivityManager.NetworkCallback() {
-            override fun onAvailable(network: Network) { refresh() }
-            override fun onLost(network: Network) { refresh() }
-            override fun onCapabilitiesChanged(network: Network, networkCapabilities: NetworkCapabilities) { refresh() }
-        }
-        runCatching { cm?.registerDefaultNetworkCallback(cb) }
-        refresh()
-        onDispose { runCatching { cm?.unregisterNetworkCallback(cb) } }
-    }
-    return online
+    SideEffect { Net.ensure(ctx) }
+    return Net.online
 }
 
 @Composable fun OfflineStrip(preview: Boolean = false, forced: Boolean? = null) {
@@ -105,7 +168,8 @@ private fun ConnectivityManager.hasUsableNet(): Boolean {
             Icon(if (back) Icons.Outlined.CloudDone else Icons.Outlined.CloudOff, null, Modifier.size(16.dp), tint = if (back) Paper else Ink)
             Spacer(Modifier.width(8.dp))
             Text(if (back) (if (Lang.en) "Back online" else "رجع الاتصال")
-                else (if (Lang.en) "No connection. Your chats are still here; new messages wait until you're back." else "لا يوجد اتصال. محادثاتك موجودة، والرسائل الجديدة تنتظر رجوع الشبكة."),
+                else (if (Lang.en) "No connection. Text you send is kept and goes out when you're back. Pictures and video need the network."
+                else "لا يوجد اتصال. النص اللي بتبعتو بينحفظ وبيروح لما ترجع الشبكة. الصور والفيديو بدها نت."),
                 color = if (back) Paper else Ink, fontSize = 12.sp, lineHeight = 16.sp)
         }
     }

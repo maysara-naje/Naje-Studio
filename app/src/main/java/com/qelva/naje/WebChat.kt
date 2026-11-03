@@ -146,10 +146,28 @@ fun WebChatScreen(preview: Boolean, type: String, draft: String = "", sample: Li
         val grew = msgs.size != lastCount; lastCount = msgs.size
         if (nearEnd || (grew && msgs.last().role == "user") || li.totalItemsCount == 0) list.animateScrollToItem(msgs.size - 1) }
     LaunchedEffect(chatIdIn) { val id = chatIdIn ?: return@LaunchedEffect; if (preview) return@LaunchedEffect
-        runCatching { Backend.remoteMessages(id) }.onSuccess { r -> msgs.addAll(r.map { m -> val u = m.optJSONObject("usage"); Msg(if (m.optString("role") == "user") "user" else "assistant", m.optString("content"), media = findMedia(m), remoteId = m.optString("_id").ifBlank { null },
+        runCatching { Backend.remoteMessages(id) }.onSuccess { r ->
+            val mapped = r.map { m -> val u = m.optJSONObject("usage"); Msg(if (m.optString("role") == "user") "user" else "assistant", m.optString("content"), media = findMedia(m), remoteId = m.optString("_id").ifBlank { null },
             cost = if (m.has("costInPoints")) m.optDouble("costInPoints").takeIf { !it.isNaN() } else u?.optDouble("charged")?.takeIf { !it.isNaN() }, tokIn = u?.optInt("inputTokens"), tokOut = u?.optInt("outputTokens"),
-            thinkMs = m.optLong("thinkMs").takeIf { it > 0 }, searches = m.optInt("searches"), balanceAfter = null, thought = m.optString("thought"), memoryNotes = notesFromJson(m)) }); restoreReactions(r, msgs) }
-            .onFailure { msgs.add(Msg("assistant", tr(R.string.s_0a51d9d6, it.message), "error")) }; loading = false }
+            thinkMs = m.optLong("thinkMs").takeIf { it > 0 }, searches = m.optInt("searches"), balanceAfter = null, thought = m.optString("thought"), memoryNotes = notesFromJson(m)) }
+            msgs.addAll(mapped); restoreReactions(r, msgs)
+            ChatCache.putThread(ctx, id, type, mapped.firstOrNull { it.role == "user" }?.text?.take(48).orEmpty(), mapped)
+        }.onFailure { e ->
+            val saved = ChatCache.thread(ctx, id)
+            if (saved.isNotEmpty()) {
+                msgs.addAll(saved)
+                msgs.add(Msg("assistant", if (Lang.en) "Showing the copy saved on this phone." else "عم نعرض النسخة المحفوظة على هالجهاز.", "note"))
+            } else msgs.add(Msg("assistant", if (!Net.online) (if (Lang.en) "This chat isn't saved on this phone yet." else "هاي المحادثة لسا مو محفوظة على هالجهاز.")
+                else humanError(e, "ما قدرنا نحمّل المحادثة", "Couldn't load the chat"), "note"))
+        }
+        loading = false }
+    LaunchedEffect(remoteId, msgs.size, busy, loading) {
+        if (preview || temp || busy || loading) return@LaunchedEffect
+        val id = remoteId ?: return@LaunchedEffect
+        if (msgs.none { it.role == "user" }) return@LaunchedEffect
+        kotlinx.coroutines.delay(800)
+        ChatCache.putThread(ctx, id, type, msgs.firstOrNull { it.role == "user" }?.text?.take(48).orEmpty(), msgs.toList())
+    }
 
     val files = remember { mutableStateListOf<JSONObject>().apply { if (preview && PreviewFlags.screen == "attach") add(JSONObject().put("name", tr(R.string.s_d1560145))) } }
     var tmpl by remember { mutableStateOf<Tmpl?>(null) }; var showTmpl by remember { mutableStateOf(preview && PreviewFlags.screen == "templates") }; var attachMenu by remember { mutableStateOf(false) }; var showAttachSkills by remember { mutableStateOf(false) }
@@ -194,10 +212,29 @@ fun WebChatScreen(preview: Boolean, type: String, draft: String = "", sample: Li
             if (running) liteAcks++
             if (i >= 0 && i < msgs.size) msgs.add(i + 1, ack) else msgs.add(ack) }
     }
-    fun send(t0: String, resend: Boolean = false, ack: Boolean = false, forceModel: String? = null) {
+    fun send(t0: String, resend: Boolean = false, ack: Boolean = false, forceModel: String? = null, asIs: Boolean = false) {
         val raw = t0.trim(); if (raw.isEmpty()) return
+        val queueable = !temp && (type == "text" || type == "general" || type.isBlank()) && files.isEmpty() && editSrc == null && tmpl?.requiresPhoto != true
+        if (!preview && !Net.online) {
+            if (queueable) {
+                val q0 = if (asIs) null else quote
+                val stored = if (q0 != null) "> " + q0.text.take(600).replace("\n", "\n> ") + "\n\n" + raw else raw
+                val id = Outbox.add(ctx, remoteId, type.ifBlank { "text" }, stored)
+                if (!resend) {
+                    if (!asIs) quote = null
+                    msgs.add(Msg("user", raw, quote = q0?.text?.take(140), quoteId = q0?.id))
+                    if (!asIs) input = ""
+                }
+                if (msgs.none { it.kind == "note" && it.quoteId == id })
+                    msgs.add(Msg("assistant", if (Lang.en) "Saved. This goes out when you're back." else "انحفظت. بتروح لما ترجع الشبكة.", "note", quoteId = id))
+                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                return
+            }
+            android.widget.Toast.makeText(ctx, if (Lang.en) "This needs a connection." else "هذا يحتاج اتصال.", android.widget.Toast.LENGTH_SHORT).show()
+            return
+        }
         val spend = when (type) { "image" -> GenPricing.image(st, files.size); "video" -> GenPricing.video(st, files.size); else -> null }
-        if (spend != null && !spendOk && !preview && SpendGuard.holdFirst { send(t0, resend, ack, forceModel) }) return
+        if (spend != null && !spendOk && !preview && SpendGuard.holdFirst { send(t0, resend, ack, forceModel, asIs) }) return
         if (spend != null && !spendOk && !preview) { SpendGuard.ask(spend, balance)?.let { r -> spendAsk = r to (balance != null && balance!! < spend); return } }
         spendOk = false
         // Shared chat engine: several messages in a row while Naje works. The Lite tier acknowledges each at once (and may react);
@@ -220,7 +257,8 @@ fun WebChatScreen(preview: Boolean, type: String, draft: String = "", sample: Li
                 msgs.add(Msg("assistant", reply, kind = "note"))
             }
             return }
-        val q = quote; quote = null
+        val q = if (asIs) null else quote
+        if (!asIs) quote = null
         val t = if (q != null) "> " + q.text.take(600).replace("\n", "\n> ") + "\n\n" + raw else raw
         haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
         if (tmpl?.requiresPhoto == true && files.isEmpty() && editSrc == null) { android.widget.Toast.makeText(ctx, tr(R.string.s_e35d3500), android.widget.Toast.LENGTH_SHORT).show(); return }
@@ -232,7 +270,7 @@ fun WebChatScreen(preview: Boolean, type: String, draft: String = "", sample: Li
             fileExcerpt(f.optString("name"), f.optString("mimeType"), bytes)
         }.joinToString("\n\n").take(16000)
         if (!resend) { val upImgs = (0 until sentFiles.length()).map { sentFiles.getJSONObject(it) }.filter { it.optString("mimeType").startsWith("image/") && it.optString("name") != "source_image.png" }.map { f -> f.optString("data").let { d -> if (d.startsWith("data:")) d else "data:${f.optString("mimeType")};base64,$d" } }
-            val um = Msg("user", raw, media = upImgs, attach = fileNames.filterNot { nm -> files0.any { it.optString("name") == nm && it.optString("mimeType").startsWith("image/") } }, quote = q?.text?.take(140), quoteId = q?.id, fileBody = fileBody); msgs.add(um); converseTurn(um, raw, starting = type != "text" && type != "general") }; input = ""; busy = true; activity = null
+            val um = Msg("user", raw, media = upImgs, attach = fileNames.filterNot { nm -> files0.any { it.optString("name") == nm && it.optString("mimeType").startsWith("image/") } }, quote = q?.text?.take(140), quoteId = q?.id, fileBody = fileBody); msgs.add(um); converseTurn(um, raw, starting = type != "text" && type != "general") }; if (!asIs) input = ""; busy = true; activity = null
         slow = false; polling = false
         job = scope.launch {
             if (preview) { busy = false; return@launch }
@@ -408,6 +446,23 @@ fun WebChatScreen(preview: Boolean, type: String, draft: String = "", sample: Li
     }
 
     LaunchedEffect(busy) { if (!busy && queued.isNotEmpty() && !preview) { val n = queued.removeAt(0); if (liteAcks > 0) liteAcks-- else msgs.add(Msg("assistant", tr(R.string.ix_steer_ack) + " «" + n.take(80) + "»", kind = "note")); kotlinx.coroutines.delay(250); send(n) } }
+    val bornHere = chatIdIn == null
+    val online by rememberOnline()
+    LaunchedEffect(online, busy, remoteId, loading) {
+        if (preview || temp || busy || !online || loading) return@LaunchedEffect
+        val rid = remoteId
+        if (bornHere && rid != null) Outbox.adoptNew(ctx, rid, type)
+        val item = Outbox.first(ctx, rid, type) ?: return@LaunchedEffect
+        val id = item.optLong("id")
+        val text = item.optString("t")
+        if (text.isBlank()) { Outbox.drop(ctx, id); return@LaunchedEffect }
+        kotlinx.coroutines.delay(300)
+        if (busy || !Net.online || loading) return@LaunchedEffect
+        msgs.removeAll { it.kind == "note" && it.quoteId == id }
+        Outbox.drop(ctx, id)
+        val have = msgs.any { m -> m.role == "user" && m.text.isNotBlank() && (m.text == text || text.endsWith("\n\n" + m.text)) }
+        send(text, resend = have, asIs = true)
+    }
     CompositionLocalProvider(LocalImageEdit provides if (type == "image") ({ u: String, m: String? -> editSrc = u; mask = m; haptic.performHapticFeedback(HapticFeedbackType.LongPress) }) else null) {
     Column(Modifier.fillMaxSize().then(if (temp) Modifier.tempWash() else Modifier)) {
         // Temp chat: owner asked to drop the strip under the header — the centred TempEmpty text says it all.

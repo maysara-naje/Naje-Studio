@@ -57,9 +57,15 @@ private data class ChatItem(val id: String, val title: String, val at: Long, val
     var menu by remember { mutableStateOf<ChatItem?>(null) }
     LaunchedEffect(refresh) { if (preview) return@LaunchedEffect
         val local = Local.chats(ctx).filter { it.first.startsWith("android-") }.map { ChatItem(it.first, it.second, it.third, "text") }
-        runCatching { Backend.remoteChats() }.onSuccess { r -> pinned = r.filter { it.optBoolean("isPinned") }.map { it.getString("_id") }.toSet()
+        fun fromCache(): List<ChatItem> {
+            val cached = ChatCache.index(ctx)
+            pinned = cached.filter { it.pin }.map { it.id }.toSet()
+            return (cached.map { ChatItem(it.id, it.title.ifBlank { tr(R.string.s_b9dae952) }, it.at, it.type) } + local).sortedByDescending { it.at }
+        }
+        if (list == null) { val seeded = fromCache(); if (seeded.isNotEmpty()) list = seeded }
+        runCatching { Backend.remoteChats() }.onSuccess { r -> ChatCache.putIndex(ctx, r); pinned = r.filter { it.optBoolean("isPinned") }.map { it.getString("_id") }.toSet()
             list = (r.map { ChatItem(it.getString("_id"), it.optString("title").ifBlank { tr(R.string.s_b9dae952) }, it.optLong("updatedAt", it.optLong("createdAt")), it.optString("type", "text")) } + local).sortedByDescending { it.at } }
-            .onFailure { list = local } }
+            .onFailure { if (list == null) list = fromCache().ifEmpty { local } } }
     menu?.let { m -> ChatActions(m.id, m.title, m.id in pinned, preview, { menu = null }) { refresh++ } }
     val snack = remember { SnackbarHostState() }
     val scopeSnack = rememberCoroutineScope()
@@ -94,9 +100,9 @@ private data class ChatItem(val id: String, val title: String, val at: Long, val
                 shown.isEmpty() -> Column(Modifier.fillMaxWidth().weight(1f).padding(horizontal = 8.dp), verticalArrangement = Arrangement.Center, horizontalAlignment = Alignment.Start) {
                     Text(if (q.isNotBlank()) (if (Lang.en) "Nothing matches «$q»" else "ما في شي يطابق «$q»") else (if (Lang.en) "No conversations yet" else "لسا ما في محادثات"), color = Ink, fontWeight = FontWeight.Medium, fontSize = 22.sp)
                     if (q.isBlank()) Text(if (Lang.en) "A new one starts from the button below." else "الجديدة بتبلش من الزر تحت.", color = Muted, fontSize = 14.sp, modifier = Modifier.padding(top = 8.dp)) }
-                else -> { val day = 86_400_000L; val now = System.currentTimeMillis(); val today0 = now - (now % day)
-                    fun grp(c: ChatItem) = when { c.id in pinned -> (if (Lang.en) "Pinned" else "مثبّتة") + (if (pinned.isNotEmpty()) " · ${pinned.size}" else ""); c.at >= today0 -> if (Lang.en) "Today" else "اليوم"; c.at >= today0 - 7 * day -> if (Lang.en) "This week" else "هذا الأسبوع"; else -> if (Lang.en) "Earlier" else "سابقاً" }
-                    val groups = shown.groupBy(::grp)
+                else -> { val today0 = startOfLocalDay(); val week0 = startOfLocalDay(-6)
+                    fun grp(c: ChatItem) = when { c.id in pinned -> (if (Lang.en) "Pinned" else "مثبّتة") + (if (pinned.isNotEmpty()) " · ${pinned.size}" else ""); c.at >= today0 -> if (Lang.en) "Today" else "اليوم"; c.at >= week0 -> if (Lang.en) "This week" else "هذا الأسبوع"; else -> if (Lang.en) "Earlier" else "سابقاً" }
+                    val groups = shown.sortedWith(compareByDescending<ChatItem> { it.id in pinned }.thenByDescending { it.at }).groupBy(::grp)
                     var refreshing by remember { mutableStateOf(false) }; LaunchedEffect(list) { refreshing = false }
                     val ptr = androidx.compose.material3.pulltorefresh.rememberPullToRefreshState()
                     androidx.compose.material3.pulltorefresh.PullToRefreshBox(

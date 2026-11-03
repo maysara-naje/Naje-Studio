@@ -23,8 +23,15 @@ object L10n {
 fun tr(id: Int): String = runCatching { L10n.res.getString(id) }.getOrDefault("")
 fun tr(id: Int, vararg a: Any?): String = runCatching { L10n.res.getString(id, *a) }.getOrDefault("")
 
-class NajeApp : Application() {
-    override fun onCreate() { super.onCreate(); L10n.apply(this) }
+class NajeApp : Application(), coil.ImageLoaderFactory {
+    override fun onCreate() { super.onCreate(); L10n.apply(this); Net.ensure(this) }
+    override fun newImageLoader(): coil.ImageLoader = coil.ImageLoader.Builder(this)
+        .memoryCache { coil.memory.MemoryCache.Builder(this).maxSizePercent(0.25).build() }
+        .diskCache { coil.disk.DiskCache.Builder().directory(cacheDir.resolve("image_cache")).maxSizePercent(0.02).build() }
+        .crossfade(160)
+        .respectCacheHeaders(true)
+        .apply { if (BuildConfig.DEBUG) logger(coil.util.DebugLogger()) }
+        .build()
 }
 
 /** User-visible text never names underlying model providers. Replaces prose mentions only; ids like "veo-3.1" / "gemini-2.5" (followed by - _ . / or word chars) are left intact. */

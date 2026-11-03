@@ -30,6 +30,88 @@ object Local {
     fun setTheme(c: Context, v: String) = p(c).edit().putString("theme", v).apply()
 }
 
+/** Last chats and a short copy of each thread, so the list and an open chat still read with no network. */
+data class CachedChat(val id: String, val title: String, val at: Long, val type: String, val pin: Boolean)
+
+object ChatCache {
+    private fun p(c: Context) = c.getSharedPreferences("naje_threads", Context.MODE_PRIVATE)
+    private const val KEEP_CHATS = 12
+    private const val KEEP_MSGS = 30
+
+    fun putIndex(c: Context, remote: List<JSONObject>) {
+        val a = JSONArray()
+        remote.take(20).forEach { o ->
+            val id = o.optString("_id")
+            if (id.isBlank()) return@forEach
+            a.put(JSONObject().put("id", id).put("title", o.optString("title").take(80))
+                .put("at", o.optLong("updatedAt", o.optLong("createdAt"))).put("type", o.optString("type", "text")).put("pin", o.optBoolean("isPinned")))
+        }
+        p(c).edit().putString("index", a.toString()).apply()
+    }
+
+    fun index(c: Context): List<CachedChat> = runCatching {
+        val a = JSONArray(p(c).getString("index", "[]"))
+        (0 until a.length()).mapNotNull { i ->
+            val o = a.optJSONObject(i) ?: return@mapNotNull null
+            val id = o.optString("id"); if (id.isBlank()) return@mapNotNull null
+            CachedChat(id, o.optString("title"), o.optLong("at"), o.optString("type", "text"), o.optBoolean("pin"))
+        }
+    }.getOrDefault(emptyList())
+
+    fun putThread(c: Context, chatId: String, type: String, title: String, msgs: List<Msg>) {
+        if (chatId.isBlank()) return
+        val body = msgs.filter { it.kind != "note" && it.kind != "progress" }.takeLast(KEEP_MSGS)
+        if (body.isEmpty()) return
+        val a = JSONArray()
+        body.forEach { m ->
+            val media = JSONArray()
+            m.media.filter { it.startsWith("http") }.take(4).forEach { media.put(it) }
+            a.put(JSONObject().put("r", m.role).put("t", m.text.take(2000)).put("k", m.kind).put("m", media))
+        }
+        val ids = runCatching { JSONArray(p(c).getString("ids", "[]") ?: "[]") }.getOrDefault(JSONArray())
+        val next = JSONArray()
+        val seen = HashSet<String>()
+        fun addId(id: String) { if (id.isNotBlank() && seen.add(id) && next.length() < KEEP_CHATS) next.put(id) }
+        addId(chatId)
+        for (i in 0 until ids.length()) addId(ids.optString(i))
+        val idx = runCatching { JSONArray(p(c).getString("index", "[]")) }.getOrDefault(JSONArray())
+        var found = false
+        for (i in 0 until idx.length()) {
+            val o = idx.optJSONObject(i) ?: continue
+            if (o.optString("id") == chatId) {
+                o.put("at", System.currentTimeMillis())
+                if (title.isNotBlank()) o.put("title", title.take(80))
+                if (type.isNotBlank()) o.put("type", type)
+                found = true
+            }
+        }
+        if (!found) idx.put(JSONObject().put("id", chatId).put("title", title.take(80)).put("at", System.currentTimeMillis()).put("type", type.ifBlank { "text" }).put("pin", false))
+        while (idx.length() > 20) {
+            var oldest = 0; var oldestAt = Long.MAX_VALUE
+            for (i in 0 until idx.length()) {
+                val at = idx.optJSONObject(i)?.optLong("at") ?: 0L
+                if (at < oldestAt) { oldestAt = at; oldest = i }
+            }
+            idx.remove(oldest)
+        }
+        val ed = p(c).edit().putString("ids", next.toString()).putString("m_$chatId", a.toString()).putString("index", idx.toString())
+        val keep = (0 until next.length()).map { next.optString(it) }.toSet()
+        for (i in 0 until ids.length()) { val old = ids.optString(i); if (old !in keep) ed.remove("m_$old") }
+        ed.apply()
+    }
+
+    fun thread(c: Context, chatId: String): List<Msg> = runCatching {
+        val raw = p(c).getString("m_$chatId", null) ?: return emptyList()
+        val a = JSONArray(raw)
+        (0 until a.length()).map { i ->
+            val o = a.getJSONObject(i)
+            val mediaArr = o.optJSONArray("m")
+            val media = if (mediaArr == null) emptyList() else (0 until mediaArr.length()).map { mediaArr.optString(it) }.filter { it.isNotBlank() }
+            Msg(o.optString("r", "assistant"), o.optString("t"), o.optString("k").ifBlank { if (o.optString("r") == "user") "user" else "reply" }, media = media)
+        }
+    }.getOrDefault(emptyList())
+}
+
 
 /** In-app toggles that override or gate system behaviour (DETAILS settings §149–150). */
 object Prefs {

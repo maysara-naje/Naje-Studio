@@ -197,7 +197,7 @@ object ReplyShape {
 ```naje-map
 {"title":"...","root":{"title":"...","text":"..."},"nodes":[{"title":"...","text":"...","icon":"layers","swatch":""}],"result":{"title":"...","text":"..."}}
 ```
-swatch is a #hex only when that node is a color. icon is one of link, handshake, cloud, palette, spark, book, shield, globe, image, star, users, zap, code, check, search, key, layers, user, agent, server, repo, light, target.
+swatch is a #hex only when that node is a color. icon is one of link, handshake, cloud, palette, spark, book, shield, globe, image, star, users, zap, code, tick, search, key, layers, user, agent, server, repo, light, target.
 ```naje-points
 {"title":"...","items":[{"n":"1","icon":"handshake","title":"...","text":"..."}]}
 ```
@@ -210,13 +210,13 @@ Other shapes only when they fit:
 {"title":"...","button":"...","questions":[{"q":"...","options":["..."],"pick":0}]}
 ```
 ```naje-split
-{"items":[{"n":"1","title":"...","text":"...","image":"https://..."}]}
+{"items":[{"n":"1","title":"...","text":"...","image":"(image)"}]}
 ```
 ```naje-doc
 {"label":"...","title":"...","body":"markdown with \\n"}
 ```
 ```naje-sources
-{"items":[{"name":"...","url":"https://..."}]}
+{"items":[{"name":"...","url":"(link)"}]}
 ```"""
 }
 
@@ -225,7 +225,7 @@ private fun blockIcon(name: String) = when (name.trim().lowercase()) {
     "agent" -> Icons.Outlined.SmartToy
     "server" -> Icons.Outlined.Dns
     "repo" -> Icons.Outlined.Folder
-    "check" -> Icons.Outlined.CheckCircle
+    "check", "tick" -> Icons.Outlined.CheckCircle
     "key" -> Icons.Outlined.Key
     "layers" -> Icons.Outlined.Layers
     "search" -> Icons.Outlined.Search

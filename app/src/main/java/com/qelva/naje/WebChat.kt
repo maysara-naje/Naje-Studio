@@ -407,7 +407,7 @@ fun WebChatScreen(preview: Boolean, type: String, draft: String = "", sample: Li
                     Backend.sse("/api/create/stream", cb) { ev ->
                         WorkLive.ingest(ev)
                         Insufficient.parse(ev.optJSONObject("insufficientBalance"))?.let { stopIns = it }
-                        ev.optString("activity").takeIf { it.isNotBlank() }?.let { activity = it; if (it == "surface.activity.searching") ev.optJSONArray("searchQueries")?.takeIf { q -> q.length() > 0 }?.let { q -> upd { m -> m.copy(searches = maxOf(m.searches, q.length())) };  activity = WebData.t(ctx, it, "Searching") + " · " + (0 until q.length()).joinToString(" · ") { j -> q.optString(j) } } }
+                        ev.optString("activity").takeIf { it.isNotBlank() }?.let { key -> activity = speakActivity(ctx, key); if (key == "surface.activity.searching") ev.optJSONArray("searchQueries")?.takeIf { q -> q.length() > 0 }?.let { q -> upd { m -> m.copy(searches = maxOf(m.searches, q.length())) }; activity = speakActivity(ctx, key) + " · " + (0 until q.length()).joinToString(" · ") { j -> q.optString(j) } } }
                         if (f != "deck") ev.optString("text").takeIf { it.isNotEmpty() }?.let { acc.append(it) }
                         if (ev.has("replaceContent")) { acc.clear(); acc.append(ev.optString("replaceContent")) }
                         ev.optJSONObject("deck")?.let { d -> acc.clear(); acc.append("## ${d.optString("title")}\n"); val sl = d.optJSONArray("slides") ?: JSONArray()
@@ -428,7 +428,7 @@ fun WebChatScreen(preview: Boolean, type: String, draft: String = "", sample: Li
                         }
                         WorkLive.ingest(ev)
                         Insufficient.parse(ev.optJSONObject("insufficientBalance"))?.let { stopIns = it }
-                        ev.optString("activity").takeIf { it.isNotBlank() }?.let { activity = it; if (it == "surface.activity.searching") ev.optJSONArray("searchQueries")?.takeIf { q -> q.length() > 0 }?.let { q -> upd { m -> m.copy(searches = maxOf(m.searches, q.length())) };  activity = WebData.t(ctx, it, "Searching") + " · " + (0 until q.length()).joinToString(" · ") { j -> q.optString(j) } } }
+                        ev.optString("activity").takeIf { it.isNotBlank() }?.let { key -> activity = speakActivity(ctx, key); if (key == "surface.activity.searching") ev.optJSONArray("searchQueries")?.takeIf { q -> q.length() > 0 }?.let { q -> upd { m -> m.copy(searches = maxOf(m.searches, q.length())) }; activity = speakActivity(ctx, key) + " · " + (0 until q.length()).joinToString(" · ") { j -> q.optString(j) } } }
                         ev.optString("skillStep").takeIf { it.isNotBlank() }?.let { s -> upd { m -> m.copy(steps = (m.steps + Step(s, emptyList(), "done")).distinctBy { it.title }) } }
                         // web Chat.tsx: consumedBalance / usage.charged → the message's cost (shown in the ⋮ menu); newBalance refreshes the wallet.
                         if (ev.has("consumedBalance") || ev.has("usage") || ev.has("metered")) { val u = ev.optJSONObject("usage"); val metered = ev.optDouble("metered").takeIf { ev.has("metered") && !it.isNaN() && it > 0 } ?: u?.optDouble("metered")?.takeIf { !it.isNaN() && it > 0 }; val deducted = if (ev.has("consumedBalance")) ev.optDouble("consumedBalance") else u?.optDouble("charged"); val c = metered ?: deducted
@@ -735,13 +735,23 @@ data class ComposerFile(val name: String, val mime: String = "", val loading: Bo
     }
 }
 
+/** Activity keys from the server (`surface.activity.*`) are never shown raw. */
+private fun speakActivity(ctx: android.content.Context, key: String): String {
+    val fb = when (key) {
+        "surface.activity.computerUse" -> if (Lang.en) "Using the computer" else "يشغّل الكمبيوتر"
+        "surface.activity.searching" -> if (Lang.en) "Searching" else "يبحث"
+        else -> if (key.startsWith("surface.")) (if (Lang.en) "Working" else "يشتغل") else key
+    }
+    return if (key.startsWith("surface.")) WebData.t(ctx, key, fb) else key
+}
+
 @Composable
 @OptIn(ExperimentalLayoutApi::class, ExperimentalFoundationApi::class)
 fun WebComposer(input: String, onInput: (String) -> Unit, busy: Boolean, onStop: (() -> Unit)? = null, type: String, files: List<ComposerFile>, onAttach: () -> Unit, onMic: (() -> Unit)? = null, onMicLong: (() -> Unit)? = null, style: String? = null, onStyle: () -> Unit = {}, onRemove: (Int) -> Unit, onSettings: () -> Unit, grounding: Boolean, controls: List<Pair<String, Boolean>> = emptyList(), onModel: () -> Unit = {}, chips: List<Pair<String, String>> = emptyList(), onChip: (String) -> Unit = {}, cost: String? = null, activeChip: String? = null, overlay: (@Composable () -> Unit)? = null, actions: List<Triple<String, androidx.compose.ui.graphics.vector.ImageVector, () -> Unit>> = emptyList(), onGrounding: () -> Unit, onSend: () -> Unit, hasPaste: Boolean = false, uiMode: String? = null, onUiMode: ((String) -> Unit)? = null) =
     Column(Modifier.fillMaxWidth()) {
     Spacer(Modifier.fillMaxWidth().height(4.dp))
     BgTaskDock(Modifier.padding(start = 14.dp))
-    Box(Modifier.fillMaxWidth().padding(start = 10.dp, end = 10.dp, bottom = 10.dp)) {
+    Box(Modifier.fillMaxWidth().padding(start = 12.dp, end = 12.dp, top = 12.dp, bottom = 10.dp)) {
     var heldOverlay by remember { mutableStateOf<(@Composable () -> Unit)?>(null) }
     androidx.compose.runtime.SideEffect { if (overlay != null) heldOverlay = overlay }
     androidx.compose.animation.AnimatedVisibility(
@@ -756,11 +766,11 @@ fun WebComposer(input: String, onInput: (String) -> Unit, busy: Boolean, onStop:
                 Icon(icon, null, Modifier.size(14.dp), tint = Muted); Spacer(Modifier.width(6.dp)); Text(label, color = Ink, fontSize = 12.sp, maxLines = 1) } } }
     // Website chat card: text on top, tools underneath, send at the end.
     Surface(
-        color = androidx.compose.ui.graphics.Color.Transparent,
+        color = if (IsDark) androidx.compose.ui.graphics.Color(0xE6221F1C) else androidx.compose.ui.graphics.Color.White.copy(alpha = .94f),
         tonalElevation = 0.dp,
-        shadowElevation = 0.dp,
-        shape = RoundedCornerShape(16.dp),
-        border = null,
+        shadowElevation = 12.dp,
+        shape = RoundedCornerShape(28.dp),
+        border = androidx.compose.foundation.BorderStroke(1.dp, if (IsDark) androidx.compose.ui.graphics.Color.White.copy(alpha = .14f) else androidx.compose.ui.graphics.Color(0xFFE4E4E7)),
     ) {
         Column(Modifier.padding(start = 8.dp, end = 8.dp, top = 2.dp, bottom = 8.dp).animateContentSize()) {
             if (files.isNotEmpty()) Row(Modifier.padding(horizontal = 2.dp, vertical = 4.dp).horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {

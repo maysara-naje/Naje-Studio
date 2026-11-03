@@ -5081,6 +5081,7 @@
   "surface.activity.writeHtml": "Writing a standalone HTML page",
   "surface.activity.writeTxt": "Writing the text",
   "surface.activity.searching": "Searching the web",
+  "surface.activity.computerUse": "Using the computer",
   "surface.activity.searchThenWrite": "Searching the web, then writing",
   "surface.activity.readShort": "Reading the request",
   "surface.activity.nextStep": "Preparing the next step of the request",

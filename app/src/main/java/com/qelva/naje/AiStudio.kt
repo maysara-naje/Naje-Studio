@@ -12,6 +12,7 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
@@ -94,7 +95,9 @@ fun webGreeting(hour: Int) = when (hour) { in 4..11 -> if (Lang.en) "Good mornin
     val phrases = if (Lang.en) PHRASES_EN else PHRASES_AR
     var pi by remember { mutableIntStateOf(if (still) 4 else 0) }
     LaunchedEffect(still) { if (!still) while (true) { kotlinx.coroutines.delay(3800); pi = (pi + 1) % phrases.size } }
-    Column(modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 12.dp), verticalArrangement = Arrangement.Center, horizontalAlignment = Alignment.CenterHorizontally) {
+    BoxWithConstraints(modifier.clipToBounds().fillMaxWidth()) {
+    val room = maxHeight
+    Column(Modifier.fillMaxWidth().heightIn(min = room).verticalScroll(rememberScrollState()).padding(horizontal = 12.dp, vertical = 8.dp), verticalArrangement = Arrangement.Center, horizontalAlignment = Alignment.CenterHorizontally) {
         Text(webGreeting(hour) + (if (Lang.en) ", " else "، ") + name, color = W.ink, fontFamily = FontFamily.Serif, fontWeight = FontWeight.Normal,
             fontSize = 24.sp, lineHeight = 34.sp, letterSpacing = 0.sp, textAlign = TextAlign.Center)
         // Live line (round 2): if the server is running a mission for this user, show what Naje is actually doing now
@@ -123,7 +126,8 @@ fun webGreeting(hour: Int) = when (hour) { in 4..11 -> if (Lang.en) "Good mornin
         Spacer(Modifier.height(24.dp))
         FlowRow(Modifier.fillMaxWidth().padding(vertical = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             W_STARTERS.forEach { s -> StarterChip(if (Lang.en) s.en else s.ar, s.icon) { pick(if (Lang.en) s.pEn else s.pAr) } } }
-        Spacer(Modifier.height(32.dp))
+        Spacer(Modifier.height(20.dp))
+    }
     }
 }
 

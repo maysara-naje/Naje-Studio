@@ -5087,6 +5087,7 @@
   "surface.activity.writeHtml": "يكتب صفحة HTML مستقلة",
   "surface.activity.writeTxt": "يكتب النص",
   "surface.activity.searching": "يبحث في الويب",
+  "surface.activity.computerUse": "يشغّل الكمبيوتر",
   "surface.activity.searchThenWrite": "يبحث في الويب ثم يكتب",
   "surface.activity.readShort": "يقرأ الطلب",
   "surface.activity.nextStep": "يجهّز الخطوة التالية من الطلب",

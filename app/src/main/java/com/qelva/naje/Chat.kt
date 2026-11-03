@@ -94,12 +94,14 @@ fun ChatScreen(preview: Boolean, draft: String = "", sample: List<Msg> = emptyLi
     val msgs = remember { mutableStateListOf<Msg>().apply { addAll(if (chatIdIn != null) Local.load(ctx, chatIdIn) else sample) } }
     var loading by remember { mutableStateOf(remoteId != null && msgs.isEmpty()) }
     var input by remember { mutableStateOf(draft) }
+    CollectImageEdits { t -> input = if (input.isBlank()) t else input.trimEnd() + "\n" + t }
     // Build/dev: unless the user picks a mode, Naje Lite decides it per message (/v1/decide build_mode) — no keyword rules.
     val autoMode = if (studio?.id == "agent" || studio?.id == "dev") autoModeLabel() else null
     var mode by remember { mutableStateOf(autoMode ?: studio?.modes?.firstOrNull() ?: tr(R.string.s_b9dae952)) }
     var decidedMode by remember { mutableStateOf<String?>(null) }
     var stopReq by remember { mutableStateOf(false) }
-    var tier by remember { mutableStateOf(TIERS[0]) }
+    val build = studio?.id == "agent" || studio?.id == "dev"
+    var tier by remember { mutableStateOf(if (build) ("Naje Core" to "core") else TIERS[0]) }
     var busy by remember { mutableStateOf(false) }
     val attachments = remember { mutableStateListOf<Attachment>() }
     val attachNames = remember { mutableStateListOf<String>().apply { addAll(sampleAttach) } }
@@ -211,7 +213,7 @@ fun ChatScreen(preview: Boolean, draft: String = "", sample: List<Msg> = emptyLi
                 fun upd() { val i = msgs.indexOfFirst { it.id == cur.id }; cur = cur.copy(text = acc.toString(), media = media.distinct()); if (i >= 0) msgs[i] = cur }
                 val imgs = org.json.JSONArray().apply { pending.filter { it.isImage }.forEach { put(it.dataUrl()) } }
                 val body = JSONObject().put("prompt", t).put("history", history).put("images", imgs).put("workspaceId", ws ?: "")
-                    .put("modelTier", tier.second ?: "core")
+                    .put("modelTier", if (build) "core" else (tier.second ?: "core"))
                 if (studio.id == "dev") body.put("intent", when (effMode) { tr(R.string.s_f73ee1fe) -> "audit"; tr(R.string.s_7651effd) -> "brief"; else -> "chat" })
                 else body.put("allowWeb", mode == tr(R.string.s_ab79fc14))
                 runCatching { Backend.sse(if (studio.id == "dev") "/api/developer/chat" else "/api/source/chat", body) { ev ->
@@ -231,7 +233,7 @@ fun ChatScreen(preview: Boolean, draft: String = "", sample: List<Msg> = emptyLi
                 .put("snippet", if (a.isText) a.bytes.decodeToString().take(12_000) else tr(R.string.s_94598afb, a.name, a.mime, a.bytes.size / 1024))) } }
             val c = Backend.ctx(studio?.id, mode, JSONObject().put("chatId", remoteId ?: localId).put("studioBrief", studio?.brief ?: "")
                 .put("intent", when (effMode) { tr(R.string.s_8fc75cd7) -> "plan_first"; tr(R.string.s_7651effd) -> if (SpendGuard.autoAllow) "execute" else "plan_first"; else -> "converse" }).put("sources", sources).put("sourceCount", sources.length()))
-            runCatching { Backend.chatTurn(msgs, tier.second, c, agentMemory) }.onSuccess { j ->
+            runCatching { Backend.chatTurn(msgs, if (build) "core" else tier.second, c, agentMemory) }.onSuccess { j ->
                 val r = j.optJSONObject("result") ?: JSONObject()
                 val media = (findMedia(j.opt("media")) + findMedia(j.opt("surfaceWork"))).toMutableList()
                 when (r.optString("type")) {
@@ -456,6 +458,7 @@ fun ChatScreen(preview: Boolean, draft: String = "", sample: List<Msg> = emptyLi
         if (showMemory) AgentMemorySheet(preview) { showMemory = false }
         BuildPub.chatPrompt?.let { pr -> LaunchedEffect(pr) { if (!busy) { BuildPub.chatPrompt = null; send(pr) } } }
         Composer(input, { input = it }, busy, studio, mode, { mode = it; decidedMode = null }, tier, { tier = it }, onAttach = { picker.launch(arrayOf(if (studio?.id == "dev") "*/*" else "*/*")) },
+            tiers = if (build) listOf("Naje Core" to "core") else TIERS,
             menu = if (studio?.id == "agent") listOf(MenuGroup(null, listOf(MenuRow(GithubMark(), if (Lang.en) "Import from GitHub" else "استورد من GitHub",
                 if (Lang.en) "Pick a repo and branch; Naje continues on it" else "اختار مستودع وفرع، وناجي بيكمّل عليه") { BuildPub.sheet = "gh-import" }))) else emptyList(),
             autoMode = autoMode, glass = studio?.id == "agent" || studio?.id == "dev") { send(input) }
@@ -538,9 +541,19 @@ fun Composer(input: String, onInput: (String) -> Unit, busy: Boolean, studio: St
                 // FINAL owner layout (absolute, never flips): visual LEFT = send, mic; visual RIGHT = model chip, +.
                 androidx.compose.runtime.CompositionLocalProvider(androidx.compose.ui.platform.LocalLayoutDirection provides androidx.compose.ui.unit.LayoutDirection.Ltr) {
                 Row(Modifier.fillMaxWidth().padding(start = 8.dp, end = 8.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Box(Modifier.size(36.dp).clip(CircleShape).background(if (ready || busy) W.ink else W.zinc100).clickable(enabled = ready || busy) { onSend() }, contentAlignment = Alignment.Center) {
-                        if (busy) Box(Modifier.size(10.dp).clip(RoundedCornerShape(2.dp)).background(W.inverse))
-                        else Icon(LuArrowUp, if (Lang.en) "Send" else "إرسال", tint = if (ready) W.inverse else mute, modifier = Modifier.size(18.dp))
+                    val showTalk = !ready && !busy && Caps.live
+                    val showStop = busy && !ready
+                    Box(Modifier.size(36.dp).clip(CircleShape).background(if (showTalk || showStop || ready) W.ink else W.zinc100).clickable(enabled = showTalk || showStop || ready) {
+                        when {
+                            showTalk -> LiveCall.open = true
+                            else -> onSend()
+                        }
+                    }, contentAlignment = Alignment.Center) {
+                        when {
+                            showTalk -> Icon(NajeCallWave, if (Lang.en) "Call" else "مكالمة", tint = W.inverse, modifier = Modifier.size(18.dp))
+                            showStop -> Box(Modifier.size(10.dp).clip(RoundedCornerShape(2.dp)).background(W.inverse))
+                            else -> Icon(LuArrowUp, if (Lang.en) "Send" else "إرسال", tint = if (ready) W.inverse else mute, modifier = Modifier.size(18.dp))
+                        }
                     }
                     Spacer(Modifier.width(4.dp))
                     WebTool({
@@ -649,7 +662,7 @@ fun MessageView(m: Msg, busy: Boolean, onQuick: (String) -> Unit, onApprove: () 
         m.videoPrompt?.let { vp -> Button({ onOpenVideo(vp) }, Modifier.padding(top = 12.dp).heightIn(min = 48.dp), shape = RoundedCornerShape(12.dp)) {
             Icon(Icons.Outlined.Movie, null, Modifier.size(18.dp)); Spacer(Modifier.width(8.dp)); Text(tr(R.string.s_cff554aa)) } }
         val imgs = m.media.filter { isImage(it) || it.startsWith("data:image") }
-        if (imgs.size >= 2) { ImageDeck(imgs); m.media.filterNot { it in imgs }.forEach { MediaItem(it) } } else m.media.forEach { MediaItem(it) }
+        if (imgs.size >= 2) { ImageDeck(imgs); m.media.filterNot { it in imgs }.forEach { MediaItem(it, voted, fav, onVote, onFav) } } else m.media.forEach { MediaItem(it, voted, fav, onVote, onFav) }
         if (m.text.length > 900) {
             TextButton({ scopeTop.launch { topReq.bringIntoView() } }, Modifier.padding(top = 4.dp)) {
                 Text(if (Lang.en) "Back to top of this reply" else "ارجع لأعلى الرد", fontSize = 12.sp, color = Muted)
@@ -875,7 +888,7 @@ fun download(ctx: Context, url: String) {
 fun isImage(u: String) = Regex("(?i)\\.(png|jpe?g|webp|gif)(\\?|$)").containsMatchIn(u) || u.contains("/api/media")
 
 @Composable
-fun MediaItem(url: String) {
+fun MediaItem(url: String, voted: String? = null, fav: Boolean? = null, onVote: ((String) -> Unit)? = null, onFav: (() -> Unit)? = null) {
     val ctx = LocalContext.current
     Column(Modifier.padding(top = 12.dp).fillMaxWidth().tile(14.dp)) {
         var zoom by remember { mutableStateOf(false) }
@@ -891,7 +904,7 @@ fun MediaItem(url: String) {
                     onError = { failed = true })
             }
         }
-        if (zoom) ZoomDialog(url) { zoom = false }
+        if (zoom) ZoomDialog(url, { zoom = false }, onVote, voted, fav, onFav)
         val edit = LocalImageEdit.current; var paint by remember { mutableStateOf(PreviewFlags.screen == "inpaint") }
         if (edit != null && isImage(url)) Row(Modifier.padding(start = 8.dp, top = 4.dp)) {
             TextButton({ edit(url, null) }) { Icon(Icons.Outlined.Edit, null, Modifier.size(16.dp)); Spacer(Modifier.width(6.dp)); Text(tr(R.string.s_b453ea20)) }
@@ -915,32 +928,6 @@ fun fileIcon(u: String) = when {
     isImage(u) -> Icons.Outlined.Image; u.contains(".pdf") -> Icons.Outlined.PictureAsPdf
     Regex("(?i)\\.(mp4|webm)|video").containsMatchIn(u) -> Icons.Outlined.Movie; Regex("(?i)\\.(mp3|wav)").containsMatchIn(u) -> Icons.Outlined.Audiotrack
     else -> Icons.Outlined.InsertDriveFile }
-
-/** §H2 full-screen black viewer: top share/download/more, bottom tools; swipe-down via Back/close. */
-@Composable fun ZoomDialog(url: String, dismiss: () -> Unit) = androidx.compose.ui.window.Dialog(dismiss, androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false)) {
-    var sc by remember { mutableFloatStateOf(1f) }; var off by remember { mutableStateOf(androidx.compose.ui.geometry.Offset.Zero) }
-    val ctx = LocalContext.current
-    val ts = androidx.compose.foundation.gestures.rememberTransformableState { z, p, _ -> sc = (sc * z).coerceIn(1f, 5f); off = if (sc == 1f) androidx.compose.ui.geometry.Offset.Zero else off + p }
-    val W = androidx.compose.ui.graphics.Color.White
-    Box(Modifier.fillMaxSize().background(androidx.compose.ui.graphics.Color.Black)) {
-        AsyncImage(url, tr(R.string.s_cb07e96d), Modifier.fillMaxSize().transformable(ts).graphicsLayer(scaleX = sc, scaleY = sc, translationX = off.x, translationY = off.y), contentScale = ContentScale.Fit)
-        Row(Modifier.align(Alignment.TopCenter).fillMaxWidth().systemBarsPadding().padding(8.dp), verticalAlignment = Alignment.CenterVertically) {
-            IconButton(dismiss) { Icon(Icons.Outlined.Close, tr(R.string.s_9932cca0), tint = W) }
-            Spacer(Modifier.weight(1f))
-            IconButton({
-                ctx.startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, url), tr(R.string.s_81a50c9d)))
-            }) { Icon(Icons.Outlined.Share, tr(R.string.s_81a50c9d), tint = W) }
-            IconButton({ download(ctx, url) }) { Icon(Icons.Outlined.Download, tr(R.string.s_99dae68e), tint = W) }
-            IconButton({ /* more */ }) { Icon(Icons.Outlined.MoreHoriz, if (Lang.en) "More" else "المزيد", tint = W) }
-        }
-        Row(Modifier.align(Alignment.BottomCenter).fillMaxWidth().systemBarsPadding().padding(16.dp), horizontalArrangement = Arrangement.SpaceEvenly) {
-            listOf(Icons.Outlined.Delete to (if (Lang.en) "Delete" else "احذف"), Icons.Outlined.AspectRatio to (if (Lang.en) "Resize" else "حجم"),
-                Icons.Outlined.Brush to (if (Lang.en) "Draw" else "ارسم"), Icons.Outlined.Edit to (if (Lang.en) "Edit" else "عدّل")).forEach { (ic, l) ->
-                Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.clickable { /* wired by callers */ }) {
-                    Icon(ic, l, tint = W, modifier = Modifier.size(22.dp)); Text(l, color = W, fontSize = 11.sp, modifier = Modifier.padding(top = 4.dp)) } }
-        }
-    }
-}
 
 /** web NajeCv extras: target country (lib/cvStudio COUNTRIES), job match, cover letter, Word/PDF export request, import via attach. */
 val CV_COUNTRIES get() = listOf("SA" to tr(R.string.s_79af5b4d), "AE" to tr(R.string.s_28622d65), "QA" to tr(R.string.s_378d5379), "KW" to tr(R.string.s_e4b24166), "BH" to tr(R.string.s_0601dfbc), "OM" to tr(R.string.s_93bf0692), "EG" to tr(R.string.s_8df90dec), "JO" to tr(R.string.s_5fbe37b5), "INTL" to tr(R.string.s_3b0c3f39))

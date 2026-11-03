@@ -72,12 +72,9 @@ private val BRAND_KINDS get() = listOf(
     (if (Lang.en) "Ad" else "إعلان") to "ad",
     (if (Lang.en) "Full identity" else "هوية كاملة") to "kit",
 )
-private val BRAND_TEXT_TIERS: List<Pair<String, String?>> get() = listOf(tr(R.string.s_157d7087) to "core", tr(R.string.s_fd96a386) to "max")
-private val BRAND_IMAGE_MODELS get() = listOf(
-    (if (Lang.en) "Lite" else "لايت") to "naje-imagine-lite",
-    (if (Lang.en) "Imagine" else "تخيّل") to "naje-imagine",
-    (if (Lang.en) "Pro" else "برو") to "naje-imagine-pro",
-)
+
+private fun brandImageModel(quote: JSONObject?) =
+    quote?.optJSONObject("decision")?.optString("image_model")?.takeIf { it.isNotBlank() && it != "null" } ?: "naje-imagine"
 
 private fun pts(v: Double): String {
     val s = if (v % 1.0 == 0.0) v.toLong().toString() else String.format(java.util.Locale.US, "%.1f", v)
@@ -126,9 +123,8 @@ private object BrandSamples {
     val sub = if (preview) PreviewFlags.sub else ""
     var kind by remember { mutableStateOf(BRAND_KINDS[0]) }
     var autoKind by remember { mutableStateOf(true) }   // t413u: type choice is optional; Naje reads it from the brief
-    var tier by remember { mutableStateOf(BRAND_TEXT_TIERS[0]) }
-    var imageModel by remember { mutableStateOf(BRAND_IMAGE_MODELS[1]) }
     var input by remember { mutableStateOf(when (sub) { "upload" -> b("شعار جديد لمقهى «سُمّاق»، خذ ألوان الملف وخلّي الشعار القديم أبسط", "A new logo for «Summaq» café: take the colours from the file, simplify the old logo"); "edit" -> b("خلّي ورقة السماق أخضر غامق وكبّرها شوي", "Make the sumac leaf dark green and a bit bigger"); else -> "" }) }
+    CollectImageEdits { t -> input = if (input.isBlank()) t else input.trimEnd() + "\n" + t }
     var attachments by remember { mutableStateOf(if (sub == "upload") BrandSamples.uploads else emptyList()) }
     var quote by remember { mutableStateOf<JSONObject?>(if (!preview) null else when (sub) { "upload" -> BrandSamples.withUploads; "edit" -> BrandSamples.edit; else -> BrandSamples.newLogo }) }
     var job by remember { mutableStateOf<JSONObject?>(if (sub in setOf("edit", "versions", "compare")) BrandSamples.job(if (sub == "edit") 3 else 3)
@@ -157,7 +153,7 @@ private object BrandSamples {
         UserTier.load(); BrandAccess.load(); accessKnown = true
         reloadProjects()
     }
-    val textModel = if (tier.second == "max") "naje-pro" else "naje-core"
+    val textModel = "naje-core"
     // Live quote: kind/models + every upload's type and size + (when editing) the saved project and the instruction.
     val editId = if (editing) job?.optString("id") else null
     // Smart routing: in تلقائي (and for every edit) the server's Naje Lite step reads the brief + upload thumbnails and decides
@@ -165,11 +161,11 @@ private object BrandSamples {
     val kindParam = if (autoKind || editId != null) "auto" else kind.second
     val thumbs = remember(attachments) { JSONArray(attachments.filter { it.isImage }.mapNotNull { brandThumb(it) }) }
     val briefKey = if (kindParam == "auto") input.trim() else ""
-    LaunchedEffect(kindParam, tier, imageModel, attachments.map { it.name to it.bytes.size }, editId, briefKey) {
+    LaunchedEffect(kindParam, attachments.map { it.name to it.bytes.size }, editId, briefKey) {
         if (preview) return@LaunchedEffect
         if (kindParam == "auto" && briefKey.length < 3) { quote = null; return@LaunchedEffect }
         delay(if (kindParam == "auto") 1100 else 250)   // debounce: one cheap decision per pause, cached server-side per brief
-        val body = JSONObject().put("kind", kindParam).put("model", textModel).put("image_model", imageModel.second).put("thumbs", thumbs)
+        val body = JSONObject().put("kind", kindParam).put("model", textModel).put("image_model", brandImageModel(quote)).put("thumbs", thumbs)
             .put("files", JSONArray(attachments.map { JSONObject().put("name", it.name).put("mime_type", it.mime).put("bytes", it.bytes.size) }))
         if (editId != null) body.put("parent_id", editId).put("instruction", input.take(600)) else body.put("brief", input.take(1500))
         runCatching { Backend.v1("/brand/quote", body) }.onSuccess { quote = it; err = null }.onFailure { err = humanError(it) }
@@ -232,7 +228,7 @@ private object BrandSamples {
         if (busy && job?.optString("status") == "running" && text.isNotEmpty()) { input = ""; talkTurn(text, true, job?.optString("id")); return }
         if (text.length < 3 || busy) return
         busy = true; err = null
-        val body = JSONObject().put("brief", text).put("kind", kindParam).put("model", textModel).put("image_model", imageModel.second).put("thumbs", thumbs)
+        val body = JSONObject().put("brief", text).put("kind", kindParam).put("model", textModel).put("image_model", brandImageModel(quote)).put("thumbs", thumbs)
             .put("files", JSONArray(attachments.map { JSONObject().put("name", it.name).put("mime_type", it.mime).put("data", it.b64()) }))
         quote?.optDouble("max_points")?.takeIf { !it.isNaN() }?.let { body.put("max_points", it) }
         editId?.let { body.put("parent_id", it); region?.let { r -> body.put("region", r.json()) } }
@@ -308,15 +304,14 @@ private object BrandSamples {
                 if (!editing) add(MenuGroup(b("شو بدك نصمّم؟", "What are we designing?"), listOf(
                     MenuRow(LuSparkles, autoLabel, b("ناجي بيعرف النوع من وصفك", "Naje picks the type from your brief"), on = autoKind) { autoKind = true }) +
                     BRAND_KINDS.map { k -> MenuRow(when (k.second) { "ad" -> LuTrendingUp; "kit" -> LuLayoutGrid; else -> LuPalette }, k.first, brandKindSub(k.second), on = !autoKind && kind == k) { autoKind = false; kind = k } }))
-                if (!editing) add(MenuGroup(b("نموذج الصور", "Image model"), BRAND_IMAGE_MODELS.map { m ->
-                    MenuRow(LuImage, m.first, brandImageSub(m.second), on = imageModel == m) { imageModel = m } }))
                 if (versions.size > 1) add(MenuGroup(null, listOf(MenuRow(LuHistory, b("نسخ المشروع", "Project versions"), b("افتح نسخة قديمة أو قارن بين نسختين", "Open or compare versions")) { showVersions = true })))
             }
             val note = quote?.let { q -> val e = q.optDouble("estimate_points"); val m = q.optDouble("max_points")
                 if (e.isNaN() || m.isNaN()) null else b("≈ ${pts(e)} نقطة قبل البدء · حتى ${pts(m)}", "≈ ${pts(e)} pts before start · up to ${pts(m)}") }
             val smart = if (autoKind || editing) listOfNotNull(if (!editing) shownKind?.first else null, decided?.optString("image_strategy")?.let { brandStrategyLabel(it) }) else emptyList()
+            val core = "Naje Core" to "core"
             Composer(input, { input = it }, busy && job?.optString("status") != "running", studio, if (autoKind) autoLabel else kind.first, {},
-                tier, { tier = it }, onAttach = { if (attachments.size < 6) picker.launch(BRAND_FILE_TYPES) }, tiers = BRAND_TEXT_TIERS,
+                core, {}, onAttach = { if (attachments.size < 6) picker.launch(BRAND_FILE_TYPES) }, tiers = listOf(core),
                 menu = menu, note = (listOfNotNull(if (!autoKind && !editing) kind.first else null) + smart + listOfNotNull(note)).joinToString("  ·  ").ifBlank { null }, modeRows = false) { send() }
         }
         if (showVersions) VersionsSheet(versions, cur?.optString("id"), onClose = { showVersions = false },
@@ -568,16 +563,6 @@ private fun sizeLabel(n: Int) = if (n >= 1_000_000) String.format(java.util.Loca
 
 private fun Modifier.graphicsLayerRotate(d: Float) = this.then(Modifier.graphicsLayer(rotationZ = d))
 
-@Composable private fun ImageModelRow(sel: Pair<String, String>, onSel: (Pair<String, String>) -> Unit) =
-    Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 14.dp, vertical = 3.dp), verticalAlignment = Alignment.CenterVertically) {
-        Text(b("نموذج الصور", "Image model"), color = W.icon, fontSize = 11.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(end = 8.dp))
-        BRAND_IMAGE_MODELS.forEach { m ->
-            val on = m == sel
-            Text(m.first, Modifier.padding(end = 6.dp).height(24.dp).clip(RoundedCornerShape(12.dp)).background(if (on) W.zinc100 else W.canvas).border(1.dp, if (on) W.zinc300 else W.line.copy(alpha = .9f), RoundedCornerShape(12.dp)).clickable { onSel(m) }.padding(horizontal = 10.dp, vertical = 3.dp),
-                color = if (on) W.ink else W.zinc700, fontSize = 11.sp, fontWeight = if (on) FontWeight.Bold else FontWeight.Medium)
-        }
-    }
-
 /** Version history: every version of the project; open one, compare it, or continue from it (undo). */
 @Composable private fun VersionsSheet(list: List<JSONObject>, currentId: String?, onClose: () -> Unit, onOpen: (JSONObject) -> Unit, onCompare: (JSONObject) -> Unit) =
     Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = .4f)).clickable(interactionSource = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }, indication = null, onClick = onClose)) {
@@ -667,9 +652,4 @@ private fun brandKindSub(k: String) = when (k) {
     "ad" -> b("بوستر، ستوري، أو إعلان منتج", "Poster, story or product ad")
     "kit" -> b("شعار وألوان وخطوط وتطبيقات", "Logo, colours, type and mockups")
     else -> b("شعار نظيف بملف قابل للتعديل", "A clean, editable logo")
-}
-private fun brandImageSub(id: String) = when (id) {
-    "naje-imagine-lite" -> b("أسرع وأرخص", "Fastest, cheapest")
-    "naje-imagine-pro" -> b("أعلى جودة وتفاصيل", "Highest quality and detail")
-    else -> b("متوازن بالجودة والسعر", "Balanced quality and price")
 }

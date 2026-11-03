@@ -9,6 +9,8 @@ import android.webkit.JavascriptInterface
 import android.webkit.WebResourceRequest
 import android.webkit.WebView
 import android.webkit.WebViewClient
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.animateContentSize
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
@@ -138,6 +140,11 @@ private val SUGGEST = listOf(
 
 @Composable private fun BotChat(preview: Boolean, bot: Bot, onBack: () -> Unit, onProfile: () -> Unit) {
     val scope = rememberCoroutineScope(); var input by remember { mutableStateOf("") }
+    val speech = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { res ->
+        res.data?.getStringArrayListExtra(android.speech.RecognizerIntent.EXTRA_RESULTS)?.firstOrNull()?.let { said ->
+            input = if (input.isBlank()) said else input.trimEnd() + " " + said
+        }
+    }
     var tasks by remember { mutableStateOf<List<JSONObject>>(if (preview) previewTasks() else emptyList()) }
     var err by remember { mutableStateOf<String?>(null) }
     if (!preview && bot.id.isNotEmpty()) LaunchedEffect(bot.id) { while (true) { runCatching { tasks = Bots.tasks(bot.id) }; delay(3000) } }
@@ -161,9 +168,29 @@ private val SUGGEST = listOf(
                 onCancel = { if (!preview) scope.launch { runCatching { Bots.cancel(bot.id, t.optString("id")) } } }) }
             item { Spacer(Modifier.height(12.dp)) } }
         err?.let { Text(it, color = MaterialTheme.colorScheme.error, fontSize = 12.sp, modifier = Modifier.padding(horizontal = 16.dp)) }
-        Row(Modifier.fillMaxWidth().padding(12.dp).tile(24.dp).padding(start = 16.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-            TextField(input, { input = it }, Modifier.weight(1f), placeholder = { Text(b("اطلب مهمة من ${bot.name}…", "Give ${bot.name} a task…")) }, colors = TextFieldDefaults.colors(focusedContainerColor = Color.Transparent, unfocusedContainerColor = Color.Transparent, focusedIndicatorColor = Color.Transparent, unfocusedIndicatorColor = Color.Transparent))
-            IconButton({ send(input) }, enabled = input.isNotBlank()) { Icon(Icons.AutoMirrored.Outlined.Send, null, tint = Ink) } }
+        androidx.compose.runtime.CompositionLocalProvider(androidx.compose.ui.platform.LocalLayoutDirection provides androidx.compose.ui.unit.LayoutDirection.Ltr) {
+        Row(Modifier.fillMaxWidth().padding(12.dp).tile(24.dp).padding(start = 8.dp, end = 8.dp, top = 4.dp, bottom = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+            val ready = input.isNotBlank()
+            val showTalk = !ready && Caps.live
+            Box(Modifier.size(36.dp).clip(CircleShape).background(if (showTalk || ready) Ink else W.zinc100).clickable(enabled = showTalk || ready) {
+                if (showTalk) LiveCall.open = true else send(input)
+            }, contentAlignment = Alignment.Center) {
+                if (showTalk) Icon(NajeCallWave, b("مكالمة", "Call"), tint = W.inverse, modifier = Modifier.size(18.dp))
+                else Icon(LuArrowUp, b("إرسال", "Send"), tint = if (ready) W.inverse else Muted, modifier = Modifier.size(18.dp))
+            }
+            Box(Modifier.size(36.dp).clip(CircleShape).clickable {
+                val i = android.content.Intent(android.speech.RecognizerIntent.ACTION_RECOGNIZE_SPEECH)
+                    .putExtra(android.speech.RecognizerIntent.EXTRA_LANGUAGE_MODEL, android.speech.RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
+                    .putExtra(android.speech.RecognizerIntent.EXTRA_LANGUAGE, if (Lang.en) "en" else "ar")
+                runCatching { speech.launch(i) }
+            }, contentAlignment = Alignment.Center) { Icon(LuMic, b("صوت", "Voice"), tint = W.icon, modifier = Modifier.size(18.dp)) }
+            Box(Modifier.weight(1f)) {
+            androidx.compose.runtime.CompositionLocalProvider(androidx.compose.ui.platform.LocalLayoutDirection provides if (Lang.en) androidx.compose.ui.unit.LayoutDirection.Ltr else androidx.compose.ui.unit.LayoutDirection.Rtl) {
+            TextField(input, { input = it }, Modifier.fillMaxWidth(), placeholder = { Text(b("اكتب عشان اشتغل عنك", "Write so I can work for you"), color = Muted) }, colors = TextFieldDefaults.colors(focusedContainerColor = Color.Transparent, unfocusedContainerColor = Color.Transparent, focusedIndicatorColor = Color.Transparent, unfocusedIndicatorColor = Color.Transparent, cursorColor = Ink, focusedTextColor = Ink, unfocusedTextColor = Ink))
+            }
+            }
+        }
+        }
     }
 }
 

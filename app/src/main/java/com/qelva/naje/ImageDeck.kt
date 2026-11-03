@@ -95,11 +95,14 @@ import kotlinx.coroutines.launch
 
 @Composable fun DeckViewer(urls: List<String>, start: Int, dismiss: () -> Unit) = androidx.compose.ui.window.Dialog(dismiss, androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false)) {
     val ps = rememberPagerState(start) { urls.size }; val ctx = LocalContext.current
+    var editing by remember { mutableStateOf(false) }
     Box(Modifier.fillMaxSize().background(Color.Black)) {
         HorizontalPager(ps, Modifier.fillMaxSize()) { i -> AsyncImage(imageModel(urls[i]), null, Modifier.fillMaxSize(), contentScale = ContentScale.Fit) }
         Row(Modifier.align(Alignment.TopEnd).systemBarsPadding().padding(8.dp)) {
+            IconButton({ editing = true }) { Icon(Icons.Outlined.Edit, if (Lang.en) "Edit" else "تعديل", tint = Color.White) }
             if (!urls[ps.currentPage].startsWith("data:")) IconButton({ download(ctx, urls[ps.currentPage]) }) { Icon(Icons.Outlined.Download, null, tint = Color.White) }
             IconButton(dismiss) { Icon(Icons.Outlined.Close, null, tint = Color.White) } }
         Text("${ps.currentPage + 1} / ${urls.size}", Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(16.dp), color = Color.White, fontSize = 13.sp)
     }
+    if (editing) ImageStudio(urls[ps.currentPage]) { editing = false }
 }

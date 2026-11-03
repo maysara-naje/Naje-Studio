@@ -124,12 +124,20 @@ fun WebChatScreen(preview: Boolean, type: String, draft: String = "", sample: Li
     }
 
     var input by remember { mutableStateOf(if (draft.startsWith("pop-") || (preview && draft == "seg")) "" else draft.ifBlank { if (preview) "" else (if (temp) "" else draftPrefs.getString("d_" + (chatIdIn ?: "new_$type"), "").orEmpty()) }) }
+    var editRatio by remember { mutableStateOf<String?>(null) }
     LaunchedEffect(input) { if (!preview && !temp) { kotlinx.coroutines.delay(400); draftPrefs.edit().putString("d_" + (chatIdIn ?: "new_$type"), input).apply() } }
     var pasteChip by remember { mutableStateOf<Pair<String, Int>?>(null) }
     fun setInput(v: String) {
         if (v.length - input.length > 1200) { pasteChip = v to (v.count { it == '\n' } + 1); input = "" }
         else { input = v; if (v.isEmpty()) pasteChip = null }
-    }; var busy by remember { mutableStateOf(preview && PreviewFlags.screen in listOf("thinking", "steer", "trace")) }; var activity by remember { mutableStateOf<String?>(null) }
+    }
+    CollectImageEdits { t ->
+        val ratio = ImageEditDraft.takeAspect()
+        editRatio = ratio
+        if (ratio != null) { st.aspect = ratio; st.imagePreset = "" }
+        input = if (input.isBlank()) t else input.trimEnd() + "\n" + t
+    }
+    var busy by remember { mutableStateOf(preview && PreviewFlags.screen in listOf("thinking", "steer", "trace")) }; var activity by remember { mutableStateOf<String?>(null) }
     var pop by remember { mutableStateOf(if (preview && PreviewFlags.sub.startsWith("pop-")) PreviewFlags.sub.removePrefix("pop-") else null) }; LaunchedEffect(Unit) { if (!preview) GenPricing.load() else UserTier.rank = 1 }
     if (preview) remember { if (PreviewFlags.sub == "seg") { GenSegments.index = 2; GenSegments.count = 3 } else GenSegments.reset(); 0 }
     var showSettings by remember { mutableStateOf(openSettingsInitially) }; var showModels by remember { mutableStateOf(false) }
@@ -278,7 +286,8 @@ fun WebChatScreen(preview: Boolean, type: String, draft: String = "", sample: Li
             var track = false
             try {
             // General chat: the server's text model decides the tool/model/quality/size (free text turn). Heuristic only if that call fails.
-            val d: Decision = if (type == "text") {
+            val d: Decision = if (src != null) Decision("image", size = editRatio ?: st.aspect, prompt = t).also { editRatio = null }
+                else if (type == "text") {
                 activity = if (Lang.en) "Thinking" else "جارٍ التفكير"
                 val still = async { kotlinx.coroutines.delay(3500); if (activity == (if (Lang.en) "Thinking" else "جارٍ التفكير")) activity = if (Lang.en) "Still thinking" else "ما زلت أفكر" }
                 try {
@@ -295,7 +304,7 @@ fun WebChatScreen(preview: Boolean, type: String, draft: String = "", sample: Li
                         val i = msgs.indexOfFirst { it.id == um.id }; if (i >= 0) msgs[i] = um.copy(remoteId = mid) } } }
                 haptic.performHapticFeedback(HapticFeedbackType.LongPress); busy = false; activity = null; return@launch }
             // Other chat types (image, voice, ui, documents…): same reaction-only judgment via the metered Naje Lite turn, only for short text-only follow-ups.
-            if (type != "text" && !resend && fileNames.isEmpty() && t.length <= 160 && msgs.count { it.role == "user" } > 1) {
+            if (src == null && type != "text" && !resend && fileNames.isEmpty() && t.length <= 160 && msgs.count { it.role == "user" } > 1) {
                 val hist = msgs.dropLast(1).filter { it.text.isNotBlank() && it.kind != "progress" }.map { (if (it.role == "user") "user" else "assistant") to it.text }
                 Converse.turn(type, hist, listOf(t))?.takeIf { it.silent }?.reaction?.let { e -> msgs.lastOrNull { it.role == "user" }?.let { um -> Reactions.set(ctx, um, e)
                     remoteId?.let { c -> runCatching { val mid = Backend.saveMessage(c, "user", t, JSONObject().put("reaction", e).put("reactedBy", "naje"))
@@ -308,7 +317,7 @@ fun WebChatScreen(preview: Boolean, type: String, draft: String = "", sample: Li
             if (et != "text") { track = true; WorkLive.begin(); BgTasks.start(liveId, et, raw.take(140)) }
             val use = if (type == "text" && et != "text") GenSettings().apply { textTier = st.textTier; uiTier = st.textTier
                 d.model?.takeIf { m -> IMAGE_MODELS.any { it.id == m } }?.let { imageModel = it }; imageQuality = if (imageModel == "lite") "standard" else (d.quality?.takeIf { q -> IMAGE_QUALITY.any { it.id == q } } ?: "hd")
-                aspect = d.size?.takeIf { z -> ASPECTS.any { it.id == z } } ?: "1:1"; docFormat = d.docFormat ?: "deck"; d.slides?.let { slides = it.toString() }; d.pages?.let { pages = it.toString() }
+                aspect = d.size?.takeIf { z -> (src != null && Regex("^\\d+:\\d+$").matches(z)) || ASPECTS.any { it.id == z } } ?: "1:1"; docFormat = d.docFormat ?: "deck"; d.slides?.let { slides = it.toString() }; d.pages?.let { pages = it.toString() }
                 d.voice?.takeIf { v -> VOICES.any { it.id == v } }?.let { voice = it } } else st
             if (type == "text") st.grounding = d.search
             val history = JSONArray().apply { msgs.dropLast(1).filter { it.kind != "insufficient" }.takeLast(20).forEach { put(JSONObject().put("role", if (it.role == "user") "user" else "assistant").put("content", it.memoryText().take(8000))) } }
@@ -463,7 +472,7 @@ fun WebChatScreen(preview: Boolean, type: String, draft: String = "", sample: Li
         val have = msgs.any { m -> m.role == "user" && m.text.isNotBlank() && (m.text == text || text.endsWith("\n\n" + m.text)) }
         send(text, resend = have, asIs = true)
     }
-    CompositionLocalProvider(LocalImageEdit provides if (type == "image") ({ u: String, m: String? -> editSrc = u; mask = m; haptic.performHapticFeedback(HapticFeedbackType.LongPress) }) else null) {
+    CompositionLocalProvider(LocalImageEdit provides { u: String, m: String? -> editSrc = u; mask = m; haptic.performHapticFeedback(HapticFeedbackType.LongPress) }) {
     Column(Modifier.fillMaxSize().then(if (temp) Modifier.tempWash() else Modifier)) {
         // Temp chat: owner asked to drop the strip under the header — the centred TempEmpty text says it all.
         if (editSrc != null) Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {

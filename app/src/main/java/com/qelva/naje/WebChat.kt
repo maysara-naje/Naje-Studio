@@ -10,6 +10,7 @@ import androidx.compose.ui.text.style.TextOverflow
 
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.asImageBitmap
 
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.contentDescription
@@ -54,6 +55,7 @@ import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.async
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.json.JSONArray
@@ -712,8 +714,9 @@ data class ComposerFile(val name: String, val mime: String = "", val loading: Bo
 @Composable private fun UploadTile(f: ComposerFile, onRemove: () -> Unit) {
     val media = (f.mime.startsWith("image") && !f.mime.contains("svg")) || f.mime.startsWith("video")
     Box(Modifier.height(72.dp).then(if (media || f.preview != null) Modifier.width(72.dp) else Modifier.widthIn(min = 148.dp, max = 210.dp)).clip(RoundedCornerShape(16.dp)).background(Field)) {
-        if (f.preview != null) {
-            androidx.compose.foundation.Image(androidx.compose.ui.graphics.asImageBitmap(f.preview), f.name, Modifier.fillMaxSize().inkWipe(f.name), contentScale = ContentScale.Crop)
+        val shot = f.preview
+        if (shot != null) {
+            androidx.compose.foundation.Image(shot.asImageBitmap(), f.name, Modifier.fillMaxSize().inkWipe(f.name), contentScale = ContentScale.Crop)
             if (f.loading) Box(Modifier.matchParentSize().background(androidx.compose.ui.graphics.Color.Black.copy(alpha = .28f)))
             if (f.mime.startsWith("video") && !f.loading) Box(Modifier.align(Alignment.Center).size(28.dp).clip(CircleShape).background(androidx.compose.ui.graphics.Color.Black.copy(alpha = .45f)), contentAlignment = Alignment.Center) {
                 Icon(Icons.Outlined.PlayArrow, null, tint = androidx.compose.ui.graphics.Color.White, modifier = Modifier.size(16.dp)) }

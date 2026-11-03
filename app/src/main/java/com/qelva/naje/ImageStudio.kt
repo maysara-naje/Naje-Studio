@@ -180,7 +180,12 @@ private val SHAPES = listOf("circle", "square", "arrow", "line", "heart", "star"
                             drawLine(hair, Offset(c.left + c.width * i / 3f, c.top), Offset(c.left + c.width * i / 3f, c.bottom), 1f)
                             drawLine(hair, Offset(c.left, c.top + c.height * i / 3f), Offset(c.right, c.top + c.height * i / 3f), 1f)
                         }
-                        val tag = android.graphics.Paint().apply { color = android.graphics.Color.WHITE; textAlign = android.graphics.Paint.Align.CENTER; textSize = 13.sp.toPx(); isAntiAlias = true; isFakeBoldText = true }
+                        val tag = android.graphics.Paint()
+                        tag.color = android.graphics.Color.WHITE
+                        tag.textAlign = android.graphics.Paint.Align.CENTER
+                        tag.textSize = 13.sp.toPx()
+                        tag.isAntiAlias = true
+                        tag.isFakeBoldText = true
                         drawContext.canvas.nativeCanvas.drawText(aspect!!, c.center.x, (c.top + 22.dp.toPx()).coerceAtMost(c.bottom - 8f), tag)
                     }
                     if (mode == StudioMode.Draw || mode == StudioMode.Remove) BrushRail(brush, { brush = it }, Modifier.align(Alignment.CenterEnd).padding(end = 6.dp))

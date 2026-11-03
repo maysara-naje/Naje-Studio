@@ -4,7 +4,7 @@ val lp = Properties().apply { rootProject.file("local.properties").takeIf { it.e
 android {
   namespace = "com.qelva.naje"; compileSdk = 36
   defaultConfig {
-    applicationId = "com.qelva.naje"; minSdk = 26; targetSdk = 36; versionCode = 61; versionName = "1.4.43"
+    applicationId = "com.qelva.naje"; minSdk = 26; targetSdk = 36; versionCode = 62; versionName = "1.4.44"
     buildConfigField("String", "FIREBASE_API_KEY", "\"${lp.getProperty("firebaseApiKey", "")}\"")
     buildConfigField("String", "API_BASE", "\"https://naje-ai.qelvaai.com\"")
   }

@@ -362,7 +362,7 @@ fun WebChatScreen(preview: Boolean, type: String, draft: String = "", sample: Li
                                 if (!pass) { activity = tr(R.string.ct_repair); val fix = StringBuilder()
                                     runCatching { Backend.sse("/api/generate", JSONObject(body.toString()).put("prompt", tr(R.string.ct_repair_prompt) + "\n" + out.take(3000) + "\n```html\n" + html.take(60000) + "\n```")) { ev -> ev.optString("text").takeIf { it.isNotEmpty() }?.let { fix.append(it) }; if (ev.has("replaceContent")) { fix.clear(); fix.append(ev.optString("replaceContent")) } } }
                                     if (Regex("```html").containsMatchIn(fix)) { acc.clear(); acc.append(fix); upd { m -> m.copy(text = fix.toString(), steps = m.steps + Step(tr(R.string.ct_repaired), emptyList(), "done")) } } } }
-                            .onFailure { e -> upd { m -> m.copy(steps = m.steps.dropLast(1) + Step(tr(R.string.ct_sandbox_skip), emptyList(), "done", e.message.orEmpty().take(120))) } } }
+                            .onFailure { e -> upd { m -> m.copy(steps = m.steps.dropLast(1) + Step(tr(R.string.ct_sandbox_skip), emptyList(), "done", humanError(e).take(120))) } } }
                     if (acc.isEmpty()) upd { it.copy(text = tr(R.string.s_90f65bb8)) }
                 } else {
                     activity = tr(R.string.s_bf08afd5)

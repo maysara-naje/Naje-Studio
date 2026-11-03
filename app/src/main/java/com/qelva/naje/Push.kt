@@ -9,9 +9,6 @@ import androidx.core.app.NotificationCompat
 import com.google.firebase.messaging.FirebaseMessaging
 import com.google.firebase.messaging.FirebaseMessagingService
 import com.google.firebase.messaging.RemoteMessage
-import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.launch
 import kotlinx.coroutines.tasks.await
 import org.json.JSONArray
 import org.json.JSONObject
@@ -46,7 +43,9 @@ object Push {
         val t = token ?: runCatching { FirebaseMessaging.getInstance().token.await() }.getOrNull() ?: return
         val cur = runCatching { Backend.fsGet("users", uid).optJSONArray("fcmTokens") }.getOrNull() ?: JSONArray()
         if ((0 until cur.length()).any { cur.optString(it) == t }) return
-        cur.put(t); runCatching { Backend.fsPatch("users", uid, JSONObject().put("fcmTokens", cur)) } }
+        cur.put(t)
+        while (cur.length() > 8) cur.remove(0)
+        runCatching { Backend.fsPatch("users", uid, JSONObject().put("fcmTokens", cur)) } }
 
     fun show(ctx: Context, title: String, body: String, link: String?, kind: String? = null) {
         channel(ctx)
@@ -75,7 +74,10 @@ object Push {
 }
 
 class NajeMessagingService : FirebaseMessagingService() {
-    override fun onNewToken(token: String) { CoroutineScope(Dispatchers.IO).launch { Push.register(token) } }
+    override fun onNewToken(token: String) {
+        // FCM can kill the process as soon as this returns. Finish the write here; the thread is already a background one.
+        kotlinx.coroutines.runBlocking { kotlinx.coroutines.withTimeoutOrNull(12_000) { Push.register(token) } }
+    }
     override fun onMessageReceived(m: RemoteMessage) {
         val title = m.notification?.title ?: m.data["title"] ?: applicationInfo.loadLabel(packageManager).toString()
         val body = m.notification?.body ?: m.data["body"] ?: ""

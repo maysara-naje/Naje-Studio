@@ -107,7 +107,7 @@ class MainActivity : ComponentActivity() {
         takeLink(intent)
         setContent { NajeRoot(preview, args) }
     }
-    override fun onNewIntent(i: android.content.Intent) { super.onNewIntent(i); takeLink(i) }
+    override fun onNewIntent(i: android.content.Intent) { super.onNewIntent(i); setIntent(i); takeLink(i) }
     private fun takeLink(i: android.content.Intent?) { (i?.getStringExtra("naje_link") ?: i?.getStringExtra("url"))?.let { DeepLink.pending.value = it } }
 }
 

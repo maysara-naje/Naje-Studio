@@ -422,8 +422,14 @@ fun exportPdf(ctx: Context, cv: JSONObject) {
     val html = runCatching { CvJs.str(ctx, "cvToHtml", cv) }.getOrNull() ?: return
     val name = runCatching { CvJs.str(ctx, "fileBase", cv) }.getOrDefault("CV")
     val wv = android.webkit.WebView(ctx)
-    wv.webViewClient = object : android.webkit.WebViewClient() { override fun onPageFinished(v: android.webkit.WebView, url: String?) {
-        (ctx.getSystemService(Context.PRINT_SERVICE) as android.print.PrintManager).print(name, v.createPrintDocumentAdapter(name), android.print.PrintAttributes.Builder().setMediaSize(android.print.PrintAttributes.MediaSize.ISO_A4).build()) } }
+    wv.webViewClient = object : android.webkit.WebViewClient() {
+        override fun onPageFinished(v: android.webkit.WebView, url: String?) {
+            (ctx.getSystemService(Context.PRINT_SERVICE) as android.print.PrintManager).print(name, v.createPrintDocumentAdapter(name), android.print.PrintAttributes.Builder().setMediaSize(android.print.PrintAttributes.MediaSize.ISO_A4).build())
+        }
+        override fun onRenderProcessGone(view: android.webkit.WebView, detail: android.webkit.RenderProcessGoneDetail): Boolean {
+            view.destroy(); return true
+        }
+    }
     wv.loadDataWithBaseURL(null, html, "text/html", "utf-8", null)
 }
 
@@ -460,7 +466,9 @@ fun exportDocx(ctx: Context, cv: JSONObject) {
                     val ui = if (Lang.en) "English" else "Arabic"
                     val res = Backend.askNaje("${CvJs.const(ctx, "NAJE_CV_TRUTH")}\n\nحوّل نص السيرة التالي إلى JSON:\n{\"patch\":{...},\"confirm\":\"one-sentence summary in $ui of what was written, not invented\"}\n${CvJs.const(ctx, "CV_PATCH_SCHEMA")}\nExtract only what is written. Do not invent jobs, GPAs, or numbers. Leave missing fields out.\nThe confirm sentence must be in $ui. Field values stay in the user's own words.\n\nالنص:\n${raw.trim().take(12000)}")
                     val body = Regex("```(?:json)?\\s*([\\s\\S]*?)```").find(res)?.groupValues?.get(1) ?: res
-                    val j = JSONObject(body.substring(body.indexOf('{'), body.lastIndexOf('}') + 1))
+                    val start = body.indexOf('{'); val end = body.lastIndexOf('}')
+                    if (start < 0 || end <= start) error("shape")
+                    val j = JSONObject(body.substring(start, end + 1))
                     patch = j.optJSONObject("patch") ?: j.takeIf { it.has("fullName") } ?: error("shape"); confirm = j.optString("confirm").ifBlank { w(ctx, "cv.import.defaultConfirm") }
                 }.onFailure { err = w(ctx, if (it.message == "shape") "cv.import.errShape" else "cv.import.errConvert") }; busy = false } },
                 Modifier.fillMaxWidth().padding(top = 14.dp).height(50.dp), enabled = !busy, shape = RoundedCornerShape(25.dp), colors = ButtonDefaults.buttonColors(Ink, MaterialTheme.colorScheme.background)) {

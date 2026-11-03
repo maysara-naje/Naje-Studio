@@ -129,11 +129,33 @@ object BuildView { var tab by mutableStateOf("chat"); var reset by mutableStateO
                 textAlign = androidx.compose.ui.text.style.TextAlign.Center)
         } else androidx.compose.ui.viewinterop.AndroidView({ c ->
             // Reuse the same WebView across tab switches so scroll and page state stay where the user left them.
+            // Application context so the retained view does not pin the Activity. The tag is the URL we asked for:
+            // comparing WebView.url reloads forever when the site redirects.
             (BuildView.web?.takeIf { BuildView.webFor == BuildView.reset }?.also { (it.parent as? android.view.ViewGroup)?.removeView(it) }
                 ?: android.webkit.WebView(c.applicationContext).apply {
-                    settings.javaScriptEnabled = true; settings.domStorageEnabled = true; webViewClient = android.webkit.WebViewClient(); loadUrl(url) }
-                    .also { BuildView.web?.destroy(); BuildView.web = it; BuildView.webFor = BuildView.reset }) },
-            Modifier.fillMaxSize().clipToBounds(), update = { if (it.url != url) it.loadUrl(url) })
+                    settings.javaScriptEnabled = true
+                    settings.domStorageEnabled = true
+                    settings.safeBrowsingEnabled = true
+                    settings.allowFileAccess = false
+                    settings.allowContentAccess = false
+                    settings.mixedContentMode = android.webkit.WebSettings.MIXED_CONTENT_NEVER_ALLOW
+                    webViewClient = object : android.webkit.WebViewClient() {
+                        override fun shouldOverrideUrlLoading(v: android.webkit.WebView, r: android.webkit.WebResourceRequest): Boolean {
+                            val scheme = r.url.scheme
+                            if (scheme == "https" || scheme == "http") return false
+                            return true
+                        }
+                        override fun onRenderProcessGone(view: android.webkit.WebView, detail: android.webkit.RenderProcessGoneDetail): Boolean {
+                            if (BuildView.web === view) { BuildView.web = null; BuildView.webFor = -1 }
+                            (view.parent as? android.view.ViewGroup)?.removeView(view)
+                            view.destroy()
+                            return true
+                        }
+                    }
+                    tag = url
+                    loadUrl(url)
+                }.also { BuildView.web?.destroy(); BuildView.web = it; BuildView.webFor = BuildView.reset }) },
+            Modifier.fillMaxSize().clipToBounds(), update = { if (it.tag != url) { it.tag = url; it.loadUrl(url) } })
     }
 }
 

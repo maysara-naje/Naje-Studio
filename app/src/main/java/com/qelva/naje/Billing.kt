@@ -160,11 +160,21 @@ object Billing : PurchasesUpdatedListener {
             if (details[pid] == null) loadProducts()
             val d = details[pid] ?: run {
                 fail(reason(if (lastQueryCode != BillingClient.BillingResponseCode.OK) lastQueryCode else BillingClient.BillingResponseCode.ITEM_UNAVAILABLE, pid)); return@launch }
+            val c = client ?: run { fail(reason(BillingClient.BillingResponseCode.SERVICE_DISCONNECTED, pid)); return@launch }
+            suspend fun launched(r: BillingResult) {
+                if (r.responseCode == BillingClient.BillingResponseCode.ITEM_ALREADY_OWNED) {
+                    recover(); busy.value = null
+                    if (status.value == null) status.value = if (Lang.en) "This purchase is already on the account." else "هذا الشراء موجود على الحساب."
+                    return
+                }
+                if (r.responseCode != BillingClient.BillingResponseCode.OK) fail(reason(r.responseCode, pid))
+            }
             if (pid in TOPUP_OF.values) {
-                val r = client!!.launchBillingFlow(activity, BillingFlowParams.newBuilder()
+                launched(c.launchBillingFlow(activity, BillingFlowParams.newBuilder()
                     .setProductDetailsParamsList(listOf(BillingFlowParams.ProductDetailsParams.newBuilder().setProductDetails(d).build()))
-                    .setObfuscatedAccountId(accountHash(uid)).build())
-                if (r.responseCode != BillingClient.BillingResponseCode.OK) fail(reason(r.responseCode, pid)); return@launch }
+                    .setObfuscatedAccountId(accountHash(uid)).build()))
+                return@launch
+            }
             val tok = offerToken[pid] ?: run { fail(reason(BillingClient.BillingResponseCode.ITEM_UNAVAILABLE, pid)); return@launch }
             val flow = BillingFlowParams.newBuilder()
                 .setProductDetailsParamsList(listOf(BillingFlowParams.ProductDetailsParams.newBuilder().setProductDetails(d).setOfferToken(tok).build()))
@@ -175,9 +185,7 @@ object Billing : PurchasesUpdatedListener {
                 flow.setSubscriptionUpdateParams(BillingFlowParams.SubscriptionUpdateParams.newBuilder().setOldPurchaseToken(ownedSubs[v]!!)
                     .setSubscriptionReplacementMode(if (newRank > (RANK[k] ?: 0)) BillingFlowParams.SubscriptionUpdateParams.ReplacementMode.CHARGE_FULL_PRICE
                         else BillingFlowParams.SubscriptionUpdateParams.ReplacementMode.DEFERRED).build()) } }
-            val r = client!!.launchBillingFlow(activity, flow.build())
-            if (r.responseCode == BillingClient.BillingResponseCode.ITEM_ALREADY_OWNED) { recover(); return@launch }
-            if (r.responseCode != BillingClient.BillingResponseCode.OK) fail(reason(r.responseCode, pid))
+            launched(c.launchBillingFlow(activity, flow.build()))
         }
     }
 

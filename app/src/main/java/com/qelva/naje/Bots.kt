@@ -280,6 +280,7 @@ private fun previewTasks(): List<JSONObject> { val now = System.currentTimeMilli
     var phase by remember { mutableStateOf(if (preview) (PreviewFlags.sub.removePrefix("live-").takeIf { it in listOf("acquiring", "opening") } ?: "live") else "acquiring") }
     var url by remember { mutableStateOf<String?>(null) }; var err by remember { mutableStateOf<String?>(null) }; var control by remember { mutableStateOf(true) }
     var web by remember { mutableStateOf<WebView?>(null) }
+    var keys by remember { mutableStateOf(false) }; var typed by remember { mutableStateOf("") }
     if (!preview) LaunchedEffect(bot.id) {
         if (!Caps.botsCompute) { phase = "live"; err = b("الكمبيوتر غير متاح بعد.", "Computer isn’t available yet."); return@LaunchedEffect }
         runCatching { val r = Bots.acquire(bot.id); url = BuildConfig.API_BASE.replace("https://", "wss://").replace("http://", "ws://") + r.optString("vncPath"); phase = "opening" }
@@ -300,7 +301,12 @@ private fun previewTasks(): List<JSONObject> { val now = System.currentTimeMilli
             url?.let { u -> AndroidView({ c -> WebView(c).apply {
                 settings.javaScriptEnabled = true; setBackgroundColor(android.graphics.Color.BLACK)
                 val loader = WebViewAssetLoader.Builder().addPathHandler("/assets/", WebViewAssetLoader.AssetsPathHandler(c)).build()
-                webViewClient = object : WebViewClient() { override fun shouldInterceptRequest(v: WebView, r: WebResourceRequest) = loader.shouldInterceptRequest(r.url) }
+                webViewClient = object : WebViewClient() {
+                    override fun shouldInterceptRequest(v: WebView, r: WebResourceRequest) = loader.shouldInterceptRequest(r.url)
+                    override fun onRenderProcessGone(view: WebView, detail: android.webkit.RenderProcessGoneDetail): Boolean {
+                        (view.parent as? android.view.ViewGroup)?.removeView(view); view.destroy(); return true
+                    }
+                }
                 addJavascriptInterface(object { @JavascriptInterface fun state(s: String) { post { phase = s } } }, "NajeLive")
                 loadUrl("https://appassets.androidplatform.net/assets/novnc/live.html?control=1&url=" + java.net.URLEncoder.encode(u, "UTF-8")); web = this } }, Modifier.fillMaxSize()) }
             if (phase != "live") Column(horizontalAlignment = Alignment.CenterHorizontally) {
@@ -309,12 +315,39 @@ private fun previewTasks(): List<JSONObject> { val now = System.currentTimeMilli
                     StepLine(b("فتح شاشته", "Opening its screen"), done = false, active = phase == "opening") }
                 else Text(err!!, color = Color.White.copy(alpha = .8f), fontSize = 14.sp, modifier = Modifier.padding(24.dp)) } }
         Row(Modifier.fillMaxWidth().padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
-            FilterChip(control, { control = !control; web?.evaluateJavascript("najeControl(${!control})", null) }, { Text(if (control) b("أنت تتحكم", "You're in control") else b("مشاهدة فقط", "View only")) },
+            FilterChip(control, {
+                val next = !control
+                control = next
+                web?.evaluateJavascript("najeControl($next)", null)
+            }, { Text(if (control) b("أنت تتحكم", "You're in control") else b("مشاهدة فقط", "View only")) },
                 leadingIcon = { Icon(if (control) Icons.Outlined.TouchApp else Icons.Outlined.Visibility, null, Modifier.size(16.dp)) })
             Spacer(Modifier.weight(1f))
-            IconButton({ }) { Icon(Icons.Outlined.Keyboard, b("لوحة المفاتيح", "Keyboard"), tint = Color.White) }
-            IconButton({ }) { Icon(Icons.Outlined.PhotoCamera, b("لقطة", "Screenshot"), tint = Color.White) } }
+            IconButton({ keys = true }) { Icon(Icons.Outlined.Keyboard, b("لوحة المفاتيح", "Keyboard"), tint = Color.White) }
+            IconButton({
+                web?.evaluateJavascript("najeShot()") { raw ->
+                    val data = raw?.trim()?.removeSurrounding("\"")?.replace("\\/", "/") ?: return@evaluateJavascript
+                    val comma = data.indexOf(',')
+                    if (!data.startsWith("data:image") || comma < 0) return@evaluateJavascript
+                    runCatching {
+                        val bytes = android.util.Base64.decode(data.substring(comma + 1), android.util.Base64.DEFAULT)
+                        val file = java.io.File(java.io.File(ctx.cacheDir, "shared").apply { mkdirs() }, "bot-screen.png")
+                        file.writeBytes(bytes)
+                        val uri = androidx.core.content.FileProvider.getUriForFile(ctx, ctx.packageName + ".files", file)
+                        ctx.startActivity(android.content.Intent.createChooser(android.content.Intent(android.content.Intent.ACTION_SEND).setType("image/png")
+                            .putExtra(android.content.Intent.EXTRA_STREAM, uri).addFlags(android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION), b("لقطة", "Screenshot")))
+                    }
+                }
+            }) { Icon(Icons.Outlined.PhotoCamera, b("لقطة", "Screenshot"), tint = Color.White) } }
     }
+    if (keys) AlertDialog(onDismissRequest = { keys = false },
+        confirmButton = { TextButton({
+            if (!control) { control = true; web?.evaluateJavascript("najeControl(true)", null) }
+            web?.evaluateJavascript("najeType(${org.json.JSONObject.quote(typed)})", null)
+            typed = ""; keys = false
+        }, enabled = typed.isNotEmpty()) { Text(b("أرسل", "Send")) } },
+        dismissButton = { TextButton({ keys = false }) { Text(b("إلغاء", "Cancel")) } },
+        title = { Text(b("اكتب على جهاز البوت", "Type on the bot's computer")) },
+        text = { OutlinedTextField(typed, { typed = it }, Modifier.fillMaxWidth(), minLines = 2) })
 }
 
 @Composable private fun StepLine(t: String, done: Boolean, active: Boolean) = Row(Modifier.padding(top = 14.dp), verticalAlignment = Alignment.CenterVertically) {

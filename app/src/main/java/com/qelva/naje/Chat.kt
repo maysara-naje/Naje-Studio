@@ -1027,9 +1027,37 @@ fun parseUi(content: String): Pair<String, String?> {
         Column(Modifier.fillMaxSize().background(Bar).systemBarsPadding()) { Row { IconButton({ full = false }) { Icon(Icons.Outlined.Close, tr(R.string.s_9932cca0)) } }; HtmlView(html, Modifier.fillMaxSize()) } }
 }
 @android.annotation.SuppressLint("SetJavaScriptEnabled")
-@Composable fun HtmlView(html: String, modifier: Modifier) = androidx.compose.ui.viewinterop.AndroidView({ c -> android.webkit.WebView(c).apply {
-    settings.javaScriptEnabled = true; settings.allowFileAccess = false; settings.allowContentAccess = false
-    webViewClient = object : android.webkit.WebViewClient() { override fun shouldOverrideUrlLoading(v: android.webkit.WebView?, r: android.webkit.WebResourceRequest?) = true }
-    loadDataWithBaseURL("about:blank", html, "text/html", "utf-8", null) } }, modifier, update = { })
+@Composable fun HtmlView(html: String, modifier: Modifier) {
+    // epoch recreates the view after the renderer process dies (onRenderProcessGone must return true or the app is killed).
+    var epoch by remember { mutableIntStateOf(0) }
+    key(epoch) {
+        androidx.compose.ui.viewinterop.AndroidView(factory = { c -> android.webkit.WebView(c).apply {
+            settings.javaScriptEnabled = true
+            settings.allowFileAccess = false
+            settings.allowContentAccess = false
+            settings.safeBrowsingEnabled = true
+            @Suppress("DEPRECATION") settings.allowUniversalAccessFromFileURLs = false
+            settings.mixedContentMode = android.webkit.WebSettings.MIXED_CONTENT_NEVER_ALLOW
+            webViewClient = object : android.webkit.WebViewClient() {
+                override fun shouldOverrideUrlLoading(v: android.webkit.WebView?, r: android.webkit.WebResourceRequest?) = true
+                override fun shouldInterceptRequest(v: android.webkit.WebView?, r: android.webkit.WebResourceRequest?): android.webkit.WebResourceResponse? {
+                    val scheme = r?.url?.scheme ?: return null
+                    if (scheme == "https" || scheme == "http" || scheme == "data" || scheme == "blob" || scheme == "about") return null
+                    return android.webkit.WebResourceResponse("text/plain", "utf-8", java.io.ByteArrayInputStream(ByteArray(0)))
+                }
+                override fun onRenderProcessGone(view: android.webkit.WebView, detail: android.webkit.RenderProcessGoneDetail): Boolean {
+                    (view.parent as? android.view.ViewGroup)?.removeView(view)
+                    view.destroy()
+                    android.os.Handler(android.os.Looper.getMainLooper()).post { epoch++ }
+                    return true
+                }
+            }
+            tag = html
+            loadDataWithBaseURL("https://naje.invalid/", html, "text/html", "utf-8", null)
+        } }, modifier = modifier, update = { wv ->
+            if (wv.tag != html) { wv.tag = html; wv.loadDataWithBaseURL("https://naje.invalid/", html, "text/html", "utf-8", null) }
+        }, onRelease = { it.destroy() })
+    }
+}
 
 private fun pubAppName(): String = BuildPub.project?.optString("name")?.takeIf { it.isNotBlank() } ?: BuildPub.name ?: if (Lang.en) "My app" else "تطبيقي"

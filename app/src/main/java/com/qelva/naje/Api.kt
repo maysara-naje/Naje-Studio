@@ -217,21 +217,36 @@ object Backend {
         v1("/cv/ask-form", JSONObject().put("cv", cv).put("target_role", targetRole))
     suspend fun cvAskFormApply(cv: JSONObject, answers: JSONObject) =
         v1("/cv/ask-form/apply", JSONObject().put("cv", cv).put("answers", answers))
-    /** POST that returns a file (web developer/export → zip). */
-    /** GET a binary (zip) with the session token into [out]. */
-    suspend fun downloadGet(path: String, out: java.io.File): java.io.File = withContext(Dispatchers.IO) {
-        val b = Request.Builder().url(BuildConfig.API_BASE + path); token()?.let { b.header("Authorization", "Bearer $it") }
-        http.newCall(b.build()).execute().use { r -> if (!r.isSuccessful) throw ApiError(tr(R.string.dv_export_fail), r.code); r.body?.byteStream()?.use { i -> out.outputStream().use { i.copyTo(it) } } }; out }
-    suspend fun downloadTo(path: String, body: JSONObject, out: java.io.File): java.io.File = withContext(Dispatchers.IO) {
-        val b = Request.Builder().url(BuildConfig.API_BASE + path); token()?.let { b.header("Authorization", "Bearer $it") }
-        b.post(body.toString().toRequestBody("application/json".toMediaType()))
-        http.newCall(b.build()).execute().use { r -> if (!r.isSuccessful) throw ApiError(tr(R.string.dv_export_fail), r.code); r.body?.byteStream()?.use { i -> out.outputStream().use { i.copyTo(it) } } }; out }
+    /** GET a binary (zip) with the session token into [out]. Retries once after a 401 refresh. A missing body is a failure, not an empty file. */
+    suspend fun downloadGet(path: String, out: java.io.File) = download(path, null, out)
+    suspend fun downloadTo(path: String, body: JSONObject, out: java.io.File) = download(path, body, out)
+    private suspend fun download(path: String, body: JSONObject?, out: java.io.File): java.io.File {
+        var force = false
+        while (true) {
+            val b = Request.Builder().url(BuildConfig.API_BASE + path)
+            val tok = token(force = force)
+            if (auth?.currentUser != null && tok.isNullOrBlank()) throw ApiError(tr(R.string.s_b0f5ce91), 401)
+            tok?.let { b.header("Authorization", "Bearer $it") }
+            if (body != null) b.post(body.toString().toRequestBody("application/json".toMediaType()))
+            val retry = exec(b.build(), CALL_CAP_S) { r ->
+                if (r.code == 401 && !force && auth?.currentUser != null) true
+                else if (!r.isSuccessful) throw ApiError(tr(R.string.dv_export_fail), r.code)
+                else {
+                    val stream = r.body?.byteStream() ?: throw ApiError(tr(R.string.dv_export_fail), r.code)
+                    out.outputStream().use { stream.copyTo(it) }
+                    false
+                }
+            }
+            if (!retry) return out
+            force = true
+        }
+    }
     suspend fun send(path: String, body: JSONObject, method: String) = JSONObject(raw(BuildConfig.API_BASE + path, body, method).ifBlank { "{}" })
     suspend fun call(path: String, body: JSONObject? = null) = JSONObject(raw(BuildConfig.API_BASE + path, body).ifBlank { "{}" })
 
     suspend fun balance(): Double = call("/api/user/balance").optDouble("balance", 0.0)
 
-    fun ctx(studio: String?, mode: String?, extra: JSONObject? = null) = JSONObject().put("platform", "android").put("locale", "ar")
+    fun ctx(studio: String?, mode: String?, extra: JSONObject? = null) = JSONObject().put("platform", "android").put("locale", if (Lang.en) "en" else "ar")
         .put("surface", studio ?: "chat").put("mode", mode).apply { extra?.keys()?.forEach { put(it, extra.get(it)) } }
 
     suspend fun chatTurn(history: List<Msg>, tier: String?, context: JSONObject, userMemory: JSONObject? = null): JSONObject {
@@ -380,7 +395,7 @@ object Backend {
                         val raw = brand(when { line.startsWith("data: ") -> line.substring(6); line.startsWith("{") -> line; else -> continue })
                         if (raw == "[DONE]") break
                         val ev = runCatching { JSONObject(raw) }.getOrNull() ?: continue
-                        if (ev.optString("error").isNotBlank() && ev.optString("type") != "progress") throw ApiError(ev.optString("error"))
+                        if (ev.optString("error").isNotBlank() && ev.optString("type") != "progress") throw ApiError(humanError(Exception(ev.optString("error"))))
                         withContext(Dispatchers.Main) { onEvent(ev) } }
                     false
                 }
@@ -416,7 +431,7 @@ object Backend {
             if (j != null && tracked) BgTasks.update(jobId, listOfNotNull(j.optString("stepLabel").ifBlank { null }, j.optString("message").ifBlank { null }),
                 if (j.has("progress")) j.optInt("progress") / 100f else null)
             if (st in listOf("completed", "succeeded", "done")) { if (tracked) BgTasks.finish(jobId, "done"); return j!! }
-            if (st in listOf("failed", "expired", "cancelled")) { if (tracked) BgTasks.finish(jobId, if (st == "cancelled") "cancelled" else "failed"); throw ApiError(j!!.optString("error").ifBlank { tr(R.string.s_bda83563) }) }
+            if (st in listOf("failed", "expired", "cancelled")) { if (tracked) BgTasks.finish(jobId, if (st == "cancelled") "cancelled" else "failed"); throw ApiError(humanError(Exception(j!!.optString("error").ifBlank { tr(R.string.s_bda83563) }))) }
             onTick(when { j == null -> tr(R.string.s_8de2ed4f); j.has("progress") -> "${j.optInt("progress")}%"; j.has("stepLabel") -> j.optString("stepLabel"); else -> st.ifBlank { tr(R.string.s_fc0b6cce) } })
             kotlinx.coroutines.delay(if (i++ < 10) 3000 else 6000)
         }

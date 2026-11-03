@@ -12,6 +12,14 @@ function connect() {
   rfb.addEventListener('disconnect', (e) => say(e.detail.clean ? 'closed' : 'lost'));
 }
 window.najeControl = (on) => { if (rfb) rfb.viewOnly = !on; };
+window.najeType = (text) => {
+  if (!rfb || !text) return;
+  for (const ch of text) {
+    if (ch === '\n') { rfb.sendKey(0xff0d, 'Enter'); continue; }
+    const cp = ch.codePointAt(0);
+    rfb.sendKey(cp < 256 ? cp : (0x01000000 + cp), 'Unidentified');
+  }
+};
 window.najeKeys = (combo) => { if (rfb) rfb.sendCtrlAltDel && combo === 'cad' && rfb.sendCtrlAltDel(); };
 window.najeShot = () => { const c = document.querySelector('canvas'); return c ? c.toDataURL('image/png') : ''; };
 connect();

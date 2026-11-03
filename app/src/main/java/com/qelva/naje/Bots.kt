@@ -172,11 +172,14 @@ private val SUGGEST = listOf(
         Row(Modifier.fillMaxWidth().padding(12.dp).tile(24.dp).padding(start = 8.dp, end = 8.dp, top = 4.dp, bottom = 4.dp), verticalAlignment = Alignment.CenterVertically) {
             val ready = input.isNotBlank()
             val showTalk = !ready && Caps.live
-            Box(Modifier.size(36.dp).clip(CircleShape).background(if (showTalk || ready) Ink else W.zinc100).clickable(enabled = showTalk || ready) {
-                if (showTalk) LiveCall.open = true else send(input)
+            val view = androidx.compose.ui.platform.LocalView.current
+            PopSwap(if (showTalk) "talk" else if (ready) "go" else "idle") {
+            Box(Modifier.size(36.dp).pressScale(.92f).clip(CircleShape).background(if (showTalk || ready) Ink else W.zinc100).clickable(enabled = showTalk || ready) {
+                if (showTalk) LiveCall.open = true else { Haptic.confirm(view); send(input) }
             }, contentAlignment = Alignment.Center) {
                 if (showTalk) Icon(NajeCallWave, b("مكالمة", "Call"), tint = W.inverse, modifier = Modifier.size(18.dp))
                 else Icon(LuArrowUp, b("إرسال", "Send"), tint = if (ready) W.inverse else Muted, modifier = Modifier.size(18.dp))
+            }
             }
             Box(Modifier.size(36.dp).clip(CircleShape).clickable {
                 val i = android.content.Intent(android.speech.RecognizerIntent.ACTION_RECOGNIZE_SPEECH)

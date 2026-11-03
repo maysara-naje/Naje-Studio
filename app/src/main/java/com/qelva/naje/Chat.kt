@@ -543,10 +543,14 @@ fun Composer(input: String, onInput: (String) -> Unit, busy: Boolean, studio: St
                 Row(Modifier.fillMaxWidth().padding(start = 8.dp, end = 8.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                     val showTalk = !ready && !busy && Caps.live
                     val showStop = busy && !ready
-                    Box(Modifier.size(36.dp).clip(CircleShape).background(if (showTalk || showStop || ready) W.ink else W.zinc100).clickable(enabled = showTalk || showStop || ready) {
+                    val face = when { showTalk -> "talk"; showStop -> "stop"; ready -> "go"; else -> "idle" }
+                    val view = androidx.compose.ui.platform.LocalView.current
+                    PopSwap(face) {
+                    Box(Modifier.size(36.dp).pressScale(.92f).clip(CircleShape).background(if (showTalk || showStop || ready) W.ink else W.zinc100).clickable(enabled = showTalk || showStop || ready) {
                         when {
                             showTalk -> LiveCall.open = true
-                            else -> onSend()
+                            showStop -> onSend()
+                            else -> { Haptic.confirm(view); onSend() }
                         }
                     }, contentAlignment = Alignment.Center) {
                         when {
@@ -554,6 +558,7 @@ fun Composer(input: String, onInput: (String) -> Unit, busy: Boolean, studio: St
                             showStop -> Box(Modifier.size(10.dp).clip(RoundedCornerShape(2.dp)).background(W.inverse))
                             else -> Icon(LuArrowUp, if (Lang.en) "Send" else "إرسال", tint = if (ready) W.inverse else mute, modifier = Modifier.size(18.dp))
                         }
+                    }
                     }
                     Spacer(Modifier.width(4.dp))
                     WebTool({

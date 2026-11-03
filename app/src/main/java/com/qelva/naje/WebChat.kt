@@ -672,24 +672,27 @@ fun WebComposer(input: String, onInput: (String) -> Unit, busy: Boolean, onStop:
                 else -> if (Lang.en) "Ask about anything" else "اسأل عن أي شيء"
             }
             val textBox = type == "text" || type == "general"
-            val hap = androidx.compose.ui.platform.LocalHapticFeedback.current
             val canSend = input.isNotBlank() || hasPaste
             val showTalk = input.isBlank() && !busy && Caps.live && textBox
             val showStop = busy && onStop != null && !canSend // typed text while busy → send (steer) instead of stop
             @Composable fun SendOrStop() {
+                val key = when { showTalk -> "talk"; showStop -> "stop"; canSend -> "go"; else -> "idle" }
+                val view = androidx.compose.ui.platform.LocalView.current
+                PopSwap(key) {
                 when {
                     // Owner (t403u): the call button is black (ink) like the web's primary action, not blue.
                     showTalk -> Box(Modifier.size(32.dp).pressScale(.92f).clip(androidx.compose.foundation.shape.CircleShape).background(W.ink).clickable { LiveCall.open = true }
                         .semantics { contentDescription = if (Lang.en) "Live call with NAJE" else "مكالمة مباشرة مع ناجي" }, contentAlignment = Alignment.Center) {
                         Icon(NajeCallWave, null, Modifier.size(18.dp), tint = W.inverse) }
                     showStop -> Box(Modifier.size(32.dp).pressScale(.92f).clip(androidx.compose.foundation.shape.CircleShape).background(W.ink).clickable {
-                        hap.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.LongPress); onStop?.invoke()
+                        Haptic.reject(view); onStop?.invoke()
                     }.semantics { contentDescription = if (Lang.en) "Stop" else "إيقاف" }, contentAlignment = Alignment.Center) {
                         Box(Modifier.size(10.dp).clip(RoundedCornerShape(2.dp)).background(W.inverse)) }
                     else -> Box(Modifier.size(32.dp).pressScale(.92f).clip(androidx.compose.foundation.shape.CircleShape).background(if (canSend) W.ink else W.zinc300).clickable(enabled = canSend) {
-                        hap.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.LongPress); onSend()
+                        Haptic.confirm(view); onSend()
                     }.semantics { contentDescription = if (Lang.en) "Send" else "إرسال" }, contentAlignment = Alignment.Center) {
                         Icon(LuArrowUpBold, null, Modifier.size(16.dp), tint = androidx.compose.ui.graphics.Color.White) }
+                }
                 }
             }
             @Composable fun AttachPlus() {

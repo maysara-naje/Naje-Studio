@@ -225,3 +225,16 @@ private object MarkOnce { var shown = false }
             clipRect(left = if (rtl) size.width - w else 0f, right = if (rtl) size.width else w) { this@drawWithContent.drawContent() } },
         tint = MaterialTheme.colorScheme.onSurface)
 }
+
+/** Icon swap in the composer: the call mark becomes send (or stop) with a short firm scale, not a hard cut. */
+@Composable fun PopSwap(key: Any, content: @Composable () -> Unit) {
+    val still = reducedMotion() || LocalStill.current
+    val a = remember { Animatable(1f) }
+    var seen by remember { mutableStateOf(false) }
+    LaunchedEffect(key) {
+        if (!seen || still) { seen = true; a.snapTo(1f); return@LaunchedEffect }
+        a.snapTo(.76f)
+        a.animateTo(1f, spring(dampingRatio = .58f, stiffness = 720f))
+    }
+    Box(Modifier.graphicsLayer { scaleX = a.value; scaleY = a.value }) { content() }
+}

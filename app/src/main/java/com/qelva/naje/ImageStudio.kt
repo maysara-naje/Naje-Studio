@@ -128,37 +128,67 @@ private val SHAPES = listOf("circle", "square", "arrow", "line", "heart", "star"
         return Rect((box.width - w) / 2f, (box.height - h) / 2f, (box.width + w) / 2f, (box.height + h) / 2f)
     }
     fun saveDraw() {
+        Haptic.confirm(view)
         scope.launch {
             val ok = withContext(Dispatchers.Default) { saveDrawing(ctx, url, marks.toList(), fit(), intrinsic) }
-            android.widget.Toast.makeText(ctx, if (ok) t("انحفظ الرسم", "Drawing saved") else t("ما قدرنا نحفظ الرسم", "Couldn't save the drawing"), android.widget.Toast.LENGTH_SHORT).show()
+            if (!ok) android.widget.Toast.makeText(ctx, t("ما قدرنا نحفظ الرسم", "Couldn't save the drawing"), android.widget.Toast.LENGTH_SHORT).show()
         }
     }
     val drawing = mode == StudioMode.Remove || mode == StudioMode.Draw
     val drawKind = if (mode == StudioMode.Remove) "free" else kind
     val drawColor = if (mode == StudioMode.Remove) Color(0x803B82F6) else color
+    var finger by remember { mutableStateOf<Offset?>(null) }
+    val view = androidx.compose.ui.platform.LocalView.current
     val keep = nearestRatio()
     Dialog(dismiss, DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)) {
         CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
         Box(Modifier.fillMaxSize().background(Color.Black)) {
-            if (mode == StudioMode.Edit) EditPane(url, note, { note = it }, pins, { pins.add(it) }, { if (pins.isNotEmpty()) pins.removeAt(pins.lastIndex) }, t)
+            if (mode == StudioMode.Edit) EditPane(url, note, { note = it }, pins, { pins.add(it); Haptic.tick(view) }, { if (pins.isNotEmpty()) { pins.removeAt(pins.lastIndex); Haptic.tick(view) } }, t)
             else Box(Modifier.fillMaxSize().padding(top = 92.dp, bottom = if (mode == StudioMode.View) 128.dp else 150.dp), contentAlignment = Alignment.Center) {
                 Box(Modifier.fillMaxSize().onSizeChanged { box = it }) {
                     AsyncImage(imageModel(url), null, Modifier.fillMaxSize().clip(RoundedCornerShape(22.dp)), contentScale = ContentScale.Fit,
                         onSuccess = { intrinsic = it.painter.intrinsicSize })
-                    if (drawing || marks.isNotEmpty()) Canvas(Modifier.fillMaxSize().then(if (drawing) Modifier.pointerInput(drawKind, brush, drawColor) {
+                    if (drawing || marks.isNotEmpty() || finger != null) Canvas(Modifier.fillMaxSize().then(if (drawing) Modifier.pointerInput(drawKind, brush, drawColor) {
                         detectDragGestures(
-                            onDragStart = { p -> redo.clear(); marks.add(Mark(listOf(p), drawColor, brush, drawKind)) },
-                            onDrag = { ch, _ -> val last = marks.lastOrNull() ?: return@detectDragGestures
-                                val pts = if (drawKind == "free") last.pts + ch.position else listOf(last.pts.first(), ch.position)
+                            onDragStart = { p -> finger = p; redo.clear(); marks.add(Mark(listOf(p), drawColor, brush, drawKind)) },
+                            onDragEnd = { finger = null },
+                            onDragCancel = { finger = null },
+                            onDrag = { ch, _ -> finger = ch.position
+                                val last = marks.lastOrNull() ?: return@detectDragGestures
+                                val pts = if (drawKind == "free" || drawKind == "eraser") last.pts + ch.position else listOf(last.pts.first(), ch.position)
                                 marks[marks.lastIndex] = last.copy(pts = pts) },
                         )
                     } else Modifier)) {
                         marks.forEach { drawMark(it, mode == StudioMode.Remove) }
+                        finger?.let { p ->
+                            drawCircle(Color.White.copy(alpha = .16f), brush / 2f, p)
+                            drawCircle(Color.White.copy(alpha = .9f), brush / 2f, p, style = Stroke(width = 1.6f))
+                        }
+                    }
+                    if (mode == StudioMode.View && aspect != null) Canvas(Modifier.fillMaxSize()) {
+                        val c = cropOf(aspect!!, fit())
+                        val dim = Color.Black.copy(alpha = .55f)
+                        drawRect(dim, Offset(0f, 0f), Size(size.width, c.top.coerceAtLeast(0f)))
+                        drawRect(dim, Offset(0f, c.bottom), Size(size.width, (size.height - c.bottom).coerceAtLeast(0f)))
+                        drawRect(dim, Offset(0f, c.top), Size(c.left.coerceAtLeast(0f), c.height))
+                        drawRect(dim, Offset(c.right, c.top), Size((size.width - c.right).coerceAtLeast(0f), c.height))
+                        drawRect(Color.White, Offset(c.left, c.top), Size(c.width, c.height), style = Stroke(width = 2.2f))
+                        val hair = Color.White.copy(alpha = .28f)
+                        for (i in 1..2) {
+                            drawLine(hair, Offset(c.left + c.width * i / 3f, c.top), Offset(c.left + c.width * i / 3f, c.bottom), 1f)
+                            drawLine(hair, Offset(c.left, c.top + c.height * i / 3f), Offset(c.right, c.top + c.height * i / 3f), 1f)
+                        }
+                        val tag = android.graphics.Paint().apply { color = android.graphics.Color.WHITE; textAlign = android.graphics.Paint.Align.CENTER; textSize = 13.sp.toPx(); isAntiAlias = true; isFakeBoldText = true }
+                        drawContext.canvas.nativeCanvas.drawText(aspect!!, c.center.x, (c.top + 22.dp.toPx()).coerceAtMost(c.bottom - 8f), tag)
                     }
                     if (mode == StudioMode.Draw || mode == StudioMode.Remove) BrushRail(brush, { brush = it }, Modifier.align(Alignment.CenterEnd).padding(end = 6.dp))
                 }
             }
-            if (mode == StudioMode.Draw && shapesOpen) ShapesPanel(kind, { kind = it }, Modifier.align(Alignment.TopCenter).statusBarsPadding().padding(top = 68.dp, start = 16.dp, end = 16.dp))
+            androidx.compose.animation.AnimatedVisibility(mode == StudioMode.Draw && shapesOpen, Modifier.align(Alignment.TopCenter).statusBarsPadding().padding(top = 68.dp).padding(horizontal = 16.dp),
+                enter = androidx.compose.animation.fadeIn(androidx.compose.animation.core.tween(160)) + androidx.compose.animation.slideInVertically(androidx.compose.animation.core.tween(200)) { -it / 5 },
+                exit = androidx.compose.animation.fadeOut(androidx.compose.animation.core.tween(120))) {
+                ShapesPanel(kind, { kind = it; Haptic.tick(view) }, Modifier.fillMaxWidth())
+            }
             StudioTop(mode, marks.isNotEmpty() || aspect != null || (mode == StudioMode.Edit && (note.isNotBlank() || pins.isNotEmpty())),
                 onClose = {
                     when (mode) {
@@ -169,14 +199,17 @@ private val SHAPES = listOf("circle", "square", "arrow", "line", "heart", "star"
                 onSend = {
                     when (mode) {
                         StudioMode.Remove -> scope.launch {
+                            Haptic.confirm(view)
                             val mask = withContext(Dispatchers.Default) { maskPng(marks, fit(), intrinsic) }
                             commit(mask, t("أزل المنطقة المحددة وكمّل الخلفية بشكل طبيعي، بدون ما تغيّر باقي الصورة.", "Remove the marked region and fill the background naturally. Leave the rest of the image unchanged."), keep)
                         }
                         StudioMode.Edit -> {
+                            Haptic.confirm(view)
                             val pinsNote = if (pins.isEmpty()) "" else "\n" + t("ملاحظات على الصورة: ${pins.size} نقاط.", "Notes on the image: ${pins.size} pins.")
                             commit(null, (note.ifBlank { t("عدّل الصورة حسب الملاحظات.", "Edit the image from the notes.") }) + pinsNote, keep)
                         }
                         else -> aspect?.let { r ->
+                            Haptic.confirm(view)
                             val label = ASPECTS.first { it.first == r }.second.let { if (en) it.second else it.first }
                             commit(null, t("أعد تأطير الصورة بنسبة $r ($label) مع الإبقاء على الأشخاص والمحتوى المهم.", "Reframe the image to $r ($label), keeping the people and the important content."), r)
                         }
@@ -191,7 +224,8 @@ private val SHAPES = listOf("circle", "square", "arrow", "line", "heart", "star"
                 drawKind = kind, shapesOpen = shapesOpen, onDrawKind = { kind = it; if (it != "shapes") shapesOpen = false }, onToggleShapes = { shapesOpen = !shapesOpen },
                 t = ::t,
             )
-            if (mode == StudioMode.View) ToolRow(Modifier.align(Alignment.BottomCenter)) { id ->
+            if (mode == StudioMode.View) ToolRow(Modifier.align(Alignment.BottomCenter), if (aspectOpen) "resize" else null) { id ->
+                Haptic.tick(view)
                 when (id) {
                     "resize" -> aspectOpen = !aspectOpen
                     else -> {
@@ -202,13 +236,19 @@ private val SHAPES = listOf("circle", "square", "arrow", "line", "heart", "star"
             }
             if (mode == StudioMode.Remove && marks.isEmpty()) Text(t("ارسم على الصورة لتحديد المنطقة المراد إزالتها", "Draw on the image to mark what should go"),
                 Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(bottom = 28.dp, start = 24.dp, end = 24.dp), color = Color.White.copy(alpha = .9f), fontSize = 15.sp, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
-            if (aspectOpen && mode == StudioMode.View) AspectMenu(aspect, Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(bottom = 112.dp)) { aspect = it }
-            if (mode == StudioMode.Draw) ColorRow(color, { color = it }, marks.isNotEmpty(), { if (marks.isNotEmpty()) redo.add(marks.removeAt(marks.lastIndex)) }, Modifier.align(Alignment.BottomCenter))
+            androidx.compose.animation.AnimatedVisibility(aspectOpen && mode == StudioMode.View, Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(bottom = 112.dp),
+                enter = androidx.compose.animation.fadeIn(androidx.compose.animation.core.tween(160)) + androidx.compose.animation.slideInVertically(androidx.compose.animation.core.tween(220)) { it / 4 },
+                exit = androidx.compose.animation.fadeOut(androidx.compose.animation.core.tween(120))) {
+                AspectMenu(aspect, Modifier) { aspect = it; Haptic.segment(view) }
+            }
+            if (mode == StudioMode.Draw) ColorRow(color, { color = it; Haptic.tick(view) }, marks.isNotEmpty(), { if (marks.isNotEmpty()) { redo.add(marks.removeAt(marks.lastIndex)); Haptic.tick(view) } }, Modifier.align(Alignment.BottomCenter))
             if (drawing && mode != StudioMode.Draw) UndoPair(marks.isNotEmpty(), redo.isNotEmpty(),
-                { if (marks.isNotEmpty()) redo.add(marks.removeAt(marks.lastIndex)) },
-                { if (redo.isNotEmpty()) marks.add(redo.removeAt(redo.lastIndex)) },
+                { if (marks.isNotEmpty()) { redo.add(marks.removeAt(marks.lastIndex)); Haptic.tick(view) } },
+                { if (redo.isNotEmpty()) { marks.add(redo.removeAt(redo.lastIndex)); Haptic.tick(view) } },
                 Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(bottom = 78.dp))
-            if (more) MoreCard(voted, fav, onVote, onFav, { more = false; help = true }, { more = false }, ::t)
+            androidx.compose.animation.AnimatedVisibility(more, Modifier.fillMaxSize(), enter = androidx.compose.animation.fadeIn(androidx.compose.animation.core.tween(140)), exit = androidx.compose.animation.fadeOut(androidx.compose.animation.core.tween(100))) {
+                MoreCard(voted, fav, onVote, onFav, { more = false; help = true }, { more = false }, ::t)
+            }
             if (help) HelpCard({ help = false }, ::t)
         }
         }
@@ -219,12 +259,12 @@ private val SHAPES = listOf("circle", "square", "arrow", "line", "heart", "star"
     val sendNow = canSend && mode != StudioMode.Draw
     Box(Modifier.fillMaxWidth().statusBarsPadding().padding(horizontal = 16.dp, vertical = 8.dp).heightIn(min = 52.dp)) {
         Row(Modifier.align(Alignment.CenterStart), verticalAlignment = Alignment.CenterVertically) {
-            if (mode == StudioMode.Draw) Box(Modifier.clip(RoundedCornerShape(22.dp)).background(Color(0xFF2A2A2A)).clickable(onClick = onSave).heightIn(min = 40.dp).padding(horizontal = 16.dp), contentAlignment = Alignment.Center) {
+            if (mode == StudioMode.Draw) Box(Modifier.clip(RoundedCornerShape(22.dp)).background(Color(0xFF2A2A2A)).pressScale(.96f).clickable(onClick = onSave).heightIn(min = 40.dp).padding(horizontal = 16.dp), contentAlignment = Alignment.Center) {
                 Text(t("حفظ", "Save"), color = Color.White, fontSize = 15.sp)
-            } else if (sendNow) Box(Modifier.clip(RoundedCornerShape(24.dp)).background(Color.White).clickable(onClick = onSend).heightIn(min = 44.dp).padding(horizontal = 18.dp), contentAlignment = Alignment.Center) {
+            } else if (sendNow) Box(Modifier.clip(RoundedCornerShape(24.dp)).background(Color.White).pressScale(.96f).clickable(onClick = onSend).heightIn(min = 44.dp).padding(horizontal = 18.dp), contentAlignment = Alignment.Center) {
                 Text(t("إرسال", "Send"), color = Color.Black, fontSize = 16.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold)
             } else if (mode == StudioMode.View) {
-                Box(Modifier.clip(RoundedCornerShape(24.dp)).background(Color.White).clickable(onClick = onShare).heightIn(min = 44.dp).padding(horizontal = 16.dp), contentAlignment = Alignment.Center) {
+                Box(Modifier.clip(RoundedCornerShape(24.dp)).background(Color.White).pressScale(.96f).clickable(onClick = onShare).heightIn(min = 44.dp).padding(horizontal = 16.dp), contentAlignment = Alignment.Center) {
                     Text(t("مشاركة", "Share"), color = Color.Black, fontSize = 16.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold)
                 }
                 Spacer(Modifier.width(8.dp))
@@ -249,18 +289,19 @@ private val SHAPES = listOf("circle", "square", "arrow", "line", "heart", "star"
 }
 
 @Composable private fun CircleBtn(onClick: () -> Unit, modifier: Modifier = Modifier, icon: @Composable () -> Unit) =
-    Box(modifier.size(44.dp).clip(CircleShape).background(Color(0xFF2C2C2E)).clickable(onClick = onClick), contentAlignment = Alignment.Center) { icon() }
+    Box(modifier.pressScale(.92f).size(44.dp).clip(CircleShape).background(Color(0xFF2C2C2E)).clickable(onClick = onClick), contentAlignment = Alignment.Center) { icon() }
 
-@Composable private fun ToolRow(mod: Modifier, pick: (String) -> Unit) {
+@Composable private fun ToolRow(mod: Modifier, active: String?, pick: (String) -> Unit) {
     val en = Lang.en
     Row(mod.fillMaxWidth().navigationBarsPadding().padding(bottom = 18.dp, start = 12.dp, end = 12.dp), horizontalArrangement = Arrangement.SpaceEvenly) {
         listOf("remove" to (Icons.Outlined.AutoFixOff to (if (en) "Remove" else "إزالة")),
             "resize" to (Icons.Outlined.Crop to (if (en) "Resize" else "تغيير الحجم")),
             "draw" to (Icons.Outlined.Draw to (if (en) "Draw" else "رسم")),
             "edit" to (Icons.Outlined.AddComment to (if (en) "Edit" else "تعديل"))).forEach { (id, pair) ->
-            Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.clickable { pick(id) }.padding(6.dp)) {
-                Box(Modifier.size(52.dp).clip(CircleShape).background(Color(0xFF2C2C2E)), contentAlignment = Alignment.Center) { Icon(pair.first, pair.second, tint = Color.White, modifier = Modifier.size(22.dp)) }
-                Text(pair.second, color = Color.White, fontSize = 12.sp, modifier = Modifier.padding(top = 6.dp))
+            val on = active == id
+            Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.pressScale(.94f).clickable { pick(id) }.padding(6.dp)) {
+                Box(Modifier.size(52.dp).clip(CircleShape).background(if (on) Color(0xFF3A3A3C) else Color(0xFF2C2C2E)).border(if (on) 1.5.dp else 0.dp, Color.White.copy(alpha = .8f), CircleShape), contentAlignment = Alignment.Center) { Icon(pair.first, pair.second, tint = Color.White, modifier = Modifier.size(22.dp)) }
+                Text(pair.second, color = Color.White, fontSize = 12.sp, fontWeight = if (on) androidx.compose.ui.text.font.FontWeight.SemiBold else androidx.compose.ui.text.font.FontWeight.Normal, modifier = Modifier.padding(top = 6.dp))
             }
         }
     }
@@ -290,6 +331,7 @@ private val SHAPES = listOf("circle", "square", "arrow", "line", "heart", "star"
 
 @Composable private fun BrushRail(value: Float, onChange: (Float) -> Unit, mod: Modifier) {
     val frac = ((value - 8f) / (72f - 8f)).coerceIn(0f, 1f)
+    val y by androidx.compose.animation.core.animateDpAsState((frac * 112f).dp, androidx.compose.animation.core.spring(dampingRatio = .78f, stiffness = 700f), label = "brush")
     Box(mod.width(36.dp).height(160.dp).pointerInput(Unit) {
         detectDragGestures { ch, _ ->
             val y = ch.position.y.coerceIn(0f, size.height.toFloat())
@@ -297,7 +339,7 @@ private val SHAPES = listOf("circle", "square", "arrow", "line", "heart", "star"
         }
     }, contentAlignment = Alignment.Center) {
         Box(Modifier.width(2.dp).height(140.dp).background(Color.White.copy(alpha = .7f)))
-        Box(Modifier.align(Alignment.BottomCenter).padding(bottom = (frac * 112f).dp).size((16f + frac * 16f).dp).clip(CircleShape).background(Color.White))
+        Box(Modifier.align(Alignment.BottomCenter).padding(bottom = y).size((16f + frac * 16f).dp).clip(CircleShape).background(Color.White))
     }
 }
 
@@ -307,7 +349,7 @@ private val SHAPES = listOf("circle", "square", "arrow", "line", "heart", "star"
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
                 row.forEach { id ->
                     val on = kind == id
-                    Box(Modifier.size(48.dp).clip(RoundedCornerShape(14.dp)).background(if (on) Color(0xFF3A3A3C) else Color.Transparent).clickable { onKind(id) }, contentAlignment = Alignment.Center) {
+                    Box(Modifier.size(48.dp).pressScale(.92f).clip(RoundedCornerShape(14.dp)).background(if (on) Color(0xFF3A3A3C) else Color.Transparent).clickable { onKind(id) }, contentAlignment = Alignment.Center) {
                         Icon(shapeIcon(id), id, tint = Color.White, modifier = Modifier.size(22.dp))
                     }
                 }
@@ -321,14 +363,14 @@ private val SHAPES = listOf("circle", "square", "arrow", "line", "heart", "star"
         CircleBtn(onUndo) { Icon(Icons.Outlined.Undo, null, tint = if (canUndo) Color.White else Color.White.copy(alpha = .35f)) }
         listOf(Color(0xFFF5A524), Color(0xFFE5484D), Color(0xFFB0B0B0), Color(0xFF1A1A1A), Color.White).forEach { c ->
             val on = color == c
-            Box(Modifier.size(if (on) 34.dp else 28.dp).clip(CircleShape).background(c).border(if (on) 2.dp else if (c == Color.White) 1.dp else 0.dp, if (on) Color.White else Color.White.copy(alpha = .35f), CircleShape).clickable { onColor(c) })
+            Box(Modifier.size(if (on) 34.dp else 28.dp).pressScale(.9f).clip(CircleShape).background(c).border(if (on) 2.dp else if (c == Color.White) 1.dp else 0.dp, if (on) Color.White else Color.White.copy(alpha = .35f), CircleShape).clickable { onColor(c) })
         }
         Box(Modifier.size(32.dp).clip(CircleShape).border(if (color == Color(0xFF7C5CFF)) 2.dp else 0.dp, Color.White, CircleShape).background(androidx.compose.ui.graphics.Brush.sweepGradient(listOf(Color.Red, Color.Yellow, Color.Green, Color.Cyan, Color.Blue, Color.Red))).clickable { onColor(Color(0xFF7C5CFF)) })
     }
 }
 
 @Composable private fun ToolMini(icon: androidx.compose.ui.graphics.vector.ImageVector, on: Boolean, go: () -> Unit) =
-    Box(Modifier.size(44.dp).clip(CircleShape).background(if (on) Color(0xFF3A3A3C) else Color(0xFF2C2C2E)).clickable(onClick = go), contentAlignment = Alignment.Center) {
+    Box(Modifier.pressScale(.9f).size(44.dp).clip(CircleShape).background(if (on) Color(0xFF3A3A3C) else Color(0xFF2C2C2E)).clickable(onClick = go), contentAlignment = Alignment.Center) {
         Icon(icon, null, tint = Color.White, modifier = Modifier.size(20.dp))
     }
 
@@ -342,7 +384,14 @@ private val SHAPES = listOf("circle", "square", "arrow", "line", "heart", "star"
     Column(Modifier.fillMaxSize().padding(top = 88.dp, bottom = 8.dp).imePadding(), horizontalAlignment = Alignment.CenterHorizontally) {
         Box(Modifier.padding(horizontal = 28.dp).fillMaxWidth().heightIn(max = 220.dp).clip(RoundedCornerShape(18.dp)).pointerInput(Unit) { detectTapGestures { addPin(it) } }) {
             AsyncImage(imageModel(url), null, Modifier.fillMaxWidth().heightIn(max = 220.dp), contentScale = ContentScale.Fit)
-            Canvas(Modifier.matchParentSize()) { pins.forEachIndexed { i, p -> drawCircle(Color(0xFF3B82F6), 14f, p); drawCircle(Color.White, 6f, p) } }
+            Canvas(Modifier.matchParentSize()) {
+                val paint = android.graphics.Paint().apply { color = android.graphics.Color.parseColor("#1D4ED8"); textAlign = android.graphics.Paint.Align.CENTER; textSize = 11.sp.toPx(); isFakeBoldText = true; isAntiAlias = true }
+                pins.forEachIndexed { i, p ->
+                    drawCircle(Color(0xFF3B82F6), 13.dp.toPx(), p)
+                    drawCircle(Color.White, 10.dp.toPx(), p)
+                    drawContext.canvas.nativeCanvas.drawText("${i + 1}", p.x, p.y + 4.dp.toPx(), paint)
+                }
+            }
         }
         Text(t("اضغط على الصورة لإضافة ملاحظات تعديل دقيقة", "Tap the image to drop a precise edit note"), color = Color.White.copy(alpha = .85f), fontSize = 14.sp, modifier = Modifier.padding(top = 18.dp, start = 28.dp, end = 28.dp))
         if (pins.isNotEmpty()) TextButton(undoPin) { Text(t("تراجع عن آخر نقطة", "Undo last pin"), color = Color.White) }
@@ -463,6 +512,15 @@ private fun shapeIcon(id: String) = when (id) {
     "star" -> Icons.Outlined.StarBorder
     "diamond" -> Icons.Outlined.Diamond
     else -> Icons.Outlined.ChangeHistory
+}
+
+private fun cropOf(ratio: String, fit: Rect): Rect {
+    val (rw, rh) = when (ratio) { "3:4" -> 3f to 4f; "9:16" -> 9f to 16f; "4:3" -> 4f to 3f; "16:9" -> 16f to 9f; else -> 1f to 1f }
+    val target = rw / rh
+    val (cw, ch) = if (fit.height < 1f || fit.width / fit.height > target) (fit.height * target) to fit.height else fit.width to (fit.width / target)
+    val l = fit.left + (fit.width - cw) / 2f
+    val t = fit.top + (fit.height - ch) / 2f
+    return Rect(l, t, l + cw, t + ch)
 }
 
 private fun maskPng(marks: List<Mark>, fit: Rect, intrinsic: Size): String? {

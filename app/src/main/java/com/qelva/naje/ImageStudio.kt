@@ -87,6 +87,7 @@ private val SHAPES = listOf("circle", "square", "arrow", "line", "heart", "star"
 @Composable fun ImageStudio(url: String, dismiss: () -> Unit, onVote: ((String) -> Unit)? = null, voted: String? = null, fav: Boolean? = null, onFav: (() -> Unit)? = null) {
     val ctx = LocalContext.current
     val scope = rememberCoroutineScope()
+    val view = androidx.compose.ui.platform.LocalView.current
     val edit = LocalImageEdit.current
     var mode by remember { mutableStateOf(StudioMode.View) }
     var more by remember { mutableStateOf(false) }
@@ -138,7 +139,6 @@ private val SHAPES = listOf("circle", "square", "arrow", "line", "heart", "star"
     val drawKind = if (mode == StudioMode.Remove) "free" else kind
     val drawColor = if (mode == StudioMode.Remove) Color(0x803B82F6) else color
     var finger by remember { mutableStateOf<Offset?>(null) }
-    val view = androidx.compose.ui.platform.LocalView.current
     val keep = nearestRatio()
     Dialog(dismiss, DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)) {
         CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
@@ -548,7 +548,7 @@ private fun maskPng(marks: List<Mark>, fit: Rect, intrinsic: Size): String? {
     return android.util.Base64.encodeToString(out.toByteArray(), android.util.Base64.NO_WRAP)
 }
 
-private suspend fun saveDrawing(ctx: android.content.Context, url: String, marks: List<Mark>, fit: Rect, intrinsic: Size): Boolean = runCatching {
+private suspend fun saveDrawing(ctx: android.content.Context, url: String, marks: List<Mark>, fit: Rect, intrinsic: Size): Boolean = try {
     val req = ImageRequest.Builder(ctx).data(if (url.startsWith("data:")) android.util.Base64.decode(url.substringAfter(","), android.util.Base64.DEFAULT) else url).allowHardware(false).build()
     val res = ctx.imageLoader.execute(req) as? SuccessResult ?: return false
     val src = (res.drawable as? android.graphics.drawable.BitmapDrawable)?.bitmap ?: return false
@@ -572,7 +572,10 @@ private suspend fun saveDrawing(ctx: android.content.Context, url: String, marks
     bmp.recycle()
     withContext(Dispatchers.Main) { saveToDownloads(ctx, "file://" + f.path) }
     true
-}.getOrDefault(false)
+} catch (e: Exception) {
+    if (e is kotlinx.coroutines.CancellationException) throw e
+    false
+}
 
 @Composable fun ZoomDialog(url: String, dismiss: () -> Unit, onVote: ((String) -> Unit)? = null, voted: String? = null, fav: Boolean? = null, onFav: (() -> Unit)? = null) =
     ImageStudio(url, dismiss, onVote, voted, fav, onFav)

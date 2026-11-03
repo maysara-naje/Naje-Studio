@@ -125,5 +125,5 @@ object GallerySource {
         Text(if (Lang.en) "%.0f MB on this phone".format(mb) else "%.0f ميغابايت على الجهاز".format(mb),
             Modifier.fillMaxWidth().padding(16.dp, 8.dp), color = Muted, fontSize = 12.sp)
     }
-    zoom?.let { u -> ZoomDialog(u) { zoom = null } }
+    zoom?.let { u -> ZoomDialog(u, { zoom = null }) }
 }

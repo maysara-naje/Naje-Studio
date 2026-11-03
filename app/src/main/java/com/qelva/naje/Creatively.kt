@@ -351,7 +351,7 @@ private fun CreativelyBody(preview: Boolean) {
                     if (UserFlags.motion) TextButton({ IdentSeed.url = url; OpenStudio.id = "ident" }, Modifier.heightIn(min = 32.dp), contentPadding = PaddingValues(horizontal = 8.dp, vertical = 0.dp)) {
                         Text(if (Lang.en) "Use as Ident" else "كمعرّف", fontSize = 11.sp) }
                 }
-                if (zoom) ZoomDialog(url) { zoom = false } } }
+                if (zoom) ZoomDialog(url, { zoom = false }) } }
     }
 }
 

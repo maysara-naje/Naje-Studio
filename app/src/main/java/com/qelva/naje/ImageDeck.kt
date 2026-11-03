@@ -104,5 +104,5 @@ import kotlinx.coroutines.launch
             IconButton(dismiss) { Icon(Icons.Outlined.Close, null, tint = Color.White) } }
         Text("${ps.currentPage + 1} / ${urls.size}", Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(16.dp), color = Color.White, fontSize = 13.sp)
     }
-    if (editing) ImageStudio(urls[ps.currentPage]) { editing = false }
+    if (editing) ImageStudio(urls[ps.currentPage], { editing = false })
 }

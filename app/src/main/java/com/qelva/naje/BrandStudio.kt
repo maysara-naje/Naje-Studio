@@ -120,6 +120,7 @@ private object BrandSamples {
 @Composable fun BrandStudio(preview: Boolean) {
     val ctx = LocalContext.current
     val scope = rememberCoroutineScope()
+    val view = androidx.compose.ui.platform.LocalView.current
     val sub = if (preview) PreviewFlags.sub else ""
     var kind by remember { mutableStateOf(BRAND_KINDS[0]) }
     var autoKind by remember { mutableStateOf(true) }   // t413u: type choice is optional; Naje reads it from the brief
@@ -159,14 +160,15 @@ private object BrandSamples {
     // Smart routing: in تلقائي (and for every edit) the server's Naje Lite step reads the brief + upload thumbnails and decides
     // the job type, image strategy and upload roles (and for edits whether a new picture is needed). No keyword rules here.
     val kindParam = if (autoKind || editId != null) "auto" else kind.second
-    val thumbs = remember(attachments) { JSONArray(attachments.filter { it.isImage }.mapNotNull { brandThumb(it) }) }
+    val readyFiles = attachments.filter { !it.loading }
+    val thumbs = remember(readyFiles) { JSONArray(readyFiles.filter { it.isImage }.mapNotNull { brandThumb(it) }) }
     val briefKey = if (kindParam == "auto") input.trim() else ""
-    LaunchedEffect(kindParam, attachments.map { it.name to it.bytes.size }, editId, briefKey) {
+    LaunchedEffect(kindParam, readyFiles.map { it.name to it.bytes.size }, editId, briefKey) {
         if (preview) return@LaunchedEffect
         if (kindParam == "auto" && briefKey.length < 3) { quote = null; return@LaunchedEffect }
         delay(if (kindParam == "auto") 1100 else 250)   // debounce: one cheap decision per pause, cached server-side per brief
         val body = JSONObject().put("kind", kindParam).put("model", textModel).put("image_model", brandImageModel(quote)).put("thumbs", thumbs)
-            .put("files", JSONArray(attachments.map { JSONObject().put("name", it.name).put("mime_type", it.mime).put("bytes", it.bytes.size) }))
+            .put("files", JSONArray(readyFiles.map { JSONObject().put("name", it.name).put("mime_type", it.mime).put("bytes", it.bytes.size) }))
         if (editId != null) body.put("parent_id", editId).put("instruction", input.take(600)) else body.put("brief", input.take(1500))
         runCatching { Backend.v1("/brand/quote", body) }.onSuccess { quote = it; err = null }.onFailure { err = humanError(it) }
     }
@@ -174,18 +176,36 @@ private object BrandSamples {
     val shownKind = BRAND_KINDS.firstOrNull { it.second == (quote?.optString("kind")?.takeIf { k -> k.isNotBlank() && k != "null" } ?: if (autoKind) "" else kind.second) }
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris ->
         var skipped = 0
-        val add = uris.take(6 - attachments.size).mapNotNull { u ->
-            runCatching {
-                val mime = ctx.contentResolver.getType(u) ?: "application/octet-stream"
-                val name = ctx.contentResolver.query(u, arrayOf(android.provider.OpenableColumns.DISPLAY_NAME), null, null, null)?.use { c -> if (c.moveToFirst()) c.getString(0) else null }
-                    ?: u.lastPathSegment?.substringAfterLast('/') ?: "file"
-                val m = if (mime == "application/octet-stream" && name.endsWith(".svg", true)) "image/svg+xml" else mime
-                if (!brandMimeOk(m)) { skipped++; return@runCatching null }
-                val bytes = ctx.contentResolver.openInputStream(u)!!.use { it.readBytes() }
-                if (bytes.size > 8_000_000) { skipped++; null } else Attachment(name.take(60), m, bytes)
-            }.getOrNull()
+        uris.take((6 - attachments.size).coerceAtLeast(0)).forEach { u ->
+            val mime = ctx.contentResolver.getType(u) ?: "application/octet-stream"
+            val name = ctx.contentResolver.query(u, arrayOf(android.provider.OpenableColumns.DISPLAY_NAME), null, null, null)?.use { c -> if (c.moveToFirst()) c.getString(0) else null }
+                ?: u.lastPathSegment?.substringAfterLast('/') ?: "file"
+            val m = if (mime == "application/octet-stream" && name.endsWith(".svg", true)) "image/svg+xml" else mime
+            if (!brandMimeOk(m)) { skipped++; return@forEach }
+            val id = System.nanoTime()
+            attachments = attachments + Attachment(name.take(60), m, ByteArray(0), loading = true, id = id)
+            Haptic.tick(view)
+            scope.launch {
+                val started = System.currentTimeMillis()
+                val got = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                    runCatching { readCapped(ctx.contentResolver, u, 8_000_000) }
+                }
+                val wait = 420 - (System.currentTimeMillis() - started)
+                if (wait > 0) delay(wait)
+                val bytes = got.getOrNull()
+                val still = attachments.any { it.id == id }
+                if (!still) return@launch
+                if (bytes == null) {
+                    attachments = attachments.filterNot { it.id == id }
+                    err = if (got.exceptionOrNull()?.message == "big")
+                        b("الملف أكبر من ٨ ميغا.", "That file is over 8 MB.")
+                    else b("ما قدرنا نقرأ الملف.", "Couldn't read that file.")
+                } else {
+                    attachments = attachments.map { if (it.id == id) it.copy(bytes = bytes, loading = false) else it }
+                    Haptic.confirm(view)
+                }
+            }
         }
-        attachments = attachments + add
         if (skipped > 0) err = b("بعض الملفات ما انقبلت: الصور PNG/JPG/WebP، أو ملفات SVG ونصوص حتى ٨ ميغا. ملفات PDF مش مدعومة هون.", "Some files were skipped: images PNG/JPG/WebP, or SVG and text files up to 8 MB. PDF is not supported here.")
     }
 
@@ -227,9 +247,10 @@ private object BrandSamples {
         // Several messages in a row while the designer works: each is steering for the running job (not a restart).
         if (busy && job?.optString("status") == "running" && text.isNotEmpty()) { input = ""; talkTurn(text, true, job?.optString("id")); return }
         if (text.length < 3 || busy) return
+        if (attachments.any { it.loading }) return
         busy = true; err = null
         val body = JSONObject().put("brief", text).put("kind", kindParam).put("model", textModel).put("image_model", brandImageModel(quote)).put("thumbs", thumbs)
-            .put("files", JSONArray(attachments.map { JSONObject().put("name", it.name).put("mime_type", it.mime).put("data", it.b64()) }))
+            .put("files", JSONArray(readyFiles.map { JSONObject().put("name", it.name).put("mime_type", it.mime).put("data", it.b64()) }))
         quote?.optDouble("max_points")?.takeIf { !it.isNaN() }?.let { body.put("max_points", it) }
         editId?.let { body.put("parent_id", it); region?.let { r -> body.put("region", r.json()) } }
         scope.launch {
@@ -312,7 +333,7 @@ private object BrandSamples {
             val core = "Naje Core" to "core"
             Composer(input, { input = it }, busy && job?.optString("status") != "running", studio, if (autoKind) autoLabel else kind.first, {},
                 core, {}, onAttach = { if (attachments.size < 6) picker.launch(BRAND_FILE_TYPES) }, tiers = listOf(core),
-                menu = menu, note = (listOfNotNull(if (!autoKind && !editing) kind.first else null) + smart + listOfNotNull(note)).joinToString("  ·  ").ifBlank { null }, modeRows = false) { send() }
+                menu = menu, note = (listOfNotNull(if (!autoKind && !editing) kind.first else null) + smart + listOfNotNull(note)).joinToString("  ·  ").ifBlank { null }, modeRows = false, holdSend = attachments.any { it.loading }) { send() }
         }
         if (showVersions) VersionsSheet(versions, cur?.optString("id"), onClose = { showVersions = false },
             onOpen = { v -> showVersions = false; open(v.optString("id")) },
@@ -495,8 +516,9 @@ private object BrandSamples {
         list.forEachIndexed { i, a ->
             Column(Modifier.width(72.dp)) {
                 Box(Modifier.size(72.dp, 56.dp).clip(RoundedCornerShape(12.dp)).background(W.elevated).border(1.dp, W.line.copy(alpha = .9f), RoundedCornerShape(12.dp)), contentAlignment = Alignment.Center) {
-                    val stub = a.bytes.isNotEmpty() && a.bytes[0] == 0.toByte() && a.bytes[a.bytes.size / 2] == 0.toByte()
-                    if (stub && a.isImage && a.mime != "image/svg+xml") PreviewArt(if (a.name.endsWith(".png")) "1" else "ad", Modifier.fillMaxSize())
+                    val stub = !a.loading && a.bytes.isNotEmpty() && a.bytes[0] == 0.toByte() && a.bytes[a.bytes.size / 2] == 0.toByte()
+                    if (a.loading) CircularProgressIndicator(Modifier.size(18.dp), color = W.ink, strokeWidth = 2.dp)
+                    else if (stub && a.isImage && a.mime != "image/svg+xml") PreviewArt(if (a.name.endsWith(".png")) "1" else "ad", Modifier.fillMaxSize())
                     else if (a.isImage && a.mime != "image/svg+xml") coil.compose.AsyncImage(a.bytes, a.name, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
                     else Column(horizontalAlignment = Alignment.CenterHorizontally) {
                         Icon(if (a.isImage && a.mime != "image/svg+xml") LuImage else LuFileText, null, Modifier.size(18.dp), tint = W.icon)
@@ -506,7 +528,7 @@ private object BrandSamples {
                         Icon(LuX, b("إزالة", "Remove"), Modifier.size(11.dp), tint = W.zinc700) }
                 }
                 Text(a.name, Modifier.padding(top = 3.dp), color = W.zinc700, fontSize = 10.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                Text(sizeLabel(a.bytes.size), color = W.muted, fontSize = 9.sp)
+                Text(if (a.loading) b("عم نقرأ…", "Reading…") else sizeLabel(a.bytes.size), color = W.muted, fontSize = 9.sp)
             }
         }
     }

@@ -61,12 +61,30 @@ import org.json.JSONObject
 
 val TIERS get() = listOf(tr(R.string.s_f3d8cfb6) to null, tr(R.string.s_feafe6f4) to "lite", tr(R.string.s_157d7087) to "core", tr(R.string.s_fd96a386) to "max")
 
-data class Attachment(val name: String, val mime: String, val bytes: ByteArray) {
+data class Attachment(val name: String, val mime: String, val bytes: ByteArray, val loading: Boolean = false, val id: Long = 0L) {
     val isText get() = mime.startsWith("text/") || mime.contains("json") || mime.contains("csv") || mime.contains("xml") || Regex("(?i)\\.(txt|md|csv|json|js|ts|tsx|py|kt|java|html|css|sql|yaml|yml)$").containsMatchIn(name)
     val isImage get() = mime.startsWith("image/")
     val isZip get() = mime.contains("zip") || name.endsWith(".zip", true)
     fun b64() = android.util.Base64.encodeToString(bytes, android.util.Base64.NO_WRAP)
     fun dataUrl() = "data:$mime;base64," + b64()
+}
+
+/** Reads a content Uri off the caller thread. Fails with message "big" once the stream passes [maxBytes]. */
+fun readCapped(cr: android.content.ContentResolver, u: android.net.Uri, maxBytes: Int): ByteArray {
+    val input = cr.openInputStream(u) ?: error("read")
+    input.use { stream ->
+        val buf = java.io.ByteArrayOutputStream()
+        val tmp = ByteArray(16 * 1024)
+        var total = 0
+        while (true) {
+            val n = stream.read(tmp)
+            if (n < 0) break
+            total += n
+            if (total > maxBytes) error("big")
+            buf.write(tmp, 0, n)
+        }
+        return buf.toByteArray()
+    }
 }
 
 fun jobIds(any: Any?, out: MutableList<Pair<String, Boolean>> = mutableListOf()): List<Pair<String, Boolean>> {
@@ -107,7 +125,7 @@ fun ChatScreen(preview: Boolean, draft: String = "", sample: List<Msg> = emptyLi
     val attachNames = remember { mutableStateListOf<String>().apply { addAll(sampleAttach) } }
     var workspaceId by remember { mutableStateOf<String?>(null) }
     var attachErr by remember { mutableStateOf<String?>(null) }
-    val scope = rememberCoroutineScope(); val list = rememberLazyListState()
+    val scope = rememberCoroutineScope(); val list = rememberLazyListState(); val view = androidx.compose.ui.platform.LocalView.current
     LaunchedEffect(msgs.size) { if (msgs.isNotEmpty()) list.animateScrollToItem(msgs.size - 1) }
     LaunchedEffect(remoteId) { val rid = remoteId; if (!preview && rid != null && msgs.isEmpty()) {
         runCatching { Backend.remoteMessages(rid) }.onSuccess { r -> msgs.addAll(r.map { m -> Msg(if (m.optString("role") == "user") "user" else "assistant", m.optString("content"),
@@ -120,23 +138,62 @@ fun ChatScreen(preview: Boolean, draft: String = "", sample: List<Msg> = emptyLi
             Backend.saveMessage(id, role, text, extra).also { Backend.touchChat(id, null) } }.getOrNull() }
 
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris ->
-        uris.forEach { u -> runCatching {
-            val cr = ctx.contentResolver; val mime = cr.getType(u) ?: "application/octet-stream"
-            val name = cr.query(u, null, null, null, null)?.use { c -> val i = c.getColumnIndex(android.provider.OpenableColumns.DISPLAY_NAME); if (c.moveToFirst() && i >= 0) c.getString(i) else null } ?: "file"
-            val bytes = cr.openInputStream(u)!!.use { it.readBytes() }
-            if (bytes.size > 25 * 1024 * 1024) throw Exception(tr(R.string.s_ec896fa6))
-            val a = Attachment(name, mime, bytes)
-            attachments.add(a); attachNames.add(name)
-            if (studio?.id == "dev" && a.isZip) scope.launch { attachErr = null
-                runCatching { Backend.devUnpack(a.b64(), a.name) }.onSuccess { workspaceId = it.optString("workspaceId"); attachments.remove(a)
-                    msgs.add(Msg("assistant", tr(R.string.m_unpacked, a.name, it.optInt("fileCount")))) }
-                    .onFailure { attachErr = tr(R.string.s_30006d37, it.message); attachments.remove(a); attachNames.remove(name) } }
-            if (studio?.id == "source") scope.launch { attachErr = null
-                runCatching { if (a.isText) Backend.sourceAdd(workspaceId, "text", a.name, a.bytes.decodeToString().take(200_000), null, null, null)
-                    else Backend.sourceAdd(workspaceId, if (a.isImage) "image" else "file", a.name, null, a.b64(), a.name, a.mime) }
-                    .onSuccess { workspaceId = it.optString("workspaceId").ifBlank { workspaceId }; attachments.remove(a) }
-                    .onFailure { attachErr = tr(R.string.s_600af7bb, it.message); attachments.remove(a); attachNames.remove(name) } }
-        }.onFailure { attachErr = it.message } }
+        uris.forEach { u ->
+            val cr = ctx.contentResolver
+            val mime = cr.getType(u) ?: "application/octet-stream"
+            val name = cr.query(u, arrayOf(android.provider.OpenableColumns.DISPLAY_NAME), null, null, null)?.use { c ->
+                val col = c.getColumnIndex(android.provider.OpenableColumns.DISPLAY_NAME)
+                if (c.moveToFirst() && col >= 0) c.getString(col) else null
+            }?.takeIf { !it.isNullOrBlank() } ?: "file"
+            val id = System.nanoTime()
+            attachments.add(Attachment(name, mime, ByteArray(0), loading = true, id = id))
+            Haptic.tick(view)
+            scope.launch {
+                val started = System.currentTimeMillis()
+                val got = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { runCatching { readCapped(cr, u, 25 * 1024 * 1024) } }
+                val wait = 420 - (System.currentTimeMillis() - started)
+                if (wait > 0) kotlinx.coroutines.delay(wait)
+                val i = attachments.indexOfFirst { it.id == id }
+                if (i < 0) return@launch
+                val bytes = got.getOrNull()
+                if (bytes == null) {
+                    attachments.removeAt(i)
+                    attachErr = if (got.exceptionOrNull()?.message == "big") tr(R.string.s_ec896fa6) else tr(R.string.s_e7b2485a)
+                    return@launch
+                }
+                val a = Attachment(name, mime, bytes, id = id)
+                if (studio?.id == "dev" && a.isZip) {
+                    attachErr = null
+                    runCatching { Backend.devUnpack(a.b64(), a.name) }.onSuccess {
+                        val j = attachments.indexOfFirst { it.id == id }
+                        if (j < 0) return@onSuccess
+                        workspaceId = it.optString("workspaceId")
+                        attachments.removeAt(j)
+                        msgs.add(Msg("assistant", tr(R.string.m_unpacked, a.name, it.optInt("fileCount"))))
+                        Haptic.confirm(view)
+                    }.onFailure { attachErr = tr(R.string.s_30006d37, it.message); val j = attachments.indexOfFirst { it.id == id }; if (j >= 0) attachments.removeAt(j) }
+                    return@launch
+                }
+                if (studio?.id == "source") {
+                    attachErr = null
+                    runCatching {
+                        if (a.isText) Backend.sourceAdd(workspaceId, "text", a.name, a.bytes.decodeToString().take(200_000), null, null, null)
+                        else Backend.sourceAdd(workspaceId, if (a.isImage) "image" else "file", a.name, null, a.b64(), a.name, a.mime)
+                    }.onSuccess {
+                        val j = attachments.indexOfFirst { it.id == id }
+                        if (j < 0) return@onSuccess
+                        workspaceId = it.optString("workspaceId").ifBlank { workspaceId }
+                        attachments.removeAt(j)
+                        attachNames.add(name)
+                        Haptic.confirm(view)
+                    }.onFailure { attachErr = tr(R.string.s_600af7bb, it.message); val j = attachments.indexOfFirst { it.id == id }; if (j >= 0) attachments.removeAt(j) }
+                    return@launch
+                }
+                attachments[i] = a
+                attachNames.add(name)
+                Haptic.confirm(view)
+            }
+        }
     }
 
     val steer = remember { mutableStateListOf<String>() }; var liveMission by remember { mutableStateOf<String?>(null) }; var quote by remember { mutableStateOf<Msg?>(null) }; var hl by remember { mutableStateOf<Long?>(null) }
@@ -178,6 +235,7 @@ fun ChatScreen(preview: Boolean, draft: String = "", sample: List<Msg> = emptyLi
                 }
             }
             return }
+        if (attachments.any { it.loading }) return
         if (!preview && studio?.id == "agent" && SpendGuard.holdFirst { send(raw) }) return
         if (qMsg != null) quote = null
         val pending = attachments.toList(); attachments.clear(); val names = attachNames.toList(); if (studio?.id != "source") attachNames.clear()
@@ -384,9 +442,16 @@ fun ChatScreen(preview: Boolean, draft: String = "", sample: List<Msg> = emptyLi
                 }
             }
         }
-        if (attachNames.isNotEmpty() || attachErr != null || workspaceId != null) Row(Modifier.fillMaxWidth().background(Bar).horizontalScroll(rememberScrollState()).padding(horizontal = 12.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+        if (attachNames.isNotEmpty() || attachments.any { it.loading } || attachErr != null || workspaceId != null) Row(Modifier.fillMaxWidth().background(Bar).horizontalScroll(rememberScrollState()).padding(horizontal = 12.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
             if (workspaceId != null) AssistChip({}, { Text(if (studio?.id == "dev") tr(R.string.s_b9b1ffa9) else tr(R.string.s_a99acfb4, attachNames.size)) }, leadingIcon = { Icon(Icons.Outlined.CheckCircle, null, Modifier.size(16.dp)) }, modifier = Modifier.padding(end = 6.dp))
-            if (studio?.id != "source") attachNames.forEach { n -> InputChip(true, { val i = attachNames.indexOf(n); attachNames.remove(n); attachments.removeAll { it.name == n } }, { Text(n.take(28)) },
+            attachments.filter { it.loading }.forEach { a -> InputChip(true, { attachments.removeAll { it.id == a.id } }, {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    CircularProgressIndicator(Modifier.size(14.dp), strokeWidth = 2.dp)
+                    Spacer(Modifier.width(6.dp))
+                    Text(a.name.take(18), maxLines = 1)
+                }
+            }, trailingIcon = { Icon(Icons.Outlined.Close, tr(R.string.s_eed790a8), Modifier.size(16.dp)) }, modifier = Modifier.padding(end = 6.dp)) }
+            if (studio?.id != "source") attachNames.forEach { n -> InputChip(true, { attachNames.remove(n); attachments.removeAll { it.name == n && !it.loading } }, { Text(n.take(28)) },
                 trailingIcon = { Icon(Icons.Outlined.Close, tr(R.string.s_eed790a8), Modifier.size(16.dp)) }, modifier = Modifier.padding(end = 6.dp)) }
             attachErr?.let { Text(it, color = MaterialTheme.colorScheme.error, fontSize = 12.sp) }
         }
@@ -461,7 +526,7 @@ fun ChatScreen(preview: Boolean, draft: String = "", sample: List<Msg> = emptyLi
             tiers = if (build) listOf("Naje Core" to "core") else TIERS,
             menu = if (studio?.id == "agent") listOf(MenuGroup(null, listOf(MenuRow(GithubMark(), if (Lang.en) "Import from GitHub" else "استورد من GitHub",
                 if (Lang.en) "Pick a repo and branch; Naje continues on it" else "اختار مستودع وفرع، وناجي بيكمّل عليه") { BuildPub.sheet = "gh-import" }))) else emptyList(),
-            autoMode = autoMode, glass = studio?.id == "agent" || studio?.id == "dev") { send(input) }
+            autoMode = autoMode, glass = studio?.id == "agent" || studio?.id == "dev", holdSend = attachments.any { it.loading }) { send(input) }
     }
 }
 
@@ -507,12 +572,13 @@ fun modeSub(m: String): String = when (m) {
 @Composable
 fun Composer(input: String, onInput: (String) -> Unit, busy: Boolean, studio: Studio?, mode: String, onMode: (String) -> Unit,
              tier: Pair<String, String?>, onTier: (Pair<String, String?>) -> Unit, onAttach: () -> Unit = {}, tiers: List<Pair<String, String?>> = TIERS,
-             menu: List<MenuGroup> = emptyList(), note: String? = null, modeRows: Boolean = true, autoMode: String? = null, glass: Boolean = false, onSend: () -> Unit) {
+             menu: List<MenuGroup> = emptyList(), note: String? = null, modeRows: Boolean = true, autoMode: String? = null, glass: Boolean = false, holdSend: Boolean = false, onSend: () -> Unit) {
     // t413u: an uncluttered box. Text on top; one tool row: visual LEFT send + mic, visual RIGHT model chip + "+". Everything else is in the + sheet.
     var tierMenu by remember { mutableStateOf(false) }
     var sheet by remember { mutableStateOf(PreviewFlags.sub == "plus" || PreviewFlags.sub == "empty-plus") }
     val inkOn = W.ink; val mute = W.muted
-    val ready = input.isNotBlank()
+    val hasText = input.isNotBlank()
+    val ready = hasText && (!holdSend || busy)
     val speech = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { res ->
         val said = res.data?.getStringArrayListExtra(android.speech.RecognizerIntent.EXTRA_RESULTS)?.firstOrNull().orEmpty()
         if (said.isNotBlank()) onInput(if (input.isBlank()) said else input.trimEnd() + " " + said)
@@ -541,8 +607,8 @@ fun Composer(input: String, onInput: (String) -> Unit, busy: Boolean, studio: St
                 // FINAL owner layout (absolute, never flips): visual LEFT = send, mic; visual RIGHT = model chip, +.
                 androidx.compose.runtime.CompositionLocalProvider(androidx.compose.ui.platform.LocalLayoutDirection provides androidx.compose.ui.unit.LayoutDirection.Ltr) {
                 Row(Modifier.fillMaxWidth().padding(start = 8.dp, end = 8.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                    val showTalk = !ready && !busy && Caps.live
-                    val showStop = busy && !ready
+                    val showTalk = !hasText && !busy && Caps.live
+                    val showStop = busy && !hasText
                     val face = when { showTalk -> "talk"; showStop -> "stop"; ready -> "go"; else -> "idle" }
                     val view = androidx.compose.ui.platform.LocalView.current
                     PopSwap(face) {

@@ -161,6 +161,7 @@ private object BrandSamples {
     // the job type, image strategy and upload roles (and for edits whether a new picture is needed). No keyword rules here.
     val kindParam = if (autoKind || editId != null) "auto" else kind.second
     val readyFiles = attachments.filter { !it.loading }
+    val attachProg = remember { mutableStateMapOf<Long, Float>() }
     val thumbs = remember(readyFiles) { JSONArray(readyFiles.filter { it.isImage }.mapNotNull { brandThumb(it) }) }
     val briefKey = if (kindParam == "auto") input.trim() else ""
     LaunchedEffect(kindParam, readyFiles.map { it.name to it.bytes.size }, editId, briefKey) {
@@ -176,22 +177,35 @@ private object BrandSamples {
     val shownKind = BRAND_KINDS.firstOrNull { it.second == (quote?.optString("kind")?.takeIf { k -> k.isNotBlank() && k != "null" } ?: if (autoKind) "" else kind.second) }
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris ->
         var skipped = 0
+        val max = 8_000_000
         uris.take((6 - attachments.size).coerceAtLeast(0)).forEach { u ->
             val mime = ctx.contentResolver.getType(u) ?: "application/octet-stream"
-            val name = ctx.contentResolver.query(u, arrayOf(android.provider.OpenableColumns.DISPLAY_NAME), null, null, null)?.use { c -> if (c.moveToFirst()) c.getString(0) else null }
-                ?: u.lastPathSegment?.substringAfterLast('/') ?: "file"
+            val meta = uriMeta(ctx.contentResolver, u, u.lastPathSegment?.substringAfterLast('/') ?: "file")
+            val name = meta.name
             val m = if (mime == "application/octet-stream" && name.endsWith(".svg", true)) "image/svg+xml" else mime
-            if (!brandMimeOk(m)) { skipped++; return@forEach }
+            if (!brandMimeOk(m) || meta.size > max) { skipped++; return@forEach }
             val id = System.nanoTime()
             attachments = attachments + Attachment(name.take(60), m, ByteArray(0), loading = true, id = id)
+            if (meta.size > 0) attachProg[id] = 0f
             Haptic.tick(view)
             scope.launch {
-                val started = System.currentTimeMillis()
+                val parent = this
+                val gate = java.util.concurrent.atomic.AtomicLong(0)
                 val got = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
-                    runCatching { readCapped(ctx.contentResolver, u, 8_000_000) }
+                    runCatching {
+                        readCapped(ctx.contentResolver, u, max, meta.size) { read, total ->
+                            val now = android.os.SystemClock.uptimeMillis()
+                            val prev = gate.get()
+                            if ((now - prev >= 80 || (read >= total && total > 0)) && gate.compareAndSet(prev, now)) {
+                                val f = if (total > 0) (read.toFloat() / total).coerceIn(0f, 1f) else -1f
+                                parent.launch(kotlinx.coroutines.Dispatchers.Main.immediate) {
+                                    if (attachments.any { it.id == id && it.loading }) attachProg[id] = f
+                                }
+                            }
+                        }
+                    }
                 }
-                val wait = 420 - (System.currentTimeMillis() - started)
-                if (wait > 0) delay(wait)
+                attachProg.remove(id)
                 val bytes = got.getOrNull()
                 val still = attachments.any { it.id == id }
                 if (!still) return@launch
@@ -317,7 +331,10 @@ private object BrandSamples {
                 }
             }
             err?.let { Text(it, Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 2.dp), color = W.rose, fontSize = 12.sp, lineHeight = 17.sp) }
-            if (attachments.isNotEmpty()) UploadTray(attachments) { i -> attachments = attachments.filterIndexed { k, _ -> k != i } }
+            if (attachments.isNotEmpty()) UploadTray(attachments, attachProg) { i ->
+                attachments.getOrNull(i)?.let { attachProg.remove(it.id) }
+                attachments = attachments.filterIndexed { k, _ -> k != i }
+            }
             if (editing) EditBar(cur!!.optInt("version", 1), region) { region = null }
             val studio = STUDIOS.firstOrNull { it.id == "brand" }
             val autoLabel = b("تلقائي", "Auto")
@@ -511,13 +528,14 @@ private object BrandSamples {
     }
 }
 
-@Composable private fun UploadTray(list: List<Attachment>, onRemove: (Int) -> Unit) = Column(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp)) {
+@Composable private fun UploadTray(list: List<Attachment>, progress: Map<Long, Float> = emptyMap(), onRemove: (Int) -> Unit) = Column(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp)) {
     Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         list.forEachIndexed { i, a ->
+            val p = progress[a.id] ?: -1f
             Column(Modifier.width(72.dp)) {
                 Box(Modifier.size(72.dp, 56.dp).clip(RoundedCornerShape(12.dp)).background(W.elevated).border(1.dp, W.line.copy(alpha = .9f), RoundedCornerShape(12.dp)), contentAlignment = Alignment.Center) {
                     val stub = !a.loading && a.bytes.isNotEmpty() && a.bytes[0] == 0.toByte() && a.bytes[a.bytes.size / 2] == 0.toByte()
-                    if (a.loading) CircularProgressIndicator(Modifier.size(18.dp), color = W.ink, strokeWidth = 2.dp)
+                    if (a.loading) ReadRing(p, 18.dp, W.ink)
                     else if (stub && a.isImage && a.mime != "image/svg+xml") PreviewArt(if (a.name.endsWith(".png")) "1" else "ad", Modifier.fillMaxSize())
                     else if (a.isImage && a.mime != "image/svg+xml") coil.compose.AsyncImage(a.bytes, a.name, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
                     else Column(horizontalAlignment = Alignment.CenterHorizontally) {
@@ -528,7 +546,11 @@ private object BrandSamples {
                         Icon(LuX, b("إزالة", "Remove"), Modifier.size(11.dp), tint = W.zinc700) }
                 }
                 Text(a.name, Modifier.padding(top = 3.dp), color = W.zinc700, fontSize = 10.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                Text(if (a.loading) b("عم نقرأ…", "Reading…") else sizeLabel(a.bytes.size), color = W.muted, fontSize = 9.sp)
+                Text(when {
+                    !a.loading -> sizeLabel(a.bytes.size)
+                    p >= 0f -> "${(p * 100).toInt()}%"
+                    else -> b("عم نجهّز…", "Preparing…")
+                }, color = W.muted, fontSize = 9.sp)
             }
         }
     }

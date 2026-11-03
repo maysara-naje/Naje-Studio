@@ -55,6 +55,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.async
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import org.json.JSONArray
 import org.json.JSONObject
 
@@ -181,57 +182,66 @@ fun WebChatScreen(preview: Boolean, type: String, draft: String = "", sample: Li
 
     val files = remember { mutableStateListOf<JSONObject>().apply { if (preview && PreviewFlags.screen == "attach") add(JSONObject().put("name", tr(R.string.s_d1560145))) } }
     val thumbs = remember { mutableStateMapOf<Long, android.graphics.Bitmap>() }
+    val prog = remember { mutableStateMapOf<Long, Float>() }
     val loads = remember { mutableStateMapOf<Long, kotlinx.coroutines.Job>() }
+    // The bytes that will be sent. Kept off snapshot state: a multi-megabyte string in the chip list is what made the row pop in fully formed.
+    val payloads = remember { HashMap<Long, String>() }
     fun takeUri(u: android.net.Uri, fallbackName: String, fallbackMime: String) {
         val cr = ctx.contentResolver
         val mime0 = cr.getType(u) ?: fallbackMime
-        val name = cr.query(u, arrayOf(android.provider.OpenableColumns.DISPLAY_NAME), null, null, null)?.use { c ->
-            val i = c.getColumnIndex(android.provider.OpenableColumns.DISPLAY_NAME)
-            if (c.moveToFirst() && i >= 0) c.getString(i) else null
-        }?.takeIf { it.isNotBlank() } ?: fallbackName
+        val meta = uriMeta(cr, u, fallbackName)
+        val name = meta.name
         val mime = if (mime0 == "application/octet-stream" && name.endsWith(".svg", true)) "image/svg+xml" else mime0
+        val max = 15_000_000 - 1
+        if (meta.size > max) {
+            android.widget.Toast.makeText(ctx, tr(R.string.s_f54beaa5), android.widget.Toast.LENGTH_SHORT).show()
+            return
+        }
         val id = System.nanoTime()
         files.add(JSONObject().put("id", id).put("name", name).put("mimeType", mime).put("loading", true))
+        if (meta.size > 0) prog[id] = 0f
         haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
         val job = scope.launch {
-            val started = System.currentTimeMillis()
-            val got = withContext(kotlinx.coroutines.Dispatchers.IO) {
-                runCatching {
-                    val bytes = readCapped(cr, u, 15_000_000 - 1)
-                    val frame: android.graphics.Bitmap? = when {
-                        mime.startsWith("video") -> runCatching {
-                            val r = android.media.MediaMetadataRetriever()
-                            try {
-                                r.setDataSource(ctx, u)
-                                r.getFrameAtTime(0, android.media.MediaMetadataRetriever.OPTION_CLOSEST_SYNC)?.let { fitThumb(it) }
-                            } finally { runCatching { r.release() } }
-                        }.getOrNull()
-                        mime.startsWith("image") && !mime.contains("svg") -> runCatching {
-                            val o = android.graphics.BitmapFactory.Options().apply { inJustDecodeBounds = true }
-                            android.graphics.BitmapFactory.decodeByteArray(bytes, 0, bytes.size, o)
-                            var s = 1
-                            while (o.outWidth > 0 && maxOf(o.outWidth, o.outHeight) / (s * 2) >= 360) s *= 2
-                            android.graphics.BitmapFactory.decodeByteArray(bytes, 0, bytes.size, android.graphics.BitmapFactory.Options().apply { inSampleSize = s })?.let { fitThumb(it) }
-                        }.getOrNull()
-                        else -> null
-                    }
-                    bytes to frame
+            val parent = this
+            val gate = java.util.concurrent.atomic.AtomicLong(0)
+            val thumbJob = launch(kotlinx.coroutines.Dispatchers.IO) {
+                val b = runCatching { peekThumb(ctx, u, mime) }.getOrNull() ?: return@launch
+                withContext(kotlinx.coroutines.Dispatchers.Main.immediate) {
+                    if (isActive && thumbs[id] == null && files.indexOfFirst { it.optLong("id") == id } >= 0) thumbs[id] = b
                 }
             }
+            val got = withContext(kotlinx.coroutines.Dispatchers.IO) {
+                runCatching {
+                    val bytes = readCapped(cr, u, max, meta.size) { read, total ->
+                        val now = android.os.SystemClock.uptimeMillis()
+                        val prev = gate.get()
+                        if ((now - prev >= 80 || (read >= total && total > 0)) && gate.compareAndSet(prev, now)) {
+                            val f = if (total > 0) (read.toFloat() / total).coerceIn(0f, 1f) else -1f
+                            parent.launch(kotlinx.coroutines.Dispatchers.Main.immediate) {
+                                if (files.indexOfFirst { it.optLong("id") == id && it.optBoolean("loading") } >= 0) prog[id] = f
+                            }
+                        }
+                    }
+                    val b64 = android.util.Base64.encodeToString(bytes, android.util.Base64.NO_WRAP)
+                    val excerpt = fileExcerpt(name, mime, bytes)
+                    val frame = if (mime.startsWith("image") && !mime.contains("svg")) decodePreview(bytes) else null
+                    Triple(b64, excerpt, frame)
+                }
+            }
+            thumbJob.join()
             if (!isActive) return@launch
-            val wait = 420 - (System.currentTimeMillis() - started)
-            if (wait > 0) kotlinx.coroutines.delay(wait)
-            loads.remove(id)
+            loads.remove(id); prog.remove(id)
             val i = files.indexOfFirst { it.optLong("id") == id }
             if (i < 0) return@launch
-            val pair = got.getOrNull()
-            if (pair == null) {
-                files.removeAt(i)
+            val triple = got.getOrNull()
+            if (triple == null) {
+                files.removeAt(i); thumbs.remove(id)
                 android.widget.Toast.makeText(ctx, if (got.exceptionOrNull()?.message == "big") tr(R.string.s_f54beaa5) else tr(R.string.s_e7b2485a), android.widget.Toast.LENGTH_SHORT).show()
                 return@launch
             }
-            pair.second?.let { thumbs[id] = it }
-            files[i] = JSONObject().put("id", id).put("name", name).put("mimeType", mime).put("data", android.util.Base64.encodeToString(pair.first, android.util.Base64.NO_WRAP)).put("loading", false)
+            if (thumbs[id] == null) triple.third?.let { thumbs[id] = it } else triple.third?.recycle()
+            payloads[id] = triple.first
+            files[i] = JSONObject().put("id", id).put("name", name).put("mimeType", mime).put("loading", false).apply { triple.second?.let { put("excerpt", it) } }
             Haptic.confirm(view)
         }
         loads[id] = job
@@ -325,12 +335,8 @@ fun WebChatScreen(preview: Boolean, type: String, draft: String = "", sample: Li
         haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
         if (tmpl?.requiresPhoto == true && files.isEmpty() && editSrc == null) { android.widget.Toast.makeText(ctx, tr(R.string.s_e35d3500), android.widget.Toast.LENGTH_SHORT).show(); return }
         val src = editSrc; val sentMask = mask; editSrc = null; mask = null
-        val sentFiles = JSONArray().apply { src?.let { put(JSONObject().put("name", "source_image.png").put("data", it).put("mimeType", "image/png")) }; files.forEach { o -> if (!o.optBoolean("loading")) put(JSONObject().put("name", o.optString("name")).put("mimeType", o.optString("mimeType")).put("data", o.optString("data")).apply { o.optString("path").takeIf { it.isNotBlank() }?.let { put("path", it) } }) } }; val fileNames = files.map { it.optString("name") }; val files0 = files.toList(); files.clear(); thumbs.clear()
-        val fileBody = files0.mapNotNull { f ->
-            val d = f.optString("data").substringAfter(",")
-            val bytes = runCatching { android.util.Base64.decode(d, android.util.Base64.DEFAULT) }.getOrNull() ?: return@mapNotNull null
-            fileExcerpt(f.optString("name"), f.optString("mimeType"), bytes)
-        }.joinToString("\n\n").take(16000)
+        val sentFiles = JSONArray().apply { src?.let { put(JSONObject().put("name", "source_image.png").put("data", it).put("mimeType", "image/png")) }; files.forEach { o -> if (!o.optBoolean("loading")) { val fid = o.optLong("id"); put(JSONObject().put("name", o.optString("name")).put("mimeType", o.optString("mimeType")).put("data", payloads[fid] ?: o.optString("data")).apply { o.optString("path").takeIf { it.isNotBlank() }?.let { put("path", it) } }) } } }; val fileNames = files.map { it.optString("name") }; val files0 = files.toList(); files.clear(); thumbs.clear(); prog.clear(); payloads.clear()
+        val fileBody = files0.mapNotNull { it.optString("excerpt").takeIf { s -> s.isNotBlank() } }.joinToString("\n\n").take(16000)
         if (!resend) { val upImgs = (0 until sentFiles.length()).map { sentFiles.getJSONObject(it) }.filter { it.optString("mimeType").startsWith("image/") && it.optString("name") != "source_image.png" }.map { f -> f.optString("data").let { d -> if (d.startsWith("data:")) d else "data:${f.optString("mimeType")};base64,$d" } }
             val um = Msg("user", raw, media = upImgs, attach = fileNames.filterNot { nm -> files0.any { it.optString("name") == nm && it.optString("mimeType").startsWith("image/") } }, quote = q?.text?.take(140), quoteId = q?.id, fileBody = fileBody); msgs.add(um); converseTurn(um, raw, starting = type != "text" && type != "general") }; if (!asIs) input = ""; busy = true; activity = null
         slow = false; polling = false
@@ -578,7 +584,7 @@ fun WebChatScreen(preview: Boolean, type: String, draft: String = "", sample: Li
         }
         // P0 calm: no action pills above composer for text/general (website one-row).
         val composerActions: List<Triple<String, androidx.compose.ui.graphics.vector.ImageVector, () -> Unit>> = emptyList()
-        WebComposer(input, ::setInput, busy, onStop = { job?.cancel(); busy = false; activity = null; haptic.performHapticFeedback(HapticFeedbackType.LongPress) }, type, files.map { o -> ComposerFile(o.optString("name"), o.optString("mimeType"), o.optBoolean("loading"), thumbs[o.optLong("id")]) }, onAttach = { attachMenu = true }, onMic = { listen() }, onMicLong = { micLong() }, style = if ((type == "image" || type == "video") && (tmpl != null || msgs.isNotEmpty())) (tmpl?.name ?: tr(R.string.s_e676bb79)) else null, onStyle = { showTmpl = true }, onRemove = { i -> val id = files.getOrNull(i)?.optLong("id") ?: 0L; if (id != 0L) { loads.remove(id)?.cancel(); thumbs.remove(id) }; files.removeAt(i) }, onSettings = { showSettings = true }, grounding = st.grounding,
+        WebComposer(input, ::setInput, busy, onStop = { job?.cancel(); busy = false; activity = null; haptic.performHapticFeedback(HapticFeedbackType.LongPress) }, type, files.map { o -> val fid = o.optLong("id"); ComposerFile(o.optString("name"), o.optString("mimeType"), o.optBoolean("loading"), thumbs[fid], prog[fid] ?: -1f) }, onAttach = { attachMenu = true }, onMic = { listen() }, onMicLong = { micLong() }, style = if ((type == "image" || type == "video") && (tmpl != null || msgs.isNotEmpty())) (tmpl?.name ?: tr(R.string.s_e676bb79)) else null, onStyle = { showTmpl = true }, onRemove = { i -> val id = files.getOrNull(i)?.optLong("id") ?: 0L; if (id != 0L) { loads.remove(id)?.cancel(); thumbs.remove(id); prog.remove(id); payloads.remove(id) }; files.removeAt(i) }, onSettings = { showSettings = true }, grounding = st.grounding,
             actions = composerActions, controls = if (TempChat.on) emptyList() else st.summary(type), onModel = { showModels = true }, chips = if (TempChat.on) emptyList() else genChips(type, st), onChip = { pop = if (pop == it) null else it; haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove) }, activeChip = pop, overlay = pop?.let { k -> { GenPopover(k, type, st) { pop = null } } },
             cost = when (type) { "image" -> GenPricing.image(st, files.size); "video" -> GenPricing.video(st, files.size); else -> null }?.takeIf { GenPricing.live }?.let { c -> GenPricing.fmt(c) + (if (balance != null && balance!! < c) (if (Lang.en) " · not enough" else " · ما بتكفي") else "") },
             onGrounding = { st.grounding = !st.grounding; haptic.performHapticFeedback(HapticFeedbackType.LongPress) },
@@ -678,37 +684,49 @@ private fun fitThumb(b: android.graphics.Bitmap, max: Int = 360): android.graphi
     return out
 }
 
-data class ComposerFile(val name: String, val mime: String = "", val loading: Boolean = false, val preview: android.graphics.Bitmap? = null)
+/** System thumbnail, without reading the file into the app. Null when the provider has none. */
+private fun peekThumb(ctx: android.content.Context, u: android.net.Uri, mime: String): android.graphics.Bitmap? {
+    val visual = (mime.startsWith("image/") && !mime.contains("svg")) || mime.startsWith("video")
+    if (!visual) return null
+    if (android.os.Build.VERSION.SDK_INT >= 29) {
+        runCatching { ctx.contentResolver.loadThumbnail(u, android.util.Size(360, 360), null) }.getOrNull()?.let { return fitThumb(it) }
+    }
+    if (!mime.startsWith("video")) return null
+    val r = android.media.MediaMetadataRetriever()
+    return try {
+        r.setDataSource(ctx, u)
+        r.getFrameAtTime(0, android.media.MediaMetadataRetriever.OPTION_CLOSEST_SYNC)?.let { fitThumb(it) }
+    } catch (_: Exception) { null } finally { runCatching { r.release() } }
+}
+
+private fun decodePreview(bytes: ByteArray): android.graphics.Bitmap? = runCatching {
+    val o = android.graphics.BitmapFactory.Options().apply { inJustDecodeBounds = true }
+    android.graphics.BitmapFactory.decodeByteArray(bytes, 0, bytes.size, o)
+    var s = 1
+    while (o.outWidth > 0 && maxOf(o.outWidth, o.outHeight) / (s * 2) >= 360) s *= 2
+    android.graphics.BitmapFactory.decodeByteArray(bytes, 0, bytes.size, android.graphics.BitmapFactory.Options().apply { inSampleSize = s })?.let { fitThumb(it) }
+}.getOrNull()
+
+data class ComposerFile(val name: String, val mime: String = "", val loading: Boolean = false, val preview: android.graphics.Bitmap? = null, val progress: Float = -1f)
 
 @Composable private fun UploadTile(f: ComposerFile, onRemove: () -> Unit) {
     val media = (f.mime.startsWith("image") && !f.mime.contains("svg")) || f.mime.startsWith("video")
-    val still = reducedMotion() || LocalStill.current
-    val sweep = if (!f.loading || still) 0f else {
-        val t = androidx.compose.animation.core.rememberInfiniteTransition(label = "up")
-        t.animateFloat(0f, 1f, androidx.compose.animation.core.infiniteRepeatable(androidx.compose.animation.core.tween(1100, easing = androidx.compose.animation.core.LinearEasing)), label = "s").value
-    }
-    Box(Modifier.height(72.dp).then(if (media) Modifier.width(72.dp) else Modifier.widthIn(min = 148.dp, max = 210.dp)).clip(RoundedCornerShape(16.dp)).background(Field)) {
-        if (f.loading) {
-            if (!still) Box(Modifier.matchParentSize().background(androidx.compose.ui.graphics.Brush.linearGradient(
-                listOf(androidx.compose.ui.graphics.Color.Transparent, Muted.copy(alpha = .38f), androidx.compose.ui.graphics.Color.Transparent),
-                start = androidx.compose.ui.geometry.Offset(-80f + sweep * 280f, 0f),
-                end = androidx.compose.ui.geometry.Offset(40f + sweep * 280f, 160f))))
-            if (media) Box(Modifier.matchParentSize(), contentAlignment = Alignment.Center) {
-                CircularProgressIndicator(Modifier.size(18.dp), color = Ink, strokeWidth = 2.dp)
-            } else Row(Modifier.padding(start = 12.dp, end = 30.dp).fillMaxHeight(), verticalAlignment = Alignment.CenterVertically) {
-                CircularProgressIndicator(Modifier.size(16.dp), color = Ink, strokeWidth = 2.dp)
-                Spacer(Modifier.width(8.dp))
-                Text(f.name, color = Ink, fontSize = 12.sp, maxLines = 2, lineHeight = 15.sp)
-            }
-        } else if (f.preview != null) {
+    Box(Modifier.height(72.dp).then(if (media || f.preview != null) Modifier.width(72.dp) else Modifier.widthIn(min = 148.dp, max = 210.dp)).clip(RoundedCornerShape(16.dp)).background(Field)) {
+        if (f.preview != null) {
             androidx.compose.foundation.Image(androidx.compose.ui.graphics.asImageBitmap(f.preview), f.name, Modifier.fillMaxSize().inkWipe(f.name), contentScale = ContentScale.Crop)
-            if (f.mime.startsWith("video")) Box(Modifier.align(Alignment.Center).size(28.dp).clip(CircleShape).background(androidx.compose.ui.graphics.Color.Black.copy(alpha = .45f)), contentAlignment = Alignment.Center) {
+            if (f.loading) Box(Modifier.matchParentSize().background(androidx.compose.ui.graphics.Color.Black.copy(alpha = .28f)))
+            if (f.mime.startsWith("video") && !f.loading) Box(Modifier.align(Alignment.Center).size(28.dp).clip(CircleShape).background(androidx.compose.ui.graphics.Color.Black.copy(alpha = .45f)), contentAlignment = Alignment.Center) {
                 Icon(Icons.Outlined.PlayArrow, null, tint = androidx.compose.ui.graphics.Color.White, modifier = Modifier.size(16.dp)) }
-        } else Row(Modifier.padding(start = 12.dp, end = 28.dp).fillMaxHeight(), verticalAlignment = Alignment.CenterVertically) {
+        } else if (!f.loading) Row(Modifier.padding(start = 12.dp, end = 28.dp).fillMaxHeight(), verticalAlignment = Alignment.CenterVertically) {
             Icon(if (f.mime.startsWith("video")) Icons.Outlined.Movie else if (f.mime.startsWith("image")) Icons.Outlined.Image else Icons.Outlined.InsertDriveFile, null, tint = Muted, modifier = Modifier.size(18.dp))
             Spacer(Modifier.width(8.dp))
             Text(f.name, color = Ink, fontSize = 12.sp, maxLines = 2, lineHeight = 15.sp)
+        } else if (!media) Row(Modifier.padding(start = 12.dp, end = 30.dp).fillMaxHeight(), verticalAlignment = Alignment.CenterVertically) {
+            ReadRing(f.progress, 16.dp)
+            Spacer(Modifier.width(8.dp))
+            Text(f.name, color = Ink, fontSize = 12.sp, maxLines = 2, lineHeight = 15.sp)
         }
+        if (f.loading && (media || f.preview != null)) Box(Modifier.matchParentSize(), contentAlignment = Alignment.Center) { ReadRing(f.progress, 18.dp, if (f.preview != null) androidx.compose.ui.graphics.Color.White else Ink) }
         Box(Modifier.align(Alignment.TopEnd).padding(4.dp).size(22.dp).clip(CircleShape).background(androidx.compose.ui.graphics.Color.Black.copy(alpha = .55f)).clickable(onClick = onRemove), contentAlignment = Alignment.Center) {
             Icon(Icons.Outlined.Close, if (Lang.en) "Remove" else "إزالة", tint = androidx.compose.ui.graphics.Color.White, modifier = Modifier.size(13.dp)) }
     }

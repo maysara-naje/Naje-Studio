@@ -16,11 +16,13 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.geometry.isSpecified
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.StrokeCap
@@ -71,7 +73,7 @@ object ImageEditDraft {
 private enum class StudioMode { View, Remove, Draw, Edit }
 private data class Mark(val pts: List<Offset>, val color: Color, val width: Float, val kind: String)
 
-private val ASPECTS = listOf(
+private val STUDIO_RATIOS = listOf(
     "1:1" to ("مربع" to "Square"),
     "3:4" to ("عمودي" to "Portrait"),
     "9:16" to ("قصة" to "Story"),
@@ -143,7 +145,7 @@ private val SHAPES = listOf("circle", "square", "arrow", "line", "heart", "star"
     Dialog(dismiss, DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)) {
         CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
         Box(Modifier.fillMaxSize().background(Color.Black)) {
-            if (mode == StudioMode.Edit) EditPane(url, note, { note = it }, pins, { pins.add(it); Haptic.tick(view) }, { if (pins.isNotEmpty()) { pins.removeAt(pins.lastIndex); Haptic.tick(view) } }, t)
+            if (mode == StudioMode.Edit) EditPane(url, note, { note = it }, pins, { pins.add(it); Haptic.tick(view) }, { if (pins.isNotEmpty()) { pins.removeAt(pins.lastIndex); Haptic.tick(view) } }, ::t)
             else Box(Modifier.fillMaxSize().padding(top = 92.dp, bottom = if (mode == StudioMode.View) 128.dp else 150.dp), contentAlignment = Alignment.Center) {
                 Box(Modifier.fillMaxSize().onSizeChanged { box = it }) {
                     AsyncImage(imageModel(url), null, Modifier.fillMaxSize().clip(RoundedCornerShape(22.dp)), contentScale = ContentScale.Fit,
@@ -210,7 +212,7 @@ private val SHAPES = listOf("circle", "square", "arrow", "line", "heart", "star"
                         }
                         else -> aspect?.let { r ->
                             Haptic.confirm(view)
-                            val label = ASPECTS.first { it.first == r }.second.let { if (en) it.second else it.first }
+                            val label = STUDIO_RATIOS.first { it.first == r }.second.let { if (en) it.second else it.first }
                             commit(null, t("أعد تأطير الصورة بنسبة $r ($label) مع الإبقاء على الأشخاص والمحتوى المهم.", "Reframe the image to $r ($label), keeping the people and the important content."), r)
                         }
                     }
@@ -309,7 +311,7 @@ private val SHAPES = listOf("circle", "square", "arrow", "line", "heart", "star"
 
 @Composable private fun AspectMenu(sel: String?, mod: Modifier, pick: (String) -> Unit) {
     Column(mod.padding(horizontal = 28.dp).clip(RoundedCornerShape(22.dp)).background(Color(0xF22A2A2A)).padding(vertical = 8.dp)) {
-        ASPECTS.forEach { (id, names) ->
+        STUDIO_RATIOS.forEach { (id, names) ->
             val on = sel == id
             Row(Modifier.fillMaxWidth().clickable { pick(id) }.padding(horizontal = 18.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
                 Text((if (Lang.en) names.second else names.first) + "  " + id, Modifier.weight(1f), color = Color.White, fontSize = 16.sp, textAlign = androidx.compose.ui.text.style.TextAlign.End)
@@ -451,7 +453,7 @@ private fun androidx.compose.ui.graphics.drawscope.DrawScope.drawMark(m: Mark, r
     if (m.kind == "free" || erase) {
         if (remove && m.pts.size > 2) {
             val path = Path().apply { moveTo(m.pts.first().x, m.pts.first().y); m.pts.drop(1).forEach { lineTo(it.x, it.y) }; close() }
-            drawPath(path, Color(0x663B82F6))
+            drawPath(path, Color(0x663B82F6L))
             drawPath(path, Color.White, style = Stroke(width = 2.5f, pathEffect = PathEffect.dashPathEffect(floatArrayOf(10f, 8f))))
         }
         for (i in 1 until m.pts.size) drawLine(c, m.pts[i - 1], m.pts[i], m.width, cap = StrokeCap.Round)

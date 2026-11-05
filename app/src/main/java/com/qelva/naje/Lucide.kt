@@ -25,6 +25,8 @@ val LuSparkles: ImageVector by lazy { lu("sparkles", "M11.017 2.814a1 1 0 0 1 1.
 val LuWandSparkles: ImageVector by lazy { lu("wand-sparkles", "m21.64 3.64-1.28-1.28a1.21 1.21 0 0 0-1.72 0L2.36 18.64a1.21 1.21 0 0 0 0 1.72l1.28 1.28a1.2 1.2 0 0 0 1.72 0L21.64 5.36a1.2 1.2 0 0 0 0-1.72", "m14 7 3 3", "M5 6v4", "M19 14v4", "M10 2v2", "M7 8H3", "M21 16h-4", "M11 3H9") }
 val LuTrendingUp: ImageVector by lazy { lu("trending-up", "M16 7h6v6", "m22 7-8.5 8.5-5-5L2 17") }
 val LuChartColumn: ImageVector by lazy { lu("chart-column", "M3 3v16a2 2 0 0 0 2 2h16", "M18 17V9", "M13 17V5", "M8 17v-3") }
+/** web NajePersonalityIcon (TextChatPanel): persona contour, split line, inner and awake eyes, harmony arc. */
+val LuNajePerson: ImageVector by lazy { lu("naje-person", "M3.5 10.5C3.5 6.4 7.3 3 12 3s8.5 3.4 8.5 7.5c0 4.2-3.3 7.8-7.5 8.4V21h-2v-2.1c-4.2-.6-7.5-4.2-7.5-8.4z", "M12 3v16", "M6.8 10c.8-.9 1.8-.9 2.6 0", "M13.8 9.8a1.2 1.2 0 1 0 2.4 0a1.2 1.2 0 1 0 -2.4 0", "M9 14.5c1.7 1.1 4.3 1.1 6 0") }
 val LuPlus: ImageVector by lazy { lu("plus", "M5 12h14", "M12 5v14") }
 val LuMic: ImageVector by lazy { lu("mic", "M12 19v3", "M19 10v2a7 7 0 0 1-14 0v-2", "M12 2H12A3 3 0 0 1 15 5V12A3 3 0 0 1 12 15H12A3 3 0 0 1 9 12V5A3 3 0 0 1 12 2z") }
 val LuArrowUp: ImageVector by lazy { lu("arrow-up", "m5 12 7-7 7 7", "M12 19V5") }

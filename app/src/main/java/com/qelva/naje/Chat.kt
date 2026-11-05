@@ -639,7 +639,11 @@ fun Composer(input: String, onInput: (String) -> Unit, busy: Boolean, studio: St
             color = W.icon, fontSize = 11.sp, fontWeight = FontWeight.Medium, maxLines = 1)
         val fill = Tile
         val edge = Line
-        Surface(color = fill, shape = RoundedCornerShape(26.dp), border = BorderStroke(if (glass) 1.25.dp else 1.dp, edge), shadowElevation = 0.dp) {
+        // Naje Build box = the website's Build composer (NajeAgent/NajeDeveloper): rounded-2xl white box, soft shadow,
+        // rounded-xl send square (Agent: #16141f with the gold arrow). Order stays the owner's: send+mic LEFT, chip + "+" RIGHT.
+        val buildBox = studio?.id == "agent" || studio?.id == "dev"
+        val goldSend = studio?.id == "agent"
+        Surface(color = fill, shape = RoundedCornerShape(if (buildBox) 16.dp else 26.dp), border = BorderStroke(if (glass) 1.25.dp else 1.dp, edge), shadowElevation = if (buildBox) 1.dp else 0.dp) {
             Column(Modifier.fillMaxWidth()) {
                 TextField(input, onInput, Modifier.fillMaxWidth().heightIn(min = 52.dp, max = 140.dp).padding(horizontal = 6.dp, vertical = 2.dp),
                     placeholder = { Text(studio?.inputLabel ?: (if (Lang.en) "Message Naje" else "اكتب لناجي"), color = mute) },
@@ -658,7 +662,10 @@ fun Composer(input: String, onInput: (String) -> Unit, busy: Boolean, studio: St
                     val face = when { showTalk -> "talk"; showStop -> "stop"; ready -> "go"; else -> "idle" }
                     val view = androidx.compose.ui.platform.LocalView.current
                     PopSwap(face) {
-                    Box(Modifier.size(36.dp).pressScale(.92f).clip(CircleShape).background(if (showTalk || showStop || ready) W.ink else W.zinc100).clickable(enabled = showTalk || showStop || ready) {
+                    val sendShape = if (buildBox) RoundedCornerShape(12.dp) else CircleShape
+                    val sendBg = if (goldSend) androidx.compose.ui.graphics.Color(0xFF16141F) else W.ink
+                    val sendFg = if (goldSend) androidx.compose.ui.graphics.Color(0xFFE7D7A1) else W.inverse
+                    Box(Modifier.size(if (buildBox) 40.dp else 36.dp).pressScale(.92f).clip(sendShape).background(if (showTalk || showStop || ready) sendBg else if (buildBox) sendBg.copy(alpha = .4f) else W.zinc100).clickable(enabled = showTalk || showStop || ready) {
                         when {
                             showTalk -> LiveCall.open = true
                             showStop -> onSend()
@@ -666,9 +673,9 @@ fun Composer(input: String, onInput: (String) -> Unit, busy: Boolean, studio: St
                         }
                     }, contentAlignment = Alignment.Center) {
                         when {
-                            showTalk -> Icon(NajeCallWave, if (Lang.en) "Call" else "مكالمة", tint = W.inverse, modifier = Modifier.size(18.dp))
-                            showStop -> Box(Modifier.size(10.dp).clip(RoundedCornerShape(2.dp)).background(W.inverse))
-                            else -> Icon(LuArrowUp, if (Lang.en) "Send" else "إرسال", tint = if (ready) W.inverse else mute, modifier = Modifier.size(18.dp))
+                            showTalk -> Icon(NajeCallWave, if (Lang.en) "Call" else "مكالمة", tint = sendFg, modifier = Modifier.size(18.dp))
+                            showStop -> Box(Modifier.size(10.dp).clip(RoundedCornerShape(2.dp)).background(sendFg))
+                            else -> Icon(if (buildBox) LuArrowUpBold else LuArrowUp, if (Lang.en) "Send" else "إرسال", tint = if (ready || buildBox) sendFg else mute, modifier = Modifier.size(if (buildBox) 20.dp else 18.dp))
                         }
                     }
                     }

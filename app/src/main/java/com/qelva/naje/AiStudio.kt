@@ -12,7 +12,6 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
@@ -73,8 +72,10 @@ object W {
 
 
 // ───────────────────────── Home ─────────────────────────
-private data class WStarter(val ar: String, val en: String, val pAr: String, val pEn: String, val icon: ImageVector)
+private data class WStarter(val ar: String, val en: String, val pAr: String, val pEn: String, val icon: ImageVector, val direct: Boolean = false)
 private val W_STARTERS get() = listOf(
+    // web TextChatPanel (AI Studio, Nov 5): «حلّل شخصيتي» is first and sends at once; the server answers with the assessment card.
+    WStarter("حلّل شخصيتي...", "Analyze my personality...", "حلل شخصيتي", "حلل شخصيتي", LuNajePerson, direct = true),
     WStarter("لخص لي...", "Summarize for me...", "لخص لي ", "Summarize for me: ", LuFileText),
     WStarter("اصنع شرائح تشرح الملف المرفق...", "Create slides explaining the attached file...", "اصنع شرائح تشرح الملف المرفق: ", "Create slides explaining the attached file: ", LuLayoutGrid),
     WStarter("اكتب لي رواية تتحدث عن...", "Write me a story about...", "اكتب لي رواية تتحدث عن ", "Write me a story about: ", LuSparkles),
@@ -89,15 +90,13 @@ fun webGreeting(hour: Int) = when (hour) { in 4..11 -> if (Lang.en) "Good mornin
 
 /** web TextChatPanel welcome: serif greeting + rotating subline + six centred starter chips with icon tiles. */
 @OptIn(ExperimentalLayoutApi::class)
-@Composable fun AiWelcome(modifier: Modifier, name: String, pick: (String) -> Unit) {
+@Composable fun AiWelcome(modifier: Modifier, name: String, pick: (String) -> Unit, sendNow: (String) -> Unit = pick) {
     val still = androidx.compose.ui.platform.LocalInspectionMode.current || PreviewFlags.screen != null
     val hour = remember { if (PreviewFlags.hour >= 0) PreviewFlags.hour else java.util.Calendar.getInstance().get(java.util.Calendar.HOUR_OF_DAY) }
     val phrases = if (Lang.en) PHRASES_EN else PHRASES_AR
     var pi by remember { mutableIntStateOf(if (still) 4 else 0) }
     LaunchedEffect(still) { if (!still) while (true) { kotlinx.coroutines.delay(3800); pi = (pi + 1) % phrases.size } }
-    BoxWithConstraints(modifier.clipToBounds().fillMaxWidth()) {
-    val room = maxHeight
-    Column(Modifier.fillMaxWidth().heightIn(min = room).verticalScroll(rememberScrollState()).padding(horizontal = 12.dp, vertical = 8.dp), verticalArrangement = Arrangement.Center, horizontalAlignment = Alignment.CenterHorizontally) {
+    Column(modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 12.dp), verticalArrangement = Arrangement.Center, horizontalAlignment = Alignment.CenterHorizontally) {
         Text(webGreeting(hour) + (if (Lang.en) ", " else "، ") + name, color = W.ink, fontFamily = FontFamily.Serif, fontWeight = FontWeight.Normal,
             fontSize = 24.sp, lineHeight = 34.sp, letterSpacing = 0.sp, textAlign = TextAlign.Center)
         // Live line (round 2): if the server is running a mission for this user, show what Naje is actually doing now
@@ -125,9 +124,8 @@ fun webGreeting(hour: Int) = when (hour) { in 4..11 -> if (Lang.en) "Good mornin
                 Text(phrases[i % phrases.size], color = W.icon, fontSize = 12.sp, lineHeight = 16.sp, fontWeight = FontWeight.Medium, letterSpacing = 0.3.sp, textAlign = TextAlign.Center) } }
         Spacer(Modifier.height(24.dp))
         FlowRow(Modifier.fillMaxWidth().padding(vertical = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            W_STARTERS.forEach { s -> StarterChip(if (Lang.en) s.en else s.ar, s.icon) { pick(if (Lang.en) s.pEn else s.pAr) } } }
-        Spacer(Modifier.height(20.dp))
-    }
+            W_STARTERS.forEach { s -> StarterChip(if (Lang.en) s.en else s.ar, s.icon) { val p = if (Lang.en) s.pEn else s.pAr; if (s.direct) sendNow(p) else pick(p) } } }
+        Spacer(Modifier.height(32.dp))
     }
 }
 

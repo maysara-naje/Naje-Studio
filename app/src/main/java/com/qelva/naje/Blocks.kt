@@ -64,6 +64,7 @@ private fun L(ar: String, en: String) = if (Lang.en) en else ar
 
 /** Fenced interactive blocks inside a reply. Returns false when the fence is not one of ours (render as code). */
 @Composable fun NajeBlock(lang: String, body: String): Boolean {
+    if (lang in SITE_FENCES) return SiteBlock(lang, body)   // the website's reply environment (SiteBlocks.kt)
     if (lang !in setOf("naje-form", "naje-quiz", "naje-cards", "naje-map", "naje-geo", "naje-choose", "naje-split", "naje-doc", "naje-points", "naje-sources")) return false
     val j = runCatching { JSONObject(body) }.getOrNull()
     if (j == null) {   // still streaming: a quiet placeholder instead of raw JSON

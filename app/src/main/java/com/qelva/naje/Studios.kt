@@ -169,7 +169,11 @@ fun StudioScreen(s0: Studio, preview: Boolean, chatId: String? = null, back: () 
     // Owner (Oct 31): the app-settings gear is the 4th segment of the middle bar; it opens the app settings sheet, it isn't a tab state.
     if (build) SectionHeader(if (s.id == "agent") BUILD_TABS + SectionTab("settings", Icons.Outlined.Settings, if (Lang.en) "App settings" else "إعدادات التطبيق") else BUILD_TABS, BuildView.tab,
         { if (it == "settings") BuildPub.sheet = "settings" else BuildView.tab = it },
-        lead = { IconButton(back) { Icon(Icons.AutoMirrored.Outlined.ArrowBack, tr(R.string.s_11e83767), tint = W.ink) }; BuildMark(22.dp) },
+        lead = { IconButton(back) { Icon(Icons.AutoMirrored.Outlined.ArrowBack, tr(R.string.s_11e83767), tint = W.ink) }
+            // Site Build header (NajeAgent/NajeDeveloper @ea25221): rounded-xl purple→indigo→pink tile with a white bot glyph.
+            Box(Modifier.size(32.dp).clip(androidx.compose.foundation.shape.RoundedCornerShape(10.dp))
+                .background(androidx.compose.ui.graphics.Brush.linearGradient(listOf(androidx.compose.ui.graphics.Color(0xFF9333EA), androidx.compose.ui.graphics.Color(0xFF4F46E5), androidx.compose.ui.graphics.Color(0xFFDB2777)))),
+                contentAlignment = Alignment.Center) { Icon(Icons.Outlined.SmartToy, BUILD_NAME, Modifier.size(17.dp), tint = androidx.compose.ui.graphics.Color.White) } },
         trail = { WIconBtn(LuNewChat, if (Lang.en) "New chat" else "دردشة جديدة", size = 34.dp, glyph = 20.dp, tint = W.zinc700) { NewSpace.open = true }
             BuildMenu(preview, s.id == "dev") { id -> Prefs.setBuildMode(ctxBuild, id); s = STUDIOS.first { it.id == id } } })
     else Row(Modifier.fillMaxWidth().padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -178,7 +182,7 @@ fun StudioScreen(s0: Studio, preview: Boolean, chatId: String? = null, back: () 
         if (build) Text(BUILD_NAME, color = Ink, fontSize = 14.sp, fontWeight = FontWeight.Bold, letterSpacing = (-0.35).sp, modifier = Modifier.weight(1f))
         else Text(s.name, style = MaterialTheme.typography.titleMedium, color = Ink, modifier = Modifier.weight(1f))
     }
-    if (!build) NajeDivider() // SPEC: 48dp header with no hairline
+    NajeDivider() // site Build header has a soft border-b (gray-200/80)
     LaunchedEffect(Unit) { if (!preview) UserTier.load() else if (PreviewFlags.sub == "gate") UserTier.rank = 2 }
     val need = STUDIO_MIN_TIER[s.id] ?: 0
     if (((!preview && UserTier.known) || (preview && PreviewFlags.sub == "gate")) && locked(need)) { StudioGate(s.name, need); return@Column }

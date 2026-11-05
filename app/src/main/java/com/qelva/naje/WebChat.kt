@@ -740,6 +740,8 @@ private fun speakActivity(ctx: android.content.Context, key: String): String {
     val fb = when (key) {
         "surface.activity.computerUse" -> if (Lang.en) "Using the computer" else "يشغّل الكمبيوتر"
         "surface.activity.searching" -> if (Lang.en) "Searching" else "يبحث"
+        "surface.activity.uiDocs" -> if (Lang.en) "Checking current library docs" else "يراجع أحدث توثيق للمكتبات"
+        "surface.activity.uiComponents" -> if (Lang.en) "Picking pro components" else "يختار مكوّنات احترافية"
         else -> if (key.startsWith("surface.")) (if (Lang.en) "Working" else "يشتغل") else key
     }
     return if (key.startsWith("surface.")) WebData.t(ctx, key, fb) else key

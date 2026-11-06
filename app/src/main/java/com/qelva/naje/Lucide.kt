@@ -75,3 +75,10 @@ val LuColumns2: ImageVector by lazy { lu("columns-2", "M5 3H19A2 2 0 0 1 21 5V19
 val LuCoins: ImageVector by lazy { lu("coins", "M2 8a6 6 0 1 0 12 0a6 6 0 1 0 -12 0", "M18.09 10.37A6 6 0 1 1 10.34 18", "M7 6h1v4", "m16.71 13.88.7.71-2.82 2.82") }
 val LuPalette: ImageVector by lazy { lu("palette", "M12 22a1 1 0 0 1 0-20 10 9 0 0 1 10 9 5 5 0 0 1-5 5h-2.25a1.75 1.75 0 0 0-1.4 2.8l.3.4a1.75 1.75 0 0 1-1.4 2.8z", "M13 6.5a.5.5 0 1 0 1 0a.5.5 0 1 0 -1 0", "M17 10.5a.5.5 0 1 0 1 0a.5.5 0 1 0 -1 0", "M6 12.5a.5.5 0 1 0 1 0a.5.5 0 1 0 -1 0", "M8 7.5a.5.5 0 1 0 1 0a.5.5 0 1 0 -1 0") }
 val LuDownload: ImageVector by lazy { lu("download", "M12 15V3", "M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4", "m7 10 5 5 5-5") }
+
+// Naje Build header / empty state (web Chat.tsx type 'ui' + UiChatPanel.tsx, naje-qv e5666ac).
+val LuHammer: ImageVector by lazy { lu("hammer", "m15 12-9.373 9.373a1 1 0 0 1-3.001-3L12 9", "m18 15 4-4", "m21.5 11.5-1.914-1.914A2 2 0 0 1 19 8.172v-.344a2 2 0 0 0-.586-1.414l-1.657-1.657A6 6 0 0 0 12.516 3H9l1.243 1.243A6 6 0 0 1 12 8.485V10l2 2h1.172a2 2 0 0 1 1.414.586L18.5 14.5") }
+val LuEye: ImageVector by lazy { lu("eye", "M2.062 12.348a1 1 0 0 1 0-.696 10.75 10.75 0 0 1 19.876 0 1 1 0 0 1 0 .696 10.75 10.75 0 0 1-19.876 0", "M9 12a3 3 0 1 0 6 0a3 3 0 1 0 -6 0") }
+val LuCode2: ImageVector by lazy { lu("code-xml", "m18 16 4-4-4-4", "m6 8-4 4 4 4", "m14.5 4-5 16") }
+val LuMessageSquare: ImageVector by lazy { lu("message-square", "M22 17a2 2 0 0 1-2 2H6.828a2 2 0 0 0-1.414.586l-2.202 2.202A.71.71 0 0 1 2 21.286V5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2z") }
+val LuSettings: ImageVector by lazy { lu("settings", "M9.671 4.136a2.34 2.34 0 0 1 4.659 0 2.34 2.34 0 0 0 3.319 1.915 2.34 2.34 0 0 1 2.33 4.033 2.34 2.34 0 0 0 0 3.831 2.34 2.34 0 0 1-2.33 4.033 2.34 2.34 0 0 0-3.319 1.915 2.34 2.34 0 0 1-4.659 0 2.34 2.34 0 0 0-3.32-1.915 2.34 2.34 0 0 1-2.33-4.033 2.34 2.34 0 0 0 0-3.831A2.34 2.34 0 0 1 6.35 6.051a2.34 2.34 0 0 0 3.319-1.915", "M9 12a3 3 0 1 0 6 0a3 3 0 1 0 -6 0") }

@@ -166,23 +166,23 @@ fun StudioScreen(s0: Studio, preview: Boolean, chatId: String? = null, back: () 
         return@Column
     }
     if (build) LaunchedEffect(Unit) { if (preview) BuildView.tab = if (PreviewFlags.sub == "tab-preview") "preview" else "chat" }
-    // Owner (Oct 31): the app-settings gear is the 4th segment of the middle bar; it opens the app settings sheet, it isn't a tab state.
-    if (build) SectionHeader(if (s.id == "agent") BUILD_TABS + SectionTab("settings", Icons.Outlined.Settings, if (Lang.en) "App settings" else "إعدادات التطبيق") else BUILD_TABS, BuildView.tab,
-        { if (it == "settings") BuildPub.sheet = "settings" else BuildView.tab = it },
-        lead = { IconButton(back) { Icon(Icons.AutoMirrored.Outlined.ArrowBack, tr(R.string.s_11e83767), tint = W.ink) }
-            // Site Build header (NajeAgent/NajeDeveloper @ea25221): rounded-xl purple→indigo→pink tile with a white bot glyph.
-            Box(Modifier.size(32.dp).clip(androidx.compose.foundation.shape.RoundedCornerShape(10.dp))
-                .background(androidx.compose.ui.graphics.Brush.linearGradient(listOf(androidx.compose.ui.graphics.Color(0xFF9333EA), androidx.compose.ui.graphics.Color(0xFF4F46E5), androidx.compose.ui.graphics.Color(0xFFDB2777)))),
-                contentAlignment = Alignment.Center) { Icon(Icons.Outlined.SmartToy, BUILD_NAME, Modifier.size(17.dp), tint = androidx.compose.ui.graphics.Color.White) } },
-        trail = { WIconBtn(LuNewChat, if (Lang.en) "New chat" else "دردشة جديدة", size = 34.dp, glyph = 20.dp, tint = W.zinc700) { NewSpace.open = true }
-            BuildMenu(preview, s.id == "dev") { id -> Prefs.setBuildMode(ctxBuild, id); s = STUDIOS.first { it.id == id } } })
+    // Website Build header (naje-qv Chat.tsx type 'ui'): icon pill دردشة · رؤية · ملفات · إعدادات at the far edge; the settings gear is the 4th segment
+    // and opens the app settings sheet (not a tab state). The ⋮ keeps the app-only tools (Build/Code switch, publish, sources).
+    // Website: settings gear is a 4th segment; highlight it while the settings sheet is open (Chat.tsx activeUiTab === 'settings').
+    if (build) {
+        val curTab = if (BuildPub.sheet == "settings") "settings" else BuildView.tab
+        BuildHeader(if (s.id == "agent") BUILD_WEB_TABS + BUILD_SETTINGS_TAB else BUILD_WEB_TABS, curTab,
+            { if (it == "settings") BuildPub.sheet = "settings" else { if (BuildPub.sheet == "settings") BuildPub.sheet = null; BuildView.tab = it } },
+            BuildView.title, onBack = back, onNew = { NewSpace.open = true }) {
+            BuildMenu(preview, s.id == "dev") { id -> Prefs.setBuildMode(ctxBuild, id); s = STUDIOS.first { it.id == id } } }
+    }
     else Row(Modifier.fillMaxWidth().padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
         IconButton(back) { Icon(Icons.AutoMirrored.Outlined.ArrowBack, tr(R.string.s_11e83767)) }
         if (build) { BuildMark(24.dp); Spacer(Modifier.width(8.dp)) }
         if (build) Text(BUILD_NAME, color = Ink, fontSize = 14.sp, fontWeight = FontWeight.Bold, letterSpacing = (-0.35).sp, modifier = Modifier.weight(1f))
         else Text(s.name, style = MaterialTheme.typography.titleMedium, color = Ink, modifier = Modifier.weight(1f))
     }
-    NajeDivider() // site Build header has a soft border-b (gray-200/80)
+    if (!build) NajeDivider() // the Build header draws its own soft border-b (zinc-200/50)
     LaunchedEffect(Unit) { if (!preview) UserTier.load() else if (PreviewFlags.sub == "gate") UserTier.rank = 2 }
     val need = STUDIO_MIN_TIER[s.id] ?: 0
     if (((!preview && UserTier.known) || (preview && PreviewFlags.sub == "gate")) && locked(need)) { StudioGate(s.name, need); return@Column }

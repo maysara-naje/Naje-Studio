@@ -24,6 +24,7 @@ import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.draw.shadow
 
 /** Web «بدء مساحة إبداعية جديدة» (t412u): the new-chat button never starts a chat directly; it opens this type picker. */
 object NewSpace { var open by mutableStateOf(false) }
@@ -110,7 +111,7 @@ data class SectionTab(val id: String, val icon: ImageVector, val label: String)
 }
 
 /** Naje Build view state shared by the header tabs and the chat surface. */
-object BuildView { var tab by mutableStateOf("chat"); var reset by mutableStateOf(0); var url by mutableStateOf<String?>(null)
+object BuildView { var tab by mutableStateOf("chat"); var reset by mutableStateOf(0); var url by mutableStateOf<String?>(null); var title by mutableStateOf<String?>(null)
     /** Per-tab state survives tab switches: the chat stays composed underneath, the preview WebView is kept, the Code tab keeps its open file. */
     var workspace by mutableStateOf<String?>(null)
     private var filesFor = -1; private var filesSt: DevFilesState? = null
@@ -161,3 +162,49 @@ object BuildView { var tab by mutableStateOf("chat"); var reset by mutableStateO
 
 val BUILD_TABS get() = listOf(SectionTab("code", Icons.Outlined.Code, L("الكود", "Code")), SectionTab("preview", Icons.Outlined.Visibility, L("المعاينة", "Preview")),
     SectionTab("chat", Icons.Outlined.ChatBubbleOutline, L("الدردشة", "Chat")))
+
+/** Website Naje Build header (naje-qv Chat.tsx, chat.type === 'ui'): a 52dp glass bar with a soft bottom border.
+ *  Start (right in Arabic): the back button where the site has its sidebar toggle. Middle: hammer tile + chat title, only once the chat has one.
+ *  End (left in Arabic): the icon-only segmented pill — دردشة · رؤية · ملفات المشروع · إعدادات الموقع, chat nearest the middle — then the
+ *  «تطبيق جديد» pen at the far edge. Pill: rounded-2xl zinc-100/90, border zinc-200/80, p-0.5, 28dp rounded-xl buttons, 14dp glyphs, the
+ *  active one white with a hairline shadow. */
+@Composable fun BuildHeader(tabs: List<SectionTab>, cur: String, onTab: (String) -> Unit, title: String?, onBack: () -> Unit, onNew: () -> Unit, more: @Composable RowScope.() -> Unit) {
+    val view = rememberView()
+    Column(Modifier.fillMaxWidth().background(W.canvas.copy(alpha = .85f))) {
+        Row(Modifier.fillMaxWidth().height(52.dp).padding(horizontal = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+            Box(Modifier.size(36.dp).clip(CircleShape).clickable(onClick = onBack).semantics { contentDescription = L("رجوع", "Back") }, contentAlignment = Alignment.Center) {
+                Icon(if (LocalLayoutDirection.current == LayoutDirection.Rtl) LuChevronRight else LuChevronLeft, null, Modifier.size(20.dp), tint = W.zinc700) }
+            Row(Modifier.weight(1f).padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.Center) {
+                if (!title.isNullOrBlank()) {
+                    Box(Modifier.size(26.dp).clip(RoundedCornerShape(8.dp)).background(W.zinc100), contentAlignment = Alignment.Center) {
+                        Icon(LuHammer, null, Modifier.size(14.dp), tint = W.ink) }
+                    Spacer(Modifier.width(6.dp))
+                    Text(title, color = W.ink, fontSize = 12.sp, fontWeight = FontWeight.Bold, maxLines = 1,
+                        overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis, modifier = Modifier.widthIn(max = 120.dp))
+                }
+            }
+            val pillBg = if (IsDark) Color(0xE618181B) else Color(0xE6F4F4F5)
+            val pillEdge = if (IsDark) Color(0xFF27272A) else Color(0xCCE4E4E7)
+            Row(Modifier.clip(RoundedCornerShape(16.dp)).background(pillBg).border(1.dp, pillEdge, RoundedCornerShape(16.dp)).padding(2.dp),
+                verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(2.dp)) {
+                tabs.forEach { t -> val on = t.id == cur
+                    val bg by androidx.compose.animation.animateColorAsState(if (on) (if (IsDark) Color(0xFF27272A) else Color.White) else Color.Transparent, androidx.compose.animation.core.tween(150), label = "bseg")
+                    Box(Modifier.size(28.dp).then(if (on) Modifier.shadow(1.dp, RoundedCornerShape(12.dp)) else Modifier).clip(RoundedCornerShape(12.dp)).background(bg)
+                        .semantics { selected = on; role = androidx.compose.ui.semantics.Role.Tab; contentDescription = t.label }
+                        .clickable { if (!on || t.id == "settings") { Haptic.segment(view); onTab(t.id) } }, contentAlignment = Alignment.Center) {
+                        Icon(t.icon, null, Modifier.size(14.dp), tint = if (on) W.ink else W.muted) }
+                }
+            }
+            Spacer(Modifier.width(4.dp))
+            Box(Modifier.size(32.dp).clip(RoundedCornerShape(12.dp)).clickable(onClick = onNew).semantics { contentDescription = L("تطبيق جديد", "New app") }, contentAlignment = Alignment.Center) {
+                Icon(LuNewChat, null, Modifier.size(16.dp), tint = W.zinc700) }
+            more()
+        }
+        Box(Modifier.fillMaxWidth().height(1.dp).background(W.line.copy(alpha = .5f)))
+    }
+}
+
+/** Website Build pill order (Chat.tsx): chat, preview (رؤية), project files, site settings. */
+val BUILD_WEB_TABS get() = listOf(SectionTab("chat", LuMessageSquare, L("دردشة", "Chat")), SectionTab("preview", LuEye, L("رؤية", "Preview")),
+    SectionTab("code", LuCode2, L("ملفات المشروع", "Project files")))
+val BUILD_SETTINGS_TAB get() = SectionTab("settings", LuSettings, L("إعدادات الموقع", "Site settings"))

@@ -43,6 +43,7 @@ import androidx.compose.material.icons.outlined.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.layout.ContentScale
@@ -479,7 +480,7 @@ fun ChatScreen(preview: Boolean, draft: String = "", sample: List<Msg> = emptyLi
                 if (i == 0 || dayLabel(m.at) != dayLabel(msgs[i - 1].at)) {
                     Text(dayLabel(m.at), Modifier.fillMaxWidth().padding(vertical = 6.dp), color = Muted, fontSize = 12.sp, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
                 }
-                MessageShell(m, hl == m.id, onReply = { quote = it; ComposerFocus.request() }, onQuoteTap = { qid -> val i2 = msgs.indexOfFirst { it.id == qid }; if (i2 >= 0) { hl = qid; scope.launch { list.animateScrollToItem(i2) } } }, onRegenerate = null, onEdit = if (m.role == "user") ({ busy = false; val i2 = msgs.indexOf(m); input = m.text; if (i2 >= 0) while (msgs.size > i2) msgs.removeAt(msgs.size - 1); ComposerFocus.request() }) else null) { MessageView(m, busy, onQuick = ::send, onApprove = { runPlan(m) }) } }
+                MessageShell(m, hl == m.id, onReply = { quote = it; ComposerFocus.request() }, onQuoteTap = { qid -> val i2 = msgs.indexOfFirst { it.id == qid }; if (i2 >= 0) { hl = qid; scope.launch { list.animateScrollToItem(i2) } } }, onRegenerate = null, onEdit = if (m.role == "user") ({ busy = false; val i2 = msgs.indexOf(m); input = m.text; if (i2 >= 0) while (msgs.size > i2) msgs.removeAt(msgs.size - 1); ComposerFocus.request() }) else null) { MessageView(m, busy, onQuick = ::send, onApprove = { runPlan(m) }, buildChrome = build) } }
                 if (busy && msgs.lastOrNull()?.kind != "progress" && msgs.lastOrNull()?.let { it.role == "assistant" && it.text.isNotEmpty() && it.kind == "reply" && it.steps.isEmpty() } != true) item {
                     Box(Modifier.fillMaxWidth().clickable { WorkLive.open = true }) { Thinking() } }
                 // The published-app card sits right under the build reply.
@@ -516,6 +517,9 @@ fun ChatScreen(preview: Boolean, draft: String = "", sample: List<Msg> = emptyLi
             // A page in a plain reply (```html) counts as the latest build too.
             LaunchedEffect(msgs.size) { if (!preview) msgs.lastOrNull { it.role == "assistant" && it.kind == "reply" }?.let { m -> parseUi(m.text).second?.let { BuildPub.remember(ctx, pubKey, it) } } }
         }
+        // Web Build header shows the chat title in the middle once the chat has one (Chat.tsx type 'ui'); first prompt until the app is named.
+        if (studio?.id == "agent" || studio?.id == "dev") LaunchedEffect(msgs.size, BuildPub.project) {
+            BuildView.title = BuildPub.project?.optString("name")?.takeIf { it.isNotBlank() } ?: msgs.firstOrNull { it.role == "user" }?.text?.lineSequence()?.firstOrNull()?.trim()?.take(40)?.takeIf { it.isNotBlank() } }
         if (studio?.id == "agent" || studio?.id == "dev") LaunchedEffect(msgs.size, BuildPub.project) {
             BuildView.url = BuildPub.openUrl() ?: BuildPub.project?.optString("preview_url")?.takeIf { it.isNotBlank() } ?: if (preview && msgs.any { it.kind == "result" }) "https://naje.qelva.site" else null }
         if (studio?.id == "agent") PublishHost(preview, pubAppName())
@@ -568,6 +572,8 @@ fun ChatScreen(preview: Boolean, draft: String = "", sample: List<Msg> = emptyLi
         if (showSources) AgentSourcesSheet(agentSources, { remoteId?.let { id -> if (!preview) scope.launch { runCatching { Backend.fsPatch("chats", id, JSONObject().put("sources", org.json.JSONArray(agentSources.toList())).put("updatedAt", System.currentTimeMillis())) } } } }) { showSources = false }
         if (showMemory) AgentMemorySheet(preview) { showMemory = false }
         BuildPub.chatPrompt?.let { pr -> LaunchedEffect(pr) { if (!busy) { BuildPub.chatPrompt = null; send(pr) } } }
+        // Website UiChatPanel: «إنشاء من قالب» carousel sits above the Build composer when the thread is empty.
+        if (build && msgs.isEmpty()) BuildTemplateStrip { input = it }
         Composer(input, { input = it }, busy, studio, mode, { mode = it; decidedMode = null }, tier, { tier = it }, onAttach = { picker.launch(arrayOf(if (studio?.id == "dev") "*/*" else "*/*")) },
             tiers = if (build) listOf("Naje Core" to "core") else TIERS,
             menu = if (studio?.id == "agent") listOf(MenuGroup(null, listOf(MenuRow(GithubMark(), if (Lang.en) "Import from GitHub" else "استورد من GitHub",
@@ -579,14 +585,8 @@ fun ChatScreen(preview: Boolean, draft: String = "", sample: List<Msg> = emptyLi
 @Composable
 @OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
 fun EmptyChat(studio: Studio?, modifier: Modifier, pick: (String) -> Unit) {
-    if (studio?.id == "agent" || studio?.id == "dev") {
-        var apps by remember { mutableStateOf<List<org.json.JSONObject>>(emptyList()) }
-        LaunchedEffect(studio.id) { apps = loadBuildProjects(preview = PreviewFlags.screen != null) }
-        BuildEmptyHome(modifier, apps, onPickTemplate = pick, onOpenApp = { a ->
-            pick(if (Lang.en) "Open and improve «${a.optString("name").ifBlank { a.optString("slug") }}»" else "افتح وحسّن «${a.optString("name").ifBlank { a.optString("slug") }}»")
-        }, onRefreshTemplates = {})
-        return
-    }
+    // Website UiChatPanel empty: hammer + «ابني التطبيق». Templates sit above the composer (BuildTemplateStrip).
+    if (studio?.id == "agent" || studio?.id == "dev") { BuildEmptyHome(modifier); return }
     Column(modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(24.dp), verticalArrangement = Arrangement.Center) {
         Spacer(Modifier.height(14.dp))
         Text(studio?.name ?: tr(R.string.s_a1c067e9), style = MaterialTheme.typography.headlineSmall, color = Ink)
@@ -642,11 +642,15 @@ fun Composer(input: String, onInput: (String) -> Unit, busy: Boolean, studio: St
         // Naje Build box = the website's Build composer (NajeAgent/NajeDeveloper): rounded-2xl white box, soft shadow,
         // rounded-xl send square (Agent: #16141f with the gold arrow). Order stays the owner's: send+mic LEFT, chip + "+" RIGHT.
         val buildBox = studio?.id == "agent" || studio?.id == "dev"
-        val goldSend = studio?.id == "agent"
-        Surface(color = fill, shape = RoundedCornerShape(if (buildBox) 16.dp else 26.dp), border = BorderStroke(if (glass) 1.25.dp else 1.dp, edge), shadowElevation = if (buildBox) 1.dp else 0.dp) {
+        // Website UiChatPanel Build composer: soft #f4f4f7 well, zinc-900 rounded-xl send (no gold), «اكتب للبناء...».
+        val buildFill = if (buildBox) (if (IsDark) Color(0xFF131620) else Color(0xFFF4F4F7)) else fill
+        Surface(color = buildFill, shape = RoundedCornerShape(if (buildBox) 20.dp else 26.dp), border = BorderStroke(if (glass || buildBox) 1.dp else 1.dp, if (buildBox) (if (IsDark) Color(0xE627272A) else Color(0xE6E4E4E7)) else edge), shadowElevation = if (buildBox) 2.dp else 0.dp) {
             Column(Modifier.fillMaxWidth()) {
                 TextField(input, onInput, Modifier.fillMaxWidth().heightIn(min = 52.dp, max = 140.dp).padding(horizontal = 6.dp, vertical = 2.dp),
-                    placeholder = { Text(studio?.inputLabel ?: (if (Lang.en) "Message Naje" else "اكتب لناجي"), color = mute) },
+                    placeholder = { Text(when {
+                        buildBox -> if (Lang.en) "Write to build..." else "اكتب للبناء..."
+                        else -> studio?.inputLabel ?: (if (Lang.en) "Message Naje" else "اكتب لناجي")
+                    }, color = mute) },
                     maxLines = 6,
                     colors = TextFieldDefaults.colors(
                         focusedContainerColor = androidx.compose.ui.graphics.Color.Transparent,
@@ -663,9 +667,9 @@ fun Composer(input: String, onInput: (String) -> Unit, busy: Boolean, studio: St
                     val view = androidx.compose.ui.platform.LocalView.current
                     PopSwap(face) {
                     val sendShape = if (buildBox) RoundedCornerShape(12.dp) else CircleShape
-                    val sendBg = if (goldSend) androidx.compose.ui.graphics.Color(0xFF16141F) else W.ink
-                    val sendFg = if (goldSend) androidx.compose.ui.graphics.Color(0xFFE7D7A1) else W.inverse
-                    Box(Modifier.size(if (buildBox) 40.dp else 36.dp).pressScale(.92f).clip(sendShape).background(if (showTalk || showStop || ready) sendBg else if (buildBox) sendBg.copy(alpha = .4f) else W.zinc100).clickable(enabled = showTalk || showStop || ready) {
+                    val sendBg = W.ink
+                    val sendFg = W.inverse
+                    Box(Modifier.size(if (buildBox) 36.dp else 36.dp).pressScale(.92f).clip(sendShape).background(if (showTalk || showStop || ready) sendBg else if (buildBox) (if (IsDark) Color(0xFF27272A) else Color(0xFFE4E4E7)) else W.zinc100).clickable(enabled = showTalk || showStop || ready) {
                         when {
                             showTalk -> LiveCall.open = true
                             showStop -> onSend()
@@ -680,23 +684,62 @@ fun Composer(input: String, onInput: (String) -> Unit, busy: Boolean, studio: St
                     }
                     }
                     Spacer(Modifier.width(4.dp))
-                    WebTool({
+                    if (buildBox) {
+                        Box(Modifier.size(36.dp).clip(RoundedCornerShape(12.dp)).background(if (IsDark) Color(0xFF18181B) else Color.White)
+                            .border(1.dp, if (IsDark) Color(0xFF27272A) else Color(0xFFE4E4E7), RoundedCornerShape(12.dp))
+                            .clickable {
+                                val i = Intent(android.speech.RecognizerIntent.ACTION_RECOGNIZE_SPEECH)
+                                    .putExtra(android.speech.RecognizerIntent.EXTRA_LANGUAGE_MODEL, android.speech.RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
+                                    .putExtra(android.speech.RecognizerIntent.EXTRA_LANGUAGE, if (Lang.en) "en" else "ar")
+                                runCatching { speech.launch(i) }
+                            }, contentAlignment = Alignment.Center) {
+                            Icon(LuMic, if (Lang.en) "Voice" else "صوت", tint = W.zinc700, modifier = Modifier.size(18.dp)) }
+                    } else WebTool({
                             val i = Intent(android.speech.RecognizerIntent.ACTION_RECOGNIZE_SPEECH)
                                 .putExtra(android.speech.RecognizerIntent.EXTRA_LANGUAGE_MODEL, android.speech.RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
                                 .putExtra(android.speech.RecognizerIntent.EXTRA_LANGUAGE, if (Lang.en) "en" else "ar")
                             runCatching { speech.launch(i) }
                         }) { Icon(LuMic, if (Lang.en) "Voice" else "صوت", tint = W.icon, modifier = Modifier.size(18.dp)) }
                     Spacer(Modifier.weight(1f))
-                    if (tiers.size > 1) Box {
-                        Row(Modifier.height(32.dp).clip(CircleShape).clickable { tierMenu = true }.padding(horizontal = 10.dp), verticalAlignment = Alignment.CenterVertically) {
-                            Text(tier.first, color = W.icon, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
-                            Icon(LuChevronDown, null, Modifier.padding(start = 2.dp).size(14.dp), tint = mute)
+                    if (buildBox) {
+                        // Website: Build/Plan pill (Hammer) then rounded-xl + button. Owner layout: these stay visual RIGHT.
+                        val planLabel = tr(R.string.s_8fc75cd7)
+                        val isPlan = mode == planLabel
+                        var modeOpen by remember { mutableStateOf(false) }
+                        Box {
+                            Row(Modifier.height(32.dp).clip(RoundedCornerShape(12.dp)).background(if (IsDark) Color(0xFF18181B) else Color.White)
+                                .border(1.dp, if (IsDark) Color(0xFF27272A) else Color(0xFFE4E4E7), RoundedCornerShape(12.dp))
+                                .clickable { modeOpen = true }.padding(horizontal = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+                                Text("▼", color = mute, fontSize = 9.sp)
+                                Spacer(Modifier.width(4.dp))
+                                Text(if (isPlan) "Plan" else "Build", color = W.zinc700, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                                Spacer(Modifier.width(4.dp))
+                                Icon(LuHammer, null, Modifier.size(14.dp), tint = W.zinc700)
+                            }
+                            DropdownMenu(modeOpen, { modeOpen = false }) {
+                                DropdownMenuItem({ Text("Build (بناء)") }, { onMode(modes.firstOrNull { it != planLabel } ?: modes.firstOrNull() ?: mode); modeOpen = false })
+                                DropdownMenuItem({ Text("Plan (تخطيط)") }, { onMode(planLabel); modeOpen = false })
+                            }
                         }
-                        DropdownMenu(tierMenu, { tierMenu = false }) { tiers.forEach { t -> DropdownMenuItem({ Text(t.first) }, { onTier(t); tierMenu = false }) } }
+                        Spacer(Modifier.width(6.dp))
+                        Box(Modifier.size(36.dp).clip(RoundedCornerShape(12.dp))
+                            .background(if (sheet) W.ink else (if (IsDark) Color(0xFF18181B) else Color.White))
+                            .border(1.dp, if (IsDark) Color(0xFF27272A) else Color(0xFFE4E4E7), RoundedCornerShape(12.dp))
+                            .clickable { sheet = true }, contentAlignment = Alignment.Center) {
+                            Icon(LuPlus, if (Lang.en) "Options" else "خيارات", tint = if (sheet) W.inverse else W.zinc700, modifier = Modifier.size(18.dp))
+                        }
+                    } else {
+                        if (tiers.size > 1) Box {
+                            Row(Modifier.height(32.dp).clip(CircleShape).clickable { tierMenu = true }.padding(horizontal = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+                                Text(tier.first, color = W.icon, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
+                                Icon(LuChevronDown, null, Modifier.padding(start = 2.dp).size(14.dp), tint = mute)
+                            }
+                            DropdownMenu(tierMenu, { tierMenu = false }) { tiers.forEach { t -> DropdownMenuItem({ Text(t.first) }, { onTier(t); tierMenu = false }) } }
+                        }
+                        Spacer(Modifier.width(2.dp))
+                        Box { WebTool({ sheet = true }) { Icon(LuPlus, if (Lang.en) "Options" else "خيارات", tint = W.ink, modifier = Modifier.size(20.dp)) }
+                            if (picked) Box(Modifier.align(Alignment.TopEnd).padding(top = 4.dp, end = 4.dp).size(6.dp).clip(CircleShape).background(W.ink)) }
                     }
-                    Spacer(Modifier.width(2.dp))
-                    Box { WebTool({ sheet = true }) { Icon(LuPlus, if (Lang.en) "Options" else "خيارات", tint = W.ink, modifier = Modifier.size(20.dp)) }
-                        if (picked) Box(Modifier.align(Alignment.TopEnd).padding(top = 4.dp, end = 4.dp).size(6.dp).clip(CircleShape).background(W.ink)) }
                 }
                 }
             }
@@ -749,7 +792,7 @@ private fun WebTool(onClick: () -> Unit, icon: @Composable () -> Unit) {
 @Composable
 @OptIn(ExperimentalFoundationApi::class)
 fun MessageView(m: Msg, busy: Boolean, onQuick: (String) -> Unit, onApprove: () -> Unit, onRegenerate: (() -> Unit)? = null, onEdit: (() -> Unit)? = null, onOpenVideo: (String) -> Unit = {}, onVersions: (() -> Unit)? = null, fav: Boolean? = null, onFav: () -> Unit = {}, voted: String? = null, onVote: (String) -> Unit = {},
-                onBranch: (() -> Unit)? = null, onSearch: (() -> Unit)? = null, balance: Double? = null) {
+                onBranch: (() -> Unit)? = null, onSearch: (() -> Unit)? = null, balance: Double? = null, buildChrome: Boolean = false) {
     val ctx = LocalContext.current; val clip = androidx.compose.ui.platform.LocalClipboardManager.current
     val topReq = remember { androidx.compose.foundation.relocation.BringIntoViewRequester() }
     val scopeTop = rememberCoroutineScope()
@@ -775,7 +818,11 @@ fun MessageView(m: Msg, busy: Boolean, onQuick: (String) -> Unit, onApprove: () 
         else if (m.kind == "insufficient") InsufficientCard(Insufficient.parse(m.text) ?: Insufficient(0.0, 0.0, true, false, 0.0, null, null, m.text, m.text))
         else if (m.kind == "note") Text(m.text, color = Muted, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.padding(vertical = 4.dp))
         else { if (hasTimeline(m)) ThoughtTimeline(m, PreviewFlags.screen == "thinking-open")
-            val ui = parseUi(m.text); if (ui.first.isNotBlank()) CompositionLocalProvider(LocalReply provides onQuick) { RichText(ui.first) }; ui.second?.let { UiPreview(it) }
+            val ui = parseUi(m.text); if (ui.first.isNotBlank()) CompositionLocalProvider(LocalReply provides onQuick) { RichText(ui.first) }
+            ui.second?.let { html ->
+                // Website UiChatPanel (type ui): compact «تم بناء التطبيق» card that jumps to رؤية / ملفات.
+                if (buildChrome) BuildResultCard() else UiPreview(html)
+            }
             if (m.memoryNotes.isNotEmpty()) MemoryChips(m.memoryNotes) }
         if (m.quick.isNotEmpty()) Row(Modifier.padding(top = 10.dp).horizontalScroll(rememberScrollState())) {
             m.quick.forEach { q -> SuggestionChip({ onQuick(q) }, { Text(q) }, Modifier.padding(end = 8.dp)) } }
@@ -1121,7 +1168,41 @@ fun parseUi(content: String): Pair<String, String?> {
             Icon(if (open) Icons.Outlined.ExpandLess else Icons.Outlined.ExpandMore, null, Modifier.size(16.dp), tint = Muted) }
         AnimatedVisibility(open) { Text(t, color = Muted, fontSize = 13.sp, lineHeight = 20.sp, modifier = Modifier.padding(start = 12.dp, top = 4.dp).border(width = 0.dp, color = Line).padding(start = 8.dp)) } } }
 
-/** web UI chat: preview / code tabs, full-screen preview */
+/** Website UiChatPanel post-build card: «تم بناء التطبيق وتحديثه» with buttons that switch the header pill to رؤية / ملفات. */
+@Composable fun BuildResultCard() {
+    Column(Modifier.padding(top = 10.dp).fillMaxWidth().clip(RoundedCornerShape(16.dp))
+        .background(if (IsDark) Color(0x6618181B) else Color(0xB3FAFAFA))
+        .border(1.dp, if (IsDark) Color(0x8027272A) else Color(0x99E4E4E7), RoundedCornerShape(16.dp))
+        .padding(12.dp)) {
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            Icon(LuCheck, null, Modifier.size(16.dp), tint = Color(0xFF10B981))
+            Spacer(Modifier.width(6.dp))
+            Text(if (Lang.en) "App built and updated" else "تم بناء التطبيق وتحديثه", color = W.ink, fontSize = 13.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
+        }
+        Spacer(Modifier.height(8.dp))
+        Box(Modifier.fillMaxWidth().height(1.dp).background(W.line.copy(alpha = .5f)))
+        Spacer(Modifier.height(8.dp))
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Box(Modifier.weight(1f).height(34.dp).clip(RoundedCornerShape(12.dp)).background(W.ink).clickable { BuildView.tab = "preview" },
+                contentAlignment = Alignment.Center) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Icon(LuEye, null, Modifier.size(14.dp), tint = W.inverse); Spacer(Modifier.width(6.dp))
+                    Text(if (Lang.en) "Live preview" else "معاينة حية (رؤية)", color = W.inverse, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                }
+            }
+            Box(Modifier.weight(1f).height(34.dp).clip(RoundedCornerShape(12.dp))
+                .background(if (IsDark) Color(0xFF1E293B) else Color(0xFFE2E8F0)).clickable { BuildView.tab = "code" },
+                contentAlignment = Alignment.Center) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Icon(LuCode2, null, Modifier.size(14.dp), tint = W.zinc700); Spacer(Modifier.width(6.dp))
+                    Text(if (Lang.en) "Code files" else "شجرة ملفات الكود", color = W.zinc700, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                }
+            }
+        }
+    }
+}
+
+/** web UI chat: preview / code tabs, full-screen preview (non-Build / legacy) */
 @Composable fun UiPreview(html: String) {
     var tab by remember { mutableStateOf("preview") }; var full by remember { mutableStateOf(false) }; val clip = androidx.compose.ui.platform.LocalClipboardManager.current
     Column(Modifier.padding(top = 12.dp).fillMaxWidth().tile(14.dp)) {

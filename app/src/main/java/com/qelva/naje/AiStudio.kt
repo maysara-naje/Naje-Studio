@@ -129,10 +129,13 @@ fun webGreeting(hour: Int) = when (hour) { in 4..11 -> if (Lang.en) "Good mornin
     }
 }
 
+/** Website TextChatPanel starter: rounded-xl #f8f8fa chip with a 24dp bordered icon tile. */
 @Composable private fun StarterChip(label: String, icon: ImageVector, onClick: () -> Unit) =
-    Row(Modifier.pressScale(.97f).clip(RoundedCornerShape(12.dp)).background(Tile)
-        .border(1.dp, Line, RoundedCornerShape(12.dp)).clickable(onClick = onClick).height(38.dp).padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-        Icon(icon, null, Modifier.size(16.dp), tint = W.zinc800)
+    Row(Modifier.pressScale(.97f).clip(RoundedCornerShape(12.dp)).background(if (IsDark) Color(0xFF131620) else Color(0xFFF8F8FA))
+        .border(1.dp, W.line90, RoundedCornerShape(12.dp)).clickable(onClick = onClick).height(38.dp).padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+        Box(Modifier.size(24.dp).clip(RoundedCornerShape(8.dp)).background(if (IsDark) Color(0xE618181B) else Color.White)
+            .border(1.dp, if (IsDark) Color(0xCC3F3F46) else Color(0xCCE4E4E7), RoundedCornerShape(8.dp)), contentAlignment = Alignment.Center) {
+            Icon(icon, null, Modifier.size(14.dp), tint = W.zinc800) }
         Spacer(Modifier.width(8.dp))
         Text(label, color = W.zinc700, fontSize = 12.sp, lineHeight = 18.sp, fontWeight = FontWeight.Medium, maxLines = 1)
     }

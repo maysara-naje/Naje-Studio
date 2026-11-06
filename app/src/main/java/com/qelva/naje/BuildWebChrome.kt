@@ -158,7 +158,7 @@ fun buildLiveActivity(): String {
 
 // ─── 3. NajeCodePane (NajeCodePane.tsx) ─────────────────────────────────────
 
-@Composable fun NajeCodePaneUi(code: String, isStreaming: Boolean, modifier: Modifier = Modifier, onDeploy: (() -> Unit)? = null) {
+@Composable fun NajeCodePaneUi(code: String, isStreaming: Boolean, modifier: Modifier = Modifier, onDeploy: (() -> Unit)? = null, fileName: String = "index.html") {
     val clip = LocalClipboardManager.current
     val ctx = LocalContext.current
     var copied by remember { mutableStateOf(false) }
@@ -167,7 +167,7 @@ fun buildLiveActivity(): String {
         Row(Modifier.fillMaxWidth().background(Color(0xFF161B22)).padding(horizontal = 14.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
             Icon(LuCode2, null, Modifier.size(16.dp), tint = Color(0xFFC9D1D9))
             Spacer(Modifier.width(8.dp))
-            Text("index.html", color = Color(0xFFE6EDF3), fontSize = 12.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+            Text(fileName, color = Color(0xFFE6EDF3), fontSize = 12.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.widthIn(max = 160.dp))
             Spacer(Modifier.width(8.dp))
             Text("${lines.size} ${L("سطر", "lines")}", Modifier.clip(CircleShape).background(Color(0xFF21262D)).border(1.dp, Color(0xFF30363D), CircleShape).padding(horizontal = 8.dp, vertical = 2.dp),
                 color = Color(0xFFC9D1D9), fontSize = 10.sp)
@@ -183,7 +183,7 @@ fun buildLiveActivity(): String {
             }
             TextButton({
                 runCatching {
-                    val f = File(ctx.cacheDir, "index.html").apply { writeText(code) }
+                    val f = File(ctx.cacheDir, fileName.substringAfterLast('/').ifBlank { "index.html" }).apply { writeText(code) }
                     val uri = androidx.core.content.FileProvider.getUriForFile(ctx, ctx.packageName + ".files", f)
                     ctx.startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).setType("text/html").putExtra(Intent.EXTRA_STREAM, uri).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION), f.name))
                 }
@@ -200,6 +200,32 @@ fun buildLiveActivity(): String {
             Spacer(Modifier.width(12.dp))
             Text(code.ifBlank { "<!-- ${L("لسّا ما في كود", "No code yet")} -->" }, color = Color(0xFFC9D1D9), fontSize = 12.sp, fontFamily = FontFamily.Monospace, lineHeight = 18.sp)
         }
+    }
+}
+
+/** Code tab for a Next.js project build: the real file tree (app/, components/, lib/…) from /v1/build. */
+@Composable fun NajeProjectFilesPane(meta: ProjectShell.Meta, isStreaming: Boolean, modifier: Modifier = Modifier, onDeploy: (() -> Unit)? = null) {
+    var files by remember(meta.pid, meta.version) { mutableStateOf<List<Pair<String, String>>>(emptyList()) }
+    var active by remember(meta.pid) { mutableStateOf("") }
+    var err by remember(meta.pid, meta.version) { mutableStateOf<String?>(null) }
+    LaunchedEffect(meta.pid, meta.version, isStreaming) {
+        if (isStreaming) return@LaunchedEffect
+        runCatching {
+            val a = org.json.JSONObject(Backend.get("/v1/build/projects/${meta.pid}/files?content=1" + (if (meta.version > 0) "&version=${meta.version}" else ""))).optJSONArray("data") ?: org.json.JSONArray()
+            (0 until a.length()).map { a.getJSONObject(it).let { f -> f.optString("path") to f.optString("content") } }
+        }.onSuccess { l -> files = l; err = null; if (l.none { it.first == active }) active = l.firstOrNull { it.first == "app/page.tsx" }?.first ?: l.firstOrNull()?.first.orEmpty() }
+            .onFailure { err = it.message }
+    }
+    Column(modifier.fillMaxSize()) {
+        Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(bottom = 6.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            Text("Next.js · v${meta.version}", Modifier.clip(CircleShape).background(Color(0xFF21262D)).padding(horizontal = 10.dp, vertical = 6.dp), color = Color(0xFFE6EDF3), fontSize = 11.sp, fontWeight = FontWeight.Bold)
+            files.forEach { (path, _) ->
+                Text(path, Modifier.clip(CircleShape).background(if (path == active) Color(0xFF30363D) else Color(0xFF161B22)).border(1.dp, Color(0xFF30363D), CircleShape)
+                    .clickable { active = path }.padding(horizontal = 10.dp, vertical = 6.dp), color = Color(0xFFC9D1D9), fontSize = 11.sp, fontFamily = FontFamily.Monospace, maxLines = 1)
+            }
+        }
+        err?.let { Text(it, color = Color(0xFFF87171), fontSize = 11.sp, modifier = Modifier.padding(4.dp)) }
+        NajeCodePaneUi(files.firstOrNull { it.first == active }?.second.orEmpty(), isStreaming, Modifier.weight(1f).fillMaxWidth(), onDeploy = onDeploy, fileName = active.ifBlank { "app/page.tsx" })
     }
 }
 

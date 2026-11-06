@@ -432,7 +432,9 @@ fun ChatScreen(preview: Boolean, draft: String = "", sample: List<Msg> = emptyLi
                         write(JSONObject().put("decisions", org.json.JSONArray().put(JSONObject().put("at", System.currentTimeMillis()).put("choice", "user_steer").put("reason", steerNow.joinToString(" / ").take(280))))) }
                     val up2 = if (steered.isEmpty()) userPrompt else userPrompt + " | " + tr(R.string.st_prompt) + " " + steered.joinToString(" / ")
                     val mctx = JSONObject().put("missionId", missionId).put("ownerId", Backend.uid).put("brandContext", brand).put("userPrompt", up2).put("auditHistory", audit)
-                    fun body(k2: String, note: String?) = JSONObject().put("toolName", tc.optString("name")).put("inputParams", JSONObject(tc.optJSONObject("input")?.toString() ?: "{}").put("brandContext", brand).apply { note?.let { put("repairNote", it) }; if (steered.isNotEmpty()) put("userSteer", steered.joinToString("\n")) })
+                    fun body(k2: String, note: String?) = JSONObject().put("toolName", tc.optString("name")).put("inputParams", JSONObject(tc.optJSONObject("input")?.toString() ?: "{}").put("brandContext", brand).apply { note?.let { put("repairNote", it) }; if (steered.isNotEmpty()) put("userSteer", steered.joinToString("\n"))
+                        // Naje Build: follow-ups edit this chat's Next.js project (only the files the change needs).
+                        if (tc.optString("name") == "fullstack_engineer") { BuildPub.projectId(ctx)?.let { put("buildProjectId", it) }; put("chatId", remoteId ?: localId) } })
                         .put("brandContext", brand).put("missionContext", mctx).put("stepTitle", tc.optString("title")).put("idempotencyKey", k2)
                     suspend fun exec(k2: String, note: String?): JSONObject = if (tc.optString("name") == "fullstack_engineer") {
                         var done: JSONObject? = null

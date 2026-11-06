@@ -209,7 +209,9 @@ fun StudioScreen(s0: Studio, preview: Boolean, chatId: String? = null, back: () 
                     // Website UiChatPanel code tab = NajeCodePane(latestUiHtml). Fall back to DevFiles when no HTML yet.
                     val html = BuildPub.html
                     Box(Modifier.fillMaxSize().background(Color(0xFF0D1117)).padding(8.dp)) {
-                        if (!html.isNullOrBlank()) NajeCodePaneUi(html, ChatBusy.generating, Modifier.fillMaxSize(), onDeploy = { BuildView.tab = "settings" })
+                        val shell = ProjectShell.of(html)
+                        if (shell != null) NajeProjectFilesPane(shell, ChatBusy.generating, Modifier.fillMaxSize(), onDeploy = { BuildView.tab = "settings" })
+                        else if (!html.isNullOrBlank()) NajeCodePaneUi(html, ChatBusy.generating, Modifier.fillMaxSize(), onDeploy = { BuildView.tab = "settings" })
                         else DevFilesPane(BuildView.workspace, preview, BuildView.files(preview), Modifier.fillMaxSize())
                     }
                 }

@@ -58,6 +58,26 @@ private fun L(ar: String, en: String) = if (Lang.en) en else ar
 const val SITES_SUFFIX = ".qelva.site"
 private val SLUG_RE = Regex("^[a-z0-9](?:[a-z0-9-]{1,30}[a-z0-9])$")
 
+/**
+ * Naje Build replies for Next.js projects are a "project shell": a tiny HTML page with
+ * <meta name="naje-project" content="{pid, version, preview, files…}"> that frames the compiled export (out/).
+ * The server builds the real Next.js App Router project; the app previews it by URL and publishes that project.
+ */
+object ProjectShell {
+    data class Meta(val pid: String, val version: Int, val preview: String, val stack: String, val files: List<String>, val title: String?)
+    private val RE = Regex("<meta\\s+name=[\"']naje-project[\"']\\s+content=([\"'])([\\s\\S]*?)\\1", RegexOption.IGNORE_CASE)
+    private fun unesc(s: String) = s.replace("&quot;", "\"").replace("&#39;", "'").replace("&lt;", "<").replace("&gt;", ">").replace("&amp;", "&")
+    fun of(html: String?): Meta? {
+        val m = RE.find(html ?: return null) ?: return null
+        return runCatching {
+            val j = JSONObject(unesc(m.groupValues[2]))
+            val pid = j.optString("pid"); if (!Regex("^bp_[a-z0-9_]+$", RegexOption.IGNORE_CASE).matches(pid)) return null
+            val fa = j.optJSONArray("files")
+            Meta(pid, j.optInt("version"), j.optString("preview"), j.optString("stack", "nextjs"), if (fa == null) emptyList() else (0 until fa.length()).map { fa.optString(it) }, j.optString("title").ifBlank { null })
+        }.getOrNull()
+    }
+}
+
 /** One build chat ↔ one Naje Build project (bp_…). The latest built HTML is kept on disk per chat. */
 object BuildPub {
     var project by mutableStateOf<JSONObject?>(null)
@@ -102,9 +122,12 @@ object BuildPub {
     fun remember(c: Context, key: String, page: String, appName: String? = null) {
         appName?.takeIf { it.isNotBlank() }?.let { prefs(c).edit().putString("name:$key", it.take(80)).apply(); if (key == chatKey) name = it.take(80) }
         if (page.isBlank() || page == html) return
+        // A Next.js project shell: the server already holds the project → this chat's project is that one.
+        ProjectShell.of(page)?.let { m -> setPid(c, key, m.pid); if (key == chatKey && project?.optString("id") != m.pid) project = null }
         runCatching { htmlFile(c, key).writeText(page) }
         val t = localTick(c, key) + 1
         prefs(c).edit().putInt("tick:$key", t).apply()
+        if (ProjectShell.of(page) != null) setUploaded(c, key, t)
         if (key == chatKey) { html = page; htmlTick = t }
     }
     suspend fun load(c: Context) {
@@ -115,6 +138,13 @@ object BuildPub {
     suspend fun sync(c: Context, name: String): JSONObject {
         if (html == null && (project?.optInt("current_version") ?: 0) > 0) return project!!
         val page = html ?: throw ApiError(L("ابنِ التطبيق أول، بعدين انشره.", "Build the app first, then publish it."))
+        ProjectShell.of(page)?.let { m ->
+            // Next.js project built on the server: publish that project (its compiled out/), never re-upload a page.
+            setPid(c, chatKey, m.pid)
+            project = JSONObject(Backend.get("/v1/build/projects/${m.pid}")).takeIf { it.has("id") } ?: throw ApiError(L("المشروع مش موجود.", "Project not found."))
+            setUploaded(c, chatKey, htmlTick)
+            return project!!
+        }
         var pid = pidOf(c, chatKey)
         if (pid == null || project == null) {
             if (pid != null) project = runCatching { JSONObject(Backend.get("/v1/build/projects/$pid")) }.getOrNull()?.takeIf { it.has("id") }
@@ -129,7 +159,13 @@ object BuildPub {
         }
         return project!!
     }
-    fun hasNewVersion(c: Context): Boolean = project?.optJSONObject("published") != null && uploadedTick(c, chatKey) != htmlTick && html != null
+    fun hasNewVersion(c: Context): Boolean {
+        val pub = project?.optJSONObject("published") ?: return false
+        ProjectShell.of(html)?.let { m -> return m.version > 0 && pub.optInt("version") != m.version }
+        return uploadedTick(c, chatKey) != htmlTick && html != null
+    }
+    /** Project id for this chat (Next.js builds pass it back so follow-ups edit the same project). */
+    fun projectId(c: Context): String? = ProjectShell.of(html)?.pid ?: project?.optString("id")?.ifBlank { null } ?: pidOf(c, chatKey)
     fun published(): JSONObject? = project?.optJSONObject("published")
     fun openUrl(): String? = published()?.let { it.optString("open_url").ifBlank { it.optString("fallback_url") }.ifBlank { it.optString("url") } }
 }
@@ -247,7 +283,7 @@ suspend fun downloadZip(ctx: Context, name: String) {
         scope.launch {
             runCatching {
                 val p = BuildPub.sync(ctx, appName)
-                BuildPub.project = Backend.call("/v1/build/projects/${p.getString("id")}/publish", JSONObject().put("slug", slug))
+                BuildPub.project = Backend.call("/v1/build/projects/${p.getString("id")}/publish", JSONObject().put("slug", slug).apply { ProjectShell.of(BuildPub.html)?.version?.takeIf { it > 0 }?.let { put("version", it) } })
             }.onSuccess { Toast.makeText(ctx, if (republish) L("تم إعادة النشر", "Republished") else L("تم نشر التطبيق", "App published"), Toast.LENGTH_SHORT).show() }
                 .onFailure { err = it.message }
             busy = null

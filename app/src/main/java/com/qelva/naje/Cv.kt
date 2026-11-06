@@ -70,7 +70,6 @@ private fun w(ctx: Context, k: String, fb: String = "") = WebData.t(ctx, k, fb.i
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun CvStudio(preview: Boolean, startTab: Int = 0, gate: Boolean = false) {
-    var review by remember { mutableStateOf(false) }
     val ctx = LocalContext.current; val scope = rememberCoroutineScope()
     val prefs = remember { ctx.getSharedPreferences("naje", Context.MODE_PRIVATE) }
     var cv by remember { mutableStateOf(runCatching {
@@ -82,7 +81,7 @@ fun CvStudio(preview: Boolean, startTab: Int = 0, gate: Boolean = false) {
     var busy by remember { mutableStateOf<String?>(null) }; var toast by remember { mutableStateOf<String?>(null) }
     var importing by remember { mutableStateOf(false) }
 
-    if (!cv.optBoolean("wizardDone")) { CvHero(cv, onStart = { upd { c -> c.put("wizardDone", true) } }, onDemo = { set(CvJs.obj(ctx, "demoCv").put("wizardDone", true)) },
+    if (gate && !cv.optBoolean("wizardDone")) { CvHero(cv, onStart = { upd { c -> c.put("wizardDone", true) } }, onDemo = { set(CvJs.obj(ctx, "demoCv").put("wizardDone", true)) },
         onImport = { importing = true }, onPatch = { set(it) }); if (importing) CvImport(cv, { importing = false }) { set(it.put("wizardDone", true)); importing = false }; return }
 
     val docLine = if (cv.optString("lang") == "en") "OUTPUT LANGUAGE: English only. Ignore any earlier instruction to answer in Arabic. Return only the requested text. Never invent employers, metrics, GPA, or certificates."
@@ -103,38 +102,109 @@ fun CvStudio(preview: Boolean, startTab: Int = 0, gate: Boolean = false) {
                     upd { c -> c.getJSONArray("experiences").objs().first { it.optString("id") == id }.put("bullets", s) }; toast = w(ctx, "cv.toast.bullets") }
             } }.onFailure { toast = if (it is IllegalArgumentException) w(ctx, "cv.toast.fail") else it.message ?: w(ctx, "cv.toast.fail") }; busy = null } }
 
-    var tab by remember { mutableIntStateOf(startTab) }
-    if (review) androidx.compose.ui.window.Dialog({ review = false }) {
-        Surface(shape = RoundedCornerShape(20.dp), color = Paper, tonalElevation = 6.dp) {
-            CvReview(onExport = { review = false; exportPdf(ctx, cv) }, dismiss = { review = false }) } }
-    val tabs = listOf(tr(R.string.cv_build), w(ctx, "cv.coach.title"), w(ctx, "cv.scan.preview").substringBefore(" —"))
-    Column(Modifier.fillMaxSize()) {
-        Row(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-            Text(w(ctx, "cv.brand"), color = Ink, fontSize = 11.sp, letterSpacing = 3.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
-            IconButton({ undo.removeLastOrNull()?.let { cv = JSONObject(it); if (!preview) prefs.edit().putString(KEY, it).apply() } }, enabled = undo.isNotEmpty()) { Icon(Icons.Outlined.Undo, w(ctx, "cv.studio.undo"), tint = Ink) }
-            IconButton({ importing = true }) { Icon(Icons.Outlined.FileUpload, w(ctx, "cv.studio.import"), tint = Ink) }
-            IconButton({ review = true }) { Icon(Icons.Outlined.Checklist, if (Lang.en) "Review" else "راجِع", tint = Ink) }
-            IconButton({ exportPdf(ctx, cv) }) { Icon(Icons.Outlined.PictureAsPdf, w(ctx, "cv.studio.pdf"), tint = Ink) }
-            IconButton({ exportDocx(ctx, cv) }) { Icon(Icons.Outlined.Description, "Word", tint = Ink) }
-        }
-        Row(Modifier.padding(horizontal = 20.dp), horizontalArrangement = Arrangement.spacedBy(22.dp)) { tabs.forEachIndexed { i, l ->
-            Column(Modifier.clickable(remember { androidx.compose.foundation.interaction.MutableInteractionSource() }, null) { tab = i }.padding(vertical = 8.dp)) {
-                Text(l, color = if (tab == i) Ink else Muted, fontWeight = if (tab == i) FontWeight.Bold else FontWeight.Medium, fontSize = 15.sp)
-                Box(Modifier.padding(top = 6.dp).height(2.dp).width(if (tab == i) 22.dp else 0.dp).background(Ink)) } } }
-        NajeDivider()
-        if (cv.optBoolean("_demo") || runCatching { CvJs.eval(ctx, "CV.isDemoCv(${cv})") == "true" }.getOrDefault(false))
-            Text(w(ctx, "cv.studio.demoBanner"), color = Muted, fontSize = 12.sp, modifier = Modifier.fillMaxWidth().background(Raised).padding(horizontal = 20.dp, vertical = 8.dp))
-        Box(Modifier.weight(1f)) {
-            AnimatedContent(tab, label = "cvtab") { t -> when (t) {
-                0 -> CvBuild(cv, ::upd, busy, ::polish)
-                1 -> CvCoach(cv, ::upd, { tab = 0 })
-                else -> CvPaper(cv)
-            } }
-            toast?.let { m -> LaunchedEffect(m) { kotlinx.coroutines.delay(2600); toast = null }
-                Surface(Modifier.align(Alignment.BottomCenter).padding(16.dp), shape = RoundedCornerShape(12.dp), color = Ink) { Text(m, color = MaterialTheme.colorScheme.background, modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp)) } }
+    var pane by remember { mutableStateOf(when (startTab) { 1 -> "details"; 2 -> "preview"; else -> "chat" }) }
+    var coach by remember { mutableStateOf(false) }
+    val score = remember(cv.toString()) { runCatching { CvJs.obj(ctx, "scoreCv", cv).optInt("score") }.getOrDefault(0) }
+    val turns = remember { androidx.compose.runtime.mutableStateListOf(CvTurn("naje", if (Lang.en) CV_WELCOME_EN else CV_WELCOME_AR)) }
+    var draft by remember { mutableStateOf("") }
+    var thinking by remember { mutableStateOf(false) }
+    val list = rememberScrollState()
+    fun sendCv() {
+        val text = draft.trim(); if (text.isBlank() || thinking) return
+        draft = ""; thinking = true; turns.add(CvTurn("user", text))
+        scope.launch {
+            val raw = runCatching { Backend.askNaje(cvControlPrompt(ctx, cv, text), "core") }.getOrNull().orEmpty()
+            val fence = Regex("```json\\s*([\\s\\S]*?)```").find(raw)
+            val ctrl = fence?.groupValues?.getOrNull(1)?.let { runCatching { JSONObject(it) }.getOrNull() }
+            ctrl?.optJSONObject("patch")?.let { patch ->
+                upd { c -> val keys = patch.keys(); while (keys.hasNext()) { val k = keys.next(); if (!patch.isNull(k)) c.put(k, patch.get(k)) } }
+            }
+            val shown = raw.replace(fence?.value.orEmpty(), "").trim().ifBlank { if (ctrl != null) (if (Lang.en) "Updated the CV." else "تم تحديث السيرة.") else raw.ifBlank { if (Lang.en) "Could not reach Naje." else "ما وصل رد من ناجي." } }
+            turns.add(CvTurn("naje", shown))
+            if (ctrl?.optBoolean("generatePdf") == true) exportPdf(ctx, cv)
+            thinking = false
         }
     }
+    Column(Modifier.fillMaxSize().background(if (IsDark) androidx.compose.ui.graphics.Color(0xFF0C0D12) else androidx.compose.ui.graphics.Color.White)) {
+        CvWebHeader(score, cv.optString("fullName"), pane, { pane = it; coach = false }, { exportPdf(ctx, cv) }, { exportDocx(ctx, cv) })
+        Box(Modifier.weight(1f).fillMaxWidth()) {
+            when (pane) {
+                "details" -> if (coach) CvCoach(cv, ::upd, { coach = false }) else Box(Modifier.fillMaxSize()) {
+                    CvBuild(cv, ::upd, busy, ::polish)
+                    Text(if (Lang.en) "Coach" else "المدرّب", Modifier.align(Alignment.BottomEnd).padding(16.dp).clip(RoundedCornerShape(12.dp)).background(androidx.compose.ui.graphics.Color(0xFF059669)).clickable { coach = true }.padding(horizontal = 14.dp, vertical = 8.dp), color = androidx.compose.ui.graphics.Color.White, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                }
+                "preview" -> Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(12.dp)) { CvPaper(cv) }
+                else -> Column(Modifier.fillMaxSize()) {
+                    Column(Modifier.weight(1f).verticalScroll(list).padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                        turns.forEach { turn ->
+                            val mine = turn.role == "user"
+                            Text(turn.text, Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(if (mine) androidx.compose.ui.graphics.Color(0xFF059669) else if (IsDark) androidx.compose.ui.graphics.Color(0xFF181A20) else androidx.compose.ui.graphics.Color(0xFFF4F4F5)).padding(12.dp), color = if (mine) androidx.compose.ui.graphics.Color.White else Ink, fontSize = 14.sp, lineHeight = 20.sp)
+                        }
+                        if (thinking) Text(if (Lang.en) "Writing the CV…" else "يكتب السيرة…", color = androidx.compose.ui.graphics.Color(0xFF059669), fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+                    }
+                    Row(Modifier.fillMaxWidth().padding(10.dp).najeGlass(22.dp, 6.dp).padding(horizontal = 12.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+                        androidx.compose.foundation.text.BasicTextField(draft, { draft = it }, Modifier.weight(1f).padding(vertical = 8.dp), textStyle = androidx.compose.ui.text.TextStyle(color = Ink, fontSize = 15.sp), cursorBrush = androidx.compose.ui.graphics.SolidColor(androidx.compose.ui.graphics.Color(0xFF059669)))
+                        if (draft.isEmpty()) { /* placeholder drawn by empty check below */ }
+                        Box(Modifier.size(34.dp).clip(CircleShape).background(if (draft.isNotBlank()) androidx.compose.ui.graphics.Color(0xFF059669) else W.zinc300).clickable(enabled = draft.isNotBlank() && !thinking, onClick = ::sendCv), contentAlignment = Alignment.Center) {
+                            Icon(Icons.Outlined.ArrowUpward, if (Lang.en) "Send" else "إرسال", Modifier.size(16.dp), tint = androidx.compose.ui.graphics.Color.White)
+                        }
+                    }
+                }
+            }
+        }
+        toast?.let { m -> LaunchedEffect(m) { kotlinx.coroutines.delay(2600); toast = null }; Text(m, Modifier.padding(horizontal = 16.dp, vertical = 8.dp), color = Ink, fontSize = 12.sp) }
+    }
     if (importing) CvImport(cv, { importing = false }) { set(it); importing = false }
+}
+
+/* ---------------- Website NajeCvChat shell ---------------- */
+private data class CvTurn(val role: String, val text: String)
+private const val CV_WELCOME_AR = "أهلاً بك في Naje CV. اكتب مسماك وخبراتك أو اطلب سيرة كاملة، وأجهّزها لك. من التفاصيل تضيف بياناتك، ومن الرؤية تشوف الورقة وتحمّل PDF."
+private const val CV_WELCOME_EN = "Welcome to Naje CV. Tell me the role and your experience, or ask for a full CV. Details is where you edit, Preview is the page and the PDF."
+
+private fun cvControlPrompt(ctx: Context, cv: JSONObject, text: String): String {
+    val facts = runCatching { CvJs.str(ctx, "cvFactsForPrompt", cv) }.getOrDefault(cv.toString().take(4000))
+    return """أنت ناجي CV. حدّث السيرة من رسالة المستخدم فقط، ولا تخترع جهات أو أرقاماً لم تُذكر.
+الحالة:
+$facts
+إن كان في تحديث، اختم الرد ببلوك json واحد فيه patch للحقول التي تغيّرت وgeneratePdf إذا طلب الملف.
+```json
+{"updatedSection":"...","generatePdf":false,"patch":{}}
+```
+الرسالة:
+$text"""
+}
+
+@Composable private fun CvWebHeader(score: Int, name: String, pane: String, onPane: (String) -> Unit, onPdf: () -> Unit, onWord: () -> Unit) {
+    val emerald = androidx.compose.ui.graphics.Color(0xFF059669)
+    Column(Modifier.fillMaxWidth().background(if (IsDark) androidx.compose.ui.graphics.Color(0xFF111318) else androidx.compose.ui.graphics.Color.White)) {
+        Row(Modifier.fillMaxWidth().height(52.dp).padding(horizontal = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+            Box(Modifier.size(28.dp).clip(RoundedCornerShape(8.dp)).background(androidx.compose.ui.graphics.Color.White).border(1.dp, emerald.copy(alpha = .32f), RoundedCornerShape(8.dp)), contentAlignment = Alignment.Center) {
+                Icon(Icons.Outlined.Description, null, Modifier.size(14.dp), tint = emerald) }
+            Spacer(Modifier.width(8.dp))
+            Column(Modifier.weight(1f)) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text("Naje CV", color = Ink, fontSize = 13.sp, fontWeight = FontWeight.ExtraBold, maxLines = 1)
+                    Text("$score%", Modifier.padding(start = 6.dp).clip(RoundedCornerShape(6.dp)).background(emerald.copy(alpha = .12f)).padding(horizontal = 6.dp, vertical = 1.dp), color = emerald, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                }
+                Text(name.ifBlank { if (Lang.en) "CV assistant" else "مساعد السيرة" }, color = Muted, fontSize = 10.sp, maxLines = 1)
+            }
+            Text("PDF", Modifier.clip(RoundedCornerShape(8.dp)).background(emerald).clickable(onClick = onPdf).padding(horizontal = 10.dp, vertical = 6.dp), color = androidx.compose.ui.graphics.Color.White, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+            Spacer(Modifier.width(6.dp))
+            Text("Word", Modifier.clip(RoundedCornerShape(8.dp)).border(1.dp, Line, RoundedCornerShape(8.dp)).clickable(onClick = onWord).padding(horizontal = 8.dp, vertical = 6.dp), color = Ink, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+        }
+        Row(Modifier.padding(horizontal = 10.dp, vertical = 6.dp).clip(RoundedCornerShape(12.dp)).background(if (IsDark) androidx.compose.ui.graphics.Color(0xFF18181B) else androidx.compose.ui.graphics.Color(0xFFF4F4F5)).padding(3.dp), horizontalArrangement = Arrangement.spacedBy(3.dp)) {
+            listOf("chat" to (if (Lang.en) "Chat" else "الدردشة"), "details" to (if (Lang.en) "Details" else "التفاصيل"), "preview" to (if (Lang.en) "Preview" else "الرؤية")).forEach { (id, label) ->
+                val on = pane == id
+                val icon = when (id) { "details" -> LuPlus; "preview" -> LuEye; else -> LuMessageSquare }
+                Row(Modifier.weight(1f).height(32.dp).clip(RoundedCornerShape(9.dp)).background(if (on) (if (IsDark) androidx.compose.ui.graphics.Color(0xFF27272A) else androidx.compose.ui.graphics.Color.White) else androidx.compose.ui.graphics.Color.Transparent).clickable { onPane(id) }, horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically) {
+                    Icon(icon, null, Modifier.size(13.dp), tint = if (on) emerald else Muted)
+                    Spacer(Modifier.width(4.dp))
+                    Text(label, color = if (on) emerald else Muted, fontSize = 11.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+                }
+            }
+        }
+    }
 }
 
 /* ---------------- Hero + onboarding (CvHero.tsx / CvOnboard) ---------------- */

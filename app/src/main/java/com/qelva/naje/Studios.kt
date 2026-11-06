@@ -174,13 +174,7 @@ fun StudioScreen(s0: Studio, preview: Boolean, chatId: String? = null, back: () 
     if (build) BuildHeader(if (s.id == "agent") BUILD_WEB_TABS + BUILD_SETTINGS_TAB else BUILD_WEB_TABS, BuildView.tab,
         { BuildView.tab = it }, BuildView.title, onBack = back, onNew = { NewSpace.open = true }) {
         BuildMenu(preview, s.id == "dev") { id -> Prefs.setBuildMode(ctxBuild, id); s = STUDIOS.first { it.id == id } } }
-    else Row(Modifier.fillMaxWidth().padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-        IconButton(back) { Icon(Icons.AutoMirrored.Outlined.ArrowBack, tr(R.string.s_11e83767)) }
-        if (build) { BuildMark(24.dp); Spacer(Modifier.width(8.dp)) }
-        if (build) Text(BUILD_NAME, color = Ink, fontSize = 14.sp, fontWeight = FontWeight.Bold, letterSpacing = (-0.35).sp, modifier = Modifier.weight(1f))
-        else Text(s.name, style = MaterialTheme.typography.titleMedium, color = Ink, modifier = Modifier.weight(1f))
-    }
-    if (!build) NajeDivider() // the Build header draws its own soft border-b (zinc-200/50)
+    else if (s.id != "cv") WebStudioBar(s, back)
     LaunchedEffect(Unit) { if (!preview) UserTier.load() else if (PreviewFlags.sub == "gate") UserTier.rank = 2 }
     val need = STUDIO_MIN_TIER[s.id] ?: 0
     if (((!preview && UserTier.known) || (preview && PreviewFlags.sub == "gate")) && locked(need)) { StudioGate(s.name, need); return@Column }
@@ -236,7 +230,22 @@ fun studioSample(s: Studio): List<Msg> = when (s.id) {
     else -> listOf(Msg("user", s.starters.firstOrNull() ?: s.name), Msg("assistant", tr(R.string.s_0d15d5d9)))
 }
 
-/** Naje Ad's signature: "Tungsten", the warm amber of a film-set key light. Only this studio carries it. */
+/** Website StudioHeader: 56dp glass bar, back where the site toggles the sidebar, icon tile, title, one-line subtitle. */
+@Composable private fun WebStudioBar(s: Studio, onBack: () -> Unit) {
+    Column(Modifier.fillMaxWidth().background(if (IsDark) androidx.compose.ui.graphics.Color(0xE609090B) else androidx.compose.ui.graphics.Color.White.copy(alpha = .92f))) {
+        Row(Modifier.fillMaxWidth().height(56.dp).padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+            IconButton(onBack) { Icon(Icons.AutoMirrored.Outlined.ArrowBack, if (Lang.en) "Back" else "رجوع", tint = W.zinc700) }
+            Box(Modifier.size(32.dp).clip(RoundedCornerShape(8.dp)).background(if (IsDark) androidx.compose.ui.graphics.Color(0xFF27272A) else androidx.compose.ui.graphics.Color(0xFFF4F4F5)).border(1.dp, Line, RoundedCornerShape(8.dp)), contentAlignment = Alignment.Center) {
+                Icon(s.icon, null, Modifier.size(16.dp), tint = W.ink) }
+            Spacer(Modifier.width(8.dp))
+            Column(Modifier.weight(1f)) {
+                Text(s.name, color = W.ink, fontSize = 14.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+                Text(s.desc, color = W.muted, fontSize = 11.sp, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+            }
+        }
+        Box(Modifier.fillMaxWidth().height(1.dp).background(W.line.copy(alpha = .7f)))
+    }
+}
 val TungstenLight = androidx.compose.ui.graphics.Color(0xFFB07A1E)
 val TungstenDark = androidx.compose.ui.graphics.Color(0xFFE3A845)
 val Tungsten @Composable get() = MaterialTheme.colorScheme.onSurface // web parity: monochrome accent

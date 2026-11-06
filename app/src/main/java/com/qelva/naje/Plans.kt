@@ -55,7 +55,7 @@ private fun l(ar: String, en: String) = if (Lang.en) en else ar
 
 @Composable fun PlansContent() {
     LaunchedEffect(Unit) { if (PreviewFlags.preview && Billing.wallet.value == null) Billing.wallet.value = previewWallet() else Billing.refreshWallet() }
-    val blocked = Billing.regionBlocked.value || PreviewFlags.screen == "billing-unavailable"
+    val blocked = PreviewFlags.screen == "billing-unavailable"
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 20.dp).padding(bottom = 40.dp)) {
         PayGate.reason?.let { Spacer(Modifier.height(8.dp)); InsufficientNote(it) }
         WalletHero()

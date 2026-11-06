@@ -1232,7 +1232,7 @@ object OpenStudio { var id by mutableStateOf<String?>(null) }
 private fun L(ar: String, en: String) = if (Lang.en) en else ar
 
 
-/** t435u: Play billing isn't offered in this Play country. Calm white card + support mail. No outside payment link (Play policy). */
+/** Preview-only card (billing-unavailable). Production always offers Subscribe and lets Play handle the country. */
 @Composable fun RegionUnavailableCard() {
     val ctx = LocalContext.current
     val cc = Billing.country.value ?: if (PreviewFlags.screen == "billing-unavailable") "PS" else null

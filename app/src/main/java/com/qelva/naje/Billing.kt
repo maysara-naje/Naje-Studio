@@ -51,16 +51,14 @@ object Billing : PurchasesUpdatedListener {
     /** product ids Play reported as not fetchable (not created / not active / not available to this account) */
     private val missing = mutableSetOf<String>()
     private var connecting: CompletableDeferred<Int>? = null
-    /** Only true when Play itself reports a country that cannot sell paid products AND no product details arrived. Never inferred from a setup error alone. */
+    /** Kept for the billing-unavailable preview only. Production never sets this; every country sees Subscribe and Play itself accepts or rejects the purchase. */
     val regionBlocked = mutableStateOf(false)
     /** ISO-3166 alpha-2 Play country from getBillingConfigAsync, when Play gives it. */
     val country = mutableStateOf<String?>(null)
-    /** Buyer locations Google still lists as free-apps-only (no paid / IAP). Palestine (PS) is not on this list: merchant registration there is supported. */
-    private val NO_PLAY_BILLING = setOf("SY", "IR", "CU", "KP")
     private fun loadCountry() { val c = client ?: return
         runCatching { c.getBillingConfigAsync(GetBillingConfigParams.newBuilder().build()) { r, cfg ->
             if (r.responseCode == BillingClient.BillingResponseCode.OK) cfg?.countryCode?.takeIf { it.isNotBlank() }?.let { cc ->
-                scope.launch { country.value = cc.uppercase(); if (cc.uppercase() in NO_PLAY_BILLING && details.isEmpty()) regionBlocked.value = true } } } } }
+                scope.launch { country.value = cc.uppercase() } } } } }
 
     fun init(ctx: Context) {
         if (client != null) return
@@ -108,8 +106,7 @@ object Billing : PurchasesUpdatedListener {
             QueryProductDetailsParams.Product.newBuilder().setProductId(it).setProductType(BillingClient.ProductType.INAPP).build() }).build()
             val tl = suspendCancellableCoroutine { k -> c.queryProductDetailsAsync(tp) { _, res -> k.resume(res.productDetailsList) } }
             tl.forEach { d -> details[d.productId] = d; TOPUP_OF.entries.firstOrNull { it.value == d.productId }?.let { prices[it.key] = d.oneTimePurchaseOfferDetails?.formattedPrice ?: "" } } }
-        if (code == BillingClient.BillingResponseCode.OK) { missing.clear(); missing.addAll(unfetched)
-            if (list.isEmpty() && country.value in NO_PLAY_BILLING) regionBlocked.value = true else if (list.isNotEmpty()) regionBlocked.value = false }
+        if (code == BillingClient.BillingResponseCode.OK) { missing.clear(); missing.addAll(unfetched) }
         android.util.Log.i("NajeBilling", "query code=$code got=${list.map { it.productId }} unfetched=$unfetched")
         list.forEach { d -> details[d.productId] = d; missing.remove(d.productId)
             // The base plan `monthly` without an extra offer; its last pricing phase is the recurring monthly price.
@@ -155,7 +152,6 @@ object Billing : PurchasesUpdatedListener {
         scope.launch {
             val code = connect()
             if (code != BillingClient.BillingResponseCode.OK) { fail(reason(code, null)); return@launch }
-            if (regionBlocked.value) { busy.value = null; status.value = null; return@launch }
             if (details[pid] == null) loadProducts()
             val d = details[pid] ?: run {
                 fail(reason(if (lastQueryCode != BillingClient.BillingResponseCode.OK) lastQueryCode else BillingClient.BillingResponseCode.ITEM_UNAVAILABLE, pid)); return@launch }

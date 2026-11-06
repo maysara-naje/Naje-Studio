@@ -15,4 +15,6 @@
   <string name="bill_old_play">Your Play Store is too old for this purchase. Update the Play Store and try again.</string>
   <string name="bill_play_error">Google Play returned an error. You were not charged; try again shortly.</string>
   <string name="bill_detail">Play code: %1$d</string>
+  <string name="bill_no_sheet">The Google Play payment sheet didn\'t open. You were not charged. Open the Play Store, make sure you\'re signed in, then try again.</string>
+  <string name="bill_no_activity">Couldn\'t start the payment from this screen. Close Plans, reopen it and try again.</string>
 </resources>

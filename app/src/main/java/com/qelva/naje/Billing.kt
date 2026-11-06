@@ -145,11 +145,25 @@ object Billing : PurchasesUpdatedListener {
     /** Account binding: Play stores sha256(uid); the server rejects a token whose obfuscatedAccountId isn't the caller's. */
     fun accountHash(uid: String) = MessageDigest.getInstance("SHA-256").digest(uid.toByteArray()).joinToString("") { "%02x".format(it) }
 
-    fun buy(activity: Activity, pkgId: String) {
-        val uid = Backend.uid ?: run { status.value = tr(R.string.bill_login); return }
-        val pid = PRODUCT_OF[pkgId] ?: TOPUP_OF[pkgId] ?: return
+    /** Compose Dialog content gets a ContextThemeWrapper, not the Activity: walk baseContext until we reach it. */
+    fun activityOf(ctx: Context?): Activity? { var c = ctx
+        while (c != null) { if (c is Activity) return c; c = (c as? android.content.ContextWrapper)?.baseContext }
+        return null }
+
+    /** Bumped on every buy and on every onPurchasesUpdated so a stale watchdog never touches a newer purchase. */
+    @Volatile private var buyGen = 0
+    private var watchdog: Job? = null
+    private const val SHEET_TIMEOUT_MS = 20_000L
+
+    fun buy(activity: Activity?, pkgId: String) {
+        val uid = Backend.uid ?: run { fail(tr(R.string.bill_login)); return }
+        val pid = PRODUCT_OF[pkgId] ?: TOPUP_OF[pkgId] ?: run { fail(tr(R.string.bill_code, -1)); return }
+        // Sideloaded APK: Play won't sell to it, so say so now instead of hanging on a flow that never shows.
+        if (!installedFromPlay()) { fail(tr(R.string.bill_not_from_play)); return }
+        if (activity == null) { fail(tr(R.string.bill_no_activity)); return }
+        watchdog?.cancel(); val gen = ++buyGen
         busy.value = pkgId; status.value = null
-        scope.launch {
+        scope.launch { try {
             val code = connect()
             if (code != BillingClient.BillingResponseCode.OK) { fail(reason(code, null)); return@launch }
             if (details[pid] == null) loadProducts()
@@ -162,7 +176,8 @@ object Billing : PurchasesUpdatedListener {
                     if (status.value == null) status.value = if (Lang.en) "This purchase is already on the account." else "هذا الشراء موجود على الحساب."
                     return
                 }
-                if (r.responseCode != BillingClient.BillingResponseCode.OK) fail(reason(r.responseCode, pid))
+                if (r.responseCode != BillingClient.BillingResponseCode.OK) { if (r.debugMessage.isNotBlank()) lastDebug = r.debugMessage; fail(reason(r.responseCode, pid)); return }
+                lastLaunchCode = r.responseCode; armWatchdog(activity, pkgId, gen)
             }
             if (pid in TOPUP_OF.values) {
                 launched(c.launchBillingFlow(activity, BillingFlowParams.newBuilder()
@@ -181,14 +196,54 @@ object Billing : PurchasesUpdatedListener {
                     .setSubscriptionReplacementMode(if (newRank > (RANK[k] ?: 0)) BillingFlowParams.SubscriptionUpdateParams.ReplacementMode.CHARGE_FULL_PRICE
                         else BillingFlowParams.SubscriptionUpdateParams.ReplacementMode.DEFERRED).build()) } }
             launched(c.launchBillingFlow(activity, flow.build()))
-        }
+        } catch (e: CancellationException) { throw e } catch (e: Exception) {
+            android.util.Log.w("NajeBilling", "buy failed", e); lastDebug = (e.message ?: e.javaClass.simpleName)
+            if (gen == buyGen) fail(reason(BillingClient.BillingResponseCode.ERROR, pid)) } }
     }
 
-    private fun fail(msg: String) { busy.value = null; status.value = msg; hapticView?.let { Haptic.reject(it) } }
+    @Volatile private var lastLaunchCode = BillingClient.BillingResponseCode.OK
+
+    /** launchBillingFlow said OK but Play may still never show its sheet. After ~20s with no onPurchasesUpdated, if our
+     *  activity is in front (resumed = no Play sheet over it), un-stick the buttons and say why. While the sheet is up
+     *  (activity paused) we keep waiting so a slow payer isn't interrupted. */
+    private fun armWatchdog(activity: Activity, pkgId: String, gen: Int) {
+        watchdog?.cancel(); sheetEverHidUs = false
+        watchdog = scope.launch {
+            delay(SHEET_TIMEOUT_MS)
+            var resumedSince = 0L
+            while (gen == buyGen && busy.value == pkgId) {
+                val resumed = (activity as? androidx.lifecycle.LifecycleOwner)?.lifecycle?.currentState
+                    ?.isAtLeast(androidx.lifecycle.Lifecycle.State.RESUMED) ?: true
+                if (activity.isFinishing || activity.isDestroyed) { busy.value = null; return@launch }
+                if (resumed) {
+                    if (resumedSince == 0L) resumedSince = System.currentTimeMillis()
+                    if (System.currentTimeMillis() - resumedSince >= 2_500L || !sheetEverHidUs) {
+                        android.util.Log.w("NajeBilling", "no Play sheet after ${SHEET_TIMEOUT_MS}ms for $pkgId (launch code=$lastLaunchCode)")
+                        val dbg = lastDebug.trim().take(90)
+                        fail(tr(R.string.bill_no_sheet) + "\n" + tr(R.string.bill_detail, lastLaunchCode) + (if (dbg.isNotEmpty()) " · $dbg" else ""))
+                        return@launch
+                    }
+                } else { resumedSince = 0L; sheetEverHidUs = true }
+                delay(1_000L)
+            }
+        }
+    }
+    @Volatile private var sheetEverHidUs = false
+
+    /** Every failure is visible: status text above the plans AND a toast, since the user is usually scrolled down to the button. */
+    private fun fail(msg: String) {
+        watchdog?.cancel(); watchdog = null
+        busy.value = null; status.value = msg; hapticView?.let { Haptic.reject(it) }
+        val ctx = hapticView?.context ?: appCtx ?: return
+        android.os.Handler(android.os.Looper.getMainLooper()).post {
+            runCatching { android.widget.Toast.makeText(ctx, msg, android.widget.Toast.LENGTH_LONG).show() } }
+    }
 
     override fun onPurchasesUpdated(r: BillingResult, purchases: MutableList<Purchase>?) {
+        buyGen++; watchdog?.cancel(); watchdog = null
+        if (r.responseCode != BillingClient.BillingResponseCode.OK && r.debugMessage.isNotBlank()) lastDebug = r.debugMessage
         when (r.responseCode) {
-            BillingClient.BillingResponseCode.OK -> purchases?.forEach { p -> scope.launch { handle(p) } }
+            BillingClient.BillingResponseCode.OK -> if (purchases.isNullOrEmpty()) busy.value = null else purchases.forEach { p -> scope.launch { handle(p) } }
             BillingClient.BillingResponseCode.USER_CANCELED -> busy.value = null
             BillingClient.BillingResponseCode.ITEM_ALREADY_OWNED -> scope.launch { recover() }
             else -> fail(reason(r.responseCode, null))
@@ -220,7 +275,7 @@ object Billing : PurchasesUpdatedListener {
 
     private suspend fun handle(p: Purchase) {
         if (p.purchaseState == Purchase.PurchaseState.PENDING) { busy.value = null; status.value = tr(R.string.bill_pending); return }
-        if (p.purchaseState != Purchase.PurchaseState.PURCHASED) return
+        if (p.purchaseState != Purchase.PurchaseState.PURCHASED) { busy.value = null; return }
         if (p.products.none { it in LEGACY_INAPP || it in TOPUP_OF.values }) { handleSub(p); return }
         val res = runCatching { withContext(Dispatchers.IO) { Backend.call("/api/play/verify", JSONObject().put("productId", p.products.firstOrNull()).put("purchaseToken", p.purchaseToken).put("orderId", p.orderId)) } }
         busy.value = null

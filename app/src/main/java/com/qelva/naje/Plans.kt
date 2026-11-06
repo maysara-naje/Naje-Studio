@@ -120,7 +120,7 @@ private fun l(ar: String, en: String) = if (Lang.en) en else ar
         if (p.features.size > 4) Text(if (open) l("أقل", "Less") else l("كل المميزات", "All benefits"), color = W.ink, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(top = 6.dp))
         if (sub != null) { Text(sub.optLong("renewsAt", 0L).takeIf { it > 0 }?.let { l("مشترك · بيتجدد بتاريخ ${walletDate(it)}", "Subscribed · renews on ${walletDate(it)}") } ?: l("مشترك · التجديد موقّف", "Subscribed · renewal is off"),
                 color = W.ink, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(top = 10.dp)); ManageSubscriptionButton(Billing.PRODUCT_OF[p.id]) }
-        else if (!blocked) Button({ (ctx as? android.app.Activity)?.let { Billing.buy(it, p.id) } }, Modifier.padding(top = 12.dp).heightIn(min = 40.dp), shape = CircleShape, enabled = busy == null,
+        else if (!blocked) Button({ Billing.buy(Billing.activityOf(ctx), p.id) }, Modifier.padding(top = 12.dp).heightIn(min = 40.dp), shape = CircleShape, enabled = busy == null,
             colors = ButtonDefaults.buttonColors(W.ink, W.inverse)) {
             Text(if (busy == p.id) l("بانتظار Google Play…", "Waiting for Google Play…") else l("اشترك الآن", "Subscribe now"), fontSize = 13.sp) }
     }
@@ -131,7 +131,7 @@ private fun l(ar: String, en: String) = if (Lang.en) en else ar
     Column(Modifier.padding(top = 12.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) { TOPUPS.chunked(2).forEach { row ->
         Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) { row.forEach { t -> val sh = RoundedCornerShape(20.dp)
             Column(Modifier.weight(1f).clip(sh).tierWash(t.id, .55f)
-                .clickable(enabled = !blocked && busy == null) { (ctx as? android.app.Activity)?.let { Billing.buy(it, t.id) } }.padding(16.dp)) {
+                .clickable(enabled = !blocked && busy == null) { Billing.buy(Billing.activityOf(ctx), t.id) }.padding(16.dp)) {
                 Text(Billing.prices[t.id]?.takeIf { it.isNotBlank() } ?: "$${t.usd}", color = W.ink, fontSize = 18.sp, fontWeight = FontWeight.Bold)
                 Text(if (busy == t.id) l("بانتظار Google Play…", "Waiting…") else l("${t.points} نقطة", "${t.points} points"), color = W.muted, fontSize = 13.sp)
             } } } } }

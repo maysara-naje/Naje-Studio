@@ -15,4 +15,6 @@
   <string name="bill_old_play">نسخة متجر Play عندك قديمة وما بتدعم هالنوع من الشراء. حدّث متجر Play وجرّب.</string>
   <string name="bill_play_error">صار خطأ من جهة Google Play. ما انخصم منك شي، جرّب كمان شوي.</string>
   <string name="bill_detail">رمز Play: %1$d</string>
+  <string name="bill_no_sheet">ما انفتحت نافذة الدفع من Google Play. ما انخصم منك شي. افتح متجر Play وتأكّد إنك مسجّل دخول، وبعدين جرّب مرة ثانية.</string>
+  <string name="bill_no_activity">ما قدرنا نفتح الدفع من هالشاشة. سكّر صفحة الباقات وافتحها مرة ثانية وجرّب.</string>
 </resources>

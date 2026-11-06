@@ -140,22 +140,35 @@ fun webGreeting(hour: Int) = when (hour) { in 4..11 -> if (Lang.en) "Good mornin
         Text(label, color = W.zinc700, fontSize = 12.sp, lineHeight = 18.sp, fontWeight = FontWeight.Medium, maxLines = 1)
     }
 
-/** Mode tabs above the composer (home only). id → CHAT_TYPES id or "studio:<id>". */
+/** Website ChatModeSwitcherPills (TextChatPanel): zinc-900 active / #f4f4f7 idle pills above the home composer. */
 val W_MODES get() = listOf(
-    "text" to (if (Lang.en) "Text chat" else "دردشة نصوص"), "ui" to (if (Lang.en) "Website UI" else "تصميم واجهة موقع"),
-    "image" to (if (Lang.en) "Images" else "توليد صور"), "video" to (if (Lang.en) "Video" else "توليد فيديو"),
-    "studio:cv" to (if (Lang.en) "CV builder" else "بناء سيرة ذاتية"), "voice" to (if (Lang.en) "Voice studio" else "استوديو الصوت"),
-    "studio:dev" to (if (Lang.en) "Naje Developer" else "ناجي المطور"), "document" to (if (Lang.en) "Documents" else "مستندات وعروض"))
-    .filter { it.first != "video" || UserFlags.motion }
+    "text" to (if (Lang.en) "Text Chat" else "دردشة نصوص"),
+    "ui" to (if (Lang.en) "Build Web UI" else "تصميم واجهة موقع"),
+    "image" to (if (Lang.en) "Create Images" else "توليد صور"),
+    "video" to (if (Lang.en) "Generate Video" else "توليد فيديو"),
+    "studio:cv" to (if (Lang.en) "Resume / CV" else "بناء سيرة ذاتية"),
+    "voice" to (if (Lang.en) "Voice Studio" else "استوديو الصوت"),
+    "studio:dev" to (if (Lang.en) "Naje Developer" else "ناجي المطور"),
+    "document" to (if (Lang.en) "Documents" else "مستندات وعروض"),
+).filter { it.first != "video" || UserFlags.motion }
 
 @Composable fun ModeTabs(current: String, onPick: (String) -> Unit) {
     val hap = androidx.compose.ui.platform.LocalHapticFeedback.current
-    Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 10.dp, vertical = 6.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-        W_MODES.forEach { (id, label) -> val on = id == current
-            val bg by animateColorAsState(if (on) Ink else Tile, tween(150), label = "tabbg")
-            Box(Modifier.height(32.dp).clip(RoundedCornerShape(12.dp)).background(bg).border(1.dp, if (on) Ink else Line, RoundedCornerShape(12.dp))
-                .clickable { hap.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.TextHandleMove); onPick(id) }.padding(horizontal = 12.dp), contentAlignment = Alignment.Center) {
-                Text(label, color = if (on) Paper else Ink, fontSize = 11.sp, fontWeight = if (on) FontWeight.Bold else FontWeight.SemiBold, maxLines = 1) } } }
+    Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 10.dp, vertical = 6.dp),
+        horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        W_MODES.forEach { (id, label) ->
+            val on = id == current || (id == "text" && current == "general")
+            val idle = if (IsDark) Color(0xFF14161F) else Color(0xFFF4F4F7)
+            Box(Modifier.height(32.dp).clip(RoundedCornerShape(12.dp))
+                .background(if (on) W.ink else idle)
+                .border(1.dp, if (on) W.ink else (if (IsDark) Color(0xE627272A) else Color(0xE6E4E4E7)), RoundedCornerShape(12.dp))
+                .clickable { hap.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.TextHandleMove); onPick(id) }
+                .padding(horizontal = 12.dp), contentAlignment = Alignment.Center) {
+                Text(label, color = if (on) W.inverse else W.zinc700, fontSize = 11.sp,
+                    fontWeight = if (on) FontWeight.Bold else FontWeight.SemiBold, maxLines = 1)
+            }
+        }
+    }
 }
 
 // ───────────────────────── Thinking ─────────────────────────

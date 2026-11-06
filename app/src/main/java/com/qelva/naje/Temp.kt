@@ -2,7 +2,6 @@ package com.qelva.naje
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.DeleteOutline
 import androidx.compose.material.icons.outlined.HistoryToggleOff
@@ -11,6 +10,10 @@ import androidx.compose.material.icons.outlined.Share
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.draw.clip
+import androidx.compose.foundation.border
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.platform.LocalContext
@@ -37,14 +40,21 @@ object TempChat {
     return this.then(Modifier.background(Brush.verticalGradient(colorStops = arrayOf(0f to top, 0.45f to paper, 1f to paper))))
 }
 
-/** Quiet strip under the header so it's always clear this conversation won't be kept. */
-@Composable fun TempBanner() = AppearIn("temp") {
-    Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp).field(14.dp).padding(horizontal = 12.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
-        Icon(TempChat.icon, null, Modifier.size(18.dp), tint = Ink); Spacer(Modifier.width(10.dp))
+/** Website TextChatPanel stealth banner: ghost tile + «وضع الدردشة المؤقتة مفعّل» + close. */
+@Composable fun TempBanner(onClose: (() -> Unit)? = null) = AppearIn("temp") {
+    Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp)
+        .clip(RoundedCornerShape(16.dp)).background(if (IsDark) Color(0xFF18181B) else Color(0xFFFAFAFA))
+        .border(1.dp, if (IsDark) Color(0xFF27272A) else Color(0xFFE4E4E7), RoundedCornerShape(16.dp))
+        .padding(horizontal = 14.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+        Box(Modifier.size(32.dp).clip(RoundedCornerShape(12.dp)).background(if (IsDark) Color(0xFF27272A) else Color(0xFFE4E4E7)), contentAlignment = Alignment.Center) {
+            Icon(NajeGhost, null, Modifier.size(18.dp), tint = Ink) }
+        Spacer(Modifier.width(12.dp))
         Column(Modifier.weight(1f)) {
-            Text(L("محادثة مؤقتة", "Temporary chat"), color = Ink, fontSize = 14.sp, style = MaterialTheme.typography.titleSmall)
-            Text(L("لن تُحفظ في السجل ولن يتذكرها ناجي، وتُحذف عند مغادرتها.", "Not saved to history, not remembered by Naje, and gone when you leave."), color = Muted, fontSize = 12.sp, lineHeight = 17.sp)
+            Text(L("وضع الدردشة المؤقتة مفعّل", "Incognito Chat Active"), color = Ink, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+            Text(L("لن يتم حفظ هذه المحادثة في السجل وستختفي تلقائياً عند المغادرة.", "Messages stay out of history and will disappear upon leaving."),
+                color = Muted, fontSize = 11.sp, lineHeight = 16.sp)
         }
+        if (onClose != null) TextButton(onClose) { Text(L("إغلاق", "Close"), fontSize = 11.sp, fontWeight = FontWeight.Bold, color = W.zinc700) }
     }
 }
 

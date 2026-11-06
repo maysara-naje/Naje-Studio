@@ -151,6 +151,7 @@ fun ChatScreen(preview: Boolean, draft: String = "", sample: List<Msg> = emptyLi
     val build = studio?.id == "agent" || studio?.id == "dev"
     var tier by remember { mutableStateOf(if (build) ("Naje Core" to "core") else TIERS[0]) }
     var busy by remember { mutableStateOf(false) }
+    LaunchedEffect(busy) { ChatBusy.generating = busy }
     val attachments = remember { mutableStateListOf<Attachment>() }
     val attachProg = remember { mutableStateMapOf<Long, Float>() }
     val attachNames = remember { mutableStateListOf<String>().apply { addAll(sampleAttach) } }
@@ -622,6 +623,12 @@ fun Composer(input: String, onInput: (String) -> Unit, busy: Boolean, studio: St
     // t413u: an uncluttered box. Text on top; one tool row: visual LEFT send + mic, visual RIGHT model chip + "+". Everything else is in the + sheet.
     var tierMenu by remember { mutableStateOf(false) }
     var sheet by remember { mutableStateOf(PreviewFlags.sub == "plus" || PreviewFlags.sub == "empty-plus") }
+    var buildPlus by remember { mutableStateOf(false) }
+    var linkDlg by remember { mutableStateOf(false) }
+    // Website plus menu: Camera / Gallery / Files open the system pickers; Skills / Links inject into the box.
+    val camLauncher = rememberLauncherForActivityResult(ActivityResultContracts.TakePicturePreview()) { if (it != null) onAttach() }
+    val galLauncher = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { if (it != null) onAttach() }
+    val fileLauncher = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { if (it.isNotEmpty()) onAttach() }
     val inkOn = W.ink; val mute = W.muted
     val hasText = input.isNotBlank()
     val ready = hasText && (!holdSend || busy)
@@ -646,8 +653,12 @@ fun Composer(input: String, onInput: (String) -> Unit, busy: Boolean, studio: St
         val buildFill = if (buildBox) (if (IsDark) Color(0xFF131620) else Color(0xFFF4F4F7)) else fill
         Surface(color = buildFill, shape = RoundedCornerShape(if (buildBox) 20.dp else 26.dp), border = BorderStroke(if (glass || buildBox) 1.dp else 1.dp, if (buildBox) (if (IsDark) Color(0xE627272A) else Color(0xE6E4E4E7)) else edge), shadowElevation = if (buildBox) 2.dp else 0.dp) {
             Column(Modifier.fillMaxWidth()) {
+                Box(Modifier.fillMaxWidth()) {
+                if (buildBox && busy && !hasText) {
+                    WhileWorkingInk(buildLiveActivity(), Modifier.padding(horizontal = 14.dp, vertical = 14.dp))
+                }
                 TextField(input, onInput, Modifier.fillMaxWidth().heightIn(min = 52.dp, max = 140.dp).padding(horizontal = 6.dp, vertical = 2.dp),
-                    placeholder = { Text(when {
+                    placeholder = { if (!(buildBox && busy && !hasText)) Text(when {
                         buildBox -> if (Lang.en) "Write to build..." else "اكتب للبناء..."
                         else -> studio?.inputLabel ?: (if (Lang.en) "Message Naje" else "اكتب لناجي")
                     }, color = mute) },
@@ -658,6 +669,7 @@ fun Composer(input: String, onInput: (String) -> Unit, busy: Boolean, studio: St
                         focusedIndicatorColor = androidx.compose.ui.graphics.Color.Transparent,
                         unfocusedIndicatorColor = androidx.compose.ui.graphics.Color.Transparent,
                         cursorColor = inkOn, focusedTextColor = inkOn, unfocusedTextColor = inkOn))
+                }
                 // FINAL owner layout (absolute, never flips): visual LEFT = send, mic; visual RIGHT = model chip, +.
                 androidx.compose.runtime.CompositionLocalProvider(androidx.compose.ui.platform.LocalLayoutDirection provides androidx.compose.ui.unit.LayoutDirection.Ltr) {
                 Row(Modifier.fillMaxWidth().padding(start = 8.dp, end = 8.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -722,11 +734,24 @@ fun Composer(input: String, onInput: (String) -> Unit, busy: Boolean, studio: St
                             }
                         }
                         Spacer(Modifier.width(6.dp))
-                        Box(Modifier.size(36.dp).clip(RoundedCornerShape(12.dp))
-                            .background(if (sheet) W.ink else (if (IsDark) Color(0xFF18181B) else Color.White))
-                            .border(1.dp, if (IsDark) Color(0xFF27272A) else Color(0xFFE4E4E7), RoundedCornerShape(12.dp))
-                            .clickable { sheet = true }, contentAlignment = Alignment.Center) {
-                            Icon(LuPlus, if (Lang.en) "Options" else "خيارات", tint = if (sheet) W.inverse else W.zinc700, modifier = Modifier.size(18.dp))
+                        Box {
+                            Box(Modifier.size(36.dp).clip(RoundedCornerShape(12.dp))
+                                .background(if (buildPlus) W.ink else (if (IsDark) Color(0xFF18181B) else Color.White))
+                                .border(1.dp, if (IsDark) Color(0xFF27272A) else Color(0xFFE4E4E7), RoundedCornerShape(12.dp))
+                                .clickable { buildPlus = !buildPlus }, contentAlignment = Alignment.Center) {
+                                Icon(LuPlus, if (Lang.en) "Options" else "خيارات", tint = if (buildPlus) W.inverse else W.zinc700, modifier = Modifier.size(18.dp).then(if (buildPlus) Modifier else Modifier))
+                            }
+                            BuildPlusPopup(buildPlus, { buildPlus = false },
+                                onCamera = { buildPlus = false; runCatching { camLauncher.launch(null) }.onFailure { onAttach() } },
+                                onGallery = { buildPlus = false; galLauncher.launch("image/*") },
+                                onFiles = { buildPlus = false; fileLauncher.launch(arrayOf("text/*", "application/json", "text/html", "text/css", "text/javascript", "application/javascript", "*/*")) },
+                                onSkills = {
+                                    buildPlus = false
+                                    val inj = if (Lang.en) "Build an app with Three.js & Canvas 3D: create an advanced 3D scene with lights, shadows, and an orbit camera."
+                                        else "ابنِ تطبيقاً باستخدام تقنية Three.js & Canvas 3D: أنشئ مشهد 3D متطور باستخدام Three.js مع إضاءات وظلال حركية وكاميرا قابلة للتدوير."
+                                    onInput(if (input.isBlank()) inj else (input.trimEnd() + "\n\n" + inj))
+                                },
+                                onLinks = { buildPlus = false; linkDlg = true })
                         }
                     } else {
                         if (tiers.size > 1) Box {
@@ -745,6 +770,10 @@ fun Composer(input: String, onInput: (String) -> Unit, busy: Boolean, studio: St
             }
         }
     }
+    if (linkDlg) BuildLinkDialog(onConfirm = { url ->
+        val inj = if (Lang.en) "Draw from this reference URL and build a similar app: $url" else "استلهم واجهات وهيكل هذا الرابط وابنِ تطبيقاً مشابهاً: $url"
+        onInput(if (input.isBlank()) inj else input.trimEnd() + "\n\n[رابط مرجعي للتصميم]: $url")
+    }, onDismiss = { linkDlg = false })
     if (sheet) {
         val groups = buildList {
             add(MenuGroup(null, listOf(MenuRow(LuPaperclip, if (Lang.en) "Add files or photos" else "أرفق ملفات أو صور", if (Lang.en) "Images, PDFs, docs, code" else "صور، PDF، مستندات، أو كود") { sheet = false; onAttach() })))

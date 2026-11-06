@@ -1,5 +1,7 @@
 package com.qelva.naje
 
+import androidx.compose.ui.graphics.Color
+
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
@@ -168,14 +170,10 @@ fun StudioScreen(s0: Studio, preview: Boolean, chatId: String? = null, back: () 
     if (build) LaunchedEffect(Unit) { if (preview) BuildView.tab = if (PreviewFlags.sub == "tab-preview") "preview" else "chat" }
     // Website Build header (naje-qv Chat.tsx type 'ui'): icon pill دردشة · رؤية · ملفات · إعدادات at the far edge; the settings gear is the 4th segment
     // and opens the app settings sheet (not a tab state). The ⋮ keeps the app-only tools (Build/Code switch, publish, sources).
-    // Website: settings gear is a 4th segment; highlight it while the settings sheet is open (Chat.tsx activeUiTab === 'settings').
-    if (build) {
-        val curTab = if (BuildPub.sheet == "settings") "settings" else BuildView.tab
-        BuildHeader(if (s.id == "agent") BUILD_WEB_TABS + BUILD_SETTINGS_TAB else BUILD_WEB_TABS, curTab,
-            { if (it == "settings") BuildPub.sheet = "settings" else { if (BuildPub.sheet == "settings") BuildPub.sheet = null; BuildView.tab = it } },
-            BuildView.title, onBack = back, onNew = { NewSpace.open = true }) {
-            BuildMenu(preview, s.id == "dev") { id -> Prefs.setBuildMode(ctxBuild, id); s = STUDIOS.first { it.id == id } } }
-    }
+    // Website Chat.tsx: settings is a real tab (activeUiTab === 'settings'), not only a bottom sheet.
+    if (build) BuildHeader(if (s.id == "agent") BUILD_WEB_TABS + BUILD_SETTINGS_TAB else BUILD_WEB_TABS, BuildView.tab,
+        { BuildView.tab = it }, BuildView.title, onBack = back, onNew = { NewSpace.open = true }) {
+        BuildMenu(preview, s.id == "dev") { id -> Prefs.setBuildMode(ctxBuild, id); s = STUDIOS.first { it.id == id } } }
     else Row(Modifier.fillMaxWidth().padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
         IconButton(back) { Icon(Icons.AutoMirrored.Outlined.ArrowBack, tr(R.string.s_11e83767)) }
         if (build) { BuildMark(24.dp); Spacer(Modifier.width(8.dp)) }
@@ -204,10 +202,21 @@ fun StudioScreen(s0: Studio, preview: Boolean, chatId: String? = null, back: () 
             if (build) {
                 androidx.compose.animation.AnimatedVisibility(BuildView.tab == "preview", Modifier.matchParentSize(),
                     enter = androidx.compose.animation.fadeIn(androidx.compose.animation.core.tween(180)), exit = androidx.compose.animation.fadeOut(androidx.compose.animation.core.tween(140))) {
-                    BuildPreviewPane(preview, Modifier.fillMaxSize()) }
+                    NajeUiPreviewPane(preview, Modifier.fillMaxSize().padding(8.dp).background(if (IsDark) Color(0xB30C0E14) else Color(0xB3F1F5F9)),
+                        activityText = buildLiveActivity(), isStreaming = ChatBusy.generating) }
                 androidx.compose.animation.AnimatedVisibility(BuildView.tab == "code", Modifier.matchParentSize(),
                     enter = androidx.compose.animation.fadeIn(androidx.compose.animation.core.tween(180)), exit = androidx.compose.animation.fadeOut(androidx.compose.animation.core.tween(140))) {
-                    DevFilesPane(BuildView.workspace, preview, BuildView.files(preview), Modifier.fillMaxSize()) }
+                    // Website UiChatPanel code tab = NajeCodePane(latestUiHtml). Fall back to DevFiles when no HTML yet.
+                    val html = BuildPub.html
+                    Box(Modifier.fillMaxSize().background(Color(0xFF0D1117)).padding(8.dp)) {
+                        if (!html.isNullOrBlank()) NajeCodePaneUi(html, ChatBusy.generating, Modifier.fillMaxSize(), onDeploy = { BuildView.tab = "settings" })
+                        else DevFilesPane(BuildView.workspace, preview, BuildView.files(preview), Modifier.fillMaxSize())
+                    }
+                }
+                androidx.compose.animation.AnimatedVisibility(BuildView.tab == "settings", Modifier.matchParentSize(),
+                    enter = androidx.compose.animation.fadeIn(androidx.compose.animation.core.tween(180)), exit = androidx.compose.animation.fadeOut(androidx.compose.animation.core.tween(140))) {
+                    NajeAppSettingsPaneUi(Modifier.fillMaxSize(), onPreview = { BuildView.tab = "preview" }, onCode = { BuildView.tab = "code" })
+                }
             } } }
         "gen" -> GenStudio(s, preview)
         "list" -> ListStudio(s, preview)

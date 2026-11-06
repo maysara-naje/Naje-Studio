@@ -425,12 +425,14 @@ fun webSample(screen: String?, type: String): List<Msg> = when {
 
 @OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
 @Composable
-fun TopBar(tab: Tab, model: String?, onMenu: () -> Unit, onModel: () -> Unit, onNew: () -> Unit, temp: Boolean = false, onTemp: (() -> Unit)? = null, preview: Boolean, onOpenChat: (String, String) -> Unit = { _, _ -> }, currentType: String = "text", onSettings: () -> Unit = {}, scrolled: Boolean = false) = Box(Modifier.fillMaxWidth().height(48.dp)) {
-    // web AiStudio header: 48 tall, no hairline. Visual right: panel-right (drawer). Visual left: ghost on home; new-chat + ⋮ inside a chat.
+fun TopBar(tab: Tab, model: String?, onMenu: () -> Unit, onModel: () -> Unit, onNew: () -> Unit, temp: Boolean = false, onTemp: (() -> Unit)? = null, preview: Boolean, onOpenChat: (String, String) -> Unit = { _, _ -> }, currentType: String = "text", onSettings: () -> Unit = {}, scrolled: Boolean = false) = Column(Modifier.fillMaxWidth().background(W.canvas.copy(alpha = .85f))) {
+    // Website Chat.tsx header: ~52–56 glass bar, sidebar toggle start, center «دردشة مؤقتة» when temp, ghost / new-chat+⋮ at the end.
+    Box(Modifier.fillMaxWidth().height(52.dp)) {
     Row(Modifier.fillMaxSize().padding(horizontal = 10.dp), verticalAlignment = Alignment.CenterVertically) {
-        Box { WIconBtn(LuPanelRight, tr(R.string.s_426510a4), size = 34.dp, glyph = 22.dp, tint = W.zinc700, onClick = onMenu)
+        Box { WIconBtn(LuPanelRight, tr(R.string.s_426510a4), size = 36.dp, glyph = 22.dp, tint = W.zinc700, onClick = onMenu)
             if (RunsDot.has) Box(Modifier.align(Alignment.TopEnd).padding(top = 5.dp, end = 5.dp).size(7.dp).clip(CircleShape).background(W.live)) }
         if (model == null) Text(tab.label, fontSize = 14.sp, fontWeight = FontWeight.Bold, color = W.ink, modifier = Modifier.padding(start = 8.dp))
+        else if (temp) Text(if (Lang.en) "Incognito chat" else "دردشة مؤقتة", color = W.muted, fontSize = 12.sp, fontWeight = FontWeight.Medium, modifier = Modifier.padding(start = 8.dp))
         Spacer(Modifier.weight(1f))
         val inChat = model != null && ChatBusy.msgCount > 0
         // t448u: entering a chat shows the temporary-chat ghost; once the first message is sent it morphs (220ms, no jump) into new-chat + ⋮.
@@ -456,6 +458,8 @@ fun TopBar(tab: Tab, model: String?, onMenu: () -> Unit, onModel: () -> Unit, on
             }
         }
     }
+    } // Box 52dp
+    Box(Modifier.fillMaxWidth().height(1.dp).background(W.line.copy(alpha = .5f)))
     // No centered logo mark — model chip lives in the composer only.
 }
 

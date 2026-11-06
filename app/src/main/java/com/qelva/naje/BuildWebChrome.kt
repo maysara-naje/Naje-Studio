@@ -1,0 +1,468 @@
+package com.qelva.naje
+
+import android.content.Intent
+import android.net.Uri
+import android.provider.MediaStore
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.core.*
+import androidx.compose.foundation.*
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.foundation.layout.systemBarsPadding
+import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.platform.LocalClipboardManager
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
+import androidx.compose.ui.window.Popup
+import androidx.compose.ui.window.PopupProperties
+import kotlinx.coroutines.delay
+import java.io.File
+
+private fun L(ar: String, en: String) = if (Lang.en) en else ar
+
+// ─── 1. WhileWorkingInk (WhileWorkingInk.tsx) ───────────────────────────────
+
+private val INK_LINES = listOf(
+    "بتقدر تدردش مع ناجي وهو بيشتغل",
+    "اكتب هلق لو بدك يغيّر الاتجاه",
+    "هو لسه ما سلّم. الصندوق مفتوح",
+)
+private val INK_LINES_EN = listOf(
+    "You can keep chatting while Naje works",
+    "Type now if you want to change course",
+    "It hasn't handed over yet. The box is open",
+)
+
+/** Website WhileWorkingInk: types/erases invitation lines; a live activity string takes the pen. */
+@Composable fun WhileWorkingInk(activity: String?, modifier: Modifier = Modifier) {
+    val live = activity?.trim().orEmpty()
+    val lines = if (Lang.en) INK_LINES_EN else INK_LINES
+    var text by remember { mutableStateOf("") }
+    var resting by remember { mutableStateOf(false) }
+    val still = LocalStill.current
+    LaunchedEffect(live, still) {
+        if (still) { text = live.ifBlank { lines[0] }; resting = live.isNotBlank(); return@LaunchedEffect }
+        var index = 0; var pos = 0; var phase = "type"; var eraseFrom = ""
+        val prev = text
+        if (live.isNotBlank() && prev == live) { text = live; resting = true; return@LaunchedEffect }
+        if (live.isNotBlank() && prev.isNotBlank() && live.startsWith(prev)) pos = prev.length
+        else if (prev.isNotBlank()) { phase = "erase"; eraseFrom = prev; pos = prev.length }
+        while (true) {
+            when (phase) {
+                "erase" -> {
+                    resting = false; pos -= 1; text = eraseFrom.take(pos.coerceAtLeast(0))
+                    if (pos <= 0) { phase = "type"; pos = 0; if (live.isBlank()) index = (index + 1) % lines.size; delay(150); continue }
+                    delay(16); continue
+                }
+                "hold" -> {
+                    if (live.isNotBlank()) { resting = true; return@LaunchedEffect }
+                    phase = "erase"; eraseFrom = lines[index % lines.size]; pos = eraseFrom.length; resting = false; delay(18); continue
+                }
+                else -> {
+                    val line = if (live.isNotBlank()) live else lines[index % lines.size]
+                    pos += 1; text = line.take(pos)
+                    if (pos >= line.length) { phase = "hold"; resting = live.isNotBlank(); delay(if (live.isNotBlank()) 0 else 1200); continue }
+                    resting = false; delay(if (live.isNotBlank()) 26 else 42)
+                }
+            }
+        }
+    }
+    val liveTint = if (IsDark) Color(0xFFD4D4D8) else Color(0xFF52525B)
+    val idleTint = if (IsDark) Color(0xFF71717A) else Color(0xFFA1A1AA)
+    Row(modifier.fillMaxWidth().padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+        Text(text, color = if (live.isNotBlank()) liveTint else idleTint, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
+        if (!(resting && live.isNotBlank())) {
+            val blink by rememberInfiniteTransition(label = "ink").animateFloat(0f, 1f, infiniteRepeatable(tween(500), RepeatMode.Reverse), label = "c")
+            Box(Modifier.padding(start = 2.dp).width(2.dp).height(14.dp).background((if (live.isNotBlank()) liveTint else idleTint).copy(alpha = if (LocalStill.current) 1f else blink)))
+        }
+    }
+}
+
+/** Live activity line for Build composer: last WorkLive status, else empty (invitation lines rotate). */
+fun buildLiveActivity(): String {
+    val f = WorkLive.file
+    if (!f.isNullOrBlank()) return if (Lang.en) "Writing $f${WorkLive.fileN.let { if (it.isBlank()) "" else " ($it)" }}" else "بكتب الملف $f${WorkLive.fileN.let { if (it.isBlank()) "" else " ($it)" }}"
+    val last = WorkLive.log.trim().lineSequence().lastOrNull()?.trim().orEmpty()
+    return last.take(80)
+}
+
+// ─── 2. Build + popup (UiChatPanel.tsx Camera/Gallery/Files/Skills/Links) ────
+
+@Composable fun BuildPlusPopup(
+    expanded: Boolean,
+    onDismiss: () -> Unit,
+    onCamera: () -> Unit,
+    onGallery: () -> Unit,
+    onFiles: () -> Unit,
+    onSkills: () -> Unit,
+    onLinks: () -> Unit,
+) {
+    if (!expanded) return
+    Popup(alignment = Alignment.BottomEnd, offset = androidx.compose.ui.unit.IntOffset(0, -48),
+        onDismissRequest = onDismiss, properties = PopupProperties(focusable = true)) {
+        Column(Modifier.width(200.dp).shadow(16.dp, RoundedCornerShape(16.dp)).clip(RoundedCornerShape(16.dp))
+            .background(if (IsDark) Color(0xFF151824) else Color.White)
+            .border(1.dp, if (IsDark) Color(0xFF27272A) else Color(0xFFE4E4E7), RoundedCornerShape(16.dp))
+            .padding(6.dp)) {
+            PlusRow(LuCamera, L("كاميرا", "Camera"), Color(0xFF71717A), onCamera)
+            PlusRow(LuImage, L("معرض الصور", "Photo gallery"), Color(0xFF71717A), onGallery)
+            PlusRow(LuFileCode, L("الملفات", "Files"), Color(0xFF71717A), onFiles)
+            Box(Modifier.fillMaxWidth().padding(vertical = 4.dp).height(1.dp).background(W.line.copy(alpha = .7f)))
+            PlusRow(LuLayers, L("المهارات (Skills)", "Skills"), Color(0xFF0EA5E9), onSkills)
+            PlusRow(LuLink, L("الروابط (Links)", "Links"), Color(0xFFF59E0B), onLinks)
+        }
+    }
+}
+
+@Composable private fun PlusRow(icon: androidx.compose.ui.graphics.vector.ImageVector, label: String, tint: Color, onClick: () -> Unit) {
+    Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).clickable(onClick = onClick).padding(horizontal = 10.dp, vertical = 10.dp),
+        verticalAlignment = Alignment.CenterVertically) {
+        Icon(icon, null, Modifier.size(16.dp), tint = tint); Spacer(Modifier.width(10.dp))
+        Text(label, color = W.zinc700, fontSize = 12.sp, fontWeight = FontWeight.Medium)
+    }
+}
+
+@Composable fun BuildLinkDialog(onConfirm: (String) -> Unit, onDismiss: () -> Unit) {
+    var url by remember { mutableStateOf("") }
+    AlertDialog(onDismiss, confirmButton = {
+        TextButton({ if (url.isNotBlank()) onConfirm(url.trim()); onDismiss() }, enabled = url.isNotBlank()) { Text(L("تضمين", "Inject")) }
+    }, dismissButton = { TextButton(onDismiss) { Text(L("إلغاء", "Cancel")) } },
+        title = { Text(L("رابط مرجعي", "Reference link")) },
+        text = {
+            Column {
+                Text(L("أدخل رابط الموقع أو الصفحة التي تود محاكاتها أو استلهام تصميمها:", "Enter a site or page URL to mimic or draw design from:"), color = W.muted, fontSize = 12.sp)
+                Spacer(Modifier.height(10.dp))
+                OutlinedTextField(url, { url = it }, Modifier.fillMaxWidth(), singleLine = true, placeholder = { Text("https://…") })
+            }
+        })
+}
+
+// ─── 3. NajeCodePane (NajeCodePane.tsx) ─────────────────────────────────────
+
+@Composable fun NajeCodePaneUi(code: String, isStreaming: Boolean, modifier: Modifier = Modifier, onDeploy: (() -> Unit)? = null) {
+    val clip = LocalClipboardManager.current
+    val ctx = LocalContext.current
+    var copied by remember { mutableStateOf(false) }
+    val lines = remember(code) { (if (code.isBlank()) listOf("") else code.split('\n')) }
+    Column(modifier.fillMaxSize().clip(RoundedCornerShape(16.dp)).background(Color(0xFF0D1117)).border(1.dp, Color(0xFF21262D), RoundedCornerShape(16.dp))) {
+        Row(Modifier.fillMaxWidth().background(Color(0xFF161B22)).padding(horizontal = 14.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+            Icon(LuCode2, null, Modifier.size(16.dp), tint = Color(0xFFC9D1D9))
+            Spacer(Modifier.width(8.dp))
+            Text("index.html", color = Color(0xFFE6EDF3), fontSize = 12.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+            Spacer(Modifier.width(8.dp))
+            Text("${lines.size} ${L("سطر", "lines")}", Modifier.clip(CircleShape).background(Color(0xFF21262D)).border(1.dp, Color(0xFF30363D), CircleShape).padding(horizontal = 8.dp, vertical = 2.dp),
+                color = Color(0xFFC9D1D9), fontSize = 10.sp)
+            if (isStreaming) {
+                Spacer(Modifier.width(6.dp))
+                Text(L("جاري البث", "Streaming"), Modifier.clip(CircleShape).border(1.dp, Color(0xFF30363D), CircleShape).padding(horizontal = 8.dp, vertical = 2.dp),
+                    color = Color(0xFFC9D1D9), fontSize = 10.sp)
+            }
+            Spacer(Modifier.weight(1f))
+            TextButton({ clip.setText(AnnotatedString(code)); copied = true }) {
+                Icon(if (copied) LuCheck else LuCopy, null, Modifier.size(14.dp), tint = Color(0xFFC9D1D9)); Spacer(Modifier.width(4.dp))
+                Text(if (copied) L("تم النسخ", "Copied") else L("نسخ", "Copy"), color = Color(0xFFC9D1D9), fontSize = 11.sp)
+            }
+            TextButton({
+                runCatching {
+                    val f = File(ctx.cacheDir, "index.html").apply { writeText(code) }
+                    val uri = androidx.core.content.FileProvider.getUriForFile(ctx, ctx.packageName + ".files", f)
+                    ctx.startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).setType("text/html").putExtra(Intent.EXTRA_STREAM, uri).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION), f.name))
+                }
+            }) { Icon(LuDownload, null, Modifier.size(14.dp), tint = Color(0xFFE6EDF3)); Spacer(Modifier.width(4.dp)); Text(L("تنزيل", "Download"), color = Color(0xFFE6EDF3), fontSize = 11.sp) }
+            onDeploy?.let { TextButton(it) { Text(L("نشر", "Deploy"), color = Color(0xFFE6EDF3), fontSize = 11.sp) } }
+        }
+        LaunchedEffect(copied) { if (copied) { delay(2000); copied = false } }
+        Row(Modifier.fillMaxSize().horizontalScroll(rememberScrollState()).verticalScroll(rememberScrollState()).padding(14.dp)) {
+            Column(Modifier.width(36.dp), horizontalAlignment = Alignment.End) {
+                lines.forEachIndexed { i, _ -> Text("${i + 1}", color = Color(0xFF484F58), fontSize = 11.sp, fontFamily = FontFamily.Monospace, modifier = Modifier.height(18.dp)) }
+            }
+            Spacer(Modifier.width(12.dp))
+            Box(Modifier.width(1.dp).fillMaxHeight().background(Color(0xFF21262D)))
+            Spacer(Modifier.width(12.dp))
+            Text(code.ifBlank { "<!-- ${L("لسّا ما في كود", "No code yet")} -->" }, color = Color(0xFFC9D1D9), fontSize = 12.sp, fontFamily = FontFamily.Monospace, lineHeight = 18.sp)
+        }
+    }
+}
+
+// ─── 4. NajeUiPreview (NajeUiPreview.tsx chrome) ────────────────────────────
+
+@Composable fun NajeUiPreviewPane(preview: Boolean, modifier: Modifier = Modifier, activityText: String = "", isStreaming: Boolean = false) {
+    var device by remember { mutableStateOf("phone") }
+    var full by remember { mutableStateOf(false) }
+    val html = BuildPub.html
+    val url = BuildView.url
+    Column(modifier.fillMaxSize().clip(RoundedCornerShape(16.dp)).background(if (IsDark) Color(0xFF0C0E14) else Color(0xFFF8FAFC))
+        .border(1.dp, if (IsDark) Color(0xFF1E293B) else Color(0xFFE2E8F0), RoundedCornerShape(16.dp))) {
+        Row(Modifier.fillMaxWidth().background(if (IsDark) Color(0xFF11141C) else Color.White).padding(10.dp), verticalAlignment = Alignment.CenterVertically) {
+            Row(Modifier.clip(RoundedCornerShape(8.dp)).background(if (IsDark) Color(0xFF0F172A) else Color(0xFFF1F5F9)).padding(3.dp)) {
+                DeviceChip("phone", device == "phone", LuSmartphone, L("جوال", "Phone")) { device = "phone" }
+                DeviceChip("laptop", device == "laptop", LuMonitor, L("لابتوب", "Laptop")) { device = "laptop" }
+            }
+            Spacer(Modifier.weight(1f))
+            if (isStreaming) {
+                Row(Modifier.clip(CircleShape).background(if (IsDark) Color(0xFF18181B) else Color(0xFFF4F4F5)).border(1.dp, W.line, CircleShape).padding(horizontal = 10.dp, vertical = 4.dp),
+                    verticalAlignment = Alignment.CenterVertically) {
+                    Text(activityText.ifBlank { L("ناجي يبني واجهتك…", "Naje is building your UI…") }, color = W.zinc700, fontSize = 11.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.widthIn(max = 180.dp))
+                }
+            }
+            Spacer(Modifier.width(6.dp))
+            IconButton({ BuildView.web?.reload() }, Modifier.size(32.dp)) { Icon(LuRotateCw, L("تحديث", "Reload"), Modifier.size(16.dp), tint = W.zinc700) }
+            IconButton({ full = true }, Modifier.size(32.dp)) { Icon(LuMaximize, L("ملء الشاشة", "Fullscreen"), Modifier.size(16.dp), tint = W.zinc700) }
+        }
+        Box(Modifier.fillMaxSize().padding(8.dp), contentAlignment = Alignment.Center) {
+            val frameMod = if (device == "phone") Modifier.widthIn(max = 390.dp).fillMaxHeight() else Modifier.fillMaxSize()
+            Box(frameMod.clip(RoundedCornerShape(if (device == "phone") 24.dp else 12.dp)).border(1.dp, W.line, RoundedCornerShape(if (device == "phone") 24.dp else 12.dp)).background(Color.White)) {
+                when {
+                    !html.isNullOrBlank() -> HtmlView(html, Modifier.fillMaxSize())
+                    else -> BuildPreviewPane(preview, Modifier.fillMaxSize())
+                }
+            }
+        }
+    }
+    if (full) Dialog({ full = false }, DialogProperties(usePlatformDefaultWidth = false)) {
+        Column(Modifier.fillMaxSize().background(if (IsDark) Color.Black else Color(0xFFF1F5F9)).systemBarsPadding()) {
+            Row(Modifier.fillMaxWidth().padding(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                IconButton({ full = false }) { Icon(LuX, L("إغلاق", "Close"), tint = W.ink) }
+                Spacer(Modifier.weight(1f))
+                Text(L("معاينة حية", "Live preview"), color = W.ink, fontWeight = FontWeight.Bold)
+                Spacer(Modifier.weight(1f)); Spacer(Modifier.size(48.dp))
+            }
+            Box(Modifier.fillMaxSize().padding(8.dp)) {
+                if (!html.isNullOrBlank()) HtmlView(html, Modifier.fillMaxSize())
+                else BuildPreviewPane(preview, Modifier.fillMaxSize())
+            }
+        }
+    }
+}
+
+@Composable private fun DeviceChip(id: String, on: Boolean, icon: androidx.compose.ui.graphics.vector.ImageVector, label: String, click: () -> Unit) {
+    Row(Modifier.clip(RoundedCornerShape(6.dp)).background(if (on) W.ink else Color.Transparent).clickable(onClick = click).padding(horizontal = 10.dp, vertical = 6.dp),
+        verticalAlignment = Alignment.CenterVertically) {
+        Icon(icon, null, Modifier.size(14.dp), tint = if (on) W.inverse else W.muted)
+        Spacer(Modifier.width(4.dp))
+        Text(label, color = if (on) W.inverse else W.muted, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+    }
+}
+
+// ─── 5. NajeAppSettingsPane + Icons panel ───────────────────────────────────
+
+@Composable fun NajeAppSettingsPaneUi(modifier: Modifier = Modifier, onPreview: () -> Unit = {}, onCode: () -> Unit = {}) {
+    val ctx = LocalContext.current
+    var siteTitle by remember { mutableStateOf(BuildView.title?.takeIf { it !in listOf("دردشة جديدة", "بناء المواقع والتطبيقات", "واجهات وتصاميم") } ?: BuildPub.project?.optString("name")?.takeIf { it.isNotBlank() } ?: L("موقع ويب تفاعلي", "Interactive web app")) }
+    var siteDesc by remember { mutableStateOf(L("تطبيق ويب تفاعلي مبني بتقنيات حديثة ومتجاوب مع كافة الشاشات.", "An interactive web app built with modern tech, responsive on every screen.")) }
+    var langAr by remember { mutableStateOf(true) }
+    var customDomain by remember { mutableStateOf("") }
+    var saved by remember { mutableStateOf(false) }
+    var copied by remember { mutableStateOf(false) }
+    val liveUrl = BuildPub.openUrl() ?: BuildView.url ?: "https://naje.qelva.site"
+    data class Env(val id: String, val key: String, val value: String, var hidden: Boolean)
+    val env = remember { mutableStateListOf<Env>() }
+    var adding by remember { mutableStateOf(false) }
+    var newKey by remember { mutableStateOf("") }
+    var newVal by remember { mutableStateOf("") }
+    val clip = LocalClipboardManager.current
+
+    Column(modifier.fillMaxSize().verticalScroll(rememberScrollState()).background(if (IsDark) Color(0xFF0C0D12) else Color(0xFFF8FAFC)).padding(16.dp)) {
+        Row(Modifier.fillMaxWidth().padding(bottom = 16.dp), verticalAlignment = Alignment.CenterVertically) {
+            Box(Modifier.size(44.dp).clip(RoundedCornerShape(16.dp)).background(W.ink), contentAlignment = Alignment.Center) {
+                Icon(LuSettings, null, Modifier.size(20.dp), tint = W.inverse) }
+            Spacer(Modifier.width(12.dp))
+            Column(Modifier.weight(1f)) {
+                Text(L("إعدادات الموقع والنشر", "Site & publish settings"), color = W.ink, fontSize = 17.sp, fontWeight = FontWeight.ExtraBold)
+                Text(L("تخصيص هوية الموقع، الروابط، المتغيرات، وإعدادات البناء الحقيقية", "Identity, links, env vars, and real build settings"), color = W.muted, fontSize = 11.sp)
+            }
+        }
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            OutlinedButton(onPreview, Modifier.weight(1f), shape = RoundedCornerShape(12.dp)) {
+                Icon(LuEye, null, Modifier.size(14.dp)); Spacer(Modifier.width(6.dp)); Text(L("المعاينة الحية", "Live preview"), fontSize = 11.sp, fontWeight = FontWeight.Bold)
+            }
+            Button({
+                BuildView.title = siteTitle.trim().ifBlank { siteTitle }
+                BuildPub.name = siteTitle.trim()
+                saved = true
+                android.widget.Toast.makeText(ctx, L("تم حفظ إعدادات الموقع وتحديث الهوية بنجاح", "Site settings saved"), android.widget.Toast.LENGTH_SHORT).show()
+            }, Modifier.weight(1f), shape = RoundedCornerShape(12.dp), colors = ButtonDefaults.buttonColors(W.ink, W.inverse)) {
+                Icon(if (saved) LuCheck else LuDownload, null, Modifier.size(14.dp)); Spacer(Modifier.width(6.dp))
+                Text(if (saved) L("تم الحفظ", "Saved") else L("حفظ التغييرات", "Save changes"), fontSize = 11.sp, fontWeight = FontWeight.Bold)
+            }
+        }
+        LaunchedEffect(saved) { if (saved) { delay(2500); saved = false } }
+
+        SettingsCard(L("هوية الموقع والبيانات التعريفية (SEO)", "Site identity & SEO"), LuEye) {
+            Text(L("عنوان الموقع (Title)", "Site title"), color = W.zinc700, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+            Spacer(Modifier.height(6.dp))
+            OutlinedTextField(siteTitle, { siteTitle = it }, Modifier.fillMaxWidth(), singleLine = true, shape = RoundedCornerShape(12.dp))
+            Spacer(Modifier.height(12.dp))
+            Text(L("لغة الموقع والاتجاه", "Language & direction"), color = W.zinc700, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+            Spacer(Modifier.height(6.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                LangChip(L("العربية (RTL)", "Arabic (RTL)"), langAr) { langAr = true }
+                LangChip("English (LTR)", !langAr) { langAr = false }
+            }
+            Spacer(Modifier.height(12.dp))
+            Text(L("وصف الموقع (Meta Description)", "Meta description"), color = W.zinc700, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+            Spacer(Modifier.height(6.dp))
+            OutlinedTextField(siteDesc, { siteDesc = it }, Modifier.fillMaxWidth().heightIn(min = 80.dp), maxLines = 4, shape = RoundedCornerShape(12.dp))
+        }
+
+        SettingsCard(L("روابط التشغيل والنشر (Live URL)", "Live URL & publish"), LuLink) {
+            Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(if (IsDark) Color(0xFF18181B) else Color(0xFFF4F4F5)).border(1.dp, W.line, RoundedCornerShape(16.dp)).padding(12.dp),
+                verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    Text(L("رابط المعاينة المباشر", "Live preview URL"), color = W.muted, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                    Text(liveUrl, color = W.ink, fontSize = 12.sp, fontFamily = FontFamily.Monospace, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                }
+                TextButton({ clip.setText(AnnotatedString(liveUrl)); copied = true }) { Text(if (copied) L("تم النسخ!", "Copied!") else L("نسخ الرابط", "Copy"), fontSize = 11.sp, fontWeight = FontWeight.Bold) }
+            }
+            LaunchedEffect(copied) { if (copied) { delay(2000); copied = false } }
+            Spacer(Modifier.height(12.dp))
+            Text(L("ربط نطاق خاص (Custom Domain)", "Custom domain"), color = W.zinc700, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+            Spacer(Modifier.height(6.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedTextField(customDomain, { customDomain = it }, Modifier.weight(1f), singleLine = true, placeholder = { Text("example.com") }, shape = RoundedCornerShape(12.dp))
+                Button({
+                    if (customDomain.isNotBlank()) {
+                        BuildPub.sheet = "domain"
+                        android.widget.Toast.makeText(ctx, L("تم حفظ النطاق ${customDomain.trim()}", "Domain ${customDomain.trim()} saved"), android.widget.Toast.LENGTH_SHORT).show()
+                    }
+                }, shape = RoundedCornerShape(12.dp), colors = ButtonDefaults.buttonColors(W.ink, W.inverse)) { Text(L("ربط النطاق", "Connect"), fontSize = 11.sp, fontWeight = FontWeight.Bold) }
+            }
+            Spacer(Modifier.height(10.dp))
+            TextButton({ BuildPub.sheet = "publish" }) { Text(L("فتح لوحة النشر الكاملة", "Open full publish panel"), fontSize = 12.sp, fontWeight = FontWeight.Bold) }
+            TextButton({ BuildPub.sheet = "secrets" }) { Text(L("إدارة الأسرار على السيرفر", "Manage server secrets"), fontSize = 12.sp, fontWeight = FontWeight.Bold) }
+        }
+
+        SettingsCard(L("متغيرات البيئة الحقيقية (Environment Variables)", "Environment variables"), LuSettings) {
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Text(L("تُستخدم لربط خدمات خارجية أو مفاتيح API", "Wire external services or API keys"), color = W.muted, fontSize = 11.sp, modifier = Modifier.weight(1f))
+                TextButton({ adding = !adding }) { Icon(LuPlus, null, Modifier.size(14.dp)); Spacer(Modifier.width(4.dp)); Text(L("إضافة متغير", "Add variable"), fontSize = 11.sp, fontWeight = FontWeight.Bold) }
+            }
+            if (adding) {
+                Spacer(Modifier.height(8.dp))
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedTextField(newKey, { newKey = it.uppercase().replace(Regex("[^A-Z0-9_]"), "_") }, Modifier.weight(1f), singleLine = true, placeholder = { Text("API_ENDPOINT") }, shape = RoundedCornerShape(12.dp))
+                    OutlinedTextField(newVal, { newVal = it }, Modifier.weight(1f), singleLine = true, placeholder = { Text(L("القيمة...", "Value…")) }, shape = RoundedCornerShape(12.dp))
+                }
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+                    TextButton({ adding = false }) { Text(L("إلغاء", "Cancel")) }
+                    TextButton({
+                        if (newKey.isNotBlank()) {
+                            env.add(Env(System.currentTimeMillis().toString(), newKey, newVal, true))
+                            newKey = ""; newVal = ""; adding = false
+                        }
+                    }) { Text(L("حفظ", "Save"), fontWeight = FontWeight.Bold) }
+                }
+            }
+            if (env.isEmpty()) {
+                Column(Modifier.fillMaxWidth().padding(vertical = 24.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                    Icon(LuSettings, null, Modifier.size(24.dp), tint = W.muted.copy(alpha = .4f))
+                    Spacer(Modifier.height(8.dp))
+                    Text(L("لا توجد متغيرات بيئة مضافة حالياً", "No environment variables yet"), color = W.muted, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                }
+            } else env.forEach { v ->
+                Row(Modifier.fillMaxWidth().padding(vertical = 4.dp).clip(RoundedCornerShape(12.dp)).background(if (IsDark) Color(0xFF18181B) else Color(0xFFF4F4F5)).padding(10.dp),
+                    verticalAlignment = Alignment.CenterVertically) {
+                    Text(v.key, color = W.ink, fontFamily = FontFamily.Monospace, fontSize = 12.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f), maxLines = 1)
+                    Text(if (v.hidden) "••••••••" else v.value, color = W.muted, fontFamily = FontFamily.Monospace, fontSize = 12.sp, maxLines = 1, modifier = Modifier.weight(1f))
+                    IconButton({ val i = env.indexOfFirst { it.id == v.id }; if (i >= 0) env[i] = v.copy(hidden = !v.hidden) }, Modifier.size(32.dp)) {
+                        Icon(if (v.hidden) LuEye else LuEye, null, Modifier.size(14.dp), tint = W.muted) }
+                    IconButton({ env.removeAll { it.id == v.id } }, Modifier.size(32.dp)) { Icon(LuX, null, Modifier.size(14.dp), tint = Color(0xFFF43F5E)) }
+                }
+            }
+        }
+
+        Spacer(Modifier.height(8.dp))
+        NajeAppIconsPanelUi()
+        Spacer(Modifier.height(32.dp))
+    }
+}
+
+@Composable private fun SettingsCard(title: String, icon: androidx.compose.ui.graphics.vector.ImageVector, content: @Composable ColumnScope.() -> Unit) {
+    Column(Modifier.fillMaxWidth().padding(vertical = 8.dp).clip(RoundedCornerShape(20.dp)).background(if (IsDark) Color(0xFF13151F) else Color.White)
+        .border(1.dp, if (IsDark) Color(0xE627272A) else Color(0xE6E4E4E7), RoundedCornerShape(20.dp)).padding(16.dp)) {
+        Row(Modifier.fillMaxWidth().padding(bottom = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+            Icon(icon, null, Modifier.size(16.dp), tint = Color(0xFF10B981)); Spacer(Modifier.width(8.dp))
+            Text(title, color = W.ink, fontSize = 13.sp, fontWeight = FontWeight.Bold)
+        }
+        Box(Modifier.fillMaxWidth().height(1.dp).background(W.line.copy(alpha = .5f)))
+        Spacer(Modifier.height(12.dp))
+        content()
+    }
+}
+
+@Composable private fun RowScope.LangChip(label: String, on: Boolean, click: () -> Unit) {
+    Box(Modifier.weight(1f).height(40.dp).clip(RoundedCornerShape(12.dp)).background(if (on) W.ink else (if (IsDark) Color(0xFF18181B) else Color(0xFFF4F4F5)))
+        .border(1.dp, if (on) W.ink else W.line, RoundedCornerShape(12.dp)).clickable(onClick = click), contentAlignment = Alignment.Center) {
+        Text(label, color = if (on) W.inverse else W.muted, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+    }
+}
+
+@Composable fun NajeAppIconsPanelUi() {
+    val ctx = LocalContext.current
+    var symbol by remember { mutableStateOf("hammer") }
+    var accent by remember { mutableStateOf("#0ea5e9") }
+    var bg by remember { mutableStateOf("#0f172a") }
+    var copied by remember { mutableStateOf(false) }
+    val clip = LocalClipboardManager.current
+    fun svg(): String {
+        val inner = when (symbol) {
+            "code" -> """<polyline points="16 18 22 12 16 6" stroke="$accent" stroke-width="2.5" fill="none"/><polyline points="8 6 2 12 8 18" stroke="$accent" stroke-width="2.5" fill="none"/>"""
+            "zap" -> """<polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2" fill="$accent"/>"""
+            "cpu" -> """<rect x="4" y="4" width="16" height="16" rx="2" stroke="$accent" stroke-width="2.5" fill="none"/><rect x="9" y="9" width="6" height="6" fill="$accent"/>"""
+            else -> """<path d="M15 12l-8.5 8.5a2.121 2.121 0 0 1-3-3L12 9" stroke="$accent" stroke-width="2.5" fill="none"/><path d="M17.64 15L22 10.64l-4.24-4.24L13.4 10.76" stroke="$accent" stroke-width="2.5" fill="none"/>"""
+        }
+        return """<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="512" height="512"><rect width="24" height="24" rx="6" fill="$bg"/>$inner</svg>"""
+    }
+    Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp)).background(if (IsDark) Color(0xFF13151F) else Color.White)
+        .border(1.dp, W.line.copy(alpha = .9f), RoundedCornerShape(20.dp)).padding(16.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Icon(LuImage, null, Modifier.size(18.dp), tint = Color(0xFF0EA5E9)); Spacer(Modifier.width(8.dp))
+            Column(Modifier.weight(1f)) {
+                Text(L("هوية وأيقونات التطبيق", "App identity & icons"), color = W.ink, fontSize = 15.sp, fontWeight = FontWeight.Bold)
+                Text(L("توليد Favicon وPWA بجودة متجهة", "Generate favicon & PWA icons"), color = W.muted, fontSize = 11.sp)
+            }
+            TextButton({ clip.setText(AnnotatedString(svg())); copied = true }) { Text(if (copied) L("تم", "Done") else L("نسخ SVG", "Copy SVG"), fontSize = 11.sp, fontWeight = FontWeight.Bold) }
+            TextButton({
+                runCatching {
+                    val f = File(ctx.cacheDir, "app-icon.svg").apply { writeText(svg()) }
+                    val uri = androidx.core.content.FileProvider.getUriForFile(ctx, ctx.packageName + ".files", f)
+                    ctx.startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).setType("image/svg+xml").putExtra(Intent.EXTRA_STREAM, uri).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION), f.name))
+                }
+            }) { Text(L("تحميل", "Download"), fontSize = 11.sp, fontWeight = FontWeight.Bold) }
+        }
+        LaunchedEffect(copied) { if (copied) { delay(2000); copied = false } }
+        Spacer(Modifier.height(12.dp))
+        Text(L("رمز الأيقونة الأساسي", "Symbol"), color = W.zinc700, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+        Spacer(Modifier.height(6.dp))
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            listOf("hammer" to "🔨", "code" to "💻", "cpu" to "⚡", "zap" to "⚡").forEach { (id, emoji) ->
+                Box(Modifier.size(44.dp).clip(RoundedCornerShape(12.dp)).background(if (symbol == id) W.ink else (if (IsDark) Color(0xFF18181B) else Color(0xFFF4F4F5)))
+                    .border(1.dp, if (symbol == id) W.ink else W.line, RoundedCornerShape(12.dp)).clickable { symbol = id }, contentAlignment = Alignment.Center) {
+                    Text(emoji, fontSize = 18.sp) }
+            }
+        }
+        Spacer(Modifier.height(12.dp))
+        Box(Modifier.size(96.dp).clip(RoundedCornerShape(24.dp)).background(Color(android.graphics.Color.parseColor(bg))), contentAlignment = Alignment.Center) {
+            Text(when (symbol) { "code" -> "</>"; "zap", "cpu" -> "⚡"; else -> "🔨" }, fontSize = 36.sp, color = Color(android.graphics.Color.parseColor(accent)))
+        }
+    }
+}

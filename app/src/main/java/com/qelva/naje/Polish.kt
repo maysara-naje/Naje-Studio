@@ -210,7 +210,7 @@ fun saveToDownloads(ctx: Context, url: String) { val f = java.io.File(url.remove
 
 /** DETAILS §19: chat list has scrolled under the top bar. */
 object ChatScroll { var under by mutableStateOf(false) }
-object ChatBusy { var msgCount by mutableIntStateOf(0); var transcript by mutableStateOf("") }
+object ChatBusy { var msgCount by mutableIntStateOf(0); var transcript by mutableStateOf(""); var generating by mutableStateOf(false) }
 object ComposerFocus { var tick by mutableIntStateOf(0); fun request() { tick++ } }
 
 

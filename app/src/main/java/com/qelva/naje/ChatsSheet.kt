@@ -55,7 +55,7 @@ private data class ChatItem(val id: String, val title: String, val at: Long, val
     var pinned by remember { mutableStateOf(if (preview) setOf("s1") else emptySet<String>()) }; var refresh by remember { mutableIntStateOf(0) }
     var q by remember { mutableStateOf("") }; var filter by remember { mutableStateOf<String?>(if (currentType == "text" || currentType == "general") null else currentType) }
     var menu by remember { mutableStateOf<ChatItem?>(null) }
-    LaunchedEffect(refresh) { if (preview) return@LaunchedEffect
+    LaunchedEffect(refresh, PendingChatDelete.tick) { if (preview) return@LaunchedEffect
         val local = Local.chats(ctx).filter { it.first.startsWith("android-") }.map { ChatItem(it.first, it.second, it.third, "text") }
         fun fromCache(): List<ChatItem> {
             val cached = ChatCache.index(ctx)
@@ -94,7 +94,7 @@ private data class ChatItem(val id: String, val title: String, val at: Long, val
                     Bots.samples.take(4).forEach { b -> Column(Modifier.width(72.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                         BotMark(b.avatar, b.color, 40.dp); Text(b.name, color = Ink, fontSize = 11.sp, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis, modifier = Modifier.padding(top = 4.dp)) } } }
             }
-            val shown = list?.filter { it.id != PendingChatDelete.id && (filter == null || it.type == filter) && (q.isBlank() || it.title.contains(q, true)) }
+            val shown = list?.filter { !PendingChatDelete.isHidden(it.id) && (filter == null || it.type == filter) && (q.isBlank() || it.title.contains(q, true)) }
             when {
                 shown == null -> Column(Modifier.fillMaxWidth().weight(1f).padding(top = 12.dp)) { repeat(7) { SkeletonRow() } }
                 shown.isEmpty() -> Column(Modifier.fillMaxWidth().weight(1f).padding(horizontal = 8.dp), verticalArrangement = Arrangement.Center, horizontalAlignment = Alignment.Start) {
@@ -122,7 +122,7 @@ private data class ChatItem(val id: String, val title: String, val at: Long, val
                             item(key = "h_$g") { Text(g, Modifier.padding(top = 22.dp, bottom = 2.dp, start = 10.dp), color = Muted.copy(alpha = if (androidx.compose.foundation.isSystemInDarkTheme() || MaterialTheme.colorScheme.background.luminance() < .5f) .85f else .6f), fontSize = 11.sp, letterSpacing = .6.sp) }
                             itemsIndexed(items, key = { _, it -> it.id }) { idx, c -> val inA = remember { androidx.compose.animation.core.Animatable(if (preview) 1f else 0f) }
                                 LaunchedEffect(Unit) { kotlinx.coroutines.delay(minOf(idx, 8) * 28L); inA.animateTo(1f, tween(320, easing = FastOutSlowInEasing)) }
-                                Box(Modifier.animateItem().graphicsLayerCompat(inA.value, 1f).offset(y = ((1f - inA.value) * 8).dp)) { SwipeRow(c, c.id in pinned, onAct = { if (!c.id.startsWith("android-")) menu = c }, onOpen = { if (!preview) { onOpen(c.id, c.type); dismiss() } }, highlight = q) } } } } } } }
+                                Box(Modifier.animateItem().graphicsLayerCompat(inA.value, 1f).offset(y = ((1f - inA.value) * 8).dp)) { SwipeRow(c, c.id in pinned, onAct = { menu = c }, onOpen = { if (!preview) { onOpen(c.id, c.type); dismiss() } }, highlight = q) } } } } } } }
             // §F2: gear + ink «محادثة جديدة» pill. Temp chat stays in the chat header.
             Row(Modifier.fillMaxWidth().padding(vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
                 IconButton({ onSettings(); dismiss() }, Modifier.size(44.dp)) { Icon(Icons.Outlined.Settings, if (Lang.en) "Settings" else "الإعدادات", tint = Muted) }

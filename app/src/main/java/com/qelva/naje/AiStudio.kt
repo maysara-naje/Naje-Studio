@@ -283,7 +283,7 @@ object CurrentChat { var id by mutableStateOf<String?>(null); var title by mutab
                     "delete" -> Column(Modifier.padding(horizontal = 12.dp, vertical = 4.dp)) {
                         Text(if (Lang.en) "Delete this chat and its messages?" else "حذف هذه المحادثة ورسائلها؟", color = W.zinc700, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
                         Row(Modifier.padding(top = 10.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            WPill(if (Lang.en) "Delete" else "حذف", primary = true, Modifier.weight(1f), danger = true) { if (id != null && !preview) PendingChatDelete.schedule(id, title, kotlinx.coroutines.MainScope()) { }; dismiss(); onNew() }
+                            WPill(if (Lang.en) "Delete" else "حذف", primary = true, Modifier.weight(1f), danger = true) { if (id != null && !preview) PendingChatDelete.schedule(id, title, kotlinx.coroutines.MainScope(), ctx.applicationContext) { }; dismiss(); onNew() }
                             WPill(if (Lang.en) "Cancel" else "إلغاء", primary = false, Modifier.weight(1f)) { mode = "menu" } } }
                 }
                 Spacer(Modifier.height(8.dp))

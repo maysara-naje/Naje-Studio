@@ -292,7 +292,7 @@ fun App(preview: Boolean, a: StartArgs, theme: String, setTheme: (String) -> Uni
                     WHair()
                     Row(verticalAlignment = Alignment.CenterVertically) { Box(Modifier.weight(1f)) { WSection(if (Lang.en) "Recent chats" else "الدردشات الأخيرة") }
                         Text(if (Lang.en) "All" else "عرض الكل", Modifier.clip(RoundedCornerShape(8.dp)).clickable { chatsSheet = true; RunsDot.has = false; close() }.padding(horizontal = 8.dp, vertical = 4.dp), color = W.muted, fontSize = 11.sp, fontWeight = FontWeight.SemiBold) }
-                    HistoryScreen(preview, inline = true) { id, t -> openSaved(id, t) }
+                    HistoryScreen(preview, inline = true, reload = drawer.isOpen) { id, t -> openSaved(id, t) }
                     Spacer(Modifier.height(12.dp))
                 }
                 Box(Modifier.fillMaxWidth().height(1.dp).background(W.line.copy(alpha = .6f)))
@@ -529,7 +529,7 @@ fun sampleChat() = listOf(
 fun fmtTime(ms: Long): String = keepLatn(SimpleDateFormat(tr(R.string.s_ac20e283), Locale.getDefault()).format(Date(ms)))
 
 @OptIn(ExperimentalMaterial3Api::class)
-@Composable fun HistoryScreen(preview: Boolean, inline: Boolean = false, open: (String, String) -> Unit) {
+@Composable fun HistoryScreen(preview: Boolean, inline: Boolean = false, reload: Any? = null, open: (String, String) -> Unit) {
     val ctx = LocalContext.current
     var types by remember { mutableStateOf<Map<String, String>>(emptyMap()) }
     var list by remember { mutableStateOf<List<Triple<String, String, Long>>?>(if (preview) listOf(Triple("s1", tr(R.string.s_288b042f), System.currentTimeMillis() - 3_600_000),
@@ -537,7 +537,8 @@ fun fmtTime(ms: Long): String = keepLatn(SimpleDateFormat(tr(R.string.s_ac20e283
     var offline by remember { mutableStateOf(false) }; var refresh by remember { mutableIntStateOf(0) }
     var pinned by remember { mutableStateOf(if (preview) setOf("s1") else emptySet<String>()) }; var menu by remember { mutableStateOf<Pair<String, String>?>(if (preview && PreviewFlags.screen == "chatactions") "s1" to tr(R.string.s_288b042f) else null) }
     menu?.let { (id, t) -> ChatActions(id, t, id in pinned, preview, { menu = null }) { refresh++ } }
-    LaunchedEffect(refresh) { if (preview) return@LaunchedEffect
+    // The drawer is composed while closed: reload each time it opens and after every finished delete, not only once at launch.
+    LaunchedEffect(refresh, PendingChatDelete.tick, reload) { if (preview || reload == false) return@LaunchedEffect
         val local = Local.chats(ctx).filter { it.first.startsWith("android-") }
         runCatching { Backend.remoteChats() }.onSuccess { r -> offline = false; types = r.associate { it.getString("_id") to it.optString("type", "text") }; pinned = r.filter { it.optBoolean("isPinned") }.map { it.getString("_id") }.toSet()
             list = (r.map { Triple(it.getString("_id"), it.optString("title").ifBlank { tr(R.string.s_b9dae952) } + (if (it.optString("platform") == "android") "" else tr(R.string.s_013bc80a)), it.optLong("updatedAt", it.optLong("createdAt"))) } + local).sortedByDescending { it.third } }
@@ -557,11 +558,12 @@ fun fmtTime(ms: Long): String = keepLatn(SimpleDateFormat(tr(R.string.s_ac20e283
             Text(if (Lang.en) "No previous chats." else "لا توجد محادثات مسبقة.", Modifier.padding(top = 6.dp), color = androidx.compose.ui.graphics.Color(0xFFA1A1AA), fontSize = 11.sp) }
         else -> Column { if (offline) Text(tr(R.string.s_993f22e5), Modifier.fillMaxWidth().clickable { refresh++ }.padding(20.dp, 10.dp), color = Muted, fontSize = 12.sp)
             var pr by remember { mutableStateOf(false) }; LaunchedEffect(list) { pr = false }
-            val rows = list!!.sortedByDescending { it.first in pinned }
+            val rows = list!!.filterNot { PendingChatDelete.isHidden(it.first) }.sortedByDescending { it.first in pinned }
+            PendingDeleteLine()
             // inline = inside the drawer's single scroll (no nested lazy list, so the whole sidebar scrolls as one page).
-            if (inline) Column { rows.take(40).forEach { (id, t, _) -> key(id) { WChatRow(t, types[id] ?: "text", id in pinned, { if (!preview) open(id, types[id] ?: "text") }) { if (!id.startsWith("android-")) menu = id to t } } } }
+            if (inline) Column { rows.take(40).forEach { (id, t, _) -> key(id) { WChatRow(t, types[id] ?: "text", id in pinned, { if (!preview) open(id, types[id] ?: "text") }) { menu = id to t } } } }
             else androidx.compose.material3.pulltorefresh.PullToRefreshBox(pr, { pr = true; refresh++ }) {
-            LazyColumn(Modifier.fillMaxSize()) { items(rows, key = { it.first }) { (id, t, at) -> WChatRow(t, types[id] ?: "text", id in pinned, { if (!preview) open(id, types[id] ?: "text") }) { if (!id.startsWith("android-")) menu = id to t } } } } }
+            LazyColumn(Modifier.fillMaxSize()) { items(rows, key = { it.first }) { (id, t, at) -> WChatRow(t, types[id] ?: "text", id in pinned, { if (!preview) open(id, types[id] ?: "text") }) { menu = id to t } } } } }
     }
 }
 
@@ -623,6 +625,7 @@ fun fmtTime(ms: Long): String = keepLatn(SimpleDateFormat(tr(R.string.s_ac20e283
     val sc = rememberScrollState(); if (focusSettings) LaunchedEffect(sc.maxValue) { sc.scrollTo(if (PreviewFlags.sub == "pricing") (sc.maxValue - 1500).coerceAtLeast(0) else if (PreviewFlags.sub.startsWith("spend:")) (sc.maxValue - (PreviewFlags.sub.removePrefix("spend:").toIntOrNull() ?: 0)).coerceAtLeast(0) else sc.maxValue) }
     // Round 2 Settings: web card language (rounded-2xl, zinc-200 hairline, white card), grouped sections with quiet labels.
     var report by remember { mutableStateOf(false) }
+    var adminGrant by remember { mutableStateOf(false) }
     var confirmOut by remember { mutableStateOf(false) }
     Column(Modifier.fillMaxSize().verticalScroll(sc).padding(horizontal = 16.dp).padding(bottom = 28.dp)) {
         if (!focusCredits && !focusStore) SettingsIdentity(preview)
@@ -643,6 +646,10 @@ fun fmtTime(ms: Long): String = keepLatn(SimpleDateFormat(tr(R.string.s_ac20e283
         SetCard(Modifier.padding(16.dp)) { SpendSettings(preview) }
         SetLabel(if (Lang.en) "Gift code" else "كود هدية")
         SetCard(Modifier.padding(16.dp)) { RedeemBox(preview) }
+        // Admin only (server /api/me/flags; the endpoint re-checks): charge a plan or points to a user by their in-app email.
+        if (UserFlags.admin && !focusCredits && !focusStore) {
+            SetLabel(if (Lang.en) "Admin" else "الإدارة")
+            SetCard { SetRow(if (Lang.en) "Charge a plan to a user" else "شحن باقة لمستخدم", Icons.Outlined.CardGiftcard, if (Lang.en) "By their Naje account email" else "بإيميل حسابه بالتطبيق") { adminGrant = true } } }
         if (focusCredits || focusStore) return@Column
         SetLabel(tr(R.string.s_e9c893dd))
         SetCard(Modifier.padding(16.dp)) { ProfileEdit(preview) }
@@ -681,6 +688,7 @@ fun fmtTime(ms: Long): String = keepLatn(SimpleDateFormat(tr(R.string.s_ac20e283
             color = W.muted, fontSize = 11.sp, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
     }
     if (report) ReportProblemSheet { report = false }
+    if (adminGrant && UserFlags.admin) AdminGrantSheet { adminGrant = false }
     if (confirmOut) {
         val email = if (preview) "demo@example.com" else (Backend.auth?.currentUser?.email ?: "")
         AlertDialog({ confirmOut = false },

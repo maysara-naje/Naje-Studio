@@ -17,6 +17,8 @@ object Local {
     }
     fun chats(c: Context): List<Triple<String, String, Long>> { val all = JSONObject(p(c).getString("chats", "{}")!!)
         return all.keys().asSequence().map { k -> val o = all.getJSONObject(k); Triple(k, o.optString("title"), o.optLong("at")) }.sortedByDescending { it.third }.toList() }
+    fun deleteChat(c: Context, id: String) { val all = JSONObject(p(c).getString("chats", "{}")!!); all.remove(id); p(c).edit().putString("chats", all.toString()).apply() }
+    fun renameChat(c: Context, id: String, title: String) { val all = JSONObject(p(c).getString("chats", "{}")!!); all.optJSONObject(id)?.put("title", title) ?: return; p(c).edit().putString("chats", all.toString()).apply() }
     fun load(c: Context, id: String): List<Msg> { val o = JSONObject(p(c).getString("chats", "{}")!!).optJSONObject(id) ?: return emptyList()
         val a = o.getJSONArray("msgs"); return (0 until a.length()).map { a.getJSONObject(it) }.map { m ->
             Msg(m.getString("r"), m.getString("t"), m.optString("k"), media = (0 until m.getJSONArray("m").length()).map { i -> m.getJSONArray("m").getString(i) },
@@ -98,6 +100,20 @@ object ChatCache {
         val keep = (0 until next.length()).map { next.optString(it) }.toSet()
         for (i in 0 until ids.length()) { val old = ids.optString(i); if (old !in keep) ed.remove("m_$old") }
         ed.apply()
+    }
+
+    /** Forget a deleted chat: index row and cached thread. */
+    fun drop(c: Context, chatId: String) {
+        val idx = runCatching { JSONArray(p(c).getString("index", "[]")) }.getOrDefault(JSONArray()); val out = JSONArray()
+        for (i in 0 until idx.length()) { val o = idx.optJSONObject(i) ?: continue; if (o.optString("id") != chatId) out.put(o) }
+        val ids = runCatching { JSONArray(p(c).getString("ids", "[]")) }.getOrDefault(JSONArray()); val keep = JSONArray()
+        for (i in 0 until ids.length()) ids.optString(i).takeIf { it != chatId }?.let { keep.put(it) }
+        p(c).edit().putString("index", out.toString()).putString("ids", keep.toString()).remove("m_$chatId").apply()
+    }
+    fun rename(c: Context, chatId: String, title: String) {
+        val idx = runCatching { JSONArray(p(c).getString("index", "[]")) }.getOrDefault(JSONArray())
+        for (i in 0 until idx.length()) idx.optJSONObject(i)?.takeIf { it.optString("id") == chatId }?.put("title", title.take(80))
+        p(c).edit().putString("index", idx.toString()).apply()
     }
 
     fun thread(c: Context, chatId: String): List<Msg> = runCatching {

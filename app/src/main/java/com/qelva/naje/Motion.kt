@@ -35,7 +35,7 @@ import kotlin.math.*
 val NajeSpring = spring<Float>(dampingRatio = Spring.DampingRatioNoBouncy, stiffness = Spring.StiffnessMediumLow)
 
 /** Press feedback for any tappable surface: scales to 97% on touch with a damped spring. Observes touches without consuming them. */
-fun Modifier.pressScale(to: Float = .97f): Modifier = composed {
+fun Modifier.pressScale(to: Float = .965f): Modifier = composed {
     var down by remember { mutableStateOf(false) }
     val s by animateFloatAsState(if (down) to else 1f, if (reducedMotion()) snap() else tween(120), label = "press")
     this.graphicsLayer { scaleX = s; scaleY = s }.pointerInput(Unit) {

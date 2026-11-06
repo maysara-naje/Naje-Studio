@@ -252,7 +252,7 @@ fun App(preview: Boolean, a: StartArgs, theme: String, setTheme: (String) -> Uni
     }
     ModalNavigationDrawer(drawerState = drawer, gesturesEnabled = studio == null, drawerContent = {
         // web AiStudio sidebar: white, w320, square edge; header 60 · profile card · black new-chat button · links · library · favorites · recent chats · settings footer.
-        ModalDrawerSheet(drawerContainerColor = W.canvas, drawerShape = androidx.compose.ui.graphics.RectangleShape, modifier = Modifier.width(320.dp)) {
+        ModalDrawerSheet(drawerContainerColor = if (IsDark) androidx.compose.ui.graphics.Color(0xF2121218) else androidx.compose.ui.graphics.Color(0xF7FFFFFF), drawerShape = androidx.compose.ui.graphics.RectangleShape, modifier = Modifier.width(320.dp).border(1.dp, if (IsDark) androidx.compose.ui.graphics.Color.White.copy(alpha = .10f) else androidx.compose.ui.graphics.Color(0x2409090B))) {
             fun close() { scope.launch { drawer.close() } }
             Column(Modifier.fillMaxHeight()) {
                 Row(Modifier.fillMaxWidth().height(60.dp).padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -299,7 +299,7 @@ fun App(preview: Boolean, a: StartArgs, theme: String, setTheme: (String) -> Uni
                 Box(Modifier.padding(horizontal = 14.dp, vertical = 8.dp)) { WDrawerRow({ WDrawerIcon(LuUser, androidx.compose.ui.graphics.Color(0xFF9333EA)) }, if (Lang.en) "Settings" else "الإعدادات", tab == Tab.Account, bold = true) { go(Tab.Account) } }
             }
         } }) {
-    Column(Modifier.fillMaxSize().systemBarsPadding().imePadding()) {
+    Column(Modifier.fillMaxSize().najeCanvas().systemBarsPadding().imePadding()) {
         if (preview) Text(tr(R.string.s_33e4b00f), Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.secondaryContainer).padding(horizontal = 24.dp, vertical = 6.dp),
             fontSize = 12.sp, color = MaterialTheme.colorScheme.onSecondaryContainer)
         VerifyBanner(preview && a.screen == "verify")
@@ -425,7 +425,7 @@ fun webSample(screen: String?, type: String): List<Msg> = when {
 
 @OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
 @Composable
-fun TopBar(tab: Tab, model: String?, onMenu: () -> Unit, onModel: () -> Unit, onNew: () -> Unit, temp: Boolean = false, onTemp: (() -> Unit)? = null, preview: Boolean, onOpenChat: (String, String) -> Unit = { _, _ -> }, currentType: String = "text", onSettings: () -> Unit = {}, scrolled: Boolean = false) = Column(Modifier.fillMaxWidth().background(W.canvas.copy(alpha = .85f))) {
+fun TopBar(tab: Tab, model: String?, onMenu: () -> Unit, onModel: () -> Unit, onNew: () -> Unit, temp: Boolean = false, onTemp: (() -> Unit)? = null, preview: Boolean, onOpenChat: (String, String) -> Unit = { _, _ -> }, currentType: String = "text", onSettings: () -> Unit = {}, scrolled: Boolean = false) = Column(Modifier.fillMaxWidth().background(Glass.fill)) {
     // Website Chat.tsx header: ~52–56 glass bar, sidebar toggle start, center «دردشة مؤقتة» when temp, ghost / new-chat+⋮ at the end.
     Box(Modifier.fillMaxWidth().height(52.dp)) {
     Row(Modifier.fillMaxSize().padding(horizontal = 10.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -718,8 +718,7 @@ fun fmtTime(ms: Long): String = keepLatn(SimpleDateFormat(tr(R.string.s_ac20e283
 @Composable fun SetLabel(t: String) = Text(t, color = W.muted, fontSize = 12.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(start = 6.dp, end = 6.dp, top = 22.dp, bottom = 8.dp))
 /** web card: rounded-2xl · 1dp zinc-200 border · white (dark: #161616) · shadow-sm. */
 @Composable fun SetCard(modifier: Modifier = Modifier, content: @Composable androidx.compose.foundation.layout.ColumnScope.() -> Unit) {
-    val sh = RoundedCornerShape(16.dp)
-    Column(Modifier.fillMaxWidth().clip(sh).background(if (IsDark) W.elevated else W.canvas).border(1.dp, W.line.copy(alpha = .7f), sh).then(modifier), content = content)
+    Column(Modifier.fillMaxWidth().najeGlass(18.dp, 8.dp).then(modifier), content = content)
 }
 @Composable fun SetDivider() = Box(Modifier.fillMaxWidth().padding(start = 60.dp).height(1.dp).background(W.line))
 /** web segmented control: zinc-100 track, ink active pill with on-accent text. */

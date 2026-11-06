@@ -12,6 +12,7 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
@@ -96,7 +97,9 @@ fun webGreeting(hour: Int) = when (hour) { in 4..11 -> if (Lang.en) "Good mornin
     val phrases = if (Lang.en) PHRASES_EN else PHRASES_AR
     var pi by remember { mutableIntStateOf(if (still) 4 else 0) }
     LaunchedEffect(still) { if (!still) while (true) { kotlinx.coroutines.delay(3800); pi = (pi + 1) % phrases.size } }
-    Column(modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 12.dp), verticalArrangement = Arrangement.Center, horizontalAlignment = Alignment.CenterHorizontally) {
+    BoxWithConstraints(modifier.clipToBounds().fillMaxWidth()) {
+    val room = if (maxHeight == Dp.Infinity) 520.dp else maxHeight
+    Column(Modifier.fillMaxWidth().heightIn(min = room).verticalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 8.dp), verticalArrangement = Arrangement.Center, horizontalAlignment = Alignment.CenterHorizontally) {
         Text(webGreeting(hour) + (if (Lang.en) ", " else "، ") + name, color = W.ink, fontFamily = FontFamily.Serif, fontWeight = FontWeight.Normal,
             fontSize = 24.sp, lineHeight = 34.sp, letterSpacing = 0.sp, textAlign = TextAlign.Center)
         // Live line (round 2): if the server is running a mission for this user, show what Naje is actually doing now
@@ -125,14 +128,14 @@ fun webGreeting(hour: Int) = when (hour) { in 4..11 -> if (Lang.en) "Good mornin
         Spacer(Modifier.height(24.dp))
         FlowRow(Modifier.fillMaxWidth().padding(vertical = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             W_STARTERS.forEach { s -> StarterChip(if (Lang.en) s.en else s.ar, s.icon) { val p = if (Lang.en) s.pEn else s.pAr; if (s.direct) sendNow(p) else pick(p) } } }
-        Spacer(Modifier.height(32.dp))
+        Spacer(Modifier.height(16.dp))
+    }
     }
 }
 
 /** Website TextChatPanel starter: rounded-xl #f8f8fa chip with a 24dp bordered icon tile. */
 @Composable private fun StarterChip(label: String, icon: ImageVector, onClick: () -> Unit) =
-    Row(Modifier.pressScale(.97f).clip(RoundedCornerShape(12.dp)).background(if (IsDark) Color(0xFF131620) else Color(0xFFF8F8FA))
-        .border(1.dp, W.line90, RoundedCornerShape(12.dp)).clickable(onClick = onClick).height(38.dp).padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+    Row(Modifier.pressScale(.965f).najeGlass(14.dp, 6.dp).clickable(onClick = onClick).height(40.dp).padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically) {
         Box(Modifier.size(24.dp).clip(RoundedCornerShape(8.dp)).background(if (IsDark) Color(0xE618181B) else Color.White)
             .border(1.dp, if (IsDark) Color(0xCC3F3F46) else Color(0xCCE4E4E7), RoundedCornerShape(8.dp)), contentAlignment = Alignment.Center) {
             Icon(icon, null, Modifier.size(14.dp), tint = W.zinc800) }
@@ -158,10 +161,7 @@ val W_MODES get() = listOf(
         horizontalArrangement = Arrangement.spacedBy(6.dp)) {
         W_MODES.forEach { (id, label) ->
             val on = id == current || (id == "text" && current == "general")
-            val idle = if (IsDark) Color(0xFF14161F) else Color(0xFFF4F4F7)
-            Box(Modifier.height(32.dp).clip(RoundedCornerShape(12.dp))
-                .background(if (on) W.ink else idle)
-                .border(1.dp, if (on) W.ink else (if (IsDark) Color(0xE627272A) else Color(0xE6E4E4E7)), RoundedCornerShape(12.dp))
+            Box(Modifier.pressScale(.965f).height(34.dp).then(if (on) Modifier.clip(RoundedCornerShape(999.dp)).background(W.ink) else Modifier.najeGlass(999.dp, 4.dp))
                 .clickable { hap.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.TextHandleMove); onPick(id) }
                 .padding(horizontal = 12.dp), contentAlignment = Alignment.Center) {
                 Text(label, color = if (on) W.inverse else W.zinc700, fontSize = 11.sp,
@@ -323,7 +323,7 @@ private fun pinShortcut(ctx: android.content.Context, id: String?, title: String
     val email = if (preview) "mahmud@example.com" else (u?.email ?: "")
     var bal by remember { mutableStateOf(if (preview) 9880.0 else null) }
     LaunchedEffect(Unit) { if (!preview) bal = runCatching { Backend.balance() }.getOrNull() }
-    Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(W.canvas).border(1.dp, W.line80, RoundedCornerShape(12.dp)).clickable(onClick = onClick).heightIn(min = 48.dp).padding(horizontal = 10.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+    Row(Modifier.fillMaxWidth().najeGlass(16.dp, 6.dp).clickable(onClick = onClick).heightIn(min = 52.dp).padding(horizontal = 10.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
         Box { Box(Modifier.size(28.dp).clip(RoundedCornerShape(8.dp)).background(Color(0xFF27272A)), contentAlignment = Alignment.Center) { Text(name.take(1).uppercase(), color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.Bold) }
             Box(Modifier.align(Alignment.BottomEnd).offset(2.dp, 2.dp).size(8.dp).clip(CircleShape).background(Color.White).padding(1.dp).clip(CircleShape).background(W.emerald)) }
         Column(Modifier.weight(1f).padding(horizontal = 8.dp)) {

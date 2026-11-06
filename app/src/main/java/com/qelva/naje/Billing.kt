@@ -51,12 +51,12 @@ object Billing : PurchasesUpdatedListener {
     /** product ids Play reported as not fetchable (not created / not active / not available to this account) */
     private val missing = mutableSetOf<String>()
     private var connecting: CompletableDeferred<Int>? = null
-    /** t435u: Play billing isn't offered in the user's Play country (e.g. PS). Plans sheet shows a support card, no buy buttons. */
+    /** Only true when Play itself reports a country that cannot sell paid products AND no product details arrived. Never inferred from a setup error alone. */
     val regionBlocked = mutableStateOf(false)
     /** ISO-3166 alpha-2 Play country from getBillingConfigAsync, when Play gives it. */
     val country = mutableStateOf<String?>(null)
-    /** Countries where Play doesn't sell paid products: an empty product list there means "region", not "not created". */
-    private val NO_PLAY_BILLING = setOf("PS", "SY", "IR", "CU", "KP")
+    /** Buyer locations Google still lists as free-apps-only (no paid / IAP). Palestine (PS) is not on this list: merchant registration there is supported. */
+    private val NO_PLAY_BILLING = setOf("SY", "IR", "CU", "KP")
     private fun loadCountry() { val c = client ?: return
         runCatching { c.getBillingConfigAsync(GetBillingConfigParams.newBuilder().build()) { r, cfg ->
             if (r.responseCode == BillingClient.BillingResponseCode.OK) cfg?.countryCode?.takeIf { it.isNotBlank() }?.let { cc ->
@@ -89,7 +89,6 @@ object Billing : PurchasesUpdatedListener {
                 })
             }
             lastSetupCode = code
-            if (code == BillingClient.BillingResponseCode.BILLING_UNAVAILABLE && installedFromPlay()) regionBlocked.value = true
             if (code == BillingClient.BillingResponseCode.OK || code == BillingClient.BillingResponseCode.BILLING_UNAVAILABLE) break
             delay(800L * (attempt + 1))
         }

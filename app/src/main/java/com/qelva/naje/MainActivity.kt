@@ -9,6 +9,8 @@ import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.asComposeRenderEffect
 import kotlinx.coroutines.tasks.await
 import androidx.compose.foundation.shape.CircleShape
 import android.os.Bundle
@@ -250,56 +252,48 @@ fun App(preview: Boolean, a: StartArgs, theme: String, setTheme: (String) -> Uni
             val type = UserFlags.type(type); TempChat.on = temp; openChat = null; studioChatId = null; chatType = type; Prefs.setLastChatType(ctxApp, type); carry = draft; chatKey++; ComposerFocus.request(); go(Tab.Chat)
         }
     }
-    ModalNavigationDrawer(drawerState = drawer, gesturesEnabled = studio == null, drawerContent = {
-        // web AiStudio sidebar: white, w320, square edge; header 60 · profile card · black new-chat button · links · library · favorites · recent chats · settings footer.
-        ModalDrawerSheet(drawerContainerColor = if (IsDark) androidx.compose.ui.graphics.Color(0xF2121218) else androidx.compose.ui.graphics.Color(0xF7FFFFFF), drawerShape = androidx.compose.ui.graphics.RectangleShape, modifier = Modifier.width(320.dp).border(1.dp, if (IsDark) androidx.compose.ui.graphics.Color.White.copy(alpha = .10f) else androidx.compose.ui.graphics.Color(0x2409090B))) {
-            fun close() { scope.launch { drawer.close() } }
-            Column(Modifier.fillMaxHeight()) {
-                Row(Modifier.fillMaxWidth().height(60.dp).padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Icon(painterResource(R.drawable.ic_logo), null, Modifier.size(20.dp), tint = androidx.compose.ui.graphics.Color(0xFF8B5CF6)); Spacer(Modifier.width(10.dp))
-                    Text(if (Lang.en) "Naje Studio" else "استوديو ناجي", color = W.ink, fontSize = 14.sp, fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false)
-                    Spacer(Modifier.weight(1f))
-                    // Android-only extras kept from the old drawer, folded into quiet header buttons so the list matches the web.
-                    WIconBtn(LuLayoutGrid, if (Lang.en) "All Naje studios" else "كل استوديوهات ناجي", size = 28.dp, glyph = 16.dp, tint = W.zinc700, active = tab == Tab.Studios && studio == null) { go(Tab.Studios) }
-                    Spacer(Modifier.width(4.dp))
-                    WIconBtn(Icons.Outlined.NotificationsNone, tr(R.string.s_27fa7a60), size = 28.dp, glyph = 16.dp, tint = W.zinc700, active = notif) { notif = true; close() }
-                    Spacer(Modifier.width(4.dp)); WIconBtn(LuPanelRight, if (Lang.en) "Close sidebar" else "إغلاق الشريط", size = 28.dp, glyph = 16.dp, tint = W.zinc700) { close() } }
-                Box(Modifier.fillMaxWidth().height(1.dp).background(W.line.copy(alpha = .6f)))
-                // One scroll for the whole sidebar (owner: it was fixed and could not scroll down). Header and footer stay pinned.
-                val dScroll = rememberScrollState()
-                if (preview && a.screen == "drawer" && a.draft == "bottom") LaunchedEffect(dScroll.maxValue) { if (dScroll.maxValue > 0) dScroll.scrollTo(dScroll.maxValue) }
-                Column(Modifier.weight(1f).verticalScroll(dScroll).padding(horizontal = 14.dp)) {
-                    Column {
-                    Spacer(Modifier.height(14.dp))
-                    WProfileCard(preview) { go(Tab.Account) }
-                    Spacer(Modifier.height(14.dp))
-                    WPrimaryButton(if (Lang.en) "New chat space" else "مساحة دردشة جديدة") { NewSpace.open = true }
-                    Spacer(Modifier.height(12.dp))
-                    WDrawerRow({ WDrawerIcon(LuFolder) }, if (Lang.en) "Your projects & workspaces" else "مشاريعك ومساحات العمل") { OpenStudio.id = "projects"; close() }
-                    WDrawerRow({ BuildMark(24.dp) }, BUILD_NAME) { OpenStudio.id = "agent"; close() }
-                    WDrawerRow({ WStudioTile(LuSparkles, androidx.compose.ui.graphics.Color(0xFF7C3AED)) }, "Creative Studio") { OpenStudio.id = "creative"; close() }
-                    WDrawerRow({ WStudioTile(LuTrendingUp, W.amber700) }, "Naje AD") { OpenStudio.id = "ad"; close() }
-                    if (UserFlags.motion) WDrawerRow({ WStudioTile(LuFilm, androidx.compose.ui.graphics.Color(0xFFDB2777)) }, "Naje Motion") { OpenStudio.id = "ident"; close() }
-                    WHair(); WSection(if (Lang.en) "Library" else "المكتبة")
-                    WDrawerRow({ WDrawerIcon(LuImage) }, if (Lang.en) "Images" else "الصور", tab == Tab.Files) { go(Tab.Files) }
-                    WDrawerRow({ WDrawerIcon(LuFilm) }, if (Lang.en) "Videos" else "الفيديوهات") { go(Tab.Files) }
-                    WHair()
-                    WDrawerRow({ WDrawerIcon(LuStar, W.amber) }, if (Lang.en) "Favorites" else "المفضلة") { OpenStudio.id = "favorites"; close() }
-                    WDrawerRow({ WDrawerIcon(LuSparkles) }, if (Lang.en) "Skill creator" else "صانع المهارات") { close(); SkillCreator.show() }
-                    if (Caps.bots) { BotsSection(preview, onOpen = { botOpen = it to "chat"; close() }, onNew = { botOpen = null to "new"; close() }) }
-                    BackgroundRuns(preview) { id -> openSaved(id, "agent") }
-                    }
-                    WHair()
-                    Row(verticalAlignment = Alignment.CenterVertically) { Box(Modifier.weight(1f)) { WSection(if (Lang.en) "Recent chats" else "الدردشات الأخيرة") }
-                        Text(if (Lang.en) "All" else "عرض الكل", Modifier.clip(RoundedCornerShape(8.dp)).clickable { chatsSheet = true; RunsDot.has = false; close() }.padding(horizontal = 8.dp, vertical = 4.dp), color = W.muted, fontSize = 11.sp, fontWeight = FontWeight.SemiBold) }
-                    HistoryScreen(preview, inline = true, reload = drawer.isOpen) { id, t -> openSaved(id, t) }
-                    Spacer(Modifier.height(12.dp))
-                }
-                Box(Modifier.fillMaxWidth().height(1.dp).background(W.line.copy(alpha = .6f)))
-                Box(Modifier.padding(horizontal = 14.dp, vertical = 8.dp)) { WDrawerRow({ WDrawerIcon(LuUser, androidx.compose.ui.graphics.Color(0xFF9333EA)) }, if (Lang.en) "Settings" else "الإعدادات", tab == Tab.Account, bold = true) { go(Tab.Account) } }
-            }
+    val drawerOpen = drawer.targetValue == DrawerValue.Open
+    val dock by animateFloatAsState(if (drawerOpen) 1f else 0f, tween(280), label = "dock")
+    val dockShape = RoundedCornerShape(22.dp)
+    val dockBlur = if (android.os.Build.VERSION.SDK_INT >= 31) remember { android.graphics.RenderEffect.createBlurEffect(14f, 14f, android.graphics.Shader.TileMode.CLAMP).asComposeRenderEffect() } else null
+    ModalNavigationDrawer(drawerState = drawer, gesturesEnabled = studio == null,
+        scrimColor = if (IsDark) androidx.compose.ui.graphics.Color(0xB3000000) else androidx.compose.ui.graphics.Color(0x5C09090B),
+        drawerContent = {
+        ModalDrawerSheet(
+            drawerContainerColor = androidx.compose.ui.graphics.Color.Transparent,
+            drawerTonalElevation = 0.dp,
+            drawerShape = RoundedCornerShape(26.dp),
+            modifier = Modifier.padding(8.dp).widthIn(max = 340.dp).fillMaxWidth().fillMaxHeight().najeGlass(26.dp, 18.dp),
+        ) {
+            NajeDrawer(
+                preview = preview,
+                tempOn = TempChat.on,
+                scrollBottom = preview && a.screen == "drawer" && a.draft == "bottom",
+                onClose = { scope.launch { drawer.close() } },
+                onStudios = { go(Tab.Studios) },
+                onNotif = { notif = true; scope.launch { drawer.close() } },
+                onAccount = { go(Tab.Account) },
+                onStore = { OpenStudio.id = "store"; scope.launch { drawer.close() } },
+                onNewSpace = { NewSpace.open = true; scope.launch { drawer.close() } },
+                onTemp = { newChat(chatType, temp = !TempChat.on) },
+                onStudio = { id -> OpenStudio.id = id; scope.launch { drawer.close() } },
+                onFiles = { go(Tab.Files) },
+                onSkill = { scope.launch { drawer.close() }; SkillCreator.show() },
+                onQuick = { type -> newChat(type) },
+                onAllChats = { chatsSheet = true; RunsDot.has = false; scope.launch { drawer.close() } },
+                runs = { BackgroundRuns(preview) { id -> openSaved(id, "agent") } },
+                bots = { if (Caps.bots) BotsSection(preview, onOpen = { botOpen = it to "chat"; scope.launch { drawer.close() } }, onNew = { botOpen = null to "new"; scope.launch { drawer.close() } }) },
+                history = { HistoryScreen(preview, inline = true, reload = drawer.isOpen) { id, t -> openSaved(id, t) } },
+            )
         } }) {
-    Column(Modifier.fillMaxSize().najeCanvas().systemBarsPadding().imePadding()) {
+    Column(Modifier.fillMaxSize().najeCanvas().graphicsLayer {
+        val s = 1f - 0.03f * dock
+        scaleX = s; scaleY = s
+        clip = dock > 0.04f
+        shape = dockShape
+        val blur = drawer.currentValue == DrawerValue.Open && drawer.targetValue == DrawerValue.Open
+        renderEffect = if (blur) dockBlur else null
+    }.systemBarsPadding().imePadding()) {
         if (preview) Text(tr(R.string.s_33e4b00f), Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.secondaryContainer).padding(horizontal = 24.dp, vertical = 6.dp),
             fontSize = 12.sp, color = MaterialTheme.colorScheme.onSecondaryContainer)
         VerifyBanner(preview && a.screen == "verify")

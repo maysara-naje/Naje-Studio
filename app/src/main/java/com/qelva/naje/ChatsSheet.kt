@@ -79,14 +79,13 @@ private data class ChatItem(val id: String, val title: String, val at: Long, val
         Column(Modifier.fillMaxSize().padding(horizontal = 16.dp)) {
             Text(if (Lang.en) "Chats" else "المحادثات", Modifier.padding(start = 4.dp, top = 4.dp).semantics { heading() }, color = Ink, fontWeight = FontWeight.Medium, fontSize = 18.sp)
             androidx.compose.foundation.text.BasicTextField(q, { q = it }, Modifier.fillMaxWidth().padding(top = 10.dp), singleLine = true, textStyle = androidx.compose.ui.text.TextStyle(color = Ink, fontSize = 14.sp), cursorBrush = SolidColor(Ink)) { inner ->
-                Row(Modifier.clip(RoundedCornerShape(12.dp)).background(Field).heightIn(min = 44.dp).padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+                Row(Modifier.clip(RoundedCornerShape(14.dp)).background(Field).border(1.dp, Line, RoundedCornerShape(14.dp)).heightIn(min = 44.dp).padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically) {
                     Icon(Icons.Outlined.Search, null, Modifier.size(16.dp), tint = Muted.copy(alpha = .7f)); Spacer(Modifier.width(8.dp))
                     Box(Modifier.weight(1f)) { if (q.isEmpty()) Text(if (Lang.en) "Search" else "ابحث", color = Muted.copy(alpha = .7f), fontSize = 14.sp); inner() } } }
-            Row(Modifier.padding(top = 6.dp).horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(2.dp)) {
+            Row(Modifier.padding(top = 8.dp).horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 (listOf<Pair<String?, String>>(null to (if (Lang.en) "All" else "الكل")) + VISIBLE_CHAT_TYPES.map { it.id to it.label }).forEach { (id, l) -> val on = filter == id
-                    Column(Modifier.minimumInteractiveComponentSize().clip(RoundedCornerShape(10.dp)).clickable { filter = id }.padding(horizontal = 10.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
-                        Text(l, color = if (on) Ink else Muted.copy(alpha = .75f), fontSize = 13.sp, fontWeight = if (on) FontWeight.Medium else null)
-                        Box(Modifier.padding(top = 3.dp).size(3.dp).clip(RoundedCornerShape(2.dp)).background(if (on) Ink else Color.Transparent)) } } }
+                    Box(Modifier.pressScale(.965f).height(34.dp).then(if (on) Modifier.clip(RoundedCornerShape(999.dp)).background(Ink) else Modifier.najeGlass(999.dp, 2.dp)).clickable { filter = id }.padding(horizontal = 12.dp), contentAlignment = Alignment.Center) {
+                        Text(l, color = if (on) Paper else Ink, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, maxLines = 1) } } }
             // Bots hub entry only when Caps.bots (server NAJE_BOTS) — never tease offline Omar/Naje Bot.
             if (Caps.bots && preview) { // samples only in preview; live list is drawer BotsSection
                 Text(if (Lang.en) "Bots" else "البوتات", Modifier.padding(top = 14.dp, start = 4.dp, bottom = 4.dp), color = Muted, fontSize = 12.sp, fontWeight = FontWeight.Medium)
@@ -160,7 +159,7 @@ private data class ChatItem(val id: String, val title: String, val at: Long, val
     SwipeToDismissBox(st, backgroundContent = {
         Row(Modifier.fillMaxSize().clip(RoundedCornerShape(12.dp)).background(Raised.copy(alpha = .6f)).padding(horizontal = 18.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = if (st.dismissDirection == SwipeToDismissBoxValue.StartToEnd) Arrangement.Start else Arrangement.End) {
             Icon(Icons.Outlined.PushPin, null, Modifier.size(18.dp), tint = Ink); Spacer(Modifier.width(14.dp)); Icon(Icons.Outlined.DriveFileRenameOutline, null, Modifier.size(18.dp), tint = Ink); Spacer(Modifier.width(14.dp)); Icon(Icons.Outlined.DeleteOutline, null, Modifier.size(18.dp), tint = MaterialTheme.colorScheme.error) } }) {
-        Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(Group).combinedClickable(onClick = onOpen, onLongClick = onAct).heightIn(min = 48.dp).padding(horizontal = 10.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+        Row(Modifier.fillMaxWidth().najeGlass(16.dp, 3.dp).combinedClickable(onClick = onOpen, onLongClick = onAct).heightIn(min = 56.dp).padding(horizontal = 12.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
             Icon(typeIcon(c.type), null, Modifier.size(17.dp), tint = Muted.copy(alpha = .55f))
             Text(titleAnnotated, Modifier.weight(1f).padding(start = 14.dp, end = 10.dp), color = Ink, fontSize = 15.sp, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
             if (hasDraft) Box(Modifier.padding(end = 8.dp).size(7.dp).clip(RoundedCornerShape(4.dp)).background(Ink.copy(alpha = .55f)))

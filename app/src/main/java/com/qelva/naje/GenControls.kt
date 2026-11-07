@@ -105,6 +105,9 @@ fun genChips(type: String, st: GenSettings): List<Pair<String, String>> = when (
         "quality" to st.videoRes,
         "model" to VIDEO_GEN_MODELS.first { it.id == st.videoModel }.name,
         "aspect" to st.videoAspect)
+    "voice" -> listOf(
+        "voice" to (if (st.voiceMode == "dual") L("صوتان", "Two voices") else (VOICES.firstOrNull { it.id == st.voice }?.ar ?: st.voice)),
+        "model" to (if (st.voiceTier == "pro") "Pro" else "Core"))
     else -> emptyList() }
 
 /** Anchored above the composer, like the site: a floating card that grows up from the chip row. */
@@ -114,22 +117,61 @@ private class AboveAnchor(val gap: Int) : androidx.compose.ui.window.PopupPositi
 
 @Composable fun GenPopover(kind: String, type: String, st: GenSettings, dismiss: () -> Unit) = androidx.compose.ui.window.Popup(popupPositionProvider = AboveAnchor(with(androidx.compose.ui.platform.LocalDensity.current) { 8.dp.roundToPx() }), onDismissRequest = dismiss, properties = androidx.compose.ui.window.PopupProperties(focusable = true)) {
     val img = type == "image"
-    fun done() = dismiss()
-    val wide = kind == "model" || (kind == "quality" && img)
+    val wide = kind == "model" || kind == "voice" || (kind == "quality" && img)
     val shown = remember { androidx.compose.animation.core.Animatable(0f) }; val calm = reducedMotion(); LaunchedEffect(Unit) { if (calm) shown.snapTo(1f) else shown.animateTo(1f, androidx.compose.animation.core.spring(dampingRatio = .62f, stiffness = 520f)) }
     Surface(Modifier.then(if (wide) Modifier.fillMaxWidth(.94f) else Modifier.width(260.dp)).heightIn(max = 460.dp).graphicsLayerCompat(shown.value.coerceIn(0f, 1f), .9f + .1f * shown.value), shape = RoundedCornerShape(22.dp), color = Pop, border = BorderStroke(0.75.dp, Line.copy(alpha = .7f)), shadowElevation = if (IsDark) 0.dp else 10.dp) {
-    Column(Modifier.padding(horizontal = 12.dp).padding(top = 14.dp, bottom = 10.dp).verticalScroll(rememberScrollState()).animateContentSize()) {
+        GenPanelContent(kind, type, st, dismiss)
+    }
+}
+
+/** Website Image/Video/Voice settings panel: the details live inside the composer card, not in a floating sheet. */
+@Composable fun GenPanelContent(kind: String, type: String, st: GenSettings, dismiss: () -> Unit) {
+    val img = type == "image"
+    fun done() = dismiss()
+    val wide = kind == "model" || kind == "voice" || (kind == "quality" && img)
+    Column(Modifier.padding(horizontal = 12.dp).padding(top = 10.dp, bottom = 8.dp).heightIn(max = 280.dp).verticalScroll(rememberScrollState()).animateContentSize()) {
         val (title, sub, icon) = when (kind) {
-            "model" -> Triple(if (img) L("اختر نموذج توليد الصور", "Choose an image model") else L("اختر نموذج توليد الفيديو", "Choose a video model"), if (img) "Naje Imagine Studio" else "Naje Video Studio", if (img) Icons.Outlined.Image else Icons.Outlined.Movie)
+            "voice" -> Triple(L("استوديو الصوت", "Voice studio"), if (st.voiceTier == "pro") "Pro" else "Core", Icons.Outlined.Mic)
+            "model" -> Triple(if (type == "voice") L("مستوى الصوت", "Voice tier") else if (img) L("اختر نموذج توليد الصور", "Choose an image model") else L("اختر نموذج توليد الفيديو", "Choose a video model"), if (img) "Naje Imagine Studio" else if (type == "voice") "Naje Voice" else "Naje Video Studio", if (img) Icons.Outlined.Image else if (type == "voice") Icons.Outlined.Mic else Icons.Outlined.Movie)
             "quality" -> Triple(if (img) L("جودة ودقة الصورة", "Image quality & resolution") else L("اختر الجودة", "Choose quality"), if (img) IMAGE_GEN_MODELS.first { it.id == st.imageModel }.name else VIDEO_GEN_MODELS.first { it.id == st.videoModel }.name.removePrefix("Naje Video "), Icons.Outlined.Tune)
             "duration" -> Triple(L("اختر المدة", "Choose duration"), VIDEO_GEN_MODELS.first { it.id == st.videoModel }.name.removePrefix("Naje Video "), Icons.Outlined.Timer)
             else -> Triple(L("الأبعاد", "Aspect ratio"), if (img) "Naje Imagine" else "Naje Video", Icons.Outlined.AspectRatio) }
         Row(Modifier.padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically) {
             if (wide) { Icon(icon, null, Modifier.size(18.dp), tint = Ink); Spacer(Modifier.width(8.dp)) }
-            Text(title, Modifier.weight(1f), color = Ink, fontWeight = FontWeight.SemiBold, fontSize = 15.sp); Text(sub, color = Muted, fontSize = 12.sp) }
-        NajeDivider(Modifier.padding(top = 12.dp, bottom = 6.dp))
+            Text(title, Modifier.weight(1f), color = Ink, fontWeight = FontWeight.SemiBold, fontSize = 15.sp); Text(sub, color = Muted, fontSize = 12.sp)
+            Icon(Icons.Outlined.Close, L("إغلاق", "Close"), Modifier.padding(start = 8.dp).size(18.dp).clickable(onClick = dismiss), tint = Muted)
+        }
+        NajeDivider(Modifier.padding(top = 10.dp, bottom = 6.dp))
         when (kind) {
-            "model" -> (if (img) IMAGE_GEN_MODELS else VIDEO_GEN_MODELS).forEach { m -> val on = m.id == (if (img) st.imageModel else st.videoModel)
+            "voice" -> {
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    listOf("core" to "Core", "pro" to "Pro").forEach { (id, label) ->
+                        val on = st.voiceTier == id
+                        Text(label, Modifier.clip(RoundedCornerShape(10.dp)).background(if (on) Ink else Field).clickable { st.voiceTier = id }.padding(horizontal = 14.dp, vertical = 8.dp), color = if (on) MaterialTheme.colorScheme.background else Ink, fontWeight = FontWeight.Bold, fontSize = 13.sp)
+                    }
+                    listOf("single" to L("صوت واحد", "One voice"), "dual" to L("حوار", "Dialogue")).forEach { (id, label) ->
+                        val on = st.voiceMode == id
+                        Text(label, Modifier.clip(RoundedCornerShape(10.dp)).background(if (on) Ink else Field).clickable { st.voiceMode = id }.padding(horizontal = 14.dp, vertical = 8.dp), color = if (on) MaterialTheme.colorScheme.background else Ink, fontWeight = FontWeight.Bold, fontSize = 13.sp)
+                    }
+                }
+                Text(L("الأداء", "Delivery"), Modifier.padding(start = 8.dp, top = 12.dp, bottom = 4.dp), color = Muted, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                DELIVERY.forEach { d -> PillRow(st.delivery == d.id, d.label) { st.delivery = d.id } }
+                val vs = VOICES.map { it.id to (it.ar + if (it.gender == "female") " · " + L("أنثى", "female") else " · " + L("ذكر", "male")) }
+                if (st.voiceMode == "single") {
+                    Text(L("الصوت", "Voice"), Modifier.padding(start = 8.dp, top = 8.dp, bottom = 4.dp), color = Muted, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                    vs.forEach { (id, label) -> PillRow(st.voice == id, label) { st.voice = id } }
+                } else {
+                    OutlinedTextField(st.spk1Name, { st.spk1Name = it }, Modifier.fillMaxWidth().padding(top = 8.dp), label = { Text(L("المتحدّث الأول", "Speaker 1")) }, singleLine = true, shape = RoundedCornerShape(12.dp))
+                    vs.forEach { (id, label) -> PillRow(st.spk1 == id, label) { st.spk1 = id } }
+                    OutlinedTextField(st.spk2Name, { st.spk2Name = it }, Modifier.fillMaxWidth().padding(top = 8.dp), label = { Text(L("المتحدّث الثاني", "Speaker 2")) }, singleLine = true, shape = RoundedCornerShape(12.dp))
+                    vs.forEach { (id, label) -> PillRow(st.spk2 == id, label) { st.spk2 = id } }
+                }
+            }
+            "model" -> if (type == "voice") {
+                listOf("core" to L("صوت طبيعي وسريع", "Natural and fast"), "pro" to L("أداء أغنى", "Richer delivery")).forEach { (id, desc) ->
+                    PillRow(st.voiceTier == id, if (id == "pro") "Naje Voice Pro · $desc" else "Naje Voice Core · $desc") { st.voiceTier = id; done() }
+                }
+            } else (if (img) IMAGE_GEN_MODELS else VIDEO_GEN_MODELS).forEach { m -> val on = m.id == (if (img) st.imageModel else st.videoModel)
                 GenRow(on, m.icon, m.name, m.desc, m.badges) { if (img) { st.imageModel = m.id; if (m.id == "lite") st.imageQuality = "standard" } else { st.videoModel = m.id; normalizeVideo(st) }; done() } }
             "quality" -> if (img) {
                 val b = GenPricing.imageBase(st.imageModel); val lite = st.imageModel == "lite"
@@ -152,7 +194,6 @@ private class AboveAnchor(val gap: Int) : androidx.compose.ui.window.PopupPositi
                 if (img) { st.aspect = a; st.imagePreset = "" } else st.videoAspect = a; done() } }
         }
     }
-}
 }
 
 @OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)

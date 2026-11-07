@@ -117,20 +117,6 @@ fun readCapped(cr: android.content.ContentResolver, u: android.net.Uri, maxBytes
     }
 }
 
-/** Pick a few overlapping windows so a large source is not resent in full on every question. */
-private fun sourceGround(q: String, snips: List<Pair<String, String>>): String {
-    if (snips.isEmpty()) return q
-    val words = q.lowercase().split(Regex("[^\\p{L}\\p{N}]+")).filter { it.length > 2 }.toSet()
-    val ranked = snips.map { (n, b) -> Triple(n, b, words.count { b.lowercase().contains(it) }) }.sortedByDescending { it.third }
-    val block = ranked.take(3).joinToString("\n\n") { (n, b, _) ->
-        val bits = b.split(Regex("\n+")).filter { it.isNotBlank() }.sortedByDescending { p -> words.count { p.lowercase().contains(it) } }
-        val out = StringBuilder()
-        for (p in bits) { if (out.length >= 900) break; if (out.isNotEmpty()) out.append('\n'); out.append(p.take(900 - out.length)) }
-        "# $n\n${out.ifEmpty { b.take(900) }}"
-    }
-    return (if (Lang.en) "Answer only from these excerpts. If the answer is not here, say the source does not say.\n\n" else "أجب فقط من هذه المقتطفات. إذا لم تجد الجواب قل: لم أجد في المصادر.\n\n") + block + "\n\n" + (if (Lang.en) "Question:\n" else "السؤال:\n") + q
-}
-
 fun jobIds(any: Any?, out: MutableList<Pair<String, Boolean>> = mutableListOf()): List<Pair<String, Boolean>> {
     when (any) {
         is JSONObject -> { any.optJSONObject("surfaceWork")?.optString("jobId")?.takeIf { it.isNotBlank() }?.let { out.add(it to true) }
@@ -349,7 +335,7 @@ fun ChatScreen(preview: Boolean, draft: String = "", sample: List<Msg> = emptyLi
                 val live = Msg("assistant", ""); msgs.add(live); var cur = live; val acc = StringBuilder(); val media = mutableListOf<String>()
                 fun upd() { val i = msgs.indexOfFirst { it.id == cur.id }; cur = cur.copy(text = acc.toString(), media = media.distinct()); if (i >= 0) msgs[i] = cur }
                 val imgs = org.json.JSONArray().apply { if (studio.id != "source" || pending.any { it.isImage }) pending.filter { it.isImage }.take(2).forEach { put(it.dataUrl()) } }
-                val grounded = if (studio.id == "source") sourceGround(t, sourceSnips) else t
+                val grounded = t
                 val body = JSONObject().put("prompt", grounded).put("history", history).put("images", imgs).put("workspaceId", ws ?: "")
                     .put("modelTier", if (studio.id == "source") "lite" else if (build) "core" else (tier.second ?: "core"))
                 if (studio.id == "dev") body.put("intent", when (effMode) { tr(R.string.s_f73ee1fe) -> "audit"; tr(R.string.s_7651effd) -> "brief"; else -> "chat" })

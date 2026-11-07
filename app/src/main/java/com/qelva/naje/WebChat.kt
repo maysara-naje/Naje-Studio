@@ -63,7 +63,7 @@ import org.json.JSONObject
 
 /** Settings state of one web chat (mirrors Chat.tsx + *ChatPanel.tsx). */
 class GenSettings {
-    var textTier by mutableStateOf("core"); var grounding by mutableStateOf(false); var thinkDeep by mutableStateOf(false)
+    var textTier by mutableStateOf("lite"); var grounding by mutableStateOf(false); var thinkDeep by mutableStateOf(false)
     var imageModel by mutableStateOf("spectra"); var imageQuality by mutableStateOf("standard"); var imagePreset by mutableStateOf(""); var aspect by mutableStateOf("1:1")
     var videoModel by mutableStateOf("veo"); var videoRes by mutableStateOf("720p"); var videoDur by mutableStateOf("4"); var videoAspect by mutableStateOf("16:9")
     var voiceMode by mutableStateOf("single"); var voiceTier by mutableStateOf("core"); var voice by mutableStateOf("Kore"); var spk1 by mutableStateOf("Puck"); var spk2 by mutableStateOf("Kore")
@@ -79,8 +79,8 @@ class GenSettings {
         "text", "general" -> listOf(modelLabel(type) to true)
         else -> emptyList() }
     fun modelLabel(type: String) = when (type) {
-        "image" -> IMAGE_MODELS.first { it.id == imageModel }.label; "video" -> VIDEO_MODELS.first { it.id == videoModel }.label
-        "voice" -> VOICE_TIERS.first { it.id == voiceTier }.label; "ui", "document" -> TEXT_TIERS.first { it.id == uiTier }.label; else -> TEXT_TIERS.first { it.id == textTier }.label }
+        "image" -> IMAGE_MODELS.firstOrNull { it.id == imageModel }?.label ?: "Naje Imagine"; "video" -> VIDEO_MODELS.firstOrNull { it.id == videoModel }?.label ?: videoModel
+        "voice" -> VOICE_TIERS.firstOrNull { it.id == voiceTier }?.label ?: voiceTier; "ui", "document" -> TEXT_TIERS.firstOrNull { it.id == uiTier }?.label ?: uiTier; else -> TEXT_TIERS.firstOrNull { it.id == textTier }?.label ?: textTier }
     fun body(type: String, prompt: String, chatId: String?, history: JSONArray, files: JSONArray) = JSONObject().put("chatId", chatId).put("prompt", prompt).put("type", type)
         .put("history", history).put("files", files).put("enableSearchGrounding", false).put("autoSearch", type == "text" || type == "general").put("textRiskAcknowledged", false).apply {
             when (type) {
@@ -114,7 +114,10 @@ fun WebChatScreen(preview: Boolean, type: String, draft: String = "", sample: Li
     val fav = remember { ctx.getSharedPreferences("naje_fav", 0) }
     LaunchedEffect(Unit) { if (!preview) { fav.getString("imageModel", null)?.let { st.imageModel = it }; fav.getString("imageQuality", null)?.let { st.imageQuality = it }; fav.getString("aspect", null)?.let { st.aspect = it }
         fav.getString("videoModel", null)?.let { st.videoModel = it }; fav.getString("videoRes", null)?.let { st.videoRes = it }; fav.getString("videoDur", null)?.let { st.videoDur = it }; fav.getString("videoAspect", null)?.let { st.videoAspect = it }
-        snapshotFlow { listOf(st.imageModel, st.imageQuality, st.aspect, st.videoModel, st.videoRes, st.videoDur, st.videoAspect) }.collect { v -> fav.edit().putString("imageModel", v[0]).putString("imageQuality", v[1]).putString("aspect", v[2]).putString("videoModel", v[3]).putString("videoRes", v[4]).putString("videoDur", v[5]).putString("videoAspect", v[6]).apply() } } }
+        fav.getString("textTier", null)?.takeIf { it == "lite" || it == "core" || it == "max" }?.let { st.textTier = it }
+        fav.getString("uiTier", null)?.takeIf { it == "lite" || it == "core" || it == "max" }?.let { st.uiTier = it }
+        fav.getString("voice", null)?.let { st.voice = it }
+        snapshotFlow { listOf(st.imageModel, st.imageQuality, st.aspect, st.videoModel, st.videoRes, st.videoDur, st.videoAspect, st.textTier, st.uiTier, st.voice) }.collect { v -> fav.edit().putString("imageModel", v[0]).putString("imageQuality", v[1]).putString("aspect", v[2]).putString("videoModel", v[3]).putString("videoRes", v[4]).putString("videoDur", v[5]).putString("videoAspect", v[6]).putString("textTier", v[7]).putString("uiTier", v[8]).putString("voice", v[9]).apply() } } }
     var balance by remember { mutableStateOf<Double?>(if (preview && PreviewFlags.sub == "lowbal") 0.5 else if (preview && PreviewFlags.screen == "msgcost") 9880.0 else null) }; var spendAsk by remember { mutableStateOf<Pair<String, Boolean>?>(null) }; var spendOk by remember { mutableStateOf(false) }
     LaunchedEffect(Unit) { if (!preview) { SpendGuard.load(ctx); balance = runCatching { Backend.balance() }.getOrNull() } }
     // DETAILS #289 — blink logo when returning with a finished reply waiting
@@ -341,7 +344,7 @@ fun WebChatScreen(preview: Boolean, type: String, draft: String = "", sample: Li
         val sentFiles = JSONArray().apply { src?.let { put(JSONObject().put("name", "source_image.png").put("data", it).put("mimeType", "image/png")) }; files.forEach { o -> if (!o.optBoolean("loading")) { val fid = o.optLong("id"); put(JSONObject().put("name", o.optString("name")).put("mimeType", o.optString("mimeType")).put("data", payloads[fid] ?: o.optString("data")).apply { o.optString("path").takeIf { it.isNotBlank() }?.let { put("path", it) } }) } } }; val fileNames = files.map { it.optString("name") }; val files0 = files.toList(); files.clear(); thumbs.clear(); prog.clear(); payloads.clear()
         val fileBody = files0.mapNotNull { it.optString("excerpt").takeIf { s -> s.isNotBlank() } }.joinToString("\n\n").take(16000)
         if (!resend) { val upImgs = (0 until sentFiles.length()).map { sentFiles.getJSONObject(it) }.filter { it.optString("mimeType").startsWith("image/") && it.optString("name") != "source_image.png" }.map { f -> f.optString("data").let { d -> if (d.startsWith("data:")) d else "data:${f.optString("mimeType")};base64,$d" } }
-            val um = Msg("user", raw, media = upImgs, attach = fileNames.filterNot { nm -> files0.any { it.optString("name") == nm && it.optString("mimeType").startsWith("image/") } }, quote = q?.text?.take(140), quoteId = q?.id, fileBody = fileBody); msgs.add(um); converseTurn(um, raw, starting = type != "text" && type != "general") }; if (!asIs) input = ""; busy = true; activity = null
+            val um = Msg("user", raw, media = upImgs, attach = fileNames.filterNot { nm -> files0.any { it.optString("name") == nm && it.optString("mimeType").startsWith("image/") } }, quote = q?.text?.take(140), quoteId = q?.id, fileBody = fileBody); msgs.add(um); if (type != "text" && type != "general" && type != "image" && type != "video" && type != "voice") converseTurn(um, raw, starting = true) }; if (!asIs) input = ""; busy = true; activity = null
         slow = false; polling = false
         job = scope.launch {
             if (preview) { busy = false; return@launch }
@@ -367,7 +370,7 @@ fun WebChatScreen(preview: Boolean, type: String, draft: String = "", sample: Li
                         val i = msgs.indexOfFirst { it.id == um.id }; if (i >= 0) msgs[i] = um.copy(remoteId = mid) } } }
                 haptic.performHapticFeedback(HapticFeedbackType.LongPress); busy = false; activity = null; return@launch }
             // Other chat types (image, voice, ui, documents…): same reaction-only judgment via the metered Naje Lite turn, only for short text-only follow-ups.
-            if (src == null && type != "text" && !resend && fileNames.isEmpty() && t.length <= 160 && msgs.count { it.role == "user" } > 1) {
+            if (src == null && type != "text" && type != "image" && type != "video" && type != "voice" && !resend && fileNames.isEmpty() && t.length <= 160 && msgs.count { it.role == "user" } > 1) {
                 val hist = msgs.dropLast(1).filter { it.text.isNotBlank() && it.kind != "progress" }.map { (if (it.role == "user") "user" else "assistant") to it.text }
                 Converse.turn(type, hist, listOf(t))?.takeIf { it.silent }?.reaction?.let { e -> msgs.lastOrNull { it.role == "user" }?.let { um -> Reactions.set(ctx, um, e)
                     remoteId?.let { c -> runCatching { val mid = Backend.saveMessage(c, "user", t, JSONObject().put("reaction", e).put("reactedBy", "naje"))
@@ -379,17 +382,17 @@ fun WebChatScreen(preview: Boolean, type: String, draft: String = "", sample: Li
                 msgs.add(Msg("assistant", tr(R.string.s_dce9de14), videoPrompt = t)); return@launch }
             if (et != "text") { track = true; WorkLive.begin(); BgTasks.start(liveId, et, raw.take(140)) }
             val use = if (type == "text" && et != "text") GenSettings().apply { textTier = st.textTier; uiTier = st.textTier
-                d.model?.takeIf { m -> IMAGE_MODELS.any { it.id == m } }?.let { imageModel = it }; imageQuality = if (imageModel == "lite") "standard" else (d.quality?.takeIf { q -> IMAGE_QUALITY.any { it.id == q } } ?: "hd")
+                d.model?.takeIf { m -> IMAGE_MODELS.any { it.id == m } }?.let { imageModel = it }; imageQuality = if (imageModel == "lite") "standard" else (d.quality?.takeIf { q -> IMAGE_QUALITY.any { it.id == q } } ?: "standard")
                 aspect = d.size?.takeIf { z -> (src != null && Regex("^\\d+:\\d+$").matches(z)) || ASPECTS.any { it.id == z } } ?: "1:1"; docFormat = d.docFormat ?: "deck"; d.slides?.let { slides = it.toString() }; d.pages?.let { pages = it.toString() }
                 d.voice?.takeIf { v -> VOICES.any { it.id == v } }?.let { voice = it } } else st
             if (type == "text") st.grounding = d.search
-            val history = JSONArray().apply { msgs.dropLast(1).filter { it.kind != "insufficient" }.takeLast(20).forEach { put(JSONObject().put("role", if (it.role == "user") "user" else "assistant").put("content", it.memoryText().take(8000))) } }
+            val history = JSONArray().apply { msgs.dropLast(1).filter { it.kind != "insufficient" }.takeLast(8).forEach { put(JSONObject().put("role", if (it.role == "user") "user" else "assistant").put("content", it.memoryText().take(2000))) } }
             val id = remoteId ?: (if (temp) null else runCatching { Backend.newChat(type, t.take(40)) }.getOrNull()?.also { remoteId = it })
             id?.let { runCatching { Backend.saveMessage(it, "user", t) } }
             val tp = tmpl; val finalPrompt = when { tp == null -> t; type == "video" -> "${tp.prompt} Subject: $t"
                 type == "image" -> listOfNotNull(tp.prompt, IDENTITY_LOCK.takeIf { tp.requiresPhoto || sentFiles.length() > 0 }, QUALITY_ANCHOR, t.takeIf { it.isNotBlank() }?.let { "Additional User Details: $it" }, NEGATIVE_DIRECTIVES).joinToString("\n\n")
                 else -> t }
-            val body = use.body(if (et == "document") "text" else et, if (et == "text") finalPrompt + "\n\n" + ReplyShape.HINT else finalPrompt, id, history, sentFiles)
+            val body = use.body(if (et == "document" || et == "general") "text" else et, if (et == "text" && msgs.count { it.role == "user" } <= 1) finalPrompt + "\n\n" + ReplyShape.HINT else finalPrompt, id, history, sentFiles)
             if (temp) body.put("temporary", true).put("skipMemory", true).put("saveHistory", false)
             if (ack) body.put("textRiskAcknowledged", true); forceModel?.let { body.put("model", it) }
             if (src != null) { body.put("isEdit", true); sentMask?.let { body.put("maskData", it) } }
@@ -447,30 +450,31 @@ fun WebChatScreen(preview: Boolean, type: String, draft: String = "", sample: Li
                     stream.flush { piece -> acc.append(piece); upd { it.copy(text = acc.toString(), thought = thought.toString()) } }
                     // Never empty-handed: one silent retry before giving up honestly.
                     if (acc.isEmpty()) { activity = tr(R.string.ct_retry); upd { m -> m.copy(steps = m.steps + Step(tr(R.string.ct_retry), emptyList(), "done")) }
-                        runCatching { Backend.sse("/api/generate", body) { ev -> ev.optString("text").takeIf { it.isNotEmpty() }?.let { acc.append(it) }; if (ev.has("replaceContent")) { acc.clear(); acc.append(ev.optString("replaceContent")) }; upd { it.copy(text = acc.toString()) } } } }
+                        runCatching { Backend.sse("/api/generate", JSONObject(body.toString()).put("files", JSONArray())) { ev -> ev.optString("text").takeIf { it.isNotEmpty() }?.let { acc.append(it) }; if (ev.has("replaceContent")) { acc.clear(); acc.append(ev.optString("replaceContent")) }; upd { it.copy(text = acc.toString()) } } } }
                     // Automatic continuation when the output was cut (token limit, open code fence, unclosed HTML).
                     var part = 1
-                    while (part < 6 && acc.isNotEmpty() && isCut(acc.toString(), finish, et)) { part++; finish = ""
+                    while (part < 2 && acc.isNotEmpty() && isCut(acc.toString(), finish, et)) { part++; finish = ""
                         activity = tr(R.string.ct_continue, part); upd { m -> m.copy(steps = m.steps + Step(tr(R.string.ct_continue, part), emptyList(), "done")) }
-                        val cb = JSONObject(body.toString()).put("prompt", tr(R.string.ct_prompt) + "\n" + acc.takeLast(600))
-                            .put("history", JSONArray(body.optJSONArray("history")?.toString() ?: "[]").put(JSONObject().put("role", "user").put("content", t.take(6000))).put(JSONObject().put("role", "assistant").put("content", acc.takeLast(12000).toString())))
+                        val cb = JSONObject(body.toString()).put("prompt", tr(R.string.ct_prompt) + "\n" + acc.takeLast(1500))
+                            .put("files", JSONArray())
+                            .put("history", JSONArray().put(JSONObject().put("role", "user").put("content", t.take(1500))).put(JSONObject().put("role", "assistant").put("content", acc.takeLast(1500).toString())))
                         val before = acc.length
                         runCatching { Backend.sse("/api/generate", cb) { ev -> ev.optString("text").takeIf { it.isNotEmpty() }?.let { acc.append(it) }; ev.optString("finishReason").takeIf { it.isNotBlank() }?.let { finish = it }; upd { it.copy(text = acc.toString()) } } }
                         if (acc.length == before) break }
                     // Verification pass: JSON blocks must parse; if not, ask for a repaired block once.
                     Regex("```json\\s*([\\s\\S]*?)```").findAll(acc).map { it.groupValues[1] }.firstOrNull { b -> runCatching { if (b.trim().startsWith("[")) JSONArray(b) else JSONObject(b) }.isFailure }?.let { bad ->
                         activity = tr(R.string.ct_verify); upd { m -> m.copy(steps = m.steps + Step(tr(R.string.ct_verify_fail), emptyList(), "done")) }
-                        val fix = StringBuilder(); runCatching { Backend.sse("/api/generate", JSONObject(body.toString()).put("prompt", tr(R.string.ct_fix_json) + "\n```json\n" + bad.take(20000) + "\n```").put("history", JSONArray())) { ev -> ev.optString("text").takeIf { it.isNotEmpty() }?.let { fix.append(it) } } }
+                        val fix = StringBuilder(); runCatching { Backend.sse("/api/generate", JSONObject(body.toString()).put("files", JSONArray()).put("prompt", tr(R.string.ct_fix_json) + "\n```json\n" + bad.take(8000) + "\n```").put("history", JSONArray())) { ev -> ev.optString("text").takeIf { it.isNotEmpty() }?.let { fix.append(it) } } }
                         Regex("```json\\s*([\\s\\S]*?)```").find(fix)?.groupValues?.get(1)?.takeIf { f -> runCatching { if (f.trim().startsWith("[")) JSONArray(f) else JSONObject(f) }.isSuccess }?.let { good ->
                             val txt = acc.toString().replace(bad, "\n" + good.trim() + "\n"); acc.clear(); acc.append(txt); upd { m -> m.copy(text = txt, steps = m.steps + Step(tr(R.string.ct_verify_ok), emptyList(), "done")) } } }
                     // UI: real sandbox check of the HTML, then one self-repair turn with the sandbox's own findings.
                     val html = Regex("```html\\s*([\\s\\S]*?)```").find(acc)?.groupValues?.get(1)
-                    if (et == "ui" && html != null && html.length > 200) { activity = tr(R.string.ct_sandbox); upd { m -> m.copy(steps = m.steps + Step(tr(R.string.ct_sandbox), emptyList(), "running")) }
+                    if (et == "ui" && st.uiMode != "plan" && html != null && html.length > 200) { activity = tr(R.string.ct_sandbox); upd { m -> m.copy(steps = m.steps + Step(tr(R.string.ct_sandbox), emptyList(), "running")) }
                         runCatching { Backend.call("/api/ui/sandbox-validate", JSONObject().put("html", html.take(100_000)).put("prompt", "Inspect this HTML for syntax errors, broken tags, script errors and RTL/accessibility issues. Start your answer with PASS or FAIL.")) }
                             .onSuccess { r -> val out = r.optString("outputText"); val pass = !Regex("(?i)^\\s*FAIL|\\bSyntaxError\\b|Uncaught").containsMatchIn(out)
                                 upd { m -> m.copy(steps = m.steps.dropLast(1) + Step(if (pass) tr(R.string.ct_sandbox_ok) else tr(R.string.ct_sandbox_fail), emptyList(), "done", out.take(220))) }
                                 if (!pass) { activity = tr(R.string.ct_repair); val fix = StringBuilder()
-                                    runCatching { Backend.sse("/api/generate", JSONObject(body.toString()).put("prompt", tr(R.string.ct_repair_prompt) + "\n" + out.take(3000) + "\n```html\n" + html.take(60000) + "\n```")) { ev -> ev.optString("text").takeIf { it.isNotEmpty() }?.let { fix.append(it) }; if (ev.has("replaceContent")) { fix.clear(); fix.append(ev.optString("replaceContent")) } } }
+                                    runCatching { Backend.sse("/api/generate", JSONObject(body.toString()).put("files", JSONArray()).put("history", JSONArray().put(JSONObject().put("role", "user").put("content", t.take(1500))).put(JSONObject().put("role", "assistant").put("content", acc.takeLast(1500).toString()))).put("prompt", tr(R.string.ct_repair_prompt) + "\n" + out.take(1500) + "\n```html\n" + html.take(12000) + "\n```")) { ev -> ev.optString("text").takeIf { it.isNotEmpty() }?.let { fix.append(it) }; if (ev.has("replaceContent")) { fix.clear(); fix.append(ev.optString("replaceContent")) } } }
                                     if (Regex("```html").containsMatchIn(fix)) { acc.clear(); acc.append(fix); upd { m -> m.copy(text = fix.toString(), steps = m.steps + Step(tr(R.string.ct_repaired), emptyList(), "done")) } } } }
                             .onFailure { e -> upd { m -> m.copy(steps = m.steps.dropLast(1) + Step(tr(R.string.ct_sandbox_skip), emptyList(), "done", humanError(e).take(120))) } } }
                     if (acc.isEmpty()) upd { it.copy(text = tr(R.string.s_90f65bb8)) }
@@ -1030,8 +1034,8 @@ data class Decision(val tool: String, val model: String? = null, val quality: St
  *  (the text model can still offer to make an image/doc) — never a keyword guess. */
 suspend fun serverRoute(t: String): Decision = runCatching {
     val j = Backend.v1("/decide", org.json.JSONObject().put("task", "chat_route").put("text", t.take(2000)))
-    Decision(j.optString("tool").ifBlank { "text" }, "spectra", "hd", j.optString("aspect").takeIf { it.isNotBlank() && it != "null" }, j.optString("doc_format").takeIf { it.isNotBlank() && it != "null" }, search = j.optBoolean("search"), prompt = t, byModel = true)
-}.getOrElse { Decision("text", "spectra", "hd", null, null, search = false, prompt = t) }
+    Decision(j.optString("tool").ifBlank { "text" }, j.optString("model").ifBlank { null }, j.optString("quality").ifBlank { "standard" }, j.optString("aspect").takeIf { it.isNotBlank() && it != "null" }, j.optString("doc_format").takeIf { it.isNotBlank() && it != "null" }, search = j.optBoolean("search"), prompt = t, byModel = true)
+}.getOrElse { Decision("text", "spectra", "standard", null, null, search = false, prompt = t) }
 
 /** web NajeVersionHistoryDrawer (edit_history by docId=chatId) for UI chats; for image chats every generated image is a version. */
 @OptIn(ExperimentalMaterial3Api::class)

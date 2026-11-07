@@ -194,31 +194,66 @@ private fun L(ar: String, en: String) = if (Lang.en) en else ar
 
 /** Shown to the text model only (not in the bubble). The model decides when a visual is clearer than prose. */
 object ReplyShape {
-    const val HINT = """Reply shape — you decide. Do not wait for the word خريطة. When parts, a comparison, colors, a system, or a few sections are clearer as a concept map or icon rows, emit that shape in the same reply. A short direct answer stays prose. One fenced JSON block, no markdown inside the fence. Never invent image URLs.
-```naje-map
-{"title":"...","root":{"title":"...","text":"..."},"nodes":[{"title":"...","text":"...","icon":"layers","swatch":""}],"result":{"title":"...","text":"..."}}
+    const val HINT = """Reply shape — you decide. A short direct answer stays prose. At most one fenced block. No markdown inside a JSON fence. Never invent image URLs or links. No raw JSON outside a fence.
+Missing details:
+```naje-form
+{"title":"...","fields":[{"id":"f1","label":"...","type":"chips","required":true,"why":"...","options":["...","..."]}]}
 ```
-swatch is a #hex only when that node is a color. icon is one of link, handshake, cloud, palette, spark, book, shield, globe, image, star, users, zap, code, tick, search, key, layers, user, agent, server, repo, light, target.
+type is text, long, number, date, chips, or multi.
+One decision:
+```naje-poll
+{"question":"...","options":["...","..."]}
+```
+Two or three questions:
+```naje-clarify
+1. السؤال
+- خيار
+- خيار
+```
+Parts, a comparison, or a system — do not wait for the word خريطة:
+```naje-map
+{"title":"...","root":{"title":"...","text":"..."},"nodes":[{"title":"...","text":"...","icon":"layers"}],"result":{"title":"...","text":"..."}}
+```
+icon is one of link, handshake, cloud, palette, spark, book, shield, globe, image, star, users, zap, code, tick, search, key, layers, user, agent, server, repo, light, target.
 ```naje-points
 {"title":"...","items":[{"n":"1","icon":"handshake","title":"...","text":"..."}]}
 ```
-A real side icon, never an emoji. naje-geo only for a real place on earth:
-```naje-geo
-{"title":"...","center":[31.9,35.2],"zoom":12,"markers":[{"lat":31.9,"lng":35.2,"title":"...","text":"..."}]}
+```naje-steps
+عنوان: ...
+الخطوة | ماذا يحدث
 ```
-Other shapes only when they fit:
+```naje-architecture
+عنوان: ...
+الطبقة | دورها
+```
+```naje-decisions
+عنوان: ...
+القرار | السبب
+```
 ```naje-choose
 {"title":"...","button":"...","questions":[{"q":"...","options":["..."],"pick":0}]}
 ```
 ```naje-split
-{"items":[{"n":"1","title":"...","text":"...","image":"(image)"}]}
+{"items":[{"n":"1","title":"...","text":"..."}]}
+```
+Only from material the user already gave:
+```naje-quiz
+{"title":"...","questions":[{"q":"...","options":["...","..."],"answer":0,"why":"..."}]}
+```
+```naje-cards
+{"title":"...","cards":[{"front":"...","back":"..."}]}
+```
+A real place on earth, never a concept:
+```naje-geo
+{"title":"...","center":[31.9,35.2],"zoom":12,"markers":[{"lat":31.9,"lng":35.2,"title":"...","text":"..."}]}
 ```
 ```naje-doc
-{"label":"...","title":"...","body":"markdown with \\n"}
+{"label":"...","title":"...","body":"markdown"}
 ```
 ```naje-sources
-{"items":[{"name":"...","url":"(link)"}]}
-```"""
+{"items":[{"name":"...","url":"https://..."}]}
+```
+naje-assessment only when they asked to analyze their personality."""
 }
 
 private fun blockIcon(name: String) = when (name.trim().lowercase()) {

@@ -32,14 +32,19 @@ fun Modifier.najeCanvas(): Modifier = composed { background(Glass.canvas) }
 fun Modifier.najeGlass(radius: Dp = 22.dp, lift: Dp = 10.dp): Modifier = composed {
     val shape = RoundedCornerShape(radius)
     val dark = IsDark
-    shadow(
+    // Hardware blur lives on the drawer (API 31+). Below that, a denser sheet reads as glass instead of a washed card.
+    val frosted = android.os.Build.VERSION.SDK_INT >= 31
+    val solid = if (dark) Color(0xFF18181B) else Color(0xFF09090B)
+    val fallback = if (dark)
+        Brush.verticalGradient(listOf(Color(0xF0141418), Color(0xE009090B)))
+    else
+        Brush.verticalGradient(listOf(Color(0xF0FFFFFF), Color(0xE0E4E4EB)))
+    val sheet = shadow(
         elevation = lift,
         shape = shape,
         clip = false,
         ambientColor = if (dark) Color(0x66000000) else Color(0x14000000),
         spotColor = if (dark) Color(0x99000000) else Color(0x2A000000),
-    )
-        .clip(shape)
-        .background(Glass.fill)
-        .border(1.dp, Glass.rim, shape)
+    ).clip(shape).then(if (frosted) Modifier.background(Glass.fill) else Modifier.background(fallback))
+    if (frosted) sheet.border(1.dp, Glass.rim, shape) else sheet.border(1.25.dp, solid, shape)
 }

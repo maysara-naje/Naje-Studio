@@ -19,17 +19,17 @@ import kotlinx.coroutines.launch
 import org.json.JSONArray
 import org.json.JSONObject
 
-/** Naje Prompt: a normal chat until the idea is clear, then a markdown project file with open questions. Not locked to one model's JSON. */
+/** Naje Prompt: a short chat that can ask with a live card, then a markdown project file. The model is the Naje Core slot, not a fixed publisher id. */
 sealed class PItem { data class User(val t: String) : PItem(); data class Ask(val q: String, val opts: List<String>, val why: String) : PItem()
     data class Talk(val t: String) : PItem()
     data class Md(val file: String) : PItem()
     data class Ready(val title: String, val prompt: String, val bestFor: String) : PItem(); data class Err(val m: String) : PItem() }
 
 fun enginePrompt(idea: String, qa: List<Pair<String, String>>, asked: Int, force: Boolean): String {
-    return """أنت «ناجي برومبت». دردشة قصيرة تفهم فكرة المستخدم بلغته، عربي أو غيرها.
-لا تُخرج JSON ولا تلتزم بمخطط نموذج واحد.
-- إذا الفكرة لسا ناقصة: اسأل سؤالاً واحداً طبيعياً، بجملة أو جملتين. لا قوائم طويلة.
-- إذا فهمت الفكرة كفاية${if (force) " (المستخدم طلب الملف الآن)" else ""}: اكتب ملف Markdown للمشروع داخل سياج واحد يبدأ بـ ```md وينتهي بـ ```.
+    return """أنت «ناجي برومبت». تفهم فكرة المستخدم بلغته، عربي أو غيرها، وتبني برومبت إنتاج جاهز.
+لا تذكر أسماء نماذج. لا تخترع تفاصيل ما قالهاش.
+- إذا الفكرة لسا ناقصة و${if (force) "المستخدم طلب الملف الآن، تجاهل النقص واكتب الملف" else "في تفصيل واحد يغيّر الناتج"}: اسأل بأسلوب طبيعي، جملة أو جملتين، ومعهم بطاقة تفاعل واحدة فقط من بيئة الرد (naje-clarify أو naje-poll أو naje-form). لا أسئلة مكررة. عدد الجولات السابقة: $asked.
+- إذا الفكرة واضحة${if (force) " أو طُلب الملف" else ""}: اكتب ملف المشروع داخل سياج واحد يبدأ بـ ```md وينتهي بـ ```. قبل الملف مسموح بجملة واحدة، وممنوع بطاقة جديدة.
 هيكل الملف:
 # عنوان المشروع
 ## البرومبت
@@ -38,11 +38,11 @@ fun enginePrompt(idea: String, qa: List<Pair<String, String>>, asked: Int, force
 أسئلة ما زالت اختيارية، كل سؤال في سطر يبدأ بـ -.
 ## ملاحظات
 سطر أو سطرين: ليش هذا الشكل، وبأي لغة.
-قواعد: لا تخترع تفاصيل المستخدم ما قالها. إذا قالها، لا تسأل عنها مرة ثانية. الطلب الواضح من أول رسالة يطلع الملف مباشرة.
+الطلب الواضح من أول رسالة يطلع الملف مباشرة.
 
 الفكرة:
 $idea
-""" + qa.joinToString("\n") { "- ${it.first} → ${it.second}" }
+""" + if (qa.isEmpty()) "" else "\nما صار:\n" + qa.joinToString("\n") { "- ${it.first} → ${it.second}" }
 }
 
 @Composable
@@ -63,12 +63,16 @@ fun PromptStudio(preview: Boolean) {
         scope.launch {
             runCatching {
                 val acc = StringBuilder()
-                Backend.sse("/api/generate", JSONObject().put("type", "text").put("prompt", enginePrompt(idea!!, qa, qa.size, force)).put("history", JSONArray()).put("files", JSONArray())) { ev ->
+                Backend.sse("/api/generate", JSONObject().put("type", "text").put("model", "core").put("prompt", enginePrompt(idea!!, qa, qa.size, force)).put("history", JSONArray()).put("files", JSONArray())) { ev ->
                     ev.optString("text").takeIf { it.isNotEmpty() }?.let { acc.append(it) }; if (ev.has("replaceContent")) { acc.clear(); acc.append(ev.optString("replaceContent")) } }
                 val raw = acc.toString().trim()
-                val fenced = Regex("```(?:md|markdown)?\\s*([\\s\\S]*?)```").find(raw)?.groupValues?.getOrNull(1)?.trim()
-                val md = fenced?.takeIf { it.startsWith("#") } ?: raw.takeIf { it.startsWith("#") }
-                if (md != null) items.add(PItem.Md(md)) else items.add(PItem.Talk(raw.ifBlank { if (Lang.en) "Say that again in a sentence." else "عيدها بجملة." }))
+                val mdFence = Regex("```(?:md|markdown)\\s*([\\s\\S]*?)```").find(raw)
+                val md = mdFence?.groupValues?.getOrNull(1)?.trim()?.takeIf { it.startsWith("#") }
+                    ?: raw.takeIf { it.startsWith("#") && !it.contains("```") }
+                val around = if (mdFence != null) raw.removeRange(mdFence.range).trim() else ""
+                if (around.isNotBlank()) items.add(PItem.Talk(around))
+                if (md != null) items.add(PItem.Md(md))
+                else if (around.isBlank()) items.add(PItem.Talk(raw.ifBlank { if (Lang.en) "Say that again in a sentence." else "عيدها بجملة." }))
             }.onFailure { items.add(PItem.Err(it.message ?: tr(R.string.s_ab6d4a0b))) }
             busy = false
         }
@@ -79,7 +83,7 @@ fun PromptStudio(preview: Boolean) {
                 Text(tr(R.string.s_0f251187), color = Muted, modifier = Modifier.padding(top = 8.dp)) }
             items(items) { it0 -> when (val it = it0) {
                 is PItem.User -> Row(Modifier.fillMaxWidth().padding(start = 48.dp), horizontalArrangement = Arrangement.End) { Text(it.t, Modifier.background(Raised, RoundedCornerShape(20.dp)).padding(16.dp, 10.dp), color = Ink) }
-                is PItem.Talk -> Text(it.t, color = Ink, style = MaterialTheme.typography.bodyLarge)
+                is PItem.Talk -> CompositionLocalProvider(LocalReply provides { ans -> turn(ans) }) { RichText(it.t) }
                 is PItem.Md -> Column(Modifier.fillMaxWidth().tile(16.dp).padding(16.dp)) {
                     Text(if (Lang.en) "Project prompt" else "برومبت المشروع", style = MaterialTheme.typography.titleMedium, color = Ink)
                     Text(it.file, color = Ink, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.padding(top = 10.dp))

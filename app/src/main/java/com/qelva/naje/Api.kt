@@ -268,7 +268,7 @@ object Backend {
     suspend fun transition(id: String, event: String) = call("/api/missions/$id/transition", JSONObject().put("event", event))
     /** Port of web lib/askNaje.ts: POST /api/generate {type:"text"}; accepts SSE or JSON. */
     suspend fun askNaje(prompt: String, model: String = "core", history: JSONArray = JSONArray()): String {
-        val raw = raw(BuildConfig.API_BASE + "/api/generate", JSONObject().put("type", "text").put("prompt", prompt).put("history", history).put("model", model))
+        val raw = raw(BuildConfig.API_BASE + "/api/generate", JSONObject().put("type", "text").put("prompt", prompt).put("history", history).put("model", model).put("widgets", false))
         if (raw.contains("data:")) { var acc = ""
             raw.lineSequence().map { it.trim() }.filter { it.startsWith("data:") }.map { it.removePrefix("data:").trim() }.filter { it.isNotEmpty() && it != "[DONE]" }.forEach { p ->
                 val j = runCatching { JSONObject(p) }.getOrNull()
@@ -461,7 +461,7 @@ object Backend {
 - video: أي طلب فيديو أو مقطع متحرك.
 - react: فقط إذا كانت الرسالة كلها إقراراً أو شكراً أو ضحكاً أو وداعاً قصيراً لا يحمل أي معلومة أو طلب (أمثلة: تمام، ok، أوكي، شكراً، مشكور، 👍، هههه، تصبح على خير) ضع إيموجي واحداً مناسباً (👍 ❤️ 😂 🙏 👌 🌙) مع tool=chat. اترك react فارغاً إذا احتوت الرسالة على أي طلب أو تعديل أو سؤال أو رفض أو نفي (أمثلة يجب الرد عليها: "تمام بس غيّر اللون"، "تمام ابعتلي نسخة"، "لا"، "مش هيك"، "ok what is…"). التحية في أول المحادثة (هلا، مرحبا، hi) تحتاج رداً وليست react. قيمة react إيموجي واحد فقط، لا كلمات.""" + (if (hasFiles) tr(R.string.s_d63bdf5d) else "") + tr(R.string.s_6c86cf98) + prompt
         val acc = StringBuilder()
-        withTimeout(8_000) { sse("/api/generate", JSONObject().put("prompt", sys).put("type", "text").put("model", "lite").put("history", JSONArray()).put("files", JSONArray())
+        withTimeout(8_000) { sse("/api/generate", JSONObject().put("prompt", sys).put("type", "text").put("model", "lite").put("history", JSONArray()).put("files", JSONArray()).put("widgets", false)
             .put("enableSearchGrounding", false).put("textRiskAcknowledged", false)) { ev -> ev.optString("text").takeIf { it.isNotEmpty() }?.let { acc.append(it) }; if (ev.has("replaceContent")) { acc.clear(); acc.append(ev.optString("replaceContent")) } } }
         val raw = Regex("\\{[\\s\\S]*\\}").find(acc)?.value ?: return null
         val j = JSONObject(raw); val tool = j.optString("tool").let { if (it == "chat") "text" else it }

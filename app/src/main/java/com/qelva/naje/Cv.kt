@@ -460,20 +460,32 @@ private val SECTIONS = listOf("identity", "contact", "experience", "education", 
 }
 private val TextStyleBig = androidx.compose.ui.text.TextStyle(fontSize = 64.sp, fontWeight = FontWeight.Black, lineHeight = 64.sp)
 
+private const val CV_SHEET_FALLBACK = """<!DOCTYPE html><html lang="ar" dir="rtl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><style>
+@font-face{font-family:'Cairo';src:url('font/cairo.ttf') format('truetype');font-weight:400 700;}
+html,body{margin:0;background:#ececf1;font-family:'Cairo',sans-serif}
+.sheet{box-sizing:border-box;width:min(210mm,100%);min-height:297mm;margin:16px auto;background:#fff;color:#111;padding:22mm 18mm;box-shadow:0 18px 48px rgba(9,9,11,.18)}
+h1{margin:0;font-size:28px;font-weight:700}
+p{color:#444;font-size:15px;line-height:1.7}
+</style></head><body><article class="sheet"><h1>CV</h1><p>تعذّر رسم السيرة من القالب. أعد فتح المعاينة.</p></article></body></html>"""
+
 /** In-app document view of the website's cvToHtml — no nested scroll, no crash. */
 @Composable private fun CvPdfView(cv: JSONObject) {
     val ctx = LocalContext.current
-    val html = remember(cv.toString()) { runCatching { CvJs.str(ctx, "cvToHtml", cv) }.getOrNull()?.takeIf { it.isNotBlank() } ?: "<html><body style='font-family:sans-serif;padding:24px'>CV</body></html>" }
+    val page = remember(cv.toString()) {
+        val built = runCatching { CvJs.str(ctx, "cvToHtml", cv) }.getOrNull()?.takeIf { it.isNotBlank() }
+        (built ?: CV_SHEET_FALLBACK) to (built == null)
+    }
     AndroidView(factory = { c ->
         android.webkit.WebView(c).apply {
             settings.javaScriptEnabled = false
+            settings.allowFileAccess = true
             settings.builtInZoomControls = true
             settings.displayZoomControls = false
             settings.loadWithOverviewMode = true
             settings.useWideViewPort = true
             setBackgroundColor(android.graphics.Color.WHITE)
         }
-    }, update = { it.loadDataWithBaseURL(null, html, "text/html", "utf-8", null) }, modifier = Modifier.fillMaxSize())
+    }, update = { it.loadDataWithBaseURL(if (page.second) "file:///android_res/" else null, page.first, "text/html", "utf-8", null) }, modifier = Modifier.fillMaxSize())
 }
 
 /* ---------------- A4 paper (kept for the print path's layout reference) ---------------- */

@@ -26,7 +26,13 @@ object SpendGuard {
     /** The task waiting on the first-time choice; it runs (or waits for approval in ask mode) once the user picks. */
     var pending by mutableStateOf<(() -> Unit)?>(null); var sheet by mutableStateOf(false)
     suspend fun loadServer(ctx: Context) {
-        val m = runCatching { JSONObject(Backend.get("/v1/me/spend-mode")).optString("mode").takeIf { it == "auto" || it == "ask" } }.getOrElse { return }
+        val result = runCatching { JSONObject(Backend.get("/v1/me/spend-mode")).optString("mode").takeIf { it == "auto" || it == "ask" } }
+        if (result.isFailure) {
+            loaded = true
+            if (mode == null) { mode = "ask"; autoAllow = false }
+            return
+        }
+        val m = result.getOrNull()
         mode = m; loaded = true
         if (m != null) { autoAllow = m == "auto"; save(ctx) }
     }
@@ -40,7 +46,7 @@ object SpendGuard {
         pending = task; sheet = true; return true
     }
     private fun key() = "spend_" + (Backend.uid ?: "anon")
-    fun load(ctx: Context) { val p = ctx.getSharedPreferences(key(), 0); autoAllow = p.getBoolean("auto", false); cap = p.getInt("cap", 0) }
+    fun load(ctx: Context) { cap = ctx.getSharedPreferences(key(), 0).getInt("cap", 0) }
     fun save(ctx: Context) { ctx.getSharedPreferences(key(), 0).edit().putBoolean("auto", autoAllow).putInt("cap", cap).apply() }
     /** null = go ahead; otherwise the reason to ask first. */
     fun ask(cost: Double, balance: Double?): String? = when {

@@ -419,42 +419,32 @@ fun webSample(screen: String?, type: String): List<Msg> = when {
 
 @OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
 @Composable
-fun TopBar(tab: Tab, model: String?, onMenu: () -> Unit, onModel: () -> Unit, onNew: () -> Unit, temp: Boolean = false, onTemp: (() -> Unit)? = null, preview: Boolean, onOpenChat: (String, String) -> Unit = { _, _ -> }, currentType: String = "text", onSettings: () -> Unit = {}, scrolled: Boolean = false) = Column(Modifier.fillMaxWidth().background(Glass.fill)) {
-    // Website Chat.tsx header: ~52–56 glass bar, sidebar toggle start, center «دردشة مؤقتة» when temp, ghost / new-chat+⋮ at the end.
+fun TopBar(tab: Tab, model: String?, onMenu: () -> Unit, onModel: () -> Unit, onNew: () -> Unit, temp: Boolean = false, onTemp: (() -> Unit)? = null, preview: Boolean, onOpenChat: (String, String) -> Unit = { _, _ -> }, currentType: String = "text", onSettings: () -> Unit = {}, scrolled: Boolean = false) = Column(Modifier.fillMaxWidth()) {
+    // Transparent chrome: part of the chat. Before the first message: sidebar + ghost. After it: sidebar + ghost + new chat + ⋮.
+    var sheet by remember { mutableStateOf(preview && PreviewFlags.screen == "convsheet") }
     Box(Modifier.fillMaxWidth().height(52.dp)) {
     Row(Modifier.fillMaxSize().padding(horizontal = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+        val inChat = model != null && ChatBusy.msgCount > 0
         Box { WIconBtn(LuPanelRight, tr(R.string.s_426510a4), size = 36.dp, glyph = 22.dp, tint = W.zinc700, onClick = onMenu)
             if (RunsDot.has) Box(Modifier.align(Alignment.TopEnd).padding(top = 5.dp, end = 5.dp).size(7.dp).clip(CircleShape).background(W.live)) }
         if (model == null) Text(tab.label, fontSize = 14.sp, fontWeight = FontWeight.Bold, color = W.ink, modifier = Modifier.padding(start = 8.dp))
-        else if (temp) Text(if (Lang.en) "Incognito chat" else "دردشة مؤقتة", color = W.muted, fontSize = 12.sp, fontWeight = FontWeight.Medium, modifier = Modifier.padding(start = 8.dp))
+        else if (temp && inChat) Text(if (Lang.en) "Incognito chat" else "دردشة مؤقتة", color = W.muted, fontSize = 12.sp, fontWeight = FontWeight.Medium, modifier = Modifier.padding(start = 8.dp))
         Spacer(Modifier.weight(1f))
-        val inChat = model != null && ChatBusy.msgCount > 0
-        // t448u: entering a chat shows the temporary-chat ghost; once the first message is sent it morphs (220ms, no jump) into new-chat + ⋮.
-        val mode = when { inChat -> 2; model != null && onTemp != null -> 1; else -> 0 }
-        AnimatedContent(mode, transitionSpec = {
-            (fadeIn(tween(220, easing = FastOutSlowInEasing)) + scaleIn(tween(220, easing = FastOutSlowInEasing), initialScale = .82f))
-                .togetherWith(fadeOut(tween(140)) + scaleOut(tween(140), targetScale = .82f)).using(SizeTransform(clip = false) { _, _ -> tween(220, easing = FastOutSlowInEasing) })
-        }, contentAlignment = Alignment.CenterEnd, label = "headerMorph") { m ->
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                when (m) {
-                    2 -> {
-                        WIconBtn(LuNewChat, if (Lang.en) "New chat" else "دردشة جديدة", size = 36.dp, glyph = 20.dp, tint = W.zinc700) { NewSpace.open = true }
-                        Spacer(Modifier.width(4.dp))
-                        if (temp) TempOverflowMenu(hasMessages = true, transcript = ChatBusy.transcript, onEnd = { TempLeave.ask(ChatBusy.msgCount) { TempChat.on = false; onNew() } })
-                        else { var sheet by remember { mutableStateOf(preview && PreviewFlags.screen == "convsheet") }
-                            WIconBtn(LuEllipsisVertical, if (Lang.en) "Chat options" else "خيارات المحادثة", size = 36.dp, glyph = 20.dp, tint = W.zinc700, active = sheet) { sheet = true }
-                            if (sheet) ConversationSheet(preview, onNew) { sheet = false } }
-                    }
-                    1 -> WIconBtn(NajeGhost, if (temp) (if (Lang.en) "Temporary chat on. Tap to end" else "الدردشة المؤقتة شغّالة، اضغط لإنهائها") else (if (Lang.en) "Start a temporary chat" else "ابدأ دردشة مؤقتة"),
-                        size = 36.dp, glyph = 22.dp, tint = if (temp) W.ink else W.zinc700, active = temp) { onTemp?.invoke() }
-                    else -> Spacer(Modifier.size(1.dp))
-                }
-            }
+        if (inChat) {
+            if (onTemp != null) WIconBtn(NajeGhost, if (temp) (if (Lang.en) "Temporary chat on" else "الدردشة المؤقتة شغّالة") else (if (Lang.en) "Temporary chat" else "دردشة مؤقتة"),
+                size = 36.dp, glyph = 22.dp, tint = if (temp) W.ink else W.zinc700, active = temp) { onTemp.invoke() }
+            WIconBtn(LuNewChat, if (Lang.en) "New chat" else "دردشة جديدة", size = 36.dp, glyph = 20.dp, tint = W.zinc700) { NewSpace.open = true }
+            Spacer(Modifier.width(4.dp))
+            if (temp) TempOverflowMenu(hasMessages = true, transcript = ChatBusy.transcript, onEnd = { TempLeave.ask(ChatBusy.msgCount) { TempChat.on = false; onNew() } })
+            else {
+                WIconBtn(LuEllipsisVertical, if (Lang.en) "Chat options" else "خيارات المحادثة", size = 36.dp, glyph = 20.dp, tint = W.zinc700, active = sheet) { sheet = true }
+                if (sheet) ConversationSheet(preview, onNew) { sheet = false } }
+        } else if (model != null && onTemp != null) {
+            WIconBtn(NajeGhost, if (temp) (if (Lang.en) "Temporary chat on. Tap to end" else "الدردشة المؤقتة شغّالة، اضغط لإنهائها") else (if (Lang.en) "Start a temporary chat" else "ابدأ دردشة مؤقتة"),
+                size = 36.dp, glyph = 22.dp, tint = if (temp) W.ink else W.zinc700, active = temp) { onTemp.invoke() }
         }
     }
-    } // Box 52dp
-    Box(Modifier.fillMaxWidth().height(1.dp).background(W.line.copy(alpha = .5f)))
-    // No centered logo mark — model chip lives in the composer only.
+    }
 }
 
 @Composable
@@ -808,22 +798,12 @@ object PreviewFlags {
 
 @Composable fun OnboardingGate(content: @Composable () -> Unit) {
     val ctx = LocalContext.current; val p = remember { ctx.getSharedPreferences("naje", 0) }
-    var done by remember { mutableStateOf(p.getBoolean("onboarded", false) || Backend.auth?.currentUser == null) }
-    var showTry by remember { mutableStateOf(false) }
-    var showGift by remember { mutableStateOf(false) }
-    when {
-        !done -> Onboarding(false) {
-            p.edit().putBoolean("onboarded", true).apply(); done = true
-            if (!Prefs.firstTrySeen(ctx)) showTry = true
-            else if (!Prefs.welcomeGiftSeen(ctx)) showGift = true
-        }
-        showTry -> FirstTrySheet {
-            Prefs.setFirstTrySeen(ctx); showTry = false
-            if (!Prefs.welcomeGiftSeen(ctx)) showGift = true
-        }
-        showGift -> WelcomeGiftSheet { Prefs.setWelcomeGiftSeen(ctx); showGift = false }
-        else -> content()
-    }
+    var named by remember { mutableStateOf(p.getBoolean("najeCall", false) || Backend.auth?.currentUser == null) }
+    if (!named) Onboarding(false) {
+        p.edit().putBoolean("najeCall", true).putBoolean("onboarded", true).apply()
+        Prefs.setFirstTrySeen(ctx); Prefs.setWelcomeGiftSeen(ctx)
+        named = true
+    } else content()
 }
 
 /** DETAILS #223 — three real one-tap tries, not a carousel. */
@@ -867,26 +847,32 @@ object PreviewFlags {
     }
 }
 
-/** web OnboardingWizard: 3 steps, then users/{uid}.hasCompletedOnboarding = true */
+/** After login: the name Naje should use, and the age. Then straight into the chat. */
 @Composable fun Onboarding(preview: Boolean, finish: () -> Unit) {
-    val steps = listOf(
-        Triple(Icons.Outlined.ChatBubbleOutline, tr(R.string.s_36b33f23), tr(R.string.s_2e428b62)),
-        Triple(Icons.Outlined.GridView, tr(R.string.s_aa80d9c7), tr(R.string.s_2264c219)),
-        Triple(Icons.Outlined.Toll, tr(R.string.s_00fdc3f0), tr(R.string.s_265b6958)))
-    var i by remember { mutableIntStateOf(0) }; val scope = rememberCoroutineScope()
-    Column(Modifier.fillMaxSize().systemBarsPadding().padding(24.dp)) {
-        Row(Modifier.fillMaxWidth().padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            steps.indices.forEach { k -> Box(Modifier.weight(1f).height(3.dp).clip(RoundedCornerShape(2.dp)).background(if (k <= i) Ink else Line)) } }
-        Spacer(Modifier.weight(1f))
-        AnimatedContent(i, transitionSpec = { fadeIn(tween(200)) togetherWith fadeOut(tween(120)) }, label = "ob") { k -> Column {
-            Text(steps[k].second, style = MaterialTheme.typography.headlineMedium, color = Ink)
-            Text(steps[k].third, style = MaterialTheme.typography.bodyLarge, color = Muted, modifier = Modifier.padding(top = 12.dp)) } }
-        Spacer(Modifier.weight(1.4f))
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            if (i > 0) TextButton({ i-- }, Modifier.heightIn(min = 48.dp)) { Text(tr(R.string.s_11e83767)) }
-            Spacer(Modifier.weight(1f))
-            Button({ if (i < steps.lastIndex) i++ else { if (!preview) scope.launch { Backend.uid?.let { u -> runCatching { Backend.fsPatch("users", u, org.json.JSONObject().put("hasCompletedOnboarding", true)) } } }; finish() } },
-                Modifier.heightIn(min = 52.dp), shape = RoundedCornerShape(12.dp)) { Text(if (i < steps.lastIndex) tr(R.string.s_8435afd9) else tr(R.string.s_aa924464)) }
+    val u = Backend.auth?.currentUser; val scope = rememberCoroutineScope()
+    var name by remember { mutableStateOf(if (preview) "" else u?.displayName.orEmpty()) }
+    var age by remember { mutableStateOf("") }
+    val ageN = age.toIntOrNull()
+    Column(Modifier.fillMaxSize().systemBarsPadding().imePadding().padding(horizontal = 28.dp), verticalArrangement = Arrangement.Center) {
+        Text(if (Lang.en) "What should Naje call you?" else "الاسم الذي تحب أن يناديك ناجي به", color = Ink, fontSize = 26.sp, fontWeight = FontWeight.Bold, lineHeight = 34.sp)
+        Spacer(Modifier.height(18.dp))
+        Field(name, { name = it.take(40) }, if (Lang.en) "Name" else "الاسم")
+        Spacer(Modifier.height(14.dp))
+        Text(if (Lang.en) "Age" else "العمر", color = Ink, fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
+        Spacer(Modifier.height(8.dp))
+        Field(age, { age = it.filter { ch -> ch.isDigit() }.take(3) }, if (Lang.en) "Age" else "العمر", kb = KeyboardType.Number)
+        Spacer(Modifier.height(22.dp))
+        Button({
+            if (preview) { finish(); return@Button }
+            scope.launch {
+                runCatching {
+                    u?.updateProfile(com.google.firebase.auth.UserProfileChangeRequest.Builder().setDisplayName(name.trim()).build())?.await()
+                    u?.uid?.let { Backend.fsPatch("users", it, org.json.JSONObject().put("displayName", name.trim()).put("age", ageN).put("hasCompletedOnboarding", true)) }
+                }
+                finish()
+            }
+        }, Modifier.fillMaxWidth().height(52.dp), enabled = name.isNotBlank() && ageN != null && ageN in 1..120, shape = RoundedCornerShape(14.dp)) {
+            Text(if (Lang.en) "Enter the chat" else "ادخل الدردشة")
         }
     }
 }

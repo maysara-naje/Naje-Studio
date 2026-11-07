@@ -71,13 +71,13 @@ val Vermilion @Composable get() = MaterialTheme.colorScheme.onSurface
 
 
 @Composable
-fun CreativelyStudio(preview: Boolean) {
+fun CreativelyStudio(preview: Boolean, onBack: () -> Unit = {}) {
     val a = Vermilion; val base = MaterialTheme.colorScheme
     run {
         CompositionLocalProvider(
             androidx.compose.foundation.text.selection.LocalTextSelectionColors provides androidx.compose.foundation.text.selection.TextSelectionColors(a, a.copy(alpha = .28f)),
             LocalCursorAccent provides a,
-        ) { CreativelyBody(preview) } }
+        ) { CreativelyBody(preview, onBack) } }
 }
 
 /** Registration mark: crosshair + ring, the designer's signature in the corner of every proof. */
@@ -90,7 +90,7 @@ fun CreativelyStudio(preview: Boolean) {
 
 @Composable
 @OptIn(ExperimentalLayoutApi::class)
-private fun CreativelyBody(preview: Boolean) {
+private fun CreativelyBody(preview: Boolean, onBack: () -> Unit = {}) {
     val ctx = LocalContext.current; val scope = rememberCoroutineScope(); val hap = androidx.compose.ui.platform.LocalHapticFeedback.current
     val forms = remember { WebData.load(ctx, "lib__formConfigs").optJSONObject("FORM_CONFIGS") ?: JSONObject() }
     var tab by remember { mutableIntStateOf(0) }
@@ -148,15 +148,7 @@ private fun CreativelyBody(preview: Boolean) {
     }
 
     Column(Modifier.fillMaxSize()) {
-        Row(Modifier.fillMaxWidth().padding(start = 20.dp, end = 20.dp, top = 10.dp), verticalAlignment = Alignment.CenterVertically) {
-            RegMark(); Spacer(Modifier.width(8.dp)); Text("Creatively", color = Ink, fontWeight = FontWeight.SemiBold, fontSize = 13.sp, letterSpacing = 1.5.sp)
-            Text("  ·  " + (if (Lang.en) "for designers" else "للمصممين"), color = Muted, fontSize = 12.sp)
-            Spacer(Modifier.weight(1f)); Box(Modifier.size(width = 22.dp, height = 3.dp).background(Vermilion, RoundedCornerShape(2.dp))) }
-        // t448u: the same segmented icon switch as Build (create · gallery), state kept per tab via `tab`.
-        Box(Modifier.fillMaxWidth().padding(top = 10.dp, bottom = 6.dp), contentAlignment = Alignment.Center) {
-            SegmentedTabs(listOf(SectionTab("create", Icons.Outlined.AutoAwesome, WebData.t(ctx, "creative.create", tr(R.string.cr_create))),
-                SectionTab("gallery", Icons.Outlined.PhotoLibrary, WebData.t(ctx, "creative.gallery", tr(R.string.cr_gallery)))),
-                if (tab == 1) "gallery" else "create", { tab = if (it == "gallery") 1 else 0 }, tabW = 48.dp) }
+        FaceBar("Creatively Studio", Icons.Outlined.Palette, if (tab == 1) "gallery" else "studio", { tab = if (it == "gallery") 1 else 0 }, onBack)
         if (tab == 1) { CreativelyGallery(preview); return@Column }
         val formScroll = rememberScrollState(); if (preview && PreviewFlags.sub.endsWith("@form")) LaunchedEffect(formScroll.maxValue) { formScroll.scrollTo(1500.coerceAtMost(formScroll.maxValue)) }
         Column(Modifier.weight(1f).verticalScroll(formScroll).padding(20.dp).animateContentSize()) {

@@ -19,25 +19,30 @@ import kotlinx.coroutines.launch
 import org.json.JSONArray
 import org.json.JSONObject
 
-/** NajePrompt (web pages/NajePrompt.tsx + lib/najePromptEngine.ts): ask ≤3 clarifying questions, then a ready production prompt. Same transport as the web: askNaje → /api/generate type text. */
-private const val MAX_ASK = 3
+/** Naje Prompt: a normal chat until the idea is clear, then a markdown project file with open questions. Not locked to one model's JSON. */
 sealed class PItem { data class User(val t: String) : PItem(); data class Ask(val q: String, val opts: List<String>, val why: String) : PItem()
+    data class Talk(val t: String) : PItem()
+    data class Md(val file: String) : PItem()
     data class Ready(val title: String, val prompt: String, val bestFor: String) : PItem(); data class Err(val m: String) : PItem() }
 
 fun enginePrompt(idea: String, qa: List<Pair<String, String>>, asked: Int, force: Boolean): String {
-    val stance = if (force || asked >= MAX_ASK) tr(R.string.s_42d06154) else tr(R.string.s_d750a074)
-    return """أنت «ناجي برومبت». طبقة فهم نوايا عربية داخل استوديو ناجي. المستخدم يحكي فكرته باللهجة أو الفصحى — أنت تفهمها وتُخرج برومبت إنتاج جاهز.
-أرجع كائن JSON واحد فقط. بدون Markdown. بدون شرح.
-الأسئلة المطروحة حتى الآن: $asked / $MAX_ASK
-$stance
-إذا الفكرة كافية للإنتاج أرجع:
-{"mode":"ready","title":"عنوان قصير","prompt":"برومبت إنتاج غني وجاهز","bestFor":"image|video|ad|intro|outro|text|ui|code|cv"}
-إذا ينقصك معلومة جوهرية واحدة تغيّر الناتج كثيراً أرجع:
-{"mode":"ask","question":{"id":"q1","q":"سؤال واحد طبيعي","options":["خيار1","خيار2","خيار3"]},"why":"لماذا هذا السؤال يغيّر الناتج"}
-قواعد: سؤال واحد فقط. ممنوع السؤال عن الألوان أو الخطوط أولاً. ممنوع إعادة سؤال معلومة معروفة. الطلبات البسيطة → ready مباشرة. لغة الرد تتبع المستخدم.
+    return """أنت «ناجي برومبت». دردشة قصيرة تفهم فكرة المستخدم بلغته، عربي أو غيرها.
+لا تُخرج JSON ولا تلتزم بمخطط نموذج واحد.
+- إذا الفكرة لسا ناقصة: اسأل سؤالاً واحداً طبيعياً، بجملة أو جملتين. لا قوائم طويلة.
+- إذا فهمت الفكرة كفاية${if (force) " (المستخدم طلب الملف الآن)" else ""}: اكتب ملف Markdown للمشروع داخل سياج واحد يبدأ بـ ```md وينتهي بـ ```.
+هيكل الملف:
+# عنوان المشروع
+## البرومبت
+نص إنتاج جاهز، غني، يمكن لصقه في صورة أو فيديو أو إعلان أو نص.
+## أسئلة مفتوحة
+أسئلة ما زالت اختيارية، كل سؤال في سطر يبدأ بـ -.
+## ملاحظات
+سطر أو سطرين: ليش هذا الشكل، وبأي لغة.
+قواعد: لا تخترع تفاصيل المستخدم ما قالها. إذا قالها، لا تسأل عنها مرة ثانية. الطلب الواضح من أول رسالة يطلع الملف مباشرة.
 
-الفكرة الأصلية: $idea
-""" + qa.joinToString("\n") { tr(R.string.s_7f4b7ef8, it.first, it.second) }
+الفكرة:
+$idea
+""" + qa.joinToString("\n") { "- ${it.first} → ${it.second}" }
 }
 
 @Composable
@@ -46,24 +51,24 @@ fun PromptStudio(preview: Boolean) {
     var idea by remember { mutableStateOf<String?>(if (preview) tr(R.string.s_e65df2f7) else null) }
     val qa = remember { mutableStateListOf<Pair<String, String>>() }
     var input by remember { mutableStateOf("") }; var busy by remember { mutableStateOf(false) }
-    val scope = rememberCoroutineScope(); val clip = LocalClipboardManager.current
+    val scope = rememberCoroutineScope(); val clip = LocalClipboardManager.current; val ctx = androidx.compose.ui.platform.LocalContext.current
     fun turn(text: String, force: Boolean = false) {
         if (busy || text.isBlank()) return
         val lastAsk = items.lastOrNull() as? PItem.Ask
+        val lastTalk = items.lastOrNull() as? PItem.Talk
         items.add(PItem.User(text)); input = ""
-        if (idea == null) idea = text else if (lastAsk != null) qa.add(lastAsk.q to text) else idea = idea + "\n" + text
+        if (idea == null) idea = text else if (lastAsk != null) qa.add(lastAsk.q to text) else if (lastTalk != null) qa.add(lastTalk.t.take(180) to text) else idea = idea + "\n" + text
         if (preview) return
         busy = true
         scope.launch {
             runCatching {
-                suspend fun once(f: Boolean): JSONObject { val acc = StringBuilder()
-                    Backend.sse("/api/generate", JSONObject().put("type", "text").put("prompt", enginePrompt(idea!!, qa, qa.size, f)).put("model", "core").put("history", JSONArray()).put("files", JSONArray())) { ev ->
-                        ev.optString("text").takeIf { it.isNotEmpty() }?.let { acc.append(it) }; if (ev.has("replaceContent")) { acc.clear(); acc.append(ev.optString("replaceContent")) } }
-                    return JSONObject(Regex("\\{[\\s\\S]*\\}").find(acc)?.value ?: throw ApiError("ما فهمنا رد الموديل، جرّب تعيد الصياغة")) }
-                var r = once(force); if (r.optString("mode") == "ask" && (force || qa.size >= MAX_ASK)) r = once(true)
-                if (r.optString("mode") == "ask") { val q = r.optJSONObject("question"); val o = q?.optJSONArray("options")
-                    items.add(PItem.Ask(q?.optString("q").orEmpty(), (0 until (o?.length() ?: 0)).map { o!!.optString(it) }, r.optString("why"))) }
-                else items.add(PItem.Ready(r.optString("title"), r.optString("prompt"), r.optString("bestFor")))
+                val acc = StringBuilder()
+                Backend.sse("/api/generate", JSONObject().put("type", "text").put("prompt", enginePrompt(idea!!, qa, qa.size, force)).put("history", JSONArray()).put("files", JSONArray())) { ev ->
+                    ev.optString("text").takeIf { it.isNotEmpty() }?.let { acc.append(it) }; if (ev.has("replaceContent")) { acc.clear(); acc.append(ev.optString("replaceContent")) } }
+                val raw = acc.toString().trim()
+                val fenced = Regex("```(?:md|markdown)?\\s*([\\s\\S]*?)```").find(raw)?.groupValues?.getOrNull(1)?.trim()
+                val md = fenced?.takeIf { it.startsWith("#") } ?: raw.takeIf { it.startsWith("#") }
+                if (md != null) items.add(PItem.Md(md)) else items.add(PItem.Talk(raw.ifBlank { if (Lang.en) "Say that again in a sentence." else "عيدها بجملة." }))
             }.onFailure { items.add(PItem.Err(it.message ?: tr(R.string.s_ab6d4a0b))) }
             busy = false
         }
@@ -74,10 +79,24 @@ fun PromptStudio(preview: Boolean) {
                 Text(tr(R.string.s_0f251187), color = Muted, modifier = Modifier.padding(top = 8.dp)) }
             items(items) { it0 -> when (val it = it0) {
                 is PItem.User -> Row(Modifier.fillMaxWidth().padding(start = 48.dp), horizontalArrangement = Arrangement.End) { Text(it.t, Modifier.background(Raised, RoundedCornerShape(20.dp)).padding(16.dp, 10.dp), color = Ink) }
+                is PItem.Talk -> Text(it.t, color = Ink, style = MaterialTheme.typography.bodyLarge)
+                is PItem.Md -> Column(Modifier.fillMaxWidth().tile(16.dp).padding(16.dp)) {
+                    Text(if (Lang.en) "Project prompt" else "برومبت المشروع", style = MaterialTheme.typography.titleMedium, color = Ink)
+                    Text(it.file, color = Ink, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.padding(top = 10.dp))
+                    Row(Modifier.padding(top = 8.dp)) {
+                        TextButton({ clip.setText(AnnotatedString(it.file)) }) { Icon(Icons.Outlined.ContentCopy, null, Modifier.size(16.dp)); Spacer(Modifier.width(6.dp)); Text(if (Lang.en) "Copy" else "نسخ") }
+                        TextButton({
+                            val f = java.io.File(java.io.File(ctx.cacheDir, "docs").apply { mkdirs() }, "naje-prompt.md")
+                            f.writeText(it.file)
+                            val uri = androidx.core.content.FileProvider.getUriForFile(ctx, ctx.packageName + ".files", f)
+                            ctx.startActivity(android.content.Intent.createChooser(android.content.Intent(android.content.Intent.ACTION_SEND).setType("text/markdown").putExtra(android.content.Intent.EXTRA_STREAM, uri).addFlags(android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION), "naje-prompt.md"))
+                        }) { Icon(Icons.Outlined.Share, null, Modifier.size(16.dp)); Spacer(Modifier.width(6.dp)); Text("MD") }
+                    }
+                }
                 is PItem.Ask -> Column { Text(it.q, style = MaterialTheme.typography.bodyLarge, color = Ink); if (it.why.isNotBlank()) Text(it.why, color = Muted, fontSize = 13.sp, modifier = Modifier.padding(top = 4.dp))
                     Row(Modifier.padding(top = 8.dp).horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         it.opts.forEach { o -> SuggestionChip({ turn(o) }, { Text(o) }) }
-                        AssistChip({ turn(tr(R.string.s_1ef978b1), force = true) }, { Text(tr(R.string.s_d8205a44)) }) } }
+                        AssistChip({ turn(if (Lang.en) "Write the file" else "اكتب الملف", force = true) }, { Text(if (Lang.en) "Enough, write it" else "كفاية، اكتب الملف") }) } }
                 is PItem.Ready -> Column(Modifier.fillMaxWidth().tile(16.dp).padding(16.dp)) {
                     Text(it.title.ifBlank { tr(R.string.s_563ffdeb) }, style = MaterialTheme.typography.titleMedium, color = Ink)
                     if (it.bestFor.isNotBlank()) Text(tr(R.string.s_b53887c2, it.bestFor), color = Muted, fontSize = 12.sp)

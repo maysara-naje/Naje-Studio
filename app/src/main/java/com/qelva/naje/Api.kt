@@ -340,9 +340,11 @@ object Backend {
 
     // ---- uploads (same endpoints as web) ----
     suspend fun devUnpack(zipB64: String, name: String) = call("/api/developer/unpack", JSONObject().put("zipBase64", zipB64).put("fileName", name))
-    suspend fun sourceAdd(ws: String?, type: String, title: String, content: String?, fileB64: String?, fileName: String?, mime: String?) =
+    suspend fun sourceAdd(ws: String?, type: String, title: String, content: String?, fileB64: String?, fileName: String?, mime: String?, url: String? = null) =
         call("/api/source/add", JSONObject().put("workspaceId", ws ?: "").put("type", type).put("title", title).apply {
-            content?.let { put("content", it) }; fileB64?.let { put("fileBase64", it) }; fileName?.let { put("fileName", it) }; mime?.let { put("mimeType", it) } })
+            content?.let { put("content", it) }; fileB64?.let { put("fileBase64", it) }; fileName?.let { put("fileName", it) }; mime?.let { put("mimeType", it) }
+            if (!url.isNullOrBlank()) put("url", url)
+        })
 
     suspend fun sourceItems(ws: String): List<JSONObject> = JSONObject(get("/api/source/workspace/" + java.net.URLEncoder.encode(ws, "UTF-8"))).optJSONArray("items").let { a -> if (a == null) emptyList() else (0 until a.length()).map { a.getJSONObject(it).let { o -> o.put("_id", o.optString("id")) } } }
     suspend fun devTree(ws: String): List<JSONObject> = JSONObject(get("/api/developer/workspace/" + java.net.URLEncoder.encode(ws, "UTF-8"))).optJSONArray("tree").let { a -> if (a == null) emptyList() else (0 until a.length()).map { a.getJSONObject(it) } }

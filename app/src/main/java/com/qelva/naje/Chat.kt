@@ -117,6 +117,20 @@ fun readCapped(cr: android.content.ContentResolver, u: android.net.Uri, maxBytes
     }
 }
 
+/** Pick a few overlapping windows so a large source is not resent in full on every question. */
+private fun sourceGround(q: String, snips: List<Pair<String, String>>): String {
+    if (snips.isEmpty()) return q
+    val words = q.lowercase().split(Regex("[^\\p{L}\\p{N}]+")).filter { it.length > 2 }.toSet()
+    val ranked = snips.map { (n, b) -> Triple(n, b, words.count { b.lowercase().contains(it) }) }.sortedByDescending { it.third }
+    val block = ranked.take(3).joinToString("\n\n") { (n, b, _) ->
+        val bits = b.split(Regex("\n+")).filter { it.isNotBlank() }.sortedByDescending { p -> words.count { p.lowercase().contains(it) } }
+        val out = StringBuilder()
+        for (p in bits) { if (out.length >= 900) break; if (out.isNotEmpty()) out.append('\n'); out.append(p.take(900 - out.length)) }
+        "# $n\n${out.ifEmpty { b.take(900) }}"
+    }
+    return (if (Lang.en) "Answer only from these excerpts. If the answer is not here, say the source does not say.\n\n" else "أجب فقط من هذه المقتطفات. إذا لم تجد الجواب قل: لم أجد في المصادر.\n\n") + block + "\n\n" + (if (Lang.en) "Question:\n" else "السؤال:\n") + q
+}
+
 fun jobIds(any: Any?, out: MutableList<Pair<String, Boolean>> = mutableListOf()): List<Pair<String, Boolean>> {
     when (any) {
         is JSONObject -> { any.optJSONObject("surfaceWork")?.optString("jobId")?.takeIf { it.isNotBlank() }?.let { out.add(it to true) }
@@ -156,6 +170,16 @@ fun ChatScreen(preview: Boolean, draft: String = "", sample: List<Msg> = emptyLi
     val attachProg = remember { mutableStateMapOf<Long, Float>() }
     val attachNames = remember { mutableStateListOf<String>().apply { addAll(sampleAttach) } }
     var workspaceId by remember { mutableStateOf<String?>(null) }
+    val sourceSnips = remember { mutableStateListOf<Pair<String, String>>() }
+    LaunchedEffect(remoteId) {
+        if (preview || studio?.id != "source" || workspaceId != null) return@LaunchedEffect
+        val rid = remoteId ?: return@LaunchedEffect
+        val ws = runCatching { Backend.fsGet("chats", rid).optString("workspaceId") }.getOrNull()?.takeIf { it.isNotBlank() } ?: return@LaunchedEffect
+        workspaceId = ws
+        runCatching { Backend.sourceItems(ws) }.getOrNull()?.forEach { o ->
+            val ex = o.optString("excerpt"); if (ex.isNotBlank()) sourceSnips.add(o.optString("title").ifBlank { "source" } to ex)
+        }
+    }
     var attachErr by remember { mutableStateOf<String?>(null) }
     val scope = rememberCoroutineScope(); val list = rememberLazyListState(); val view = androidx.compose.ui.platform.LocalView.current
     LaunchedEffect(msgs.size) { if (msgs.isNotEmpty()) list.animateScrollToItem(msgs.size - 1) }
@@ -223,14 +247,19 @@ fun ChatScreen(preview: Boolean, draft: String = "", sample: List<Msg> = emptyLi
                 }
                 if (studio?.id == "source") {
                     attachErr = null
+                    val textBody = if (a.isText) a.bytes.decodeToString().take(200_000) else null
                     val packed = if (a.isText) null else kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { a.b64() }
                     runCatching {
-                        if (a.isText) Backend.sourceAdd(workspaceId, "text", a.name, a.bytes.decodeToString().take(200_000), null, null, null)
+                        if (a.isText) Backend.sourceAdd(workspaceId, "text", a.name, textBody, null, null, null)
                         else Backend.sourceAdd(workspaceId, if (a.isImage) "image" else "file", a.name, null, packed, a.name, a.mime)
                     }.onSuccess {
                         val j = attachments.indexOfFirst { it.id == id }
                         if (j < 0) return@onSuccess
                         workspaceId = it.optString("workspaceId").ifBlank { workspaceId }
+                        val ex = it.optJSONObject("item")?.optString("excerpt").orEmpty()
+                        if (textBody != null) sourceSnips.add(name to textBody.take(12_000))
+                        else if (ex.isNotBlank()) sourceSnips.add(name to ex)
+                        workspaceId?.let { ws -> scope.launch { val cid = remoteId ?: Backend.newChat("source", name.take(40)).also { remoteId = it }; runCatching { Backend.fsPatch("chats", cid, JSONObject().put("workspaceId", ws)) } } }
                         attachments.removeAt(j)
                         attachNames.add(name)
                         Haptic.confirm(view)
@@ -310,18 +339,21 @@ fun ChatScreen(preview: Boolean, draft: String = "", sample: List<Msg> = emptyLi
                 val label = when (m) { "plan_first" -> tr(R.string.s_8fc75cd7); "execute", "brief" -> tr(R.string.s_7651effd); "audit" -> tr(R.string.s_f73ee1fe); else -> tr(R.string.s_b9dae952) }
                 decidedMode = label; label
             } else mode
-            val history = org.json.JSONArray().apply { msgs.dropLast(1).filter { it.role == "user" || it.kind == "reply" || it.kind == "result" }.takeLast(10).forEach { put(JSONObject().put("role", if (it.role == "user") "user" else "assistant").put("content", it.memoryText().take(8000))) } }
+            val histTake = if (studio?.id == "source") 4 else 10
+            val histCap = if (studio?.id == "source") 600 else 8000
+            val history = org.json.JSONArray().apply { msgs.dropLast(1).filter { it.role == "user" || it.kind == "reply" || it.kind == "result" }.takeLast(histTake).forEach { put(JSONObject().put("role", if (it.role == "user") "user" else "assistant").put("content", it.memoryText().take(histCap))) } }
             val ws = workspaceId
             if ((studio?.id == "dev" && ws != null) || studio?.id == "source") {
                 track = true; WorkLive.begin(); BgTasks.start(liveId, studio.id, t.take(140))
                 // Streaming studios (same endpoints/SSE as web Naje Developer / Naje Source)
                 val live = Msg("assistant", ""); msgs.add(live); var cur = live; val acc = StringBuilder(); val media = mutableListOf<String>()
                 fun upd() { val i = msgs.indexOfFirst { it.id == cur.id }; cur = cur.copy(text = acc.toString(), media = media.distinct()); if (i >= 0) msgs[i] = cur }
-                val imgs = org.json.JSONArray().apply { pending.filter { it.isImage }.forEach { put(it.dataUrl()) } }
-                val body = JSONObject().put("prompt", t).put("history", history).put("images", imgs).put("workspaceId", ws ?: "")
-                    .put("modelTier", if (build) "core" else (tier.second ?: "core"))
+                val imgs = org.json.JSONArray().apply { if (studio.id != "source" || pending.any { it.isImage }) pending.filter { it.isImage }.take(2).forEach { put(it.dataUrl()) } }
+                val grounded = if (studio.id == "source") sourceGround(t, sourceSnips) else t
+                val body = JSONObject().put("prompt", grounded).put("history", history).put("images", imgs).put("workspaceId", ws ?: "")
+                    .put("modelTier", if (studio.id == "source") "lite" else if (build) "core" else (tier.second ?: "core"))
                 if (studio.id == "dev") body.put("intent", when (effMode) { tr(R.string.s_f73ee1fe) -> "audit"; tr(R.string.s_7651effd) -> "brief"; else -> "chat" })
-                else body.put("allowWeb", mode == tr(R.string.s_ab79fc14))
+                else body.put("allowWeb", mode == tr(R.string.s_ab79fc14)).put("fleetNote", if (Lang.en) "Answer only from the attached sources. If it is not there, say the source does not say." else "أجب فقط من المصادر المرفقة. إذا لم تجد الجواب قل: لم أجد في المصادر.")
                 runCatching { Backend.sse(if (studio.id == "dev") "/api/developer/chat" else "/api/source/chat", body) { ev ->
                     WorkLive.ingest(ev)
                     ev.optString("text").takeIf { it.isNotEmpty() }?.let { acc.append(it) }
@@ -563,8 +595,30 @@ fun ChatScreen(preview: Boolean, draft: String = "", sample: List<Msg> = emptyLi
         if (studio?.id == "agent" || studio?.id == "dev") LaunchedEffect(workspaceId) { BuildView.workspace = workspaceId }
         if (showFiles) DevFiles(workspaceId, preview) { showFiles = false }
         var showLib by remember { mutableStateOf(preview && PreviewFlags.sub == "library") }
-        if (studio?.id == "source") Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp)) {
-            AssistChip({ showLib = true }, { Text(tr(R.string.sl_title)) }, enabled = workspaceId != null || preview, leadingIcon = { Icon(Icons.Outlined.FolderOpen, null, Modifier.size(18.dp)) }) }
+        var link by remember { mutableStateOf("") }; var paste by remember { mutableStateOf("") }; var adding by remember { mutableStateOf(false) }
+        if (studio?.id == "source") {
+            fun keep(j: JSONObject, title: String, body: String) {
+                workspaceId = j.optString("workspaceId").ifBlank { workspaceId }
+                val ex = j.optJSONObject("item")?.optString("excerpt").orEmpty().ifBlank { body.take(900) }
+                if (ex.isNotBlank()) sourceSnips.add(title to ex)
+                workspaceId?.let { ws -> scope.launch { val id = remoteId ?: Backend.newChat("source", title.take(40)).also { remoteId = it }; runCatching { Backend.fsPatch("chats", id, JSONObject().put("workspaceId", ws)) } } }
+            }
+            Column(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    OutlinedTextField(link, { link = it }, Modifier.weight(1f), singleLine = true, shape = RoundedCornerShape(12.dp), placeholder = { Text(if (Lang.en) "https:// article" else "رابط المقال") })
+                    TextButton({ if (preview) { sourceSnips.add(link to link); link = ""; return@TextButton }; adding = true; scope.launch {
+                        runCatching { Backend.sourceAdd(workspaceId, "url", link.trim(), null, null, null, null, link.trim()) }.onSuccess { keep(it, link.trim(), ""); link = "" }.onFailure { attachErr = it.message }; adding = false
+                    } }, enabled = !adding && link.trim().startsWith("http")) { Text(if (Lang.en) "Add" else "أضف") }
+                }
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    OutlinedTextField(paste, { paste = it }, Modifier.weight(1f), minLines = 1, maxLines = 3, shape = RoundedCornerShape(12.dp), placeholder = { Text(if (Lang.en) "Paste a passage" else "الصق مقطعاً") })
+                    TextButton({ if (preview) { sourceSnips.add("نص" to paste); paste = ""; return@TextButton }; adding = true; val body = paste.trim(); scope.launch {
+                        runCatching { Backend.sourceAdd(workspaceId, "text", if (Lang.en) "Pasted text" else "نص ملصوق", body, null, null, null) }.onSuccess { keep(it, if (Lang.en) "Pasted text" else "نص ملصوق", body); paste = "" }.onFailure { attachErr = it.message }; adding = false
+                    } }, enabled = !adding && paste.isNotBlank()) { Text(if (Lang.en) "Save" else "احفظ") }
+                }
+                AssistChip({ showLib = true }, { Text(tr(R.string.sl_title)) }, enabled = workspaceId != null || preview || sourceSnips.isNotEmpty(), leadingIcon = { Icon(Icons.Outlined.FolderOpen, null, Modifier.size(18.dp)) })
+            }
+        }
         if (showLib) SourceLibrary(workspaceId, preview) { showLib = false }
         snaps?.let { list -> AlertDialog({ snaps = null }, confirmButton = { TextButton({ snaps = null }) { Text(tr(R.string.dv_close)) } }, title = { Text(tr(R.string.dv_snaps)) }, text = {
             if (list.isEmpty()) Text(tr(R.string.dv_none), color = Muted) else Column(verticalArrangement = Arrangement.spacedBy(10.dp)) { list.take(12).forEach { sn -> Row(verticalAlignment = Alignment.CenterVertically) {

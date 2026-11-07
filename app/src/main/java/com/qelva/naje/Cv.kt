@@ -1,6 +1,7 @@
 package com.qelva.naje
 
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.viewinterop.AndroidView
 
 import android.content.Context
 import androidx.compose.animation.AnimatedContent
@@ -28,6 +29,8 @@ import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.launch
 import org.json.JSONArray
 import org.json.JSONObject
+
+private suspend fun cvLite(prompt: String) = Backend.askNaje(prompt, "lite")
 
 /**
  * The web's CV logic (src/lib/cvStudio.ts + cvToHtml) bundled verbatim by tools/build_cvjs.sh and run in Rhino,
@@ -92,13 +95,13 @@ fun CvStudio(preview: Boolean, startTab: Int = 0, gate: Boolean = false) {
         scope.launch { runCatching {
             val truth = CvJs.const(ctx, "NAJE_CV_TRUTH"); val facts = CvJs.str(ctx, "cvFactsForPrompt", cv)
             when (kind) {
-                "summary" -> { val s = clean(Backend.askNaje("$truth\n${CvJs.str(ctx, "summaryPolishInstruction", cv)}\n$facts\nالملخص الحالي:\n${cv.optString("summary").ifBlank { "لا يوجد" }}\n$docLine")); require(s.isNotBlank()); upd { it.put("summary", s) }; toast = w(ctx, "cv.toast.summary") }
-                "headline" -> { val s = clean(Backend.askNaje("$truth\nحسّن المسمّى الوظيفي ليكون تصنيف مهني واضح في 3–7 كلمات. لا ترفع الرتبة إن لم تُذكر. أرجع المسمّى فقط.\nالحالي: ${cv.optString("headline").ifBlank { "لا يوجد" }}\n$facts\n$docLine")).lines().first().take(80); require(s.isNotBlank()); upd { it.put("headline", s) }; toast = w(ctx, "cv.toast.headline") }
-                "cover" -> { val s = clean(Backend.askNaje("$truth\nاكتب خطاب تغطية مهني قصير (120–180 كلمة) من الحقائق التالية فقط. لا تخترع أرقاماً أو جهات أو معدلات أو شهادات. أرجع النص فقط.\n$facts\nإعلان الوظيفة:\n${cv.optString("jobPosting").ifBlank { "غير مرفق" }}\nخطاب حالي:\n${cv.optString("coverLetter").ifBlank { "لا يوجد" }}\n$docLine")); require(s.isNotBlank()); upd { it.put("coverLetter", s) }; toast = w(ctx, "cv.toast.cover") }
-                "linkedin" -> { val s = clean(Backend.askNaje("$truth\nWrite a LinkedIn About section in the first person, 80–140 words, using ONLY the facts below. Do not invent employers, metrics, GPA, or certificates. Return only the text.\n$facts\nCurrent draft:\n${cv.optString("linkedinAbout").ifBlank { "none" }}\n$docLine")); require(s.isNotBlank()); upd { it.put("linkedinAbout", s) }; toast = w(ctx, "cv.toast.linkedin") }
-                "bio" -> { val s = clean(Backend.askNaje("$truth\nWrite a short professional bio in two sentences, under 60 words, using ONLY the facts below. Do not invent employers, metrics, GPA, or certificates. Return only the text.\n$facts\nCurrent draft:\n${cv.optString("shortBio").ifBlank { "none" }}\n$docLine")); require(s.isNotBlank()); upd { it.put("shortBio", s) }; toast = w(ctx, "cv.toast.bio") }
+                "summary" -> { val s = clean(cvLite("$truth\n${CvJs.str(ctx, "summaryPolishInstruction", cv)}\n$facts\nالملخص الحالي:\n${cv.optString("summary").ifBlank { "لا يوجد" }}\n$docLine")); require(s.isNotBlank()); upd { it.put("summary", s) }; toast = w(ctx, "cv.toast.summary") }
+                "headline" -> { val s = clean(cvLite("$truth\nحسّن المسمّى الوظيفي ليكون تصنيف مهني واضح في 3–7 كلمات. لا ترفع الرتبة إن لم تُذكر. أرجع المسمّى فقط.\nالحالي: ${cv.optString("headline").ifBlank { "لا يوجد" }}\n$facts\n$docLine")).lines().first().take(80); require(s.isNotBlank()); upd { it.put("headline", s) }; toast = w(ctx, "cv.toast.headline") }
+                "cover" -> { val s = clean(cvLite("$truth\nاكتب خطاب تغطية مهني قصير (120–180 كلمة) من الحقائق التالية فقط. لا تخترع أرقاماً أو جهات أو معدلات أو شهادات. أرجع النص فقط.\n$facts\nإعلان الوظيفة:\n${cv.optString("jobPosting").ifBlank { "غير مرفق" }}\nخطاب حالي:\n${cv.optString("coverLetter").ifBlank { "لا يوجد" }}\n$docLine")); require(s.isNotBlank()); upd { it.put("coverLetter", s) }; toast = w(ctx, "cv.toast.cover") }
+                "linkedin" -> { val s = clean(cvLite("$truth\nWrite a LinkedIn About section in the first person, 80–140 words, using ONLY the facts below. Do not invent employers, metrics, GPA, or certificates. Return only the text.\n$facts\nCurrent draft:\n${cv.optString("linkedinAbout").ifBlank { "none" }}\n$docLine")); require(s.isNotBlank()); upd { it.put("linkedinAbout", s) }; toast = w(ctx, "cv.toast.linkedin") }
+                "bio" -> { val s = clean(cvLite("$truth\nWrite a short professional bio in two sentences, under 60 words, using ONLY the facts below. Do not invent employers, metrics, GPA, or certificates. Return only the text.\n$facts\nCurrent draft:\n${cv.optString("shortBio").ifBlank { "none" }}\n$docLine")); require(s.isNotBlank()); upd { it.put("shortBio", s) }; toast = w(ctx, "cv.toast.bio") }
                 "exp" -> { val e = cv.getJSONArray("experiences").objs().first { it.optString("id") == id }
-                    val s = Backend.askNaje("$truth\nحوّل مهام هذه الوظيفة إلى 3–5 نقاط سيرة: فعل قوي + ماذا. إن لم يوجد رقم في النص لا تخترع رقماً. سطر لكل نقطة. بدون مقدمات.\nالمسمّى: ${e.optString("title")}\nالجهة: ${e.optString("company")}\nالنص:\n${e.optString("bullets").ifBlank { e.optString("title") }}\n$docLine").trim(); require(s.isNotBlank())
+                    val s = cvLite("$truth\nحوّل مهام هذه الوظيفة إلى 3–5 نقاط سيرة: فعل قوي + ماذا. إن لم يوجد رقم في النص لا تخترع رقماً. سطر لكل نقطة. بدون مقدمات.\nالمسمّى: ${e.optString("title")}\nالجهة: ${e.optString("company")}\nالنص:\n${e.optString("bullets").ifBlank { e.optString("title") }}\n$docLine").trim(); require(s.isNotBlank())
                     upd { c -> c.getJSONArray("experiences").objs().first { it.optString("id") == id }.put("bullets", s) }; toast = w(ctx, "cv.toast.bullets") }
             } }.onFailure { toast = if (it is IllegalArgumentException) w(ctx, "cv.toast.fail") else it.message ?: w(ctx, "cv.toast.fail") }; busy = null } }
 
@@ -113,7 +116,7 @@ fun CvStudio(preview: Boolean, startTab: Int = 0, gate: Boolean = false) {
         val text = draft.trim(); if (text.isBlank() || thinking) return
         draft = ""; thinking = true; turns.add(CvTurn("user", text))
         scope.launch {
-            val raw = runCatching { Backend.askNaje(cvControlPrompt(ctx, cv, text), "core") }.getOrNull().orEmpty()
+            val raw = runCatching { cvLite(cvControlPrompt(ctx, cv, text)) }.getOrNull().orEmpty()
             val fence = Regex("```json\\s*([\\s\\S]*?)```").find(raw)
             val ctrl = fence?.groupValues?.getOrNull(1)?.let { runCatching { JSONObject(it) }.getOrNull() }
             ctrl?.optJSONObject("patch")?.let { patch ->
@@ -133,7 +136,7 @@ fun CvStudio(preview: Boolean, startTab: Int = 0, gate: Boolean = false) {
                     CvBuild(cv, ::upd, busy, ::polish)
                     Text(if (Lang.en) "Coach" else "المدرّب", Modifier.align(Alignment.BottomEnd).padding(16.dp).clip(RoundedCornerShape(12.dp)).background(androidx.compose.ui.graphics.Color(0xFF059669)).clickable { coach = true }.padding(horizontal = 14.dp, vertical = 8.dp), color = androidx.compose.ui.graphics.Color.White, fontSize = 12.sp, fontWeight = FontWeight.Bold)
                 }
-                "preview" -> Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(12.dp)) { CvPaper(cv) }
+                "preview" -> CvPdfView(cv)
                 else -> Column(Modifier.fillMaxSize()) {
                     Column(Modifier.weight(1f).verticalScroll(list).padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                         turns.forEach { turn ->
@@ -457,7 +460,23 @@ private val SECTIONS = listOf("identity", "contact", "experience", "education", 
 }
 private val TextStyleBig = androidx.compose.ui.text.TextStyle(fontSize = 64.sp, fontWeight = FontWeight.Black, lineHeight = 64.sp)
 
-/* ---------------- A4 paper (CvPreview, single-column core) ---------------- */
+/** In-app document view of the website's cvToHtml — no nested scroll, no crash. */
+@Composable private fun CvPdfView(cv: JSONObject) {
+    val ctx = LocalContext.current
+    val html = remember(cv.toString()) { runCatching { CvJs.str(ctx, "cvToHtml", cv) }.getOrNull()?.takeIf { it.isNotBlank() } ?: "<html><body style='font-family:sans-serif;padding:24px'>CV</body></html>" }
+    AndroidView(factory = { c ->
+        android.webkit.WebView(c).apply {
+            settings.javaScriptEnabled = false
+            settings.builtInZoomControls = true
+            settings.displayZoomControls = false
+            settings.loadWithOverviewMode = true
+            settings.useWideViewPort = true
+            setBackgroundColor(android.graphics.Color.WHITE)
+        }
+    }, update = { it.loadDataWithBaseURL(null, html, "text/html", "utf-8", null) }, modifier = Modifier.fillMaxSize())
+}
+
+/* ---------------- A4 paper (kept for the print path's layout reference) ---------------- */
 @Composable private fun CvPaper(cv: JSONObject) {
     val ctx = LocalContext.current; val ar = cv.optString("lang") != "en"
     val paper = Color.White; val ink = Color(0xFF111111); val sub = Color(0xFF555555)
@@ -534,7 +553,7 @@ fun exportDocx(ctx: Context, cv: JSONObject) {
             Button({ if (raw.trim().length < 20) { err = w(ctx, "cv.import.errShort"); return@Button }; busy = true; err = null
                 scope.launch { runCatching {
                     val ui = if (Lang.en) "English" else "Arabic"
-                    val res = Backend.askNaje("${CvJs.const(ctx, "NAJE_CV_TRUTH")}\n\nحوّل نص السيرة التالي إلى JSON:\n{\"patch\":{...},\"confirm\":\"one-sentence summary in $ui of what was written, not invented\"}\n${CvJs.const(ctx, "CV_PATCH_SCHEMA")}\nExtract only what is written. Do not invent jobs, GPAs, or numbers. Leave missing fields out.\nThe confirm sentence must be in $ui. Field values stay in the user's own words.\n\nالنص:\n${raw.trim().take(12000)}")
+                    val res = cvLite("${CvJs.const(ctx, "NAJE_CV_TRUTH")}\n\nحوّل نص السيرة التالي إلى JSON:\n{\"patch\":{...},\"confirm\":\"one-sentence summary in $ui of what was written, not invented\"}\n${CvJs.const(ctx, "CV_PATCH_SCHEMA")}\nExtract only what is written. Do not invent jobs, GPAs, or numbers. Leave missing fields out.\nThe confirm sentence must be in $ui. Field values stay in the user's own words.\n\nالنص:\n${raw.trim().take(12000)}")
                     val body = Regex("```(?:json)?\\s*([\\s\\S]*?)```").find(res)?.groupValues?.get(1) ?: res
                     val start = body.indexOf('{'); val end = body.lastIndexOf('}')
                     if (start < 0 || end <= start) error("shape")

@@ -174,11 +174,11 @@ fun StudioScreen(s0: Studio, preview: Boolean, chatId: String? = null, back: () 
     if (build) BuildHeader(if (s.id == "agent") BUILD_WEB_TABS + BUILD_SETTINGS_TAB else BUILD_WEB_TABS, BuildView.tab,
         { BuildView.tab = it }, BuildView.title, onBack = back, onNew = { NewSpace.open = true }) {
         BuildMenu(preview, s.id == "dev") { id -> Prefs.setBuildMode(ctxBuild, id); s = STUDIOS.first { it.id == id } } }
-    else if (s.id != "cv") WebStudioBar(s, back)
+    else if (s.id != "cv" && s.id != "ad" && s.id != "creative") WebStudioBar(s, back)
     LaunchedEffect(Unit) { if (!preview) UserTier.load() else if (PreviewFlags.sub == "gate") UserTier.rank = 2 }
     val need = STUDIO_MIN_TIER[s.id] ?: 0
     if (((!preview && UserTier.known) || (preview && PreviewFlags.sub == "gate")) && locked(need)) { StudioGate(s.name, need); return@Column }
-    if (s.id == "creative") { CreativelyStudio(preview); return@Column }
+    if (s.id == "creative") { CreativelyStudio(preview, back); return@Column }
     if (s.id == "projects") { ProjectsScreen(preview); return@Column }
     if (s.id == "ident") { IdentStudio(preview); return@Column }
     if (s.id == "brand") { BrandStudio(preview); return@Column }
@@ -214,7 +214,7 @@ fun StudioScreen(s0: Studio, preview: Boolean, chatId: String? = null, back: () 
                     NajeAppSettingsPaneUi(Modifier.fillMaxSize(), onPreview = { BuildView.tab = "preview" }, onCode = { BuildView.tab = "code" })
                 }
             } } }
-        "gen" -> GenStudio(s, preview)
+        "gen" -> GenStudio(s, preview, back)
         "list" -> ListStudio(s, preview)
         else -> StoreStudio(preview)
     }
@@ -230,7 +230,22 @@ fun studioSample(s: Studio): List<Msg> = when (s.id) {
     else -> listOf(Msg("user", s.starters.firstOrNull() ?: s.name), Msg("assistant", tr(R.string.s_0d15d5d9)))
 }
 
-/** Website StudioHeader: 56dp glass bar, back where the site toggles the sidebar, icon tile, title, one-line subtitle. */
+/** Studio face: back on the visual right, studio/gallery in the middle, title on the visual left. */
+@Composable fun FaceBar(title: String, icon: ImageVector, tab: String, onTab: (String) -> Unit, onBack: () -> Unit) {
+    Row(Modifier.fillMaxWidth().height(52.dp).padding(horizontal = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+        IconButton(onBack) { Icon(Icons.AutoMirrored.Outlined.ArrowBack, if (Lang.en) "Back" else "رجوع", tint = W.zinc700) }
+        Box(Modifier.weight(1f), contentAlignment = Alignment.Center) {
+            SegmentedTabs(listOf(
+                SectionTab("studio", icon, if (Lang.en) "Studio" else "استوديو"),
+                SectionTab("gallery", Icons.Outlined.PhotoLibrary, if (Lang.en) "Gallery" else "المعرض"),
+            ), tab, onTab, tabW = 44.dp)
+        }
+        Box(Modifier.size(28.dp).clip(RoundedCornerShape(8.dp)).background(if (IsDark) Color(0xFF27272A) else Color(0xFFF4F4F5)), contentAlignment = Alignment.Center) {
+            Icon(icon, null, Modifier.size(15.dp), tint = W.ink) }
+        Spacer(Modifier.width(6.dp))
+        Text(title, color = W.ink, fontSize = 14.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+    }
+}
 @Composable private fun WebStudioBar(s: Studio, onBack: () -> Unit) {
     Column(Modifier.fillMaxWidth().background(if (IsDark) androidx.compose.ui.graphics.Color(0xE609090B) else androidx.compose.ui.graphics.Color.White.copy(alpha = .92f))) {
         Row(Modifier.fillMaxWidth().height(56.dp).padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -251,11 +266,11 @@ val TungstenDark = androidx.compose.ui.graphics.Color(0xFFE3A845)
 val Tungsten @Composable get() = MaterialTheme.colorScheme.onSurface // web parity: monochrome accent
 
 @Composable
-fun GenStudio(s: Studio, preview: Boolean) {
-    if (s.id != "ad") { GenStudioBody(s, preview); return }
+fun GenStudio(s: Studio, preview: Boolean, onBack: () -> Unit = {}) {
+    if (s.id != "ad") { GenStudioBody(s, preview, onBack); return }
     val a = Tungsten; val base = MaterialTheme.colorScheme
     run {
-        CompositionLocalProvider(androidx.compose.foundation.text.selection.LocalTextSelectionColors provides androidx.compose.foundation.text.selection.TextSelectionColors(a, a.copy(alpha = .3f))) { GenStudioBody(s, preview) } }
+        CompositionLocalProvider(androidx.compose.foundation.text.selection.LocalTextSelectionColors provides androidx.compose.foundation.text.selection.TextSelectionColors(a, a.copy(alpha = .3f))) { GenStudioBody(s, preview, onBack) } }
 }
 
 /** Slate mark: a clapperboard stripe in Tungsten — Naje Ad's corner signature. */
@@ -267,7 +282,7 @@ fun GenStudio(s: Studio, preview: Boolean) {
 } }
 
 @Composable
-private fun GenStudioBody(s: Studio, preview: Boolean) {
+private fun GenStudioBody(s: Studio, preview: Boolean, onBack: () -> Unit = {}) {
     val ctx = LocalContext.current
     var mode by remember { mutableStateOf(s.modes.first()) }; var fmt by remember { mutableStateOf(s.formats.firstOrNull()) }
     var prompt by remember { mutableStateOf(if (preview) when (s.id) { "ident" -> tr(R.string.s_02312c81); "ad" -> tr(R.string.s_af0eee04); else -> tr(R.string.s_f0b80743) } else "") }
@@ -280,11 +295,14 @@ private fun GenStudioBody(s: Studio, preview: Boolean) {
     val adVid = s.id == "ad" && mode == tr(R.string.s_f58f599d)
     val genScroll = rememberScrollState(); if (preview && PreviewFlags.sub.startsWith("f")) LaunchedEffect(genScroll.maxValue) { PreviewFlags.sub.drop(1).toFloatOrNull()?.let { genScroll.scrollTo((genScroll.maxValue * it).toInt()) } }; if (preview && PreviewFlags.sub == "pro") LaunchedEffect(Unit) { genScroll.scrollTo(900) }; if (preview && PreviewFlags.sub == "beats") LaunchedEffect(genScroll.maxValue) { genScroll.scrollTo(1250) }; if (preview && PreviewFlags.sub == "produce") LaunchedEffect(genScroll.maxValue) { genScroll.scrollTo(genScroll.maxValue) }; if (preview && PreviewFlags.sub == "dna") LaunchedEffect(genScroll.maxValue) { genScroll.scrollTo((genScroll.maxValue - 1500).coerceAtLeast(0)) }
     if (preview && PreviewFlags.sub == "scenes") LaunchedEffect(Unit) { kotlinx.coroutines.delay(300); genScroll.scrollTo((genScroll.maxValue - if (PreviewFlags.sub == "dna") 2300 else 3550).coerceAtLeast(0)) }
+    var adFace by remember { mutableStateOf("studio") }
     Box(Modifier.fillMaxSize()) {
-    Column(Modifier.fillMaxSize().verticalScroll(genScroll).padding(20.dp)) {
-        if (s.id == "ad") Row(Modifier.padding(bottom = 10.dp), verticalAlignment = Alignment.CenterVertically) { SlateMark(); Spacer(Modifier.width(8.dp))
-            Text("NAJE AD", color = Ink, fontWeight = FontWeight.SemiBold, fontSize = 12.sp, letterSpacing = 2.sp); Text("  ·  " + (if (Lang.en) "agency-grade video ads" else "إعلانات بمستوى الوكالات"), color = Muted, fontSize = 12.sp) }
-        Text(s.desc, color = Muted, style = MaterialTheme.typography.bodyMedium)
+    Column(Modifier.fillMaxSize()) {
+    if (s.id == "ad") FaceBar("Ad By Naje", Icons.Outlined.Movie, adFace, { adFace = it }, onBack)
+    if (s.id == "ad" && adFace == "gallery") {
+        Column(Modifier.weight(1f).verticalScroll(genScroll).padding(20.dp)) { AdRecent(preview, 0); if (result.isNotEmpty()) result.forEach { MediaItem(it) } }
+    } else Column(Modifier.weight(1f).verticalScroll(genScroll).padding(20.dp)) {
+        if (s.id != "ad") Text(s.desc, color = Muted, style = MaterialTheme.typography.bodyMedium)
         Row(Modifier.padding(top = 16.dp).horizontalScroll(rememberScrollState())) { s.modes.forEach { m -> FilterChip(m == mode, { mode = m }, { Text(m) }, Modifier.padding(end = 8.dp).heightIn(min = 40.dp)) } }
         if (s.id == "ident") OutlinedTextField(name, { name = it }, Modifier.fillMaxWidth().padding(top = 12.dp), label = { Text(tr(R.string.s_e96f4041)) }, singleLine = true, shape = RoundedCornerShape(12.dp))
         if (!adVid) OutlinedTextField(prompt, { prompt = it }, Modifier.fillMaxWidth().padding(top = 12.dp).heightIn(min = 120.dp), label = { Text(s.inputLabel) }, shape = RoundedCornerShape(12.dp))
@@ -396,19 +414,14 @@ private fun GenStudioBody(s: Studio, preview: Boolean) {
                 Spacer(Modifier.width(8.dp)); OutlinedButton({ follow("/api/naje-ad/extend", JSONObject().put("jobId", lastJob)) }, shape = RoundedCornerShape(12.dp)) { Text(tr(R.string.s_436495be)) } }
         }
         if (s.id == "ad") AdRecent(preview, adRecentTick)
-        if (adVid) Spacer(Modifier.height(84.dp))
+        if (adVid && adFace == "studio") Spacer(Modifier.height(84.dp))
     }
-    if (adVid) { val pts = adPoints(adPro.duration, adPro.resolution, remember { WebData.load(ctx, "lib__omniAd") })
+    }
+    if (adVid && adFace == "studio") { val pts = adPoints(adPro.duration, adPro.resolution, remember { WebData.load(ctx, "lib__omniAd") })
         Surface(color = Paper.copy(alpha = .94f), modifier = Modifier.align(Alignment.BottomCenter).fillMaxWidth()) { Column { NajeDivider()
             var ask by remember { mutableStateOf<String?>(null) }; var short by remember { mutableStateOf(false) }; var bal by remember { mutableStateOf<Double?>(null) }
             LaunchedEffect(Unit) { if (!preview) { SpendGuard.load(ctx); bal = runCatching { Backend.balance() }.getOrNull() } }
             ask?.let { r -> SpendConfirm(r, short, { ask = null; produceRef.value() }, { ask = null; PayGate.show = true }) { ask = null } }
-            // DETAILS #139 — produce bar: time estimate plus points
-            Text(
-                if (Lang.en) "≈ ${adPro.duration}s · $pts pts" else "≈ ${adPro.duration}ث · $pts نقاط",
-                Modifier.fillMaxWidth().padding(top = 6.dp), color = Muted, fontSize = 12.sp, textAlign = androidx.compose.ui.text.style.TextAlign.Center,
-                fontFamily = androidx.compose.ui.text.font.FontFamily.Monospace)
-            SpendGuard.hint()?.let { Text(it, Modifier.fillMaxWidth().padding(top = 2.dp), color = Muted, fontSize = 11.sp, textAlign = androidx.compose.ui.text.style.TextAlign.Center) }
             Button({ val r = if (preview) null else SpendGuard.ask(pts.toDouble(), bal); if (r == null) produceRef.value() else { short = bal != null && bal!! < pts; ask = r } }, Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp).height(50.dp), enabled = !busy && prompt.isNotBlank(), shape = RoundedCornerShape(14.dp), colors = ButtonDefaults.buttonColors(Ink, MaterialTheme.colorScheme.background)) {
                 if (busy) CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp) else { Icon(Icons.Outlined.Movie, null, Modifier.size(16.dp)); Spacer(Modifier.width(8.dp)); Text(WebData.t(ctx, "adui.produceCta").replace("{{points}}", "$pts"), fontWeight = FontWeight.SemiBold) } } } } }
     }
@@ -559,18 +572,11 @@ val BUILD_NAME get() = if (Lang.en) "Naje Build" else "ناجي بيلد"
 /** Stacked slabs with a soft ground shadow. One mark for Naje Build, not a generic robot. */
 private fun bL(ar: String, en: String) = if (Lang.en) en else ar
 
-/** Naje Build mark (v2): an ink tile holding code brackets around a terracotta building block. */
+/** Hammer sitting on a site window — Naje Build. */
 @Composable fun BuildMark(size: androidx.compose.ui.unit.Dp = 28.dp) {
-    val ink = Ink; val paper = Paper; val block = W.terracotta
-    Canvas(Modifier.size(size)) {
-        val s = this.size.minDimension
-        drawRoundRect(ink, cornerRadius = androidx.compose.ui.geometry.CornerRadius(s * .28f))
-        val st = androidx.compose.ui.graphics.drawscope.Stroke(width = s * .085f, cap = androidx.compose.ui.graphics.StrokeCap.Round, join = androidx.compose.ui.graphics.StrokeJoin.Round)
-        fun chevron(x0: Float, x1: Float) = androidx.compose.ui.graphics.Path().apply { moveTo(s * x0, s * .33f); lineTo(s * x1, s * .5f); lineTo(s * x0, s * .67f) }
-        drawPath(chevron(.30f, .19f), paper, style = st)
-        drawPath(chevron(.70f, .81f), paper, style = st)
-        drawRoundRect(block, androidx.compose.ui.geometry.Offset(s * .385f, s * .385f), androidx.compose.ui.geometry.Size(s * .23f, s * .23f), androidx.compose.ui.geometry.CornerRadius(s * .06f))
-        drawRoundRect(paper.copy(alpha = .9f), androidx.compose.ui.geometry.Offset(s * .385f, s * .66f), androidx.compose.ui.geometry.Size(s * .23f, s * .05f), androidx.compose.ui.geometry.CornerRadius(s * .025f))
+    Box(Modifier.size(size), contentAlignment = Alignment.Center) {
+        Icon(LuMonitor, null, Modifier.fillMaxSize(.86f), tint = if (IsDark) W.ink else androidx.compose.ui.graphics.Color(0xFF09090B))
+        Icon(LuHammer, null, Modifier.align(Alignment.BottomEnd).size(size * .58f), tint = W.terracotta)
     }
 }
 

@@ -144,7 +144,7 @@ fun WebChatScreen(preview: Boolean, type: String, draft: String = "", sample: Li
     }
     var busy by remember { mutableStateOf(preview && PreviewFlags.screen in listOf("thinking", "steer", "trace")) }; var activity by remember { mutableStateOf<String?>(null) }
     LaunchedEffect(busy) { ChatBusy.generating = busy }
-    var pop by remember { mutableStateOf(if (preview && PreviewFlags.sub.startsWith("pop-")) PreviewFlags.sub.removePrefix("pop-") else null) }; LaunchedEffect(type) { if (!(preview && PreviewFlags.sub.startsWith("pop-"))) pop = when (type) { "image", "video" -> "quality"; "voice" -> "voice"; else -> null } }; LaunchedEffect(Unit) { if (!preview) GenPricing.load() else UserTier.rank = 1 }
+    var pop by remember { mutableStateOf(if (preview && PreviewFlags.sub.startsWith("pop-")) PreviewFlags.sub.removePrefix("pop-") else null) }; LaunchedEffect(type) { if (!(preview && PreviewFlags.sub.startsWith("pop-"))) pop = null }; LaunchedEffect(Unit) { if (!preview) GenPricing.load() else UserTier.rank = 1 }
     if (preview) remember { if (PreviewFlags.sub == "seg") { GenSegments.index = 2; GenSegments.count = 3 } else GenSegments.reset(); 0 }
     var showSettings by remember { mutableStateOf(openSettingsInitially) }; var showModels by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope(); val list = rememberLazyListState()
@@ -546,7 +546,7 @@ fun WebChatScreen(preview: Boolean, type: String, draft: String = "", sample: Li
         when {
             loading -> Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) { CircularProgressIndicator(Modifier.size(28.dp), strokeWidth = 2.5.dp) }
             msgs.isEmpty() && temp -> TempEmpty(Modifier.weight(1f))
-            msgs.isEmpty() -> WebEmpty(type, Modifier.weight(1f), onType, tmpl, { tmpl = it; haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove) }, st.modelLabel(type), sendNow = { send(it) }) { input = it }
+            msgs.isEmpty() -> WebEmpty(type, Modifier.weight(1f), onType, tmpl, { tmpl = it; haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove) }, st.modelLabel(type), sendNow = { send(it) }, typing = input.isNotBlank()) { input = it }
             else -> Box(Modifier.weight(1f).fillMaxWidth()) { LazyColumn(Modifier.fillMaxSize(), state = list, contentPadding = PaddingValues(horizontal = 20.dp, vertical = 24.dp), verticalArrangement = Arrangement.spacedBy(24.dp)) {
                 itemsIndexed(msgs, key = { _, it -> it.id }) { i, m ->
                     // web shows no day chip; keep one only where the day actually changes inside a chat.
@@ -577,7 +577,7 @@ fun WebChatScreen(preview: Boolean, type: String, draft: String = "", sample: Li
             JumpDown(list.canScrollForward, (msgs.size - seen).coerceAtLeast(0)) { scope.launch { list.animateScrollToItem(maxOf(0, list.layoutInfo.totalItemsCount - 1)) } } }
         }
         spendAsk?.let { (r, short) -> SpendConfirm(r, short, { spendAsk = null; spendOk = true; send(input) }, { spendAsk = null; PayGate.show = true }) { spendAsk = null } }
-        if (msgs.isEmpty() && !loading && !temp && !TempChat.on && editSrc == null) ModeTabs(type) { id -> if (id.startsWith("studio:")) OpenStudio.id = id.removePrefix("studio:") else if (id != type) onType(id) }
+        if (msgs.isEmpty() && !loading && !temp && !TempChat.on && editSrc == null) ModeTabs(type, paired = input.isNotBlank()) { id -> if (id.startsWith("studio:")) OpenStudio.id = id.removePrefix("studio:") else if (id != type) onType(id) }
         QuoteBar(quote) { quote = null }
         pasteChip?.let { (txt, lines) ->
             Row(Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 4.dp).clip(RoundedCornerShape(14.dp)).background(Raised).padding(start = 12.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -590,7 +590,7 @@ fun WebChatScreen(preview: Boolean, type: String, draft: String = "", sample: Li
         val composerActions: List<Triple<String, androidx.compose.ui.graphics.vector.ImageVector, () -> Unit>> = emptyList()
         WebComposer(input, ::setInput, busy, onStop = { job?.cancel(); busy = false; activity = null; haptic.performHapticFeedback(HapticFeedbackType.LongPress) }, type, files.map { o -> val fid = o.optLong("id"); ComposerFile(o.optString("name"), o.optString("mimeType"), o.optBoolean("loading"), thumbs[fid], prog[fid] ?: -1f) }, onAttach = { attachMenu = true }, onMic = { listen() }, onMicLong = { micLong() }, style = if ((type == "image" || type == "video") && (tmpl != null || msgs.isNotEmpty())) (tmpl?.name ?: tr(R.string.s_e676bb79)) else null, onStyle = { showTmpl = true }, onRemove = { i -> val id = files.getOrNull(i)?.optLong("id") ?: 0L; if (id != 0L) { loads.remove(id)?.cancel(); thumbs.remove(id); prog.remove(id); payloads.remove(id) }; files.removeAt(i) }, onSettings = { showSettings = true }, grounding = st.grounding,
             actions = composerActions, controls = if (TempChat.on) emptyList() else st.summary(type), onModel = { showModels = true }, chips = if (TempChat.on) emptyList() else genChips(type, st), onChip = { pop = if (pop == it) null else it; haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove) }, activeChip = pop, overlay = pop?.takeIf { type !in listOf("image", "video", "voice") }?.let { k -> { GenPopover(k, type, st) { pop = null } } },
-            inbox = pop?.takeIf { type in listOf("image", "video", "voice") }?.let { k -> { GenPanelContent(k, type, st) { pop = null } } },
+            inbox = if (type in listOf("image", "video", "voice")) ({ if (pop != null) GenPanelContent(pop!!, type, st) { pop = null } else MediaDock(type, st) }) else null,
             cost = when (type) { "image" -> GenPricing.image(st, files.size); "video" -> GenPricing.video(st, files.size); else -> null }?.takeIf { GenPricing.live }?.let { c -> GenPricing.fmt(c) + (if (balance != null && balance!! < c) (if (Lang.en) " · not enough" else " · ما بتكفي") else "") },
             onGrounding = { st.grounding = !st.grounding; haptic.performHapticFeedback(HapticFeedbackType.LongPress) },
             hasPaste = pasteChip != null,
@@ -636,8 +636,8 @@ fun WebChatScreen(preview: Boolean, type: String, draft: String = "", sample: Li
 }
 
 @Composable
-fun WebEmpty(type: String, modifier: Modifier, onType: (String) -> Unit, tmpl: Tmpl? = null, onTmpl: (Tmpl?) -> Unit = {}, modelName: String = "", sendNow: ((String) -> Unit)? = null, pick: (String) -> Unit) =
-    if (type == "text" || type == "general") AiWelcome(modifier, webFirstName(), pick, sendNow ?: pick) else
+fun WebEmpty(type: String, modifier: Modifier, onType: (String) -> Unit, tmpl: Tmpl? = null, onTmpl: (Tmpl?) -> Unit = {}, modelName: String = "", sendNow: ((String) -> Unit)? = null, typing: Boolean = false, pick: (String) -> Unit) =
+    if (type == "text" || type == "general") AiWelcome(modifier, webFirstName(), pick, sendNow ?: pick, typing) else
     Column(modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 24.dp, vertical = 32.dp)) {
         // No mark icon — text-only empty.
         Spacer(Modifier.height(14.dp))
@@ -756,7 +756,7 @@ fun WebComposer(input: String, onInput: (String) -> Unit, busy: Boolean, onStop:
     Column(Modifier.fillMaxWidth()) {
     Spacer(Modifier.fillMaxWidth().height(4.dp))
     BgTaskDock(Modifier.padding(start = 14.dp))
-    Box(Modifier.fillMaxWidth().padding(start = 12.dp, end = 12.dp, top = 14.dp, bottom = 12.dp)) {
+    Box(Modifier.fillMaxWidth().padding(start = 12.dp, end = 12.dp, top = 4.dp, bottom = 8.dp)) {
     var heldOverlay by remember { mutableStateOf<(@Composable () -> Unit)?>(null) }
     androidx.compose.runtime.SideEffect { if (overlay != null) heldOverlay = overlay }
     androidx.compose.animation.AnimatedVisibility(

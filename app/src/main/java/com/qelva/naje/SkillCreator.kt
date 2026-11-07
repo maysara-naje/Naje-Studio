@@ -61,7 +61,7 @@ private fun secs(ms: Int) = if (ms <= 0) "—" else "%.1f".format(ms / 1000.0) +
 @Composable fun SkillCreatorSheet(preview: Boolean, onClose: () -> Unit) {
     val scope = rememberCoroutineScope()
     val sub = if (preview) PreviewFlags.sub else ""
-    var page by remember { mutableStateOf(when { sub.startsWith("skc-new") || sub == "skc-draft" -> "new"; sub == "skc-tests" || sub == "skc-trigger" || sub == "skc-skill" -> "skill"; else -> "list" }) }
+    var page by remember { mutableStateOf(when { sub.startsWith("skc-list") -> "list"; sub == "skc-tests" || sub == "skc-trigger" || sub == "skc-skill" -> "skill"; else -> "new" }) }
     val list = remember { mutableStateListOf<JSONObject>() }
     var cur by remember { mutableStateOf<JSONObject?>(if (page == "skill") SkcSample.skill() else null) }
     var costs by remember { mutableStateOf(if (preview) SkcSample.costs() else JSONObject()) }
@@ -146,6 +146,13 @@ private fun secs(ms: Int) = if (ms <= 0) "—" else "%.1f".format(ms / 1000.0) +
     }
 }
 
+@Composable private fun SkcBubble(mine: Boolean, text: String) {
+    Row(Modifier.fillMaxWidth(), horizontalArrangement = if (mine) Arrangement.End else Arrangement.Start) {
+        Text(text, Modifier.fillMaxWidth(if (mine) .86f else .92f).clip(RoundedCornerShape(16.dp)).background(if (mine) W.ink else W.zinc100).padding(horizontal = 12.dp, vertical = 8.dp),
+            color = if (mine) W.inverse else W.ink, fontSize = 13.5.sp, lineHeight = 19.sp)
+    }
+}
+
 // ───────────── create ─────────────
 @Composable private fun SkcNew(preview: Boolean, costs: JSONObject, onErr: (Throwable) -> Unit, onSaved: (JSONObject) -> Unit) {
     val scope = rememberCoroutineScope()
@@ -172,37 +179,45 @@ private fun secs(ms: Int) = if (ms <= 0) "—" else "%.1f".format(ms / 1000.0) +
             if (qs.isNotEmpty()) { questions = qs; answers.clear(); answers.addAll(qs.map { "" }) } else { questions = emptyList(); draft = j.optJSONObject("draft") }
         }.onFailure(onErr); busy = false }
     }
-    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 20.dp).padding(top = 10.dp, bottom = 28.dp)) {
+    var box by remember { mutableStateOf("") }
+    var sent by remember { mutableStateOf(sub == "skc-new-q" || sub == "skc-draft") }
+    fun sendBox() {
+        val v = box.trim(); if (v.isBlank() || busy || draft != null) return
+        box = ""
+        if (!sent) { text = v; sent = true; run() }
+        else {
+            val i = answers.indexOfFirst { it.isBlank() }
+            if (i >= 0) { answers[i] = v.take(600); if (answers.all { it.isNotBlank() }) run() }
+        }
+    }
+    Column(Modifier.fillMaxSize()) {
         val d = draft
         if (d == null) {
-            if (hasChat) Row(Modifier.clip(CircleShape).background(W.zinc100).padding(3.dp)) {
-                listOf(false to L("من وصف قصير", "From a description"), true to L("من هالمحادثة", "From this conversation")).forEach { (v, l) ->
-                    Text(l, color = if (fromChat == v) W.ink else W.muted, fontSize = 12.5.sp, fontWeight = if (fromChat == v) FontWeight.SemiBold else FontWeight.Normal,
-                        modifier = Modifier.clip(CircleShape).background(if (fromChat == v) W.surface else Color.Transparent).clickable { fromChat = v }.padding(horizontal = 14.dp, vertical = 7.dp))
-                } }
-            Spacer(Modifier.height(12.dp))
-            Text(if (fromChat) L("ناجي بيقرأ المحادثة وبيطلّع منها الخطوات والتصحيحات اللي عملتها. بدك تزيد إشي؟", "Naje reads the conversation and pulls out the steps and your corrections. Anything to add?")
-                else L("شو بدك المهارة تعمل، وإيمتى ناجي لازم يستخدمها؟", "What should the skill do, and when should Naje use it?"), color = W.zinc700, fontSize = 13.sp, lineHeight = 19.sp)
-            Spacer(Modifier.height(8.dp))
-            OutlinedTextField(text, { text = it.take(4000) }, Modifier.fillMaxWidth(), minLines = 3, shape = RoundedCornerShape(14.dp),
-                placeholder = { Text(if (fromChat) L("اختياري", "Optional") else L("مثلاً: كل ما أبعتلك فاتورة، طلّعلي جدول بالمصاريف وصنّفها", "e.g. whenever I send an invoice, extract a categorised expenses table"), color = W.muted, fontSize = 13.sp) })
-            if (questions.isNotEmpty()) {
-                Spacer(Modifier.height(16.dp))
-                Text(L("سؤال أو سؤالين قبل ما أكتبها:", "A quick question before I write it:"), color = W.ink, fontSize = 13.5.sp, fontWeight = FontWeight.SemiBold)
+            Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = 16.dp).padding(top = 8.dp, bottom = 12.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                if (hasChat) Row(Modifier.clip(CircleShape).background(W.zinc100).padding(3.dp)) {
+                    listOf(false to L("من وصف قصير", "From a description"), true to L("من هالمحادثة", "From this conversation")).forEach { (v, l) ->
+                        Text(l, color = if (fromChat == v) W.ink else W.muted, fontSize = 12.5.sp, fontWeight = if (fromChat == v) FontWeight.SemiBold else FontWeight.Normal,
+                            modifier = Modifier.clip(CircleShape).background(if (fromChat == v) W.surface else Color.Transparent).clickable { fromChat = v }.padding(horizontal = 14.dp, vertical = 7.dp))
+                    } }
+                SkcBubble(false, if (fromChat) L("قرأت المحادثة. بدك تزيد إشي قبل ما أكتب المهارة؟", "I read the chat. Anything to add before I write the skill?")
+                    else L("شو بدك المهارة تعمل، وإيمتى ناجي لازم يستخدمها؟", "What should the skill do, and when should Naje use it?"))
+                if (sent && text.isNotBlank()) SkcBubble(true, text)
                 questions.forEachIndexed { i, q ->
-                    Text(q, color = W.zinc800, fontSize = 13.sp, modifier = Modifier.padding(top = 10.dp, bottom = 4.dp))
-                    OutlinedTextField(answers.getOrElse(i) { "" }, { v -> while (answers.size <= i) answers.add(""); answers[i] = v.take(600) }, Modifier.fillMaxWidth(), shape = RoundedCornerShape(12.dp), singleLine = false)
+                    SkcBubble(false, q)
+                    if (answers.getOrElse(i) { "" }.isNotBlank()) SkcBubble(true, answers[i])
                 }
+                if (busy) Text(L("ناجي عم يكتب…", "Naje is writing…"), color = W.muted, fontSize = 12.sp)
+                CostLine(L("كتابة المسودة", "Writing the draft"), costs.optDouble("draft_max_points", 0.0), spent)
             }
-            Spacer(Modifier.height(14.dp))
-            CostLine(L("كتابة المسودة", "Writing the draft"), costs.optDouble("draft_max_points", 0.0), spent)
-            Spacer(Modifier.height(10.dp))
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                SkcButton(if (questions.isNotEmpty()) L("كمّل", "Continue") else L("اكتب المسودة", "Write the draft"), busy, enabled = text.isNotBlank() || fromChat) { run() }
-                if (questions.isNotEmpty()) TextButton({ run(skipQ = true) }, enabled = !busy) { Text(L("تخطّى الأسئلة", "Skip questions"), color = W.muted) }
+            Row(Modifier.padding(horizontal = 12.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                OutlinedTextField(box, { box = it.take(4000) }, Modifier.weight(1f), minLines = 1, maxLines = 4, shape = RoundedCornerShape(16.dp),
+                    placeholder = { Text(if (!sent) L("مثلاً: كل ما أبعتلك فاتورة، طلّعلي جدول", "e.g. whenever I send an invoice, extract a table") else L("جاوب ناجي…", "Answer Naje…"), color = W.muted, fontSize = 13.sp) })
+                Spacer(Modifier.width(8.dp))
+                Box(Modifier.size(44.dp).clip(CircleShape).background(W.ink).clickable(enabled = !busy && (box.isNotBlank() || fromChat)) { if (box.isBlank() && fromChat && !sent) { sent = true; run() } else sendBox() }, contentAlignment = Alignment.Center) {
+                    Icon(Icons.Outlined.ArrowUpward, null, tint = W.inverse, modifier = Modifier.size(20.dp)) }
             }
-            if (busy) Text(L("ناجي عم يكتب المهارة… بتاخد شي نص دقيقة.", "Naje is writing the skill… about half a minute."), color = W.muted, fontSize = 12.sp, modifier = Modifier.padding(top = 10.dp))
-        } else {
+            if (questions.isNotEmpty()) TextButton({ run(skipQ = true) }, Modifier.padding(horizontal = 12.dp), enabled = !busy) { Text(L("تخطّى الأسئلة واكتب الملف", "Skip and write the file"), color = W.muted) }
+        } else Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = 20.dp).padding(top = 8.dp, bottom = 24.dp)) {
             var name by remember(d) { mutableStateOf(d.optString("name")) }
             var title by remember(d) { mutableStateOf(d.optString("title")) }
             var desc by remember(d) { mutableStateOf(d.optString("description")) }

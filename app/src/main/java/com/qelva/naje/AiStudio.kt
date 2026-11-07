@@ -91,7 +91,7 @@ fun webGreeting(hour: Int) = when (hour) { in 4..11 -> if (Lang.en) "Good mornin
 
 /** web TextChatPanel welcome: serif greeting + rotating subline + six centred starter chips with icon tiles. */
 @OptIn(ExperimentalLayoutApi::class)
-@Composable fun AiWelcome(modifier: Modifier, name: String, pick: (String) -> Unit, sendNow: (String) -> Unit = pick) {
+@Composable fun AiWelcome(modifier: Modifier, name: String, pick: (String) -> Unit, sendNow: (String) -> Unit = pick, typing: Boolean = false) {
     val still = androidx.compose.ui.platform.LocalInspectionMode.current || PreviewFlags.screen != null
     val hour = remember { if (PreviewFlags.hour >= 0) PreviewFlags.hour else java.util.Calendar.getInstance().get(java.util.Calendar.HOUR_OF_DAY) }
     val phrases = if (Lang.en) PHRASES_EN else PHRASES_AR
@@ -99,7 +99,19 @@ fun webGreeting(hour: Int) = when (hour) { in 4..11 -> if (Lang.en) "Good mornin
     LaunchedEffect(still) { if (!still) while (true) { kotlinx.coroutines.delay(3800); pi = (pi + 1) % phrases.size } }
     BoxWithConstraints(modifier.clipToBounds().fillMaxWidth()) {
     val room = if (maxHeight == Dp.Infinity) 520.dp else maxHeight
-    Column(Modifier.fillMaxWidth().heightIn(min = room).verticalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 8.dp), verticalArrangement = Arrangement.Center, horizontalAlignment = Alignment.CenterHorizontally) {
+    androidx.compose.animation.AnimatedContent(typing, transitionSpec = {
+        (androidx.compose.animation.fadeIn(tween(220)) + androidx.compose.animation.slideInVertically(tween(260, easing = FastOutSlowInEasing)) { it / 3 }) togetherWith
+            (androidx.compose.animation.fadeOut(tween(160)) + androidx.compose.animation.slideOutVertically(tween(200)) { -it / 4 })
+    }, label = "pairs") { typingNow ->
+    if (typingNow) Column(Modifier.fillMaxWidth().heightIn(min = room).padding(horizontal = 12.dp, vertical = 4.dp), verticalArrangement = Arrangement.Bottom, horizontalAlignment = Alignment.CenterHorizontally) {
+        W_STARTERS.chunked(2).forEach { row ->
+            Row(Modifier.fillMaxWidth().padding(vertical = 3.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                row.forEach { s -> Box(Modifier.weight(1f)) { StarterChip(if (Lang.en) s.en else s.ar, s.icon, ghost = true) { val p = if (Lang.en) s.pEn else s.pAr; if (s.direct) sendNow(p) else pick(p) } } }
+                if (row.size == 1) Spacer(Modifier.weight(1f))
+            }
+        }
+    }
+    else Column(Modifier.fillMaxWidth().heightIn(min = room).verticalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 8.dp), verticalArrangement = Arrangement.Center, horizontalAlignment = Alignment.CenterHorizontally) {
         Text(webGreeting(hour) + (if (Lang.en) ", " else "، ") + name, color = W.ink, fontFamily = FontFamily.Serif, fontWeight = FontWeight.Normal,
             fontSize = 24.sp, lineHeight = 34.sp, letterSpacing = 0.sp, textAlign = TextAlign.Center)
         // Live line (round 2): if the server is running a mission for this user, show what Naje is actually doing now
@@ -131,11 +143,12 @@ fun webGreeting(hour: Int) = when (hour) { in 4..11 -> if (Lang.en) "Good mornin
         Spacer(Modifier.height(16.dp))
     }
     }
+    }
 }
 
 /** Website TextChatPanel starter: rounded-xl #f8f8fa chip with a 24dp bordered icon tile. */
-@Composable private fun StarterChip(label: String, icon: ImageVector, onClick: () -> Unit) =
-    Row(Modifier.pressScale(.965f).najeGlass(14.dp, 6.dp).clickable(onClick = onClick).height(40.dp).padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+@Composable private fun StarterChip(label: String, icon: ImageVector, ghost: Boolean = false, onClick: () -> Unit) =
+    Row(Modifier.fillMaxWidth().pressScale(.965f).then(if (ghost) Modifier.clip(RoundedCornerShape(14.dp)).background(androidx.compose.ui.graphics.Color.Transparent).border(1.dp, W.line.copy(alpha = .45f), RoundedCornerShape(14.dp)) else Modifier.najeGlass(14.dp, 6.dp)).clickable(onClick = onClick).height(40.dp).padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically) {
         Box(Modifier.size(24.dp).clip(RoundedCornerShape(8.dp)).background(if (IsDark) Color(0xE618181B) else Color.White)
             .border(1.dp, if (IsDark) Color(0xCC3F3F46) else Color(0xCCE4E4E7), RoundedCornerShape(8.dp)), contentAlignment = Alignment.Center) {
             Icon(icon, null, Modifier.size(14.dp), tint = W.zinc800) }
@@ -155,19 +168,25 @@ val W_MODES get() = listOf(
     "document" to (if (Lang.en) "Documents" else "مستندات وعروض"),
 ).filter { it.first != "video" || UserFlags.motion }
 
-@Composable fun ModeTabs(current: String, onPick: (String) -> Unit) {
+@OptIn(ExperimentalLayoutApi::class)
+@Composable fun ModeTabs(current: String, paired: Boolean = false, onPick: (String) -> Unit) {
     val hap = androidx.compose.ui.platform.LocalHapticFeedback.current
-    Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 10.dp, vertical = 6.dp),
-        horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-        W_MODES.forEach { (id, label) ->
-            val on = id == current || (id == "text" && current == "general")
-            Box(Modifier.pressScale(.965f).height(34.dp).then(if (on) Modifier.clip(RoundedCornerShape(999.dp)).background(W.ink) else Modifier.najeGlass(999.dp, 4.dp))
-                .clickable { hap.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.TextHandleMove); onPick(id) }
-                .padding(horizontal = 12.dp), contentAlignment = Alignment.Center) {
-                Text(label, color = if (on) W.inverse else W.zinc700, fontSize = 11.sp,
-                    fontWeight = if (on) FontWeight.Bold else FontWeight.SemiBold, maxLines = 1)
-            }
+    @Composable fun chip(id: String, label: String, mod: Modifier = Modifier) {
+        val on = id == current || (id == "text" && current == "general")
+        Box(mod.pressScale(.965f).height(32.dp).clip(RoundedCornerShape(999.dp)).background(if (on) W.ink else androidx.compose.ui.graphics.Color.Transparent)
+            .border(1.dp, if (on) androidx.compose.ui.graphics.Color.Transparent else W.line.copy(alpha = .4f), RoundedCornerShape(999.dp))
+            .clickable { hap.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.TextHandleMove); onPick(id) }
+            .padding(horizontal = 12.dp), contentAlignment = Alignment.Center) {
+            Text(label, color = if (on) W.inverse else W.zinc700, fontSize = 11.sp, fontWeight = if (on) FontWeight.Bold else FontWeight.SemiBold, maxLines = 1)
         }
+    }
+    if (paired) Column(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 2.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        W_MODES.chunked(2).forEach { row -> Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            row.forEach { (id, label) -> chip(id, label, Modifier.weight(1f)) }
+            if (row.size == 1) Spacer(Modifier.weight(1f))
+        } }
+    } else Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 10.dp, vertical = 2.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        W_MODES.forEach { (id, label) -> chip(id, label) }
     }
 }
 

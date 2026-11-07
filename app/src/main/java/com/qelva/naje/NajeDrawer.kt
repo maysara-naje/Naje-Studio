@@ -18,7 +18,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -46,15 +45,9 @@ fun NajeDrawer(
     bots: @Composable () -> Unit,
     history: @Composable () -> Unit,
 ) {
-    Column(Modifier.fillMaxHeight()) {
-        Row(Modifier.fillMaxWidth().height(52.dp).padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-            Box(Modifier.size(34.dp).clip(RoundedCornerShape(10.dp)).background(if (IsDark) Color.White else Color(0xFF09090B)), contentAlignment = Alignment.Center) {
-                Icon(painterResource(R.drawable.ic_logo), null, Modifier.size(16.dp), tint = if (IsDark) Color(0xFF09090B) else Color.White) }
-            Spacer(Modifier.width(8.dp))
-            Text(if (Lang.en) "Naje Studio" else "استوديو ناجي", color = W.ink, fontSize = 14.sp, fontWeight = FontWeight.Bold, maxLines = 1)
-            Spacer(Modifier.width(6.dp))
-            Text("2.0", Modifier.clip(RoundedCornerShape(6.dp)).background(if (IsDark) Color.White.copy(.08f) else Color(0x1409090B)).padding(horizontal = 6.dp, vertical = 2.dp), color = W.zinc700, fontSize = 10.sp, fontWeight = FontWeight.SemiBold)
-            Spacer(Modifier.weight(1f))
+    Column(Modifier.fillMaxHeight().navigationBarsPadding()) {
+        Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+            Box(Modifier.weight(1f)) { WProfileCard(preview) { onAccount() } }
             WIconBtn(Icons.Outlined.NotificationsNone, if (Lang.en) "Notifications" else "الإشعارات", size = 32.dp, glyph = 16.dp, tint = W.zinc700) { onNotif() }
             WIconBtn(LuPanelRight, if (Lang.en) "Close" else "إغلاق", size = 32.dp, glyph = 16.dp, tint = W.zinc700) { onClose() }
         }
@@ -85,18 +78,16 @@ fun NajeDrawer(
             Spacer(Modifier.height(8.dp))
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Bento(Modifier.weight(1f), BUILD_NAME, if (Lang.en) "Sites and missions" else "مواقع ومهام", "Build", { BuildMark(22.dp) }) { onStudio("agent") }
-                Bento(Modifier.weight(1f), if (Lang.en) "Imagine" else "تخيّل", if (Lang.en) "Images and marks" else "صور وشعارات", "Pro", { Pod(LuImage) }) { onStudio("imagine") }
+                Bento(Modifier.weight(1f), if (Lang.en) "Naje Brand" else "ناجي براند", if (Lang.en) "Identity and marks" else "هوية وشعارات", "Brand", { Pod(LuSparkles) }) { onStudio("brand") }
             }
             Spacer(Modifier.height(8.dp))
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Bento(Modifier.weight(1f), if (Lang.en) "Naje Ad" else "ناجي إعلان", if (Lang.en) "Agency-grade ads" else "إعلانات", "Ad", { Pod(Icons.Outlined.Movie) }) { onStudio("ad") }
-                Bento(Modifier.weight(1f), if (Lang.en) "Developer" else "المطوّر", if (Lang.en) "Code that runs" else "كود يشتغل", "Code", { Pod(Icons.Outlined.Code) }) { onStudio("dev") }
+                Bento(Modifier.weight(1f), if (Lang.en) "Ad By Naje" else "Ad By Naje", if (Lang.en) "Agency-grade ads" else "إعلانات", "Ad", { Pod(Icons.Outlined.Movie) }) { onStudio("ad") }
+                Bento(Modifier.weight(1f), "Creatively", if (Lang.en) "Design studio" else "استوديو التصميم", "Studio", { Pod(LuPalette) }) { onStudio("creative") }
             }
             Spacer(Modifier.height(8.dp))
             Column(Modifier.fillMaxWidth().najeGlass(16.dp, 4.dp)) {
-                Compact(Icons.Outlined.AutoAwesome, if (Lang.en) "Naje Brand" else "ناجي براند") { onStudio("brand") }
-                Compact(Icons.Outlined.Palette, "Creative Studio") { onStudio("creative") }
-                Compact(Icons.Outlined.Badge, if (Lang.en) "CV" else "السيرة") { onStudio("cv") }
+                Compact(Icons.Outlined.Badge, if (Lang.en) "CV" else "السيرة الذاتية") { onStudio("cv") }
                 Compact(Icons.Outlined.MenuBook, if (Lang.en) "Learn" else "تعلّم") { onStudio("learn") }
                 Compact(Icons.Outlined.EditNote, if (Lang.en) "Prompt" else "برومبت") { onStudio("prompt") }
                 Compact(Icons.Outlined.MenuBook, if (Lang.en) "Sources" else "المصادر") { onStudio("source") }
@@ -120,8 +111,7 @@ fun NajeDrawer(
             Spacer(Modifier.height(12.dp))
         }
         Column(Modifier.padding(horizontal = 12.dp, vertical = 8.dp)) {
-            WProfileCard(preview) { onAccount() }
-            Row(Modifier.fillMaxWidth().padding(top = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 Box(Modifier.weight(1f)) { WDrawerRow({ WDrawerIcon(Icons.Outlined.Settings, W.icon) }, if (Lang.en) "Settings" else "الإعدادات", bold = true) { onAccount() } }
                 Text(if (Lang.en) "Top up" else "شحن", Modifier.clip(RoundedCornerShape(8.dp)).background(W.ink).clickable(onClick = onStore).padding(horizontal = 10.dp, vertical = 6.dp), color = W.inverse, fontSize = 11.sp, fontWeight = FontWeight.Bold)
             }

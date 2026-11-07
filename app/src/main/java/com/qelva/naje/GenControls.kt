@@ -83,8 +83,8 @@ val VIDEO_GEN_MODELS get() = listOf(
 
 /** NajeVideoCardsToolbar rules */
 fun videoResFor(m: String) = if (m == "veo") listOf("720p" to "720p HD") else listOf("360p" to "360p SD", "720p" to "720p HD", "1080p" to "1080p Full HD", "4k" to "4K Ultra HD")
-/** Native clip lengths, then 20/30/40 s made server-side by chaining extensions. Locks follow needVideo (Lite 10 · Core 20 · Pro 30 · Ultra 40). */
-fun videoDursFor(m: String) = when (m) { "veo" -> listOf("4", "6", "8", "10"); "core" -> (3..10).map { "$it" }; "veo-pro" -> listOf("10"); "veo-ultra" -> listOf("10"); else -> listOf("5", "10") } + listOf("20", "30", "40")
+/** Native clip lengths, matching the website selectors. Locks follow needVideo. */
+fun videoDursFor(m: String) = when (m) { "veo" -> listOf("4", "6", "8"); "core" -> (3..10).map { "$it" }; "veo-pro" -> listOf("10", "20", "30"); "veo-ultra" -> listOf("40"); else -> listOf("5", "10") }
 fun normalizeVideo(st: GenSettings) {
     if (st.videoModel == "veo") st.videoRes = "720p"
     if (st.videoDur !in videoDursFor(st.videoModel)) st.videoDur = when (st.videoModel) { "veo" -> "4"; "core" -> "5"; "veo-pro" -> "10"; "veo-ultra" -> "40"; else -> "5" }
@@ -121,6 +121,98 @@ private class AboveAnchor(val gap: Int) : androidx.compose.ui.window.PopupPositi
     val shown = remember { androidx.compose.animation.core.Animatable(0f) }; val calm = reducedMotion(); LaunchedEffect(Unit) { if (calm) shown.snapTo(1f) else shown.animateTo(1f, androidx.compose.animation.core.spring(dampingRatio = .62f, stiffness = 520f)) }
     Surface(Modifier.then(if (wide) Modifier.fillMaxWidth(.94f) else Modifier.width(260.dp)).heightIn(max = 460.dp).graphicsLayerCompat(shown.value.coerceIn(0f, 1f), .9f + .1f * shown.value), shape = RoundedCornerShape(22.dp), color = Pop, border = BorderStroke(0.75.dp, Line.copy(alpha = .7f)), shadowElevation = if (IsDark) 0.dp else 10.dp) {
         GenPanelContent(kind, type, st, dismiss)
+    }
+}
+
+/** Website settings boxes (Image/Video/Voice settings panels): labeled selects, not a chip wall. */
+@Composable fun MediaDock(type: String, st: GenSettings) {
+    Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(if (IsDark) androidx.compose.ui.graphics.Color(0xFFF4F4F5).copy(alpha = if (IsDark) 0.06f else 1f) else androidx.compose.ui.graphics.Color(0xFFF4F4F5)).padding(10.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        when (type) {
+            "image" -> {
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Box(Modifier.weight(1f)) {
+                        DockBox(L("النموذج", "Model"), IMAGE_GEN_MODELS.first { it.id == st.imageModel }.name, IMAGE_GEN_MODELS.map { it.id to it.name }) { id -> st.imageModel = id; if (id == "lite") st.imageQuality = "standard" }
+                    }
+                    Box(Modifier.weight(1f)) {
+                        val qs = when (st.imageModel) { "lite" -> listOf("standard" to "Standard 1K (x1.0)"); "nova" -> listOf("standard" to "Standard 1K (x1.0)", "hd" to "HD 2K (x1.5)", "ultra" to "Ultra 4K"); else -> listOf("standard" to "Standard 1K (x1.0)", "hd" to "HD 2K (x1.5)") }
+                        DockBox(L("الجودة", "Quality"), qs.firstOrNull { it.first == st.imageQuality }?.second ?: st.imageQuality, qs) { q -> val need = needImage(if (q == "ultra") "ultra" else if (q == "hd") "hd" else "standard"); if (locked(need)) PayGate.show = true else st.imageQuality = q }
+                    }
+                }
+                val presets = listOf("" to L("أبعاد مخصّصة", "Custom aspect")) + WEB_IMAGE_PRESETS
+                DockBox(L("الأبعاد", "Dimensions"), presets.firstOrNull { it.first == st.imagePreset }?.second ?: L("أبعاد مخصّصة", "Custom aspect"), presets) { id ->
+                    st.imagePreset = id
+                    WEB_PRESET_RATIO[id]?.let { st.aspect = it }
+                }
+                if (st.imagePreset.isEmpty()) DockBox(L("نسبة العرض", "Aspect ratio"), st.aspect, IMAGE_ASPECT_IDS.map { it to it }) { st.aspect = it }
+            }
+            "video" -> {
+                val models = listOf("veo" to "Naje Video Lite", "core" to "Naje Video Core", "veo-pro" to "Naje Video Pro (10-30s)", "veo-ultra" to "Naje Video Ultra (40s)")
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Box(Modifier.weight(1f)) { DockBox(L("النموذج", "Model"), models.first { it.first == st.videoModel }.second, models) { id -> st.videoModel = id; normalizeVideo(st) } }
+                    Box(Modifier.weight(1f)) { DockBox(L("الدقة", "Resolution"), videoResFor(st.videoModel).firstOrNull { it.first == st.videoRes }?.second ?: st.videoRes, videoResFor(st.videoModel)) { id -> val need = needVideo(0, id); if (locked(need)) PayGate.show = true else st.videoRes = id } }
+                }
+                val durs = videoDursFor(st.videoModel).map { d -> d to durLabel(d) }
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Box(Modifier.weight(1f)) { DockBox(L("المدة", "Duration"), durs.firstOrNull { it.first == st.videoDur }?.second ?: durLabel(st.videoDur), durs) { d -> val need = needVideo(d.toInt(), st.videoRes); if (locked(need)) PayGate.show = true else st.videoDur = d } }
+                    Box(Modifier.weight(1f)) { DockBox(L("الإطار", "Frame"), if (st.videoAspect == "9:16") L("طولي", "Portrait") else L("عرضي", "Landscape"), listOf("16:9" to L("عرضي", "Landscape"), "9:16" to L("طولي", "Portrait"))) { st.videoAspect = it } }
+                }
+            }
+            else -> {
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Seg(listOf("core" to "Core", "pro" to "Pro"), st.voiceTier) { st.voiceTier = it }
+                    Seg(listOf("single" to L("صوت واحد", "One voice"), "dual" to L("حوار", "Dialogue")), st.voiceMode) { st.voiceMode = it }
+                }
+                val voices = VOICES.map { it.id to "${it.ar} · ${it.tone}" }
+                if (st.voiceMode == "single") {
+                    DockBox(L("الصوت", "Voice"), voices.firstOrNull { it.first == st.voice }?.second ?: st.voice, voices) { st.voice = it }
+                } else {
+                    OutlinedTextField(st.spk1Name, { st.spk1Name = it.take(24) }, Modifier.fillMaxWidth(), singleLine = true, label = { Text(L("المتحدّث الأول", "Speaker 1")) }, shape = RoundedCornerShape(12.dp))
+                    DockBox(L("صوت الأول", "Voice 1"), voices.firstOrNull { it.first == st.spk1 }?.second ?: st.spk1, voices) { st.spk1 = it }
+                    OutlinedTextField(st.spk2Name, { st.spk2Name = it.take(24) }, Modifier.fillMaxWidth(), singleLine = true, label = { Text(L("المتحدّث الثاني", "Speaker 2")) }, shape = RoundedCornerShape(12.dp))
+                    DockBox(L("صوت الثاني", "Voice 2"), voices.firstOrNull { it.first == st.spk2 }?.second ?: st.spk2, voices) { st.spk2 = it }
+                }
+                DockBox(L("الأداء", "Delivery"), DELIVERY.firstOrNull { it.id == st.delivery }?.label ?: st.delivery, DELIVERY.map { it.id to it.label }) { st.delivery = it }
+            }
+        }
+    }
+}
+
+private val WEB_IMAGE_PRESETS = listOf(
+    "fb_cover" to "Facebook Cover (16:9)", "fb_post" to "Facebook Post (1:1)",
+    "ig_square" to "Instagram Square (1:1)", "ig_portrait" to "Instagram Portrait (4:5)", "ig_story" to "Instagram Story / Reel (9:16)",
+    "tw_post" to "X / Twitter Post (16:9)", "tw_header" to "X / Twitter Header (3:1)",
+    "yt_thumb" to "YouTube Thumbnail (16:9)", "yt_cover" to "YouTube Channel Art (16:9)",
+    "li_cover" to "LinkedIn Cover (4:1)", "li_post" to "LinkedIn Post (1:1)",
+    "sc_story" to "Snapchat Story (9:16)", "tt_video" to "TikTok Video Background (9:16)",
+)
+private val WEB_PRESET_RATIO = mapOf(
+    "fb_cover" to "16:9", "fb_post" to "1:1", "ig_square" to "1:1", "ig_portrait" to "4:5", "ig_story" to "9:16",
+    "tw_post" to "16:9", "tw_header" to "3:1", "yt_thumb" to "16:9", "yt_cover" to "16:9",
+    "li_cover" to "4:1", "li_post" to "1:1", "sc_story" to "9:16", "tt_video" to "9:16",
+)
+
+@Composable private fun Seg(opts: List<Pair<String, String>>, cur: String, pick: (String) -> Unit) {
+    Row(Modifier.clip(RoundedCornerShape(12.dp)).background(if (IsDark) androidx.compose.ui.graphics.Color(0xFF27272A) else androidx.compose.ui.graphics.Color(0xFFE4E4E7)).padding(3.dp)) {
+        opts.forEach { (id, label) -> val on = id == cur
+            Text(label, Modifier.clip(RoundedCornerShape(9.dp)).background(if (on) Ink else androidx.compose.ui.graphics.Color.Transparent).clickable { pick(id) }.padding(horizontal = 10.dp, vertical = 6.dp),
+                color = if (on) MaterialTheme.colorScheme.background else Ink, fontSize = 12.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+        }
+    }
+}
+
+@Composable private fun DockBox(label: String, value: String, options: List<Pair<String, String>>, onPick: (String) -> Unit) {
+    var open by remember { mutableStateOf(false) }
+    Column(Modifier.fillMaxWidth()) {
+        Text(label, color = Muted, fontSize = 11.sp, fontWeight = FontWeight.Medium)
+        Box(Modifier.padding(top = 4.dp)) {
+            Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(if (IsDark) androidx.compose.ui.graphics.Color(0xFF09090B) else androidx.compose.ui.graphics.Color.White).border(1.dp, Line, RoundedCornerShape(12.dp)).clickable { open = true }.padding(horizontal = 10.dp, vertical = 9.dp), verticalAlignment = Alignment.CenterVertically) {
+                Text(value, Modifier.weight(1f), color = Ink, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+                Icon(Icons.Outlined.ExpandMore, null, Modifier.size(16.dp), tint = Muted)
+            }
+            DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
+                options.forEach { (id, lab) -> DropdownMenuItem(text = { Text(lab, maxLines = 1) }, onClick = { onPick(id); open = false }) }
+            }
+        }
     }
 }
 

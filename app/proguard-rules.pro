@@ -22,3 +22,5 @@
 -dontwarn javax.swing.**
 -dontwarn javax.lang.model.**
 -dontwarn org.mozilla.javascript.tools.**
+# Reply stage reports its height and nothing else.
+-keep class com.qelva.naje.StageHeight { *; }

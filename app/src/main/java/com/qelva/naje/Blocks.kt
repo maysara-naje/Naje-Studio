@@ -32,6 +32,7 @@ import androidx.compose.material.icons.outlined.Image
 import androidx.compose.material.icons.outlined.Lightbulb
 import androidx.compose.material.icons.outlined.Link
 import androidx.compose.material.icons.outlined.MenuBook
+import androidx.compose.material.icons.outlined.OpenInFull
 import androidx.compose.material.icons.outlined.Palette
 import androidx.compose.material.icons.outlined.Public
 import androidx.compose.material.icons.outlined.Shield
@@ -64,6 +65,7 @@ private fun L(ar: String, en: String) = if (Lang.en) en else ar
 
 /** Fenced interactive blocks inside a reply. Returns false when the fence is not one of ours (render as code). */
 @Composable fun NajeBlock(lang: String, body: String): Boolean {
+    if (lang == "naje-stage") { StageCard(body); return true }
     if (lang in SITE_FENCES) return SiteBlock(lang, body)   // the website's reply environment (SiteBlocks.kt)
     if (lang !in setOf("naje-form", "naje-quiz", "naje-cards", "naje-map", "naje-geo", "naje-choose", "naje-split", "naje-doc", "naje-points", "naje-sources")) return false
     val j = runCatching { JSONObject(body) }.getOrNull()
@@ -84,6 +86,101 @@ private fun L(ar: String, en: String) = if (Lang.en) en else ar
         else -> return false
     }
     return true
+}
+
+private val stageCsp = """<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src https: data:; font-src data:; media-src data:; connect-src 'none'; frame-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'">"""
+private val stageBridge = """<script>(function(){function h(){var n=Math.ceil(Math.max(document.body?document.body.scrollHeight:0,document.documentElement.scrollHeight));try{parent.postMessage({najeStage:1,h:n},'*')}catch(e){}try{if(window.NajeStage&&NajeStage.h)NajeStage.h(n)}catch(e){}}try{new ResizeObserver(h).observe(document.documentElement)}catch(e){}addEventListener('load',h);setTimeout(h,40)})();</script>"""
+
+/** Null while the document is still streaming or over the cap. Never run a half page. */
+private fun stageHtml(raw: String): String? {
+    val src = raw.trim()
+    if (src.length < 24 || src.length > 48_000 || !src.contains("</html>", ignoreCase = true)) return null
+    var body = src
+        .replace(Regex("""<script\b[^>]*\bsrc\s*=[^>]*>[\s\S]*?</script>""", RegexOption.IGNORE_CASE), "")
+        .replace(Regex("""<iframe\b[\s\S]*?</iframe>""", RegexOption.IGNORE_CASE), "")
+        .replace(Regex("""</?(?:iframe|object|embed|base|meta|link)\b[^>]*>""", RegexOption.IGNORE_CASE), "")
+        .replace(Regex("""javascript\s*:""", RegexOption.IGNORE_CASE), "")
+    body = when {
+        Regex("</head>", RegexOption.IGNORE_CASE).containsMatchIn(body) -> body.replaceFirst(Regex("</head>", RegexOption.IGNORE_CASE), stageCsp + "</head>")
+        Regex("<head[^>]*>", RegexOption.IGNORE_CASE).containsMatchIn(body) -> body.replaceFirst(Regex("<head[^>]*>", RegexOption.IGNORE_CASE)) { it.value + stageCsp }
+        else -> body.replaceFirst(Regex("<html[^>]*>", RegexOption.IGNORE_CASE)) { it.value + "<head>" + stageCsp + "</head>" }
+    }
+    body = if (Regex("</body>", RegexOption.IGNORE_CASE).containsMatchIn(body)) body.replaceFirst(Regex("</body>", RegexOption.IGNORE_CASE), stageBridge + "</body>")
+        else body.replaceFirst(Regex("</html>", RegexOption.IGNORE_CASE), stageBridge + "</html>")
+    return body
+}
+
+/** Height only. The page cannot ask the app for anything else. */
+class StageHeight(private val onH: (Int) -> Unit) {
+    @android.webkit.JavascriptInterface fun h(n: Int) {
+        android.os.Handler(android.os.Looper.getMainLooper()).post { onH(n.coerceIn(160, 720)) }
+    }
+}
+
+@android.annotation.SuppressLint("SetJavaScriptEnabled")
+@Composable private fun StageWeb(html: String, modifier: Modifier, onHeight: (Int) -> Unit) {
+    var epoch by remember { mutableIntStateOf(0) }
+    key(epoch) {
+        androidx.compose.ui.viewinterop.AndroidView(factory = { c ->
+            android.webkit.WebView(c).apply {
+                settings.javaScriptEnabled = true
+                settings.domStorageEnabled = false
+                @Suppress("DEPRECATION") settings.databaseEnabled = false
+                settings.allowFileAccess = false
+                settings.allowContentAccess = false
+                settings.javaScriptCanOpenWindowsAutomatically = false
+                settings.mixedContentMode = android.webkit.WebSettings.MIXED_CONTENT_NEVER_ALLOW
+                @Suppress("DEPRECATION") settings.allowUniversalAccessFromFileURLs = false
+                addJavascriptInterface(StageHeight { onHeight(it) }, "NajeStage")
+                webViewClient = object : android.webkit.WebViewClient() {
+                    override fun shouldOverrideUrlLoading(v: android.webkit.WebView?, r: android.webkit.WebResourceRequest?) = true
+                    override fun shouldInterceptRequest(v: android.webkit.WebView?, r: android.webkit.WebResourceRequest?): android.webkit.WebResourceResponse? {
+                        val scheme = r?.url?.scheme ?: return null
+                        if (scheme == "https" || scheme == "data" || scheme == "blob" || scheme == "about") return null
+                        return android.webkit.WebResourceResponse("text/plain", "utf-8", java.io.ByteArrayInputStream(ByteArray(0)))
+                    }
+                    override fun onRenderProcessGone(view: android.webkit.WebView, detail: android.webkit.RenderProcessGoneDetail): Boolean {
+                        (view.parent as? android.view.ViewGroup)?.removeView(view)
+                        view.destroy()
+                        android.os.Handler(android.os.Looper.getMainLooper()).post { epoch++ }
+                        return true
+                    }
+                }
+                tag = html
+                loadDataWithBaseURL("https://stage.invalid/", html, "text/html", "utf-8", null)
+            }
+        }, modifier = modifier, update = { wv ->
+            if (wv.tag != html) { wv.tag = html; wv.loadDataWithBaseURL("https://stage.invalid/", html, "text/html", "utf-8", null) }
+        }, onRelease = { it.destroy() })
+    }
+}
+
+@Composable private fun StageCard(raw: String) {
+    val html = stageHtml(raw)
+    var full by remember { mutableStateOf(false) }
+    var height by remember { mutableIntStateOf(320) }
+    if (!raw.contains("</html>", ignoreCase = true)) {
+        Box(Modifier.fillMaxWidth().height(72.dp).field(18.dp).breathe(), contentAlignment = Alignment.Center) { Text(L("يجهّز…", "Preparing…"), color = Muted, fontSize = 12.sp) }
+        return
+    }
+    if (html == null) {
+        Text(L("الصفحة أكبر من الحد، وما اشتغلت.", "The page is over the limit, so it did not run."), color = Muted, fontSize = 13.sp)
+        return
+    }
+    Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).border(1.dp, Line, RoundedCornerShape(16.dp))) {
+        StageWeb(html, Modifier.fillMaxWidth().height(height.dp)) { height = it }
+        Row(Modifier.fillMaxWidth().clickable { full = true }.padding(vertical = 6.dp), horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically) {
+            Icon(Icons.Outlined.OpenInFull, null, tint = Muted, modifier = Modifier.size(14.dp))
+            Spacer(Modifier.width(6.dp))
+            Text(L("تكبير", "Expand"), color = Muted, fontSize = 12.sp)
+        }
+    }
+    if (full) androidx.compose.ui.window.Dialog({ full = false }, androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false)) {
+        Column(Modifier.fillMaxSize().background(Bar).systemBarsPadding()) {
+            Row { IconButton({ full = false }) { Icon(Icons.Outlined.Close, L("إغلاق", "Close")) } }
+            StageWeb(html, Modifier.fillMaxSize().weight(1f)) { }
+        }
+    }
 }
 
 /**
@@ -253,7 +350,13 @@ A real place on earth, never a concept:
 ```naje-sources
 {"items":[{"name":"...","url":"https://..."}]}
 ```
-naje-assessment only when they asked to analyze their personality."""
+naje-assessment only when they asked to analyze their personality.
+A live page or a simulation, only when the blocks above cannot show it:
+```naje-stage
+<!doctype html>
+<html><head><meta charset="utf-8"></head><body>...</body></html>
+```
+That fence is the one block. Inline CSS and JS only. No remote scripts, no fetch, no frames, no parent page. https images only. End with </html>. Stay under 40KB. Do not use it for a static explanation."""
 }
 
 private fun blockIcon(name: String) = when (name.trim().lowercase()) {

@@ -64,10 +64,16 @@ private fun parse(text: String): List<Blk> {
     flush(); return out
 }
 
-/** Markdown for replies: code (language label, quiet highlighting, copy), tables, quotes, rules, headings, lists, bold/italic/inline code, links, [n] citations. */
+/** Drop an unresolved figure marker only outside code fences, so a fenced example stays visible. */
+private fun stripFig(text: String): String {
+    val rx = Regex("\\{\\{\\s*FIG\\s*:[^}]*\\}\\}")
+    return text.split("```").mapIndexed { i, p -> if (i % 2 == 1) p else p.replace(rx, "") }.joinToString("```")
+}
+
+/** Markdown for replies: code, tables, quotes, and a real photo only from a host we resolved ourselves. */
 @Composable
 fun RichText(text: String) = Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-    parse(text).forEach { b -> when (b) {
+    parse(stripFig(text)).forEach { b -> when (b) {
         is Blk.Code -> if (!NajeBlock(b.lang, b.body)) CodeBlock(b.body, b.lang)
         is Blk.Table -> MdTable(b.rows)
         is Blk.Quote -> Row(Modifier.height(IntrinsicSize.Min)) { Box(Modifier.width(2.dp).fillMaxHeight().background(Line)); Spacer(Modifier.width(10.dp)); Box(Modifier.weight(1f)) { Prose(b.body, Muted) } }
@@ -81,8 +87,10 @@ fun RichText(text: String) = Column(verticalArrangement = Arrangement.spacedBy(1
         val lm = Regex("^(\\s*)([-*•]|\\d+[.)])\\s+").find(l)
         when {
             l.isBlank() -> Spacer(Modifier.height(4.dp))
-            Regex("^!\\[([^\\]]*)\\]\\((https?://[^)\\s]+)\\)\\s*$").matchEntire(l.trim())?.let { im ->
-                ReplyImage(im.groupValues[2], im.groupValues[1]); true
+            Regex("^!\\[([^\\]]*)\\]\\((https://[^)\\s]+)\\)\\s*$").matchEntire(l.trim())?.let { im ->
+                val url = im.groupValues[2]
+                if (safePhoto(url)) ReplyImage(url, im.groupValues[1]) else if (im.groupValues[1].isNotBlank()) Text(im.groupValues[1], color = color, style = body)
+                true
             } == true -> Unit
             l.startsWith("#") -> { val lvl = l.takeWhile { it == '#' }.length
                 Text(inline(l.trimStart('#', ' ')), Modifier.padding(top = if (lvl <= 2) 6.dp else 2.dp), style = (if (lvl <= 2) MaterialTheme.typography.titleLarge else MaterialTheme.typography.titleMedium).copy(textDirection = TextDirection.Content), color = Ink) }
@@ -113,8 +121,18 @@ fun RichText(text: String) = Column(verticalArrangement = Arrangement.spacedBy(1
 
 @Composable private fun ReplyImage(url: String, alt: String) {
     var zoom by remember { mutableStateOf(false) }
-    AsyncImage(url, alt.ifBlank { null }, Modifier.fillMaxWidth().heightIn(max = 280.dp).clip(RoundedCornerShape(14.dp)).background(Field).border(1.dp, Line, RoundedCornerShape(14.dp)).clickable { zoom = true }, contentScale = ContentScale.Fit)
+    val subject = alt.substringBefore(" · ").trim()
+    val credit = alt.substringAfter(" · ", "").trim()
+    Column(Modifier.fillMaxWidth()) {
+        AsyncImage(url, subject.ifBlank { null }, Modifier.fillMaxWidth().heightIn(max = 280.dp).clip(RoundedCornerShape(14.dp)).background(Field).border(1.dp, Line, RoundedCornerShape(14.dp)).clickable { zoom = true }, contentScale = ContentScale.Fit)
+        if (credit.isNotBlank()) Text(if (Lang.en) "Photo · $credit · Pexels" else "صورة · $credit · بيكسلز", color = Muted, fontSize = 11.sp, modifier = Modifier.padding(top = 4.dp, start = 2.dp))
+    }
     if (zoom) DeckViewer(listOf(url), 0) { zoom = false }
+}
+
+private fun safePhoto(url: String): Boolean {
+    val h = runCatching { java.net.URI(url).host?.lowercase() }.getOrNull() ?: return false
+    return h == "images.pexels.com" || h.endsWith(".pexels.com") || h.endsWith(".googleusercontent.com") || h.endsWith(".ggpht.com") || h.endsWith(".qelva.site") || h.endsWith(".qelvaai.com") || h.endsWith(".firebasestorage.app")
 }
 
 /** One width per column (so rows line up): from the longest cell, clamped 96–200dp. */

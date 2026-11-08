@@ -97,11 +97,13 @@ private val INK_LINES_EN = listOf(
     }
 }
 
-/** Live activity line for Build composer: last WorkLive status, else empty (invitation lines rotate). */
-fun buildLiveActivity(): String {
-    val f = WorkLive.file
-    if (!f.isNullOrBlank()) return if (Lang.en) "Writing $f${WorkLive.fileN.let { if (it.isBlank()) "" else " ($it)" }}" else "بكتب الملف $f${WorkLive.fileN.let { if (it.isBlank()) "" else " ($it)" }}"
-    val last = WorkLive.log.trim().lineSequence().lastOrNull()?.trim().orEmpty()
+/** Live activity line for Build composer: this job's last status, else the focused job, else empty. */
+fun buildLiveActivity(id: String? = null): String {
+    val use = id?.takeIf { it.isNotBlank() }
+    val f = if (use != null) WorkLive.fileOf(use) else WorkLive.file
+    val n = if (use != null) WorkLive.fileNOf(use) else WorkLive.fileN
+    if (!f.isNullOrBlank()) return if (Lang.en) "Writing $f${if (n.isBlank()) "" else " ($n)"}" else "بكتب الملف $f${if (n.isBlank()) "" else " ($n)"}"
+    val last = (if (use != null) WorkLive.logOf(use) else WorkLive.log).trim().lineSequence().lastOrNull()?.trim().orEmpty()
     return last.take(80)
 }
 

@@ -50,10 +50,18 @@ object BgTasks {
         }
     }
     fun update(id: String, lines: List<String>, progress: Float? = null) = set(id) { it.copy(lines = lines.filter { l -> l.isNotBlank() }.takeLast(5), progress = progress ?: it.progress) }
-        .also { lines.lastOrNull()?.let { WorkLive.line(it) } }
+        .also { lines.lastOrNull()?.let { WorkLive.lineOn(id, it) } }
     fun finish(id: String, status: String = "done") {
+        val i = items.indexOfFirst { it.id == id }
+        if (i < 0) return
+        // A stop already marked this cancelled. The worker's finally must not flip it back to done.
+        if (items[i].status != "running" && status == "done") return
         set(id) { it.copy(status = status, stop = null) }
-        scope.launch { delay(if (status == "done") 2500 else 6000); items.removeAll { it.id == id && it.status != "running" } }
+        scope.launch {
+            delay(if (status == "done") 2500 else 6000)
+            items.removeAll { it.id == id && it.status != "running" }
+            if (items.none { it.id == id }) WorkLive.drop(id)
+        }
     }
     private fun set(id: String, f: (BgTask) -> BgTask) { val i = items.indexOfFirst { it.id == id }; if (i >= 0) items[i] = f(items[i]) }
     val running get() = items.count { it.status == "running" }
@@ -62,8 +70,9 @@ object BgTasks {
 private fun sectionShape(s: String) = when (s) { "brand" -> 7; "build" -> 3; "image" -> 5; "video" -> 9; else -> 1 }
 
 /**
- * Live worker log behind the working mascot. Tap the icon → the thinking sheet.
- * The light chat model reads [forModel] so it can say where the work is, including which file is being written.
+ * Live worker log behind the working mascot. One buffer per job id, so a text turn cannot wipe a build,
+ * and a question in chat A cannot be answered from chat B's file. [log]/[file]/[fileN] stay the focused
+ * job for the thinking sheet.
  */
 object WorkLive {
     var log by mutableStateOf("")
@@ -73,33 +82,84 @@ object WorkLive {
     var fileN by mutableStateOf("")
         private set
     var open by mutableStateOf(false)
+    var focusId by mutableStateOf<String?>(null)
+        private set
+    private class Slot(var log: String = "", var file: String? = null, var fileN: String = "")
+    private val slots = java.util.concurrent.ConcurrentHashMap<String, Slot>()
     private const val CAP = 14000
 
-    fun begin() { log = ""; file = null; fileN = "" }
-
-    fun append(chunk: String) {
-        if (chunk.isEmpty()) return
-        val merged = log + chunk
-        log = if (merged.length <= CAP) merged else "…" + merged.takeLast(CAP - 1)
+    private fun merge(prev: String, chunk: String): String {
+        if (chunk.isEmpty()) return prev
+        val merged = prev + chunk
+        return if (merged.length <= CAP) merged else "…" + merged.takeLast(CAP - 1)
+    }
+    private fun slot(id: String) = slots.getOrPut(id) { Slot() }
+    private fun mirror(id: String) {
+        if (focusId != id) return
+        val s = slots[id] ?: return
+        log = s.log; file = s.file; fileN = s.fileN
     }
 
-    fun line(s: String) {
+    fun focus(id: String?) {
+        focusId = id?.takeIf { it.isNotBlank() }
+        val s = focusId?.let { slots[it] }
+        log = s?.log ?: ""
+        file = s?.file
+        fileN = s?.fileN ?: ""
+    }
+
+    /** Reset this job's buffer only. [takeFocus] false leaves another section's sheet alone. */
+    fun begin(id: String? = null, takeFocus: Boolean = true) {
+        val key = id?.takeIf { it.isNotBlank() } ?: focusId ?: "_chat"
+        slots[key] = Slot()
+        if (takeFocus || focusId == null || focusId == key) focus(key)
+    }
+
+    fun drop(id: String) {
+        if (id.isBlank()) return
+        slots.remove(id)
+        if (focusId != id) return
+        val next = BgTasks.items.firstOrNull { it.status == "running" && slots.containsKey(it.id) }?.id
+        focus(next)
+    }
+
+    fun fileOf(id: String?): String? = id?.let { slots[it]?.file }
+    fun fileNOf(id: String?): String = id?.let { slots[it]?.fileN }.orEmpty()
+    fun logOf(id: String?): String = id?.let { slots[it]?.log }.orEmpty()
+
+    fun append(chunk: String) = appendOn(focusId ?: "_chat", chunk)
+    fun appendOn(id: String, chunk: String) {
+        if (id.isBlank() || chunk.isEmpty()) return
+        val s = slot(id)
+        s.log = merge(s.log, chunk)
+        mirror(id)
+    }
+
+    fun line(s: String) = lineOn(focusId ?: "_chat", s)
+    fun lineOn(id: String, s: String) {
         val t = s.trim()
-        if (t.isBlank() || log.trimEnd().endsWith(t)) return
-        append((if (log.isNotEmpty() && !log.endsWith("\n")) "\n" else "") + t + "\n")
+        if (id.isBlank() || t.isBlank()) return
+        val s0 = slot(id)
+        if (s0.log.trimEnd().endsWith(t)) return
+        appendOn(id, (if (s0.log.isNotEmpty() && !s0.log.endsWith("\n")) "\n" else "") + t + "\n")
     }
 
-    fun writing(path: String, done: Int, total: Int, note: String? = null) {
-        file = path
-        fileN = if (total > 0) "$done/$total" else ""
-        line(note?.trim().takeUnless { it.isNullOrBlank() }
-            ?: ((if (Lang.en) "Writing $path" else "بكتب الملف $path") + if (fileN.isNotBlank()) " ($fileN)" else ""))
+    fun writing(path: String, done: Int, total: Int, note: String? = null) = writingOn(focusId ?: "_chat", path, done, total, note)
+    fun writingOn(id: String, path: String, done: Int, total: Int, note: String? = null) {
+        if (id.isBlank() || path.isBlank()) return
+        val s = slot(id)
+        s.file = path
+        s.fileN = if (total > 0) "$done/$total" else ""
+        if (focusId == id) { file = s.file; fileN = s.fileN }
+        lineOn(id, note?.trim().takeUnless { it.isNullOrBlank() }
+            ?: ((if (Lang.en) "Writing $path" else "بكتب الملف $path") + if (s.fileN.isNotBlank()) " (${s.fileN})" else ""))
     }
 
-    /** One event from a generate / tool / developer stream. */
-    fun ingest(ev: JSONObject) {
-        ev.optString("thoughtChunk").ifBlank { ev.optString("thought") }.takeIf { it.isNotBlank() }?.let { append(it) }
-        ev.optString("skillStep").takeIf { it.isNotBlank() }?.let { line(it) }
+    /** One event from a generate / tool / developer stream, written onto this job only. */
+    fun ingest(ev: JSONObject, id: String? = null) {
+        val key = id?.takeIf { it.isNotBlank() } ?: focusId ?: "_chat"
+        ev.optString("thoughtChunk").ifBlank { ev.optString("thought") }.takeIf { it.isNotBlank() }?.let { appendOn(key, it) }
+        ev.optString("skillStep").takeIf { it.isNotBlank() }?.let { lineOn(key, it) }
         val prog = ev.optJSONObject("progress")
         val path = ev.optString("activeFilePath").ifBlank { ev.optString("writing") }.ifBlank { prog?.optString("activeFilePath").orEmpty() }
             .ifBlank { ev.optJSONObject("artifact")?.optString("filename").orEmpty() }
@@ -107,18 +167,22 @@ object WorkLive {
             val done = when { ev.has("completedFiles") -> ev.optInt("completedFiles"); ev.has("index") -> ev.optInt("index"); else -> prog?.optInt("completedFiles") ?: 0 }
             val total = when { ev.has("totalFiles") -> ev.optInt("totalFiles"); ev.has("total") -> ev.optInt("total"); else -> prog?.optInt("totalFiles") ?: 0 }
             val msg = ev.optString("statusMessage").ifBlank { prog?.optString("statusMessage").orEmpty() }.takeIf { it.isNotBlank() }
-            writing(path, done, total, msg)
+            writingOn(key, path, done, total, msg)
         } else {
             val msg = ev.optString("statusMessage").ifBlank { prog?.optString("statusMessage").orEmpty() }
-            if (msg.isNotBlank()) line(msg)
+            if (msg.isNotBlank()) lineOn(key, msg)
         }
-        ev.optJSONArray("applied")?.let { a -> for (i in 0 until a.length()) a.optString(i).takeIf { it.isNotBlank() }?.let { line(if (Lang.en) "Saved $it" else "انحفظ $it") } }
+        ev.optJSONArray("applied")?.let { a -> for (i in 0 until a.length()) a.optString(i).takeIf { it.isNotBlank() }?.let { lineOn(key, if (Lang.en) "Saved $it" else "انحفظ $it") } }
     }
 
-    fun forModel(): String {
-        val now = file?.let { p -> (if (Lang.en) "Currently writing: $p" else "الآن يكتب الملف: $p") + (if (fileN.isNotBlank()) " ($fileN)" else "") + "\n" }.orEmpty()
-        return (now + log.takeLast(1600)).trim().take(1800)
+    fun forId(id: String?): String {
+        if (id.isNullOrBlank()) return ""
+        val s = slots[id] ?: return ""
+        val now = s.file?.let { p -> (if (Lang.en) "Currently writing: $p" else "الآن يكتب الملف: $p") + (if (s.fileN.isNotBlank()) " (${s.fileN})" else "") + "\n" }.orEmpty()
+        return (now + s.log.takeLast(1600)).trim().take(1800)
     }
+
+    fun forModel(): String = forId(focusId)
 
     fun chatHint(): String {
         val seen = forModel()
@@ -126,6 +190,39 @@ object WorkLive {
         return if (Lang.en) "\nLive worker log. If they ask where it is or which file is being written, answer only from this log. Do not invent files or steps.\n$seen\n"
         else "\nسجل الشغل الحي. إذا سأل وين وصل أو أي ملف عم ينكتب، جاوب من هذا السجل فقط ولا تخترع ملفات أو خطوات.\n$seen\n"
     }
+}
+
+/** What Lite may say about THIS job. No id means no answer — never another section's task. Reading does not touch the worker. */
+fun BgTasks.eyes(id: String? = null): String {
+    if (id.isNullOrBlank()) return ""
+    val t = items.lastOrNull { it.id == id && it.status == "running" }
+    val b = StringBuilder()
+    if (t != null) {
+        b.append(t.title ?: t.request.take(80))
+        val age = System.currentTimeMillis() - t.at
+        if (age >= 20_000) {
+            val sec = (age / 1000).toInt()
+            b.append(" · ")
+            b.append(if (sec < 60) (if (Lang.en) "${sec}s" else "$sec ث") else (if (Lang.en) "${sec / 60}m" else "${sec / 60} د"))
+        }
+        val p = t.progress
+        if (p != null && p >= 0.02f && p < 1f) b.append(" · ").append((p * 100).toInt().coerceIn(2, 99)).append('%')
+        b.append('\n')
+    }
+    val f = WorkLive.fileOf(id)
+    if (!f.isNullOrBlank()) {
+        b.append(if (Lang.en) "Writing $f" else "يكتب $f")
+        val n = WorkLive.fileNOf(id)
+        if (n.isNotBlank()) b.append(' ').append(n)
+        b.append('\n')
+    }
+    val lines = t?.lines?.takeLast(5).orEmpty()
+    if (lines.isNotEmpty()) lines.forEach { b.append(it).append('\n') }
+    else {
+        val live = WorkLive.forId(id)
+        if (live.isNotBlank()) b.append(live)
+    }
+    return b.toString().trim().take(700)
 }
 
 /** The floating mascot just above a composer. The face opens the live thinking sheet; the label opens the task list. */
@@ -138,15 +235,16 @@ object WorkLive {
     AnimatedVisibility(list.isNotEmpty(), modifier, enter = fadeIn() + scaleIn(initialScale = .8f), exit = fadeOut() + scaleOut(targetScale = .8f)) {
         val first = list.firstOrNull { it.status == "running" } ?: list.first()
         val n = BgTasks.running
+        val shown = WorkLive.fileOf(first.id) ?: first.title ?: first.request.take(28)
         Surface(shape = RoundedCornerShape(50), color = W.surface, border = BorderStroke(1.dp, W.line),
             shadowElevation = 2.dp, modifier = Modifier.padding(bottom = 6.dp)) {
             Row(Modifier.padding(start = 4.dp, end = 10.dp, top = 3.dp, bottom = 3.dp), verticalAlignment = Alignment.CenterVertically) {
-                Box(Modifier.clickable { WorkLive.open = true }) {
+                Box(Modifier.clickable { WorkLive.focus(first.id); WorkLive.open = true }) {
                     BotAvatar(sectionShape(first.section), W.ink, 26.dp, state = if (first.status == "running") "thinking" else "idle")
                 }
                 Spacer(Modifier.width(6.dp))
                 Row(Modifier.clickable { open = true }, verticalAlignment = Alignment.CenterVertically) {
-                Text(WorkLive.file ?: first.title ?: first.request.take(28), color = W.zinc700, fontSize = 11.5.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.widthIn(max = 150.dp))
+                Text(shown, color = W.zinc700, fontSize = 11.5.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.widthIn(max = 150.dp))
                 if (n > 1) { Spacer(Modifier.width(6.dp))
                     Box(Modifier.size(18.dp).background(W.ink, CircleShape), contentAlignment = Alignment.Center) { Text("$n", color = W.inverse, fontSize = 10.sp, fontWeight = FontWeight.SemiBold) } }
                 }

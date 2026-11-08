@@ -233,16 +233,20 @@ private object BrandSamples {
         add(ConvMsg("user", "حلو كتير 😍", t0 + 5)); add(ConvMsg("user", "بس خلّي الاسم أكبر شوي", t0 + 6))
         add(ConvMsg("naje", "وصلت، عم نكبّر الاسم ونخلّي الكحلي متل ما هو.", t0 + 7)) } } }
     val reacts = remember { mutableStateMapOf<String, String>().apply { if (preview && PreviewFlags.sub == "talk") { put("user:1005", "❤️"); put("designer:1004", "👍") } } }
+    val held = remember { mutableStateListOf<String>() }
     fun designerMsgs(j: JSONObject?): List<ConvMsg> = j?.optJSONArray("events").objs().filter { it.optString("kind") == "say" }
         .map { ConvMsg("designer", it.optString("text"), it.optLong("at"), it.optString("tone"), "designer:" + it.optLong("at")) }
     LaunchedEffect(job?.optJSONObject("reactions")?.toString()) { job?.optJSONObject("reactions")?.let { r -> r.keys().forEach { k -> reacts["designer:$k"] = r.getString(k) } } }
     fun talkTurn(text: String, running: Boolean, jobId: String?) = scope.launch {
         val u = ConvMsg("user", text); talk.add(u)
         val last = job?.optJSONArray("events")?.let { if (it.length() > 0) it.getJSONObject(it.length() - 1).optString("text") else null }
+        val seen = listOfNotNull(last?.takeIf { it.isNotBlank() }, jobId?.let { BgTasks.eyes(it) }?.ifBlank { null }).joinToString("\n").take(700).ifBlank { null }
         val hist = (talk.toList() + designerMsgs(job)).sortedBy { it.at }.map { (if (it.who == "user") "user" else "assistant") to it.text }
-        Converse.turn("brand", hist.dropLast(1), listOf(text), jobId, running, last)?.let { t ->
+        Converse.turn("brand", hist.dropLast(1), listOf(text), jobId, running, seen, hold = running)?.let { t ->
             t.reaction?.let { reacts["user:${u.at}"] = it }
-            if (t.reply.isNotBlank()) talk.add(ConvMsg("naje", t.reply)) }
+            if (t.reply.isNotBlank()) talk.add(ConvMsg("naje", t.reply))
+            if (running && t.steer) held.add(t.instruction.ifBlank { text })
+        }
     }
     fun poll(id: String) = scope.launch {
         while (true) {
@@ -251,8 +255,38 @@ private object BrandSamples {
             job = j
             // t416u: the designer's own live events feed the shared background-task dock.
             BgTasks.update(id, j.optJSONArray("events").objs().filter { it.optString("kind") != "say" }.map { it.optString("text") })
-            if (j.optString("status") != "running") { BgTasks.finish(id, when (j.optString("status")) { "done" -> "done"; "cancelled" -> "cancelled"; else -> "failed" })
-                busy = false; reloadProjects(); loadVersions(id); break }
+            if (j.optString("status") != "running") {
+                BgTasks.finish(id, when (j.optString("status")) { "done" -> "done"; "cancelled" -> "cancelled"; else -> "failed" })
+                val pending0 = held.joinToString("\n").trim()
+                held.clear()
+                if (j.optString("status") == "done") {
+                    val hist = (talk.toList() + designerMsgs(j)).sortedBy { it.at }.map { (if (it.who == "user") "user" else "assistant") to it.text }
+                    val summary = j.optString("note").ifBlank { j.optString("brief") }.take(300)
+                    val turn = Converse.turn("brand", hist, listOf(summary.ifBlank { "done" }), status = "done", hold = true, pending = pending0.ifBlank { null }, statusLine = summary)
+                    if (turn?.reply?.isNotBlank() == true) talk.add(ConvMsg("naje", turn.reply))
+                }
+                val pending = listOf(pending0, held.joinToString("\n").trim()).filter { it.isNotBlank() }.joinToString("\n")
+                held.clear()
+                if (pending.isNotBlank() && j.optString("status") == "done" && !preview) {
+                    val parent = j.optString("id")
+                    val qBody = JSONObject().put("kind", "auto").put("model", textModel).put("image_model", brandImageModel(null))
+                        .put("parent_id", parent).put("instruction", pending.take(600)).put("files", JSONArray()).put("thumbs", JSONArray())
+                    val q = runCatching { Backend.v1("/brand/quote", qBody) }.getOrNull()
+                    val body = JSONObject().put("brief", pending).put("kind", "auto").put("model", textModel).put("image_model", brandImageModel(q)).put("parent_id", parent)
+                    q?.optDouble("max_points")?.takeIf { !it.isNaN() }?.let { body.put("max_points", it) }
+                    val created = runCatching { Backend.v1("/brand/jobs", body) }.getOrNull()
+                    if (created != null) {
+                        val jid = created.optString("id")
+                        job = JSONObject().put("id", jid).put("status", "running").put("brief", j.optString("brief").ifBlank { pending })
+                            .put("instruction", pending).put("version", j.optInt("version", 1) + 1).put("events", JSONArray())
+                        BgTasks.start(jid, "brand", pending.take(140), stop = { Backend.v1("/brand/jobs/$jid/cancel") })
+                        WorkLive.begin(jid)
+                        poll(jid); return@launch
+                    }
+                    talk.add(ConvMsg("naje", b("ما قدرت أبلّش التعديل. ابعتها كمان مرة.", "I couldn't start that edit. Send it once more.")))
+                }
+                busy = false; reloadProjects(); loadVersions(id); break
+            }
         }
     }
     fun send() {
@@ -274,6 +308,7 @@ private object BrandSamples {
                         .put("instruction", if (editId != null) text else JSONObject.NULL).put("version", (job?.optInt("version", 1) ?: 0) + if (editId != null) 1 else 0).put("events", JSONArray())
                     input = ""; attachments = emptyList(); region = null; selecting = false
                     val jid = j.optString("id")
+                    WorkLive.begin(jid)
                     BgTasks.start(jid, "brand", text, stop = { Backend.v1("/brand/jobs/$jid/cancel") })
                     poll(jid); talkTurn(text, false, jid)
                 }

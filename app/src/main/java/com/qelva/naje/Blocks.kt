@@ -101,12 +101,12 @@ private fun stageHtml(raw: String): String? {
         .replace(Regex("""</?(?:iframe|object|embed|base|meta|link)\b[^>]*>""", RegexOption.IGNORE_CASE), "")
         .replace(Regex("""javascript\s*:""", RegexOption.IGNORE_CASE), "")
     body = when {
-        Regex("</head>", RegexOption.IGNORE_CASE).containsMatchIn(body) -> body.replaceFirst(Regex("</head>", RegexOption.IGNORE_CASE), stageCsp + "</head>")
-        Regex("<head[^>]*>", RegexOption.IGNORE_CASE).containsMatchIn(body) -> body.replaceFirst(Regex("<head[^>]*>", RegexOption.IGNORE_CASE)) { it.value + stageCsp }
-        else -> body.replaceFirst(Regex("<html[^>]*>", RegexOption.IGNORE_CASE)) { it.value + "<head>" + stageCsp + "</head>" }
+        Regex("</head>", RegexOption.IGNORE_CASE).containsMatchIn(body) -> body.replaceFirst(Regex("</head>", RegexOption.IGNORE_CASE), Regex.escapeReplacement(stageCsp + "</head>"))
+        Regex("<head[^>]*>", RegexOption.IGNORE_CASE).containsMatchIn(body) -> Regex("<head[^>]*>", RegexOption.IGNORE_CASE).find(body)!!.let { m -> body.replaceRange(m.range, m.value + stageCsp) }
+        else -> (Regex("<html[^>]*>", RegexOption.IGNORE_CASE).find(body)?.let { m -> body.replaceRange(m.range, m.value + "<head>" + stageCsp + "</head>") } ?: ("<head>" + stageCsp + "</head>" + body))
     }
-    body = if (Regex("</body>", RegexOption.IGNORE_CASE).containsMatchIn(body)) body.replaceFirst(Regex("</body>", RegexOption.IGNORE_CASE), stageBridge + "</body>")
-        else body.replaceFirst(Regex("</html>", RegexOption.IGNORE_CASE), stageBridge + "</html>")
+    body = if (Regex("</body>", RegexOption.IGNORE_CASE).containsMatchIn(body)) body.replaceFirst(Regex("</body>", RegexOption.IGNORE_CASE), Regex.escapeReplacement(stageBridge + "</body>"))
+        else body.replaceFirst(Regex("</html>", RegexOption.IGNORE_CASE), Regex.escapeReplacement(stageBridge + "</html>"))
     return body
 }
 

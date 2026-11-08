@@ -248,7 +248,7 @@ private object BrandSamples {
             if (running && t.steer) held.add(t.instruction.ifBlank { text })
         }
     }
-    fun poll(id: String) = scope.launch {
+    fun poll(id: String): kotlinx.coroutines.Job = scope.launch {
         while (true) {
             delay(2500)
             val j = runCatching { Backend.v1Get("/brand/jobs/$id") }.getOrNull() ?: continue

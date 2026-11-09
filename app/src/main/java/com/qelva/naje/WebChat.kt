@@ -651,9 +651,8 @@ fun WebChatScreen(preview: Boolean, type: String, draft: String = "", sample: Li
         }
         // P0 calm: no action pills above composer for text/general (website one-row).
         val composerActions: List<Triple<String, androidx.compose.ui.graphics.vector.ImageVector, () -> Unit>> = emptyList()
-        WebComposer(input, ::setInput, busy && !detached, onStop = { job?.cancel(); held.clear(); detached = false; busy = false; activity = null; haptic.performHapticFeedback(HapticFeedbackType.LongPress) }, type, files.map { o -> val fid = o.optLong("id"); ComposerFile(o.optString("name"), o.optString("mimeType"), o.optBoolean("loading"), thumbs[fid], prog[fid] ?: -1f) }, onAttach = { attachMenu = true }, onMic = { listen() }, onMicLong = { micLong() }, style = if ((type == "image" || type == "video") && (tmpl != null || msgs.isNotEmpty())) (tmpl?.name ?: tr(R.string.s_e676bb79)) else null, onStyle = { showTmpl = true }, onRemove = { i -> val id = files.getOrNull(i)?.optLong("id") ?: 0L; if (id != 0L) { loads.remove(id)?.cancel(); thumbs.remove(id); prog.remove(id); payloads.remove(id) }; files.removeAt(i) }, onSettings = { showSettings = true }, grounding = st.grounding,
-            actions = composerActions, controls = if (TempChat.on) emptyList() else st.summary(type), onModel = { showModels = true }, chips = if (TempChat.on) emptyList() else genChips(type, st), onChip = { pop = if (pop == it) null else it; haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove) }, activeChip = pop, overlay = pop?.takeIf { type !in listOf("image", "video", "voice") }?.let { k -> { GenPopover(k, type, st) { pop = null } } },
-            inbox = if (type in listOf("image", "video", "voice")) ({ if (pop != null) GenPanelContent(pop!!, type, st) { pop = null } else MediaDock(type, st) }) else null,
+        WebComposer(input, ::setInput, busy && !detached, onStop = { job?.cancel(); held.clear(); detached = false; busy = false; activity = null; haptic.performHapticFeedback(HapticFeedbackType.LongPress) }, type, files.map { o -> val fid = o.optLong("id"); ComposerFile(o.optString("name"), o.optString("mimeType"), o.optBoolean("loading"), thumbs[fid], prog[fid] ?: -1f) }, onAttach = { pop = null; attachMenu = true }, onMic = { listen() }, onMicLong = { micLong() }, style = if ((type == "image" || type == "video") && (tmpl != null || msgs.isNotEmpty())) (tmpl?.name ?: tr(R.string.s_e676bb79)) else null, onStyle = { showTmpl = true }, onRemove = { i -> val id = files.getOrNull(i)?.optLong("id") ?: 0L; if (id != 0L) { loads.remove(id)?.cancel(); thumbs.remove(id); prog.remove(id); payloads.remove(id) }; files.removeAt(i) }, onSettings = { showSettings = true }, grounding = st.grounding,
+            actions = composerActions, controls = if (TempChat.on) emptyList() else st.summary(type), onModel = { showModels = true }, chips = if (TempChat.on) emptyList() else genChips(type, st), onChip = { attachMenu = false; pop = if (pop == it) null else it; haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove) }, activeChip = pop, overlay = pop?.let { k -> { GenPopover(k, type, st) { pop = null } } },
             cost = when (type) { "image" -> GenPricing.image(st, files.size); "video" -> GenPricing.video(st, files.size); else -> null }?.takeIf { GenPricing.live }?.let { c -> GenPricing.fmt(c) + (if (balance != null && balance!! < c) (if (Lang.en) " · not enough" else " · ما بتكفي") else "") },
             onGrounding = { st.grounding = !st.grounding; haptic.performHapticFeedback(HapticFeedbackType.LongPress) },
             hasPaste = pasteChip != null,
@@ -662,6 +661,25 @@ fun WebChatScreen(preview: Boolean, type: String, draft: String = "", sample: Li
             onSend = {
                 val body = listOfNotNull(pasteChip?.first, input.takeIf { it.isNotBlank() }).joinToString("\n\n")
                 pasteChip = null; send(body)
+            },
+            attachOpen = attachMenu,
+            onAttachDismiss = { attachMenu = false },
+            attachPanel = {
+                val textBox = type == "text" || type == "general"
+                AttachSheet(type == "image", { attachMenu = false; picker.launch(arrayOf("image/*")) }, { attachMenu = false; openCamera() }, { attachMenu = false; picker.launch(arrayOf("*/*")) },
+                    { attachMenu = false }, thinking = st.thinkDeep, onThinking = if (textBox) ({ st.thinkDeep = it }) else null, search = st.grounding, onSearch = if (textBox) ({ st.grounding = it }) else null,
+                    onSkills = if (textBox && !TempChat.on) ({ attachMenu = false; showAttachSkills = true }) else null, onConnectors = null,
+                    onStyles = if (type == "image" || type == "video") ({ attachMenu = false; showTmpl = true }) else null,
+                    onPaste = if (!textBox) null else {
+                        {
+                            attachMenu = false
+                            val cm = ctx.getSystemService(android.content.Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager
+                            val item = cm.primaryClip?.getItemAt(0)
+                            val imgUri = item?.uri
+                            if (imgUri != null) takeUri(imgUri, "paste_${System.currentTimeMillis()}.png", "image/png")
+                            else android.widget.Toast.makeText(ctx, if (Lang.en) "No image on clipboard" else "لا صورة في الحافظة", android.widget.Toast.LENGTH_SHORT).show()
+                        }
+                    })
             })
         val spendNow = when (type) { "image" -> GenPricing.image(st, files.size); "video" -> GenPricing.video(st, files.size); else -> null }
         if (balance != null && spendNow != null && balance!! < spendNow) {
@@ -675,18 +693,6 @@ fun WebChatScreen(preview: Boolean, type: String, draft: String = "", sample: Li
     if (showModels) ModelSheet(type, st) { showModels = false }
     if (paywall) PaywallSheet { paywall = false }
     risk?.let { (p, r) -> TextRiskSheet(r, onPro = { risk = null; st.imageModel = "nova"; send(p, resend = true, ack = true, forceModel = "nova") }, onKeep = { risk = null; send(p, resend = true, ack = true) }) { risk = null } }
-    if (attachMenu) AttachSheet(type == "image", { attachMenu = false; picker.launch(arrayOf("image/*")) }, { attachMenu = false; openCamera() }, { attachMenu = false; picker.launch(arrayOf("*/*")) },
-        { attachMenu = false }, thinking = st.thinkDeep, onThinking = { st.thinkDeep = it }, search = st.grounding, onSearch = { st.grounding = it },
-        onSkills = if (TempChat.on) null else ({ attachMenu = false; showAttachSkills = true }), onConnectors = null,
-        onPaste = {
-            attachMenu = false
-            val cm = ctx.getSystemService(android.content.Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager
-            val item = cm.primaryClip?.getItemAt(0)
-            val uri = item?.uri ?: item?.coerceToText(ctx)?.let { null }
-            val imgUri = item?.uri
-            if (imgUri != null) takeUri(imgUri, "paste_${System.currentTimeMillis()}.png", "image/png")
-            else android.widget.Toast.makeText(ctx, if (Lang.en) "No image on clipboard" else "لا صورة في الحافظة", android.widget.Toast.LENGTH_SHORT).show()
-        })
     if (showAttachSkills) SkillsSheet { showAttachSkills = false }
         if (showTmpl) TemplateSheet(if (type == "video") VIDEO_TEMPLATES else IMAGE_TEMPLATES, tmpl, { tmpl = it; showTmpl = false }) { showTmpl = false }
     fb?.let { (m, sig) -> FeedbackSheet(sig) { reasons, note -> fb = null; m.remoteId?.let { votes[it] = sig }
@@ -700,7 +706,9 @@ fun WebChatScreen(preview: Boolean, type: String, draft: String = "", sample: Li
 
 @Composable
 fun WebEmpty(type: String, modifier: Modifier, onType: (String) -> Unit, tmpl: Tmpl? = null, onTmpl: (Tmpl?) -> Unit = {}, modelName: String = "", sendNow: ((String) -> Unit)? = null, typing: Boolean = false, pick: (String) -> Unit) =
-    if (type == "text" || type == "general") AiWelcome(modifier, webFirstName(), pick, sendNow ?: pick, typing) else
+    if (type == "text" || type == "general") AiWelcome(modifier, webFirstName(), pick, sendNow ?: pick, typing)
+    else if (type == "image" || type == "video") StyleWall(if (type == "video") VIDEO_TEMPLATES else IMAGE_TEMPLATES, tmpl, onTmpl, type, modifier)
+    else
     Column(modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 24.dp, vertical = 32.dp)) {
         // No mark icon — text-only empty.
         Spacer(Modifier.height(14.dp))
@@ -717,28 +725,41 @@ fun WebEmpty(type: String, modifier: Modifier, onType: (String) -> Unit, tmpl: T
                 }
             }
         }
-        if (type == "image" || type == "video") StyleWall(if (type == "video") VIDEO_TEMPLATES else IMAGE_TEMPLATES, tmpl, onTmpl)
     }
 
 /** New image/video chat: the 50 web styles as a living wall. Thumbnails rest in monochrome and bloom into colour when chosen;
  *  cards rise in a soft stagger. Tapping selects the style for the composer (tap again to clear). Gone once the chat starts. */
-@Composable fun StyleWall(list: List<Tmpl>, sel: Tmpl?, pick: (Tmpl?) -> Unit) {
-    Row(Modifier.fillMaxWidth().padding(top = 28.dp, bottom = 10.dp), verticalAlignment = Alignment.CenterVertically) {
-        Text(tr(R.string.s_8fbc9e90), style = MaterialTheme.typography.titleMedium, color = Ink, modifier = Modifier.weight(1f))
-        Text("${list.size}", color = Muted, fontSize = 12.sp) }
-    val still = androidx.compose.ui.platform.LocalInspectionMode.current || PreviewFlags.screen != null
-    list.chunked(2).forEachIndexed { r, row -> Row(Modifier.fillMaxWidth().padding(vertical = 5.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-        row.forEachIndexed { c, t -> val on = t == sel
-            val shown = remember { androidx.compose.animation.core.Animatable(if (still) 1f else 0f) }
-            LaunchedEffect(Unit) { kotlinx.coroutines.delay(((r * 2 + c).coerceAtMost(12) * 45).toLong()); shown.animateTo(1f, androidx.compose.animation.core.tween(420, easing = androidx.compose.animation.core.FastOutSlowInEasing)) }
-            val scale by androidx.compose.animation.core.animateFloatAsState(if (on) 0.97f else 1f, androidx.compose.animation.core.spring(dampingRatio = .6f), label = "sc")
-            Column(Modifier.weight(1f).graphicsLayerCompat(shown.value, scale)
-                .clip(RoundedCornerShape(16.dp)).background(if (on) Tile else Field).border(if (on) 1.5.dp else 1.dp, if (on) Ink else Line, RoundedCornerShape(16.dp)).clickable { pick(if (on) null else t) }) {
-                coil.compose.AsyncImage(t.thumb?.let { "file:///android_asset/$it" }, t.name, Modifier.fillMaxWidth().aspectRatio(1.15f).background(Raised), contentScale = androidx.compose.ui.layout.ContentScale.Crop)
-                Text(t.name, Modifier.padding(horizontal = 10.dp, vertical = 8.dp), fontSize = 14.sp, color = Ink, maxLines = 1, fontWeight = if (on) androidx.compose.ui.text.font.FontWeight.Medium else null)
-                Text(t.desc, Modifier.padding(start = 10.dp, end = 10.dp, bottom = 10.dp).heightIn(min = 32.dp), fontSize = 12.sp, lineHeight = 16.sp, color = Muted, maxLines = 2)
-            } }
-        if (row.size == 1) Spacer(Modifier.weight(1f)) } }
+@Composable fun StyleWall(list: List<Tmpl>, sel: Tmpl?, pick: (Tmpl?) -> Unit, type: String = "image", modifier: Modifier = Modifier) {
+    var q by remember { mutableStateOf("") }
+    val title = if (type == "video") (if (Lang.en) "Video Styles & Templates" else "أنماط وتصاميم الفيديو") else (if (Lang.en) "Image Styles & Templates" else "أنماط وتصاميم الصور")
+    val found = list.filter { q.isBlank() || it.name.contains(q, true) || it.desc.contains(q, true) }
+    Column(modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 12.dp, vertical = 8.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            Icon(if (type == "video") Icons.Outlined.Movie else Icons.Outlined.Palette, null, Modifier.size(14.dp), tint = Ink)
+            Text(title, color = Ink, fontWeight = androidx.compose.ui.text.font.FontWeight.Bold, fontSize = 13.sp)
+            Text("${list.size} " + if (Lang.en) "styles" else "نمط", Modifier.clip(RoundedCornerShape(999.dp)).border(1.dp, Line, RoundedCornerShape(999.dp)).padding(horizontal = 8.dp, vertical = 2.dp), color = Muted, fontSize = 11.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.Bold)
+        }
+        OutlinedTextField(q, { q = it }, Modifier.fillMaxWidth().padding(top = 8.dp), singleLine = true, placeholder = { Text(if (type == "video") (if (Lang.en) "Search 50 video styles..." else "ابحث في أنماط الفيديو الـ 50...") else (if (Lang.en) "Search 50 styles..." else "ابحث في الأنماط الـ 50..."), fontSize = 12.sp) }, leadingIcon = { Icon(Icons.Outlined.Search, null, Modifier.size(16.dp)) }, shape = RoundedCornerShape(12.dp))
+        if (found.isEmpty()) Text(if (Lang.en) "No matching styles" else "لا توجد أنماط مطابقة لبحثك", Modifier.padding(top = 16.dp), color = Muted, fontSize = 12.sp)
+        found.chunked(2).forEach { row ->
+            Row(Modifier.fillMaxWidth().padding(top = 10.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                row.forEach { t ->
+                    val on = t == sel
+                    Column(Modifier.weight(1f).clip(RoundedCornerShape(16.dp)).background(Tile).border(if (on) 1.5.dp else 1.dp, if (on) Ink else Line, RoundedCornerShape(16.dp)).clickable { pick(if (on) null else t) }) {
+                        Box(Modifier.fillMaxWidth().aspectRatio(4f / 3f).background(Raised)) {
+                            coil.compose.AsyncImage(t.thumb?.let { "file:///android_asset/$it" }, t.name, Modifier.fillMaxSize(), contentScale = androidx.compose.ui.layout.ContentScale.Crop)
+                            Box(Modifier.matchParentSize().background(androidx.compose.ui.graphics.Brush.verticalGradient(listOf(androidx.compose.ui.graphics.Color.Transparent, androidx.compose.ui.graphics.Color.Black.copy(alpha = .72f)))))
+                            if (t.requiresPhoto) Text(if (Lang.en) "Photo" else "يتطلب صورة", Modifier.align(Alignment.TopEnd).padding(6.dp).clip(RoundedCornerShape(6.dp)).background(androidx.compose.ui.graphics.Color.Black.copy(alpha = .6f)).padding(horizontal = 6.dp, vertical = 2.dp), color = androidx.compose.ui.graphics.Color.White, fontSize = 9.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.Bold)
+                            Text(t.name, Modifier.align(Alignment.BottomStart).padding(8.dp), color = androidx.compose.ui.graphics.Color.White, fontSize = 12.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.Bold, maxLines = 1)
+                        }
+                        Text(t.desc, Modifier.padding(8.dp).heightIn(min = 32.dp), color = Muted, fontSize = 11.sp, lineHeight = 15.sp, maxLines = 2)
+                    }
+                }
+                if (row.size == 1) Spacer(Modifier.weight(1f))
+            }
+        }
+        Spacer(Modifier.height(12.dp))
+    }
 }
 
 fun typeIcon(t: String) = when (t) { "image" -> Icons.Outlined.Image; "video" -> Icons.Outlined.Movie; "voice" -> Icons.Outlined.GraphicEq; "ui" -> Icons.Outlined.Web; "document" -> Icons.Outlined.Description; else -> Icons.Outlined.Notes }
@@ -815,7 +836,7 @@ private fun speakActivity(ctx: android.content.Context, key: String): String {
 
 @Composable
 @OptIn(ExperimentalLayoutApi::class, ExperimentalFoundationApi::class)
-fun WebComposer(input: String, onInput: (String) -> Unit, busy: Boolean, onStop: (() -> Unit)? = null, type: String, files: List<ComposerFile>, onAttach: () -> Unit, onMic: (() -> Unit)? = null, onMicLong: (() -> Unit)? = null, style: String? = null, onStyle: () -> Unit = {}, onRemove: (Int) -> Unit, onSettings: () -> Unit, grounding: Boolean, controls: List<Pair<String, Boolean>> = emptyList(), onModel: () -> Unit = {}, chips: List<Pair<String, String>> = emptyList(), onChip: (String) -> Unit = {}, cost: String? = null, activeChip: String? = null, overlay: (@Composable () -> Unit)? = null, actions: List<Triple<String, androidx.compose.ui.graphics.vector.ImageVector, () -> Unit>> = emptyList(), onGrounding: () -> Unit, onSend: () -> Unit, hasPaste: Boolean = false, uiMode: String? = null, onUiMode: ((String) -> Unit)? = null, inbox: (@Composable () -> Unit)? = null) =
+fun WebComposer(input: String, onInput: (String) -> Unit, busy: Boolean, onStop: (() -> Unit)? = null, type: String, files: List<ComposerFile>, onAttach: () -> Unit, onMic: (() -> Unit)? = null, onMicLong: (() -> Unit)? = null, style: String? = null, onStyle: () -> Unit = {}, onRemove: (Int) -> Unit, onSettings: () -> Unit, grounding: Boolean, controls: List<Pair<String, Boolean>> = emptyList(), onModel: () -> Unit = {}, chips: List<Pair<String, String>> = emptyList(), onChip: (String) -> Unit = {}, cost: String? = null, activeChip: String? = null, overlay: (@Composable () -> Unit)? = null, actions: List<Triple<String, androidx.compose.ui.graphics.vector.ImageVector, () -> Unit>> = emptyList(), onGrounding: () -> Unit, onSend: () -> Unit, hasPaste: Boolean = false, uiMode: String? = null, onUiMode: ((String) -> Unit)? = null, inbox: (@Composable () -> Unit)? = null, attachOpen: Boolean = false, onAttachDismiss: () -> Unit = {}, attachPanel: (@Composable () -> Unit)? = null) =
     Column(Modifier.fillMaxWidth()) {
     Spacer(Modifier.fillMaxWidth().height(4.dp))
     BgTaskDock(Modifier.padding(start = 14.dp))
@@ -849,10 +870,13 @@ fun WebComposer(input: String, onInput: (String) -> Unit, busy: Boolean, onStop:
             val focusReq = remember { androidx.compose.ui.focus.FocusRequester() }
             LaunchedEffect(ComposerFocus.tick) { if (ComposerFocus.tick > 0) runCatching { focusReq.requestFocus() } }
             val caretAccent = LocalCursorAccent.current ?: Ink
+            val phrases = boxPhrases(type)
+            var phraseI by remember(type) { mutableIntStateOf(0) }
+            LaunchedEffect(type) { if (phrases.size > 1) while (true) { kotlinx.coroutines.delay(3200); phraseI = (phraseI + 1) % phrases.size } }
             val ph = when {
-                // Typing while NAJE works: the message steers the run (applied right after the current step).
                 busy && (type == "text" || type == "general") -> if (Lang.en) "Add to it or steer NAJE while it works…" else "أضف أو وجّه ناجي وهو يشتغل…"
                 TempChat.on -> if (Lang.en) "Temporary message…" else "رسالة مؤقتة…"
+                phrases.isNotEmpty() -> phrases[phraseI % phrases.size]
                 type == "image" -> tr(R.string.s_bc7cb5f4)
                 type == "video" -> tr(R.string.s_741405ec)
                 type == "voice" -> tr(R.string.s_5147eef0)
@@ -886,11 +910,18 @@ fun WebComposer(input: String, onInput: (String) -> Unit, busy: Boolean, onStop:
                 }
             }
             @Composable fun AttachPlus() {
-                Box(Modifier.size(40.dp).clickable(onClick = onAttach, indication = null, interactionSource = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }).semantics { contentDescription = tr(R.string.s_02e23e7e) }, contentAlignment = Alignment.Center) {
-                    Icon(LuPlus, null, tint = W.zinc700, modifier = Modifier.size(18.dp)) }
+                if (type == "voice") return
+                Box {
+                    Box(Modifier.size(32.dp).clip(RoundedCornerShape(10.dp)).background(if (attachOpen) W.ink else androidx.compose.ui.graphics.Color.Transparent).border(1.dp, if (attachOpen) W.ink else W.line, RoundedCornerShape(10.dp)).clickable(onClick = { if (!attachOpen) onAttach() }, indication = null, interactionSource = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }).semantics { contentDescription = tr(R.string.s_02e23e7e) }, contentAlignment = Alignment.Center) {
+                        Icon(LuPlus, null, tint = if (attachOpen) W.inverse else W.zinc700, modifier = Modifier.size(16.dp).graphicsLayer { rotationZ = if (attachOpen) 45f else 0f })
+                    }
+                    if (attachOpen && attachPanel != null) androidx.compose.ui.window.Popup(popupPositionProvider = AboveAnchor(with(androidx.compose.ui.platform.LocalDensity.current) { 8.dp.roundToPx() }), onDismissRequest = onAttachDismiss, properties = androidx.compose.ui.window.PopupProperties(focusable = true)) {
+                        Surface(Modifier.width(252.dp), shape = RoundedCornerShape(16.dp), color = Pop, border = BorderStroke(0.75.dp, Line.copy(alpha = .7f)), shadowElevation = 16.dp) { attachPanel() }
+                    }
+                }
             }
             @Composable fun MicBtn() {
-                if (onMic != null && input.isBlank() && type != "ui") {
+                if (onMic != null && input.isBlank() && (type == "text" || type == "general")) {
                     Box(Modifier.size(32.dp).pressScale(.92f).pointerInput(onMicLong) {
                         detectTapGestures(onLongPress = { onMicLong?.invoke() }, onTap = { onMic() })
                     }.semantics { contentDescription = tr(R.string.s_898844b8) }, contentAlignment = Alignment.Center) {
@@ -915,6 +946,12 @@ fun WebComposer(input: String, onInput: (String) -> Unit, busy: Boolean, onStop:
             // (send on the left, + on the right). Same single row for text AND image/video.
             CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
             @Composable fun MediaChips() {
+                if (type == "voice") {
+                    Box(Modifier.size(32.dp).clip(RoundedCornerShape(10.dp)).background(if (activeChip == "voice") Ink else androidx.compose.ui.graphics.Color.Transparent).border(1.dp, if (activeChip == "voice") Ink else Line, RoundedCornerShape(10.dp)).clickable { onChip("voice") }, contentAlignment = Alignment.Center) {
+                        Icon(Icons.Outlined.Tune, null, Modifier.size(16.dp), tint = if (activeChip == "voice") Paper else Ink)
+                    }
+                    return
+                }
                 if (type == "ui" && uiMode != null && onUiMode != null) {
                     Row(Modifier.clip(RoundedCornerShape(18.dp)).background(Field).padding(2.dp), verticalAlignment = Alignment.CenterVertically) {
                         listOf("plan" to tr(R.string.s_660cb876), "build" to tr(R.string.s_871d4b43)).forEach { (id, label) ->
@@ -925,25 +962,30 @@ fun WebComposer(input: String, onInput: (String) -> Unit, busy: Boolean, onStop:
                         }
                     }
                 }
-                val toolbarKinds = listOf("quality", "model", "aspect", "voice")
-                val toolbarChips = chips.filter { it.first in toolbarKinds }.sortedBy { toolbarKinds.indexOf(it.first) }
+                val toolbarChips = chips
                 if (toolbarChips.isEmpty()) {
                     if (style != null) ComposerChip(style.take(16), active = false, onClick = onStyle)
                 } else {
                     toolbarChips.forEach { (kind, raw) ->
-                        val label = raw.removeSuffix(" ⚡").trim().let { bidiIsolate(it) }.let { if (kind == "model") it.removePrefix("Naje ").take(16) else it.take(10) }
+                        val label = raw.removeSuffix(" ⚡").trim().let { bidiIsolate(it) }
                         val leading: androidx.compose.ui.graphics.vector.ImageVector? = when (kind) {
-                            "quality" -> Icons.Outlined.AutoAwesome
-                            "aspect" -> Icons.Outlined.AspectRatio
+                            "model" -> if (type == "video") Icons.Outlined.Movie else Icons.Outlined.AutoAwesome
+                            "aspect" -> if (type == "video" && raw.contains("9:16")) Icons.Outlined.CropPortrait else if (type == "video") Icons.Outlined.Crop169 else Icons.Outlined.Crop
+                            "voice" -> Icons.Outlined.Mic
                             else -> null
                         }
-                        ComposerChip(label, active = activeChip == kind, leading = leading, trailing = kind == "model" || kind == "quality",
+                        ComposerChip(label, active = activeChip == kind, leading = leading, trailing = kind == "model" || kind == "voice",
                             onClick = { onChip(kind) }, onLongClick = if (kind == "model") onModel else null)
                     }
                 }
             }
             run {
                 Column(Modifier.fillMaxWidth()) {
+                    if (type == "voice") chips.firstOrNull()?.let { (_, raw) ->
+                        Row(Modifier.padding(start = 4.dp, bottom = 4.dp)) {
+                            ComposerChip(raw, active = activeChip == "voice", leading = Icons.Outlined.Mic, trailing = true, onClick = { onChip("voice") })
+                        }
+                    }
                     TextField(input, onInput, Modifier.fillMaxWidth().heightIn(min = 48.dp, max = 140.dp).focusRequester(focusReq),
                         placeholder = { Text(ph, color = W.muted, fontSize = 14.sp, lineHeight = 22.sp) }, // owner decision: composer 14sp
                         maxLines = 6,
@@ -955,8 +997,8 @@ fun WebComposer(input: String, onInput: (String) -> Unit, busy: Boolean, onStop:
                     Row(Modifier.fillMaxWidth().padding(top = 2.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         SendOrStop()
                         MicBtn()
-                        Box(Modifier.weight(1f), contentAlignment = Alignment.CenterEnd) { Row(Modifier.horizontalScroll(rememberScrollState(), reverseScrolling = true), verticalAlignment = Alignment.CenterVertically) {
-                            CompositionLocalProvider(LocalLayoutDirection provides (if (Lang.en) LayoutDirection.Ltr else LayoutDirection.Rtl)) {
+                        Box(Modifier.weight(1f), contentAlignment = Alignment.CenterEnd) { Row(Modifier.horizontalScroll(rememberScrollState()), verticalAlignment = Alignment.CenterVertically) {
+                            CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
                                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) { if (textBox) TextModelChip() else MediaChips() } }
                         } }
                         AttachPlus()
@@ -1139,15 +1181,23 @@ fun playSample(voice: String) { runCatching { samplePlayer?.release(); samplePla
 /** §B4 + §B6: attach popover groups (camera/photos/files · skills/connectors) and think/search toggles. */
 @Composable fun AttachSheet(image: Boolean, onImage: () -> Unit, onCamera: () -> Unit, onFiles: () -> Unit, dismiss: () -> Unit,
     thinking: Boolean = false, onThinking: ((Boolean) -> Unit)? = null, search: Boolean = false, onSearch: ((Boolean) -> Unit)? = null,
-    onSkills: (() -> Unit)? = null, onConnectors: (() -> Unit)? = null, onPaste: (() -> Unit)? = null) = ModalBottomSheet(dismiss, containerColor = Bar, dragHandle = { NajeGrabber() }) {
-    Column(Modifier.padding(horizontal = 16.dp).padding(bottom = 28.dp)) {
-        @Composable fun row(ic: androidx.compose.ui.graphics.vector.ImageVector, label: String, go: () -> Unit) {
-            Row(Modifier.fillMaxWidth().clip16().clickable(onClick = go).heightIn(min = 52.dp).padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                Box(Modifier.size(40.dp).clip(RoundedCornerShape(20.dp)).background(Field), contentAlignment = Alignment.Center) { Icon(ic, null, Modifier.size(20.dp), tint = Ink) }
-                Spacer(Modifier.width(14.dp)); Text(label, color = Ink, style = MaterialTheme.typography.bodyLarge) } }
-        row(Icons.Outlined.PhotoCamera, tr(R.string.s_f923fb69), onCamera)
-        row(Icons.Outlined.Image, tr(R.string.s_d31448ad), onImage)
-        row(Icons.Outlined.AttachFile, tr(R.string.s_1eb51895), onFiles)
+    onSkills: (() -> Unit)? = null, onConnectors: (() -> Unit)? = null, onPaste: (() -> Unit)? = null, onStyles: (() -> Unit)? = null) =
+    Column(Modifier.padding(6.dp)) {
+        @Composable fun row(ic: androidx.compose.ui.graphics.vector.ImageVector, label: String, go: () -> Unit, hint: String? = null, on: Boolean = false) {
+            Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).clickable(onClick = go).padding(horizontal = 8.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                Icon(ic, null, Modifier.size(16.dp), tint = Ink)
+                Spacer(Modifier.width(10.dp))
+                Column(Modifier.weight(1f)) {
+                    Text(label, color = Ink, fontSize = 13.sp, fontWeight = FontWeight.Bold, lineHeight = 18.sp)
+                    if (hint != null) Text(hint, color = Muted, fontSize = 11.sp, maxLines = 1)
+                }
+                if (on) Box(Modifier.size(20.dp).clip(CircleShape).background(Ink), contentAlignment = Alignment.Center) { Icon(Icons.Outlined.Check, null, Modifier.size(12.dp), tint = Paper) }
+            }
+        }
+        onStyles?.let { go -> row(if (image) Icons.Outlined.Palette else Icons.Outlined.Movie, if (image) (if (Lang.en) "Image styles" else "أنماط وتأثيرات الصور") else (if (Lang.en) "Video styles" else "أنماط وتصاميم الفيديو"), go, if (image) (if (Lang.en) "Browse a visual style" else "استعراض واختيار نمط بصري") else (if (Lang.en) "50 cinematic styles" else "استعراض الـ 50 نمطاً سينمائياً")) }
+        row(Icons.Outlined.Image, if (Lang.en) "Upload image" else "رفع صورة", onImage, if (Lang.en) "From the album" else "من الألبوم")
+        row(Icons.Outlined.PhotoCamera, if (Lang.en) "Open the camera" else "فتح الكاميرا", onCamera, if (Lang.en) "A photo from the camera" else "صورة من الكاميرا")
+        row(Icons.Outlined.AttachFile, if (Lang.en) "Attach a file" else "إرفاق ملف", onFiles, if (Lang.en) "A document or media" else "مستند أو وسائط")
         if (onPaste != null) row(Icons.Outlined.ContentPaste, if (Lang.en) "Paste image" else "الصق صورة", onPaste)
         // Skills / Connectors only when a real handler is wired — never dead buttons.
         if (onSkills != null || onConnectors != null) {
@@ -1157,17 +1207,10 @@ fun playSample(voice: String) { runCatching { samplePlayer?.release(); samplePla
         }
         if (onThinking != null || onSearch != null) {
             NajeDivider(Modifier.padding(vertical = 10.dp))
-            onThinking?.let { set -> Row(Modifier.fillMaxWidth().heightIn(min = 52.dp).padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                Box(Modifier.size(40.dp).clip(RoundedCornerShape(20.dp)).background(Field), contentAlignment = Alignment.Center) { Icon(Icons.Outlined.Psychology, null, Modifier.size(20.dp), tint = Ink) }
-                Spacer(Modifier.width(14.dp)); Text(if (Lang.en) "Think deeper" else "تفكير أعمق", Modifier.weight(1f), color = Ink)
-                Switch(thinking, set, colors = SwitchDefaults.colors(checkedTrackColor = Ink, checkedThumbColor = Paper)) } }
-            onSearch?.let { set -> Row(Modifier.fillMaxWidth().heightIn(min = 52.dp).padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                Box(Modifier.size(40.dp).clip(RoundedCornerShape(20.dp)).background(Field), contentAlignment = Alignment.Center) { Icon(Icons.Outlined.TravelExplore, null, Modifier.size(20.dp), tint = Ink) }
-                Spacer(Modifier.width(14.dp)); Text(if (Lang.en) "Web search" else "بحث", Modifier.weight(1f), color = Ink)
-                Switch(search, set, colors = SwitchDefaults.colors(checkedTrackColor = Ink, checkedThumbColor = Paper)) } }
+            onThinking?.let { set -> row(Icons.Outlined.Psychology, if (Lang.en) "Think deeper" else "تفكير أعمق", { set(!thinking) }, if (thinking) (if (Lang.en) "On" else "مفعّل") else (if (Lang.en) "Off" else "متوقف"), thinking) }
+            onSearch?.let { set -> row(Icons.Outlined.TravelExplore, if (Lang.en) "Web search" else "البحث في الويب", { set(!search) }, if (search) (if (Lang.en) "Active — live sources" else "مفعّل — بحث حي بالمصادر") else (if (Lang.en) "Search live web sources" else "بحث مباشر في الإنترنت"), search) }
         }
     }
-}
 
 /** web NajeImageStudioModal styles tab / TextChatPanel template gallery (50 image + 50 video templates with the web thumbnails) */
 @OptIn(ExperimentalMaterial3Api::class)

@@ -106,7 +106,7 @@ fun webGreeting(hour: Int) = when (hour) { in 4..11 -> if (Lang.en) "Good mornin
     if (typingNow) Column(Modifier.fillMaxWidth().heightIn(min = room).padding(horizontal = 12.dp, vertical = 4.dp), verticalArrangement = Arrangement.Bottom, horizontalAlignment = Alignment.CenterHorizontally) {
         W_STARTERS.chunked(2).forEach { row ->
             Row(Modifier.fillMaxWidth().padding(vertical = 3.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                row.forEach { s -> Box(Modifier.weight(1f)) { StarterChip(if (Lang.en) s.en else s.ar, s.icon, ghost = true) { val p = if (Lang.en) s.pEn else s.pAr; if (s.direct) sendNow(p) else pick(p) } } }
+                row.forEach { s -> Box(Modifier.weight(1f)) { StarterChip(if (Lang.en) s.en else s.ar, s.icon, ghost = true, fill = true) { val p = if (Lang.en) s.pEn else s.pAr; if (s.direct) sendNow(p) else pick(p) } } }
                 if (row.size == 1) Spacer(Modifier.weight(1f))
             }
         }
@@ -147,8 +147,8 @@ fun webGreeting(hour: Int) = when (hour) { in 4..11 -> if (Lang.en) "Good mornin
 }
 
 /** Website TextChatPanel starter: rounded-xl #f8f8fa chip with a 24dp bordered icon tile. */
-@Composable private fun StarterChip(label: String, icon: ImageVector, ghost: Boolean = false, onClick: () -> Unit) =
-    Row(Modifier.fillMaxWidth().pressScale(.965f).then(if (ghost) Modifier.clip(RoundedCornerShape(14.dp)).background(androidx.compose.ui.graphics.Color.Transparent).border(1.dp, W.line.copy(alpha = .45f), RoundedCornerShape(14.dp)) else Modifier.najeGlass(14.dp, 6.dp)).clickable(onClick = onClick).height(40.dp).padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+@Composable private fun StarterChip(label: String, icon: ImageVector, ghost: Boolean = false, fill: Boolean = false, onClick: () -> Unit) =
+    Row(Modifier.then(if (fill) Modifier.fillMaxWidth() else Modifier).pressScale(.965f).then(if (ghost) Modifier.clip(RoundedCornerShape(14.dp)).background(androidx.compose.ui.graphics.Color.Transparent).border(1.dp, W.line.copy(alpha = .45f), RoundedCornerShape(14.dp)) else Modifier.najeGlass(14.dp, 6.dp)).clickable(onClick = onClick).height(40.dp).padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically) {
         Box(Modifier.size(24.dp).clip(RoundedCornerShape(8.dp)).background(if (IsDark) Color(0xE618181B) else Color.White)
             .border(1.dp, if (IsDark) Color(0xCC3F3F46) else Color(0xCCE4E4E7), RoundedCornerShape(8.dp)), contentAlignment = Alignment.Center) {
             Icon(icon, null, Modifier.size(14.dp), tint = W.zinc800) }
@@ -159,7 +159,7 @@ fun webGreeting(hour: Int) = when (hour) { in 4..11 -> if (Lang.en) "Good mornin
 /** Website ChatModeSwitcherPills (TextChatPanel): zinc-900 active / #f4f4f7 idle pills above the home composer. */
 val W_MODES get() = listOf(
     "text" to (if (Lang.en) "Text Chat" else "دردشة نصوص"),
-    "ui" to (if (Lang.en) "Build Web UI" else "تصميم واجهة موقع"),
+    "ui" to (if (Lang.en) "Build Web UI" else "بناء المواقع والتطبيقات"),
     "image" to (if (Lang.en) "Create Images" else "توليد صور"),
     "video" to (if (Lang.en) "Generate Video" else "توليد فيديو"),
     "studio:cv" to (if (Lang.en) "Resume / CV" else "بناء سيرة ذاتية"),
@@ -173,10 +173,17 @@ val W_MODES get() = listOf(
     val hap = androidx.compose.ui.platform.LocalHapticFeedback.current
     @Composable fun chip(id: String, label: String, mod: Modifier = Modifier) {
         val on = id == current || (id == "text" && current == "general")
-        Box(mod.pressScale(.965f).height(32.dp).clip(RoundedCornerShape(999.dp)).background(if (on) W.ink else androidx.compose.ui.graphics.Color.Transparent)
-            .border(1.dp, if (on) androidx.compose.ui.graphics.Color.Transparent else W.line.copy(alpha = .4f), RoundedCornerShape(999.dp))
+        val icon = when (id) {
+            "text" -> LuMessageSquare; "ui" -> LuLayoutGrid; "image" -> LuImage; "video" -> LuFilm
+            "studio:cv", "document" -> LuFileText; "voice" -> LuMic; "studio:dev" -> LuCode2; else -> LuMessageSquare
+        }
+        Row(mod.pressScale(.965f).height(32.dp).clip(RoundedCornerShape(12.dp))
+            .background(if (on) W.ink else if (IsDark) Color(0xFF14161F) else Color(0xFFF4F4F7))
+            .border(1.dp, if (on) androidx.compose.ui.graphics.Color.Transparent else W.line.copy(alpha = .9f), RoundedCornerShape(12.dp))
             .clickable { hap.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.TextHandleMove); onPick(id) }
-            .padding(horizontal = 12.dp), contentAlignment = Alignment.Center) {
+            .padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+            Icon(icon, null, Modifier.size(14.dp), tint = if (on) W.inverse else W.zinc700)
+            Spacer(Modifier.width(6.dp))
             Text(label, color = if (on) W.inverse else W.zinc700, fontSize = 11.sp, fontWeight = if (on) FontWeight.Bold else FontWeight.SemiBold, maxLines = 1)
         }
     }

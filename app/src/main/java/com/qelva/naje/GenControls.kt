@@ -67,22 +67,25 @@ object GenPricing {
 }
 
 /** "from N pts/s" at 720p for a video engine. */
-private fun perSec(m: String): String { if (!GenPricing.live) return ""; val v = GenPricing.videoPerSecond(m, "720p"); val n = if (v % 1.0 == 0.0) v.toLong().toString() else v.toString()
-    return if (Lang.en) "from $n pts/s" else "من $n نقطة/ث" }
+private fun pts(v: Double): String {
+    val r = Math.round(v * 100) / 100.0
+    val n = if (r % 1.0 == 0.0) r.toLong().toString() else r.toString()
+    return if (Lang.en) "$n pt" else "$n نقطة"
+}
 
 data class GenModel(val id: String, val name: String, val desc: String, val badges: List<String>, val icon: ImageVector)
 val IMAGE_GEN_MODELS get() = listOf(
-    GenModel("lite", "Naje Imagine Lite", L("خفيف وفائق السرعة للمسودات والأفكار السريعة.", "Light and ultra-fast for drafts and quick ideas."), listOf(GenPricing.fmt(GenPricing.imageBase("lite")), L("1K فقط", "1K only")), Icons.Outlined.AutoAwesome),
-    GenModel("spectra", "Naje Imagine", L("توازن مثالي بين الدقة العالية وتفاصيل الألوان.", "The ideal balance of high fidelity and rich colour."), listOf(GenPricing.fmt(GenPricing.imageBase("spectra")) + L(" (افتراضي)", " (default)"), "1K & 2K"), Icons.Outlined.Diamond),
-    GenModel("nova", "Naje Imagine Pro", L("أقصى واقعية سينمائية ودقة متناهية بالتفاصيل.", "Peak cinematic realism and exquisite detail."), listOf(GenPricing.fmt(GenPricing.imageBase("nova")) + L(" (احترافي)", " (pro)"), "1K · 2K · 4K"), Icons.Outlined.Diamond))
+    GenModel("lite", "Naje Image Lite", L("فائق السرعة (1K)", "Ultra Fast (1K)"), listOf(pts(GenPricing.imageBase("lite"))), Icons.Outlined.Bolt),
+    GenModel("spectra", "Naje Image Spectra", L("المتوازن الافتراضي", "Balanced (Default)"), listOf(pts(GenPricing.imageBase("spectra"))), Icons.Outlined.AutoAwesome),
+    GenModel("nova", "Naje Image Pro", L("أقصى دقة سينمائية", "Pro Cinematic Fidelity"), listOf(pts(GenPricing.imageBase("nova"))), Icons.Outlined.Diamond))
 val VIDEO_GEN_MODELS get() = listOf(
-    GenModel("veo", "Naje Video Lite", L("توليد فوري وانسيابي للمشاهد السريعة والحركات اليومية بجودة 720p HD.", "Instant, fluid generation for quick scenes and everyday motion in 720p HD."), listOf(perSec("veo"), "720p · 1080p", L("4–40 ث", "4–40 s")), Icons.Outlined.PlayCircleOutline),
-    GenModel("core", "Naje Video Core", L("محرك ذكي متعدد الجودات حتى 4K لإنتاج مقاطع ديناميكية بتفاصيل سينمائية متزنة.", "A smart multi-quality engine up to 4K for dynamic clips with balanced cinematic detail."), listOf(perSec("core"), L("حتى 4K", "up to 4K"), L("3–40 ث", "3–40 s")), Icons.Outlined.HighQuality),
-    GenModel("veo-pro", "Naje Video Pro", L("إخراج سينمائي متقدم لمدد أطول حتى 30 ثانية بدقة 4K مع تحكم بصري عميق وثبات عالٍ.", "Advanced cinematic direction for longer takes up to 30 s in 4K, with deep visual control and stability."), listOf(perSec("veo-pro"), "4K", L("10–40 ث", "10–40 s")), Icons.Outlined.Videocam),
-    GenModel("veo-ultra", "Naje Video Ultra", L("أعلى قدرة إخراجية سينمائية للمشاهد الطويلة حتى 40 ثانية متواصلة بدقة 4K Ultra HD.", "Our highest cinematic power for long scenes up to 40 continuous seconds in 4K Ultra HD."), listOf(perSec("veo-ultra"), "4K Ultra", L("10–40 ث", "10–40 s")), Icons.Outlined.Stars))
+    GenModel("veo", "Naje Video Lite", L("فائق السرعة · دقة 720p (4، 6، 8 ثوانٍ)", "Ultra Fast · 720p (4, 6, 8s)"), emptyList(), Icons.Outlined.PlayCircleOutline),
+    GenModel("core", "Naje Video Core", L("المتوازن الافتراضي · حتى 10 ثوانٍ", "Balanced · Up to 10s"), emptyList(), Icons.Outlined.HighQuality),
+    GenModel("veo-pro", "Naje Video Pro", L("احترافي سينمائي · 10، 20، 30 ثانية", "Pro Cinematic · 10, 20, 30s"), emptyList(), Icons.Outlined.Videocam),
+    GenModel("veo-ultra", "Naje Video Ultra", L("أقصى وضوح ومدى · 40 ثانية كاملة", "Maximum Length · Full 40s"), emptyList(), Icons.Outlined.Stars))
 
 /** NajeVideoCardsToolbar rules */
-fun videoResFor(m: String) = if (m == "veo") listOf("720p" to "720p HD") else listOf("360p" to "360p SD", "720p" to "720p HD", "1080p" to "1080p Full HD", "4k" to "4K Ultra HD")
+fun videoResFor(m: String) = if (m == "veo") listOf("720p" to "720p HD") else listOf("720p" to "720p HD", "1080p" to "1080p Full HD", "4k" to "4K Ultra HD", "360p" to "360p SD")
 /** Native clip lengths, matching the website selectors. Locks follow needVideo. */
 fun videoDursFor(m: String) = when (m) { "veo" -> listOf("4", "6", "8"); "core" -> (3..10).map { "$it" }; "veo-pro" -> listOf("10", "20", "30"); "veo-ultra" -> listOf("40"); else -> listOf("5", "10") }
 fun normalizeVideo(st: GenSettings) {
@@ -98,20 +101,20 @@ fun durLabel(s: String) = if (Lang.en) "$s s" else "$s " + (if ((s.toIntOrNull()
 /** Composer toolbar chips (site order): quality · model · aspect. Duration lives in the quality sheet for video. */
 fun genChips(type: String, st: GenSettings): List<Pair<String, String>> = when (type) {
     "image" -> listOf(
-        "quality" to (if (st.imageModel == "lite") "1K" else if (st.imageQuality == "ultra" && st.imageModel == "nova") "4K" else if (st.imageQuality != "standard") "2K" else "1K"),
-        "model" to IMAGE_GEN_MODELS.first { it.id == st.imageModel }.name,
+        "quality" to (if (st.imageQuality == "hd" && st.imageModel != "lite") "2K HD" else "1K"),
+        "model" to when (st.imageModel) { "lite" -> "Lite"; "nova" -> "Pro"; else -> "Spectra" },
         "aspect" to st.aspect)
     "video" -> listOf(
-        "quality" to st.videoRes,
-        "model" to VIDEO_GEN_MODELS.first { it.id == st.videoModel }.name,
-        "aspect" to st.videoAspect)
+        "aspect" to st.videoAspect,
+        "duration" to (st.videoDur + if (Lang.en) "s" else "ث"),
+        "quality" to (if (st.videoModel == "veo") "720p" else st.videoRes),
+        "model" to VIDEO_GEN_MODELS.first { it.id == st.videoModel }.name)
     "voice" -> listOf(
-        "voice" to (if (st.voiceMode == "dual") L("صوتان", "Two voices") else (VOICES.firstOrNull { it.id == st.voice }?.ar ?: st.voice)),
-        "model" to (if (st.voiceTier == "pro") "Pro" else "Core"))
+        "voice" to ("Naje Voice " + (if (st.voiceTier == "pro") "Pro" else "Core") + " (" + (if (st.voiceMode == "dual") L("صوتان", "Two voices") else (VOICES.firstOrNull { it.id == st.voice }?.ar ?: st.voice)) + ")"))
     else -> emptyList() }
 
 /** Anchored above the composer, like the site: a floating card that grows up from the chip row. */
-private class AboveAnchor(val gap: Int) : androidx.compose.ui.window.PopupPositionProvider {
+internal class AboveAnchor(val gap: Int) : androidx.compose.ui.window.PopupPositionProvider {
     override fun calculatePosition(anchorBounds: androidx.compose.ui.unit.IntRect, windowSize: androidx.compose.ui.unit.IntSize, layoutDirection: androidx.compose.ui.unit.LayoutDirection, popupContentSize: androidx.compose.ui.unit.IntSize) =
         androidx.compose.ui.unit.IntOffset(anchorBounds.left + (anchorBounds.width - popupContentSize.width) / 2, (anchorBounds.top - popupContentSize.height - gap).coerceAtLeast(0)) }
 
@@ -220,72 +223,165 @@ private val WEB_PRESET_RATIO = mapOf(
 @Composable fun GenPanelContent(kind: String, type: String, st: GenSettings, dismiss: () -> Unit) {
     val img = type == "image"
     fun done() = dismiss()
-    val wide = kind == "model" || kind == "voice" || (kind == "quality" && img)
-    Column(Modifier.padding(horizontal = 12.dp).padding(top = 10.dp, bottom = 8.dp).heightIn(max = 280.dp).verticalScroll(rememberScrollState()).animateContentSize()) {
-        val (title, sub, icon) = when (kind) {
-            "voice" -> Triple(L("استوديو الصوت", "Voice studio"), if (st.voiceTier == "pro") "Pro" else "Core", Icons.Outlined.Mic)
-            "model" -> Triple(if (type == "voice") L("مستوى الصوت", "Voice tier") else if (img) L("اختر نموذج توليد الصور", "Choose an image model") else L("اختر نموذج توليد الفيديو", "Choose a video model"), if (img) "Naje Imagine Studio" else if (type == "voice") "Naje Voice" else "Naje Video Studio", if (img) Icons.Outlined.Image else if (type == "voice") Icons.Outlined.Mic else Icons.Outlined.Movie)
-            "quality" -> Triple(if (img) L("جودة ودقة الصورة", "Image quality & resolution") else L("اختر الجودة", "Choose quality"), if (img) IMAGE_GEN_MODELS.first { it.id == st.imageModel }.name else VIDEO_GEN_MODELS.first { it.id == st.videoModel }.name.removePrefix("Naje Video "), Icons.Outlined.Tune)
-            "duration" -> Triple(L("اختر المدة", "Choose duration"), VIDEO_GEN_MODELS.first { it.id == st.videoModel }.name.removePrefix("Naje Video "), Icons.Outlined.Timer)
-            else -> Triple(L("الأبعاد", "Aspect ratio"), if (img) "Naje Imagine" else "Naje Video", Icons.Outlined.AspectRatio) }
-        Row(Modifier.padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-            if (wide) { Icon(icon, null, Modifier.size(18.dp), tint = Ink); Spacer(Modifier.width(8.dp)) }
-            Text(title, Modifier.weight(1f), color = Ink, fontWeight = FontWeight.SemiBold, fontSize = 15.sp); Text(sub, color = Muted, fontSize = 12.sp)
-            Icon(Icons.Outlined.Close, L("إغلاق", "Close"), Modifier.padding(start = 8.dp).size(18.dp).clickable(onClick = dismiss), tint = Muted)
+    Column(Modifier.padding(horizontal = 12.dp).padding(top = 10.dp, bottom = 8.dp).heightIn(max = 440.dp).verticalScroll(rememberScrollState()).animateContentSize()) {
+        val (title, badge) = when (kind) {
+            "voice" -> L("استوديو الصوت", "Voice studio") to (if (st.voiceTier == "pro") "Pro" else "Core")
+            "model" -> (if (type == "voice") L("مستوى الصوت", "Voice tier") else if (img) L("نموذج توليد الصور", "Image Model") else L("نموذج الفيديو", "Video Model")) to ""
+            "quality" -> (if (img) L("دقة وجودة الصورة", "Image Quality") else L("دقة وجودة الفيديو", "Video Quality")) to (if (img) "" else if (st.videoModel == "veo") "720p" else st.videoRes)
+            "duration" -> L("مدة الفيديو", "Video Duration") to (st.videoDur + if (Lang.en) " s" else " ث")
+            else -> (if (img) L("أبعاد ونسب الصورة", "Image Aspect Ratio") else L("أبعاد كادر الفيديو", "Video Aspect Ratio")) to (if (img) st.aspect else st.videoAspect) }
+        Row(Modifier.padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+            Text(title, Modifier.weight(1f), color = Ink, fontWeight = FontWeight.Bold, fontSize = 13.sp, maxLines = 1)
+            if (badge.isNotBlank()) Text(badge, color = Muted, fontSize = 11.sp, fontFamily = FontFamily.Monospace, modifier = Modifier.padding(end = 8.dp))
+            Icon(Icons.Outlined.Close, L("إغلاق", "Close"), Modifier.size(16.dp).clickable(onClick = dismiss), tint = Muted)
         }
-        NajeDivider(Modifier.padding(top = 10.dp, bottom = 6.dp))
+        NajeDivider(Modifier.padding(top = 8.dp, bottom = 8.dp))
         when (kind) {
             "voice" -> {
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    listOf("core" to "Core", "pro" to "Pro").forEach { (id, label) ->
-                        val on = st.voiceTier == id
-                        Text(label, Modifier.clip(RoundedCornerShape(10.dp)).background(if (on) Ink else Field).clickable { st.voiceTier = id }.padding(horizontal = 14.dp, vertical = 8.dp), color = if (on) MaterialTheme.colorScheme.background else Ink, fontWeight = FontWeight.Bold, fontSize = 13.sp)
-                    }
-                    listOf("single" to L("صوت واحد", "One voice"), "dual" to L("حوار", "Dialogue")).forEach { (id, label) ->
-                        val on = st.voiceMode == id
-                        Text(label, Modifier.clip(RoundedCornerShape(10.dp)).background(if (on) Ink else Field).clickable { st.voiceMode = id }.padding(horizontal = 14.dp, vertical = 8.dp), color = if (on) MaterialTheme.colorScheme.background else Ink, fontWeight = FontWeight.Bold, fontSize = 13.sp)
-                    }
+                    Seg(listOf("core" to "Core", "pro" to "Pro"), st.voiceTier) { st.voiceTier = it }
+                    Seg(listOf("single" to L("صوت واحد", "One voice"), "dual" to L("حوار", "Two voices")), st.voiceMode) { st.voiceMode = it }
                 }
-                Text(L("الأداء", "Delivery"), Modifier.padding(start = 8.dp, top = 12.dp, bottom = 4.dp), color = Muted, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
-                DELIVERY.forEach { d -> PillRow(st.delivery == d.id, d.label) { st.delivery = d.id } }
-                val vs = VOICES.map { it.id to (it.ar + if (it.gender == "female") " · " + L("أنثى", "female") else " · " + L("ذكر", "male")) }
+                val vs = VOICES.map { it.id to it.ar }
                 if (st.voiceMode == "single") {
-                    Text(L("الصوت", "Voice"), Modifier.padding(start = 8.dp, top = 8.dp, bottom = 4.dp), color = Muted, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
-                    vs.forEach { (id, label) -> PillRow(st.voice == id, label) { st.voice = id } }
+                    DockBox(L("اختيار الصوت", "Voice"), vs.firstOrNull { it.first == st.voice }?.second ?: st.voice, vs) { st.voice = it }
+                    TextButton({ playSample(st.voice) }, Modifier.padding(top = 4.dp)) { Icon(Icons.Outlined.PlayArrow, null, Modifier.size(16.dp)); Spacer(Modifier.width(6.dp)); Text(L("استماع لعينة", "Preview")) }
+                    DockBox(L("أسلوب الأداء", "Delivery"), DELIVERY.firstOrNull { it.id == st.delivery }?.label ?: st.delivery, DELIVERY.map { it.id to it.label }) { st.delivery = it }
                 } else {
-                    OutlinedTextField(st.spk1Name, { st.spk1Name = it }, Modifier.fillMaxWidth().padding(top = 8.dp), label = { Text(L("المتحدّث الأول", "Speaker 1")) }, singleLine = true, shape = RoundedCornerShape(12.dp))
-                    vs.forEach { (id, label) -> PillRow(st.spk1 == id, label) { st.spk1 = id } }
-                    OutlinedTextField(st.spk2Name, { st.spk2Name = it }, Modifier.fillMaxWidth().padding(top = 8.dp), label = { Text(L("المتحدّث الثاني", "Speaker 2")) }, singleLine = true, shape = RoundedCornerShape(12.dp))
-                    vs.forEach { (id, label) -> PillRow(st.spk2 == id, label) { st.spk2 = id } }
+                    OutlinedTextField(st.spk1Name, { st.spk1Name = it.take(24) }, Modifier.fillMaxWidth().padding(top = 8.dp), label = { Text(L("المتحدّث الأول", "Speaker 1")) }, singleLine = true, shape = RoundedCornerShape(12.dp))
+                    DockBox(L("صوت الأول", "Voice 1"), vs.firstOrNull { it.first == st.spk1 }?.second ?: st.spk1, vs) { st.spk1 = it }
+                    TextButton({ playSample(st.spk1) }) { Icon(Icons.Outlined.PlayArrow, null, Modifier.size(16.dp)); Spacer(Modifier.width(6.dp)); Text(L("استماع", "Preview")) }
+                    OutlinedTextField(st.spk2Name, { st.spk2Name = it.take(24) }, Modifier.fillMaxWidth().padding(top = 4.dp), label = { Text(L("المتحدّث الثاني", "Speaker 2")) }, singleLine = true, shape = RoundedCornerShape(12.dp))
+                    DockBox(L("صوت الثاني", "Voice 2"), vs.firstOrNull { it.first == st.spk2 }?.second ?: st.spk2, vs) { st.spk2 = it }
+                    TextButton({ playSample(st.spk2) }) { Icon(Icons.Outlined.PlayArrow, null, Modifier.size(16.dp)); Spacer(Modifier.width(6.dp)); Text(L("استماع", "Preview")) }
                 }
             }
             "model" -> if (type == "voice") {
                 listOf("core" to L("صوت طبيعي وسريع", "Natural and fast"), "pro" to L("أداء أغنى", "Richer delivery")).forEach { (id, desc) ->
-                    PillRow(st.voiceTier == id, if (id == "pro") "Naje Voice Pro · $desc" else "Naje Voice Core · $desc") { st.voiceTier = id; done() }
+                    val on = st.voiceTier == id
+                    SiteCard(on, { st.voiceTier = id; done() }, Modifier.padding(bottom = 8.dp)) {
+                        Column(Modifier.weight(1f)) {
+                            Text(if (id == "pro") "Naje Voice Pro" else "Naje Voice Core", color = if (on) MaterialTheme.colorScheme.background else Ink, fontWeight = FontWeight.Bold, fontSize = 13.sp)
+                            Text(desc, color = if (on) MaterialTheme.colorScheme.background.copy(alpha = .75f) else Muted, fontSize = 11.sp)
+                        }
+                        if (on) Icon(Icons.Outlined.Check, null, Modifier.size(16.dp), tint = MaterialTheme.colorScheme.background)
+                    }
                 }
-            } else (if (img) IMAGE_GEN_MODELS else VIDEO_GEN_MODELS).forEach { m -> val on = m.id == (if (img) st.imageModel else st.videoModel)
-                GenRow(on, m.icon, m.name, m.desc, m.badges) { if (img) { st.imageModel = m.id; if (m.id == "lite") st.imageQuality = "standard" } else { st.videoModel = m.id; normalizeVideo(st) }; done() } }
-            "quality" -> if (img) {
-                val b = GenPricing.imageBase(st.imageModel); val lite = st.imageModel == "lite"
-                Row(Modifier.fillMaxWidth().background(Raised, RoundedCornerShape(10.dp)).padding(horizontal = 12.dp, vertical = 8.dp)) { Text(L("النموذج النشط:", "Active model:"), color = Muted, fontSize = 12.sp); Spacer(Modifier.weight(1f)); Text(IMAGE_GEN_MODELS.first { it.id == st.imageModel }.name, color = Ink, fontSize = 12.sp, fontWeight = FontWeight.SemiBold) }
-                Spacer(Modifier.height(10.dp))
-                GenRow(st.imageQuality == "standard" || lite, null, "Standard 1K", L("دقة قياسية وتوليد فوري فائق السرعة.", "Standard 1024px, fastest response."), listOf("1024×1024", GenPricing.fmt(GenPricing.imagePoints(st.imageModel, "standard"))), tag = "1K") { st.imageQuality = "standard"; done() }
-                val hdLock = locked(2); val uLock = locked(3); val pro = st.imageModel == "nova"
-                GenRow(st.imageQuality == "hd" && !lite, null, "HD 2K", if (lite) L("غير متاح على Lite — اختر Naje Imagine أو Pro.", "Not on Lite — switch to Naje Imagine or Pro.") else L("أقصى نقاء سينمائي وتفاصيل فائقة الوضوح.", "Ultra-crisp 2048px cinematic sharpness."),
-                    listOf("2048×2048", GenPricing.fmt(GenPricing.imagePoints(st.imageModel, "hd"))), tag = "2K", enabled = !lite, lockTier = if (hdLock) 2 else null) { if (hdLock) PayGate.show = true else st.imageQuality = "hd"; done() }
-                GenRow(st.imageQuality == "ultra" && pro, null, "Ultra 4K", if (!pro) L("متاح على Naje Imagine Pro فقط.", "Available on Naje Imagine Pro only.") else L("أعلى دقة ممكنة للطباعة والعرض الكبير.", "Maximum resolution for print and large displays."),
-                    listOf("4096×4096", GenPricing.fmt(GenPricing.imagePoints("nova", "ultra"))), tag = "4K", enabled = pro || uLock, lockTier = if (uLock) 3 else null) { if (uLock) PayGate.show = true else { st.imageQuality = "ultra" }; done() }
-                if (lite) TextButton({ st.imageModel = "spectra"; st.imageQuality = "hd"; done() }, Modifier.fillMaxWidth()) { Text(L("الترقية إلى Naje Imagine بدقة 2K", "Upgrade to Naje Imagine in 2K"), color = Ink) }
-            } else {
-                videoResFor(st.videoModel).forEach { (id, lbl) -> val need = needVideo(0, id); PillRow(st.videoRes == id, lbl, if (locked(need)) need else null) { if (locked(need)) PayGate.show = true else st.videoRes = id; done() } }
-                Text(L("المدة", "Duration"), Modifier.padding(start = 8.dp, top = 12.dp, bottom = 4.dp), color = Muted, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
-                videoDursFor(st.videoModel).forEach { d -> val need = needVideo(d.toInt(), "720p"); PillRow(st.videoDur == d, durLabel(d) + (if (locked(need)) "" else GenPricing.fmt(d.toDouble() * GenPricing.videoPerSecond(st.videoModel, st.videoRes)).ifBlank { null }?.let { " · $it" }.orEmpty()), if (locked(need)) need else null) { if (locked(need)) PayGate.show = true else st.videoDur = d; done() } }
+            } else (if (img) IMAGE_GEN_MODELS else VIDEO_GEN_MODELS).forEach { m ->
+                val on = m.id == (if (img) st.imageModel else st.videoModel)
+                SiteCard(on, { if (img) { st.imageModel = m.id; if (m.id == "lite") st.imageQuality = "standard" } else { st.videoModel = m.id; normalizeVideo(st) }; done() }, Modifier.padding(bottom = 8.dp)) {
+                    Icon(m.icon, null, Modifier.size(18.dp), tint = if (on) MaterialTheme.colorScheme.background else Ink)
+                    Column(Modifier.weight(1f).padding(horizontal = 8.dp)) {
+                        Text(m.name, color = if (on) MaterialTheme.colorScheme.background else Ink, fontWeight = FontWeight.Bold, fontSize = 13.sp, maxLines = 1)
+                        Text(m.desc, color = if (on) MaterialTheme.colorScheme.background.copy(alpha = .75f) else Muted, fontSize = 11.sp, maxLines = 2)
+                    }
+                    m.badges.firstOrNull()?.takeIf { it.isNotBlank() }?.let { b ->
+                        Text(b, color = if (on) MaterialTheme.colorScheme.background else Ink, fontSize = 10.sp, fontWeight = FontWeight.Bold,
+                            modifier = Modifier.padding(end = 6.dp).clip(RoundedCornerShape(8.dp)).background(if (on) MaterialTheme.colorScheme.background.copy(alpha = .18f) else Raised).padding(horizontal = 6.dp, vertical = 2.dp))
+                    }
+                    if (on) Icon(Icons.Outlined.Check, null, Modifier.size(16.dp), tint = MaterialTheme.colorScheme.background)
+                }
             }
-            "duration" -> videoDursFor(st.videoModel).forEach { d -> val need = needVideo(d.toInt(), "720p"); PillRow(st.videoDur == d, durLabel(d) + (if (locked(need)) "" else GenPricing.fmt(d.toDouble() * GenPricing.videoPerSecond(st.videoModel, st.videoRes)).ifBlank { null }?.let { " · $it" }.orEmpty()), if (locked(need)) need else null) { if (locked(need)) PayGate.show = true else st.videoDur = d; done() } }
-            else -> (if (img) IMAGE_ASPECT_IDS else listOf("16:9", "9:16")).forEach { a -> PillRow((if (img) st.aspect else st.videoAspect) == a, if (img) a else a + L(if (a == "16:9") "  عرضي" else "  طولي", if (a == "16:9") "  landscape" else "  portrait")) {
-                if (img) { st.aspect = a; st.imagePreset = "" } else st.videoAspect = a; done() } }
+            "quality" -> if (img) {
+                val lite = st.imageModel == "lite"
+                val hd = st.imageQuality == "hd" && !lite
+                SiteCard(!hd, { st.imageQuality = "standard"; done() }) {
+                    SiteMark("1K", !hd)
+                    Column(Modifier.weight(1f)) {
+                        Text("Standard 1K (1024×1024)", color = if (!hd) MaterialTheme.colorScheme.background else Ink, fontWeight = FontWeight.Bold, fontSize = 13.sp)
+                        Text(L("دقة قياسية سريعة وخفيفة (1.0x)", "Standard fast 1024px (1.0x)"), color = if (!hd) MaterialTheme.colorScheme.background.copy(alpha = .75f) else Muted, fontSize = 11.sp)
+                    }
+                    if (!hd) Icon(Icons.Outlined.Check, null, Modifier.size(16.dp), tint = MaterialTheme.colorScheme.background)
+                }
+                if (lite) Column(Modifier.fillMaxWidth().padding(top = 8.dp).clip(RoundedCornerShape(16.dp)).border(1.dp, Line, RoundedCornerShape(16.dp)).padding(12.dp)) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Icon(Icons.Outlined.Lock, null, Modifier.size(14.dp), tint = Muted)
+                        Text("HD 2K (2048×2048)", Modifier.padding(start = 6.dp).weight(1f), color = Muted, fontWeight = FontWeight.Bold, fontSize = 12.sp)
+                        Text(L("غير متاح على Lite", "Not on Lite"), color = Muted, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                    }
+                    Text(L("نموذج Lite مخصص لسرعة 1K فقط. قم بالترقية لـ Spectra لتفعيل دقة 2K.", "Lite is restricted to 1K. Upgrade to Spectra for 2K."), color = Muted, fontSize = 11.sp, modifier = Modifier.padding(top = 6.dp))
+                    Text(L("التبديل إلى Naje Image وتفعيل 2K", "Switch to Naje Image & Enable 2K"), color = MaterialTheme.colorScheme.background, fontSize = 12.sp, fontWeight = FontWeight.Bold,
+                        modifier = Modifier.padding(top = 8.dp).fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(Ink).clickable { st.imageModel = "spectra"; st.imageQuality = "hd"; done() }.padding(vertical = 8.dp), textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+                } else SiteCard(hd, { val need = needImage("hd"); if (locked(need)) PayGate.show = true else { st.imageQuality = "hd"; done() } }, Modifier.padding(top = 8.dp)) {
+                    SiteMark("2K", hd)
+                    Column(Modifier.weight(1f)) {
+                        Text("HD 2K (2048×2048)", color = if (hd) MaterialTheme.colorScheme.background else Ink, fontWeight = FontWeight.Bold, fontSize = 13.sp)
+                        Text(L("أقصى نقاء وتفاصيل فائقة (1.5x)", "Ultra cinematic clarity (1.5x)"), color = if (hd) MaterialTheme.colorScheme.background.copy(alpha = .75f) else Muted, fontSize = 11.sp)
+                    }
+                    if (hd) Icon(Icons.Outlined.Check, null, Modifier.size(16.dp), tint = MaterialTheme.colorScheme.background)
+                }
+            } else {
+                val opts = videoResFor(st.videoModel)
+                opts.chunked(2).forEach { row ->
+                    Row(Modifier.fillMaxWidth().padding(bottom = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        row.forEach { (id, lbl) ->
+                            val on = (if (st.videoModel == "veo") "720p" else st.videoRes) == id
+                            val desc = when (id) { "720p" -> L(if (st.videoModel == "veo") "دقة عالية قياسية" else "عالي الدقة", "Standard HD"); "1080p" -> L("وضوح سينمائي فائق", "Full HD"); "4k" -> L("أقصى نقاء", "Ultra HD"); else -> L("سريع وخفيف", "Fast Preview") }
+                            Column(Modifier.weight(1f).clip(RoundedCornerShape(16.dp)).background(if (on) Ink else Field).border(1.dp, if (on) Ink else Line, RoundedCornerShape(16.dp)).clickable { val need = needVideo(0, id); if (locked(need)) PayGate.show = true else { st.videoRes = id; done() } }.padding(12.dp)) {
+                                Row(verticalAlignment = Alignment.CenterVertically) { Text(lbl, Modifier.weight(1f), color = if (on) MaterialTheme.colorScheme.background else Ink, fontWeight = FontWeight.Bold, fontSize = 13.sp, fontFamily = FontFamily.Monospace); if (on) Icon(Icons.Outlined.Check, null, Modifier.size(14.dp), tint = MaterialTheme.colorScheme.background) }
+                                Text(desc, color = if (on) MaterialTheme.colorScheme.background.copy(alpha = .75f) else Muted, fontSize = 11.sp, modifier = Modifier.padding(top = 2.dp))
+                            }
+                        }
+                        if (row.size == 1) Spacer(Modifier.weight(1f))
+                    }
+                }
+            }
+            "duration" -> videoDursFor(st.videoModel).chunked(3).forEach { row ->
+                Row(Modifier.fillMaxWidth().padding(bottom = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    row.forEach { d ->
+                        val on = st.videoDur == d
+                        Column(Modifier.weight(1f).clip(RoundedCornerShape(16.dp)).background(if (on) Ink else Field).border(1.dp, if (on) Ink else Line, RoundedCornerShape(16.dp)).clickable { val need = needVideo(d.toInt(), "720p"); if (locked(need)) PayGate.show = true else { st.videoDur = d; done() } }.padding(vertical = 12.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                            Text(d, color = if (on) MaterialTheme.colorScheme.background else Ink, fontWeight = FontWeight.Bold, fontSize = 16.sp, fontFamily = FontFamily.Monospace)
+                            Text(if (Lang.en) "seconds" else "ثوانٍ", color = if (on) MaterialTheme.colorScheme.background.copy(alpha = .8f) else Muted, fontSize = 10.sp)
+                        }
+                    }
+                    repeat(3 - row.size) { Spacer(Modifier.weight(1f)) }
+                }
+            }
+            else -> if (img) {
+                val presets = listOf(
+                    "1:1" to L("مربع", "Square"), "9:16" to L("طولي (ستوري)", "Story / Reels"), "16:9" to L("شاشة عريضة", "Widescreen"), "4:5" to L("إنستغرام", "Instagram"),
+                    "4:3" to L("أفقي قياسي", "Standard 4:3"), "3:4" to L("عمودي بورتريه", "Portrait 3:4"), "21:9" to L("سينمائي عريض", "Ultrawide"), "3:2" to L("كاميرا 35mm", "Photo 3:2"))
+                presets.chunked(2).forEach { row ->
+                    Row(Modifier.fillMaxWidth().padding(bottom = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        row.forEach { (id, name) ->
+                            val on = st.aspect == id
+                            Column(Modifier.weight(1f).height(92.dp).clip(RoundedCornerShape(16.dp)).background(if (on) Ink else Field).border(1.dp, if (on) Ink else Line, RoundedCornerShape(16.dp)).clickable { st.aspect = id; st.imagePreset = ""; done() }.padding(8.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.SpaceBetween) {
+                                Box(Modifier.weight(1f), contentAlignment = Alignment.Center) { AspectFrame(id, on) }
+                                Text(id, color = if (on) MaterialTheme.colorScheme.background else Ink, fontFamily = FontFamily.Monospace, fontWeight = FontWeight.Bold, fontSize = 12.sp)
+                                Text(name, color = if (on) MaterialTheme.colorScheme.background.copy(alpha = .8f) else Muted, fontSize = 10.sp, maxLines = 1)
+                            }
+                        }
+                    }
+                }
+            } else listOf(
+                "16:9" to L("عرضي (شاشة كاملة)", "Widescreen (Landscape)") to L("يوتيوب، حواسيب، عروض تقديمية", "YouTube, Desktop, TV"),
+                "9:16" to L("طولي (ستوري وريلز)", "Vertical (Story & Reels)") to L("تيك توك، إنستغرام، سناب شات", "TikTok, Reels, Shorts")
+            ).forEach { (pair, desc) ->
+                val (id, name) = pair
+                val on = st.videoAspect == id
+                SiteCard(on, { st.videoAspect = id; done() }, Modifier.padding(bottom = 8.dp)) {
+                    Icon(if (id == "9:16") Icons.Outlined.Smartphone else Icons.Outlined.Monitor, null, Modifier.size(18.dp), tint = if (on) MaterialTheme.colorScheme.background else Ink)
+                    Column(Modifier.weight(1f).padding(start = 8.dp)) {
+                        Text("$id  $name", color = if (on) MaterialTheme.colorScheme.background else Ink, fontWeight = FontWeight.Bold, fontSize = 12.sp, maxLines = 1)
+                        Text(desc, color = if (on) MaterialTheme.colorScheme.background.copy(alpha = .75f) else Muted, fontSize = 11.sp, maxLines = 1)
+                    }
+                }
+            }
         }
     }
+}
+
+@Composable private fun SiteCard(on: Boolean, pick: () -> Unit, modifier: Modifier = Modifier, content: @Composable RowScope.() -> Unit) =
+    Row(modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(if (on) Ink else Field).border(1.dp, if (on) Ink else Line, RoundedCornerShape(16.dp)).clickable(onClick = pick).padding(12.dp), verticalAlignment = Alignment.CenterVertically, content = content)
+
+@Composable private fun SiteMark(tag: String, on: Boolean) =
+    Box(Modifier.padding(end = 10.dp).size(36.dp).clip(RoundedCornerShape(12.dp)).background(if (on) MaterialTheme.colorScheme.background.copy(alpha = .2f) else Raised), contentAlignment = Alignment.Center) {
+        Text(tag, color = if (on) MaterialTheme.colorScheme.background else Ink, fontWeight = FontWeight.Bold, fontSize = 12.sp) }
+
+@Composable private fun AspectFrame(id: String, on: Boolean) {
+    val (w, h) = when (id) { "9:16" -> 16 to 28; "16:9" -> 28 to 16; "4:5" -> 20 to 26; "4:3" -> 26 to 20; "3:4" -> 20 to 26; "21:9" -> 32 to 14; "3:2" -> 28 to 18; else -> 22 to 22 }
+    Box(Modifier.size(w.dp, h.dp).border(1.5.dp, if (on) MaterialTheme.colorScheme.background else Muted, RoundedCornerShape(2.dp)))
 }
 
 @OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
@@ -321,3 +417,20 @@ private val WEB_PRESET_RATIO = mapOf(
     Row(Modifier.tile(8.dp).padding(horizontal = 7.dp, vertical = 3.dp), verticalAlignment = Alignment.CenterVertically) {
         Icon(Icons.Outlined.Lock, null, Modifier.size(11.dp), tint = Muted); Spacer(Modifier.width(4.dp))
         Text(L("ترقية إلى ", "Upgrade to ") + TIER_NAME[tier], fontSize = 10.sp, color = Muted) } }
+
+/** Rotating composer placeholders, same lines as the website chatTypeConfig. */
+fun boxPhrases(type: String): List<String> = if (Lang.en) when (type) {
+    "image" -> listOf("Describe the cinematic scene, the light, and the angle…", "Design a poster, a logo, or a 3D character…", "Turn the idea into a 4K picture…", "Write the picture and the image engine will make it…")
+    "video" -> listOf("Describe the camera move, the scene, and the light…", "Make a cinematic or ad clip…", "Move characters and stage the shot…", "Write the shot and the video director will make it…")
+    "voice" -> listOf("Write the radio line or the podcast…", "A clean Arabic voiceover…", "Match the tone and the feeling…", "Write what you want said and I’ll voice it…")
+    "ui" -> listOf("Write to build: a web app, a game, or a full tool…", "Build a site or an app with a live preview…", "Ask to change the layout, add interaction, or recolor…", "Turn the idea into a real app…")
+    "text", "general" -> listOf("Ask about an idea, a language, an analysis, or a draft…", "Drafting, careful proofreading, and precise ideas…", "Write a report, a formal letter, or a full paper…", "Word documents and slide decks in one tap…")
+    else -> emptyList()
+} else when (type) {
+    "image" -> listOf("صف تفاصيل المشهد السينمائي، الإضاءة، والزوايا الفنية…", "صمم بوستر إعلاني، شعاراً فخماً، أو شخصية ثلاثية الأبعاد…", "حوّل خيالك إلى لوحة بصرية بدقة 4K وتفاصيل فائقة…", "اكتب وصف صورتك وسيقوم محرك الصور بابتكارها فوراً…")
+    "video" -> listOf("صف حركة الكاميرا، المشهد، والإضاءة لتوليد فيديو سينمائي…", "أنتج مقطع فيديو إعلاني أو سينمائي بدقة فائقة…", "تحريك الشخصيات وتجسيد المشاهد الخيالية في لقطات حية…", "اكتب سيناريو اللقطة وسيتولى مخرج الفيديو تنفيذها…")
+    "voice" -> listOf("اكتب نص الحوار الإذاعي أو البودكاست بصوت نقي…", "توليد تعليق صوتي احترافي بأصوات خليجية وعربية متنوعة…", "محاكاة نبرة الصوت والمشاعر لإنتاج محتوى مسموع مبهر…", "اكتب ما تود قوله وسأحوله إلى نبرة إذاعية ساحرة…")
+    "ui" -> listOf("اكتب للبناء: صمم تطبيق ويب تفاعلي أو لعبة أو أداة كاملة…", "بناء تطبيقات ومواقع كاملة مع معاينة حية فورية…", "اطلب تعديل الواجهات، إضافة ميزات تفاعلية، أو تغيير الألوان…", "حوّل فكرتك إلى تطبيق حقيقي متكامل بضغطة زر…")
+    "text", "general" -> listOf("اسأل عن أي فكرة، لغة، تحليل، أو صياغة وسأجيبك فوراً…", "صياغة نصوص، تدقيق لغوي احترافي، وتوليد الأفكار بدقة…", "اكتب تقريراً أو خطاباً رسمياً أو بحثاً متكاملاً…", "توليد مستندات Word وعروض تقديمية بضغطة زر…")
+    else -> emptyList()
+}

@@ -86,7 +86,7 @@ fun wantsReceipt(m: Msg, hasUi: Boolean) = m.role == "assistant" && (m.cost ?: 0
     val c = m.cost ?: return
     var open by remember { mutableStateOf(startOpen) }
     val line = (if (Lang.en) "Cost ${num(c)} ${if (c == 1.0) "point" else "points"}" else "كلّفت ${num(c)} نقطة") +
-        (m.balanceAfter?.let { b -> if (Lang.en) " · ${num(b)} left" else " · ضايلك ${num(b)}" } ?: "")
+        ""
     Column(Modifier.padding(top = 8.dp)) {
         Row(Modifier.clip(RoundedCornerShape(8.dp)).clickable { open = !open }.heightIn(min = 32.dp).padding(horizontal = 4.dp)
             .semantics { contentDescription = line }, verticalAlignment = Alignment.CenterVertically) {

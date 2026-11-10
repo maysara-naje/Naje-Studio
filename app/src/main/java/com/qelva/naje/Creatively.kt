@@ -283,24 +283,18 @@ private fun CreativelyBody(preview: Boolean, onBack: () -> Unit = {}, embed: Cre
                                 Text(l, Modifier.padding(start = 6.dp), fontSize = 11.sp, color = Ink, maxLines = 1) } } }
                         OutlinedTextField(otherTrait, { otherTrait = it }, Modifier.fillMaxWidth().padding(top = 8.dp), placeholder = { Text(WebData.t(ctx, "creative.otherTraits"), fontSize = 12.sp) }, singleLine = true, shape = RoundedCornerShape(10.dp)) }
                 } else (0 until fields.length()).forEach { i -> val f = fields.getJSONObject(i); if (f.optString("type") != "image_upload") CBox { FormField(f, df) } }
-                // balance
-                Row(Modifier.fillMaxWidth().padding(top = 12.dp).field(12.dp).padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Icon(Icons.Outlined.AccountBalanceWallet, null, Modifier.size(18.dp), tint = Ink)
-                    Column(Modifier.weight(1f).padding(start = 10.dp)) { Text(WebData.t(ctx, "creative.balanceLabel"), color = Muted, fontSize = 10.sp); Text(WebData.t(ctx, "creative.pointsValue").replace("{{n}}", bal ?: "—"), color = Ink, fontWeight = FontWeight.Bold, fontSize = 14.sp) }
-                    Text(WebData.t(ctx, "creative.pointsAuto"), Modifier.weight(1f), color = Muted, fontSize = 9.sp, lineHeight = 12.sp, textAlign = androidx.compose.ui.text.style.TextAlign.End) }
                 if (mode != "video_ad") { Text(WebData.t(ctx, "creative.chooseModel"), Modifier.padding(top = 12.dp, bottom = 6.dp), color = Ink, fontSize = 12.sp)
                     Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) { listOf(Triple("lite", "Naje Imagine Lite", "0.5"), Triple("standard", "Naje Imagine", "1"), Triple("pro", "Naje Imagine Pro", "1.5")).forEach { (id, n, pr) -> val on = genTier == id
                         Column(Modifier.weight(1f).option(on, 10.dp).clickable { genTier = id }.padding(vertical = 9.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                             Text(n, fontSize = 11.sp, fontWeight = FontWeight.SemiBold, color = Ink, maxLines = 1); Text(WebData.t(ctx, "creative.modelPoints").replace("{{price}}", pr), fontSize = 9.sp, color = Muted) } } } }
                 err?.let { Text(it, color = MaterialTheme.colorScheme.error, fontSize = 13.sp, modifier = Modifier.padding(top = 12.dp)) }
                 Box(Modifier.fillMaxWidth().padding(top = 16.dp), contentAlignment = Alignment.Center) {
-                    val pts = cost(); val after = bal?.toDoubleOrNull()?.let { (it - pts).coerceAtLeast(0.0) }
+                    val pts = cost()
                     Button({ if (embed != null) { val p = buildPrompt(); if (p.isBlank()) err = WebData.t(ctx, "creative.errorInputCompanyDetails") else { err = null; embed.onGenerate(studioPayload(), refs.map { (nm, d) -> Triple(nm, d, st.refRoles[nm] ?: "product") }) } } else generate() }, Modifier.height(46.dp).pressScale(), enabled = !busy && embed?.busy != true, shape = RoundedCornerShape(12.dp), colors = ButtonDefaults.buttonColors(Ink, MaterialTheme.colorScheme.background), contentPadding = PaddingValues(horizontal = 22.dp)) {
                         Icon(Icons.Outlined.Brush, null, Modifier.size(16.dp)); Spacer(Modifier.width(8.dp))
                         Text(if (embed != null) (if (Lang.en) "Generate" else "توليد") else buildString {
                             append(WebData.t(ctx, "creative.startInnovatingBtn", tr(R.string.s_a761ed65)))
                             append(" · "); append(if (Lang.en) "${pts.toString().trimEnd('0').trimEnd('.')} pts" else "${pts.toString().trimEnd('0').trimEnd('.')} نقاط")
-                            after?.let { append(if (Lang.en) " → ${it.toInt()} left" else " ← يبقى ${it.toInt()}") }
                         }, fontWeight = FontWeight.SemiBold, fontSize = 13.sp) } }
             }
             Spacer(Modifier.height(20.dp))

@@ -478,7 +478,9 @@ fun WebChatScreen(preview: Boolean, type: String, draft: String = "", sample: Li
                         // web Chat.tsx: consumedBalance / usage.charged → the message's cost (shown in the ⋮ menu); newBalance refreshes the wallet.
                         if (ev.has("consumedBalance") || ev.has("usage") || ev.has("metered")) { val u = ev.optJSONObject("usage"); val metered = ev.optDouble("metered").takeIf { ev.has("metered") && !it.isNaN() && it > 0 } ?: u?.optDouble("metered")?.takeIf { !it.isNaN() && it > 0 }; val deducted = if (ev.has("consumedBalance")) ev.optDouble("consumedBalance") else u?.optDouble("charged"); val c = metered ?: deducted
                             upd { m -> m.copy(cost = c?.takeIf { !it.isNaN() } ?: m.cost, tokIn = u?.optInt("inputTokens") ?: m.tokIn, tokOut = u?.optInt("outputTokens") ?: m.tokOut) } }
-                        if (ev.has("newBalance")) ev.optDouble("newBalance").takeIf { !it.isNaN() }?.let { b -> balance = b; upd { m -> m.copy(balanceAfter = b) } }
+                        if (ev.has("newBalance")) ev.optDouble("newBalance").takeIf { !it.isNaN() }?.let { b -> balance = b; LiveBalance.set(b) }
+                        // Metering v3: the committed balance after each deduction (drawer-only counter; nothing is drawn here).
+                        if (ev.has("balance")) ev.optDouble("balance").takeIf { !it.isNaN() }?.let { b -> balance = b; LiveBalance.set(b) }
                         (ev.optString("thoughtChunk").ifBlank { ev.optString("thought") }).takeIf { it.isNotBlank() }?.let { thought.append(it); activity = tr(R.string.s_15db0a8c); if (thinkAt == 0L) thinkAt = System.currentTimeMillis() }
                         if (ev.has("replaceContent")) { acc.clear(); acc.append(ev.optString("replaceContent")); stream.flush { _ -> }; upd { it.copy(text = acc.toString(), thought = thought.toString(), media = (it.media + findMedia(ev)).distinct()) } }
                         else {
@@ -685,13 +687,6 @@ fun WebChatScreen(preview: Boolean, type: String, draft: String = "", sample: Li
                         }
                     })
             })
-        val spendNow = when (type) { "image" -> GenPricing.image(st, files.size); "video" -> GenPricing.video(st, files.size); else -> null }
-        if (balance != null && spendNow != null && balance!! < spendNow) {
-        Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, bottom = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-        Text(if (Lang.en) "Not enough points for this." else "نقاطك لا تكفي لهذه المهمة.", Modifier.weight(1f), color = Muted, fontSize = 12.sp)
-        TextButton({ paywall = true }) { Text(if (Lang.en) "Top up" else "اشحن") }
-        }
-        }
     }
     }
     }

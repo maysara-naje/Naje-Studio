@@ -1050,10 +1050,7 @@ fun ProposalCard(p: JSONObject, busy: Boolean, onApprove: () -> Unit) {
             }
         }
         Text(tr(R.string.s_aaa0522d), color = Muted, fontSize = 12.sp, modifier = Modifier.padding(top = 8.dp))
-        // f14: balance after, from the server wallet only (no wallet loaded → no line).
-        Billing.wallet.value?.takeIf { it.has("balance") && !UserFlags.admin }?.optDouble("balance")?.let { bal ->
-            if (pts > bal) Text(if (Lang.en) "Your balance (${Insufficient.fmtPts(bal)}) is less than this estimate." else "رصيدك (${Insufficient.fmtPts(bal)} نقطة) أقل من هالتقدير.", color = Accent, fontSize = 12.sp, modifier = Modifier.padding(top = 4.dp))
-            else if (pts > 0) Text(if (Lang.en) "Expected balance after: ${Insufficient.fmtPts(bal - pts)} points" else "رصيدك المتوقع بعدها: ${Insufficient.fmtPts(bal - pts)} نقطة", color = Muted, fontSize = 12.sp, modifier = Modifier.padding(top = 4.dp)) }
+        // Metering v3: no balance on this screen (the live balance is in the side drawer only).
     }
 }
 

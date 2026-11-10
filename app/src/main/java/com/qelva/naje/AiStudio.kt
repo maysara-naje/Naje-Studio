@@ -241,13 +241,12 @@ fun fmtPts(v: Double): String = "%.2f".format(java.util.Locale.US, v)
             onRetry?.let { r -> MenuRow({ Icon(LuRefreshCw, null, Modifier.size(20.dp), tint = ic) }, if (Lang.en) "Try again" else "إعادة المحاولة") { dismiss(); r() } }
             onSearch?.let { s -> MenuRow({ Icon(LuGlobe, null, Modifier.size(20.dp), tint = ic) }, if (Lang.en) "Search the web" else "البحث في الويب") { dismiss(); s() } }
             val costTxt = cost?.let { "${fmtPts(it)} $ptsWord" } ?: "—"
-            MenuRow({ Image(painterResource(R.drawable.naje_coins), null, Modifier.size(20.dp)) }, if (Lang.en) "Balance & Cost" else "الرصيد وتكلفة الرسالة", trailing = {
+            MenuRow({ Image(painterResource(R.drawable.naje_coins), null, Modifier.size(20.dp)) }, if (Lang.en) "Message cost" else "تكلفة الرسالة", trailing = {
                 Text(costTxt, Modifier.clip(RoundedCornerShape(8.dp)).background(W.amber.copy(alpha = .15f)).border(1.dp, W.amber.copy(alpha = .25f), RoundedCornerShape(8.dp)).padding(horizontal = 8.dp, vertical = 2.dp),
                     color = W.amber700, fontSize = 12.sp, fontWeight = FontWeight.ExtraBold, maxLines = 1) }) { showCost = !showCost }
             androidx.compose.animation.AnimatedVisibility(showCost) {
                 Column(Modifier.padding(horizontal = 12.dp, vertical = 6.dp).fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(W.zinc50).border(1.dp, W.line80, RoundedCornerShape(12.dp)).padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     Row { Text(if (Lang.en) "Message cost" else "تكلفة الرسالة", Modifier.weight(1f), color = W.zinc800, fontSize = 12.sp, fontWeight = FontWeight.Bold); Text(costTxt, color = W.zinc800, fontSize = 12.sp, fontWeight = FontWeight.Bold) }
-                    balance?.let { b -> Row { Text(if (Lang.en) "Current balance" else "الرصيد الحالي", Modifier.weight(1f), color = W.amber700, fontSize = 12.sp, fontWeight = FontWeight.Bold); Text("${fmtPts(b)} $ptsWord", color = W.amber700, fontSize = 12.sp, fontWeight = FontWeight.Bold) } }
                     if (tokensIn != null || tokensOut != null) { Box(Modifier.fillMaxWidth().height(1.dp).background(W.line.copy(alpha = .7f)))
                         Text((if (Lang.en) "Inputs: " else "المدخلات: ") + (tokensIn ?: 0), color = W.icon, fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
                         Text((if (Lang.en) "Outputs: " else "المخرجات: ") + (tokensOut ?: 0), color = W.icon, fontSize = 11.sp, fontWeight = FontWeight.SemiBold) }
@@ -343,12 +342,13 @@ private fun pinShortcut(ctx: android.content.Context, id: String?, title: String
 @Composable fun WHair() = Box(Modifier.padding(vertical = 8.dp).fillMaxWidth().height(1.dp).background(W.line.copy(alpha = .6f)))
 
 /** Drawer profile card: h48, r12, border zinc-200/80; 28dp avatar r8 + emerald dot; name 12/700; email 10 · balance mono 10/600. */
-@Composable fun WProfileCard(preview: Boolean, onClick: () -> Unit) {
+@Composable fun WProfileCard(preview: Boolean, open: Boolean = true, onClick: () -> Unit) {
     val u = Backend.auth?.currentUser
     val name = if (preview) "Mahmoud" else (u?.displayName?.takeIf { it.isNotBlank() } ?: u?.email?.substringBefore("@") ?: tr(R.string.s_c0f5269a))
     val email = if (preview) "mahmud@example.com" else (u?.email ?: "")
-    var bal by remember { mutableStateOf(if (preview) 9880.0 else null) }
-    LaunchedEffect(Unit) { if (!preview) bal = runCatching { Backend.balance() }.getOrNull() }
+    // Metering v3: the live balance lives only here. One fetch when the drawer opens, then a 3 s poll while it stays open.
+    val bal: Double? = if (preview) 9880.0 else LiveBalance.value
+    LaunchedEffect(open) { if (!preview && open) { while (true) { LiveBalance.refresh(); kotlinx.coroutines.delay(3000) } } }
     Row(Modifier.fillMaxWidth().najeGlass(16.dp, 6.dp).clickable(onClick = onClick).heightIn(min = 52.dp).padding(horizontal = 10.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
         Box { Box(Modifier.size(28.dp).clip(RoundedCornerShape(8.dp)).background(Color(0xFF27272A)), contentAlignment = Alignment.Center) { Text(name.take(1).uppercase(), color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.Bold) }
             Box(Modifier.align(Alignment.BottomEnd).offset(2.dp, 2.dp).size(8.dp).clip(CircleShape).background(Color.White).padding(1.dp).clip(CircleShape).background(W.emerald)) }
@@ -357,7 +357,7 @@ private fun pinShortcut(ctx: android.content.Context, id: String?, title: String
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(email, Modifier.weight(1f, fill = false), color = W.icon, fontSize = 10.sp, maxLines = 1, lineHeight = 12.5.sp, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
                 bal?.let { b -> Text(" · ", color = W.muted, fontSize = 10.sp); Image(painterResource(R.drawable.naje_coins), null, Modifier.size(12.dp, 9.dp)); Spacer(Modifier.width(3.dp))
-                    Text("%.1f".format(java.util.Locale.US, b) + (if (Lang.en) " pts" else " ن"), color = W.zinc700, fontSize = 10.sp, fontWeight = FontWeight.SemiBold, fontFamily = FontFamily.Monospace, maxLines = 1) } } }
+                    Text(LiveBalance.text(b) + (if (Lang.en) " pts" else " ن"), color = W.zinc700, fontSize = 10.sp, fontWeight = FontWeight.SemiBold, fontFamily = FontFamily.Monospace, maxLines = 1) } } }
         Icon(if (Lang.en) LuChevronRight else LuChevronLeft, null, Modifier.size(14.dp), tint = W.muted)
     }
 }

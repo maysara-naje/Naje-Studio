@@ -46,12 +46,12 @@ object GenPricing {
     private fun d(sec: String, k: String, def: Double) = cfg?.optJSONObject(sec)?.optDouble(k, def)?.takeIf { !it.isNaN() } ?: def
     private fun dd(sec: String, o: String, k: String, def: Double) = cfg?.optJSONObject(sec)?.optJSONObject(o)?.optDouble(k, def)?.takeIf { !it.isNaN() } ?: def
     // PRICING.md §3 (Oct 2026). Server values in /api/pricing/current override these defaults.
-    fun imageBase(m: String) = when (m) { "lite" -> d("image", "liteBase", 1.5); "nova" -> d("image", "proBase", 6.0); else -> d("image", "base", 3.0) }
-    /** Points for one image: Lite 1K 1.5 · Imagine 1K/2K/4K 3/4/6 · Pro 1K–2K 6, 4K 10. */
+    fun imageBase(m: String) = when (m) { "lite" -> d("image", "liteBase", 1.5); "nova" -> d("image", "proBase", 6.0); else -> d("image", "base", 1.0) }
+    /** Points for one image: Lite 1K 1.5 · Imagine 1K/2K/4K 1/1.5/3.5 · Pro 1K–2K 6, 4K 10. */
     fun imagePoints(m: String, q: String) = when (m) {
         "lite" -> imageBase("lite")
         "nova" -> if (q == "ultra") d("image", "pro4k", 10.0) else imageBase("nova")
-        else -> when (q) { "hd" -> imageBase("spectra") * dd("image", "qualityMultiplier", "hd", 4.0 / 3.0); "ultra" -> imageBase("spectra") * dd("image", "qualityMultiplier", "ultra", 2.0); else -> imageBase("spectra") } }
+        else -> when (q) { "hd" -> imageBase("spectra") * dd("image", "qualityMultiplier", "hd", 1.5); "ultra" -> imageBase("spectra") * dd("image", "qualityMultiplier", "ultra", 3.5); else -> imageBase("spectra") } }
     fun image(st: GenSettings, imgs: Int) = imagePoints(st.imageModel, st.imageQuality) + minOf(imgs, 3) * d("image", "imageAddon", .1)
     /** Points per second. Video Lite: 720p 2, 1080p 3.5. Core/Pro/Ultra engines: 360p 1.5, 720p 4, 1080p 6, 4K 12. */
     fun videoPerSecond(model: String, res: String) = if (model == "veo") (if (res == "1080p") dd("video", "lite", "1080p", 3.5) else dd("video", "lite", "720p", 2.0))

@@ -705,27 +705,77 @@ fun WebChatScreen(preview: Boolean, type: String, draft: String = "", sample: Li
 }
 
 @Composable
-fun WebEmpty(type: String, modifier: Modifier, onType: (String) -> Unit, tmpl: Tmpl? = null, onTmpl: (Tmpl?) -> Unit = {}, modelName: String = "", sendNow: ((String) -> Unit)? = null, typing: Boolean = false, pick: (String) -> Unit) =
+fun WebEmpty(type: String, modifier: Modifier, onType: (String) -> Unit, tmpl: Tmpl? = null, onTmpl: (Tmpl?) -> Unit = {}, modelName: String = "", sendNow: ((String) -> Unit)? = null, typing: Boolean = false, pick: (String) -> Unit): Unit {
     if (type == "text" || type == "general") AiWelcome(modifier, webFirstName(), pick, sendNow ?: pick, typing)
     else if (type == "image" || type == "video") StyleWall(if (type == "video") VIDEO_TEMPLATES else IMAGE_TEMPLATES, tmpl, onTmpl, type, modifier)
-    else
-    Column(modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 24.dp, vertical = 32.dp)) {
-        // No mark icon — text-only empty.
-        Spacer(Modifier.height(14.dp))
-        Text(tr(R.string.s_a1c067e9), style = MaterialTheme.typography.headlineSmall, color = Ink)
-        Text(CHAT_TYPES.first { it.id == type }.hint, style = MaterialTheme.typography.bodyMedium, color = Muted, modifier = Modifier.padding(top = 8.dp))
-        Spacer(Modifier.height(28.dp))
-        val starters = if (type == "text") TEXT_STARTERS else if (type == "image" || type == "video") emptyList() else TYPE_STARTERS[type].orEmpty()
-        if (starters.isNotEmpty()) Column(Modifier.fillMaxWidth().tile(18.dp)) {
-            starters.forEachIndexed { i, s ->
-                if (i > 0) NajeDivider()
-                Column(Modifier.fillMaxWidth().clickable { pick(s.prompt) }.padding(horizontal = 16.dp, vertical = 14.dp)) {
-                    Text(s.title, color = Ink, style = MaterialTheme.typography.bodyLarge)
-                    Text(s.desc, color = Muted, fontSize = 13.sp, lineHeight = 18.sp, modifier = Modifier.padding(top = 2.dp))
+    else {
+        val kind = siteKind(type)
+        if (kind != null) SiteKindEmpty(kind, modifier) { p -> (sendNow ?: pick)(p) }
+        else Column(modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 24.dp, vertical = 32.dp)) {
+            Spacer(Modifier.height(14.dp))
+            Text(tr(R.string.s_a1c067e9), style = MaterialTheme.typography.headlineSmall, color = Ink)
+            Text(CHAT_TYPES.first { it.id == type }.hint, style = MaterialTheme.typography.bodyMedium, color = Muted, modifier = Modifier.padding(top = 8.dp))
+            Spacer(Modifier.height(28.dp))
+            val starters = TYPE_STARTERS[type].orEmpty()
+            if (starters.isNotEmpty()) Column(Modifier.fillMaxWidth().tile(18.dp)) {
+                starters.forEachIndexed { i, s ->
+                    if (i > 0) NajeDivider()
+                    Column(Modifier.fillMaxWidth().clickable { pick(s.prompt) }.padding(horizontal = 16.dp, vertical = 14.dp)) {
+                        Text(s.title, color = Ink, style = MaterialTheme.typography.bodyLarge)
+                        Text(s.desc, color = Muted, fontSize = 13.sp, lineHeight = 18.sp, modifier = Modifier.padding(top = 2.dp))
+                    }
                 }
             }
         }
     }
+}
+
+/** web chatTypeConfig empty hero + feature cards (voice, build). A tap sends the card prompt. */
+private data class SiteFeat(val title: String, val desc: String, val prompt: String, val badge: String)
+private data class SiteKind(val name: String, val title: String, val sub: String, val color: androidx.compose.ui.graphics.Color, val tint: androidx.compose.ui.graphics.Color, val mark: androidx.compose.ui.graphics.vector.ImageVector, val cards: List<SiteFeat>)
+private fun siteKind(type: String): SiteKind? {
+    fun c(argb: Long) = androidx.compose.ui.graphics.Color(argb.toInt())
+    val en = Lang.en
+    return when (type) {
+        "voice" -> SiteKind(if (en) "Voice Studio" else "محادثة صوتية", if (en) "Voiceover and speech studio" else "استوديو النطق والتعليق الصوتي", if (en) "Arabic voiceovers, podcasts, and two-voice dialogue." else "إنتاج مقاطع صوتية وبودكاست وحوارات ثنائية بأصوات عربية طبيعية عالية النقاء.", c(0xFF8B5CF6), c(0x1F8B5CF6), Icons.Outlined.Mic, listOf(
+            SiteFeat(if (en) "Ad voiceover" else "تعليق صوتي إعلاني تسويقي", if (en) "A bright ad read for a product." else "صياغة نبرة إعلانية حماسية وجذابة لترويج تطبيق أو منتج جديد.", "مرحباً بكم في منصتنا الرائدة، حيث يتحول خيالكم إلى واقع ملموس بدقة لا مثيل لها.", if (en) "Ad" else "إعلاني"),
+            SiteFeat(if (en) "Two-voice podcast" else "حوار بودكاست ثنائي تفاعلي", if (en) "A host and a guest, turn by turn." else "سيناريو حواري شيق بين معلقين اثنين مع تبادل أدوار سلس وطبيعي.", "المقدم: مرحباً بكم في حلقة اليوم، معي خبير الذكاء الاصطناعي لمناقشة مستقبل التقنية.\nالضيف: أهلاً بك وبالمستمعين الأعزاء، يسعدني التواجد معكم.", if (en) "Podcast" else "بودكاست ثنائي"),
+            SiteFeat(if (en) "Documentary tone" else "نبرة وثائقية تأملية عميقة", if (en) "A quiet read for a film or a story." else "تعليق هادئ ومؤثر مناسب للأفلام الوثائقية والروايات الأدبية.", "في أعماق الصحراء العربية، كانت الرمال تحكي قصصاً من الصبر والمجد عبر آلاف السنين.", if (en) "Doc" else "وثائقي"),
+            SiteFeat(if (en) "Welcome line" else "رسالة ترحيبية وتوجيهية رسمية", if (en) "A calm line for an event or a lobby." else "صوت هادئ وموثوق للرد الآلي وتوجيه العملاء في المؤتمرات والفعاليات.", "أهلاً بكم في قمة الابتكار الرقمي، يرجى التوجه إلى القاعة الرئيسية لبدء الجلسات الافتتاحية.", if (en) "Welcome" else "ترحيب رسمي")))
+        "ui" -> SiteKind(if (en) "Build Web UI" else "بناء المواقع والتطبيقات", if (en) "Build the app" else "ابني التطبيق — بناء المواقع والتطبيقات", if (en) "Design and build a live site or app." else "تصميم وبناء تطبيقات ومواقع تفاعلية عصرية مع معاينة حية فورية وتوليد كود نظيف.", c(0xFF0EA5E9), c(0x1F0EA5E9), LuLayoutGrid, listOf(
+            SiteFeat(if (en) "SaaS landing page" else "صفحة هبوط منصة SaaS عصرية", if (en) "Header, pricing, quotes, and a signup." else "هيدر جذاب، بطاقات تسعير، آراء العملاء، وزر اشتراك تفاعلي.", "صمم صفحة هبوط عصرية لمنصة إدارة مشاريع سحابية بتدرجات داكنة زجاجية وبطاقات إحصائيات تفاعلية", "Landing Page"),
+            SiteFeat(if (en) "Analytics dashboard" else "لوحة تحكم إحصائيات ومؤشرات", if (en) "Charts, KPI cards, and a user table." else "رسوم بيانية، بطاقات KPI، جدول مستخدمين، وقائمة تنقل جانبية.", "صمم لوحة تحكم Analytics متكاملة تحتوي على مؤشرات الإيرادات والمبيعات ومخطط بياني وجدول طلبات", "Dashboard"),
+            SiteFeat(if (en) "Phone storefront" else "واجهة متجر إلكتروني للهواتف", if (en) "A product grid, filters, and a cart." else "شبكة منتجات مع فلاتر ذكية وسلة شراء عائمة وبطاقات فخمة.", "صمم واجهة متجر هواتف وإلكترونيات أنيق مع بطاقات منتجات وزر إضافة للسلة وتقييم النجوم", "E-Commerce"),
+            SiteFeat(if (en) "Sign-in and profile" else "بوابة تسجيل دخول وملف شخصي", if (en) "An auth form with a Google button." else "نموذج مصادقة أنيق مع دعم تسجيل الدخول الاجتماعي وحفظ البيانات.", "صمم نموذج تسجيل دخول واشتراك تفاعلي بخلفية ضبابية مع حقول التحقق وزر الدخول عبر جوجل", "Auth UI")))
+        else -> null
+    }
+}
+
+@Composable private fun SiteKindEmpty(k: SiteKind, modifier: Modifier, send: (String) -> Unit) {
+    Column(modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 18.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+        Box(Modifier.size(56.dp).clip(RoundedCornerShape(16.dp)).background(k.color), contentAlignment = Alignment.Center) { Icon(k.mark, null, Modifier.size(28.dp), tint = androidx.compose.ui.graphics.Color.White) }
+        Row(Modifier.padding(top = 12.dp).clip(RoundedCornerShape(999.dp)).background(k.tint).border(1.5.dp, k.color.copy(alpha = .32f), RoundedCornerShape(999.dp)).padding(horizontal = 12.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+            Icon(k.mark, null, Modifier.size(14.dp), tint = k.color); Spacer(Modifier.width(6.dp)); Text(k.name, color = k.color, fontSize = 12.sp, fontWeight = FontWeight.Black)
+        }
+        Text(k.title, color = Ink, fontSize = 20.sp, fontWeight = FontWeight.Black, textAlign = androidx.compose.ui.text.style.TextAlign.Center, modifier = Modifier.padding(top = 8.dp))
+        Text(k.sub, color = Muted, fontSize = 13.sp, textAlign = androidx.compose.ui.text.style.TextAlign.Center, modifier = Modifier.padding(top = 4.dp))
+        Row(Modifier.fillMaxWidth().padding(top = 18.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+            Box(Modifier.size(10.dp).clip(CircleShape).background(k.color)); Spacer(Modifier.width(8.dp))
+            Text((if (Lang.en) "Ideas · " else "أفكار ") + k.name, Modifier.weight(1f), color = Ink, fontWeight = FontWeight.Black, fontSize = 13.sp)
+            Text(if (Lang.en) "Try now" else "جرّب الآن", color = Muted, fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
+        }
+        k.cards.forEach { f ->
+            Column(Modifier.fillMaxWidth().padding(bottom = 10.dp).clip(RoundedCornerShape(16.dp)).background(if (IsDark) androidx.compose.ui.graphics.Color(0xE6181A22) else androidx.compose.ui.graphics.Color.White).border(1.dp, k.color.copy(alpha = .22f), RoundedCornerShape(16.dp)).clickable { send(f.prompt) }.padding(14.dp)) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(f.title, Modifier.weight(1f), color = Ink, fontWeight = FontWeight.Black, fontSize = 14.sp)
+                    Text(f.badge, color = k.color, fontSize = 10.sp, fontWeight = FontWeight.Black, modifier = Modifier.clip(RoundedCornerShape(6.dp)).background(k.tint).border(1.dp, k.color.copy(alpha = .32f), RoundedCornerShape(6.dp)).padding(horizontal = 6.dp, vertical = 2.dp))
+                }
+                Text(f.desc, color = Muted, fontSize = 12.sp, lineHeight = 16.sp, modifier = Modifier.padding(top = 4.dp))
+                Text((if (Lang.en) "Quick try: " else "تجربة سريعة: ") + "\"" + f.prompt.take(72) + "\"", color = k.color, fontSize = 11.sp, maxLines = 1, modifier = Modifier.padding(top = 8.dp))
+            }
+        }
+    }
+}
 
 /** New image/video chat: the 50 web styles as a living wall. Thumbnails rest in monochrome and bloom into colour when chosen;
  *  cards rise in a soft stagger. Tapping selects the style for the composer (tap again to clear). Gone once the chat starts. */
@@ -748,8 +798,9 @@ fun WebEmpty(type: String, modifier: Modifier, onType: (String) -> Unit, tmpl: T
                     Column(Modifier.weight(1f).clip(RoundedCornerShape(16.dp)).background(Tile).border(if (on) 1.5.dp else 1.dp, if (on) Ink else Line, RoundedCornerShape(16.dp)).clickable { pick(if (on) null else t) }) {
                         Box(Modifier.fillMaxWidth().aspectRatio(4f / 3f).background(Raised)) {
                             coil.compose.AsyncImage(t.thumb?.let { "file:///android_asset/$it" }, t.name, Modifier.fillMaxSize(), contentScale = androidx.compose.ui.layout.ContentScale.Crop)
-                            Box(Modifier.matchParentSize().background(androidx.compose.ui.graphics.Brush.verticalGradient(listOf(androidx.compose.ui.graphics.Color.Transparent, androidx.compose.ui.graphics.Color.Black.copy(alpha = .72f)))))
-                            if (t.requiresPhoto) Text(if (Lang.en) "Photo" else "يتطلب صورة", Modifier.align(Alignment.TopEnd).padding(6.dp).clip(RoundedCornerShape(6.dp)).background(androidx.compose.ui.graphics.Color.Black.copy(alpha = .6f)).padding(horizontal = 6.dp, vertical = 2.dp), color = androidx.compose.ui.graphics.Color.White, fontSize = 9.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.Bold)
+                            Box(Modifier.matchParentSize().background(androidx.compose.ui.graphics.Brush.verticalGradient(listOf(androidx.compose.ui.graphics.Color.Transparent, androidx.compose.ui.graphics.Color.Black.copy(alpha = .3f), androidx.compose.ui.graphics.Color.Black.copy(alpha = .9f)))))
+                            if (on) Box(Modifier.align(Alignment.TopStart).padding(8.dp).size(22.dp).clip(CircleShape).background(androidx.compose.ui.graphics.Color.White).border(1.dp, androidx.compose.ui.graphics.Color.Black, CircleShape), contentAlignment = Alignment.Center) { Text("✔", color = androidx.compose.ui.graphics.Color.Black, fontSize = 11.sp, fontWeight = FontWeight.Bold) }
+                            if (t.requiresPhoto) Text(if (Lang.en) "Photo" else "يتطلب صورة", Modifier.align(Alignment.TopEnd).padding(8.dp).clip(RoundedCornerShape(6.dp)).background(androidx.compose.ui.graphics.Color.Black.copy(alpha = .6f)).padding(horizontal = 6.dp, vertical = 2.dp), color = androidx.compose.ui.graphics.Color.White, fontSize = 9.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.Bold)
                             Text(t.name, Modifier.align(Alignment.BottomStart).padding(8.dp), color = androidx.compose.ui.graphics.Color.White, fontSize = 12.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.Bold, maxLines = 1)
                         }
                         Text(t.desc, Modifier.padding(8.dp).heightIn(min = 32.dp), color = Muted, fontSize = 11.sp, lineHeight = 15.sp, maxLines = 2)
@@ -916,7 +967,7 @@ fun WebComposer(input: String, onInput: (String) -> Unit, busy: Boolean, onStop:
                         Icon(LuPlus, null, tint = if (attachOpen) W.inverse else W.zinc700, modifier = Modifier.size(16.dp).graphicsLayer { rotationZ = if (attachOpen) 45f else 0f })
                     }
                     if (attachOpen && attachPanel != null) androidx.compose.ui.window.Popup(popupPositionProvider = AboveAnchor(with(androidx.compose.ui.platform.LocalDensity.current) { 8.dp.roundToPx() }), onDismissRequest = onAttachDismiss, properties = androidx.compose.ui.window.PopupProperties(focusable = true)) {
-                        Surface(Modifier.width(252.dp), shape = RoundedCornerShape(16.dp), color = Pop, border = BorderStroke(0.75.dp, Line.copy(alpha = .7f)), shadowElevation = 16.dp) { attachPanel() }
+                        Surface(Modifier.width(240.dp), shape = RoundedCornerShape(16.dp), color = if (IsDark) androidx.compose.ui.graphics.Color(0xFF121214) else androidx.compose.ui.graphics.Color.White, border = BorderStroke(1.dp, if (IsDark) androidx.compose.ui.graphics.Color(0xFF27272A) else androidx.compose.ui.graphics.Color(0xFFE4E4E7)), shadowElevation = 12.dp) { attachPanel() }
                     }
                 }
             }
@@ -1015,13 +1066,13 @@ fun WebComposer(input: String, onInput: (String) -> Unit, busy: Boolean, onStop:
 
 @OptIn(ExperimentalFoundationApi::class)
 @Composable private fun ComposerChip(label: String, active: Boolean, leading: androidx.compose.ui.graphics.vector.ImageVector? = null, trailing: Boolean = false, onClick: () -> Unit, onLongClick: (() -> Unit)? = null) {
-    Row(Modifier.pressScale().clip(RoundedCornerShape(16.dp)).background(if (active) Ink else Field).border(1.dp, if (active) Ink else Line, RoundedCornerShape(16.dp)).then(
+    Row(Modifier.pressScale().clip(RoundedCornerShape(12.dp)).background(if (active) Ink else if (IsDark) androidx.compose.ui.graphics.Color(0xFF09090B) else androidx.compose.ui.graphics.Color.White).border(1.dp, if (active) Ink else Line, RoundedCornerShape(12.dp)).then(
         if (onLongClick != null) Modifier.combinedClickable(onClick = onClick, onLongClick = onLongClick)
         else Modifier.clickable(onClick = onClick)
-    ).heightIn(min = 32.dp).padding(horizontal = 9.dp, vertical = 5.dp), verticalAlignment = Alignment.CenterVertically) {
-        if (leading != null) { Icon(leading, null, Modifier.size(13.dp), tint = if (active) Paper else Muted); Spacer(Modifier.width(4.dp)) }
-        Text(label, color = if (active) Paper else Ink, fontSize = 12.sp, maxLines = 1, fontWeight = androidx.compose.ui.text.font.FontWeight.Medium)
-        if (trailing) Icon(Icons.Outlined.ExpandMore, null, Modifier.padding(start = 1.dp).size(13.dp), tint = if (active) Paper.copy(alpha = .8f) else Muted)
+    ).heightIn(min = 28.dp).padding(horizontal = 8.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+        if (leading != null) { Icon(leading, null, Modifier.size(14.dp), tint = if (active) Paper else Muted); Spacer(Modifier.width(4.dp)) }
+        Text(label, color = if (active) Paper else Ink, fontSize = 11.sp, maxLines = 1, fontWeight = androidx.compose.ui.text.font.FontWeight.Bold)
+        if (trailing) Icon(Icons.Outlined.ExpandMore, null, Modifier.padding(start = 1.dp).size(12.dp), tint = if (active) Paper.copy(alpha = .8f) else Muted)
     }
 }
 

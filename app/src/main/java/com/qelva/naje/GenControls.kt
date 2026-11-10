@@ -120,9 +120,9 @@ internal class AboveAnchor(val gap: Int) : androidx.compose.ui.window.PopupPosit
 
 @Composable fun GenPopover(kind: String, type: String, st: GenSettings, dismiss: () -> Unit) = androidx.compose.ui.window.Popup(popupPositionProvider = AboveAnchor(with(androidx.compose.ui.platform.LocalDensity.current) { 8.dp.roundToPx() }), onDismissRequest = dismiss, properties = androidx.compose.ui.window.PopupProperties(focusable = true)) {
     val img = type == "image"
-    val wide = kind == "model" || kind == "voice" || (kind == "quality" && img)
-    val shown = remember { androidx.compose.animation.core.Animatable(0f) }; val calm = reducedMotion(); LaunchedEffect(Unit) { if (calm) shown.snapTo(1f) else shown.animateTo(1f, androidx.compose.animation.core.spring(dampingRatio = .62f, stiffness = 520f)) }
-    Surface(Modifier.then(if (wide) Modifier.fillMaxWidth(.94f) else Modifier.width(260.dp)).heightIn(max = 460.dp).graphicsLayerCompat(shown.value.coerceIn(0f, 1f), .9f + .1f * shown.value), shape = RoundedCornerShape(22.dp), color = Pop, border = BorderStroke(0.75.dp, Line.copy(alpha = .7f)), shadowElevation = if (IsDark) 0.dp else 10.dp) {
+    val wide = kind == "aspect" || kind == "model" || kind == "voice" || kind == "duration" || (kind == "quality" && img)
+    val shown = remember { androidx.compose.animation.core.Animatable(0f) }; val calm = reducedMotion(); LaunchedEffect(Unit) { if (calm) shown.snapTo(1f) else shown.animateTo(1f, androidx.compose.animation.core.spring(dampingRatio = .86f, stiffness = 420f)) }
+    Surface(Modifier.then(if (wide) Modifier.fillMaxWidth(.92f) else Modifier.width(270.dp)).heightIn(max = 460.dp).graphicsLayerCompat(shown.value.coerceIn(0f, 1f), .96f + .04f * shown.value), shape = RoundedCornerShape(16.dp), color = if (IsDark) androidx.compose.ui.graphics.Color(0xFF12141C) else androidx.compose.ui.graphics.Color.White, border = BorderStroke(1.dp, if (IsDark) androidx.compose.ui.graphics.Color(0xFF27272A) else androidx.compose.ui.graphics.Color(0xE6E4E4E7)), shadowElevation = if (IsDark) 0.dp else 16.dp) {
         GenPanelContent(kind, type, st, dismiss)
     }
 }
@@ -230,12 +230,22 @@ private val WEB_PRESET_RATIO = mapOf(
             "quality" -> (if (img) L("دقة وجودة الصورة", "Image Quality") else L("دقة وجودة الفيديو", "Video Quality")) to (if (img) "" else if (st.videoModel == "veo") "720p" else st.videoRes)
             "duration" -> L("مدة الفيديو", "Video Duration") to (st.videoDur + if (Lang.en) " s" else " ث")
             else -> (if (img) L("أبعاد ونسب الصورة", "Image Aspect Ratio") else L("أبعاد كادر الفيديو", "Video Aspect Ratio")) to (if (img) st.aspect else st.videoAspect) }
-        Row(Modifier.padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-            Text(title, Modifier.weight(1f), color = Ink, fontWeight = FontWeight.Bold, fontSize = 13.sp, maxLines = 1)
-            if (badge.isNotBlank()) Text(badge, color = Muted, fontSize = 11.sp, fontFamily = FontFamily.Monospace, modifier = Modifier.padding(end = 8.dp))
-            Icon(Icons.Outlined.Close, L("إغلاق", "Close"), Modifier.size(16.dp).clickable(onClick = dismiss), tint = Muted)
+        Row(Modifier.padding(horizontal = 2.dp).padding(bottom = 6.dp).fillMaxWidth().border(width = 0.dp, color = androidx.compose.ui.graphics.Color.Transparent), verticalAlignment = Alignment.CenterVertically) {
+            val head = when (kind) {
+                "model" -> if (type == "voice") Icons.Outlined.Mic else if (img) Icons.Outlined.AutoAwesome else Icons.Outlined.Movie
+                "quality" -> Icons.Outlined.AutoAwesome
+                "duration" -> Icons.Outlined.Timer
+                "voice" -> Icons.Outlined.Mic
+                else -> if (img) Icons.Outlined.Crop else Icons.Outlined.AspectRatio
+            }
+            Box(Modifier.size(20.dp).clip(RoundedCornerShape(6.dp)).background(Field), contentAlignment = Alignment.Center) { Icon(head, null, Modifier.size(12.dp), tint = Ink) }
+            Text(title, Modifier.padding(start = 6.dp).weight(1f, fill = false), color = Ink, fontWeight = FontWeight.Bold, fontSize = 12.sp, maxLines = 1)
+            if (badge.isNotBlank()) Text(badge, color = Muted, fontSize = 10.sp, fontFamily = FontFamily.Monospace, fontWeight = FontWeight.Bold, modifier = Modifier.padding(start = 6.dp).clip(RoundedCornerShape(6.dp)).background(Field).padding(horizontal = 6.dp, vertical = 1.dp))
+            Spacer(Modifier.weight(1f))
+            Box(Modifier.size(20.dp).clip(RoundedCornerShape(6.dp)).clickable(onClick = dismiss), contentAlignment = Alignment.Center) { Icon(Icons.Outlined.Close, L("إغلاق", "Close"), Modifier.size(14.dp), tint = Muted) }
         }
-        NajeDivider(Modifier.padding(top = 8.dp, bottom = 8.dp))
+        Box(Modifier.fillMaxWidth().height(1.dp).background(Line.copy(alpha = .45f)))
+        Spacer(Modifier.height(8.dp))
         when (kind) {
             "voice" -> {
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {

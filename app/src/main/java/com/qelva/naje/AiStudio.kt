@@ -73,16 +73,16 @@ object W {
 
 
 // ───────────────────────── Home ─────────────────────────
-private data class WStarter(val ar: String, val en: String, val pAr: String, val pEn: String, val icon: ImageVector, val direct: Boolean = false)
+private data class WStarter(val ar: String, val en: String, val shortAr: String, val shortEn: String, val pAr: String, val pEn: String, val icon: ImageVector, val direct: Boolean = false)
 private val W_STARTERS get() = listOf(
-    // web TextChatPanel (AI Studio, Nov 5): «حلّل شخصيتي» is first and sends at once; the server answers with the assessment card.
-    WStarter("حلّل شخصيتي...", "Analyze my personality...", "حلل شخصيتي", "حلل شخصيتي", LuNajePerson, direct = true),
-    WStarter("لخص لي...", "Summarize for me...", "لخص لي ", "Summarize for me: ", LuFileText),
-    WStarter("اصنع شرائح تشرح الملف المرفق...", "Create slides explaining the attached file...", "اصنع شرائح تشرح الملف المرفق: ", "Create slides explaining the attached file: ", LuLayoutGrid),
-    WStarter("اكتب لي رواية تتحدث عن...", "Write me a story about...", "اكتب لي رواية تتحدث عن ", "Write me a story about: ", LuSparkles),
-    WStarter("اقترح أفكاراً إبداعية لـ...", "Suggest creative ideas for...", "اقترح أفكاراً إبداعية لـ ", "Suggest creative ideas for: ", LuWandSparkles),
-    WStarter("صغ خطة تسويقية لـ...", "Draft a marketing strategy for...", "صغ خطة تسويقية لـ ", "Draft a marketing strategy for: ", LuTrendingUp),
-    WStarter("حلل واستخرج أهم الأفكار من...", "Extract key insights from...", "حلل واستخرج أهم الأفكار من ", "Extract key insights from: ", LuChartColumn))
+    // web TextChatPanel PROMPT_STARTERS: first chip submits at once.
+    WStarter("حلل شخصيتي...", "Analyze my personality...", "حلل شخصيتي", "Analyze personality", "حلل شخصيتي", "حلل شخصيتي", LuNajePerson, direct = true),
+    WStarter("لخص لي...", "Summarize for me...", "لخص لي", "Summarize", "لخص لي ", "Summarize for me: ", LuFileText),
+    WStarter("اصنع شرائح تشرح الملف المرفق...", "Create slides explaining the attached file...", "صناعة شرائح", "Make slides", "اصنع شرائح تشرح الملف المرفق: ", "Create slides explaining the attached file: ", LuLayoutGrid),
+    WStarter("اكتب لي رواية تتحدث عن...", "Write me a story about...", "كتابة قصة", "Write story", "اكتب لي رواية تتحدث عن ", "Write me a story about: ", LuSparkles),
+    WStarter("اقترح أفكاراً إبداعية لـ...", "Suggest creative ideas for...", "أفكار إبداعية", "Creative ideas", "اقترح أفكاراً إبداعية لـ ", "Suggest creative ideas for: ", LuWandSparkles),
+    WStarter("صغ خطة تسويقية لـ...", "Draft a marketing strategy for...", "خطة تسويق", "Marketing plan", "صغ خطة تسويقية لـ ", "Draft a marketing strategy for: ", LuTrendingUp),
+    WStarter("حلل واستخرج أهم الأفكار من...", "Extract key insights from...", "استخراج الأفكار", "Key insights", "حلل واستخرج أهم الأفكار من ", "Extract key insights from: ", LuChartColumn))
 private val PHRASES_AR = listOf("كيف يمكنني مساعدتك اليوم؟", "أنا جاهز لمساعدتك في صياغة أفكارك ومشاريعك.", "بماذا ترغب أن نبدأ محادثتنا؟", "اطرح سؤالاً، صغ محتوى، أو استكشف حلاً جديداً.", "معك خطوة بخطوة للوصول إلى أفضل نتيجة.", "جاهز للإجابة والتحليل والكتابة الإبداعية.")
 private val PHRASES_EN = listOf("How can I help you today?", "Ready to bring your ideas and projects to life.", "What would you like to start with?", "Ask a question, write content, or explore solutions.", "Here with you every step of the way.")
 
@@ -96,7 +96,7 @@ fun webGreeting(hour: Int) = when (hour) { in 4..11 -> if (Lang.en) "Good mornin
     val hour = remember { if (PreviewFlags.hour >= 0) PreviewFlags.hour else java.util.Calendar.getInstance().get(java.util.Calendar.HOUR_OF_DAY) }
     val phrases = if (Lang.en) PHRASES_EN else PHRASES_AR
     var pi by remember { mutableIntStateOf(if (still) 4 else 0) }
-    LaunchedEffect(still) { if (!still) while (true) { kotlinx.coroutines.delay(3800); pi = (pi + 1) % phrases.size } }
+    LaunchedEffect(still) { if (!still) while (true) { kotlinx.coroutines.delay(4200); pi = (pi + 1) % phrases.size } }
     BoxWithConstraints(modifier.clipToBounds().fillMaxWidth()) {
     val room = if (maxHeight == Dp.Infinity) 520.dp else maxHeight
     androidx.compose.animation.AnimatedContent(typing, transitionSpec = {
@@ -106,7 +106,7 @@ fun webGreeting(hour: Int) = when (hour) { in 4..11 -> if (Lang.en) "Good mornin
     if (typingNow) Column(Modifier.fillMaxWidth().heightIn(min = room).padding(horizontal = 12.dp, vertical = 4.dp), verticalArrangement = Arrangement.Bottom, horizontalAlignment = Alignment.CenterHorizontally) {
         W_STARTERS.chunked(2).forEach { row ->
             Row(Modifier.fillMaxWidth().padding(vertical = 3.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                row.forEach { s -> Box(Modifier.weight(1f)) { StarterChip(if (Lang.en) s.en else s.ar, s.icon, ghost = true, fill = true) { val p = if (Lang.en) s.pEn else s.pAr; if (s.direct) sendNow(p) else pick(p) } } }
+                row.forEach { s -> Box(Modifier.weight(1f)) { StarterChip(if (Lang.en) s.shortEn else s.shortAr, s.icon, ghost = true, fill = true) { val p = if (Lang.en) s.pEn else s.pAr; if (s.direct) sendNow(p) else pick(p) } } }
                 if (row.size == 1) Spacer(Modifier.weight(1f))
             }
         }

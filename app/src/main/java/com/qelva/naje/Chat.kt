@@ -550,11 +550,13 @@ fun ChatScreen(preview: Boolean, draft: String = "", sample: List<Msg> = emptyLi
         }
     }
 
+    val dock = rememberComposerDock(); val dockH = dock.inset()
+    Box(Modifier.fillMaxSize()) {
     Column(Modifier.fillMaxSize()) {
         when {
-            loading -> Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) { CircularProgressIndicator(Modifier.size(28.dp), strokeWidth = 2.5.dp) }
-            msgs.isEmpty() -> EmptyChat(studio, Modifier.weight(1f)) { input = it }
-            else -> LazyColumn(Modifier.weight(1f).fillMaxWidth(), state = list, contentPadding = PaddingValues(16.dp, 20.dp), verticalArrangement = Arrangement.spacedBy(18.dp)) {
+            loading -> Box(Modifier.weight(1f).fillMaxWidth().padding(bottom = dockH), contentAlignment = Alignment.Center) { CircularProgressIndicator(Modifier.size(28.dp), strokeWidth = 2.5.dp) }
+            msgs.isEmpty() -> EmptyChat(studio, Modifier.weight(1f).padding(bottom = dockH)) { input = it }
+            else -> LazyColumn(Modifier.weight(1f).fillMaxWidth(), state = list, contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 20.dp, bottom = 20.dp + dockH), verticalArrangement = Arrangement.spacedBy(18.dp)) {
                 itemsIndexed(msgs, key = { _, it -> it.id }) { i, m ->
                 if (i == 0 || dayLabel(m.at) != dayLabel(msgs[i - 1].at)) {
                     Text(dayLabel(m.at), Modifier.fillMaxWidth().padding(vertical = 6.dp), color = Muted, fontSize = 12.sp, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
@@ -568,7 +570,9 @@ fun ChatScreen(preview: Boolean, draft: String = "", sample: List<Msg> = emptyLi
                 }
             }
         }
-        if (attachNames.isNotEmpty() || attachments.any { it.loading } || attachErr != null || workspaceId != null) Row(Modifier.fillMaxWidth().background(Bar).horizontalScroll(rememberScrollState()).padding(horizontal = 12.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+    }
+    Column(Modifier.align(Alignment.BottomCenter).asDock(dock)) {
+        if (attachNames.isNotEmpty() || attachments.any { it.loading } || attachErr != null || workspaceId != null) Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 12.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
             if (workspaceId != null) AssistChip({}, { Text(if (studio?.id == "dev") tr(R.string.s_b9b1ffa9) else tr(R.string.s_a99acfb4, attachNames.size)) }, leadingIcon = { Icon(Icons.Outlined.CheckCircle, null, Modifier.size(16.dp)) }, modifier = Modifier.padding(end = 6.dp))
             attachments.filter { it.loading }.forEach { a -> InputChip(true, { attachProg.remove(a.id); attachments.removeAll { it.id == a.id } }, {
                 Row(verticalAlignment = Alignment.CenterVertically) {
@@ -692,6 +696,7 @@ fun ChatScreen(preview: Boolean, draft: String = "", sample: List<Msg> = emptyLi
                 msgs.add(Msg("assistant", if (Lang.en) "Stopped." else "وقّفت.", kind = "note"))
             }) { send(input) }
     }
+    }
 }
 
 @Composable
@@ -732,6 +737,7 @@ fun Composer(input: String, onInput: (String) -> Unit, busy: Boolean, studio: St
              tier: Pair<String, String?>, onTier: (Pair<String, String?>) -> Unit, onAttach: () -> Unit = {}, tiers: List<Pair<String, String?>> = TIERS,
              menu: List<MenuGroup> = emptyList(), note: String? = null, modeRows: Boolean = true, autoMode: String? = null, glass: Boolean = false, solid: Boolean = false, holdSend: Boolean = false, liveHint: String = "", onStop: (() -> Unit)? = null, onSend: () -> Unit) {
     // t413u: an uncluttered box. Text on top; one tool row: visual LEFT send + mic, visual RIGHT model chip + "+". Everything else is in the + sheet.
+    LaunchedEffect(input.isNotBlank()) { if (input.isNotBlank()) Backend.warm() }   // warm the server while the user types
     var tierMenu by remember { mutableStateOf(false) }
     var sheet by remember { mutableStateOf(PreviewFlags.sub == "plus" || PreviewFlags.sub == "empty-plus") }
     var buildPlus by remember { mutableStateOf(false) }
@@ -761,7 +767,7 @@ fun Composer(input: String, onInput: (String) -> Unit, busy: Boolean, studio: St
         val buildBox = studio?.id == "agent" || studio?.id == "dev"
         // Website UiChatPanel Build composer: soft #f4f4f7 well, zinc-900 rounded-xl send (no gold), «اكتب للبناء...».
         val buildFill = if (buildBox) (if (IsDark) Color(0xFF131620) else Color(0xFFF4F4F7)) else fill
-        Surface(color = if (buildBox) buildFill else if (solid) (if (IsDark) Color(0xFF18181B) else Color.White) else Glass.fill, shape = RoundedCornerShape(if (buildBox) 22.dp else 28.dp), border = BorderStroke(1.dp, if (IsDark) androidx.compose.ui.graphics.Color.White.copy(alpha = .14f) else androidx.compose.ui.graphics.Color(0xFFC8C8D0)), shadowElevation = if (glass) 10.dp else 14.dp) {
+        Surface(color = if (buildBox) buildFill else (if (IsDark) Color(0xFF18181B) else Color.White), shape = RoundedCornerShape(if (buildBox) 22.dp else 28.dp), border = BorderStroke(1.dp, if (IsDark) androidx.compose.ui.graphics.Color.White.copy(alpha = .14f) else androidx.compose.ui.graphics.Color(0xFFC8C8D0)), shadowElevation = if (glass) 10.dp else 14.dp) {
             Column(Modifier.fillMaxWidth()) {
                 Box(Modifier.fillMaxWidth()) {
                 if (buildBox && !hasText && (busy || liveHint.isNotBlank())) {
@@ -944,8 +950,8 @@ fun MessageView(m: Msg, busy: Boolean, onQuick: (String) -> Unit, onApprove: () 
             m.attach.filterIndexed { i, _ -> m.media.isEmpty() || i >= m.media.size }.forEach { a -> Row(Modifier.padding(bottom = 6.dp).tile(12.dp).padding(10.dp, 6.dp), verticalAlignment = Alignment.CenterVertically) {
                 Icon(Icons.Outlined.AttachFile, null, Modifier.size(14.dp), tint = Muted); Spacer(Modifier.width(6.dp)); Text(a.take(30), fontSize = 12.sp, color = Muted) } }
             Row(Modifier.fillMaxWidth().padding(start = 48.dp), horizontalArrangement = Arrangement.End) {
-                // web: white, 1px zinc-200/90 border, r16, 12×20 pad, 15/24.4 — no actions under it (edit/copy live in the long-press sheet).
-                Text(m.text, Modifier.widthIn(max = 320.dp).clip(RoundedCornerShape(16.dp)).border(1.dp, Line, RoundedCornerShape(16.dp)).background(Tile).padding(20.dp, 12.dp), color = Ink, style = MaterialTheme.typography.bodyLarge.copy(textDirection = androidx.compose.ui.text.style.TextDirection.Content)) }
+                // owner: soft grey (UserBubbleBg), not white; r16, 12×20 pad, 15/24.4 — no actions under it (edit/copy live in the long-press sheet).
+                Text(m.text, Modifier.widthIn(max = 320.dp).clip(RoundedCornerShape(16.dp)).background(UserBubbleBg).padding(20.dp, 12.dp), color = Ink, style = MaterialTheme.typography.bodyLarge.copy(textDirection = androidx.compose.ui.text.style.TextDirection.Content)) }
         }
         return
     }
@@ -1244,7 +1250,7 @@ val CV_COUNTRIES get() = listOf("SA" to tr(R.string.s_79af5b4d), "AE" to tr(R.st
 @Composable fun CvBar(busy: Boolean, send: (String) -> Unit) {
     var country by remember { mutableStateOf("SA") }; var job by remember { mutableStateOf(false) }; var jd by remember { mutableStateOf("") }
     val cn = CV_COUNTRIES.first { it.first == country }.second
-    Column(Modifier.fillMaxWidth().background(Bar).padding(horizontal = 12.dp, vertical = 4.dp)) {
+    Column(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp)) {
         Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             CV_COUNTRIES.forEach { (id, ar) -> FilterChip(id == country, { country = id }, { Text(ar, fontSize = 12.sp) }) } }
         Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {

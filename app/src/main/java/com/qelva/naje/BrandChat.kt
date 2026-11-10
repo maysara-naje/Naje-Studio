@@ -322,10 +322,10 @@ fun studioChips(ctx: Context, s: JSONObject): List<String> {
 private val UserShape = RoundedCornerShape(topStart = 22.dp, topEnd = 22.dp, bottomStart = 22.dp, bottomEnd = 7.dp)
 private val NajeShape = RoundedCornerShape(topStart = 22.dp, topEnd = 22.dp, bottomStart = 7.dp, bottomEnd = 22.dp)
 
-/** Dark bubble, one side (Alignment.End, same side as the app's other chats). The reaction sits UNDER the bubble. */
+/** Soft-grey bubble, one side (Alignment.End, same side as the app's other chats). The reaction sits UNDER the bubble. */
 @Composable fun BrandUserBubble(reaction: String?, modifier: Modifier = Modifier, content: @Composable ColumnScope.() -> Unit) =
     Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.End) {
-        Column(modifier.padding(start = 44.dp).widthIn(max = 320.dp).clip(UserShape).background(W.ink).padding(horizontal = 16.dp, vertical = 11.dp), content = content)
+        Column(modifier.padding(start = 44.dp).widthIn(max = 320.dp).clip(UserShape).background(UserBubbleBg).padding(horizontal = 16.dp, vertical = 11.dp), content = content)
         androidx.compose.animation.AnimatedVisibility(reaction != null, enter = androidx.compose.animation.fadeIn(androidx.compose.animation.core.tween(160)) + androidx.compose.animation.expandVertically(androidx.compose.animation.core.tween(200)),
             exit = androidx.compose.animation.fadeOut(androidx.compose.animation.core.tween(120)) + androidx.compose.animation.shrinkVertically(androidx.compose.animation.core.tween(160))) {
             Box(Modifier.padding(end = 14.dp, top = 4.dp)) { ReactionPill(reaction.orEmpty()) }
@@ -340,15 +340,15 @@ private val NajeShape = RoundedCornerShape(topStart = 22.dp, topEnd = 22.dp, bot
 
 @Composable private fun Thumbs(list: List<ByteArray>) {
     Row(Modifier.horizontalScroll(rememberScrollState()).padding(bottom = 6.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-        list.forEach { b -> coil.compose.AsyncImage(b, null, Modifier.size(58.dp).clip(RoundedCornerShape(10.dp)).border(1.dp, W.inverse.copy(alpha = .25f), RoundedCornerShape(10.dp)), contentScale = ContentScale.Crop) }
+        list.forEach { b -> coil.compose.AsyncImage(b, null, Modifier.size(58.dp).clip(RoundedCornerShape(10.dp)).border(1.dp, W.ink.copy(alpha = .25f), RoundedCornerShape(10.dp)), contentScale = ContentScale.Crop) }
     }
 }
 
 /** Chips on a dark (user) bubble. */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable private fun ChipFlow(chips: List<String>) = FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-    chips.forEach { c -> Text(c, Modifier.clip(RoundedCornerShape(9.dp)).background(W.inverse.copy(alpha = .14f)).border(1.dp, W.inverse.copy(alpha = .22f), RoundedCornerShape(9.dp)).padding(horizontal = 9.dp, vertical = 4.dp),
-        color = W.inverse, fontSize = 11.sp, lineHeight = 15.sp, fontWeight = FontWeight.Medium, maxLines = 2, overflow = TextOverflow.Ellipsis) }
+    chips.forEach { c -> Text(c, Modifier.clip(RoundedCornerShape(9.dp)).background(W.ink.copy(alpha = .14f)).border(1.dp, W.ink.copy(alpha = .22f), RoundedCornerShape(9.dp)).padding(horizontal = 9.dp, vertical = 4.dp),
+        color = W.ink, fontSize = 11.sp, lineHeight = 15.sp, fontWeight = FontWeight.Medium, maxLines = 2, overflow = TextOverflow.Ellipsis) }
 }
 
 /** Consecutive messages from the same side become one group, so Naje's text bubble and its question cards read as one turn. */
@@ -367,19 +367,19 @@ fun brandGroups(feed: List<BrandFeed>): List<List<BrandFeed>> {
                 is BrandFeed.UserText -> BrandUserBubble(item.reaction) {
                     if (item.thumbs.isNotEmpty()) Thumbs(item.thumbs)
                     if (item.files.isNotEmpty()) ChipFlow(item.files)
-                    if (item.text.isNotBlank()) Text(item.text, color = W.inverse, fontSize = 15.5.sp, lineHeight = 24.sp)
+                    if (item.text.isNotBlank()) Text(item.text, color = W.ink, fontSize = 15.5.sp, lineHeight = 24.sp)
                 }
                 is BrandFeed.UserStudio -> BrandUserBubble(item.reaction, Modifier.fillMaxWidth(.94f)) {
                     Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(bottom = 8.dp)) {
-                        Icon(Icons.Outlined.Palette, null, Modifier.size(15.dp), tint = W.inverse)
-                        Text(bt("طلب من الاستديو", "Request from the studio"), Modifier.padding(start = 6.dp), color = W.inverse, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                        Icon(Icons.Outlined.Palette, null, Modifier.size(15.dp), tint = W.ink)
+                        Text(bt("طلب من الاستديو", "Request from the studio"), Modifier.padding(start = 6.dp), color = W.ink, fontSize = 12.sp, fontWeight = FontWeight.Bold)
                     }
                     if (item.thumbs.isNotEmpty()) Thumbs(item.thumbs)
                     ChipFlow(item.chips)
                 }
                 is BrandFeed.UserAnswer -> BrandUserBubble(item.reaction) {
                     if (item.chips.isNotEmpty()) ChipFlow(item.chips)
-                    if (item.text.isNotBlank()) Text(item.text, color = W.inverse, fontSize = 15.5.sp, lineHeight = 24.sp)
+                    if (item.text.isNotBlank()) Text(item.text, color = W.ink, fontSize = 15.5.sp, lineHeight = 24.sp)
                 }
                 is BrandFeed.Lite -> BrandNajeBubble { Text(item.text, color = W.ink, fontSize = 15.5.sp, lineHeight = 25.sp) }
                 is BrandFeed.Note -> BrandNajeBubble { Text(item.text, color = W.muted, fontSize = 13.sp, lineHeight = 20.sp) }
@@ -397,7 +397,7 @@ fun brandGroups(feed: List<BrandFeed>): List<List<BrandFeed>> {
     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(14.dp)) {
         items.forEach { m ->
             val id = m.key ?: "${m.who}:${m.at}"; val user = m.who == "user"
-            if (user) BrandUserBubble(reactions[id]) { Text(m.text, color = W.inverse, fontSize = 15.5.sp, lineHeight = 24.sp) }
+            if (user) BrandUserBubble(reactions[id]) { Text(m.text, color = W.ink, fontSize = 15.5.sp, lineHeight = 24.sp) }
             else Column(Modifier.fillMaxWidth().padding(bottom = if (reactions[id] != null) 10.dp else 0.dp), horizontalAlignment = Alignment.Start) {
                 if (m.who == "designer" && m.tone == "question") Text(bt("سؤال من المصمّم", "The designer asks"), color = W.muted, fontSize = 11.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(bottom = 3.dp, start = 6.dp))
                 BrandNajeBubble(Modifier.combinedClickable(onClick = {}, onLongClick = { picking = if (picking == id) null else id })) {

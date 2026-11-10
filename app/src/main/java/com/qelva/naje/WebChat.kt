@@ -599,7 +599,9 @@ fun WebChatScreen(preview: Boolean, type: String, draft: String = "", sample: Li
         send(text, resend = have, asIs = true)
     }
     CompositionLocalProvider(LocalImageEdit provides { u: String, m: String? -> editSrc = u; mask = m; haptic.performHapticFeedback(HapticFeedbackType.LongPress) }) {
-    Column(Modifier.fillMaxSize().then(if (temp) Modifier.tempWash() else Modifier)) {
+    val dock = rememberComposerDock(); val dockH = dock.inset()
+    Box(Modifier.fillMaxSize().then(if (temp) Modifier.tempWash() else Modifier)) {
+    Column(Modifier.fillMaxSize()) {
         if (temp && msgs.isNotEmpty()) TempBanner(onClose = { TempLeave.ask(msgs.size) { TempChat.on = false } })
         // Temp chat: owner asked to drop the strip under the header — the centred TempEmpty text says it all.
         if (editSrc != null) Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -607,10 +609,10 @@ fun WebChatScreen(preview: Boolean, type: String, draft: String = "", sample: Li
             Text(if (mask != null) tr(R.string.s_ca27e89f) else tr(R.string.s_e95fafce), Modifier.weight(1f), color = Ink, fontSize = 13.sp)
             IconButton({ editSrc = null; mask = null }) { Icon(Icons.Outlined.Close, tr(R.string.s_c5f60175), Modifier.size(18.dp), tint = Muted) } }
         when {
-            loading -> Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) { CircularProgressIndicator(Modifier.size(28.dp), strokeWidth = 2.5.dp) }
-            msgs.isEmpty() && temp -> TempEmpty(Modifier.weight(1f))
-            msgs.isEmpty() -> WebEmpty(type, Modifier.weight(1f), onType, tmpl, { tmpl = it; haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove) }, st.modelLabel(type), sendNow = { send(it) }, typing = input.isNotBlank()) { input = it }
-            else -> Box(Modifier.weight(1f).fillMaxWidth()) { LazyColumn(Modifier.fillMaxSize(), state = list, contentPadding = PaddingValues(horizontal = 20.dp, vertical = 24.dp), verticalArrangement = Arrangement.spacedBy(24.dp)) {
+            loading -> Box(Modifier.weight(1f).fillMaxWidth().padding(bottom = dockH), contentAlignment = Alignment.Center) { CircularProgressIndicator(Modifier.size(28.dp), strokeWidth = 2.5.dp) }
+            msgs.isEmpty() && temp -> TempEmpty(Modifier.weight(1f).padding(bottom = dockH))
+            msgs.isEmpty() -> WebEmpty(type, Modifier.weight(1f).padding(bottom = dockH), onType, tmpl, { tmpl = it; haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove) }, st.modelLabel(type), sendNow = { send(it) }, typing = input.isNotBlank()) { input = it }
+            else -> Box(Modifier.weight(1f).fillMaxWidth()) { LazyColumn(Modifier.fillMaxSize(), state = list, contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 24.dp, bottom = 24.dp + dockH), verticalArrangement = Arrangement.spacedBy(24.dp)) {
                 itemsIndexed(msgs, key = { _, it -> it.id }) { i, m ->
                     // web shows no day chip; keep one only where the day actually changes inside a chat.
                     if (i > 0 && dayLabel(m.at) != dayLabel(msgs[i - 1].at)) {
@@ -637,8 +639,10 @@ fun WebChatScreen(preview: Boolean, type: String, draft: String = "", sample: Li
                     Box(Modifier.clickable { workerId?.let { WorkLive.focus(it) }; WorkLive.open = true }.padding(top = if (type in listOf("image", "video", "voice")) 10.dp else 0.dp)) { if (type == "text" || type == "general") Column { AiThinking(lbl); if (queued.isNotEmpty()) LiveStatusQueued(queued.toList()) } else LiveStatus(lbl, queued.toList()) } } }
             }
             var seen by remember { mutableIntStateOf(msgs.size) }; LaunchedEffect(list.canScrollForward, msgs.size) { if (!list.canScrollForward) seen = msgs.size }
-            JumpDown(list.canScrollForward, (msgs.size - seen).coerceAtLeast(0)) { scope.launch { list.animateScrollToItem(maxOf(0, list.layoutInfo.totalItemsCount - 1)) } } }
+            Box(Modifier.matchParentSize().padding(bottom = dockH)) { JumpDown(list.canScrollForward, (msgs.size - seen).coerceAtLeast(0)) { scope.launch { list.animateScrollToItem(maxOf(0, list.layoutInfo.totalItemsCount - 1)) } } } }
         }
+    }
+    Column(Modifier.align(Alignment.BottomCenter).asDock(dock)) {
         spendAsk?.let { (r, short) -> SpendConfirm(r, short, { spendAsk = null; spendOk = true; send(input) }, { spendAsk = null; PayGate.show = true }) { spendAsk = null } }
         if (msgs.isEmpty() && !loading && !temp && !TempChat.on && editSrc == null) ModeTabs(type, paired = input.isNotBlank()) { id -> if (id.startsWith("studio:")) OpenStudio.id = id.removePrefix("studio:") else if (id != type) onType(id) }
         QuoteBar(quote) { quote = null }
@@ -688,6 +692,7 @@ fun WebChatScreen(preview: Boolean, type: String, draft: String = "", sample: Li
         TextButton({ paywall = true }) { Text(if (Lang.en) "Top up" else "اشحن") }
         }
         }
+    }
     }
     }
     if (showModels) ModelSheet(type, st) { showModels = false }
@@ -905,7 +910,8 @@ fun WebComposer(input: String, onInput: (String) -> Unit, busy: Boolean, onStop:
             Row(Modifier.pressScale(.97f).clip(RoundedCornerShape(20.dp)).background(Field).border(1.dp, Line, RoundedCornerShape(20.dp)).clickable(onClick = go).heightIn(min = 36.dp).padding(horizontal = 12.dp, vertical = 7.dp), verticalAlignment = Alignment.CenterVertically) {
                 Icon(icon, null, Modifier.size(14.dp), tint = Muted); Spacer(Modifier.width(6.dp)); Text(label, color = Ink, fontSize = 12.sp, maxLines = 1) } } }
     // Website chat card: text on top, tools underneath, send at the end.
-        Column(Modifier.najeGlass(28.dp, 16.dp).padding(start = 8.dp, end = 8.dp, top = 6.dp, bottom = 8.dp).animateContentSize()) {
+        LaunchedEffect(input.isNotBlank()) { if (input.isNotBlank()) Backend.warm() }   // warm the server while the user types
+        Column(Modifier.najeGlass(28.dp, 16.dp, solid = true).padding(start = 8.dp, end = 8.dp, top = 6.dp, bottom = 8.dp).animateContentSize()) {
             inbox?.let { panel ->
                 Column(Modifier.fillMaxWidth().padding(bottom = 4.dp)) { panel() }
                 Box(Modifier.fillMaxWidth().height(1.dp).background(Line.copy(alpha = .6f)))

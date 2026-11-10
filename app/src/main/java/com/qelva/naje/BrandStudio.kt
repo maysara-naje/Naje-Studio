@@ -516,8 +516,9 @@ private object BrandSamples {
                 Box(Modifier.fillMaxSize()) {
                     CreativelyStudio(preview, {}, CreativeEmbed(session.form, briefBusy || (busy && job?.optString("status") == "running")) { studio, images -> onStudioGenerate(studio, images) })
                 }
-              } else Column(Modifier.fillMaxSize()) {
-                LazyColumn(Modifier.weight(1f).fillMaxWidth(), state = listState, contentPadding = PaddingValues(horizontal = 14.dp, vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(18.dp)) {
+              } else Box(Modifier.fillMaxSize()) {
+                val dock = rememberComposerDock(); val dockH = dock.inset()
+                LazyColumn(Modifier.fillMaxSize(), state = listState, contentPadding = PaddingValues(start = 14.dp, end = 14.dp, top = 12.dp, bottom = 12.dp + dockH), verticalArrangement = Arrangement.spacedBy(18.dp)) {
                     if (cur == null && session.feed.isEmpty()) {
                         item(key = "hero") { BrandHero() }
                         if (attachments.isEmpty()) item(key = "chips") { BrandSuggestions(shownKind?.second ?: kind.second) { input = it } }
@@ -556,6 +557,7 @@ private object BrandSamples {
                         }
                     }
                 }
+                Column(Modifier.align(Alignment.BottomCenter).asDock(dock)) {
                 err?.let { Text(it, Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 2.dp), color = W.rose, fontSize = 12.sp, lineHeight = 17.sp) }
                 if (attachments.isNotEmpty()) UploadTray(attachments, attachProg) { i ->
                     attachments.getOrNull(i)?.let { attachProg.remove(it.id) }
@@ -579,6 +581,7 @@ private object BrandSamples {
                 Composer(input, { input = it }, (busy && job?.optString("status") != "running") || briefBusy, studio, if (autoKind) autoLabel else kind.first, {},
                     core, {}, onAttach = { if (attachments.size < 6) picker.launch(BRAND_FILE_TYPES) }, tiers = listOf(core),
                     menu = menu, note = null, modeRows = false, solid = true, holdSend = attachments.any { it.loading }) { send() }
+                }
             }
               }
         }

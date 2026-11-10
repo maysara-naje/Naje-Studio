@@ -20,6 +20,7 @@ import androidx.compose.material.icons.outlined.CloudDone
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
@@ -211,6 +212,13 @@ fun saveToDownloads(ctx: Context, url: String) { val f = java.io.File(url.remove
 /** DETAILS §19: chat list has scrolled under the top bar. */
 object ChatScroll { var under by mutableStateOf(false) }
 object ChatBusy { var msgCount by mutableIntStateOf(0); var transcript by mutableStateOf(""); var generating by mutableStateOf(false) }
+/** The composer area floats OVER the message list (transparent around the box); the list pads its end by the dock's measured height so the last message can still be read. */
+/** User message bubble: soft grey (never white), in every chat. Naje's bubbles stay as they were. */
+val UserBubbleBg: androidx.compose.ui.graphics.Color @Composable get() = if (IsDark) androidx.compose.ui.graphics.Color(0xFF2A2A2E) else androidx.compose.ui.graphics.Color(0xFFECECEE)
+class ComposerDock { var px by mutableIntStateOf(0) }
+@Composable fun rememberComposerDock() = remember { ComposerDock() }
+@Composable fun ComposerDock.inset(): androidx.compose.ui.unit.Dp = with(androidx.compose.ui.platform.LocalDensity.current) { px.toDp() }
+fun Modifier.asDock(d: ComposerDock): Modifier = this.fillMaxWidth().onSizeChanged { d.px = it.height }
 object ComposerFocus { var tick by mutableIntStateOf(0); fun request() { tick++ } }
 
 

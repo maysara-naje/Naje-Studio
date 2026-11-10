@@ -97,6 +97,9 @@ enum class Tab(private val k: Int) { Chat(R.string.s_4447dd0d), Studios(R.string
 class MainActivity : ComponentActivity() {
     override fun attachBaseContext(base: android.content.Context) { super.attachBaseContext(L10n.wrap(base)) }
 
+    /** Every time the app comes to the front: wake the server (and refresh the sign-in token) before the first message. */
+    override fun onStart() { super.onStart(); if (!BuildConfig.DEBUG || intent?.getBooleanExtra("preview", false) != true) Backend.warm() }
+
     override fun onCreate(s: Bundle?) {
         installSplashScreen(); super.onCreate(s); enableEdgeToEdge(); Billing.init(this)
         Backend.init(this)

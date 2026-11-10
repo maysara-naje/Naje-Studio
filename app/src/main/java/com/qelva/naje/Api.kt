@@ -142,8 +142,49 @@ object Backend {
     suspend fun signIn(e: String, p: String) { timed { auth!!.signInWithEmailAndPassword(e, p).await() } }
     suspend fun signUp(e: String, p: String) { timed { auth!!.createUserWithEmailAndPassword(e, p).await() } }
     suspend fun reset(e: String) { timed { auth!!.sendPasswordResetEmail(e).await() } }
-    /** Firebase ID token. force=true refreshes after 401. Never send chat without a bearer when signed in. */
-    private suspend fun token(force: Boolean = false) = kotlinx.coroutines.withTimeoutOrNull(15_000) { auth?.currentUser?.getIdToken(force)?.await()?.token }
+    /** Last good Firebase ID token with its own expiry (decoded from the JWT), so a slow refresh never blocks a send while the old token is still valid. */
+    private class Tok(val uid: String, val value: String, val expMs: Long)
+    @Volatile private var cachedTok: Tok? = null
+    private fun jwtExpMs(t: String): Long = runCatching {
+        val p = t.split('.')[1]; val j = JSONObject(String(android.util.Base64.decode(p, android.util.Base64.URL_SAFE or android.util.Base64.NO_PADDING or android.util.Base64.NO_WRAP)))
+        j.getLong("exp") * 1000 }.getOrDefault(System.currentTimeMillis() + 5 * 60_000)
+    /** Firebase ID token (null when signed out). force=true refreshes after a 401.
+     *  Never blames the session for a slow or failed network: 2 attempts (20s, 30s) with a pause between, then the cached token if it has not expired yet,
+     *  else a connection error. Only a truly invalid account (disabled / deleted / revoked) becomes «session expired». */
+    private suspend fun token(force: Boolean = false): String? {
+        val u = auth?.currentUser ?: return null
+        val now = System.currentTimeMillis()
+        val c = cachedTok?.takeIf { it.uid == u.uid }
+        if (!force && c != null && c.expMs - now > 120_000) return c.value
+        for (attempt in 0..1) {
+            try {
+                val t = kotlinx.coroutines.withTimeout(if (attempt == 0) 20_000L else 30_000L) { u.getIdToken(force).await()?.token }
+                if (!t.isNullOrBlank()) { cachedTok = Tok(u.uid, t, jwtExpMs(t)); return t }
+            } catch (e: kotlinx.coroutines.TimeoutCancellationException) { apiLog("token timeout attempt=$attempt force=$force")
+            } catch (e: kotlinx.coroutines.CancellationException) { throw e
+            } catch (e: com.google.firebase.auth.FirebaseAuthInvalidUserException) { cachedTok = null; throw ApiError(tr(R.string.s_b0f5ce91), 401)
+            } catch (e: com.google.firebase.auth.FirebaseAuthInvalidCredentialsException) { cachedTok = null; throw ApiError(tr(R.string.s_b0f5ce91), 401)
+            } catch (e: Exception) { apiLog("token ${e.javaClass.simpleName}: ${e.message}") }
+            if (attempt == 0) kotlinx.coroutines.delay(800)
+        }
+        // Refresh failed (network). A still-valid cached token keeps the chat working; after a forced refresh it is known-bad, so don't reuse it.
+        if (!force && c != null && c.expMs > System.currentTimeMillis() + 5_000) return c.value
+        throw ApiError(tr(R.string.ct_net_error), -1)
+    }
+
+    private val warmScope = kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.SupervisorJob() + Dispatchers.IO)
+    @Volatile private var lastWarm = 0L
+    /** Cold-start killer: a cheap public GET /api/capabilities wakes the Cloud Run instance (and a fresh ID token is prefetched) before the first message.
+     *  Throttled to once per [minGapMs] (the instance idles out after ~15 min). Failures are silent; this never blocks the UI. */
+    fun warm(minGapMs: Long = 4 * 60_000L) {
+        val now = System.currentTimeMillis(); if (now - lastWarm < minGapMs) return; lastWarm = now
+        warmScope.launch {
+            runCatching { token() }
+            runCatching {
+                val r = http.newBuilder().callTimeout(12, TimeUnit.SECONDS).build().newCall(Request.Builder().url(BuildConfig.API_BASE + "/api/capabilities").build()).execute()
+                apiLog("warm → ${r.code}"); r.close() }.onFailure { lastWarm = 0L }
+        }
+    }
 
     private suspend fun raw(url: String, body: JSONObject?, method: String? = null): String = withContext(Dispatchers.IO) {
         var force = false
@@ -185,7 +226,7 @@ object Backend {
     suspend fun put(path: String, body: JSONObject) = raw(BuildConfig.API_BASE + path, body, "PUT")
     /** Live voice socket (§J): wss on the API host, Firebase ID token + X-Naje-Client via the shared interceptor; no read timeout. */
     suspend fun socket(path: String, l: okhttp3.WebSocketListener): okhttp3.WebSocket {
-        val b = Request.Builder().url(BuildConfig.API_BASE.replaceFirst("http", "ws") + path); token()?.let { b.header("Authorization", "Bearer $it") }
+        val b = Request.Builder().url(BuildConfig.API_BASE.replaceFirst("http", "ws") + path); runCatching { token() }.getOrNull()?.let { b.header("Authorization", "Bearer $it") }
         return http.newBuilder().readTimeout(0, TimeUnit.SECONDS).pingInterval(20, TimeUnit.SECONDS).build().newWebSocket(b.build(), l) }
     /** Server feature flags (GET /api/capabilities → {live, learn, build, askForms}); null when the route does not exist yet. */
     suspend fun capabilities(): JSONObject? = runCatching { JSONObject(get("/api/capabilities")) }.getOrNull()

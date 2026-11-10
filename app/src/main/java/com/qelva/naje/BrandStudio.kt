@@ -166,7 +166,7 @@ private object BrandSamples {
     suspend fun loadVersions(id: String) { runCatching { Backend.v1Get("/brand/jobs/$id/versions").optJSONArray("data") }.getOrNull()?.let { versions = it.objs() } }
     fun open(id: String) = scope.launch {
         if (preview) { versions.firstOrNull { it.optString("id") == id }?.let { v -> job = BrandSamples.job(v.optInt("version")) }; return@launch }
-        runCatching { Backend.v1Get("/brand/jobs/$id") }.onSuccess { job = it; region = null; selecting = false; loadVersions(id) }.onFailure { err = humanError(it) }
+        runCatching { normJob(Backend.v1Get("/brand/jobs/$id")) }.onSuccess { job = it; region = null; selecting = false; loadVersions(id) }.onFailure { err = humanError(it) }
     }
 
     LaunchedEffect(Unit) {
@@ -272,7 +272,7 @@ private object BrandSamples {
     fun poll(id: String): kotlinx.coroutines.Job = scope.launch {
         while (true) {
             delay(2500)
-            val j = runCatching { Backend.v1Get("/brand/jobs/$id") }.getOrNull() ?: continue
+            val j = runCatching { Backend.v1Get("/brand/jobs/$id") }.getOrNull()?.let { normJob(it) } ?: continue
             job = j
             // t416u: the designer's own live events feed the shared background-task dock.
             BgTasks.update(id, j.optJSONArray("events").objs().filter { it.optString("kind") != "say" }.map { it.optString("text") })
@@ -369,11 +369,11 @@ private object BrandSamples {
             briefBusy = false
         }
     }
-    fun sendAnswer(answers: JSONObject?, text: String?) {
+    fun sendAnswer(answers: JSONObject?, text: String?, skip: Boolean = false) {
         val id = session.brief?.id ?: return
         briefBusy = true; err = null
         scope.launch {
-            runCatching { BrandBriefApi.answer(id, chatId, answers, text) }
+            runCatching { BrandBriefApi.answer(id, chatId, answers, text, skip) }
                 .onSuccess { applyBrief(it) }
                 .onFailure { e ->
                     err = humanError(e)
@@ -388,7 +388,7 @@ private object BrandSamples {
         val said = if (delegate) b("قرّر إنت عني بالأنسب.", "You decide, whatever fits best.") else null
         ask.answered = true
         session.feed.add(BrandFeed.UserAnswer(chips, said.orEmpty()))
-        sendAnswer(ans, said)
+        sendAnswer(ans, said, skip = delegate)
     }
     fun answerWithText(text: String) {
         val ask = session.feed.filterIsInstance<BrandFeed.Ask>().lastOrNull { !it.answered }
@@ -402,24 +402,39 @@ private object BrandSamples {
         val br = session.brief ?: return
         if (busy || r.started) return
         r.started = true; busy = true; err = null
-        val text = br.summary.ifBlank { session.briefText }.take(1500)
-        val body = JSONObject().put("brief", text).put("brief_id", br.id).put("chat_id", chatId).put("kind", "auto").put("model", textModel).put("image_model", brandImageModel(br.quote))
-        br.quote?.optDouble("max_points")?.takeIf { !it.isNaN() }?.let { body.put("max_points", it) }
+        val label = session.briefText.ifBlank { br.summary }
         scope.launch {
-            runCatching { Backend.v1("/brand/jobs", body) }
-                .onSuccess { j ->
-                    val jid = j.optString("id")
-                    job = JSONObject().put("id", jid).put("status", "running").put("brief", session.briefText.ifBlank { text }).put("instruction", JSONObject.NULL).put("version", 1).put("events", JSONArray())
-                    session.brief = null; quote = null; region = null; selecting = false
-                    WorkLive.begin(jid)
-                    BgTasks.start(jid, "brand", session.briefText.ifBlank { text }.take(140), stop = { Backend.v1("/brand/jobs/$jid/cancel") })
-                    poll(jid)
+            var q = r.quote ?: br.quote
+            var res: Result<JSONObject>? = null
+            for (attempt in 0 until 3) {
+                // Contract: POST /brand/jobs {brief_id, max_points}. 409 = brief_busy (retry), quote_changed (re-quote) or brief_not_ready.
+                val body = JSONObject().put("brief_id", br.id).put("chat_id", chatId)
+                q?.optDouble("max_points")?.takeIf { !it.isNaN() }?.let { body.put("max_points", it) }
+                res = runCatching { Backend.v1("/brand/jobs", body) }
+                val e = res.exceptionOrNull() as? ApiError
+                if (e?.code != 409) break
+                delay(1200L * (attempt + 1))
+                val nq = runCatching { Backend.v1("/brand/quote", JSONObject().put("brief_id", br.id)) }.getOrNull()
+                val oldMax = q?.optDouble("max_points") ?: Double.NaN; val newMax = nq?.optDouble("max_points") ?: Double.NaN
+                if (nq != null && !newMax.isNaN() && !oldMax.isNaN() && newMax > oldMax + 0.01) {
+                    // Price moved up: never start silently — show the new estimate for a fresh confirm.
+                    r.stale = true; r.started = false; busy = false; quote = nq; session.brief = br.copy(quote = nq)
+                    session.feed.add(BrandFeed.Note(b("تغيّر السعر شوي لأن الطلب اتحدّث. هاد التقدير الجديد:", "The price moved slightly. Here is the new estimate:")))
+                    session.feed.add(BrandFeed.Ready(br.summary, nq)); return@launch
                 }
-                .onFailure {
-                    r.started = false; busy = false
-                    if ((it as? ApiError)?.errorCode == "quote_changed") { r.stale = true; session.feed.add(BrandFeed.Note(b("تغيّر السعر لأن الطلب تغيّر. اكتب «حدّث» وبرجعلك التقدير الجديد.", "The price changed. Type “update” and I'll send the new estimate."))) }
-                    else err = humanError(it)
-                }
+                if (nq != null) q = nq
+            }
+            res?.onSuccess { j ->
+                val jid = j.optString("id")
+                job = JSONObject().put("id", jid).put("status", "running").put("brief", label).put("instruction", JSONObject.NULL).put("version", 1).put("events", JSONArray())
+                session.brief = null; quote = null; region = null; selecting = false
+                WorkLive.begin(jid)
+                BgTasks.start(jid, "brand", label.take(140), stop = { Backend.v1("/brand/jobs/$jid/cancel") })
+                poll(jid)
+            }?.onFailure {
+                r.started = false; busy = false
+                err = humanError(it)
+            }
         }
     }
     fun onStudioGenerate(studio: JSONObject, images: List<Triple<String, String, String>>) {
@@ -456,7 +471,7 @@ private object BrandSamples {
     LaunchedEffect(chatId) {
         val jid = session.restoredJobId ?: return@LaunchedEffect
         if (preview || job != null) return@LaunchedEffect
-        val j = runCatching { Backend.v1Get("/brand/jobs/$jid") }.getOrNull() ?: return@LaunchedEffect
+        val j = runCatching { normJob(Backend.v1Get("/brand/jobs/$jid")) }.getOrNull() ?: return@LaunchedEffect
         job = j; loadVersions(jid)
         if (j.optString("status") == "running") { busy = true; poll(jid) }
     }
@@ -904,3 +919,6 @@ private fun previewBrandSession(s: BrandSession, sub: String) {
         }
     }
 }
+
+/** The server may report `queued` before `running`; the UI treats both as running. */
+private fun normJob(j: JSONObject): JSONObject = j.also { if (it.optString("status") == "queued") it.put("status", "running") }

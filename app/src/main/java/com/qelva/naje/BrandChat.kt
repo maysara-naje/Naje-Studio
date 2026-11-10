@@ -44,7 +44,7 @@ private fun JSONArray?.objects(): List<JSONObject> = if (this == null) emptyList
 
 // ───────────────────────── Brief loop (Core ↔ Lite) ─────────────────────────
 
-data class BriefQuestion(val id: String, val text: String, val options: List<String>, val multi: Boolean, val allowCustom: Boolean)
+data class BriefQuestion(val id: String, val text: String, val options: List<String>, val multi: Boolean, val allowCustom: Boolean, val kind: String = "question")
 data class BriefState(val id: String, val status: String, val message: String, val questions: List<BriefQuestion>, val summary: String, val quote: JSONObject?, val reaction: String? = null)
 
 /** /v1/brand/brief and /v1/brand/brief/answer. A server without them answers 404: callers fall back to the old quote → jobs flow. */
@@ -56,7 +56,7 @@ object BrandBriefApi {
     fun parse(j: JSONObject): BriefState {
         val qs = j.optJSONArray("questions").objects().mapIndexed { i, q ->
             val opts = q.optJSONArray("options")?.let { a -> (0 until a.length()).mapNotNull { k -> a.opt(k)?.let { o -> if (o is JSONObject) o.optString("label").ifBlank { o.optString("text") } else o.toString() }?.takeIf { s -> s.isNotBlank() && s != "null" } } } ?: emptyList()
-            BriefQuestion(q.optString("id").ifBlank { "q${i + 1}" }, q.optString("text").ifBlank { q.optString("question") }, opts, q.optBoolean("multi", false), q.optBoolean("allow_custom", q.optBoolean("allowCustom", true)))
+            BriefQuestion(q.optString("id").ifBlank { "q${i + 1}" }, q.optString("text").ifBlank { q.optString("question") }, opts, q.optBoolean("multi", false), q.optBoolean("allow_custom", q.optBoolean("allowCustom", true)), q.optString("kind").ifBlank { "question" })
         }.filter { it.text.isNotBlank() }
         val sum = j.opt("summary").let { s -> if (s is JSONObject) s.optString("text").ifBlank { s.optString("summary") }.ifBlank { s.toString() } else if (s == null || s == JSONObject.NULL) "" else s.toString() }
         return BriefState(j.optString("brief_id"), j.optString("status", if (qs.isNotEmpty()) "asking" else "ready"), (j.optString("reply").takeIf { it.isNotBlank() && it != "null" } ?: j.optString("message").takeIf { it != "null" }).orEmpty(), qs, sum, j.optJSONObject("quote"),
@@ -74,8 +74,9 @@ object BrandBriefApi {
         return parse(j)
     }
 
-    suspend fun answer(briefId: String, chatId: String, answers: JSONObject?, text: String?): BriefState {
+    suspend fun answer(briefId: String, chatId: String, answers: JSONObject?, text: String?, skipRemaining: Boolean = false): BriefState {
         val body = JSONObject().put("brief_id", briefId).put("chat_id", chatId)
+        if (skipRemaining) body.put("skip_remaining", true)
         if (answers != null && answers.length() > 0) body.put("answers", answers)
         if (!text.isNullOrBlank()) body.put("text", text)
         return parse(Backend.v1("/brand/brief/answer", body))
@@ -144,7 +145,7 @@ object BrandStore {
                 is BrandFeed.Lite -> o.put("t", "l").put("text", f.text)
                 is BrandFeed.Note -> o.put("t", "n").put("text", f.text)
                 is BrandFeed.Ask -> o.put("t", "a").put("answered", f.answered).put("q", JSONArray(f.questions.map { q ->
-                    JSONObject().put("id", q.id).put("text", q.text).put("options", JSONArray(q.options)).put("multi", q.multi).put("allow_custom", q.allowCustom) }))
+                    JSONObject().put("id", q.id).put("text", q.text).put("options", JSONArray(q.options)).put("multi", q.multi).put("allow_custom", q.allowCustom).put("kind", q.kind) }))
                     .put("picks", JSONObject().also { po -> f.picks.forEach { (k, v) -> po.put(k, JSONArray(v.toList())) } }).put("custom", JSONObject(f.custom.toMap()))
                 is BrandFeed.Ready -> o.put("t", "r").put("summary", f.summary).put("quote", f.quote ?: JSONObject.NULL).put("stale", f.stale).put("started", f.started)
             }
@@ -171,7 +172,7 @@ object BrandStore {
                 "ua" -> BrandFeed.UserAnswer(strs(o.optJSONArray("chips")), o.optString("text")).also { it.reaction = r }
                 "l" -> BrandFeed.Lite(o.optString("text"))
                 "n" -> BrandFeed.Note(o.optString("text"))
-                "a" -> BrandFeed.Ask(o.optJSONArray("q").objects().map { q -> BriefQuestion(q.optString("id"), q.optString("text"), strs(q.optJSONArray("options")), q.optBoolean("multi"), q.optBoolean("allow_custom", true)) }).also { a ->
+                "a" -> BrandFeed.Ask(o.optJSONArray("q").objects().map { q -> BriefQuestion(q.optString("id"), q.optString("text"), strs(q.optJSONArray("options")), q.optBoolean("multi"), q.optBoolean("allow_custom", true), q.optString("kind").ifBlank { "question" }) }).also { a ->
                     a.answered = o.optBoolean("answered")
                     o.optJSONObject("picks")?.let { po -> po.keys().forEach { k -> a.picks[k] = strs(po.optJSONArray(k)).toSet() } }
                     o.optJSONObject("custom")?.let { co -> co.keys().forEach { k -> a.custom[k] = co.optString(k) } } }
@@ -356,6 +357,7 @@ fun brandGroups(feed: List<BrandFeed>): List<List<BrandFeed>> {
         ask.questions.forEach { q ->
             val picked = ask.picks[q.id].orEmpty()
             Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(W.elevated).border(1.dp, W.line.copy(alpha = .9f), RoundedCornerShape(16.dp)).padding(14.dp)) {
+                if (q.kind == "suggestion") Text(bt("اقتراح من ناجي", "Naje's suggestion"), Modifier.padding(bottom = 6.dp).clip(RoundedCornerShape(7.dp)).background(W.amber.copy(alpha = .16f)).padding(horizontal = 8.dp, vertical = 2.dp), color = W.amber700, fontSize = 10.sp, fontWeight = FontWeight.Bold)
                 Text(q.text, color = W.ink, fontSize = 14.sp, lineHeight = 22.sp, fontWeight = FontWeight.SemiBold)
                 if (q.multi) Text(bt("تقدر تختار أكثر من خيار", "Pick as many as you like"), Modifier.padding(top = 2.dp), color = W.muted, fontSize = 11.sp)
                 if (q.options.isNotEmpty()) FlowRow(Modifier.padding(top = 10.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -407,12 +409,12 @@ fun brandGroups(feed: List<BrandFeed>): List<List<BrandFeed>> {
 
 // ───────────────────────── Results gallery (true aspect ratio) ─────────────────────────
 
-data class BrandItem(val url: String, val format: String, val aspect: Float?, val w: Int, val h: Int, val label: String, val rationale: String, val name: String) {
+data class BrandItem(val url: String, val format: String, val aspect: Float?, val w: Int, val h: Int, val label: String, val rationale: String, val name: String, val piece: String = "", val primary: Boolean = false) {
     val raster get() = format in setOf("png", "jpg", "jpeg", "webp", "gif")
 }
 /** One designed piece: its preview plus every format it was delivered in. */
 data class BrandPiece(val label: String, val rationale: String, val items: List<BrandItem>) {
-    val primary get() = items.firstOrNull { it.format == "png" && it.raster } ?: items.firstOrNull { it.raster }
+    val primary get() = items.firstOrNull { it.primary && it.raster } ?: items.firstOrNull { it.format == "png" && it.raster } ?: items.firstOrNull { it.raster }
 }
 
 private fun normFormat(o: JSONObject): String {
@@ -438,16 +440,21 @@ private fun aspectOf(o: JSONObject): Pair<Float?, Pair<Int, Int>> {
 
 /** Items of a finished job (new `items`), or — for older jobs — the old `files` list. Pieces that share a label/role are one piece in several formats. */
 fun brandPieces(j: JSONObject): List<BrandPiece> {
-    val arr = j.optJSONArray("items") ?: j.optJSONArray("results") ?: j.optJSONArray("outputs")
-    val src = if (arr != null && arr.length() > 0) arr.objects() else j.optJSONArray("files").objects()
+    // Contract: `outputs[]` (png/svg/pdf/zip + piece/label/rationale); older jobs: `files[]`.
+    val arr = j.optJSONArray("outputs")?.takeIf { it.length() > 0 } ?: j.optJSONArray("items")?.takeIf { it.length() > 0 } ?: j.optJSONArray("results")?.takeIf { it.length() > 0 }
+    val src = if (arr != null) arr.objects() else j.optJSONArray("files").objects()
+    val jobLevel = setOf(j.optString("bundle_zip_url"), j.optString("guide_pdf_url")).filter { it.isNotBlank() && it != "null" }.toSet()   // shown as the two job-level buttons
+    val meta = j.optJSONArray("pieces").objects().associateBy { it.optString("name") }
     val items = src.mapNotNull { o ->
-        val url = o.optString("url").takeIf { it.isNotBlank() && it != "null" } ?: return@mapNotNull null
+        val url = o.optString("url").takeIf { it.isNotBlank() && it != "null" && it !in jobLevel } ?: return@mapNotNull null
         val (a, wh) = aspectOf(o)
-        val label = o.optString("label").ifBlank { o.optString("role") }.takeIf { it != "null" }.orEmpty()
-        BrandItem(url, normFormat(o), a, wh.first, wh.second, label, o.optString("rationale").takeIf { it != "null" }.orEmpty(), o.optString("name").takeIf { it != "null" }.orEmpty())
+        val piece = o.optString("piece").takeIf { it != "null" }.orEmpty()
+        val pm = meta[piece]
+        fun txt(k: String, alt: String?) = o.optString(k).takeIf { it.isNotBlank() && it != "null" } ?: alt.orEmpty()
+        BrandItem(url, normFormat(o), a, wh.first, wh.second, txt("label", pm?.optString("label")), txt("rationale", pm?.optString("rationale")), o.optString("name").takeIf { it != "null" }.orEmpty(), piece, o.optBoolean("primary", false))
     }
     val groups = LinkedHashMap<String, MutableList<BrandItem>>()
-    items.forEachIndexed { i, it -> groups.getOrPut(if (it.label.isNotBlank()) "l:" + it.label else "u:$i:${it.url}") { ArrayList() }.add(it) }
+    items.forEachIndexed { i, it -> groups.getOrPut(when { it.piece.isNotBlank() -> "p:" + it.piece; it.label.isNotBlank() -> "l:" + it.label; else -> "u:$i:${it.url}" }) { ArrayList() }.add(it) }
     return groups.values.map { g -> BrandPiece(g.first().label, g.firstOrNull { it.rationale.isNotBlank() }?.rationale.orEmpty(), g) }
 }
 
@@ -484,7 +491,7 @@ private fun fmtLabel(f: String) = when (f) { "png" -> "PNG"; "svg" -> "SVG"; "pd
 
 @Composable fun BrandGallery(j: JSONObject, region: BrandRegion?, selecting: Boolean, onRegion: (BrandRegion?) -> Unit) {
     val ctx = LocalContext.current
-    val pieces = remember(j.optString("id"), j.optString("status"), j.optJSONArray("items")?.length(), j.optJSONArray("files")?.length()) { brandPieces(j) }
+    val pieces = remember(j.optString("id"), j.optString("status"), j.optJSONArray("outputs")?.length(), j.optJSONArray("items")?.length(), j.optJSONArray("files")?.length()) { brandPieces(j) }
     val firstWithImage = pieces.indexOfFirst { it.primary != null }
     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(14.dp)) {
         pieces.forEachIndexed { pi, p ->

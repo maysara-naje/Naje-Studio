@@ -347,7 +347,7 @@ private fun pinShortcut(ctx: android.content.Context, id: String?, title: String
     val name = if (preview) "Mahmoud" else (u?.displayName?.takeIf { it.isNotBlank() } ?: u?.email?.substringBefore("@") ?: tr(R.string.s_c0f5269a))
     val email = if (preview) "mahmud@example.com" else (u?.email ?: "")
     // Metering v3: the live balance lives only here. One fetch when the drawer opens, then a 3 s poll while it stays open.
-    val bal: Double? = if (preview) 9880.0 else LiveBalance.value
+    val bal: Double? = if (preview) (LiveBalance.value ?: 9880.0) else LiveBalance.value
     LaunchedEffect(open) { if (!preview && open) { while (true) { LiveBalance.refresh(); kotlinx.coroutines.delay(3000) } } }
     Row(Modifier.fillMaxWidth().najeGlass(16.dp, 6.dp).clickable(onClick = onClick).heightIn(min = 52.dp).padding(horizontal = 10.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
         Box { Box(Modifier.size(28.dp).clip(RoundedCornerShape(8.dp)).background(Color(0xFF27272A)), contentAlignment = Alignment.Center) { Text(name.take(1).uppercase(), color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.Bold) }

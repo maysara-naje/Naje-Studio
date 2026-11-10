@@ -166,7 +166,7 @@ val W_MODES get() = listOf(
     "voice" to (if (Lang.en) "Voice Studio" else "استوديو الصوت"),
     "studio:dev" to (if (Lang.en) "Naje Developer" else "ناجي المطور"),
     "document" to (if (Lang.en) "Documents" else "مستندات وعروض"),
-).filter { it.first != "video" || UserFlags.motion }
+)
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable fun ModeTabs(current: String, paired: Boolean = false, onPick: (String) -> Unit) {

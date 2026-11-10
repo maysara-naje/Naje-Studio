@@ -32,8 +32,8 @@ data class ChatType(val id: String, val label: String, val hint: String)
 val CHAT_TYPES get() = listOf(ChatType("text", tr(R.string.s_e52d3c00), tr(R.string.s_7deffb42)), ChatType("image", tr(R.string.s_22d88250), "Naje Imagine"), ChatType("video", tr(R.string.s_f58f599d), "Naje Video"),
     ChatType("voice", tr(R.string.s_2c65d311), tr(R.string.s_a0e2ae85)), ChatType("ui", tr(R.string.s_97959453), tr(R.string.s_c8b1832a)), ChatType("document", tr(R.string.s_741b3998), tr(R.string.s_6b1c21c7)))
 
-/** Chat types a user can start; Naje Motion (video) only when the server allows it (t448u). CHAT_TYPES stays complete for lookups of old chats. */
-val VISIBLE_CHAT_TYPES get() = CHAT_TYPES.filter { it.id != "video" || UserFlags.motion }
+/** Chat types a user can start. Video chat is always available; Naje Motion (ident studio) stays gated by UserFlags.motion. */
+val VISIBLE_CHAT_TYPES get() = CHAT_TYPES
 
 data class Starter(val title: String, val desc: String, val prompt: String)
 private fun S(a: String, b: String, c: String) = Starter(a, b, c)

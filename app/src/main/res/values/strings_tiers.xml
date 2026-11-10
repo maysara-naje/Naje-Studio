@@ -33,10 +33,10 @@
   <string name="f_badge">شارة Ultra على حسابك (قريبًا)</string>
   <string name="f_q_lite">صور بدقة 1K وفيديو بدقة 720p</string>
   <string name="f_q_core">صور حتى 2K وفيديو حتى 1080p</string>
-  <string name="f_caps_lite">يوميًا لغاية 20 صورة و5 فيديوهات (60 ثانية)</string>
-  <string name="f_caps_core">يوميًا لغاية 50 صورة و10 فيديوهات (200 ثانية)</string>
-  <string name="f_caps_pro">يوميًا لغاية 150 صورة و30 فيديو (900 ثانية)</string>
-  <string name="f_caps_ultra">يوميًا لغاية 400 صورة و80 فيديو (3200 ثانية)</string>
+  <string name="f_caps_lite">حد أقصى يومي ضمن نقاطك: 20 صورة أو 5 فيديوهات (60 ثانية)</string>
+  <string name="f_caps_core">حد أقصى يومي ضمن نقاطك: 50 صورة أو 10 فيديوهات (200 ثانية)</string>
+  <string name="f_caps_pro">حد أقصى يومي ضمن نقاطك: 150 صورة أو 30 فيديو (900 ثانية)</string>
+  <string name="f_caps_ultra">حد أقصى يومي ضمن نقاطك: 400 صورة أو 80 فيديو (3200 ثانية)</string>
   <string name="f_live_lite">مكالمة مباشرة مع ناجي حتى 10 دقائق للجلسة</string>
   <string name="f_live_core">مكالمة مباشرة حتى 20 دقيقة للجلسة</string>
   <string name="f_live_pro">مكالمة مباشرة حتى 30 دقيقة للجلسة</string>

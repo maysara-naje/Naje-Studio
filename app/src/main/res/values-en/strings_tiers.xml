@@ -33,10 +33,10 @@
   <string name="f_badge">Ultra badge on your account (coming soon)</string>
   <string name="f_q_lite">1K images and 720p video</string>
   <string name="f_q_core">Images up to 2K, video up to 1080p</string>
-  <string name="f_caps_lite">Daily up to 20 images and 5 videos (60 s)</string>
-  <string name="f_caps_core">Daily up to 50 images and 10 videos (200 s)</string>
-  <string name="f_caps_pro">Daily up to 150 images and 30 videos (900 s)</string>
-  <string name="f_caps_ultra">Daily up to 400 images and 80 videos (3200 s)</string>
+  <string name="f_caps_lite">Daily cap within your points: 20 images or 5 videos (60 s)</string>
+  <string name="f_caps_core">Daily cap within your points: 50 images or 10 videos (200 s)</string>
+  <string name="f_caps_pro">Daily cap within your points: 150 images or 30 videos (900 s)</string>
+  <string name="f_caps_ultra">Daily cap within your points: 400 images or 80 videos (3200 s)</string>
   <string name="f_live_lite">Live calls with NAJE up to 10 minutes a session</string>
   <string name="f_live_core">Live calls up to 20 minutes a session</string>
   <string name="f_live_pro">Live calls up to 30 minutes a session</string>

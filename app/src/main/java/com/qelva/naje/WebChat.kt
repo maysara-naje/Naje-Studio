@@ -410,7 +410,7 @@ fun WebChatScreen(preview: Boolean, type: String, draft: String = "", sample: Li
                         val i = msgs.indexOfFirst { it.id == um.id }; if (i >= 0) msgs[i] = um.copy(remoteId = mid); Reactions.map[um.id] = e } } }
                     haptic.performHapticFeedback(HapticFeedbackType.LongPress); busy = false; activity = null; return@launch }
             }
-            val et = UserFlags.type(d.tool) // Motion hidden: a video intent is answered as text
+            val et = UserFlags.type(d.tool)
             if (et == "video" && type == "text") { busy = false; activity = null
                 msgs.add(Msg("assistant", tr(R.string.s_dce9de14), videoPrompt = t)); return@launch }
             if (et != "text") {

@@ -86,14 +86,13 @@ object Caps {
 
 object LiveCall { var open by mutableStateOf(false) }
 
-/** Per-user flags from GET /api/me/flags; the server decides (no client email list). Naje Motion stays hidden until the server says motion=true. */
+/** Per-user flags from GET /api/me/flags; the server decides (no client email list). Naje Motion (ident studio) stays hidden until the server says motion=true. Video chat is available to everyone. */
 object UserFlags {
     var admin by mutableStateOf(false); var motion by mutableStateOf(false)
     private var forUid: String? = null
     suspend fun load() { val u = Backend.uid ?: run { admin = false; motion = false; forUid = null; return }; if (forUid == u) return
         runCatching { JSONObject(Backend.get("/api/me/flags")) }.onSuccess { j -> admin = j.optBoolean("admin"); motion = j.optBoolean("motion"); forUid = u } }
-    /** Any request for the video type falls back to text when Motion is not allowed for this account. */
-    fun type(t: String) = if (t == "video" && !motion) "text" else t
+    fun type(t: String) = t
 }
 /** original = the raw speech-to-text line when Naje Lite corrected it (tap shows it). */
 data class Caption(val role: String, val text: String, val original: String? = null)

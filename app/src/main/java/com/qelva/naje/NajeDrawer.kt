@@ -62,7 +62,7 @@ fun NajeDrawer(
             Spacer(Modifier.height(12.dp))
             val modes = buildList {
                 add(Triple("image", if (Lang.en) "Image" else "صورة", LuImage))
-                if (UserFlags.motion) add(Triple("video", if (Lang.en) "Video" else "فيديو", LuFilm))
+                add(Triple("video", if (Lang.en) "Video" else "فيديو", LuFilm))
                 add(Triple("voice", if (Lang.en) "Voice" else "صوت", LuMic))
             }
             Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(if (IsDark) Color(0x66000000) else Color(0x0C09090B)).border(1.dp, if (IsDark) Color.White.copy(.08f) else Color(0x1409090B), RoundedCornerShape(16.dp)).padding(4.dp), horizontalArrangement = Arrangement.spacedBy(4.dp)) {

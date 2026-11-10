@@ -87,7 +87,7 @@ val VIDEO_GEN_MODELS get() = listOf(
 /** NajeVideoCardsToolbar rules */
 fun videoResFor(m: String) = if (m == "veo") listOf("720p" to "720p HD") else listOf("720p" to "720p HD", "1080p" to "1080p Full HD", "4k" to "4K Ultra HD", "360p" to "360p SD")
 /** Native clip lengths, matching the website selectors. Locks follow needVideo. */
-fun videoDursFor(m: String) = when (m) { "veo" -> listOf("4", "6", "8"); "core" -> (3..10).map { "$it" }; "veo-pro" -> listOf("10", "20", "30"); "veo-ultra" -> listOf("40"); else -> listOf("5", "10") }
+fun videoDursFor(m: String) = when (m) { "veo" -> listOf("4", "6", "8"); "core" -> (3..15).map { "$it" }; "veo-pro" -> listOf("10", "20", "30"); "veo-ultra" -> listOf("40"); else -> listOf("5", "10") }
 fun normalizeVideo(st: GenSettings) {
     if (st.videoModel == "veo") st.videoRes = "720p"
     if (st.videoDur !in videoDursFor(st.videoModel)) st.videoDur = when (st.videoModel) { "veo" -> "4"; "core" -> "5"; "veo-pro" -> "10"; "veo-ultra" -> "40"; else -> "5" }

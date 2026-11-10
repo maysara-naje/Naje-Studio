@@ -117,8 +117,8 @@ private fun CreativelyBody(preview: Boolean, onBack: () -> Unit = {}, embed: Cre
     var tab by remember { mutableIntStateOf(0) }
     val st = embed?.form ?: remember { CreativeFormState(if (preview && PreviewFlags.sub.substringBefore("@") in listOf("logo", "identity", "video_ad")) PreviewFlags.sub.substringBefore("@") else "identity") }
     val refs = st.refs; var entity by st::entity; val traits = st.traits; var otherTrait by st::otherTrait
-    var genTier by st::genTier; var bal by remember { mutableStateOf<String?>(if (preview) "194.42" else null) }
-    LaunchedEffect(Unit) { if (!preview) bal = runCatching { Backend.balance().let { if (it % 1.0 == 0.0) it.toInt().toString() else "%.2f".format(java.util.Locale.US, it) } }.getOrNull() }
+    var genTier by st::genTier; var bal by remember { mutableStateOf<String?>(if (preview && embed == null) "194.42" else null) }
+    LaunchedEffect(Unit) { if (!preview && embed == null) bal = runCatching { Backend.balance().let { if (it % 1.0 == 0.0) it.toInt().toString() else "%.2f".format(java.util.Locale.US, it) } }.getOrNull() }
     val Line0 = Line
     var mode by st::mode; var logoFmt by st::logoFmt; var idFmt by st::idFmt
     val df = st.df
@@ -135,22 +135,11 @@ private fun CreativelyBody(preview: Boolean, onBack: () -> Unit = {}, embed: Cre
         else listOfNotNull(prompt.trim().takeIf { it.isNotEmpty() }?.let { "Project Details: $it" }, logoName.trim().takeIf { it.isNotEmpty() }?.let { "Logo Name: $it" }).joinToString("\n").ifBlank { "Logo Design" }
 
     /** The structured request the Brand chat receives from the embedded studio (`studio` on /v1/brand/brief). */
-    fun studioPayload(): JSONObject {
-        val o = JSONObject().put("source", "creatively").put("mode", mode).put("entity_type", entity).put("lang", if (Lang.en) "en" else "ar")
-            .put("prompt", buildPrompt()).put("model_tier", genTier)
-        if (mode == "logo") o.put("logo_format", logoFmt)
-        if (mode == "identity") o.put("identity_format", idFmt)
-        if (logoName.isNotBlank()) o.put("logo_name", logoName.trim())
-        if (traits.isNotEmpty()) o.put("traits", JSONArray(traits.toList()))
-        if (otherTrait.isNotBlank()) o.put("other_trait", otherTrait.trim())
-        val fo = JSONObject(); val labels = JSONArray()
-        if (fields != null) (0 until fields.length()).forEach { i -> val f = fields.getJSONObject(i); val v = df[f.optString("id")]
-            val shown = when { v == null -> null; v is List<*> -> v.takeIf { it.isNotEmpty() }?.joinToString("، "); else -> (v as? String)?.takeIf { it.isNotBlank() } }
-            if (shown != null) { fo.put(f.optString("id"), if (v is List<*>) JSONArray(v) else v); labels.put(JSONObject().put("id", f.optString("id")).put("label", f.label()).put("value", shown)) } }
-        o.put("fields", fo).put("field_labels", labels)
-        o.put("images", JSONArray(refs.map { (nm, _) -> JSONObject().put("name", nm).put("role", st.refRoles[nm] ?: "product") }))
-        return o
-    }
+    fun studioPayload(): JSONObject = buildStudioPayload(
+        mode = mode, entityType = entity, lang = if (Lang.en) "en" else "ar", prompt = buildPrompt(), modelTier = genTier,
+        logoFormat = logoFmt, identityFormat = idFmt, logoName = logoName.trim(), traits = traits.toList(), otherTrait = otherTrait.trim(),
+        fieldsConfig = fields, values = df.toMap(), labelOf = { it.label() },
+        images = refs.map { (nm, _) -> nm to (st.refRoles[nm] ?: "product") })
     var spendAsk by remember { mutableStateOf<Pair<String, Boolean>?>(null) }; var spendOk by remember { mutableStateOf(false) }; var pendingConcept by remember { mutableStateOf<String?>(null) }
     fun cost(): Double = if (mode == "video_ad") (df["videoDuration"] as? String)?.let { Regex("([0-9]+(?:\\.[0-9]+)?)\\s*(?:points|نقط|نقاط)").find(it)?.groupValues?.get(1)?.toDoubleOrNull() } ?: 2.0 else when (genTier) { "lite" -> 0.5; "pro" -> 1.5; else -> 1.0 }
     fun generate(concept: String? = null) {
@@ -195,7 +184,9 @@ private fun CreativelyBody(preview: Boolean, onBack: () -> Unit = {}, embed: Cre
         Column(Modifier.weight(1f).verticalScroll(formScroll).padding(20.dp).animateContentSize()) {
             // Quiet open — no engine badge, no hype journey copy.
             Text(WebData.t(ctx, "creative.workspaceTitle", if (Lang.en) "What are you making?" else "شو بدك تصمّم؟"), color = Ink, fontSize = 22.sp, fontWeight = FontWeight.SemiBold, lineHeight = 28.sp)
-            Text(WebData.t(ctx, "creative.workspaceSub", if (Lang.en) "Pick a type, fill in the details, then create." else if (embed != null) "اختر النوع، عبّي التفاصيل، واضغط توليد وبترجع للدردشة." else "اختر النوع، عبّي التفاصيل، واضغط إنشاء."), Modifier.padding(top = 6.dp, bottom = 16.dp), color = Muted, fontSize = 14.sp, lineHeight = 20.sp)
+            Text(if (embed != null) (if (Lang.en) "Pick a type, fill in the details, then press Generate to send it to the chat." else "اختر النوع، عبّي التفاصيل، واضغط توليد وبترجع للدردشة.")
+                else WebData.t(ctx, "creative.workspaceSub", if (Lang.en) "Pick a type, fill in the details, then create." else "اختر النوع، عبّي التفاصيل، واضغط إنشاء."),
+                Modifier.padding(top = 6.dp, bottom = 16.dp), color = Muted, fontSize = 14.sp, lineHeight = 20.sp)
             // 2×2 mode grid — breathing room, vermilion only on the active card.
             val modes = listOf(
                 Triple("logo", Icons.Outlined.Image, Triple("creative.logoCardTitle", if (Lang.en) "Logo" else "شعار", if (Lang.en) "A mark for your name or product." else "علامة لاسمك أو منتجك.")),
@@ -283,15 +274,16 @@ private fun CreativelyBody(preview: Boolean, onBack: () -> Unit = {}, embed: Cre
                                 Text(l, Modifier.padding(start = 6.dp), fontSize = 11.sp, color = Ink, maxLines = 1) } } }
                         OutlinedTextField(otherTrait, { otherTrait = it }, Modifier.fillMaxWidth().padding(top = 8.dp), placeholder = { Text(WebData.t(ctx, "creative.otherTraits"), fontSize = 12.sp) }, singleLine = true, shape = RoundedCornerShape(10.dp)) }
                 } else (0 until fields.length()).forEach { i -> val f = fields.getJSONObject(i); if (f.optString("type") != "image_upload") CBox { FormField(f, df) } }
-                // balance
-                Row(Modifier.fillMaxWidth().padding(top = 12.dp).field(12.dp).padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
+                // Balance lives only in the side drawer (owner rule). The standalone Creatively page still shows it.
+                if (embed == null) Row(Modifier.fillMaxWidth().padding(top = 12.dp).field(12.dp).padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
                     Icon(Icons.Outlined.AccountBalanceWallet, null, Modifier.size(18.dp), tint = Ink)
                     Column(Modifier.weight(1f).padding(start = 10.dp)) { Text(WebData.t(ctx, "creative.balanceLabel"), color = Muted, fontSize = 10.sp); Text(WebData.t(ctx, "creative.pointsValue").replace("{{n}}", bal ?: "—"), color = Ink, fontWeight = FontWeight.Bold, fontSize = 14.sp) }
                     Text(WebData.t(ctx, "creative.pointsAuto"), Modifier.weight(1f), color = Muted, fontSize = 9.sp, lineHeight = 12.sp, textAlign = androidx.compose.ui.text.style.TextAlign.End) }
-                if (mode != "video_ad") { Text(WebData.t(ctx, "creative.chooseModel"), Modifier.padding(top = 12.dp, bottom = 6.dp), color = Ink, fontSize = 12.sp)
-                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) { listOf(Triple("lite", "Naje Imagine Lite", "0.5"), Triple("standard", "Naje Imagine", "1"), Triple("pro", "Naje Imagine Pro", "1.5")).forEach { (id, n, pr) -> val on = genTier == id
+                if (mode != "video_ad") { Text(if (embed != null) (if (Lang.en) "Quality" else "الجودة") else WebData.t(ctx, "creative.chooseModel"), Modifier.padding(top = 12.dp, bottom = 6.dp), color = Ink, fontSize = 12.sp)
+                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) { listOf(Triple("lite", if (embed != null) (if (Lang.en) "Lite" else "لايت") else "Naje Imagine Lite", "0.5"), Triple("standard", if (embed != null) (if (Lang.en) "Standard" else "عادي") else "Naje Imagine", "1"), Triple("pro", if (embed != null) (if (Lang.en) "Pro" else "برو") else "Naje Imagine Pro", "1.5")).forEach { (id, n, pr) -> val on = genTier == id
                         Column(Modifier.weight(1f).option(on, 10.dp).clickable { genTier = id }.padding(vertical = 9.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                            Text(n, fontSize = 11.sp, fontWeight = FontWeight.SemiBold, color = Ink, maxLines = 1); Text(WebData.t(ctx, "creative.modelPoints").replace("{{price}}", pr), fontSize = 9.sp, color = Muted) } } } }
+                            Text(n, fontSize = 11.sp, fontWeight = FontWeight.SemiBold, color = Ink, maxLines = 1)
+                            if (embed == null) Text(WebData.t(ctx, "creative.modelPoints").replace("{{price}}", pr), fontSize = 9.sp, color = Muted) } } } }
                 err?.let { Text(it, color = MaterialTheme.colorScheme.error, fontSize = 13.sp, modifier = Modifier.padding(top = 12.dp)) }
                 Box(Modifier.fillMaxWidth().padding(top = 16.dp), contentAlignment = Alignment.Center) {
                     val pts = cost(); val after = bal?.toDoubleOrNull()?.let { (it - pts).coerceAtLeast(0.0) }

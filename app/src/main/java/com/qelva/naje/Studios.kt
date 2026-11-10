@@ -104,7 +104,7 @@ fun StudiosHub(open: (Studio) -> Unit) {
         if (!listState.isScrollInProgress) Prefs.setStudioListScroll(ctx, listState.firstVisibleItemIndex)
     }
     val recentId = Prefs.recentStudio(ctx)
-    val all = STUDIOS.filter { it.id != "dev" && (it.id != "ident" || UserFlags.motion) }
+    val all = STUDIOS.filter { it.id != "dev" && it.id != "creative" && (it.id != "ident" || UserFlags.motion) }
     // Cached local catalogue always available; quiet offline line when the network is gone (#172).
     val online = rememberNetworkOnline()
     Column(Modifier.fillMaxSize()) {
@@ -158,6 +158,7 @@ fun StudioScreen(s0: Studio, preview: Boolean, chatId: String? = null, back: () 
             preview && s0.id == "agent" && PreviewFlags.sub == "code" -> STUDIOS.first { it.id == "dev" }
             !preview && s0.id == "agent" && Prefs.buildMode(ctxBuild) == "dev" -> STUDIOS.first { it.id == "dev" }
             s0.id == "dev" -> STUDIOS.first { it.id == "dev" } // internal Code tab only
+            s0.id == "creative" -> STUDIOS.first { it.id == "brand" } // Creatively lives inside Naje Brand now
             else -> s0
         }
         mutableStateOf(start)
@@ -174,14 +175,15 @@ fun StudioScreen(s0: Studio, preview: Boolean, chatId: String? = null, back: () 
     if (build) BuildHeader(if (s.id == "agent") BUILD_WEB_TABS + BUILD_SETTINGS_TAB else BUILD_WEB_TABS, BuildView.tab,
         { BuildView.tab = it }, BuildView.title, onBack = back, onNew = { NewSpace.open = true }) {
         BuildMenu(preview, s.id == "dev") { id -> Prefs.setBuildMode(ctxBuild, id); s = STUDIOS.first { it.id == id } } }
-    else if (s.id != "cv" && s.id != "ad" && s.id != "creative") WebStudioBar(s, back)
+    else if (s.id != "cv" && s.id != "ad" && s.id != "creative" && s.id != "brand") WebStudioBar(s, back)
     LaunchedEffect(Unit) { if (!preview) UserTier.load() else if (PreviewFlags.sub == "gate") UserTier.rank = 2 }
     val need = STUDIO_MIN_TIER[s.id] ?: 0
     if (((!preview && UserTier.known) || (preview && PreviewFlags.sub == "gate")) && locked(need)) { StudioGate(s.name, need); return@Column }
-    if (s.id == "creative") { CreativelyStudio(preview, back); return@Column }
+    // Creatively no longer has a standalone screen: its form lives inside every Naje Brand chat (استديو tab). Any old link lands in Brand.
+    if (s.id == "creative") { BrandStudio(preview, back); return@Column }
     if (s.id == "projects") { ProjectsScreen(preview); return@Column }
     if (s.id == "ident") { IdentStudio(preview); return@Column }
-    if (s.id == "brand") { BrandStudio(preview); return@Column }
+    if (s.id == "brand") { BrandStudio(preview, back); return@Column }
     if (s.id == "learn") {
         if (!preview && !Caps.learn) {
             StateMsg(Icons.Outlined.CloudOff, if (Lang.en) "Learn with NAJE is offline" else "تعلّم مع ناجي غير متصل",

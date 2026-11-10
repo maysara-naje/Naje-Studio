@@ -41,6 +41,27 @@ import org.json.JSONObject
 
 
 
+/** All the Creatively form inputs in one holder, so an embedded copy (inside a Naje Brand chat) keeps its state per chat across tab switches. */
+class CreativeFormState(initialMode: String = "identity") {
+    val refs = mutableStateListOf<Pair<String, String>>()
+    /** image name -> 'product' | 'logo' | 'reference' | 'other' (embedded copy only). */
+    val refRoles = mutableStateMapOf<String, String>()
+    var entity by mutableStateOf("company")
+    val traits = mutableStateListOf<String>()
+    var otherTrait by mutableStateOf("")
+    var genTier by mutableStateOf("standard")
+    var mode by mutableStateOf(initialMode)
+    var logoFmt by mutableStateOf("default")
+    var idFmt by mutableStateOf("social_post")
+    val df = mutableStateMapOf<String, Any>()
+    var prompt by mutableStateOf("")
+    var logoName by mutableStateOf("")
+    val scroll = ScrollState(0)
+}
+
+/** Embedded mode: the same form, hosted inside a Naje Brand chat. «توليد» hands the structured request to the chat instead of calling Creatively. */
+class CreativeEmbed(val form: CreativeFormState, val busy: Boolean, val onGenerate: (studio: JSONObject, images: List<Triple<String, String, String>>) -> Unit)
+
 /** Web data bundled verbatim from naje-qv (tools/export_web_data.ts → assets/web). */
 object WebData {
     private val cache = HashMap<String, JSONObject>()
@@ -71,13 +92,13 @@ val Vermilion @Composable get() = MaterialTheme.colorScheme.onSurface
 
 
 @Composable
-fun CreativelyStudio(preview: Boolean, onBack: () -> Unit = {}) {
+fun CreativelyStudio(preview: Boolean, onBack: () -> Unit = {}, embed: CreativeEmbed? = null) {
     val a = Vermilion; val base = MaterialTheme.colorScheme
     run {
         CompositionLocalProvider(
             androidx.compose.foundation.text.selection.LocalTextSelectionColors provides androidx.compose.foundation.text.selection.TextSelectionColors(a, a.copy(alpha = .28f)),
             LocalCursorAccent provides a,
-        ) { CreativelyBody(preview, onBack) } }
+        ) { CreativelyBody(preview, onBack, embed) } }
 }
 
 /** Registration mark: crosshair + ring, the designer's signature in the corner of every proof. */
@@ -90,17 +111,18 @@ fun CreativelyStudio(preview: Boolean, onBack: () -> Unit = {}) {
 
 @Composable
 @OptIn(ExperimentalLayoutApi::class)
-private fun CreativelyBody(preview: Boolean, onBack: () -> Unit = {}) {
+private fun CreativelyBody(preview: Boolean, onBack: () -> Unit = {}, embed: CreativeEmbed? = null) {
     val ctx = LocalContext.current; val scope = rememberCoroutineScope(); val hap = androidx.compose.ui.platform.LocalHapticFeedback.current
     val forms = remember { WebData.load(ctx, "lib__formConfigs").optJSONObject("FORM_CONFIGS") ?: JSONObject() }
     var tab by remember { mutableIntStateOf(0) }
-    val refs = remember { mutableStateListOf<Pair<String, String>>() }; var entity by remember { mutableStateOf("company") }; val traits = remember { mutableStateListOf<String>() }; var otherTrait by remember { mutableStateOf("") }
-    var genTier by remember { mutableStateOf("standard") }; var bal by remember { mutableStateOf<String?>(if (preview) "194.42" else null) }
+    val st = embed?.form ?: remember { CreativeFormState(if (preview && PreviewFlags.sub.substringBefore("@") in listOf("logo", "identity", "video_ad")) PreviewFlags.sub.substringBefore("@") else "identity") }
+    val refs = st.refs; var entity by st::entity; val traits = st.traits; var otherTrait by st::otherTrait
+    var genTier by st::genTier; var bal by remember { mutableStateOf<String?>(if (preview) "194.42" else null) }
     LaunchedEffect(Unit) { if (!preview) bal = runCatching { Backend.balance().let { if (it % 1.0 == 0.0) it.toInt().toString() else "%.2f".format(java.util.Locale.US, it) } }.getOrNull() }
     val Line0 = Line
-    var mode by remember { mutableStateOf(if (preview && PreviewFlags.sub.substringBefore("@") in listOf("logo", "identity", "video_ad")) PreviewFlags.sub.substringBefore("@") else "identity") }; var logoFmt by remember { mutableStateOf("default") }; var idFmt by remember { mutableStateOf("social_post") }
-    val df = remember { mutableStateMapOf<String, Any>() }
-    var prompt by remember { mutableStateOf("") }; var logoName by remember { mutableStateOf("") }
+    var mode by st::mode; var logoFmt by st::logoFmt; var idFmt by st::idFmt
+    val df = st.df
+    var prompt by st::prompt; var logoName by st::logoName
     var busy by remember { mutableStateOf(false) }; var err by remember { mutableStateOf<String?>(null) }; var progress by remember { mutableIntStateOf(0) }
     var result by remember { mutableStateOf<JSONObject?>(if (preview) JSONObject().put("conceptTitle", tr(R.string.s_e62ff0a8)).put("conceptExplanation", tr(R.string.s_c5f1a8a1)) else null) }
     var designId by remember { mutableStateOf<String?>(null) }; var rating by remember { mutableIntStateOf(0) }
@@ -112,6 +134,23 @@ private fun CreativelyBody(preview: Boolean, onBack: () -> Unit = {}) {
             when { v == null -> null; v is List<*> -> if (v.isEmpty()) null else "${f.label()}:\n - " + v.joinToString("\n - "); (v as String).isBlank() -> null; else -> "${f.label()}: $v" } }.joinToString("\n\n")
         else listOfNotNull(prompt.trim().takeIf { it.isNotEmpty() }?.let { "Project Details: $it" }, logoName.trim().takeIf { it.isNotEmpty() }?.let { "Logo Name: $it" }).joinToString("\n").ifBlank { "Logo Design" }
 
+    /** The structured request the Brand chat receives from the embedded studio (`studio` on /v1/brand/brief). */
+    fun studioPayload(): JSONObject {
+        val o = JSONObject().put("source", "creatively").put("mode", mode).put("entity_type", entity).put("lang", if (Lang.en) "en" else "ar")
+            .put("prompt", buildPrompt()).put("model_tier", genTier)
+        if (mode == "logo") o.put("logo_format", logoFmt)
+        if (mode == "identity") o.put("identity_format", idFmt)
+        if (logoName.isNotBlank()) o.put("logo_name", logoName.trim())
+        if (traits.isNotEmpty()) o.put("traits", JSONArray(traits.toList()))
+        if (otherTrait.isNotBlank()) o.put("other_trait", otherTrait.trim())
+        val fo = JSONObject(); val labels = JSONArray()
+        if (fields != null) (0 until fields.length()).forEach { i -> val f = fields.getJSONObject(i); val v = df[f.optString("id")]
+            val shown = when { v == null -> null; v is List<*> -> v.takeIf { it.isNotEmpty() }?.joinToString("، "); else -> (v as? String)?.takeIf { it.isNotBlank() } }
+            if (shown != null) { fo.put(f.optString("id"), if (v is List<*>) JSONArray(v) else v); labels.put(JSONObject().put("id", f.optString("id")).put("label", f.label()).put("value", shown)) } }
+        o.put("fields", fo).put("field_labels", labels)
+        o.put("images", JSONArray(refs.map { (nm, _) -> JSONObject().put("name", nm).put("role", st.refRoles[nm] ?: "product") }))
+        return o
+    }
     var spendAsk by remember { mutableStateOf<Pair<String, Boolean>?>(null) }; var spendOk by remember { mutableStateOf(false) }; var pendingConcept by remember { mutableStateOf<String?>(null) }
     fun cost(): Double = if (mode == "video_ad") (df["videoDuration"] as? String)?.let { Regex("([0-9]+(?:\\.[0-9]+)?)\\s*(?:points|نقط|نقاط)").find(it)?.groupValues?.get(1)?.toDoubleOrNull() } ?: 2.0 else when (genTier) { "lite" -> 0.5; "pro" -> 1.5; else -> 1.0 }
     fun generate(concept: String? = null) {
@@ -148,13 +187,15 @@ private fun CreativelyBody(preview: Boolean, onBack: () -> Unit = {}) {
     }
 
     Column(Modifier.fillMaxSize()) {
-        FaceBar("Creatively Studio", Icons.Outlined.Palette, if (tab == 1) "gallery" else "studio", { tab = if (it == "gallery") 1 else 0 }, onBack)
-        if (tab == 1) { CreativelyGallery(preview); return@Column }
-        val formScroll = rememberScrollState(); if (preview && PreviewFlags.sub.endsWith("@form")) LaunchedEffect(formScroll.maxValue) { formScroll.scrollTo(1500.coerceAtMost(formScroll.maxValue)) }
+        if (embed == null) {
+            FaceBar("Creatively Studio", Icons.Outlined.Palette, if (tab == 1) "gallery" else "studio", { tab = if (it == "gallery") 1 else 0 }, onBack)
+            if (tab == 1) { CreativelyGallery(preview); return@Column }
+        }
+        val formScroll = embed?.form?.scroll ?: rememberScrollState(); if (preview && PreviewFlags.sub.endsWith("@form")) LaunchedEffect(formScroll.maxValue) { formScroll.scrollTo(1500.coerceAtMost(formScroll.maxValue)) }
         Column(Modifier.weight(1f).verticalScroll(formScroll).padding(20.dp).animateContentSize()) {
             // Quiet open — no engine badge, no hype journey copy.
             Text(WebData.t(ctx, "creative.workspaceTitle", if (Lang.en) "What are you making?" else "شو بدك تصمّم؟"), color = Ink, fontSize = 22.sp, fontWeight = FontWeight.SemiBold, lineHeight = 28.sp)
-            Text(WebData.t(ctx, "creative.workspaceSub", if (Lang.en) "Pick a type, fill in the details, then create." else "اختر النوع، عبّي التفاصيل، واضغط إنشاء."), Modifier.padding(top = 6.dp, bottom = 16.dp), color = Muted, fontSize = 14.sp, lineHeight = 20.sp)
+            Text(WebData.t(ctx, "creative.workspaceSub", if (Lang.en) "Pick a type, fill in the details, then create." else if (embed != null) "اختر النوع، عبّي التفاصيل، واضغط توليد وبترجع للدردشة." else "اختر النوع، عبّي التفاصيل، واضغط إنشاء."), Modifier.padding(top = 6.dp, bottom = 16.dp), color = Muted, fontSize = 14.sp, lineHeight = 20.sp)
             // 2×2 mode grid — breathing room, vermilion only on the active card.
             val modes = listOf(
                 Triple("logo", Icons.Outlined.Image, Triple("creative.logoCardTitle", if (Lang.en) "Logo" else "شعار", if (Lang.en) "A mark for your name or product." else "علامة لاسمك أو منتجك.")),
@@ -201,7 +242,9 @@ private fun CreativelyBody(preview: Boolean, onBack: () -> Unit = {}) {
                             if (c.moveToFirst()) c.getString(0) else null
                         }
                     }.getOrNull()?.takeIf { !it.isNullOrBlank() } ?: "photo_${refs.size + 1}.jpg"
-                    runCatching { encodeImage(ctx, u) }.getOrNull()?.let { refs.add(name to "data:image/jpeg;base64,$it") }
+                    runCatching { encodeImage(ctx, u) }.getOrNull()?.let { enc ->
+                        var nm = name; var n = 2; while (refs.any { it.first == nm }) { nm = name.substringBeforeLast('.', name) + "_$n." + name.substringAfterLast('.', "jpg"); n++ }
+                        refs.add(nm to "data:image/jpeg;base64,$enc") }
                 } }
                 CLabel(Icons.Outlined.FileUpload, WebData.t(ctx, when { mode == "video_ad" -> "creative.uploadProductTitleVideo"; mode == "logo" && logoFmt == "billboard" -> "creative.uploadProductTitleBillboard"; else -> "creative.uploadProductTitle" }), Modifier.padding(top = 14.dp))
                 Column(Modifier.fillMaxWidth().field(12.dp).clickable { up.launch("image/*") }.padding(18.dp), horizontalAlignment = Alignment.CenterHorizontally) {
@@ -212,6 +255,18 @@ private fun CreativelyBody(preview: Boolean, onBack: () -> Unit = {}) {
                                 Icon(Icons.Outlined.Close, null, Modifier.align(Alignment.TopEnd).size(16.dp).background(Tile, RoundedCornerShape(8.dp)).clickable { refs.removeAt(i) }, tint = Ink) }
                             Text(name.take(14), color = Muted, fontSize = 10.sp, maxLines = 1, modifier = Modifier.padding(top = 4.dp))
                         } } } }
+                if (embed != null && refs.isNotEmpty()) {
+                    // Embedded copy only: tell Naje what each picture is (product / old logo / reference), sent as the attachment role.
+                    refs.forEach { (nm, _) ->
+                        val role = st.refRoles[nm] ?: "product"
+                        Row(Modifier.fillMaxWidth().padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                            Text(nm.take(16), Modifier.width(92.dp), color = Muted, fontSize = 11.sp, maxLines = 1)
+                            Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                listOf("product" to (if (Lang.en) "Product" else "منتج"), "logo" to (if (Lang.en) "Old logo" else "شعار قديم"), "reference" to (if (Lang.en) "Reference" else "مرجع"), "other" to (if (Lang.en) "Other" else "آخر")).forEach { (r, l) ->
+                                    CChip(role == r, l) { st.refRoles[nm] = r } } }
+                        }
+                    }
+                }
                 Text(if (Lang.en) "Plain backgrounds work best" else "الخلفيات البسيطة أفضل", color = Muted, fontSize = 11.sp, modifier = Modifier.padding(top = 6.dp))
                 // Step 1 — who (calm segment, not four cramped tiles)
                 Text(if (Lang.en) "1 · Who is this for?" else "١ · لمين التصميم؟", Modifier.padding(top = 18.dp, bottom = 8.dp), color = Ink, fontWeight = FontWeight.SemiBold, fontSize = 14.sp)
@@ -240,9 +295,9 @@ private fun CreativelyBody(preview: Boolean, onBack: () -> Unit = {}) {
                 err?.let { Text(it, color = MaterialTheme.colorScheme.error, fontSize = 13.sp, modifier = Modifier.padding(top = 12.dp)) }
                 Box(Modifier.fillMaxWidth().padding(top = 16.dp), contentAlignment = Alignment.Center) {
                     val pts = cost(); val after = bal?.toDoubleOrNull()?.let { (it - pts).coerceAtLeast(0.0) }
-                    Button({ generate() }, Modifier.height(46.dp).pressScale(), enabled = !busy, shape = RoundedCornerShape(12.dp), colors = ButtonDefaults.buttonColors(Ink, MaterialTheme.colorScheme.background), contentPadding = PaddingValues(horizontal = 22.dp)) {
+                    Button({ if (embed != null) { val p = buildPrompt(); if (p.isBlank()) err = WebData.t(ctx, "creative.errorInputCompanyDetails") else { err = null; embed.onGenerate(studioPayload(), refs.map { (nm, d) -> Triple(nm, d, st.refRoles[nm] ?: "product") }) } } else generate() }, Modifier.height(46.dp).pressScale(), enabled = !busy && embed?.busy != true, shape = RoundedCornerShape(12.dp), colors = ButtonDefaults.buttonColors(Ink, MaterialTheme.colorScheme.background), contentPadding = PaddingValues(horizontal = 22.dp)) {
                         Icon(Icons.Outlined.Brush, null, Modifier.size(16.dp)); Spacer(Modifier.width(8.dp))
-                        Text(buildString {
+                        Text(if (embed != null) (if (Lang.en) "Generate" else "توليد") else buildString {
                             append(WebData.t(ctx, "creative.startInnovatingBtn", tr(R.string.s_a761ed65)))
                             append(" · "); append(if (Lang.en) "${pts.toString().trimEnd('0').trimEnd('.')} pts" else "${pts.toString().trimEnd('0').trimEnd('.')} نقاط")
                             after?.let { append(if (Lang.en) " → ${it.toInt()} left" else " ← يبقى ${it.toInt()}") }
@@ -250,8 +305,8 @@ private fun CreativelyBody(preview: Boolean, onBack: () -> Unit = {}) {
             }
             Spacer(Modifier.height(20.dp))
             val shownProg by androidx.compose.animation.core.animateIntAsState(progress, androidx.compose.animation.core.tween(480, easing = androidx.compose.animation.core.FastOutSlowInEasing), label = "vprog") // DETAILS #37
-            if (busy) InkPlaceholder(if (mode == "video_ad") "video" else "image", if (mode == "video_ad") 16f / 9f else 1f, if (shownProg > 0) "$shownProg%" else tr(R.string.s_3c7255bc))
-            result?.let { r ->
+            if (embed == null && busy) InkPlaceholder(if (mode == "video_ad") "video" else "image", if (mode == "video_ad") 16f / 9f else 1f, if (shownProg > 0) "$shownProg%" else tr(R.string.s_3c7255bc))
+            if (embed == null) result?.let { r ->
                 r.optString("imageUrl").takeIf { it.isNotBlank() }?.let { url ->
                     MediaItem(url)
                     // DETAILS #128 — logo/identity result offers "Use as Ident"
@@ -412,4 +467,19 @@ private fun CreativelyBody(preview: Boolean, onBack: () -> Unit = {}) {
         Button({ onDone(if (Lang.en) "Animate my doodle" else "حرّك رسمتي") }, Modifier.fillMaxWidth().padding(top = 12.dp).height(48.dp), shape = RoundedCornerShape(14.dp), colors = ButtonDefaults.buttonColors(containerColor = Ink, contentColor = Paper)) {
             Text(if (Lang.en) "Animate" else "حرّك") }
     }
+}
+
+/** Short human labels for the chips that summarise an embedded-studio request in the Brand chat. */
+fun creativeModeLabel(ctx: Context, mode: String): String = when (mode) {
+    "logo" -> WebData.t(ctx, "creative.logoCardTitle", if (Lang.en) "Logo" else "شعار")
+    "identity" -> WebData.t(ctx, "creative.identityCardTitle", if (Lang.en) "Identity" else "هوية")
+    "brand_kit" -> WebData.t(ctx, "creative.welcome.card.app_brand_kit.name", if (Lang.en) "Brand kit" else "طقم الهوية")
+    "video_ad" -> WebData.t(ctx, "creative.videoCardTitle", if (Lang.en) "Video ad" else "إعلان فيديو")
+    "doodle" -> if (Lang.en) "Doodle" else "رسمة"
+    else -> mode
+}
+fun creativeFormatLabel(ctx: Context, mode: String, fmt: String): String? = when (mode) {
+    "logo" -> LOGO_FORMATS.firstOrNull { it.first == fmt }?.let { WebData.t(ctx, it.second, it.first) }
+    "identity" -> ID_FORMATS.firstOrNull { it.first == fmt }?.let { WebData.t(ctx, it.second, it.first) }
+    else -> null
 }

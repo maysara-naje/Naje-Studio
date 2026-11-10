@@ -10,6 +10,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -17,6 +18,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -110,6 +112,20 @@ private object BrandSamples {
         .put("brief", b("شعار عربي لمقهى اسمه «سُمّاق»، دافئ وبسيط", "Arabic logo for a café called «Summaq», warm and simple"))
         .put("note", b("دائرة بلون زيتي فيها اسم «سُمّاق» بخط نسخي عريض، وورقة سماق صغيرة. سلّمتك PNG وSVG.", "An olive circle with «Summaq» in a bold naskh, plus a small sumac leaf. PNG and SVG delivered."))
         .put("points", if (v == 1) 14.2 else 3.1).put("files", JSONArray(listOf(JSONObject().put("name", "logo.png").put("mime_type", "image/png").put("url", "preview:$v"), JSONObject().put("name", "logo.svg").put("mime_type", "image/svg+xml").put("url", "preview:$v"))))
+    private fun item(url: String, fmt: String, w: Int, h: Int, label: String, rat: String, name: String = "") = JSONObject().put("url", url).put("format", fmt).put("width", w).put("height", h)
+        .put("aspect", if (h > 0) Math.round(w.toDouble() / h * 1000) / 1000.0 else 0.0).put("label", label).put("rationale", rat).put("name", name)
+    val galleryJob get() = JSONObject().put("id", "bj_g1").put("kind", "kit").put("status", "done").put("version", 1).put("root_id", "bj_g1").put("editable", true)
+        .put("brief", b("هوية لمقهى «سُمّاق»", "Identity for «Summaq» café"))
+        .put("note", b("سلّمتك الشعار بصيغتين، وغلاف يوتيوب، وبوست عمودي، مع دليل الهوية.", "Delivered the logo in two formats, a YouTube cover, a vertical post and the brand guide."))
+        .put("points", 21.4).put("bundle_zip_url", "https://example.com/bundle.zip").put("guide_pdf_url", "https://example.com/guide.pdf")
+        .put("items", JSONArray(listOf(
+            item("preview:1", "png", 1024, 1024, b("الشعار", "Logo"), b("دائرة زيتية بنقطة مركزية، والاسم بخط نسخي عريض يتنفّس حوله فراغ واسع.", "An olive circle with a bold naskh name and generous negative space."), "logo.png"),
+            item("preview:1", "svg", 1024, 1024, b("الشعار", "Logo"), "", "logo.svg"),
+            item("preview:ad", "png", 1920, 1080, b("غلاف يوتيوب", "YouTube cover"), b("تباين عالي وقراءة سريعة بحجم صغير، والاسم بالثلث الأيمن.", "High contrast, readable at small size, name on the right third."), "cover.png"),
+            item("preview:kit", "png", 1080, 1350, b("بوست عمودي", "Vertical post"), b("تدرّج بزاوية ١٣٥ بلونين من الباليت، بدون لمعة.", "A 135° two-colour gradient from the palette, no gloss."), "post.png"),
+            item("preview:kit", "pdf", 0, 0, b("بوست عمودي", "Vertical post"), "", "post.pdf")
+        )))
+    val galleryJobB get() = JSONObject(galleryJob.toString()).also { it.put("note", ""); it.put("items", JSONArray((2 until 5).map { i -> galleryJob.getJSONArray("items").getJSONObject(i) })) }
     val projects get() = listOf(
         JSONObject().put("id", "bj_p3").put("brief", b("شعار عربي لمقهى اسمه «سُمّاق»", "Arabic logo for a café called «Summaq»")).put("kind", "logo").put("versions", 3).put("points", 20.9).put("cover", "preview:3").put("status", "done"),
         JSONObject().put("id", "bj_q1").put("brief", b("إعلان إنستغرام لافتتاح فرع نابلس", "Instagram ad for the Nablus branch opening")).put("kind", "ad").put("versions", 1).put("points", 18.6).put("cover", "preview:ad").put("status", "done"),
@@ -117,18 +133,22 @@ private object BrandSamples {
     val uploads get() = listOf(Attachment("logo-old.png", "image/png", ByteArray(400_000)), Attachment("shop-front.jpg", "image/jpeg", ByteArray(1_200_000)), Attachment("colors.svg", "image/svg+xml", ByteArray(12_000)))
 }
 
-@Composable fun BrandStudio(preview: Boolean) {
+@Composable fun BrandStudio(preview: Boolean, back: () -> Unit = {}) {
     val ctx = LocalContext.current
     val scope = rememberCoroutineScope()
     val view = androidx.compose.ui.platform.LocalView.current
     val sub = if (preview) PreviewFlags.sub else ""
+    // One Naje Brand chat = one session: header tab, the embedded studio form, the pre-job conversation and the brief in progress.
+    var chatId by rememberSaveable { mutableStateOf((if (preview) null else BrandStore.lastId(ctx)) ?: BrandSessions.newId()) }   // reopening Naje Brand resumes the last conversation
+    val session = remember(chatId) { BrandSessions.get(if (preview) null else ctx, chatId).also { if (preview) previewBrandSession(it, sub) } }
+    var briefBusy by remember { mutableStateOf(false) }
     var kind by remember { mutableStateOf(BRAND_KINDS[0]) }
     var autoKind by remember { mutableStateOf(true) }   // t413u: type choice is optional; Naje reads it from the brief
     var input by remember { mutableStateOf(when (sub) { "upload" -> b("شعار جديد لمقهى «سُمّاق»، خذ ألوان الملف وخلّي الشعار القديم أبسط", "A new logo for «Summaq» café: take the colours from the file, simplify the old logo"); "edit" -> b("خلّي ورقة السماق أخضر غامق وكبّرها شوي", "Make the sumac leaf dark green and a bit bigger"); else -> "" }) }
     CollectImageEdits { t -> input = if (input.isBlank()) t else input.trimEnd() + "\n" + t }
     var attachments by remember { mutableStateOf(if (sub == "upload") BrandSamples.uploads else emptyList()) }
     var quote by remember { mutableStateOf<JSONObject?>(if (!preview) null else when (sub) { "upload" -> BrandSamples.withUploads; "edit" -> BrandSamples.edit; else -> BrandSamples.newLogo }) }
-    var job by remember { mutableStateOf<JSONObject?>(if (sub in setOf("edit", "versions", "compare")) BrandSamples.job(if (sub == "edit") 3 else 3)
+    var job by remember { mutableStateOf<JSONObject?>(if (sub == "gallery") BrandSamples.galleryJob else if (sub == "gallery-b") BrandSamples.galleryJobB else if (sub in setOf("edit", "versions", "compare")) BrandSamples.job(if (sub == "edit") 3 else 3)
         else if (sub == "talk") JSONObject().put("id", "bj_talk").put("kind", "ad").put("status", "running").put("version", 1).put("brief", "إعلان لعطر «ليل»")
             .put("events", JSONArray().put(JSONObject().put("kind", "render").put("text", "يطلّع التصميم ويفحصه بعينه").put("at", 1_008L))) else null) }
     var versions by remember { mutableStateOf(if (sub in setOf("edit", "versions", "compare")) BrandSamples.versions else emptyList()) }
@@ -164,8 +184,9 @@ private object BrandSamples {
     val attachProg = remember { mutableStateMapOf<Long, Float>() }
     val thumbs = remember(readyFiles) { JSONArray(readyFiles.filter { it.isImage }.mapNotNull { brandThumb(it) }) }
     val briefKey = if (kindParam == "auto") input.trim() else ""
-    LaunchedEffect(kindParam, readyFiles.map { it.name to it.bytes.size }, editId, briefKey) {
+    LaunchedEffect(kindParam, readyFiles.map { it.name to it.bytes.size }, editId, briefKey, BrandBriefApi.supported) {
         if (preview) return@LaunchedEffect
+        if (BrandBriefApi.supported != false && editId == null) return@LaunchedEffect   // brief flow: the quote comes with the brief, not per keystroke
         if (kindParam == "auto" && briefKey.length < 3) { quote = null; return@LaunchedEffect }
         delay(if (kindParam == "auto") 1100 else 250)   // debounce: one cheap decision per pause, cached server-side per brief
         val body = JSONObject().put("kind", kindParam).put("model", textModel).put("image_model", brandImageModel(quote)).put("thumbs", thumbs)
@@ -224,7 +245,7 @@ private object BrandSamples {
     }
 
     // Shared chat engine: this section's conversation (user turns + Naje Lite acks); designer 'say' events come from the job.
-    val talk = remember { mutableStateListOf<ConvMsg>().apply { if (preview && PreviewFlags.sub == "talk") {
+    val talk = remember { mutableStateListOf<ConvMsg>().apply { if (!preview) addAll(session.restoredTalk); if (preview && PreviewFlags.sub == "talk") {
         val t0 = 1_000L
         add(ConvMsg("user", "بدي إعلان لعطر جديد اسمه «ليل»، ستايل فخم وهادي", t0))
         add(ConvMsg("naje", "تمام، فكرتي نبلّش بخلفية غامقة دافية وإضاءة ناعمة على القنينة، وخط عربي رفيع للاسم.", t0 + 1))
@@ -232,7 +253,7 @@ private object BrandSamples {
         add(ConvMsg("designer", "شو رأيك باللون الكحلي؟ بحسّه فخم، بس إذا بتحب أدفى بجرّب بنّي محروق.", t0 + 4, "question"))
         add(ConvMsg("user", "حلو كتير 😍", t0 + 5)); add(ConvMsg("user", "بس خلّي الاسم أكبر شوي", t0 + 6))
         add(ConvMsg("naje", "وصلت، عم نكبّر الاسم ونخلّي الكحلي متل ما هو.", t0 + 7)) } } }
-    val reacts = remember { mutableStateMapOf<String, String>().apply { if (preview && PreviewFlags.sub == "talk") { put("user:1005", "❤️"); put("designer:1004", "👍") } } }
+    val reacts = remember { mutableStateMapOf<String, String>().apply { if (!preview) putAll(session.restoredReacts); if (preview && PreviewFlags.sub == "talk") { put("user:1005", "❤️"); put("designer:1004", "👍") } } }
     val held = remember { mutableStateListOf<String>() }
     fun designerMsgs(j: JSONObject?): List<ConvMsg> = j?.optJSONArray("events").objs().filter { it.optString("kind") == "say" }
         .map { ConvMsg("designer", it.optString("text"), it.optLong("at"), it.optString("tone"), "designer:" + it.optLong("at")) }
@@ -289,16 +310,12 @@ private object BrandSamples {
             }
         }
     }
-    fun send() {
-        val text = input.trim()
-        if (preview) return
-        // Several messages in a row while the designer works: each is steering for the running job (not a restart).
-        if (busy && job?.optString("status") == "running" && text.isNotEmpty()) { input = ""; talkTurn(text, true, job?.optString("id")); return }
-        if (text.length < 3 || busy) return
-        if (attachments.any { it.loading }) return
+    /** Old quote → jobs flow (edits, and servers without /v1/brand/brief). [echo] = also add the user line to the job thread. */
+    fun startLegacy(text: String, files: List<Attachment>, echo: Boolean) {
         busy = true; err = null
-        val body = JSONObject().put("brief", text).put("kind", kindParam).put("model", textModel).put("image_model", brandImageModel(quote)).put("thumbs", thumbs)
-            .put("files", JSONArray(readyFiles.map { JSONObject().put("name", it.name).put("mime_type", it.mime).put("data", it.b64()) }))
+        val th = JSONArray(files.filter { it.isImage }.mapNotNull { brandThumb(it) })
+        val body = JSONObject().put("brief", text).put("kind", kindParam).put("model", textModel).put("image_model", brandImageModel(quote)).put("thumbs", th)
+            .put("files", JSONArray(files.map { JSONObject().put("name", it.name).put("mime_type", it.mime).put("data", it.b64()) }))
         quote?.optDouble("max_points")?.takeIf { !it.isNaN() }?.let { body.put("max_points", it) }
         editId?.let { body.put("parent_id", it); region?.let { r -> body.put("region", r.json()) } }
         scope.launch {
@@ -310,7 +327,7 @@ private object BrandSamples {
                     val jid = j.optString("id")
                     WorkLive.begin(jid)
                     BgTasks.start(jid, "brand", text, stop = { Backend.v1("/brand/jobs/$jid/cancel") })
-                    poll(jid); talkTurn(text, false, jid)
+                    poll(jid); if (echo) talkTurn(text, false, jid)
                 }
                 .onFailure {
                     busy = false
@@ -320,72 +337,210 @@ private object BrandSamples {
         }
     }
 
-    if (accessKnown && !preview && !BrandAccess.allowed && quote?.optBoolean("allowed", false) != true) {
-        Column(Modifier.fillMaxSize().padding(32.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
-            Icon(Icons.Outlined.Lock, null, tint = W.ink, modifier = Modifier.size(36.dp))
-            Text(b("ناجي براند", "Naje Brand"), color = W.ink, fontWeight = FontWeight.Bold, fontSize = 18.sp, modifier = Modifier.padding(top = 14.dp))
-            Text(b("متاح مع باقة Naje Design أو Naje Ultra.", "Available with the Naje Design plan or Naje Ultra."), color = W.muted, fontSize = 13.sp, modifier = Modifier.padding(top = 6.dp))
-            Spacer(Modifier.height(18.dp)); WPill(b("عرض الباقات", "See plans"), primary = true) { PayGate.show = true }
-        }
-        return
+    fun newChat() {
+        BrandSessions.drop(chatId); chatId = BrandSessions.newId(); if (!preview) BrandStore.clearLast(ctx)
+        job = null; versions = emptyList(); region = null; selecting = false; input = ""; attachments = emptyList(); quote = null; err = null
+        talk.clear(); reacts.clear(); held.clear()
     }
 
+    // ── Brief loop: Core decides what it needs, Lite asks the user, answers go back until status = ready ──
+    fun applyBrief(br: BriefState) {
+        session.brief = br
+        br.reaction?.let { e -> session.feed.filterIsInstance<BrandFeed.UserMsg>().lastOrNull()?.reaction = e }   // Naje's emoji tapback on the user's latest message
+        session.feed.filterIsInstance<BrandFeed.Ready>().forEach { it.stale = true }
+        if (br.message.isNotBlank()) session.feed.add(BrandFeed.Lite(br.message))
+        if (br.status == "ready") { quote = br.quote ?: quote; session.feed.add(BrandFeed.Ready(br.summary.ifBlank { session.briefText }, br.quote)) }
+        else if (br.questions.isNotEmpty()) session.feed.add(BrandFeed.Ask(br.questions))
+        else if (br.message.isBlank()) session.feed.add(BrandFeed.Lite(b("وصلني. احكيلي أكثر عن التصميم اللي بدك ياه.", "Got it. Tell me more about the design you want.")))
+    }
+    fun beginBrief(text: String, files: List<Pair<Attachment, String?>>, studio: JSONObject?, bubble: BrandFeed) {
+        session.feed.filterIsInstance<BrandFeed.Ask>().forEach { it.answered = true }
+        session.feed.filterIsInstance<BrandFeed.Ready>().forEach { it.stale = true }
+        session.feed.add(bubble); session.briefText = text; session.brief = null
+        input = ""; attachments = emptyList(); err = null; briefBusy = true
+        val atts = JSONArray(files.map { (a, role) -> JSONObject().put("name", a.name).put("data", a.dataUrl()).put("mime", a.mime).put("mime_type", a.mime).also { o -> role?.let { o.put("role", it) } } })
+        scope.launch {
+            runCatching { BrandBriefApi.start(chatId, text, atts, studio, textModel, brandImageModel(null)) }
+                .onSuccess { applyBrief(it) }
+                .onFailure { e ->
+                    if (e is BrandBriefApi.Unsupported) startLegacy(text, files.map { it.first }, echo = false)   // older server: keep the old quote → jobs flow
+                    else { err = humanError(e); session.feed.add(BrandFeed.Note(b("ما قدرت أجهّز الطلب. ابعته كمان مرة.", "I couldn't prepare the request. Send it again."))) }
+                }
+            briefBusy = false
+        }
+    }
+    fun sendAnswer(answers: JSONObject?, text: String?) {
+        val id = session.brief?.id ?: return
+        briefBusy = true; err = null
+        scope.launch {
+            runCatching { BrandBriefApi.answer(id, chatId, answers, text) }
+                .onSuccess { applyBrief(it) }
+                .onFailure { e ->
+                    err = humanError(e)
+                    if ((e as? ApiError)?.code in setOf(404, 410)) { session.brief = null; session.feed.add(BrandFeed.Note(b("انتهت جلسة الأسئلة. ابعت طلبك من جديد.", "That question session expired. Send your request again."))) }
+                }
+            briefBusy = false
+        }
+    }
+    fun submitAsk(ask: BrandFeed.Ask, delegate: Boolean) {
+        if (briefBusy) return
+        val (ans, chips) = if (delegate) JSONObject() to emptyList() else ask.collect()
+        val said = if (delegate) b("قرّر إنت عني بالأنسب.", "You decide, whatever fits best.") else null
+        ask.answered = true
+        session.feed.add(BrandFeed.UserAnswer(chips, said.orEmpty()))
+        sendAnswer(ans, said)
+    }
+    fun answerWithText(text: String) {
+        val ask = session.feed.filterIsInstance<BrandFeed.Ask>().lastOrNull { !it.answered }
+        val ans = ask?.takeIf { it.hasAnswer() }?.collect()?.first
+        ask?.answered = true
+        session.feed.filterIsInstance<BrandFeed.Ready>().forEach { it.stale = true }
+        session.feed.add(BrandFeed.UserText(text)); input = ""
+        sendAnswer(ans, text)
+    }
+    fun confirmBrief(r: BrandFeed.Ready) {
+        val br = session.brief ?: return
+        if (busy || r.started) return
+        r.started = true; busy = true; err = null
+        val text = br.summary.ifBlank { session.briefText }.take(1500)
+        val body = JSONObject().put("brief", text).put("brief_id", br.id).put("chat_id", chatId).put("kind", "auto").put("model", textModel).put("image_model", brandImageModel(br.quote))
+        br.quote?.optDouble("max_points")?.takeIf { !it.isNaN() }?.let { body.put("max_points", it) }
+        scope.launch {
+            runCatching { Backend.v1("/brand/jobs", body) }
+                .onSuccess { j ->
+                    val jid = j.optString("id")
+                    job = JSONObject().put("id", jid).put("status", "running").put("brief", session.briefText.ifBlank { text }).put("instruction", JSONObject.NULL).put("version", 1).put("events", JSONArray())
+                    session.brief = null; quote = null; region = null; selecting = false
+                    WorkLive.begin(jid)
+                    BgTasks.start(jid, "brand", session.briefText.ifBlank { text }.take(140), stop = { Backend.v1("/brand/jobs/$jid/cancel") })
+                    poll(jid)
+                }
+                .onFailure {
+                    r.started = false; busy = false
+                    if ((it as? ApiError)?.errorCode == "quote_changed") { r.stale = true; session.feed.add(BrandFeed.Note(b("تغيّر السعر لأن الطلب تغيّر. اكتب «حدّث» وبرجعلك التقدير الجديد.", "The price changed. Type “update” and I'll send the new estimate."))) }
+                    else err = humanError(it)
+                }
+        }
+    }
+    fun onStudioGenerate(studio: JSONObject, images: List<Triple<String, String, String>>) {
+        if (briefBusy || busy && job?.optString("status") == "running") return
+        val files = images.mapNotNull { (name, data, role) -> runCatching { Attachment(name, "image/jpeg", android.util.Base64.decode(data.substringAfter(","), 0)) to role }.getOrNull() }
+        val text = studio.optString("prompt")
+        session.tab = "chat"
+        val bubble = BrandFeed.UserStudio(studioChips(ctx, studio), files.map { shrinkThumb(it.first.bytes) }, text)
+        if (BrandBriefApi.supported == false) { session.feed.add(bubble); startLegacy(text, files.map { it.first }, echo = false) }
+        else beginBrief(text, files, studio, bubble)
+    }
+    fun send() {
+        val text = input.trim()
+        if (preview) return
+        // Several messages in a row while the designer works: each is steering for the running job (not a restart).
+        if (busy && job?.optString("status") == "running" && text.isNotEmpty()) { input = ""; talkTurn(text, true, job?.optString("id")); return }
+        if (briefBusy || busy) return
+        if (attachments.any { it.loading }) return
+        val files = readyFiles
+        if (editId != null || BrandBriefApi.supported == false) { if (text.length < 3) return; startLegacy(text, files, echo = true); return }
+        if (session.brief != null && files.isEmpty()) { if (text.isNotEmpty()) answerWithText(text); return }
+        if (text.length < 3) return
+        beginBrief(text, files.map { it to null }, null, BrandFeed.UserText(text, files.filter { it.isImage && it.mime != "image/svg+xml" }.map { shrinkThumb(it.bytes) }, files.filter { !it.isImage || it.mime == "image/svg+xml" }.map { it.name }))
+    }
+
+    // Save the whole conversation (feed, job thread, reactions, job id) whenever it changes; restore the job by id on reopen.
+    val saveSig = listOf(session.feed.size, session.feed.sumOf { (if (it is BrandFeed.Ask && it.answered) 1 else 0) + (if (it is BrandFeed.Ready && it.stale) 2 else 0) + ((it as? BrandFeed.UserMsg)?.reaction?.hashCode() ?: 0) },
+        talk.size, reacts.toMap().hashCode(), job?.optString("id"), session.brief?.id).joinToString("|")
+    LaunchedEffect(saveSig) {
+        if (preview || (session.feed.isEmpty() && job == null && talk.isEmpty())) return@LaunchedEffect
+        val json = BrandStore.snapshot(session, talk.toList(), reacts.toMap(), job?.optString("id")?.takeIf { it.isNotBlank() })
+        kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { BrandStore.write(ctx, chatId, json) }
+    }
+    LaunchedEffect(chatId) {
+        val jid = session.restoredJobId ?: return@LaunchedEffect
+        if (preview || job != null) return@LaunchedEffect
+        val j = runCatching { Backend.v1Get("/brand/jobs/$jid") }.getOrNull() ?: return@LaunchedEffect
+        job = j; loadVersions(jid)
+        if (j.optString("status") == "running") { busy = true; poll(jid) }
+    }
+    val locked = accessKnown && !preview && !BrandAccess.allowed && quote?.optBoolean("allowed", false) != true
     val cur = job
+    val listState = rememberLazyListState()
+    val tail = session.feed.size + (if (briefBusy) 1 else 0) + (if (cur != null) 3 else 0)
+    LaunchedEffect(tail, session.tab) { if (tail > 0 && session.tab == "chat") { delay(60); listState.animateScrollToItem(maxOf(0, listState.layoutInfo.totalItemsCount - 1)) } }
+    val hasChat = session.feed.isNotEmpty() || cur != null
     Box(Modifier.fillMaxSize().background(W.canvas)) {
         Column(Modifier.fillMaxSize()) {
-            LazyColumn(Modifier.weight(1f).fillMaxWidth(), contentPadding = PaddingValues(horizontal = 14.dp, vertical = 10.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                if (cur == null) {
-                    item(key = "hero") { BrandHero() }
-                    if (attachments.isEmpty()) item(key = "chips") { BrandSuggestions(shownKind?.second ?: kind.second) { input = it } }
-                    if (projects.isNotEmpty()) {
-                        item(key = "ph") { WSection(b("مشاريعي", "My projects")) }
-                        items(projects, key = { "p" + it.optString("id") }) { p -> BrandProjectRow(p) { open(p.optString("id")) } }
+            BrandHeader(session.tab, { session.tab = it }, back, if (hasChat && !busy && !briefBusy) ({ newChat() }) else null)
+            if (locked) {
+                Column(Modifier.weight(1f).fillMaxWidth().padding(32.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
+                    Icon(Icons.Outlined.Lock, null, tint = W.ink, modifier = Modifier.size(36.dp))
+                    Text(b("ناجي براند", "Naje Brand"), color = W.ink, fontWeight = FontWeight.Bold, fontSize = 18.sp, modifier = Modifier.padding(top = 14.dp))
+                    Text(b("متاح مع باقة Naje Design أو Naje Ultra.", "Available with the Naje Design plan or Naje Ultra."), color = W.muted, fontSize = 13.sp, modifier = Modifier.padding(top = 6.dp))
+                    Spacer(Modifier.height(18.dp)); WPill(b("عرض الباقات", "See plans"), primary = true) { PayGate.show = true }
+                }
+            } else if (session.tab == "studio") {
+                // Studio = the Creatively form, embedded in this chat. «توليد» posts the structured request into the chat.
+                Box(Modifier.weight(1f).fillMaxWidth()) {
+                    CreativelyStudio(preview, {}, CreativeEmbed(session.form, briefBusy || (busy && job?.optString("status") == "running")) { studio, images -> onStudioGenerate(studio, images) })
+                }
+            } else Column(Modifier.weight(1f).fillMaxWidth()) {
+                LazyColumn(Modifier.weight(1f).fillMaxWidth(), state = listState, contentPadding = PaddingValues(horizontal = 14.dp, vertical = 10.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    if (cur == null && session.feed.isEmpty()) {
+                        item(key = "hero") { BrandHero() }
+                        if (attachments.isEmpty()) item(key = "chips") { BrandSuggestions(shownKind?.second ?: kind.second) { input = it } }
+                        if (projects.isNotEmpty()) {
+                            item(key = "ph") { WSection(b("مشاريعي", "My projects")) }
+                            items(projects, key = { "p" + it.optString("id") }) { p -> BrandProjectRow(p) { open(p.optString("id")) } }
+                        }
                     }
-                } else {
-                    item(key = "jobhead") {
-                        BrandJobHeader(cur, versions.size.coerceAtLeast(cur.optInt("version", 1)), onBack = { job = null; versions = emptyList(); region = null; selecting = false },
-                            onVersions = { showVersions = true })
-                    }
-                    val thread = (talk.toList() + designerMsgs(cur)).sortedBy { it.at }
-                    if (thread.isNotEmpty()) item(key = "talk") {
-                        ConvThread(thread, reacts) { m, e -> val k = m.key ?: "${m.who}:${m.at}"
-                            if (e == null) reacts.remove(k) else reacts[k] = e
-                            if (m.who == "designer") cur.optString("id").takeIf { it.isNotBlank() }?.let { id -> scope.launch { runCatching { Backend.v1("/converse/react", JSONObject().put("job_id", id).put("at", m.at).put("emoji", e ?: "")) } } } } }
-                    item(key = "job") {
-                        BrandResult(cur, region, selecting, onRegion = { region = it },
-                            onSelect = { selecting = !selecting; if (!selecting) region = null },
-                            onUndo = versions.takeIf { it.size > 1 }?.let { vs -> {
-                                val i = vs.indexOfFirst { it.optString("id") == cur.optString("id") }
-                                if (i > 0) open(vs[i - 1].optString("id"))
-                            } },
-                            onCompare = versions.takeIf { it.size > 1 }?.let { vs -> {
-                                val i = vs.indexOfFirst { it.optString("id") == cur.optString("id") }.let { if (it <= 0) vs.size - 1 else it }
-                                compare = vs[(i - 1).coerceAtLeast(0)] to vs[i]
-                            } })
+                    items(brandGroups(session.feed.toList()), key = { "g" + it.first().key }) { g -> BrandTurn(g, onSubmit = { ask, d -> submitAsk(ask, d) }, onConfirm = { confirmBrief(it) }, enabled = !briefBusy && !busy) }
+                    if (briefBusy) item(key = "briefbusy") { BrandNajeBubble { Row(verticalAlignment = Alignment.CenterVertically) { NajeThinking(22.dp); Text(b("عم أجهّز طلبك…", "Preparing your brief…"), Modifier.padding(start = 10.dp), color = W.icon, fontSize = 13.sp) } } }
+                    if (cur != null) {
+                        item(key = "jobhead") {
+                            BrandJobHeader(cur, versions.size.coerceAtLeast(cur.optInt("version", 1)), onBack = { newChat() },
+                                onVersions = { showVersions = true })
+                        }
+                        val thread = (talk.toList() + designerMsgs(cur)).sortedBy { it.at }
+                        if (thread.isNotEmpty()) item(key = "talk") {
+                            BrandTalk(thread, reacts) { m, e -> val k = m.key ?: "${m.who}:${m.at}"
+                                if (e == null) reacts.remove(k) else reacts[k] = e
+                                if (m.who == "designer") cur.optString("id").takeIf { it.isNotBlank() }?.let { id -> scope.launch { runCatching { Backend.v1("/converse/react", JSONObject().put("job_id", id).put("at", m.at).put("emoji", e ?: "")) } } } } }
+                        item(key = "job") {
+                            BrandResult(cur, region, selecting, onRegion = { region = it },
+                                onSelect = { selecting = !selecting; if (!selecting) region = null },
+                                onUndo = versions.takeIf { it.size > 1 }?.let { vs -> {
+                                    val i = vs.indexOfFirst { it.optString("id") == cur.optString("id") }
+                                    if (i > 0) open(vs[i - 1].optString("id"))
+                                } },
+                                onCompare = versions.takeIf { it.size > 1 }?.let { vs -> {
+                                    val i = vs.indexOfFirst { it.optString("id") == cur.optString("id") }.let { if (it <= 0) vs.size - 1 else it }
+                                    compare = vs[(i - 1).coerceAtLeast(0)] to vs[i]
+                                } })
+                        }
                     }
                 }
+                err?.let { Text(it, Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 2.dp), color = W.rose, fontSize = 12.sp, lineHeight = 17.sp) }
+                if (attachments.isNotEmpty()) UploadTray(attachments, attachProg) { i ->
+                    attachments.getOrNull(i)?.let { attachProg.remove(it.id) }
+                    attachments = attachments.filterIndexed { k, _ -> k != i }
+                }
+                if (editing) EditBar(cur!!.optInt("version", 1), region) { region = null }
+                val studio = STUDIOS.firstOrNull { it.id == "brand" }
+                val autoLabel = b("تلقائي", "Auto")
+                val legacyKinds = BrandBriefApi.supported == false
+                val menu = buildList {
+                    if (!editing && legacyKinds) add(MenuGroup(b("شو بدك نصمّم؟", "What are we designing?"), listOf(
+                        MenuRow(LuSparkles, autoLabel, b("ناجي بيعرف النوع من وصفك", "Naje picks the type from your brief"), on = autoKind) { autoKind = true }) +
+                        BRAND_KINDS.map { k -> MenuRow(when (k.second) { "ad" -> LuTrendingUp; "kit" -> LuLayoutGrid; else -> LuPalette }, k.first, brandKindSub(k.second), on = !autoKind && kind == k) { autoKind = false; kind = k } }))
+                    add(MenuGroup(null, listOf(MenuRow(LuPalette, b("استديو", "Studio"), b("عبّي التفاصيل بمربعات وأزرار", "Fill in the details with boxes and buttons")) { session.tab = "studio" })))
+                    if (versions.size > 1) add(MenuGroup(null, listOf(MenuRow(LuHistory, b("نسخ المشروع", "Project versions"), b("افتح نسخة قديمة أو قارن بين نسختين", "Open or compare versions")) { showVersions = true })))
+                }
+                val note = quote?.let { q -> val e = q.optDouble("estimate_points"); val m = q.optDouble("max_points")
+                    if (e.isNaN() || m.isNaN()) null else b("≈ ${pts(e)} نقطة قبل البدء · حتى ${pts(m)}", "≈ ${pts(e)} pts before start · up to ${pts(m)}") }
+                val smart = if (legacyKinds && (autoKind || editing)) listOfNotNull(if (!editing) shownKind?.first else null, decided?.optString("image_strategy")?.let { brandStrategyLabel(it) }) else emptyList()
+                val core = "Naje Core" to "core"
+                Composer(input, { input = it }, (busy && job?.optString("status") != "running") || briefBusy, studio, if (autoKind) autoLabel else kind.first, {},
+                    core, {}, onAttach = { if (attachments.size < 6) picker.launch(BRAND_FILE_TYPES) }, tiers = listOf(core),
+                    menu = menu, note = (listOfNotNull(if (!autoKind && !editing && legacyKinds) kind.first else null) + smart + listOfNotNull(note)).joinToString("  ·  ").ifBlank { null }, modeRows = false, holdSend = attachments.any { it.loading }) { send() }
             }
-            err?.let { Text(it, Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 2.dp), color = W.rose, fontSize = 12.sp, lineHeight = 17.sp) }
-            if (attachments.isNotEmpty()) UploadTray(attachments, attachProg) { i ->
-                attachments.getOrNull(i)?.let { attachProg.remove(it.id) }
-                attachments = attachments.filterIndexed { k, _ -> k != i }
-            }
-            if (editing) EditBar(cur!!.optInt("version", 1), region) { region = null }
-            val studio = STUDIOS.firstOrNull { it.id == "brand" }
-            val autoLabel = b("تلقائي", "Auto")
-            val menu = buildList {
-                if (!editing) add(MenuGroup(b("شو بدك نصمّم؟", "What are we designing?"), listOf(
-                    MenuRow(LuSparkles, autoLabel, b("ناجي بيعرف النوع من وصفك", "Naje picks the type from your brief"), on = autoKind) { autoKind = true }) +
-                    BRAND_KINDS.map { k -> MenuRow(when (k.second) { "ad" -> LuTrendingUp; "kit" -> LuLayoutGrid; else -> LuPalette }, k.first, brandKindSub(k.second), on = !autoKind && kind == k) { autoKind = false; kind = k } }))
-                if (versions.size > 1) add(MenuGroup(null, listOf(MenuRow(LuHistory, b("نسخ المشروع", "Project versions"), b("افتح نسخة قديمة أو قارن بين نسختين", "Open or compare versions")) { showVersions = true })))
-            }
-            val note = quote?.let { q -> val e = q.optDouble("estimate_points"); val m = q.optDouble("max_points")
-                if (e.isNaN() || m.isNaN()) null else b("≈ ${pts(e)} نقطة قبل البدء · حتى ${pts(m)}", "≈ ${pts(e)} pts before start · up to ${pts(m)}") }
-            val smart = if (autoKind || editing) listOfNotNull(if (!editing) shownKind?.first else null, decided?.optString("image_strategy")?.let { brandStrategyLabel(it) }) else emptyList()
-            val core = "Naje Core" to "core"
-            Composer(input, { input = it }, busy && job?.optString("status") != "running", studio, if (autoKind) autoLabel else kind.first, {},
-                core, {}, onAttach = { if (attachments.size < 6) picker.launch(BRAND_FILE_TYPES) }, tiers = listOf(core),
-                menu = menu, note = (listOfNotNull(if (!autoKind && !editing) kind.first else null) + smart + listOfNotNull(note)).joinToString("  ·  ").ifBlank { null }, modeRows = false, holdSend = attachments.any { it.loading }) { send() }
         }
         if (showVersions) VersionsSheet(versions, cur?.optString("id"), onClose = { showVersions = false },
             onOpen = { v -> showVersions = false; open(v.optString("id")) },
@@ -456,36 +611,26 @@ private object BrandSamples {
     }
 
 @Composable private fun BrandResult(j: JSONObject, region: BrandRegion?, selecting: Boolean, onRegion: (BrandRegion?) -> Unit, onSelect: () -> Unit, onUndo: (() -> Unit)?, onCompare: (() -> Unit)?) {
-    val ctx = LocalContext.current
-    Column(Modifier.fillMaxWidth()) {
-        j.optString("instruction").takeIf { it.isNotBlank() && it != "null" }?.let {
-            Text(it, Modifier.align(Alignment.End).padding(bottom = 10.dp).clip(RoundedCornerShape(16.dp)).background(W.canvas).border(1.dp, W.line.copy(alpha = .9f), RoundedCornerShape(16.dp)).padding(horizontal = 16.dp, vertical = 10.dp), color = W.ink, fontSize = 14.sp, lineHeight = 22.sp)
-        }
+    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        j.optString("instruction").takeIf { it.isNotBlank() && it != "null" }?.let { BrandUserBubble(null) { Text(it, color = W.inverse, fontSize = 15.sp, lineHeight = 23.sp) } }
+        // The result is a Naje Brand message in the thread: a light bubble holding the note, every piece at its true ratio and the downloads.
         when (j.optString("status")) {
             "running" -> {
                 val ev = j.optJSONArray("events")
                 val last = if (ev != null && ev.length() > 0) ev.getJSONObject(ev.length() - 1).optString("text") else b("بلّش…", "Starting…")
-                Row(Modifier.padding(vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) { NajeThinking(22.dp); Text(last, Modifier.padding(start = 10.dp), color = W.icon, fontSize = 13.sp) }
+                BrandNajeBubble { Row(verticalAlignment = Alignment.CenterVertically) { NajeThinking(22.dp); Text(last, Modifier.padding(start = 10.dp), color = W.icon, fontSize = 13.sp) } }
             }
-            "failed" -> Insufficient.parse(j.optJSONObject("insufficient"))?.let { InsufficientCard(it) } ?: Text(j.optString("error").takeIf { it.isNotBlank() && it != "null" } ?: b("ما اكتمل التصميم. ما انخصم إلا اللي انستهلك.", "The design did not finish. Only what was used is charged."), color = W.rose, fontSize = 13.sp)
-            else -> {
-                val files = j.optJSONArray("files").objs()
-                val pngs = files.filter { it.optString("mime_type") == "image/png" }
-                pngs.forEachIndexed { i, f ->
-                    RegionCanvas(f.optString("url"), if (i == 0) region else null, selecting && i == 0, onRegion, Modifier.padding(bottom = 8.dp))
-                }
-                Row(Modifier.fillMaxWidth().padding(top = 2.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    ToolChip(LuScan, if (selecting) b("إلغاء التحديد", "Cancel selection") else b("حدّد منطقة", "Select area"), on = selecting, onClick = onSelect)
+            "failed" -> BrandNajeBubble { Insufficient.parse(j.optJSONObject("insufficient"))?.let { InsufficientCard(it) } ?: Text(j.optString("error").takeIf { it.isNotBlank() && it != "null" } ?: b("ما اكتمل التصميم. ما انخصم إلا اللي انستهلك.", "The design did not finish. Only what was used is charged."), color = W.rose, fontSize = 14.sp, lineHeight = 22.sp) }
+            else -> BrandNajeBubble(wide = true) {
+                j.optString("note").takeIf { it.isNotBlank() && it != "null" }?.let { Text(it, Modifier.padding(bottom = 10.dp), color = W.reply, fontSize = 15.sp, lineHeight = 24.sp) }
+                val pieces = brandPieces(j)
+                BrandGallery(j, region, selecting, onRegion)
+                Row(Modifier.fillMaxWidth().padding(top = 10.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    if (pieces.any { it.primary != null }) ToolChip(LuScan, if (selecting) b("إلغاء التحديد", "Cancel selection") else b("حدّد منطقة", "Select area"), on = selecting, onClick = onSelect)
                     onUndo?.let { ToolChip(LuUndo2, b("تراجع", "Undo"), onClick = it) }
                     onCompare?.let { ToolChip(LuColumns2, b("قارن", "Compare"), onClick = it) }
-                    Spacer(Modifier.weight(1f))
-                    WIconBtn(LuShare2, b("مشاركة", "Share"), size = 30.dp, glyph = 16.dp) {
-                        runCatching { ctx.startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, pngs.joinToString("\n") { it.optString("url") }), null)) } }
-                    files.firstOrNull { it.optString("name").endsWith(".svg") }?.let { f -> WIconBtn(LuDownload, b("ملف SVG", "SVG file"), size = 30.dp, glyph = 16.dp) {
-                        runCatching { ctx.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(f.optString("url")))) } } }
                 }
                 if (selecting) Text(b("اسحب إصبعك على الجزء اللي بدك تعدّله، أو اضغط عليه.", "Drag over the part you want to change, or tap it."), Modifier.padding(top = 6.dp), color = W.icon, fontSize = 11.sp)
-                j.optString("note").takeIf { it.isNotBlank() && it != "null" }?.let { Text(it, Modifier.padding(top = 10.dp), color = W.reply, fontSize = 15.sp, lineHeight = 26.sp) }
                 Insufficient.parse(j.optJSONObject("insufficient"))?.let { InsufficientCard(it, Modifier.padding(top = 10.dp)) }
                 val p = j.optDouble("points")
                 if (!p.isNaN()) Text(b("انخصم ${pts(p)} نقطة", "Charged ${pts(p)} points"), Modifier.padding(top = 4.dp), color = W.icon, fontSize = 11.sp)
@@ -500,13 +645,12 @@ private object BrandSamples {
         Text(label, Modifier.padding(start = 6.dp), color = if (on) Color.White else W.zinc700, fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
     }
 
-/** The design, with an optional region rectangle the user draws (drag) or drops (tap). */
-@Composable private fun RegionCanvas(url: String, region: BrandRegion?, selecting: Boolean, onRegion: (BrandRegion?) -> Unit, modifier: Modifier = Modifier) {
+/** The design at its true proportions, with an optional region rectangle the user draws (drag) or drops (tap). */
+@Composable internal fun RegionCanvas(url: String, aspect: Float?, region: BrandRegion?, selecting: Boolean, onRegion: (BrandRegion?) -> Unit, modifier: Modifier = Modifier) {
     var box by remember { mutableStateOf(IntSize.Zero) }
     var start by remember { mutableStateOf<Offset?>(null) }
     val cur by rememberUpdatedState(onRegion)
-    Box(modifier.fillMaxWidth().aspectRatio(1f).clip(RoundedCornerShape(14.dp)).border(1.dp, W.line.copy(alpha = .9f), RoundedCornerShape(14.dp)).onSizeChanged { box = it }) {
-        DesignImage(url, Modifier.fillMaxSize())
+    BrandPic(url, aspect, modifier) {
         val gest = if (!selecting) Modifier else Modifier
             .pointerInput("tap") { detectTapGestures { p -> val w = box.width.toFloat(); val h = box.height.toFloat(); if (w > 0 && h > 0) cur(BrandRegion((p.x / w - .12f).coerceIn(0f, .76f), (p.y / h - .12f).coerceIn(0f, .76f), .24f, .24f)) } }
             .pointerInput("drag") { detectDragGestures(onDragStart = { start = it }, onDragEnd = { start = null }) { ch, _ ->
@@ -516,7 +660,7 @@ private object BrandSamples {
                 val x1 = (maxOf(s0.x, p.x) / w).coerceIn(0f, 1f); val y1 = (maxOf(s0.y, p.y) / h).coerceIn(0f, 1f)
                 if (x1 - x0 > .02f && y1 - y0 > .02f) cur(BrandRegion(x0, y0, x1 - x0, y1 - y0))
             } }
-        Canvas(Modifier.fillMaxSize().then(gest)) {
+        Canvas(Modifier.fillMaxSize().onSizeChanged { box = it }.then(gest)) {
             if (selecting && region == null) drawRect(Color.Black.copy(alpha = .04f))
             region?.let { r ->
                 val tl = Offset(r.x * size.width, r.y * size.height); val sz = Size(r.w * size.width, r.h * size.height)
@@ -541,7 +685,7 @@ private object BrandSamples {
     }
 }
 
-@Composable private fun PreviewArt(k: String, modifier: Modifier) {
+@Composable internal fun PreviewArt(k: String, modifier: Modifier) {
     val tm = rememberTextMeasurer()
     Canvas(modifier.background(Color(0xFFF6F1E8))) {
         val c = Offset(size.width / 2, size.height / 2); val r = size.minDimension * .34f
@@ -731,4 +875,32 @@ private fun brandKindSub(k: String) = when (k) {
     "ad" -> b("بوستر، ستوري، أو إعلان منتج", "Poster, story or product ad")
     "kit" -> b("شعار وألوان وخطوط وتطبيقات", "Logo, colours, type and mockups")
     else -> b("شعار نظيف بملف قابل للتعديل", "A clean, editable logo")
+}
+
+/** Screenshot/preview states for the Brand chat (StartArgs sub): studio | asking | ready | sent. */
+private fun previewBrandSession(s: BrandSession, sub: String) {
+    if (s.feed.isNotEmpty() || s.tab != "chat") return
+    val ask = BrandFeed.Ask(listOf(
+        BriefQuestion("q1", b("وين رح تستخدم الشعار؟", "Where will you use the logo?"), listOf(b("واجهة المحل", "Shopfront"), b("السوشال ميديا", "Social media"), b("عبوات القهوة", "Coffee packaging"), b("المنيو", "The menu")), true, true),
+        BriefQuestion("q2", b("شو الإحساس اللي بدك ياه؟", "What feeling do you want?"), listOf(b("دافئ وبسيط", "Warm and simple"), b("فخم وهادي", "Luxurious and calm"), b("شبابي وجريء", "Young and bold")), false, true)))
+    when (sub) {
+        "studio" -> s.tab = "studio"
+        "asking", "ready", "sent" -> {
+            s.feed.add(BrandFeed.UserText(b("بدي شعار لمقهى اسمه «سُمّاق»، دافئ وبسيط", "A logo for a café called «Summaq», warm and simple")).also { it.reaction = "❤️" })
+            s.feed.add(BrandFeed.Lite(b("حلو! قبل ما أبلّش بدي أعرف شغلتين عشان يطلع التصميم لحالك مش عام.", "Nice! Two quick things before I start so the design is yours, not generic.")))
+            if (sub == "asking") { ask.picks["q1"] = setOf(b("واجهة المحل", "Shopfront"), b("المنيو", "The menu")); s.feed.add(ask) }
+            if (sub == "ready") {
+                ask.answered = true; s.feed.add(ask)
+                s.feed.add(BrandFeed.UserAnswer(listOf(b("واجهة المحل", "Shopfront"), b("دافئ وبسيط", "Warm and simple")), ""))
+                s.feed.add(BrandFeed.Lite(b("تمام، هيك فهمت طلبك:", "Great, here is how I understood it:")))
+                s.feed.add(BrandFeed.Ready(b("شعار عربي لمقهى «سُمّاق» بإحساس دافئ وبسيط، يتركّب على واجهة المحل. ألوان ترابية وخط نسخي عريض، بمساحة فارغة واسعة.", "An Arabic logo for «Summaq» café, warm and simple, for the shopfront. Earthy colours and a bold naskh with generous negative space."), BrandSamples.newLogo))
+            }
+            if (sub == "sent") {
+                s.feed.clear()
+                s.feed.add(BrandFeed.UserStudio(listOf(b("هوية", "Identity"), b("بوست سوشال", "Social post"), b("شركة", "Company"), b("اسم الشركة: سُمّاق", "Company: Summaq"), b("الجمهور: شباب ٢٠–٣٥", "Audience: ages 20–35"), b("٢ صور", "2 images")), emptyList(), ""))
+                s.feed.add(BrandFeed.Lite(b("وصلني طلب الاستديو. بدي أتأكد من الألوان قبل ما أبلّش.", "Got the studio request. I want to confirm the colours before I start.")))
+                s.feed.add(ask)
+            }
+        }
+    }
 }

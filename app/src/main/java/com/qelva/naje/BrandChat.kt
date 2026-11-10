@@ -1,0 +1,530 @@
+package com.qelva.naje
+
+import android.content.Context
+import android.content.Intent
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.outlined.ArrowBack
+import androidx.compose.material.icons.outlined.Add
+import androidx.compose.material.icons.outlined.ChatBubbleOutline
+import androidx.compose.material.icons.outlined.Palette
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.semantics.*
+import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.foundation.combinedClickable
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import org.json.JSONArray
+import org.json.JSONObject
+
+private fun bt(ar: String, en: String) = if (Lang.en) en else ar
+private fun nums(v: Double): String {
+    val s = if (v % 1.0 == 0.0) v.toLong().toString() else String.format(java.util.Locale.US, "%.1f", v)
+    return if (Lang.en) s else s.map { if (it in '0'..'9') ('٠' + (it - '0')) else if (it == '.') '٫' else it }.joinToString("")
+}
+private fun JSONArray?.objects(): List<JSONObject> = if (this == null) emptyList() else (0 until length()).mapNotNull { optJSONObject(it) }
+
+// ───────────────────────── Brief loop (Core ↔ Lite) ─────────────────────────
+
+data class BriefQuestion(val id: String, val text: String, val options: List<String>, val multi: Boolean, val allowCustom: Boolean)
+data class BriefState(val id: String, val status: String, val message: String, val questions: List<BriefQuestion>, val summary: String, val quote: JSONObject?, val reaction: String? = null)
+
+/** /v1/brand/brief and /v1/brand/brief/answer. A server without them answers 404: callers fall back to the old quote → jobs flow. */
+object BrandBriefApi {
+    class Unsupported : Exception("brief_unsupported")
+    /** null = not probed yet; false once the server showed it has no brief route. */
+    var supported by mutableStateOf<Boolean?>(null)
+
+    fun parse(j: JSONObject): BriefState {
+        val qs = j.optJSONArray("questions").objects().mapIndexed { i, q ->
+            val opts = q.optJSONArray("options")?.let { a -> (0 until a.length()).mapNotNull { k -> a.opt(k)?.let { o -> if (o is JSONObject) o.optString("label").ifBlank { o.optString("text") } else o.toString() }?.takeIf { s -> s.isNotBlank() && s != "null" } } } ?: emptyList()
+            BriefQuestion(q.optString("id").ifBlank { "q${i + 1}" }, q.optString("text").ifBlank { q.optString("question") }, opts, q.optBoolean("multi", false), q.optBoolean("allow_custom", q.optBoolean("allowCustom", true)))
+        }.filter { it.text.isNotBlank() }
+        val sum = j.opt("summary").let { s -> if (s is JSONObject) s.optString("text").ifBlank { s.optString("summary") }.ifBlank { s.toString() } else if (s == null || s == JSONObject.NULL) "" else s.toString() }
+        return BriefState(j.optString("brief_id"), j.optString("status", if (qs.isNotEmpty()) "asking" else "ready"), (j.optString("reply").takeIf { it.isNotBlank() && it != "null" } ?: j.optString("message").takeIf { it != "null" }).orEmpty(), qs, sum, j.optJSONObject("quote"),
+            j.optString("reaction").takeIf { it.isNotBlank() && it != "null" })
+    }
+
+    suspend fun start(chatId: String, text: String, attachments: JSONArray, studio: JSONObject?, textModel: String, imageModel: String): BriefState {
+        val body = JSONObject().put("chat_id", chatId).put("text", text).put("attachments", attachments).put("text_model", textModel).put("image_model", imageModel)
+        studio?.let { body.put("studio", it) }
+        val j = try { Backend.v1("/brand/brief", body) } catch (e: ApiError) {
+            if (e.code == 404 || e.code == 405 || e.code == 501) { supported = false; throw Unsupported() }; throw e
+        } catch (e: org.json.JSONException) { supported = false; throw Unsupported() }
+        if (!j.has("brief_id") && !j.has("status")) { supported = false; throw Unsupported() }
+        supported = true
+        return parse(j)
+    }
+
+    suspend fun answer(briefId: String, chatId: String, answers: JSONObject?, text: String?): BriefState {
+        val body = JSONObject().put("brief_id", briefId).put("chat_id", chatId)
+        if (answers != null && answers.length() > 0) body.put("answers", answers)
+        if (!text.isNullOrBlank()) body.put("text", text)
+        return parse(Backend.v1("/brand/brief/answer", body))
+    }
+}
+
+private val feedIds = java.util.concurrent.atomic.AtomicLong(1)
+/** One entry of a Brand chat before a job exists: what the user sent and what Naje asked back. */
+sealed class BrandFeed {
+    val key: Long = feedIds.getAndIncrement()
+    /** A user message. [reaction] = Naje's emoji tapback on it (server `reaction`), shown on the bubble and saved with the chat. */
+    sealed class UserMsg : BrandFeed() { var reaction by mutableStateOf<String?>(null) }
+    class UserText(val text: String, val thumbs: List<ByteArray> = emptyList(), val files: List<String> = emptyList()) : UserMsg()
+    class UserStudio(val chips: List<String>, val thumbs: List<ByteArray>, val text: String) : UserMsg()
+    class UserAnswer(val chips: List<String>, val text: String) : UserMsg()
+    class Lite(val text: String) : BrandFeed()
+    class Ask(val questions: List<BriefQuestion>) : BrandFeed() {
+        var answered by mutableStateOf(false)
+        val picks = mutableStateMapOf<String, Set<String>>()
+        val custom = mutableStateMapOf<String, String>()
+        fun hasAnswer() = questions.any { !picks[it.id].isNullOrEmpty() || !custom[it.id].isNullOrBlank() }
+    }
+    class Ready(val summary: String, val quote: JSONObject?) : BrandFeed() {
+        var stale by mutableStateOf(false)
+        var started by mutableStateOf(false)
+    }
+    class Note(val text: String) : BrandFeed()
+}
+
+/** Per Brand chat: the header tab, the embedded studio form, the whole conversation and the brief in progress. Survives tab switches and (via [BrandStore]) app restarts. */
+class BrandSession(val chatId: String) {
+    var tab by mutableStateOf("chat")
+    val form = CreativeFormState()
+    val feed = mutableStateListOf<BrandFeed>()
+    var brief by mutableStateOf<BriefState?>(null)
+    var briefText by mutableStateOf("")
+    var restoredTalk: List<ConvMsg> = emptyList()
+    var restoredReacts: Map<String, String> = emptyMap()
+    var restoredJobId: String? = null
+}
+object BrandSessions {
+    private val m = HashMap<String, BrandSession>()
+    fun get(ctx: Context?, id: String): BrandSession = m.getOrPut(id) { (if (ctx != null) BrandStore.load(ctx, id) else null) ?: BrandSession(id) }
+    fun drop(id: String) { m.remove(id) }
+    fun newId() = "brand_" + java.util.UUID.randomUUID().toString().take(12)
+}
+
+/** Whole conversation per chat, saved as JSON in filesDir/brand_chats (the job itself is re-fetched from the server by id). */
+object BrandStore {
+    private fun dir(ctx: Context) = java.io.File(ctx.filesDir, "brand_chats").apply { mkdirs() }
+    private fun prefs(ctx: Context) = ctx.getSharedPreferences("brand_chats", Context.MODE_PRIVATE)
+    fun clearLast(ctx: Context) { prefs(ctx).edit().remove("last").apply() }
+    fun lastId(ctx: Context): String? = prefs(ctx).getString("last", null)?.takeIf { java.io.File(dir(ctx), "$it.json").exists() }
+    private fun b64(b: ByteArray) = android.util.Base64.encodeToString(b, android.util.Base64.NO_WRAP)
+    private fun strs(a: JSONArray?) = if (a == null) emptyList() else (0 until a.length()).map { a.optString(it) }
+    private fun thumbs(a: JSONArray?) = strs(a).mapNotNull { runCatching { android.util.Base64.decode(it, 0) }.getOrNull() }
+
+    fun snapshot(s: BrandSession, talk: List<ConvMsg>, reacts: Map<String, String>, jobId: String?): String {
+        val feed = JSONArray()
+        s.feed.forEach { f ->
+            val o = JSONObject()
+            when (f) {
+                is BrandFeed.UserText -> o.put("t", "ut").put("text", f.text).put("thumbs", JSONArray(f.thumbs.map { b64(it) })).put("files", JSONArray(f.files)).put("r", f.reaction ?: JSONObject.NULL)
+                is BrandFeed.UserStudio -> o.put("t", "us").put("text", f.text).put("chips", JSONArray(f.chips)).put("thumbs", JSONArray(f.thumbs.map { b64(it) })).put("r", f.reaction ?: JSONObject.NULL)
+                is BrandFeed.UserAnswer -> o.put("t", "ua").put("text", f.text).put("chips", JSONArray(f.chips)).put("r", f.reaction ?: JSONObject.NULL)
+                is BrandFeed.Lite -> o.put("t", "l").put("text", f.text)
+                is BrandFeed.Note -> o.put("t", "n").put("text", f.text)
+                is BrandFeed.Ask -> o.put("t", "a").put("answered", f.answered).put("q", JSONArray(f.questions.map { q ->
+                    JSONObject().put("id", q.id).put("text", q.text).put("options", JSONArray(q.options)).put("multi", q.multi).put("allow_custom", q.allowCustom) }))
+                    .put("picks", JSONObject().also { po -> f.picks.forEach { (k, v) -> po.put(k, JSONArray(v.toList())) } }).put("custom", JSONObject(f.custom.toMap()))
+                is BrandFeed.Ready -> o.put("t", "r").put("summary", f.summary).put("quote", f.quote ?: JSONObject.NULL).put("stale", f.stale).put("started", f.started)
+            }
+            feed.put(o)
+        }
+        val root = JSONObject().put("v", 1).put("feed", feed).put("briefText", s.briefText).put("jobId", jobId ?: JSONObject.NULL)
+            .put("talk", JSONArray(talk.map { JSONObject().put("who", it.who).put("text", it.text).put("at", it.at).put("tone", it.tone ?: JSONObject.NULL).put("key", it.key ?: JSONObject.NULL) }))
+            .put("reacts", JSONObject(reacts))
+        s.brief?.let { b -> root.put("brief", JSONObject().put("id", b.id).put("status", b.status).put("message", b.message).put("summary", b.summary).put("quote", b.quote ?: JSONObject.NULL)) }
+        return root.toString()
+    }
+    fun write(ctx: Context, id: String, json: String) = runCatching {
+        java.io.File(dir(ctx), "$id.json").writeText(json); prefs(ctx).edit().putString("last", id).apply()
+        dir(ctx).listFiles()?.sortedByDescending { it.lastModified() }?.drop(30)?.forEach { it.delete() }   // keep the newest 30 chats
+    }
+    fun load(ctx: Context, id: String): BrandSession? = runCatching {
+        val f = java.io.File(dir(ctx), "$id.json"); if (!f.exists()) return null
+        val root = JSONObject(f.readText()); val s = BrandSession(id)
+        root.optJSONArray("feed").objects().forEach { o ->
+            val r = o.optString("r").takeIf { it.isNotBlank() && it != "null" }
+            val item: BrandFeed? = when (o.optString("t")) {
+                "ut" -> BrandFeed.UserText(o.optString("text"), thumbs(o.optJSONArray("thumbs")), strs(o.optJSONArray("files"))).also { it.reaction = r }
+                "us" -> BrandFeed.UserStudio(strs(o.optJSONArray("chips")), thumbs(o.optJSONArray("thumbs")), o.optString("text")).also { it.reaction = r }
+                "ua" -> BrandFeed.UserAnswer(strs(o.optJSONArray("chips")), o.optString("text")).also { it.reaction = r }
+                "l" -> BrandFeed.Lite(o.optString("text"))
+                "n" -> BrandFeed.Note(o.optString("text"))
+                "a" -> BrandFeed.Ask(o.optJSONArray("q").objects().map { q -> BriefQuestion(q.optString("id"), q.optString("text"), strs(q.optJSONArray("options")), q.optBoolean("multi"), q.optBoolean("allow_custom", true)) }).also { a ->
+                    a.answered = o.optBoolean("answered")
+                    o.optJSONObject("picks")?.let { po -> po.keys().forEach { k -> a.picks[k] = strs(po.optJSONArray(k)).toSet() } }
+                    o.optJSONObject("custom")?.let { co -> co.keys().forEach { k -> a.custom[k] = co.optString(k) } } }
+                "r" -> BrandFeed.Ready(o.optString("summary"), o.optJSONObject("quote")).also { it.stale = o.optBoolean("stale"); it.started = false }
+                else -> null
+            }
+            item?.let { s.feed.add(it) }
+        }
+        s.briefText = root.optString("briefText")
+        s.restoredJobId = root.optString("jobId").takeIf { it.isNotBlank() && it != "null" }
+        s.restoredTalk = root.optJSONArray("talk").objects().map { ConvMsg(it.optString("who"), it.optString("text"), it.optLong("at"), it.optString("tone").takeIf { t -> t.isNotBlank() && t != "null" }, it.optString("key").takeIf { t -> t.isNotBlank() && t != "null" }) }
+        s.restoredReacts = root.optJSONObject("reacts")?.let { ro -> ro.keys().asSequence().associateWith { k -> ro.optString(k) } } ?: emptyMap()
+        root.optJSONObject("brief")?.let { b -> s.brief = BriefState(b.optString("id"), b.optString("status"), b.optString("message"), emptyList(), b.optString("summary"), b.optJSONObject("quote")) }
+        s
+    }.getOrNull()
+}
+
+/** answers → JSON for /brief/answer; also the chips shown as the user's reply. */
+fun BrandFeed.Ask.collect(): Pair<JSONObject, List<String>> {
+    val o = JSONObject(); val chips = ArrayList<String>()
+    questions.forEach { q ->
+        val picked = picks[q.id].orEmpty().toList(); val extra = custom[q.id].orEmpty().trim()
+        val all = (picked + listOfNotNull(extra.takeIf { it.isNotEmpty() }))
+        if (all.isEmpty()) return@forEach
+        if (q.multi) o.put(q.id, JSONArray(all)) else o.put(q.id, if (extra.isNotEmpty()) extra else picked.first())
+        chips.addAll(if (q.multi) all else listOf(if (extra.isNotEmpty()) extra else picked.first()))
+    }
+    return o to chips
+}
+
+/** Chips summarising an embedded-studio request: type, format, audience, filled fields, traits, picture count. */
+fun studioChips(ctx: Context, s: JSONObject): List<String> {
+    val out = ArrayList<String>()
+    val mode = s.optString("mode")
+    out.add(creativeModeLabel(ctx, mode))
+    creativeFormatLabel(ctx, mode, s.optString(if (mode == "logo") "logo_format" else "identity_format"))?.let { out.add(it) }
+    s.optString("entity_type").takeIf { it.isNotBlank() }?.let { out.add(WebData.t(ctx, "creative.entity.$it", it)) }
+    s.optString("logo_name").takeIf { it.isNotBlank() }?.let { out.add(it.take(26)) }
+    val fl = s.optJSONArray("field_labels").objects()
+    fl.take(6).forEach { f -> val v = f.optString("value").replace('\n', ' ').trim(); out.add(f.optString("label").take(18) + ": " + (if (v.length > 26) v.take(25) + "…" else v)) }
+    if (fl.size > 6) out.add("+" + nums((fl.size - 6).toDouble()))
+    val tr = s.optJSONArray("traits"); if (tr != null && tr.length() > 0) out.add((0 until minOf(3, tr.length())).joinToString("، ") { tr.optString(it) } + if (tr.length() > 3) " +" + nums((tr.length() - 3).toDouble()) else "")
+    val im = s.optJSONArray("images"); if (im != null && im.length() > 0) out.add(bt("${nums(im.length().toDouble())} صور", "${im.length()} images"))
+    return out
+}
+
+// ───────────────────────── Header: دردشة | استديو ─────────────────────────
+
+@Composable fun BrandHeader(tab: String, onTab: (String) -> Unit, onBack: () -> Unit, onNew: (() -> Unit)?) {
+    Box(Modifier.fillMaxWidth().height(56.dp).background(W.canvas)) {
+        Row(Modifier.fillMaxSize().padding(horizontal = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+            IconButton(onBack) { Icon(Icons.AutoMirrored.Outlined.ArrowBack, bt("رجوع", "Back"), tint = W.zinc700) }
+            Spacer(Modifier.weight(1f))
+            if (onNew != null) WIconBtn(Icons.Outlined.Add, bt("دردشة جديدة", "New chat"), size = 36.dp, glyph = 20.dp, tint = W.zinc700, onClick = onNew)
+        }
+        BrandSwitch(tab, onTab, Modifier.align(Alignment.Center))
+    }
+}
+
+/** Centered segmented switch: دردشة (default) | استديو. Icon + word per segment, selected one rises with an ink edge. */
+@Composable fun BrandSwitch(tab: String, onTab: (String) -> Unit, modifier: Modifier = Modifier) {
+    val view = rememberView()
+    val segs = listOf(Triple("chat", Icons.Outlined.ChatBubbleOutline, bt("دردشة", "Chat")), Triple("studio", Icons.Outlined.Palette, bt("استديو", "Studio")))
+    Row(modifier.clip(CircleShape).background(Field).padding(3.dp)) {
+        segs.forEach { (id, ic, label) ->
+            val on = tab == id
+            Row(Modifier.height(32.dp).width(92.dp).clip(CircleShape).then(if (on) Modifier.background(Tile).border(1.dp, Line, CircleShape) else Modifier)
+                .semantics { selected = on; role = androidx.compose.ui.semantics.Role.Tab; contentDescription = label }
+                .clickable { if (!on) { Haptic.segment(view); onTab(id) } }, horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically) {
+                Icon(ic, null, Modifier.size(16.dp), tint = if (on) W.ink else W.muted)
+                Text(label, Modifier.padding(start = 6.dp), color = if (on) W.ink else W.muted, fontSize = 12.sp, fontWeight = if (on) FontWeight.Bold else FontWeight.Medium, maxLines = 1)
+            }
+        }
+    }
+}
+
+// ───────────────────────── Chat bubbles: user = dark, Naje Brand = light ─────────────────────────
+
+/** Naje's emoji tapback on a user bubble: small pill on the bubble's bottom corner, pops in with a springy overshoot. */
+@Composable fun ReactionPill(emoji: String, modifier: Modifier = Modifier) {
+    val still = LocalStill.current
+    val sc = remember(emoji) { androidx.compose.animation.core.Animatable(if (still) 1f else .25f) }
+    LaunchedEffect(emoji) { if (!still) sc.animateTo(1f, androidx.compose.animation.core.spring(dampingRatio = .38f, stiffness = 520f)) }
+    Text(emoji, modifier.graphicsLayer { scaleX = sc.value; scaleY = sc.value }.clip(CircleShape).background(W.canvas).border(1.dp, W.line, CircleShape).padding(horizontal = 7.dp, vertical = 2.dp), fontSize = 13.sp)
+}
+
+/** Dark bubble, one side (Alignment.End, same side as the app's other chats). */
+@Composable fun BrandUserBubble(reaction: String?, modifier: Modifier = Modifier, content: @Composable ColumnScope.() -> Unit) =
+    Column(Modifier.fillMaxWidth().padding(bottom = if (reaction != null) 10.dp else 0.dp), horizontalAlignment = Alignment.End) {
+        Box(Modifier.padding(start = 40.dp)) {
+            Column(modifier.widthIn(max = 320.dp).clip(RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp, bottomStart = 20.dp, bottomEnd = 6.dp)).background(W.ink).padding(horizontal = 14.dp, vertical = 10.dp), content = content)
+            if (reaction != null) ReactionPill(reaction, Modifier.align(Alignment.BottomStart).offset(x = (-6).dp, y = 10.dp))
+        }
+    }
+
+/** Light bubble, the other side: Naje Brand speaking. */
+@Composable fun BrandNajeBubble(modifier: Modifier = Modifier, wide: Boolean = false, content: @Composable ColumnScope.() -> Unit) =
+    Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.Start) {
+        Column(modifier.padding(end = if (wide) 6.dp else 28.dp).then(if (wide) Modifier.fillMaxWidth() else Modifier.widthIn(max = 336.dp)).clip(RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp, bottomStart = 6.dp, bottomEnd = 20.dp)).background(W.zinc100).border(1.dp, W.line.copy(alpha = .6f), RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp, bottomStart = 6.dp, bottomEnd = 20.dp)).padding(horizontal = 14.dp, vertical = 10.dp), content = content)
+    }
+
+@Composable private fun Thumbs(list: List<ByteArray>) {
+    Row(Modifier.horizontalScroll(rememberScrollState()).padding(bottom = 6.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        list.forEach { b -> coil.compose.AsyncImage(b, null, Modifier.size(58.dp).clip(RoundedCornerShape(10.dp)).border(1.dp, W.inverse.copy(alpha = .25f), RoundedCornerShape(10.dp)), contentScale = ContentScale.Crop) }
+    }
+}
+
+/** Chips on a dark (user) bubble. */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable private fun ChipFlow(chips: List<String>) = FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+    chips.forEach { c -> Text(c, Modifier.clip(RoundedCornerShape(9.dp)).background(W.inverse.copy(alpha = .14f)).border(1.dp, W.inverse.copy(alpha = .22f), RoundedCornerShape(9.dp)).padding(horizontal = 9.dp, vertical = 4.dp),
+        color = W.inverse, fontSize = 11.sp, lineHeight = 15.sp, fontWeight = FontWeight.Medium, maxLines = 2, overflow = TextOverflow.Ellipsis) }
+}
+
+/** Consecutive messages from the same side become one group, so Naje's text bubble and its question cards read as one turn. */
+fun brandGroups(feed: List<BrandFeed>): List<List<BrandFeed>> {
+    val out = ArrayList<MutableList<BrandFeed>>()
+    feed.forEach { f -> val user = f is BrandFeed.UserMsg
+        val last = out.lastOrNull()
+        if (last != null && (last.first() is BrandFeed.UserMsg) == user) last.add(f) else out.add(mutableListOf(f)) }
+    return out
+}
+
+@Composable fun BrandTurn(group: List<BrandFeed>, onSubmit: (BrandFeed.Ask, Boolean) -> Unit, onConfirm: (BrandFeed.Ready) -> Unit, enabled: Boolean) {
+    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(if (group.first() is BrandFeed.UserMsg) 14.dp else 8.dp)) {
+        group.forEach { item ->
+            when (item) {
+                is BrandFeed.UserText -> BrandUserBubble(item.reaction) {
+                    if (item.thumbs.isNotEmpty()) Thumbs(item.thumbs)
+                    if (item.files.isNotEmpty()) ChipFlow(item.files)
+                    if (item.text.isNotBlank()) Text(item.text, color = W.inverse, fontSize = 15.sp, lineHeight = 23.sp)
+                }
+                is BrandFeed.UserStudio -> BrandUserBubble(item.reaction, Modifier.fillMaxWidth(.94f)) {
+                    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(bottom = 8.dp)) {
+                        Icon(Icons.Outlined.Palette, null, Modifier.size(15.dp), tint = W.inverse)
+                        Text(bt("طلب من الاستديو", "Request from the studio"), Modifier.padding(start = 6.dp), color = W.inverse, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                    }
+                    if (item.thumbs.isNotEmpty()) Thumbs(item.thumbs)
+                    ChipFlow(item.chips)
+                }
+                is BrandFeed.UserAnswer -> BrandUserBubble(item.reaction) {
+                    if (item.chips.isNotEmpty()) ChipFlow(item.chips)
+                    if (item.text.isNotBlank()) Text(item.text, color = W.inverse, fontSize = 15.sp, lineHeight = 23.sp)
+                }
+                is BrandFeed.Lite -> BrandNajeBubble { Text(item.text, color = W.ink, fontSize = 15.sp, lineHeight = 24.sp) }
+                is BrandFeed.Note -> BrandNajeBubble { Text(item.text, color = W.muted, fontSize = 13.sp, lineHeight = 20.sp) }
+                is BrandFeed.Ask -> AskCards(item, onSubmit, enabled)
+                is BrandFeed.Ready -> ReadyCard(item, onConfirm, enabled)
+            }
+        }
+    }
+}
+
+/** Job-thread messages (user lines, Naje acks, designer lines) as the same dark/light bubbles; long-press a Naje line to react, user lines show Naje's tapback. */
+@OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
+@Composable fun BrandTalk(items: List<ConvMsg>, reactions: Map<String, String>, onReact: (ConvMsg, String?) -> Unit) {
+    var picking by remember { mutableStateOf<String?>(null) }
+    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+        items.forEach { m ->
+            val id = m.key ?: "${m.who}:${m.at}"; val user = m.who == "user"
+            if (user) BrandUserBubble(reactions[id]) { Text(m.text, color = W.inverse, fontSize = 15.sp, lineHeight = 23.sp) }
+            else Column(Modifier.fillMaxWidth().padding(bottom = if (reactions[id] != null) 10.dp else 0.dp), horizontalAlignment = Alignment.Start) {
+                if (m.who == "designer" && m.tone == "question") Text(bt("سؤال من المصمّم", "The designer asks"), color = W.muted, fontSize = 11.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(bottom = 3.dp, start = 6.dp))
+                BrandNajeBubble(Modifier.combinedClickable(onClick = {}, onLongClick = { picking = if (picking == id) null else id })) {
+                    if (m.text.contains("![")) RichText(m.text) else Text(m.text, color = W.ink, fontSize = 15.sp, lineHeight = 24.sp) }
+                androidx.compose.animation.AnimatedVisibility(picking == id) {
+                    Row(Modifier.padding(top = 6.dp).clip(CircleShape).background(W.canvas).border(1.dp, W.line, CircleShape).padding(horizontal = 6.dp, vertical = 3.dp)) {
+                        Converse.PALETTE.forEach { e -> Text(e, fontSize = 18.sp, modifier = Modifier.clip(CircleShape).clickable { onReact(m, if (reactions[id] == e) null else e); picking = null }.padding(5.dp)) } } }
+                reactions[id]?.let { e -> ReactionPill(e, Modifier.padding(top = 3.dp, start = 10.dp).clickable { onReact(m, null) }) }
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable private fun AskCards(ask: BrandFeed.Ask, onSubmit: (BrandFeed.Ask, Boolean) -> Unit, enabled: Boolean) {
+    if (ask.answered) {
+        Text(bt("أسئلة ناجي (${nums(ask.questions.size.toDouble())}) · تم الرد", "Naje's questions (${ask.questions.size}) · answered"), color = W.muted, fontSize = 11.sp)
+        return
+    }
+    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        ask.questions.forEach { q ->
+            val picked = ask.picks[q.id].orEmpty()
+            Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(W.elevated).border(1.dp, W.line.copy(alpha = .9f), RoundedCornerShape(16.dp)).padding(14.dp)) {
+                Text(q.text, color = W.ink, fontSize = 14.sp, lineHeight = 22.sp, fontWeight = FontWeight.SemiBold)
+                if (q.multi) Text(bt("تقدر تختار أكثر من خيار", "Pick as many as you like"), Modifier.padding(top = 2.dp), color = W.muted, fontSize = 11.sp)
+                if (q.options.isNotEmpty()) FlowRow(Modifier.padding(top = 10.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    q.options.forEach { o ->
+                        val on = o in picked
+                        Row(Modifier.clip(RoundedCornerShape(12.dp)).background(if (on) W.ink else W.canvas).border(1.dp, if (on) W.ink else W.line, RoundedCornerShape(12.dp))
+                            .clickable(enabled = enabled) { ask.picks[q.id] = if (q.multi) (if (on) picked - o else picked + o) else (if (on) emptySet() else setOf(o)) }
+                            .padding(horizontal = 12.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                            Text(o, color = if (on) W.inverse else W.zinc700, fontSize = 13.sp, lineHeight = 18.sp, fontWeight = if (on) FontWeight.SemiBold else FontWeight.Medium)
+                            if (on) { Spacer(Modifier.width(5.dp)); DrawnCheck(true, W.inverse, 13.dp) }
+                        }
+                    }
+                }
+                if (q.allowCustom) OutlinedTextField(ask.custom[q.id].orEmpty(), { ask.custom[q.id] = it }, Modifier.fillMaxWidth().padding(top = 10.dp),
+                    placeholder = { Text(if (q.options.isEmpty()) bt("اكتب جوابك…", "Type your answer…") else bt("أو اكتب جواب ثاني…", "Or write your own…"), fontSize = 12.sp) },
+                    singleLine = true, shape = RoundedCornerShape(10.dp), enabled = enabled, colors = najeFieldColors(), textStyle = androidx.compose.ui.text.TextStyle(fontSize = 13.sp))
+            }
+        }
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+            val can = enabled && ask.hasAnswer()
+            WPill(bt("إرسال الإجابات", "Send answers"), primary = true, modifier = Modifier.height(40.dp).widthIn(min = 140.dp).alpha(if (can) 1f else .4f)) { if (can) onSubmit(ask, false) }
+            Text(bt("اتركها لناجي", "Let Naje decide"), Modifier.clip(RoundedCornerShape(12.dp)).clickable(enabled = enabled) { onSubmit(ask, true) }.padding(horizontal = 10.dp, vertical = 10.dp), color = W.icon, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+        }
+    }
+}
+
+/** The finished brief: what Naje understood, the points quote, then confirm. */
+@Composable private fun ReadyCard(r: BrandFeed.Ready, onConfirm: (BrandFeed.Ready) -> Unit, enabled: Boolean) {
+    val dim = if (r.stale) .5f else 1f
+    Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(W.elevated).border(1.dp, W.line.copy(alpha = .9f), RoundedCornerShape(16.dp)).padding(14.dp)) {
+        Text(bt("ملخّص طلبك", "Your brief"), color = W.muted.copy(alpha = dim), fontSize = 11.sp, fontWeight = FontWeight.Bold)
+        if (r.summary.isNotBlank()) Text(r.summary, Modifier.padding(top = 6.dp), color = W.ink.copy(alpha = dim), fontSize = 14.sp, lineHeight = 23.sp)
+        r.quote?.let { q -> BrandQuoteLine(q, Modifier.padding(top = 10.dp)) }
+        if (!r.stale) Row(Modifier.padding(top = 12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+            WPill(if (r.started) bt("عم نبدأ…", "Starting…") else bt("ابدأ التوليد", "Start generating"), primary = true, modifier = Modifier.height(40.dp).widthIn(min = 140.dp)) { if (enabled && !r.started) onConfirm(r) }
+            Text(bt("أو اكتب تعديل بالأسفل", "or type a change below"), color = W.muted, fontSize = 11.sp)
+        }
+    }
+}
+
+@Composable fun BrandQuoteLine(q: JSONObject, modifier: Modifier = Modifier) {
+    val e = q.optDouble("estimate_points"); val m = q.optDouble("max_points"); val p = q.optDouble("points")
+    val main = when { !e.isNaN() -> e; !p.isNaN() -> p; else -> null } ?: return
+    Row(modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(W.canvas).border(1.dp, W.line.copy(alpha = .8f), RoundedCornerShape(12.dp)).padding(horizontal = 12.dp, vertical = 9.dp), verticalAlignment = Alignment.CenterVertically) {
+        Text(bt("التكلفة قبل البدء", "Cost before you start"), Modifier.weight(1f), color = W.ink, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+        Text(bt("≈ ${nums(main)} نقطة", "≈ ${nums(main)} pts") + if (!m.isNaN() && m > main) bt(" · حتى ${nums(m)}", " · up to ${nums(m)}") else "", color = W.amber700, fontSize = 12.sp, fontWeight = FontWeight.ExtraBold)
+    }
+}
+
+// ───────────────────────── Results gallery (true aspect ratio) ─────────────────────────
+
+data class BrandItem(val url: String, val format: String, val aspect: Float?, val w: Int, val h: Int, val label: String, val rationale: String, val name: String) {
+    val raster get() = format in setOf("png", "jpg", "jpeg", "webp", "gif")
+}
+/** One designed piece: its preview plus every format it was delivered in. */
+data class BrandPiece(val label: String, val rationale: String, val items: List<BrandItem>) {
+    val primary get() = items.firstOrNull { it.format == "png" && it.raster } ?: items.firstOrNull { it.raster }
+}
+
+private fun normFormat(o: JSONObject): String {
+    val f = o.optString("format").lowercase().trim().removePrefix(".")
+    if (f.isNotBlank() && f != "null") return when (f) { "jpeg" -> "jpg"; "svg+xml" -> "svg"; else -> f }
+    val mime = o.optString("mime_type").lowercase()
+    val ext = (o.optString("name").ifBlank { o.optString("url") }).substringBefore('?').substringAfterLast('.', "").lowercase()
+    return when {
+        mime.contains("svg") || ext == "svg" -> "svg"; mime.contains("pdf") || ext == "pdf" -> "pdf"; mime.contains("zip") || ext == "zip" -> "zip"
+        mime.contains("html") || ext == "html" -> "html"; mime.contains("jpeg") || ext == "jpg" || ext == "jpeg" -> "jpg"; mime.contains("webp") || ext == "webp" -> "webp"
+        mime.contains("png") || ext == "png" || mime.startsWith("image/") -> "png"; ext.isNotBlank() && ext.length <= 4 -> ext; else -> "file"
+    }
+}
+private fun aspectOf(o: JSONObject): Pair<Float?, Pair<Int, Int>> {
+    val w = o.optInt("width", 0); val h = o.optInt("height", 0)
+    val a: Float? = when (val v = o.opt("aspect")) {
+        is Number -> v.toFloat().takeIf { it > 0f }
+        is String -> Regex("^\\s*([0-9.]+)\\s*[:/x×]\\s*([0-9.]+)\\s*$").find(v)?.let { m -> val x = m.groupValues[1].toFloatOrNull(); val y = m.groupValues[2].toFloatOrNull(); if (x != null && y != null && y > 0f) x / y else null } ?: v.toFloatOrNull()?.takeIf { it > 0f }
+        else -> null
+    }
+    return (a ?: if (w > 0 && h > 0) w.toFloat() / h else null) to (w to h)
+}
+
+/** Items of a finished job (new `items`), or — for older jobs — the old `files` list. Pieces that share a label/role are one piece in several formats. */
+fun brandPieces(j: JSONObject): List<BrandPiece> {
+    val arr = j.optJSONArray("items") ?: j.optJSONArray("results") ?: j.optJSONArray("outputs")
+    val src = if (arr != null && arr.length() > 0) arr.objects() else j.optJSONArray("files").objects()
+    val items = src.mapNotNull { o ->
+        val url = o.optString("url").takeIf { it.isNotBlank() && it != "null" } ?: return@mapNotNull null
+        val (a, wh) = aspectOf(o)
+        val label = o.optString("label").ifBlank { o.optString("role") }.takeIf { it != "null" }.orEmpty()
+        BrandItem(url, normFormat(o), a, wh.first, wh.second, label, o.optString("rationale").takeIf { it != "null" }.orEmpty(), o.optString("name").takeIf { it != "null" }.orEmpty())
+    }
+    val groups = LinkedHashMap<String, MutableList<BrandItem>>()
+    items.forEachIndexed { i, it -> groups.getOrPut(if (it.label.isNotBlank()) "l:" + it.label else "u:$i:${it.url}") { ArrayList() }.add(it) }
+    return groups.values.map { g -> BrandPiece(g.first().label, g.firstOrNull { it.rationale.isNotBlank() }?.rationale.orEmpty(), g) }
+}
+
+/** The image at its real proportions (never cropped to a square). Unknown ratio: measured once the bitmap loads. */
+@Composable fun BrandPic(url: String, aspect: Float?, modifier: Modifier = Modifier, overlay: @Composable BoxScope.() -> Unit = {}) {
+    var measured by remember(url) { mutableStateOf<Float?>(null) }
+    val a = (aspect ?: measured ?: 1f).coerceIn(.2f, 5f)
+    Box(modifier.fillMaxWidth().aspectRatio(a).clip(RoundedCornerShape(14.dp)).border(1.dp, W.line.copy(alpha = .9f), RoundedCornerShape(14.dp)).background(W.card)) {
+        if (url.startsWith("preview:")) PreviewArt(url.removePrefix("preview:"), Modifier.fillMaxSize())
+        else coil.compose.AsyncImage(url, null, Modifier.fillMaxSize(), contentScale = ContentScale.Fit, onSuccess = { s ->
+            if (aspect == null) { val d = s.painter.intrinsicSize; if (d.width > 0f && d.height > 0f && d.width.isFinite() && d.height.isFinite()) measured = d.width / d.height } })
+        overlay()
+    }
+}
+
+private fun extFor(f: String) = if (f == "file") "" else ".$f"
+private fun itemFileName(it: BrandItem, i: Int): String {
+    val base = (it.name.ifBlank { it.label.ifBlank { "naje-brand-${i + 1}" } }).substringBeforeLast('.', it.name.ifBlank { it.label.ifBlank { "naje-brand-${i + 1}" } })
+        .replace(Regex("[^\\p{L}\\p{N}._-]+"), "_").trim('_').ifBlank { "naje-brand" }.take(60)
+    return base + extFor(it.format)
+}
+/** DownloadManager into Downloads/Naje with a proper extension (the media URLs often have none). */
+fun brandDownload(ctx: Context, url: String, fileName: String) {
+    runCatching {
+        val r = android.app.DownloadManager.Request(android.net.Uri.parse(url)).setTitle(fileName).setNotificationVisibility(android.app.DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED)
+            .setDestinationInExternalPublicDir(android.os.Environment.DIRECTORY_DOWNLOADS, "Naje/$fileName")
+        (ctx.getSystemService(Context.DOWNLOAD_SERVICE) as android.app.DownloadManager).enqueue(r)
+        android.widget.Toast.makeText(ctx, bt("عم ينزّل: $fileName", "Downloading: $fileName"), android.widget.Toast.LENGTH_SHORT).show()
+    }.onFailure { runCatching { ctx.startActivity(Intent(Intent.ACTION_VIEW, android.net.Uri.parse(url))) } }
+}
+private fun brandShare(ctx: Context, url: String) = runCatching { ctx.startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, url), null)) }
+
+private fun fmtLabel(f: String) = when (f) { "png" -> "PNG"; "svg" -> "SVG"; "pdf" -> "PDF"; "zip" -> "ZIP"; "html" -> "HTML"; "jpg" -> "JPG"; else -> f.uppercase() }
+
+@Composable fun BrandGallery(j: JSONObject, region: BrandRegion?, selecting: Boolean, onRegion: (BrandRegion?) -> Unit) {
+    val ctx = LocalContext.current
+    val pieces = remember(j.optString("id"), j.optString("status"), j.optJSONArray("items")?.length(), j.optJSONArray("files")?.length()) { brandPieces(j) }
+    val firstWithImage = pieces.indexOfFirst { it.primary != null }
+    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+        pieces.forEachIndexed { pi, p ->
+            Column(Modifier.fillMaxWidth()) {
+                val pic = p.primary
+                if (pic != null) {
+                    if (pi == firstWithImage) RegionCanvas(pic.url, pic.aspect, region, selecting, onRegion, Modifier)
+                    else BrandPic(pic.url, pic.aspect)
+                }
+                if (p.label.isNotBlank()) Text(p.label, Modifier.padding(top = 8.dp), color = W.ink, fontSize = 13.sp, fontWeight = FontWeight.Bold)
+                if (p.rationale.isNotBlank()) Text(p.rationale, Modifier.padding(top = 2.dp), color = W.zinc700, fontSize = 13.sp, lineHeight = 20.sp)
+                p.items.forEachIndexed { ii, it ->
+                    Row(Modifier.fillMaxWidth().padding(top = 6.dp).height(34.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Text(fmtLabel(it.format), Modifier.clip(RoundedCornerShape(7.dp)).background(W.zinc100).border(1.dp, W.line.copy(alpha = .8f), RoundedCornerShape(7.dp)).padding(horizontal = 8.dp, vertical = 3.dp), color = W.zinc700, fontSize = 10.sp, fontWeight = FontWeight.ExtraBold)
+                        val dims = if (it.w > 0 && it.h > 0) "\u2066${it.w}×${it.h}\u2069" else ""
+                        Text(listOf(dims, if (!it.raster) it.name else "").filter { s -> s.isNotBlank() }.joinToString(" · "), Modifier.weight(1f).padding(horizontal = 8.dp), color = W.muted, fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        WIconBtn(LuShare2, bt("مشاركة ${fmtLabel(it.format)}", "Share ${fmtLabel(it.format)}"), size = 32.dp, glyph = 16.dp) { brandShare(ctx, it.url) }
+                        WIconBtn(LuDownload, bt("تنزيل ${fmtLabel(it.format)}", "Download ${fmtLabel(it.format)}"), size = 32.dp, glyph = 16.dp) { brandDownload(ctx, it.url, itemFileName(it, pi * 10 + ii)) }
+                    }
+                }
+            }
+        }
+        val bundle = j.optString("bundle_zip_url").takeIf { it.isNotBlank() && it != "null" }
+        val guide = j.optString("guide_pdf_url").takeIf { it.isNotBlank() && it != "null" }
+        val all = pieces.flatMap { it.items }
+        if (bundle != null || guide != null || all.size > 1) Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            if (bundle != null) WPill(bt("تحميل الكل (ZIP)", "Download all (ZIP)"), primary = true, modifier = Modifier.weight(1f)) { brandDownload(ctx, bundle, "naje-brand-bundle.zip") }
+            else if (all.size > 1) WPill(bt("تحميل كل الملفات", "Download all files"), primary = true, modifier = Modifier.weight(1f)) { all.forEachIndexed { i, it -> brandDownload(ctx, it.url, itemFileName(it, i)) } }
+            if (guide != null) WPill(bt("دليل الهوية (PDF)", "Brand guide (PDF)"), primary = false, modifier = Modifier.weight(1f)) { brandDownload(ctx, guide, "naje-brand-guide.pdf") }
+        }
+    }
+}
+
+/** ≤320 px JPEG so a chat with pictures stays small in memory and on disk. */
+fun shrinkThumb(bytes: ByteArray): ByteArray = runCatching {
+    val o = android.graphics.BitmapFactory.Options().apply { inJustDecodeBounds = true }
+    android.graphics.BitmapFactory.decodeByteArray(bytes, 0, bytes.size, o)
+    var k = 1; while (maxOf(o.outWidth, o.outHeight) / (k * 2) >= 320) k *= 2
+    val bm = android.graphics.BitmapFactory.decodeByteArray(bytes, 0, bytes.size, android.graphics.BitmapFactory.Options().apply { inSampleSize = k }) ?: return bytes
+    val f = 320f / maxOf(bm.width, bm.height)
+    val sc = if (f < 1f) android.graphics.Bitmap.createScaledBitmap(bm, (bm.width * f).toInt().coerceAtLeast(1), (bm.height * f).toInt().coerceAtLeast(1), true) else bm
+    val out = java.io.ByteArrayOutputStream(); sc.compress(android.graphics.Bitmap.CompressFormat.JPEG, 72, out); out.toByteArray()
+}.getOrDefault(bytes)

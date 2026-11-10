@@ -83,7 +83,7 @@ fun NajeDrawer(
             Spacer(Modifier.height(8.dp))
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Bento(Modifier.weight(1f), if (Lang.en) "Ad By Naje" else "Ad By Naje", if (Lang.en) "Agency-grade ads" else "إعلانات", "Ad", { Pod(Icons.Outlined.Movie) }) { onStudio("ad") }
-                Bento(Modifier.weight(1f), "Creatively", if (Lang.en) "Design studio" else "استوديو التصميم", "Studio", { Pod(LuPalette) }) { onStudio("creative") }
+                Spacer(Modifier.weight(1f))   // Creatively lives inside Naje Brand (استديو tab), no standalone tile
             }
             Spacer(Modifier.height(8.dp))
             Column(Modifier.fillMaxWidth().najeGlass(16.dp, 4.dp)) {

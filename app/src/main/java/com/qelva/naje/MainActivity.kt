@@ -186,7 +186,7 @@ fun App(preview: Boolean, a: StartArgs, theme: String, setTheme: (String) -> Uni
         "dev", "naje-developer", "najeDeveloper", "developer" -> STUDIOS.firstOrNull { it.id == "agent" }
         "naje-build", "naje-agent", "build" -> STUDIOS.firstOrNull { it.id == "agent" }
         "learn", "naje-learn", "najeLearn" -> STUDIOS.firstOrNull { it.id == "learn" }
-        "brand", "naje-brand", "najeBrand" -> STUDIOS.firstOrNull { it.id == "brand" }
+        "brand", "naje-brand", "najeBrand", "creative", "creatively", "creative-studio" -> STUDIOS.firstOrNull { it.id == "brand" }
         // Naje Motion is admin-only (server flag); a link to it from a user account lands nowhere.
         "ident", "naje-ident", "motion", "naje-motion" -> if (UserFlags.motion) STUDIOS.firstOrNull { it.id == "ident" } else null
         else -> STUDIOS.firstOrNull { it.id == id }

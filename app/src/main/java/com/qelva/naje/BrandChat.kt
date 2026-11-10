@@ -3,6 +3,7 @@ package com.qelva.naje
 import android.content.Context
 import android.content.Intent
 import androidx.compose.foundation.Canvas
+import androidx.compose.animation.animateContentSize
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -87,6 +88,7 @@ private val feedIds = java.util.concurrent.atomic.AtomicLong(1)
 /** One entry of a Brand chat before a job exists: what the user sent and what Naje asked back. */
 sealed class BrandFeed {
     val key: Long = feedIds.getAndIncrement()
+    val born: Long = android.os.SystemClock.uptimeMillis()
     /** A user message. [reaction] = Naje's emoji tapback on it (server `reaction`), shown on the bubble and saved with the chat. */
     sealed class UserMsg : BrandFeed() { var reaction by mutableStateOf<String?>(null) }
     class UserText(val text: String, val thumbs: List<ByteArray> = emptyList(), val files: List<String> = emptyList()) : UserMsg()
@@ -108,6 +110,7 @@ sealed class BrandFeed {
 
 /** Per Brand chat: the header tab, the embedded studio form, the whole conversation and the brief in progress. Survives tab switches and (via [BrandStore]) app restarts. */
 class BrandSession(val chatId: String) {
+    val createdAt = android.os.SystemClock.uptimeMillis()
     var tab by mutableStateOf("chat")
     val form = CreativeFormState()
     val feed = mutableStateListOf<BrandFeed>()
@@ -128,6 +131,16 @@ object BrandSessions {
 object BrandStore {
     private fun dir(ctx: Context) = java.io.File(ctx.filesDir, "brand_chats").apply { mkdirs() }
     private fun prefs(ctx: Context) = ctx.getSharedPreferences("brand_chats", Context.MODE_PRIVATE)
+    class Entry(val id: String, val title: String, val at: Long)
+    fun delete(ctx: Context, id: String) { java.io.File(dir(ctx), "$id.json").delete(); if (prefs(ctx).getString("last", null) == id) clearLast(ctx) }
+    /** Saved chats, newest first, titled by the first thing the user said. */
+    fun list(ctx: Context): List<Entry> = (dir(ctx).listFiles() ?: emptyArray()).filter { it.name.endsWith(".json") }.sortedByDescending { it.lastModified() }.take(30).map { f ->
+        val title = runCatching {
+            val feed = JSONObject(f.readText()).optJSONArray("feed").objects()
+            val u = feed.firstOrNull { it.optString("t") == "ut" || it.optString("t") == "us" }
+            when (u?.optString("t")) { "ut" -> u.optString("text"); "us" -> strs(u.optJSONArray("chips")).take(3).joinToString(" · "); else -> "" }
+        }.getOrDefault("").replace('\n', ' ').trim().take(60)
+        Entry(f.nameWithoutExtension, title.ifBlank { bt("دردشة بدون عنوان", "Untitled chat") }, f.lastModified()) }
     fun clearLast(ctx: Context) { prefs(ctx).edit().remove("last").apply() }
     fun lastId(ctx: Context): String? = prefs(ctx).getString("last", null)?.takeIf { java.io.File(dir(ctx), "$it.json").exists() }
     private fun b64(b: ByteArray) = android.util.Base64.encodeToString(b, android.util.Base64.NO_WRAP)
@@ -221,29 +234,76 @@ fun studioChips(ctx: Context, s: JSONObject): List<String> {
 
 // ───────────────────────── Header: دردشة | استديو ─────────────────────────
 
-@Composable fun BrandHeader(tab: String, onTab: (String) -> Unit, onBack: () -> Unit, onNew: (() -> Unit)?) {
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable fun BrandHeader(tab: String, onTab: (String) -> Unit, onBack: () -> Unit, hasChat: Boolean, canAct: Boolean, onNew: () -> Unit, onPast: () -> Unit, onClear: () -> Unit) {
+    var menu by remember { mutableStateOf(false) }
     Box(Modifier.fillMaxWidth().height(56.dp).background(W.canvas)) {
         Row(Modifier.fillMaxSize().padding(horizontal = 6.dp), verticalAlignment = Alignment.CenterVertically) {
             IconButton(onBack) { Icon(Icons.AutoMirrored.Outlined.ArrowBack, bt("رجوع", "Back"), tint = W.zinc700) }
             Spacer(Modifier.weight(1f))
-            if (onNew != null) WIconBtn(Icons.Outlined.Add, bt("دردشة جديدة", "New chat"), size = 36.dp, glyph = 20.dp, tint = W.zinc700, onClick = onNew)
+            // top-left: new chat (same compose icon as the rest of the app) + three-dots chat menu
+            if (hasChat) WIconBtn(LuNewChat, bt("دردشة جديدة", "New chat"), size = 36.dp, glyph = 20.dp, tint = if (canAct) W.zinc700 else W.muted.copy(alpha = .5f)) { if (canAct) onNew() }
+            Spacer(Modifier.width(2.dp))
+            Box {
+                WIconBtn(LuEllipsisVertical, bt("خيارات المحادثة", "Chat options"), size = 36.dp, glyph = 20.dp, tint = W.zinc700, active = menu) { menu = true }
+                DropdownMenu(menu, { menu = false }, containerColor = W.canvas, shape = RoundedCornerShape(16.dp), shadowElevation = 6.dp) {
+                    @Composable fun row(icon: androidx.compose.ui.graphics.vector.ImageVector, label: String, enabled: Boolean = true, danger: Boolean = false, go: () -> Unit) =
+                        DropdownMenuItem({ Text(label, fontSize = 14.sp, fontWeight = FontWeight.Medium, color = if (!enabled) W.muted.copy(alpha = .5f) else if (danger) W.rose else W.ink) },
+                            { menu = false; go() }, enabled = enabled, leadingIcon = { Icon(icon, null, Modifier.size(18.dp), tint = if (!enabled) W.muted.copy(alpha = .5f) else if (danger) W.rose else W.zinc700) })
+                    row(LuNewChat, bt("دردشة جديدة", "New chat"), hasChat && canAct, go = onNew)
+                    row(LuHistory, bt("الدردشات السابقة", "Past chats"), go = onPast)
+                    row(LuTrash2, bt("مسح الدردشة", "Clear chat"), hasChat && canAct, danger = true, go = onClear)
+                }
+            }
         }
         BrandSwitch(tab, onTab, Modifier.align(Alignment.Center))
     }
 }
 
-/** Centered segmented switch: دردشة (default) | استديو. Icon + word per segment, selected one rises with an ink edge. */
+/** Centered segmented switch: دردشة (default) | استديو. The pill glides between the two on a soft spring. Laid out LTR internally so the offset math is exact; Arabic reads chat on the right. */
 @Composable fun BrandSwitch(tab: String, onTab: (String) -> Unit, modifier: Modifier = Modifier) {
     val view = rememberView()
+    val still = LocalStill.current
     val segs = listOf(Triple("chat", Icons.Outlined.ChatBubbleOutline, bt("دردشة", "Chat")), Triple("studio", Icons.Outlined.Palette, bt("استديو", "Studio")))
-    Row(modifier.clip(CircleShape).background(Field).padding(3.dp)) {
-        segs.forEach { (id, ic, label) ->
-            val on = tab == id
-            Row(Modifier.height(32.dp).width(92.dp).clip(CircleShape).then(if (on) Modifier.background(Tile).border(1.dp, Line, CircleShape) else Modifier)
-                .semantics { selected = on; role = androidx.compose.ui.semantics.Role.Tab; contentDescription = label }
-                .clickable { if (!on) { Haptic.segment(view); onTab(id) } }, horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically) {
-                Icon(ic, null, Modifier.size(16.dp), tint = if (on) W.ink else W.muted)
-                Text(label, Modifier.padding(start = 6.dp), color = if (on) W.ink else W.muted, fontSize = 12.sp, fontWeight = if (on) FontWeight.Bold else FontWeight.Medium, maxLines = 1)
+    val ordered = if (Lang.en) segs else segs.reversed()
+    val w = 92.dp
+    val idx = ordered.indexOfFirst { it.first == tab }.coerceAtLeast(0)
+    val x by androidx.compose.animation.core.animateDpAsState(w * idx, if (still) androidx.compose.animation.core.snap() else androidx.compose.animation.core.spring(dampingRatio = .82f, stiffness = 480f), label = "brandPill")
+    CompositionLocalProvider(androidx.compose.ui.platform.LocalLayoutDirection provides androidx.compose.ui.unit.LayoutDirection.Ltr) {
+        Box(modifier.clip(CircleShape).background(Field).padding(3.dp)) {
+            Box(Modifier.offset(x = x).size(w, 32.dp).clip(CircleShape).background(Tile).border(1.dp, Line, CircleShape))
+            Row {
+                ordered.forEach { (id, ic, label) ->
+                    val on = tab == id
+                    val tint by androidx.compose.animation.animateColorAsState(if (on) W.ink else W.muted, androidx.compose.animation.core.tween(200), label = "brandTint")
+                    Row(Modifier.height(32.dp).width(w).clip(CircleShape)
+                        .semantics { selected = on; role = androidx.compose.ui.semantics.Role.Tab; contentDescription = label }
+                        .clickable { if (!on) { Haptic.segment(view); onTab(id) } }, horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically) {
+                        Icon(ic, null, Modifier.size(16.dp), tint = tint)
+                        Text(label, Modifier.padding(start = 6.dp), color = tint, fontSize = 12.sp, fontWeight = if (on) FontWeight.Bold else FontWeight.Medium, maxLines = 1)
+                    }
+                }
+            }
+        }
+    }
+}
+
+/** Saved Brand chats, newest first. */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable fun BrandPastChats(list: List<BrandStore.Entry>, currentId: String, onOpen: (String) -> Unit, onDelete: (String) -> Unit, onClose: () -> Unit) {
+    ModalBottomSheet(onClose, containerColor = W.canvas) {
+        Column(Modifier.padding(bottom = 24.dp)) {
+            Text(bt("الدردشات السابقة", "Past chats"), Modifier.padding(horizontal = 24.dp, vertical = 8.dp), color = W.ink, fontSize = 16.sp, fontWeight = FontWeight.Bold)
+            if (list.isEmpty()) Text(bt("ما في دردشات محفوظة لسا.", "No saved chats yet."), Modifier.padding(horizontal = 24.dp, vertical = 12.dp), color = W.muted, fontSize = 13.sp)
+            list.forEach { e ->
+                Row(Modifier.fillMaxWidth().clickable { onOpen(e.id) }.padding(horizontal = 24.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Icon(Icons.Outlined.ChatBubbleOutline, null, Modifier.size(18.dp), tint = W.icon)
+                    Column(Modifier.weight(1f).padding(horizontal = 12.dp)) {
+                        Text(e.title, color = W.ink, fontSize = 14.sp, fontWeight = if (e.id == currentId) FontWeight.Bold else FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        Text(android.text.format.DateUtils.getRelativeTimeSpanString(e.at, System.currentTimeMillis(), android.text.format.DateUtils.MINUTE_IN_MILLIS).toString() + if (e.id == currentId) bt(" · الحالية", " · current") else "", color = W.muted, fontSize = 11.sp)
+                    }
+                    WIconBtn(LuTrash2, bt("حذف", "Delete"), size = 32.dp, glyph = 16.dp, tint = W.muted) { onDelete(e.id) }
+                }
             }
         }
     }
@@ -251,7 +311,7 @@ fun studioChips(ctx: Context, s: JSONObject): List<String> {
 
 // ───────────────────────── Chat bubbles: user = dark, Naje Brand = light ─────────────────────────
 
-/** Naje's emoji tapback on a user bubble: small pill on the bubble's bottom corner, pops in with a springy overshoot. */
+/** Naje's emoji tapback on a user bubble: a small pill tucked just under the bubble's bottom corner; pops in with a springy overshoot. */
 @Composable fun ReactionPill(emoji: String, modifier: Modifier = Modifier) {
     val still = LocalStill.current
     val sc = remember(emoji) { androidx.compose.animation.core.Animatable(if (still) 1f else .25f) }
@@ -259,19 +319,23 @@ fun studioChips(ctx: Context, s: JSONObject): List<String> {
     Text(emoji, modifier.graphicsLayer { scaleX = sc.value; scaleY = sc.value }.clip(CircleShape).background(W.canvas).border(1.dp, W.line, CircleShape).padding(horizontal = 7.dp, vertical = 2.dp), fontSize = 13.sp)
 }
 
-/** Dark bubble, one side (Alignment.End, same side as the app's other chats). */
+private val UserShape = RoundedCornerShape(topStart = 22.dp, topEnd = 22.dp, bottomStart = 22.dp, bottomEnd = 7.dp)
+private val NajeShape = RoundedCornerShape(topStart = 22.dp, topEnd = 22.dp, bottomStart = 7.dp, bottomEnd = 22.dp)
+
+/** Dark bubble, one side (Alignment.End, same side as the app's other chats). The reaction sits UNDER the bubble. */
 @Composable fun BrandUserBubble(reaction: String?, modifier: Modifier = Modifier, content: @Composable ColumnScope.() -> Unit) =
-    Column(Modifier.fillMaxWidth().padding(bottom = if (reaction != null) 10.dp else 0.dp), horizontalAlignment = Alignment.End) {
-        Box(Modifier.padding(start = 40.dp)) {
-            Column(modifier.widthIn(max = 320.dp).clip(RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp, bottomStart = 20.dp, bottomEnd = 6.dp)).background(W.ink).padding(horizontal = 14.dp, vertical = 10.dp), content = content)
-            if (reaction != null) ReactionPill(reaction, Modifier.align(Alignment.BottomStart).offset(x = (-6).dp, y = 10.dp))
+    Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.End) {
+        Column(modifier.padding(start = 44.dp).widthIn(max = 320.dp).clip(UserShape).background(W.ink).padding(horizontal = 16.dp, vertical = 11.dp), content = content)
+        androidx.compose.animation.AnimatedVisibility(reaction != null, enter = androidx.compose.animation.fadeIn(androidx.compose.animation.core.tween(160)) + androidx.compose.animation.expandVertically(androidx.compose.animation.core.tween(200)),
+            exit = androidx.compose.animation.fadeOut(androidx.compose.animation.core.tween(120)) + androidx.compose.animation.shrinkVertically(androidx.compose.animation.core.tween(160))) {
+            Box(Modifier.padding(end = 14.dp, top = 4.dp)) { ReactionPill(reaction.orEmpty()) }
         }
     }
 
 /** Light bubble, the other side: Naje Brand speaking. */
 @Composable fun BrandNajeBubble(modifier: Modifier = Modifier, wide: Boolean = false, content: @Composable ColumnScope.() -> Unit) =
     Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.Start) {
-        Column(modifier.padding(end = if (wide) 6.dp else 28.dp).then(if (wide) Modifier.fillMaxWidth() else Modifier.widthIn(max = 336.dp)).clip(RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp, bottomStart = 6.dp, bottomEnd = 20.dp)).background(W.zinc100).border(1.dp, W.line.copy(alpha = .6f), RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp, bottomStart = 6.dp, bottomEnd = 20.dp)).padding(horizontal = 14.dp, vertical = 10.dp), content = content)
+        Column(modifier.padding(end = if (wide) 6.dp else 32.dp).then(if (wide) Modifier.fillMaxWidth() else Modifier.widthIn(max = 336.dp)).clip(NajeShape).background(W.zinc100).border(1.dp, W.line.copy(alpha = .5f), NajeShape).padding(horizontal = 16.dp, vertical = 11.dp), content = content)
     }
 
 @Composable private fun Thumbs(list: List<ByteArray>) {
@@ -297,13 +361,13 @@ fun brandGroups(feed: List<BrandFeed>): List<List<BrandFeed>> {
 }
 
 @Composable fun BrandTurn(group: List<BrandFeed>, onSubmit: (BrandFeed.Ask, Boolean) -> Unit, onConfirm: (BrandFeed.Ready) -> Unit, enabled: Boolean) {
-    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(if (group.first() is BrandFeed.UserMsg) 14.dp else 8.dp)) {
+    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(if (group.first() is BrandFeed.UserMsg) 10.dp else 8.dp)) {
         group.forEach { item ->
             when (item) {
                 is BrandFeed.UserText -> BrandUserBubble(item.reaction) {
                     if (item.thumbs.isNotEmpty()) Thumbs(item.thumbs)
                     if (item.files.isNotEmpty()) ChipFlow(item.files)
-                    if (item.text.isNotBlank()) Text(item.text, color = W.inverse, fontSize = 15.sp, lineHeight = 23.sp)
+                    if (item.text.isNotBlank()) Text(item.text, color = W.inverse, fontSize = 15.5.sp, lineHeight = 24.sp)
                 }
                 is BrandFeed.UserStudio -> BrandUserBubble(item.reaction, Modifier.fillMaxWidth(.94f)) {
                     Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(bottom = 8.dp)) {
@@ -315,9 +379,9 @@ fun brandGroups(feed: List<BrandFeed>): List<List<BrandFeed>> {
                 }
                 is BrandFeed.UserAnswer -> BrandUserBubble(item.reaction) {
                     if (item.chips.isNotEmpty()) ChipFlow(item.chips)
-                    if (item.text.isNotBlank()) Text(item.text, color = W.inverse, fontSize = 15.sp, lineHeight = 23.sp)
+                    if (item.text.isNotBlank()) Text(item.text, color = W.inverse, fontSize = 15.5.sp, lineHeight = 24.sp)
                 }
-                is BrandFeed.Lite -> BrandNajeBubble { Text(item.text, color = W.ink, fontSize = 15.sp, lineHeight = 24.sp) }
+                is BrandFeed.Lite -> BrandNajeBubble { Text(item.text, color = W.ink, fontSize = 15.5.sp, lineHeight = 25.sp) }
                 is BrandFeed.Note -> BrandNajeBubble { Text(item.text, color = W.muted, fontSize = 13.sp, lineHeight = 20.sp) }
                 is BrandFeed.Ask -> AskCards(item, onSubmit, enabled)
                 is BrandFeed.Ready -> ReadyCard(item, onConfirm, enabled)
@@ -333,11 +397,11 @@ fun brandGroups(feed: List<BrandFeed>): List<List<BrandFeed>> {
     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(14.dp)) {
         items.forEach { m ->
             val id = m.key ?: "${m.who}:${m.at}"; val user = m.who == "user"
-            if (user) BrandUserBubble(reactions[id]) { Text(m.text, color = W.inverse, fontSize = 15.sp, lineHeight = 23.sp) }
+            if (user) BrandUserBubble(reactions[id]) { Text(m.text, color = W.inverse, fontSize = 15.5.sp, lineHeight = 24.sp) }
             else Column(Modifier.fillMaxWidth().padding(bottom = if (reactions[id] != null) 10.dp else 0.dp), horizontalAlignment = Alignment.Start) {
                 if (m.who == "designer" && m.tone == "question") Text(bt("سؤال من المصمّم", "The designer asks"), color = W.muted, fontSize = 11.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(bottom = 3.dp, start = 6.dp))
                 BrandNajeBubble(Modifier.combinedClickable(onClick = {}, onLongClick = { picking = if (picking == id) null else id })) {
-                    if (m.text.contains("![")) RichText(m.text) else Text(m.text, color = W.ink, fontSize = 15.sp, lineHeight = 24.sp) }
+                    if (m.text.contains("![")) RichText(m.text) else Text(m.text, color = W.ink, fontSize = 15.5.sp, lineHeight = 25.sp) }
                 androidx.compose.animation.AnimatedVisibility(picking == id) {
                     Row(Modifier.padding(top = 6.dp).clip(CircleShape).background(W.canvas).border(1.dp, W.line, CircleShape).padding(horizontal = 6.dp, vertical = 3.dp)) {
                         Converse.PALETTE.forEach { e -> Text(e, fontSize = 18.sp, modifier = Modifier.clip(CircleShape).clickable { onReact(m, if (reactions[id] == e) null else e); picking = null }.padding(5.dp)) } } }
@@ -356,14 +420,16 @@ fun brandGroups(feed: List<BrandFeed>): List<List<BrandFeed>> {
     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         ask.questions.forEach { q ->
             val picked = ask.picks[q.id].orEmpty()
-            Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(W.elevated).border(1.dp, W.line.copy(alpha = .9f), RoundedCornerShape(16.dp)).padding(14.dp)) {
+            Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp)).background(W.elevated).border(1.dp, W.line.copy(alpha = .8f), RoundedCornerShape(20.dp)).padding(16.dp)) {
                 if (q.kind == "suggestion") Text(bt("اقتراح من ناجي", "Naje's suggestion"), Modifier.padding(bottom = 6.dp).clip(RoundedCornerShape(7.dp)).background(W.amber.copy(alpha = .16f)).padding(horizontal = 8.dp, vertical = 2.dp), color = W.amber700, fontSize = 10.sp, fontWeight = FontWeight.Bold)
                 Text(q.text, color = W.ink, fontSize = 14.sp, lineHeight = 22.sp, fontWeight = FontWeight.SemiBold)
                 if (q.multi) Text(bt("تقدر تختار أكثر من خيار", "Pick as many as you like"), Modifier.padding(top = 2.dp), color = W.muted, fontSize = 11.sp)
                 if (q.options.isNotEmpty()) FlowRow(Modifier.padding(top = 10.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     q.options.forEach { o ->
                         val on = o in picked
-                        Row(Modifier.clip(RoundedCornerShape(12.dp)).background(if (on) W.ink else W.canvas).border(1.dp, if (on) W.ink else W.line, RoundedCornerShape(12.dp))
+                        val chipBg by androidx.compose.animation.animateColorAsState(if (on) W.ink else W.canvas, androidx.compose.animation.core.tween(180), label = "chipBg")
+                        val chipEdge by androidx.compose.animation.animateColorAsState(if (on) W.ink else W.line, androidx.compose.animation.core.tween(180), label = "chipEdge")
+                        Row(Modifier.pressScale().clip(RoundedCornerShape(14.dp)).background(chipBg).border(1.dp, chipEdge, RoundedCornerShape(14.dp))
                             .clickable(enabled = enabled) { ask.picks[q.id] = if (q.multi) (if (on) picked - o else picked + o) else (if (on) emptySet() else setOf(o)) }
                             .padding(horizontal = 12.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                             Text(o, color = if (on) W.inverse else W.zinc700, fontSize = 13.sp, lineHeight = 18.sp, fontWeight = if (on) FontWeight.SemiBold else FontWeight.Medium)
@@ -387,7 +453,7 @@ fun brandGroups(feed: List<BrandFeed>): List<List<BrandFeed>> {
 /** The finished brief: what Naje understood, the points quote, then confirm. */
 @Composable private fun ReadyCard(r: BrandFeed.Ready, onConfirm: (BrandFeed.Ready) -> Unit, enabled: Boolean) {
     val dim = if (r.stale) .5f else 1f
-    Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(W.elevated).border(1.dp, W.line.copy(alpha = .9f), RoundedCornerShape(16.dp)).padding(14.dp)) {
+    Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp)).background(W.elevated).border(1.dp, W.line.copy(alpha = .8f), RoundedCornerShape(20.dp)).padding(16.dp)) {
         Text(bt("ملخّص طلبك", "Your brief"), color = W.muted.copy(alpha = dim), fontSize = 11.sp, fontWeight = FontWeight.Bold)
         if (r.summary.isNotBlank()) Text(r.summary, Modifier.padding(top = 6.dp), color = W.ink.copy(alpha = dim), fontSize = 14.sp, lineHeight = 23.sp)
         r.quote?.let { q -> BrandQuoteLine(q, Modifier.padding(top = 10.dp)) }

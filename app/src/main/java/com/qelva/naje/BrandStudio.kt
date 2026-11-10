@@ -18,6 +18,8 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.animation.Crossfade
+import androidx.compose.foundation.gestures.animateScrollBy
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -343,6 +345,17 @@ private object BrandSamples {
         talk.clear(); reacts.clear(); held.clear()
     }
 
+    var showPast by remember { mutableStateOf(false) }; var askClear by remember { mutableStateOf(false) }
+    var pastList by remember { mutableStateOf<List<BrandStore.Entry>>(emptyList()) }
+    fun openChat(id: String) {
+        if (id == chatId) return
+        val s2 = BrandSessions.get(ctx, id)
+        job = null; versions = emptyList(); region = null; selecting = false; input = ""; attachments = emptyList(); quote = null; err = null
+        talk.clear(); reacts.clear(); held.clear(); talk.addAll(s2.restoredTalk); reacts.putAll(s2.restoredReacts)
+        chatId = id
+    }
+    fun clearChat() { val old = chatId; newChat(); if (!preview) BrandStore.delete(ctx, old) }
+
     // ── Brief loop: Core decides what it needs, Lite asks the user, answers go back until status = ready ──
     fun applyBrief(br: BriefState) {
         session.brief = br
@@ -478,12 +491,18 @@ private object BrandSamples {
     val locked = accessKnown && !preview && !BrandAccess.allowed && quote?.optBoolean("allowed", false) != true
     val cur = job
     val listState = rememberLazyListState()
-    val tail = session.feed.size + (if (briefBusy) 1 else 0) + (if (cur != null) 3 else 0)
-    LaunchedEffect(tail, session.tab) { if (tail > 0 && session.tab == "chat") { delay(60); listState.animateScrollToItem(maxOf(0, listState.layoutInfo.totalItemsCount - 1)) } }
+    val tail = listOf(session.feed.size, briefBusy, cur?.optString("id"), cur?.optString("status"), cur?.optJSONArray("events")?.length(), talk.size).joinToString("|")
+    LaunchedEffect(tail, session.tab) {
+        if (session.tab != "chat" || (session.feed.isEmpty() && cur == null)) return@LaunchedEffect
+        delay(80)   // let the new item measure, then glide to the very bottom (item top first, then the remainder)
+        val last = listState.layoutInfo.totalItemsCount - 1
+        if (last >= 0) { listState.animateScrollToItem(last); if (listState.canScrollForward) listState.animateScrollBy(100000f, androidx.compose.animation.core.tween(280, easing = androidx.compose.animation.core.FastOutSlowInEasing)) }
+    }
     val hasChat = session.feed.isNotEmpty() || cur != null
     Box(Modifier.fillMaxSize().background(W.canvas)) {
         Column(Modifier.fillMaxSize()) {
-            BrandHeader(session.tab, { session.tab = it }, back, if (hasChat && !busy && !briefBusy) ({ newChat() }) else null)
+            BrandHeader(session.tab, { session.tab = it }, back, hasChat, !busy && !briefBusy, onNew = { newChat() },
+                onPast = { pastList = if (preview) emptyList() else BrandStore.list(ctx); showPast = true }, onClear = { askClear = true })
             if (locked) {
                 Column(Modifier.weight(1f).fillMaxWidth().padding(32.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
                     Icon(Icons.Outlined.Lock, null, tint = W.ink, modifier = Modifier.size(36.dp))
@@ -491,13 +510,14 @@ private object BrandSamples {
                     Text(b("متاح مع باقة Naje Design أو Naje Ultra.", "Available with the Naje Design plan or Naje Ultra."), color = W.muted, fontSize = 13.sp, modifier = Modifier.padding(top = 6.dp))
                     Spacer(Modifier.height(18.dp)); WPill(b("عرض الباقات", "See plans"), primary = true) { PayGate.show = true }
                 }
-            } else if (session.tab == "studio") {
+            } else Crossfade(session.tab, Modifier.weight(1f).fillMaxWidth(), animationSpec = androidx.compose.animation.core.tween(220), label = "brandTab") { tabNow ->
+              if (tabNow == "studio") {
                 // Studio = the Creatively form, embedded in this chat. «توليد» posts the structured request into the chat.
-                Box(Modifier.weight(1f).fillMaxWidth()) {
+                Box(Modifier.fillMaxSize()) {
                     CreativelyStudio(preview, {}, CreativeEmbed(session.form, briefBusy || (busy && job?.optString("status") == "running")) { studio, images -> onStudioGenerate(studio, images) })
                 }
-            } else Column(Modifier.weight(1f).fillMaxWidth()) {
-                LazyColumn(Modifier.weight(1f).fillMaxWidth(), state = listState, contentPadding = PaddingValues(horizontal = 14.dp, vertical = 10.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+              } else Column(Modifier.fillMaxSize()) {
+                LazyColumn(Modifier.weight(1f).fillMaxWidth(), state = listState, contentPadding = PaddingValues(horizontal = 14.dp, vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(18.dp)) {
                     if (cur == null && session.feed.isEmpty()) {
                         item(key = "hero") { BrandHero() }
                         if (attachments.isEmpty()) item(key = "chips") { BrandSuggestions(shownKind?.second ?: kind.second) { input = it } }
@@ -506,8 +526,12 @@ private object BrandSamples {
                             items(projects, key = { "p" + it.optString("id") }) { p -> BrandProjectRow(p) { open(p.optString("id")) } }
                         }
                     }
-                    items(brandGroups(session.feed.toList()), key = { "g" + it.first().key }) { g -> BrandTurn(g, onSubmit = { ask, d -> submitAsk(ask, d) }, onConfirm = { confirmBrief(it) }, enabled = !briefBusy && !busy) }
-                    if (briefBusy) item(key = "briefbusy") { BrandNajeBubble { Row(verticalAlignment = Alignment.CenterVertically) { NajeThinking(22.dp); Text(b("عم أجهّز طلبك…", "Preparing your brief…"), Modifier.padding(start = 10.dp), color = W.icon, fontSize = 13.sp) } } }
+                    items(brandGroups(session.feed.toList()), key = { "g" + it.first().key }) { g ->
+                        val fresh = g.last().born - session.createdAt > 400   // restored messages just appear; new ones glide in
+                        val turn = @Composable { BrandTurn(g, onSubmit = { ask, d -> submitAsk(ask, d) }, onConfirm = { confirmBrief(it) }, enabled = !briefBusy && !busy) }
+                        if (fresh) AppearIn("g" + g.first().key) { turn() } else turn()
+                    }
+                    if (briefBusy) item(key = "briefbusy") { AppearIn("briefbusy") { BrandNajeBubble { Row(verticalAlignment = Alignment.CenterVertically) { NajeThinking(22.dp); Text(b("عم أجهّز طلبك…", "Preparing your brief…"), Modifier.padding(start = 10.dp), color = W.icon, fontSize = 13.sp) } } } }
                     if (cur != null) {
                         item(key = "jobhead") {
                             BrandJobHeader(cur, versions.size.coerceAtLeast(cur.optInt("version", 1)), onBack = { newChat() },
@@ -554,13 +578,21 @@ private object BrandSamples {
                 val core = "Naje Core" to "core"
                 Composer(input, { input = it }, (busy && job?.optString("status") != "running") || briefBusy, studio, if (autoKind) autoLabel else kind.first, {},
                     core, {}, onAttach = { if (attachments.size < 6) picker.launch(BRAND_FILE_TYPES) }, tiers = listOf(core),
-                    menu = menu, note = (listOfNotNull(if (!autoKind && !editing && legacyKinds) kind.first else null) + smart + listOfNotNull(note)).joinToString("  ·  ").ifBlank { null }, modeRows = false, holdSend = attachments.any { it.loading }) { send() }
+                    menu = menu, note = null, modeRows = false, holdSend = attachments.any { it.loading }) { send() }
             }
+              }
         }
         if (showVersions) VersionsSheet(versions, cur?.optString("id"), onClose = { showVersions = false },
             onOpen = { v -> showVersions = false; open(v.optString("id")) },
             onCompare = { v -> showVersions = false; versions.firstOrNull { it.optString("id") == cur?.optString("id") }?.let { c -> compare = v to c } })
         compare?.let { (a, c) -> CompareView(a, c) { compare = null } }
+        if (showPast) BrandPastChats(pastList, chatId, onOpen = { showPast = false; openChat(it) },
+            onDelete = { id -> BrandStore.delete(ctx, id); pastList = pastList.filterNot { it.id == id }; if (id == chatId) { newChat() } }, onClose = { showPast = false })
+        if (askClear) AlertDialog(onDismissRequest = { askClear = false }, containerColor = W.canvas,
+            title = { Text(b("مسح هالدردشة؟", "Clear this chat?"), color = W.ink, fontWeight = FontWeight.Bold, fontSize = 16.sp) },
+            text = { Text(b("بتنمسح المحادثة من الجهاز. التصاميم المحفوظة بمشاريعك بتضل.", "The conversation is removed from this device. Designs saved in your projects stay."), color = W.muted, fontSize = 13.sp, lineHeight = 20.sp) },
+            confirmButton = { TextButton({ askClear = false; clearChat() }) { Text(b("مسح", "Clear"), color = W.rose, fontWeight = FontWeight.Bold) } },
+            dismissButton = { TextButton({ askClear = false }) { Text(b("إلغاء", "Cancel"), color = W.zinc700) } })
     }
 }
 

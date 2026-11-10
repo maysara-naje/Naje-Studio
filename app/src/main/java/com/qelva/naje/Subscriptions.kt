@@ -40,7 +40,7 @@ fun activeSub(planId: String): JSONObject? {
     if (exp > 0 && expPts > 0) lines += if (Lang.en) "${Insufficient.fmtPts(expPts)} of your points expire on ${walletDate(exp)}" else "نقاطك بتخلص بتاريخ ${walletDate(exp)} (${Insufficient.fmtPts(expPts)} نقطة)"
     val subs = w.optJSONArray("subscriptions")
     if (subs != null) for (i in 0 until subs.length()) { val s = subs.optJSONObject(i) ?: continue; if (!s.optBoolean("active")) continue
-        val name = (PACKAGES + SPECIALIST_PACKAGES).firstOrNull { it.id == s.optString("plan") }?.name ?: s.optString("plan")
+        val name = planPkg(s.optString("plan"))?.name ?: s.optString("plan")
         val renews = s.optLong("renewsAt", 0L); val ends = s.optLong("endsAt", 0L)
         lines += when {
             renews > 0 -> if (Lang.en) "$name renews on ${walletDate(renews)}" else "$name بيتجدد بتاريخ ${walletDate(renews)}"

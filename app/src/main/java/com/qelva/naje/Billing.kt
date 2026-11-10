@@ -23,7 +23,18 @@ import kotlin.coroutines.resume
  */
 object Billing : PurchasesUpdatedListener {
     /** tier id → Play product id (see PLAY_PRODUCTS.md) */
-    val PRODUCT_OF = mapOf("lite" to "naje_lite_monthly", "core" to "naje_core_monthly", "pro" to "naje_pro_monthly", "ultra" to "naje_ultra_monthly", "dev" to "naje_dev_monthly", "design" to "naje_design_monthly")
+    val PRODUCT_OF = mapOf(
+        "lite" to "naje_lite_monthly", "core" to "naje_core_monthly", "pro" to "naje_pro_monthly", "ultra" to "naje_ultra_monthly",
+        "design_lite" to "naje_design_lite_monthly", "design_pro" to "naje_design_monthly", "design" to "naje_design_monthly",
+        "dev_lite" to "naje_dev_monthly", "dev_pro" to "naje_dev_pro_monthly", "dev" to "naje_dev_monthly")
+    /** Subscription SKUs already in Play Console (price may still need editing). Missing ones show «قريباً». */
+    private val KNOWN_IN_PLAY = setOf("naje_lite_monthly", "naje_core_monthly", "naje_pro_monthly", "naje_ultra_monthly", "naje_dev_monthly", "naje_design_monthly")
+    fun hasStoreProduct(pkgId: String): Boolean {
+        val pid = PRODUCT_OF[pkgId] ?: TOPUP_OF[pkgId] ?: return false
+        if (PreviewFlags.preview) return pid in KNOWN_IN_PLAY
+        return pid !in missing && details.containsKey(pid)
+    }
+
     /** Old one-time products: only to finish purchases made before subscriptions. */
     private val LEGACY_INAPP = setOf("naje_lite", "naje_core", "naje_pro", "naje_ultra", "naje_dev", "naje_design")
     /** One-time top-ups (INAPP consumables) → credited by /api/play/verify as a 3-month lot, then consumed. */
@@ -282,8 +293,10 @@ object Billing : PurchasesUpdatedListener {
         res.onSuccess { j ->
             val st = j.optString("status")
             if (st in setOf("credited", "already_credited")) {
-                if (p.products.firstOrNull() == "naje_design") BrandAccess.specialist = (BrandAccess.specialist + "design").distinct()
-                if (p.products.firstOrNull() == "naje_dev") BrandAccess.specialist = (BrandAccess.specialist + "dev").distinct()
+                when (p.products.firstOrNull()) {
+                    "naje_design" -> BrandAccess.specialist = (BrandAccess.specialist + "design_pro").distinct()
+                    "naje_dev" -> BrandAccess.specialist = (BrandAccess.specialist + "dev_lite").distinct()
+                }
                 val pts = j.optInt("points_added")
                 val restored = st == "already_credited" || recovering
                 status.value = if (restored)
@@ -307,8 +320,12 @@ object Billing : PurchasesUpdatedListener {
         busy.value = null
         res.onSuccess { j ->
             j.optJSONObject("wallet")?.let { wallet.value = it }
-            if (pid == "naje_design_monthly") BrandAccess.specialist = (BrandAccess.specialist + "design").distinct()
-            if (pid == "naje_dev_monthly") BrandAccess.specialist = (BrandAccess.specialist + "dev").distinct()
+            when (pid) {
+                "naje_design_monthly" -> BrandAccess.specialist = (BrandAccess.specialist + "design_pro").distinct()
+                "naje_design_lite_monthly" -> BrandAccess.specialist = (BrandAccess.specialist + "design_lite").distinct()
+                "naje_dev_monthly" -> BrandAccess.specialist = (BrandAccess.specialist + "dev_lite").distinct()
+                "naje_dev_pro_monthly" -> BrandAccess.specialist = (BrandAccess.specialist + "dev_pro").distinct()
+            }
             val pts = j.optInt("points_added")
             status.value = if (pts > 0) tr(R.string.bill_done, pts) else if (Lang.en) "Subscription is active" else "اشتراكك فعّال"
             hapticView?.let { Haptic.confirm(it) }

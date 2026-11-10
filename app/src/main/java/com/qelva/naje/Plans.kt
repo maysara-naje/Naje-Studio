@@ -16,6 +16,7 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
@@ -44,7 +45,8 @@ private fun l(ar: String, en: String) = if (Lang.en) en else ar
         Billing.hapticView = view
         onDispose { window?.clearFlags(android.view.WindowManager.LayoutParams.FLAG_SECURE); if (Billing.hapticView === view) Billing.hapticView = null }
     }
-    Surface(Modifier.fillMaxSize(), color = W.canvas) { Column(Modifier.fillMaxSize().systemBarsPadding()) {
+    val scrim = if (IsDark) Color(0xFF0E0E10) else Color(0xFFE8E8ED)
+    Surface(Modifier.fillMaxSize(), color = scrim) { Column(Modifier.fillMaxSize().systemBarsPadding()) {
         Row(Modifier.fillMaxWidth().height(56.dp).padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
             IconButton(onBack) { Icon(Icons.AutoMirrored.Outlined.ArrowBack, l("رجوع", "Back"), tint = W.ink) }
             Text(l("الباقات والرصيد", "Plans & balance"), color = W.ink, fontSize = 17.sp, fontWeight = FontWeight.SemiBold)
@@ -56,6 +58,7 @@ private fun l(ar: String, en: String) = if (Lang.en) en else ar
 @Composable fun PlansContent() {
     LaunchedEffect(Unit) { if (PreviewFlags.preview && Billing.wallet.value == null) Billing.wallet.value = previewWallet() else Billing.refreshWallet() }
     val blocked = PreviewFlags.screen == "billing-unavailable"
+    var tab by remember { mutableStateOf(if (PreviewFlags.preview && PreviewFlags.sub in listOf("designers", "devs")) PreviewFlags.sub else "all") }
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 20.dp).padding(bottom = 40.dp)) {
         PayGate.reason?.let { Spacer(Modifier.height(8.dp)); InsufficientNote(it) }
         WalletHero()
@@ -63,17 +66,33 @@ private fun l(ar: String, en: String) = if (Lang.en) en else ar
         if (blocked) RegionUnavailableCard()
         Billing.status.value?.let { Text(it, color = W.muted, fontSize = 13.sp, modifier = Modifier.padding(top = 12.dp)) }
         PlansLabel(l("الباقات الشهرية", "Monthly plans"))
-        Column(Modifier.padding(top = 6.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) { PACKAGES.forEach { p -> PlanRow(p, blocked, big = true) } }
+        PlanTabs(tab) { tab = it }
+        val list = when (tab) { "designers" -> DESIGN_PACKAGES; "devs" -> DEV_PACKAGES; else -> PACKAGES }
+        if (tab != "all") Text(l("بتنضاف فوق باقتك الحالية بدون ما تغيّر مستواها.", "Added on top of your current plan without changing its level."),
+            color = W.muted, fontSize = 13.sp, lineHeight = 20.sp, modifier = Modifier.padding(top = 10.dp))
+        Column(Modifier.padding(top = 12.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) { list.forEach { p -> PlanRow(p, blocked, big = tab == "all") } }
         PlansLabel(l("شحن رصيد", "Top up"))
         Text(l("دفعة لمرة وحدة، بدون اشتراك. النقاط بتخلص بعد ٣ شهور من إضافتها.", "One payment, no subscription. Points expire 3 months after they're added."),
             color = W.muted, fontSize = 13.sp, lineHeight = 20.sp)
         TopUpGrid(blocked)
-        PlansLabel(l("باقات متخصصة", "Specialist plans"))
-        Text(l("بتنضاف فوق باقتك الحالية بدون ما تغيّر مستواها.", "Added on top of your current plan without changing its level."), color = W.muted, fontSize = 13.sp)
-        Column(Modifier.padding(top = 12.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) { SPECIALIST_PACKAGES.forEach { p -> PlanRow(p, blocked, big = false) } }
         Text(l("الاشتراك بيتجدد تلقائياً كل شهر، وبتقدر تلغيه من Google Play بأي وقت. نقاط كل شهر بتخلص بعد ٣ شهور من إضافتها.",
             "Plans renew automatically each month; cancel anytime in Google Play. Each month's points expire 3 months after they're added."),
             color = W.muted, fontSize = 12.sp, lineHeight = 18.sp, modifier = Modifier.padding(top = 28.dp))
+    }
+}
+
+@Composable private fun PlanTabs(tab: String, onPick: (String) -> Unit) {
+    val items = listOf("all" to l("للجميع", "Everyone"), "designers" to l("للمصممين", "Designers"), "devs" to l("للمبرمجين", "Developers"))
+    val track = if (IsDark) Color(0xFF1A1A1D) else Color.White
+    val line = if (IsDark) Color.White.copy(0.10f) else Color(0x1409090B)
+    Row(Modifier.fillMaxWidth().padding(top = 4.dp).shadow(8.dp, RoundedCornerShape(16.dp), ambientColor = Color.Black.copy(if (IsDark) 0.40f else 0.08f), spotColor = Color.Black.copy(if (IsDark) 0.40f else 0.08f))
+        .clip(RoundedCornerShape(16.dp)).background(track).border(1.dp, line, RoundedCornerShape(16.dp)).padding(3.dp),
+        horizontalArrangement = Arrangement.spacedBy(3.dp)) {
+        items.forEach { (id, label) ->
+            val on = tab == id
+            Box(Modifier.weight(1f).height(36.dp).clip(RoundedCornerShape(13.dp)).background(if (on) W.ink else Color.Transparent).clickable { onPick(id) }, contentAlignment = Alignment.Center) {
+                Text(label, color = if (on) W.inverse else W.ink, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, maxLines = 1) }
+        }
     }
 }
 
@@ -93,7 +112,7 @@ private fun l(ar: String, en: String) = if (Lang.en) en else ar
         val subs = w?.optJSONArray("subscriptions")
         val active = (0 until (subs?.length() ?: 0)).mapNotNull { subs!!.optJSONObject(it) }.filter { it.optBoolean("active") }
         if (active.isEmpty()) Text(l("ما عندك اشتراك هلأ.", "No active plan."), color = W.row, fontSize = 13.sp, modifier = Modifier.padding(top = 2.dp))
-        active.forEach { s -> val name = (PACKAGES + SPECIALIST_PACKAGES).firstOrNull { it.id == s.optString("plan") }?.name ?: s.optString("plan")
+        active.forEach { s -> val name = planPkg(s.optString("plan"))?.name ?: s.optString("plan")
             val renews = s.optLong("renewsAt", 0L); val ends = s.optLong("endsAt", 0L)
             Text(when { renews > 0 -> l("$name · بيتجدد بتاريخ ${walletDate(renews)}", "$name · renews on ${walletDate(renews)}")
                 ends > 0 -> l("$name · بينتهي بتاريخ ${walletDate(ends)}", "$name · ends on ${walletDate(ends)}"); else -> name }, color = W.row, fontSize = 13.sp, modifier = Modifier.padding(top = 2.dp)) }
@@ -102,35 +121,50 @@ private fun l(ar: String, en: String) = if (Lang.en) en else ar
 
 @Composable private fun PlanRow(p: Pkg, blocked: Boolean, big: Boolean) {
     val ctx = LocalContext.current; var open by remember { mutableStateOf(false) }
-    val sub = activeSub(p.id); val busy = Billing.busy.value
-    val sh = RoundedCornerShape(if (big) 24.dp else 20.dp)
-    Column(Modifier.fillMaxWidth().clip(sh).tierWash(p.id, if (big) 1f else .7f).clickable { open = !open }.padding(horizontal = 20.dp, vertical = if (big) 20.dp else 18.dp)) {
+    val sub = activeSub(p.id) ?: activeSub(when (p.id) { "design_pro" -> "design"; "dev_lite" -> "dev"; else -> "" })
+    val busy = Billing.busy.value
+    val ready = Billing.hasStoreProduct(p.id)
+    val sh = RoundedCornerShape(24.dp)
+    Column(Modifier.fillMaxWidth().planGlass(sh).clickable { open = !open }.padding(horizontal = 20.dp, vertical = if (big) 20.dp else 18.dp)) {
         Row(verticalAlignment = Alignment.Top) {
             Column(Modifier.weight(1f)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text(p.name, color = W.ink, fontSize = if (big) 17.sp else 15.sp, fontWeight = FontWeight.SemiBold)
-                    p.badge?.let { Text(it, color = W.icon, fontSize = 11.sp, modifier = Modifier.padding(start = 8.dp).clip(CircleShape).background(W.canvas.copy(alpha = .75f)).padding(horizontal = 8.dp, vertical = 2.dp)) } }
-                Text(p.tagline, color = W.muted, fontSize = 13.sp)
+                    Text(p.name, color = W.ink, fontSize = if (big) 17.sp else 16.sp, fontWeight = FontWeight.SemiBold)
+                    p.badge?.let { Text(it, color = W.icon, fontSize = 11.sp, modifier = Modifier.padding(start = 8.dp).clip(CircleShape).background((if (IsDark) Color.White else Color.Black).copy(alpha = .08f)).padding(horizontal = 8.dp, vertical = 2.dp)) } }
+                Text(p.tagline, color = W.muted, fontSize = 13.sp, lineHeight = 18.sp, modifier = Modifier.padding(top = 2.dp))
             }
             Column(horizontalAlignment = Alignment.End) {
                 Text((Billing.prices[p.id]?.takeIf { it.isNotBlank() } ?: "$${p.usd}") + l(" · شهري", " / month"), color = W.ink, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
                 Text(l("${p.points} نقطة كل شهر", "${p.points} points a month"), color = W.muted, fontSize = 12.sp) }
         }
-        (if (open) p.features.drop(1) else p.features.drop(1).take(3)).forEach { f -> Text("·  $f", color = W.row, fontSize = 13.sp, lineHeight = 20.sp, modifier = Modifier.padding(top = 4.dp)) }
+        (if (open) p.features.drop(1) else p.features.drop(1).take(3)).forEach { f -> Text("·  $f", color = W.row, fontSize = 13.sp, lineHeight = 20.sp, modifier = Modifier.padding(top = 6.dp)) }
         if (p.features.size > 4) Text(if (open) l("أقل", "Less") else l("كل المميزات", "All benefits"), color = W.ink, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(top = 6.dp))
         if (sub != null) { Text(sub.optLong("renewsAt", 0L).takeIf { it > 0 }?.let { l("مشترك · بيتجدد بتاريخ ${walletDate(it)}", "Subscribed · renews on ${walletDate(it)}") } ?: l("مشترك · التجديد موقّف", "Subscribed · renewal is off"),
                 color = W.ink, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(top = 10.dp)); ManageSubscriptionButton(Billing.PRODUCT_OF[p.id]) }
-        else if (!blocked) Button({ Billing.buy(Billing.activityOf(ctx), p.id) }, Modifier.padding(top = 12.dp).heightIn(min = 40.dp), shape = CircleShape, enabled = busy == null,
+        else if (!blocked && ready) Button({ Billing.buy(Billing.activityOf(ctx), p.id) }, Modifier.padding(top = 12.dp).heightIn(min = 40.dp), shape = CircleShape, enabled = busy == null,
             colors = ButtonDefaults.buttonColors(W.ink, W.inverse)) {
             Text(if (busy == p.id) l("بانتظار Google Play…", "Waiting for Google Play…") else l("اشترك الآن", "Subscribe now"), fontSize = 13.sp) }
+        else if (!blocked && !ready) Button({}, Modifier.padding(top = 12.dp).heightIn(min = 40.dp), shape = CircleShape, enabled = false,
+            colors = ButtonDefaults.buttonColors(W.ink.copy(alpha = .18f), W.muted)) {
+            Text(l("قريباً", "Coming soon"), fontSize = 13.sp) }
     }
+}
+
+@Composable private fun Modifier.planGlass(sh: RoundedCornerShape): Modifier {
+    val dark = IsDark
+    val card = if (dark) Color(0xFF1C1C1F) else Color.White
+    val stroke = if (dark) Color.White.copy(0.10f) else Color.White
+    val edge = if (dark) Color.White.copy(0.06f) else Color(0x1409090B)
+    val sheen = Brush.linearGradient(listOf(Color.White.copy(if (dark) 0.14f else 0.72f), Color.White.copy(if (dark) 0.03f else 0.08f), Color.Transparent), start = Offset(0f, 0f), end = Offset(Float.POSITIVE_INFINITY, 160f))
+    return this.shadow(12.dp, sh, ambientColor = Color.Black.copy(if (dark) 0.50f else 0.10f), spotColor = Color.Black.copy(if (dark) 0.45f else 0.08f))
+        .clip(sh).background(card).background(sheen).border(1.dp, stroke, sh).border(1.dp, edge, sh)
 }
 
 @Composable private fun TopUpGrid(blocked: Boolean) {
     val ctx = LocalContext.current; val busy = Billing.busy.value
     Column(Modifier.padding(top = 12.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) { TOPUPS.chunked(2).forEach { row ->
         Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) { row.forEach { t -> val sh = RoundedCornerShape(20.dp)
-            Column(Modifier.weight(1f).clip(sh).tierWash(t.id, .55f)
+            Column(Modifier.weight(1f).planGlass(sh)
                 .clickable(enabled = !blocked && busy == null) { Billing.buy(Billing.activityOf(ctx), t.id) }.padding(16.dp)) {
                 Text(Billing.prices[t.id]?.takeIf { it.isNotBlank() } ?: "$${t.usd}", color = W.ink, fontSize = 18.sp, fontWeight = FontWeight.Bold)
                 Text(if (busy == t.id) l("بانتظار Google Play…", "Waiting…") else l("${t.points} نقطة", "${t.points} points"), color = W.muted, fontSize = 13.sp)
@@ -252,5 +286,5 @@ private fun lerpColor(a: Color, b: Color, t: Float) = androidx.compose.ui.graphi
         listOfNotNull(plan ?: l("بدون اشتراك", "No plan"), bal?.let { l("$it نقطة", "$it points") }).joinToString(" · ")) { PayGate.show = true } }
 }
 fun activeSubName(): String? { val s = Billing.wallet.value?.optJSONArray("subscriptions") ?: return null
-    for (i in 0 until s.length()) { val o = s.optJSONObject(i) ?: continue; if (o.optBoolean("active")) return (PACKAGES + SPECIALIST_PACKAGES).firstOrNull { it.id == o.optString("plan") }?.name }
+    for (i in 0 until s.length()) { val o = s.optJSONObject(i) ?: continue; if (o.optBoolean("active")) return planPkg(o.optString("plan"))?.name }
     return null }

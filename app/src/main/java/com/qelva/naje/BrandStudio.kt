@@ -68,7 +68,7 @@ object BrandAccess {
             specialist = if (a != null) (0 until a.length()).map { a.optString(it) } else emptyList()
         }
     }
-    val allowed get() = UserTier.rank >= 4 || "design" in specialist
+    val allowed get() = UserTier.rank >= 4 || specialist.any { it in setOf("design", "design_lite", "design_pro", "dev_pro") }
 }
 
 private val BRAND_KINDS get() = listOf(

@@ -439,7 +439,10 @@ fun brandGroups(feed: List<BrandFeed>): List<List<BrandFeed>> {
                 }
                 if (q.allowCustom) OutlinedTextField(ask.custom[q.id].orEmpty(), { ask.custom[q.id] = it }, Modifier.fillMaxWidth().padding(top = 10.dp),
                     placeholder = { Text(if (q.options.isEmpty()) bt("اكتب جوابك…", "Type your answer…") else bt("أو اكتب جواب ثاني…", "Or write your own…"), fontSize = 12.sp) },
-                    singleLine = true, shape = RoundedCornerShape(10.dp), enabled = enabled, colors = najeFieldColors(), textStyle = androidx.compose.ui.text.TextStyle(fontSize = 13.sp))
+                    singleLine = true, shape = RoundedCornerShape(12.dp), enabled = enabled, textStyle = androidx.compose.ui.text.TextStyle(fontSize = 13.sp),
+                    colors = OutlinedTextFieldDefaults.colors(focusedContainerColor = Color.Transparent, unfocusedContainerColor = Color.Transparent, disabledContainerColor = Color.Transparent,
+                        focusedBorderColor = W.ink.copy(alpha = .35f), unfocusedBorderColor = W.line.copy(alpha = .7f), disabledBorderColor = W.line.copy(alpha = .4f),
+                        focusedTextColor = W.ink, unfocusedTextColor = W.ink, disabledTextColor = W.muted, focusedPlaceholderColor = W.muted.copy(alpha = .8f), unfocusedPlaceholderColor = W.muted.copy(alpha = .8f), cursorColor = W.ink))
             }
         }
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {

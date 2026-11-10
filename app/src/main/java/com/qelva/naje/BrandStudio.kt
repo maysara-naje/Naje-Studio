@@ -578,7 +578,7 @@ private object BrandSamples {
                 val core = "Naje Core" to "core"
                 Composer(input, { input = it }, (busy && job?.optString("status") != "running") || briefBusy, studio, if (autoKind) autoLabel else kind.first, {},
                     core, {}, onAttach = { if (attachments.size < 6) picker.launch(BRAND_FILE_TYPES) }, tiers = listOf(core),
-                    menu = menu, note = null, modeRows = false, holdSend = attachments.any { it.loading }) { send() }
+                    menu = menu, note = null, modeRows = false, solid = true, holdSend = attachments.any { it.loading }) { send() }
             }
               }
         }

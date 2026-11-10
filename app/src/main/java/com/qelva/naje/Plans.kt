@@ -9,6 +9,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.Check
 import androidx.compose.material.icons.outlined.Star
 import androidx.compose.material.icons.automirrored.outlined.ArrowBack
 import androidx.compose.material3.*
@@ -70,7 +71,7 @@ private fun l(ar: String, en: String) = if (Lang.en) en else ar
         val list = when (tab) { "designers" -> DESIGN_PACKAGES; "devs" -> DEV_PACKAGES; else -> PACKAGES }
         if (tab != "all") Text(l("بتنضاف فوق باقتك الحالية بدون ما تغيّر مستواها.", "Added on top of your current plan without changing its level."),
             color = W.muted, fontSize = 13.sp, lineHeight = 20.sp, modifier = Modifier.padding(top = 10.dp))
-        Column(Modifier.padding(top = 12.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) { list.forEach { p -> PlanRow(p, blocked, big = tab == "all") } }
+        Column(Modifier.padding(top = 16.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) { list.forEach { p -> PlanRow(p, blocked) } }
         PlansLabel(l("شحن رصيد", "Top up"))
         Text(l("دفعة لمرة وحدة، بدون اشتراك. النقاط بتخلص بعد ٣ شهور من إضافتها.", "One payment, no subscription. Points expire 3 months after they're added."),
             color = W.muted, fontSize = 13.sp, lineHeight = 20.sp)
@@ -85,7 +86,7 @@ private fun l(ar: String, en: String) = if (Lang.en) en else ar
     val items = listOf("all" to l("للجميع", "Everyone"), "designers" to l("للمصممين", "Designers"), "devs" to l("للمبرمجين", "Developers"))
     val track = if (IsDark) Color(0xFF1A1A1D) else Color.White
     val line = if (IsDark) Color.White.copy(0.10f) else Color(0x1409090B)
-    Row(Modifier.fillMaxWidth().padding(top = 4.dp).shadow(8.dp, RoundedCornerShape(16.dp), ambientColor = Color.Black.copy(if (IsDark) 0.40f else 0.08f), spotColor = Color.Black.copy(if (IsDark) 0.40f else 0.08f))
+    Row(Modifier.fillMaxWidth().padding(top = 4.dp).shadow(4.dp, RoundedCornerShape(16.dp), ambientColor = Color.Black.copy(if (IsDark) 0.28f else 0.04f), spotColor = Color.Black.copy(if (IsDark) 0.28f else 0.04f))
         .clip(RoundedCornerShape(16.dp)).background(track).border(1.dp, line, RoundedCornerShape(16.dp)).padding(3.dp),
         horizontalArrangement = Arrangement.spacedBy(3.dp)) {
         items.forEach { (id, label) ->
@@ -119,45 +120,58 @@ private fun l(ar: String, en: String) = if (Lang.en) en else ar
     }
 }
 
-@Composable private fun PlanRow(p: Pkg, blocked: Boolean, big: Boolean) {
-    val ctx = LocalContext.current; var open by remember { mutableStateOf(false) }
+@Composable private fun PlanRow(p: Pkg, blocked: Boolean) {
+    val ctx = LocalContext.current
     val sub = activeSub(p.id) ?: activeSub(when (p.id) { "design_pro" -> "design"; "dev_lite" -> "dev"; else -> "" })
     val busy = Billing.busy.value
     val ready = Billing.hasStoreProduct(p.id)
-    val sh = RoundedCornerShape(24.dp)
-    Column(Modifier.fillMaxWidth().planGlass(sh).clickable { open = !open }.padding(horizontal = 20.dp, vertical = if (big) 20.dp else 18.dp)) {
-        Row(verticalAlignment = Alignment.Top) {
-            Column(Modifier.weight(1f)) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text(p.name, color = W.ink, fontSize = if (big) 17.sp else 16.sp, fontWeight = FontWeight.SemiBold)
-                    p.badge?.let { Text(it, color = W.icon, fontSize = 11.sp, modifier = Modifier.padding(start = 8.dp).clip(CircleShape).background((if (IsDark) Color.White else Color.Black).copy(alpha = .08f)).padding(horizontal = 8.dp, vertical = 2.dp)) } }
-                Text(p.tagline, color = W.muted, fontSize = 13.sp, lineHeight = 18.sp, modifier = Modifier.padding(top = 2.dp))
-            }
-            Column(horizontalAlignment = Alignment.End) {
-                Text((Billing.prices[p.id]?.takeIf { it.isNotBlank() } ?: "$${p.usd}") + l(" · شهري", " / month"), color = W.ink, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
-                Text(l("${p.points} نقطة كل شهر", "${p.points} points a month"), color = W.muted, fontSize = 12.sp) }
-        }
-        (if (open) p.features.drop(1) else p.features.drop(1).take(3)).forEach { f -> Text("·  $f", color = W.row, fontSize = 13.sp, lineHeight = 20.sp, modifier = Modifier.padding(top = 6.dp)) }
-        if (p.features.size > 4) Text(if (open) l("أقل", "Less") else l("كل المميزات", "All benefits"), color = W.ink, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(top = 6.dp))
-        if (sub != null) { Text(sub.optLong("renewsAt", 0L).takeIf { it > 0 }?.let { l("مشترك · بيتجدد بتاريخ ${walletDate(it)}", "Subscribed · renews on ${walletDate(it)}") } ?: l("مشترك · التجديد موقّف", "Subscribed · renewal is off"),
-                color = W.ink, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(top = 10.dp)); ManageSubscriptionButton(Billing.PRODUCT_OF[p.id]) }
-        else if (!blocked && ready) Button({ Billing.buy(Billing.activityOf(ctx), p.id) }, Modifier.padding(top = 12.dp).heightIn(min = 40.dp), shape = CircleShape, enabled = busy == null,
+    val featured = !p.badge.isNullOrBlank()
+    val sh = RoundedCornerShape(20.dp)
+    val price = Billing.prices[p.id]?.takeIf { it.isNotBlank() } ?: "$${p.usd}"
+    val cta = Modifier.fillMaxWidth().padding(top = 14.dp).height(46.dp)
+    val ctaShape = RoundedCornerShape(14.dp)
+    Column(Modifier.fillMaxWidth().planGlass(sh, featured).padding(horizontal = 20.dp, vertical = 18.dp)) {
+        p.badge?.let { Text(it, color = W.ink, fontSize = 11.sp, fontWeight = FontWeight.SemiBold,
+            modifier = Modifier.padding(bottom = 10.dp).clip(RoundedCornerShape(8.dp)).background((if (IsDark) Color.White else Color.Black).copy(alpha = .07f)).padding(horizontal = 10.dp, vertical = 4.dp)) }
+        Text(p.name, color = W.ink, fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
+        Text(p.tagline, color = W.muted, fontSize = 13.sp, lineHeight = 18.sp, modifier = Modifier.padding(top = 3.dp))
+        Text(price, color = W.ink, fontSize = 32.sp, fontWeight = FontWeight.Bold, fontFamily = Cairo, modifier = Modifier.padding(top = 10.dp))
+        Text(l("شهري · ${p.points} نقطة", "${p.points} points / month"), color = W.muted, fontSize = 13.sp, modifier = Modifier.padding(top = 2.dp))
+        if (sub != null) {
+            Text(sub.optLong("renewsAt", 0L).takeIf { it > 0 }?.let { l("مشترك · بيتجدد بتاريخ ${walletDate(it)}", "Subscribed · renews on ${walletDate(it)}") } ?: l("مشترك · التجديد موقّف", "Subscribed · renewal is off"),
+                color = W.ink, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(top = 14.dp))
+            ManageSubscriptionButton(Billing.PRODUCT_OF[p.id])
+        } else if (!blocked && ready) Button({ Billing.buy(Billing.activityOf(ctx), p.id) }, cta, shape = ctaShape, enabled = busy == null,
             colors = ButtonDefaults.buttonColors(W.ink, W.inverse)) {
-            Text(if (busy == p.id) l("بانتظار Google Play…", "Waiting for Google Play…") else l("اشترك الآن", "Subscribe now"), fontSize = 13.sp) }
-        else if (!blocked && !ready) Button({}, Modifier.padding(top = 12.dp).heightIn(min = 40.dp), shape = CircleShape, enabled = false,
-            colors = ButtonDefaults.buttonColors(W.ink.copy(alpha = .18f), W.muted)) {
-            Text(l("قريباً", "Coming soon"), fontSize = 13.sp) }
+            Text(if (busy == p.id) l("بانتظار Google Play…", "Waiting for Google Play…") else l("اشترك الآن", "Subscribe now"), fontSize = 15.sp, fontWeight = FontWeight.SemiBold) }
+        else if (!blocked && !ready) Button({}, cta, shape = ctaShape, enabled = false,
+            colors = ButtonDefaults.buttonColors(W.ink.copy(alpha = .12f), W.muted)) {
+            Text(l("قريباً", "Coming soon"), fontSize = 15.sp, fontWeight = FontWeight.SemiBold) }
+        Column(Modifier.padding(top = 16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            p.features.drop(1).forEach { f ->
+                Row(verticalAlignment = Alignment.Top) {
+                    Icon(Icons.Outlined.Check, null, Modifier.padding(top = 1.dp).size(16.dp), tint = W.ink.copy(alpha = .50f))
+                    Text(f, color = W.row, fontSize = 13.sp, lineHeight = 18.sp, modifier = Modifier.padding(start = 10.dp))
+                }
+            }
+        }
     }
 }
 
-@Composable private fun Modifier.planGlass(sh: RoundedCornerShape): Modifier {
+@Composable private fun Modifier.planGlass(sh: RoundedCornerShape, featured: Boolean = false): Modifier {
     val dark = IsDark
     val card = if (dark) Color(0xFF1C1C1F) else Color.White
-    val stroke = if (dark) Color.White.copy(0.10f) else Color.White
-    val edge = if (dark) Color.White.copy(0.06f) else Color(0x1409090B)
-    val sheen = Brush.linearGradient(listOf(Color.White.copy(if (dark) 0.14f else 0.72f), Color.White.copy(if (dark) 0.03f else 0.08f), Color.Transparent), start = Offset(0f, 0f), end = Offset(Float.POSITIVE_INFINITY, 160f))
-    return this.shadow(12.dp, sh, ambientColor = Color.Black.copy(if (dark) 0.50f else 0.10f), spotColor = Color.Black.copy(if (dark) 0.45f else 0.08f))
-        .clip(sh).background(card).background(sheen).border(1.dp, stroke, sh).border(1.dp, edge, sh)
+    val edge = when {
+        featured && dark -> Color.White.copy(0.22f)
+        featured -> Color(0x2E09090B)
+        dark -> Color.White.copy(0.08f)
+        else -> Color(0x0F09090B)
+    }
+    val sheen = Brush.linearGradient(listOf(Color.White.copy(if (dark) 0.06f else 0.22f), Color.Transparent), start = Offset(0f, 0f), end = Offset(Float.POSITIVE_INFINITY, 90f))
+    val lift = if (featured) 8.dp else 5.dp
+    val shade = Color.Black.copy(if (dark) 0.32f else 0.045f)
+    return this.shadow(lift, sh, ambientColor = shade, spotColor = shade)
+        .clip(sh).background(card).background(sheen).border(1.dp, edge, sh)
 }
 
 @Composable private fun TopUpGrid(blocked: Boolean) {

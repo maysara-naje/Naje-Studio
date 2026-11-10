@@ -48,10 +48,10 @@ val TYPE_STARTERS get() = mapOf(
 /** Naje tiers: monthly Play subscriptions naje_<id>_monthly, base plan `monthly` (t425u). The tier comes from the active subscription. */
 data class Pkg(val id: String, val name: String, val tagline: String, val points: Int, val usd: Int, val badge: String?, val features: List<String>, val tier: Int = 0)
 val PACKAGES get() = listOf(   // PRICING.md §4: names and prices unchanged; Core/Pro/Ultra carry a quiet bonus.
-    Pkg("lite", tr(R.string.t_lite), tr(R.string.t_lite_tag), 50, 5, null, listOf(tr(R.string.f_pts50), tr(R.string.f_img_all), tr(R.string.f_q_lite), tr(R.string.f_vid10), tr(R.string.f_caps_lite), tr(R.string.f_live_lite), tr(R.string.f_creatively), tr(R.string.f_prompt)), tier = 1),
-    Pkg("core", tr(R.string.t_core), tr(R.string.t_core_tag), 110, 10, null, listOf(tr(R.string.f_pts100), tr(R.string.f_all_lite), tr(R.string.f_q_core), tr(R.string.f_vid20), tr(R.string.f_caps_core), tr(R.string.f_live_core), tr(R.string.f_dev), tr(R.string.f_cv), tr(R.string.f_priority)), tier = 2),
-    Pkg("pro", tr(R.string.t_pro), tr(R.string.t_pro_tag), 230, 20, if (Lang.en) "Most chosen" else "الأكثر اختياراً", listOf(tr(R.string.f_pts200), tr(R.string.f_all_core), tr(R.string.f_4k), tr(R.string.f_vid30), tr(R.string.f_caps_pro), tr(R.string.f_live_pro), tr(R.string.f_agent), tr(R.string.f_build_pro), tr(R.string.f_bot), tr(R.string.f_bots_pro)), tier = 3),
-    Pkg("ultra", tr(R.string.t_ultra), tr(R.string.t_ultra_tag), 600, 50, null, listOf(tr(R.string.f_pts500), tr(R.string.f_all_pro), tr(R.string.f_vid40), tr(R.string.f_caps_ultra), tr(R.string.f_live_ultra), tr(R.string.f_build_ultra), tr(R.string.f_bots_ultra), tr(R.string.f_parallel), tr(R.string.f_early), tr(R.string.f_queue), tr(R.string.f_badge)), tier = 4))
+    Pkg("lite", tr(R.string.t_lite), tr(R.string.t_lite_tag), 50, 5, null, listOf(tr(R.string.f_pts50), tr(R.string.f_img_all), tr(R.string.f_vid10), tr(R.string.f_caps_lite), tr(R.string.f_live_lite)), tier = 1),
+    Pkg("core", tr(R.string.t_core), tr(R.string.t_core_tag), 110, 10, null, listOf(tr(R.string.f_pts100), tr(R.string.f_all_lite), tr(R.string.f_vid20), tr(R.string.f_vid_lite15), tr(R.string.f_caps_core), tr(R.string.f_live_core), tr(R.string.f_dev)), tier = 2),
+    Pkg("pro", tr(R.string.t_pro), tr(R.string.t_pro_tag), 230, 20, if (Lang.en) "Most chosen" else "الأكثر اختياراً", listOf(tr(R.string.f_pts200), tr(R.string.f_all_core), tr(R.string.f_vid30), tr(R.string.f_caps_pro), tr(R.string.f_live_pro), tr(R.string.f_agent), tr(R.string.f_bot), tr(R.string.f_ad)), tier = 3),
+    Pkg("ultra", tr(R.string.t_ultra), tr(R.string.t_ultra_tag), 600, 50, null, listOf(tr(R.string.f_pts500), tr(R.string.f_all_pro), tr(R.string.f_caps_ultra), tr(R.string.f_live_ultra), tr(R.string.f_build_ultra), tr(R.string.f_bots_ultra), tr(R.string.f_brand_ultra), tr(R.string.f_early), tr(R.string.f_queue), tr(R.string.f_badge)), tier = 4))
 
 /** Specialist plans sit beside the 4 general tiers and never change highestPurchasedTier. */
 val DESIGN_PACKAGES get() = listOf(
@@ -59,55 +59,59 @@ val DESIGN_PACKAGES get() = listOf(
         if (Lang.en) "Naje Brand, Creatively, and Naje CV" else "ناجي براند، Creatively، والسيرة الذاتية",
         110, 10, null, if (Lang.en) listOf(
             "110 points every month",
-            "Naje Brand works with you as a designer: it gathers the brief, writes a professional prompt, designs an identity, an ad, or several pieces, then reviews and corrects the result. Real product photos stay untouched.",
+            "Naje Brand designs your identity or ad, then reviews the result.",
+            "Real product photos stay untouched.",
             "Access to Creatively and Naje CV",
-            "Images up to 2K. Inside Brand: the regular Imagine model and Lite models",
+            "Images up to 2K in Brand, with Imagine and Lite models",
             "Video up to 20 seconds when you ask Brand for video") else listOf(
             "110 نقاط كل شهر",
-            "ناجي براند: مصمم يشتغل معك — يجمع تفاصيل مشروعك، ويصيغ برومبت احترافي، ويصمّم هوية أو إعلان أو عدة قطع، ويراجع النتيجة ويعدّلها. صور المنتج الحقيقية تبقى كما هي.",
+            "ناجي براند يصمّم هويتك أو إعلانك، ويراجع النتيجة.",
+            "صور المنتج الحقيقية تبقى كما هي.",
             "وصول لاستوديو Creatively ولناجي للسيرة الذاتية",
-            "صور حتى 2K، وداخل براند نموذج Imagine العادي ونماذج Lite",
+            "صور حتى 2K بنماذج Imagine وLite في براند",
             "فيديو حتى 20 ثانية إذا طلبت فيديو من براند")),
     Pkg("design_pro", if (Lang.en) "Design Pro" else "ديزاين برو",
-        if (Lang.en) "Every Design Lite benefit, with our strongest video model" else "كل مزايا ديزاين لايت، مع أقوى نموذج فيديو",
+        if (Lang.en) "Everything in Design Lite, plus our strongest video model" else "كل مزايا ديزاين لايت، مع أقوى نموذج فيديو",
         230, 20, if (Lang.en) "For studios" else "للمحترفين", if (Lang.en) listOf(
             "230 points every month",
-            "Every Design Lite benefit, with video up to 40 seconds on our strongest model (Naje Video Ultra)",
-            "Every model in the Creatively studio and inside Brand’s pipeline, including Pro models",
+            "Everything in Design Lite, with video up to 40 seconds on Naje Video Ultra",
+            "Every model in Creatively and Brand, including Pro models",
             "Access to Naje Ad for professional commercials",
             "Images up to 4K") else listOf(
             "230 نقطة كل شهر",
-            "كل مزايا ديزاين لايت، مع توليد فيديو حتى 40 ثانية بأقوى نموذج عندنا (ألترا فيديو)",
-            "وصول لكل النماذج في استوديو Creatively وداخل مسار ناجي براند، بما فيها نماذج برو",
+            "كل مزايا ديزاين لايت، مع فيديو حتى 40 ثانية بألترا فيديو",
+            "كل النماذج في Creatively ومسار براند، بما فيها نماذج برو",
             "وصول لناجي آد لصناعة الإعلانات",
             "صور حتى 4K")))
 val DEV_PACKAGES get() = listOf(
     Pkg("dev_lite", if (Lang.en) "Developer Lite" else "المطوّر لايت",
-        if (Lang.en) "Build, inspect, and ship — without Brand" else "ابنِ وافحص وانشر — بدون براند",
+        if (Lang.en) "Build, inspect, and ship" else "ابنِ وافحص وانشر",
         110, 10, null, if (Lang.en) listOf(
             "110 points every month",
-            "Naje Build and Naje Developer: build a site or an app, inspect and edit the code",
+            "Build and Developer: make a site or app and edit the code",
             "Naje Source, Naje Prompt, and Naje Bot",
-            "Up to 5 apps on Naje Build, 2 GB each, plus a custom domain",
+            "5 apps on Build, 2 GB each, plus a custom domain",
             "Images up to 1K, and video up to 10 seconds") else listOf(
             "110 نقاط كل شهر",
-            "ناجي بيلد وناجي المطوّر: ابنِ موقعاً أو تطبيقاً، وافحص وعدّل الكود",
+            "بيلد والمطوّر: ابنِ موقعاً أو تطبيقاً وعدّل الكود",
             "ناجي المصدر وناجي برومبت، مع ناجي بوت",
-            "حتى 5 تطبيقات على ناجي بيلد، 2 غيغابايت لكل تطبيق، مع نطاق خاص",
+            "5 تطبيقات على بيلد، 2 غيغابايت لكل تطبيق، ونطاق خاص",
             "صور حتى 1K، وفيديو حتى 10 ثوانٍ")),
     Pkg("dev_pro", if (Lang.en) "Developer Pro" else "المطوّر برو",
         if (Lang.en) "Everything in Developer Lite, plus Brand at Design Lite strength" else "كل أدوات المطوّر لايت، مع براند بقوة ديزاين لايت",
         230, 20, null, if (Lang.en) listOf(
             "230 points every month",
             "Every Developer Lite tool: Build, Developer, Source, Prompt, and bots",
-            "Access to Naje Brand at Design Lite strength: it gathers the brief, writes the prompt, designs and reviews, and leaves real product photos untouched",
-            "Images up to 2K, and video up to 20 seconds with the regular Imagine model and Lite models",
-            "Up to 5 apps on Naje Build, 2 GB each, plus a custom domain") else listOf(
+            "Naje Brand at Design Lite strength: designs and reviews the result.",
+            "Real product photos stay untouched.",
+            "Images up to 2K, and video up to 20 seconds with regular Imagine and Lite models",
+            "5 apps on Build, 2 GB each, plus a custom domain") else listOf(
             "230 نقطة كل شهر",
             "كل أدوات المطوّر لايت: بيلد، المطوّر، المصدر، البرومبت، والبوتات",
-            "وصول لناجي براند بقوة ديزاين لايت: يجمع التفاصيل ويصيغ البرومبت ويصمّم ويراجع، مع الإبقاء على صور المنتج كما هي",
-            "صور حتى 2K، وفيديو حتى 20 ثانية بنموذج Imagine العادي ونماذج Lite",
-            "حتى 5 تطبيقات على ناجي بيلد، 2 غيغابايت لكل تطبيق، مع نطاق خاص")))
+            "ناجي براند بقوة ديزاين لايت: يصمّم ويراجع النتيجة.",
+            "صور المنتج الحقيقية تبقى كما هي.",
+            "صور حتى 2K، وفيديو حتى 20 ثانية بنماذج Imagine العادية وLite",
+            "5 تطبيقات على بيلد، 2 غيغابايت لكل تطبيق، ونطاق خاص")))
 val SPECIALIST_PACKAGES get() = DESIGN_PACKAGES + DEV_PACKAGES
 fun planPkg(id: String): Pkg? {
     val key = when (id) { "design" -> "design_pro"; "dev" -> "dev_lite"; else -> id }

@@ -85,7 +85,7 @@ val STUDIOS get() = listOf(
     Studio("ident", tr(R.string.s_e8d5c5ec), "/naje-ident", tr(R.string.s_942626a3), Icons.Outlined.Animation, "gen",
         listOf(tr(R.string.s_02a21ca6), tr(R.string.s_19b8ea4c), tr(R.string.s_86c74bcc), tr(R.string.s_f07110a0), tr(R.string.s_4ad3326b), tr(R.string.s_2e495f2e), tr(R.string.s_08ae33b7)), tr(R.string.s_0db45cbe), formats = listOf(tr(R.string.s_7ccd1bec) to "16:9", tr(R.string.s_4d91be93) to "9:16", tr(R.string.s_c1504c34) to "1:1", tr(R.string.s_dcc98494) to "9:16", tr(R.string.s_544a389b) to "9:16", tr(R.string.s_b44aa3e3) to "16:9", tr(R.string.s_73277db2) to "16:9"), genMode = { when (it) { tr(R.string.s_02a21ca6) -> "logo"; tr(R.string.s_86c74bcc) -> "brand_kit"; else -> "identity" } }, group = tr(R.string.s_b603d13f)),
     Studio("brand", if (Lang.en) "Naje Brand" else "ناجي براند", "/naje-brand",
-        if (Lang.en) "Logos, ads and identities designed in code, reviewed by a critic." else "شعارات وإعلانات وهويات مصمَّمة بالكود، ويراجعها ناقد.",
+        if (Lang.en) "Logos, ads and identities with a pro designer's eye, reviewed before delivery." else "شعارات وإعلانات وهويات بعين مصمم محترف، ومراجعة قبل التسليم.",
         Icons.Outlined.AutoAwesome, "brand", listOf(if (Lang.en) "Logo" else "شعار", if (Lang.en) "Ad" else "إعلان", if (Lang.en) "Full identity" else "هوية كاملة"),
         if (Lang.en) "Write so I can design" else "اكتب عشان أصمم", group = tr(R.string.s_b603d13f)),
     Studio("ad", if (Lang.en) "Naje Ad" else "ناجي إعلان", "/naje-ad", tr(R.string.s_e76e6470), Icons.Outlined.Movie, "gen",

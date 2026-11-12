@@ -161,6 +161,7 @@ private object BrandSamples {
     var busy by remember { mutableStateOf(false) }
     var err by remember { mutableStateOf<String?>(null) }
     var projects by remember { mutableStateOf<List<JSONObject>>(if (preview) BrandSamples.projects else emptyList()) }
+    var accessKnown by remember { mutableStateOf(preview) }
     val editing = job?.let { it.optString("status") == "done" && it.optBoolean("editable", true) } == true
 
     suspend fun reloadProjects() { runCatching { Backend.v1Get("/brand/jobs").optJSONArray("data") }.getOrNull()?.let { projects = it.objs() } }
@@ -515,6 +516,7 @@ private object BrandSamples {
                     if (cur == null && session.feed.isEmpty()) {
                         item(key = "hero") { BrandHero() }
                         if (attachments.isEmpty()) item(key = "chips") { BrandSuggestions(shownKind?.second ?: kind.second) { input = it } }
+                        item(key = "showcase") { BrandShowcase { input = it } }
                         if (projects.isNotEmpty()) {
                             item(key = "ph") { WSection(b("مشاريعي", "My projects")) }
                             items(projects, key = { "p" + it.optString("id") }) { p -> BrandProjectRow(p) { open(p.optString("id")) } }
@@ -596,7 +598,7 @@ private object BrandSamples {
     Box(Modifier.size(44.dp).clip(RoundedCornerShape(12.dp)).background(W.terracotta.copy(alpha = .1f)).border(1.dp, W.terracotta.copy(alpha = .2f), RoundedCornerShape(12.dp)), contentAlignment = Alignment.Center) {
         Icon(LuPalette, null, Modifier.size(22.dp), tint = W.terracotta) }
     Text(b("ناجي براند", "Naje Brand"), Modifier.padding(top = 12.dp), color = W.ink, fontSize = 22.sp, lineHeight = 30.sp, fontWeight = FontWeight.Bold, maxLines = 1)
-    Text(b("شعارات وإعلانات وهويات مصمَّمة بالكود، وتقدر تعدّل عليها بعدين بجملة.", "Logos, ads and identities designed in code — edit them later with one sentence."),
+    Text(b("شعارات وإعلانات وهويات بعين مصمم محترف، وتقدر تعدّل عليها بجملة.", "Logos, ads and identities with a pro designer's eye — edit them with one sentence."),
         Modifier.padding(top = 4.dp, start = 20.dp, end = 20.dp), color = W.icon, fontSize = 12.sp, lineHeight = 18.sp, fontWeight = FontWeight.Medium, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
 }
 
@@ -623,6 +625,28 @@ private object BrandSamples {
             Row(Modifier.height(38.dp).clip(RoundedCornerShape(12.dp)).background(W.elevated).border(1.dp, W.line.copy(alpha = .9f), RoundedCornerShape(12.dp)).clickable { onPick(t) }.padding(horizontal = 12.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
                 Box(Modifier.size(24.dp).clip(RoundedCornerShape(8.dp)).background(W.canvas).border(1.dp, W.line.copy(alpha = .8f), RoundedCornerShape(8.dp)), contentAlignment = Alignment.Center) { Icon(ic, null, Modifier.size(14.dp), tint = Color(0xFF27272A)) }
                 Text(t, Modifier.padding(start = 8.dp), color = W.zinc700, fontSize = 12.sp, lineHeight = 18.sp, fontWeight = FontWeight.Medium)
+            }
+        }
+    }
+}
+
+/** Three real Naje Brand jobs (image-model art + code-set type, reviewed by vision). Pictures live in assets/brand_showcase/. */
+private class ShowcaseItem(val id: String, val ar: String, val en: String, val noteAr: String, val noteEn: String, val promptAr: String, val promptEn: String)
+private val BRAND_SHOWCASE = listOf(
+    ShowcaseItem("sumac-logo", "شعار «سُمّاق»", "«Summaq» logo", "العلامة (عنقود سماق وورق) من نموذج الصورة، والاسم بخط حقيقي.", "The mark (sumac cluster and leaves) comes from the image model; the name is set in a real font.", "شعار لمقهى صغير اسمه «سُمّاق» بالشام، جو دافئ وعصري، عربي ولاتيني", "A logo for a small café called «Summaq» in Damascus, warm and modern, Arabic and Latin"),
+    ShowcaseItem("sneaker-story", "ستوري حذاء رياضي", "Sneaker story", "الأجواء من النموذج، وحذاؤك الأصلي بدون أي تعديل، والعرض مكتوب بدقة.", "The atmosphere comes from the model; your real shoe is untouched; the offer is typeset exactly.", "ستوري انستغرام لحذائي الرياضي لعرض تخفيضات نهاية الموسم، الحذاء لازم يضل متل ما هو", "An Instagram story for my sneakers for an end-of-season sale; the shoe must stay exactly as it is"),
+    ShowcaseItem("yasmin-menu", "منيو «ياسمين» الفاخر", "«Yasmin» fine-dining menu", "الخلفية والزخارف من النموذج، والأصناف والأسعار مكتوبة بالضبط.", "Background and ornaments come from the model; items and prices are typeset exactly.", "منيو عشاء فخم لمطعم شامي راقي اسمه «ياسمين»، خمري وذهبي", "A fine-dining dinner menu for an upscale Levantine restaurant called «Yasmin», burgundy and gold"),
+)
+
+@Composable private fun BrandShowcase(onTry: (String) -> Unit) = Column(Modifier.fillMaxWidth()) {
+    WSection(b("مشاريع ناجي براند", "Naje Brand projects"))
+    Column(Modifier.padding(top = 6.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        for (c in BRAND_SHOWCASE) Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).border(1.dp, W.line.copy(alpha = .9f), RoundedCornerShape(16.dp)).clickable { onTry(b(c.promptAr, c.promptEn)) }) {
+            coil.compose.AsyncImage("file:///android_asset/brand_showcase/${c.id}.webp", null, Modifier.fillMaxWidth().height(170.dp).background(W.card), contentScale = ContentScale.Crop)
+            Column(Modifier.padding(12.dp)) {
+                Text(b(c.ar, c.en), color = W.ink, fontSize = 14.sp, fontWeight = FontWeight.Bold)
+                Text(b(c.noteAr, c.noteEn), Modifier.padding(top = 2.dp), color = W.icon, fontSize = 12.sp, lineHeight = 18.sp)
+                Text(b("جرّب فكرة مشابهة", "Try something similar"), Modifier.padding(top = 6.dp), color = W.terracotta, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
             }
         }
     }

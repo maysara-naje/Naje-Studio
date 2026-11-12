@@ -159,6 +159,7 @@ fun NajeRoot(preview: Boolean, args: StartArgs) {
                     preview && args.screen == "onboarding" -> Onboarding(true) {}
                     preview && args.screen == "motion" -> MotionFrames()
                     preview && args.screen == "blocks" -> BlocksPreview()
+                    preview && args.screen?.startsWith("reply") == true -> ReplyPreview(args.screen!!)
                     preview -> App(preview, args, theme) { theme = it; Local.setTheme(ctx, it) }
                     else -> OnboardingGate { App(preview, args, theme) { theme = it; Local.setTheme(ctx, it) } } } }
             }

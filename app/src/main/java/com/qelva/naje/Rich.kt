@@ -29,6 +29,7 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextDecoration
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextDirection
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
@@ -38,7 +39,7 @@ import kotlinx.coroutines.delay
 private val looksLikeCode = Regex("^(\\s{2,}|import |from |def |class |const |let |function |public |val |fun |<\\w|#include|\\$ )")
 
 private sealed class Blk { data class Code(val lang: String, val body: String) : Blk(); data class Table(val rows: List<List<String>>) : Blk()
-    data class Quote(val body: String) : Blk(); object Rule : Blk(); data class Prose(val body: String) : Blk() }
+    data class Quote(val body: String) : Blk(); object Rule : Blk(); data class Prose(val body: String) : Blk(); data class Math(val body: String) : Blk() }
 
 private fun cells(l: String) = l.trim().trim('|').split('|').map { it.trim() }
 private val tableSep = Regex("^\\s*\\|?\\s*:?-{2,}:?\\s*(\\|\\s*:?-{2,}:?\\s*)*\\|?\\s*$")
@@ -51,6 +52,14 @@ private fun parse(text: String): List<Blk> {
             t.startsWith("```") -> { flush(); val lang = t.removePrefix("```").trim().substringBefore(' '); val c = StringBuilder(); i++
                 while (i < lines.size && !lines[i].trimStart().startsWith("```")) { c.append(lines[i]).append('\n'); i++ }
                 out.add(Blk.Code(lang, c.toString().trimEnd())); i++; continue }   // unclosed fence (cut output) still renders as code
+            (t.startsWith("$$") || t.startsWith("\\[")) -> { flush()
+                val isD = t.startsWith("$$"); val close = if (isD) "$$" else "\\]"
+                val first = t.removePrefix(if (isD) "$$" else "\\[").trim(); i++
+                if (first.endsWith(close) && first.length > close.length) { out.add(Blk.Math(first.removeSuffix(close).trim())); continue }
+                val b = StringBuilder(first)
+                while (i < lines.size && !lines[i].trimStart().startsWith(close)) { b.append('\n').append(lines[i]); i++ }
+                if (i < lines.size) { val last = lines[i].trimStart().removePrefix(close).trim(); if (last.isNotBlank()) b.append('\n').append(last); i++ }
+                out.add(Blk.Math(b.toString().trim())); continue }
             t.startsWith("|") && i + 1 < lines.size && tableSep.matches(lines[i + 1]) -> { flush(); val rows = mutableListOf(cells(l)); i += 2
                 while (i < lines.size && lines[i].trimStart().startsWith("|")) { rows.add(cells(lines[i])); i++ }; out.add(Blk.Table(rows)); continue }
             t.startsWith(">") -> { flush(); val q = StringBuilder(); while (i < lines.size && lines[i].trimStart().startsWith(">")) { q.append(lines[i].trimStart().removePrefix(">").trimStart()).append('\n'); i++ }
@@ -63,6 +72,20 @@ private fun parse(text: String): List<Blk> {
         i++ }
     flush(); return out
 }
+
+private fun sub(c: Char): String = when (c) { '0' -> "₀"; '1' -> "₁"; '2' -> "₂"; '3' -> "₃"; '4' -> "₄"; '5' -> "₅"; '6' -> "₆"; '7' -> "₇"; '8' -> "₈"; '9' -> "₉"; '+' -> "₊"; '-' -> "₋"; '=' -> "₌"; '(' -> "₍"; ')' -> "₎"; 'n' -> "ₙ"; 'i' -> "ᵢ"; 'x' -> "ₓ"; else -> "_$c" }
+private fun sup(c: Char): String = when (c) { '0' -> "⁰"; '1' -> "¹"; '2' -> "²"; '3' -> "³"; '4' -> "⁴"; '5' -> "⁵"; '6' -> "⁶"; '7' -> "⁷"; '8' -> "⁸"; '9' -> "⁹"; '+' -> "⁺"; '-' -> "⁻"; '=' -> "⁼"; '(' -> "⁽"; ')' -> "⁾"; 'n' -> "ⁿ"; 'i' -> "ⁱ"; 'x' -> "ˣ"; else -> "^$c" }
+private fun texToUnicode(s: String): String { var t = s.trim()
+    t = t.replace(Regex("\\\\frac\\{([^}]+)\\}\\{([^}]+)\\}"), "($1)/($2)")
+    t = t.replace(Regex("\\\\sqrt\\{?([^}]+)\\}?"), "√($1)")
+    t = t.replace(Regex("\\\\(?:text|mathrm)\\{([^}]+)\\}"), "$1")
+    t = t.replace("\\alpha", "α").replace("\\beta", "β").replace("\\gamma", "γ").replace("\\delta", "δ").replace("\\epsilon", "ε").replace("\\theta", "θ").replace("\\lambda", "λ").replace("\\mu", "μ").replace("\\pi", "π").replace("\\sigma", "σ").replace("\\phi", "φ").replace("\\omega", "ω").replace("\\eta", "η").replace("\\Delta", "Δ").replace("\\Sigma", "Σ").replace("\\Omega", "Ω").replace("\\nabla", "∇")
+    t = t.replace("\\cdot", "·").replace("\\times", "×").replace("\\pm", "±").replace("\\leq", "≤").replace("\\geq", "≥").replace("\\neq", "≠").replace("\\approx", "≈").replace("\\infty", "∞").replace("\\sum", "∑").replace("\\int", "∫").replace("\\partial", "∂").replace("\\to", "→").replace("\\rightarrow", "→")
+    t = t.replace(Regex("_\\{([^}]+)\\}"), { m -> val g = m.groupValues[1]; val r = g.map { sub(it) }; if (r.none { it.startsWith("_") }) r.joinToString("") else "_" + g })
+    t = t.replace(Regex("\\^\\{([^}]+)\\}"), { m -> val g = m.groupValues[1]; val r = g.map { sup(it) }; if (r.none { it.startsWith("^") }) r.joinToString("") else "^" + g })
+    t = t.replace(Regex("_([0-9+\\-=()nix])(?![A-Za-z])"), { m -> sub(m.groupValues[1][0]) })
+    t = t.replace(Regex("\\^([0-9+\\-=()nix])(?![A-Za-z])"), { m -> sup(m.groupValues[1][0]) })
+    return t.replace(Regex("\\\\"), "").replace(Regex("[{}]"), "") }
 
 /** Drop an unresolved figure marker only outside code fences, so a fenced example stays visible. */
 private fun stripFig(text: String): String {
@@ -77,7 +100,8 @@ fun RichText(text: String) = Column(verticalArrangement = Arrangement.spacedBy(1
         is Blk.Code -> if (!NajeBlock(b.lang, b.body)) CodeBlock(b.body, b.lang)
         is Blk.Table -> MdTable(b.rows)
         is Blk.Quote -> Row(Modifier.height(IntrinsicSize.Min)) { Box(Modifier.width(2.dp).fillMaxHeight().background(Line)); Spacer(Modifier.width(10.dp)); Box(Modifier.weight(1f)) { Prose(b.body, Muted) } }
-        Blk.Rule -> NajeDivider(Modifier.padding(vertical = 4.dp))
+        is Blk.Math -> MathBlock(b.body)
+        Blk.Rule -> NajeDivider(Modifier.padding(vertical = 8.dp))
         is Blk.Prose -> Prose(b.body, Ink) } }
 }
 
@@ -93,16 +117,17 @@ fun RichText(text: String) = Column(verticalArrangement = Arrangement.spacedBy(1
                 true
             } == true -> Unit
             l.startsWith("#") -> { val lvl = l.takeWhile { it == '#' }.length
-                Text(inline(l.trimStart('#', ' ')), Modifier.padding(top = if (lvl <= 2) 6.dp else 2.dp), style = (if (lvl <= 2) MaterialTheme.typography.titleLarge else MaterialTheme.typography.titleMedium).copy(textDirection = TextDirection.Content), color = Ink) }
+                Text(inline(l.trimStart('#', ' ')), Modifier.padding(top = if (lvl <= 2) 10.dp else 2.dp), style = (if (lvl <= 2) MaterialTheme.typography.titleLarge else MaterialTheme.typography.titleMedium).copy(textDirection = TextDirection.Content), color = Ink) }
             lm != null -> Row(Modifier.padding(start = (lm.groupValues[1].length / 2 * 14).dp)) { val mk = lm.groupValues[2]
                 Text(if (mk.first().isDigit()) mk.trimEnd(')').let { if (it.endsWith('.')) it else "$it." } else if (lm.groupValues[1].isEmpty()) "•" else "◦", color = Muted, modifier = Modifier.width(24.dp), style = body)
-                Text(inline(l.substring(lm.range.last + 1)), color = color, style = body) }
+                val after = l.substring(lm.range.last + 1); val lets = after.filter { it.isLetter() }; val latin = lets.isNotEmpty() && lets.count { it in 'A'..'Z' || it in 'a'..'z' }.toDouble() / lets.length > 0.6
+                Text(inline(after), color = color, style = body.copy(textDirection = if (latin) TextDirection.Ltr else TextDirection.Content), textAlign = if (latin) TextAlign.Start else TextAlign.Unspecified) }
             else -> Text(inline(l), color = color, style = body)
         } } } }
 
 @Composable private fun inline(s: String): AnnotatedString { val code = Raised; val link = MaterialTheme.colorScheme.primary
     return buildAnnotatedString { var rest = s
-        val rx = Regex("\\*\\*(.+?)\\*\\*|`([^`]+)`|\\[([^\\]]+)]\\((https?://[^)\\s]+)\\)|(https?://[^\\s)]+)|(?<![\\w*])\\*([^*\\s][^*]*?)\\*(?!\\w)|\\[(\\d{1,2})]")
+        val rx = Regex("\\*\\*(.+?)\\*\\*|`([^`]+)`|\\[([^\\]]+)]\\((https?://[^)\\s]+)\\)|(https?://[^\\s)]+)|(?<![\\w*])\\*([^*\\s][^*]*?)\\*(?!\\w)|\\[(\\d{1,2})]|~~(.+?)~~|\\$([^$\\s](?:[^$]{0,38}[^$\\s])?)\\$|\\\\\\((.+?)\\\\\\)")
         while (true) { val m = rx.find(rest) ?: break; append(rest.substring(0, m.range.first)); val g = m.groupValues
             when {
                 g[1].isNotEmpty() -> withStyle(SpanStyle(fontWeight = FontWeight.SemiBold)) { append(g[1]) }
@@ -114,6 +139,9 @@ fun RichText(text: String) = Column(verticalArrangement = Arrangement.spacedBy(1
                 }
                 g[5].isNotEmpty() -> withLink(LinkAnnotation.Url(g[5], TextLinkStyles(SpanStyle(color = link, textDecoration = TextDecoration.Underline)))) { append(g[5].removePrefix("https://").removePrefix("http://").removePrefix("www.").let { if (it.length > 38) it.take(36) + "…" else it }) }
                 g[6].isNotEmpty() -> withStyle(SpanStyle(fontStyle = FontStyle.Italic)) { append(g[6]) }
+                g[8].isNotEmpty() -> withStyle(SpanStyle(textDecoration = TextDecoration.LineThrough)) { append(g[8]) }
+                g[9].isNotEmpty() -> withStyle(SpanStyle(fontFamily = FontFamily.Serif, fontStyle = FontStyle.Italic)) { append(texToUnicode(g[9])) }
+                g[10].isNotEmpty() -> withStyle(SpanStyle(fontFamily = FontFamily.Serif, fontStyle = FontStyle.Italic)) { append(texToUnicode(g[10])) }
                 else -> withStyle(SpanStyle(fontSize = 11.sp, color = Muted, baselineShift = androidx.compose.ui.text.style.BaselineShift.Superscript, fontWeight = FontWeight.Medium)) { append(g[7]) }   // citation mark
             }
             rest = rest.substring(m.range.last + 1) }
@@ -128,6 +156,15 @@ fun RichText(text: String) = Column(verticalArrangement = Arrangement.spacedBy(1
         if (credit.isNotBlank()) Text(if (Lang.en) "Photo · $credit · Pexels" else "صورة · $credit · بيكسلز", color = Muted, fontSize = 11.sp, modifier = Modifier.padding(top = 4.dp, start = 2.dp))
     }
     if (zoom) DeckViewer(listOf(url), 0) { zoom = false }
+}
+
+@Composable private fun MathBlock(m: String) {
+    val tex = texToUnicode(m)
+    CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
+        Box(Modifier.fillMaxWidth().padding(vertical = 6.dp).horizontalScroll(rememberScrollState())) {
+            Text(tex, fontFamily = FontFamily.Serif, fontStyle = FontStyle.Italic, fontSize = 20.sp, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth())
+        }
+    }
 }
 
 private fun safePhoto(url: String): Boolean {

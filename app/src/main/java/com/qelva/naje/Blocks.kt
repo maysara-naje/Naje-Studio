@@ -291,7 +291,7 @@ class StageHeight(private val onH: (Int) -> Unit) {
 
 /** Shown to the text model only (not in the bubble). The model decides when a visual is clearer than prose. */
 object ReplyShape {
-    const val HINT = """Reply shape — you decide. A short direct answer stays prose. At most one fenced block. No markdown inside a JSON fence. Never invent image URLs or links. No raw JSON outside a fence.
+    const val HINT = """Reply shape — you decide. A short direct answer stays prose. Default is one fenced block; two or three only for an interactive lesson the user asked for, each separated by a line of prose, never back to back. No markdown inside a JSON fence. Never invent image URLs or links. No raw JSON outside a fence.
 Missing details:
 ```naje-form
 {"title":"...","fields":[{"id":"f1","label":"...","type":"chips","required":true,"why":"...","options":["...","..."]}]}
@@ -356,7 +356,7 @@ A live page or a simulation, only when the blocks above cannot show it:
 <!doctype html>
 <html><head><meta charset="utf-8"></head><body>...</body></html>
 ```
-That fence is the one block. Inline CSS and JS only. No remote scripts, no fetch, no frames, no parent page. https images only. End with </html>. Stay under 40KB. Do not use it for a static explanation."""
+Inline CSS and JS only. No remote scripts, no fetch, no frames, no parent page. https images only. End with </html>. Stay under 40KB. Do not use it for a static explanation."""
 }
 
 private fun blockIcon(name: String) = when (name.trim().lowercase()) {

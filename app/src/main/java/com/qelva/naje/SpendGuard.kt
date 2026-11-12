@@ -50,7 +50,7 @@ object SpendGuard {
     fun save(ctx: Context) { ctx.getSharedPreferences(key(), 0).edit().putBoolean("auto", autoAllow).putInt("cap", cap).apply() }
     /** null = go ahead; otherwise the reason to ask first. */
     fun ask(cost: Double, balance: Double?): String? = when {
-        balance != null && balance < cost -> if (Lang.en) "You have %.1f points; this needs %.1f.".format(balance, cost) else "عندك %.1f نقطة؛ هالمهمة بدها %.1f.".format(balance, cost)
+        // Metering v3: no balance branch here; the server compares the balance with the REAL expected cost and answers in chat.
         !autoAllow -> if (Lang.en) "This will use %.1f points.".format(cost) else "هالمهمة رح تستهلك %.1f نقطة.".format(cost)
         cap > 0 && cost > cap -> if (Lang.en) "This task is above your %d-point cap (%.1f points).".format(cap, cost) else "هالمهمة أكبر من الحد اللي حطيته (%d نقطة): %.1f نقطة.".format(cap, cost)
         else -> null }

@@ -271,6 +271,7 @@ fun App(preview: Boolean, a: StartArgs, theme: String, setTheme: (String) -> Uni
         ) {
             NajeDrawer(
                 preview = preview,
+                open = drawer.targetValue == DrawerValue.Open,
                 tempOn = TempChat.on,
                 scrollBottom = preview && a.screen == "drawer" && a.draft == "bottom",
                 onClose = { scope.launch { drawer.close() } },

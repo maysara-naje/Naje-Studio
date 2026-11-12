@@ -41,13 +41,14 @@ fun NajeDrawer(
     onQuick: (String) -> Unit,
     onAllChats: () -> Unit,
     scrollBottom: Boolean = false,
+    open: Boolean = true,
     runs: @Composable () -> Unit,
     bots: @Composable () -> Unit,
     history: @Composable () -> Unit,
 ) {
     Column(Modifier.fillMaxHeight().navigationBarsPadding()) {
         Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-            Box(Modifier.weight(1f)) { WProfileCard(preview) { onAccount() } }
+            Box(Modifier.weight(1f)) { WProfileCard(preview, open) { onAccount() } }
             WIconBtn(Icons.Outlined.NotificationsNone, if (Lang.en) "Notifications" else "الإشعارات", size = 32.dp, glyph = 16.dp, tint = W.zinc700) { onNotif() }
             WIconBtn(LuPanelRight, if (Lang.en) "Close" else "إغلاق", size = 32.dp, glyph = 16.dp, tint = W.zinc700) { onClose() }
         }

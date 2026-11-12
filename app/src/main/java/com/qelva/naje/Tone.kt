@@ -42,18 +42,19 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 /** Three steps: the room (#F7F7F7), the slip (white cards), the well (inputs).
  *  Light never stacks the same gray on itself. Dark never stacks charcoal on charcoal. */
 object Room {
-    val pageL = Color(0xFFF7F7F7)
+    // Site default canvas / card / line / ink (index.css :root and .dark).
+    val pageL = Color(0xFFFFFFFF)
     val slipL = Color(0xFFFFFFFF)
-    val wellL = Color(0xFFEEEEEE)
-    val edgeL = Color(0xFFD4D4D8)
-    val inkL = Color(0xFF111111)
+    val wellL = Color(0xFFF4F4F7)
+    val edgeL = Color(0xFFE4E4E7)
+    val inkL = Color(0xFF18181B)
     val muteL = Color(0xFF71717A)
-    val pageD = Color(0xFF0E0D0C)
-    val slipD = Color(0xFF221F1C)
-    val wellD = Color(0xFF1A1816)
-    val edgeD = Color(0xFF3E3B36)
-    val inkD = Color(0xFFF4F0E8)
-    val muteD = Color(0xFFB7AFA4)
+    val pageD = Color(0xFF100E0C)
+    val slipD = Color(0xFF1C1916)
+    val wellD = Color(0xFF28241F)
+    val edgeD = Color(0xFF3D362E)
+    val inkD = Color(0xFFF6F1E8)
+    val muteD = Color(0xFFCBBFAE)
 }
 
 /** True when the active scheme is the charcoal (dark) one. */

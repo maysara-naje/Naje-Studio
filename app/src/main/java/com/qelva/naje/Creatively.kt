@@ -155,6 +155,7 @@ private fun CreativelyBody(preview: Boolean, onBack: () -> Unit = {}, embed: Cre
     fun cost(): Double = if (mode == "video_ad") (df["videoDuration"] as? String)?.let { Regex("([0-9]+(?:\\.[0-9]+)?)\\s*(?:points|نقط|نقاط)").find(it)?.groupValues?.get(1)?.toDoubleOrNull() } ?: 2.0 else when (genTier) { "lite" -> 0.5; "pro" -> 1.5; else -> 1.0 }
     fun generate(concept: String? = null) {
         val p = concept ?: buildPrompt(); if (p.isBlank()) { err = WebData.t(ctx, "creative.errorInputCompanyDetails"); return }
+        if (!preview && studioLocked("creative")) { PayGate.show = true; return }
         if (!preview && !spendOk) { val b = bal?.toDoubleOrNull(); SpendGuard.load(ctx); SpendGuard.ask(cost(), b)?.let { r -> pendingConcept = concept; spendAsk = r to (b != null && b < cost()); return } }
         spendOk = false
         hap.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.LongPress)

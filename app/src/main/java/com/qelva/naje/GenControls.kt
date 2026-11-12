@@ -38,7 +38,7 @@ val TIER_NAME = mapOf(1 to "Naje Lite", 2 to "Naje Core", 3 to "Naje Pro", 4 to 
 /** image: standard→Lite(1), hd 2K→Core(2), ultra 4K→Pro(3). video: 720p→1, 1080p→2, 4k→3; seconds: ≤10→1, ≤20→2, ≤30→3, 40→4 */
 fun needImage(q: String) = when (q) { "ultra" -> 3; "hd" -> 2; else -> 0 }
 fun needVideo(sec: Int, res: String) = maxOf(when (res) { "4k" -> 3; "1080p" -> 2; else -> 0 }, when { sec > 30 -> 4; sec > 20 -> 3; sec > 10 -> 2; else -> 0 })
-fun locked(need: Int) = need > 0 && need > UserTier.rank
+fun locked(need: Int) = !UserFlags.admin && need > 0 && need > UserTier.rank
 
 object GenPricing {
     var cfg by mutableStateOf<JSONObject?>(null); private var loading = false

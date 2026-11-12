@@ -148,7 +148,7 @@ private val SUGGEST = listOf(
     var tasks by remember { mutableStateOf<List<JSONObject>>(if (preview) previewTasks() else emptyList()) }
     var err by remember { mutableStateOf<String?>(null) }
     if (!preview && bot.id.isNotEmpty()) LaunchedEffect(bot.id) { while (true) { runCatching { tasks = Bots.tasks(bot.id) }; delay(3000) } }
-    fun send(g: String) { if (g.isBlank()) return; input = ""
+    fun send(g: String) { if (g.isBlank()) return; if (studioLocked("bot")) { PayGate.show = true; return }; input = ""
         if (preview) { tasks = listOf(JSONObject().put("id", "n").put("goal", g).put("status", "running").put("steps", JSONArray())) + tasks; return }
         scope.launch { runCatching { Bots.run(bot.id, g) }.onFailure { e -> when { (e as? ApiError)?.code == 402 -> PayGate.show = true; e.message.orEmpty().contains("bots_offline", true) || (e as? ApiError)?.code == 503 -> { Caps.markBotsOffline(); err = b("الكمبيوتر غير متاح بعد.", "Computer isn’t available yet.") }; else -> err = e.message } } } }
     Column(Modifier.fillMaxSize()) {

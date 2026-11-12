@@ -68,7 +68,7 @@ object BrandAccess {
             specialist = if (a != null) (0 until a.length()).map { a.optString(it) } else emptyList()
         }
     }
-    val allowed get() = UserTier.rank >= 4 || specialist.any { it in setOf("design", "design_lite", "design_pro", "dev_pro") }
+    val allowed get() = UserFlags.admin || UserTier.rank >= 4 || specialist.any { it in setOf("design", "design_lite", "design_pro", "dev_pro") }
 }
 
 private val BRAND_KINDS get() = listOf(
@@ -161,7 +161,6 @@ private object BrandSamples {
     var busy by remember { mutableStateOf(false) }
     var err by remember { mutableStateOf<String?>(null) }
     var projects by remember { mutableStateOf<List<JSONObject>>(if (preview) BrandSamples.projects else emptyList()) }
-    var accessKnown by remember { mutableStateOf(preview) }
     val editing = job?.let { it.optString("status") == "done" && it.optBoolean("editable", true) } == true
 
     suspend fun reloadProjects() { runCatching { Backend.v1Get("/brand/jobs").optJSONArray("data") }.getOrNull()?.let { projects = it.objs() } }
@@ -173,7 +172,7 @@ private object BrandSamples {
 
     LaunchedEffect(Unit) {
         if (preview) return@LaunchedEffect
-        UserTier.load(); BrandAccess.load(); accessKnown = true
+        UserTier.load(); BrandAccess.load()
         reloadProjects()
     }
     val textModel = "naje-core"
@@ -451,6 +450,7 @@ private object BrandSamples {
         }
     }
     fun onStudioGenerate(studio: JSONObject, images: List<Triple<String, String, String>>) {
+        if (!preview && !BrandAccess.allowed) { PayGate.show = true; return }
         if (briefBusy || busy && job?.optString("status") == "running") return
         val files = images.mapNotNull { (name, data, role) -> runCatching { Attachment(name, "image/jpeg", android.util.Base64.decode(data.substringAfter(","), 0)) to role }.getOrNull() }
         val text = studio.optString("prompt")
@@ -462,6 +462,7 @@ private object BrandSamples {
     fun send() {
         val text = input.trim()
         if (preview) return
+        if (!BrandAccess.allowed) { PayGate.show = true; return }
         // Several messages in a row while the designer works: each is steering for the running job (not a restart).
         if (busy && job?.optString("status") == "running" && text.isNotEmpty()) { input = ""; talkTurn(text, true, job?.optString("id")); return }
         if (briefBusy || busy) return
@@ -488,7 +489,6 @@ private object BrandSamples {
         job = j; loadVersions(jid)
         if (j.optString("status") == "running") { busy = true; poll(jid) }
     }
-    val locked = accessKnown && !preview && !BrandAccess.allowed && quote?.optBoolean("allowed", false) != true
     val cur = job
     val listState = rememberLazyListState()
     val tail = listOf(session.feed.size, briefBusy, cur?.optString("id"), cur?.optString("status"), cur?.optJSONArray("events")?.length(), talk.size).joinToString("|")
@@ -503,14 +503,7 @@ private object BrandSamples {
         Column(Modifier.fillMaxSize()) {
             BrandHeader(session.tab, { session.tab = it }, back, hasChat, !busy && !briefBusy, onNew = { newChat() },
                 onPast = { pastList = if (preview) emptyList() else BrandStore.list(ctx); showPast = true }, onClear = { askClear = true })
-            if (locked) {
-                Column(Modifier.weight(1f).fillMaxWidth().padding(32.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
-                    Icon(Icons.Outlined.Lock, null, tint = W.ink, modifier = Modifier.size(36.dp))
-                    Text(b("ناجي براند", "Naje Brand"), color = W.ink, fontWeight = FontWeight.Bold, fontSize = 18.sp, modifier = Modifier.padding(top = 14.dp))
-                    Text(b("متاح مع باقة Naje Design أو Naje Ultra.", "Available with the Naje Design plan or Naje Ultra."), color = W.muted, fontSize = 13.sp, modifier = Modifier.padding(top = 6.dp))
-                    Spacer(Modifier.height(18.dp)); WPill(b("عرض الباقات", "See plans"), primary = true) { PayGate.show = true }
-                }
-            } else Crossfade(session.tab, Modifier.weight(1f).fillMaxWidth(), animationSpec = androidx.compose.animation.core.tween(220), label = "brandTab") { tabNow ->
+            Crossfade(session.tab, Modifier.weight(1f).fillMaxWidth(), animationSpec = androidx.compose.animation.core.tween(220), label = "brandTab") { tabNow ->
               if (tabNow == "studio") {
                 // Studio = the Creatively form, embedded in this chat. «توليد» posts the structured request into the chat.
                 Box(Modifier.fillMaxSize()) {

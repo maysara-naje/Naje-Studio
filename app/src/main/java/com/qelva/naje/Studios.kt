@@ -178,7 +178,9 @@ fun StudioScreen(s0: Studio, preview: Boolean, chatId: String? = null, back: () 
     else if (s.id != "cv" && s.id != "ad" && s.id != "creative" && s.id != "brand") WebStudioBar(s, back)
     LaunchedEffect(Unit) { if (!preview) UserTier.load() else if (PreviewFlags.sub == "gate") UserTier.rank = 2 }
     val need = STUDIO_MIN_TIER[s.id] ?: 0
-    if (((!preview && UserTier.known) || (preview && PreviewFlags.sub == "gate")) && locked(need)) { StudioGate(s.name, need); return@Column }
+    // Soft paywall: the studio/chat opens even if it isn't in the plan.
+    // Generate/Send (and the screenshot preview flag) show the upgrade screen.
+    if (preview && PreviewFlags.sub == "gate") { StudioGate(s.name, need); return@Column }
     // Creatively no longer has a standalone screen: its form lives inside every Naje Brand chat (استديو tab). Any old link lands in Brand.
     if (s.id == "creative") { BrandStudio(preview, back); return@Column }
     if (s.id == "projects") { ProjectsScreen(preview); return@Column }
@@ -318,6 +320,7 @@ private fun GenStudioBody(s: Studio, preview: Boolean, onBack: () -> Unit = {}) 
         val produce: () -> Unit = { busy = true; err = null; result = emptyList(); notes = null; status = tr(R.string.s_3c7255bc)
             scope.launch {
                 if (preview) { delay(300); status = null; notes = tr(R.string.s_c1a11b69); busy = false; return@launch }
+                if (studioLocked(s.id)) { PayGate.show = true; status = null; busy = false; return@launch }
                 val gm = s.genMode(mode)
                 val b = JSONObject().put("prompt", prompt).put("mode", gm).put("logoName", name).put("complexity", "high")
                 when (s.id) {
@@ -424,7 +427,7 @@ private fun GenStudioBody(s: Studio, preview: Boolean, onBack: () -> Unit = {}) 
             var ask by remember { mutableStateOf<String?>(null) }; var short by remember { mutableStateOf(false) }; var bal by remember { mutableStateOf<Double?>(null) }
             LaunchedEffect(Unit) { if (!preview) { SpendGuard.load(ctx); bal = runCatching { Backend.balance() }.getOrNull() } }
             ask?.let { r -> SpendConfirm(r, short, { ask = null; produceRef.value() }, { ask = null; PayGate.show = true }) { ask = null } }
-            Button({ val r = if (preview) null else SpendGuard.ask(pts.toDouble(), bal); if (r == null) produceRef.value() else { short = bal != null && bal!! < pts; ask = r } }, Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp).height(50.dp), enabled = !busy && prompt.isNotBlank(), shape = RoundedCornerShape(14.dp), colors = ButtonDefaults.buttonColors(Ink, MaterialTheme.colorScheme.background)) {
+            Button({ if (!preview && studioLocked(s.id)) { PayGate.show = true; return@Button }; val r = if (preview) null else SpendGuard.ask(pts.toDouble(), bal); if (r == null) produceRef.value() else { short = bal != null && bal!! < pts; ask = r } }, Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp).height(50.dp), enabled = !busy && prompt.isNotBlank(), shape = RoundedCornerShape(14.dp), colors = ButtonDefaults.buttonColors(Ink, MaterialTheme.colorScheme.background)) {
                 if (busy) CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp) else { Icon(Icons.Outlined.Movie, null, Modifier.size(16.dp)); Spacer(Modifier.width(8.dp)); Text(WebData.t(ctx, "adui.produceCta").replace("{{points}}", "$pts"), fontWeight = FontWeight.SemiBold) } } } } }
     }
 }
@@ -561,6 +564,43 @@ fun ListRow(a: String, b: String, icon: ImageVector? = null, onClick: (() -> Uni
 
 /** Mirrors server FEATURE_MIN_TIER (android-steer): Agent/Ad/Bot Pro+, Developer Core+, Creatively/Source Lite+. */
 val STUDIO_MIN_TIER = mapOf("agent" to 3, "ad" to 3, "bot" to 3, "dev" to 2, "creative" to 1, "source" to 1, "learn" to 4)
+
+/** Feature keys a specialist plan unlocks (mirrors server SPECIALIST_PLANS). */
+private val SPECIALIST_STUDIO_FEATURES = mapOf(
+    "dev" to setOf("najeDeveloper", "najeBuild", "najeBot", "najeSource", "najePrompt"),
+    "design" to setOf("najeBrand", "creativelyAI", "najeAd", "najePrompt"),
+)
+private fun studioFeatureKeys(id: String) = when (id) {
+    "agent" -> listOf("najeAgent", "najeBuild")
+    "ad" -> listOf("najeAd")
+    "bot" -> listOf("najeBot")
+    "dev" -> listOf("najeDeveloper")
+    "creative" -> listOf("creativelyAI")
+    "source" -> listOf("najeSource")
+    "brand" -> listOf("najeBrand")
+    "prompt" -> listOf("najePrompt")
+    "learn" -> listOf("najeLearn")
+    else -> emptyList()
+}
+
+/** True when this studio/chat is outside the user's plan. Admins always pass. */
+fun studioLocked(id: String): Boolean {
+    if (id.isBlank() || UserFlags.admin) return false
+    if (id == "brand") return !BrandAccess.allowed
+    val need = STUDIO_MIN_TIER[id] ?: 0
+    if (need <= 0) return false
+    if (UserTier.rank >= need) return false
+    val feats = studioFeatureKeys(id)
+    return BrandAccess.specialist.none { raw ->
+        val key = when {
+            raw == "dev" || raw.startsWith("dev") -> "dev"
+            raw == "design" || raw.startsWith("design") -> "design"
+            else -> raw
+        }
+        val unlocked = SPECIALIST_STUDIO_FEATURES[key] ?: emptySet()
+        feats.any { it in unlocked }
+    }
+}
 
 @Composable fun StudioGate(name: String, need: Int) = Column(Modifier.fillMaxSize().padding(32.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
     Icon(Icons.Outlined.Lock, null, tint = Ink, modifier = Modifier.size(36.dp))

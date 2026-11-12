@@ -299,6 +299,7 @@ fun WebChatScreen(preview: Boolean, type: String, draft: String = "", sample: Li
     }
     fun send(t0: String, resend: Boolean = false, ack: Boolean = false, forceModel: String? = null, asIs: Boolean = false) {
         val raw = t0.trim(); if (raw.isEmpty()) return
+        if (!preview && studioLocked(type)) { paywall = true; return }
         val queueable = !temp && (type == "text" || type == "general" || type.isBlank()) && files.isEmpty() && editSrc == null && tmpl?.requiresPhoto != true
         if (!preview && !Net.online) {
             if (queueable) {

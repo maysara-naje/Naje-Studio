@@ -59,7 +59,7 @@ import org.json.JSONObject
                 Text(if (Lang.en) "My notebooks" else "دفاتري", color = Ink, fontWeight = FontWeight.SemiBold, fontSize = 18.sp)
                 Text(if (Lang.en) "Source notebooks · cited answers · study tools" else "دفاتر مصادر · إجابات باقتباس · أدوات دراسة", color = Muted, fontSize = 13.sp)
             }
-            Button({ creating = true }, shape = RoundedCornerShape(12.dp), colors = ButtonDefaults.buttonColors(Ink, Paper)) {
+            Button({ if (!preview && studioLocked("learn")) { PayGate.show = true; return@Button }; creating = true }, shape = RoundedCornerShape(12.dp), colors = ButtonDefaults.buttonColors(Ink, Paper)) {
                 Icon(Icons.Outlined.Add, null, Modifier.size(18.dp)); Spacer(Modifier.width(6.dp))
                 Text(if (Lang.en) "New notebook" else "دفتر جديد")
             }
@@ -149,6 +149,7 @@ import org.json.JSONObject
             OutlinedTextField(sourceText, { sourceText = it }, Modifier.fillMaxWidth().padding(top = 8.dp).heightIn(min = 100.dp), placeholder = { Text(if (Lang.en) "Paste notes or a chapter…" else "الصق ملاحظات أو فصلاً…") }, shape = RoundedCornerShape(12.dp))
             Row(Modifier.padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Button({
+                    if (!preview && studioLocked("learn")) { PayGate.show = true; return@Button }
                     if (preview) { sources++; sourceText = ""; sourceUrl = ""; return@Button }
                     busy = "src"; err = null
                     scope.launch {
@@ -180,6 +181,7 @@ import org.json.JSONObject
             OutlinedTextField(question, { question = it }, Modifier.fillMaxWidth().padding(top = 8.dp), placeholder = { Text(if (Lang.en) "Ask anything about this notebook’s sources…" else "اسأل أي شي عن مصادر هالدفتر…") }, shape = RoundedCornerShape(12.dp), minLines = 2)
             Button({
                 if (question.isBlank()) return@Button
+                if (!preview && studioLocked("learn")) { PayGate.show = true; return@Button }
                 if (preview) {
                     answer = if (Lang.en) "Chloroplasts hold chlorophyll [1]. It absorbs red and blue light [2]." else "البلاستيدات الخضراء فيها الكلوروفيل [1]. بتمتص الضوء الأحمر والأزرق [2]."
                     citations = listOf(JSONObject().put("i", 1).put("passage", if (Lang.en) "Chlorophyll lives in chloroplasts." else "الكلوروفيل موجود في البلاستيدات."), JSONObject().put("i", 2).put("passage", if (Lang.en) "It absorbs red and blue wavelengths." else "بيمتص الأطوال الحمراء والزرقاء."))
@@ -230,6 +232,7 @@ import org.json.JSONObject
                     Tool("audio-overview", "نظرة صوتية", "Audio overview", Icons.Outlined.Headphones),
                 )
                 fun run(kind: String) {
+                    if (!preview && studioLocked("learn")) { PayGate.show = true; return }
                     if (preview) {
                         block = when (kind) {
                             "flashcards" -> "naje-cards" to JSONObject("""{"title":"Cards","cards":[{"front":"Chlorophyll?","back":"Green pigment"},{"front":"CO₂","back":"Carbon dioxide"}]}""")

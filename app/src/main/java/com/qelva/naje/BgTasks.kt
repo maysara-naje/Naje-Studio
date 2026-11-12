@@ -19,9 +19,11 @@ import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.MainScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
-import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.animation.core.*
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Close
 import androidx.compose.ui.text.style.TextAlign
@@ -226,6 +228,7 @@ fun BgTasks.eyes(id: String? = null): String {
 }
 
 /** The floating mascot just above a composer. The face opens the live thinking sheet; the label opens the task list. */
+@OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
 @Composable fun BgTaskDock(modifier: Modifier = Modifier) {
     var open by remember { mutableStateOf(PreviewFlags.sub == "bg-open") }
     LaunchedEffect(Unit) { if (PreviewFlags.sub.startsWith("bg") && BgTasks.items.isEmpty()) {   // preview sample only
@@ -234,21 +237,40 @@ fun BgTasks.eyes(id: String? = null): String {
     val list = BgTasks.items
     AnimatedVisibility(list.isNotEmpty(), modifier, enter = fadeIn() + scaleIn(initialScale = .8f), exit = fadeOut() + scaleOut(targetScale = .8f)) {
         val first = list.firstOrNull { it.status == "running" } ?: list.first()
-        val n = BgTasks.running
-        val shown = WorkLive.fileOf(first.id) ?: first.title ?: first.request.take(28)
-        Surface(shape = RoundedCornerShape(50), color = W.surface, border = BorderStroke(1.dp, W.line),
-            shadowElevation = 2.dp, modifier = Modifier.padding(bottom = 6.dp)) {
-            Row(Modifier.padding(start = 4.dp, end = 10.dp, top = 3.dp, bottom = 3.dp), verticalAlignment = Alignment.CenterVertically) {
-                Box(Modifier.clickable { WorkLive.focus(first.id); WorkLive.open = true }) {
-                    BotAvatar(sectionShape(first.section), W.ink, 26.dp, state = if (first.status == "running") "thinking" else "idle")
+        val isRunning = first.status == "running"
+        val infiniteTransition = rememberInfiniteTransition(label = "botAnim")
+        val scale by infiniteTransition.animateFloat(
+            initialValue = 1f,
+            targetValue = if (isRunning) 1.06f else 1f,
+            animationSpec = infiniteRepeatable(
+                animation = tween(durationMillis = 1400, easing = FastOutSlowInEasing),
+                repeatMode = RepeatMode.Reverse
+            ),
+            label = "scale"
+        )
+        val bob by infiniteTransition.animateFloat(
+            initialValue = 0f,
+            targetValue = if (isRunning) -2f else 0f,
+            animationSpec = infiniteRepeatable(
+                animation = tween(durationMillis = 1100, easing = FastOutSlowInEasing),
+                repeatMode = RepeatMode.Reverse
+            ),
+            label = "bob"
+        )
+        Box(
+            modifier = Modifier
+                .padding(bottom = 6.dp)
+                .combinedClickable(
+                    onClick = { WorkLive.focus(first.id); WorkLive.open = true },
+                    onLongClick = { open = true }
+                )
+                .graphicsLayer {
+                    scaleX = scale
+                    scaleY = scale
+                    translationY = bob
                 }
-                Spacer(Modifier.width(6.dp))
-                Row(Modifier.clickable { open = true }, verticalAlignment = Alignment.CenterVertically) {
-                Text(shown, color = W.zinc700, fontSize = 11.5.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.widthIn(max = 150.dp))
-                if (n > 1) { Spacer(Modifier.width(6.dp))
-                    Box(Modifier.size(18.dp).background(W.ink, CircleShape), contentAlignment = Alignment.Center) { Text("$n", color = W.inverse, fontSize = 10.sp, fontWeight = FontWeight.SemiBold) } }
-                }
-            }
+        ) {
+            BotAvatar(sectionShape(first.section), W.ink, 26.dp, state = if (isRunning) "thinking" else "idle")
         }
     }
     if (open) BgTaskSheet { open = false }

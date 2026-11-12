@@ -28,6 +28,8 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.animation.animateContentSize
 import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.background
+import androidx.compose.ui.draw.shadow
 import androidx.compose.foundation.gestures.scrollBy
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -896,7 +898,7 @@ fun WebComposer(input: String, onInput: (String) -> Unit, busy: Boolean, onStop:
     Column(Modifier.fillMaxWidth()) {
     Spacer(Modifier.fillMaxWidth().height(4.dp))
     BgTaskDock(Modifier.padding(start = 14.dp))
-    Box(Modifier.fillMaxWidth().padding(start = 12.dp, end = 12.dp, top = 4.dp, bottom = 8.dp)) {
+    Box(Modifier.fillMaxWidth().background(androidx.compose.ui.graphics.Color.Transparent).padding(start = 10.dp, end = 10.dp, top = 4.dp, bottom = 8.dp)) {
     var heldOverlay by remember { mutableStateOf<(@Composable () -> Unit)?>(null) }
     androidx.compose.runtime.SideEffect { if (overlay != null) heldOverlay = overlay }
     androidx.compose.animation.AnimatedVisibility(
@@ -911,7 +913,10 @@ fun WebComposer(input: String, onInput: (String) -> Unit, busy: Boolean, onStop:
                 Icon(icon, null, Modifier.size(14.dp), tint = Muted); Spacer(Modifier.width(6.dp)); Text(label, color = Ink, fontSize = 12.sp, maxLines = 1) } } }
     // Website chat card: text on top, tools underneath, send at the end.
         LaunchedEffect(input.isNotBlank()) { if (input.isNotBlank()) Backend.warm() }   // warm the server while the user types
-        Column(Modifier.najeGlass(28.dp, 16.dp, solid = true).padding(start = 8.dp, end = 8.dp, top = 6.dp, bottom = 8.dp).animateContentSize()) {
+        val well = if (IsDark) androidx.compose.ui.graphics.Color(0xFF131620) else androidx.compose.ui.graphics.Color(0xFFF4F4F7)
+        val wellLine = if (IsDark) androidx.compose.ui.graphics.Color(0xFF27272A).copy(alpha = .9f) else androidx.compose.ui.graphics.Color(0xFFE4E4E7).copy(alpha = .9f)
+        val wellShape = RoundedCornerShape(16.dp)
+        Column(Modifier.shadow(4.dp, wellShape, ambientColor = androidx.compose.ui.graphics.Color(0x14000000), spotColor = androidx.compose.ui.graphics.Color(0x14000000)).clip(wellShape).background(well).border(1.dp, wellLine, wellShape).padding(start = 8.dp, end = 8.dp, top = 6.dp, bottom = 8.dp).animateContentSize()) {
             inbox?.let { panel ->
                 Column(Modifier.fillMaxWidth().padding(bottom = 4.dp)) { panel() }
                 Box(Modifier.fillMaxWidth().height(1.dp).background(Line.copy(alpha = .6f)))
@@ -1044,9 +1049,9 @@ fun WebComposer(input: String, onInput: (String) -> Unit, busy: Boolean, onStop:
                         }
                     }
                     TextField(input, onInput, Modifier.fillMaxWidth().heightIn(min = 48.dp, max = 140.dp).focusRequester(focusReq),
-                        placeholder = { Text(ph, color = W.muted, fontSize = 14.sp, lineHeight = 22.sp) }, // owner decision: composer 14sp
+                        placeholder = { Text(ph, color = W.muted, fontSize = 12.sp, lineHeight = 19.5.sp) },
                         maxLines = 6,
-                        textStyle = MaterialTheme.typography.bodyLarge.copy(fontSize = 14.sp, lineHeight = 23.sp, textDirection = androidx.compose.ui.text.style.TextDirection.Content),
+                        textStyle = MaterialTheme.typography.bodyLarge.copy(fontSize = 12.sp, lineHeight = 19.5.sp, textDirection = androidx.compose.ui.text.style.TextDirection.Content),
                         colors = fieldColors)
                     // FINAL owner layout (absolute, never flips): visual LEFT = send, mic, model/chips toward center; visual RIGHT = +.
                     CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {

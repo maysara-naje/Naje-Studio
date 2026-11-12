@@ -215,7 +215,7 @@ fun StudioScreen(s0: Studio, preview: Boolean, chatId: String? = null, back: () 
                 }
                 androidx.compose.animation.AnimatedVisibility(BuildView.tab == "settings", Modifier.matchParentSize(),
                     enter = androidx.compose.animation.fadeIn(androidx.compose.animation.core.tween(180)), exit = androidx.compose.animation.fadeOut(androidx.compose.animation.core.tween(140))) {
-                    NajeAppSettingsPaneUi(Modifier.fillMaxSize(), onPreview = { BuildView.tab = "preview" }, onCode = { BuildView.tab = "code" })
+                    NajeBuildSettingsUi(Modifier.fillMaxSize(), preview = preview, onPreview = { BuildView.tab = "preview" }, onCode = { BuildView.tab = "code" })
                 }
             } } }
         "gen" -> GenStudio(s, preview, back)

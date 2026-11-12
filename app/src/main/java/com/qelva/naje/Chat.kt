@@ -755,17 +755,19 @@ fun Composer(input: String, onInput: (String) -> Unit, busy: Boolean, studio: St
     }
     val modes = studio?.modes ?: emptyList()
     val picked = modeRows && modes.isNotEmpty() && mode != (autoMode ?: modes.first())
-    Column(Modifier.fillMaxWidth().background(androidx.compose.ui.graphics.Color.Transparent).padding(start = 10.dp, end = 10.dp, bottom = 12.dp, top = 10.dp)) {
+    Column(Modifier.fillMaxWidth().padding(start = 12.dp, end = 12.dp, bottom = 12.dp, top = 10.dp)) {
         BgTaskDock(Modifier.padding(start = 4.dp))
         // Compact context line (cost before start, a chosen mode). Tapping it opens the same + sheet.
         val ctxLine = listOfNotNull(if (picked) mode else null, note).joinToString("  ·  ")
         if (ctxLine.isNotBlank()) Text(ctxLine, Modifier.padding(start = 8.dp, end = 8.dp, bottom = 6.dp).clip(RoundedCornerShape(8.dp)).clickable { sheet = true }.padding(horizontal = 4.dp, vertical = 2.dp),
             color = W.icon, fontSize = 11.sp, fontWeight = FontWeight.Medium, maxLines = 1)
-        // Website TextChatPanel / UiChatPanel composer well: #f4f4f7 / #131620, r16, zinc-200/90, soft shadow.
+        val fill = Tile
+        // Naje Build box = the website's Build composer (NajeAgent/NajeDeveloper): rounded-2xl white box, soft shadow,
+        // rounded-xl send square (Agent: #16141f with the gold arrow). Order stays the owner's: send+mic LEFT, chip + "+" RIGHT.
         val buildBox = studio?.id == "agent" || studio?.id == "dev"
-        val well = if (IsDark) Color(0xFF131620) else Color(0xFFF4F4F7)
-        val wellLine = if (IsDark) Color(0xFF27272A).copy(alpha = .9f) else Color(0xFFE4E4E7).copy(alpha = .9f)
-        Surface(color = well, shape = RoundedCornerShape(16.dp), border = BorderStroke(1.dp, wellLine), shadowElevation = 4.dp) {
+        // Website UiChatPanel Build composer: soft #f4f4f7 well, zinc-900 rounded-xl send (no gold), «اكتب للبناء...».
+        val buildFill = if (buildBox) (if (IsDark) Color(0xFF131620) else Color(0xFFF4F4F7)) else fill
+        Surface(color = if (buildBox) buildFill else (if (IsDark) Color(0xFF18181B) else Color.White), shape = RoundedCornerShape(if (buildBox) 22.dp else 28.dp), border = BorderStroke(1.dp, if (IsDark) androidx.compose.ui.graphics.Color.White.copy(alpha = .14f) else androidx.compose.ui.graphics.Color(0xFFC8C8D0)), shadowElevation = if (glass) 10.dp else 14.dp) {
             Column(Modifier.fillMaxWidth()) {
                 Box(Modifier.fillMaxWidth()) {
                 if (buildBox && !hasText && (busy || liveHint.isNotBlank())) {

@@ -416,7 +416,7 @@ fun WebChatScreen(preview: Boolean, type: String, draft: String = "", sample: Li
                     haptic.performHapticFeedback(HapticFeedbackType.LongPress); busy = false; activity = null; return@launch }
             }
             // Background work only for a real image / video / file the user explicitly asked for; everything else answers inline.
-            val et = UserFlags.type(d.tool).let { if (type == "text" && src == null && it !in setOf("text", "image", "video", "document")) "text" else it }
+            val et = UserFlags.type(d.tool).let { if (type == "text" && src == null && it !in setOf("text", "image", "video", "document", "ui")) "text" else it }
             if (et == "video" && type == "text") { busy = false; activity = null
                 msgs.add(Msg("assistant", tr(R.string.s_dce9de14), videoPrompt = t)); return@launch }
             if (et != "text") {
@@ -543,7 +543,7 @@ fun WebChatScreen(preview: Boolean, type: String, draft: String = "", sample: Li
                     if (j.optString("action") == "model_upgrade_suggestion") { risk = t to j.optJSONObject("textRisk"); msgs.remove(cur); throw Done() }
                     if (j.optBoolean("needsClarification") || j.optString("action") == "chat") { upd { it.copy(text = j.optString("message").ifBlank { j.optString("chatReply") }) }; throw Done() }
                     val jid = j.optString("jobId").ifBlank { if (j.optString("status") == "queued" || j.optBoolean("success")) myJob else "" }
-                    if (jid.isNotBlank()) { if (et == "video") NotifAsk.maybe(ctx); polling = true; val done = try { Backend.pollJob(jid, false, maxMs = if (et == "video") 300_000L + GenSegments.expected(st.videoDur.toIntOrNull() ?: 0) * 240_000L else 690_000L) { tick ->
+                    if (jid.isNotBlank()) { if (et == "video") NotifAsk.maybe(ctx); polling = true; val done = try { Backend.pollJob(jid, false, maxMs = if (et == "video") 300_000L + GenSegments.expected(st.videoDur.toIntOrNull() ?: 0) * 240_000L else 690_000L, onPlan = { lines -> if (et == "video") { val at = msgs.indexOf(cur).let { if (it < 0) msgs.size else it }; msgs.add(at, Msg("assistant", (if (Lang.en) "The director's plan:\n" else "خطة المخرج للفيديو:\n") + lines.joinToString("\n") { "• " + it }, kind = "note")) } }) { tick ->
                         val label = GenSegments.label()?.let { seg -> "$seg · $tick" } ?: tr(R.string.s_0b1afb6f, tick)
                         activity = label
                         BgTasks.update(liveId, listOf(label))

@@ -460,13 +460,14 @@ object Backend {
     /** Polls a job. Long videos are made server-side as chained segments; the job doc may carry
      *  segmentIndex (1-based) / segmentCount (aliases: segment/segments, currentSegment/totalSegments) → [GenSegments].
      *  maxMs bounds the whole wait (default ≈11.5 min; long chained videos pass more). */
-    suspend fun pollJob(jobId: String, surface: Boolean, maxMs: Long = 690_000, request: String? = null, onTick: (String) -> Unit): JSONObject {
-        val start = System.currentTimeMillis(); var i = 0; var tracked = false
+    suspend fun pollJob(jobId: String, surface: Boolean, maxMs: Long = 690_000, request: String? = null, onPlan: ((List<String>) -> Unit)? = null, onTick: (String) -> Unit): JSONObject {
+        val start = System.currentTimeMillis(); var i = 0; var tracked = false; var planShown = false
         try {
         while (System.currentTimeMillis() - start < maxMs) {
             val j = runCatching { if (surface) call("/api/work/$jobId") else fsGet("generation_jobs", jobId) }.getOrNull()
             val st = j?.optString("status").orEmpty().lowercase()
             if (j != null) GenSegments.read(j)
+            if (j != null && !planShown && onPlan != null) { j.optJSONArray("directorPlanAr")?.let { a -> val l = (0 until a.length()).map { a.optString(it) }.filter { it.isNotBlank() }; if (l.isNotEmpty()) { planShown = true; onPlan(l) } } }
             // t416u: every polled generation shows in the background-task dock with the job's own state.
             if (j != null && !tracked) { val req = request ?: j.optString("prompt").ifBlank { j.optString("userPrompt") }
                 if (req.isNotBlank()) { tracked = true; BgTasks.start(jobId, j.optString("type").ifBlank { if (surface) "build" else "image" }, req,

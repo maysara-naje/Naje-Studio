@@ -35,7 +35,7 @@ import org.json.JSONObject
  * Title = Naje Lite's short name for the user's actual request (/v1/decide task_title). Lines = the job's own live status.
  */
 data class BgTask(val id: String, val section: String, val request: String, val title: String? = null, val lines: List<String> = emptyList(),
-                  val progress: Float? = null, val status: String = "running", val stop: (suspend () -> Unit)? = null, val at: Long = System.currentTimeMillis())
+                  val progress: Float? = null, val status: String = "running", val stop: (suspend () -> Unit)? = null, val at: Long = System.currentTimeMillis(), val touch: Long = System.currentTimeMillis())
 
 object BgTasks {
     val items = mutableStateListOf<BgTask>()
@@ -43,7 +43,7 @@ object BgTasks {
     fun start(id: String, section: String, request: String, stop: (suspend () -> Unit)? = null) {
         if (id.isBlank()) return
         val i = items.indexOfFirst { it.id == id }
-        if (i >= 0) { items[i] = items[i].copy(status = "running", stop = stop ?: items[i].stop); return }
+        if (i >= 0) { items[i] = items[i].copy(status = "running", stop = stop ?: items[i].stop, touch = System.currentTimeMillis()); return }
         items.add(BgTask(id, section, request.trim(), stop = stop))
         if (PreviewFlags.sub.startsWith("bg")) return
         scope.launch {
@@ -51,7 +51,7 @@ object BgTasks {
             if (!t.isNullOrBlank()) set(id) { it.copy(title = t) }
         }
     }
-    fun update(id: String, lines: List<String>, progress: Float? = null) = set(id) { it.copy(lines = lines.filter { l -> l.isNotBlank() }.takeLast(5), progress = progress ?: it.progress) }
+    fun update(id: String, lines: List<String>, progress: Float? = null) = set(id) { it.copy(lines = lines.map { l -> WorkLive.clean(l).trim() }.filter { l -> l.isNotBlank() }.takeLast(5), progress = progress ?: it.progress, touch = System.currentTimeMillis()) }
         .also { lines.lastOrNull()?.let { WorkLive.lineOn(id, it) } }
     fun finish(id: String, status: String = "done") {
         val i = items.indexOfFirst { it.id == id }
@@ -67,6 +67,8 @@ object BgTasks {
     }
     private fun set(id: String, f: (BgTask) -> BgTask) { val i = items.indexOfFirst { it.id == id }; if (i >= 0) items[i] = f(items[i]) }
     val running get() = items.count { it.status == "running" }
+    /** A task nobody touched for 20 min is dead (worker killed): end it so the dock never sits on an idle screen. */
+    fun sweep() { val now = System.currentTimeMillis(); items.filter { it.status == "running" && now - it.touch > 20 * 60_000L }.forEach { finish(it.id, "failed") } }
 }
 
 private fun sectionShape(s: String) = when (s) { "brand" -> 7; "build" -> 3; "image" -> 5; "video" -> 9; else -> 1 }
@@ -90,7 +92,11 @@ object WorkLive {
     private val slots = java.util.concurrent.ConcurrentHashMap<String, Slot>()
     private const val CAP = 14000
 
-    private fun merge(prev: String, chunk: String): String {
+    // Internal knowledge-module ids (M03, S41, M37.7, load_modules…) are engine detail, never shown in the thinking sheet.
+    private val INTERNAL = Regex("""\(?\b[MSW]\d{2}(?:\.\d+)?\b\)?|\bload_(?:modules|sections)\b|\b(?:write|patch|read)_file\b""")
+    fun clean(t: String) = INTERNAL.replace(t, "").replace(Regex("[ \\t]{2,}"), " ")
+    private fun merge(prev: String, chunk0: String): String {
+        val chunk = clean(chunk0)
         if (chunk.isEmpty()) return prev
         val merged = prev + chunk
         return if (merged.length <= CAP) merged else "…" + merged.takeLast(CAP - 1)
@@ -234,11 +240,12 @@ fun BgTasks.eyes(id: String? = null): String {
     LaunchedEffect(Unit) { if (PreviewFlags.sub.startsWith("bg") && BgTasks.items.isEmpty()) {   // preview sample only
         BgTasks.items.add(BgTask("pv1", "brand", "بدي إعلان لعطر جديد اسمه ليل", "إعلان لعطر «ليل»", listOf("قرأت الوصف والصور", "عم صمّم أول مسودة: خلفية كحلي ولمعة ذهبية"), stop = {}))
         BgTasks.items.add(BgTask("pv2", "build", "ابنيلي موقع لمطعم شاورما", "موقع لمطعم شاورما", listOf("✓ تخطيط الصفحات", "… بناء الصفحة الرئيسية"), progress = .4f, stop = {})) } }
+    LaunchedEffect(Unit) { while (true) { BgTasks.sweep(); kotlinx.coroutines.delay(30_000) } }
     val list = BgTasks.items
     // The exit animation recomposes this lambda after the list became empty: keep the last task instead of list.first() (crashed the app when a job finished).
     var lastTask by remember { mutableStateOf<BgTask?>(null) }
     list.firstOrNull { it.status == "running" }?.let { lastTask = it } ?: list.firstOrNull()?.let { lastTask = it }
-    AnimatedVisibility(list.isNotEmpty(), modifier, enter = fadeIn() + scaleIn(initialScale = .8f), exit = fadeOut() + scaleOut(targetScale = .8f)) {
+    AnimatedVisibility(list.any { it.status == "running" } || PreviewFlags.sub.startsWith("bg"), modifier, enter = fadeIn() + scaleIn(initialScale = .8f), exit = fadeOut() + scaleOut(targetScale = .8f)) {
         val first = list.firstOrNull { it.status == "running" } ?: list.firstOrNull() ?: lastTask ?: return@AnimatedVisibility
         val isRunning = first.status == "running"
         val infiniteTransition = rememberInfiniteTransition(label = "botAnim")

@@ -489,7 +489,7 @@ fun ChatScreen(preview: Boolean, draft: String = "", sample: List<Msg> = emptyLi
             remoteId?.let { rid -> runCatching { Backend.fsPatch("chats", rid, JSONObject().put("missionId", missionId).put("updatedAt", now)) } }
             suspend fun write(o: JSONObject) { runCatching { Backend.fsPatch("autonoma_missions", missionId, o.put("updatedAt", System.currentTimeMillis())) } }
             // Prefer a server-owned run: it keeps going if the app closes or goes offline; we only watch the mission doc.
-            val bg = runCatching { Backend.call("/api/agent/missions/$missionId/run-background", JSONObject()) }.isSuccess
+            val bg = false // the server has no mission runner yet (run-background answered 404); the app runs the steps itself, so a killed app pauses the mission
             if (bg) { detached = true; upd(steps, cur.text + "\n" + tr(R.string.bg_running)); watchMission(missionId) { st, text, kind, media -> upd(st, text ?: cur.text, kind ?: cur.kind, media ?: cur.media) }
                 handBuild(cur.text, cur.kind == "result"); return@launch }
             write(JSONObject().put("status", "executing"))
@@ -1204,6 +1204,7 @@ fun isImage(u: String) = Regex("(?i)\\.(png|jpe?g|webp|gif)(\\?|$)").containsMat
 @Composable
 fun MediaItem(url: String, voted: String? = null, fav: Boolean? = null, onVote: ((String) -> Unit)? = null, onFav: (() -> Unit)? = null) {
     val ctx = LocalContext.current
+    if (isDocUrl(url) && !isImage(url)) { FileCard(url, url.substringBefore('?').substringAfterLast('/').take(60), Modifier.padding(top = 10.dp)); return }
     Column(Modifier.padding(top = 12.dp).fillMaxWidth().tile(14.dp)) {
         var zoom by remember { mutableStateOf(false) }
         if (isImage(url)) {
@@ -1224,7 +1225,8 @@ fun MediaItem(url: String, voted: String? = null, fav: Boolean? = null, onVote: 
             TextButton({ edit(url, null) }) { Icon(Icons.Outlined.Edit, null, Modifier.size(16.dp)); Spacer(Modifier.width(6.dp)); Text(tr(R.string.s_b453ea20)) }
             TextButton({ paint = true }) { Icon(Icons.Outlined.Brush, null, Modifier.size(16.dp)); Spacer(Modifier.width(6.dp)); Text(tr(R.string.s_5ecc1faf)) } }
         if (paint && edit != null) InpaintDialog(url, { m -> paint = false; edit(url, m) }) { paint = false }
-        if (url.startsWith("file://") && !isImage(url)) LocalFilePreview(url)
+        if (isVideoUrl(url)) { InlineVideo(url); TextButton({ Viewer.open(url) }) { Icon(Icons.Outlined.Fullscreen, null, Modifier.size(16.dp)); Spacer(Modifier.width(6.dp)); Text(if (Lang.en) "Full screen" else "ملء الشاشة") } } else if (isAudioUrl(url)) InlineAudio(url)
+        else if (url.startsWith("file://") && !isImage(url)) LocalFilePreview(url)
         Row(Modifier.fillMaxWidth().padding(start = 14.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
             Icon(fileIcon(url), null, tint = Muted, modifier = Modifier.size(20.dp)); Spacer(Modifier.width(10.dp))
             Column(Modifier.weight(1f).padding(vertical = 8.dp)) { Text(url.substringAfterLast('/').substringBefore('?').take(40), color = Ink, fontSize = 13.sp, maxLines = 1)
@@ -1396,3 +1398,42 @@ fun parseUi(content: String): Pair<String, String?> {
 }
 
 private fun pubAppName(): String = BuildPub.project?.optString("name")?.takeIf { it.isNotBlank() } ?: BuildPub.name ?: if (Lang.en) "My app" else "تطبيقي"
+
+fun isVideoUrl(u: String) = Regex("(?i)\\.(mp4|webm|mov|m4v)(\\?|$)").containsMatchIn(u)
+fun isAudioUrl(u: String) = Regex("(?i)\\.(mp3|wav|m4a|ogg|aac)(\\?|$)").containsMatchIn(u)
+
+/** Inline video result: plays right in the thread (system controls), first frame as the poster. */
+@Composable fun InlineVideo(url: String) {
+    androidx.compose.ui.viewinterop.AndroidView({ c ->
+        android.widget.VideoView(c).apply {
+            val mc = android.widget.MediaController(c); mc.setAnchorView(this); setMediaController(mc)
+            setVideoURI(Uri.parse(url)); setOnPreparedListener { seekTo(1) }
+        } }, Modifier.fillMaxWidth().aspectRatio(16f / 9f).background(androidx.compose.ui.graphics.Color.Black))
+}
+
+/** Inline audio result (voice): play/pause + progress, no external app. */
+@Composable fun InlineAudio(url: String) {
+    var mp by remember(url) { mutableStateOf<android.media.MediaPlayer?>(null) }
+    var playing by remember(url) { mutableStateOf(false) }; var loading by remember(url) { mutableStateOf(false) }
+    var pos by remember(url) { mutableIntStateOf(0) }; var dur by remember(url) { mutableIntStateOf(0) }
+    DisposableEffect(url) { onDispose { runCatching { mp?.release() }; mp = null } }
+    LaunchedEffect(playing) { while (playing) { pos = runCatching { mp?.currentPosition ?: 0 }.getOrDefault(0); kotlinx.coroutines.delay(250) } }
+    fun toggle() {
+        val p = mp
+        if (p == null) { loading = true
+            mp = android.media.MediaPlayer().apply {
+                runCatching { setDataSource(url) }.onFailure { loading = false; return }
+                setOnPreparedListener { dur = it.duration; loading = false; it.start(); playing = true }
+                setOnCompletionListener { playing = false; pos = 0 }
+                setOnErrorListener { _, _, _ -> loading = false; playing = false; true }
+                prepareAsync() }
+        } else if (playing) { p.pause(); playing = false } else { p.start(); playing = true }
+    }
+    Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+        IconButton({ toggle() }) {
+            if (loading) CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp, color = Ink)
+            else Icon(if (playing) Icons.Outlined.Pause else Icons.Outlined.PlayArrow, if (playing) "Pause" else "Play", tint = Ink) }
+        LinearProgressIndicator({ if (dur > 0) pos / dur.toFloat() else 0f }, Modifier.weight(1f).padding(horizontal = 8.dp), color = Ink, trackColor = Line)
+        Text(String.format("%d:%02d", (if (dur > 0) dur else pos) / 60000, ((if (dur > 0) dur else pos) / 1000) % 60), color = Muted, fontSize = 12.sp)
+    }
+}

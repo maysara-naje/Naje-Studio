@@ -484,12 +484,21 @@ private object BrandSamples {
         kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { BrandStore.write(ctx, chatId, json) }
     }
     LaunchedEffect(chatId) {
-        val jid = session.restoredJobId ?: return@LaunchedEffect
+        // Resume after the screen/process was recreated: re-ask the server where the job is, then restore (poll) or clear the «started» state.
         if (preview || job != null) return@LaunchedEffect
-        val j = runCatching { normJob(Backend.v1Get("/brand/jobs/$jid")) }.getOrNull() ?: return@LaunchedEffect
+        val jid = session.restoredJobId
+        fun clearStarted() { session.feed.filterIsInstance<BrandFeed.Ready>().forEach { it.started = false }; busy = false }
+        if (jid == null) { if (!briefBusy) clearStarted(); return@LaunchedEffect }
+        var j: JSONObject? = null
+        for (attempt in 0 until 4) { j = runCatching { normJob(Backend.v1Get("/brand/jobs/$jid")) }.getOrNull(); if (j != null) break; delay(1500) }
+        if (j == null) { clearStarted(); return@LaunchedEffect }
         job = j; loadVersions(jid)
-        if (j.optString("status") == "running") { busy = true; poll(jid) }
+        if (j.optString("status") == "running") {
+            busy = true; BgTasks.start(jid, "brand", j.optString("brief").take(140), stop = { Backend.v1("/brand/jobs/$jid/cancel") })
+            poll(jid)
+        } else clearStarted()
     }
+    LaunchedEffect(job?.optString("id")) { job?.optString("id")?.takeIf { it.isNotBlank() }?.let { session.restoredJobId = it } }
     val cur = job
     val listState = rememberLazyListState()
     val tail = listOf(session.feed.size, briefBusy, cur?.optString("id"), cur?.optString("status"), cur?.optJSONArray("events")?.length(), talk.size).joinToString("|")

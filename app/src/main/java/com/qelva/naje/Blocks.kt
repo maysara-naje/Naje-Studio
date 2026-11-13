@@ -11,6 +11,9 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.ContentCopy
+import androidx.compose.material.icons.outlined.Share
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.material.icons.outlined.Article
 import androidx.compose.material.icons.outlined.CheckCircle
 import androidx.compose.material.icons.outlined.Close
@@ -67,7 +70,7 @@ private fun L(ar: String, en: String) = if (Lang.en) en else ar
 @Composable fun NajeBlock(lang: String, body: String): Boolean {
     if (lang == "naje-stage") { StageCard(body); return true }
     if (lang in SITE_FENCES) return SiteBlock(lang, body)   // the website's reply environment (SiteBlocks.kt)
-    if (lang !in setOf("naje-form", "naje-quiz", "naje-cards", "naje-map", "naje-geo", "naje-choose", "naje-split", "naje-doc", "naje-points", "naje-sources")) return false
+    if (lang !in setOf("naje-form", "naje-quiz", "naje-cards", "naje-map", "naje-geo", "naje-choose", "naje-split", "naje-doc", "naje-points", "naje-sources")) { if (lang == "naje-copy") { CopyCard(body); return true }; return false }
     val j = runCatching { JSONObject(body) }.getOrNull()
     if (j == null) {   // still streaming: a quiet placeholder instead of raw JSON
         Box(Modifier.fillMaxWidth().height(72.dp).field(18.dp).breathe(), contentAlignment = Alignment.Center) { Text(L("يجهّز…", "Preparing…"), color = Muted, fontSize = 12.sp) }
@@ -347,6 +350,10 @@ A real place on earth, never a concept:
 ```naje-doc
 {"label":"...","title":"...","body":"markdown"}
 ```
+Text the user will paste somewhere else (ad copy, caption, post, message, email body, bio, slogan, a rewrite or edit of their text): one naje-copy fence per variant, the body is exactly the text to paste, no markdown, no commentary inside; explanations and chat stay prose outside the fence. Never for a normal answer, explanation, list or code.
+```naje-copy
+the exact text
+```
 ```naje-sources
 {"items":[{"name":"...","url":"https://..."}]}
 ```
@@ -532,6 +539,50 @@ private val SoftTile @Composable get() = if (IsDark) Field else Color(0xFFF2F2F2
         }
     }
     zoom?.let { u -> DeckViewer(listOf(u), 0) { zoom = null } }
+}
+
+
+/** naje-copy: the deliverable text as a card with نسخ / مشاركة. Long-press opens it full screen. Body is the exact text; an optional first line "# label" names the variant. */
+@OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
+@Composable fun CopyCard(body: String) {
+    val ctx = androidx.compose.ui.platform.LocalContext.current
+    var full by remember { mutableStateOf(false) }
+    val raw = body.trim('\n', '\r')
+    val first = raw.lineSequence().firstOrNull().orEmpty()
+    val label = if (first.startsWith("# ")) first.removePrefix("# ").trim() else ""
+    val text = (if (label.isNotEmpty()) raw.substringAfter('\n', "") else raw).trim()
+    fun copy() {
+        val cm = ctx.getSystemService(android.content.Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager
+        cm.setPrimaryClip(android.content.ClipData.newPlainText("naje", text))
+        android.widget.Toast.makeText(ctx, L("انتسخ", "Copied"), android.widget.Toast.LENGTH_SHORT).show()
+    }
+    fun share() { runCatching { ctx.startActivity(android.content.Intent.createChooser(android.content.Intent(android.content.Intent.ACTION_SEND).setType("text/plain").putExtra(android.content.Intent.EXTRA_TEXT, text), null)) } }
+    @Composable fun actions() {
+        Row(Modifier.fillMaxWidth().padding(top = 12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Row(Modifier.weight(1f).height(40.dp).clip(RoundedCornerShape(12.dp)).background(Ink).clickable { copy() }, horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically) {
+                Icon(Icons.Outlined.ContentCopy, null, tint = Paper, modifier = Modifier.size(16.dp)); Text(L("نسخ", "Copy"), color = Paper, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(start = 6.dp)) }
+            Row(Modifier.weight(1f).height(40.dp).clip(RoundedCornerShape(12.dp)).border(1.dp, Line, RoundedCornerShape(12.dp)).clickable { share() }, horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically) {
+                Icon(Icons.Outlined.Share, null, tint = Ink, modifier = Modifier.size(16.dp)); Text(L("مشاركة", "Share"), color = Ink, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(start = 6.dp)) }
+        }
+    }
+    Column(Modifier.fillMaxWidth().padding(vertical = 4.dp).clip(RoundedCornerShape(16.dp)).background(Tile).border(1.dp, Line, RoundedCornerShape(16.dp))
+        .combinedClickable(onClick = {}, onLongClick = { full = true }).padding(16.dp)) {
+        Text(label.ifBlank { L("نص جاهز للنسخ", "Ready to copy") }, color = Muted, fontSize = 12.sp)
+        Text(text, color = Ink, fontSize = 16.sp, lineHeight = 26.sp, maxLines = 12, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 8.dp))
+        actions()
+    }
+    if (full) androidx.compose.ui.window.Dialog({ full = false }, androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false)) {
+        Column(Modifier.fillMaxSize().background(Paper)) {
+            Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+                IconButton({ full = false }) { Icon(Icons.Outlined.Close, L("إغلاق", "Close"), tint = Ink) }
+                Text(label.ifBlank { L("نص جاهز للنسخ", "Ready to copy") }, color = Muted, fontSize = 13.sp)
+            }
+            Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = 20.dp)) {
+                androidx.compose.foundation.text.selection.SelectionContainer { Text(text, color = Ink, fontSize = 19.sp, lineHeight = 32.sp) }
+            }
+            Column(Modifier.padding(horizontal = 20.dp, vertical = 16.dp)) { actions() }
+        }
+    }
 }
 
 /** A document card. Tap opens the writing; it is not dumped into the thread. */

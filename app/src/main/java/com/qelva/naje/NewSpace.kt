@@ -146,6 +146,7 @@ object BuildView { var tab by mutableStateOf("chat"); var reset by mutableStateO
                             if (scheme == "https" || scheme == "http") return false
                             return true
                         }
+                        override fun onReceivedHttpError(v: android.webkit.WebView, r: android.webkit.WebResourceRequest, e: android.webkit.WebResourceResponse) { android.util.Log.w("NajePreview", "HTTP ${e.statusCode} ${r.url.toString().takeLast(80)}") }
                         override fun onRenderProcessGone(view: android.webkit.WebView, detail: android.webkit.RenderProcessGoneDetail): Boolean {
                             if (BuildView.web === view) { BuildView.web = null; BuildView.webFor = -1 }
                             (view.parent as? android.view.ViewGroup)?.removeView(view)
@@ -153,6 +154,8 @@ object BuildView { var tab by mutableStateOf("chat"); var reset by mutableStateO
                             return true
                         }
                     }
+                    webChromeClient = object : android.webkit.WebChromeClient() {
+                        override fun onConsoleMessage(m: android.webkit.ConsoleMessage): Boolean { android.util.Log.w("NajePreview", "${m.messageLevel()} ${m.message()} @${m.sourceId()?.takeLast(60)}:${m.lineNumber()}"); return true } }
                     tag = url
                     loadUrl(url)
                 }.also { BuildView.web?.destroy(); BuildView.web = it; BuildView.webFor = BuildView.reset }) },

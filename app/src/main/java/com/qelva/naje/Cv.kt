@@ -107,7 +107,8 @@ fun CvStudio(preview: Boolean, startTab: Int = 0, gate: Boolean = false) {
 
     var pane by remember { mutableStateOf(when (startTab) { 1 -> "details"; 2 -> "preview"; else -> "chat" }) }
     var coach by remember { mutableStateOf(false) }
-    val score = remember(cv.toString()) { runCatching { CvJs.obj(ctx, "scoreCv", cv).optInt("score") }.getOrDefault(0) }
+    var lastScore by remember { mutableStateOf(0) }
+    val score = remember(cv.toString()) { runCatching { CvJs.obj(ctx, "scoreCv", cv).optInt("score") }.getOrNull() ?: lastScore }.also { lastScore = it }
     val turns = remember { androidx.compose.runtime.mutableStateListOf(CvTurn("naje", if (Lang.en) CV_WELCOME_EN else CV_WELCOME_AR)) }
     var draft by remember { mutableStateOf("") }
     var thinking by remember { mutableStateOf(false) }
@@ -120,7 +121,14 @@ fun CvStudio(preview: Boolean, startTab: Int = 0, gate: Boolean = false) {
             val fence = Regex("```json\\s*([\\s\\S]*?)```").find(raw)
             val ctrl = fence?.groupValues?.getOrNull(1)?.let { runCatching { JSONObject(it) }.getOrNull() }
             ctrl?.optJSONObject("patch")?.let { patch ->
-                upd { c -> val keys = patch.keys(); while (keys.hasNext()) { val k = keys.next(); if (!patch.isNull(k)) { val v = patch.get(k); if (v is org.json.JSONArray) for (i in 0 until v.length()) (v.optJSONObject(i))?.let { o -> if (o.optString("id").isBlank()) o.put("id", "ai" + System.nanoTime() + i) }; c.put(k, v) } } }
+                // Apply onto a copy, keep only fields whose type matches the existing CV, and drop the patch if the CV can no longer be scored (that is what showed 0%).
+                val cand = JSONObject(cv.toString()); val keys = patch.keys()
+                while (keys.hasNext()) { val k = keys.next(); if (patch.isNull(k)) continue; val v = patch.get(k); val old = cand.opt(k)
+                    val same = old == null || old == JSONObject.NULL || (v is org.json.JSONArray && old is org.json.JSONArray) || (v is JSONObject && old is JSONObject) || (v is String && old is String) || (v !is org.json.JSONArray && v !is JSONObject && old !is org.json.JSONArray && old !is JSONObject)
+                    if (!same) continue
+                    if (v is org.json.JSONArray) for (i in 0 until v.length()) (v.optJSONObject(i))?.let { o -> if (o.optString("id").isBlank()) o.put("id", "ai" + System.nanoTime() + i) }
+                    cand.put(k, v) }
+                if (runCatching { CvJs.obj(ctx, "scoreCv", cand) }.isSuccess) set(cand)
             }
             val shown = raw.replace(fence?.value.orEmpty(), "").trim().ifBlank { if (ctrl != null) (if (Lang.en) "Updated the CV." else "تم تحديث السيرة.") else raw.ifBlank { if (Lang.en) "Could not reach Naje." else "ما وصل رد من ناجي." } }
             turns.add(CvTurn("naje", shown))
@@ -141,7 +149,7 @@ fun CvStudio(preview: Boolean, startTab: Int = 0, gate: Boolean = false) {
                     Column(Modifier.weight(1f).verticalScroll(list).padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                         turns.forEach { turn ->
                             val mine = turn.role == "user"
-                            Text(turn.text, Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(if (mine) androidx.compose.ui.graphics.Color(0xFF059669) else if (IsDark) androidx.compose.ui.graphics.Color(0xFF181A20) else androidx.compose.ui.graphics.Color(0xFFF4F4F5)).padding(12.dp), color = if (mine) androidx.compose.ui.graphics.Color.White else Ink, fontSize = 14.sp, lineHeight = 20.sp)
+                            Text(turn.text, Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(if (!mine) androidx.compose.ui.graphics.Color.Transparent else if (IsDark) androidx.compose.ui.graphics.Color(0xFF181A20) else androidx.compose.ui.graphics.Color(0xFFF4F4F5)).padding(12.dp), color = Ink, fontSize = 14.sp, lineHeight = 20.sp)
                         }
                         if (thinking) Text(if (Lang.en) "Writing the CV…" else "يكتب السيرة…", color = androidx.compose.ui.graphics.Color(0xFF059669), fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
                     }

@@ -174,7 +174,7 @@ fun StudioScreen(s0: Studio, preview: Boolean, chatId: String? = null, back: () 
     // Website Chat.tsx: settings is a real tab (activeUiTab === 'settings'), not only a bottom sheet.
     if (build) BuildHeader(if (s.id == "agent") BUILD_WEB_TABS + BUILD_SETTINGS_TAB else BUILD_WEB_TABS, BuildView.tab,
         { BuildView.tab = it }, BuildView.title, onBack = back, onNew = { NewSpace.open = true }) {
-        BuildMenu(preview, s.id == "dev") { id -> Prefs.setBuildMode(ctxBuild, id); s = STUDIOS.first { it.id == id } } }
+        BuildMenu(preview, s.id == "dev") { id -> Prefs.setBuildMode(ctxBuild, id); BuildView.tab = "chat"; s = STUDIOS.first { it.id == id } } }
     else if (s.id != "cv" && s.id != "ad" && s.id != "creative" && s.id != "brand") WebStudioBar(s, back)
     LaunchedEffect(Unit) { if (!preview) UserTier.load() else if (PreviewFlags.sub == "gate") UserTier.rank = 2 }
     val need = STUDIO_MIN_TIER[s.id] ?: 0

@@ -173,9 +173,15 @@ object BuildPub {
 fun randomSlug(): String {
     val a = listOf("moon", "royal", "quiet", "bright", "swift", "amber", "cedar", "coral", "misty", "olive", "sunny", "silver", "golden", "calm", "brave", "velvet")
     val b = listOf("thunder", "pepper", "falcon", "river", "garden", "lantern", "harbor", "meadow", "comet", "jasmine", "orbit", "pebble", "breeze", "maple", "dune", "fig")
-    return "${a.random()}-${a.random()}-${b.random()}-${b.random()}"
+    return "${a.random()}-${b.random()}"
 }
-fun slugFrom(name: String): String = name.lowercase().replace(Regex("[^a-z0-9]+"), "-").trim('-').take(32).trim('-').takeIf { SLUG_RE.matches(it) } ?: randomSlug()
+private val SLUG_STOP = setOf("the", "and", "for", "with", "site", "website", "web", "page", "app", "my", "our", "best", "new", "shop", "store", "official", "home", "project", "by", "of", "in", "to", "a", "an")
+/** Short latin subdomain from the brand/site name: 1 word preferred, max 2 (Arabic-only names get a short random pair). */
+fun slugFrom(name: String): String {
+    val w = name.lowercase().replace(Regex("[^a-z0-9]+"), " ").trim().split(" ").filter { it.isNotBlank() && it !in SLUG_STOP }
+    val one = w.firstOrNull()?.take(20)?.takeIf { SLUG_RE.matches(it) }
+    return one ?: w.take(2).joinToString("-").take(24).trim('-').takeIf { SLUG_RE.matches(it) } ?: randomSlug()
+}
 
 private fun share(ctx: Context, text: String) = ctx.startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, text), L("مشاركة", "Share")))
 /** «شارك على الإنترنت»: the Android share sheet with the app name and its link. */
@@ -272,10 +278,12 @@ suspend fun downloadZip(ctx: Context, name: String) {
     var err by remember { mutableStateOf<String?>(null) }
     var confirmUnpub by remember { mutableStateOf(preview && PreviewFlags.sub == "pub-unpublish") }
     val valid = SLUG_RE.matches(slug)
+    var suggestion by remember { mutableStateOf<String?>(null) }
+    LaunchedEffect(Unit) { if (!preview && pub == null) runCatching { JSONObject(Backend.get("/v1/build/slugs/suggest?name=" + java.net.URLEncoder.encode(appName, "UTF-8"))).optString("slug") }.getOrNull()?.takeIf { SLUG_RE.matches(it) }?.let { slug = it } }
     LaunchedEffect(slug) {
         if (preview || !valid) { if (!valid) avail = null; return@LaunchedEffect }
         avail = null; delay(350)
-        runCatching { JSONObject(Backend.get("/v1/build/slugs/$slug")) }.getOrNull().let { j -> avail = j?.optBoolean("available"); why = j?.optString("reason").orEmpty() }
+        runCatching { JSONObject(Backend.get("/v1/build/slugs/$slug")) }.getOrNull().let { j -> avail = j?.optBoolean("available"); why = j?.optString("reason").orEmpty(); suggestion = j?.optString("suggestion")?.takeIf { it.isNotBlank() && avail == false } }
     }
     fun publish(republish: Boolean) {
         if (preview) { BuildPub.toast = L("تم النشر", "Published"); return }
@@ -322,6 +330,7 @@ suspend fun downloadZip(ctx: Context, name: String) {
                     else -> L("بنتأكد من الاسم…", "Checking the name…") to Muted
                 }
                 Text(hint, color = hc, fontSize = 12.sp)
+                suggestion?.takeIf { avail == false }?.let { sg -> Text(L("جرّب: $sg", "Try: $sg"), Modifier.clickable { slug = sg }.padding(top = 4.dp), color = Ink, fontSize = 13.sp, fontWeight = FontWeight.SemiBold) }
                 Spacer(Modifier.height(16.dp))
                 PubRows(listOf("settings" to L("الإعدادات", "Settings")))
                 Spacer(Modifier.height(16.dp))

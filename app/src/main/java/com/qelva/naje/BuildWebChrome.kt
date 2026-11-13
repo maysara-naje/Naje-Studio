@@ -243,6 +243,7 @@ fun buildLiveActivity(id: String? = null): String {
         Row(Modifier.fillMaxWidth().background(if (IsDark) Color(0xFF11141C) else Color.White).padding(10.dp), verticalAlignment = Alignment.CenterVertically) {
             Row(Modifier.clip(RoundedCornerShape(8.dp)).background(if (IsDark) Color(0xFF0F172A) else Color(0xFFF1F5F9)).padding(3.dp)) {
                 DeviceChip("phone", device == "phone", LuSmartphone, L("جوال", "Phone")) { device = "phone" }
+                DeviceChip("tablet", device == "tablet", LuTablet, L("تابلت", "Tablet")) { device = "tablet" }
                 DeviceChip("laptop", device == "laptop", LuMonitor, L("لابتوب", "Laptop")) { device = "laptop" }
             }
             Spacer(Modifier.weight(1f))
@@ -257,7 +258,7 @@ fun buildLiveActivity(id: String? = null): String {
             IconButton({ full = true }, Modifier.size(32.dp)) { Icon(LuMaximize, L("ملء الشاشة", "Fullscreen"), Modifier.size(16.dp), tint = W.zinc700) }
         }
         Box(Modifier.fillMaxSize().padding(8.dp), contentAlignment = Alignment.Center) {
-            val frameMod = if (device == "phone") Modifier.widthIn(max = 390.dp).fillMaxHeight() else Modifier.fillMaxSize()
+            val frameMod = if (device == "phone") Modifier.widthIn(max = 390.dp).fillMaxHeight() else if (device == "tablet") Modifier.widthIn(max = 600.dp).fillMaxHeight() else Modifier.fillMaxSize()
             Box(frameMod.clip(RoundedCornerShape(if (device == "phone") 24.dp else 12.dp)).border(1.dp, W.line, RoundedCornerShape(if (device == "phone") 24.dp else 12.dp)).background(Color.White)) {
                 when {
                     !html.isNullOrBlank() -> HtmlView(html, Modifier.fillMaxSize())

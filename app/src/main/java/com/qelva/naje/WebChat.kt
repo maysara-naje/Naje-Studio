@@ -324,7 +324,9 @@ fun WebChatScreen(preview: Boolean, type: String, draft: String = "", sample: Li
         if (spend != null && !spendOk && !preview) { SpendGuard.ask(spend, balance)?.let { r -> spendAsk = r to (balance != null && balance!! < spend); return } }
         spendOk = false
         // A specialist is already making an artifact. Lite answers now; a change to that artifact waits until the unit finishes.
-        if (busy && detached) {
+        // While a file/image/video is made in the background the chat stays free: only a message that talks about that work is steering for it; everything else is answered normally.
+        val aboutRunning = !detached || Regex("(?i)(غيّر|غير |عدّل|عدل |بدّل|بدل |ضيف|أضف|اضف|احذف|شيل|الملف|التقرير|المستند|الصورة|الفيديو|وقّف|وقف|كنسل|الغي|ألغ|\\b(change|edit|add|remove|make it|the (file|report|doc|document|pdf|image|video)|stop|cancel)\\b)").containsMatchIn(raw)
+        if (busy && detached && aboutRunning) {
             input = ""
             val um = Msg("user", raw)
             msgs.add(um)
@@ -348,7 +350,7 @@ fun WebChatScreen(preview: Boolean, type: String, draft: String = "", sample: Li
         }
         // Shared chat engine: several messages in a row while Naje works. The Lite tier acknowledges each at once (and may react);
         // the message is kept as steering and applied right after the current step (chat streams can't be edited mid-flight).
-        if (busy) {
+        if (busy && aboutRunning) {
             input = ""
             val um = Msg("user", raw)
             msgs.add(um)
@@ -413,7 +415,8 @@ fun WebChatScreen(preview: Boolean, type: String, draft: String = "", sample: Li
                         val i = msgs.indexOfFirst { it.id == um.id }; if (i >= 0) msgs[i] = um.copy(remoteId = mid); Reactions.map[um.id] = e } } }
                     haptic.performHapticFeedback(HapticFeedbackType.LongPress); busy = false; activity = null; return@launch }
             }
-            val et = UserFlags.type(d.tool)
+            // Background work only for a real image / video / file the user explicitly asked for; everything else answers inline.
+            val et = UserFlags.type(d.tool).let { if (type == "text" && src == null && it !in setOf("text", "image", "video", "document")) "text" else it }
             if (et == "video" && type == "text") { busy = false; activity = null
                 msgs.add(Msg("assistant", tr(R.string.s_dce9de14), videoPrompt = t)); return@launch }
             if (et != "text") {
@@ -436,6 +439,14 @@ fun WebChatScreen(preview: Boolean, type: String, draft: String = "", sample: Li
             if (ack) body.put("textRiskAcknowledged", true); forceModel?.let { body.put("model", it) }
             if (src != null) { body.put("isEdit", true); sentMask?.let { body.put("maskData", it) } }
             val live = Msg("assistant", ""); msgs.add(live); var cur = live
+            if (type == "text" && et != "text" && src == null) {
+                // The moment a background job starts, Naje Lite says so in one short Arabic line and the user keeps chatting.
+                val what = when (et) { "image" -> "الصورة"; "video" -> "الفيديو"; else -> "الملف" }
+                val ack = Msg("assistant", if (Lang.en) "Got it — it's getting ready in the background. Keep chatting as usual." else "تمام، $what عم تجهز بالخلفية — كمّل حكي عادي")
+                msgs.add(msgs.indexOfFirst { it.id == live.id }.coerceAtLeast(0), ack)
+                launch { val line = kotlinx.coroutines.withTimeoutOrNull(6_000) { runCatching { Backend.v1("/decide", JSONObject().put("task", "bg_ack").put("text", t.take(500)).put("section", et)).optString("line") }.getOrNull() }
+                    if (!line.isNullOrBlank() && !Lang.en) { val i = msgs.indexOfFirst { it.id == ack.id }; if (i >= 0) msgs[i] = msgs[i].copy(text = line) } }
+            }
             if (detached && !(type == "text" && et != "text")) {
                 val i0 = msgs.indexOfFirst { it.id == cur.id }
                 cur = cur.copy(steps = listOf(Step(tr(R.string.s_aef8ad6f), emptyList(), "running")))

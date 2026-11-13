@@ -86,7 +86,7 @@ fun PromptStudio(preview: Boolean) {
                 is PItem.Talk -> CompositionLocalProvider(LocalReply provides { ans -> turn(ans) }) { RichText(it.t) }
                 is PItem.Md -> Column(Modifier.fillMaxWidth().tile(16.dp).padding(16.dp)) {
                     Text(if (Lang.en) "Project prompt" else "برومبت المشروع", style = MaterialTheme.typography.titleMedium, color = Ink)
-                    Text(it.file, color = Ink, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.padding(top = 10.dp))
+                    Box(Modifier.padding(top = 10.dp)) { RichText(it.file) }
                     Row(Modifier.padding(top = 8.dp)) {
                         TextButton({ clip.setText(AnnotatedString(it.file)) }) { Icon(Icons.Outlined.ContentCopy, null, Modifier.size(16.dp)); Spacer(Modifier.width(6.dp)); Text(if (Lang.en) "Copy" else "نسخ") }
                         TextButton({

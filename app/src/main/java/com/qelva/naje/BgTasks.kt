@@ -235,8 +235,11 @@ fun BgTasks.eyes(id: String? = null): String {
         BgTasks.items.add(BgTask("pv1", "brand", "بدي إعلان لعطر جديد اسمه ليل", "إعلان لعطر «ليل»", listOf("قرأت الوصف والصور", "عم صمّم أول مسودة: خلفية كحلي ولمعة ذهبية"), stop = {}))
         BgTasks.items.add(BgTask("pv2", "build", "ابنيلي موقع لمطعم شاورما", "موقع لمطعم شاورما", listOf("✓ تخطيط الصفحات", "… بناء الصفحة الرئيسية"), progress = .4f, stop = {})) } }
     val list = BgTasks.items
+    // The exit animation recomposes this lambda after the list became empty: keep the last task instead of list.first() (crashed the app when a job finished).
+    var lastTask by remember { mutableStateOf<BgTask?>(null) }
+    list.firstOrNull { it.status == "running" }?.let { lastTask = it } ?: list.firstOrNull()?.let { lastTask = it }
     AnimatedVisibility(list.isNotEmpty(), modifier, enter = fadeIn() + scaleIn(initialScale = .8f), exit = fadeOut() + scaleOut(targetScale = .8f)) {
-        val first = list.firstOrNull { it.status == "running" } ?: list.first()
+        val first = list.firstOrNull { it.status == "running" } ?: list.firstOrNull() ?: lastTask ?: return@AnimatedVisibility
         val isRunning = first.status == "running"
         val infiniteTransition = rememberInfiniteTransition(label = "botAnim")
         val scale by infiniteTransition.animateFloat(

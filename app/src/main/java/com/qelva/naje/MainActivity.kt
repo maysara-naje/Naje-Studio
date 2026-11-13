@@ -480,13 +480,14 @@ fun EmailLogin(onBack: () -> Unit, onDone: () -> Unit) {
         Text(if (signup) tr(R.string.s_c26b7ac2) else tr(R.string.s_43c054de), color = Muted, style = MaterialTheme.typography.bodyLarge, modifier = Modifier.padding(top = 6.dp, bottom = 32.dp))
         Field(email, { email = it }, tr(R.string.s_2436aacc), kb = KeyboardType.Email)
         val emailOk = android.util.Patterns.EMAIL_ADDRESS.matcher(email.trim()).matches() && email.trim().substringAfterLast('.').length >= 2
-        if (email.isNotBlank() && !emailOk) Text(if (Lang.en) "Enter a valid email, like name@gmail.com" else "اكتب بريد صحيح، مثل name@gmail.com", color = MaterialTheme.colorScheme.error, fontSize = 12.sp, modifier = Modifier.padding(top = 4.dp))
-        Spacer(Modifier.height(12.dp))
+        // fixed-height slot: the error appearing/disappearing must not shift the fields while typing
+        Box(Modifier.fillMaxWidth().height(22.dp).padding(top = 4.dp)) { if (email.isNotBlank() && !emailOk) Text(if (Lang.en) "Enter a valid email, like name@gmail.com" else "اكتب بريد صحيح، مثل name@gmail.com", color = MaterialTheme.colorScheme.error, fontSize = 12.sp) }
+        Spacer(Modifier.height(4.dp))
         OutlinedTextField(pass, { pass = it }, Modifier.fillMaxWidth(), label = { Text(tr(R.string.s_bcb75ee3)) }, singleLine = true, shape = RoundedCornerShape(12.dp),
             visualTransformation = if (show) VisualTransformation.None else PasswordVisualTransformation(), keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
             trailingIcon = { IconButton({ show = !show }) { Icon(if (show) Icons.Outlined.VisibilityOff else Icons.Outlined.Visibility, if (show) tr(R.string.s_cdd3df9b) else tr(R.string.s_fc2df498)) } },
             supportingText = { if (signup) Text(tr(R.string.s_5c83deec)) })
-        msg?.let { (ok, t) -> Text(t, color = if (ok) Accent else MaterialTheme.colorScheme.error, fontSize = 13.sp, modifier = Modifier.padding(top = 4.dp)) }
+        Box(Modifier.fillMaxWidth().height(28.dp).padding(top = 4.dp)) { msg?.let { (ok, t) -> Text(t, color = if (ok) Accent else MaterialTheme.colorScheme.error, fontSize = 13.sp) } }
         Spacer(Modifier.height(20.dp))
         Button({ busy = true; msg = null; scope.launch {
             runCatching { if (signup) Backend.signUp(email.trim(), pass) else Backend.signIn(email.trim(), pass) }
@@ -803,8 +804,11 @@ object PreviewFlags {
 
 @Composable fun OnboardingGate(content: @Composable () -> Unit) {
     val ctx = LocalContext.current; val p = remember { ctx.getSharedPreferences("naje", 0) }
-    var named by remember { mutableStateOf(p.getBoolean("najeCall", false) || Backend.auth?.currentUser == null) }
-    if (!named) Onboarding(false) {
+    var named by remember { mutableStateOf(p.getBoolean("najeCall", false)) }
+    // Follow sign-in live: onboarding used to be skipped on the session that signed in (user was null at first composition) and re-shown on the next launch.
+    var signedIn by remember { mutableStateOf(Backend.auth?.currentUser != null) }
+    DisposableEffect(Unit) { val l = com.google.firebase.auth.FirebaseAuth.AuthStateListener { signedIn = it.currentUser != null }; Backend.auth?.addAuthStateListener(l); onDispose { Backend.auth?.removeAuthStateListener(l) } }
+    if (signedIn && !named) Onboarding(false) {
         p.edit().putBoolean("najeCall", true).putBoolean("onboarded", true).apply()
         Prefs.setFirstTrySeen(ctx); Prefs.setWelcomeGiftSeen(ctx)
         named = true

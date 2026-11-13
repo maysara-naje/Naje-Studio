@@ -63,7 +63,7 @@ fun PromptStudio(preview: Boolean) {
         scope.launch {
             runCatching {
                 val acc = StringBuilder()
-                Backend.sse("/api/generate", JSONObject().put("type", "text").put("model", "core").put("prompt", enginePrompt(idea!!, qa, qa.size, force)).put("history", JSONArray()).put("files", JSONArray())) { ev ->
+                Backend.sse("/api/generate", JSONObject().put("type", "text").put("model", "core").put("prompt", enginePrompt(idea!!, qa, qa.size, force)).put("history", JSONArray()).put("files", JSONArray()).put("widgets", false)) { ev ->
                     ev.optString("text").takeIf { it.isNotEmpty() }?.let { acc.append(it) }; if (ev.has("replaceContent")) { acc.clear(); acc.append(ev.optString("replaceContent")) } }
                 val raw = acc.toString().trim()
                 val mdFence = Regex("```(?:md|markdown)\\s*([\\s\\S]*?)```").find(raw)

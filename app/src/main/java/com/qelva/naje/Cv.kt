@@ -120,7 +120,7 @@ fun CvStudio(preview: Boolean, startTab: Int = 0, gate: Boolean = false) {
             val fence = Regex("```json\\s*([\\s\\S]*?)```").find(raw)
             val ctrl = fence?.groupValues?.getOrNull(1)?.let { runCatching { JSONObject(it) }.getOrNull() }
             ctrl?.optJSONObject("patch")?.let { patch ->
-                upd { c -> val keys = patch.keys(); while (keys.hasNext()) { val k = keys.next(); if (!patch.isNull(k)) c.put(k, patch.get(k)) } }
+                upd { c -> val keys = patch.keys(); while (keys.hasNext()) { val k = keys.next(); if (!patch.isNull(k)) { val v = patch.get(k); if (v is org.json.JSONArray) for (i in 0 until v.length()) (v.optJSONObject(i))?.let { o -> if (o.optString("id").isBlank()) o.put("id", "ai" + System.nanoTime() + i) }; c.put(k, v) } } }
             }
             val shown = raw.replace(fence?.value.orEmpty(), "").trim().ifBlank { if (ctrl != null) (if (Lang.en) "Updated the CV." else "تم تحديث السيرة.") else raw.ifBlank { if (Lang.en) "Could not reach Naje." else "ما وصل رد من ناجي." } }
             turns.add(CvTurn("naje", shown))
@@ -171,6 +171,7 @@ private fun cvControlPrompt(ctx: Context, cv: JSONObject, text: String): String 
 الحالة:
 $facts
 إن كان في تحديث، اختم الرد ببلوك json واحد فيه patch للحقول التي تغيّرت وgeneratePdf إذا طلب الملف.
+حقول patch المسموحة بأسمائها الحرفية: fullName, headline, summary, targetRole, email, phone, city, country, linkedin, portfolio, skills (نص مفصول بفواصل), experiences [{title,company,city,start,end,current,bullets (نص، كل بلت بسطر)}], education [{school,degreeLevel,field,year}], languages [{name,level}]. المصفوفات تُستبدل كاملة، فأعد الموجود مع التعديل. لا تضع حقولاً غير مذكورة.
 ```json
 {"updatedSection":"...","generatePdf":false,"patch":{}}
 ```

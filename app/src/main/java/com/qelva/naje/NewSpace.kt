@@ -186,6 +186,8 @@ val BUILD_TABS get() = listOf(SectionTab("code", Icons.Outlined.Code, L("الك�
                         overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis, modifier = Modifier.widthIn(max = 120.dp))
                 }
             }
+            // Owner note: Naje's working icon lives in the header while Build works; tap = live stream.
+            BgHeaderIcon(Modifier.padding(end = 6.dp), section = "build")
             val pillBg = if (IsDark) Color(0xE618181B) else Color(0xE6F4F4F5)
             val pillEdge = if (IsDark) Color(0xFF27272A) else Color(0xCCE4E4E7)
             Row(Modifier.clip(RoundedCornerShape(16.dp)).background(pillBg).border(1.dp, pillEdge, RoundedCornerShape(16.dp)).padding(2.dp),

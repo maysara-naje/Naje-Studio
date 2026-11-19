@@ -39,7 +39,43 @@ fun loadBuildTemplates(ctx: Context): List<BuildTpl> = runCatching {
 }.getOrDefault(emptyList())
 
 /** Website UiChatPanel empty state: hammer in a circle + «ابني التطبيق» + short subtitle. Templates live above the composer. */
+/** Owner note: once the user has Build projects, the empty screen shows them (and the template strip hides). */
+object BuildProjects { var hasAny by mutableStateOf(false); var list by mutableStateOf<List<JSONObject>>(emptyList()) }
+
 @Composable fun BuildEmptyHome(modifier: Modifier) {
+    val ctx = LocalContext.current
+    LaunchedEffect(Unit) { val l = loadBuildProjects(false); BuildProjects.list = l; BuildProjects.hasAny = l.isNotEmpty() }
+    if (BuildProjects.hasAny) {
+        Column(modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 20.dp),
+            horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
+            Spacer(Modifier.height(32.dp))
+            Text(if (Lang.en) "Your projects" else "مشاريعك السابقة", color = W.ink, fontSize = 16.sp, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center)
+            Spacer(Modifier.height(12.dp))
+            BuildProjects.list.take(6).forEach { p ->
+                val name = p.optString("name").ifBlank { if (Lang.en) "Untitled" else "بدون اسم" }
+                val pub = p.optJSONObject("published")
+                val vers = p.optJSONArray("versions")?.length() ?: p.optInt("current_version", 0)
+                Row(Modifier.fillMaxWidth().widthIn(max = 420.dp).padding(bottom = 8.dp).clip(RoundedCornerShape(16.dp))
+                    .background(if (IsDark) Color(0xE6131620) else Color(0xE6FFFFFF))
+                    .border(1.dp, if (IsDark) Color(0xFF27272A) else Color(0xE6E4E4E7), RoundedCornerShape(16.dp))
+                    .clickable {
+                        BuildPub.adopt(ctx, p, null); BuildView.title = name
+                        BuildView.url = pub?.optString("url")?.takeIf { it.startsWith("http") } ?: p.optString("preview_url").takeIf { it.startsWith("http") }
+                        if (BuildView.url != null) BuildView.tab = "preview"
+                    }.padding(horizontal = 14.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Box(Modifier.size(34.dp).clip(RoundedCornerShape(10.dp)).background(W.zinc100), contentAlignment = Alignment.Center) { Icon(LuHammer, null, Modifier.size(16.dp), tint = W.ink) }
+                    Spacer(Modifier.width(10.dp))
+                    Column(Modifier.weight(1f)) {
+                        Text(name, color = W.ink, fontSize = 13.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+                        Text(listOfNotNull(if (pub != null) (if (Lang.en) "Published" else "منشور") else (if (Lang.en) "Ready" else "جاهز"),
+                            if (vers > 0) (if (Lang.en) "$vers versions" else "$vers إصدار") else null).joinToString(" · "), color = W.muted, fontSize = 11.sp, maxLines = 1)
+                    }
+                }
+            }
+            Spacer(Modifier.height(24.dp))
+        }
+        return
+    }
     Column(modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 24.dp),
         horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
         Spacer(Modifier.height(48.dp))
@@ -97,7 +133,7 @@ suspend fun loadBuildProjects(preview: Boolean): List<JSONObject> {
     if (preview) return listOf(JSONObject().put("name", "NAJE").put("slug", "naje").put("id", "demo"))
     return runCatching {
         val j = JSONObject(Backend.get("/v1/build/projects"))
-        val arr = j.optJSONArray("projects") ?: j.optJSONArray("items") ?: JSONArray()
+        val arr = j.optJSONArray("data") ?: j.optJSONArray("projects") ?: j.optJSONArray("items") ?: JSONArray()
         (0 until arr.length()).map { arr.getJSONObject(it) }
     }.getOrDefault(emptyList())
 }

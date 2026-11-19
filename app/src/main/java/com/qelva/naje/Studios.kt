@@ -182,7 +182,8 @@ fun StudioScreen(s0: Studio, preview: Boolean, chatId: String? = null, back: () 
     // Generate/Send (and the screenshot preview flag) show the upgrade screen.
     if (preview && PreviewFlags.sub == "gate") { StudioGate(s.name, need); return@Column }
     // Creatively no longer has a standalone screen: its form lives inside every Naje Brand chat (استديو tab). Any old link lands in Brand.
-    if (s.id == "creative") { BrandStudio(preview, back); return@Column }
+    // Owner note 11-20: Creatively is a studio again, generating with its own pipeline.
+    if (s.id == "creative") { CreativelyStudio(preview, back); return@Column }
     if (s.id == "projects") { ProjectsScreen(preview); return@Column }
     if (s.id == "ident") { IdentStudio(preview); return@Column }
     if (s.id == "brand") { BrandStudio(preview, back); return@Column }
@@ -198,15 +199,17 @@ fun StudioScreen(s0: Studio, preview: Boolean, chatId: String? = null, back: () 
     when (s.kind) {
         "chat" -> if (s.id == "prompt") PromptStudio(preview) else key(s.id, BuildView.reset, chatId) { Box(Modifier.fillMaxSize()) { ChatScreen(preview, sample = if (chatId != null) emptyList() else if (preview && PreviewFlags.sub != "empty" && PreviewFlags.sub != "empty-plus") studioSample(s) else emptyList(), studio = s, chatIdIn = chatId, sampleAttach = if (chatId != null) emptyList() else if (preview && s.id == "dev") listOf("naje-web.zip") else if (preview && s.id == "source") listOf(tr(R.string.s_94f40f6e)) else emptyList())
             if (build) {
+                // Owner note: preview and code are full screens; back returns to the chat.
+                androidx.activity.compose.BackHandler(BuildView.tab != "chat") { BuildView.tab = "chat" }
                 androidx.compose.animation.AnimatedVisibility(BuildView.tab == "preview", Modifier.matchParentSize(),
                     enter = androidx.compose.animation.fadeIn(androidx.compose.animation.core.tween(180)), exit = androidx.compose.animation.fadeOut(androidx.compose.animation.core.tween(140))) {
-                    NajeUiPreviewPane(preview, Modifier.fillMaxSize().padding(8.dp).background(if (IsDark) Color(0xB30C0E14) else Color(0xB3F1F5F9)),
+                    NajeUiPreviewPane(preview, Modifier.fillMaxSize().background(W.canvas),
                         activityText = buildLiveActivity(), isStreaming = ChatBusy.generating) }
                 androidx.compose.animation.AnimatedVisibility(BuildView.tab == "code", Modifier.matchParentSize(),
                     enter = androidx.compose.animation.fadeIn(androidx.compose.animation.core.tween(180)), exit = androidx.compose.animation.fadeOut(androidx.compose.animation.core.tween(140))) {
                     // Website UiChatPanel code tab = NajeCodePane(latestUiHtml). Fall back to DevFiles when no HTML yet.
                     val html = BuildPub.html
-                    Box(Modifier.fillMaxSize().background(Color(0xFF0D1117)).padding(8.dp)) {
+                    Box(Modifier.fillMaxSize().background(Color(0xFF0D1117))) {
                         val shell = ProjectShell.of(html)
                         if (shell != null) NajeProjectFilesPane(shell, ChatBusy.generating, Modifier.fillMaxSize(), onDeploy = { BuildView.tab = "settings" })
                         else if (!html.isNullOrBlank()) NajeCodePaneUi(html, ChatBusy.generating, Modifier.fillMaxSize(), onDeploy = { BuildView.tab = "settings" })

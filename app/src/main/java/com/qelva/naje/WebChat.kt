@@ -491,7 +491,7 @@ fun WebChatScreen(preview: Boolean, type: String, draft: String = "", sample: Li
                             for (i in 0 until sl.length()) { val o = sl.optJSONObject(i) ?: continue; acc.append("\n**${i + 1}. ${o.optString("title")}**\n"); o.optJSONArray("bullets")?.let { b -> for (k in 0 until b.length()) acc.append("- ${b.optString(k)}\n") } } }
                         docFiles(ctx, ev.optJSONObject("artifact")?.let { a -> JSONObject().put("textBody", a.optString("text")).put("filename", a.optString("filename")) }).takeIf { it.isNotEmpty() }?.let { fs -> upd { it.copy(media = (it.media + fs).distinct()) } }
                         ev.optJSONObject("artifact")?.let { a -> acc.clear(); acc.append("**${a.optString("filename").ifBlank { a.optString("title") }}**\n\n```${a.optString("extension")}\n${a.optString("text")}\n```") }
-                        upd { it.copy(text = acc.toString(), media = (it.media + findMedia(ev)).distinct()) } }
+                        upd { it.copy(text = acc.toString(), media = (it.media + findMedia(ev)).distinctMedia()) } }
                     // The server also appends its message as text for the web; the card below carries it here.
                     stopIns?.let { si -> val tail = "\n\n" + si.messageAr; if (acc.endsWith(tail)) { acc.setLength(acc.length - tail.length); upd { it.copy(text = acc.toString()) } } }
                     if (acc.isEmpty() && stopIns == null) upd { it.copy(text = tr(R.string.s_90f65bb8)) }
@@ -514,13 +514,13 @@ fun WebChatScreen(preview: Boolean, type: String, draft: String = "", sample: Li
                         // Metering v3: the committed balance after each deduction (drawer-only counter; nothing is drawn here).
                         if (ev.has("balance")) ev.optDouble("balance").takeIf { !it.isNaN() }?.let { b -> balance = b; LiveBalance.set(b) }
                         (ev.optString("thoughtChunk").ifBlank { ev.optString("thought") }).takeIf { it.isNotBlank() }?.let { thought.append(it); activity = tr(R.string.s_15db0a8c); if (thinkAt == 0L) thinkAt = System.currentTimeMillis() }
-                        if (ev.has("replaceContent")) { acc.clear(); acc.append(ev.optString("replaceContent")); stream.flush { _ -> }; upd { it.copy(text = acc.toString(), thought = thought.toString(), media = (it.media + findMedia(ev)).distinct()) } }
+                        if (ev.has("replaceContent")) { acc.clear(); acc.append(ev.optString("replaceContent")); stream.flush { _ -> }; upd { it.copy(text = acc.toString(), thought = thought.toString(), media = (it.media + findMedia(ev)).distinctMedia()) } }
                         else {
                             ev.optString("text").takeIf { it.isNotEmpty() }?.let { chunk -> activity = null
                                 if (thinkAt > 0L && !thinkDone) { thinkDone = true; val ms = System.currentTimeMillis() - thinkAt; upd { m -> m.copy(thinkMs = ms) } }
-                                stream.append(chunk) { piece -> acc.append(piece); upd { it.copy(text = acc.toString(), thought = thought.toString(), media = (it.media + findMedia(ev)).distinct()) } } }
+                                stream.append(chunk) { piece -> acc.append(piece); upd { it.copy(text = acc.toString(), thought = thought.toString(), media = (it.media + findMedia(ev)).distinctMedia()) } } }
                             ev.optString("finishReason").takeIf { it.isNotBlank() }?.let { finish = it }
-                            if (ev.optString("text").isEmpty()) upd { it.copy(thought = thought.toString(), media = (it.media + findMedia(ev)).distinct()) }
+                            if (ev.optString("text").isEmpty()) upd { it.copy(thought = thought.toString(), media = (it.media + findMedia(ev)).distinctMedia()) }
                         } }
                     stream.flush { piece -> acc.append(piece); upd { it.copy(text = acc.toString(), thought = thought.toString()) } }
                     // Never empty-handed: one silent retry before giving up honestly.
@@ -568,7 +568,7 @@ fun WebChatScreen(preview: Boolean, type: String, draft: String = "", sample: Li
                     } } finally { polling = false }
                         docFiles(ctx, done.optJSONObject("documentData") ?: done.optJSONObject("result")?.optJSONObject("documentData")).takeIf { it.isNotEmpty() }?.let { fs -> upd { it.copy(media = (it.media + fs).distinct()) } }
                         if (done.optString("action") == "model_upgrade_suggestion") { risk = t to done.optJSONObject("textRisk"); msgs.remove(cur); throw Done() }
-                        upd { it.copy(text = done.optString("message").ifBlank { tr(R.string.s_9d6429f7) }, media = (listOfNotNull(done.optString("permanentMediaUrl").takeIf { u -> u.startsWith("http") }) + findMedia(done)).distinct()) } }
+                        upd { it.copy(text = done.optString("message").ifBlank { tr(R.string.s_9d6429f7) }, media = done.optString("permanentMediaUrl").takeIf { u -> (u.startsWith("http") || u.startsWith("/api/")) && et == "image" }?.let { u -> (listOf(u) + it.media.filter { m -> !Regex("(?i)\\.(png|jpe?g|webp|gif)(\\?|$)|/api/media").containsMatchIn(m) }).distinctMedia() } ?: (listOfNotNull(done.optString("permanentMediaUrl").takeIf { u -> u.startsWith("http") }) + findMedia(done)).distinctMedia()) } }
                     else upd { it.copy(text = j.optString("message").ifBlank { j.optString("chatReply").ifBlank { outputText(j).ifBlank { tr(R.string.s_dbe22575) } } }, media = findMedia(j)) }
                 }
             }.onFailure { e -> if (e is Done) Unit else if (e is kotlinx.coroutines.CancellationException) { aborted = true; endStatus = if (e is StallCancel) "failed" else "cancelled"; if (e is StallCancel && input.isBlank()) input = raw; if (cur.text.isBlank() && cur.media.isEmpty()) upd { it.copy(text = if (e is StallCancel) tr(R.string.ct_stalled) else tr(R.string.ct_stopped), kind = if (e is StallCancel) "error" else "note") } } else if (Insufficient.of(e) != null) { Haptic.reject(view); val ins = Insufficient.of(e)!!; if (cur.text.isBlank() && cur.media.isEmpty()) { val i = msgs.indexOfFirst { it.id == cur.id }; if (i >= 0) msgs[i] = ins.toMsg() } else msgs.add(ins.toMsg()) }

@@ -306,11 +306,10 @@ fun ChatScreen(preview: Boolean, draft: String = "", sample: List<Msg> = emptyLi
                         val prompt = (if (Lang.en) "You are the chat voice while Naje works in the background. The job is still running; do not say it stopped." else "أنت صوت الدردشة بينما ناجي يشتغل في الخلفية. الشغل لسّه ماشي، لا تقل إنك وقّفته.") +
                             seen.ifBlank { status ?: "" }.let { if (it.isBlank()) "" else "\n$it\n" } +
                             (if (Lang.en) "\nIf they ask where it is, answer only from that log. If they asked for a change, say you will do it when the current work finishes. One or two sentences.\n\n" else "\nإذا سأل وين وصل، جاوب من هذا السجل فقط ولا تخترع خطوة. إذا طلب تعديل، قل إنك بتشتغل عليه أول ما يخلّص الشغل الحالي. جملة أو جملتين.\n\n") + t.take(2000)
-                        val reply = voice ?: runCatching { Backend.askNaje(prompt, "lite", hist).trim() }.getOrNull()?.take(600)
-                            ?: if (action == "chat") (if (Lang.en) "I'm here. The other work is still running." else "أنا هون. الشغل الثاني لسّه ماشي.")
-                            else (if (holdJob) (if (Lang.en) "Got it. I'll apply that as soon as this finishes." else "وصلت. ببلّش فيها أول ما يخلّص هالشغل.")
-                            else (if (Lang.en) "Passed that to the work in progress." else "مرّرتها للشغل الجاري."))
-                        msgs.add(Msg("assistant", reply, kind = "note"))
+                        // Owner note: no canned replies — a real answer, one retry, otherwise an honest error with retry.
+                        val reply = voice ?: (1..2).firstNotNullOfOrNull { runCatching { Backend.askNaje(prompt, "lite", hist).trim() }.getOrNull()?.takeIf { it.isNotBlank() }?.take(600) }
+                        if (reply != null) msgs.add(Msg("assistant", reply, kind = "note"))
+                        else msgs.add(Msg("assistant", if (Lang.en) "I couldn't answer right now — try again." else "ما قدرت أرد هلق، جرّب كمان مرة.", kind = "error"))
                     }
                 }
             }
@@ -376,8 +375,9 @@ fun ChatScreen(preview: Boolean, draft: String = "", sample: List<Msg> = emptyLi
                 turn?.reaction?.let { e -> msgs.lastOrNull { it.role == "user" }?.let { um -> Reactions.map[um.id] = e } }
                 val reply = turn?.reply?.takeIf { it.isNotBlank() }
                 if (turn?.silent != true) {
-                    val said = reply ?: runCatching { Backend.askNaje(t.take(2000), "lite", JSONArray().apply { pairs.forEach { put(JSONObject().put("role", it.first).put("content", it.second)) } }).trim() }.getOrNull()?.take(800) ?: tr(R.string.s_90f65bb8)
-                    msgs.add(Msg("assistant", said)); remote("assistant", said)
+                    val said = reply ?: (1..2).firstNotNullOfOrNull { runCatching { Backend.askNaje(t.take(2000), "lite", JSONArray().apply { pairs.forEach { put(JSONObject().put("role", it.first).put("content", it.second)) } }).trim() }.getOrNull()?.takeIf { it.isNotBlank() }?.take(800) }
+                    if (said != null) { msgs.add(Msg("assistant", said)); remote("assistant", said) }
+                    else msgs.add(Msg("assistant", if (Lang.en) "I couldn't answer right now — try again." else "ما قدرت أرد هلق، جرّب كمان مرة.", kind = "error"))
                 }
                 busy = false; persist(); return@launch
             }
@@ -393,7 +393,7 @@ fun ChatScreen(preview: Boolean, draft: String = "", sample: List<Msg> = emptyLi
                 pending.forEach { a -> put(JSONObject().put("title", a.name).put("type", if (a.isImage) "image" else "file")
                 .put("snippet", if (a.isText) a.bytes.decodeToString().take(12_000) else tr(R.string.s_94598afb, a.name, a.mime, a.bytes.size / 1024))) } }
             val c = Backend.ctx(studio?.id, mode, JSONObject().put("chatId", remoteId ?: localId).put("studioBrief", studio?.brief ?: "")
-                .put("intent", when (effMode) { tr(R.string.s_8fc75cd7) -> "plan_first"; tr(R.string.s_7651effd) -> if (SpendGuard.autoAllow) "execute" else "plan_first"; else -> "converse" }).put("sources", sources).put("sourceCount", sources.length()))
+                .put("intent", when (effMode) { tr(R.string.s_8fc75cd7) -> if (studio?.id == "agent") "execute" else "plan_first"; tr(R.string.s_7651effd) -> if (SpendGuard.autoAllow || studio?.id == "agent") "execute" else "plan_first"; else -> "converse" }).put("sources", sources).put("sourceCount", sources.length()))
             dispatchBrief?.let { c.put("dispatchBrief", it.take(800)) }
             runCatching { Backend.chatTurn(msgs, if (build) "core" else tier.second, c, agentMemory) }.onSuccess { j ->
                 val r = j.optJSONObject("result") ?: JSONObject()
@@ -574,7 +574,7 @@ fun ChatScreen(preview: Boolean, draft: String = "", sample: List<Msg> = emptyLi
             }
         }
     }
-    BgHeaderIcon(Modifier.align(Alignment.TopEnd).padding(horizontal = 10.dp, vertical = 6.dp))
+    if (!build) BgHeaderIcon(Modifier.align(Alignment.TopEnd).padding(horizontal = 10.dp, vertical = 6.dp))
     Column(Modifier.align(Alignment.BottomCenter).asDock(dock)) {
         if (attachNames.isNotEmpty() || attachments.any { it.loading } || attachErr != null || workspaceId != null) Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 12.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
             if (workspaceId != null) AssistChip({}, { Text(if (studio?.id == "dev") tr(R.string.s_b9b1ffa9) else tr(R.string.s_a99acfb4, attachNames.size)) }, leadingIcon = { Icon(Icons.Outlined.CheckCircle, null, Modifier.size(16.dp)) }, modifier = Modifier.padding(end = 6.dp))
@@ -683,7 +683,7 @@ fun ChatScreen(preview: Boolean, draft: String = "", sample: List<Msg> = emptyLi
         if (showMemory) AgentMemorySheet(preview) { showMemory = false }
         BuildPub.chatPrompt?.let { pr -> LaunchedEffect(pr) { if (!busy) { BuildPub.chatPrompt = null; send(pr) } } }
         // Website UiChatPanel: «إنشاء من قالب» carousel sits above the Build composer when the thread is empty.
-        if (build && msgs.isEmpty()) BuildTemplateStrip { input = it }
+        if (build && msgs.isEmpty() && !BuildProjects.hasAny) BuildTemplateStrip { input = it }
         Composer(input, { input = it }, busy && !detached, studio, mode, { mode = it; decidedMode = null }, tier, { tier = it }, onAttach = { picker.launch(arrayOf(if (studio?.id == "dev") "*/*" else "*/*")) },
             onAttachUris = ::attachUris,
             tiers = if (build) listOf("Naje Core" to "core") else TIERS,

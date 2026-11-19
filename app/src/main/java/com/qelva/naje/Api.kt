@@ -544,8 +544,16 @@ fun findMedia(any: Any?, out: MutableList<String> = mutableListOf()): List<Strin
         is JSONArray -> for (i in 0 until any.length()) findMedia(any.get(i), out)
         is String -> if ((any.startsWith("https://") || any.startsWith("/api/media")) && Regex("(?i)\\.(png|jpe?g|webp|gif|mp4|webm|pdf|zip|mp3|wav)(\\?|$)|/api/media|/api/artifacts|storage.googleapis|firebasestorage").containsMatchIn(any)) out.add(if (any.startsWith("/")) BuildConfig.API_BASE + any else any)
     }
-    return out.distinct()
+    return out.distinctBy(::mediaKey)
 }
+/** Owner bug "4 near-identical images": the same picture arrives as a storage URL, a /api/media-gcs proxy and a local copy. One key per picture. */
+fun mediaKey(u: String): String {
+    val noQ = u.substringBefore('?')
+    val p = if (u.contains("/api/media-gcs")) runCatching { android.net.Uri.parse(if (u.startsWith("/")) "https://x$u" else u).getQueryParameter("p") }.getOrNull() else null
+    val leaf = (p ?: noQ).substringAfterLast('/')
+    return if (Regex("(?i)^[\\w.-]{10,}\\.(png|jpe?g|webp|gif|mp4|webm|mp3|wav)$").matches(leaf)) leaf.lowercase() else (p ?: if (leaf.length < 8) u else noQ)
+}
+fun List<String>.distinctMedia(): List<String> = distinctBy(::mediaKey)
 fun outputText(o: Any?): String = when (o) {
     null, JSONObject.NULL -> ""; is String -> o
     is JSONObject -> listOf("summary", "message", "text", "content", "markdown", "result", "output").firstNotNullOfOrNull { k -> o.opt(k)?.let { outputText(it) }?.takeIf { it.isNotBlank() } } ?: ""

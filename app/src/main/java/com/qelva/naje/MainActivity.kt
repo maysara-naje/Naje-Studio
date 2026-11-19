@@ -82,9 +82,7 @@ val DarkC = darkColorScheme(primary = Room.inkD, onPrimary = Room.inkL, primaryC
     background = Room.pageD, onBackground = Room.inkD, surface = Room.slipD, onSurface = Room.inkD, onSurfaceVariant = Room.muteD, outlineVariant = Room.edgeD,
     outline = Color(0xFF6E675E), surfaceContainerHigh = Color(0xFF2C2924), surfaceContainer = Room.slipD, surfaceContainerLow = Room.wellD, surfaceContainerLowest = Color(0xFF121110), surfaceVariant = Room.wellD, surfaceDim = Room.pageD, surfaceBright = Color(0xFF2C2924), surfaceContainerHighest = Room.edgeD, surfaceTint = Color.Transparent,
     secondaryContainer = Color(0xFF2C2924), onSecondaryContainer = Room.inkD, error = Color(0xFFF2B8B5))
-@OptIn(androidx.compose.ui.text.ExperimentalTextApi::class)
-private fun cairo(w: Int) = androidx.compose.ui.text.font.Font(R.font.cairo, FontWeight(w), variationSettings = androidx.compose.ui.text.font.FontVariation.Settings(androidx.compose.ui.text.font.FontVariation.weight(w)))
-val Cairo = androidx.compose.ui.text.font.FontFamily(cairo(400), cairo(500), cairo(600), cairo(700))
+val Cairo: androidx.compose.ui.text.font.FontFamily = androidx.compose.ui.text.font.FontFamily.Default
 val NajeType = Typography().let { t -> fun androidx.compose.ui.text.TextStyle.c() = copy(fontFamily = Cairo, letterSpacing = 0.sp) // f9: Arabic never gets tracking (breaks joining)
     t.copy(displaySmall = t.displaySmall.c(), headlineLarge = t.headlineLarge.c(), headlineMedium = t.headlineMedium.c(),
     headlineSmall = t.headlineSmall.c().copy(fontSize = 28.sp, lineHeight = 40.sp, fontWeight = FontWeight.Bold),
@@ -436,6 +434,7 @@ fun TopBar(tab: Tab, model: String?, onMenu: () -> Unit, onModel: () -> Unit, on
         if (model == null) Text(tab.label, fontSize = 14.sp, fontWeight = FontWeight.Bold, color = W.ink, modifier = Modifier.padding(start = 8.dp))
         else if (temp && inChat) Text(if (Lang.en) "Incognito chat" else "دردشة مؤقتة", color = W.muted, fontSize = 12.sp, fontWeight = FontWeight.Medium, modifier = Modifier.padding(start = 8.dp))
         Spacer(Modifier.weight(1f))
+        BgHeaderIcon()
         if (inChat) {
             if (onTemp != null) WIconBtn(NajeGhost, if (temp) (if (Lang.en) "Temporary chat on" else "الدردشة المؤقتة شغّالة") else (if (Lang.en) "Temporary chat" else "دردشة مؤقتة"),
                 size = 36.dp, glyph = 22.dp, tint = if (temp) W.ink else W.zinc700, active = temp) { onTemp.invoke() }

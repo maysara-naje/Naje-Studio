@@ -279,8 +279,24 @@ fun WebChatScreen(preview: Boolean, type: String, draft: String = "", sample: Li
     var camUri by remember { mutableStateOf<android.net.Uri?>(null) }
     val camera = androidx.activity.compose.rememberLauncherForActivityResult(androidx.activity.result.contract.ActivityResultContracts.TakePicture()) { ok ->
         val u = camUri; if (ok && u != null) takeUri(u, "camera_${System.currentTimeMillis()}.jpg", "image/jpeg") }
-    fun openCamera() { val f = java.io.File(ctx.cacheDir, "cam").apply { mkdirs() }.let { java.io.File(it, "shot.jpg") }
-        camUri = androidx.core.content.FileProvider.getUriForFile(ctx, ctx.packageName + ".files", f); camera.launch(camUri!!) }
+    fun launchCameraNow() {
+        runCatching {
+            val f = java.io.File(ctx.cacheDir, "cam").apply { mkdirs() }.let { java.io.File(it, "shot_${System.currentTimeMillis()}.jpg") }
+            val u = androidx.core.content.FileProvider.getUriForFile(ctx, ctx.packageName + ".files", f)
+            camUri = u
+            camera.launch(u)
+        }.onFailure {
+            android.widget.Toast.makeText(ctx, if (Lang.en) "Couldn't open the camera" else "ما قدرنا نفتح الكاميرا", android.widget.Toast.LENGTH_SHORT).show()
+        }
+    }
+    val camPerm = androidx.activity.compose.rememberLauncherForActivityResult(androidx.activity.result.contract.ActivityResultContracts.RequestPermission()) { granted ->
+        if (granted) launchCameraNow()
+        else android.widget.Toast.makeText(ctx, "لازم تسمح للكاميرا من الإعدادات", android.widget.Toast.LENGTH_SHORT).show()
+    }
+    fun openCamera() {
+        if (androidx.core.content.ContextCompat.checkSelfPermission(ctx, android.Manifest.permission.CAMERA) == android.content.pm.PackageManager.PERMISSION_GRANTED) launchCameraNow()
+        else camPerm.launch(android.Manifest.permission.CAMERA)
+    }
     val mic = androidx.activity.compose.rememberLauncherForActivityResult(androidx.activity.result.contract.ActivityResultContracts.StartActivityForResult()) { r ->
         r.data?.getStringArrayListExtra(android.speech.RecognizerIntent.EXTRA_RESULTS)?.firstOrNull()?.let { input = (input + " " + it).trim() } }
     var micLang by remember { mutableStateOf(if (Lang.en) "en" else "ar") }
@@ -616,6 +632,7 @@ fun WebChatScreen(preview: Boolean, type: String, draft: String = "", sample: Li
     }
     CompositionLocalProvider(LocalImageEdit provides { u: String, m: String? -> editSrc = u; mask = m; haptic.performHapticFeedback(HapticFeedbackType.LongPress) }) {
     val dock = rememberComposerDock(); val dockH = dock.inset()
+    PushThread(list, dock)
     Box(Modifier.fillMaxSize().then(if (temp) Modifier.tempWash() else Modifier)) {
     Column(Modifier.fillMaxSize()) {
         if (temp && msgs.isNotEmpty()) TempBanner(onClose = { TempLeave.ask(msgs.size) { TempChat.on = false } })
@@ -904,7 +921,6 @@ private fun speakActivity(ctx: android.content.Context, key: String): String {
 fun WebComposer(input: String, onInput: (String) -> Unit, busy: Boolean, onStop: (() -> Unit)? = null, type: String, files: List<ComposerFile>, onAttach: () -> Unit, onMic: (() -> Unit)? = null, onMicLong: (() -> Unit)? = null, style: String? = null, onStyle: () -> Unit = {}, onRemove: (Int) -> Unit, onSettings: () -> Unit, grounding: Boolean, controls: List<Pair<String, Boolean>> = emptyList(), onModel: () -> Unit = {}, chips: List<Pair<String, String>> = emptyList(), onChip: (String) -> Unit = {}, cost: String? = null, activeChip: String? = null, overlay: (@Composable () -> Unit)? = null, actions: List<Triple<String, androidx.compose.ui.graphics.vector.ImageVector, () -> Unit>> = emptyList(), onGrounding: () -> Unit, onSend: () -> Unit, hasPaste: Boolean = false, uiMode: String? = null, onUiMode: ((String) -> Unit)? = null, inbox: (@Composable () -> Unit)? = null, attachOpen: Boolean = false, onAttachDismiss: () -> Unit = {}, attachPanel: (@Composable () -> Unit)? = null) =
     Column(Modifier.fillMaxWidth()) {
     Spacer(Modifier.fillMaxWidth().height(4.dp))
-    BgTaskDock(Modifier.padding(start = 14.dp))
     Box(Modifier.fillMaxWidth().background(androidx.compose.ui.graphics.Color.Transparent).padding(start = 10.dp, end = 10.dp, top = 4.dp, bottom = 8.dp)) {
     var heldOverlay by remember { mutableStateOf<(@Composable () -> Unit)?>(null) }
     androidx.compose.runtime.SideEffect { if (overlay != null) heldOverlay = overlay }
@@ -957,9 +973,8 @@ fun WebComposer(input: String, onInput: (String) -> Unit, busy: Boolean, onStop:
             val waiting = files.any { it.loading }
             val canSend = hasText && (!waiting || busy)
             val showTalk = input.isBlank() && !busy && Caps.live && textBox
-            val showStop = busy && onStop != null && !hasText
             @Composable fun SendOrStop() {
-                val key = when { showTalk -> "talk"; showStop -> "stop"; canSend -> "go"; else -> "idle" }
+                val key = when { showTalk -> "talk"; canSend -> "go"; else -> "idle" }
                 val view = androidx.compose.ui.platform.LocalView.current
                 PopSwap(key) {
                 when {
@@ -967,10 +982,6 @@ fun WebComposer(input: String, onInput: (String) -> Unit, busy: Boolean, onStop:
                     showTalk -> Box(Modifier.size(32.dp).pressScale(.92f).clip(androidx.compose.foundation.shape.CircleShape).background(W.ink).clickable { LiveCall.open = true }
                         .semantics { contentDescription = if (Lang.en) "Live call with NAJE" else "مكالمة مباشرة مع ناجي" }, contentAlignment = Alignment.Center) {
                         Icon(NajeCallWave, null, Modifier.size(18.dp), tint = W.inverse) }
-                    showStop -> Box(Modifier.size(32.dp).pressScale(.92f).clip(androidx.compose.foundation.shape.CircleShape).background(W.ink).clickable {
-                        Haptic.reject(view); onStop?.invoke()
-                    }.semantics { contentDescription = if (Lang.en) "Stop" else "إيقاف" }, contentAlignment = Alignment.Center) {
-                        Box(Modifier.size(10.dp).clip(RoundedCornerShape(2.dp)).background(W.inverse)) }
                     else -> Box(Modifier.size(32.dp).pressScale(.92f).clip(androidx.compose.foundation.shape.CircleShape).background(if (canSend) W.ink else W.zinc300).clickable(enabled = canSend) {
                         Haptic.confirm(view); onSend()
                     }.semantics { contentDescription = if (Lang.en) "Send" else "إرسال" }, contentAlignment = Alignment.Center) {

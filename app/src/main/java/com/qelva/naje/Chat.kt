@@ -184,7 +184,7 @@ fun ChatScreen(preview: Boolean, draft: String = "", sample: List<Msg> = emptyLi
         return runCatching { val id = remoteId ?: Backend.newChat(chatType, (studio?.name?.let { "$it: " } ?: "") + text.take(40)).also { remoteId = it }
             Backend.saveMessage(id, role, text, extra).also { Backend.touchChat(id, null) } }.getOrNull() }
 
-    val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris ->
+    fun attachUris(uris: List<Uri>) {
         val max = 25 * 1024 * 1024
         uris.forEach { u ->
             val cr = ctx.contentResolver
@@ -263,6 +263,7 @@ fun ChatScreen(preview: Boolean, draft: String = "", sample: List<Msg> = emptyLi
             }
         }
     }
+    val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris -> attachUris(uris) }
 
     val steer = remember { mutableStateListOf<String>() }; var liveMission by remember { mutableStateOf<String?>(null) }; var quote by remember { mutableStateOf<Msg?>(null) }; var hl by remember { mutableStateOf<Long?>(null) }
     LaunchedEffect(hl) { if (hl != null) { kotlinx.coroutines.delay(1400); hl = null } }
@@ -322,10 +323,12 @@ fun ChatScreen(preview: Boolean, draft: String = "", sample: List<Msg> = emptyLi
         input = ""; busy = true
         turnJob = scope.launch {
             if (preview) { busy = false; return@launch }
-            val liveId = "studio-${System.nanoTime()}"
+            val liveId = workerId?.takeIf { id -> BgTasks.items.any { it.id == id && it.status == "running" } } ?: "chat-turn-${System.currentTimeMillis()}"
+            val section = if (studio?.id == "agent") "build" else (studio?.id ?: "chat")
             var track = false
+            var endStatus = "done"
             try {
-            if (studio?.id == "agent") { track = true; workerId = liveId; WorkLive.begin(liveId); BgTasks.start(liveId, "build", t.take(140)) }
+            track = true; workerId = liveId; WorkLive.begin(liveId); BgTasks.start(liveId, section, t.take(140))
             // Reaction-only turn (t448u): Naje Lite judges (structured output) that this message needs no written reply → one emoji, no text.
             if (pending.isEmpty() && msgs.size > 1 && t.length <= 160) {
                 val hist = msgs.dropLast(1).filter { it.text.isNotBlank() && it.kind != "progress" }.map { (if (it.role == "user") "user" else "assistant") to it.text }
@@ -346,7 +349,6 @@ fun ChatScreen(preview: Boolean, draft: String = "", sample: List<Msg> = emptyLi
             val history = org.json.JSONArray().apply { msgs.dropLast(1).filter { it.role == "user" || it.kind == "reply" || it.kind == "result" }.takeLast(histTake).forEach { put(JSONObject().put("role", if (it.role == "user") "user" else "assistant").put("content", it.memoryText().take(histCap))) } }
             val ws = workspaceId
             if ((studio?.id == "dev" && ws != null) || studio?.id == "source") {
-                track = true; workerId = liveId; WorkLive.begin(liveId); BgTasks.start(liveId, studio.id, t.take(140))
                 // Streaming studios (same endpoints/SSE as web Naje Developer / Naje Source)
                 val live = Msg("assistant", ""); msgs.add(live); var cur = live; val acc = StringBuilder(); val media = mutableListOf<String>()
                 fun upd() { val i = msgs.indexOfFirst { it.id == cur.id }; cur = cur.copy(text = acc.toString(), media = media.distinct()); if (i >= 0) msgs[i] = cur }
@@ -363,7 +365,7 @@ fun ChatScreen(preview: Boolean, draft: String = "", sample: List<Msg> = emptyLi
                         w.optString("jobId").takeIf { it.isNotBlank() }?.let { jid -> scope.launch { runCatching { Backend.pollJob(jid, true) {} }.onSuccess { media += findMedia(it); upd() } } } }
                     ev.optJSONObject("mediaAccess")?.let { m -> m.optString("error").takeIf { m.optBoolean("blocked") && it.isNotBlank() }?.let { acc.append("\n$it\n") } }
                     media += findMedia(ev); upd() } }
-                    .onFailure { if (acc.isEmpty()) { val i = msgs.indexOfFirst { it.id == cur.id }; if (i >= 0) msgs[i] = cur.copy(text = humanError(it), kind = "error") } }
+                    .onFailure { endStatus = "failed"; if (acc.isEmpty()) { val i = msgs.indexOfFirst { it.id == cur.id }; if (i >= 0) msgs[i] = cur.copy(text = humanError(it), kind = "error") } }
                 if (acc.isEmpty() && cur.kind != "error") { acc.append(tr(R.string.s_90f65bb8)); upd() }
                 remote("assistant", acc.toString()); busy = false; persist(); return@launch
             }
@@ -412,9 +414,9 @@ fun ChatScreen(preview: Boolean, draft: String = "", sample: List<Msg> = emptyLi
                     }
                 }
                 remote("assistant", msgs.last().memoryText())
-            }.onFailure { msgs.add(Msg("assistant", humanError(it), "error")) }
+            }.onFailure { endStatus = "failed"; msgs.add(Msg("assistant", humanError(it), "error")) }
             busy = false; persist()
-            } finally { if (track) BgTasks.finish(liveId) }
+            } finally { if (track) BgTasks.finish(liveId, endStatus) }
         }
     }
 
@@ -552,6 +554,7 @@ fun ChatScreen(preview: Boolean, draft: String = "", sample: List<Msg> = emptyLi
     }
 
     val dock = rememberComposerDock(); val dockH = dock.inset()
+    PushThread(list, dock)
     Box(Modifier.fillMaxSize()) {
     Column(Modifier.fillMaxSize()) {
         when {
@@ -563,8 +566,6 @@ fun ChatScreen(preview: Boolean, draft: String = "", sample: List<Msg> = emptyLi
                     Text(dayLabel(m.at), Modifier.fillMaxWidth().padding(vertical = 6.dp), color = Muted, fontSize = 12.sp, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
                 }
                 MessageShell(m, hl == m.id, onReply = { quote = it; ComposerFocus.request() }, onQuoteTap = { qid -> val i2 = msgs.indexOfFirst { it.id == qid }; if (i2 >= 0) { hl = qid; scope.launch { list.animateScrollToItem(i2) } } }, onRegenerate = null, onEdit = if (m.role == "user") ({ busy = false; val i2 = msgs.indexOf(m); input = m.text; if (i2 >= 0) while (msgs.size > i2) msgs.removeAt(msgs.size - 1); ComposerFocus.request() }) else null) { MessageView(m, busy, onQuick = ::send, onApprove = { runPlan(m) }, buildChrome = build) } }
-                if (busy && msgs.lastOrNull()?.kind != "progress" && msgs.lastOrNull()?.let { it.role == "assistant" && it.text.isNotEmpty() && it.kind == "reply" && it.steps.isEmpty() } != true) item {
-                    Box(Modifier.fillMaxWidth().clickable { workerId?.let { WorkLive.focus(it) }; WorkLive.open = true }) { Thinking() } }
                 // The published-app card sits right under the build reply.
                 if (studio?.id == "agent" && (if (preview) PreviewFlags.sub.startsWith("pub-") else BuildPub.html != null || BuildPub.project != null)) item("pub-card") {
                     PublishedAppCard(preview, pubAppName()) { BuildPub.sheet = "publish" }
@@ -572,6 +573,7 @@ fun ChatScreen(preview: Boolean, draft: String = "", sample: List<Msg> = emptyLi
             }
         }
     }
+    BgHeaderIcon(Modifier.align(Alignment.TopEnd).padding(horizontal = 10.dp, vertical = 6.dp))
     Column(Modifier.align(Alignment.BottomCenter).asDock(dock)) {
         if (attachNames.isNotEmpty() || attachments.any { it.loading } || attachErr != null || workspaceId != null) Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 12.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
             if (workspaceId != null) AssistChip({}, { Text(if (studio?.id == "dev") tr(R.string.s_b9b1ffa9) else tr(R.string.s_a99acfb4, attachNames.size)) }, leadingIcon = { Icon(Icons.Outlined.CheckCircle, null, Modifier.size(16.dp)) }, modifier = Modifier.padding(end = 6.dp))
@@ -681,6 +683,7 @@ fun ChatScreen(preview: Boolean, draft: String = "", sample: List<Msg> = emptyLi
         // Website UiChatPanel: «إنشاء من قالب» carousel sits above the Build composer when the thread is empty.
         if (build && msgs.isEmpty()) BuildTemplateStrip { input = it }
         Composer(input, { input = it }, busy && !detached, studio, mode, { mode = it; decidedMode = null }, tier, { tier = it }, onAttach = { picker.launch(arrayOf(if (studio?.id == "dev") "*/*" else "*/*")) },
+            onAttachUris = ::attachUris,
             tiers = if (build) listOf("Naje Core" to "core") else TIERS,
             menu = if (studio?.id == "agent") listOf(MenuGroup(null, listOf(MenuRow(GithubMark(), if (Lang.en) "Import from GitHub" else "استورد من GitHub",
                 if (Lang.en) "Pick a repo and branch; Naje continues on it" else "اختار مستودع وفرع، وناجي بيكمّل عليه") { BuildPub.sheet = "gh-import" }))) else emptyList(),
@@ -736,17 +739,39 @@ fun modeSub(m: String): String = when (m) {
 @Composable
 fun Composer(input: String, onInput: (String) -> Unit, busy: Boolean, studio: Studio?, mode: String, onMode: (String) -> Unit,
              tier: Pair<String, String?>, onTier: (Pair<String, String?>) -> Unit, onAttach: () -> Unit = {}, tiers: List<Pair<String, String?>> = TIERS,
-             menu: List<MenuGroup> = emptyList(), note: String? = null, modeRows: Boolean = true, autoMode: String? = null, glass: Boolean = false, solid: Boolean = false, holdSend: Boolean = false, liveHint: String = "", onStop: (() -> Unit)? = null, onSend: () -> Unit) {
+             menu: List<MenuGroup> = emptyList(), note: String? = null, modeRows: Boolean = true, autoMode: String? = null, glass: Boolean = false, solid: Boolean = false, holdSend: Boolean = false, liveHint: String = "", onStop: (() -> Unit)? = null, onAttachUris: ((List<Uri>) -> Unit)? = null, onSend: () -> Unit) {
     // t413u: an uncluttered box. Text on top; one tool row: visual LEFT send + mic, visual RIGHT model chip + "+". Everything else is in the + sheet.
     LaunchedEffect(input.isNotBlank()) { if (input.isNotBlank()) Backend.warm() }   // warm the server while the user types
+    val ctx = LocalContext.current
     var tierMenu by remember { mutableStateOf(false) }
     var sheet by remember { mutableStateOf(PreviewFlags.sub == "plus" || PreviewFlags.sub == "empty-plus") }
     var buildPlus by remember { mutableStateOf(false) }
     var linkDlg by remember { mutableStateOf(false) }
     // Website plus menu: Camera / Gallery / Files open the system pickers; Skills / Links inject into the box.
-    val camLauncher = rememberLauncherForActivityResult(ActivityResultContracts.TakePicturePreview()) { if (it != null) onAttach() }
-    val galLauncher = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { if (it != null) onAttach() }
-    val fileLauncher = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { if (it.isNotEmpty()) onAttach() }
+    var camUri by remember { mutableStateOf<Uri?>(null) }
+    val camLauncher = rememberLauncherForActivityResult(ActivityResultContracts.TakePicture()) { ok ->
+        val u = camUri; if (ok && u != null) onAttachUris?.invoke(listOf(u)) ?: onAttach()
+    }
+    fun launchCameraNow() {
+        runCatching {
+            val f = java.io.File(ctx.cacheDir, "cam").apply { mkdirs() }.let { java.io.File(it, "shot_${System.currentTimeMillis()}.jpg") }
+            val u = androidx.core.content.FileProvider.getUriForFile(ctx, ctx.packageName + ".files", f)
+            camUri = u
+            camLauncher.launch(u)
+        }.onFailure {
+            android.widget.Toast.makeText(ctx, if (Lang.en) "Couldn't open the camera" else "ما قدرنا نفتح الكاميرا", android.widget.Toast.LENGTH_SHORT).show()
+        }
+    }
+    val camPerm = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+        if (granted) launchCameraNow()
+        else android.widget.Toast.makeText(ctx, "لازم تسمح للكاميرا من الإعدادات", android.widget.Toast.LENGTH_SHORT).show()
+    }
+    fun openCamera() {
+        if (androidx.core.content.ContextCompat.checkSelfPermission(ctx, android.Manifest.permission.CAMERA) == android.content.pm.PackageManager.PERMISSION_GRANTED) launchCameraNow()
+        else camPerm.launch(android.Manifest.permission.CAMERA)
+    }
+    val galLauncher = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { it?.let { u -> onAttachUris?.invoke(listOf(u)) ?: onAttach() } }
+    val fileLauncher = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { if (it.isNotEmpty()) onAttachUris?.invoke(it) ?: onAttach() }
     val inkOn = W.ink; val mute = W.muted
     val hasText = input.isNotBlank()
     val ready = hasText && (!holdSend || busy)
@@ -757,7 +782,6 @@ fun Composer(input: String, onInput: (String) -> Unit, busy: Boolean, studio: St
     val modes = studio?.modes ?: emptyList()
     val picked = modeRows && modes.isNotEmpty() && mode != (autoMode ?: modes.first())
     Column(Modifier.fillMaxWidth().padding(start = 12.dp, end = 12.dp, bottom = 12.dp, top = 10.dp)) {
-        BgTaskDock(Modifier.padding(start = 4.dp))
         // Compact context line (cost before start, a chosen mode). Tapping it opens the same + sheet.
         val ctxLine = listOfNotNull(if (picked) mode else null, note).joinToString("  ·  ")
         if (ctxLine.isNotBlank()) Text(ctxLine, Modifier.padding(start = 8.dp, end = 8.dp, bottom = 6.dp).clip(RoundedCornerShape(8.dp)).clickable { sheet = true }.padding(horizontal = 4.dp, vertical = 2.dp),
@@ -791,24 +815,21 @@ fun Composer(input: String, onInput: (String) -> Unit, busy: Boolean, studio: St
                 androidx.compose.runtime.CompositionLocalProvider(androidx.compose.ui.platform.LocalLayoutDirection provides androidx.compose.ui.unit.LayoutDirection.Ltr) {
                 Row(Modifier.fillMaxWidth().padding(start = 8.dp, end = 8.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                     val showTalk = !hasText && !busy && Caps.live
-                    val showStop = busy && !hasText
-                    val face = when { showTalk -> "talk"; showStop -> "stop"; ready -> "go"; else -> "idle" }
+                    val face = when { showTalk -> "talk"; ready -> "go"; else -> "idle" }
                     val view = androidx.compose.ui.platform.LocalView.current
                     PopSwap(face) {
                     val sendShape = if (buildBox) RoundedCornerShape(12.dp) else CircleShape
                     val sendBg = W.ink
                     val sendFg = W.inverse
-                    Box(Modifier.size(if (buildBox) 36.dp else 36.dp).pressScale(.92f).clip(sendShape).background(if (showTalk || showStop || ready) sendBg else if (buildBox) (if (IsDark) Color(0xFF27272A) else Color(0xFFE4E4E7)) else W.zinc100).clickable(enabled = showTalk || showStop || ready) {
+                    Box(Modifier.size(36.dp).pressScale(.92f).clip(sendShape).background(if (showTalk || ready) sendBg else if (buildBox) (if (IsDark) Color(0xFF27272A) else Color(0xFFE4E4E7)) else W.zinc300).clickable(enabled = showTalk || ready) {
                         when {
                             showTalk -> LiveCall.open = true
-                            showStop -> onStop?.invoke() ?: onSend()
                             else -> { Haptic.confirm(view); onSend() }
                         }
                     }, contentAlignment = Alignment.Center) {
                         when {
                             showTalk -> Icon(NajeCallWave, if (Lang.en) "Call" else "مكالمة", tint = sendFg, modifier = Modifier.size(18.dp))
-                            showStop -> Box(Modifier.size(10.dp).clip(RoundedCornerShape(2.dp)).background(sendFg))
-                            else -> Icon(if (buildBox) LuArrowUpBold else LuArrowUp, if (Lang.en) "Send" else "إرسال", tint = if (ready || buildBox) sendFg else mute, modifier = Modifier.size(if (buildBox) 20.dp else 18.dp))
+                            else -> Icon(if (buildBox) LuArrowUpBold else LuArrowUp, if (Lang.en) "Send" else "إرسال", tint = if (ready || buildBox) sendFg else Color.White, modifier = Modifier.size(if (buildBox) 20.dp else 18.dp))
                         }
                     }
                     }
@@ -859,7 +880,7 @@ fun Composer(input: String, onInput: (String) -> Unit, busy: Boolean, studio: St
                                 Icon(LuPlus, if (Lang.en) "Options" else "خيارات", tint = if (buildPlus) W.inverse else W.zinc700, modifier = Modifier.size(18.dp).then(if (buildPlus) Modifier else Modifier))
                             }
                             BuildPlusPopup(buildPlus, { buildPlus = false },
-                                onCamera = { buildPlus = false; runCatching { camLauncher.launch(null) }.onFailure { onAttach() } },
+                                onCamera = { buildPlus = false; openCamera() },
                                 onGallery = { buildPlus = false; galLauncher.launch("image/*") },
                                 onFiles = { buildPlus = false; fileLauncher.launch(arrayOf("text/*", "application/json", "text/html", "text/css", "text/javascript", "application/javascript", "*/*")) },
                                 onSkills = {

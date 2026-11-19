@@ -287,6 +287,64 @@ fun BgTasks.eyes(id: String? = null): String {
     if (WorkLive.open) ThinkingSheet { WorkLive.open = false }
 }
 
+/** Header bot icon: visible whenever matching background work is running. Tap opens live thinking; long-press opens task list. */
+@OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
+@Composable fun BgHeaderIcon(modifier: Modifier = Modifier, section: String? = null) {
+    var open by remember { mutableStateOf(PreviewFlags.sub == "bg-open") }
+    LaunchedEffect(Unit) { while (true) { BgTasks.sweep(); kotlinx.coroutines.delay(30_000) } }
+    val running = BgTasks.items.firstOrNull { it.status == "running" && (section == null || it.section == section) }
+    var lastTask by remember { mutableStateOf<BgTask?>(null) }
+    running?.let { lastTask = it }
+    AnimatedVisibility(
+        visible = BgTasks.items.any { it.status == "running" && (section == null || it.section == section) },
+        modifier = modifier,
+        enter = fadeIn() + scaleIn(initialScale = .8f),
+        exit = fadeOut() + scaleOut(targetScale = .8f)
+    ) {
+        val task = running ?: lastTask ?: return@AnimatedVisibility
+        val infiniteTransition = rememberInfiniteTransition(label = "hdrBotAnim")
+        val scale by infiniteTransition.animateFloat(
+            initialValue = 1f,
+            targetValue = 1.06f,
+            animationSpec = infiniteRepeatable(
+                animation = tween(durationMillis = 1400, easing = FastOutSlowInEasing),
+                repeatMode = RepeatMode.Reverse
+            ),
+            label = "hdrScale"
+        )
+        val bob by infiniteTransition.animateFloat(
+            initialValue = 0f,
+            targetValue = -2f,
+            animationSpec = infiniteRepeatable(
+                animation = tween(durationMillis = 1100, easing = FastOutSlowInEasing),
+                repeatMode = RepeatMode.Reverse
+            ),
+            label = "hdrBob"
+        )
+        Box(
+            modifier = Modifier
+                .size(36.dp)
+                .combinedClickable(
+                    onClick = { WorkLive.focus(task.id); WorkLive.open = true },
+                    onLongClick = { open = true }
+                ),
+            contentAlignment = Alignment.Center
+        ) {
+            Box(
+                Modifier.graphicsLayer {
+                    scaleX = scale
+                    scaleY = scale
+                    translationY = bob
+                }
+            ) {
+                BotAvatar(sectionShape(task.section), W.ink, 26.dp, state = "thinking")
+            }
+        }
+    }
+    if (open) BgTaskSheet { open = false }
+    if (WorkLive.open) ThinkingSheet { WorkLive.open = false }
+}
+
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable fun BgTaskSheet(onClose: () -> Unit) {
     val scope = rememberCoroutineScope()

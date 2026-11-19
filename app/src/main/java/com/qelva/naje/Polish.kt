@@ -13,6 +13,7 @@ import android.view.View
 import androidx.compose.animation.*
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
+import androidx.compose.foundation.gestures.scrollBy
 import androidx.compose.foundation.layout.*
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.CloudOff
@@ -220,6 +221,21 @@ class ComposerDock { var px by mutableIntStateOf(0) }
 @Composable fun ComposerDock.inset(): androidx.compose.ui.unit.Dp = with(androidx.compose.ui.platform.LocalDensity.current) { px.toDp() }
 fun Modifier.asDock(d: ComposerDock): Modifier = this.fillMaxWidth().onSizeChanged { d.px = it.height }
 object ComposerFocus { var tick by mutableIntStateOf(0); fun request() { tick++ } }
+
+@Composable fun PushThread(list: androidx.compose.foundation.lazy.LazyListState, dock: ComposerDock) {
+    val density = androidx.compose.ui.platform.LocalDensity.current
+    val ime = androidx.compose.foundation.layout.WindowInsets.ime.getBottom(density)
+    val viewport = list.layoutInfo.viewportSize.height
+    var prevBlock by remember { mutableIntStateOf(0) }
+    var prevViewport by remember { mutableIntStateOf(0) }
+    LaunchedEffect(ime, dock.px, viewport) {
+        val block = ime + dock.px
+        val grow = (block - prevBlock) + (prevViewport - viewport).coerceAtLeast(0)
+        val nearBottom = !list.canScrollForward || run { val li = list.layoutInfo; val last = li.visibleItemsInfo.lastOrNull(); last != null && last.index >= li.totalItemsCount - 1 && (last.offset + last.size - li.viewportEndOffset) < 420 }
+        if (prevBlock != 0 && grow > 1 && (nearBottom || ime > 0)) list.scrollBy(grow.toFloat())
+        prevBlock = block; prevViewport = viewport
+    }
+}
 
 
 /** DETAILS #294 — composer points pill flashes ink briefly after a charge. */

@@ -240,6 +240,7 @@ fun studioChips(ctx: Context, s: JSONObject): List<String> {
     Box(Modifier.fillMaxWidth().height(56.dp).background(W.canvas)) {
         Row(Modifier.fillMaxSize().padding(horizontal = 6.dp), verticalAlignment = Alignment.CenterVertically) {
             IconButton(onBack) { Icon(Icons.AutoMirrored.Outlined.ArrowBack, bt("رجوع", "Back"), tint = W.zinc700) }
+            BgHeaderIcon(section = "brand")
             Spacer(Modifier.weight(1f))
             // top-left: new chat (same compose icon as the rest of the app) + three-dots chat menu
             if (hasChat) WIconBtn(LuNewChat, bt("دردشة جديدة", "New chat"), size = 36.dp, glyph = 20.dp, tint = if (canAct) W.zinc700 else W.muted.copy(alpha = .5f)) { if (canAct) onNew() }

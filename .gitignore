@@ -12,3 +12,5 @@ google-services.json
 keystore/
 local.properties
 screens/
+
+.aider*

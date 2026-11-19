@@ -113,7 +113,7 @@ fun webGreeting(hour: Int) = when (hour) { in 4..11 -> if (Lang.en) "Good mornin
         }
     }
     else Column(Modifier.fillMaxWidth().heightIn(min = room).verticalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 8.dp), verticalArrangement = Arrangement.Center, horizontalAlignment = Alignment.CenterHorizontally) {
-        Text(webGreeting(hour) + (if (Lang.en) ", " else "، ") + name, color = W.ink, fontFamily = FontFamily.Serif, fontWeight = FontWeight.Normal,
+        Text(webGreeting(hour) + (if (Lang.en) ", " else "، ") + name, color = W.ink, fontFamily = FontFamily.Default, fontWeight = FontWeight.Normal,
             fontSize = 24.sp, lineHeight = 34.sp, letterSpacing = 0.sp, textAlign = TextAlign.Center)
         // Live line (round 2): if the server is running a mission for this user, show what Naje is actually doing now
         // (mission title + the running step, from autonoma_missions). Only when nothing runs do the capability phrases rotate.
@@ -213,7 +213,7 @@ val W_MODES get() = listOf(
         Icon(LuChevronLeft.takeIf { !Lang.en } ?: LuChevronRight, null, Modifier.padding(start = 4.dp).size(16.dp), tint = W.muted)
         Spacer(Modifier.weight(1f))
         val n = if (still) 3 else dots.toInt() + 1
-        Text(".".repeat(n).padEnd(3, ' '), color = W.terracotta, fontFamily = FontFamily.Serif, fontWeight = FontWeight.Bold, fontSize = 18.sp, letterSpacing = 1.8.sp)
+        Text(".".repeat(n).padEnd(3, ' '), color = W.terracotta, fontFamily = FontFamily.Default, fontWeight = FontWeight.Bold, fontSize = 18.sp, letterSpacing = 1.8.sp)
     }
 }
 

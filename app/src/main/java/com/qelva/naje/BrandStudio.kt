@@ -372,27 +372,46 @@ private object BrandSamples {
         session.feed.add(bubble); session.briefText = text; session.brief = null
         input = ""; attachments = emptyList(); err = null; briefBusy = true
         val atts = JSONArray(files.map { (a, role) -> JSONObject().put("name", a.name).put("data", a.dataUrl()).put("mime", a.mime).put("mime_type", a.mime).also { o -> role?.let { o.put("role", it) } } })
+        val briefTaskId = "brand-brief-${System.currentTimeMillis()}"
+        WorkLive.begin(briefTaskId)
+        BgTasks.start(briefTaskId, "brand", text.take(140))
+        BgTasks.update(briefTaskId, listOf(b("عم أجهّز طلبك…", "Preparing your brief…")))
         scope.launch {
-            runCatching { BrandBriefApi.start(chatId, text, atts, studio, textModel, brandImageModel(null)) }
-                .onSuccess { applyBrief(it) }
-                .onFailure { e ->
-                    if (e is BrandBriefApi.Unsupported) startLegacy(text, files.map { it.first }, echo = false)   // older server: keep the old quote → jobs flow
-                    else { err = humanError(e); session.feed.add(BrandFeed.Note(b("ما قدرت أجهّز الطلب. ابعته كمان مرة.", "I couldn't prepare the request. Send it again."))) }
-                }
-            briefBusy = false
+            var endStatus = "done"
+            try {
+                runCatching { BrandBriefApi.start(chatId, text, atts, studio, textModel, brandImageModel(null)) }
+                    .onSuccess { applyBrief(it) }
+                    .onFailure { e ->
+                        if (e is BrandBriefApi.Unsupported) startLegacy(text, files.map { it.first }, echo = false)   // older server: keep the old quote → jobs flow
+                        else { endStatus = "failed"; err = humanError(e); session.feed.add(BrandFeed.Note(b("ما قدرت أجهّز الطلب. ابعته كمان مرة.", "I couldn't prepare the request. Send it again."))) }
+                    }
+            } finally {
+                BgTasks.finish(briefTaskId, endStatus)
+                briefBusy = false
+            }
         }
     }
     fun sendAnswer(answers: JSONObject?, text: String?, skip: Boolean = false) {
         val id = session.brief?.id ?: return
         briefBusy = true; err = null
+        val briefTaskId = "brand-brief-${System.currentTimeMillis()}"
+        WorkLive.begin(briefTaskId)
+        BgTasks.start(briefTaskId, "brand", (text ?: session.briefText).take(140).ifBlank { b("تجهيز الطلب", "Preparing brief") })
+        BgTasks.update(briefTaskId, listOf(b("عم أجهّز طلبك…", "Preparing your brief…")))
         scope.launch {
-            runCatching { BrandBriefApi.answer(id, chatId, answers, text, skip) }
-                .onSuccess { applyBrief(it) }
-                .onFailure { e ->
-                    err = humanError(e)
-                    if ((e as? ApiError)?.code in setOf(404, 410)) { session.brief = null; session.feed.add(BrandFeed.Note(b("انتهت جلسة الأسئلة. ابعت طلبك من جديد.", "That question session expired. Send your request again."))) }
-                }
-            briefBusy = false
+            var endStatus = "done"
+            try {
+                runCatching { BrandBriefApi.answer(id, chatId, answers, text, skip) }
+                    .onSuccess { applyBrief(it) }
+                    .onFailure { e ->
+                        endStatus = "failed"
+                        err = humanError(e)
+                        if ((e as? ApiError)?.code in setOf(404, 410)) { session.brief = null; session.feed.add(BrandFeed.Note(b("انتهت جلسة الأسئلة. ابعت طلبك من جديد.", "That question session expired. Send your request again."))) }
+                    }
+            } finally {
+                BgTasks.finish(briefTaskId, endStatus)
+                briefBusy = false
+            }
         }
     }
     fun submitAsk(ask: BrandFeed.Ask, delegate: Boolean) {
@@ -494,7 +513,7 @@ private object BrandSamples {
         if (j == null) { clearStarted(); return@LaunchedEffect }
         job = j; loadVersions(jid)
         if (j.optString("status") == "running") {
-            busy = true; BgTasks.start(jid, "brand", j.optString("brief").take(140), stop = { Backend.v1("/brand/jobs/$jid/cancel") })
+            busy = true; WorkLive.begin(jid); BgTasks.start(jid, "brand", j.optString("brief").take(140), stop = { Backend.v1("/brand/jobs/$jid/cancel") })
             poll(jid)
         } else clearStarted()
     }
@@ -521,6 +540,7 @@ private object BrandSamples {
                 }
               } else Box(Modifier.fillMaxSize()) {
                 val dock = rememberComposerDock(); val dockH = dock.inset()
+                PushThread(listState, dock)
                 LazyColumn(Modifier.fillMaxSize(), state = listState, contentPadding = PaddingValues(start = 14.dp, end = 14.dp, top = 12.dp, bottom = 12.dp + dockH), verticalArrangement = Arrangement.spacedBy(18.dp)) {
                     if (cur == null && session.feed.isEmpty()) {
                         item(key = "hero") { BrandHero() }
@@ -536,7 +556,6 @@ private object BrandSamples {
                         val turn = @Composable { BrandTurn(g, onSubmit = { ask, d -> submitAsk(ask, d) }, onConfirm = { confirmBrief(it) }, enabled = !briefBusy && !busy) }
                         if (fresh) AppearIn("g" + g.first().key) { turn() } else turn()
                     }
-                    if (briefBusy) item(key = "briefbusy") { AppearIn("briefbusy") { BrandNajeBubble { Row(verticalAlignment = Alignment.CenterVertically) { NajeThinking(22.dp); Text(b("عم أجهّز طلبك…", "Preparing your brief…"), Modifier.padding(start = 10.dp), color = W.icon, fontSize = 13.sp) } } } }
                     if (cur != null) {
                         item(key = "jobhead") {
                             BrandJobHeader(cur, versions.size.coerceAtLeast(cur.optInt("version", 1)), onBack = { newChat() },

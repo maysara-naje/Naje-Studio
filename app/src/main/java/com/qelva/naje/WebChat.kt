@@ -85,6 +85,7 @@ class GenSettings {
         "voice" -> VOICE_TIERS.firstOrNull { it.id == voiceTier }?.label ?: voiceTier; "ui", "document" -> TEXT_TIERS.firstOrNull { it.id == uiTier }?.label ?: uiTier; else -> TEXT_TIERS.firstOrNull { it.id == textTier }?.label ?: textTier }
     fun body(type: String, prompt: String, chatId: String?, history: JSONArray, files: JSONArray) = JSONObject().put("chatId", chatId).put("prompt", prompt).put("type", type)
         .put("history", history).put("files", files).put("enableSearchGrounding", false).put("autoSearch", type == "text" || type == "general").put("textRiskAcknowledged", false).apply {
+            ActiveSkill.id?.let { if (type == "text" || type == "general" || type == "document" || type == "ui") put("skill_id", it) }
             when (type) {
                 "text" -> { put("model", textTier); put("config", JSONObject().put("aspectRatio", aspect).put("quality", imageQuality)) }
                 "ui" -> { put("model", uiTier); put("mode", uiMode); put("config", JSONObject().put("aspectRatio", aspect).put("quality", imageQuality)) }
@@ -680,6 +681,7 @@ fun WebChatScreen(preview: Boolean, type: String, draft: String = "", sample: Li
     Column(Modifier.align(Alignment.BottomCenter).asDock(dock)) {
         spendAsk?.let { (r, short) -> SpendConfirm(r, short, { spendAsk = null; spendOk = true; send(input) }, { spendAsk = null; PayGate.show = true }) { spendAsk = null } }
         if (msgs.isEmpty() && !loading && !temp && !TempChat.on && editSrc == null) ModeTabs(type, paired = input.isNotBlank()) { id -> if (id.startsWith("studio:")) OpenStudio.id = id.removePrefix("studio:") else if (id != type) onType(id) }
+        ActiveSkillChip()
         EditUndoChip(editUndo) { editUndo?.let { msgs.addAll(it) }; editUndo = null; setInput("") }
         QuoteBar(quote) { quote = null }
         pasteChip?.let { (txt, lines) ->

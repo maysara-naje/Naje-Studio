@@ -2,6 +2,7 @@ package com.qelva.naje
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
@@ -25,7 +26,16 @@ import org.json.JSONObject
 import androidx.compose.material.icons.outlined.AutoAwesome
 
 /** Web developer/NajeSkillsStudio: discover, inspect and validate skill manifests — all logic from the web's skillsPlatform.ts (CV.SKILLS). */
-@OptIn(ExperimentalMaterial3Api::class)
+/** Owner note: skills are real — the picked skill rides the next messages (server `skill_id`) until removed. */
+object ActiveSkill { var id by mutableStateOf<String?>(null); var name by mutableStateOf("") }
+
+@Composable fun ActiveSkillChip() { val id = ActiveSkill.id ?: return
+    Row(Modifier.padding(horizontal = 14.dp, vertical = 4.dp).clip(RoundedCornerShape(999.dp)).background(W.zinc100).padding(start = 12.dp, end = 4.dp), verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
+        Icon(androidx.compose.material.icons.Icons.Outlined.AutoAwesome, null, Modifier.size(14.dp), tint = W.ink)
+        Text((if (Lang.en) "Skill: " else "مهارة: ") + ActiveSkill.name.ifBlank { id }, Modifier.padding(start = 6.dp), color = W.ink, fontSize = 12.sp, maxLines = 1)
+        TextButton({ ActiveSkill.id = null }) { Text("✕", color = W.muted, fontSize = 12.sp) } } }
+
+@OptIn(ExperimentalMaterial3Api::class, androidx.compose.foundation.ExperimentalFoundationApi::class)
 @Composable fun SkillsSheet(history: JSONArray? = null, onDismiss: () -> Unit) {
     val ctx = LocalContext.current; var q by remember { mutableStateOf("") }; var inspect by remember { mutableStateOf<JSONObject?>(null) }
     var tab by remember { mutableIntStateOf(if (PreviewFlags.sub == "skills-validate") 1 else 0) }
@@ -43,7 +53,9 @@ import androidx.compose.material.icons.outlined.AutoAwesome
             if (tab == 0) {
                 OutlinedTextField(q, { q = it }, Modifier.fillMaxWidth(), placeholder = { Text(tr(R.string.sk_search)) }, singleLine = true, shape = RoundedCornerShape(14.dp))
                 LazyColumn(Modifier.padding(top = 8.dp)) { items(results) { r -> val s = r.optJSONObject("skill")?.optJSONObject("skill") ?: JSONObject()
-                    Column(Modifier.fillMaxWidth().clickable { inspect = r.optJSONObject("skill") }.padding(vertical = 12.dp)) {
+                    Column(Modifier.fillMaxWidth().combinedClickable(onClick = { ActiveSkill.id = s.optString("id").ifBlank { null }; ActiveSkill.name = if (Lang.en) s.optString("name") else s.optString("name_ar").ifBlank { s.optString("name") }
+                        android.widget.Toast.makeText(ctx, if (Lang.en) "Skill attached to your next messages" else "انضافت المهارة لرسائلك الجاية", android.widget.Toast.LENGTH_SHORT).show(); onDismiss() },
+                        onLongClick = { inspect = r.optJSONObject("skill") }).padding(vertical = 12.dp)) {
                         Row { Text(if (Lang.en) s.optString("name") else s.optString("name_ar").ifBlank { s.optString("name") }, fontWeight = FontWeight.SemiBold, color = Ink, modifier = Modifier.weight(1f))
                             Text("%.0f".format(r.optDouble("score", 0.0)), color = Muted, fontSize = 12.sp, fontFamily = FontFamily.Monospace) }
                         Text(if (Lang.en) s.optString("description") else s.optString("description_ar").ifBlank { s.optString("description") }, color = Muted, fontSize = 13.sp, maxLines = 2)

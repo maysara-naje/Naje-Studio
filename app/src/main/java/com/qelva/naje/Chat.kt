@@ -794,7 +794,9 @@ fun Composer(input: String, onInput: (String) -> Unit, busy: Boolean, studio: St
         val buildBox = studio?.id == "agent" || studio?.id == "dev"
         // Website UiChatPanel Build composer: soft #f4f4f7 well, zinc-900 rounded-xl send (no gold), «اكتب للبناء...».
         val buildFill = if (buildBox) (if (IsDark) Color(0xFF131620) else Color(0xFFF4F4F7)) else fill
-        Surface(color = if (buildBox) buildFill else (if (IsDark) Color(0xFF18181B) else Color.White), shape = RoundedCornerShape(if (buildBox) 22.dp else 28.dp), border = BorderStroke(1.dp, if (IsDark) androidx.compose.ui.graphics.Color.White.copy(alpha = .14f) else androidx.compose.ui.graphics.Color(0xFFC8C8D0)), shadowElevation = if (glass) 10.dp else 14.dp) {
+        // Owner note (Brand): a light glass touch on the box.
+        val brandGlass = glass && studio?.id == "brand"
+        Surface(color = if (brandGlass) (if (IsDark) Color(0xCC18181B) else Color(0xC7FFFFFF)) else if (buildBox) buildFill else (if (IsDark) Color(0xFF18181B) else Color.White), shape = RoundedCornerShape(if (buildBox) 22.dp else 28.dp), border = BorderStroke(1.dp, if (IsDark) androidx.compose.ui.graphics.Color.White.copy(alpha = .14f) else androidx.compose.ui.graphics.Color(0xFFC8C8D0)), shadowElevation = if (glass) 10.dp else 14.dp) {
             Column(Modifier.fillMaxWidth()) {
                 Box(Modifier.fillMaxWidth()) {
                 if (buildBox && !hasText && (busy || liveHint.isNotBlank())) {

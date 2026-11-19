@@ -22,6 +22,7 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
@@ -317,6 +318,8 @@ fun studioChips(ctx: Context, s: JSONObject): List<String> {
 
 /** Naje's emoji tapback on a user bubble: a small pill tucked just under the bubble's bottom corner; pops in with a springy overshoot. */
 @Composable fun ReactionPill(emoji: String, modifier: Modifier = Modifier) {
+    // Owner bug "two odd dots": never draw an empty/ellipsis pill.
+    if (emoji.isBlank() || emoji.trim() in setOf("…", "..", "...", "··", "•", "• •")) return
     val still = LocalStill.current
     val sc = remember(emoji) { androidx.compose.animation.core.Animatable(if (still) 1f else .25f) }
     LaunchedEffect(emoji) { if (!still) sc.animateTo(1f, androidx.compose.animation.core.spring(dampingRatio = .38f, stiffness = 520f)) }
@@ -335,6 +338,34 @@ private val NajeShape = RoundedCornerShape(topStart = 22.dp, topEnd = 22.dp, bot
             Box(Modifier.padding(end = 14.dp, top = 4.dp)) { ReactionPill(reaction.orEmpty()) }
         }
     }
+
+/** Owner note: Brand bubbles — short tap shows the message bar (copy/share, 👍 on Naje's lines), long press the floating reaction bar. */
+@OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
+@Composable fun BrandTap(text: String, user: Boolean, current: String?, onReact: ((String?) -> Unit)?, content: @Composable (Modifier) -> Unit) {
+    val ctx = androidx.compose.ui.platform.LocalContext.current; val clip = androidx.compose.ui.platform.LocalClipboardManager.current
+    val hap = androidx.compose.ui.platform.LocalHapticFeedback.current; val dens = androidx.compose.ui.platform.LocalDensity.current
+    var bar by remember { mutableStateOf(false) }; var react by remember { mutableStateOf(false) }
+    Column(Modifier.fillMaxWidth(), horizontalAlignment = if (user) Alignment.End else Alignment.Start) {
+        Box {
+            content(Modifier.combinedClickable(remember { androidx.compose.foundation.interaction.MutableInteractionSource() }, null,
+                onClick = { bar = !bar }, onLongClick = { if (onReact != null) { hap.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.LongPress); react = true } }))
+            if (react && onReact != null) androidx.compose.ui.window.Popup(alignment = if (user) Alignment.TopEnd else Alignment.TopStart, offset = androidx.compose.ui.unit.IntOffset(0, with(dens) { -54.dp.roundToPx() }),
+                onDismissRequest = { react = false }, properties = androidx.compose.ui.window.PopupProperties(focusable = true)) {
+                Row(Modifier.shadow(10.dp, RoundedCornerShape(24.dp)).clip(RoundedCornerShape(24.dp)).background(W.elevated).border(1.dp, W.line, RoundedCornerShape(24.dp)).padding(horizontal = 6.dp, vertical = 4.dp)) {
+                    Converse.PALETTE.forEach { e -> Text(e, fontSize = 21.sp, modifier = Modifier.clip(CircleShape).background(if (current == e) W.ink.copy(alpha = .08f) else androidx.compose.ui.graphics.Color.Transparent)
+                        .clickable { onReact(if (current == e) null else e); react = false }.padding(6.dp)) } }
+            }
+        }
+        androidx.compose.animation.AnimatedVisibility(bar) {
+            @Composable fun chip(l: String, go: () -> Unit) = Text(l, Modifier.padding(top = 6.dp).clip(RoundedCornerShape(12.dp)).background(W.zinc100).border(1.dp, W.line, RoundedCornerShape(12.dp)).clickable { go(); bar = false }.padding(horizontal = 10.dp, vertical = 5.dp), color = W.ink, fontSize = 12.sp)
+            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                if (!user && onReact != null) chip("👍") { onReact(if (current == "👍") null else "👍") }
+                chip(bt("نسخ", "Copy")) { clip.setText(androidx.compose.ui.text.AnnotatedString(text)); android.widget.Toast.makeText(ctx, bt("انتسخ", "Copied"), android.widget.Toast.LENGTH_SHORT).show() }
+                if (!user) chip(bt("مشاركة", "Share")) { ctx.startActivity(android.content.Intent.createChooser(android.content.Intent(android.content.Intent.ACTION_SEND).setType("text/plain").putExtra(android.content.Intent.EXTRA_TEXT, text), null)) }
+            }
+        }
+    }
+}
 
 /** Light bubble, the other side: Naje Brand speaking. */
 @Composable fun BrandNajeBubble(modifier: Modifier = Modifier, wide: Boolean = false, content: @Composable ColumnScope.() -> Unit) =
@@ -368,11 +399,11 @@ fun brandGroups(feed: List<BrandFeed>): List<List<BrandFeed>> {
     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(if (group.first() is BrandFeed.UserMsg) 10.dp else 8.dp)) {
         group.forEach { item ->
             when (item) {
-                is BrandFeed.UserText -> BrandUserBubble(item.reaction) {
+                is BrandFeed.UserText -> BrandTap(item.text, true, null, null) { tap -> BrandUserBubble(item.reaction, tap) {
                     if (item.thumbs.isNotEmpty()) Thumbs(item.thumbs)
                     if (item.files.isNotEmpty()) ChipFlow(item.files)
                     if (item.text.isNotBlank()) Text(item.text, color = W.ink, fontSize = 15.5.sp, lineHeight = 24.sp)
-                }
+                } }
                 is BrandFeed.UserStudio -> BrandUserBubble(item.reaction, Modifier.fillMaxWidth(.94f)) {
                     Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(bottom = 8.dp)) {
                         Icon(Icons.Outlined.Palette, null, Modifier.size(15.dp), tint = W.ink)
@@ -385,7 +416,9 @@ fun brandGroups(feed: List<BrandFeed>): List<List<BrandFeed>> {
                     if (item.chips.isNotEmpty()) ChipFlow(item.chips)
                     if (item.text.isNotBlank()) Text(item.text, color = W.ink, fontSize = 15.5.sp, lineHeight = 24.sp)
                 }
-                is BrandFeed.Lite -> BrandNajeBubble { Text(item.text, color = W.ink, fontSize = 15.5.sp, lineHeight = 25.sp) }
+                is BrandFeed.Lite -> { var r by remember(item) { mutableStateOf<String?>(null) }
+                    BrandTap(item.text, false, r, { r = it }) { tap -> BrandNajeBubble(tap) { Text(item.text, color = W.ink, fontSize = 15.5.sp, lineHeight = 25.sp) } }
+                    r?.let { ReactionPill(it, Modifier.padding(top = 3.dp, start = 10.dp)) } }
                 is BrandFeed.Note -> BrandNajeBubble { Text(item.text, color = W.muted, fontSize = 13.sp, lineHeight = 20.sp) }
                 is BrandFeed.Ask -> AskCards(item, onSubmit, enabled)
                 is BrandFeed.Ready -> ReadyCard(item, onConfirm, enabled)
@@ -401,14 +434,11 @@ fun brandGroups(feed: List<BrandFeed>): List<List<BrandFeed>> {
     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(14.dp)) {
         items.forEach { m ->
             val id = m.key ?: "${m.who}:${m.at}"; val user = m.who == "user"
-            if (user) BrandUserBubble(reactions[id]) { Text(m.text, color = W.ink, fontSize = 15.5.sp, lineHeight = 24.sp) }
+            if (user) BrandTap(m.text, true, null, null) { tap -> BrandUserBubble(reactions[id], tap) { Text(m.text, color = W.ink, fontSize = 15.5.sp, lineHeight = 24.sp) } }
             else Column(Modifier.fillMaxWidth().padding(bottom = if (reactions[id] != null) 10.dp else 0.dp), horizontalAlignment = Alignment.Start) {
                 if (m.who == "designer" && m.tone == "question") Text(bt("سؤال من المصمّم", "The designer asks"), color = W.muted, fontSize = 11.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(bottom = 3.dp, start = 6.dp))
-                BrandNajeBubble(Modifier.combinedClickable(onClick = {}, onLongClick = { picking = if (picking == id) null else id })) {
-                    if (m.text.contains("![")) RichText(m.text) else Text(m.text, color = W.ink, fontSize = 15.5.sp, lineHeight = 25.sp) }
-                androidx.compose.animation.AnimatedVisibility(picking == id) {
-                    Row(Modifier.padding(top = 6.dp).clip(CircleShape).background(W.canvas).border(1.dp, W.line, CircleShape).padding(horizontal = 6.dp, vertical = 3.dp)) {
-                        Converse.PALETTE.forEach { e -> Text(e, fontSize = 18.sp, modifier = Modifier.clip(CircleShape).clickable { onReact(m, if (reactions[id] == e) null else e); picking = null }.padding(5.dp)) } } }
+                BrandTap(m.text, false, reactions[id], { e -> onReact(m, e) }) { tap -> BrandNajeBubble(tap) {
+                    if (m.text.contains("![")) RichText(m.text) else Text(m.text, color = W.ink, fontSize = 15.5.sp, lineHeight = 25.sp) } }
                 reactions[id]?.let { e -> ReactionPill(e, Modifier.padding(top = 3.dp, start = 10.dp).clickable { onReact(m, null) }) }
             }
         }
@@ -566,13 +596,18 @@ private fun fmtLabel(f: String) = when (f) { "png" -> "PNG"; "svg" -> "SVG"; "pd
     val ctx = LocalContext.current
     val pieces = remember(j.optString("id"), j.optString("status"), j.optJSONArray("outputs")?.length(), j.optJSONArray("items")?.length(), j.optJSONArray("files")?.length()) { brandPieces(j) }
     val firstWithImage = pieces.indexOfFirst { it.primary != null }
+    var editUrl by remember { mutableStateOf<String?>(null) }
+    editUrl?.let { u -> ImageStudio(u, { editUrl = null }) }
     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(14.dp)) {
         pieces.forEachIndexed { pi, p ->
             Column(Modifier.fillMaxWidth()) {
                 val pic = p.primary
                 if (pic != null) {
-                    if (pi == firstWithImage) RegionCanvas(pic.url, pic.aspect, region, selecting, onRegion, Modifier)
-                    else BrandPic(pic.url, pic.aspect)
+                    // Owner note: tapping a design opens the image edit screen.
+                    Box(if (selecting && pi == firstWithImage) Modifier else Modifier.clickable { editUrl = pic.url }) {
+                        if (pi == firstWithImage) RegionCanvas(pic.url, pic.aspect, region, selecting, onRegion, Modifier)
+                        else BrandPic(pic.url, pic.aspect)
+                    }
                 }
                 if (p.label.isNotBlank()) Text(p.label, Modifier.padding(top = 8.dp), color = W.ink, fontSize = 13.sp, fontWeight = FontWeight.Bold)
                 if (p.rationale.isNotBlank()) Text(p.rationale, Modifier.padding(top = 2.dp), color = W.zinc700, fontSize = 13.sp, lineHeight = 20.sp)

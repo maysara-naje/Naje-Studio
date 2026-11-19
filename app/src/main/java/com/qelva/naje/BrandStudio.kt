@@ -599,7 +599,7 @@ private object BrandSamples {
                 val core = "Naje Core" to "core"
                 Composer(input, { input = it }, (busy && job?.optString("status") != "running") || briefBusy, studio, if (autoKind) autoLabel else kind.first, {},
                     core, {}, onAttach = { if (attachments.size < 6) picker.launch(BRAND_FILE_TYPES) }, tiers = listOf(core),
-                    menu = menu, note = null, modeRows = false, solid = true, holdSend = attachments.any { it.loading }) { send() }
+                    menu = menu, note = null, modeRows = false, glass = true, holdSend = attachments.any { it.loading }) { send() }
                 }
             }
               }
@@ -717,7 +717,8 @@ private val BRAND_SHOWCASE = listOf(
             "running" -> {
                 val ev = j.optJSONArray("events")
                 val last = if (ev != null && ev.length() > 0) ev.getJSONObject(ev.length() - 1).optString("text") else b("بلّش…", "Starting…")
-                BrandNajeBubble { Row(verticalAlignment = Alignment.CenterVertically) { NajeThinking(22.dp); Text(last, Modifier.padding(start = 10.dp), color = W.icon, fontSize = 13.sp) } }
+                // Owner note: no pulsing N / status line in the thread — progress lives in the header bot icon (tap = live stream).
+                LaunchedEffect(j.optString("id"), last) { BgTasks.update(j.optString("id"), listOf(last)) }
             }
             "failed" -> BrandNajeBubble { Insufficient.parse(j.optJSONObject("insufficient"))?.let { InsufficientCard(it) } ?: Text(j.optString("error").takeIf { it.isNotBlank() && it != "null" } ?: b("ما اكتمل التصميم. ما انخصم إلا اللي انستهلك.", "The design did not finish. Only what was used is charged."), color = W.rose, fontSize = 14.sp, lineHeight = 22.sp) }
             else -> BrandNajeBubble(wide = true) {

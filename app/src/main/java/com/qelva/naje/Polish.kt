@@ -223,17 +223,24 @@ fun Modifier.asDock(d: ComposerDock): Modifier = this.fillMaxWidth().onSizeChang
 object ComposerFocus { var tick by mutableIntStateOf(0); fun request() { tick++ } }
 
 @Composable fun PushThread(list: androidx.compose.foundation.lazy.LazyListState, dock: ComposerDock) {
-    val density = androidx.compose.ui.platform.LocalDensity.current
-    val ime = androidx.compose.foundation.layout.WindowInsets.ime.getBottom(density)
+    // Owner note: the box pushes the thread up instead of covering it. The root already applies imePadding, so the
+    // keyboard shows up as a smaller viewport; the dock growing (attachments, longer text) is the only other push.
     val viewport = list.layoutInfo.viewportSize.height
-    var prevBlock by remember { mutableIntStateOf(0) }
-    var prevViewport by remember { mutableIntStateOf(0) }
-    LaunchedEffect(ime, dock.px, viewport) {
-        val block = ime + dock.px
-        val grow = (block - prevBlock) + (prevViewport - viewport).coerceAtLeast(0)
-        val nearBottom = !list.canScrollForward || run { val li = list.layoutInfo; val last = li.visibleItemsInfo.lastOrNull(); last != null && last.index >= li.totalItemsCount - 1 && (last.offset + last.size - li.viewportEndOffset) < 420 }
-        if (prevBlock != 0 && grow > 1 && (nearBottom || ime > 0)) list.scrollBy(grow.toFloat())
-        prevBlock = block; prevViewport = viewport
+    var prevDock by remember { mutableIntStateOf(-1) }
+    var prevViewport by remember { mutableIntStateOf(-1) }
+    var nearBottom by remember { mutableStateOf(true) }
+    LaunchedEffect(list) {
+        androidx.compose.runtime.snapshotFlow {
+            val li = list.layoutInfo; val last = li.visibleItemsInfo.lastOrNull()
+            !list.canScrollForward || (last != null && last.index >= li.totalItemsCount - 1 && last.offset + last.size <= li.viewportEndOffset + 400)
+        }.collect { if (!list.isScrollInProgress || it) nearBottom = it }
+    }
+    LaunchedEffect(dock.px, viewport) {
+        if (prevDock >= 0 && prevViewport > 0) {
+            val grow = (prevViewport - viewport).coerceAtLeast(0) + (dock.px - prevDock).coerceAtLeast(0)
+            if (grow > 1 && nearBottom) list.scrollBy(grow.toFloat())
+        }
+        prevDock = dock.px; prevViewport = viewport
     }
 }
 

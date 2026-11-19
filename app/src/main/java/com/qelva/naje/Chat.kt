@@ -265,10 +265,11 @@ fun ChatScreen(preview: Boolean, draft: String = "", sample: List<Msg> = emptyLi
     }
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris -> attachUris(uris) }
 
-    val steer = remember { mutableStateListOf<String>() }; var liveMission by remember { mutableStateOf<String?>(null) }; var quote by remember { mutableStateOf<Msg?>(null) }; var hl by remember { mutableStateOf<Long?>(null) }
+    val steer = remember { mutableStateListOf<String>() }; var liveMission by remember { mutableStateOf<String?>(null) }; var quote by remember { mutableStateOf<Msg?>(null) }; var editUndo by remember { mutableStateOf<List<Msg>?>(null) }; var hl by remember { mutableStateOf<Long?>(null) }
     LaunchedEffect(hl) { if (hl != null) { kotlinx.coroutines.delay(1400); hl = null } }
     fun send(text: String, again: Boolean = false) {
         val raw = text.trim(); if (raw.isEmpty()) return
+        editUndo = null
         if (!preview && studioLocked(studio?.id ?: chatType)) { PayGate.show = true; return }
         val qMsg = if (busy) null else quote
         val t = if (qMsg != null) "> " + qMsg.text.take(600).replace("\n", "\n> ") + "\n\n" + raw else raw
@@ -565,7 +566,7 @@ fun ChatScreen(preview: Boolean, draft: String = "", sample: List<Msg> = emptyLi
                 if (i == 0 || dayLabel(m.at) != dayLabel(msgs[i - 1].at)) {
                     Text(dayLabel(m.at), Modifier.fillMaxWidth().padding(vertical = 6.dp), color = Muted, fontSize = 12.sp, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
                 }
-                MessageShell(m, hl == m.id, onReply = { quote = it; ComposerFocus.request() }, onQuoteTap = { qid -> val i2 = msgs.indexOfFirst { it.id == qid }; if (i2 >= 0) { hl = qid; scope.launch { list.animateScrollToItem(i2) } } }, onRegenerate = null, onEdit = if (m.role == "user") ({ busy = false; val i2 = msgs.indexOf(m); input = m.text; if (i2 >= 0) while (msgs.size > i2) msgs.removeAt(msgs.size - 1); ComposerFocus.request() }) else null) { MessageView(m, busy, onQuick = ::send, onApprove = { runPlan(m) }, buildChrome = build) } }
+                MessageShell(m, hl == m.id, onReply = { quote = it; ComposerFocus.request() }, onQuoteTap = { qid -> val i2 = msgs.indexOfFirst { it.id == qid }; if (i2 >= 0) { hl = qid; scope.launch { list.animateScrollToItem(i2) } } }, onRegenerate = null, onEdit = if (m.role == "user") ({ busy = false; val i2 = msgs.indexOf(m); if (i2 >= 0) editUndo = msgs.subList(i2, msgs.size).toList(); input = m.text; if (i2 >= 0) while (msgs.size > i2) msgs.removeAt(msgs.size - 1); ComposerFocus.request() }) else null, tapBar = build) { MessageView(m, busy, onQuick = ::send, onApprove = { runPlan(m) }, buildChrome = build) } }
                 // The published-app card sits right under the build reply.
                 if (studio?.id == "agent" && (if (preview) PreviewFlags.sub.startsWith("pub-") else BuildPub.html != null || BuildPub.project != null)) item("pub-card") {
                     PublishedAppCard(preview, pubAppName()) { BuildPub.sheet = "publish" }
@@ -588,6 +589,7 @@ fun ChatScreen(preview: Boolean, draft: String = "", sample: List<Msg> = emptyLi
                 trailingIcon = { Icon(Icons.Outlined.Close, tr(R.string.s_eed790a8), Modifier.size(16.dp)) }, modifier = Modifier.padding(end = 6.dp)) }
             attachErr?.let { Text(it, color = MaterialTheme.colorScheme.error, fontSize = 12.sp) }
         }
+        EditUndoChip(editUndo) { editUndo?.let { msgs.addAll(it) }; editUndo = null; input = "" }
         QuoteBar(quote) { quote = null }
         if (studio?.id == "cv") CvBar(busy) { send(it) }
         // Naje Build publishing: one project per build chat (BuildPub), card under the build reply, sheets in PublishHost.
@@ -977,7 +979,8 @@ fun MessageView(m: Msg, busy: Boolean, onQuick: (String) -> Unit, onApprove: () 
         }
         return
     }
-    Column(Modifier.fillMaxWidth().semantics { contentDescription = tr(R.string.s_766df3f4) }.bringIntoViewRequester(topReq)) {
+    // Owner note (Build): replies sit in bubbles like the user's messages.
+    Column(Modifier.fillMaxWidth().semantics { contentDescription = tr(R.string.s_766df3f4) }.bringIntoViewRequester(topReq).then(if (buildChrome) Modifier.padding(end = 28.dp).clip(RoundedCornerShape(16.dp)).background(Raised).padding(horizontal = 14.dp, vertical = 10.dp) else Modifier)) {
         if (m.kind == "error") Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(MaterialTheme.colorScheme.errorContainer.copy(alpha = .35f)).padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
             Icon(Icons.Outlined.ErrorOutline, null, tint = MaterialTheme.colorScheme.error, modifier = Modifier.size(18.dp)); Spacer(Modifier.width(8.dp))
             Text(m.text, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))

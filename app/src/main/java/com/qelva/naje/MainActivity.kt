@@ -210,7 +210,8 @@ fun App(preview: Boolean, a: StartArgs, theme: String, setTheme: (String) -> Uni
     val drawer = rememberDrawerState(if (a.screen == "history" || a.screen == "chatactions" || a.screen == "drawer") DrawerValue.Open else DrawerValue.Closed); val scope = rememberCoroutineScope()
     BackHandler(studio != null) { studio = null; studioChatId = null }
     // Owner note: leaving the app must not stop running work — back on the root screen just sends the app to the background.
-    BackHandler(studio == null && (BgTasks.items.any { it.status == "running" } || ChatBusy.generating)) { (ctx as? android.app.Activity)?.moveTaskToBack(true) }
+    val rootCtx = LocalContext.current
+    BackHandler(studio == null && (BgTasks.items.any { it.status == "running" } || ChatBusy.generating)) { (rootCtx as? android.app.Activity)?.moveTaskToBack(true) }
     LaunchedEffect(OpenStudio.id) { OpenStudio.id?.let { id ->
         if (id in listOf("dev", "naje-developer", "najeDeveloper", "developer")) Prefs.setBuildMode(ctxApp, "dev")
         resolveStudio(id)?.let { studioChatId = null; studio = it }; OpenStudio.id = null

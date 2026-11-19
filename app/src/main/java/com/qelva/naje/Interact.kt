@@ -16,6 +16,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.Reply
+import androidx.compose.material.icons.automirrored.outlined.Undo
 import androidx.compose.material.icons.outlined.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -26,6 +27,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.scale
+import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.*
@@ -56,7 +59,8 @@ val REACTIONS = listOf("👍", "❤️", "😂", "😮", "🎉", "👎")
 
 /** Message chrome: swipe-to-reply (direction-aware, haptic at threshold, spring back), long-press sheet, reaction chip, highlight. */
 @OptIn(ExperimentalFoundationApi::class)
-@Composable fun MessageShell(m: Msg, highlighted: Boolean, onReply: (Msg) -> Unit, onQuoteTap: (Long) -> Unit, onRegenerate: (() -> Unit)?, onEdit: (() -> Unit)?, content: @Composable () -> Unit) {
+@Composable fun MessageShell(m: Msg, highlighted: Boolean, onReply: (Msg) -> Unit, onQuoteTap: (Long) -> Unit, onRegenerate: (() -> Unit)?, onEdit: (() -> Unit)?, tapBar: Boolean = false, content: @Composable () -> Unit) {
+    var bar by remember { mutableStateOf(false) }; var react by remember { mutableStateOf(false) }
     val ctx = LocalContext.current; val hap = LocalHapticFeedback.current; val scope = rememberCoroutineScope(); LaunchedEffect(Unit) { Reactions.load(ctx) }
     val rtl = LocalLayoutDirection.current == LayoutDirection.Rtl; val dens = LocalDensity.current
     val off = remember { Animatable(0f) }; val th = with(dens) { 64.dp.toPx() }; var armed by remember { mutableStateOf(false) }
@@ -75,14 +79,45 @@ val REACTIONS = listOf("👍", "❤️", "😂", "😮", "🎉", "👎")
                 val dir = if (rtl) -1f else 1f; val nv = (off.value + d).let { if (it * dir < 0) 0f else it }.coerceIn(-th * 1.4f, th * 1.4f)
                 ch.consume(); scope.launch { off.snapTo(nv) }
                 val now = abs(nv) >= th; if (now && !armed) hap.performHapticFeedback(HapticFeedbackType.LongPress); armed = now } }
-            .combinedClickable(remember { androidx.compose.foundation.interaction.MutableInteractionSource() }, null, onClick = { showTime = !showTime }, onLongClick = { hap.performHapticFeedback(HapticFeedbackType.LongPress); sheet = true }),
+            .combinedClickable(remember { androidx.compose.foundation.interaction.MutableInteractionSource() }, null,
+                // Owner notes: short tap = the message's bottom bar (user: edit/copy), long press = the reaction bar.
+                onClick = { if (user || tapBar) bar = !bar else showTime = !showTime },
+                onLongClick = { hap.performHapticFeedback(HapticFeedbackType.LongPress); react = true }),
             horizontalAlignment = if (user) Alignment.End else Alignment.Start) {
             AnimatedVisibility(showTime) { Text(fmtTime(m.at), color = Muted, fontSize = 11.sp, modifier = Modifier.padding(bottom = 4.dp, start = 4.dp, end = 4.dp)) }
             m.quote?.let { q -> Row(Modifier.padding(bottom = 4.dp).clip(RoundedCornerShape(10.dp)).clickable { m.quoteId?.let(onQuoteTap) }.padding(horizontal = 6.dp, vertical = 3.dp), verticalAlignment = Alignment.CenterVertically) {
                 Icon(Icons.AutoMirrored.Outlined.Reply, null, tint = Muted, modifier = Modifier.size(14.dp))
                 Box(Modifier.padding(horizontal = 6.dp).width(2.dp).height(14.dp).background(Muted))
                 Text(q.replace('\n', ' '), color = Muted, fontSize = 12.sp, maxLines = 1, modifier = Modifier.widthIn(max = 240.dp)) } }
-            content()
+            Box {
+                content()
+                if (react) androidx.compose.ui.window.Popup(alignment = if (user) Alignment.TopEnd else Alignment.TopStart, offset = IntOffset(0, with(dens) { -56.dp.roundToPx() }),
+                    onDismissRequest = { react = false }, properties = androidx.compose.ui.window.PopupProperties(focusable = true)) {
+                    Row(Modifier.shadow(10.dp, RoundedCornerShape(24.dp)).clip(RoundedCornerShape(24.dp)).background(Tile).border(1.dp, Line, RoundedCornerShape(24.dp)).padding(horizontal = 6.dp, vertical = 4.dp),
+                        verticalAlignment = Alignment.CenterVertically) {
+                        REACTIONS.forEach { e -> val on = Reactions.map[m.id] == e
+                            Box(Modifier.size(40.dp).pressScale(.85f).clip(CircleShape).background(if (on) Ink.copy(alpha = .08f) else Color.Transparent).clickable { Reactions.set(ctx, m, if (on) null else e); react = false }, contentAlignment = Alignment.Center) { Text(e, fontSize = 22.sp) } }
+                        Box(Modifier.size(40.dp).clip(CircleShape).clickable { react = false; sheet = true }, contentAlignment = Alignment.Center) { Text("⋯", fontSize = 20.sp, color = Muted) }
+                    }
+                }
+            }
+            AnimatedVisibility(bar, enter = fadeIn() + androidx.compose.animation.expandVertically(), exit = fadeOut() + androidx.compose.animation.shrinkVertically()) {
+                val clip = LocalClipboardManager.current
+                @Composable fun chip(ic: androidx.compose.ui.graphics.vector.ImageVector, l: String, go: () -> Unit) =
+                    Row(Modifier.padding(top = 6.dp).clip(RoundedCornerShape(12.dp)).background(Bar).border(1.dp, Line, RoundedCornerShape(12.dp)).clickable { go(); bar = false }.padding(horizontal = 10.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Icon(ic, null, tint = Ink, modifier = Modifier.size(15.dp)); Text(l, color = Ink, fontSize = 12.sp, modifier = Modifier.padding(start = 6.dp)) }
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    if (user) {
+                        onEdit?.let { chip(Icons.Outlined.Edit, if (Lang.en) "Edit" else "تعديل", it) }
+                        chip(Icons.Outlined.ContentCopy, if (Lang.en) "Copy" else "نسخ") { clip.setText(AnnotatedString(m.text)); android.widget.Toast.makeText(ctx, if (Lang.en) "Copied" else "انتسخ", android.widget.Toast.LENGTH_SHORT).show() }
+                    } else {
+                        chip(Icons.Outlined.ContentCopy, if (Lang.en) "Copy" else "نسخ") { clip.setText(AnnotatedString(m.text)); android.widget.Toast.makeText(ctx, if (Lang.en) "Copied" else "انتسخ", android.widget.Toast.LENGTH_SHORT).show() }
+                        chip(Icons.Outlined.Share, if (Lang.en) "Share" else "مشاركة") { ctx.startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, m.text), null)) }
+                        onRegenerate?.let { chip(Icons.Outlined.Refresh, if (Lang.en) "Retry" else "إعادة", it) }
+                        chip(Icons.AutoMirrored.Outlined.Reply, tr(R.string.ix_reply)) { onReply(m) }
+                    }
+                }
+            }
             val r = Reactions.map[m.id]
             AnimatedVisibility(r != null || Reactions.marks[m.id] == true, enter = scaleIn(spring(.62f, 420f), initialScale = .55f) + fadeIn(androidx.compose.animation.core.tween(160)), exit = scaleOut(targetScale = .7f) + fadeOut()) {
                 Row(Modifier.padding(top = 4.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -126,6 +161,16 @@ val REACTIONS = listOf("👍", "❤️", "😂", "😮", "🎉", "👎")
 }
 
 /** Reply preview above the composer. */
+/** Owner note: after editing a message, an «تراجع عن التعديل» button sits above the box until the edited message is sent. */
+@Composable fun EditUndoChip(snapshot: List<Msg>?, onUndo: () -> Unit) = AnimatedVisibility(snapshot != null, enter = expandVertically(spring(.8f)) + fadeIn(), exit = shrinkVertically() + fadeOut()) {
+    Row(Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 4.dp), horizontalArrangement = Arrangement.Center) {
+        Row(Modifier.clip(RoundedCornerShape(999.dp)).background(Bar).border(1.dp, Line, RoundedCornerShape(999.dp)).clickable(onClick = onUndo).padding(horizontal = 14.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+            Icon(Icons.AutoMirrored.Outlined.Undo, null, tint = Ink, modifier = Modifier.size(16.dp))
+            Text(if (Lang.en) "Undo edit" else "تراجع عن التعديل", color = Ink, fontSize = 13.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.Medium, modifier = Modifier.padding(start = 6.dp))
+        }
+    }
+}
+
 @Composable fun QuoteBar(q: Msg?, dismiss: () -> Unit) = AnimatedVisibility(q != null, enter = expandVertically(spring(.8f)) + fadeIn(), exit = shrinkVertically() + fadeOut()) {
     val last = remember { mutableStateOf(q) }; if (q != null) last.value = q; val m = last.value ?: return@AnimatedVisibility
     val drag = remember { androidx.compose.runtime.mutableFloatStateOf(0f) }

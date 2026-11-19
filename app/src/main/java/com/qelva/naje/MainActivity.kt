@@ -131,6 +131,7 @@ data class StartArgs(val screen: String? = null, val studio: String? = null, val
 fun NajeRoot(preview: Boolean, args: StartArgs) {
     val ctx = LocalContext.current
     remember { Prefs.hydrate(ctx) }
+    WorkKeeper.Watch()
     var theme by remember { mutableStateOf(Local.theme(ctx)) }
     val dark = args.dark ?: when (theme) { "dark" -> true; "light" -> false; else -> isSystemInDarkTheme() }
     // DETAILS #211 — pause ink motion when the activity leaves the foreground
@@ -208,6 +209,8 @@ fun App(preview: Boolean, a: StartArgs, theme: String, setTheme: (String) -> Uni
     LaunchedEffect(Unit) { if (preview && a.screen == "newspace") NewSpace.open = true }
     val drawer = rememberDrawerState(if (a.screen == "history" || a.screen == "chatactions" || a.screen == "drawer") DrawerValue.Open else DrawerValue.Closed); val scope = rememberCoroutineScope()
     BackHandler(studio != null) { studio = null; studioChatId = null }
+    // Owner note: leaving the app must not stop running work — back on the root screen just sends the app to the background.
+    BackHandler(studio == null && (BgTasks.items.any { it.status == "running" } || ChatBusy.generating)) { (ctx as? android.app.Activity)?.moveTaskToBack(true) }
     LaunchedEffect(OpenStudio.id) { OpenStudio.id?.let { id ->
         if (id in listOf("dev", "naje-developer", "najeDeveloper", "developer")) Prefs.setBuildMode(ctxApp, "dev")
         resolveStudio(id)?.let { studioChatId = null; studio = it }; OpenStudio.id = null

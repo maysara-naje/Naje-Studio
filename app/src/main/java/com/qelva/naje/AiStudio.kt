@@ -371,7 +371,7 @@ private fun pinShortcut(ctx: android.content.Context, id: String?, title: String
 @OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
 @Composable fun WChatRow(title: String, type: String, pinned: Boolean, onOpen: () -> Unit, onMenu: () -> Unit) {
     val (ic, c) = when (type) { "image" -> LuImage to Color(0xFFDB2777); "video" -> LuFilm to Color(0xFF7C3AED); "ui" -> LuMonitor to Color(0xFF059669)
-        "voice" -> LuMic to Color(0xFFEA580C); "document" -> LuFileText to Color(0xFF0891B2); "text", "general" -> LuSparkles to Color(0xFF2563EB); else -> LuLayoutGrid to W.icon }
+        "voice" -> LuMic to Color(0xFFEA580C); "document" -> LuFileText to Color(0xFF0891B2); "text", "general" -> LuSparkles to Color(0xFF2563EB); "brand" -> LuPalette to Color(0xFFC2410C); else -> LuLayoutGrid to W.icon }
     val hap = androidx.compose.ui.platform.LocalHapticFeedback.current
     Row(Modifier.fillMaxWidth().height(36.dp).clip(RoundedCornerShape(8.dp)).combinedClickable(onClick = onOpen, onLongClick = { hap.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.LongPress); onMenu() })
         .padding(horizontal = 10.dp), verticalAlignment = Alignment.CenterVertically) {

@@ -128,6 +128,9 @@ object BrandSessions {
 }
 
 /** Whole conversation per chat, saved as JSON in filesDir/brand_chats (the job itself is re-fetched from the server by id). */
+/** A Brand chat picked from the side drawer, opened by BrandStudio. */
+object BrandOpen { var pending by androidx.compose.runtime.mutableStateOf<String?>(null) }
+
 object BrandStore {
     private fun dir(ctx: Context) = java.io.File(ctx.filesDir, "brand_chats").apply { mkdirs() }
     private fun prefs(ctx: Context) = ctx.getSharedPreferences("brand_chats", Context.MODE_PRIVATE)

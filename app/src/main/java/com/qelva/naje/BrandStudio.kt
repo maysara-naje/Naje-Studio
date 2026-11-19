@@ -343,6 +343,7 @@ private object BrandSamples {
         BrandSessions.drop(chatId); chatId = BrandSessions.newId(); if (!preview) BrandStore.clearLast(ctx)
         job = null; versions = emptyList(); region = null; selecting = false; input = ""; attachments = emptyList(); quote = null; err = null
         talk.clear(); reacts.clear(); held.clear()
+        if (!preview) scope.launch { reloadProjects() }
     }
 
     var showPast by remember { mutableStateOf(false) }; var askClear by remember { mutableStateOf(false) }
@@ -355,6 +356,8 @@ private object BrandSamples {
         chatId = id
     }
     fun clearChat() { val old = chatId; newChat(); if (!preview) BrandStore.delete(ctx, old) }
+    // Owner note: Brand chats are listed in the side drawer; tapping one opens that exact conversation here.
+    LaunchedEffect(BrandOpen.pending) { BrandOpen.pending?.let { id -> BrandOpen.pending = null; if (id != chatId) openChat(id) } }
 
     // ── Brief loop: Core decides what it needs, Lite asks the user, answers go back until status = ready ──
     fun applyBrief(br: BriefState) {
@@ -545,11 +548,9 @@ private object BrandSamples {
                     if (cur == null && session.feed.isEmpty()) {
                         item(key = "hero") { BrandHero() }
                         if (attachments.isEmpty()) item(key = "chips") { BrandSuggestions(shownKind?.second ?: kind.second) { input = it } }
-                        item(key = "showcase") { BrandShowcase { input = it } }
-                        if (projects.isNotEmpty()) {
-                            item(key = "ph") { WSection(b("مشاريعي", "My projects")) }
-                            items(projects, key = { "p" + it.optString("id") }) { p -> BrandProjectRow(p) { open(p.optString("id")) } }
-                        }
+                        // Owner note: once the user has projects, they replace the showcase cards — same card style, in the middle.
+                        if (projects.isNotEmpty()) item(key = "myprojects") { BrandMyProjects(projects) { open(it) } }
+                        else item(key = "showcase") { BrandShowcase { input = it } }
                     }
                     items(brandGroups(session.feed.toList()), key = { "g" + it.first().key }) { g ->
                         val fresh = g.last().born - session.createdAt > 400   // restored messages just appear; new ones glide in
@@ -573,10 +574,7 @@ private object BrandSamples {
                                     val i = vs.indexOfFirst { it.optString("id") == cur.optString("id") }
                                     if (i > 0) open(vs[i - 1].optString("id"))
                                 } },
-                                onCompare = versions.takeIf { it.size > 1 }?.let { vs -> {
-                                    val i = vs.indexOfFirst { it.optString("id") == cur.optString("id") }.let { if (it <= 0) vs.size - 1 else it }
-                                    compare = vs[(i - 1).coerceAtLeast(0)] to vs[i]
-                                } })
+                                onCompare = null)
                         }
                     }
                 }
@@ -595,10 +593,8 @@ private object BrandSamples {
                         MenuRow(LuSparkles, autoLabel, b("ناجي بيعرف النوع من وصفك", "Naje picks the type from your brief"), on = autoKind) { autoKind = true }) +
                         BRAND_KINDS.map { k -> MenuRow(when (k.second) { "ad" -> LuTrendingUp; "kit" -> LuLayoutGrid; else -> LuPalette }, k.first, brandKindSub(k.second), on = !autoKind && kind == k) { autoKind = false; kind = k } }))
                     add(MenuGroup(null, listOf(MenuRow(LuPalette, b("استديو", "Studio"), b("عبّي التفاصيل بمربعات وأزرار", "Fill in the details with boxes and buttons")) { session.tab = "studio" })))
-                    if (versions.size > 1) add(MenuGroup(null, listOf(MenuRow(LuHistory, b("نسخ المشروع", "Project versions"), b("افتح نسخة قديمة أو قارن بين نسختين", "Open or compare versions")) { showVersions = true })))
                 }
-                val note = quote?.let { q -> val e = q.optDouble("estimate_points"); val m = q.optDouble("max_points")
-                    if (e.isNaN() || m.isNaN()) null else b("≈ ${pts(e)} نقطة قبل البدء · حتى ${pts(m)}", "≈ ${pts(e)} pts before start · up to ${pts(m)}") }
+                val note: String? = null // owner note: no price lines; real token cost is metered
                 val smart = if (legacyKinds && (autoKind || editing)) listOfNotNull(if (!editing) shownKind?.first else null, decided?.optString("image_strategy")?.let { brandStrategyLabel(it) }) else emptyList()
                 val core = "Naje Core" to "core"
                 Composer(input, { input = it }, (busy && job?.optString("status") != "running") || briefBusy, studio, if (autoKind) autoLabel else kind.first, {},
@@ -608,10 +604,6 @@ private object BrandSamples {
             }
               }
         }
-        if (showVersions) VersionsSheet(versions, cur?.optString("id"), onClose = { showVersions = false },
-            onOpen = { v -> showVersions = false; open(v.optString("id")) },
-            onCompare = { v -> showVersions = false; versions.firstOrNull { it.optString("id") == cur?.optString("id") }?.let { c -> compare = v to c } })
-        compare?.let { (a, c) -> CompareView(a, c) { compare = null } }
         if (showPast) BrandPastChats(pastList, chatId, onOpen = { showPast = false; openChat(it) },
             onDelete = { id -> BrandStore.delete(ctx, id); pastList = pastList.filterNot { it.id == id }; if (id == chatId) { newChat() } }, onClose = { showPast = false })
         if (askClear) AlertDialog(onDismissRequest = { askClear = false }, containerColor = W.canvas,
@@ -680,6 +672,21 @@ private val BRAND_SHOWCASE = listOf(
     }
 }
 
+@Composable private fun BrandMyProjects(projects: List<JSONObject>, onOpen: (String) -> Unit) = Column(Modifier.fillMaxWidth()) {
+    WSection(b("مشاريعك", "Your projects"))
+    Column(Modifier.padding(top = 6.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        for (p in projects.take(12)) Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).border(1.dp, W.line.copy(alpha = .9f), RoundedCornerShape(16.dp)).clickable { onOpen(p.optString("id")) }) {
+            DesignImage(p.optString("cover").takeIf { it.isNotBlank() && it != "null" }, Modifier.fillMaxWidth().height(170.dp).background(W.card))
+            Column(Modifier.padding(12.dp)) {
+                Text(p.optString("brief"), color = W.ink, fontSize = 14.sp, fontWeight = FontWeight.Bold, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                val kindLabel = BRAND_KINDS.firstOrNull { it.second == p.optString("kind") }?.first ?: ""
+                if (kindLabel.isNotBlank()) Text(kindLabel, Modifier.padding(top = 2.dp), color = W.icon, fontSize = 12.sp, lineHeight = 18.sp)
+                Text(b("افتح المشروع", "Open project"), Modifier.padding(top = 6.dp), color = W.terracotta, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+            }
+        }
+    }
+}
+
 @Composable private fun BrandProjectRow(p: JSONObject, onOpen: () -> Unit) =
     Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).border(1.dp, W.line.copy(alpha = .9f), RoundedCornerShape(14.dp)).clickable(onClick = onOpen).padding(10.dp), verticalAlignment = Alignment.CenterVertically) {
         DesignImage(p.optString("cover").takeIf { it.isNotBlank() && it != "null" }, Modifier.size(52.dp).clip(RoundedCornerShape(10.dp)))
@@ -687,7 +694,7 @@ private val BRAND_SHOWCASE = listOf(
             Text(p.optString("brief"), color = W.ink, fontSize = 13.sp, lineHeight = 19.sp, fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = TextOverflow.Ellipsis)
             val v = p.optInt("versions", 1); val pt = p.optDouble("points")
             val kindLabel = BRAND_KINDS.firstOrNull { it.second == p.optString("kind") }?.first ?: ""
-            Text(listOfNotNull(kindLabel, if (v > 1) b("${pts(v.toDouble())} نسخ", "$v versions") else b("نسخة واحدة", "1 version"), if (!pt.isNaN() && pt > 0) b("${pts(pt)} نقطة", "${pts(pt)} pts") else null).joinToString(" · "),
+            Text(listOfNotNull(kindLabel, null).joinToString(" · "),
                 Modifier.padding(top = 2.dp), color = W.icon, fontSize = 11.sp)
         }
         Icon(LuChevronLeft, null, Modifier.size(16.dp), tint = W.muted)
@@ -698,11 +705,8 @@ private val BRAND_SHOWCASE = listOf(
         WIconBtn(LuChevronRight, b("مشاريعي", "My projects"), size = 32.dp, glyph = 18.dp, tint = W.zinc700, onClick = onBack)
         Column(Modifier.weight(1f).padding(horizontal = 6.dp)) {
             Text(j.optString("brief"), color = W.ink, fontSize = 14.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            Text(b("النسخة ${pts(j.optInt("version", 1).toDouble())} من ${pts(total.toDouble())}", "Version ${j.optInt("version", 1)} of $total"), color = W.icon, fontSize = 11.sp)
         }
-        Row(Modifier.height(30.dp).clip(RoundedCornerShape(10.dp)).border(1.dp, W.line.copy(alpha = .9f), RoundedCornerShape(10.dp)).clickable(onClick = onVersions).padding(horizontal = 10.dp), verticalAlignment = Alignment.CenterVertically) {
-            Icon(LuHistory, null, Modifier.size(14.dp), tint = W.zinc700); Text(b("النسخ", "Versions"), Modifier.padding(start = 6.dp), color = W.zinc700, fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
-        }
+        // Owner note 11-20: no «النسخ» (versions) in Brand.
     }
 
 @Composable private fun BrandResult(j: JSONObject, region: BrandRegion?, selecting: Boolean, onRegion: (BrandRegion?) -> Unit, onSelect: () -> Unit, onUndo: (() -> Unit)?, onCompare: (() -> Unit)?) {
@@ -838,7 +842,7 @@ private fun sizeLabel(n: Int) = if (n >= 1_000_000) String.format(java.util.Loca
     Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
         Row(Modifier.height(26.dp).clip(RoundedCornerShape(8.dp)).background(W.zinc100).padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically) {
             Icon(LuPencil, null, Modifier.size(12.dp), tint = W.zinc700)
-            Text(b("تعديل على النسخة ${pts(version.toDouble())}", "Editing version $version"), Modifier.padding(start = 5.dp), color = W.zinc700, fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
+            Text(b("تعديل على التصميم", "Editing the design"), Modifier.padding(start = 5.dp), color = W.zinc700, fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
         }
         if (region != null) Row(Modifier.height(26.dp).clip(RoundedCornerShape(8.dp)).background(W.terracotta.copy(alpha = .1f)).border(1.dp, W.terracotta.copy(alpha = .25f), RoundedCornerShape(8.dp)).clickable(onClick = onClearRegion).padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically) {
             Icon(LuScan, null, Modifier.size(12.dp), tint = W.terracotta)

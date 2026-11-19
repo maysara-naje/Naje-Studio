@@ -221,6 +221,7 @@ fun App(preview: Boolean, a: StartArgs, theme: String, setTheme: (String) -> Uni
     // Build chats (type agent / najeDeveloper / …) are not normal chat types. Opening them
     // through openChat dropped the Build header and left a stale preview tab covering the thread.
     fun openSaved(id: String, type: String) {
+        if (type == "brand") { BrandOpen.pending = id; resolveStudio("brand")?.let { studioChatId = null; openChat = null; studio = it }; scope.launch { if (drawer.isOpen) drawer.close(); tab = Tab.Chat }; return }
         val mapped = when (type) {
             "najeDeveloper", "dev", "developer", "naje-developer" -> "dev"
             "najeSource", "source" -> "source"
@@ -544,7 +545,12 @@ fun fmtTime(ms: Long): String = keepLatn(SimpleDateFormat(tr(R.string.s_ac20e283
                 offline = net
                 list = Local.chats(ctx)
                 android.util.Log.w("NajeHistory", "remoteChats failed net=$net: ${e.javaClass.simpleName} ${e.message}")
-            } }
+            }
+        // Owner note: Naje Brand chats (kept on the phone) show in the same history.
+        val brand = BrandStore.list(ctx)
+        if (brand.isNotEmpty()) { types = types + brand.associate { it.id to "brand" }
+            list = ((list ?: emptyList()).filterNot { r -> brand.any { it.id == r.first } } + brand.map { Triple(it.id, it.title, it.at) }).sortedByDescending { it.third } }
+        }
     when {
         list == null -> Column((if (inline) Modifier.fillMaxWidth() else Modifier.fillMaxSize()).padding(top = 8.dp)) { repeat(if (inline) 4 else 6) { SkeletonRow() } }
         list!!.isEmpty() -> Column(Modifier.fillMaxWidth().padding(vertical = 24.dp), horizontalAlignment = Alignment.CenterHorizontally) {

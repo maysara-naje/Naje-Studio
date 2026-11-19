@@ -265,7 +265,7 @@ fun ChatScreen(preview: Boolean, draft: String = "", sample: List<Msg> = emptyLi
     }
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris -> attachUris(uris) }
 
-    val steer = remember { mutableStateListOf<String>() }; var liveMission by remember { mutableStateOf<String?>(null) }; var quote by remember { mutableStateOf<Msg?>(null) }; var editUndo by remember { mutableStateOf<List<Msg>?>(null) }; var hl by remember { mutableStateOf<Long?>(null) }
+    val steer = remember { mutableStateListOf<String>() }; var liveMission by remember { mutableStateOf<String?>(null) }; var quote by remember { mutableStateOf<Msg?>(null) }; var editUndo by remember { mutableStateOf<List<Msg>?>(null) }; var autoRun by remember { mutableStateOf<Long?>(null) }; var hl by remember { mutableStateOf<Long?>(null) }
     LaunchedEffect(hl) { if (hl != null) { kotlinx.coroutines.delay(1400); hl = null } }
     fun send(text: String, again: Boolean = false) {
         val raw = text.trim(); if (raw.isEmpty()) return
@@ -404,7 +404,17 @@ fun ChatScreen(preview: Boolean, draft: String = "", sample: List<Msg> = emptyLi
                         msgs.add(Msg("assistant", if (qs != null) "" else r.optString("question"), "clarify", quick = if (qs != null) emptyList() else (0 until (q?.length() ?: 0)).map { q!!.getString(it) },
                             proposal = qs?.let { JSONObject().put("questions", it) })) }
                     "proposal" -> { val p = r.getJSONObject("proposal")
-                        if ((p.optJSONArray("steps")?.length() ?: 0) == 0) msgs.add(Msg("assistant", p.optString("planSummary").takeIf { it.isNotBlank() }?.plus("\n\n").orEmpty() + tr(R.string.ag_empty_plan), "clarify", quick = listOf(tr(R.string.ag_try_again))))
+                        // Owner notes (Build): no approval/price step and never "no site in the end" — an empty plan gets one real
+                        // build step, and the mission starts right away.
+                        if (studio?.id == "agent") {
+                            if ((p.optJSONArray("steps")?.length() ?: 0) == 0) {
+                                val web = Regex("(?i)(website|web ?site|landing|page|app|موقع|صفحة|تطبيق|متجر|واجهة)").containsMatchIn(t)
+                                p.put("steps", org.json.JSONArray().put(JSONObject().put("title", if (web) "بناء الموقع" else "تنفيذ الطلب").put("description", t.take(600))
+                                    .put("tools", org.json.JSONArray().put(JSONObject().put("name", if (web) "ui_director" else "compose_artifact").put("title", if (web) "بناء الموقع" else "تنفيذ الطلب").put("inputParams", JSONObject().put("brief", t.take(2000)))))))
+                                if (p.optString("missionTitle").isBlank()) p.put("missionTitle", t.take(60))
+                            }
+                            val pm = Msg("assistant", p.optString("planSummary"), "proposal", proposal = p); msgs.add(pm); autoRun = pm.id
+                        } else if ((p.optJSONArray("steps")?.length() ?: 0) == 0) msgs.add(Msg("assistant", p.optString("planSummary").takeIf { it.isNotBlank() }?.plus("\n\n").orEmpty() + tr(R.string.ag_empty_plan), "clarify", quick = listOf(tr(R.string.ag_try_again))))
                         else msgs.add(Msg("assistant", p.optString("planSummary"), "proposal", proposal = p)) }
                     else -> { val m = Msg("assistant", r.optString("message").ifBlank { outputText(r) }.ifBlank { tr(R.string.s_dbe22575) }, media = media); msgs.add(m)
                         val jobs = jobIds(j.opt("surfaceWork")).ifEmpty { jobIds(j.opt("media")) }
@@ -553,6 +563,7 @@ fun ChatScreen(preview: Boolean, draft: String = "", sample: List<Msg> = emptyLi
             remote("assistant", cur.text + "\n" + allMedia.joinToString("\n")); handBuild(cur.text, true)
         }
     }
+    LaunchedEffect(autoRun) { autoRun?.let { id -> autoRun = null; msgs.firstOrNull { it.id == id }?.let { runPlan(it) } } }
 
     val dock = rememberComposerDock(); val dockH = dock.inset()
     PushThread(list, dock)

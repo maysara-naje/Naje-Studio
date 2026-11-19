@@ -185,8 +185,7 @@ private fun CreativelyBody(preview: Boolean, onBack: () -> Unit = {}, embed: Cre
         Column(Modifier.weight(1f).verticalScroll(formScroll).padding(20.dp).animateContentSize()) {
             // Quiet open — no engine badge, no hype journey copy.
             Text(WebData.t(ctx, "creative.workspaceTitle", if (Lang.en) "What are you making?" else "شو بدك تصمّم؟"), color = Ink, fontSize = 22.sp, fontWeight = FontWeight.SemiBold, lineHeight = 28.sp)
-            Text(if (embed != null) (if (Lang.en) "Pick a type, fill in the details, then press Generate to send it to the chat." else "اختر النوع، عبّي التفاصيل، واضغط توليد وبترجع للدردشة.")
-                else WebData.t(ctx, "creative.workspaceSub", if (Lang.en) "Pick a type, fill in the details, then create." else "اختر النوع، عبّي التفاصيل، واضغط إنشاء."),
+            Text(WebData.t(ctx, "creative.workspaceSub", if (Lang.en) "Pick a type, fill in the details, then create." else "اختر النوع، عبّي التفاصيل، واضغط إنشاء."),
                 Modifier.padding(top = 6.dp, bottom = 16.dp), color = Muted, fontSize = 14.sp, lineHeight = 20.sp)
             // 2×2 mode grid — breathing room, vermilion only on the active card.
             val modes = listOf(
@@ -201,7 +200,7 @@ private fun CreativelyBody(preview: Boolean, onBack: () -> Unit = {}, embed: Cre
                         row.forEach { (id, ic, labels) ->
                             val (titleKey, titleFb, descFb) = labels
                             val on = mode == id || (id == "identity" && mode == "brand_kit")
-                            Column(Modifier.weight(1f).option(on, 16.dp).clickable { mode = id; df.clear() }.padding(14.dp)) {
+                            Column(Modifier.weight(1f).gOption(on, 16.dp).clickable { mode = id; df.clear() }.padding(14.dp)) {
                                 Icon(ic, null, Modifier.size(16.dp), tint = if (on) Ink else Ink)
                                 Text(WebData.t(ctx, titleKey, titleFb), Modifier.padding(top = 10.dp), color = Ink, fontWeight = FontWeight.SemiBold, fontSize = 15.sp)
                                 Text(WebData.t(ctx, titleKey.replace("Title", "Desc"), descFb), Modifier.padding(top = 4.dp), color = Muted, fontSize = 12.sp, lineHeight = 16.sp, maxLines = 2)
@@ -239,7 +238,7 @@ private fun CreativelyBody(preview: Boolean, onBack: () -> Unit = {}, embed: Cre
                         refs.add(nm to "data:image/jpeg;base64,$enc") }
                 } }
                 CLabel(Icons.Outlined.FileUpload, WebData.t(ctx, when { mode == "video_ad" -> "creative.uploadProductTitleVideo"; mode == "logo" && logoFmt == "billboard" -> "creative.uploadProductTitleBillboard"; else -> "creative.uploadProductTitle" }), Modifier.padding(top = 14.dp))
-                Column(Modifier.fillMaxWidth().field(12.dp).clickable { up.launch("image/*") }.padding(18.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                Column(Modifier.fillMaxWidth().najeGlass(12.dp, 3.dp).clickable { up.launch("image/*") }.padding(18.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                     if (refs.isEmpty()) { Icon(Icons.Outlined.FileUpload, null, Modifier.size(18.dp), tint = Muted); Text(WebData.t(ctx, "creative.uploadPlaceholder"), Modifier.padding(top = 6.dp), color = Muted, fontSize = 11.sp, textAlign = androidx.compose.ui.text.style.TextAlign.Center) }
                     else Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) { refs.forEachIndexed { i, (name, r) ->
                         Column(horizontalAlignment = Alignment.CenterHorizontally) {
@@ -277,23 +276,21 @@ private fun CreativelyBody(preview: Boolean, onBack: () -> Unit = {}, embed: Cre
                 } else (0 until fields.length()).forEach { i -> val f = fields.getJSONObject(i); if (f.optString("type") != "image_upload") CBox { FormField(f, df) } }
                 if (mode != "video_ad") { Text(if (embed != null) (if (Lang.en) "Quality" else "الجودة") else WebData.t(ctx, "creative.chooseModel"), Modifier.padding(top = 12.dp, bottom = 6.dp), color = Ink, fontSize = 12.sp)
                     Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) { listOf(Triple("lite", if (embed != null) (if (Lang.en) "Lite" else "لايت") else "Naje Imagine Lite", "0.5"), Triple("standard", if (embed != null) (if (Lang.en) "Standard" else "عادي") else "Naje Imagine", "1"), Triple("pro", if (embed != null) (if (Lang.en) "Pro" else "برو") else "Naje Imagine Pro", "1.5")).forEach { (id, n, pr) -> val on = genTier == id
-                        Column(Modifier.weight(1f).option(on, 10.dp).clickable { genTier = id }.padding(vertical = 9.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                        Column(Modifier.weight(1f).gOption(on, 10.dp).clickable { genTier = id }.padding(vertical = 9.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                             Text(n, fontSize = 11.sp, fontWeight = FontWeight.SemiBold, color = Ink, maxLines = 1)
-                            if (embed == null) Text(WebData.t(ctx, "creative.modelPoints").replace("{{price}}", pr), fontSize = 9.sp, color = Muted) } } } }
+                        } } } }
                 err?.let { Text(it, color = MaterialTheme.colorScheme.error, fontSize = 13.sp, modifier = Modifier.padding(top = 12.dp)) }
                 Box(Modifier.fillMaxWidth().padding(top = 16.dp), contentAlignment = Alignment.Center) {
                     val pts = cost()
-                    Button({ if (embed != null) { val p = buildPrompt(); if (p.isBlank()) err = WebData.t(ctx, "creative.errorInputCompanyDetails") else { err = null; embed.onGenerate(studioPayload(), refs.map { (nm, d) -> Triple(nm, d, st.refRoles[nm] ?: "product") }) } } else generate() }, Modifier.height(46.dp).pressScale(), enabled = !busy && embed?.busy != true, shape = RoundedCornerShape(12.dp), colors = ButtonDefaults.buttonColors(Ink, MaterialTheme.colorScheme.background), contentPadding = PaddingValues(horizontal = 22.dp)) {
+                    // Owner note 11-20: Generate always runs Creatively's own pipeline (also inside Brand's studio tab).
+                    Button({ generate() }, Modifier.height(46.dp).pressScale(), enabled = !busy, shape = RoundedCornerShape(12.dp), colors = ButtonDefaults.buttonColors(Ink, MaterialTheme.colorScheme.background), contentPadding = PaddingValues(horizontal = 22.dp)) {
                         Icon(Icons.Outlined.Brush, null, Modifier.size(16.dp)); Spacer(Modifier.width(8.dp))
-                        Text(if (embed != null) (if (Lang.en) "Generate" else "توليد") else buildString {
-                            append(WebData.t(ctx, "creative.startInnovatingBtn", tr(R.string.s_a761ed65)))
-                            append(" · "); append(if (Lang.en) "${pts.toString().trimEnd('0').trimEnd('.')} pts" else "${pts.toString().trimEnd('0').trimEnd('.')} نقاط")
-                        }, fontWeight = FontWeight.SemiBold, fontSize = 13.sp) } }
+                        Text(WebData.t(ctx, "creative.startInnovatingBtn", tr(R.string.s_a761ed65)), fontWeight = FontWeight.SemiBold, fontSize = 13.sp) } }
             }
             Spacer(Modifier.height(20.dp))
             val shownProg by androidx.compose.animation.core.animateIntAsState(progress, androidx.compose.animation.core.tween(480, easing = androidx.compose.animation.core.FastOutSlowInEasing), label = "vprog") // DETAILS #37
-            if (embed == null && busy) InkPlaceholder(if (mode == "video_ad") "video" else "image", if (mode == "video_ad") 16f / 9f else 1f, if (shownProg > 0) "$shownProg%" else tr(R.string.s_3c7255bc))
-            if (embed == null) result?.let { r ->
+            if (busy) InkPlaceholder(if (mode == "video_ad") "video" else "image", if (mode == "video_ad") 16f / 9f else 1f, if (shownProg > 0) "$shownProg%" else tr(R.string.s_3c7255bc))
+            result?.let { r ->
                 r.optString("imageUrl").takeIf { it.isNotBlank() }?.let { url ->
                     MediaItem(url)
                     // DETAILS #128 — logo/identity result offers "Use as Ident"
@@ -330,8 +327,8 @@ private fun CreativelyBody(preview: Boolean, onBack: () -> Unit = {}, embed: Cre
 @Composable private fun Seg(items: List<Pair<String, String>>, sel: String, on: (String) -> Unit) =
     Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         items.forEach { (id, l) -> val on2 = id == sel
-            Surface({ on(id) }, Modifier.pressScale(), shape = RoundedCornerShape(20.dp), color = if (on2) Vermilion else Raised,
-                border = if (on2) BorderStroke(1.5.dp, Vermilion) else BorderStroke(1.dp, Line)) {
+            Surface({ on(id) }, Modifier.pressScale().then(if (on2) Modifier else Modifier.najeGlass(20.dp, 2.dp)), shape = RoundedCornerShape(20.dp), color = if (on2) Vermilion else androidx.compose.ui.graphics.Color.Transparent,
+                border = if (on2) BorderStroke(1.5.dp, Vermilion) else null) {
                 Row(Modifier.padding(horizontal = 16.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
                     Text(l, color = if (on2) Paper else Ink, fontSize = 14.sp, fontWeight = if (on2) FontWeight.SemiBold else FontWeight.Normal)
                     if (on2) { Spacer(Modifier.width(6.dp)); DrawnCheck(true, Paper, 14.dp) } } } } }
@@ -392,10 +389,13 @@ private fun CreativelyBody(preview: Boolean, onBack: () -> Unit = {}, embed: Cre
 
 @Composable private fun CLabel(ic: androidx.compose.ui.graphics.vector.ImageVector, t: String, m: Modifier = Modifier) = Row(m.padding(bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
     Icon(ic, null, Modifier.size(14.dp), tint = Muted); Spacer(Modifier.width(6.dp)); Text(t, color = Ink, fontSize = 12.sp, fontWeight = FontWeight.Medium) }
-@Composable private fun CBox(c: @Composable ColumnScope.() -> Unit) = Column(Modifier.fillMaxWidth().padding(top = 12.dp), content = c)
+@Composable private fun CBox(c: @Composable ColumnScope.() -> Unit) = Column(Modifier.fillMaxWidth().padding(top = 12.dp).najeGlass(16.dp, 4.dp).padding(12.dp), content = c)
+
+/** Owner note: glass tiles/options; the chosen one keeps a clear accent edge. */
+@Composable private fun Modifier.gOption(on: Boolean, radius: androidx.compose.ui.unit.Dp): Modifier = if (on) this.najeGlass(radius, 6.dp).border(1.5.dp, Vermilion, RoundedCornerShape(radius)) else this.najeGlass(radius, 3.dp)
 /** DETAILS #190 — selected = edge plus check, not colour alone. */
-@Composable private fun CChip(on: Boolean, l: String, click: () -> Unit) = Surface(click, shape = RoundedCornerShape(10.dp), color = if (on) Ink else Field,
-    border = if (on) BorderStroke(1.5.dp, Ink) else BorderStroke(1.dp, Line)) {
+@Composable private fun CChip(on: Boolean, l: String, click: () -> Unit) = Surface(click, Modifier.then(if (on) Modifier else Modifier.najeGlass(10.dp, 2.dp)), shape = RoundedCornerShape(10.dp), color = if (on) Ink else androidx.compose.ui.graphics.Color.Transparent,
+    border = if (on) BorderStroke(1.5.dp, Ink) else null) {
     Row(Modifier.padding(horizontal = 10.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
         Text(l, fontSize = 11.sp, color = if (on) MaterialTheme.colorScheme.background else Ink, fontWeight = if (on) FontWeight.SemiBold else FontWeight.Normal)
         if (on) { Spacer(Modifier.width(4.dp)); DrawnCheck(true, MaterialTheme.colorScheme.background, 12.dp) } } }

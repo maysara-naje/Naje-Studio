@@ -105,7 +105,10 @@ fun RichText(text: String) = Column(verticalArrangement = Arrangement.spacedBy(1
         is Blk.Prose -> Prose(b.body, Ink) } }
 }
 
-@Composable private fun Prose(b: String, color: Color) = SelectionContainer { Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+/** Inside chat bubbles long-press belongs to the reaction bar (owner note); text selection lives in the ⋯ sheet. */
+val LocalProseSelectable = androidx.compose.runtime.compositionLocalOf { true }
+@Composable private fun Prose(b: String, color: Color) { if (LocalProseSelectable.current) SelectionContainer { ProseBody(b, color) } else ProseBody(b, color) }
+@Composable private fun ProseBody(b: String, color: Color) = run { Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
     val body = MaterialTheme.typography.bodyLarge.copy(textDirection = TextDirection.Content, fontSize = 15.5.sp, lineHeight = 27.sp, letterSpacing = 0.sp)
     b.lines().forEach { raw -> val l = raw.trimEnd()
         val lm = Regex("^(\\s*)([-*•]|\\d+[.)])\\s+").find(l)

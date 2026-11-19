@@ -90,7 +90,7 @@ val REACTIONS = listOf("👍", "❤️", "😂", "😮", "🎉", "👎")
                 Box(Modifier.padding(horizontal = 6.dp).width(2.dp).height(14.dp).background(Muted))
                 Text(q.replace('\n', ' '), color = Muted, fontSize = 12.sp, maxLines = 1, modifier = Modifier.widthIn(max = 240.dp)) } }
             Box {
-                content()
+                CompositionLocalProvider(LocalProseSelectable provides false) { content() }
                 if (react) androidx.compose.ui.window.Popup(alignment = if (user) Alignment.TopEnd else Alignment.TopStart, offset = IntOffset(0, with(dens) { -56.dp.roundToPx() }),
                     onDismissRequest = { react = false }, properties = androidx.compose.ui.window.PopupProperties(focusable = true)) {
                     Row(Modifier.shadow(10.dp, RoundedCornerShape(24.dp)).clip(RoundedCornerShape(24.dp)).background(Tile).border(1.dp, Line, RoundedCornerShape(24.dp)).padding(horizontal = 6.dp, vertical = 4.dp),

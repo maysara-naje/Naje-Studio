@@ -35,8 +35,8 @@ object Backend {
             ch.proceed(if (api == null || r.url.host == api) r.newBuilder().header("X-Naje-Client", "android").header("X-Naje-Client-Version", BuildConfig.VERSION_CODE.toString()).build() else r) }
         .retryOnConnectionFailure(true).build()
     // Owner 11-20 E2E: /api/generate (text/ui) on the live server sends no heartbeat while it composes a long stage, so a
-    // 75s idle read killed healthy replies ("انتهت مهلة الاتصال" then in_flight on retry). Streams get a 180s idle window.
-    private val httpSse by lazy { http.newBuilder().readTimeout(180, TimeUnit.SECONDS).build() }
+    // 75s idle read killed healthy replies ("انتهت مهلة الاتصال" then in_flight on retry). Streams are bounded by the 300s stream cap (and the chat watchdog) instead.
+    private val httpSse by lazy { http.newBuilder().readTimeout(SSE_CAP_S, TimeUnit.SECONDS).build() }
     const val CALL_CAP_S = 300L; const val SSE_CAP_S = 300L
     /** Executes a blocking OkHttp call so coroutine cancellation (Stop, withTimeout) cancels the socket. Retries once on transient connect errors / 502-504 before any byte was consumed. */
     private suspend fun <T> exec(req: Request, capS: Long, stream: Boolean = false, block: suspend (okhttp3.Response) -> T): T = withContext(Dispatchers.IO) {

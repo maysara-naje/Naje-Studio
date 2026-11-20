@@ -600,13 +600,14 @@ fun WebChatScreen(preview: Boolean, type: String, draft: String = "", sample: Li
             } finally { if (track) BgTasks.finish(liveId, endStatus) else WorkLive.drop(liveId) }
         }
         // Watchdog: never a silent wait. "Taking longer" after 20s without progress; after 90s without any progress the turn ends in a visible error with Retry.
+        // A detached background build (stage/lab/3D: the chat stays free) gets 5 min — the live server composes a stage silently for 2–4 min.
         val myJob = job; if (!preview && myJob != null) scope.launch { var sig: Any? = null; var changed = System.currentTimeMillis()
             while (myJob.isActive) { kotlinx.coroutines.delay(1000)
                 val l = msgs.lastOrNull(); val now = listOf(activity, l?.id, l?.text?.length, l?.media?.size, l?.steps?.size, l?.steps?.lastOrNull()?.output)
                 if (now != sig) { sig = now; changed = System.currentTimeMillis(); slow = false }
                 val idle = System.currentTimeMillis() - changed
                 if (idle > 20_000) slow = true
-                if (idle > 90_000 && !polling && myJob.isActive) { myJob.cancel(StallCancel(tr(R.string.ct_stalled))); myJob.join()
+                if (idle > (if (detached) 300_000 else 90_000) && !polling && myJob.isActive) { myJob.cancel(StallCancel(tr(R.string.ct_stalled))); myJob.join()
                     busy = false; detached = false; held.clear(); activity = null; slow = false
                     val last = msgs.lastOrNull()
                     if (last != null && last.role == "assistant" && last.text.isBlank() && last.media.isEmpty()) msgs[msgs.size - 1] = last.copy(text = tr(R.string.ct_stalled), kind = "error")

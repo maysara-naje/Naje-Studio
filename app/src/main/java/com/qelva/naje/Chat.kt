@@ -546,7 +546,12 @@ fun ChatScreen(preview: Boolean, draft: String = "", sample: List<Msg> = emptyLi
                         suspend fun fresh(): JSONObject? = loadBuildProjects(false).let { ps -> ps.firstOrNull { pid0 != null && it.optString("id") == pid0 } ?: ps.firstOrNull { it.optLong("created_at") >= t0 } ?: ps.firstOrNull { it.optLong("updated_at") >= t0 } }
                         // Built = a version newer than before this step, with a live preview.
                         fun built(p: JSONObject) = p.optInt("current_version") > (if (p.optString("id") == pid0) v0 else 0) && p.optString("preview_url").startsWith("http")
-                        var proj: JSONObject = fresh() ?: run { kotlinx.coroutines.delay(5_000); fresh() } ?: throw e
+                        // The drop is often the network itself: keep looking for up to 3 min until it is back.
+                        var found: JSONObject? = fresh(); val seek = System.currentTimeMillis() + 180_000
+                        while (found == null && System.currentTimeMillis() < seek) {
+                            steps[i] = steps[i].copy(output = if (Lang.en) "Connection dropped — reconnecting to the build…" else "انقطع الاتصال — عم نرجع نتصل بالبناء…"); upd(steps.toList())
+                            kotlinx.coroutines.delay(10_000); found = fresh() }
+                        var proj: JSONObject = found ?: throw e
                         val until = System.currentTimeMillis() + 900_000
                         while (!built(proj) && System.currentTimeMillis() < until) {
                             steps[i] = steps[i].copy(output = if (Lang.en) "Still building on the server…" else "البناء مكمّل على السيرفر…"); upd(steps.toList())

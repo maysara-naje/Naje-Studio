@@ -11,8 +11,6 @@ import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.material.icons.outlined.KeyboardArrowDown
 import androidx.compose.material.icons.outlined.ClosedCaption
-import androidx.compose.material.icons.outlined.Videocam
-import androidx.compose.material.icons.outlined.VideocamOff
 import android.Manifest
 import android.annotation.SuppressLint
 import android.content.Context
@@ -40,7 +38,6 @@ import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.material.icons.automirrored.outlined.Send
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -51,9 +48,6 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.CallEnd
-import androidx.compose.material.icons.outlined.Mic
-import androidx.compose.material.icons.outlined.MicOff
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -126,17 +120,21 @@ import kotlin.math.sqrt
 
 private fun L(ar: String, en: String) = if (Lang.en) en else ar
 private val EndRed = Color(0xFFE5484D)
-private val LiveOrange = Color(0xFFF95700)
-private val LiveEndRed = Color(0xFFF25749)
+/** G5-045: Vermilion active live control pill color (#f95700) + 25% shadow color (#f95700/25) from NajeLiveCallOverlay.tsx. */
+val LiveOrange = Color(0xFFF95700)
+val LiveOrangeShadow = Color(0x40F95700)
+val LiveEndRed = Color(0xFFF25749)
 
-private val LuVideo: ImageVector by lazy {
+/** G5-043: Lucide icons used by NajeLiveCallOverlay.tsx & VoiceChatPanel.tsx with exact strokeWidth = 2f. */
+val LuVideo: ImageVector by lazy {
     lu(
         "video",
         "m16 13 5.223 3.482a.5.5 0 0 0 .777-.416V7.87a.5.5 0 0 0-.752-.432L16 10.5",
         "M4 6H14A2 2 0 0 1 16 8V16A2 2 0 0 1 14 18H4A2 2 0 0 1 2 16V8A2 2 0 0 1 4 6z",
+        sw = 2f,
     )
 }
-private val LuMonitorUp: ImageVector by lazy {
+val LuMonitorUp: ImageVector by lazy {
     lu(
         "monitor-up",
         "m9 10 3-3 3 3",
@@ -144,9 +142,10 @@ private val LuMonitorUp: ImageVector by lazy {
         "M4 3H20A2 2 0 0 1 22 5V15A2 2 0 0 1 20 17H4A2 2 0 0 1 2 15V5A2 2 0 0 1 4 3z",
         "M12 17v4",
         "M8 21h8",
+        sw = 2f,
     )
 }
-private val LuMicOff: ImageVector by lazy {
+val LuMicOff: ImageVector by lazy {
     lu(
         "mic-off",
         "m2 2 20 20",
@@ -155,15 +154,56 @@ private val LuMicOff: ImageVector by lazy {
         "M15 9.34V5a3 3 0 0 0-5.68-1.33",
         "M9 9v3a3 3 0 0 0 5.12 2.12",
         "M12 19v3",
+        sw = 2f,
     )
 }
-private val LuPhoneOff: ImageVector by lazy {
+val LuPhoneOff: ImageVector by lazy {
     lu(
         "phone-off",
         "M10.1 13.9a14 14 0 0 0 3.732 2.668 1 1 0 0 0 1.213-.303l.355-.465A2 2 0 0 1 17 15h3a2 2 0 0 1 2 2v3a2 2 0 0 1-2 2 18 18 0 0 1-12.728-5.272",
         "M22 2 2 22",
         "M4.76 13.582A18 18 0 0 1 2 4a2 2 0 0 1 2-2h3a2 2 0 0 1 2 2v3a2 2 0 0 1-.8 1.6l-.468.351a1 1 0 0 0-.292 1.233 14 14 0 0 0 .244.473",
-        sw = 2.2f,
+        sw = 2f,
+    )
+}
+val LuLightbulb: ImageVector by lazy {
+    lu(
+        "lightbulb",
+        "M15 14c.2-1 .7-1.7 1.5-2.5 1-.9 1.5-2.2 1.5-3.5A6 6 0 0 0 6 8c0 1 .2 2.2 1.5 3.5.7.7 1.3 1.5 1.5 2.5",
+        "M9 18h6",
+        "M10 22h4",
+        sw = 2f,
+    )
+}
+val LuBookOpen: ImageVector by lazy {
+    lu(
+        "book-open",
+        "M12 7v14",
+        "M3 18a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1h5a4 4 0 0 1 4 4 4 4 0 0 1 4-4h5a1 1 0 0 1 1 1v13a1 1 0 0 1-1 1h-6a3 3 0 0 0-3 3 3 3 0 0 0-3-3z",
+        sw = 2f,
+    )
+}
+val LuTrophy: ImageVector by lazy {
+    lu(
+        "trophy",
+        "M10 14.66v1.626a2 2 0 0 1-.976 1.696A5 5 0 0 0 7 21.978",
+        "M14 14.66v1.626a2 2 0 0 0 .976 1.696A5 5 0 0 1 17 21.978",
+        "M18 9h1.5a1 1 0 0 0 0-5H18",
+        "M4 22h16",
+        "M6 9a6 6 0 0 0 12 0V3a1 1 0 0 0-1-1H7a1 1 0 0 0-1 1z",
+        "M6 9H4.5a1 1 0 0 1 0-5H6",
+        sw = 2f,
+    )
+}
+val LuStethoscope: ImageVector by lazy {
+    lu(
+        "stethoscope",
+        "M11 2v2",
+        "M5 2v2",
+        "M5 3H4a2 2 0 0 0-2 2v4a6 6 0 0 0 12 0V5a2 2 0 0 0-2-2h-1",
+        "M8 15a6 6 0 0 0 12 0v-3",
+        "M18 10a2 2 0 1 0 4 0a2 2 0 1 0 -4 0",
+        sw = 2f,
     )
 }
 
@@ -175,26 +215,27 @@ private fun saveLiveActivation(c: Context, v: String) = livePrefs(c).edit().putS
 private fun savedLiveSpeed(c: Context): Float = livePrefs(c).getFloat("live_speed", 1.0f).coerceIn(0.5f, 2.0f)
 private fun saveLiveSpeed(c: Context, v: Float) = livePrefs(c).edit().putFloat("live_speed", v.coerceIn(0.5f, 2.0f)).apply()
 
-private val LuPlay: ImageVector by lazy {
-    lu("play", "M5 5a2 2 0 0 1 3.008-1.728l11.997 6.998a2 2 0 0 1 .003 3.458l-12 7A2 2 0 0 1 5 19z")
+val LuPlay: ImageVector by lazy {
+    lu("play", "M5 5a2 2 0 0 1 3.008-1.728l11.997 6.998a2 2 0 0 1 .003 3.458l-12 7A2 2 0 0 1 5 19z", sw = 2f)
 }
-private val LuArrowLeftRight: ImageVector by lazy {
-    lu("arrow-left-right", "M8 3 4 7l4 4", "M4 7h16", "m16 21 4-4-4-4", "M20 17H4")
+val LuArrowLeftRight: ImageVector by lazy {
+    lu("arrow-left-right", "M8 3 4 7l4 4", "M4 7h16", "m16 21 4-4-4-4", "M20 17H4", sw = 2f)
 }
-private val LuZap: ImageVector by lazy {
-    lu("zap", "M4 14a1 1 0 0 1-.78-1.63l9.9-10.2a.5.5 0 0 1 .86.46l-1.92 6.02A1 1 0 0 0 13 10h7a1 1 0 0 1 .78 1.63l-9.9 10.2a.5.5 0 0 1-.86-.46l1.92-6.02A1 1 0 0 0 11 14z")
+val LuZap: ImageVector by lazy {
+    lu("zap", "M4 14a1 1 0 0 1-.78-1.63l9.9-10.2a.5.5 0 0 1 .86.46l-1.92 6.02A1 1 0 0 0 13 10h7a1 1 0 0 1 .78 1.63l-9.9 10.2a.5.5 0 0 1-.86-.46l1.92-6.02A1 1 0 0 0 11 14z", sw = 2f)
 }
-private val LuSlidersHorizontal: ImageVector by lazy {
+val LuSlidersHorizontal: ImageVector by lazy {
     lu(
         "sliders-horizontal",
         "M21 4h-7", "M10 4H3",
         "M21 12h-9", "M8 12H3",
         "M21 20h-5", "M12 20H3",
         "M14 2v4", "M8 10v4", "M16 18v4",
+        sw = 2f,
     )
 }
-private val LuSearch: ImageVector by lazy {
-    lu("search", "M11 3a8 8 0 1 0 0 16a8 8 0 1 0 0-16z", "m21 21-4.34-4.34")
+val LuSearch: ImageVector by lazy {
+    lu("search", "M11 3a8 8 0 1 0 0 16a8 8 0 1 0 0-16z", "m21 21-4.34-4.34", sw = 2f)
 }
 private val LuCheckBold: ImageVector by lazy {
     lu("check-bold", "M20 6 9 17l-5-5", sw = 2.8f)
@@ -203,15 +244,8 @@ private val LuCheck25: ImageVector by lazy {
     lu("check-25", "M20 6 9 17l-5-5", sw = 2.5f)
 }
 
-// G5-021: Persona icons ported 1:1 from NajeLiveCallOverlay.tsx:renderPersonaIcon (lines 81-130)
-private val LuPersonaAssistant: ImageVector by lazy {
-    lu(
-        "persona-assistant",
-        "M15 14c.2-1 .7-1.7 1.5-2.5 1-.9 1.5-2.2 1.5-3.5A6 6 0 0 0 6 8c0 1 .2 2.2 1.5 3.5.7.7 1.3 1.5 1.5 2.5",
-        "M9 18h6",
-        "M10 22h4",
-    )
-}
+// G5-021 / G5-043: Persona icons ported 1:1 from NajeLiveCallOverlay.tsx:renderPersonaIcon (lines 81-130)
+private val LuPersonaAssistant: ImageVector get() = LuLightbulb
 private val LuPersonaTherapist: ImageVector by lazy {
     lu(
         "persona-therapist",
@@ -219,15 +253,10 @@ private val LuPersonaTherapist: ImageVector by lazy {
         "M3 16a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-5a2 2 0 0 0-4 0v2H7v-2a2 2 0 0 0-4 0Z",
         "M5 18v2",
         "M19 18v2",
+        sw = 2f,
     )
 }
-private val LuPersonaStoryteller: ImageVector by lazy {
-    lu(
-        "persona-storyteller",
-        "M12 7v14",
-        "M3 18a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1h5a4 4 0 0 1 4 4 4 4 0 0 1 4-4h5a1 1 0 0 1 1 1v13a1 1 0 0 1-1 1h-6a3 3 0 0 0-3 3 3 3 0 0 0-3-3z",
-    )
-}
+private val LuPersonaStoryteller: ImageVector get() = LuBookOpen
 private val LuPersonaKidsStory: ImageVector by lazy {
     ImageVector.Builder("persona-kids-story", 24.dp, 24.dp, 24f, 24f).apply {
         val strokePaths = listOf(
@@ -261,35 +290,17 @@ private val LuPersonaKidsStory: ImageVector by lazy {
         }
     }.build()
 }
-private val LuPersonaKidsTrivia: ImageVector by lazy {
-    lu(
-        "persona-kids-trivia",
-        "M10 14.66v1.626a2 2 0 0 1-.976 1.696A5 5 0 0 0 7 21.978",
-        "M14 14.66v1.626a2 2 0 0 0 .976 1.696A5 5 0 0 1 17 21.978",
-        "M18 9h1.5a1 1 0 0 0 0-5H18",
-        "M4 22h16",
-        "M6 9a6 6 0 0 0 12 0V3a1 1 0 0 0-1-1H7a1 1 0 0 0-1 1z",
-        "M6 9H4.5a1 1 0 0 1 0-5H6",
-    )
-}
+private val LuPersonaKidsTrivia: ImageVector get() = LuTrophy
 private val LuPersonaMeditation: ImageVector by lazy {
     lu(
         "persona-meditation",
         "M8.8 7a3.2 1.8 0 1 0 6.4 0a3.2 1.8 0 1 0 -6.4 0",
         "M7.2 12a4.8 2.2 0 1 0 9.6 0a4.8 2.2 0 1 0 -9.6 0",
         "M5.5 17.5a6.5 2.5 0 1 0 13 0a6.5 2.5 0 1 0 -13 0",
+        sw = 2f,
     )
 }
-private val LuPersonaDoctor: ImageVector by lazy {
-    lu(
-        "persona-doctor",
-        "M11 2v2",
-        "M5 2v2",
-        "M5 3H4a2 2 0 0 0-2 2v4a6 6 0 0 0 12 0V5a2 2 0 0 0-2-2h-1",
-        "M8 15a6 6 0 0 0 12 0v-3",
-        "M18 10a2 2 0 1 0 4 0a2 2 0 1 0 -4 0",
-    )
-}
+private val LuPersonaDoctor: ImageVector get() = LuStethoscope
 private val LuPersonaConspiracy: ImageVector by lazy {
     lu(
         "persona-conspiracy",
@@ -298,6 +309,7 @@ private val LuPersonaConspiracy: ImageVector by lazy {
         "M8 16l-1.5 3",
         "M12 16v3.5",
         "M16 16l1.5 3",
+        sw = 2f,
     )
 }
 
@@ -2294,8 +2306,8 @@ private fun LiveControlDock(
     val orangeShadow = Modifier.shadow(
         elevation = 8.dp,
         shape = CircleShape,
-        ambientColor = LiveOrange.copy(alpha = 0.25f),
-        spotColor = LiveOrange.copy(alpha = 0.25f),
+        ambientColor = LiveOrangeShadow,
+        spotColor = LiveOrangeShadow,
     )
 
     CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
@@ -2648,6 +2660,7 @@ private fun LiveVideoMenuOverlay(
     val dark = IsDark
     val still = LocalStill.current || reducedMotion()
     val dur = if (still) 0 else 150
+    val slideOffsetPx = with(LocalDensity.current) { 8.dp.roundToPx() }
     val cardShape = RoundedCornerShape(16.dp)
     val cardBg = if (dark) Color(0xFF18181B) else Color.White
     val cardBorder = if (dark) Color(0xFF27272A) else Color(0xFFE4E4E7).copy(alpha = 0.80f)
@@ -2679,18 +2692,22 @@ private fun LiveVideoMenuOverlay(
         ) {
             AnimatedVisibility(
                 visible = visible,
-                enter = fadeIn(tween(dur)) + slideInVertically(tween(dur)) { it / 4 },
-                exit = fadeOut(tween(dur)),
+                enter = fadeIn(tween(dur, easing = LinearOutSlowInEasing)) +
+                    scaleIn(tween(dur, easing = LinearOutSlowInEasing), initialScale = 0.96f) +
+                    slideInVertically(tween(dur, easing = LinearOutSlowInEasing)) { slideOffsetPx },
+                exit = fadeOut(tween(dur, easing = LinearOutSlowInEasing)) +
+                    scaleOut(tween(dur, easing = LinearOutSlowInEasing), targetScale = 0.96f) +
+                    slideOutVertically(tween(dur, easing = LinearOutSlowInEasing)) { slideOffsetPx },
             ) {
                 CompositionLocalProvider(LocalLayoutDirection provides if (Lang.en) LayoutDirection.Ltr else LayoutDirection.Rtl) {
                     Column(
                         modifier = Modifier
                             .width(192.dp)
                             .shadow(
-                                elevation = 16.dp,
+                                elevation = 24.dp,
                                 shape = cardShape,
-                                ambientColor = Color.Black.copy(alpha = 0.14f),
-                                spotColor = Color.Black.copy(alpha = 0.22f),
+                                ambientColor = Color.Black.copy(alpha = 0.25f),
+                                spotColor = Color.Black.copy(alpha = 0.35f),
                             )
                             .clip(cardShape)
                             .background(cardBg)
@@ -2807,11 +2824,11 @@ private fun LiveVoiceSettingsSheet(
     val activeVoiceObj = LiveVoices.firstOrNull { it.id == selectedVoiceId } ?: LiveVoices.first()
 
     Box(modifier = Modifier.fillMaxSize().zIndex(50f)) {
-        // Scrim: bg-black/40
+        // Scrim: bg-black/40 backdrop-blur-[2px] animate-in fade-in duration-150 (G5-044)
         AnimatedVisibility(
             visible = visible,
-            enter = fadeIn(tween(fadeDur)),
-            exit = fadeOut(tween(fadeDur)),
+            enter = fadeIn(tween(fadeDur, easing = LinearOutSlowInEasing)),
+            exit = fadeOut(tween(fadeDur, easing = LinearOutSlowInEasing)),
         ) {
             Box(
                 modifier = Modifier
@@ -2825,11 +2842,15 @@ private fun LiveVoiceSettingsSheet(
             )
         }
 
-        // Bottom Sheet Container
+        // Bottom Sheet Container: animate-in slide-in-from-bottom duration-200 + scale(0.96) + shadow-2xl (G5-044)
         AnimatedVisibility(
             visible = visible,
-            enter = fadeIn(tween(fadeDur)) + slideInVertically(tween(slideDur)) { it },
-            exit = fadeOut(tween(fadeDur)) + slideOutVertically(tween(slideDur)) { it },
+            enter = fadeIn(tween(fadeDur, easing = LinearOutSlowInEasing)) +
+                scaleIn(tween(slideDur, easing = LinearOutSlowInEasing), initialScale = 0.96f) +
+                slideInVertically(tween(slideDur, easing = LinearOutSlowInEasing)) { it },
+            exit = fadeOut(tween(fadeDur, easing = LinearOutSlowInEasing)) +
+                scaleOut(tween(slideDur, easing = LinearOutSlowInEasing), targetScale = 0.96f) +
+                slideOutVertically(tween(slideDur, easing = LinearOutSlowInEasing)) { it },
             modifier = Modifier.align(Alignment.BottomCenter),
         ) {
             CompositionLocalProvider(LocalLayoutDirection provides if (Lang.en) LayoutDirection.Ltr else LayoutDirection.Rtl) {
@@ -2882,7 +2903,7 @@ private fun LiveVoiceSettingsSheet(
                     Column(Modifier.fillMaxWidth().padding(bottom = 20.dp)) {
                         val chevronRot by animateFloatAsState(
                             targetValue = if (showVoicePicker) (if (Lang.en) 90f else -90f) else 0f,
-                            animationSpec = tween(durationMillis = if (still) 0 else 180),
+                            animationSpec = if (still) snap() else NajeSpring,
                             label = "voiceChevron",
                         )
                         Row(
@@ -2930,7 +2951,14 @@ private fun LiveVoiceSettingsSheet(
                             }
                         }
 
-                        AnimatedVisibility(visible = showVoicePicker) {
+                        val modalDur = if (still) 0 else 160
+                        AnimatedVisibility(
+                            visible = showVoicePicker,
+                            enter = fadeIn(tween(modalDur, easing = LinearOutSlowInEasing)) +
+                                scaleIn(tween(modalDur, easing = LinearOutSlowInEasing), initialScale = 0.96f),
+                            exit = fadeOut(tween(modalDur, easing = LinearOutSlowInEasing)) +
+                                scaleOut(tween(modalDur, easing = LinearOutSlowInEasing), targetScale = 0.96f),
+                        ) {
                             Column(
                                 modifier = Modifier
                                     .fillMaxWidth()
@@ -3401,9 +3429,58 @@ private fun LiveVoiceSettingsSheet(
     val activePersonaObj = LivePersonas.firstOrNull { it.id == persona } ?: LivePersonas.first()
 
     Dialog(finish, DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)) {
+        val callDialogWindow = (LocalView.current.parent as? DialogWindowProvider)?.window
+        SideEffect {
+            callDialogWindow?.let { win ->
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                    runCatching { win.setBackgroundBlurRadius(if (showSettingsSheet || showVideoMenu) 6 else 0) }
+                }
+            }
+        }
         val screenWidthDp = LocalConfiguration.current.screenWidthDp
         val small = LocalConfiguration.current.screenHeightDp < 720
         val dark = IsDark
+        val headerSpoken = remember(studioInput, s.liveTranscript) {
+            spokenTextFromVoiceScript(if (s.liveTranscript.isNotBlank()) s.liveTranscript else studioInput)
+        }
+        val headerBilled = remember(headerSpoken, voiceTier, GenPricing.cfg) {
+            calcVoicePointsCost(text = headerSpoken, tier = if (voiceTier == "pro") "pro" else "core")
+        }
+        val headerWords = remember(headerSpoken) {
+            headerSpoken.trim().split(Regex("\\s+")).count { it.isNotEmpty() }
+        }
+        val headerApproxSec = remember(started, s.seconds, headerWords) {
+            if (started && s.seconds > 0) s.seconds else maxOf(0, kotlin.math.round((headerWords / 140.0) * 60.0).toInt())
+        }
+        val headerSummaryText = remember(
+            voiceTier,
+            voiceMode,
+            selectedStudioVoice,
+            speaker1Name,
+            speaker2Name,
+            headerBilled.chars,
+            headerBilled.cost,
+            headerApproxSec,
+            started,
+            s.seconds,
+            s.points,
+        ) {
+            val summary = formatVoiceStudioSummaryLine(
+                voiceTier = voiceTier,
+                voiceMode = voiceMode,
+                selectedVoice = selectedStudioVoice,
+                speaker1Name = speaker1Name,
+                speaker2Name = speaker2Name,
+                chars = headerBilled.chars,
+                approxSec = headerApproxSec,
+                cost = if (started && s.points > 0.0) s.points else headerBilled.cost,
+            )
+            if (started && s.seconds > 0) {
+                "%d:%02d · %s".format(Locale.US, s.seconds / 60, s.seconds % 60, summary)
+            } else {
+                summary
+            }
+        }
 
         Box(Modifier.fillMaxSize().background(Paper)) {
             // Round 2 call screen: web-style quiet chrome · orb + live HUD card + floating status pill + Grok-style 4-pill dock.
@@ -3413,10 +3490,19 @@ private fun LiveVoiceSettingsSheet(
             ) {
                 Row(Modifier.fillMaxWidth().height(56.dp), verticalAlignment = Alignment.CenterVertically) {
                     WIconBtn(Icons.Outlined.KeyboardArrowDown, L("تصغير وإنهاء", "Close"), size = 36.dp, glyph = 22.dp, tint = Ink) { finish() }
-                    Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
+                    Column(Modifier.weight(1f).padding(horizontal = 6.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                         Text(L("ناجي", "NAJE"), color = Ink, fontWeight = FontWeight.Bold, fontSize = 15.sp)
-                        Text(if (!started || s.seconds == 0) L("بتنحسب حسب الاستهلاك الفعلي بالثانية", "Billed by actual use, per second")
-                            else "%d:%02d  ·  %.1f %s".format(s.seconds / 60, s.seconds % 60, s.points, L("نقطة", "pt")), color = Muted, fontSize = 11.sp, fontWeight = FontWeight.Medium) }
+                        // G5-046: Top summary info line (tabular-nums xs zinc-500, tier · mode (with names) · chars · ≈sec · cost.toFixed(2) نقطة)
+                        Text(
+                            text = headerSummaryText,
+                            color = if (dark) Color(0xFFA1A1AA) else Color(0xFF71717A),
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.Normal,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            style = TextStyle(fontFeatureSettings = "tnum"),
+                        )
+                    }
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(2.dp)) {
                         if (started) {
                             WIconBtn(
@@ -3464,18 +3550,25 @@ private fun LiveVoiceSettingsSheet(
                             modifier = Modifier.fillMaxWidth(),
                             horizontalAlignment = Alignment.CenterHorizontally,
                         ) {
-                            // G5-024 / G5-040 / G5-041: Real-Time On-Screen Speech & Smart Spell-Check HUD Card
+                            // G5-024 / G5-040 / G5-041 / G5-044: Real-Time On-Screen Speech & Smart Spell-Check HUD Card
+                            // animate-in fade-in slide-in-from-bottom-2 (8dp) duration-150
+                            val hudDur = if (still) 0 else 150
+                            val hudSlidePx = with(LocalDensity.current) { 8.dp.roundToPx() }
                             AnimatedVisibility(
                                 visible = showCaptions && (s.liveTranscript.isNotBlank() || s.isUserSpeakingNow || s.status == "thinking" || s.liveAssistantStream.isNotBlank()),
-                                enter = fadeIn(tween(150)) + slideInVertically(tween(150)) { it / 6 },
-                                exit = fadeOut(tween(120)),
+                                enter = fadeIn(tween(hudDur, easing = LinearOutSlowInEasing)) +
+                                    slideInVertically(tween(hudDur, easing = LinearOutSlowInEasing)) { hudSlidePx },
+                                exit = fadeOut(tween(hudDur, easing = LinearOutSlowInEasing)) +
+                                    slideOutVertically(tween(hudDur, easing = LinearOutSlowInEasing)) { hudSlidePx },
                             ) {
-                                LiveTranscriptHudCard(
-                                    status = s.status,
-                                    liveTranscript = s.liveTranscript,
-                                    liveCorrections = s.liveCorrections,
-                                    liveAssistantStream = s.liveAssistantStream,
-                                )
+                                AppearIn(key = "live_hud_card") {
+                                    LiveTranscriptHudCard(
+                                        status = s.status,
+                                        liveTranscript = s.liveTranscript,
+                                        liveCorrections = s.liveCorrections,
+                                        liveAssistantStream = s.liveAssistantStream,
+                                    )
+                                }
                             }
 
                             // G5-025 / G5-032 / G5-039 / G5-041: Floating "تفضل" Status Pill with 5-bar Canvas Equalizer
@@ -4667,8 +4760,168 @@ private fun formatPerChar(v: Double): String {
     return if (s.isEmpty()) "0" else s
 }
 
+/** Resolve Arabic display name for a voice ID or live voice ID. */
+fun resolveVoiceDisplayName(selectedVoice: String): String {
+    val engineId = LiveVoices.firstOrNull { it.id.equals(selectedVoice, ignoreCase = true) }?.engineVoice ?: selectedVoice
+    return VOICES.firstOrNull { it.id.equals(engineId, ignoreCase = true) }?.ar
+        ?: VOICES.firstOrNull { it.id.equals(selectedVoice, ignoreCase = true) }?.ar
+        ?: selectedVoice
+}
+
 /**
- * Full-screen Dialog wrapper for VoiceStudioSettingsScreen (G5-008).
+ * G5-046: Build the exact VoiceStudioSettingsScreen top summary line segments and combined string:
+ * `{tier} · {mode (with names)} · {chars} حرف · ≈ {approxSec} ثانية · التكلفة التقديرية: {cost.toFixed(2)} نقطة`
+ */
+fun voiceStudioSummarySegments(
+    voiceTier: String,
+    voiceMode: String,
+    selectedVoice: String,
+    speaker1Name: String,
+    speaker2Name: String,
+    chars: Int,
+    approxSec: Int,
+    cost: Double,
+): List<String> {
+    val tierText = if (voiceTier == "pro") "Naje Voice Pro" else "Naje Voice Core"
+    val selectedVoiceAr = resolveVoiceDisplayName(selectedVoice)
+    val modeText = if (voiceMode == "dual") {
+        L(
+            "حوار ثنائي (${speaker1Name.ifBlank { "عمر" }} / ${speaker2Name.ifBlank { "سارة" }})",
+            "Dual dialogue (${speaker1Name.ifBlank { "Omar" }} / ${speaker2Name.ifBlank { "Sara" }})"
+        )
+    } else {
+        L("صوت فردي ($selectedVoiceAr)", "Single voice ($selectedVoiceAr)")
+    }
+    val charsText = "$chars ${L("حرف", "chars")}"
+    val costFormatted = String.format(Locale.US, "%.2f", cost)
+    val costText = L("التكلفة التقديرية: $costFormatted نقطة", "Est. cost: $costFormatted pts")
+    return buildList {
+        add(tierText)
+        add(modeText)
+        add(charsText)
+        if (approxSec > 0) {
+            add("≈ $approxSec ${L("ثانية", "sec")}")
+        }
+        add(costText)
+    }
+}
+
+fun formatVoiceStudioSummaryLine(
+    voiceTier: String,
+    voiceMode: String,
+    selectedVoice: String,
+    speaker1Name: String,
+    speaker2Name: String,
+    chars: Int,
+    approxSec: Int,
+    cost: Double,
+): String = voiceStudioSummarySegments(
+    voiceTier = voiceTier,
+    voiceMode = voiceMode,
+    selectedVoice = selectedVoice,
+    speaker1Name = speaker1Name,
+    speaker2Name = speaker2Name,
+    chars = chars,
+    approxSec = approxSec,
+    cost = cost,
+).joinToString(" · ")
+
+/**
+ * G5-046: Top summary info bar for VoiceStudioSettingsScreen (VoiceChatPanel.tsx lines 454-468).
+ * tabular-nums, text-xs (12.sp), text-zinc-500 dark:text-zinc-400, gap-2 (8.dp),
+ * `tier · mode (with names) · chars · ≈sec · التكلفة التقديرية: cost.toFixed(2) نقطة`.
+ */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+fun VoiceStudioSummaryLine(
+    voiceTier: String,
+    voiceMode: String,
+    selectedVoice: String,
+    speaker1Name: String,
+    speaker2Name: String,
+    chars: Int,
+    approxSec: Int,
+    cost: Double,
+    modifier: Modifier = Modifier,
+) {
+    val dark = IsDark
+    val mutedColor = if (dark) Color(0xFFA1A1AA) else Color(0xFF71717A)
+    val tabularStyle = TextStyle(
+        color = mutedColor,
+        fontSize = 12.sp,
+        fontFeatureSettings = "tnum",
+    )
+    val segments = remember(voiceTier, voiceMode, selectedVoice, speaker1Name, speaker2Name, chars, approxSec, cost) {
+        voiceStudioSummarySegments(
+            voiceTier = voiceTier,
+            voiceMode = voiceMode,
+            selectedVoice = selectedVoice,
+            speaker1Name = speaker1Name,
+            speaker2Name = speaker2Name,
+            chars = chars,
+            approxSec = approxSec,
+            cost = cost,
+        )
+    }
+    val combinedSummary = remember(segments) { segments.joinToString(" · ") }
+
+    FlowRow(
+        modifier = modifier.semantics { contentDescription = combinedSummary },
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        verticalArrangement = Arrangement.spacedBy(4.dp),
+        itemVerticalAlignment = Alignment.CenterVertically,
+    ) {
+        segments.forEachIndexed { index, segment ->
+            if (index > 0) {
+                Text(text = "·", color = mutedColor, fontSize = 12.sp, style = tabularStyle)
+            }
+            Text(text = segment, color = mutedColor, fontSize = 12.sp, style = tabularStyle)
+        }
+    }
+}
+
+/**
+ * G5-047: Back to Chat button for Voice Studio screen (VoiceChatPanel.tsx lines 471-478).
+ * h-9 (36.dp) px-4 (16.dp) rounded-xl (12.dp) bg-zinc-900 dark:bg-white text-white dark:text-zinc-900
+ * text-xs (12.sp) font-bold inline-flex items-center gap-2 (8.dp): MessageSquare (w-3.5 h-3.5 = 14.dp) + "العودة إلى الدردشة".
+ */
+@Composable
+fun VoiceStudioBackButton(
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val dark = IsDark
+    val primaryBg = if (dark) Color.White else Color(0xFF18181B)
+    val primaryFg = if (dark) Color(0xFF18181B) else Color.White
+    val shape = RoundedCornerShape(12.dp)
+    Row(
+        modifier = modifier
+            .height(36.dp)
+            .pressScale(0.97f)
+            .clip(shape)
+            .background(primaryBg)
+            .clickable(onClick = onClick)
+            .padding(horizontal = 16.dp)
+            .semantics {
+                role = Role.Button
+                contentDescription = L("العودة إلى الدردشة", "Back to chat")
+            },
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        Icon(LuMessageSquare, null, Modifier.size(14.dp), tint = primaryFg)
+        Text(
+            text = L("العودة إلى الدردشة", "Back to chat"),
+            color = primaryFg,
+            fontSize = 12.sp,
+            fontWeight = FontWeight.Bold,
+        )
+    }
+}
+
+/**
+ * Full-screen Dialog wrapper for VoiceStudioSettingsScreen (G5-008 / G5-044).
+ * Applies 0.16s easeOut scale(0.96) + opacity entrance, backdrop-blur, and shadow-2xl.
  */
 @Composable
 fun VoiceStudioSettingsDialog(
@@ -4694,33 +4947,65 @@ fun VoiceStudioSettingsDialog(
     onBackToChat: () -> Unit,
     preview: Boolean = false,
 ) {
+    val still = LocalStill.current || reducedMotion() || preview
+    val dur = if (still) 0 else 160
+    val visibleState = remember { MutableTransitionState(still) }
+    LaunchedEffect(Unit) { visibleState.targetState = true }
+
     Dialog(
         onDismissRequest = onBackToChat,
         properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false),
     ) {
-        VoiceStudioSettingsScreen(
-            voiceMode = voiceMode,
-            setVoiceMode = setVoiceMode,
-            voiceTier = voiceTier,
-            setVoiceTier = setVoiceTier,
-            selectedVoice = selectedVoice,
-            setSelectedVoice = setSelectedVoice,
-            speaker1Name = speaker1Name,
-            setSpeaker1Name = setSpeaker1Name,
-            speaker1Voice = speaker1Voice,
-            setSpeaker1Voice = setSpeaker1Voice,
-            speaker2Name = speaker2Name,
-            setSpeaker2Name = setSpeaker2Name,
-            speaker2Voice = speaker2Voice,
-            setSpeaker2Voice = setSpeaker2Voice,
-            deliveryStyle = deliveryStyle,
-            setDeliveryStyle = setDeliveryStyle,
-            playingVoiceSample = playingVoiceSample,
-            playVoicePreview = playVoicePreview,
-            input = input,
-            onBackToChat = onBackToChat,
-            preview = preview,
-        )
+        val dialogWindow = (LocalView.current.parent as? DialogWindowProvider)?.window
+        SideEffect {
+            dialogWindow?.let { win ->
+                win.setDimAmount(0.4f)
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                    runCatching { win.setBackgroundBlurRadius(8) }
+                }
+            }
+        }
+        AnimatedVisibility(
+            visibleState = visibleState,
+            enter = fadeIn(tween(dur, easing = LinearOutSlowInEasing)) +
+                scaleIn(tween(dur, easing = LinearOutSlowInEasing), initialScale = 0.96f),
+            exit = fadeOut(tween(dur, easing = LinearOutSlowInEasing)) +
+                scaleOut(tween(dur, easing = LinearOutSlowInEasing), targetScale = 0.96f),
+        ) {
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .shadow(
+                        elevation = 24.dp,
+                        ambientColor = Color.Black.copy(alpha = 0.25f),
+                        spotColor = Color.Black.copy(alpha = 0.35f),
+                    ),
+            ) {
+                VoiceStudioSettingsScreen(
+                    voiceMode = voiceMode,
+                    setVoiceMode = setVoiceMode,
+                    voiceTier = voiceTier,
+                    setVoiceTier = setVoiceTier,
+                    selectedVoice = selectedVoice,
+                    setSelectedVoice = setSelectedVoice,
+                    speaker1Name = speaker1Name,
+                    setSpeaker1Name = setSpeaker1Name,
+                    speaker1Voice = speaker1Voice,
+                    setSpeaker1Voice = setSpeaker1Voice,
+                    speaker2Name = speaker2Name,
+                    setSpeaker2Name = setSpeaker2Name,
+                    speaker2Voice = speaker2Voice,
+                    setSpeaker2Voice = setSpeaker2Voice,
+                    deliveryStyle = deliveryStyle,
+                    setDeliveryStyle = setDeliveryStyle,
+                    playingVoiceSample = playingVoiceSample,
+                    playVoicePreview = playVoicePreview,
+                    input = input,
+                    onBackToChat = onBackToChat,
+                    preview = preview,
+                )
+            }
+        }
     }
 }
 
@@ -4834,7 +5119,7 @@ fun VoiceStudioSettingsScreen(
                     .padding(bottom = 48.dp),
                 verticalArrangement = Arrangement.spacedBy(24.dp),
             ) {
-                // Top Professional Studio Bar (G5-008)
+                // Top Professional Studio Bar (G5-008 / G5-046 / G5-047)
                 Column(Modifier.fillMaxWidth()) {
                     val headerContent: @Composable () -> Unit = {
                         Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -4847,80 +5132,21 @@ fun VoiceStudioSettingsScreen(
                                 letterSpacing = (-0.4).sp,
                                 lineHeight = if (isWide) 32.sp else 26.sp,
                             )
-                            FlowRow(
-                                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                verticalArrangement = Arrangement.spacedBy(4.dp),
-                                itemVerticalAlignment = Alignment.CenterVertically,
-                            ) {
-                                Text(
-                                    text = if (voiceTier == "pro") "Naje Voice Pro" else "Naje Voice Core",
-                                    color = mutedColor,
-                                    fontSize = 12.sp,
-                                )
-                                Text("·", color = mutedColor, fontSize = 12.sp)
-                                Text(
-                                    text = if (voiceMode == "dual") {
-                                        L(
-                                            "حوار ثنائي (${speaker1Name.ifBlank { "عمر" }} / ${speaker2Name.ifBlank { "سارة" }})",
-                                            "Dual dialogue (${speaker1Name.ifBlank { "Omar" }} / ${speaker2Name.ifBlank { "Sara" }})"
-                                        )
-                                    } else {
-                                        L("صوت فردي ($selectedVoiceAr)", "Single voice ($selectedVoiceAr)")
-                                    },
-                                    color = mutedColor,
-                                    fontSize = 12.sp,
-                                )
-                                Text("·", color = mutedColor, fontSize = 12.sp)
-                                Text(
-                                    text = "${billed.chars} ${L("حرف", "chars")}",
-                                    color = mutedColor,
-                                    fontSize = 12.sp,
-                                )
-                                if (approxSec > 0) {
-                                    Text("·", color = mutedColor, fontSize = 12.sp)
-                                    Text(
-                                        text = "≈ $approxSec ${L("ثانية", "sec")}",
-                                        color = mutedColor,
-                                        fontSize = 12.sp,
-                                    )
-                                }
-                                Text("·", color = mutedColor, fontSize = 12.sp)
-                                Text(
-                                    text = L(
-                                        "التكلفة التقديرية: ${String.format(Locale.US, "%.2f", billed.cost)} نقطة",
-                                        "Est. cost: ${String.format(Locale.US, "%.2f", billed.cost)} pts"
-                                    ),
-                                    color = mutedColor,
-                                    fontSize = 12.sp,
-                                )
-                            }
+                            VoiceStudioSummaryLine(
+                                voiceTier = voiceTier,
+                                voiceMode = voiceMode,
+                                selectedVoice = selectedVoice,
+                                speaker1Name = speaker1Name,
+                                speaker2Name = speaker2Name,
+                                chars = billed.chars,
+                                approxSec = approxSec,
+                                cost = billed.cost,
+                            )
                         }
                     }
 
                     val backButton: @Composable () -> Unit = {
-                        Row(
-                            modifier = Modifier
-                                .height(36.dp)
-                                .pressScale(0.97f)
-                                .clip(RoundedCornerShape(12.dp))
-                                .background(primaryBg)
-                                .clickable(onClick = onBackToChat)
-                                .padding(horizontal = 16.dp)
-                                .semantics {
-                                    role = Role.Button
-                                    contentDescription = L("العودة إلى الدردشة", "Back to chat")
-                                },
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        ) {
-                            Icon(LuMessageSquare, null, Modifier.size(14.dp), tint = primaryFg)
-                            Text(
-                                text = L("العودة إلى الدردشة", "Back to chat"),
-                                color = primaryFg,
-                                fontSize = 12.sp,
-                                fontWeight = FontWeight.Bold,
-                            )
-                        }
+                        VoiceStudioBackButton(onClick = onBackToChat)
                     }
 
                     if (isWide) {

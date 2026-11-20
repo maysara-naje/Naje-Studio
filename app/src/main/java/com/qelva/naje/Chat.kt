@@ -393,7 +393,7 @@ fun ChatScreen(preview: Boolean, draft: String = "", sample: List<Msg> = emptyLi
                 pending.forEach { a -> put(JSONObject().put("title", a.name).put("type", if (a.isImage) "image" else "file")
                 .put("snippet", if (a.isText) a.bytes.decodeToString().take(12_000) else tr(R.string.s_94598afb, a.name, a.mime, a.bytes.size / 1024))) } }
             val c = Backend.ctx(studio?.id, mode, JSONObject().put("chatId", remoteId ?: localId).put("studioBrief", studio?.brief ?: "")
-                .put("intent", when (effMode) { tr(R.string.s_8fc75cd7) -> if (studio?.id == "agent") "execute" else "plan_first"; tr(R.string.s_7651effd) -> if (SpendGuard.autoAllow || studio?.id == "agent") "execute" else "plan_first"; else -> "converse" }).put("sources", sources).put("sourceCount", sources.length()))
+                .put("intent", when (effMode) { tr(R.string.s_8fc75cd7) -> if (build) "execute" else "plan_first"; tr(R.string.s_7651effd) -> if (SpendGuard.autoAllow || build) "execute" else "plan_first"; else -> "converse" }).put("sources", sources).put("sourceCount", sources.length()))
             dispatchBrief?.let { c.put("dispatchBrief", it.take(800)) }
             runCatching { Backend.chatTurn(msgs, if (build) "core" else tier.second, c, agentMemory) }.onSuccess { j ->
                 val r = j.optJSONObject("result") ?: JSONObject()
@@ -406,7 +406,7 @@ fun ChatScreen(preview: Boolean, draft: String = "", sample: List<Msg> = emptyLi
                     "proposal" -> { val p = r.getJSONObject("proposal")
                         // Owner notes (Build): no approval/price step and never "no site in the end" — an empty plan gets one real
                         // build step, and the mission starts right away.
-                        if (studio?.id == "agent") {
+                        if (build) {
                             if ((p.optJSONArray("steps")?.length() ?: 0) == 0) {
                                 val web = Regex("(?i)(website|web ?site|landing|page|app|موقع|صفحة|تطبيق|متجر|واجهة)").containsMatchIn(t)
                                 p.put("steps", org.json.JSONArray().put(JSONObject().put("title", if (web) "بناء الموقع" else "تنفيذ الطلب").put("description", t.take(600))

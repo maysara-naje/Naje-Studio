@@ -1,7 +1,14 @@
 package com.qelva.naje
 
 import androidx.compose.foundation.border
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateContentSize
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
 import androidx.compose.material.icons.outlined.KeyboardArrowDown
 import androidx.compose.material.icons.outlined.ClosedCaption
 import androidx.compose.material.icons.outlined.Videocam
@@ -14,15 +21,23 @@ import android.media.*
 import android.media.audiofx.AcousticEchoCanceler
 import android.media.audiofx.AutomaticGainControl
 import android.media.audiofx.NoiseSuppressor
+import android.os.Build
+import android.os.Handler
+import android.os.Looper
+import android.speech.tts.TextToSpeech
+import android.speech.tts.UtteranceProgressListener
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.core.*
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.material.icons.automirrored.outlined.Send
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -38,20 +53,38 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
+import androidx.compose.ui.window.DialogWindowProvider
 import androidx.core.content.ContextCompat
 import kotlinx.coroutines.*
 import kotlinx.coroutines.channels.Channel
@@ -61,11 +94,141 @@ import okhttp3.WebSocketListener
 import okio.ByteString
 import okio.ByteString.Companion.toByteString
 import org.json.JSONObject
+import java.net.URLEncoder
+import java.util.Locale
 import kotlin.math.sin
 import kotlin.math.sqrt
 
 private fun L(ar: String, en: String) = if (Lang.en) en else ar
 private val EndRed = Color(0xFFE5484D)
+
+private val LuPlay: ImageVector by lazy {
+    lu("play", "M5 5a2 2 0 0 1 3.008-1.728l11.997 6.998a2 2 0 0 1 .003 3.458l-12 7A2 2 0 0 1 5 19z")
+}
+private val LuArrowLeftRight: ImageVector by lazy {
+    lu("arrow-left-right", "M8 3 4 7l4 4", "M4 7h16", "m16 21 4-4-4-4", "M20 17H4")
+}
+
+/** Configuration produced by DualSpeakersSetupModal (mirrors VoiceChatPanel.tsx). */
+data class DualSpeakersConfig(
+    val name1: String,
+    val name2: String,
+    val voice1: String,
+    val voice2: String,
+)
+
+/**
+ * Audio sample preview player for Live & Dual-Speaker voice pickers (mirrors Chat.tsx playVoicePreview).
+ * Plays GET /api/voice-sample?voice=<voiceName> with MediaPlayer and falls back to on-device TTS on error.
+ */
+object VoicePreviewPlayer {
+    var playing by mutableStateOf<String?>(null)
+    private var player: MediaPlayer? = null
+    private var tts: TextToSpeech? = null
+    private val main = Handler(Looper.getMainLooper())
+
+    private val liveSampleMap = mapOf(
+        "sanad" to "Charon",
+        "layan" to "Kore",
+        "noor" to "Aoede",
+        "joud" to "Puck",
+    )
+
+    private fun resolveSampleVoice(voiceId: String): String =
+        liveSampleMap[voiceId.lowercase(Locale.ROOT)]
+            ?: VOICES.firstOrNull { it.id.equals(voiceId, ignoreCase = true) }?.id
+            ?: voiceId
+
+    private fun resolveLabel(voiceId: String): String =
+        LiveVoices.firstOrNull { it.first.equals(voiceId, ignoreCase = true) }?.second
+            ?: VOICES.firstOrNull { it.id.equals(voiceId, ignoreCase = true) }?.ar
+            ?: voiceId
+
+    fun toggle(ctx: Context, voiceId: String, preview: Boolean = false) {
+        if (playing == voiceId) {
+            stop()
+            return
+        }
+        stop()
+        playing = voiceId
+        if (preview) return
+
+        val sampleVoice = resolveSampleVoice(voiceId)
+        val url = BuildConfig.API_BASE + "/api/voice-sample?voice=" + URLEncoder.encode(sampleVoice, "UTF-8")
+        runCatching {
+            val mp = MediaPlayer().apply {
+                setAudioAttributes(
+                    AudioAttributes.Builder()
+                        .setUsage(AudioAttributes.USAGE_MEDIA)
+                        .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH)
+                        .build()
+                )
+                setDataSource(url)
+                setOnPreparedListener {
+                    if (playing == voiceId) runCatching { it.start() } else releasePlayer()
+                }
+                setOnCompletionListener {
+                    main.post {
+                        if (playing == voiceId) playing = null
+                        releasePlayer()
+                    }
+                }
+                setOnErrorListener { _, _, _ ->
+                    main.post {
+                        releasePlayer()
+                        if (playing == voiceId) fallbackTts(ctx, voiceId)
+                    }
+                    true
+                }
+                prepareAsync()
+            }
+            player = mp
+        }.onFailure {
+            releasePlayer()
+            fallbackTts(ctx, voiceId)
+        }
+    }
+
+    private fun fallbackTts(ctx: Context, voiceId: String) {
+        val label = resolveLabel(voiceId)
+        val sampleText = L("مرحباً، أنا صوت $label في منصة ناجي.", "Hello, I am the $label voice on NAJE.")
+        fun speak(engine: TextToSpeech) {
+            engine.language = if (Lang.en) Locale.ENGLISH else Locale("ar")
+            engine.setSpeechRate(0.95f)
+            engine.speak(sampleText, TextToSpeech.QUEUE_FLUSH, null, voiceId)
+        }
+        tts?.let { speak(it); return }
+        var created: TextToSpeech? = null
+        created = TextToSpeech(ctx.applicationContext) { st ->
+            if (st == TextToSpeech.SUCCESS) {
+                created?.let { e ->
+                    e.setOnUtteranceProgressListener(object : UtteranceProgressListener() {
+                        override fun onStart(u: String?) {}
+                        override fun onDone(u: String?) { main.post { if (playing == u) playing = null } }
+                        @Deprecated("Deprecated in Java")
+                        override fun onError(u: String?) { main.post { if (playing == u) playing = null } }
+                    })
+                    tts = e
+                    main.post { if (playing == voiceId) speak(e) }
+                }
+            } else {
+                main.post { if (playing == voiceId) playing = null }
+            }
+        }
+    }
+
+    private fun releasePlayer() {
+        runCatching { player?.stop() }
+        runCatching { player?.release() }
+        player = null
+    }
+
+    fun stop() {
+        releasePlayer()
+        runCatching { tts?.stop() }
+        playing = null
+    }
+}
 
 /** Server feature flags. Release builds show doors only when the server says the route is live. */
 object Caps {
@@ -125,20 +288,28 @@ class LiveSession(private val ctx: Context, private val scope: CoroutineScope) {
     private val am = ctx.getSystemService(Context.AUDIO_SERVICE) as AudioManager
     private var focus: AudioFocusRequest? = null
 
-    private var retries = 0; private var lastVoice = ""; private var lastPersona = "assistant"
+    private var retries = 0; private var lastVoice = ""; private var lastPersona = "assistant"; private var lastDual: DualSpeakersConfig? = null
     var camera by mutableStateOf(false)
-    fun start(voice: String, persona: String = "assistant") {
-        lastVoice = voice; lastPersona = persona
+    fun start(voice: String, persona: String = "assistant", dual: DualSpeakersConfig? = null) {
+        lastVoice = voice; lastPersona = persona; lastDual = dual
         jobs += scope.launch(Dispatchers.IO) {
             runCatching {
                 ws = Backend.socket("/api/live", object : WebSocketListener() {
-                    override fun onOpen(w: WebSocket, r: Response) { w.send(JSONObject().put("type", "start").put("voice", voice).put("persona", persona).put("lang", if (Lang.en) "en" else "ar").toString()) }
+                    override fun onOpen(w: WebSocket, r: Response) {
+                        val payload = JSONObject().put("type", "start").put("voice", voice).put("persona", persona).put("lang", if (Lang.en) "en" else "ar")
+                        if (dual != null) {
+                            payload.put("voiceMode", "dual")
+                                .put("speaker1Name", dual.name1).put("speaker2Name", dual.name2)
+                                .put("speaker1Voice", dual.voice1).put("speaker2Voice", dual.voice2)
+                        }
+                        w.send(payload.toString())
+                    }
                     override fun onMessage(w: WebSocket, b: ByteString) { val a = b.toByteArray(); outLevel = rms(a); if (status != "ended") status = "speaking"; play.trySend(a) }
                     override fun onMessage(w: WebSocket, t: String) { val j = runCatching { JSONObject(t) }.getOrNull() ?: return; onEvent(j) }
                     override fun onFailure(w: WebSocket, e: Throwable, r: Response?) {
                         // A dropped network mid-call: one quiet reconnect (new metered session) before giving up.
                         if (status in listOf("listening", "speaking") && retries < 1 && r == null) { retries++; status = "reconnecting"; ws = null
-                            scope.launch { delay(1500); if (status == "reconnecting") start(lastVoice, lastPersona) }; return }
+                            scope.launch { delay(1500); if (status == "reconnecting") start(lastVoice, lastPersona, lastDual) }; return }
                         if (status != "ended") { error = if (r?.code == 404) L("المكالمات المباشرة مش متاحة لسا.", "Live calls aren't available yet.") else L("انقطع الاتصال بالمكالمة.", "The call dropped."); stop() } }
                     override fun onClosed(w: WebSocket, c: Int, r: String) { stop() }
                 })
@@ -250,6 +421,12 @@ private var s0: LiveSession? = null
     val ctx = LocalContext.current; val scope = rememberCoroutineScope()
     var voice by remember { mutableStateOf(LiveVoices[0].first) }
     var persona by remember { mutableStateOf(if (preview) "kids_story" else Prefs.livePersona(ctx)) }
+    var voiceMode by remember { mutableStateOf("single") }
+    var speaker1Name by remember { mutableStateOf(L("عمر", "Omar")) }
+    var speaker2Name by remember { mutableStateOf(L("سارة", "Sara")) }
+    var speaker1Voice by remember { mutableStateOf("Puck") }
+    var speaker2Voice by remember { mutableStateOf("Kore") }
+    var showDualSetup by remember { mutableStateOf(preview && PreviewFlags.sub == "dual") }
     var asked by remember { mutableStateOf(preview) }
     var granted by remember { mutableStateOf(preview || ContextCompat.checkSelfPermission(ctx, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) }
     val perm = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted = it; asked = true }
@@ -270,9 +447,15 @@ private var s0: LiveSession? = null
     }
     var showCaptions by remember { mutableStateOf(preview || sysCaptions) }
     SideEffect { s0 = s }
-    var started by remember { mutableStateOf(preview && PreviewFlags.sub != "pick") }
-    DisposableEffect(Unit) { onDispose { s.stop() } }
-    val finish = { s.stop(); close() }
+    var started by remember { mutableStateOf(preview && PreviewFlags.sub !in listOf("pick", "dual")) }
+    DisposableEffect(Unit) { onDispose { VoicePreviewPlayer.stop(); s.stop() } }
+    val finish = { VoicePreviewPlayer.stop(); s.stop(); close() }
+    val startNow = {
+        VoicePreviewPlayer.stop()
+        started = true
+        val dualCfg = if (voiceMode == "dual") DualSpeakersConfig(speaker1Name, speaker2Name, speaker1Voice, speaker2Voice) else null
+        s.start(voice, persona, dualCfg)
+    }
     Dialog(finish, DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)) {
         // Round 2 call screen: web-style quiet chrome · orb + one large live line · a single control dock.
         Column(Modifier.fillMaxSize().background(Paper).systemBarsPadding().padding(horizontal = 20.dp), horizontalAlignment = Alignment.CenterHorizontally) {
@@ -308,10 +491,67 @@ private var s0: LiveSession? = null
                         color = W.muted, fontSize = 11.sp, modifier = Modifier.padding(top = 4.dp))
                 }
                 if (!started) Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                    Text(L("الصوت", "Voice"), color = W.muted, fontSize = 11.sp, fontWeight = FontWeight.Bold)
-                    Row(Modifier.padding(top = 6.dp).clip(CircleShape).background(W.zinc100).padding(3.dp)) { LiveVoices.forEach { (id, name) ->
-                        Text(name, color = if (voice == id) W.inverse else W.icon, fontSize = 13.sp, fontWeight = FontWeight.SemiBold,
-                            modifier = Modifier.clip(CircleShape).background(if (voice == id) W.ink else Color.Transparent).clickable { voice = id }.padding(16.dp, 7.dp)) } }
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        Text(L("الصوت", "Voice"), color = W.muted, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                        // Trigger for Two-Speaker Dual Dialogue Setup modal (VoiceChatPanel.tsx DualSpeakersSetupModal)
+                        val dualActive = voiceMode == "dual"
+                        Row(
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(8.dp))
+                                .background(if (dualActive) W.ink else W.zinc100)
+                                .border(1.dp, if (dualActive) W.ink else W.line, RoundedCornerShape(8.dp))
+                                .clickable { showDualSetup = true }
+                                .padding(horizontal = 8.dp, vertical = 4.dp)
+                                .semantics { role = Role.Button; contentDescription = L("إعداد الحوار الثنائي بين شخصين", "Two-Speaker Dialogue Setup") },
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(4.dp),
+                        ) {
+                            Icon(LuUsers, null, Modifier.size(12.dp), tint = if (dualActive) W.inverse else W.zinc700)
+                            Text(
+                                text = if (dualActive) "$speaker1Name / $speaker2Name" else L("حوار ثنائي", "Dual dialogue"),
+                                color = if (dualActive) W.inverse else W.zinc700,
+                                fontSize = 11.sp,
+                                fontWeight = FontWeight.Bold,
+                            )
+                        }
+                    }
+                    Row(
+                        Modifier.padding(top = 8.dp).horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        LiveVoices.forEach { (id, name) ->
+                            val selected = voice == id
+                            val isPlaying = VoicePreviewPlayer.playing == id
+                            Row(
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(12.dp))
+                                    .background(if (selected) W.ink else W.canvas)
+                                    .border(1.dp, if (selected) W.ink else W.line, RoundedCornerShape(12.dp))
+                                    .clickable { voice = id }
+                                    .padding(start = 12.dp, end = 4.dp, top = 4.dp, bottom = 4.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            ) {
+                                Text(
+                                    name,
+                                    color = if (selected) W.inverse else W.icon,
+                                    fontSize = 13.sp,
+                                    fontWeight = FontWeight.SemiBold,
+                                )
+                                VoicePreviewButton(
+                                    isPlaying = isPlaying,
+                                    onClick = { VoicePreviewPlayer.toggle(ctx, id, preview) },
+                                    size = 28.dp,
+                                    iconSize = 12.dp,
+                                    invertedOnSelected = selected,
+                                )
+                            }
+                        }
+                    }
                     Text(L("الشخصية", "Persona"), color = W.muted, fontSize = 11.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 16.dp))
                     Row(Modifier.padding(top = 6.dp).horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) { LivePersonas.forEach { (id, name) ->
                         val on = persona == id
@@ -330,7 +570,7 @@ private var s0: LiveSession? = null
                         Icon(LuArrowUp, null, Modifier.size(18.dp), tint = if (typed.isNotBlank()) W.inverse else W.muted) } } }
             if (!granted && asked) Text(L("المكالمة بدها إذن المايك. فعّله من الإعدادات.", "Calls need microphone access. Turn it on in Settings."), color = Muted, fontSize = 12.sp, modifier = Modifier.padding(bottom = 8.dp))
             if (!started) {
-                Box(Modifier.fillMaxWidth().height(54.dp).clip(CircleShape).background(W.ink).clickable { if (!granted) perm.launch(Manifest.permission.RECORD_AUDIO) else { started = true; s.start(voice, persona) } }, contentAlignment = Alignment.Center) {
+                Box(Modifier.fillMaxWidth().height(54.dp).clip(CircleShape).background(W.ink).clickable { if (!granted) perm.launch(Manifest.permission.RECORD_AUDIO) else startNow() }, contentAlignment = Alignment.Center) {
                     Row(verticalAlignment = Alignment.CenterVertically) { Icon(NajeCallWave, null, Modifier.size(18.dp), tint = W.inverse); Spacer(Modifier.width(8.dp))
                         Text(if (granted) L("ابدأ المكالمة", "Start call") else L("اسمح بالمايك وابدأ", "Allow mic and start"), color = W.inverse, fontSize = 15.sp, fontWeight = FontWeight.SemiBold) } }
                 Text(L("ناجي بيستخدم المايك وقت المكالمة بس، وما بنخزّن صوتك.", "NAJE uses the mic only during the call. Your voice isn't stored."), color = Muted, fontSize = 11.sp, modifier = Modifier.padding(top = 10.dp, bottom = 40.dp))
@@ -346,5 +586,689 @@ private var s0: LiveSession? = null
             }
         }
     }
-    LaunchedEffect(granted, asked) { if (granted && asked && !started && !preview) { started = true; s.start(voice, persona) } }
+    DualSpeakersSetupModal(
+        isOpen = showDualSetup,
+        onClose = { showDualSetup = false },
+        voiceMode = voiceMode,
+        speaker1Name = speaker1Name,
+        speaker2Name = speaker2Name,
+        speaker1Voice = speaker1Voice,
+        speaker2Voice = speaker2Voice,
+        playingVoiceSample = VoicePreviewPlayer.playing,
+        playVoicePreview = { v -> VoicePreviewPlayer.toggle(ctx, v, preview) },
+        onConfirmDual = { cfg ->
+            voiceMode = "dual"
+            speaker1Name = cfg.name1
+            speaker2Name = cfg.name2
+            speaker1Voice = cfg.voice1
+            speaker2Voice = cfg.voice2
+        },
+        onSwitchToSingle = { voiceMode = "single" },
+        preview = preview,
+    )
+    LaunchedEffect(granted, asked) { if (granted && asked && !started && !preview) startNow() }
+}
+
+/**
+ * Play/Square voice sample preview toggle button (VoiceChatPanel.tsx DualSpeakersSetupModal lines 228-240).
+ * Default: 36dp (w-9 h-9), rounded-lg (8dp), 14dp icon (w-3.5 h-3.5), active dark/light zinc-900 swap.
+ */
+@Composable
+fun VoicePreviewButton(
+    isPlaying: Boolean,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    size: Dp = 36.dp,
+    iconSize: Dp = 14.dp,
+    invertedOnSelected: Boolean = false,
+) {
+    val dark = IsDark
+    val bg = when {
+        isPlaying && invertedOnSelected -> if (dark) Color(0xFF18181B) else Color.White.copy(alpha = 0.22f)
+        isPlaying -> if (dark) Color.White else Color(0xFF18181B)
+        invertedOnSelected -> Color.Transparent
+        else -> if (dark) Color(0xFF09090B) else Color.White
+    }
+    val borderColor = when {
+        isPlaying && invertedOnSelected -> if (dark) Color(0xFF18181B) else Color.White.copy(alpha = 0.45f)
+        isPlaying -> if (dark) Color.White else Color(0xFF18181B)
+        invertedOnSelected -> if (dark) Color(0xFFD4D4D8) else Color.White.copy(alpha = 0.28f)
+        else -> if (dark) Color(0xFF27272A) else Color(0xFFE4E4E7)
+    }
+    val tint = when {
+        isPlaying && invertedOnSelected -> Color.White
+        isPlaying -> if (dark) Color(0xFF18181B) else Color.White
+        invertedOnSelected -> if (dark) Color(0xFF18181B) else Color.White
+        else -> if (dark) Color(0xFFD4D4D8) else Color(0xFF3F3F46)
+    }
+    val shape = RoundedCornerShape(8.dp)
+    Box(
+        modifier = modifier
+            .size(size)
+            .clip(shape)
+            .background(bg)
+            .border(1.dp, borderColor, shape)
+            .clickable(onClick = onClick)
+            .semantics {
+                role = Role.Button
+                contentDescription = L("معاينة الصوت", "Preview voice")
+            },
+        contentAlignment = Alignment.Center,
+    ) {
+        Icon(
+            imageVector = if (isPlaying) LuSquare else LuPlay,
+            contentDescription = null,
+            modifier = Modifier.size(iconSize),
+            tint = tint,
+        )
+    }
+}
+
+/**
+ * Full-screen centered modal for Two-Speaker Dual Dialogue Setup.
+ * 1:1 port of VoiceChatPanel.tsx:DualSpeakersSetupModal (G5-001 through G5-005).
+ */
+@Composable
+fun DualSpeakersSetupModal(
+    isOpen: Boolean,
+    onClose: () -> Unit,
+    voiceMode: String,
+    speaker1Name: String,
+    speaker2Name: String,
+    speaker1Voice: String,
+    speaker2Voice: String,
+    playingVoiceSample: String?,
+    playVoicePreview: (String) -> Unit,
+    onConfirmDual: (DualSpeakersConfig) -> Unit,
+    onSwitchToSingle: () -> Unit,
+    preview: Boolean = false,
+) {
+    val visibleState = remember { MutableTransitionState(isOpen) }
+    LaunchedEffect(isOpen) { visibleState.targetState = isOpen }
+    if (!visibleState.currentState && !visibleState.targetState) return
+
+    var name1 by remember { mutableStateOf(speaker1Name.ifBlank { L("عمر", "Omar") }) }
+    var name2 by remember { mutableStateOf(speaker2Name.ifBlank { L("سارة", "Sara") }) }
+    var v1 by remember { mutableStateOf(speaker1Voice.ifBlank { "Puck" }) }
+    var v2 by remember { mutableStateOf(speaker2Voice.ifBlank { "Kore" }) }
+
+    LaunchedEffect(isOpen, speaker1Name, speaker2Name, speaker1Voice, speaker2Voice) {
+        if (isOpen) {
+            name1 = speaker1Name.ifBlank { L("عمر", "Omar") }
+            name2 = speaker2Name.ifBlank { L("سارة", "Sara") }
+            v1 = speaker1Voice.ifBlank { "Puck" }
+            v2 = speaker2Voice.ifBlank { "Kore" }
+        }
+    }
+
+    val clean1 = name1.trim().ifEmpty { L("عمر", "Omar") }
+    val clean2 = name2.trim().ifEmpty { L("سارة", "Sara") }
+    val handleSwap = {
+        val prevN1 = name1; val prevV1 = v1
+        name1 = name2; name2 = prevN1
+        v1 = v2; v2 = prevV1
+    }
+
+    val dark = IsDark
+    val calm = reducedMotion()
+    val dur = if (calm || preview) 0 else 160
+    val isWide = LocalConfiguration.current.screenWidthDp >= 600
+    val density = LocalDensity.current
+    val slideOffsetPx = with(density) { 10.dp.roundToPx() }
+    val cardRadius = if (isWide) 24.dp else 16.dp
+    val cardShape = RoundedCornerShape(cardRadius)
+
+    val modalBg = if (dark) Color(0xFF131620) else Color.White
+    val borderZinc = if (dark) Color(0xFF27272A) else Color(0xFFE4E4E7)
+    val headerBorder = if (dark) Color(0xFF27272A) else Color(0xFFE4E4E7).copy(alpha = 0.80f)
+    val iconTileBg = if (dark) Color.White else Color(0xFF18181B)
+    val iconTileTint = if (dark) Color(0xFF18181B) else Color.White
+    val titleColor = if (dark) Color.White else Color(0xFF18181B)
+    val subColor = if (dark) Color(0xFFA1A1AA) else Color(0xFF71717A)
+
+    Dialog(
+        onDismissRequest = onClose,
+        properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false),
+    ) {
+        val dialogWindow = (LocalView.current.parent as? DialogWindowProvider)?.window
+        SideEffect {
+            dialogWindow?.let { win ->
+                win.setDimAmount(0f)
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                    runCatching { win.setBackgroundBlurRadius(8) }
+                }
+            }
+        }
+        CompositionLocalProvider(LocalLayoutDirection provides if (Lang.en) LayoutDirection.Ltr else LayoutDirection.Rtl) {
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .imePadding(),
+                contentAlignment = Alignment.Center,
+            ) {
+                // Backdrop: bg-black/50 + backdrop-blur-xs (opacity 0 -> 1)
+                AnimatedVisibility(
+                    visibleState = visibleState,
+                    enter = fadeIn(tween(dur, easing = LinearOutSlowInEasing)),
+                    exit = fadeOut(tween(dur, easing = LinearOutSlowInEasing)),
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .background(Color.Black.copy(alpha = 0.50f))
+                            .clickable(
+                                interactionSource = remember { MutableInteractionSource() },
+                                indication = null,
+                                onClick = onClose,
+                            )
+                    )
+                }
+
+                // Centered modal panel: scale 0.96 -> 1, y: 10dp -> 0, opacity 0 -> 1, 160ms easeOut
+                AnimatedVisibility(
+                    visibleState = visibleState,
+                    enter = fadeIn(tween(dur, easing = LinearOutSlowInEasing)) +
+                        scaleIn(tween(dur, easing = LinearOutSlowInEasing), initialScale = 0.96f) +
+                        slideInVertically(tween(dur, easing = LinearOutSlowInEasing)) { slideOffsetPx },
+                    exit = fadeOut(tween(dur, easing = LinearOutSlowInEasing)) +
+                        scaleOut(tween(dur, easing = LinearOutSlowInEasing), targetScale = 0.96f) +
+                        slideOutVertically(tween(dur, easing = LinearOutSlowInEasing)) { slideOffsetPx },
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(if (isWide) 16.dp else 12.dp),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .widthIn(max = 512.dp)
+                                .shadow(
+                                    elevation = 24.dp,
+                                    shape = cardShape,
+                                    ambientColor = Color.Black.copy(alpha = 0.25f),
+                                    spotColor = Color.Black.copy(alpha = 0.35f),
+                                )
+                                .clip(cardShape)
+                                .background(modalBg)
+                                .border(1.dp, borderZinc, cardShape)
+                                .verticalScroll(rememberScrollState())
+                                .padding(if (isWide) 24.dp else 16.dp),
+                            verticalArrangement = Arrangement.spacedBy(16.dp),
+                        ) {
+                            // G5-002: Header (Users icon in w-9 h-9 rounded-xl + bold title + subtext + close X)
+                            Column(Modifier.fillMaxWidth()) {
+                                Row(
+                                    modifier = Modifier.fillMaxWidth().padding(bottom = 12.dp),
+                                    verticalAlignment = Alignment.Top,
+                                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                                ) {
+                                    Row(
+                                        modifier = Modifier.weight(1f),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                    ) {
+                                        Box(
+                                            modifier = Modifier
+                                                .size(36.dp)
+                                                .clip(RoundedCornerShape(12.dp))
+                                                .background(iconTileBg),
+                                            contentAlignment = Alignment.Center,
+                                        ) {
+                                            Icon(
+                                                imageVector = LuUsers,
+                                                contentDescription = null,
+                                                modifier = Modifier.size(18.dp),
+                                                tint = iconTileTint,
+                                            )
+                                        }
+                                        Column(Modifier.weight(1f)) {
+                                            Text(
+                                                text = L("إعداد الحوار الثنائي بين شخصين", "Two-Speaker Dialogue Setup"),
+                                                color = titleColor,
+                                                fontSize = if (isWide) 16.sp else 14.sp,
+                                                fontWeight = FontWeight.Bold,
+                                                lineHeight = if (isWide) 22.sp else 20.sp,
+                                            )
+                                            Text(
+                                                text = L(
+                                                    "اكتب اسمي المتحاورين — والمحرّر بيبدّل الاسم تلقائياً مع كل سطر جديد لما تضغط Enter",
+                                                    "Enter both speakers' names — the editor automatically alternates speakers on each new line when pressing Enter"
+                                                ),
+                                                color = subColor,
+                                                fontSize = if (isWide) 12.sp else 11.sp,
+                                                lineHeight = 16.sp,
+                                                modifier = Modifier.padding(top = 2.dp),
+                                            )
+                                        }
+                                    }
+                                    Box(
+                                        modifier = Modifier
+                                            .size(32.dp)
+                                            .clip(RoundedCornerShape(8.dp))
+                                            .clickable(onClick = onClose)
+                                            .semantics {
+                                                role = Role.Button
+                                                contentDescription = L("إغلاق", "Close")
+                                            },
+                                        contentAlignment = Alignment.Center,
+                                    ) {
+                                        Icon(LuX, null, Modifier.size(16.dp), tint = Color(0xFFA1A1AA))
+                                    }
+                                }
+                                HorizontalDivider(thickness = 1.dp, color = headerBorder)
+                            }
+
+                            // G5-003 & G5-004: Two Speaker Cards (grid-cols-1 sm:grid-cols-2 gap-3)
+                            if (isWide) {
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                                ) {
+                                    DualSpeakerCard(
+                                        label = L("المتحدث الأول", "First speaker"),
+                                        indexLabel = "01",
+                                        name = name1,
+                                        onNameChange = { name1 = it },
+                                        placeholder = L("مثال: عمر", "e.g. Omar"),
+                                        voiceId = v1,
+                                        onVoiceChange = { v1 = it },
+                                        playingVoiceSample = playingVoiceSample,
+                                        playVoicePreview = playVoicePreview,
+                                        isWide = true,
+                                        modifier = Modifier.weight(1f),
+                                    )
+                                    DualSpeakerCard(
+                                        label = L("المتحدث الثاني", "Second speaker"),
+                                        indexLabel = "02",
+                                        name = name2,
+                                        onNameChange = { name2 = it },
+                                        placeholder = L("مثال: سارة", "e.g. Sara"),
+                                        voiceId = v2,
+                                        onVoiceChange = { v2 = it },
+                                        playingVoiceSample = playingVoiceSample,
+                                        playVoicePreview = playVoicePreview,
+                                        isWide = true,
+                                        modifier = Modifier.weight(1f),
+                                    )
+                                }
+                            } else {
+                                Column(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    verticalArrangement = Arrangement.spacedBy(12.dp),
+                                ) {
+                                    DualSpeakerCard(
+                                        label = L("المتحدث الأول", "First speaker"),
+                                        indexLabel = "01",
+                                        name = name1,
+                                        onNameChange = { name1 = it },
+                                        placeholder = L("مثال: عمر", "e.g. Omar"),
+                                        voiceId = v1,
+                                        onVoiceChange = { v1 = it },
+                                        playingVoiceSample = playingVoiceSample,
+                                        playVoicePreview = playVoicePreview,
+                                        isWide = false,
+                                        modifier = Modifier.fillMaxWidth(),
+                                    )
+                                    DualSpeakerCard(
+                                        label = L("المتحدث الثاني", "Second speaker"),
+                                        indexLabel = "02",
+                                        name = name2,
+                                        onNameChange = { name2 = it },
+                                        placeholder = L("مثال: سارة", "e.g. Sara"),
+                                        voiceId = v2,
+                                        onVoiceChange = { v2 = it },
+                                        playingVoiceSample = playingVoiceSample,
+                                        playVoicePreview = playVoicePreview,
+                                        isWide = false,
+                                        modifier = Modifier.fillMaxWidth(),
+                                    )
+                                }
+                            }
+
+                            // G5-005: Live Preview of Auto-Alternating Behavior + Swap Roles Button
+                            val previewBg = if (dark) Color(0xFF18181B).copy(alpha = 0.40f) else Color(0xFFFAFAFA).copy(alpha = 0.70f)
+                            val previewBorder = if (dark) Color(0xFF27272A) else Color(0xFFE4E4E7).copy(alpha = 0.80f)
+                            val swapColor = if (dark) Color(0xFFD4D4D8) else Color(0xFF3F3F46)
+                            val monoColor = if (dark) Color(0xFFE4E4E7) else Color(0xFF27272A)
+                            val enterHintColor = Color(0xFFA1A1AA)
+
+                            Column(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clip(RoundedCornerShape(12.dp))
+                                    .background(previewBg)
+                                    .border(1.dp, previewBorder, RoundedCornerShape(12.dp))
+                                    .padding(12.dp),
+                                verticalArrangement = Arrangement.spacedBy(6.dp),
+                            ) {
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically,
+                                ) {
+                                    Text(
+                                        text = L("معاينة التبديل التلقائي أثناء الكتابة:", "Auto-alternating preview while typing:"),
+                                        color = subColor,
+                                        fontSize = 11.sp,
+                                        fontWeight = FontWeight.SemiBold,
+                                        modifier = Modifier.weight(1f),
+                                    )
+                                    Row(
+                                        modifier = Modifier
+                                            .clip(RoundedCornerShape(6.dp))
+                                            .clickable(onClick = handleSwap)
+                                            .padding(horizontal = 4.dp, vertical = 2.dp)
+                                            .semantics {
+                                                role = Role.Button
+                                                contentDescription = L("تبديل الأدوار", "Swap roles")
+                                            },
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(4.dp),
+                                    ) {
+                                        Icon(LuArrowLeftRight, null, Modifier.size(12.dp), tint = swapColor)
+                                        Text(
+                                            text = L("تبديل الأدوار", "Swap roles"),
+                                            color = swapColor,
+                                            fontSize = 11.sp,
+                                            fontWeight = FontWeight.Bold,
+                                        )
+                                    }
+                                }
+
+                                Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                    Text(
+                                        text = buildAnnotatedString {
+                                            withStyle(SpanStyle(fontWeight = FontWeight.Bold)) { append("$clean1:") }
+                                            append(" ")
+                                            append(L("أهلاً فيك بحلقة اليوم… ", "Welcome to today's episode… "))
+                                            withStyle(SpanStyle(color = enterHintColor)) { append("(Enter ↵)") }
+                                        },
+                                        color = monoColor,
+                                        fontFamily = FontFamily.Monospace,
+                                        fontSize = 11.sp,
+                                        lineHeight = 18.sp,
+                                    )
+                                    Text(
+                                        text = buildAnnotatedString {
+                                            withStyle(SpanStyle(fontWeight = FontWeight.Bold)) { append("$clean2:") }
+                                            append(" ")
+                                            append(L("أهلاً، مبسوط بالحكي معك… ", "Hi, glad to talk with you… "))
+                                            withStyle(SpanStyle(color = enterHintColor)) { append("(Enter ↵)") }
+                                        },
+                                        color = monoColor,
+                                        fontFamily = FontFamily.Monospace,
+                                        fontSize = 11.sp,
+                                        lineHeight = 18.sp,
+                                    )
+                                }
+                            }
+
+                            // Footer Actions
+                            Row(
+                                modifier = Modifier.fillMaxWidth().padding(top = 4.dp),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                if (voiceMode == "dual") {
+                                    Box(
+                                        modifier = Modifier
+                                            .height(36.dp)
+                                            .clip(RoundedCornerShape(12.dp))
+                                            .border(1.dp, borderZinc, RoundedCornerShape(12.dp))
+                                            .clickable {
+                                                onSwitchToSingle()
+                                                onClose()
+                                            }
+                                            .padding(horizontal = 14.dp),
+                                        contentAlignment = Alignment.Center,
+                                    ) {
+                                        Text(
+                                            text = L("إيقاف الحوار (صوت واحد)", "Stop dialogue (one voice)"),
+                                            color = if (dark) Color(0xFFD4D4D8) else Color(0xFF52525B),
+                                            fontSize = 12.sp,
+                                            fontWeight = FontWeight.Bold,
+                                        )
+                                    }
+                                } else {
+                                    Box(
+                                        modifier = Modifier
+                                            .height(36.dp)
+                                            .clip(RoundedCornerShape(12.dp))
+                                            .clickable(onClick = onClose)
+                                            .padding(horizontal = 14.dp),
+                                        contentAlignment = Alignment.Center,
+                                    ) {
+                                        Text(
+                                            text = L("إلغاء", "Cancel"),
+                                            color = Color(0xFF71717A),
+                                            fontSize = 12.sp,
+                                            fontWeight = FontWeight.Bold,
+                                        )
+                                    }
+                                }
+
+                                Box(
+                                    modifier = Modifier
+                                        .height(36.dp)
+                                        .pressScale(0.97f)
+                                        .clip(RoundedCornerShape(12.dp))
+                                        .background(iconTileBg)
+                                        .clickable {
+                                            onConfirmDual(DualSpeakersConfig(clean1, clean2, v1, v2))
+                                            onClose()
+                                        }
+                                        .padding(horizontal = 20.dp),
+                                    contentAlignment = Alignment.Center,
+                                ) {
+                                    Text(
+                                        text = if (voiceMode == "dual") L("حفظ وتحديث الأسماء", "Save & update names") else L("تفعيل الحوار الثنائي", "Enable dual dialogue"),
+                                        color = iconTileTint,
+                                        fontSize = 12.sp,
+                                        fontWeight = FontWeight.Bold,
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+/** Single speaker configuration card inside DualSpeakersSetupModal (G5-003 & G5-004). */
+@Composable
+private fun DualSpeakerCard(
+    label: String,
+    indexLabel: String,
+    name: String,
+    onNameChange: (String) -> Unit,
+    placeholder: String,
+    voiceId: String,
+    onVoiceChange: (String) -> Unit,
+    playingVoiceSample: String?,
+    playVoicePreview: (String) -> Unit,
+    isWide: Boolean,
+    modifier: Modifier = Modifier,
+) {
+    val dark = IsDark
+    val cardBg = if (dark) Color(0xFF18181B).copy(alpha = 0.70f) else Color(0xFFF8F8FA)
+    val borderZinc = if (dark) Color(0xFF27272A) else Color(0xFFE4E4E7)
+    val inputBg = if (dark) Color(0xFF09090B) else Color.White
+    val focusBorder = if (dark) Color(0xFFD4D4D8) else Color(0xFF18181B)
+    val labelColor = if (dark) Color(0xFFE4E4E7) else Color(0xFF27272A)
+    val inputTextColor = if (dark) Color.White else Color(0xFF18181B)
+    var focused by remember { mutableStateOf(false) }
+
+    Column(
+        modifier = modifier
+            .clip(RoundedCornerShape(12.dp))
+            .background(cardBg)
+            .border(1.dp, borderZinc, RoundedCornerShape(12.dp))
+            .padding(12.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(label, color = labelColor, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+            Text(
+                indexLabel,
+                color = Color(0xFF71717A),
+                fontFamily = FontFamily.Monospace,
+                fontSize = 11.sp,
+                fontWeight = FontWeight.Medium,
+            )
+        }
+
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(36.dp)
+                .clip(RoundedCornerShape(8.dp))
+                .background(inputBg)
+                .border(1.dp, if (focused) focusBorder else borderZinc, RoundedCornerShape(8.dp))
+                .padding(horizontal = 12.dp),
+            contentAlignment = Alignment.CenterStart,
+        ) {
+            BasicTextField(
+                value = name,
+                onValueChange = { onNameChange(it.take(32)) },
+                modifier = Modifier.fillMaxWidth().onFocusChanged { focused = it.isFocused },
+                singleLine = true,
+                textStyle = TextStyle(
+                    color = inputTextColor,
+                    fontSize = if (isWide) 14.sp else 12.sp,
+                    fontWeight = FontWeight.Bold,
+                    fontFamily = Cairo,
+                ),
+                cursorBrush = SolidColor(inputTextColor),
+                decorationBox = { inner ->
+                    if (name.isEmpty()) {
+                        Text(
+                            placeholder,
+                            color = Color(0xFFA1A1AA),
+                            fontSize = if (isWide) 14.sp else 12.sp,
+                            fontWeight = FontWeight.Medium,
+                        )
+                    }
+                    inner()
+                },
+            )
+        }
+
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            NajeVoiceSelect(
+                value = voiceId,
+                onChange = onVoiceChange,
+                modifier = Modifier.weight(1f),
+            )
+            VoicePreviewButton(
+                isPlaying = playingVoiceSample == voiceId,
+                onClick = { playVoicePreview(voiceId) },
+            )
+        }
+    }
+}
+
+/** Voice dropdown selector matching NajeSelect.tsx styling for the 30 studio voices in Catalog.kt. */
+@Composable
+private fun NajeVoiceSelect(
+    value: String,
+    onChange: (String) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val dark = IsDark
+    var expanded by remember { mutableStateOf(false) }
+    val voices = VOICES
+    val formatVoice: (Voice) -> String = { v ->
+        val gender = if (v.gender == "male") L("رجالي", "Male") else L("نسائي", "Female")
+        "${v.ar} ($gender) · ${v.tone}"
+    }
+    val selected = voices.firstOrNull { it.id.equals(value, ignoreCase = true) }
+    val displayText = selected?.let(formatVoice) ?: value
+    val fieldBg = if (dark) Color(0xFF09090B) else Color.White
+    val borderZinc = if (dark) Color(0xFF27272A) else Color(0xFFE4E4E7)
+    val textColor = if (dark) Color(0xFFE4E4E7) else Color(0xFF27272A)
+    val menuBg = if (dark) Color(0xFF131620) else Color.White
+
+    Box(modifier = modifier) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(36.dp)
+                .clip(RoundedCornerShape(8.dp))
+                .background(fieldBg)
+                .border(1.dp, borderZinc, RoundedCornerShape(8.dp))
+                .clickable { expanded = true }
+                .padding(horizontal = 10.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            Text(
+                text = displayText,
+                color = textColor,
+                fontSize = 12.sp,
+                fontWeight = FontWeight.SemiBold,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f),
+            )
+            Icon(LuChevronDown, null, Modifier.size(14.dp), tint = Color(0xFF71717A))
+        }
+
+        DropdownMenu(
+            expanded = expanded,
+            onDismissRequest = { expanded = false },
+            modifier = Modifier
+                .heightIn(max = 280.dp)
+                .widthIn(min = 200.dp, max = 300.dp)
+                .background(menuBg),
+        ) {
+            voices.forEach { v ->
+                val isSelected = v.id.equals(value, ignoreCase = true)
+                val rowBg = if (isSelected) (if (dark) Color.White else Color(0xFF18181B)) else Color.Transparent
+                val rowFg = if (isSelected) (if (dark) Color(0xFF18181B) else Color.White) else textColor
+                DropdownMenuItem(
+                    text = {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(10.dp))
+                                .background(rowBg)
+                                .padding(horizontal = 10.dp, vertical = 7.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            Text(
+                                text = formatVoice(v),
+                                color = rowFg,
+                                fontSize = 12.sp,
+                                fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.weight(1f),
+                            )
+                            if (isSelected) {
+                                Icon(LuCheck, null, Modifier.size(14.dp), tint = rowFg)
+                            }
+                        }
+                    },
+                    onClick = {
+                        onChange(v.id)
+                        expanded = false
+                    },
+                    contentPadding = PaddingValues(horizontal = 6.dp, vertical = 2.dp),
+                )
+            }
+        }
+    }
 }

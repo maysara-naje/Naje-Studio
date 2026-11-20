@@ -501,7 +501,11 @@ fun brandGroups(feed: List<BrandFeed>): List<List<BrandFeed>> {
     }
 }
 
+/** Owner T8 (11-20): no price lines anywhere — real token cost is metered after the fact. */
+var BRAND_SHOW_PRICES = false
+
 @Composable fun BrandQuoteLine(q: JSONObject, modifier: Modifier = Modifier) {
+    if (!BRAND_SHOW_PRICES) return
     val e = q.optDouble("estimate_points"); val m = q.optDouble("max_points"); val p = q.optDouble("points")
     val main = when { !e.isNaN() -> e; !p.isNaN() -> p; else -> null } ?: return
     Row(modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(W.canvas).border(1.dp, W.line.copy(alpha = .8f), RoundedCornerShape(12.dp)).padding(horizontal = 12.dp, vertical = 9.dp), verticalAlignment = Alignment.CenterVertically) {

@@ -357,7 +357,10 @@ private object BrandSamples {
     }
     fun clearChat() { val old = chatId; newChat(); if (!preview) BrandStore.delete(ctx, old) }
     // Owner note: Brand chats are listed in the side drawer; tapping one opens that exact conversation here.
-    LaunchedEffect(BrandOpen.pending) { BrandOpen.pending?.let { id -> BrandOpen.pending = null; if (id != chatId) openChat(id) } }
+    // From the drawer history: open that exact chat on its chat tab (not the studio form).
+    var fromHistory by remember { mutableStateOf(false) }
+    LaunchedEffect(BrandOpen.pending) { BrandOpen.pending?.let { id -> BrandOpen.pending = null; fromHistory = true; if (id != chatId) openChat(id) else session.tab = "chat" } }
+    LaunchedEffect(chatId, fromHistory) { if (fromHistory) { session.tab = "chat"; fromHistory = false } }
 
     // ── Brief loop: Core decides what it needs, Lite asks the user, answers go back until status = ready ──
     fun applyBrief(br: BriefState) {
@@ -732,8 +735,7 @@ private val BRAND_SHOWCASE = listOf(
                 }
                 if (selecting) Text(b("اسحب إصبعك على الجزء اللي بدك تعدّله، أو اضغط عليه.", "Drag over the part you want to change, or tap it."), Modifier.padding(top = 6.dp), color = W.icon, fontSize = 11.sp)
                 Insufficient.parse(j.optJSONObject("insufficient"))?.let { InsufficientCard(it, Modifier.padding(top = 10.dp)) }
-                val p = j.optDouble("points")
-                if (!p.isNaN()) Text(b("انخصم ${pts(p)} نقطة", "Charged ${pts(p)} points"), Modifier.padding(top = 4.dp), color = W.icon, fontSize = 11.sp)
+                // Owner T8: no points text under Brand results.
             }
         }
     }
@@ -854,6 +856,7 @@ private fun sizeLabel(n: Int) = if (n >= 1_000_000) String.format(java.util.Loca
 
 /** Price before starting: total, then each line (design, images, every upload). */
 @Composable private fun EstimateCard(q: JSONObject, startOpen: Boolean) {
+    if (!BRAND_SHOW_PRICES) return
     val e = q.optDouble("estimate_points"); val m = q.optDouble("max_points")
     if (e.isNaN() || m.isNaN()) return
     var open by remember(startOpen) { mutableStateOf(startOpen) }

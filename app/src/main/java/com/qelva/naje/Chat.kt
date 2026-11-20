@@ -529,14 +529,27 @@ fun ChatScreen(preview: Boolean, draft: String = "", sample: List<Msg> = emptyLi
                         // Naje Build: follow-ups edit this chat's Next.js project (only the files the change needs).
                         if (tc.optString("name") == "fullstack_engineer") { BuildPub.projectId(ctx)?.let { put("buildProjectId", it) }; put("chatId", remoteId ?: localId) } })
                         .put("brandContext", brand).put("missionContext", mctx).put("stepTitle", tc.optString("title")).put("idempotencyKey", k2)
-                    suspend fun exec(k2: String, note: String?): JSONObject = if (tc.optString("name") == "fullstack_engineer") {
+                    suspend fun exec(k2: String, note: String?): JSONObject = if (tc.optString("name") == "fullstack_engineer") { val t0 = System.currentTimeMillis() / 1000 - 15; try {
                         var done: JSONObject? = null
                         Backend.executeToolStream(body(k2, note)) { ev -> WorkLive.ingest(ev, missionId); when (ev.optString("type")) {
                             "progress" -> { steps[i] = steps[i].copy(output = ev.optString("statusMessage").ifBlank { ev.optString("activeFilePath").ifBlank { ev.optJSONObject("progress")?.optString("statusMessage").orEmpty() } }); upd(steps.toList()) }
                             "complete" -> done = ev
                             "error" -> throw ApiError(ev.optString("error", tr(R.string.s_fa1abcc3))) } }
                         done ?: throw ApiError(tr(R.string.s_4f2b6262))
-                    } else Backend.call("/api/agent/execute-tool", body(k2, note))
+                    } catch (e: Throwable) {
+                        if (e is kotlinx.coroutines.CancellationException) throw e
+                        // The build keeps running on the server when the stream drops (timeout, app in background):
+                        // wait for the project this step started and adopt it instead of failing the mission.
+                        suspend fun fresh(): JSONObject? = loadBuildProjects(false).firstOrNull { it.optLong("created_at") >= t0 }
+                        var proj: JSONObject = fresh() ?: throw e
+                        val until = System.currentTimeMillis() + 600_000
+                        while (proj.optString("status") != "ready" && System.currentTimeMillis() < until) {
+                            steps[i] = steps[i].copy(output = if (Lang.en) "Still building on the server…" else "البناء مكمّل على السيرفر…"); upd(steps.toList())
+                            kotlinx.coroutines.delay(10_000); proj = fresh() ?: proj }
+                        if (proj.optString("status") != "ready") throw e
+                        BuildPub.adopt(ctx, proj, null); BuildView.url = proj.optString("preview_url").takeIf { it.startsWith("http") }
+                        JSONObject().put("output", JSONObject().put("projectName", proj.optString("name")).put("previewUrl", proj.optString("preview_url")).put("message", (if (Lang.en) "Site ready: " else "الموقع جاهز: ") + proj.optString("name")))
+                    } } else Backend.call("/api/agent/execute-tool", body(k2, note))
                     val res = runCatching {
                         var r = exec(key, null)
                         val a = r.optJSONObject("audit")
@@ -815,7 +828,7 @@ fun Composer(input: String, onInput: (String) -> Unit, busy: Boolean, studio: St
         val buildFill = if (buildBox) (if (IsDark) Color(0xFF131620) else Color(0xFFF4F4F7)) else fill
         // Owner note (Brand): a light glass touch on the box.
         val brandGlass = glass && studio?.id == "brand"
-        Surface(color = if (brandGlass) (if (IsDark) Color(0xCC18181B) else Color(0xC7FFFFFF)) else if (buildBox) buildFill else (if (IsDark) Color(0xFF18181B) else Color.White), shape = RoundedCornerShape(if (buildBox) 22.dp else 28.dp), border = BorderStroke(1.dp, if (IsDark) androidx.compose.ui.graphics.Color.White.copy(alpha = .14f) else androidx.compose.ui.graphics.Color(0xFFC8C8D0)), shadowElevation = if (glass) 10.dp else 14.dp) {
+        Surface(color = if (brandGlass) (if (IsDark) Color(0xE018181B) else Color(0xE6FFFFFF)) else if (buildBox) buildFill else (if (IsDark) Color(0xFF18181B) else Color.White), shape = RoundedCornerShape(if (buildBox) 22.dp else 28.dp), border = BorderStroke(1.dp, if (IsDark) androidx.compose.ui.graphics.Color.White.copy(alpha = .14f) else androidx.compose.ui.graphics.Color(0xFFC8C8D0)), shadowElevation = if (glass) 10.dp else 14.dp) {
             Column(Modifier.fillMaxWidth()) {
                 Box(Modifier.fillMaxWidth()) {
                 if (buildBox && !hasText && (busy || liveHint.isNotBlank())) {

@@ -60,7 +60,7 @@ fun hasTimeline(m: Msg) = m.role == "assistant" && (m.thought.isNotBlank() || m.
         }
         AnimatedVisibility(open, enter = if (still) fadeIn(tween(0)) else fadeIn(tween(180)) + expandVertically(tween(180)), exit = fadeOut(tween(120)) + shrinkVertically(tween(120))) {
             Column(Modifier.padding(start = 14.dp, top = 6.dp)) {
-                val rows = m.steps.map { it.title to it.output } + (if (m.thought.isNotBlank()) listOf(L("ملخص التفكير", "Thinking summary") to m.thought.trim()) else emptyList())
+                val rows = m.steps.map { it.title to it.output } + (if (m.thought.isNotBlank()) parseThoughtTimeline(m.thought) else emptyList())
                 rows.forEachIndexed { i, (title, body) ->
                     Row {
                         Column(Modifier.width(12.dp), horizontalAlignment = Alignment.CenterHorizontally) {
@@ -68,9 +68,11 @@ fun hasTimeline(m: Msg) = m.role == "assistant" && (m.thought.isNotBlank() || m.
                             if (i < rows.lastIndex) Box(Modifier.padding(top = 2.dp).width(1.dp).height(if (body.isBlank()) 20.dp else 36.dp).background(W.zinc300))
                         }
                         Spacer(Modifier.width(8.dp))
-                        Column(Modifier.padding(bottom = 10.dp)) {
-                            Text(title, color = W.ink, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, letterSpacing = 0.sp, lineHeight = 20.sp)
-                            if (body.isNotBlank()) Text(body.take(if (i == rows.lastIndex) 1200 else 220), color = W.muted, fontSize = 12.5.sp, lineHeight = 21.sp, letterSpacing = 0.sp)
+                        // AI Studio v7 timeline: bold step heading (15.5sp, #141413) + markdown body (14.5sp, leading 1.78, zinc-600).
+                        Column(Modifier.padding(bottom = 14.dp)) {
+                            if (title.isNotBlank()) Text(title, color = W.reply, fontSize = 15.5.sp, fontWeight = FontWeight.Bold, letterSpacing = 0.sp, lineHeight = 22.sp)
+                            if (body.isNotBlank()) androidx.compose.runtime.CompositionLocalProvider(androidx.compose.material3.LocalContentColor provides W.icon) {
+                                Box(Modifier.padding(top = if (title.isNotBlank()) 4.dp else 0.dp)) { RichText(body.take(4000)) } }
                         }
                     }
                 }
@@ -79,8 +81,26 @@ fun hasTimeline(m: Msg) = m.role == "assistant" && (m.thought.isNotBlank() || m.
     }
 }
 
+/** AI Studio v7 parseThoughtTimeline: split on blank lines; a standalone **bold** / # heading line becomes the step title;
+ *  internal engine names read as «نظام ناجي الذكي». */
+fun parseThoughtTimeline(raw: String): List<Pair<String, String>> {
+    val clean = raw.replace(Regex("(?i)google adk|naje_adk_computer_agent|gemini-[\\w.\\-]+"), if (Lang.en) "Naje smart system" else "نظام ناجي الذكي").trim()
+    val out = mutableListOf<Pair<String, String>>()
+    clean.split(Regex("\\n{2,}")).map { it.trim() }.filter { it.isNotBlank() }.forEach { chunk ->
+        val lines = chunk.lines(); val first = lines.first().trim()
+        val h = Regex("^(?:#{1,4}\\s+(.+)|\\*\\*(.+?)\\*\\*:?)$").matchEntire(first)
+        val title = h?.let { (it.groupValues[1].ifBlank { it.groupValues[2] }).trim() }
+        val body = if (title != null) lines.drop(1).joinToString("\n").trim() else chunk
+        if (title != null && body.isBlank() && out.isNotEmpty() && out.last().second.isBlank()) out[out.lastIndex] = out.last().first to title
+        else if (title == null && out.isNotEmpty() && out.last().second.isBlank()) out[out.lastIndex] = out.last().first to body
+        else out += (title ?: "") to body
+    }
+    if (out.isNotEmpty() && out.first().first.isBlank()) out[0] = (if (Lang.en) "Thinking summary" else "ملخص التفكير") to out[0].second
+    return out
+}
+
 /** f6 — the receipt shows only after a real charge; detail lists only fields the server actually sent. */
-fun wantsReceipt(m: Msg, hasUi: Boolean) = m.role == "assistant" && (m.cost ?: 0.0) > 0.0 && (hasUi || m.media.isNotEmpty() || m.steps.size >= 2)
+fun wantsReceipt(m: Msg, hasUi: Boolean) = false && m.role == "assistant" // owner T8: no cost lines under replies && (m.cost ?: 0.0) > 0.0 && (hasUi || m.media.isNotEmpty() || m.steps.size >= 2)
 
 @Composable fun CostReceipt(m: Msg, startOpen: Boolean = false) {
     val c = m.cost ?: return

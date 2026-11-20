@@ -125,6 +125,32 @@ private val LuSlidersHorizontal: ImageVector by lazy {
 private val LuSearch: ImageVector by lazy {
     lu("search", "M11 3a8 8 0 1 0 0 16a8 8 0 1 0 0-16z", "m21 21-4.34-4.34")
 }
+private val LuCheckBold: ImageVector by lazy {
+    lu("check-bold", "M20 6 9 17l-5-5", sw = 2.8f)
+}
+
+/** Voice chat configuration payload state (mirrors VoiceChatPanel.tsx buildVoiceChatPayload). */
+data class VoiceChatPayloadState(
+    val voiceMode: String = "single",
+    val voiceTier: String = "core",
+    val selectedVoice: String = "Kore",
+    val speaker1Voice: String = "Puck",
+    val speaker2Voice: String = "Kore",
+    val speaker1Name: String = "",
+    val speaker2Name: String = "",
+    val deliveryStyle: String = "default",
+)
+
+/** Mirrors VoiceChatPanel.tsx buildVoiceChatPayload for 1:1 server parity. */
+fun buildVoiceChatPayload(state: VoiceChatPayloadState): JSONObject = JSONObject()
+    .put("voiceMode", state.voiceMode)
+    .put("voiceTier", state.voiceTier.ifBlank { "core" })
+    .put("selectedVoice", state.selectedVoice)
+    .put("speaker1Voice", state.speaker1Voice)
+    .put("speaker2Voice", state.speaker2Voice)
+    .put("speaker1Name", state.speaker1Name)
+    .put("speaker2Name", state.speaker2Name)
+    .put("deliveryStyle", state.deliveryStyle)
 
 /** Voice script billing estimate (mirrors src/lib/voicePricing.ts calcVoicePointsCost). */
 data class VoiceCostEstimate(
@@ -268,7 +294,7 @@ object VoicePreviewPlayer {
     private var tts: TextToSpeech? = null
     private val main = Handler(Looper.getMainLooper())
 
-    private val liveSampleMap = mapOf(
+    internal val liveSampleMap = mapOf(
         "sanad" to "Charon",
         "layan" to "Kore",
         "noor" to "Aoede",
@@ -429,23 +455,36 @@ class LiveSession(private val ctx: Context, private val scope: CoroutineScope) {
     private val am = ctx.getSystemService(Context.AUDIO_SERVICE) as AudioManager
     private var focus: AudioFocusRequest? = null
 
-    private var retries = 0; private var lastVoice = ""; private var lastPersona = "assistant"; private var lastDual: DualSpeakersConfig? = null; private var lastTier = "core"; private var lastDelivery = "default"
+    private var retries = 0; private var lastVoice = ""; private var lastPersona = "assistant"; private var lastDual: DualSpeakersConfig? = null; private var lastTier = "core"; private var lastDelivery = "default"; private var lastVoicePayload: VoiceChatPayloadState? = null
     var camera by mutableStateOf(false)
-    fun start(voice: String, persona: String = "assistant", dual: DualSpeakersConfig? = null, tier: String = "core", delivery: String = "default") {
-        lastVoice = voice; lastPersona = persona; lastDual = dual; lastTier = tier; lastDelivery = delivery
+    fun start(
+        voice: String,
+        persona: String = "assistant",
+        dual: DualSpeakersConfig? = null,
+        tier: String = "core",
+        delivery: String = "default",
+        voicePayload: VoiceChatPayloadState? = null,
+    ) {
+        lastVoice = voice; lastPersona = persona; lastDual = dual; lastTier = tier; lastDelivery = delivery; lastVoicePayload = voicePayload
+        val effectivePayload = voicePayload ?: VoiceChatPayloadState(
+            voiceMode = if (dual != null) "dual" else "single",
+            voiceTier = tier.ifBlank { "core" },
+            selectedVoice = VoicePreviewPlayer.liveSampleMap[voice.lowercase(Locale.ROOT)] ?: voice,
+            speaker1Voice = dual?.voice1 ?: "Puck",
+            speaker2Voice = dual?.voice2 ?: "Kore",
+            speaker1Name = dual?.name1 ?: "",
+            speaker2Name = dual?.name2 ?: "",
+            deliveryStyle = delivery,
+        )
         jobs += scope.launch(Dispatchers.IO) {
             runCatching {
                 ws = Backend.socket("/api/live", object : WebSocketListener() {
                     override fun onOpen(w: WebSocket, r: Response) {
-                        val payload = JSONObject().put("type", "start").put("voice", voice).put("persona", persona).put("lang", if (Lang.en) "en" else "ar")
-                            .put("voiceTier", tier).put("deliveryStyle", delivery)
-                        if (dual != null) {
-                            payload.put("voiceMode", "dual")
-                                .put("speaker1Name", dual.name1).put("speaker2Name", dual.name2)
-                                .put("speaker1Voice", dual.voice1).put("speaker2Voice", dual.voice2)
-                        } else {
-                            payload.put("voiceMode", "single")
-                        }
+                        val payload = buildVoiceChatPayload(effectivePayload)
+                            .put("type", "start")
+                            .put("voice", voice)
+                            .put("persona", persona)
+                            .put("lang", if (Lang.en) "en" else "ar")
                         w.send(payload.toString())
                     }
                     override fun onMessage(w: WebSocket, b: ByteString) { val a = b.toByteArray(); outLevel = rms(a); if (status != "ended") status = "speaking"; play.trySend(a) }
@@ -453,7 +492,7 @@ class LiveSession(private val ctx: Context, private val scope: CoroutineScope) {
                     override fun onFailure(w: WebSocket, e: Throwable, r: Response?) {
                         // A dropped network mid-call: one quiet reconnect (new metered session) before giving up.
                         if (status in listOf("listening", "speaking") && retries < 1 && r == null) { retries++; status = "reconnecting"; ws = null
-                            scope.launch { delay(1500); if (status == "reconnecting") start(lastVoice, lastPersona, lastDual, lastTier, lastDelivery) }; return }
+                            scope.launch { delay(1500); if (status == "reconnecting") start(lastVoice, lastPersona, lastDual, lastTier, lastDelivery, lastVoicePayload) }; return }
                         if (status != "ended") { error = if (r?.code == 404) L("المكالمات المباشرة مش متاحة لسا.", "Live calls aren't available yet.") else L("انقطع الاتصال بالمكالمة.", "The call dropped."); stop() } }
                     override fun onClosed(w: WebSocket, c: Int, r: String) { stop() }
                 })
@@ -524,14 +563,12 @@ class LiveSession(private val ctx: Context, private val scope: CoroutineScope) {
         return if (n == 0) 0f else sqrt(s / n).toFloat().times(4f).coerceIn(0f, 1f) }
 }
 
-/** Empty composer → call button: a three-bar waveform glyph whose bars idle-sway. */
-/** §B2 empty-composer state: an ink «كلّمني» pill with a still waveform glyph. Opens the live call. */
+/** §B2 empty-composer state: an ink «تكلم» pill with the exact NajeCallWave vector icon (w-5 h-5). Opens the live call. */
 @Composable fun LiveCallButton(size: Dp = 40.dp) {
     Row(Modifier.height(size).pressScale(.97f).clip(CircleShape).background(Ink).clickable { LiveCall.open = true }.padding(horizontal = 14.dp)
         .semantics { contentDescription = L("مكالمة مباشرة مع ناجي", "Live call with NAJE") }, verticalAlignment = Alignment.CenterVertically) {
         val c = Paper
-        Canvas(Modifier.size(16.dp)) { val w = this.size.width; val h = this.size.height
-            listOf(.45f, .9f, .6f).forEachIndexed { i, k -> val x = w * (.2f + .3f * i); drawLine(c, Offset(x, h / 2 - h * k / 2), Offset(x, h / 2 + h * k / 2), 2.dp.toPx(), StrokeCap.Round) } }
+        Icon(NajeCallWave, contentDescription = null, modifier = Modifier.size(20.dp), tint = c)
         Spacer(Modifier.width(6.dp)); Text(L("تكلم", "Talk"), color = c, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
     }
 }
@@ -610,7 +647,17 @@ private var s0: LiveSession? = null
         VoicePreviewPlayer.stop()
         started = true
         val dualCfg = if (voiceMode == "dual") DualSpeakersConfig(speaker1Name, speaker2Name, speaker1Voice, speaker2Voice) else null
-        s.start(voice, persona, dualCfg, tier = voiceTier, delivery = deliveryStyle)
+        val voicePayload = VoiceChatPayloadState(
+            voiceMode = voiceMode,
+            voiceTier = voiceTier,
+            selectedVoice = selectedStudioVoice,
+            speaker1Voice = speaker1Voice,
+            speaker2Voice = speaker2Voice,
+            speaker1Name = speaker1Name,
+            speaker2Name = speaker2Name,
+            deliveryStyle = deliveryStyle,
+        )
+        s.start(voice, persona, dualCfg, tier = voiceTier, delivery = deliveryStyle, voicePayload = voicePayload)
     }
     Dialog(finish, DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)) {
         // Round 2 call screen: web-style quiet chrome · orb + one large live line · a single control dock.
@@ -691,40 +738,33 @@ private var s0: LiveSession? = null
                         }
                     }
 
-                    // Single voice picker OR Dual speakers summary card
+                    // G5-016: Single voice picker cards OR Dual speakers summary card
                     if (voiceMode == "single") {
+                        val catalogVoices = VOICES
                         Row(
                             Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
-                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
                             LiveVoices.forEach { (id, name) ->
-                                val selected = voice == id
-                                val isPlaying = VoicePreviewPlayer.playing == id
-                                Row(
-                                    modifier = Modifier
-                                        .clip(RoundedCornerShape(12.dp))
-                                        .background(if (selected) W.ink else W.canvas)
-                                        .border(1.dp, if (selected) W.ink else W.line, RoundedCornerShape(12.dp))
-                                        .clickable { voice = id }
-                                        .padding(start = 12.dp, end = 4.dp, top = 4.dp, bottom = 4.dp),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                                ) {
-                                    Text(
-                                        name,
-                                        color = if (selected) W.inverse else W.icon,
-                                        fontSize = 13.sp,
-                                        fontWeight = FontWeight.SemiBold,
-                                    )
-                                    VoicePreviewButton(
-                                        isPlaying = isPlaying,
-                                        onClick = { VoicePreviewPlayer.toggle(ctx, id, preview) },
-                                        size = 28.dp,
-                                        iconSize = 12.dp,
-                                        invertedOnSelected = selected,
-                                    )
-                                }
+                                val engineId = VoicePreviewPlayer.liveSampleMap[id.lowercase(Locale.ROOT)] ?: id
+                                val meta = catalogVoices.firstOrNull { it.id.equals(engineId, ignoreCase = true) }
+                                val genderText = if (meta?.gender == "male") L("رجالي", "Male") else L("نسائي", "Female")
+                                val toneText = meta?.tone ?: ""
+                                val subtitle = if (toneText.isNotEmpty()) "$genderText · $toneText" else genderText
+                                VoiceCard(
+                                    name = name,
+                                    voiceId = engineId,
+                                    subtitle = subtitle,
+                                    isSelected = voice == id,
+                                    isPlaying = VoicePreviewPlayer.playing == id,
+                                    onSelect = {
+                                        voice = id
+                                        selectedStudioVoice = engineId
+                                    },
+                                    onTogglePlay = { VoicePreviewPlayer.toggle(ctx, id, preview) },
+                                    modifier = Modifier.width(204.dp),
+                                )
                             }
                         }
                     } else {
@@ -888,6 +928,7 @@ fun VoicePreviewButton(
     iconSize: Dp = 14.dp,
     invertedOnSelected: Boolean = false,
     subtleSurface: Boolean = false,
+    cardPlayVariant: Boolean = false,
     contentDesc: String? = null,
 ) {
     val dark = IsDark
@@ -895,6 +936,7 @@ fun VoicePreviewButton(
         isPlaying && invertedOnSelected -> if (dark) Color(0xFF18181B) else Color.White.copy(alpha = 0.20f)
         isPlaying -> if (dark) Color.White else Color(0xFF18181B)
         invertedOnSelected -> Color.Transparent
+        cardPlayVariant -> Color.Transparent
         subtleSurface -> if (dark) Color(0xFF18181B) else Color(0xFFFAFAFA)
         else -> if (dark) Color(0xFF09090B) else Color.White
     }
@@ -908,6 +950,7 @@ fun VoicePreviewButton(
         isPlaying && invertedOnSelected -> Color.White
         isPlaying -> if (dark) Color(0xFF18181B) else Color.White
         invertedOnSelected -> if (dark) Color(0xFF18181B) else Color.White
+        cardPlayVariant -> if (dark) Color(0xFFD4D4D8) else Color(0xFF52525B)
         else -> if (dark) Color(0xFFD4D4D8) else Color(0xFF3F3F46)
     }
     val shape = RoundedCornerShape(8.dp)
@@ -929,6 +972,99 @@ fun VoicePreviewButton(
             contentDescription = null,
             modifier = Modifier.size(iconSize),
             tint = tint,
+        )
+    }
+}
+
+/**
+ * Single voice card (1:1 port of VoiceChatPanel.tsx lines 829-872, G5-016).
+ * p-3 (12dp) rounded-xl (12dp) border, selected = bg-zinc-900 dark:bg-white text-white/zinc-900 shadow-xs,
+ * bold name + mono id + Check (stroke 2.8), gender · tone 10.5sp, w-8 h-8 (32dp) Play/Square toggle.
+ */
+@Composable
+fun VoiceCard(
+    name: String,
+    voiceId: String,
+    subtitle: String,
+    isSelected: Boolean,
+    isPlaying: Boolean,
+    onSelect: () -> Unit,
+    onTogglePlay: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val dark = IsDark
+    val cardShape = RoundedCornerShape(12.dp)
+    val primaryBg = if (dark) Color.White else Color(0xFF18181B)
+    val primaryFg = if (dark) Color(0xFF18181B) else Color.White
+    val unselectedBg = if (dark) Color(0xFF09090B) else Color.White
+    val unselectedBorder = if (dark) Color(0xFF27272A) else Color(0xFFE4E4E7)
+    val unselectedFg = if (dark) Color(0xFFF4F4F5) else Color(0xFF18181B)
+    val mutedColor = if (dark) Color(0xFFA1A1AA) else Color(0xFF71717A)
+
+    val cardBg = if (isSelected) primaryBg else unselectedBg
+    val cardBorder = if (isSelected) primaryBg else unselectedBorder
+    val cardFg = if (isSelected) primaryFg else unselectedFg
+
+    Row(
+        modifier = modifier
+            .then(
+                if (isSelected) Modifier.shadow(
+                    elevation = 1.dp,
+                    shape = cardShape,
+                    ambientColor = Color.Black.copy(alpha = 0.06f),
+                    spotColor = Color.Black.copy(alpha = 0.10f),
+                ) else Modifier
+            )
+            .clip(cardShape)
+            .background(cardBg)
+            .border(1.dp, cardBorder, cardShape)
+            .clickable(onClick = onSelect)
+            .padding(12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+        Column(Modifier.weight(1f)) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                Text(
+                    text = name,
+                    color = cardFg,
+                    fontSize = 12.sp,
+                    fontWeight = FontWeight.ExtraBold,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f, fill = false),
+                )
+                Text(
+                    text = voiceId,
+                    color = if (isSelected) cardFg.copy(alpha = 0.70f) else Color(0xFFA1A1AA),
+                    fontFamily = FontFamily.Monospace,
+                    fontSize = 10.sp,
+                    maxLines = 1,
+                )
+                if (isSelected) {
+                    Icon(LuCheckBold, null, Modifier.size(14.dp), tint = cardFg)
+                }
+            }
+            Text(
+                text = subtitle,
+                color = if (isSelected) cardFg.copy(alpha = 0.80f) else mutedColor,
+                fontSize = 10.5.sp,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.padding(top = 2.dp),
+            )
+        }
+        VoicePreviewButton(
+            isPlaying = isPlaying,
+            onClick = onTogglePlay,
+            size = 32.dp,
+            iconSize = 14.dp,
+            invertedOnSelected = isSelected,
+            cardPlayVariant = true,
+            contentDesc = L("معاينة صوت $name", "Preview $voiceId voice"),
         )
     }
 }
@@ -2211,7 +2347,7 @@ fun VoiceStudioSettingsScreen(
                             }
                         }
 
-                        // G5-015: Voices Grid (1 col mobile / 2 cols wide, max-h-[460dp] scrollable)
+                        // G5-015 / G5-016 / G5-017: Voices Grid (1 col mobile / 2 cols wide, max-h-[460dp] scrollable)
                         if (filteredVoices.isEmpty()) {
                             Box(
                                 modifier = Modifier.fillMaxWidth().padding(vertical = 40.dp),
@@ -2221,6 +2357,7 @@ fun VoiceStudioSettingsScreen(
                                     text = L("ما في أصوات مطابقة للبحث.", "No matching voices found."),
                                     color = Color(0xFF71717A),
                                     fontSize = 12.sp,
+                                    textAlign = androidx.compose.ui.text.style.TextAlign.Center,
                                 )
                             }
                         } else {
@@ -2242,73 +2379,16 @@ fun VoiceStudioSettingsScreen(
                                             val isSelected = activeVoiceId.equals(v.id, ignoreCase = true)
                                             val isPlaying = playingVoiceSample.equals(v.id, ignoreCase = true)
                                             val genderText = if (v.gender == "male") L("رجالي", "Male") else L("نسائي", "Female")
-                                            val cardShape = RoundedCornerShape(12.dp)
-                                            val cardBg = if (isSelected) primaryBg else inputBg
-                                            val cardBorder = if (isSelected) primaryBg else borderZinc
-                                            val cardFg = if (isSelected) primaryFg else titleColor
-
-                                            Row(
-                                                modifier = Modifier
-                                                    .weight(1f)
-                                                    .then(
-                                                        if (isSelected) Modifier.shadow(
-                                                            elevation = 1.dp,
-                                                            shape = cardShape,
-                                                            ambientColor = Color.Black.copy(alpha = 0.06f),
-                                                            spotColor = Color.Black.copy(alpha = 0.10f),
-                                                        ) else Modifier
-                                                    )
-                                                    .clip(cardShape)
-                                                    .background(cardBg)
-                                                    .border(1.dp, cardBorder, cardShape)
-                                                    .clickable { handleAssignVoice(v.id) }
-                                                    .padding(12.dp),
-                                                verticalAlignment = Alignment.CenterVertically,
-                                                horizontalArrangement = Arrangement.spacedBy(10.dp),
-                                            ) {
-                                                Column(Modifier.weight(1f)) {
-                                                    Row(
-                                                        verticalAlignment = Alignment.CenterVertically,
-                                                        horizontalArrangement = Arrangement.spacedBy(6.dp),
-                                                    ) {
-                                                        Text(
-                                                            text = v.ar,
-                                                            color = cardFg,
-                                                            fontSize = 12.sp,
-                                                            fontWeight = FontWeight.ExtraBold,
-                                                            maxLines = 1,
-                                                            overflow = TextOverflow.Ellipsis,
-                                                            modifier = Modifier.weight(1f, fill = false),
-                                                        )
-                                                        Text(
-                                                            text = v.id,
-                                                            color = if (isSelected) cardFg.copy(alpha = 0.70f) else Color(0xFFA1A1AA),
-                                                            fontFamily = FontFamily.Monospace,
-                                                            fontSize = 10.sp,
-                                                            maxLines = 1,
-                                                        )
-                                                        if (isSelected) {
-                                                            Icon(LuCheck, null, Modifier.size(14.dp), tint = cardFg)
-                                                        }
-                                                    }
-                                                    Text(
-                                                        text = "$genderText · ${v.tone}",
-                                                        color = if (isSelected) cardFg.copy(alpha = 0.80f) else mutedColor,
-                                                        fontSize = 10.5.sp,
-                                                        maxLines = 1,
-                                                        overflow = TextOverflow.Ellipsis,
-                                                        modifier = Modifier.padding(top = 2.dp),
-                                                    )
-                                                }
-                                                VoicePreviewButton(
-                                                    isPlaying = isPlaying,
-                                                    onClick = { playVoicePreview(v.id) },
-                                                    size = 32.dp,
-                                                    iconSize = 14.dp,
-                                                    invertedOnSelected = isSelected,
-                                                    contentDesc = L("معاينة صوت ${v.ar}", "Preview ${v.id} voice"),
-                                                )
-                                            }
+                                            VoiceCard(
+                                                name = v.ar,
+                                                voiceId = v.id,
+                                                subtitle = "$genderText · ${v.tone}",
+                                                isSelected = isSelected,
+                                                isPlaying = isPlaying,
+                                                onSelect = { handleAssignVoice(v.id) },
+                                                onTogglePlay = { playVoicePreview(v.id) },
+                                                modifier = Modifier.weight(1f),
+                                            )
                                         }
                                         if (rowVoices.size < cols) {
                                             Spacer(Modifier.weight(1f))

@@ -213,7 +213,7 @@ object Backend {
                             else -> null
                         }
                     }.getOrNull()
-                    val ins = if (r.code == 402) Insufficient.parse(t)?.also { PayGate.reason = it; if (t.contains("\"balance_points\"")) LiveBalance.set(it.balance) } else null
+                    val ins = if (r.code == 402 || r.code == 400) Insufficient.parse(t)?.also { PayGate.reason = it; if (t.contains("\"balance_points\"")) LiveBalance.set(it.balance) } else null
                     throw ApiError(ins?.message ?: m ?: when (r.code) { 401, 403 -> tr(R.string.s_b0f5ce91); 402 -> tr(R.string.s_65c0c18e); 429 -> tr(R.string.s_6fe6139f)
                         in 500..599 -> tr(R.string.s_c40ee655); else -> tr(R.string.s_a6cc0bd9, r.code) }, r.code, ins?.let { Insufficient.CODE }, insufficient = ins)
                 }
@@ -300,13 +300,13 @@ object Backend {
     suspend fun cvAskForm(cv: JSONObject, targetRole: String = "") = try {
         v1("/cv/ask-form", JSONObject().put("cv", cv).put("target_role", targetRole))
     } catch (e: ApiError) {
-        if (e.code == 402) { e.insufficient?.let { PayGate.reason = it }; PayGate.show = true }
+        if (e.code == 402 || e.insufficient != null) { e.insufficient?.let { PayGate.reason = it }; PayGate.show = true }
         throw e
     }
     suspend fun cvAskFormApply(cv: JSONObject, answers: JSONObject) = try {
         v1("/cv/ask-form/apply", JSONObject().put("cv", cv).put("answers", answers))
     } catch (e: ApiError) {
-        if (e.code == 402) { e.insufficient?.let { PayGate.reason = it }; PayGate.show = true }
+        if (e.code == 402 || e.insufficient != null) { e.insufficient?.let { PayGate.reason = it }; PayGate.show = true }
         throw e
     }
     /** GET a binary (zip) with the session token into [out]. Retries once after a 401 refresh. A missing body is a failure, not an empty file. */
@@ -409,7 +409,7 @@ object Backend {
         val res = try {
             JSONObject(raw(BuildConfig.API_BASE + path, body).ifBlank { "{}" })
         } catch (e: ApiError) {
-            if (isLiveTurn && e.code == 402) {
+            if (isLiveTurn && (e.code == 402 || e.insufficient != null)) {
                 val ins = e.insufficient ?: Insufficient(
                     0.05, LiveBalance.value ?: 0.0, true, true, 0.0, null, "live",
                     e.message.orEmpty().ifBlank { "رصيد النقاط ما بيكفي لتكمل المكالمة." },
@@ -431,7 +431,14 @@ object Backend {
             throw ApiError(ins.message, 402, Insufficient.CODE, insufficient = ins)
         }
         val synced = syncBalanceFrom(res, allowTopBalance = path == "/api/user/balance" || path == "/api/points/wallet")
-        if (!synced && path == "/api/play/verify" && res.optString("status") in setOf("credited", "already_credited")) {
+        // GC-062: Play verify/subscription/sync — syncBalanceFrom already updates LiveBalance from wallet.balance / newBalance;
+        // after INAPP top-up credit, also refresh LiveBalance (if missing) and call Billing.sync() so dated wallet lots stay fresh.
+        if (path == "/api/play/verify" && res.optString("status") in setOf("credited", "already_credited")) {
+            warmScope.launch {
+                if (!synced) LiveBalance.refresh()
+                runCatching { withContext(Dispatchers.Main) { Billing.sync() } }
+            }
+        } else if (!synced && (path == "/api/play/sync" || path == "/api/play/subscription/verify") && res.optDouble("points_added", 0.0) > 0.0) {
             warmScope.launch { LiveBalance.refresh() }
         }
         if (!synced && path == "/api/agent/execute-tool" && !res.optBoolean("duplicate", false)) {
@@ -636,7 +643,7 @@ object Backend {
                                 429, "in_flight", retryAfter
                             )
                         }
-                        val ins = if (r.code == 402) Insufficient.parse(parsed)?.also { PayGate.reason = it; if (t.contains("\"balance_points\"")) LiveBalance.set(it.balance) } else null
+                        val ins = if (r.code == 402 || r.code == 400) Insufficient.parse(parsed)?.also { PayGate.reason = it; if (t.contains("\"balance_points\"")) LiveBalance.set(it.balance) } else null
                         if (ins != null) throw ApiError(ins.message, 402, Insufficient.CODE, retryAfter, ins)
                         throw ApiError(errMsg ?: if (r.code == 402) tr(R.string.s_65c0c18e) else if (r.code in listOf(401, 403)) tr(R.string.s_b0f5ce91) else if (r.code == 429) tr(R.string.s_6fe6139f) else tr(R.string.s_a6cc0bd9, r.code), r.code, errCode, retryAfter)
                     }

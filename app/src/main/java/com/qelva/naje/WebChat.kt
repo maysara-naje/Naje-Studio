@@ -1982,12 +1982,11 @@ fun WebComposer(input: String, onInput: (String) -> Unit, busy: Boolean, onStop:
                         textStyle = MaterialTheme.typography.bodyLarge.copy(fontSize = 12.sp, lineHeight = 19.5.sp, textDirection = androidx.compose.ui.text.style.TextDirection.Content),
                         colors = fieldColors)
                     cost?.let { c ->
-                        val flash = System.currentTimeMillis() < ChargeFlash.until
-                        if (flash) LaunchedEffect(ChargeFlash.until) { while (System.currentTimeMillis() < ChargeFlash.until) kotlinx.coroutines.delay(40) }
+                        // GC-067: silent composer cost label matching AI Studio TextChatPanel.tsx (no ChargeFlash ink animation).
                         Text(
                             c,
                             Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
-                            color = if (flash) Ink else if (IsDark) Color(0xFFA1A1AA) else Color(0xFF71717A),
+                            color = if (IsDark) Color(0xFFA1A1AA) else Color(0xFF71717A),
                             fontSize = 11.sp,
                             style = TextStyle(fontFeatureSettings = "tnum", textDirection = androidx.compose.ui.text.style.TextDirection.Content),
                             maxLines = 1,

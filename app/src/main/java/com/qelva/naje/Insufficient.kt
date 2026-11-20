@@ -23,9 +23,13 @@ data class Insufficient(
     val messageAr: String, val messageEn: String,
 ) {
     val message: String get() = if (Lang.en) messageEn.ifBlank { fallbackEn() } else messageAr.ifBlank { fallbackAr() }
-    private fun fallbackAr() = (if (stopped) "وقفنا لأنه الرصيد خلص، وحفظنا الشغل اللي خلص. " else "") +
+    private fun fallbackAr() = if (stopped)
+        "وقّفت المهمة لأنو رصيدك خلص. صرفنا ${fmtPts(spent)} نقطة وحفظنا الشغل اللي خلص لهلأ. باقي المهمة بدها تقريباً ${fmtPts(estimate)} نقطة، ورصيدك ${fmtPts(balance)} نقطة. اشحن رصيدك وكمّل من مكان ما وقفنا."
+    else
         "ما عندك رصيد يكفي. التكلفة الحالية للمهمة تقريباً ${fmtPts(estimate)} نقطة، ورصيدك ${fmtPts(balance)} نقطة."
-    private fun fallbackEn() = (if (stopped) "Stopped: your balance ran out; the work so far is saved. " else "") +
+    private fun fallbackEn() = if (stopped)
+        "Stopped: your balance ran out. ${fmtPts(spent)} points were spent and the work so far is saved. The rest needs about ${fmtPts(estimate)} points; your balance is ${fmtPts(balance)}."
+    else
         "Not enough balance. This task costs about ${fmtPts(estimate)} points and your balance is ${fmtPts(balance)} points."
 
     companion object {

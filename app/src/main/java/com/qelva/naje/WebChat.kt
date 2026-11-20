@@ -242,6 +242,9 @@ fun WebChatScreen(preview: Boolean, type: String, draft: String = "", sample: Li
                 ?: uCost?.optDouble("points")?.takeIf { !uCost.isNull("points") && !it.isNaN() }, tokIn = u?.optInt("inputTokens")?.takeIf { u.has("inputTokens") } ?: det.prompt.takeIf { it > 0 }, tokOut = u?.optInt("outputTokens")?.takeIf { u.has("outputTokens") } ?: det.visibleOutput.takeIf { it > 0 },
             thinkMs = m.optLong("thinkMs").takeIf { it > 0 }, searches = m.optInt("searches"), balanceAfter = null, thought = m.optString("thought"), memoryNotes = notesFromJson(m))
             if (u != null) MsgExtrasStore.setUsageCost(msg.id, u)
+            m.optJSONObject("uiBillingReceipt")?.let { rJson ->
+                UiBillingReceipt.fromJson(rJson)?.let { MsgExtrasStore.setUiReceipt(msg.id, it, rJson) }
+            }
             m.optJSONObject("computerUse")?.let { cu -> MsgExtrasStore.setComputerUse(msg.id, ComputerUseData.fromJson(cu), cu) }
             msg }
             if (msgs.isEmpty()) { msgs.addAll(mapped); restoreReactions(r, msgs) }
@@ -401,6 +404,24 @@ fun WebChatScreen(preview: Boolean, type: String, draft: String = "", sample: Li
                             ComputerActionStep(2, "screenshot", reasoning = if (Lang.en) "Captured viewport" else "التقاط لقطة الشاشة"),
                         ),
                         durationMs = 2400L,
+                    ),
+                )
+            }
+        } else if (preview && PreviewFlags.screen == "receipt-open") {
+            val target = msgs.lastOrNull { it.role == "assistant" }
+            if (target != null && MsgExtrasStore.uiReceipt(target.id) == null) {
+                MsgExtrasStore.setUiReceipt(
+                    target.id,
+                    UiBillingReceipt(
+                        receiptId = "rcpt_1763665200_a8f2k",
+                        timestamp = System.currentTimeMillis(),
+                        grandTotal = 4.258,
+                        currency = "نقطة",
+                        breakdown = UiBillingBreakdown(
+                            code = UiBillingCodeBreakdown(tokens = 6420, inputTokens = 1820, outputTokens = 4600, cost = 0.898),
+                            images = UiBillingMediaBreakdown(count = 2, cost = 3.36, slots = listOf("gen-hero", "gen-feature")),
+                            videos = UiBillingMediaBreakdown(),
+                        ),
                     ),
                 )
             }
@@ -639,6 +660,42 @@ fun WebChatScreen(preview: Boolean, type: String, draft: String = "", sample: Li
                 live.let { _ -> val i0 = msgs.indexOfFirst { it.id == cur.id }; cur = cur.copy(steps = listOf(Step((if (d.byModel) tr(R.string.s_5cf83fde) else tr(R.string.s_9ea40c64)) + lbl, emptyList(), "done"))); if (i0 >= 0) msgs[i0] = cur } }
             fun upd(f: (Msg) -> Msg) { val i = msgs.indexOfFirst { it.id == cur.id }; cur = f(cur); if (i >= 0) msgs[i] = cur }
             var stopIns: Insufficient? = null // server stopped mid-stream: balance reached; the text so far is kept
+            fun applyUsageAndBalance(ev: JSONObject) {
+                Insufficient.parse(ev.optJSONObject("insufficientBalance"))?.let { stopIns = it }
+                // GC-032 / GC-033: consumedBalance / usage.charged / usage.cost.points → message cost & tokens; newBalance/balance/uiBillingReceipt.newBalance → LiveBalance.
+                if (ev.has("consumedBalance") || ev.has("usage") || ev.has("metered")) {
+                    val u = ev.optJSONObject("usage")
+                    val uCost = u?.optJSONObject("cost")
+                    val det = usageDetail(u)
+                    val metered = ev.optDouble("metered").takeIf { !ev.isNull("metered") && !it.isNaN() && it > 0 }
+                        ?: u?.optDouble("metered")?.takeIf { !u.isNull("metered") && !it.isNaN() && it > 0 }
+                    val deducted = ev.optDouble("consumedBalance").takeIf { !ev.isNull("consumedBalance") && !it.isNaN() }
+                        ?: u?.optDouble("charged")?.takeIf { !u.isNull("charged") && !it.isNaN() }
+                        ?: uCost?.optDouble("points")?.takeIf { !uCost.isNull("points") && !it.isNaN() }
+                    val c = metered ?: deducted
+                    if (u != null) {
+                        MsgExtrasStore.setUsageCost(cur.id, u)
+                        val nestedBal = uCost?.optDouble("balance")?.takeIf { !uCost.isNull("balance") && !it.isNaN() }
+                            ?: u.optDouble("newBalance").takeIf { !u.isNull("newBalance") && !it.isNaN() }
+                        if (nestedBal != null && ev.isNull("newBalance") && ev.isNull("balance")) {
+                            balance = nestedBal; LiveBalance.set(nestedBal)
+                        }
+                    }
+                    val inTok = u?.optInt("inputTokens")?.takeIf { !u.isNull("inputTokens") } ?: det.prompt.takeIf { it > 0 }
+                    val outTok = u?.optInt("outputTokens")?.takeIf { !u.isNull("outputTokens") } ?: det.visibleOutput.takeIf { it > 0 }
+                    upd { m -> m.copy(cost = c?.takeIf { !it.isNaN() } ?: m.cost, tokIn = inTok ?: m.tokIn, tokOut = outTok ?: m.tokOut) }
+                }
+                ev.optJSONObject("uiBillingReceipt")?.let { rJson ->
+                    UiBillingReceipt.fromJson(rJson)?.let { receipt ->
+                        MsgExtrasStore.setUiReceipt(cur.id, receipt, rJson)
+                        receipt.newBalance?.takeIf { !it.isNaN() }?.let { b -> balance = b; LiveBalance.set(b) }
+                        if (receipt.grandTotal > 0.0) upd { m -> m.copy(cost = m.cost ?: receipt.grandTotal) }
+                    }
+                }
+                if (!ev.isNull("newBalance")) ev.optDouble("newBalance").takeIf { !it.isNaN() }?.let { b -> balance = b; LiveBalance.set(b) }
+                // Metering v3: the committed balance after each deduction (drawer-only counter; nothing is drawn here).
+                if (!ev.isNull("balance")) ev.optDouble("balance").takeIf { !it.isNaN() }?.let { b -> balance = b; LiveBalance.set(b) }
+            }
             runCatching {
                 if (et == "document" && use.docFormat !in listOf("pdf_doc", "docx")) {
                     // web Chat.tsx open-format path → /api/create/stream
@@ -649,7 +706,7 @@ fun WebChatScreen(preview: Boolean, type: String, draft: String = "", sample: Li
                     Backend.sse("/api/create/stream", cb) { ev ->
                         WorkLive.ingest(ev, liveId)
                         if (ev.optBoolean("heartbeat") || ev.optString("type") == "heartbeat") BgTasks.update(liveId, listOf(activity ?: (if (Lang.en) "Working…" else "شغّال…")))
-                        Insufficient.parse(ev.optJSONObject("insufficientBalance"))?.let { stopIns = it }
+                        applyUsageAndBalance(ev)
                         ev.optString("activity").takeIf { it.isNotBlank() }?.let { key -> activity = speakActivity(appCtx, key); if (key == "surface.activity.searching") ev.optJSONArray("searchQueries")?.takeIf { q -> q.length() > 0 }?.let { q -> upd { m -> m.copy(searches = maxOf(m.searches, q.length())) }; activity = speakActivity(appCtx, key) + " · " + (0 until q.length()).joinToString(" · ") { j -> q.optString(j) } }; activity?.let { a -> BgTasks.update(liveId, listOf(a)) } }
                         if (f != "deck") ev.optString("text").takeIf { it.isNotEmpty() }?.let { acc.append(it) }
                         if (ev.has("replaceContent")) { acc.clear(); acc.append(ev.optString("replaceContent")) }
@@ -674,33 +731,6 @@ fun WebChatScreen(preview: Boolean, type: String, draft: String = "", sample: Li
                     val acc = StringBuilder(); val thought = StringBuilder(); var finish = ""; val stream = StreamBuf(20) // DETAILS #210 · f5
                     var thinkAt = 0L; var thinkDone = false
                     var refundedErr: ApiError? = null
-                    fun applyUsageAndBalance(ev: JSONObject) {
-                        Insufficient.parse(ev.optJSONObject("insufficientBalance"))?.let { stopIns = it }
-                        // web Chat.tsx: consumedBalance / usage.charged / usage.cost.points → the message's cost (shown in the ⋮ menu); newBalance refreshes the wallet.
-                        if (ev.has("consumedBalance") || ev.has("usage") || ev.has("metered")) {
-                            val u = ev.optJSONObject("usage")
-                            val uCost = u?.optJSONObject("cost")
-                            val det = usageDetail(u)
-                            val metered = ev.optDouble("metered").takeIf { !ev.isNull("metered") && !it.isNaN() && it > 0 }
-                                ?: u?.optDouble("metered")?.takeIf { !u.isNull("metered") && !it.isNaN() && it > 0 }
-                            val deducted = ev.optDouble("consumedBalance").takeIf { !ev.isNull("consumedBalance") && !it.isNaN() }
-                                ?: u?.optDouble("charged")?.takeIf { !u.isNull("charged") && !it.isNaN() }
-                                ?: uCost?.optDouble("points")?.takeIf { !uCost.isNull("points") && !it.isNaN() }
-                            val c = metered ?: deducted
-                            if (u != null) {
-                                MsgExtrasStore.setUsageCost(cur.id, u)
-                                uCost?.optDouble("balance")?.takeIf { !uCost.isNull("balance") && !it.isNaN() }?.let { b ->
-                                    if (ev.isNull("newBalance") && ev.isNull("balance")) { balance = b; LiveBalance.set(b) }
-                                }
-                            }
-                            val inTok = u?.optInt("inputTokens")?.takeIf { !u.isNull("inputTokens") } ?: det.prompt.takeIf { it > 0 }
-                            val outTok = u?.optInt("outputTokens")?.takeIf { !u.isNull("outputTokens") } ?: det.visibleOutput.takeIf { it > 0 }
-                            upd { m -> m.copy(cost = c?.takeIf { !it.isNaN() } ?: m.cost, tokIn = inTok ?: m.tokIn, tokOut = outTok ?: m.tokOut) }
-                        }
-                        if (!ev.isNull("newBalance")) ev.optDouble("newBalance").takeIf { !it.isNaN() }?.let { b -> balance = b; LiveBalance.set(b) }
-                        // Metering v3: the committed balance after each deduction (drawer-only counter; nothing is drawn here).
-                        if (!ev.isNull("balance")) ev.optDouble("balance").takeIf { !it.isNaN() }?.let { b -> balance = b; LiveBalance.set(b) }
-                    }
                     fun stripInsufficientFromAcc() {
                         // GC-028 & GC-029: server appends "\n\n" + body.message_ar on mid-stream stop and sends body.message_ar on pre-start refusal; InsufficientCard renders it once.
                         stopIns?.let { si ->
@@ -778,7 +808,7 @@ fun WebChatScreen(preview: Boolean, type: String, draft: String = "", sample: Li
                             .put("files", JSONArray())
                             .put("history", JSONArray().put(JSONObject().put("role", "user").put("content", t.take(1500))).put(JSONObject().put("role", "assistant").put("content", acc.takeLast(1500).toString())))
                         val before = acc.length
-                        runCatching { Backend.sse("/api/generate", cb) { ev -> ev.optString("text").takeIf { it.isNotEmpty() }?.let { acc.append(it) }; ev.optString("finishReason").takeIf { it.isNotBlank() }?.let { finish = it }; upd { it.copy(text = acc.toString()) } } }
+                        runCatching { Backend.sse("/api/generate", cb) { ev -> applyUsageAndBalance(ev); ev.optString("text").takeIf { it.isNotEmpty() }?.let { acc.append(it) }; ev.optString("finishReason").takeIf { it.isNotBlank() }?.let { finish = it }; upd { it.copy(text = acc.toString()) } } }
                         if (acc.length == before) break }
                     // Verification pass: JSON blocks must parse; if not, ask for a repaired block once.
                     if (stopIns == null) Regex("```json\\s*([\\s\\S]*?)```").findAll(acc).map { it.groupValues[1] }.firstOrNull { b -> runCatching { if (b.trim().startsWith("[")) JSONArray(b) else JSONObject(b) }.isFailure }?.let { bad ->
@@ -793,7 +823,7 @@ fun WebChatScreen(preview: Boolean, type: String, draft: String = "", sample: Li
                             .onSuccess { r -> val out = r.optString("outputText"); val pass = !Regex("(?i)^\\s*FAIL|\\bSyntaxError\\b|Uncaught").containsMatchIn(out)
                                 upd { m -> m.copy(steps = m.steps.dropLast(1) + Step(if (pass) tr(R.string.ct_sandbox_ok) else tr(R.string.ct_sandbox_fail), emptyList(), "done", out.take(220))) }
                                 if (!pass) { activity = tr(R.string.ct_repair); val fix = StringBuilder()
-                                    runCatching { Backend.sse("/api/generate", JSONObject(body.toString()).put("files", JSONArray()).put("history", JSONArray().put(JSONObject().put("role", "user").put("content", t.take(1500))).put(JSONObject().put("role", "assistant").put("content", acc.takeLast(1500).toString()))).put("prompt", tr(R.string.ct_repair_prompt) + "\n" + out.take(1500) + "\n```html\n" + html.take(12000) + "\n```")) { ev -> ev.optString("text").takeIf { it.isNotEmpty() }?.let { fix.append(it) }; if (ev.has("replaceContent")) { fix.clear(); fix.append(ev.optString("replaceContent")) } } }
+                                    runCatching { Backend.sse("/api/generate", JSONObject(body.toString()).put("files", JSONArray()).put("history", JSONArray().put(JSONObject().put("role", "user").put("content", t.take(1500))).put(JSONObject().put("role", "assistant").put("content", acc.takeLast(1500).toString()))).put("prompt", tr(R.string.ct_repair_prompt) + "\n" + out.take(1500) + "\n```html\n" + html.take(12000) + "\n```")) { ev -> applyUsageAndBalance(ev); ev.optString("text").takeIf { it.isNotEmpty() }?.let { fix.append(it) }; if (ev.has("replaceContent")) { fix.clear(); fix.append(ev.optString("replaceContent")) } } }
                                     if (Regex("```html").containsMatchIn(fix)) { acc.clear(); acc.append(fix); upd { m -> m.copy(text = fix.toString(), steps = m.steps + Step(tr(R.string.ct_repaired), emptyList(), "done")) } } } }
                             .onFailure { e -> upd { m -> m.copy(steps = m.steps.dropLast(1) + Step(tr(R.string.ct_sandbox_skip), emptyList(), "done", humanError(e).take(120))) } } }
                     if (acc.isEmpty() && stopIns == null) {
@@ -855,6 +885,7 @@ fun WebChatScreen(preview: Boolean, type: String, draft: String = "", sample: Li
                         if (cur.searches > 0) put("searches", cur.searches)
                         if (cur.memoryNotes.isNotEmpty()) put("memoryNotes", notesToJson(cur.memoryNotes))
                         MsgExtrasStore.computerUseJson(cur.id)?.let { put("computerUse", it) }
+                        MsgExtrasStore.uiReceiptJson(cur.id)?.let { put("uiBillingReceipt", it) }
                         cur.cost?.takeIf { !it.isNaN() }?.let { put("costInPoints", it) }
                         val usageObj = MsgExtrasStore.usageJson(cur.id) ?: run {
                             if (cur.cost != null || cur.tokIn != null || cur.tokOut != null) {
@@ -990,6 +1021,7 @@ fun WebChatScreen(preview: Boolean, type: String, draft: String = "", sample: Li
                         } else if (m.role == "assistant" && m.kind == "insufficient") {
                             NajeInsufficientErrorCard(Insufficient.parse(m.text) ?: Insufficient(0.0, 0.0, true, false, 0.0, null, null, m.text, m.text))
                         } else {
+                        Column(Modifier.fillMaxWidth()) {
                         WebChatMessageBubble(
                             m = m,
                             chatType = type,
@@ -1037,6 +1069,15 @@ fun WebChatScreen(preview: Boolean, type: String, draft: String = "", sample: Li
                                 send(finalInstr)
                             },
                         )
+                        if (m.role == "assistant") {
+                            MsgExtrasStore.uiReceipt(m.id)?.let { receipt ->
+                                UiBillingReceiptCard(
+                                    receipt = receipt,
+                                    initialExpanded = PreviewFlags.screen == "receipt-open",
+                                )
+                            }
+                        }
+                        }
                         }
                     } } } }
                 if (isLiveCallActive && liveCallDraft != null) {

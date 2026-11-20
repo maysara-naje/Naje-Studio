@@ -522,6 +522,565 @@ fun MsgExtrasStore.setUsageCost(msgId: Long, usage: JSONObject?) {
     }
 }
 
+// ───────────────────────── GC-033 / GC-034 / GC-035 / GC-037: UiBillingReceipt & Card ─────────────────────────
+data class UiBillingCodeBreakdown(
+    val tokens: Int = 0,
+    val inputTokens: Int? = null,
+    val outputTokens: Int? = null,
+    val cost: Double = 0.0,
+)
+
+data class UiBillingMediaBreakdown(
+    val count: Int = 0,
+    val cost: Double = 0.0,
+    val slots: List<String> = emptyList(),
+)
+
+data class UiBillingBreakdown(
+    val code: UiBillingCodeBreakdown = UiBillingCodeBreakdown(),
+    val images: UiBillingMediaBreakdown = UiBillingMediaBreakdown(),
+    val videos: UiBillingMediaBreakdown = UiBillingMediaBreakdown(),
+)
+
+data class UiBillingReceipt(
+    val receiptId: String,
+    val timestamp: Long,
+    val grandTotal: Double,
+    val currency: String = "نقطة",
+    val breakdown: UiBillingBreakdown = UiBillingBreakdown(),
+    val newBalance: Double? = null,
+) {
+    companion object {
+        fun fromJson(o: JSONObject?): UiBillingReceipt? {
+            if (o == null) return null
+            val bd = o.optJSONObject("breakdown")
+            val codeObj = bd?.optJSONObject("code")
+            val imgObj = bd?.optJSONObject("images")
+            val vidObj = bd?.optJSONObject("videos")
+            fun parseSlots(arr: JSONArray?): List<String> =
+                if (arr == null) emptyList()
+                else (0 until arr.length()).mapNotNull { i -> arr.optString(i).takeIf { it.isNotBlank() } }
+            fun numD(obj: JSONObject?, key: String): Double =
+                obj?.optDouble(key, 0.0)?.takeIf { !obj.isNull(key) && !it.isNaN() } ?: 0.0
+            fun numI(obj: JSONObject?, key: String): Int =
+                obj?.optInt(key, 0) ?: 0
+            val codeIn = codeObj?.optInt("inputTokens")?.takeIf { !codeObj.isNull("inputTokens") && it > 0 }
+            val codeOut = codeObj?.optInt("outputTokens")?.takeIf { !codeObj.isNull("outputTokens") && it >= 0 }
+            val codeTokens = numI(codeObj, "tokens").let { if (it > 0) it else ((codeIn ?: 0) + (codeOut ?: 0)) }
+            val newBal = if (!o.isNull("newBalance")) o.optDouble("newBalance").takeIf { !it.isNaN() } else null
+            val ts = o.optLong("timestamp", 0L).let { if (it > 0L) it else System.currentTimeMillis() }
+            return UiBillingReceipt(
+                receiptId = o.optString("receiptId").ifBlank { "rcpt-ui" },
+                timestamp = ts,
+                grandTotal = numD(o, "grandTotal"),
+                currency = o.optString("currency").ifBlank { "نقطة" },
+                breakdown = UiBillingBreakdown(
+                    code = UiBillingCodeBreakdown(
+                        tokens = codeTokens,
+                        inputTokens = codeIn,
+                        outputTokens = codeOut,
+                        cost = numD(codeObj, "cost"),
+                    ),
+                    images = UiBillingMediaBreakdown(
+                        count = numI(imgObj, "count"),
+                        cost = numD(imgObj, "cost"),
+                        slots = parseSlots(imgObj?.optJSONArray("slots")),
+                    ),
+                    videos = UiBillingMediaBreakdown(
+                        count = numI(vidObj, "count"),
+                        cost = numD(vidObj, "cost"),
+                        slots = parseSlots(vidObj?.optJSONArray("slots")),
+                    ),
+                ),
+                newBalance = newBal,
+            )
+        }
+    }
+}
+
+private val msgUiReceipts = mutableStateMapOf<Long, UiBillingReceipt>()
+private val msgUiReceiptsRaw = mutableStateMapOf<Long, JSONObject>()
+
+fun MsgExtrasStore.setUiReceipt(msgId: Long, receipt: UiBillingReceipt?, raw: JSONObject? = null) {
+    if (receipt == null) return
+    msgUiReceipts[msgId] = receipt
+    if (raw != null) msgUiReceiptsRaw[msgId] = JSONObject(raw.toString())
+}
+
+fun MsgExtrasStore.uiReceipt(msgId: Long?): UiBillingReceipt? =
+    msgId?.let { msgUiReceipts[it] }
+
+fun MsgExtrasStore.uiReceiptJson(msgId: Long?): JSONObject? =
+    msgId?.let { msgUiReceiptsRaw[it] }
+
+private val LuReceipt: ImageVector by lazy {
+    lu(
+        "receipt",
+        "M4 2v20l2-1 2 1 2-1 2 1 2-1 2 1 2-1 2 1V2l-2 1-2-1-2 1-2-1-2 1-2-1-2 1Z",
+        "M16 8h-6a2 2 0 1 0 0 4h4a2 2 0 1 1 0 4H8",
+        "M12 17.5v-11",
+    )
+}
+
+private val LuVideoCam: ImageVector by lazy {
+    lu(
+        "video",
+        "m16 13 5.223 3.482a.5.5 0 0 0 .777-.416V7.87a.5.5 0 0 0-.752-.432L16 10.5",
+        "M4 6H14A2 2 0 0 1 16 8V16A2 2 0 0 1 14 18H4A2 2 0 0 1 2 16V8A2 2 0 0 1 4 6Z",
+    )
+}
+
+/**
+ * 1:1 port of AI Studio `UiBillingReceiptCard.tsx` (GC-034, GC-035, GC-037).
+ * Standing rules:
+ * - Never displays `breakdown.code.model` (underlying model/provider names).
+ * - Balance appears ONLY in the drawer (GC-036: omits remaining-balance line; `receipt.newBalance` feeds `LiveBalance.set`).
+ */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+fun UiBillingReceiptCard(
+    receipt: UiBillingReceipt,
+    modifier: Modifier = Modifier,
+    initialExpanded: Boolean = false,
+) {
+    val en = Lang.en
+    val dark = IsDark
+    var expanded by remember(receipt.receiptId) { mutableStateOf(initialExpanded) }
+
+    val cardShape = RoundedCornerShape(16.dp)
+    val cardBg = if (dark) Color(0xE61C1917) else Color(0xFFFBF9F5)       // stone-900/90 : #fbf9f5
+    val cardBorder = if (dark) Color(0xFF292524) else Color(0xFFE7E5E4)   // stone-800 : stone-200
+    val headerBg = if (dark) Color(0x660C0A09) else Color(0x99FFFFFF)     // stone-950/40 : white/60
+    val headerBorder = if (dark) Color(0xCC292524) else Color(0xB3E7E5E4) // stone-800/80 : stone-200/70
+    val iconBoxBg = if (dark) Color(0xFFF5F5F4) else Color(0xFF1C1917)    // stone-100 : stone-900
+    val iconBoxFg = if (dark) Color(0xFF1C1917) else Color(0xFFF5F5F4)    // stone-900 : stone-100
+    val titleCol = if (dark) Color(0xFFF5F5F4) else Color(0xFF1C1917)     // stone-100 : stone-900
+    val subCol = if (dark) Color(0xFFA8A29E) else Color(0xFF78716C)       // stone-400 : stone-500
+    val rowCol = if (dark) Color(0xFFD6D3D1) else Color(0xFF44403C)       // stone-300 : stone-700
+    val metaCol = if (dark) Color(0xFFD6D3D1) else Color(0xFF57534E)      // stone-300 : stone-600
+    val totalValCol = if (dark) Color.White else Color(0xFF0C0A09)        // white : stone-950
+    val dashCol = if (dark) Color(0xCC44403C) else Color(0xFFD6D3D1)      // stone-700/80 : stone-300
+    val emeraldPillBg = Color(0x1A10B981)                                 // emerald-500/10
+    val emeraldPillBorder = Color(0x3310B981)                             // emerald-500/20
+    val emeraldPillFg = if (dark) Color(0xFF34D399) else Color(0xFF047857)// emerald-400 : emerald-700
+    val auditBg = if (dark) Color(0x990C0A09) else Color(0x99F5F5F4)      // stone-950/60 : stone-100/60
+    val auditTextCol = if (dark) Color(0xFFA8A29E) else Color(0xFF57534E) // stone-400 : stone-600
+    val auditValCol = if (dark) Color(0xFFE7E5E4) else Color(0xFF292524)  // stone-200 : stone-800
+
+    val breakdown = receipt.breakdown
+    val hasImages = breakdown.images.count > 0 || breakdown.images.cost > 0.0
+    val hasVideos = breakdown.videos.count > 0 || breakdown.videos.cost > 0.0
+    val codeCost = breakdown.code.cost
+    val photoCost = breakdown.images.cost
+    val videoCost = breakdown.videos.cost
+    val grandTotal = receipt.grandTotal
+    val curLabel = if (en) {
+        if (receipt.currency.isBlank() || receipt.currency == "نقطة") "points" else receipt.currency
+    } else {
+        receipt.currency.ifBlank { "نقطة" }
+    }
+    val formattedTime = remember(receipt.timestamp) {
+        runCatching {
+            java.text.SimpleDateFormat("HH:mm:ss", java.util.Locale.US).format(java.util.Date(receipt.timestamp))
+        }.getOrDefault("")
+    }
+    val shortId = remember(receipt.receiptId) { receipt.receiptId.ifBlank { "rcpt-ui" }.take(14) }
+    val codeTokensFormatted = remember(breakdown.code.tokens) {
+        if (breakdown.code.tokens > 0) java.text.NumberFormat.getIntegerInstance(java.util.Locale.US).format(breakdown.code.tokens)
+        else ""
+    }
+
+    Column(
+        modifier
+            .fillMaxWidth()
+            .padding(vertical = 8.dp)
+            .clip(cardShape)
+            .background(cardBg)
+            .border(1.dp, cardBorder, cardShape),
+    ) {
+        // Header (GC-034)
+        Row(
+            Modifier
+                .fillMaxWidth()
+                .background(headerBg)
+                .padding(horizontal = 14.dp, vertical = 10.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween,
+        ) {
+            Row(
+                Modifier.weight(1f),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                Box(
+                    Modifier
+                        .size(24.dp)
+                        .clip(RoundedCornerShape(8.dp))
+                        .background(iconBoxBg),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(LuReceipt, null, Modifier.size(14.dp), tint = iconBoxFg)
+                }
+                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    FlowRow(
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        verticalArrangement = Arrangement.spacedBy(4.dp),
+                    ) {
+                        Text(
+                            if (en) "Auto-Metered Billing Receipt" else "إيصال التوليد والخصم التلقائي",
+                            color = titleCol,
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.Bold,
+                            lineHeight = 16.sp,
+                        )
+                        Row(
+                            Modifier
+                                .clip(CircleShape)
+                                .background(emeraldPillBg)
+                                .border(1.dp, emeraldPillBorder, CircleShape)
+                                .padding(horizontal = 6.dp, vertical = 2.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(4.dp),
+                        ) {
+                            Icon(LuCheckCircle2, null, Modifier.size(10.dp), tint = emeraldPillFg)
+                            Text(
+                                if (en) "Auto-Deducted" else "مخصوم تلقائياً",
+                                color = emeraldPillFg,
+                                fontSize = 10.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                lineHeight = 12.sp,
+                            )
+                        }
+                    }
+                    Text(
+                        "#$shortId • $formattedTime",
+                        color = subCol,
+                        fontSize = 10.sp,
+                        fontFamily = FontFamily.Monospace,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+            }
+
+            Row(
+                Modifier
+                    .padding(start = 6.dp)
+                    .clip(RoundedCornerShape(6.dp))
+                    .clickable { expanded = !expanded }
+                    .padding(horizontal = 4.dp, vertical = 4.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(4.dp),
+            ) {
+                Text(
+                    if (expanded) (if (en) "Hide" else "إخفاء التفاصيل") else (if (en) "Details" else "التفاصيل"),
+                    color = subCol,
+                    fontSize = 11.sp,
+                    fontWeight = FontWeight.Medium,
+                )
+                Icon(
+                    if (expanded) LuChevronUp else LuChevronDown,
+                    null,
+                    Modifier.size(14.dp),
+                    tint = subCol,
+                )
+            }
+        }
+        Box(Modifier.fillMaxWidth().height(1.dp).background(headerBorder))
+
+        // Line items & Grand Total (GC-035)
+        Column(
+            Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 14.dp, vertical = 10.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            // Item 1: Code generation
+            Row(
+                Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween,
+            ) {
+                Row(
+                    Modifier.weight(1f),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    Icon(LuCode2, null, Modifier.size(14.dp), tint = Color(0xFFA8A29E))
+                    FlowRow(
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        verticalArrangement = Arrangement.spacedBy(2.dp),
+                    ) {
+                        Text(
+                            if (en) "UI Code & Layout" else "كود وهندسة الواجهة",
+                            color = rowCol,
+                            fontSize = 12.sp,
+                        )
+                        if (codeTokensFormatted.isNotEmpty()) {
+                            Text(
+                                "($codeTokensFormatted ${if (en) "tokens" else "رمز"})",
+                                color = metaCol,
+                                fontSize = 10.sp,
+                                fontFamily = FontFamily.Monospace,
+                            )
+                        }
+                    }
+                }
+                Text(
+                    if (codeCost > 0.0) "${"%.3f".format(java.util.Locale.US, codeCost)} $curLabel"
+                    else if (en) "Included" else "مشمول",
+                    color = titleCol,
+                    fontSize = 12.sp,
+                    fontFamily = FontFamily.Monospace,
+                    fontWeight = FontWeight.Medium,
+                    modifier = Modifier.padding(start = 8.dp),
+                )
+            }
+
+            // Item 2: Editorial images (conditional)
+            if (hasImages) {
+                Row(
+                    Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                ) {
+                    Row(
+                        Modifier.weight(1f),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        Icon(LuImage, null, Modifier.size(14.dp), tint = Color(0xFF78716C))
+                        FlowRow(
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            verticalArrangement = Arrangement.spacedBy(2.dp),
+                        ) {
+                            Text(
+                                if (en) "Editorial Image Generation" else "توليد صور الواجهة الفوتوغرافية",
+                                color = rowCol,
+                                fontSize = 12.sp,
+                            )
+                            Text(
+                                "(${breakdown.images.count} ${if (en) "images" else "صورة"})",
+                                color = metaCol,
+                                fontSize = 10.sp,
+                                fontFamily = FontFamily.Monospace,
+                            )
+                        }
+                    }
+                    Text(
+                        if (photoCost > 0.0) "${"%.2f".format(java.util.Locale.US, photoCost)} $curLabel"
+                        else if (en) "Free" else "مجاناً",
+                        color = titleCol,
+                        fontSize = 12.sp,
+                        fontFamily = FontFamily.Monospace,
+                        fontWeight = FontWeight.Medium,
+                        modifier = Modifier.padding(start = 8.dp),
+                    )
+                }
+            }
+
+            // Item 3: Videos (conditional)
+            if (hasVideos) {
+                Row(
+                    Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                ) {
+                    Row(
+                        Modifier.weight(1f),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        Icon(LuVideoCam, null, Modifier.size(14.dp), tint = Color(0xFF78716C))
+                        FlowRow(
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            verticalArrangement = Arrangement.spacedBy(2.dp),
+                        ) {
+                            Text(
+                                if (en) "Cinematic Video Loop" else "توليد فيديو وخلفية متحركة",
+                                color = rowCol,
+                                fontSize = 12.sp,
+                            )
+                            Text(
+                                "(${breakdown.videos.count} ${if (en) "video" else "فيديو"})",
+                                color = metaCol,
+                                fontSize = 10.sp,
+                                fontFamily = FontFamily.Monospace,
+                            )
+                        }
+                    }
+                    Text(
+                        if (videoCost > 0.0) "${"%.2f".format(java.util.Locale.US, videoCost)} $curLabel"
+                        else if (en) "Free" else "مجاناً",
+                        color = titleCol,
+                        fontSize = 12.sp,
+                        fontFamily = FontFamily.Monospace,
+                        fontWeight = FontWeight.Medium,
+                        modifier = Modifier.padding(start = 8.dp),
+                    )
+                }
+            }
+
+            // Dashed Grand Total divider + row
+            Canvas(Modifier.fillMaxWidth().height(1.dp)) {
+                drawLine(
+                    color = dashCol,
+                    start = Offset(0f, 0.5f),
+                    end = Offset(size.width, 0.5f),
+                    strokeWidth = 1.dp.toPx(),
+                    pathEffect = PathEffect.dashPathEffect(floatArrayOf(8f, 6f), 0f),
+                )
+            }
+            Row(
+                Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween,
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    Icon(LuSparkles, null, Modifier.size(14.dp), tint = Color(0xFFF59E0B))
+                    Text(
+                        if (en) "Total Auto-Deducted" else "الإجمالي المخصوم تلقائياً",
+                        color = titleCol,
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.Bold,
+                    )
+                }
+                Text(
+                    if (grandTotal > 0.0) "${"%.3f".format(java.util.Locale.US, grandTotal)} $curLabel"
+                    else if (en) "0.00 points" else "0.00 نقطة",
+                    color = totalValCol,
+                    fontSize = 14.sp,
+                    fontWeight = FontWeight.Black,
+                    fontFamily = FontFamily.Monospace,
+                )
+            }
+        }
+
+        // Expanded Technical Audit Log (GC-037)
+        AnimatedVisibility(
+            visible = expanded,
+            enter = expandVertically() + fadeIn(),
+            exit = shrinkVertically() + fadeOut(),
+        ) {
+            Column(Modifier.fillMaxWidth()) {
+                Box(Modifier.fillMaxWidth().height(1.dp).background(cardBorder))
+                Column(
+                    Modifier
+                        .fillMaxWidth()
+                        .background(auditBg)
+                        .padding(horizontal = 14.dp, vertical = 10.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    Row(
+                        Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Text(
+                            if (en) "Transaction Ref:" else "معرف المعاملة الذرية:",
+                            color = auditTextCol,
+                            fontSize = 11.sp,
+                            fontFamily = FontFamily.Monospace,
+                        )
+                        Text(
+                            receipt.receiptId,
+                            color = auditValCol,
+                            fontSize = 11.sp,
+                            fontFamily = FontFamily.Monospace,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            textAlign = TextAlign.End,
+                            modifier = Modifier.weight(1f).padding(start = 8.dp),
+                        )
+                    }
+                    if ((breakdown.code.inputTokens ?: 0) > 0) {
+                        Row(
+                            Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Text(
+                                if (en) "Input/Output Tokens:" else "رموز الإدخال / الإخراج:",
+                                color = auditTextCol,
+                                fontSize = 11.sp,
+                                fontFamily = FontFamily.Monospace,
+                            )
+                            Text(
+                                "${breakdown.code.inputTokens} in / ${breakdown.code.outputTokens ?: 0} out",
+                                color = auditTextCol,
+                                fontSize = 11.sp,
+                                fontFamily = FontFamily.Monospace,
+                                textAlign = TextAlign.End,
+                                modifier = Modifier.padding(start = 8.dp),
+                            )
+                        }
+                    }
+                    if (breakdown.images.slots.isNotEmpty()) {
+                        Row(
+                            Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.Top,
+                        ) {
+                            Text(
+                                if (en) "Injected Image Slots:" else "فتحات الصور المحقونة:",
+                                color = auditTextCol,
+                                fontSize = 11.sp,
+                                fontFamily = FontFamily.Monospace,
+                            )
+                            Text(
+                                breakdown.images.slots.joinToString(", "),
+                                color = auditTextCol,
+                                fontSize = 11.sp,
+                                fontFamily = FontFamily.Monospace,
+                                textAlign = TextAlign.End,
+                                modifier = Modifier.weight(1f).padding(start = 8.dp),
+                            )
+                        }
+                    }
+                    if (breakdown.videos.slots.isNotEmpty()) {
+                        Row(
+                            Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.Top,
+                        ) {
+                            Text(
+                                if (en) "Injected Video Slots:" else "فتحات الفيديو المحقونة:",
+                                color = auditTextCol,
+                                fontSize = 11.sp,
+                                fontFamily = FontFamily.Monospace,
+                            )
+                            Text(
+                                breakdown.videos.slots.joinToString(", "),
+                                color = auditTextCol,
+                                fontSize = 11.sp,
+                                fontFamily = FontFamily.Monospace,
+                                textAlign = TextAlign.End,
+                                modifier = Modifier.weight(1f).padding(start = 8.dp),
+                            )
+                        }
+                    }
+                    Row(
+                        Modifier.padding(top = 4.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(4.dp),
+                    ) {
+                        Icon(LuCheckCircle2, null, Modifier.size(10.dp), tint = Color(0xFF10B981))
+                        Text(
+                            if (en) "Atomically reconciled in Firestore ledger." else "تم اعتماد الخصم ذرياً في دفتر حسابات فايرستور دون تكرار.",
+                            color = metaCol,
+                            fontSize = 10.sp,
+                            fontFamily = FontFamily.Monospace,
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
 private val LuStarFilled: ImageVector by lazy {
     ImageVector.Builder("star-filled", 24.dp, 24.dp, 24f, 24f).apply {
         addPath(

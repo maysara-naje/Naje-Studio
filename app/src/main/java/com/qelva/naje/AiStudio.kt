@@ -1289,3 +1289,311 @@ private fun fmtDocNumber(v: Double): String {
         }
     }
 }
+
+// ───────────────────────── G2-067 Image Settings Inline Drop-up Panel (ImageChatPanel.tsx) ─────────────────────────
+private val IMAGE_PRESET_TO_ASPECT = mapOf(
+    "fb_cover" to "16:9",
+    "fb_post" to "1:1",
+    "ig_square" to "1:1",
+    "ig_portrait" to "4:5",
+    "ig_story" to "9:16",
+    "tw_post" to "16:9",
+    "tw_header" to "16:9",
+    "yt_thumb" to "16:9",
+    "yt_cover" to "16:9",
+    "li_cover" to "16:9",
+    "li_post" to "1:1",
+    "sc_story" to "9:16",
+    "tt_video" to "9:16",
+)
+
+private val IMAGE_PANEL_PRESETS = listOf(
+    "fb_cover" to "Facebook Cover (16:9)",
+    "fb_post" to "Facebook Post (1:1)",
+    "ig_square" to "Instagram Square (1:1)",
+    "ig_portrait" to "Instagram Portrait (4:5)",
+    "ig_story" to "Instagram Story / Reel (9:16)",
+    "tw_post" to "X / Twitter Post (16:9)",
+    "tw_header" to "X / Twitter Header (3:1)",
+    "yt_thumb" to "YouTube Thumbnail (16:9)",
+    "yt_cover" to "YouTube Channel Art (16:9)",
+    "li_cover" to "LinkedIn Cover (4:1)",
+    "li_post" to "LinkedIn Post (1:1)",
+    "sc_story" to "Snapchat Story (9:16)",
+    "tt_video" to "TikTok Video Background (9:16)",
+)
+
+/** 1:1 port of AI Studio ImageChatPanel.tsx `ImageSettingsPanel`: AnimatedVisibility height 0→auto, NajeSelectField selects, Fast/High toggle, preset→aspect sync, calculated cost footer. */
+@Composable fun ImageSettingsPanel(
+    visible: Boolean,
+    st: GenSettings,
+    filesCount: Int,
+    onClose: () -> Unit,
+) {
+    val en = Lang.en
+    val dark = IsDark
+    AnimatedVisibility(
+        visible = visible,
+        enter = expandVertically(tween(240, easing = FastOutSlowInEasing)) + fadeIn(tween(200)),
+        exit = shrinkVertically(tween(200, easing = FastOutSlowInEasing)) + fadeOut(tween(160)),
+    ) {
+        val labelColor = if (dark) Color(0xFF9CA3AF) else Color(0xFF1F2937)
+        val panelBg = if (dark) Color(0x73030712) else Color(0xFFF9FAFB)
+        val panelDivider = if (dark) Color(0xCC111827) else Color(0xFFE5E7EB)
+        val headerDivider = if (dark) Color(0x99111827) else Color(0xFFE5E7EB)
+        val ptsShort = if (en) "pts" else "نقطة"
+        val currentPreset = if (st.imagePreset.isBlank()) "custom" else st.imagePreset
+        val calculatedCost = GenPricing.image(st, filesCount)
+
+        Column(Modifier.fillMaxWidth().background(panelBg)) {
+            Column(
+                Modifier
+                    .fillMaxWidth()
+                    .heightIn(max = 420.dp)
+                    .verticalScroll(rememberScrollState())
+                    .padding(16.dp),
+                verticalArrangement = Arrangement.spacedBy(16.dp),
+            ) {
+                // Header
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Row(
+                        Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                    ) {
+                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            Icon(LuImage, null, Modifier.size(16.dp), tint = if (dark) Color(0xFFE4E4E7) else Color(0xFF27272A))
+                            Text(
+                                if (en) "Image Settings" else "إعدادات الصور",
+                                color = if (dark) Color.White else Color(0xFF111827),
+                                fontSize = 14.sp,
+                                fontWeight = FontWeight.Bold,
+                            )
+                        }
+                        Box(
+                            Modifier
+                                .clip(RoundedCornerShape(8.dp))
+                                .clickable(onClick = onClose)
+                                .padding(4.dp)
+                                .semantics { role = Role.Button; contentDescription = if (en) "Close" else "إغلاق" },
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Icon(LuX, null, Modifier.size(16.dp), tint = if (dark) Color(0xFF9CA3AF) else Color(0xFF1F2937))
+                        }
+                    }
+                    Box(Modifier.fillMaxWidth().height(1.dp).background(headerDivider))
+                }
+
+                // Controls Grid (1 col phone, 3 cols >= 560dp matching grid-cols-1 sm:grid-cols-3 gap-4)
+                val fields: List<@Composable () -> Unit> = buildList {
+                    // 1. Image Model
+                    add {
+                        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                            Text(if (en) "Image Model" else "نموذج الصور", color = labelColor, fontSize = 12.sp, fontWeight = FontWeight.Medium)
+                            NajeSelectField(
+                                value = st.imageModel,
+                                options = listOf(
+                                    "lite" to "Naje Image Lite (${fmtDocNumber(GenPricing.imageBase("lite"))} $ptsShort)",
+                                    "spectra" to "Naje Image (${fmtDocNumber(GenPricing.imageBase("spectra"))} $ptsShort)",
+                                    "nova" to "Naje Image Pro (${fmtDocNumber(GenPricing.imageBase("nova"))} $ptsShort)",
+                                ),
+                                onChange = { v ->
+                                    st.imageModel = v
+                                    if (v == "lite") st.imageQuality = "standard"
+                                },
+                            )
+                        }
+                    }
+                    // 2. Image Quality
+                    add {
+                        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                            Text(if (en) "Image Quality" else "جودة الصورة", color = labelColor, fontSize = 12.sp, fontWeight = FontWeight.Medium)
+                            val qualOpts = if (st.imageModel == "lite") {
+                                listOf("standard" to "Standard 1K (x1.0)")
+                            } else {
+                                listOf(
+                                    "standard" to "Standard 1K (x1.0)",
+                                    "hd" to "HD 2K (x1.5)",
+                                )
+                            }
+                            NajeSelectField(
+                                value = if (st.imageModel == "lite") "standard" else st.imageQuality,
+                                options = qualOpts,
+                                onChange = { q ->
+                                    val need = needImage(q)
+                                    if (locked(need)) PayGate.show = true else st.imageQuality = q
+                                },
+                            )
+                        }
+                    }
+                    // 3. Processing Mode (Fast / High)
+                    add {
+                        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                            Text(
+                                if (en) "Processing Mode (Fast / High)" else "وضع المعالجة (السرعة / الجودة)",
+                                color = labelColor,
+                                fontSize = 12.sp,
+                                fontWeight = FontWeight.Medium,
+                            )
+                            val toggleShape = RoundedCornerShape(12.dp)
+                            Row(
+                                Modifier
+                                    .fillMaxWidth()
+                                    .clip(toggleShape)
+                                    .background(if (dark) Color(0xFF18181B) else Color(0xFFF4F4F5))
+                                    .border(1.dp, if (dark) Color(0xFF27272A) else Color(0xFFE4E4E7), toggleShape)
+                                    .padding(4.dp),
+                                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            ) {
+                                listOf(
+                                    "fast" to (if (en) "Fast" else "سريع · Fast"),
+                                    "high" to (if (en) "High" else "جودة عالية · High"),
+                                ).forEach { (mode, label) ->
+                                    val active = if (mode == "high") st.imageSpeedMode == "high" else st.imageSpeedMode != "high"
+                                    val btnShape = RoundedCornerShape(8.dp)
+                                    Box(
+                                        Modifier
+                                            .weight(1f)
+                                            .then(if (active && !dark) Modifier.shadow(1.dp, btnShape, ambientColor = Color(0x14000000), spotColor = Color(0x14000000)) else Modifier)
+                                            .clip(btnShape)
+                                            .background(if (active) (if (dark) Color.White else Color(0xFF18181B)) else Color.Transparent)
+                                            .clickable { st.imageSpeedMode = mode }
+                                            .padding(vertical = 6.dp, horizontal = 10.dp),
+                                        contentAlignment = Alignment.Center,
+                                    ) {
+                                        Text(
+                                            label,
+                                            color = if (active) (if (dark) Color(0xFF18181B) else Color.White) else (if (dark) Color(0xFFA1A1AA) else Color(0xFF52525B)),
+                                            fontSize = 12.sp,
+                                            fontWeight = FontWeight.Bold,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis,
+                                            textAlign = TextAlign.Center,
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
+                    // 4. Image Dimensions / Preset
+                    add {
+                        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                            Text(if (en) "Image Dimensions" else "أبعاد الصورة", color = labelColor, fontSize = 12.sp, fontWeight = FontWeight.Medium)
+                            NajeSelectField(
+                                value = currentPreset,
+                                options = listOf("custom" to (if (en) "Custom Aspect" else "أبعاد مخصّصة")) + IMAGE_PANEL_PRESETS,
+                                onChange = { v ->
+                                    st.imagePreset = if (v == "custom") "" else v
+                                    if (v != "custom") IMAGE_PRESET_TO_ASPECT[v]?.let { st.aspect = it }
+                                },
+                            )
+                        }
+                    }
+                    // 5. Aspect Ratio (when Custom)
+                    if (currentPreset == "custom") {
+                        add {
+                            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                Text(if (en) "Aspect Ratio" else "نسبة العرض إلى الارتفاع", color = labelColor, fontSize = 12.sp, fontWeight = FontWeight.Medium)
+                                NajeSelectField(
+                                    value = st.aspect,
+                                    options = IMAGE_ASPECT_IDS.map { it to it },
+                                    onChange = { st.aspect = it },
+                                )
+                            }
+                        }
+                    }
+                }
+
+                BoxWithConstraints(Modifier.fillMaxWidth()) {
+                    val cols = if (maxWidth >= 560.dp) 3 else 1
+                    Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
+                        fields.chunked(cols).forEach { row ->
+                            if (cols == 1) {
+                                row.first().invoke()
+                            } else {
+                                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+                                    row.forEach { field -> Box(Modifier.weight(1f)) { field() } }
+                                    repeat(cols - row.size) { Spacer(Modifier.weight(1f)) }
+                                }
+                            }
+                        }
+                    }
+                }
+
+                // Calculated Cost Footer + Confirm & Close
+                val footShape = RoundedCornerShape(12.dp)
+                Column(
+                    Modifier
+                        .fillMaxWidth()
+                        .padding(top = 4.dp)
+                        .clip(footShape)
+                        .background(if (dark) Color(0xFF09090B) else Color.White)
+                        .border(1.dp, if (dark) Color(0xFF27272A) else Color(0xFFE4E4E7), footShape)
+                        .padding(10.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    Row(
+                        Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    ) {
+                        Icon(Icons.Outlined.ErrorOutline, null, Modifier.size(16.dp), tint = if (dark) Color(0xFFE4E4E7) else Color(0xFF27272A))
+                        Row(
+                            Modifier.weight(1f),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(4.dp),
+                        ) {
+                            Text(
+                                if (en) "Instant cost:" else "التكلفة الفورية:",
+                                color = if (dark) Color(0xFFD4D4D8) else Color(0xFF3F3F46),
+                                fontSize = 12.sp,
+                                fontWeight = FontWeight.Medium,
+                            )
+                            Image(painterResource(R.drawable.naje_coins), null, Modifier.size(14.dp))
+                            Text(
+                                fmtDocNumber(calculatedCost),
+                                color = if (dark) Color.White else Color(0xFF18181B),
+                                fontSize = 14.sp,
+                                fontFamily = FontFamily.Monospace,
+                                fontWeight = FontWeight.Bold,
+                            )
+                            Text(
+                                ptsShort,
+                                color = if (dark) Color(0xFFD4D4D8) else Color(0xFF3F3F46),
+                                fontSize = 12.sp,
+                                fontWeight = FontWeight.Medium,
+                            )
+                            if (filesCount > 0) {
+                                Text(
+                                    if (en) "($filesCount source images)" else "($filesCount صور مرجعية)",
+                                    color = if (dark) Color(0xFF9CA3AF) else Color(0xFF6B7280),
+                                    fontSize = 11.sp,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                            }
+                        }
+                    }
+                    Box(
+                        Modifier
+                            .fillMaxWidth()
+                            .pressScale(.97f)
+                            .clip(RoundedCornerShape(8.dp))
+                            .background(if (dark) Color.White else Color(0xFF18181B))
+                            .clickable(onClick = onClose)
+                            .padding(horizontal = 16.dp, vertical = 7.dp),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Text(
+                            if (en) "Confirm & Close" else "تأكيد وإغلاق",
+                            color = if (dark) Color(0xFF18181B) else Color.White,
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.Bold,
+                        )
+                    }
+                }
+            }
+            Box(Modifier.fillMaxWidth().height(1.dp).background(panelDivider))
+        }
+    }
+}

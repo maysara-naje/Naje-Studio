@@ -207,8 +207,11 @@ fun WebChatScreen(preview: Boolean, type: String, draft: String = "", sample: Li
     LaunchedEffect(busy, detached) { ChatBusy.generating = LiveChats.anyGenerating() || (busy && !detached) }
     var pop by remember { mutableStateOf(if (preview && PreviewFlags.sub.startsWith("pop-")) PreviewFlags.sub.removePrefix("pop-") else null) }; LaunchedEffect(type) { if (!(preview && PreviewFlags.sub.startsWith("pop-"))) pop = null }; LaunchedEffect(Unit) { if (!preview) { GenPricing.load(); SystemStatus.load() } else UserTier.rank = 1 }
     if (preview) remember { if (PreviewFlags.sub == "seg") { GenSegments.index = 2; GenSegments.count = 3 } else GenSegments.reset(); 0 }
-    var showSettings by remember { mutableStateOf(openSettingsInitially && type != "document") }; var showDocSettings by remember { mutableStateOf((openSettingsInitially && type == "document") || (preview && PreviewFlags.screen == "docsettings")) }; var showModels by remember { mutableStateOf(false) }
-    LaunchedEffect(type) { if (type != "text" && type != "general" && type != "document") showDocSettings = false }
+    var showSettings by remember { mutableStateOf(openSettingsInitially && type != "document" && type != "image") }; var showDocSettings by remember { mutableStateOf((openSettingsInitially && type == "document") || (preview && PreviewFlags.screen == "docsettings")) }; var showImageSettings by remember { mutableStateOf((openSettingsInitially && type == "image") || (preview && PreviewFlags.screen == "imagesettings")) }; var showModels by remember { mutableStateOf(false) }
+    LaunchedEffect(type) {
+        if (type != "text" && type != "general" && type != "document") showDocSettings = false
+        if (type != "image") showImageSettings = false
+    }
     val scope = rememberCoroutineScope(); val list = rememberLazyListState()
     var editUndo by remember { mutableStateOf<List<Msg>?>(null) }
     var quote by remember { mutableStateOf<Msg?>(if (preview && PreviewFlags.screen == "reply") sample.lastOrNull { it.role == "assistant" } else null) }; val queued = remember { mutableStateListOf<String>().apply { if (preview && PreviewFlags.screen == "steer") add(tr(R.string.ix_sample_steer)) } }; var hl by remember { mutableStateOf<Long?>(null) }
@@ -364,6 +367,13 @@ fun WebChatScreen(preview: Boolean, type: String, draft: String = "", sample: Li
         }
         if (!(preview && PreviewFlags.screen in listOf("clarify-github", "clarify-arch"))) {
             activeClarificationKind = null
+        }
+    }
+    LaunchedEffect(liveCallDraft?.userDraftText, liveCallDraft?.assistantStreamingText, liveCallDraft?.status) {
+        val d = liveCallDraft
+        if (isLiveCallActive && d != null && (d.userDraftText.isNotBlank() || d.assistantStreamingText.isNotBlank() || d.status == "processing")) {
+            val lastIdx = maxOf(0, list.layoutInfo.totalItemsCount - 1)
+            runCatching { list.animateScrollToItem(lastIdx) }
         }
     }
     LaunchedEffect(preview) {
@@ -948,38 +958,49 @@ fun WebChatScreen(preview: Boolean, type: String, draft: String = "", sample: Li
                 chatHistory = msgs.map { (if (it.role == "assistant") "assistant" else "user") to it.text },
             )
         } else {
-        WebComposer(input, ::setInput, busy && !detached, onStop = { job?.cancel(); held.clear(); detached = false; busy = false; activity = null; haptic.performHapticFeedback(HapticFeedbackType.LongPress) }, type, files.map { o -> val fid = o.optLong("id"); ComposerFile(o.optString("name"), o.optString("mimeType"), o.optBoolean("loading"), thumbs[fid], prog[fid] ?: -1f) }, onAttach = { pop = null; attachMenu = true }, onMic = { listen() }, onMicLong = { micLong() }, style = if ((type == "image" || type == "video") && (tmpl != null || msgs.isNotEmpty())) (tmpl?.name ?: tr(R.string.s_e676bb79)) else null, onStyle = { showTmpl = true }, onRemove = { i -> val id = files.getOrNull(i)?.optLong("id") ?: 0L; if (id != 0L) { loads.remove(id)?.cancel(); thumbs.remove(id); prog.remove(id); payloads.remove(id) }; files.removeAt(i) }, onSettings = { if (type == "document") showDocSettings = !showDocSettings else showSettings = true }, grounding = st.grounding,
+        WebComposer(input, ::setInput, busy && !detached, onStop = { job?.cancel(); held.clear(); detached = false; busy = false; activity = null; haptic.performHapticFeedback(HapticFeedbackType.LongPress) }, type, files.map { o -> val fid = o.optLong("id"); ComposerFile(o.optString("name"), o.optString("mimeType"), o.optBoolean("loading"), thumbs[fid], prog[fid] ?: -1f) }, onAttach = { pop = null; attachMenu = true }, onMic = { listen() }, onMicLong = { micLong() }, style = if ((type == "image" || type == "video") && (tmpl != null || msgs.isNotEmpty())) (tmpl?.name ?: tr(R.string.s_e676bb79)) else null, onStyle = { showTmpl = true }, onRemove = { i -> val id = files.getOrNull(i)?.optLong("id") ?: 0L; if (id != 0L) { loads.remove(id)?.cancel(); thumbs.remove(id); prog.remove(id); payloads.remove(id) }; files.removeAt(i) }, onSettings = { when (type) { "document" -> showDocSettings = !showDocSettings; "image" -> showImageSettings = !showImageSettings; else -> showSettings = true } }, grounding = st.grounding,
             actions = composerActions, controls = if (TempChat.on) emptyList() else st.summary(type), onModel = { showModels = true }, chips = if (TempChat.on) emptyList() else genChips(type, st), onChip = { attachMenu = false; pop = if (pop == it) null else it; haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove) }, activeChip = pop, overlay = pop?.let { k -> { GenPopover(k, type, st) { pop = null } } },
             cost = when (type) { "image" -> GenPricing.image(st, files.size); "video" -> GenPricing.video(st, files.size); else -> null }?.takeIf { GenPricing.live }?.let { c -> GenPricing.fmt(c) + (if (balance != null && balance!! < c) (if (Lang.en) " · not enough" else " · ما بتكفي") else "") },
             onGrounding = { st.grounding = !st.grounding; haptic.performHapticFeedback(HapticFeedbackType.LongPress) },
             hasPaste = pasteChip != null,
             uiMode = if (type == "ui") st.uiMode else null,
             onUiMode = if (type == "ui") ({ st.uiMode = it }) else null,
-            inbox = if (type == "text" || type == "general" || type == "document") ({
-                val curDoc = st.activeDocType(type)
-                DocSettingsPanel(
-                    visible = showDocSettings,
-                    docType = curDoc,
-                    onDocType = { st.setActiveDocType(type, it) },
-                    slidesCount = st.slides.toIntOrNull() ?: 8,
-                    onSlidesCount = { st.slides = it.toString() },
-                    paperSize = st.paper,
-                    onPaperSize = { st.paper = it },
-                    pagesCount = st.pages.toIntOrNull() ?: 5,
-                    onPagesCount = { st.pages = it.toString() },
-                    onClose = { showDocSettings = false },
-                )
-                if (curDoc != "none" && !showDocSettings) {
-                    DocActiveBadge(
-                        docType = curDoc,
-                        slidesCount = st.slides.toIntOrNull() ?: 8,
-                        pagesCount = st.pages.toIntOrNull() ?: 5,
-                        paperSize = st.paper,
-                        onToggle = { showDocSettings = !showDocSettings },
-                        onClear = if (type != "document") ({ st.setActiveDocType(type, "none") }) else null,
+            inbox = when {
+                type == "image" -> ({
+                    ImageSettingsPanel(
+                        visible = showImageSettings,
+                        st = st,
+                        filesCount = files.size,
+                        onClose = { showImageSettings = false },
                     )
-                }
-            }) else null,
+                })
+                type == "text" || type == "general" || type == "document" -> ({
+                    val curDoc = st.activeDocType(type)
+                    DocSettingsPanel(
+                        visible = showDocSettings,
+                        docType = curDoc,
+                        onDocType = { st.setActiveDocType(type, it) },
+                        slidesCount = st.slides.toIntOrNull() ?: 8,
+                        onSlidesCount = { st.slides = it.toString() },
+                        paperSize = st.paper,
+                        onPaperSize = { st.paper = it },
+                        pagesCount = st.pages.toIntOrNull() ?: 5,
+                        onPagesCount = { st.pages = it.toString() },
+                        onClose = { showDocSettings = false },
+                    )
+                    if (curDoc != "none" && !showDocSettings) {
+                        DocActiveBadge(
+                            docType = curDoc,
+                            slidesCount = st.slides.toIntOrNull() ?: 8,
+                            pagesCount = st.pages.toIntOrNull() ?: 5,
+                            paperSize = st.paper,
+                            onToggle = { showDocSettings = !showDocSettings },
+                            onClear = if (type != "document") ({ st.setActiveDocType(type, "none") }) else null,
+                        )
+                    }
+                })
+                else -> null
+            },
             onSend = {
                 val body = listOfNotNull(pasteChip?.first, input.takeIf { it.isNotBlank() }).joinToString("\n\n")
                 pasteChip = null; send(body)
@@ -987,6 +1008,11 @@ fun WebChatScreen(preview: Boolean, type: String, draft: String = "", sample: Li
             attachOpen = attachMenu,
             onAttachDismiss = { attachMenu = false },
             onLiveCall = { isLiveCallActive = true },
+            imageSpeedMode = st.imageSpeedMode,
+            onToggleImageSpeed = if (type == "image" && !TempChat.on) ({
+                st.imageSpeedMode = if (st.imageSpeedMode == "high") "fast" else "high"
+                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+            }) else null,
             attachPanel = {
                 val textBox = type == "text" || type == "general"
                 AttachSheet(type == "image", { attachMenu = false; picker.launch(arrayOf("image/*")) }, { attachMenu = false; openCamera() }, { attachMenu = false; picker.launch(arrayOf("*/*")) },
@@ -994,6 +1020,7 @@ fun WebChatScreen(preview: Boolean, type: String, draft: String = "", sample: Li
                     onSkills = if (textBox && !TempChat.on) ({ attachMenu = false; showAttachSkills = true }) else null, onConnectors = null,
                     onStyles = if (type == "image" || type == "video") ({ attachMenu = false; showTmpl = true }) else null,
                     onDocSettings = if (textBox || type == "document") ({ attachMenu = false; showDocSettings = !showDocSettings }) else null,
+                    onImageSettings = if (type == "image") ({ attachMenu = false; pop = null; showImageSettings = !showImageSettings }) else null,
                     onMicroDetails = if (textBox && !TempChat.on) ({ attachMenu = false; showMicroDetailsModal = true }) else null,
                     onPaste = if (!textBox) null else {
                         {
@@ -1425,9 +1452,16 @@ private fun speakActivity(ctx: android.content.Context, key: String): String {
     return if (key.startsWith("surface.")) WebData.t(ctx, key, fb) else key
 }
 
+private val LuCropImg: androidx.compose.ui.graphics.vector.ImageVector by lazy {
+    lu("crop", "M6 2v14a2 2 0 0 0 2 2h14", "M18 22V8a2 2 0 0 0-2-2H2")
+}
+private val LuZapImg: androidx.compose.ui.graphics.vector.ImageVector by lazy {
+    lu("zap", "M4 14a1 1 0 0 1-.78-1.63l9.9-10.2a.5.5 0 0 1 .86.46l-1.92 6.02A1 1 0 0 0 13 10h7a1 1 0 0 1 .78 1.63l-9.9 10.2a.5.5 0 0 1-.86-.46l1.92-6.02A1 1 0 0 0 11 14z")
+}
+
 @Composable
 @OptIn(ExperimentalLayoutApi::class, ExperimentalFoundationApi::class)
-fun WebComposer(input: String, onInput: (String) -> Unit, busy: Boolean, onStop: (() -> Unit)? = null, type: String, files: List<ComposerFile>, onAttach: () -> Unit, onMic: (() -> Unit)? = null, onMicLong: (() -> Unit)? = null, style: String? = null, onStyle: () -> Unit = {}, onRemove: (Int) -> Unit, onSettings: () -> Unit, grounding: Boolean, controls: List<Pair<String, Boolean>> = emptyList(), onModel: () -> Unit = {}, chips: List<Pair<String, String>> = emptyList(), onChip: (String) -> Unit = {}, cost: String? = null, activeChip: String? = null, overlay: (@Composable () -> Unit)? = null, actions: List<Triple<String, androidx.compose.ui.graphics.vector.ImageVector, () -> Unit>> = emptyList(), onGrounding: () -> Unit, onSend: () -> Unit, hasPaste: Boolean = false, uiMode: String? = null, onUiMode: ((String) -> Unit)? = null, inbox: (@Composable () -> Unit)? = null, attachOpen: Boolean = false, onAttachDismiss: () -> Unit = {}, attachPanel: (@Composable () -> Unit)? = null, onLiveCall: (() -> Unit)? = null) =
+fun WebComposer(input: String, onInput: (String) -> Unit, busy: Boolean, onStop: (() -> Unit)? = null, type: String, files: List<ComposerFile>, onAttach: () -> Unit, onMic: (() -> Unit)? = null, onMicLong: (() -> Unit)? = null, style: String? = null, onStyle: () -> Unit = {}, onRemove: (Int) -> Unit, onSettings: () -> Unit, grounding: Boolean, controls: List<Pair<String, Boolean>> = emptyList(), onModel: () -> Unit = {}, chips: List<Pair<String, String>> = emptyList(), onChip: (String) -> Unit = {}, cost: String? = null, activeChip: String? = null, overlay: (@Composable () -> Unit)? = null, actions: List<Triple<String, androidx.compose.ui.graphics.vector.ImageVector, () -> Unit>> = emptyList(), onGrounding: () -> Unit, onSend: () -> Unit, hasPaste: Boolean = false, uiMode: String? = null, onUiMode: ((String) -> Unit)? = null, inbox: (@Composable () -> Unit)? = null, attachOpen: Boolean = false, onAttachDismiss: () -> Unit = {}, attachPanel: (@Composable () -> Unit)? = null, onLiveCall: (() -> Unit)? = null, imageSpeedMode: String = "fast", onToggleImageSpeed: (() -> Unit)? = null) =
     Column(Modifier.fillMaxWidth()) {
     Spacer(Modifier.fillMaxWidth().height(4.dp))
     Box(Modifier.fillMaxWidth().background(androidx.compose.ui.graphics.Color.Transparent).padding(start = 10.dp, end = 10.dp, top = 4.dp, bottom = 8.dp)) {
@@ -1551,7 +1585,63 @@ fun WebComposer(input: String, onInput: (String) -> Unit, busy: Boolean, onStop:
                     }
                 }
                 val toolbarChips = chips
-                if (toolbarChips.isEmpty()) {
+                if (type == "image" && toolbarChips.isNotEmpty()) {
+                    // G2-066: Exact AI Studio TextChatPanel.tsx image buttons (h-7 px-2.5 rounded-lg font-mono 2K HD/1K, Sparkles model, High/Fast toggle, Crop aspect; no provider names).
+                    // In Ltr row anchored next to + on the right, order left→right is: [Fast/High] [2K HD/1K] [Sparkles Model] [Crop Aspect] (+).
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                        if (onToggleImageSpeed != null) {
+                            val isHigh = imageSpeedMode == "high"
+                            ImageCleanBtn(
+                                label = if (isHigh) "High" else "Fast",
+                                active = isHigh,
+                                mono = true,
+                                leading = if (isHigh) LuSlidersHoriz else LuZapImg,
+                                iconSize = 12.dp,
+                                iconGap = 4.dp,
+                                enabled = !busy,
+                                desc = if (isHigh) (if (Lang.en) "High quality — tap for Fast" else "جودة عالية — اضغط للتبديل لسريع") else (if (Lang.en) "Fast — tap for High quality" else "سريع — اضغط للتبديل لجودة عالية"),
+                                onClick = onToggleImageSpeed,
+                            )
+                        }
+                        toolbarChips.forEach { (kind, raw) ->
+                            val label = raw.removeSuffix(" ⚡").trim().let { bidiIsolate(it) }
+                            when (kind) {
+                                "quality" -> ImageCleanBtn(
+                                    label = label,
+                                    active = activeChip == "quality",
+                                    mono = true,
+                                    enabled = !busy,
+                                    desc = if (Lang.en) "Image resolution & quality" else "دقة وجودة الصورة",
+                                    onClick = { onChip("quality") },
+                                )
+                                "model" -> ImageCleanBtn(
+                                    label = label,
+                                    active = activeChip == "model",
+                                    mono = false,
+                                    leading = LuSparkles,
+                                    iconSize = 14.dp,
+                                    iconGap = 6.dp,
+                                    enabled = !busy,
+                                    desc = if (Lang.en) "Image generation model" else "نموذج توليد الصور",
+                                    onClick = { onChip("model") },
+                                    onLongClick = onModel,
+                                )
+                                "aspect" -> ImageCleanBtn(
+                                    label = label,
+                                    active = activeChip == "aspect",
+                                    mono = true,
+                                    leading = LuCropImg,
+                                    iconSize = 14.dp,
+                                    iconGap = 6.dp,
+                                    enabled = !busy,
+                                    desc = if (Lang.en) "Image aspect ratio" else "أبعاد ونسب الصورة",
+                                    onClick = { onChip("aspect") },
+                                )
+                                else -> ComposerChip(label, active = activeChip == kind, onClick = { onChip(kind) })
+                            }
+                        }
+                    }
+                } else if (toolbarChips.isEmpty()) {
                     if (style != null) ComposerChip(style.take(16), active = false, onClick = onStyle)
                 } else {
                     toolbarChips.forEach { (kind, raw) ->
@@ -1600,6 +1690,68 @@ fun WebComposer(input: String, onInput: (String) -> Unit, busy: Boolean, onStop:
     }
     }
     }
+
+@OptIn(ExperimentalFoundationApi::class)
+@Composable private fun ImageCleanBtn(
+    label: String,
+    active: Boolean,
+    mono: Boolean,
+    leading: androidx.compose.ui.graphics.vector.ImageVector? = null,
+    iconSize: androidx.compose.ui.unit.Dp = 14.dp,
+    iconGap: androidx.compose.ui.unit.Dp = 6.dp,
+    enabled: Boolean = true,
+    desc: String = label,
+    onClick: () -> Unit,
+    onLongClick: (() -> Unit)? = null,
+) {
+    val dark = IsDark
+    val shape = RoundedCornerShape(8.dp)
+    val bg = if (active) {
+        if (dark) Color.White else Color(0xFF18181B)
+    } else {
+        if (dark) Color(0xFF09090B) else Color.White
+    }
+    val borderCol = if (active) {
+        if (dark) Color.White else Color(0xFF18181B)
+    } else {
+        if (dark) Color(0xFF27272A) else Color(0xFFE4E4E7)
+    }
+    val fg = if (active) {
+        if (dark) Color(0xFF18181B) else Color.White
+    } else {
+        if (dark) Color(0xFFD4D4D8) else Color(0xFF3F3F46)
+    }
+    val iconTint = if (active) fg else (if (dark) Color(0xFFA1A1AA) else Color(0xFF71717A))
+    Row(
+        Modifier
+            .height(28.dp)
+            .pressScale(.95f)
+            .then(if (active && !dark) Modifier.shadow(1.dp, shape, ambientColor = Color(0x14000000), spotColor = Color(0x14000000)) else Modifier)
+            .clip(shape)
+            .background(bg)
+            .border(1.dp, borderCol, shape)
+            .then(
+                if (onLongClick != null) Modifier.combinedClickable(enabled = enabled, onClick = onClick, onLongClick = onLongClick)
+                else Modifier.clickable(enabled = enabled, onClick = onClick)
+            )
+            .padding(horizontal = 10.dp)
+            .semantics { contentDescription = desc },
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(iconGap),
+    ) {
+        if (leading != null) {
+            Icon(leading, null, Modifier.size(iconSize), tint = iconTint)
+        }
+        Text(
+            label,
+            color = fg,
+            fontSize = 11.sp,
+            fontFamily = if (mono) FontFamily.Monospace else FontFamily.Default,
+            fontWeight = FontWeight.Bold,
+            maxLines = 1,
+        )
+    }
+}
 
 @OptIn(ExperimentalFoundationApi::class)
 @Composable private fun ComposerChip(label: String, active: Boolean, leading: androidx.compose.ui.graphics.vector.ImageVector? = null, trailing: Boolean = false, onClick: () -> Unit, onLongClick: (() -> Unit)? = null) {
@@ -1781,6 +1933,7 @@ fun playSample(voice: String) { runCatching { samplePlayer?.release(); samplePla
 @Composable fun AttachSheet(image: Boolean, onImage: () -> Unit, onCamera: () -> Unit, onFiles: () -> Unit, dismiss: () -> Unit,
     thinking: Boolean = false, onThinking: ((Boolean) -> Unit)? = null, search: Boolean = false, onSearch: ((Boolean) -> Unit)? = null,
     onSkills: (() -> Unit)? = null, onConnectors: (() -> Unit)? = null, onPaste: (() -> Unit)? = null, onStyles: (() -> Unit)? = null, onDocSettings: (() -> Unit)? = null,
+    onImageSettings: (() -> Unit)? = null,
     onMicroDetails: (() -> Unit)? = null) =
     Column(Modifier.padding(6.dp)) {
         @Composable fun row(ic: androidx.compose.ui.graphics.vector.ImageVector, label: String, go: () -> Unit, hint: String? = null, on: Boolean = false) {
@@ -1795,6 +1948,7 @@ fun playSample(voice: String) { runCatching { samplePlayer?.release(); samplePla
             }
         }
         onStyles?.let { go -> row(if (image) Icons.Outlined.Palette else Icons.Outlined.Movie, if (image) (if (Lang.en) "Image styles" else "أنماط وتأثيرات الصور") else (if (Lang.en) "Video styles" else "أنماط وتصاميم الفيديو"), go, if (image) (if (Lang.en) "Browse a visual style" else "استعراض واختيار نمط بصري") else (if (Lang.en) "50 cinematic styles" else "استعراض الـ 50 نمطاً سينمائياً")) }
+        onImageSettings?.let { go -> row(LuSlidersHoriz, if (Lang.en) "Image settings" else "إعدادات الصور", go, if (Lang.en) "Model, quality, speed & dimensions" else "النموذج، الجودة، السرعة والأبعاد") }
         onDocSettings?.let { go -> row(LuFileText, if (Lang.en) "Generate document" else "توليد مستندات", go, if (Lang.en) "PDF, Word, Slides, CSV..." else "PDF، Word، شرائح، جداول...") }
         row(Icons.Outlined.Image, if (Lang.en) "Upload image" else "رفع صورة", onImage, if (Lang.en) "From the album" else "من الألبوم")
         row(Icons.Outlined.PhotoCamera, if (Lang.en) "Open the camera" else "فتح الكاميرا", onCamera, if (Lang.en) "A photo from the camera" else "صورة من الكاميرا")

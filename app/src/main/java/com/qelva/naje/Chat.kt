@@ -162,6 +162,25 @@ fun ChatScreen(preview: Boolean, draft: String = "", sample: List<Msg> = emptyLi
     val attachNames = remember { mutableStateListOf<String>().apply { addAll(sampleAttach) } }
     var workspaceId by remember { mutableStateOf<String?>(null) }
     val sourceSnips = remember { mutableStateListOf<Pair<String, String>>() }
+    var strictLock by remember(remoteId ?: localId) {
+        mutableStateOf(if (preview) PreviewFlags.sub == "strict-lock" else Prefs.sourceStrictLock(ctx, remoteId ?: localId))
+    }
+    var liveToolLabel by remember { mutableStateOf(if (preview && PreviewFlags.sub == "tool-live") (if (Lang.en) "Reading [Source 1] (1/2)" else "قراءة [مصدر 1] (1/2)") else "") }
+    fun toggleStrictLock(next: Boolean = !strictLock) {
+        strictLock = next
+        if (!preview) {
+            Prefs.setSourceStrictLock(ctx, next, localId)
+            remoteId?.let { Prefs.setSourceStrictLock(ctx, next, it) }
+        }
+    }
+    LaunchedEffect(remoteId) {
+        if (!preview && studio?.id == "source") {
+            remoteId?.let { rid ->
+                if (Prefs.hasSourceStrictLock(ctx, rid)) strictLock = Prefs.sourceStrictLock(ctx, rid)
+                else Prefs.setSourceStrictLock(ctx, strictLock, rid)
+            }
+        }
+    }
     LaunchedEffect(remoteId) {
         if (preview || studio?.id != "source" || workspaceId != null) return@LaunchedEffect
         val rid = remoteId ?: return@LaunchedEffect
@@ -175,13 +194,34 @@ fun ChatScreen(preview: Boolean, draft: String = "", sample: List<Msg> = emptyLi
     val scope = rememberCoroutineScope(); val list = rememberLazyListState(); val view = androidx.compose.ui.platform.LocalView.current
     LaunchedEffect(msgs.size) { if (msgs.isNotEmpty()) list.animateScrollToItem(msgs.size - 1) }
     LaunchedEffect(remoteId) { val rid = remoteId; if (!preview && rid != null && msgs.isEmpty()) {
-        runCatching { Backend.remoteMessages(rid) }.onSuccess { r -> msgs.addAll(r.map { m -> Msg(if (m.optString("role") == "user") "user" else "assistant", m.optString("content"),
-            media = findMedia(m), remoteId = m.optString("_id").ifBlank { null }) }); restoreReactions(r, msgs) }.onFailure { attachErr = tr(R.string.s_0a51d9d6, it.message) }
+        runCatching { Backend.remoteMessages(rid) }.onSuccess { r -> msgs.addAll(r.map { m ->
+            val doc = m.optJSONObject("documentData")
+            val docMedia = sourceDocFiles(ctx, doc)
+            val u = m.optJSONObject("usage")
+            val det = usageDetail(u)
+            val uCost = u?.optJSONObject("cost")
+            val c = u?.optDouble("charged")?.takeIf { u.has("charged") && !it.isNaN() }
+                ?: uCost?.optDouble("points")?.takeIf { uCost.has("points") && !it.isNaN() }
+            val inTok = u?.optInt("inputTokens")?.takeIf { u.has("inputTokens") } ?: det.prompt.takeIf { it > 0 }
+            val outTok = u?.optInt("outputTokens")?.takeIf { u.has("outputTokens") } ?: det.visibleOutput.takeIf { it > 0 }
+            val msg = Msg(
+                if (m.optString("role") == "user") "user" else "assistant",
+                m.optString("content"),
+                media = (findMedia(m) + docMedia).distinct(),
+                remoteId = m.optString("_id").ifBlank { null },
+                cost = c,
+                tokIn = inTok,
+                tokOut = outTok,
+            )
+            if (u != null) MsgExtrasStore.setUsageCost(msg.id, u)
+            if (doc != null) MsgExtrasStore.setDocumentData(msg.id, doc)
+            msg
+        }); restoreReactions(r, msgs) }.onFailure { attachErr = tr(R.string.s_0a51d9d6, it.message) }
         loading = false } }
     val chatType = studio?.id ?: "chat"
     fun persist() { if (!preview && msgs.isNotEmpty()) Local.saveChat(ctx, remoteId ?: localId, (studio?.name?.let { "$it · " } ?: "") + msgs.first().text.take(48), msgs) }
-    suspend fun remote(role: String, text: String, extra: JSONObject? = null): String? { if (preview || text.isBlank()) return null
-        return runCatching { val id = remoteId ?: Backend.newChat(chatType, (studio?.name?.let { "$it: " } ?: "") + text.take(40)).also { remoteId = it }
+    suspend fun remote(role: String, text: String, extra: JSONObject? = null): String? { if (preview || (text.isBlank() && extra == null)) return null
+        return runCatching { val id = remoteId ?: Backend.newChat(chatType, (studio?.name?.let { "$it: " } ?: "") + text.ifBlank { studio?.name ?: "chat" }.take(40)).also { remoteId = it }
             Backend.saveMessage(id, role, text, extra).also { Backend.touchChat(id, null) } }.getOrNull() }
 
     fun attachUris(uris: List<Uri>) {
@@ -320,11 +360,11 @@ fun ChatScreen(preview: Boolean, draft: String = "", sample: List<Msg> = emptyLi
         val pending = attachments.toList(); attachments.clear(); val names = attachNames.toList(); if (studio?.id != "source") attachNames.clear()
         val fileBody = pending.mapNotNull { fileExcerpt(it.name, it.mime, it.bytes) }.joinToString("\n\n").take(16000)
         if (!again) msgs.add(Msg("user", raw.substringBefore("\n\n[files]\n") + if (names.isNotEmpty() && studio?.id != "source") tr(R.string.s_9f4a9fe9) + names.joinToString(tr(R.string.s_8a78cc5f)) else "", quote = qMsg?.text?.take(140), quoteId = qMsg?.id, fileBody = fileBody))
-        input = ""; busy = true
+        input = ""; busy = true; liveToolLabel = ""
         turnJob = scope.launch {
             if (preview) { busy = false; return@launch }
             val liveId = workerId?.takeIf { id -> BgTasks.items.any { it.id == id && it.status == "running" } } ?: "chat-turn-${System.currentTimeMillis()}"
-            val section = if (studio?.id == "agent") "build" else (studio?.id ?: "chat")
+            val section = if (build) "build" else (studio?.id ?: "chat")
             var track = false
             var endStatus = "done"
             try {
@@ -350,24 +390,184 @@ fun ChatScreen(preview: Boolean, draft: String = "", sample: List<Msg> = emptyLi
             val ws = workspaceId
             if ((studio?.id == "dev" && ws != null) || studio?.id == "source") {
                 // Streaming studios (same endpoints/SSE as web Naje Developer / Naje Source)
-                val live = Msg("assistant", ""); msgs.add(live); var cur = live; val acc = StringBuilder(); val media = mutableListOf<String>()
-                fun upd() { val i = msgs.indexOfFirst { it.id == cur.id }; cur = cur.copy(text = acc.toString(), media = media.distinct()); if (i >= 0) msgs[i] = cur }
+                val live = Msg("assistant", ""); msgs.add(live); var cur = live; val acc = StringBuilder(); val thought = StringBuilder(); val media = mutableListOf<String>()
+                var curCost: Double? = null; var curTokIn: Int? = null; var curTokOut: Int? = null; var thinkAt = 0L; var thinkDone = false; var curThinkMs: Long? = null
+                var stopIns: Insufficient? = null; var streamUsage: JSONObject? = null; var streamDocData: JSONObject? = null
+                val toolLines = mutableListOf<String>()
+                fun upd() {
+                    val i = msgs.indexOfFirst { it.id == cur.id }
+                    cur = cur.copy(
+                        text = acc.toString(),
+                        thought = thought.toString(),
+                        thinkMs = curThinkMs ?: cur.thinkMs,
+                        media = media.distinct(),
+                        cost = curCost ?: cur.cost,
+                        tokIn = curTokIn ?: cur.tokIn,
+                        tokOut = curTokOut ?: cur.tokOut,
+                    )
+                    if (i >= 0) msgs[i] = cur
+                }
                 val imgs = org.json.JSONArray().apply { if (studio.id != "source" || pending.any { it.isImage }) pending.filter { it.isImage }.take(2).forEach { put(it.dataUrl()) } }
                 val grounded = t
                 val body = JSONObject().put("prompt", grounded).put("history", history).put("images", imgs).put("workspaceId", ws ?: "")
                     .put("modelTier", if (studio.id == "source") "lite" else if (build) "core" else (tier.second ?: "core"))
                 if (studio.id == "dev") body.put("intent", when (effMode) { tr(R.string.s_f73ee1fe) -> "audit"; tr(R.string.s_7651effd) -> "brief"; else -> "chat" })
-                else body.put("allowWeb", mode == tr(R.string.s_ab79fc14)).put("fleetNote", if (Lang.en) "Answer only from the attached sources. If it is not there, say the source does not say." else "أجب فقط من المصادر المرفقة. إذا لم تجد الجواب قل: لم أجد في المصادر.")
+                else body.put("allowWeb", mode == tr(R.string.s_ab79fc14)).put("strictLock", strictLock)
                 runCatching { Backend.sse(if (studio.id == "dev") "/api/developer/chat" else "/api/source/chat", body) { ev ->
                     WorkLive.ingest(ev, liveId)
-                    ev.optString("text").takeIf { it.isNotEmpty() }?.let { acc.append(it) }
+                    val taObj = ev.optJSONObject("toolActivity")
+                    val taLine = if (taObj != null) {
+                        val lbl = taObj.optString("label").ifBlank { taObj.optString("name") }
+                        val det = taObj.optString("detail")
+                        if (det.isNotBlank()) "$lbl: $det" else lbl
+                    } else ev.optString("toolActivity")
+                    if (taLine.isNotBlank()) {
+                        liveToolLabel = taLine
+                        toolLines.add(taLine)
+                        BgTasks.update(liveId, toolLines.takeLast(5))
+                        WorkLive.lineOn(liveId, taLine)
+                    }
+                    Insufficient.parse(ev.optJSONObject("insufficientBalance") ?: ev.takeIf { it.has("insufficientBalance") || it.optString("code") == Insufficient.CODE })?.let { stopIns = it }
+                    if (ev.has("consumedBalance") || ev.has("usage") || ev.has("metered")) {
+                        val u = ev.optJSONObject("usage")
+                        val uCost = u?.optJSONObject("cost")
+                        val det = usageDetail(u)
+                        val metered = ev.optDouble("metered").takeIf { ev.has("metered") && !it.isNaN() && it > 0 }
+                            ?: u?.optDouble("metered")?.takeIf { !it.isNaN() && it > 0 }
+                        val deducted = if (ev.has("consumedBalance")) ev.optDouble("consumedBalance").takeIf { !it.isNaN() }
+                            else (u?.optDouble("charged")?.takeIf { u.has("charged") && !it.isNaN() }
+                                ?: uCost?.optDouble("points")?.takeIf { uCost.has("points") && !it.isNaN() })
+                        val c = metered ?: deducted
+                        if (u != null) {
+                            streamUsage = u
+                            MsgExtrasStore.setUsageCost(cur.id, u)
+                            uCost?.optDouble("balance")?.takeIf { uCost.has("balance") && !it.isNaN() }?.let { b ->
+                                if (!ev.has("newBalance") && !ev.has("balance")) LiveBalance.set(b)
+                            }
+                        }
+                        val inTok = u?.optInt("inputTokens")?.takeIf { u.has("inputTokens") } ?: det.prompt.takeIf { it > 0 }
+                        val outTok = u?.optInt("outputTokens")?.takeIf { u.has("outputTokens") } ?: det.visibleOutput.takeIf { it > 0 }
+                        if (c != null && !c.isNaN()) curCost = c
+                        if (inTok != null) curTokIn = inTok
+                        if (outTok != null) curTokOut = outTok
+                    }
+                    if (ev.has("newBalance")) ev.optDouble("newBalance").takeIf { !it.isNaN() }?.let { b -> LiveBalance.set(b) }
+                    if (ev.has("balance")) ev.optDouble("balance").takeIf { !it.isNaN() }?.let { b -> LiveBalance.set(b) }
+                    (ev.optString("thoughtChunk").ifBlank { ev.optString("thought") }).takeIf { it.isNotBlank() }?.let {
+                        thought.append(it)
+                        if (thinkAt == 0L) thinkAt = System.currentTimeMillis()
+                    }
+                    if (ev.has("replaceContent")) {
+                        acc.clear()
+                        acc.append(ev.optString("replaceContent"))
+                    } else {
+                        ev.optString("text").takeIf { it.isNotEmpty() }?.let { chunk ->
+                            if (thinkAt > 0L && !thinkDone) {
+                                thinkDone = true
+                                curThinkMs = System.currentTimeMillis() - thinkAt
+                            }
+                            acc.append(chunk)
+                        }
+                    }
+                    (ev.optJSONObject("documentData") ?: ev.optJSONObject("result")?.optJSONObject("documentData"))?.let { doc ->
+                        streamDocData = doc
+                        MsgExtrasStore.setDocumentData(cur.id, doc)
+                        val slides = doc.optJSONArray("slides")
+                        if (slides == null || slides.length() == 0) {
+                            val immediate = sourceDocFiles(ctx, doc)
+                            if (immediate.isNotEmpty()) {
+                                media += immediate
+                            } else {
+                                val aid = doc.optString("artifactId")
+                                if (aid.isNotBlank()) {
+                                    val fname = doc.optString("filename").ifBlank {
+                                        (doc.optString("title").ifBlank { "naje-file" }) + "." + doc.optString("extension").ifBlank { "pdf" }
+                                    }
+                                    scope.launch {
+                                        val dir = java.io.File(ctx.cacheDir, "docs").apply { mkdirs() }
+                                        val target = java.io.File(dir, fname)
+                                        runCatching {
+                                            kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                                                Backend.downloadGet("/api/artifacts/$aid", target)
+                                            }
+                                        }.onSuccess { f ->
+                                            media += "file://" + f.path
+                                            upd()
+                                            persist()
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                    ev.optJSONObject("mdArtifact")?.let { md ->
+                        val asDoc = JSONObject()
+                            .put("title", md.optString("title").ifBlank { "NAJE_FIX_PROMPT.md" })
+                            .put("filename", md.optString("path").substringAfterLast('/').ifBlank { "NAJE_FIX_PROMPT.md" })
+                            .put("extension", "md")
+                            .put("textBody", md.optString("content"))
+                        media += sourceDocFiles(ctx, asDoc)
+                    }
                     ev.optJSONObject("surfaceWork")?.let { w -> acc.append("\n" + (w.optString("error").ifBlank { tr(R.string.m_surface, w.optString("op"), w.optString("status")) }) + "\n")
                         w.optString("jobId").takeIf { it.isNotBlank() }?.let { jid -> scope.launch { runCatching { Backend.pollJob(jid, true) {} }.onSuccess { media += findMedia(it); upd() } } } }
-                    ev.optJSONObject("mediaAccess")?.let { m -> m.optString("error").takeIf { m.optBoolean("blocked") && it.isNotBlank() }?.let { acc.append("\n$it\n") } }
+                    ev.optJSONObject("mediaAccess")?.let { m ->
+                        if (m.has("balanceAfter")) m.optDouble("balanceAfter").takeIf { !it.isNaN() }?.let { LiveBalance.set(it) }
+                        m.optString("error").takeIf { m.optBoolean("blocked") && it.isNotBlank() }?.let { acc.append("\n$it\n") }
+                    }
                     media += findMedia(ev); upd() } }
-                    .onFailure { endStatus = "failed"; if (acc.isEmpty()) { val i = msgs.indexOfFirst { it.id == cur.id }; if (i >= 0) msgs[i] = cur.copy(text = humanError(it), kind = "error") } }
-                if (acc.isEmpty() && cur.kind != "error") { acc.append(tr(R.string.s_90f65bb8)); upd() }
-                remote("assistant", acc.toString()); busy = false; persist(); return@launch
+                    .onFailure { e ->
+                        endStatus = "failed"
+                        val ins = Insufficient.of(e) ?: Insufficient.parse(e.message)
+                        if (ins != null) {
+                            runCatching { Haptic.reject(view) }
+                            PayGate.reason = ins
+                            val i = msgs.indexOfFirst { it.id == cur.id }
+                            if (acc.isEmpty() && media.isEmpty() && streamDocData == null && i >= 0) {
+                                cur = ins.toMsg()
+                                msgs[i] = cur
+                            } else {
+                                msgs.add(ins.toMsg())
+                            }
+                        } else if ((e as? ApiError)?.code == 402 || e.message?.contains("feature_locked") == true) {
+                            msgs.remove(cur)
+                            PayGate.show = true
+                        } else if (acc.isEmpty() && media.isEmpty() && streamDocData == null) {
+                            val i = msgs.indexOfFirst { it.id == cur.id }
+                            if (i >= 0) {
+                                cur = cur.copy(text = humanError(e), kind = "error")
+                                msgs[i] = cur
+                            }
+                        }
+                    }
+                stopIns?.let { ins ->
+                    PayGate.reason = ins
+                    val tail = "\n\n" + ins.messageAr
+                    if (ins.messageAr.isNotBlank() && acc.endsWith(tail)) {
+                        acc.setLength(acc.length - tail.length)
+                        upd()
+                    }
+                    val i = msgs.indexOfFirst { it.id == cur.id }
+                    if (acc.isEmpty() && media.isEmpty() && streamDocData == null && i >= 0) {
+                        cur = ins.toMsg()
+                        msgs[i] = cur
+                    } else {
+                        msgs.add(ins.toMsg())
+                    }
+                }
+                if (acc.isEmpty() && cur.kind != "error" && cur.kind != "insufficient" && streamDocData == null && media.isEmpty() && stopIns == null) { acc.append(tr(R.string.s_90f65bb8)); upd() }
+                val saveExtra = JSONObject().apply {
+                    if (media.isNotEmpty()) put("mediaUrls", JSONArray(media.distinct()))
+                    streamUsage?.let { put("usage", it) }
+                    streamDocData?.let { d ->
+                        val cleanDoc = JSONObject(d.toString())
+                        if (cleanDoc.optString("artifactId").isNotBlank() && cleanDoc.optString("base64").length > 220_000) {
+                            cleanDoc.remove("base64")
+                        }
+                        put("documentData", cleanDoc)
+                    }
+                }.takeIf { it.length() > 0 }
+                if (cur.kind != "error" && cur.kind != "insufficient") remote("assistant", acc.toString(), saveExtra)
+                liveToolLabel = ""; busy = false; persist(); return@launch
             }
             if (studio?.id == "agent" && effMode == tr(R.string.s_b9dae952)) {
                 val pairs = msgs.dropLast(1).filter { it.text.isNotBlank() && it.kind != "progress" }.takeLast(8).map { (if (it.role == "user") "user" else "assistant") to it.text.take(500) }
@@ -432,7 +632,7 @@ fun ChatScreen(preview: Boolean, draft: String = "", sample: List<Msg> = emptyLi
                 remote("assistant", msgs.last().memoryText())
             }.onFailure { endStatus = "failed"; msgs.add(Msg("assistant", humanError(it), "error")) }
             busy = false; persist()
-            } finally { if (track) BgTasks.finish(liveId, endStatus) }
+            } finally { liveToolLabel = ""; if (track) BgTasks.finish(liveId, endStatus) }
         }
     }
 
@@ -608,7 +808,9 @@ fun ChatScreen(preview: Boolean, draft: String = "", sample: List<Msg> = emptyLi
                 if (i == 0 || dayLabel(m.at) != dayLabel(msgs[i - 1].at)) {
                     Text(dayLabel(m.at), Modifier.fillMaxWidth().padding(vertical = 6.dp), color = Muted, fontSize = 12.sp, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
                 }
-                MessageShell(m, hl == m.id, onReply = { quote = it; ComposerFocus.request() }, onQuoteTap = { qid -> val i2 = msgs.indexOfFirst { it.id == qid }; if (i2 >= 0) { hl = qid; scope.launch { list.animateScrollToItem(i2) } } }, onRegenerate = null, onEdit = if (m.role == "user") ({ busy = false; val i2 = msgs.indexOf(m); if (i2 >= 0) editUndo = msgs.subList(i2, msgs.size).toList(); input = m.text; if (i2 >= 0) while (msgs.size > i2) msgs.removeAt(msgs.size - 1); ComposerFocus.request() }) else null, tapBar = build) { MessageView(m, busy, onQuick = ::send, onApprove = { runPlan(m) }, buildChrome = build) } }
+                CompositionLocalProvider(LocalMsgId provides m.id) {
+                    MessageShell(m, hl == m.id, onReply = { quote = it; ComposerFocus.request() }, onQuoteTap = { qid -> val i2 = msgs.indexOfFirst { it.id == qid }; if (i2 >= 0) { hl = qid; scope.launch { list.animateScrollToItem(i2) } } }, onRegenerate = null, onEdit = if (m.role == "user") ({ busy = false; val i2 = msgs.indexOf(m); if (i2 >= 0) editUndo = msgs.subList(i2, msgs.size).toList(); input = m.text; if (i2 >= 0) while (msgs.size > i2) msgs.removeAt(msgs.size - 1); ComposerFocus.request() }) else null, tapBar = build) { MessageView(m, busy, onQuick = ::send, onApprove = { runPlan(m) }, balance = LiveBalance.value, buildChrome = build) }
+                } }
                 // The published-app card sits right under the build reply.
                 if (studio?.id == "agent" && (if (preview) PreviewFlags.sub.startsWith("pub-") else BuildPub.html != null || BuildPub.project != null)) item("pub-card") {
                     PublishedAppCard(preview, pubAppName()) { BuildPub.sheet = "publish" }
@@ -616,7 +818,22 @@ fun ChatScreen(preview: Boolean, draft: String = "", sample: List<Msg> = emptyLi
             }
         }
     }
-    if (!build) BgHeaderIcon(Modifier.align(Alignment.TopEnd).padding(horizontal = 10.dp, vertical = 6.dp))
+    Row(
+        Modifier.align(Alignment.TopEnd).padding(horizontal = 10.dp, vertical = 6.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
+    ) {
+        if (studio?.id == "source") {
+            SourceLockHeaderToggle(strictLock) { toggleStrictLock() }
+        }
+        if ((busy || preview) && liveToolLabel.isNotBlank()) {
+            SourceToolActivityPill(liveToolLabel) {
+                workerId?.let { WorkLive.focus(it) }
+                WorkLive.open = true
+            }
+        }
+        if (!build) BgHeaderIcon()
+    }
     Column(Modifier.align(Alignment.BottomCenter).asDock(dock)) {
         if (attachNames.isNotEmpty() || attachments.any { it.loading } || attachErr != null || workspaceId != null) Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 12.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
             if (workspaceId != null) AssistChip({}, { Text(if (studio?.id == "dev") tr(R.string.s_b9b1ffa9) else tr(R.string.s_a99acfb4, attachNames.size)) }, leadingIcon = { Icon(Icons.Outlined.CheckCircle, null, Modifier.size(16.dp)) }, modifier = Modifier.padding(end = 6.dp))
@@ -711,7 +928,30 @@ fun ChatScreen(preview: Boolean, draft: String = "", sample: List<Msg> = emptyLi
                         runCatching { Backend.sourceAdd(workspaceId, "text", if (Lang.en) "Pasted text" else "نص ملصوق", body, null, null, null) }.onSuccess { keep(it, if (Lang.en) "Pasted text" else "نص ملصوق", body); paste = "" }.onFailure { attachErr = it.message }; adding = false
                     } }, enabled = !adding && paste.isNotBlank()) { Text(if (Lang.en) "Save" else "احفظ") }
                 }
-                AssistChip({ showLib = true }, { Text(tr(R.string.sl_title)) }, enabled = workspaceId != null || preview || sourceSnips.isNotEmpty(), leadingIcon = { Icon(Icons.Outlined.FolderOpen, null, Modifier.size(18.dp)) })
+                Row(
+                    Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    AssistChip({ showLib = true }, { Text(tr(R.string.sl_title)) }, enabled = workspaceId != null || preview || sourceSnips.isNotEmpty(), leadingIcon = { Icon(Icons.Outlined.FolderOpen, null, Modifier.size(18.dp)) })
+                    FilterChip(
+                        selected = strictLock,
+                        onClick = { toggleStrictLock() },
+                        label = {
+                            Text(
+                                if (Lang.en) (if (strictLock) "Source lock · Locked" else "Source lock · Smart")
+                                else (if (strictLock) "قفل المصادر · مقفّل" else "قفل المصادر · ذكي"),
+                            )
+                        },
+                        leadingIcon = {
+                            Icon(
+                                if (strictLock) Icons.Outlined.Lock else Icons.Outlined.LockOpen,
+                                contentDescription = if (Lang.en) "Source lock" else "قفل المصادر",
+                                modifier = Modifier.size(16.dp),
+                            )
+                        },
+                    )
+                }
             }
         }
         if (showLib) SourceLibrary(workspaceId, preview) { showLib = false }
@@ -729,8 +969,18 @@ fun ChatScreen(preview: Boolean, draft: String = "", sample: List<Msg> = emptyLi
         Composer(input, { input = it }, busy && !detached, studio, mode, { mode = it; decidedMode = null }, tier, { tier = it }, onAttach = { picker.launch(arrayOf(if (studio?.id == "dev") "*/*" else "*/*")) },
             onAttachUris = ::attachUris,
             tiers = if (build) listOf("Naje Core" to "core") else TIERS,
-            menu = if (studio?.id == "agent") listOf(MenuGroup(null, listOf(MenuRow(GithubMark(), if (Lang.en) "Import from GitHub" else "استورد من GitHub",
-                if (Lang.en) "Pick a repo and branch; Naje continues on it" else "اختار مستودع وفرع، وناجي بيكمّل عليه") { BuildPub.sheet = "gh-import" }))) else emptyList(),
+            menu = when (studio?.id) {
+                "agent" -> listOf(MenuGroup(null, listOf(MenuRow(GithubMark(), if (Lang.en) "Import from GitHub" else "استورد من GitHub",
+                    if (Lang.en) "Pick a repo and branch; Naje continues on it" else "اختار مستودع وفرع، وناجي بيكمّل عليه") { BuildPub.sheet = "gh-import" })))
+                "source" -> listOf(MenuGroup(null, listOf(MenuRow(
+                    if (strictLock) Icons.Outlined.Lock else Icons.Outlined.LockOpen,
+                    if (Lang.en) (if (strictLock) "Source lock (Locked)" else "Source lock (Smart)") else (if (strictLock) "قفل المصادر (مقفّل)" else "قفل المصادر (ذكي)"),
+                    if (strictLock) (if (Lang.en) "Answers stay strictly inside attached sources" else "الإجابة محصورة بالمصادر المرفقة بس")
+                    else (if (Lang.en) "Smart access: pulls sources when needed and answers general questions" else "وصول ذكي: بيسحب من المصادر وقت الحاجة وبيجاوب الأسئلة العامة"),
+                    on = strictLock,
+                ) { toggleStrictLock() })))
+                else -> emptyList()
+            },
             autoMode = autoMode, glass = studio?.id == "agent" || studio?.id == "dev", holdSend = attachments.any { it.loading },
             liveHint = if (build && busy) buildLiveActivity(workerId) else "",
             onStop = {
@@ -1046,6 +1296,16 @@ fun MessageView(m: Msg, busy: Boolean, onQuick: (String) -> Unit, onApprove: () 
         if (wantsReceipt(m, parseUi(m.text).second != null)) CostReceipt(m, PreviewFlags.screen == "receipt-open")
         m.videoPrompt?.let { vp -> Button({ onOpenVideo(vp) }, Modifier.padding(top = 12.dp).heightIn(min = 48.dp), shape = RoundedCornerShape(12.dp)) {
             Icon(Icons.Outlined.Movie, null, Modifier.size(18.dp)); Spacer(Modifier.width(8.dp)); Text(tr(R.string.s_cff554aa)) } }
+        val docData = MsgExtrasStore.documentData(m.id)
+        val docSlides = docData?.optJSONArray("slides")
+        if (docSlides != null && docSlides.length() > 0) {
+            DeckPreview(
+                title = docData.optString("title").ifBlank { if (Lang.en) "Presentation" else "عرض تقديمي" },
+                slides = docSlides,
+                theme = docData.optJSONObject("theme"),
+                modifier = Modifier.padding(top = 12.dp),
+            )
+        }
         val imgs = m.media.filter { isImage(it) || it.startsWith("data:image") }
         if (imgs.size >= 2) { ImageDeck(imgs); m.media.filterNot { it in imgs }.forEach { MediaItem(it, voted, fav, onVote, onFav) } } else m.media.forEach { MediaItem(it, voted, fav, onVote, onFav) }
         if (m.text.length > 900) {
@@ -1054,18 +1314,20 @@ fun MessageView(m: Msg, busy: Boolean, onQuick: (String) -> Unit, onApprove: () 
             }
         }
         // web MessageBubble action row: copy · up · down · volume · share · ⋮ — 30dp r8 buttons, 18dp lucide at #52525B, gap 12, 8 below.
-        if (m.text.isNotBlank() && !(busy && onRegenerate == null && m.text.isEmpty())) Box(Modifier.padding(top = 20.dp)) {
+        val hasContentOrDoc = m.text.isNotBlank() || m.media.isNotEmpty() || docData != null
+        if (hasContentOrDoc && !(busy && onRegenerate == null && m.text.isEmpty() && m.media.isEmpty() && docData == null)) Box(Modifier.padding(top = 20.dp)) {
             var more by remember { mutableStateOf(PreviewFlags.screen == "msgmenu" || PreviewFlags.screen == "msgcost") }
+            val shareText = m.text.ifBlank { docData?.optString("title").orEmpty() }
             Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             var copied by remember { mutableStateOf(false) }
             LaunchedEffect(copied) { if (copied) { kotlinx.coroutines.delay(1600); copied = false } }
-            WIconBtn(if (copied) LuCheck else LuCopy, tr(R.string.s_eb32f766)) { clip.setText(androidx.compose.ui.text.AnnotatedString(m.text)); copied = true }
+            WIconBtn(if (copied) LuCheck else LuCopy, tr(R.string.s_eb32f766)) { clip.setText(androidx.compose.ui.text.AnnotatedString(shareText)); copied = true }
             run {
                 WIconBtn(LuThumbsUp, tr(R.string.s_d5ac0dd2), active = voted == "up", tint = if (voted == "up") W.ink else W.icon) { onVote("up") }
                 WIconBtn(LuThumbsDown, tr(R.string.s_d9fde492), active = voted == "down", tint = if (voted == "down") W.ink else W.icon) { onVote("down") } }
             val speaking = ReadAloud.current == m.id
-            WIconBtn(if (speaking) LuSquare else LuVolume2, if (speaking) (if (Lang.en) "Stop reading" else "وقّف القراءة") else (if (Lang.en) "Read aloud" else "اقرأ بصوت"), active = speaking) { ReadAloud.toggle(ctx, m.id, m.text) }
-            WIconBtn(LuShare2, tr(R.string.s_81a50c9d)) { ctx.startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, m.text), tr(R.string.s_81a50c9d))) }
+            WIconBtn(if (speaking) LuSquare else LuVolume2, if (speaking) (if (Lang.en) "Stop reading" else "وقّف القراءة") else (if (Lang.en) "Read aloud" else "اقرأ بصوت"), active = speaking) { ReadAloud.toggle(ctx, m.id, shareText) }
+            WIconBtn(LuShare2, tr(R.string.s_81a50c9d)) { ctx.startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, shareText), tr(R.string.s_81a50c9d))) }
             WIconBtn(LuEllipsisVertical, if (Lang.en) "More" else "المزيد", active = more) { more = true } }
             // Anchored under the row, aligned to its start (visual right in Arabic) like the web menu.
                 MsgMoreMenu(more, { more = false }, onBranch = onBranch, onRetry = onRegenerate, onSearch = onSearch, cost = m.cost, balance = balance, tokensIn = m.tokIn, tokensOut = m.tokOut, fav = fav, onFav = onFav,
@@ -1277,7 +1539,18 @@ fun isImage(u: String) = Regex("(?i)\\.(png|jpe?g|webp|gif)(\\?|$)").containsMat
 @Composable
 fun MediaItem(url: String, voted: String? = null, fav: Boolean? = null, onVote: ((String) -> Unit)? = null, onFav: (() -> Unit)? = null) {
     val ctx = LocalContext.current
-    if (isDocUrl(url) && !isImage(url)) { FileCard(url, url.substringBefore('?').substringAfterLast('/').take(60), Modifier.padding(top = 10.dp)); return }
+    if (isDocUrl(url) && !isImage(url)) {
+        val docName = url.substringBefore('?').substringAfterLast('/').take(60)
+        Column(Modifier.padding(top = 10.dp).fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            if (url.startsWith("file://")) {
+                Box(Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).border(1.dp, Line, RoundedCornerShape(14.dp)).clickable { Viewer.open(url, docName) }) {
+                    LocalFilePreview(url)
+                }
+            }
+            FileCard(url, docName)
+        }
+        return
+    }
     Column(Modifier.padding(top = 12.dp).fillMaxWidth().tile(14.dp)) {
         var zoom by remember { mutableStateOf(false) }
         if (isImage(url)) {
@@ -1509,5 +1782,746 @@ fun isAudioUrl(u: String) = Regex("(?i)\\.(mp3|wav|m4a|ogg|aac)(\\?|$)").contain
             else Icon(if (playing) Icons.Outlined.Pause else Icons.Outlined.PlayArrow, if (playing) "Pause" else "Play", tint = Ink) }
         LinearProgressIndicator({ if (dur > 0) pos / dur.toFloat() else 0f }, Modifier.weight(1f).padding(horizontal = 8.dp), color = Ink, trackColor = Line)
         Text(String.format("%d:%02d", (if (dur > 0) dur else pos) / 60000, ((if (dur > 0) dur else pos) / 1000) % 60), color = Muted, fontSize = 12.sp)
+    }
+}
+
+// ───────────────────────── Source 2.0: Strict Lock, Live Tool Activity, Document & Deck Preview (G12-001/002/003, GC-051) ─────────────────────────
+
+private val msgDocumentData = mutableStateMapOf<Long, JSONObject>()
+
+fun MsgExtrasStore.setDocumentData(msgId: Long, doc: JSONObject?) {
+    if (doc != null) msgDocumentData[msgId] = doc
+}
+
+fun MsgExtrasStore.documentData(msgId: Long?): JSONObject? =
+    msgId?.let { msgDocumentData[it] }
+
+fun Prefs.hasSourceStrictLock(c: Context, chatId: String?): Boolean {
+    if (chatId.isNullOrBlank()) return false
+    return c.getSharedPreferences("naje", Context.MODE_PRIVATE).contains("strict_lock_$chatId")
+}
+
+fun Prefs.sourceStrictLock(c: Context, chatId: String? = null): Boolean {
+    val sp = c.getSharedPreferences("naje", Context.MODE_PRIVATE)
+    val key = chatId?.takeIf { it.isNotBlank() }?.let { "strict_lock_$it" }
+    return if (key != null && sp.contains(key)) sp.getBoolean(key, false) else sp.getBoolean("source_strict_lock", false)
+}
+
+fun Prefs.setSourceStrictLock(c: Context, v: Boolean, chatId: String? = null) {
+    val ed = c.getSharedPreferences("naje", Context.MODE_PRIVATE).edit().putBoolean("source_strict_lock", v)
+    chatId?.takeIf { it.isNotBlank() }?.let { ed.putBoolean("strict_lock_$it", v) }
+    ed.apply()
+}
+
+/** Reuses WebChat docFiles (pdfBase64, textBody) and adds Source 2.0 create_file base64 (PDF/DOCX) support. */
+fun sourceDocFiles(ctx: Context, d: JSONObject?): List<String> {
+    if (d == null) return emptyList()
+    val slides = d.optJSONArray("slides")
+    if (slides != null && slides.length() > 0) return emptyList()
+    val out = docFiles(ctx, d).toMutableList()
+    val b64 = d.optString("base64")
+    if (b64.length > 20) {
+        val dir = java.io.File(ctx.cacheDir, "docs").apply { mkdirs() }
+        val ext = d.optString("extension").ifBlank { d.optString("type").ifBlank { "pdf" } }.lowercase()
+        val rawName = d.optString("filename").ifBlank {
+            val slug = d.optString("title").ifBlank { "naje-file" }
+                .replace(Regex("[^\\p{L}\\p{N}\\-_ ]"), "")
+                .trim()
+                .replace(Regex("\\s+"), "-")
+                .take(48)
+                .ifBlank { "naje-file" }
+            "$slug.$ext"
+        }
+        val safeName = if (rawName.contains('.')) rawName else "$rawName.$ext"
+        val f = java.io.File(dir, safeName)
+        runCatching {
+            f.writeBytes(android.util.Base64.decode(b64.substringAfter(","), android.util.Base64.DEFAULT))
+            val url = "file://" + f.path
+            if (url !in out) out += url
+        }
+    }
+    return out
+}
+
+/** Web NajeSource header toggle («ذكي / مقفّل» + Lock/Unlock icon). Default OFF = ذكي (Smart access). */
+@Composable
+fun SourceLockHeaderToggle(strictLock: Boolean, onToggle: () -> Unit) {
+    val dark = IsDark
+    val bg = if (strictLock) W.ink else (if (dark) Color(0xE618181B) else Color(0xF2FFFFFF))
+    val fg = if (strictLock) W.inverse else W.ink
+    val borderCol = if (strictLock) W.ink else W.line
+    val badgeBg = if (strictLock) W.inverse.copy(alpha = .18f) else (if (dark) Color(0xFF27272A) else Color(0xFFF4F4F5))
+    val badgeFg = if (strictLock) W.inverse else W.muted
+    Row(
+        Modifier
+            .height(32.dp)
+            .clip(RoundedCornerShape(10.dp))
+            .background(bg)
+            .border(1.dp, borderCol, RoundedCornerShape(10.dp))
+            .clickable(onClick = onToggle)
+            .semantics {
+                selected = strictLock
+                contentDescription = if (Lang.en) {
+                    if (strictLock) "Source lock: Locked" else "Source lock: Smart"
+                } else {
+                    if (strictLock) "قفل المصادر: مقفّل" else "قفل المصادر: ذكي"
+                }
+            }
+            .padding(horizontal = 10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
+    ) {
+        Icon(
+            if (strictLock) Icons.Outlined.Lock else Icons.Outlined.LockOpen,
+            contentDescription = null,
+            tint = fg,
+            modifier = Modifier.size(14.dp),
+        )
+        Text(
+            if (Lang.en) "Source lock" else "قفل المصادر",
+            color = fg,
+            fontSize = 11.sp,
+            fontWeight = FontWeight.Bold,
+            maxLines = 1,
+        )
+        Box(
+            Modifier
+                .clip(RoundedCornerShape(6.dp))
+                .background(badgeBg)
+                .padding(horizontal = 6.dp, vertical = 2.dp),
+        ) {
+            Text(
+                if (strictLock) (if (Lang.en) "Locked" else "مقفّل") else (if (Lang.en) "Smart" else "ذكي"),
+                color = badgeFg,
+                fontSize = 10.sp,
+                fontWeight = FontWeight.ExtraBold,
+                maxLines = 1,
+            )
+        }
+    }
+}
+
+/** Header live tool-activity pill beside BgHeaderIcon (never an in-thread spinner). Tap opens ThinkingSheet. */
+@Composable
+fun SourceToolActivityPill(label: String, onClick: () -> Unit) {
+    val dark = IsDark
+    Row(
+        Modifier
+            .height(32.dp)
+            .widthIn(max = 220.dp)
+            .clip(RoundedCornerShape(16.dp))
+            .background(if (dark) Color(0xE618181B) else Color(0xF2FFFFFF))
+            .border(1.dp, W.line, RoundedCornerShape(16.dp))
+            .clickable(onClick = onClick)
+            .padding(horizontal = 10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
+    ) {
+        Box(Modifier.size(6.dp).clip(CircleShape).background(W.ink))
+        Text(
+            label,
+            color = W.ink,
+            fontSize = 11.5.sp,
+            fontWeight = FontWeight.SemiBold,
+            maxLines = 1,
+            overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+        )
+    }
+}
+
+private fun parseDeckHexColor(raw: String?, fallback: Color): Color {
+    val s = raw?.trim()?.removePrefix("#").orEmpty()
+    val hex = when (s.length) {
+        3 -> "${s[0]}${s[0]}${s[1]}${s[1]}${s[2]}${s[2]}"
+        6 -> s
+        else -> return fallback
+    }
+    val v = hex.toLongOrNull(16) ?: return fallback
+    return Color(0xFF000000 or v)
+}
+
+/** 1:1 Jetpack Compose port of DeckPreviewPane.tsx + DeckSlideStage.tsx for SSE documentData.slides (G12-003). */
+@Composable
+fun DeckPreview(
+    title: String,
+    slides: JSONArray,
+    theme: JSONObject? = null,
+    modifier: Modifier = Modifier,
+) {
+    val ctx = LocalContext.current
+    val total = slides.length()
+    if (total <= 0) return
+    var index by remember(title, total) { mutableIntStateOf(0) }
+    val safeIndex = index.coerceIn(0, total - 1)
+    val slide = slides.optJSONObject(safeIndex) ?: JSONObject()
+    val dark = IsDark
+    val containerBg = if (dark) Color(0xFF0C0E13) else Color(0xFFF1F5F9)
+    val borderCol = if (dark) Color(0xFF27272A) else Color(0xFFE4E4E7)
+
+    Column(
+        modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(16.dp))
+            .background(containerBg)
+            .border(1.dp, borderCol, RoundedCornerShape(16.dp))
+            .padding(12.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+        // Top status + Export PDF toolbar
+        Row(
+            Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween,
+        ) {
+            Row(
+                Modifier
+                    .clip(CircleShape)
+                    .background(if (dark) Color(0xFF09090B) else Color.White)
+                    .border(1.dp, borderCol, CircleShape)
+                    .padding(horizontal = 12.dp, vertical = 6.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                Text("✔", color = Color(0xFF10B981), fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                Text(
+                    if (Lang.en) "Presentation ready" else "تم بناء العرض",
+                    color = W.ink,
+                    fontSize = 12.sp,
+                    fontWeight = FontWeight.Bold,
+                    maxLines = 1,
+                )
+            }
+            Row(
+                Modifier
+                    .clip(RoundedCornerShape(12.dp))
+                    .background(if (dark) Color(0xFF18181B) else Color.White)
+                    .border(1.dp, borderCol, RoundedCornerShape(12.dp))
+                    .clickable { exportDeckPdf(ctx, title, slides) }
+                    .padding(horizontal = 12.dp, vertical = 6.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                Icon(Icons.Outlined.Download, contentDescription = null, tint = W.ink, modifier = Modifier.size(15.dp))
+                Text(
+                    if (Lang.en) "Export PDF" else "تصدير PDF",
+                    color = W.ink,
+                    fontSize = 12.sp,
+                    fontWeight = FontWeight.Bold,
+                )
+            }
+        }
+
+        // Slide navigation row (Prev / Slide X of N / Next / Title)
+        Row(
+            Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.Center,
+        ) {
+            val prevEnabled = safeIndex > 0
+            val nextEnabled = safeIndex < total - 1
+            Box(
+                Modifier
+                    .size(34.dp)
+                    .clip(RoundedCornerShape(10.dp))
+                    .background(if (prevEnabled) W.ink else W.ink.copy(alpha = .3f))
+                    .clickable(enabled = prevEnabled) { index = (safeIndex - 1).coerceAtLeast(0) },
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(
+                    if (Lang.en) Icons.Outlined.ChevronLeft else Icons.Outlined.ChevronRight,
+                    contentDescription = if (Lang.en) "Previous slide" else "الشريحة السابقة",
+                    tint = W.inverse,
+                    modifier = Modifier.size(18.dp),
+                )
+            }
+            Text(
+                if (Lang.en) "Slide ${safeIndex + 1} of $total" else "شريحة ${safeIndex + 1} من $total",
+                Modifier.padding(horizontal = 14.dp),
+                color = W.ink,
+                fontSize = 12.sp,
+                fontWeight = FontWeight.Bold,
+            )
+            Box(
+                Modifier
+                    .size(34.dp)
+                    .clip(RoundedCornerShape(10.dp))
+                    .background(if (nextEnabled) W.ink else W.ink.copy(alpha = .3f))
+                    .clickable(enabled = nextEnabled) { index = (safeIndex + 1).coerceAtMost(total - 1) },
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(
+                    if (Lang.en) Icons.Outlined.ChevronRight else Icons.Outlined.ChevronLeft,
+                    contentDescription = if (Lang.en) "Next slide" else "الشريحة التالية",
+                    tint = W.inverse,
+                    modifier = Modifier.size(18.dp),
+                )
+            }
+            if (title.isNotBlank()) {
+                Spacer(Modifier.width(10.dp))
+                Text(
+                    title,
+                    color = W.muted,
+                    fontSize = 12.sp,
+                    fontWeight = FontWeight.Bold,
+                    maxLines = 1,
+                    overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f, fill = false),
+                )
+            }
+        }
+
+        // 16:9 Slide Stage (DeckSlideStage.tsx)
+        DeckSlideStageView(
+            slide = slide,
+            theme = theme,
+            index = safeIndex,
+            total = total,
+            deckTitle = title,
+        )
+    }
+}
+
+@Composable
+private fun DeckSlideStageView(
+    slide: JSONObject,
+    theme: JSONObject?,
+    index: Int,
+    total: Int,
+    deckTitle: String,
+) {
+    val slideTheme = slide.optJSONObject("colors") ?: slide.optJSONObject("theme") ?: theme
+    val accent = parseDeckHexColor(slideTheme?.optString("accent") ?: theme?.optString("accent"), Color(0xFF4F46E5))
+    val content = slide.optJSONObject("content")
+    val title = slide.optString("slideTitle")
+        .ifBlank { slide.optString("title") }
+        .ifBlank { content?.optString("text").orEmpty() }
+        .ifBlank { if (Lang.en) "Slide ${index + 1}" else "شريحة ${index + 1}" }
+    val subtitle = slide.optString("slideSubtitle").ifBlank { slide.optString("subtitle") }
+    val eyebrow = slide.optString("eyebrow")
+    val text = content?.optString("text").orEmpty()
+    val bulletsArr = content?.optJSONArray("bulletPoints") ?: slide.optJSONArray("bullets")
+    val bullets = remember(slide) {
+        buildList {
+            if (bulletsArr != null) {
+                for (i in 0 until minOf(6, bulletsArr.length())) {
+                    val b = bulletsArr.optString(i).trim()
+                    if (b.isNotBlank()) add(b)
+                }
+            }
+        }
+    }
+    val cardsArr = content?.optJSONArray("cards")
+    val cards = remember(slide) {
+        buildList {
+            if (cardsArr != null) {
+                for (i in 0 until minOf(4, cardsArr.length())) {
+                    val c = cardsArr.optJSONObject(i) ?: continue
+                    val ct = c.optString("title").trim()
+                    val cx = c.optString("text").trim()
+                    val ck = c.optString("iconKeyword").trim()
+                    if (ct.isNotBlank() || cx.isNotBlank()) add(Triple(ct, cx, ck))
+                }
+            }
+        }
+    }
+    val barsArr = content?.optJSONArray("comparisons")
+    val bars = remember(slide) {
+        buildList {
+            if (barsArr != null) {
+                for (i in 0 until minOf(5, barsArr.length())) {
+                    val b = barsArr.optJSONObject(i) ?: continue
+                    val bl = b.optString("label").trim()
+                    val bv = b.optDouble("value", 0.0).let { if (it.isNaN()) 0.0 else it }
+                    val bm = b.optDouble("max", 100.0).let { if (it.isNaN() || it <= 0.0) 100.0 else it }
+                    if (bl.isNotBlank()) add(Triple(bl, bv, bm))
+                }
+            }
+        }
+    }
+    val stats = content?.optJSONObject("stats")
+    val statVal = stats?.optString("value").orEmpty()
+    val statLbl = stats?.optString("label").orEmpty()
+    val layoutIn = slide.optString("layoutTemplate", "bullet_list")
+    val isDarkSlide = layoutIn == "full_background_image"
+    val isTitleSlide = isDarkSlide || layoutIn == "title_slide"
+    val slideBg = if (isDarkSlide) Color(0xFF0F172A) else Color.White
+    val slideInk = if (isDarkSlide) Color(0xFFF8FAFC) else Color(0xFF0F172A)
+    val slideMuted = if (isDarkSlide) Color(0xFFCBD5E1) else Color(0xFF334155)
+    val slideFaint = if (isDarkSlide) Color(0xFF94A3B8) else Color(0xFF64748B)
+    val slideLine = if (isDarkSlide) Color(0xFF1E293B) else Color(0xFFE2E8F0)
+
+    Column(
+        Modifier
+            .fillMaxWidth()
+            .aspectRatio(16f / 9f)
+            .clip(RoundedCornerShape(12.dp))
+            .background(slideBg)
+            .border(1.dp, slideLine, RoundedCornerShape(12.dp)),
+    ) {
+        // Top accent bar
+        Box(Modifier.fillMaxWidth().height(6.dp).background(accent))
+
+        if (isTitleSlide) {
+            Column(
+                Modifier
+                    .weight(1f)
+                    .fillMaxWidth()
+                    .padding(horizontal = 20.dp, vertical = 14.dp),
+                verticalArrangement = Arrangement.Center,
+                horizontalAlignment = Alignment.CenterHorizontally,
+            ) {
+                if (eyebrow.isNotBlank()) {
+                    Text(
+                        eyebrow,
+                        color = accent,
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.ExtraBold,
+                        textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+                    )
+                    Spacer(Modifier.height(4.dp))
+                }
+                Text(
+                    title,
+                    color = slideInk,
+                    fontSize = 20.sp,
+                    lineHeight = 26.sp,
+                    fontWeight = FontWeight.ExtraBold,
+                    textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+                    maxLines = 3,
+                    overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+                )
+                if (subtitle.isNotBlank()) {
+                    Spacer(Modifier.height(6.dp))
+                    Text(
+                        subtitle,
+                        color = if (isDarkSlide) Color(0xFFC4B5FD) else accent,
+                        fontSize = 13.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+                        maxLines = 2,
+                        overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+                    )
+                }
+                if (text.isNotBlank() && text != title) {
+                    Spacer(Modifier.height(6.dp))
+                    Text(
+                        text,
+                        color = slideMuted,
+                        fontSize = 12.sp,
+                        lineHeight = 17.sp,
+                        textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+                        maxLines = 3,
+                        overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+                    )
+                }
+            }
+        } else {
+            Column(
+                Modifier
+                    .weight(1f)
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp, vertical = 10.dp),
+            ) {
+                if (eyebrow.isNotBlank()) {
+                    Text(eyebrow, color = accent, fontSize = 10.sp, fontWeight = FontWeight.ExtraBold, maxLines = 1)
+                }
+                Text(
+                    title,
+                    color = slideInk,
+                    fontSize = 16.sp,
+                    lineHeight = 21.sp,
+                    fontWeight = FontWeight.ExtraBold,
+                    maxLines = 2,
+                    overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+                )
+                if (subtitle.isNotBlank()) {
+                    Text(
+                        subtitle,
+                        color = accent,
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        maxLines = 1,
+                        overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+                    )
+                }
+                Spacer(Modifier.height(8.dp))
+
+                Box(Modifier.weight(1f).fillMaxWidth()) {
+                    when {
+                        layoutIn == "showcase" && statVal.isNotBlank() -> {
+                            Column(
+                                Modifier.fillMaxSize(),
+                                verticalArrangement = Arrangement.Center,
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                            ) {
+                                Text(statVal, color = accent, fontSize = 32.sp, fontWeight = FontWeight.ExtraBold)
+                                if (statLbl.isNotBlank() || subtitle.isNotBlank()) {
+                                    Text(statLbl.ifBlank { subtitle }, color = slideInk, fontSize = 14.sp, fontWeight = FontWeight.Bold)
+                                }
+                                if (text.isNotBlank()) {
+                                    Text(text, color = slideMuted, fontSize = 11.5.sp, maxLines = 2, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+                                }
+                            }
+                        }
+                        bars.isNotEmpty() && (layoutIn == "comparison_bars" || layoutIn == "chart_column" || layoutIn == "chart_compare") -> {
+                            Column(
+                                Modifier.fillMaxSize().verticalScroll(rememberScrollState()),
+                                verticalArrangement = Arrangement.spacedBy(6.dp),
+                            ) {
+                                bars.forEach { (lbl, v, max) ->
+                                    val pct = (v / max).toFloat().coerceIn(0.04f, 1f)
+                                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                                        Text(lbl, color = slideInk, fontSize = 11.sp, fontWeight = FontWeight.Bold, maxLines = 1, modifier = Modifier.width(88.dp))
+                                        LinearProgressIndicator(
+                                            progress = { pct },
+                                            modifier = Modifier.weight(1f).height(8.dp).clip(CircleShape),
+                                            color = accent,
+                                            trackColor = Color(0xFFEEF2FF),
+                                        )
+                                        Text(
+                                            if (v == Math.floor(v)) v.toLong().toString() else "%.1f".format(v),
+                                            color = slideInk,
+                                            fontSize = 11.sp,
+                                            fontWeight = FontWeight.ExtraBold,
+                                            modifier = Modifier.padding(start = 8.dp),
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                        cards.size >= 2 -> {
+                            Row(
+                                Modifier.fillMaxSize(),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            ) {
+                                cards.take(3).forEachIndexed { ci, (ct, cx, ck) ->
+                                    Column(
+                                        Modifier
+                                            .weight(1f)
+                                            .fillMaxHeight()
+                                            .clip(RoundedCornerShape(10.dp))
+                                            .background(Color(0xFFF8FAFC))
+                                            .border(1.dp, slideLine, RoundedCornerShape(10.dp))
+                                            .padding(8.dp),
+                                    ) {
+                                        if (ck.isNotBlank()) {
+                                            Text(ck, color = accent, fontSize = 9.5.sp, fontWeight = FontWeight.ExtraBold, maxLines = 1)
+                                        }
+                                        Text(ct.ifBlank { "${ci + 1}" }, color = slideInk, fontSize = 12.sp, fontWeight = FontWeight.ExtraBold, maxLines = 2)
+                                        if (cx.isNotBlank()) {
+                                            Spacer(Modifier.height(3.dp))
+                                            Text(
+                                                cx,
+                                                color = slideMuted,
+                                                fontSize = 10.5.sp,
+                                                lineHeight = 14.sp,
+                                                maxLines = 4,
+                                                overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                        layoutIn == "split_image_left" || layoutIn == "split_image_right" -> {
+                            val promptTxt = content?.optString("aiImagePrompt").orEmpty().ifBlank { subtitle.ifBlank { title } }
+                            val flip = layoutIn == "split_image_left"
+                            Row(
+                                Modifier.fillMaxSize(),
+                                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                            ) {
+                                @Composable
+                                fun CopyPane(m: Modifier) {
+                                    Column(
+                                        m.fillMaxHeight().verticalScroll(rememberScrollState()),
+                                        verticalArrangement = Arrangement.Center,
+                                    ) {
+                                        if (text.isNotBlank() && text != title) {
+                                            Text(text, color = slideMuted, fontSize = 11.5.sp, lineHeight = 16.sp, modifier = Modifier.padding(bottom = 4.dp))
+                                        }
+                                        bullets.forEach { item ->
+                                            Row(
+                                                Modifier.padding(vertical = 2.dp),
+                                                verticalAlignment = Alignment.Top,
+                                                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                            ) {
+                                                Box(Modifier.padding(top = 5.dp).size(5.dp).clip(CircleShape).background(accent))
+                                                Text(item, color = slideInk, fontSize = 11.5.sp, lineHeight = 16.sp)
+                                            }
+                                        }
+                                    }
+                                }
+                                @Composable
+                                fun VisualPane(m: Modifier) {
+                                    Column(
+                                        m.fillMaxHeight()
+                                            .clip(RoundedCornerShape(12.dp))
+                                            .background(
+                                                androidx.compose.ui.graphics.Brush.linearGradient(
+                                                    listOf(accent, Color(0xFF0F172A)),
+                                                ),
+                                            )
+                                            .padding(10.dp),
+                                        verticalArrangement = Arrangement.Bottom,
+                                    ) {
+                                        Text("VISUAL", color = Color.White.copy(alpha = .8f), fontSize = 9.sp, fontWeight = FontWeight.ExtraBold)
+                                        Spacer(Modifier.height(4.dp))
+                                        Text(
+                                            promptTxt,
+                                            color = Color.White,
+                                            fontSize = 11.5.sp,
+                                            lineHeight = 15.sp,
+                                            fontWeight = FontWeight.Bold,
+                                            maxLines = 4,
+                                            overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+                                        )
+                                    }
+                                }
+                                if (flip) {
+                                    VisualPane(Modifier.weight(1f))
+                                    CopyPane(Modifier.weight(1.15f))
+                                } else {
+                                    CopyPane(Modifier.weight(1.15f))
+                                    VisualPane(Modifier.weight(1f))
+                                }
+                            }
+                        }
+                        else -> {
+                            val lines = if (bullets.isNotEmpty()) bullets else listOfNotNull(text.takeIf { it.isNotBlank() && it != title })
+                            Column(
+                                Modifier.fillMaxSize().verticalScroll(rememberScrollState()),
+                                verticalArrangement = Arrangement.spacedBy(5.dp),
+                            ) {
+                                if (text.isNotBlank() && text != title && bullets.isNotEmpty()) {
+                                    Text(text, color = slideMuted, fontSize = 11.5.sp, lineHeight = 16.sp, maxLines = 2)
+                                }
+                                lines.forEach { item ->
+                                    Row(verticalAlignment = Alignment.Top, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                        Box(Modifier.padding(top = 6.dp).size(6.dp).clip(CircleShape).background(accent))
+                                        Text(
+                                            item,
+                                            color = slideInk,
+                                            fontSize = 12.sp,
+                                            lineHeight = 17.sp,
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        // Slide footer bar
+        Row(
+            Modifier
+                .fillMaxWidth()
+                .background(if (isDarkSlide) Color(0xFF0F172A) else Color.White)
+                .border(0.5.dp, slideLine)
+                .padding(horizontal = 16.dp, vertical = 5.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween,
+        ) {
+            Text(
+                deckTitle.ifBlank { "NAJE" },
+                color = slideFaint,
+                fontSize = 10.sp,
+                maxLines = 1,
+                overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f, fill = false),
+            )
+            Text(
+                "${index + 1} / $total",
+                color = slideFaint,
+                fontSize = 10.sp,
+                fontWeight = FontWeight.Bold,
+            )
+        }
+    }
+}
+
+/** Exports a slide deck JSONArray to a landscape PDF in cacheDir/docs, saves to Downloads, and opens Viewer. */
+fun exportDeckPdf(ctx: Context, title: String, slides: JSONArray) {
+    val total = slides.length()
+    if (total <= 0) return
+    val pdf = android.graphics.pdf.PdfDocument()
+    val pageW = 842
+    val pageH = 474
+    val margin = 40f
+    val titlePaint = android.text.TextPaint().apply {
+        textSize = 22f
+        isAntiAlias = true
+        isFakeBoldText = true
+        color = android.graphics.Color.rgb(15, 23, 42)
+    }
+    val subPaint = android.text.TextPaint().apply {
+        textSize = 14f
+        isAntiAlias = true
+        isFakeBoldText = true
+        color = android.graphics.Color.rgb(79, 70, 229)
+    }
+    val bodyPaint = android.text.TextPaint().apply {
+        textSize = 13f
+        isAntiAlias = true
+        color = android.graphics.Color.rgb(51, 65, 85)
+    }
+    val accentBarPaint = android.graphics.Paint().apply {
+        color = android.graphics.Color.rgb(79, 70, 229)
+    }
+    for (i in 0 until total) {
+        val s = slides.optJSONObject(i) ?: continue
+        val content = s.optJSONObject("content")
+        val sTitle = s.optString("slideTitle").ifBlank { s.optString("title") }.ifBlank { "Slide ${i + 1}" }
+        val sSub = s.optString("slideSubtitle").ifBlank { s.optString("subtitle") }
+        val sText = content?.optString("text").orEmpty()
+        val bulletsArr = content?.optJSONArray("bulletPoints") ?: s.optJSONArray("bullets")
+        val cardsArr = content?.optJSONArray("cards")
+        val page = pdf.startPage(android.graphics.pdf.PdfDocument.PageInfo.Builder(pageW, pageH, i + 1).create())
+        val c = page.canvas
+        c.drawColor(android.graphics.Color.WHITE)
+        c.drawRect(0f, 0f, pageW.toFloat(), 8f, accentBarPaint)
+        var y = margin
+        fun drawBlock(text: String, paint: android.text.TextPaint) {
+            if (text.isBlank() || y > pageH - margin) return
+            val lay = android.text.StaticLayout.Builder
+                .obtain(text, 0, text.length, paint, (pageW - 2 * margin).toInt())
+                .setAlignment(android.text.Layout.Alignment.ALIGN_NORMAL)
+                .setTextDirection(android.text.TextDirectionHeuristics.FIRSTSTRONG_RTL)
+                .build()
+            c.save()
+            c.translate(margin, y)
+            lay.draw(c)
+            c.restore()
+            y += lay.height + 10f
+        }
+        drawBlock(sTitle, titlePaint)
+        if (sSub.isNotBlank()) drawBlock(sSub, subPaint)
+        if (sText.isNotBlank() && sText != sTitle) drawBlock(sText, bodyPaint)
+        if (bulletsArr != null) {
+            for (k in 0 until bulletsArr.length()) {
+                val b = bulletsArr.optString(k).trim()
+                if (b.isNotBlank()) drawBlock("• $b", bodyPaint)
+            }
+        }
+        if (cardsArr != null) {
+            for (k in 0 until cardsArr.length()) {
+                val card = cardsArr.optJSONObject(k) ?: continue
+                val line = listOf(card.optString("title").trim(), card.optString("text").trim()).filter { it.isNotBlank() }.joinToString(": ")
+                if (line.isNotBlank()) drawBlock("• $line", bodyPaint)
+            }
+        }
+        pdf.finishPage(page)
+    }
+    val slug = title.replace(Regex("[^\\p{L}\\p{N}\\-_ ]"), "").trim().replace(Regex("\\s+"), "-").take(48).ifBlank { "naje-deck" }
+    val dir = java.io.File(ctx.cacheDir, "docs").apply { mkdirs() }
+    val f = java.io.File(dir, "$slug.pdf")
+    runCatching {
+        f.outputStream().use { pdf.writeTo(it) }
+        pdf.close()
+        saveToDownloads(ctx, "file://" + f.path)
+        Viewer.open("file://" + f.path, f.name)
+    }.onFailure {
+        runCatching { pdf.close() }
     }
 }

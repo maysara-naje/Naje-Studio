@@ -104,6 +104,8 @@ fun BackgroundRuns(preview: Boolean, onOpen: (String) -> Unit) {
     var seen by remember { mutableStateOf(Prefs.seenCompletedRuns(ctx)) }
     LaunchedEffect(Unit) { if (!preview) while (true) {
         val all = runCatching { Backend.fsQuery("autonoma_missions", mapOf("ownerId" to (Backend.uid ?: return@LaunchedEffect)), 40) }.getOrDefault(emptyList())
+        // Owner 11-20: zombie "executing" missions (their app run died) showed forever as «الخطوة ٣ من ٣» — settle them.
+        all.forEach { settleStaleMission(it) }
         val active = all.filter { it.optString("status") in listOf("executing", "paused", "needs_input") }
         val unreadDone = all.filter { it.optString("status") == "completed" && it.optString("_id") !in seen }
         RunsDot.has = unreadDone.isNotEmpty()
@@ -125,4 +127,17 @@ fun BackgroundRuns(preview: Boolean, onOpen: (String) -> Unit) {
                 Text(if (completed) (if (Lang.en) "Ready — tap to open" else "جاهز — اضغط للفتح") else tr(R.string.bg_step, (done + 1).coerceAtMost(st.length().coerceAtLeast(1)), st.length().coerceAtLeast(1)), fontSize = 11.sp, color = Muted) }
             if (completed) Box(Modifier.size(8.dp).clip(CircleShape).background(Vermilion))
         } }
+}
+
+/** A Build mission is driven by the app; "executing" with no write for 20 min means that run died. Settles the doc
+ *  (completed when every step finished, else failed) in place and on the server. Returns true if it changed. */
+suspend fun settleStaleMission(d: JSONObject): Boolean {
+    if (d.optString("status") != "executing") return false
+    val upd = d.optLong("updatedAt").takeIf { it > 0 } ?: d.optLong("createdAt")
+    if (upd <= 0 || System.currentTimeMillis() - upd <= 20 * 60_000L) return false
+    val ws = d.optJSONArray("steps") ?: JSONArray()
+    val allDone = ws.length() > 0 && (0 until ws.length()).all { ws.optJSONObject(it)?.optString("status") == "completed" }
+    val st = if (allDone) "completed" else "failed"
+    d.optString("_id").takeIf { it.isNotBlank() }?.let { id -> runCatching { Backend.fsPatch("autonoma_missions", id, JSONObject().put("status", st).put("updatedAt", System.currentTimeMillis())) } }
+    d.put("status", st); return true
 }

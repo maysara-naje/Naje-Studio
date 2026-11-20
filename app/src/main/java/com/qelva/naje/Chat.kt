@@ -1181,12 +1181,7 @@ suspend fun watchMission(id: String, onUpdate: (List<Step>, String?, String?, Li
         val media = findMedia(d.opt("artifacts")).distinct()
         // Owner 11-20 (stale «الخطوة ٣ من ٣» row): Build missions are driven by the app; if that run died, the doc stays
         // "executing" forever. No write for 20 min = dead: settle it (all steps done → completed, else failed) and stop.
-        val upd = d.optLong("updatedAt").takeIf { it > 0 } ?: d.optLong("createdAt")
-        if (d.optString("status") == "executing" && upd > 0 && System.currentTimeMillis() - upd > 20 * 60_000L) {
-            val allDone = steps.isNotEmpty() && steps.all { it.status == "done" }
-            runCatching { Backend.fsPatch("autonoma_missions", id, JSONObject().put("status", if (allDone) "completed" else "failed").put("updatedAt", System.currentTimeMillis())) }
-            d.put("status", if (allDone) "completed" else "failed")
-        }
+        if (!d.has("_id")) d.put("_id", id); settleStaleMission(d)
         when (d.optString("status")) {
             "completed" -> { onUpdate(steps, tr(R.string.s_45a65c35) + d.optString("title"), "result", media); return }
             "failed" -> { onUpdate(steps, tr(R.string.bg_failed, steps.count { it.status == "done" }, steps.size), "error", media); return }

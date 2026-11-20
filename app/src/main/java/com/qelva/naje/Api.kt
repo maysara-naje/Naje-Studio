@@ -34,12 +34,15 @@ object Backend {
         .addInterceptor { ch -> val r = ch.request(); val api = runCatching { java.net.URI(BuildConfig.API_BASE).host }.getOrNull()
             ch.proceed(if (api == null || r.url.host == api) r.newBuilder().header("X-Naje-Client", "android").header("X-Naje-Client-Version", BuildConfig.VERSION_CODE.toString()).build() else r) }
         .retryOnConnectionFailure(true).build()
+    // Owner 11-20 E2E: /api/generate (text/ui) on the live server sends no heartbeat while it composes a long stage, so a
+    // 75s idle read killed healthy replies ("انتهت مهلة الاتصال" then in_flight on retry). Streams get a 180s idle window.
+    private val httpSse by lazy { http.newBuilder().readTimeout(180, TimeUnit.SECONDS).build() }
     const val CALL_CAP_S = 300L; const val SSE_CAP_S = 300L
     /** Executes a blocking OkHttp call so coroutine cancellation (Stop, withTimeout) cancels the socket. Retries once on transient connect errors / 502-504 before any byte was consumed. */
-    private suspend fun <T> exec(req: Request, capS: Long, block: suspend (okhttp3.Response) -> T): T = withContext(Dispatchers.IO) {
+    private suspend fun <T> exec(req: Request, capS: Long, stream: Boolean = false, block: suspend (okhttp3.Response) -> T): T = withContext(Dispatchers.IO) {
         var attempt = 0
         while (true) {
-            val call = http.newCall(req); call.timeout().timeout(capS, TimeUnit.SECONDS)
+            val call = (if (stream) httpSse else http).newCall(req); call.timeout().timeout(capS, TimeUnit.SECONDS)
             // Cancel the socket only when the caller is cancelled (Stop / timeout). Finishing execute() normally must NOT cancel the call:
             // execute() returns at the headers, the body (SSE stream) is read afterwards — cancelling here reset the HTTP/2 stream (CANCEL) mid-reply.
             val r = try { kotlinx.coroutines.coroutineScope { val handedOff = java.util.concurrent.atomic.AtomicBoolean(false)
@@ -403,7 +406,7 @@ object Backend {
             tok?.let { b.header("Authorization", "Bearer $it") }
             b.post(body.toString().toRequestBody("application/json".toMediaType()))
             val retry = try {
-                exec(b.build(), SSE_CAP_S) { r ->
+                exec(b.build(), SSE_CAP_S, stream = true) { r ->
                     if (!r.isSuccessful) {
                         if (r.code == 401 && !force && auth?.currentUser != null) { r.close(); return@exec true }
                         val t = r.body?.string().orEmpty(); apiLog("SSE HTTP ${r.code} ${BuildConfig.API_BASE}$path body=${t.take(180)}")

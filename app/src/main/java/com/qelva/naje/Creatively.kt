@@ -4,8 +4,12 @@ import androidx.compose.foundation.BorderStroke
 
 import android.content.Context
 import androidx.compose.animation.animateContentSize
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.*
 import androidx.compose.foundation.gestures.detectDragGestures
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsHoveredAsState
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.shape.CircleShape
@@ -21,16 +25,28 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.graphics.BlendMode
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.CompositingStrategy
+import androidx.compose.ui.graphics.drawscope.withTransform
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil.compose.AsyncImage
+import coil.request.ImageRequest
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import org.json.JSONArray
@@ -93,12 +109,135 @@ val Vermilion @Composable get() = MaterialTheme.colorScheme.onSurface
 
 @Composable
 fun CreativelyStudio(preview: Boolean, onBack: () -> Unit = {}, embed: CreativeEmbed? = null) {
-    val a = Vermilion; val base = MaterialTheme.colorScheme
-    run {
-        CompositionLocalProvider(
-            androidx.compose.foundation.text.selection.LocalTextSelectionColors provides androidx.compose.foundation.text.selection.TextSelectionColors(a, a.copy(alpha = .28f)),
-            LocalCursorAccent provides a,
-        ) { CreativelyBody(preview, onBack, embed) } }
+    val a = Vermilion
+    CompositionLocalProvider(
+        androidx.compose.foundation.text.selection.LocalTextSelectionColors provides androidx.compose.foundation.text.selection.TextSelectionColors(a, a.copy(alpha = .28f)),
+        LocalCursorAccent provides a,
+    ) {
+        if (embed == null) {
+            Box(Modifier.fillMaxSize()) {
+                CreativelyAmbientBackdrop(gallery = false)
+                CreativelyBody(preview, onBack, embed)
+            }
+        } else {
+            CreativelyBody(preview, onBack, embed)
+        }
+    }
+}
+
+/** Fixed ambient studio lighting: exact purple/amber radial gradients (or gallery zinc orbs) + 32dp architectural grid at 70% opacity. */
+@Composable
+private fun CreativelyAmbientBackdrop(gallery: Boolean = false) {
+    val dark = IsDark
+    val isRtl = LocalLayoutDirection.current == LayoutDirection.Rtl
+    val bg = if (dark) Color(0xFF070709) else Color(0xFFFBFBFB)
+    val studioBlend = if (dark) BlendMode.Screen else BlendMode.SrcOver
+    val galleryBlend = if (dark) BlendMode.Screen else BlendMode.Multiply
+
+    androidx.compose.foundation.Canvas(
+        Modifier
+            .fillMaxSize()
+            .graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
+    ) {
+        val w = size.width
+        val h = size.height
+        if (w <= 0f || h <= 0f) return@Canvas
+        drawRect(bg)
+
+        if (!gallery) {
+            // Radial 1: ellipse 80% 50% at 15% -10%, rgba(168,85,247,0.16) (dark: /20 + Screen) -> transparent 60%
+            val c1 = androidx.compose.ui.geometry.Offset(w * 0.15f, -h * 0.10f)
+            val rx1 = (w * 0.80f).coerceAtLeast(1f)
+            val ry1 = (h * 0.50f).coerceAtLeast(1f)
+            val purple = Color(0xFFA855F7).copy(alpha = if (dark) 0.20f else 0.16f)
+            withTransform({
+                scale(scaleX = 1f, scaleY = ry1 / rx1, pivot = c1)
+            }) {
+                drawCircle(
+                    brush = Brush.radialGradient(
+                        0.0f to purple,
+                        0.60f to Color.Transparent,
+                        1.0f to Color.Transparent,
+                        center = c1,
+                        radius = rx1,
+                    ),
+                    radius = rx1,
+                    center = c1,
+                    blendMode = studioBlend,
+                )
+            }
+
+            // Radial 2: ellipse 60% 40% at 90% 0%, rgba(245,158,11,0.12) (dark: /20 + Screen) -> transparent 55%
+            val c2 = androidx.compose.ui.geometry.Offset(w * 0.90f, 0f)
+            val rx2 = (w * 0.60f).coerceAtLeast(1f)
+            val ry2 = (h * 0.40f).coerceAtLeast(1f)
+            val amber = Color(0xFFF59E0B).copy(alpha = if (dark) 0.20f else 0.12f)
+            withTransform({
+                scale(scaleX = 1f, scaleY = ry2 / rx2, pivot = c2)
+            }) {
+                drawCircle(
+                    brush = Brush.radialGradient(
+                        0.0f to amber,
+                        0.55f to Color.Transparent,
+                        1.0f to Color.Transparent,
+                        center = c2,
+                        radius = rx2,
+                    ),
+                    radius = rx2,
+                    center = c2,
+                    blendMode = studioBlend,
+                )
+            }
+        } else {
+            // Gallery blurred zinc ambient orbs (40rem top-start, 50rem bottom-end)
+            val cTop = androidx.compose.ui.geometry.Offset(if (isRtl) w * 1.10f else -w * 0.10f, -h * 0.10f)
+            val rTop = 320.dp.toPx()
+            val topCol = if (dark) Color(0xFF27272A).copy(alpha = 0.20f) else Color(0xFFD4D4D8).copy(alpha = 0.30f)
+            drawCircle(
+                brush = Brush.radialGradient(
+                    0.0f to topCol,
+                    0.55f to topCol.copy(alpha = topCol.alpha * 0.4f),
+                    1.0f to Color.Transparent,
+                    center = cTop,
+                    radius = rTop,
+                ),
+                radius = rTop,
+                center = cTop,
+                blendMode = galleryBlend,
+            )
+
+            val cBot = androidx.compose.ui.geometry.Offset(if (isRtl) -w * 0.10f else w * 1.10f, h * 1.10f)
+            val rBot = 400.dp.toPx()
+            val botCol = if (dark) Color(0xFF18181B).copy(alpha = 0.30f) else Color(0xFFA1A1AA).copy(alpha = 0.20f)
+            drawCircle(
+                brush = Brush.radialGradient(
+                    0.0f to botCol,
+                    0.55f to botCol.copy(alpha = botCol.alpha * 0.4f),
+                    1.0f to Color.Transparent,
+                    center = cBot,
+                    radius = rBot,
+                ),
+                radius = rBot,
+                center = cBot,
+                blendMode = galleryBlend,
+            )
+        }
+
+        // 32px grid pattern (#8080800a) at 70% opacity
+        val step = 32.dp.toPx()
+        val stroke = 1.dp.toPx()
+        val gridColor = Color(0xFF808080).copy(alpha = (10f / 255f) * 0.70f)
+        var x = 0f
+        while (x <= w) {
+            drawLine(gridColor, androidx.compose.ui.geometry.Offset(x, 0f), androidx.compose.ui.geometry.Offset(x, h), strokeWidth = stroke)
+            x += step
+        }
+        var y = 0f
+        while (y <= h) {
+            drawLine(gridColor, androidx.compose.ui.geometry.Offset(0f, y), androidx.compose.ui.geometry.Offset(w, y), strokeWidth = stroke)
+            y += step
+        }
+    }
 }
 
 /** Registration mark: crosshair + ring, the designer's signature in the corner of every proof. */
@@ -176,10 +315,13 @@ private fun CreativelyBody(preview: Boolean, onBack: () -> Unit = {}, embed: Cre
         }
     }
 
+    if (embed == null && tab == 1) {
+        CreativelyGallery(preview = preview, onBack = { tab = 0 })
+        return
+    }
     Column(Modifier.fillMaxSize()) {
         if (embed == null) {
-            FaceBar("Creatively Studio", Icons.Outlined.Palette, if (tab == 1) "gallery" else "studio", { tab = if (it == "gallery") 1 else 0 }, onBack)
-            if (tab == 1) { CreativelyGallery(preview); return@Column }
+            FaceBar("Creatively Studio", Icons.Outlined.Palette, "studio", { tab = if (it == "gallery") 1 else 0 }, onBack)
         }
         val formScroll = embed?.form?.scroll ?: rememberScrollState(); if (preview && PreviewFlags.sub.endsWith("@form")) LaunchedEffect(formScroll.maxValue) { formScroll.scrollTo(1500.coerceAtMost(formScroll.maxValue)) }
         Column(Modifier.weight(1f).verticalScroll(formScroll).padding(20.dp).animateContentSize()) {
@@ -365,24 +507,613 @@ private fun CreativelyBody(preview: Boolean, onBack: () -> Unit = {}, embed: Cre
     }
 }
 
-@Composable private fun CreativelyGallery(preview: Boolean) {
-    var list by remember { mutableStateOf<List<JSONObject>?>(if (preview) emptyList() else null) }; var err by remember { mutableStateOf(false) }
-    LaunchedEffect(Unit) { if (!preview) runCatching {
-        val mine = runCatching { Backend.fsQuery("creatively_designs", mapOf("ownerId" to (Backend.uid ?: ""))) }.getOrDefault(emptyList())
-        val global = runCatching { JSONObject(Backend.get("/api/creatively/gallery")).optJSONArray("designs") ?: JSONArray() }.getOrDefault(JSONArray())
-        mine + (0 until global.length()).map { global.getJSONObject(it) } }.onSuccess { list = it }.onFailure { err = true } }
-    when { list == null && !err -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { NajeThinking() }
-        list.isNullOrEmpty() -> Column(Modifier.fillMaxSize().padding(32.dp), verticalArrangement = Arrangement.Center, horizontalAlignment = Alignment.CenterHorizontally) {
-            InkAccent(); Text(tr(R.string.s_364ccbe7), color = Ink, style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(top = 12.dp)) }
-        else -> androidx.compose.foundation.lazy.grid.LazyVerticalGrid(androidx.compose.foundation.lazy.grid.GridCells.Fixed(2), contentPadding = PaddingValues(12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            items(list!!.size) { i -> val d = list!![i]; var zoom by remember { mutableStateOf(false) }
-                val url = d.optString("url", d.optString("imageUrl"))
-                Column {
-                    AsyncImage(url, d.optString("prompt"), Modifier.aspectRatio(1f).clip(RoundedCornerShape(12.dp)).background(Raised).clickable { zoom = true }, contentScale = ContentScale.Crop)
-                    if (UserFlags.motion) TextButton({ IdentSeed.url = url; OpenStudio.id = "ident" }, Modifier.heightIn(min = 32.dp), contentPadding = PaddingValues(horizontal = 8.dp, vertical = 0.dp)) {
-                        Text(if (Lang.en) "Use as Ident" else "كمعرّف", fontSize = 11.sp) }
+@Composable
+private fun CreativelyGallery(preview: Boolean, onBack: () -> Unit = {}) {
+    val ctx = LocalContext.current
+    val dark = IsDark
+    val isRtl = LocalLayoutDirection.current == LayoutDirection.Rtl
+    var galleryTab by remember { mutableStateOf("global") }
+    var globalDesigns by remember { mutableStateOf<List<JSONObject>>(emptyList()) }
+    var savedDesigns by remember { mutableStateOf<List<JSONObject>>(emptyList()) }
+    var isGalleryLoading by remember { mutableStateOf(!preview) }
+
+    LaunchedEffect(Unit) {
+        if (!preview) {
+            isGalleryLoading = true
+            coroutineScope {
+                launch {
+                    try {
+                        val arr = runCatching { JSONObject(Backend.get("/api/creatively/gallery")).optJSONArray("designs") ?: JSONArray() }.getOrDefault(JSONArray())
+                        globalDesigns = (0 until arr.length()).mapNotNull { arr.optJSONObject(it) }
+                    } finally {
+                        isGalleryLoading = false
+                    }
                 }
-                if (zoom) ZoomDialog(url, { zoom = false }) } }
+                launch {
+                    savedDesigns = runCatching {
+                        Backend.fsQuery("creatively_designs", mapOf("ownerId" to (Backend.uid ?: "")))
+                    }.getOrDefault(emptyList())
+                }
+            }
+        }
+    }
+
+    val activeList = if (galleryTab == "global") globalDesigns else savedDesigns
+    val headerBg = if (dark) Color(0xCC09090B) else Color(0xCCFFFFFF)
+    val headerBorder = if (dark) Color(0xCC27272A) else Color(0xFFE4E4E7)
+    val pillBg = if (dark) Color(0xFF27272A) else Color(0xFFF4F4F5)
+    val pillBorder = if (dark) Color(0xFF3F3F46) else Color(0xFFE4E4E7)
+    val pillText = if (dark) Color(0xFFE4E4E7) else Color(0xFF27272A)
+    val titleColor = if (dark) Color.White else Color(0xFF09090B)
+    val tabTrackBg = if (dark) Color(0xE618181B) else Color(0xFFF4F4F5)
+    val tabTrackBorder = if (dark) Color(0xFF27272A) else Color(0xFFE4E4E7)
+
+    Box(Modifier.fillMaxSize()) {
+        CreativelyAmbientBackdrop(gallery = true)
+
+        Column(Modifier.fillMaxSize()) {
+            // Sticky gallery header: back chevron pill + title + "NAJI ARCHIVE" badge
+            Column(
+                Modifier
+                    .fillMaxWidth()
+                    .background(headerBg)
+            ) {
+                Row(
+                    Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp, vertical = 14.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                ) {
+                    Surface(
+                        onClick = onBack,
+                        shape = CircleShape,
+                        color = pillBg,
+                        border = BorderStroke(1.dp, pillBorder),
+                    ) {
+                        Row(
+                            Modifier.padding(horizontal = 14.dp, vertical = 6.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        ) {
+                            Icon(
+                                Icons.Outlined.ChevronLeft,
+                                contentDescription = null,
+                                modifier = Modifier
+                                    .size(16.dp)
+                                    .graphicsLayer { rotationZ = if (isRtl) 180f else 0f },
+                                tint = pillText,
+                            )
+                            Text(
+                                WebData.t(ctx, "nav.home", if (Lang.en) "Home" else "الرئيسية"),
+                                color = pillText,
+                                fontSize = 13.sp,
+                                fontWeight = FontWeight.SemiBold,
+                            )
+                        }
+                    }
+
+                    Row(
+                        Modifier.padding(start = 8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        Text(
+                            WebData.t(ctx, "creative.m084", if (Lang.en) "Gallery" else "معرض الإبداعات"),
+                            color = titleColor,
+                            fontSize = 18.sp,
+                            fontWeight = FontWeight.Black,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                        Surface(
+                            shape = CircleShape,
+                            color = pillBg,
+                            border = BorderStroke(1.dp, pillBorder),
+                        ) {
+                            Text(
+                                "NAJI ARCHIVE",
+                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp),
+                                color = if (dark) Color(0xFFD4D4D8) else Color(0xFF3F3F46),
+                                fontSize = 10.sp,
+                                fontFamily = FontFamily.Monospace,
+                                fontWeight = FontWeight.Medium,
+                            )
+                        }
+                    }
+                }
+                Box(Modifier.fillMaxWidth().height(1.dp).background(headerBorder))
+            }
+
+            // Global / Local segmented tabs
+            Box(
+                Modifier
+                    .fillMaxWidth()
+                    .padding(top = 24.dp, bottom = 20.dp),
+                contentAlignment = Alignment.Center,
+            ) {
+                Surface(
+                    shape = RoundedCornerShape(16.dp),
+                    color = tabTrackBg,
+                    border = BorderStroke(1.dp, tabTrackBorder),
+                    shadowElevation = 1.dp,
+                ) {
+                    Row(
+                        Modifier.padding(4.dp),
+                        horizontalArrangement = Arrangement.spacedBy(4.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        listOf(
+                            "global" to WebData.t(ctx, "creative.m083", if (Lang.en) "Global Gallery" else "المعرض العام"),
+                            "local" to WebData.t(ctx, "creative.m082", if (Lang.en) "My Designs" else "تصاميمي"),
+                        ).forEach { (id, label) ->
+                            val active = galleryTab == id
+                            Surface(
+                                onClick = { galleryTab = id },
+                                shape = RoundedCornerShape(12.dp),
+                                color = if (active) {
+                                    if (dark) Color.White else Color(0xFF09090B)
+                                } else {
+                                    Color.Transparent
+                                },
+                                shadowElevation = if (active) 2.dp else 0.dp,
+                            ) {
+                                Text(
+                                    label,
+                                    modifier = Modifier.padding(horizontal = 24.dp, vertical = 8.dp),
+                                    color = if (active) {
+                                        if (dark) Color(0xFF09090B) else Color.White
+                                    } else {
+                                        if (dark) Color(0xFFD4D4D8) else Color(0xFF3F3F46)
+                                    },
+                                    fontSize = 13.sp,
+                                    fontWeight = FontWeight.Bold,
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+
+            // Gallery body: loading / empty / responsive 1-4 col grid
+            when {
+                isGalleryLoading && galleryTab == "global" -> {
+                    Column(
+                        Modifier
+                            .weight(1f)
+                            .fillMaxWidth()
+                            .padding(vertical = 80.dp),
+                        verticalArrangement = Arrangement.Center,
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                    ) {
+                        NajeGallerySpinner(
+                            color = if (dark) Color(0xFFF4F4F5) else Color(0xFF18181B),
+                        )
+                        Spacer(Modifier.height(16.dp))
+                        Text(
+                            WebData.t(ctx, "common.loading", if (Lang.en) "Loading..." else "جاري التحميل"),
+                            color = if (dark) Color(0xFFD4D4D8) else Color(0xFF3F3F46),
+                            fontSize = 14.sp,
+                            fontWeight = FontWeight.Medium,
+                        )
+                    }
+                }
+
+                activeList.isEmpty() -> {
+                    Column(
+                        Modifier
+                            .weight(1f)
+                            .fillMaxWidth()
+                            .padding(horizontal = 24.dp, vertical = 80.dp),
+                        verticalArrangement = Arrangement.Center,
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                    ) {
+                        Surface(
+                            modifier = Modifier.size(64.dp),
+                            shape = RoundedCornerShape(16.dp),
+                            color = if (dark) Color(0xFF27272A) else Color(0xFFF4F4F5),
+                            border = BorderStroke(1.dp, if (dark) Color(0xFF3F3F46) else Color(0xFFE4E4E7)),
+                        ) {
+                            Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                                Icon(
+                                    Icons.Outlined.Dashboard,
+                                    contentDescription = null,
+                                    modifier = Modifier.size(32.dp),
+                                    tint = if (dark) Color(0xFFA1A1AA) else Color(0xFF71717A),
+                                )
+                            }
+                        }
+                        Spacer(Modifier.height(16.dp))
+                        Text(
+                            WebData.t(ctx, "creative.m081", if (Lang.en) "No designs yet" else "لا توجد تصاميم"),
+                            color = if (dark) Color(0xFFF4F4F5) else Color(0xFF18181B),
+                            fontSize = 18.sp,
+                            fontWeight = FontWeight.Bold,
+                            textAlign = TextAlign.Center,
+                        )
+                        Spacer(Modifier.height(4.dp))
+                        Text(
+                            WebData.t(ctx, "creative.m080", if (Lang.en) "Create your first design to see it here." else "صمّم أول عمل إبداعي إلك حتى يظهر هون."),
+                            color = if (dark) Color(0xFFA1A1AA) else Color(0xFF52525B),
+                            fontSize = 14.sp,
+                            textAlign = TextAlign.Center,
+                        )
+                    }
+                }
+
+                else -> {
+                    BoxWithConstraints(Modifier.weight(1f).fillMaxWidth()) {
+                        val cols = when {
+                            maxWidth >= 900.dp -> 4
+                            maxWidth >= 600.dp -> 3
+                            maxWidth >= 340.dp -> 2
+                            else -> 1
+                        }
+                        androidx.compose.foundation.lazy.grid.LazyVerticalGrid(
+                            columns = androidx.compose.foundation.lazy.grid.GridCells.Fixed(cols),
+                            modifier = Modifier.fillMaxSize(),
+                            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 36.dp),
+                            horizontalArrangement = Arrangement.spacedBy(16.dp),
+                            verticalArrangement = Arrangement.spacedBy(16.dp),
+                        ) {
+                            items(activeList.size, key = { i -> activeList[i].optString("id").ifBlank { "$galleryTab-$i" } }) { i ->
+                                CreativelyGalleryCard(design = activeList[i])
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun NajeGallerySpinner(
+    modifier: Modifier = Modifier,
+    color: Color = if (IsDark) Color(0xFFF4F4F5) else Color(0xFF18181B),
+) {
+    val inf = androidx.compose.animation.core.rememberInfiniteTransition(label = "gallerySpin")
+    val angle by inf.animateFloat(
+        initialValue = 0f,
+        targetValue = 360f,
+        animationSpec = androidx.compose.animation.core.infiniteRepeatable(
+            animation = androidx.compose.animation.core.tween(850, easing = androidx.compose.animation.core.LinearEasing),
+        ),
+        label = "gallerySpinAngle",
+    )
+    androidx.compose.foundation.Canvas(modifier.size(40.dp)) {
+        val stroke = 3.dp.toPx()
+        val inset = stroke / 2f
+        val arcSize = androidx.compose.ui.geometry.Size(size.width - stroke, size.height - stroke)
+        val topLeft = androidx.compose.ui.geometry.Offset(inset, inset)
+        drawArc(
+            color = color.copy(alpha = 0.18f),
+            startAngle = 0f,
+            sweepAngle = 360f,
+            useCenter = false,
+            topLeft = topLeft,
+            size = arcSize,
+            style = androidx.compose.ui.graphics.drawscope.Stroke(width = stroke),
+        )
+        drawArc(
+            color = color,
+            startAngle = angle,
+            sweepAngle = 250f,
+            useCenter = false,
+            topLeft = topLeft,
+            size = arcSize,
+            style = androidx.compose.ui.graphics.drawscope.Stroke(
+                width = stroke,
+                cap = androidx.compose.ui.graphics.StrokeCap.Round,
+            ),
+        )
+    }
+}
+
+@Composable
+private fun CreativelyGalleryCard(design: JSONObject) {
+    val ctx = LocalContext.current
+    val dark = IsDark
+    val url = design.optString("url", design.optString("imageUrl", design.optString("blobUrl")))
+    val type = design.optString("type")
+    val isVideo = type == "video" || type == "video_ad" || url.lowercase().substringBefore("?").endsWith(".mp4")
+    val promptText = design.optString("prompt").ifBlank {
+        WebData.t(ctx, "creative.noDescription", if (Lang.en) "No description" else "بدون وصف")
+    }
+
+    val interactionSource = remember { MutableInteractionSource() }
+    val isHovered by interactionSource.collectIsHoveredAsState()
+    var overlayPinned by remember { mutableStateOf(false) }
+    var zoom by remember { mutableStateOf(false) }
+    val showOverlay = isHovered || overlayPinned
+    val overlayAlpha by animateFloatAsState(if (showOverlay) 1f else 0f, label = "galleryOverlay")
+
+    val cardBg = if (dark) Color(0xE618181B) else Color.White
+    val mediaBg = if (dark) Color(0xFF09090B) else Color(0xFFF4F4F5)
+    val cardBorder = if (showOverlay) {
+        if (dark) Color(0xFF52525B) else Color(0xFFA1A1AA)
+    } else {
+        if (dark) Color(0xFF27272A) else Color(0xE6E4E4E7)
+    }
+
+    Surface(
+        modifier = Modifier
+            .fillMaxWidth()
+            .hoverable(interactionSource)
+            .clickable {
+                if (!overlayPinned) {
+                    overlayPinned = true
+                } else if (!isVideo) {
+                    zoom = true
+                } else {
+                    overlayPinned = false
+                }
+            },
+        shape = RoundedCornerShape(16.dp),
+        color = cardBg,
+        border = BorderStroke(1.dp, cardBorder),
+        shadowElevation = if (showOverlay) 8.dp else 1.dp,
+    ) {
+        Box(
+            Modifier
+                .fillMaxWidth()
+                .aspectRatio(1f)
+                .background(mediaBg)
+        ) {
+            if (isVideo && url.isNotBlank()) {
+                GalleryVideoTile(
+                    url = url,
+                    playing = showOverlay,
+                    modifier = Modifier.fillMaxSize(),
+                )
+                if (!showOverlay) {
+                    Box(
+                        Modifier
+                            .align(Alignment.TopEnd)
+                            .padding(10.dp)
+                            .size(28.dp)
+                            .clip(CircleShape)
+                            .background(Color.Black.copy(alpha = 0.55f)),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Icon(Icons.Outlined.PlayArrow, null, Modifier.size(16.dp), tint = Color.White)
+                    }
+                }
+            } else {
+                AsyncImage(
+                    model = ImageRequest.Builder(ctx)
+                        .data(url)
+                        .crossfade(true)
+                        .build(),
+                    contentDescription = promptText,
+                    modifier = Modifier.fillMaxSize(),
+                    contentScale = ContentScale.Crop,
+                )
+            }
+
+            if (overlayAlpha > 0.01f) {
+                Box(
+                    Modifier
+                        .matchParentSize()
+                        .graphicsLayer { alpha = overlayAlpha }
+                        .background(
+                            Brush.verticalGradient(
+                                0.0f to Color.Transparent,
+                                0.45f to Color.Black.copy(alpha = 0.30f),
+                                1.0f to Color.Black.copy(alpha = 0.85f),
+                            )
+                        )
+                        .padding(16.dp)
+                ) {
+                    if (UserFlags.motion && url.isNotBlank()) {
+                        Surface(
+                            onClick = { IdentSeed.url = url; OpenStudio.id = "ident" },
+                            modifier = Modifier.align(Alignment.TopEnd),
+                            shape = RoundedCornerShape(10.dp),
+                            color = Color.Black.copy(alpha = 0.65f),
+                            border = BorderStroke(1.dp, Color.White.copy(alpha = 0.25f)),
+                        ) {
+                            Text(
+                                if (Lang.en) "Use as Ident" else "كمعرّف",
+                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+                                color = Color.White,
+                                fontSize = 11.sp,
+                                fontWeight = FontWeight.SemiBold,
+                            )
+                        }
+                    }
+
+                    Column(
+                        Modifier
+                            .align(Alignment.BottomStart)
+                            .fillMaxWidth()
+                    ) {
+                        Text(
+                            promptText,
+                            color = Color.White,
+                            fontSize = 14.sp,
+                            fontWeight = FontWeight.Bold,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.padding(bottom = 4.dp),
+                        )
+                        Spacer(Modifier.height(6.dp))
+                        Surface(
+                            onClick = { downloadDesign(ctx, url, isVideo) },
+                            modifier = Modifier.fillMaxWidth(),
+                            shape = RoundedCornerShape(12.dp),
+                            color = Color.White,
+                            contentColor = Color(0xFF09090B),
+                            shadowElevation = 4.dp,
+                        ) {
+                            Row(
+                                Modifier
+                                    .fillMaxWidth()
+                                    .padding(vertical = 8.dp, horizontal = 12.dp),
+                                horizontalArrangement = Arrangement.Center,
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Icon(
+                                    Icons.Outlined.Download,
+                                    contentDescription = null,
+                                    modifier = Modifier.size(16.dp),
+                                    tint = Color(0xFF09090B),
+                                )
+                                Spacer(Modifier.width(8.dp))
+                                Text(
+                                    WebData.t(ctx, "common.download", if (Lang.en) "Download" else "تنزيل"),
+                                    color = Color(0xFF09090B),
+                                    fontSize = 12.sp,
+                                    fontWeight = FontWeight.Bold,
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    if (zoom && !isVideo) ZoomDialog(url, { zoom = false })
+}
+
+@Composable
+private fun GalleryVideoTile(
+    url: String,
+    playing: Boolean,
+    modifier: Modifier = Modifier,
+) {
+    var mp by remember(url) { mutableStateOf<android.media.MediaPlayer?>(null) }
+    var prepared by remember(url) { mutableStateOf(false) }
+
+    LaunchedEffect(playing, prepared, mp) {
+        val player = mp ?: return@LaunchedEffect
+        if (!prepared) return@LaunchedEffect
+        runCatching {
+            if (playing) {
+                if (!player.isPlaying) player.start()
+            } else {
+                if (player.isPlaying) player.pause()
+            }
+        }
+    }
+
+    DisposableEffect(url) {
+        onDispose {
+            runCatching { mp?.stop() }
+            runCatching { mp?.release() }
+            mp = null
+            prepared = false
+        }
+    }
+
+    androidx.compose.ui.viewinterop.AndroidView(
+        modifier = modifier,
+        factory = { ctx ->
+            android.view.TextureView(ctx).apply {
+                isOpaque = false
+                surfaceTextureListener = object : android.view.TextureView.SurfaceTextureListener {
+                    private var surface: android.view.Surface? = null
+
+                    private fun updateCrop(vw: Int, vh: Int, tw: Int, th: Int) {
+                        if (vw <= 0 || vh <= 0 || tw <= 0 || th <= 0) return
+                        val viewRatio = tw.toFloat() / th.toFloat()
+                        val videoRatio = vw.toFloat() / vh.toFloat()
+                        val sx: Float
+                        val sy: Float
+                        if (videoRatio > viewRatio) {
+                            sx = videoRatio / viewRatio
+                            sy = 1f
+                        } else {
+                            sx = 1f
+                            sy = viewRatio / videoRatio
+                        }
+                        val m = android.graphics.Matrix()
+                        m.setScale(sx, sy, tw / 2f, th / 2f)
+                        setTransform(m)
+                    }
+
+                    override fun onSurfaceTextureAvailable(st: android.graphics.SurfaceTexture, w: Int, h: Int) {
+                        val s = android.view.Surface(st)
+                        surface = s
+                        runCatching {
+                            val player = android.media.MediaPlayer().apply {
+                                setSurface(s)
+                                setDataSource(url)
+                                isLooping = true
+                                setVolume(0f, 0f)
+                                setOnVideoSizeChangedListener { _, vw, vh -> updateCrop(vw, vh, width, height) }
+                                setOnPreparedListener { p ->
+                                    prepared = true
+                                    updateCrop(p.videoWidth, p.videoHeight, width, height)
+                                    runCatching { p.seekTo(1) }
+                                }
+                                prepareAsync()
+                            }
+                            mp = player
+                        }
+                    }
+
+                    override fun onSurfaceTextureSizeChanged(st: android.graphics.SurfaceTexture, w: Int, h: Int) {
+                        mp?.let { p -> runCatching { updateCrop(p.videoWidth, p.videoHeight, w, h) } }
+                    }
+
+                    override fun onSurfaceTextureDestroyed(st: android.graphics.SurfaceTexture): Boolean {
+                        runCatching { mp?.stop() }
+                        runCatching { mp?.release() }
+                        mp = null
+                        prepared = false
+                        runCatching { surface?.release() }
+                        surface = null
+                        return true
+                    }
+
+                    override fun onSurfaceTextureUpdated(st: android.graphics.SurfaceTexture) {}
+                }
+            }
+        }
+    )
+}
+
+private fun downloadDesign(ctx: Context, url: String, isVideo: Boolean) {
+    if (url.isBlank()) return
+    val ext = if (isVideo) "mp4" else "png"
+    val fileName = "design-${System.currentTimeMillis()}.$ext"
+    runCatching {
+        if (url.startsWith("http://") || url.startsWith("https://")) {
+            val dm = ctx.getSystemService(Context.DOWNLOAD_SERVICE) as android.app.DownloadManager
+            val req = android.app.DownloadManager.Request(android.net.Uri.parse(url))
+                .setTitle(fileName)
+                .setNotificationVisibility(android.app.DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED)
+                .setDestinationInExternalPublicDir(android.os.Environment.DIRECTORY_DOWNLOADS, fileName)
+            dm.enqueue(req)
+            android.widget.Toast.makeText(ctx, if (Lang.en) "Downloading..." else "عم يتحمّل...", android.widget.Toast.LENGTH_SHORT).show()
+        } else if (url.startsWith("data:")) {
+            val bytes = android.util.Base64.decode(url.substringAfter(","), android.util.Base64.DEFAULT)
+            val mime = if (isVideo) "video/mp4" else "image/png"
+            val values = android.content.ContentValues().apply {
+                put(android.provider.MediaStore.MediaColumns.DISPLAY_NAME, fileName)
+                put(android.provider.MediaStore.MediaColumns.MIME_TYPE, mime)
+                if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.Q) {
+                    put(android.provider.MediaStore.MediaColumns.RELATIVE_PATH, android.os.Environment.DIRECTORY_DOWNLOADS)
+                }
+            }
+            val collection = if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.Q) {
+                android.provider.MediaStore.Downloads.EXTERNAL_CONTENT_URI
+            } else {
+                android.provider.MediaStore.Images.Media.EXTERNAL_CONTENT_URI
+            }
+            ctx.contentResolver.insert(collection, values)?.let { uri ->
+                ctx.contentResolver.openOutputStream(uri)?.use { it.write(bytes) }
+            }
+            android.widget.Toast.makeText(ctx, if (Lang.en) "Saved to Downloads" else "انحفظ بالتنزيلات", android.widget.Toast.LENGTH_SHORT).show()
+        } else {
+            ctx.startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse(url)).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK))
+        }
+    }.onFailure {
+        runCatching {
+            ctx.startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse(url)).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK))
+        }
     }
 }
 

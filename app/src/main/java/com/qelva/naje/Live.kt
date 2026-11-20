@@ -208,12 +208,58 @@ val LuStethoscope: ImageVector by lazy {
 }
 
 private fun livePrefs(c: Context) = c.getSharedPreferences("naje", Context.MODE_PRIVATE)
-private fun savedLiveVoice(c: Context): String = livePrefs(c).getString("live_voice", null)?.takeIf { id -> LiveVoices.any { it.id == id } } ?: LiveVoices.first().id
-private fun saveLiveVoice(c: Context, v: String) = livePrefs(c).edit().putString("live_voice", v).apply()
-private fun savedLiveActivation(c: Context): String = livePrefs(c).getString("live_activation", "auto").let { if (it == "ptt") "ptt" else "auto" }
-private fun saveLiveActivation(c: Context, v: String) = livePrefs(c).edit().putString("live_activation", v).apply()
-private fun savedLiveSpeed(c: Context): Float = livePrefs(c).getFloat("live_speed", 1.0f).coerceIn(0.5f, 2.0f)
-private fun saveLiveSpeed(c: Context, v: Float) = livePrefs(c).edit().putFloat("live_speed", v.coerceIn(0.5f, 2.0f)).apply()
+
+/**
+ * G5-050: Persist all live voice settings locally via Prefs (voice, persona, activationMode, voiceSpeed, audioOutputDevice),
+ * mirroring NajeLiveCallOverlay.tsx localStorage persistence.
+ */
+fun Prefs.liveVoice(c: Context): String =
+    (livePrefs(c).getString("live_voice", null) ?: livePrefs(c).getString("naje_live_voice", null))
+        ?.takeIf { id -> LiveVoices.any { it.id == id } }
+        ?: LiveVoices.first().id
+
+fun Prefs.setLiveVoice(c: Context, v: String) =
+    livePrefs(c).edit().putString("live_voice", v).putString("naje_live_voice", v).apply()
+
+fun Prefs.liveActivation(c: Context): String =
+    (livePrefs(c).getString("live_activation", null) ?: livePrefs(c).getString("naje_live_activation", "auto"))
+        .let { if (it == "ptt") "ptt" else "auto" }
+
+fun Prefs.setLiveActivation(c: Context, v: String) {
+    val norm = if (v == "ptt") "ptt" else "auto"
+    livePrefs(c).edit().putString("live_activation", norm).putString("naje_live_activation", norm).apply()
+}
+
+fun Prefs.liveSpeed(c: Context): Float =
+    livePrefs(c).getFloat("live_speed", Float.NaN)
+        .let {
+            if (!it.isNaN()) it
+            else livePrefs(c).getString("naje_live_speed", null)?.toFloatOrNull() ?: 1.0f
+        }
+        .coerceIn(0.5f, 2.0f)
+
+fun Prefs.setLiveSpeed(c: Context, v: Float) {
+    val clamped = v.coerceIn(0.5f, 2.0f)
+    livePrefs(c).edit().putFloat("live_speed", clamped).putString("naje_live_speed", clamped.toString()).apply()
+}
+
+fun Prefs.liveOutputDevice(c: Context): String =
+    (livePrefs(c).getString("live_output_device", null) ?: livePrefs(c).getString("naje_live_output_device", "speaker"))
+        .let { if (it == "earpiece") "earpiece" else "speaker" }
+
+fun Prefs.setLiveOutputDevice(c: Context, v: String) {
+    val norm = if (v == "earpiece") "earpiece" else "speaker"
+    livePrefs(c).edit().putString("live_output_device", norm).putString("naje_live_output_device", norm).apply()
+}
+
+private fun savedLiveVoice(c: Context): String = Prefs.liveVoice(c)
+private fun saveLiveVoice(c: Context, v: String) = Prefs.setLiveVoice(c, v)
+private fun savedLiveActivation(c: Context): String = Prefs.liveActivation(c)
+private fun saveLiveActivation(c: Context, v: String) = Prefs.setLiveActivation(c, v)
+private fun savedLiveSpeed(c: Context): Float = Prefs.liveSpeed(c)
+private fun saveLiveSpeed(c: Context, v: Float) = Prefs.setLiveSpeed(c, v)
+private fun savedLiveOutputDevice(c: Context): String = Prefs.liveOutputDevice(c)
+private fun saveLiveOutputDevice(c: Context, v: String) = Prefs.setLiveOutputDevice(c, v)
 
 val LuPlay: ImageVector by lazy {
     lu("play", "M5 5a2 2 0 0 1 3.008-1.728l11.997 6.998a2 2 0 0 1 .003 3.458l-12 7A2 2 0 0 1 5 19z", sw = 2f)
@@ -625,7 +671,11 @@ object Caps {
     fun markBotsOffline() { bots = false; botsCompute = false }
 }
 
-object LiveCall { var open by mutableStateOf(false) }
+object LiveCall {
+    var open by mutableStateOf(false)
+    var onLiveDraftChange: ((LiveCallDraftState?) -> Unit)? = null
+    var onOpenAttachmentMenu: (() -> Unit)? = null
+}
 
 /** Per-user flags from GET /api/me/flags; the server decides (no client email list). Naje Motion (ident studio) stays hidden until the server says motion=true. Video chat is available to everyone. */
 object UserFlags {
@@ -1783,14 +1833,28 @@ class LiveSession(private val ctx: Context, private val scope: CoroutineScope) {
         ws?.send(j.toString())
     }
 
-    /** G5-025: Tap barge-in — immediately stop assistant audio and switch back to listening. */
-    fun bargeIn() {
+    /** G5-052: Stop any playing assistant audio immediately (1:1 port of NajeLiveCallOverlay.tsx stopAssistantAudio). */
+    fun stopAssistantAudio() {
         thinkingTimeoutJob?.cancel()
         stopAssistantWordStream()
         while (play.tryReceive().isSuccess) {}
         runCatching { track?.run { pause(); flush(); if (!speakerMuted) play() } }
         outLevel = 0f
-        if (status == "speaking" || status == "thinking") resumeListeningState()
+    }
+
+    /** G5-052: Resume listening state cleanly (1:1 port of NajeLiveCallOverlay.tsx startListeningSession). */
+    fun startListeningSession() {
+        if (status == "ended") return
+        resumeListeningState()
+        if (status == "listening" && !muted && (activationMode == "auto" || isPttPressed)) {
+            ws?.send(JSONObject().put("type", "mute").put("on", false).toString())
+        }
+    }
+
+    /** G5-025 / G5-052: Tap barge-in — immediately stop assistant audio and switch back to listening. */
+    fun bargeIn() {
+        stopAssistantAudio()
+        if (status == "speaking" || status == "thinking") startListeningSession()
         ws?.send(JSONObject().put("type", "interrupt").toString())
     }
 
@@ -2024,7 +2088,7 @@ private fun LiveTranscriptHudCard(
                 }
             }
 
-            // Naje's live word-by-word spoken response stream
+            // Naje's live word-by-word spoken response stream OR G5-049 explicit thinking draft indicator
             if (liveAssistantStream.isNotBlank()) {
                 HorizontalDivider(
                     modifier = Modifier.padding(top = 8.dp, bottom = 8.dp),
@@ -2047,13 +2111,26 @@ private fun LiveTranscriptHudCard(
                     fontSize = if (isWide) 14.sp else 12.sp,
                     lineHeight = 20.sp,
                 )
+            } else if (status == "thinking" && liveTranscript.isNotBlank()) {
+                HorizontalDivider(
+                    modifier = Modifier.padding(top = 8.dp, bottom = 8.dp),
+                    thickness = 1.dp,
+                    color = if (dark) Color(0xFF27272A) else Color(0xFFE4E4E7).copy(alpha = 0.70f),
+                )
+                Text(
+                    text = L("جاري كتابة كلامك وتدقيقه إملائياً...", "Transcribing and spell-checking your speech..."),
+                    color = mutedCol,
+                    fontSize = 12.sp,
+                    fontWeight = FontWeight.Medium,
+                    lineHeight = 18.sp,
+                )
             }
         }
     }
 }
 
 /**
- * G5-025: Floating "تفضل" Status Pill with 5-bar Canvas Equalizer, PTT press/release & tap barge-in.
+ * G5-025 / G5-052: Floating "تفضل" Status Pill with 5-bar Canvas Equalizer, PTT press/release & tap barge-in.
  * 1:1 port of NajeLiveCallOverlay.tsx lines 1287-1330.
  */
 @Composable
@@ -2066,6 +2143,7 @@ private fun LiveStatusPill(
     isPttMode: Boolean,
     isPttPressed: Boolean = false,
     isMicMuted: Boolean = false,
+    isSpeaking: Boolean = false,
     onPttStart: () -> Unit,
     onPttEnd: () -> Unit,
     onTap: () -> Unit,
@@ -2121,11 +2199,11 @@ private fun LiveStatusPill(
                 .clip(CircleShape)
                 .background(bg)
                 .border(1.dp, border, CircleShape)
-                .pointerInput(isPttMode, isMicMuted, onPttStart, onPttEnd, onTap) {
+                .pointerInput(isPttMode, isMicMuted, isSpeaking, onPttStart, onPttEnd, onTap) {
                     detectTapGestures(
                         onPress = {
                             pressed = true
-                            if (isPttMode && !isMicMuted) {
+                            if (isPttMode && !isMicMuted && !isSpeaking) {
                                 onPttStart()
                                 tryAwaitRelease()
                                 onPttEnd()
@@ -2135,7 +2213,7 @@ private fun LiveStatusPill(
                             pressed = false
                         },
                         onTap = {
-                            if (!isPttMode || isMicMuted) onTap()
+                            if (!isPttMode || isMicMuted || isSpeaking) onTap()
                         },
                     )
                 }
@@ -2291,6 +2369,7 @@ private fun LiveControlDock(
     onInlineInputChange: (TextFieldValue) -> Unit,
     onInlineSubmit: () -> Unit,
     onToggleVideoMenu: () -> Unit,
+    onOpenAttachmentMenu: (() -> Unit)? = null,
     onToggleSpeaker: () -> Unit,
     onToggleMic: () -> Unit,
     onPttStart: () -> Unit,
@@ -2617,12 +2696,28 @@ private fun LiveControlDock(
                                 )
                             }
                         } else {
+                            // G5-056: Plus button in live inline composer when no text; calls onOpenAttachmentMenu or toggles video menu
+                            val plusInteraction = remember { MutableInteractionSource() }
+                            val plusPressed by plusInteraction.collectIsPressedAsState()
+                            val plusBg = if (plusPressed) {
+                                if (dark) Color(0xFF3F3F46).copy(alpha = 0.60f) else Color(0xFFE4E4E7).copy(alpha = 0.70f)
+                            } else {
+                                Color.Transparent
+                            }
                             Box(
                                 modifier = Modifier
                                     .size(32.dp)
                                     .pressScale(0.95f)
                                     .clip(CircleShape)
-                                    .clickable(onClick = onToggleVideoMenu)
+                                    .background(plusBg)
+                                    .clickable(
+                                        interactionSource = plusInteraction,
+                                        indication = null,
+                                        onClick = {
+                                            if (onOpenAttachmentMenu != null) onOpenAttachmentMenu()
+                                            else onToggleVideoMenu()
+                                        },
+                                    )
                                     .semantics {
                                         role = Role.Button
                                         contentDescription = L("إضافة مرفق أو كاميرا", "Add attachment or camera")
@@ -3256,9 +3351,22 @@ private fun LiveVoiceSettingsSheet(
 }
 
 /** Full-screen call. Foreground-only in v1: leaving the screen ends the call. */
-@Composable fun LiveCallScreen(preview: Boolean = false, close: () -> Unit) {
+@Composable fun LiveCallScreen(preview: Boolean = false, close: () -> Unit) =
+    LiveCallScreen(
+        preview = preview,
+        onLiveDraftChange = LiveCall.onLiveDraftChange,
+        onOpenAttachmentMenu = LiveCall.onOpenAttachmentMenu,
+        close = close,
+    )
+
+@Composable fun LiveCallScreen(
+    preview: Boolean = false,
+    onLiveDraftChange: ((LiveCallDraftState?) -> Unit)?,
+    onOpenAttachmentMenu: (() -> Unit)? = null,
+    close: () -> Unit,
+) {
     val ctx = LocalContext.current; val scope = rememberCoroutineScope()
-    var voice by remember { mutableStateOf(if (preview) LiveVoices.first().id else savedLiveVoice(ctx)) }
+    var voice by remember { mutableStateOf(if (preview) LiveVoices.first().id else Prefs.liveVoice(ctx)) }
     var persona by remember { mutableStateOf(if (preview) "kids_story" else Prefs.livePersona(ctx)) }
     var voiceMode by remember { mutableStateOf(if (preview && PreviewFlags.sub == "studio_dual") "dual" else "single") }
     var voiceTier by remember { mutableStateOf("core") }
@@ -3275,8 +3383,9 @@ private fun LiveVoiceSettingsSheet(
     var showVideoMenu by remember { mutableStateOf(preview && PreviewFlags.sub == "video_menu") }
     var cameraFacingFront by remember { mutableStateOf(false) }
     var videoMode by remember { mutableStateOf(if (preview && PreviewFlags.sub == "camera") "camera" else "none") }
-    var activationMode by remember { mutableStateOf(if (preview) (if (PreviewFlags.sub in listOf("ptt_idle", "ptt_pressed")) "ptt" else "auto") else savedLiveActivation(ctx)) } // "auto" | "ptt"
-    var voiceSpeed by remember { mutableFloatStateOf(if (preview) 1.0f else savedLiveSpeed(ctx)) }
+    var activationMode by remember { mutableStateOf(if (preview) (if (PreviewFlags.sub in listOf("ptt_idle", "ptt_pressed")) "ptt" else "auto") else Prefs.liveActivation(ctx)) } // "auto" | "ptt"
+    var voiceSpeed by remember { mutableFloatStateOf(if (preview) 1.0f else Prefs.liveSpeed(ctx)) }
+    var audioOutputDevice by remember { mutableStateOf(if (preview) "speaker" else Prefs.liveOutputDevice(ctx)) } // "speaker" | "earpiece"
     var inlineInput by remember { mutableStateOf(TextFieldValue("")) }
     var asked by remember { mutableStateOf(preview) }
     var granted by remember { mutableStateOf(preview || ContextCompat.checkSelfPermission(ctx, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) }
@@ -3291,6 +3400,9 @@ private fun LiveVoiceSettingsSheet(
     }
     val s = remember { LiveSession(ctx, scope).apply {
         this.activationMode = activationMode
+        this.voiceSpeed = voiceSpeed
+        this.audioOutputDevice = audioOutputDevice
+        this.onLiveDraftChange = onLiveDraftChange
         if (preview) {
             val st = PreviewFlags.sub.takeIf { it in listOf("connecting", "listening", "thinking", "speaking", "muted", "reconnecting", "camera", "ptt_idle", "ptt_pressed") } ?: "speaking"
             status = when (st) {
@@ -3317,9 +3429,13 @@ private fun LiveVoiceSettingsSheet(
                     captions.add(Caption("naje", replySample))
                     liveAssistantStream = replySample
                 }
+                if (st in listOf("listening", "thinking", "speaking", "ptt_pressed")) {
+                    updateLiveDraft(status = status)
+                }
             }
         }
     } }
+    SideEffect { s.onLiveDraftChange = onLiveDraftChange }
     val studioInput = remember(preview, s.captions.size) {
         if (preview && PreviewFlags.sub in listOf("studio", "studio_dual")) {
             L("عمر: أهلاً فيك بحلقة اليوم، عندنا موضوع شيّق.\nسارة: أهلاً، مبسوطة بالحكي معك، خلّينا نبدأ!", "Omar: Welcome to today's episode.\nSara: Glad to be here, let's dive right in!")
@@ -3355,6 +3471,7 @@ private fun LiveVoiceSettingsSheet(
         started = true
         s.voiceSpeed = voiceSpeed
         s.activationMode = activationMode
+        s.audioOutputDevice = audioOutputDevice
         val engineVoice = LiveVoices.firstOrNull { it.id.equals(voice, ignoreCase = true) }?.engineVoice ?: selectedStudioVoice
         val dualCfg = if (voiceMode == "dual") DualSpeakersConfig(speaker1Name, speaker2Name, speaker1Voice, speaker2Voice) else null
         val voicePayload = VoiceChatPayloadState(
@@ -3596,6 +3713,7 @@ private fun LiveVoiceSettingsSheet(
                                 isPttMode = activationMode == "ptt",
                                 isPttPressed = s.isPttPressed,
                                 isMicMuted = s.muted,
+                                isSpeaking = s.status == "speaking",
                                 onPttStart = handlePttStart,
                                 onPttEnd = handlePttEnd,
                                 onTap = {
@@ -3668,7 +3786,7 @@ private fun LiveVoiceSettingsSheet(
                                             onSelect = {
                                                 voice = opt.id
                                                 selectedStudioVoice = opt.engineVoice
-                                                saveLiveVoice(ctx, opt.id)
+                                                Prefs.setLiveVoice(ctx, opt.id)
                                             },
                                             onTogglePlay = { VoicePreviewPlayer.toggle(ctx, opt.id, preview) },
                                             modifier = Modifier.width(220.dp),
@@ -3767,7 +3885,7 @@ private fun LiveVoiceSettingsSheet(
                             Text(if (granted) L("ابدأ المكالمة", "Start call") else L("اسمح بالمايك وابدأ", "Allow mic and start"), color = W.inverse, fontSize = 15.sp, fontWeight = FontWeight.SemiBold) } }
                     Text(L("ناجي بيستخدم المايك وقت المكالمة بس، وما بنخزّن صوتك.", "NAJE uses the mic only during the call. Your voice isn't stored."), color = Muted, fontSize = 11.sp, modifier = Modifier.padding(top = 10.dp, bottom = 40.dp))
                 } else {
-                    // G5-026 + G5-028: Exact 4-pill control dock + End-Call & Inline Composer bottom row
+                    // G5-026 + G5-028 + G5-056: Exact 4-pill control dock + End-Call & Inline Composer bottom row
                     LiveControlDock(
                         videoMode = videoMode,
                         isSpeakerMuted = s.speakerMuted,
@@ -3781,6 +3899,7 @@ private fun LiveVoiceSettingsSheet(
                         onInlineInputChange = handleInlineInputChange,
                         onInlineSubmit = handleInlineSubmit,
                         onToggleVideoMenu = { showVideoMenu = !showVideoMenu },
+                        onOpenAttachmentMenu = onOpenAttachmentMenu,
                         onToggleSpeaker = { s.toggleSpeakerMute() },
                         onToggleMic = { s.toggleMute() },
                         onPttStart = handlePttStart,
@@ -3853,7 +3972,7 @@ private fun LiveVoiceSettingsSheet(
                 )
             }
 
-            // G5-029 / G5-030 / G5-031: In-Call Voice Settings Bottom Sheet ("إعدادات الصوت")
+            // G5-029 / G5-030 / G5-031 / G5-050: In-Call Voice Settings Bottom Sheet ("إعدادات الصوت")
             LiveVoiceSettingsSheet(
                 visible = showSettingsSheet,
                 showVoicePicker = showVoicePicker,
@@ -3862,7 +3981,7 @@ private fun LiveVoiceSettingsSheet(
                 onSelectVoice = { opt ->
                     voice = opt.id
                     selectedStudioVoice = opt.engineVoice
-                    saveLiveVoice(ctx, opt.id)
+                    Prefs.setLiveVoice(ctx, opt.id)
                     showVoicePicker = false
                     if (started) s.updateLiveConfig(voice = opt.id)
                 },
@@ -3875,18 +3994,20 @@ private fun LiveVoiceSettingsSheet(
                 activationMode = activationMode,
                 onSelectActivationMode = { nextMode ->
                     activationMode = nextMode
-                    saveLiveActivation(ctx, nextMode)
+                    Prefs.setLiveActivation(ctx, nextMode)
                     s.setActivationMode(nextMode)
                 },
                 voiceSpeed = voiceSpeed,
                 onSpeedChange = { nextSpeed ->
                     voiceSpeed = nextSpeed
-                    saveLiveSpeed(ctx, nextSpeed)
+                    Prefs.setLiveSpeed(ctx, nextSpeed)
                     s.setPlaybackSpeed(nextSpeed)
                 },
-                audioOutputDevice = s.audioOutputDevice,
+                audioOutputDevice = audioOutputDevice,
                 onToggleAudioOutputDevice = {
-                    val nextDev = if (s.audioOutputDevice == "speaker") "earpiece" else "speaker"
+                    val nextDev = if (audioOutputDevice == "speaker") "earpiece" else "speaker"
+                    audioOutputDevice = nextDev
+                    Prefs.setLiveOutputDevice(ctx, nextDev)
                     s.setOutputDevice(nextDev)
                 },
                 onDismiss = {
@@ -5455,41 +5576,10 @@ fun VoiceStudioSettingsScreen(
                         }
 
                         val genderPills: @Composable () -> Unit = {
-                            Row(
-                                modifier = Modifier
-                                    .clip(RoundedCornerShape(12.dp))
-                                    .background(inputBg)
-                                    .border(1.dp, borderZinc, RoundedCornerShape(12.dp))
-                                    .padding(4.dp),
-                                horizontalArrangement = Arrangement.spacedBy(4.dp),
-                            ) {
-                                listOf(
-                                    "all" to L("الكل", "All"),
-                                    "male" to L("رجالي", "Male"),
-                                    "female" to L("نسائي", "Female"),
-                                ).forEach { (id, label) ->
-                                    val on = genderFilter == id
-                                    Box(
-                                        modifier = Modifier
-                                            .clip(RoundedCornerShape(8.dp))
-                                            .background(if (on) primaryBg else Color.Transparent)
-                                            .clickable { genderFilter = id }
-                                            .padding(horizontal = 12.dp, vertical = 4.dp)
-                                            .semantics {
-                                                role = Role.RadioButton
-                                                contentDescription = label
-                                            },
-                                        contentAlignment = Alignment.Center,
-                                    ) {
-                                        Text(
-                                            text = label,
-                                            color = if (on) primaryFg else Color(0xFF71717A),
-                                            fontSize = 11.sp,
-                                            fontWeight = FontWeight.Bold,
-                                        )
-                                    }
-                                }
-                            }
+                            VoiceGenderFilterPills(
+                                genderFilter = genderFilter,
+                                onSelectGender = { genderFilter = it },
+                            )
                         }
 
                         if (isWide) {
@@ -5582,6 +5672,72 @@ fun VoiceStudioSettingsScreen(
                         voicesGalleryColumn(Modifier.fillMaxWidth())
                     }
                 }
+            }
+        }
+    }
+}
+
+/**
+ * G5-048: Segmented gender filter pills ("الكل" / "رجالي" / "نسائي") for VoiceStudioSettingsScreen voice gallery.
+ * 1:1 port of VoiceChatPanel.tsx lines 796-816:
+ * flex items-center gap-1 bg-white dark:bg-zinc-950 p-1 rounded-xl border border-zinc-200 dark:border-zinc-800 shrink-0,
+ * button px-3 py-1 rounded-lg text-[11px] font-bold, selected = bg-zinc-900 text-white dark:bg-white dark:text-zinc-900,
+ * unselected = text-zinc-500 hover:text-zinc-900 dark:hover:text-white.
+ */
+@Composable
+fun VoiceGenderFilterPills(
+    genderFilter: String,
+    onSelectGender: (String) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val dark = IsDark
+    val containerBg = if (dark) Color(0xFF09090B) else Color.White
+    val borderZinc = if (dark) Color(0xFF27272A) else Color(0xFFE4E4E7)
+    val selectedBg = if (dark) Color.White else Color(0xFF18181B)
+    val selectedFg = if (dark) Color(0xFF18181B) else Color.White
+    val unselectedFg = Color(0xFF71717A)
+    val hoverFg = if (dark) Color.White else Color(0xFF18181B)
+
+    Row(
+        modifier = modifier
+            .clip(RoundedCornerShape(12.dp))
+            .background(containerBg)
+            .border(1.dp, borderZinc, RoundedCornerShape(12.dp))
+            .padding(4.dp),
+        horizontalArrangement = Arrangement.spacedBy(4.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        listOf(
+            "all" to L("الكل", "All"),
+            "male" to L("رجالي", "Male"),
+            "female" to L("نسائي", "Female"),
+        ).forEach { (id, label) ->
+            val on = genderFilter == id
+            val inter = remember { MutableInteractionSource() }
+            val pressed by inter.collectIsPressedAsState()
+            Box(
+                modifier = Modifier
+                    .clip(RoundedCornerShape(8.dp))
+                    .background(if (on) selectedBg else Color.Transparent)
+                    .clickable(interactionSource = inter, indication = null) { onSelectGender(id) }
+                    .padding(horizontal = 12.dp, vertical = 4.dp)
+                    .semantics {
+                        role = Role.RadioButton
+                        contentDescription = label
+                    },
+                contentAlignment = Alignment.Center,
+            ) {
+                Text(
+                    text = label,
+                    color = when {
+                        on -> selectedFg
+                        pressed -> hoverFg
+                        else -> unselectedFg
+                    },
+                    fontSize = 11.sp,
+                    fontWeight = FontWeight.Bold,
+                    maxLines = 1,
+                )
             }
         }
     }

@@ -292,6 +292,208 @@ fun fmtPointsWithCount(cost: Double): String {
     return if (Lang.en) "$c points" else "$c نقطة"
 }
 
+/** Per-line cost item from `usage.cost.lines` (costEngine.ts / costReport.ts). */
+data class UsageCostLine(
+    val kind: String,
+    val labelAr: String,
+    val qty: Int,
+    val unit: String,
+    val points: Double,
+)
+
+/** Detailed Gemini usageMetadata breakdown matching costEngine.ts:UsageDetail (L173-212). */
+data class UsageDetail(
+    val prompt: Int = 0,
+    val cached: Int = 0,
+    val cacheWrite: Int = 0,
+    val toolUse: Int = 0,
+    val candidates: Int = 0,
+    val thoughts: Int = 0,
+    val total: Int = 0,
+    val thoughtsInCandidates: Boolean = false,
+    val inBy: Map<String, Int> = emptyMap(),
+    val cachedBy: Map<String, Int> = emptyMap(),
+    val outBy: Map<String, Int> = emptyMap(),
+    val toolBy: Map<String, Int> = emptyMap(),
+) {
+    val visibleOutput: Int get() = if (thoughtsInCandidates) maxOf(0, candidates - thoughts) else candidates
+}
+
+private fun usageNum(v: Any?): Int = when (v) {
+    is Number -> if (v.toDouble().isFinite() && v.toDouble() > 0.0) kotlin.math.round(v.toDouble()).toInt() else 0
+    is String -> v.toDoubleOrNull()?.takeIf { it.isFinite() && it > 0.0 }?.let { kotlin.math.round(it).toInt() } ?: 0
+    else -> 0
+}
+
+private fun byModality(arr: JSONArray?): Map<String, Int> {
+    if (arr == null || arr.length() == 0) return emptyMap()
+    val out = LinkedHashMap<String, Int>()
+    for (i in 0 until arr.length()) {
+        val d = arr.optJSONObject(i) ?: continue
+        val m = d.optString("modality", "TEXT").ifBlank { "TEXT" }.uppercase(java.util.Locale.US).replace("MODALITY_UNSPECIFIED", "TEXT")
+        val cnt = usageNum(if (d.has("tokenCount")) d.opt("tokenCount") else d.opt("token_count"))
+        if (cnt > 0) out[m] = (out[m] ?: 0) + cnt
+    }
+    return out
+}
+
+/** 1:1 port of costEngine.ts:usageDetail (L195-212): camelCase & snake_case token counts + modality details + thoughtsInCandidates detection. */
+fun usageDetail(u: JSONObject?): UsageDetail {
+    if (u == null) return UsageDetail()
+    fun g(a: String, b: String, c: String? = null): Int {
+        val raw = when {
+            u.has(a) -> u.opt(a)
+            u.has(b) -> u.opt(b)
+            c != null && u.has(c) -> u.opt(c)
+            else -> null
+        }
+        return usageNum(raw)
+    }
+    val prompt = g("promptTokenCount", "prompt_token_count", "inputTokens")
+    val cached = minOf(prompt.takeIf { it > 0 } ?: Int.MAX_VALUE, g("cachedContentTokenCount", "cached_content_token_count", "cachedTokens"))
+    val cacheWrite = g("cacheCreationTokenCount", "cache_creation_token_count")
+    val toolUse = g("toolUsePromptTokenCount", "tool_use_prompt_token_count", "toolUseTokens").let { if (it > 0) it else usageNum(u.opt("toolUse")) }
+    val candidates = g("candidatesTokenCount", "candidates_token_count", "outputTokens")
+    val thoughts = g("thoughtsTokenCount", "thoughts_token_count", "thoughtsTokens")
+    val total = g("totalTokenCount", "total_token_count")
+    val thoughtsInCandidates = thoughts > 0 && total > 0 && total < prompt + toolUse + candidates + thoughts - 8
+    return UsageDetail(
+        prompt = prompt,
+        cached = cached,
+        cacheWrite = cacheWrite,
+        toolUse = toolUse,
+        candidates = candidates,
+        thoughts = thoughts,
+        total = total,
+        thoughtsInCandidates = thoughtsInCandidates,
+        inBy = byModality(u.optJSONArray("promptTokensDetails") ?: u.optJSONArray("prompt_tokens_details")),
+        cachedBy = byModality(u.optJSONArray("cacheTokensDetails") ?: u.optJSONArray("cache_tokens_details")),
+        outBy = byModality(u.optJSONArray("candidatesTokensDetails") ?: u.optJSONArray("candidates_tokens_details")),
+        toolBy = byModality(u.optJSONArray("toolUsePromptTokensDetails") ?: u.optJSONArray("tool_use_prompt_tokens_details")),
+    )
+}
+
+/** 1:1 port of costEngine.ts:mergeUsage (L215-231): sums usageMetadata objects field by field including modality details. */
+fun mergeUsage(vararg list: JSONObject?): JSONObject {
+    val scalarKeys = listOf(
+        "promptTokenCount",
+        "cachedContentTokenCount",
+        "cacheCreationTokenCount",
+        "toolUsePromptTokenCount",
+        "candidatesTokenCount",
+        "thoughtsTokenCount",
+        "totalTokenCount",
+    )
+    val detailKeys = listOf(
+        "promptTokensDetails",
+        "cacheTokensDetails",
+        "candidatesTokensDetails",
+        "toolUsePromptTokensDetails",
+    )
+    val totals = LinkedHashMap<String, Int>().apply { scalarKeys.forEach { put(it, 0) } }
+    val details = LinkedHashMap<String, LinkedHashMap<String, Int>>().apply { detailKeys.forEach { put(it, LinkedHashMap()) } }
+    for (u in list) {
+        if (u == null) continue
+        for (k in scalarKeys) totals[k] = (totals[k] ?: 0) + usageNum(u.opt(k))
+        for (k in detailKeys) {
+            val arr = u.optJSONArray(k) ?: continue
+            val map = details[k]!!
+            for (i in 0 until arr.length()) {
+                val d = arr.optJSONObject(i) ?: continue
+                val m = d.optString("modality", "TEXT").ifBlank { "TEXT" }.uppercase(java.util.Locale.US)
+                map[m] = (map[m] ?: 0) + usageNum(d.opt("tokenCount"))
+            }
+        }
+    }
+    val out = JSONObject()
+    for ((k, v) in totals) out.put(k, v)
+    for ((k, map) in details) {
+        if (map.isNotEmpty()) {
+            val arr = JSONArray()
+            for ((modality, tokenCount) in map) {
+                arr.put(JSONObject().put("modality", modality).put("tokenCount", tokenCount))
+            }
+            out.put(k, arr)
+        }
+    }
+    return out
+}
+
+private val USAGE_KIND_AR = mapOf(
+    "text_in" to "قراءة النص",
+    "cached_in" to "قراءة من الذاكرة المؤقتة",
+    "cached_audio_in" to "قراءة صوت من الذاكرة المؤقتة",
+    "cache_write_in" to "حفظ في الذاكرة المؤقتة",
+    "tool_use_in" to "نتائج الأدوات",
+    "text_out" to "كتابة الرد",
+    "thinking" to "التفكير",
+    "image_in" to "قراءة الصور",
+    "audio_in" to "سماع الصوت",
+    "video_in" to "مشاهدة الفيديو",
+    "image_out" to "صورة",
+    "audio_out" to "صوت",
+    "video_out" to "فيديو",
+    "request" to "تشغيل الطلب",
+    "image" to "صورة",
+    "video_second" to "ثانية فيديو",
+    "song" to "أغنية",
+    "cpu" to "معالجة",
+    "memory" to "ذاكرة",
+    "storage" to "تخزين",
+)
+
+private val msgUsageDetails = mutableStateMapOf<Long, UsageDetail>()
+private val msgToolUseTokens = mutableStateMapOf<Long, Int>()
+private val msgUsageLines = mutableStateMapOf<Long, List<UsageCostLine>>()
+private val msgUsageWaived = mutableStateMapOf<Long, Boolean>()
+
+fun MsgExtrasStore.setUsageLines(msgId: Long, lines: List<UsageCostLine>) {
+    if (lines.isNotEmpty()) msgUsageLines[msgId] = lines
+}
+
+fun MsgExtrasStore.usageLines(msgId: Long?): List<UsageCostLine> =
+    msgId?.let { msgUsageLines[it] } ?: emptyList()
+
+fun MsgExtrasStore.toolUseTokens(msgId: Long?): Int? =
+    msgId?.let { msgToolUseTokens[it] }
+
+fun MsgExtrasStore.usageDetailOf(msgId: Long?): UsageDetail? =
+    msgId?.let { msgUsageDetails[it] }
+
+fun MsgExtrasStore.usageWaived(msgId: Long?): Boolean =
+    msgId?.let { msgUsageWaived[it] } ?: false
+
+/** Parses Gemini `usage` / `usageMetadata` + `usage.cost.lines` breakdown (GC-003). */
+fun MsgExtrasStore.setUsageCost(msgId: Long, usage: JSONObject?) {
+    if (usage == null) return
+    val det = usageDetail(usage)
+    msgUsageDetails[msgId] = det
+    val cached = det.cached.takeIf { it > 0 }
+    val thoughts = det.thoughts.takeIf { it > 0 }
+    val toolUse = det.toolUse.takeIf { it > 0 }
+    setUsageExtras(msgId, cached, thoughts)
+    if (toolUse != null) msgToolUseTokens[msgId] = toolUse
+    val costObj = usage.optJSONObject("cost") ?: usage.takeIf { it.has("lines") }
+    if (costObj != null) {
+        if (costObj.has("waived")) msgUsageWaived[msgId] = costObj.optBoolean("waived", false)
+        val arr = costObj.optJSONArray("lines")
+        if (arr != null && arr.length() > 0) {
+            val parsed = buildList {
+                for (i in 0 until arr.length()) {
+                    val o = arr.optJSONObject(i) ?: continue
+                    val kind = o.optString("kind", o.optString("type", "text_in"))
+                    val labelAr = o.optString("label_ar").ifBlank { USAGE_KIND_AR[kind] ?: kind }
+                    val qty = o.optInt("qty", 0)
+                    val unit = o.optString("unit", "token")
+                    val pts = o.optDouble("points", 0.0).takeIf { !it.isNaN() } ?: 0.0
+                    add(UsageCostLine(kind = kind, labelAr = labelAr, qty = qty, unit = unit, points = pts))
+                }
+            }
+            setUsageLines(msgId, parsed)
+        }
+    }
+}
+
 private val LuStarFilled: ImageVector by lazy {
     ImageVector.Builder("star-filled", 24.dp, 24.dp, 24f, 24f).apply {
         addPath(
@@ -329,6 +531,8 @@ private val LuStarFilled: ImageVector by lazy {
     val msgId = LocalMsgId.current
     val cachedTok = tokensCached ?: MsgExtrasStore.cachedTokens(msgId)
     val thoughtsTok = tokensThoughts ?: MsgExtrasStore.thoughtsTokens(msgId)
+    val toolUseTok = MsgExtrasStore.toolUseTokens(msgId)
+    val usageLines = MsgExtrasStore.usageLines(msgId)
     val anim = remember { Animatable(0f) }
     LaunchedEffect(Unit) { anim.animateTo(1f, tween(150, easing = FastOutSlowInEasing)) }
     val borderCol = if (dark) Color(0xFF27272A) else Color(0xE6E4E4E7)
@@ -386,7 +590,7 @@ private val LuStarFilled: ImageVector by lazy {
                 },
             ) { showCost = !showCost }
             AnimatedVisibility(showCost) {
-                val hasUsage = tokensIn != null || tokensOut != null || (cachedTok ?: 0) > 0 || (thoughtsTok ?: 0) > 0
+                val hasUsage = tokensIn != null || tokensOut != null || (cachedTok ?: 0) > 0 || (thoughtsTok ?: 0) > 0 || (toolUseTok ?: 0) > 0
                 Column(
                     Modifier
                         .padding(horizontal = 12.dp, vertical = 6.dp)
@@ -412,6 +616,21 @@ private val LuStarFilled: ImageVector by lazy {
                             }
                             if ((thoughtsTok ?: 0) > 0) {
                                 Text(if (en) "Thinking: $thoughtsTok" else "تفكير: $thoughtsTok", color = tokCol, fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
+                            }
+                            if ((toolUseTok ?: 0) > 0) {
+                                Text(if (en) "Tool results: $toolUseTok" else "نتائج الأدوات: $toolUseTok", color = tokCol, fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
+                            }
+                        }
+                    }
+                    if (usageLines.isNotEmpty()) {
+                        Box(Modifier.fillMaxWidth().height(1.dp).background(if (dark) Color(0xFF27272A) else Color(0xB3E4E4E7)))
+                        val tokCol = if (dark) Color(0xFFA1A1AA) else Color(0xFF52525B)
+                        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                            usageLines.forEach { ln ->
+                                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                                    Text(ln.labelAr, color = tokCol, fontSize = 11.sp, fontWeight = FontWeight.Medium)
+                                    Text(fmtPointsWithCount(ln.points), color = tokCol, fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
+                                }
                             }
                         }
                     }
@@ -1212,7 +1431,7 @@ private fun docCalculatedCost(docType: String, paperSize: String, pagesCount: In
     if (docType == "pdf_doc" || docType == "docx") Math.round(pagesCount * docUnitRate(paperSize) * 100.0) / 100.0 else 0.0
 
 private fun fmtDocNumber(v: Double): String {
-    val r = Math.round(v * 100.0) / 100.0
+    val r = Math.round(v * 1000.0) / 1000.0
     return if (r % 1.0 == 0.0) r.toLong().toString() else r.toString()
 }
 

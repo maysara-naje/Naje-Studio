@@ -224,7 +224,8 @@ object Backend {
         }
         @Suppress("UNREACHABLE_CODE") error("unreachable")
     }
-    suspend fun get(path: String) = raw(BuildConfig.API_BASE + path, null)
+    suspend fun get(path: String) = if (path == "/api/pricing/current") GenPricing.fetchCachedJson() else raw(BuildConfig.API_BASE + path, null)
+    internal suspend fun getRaw(path: String) = raw(BuildConfig.API_BASE + path, null)
     suspend fun del(path: String) = raw(BuildConfig.API_BASE + path, JSONObject(), "DELETE")
     suspend fun put(path: String, body: JSONObject) = raw(BuildConfig.API_BASE + path, body, "PUT")
     /** Live voice socket (§J): wss on the API host, Firebase ID token + X-Naje-Client via the shared interceptor; no read timeout. */

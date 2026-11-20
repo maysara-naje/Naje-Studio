@@ -235,10 +235,10 @@ fun WebChatScreen(preview: Boolean, type: String, draft: String = "", sample: Li
     LaunchedEffect(chatIdIn) { val id = chatIdIn ?: return@LaunchedEffect; if (preview) return@LaunchedEffect
         if (skipRemoteLoad) { loading = false; return@LaunchedEffect }
         runCatching { Backend.remoteMessages(id) }.onSuccess { r ->
-            val mapped = r.map { m -> val u = m.optJSONObject("usage"); val msg = Msg(if (m.optString("role") == "user") "user" else "assistant", m.optString("content"), media = findMedia(m), remoteId = m.optString("_id").ifBlank { null },
-            cost = if (m.has("costInPoints")) m.optDouble("costInPoints").takeIf { !it.isNaN() } else u?.optDouble("charged")?.takeIf { !it.isNaN() }, tokIn = u?.optInt("inputTokens"), tokOut = u?.optInt("outputTokens"),
+            val mapped = r.map { m -> val u = m.optJSONObject("usage"); val uCost = u?.optJSONObject("cost"); val det = usageDetail(u); val msg = Msg(if (m.optString("role") == "user") "user" else "assistant", m.optString("content"), media = findMedia(m), remoteId = m.optString("_id").ifBlank { null },
+            cost = if (m.has("costInPoints")) m.optDouble("costInPoints").takeIf { !it.isNaN() } else (u?.optDouble("charged")?.takeIf { u.has("charged") && !it.isNaN() } ?: uCost?.optDouble("points")?.takeIf { uCost.has("points") && !it.isNaN() }), tokIn = u?.optInt("inputTokens")?.takeIf { u.has("inputTokens") } ?: det.prompt.takeIf { it > 0 }, tokOut = u?.optInt("outputTokens")?.takeIf { u.has("outputTokens") } ?: det.visibleOutput.takeIf { it > 0 },
             thinkMs = m.optLong("thinkMs").takeIf { it > 0 }, searches = m.optInt("searches"), balanceAfter = null, thought = m.optString("thought"), memoryNotes = notesFromJson(m))
-            if (u != null) MsgExtrasStore.setUsageExtras(msg.id, u.optInt("cachedTokens", 0).takeIf { it > 0 }, u.optInt("thoughtsTokens", 0).takeIf { it > 0 })
+            if (u != null) MsgExtrasStore.setUsageCost(msg.id, u)
             m.optJSONObject("computerUse")?.let { cu -> MsgExtrasStore.setComputerUse(msg.id, ComputerUseData.fromJson(cu), cu) }
             msg }
             if (msgs.isEmpty()) { msgs.addAll(mapped); restoreReactions(r, msgs) }
@@ -659,10 +659,15 @@ fun WebChatScreen(preview: Boolean, type: String, draft: String = "", sample: Li
                         Insufficient.parse(ev.optJSONObject("insufficientBalance"))?.let { stopIns = it }
                         ev.optString("activity").takeIf { it.isNotBlank() }?.let { key -> activity = speakActivity(appCtx, key); if (key == "surface.activity.searching") ev.optJSONArray("searchQueries")?.takeIf { q -> q.length() > 0 }?.let { q -> upd { m -> m.copy(searches = maxOf(m.searches, q.length())) }; activity = speakActivity(appCtx, key) + " · " + (0 until q.length()).joinToString(" · ") { j -> q.optString(j) } }; activity?.let { a -> BgTasks.update(liveId, listOf(a)) } }
                         ev.optString("skillStep").takeIf { it.isNotBlank() }?.let { s -> upd { m -> m.copy(steps = (m.steps + Step(s, emptyList(), "done")).distinctBy { it.title }) } }
-                        // web Chat.tsx: consumedBalance / usage.charged → the message's cost (shown in the ⋮ menu); newBalance refreshes the wallet.
-                        if (ev.has("consumedBalance") || ev.has("usage") || ev.has("metered")) { val u = ev.optJSONObject("usage"); val metered = ev.optDouble("metered").takeIf { ev.has("metered") && !it.isNaN() && it > 0 } ?: u?.optDouble("metered")?.takeIf { !it.isNaN() && it > 0 }; val deducted = if (ev.has("consumedBalance")) ev.optDouble("consumedBalance") else u?.optDouble("charged"); val c = metered ?: deducted
-                            if (u != null) MsgExtrasStore.setUsageExtras(cur.id, u.optInt("cachedTokens", 0).takeIf { it > 0 }, u.optInt("thoughtsTokens", 0).takeIf { it > 0 })
-                            upd { m -> m.copy(cost = c?.takeIf { !it.isNaN() } ?: m.cost, tokIn = u?.optInt("inputTokens") ?: m.tokIn, tokOut = u?.optInt("outputTokens") ?: m.tokOut) } }
+                        // web Chat.tsx: consumedBalance / usage.charged / usage.cost.points → the message's cost (shown in the ⋮ menu); newBalance refreshes the wallet.
+                        if (ev.has("consumedBalance") || ev.has("usage") || ev.has("metered")) { val u = ev.optJSONObject("usage"); val uCost = u?.optJSONObject("cost"); val det = usageDetail(u); val metered = ev.optDouble("metered").takeIf { ev.has("metered") && !it.isNaN() && it > 0 } ?: u?.optDouble("metered")?.takeIf { !it.isNaN() && it > 0 }; val deducted = if (ev.has("consumedBalance")) ev.optDouble("consumedBalance").takeIf { !it.isNaN() } else (u?.optDouble("charged")?.takeIf { u.has("charged") && !it.isNaN() } ?: uCost?.optDouble("points")?.takeIf { uCost.has("points") && !it.isNaN() }); val c = metered ?: deducted
+                            if (u != null) {
+                                MsgExtrasStore.setUsageCost(cur.id, u)
+                                uCost?.optDouble("balance")?.takeIf { uCost.has("balance") && !it.isNaN() }?.let { b -> if (!ev.has("newBalance") && !ev.has("balance")) { balance = b; LiveBalance.set(b) } }
+                            }
+                            val inTok = u?.optInt("inputTokens")?.takeIf { u.has("inputTokens") } ?: det.prompt.takeIf { it > 0 }
+                            val outTok = u?.optInt("outputTokens")?.takeIf { u.has("outputTokens") } ?: det.visibleOutput.takeIf { it > 0 }
+                            upd { m -> m.copy(cost = c?.takeIf { !it.isNaN() } ?: m.cost, tokIn = inTok ?: m.tokIn, tokOut = outTok ?: m.tokOut) } }
                         ev.optJSONObject("computerUse")?.let { cuJson ->
                             val cu = ComputerUseData.fromJson(cuJson)
                             MsgExtrasStore.setComputerUse(cur.id, cu, cuJson)

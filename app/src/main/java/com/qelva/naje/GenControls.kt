@@ -41,24 +41,226 @@ fun needVideo(sec: Int, res: String) = maxOf(when (res) { "4k" -> 3; "1080p" -> 
 fun locked(need: Int) = !UserFlags.admin && need > 0 && need > UserTier.rank
 
 object GenPricing {
-    var cfg by mutableStateOf<JSONObject?>(null); private var loading = false
-    suspend fun load() { if (!UserTier.known) UserTier.load(); if (cfg != null || loading) return; loading = true; runCatching { cfg = JSONObject(Backend.get("/api/pricing/current")) }; loading = false }
+    var cfg by mutableStateOf<JSONObject?>(null)
+    private var loadedOnce = false
+    private val loadMutex = kotlinx.coroutines.sync.Mutex()
+
+    fun defaultConfig(): JSONObject = JSONObject()
+        .put("image", JSONObject()
+            .put("liteBase", 0.84)
+            .put("liteEdit", 0.84)
+            .put("base", 1.675)
+            .put("edit", 1.675)
+            .put("proBase", 3.35)
+            .put("proEdit", 3.35)
+            .put("imageAddon", 0.014)
+            .put("qualityMultiplier", JSONObject().put("standard", 1.0).put("hd", 1.5075).put("ultra", 2.2537))
+            .put("proQualityMultiplier", JSONObject().put("standard", 1.0).put("hd", 1.0).put("ultra", 1.791)))
+        .put("video", JSONObject()
+            .put("perSecond", 0.7)
+            .put("editMultiplier", 1.0)
+            .put("imageAddon", 0.014)
+            .put("resolutionMultiplier", JSONObject().put("720p", 1.0).put("1080p", 1.0))
+            .put("omniPerSecond", JSONObject().put("360p", 1.0 / 3.0).put("720p", 1.0).put("1080p", 1.5).put("4k", 3.0)))
+        .put("document", JSONObject()
+            .put("a4PerPage", 0.15)
+            .put("a5PerPage", 0.10)
+            .put("pdf_per_slide", 0.20)
+            .put("pptx_bracket1_max", 10)
+            .put("pptx_bracket1_cost", 3)
+            .put("pptx_bracket2_cost", 6)
+            .put("word_bracket1_max", 5)
+            .put("word_bracket1_cost", 2)
+            .put("word_bracket2_cost", 4))
+        .put("ui", JSONObject()
+            .put("perGeneration", 1.0)
+            .put("editMultiplier", 0.5)
+            .put("tierMultiplier", JSONObject().put("lite", 0.6).put("core", 1.0).put("max", 2.0)))
+        .put("voice", JSONObject()
+            .put("costPerAudioSecond", 0.0125)
+            .put("estimatedWordsPerMinute", 140)
+            .put("minCost", 0.05)
+            .put("pointsPerCharacter", 0.001)
+            .put("pointsPerCharacterPro", 0.001))
+        .put("agent", JSONObject())
+        .put("najeAd", JSONObject()
+            .put("enabled", true)
+            .put("pointsRatePerSecond", 1)
+            .put("durationOptionsSec", org.json.JSONArray(listOf(10, 20, 30, 40)))
+            .put("maxShotsPerVideo", 1)
+            .put("defaultModelEndpointId", "video_omni")
+            .put("resolutionMultiplier", JSONObject().put("360p", 0.3333).put("720p", 1.0).put("1080p", 1.5).put("4k", 3.0))
+            .put("editMultiplier", 1.0))
+        .put("najeIdent", JSONObject()
+            .put("enabled", true)
+            .put("pointsRatePerSecond", 1)
+            .put("durationOptionsSec", org.json.JSONArray(listOf(5, 10)))
+            .put("resolutionMultiplier", JSONObject().put("360p", 0.3333).put("720p", 1.0).put("1080p", 1.5).put("4k", 3.0))
+            .put("fullPackDiscountPercent", 15)
+            .put("stingerBasePoints", 5)
+            .put("logoRevealBasePoints", 10)
+            .put("modelEndpointId", "naje-video-studio"))
+        .put("najeCv", JSONObject()
+            .put("enabled", true)
+            .put("baseDossierCost", 8)
+            .put("coverLetterCost", 4)
+            .put("linkedInOptimizationCost", 5)
+            .put("interviewPrepCost", 6)
+            .put("bilingualAddonCost", 3)
+            .put("portfolioWebCost", 5)
+            .put("docxExportCost", 1)
+            .put("maxRevisionsIncluded", 3))
+        .put("najePrompt", JSONObject()
+            .put("enabled", true)
+            .put("promptOptimizationCost", 2)
+            .put("fewShotDatasetCost", 5)
+            .put("multiModelAdapterCost", 3)
+            .put("chainOfThoughtCost", 4))
+        .put("creativeStudio", JSONObject()
+            .put("enabled", true)
+            .put("socialMediaPostCost", 4)
+            .put("marketingFlyerCost", 6)
+            .put("brandKitBundleCost", 12)
+            .put("bannerAdCost", 5)
+            .put("vectorExportAddon", 2))
+        .put("najeDeveloper", JSONObject()
+            .put("enabled", true)
+            .put("codeProjectCost", 10)
+            .put("securityAuditCost", 4)
+            .put("repoAnalysisCost", 8)
+            .put("dockerCiGenCost", 3))
+
+    private fun mergeJsonObj(base: JSONObject, over: JSONObject?): JSONObject {
+        val out = JSONObject(base.toString())
+        if (over == null) return out
+        over.keys().forEach { k ->
+            val ov = over.opt(k)
+            val bv = out.optJSONObject(k)
+            if (bv != null && ov is JSONObject) out.put(k, mergeJsonObj(bv, ov))
+            else if (ov != null && ov !== JSONObject.NULL) out.put(k, ov)
+        }
+        return out
+    }
+
+    fun mergeWithDefaults(raw: JSONObject?): JSONObject = mergeJsonObj(defaultConfig(), raw)
+
+    suspend fun load(force: Boolean = false) {
+        if (!UserTier.known) UserTier.load()
+        if (!force && loadedOnce && cfg != null) return
+        loadMutex.lock()
+        try {
+            if (!force && loadedOnce && cfg != null) return
+            runCatching {
+                val remote = JSONObject(Backend.getRaw("/api/pricing/current"))
+                cfg = mergeWithDefaults(remote)
+                loadedOnce = true
+            }.onFailure {
+                if (cfg == null) cfg = defaultConfig()
+            }
+        } finally {
+            loadMutex.unlock()
+        }
+    }
+
+    suspend fun refresh() = load(force = true)
+
+    suspend fun fetchCachedJson(force: Boolean = false): String {
+        load(force = force)
+        return (cfg ?: defaultConfig()).toString()
+    }
+
     private fun d(sec: String, k: String, def: Double) = cfg?.optJSONObject(sec)?.optDouble(k, def)?.takeIf { !it.isNaN() } ?: def
     private fun dd(sec: String, o: String, k: String, def: Double) = cfg?.optJSONObject(sec)?.optJSONObject(o)?.optDouble(k, def)?.takeIf { !it.isNaN() } ?: def
-    // PRICING.md §3 (Oct 2026). Server values in /api/pricing/current override these defaults.
-    fun imageBase(m: String) = when (m) { "lite" -> d("image", "liteBase", 1.5); "nova" -> d("image", "proBase", 6.0); else -> d("image", "base", 1.0) }
-    /** Points for one image: Lite 1K 1.5 · Imagine 1K/2K/4K 1/1.5/3.5 · Pro 1K–2K 6, 4K 10. */
-    fun imagePoints(m: String, q: String) = when (m) {
-        "lite" -> imageBase("lite")
-        "nova" -> if (q == "ultra") d("image", "pro4k", 10.0) else imageBase("nova")
-        else -> when (q) { "hd" -> imageBase("spectra") * dd("image", "qualityMultiplier", "hd", 1.5); "ultra" -> imageBase("spectra") * dd("image", "qualityMultiplier", "ultra", 3.5); else -> imageBase("spectra") } }
-    fun image(st: GenSettings, imgs: Int) = imagePoints(st.imageModel, st.imageQuality) + minOf(imgs, 3) * d("image", "imageAddon", .1)
-    /** Points per second. Video Lite: 720p 2, 1080p 3.5. Core/Pro/Ultra engines: 360p 1.5, 720p 4, 1080p 6, 4K 12. */
-    fun videoPerSecond(model: String, res: String) = if (model == "veo") (if (res == "1080p") dd("video", "lite", "1080p", 3.5) else dd("video", "lite", "720p", 2.0))
-        else when (res) { "360p" -> dd("video", "omni", "360p", 1.5); "1080p" -> dd("video", "omni", "1080p", 6.0); "4k" -> dd("video", "omni", "4k", 12.0); else -> dd("video", "omni", "720p", 4.0) }
-    fun video(st: GenSettings, imgs: Int): Double { val long = st.videoModel == "veo-pro" || st.videoModel == "veo-ultra"
-        val sec = st.videoDur.toDoubleOrNull() ?: if (st.videoModel == "veo") 4.0 else if (long) 10.0 else 5.0
-        return sec * videoPerSecond(st.videoModel, st.videoRes) + minOf(imgs, 3) * d("video", "imageAddon", .1) }
+    private fun ceilUp2(v: Double): Double = kotlin.math.ceil(v * 100.0 - 1e-6) / 100.0
+
+    private fun imgTier(model: String?): String = when (model.orEmpty().lowercase(java.util.Locale.US)) {
+        "lite", "fast", "image_lite", "image_fast" -> "lite"
+        "nova", "pro", "image_pro", "image_hd" -> "pro"
+        else -> "core"
+    }
+
+    private fun imgQualityKey(q: String?): String = when (q.orEmpty().lowercase(java.util.Locale.US)) {
+        "ultra", "4k" -> "ultra"
+        "hd", "2k", "high" -> "hd"
+        else -> "standard"
+    }
+
+    // Canonical defaults (10 pts = $1, 60% margin): liteBase=0.84, base=1.675, proBase=3.35.
+    fun imageBase(m: String): Double = when (imgTier(m)) {
+        "lite" -> d("image", "liteBase", 0.84)
+        "pro" -> d("image", "proBase", 3.35)
+        else -> d("image", "base", 1.675)
+    }
+
+    /** Exact imageUnitPoints: Lite 1K=0.84 · Core 1K/2K/4K=1.68/2.53/3.78 · Pro 1K/2K/4K=3.35/3.35/6.0 (rounded up to 0.01). */
+    fun imageUnitPoints(m: String, q: String? = "standard", isEdit: Boolean = false): Double {
+        val tier = imgTier(m)
+        val qk = if (tier == "lite") "standard" else imgQualityKey(q)
+        val base = when (tier) {
+            "lite" -> if (isEdit) d("image", "liteEdit", d("image", "liteBase", 0.84)) else imageBase("lite")
+            "pro" -> if (isEdit) d("image", "proEdit", d("image", "proBase", 3.35)) else imageBase("nova")
+            else -> if (isEdit) d("image", "edit", d("image", "base", 1.675)) else imageBase("spectra")
+        }
+        val mult = when (tier) {
+            "lite" -> 1.0
+            "pro" -> when (qk) {
+                "ultra" -> dd("image", "proQualityMultiplier", "ultra", 1.791)
+                "hd" -> dd("image", "proQualityMultiplier", "hd", 1.0)
+                else -> dd("image", "proQualityMultiplier", "standard", 1.0)
+            }
+            else -> when (qk) {
+                "ultra" -> dd("image", "qualityMultiplier", "ultra", 2.2537)
+                "hd" -> dd("image", "qualityMultiplier", "hd", 1.5075)
+                else -> dd("image", "qualityMultiplier", "standard", 1.0)
+            }
+        }
+        return ceilUp2(base * mult)
+    }
+
+    fun imagePoints(m: String, q: String): Double = imageUnitPoints(m, q, isEdit = false)
+
+    fun image(st: GenSettings, imgs: Int): Double =
+        ceilUp2(imageUnitPoints(st.imageModel, st.imageQuality) + minOf(imgs.coerceAtLeast(0), 3) * d("image", "imageAddon", 0.014))
+
+    /** Video models served by the Omni engine (Core / Pro / Ultra / Naje Video Studio — everything except Veo Lite). */
+    fun isOmniVideoModel(model: String?): Boolean {
+        val m = model.orEmpty().lowercase(java.util.Locale.US)
+        return m != "veo" && m != "lite" && m != "veo-lite" && m != "naje-video-lite" && m != "video_veo_lite"
+    }
+
+    private fun normVideoRes(res: String?): String = when (res.orEmpty().lowercase(java.util.Locale.US)) {
+        "4k", "2160p" -> "4k"
+        "1080p", "1080" -> "1080p"
+        "360p", "360" -> "360p"
+        else -> "720p"
+    }
+
+    /** Points per second: Veo Lite = 720p single rate 0.7 pt/s; Omni = 360p(1/3), 720p(1.0), 1080p(1.5), 4K(3.0). */
+    fun videoPerSecond(model: String, res: String): Double =
+        if (!isOmniVideoModel(model)) d("video", "perSecond", 0.7)
+        else when (normVideoRes(res)) {
+            "360p" -> dd("video", "omniPerSecond", "360p", 1.0 / 3.0)
+            "1080p" -> dd("video", "omniPerSecond", "1080p", 1.5)
+            "4k" -> dd("video", "omniPerSecond", "4k", 3.0)
+            else -> dd("video", "omniPerSecond", "720p", 1.0)
+        }
+
+    fun videoJobPoints(model: String, durationSec: Double, res: String, isEdit: Boolean = false): Double {
+        val sec = maxOf(1.0, durationSec)
+        val omni = isOmniVideoModel(model)
+        var cost = sec * videoPerSecond(model, if (omni) normVideoRes(res) else "720p")
+        if (isEdit) cost *= d("video", "editMultiplier", 1.0)
+        return if (omni) maxOf(1.0, kotlin.math.round(cost)) else kotlin.math.round(maxOf(0.01, cost) * 100.0) / 100.0
+    }
+
+    fun video(st: GenSettings, imgs: Int): Double {
+        val long = st.videoModel == "veo-pro" || st.videoModel == "veo-ultra"
+        val sec = st.videoDur.toDoubleOrNull() ?: if (!isOmniVideoModel(st.videoModel)) 4.0 else if (long) 10.0 else 5.0
+        val jobPts = videoJobPoints(st.videoModel, sec, st.videoRes)
+        val addon = minOf(imgs.coerceAtLeast(0), 3) * d("video", "imageAddon", 0.014)
+        return kotlin.math.round((jobPts + addon) * 100.0) / 100.0
+    }
+
     /** Prices show only once the server config is in (preview shows sample config); the defaults below are for estimates, never for display. */
     val live get() = cfg != null || PreviewFlags.preview
     fun fmtPer(v: Double) = fmt(v).ifBlank { null }?.let { it + if (Lang.en) "/s" else "/ث" }.orEmpty()
@@ -68,7 +270,7 @@ object GenPricing {
 
 /** "from N pts/s" at 720p for a video engine. */
 private fun pts(v: Double): String {
-    val r = Math.round(v * 100) / 100.0
+    val r = Math.round(v * 1000.0) / 1000.0
     val n = if (r % 1.0 == 0.0) r.toLong().toString() else r.toString()
     return if (Lang.en) "$n pt" else "$n نقطة"
 }

@@ -1098,12 +1098,11 @@ fun ProposalCard(p: JSONObject, busy: Boolean, onApprove: () -> Unit) {
             Row(Modifier.padding(top = 10.dp)) { Text("${i + 1}", color = Muted, modifier = Modifier.width(22.dp), style = MaterialTheme.typography.bodyMedium)
                 Column(Modifier.weight(1f)) { Text(s.optString("title"), color = Ink, style = MaterialTheme.typography.bodyMedium)
                     s.optString("description").takeIf { it.isNotBlank() }?.let { Text(it, color = Muted, fontSize = 13.sp, lineHeight = 19.sp) } }
-                if (stepPts > 0 && !auto) Text(tr(R.string.s_b2b7a3a0, Insufficient.fmtPts(stepPts)), color = Muted, fontSize = 12.sp, modifier = Modifier.padding(start = 8.dp)) } }
+                if (false && stepPts > 0) Text(tr(R.string.s_b2b7a3a0, Insufficient.fmtPts(stepPts)), color = Muted, fontSize = 12.sp, modifier = Modifier.padding(start = 8.dp)) } }
         if (!auto) {
         NajeDivider(Modifier.padding(vertical = 14.dp))
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Column(Modifier.weight(1f)) { Text(tr(R.string.s_ab09c15b), color = Muted, fontSize = 12.sp)
-                Text(tr(R.string.s_b2b7a3a0, if (pts % 1.0 == 0.0) pts.toInt().toString() else "%.1f".format(pts)), style = MaterialTheme.typography.titleMedium, color = Ink) }
+            Spacer(Modifier.weight(1f)) // owner T8: no price on the plan card
             when (state) {
                 "open" -> { TextButton({ state = "declined" }, Modifier.heightIn(min = 48.dp)) { Text(tr(R.string.s_b4ebd2b7)) }
                     Button({ state = "approved"; onApprove() }, Modifier.heightIn(min = 48.dp), enabled = !busy, shape = RoundedCornerShape(10.dp)) { Text(tr(R.string.s_1e30465f)) } }
@@ -1111,7 +1110,6 @@ fun ProposalCard(p: JSONObject, busy: Boolean, onApprove: () -> Unit) {
                 else -> Text(tr(R.string.s_d32deaea), color = Muted, style = MaterialTheme.typography.bodyMedium)
             }
         }
-        Text(tr(R.string.s_aaa0522d), color = Muted, fontSize = 12.sp, modifier = Modifier.padding(top = 8.dp))
         }
         // Metering v3: no balance on this screen (the live balance is in the side drawer only).
     }

@@ -647,7 +647,7 @@ fun WebChatScreen(preview: Boolean, type: String, draft: String = "", sample: Li
         when {
             loading -> Box(Modifier.weight(1f).fillMaxWidth().padding(bottom = dockH), contentAlignment = Alignment.Center) { CircularProgressIndicator(Modifier.size(28.dp), strokeWidth = 2.5.dp) }
             msgs.isEmpty() && temp -> TempEmpty(Modifier.weight(1f).padding(bottom = dockH))
-            msgs.isEmpty() -> WebEmpty(type, Modifier.weight(1f).padding(bottom = dockH), onType, tmpl, { tmpl = it; haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove) }, st.modelLabel(type), sendNow = { send(it) }, typing = input.isNotBlank()) { input = it }
+            msgs.isEmpty() -> WebEmpty(type, Modifier.weight(1f).padding(bottom = dockH), onType, tmpl, { tmpl = it; haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove) }, st.modelLabel(type), sendNow = { send(it) }, typing = input.isNotBlank(), st = st) { input = it }
             else -> Box(Modifier.weight(1f).fillMaxWidth()) { LazyColumn(Modifier.fillMaxSize(), state = list, contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 24.dp, bottom = 24.dp + dockH), verticalArrangement = Arrangement.spacedBy(24.dp)) {
                 itemsIndexed(msgs, key = { _, it -> it.id }) { i, m ->
                     // web shows no day chip; keep one only where the day actually changes inside a chat.
@@ -743,8 +743,9 @@ fun WebChatScreen(preview: Boolean, type: String, draft: String = "", sample: Li
 }
 
 @Composable
-fun WebEmpty(type: String, modifier: Modifier, onType: (String) -> Unit, tmpl: Tmpl? = null, onTmpl: (Tmpl?) -> Unit = {}, modelName: String = "", sendNow: ((String) -> Unit)? = null, typing: Boolean = false, pick: (String) -> Unit): Unit {
+fun WebEmpty(type: String, modifier: Modifier, onType: (String) -> Unit, tmpl: Tmpl? = null, onTmpl: (Tmpl?) -> Unit = {}, modelName: String = "", sendNow: ((String) -> Unit)? = null, typing: Boolean = false, st: GenSettings? = null, pick: (String) -> Unit): Unit {
     if (type == "text" || type == "general") AiWelcome(modifier, webFirstName(), pick, pick, typing)
+    else if (type == "voice") VoiceWelcome(modifier, typing, st?.spk1Name.orEmpty(), st?.spk2Name.orEmpty()) { p, dual -> st?.voiceMode = if (dual) "dual" else "single"; pick(p) }
     else if (type == "image" || type == "video") StyleWall(if (type == "video") VIDEO_TEMPLATES else IMAGE_TEMPLATES, tmpl, onTmpl, type, modifier)
     else {
         val kind = siteKind(type)

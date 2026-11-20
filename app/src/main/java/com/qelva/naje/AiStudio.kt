@@ -148,7 +148,7 @@ fun webGreeting(hour: Int) = when (hour) { in 4..11 -> if (Lang.en) "Good mornin
 }
 
 /** Website TextChatPanel starter: rounded-xl #f8f8fa chip with a 24dp bordered icon tile. */
-@Composable private fun StarterChip(label: String, icon: ImageVector, ghost: Boolean = false, fill: Boolean = false, onClick: () -> Unit) =
+@Composable internal fun StarterChip(label: String, icon: ImageVector, ghost: Boolean = false, fill: Boolean = false, onClick: () -> Unit) =
     Row(Modifier.then(if (fill) Modifier.fillMaxWidth() else Modifier).pressScale(.965f).then(if (ghost) Modifier.clip(RoundedCornerShape(14.dp)).background(androidx.compose.ui.graphics.Color.Transparent).border(1.dp, W.line.copy(alpha = .45f), RoundedCornerShape(14.dp)) else Modifier.najeGlass(14.dp, 6.dp)).clickable(onClick = onClick).height(40.dp).padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically) {
         Box(Modifier.size(24.dp).clip(RoundedCornerShape(8.dp)).background(if (IsDark) Color(0xE618181B) else Color.White)
             .border(1.dp, if (IsDark) Color(0xCC3F3F46) else Color(0xCCE4E4E7), RoundedCornerShape(8.dp)), contentAlignment = Alignment.Center) {
@@ -380,5 +380,36 @@ private fun pinShortcut(ctx: android.content.Context, id: String?, title: String
         if (pinned) { Icon(LuPin, if (Lang.en) "Pinned" else "مثبتة", Modifier.size(12.dp), tint = W.amber); Spacer(Modifier.width(6.dp)) }
         Text(title, Modifier.weight(1f), color = W.ink, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
         Box(Modifier.size(28.dp).clip(RoundedCornerShape(6.dp)).clickable(onClick = onMenu), contentAlignment = Alignment.Center) { Icon(LuEllipsisVertical, if (Lang.en) "Chat options" else "خيارات المحادثة", Modifier.size(14.dp), tint = W.muted) }
+    }
+}
+
+
+/** AI Studio v7 Voice Studio empty state: monochrome serif hero + 5 starters that fill the box (no auto-send). */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable fun VoiceWelcome(modifier: Modifier, typing: Boolean, spk1: String, spk2: String, onPick: (prompt: String, dual: Boolean) -> Unit) {
+    val en = Lang.en
+    val s1 = spk1.ifBlank { if (en) "Omar" else "عمر" }; val s2 = spk2.ifBlank { if (en) "Sara" else "سارة" }
+    data class V(val label: String, val icon: ImageVector, val dual: Boolean, val prompt: String)
+    val starters = listOf(
+        V(if (en) "Commercial Ad" else "إعلان احترافي", LuMic, false, if (en) "Welcome to a studio voice experience crafted with clarity and depth. Discover a new standard of storytelling today." else "أهلاً بكم في تجربة صوتية تجمع بين الوضوح والفخامة. اكتشف اليوم مستوى جديداً من الإلقاء الاحترافي."),
+        V(if (en) "Podcast Intro" else "مقدمة بودكاست", LuVolume2, false, if (en) "Welcome back listeners to a brand new episode where we dive behind the scenes of bold ideas and real stories." else "مرحباً بكم مستمعينا الكرام في حلقة جديدة، نغوص فيها معكم اليوم خلف كواليس الأفكار الملهمة والقصص الحقيقية."),
+        V(if (en) "Dual Dialogue" else "حوار ثنائي", LuUsers, true, if (en) "$s1: Welcome to today's session, we have an exciting topic ahead.\n$s2: Glad to be here! Let's jump straight into the key highlight." else "$s1: أهلاً بك في حلقة اليوم، لدينا موضوع شيق للغاية.\n$s2: سعيد جداً بالحديث معك، لنبدأ مباشرة بأهم نقطة."),
+        V(if (en) "Documentary" else "سرد وثائقي", LuCompass, false, if (en) "In the quiet heart of the desert, where golden dunes meet the horizon, a timeless story began to unfold." else "في قلب الصحراء الصامتة، حيث تعانق الكثبان الذهبية أفق السماء، بدأت حكاية لم تُروَ تفاصيلها كاملة من قبل."),
+        V(if (en) "Storytelling" else "سرد قصصي", LuSparkles, false, if (en) "He opened the window at dawn, catching the cool breeze and the quiet echo of footsteps waking the old courtyard." else "فتح النافذة عند الفجر، فوصلت إليه نسمات باردة وصدى خطوات هادئة في الساحة القديمة، وكأن المدينة تستيقظ للتو."))
+    Column(modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = if (typing) 2.dp else 8.dp),
+        verticalArrangement = Arrangement.Center, horizontalAlignment = Alignment.CenterHorizontally) {
+        Text(if (en) "Smart Voice Studio" else "استوديو الصوت الذكي", color = W.ink, fontSize = if (typing) 20.sp else 24.sp, fontWeight = FontWeight.Normal, textAlign = TextAlign.Center)
+        Text(if (en) "Write your script for studio audio generation, or enable the dual-speaker icon for automatic turn switching on each new line."
+            else "اكتب النص المطلوب تحويله إلى صوت استوديو، أو فعّل أيقونة الشخصين لإدارة حوار ثنائي بتبديل تلقائي عند كل سطر جديد.",
+            Modifier.padding(top = 6.dp, bottom = if (typing) 8.dp else 18.dp).widthIn(max = 360.dp), color = W.muted, fontSize = 12.sp, lineHeight = 18.sp,
+            fontWeight = FontWeight.Medium, textAlign = TextAlign.Center, maxLines = if (typing) 2 else 4)
+        Column(Modifier.widthIn(max = 360.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            starters.chunked(2).forEach { row ->
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    row.forEach { v -> Box(Modifier.weight(1f)) { StarterChip(v.label, v.icon, fill = true) { onPick(v.prompt, v.dual) } } }
+                    if (row.size == 1) Spacer(Modifier.weight(1f))
+                }
+            }
+        }
     }
 }

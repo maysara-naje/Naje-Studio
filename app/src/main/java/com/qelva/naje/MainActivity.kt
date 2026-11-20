@@ -341,7 +341,7 @@ fun App(preview: Boolean, a: StartArgs, theme: String, setTheme: (String) -> Uni
     SkillCreatorHost(preview && a.screen == "skills")
     if (NewSpace.open) NewSpaceSheet(onPick = { id -> NewSpace.open = false; scope.launch { if (drawer.isOpen) drawer.close() }
         if (id == "skills") { SkillCreator.show(); return@NewSpaceSheet }
-        if (id == "dev" || id == "build") { studioChatId = null; BuildView.reset++; BuildView.tab = "chat"; if (id == "build") Prefs.setBuildMode(ctxApp, "agent"); OpenStudio.id = if (id == "dev") "dev" else "agent" } else { studio = null; studioChatId = null; newChat(id) } }) { NewSpace.open = false }
+        if (id == "dev" || id == "build") { studioChatId = null; BuildView.reset++; BuildView.tab = "chat"; BuildPub.chatKey = ""; BuildPub.project = null; BuildPub.html = null; BuildPub.name = null; BuildView.title = null; BuildView.url = null; if (id == "build") Prefs.setBuildMode(ctxApp, "agent"); OpenStudio.id = if (id == "dev") "dev" else "agent" } else { studio = null; studioChatId = null; newChat(id) } }) { NewSpace.open = false }
     if (chatsSheet) ChatsSheet(preview, chatType, { NewSpace.open = true }, { id, t -> openSaved(id, t) }, { go(Tab.Account) }) { chatsSheet = false }
     LaunchedEffect(tab) { if (preview) { UserFlags.admin = PreviewFlags.admin; UserFlags.motion = PreviewFlags.admin } else UserFlags.load() }
     val ctxSpend = LocalContext.current

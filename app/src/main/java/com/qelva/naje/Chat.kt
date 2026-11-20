@@ -1361,7 +1361,8 @@ val LocalImageEdit = compositionLocalOf<((String, String?) -> Unit)?> { null }
 fun parseUi(content: String): Pair<String, String?> {
     val t = content.trim()
     Regex("```html?\\s*([\\s\\S]*?)(?:```|$)", RegexOption.IGNORE_CASE).find(t)?.let { val h = it.groupValues[1].trim(); if (h.isNotEmpty()) return t.substring(0, t.indexOf("```")).trim() to h }
-    Regex("(<!DOCTYPE\\s+html[\\s\\S]*|<html[\\s\\S]*)", RegexOption.IGNORE_CASE).find(t)?.let { return t.substring(0, it.range.first).trim() to it.value }
+    // A raw document inside another fence (```naje-stage …) is that block's body, not a UI page (v7: stages render in ReplyStage).
+    Regex("(<!DOCTYPE\\s+html[\\s\\S]*|<html[\\s\\S]*)", RegexOption.IGNORE_CASE).find(t)?.takeIf { m -> Regex("```").findAll(t.substring(0, m.range.first)).count() % 2 == 0 }?.let { return t.substring(0, it.range.first).trim() to it.value }
     return t to null
 }
 

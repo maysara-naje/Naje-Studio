@@ -326,7 +326,7 @@ function detectSoftwareGl(){
 }
 
 function resolveImageSource(indexOrSrc){
-  if(typeof indexOrSrc==='number'||/^d+$/.test(String(indexOrSrc||''))){
+  if(typeof indexOrSrc==='number'||/^\\d+$/.test(String(indexOrSrc||''))){
     var idx=parseInt(String(indexOrSrc),10)||0;
     var a=attachmentStore[idx];
     return a?a.dataUrl:null;
@@ -601,10 +601,9 @@ function decodeAttachmentText(att){
 }
 
 function parseCsvText(raw){
-  var txt=String(raw||'').replace(/^\uFEFF/,'').trim();
+  var txt=String(raw||'').replace(/^\\uFEFF/,'').trim();
   if(!txt)return {headers:[],rows:[]};
-  var lines=txt.split(/\r?
-/).filter(function(l){return l.trim().length>0;});
+  var lines=txt.split(/\\r?\\n/).filter(function(l){return l.trim().length>0;});
   function splitLine(line){
     var out=[],cur='',inQ=false;
     for(var i=0;i<line.length;i++){
@@ -612,7 +611,7 @@ function parseCsvText(raw){
       if(ch==='"'){
         if(inQ&&line[i+1]==='"'){cur+='"';i++;}
         else inQ=!inQ;
-      }else if((ch===','||ch===';'||ch==='	')&&!inQ){
+      }else if((ch===','||ch===';'||ch==='\\t')&&!inQ){
         out.push(cur.trim());cur='';
       }else cur+=ch;
     }
@@ -927,7 +926,7 @@ window.naje={
   readText:function(index){var i=typeof index==='number'?index:0;return decodeAttachmentText(attachmentStore[i]);},
   parseCSV:function(idxOrText){var txt=(typeof idxOrText==='number'||idxOrText===undefined)?decodeAttachmentText(attachmentStore[idxOrText||0]):String(idxOrText);return parseCsvText(txt);},
   parseJSON:function(idxOrText){var txt=(typeof idxOrText==='number'||idxOrText===undefined)?decodeAttachmentText(attachmentStore[idxOrText||0]):String(idxOrText);try{return JSON.parse(txt);}catch(e){return null;}},
-  hasImage:function(index){var i=typeof index==='number'?index:0;return Boolean(attachmentStore[i]&&attachmentStore[i].dataUrl&&/^image/|^data:image//i.test((attachmentStore[i].mimeType||'')+' '+attachmentStore[i].dataUrl));},
+  hasImage:function(index){var i=typeof index==='number'?index:0;return Boolean(attachmentStore[i]&&attachmentStore[i].dataUrl&&/^image\\/|^data:image\\//i.test((attachmentStore[i].mimeType||'')+' '+attachmentStore[i].dataUrl));},
   image:function(index){var i=typeof index==='number'?index:0;return (attachmentStore[i]&&attachmentStore[i].dataUrl)||null;},
   onAttachments:function(fn){if(typeof fn==='function'){attachListeners.push(fn);try{fn(this.attachments());}catch(e){}}},
   loadImage:loadImagePromise,

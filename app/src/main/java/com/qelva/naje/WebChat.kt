@@ -99,12 +99,44 @@ class GenSettings {
 
 /** Main chat = web /chat/:id: typed chats (text/image/video/voice/ui) through /api/generate. */
 @Composable
-fun WebChatScreen(preview: Boolean, type: String, draft: String = "", sample: List<Msg> = emptyList(), chatIdIn: String? = null, onType: (String) -> Unit, onNewChat: (String, String) -> Unit = { _, _ -> }, openSettingsInitially: Boolean = false, st: GenSettings = remember { GenSettings() }) {
-    val ctx = LocalContext.current; val haptic = LocalHapticFeedback.current; val view = androidx.compose.ui.platform.LocalView.current
-    var remoteId by remember { mutableStateOf(chatIdIn) }
+fun WebChatScreen(preview: Boolean, type: String, draft: String = "", sample: List<Msg> = emptyList(), chatIdIn: String? = null, onType: (String) -> Unit, onNewChat: (String, String) -> Unit = { _, _ -> }, openSettingsInitially: Boolean = false, st: GenSettings = remember { GenSettings() }, onChatId: (String) -> Unit = {}, wasRestored: Boolean = false) {
+    val ctx = LocalContext.current; val appCtx = remember(ctx) { ctx.applicationContext }; val haptic = LocalHapticFeedback.current; val view = androidx.compose.ui.platform.LocalView.current
+    val existingLive = remember(chatIdIn) { if (chatIdIn != null && !preview) LiveChats.get(chatIdIn) else null }
+    val liveHolder = remember(chatIdIn) {
+        existingLive ?: LiveChats.Live(mutableStateListOf<Msg>().apply { addAll(sample) }).also {
+            it.remoteId = chatIdIn
+            if (preview && PreviewFlags.screen in listOf("thinking", "steer", "trace")) it.busy = true
+            if (chatIdIn != null && !preview) LiveChats.put(chatIdIn, it)
+        }
+    }
+    val reattached = existingLive != null
+    val skipRemoteLoad = remember(chatIdIn) { reattached && (liveHolder.busy || liveHolder.job?.isActive == true || liveHolder.msgs.isNotEmpty()) }
+    var remoteId by liveHolder.remoteIdState
     val temp = remember { TempChat.on && chatIdIn == null }
     LaunchedEffect(TempChat.on) { if (TempChat.on && type != "text" && type != "general") onType("text") }
-    val msgs = remember { mutableStateListOf<Msg>().apply { addAll(sample) } }
+    val msgs = liveHolder.msgs
+    var busy by liveHolder.busyState
+    var activity by liveHolder.activityState
+    var detached by liveHolder.detachedState
+    var workerSection by liveHolder.workerSectionState
+    var workerId by liveHolder.workerIdState
+    var job by liveHolder.jobState
+    var slow by liveHolder.slowState
+    var polling by liveHolder.pollingState
+    fun assignRemoteId(nid: String) {
+        remoteId = nid
+        if (!preview && !temp) {
+            LiveChats.put(nid, liveHolder)
+            LastChat.save(appCtx, nid, type, null, null, Tab.Chat.name, pendingNew = false)
+            onChatId(nid)
+        }
+    }
+    fun syncBgWork() {
+        ChatBusy.generating = LiveChats.anyGenerating() || (busy && !detached)
+        val running = BgTasks.items.any { it.status == "running" } || ChatBusy.generating || LiveChats.anyRunning()
+        val text = BgTasks.items.firstOrNull { it.status == "running" }?.let { it.title ?: it.request.take(60) }
+        WorkKeeper.sync(appCtx, running, text)
+    }
     SideEffect {
         if (!temp) { CurrentChat.id = remoteId; CurrentChat.title = msgs.firstOrNull { it.role == "user" }?.text?.take(40)?.replace('\n', ' ').orEmpty() }
         CurrentChat.transcript = msgs.joinToString("\n\n") { m -> (if (m.role == "user") "You: " else "Naje: ") + m.text }
@@ -112,7 +144,7 @@ fun WebChatScreen(preview: Boolean, type: String, draft: String = "", sample: Li
         ChatBusy.transcript = msgs.joinToString("\n\n") { m -> (if (m.role == "user") "You: " else "Naje: ") + m.text }
         if (msgs.lastOrNull()?.role == "assistant") PendingReplyBlink.arm()
     }
-    var loading by remember { mutableStateOf(chatIdIn != null && !preview) }
+    var loading by remember { mutableStateOf(chatIdIn != null && !preview && !skipRemoteLoad) }
     val draftPrefs = remember { ctx.getSharedPreferences("naje_drafts", 0) }
     val fav = remember { ctx.getSharedPreferences("naje_fav", 0) }
     LaunchedEffect(Unit) { if (!preview) { fav.getString("imageModel", null)?.let { st.imageModel = it }; fav.getString("imageQuality", null)?.let { st.imageQuality = it }; fav.getString("imageSpeedMode", null)?.takeIf { it == "fast" || it == "high" }?.let { st.imageSpeedMode = it }; fav.getString("aspect", null)?.let { st.aspect = it }
@@ -148,14 +180,10 @@ fun WebChatScreen(preview: Boolean, type: String, draft: String = "", sample: Li
         if (ratio != null) { st.aspect = ratio; st.imagePreset = "" }
         input = if (input.isBlank()) t else input.trimEnd() + "\n" + t
     }
-    var busy by remember { mutableStateOf(preview && PreviewFlags.screen in listOf("thinking", "steer", "trace")) }; var activity by remember { mutableStateOf<String?>(null) }
     // Long work (image, video, voice, document, ui) keeps the composer with Naje Lite. `busy` stays true so a second send
     // talks to Lite or waits; `detached` is what actually unlocks the box and hides the thinking lock.
-    var detached by remember { mutableStateOf(false) }
-    var workerSection by remember { mutableStateOf("chat") }
-    var workerId by remember { mutableStateOf<String?>(null) }
     val held = remember { mutableStateListOf<String>() }
-    LaunchedEffect(busy, detached) { ChatBusy.generating = busy && !detached }
+    LaunchedEffect(busy, detached) { ChatBusy.generating = LiveChats.anyGenerating() || (busy && !detached) }
     var pop by remember { mutableStateOf(if (preview && PreviewFlags.sub.startsWith("pop-")) PreviewFlags.sub.removePrefix("pop-") else null) }; LaunchedEffect(type) { if (!(preview && PreviewFlags.sub.startsWith("pop-"))) pop = null }; LaunchedEffect(Unit) { if (!preview) GenPricing.load() else UserTier.rank = 1 }
     if (preview) remember { if (PreviewFlags.sub == "seg") { GenSegments.index = 2; GenSegments.count = 3 } else GenSegments.reset(); 0 }
     var showSettings by remember { mutableStateOf(openSettingsInitially) }; var showModels by remember { mutableStateOf(false) }
@@ -173,19 +201,23 @@ fun WebChatScreen(preview: Boolean, type: String, draft: String = "", sample: Li
         val grew = msgs.size != lastCount; lastCount = msgs.size
         if (nearEnd || (grew && msgs.last().role == "user") || li.totalItemsCount == 0) list.animateScrollToItem(msgs.size - 1) }
     LaunchedEffect(chatIdIn) { val id = chatIdIn ?: return@LaunchedEffect; if (preview) return@LaunchedEffect
+        if (skipRemoteLoad) { loading = false; return@LaunchedEffect }
         runCatching { Backend.remoteMessages(id) }.onSuccess { r ->
             val mapped = r.map { m -> val u = m.optJSONObject("usage"); Msg(if (m.optString("role") == "user") "user" else "assistant", m.optString("content"), media = findMedia(m), remoteId = m.optString("_id").ifBlank { null },
             cost = if (m.has("costInPoints")) m.optDouble("costInPoints").takeIf { !it.isNaN() } else u?.optDouble("charged")?.takeIf { !it.isNaN() }, tokIn = u?.optInt("inputTokens"), tokOut = u?.optInt("outputTokens"),
             thinkMs = m.optLong("thinkMs").takeIf { it > 0 }, searches = m.optInt("searches"), balanceAfter = null, thought = m.optString("thought"), memoryNotes = notesFromJson(m)) }
-            msgs.addAll(mapped); restoreReactions(r, msgs)
-            ChatCache.putThread(ctx, id, type, mapped.firstOrNull { it.role == "user" }?.text?.take(48).orEmpty(), mapped)
+            if (msgs.isEmpty()) { msgs.addAll(mapped); restoreReactions(r, msgs) }
+            ChatCache.putThread(appCtx, id, type, mapped.firstOrNull { it.role == "user" }?.text?.take(48).orEmpty(), mapped)
         }.onFailure { e ->
-            val saved = ChatCache.thread(ctx, id)
+            val saved = ChatCache.thread(appCtx, id)
             if (saved.isNotEmpty()) {
-                msgs.addAll(saved)
+                if (msgs.isEmpty()) msgs.addAll(saved)
                 msgs.add(Msg("assistant", if (Lang.en) "Showing the copy saved on this phone." else "عم نعرض النسخة المحفوظة على هالجهاز.", "note"))
             } else msgs.add(Msg("assistant", if (!Net.online) (if (Lang.en) "This chat isn't saved on this phone yet." else "هاي المحادثة لسا مو محفوظة على هالجهاز.")
                 else humanError(e, "ما قدرنا نحمّل المحادثة", "Couldn't load the chat"), "note"))
+        }
+        if (wasRestored && !busy && job?.isActive != true && msgs.lastOrNull()?.role == "user" && Reactions.map[msgs.last().id] == null) {
+            msgs.add(Msg("assistant", if (Lang.en) "The reply was interrupted when the app closed — tap retry to continue" else "انقطع الرد لما سكّرت التطبيق — اضغط إعادة لنكمّل", "error"))
         }
         loading = false }
     LaunchedEffect(remoteId, msgs.size, busy, loading) {
@@ -217,11 +249,11 @@ fun WebChatScreen(preview: Boolean, type: String, draft: String = "", sample: Li
         files.add(JSONObject().put("id", id).put("name", name).put("mimeType", mime).put("loading", true))
         if (meta.size > 0) prog[id] = 0f
         haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-        val job = scope.launch {
+        val job = AppScope.scope.launch {
             val parent = this
             val gate = java.util.concurrent.atomic.AtomicLong(0)
             val thumbJob = launch(kotlinx.coroutines.Dispatchers.IO) {
-                val b = runCatching { peekThumb(ctx, u, mime) }.getOrNull() ?: return@launch
+                val b = runCatching { peekThumb(appCtx, u, mime) }.getOrNull() ?: return@launch
                 withContext(kotlinx.coroutines.Dispatchers.Main.immediate) {
                     if (isActive && thumbs[id] == null && files.indexOfFirst { it.optLong("id") == id } >= 0) thumbs[id] = b
                 }
@@ -252,20 +284,18 @@ fun WebChatScreen(preview: Boolean, type: String, draft: String = "", sample: Li
             val triple = got.getOrNull()
             if (triple == null) {
                 files.removeAt(i); thumbs.remove(id)
-                android.widget.Toast.makeText(ctx, if (got.exceptionOrNull()?.message == "big") tr(R.string.s_f54beaa5) else tr(R.string.s_e7b2485a), android.widget.Toast.LENGTH_SHORT).show()
+                android.widget.Toast.makeText(appCtx, if (got.exceptionOrNull()?.message == "big") tr(R.string.s_f54beaa5) else tr(R.string.s_e7b2485a), android.widget.Toast.LENGTH_SHORT).show()
                 return@launch
             }
             if (thumbs[id] == null) triple.third?.let { thumbs[id] = it } else triple.third?.recycle()
             payloads[id] = triple.first
             files[i] = JSONObject().put("id", id).put("name", name).put("mimeType", mime).put("loading", false).apply { triple.second?.let { put("excerpt", it) } }
-            Haptic.confirm(view)
+            runCatching { Haptic.confirm(view) }
         }
         loads[id] = job
     }
     var tmpl by remember { mutableStateOf<Tmpl?>(null) }; var showTmpl by remember { mutableStateOf(preview && PreviewFlags.screen == "templates") }; var attachMenu by remember { mutableStateOf(false) }; var showAttachSkills by remember { mutableStateOf(false) }
     var risk by remember { mutableStateOf<Pair<String, JSONObject?>?>(if (preview && PreviewFlags.screen == "textrisk") tr(R.string.s_81c978d5) to JSONObject().put("wordCount", 3).put("extractedText", tr(R.string.s_34667a1f)) else null) }
-    var job by remember { mutableStateOf<kotlinx.coroutines.Job?>(null) }
-    var slow by remember { mutableStateOf(false) }; var polling by remember { mutableStateOf(false) }
     val favs = remember { mutableStateListOf<String>() }; val votes = remember { mutableStateMapOf<String, String>() }
     var fb by remember { mutableStateOf<Pair<Msg, String>?>(if (preview && PreviewFlags.screen == "feedback") Msg("assistant", "") to "down" else null) }
     LaunchedEffect(Unit) { if (!preview) runCatching { Backend.fsQuery("favorites", mapOf("ownerId" to (Backend.uid ?: ""))).map { it.optString("messageId") } }.onSuccess { favs.addAll(it) } }
@@ -307,7 +337,7 @@ fun WebChatScreen(preview: Boolean, type: String, draft: String = "", sample: Li
     fun micLong() { micLang = if (micLang.startsWith("ar")) "en" else "ar"; android.widget.Toast.makeText(ctx, if (Lang.en) "Dictation: ${if (micLang.startsWith("ar")) "Arabic" else "English"}" else "الإملاء: ${if (micLang.startsWith("ar")) "عربي" else "إنجليزي"}", android.widget.Toast.LENGTH_SHORT).show() }
     /** Naje Lite instant layer: model-chosen reaction on the user's message + (for heavy work or mid-run messages) a short human reply. */
     var liteAcks by remember { mutableIntStateOf(0) }
-    fun converseTurn(um: Msg, raw: String, starting: Boolean = false, running: Boolean = false, show: Boolean = true) = scope.launch {
+    fun converseTurn(um: Msg, raw: String, starting: Boolean = false, running: Boolean = false, show: Boolean = true) = AppScope.scope.launch {
         val hist = msgs.filter { it.text.isNotBlank() && it.kind != "progress" }.map { (if (it.role == "user") "user" else "assistant") to it.text }
         val t = Converse.turn(type.ifBlank { "chat" }, hist.dropLast(if (show) 1 else 0), listOf(raw), null, running, if (running) activity else null) ?: return@launch
         t.reaction?.let { if (show) Reactions.map[um.id] = it }
@@ -350,10 +380,10 @@ fun WebChatScreen(preview: Boolean, type: String, draft: String = "", sample: Li
             val um = Msg("user", raw)
             msgs.add(um)
             haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-            scope.launch {
+            AppScope.scope.launch {
                 val action = runCatching { Backend.v1("/decide", JSONObject().put("task", "interrupt").put("text", raw)).optString("action") }.getOrNull() ?: "chat"
                 if (action == "stop") {
-                    job?.cancel(); held.clear(); detached = false; busy = false; activity = null
+                    job?.cancel(); held.clear(); detached = false; busy = false; activity = null; syncBgWork()
                     msgs.add(Msg("assistant", if (Lang.en) "Stopped." else "وقّفت.", kind = "note")); return@launch
                 }
                 if (action != "chat") held.add(raw)
@@ -374,9 +404,9 @@ fun WebChatScreen(preview: Boolean, type: String, draft: String = "", sample: Li
             val um = Msg("user", raw)
             msgs.add(um)
             haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-            scope.launch {
+            AppScope.scope.launch {
                 val action = runCatching { Backend.v1("/decide", JSONObject().put("task", "interrupt").put("text", raw)).optString("action") }.getOrNull() ?: "chat"
-                if (action == "stop") { job?.cancel(); busy = false; activity = null; detached = false; held.clear()
+                if (action == "stop") { job?.cancel(); busy = false; activity = null; detached = false; held.clear(); syncBgWork()
                     msgs.add(Msg("assistant", if (Lang.en) "Stopped." else "وقّفت.", kind = "note")); return@launch }
                 if (action != "chat") queued.add(raw)
                 val pairs = msgs.filter { it.text.isNotBlank() && it.kind != "progress" }.takeLast(8).map { (if (it.role == "user") "user" else "assistant") to it.text }
@@ -401,7 +431,12 @@ fun WebChatScreen(preview: Boolean, type: String, draft: String = "", sample: Li
         if (!resend) { val upImgs = (0 until sentFiles.length()).map { sentFiles.getJSONObject(it) }.filter { it.optString("mimeType").startsWith("image/") && it.optString("name") != "source_image.png" }.map { f -> f.optString("data").let { d -> if (d.startsWith("data:")) d else "data:${f.optString("mimeType")};base64,$d" } }
             val um = Msg("user", raw, media = upImgs, attach = fileNames.filterNot { nm -> files0.any { it.optString("name") == nm && it.optString("mimeType").startsWith("image/") } }, quote = q?.text?.take(140), quoteId = q?.id, fileBody = fileBody); msgs.add(um); if (type != "text" && type != "general" && type != "image" && type != "video" && type != "voice") converseTurn(um, raw, starting = true) }; if (!asIs) input = ""; busy = true; activity = null
         slow = false; polling = false
-        job = scope.launch {
+        if (!preview && !temp) {
+            val rid = remoteId
+            if (rid != null) LiveChats.put(rid, liveHolder) else LiveChats.activePending = liveHolder
+        }
+        if (!preview) syncBgWork()
+        job = AppScope.scope.launch {
             if (preview) { busy = false; return@launch }
             val liveId = "turn-${System.nanoTime()}"
             var track = false
@@ -420,19 +455,19 @@ fun WebChatScreen(preview: Boolean, type: String, draft: String = "", sample: Li
                 } finally { still.cancel() }
             } else Decision(if (type == "document") "document" else type, prompt = t)
             // Smart reaction: the router model judged this message needs no reply ("تمام", "ok", thanks) → react on it instead of answering.
-            if (type == "text" && !resend && d.react != null && fileNames.isEmpty()) { msgs.lastOrNull { it.role == "user" }?.let { um -> Reactions.set(ctx, um, d.react)
+            if (type == "text" && !resend && d.react != null && fileNames.isEmpty()) { msgs.lastOrNull { it.role == "user" }?.let { um -> Reactions.set(appCtx, um, d.react)
                     // Keep it in history like any turn: the user's message, carrying Naje's reaction (web reads messages.reaction).
-                    val cid = remoteId ?: (if (temp) null else runCatching { Backend.newChat(type, t.take(40)) }.getOrNull()?.also { remoteId = it })
+                    val cid = remoteId ?: (if (temp) null else runCatching { Backend.newChat(type, t.take(40)) }.getOrNull()?.also { assignRemoteId(it) })
                     cid?.let { c -> runCatching { val mid = Backend.saveMessage(c, "user", t, JSONObject().put("reaction", d.react).put("reactedBy", "naje"))
                         val i = msgs.indexOfFirst { it.id == um.id }; if (i >= 0) msgs[i] = um.copy(remoteId = mid) } } }
-                haptic.performHapticFeedback(HapticFeedbackType.LongPress); busy = false; activity = null; return@launch }
+                runCatching { haptic.performHapticFeedback(HapticFeedbackType.LongPress) }; busy = false; activity = null; return@launch }
             // Other chat types (image, voice, ui, documents…): same reaction-only judgment via the metered Naje Lite turn, only for short text-only follow-ups.
             if (src == null && type != "text" && type != "image" && type != "video" && type != "voice" && !resend && fileNames.isEmpty() && t.length <= 160 && msgs.count { it.role == "user" } > 1) {
                 val hist = msgs.dropLast(1).filter { it.text.isNotBlank() && it.kind != "progress" }.map { (if (it.role == "user") "user" else "assistant") to it.text }
-                Converse.turn(type, hist, listOf(t))?.takeIf { it.silent }?.reaction?.let { e -> msgs.lastOrNull { it.role == "user" }?.let { um -> Reactions.set(ctx, um, e)
+                Converse.turn(type, hist, listOf(t))?.takeIf { it.silent }?.reaction?.let { e -> msgs.lastOrNull { it.role == "user" }?.let { um -> Reactions.set(appCtx, um, e)
                     remoteId?.let { c -> runCatching { val mid = Backend.saveMessage(c, "user", t, JSONObject().put("reaction", e).put("reactedBy", "naje"))
                         val i = msgs.indexOfFirst { it.id == um.id }; if (i >= 0) msgs[i] = um.copy(remoteId = mid); Reactions.map[um.id] = e } } }
-                    haptic.performHapticFeedback(HapticFeedbackType.LongPress); busy = false; activity = null; return@launch }
+                    runCatching { haptic.performHapticFeedback(HapticFeedbackType.LongPress) }; busy = false; activity = null; return@launch }
             }
             // Background work only for a real image / video / file the user explicitly asked for; everything else answers inline.
             val et = UserFlags.type(d.tool).let { if (type == "text" && src == null && it !in setOf("text", "image", "video", "document", "ui")) "text" else it }
@@ -441,6 +476,7 @@ fun WebChatScreen(preview: Boolean, type: String, draft: String = "", sample: Li
             if (et != "text") {
                 track = true; WorkLive.begin(liveId); workerId = liveId; workerSection = et; detached = true
                 BgTasks.start(liveId, et, raw.take(140), stop = { job?.cancel() })
+                syncBgWork()
             } else { workerId = liveId; WorkLive.begin(liveId, takeFocus = BgTasks.running == 0) }
             val use = if (type == "text" && et != "text") GenSettings().apply { textTier = st.textTier; uiTier = st.textTier
                 d.model?.takeIf { m -> IMAGE_MODELS.any { it.id == m } }?.let { imageModel = it }; imageQuality = if (imageModel == "lite") "standard" else (d.quality?.takeIf { q -> IMAGE_QUALITY.any { it.id == q } } ?: "standard")
@@ -448,7 +484,7 @@ fun WebChatScreen(preview: Boolean, type: String, draft: String = "", sample: Li
                 d.voice?.takeIf { v -> VOICES.any { it.id == v } }?.let { voice = it } } else st
             if (type == "text") st.grounding = d.search
             val history = JSONArray().apply { msgs.dropLast(1).filter { it.kind != "insufficient" }.takeLast(8).forEach { put(JSONObject().put("role", if (it.role == "user") "user" else "assistant").put("content", it.memoryText().take(2000))) } }
-            val id = remoteId ?: (if (temp) null else runCatching { Backend.newChat(type, t.take(40)) }.getOrNull()?.also { remoteId = it })
+            val id = remoteId ?: (if (temp) null else runCatching { Backend.newChat(type, t.take(40)) }.getOrNull()?.also { assignRemoteId(it) })
             id?.let { runCatching { Backend.saveMessage(it, "user", t) } }
             val tp = tmpl; val finalPrompt = when { tp == null -> t; type == "video" -> "${tp.prompt} Subject: $t"
                 type == "image" -> listOfNotNull(tp.prompt, IDENTITY_LOCK.takeIf { tp.requiresPhoto || sentFiles.length() > 0 }, QUALITY_ANCHOR, t.takeIf { it.isNotBlank() }?.let { "Additional User Details: $it" }, NEGATIVE_DIRECTIVES).joinToString("\n\n")
@@ -485,12 +521,12 @@ fun WebChatScreen(preview: Boolean, type: String, draft: String = "", sample: Li
                     Backend.sse("/api/create/stream", cb) { ev ->
                         WorkLive.ingest(ev, liveId)
                         Insufficient.parse(ev.optJSONObject("insufficientBalance"))?.let { stopIns = it }
-                        ev.optString("activity").takeIf { it.isNotBlank() }?.let { key -> activity = speakActivity(ctx, key); if (key == "surface.activity.searching") ev.optJSONArray("searchQueries")?.takeIf { q -> q.length() > 0 }?.let { q -> upd { m -> m.copy(searches = maxOf(m.searches, q.length())) }; activity = speakActivity(ctx, key) + " · " + (0 until q.length()).joinToString(" · ") { j -> q.optString(j) } } }
+                        ev.optString("activity").takeIf { it.isNotBlank() }?.let { key -> activity = speakActivity(appCtx, key); if (key == "surface.activity.searching") ev.optJSONArray("searchQueries")?.takeIf { q -> q.length() > 0 }?.let { q -> upd { m -> m.copy(searches = maxOf(m.searches, q.length())) }; activity = speakActivity(appCtx, key) + " · " + (0 until q.length()).joinToString(" · ") { j -> q.optString(j) } } }
                         if (f != "deck") ev.optString("text").takeIf { it.isNotEmpty() }?.let { acc.append(it) }
                         if (ev.has("replaceContent")) { acc.clear(); acc.append(ev.optString("replaceContent")) }
                         ev.optJSONObject("deck")?.let { d -> acc.clear(); acc.append("## ${d.optString("title")}\n"); val sl = d.optJSONArray("slides") ?: JSONArray()
                             for (i in 0 until sl.length()) { val o = sl.optJSONObject(i) ?: continue; acc.append("\n**${i + 1}. ${o.optString("title")}**\n"); o.optJSONArray("bullets")?.let { b -> for (k in 0 until b.length()) acc.append("- ${b.optString(k)}\n") } } }
-                        docFiles(ctx, ev.optJSONObject("artifact")?.let { a -> JSONObject().put("textBody", a.optString("text")).put("filename", a.optString("filename")) }).takeIf { it.isNotEmpty() }?.let { fs -> upd { it.copy(media = (it.media + fs).distinct()) } }
+                        docFiles(appCtx, ev.optJSONObject("artifact")?.let { a -> JSONObject().put("textBody", a.optString("text")).put("filename", a.optString("filename")) }).takeIf { it.isNotEmpty() }?.let { fs -> upd { it.copy(media = (it.media + fs).distinct()) } }
                         ev.optJSONObject("artifact")?.let { a -> acc.clear(); acc.append("**${a.optString("filename").ifBlank { a.optString("title") }}**\n\n```${a.optString("extension")}\n${a.optString("text")}\n```") }
                         upd { it.copy(text = acc.toString(), media = (it.media + findMedia(ev)).distinctMedia()) } }
                     // The server also appends its message as text for the web; the card below carries it here.
@@ -506,7 +542,7 @@ fun WebChatScreen(preview: Boolean, type: String, draft: String = "", sample: Li
                         }
                         WorkLive.ingest(ev, liveId)
                         Insufficient.parse(ev.optJSONObject("insufficientBalance"))?.let { stopIns = it }
-                        ev.optString("activity").takeIf { it.isNotBlank() }?.let { key -> activity = speakActivity(ctx, key); if (key == "surface.activity.searching") ev.optJSONArray("searchQueries")?.takeIf { q -> q.length() > 0 }?.let { q -> upd { m -> m.copy(searches = maxOf(m.searches, q.length())) }; activity = speakActivity(ctx, key) + " · " + (0 until q.length()).joinToString(" · ") { j -> q.optString(j) } } }
+                        ev.optString("activity").takeIf { it.isNotBlank() }?.let { key -> activity = speakActivity(appCtx, key); if (key == "surface.activity.searching") ev.optJSONArray("searchQueries")?.takeIf { q -> q.length() > 0 }?.let { q -> upd { m -> m.copy(searches = maxOf(m.searches, q.length())) }; activity = speakActivity(appCtx, key) + " · " + (0 until q.length()).joinToString(" · ") { j -> q.optString(j) } } }
                         ev.optString("skillStep").takeIf { it.isNotBlank() }?.let { s -> upd { m -> m.copy(steps = (m.steps + Step(s, emptyList(), "done")).distinctBy { it.title }) } }
                         // web Chat.tsx: consumedBalance / usage.charged → the message's cost (shown in the ⋮ menu); newBalance refreshes the wallet.
                         if (ev.has("consumedBalance") || ev.has("usage") || ev.has("metered")) { val u = ev.optJSONObject("usage"); val metered = ev.optDouble("metered").takeIf { ev.has("metered") && !it.isNaN() && it > 0 } ?: u?.optDouble("metered")?.takeIf { !it.isNaN() && it > 0 }; val deducted = if (ev.has("consumedBalance")) ev.optDouble("consumedBalance") else u?.optDouble("charged"); val c = metered ?: deducted
@@ -562,21 +598,21 @@ fun WebChatScreen(preview: Boolean, type: String, draft: String = "", sample: Li
                     if (j.optString("action") == "model_upgrade_suggestion") { risk = t to j.optJSONObject("textRisk"); msgs.remove(cur); throw Done() }
                     if (j.optBoolean("needsClarification") || j.optString("action") == "chat") { upd { it.copy(text = j.optString("message").ifBlank { j.optString("chatReply") }) }; throw Done() }
                     val jid = j.optString("jobId").ifBlank { if (j.optString("status") == "queued" || j.optBoolean("success")) myJob else "" }
-                    if (jid.isNotBlank()) { if (et == "video") NotifAsk.maybe(ctx); polling = true; val done = try { Backend.pollJob(jid, false, maxMs = if (et == "video") 300_000L + GenSegments.expected(st.videoDur.toIntOrNull() ?: 0) * 240_000L else 690_000L, onPlan = { lines -> if (et == "video") { val at = msgs.indexOf(cur).let { if (it < 0) msgs.size else it }; msgs.add(at, Msg("assistant", (if (Lang.en) "The director's plan:\n" else "خطة المخرج للفيديو:\n") + lines.joinToString("\n") { "• " + it }, kind = "note")) } }) { tick ->
+                    if (jid.isNotBlank()) { if (et == "video") runCatching { NotifAsk.maybe(ctx) }; polling = true; val done = try { Backend.pollJob(jid, false, maxMs = if (et == "video") 300_000L + GenSegments.expected(st.videoDur.toIntOrNull() ?: 0) * 240_000L else 690_000L, onPlan = { lines -> if (et == "video") { val at = msgs.indexOf(cur).let { if (it < 0) msgs.size else it }; msgs.add(at, Msg("assistant", (if (Lang.en) "The director's plan:\n" else "خطة المخرج للفيديو:\n") + lines.joinToString("\n") { "• " + it }, kind = "note")) } }) { tick ->
                         val label = GenSegments.label()?.let { seg -> "$seg · $tick" } ?: tr(R.string.s_0b1afb6f, tick)
                         activity = label
                         BgTasks.update(liveId, listOf(label))
                     } } finally { polling = false }
-                        docFiles(ctx, done.optJSONObject("documentData") ?: done.optJSONObject("result")?.optJSONObject("documentData")).takeIf { it.isNotEmpty() }?.let { fs -> upd { it.copy(media = (it.media + fs).distinct()) } }
+                        docFiles(appCtx, done.optJSONObject("documentData") ?: done.optJSONObject("result")?.optJSONObject("documentData")).takeIf { it.isNotEmpty() }?.let { fs -> upd { it.copy(media = (it.media + fs).distinct()) } }
                         if (done.optString("action") == "model_upgrade_suggestion") { risk = t to done.optJSONObject("textRisk"); msgs.remove(cur); throw Done() }
                         upd { it.copy(text = done.optString("message").ifBlank { tr(R.string.s_9d6429f7) }, media = done.optString("permanentMediaUrl").takeIf { u -> (u.startsWith("http") || u.startsWith("/api/")) && et == "image" }?.let { u -> (listOf(u) + it.media.filter { m -> !Regex("(?i)\\.(png|jpe?g|webp|gif)(\\?|$)|/api/media").containsMatchIn(m) }).distinctMedia() } ?: (listOfNotNull(done.optString("permanentMediaUrl").takeIf { u -> u.startsWith("http") }) + findMedia(done)).distinctMedia()) } }
                     else upd { it.copy(text = j.optString("message").ifBlank { j.optString("chatReply").ifBlank { outputText(j).ifBlank { tr(R.string.s_dbe22575) } } }, media = findMedia(j)) }
                 }
-            }.onFailure { e -> if (e is Done) Unit else if (e is kotlinx.coroutines.CancellationException) { aborted = true; endStatus = if (e is StallCancel) "failed" else "cancelled"; if (e is StallCancel && input.isBlank()) input = raw; if (cur.text.isBlank() && cur.media.isEmpty()) upd { it.copy(text = if (e is StallCancel) tr(R.string.ct_stalled) else tr(R.string.ct_stopped), kind = if (e is StallCancel) "error" else "note") } } else if (Insufficient.of(e) != null) { Haptic.reject(view); val ins = Insufficient.of(e)!!; if (cur.text.isBlank() && cur.media.isEmpty()) { val i = msgs.indexOfFirst { it.id == cur.id }; if (i >= 0) msgs[i] = ins.toMsg() } else msgs.add(ins.toMsg()) }
-              else if ((e as? ApiError)?.code == 402 || e.message?.contains("feature_locked") == true) { msgs.remove(cur); pendingPaywall = true } else if ((e as? ApiError)?.code == 429) { Haptic.reject(view); upd { it.copy(text = when {
+            }.onFailure { e -> if (e is Done) Unit else if (e is kotlinx.coroutines.CancellationException) { aborted = true; endStatus = if (e is StallCancel) "failed" else "cancelled"; if (e is StallCancel && input.isBlank()) input = raw; if (cur.text.isBlank() && cur.media.isEmpty()) upd { it.copy(text = if (e is StallCancel) tr(R.string.ct_stalled) else tr(R.string.ct_stopped), kind = if (e is StallCancel) "error" else "note") } } else if (Insufficient.of(e) != null) { runCatching { Haptic.reject(view) }; val ins = Insufficient.of(e)!!; if (cur.text.isBlank() && cur.media.isEmpty()) { val i = msgs.indexOfFirst { it.id == cur.id }; if (i >= 0) msgs[i] = ins.toMsg() } else msgs.add(ins.toMsg()) }
+              else if ((e as? ApiError)?.code == 402 || e.message?.contains("feature_locked") == true) { msgs.remove(cur); pendingPaywall = true } else if ((e as? ApiError)?.code == 429) { runCatching { Haptic.reject(view) }; upd { it.copy(text = when {
                             (e as ApiError).errorCode == "in_flight" -> if (Lang.en) "Still finishing the last request — tap retry." else "لسا بنخلّص الطلب السابق — اضغط إعادة المحاولة."
                             else -> if (Lang.en) "Too many at once, try in a minute." else "طلبات كثيرة دفعة وحدة، جرّب بعد دقيقة."
-                        }, kind = "error") } } else { Haptic.reject(view); upd { it.copy(text = humanError(e, tr(R.string.s_ab6d4a0b), tr(R.string.s_ab6d4a0b)), kind = "error") } } }
+                        }, kind = "error") } } else { runCatching { Haptic.reject(view) }; upd { it.copy(text = humanError(e, tr(R.string.s_ab6d4a0b), tr(R.string.s_ab6d4a0b)), kind = "error") } } }
             stopIns?.let { ins -> PayGate.reason = ins; msgs.add(ins.toMsg()) }
             val pending0 = if (detached) held.joinToString("\n").trim() else ""
             if (detached) held.clear()
@@ -592,27 +628,36 @@ fun WebChatScreen(preview: Boolean, type: String, draft: String = "", sample: Li
             if (et == "ui" && cur.kind != "error" && cur.text.isNotBlank()) id?.let { rid -> runCatching { val n = Backend.fsQuery("edit_history", mapOf("docId" to rid, "ownerId" to (Backend.uid ?: ""))).size + 1
                 Backend.fsCreate("edit_history", JSONObject().put("docId", rid).put("ownerId", Backend.uid).put("version", n).put("changeSummary", t.take(100)).put("content", cur.text).put("timestamp", System.currentTimeMillis())) } }
             id?.let { rid -> runCatching { val mid = Backend.saveMessage(rid, "assistant", cur.text, JSONObject().put("mediaUrls", JSONArray(cur.media)).apply { if (cur.thought.isNotBlank()) put("thought", cur.thought); cur.thinkMs?.let { put("thinkMs", it) }; if (cur.searches > 0) put("searches", cur.searches); if (cur.memoryNotes.isNotEmpty()) put("memoryNotes", notesToJson(cur.memoryNotes)) }); upd { it.copy(remoteId = mid) }; Backend.touchChat(rid, null) } }
-            if (!temp) cur.media.forEach { Local.addFile(ctx, it, CHAT_TYPES.first { c -> c.id == type }.label) }
+            if (!temp) id?.let { rid -> ChatCache.putThread(appCtx, rid, type, msgs.firstOrNull { it.role == "user" }?.text?.take(48).orEmpty(), msgs.toList()) }
+            if (!temp) cur.media.forEach { Local.addFile(appCtx, it, CHAT_TYPES.first { c -> c.id == type }.label) }
+            PendingReplyBlink.arm()
             val pending = listOf(pending0, if (detached) held.joinToString("\n").trim() else "").filter { it.isNotBlank() }.joinToString("\n")
             if (detached) held.clear()
             activity = null; detached = false; busy = false
             if (handback && pending.isNotBlank()) send(pending, resend = true)
-            } finally { if (track) BgTasks.finish(liveId, endStatus) else WorkLive.drop(liveId) }
+            } finally {
+                if (job === coroutineContext[kotlinx.coroutines.Job]) {
+                    job = null; busy = false; detached = false; activity = null
+                }
+                if (LiveChats.activePending === liveHolder && !busy) LiveChats.activePending = null
+                if (track) BgTasks.finish(liveId, endStatus) else WorkLive.drop(liveId)
+                syncBgWork()
+            }
         }
         // Watchdog: never a silent wait. "Taking longer" after 20s without progress; after 90s without any progress the turn ends in a visible error with Retry.
         // A detached background build (stage/lab/3D: the chat stays free) gets 5 min — the live server composes a stage silently for 2–4 min.
-        val myJob = job; if (!preview && myJob != null) scope.launch { var sig: Any? = null; var changed = System.currentTimeMillis()
+        val myJob = job; if (!preview && myJob != null) AppScope.scope.launch { var sig: Any? = null; var changed = System.currentTimeMillis()
             while (myJob.isActive) { kotlinx.coroutines.delay(1000)
                 val l = msgs.lastOrNull(); val now = listOf(activity, l?.id, l?.text?.length, l?.media?.size, l?.steps?.size, l?.steps?.lastOrNull()?.output)
                 if (now != sig) { sig = now; changed = System.currentTimeMillis(); slow = false }
                 val idle = System.currentTimeMillis() - changed
                 if (idle > 20_000) slow = true
                 if (idle > (if (detached) 300_000 else 90_000) && !polling && myJob.isActive) { myJob.cancel(StallCancel(tr(R.string.ct_stalled))); myJob.join()
-                    busy = false; detached = false; held.clear(); activity = null; slow = false
+                    busy = false; detached = false; held.clear(); activity = null; slow = false; syncBgWork()
                     val last = msgs.lastOrNull()
                     if (last != null && last.role == "assistant" && last.text.isBlank() && last.media.isEmpty()) msgs[msgs.size - 1] = last.copy(text = tr(R.string.ct_stalled), kind = "error")
                     else if (last?.kind != "error") msgs.add(Msg("assistant", tr(R.string.ct_stalled), "error"))
-                    haptic.performHapticFeedback(HapticFeedbackType.LongPress) } }
+                    runCatching { haptic.performHapticFeedback(HapticFeedbackType.LongPress) } } }
             slow = false }
     }
 

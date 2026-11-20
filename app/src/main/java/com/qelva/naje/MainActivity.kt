@@ -38,6 +38,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 
 import androidx.compose.ui.draw.drawWithContent
@@ -101,6 +102,7 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(s: Bundle?) {
         installSplashScreen(); super.onCreate(s); enableEdgeToEdge(); Billing.init(this)
         Backend.init(this)
+        LastChat.recreated = (s != null)
         // Debug-only preview mode: renders auth-gated screens with clearly-marked sample data (for screenshots).
         val preview = BuildConfig.DEBUG && intent.getBooleanExtra("preview", false)
         val args = StartArgs(intent.getStringExtra("screen"), intent.getStringExtra("studio"), intent.getStringExtra("draft").orEmpty(),
@@ -140,7 +142,7 @@ fun NajeRoot(preview: Boolean, args: StartArgs) {
         val obs = androidx.lifecycle.LifecycleEventObserver { _, e ->
             when (e) {
                 androidx.lifecycle.Lifecycle.Event.ON_START -> MotionClock.foreground = true
-                androidx.lifecycle.Lifecycle.Event.ON_STOP -> MotionClock.foreground = false
+                androidx.lifecycle.Lifecycle.Event.ON_STOP -> { MotionClock.foreground = false; if (!preview) LastChat.markLeft(ctx) }
                 else -> {}
             }
         }
@@ -183,8 +185,22 @@ fun App(preview: Boolean, a: StartArgs, theme: String, setTheme: (String) -> Uni
 @Composable fun AppMain(preview: Boolean, a: StartArgs, theme: String, setTheme: (String) -> Unit, onSignedOut: () -> Unit) {
     var signedIn by remember { mutableStateOf(true) }; LaunchedEffect(signedIn) { if (!signedIn) onSignedOut() }
     remember { if (preview && a.screen == "temp") TempChat.on = true }
-    var tab by remember { mutableStateOf(when (a.screen) { "studios" -> Tab.Studios; "files" -> Tab.Files; "settings", "credits", "store" -> Tab.Account; else -> Tab.Chat }) }
     val ctxApp = LocalContext.current
+    val snap = remember {
+        if (!preview && a.screen == null && a.studio == null && a.chatType == null && DeepLink.pending.value == null) LastChat.restore(ctxApp)
+        else null
+    }
+    var tabName by rememberSaveable {
+        mutableStateOf(
+            when (a.screen) {
+                "studios" -> Tab.Studios.name
+                "files" -> Tab.Files.name
+                "settings", "credits", "store" -> Tab.Account.name
+                else -> snap?.tab?.takeIf { n -> Tab.values().any { it.name == n } } ?: Tab.Chat.name
+            }
+        )
+    }
+    val tab = Tab.values().firstOrNull { it.name == tabName } ?: Tab.Chat
     fun resolveStudio(id: String?) = when (id) {
         null -> null
         "dev", "naje-developer", "najeDeveloper", "developer" -> STUDIOS.firstOrNull { it.id == "agent" }
@@ -195,33 +211,62 @@ fun App(preview: Boolean, a: StartArgs, theme: String, setTheme: (String) -> Uni
         "ident", "naje-ident", "motion", "naje-motion" -> if (UserFlags.motion) STUDIOS.firstOrNull { it.id == "ident" } else null
         else -> STUDIOS.firstOrNull { it.id == id }
     }
-    var studio by remember {
-        val id = a.studio
+    var studioId by rememberSaveable {
+        val id = a.studio ?: snap?.studioId
         if (id in listOf("dev", "naje-developer", "najeDeveloper", "developer")) Prefs.setBuildMode(ctxApp, "dev")
-        mutableStateOf(resolveStudio(id))
+        mutableStateOf(resolveStudio(id)?.id)
     }
-    var openChat by remember { mutableStateOf<Pair<String, String>?>(null) }
+    val studio = resolveStudio(studioId)
+    var openChatId by rememberSaveable { mutableStateOf(if (a.studio == null && a.chatType == null) snap?.chatId else null) }
+    var openChatType by rememberSaveable { mutableStateOf(if (a.studio == null && a.chatType == null && snap?.chatId != null) snap.type else null) }
+    var liveChatId by rememberSaveable { mutableStateOf<String?>(null) }
+    var chatType by rememberSaveable { mutableStateOf(UserFlags.type(a.chatType ?: snap?.type ?: "text")) }
+    // If the activity was recreated after a brand-new chat got its remoteId via onChatId, promote it so WebChatScreen re-attaches.
+    remember {
+        if (openChatId == null && liveChatId != null) {
+            openChatId = liveChatId
+            openChatType = chatType
+            liveChatId = null
+        }
+        0
+    }
+    val openChat: Pair<String, String>? = openChatId?.let { it to (openChatType ?: chatType) }
+    var restoredChatId by remember { mutableStateOf(if (a.studio == null && a.chatType == null) snap?.chatId else null) }
     // A Naje Build / studio chat opened from history. Kept separate from openChat so it
     // lands inside the studio shell (tabs, preview) instead of the plain chat frame.
-    var studioChatId by remember { mutableStateOf<String?>(null) }
-    var chatType by remember { mutableStateOf(UserFlags.type(a.chatType ?: "text")) } // cold start: always new text chat
+    var studioChatId by rememberSaveable { mutableStateOf(if (a.studio == null) snap?.studioChatId else null) }
     var chatKey by remember { mutableIntStateOf(0) }
+    fun promoteLiveIfNeeded() {
+        if (openChatId == null && liveChatId != null) {
+            openChatId = liveChatId
+            openChatType = chatType
+            liveChatId = null
+        }
+    }
+    LaunchedEffect(openChatId, liveChatId, openChatType, chatType, studioId, studioChatId, tabName) {
+        if (!preview) {
+            val effId = openChatId ?: liveChatId
+            val effType = openChatType ?: chatType
+            LastChat.save(ctxApp, effId, effType, studioId, studioChatId, tabName, pendingNew = (effId == null && studioId == null))
+        }
+    }
     LaunchedEffect(Unit) { if (preview && a.screen == "newspace") NewSpace.open = true }
     val drawer = rememberDrawerState(if (a.screen == "history" || a.screen == "chatactions" || a.screen == "drawer") DrawerValue.Open else DrawerValue.Closed); val scope = rememberCoroutineScope()
-    BackHandler(studio != null) { studio = null; studioChatId = null }
+    BackHandler(studio != null) { studioId = null; studioChatId = null }
     // Owner note: leaving the app must not stop running work — back on the root screen just sends the app to the background.
     val rootCtx = LocalContext.current
-    BackHandler(studio == null && (BgTasks.items.any { it.status == "running" } || ChatBusy.generating)) { (rootCtx as? android.app.Activity)?.moveTaskToBack(true) }
+    BackHandler(studio == null && (BgTasks.items.any { it.status == "running" } || ChatBusy.generating || LiveChats.anyRunning())) { (rootCtx as? android.app.Activity)?.moveTaskToBack(true) }
     LaunchedEffect(OpenStudio.id) { OpenStudio.id?.let { id ->
         if (id in listOf("dev", "naje-developer", "najeDeveloper", "developer")) Prefs.setBuildMode(ctxApp, "dev")
-        resolveStudio(id)?.let { studioChatId = null; studio = it }; OpenStudio.id = null
+        resolveStudio(id)?.let { promoteLiveIfNeeded(); studioChatId = null; studioId = it.id }; OpenStudio.id = null
     } }
     val st = remember(chatKey) { GenSettings() }; var showModels by remember { mutableStateOf(false) }
-    fun go(t: Tab) { scope.launch { if (drawer.isOpen) drawer.close(); tab = t; studio = null; studioChatId = null } }
+    fun go(t: Tab) { scope.launch { if (drawer.isOpen) drawer.close(); if (t != Tab.Chat) promoteLiveIfNeeded(); tabName = t.name; studioId = null; studioChatId = null } }
     // Build chats (type agent / najeDeveloper / …) are not normal chat types. Opening them
     // through openChat dropped the Build header and left a stale preview tab covering the thread.
     fun openSaved(id: String, type: String) {
-        if (type == "brand") { BrandOpen.pending = id; resolveStudio("brand")?.let { studioChatId = null; openChat = null; studio = it }; scope.launch { if (drawer.isOpen) drawer.close(); tab = Tab.Chat }; return }
+        restoredChatId = null
+        if (type == "brand") { BrandOpen.pending = id; resolveStudio("brand")?.let { studioChatId = null; openChatId = null; openChatType = null; liveChatId = null; studioId = it.id }; scope.launch { if (drawer.isOpen) drawer.close(); tabName = Tab.Chat.name }; return }
         val mapped = when (type) {
             "najeDeveloper", "dev", "developer", "naje-developer" -> "dev"
             "najeSource", "source" -> "source"
@@ -233,12 +278,13 @@ fun App(preview: Boolean, a: StartArgs, theme: String, setTheme: (String) -> Uni
             if (mapped == "dev") Prefs.setBuildMode(ctxApp, "dev") else if (st.id == "agent") Prefs.setBuildMode(ctxApp, "agent")
             BuildView.tab = "chat"
             studioChatId = id
-            openChat = null
-            studio = st
-            scope.launch { if (drawer.isOpen) drawer.close(); tab = Tab.Chat }
+            openChatId = null; openChatType = null; liveChatId = null
+            studioId = st.id
+            scope.launch { if (drawer.isOpen) drawer.close(); tabName = Tab.Chat.name }
         } else {
             studioChatId = null
-            openChat = id to type
+            liveChatId = null
+            openChatId = id; openChatType = type
             if (CHAT_TYPES.any { it.id == type }) chatType = type
             go(Tab.Chat)
         }
@@ -257,7 +303,8 @@ fun App(preview: Boolean, a: StartArgs, theme: String, setTheme: (String) -> Uni
     }
     fun newChat(type: String = Prefs.lastChatType(ctxApp), draft: String = "", temp: Boolean = false) {
         TempLeave.ask(ChatBusy.msgCount) {
-            val type = UserFlags.type(type); TempChat.on = temp; openChat = null; studioChatId = null; chatType = type; Prefs.setLastChatType(ctxApp, type); carry = draft; chatKey++; ComposerFocus.request(); go(Tab.Chat)
+            val type = UserFlags.type(type); TempChat.on = temp; openChatId = null; openChatType = null; liveChatId = null; restoredChatId = null; studioId = null; studioChatId = null; chatType = type; Prefs.setLastChatType(ctxApp, type); carry = draft; chatKey++; ComposerFocus.request(); go(Tab.Chat)
+            if (!preview) LastChat.save(ctxApp, null, type, null, null, Tab.Chat.name, pendingNew = true)
         }
     }
     val drawerOpen = drawer.targetValue == DrawerValue.Open
@@ -321,15 +368,15 @@ fun App(preview: Boolean, a: StartArgs, theme: String, setTheme: (String) -> Uni
                 }
             }, label = "nav") { (t, st0, oc) ->
                 when {
-                    st0 != null -> CompositionLocalProvider(LocalOpenChat provides { id, ty -> openSaved(id, ty) }) { StudioScreen(st0, preview, studioChatId) { studio = null; studioChatId = null } }
+                    st0 != null -> CompositionLocalProvider(LocalOpenChat provides { id, ty -> openSaved(id, ty) }) { StudioScreen(st0, preview, studioChatId) { studioId = null; studioChatId = null } }
                     t == Tab.Chat -> key(chatKey, oc, if (oc == null) chatType else "") { val ty = oc?.second?.takeIf { x -> CHAT_TYPES.any { it.id == x } } ?: chatType
                         if (oc != null && CHAT_TYPES.none { it.id == oc.second }) ChatScreen(preview, chatIdIn = oc.first, studio = run {
                             val sid = oc.second
                             if (sid == "najeDeveloper" || sid == "dev") Prefs.setBuildMode(ctxApp, "dev")
                             resolveStudio(when (sid) { "najeDeveloper", "dev" -> "agent"; "najeSource" -> "source"; else -> sid })
                         })
-                        else WebChatScreen(preview, ty, carry, if (preview) webSample(a.screen, ty) else emptyList(), oc?.first, onType = { chatType = it }, onNewChat = { t2, d -> newChat(t2, d) }, openSettingsInitially = preview && a.screen == "chatsettings", st = st) }
-                    t == Tab.Studios -> StudiosHub { studio = it }
+                        else WebChatScreen(preview, ty, carry, if (preview) webSample(a.screen, ty) else emptyList(), oc?.first, onType = { chatType = it }, onNewChat = { t2, d -> newChat(t2, d) }, openSettingsInitially = preview && a.screen == "chatsettings", st = st, onChatId = { id -> liveChatId = id }, wasRestored = oc?.first != null && oc.first == restoredChatId) }
+                    t == Tab.Studios -> StudiosHub { promoteLiveIfNeeded(); studioId = it.id }
                     t == Tab.Files -> GalleryScreen(preview)
                     else -> AccountScreen(preview, a.screen == "credits", a.screen == "store", theme, setTheme, focusSettings = a.screen == "settings") { Backend.auth?.signOut(); signedIn = false }
                 }
@@ -341,7 +388,7 @@ fun App(preview: Boolean, a: StartArgs, theme: String, setTheme: (String) -> Uni
     SkillCreatorHost(preview && a.screen == "skills")
     if (NewSpace.open) NewSpaceSheet(onPick = { id -> NewSpace.open = false; scope.launch { if (drawer.isOpen) drawer.close() }
         if (id == "skills") { SkillCreator.show(); return@NewSpaceSheet }
-        if (id == "dev" || id == "build") { studioChatId = null; BuildView.reset++; BuildView.tab = "chat"; BuildPub.chatKey = ""; BuildPub.project = null; BuildPub.html = null; BuildPub.name = null; BuildView.title = null; BuildView.url = null; if (id == "build") Prefs.setBuildMode(ctxApp, "agent"); OpenStudio.id = if (id == "dev") "dev" else "agent" } else { studio = null; studioChatId = null; newChat(id) } }) { NewSpace.open = false }
+        if (id == "dev" || id == "build") { promoteLiveIfNeeded(); studioChatId = null; BuildView.reset++; BuildView.tab = "chat"; BuildPub.chatKey = ""; BuildPub.project = null; BuildPub.html = null; BuildPub.name = null; BuildView.title = null; BuildView.url = null; if (id == "build") Prefs.setBuildMode(ctxApp, "agent"); OpenStudio.id = if (id == "dev") "dev" else "agent" } else { studioId = null; studioChatId = null; newChat(id) } }) { NewSpace.open = false }
     if (chatsSheet) ChatsSheet(preview, chatType, { NewSpace.open = true }, { id, t -> openSaved(id, t) }, { go(Tab.Account) }) { chatsSheet = false }
     LaunchedEffect(tab) { if (preview) { UserFlags.admin = PreviewFlags.admin; UserFlags.motion = PreviewFlags.admin } else UserFlags.load() }
     val ctxSpend = LocalContext.current

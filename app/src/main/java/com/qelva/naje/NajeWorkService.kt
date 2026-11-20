@@ -34,6 +34,8 @@ class NajeWorkService : Service() {
         val text = intent?.getStringExtra("text")?.takeIf { it.isNotBlank() }
             ?: "رح نكمّل الشغل حتى لو طلعت من التطبيق"
         val openIntent = Intent(this, MainActivity::class.java).apply {
+            action = Intent.ACTION_MAIN
+            addCategory(Intent.CATEGORY_LAUNCHER)
             addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_NEW_TASK)
         }
         val pi = PendingIntent.getActivity(
@@ -114,7 +116,7 @@ object WorkKeeper {
     @Composable
     fun Watch() {
         val ctx = LocalContext.current
-        val running = BgTasks.items.any { it.status == "running" } || ChatBusy.generating
+        val running = BgTasks.items.any { it.status == "running" } || ChatBusy.generating || LiveChats.anyRunning()
         val text = BgTasks.items.firstOrNull { it.status == "running" }?.let { it.title ?: it.request.take(60) }
         LaunchedEffect(running, text) {
             sync(ctx.applicationContext, running, text)

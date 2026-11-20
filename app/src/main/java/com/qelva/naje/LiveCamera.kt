@@ -100,8 +100,11 @@ fun LiveCameraTile(
             }
 
             // 60ms delayed camera bind/play matching NajeLiveCallOverlay.tsx setTimeout(..., 60)
+            // G5-038: Capture frame only when videoMode is active, scaled to maxDim=768px and compressed as JPEG at 75% (0.75) quality.
+            val currentVideoMode by rememberUpdatedState(videoMode)
             LaunchedEffect(pvRef, facingFront, videoMode) {
                 val view = pvRef ?: return@LaunchedEffect
+                if (videoMode == "none") return@LaunchedEffect
                 delay(60L)
                 val fut = ProcessCameraProvider.getInstance(ctx)
                 fut.addListener({
@@ -112,24 +115,29 @@ fun LiveCameraTile(
                         .build()
                     an.setAnalyzer(exec) { img ->
                         val now = System.currentTimeMillis()
-                        if (now - last >= 1000) {
+                        if (currentVideoMode != "none" && now - last >= 1000) {
                             last = now
                             runCatching {
-                                val bm = img.toBitmap()
-                                val sc = 640f / maxOf(bm.width, bm.height)
-                                val small = if (sc < 1f) {
-                                    android.graphics.Bitmap.createScaledBitmap(bm, (bm.width * sc).toInt(), (bm.height * sc).toInt(), true)
-                                } else bm
+                                val rawBm = img.toBitmap()
                                 val rot = img.imageInfo.rotationDegrees
-                                val out = if (rot != 0) {
+                                val rotated = if (rot != 0) {
                                     android.graphics.Bitmap.createBitmap(
-                                        small, 0, 0, small.width, small.height,
+                                        rawBm, 0, 0, rawBm.width, rawBm.height,
                                         android.graphics.Matrix().apply { postRotate(rot.toFloat()) },
                                         true,
                                     )
-                                } else small
+                                } else rawBm
+                                val maxDim = 768f
+                                val w = rotated.width.takeIf { it > 0 } ?: 640
+                                val h = rotated.height.takeIf { it > 0 } ?: 480
+                                val scale = minOf(1f, maxDim / maxOf(w, h).toFloat())
+                                val targetW = kotlin.math.round(w * scale).toInt().coerceAtLeast(1)
+                                val targetH = kotlin.math.round(h * scale).toInt().coerceAtLeast(1)
+                                val out = if (scale < 1f) {
+                                    android.graphics.Bitmap.createScaledBitmap(rotated, targetW, targetH, true)
+                                } else rotated
                                 val bos = ByteArrayOutputStream()
-                                out.compress(android.graphics.Bitmap.CompressFormat.JPEG, 60, bos)
+                                out.compress(android.graphics.Bitmap.CompressFormat.JPEG, 75, bos)
                                 onFrame(Base64.encodeToString(bos.toByteArray(), Base64.NO_WRAP))
                             }
                         }

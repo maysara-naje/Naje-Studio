@@ -32,6 +32,7 @@ import androidx.compose.animation.core.*
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.text.BasicTextField
@@ -57,13 +58,19 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.graphics.vector.addPathNodes
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
@@ -78,12 +85,14 @@ import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.zIndex
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import androidx.compose.ui.window.DialogWindowProvider
@@ -127,6 +136,132 @@ private val LuSearch: ImageVector by lazy {
 }
 private val LuCheckBold: ImageVector by lazy {
     lu("check-bold", "M20 6 9 17l-5-5", sw = 2.8f)
+}
+private val LuCheck25: ImageVector by lazy {
+    lu("check-25", "M20 6 9 17l-5-5", sw = 2.5f)
+}
+
+// G5-021: Persona icons ported 1:1 from NajeLiveCallOverlay.tsx:renderPersonaIcon (lines 81-130)
+private val LuPersonaAssistant: ImageVector by lazy {
+    lu(
+        "persona-assistant",
+        "M15 14c.2-1 .7-1.7 1.5-2.5 1-.9 1.5-2.2 1.5-3.5A6 6 0 0 0 6 8c0 1 .2 2.2 1.5 3.5.7.7 1.3 1.5 1.5 2.5",
+        "M9 18h6",
+        "M10 22h4",
+    )
+}
+private val LuPersonaTherapist: ImageVector by lazy {
+    lu(
+        "persona-therapist",
+        "M19 9V6a2 2 0 0 0-2-2H7a2 2 0 0 0-2 2v3",
+        "M3 16a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-5a2 2 0 0 0-4 0v2H7v-2a2 2 0 0 0-4 0Z",
+        "M5 18v2",
+        "M19 18v2",
+    )
+}
+private val LuPersonaStoryteller: ImageVector by lazy {
+    lu(
+        "persona-storyteller",
+        "M12 7v14",
+        "M3 18a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1h5a4 4 0 0 1 4 4 4 4 0 0 1 4-4h5a1 1 0 0 1 1 1v13a1 1 0 0 1-1 1h-6a3 3 0 0 0-3 3 3 3 0 0 0-3-3z",
+    )
+}
+private val LuPersonaKidsStory: ImageVector by lazy {
+    ImageVector.Builder("persona-kids-story", 24.dp, 24.dp, 24f, 24f).apply {
+        val strokePaths = listOf(
+            "M4.5 7a2.5 2.5 0 1 0 5 0a2.5 2.5 0 1 0 -5 0",
+            "M14.5 7a2.5 2.5 0 1 0 5 0a2.5 2.5 0 1 0 -5 0",
+            "M6 13a6 6 0 1 0 12 0a6 6 0 1 0 -12 0",
+            "M10.5 14.5c.8.7 2.2.7 3 0",
+        )
+        strokePaths.forEach { d ->
+            addPath(
+                addPathNodes(d),
+                stroke = SolidColor(Color.Black),
+                strokeLineWidth = 2f,
+                strokeLineCap = StrokeCap.Round,
+                strokeLineJoin = StrokeJoin.Round,
+            )
+        }
+        val eyePaths = listOf(
+            "M9.2 11.5a0.8 0.8 0 1 0 1.6 0a0.8 0.8 0 1 0 -1.6 0",
+            "M13.2 11.5a0.8 0.8 0 1 0 1.6 0a0.8 0.8 0 1 0 -1.6 0",
+        )
+        eyePaths.forEach { d ->
+            addPath(
+                addPathNodes(d),
+                fill = SolidColor(Color.Black),
+                stroke = SolidColor(Color.Black),
+                strokeLineWidth = 1.2f,
+                strokeLineCap = StrokeCap.Round,
+                strokeLineJoin = StrokeJoin.Round,
+            )
+        }
+    }.build()
+}
+private val LuPersonaKidsTrivia: ImageVector by lazy {
+    lu(
+        "persona-kids-trivia",
+        "M10 14.66v1.626a2 2 0 0 1-.976 1.696A5 5 0 0 0 7 21.978",
+        "M14 14.66v1.626a2 2 0 0 0 .976 1.696A5 5 0 0 1 17 21.978",
+        "M18 9h1.5a1 1 0 0 0 0-5H18",
+        "M4 22h16",
+        "M6 9a6 6 0 0 0 12 0V3a1 1 0 0 0-1-1H7a1 1 0 0 0-1 1z",
+        "M6 9H4.5a1 1 0 0 1 0-5H6",
+    )
+}
+private val LuPersonaMeditation: ImageVector by lazy {
+    lu(
+        "persona-meditation",
+        "M8.8 7a3.2 1.8 0 1 0 6.4 0a3.2 1.8 0 1 0 -6.4 0",
+        "M7.2 12a4.8 2.2 0 1 0 9.6 0a4.8 2.2 0 1 0 -9.6 0",
+        "M5.5 17.5a6.5 2.5 0 1 0 13 0a6.5 2.5 0 1 0 -13 0",
+    )
+}
+private val LuPersonaDoctor: ImageVector by lazy {
+    lu(
+        "persona-doctor",
+        "M11 2v2",
+        "M5 2v2",
+        "M5 3H4a2 2 0 0 0-2 2v4a6 6 0 0 0 12 0V5a2 2 0 0 0-2-2h-1",
+        "M8 15a6 6 0 0 0 12 0v-3",
+        "M18 10a2 2 0 1 0 4 0a2 2 0 1 0 -4 0",
+    )
+}
+private val LuPersonaConspiracy: ImageVector by lazy {
+    lu(
+        "persona-conspiracy",
+        "M7 11a5 5 0 0 1 10 0",
+        "M3 12.5a9 3.5 0 1 0 18 0a9 3.5 0 1 0 -18 0",
+        "M8 16l-1.5 3",
+        "M12 16v3.5",
+        "M16 16l1.5 3",
+    )
+}
+
+fun personaIconVector(icon: String): ImageVector = when (icon) {
+    "therapist" -> LuPersonaTherapist
+    "storyteller" -> LuPersonaStoryteller
+    "kids_story" -> LuPersonaKidsStory
+    "kids_trivia" -> LuPersonaKidsTrivia
+    "meditation" -> LuPersonaMeditation
+    "doctor" -> LuPersonaDoctor
+    "conspiracy" -> LuPersonaConspiracy
+    else -> LuPersonaAssistant
+}
+
+@Composable
+fun RenderPersonaIcon(
+    icon: String,
+    modifier: Modifier = Modifier.size(20.dp),
+    tint: Color = LocalContentColor.current,
+) {
+    Icon(
+        imageVector = personaIconVector(icon),
+        contentDescription = null,
+        modifier = modifier,
+        tint = tint,
+    )
 }
 
 /** Voice chat configuration payload state (mirrors VoiceChatPanel.tsx buildVoiceChatPayload). */
@@ -295,19 +430,21 @@ object VoicePreviewPlayer {
     private val main = Handler(Looper.getMainLooper())
 
     internal val liveSampleMap = mapOf(
-        "sanad" to "Charon",
-        "layan" to "Kore",
-        "noor" to "Aoede",
-        "joud" to "Puck",
+        "ara" to "Zephyr",
+        "sol" to "Puck",
+        "nour" to "Kore",
+        "rami" to "Charon",
+        "zaid" to "Fenrir",
     )
 
     private fun resolveSampleVoice(voiceId: String): String =
-        liveSampleMap[voiceId.lowercase(Locale.ROOT)]
+        LiveVoices.firstOrNull { it.id.equals(voiceId, ignoreCase = true) }?.engineVoice
+            ?: liveSampleMap[voiceId.lowercase(Locale.ROOT)]
             ?: VOICES.firstOrNull { it.id.equals(voiceId, ignoreCase = true) }?.id
             ?: voiceId
 
     private fun resolveLabel(voiceId: String): String =
-        LiveVoices.firstOrNull { it.first.equals(voiceId, ignoreCase = true) }?.second
+        LiveVoices.firstOrNull { it.id.equals(voiceId, ignoreCase = true) }?.label
             ?: VOICES.firstOrNull { it.id.equals(voiceId, ignoreCase = true) }?.ar
             ?: voiceId
 
@@ -427,14 +564,76 @@ object UserFlags {
 /** original = the raw speech-to-text line when Naje Lite corrected it (tap shows it). */
 data class Caption(val role: String, val text: String, val original: String? = null)
 
-/** Voices from MASTER_PLAN §J. The id is what the server maps to a voice; the name is what people see. */
-val LiveVoices = listOf("sanad" to "سَند", "layan" to "ليان", "noor" to "نور", "joud" to "جود")
+/** G5-022: Exact NAJE_LIVE_VOICES from NajeLiveCallOverlay.tsx (lines 48-61). */
+data class LiveVoiceOption(
+    val id: String,
+    val label: String,
+    val engineVoice: String,
+    val desc: String,
+)
 
-/** Call personas (same ids as the web live overlay; the server adds the matching instructions). */
+val LiveVoices get() = listOf(
+    LiveVoiceOption("Ara", "Ara", "Zephyr", L("صوت طبيعي ودافي ومتوازن", "Natural, warm & balanced voice")),
+    LiveVoiceOption("Sol", "Sol", "Puck", L("صوت حيوي وودود وسريع البديهة", "Lively, friendly & quick-witted voice")),
+    LiveVoiceOption("Nour", "Nour", "Kore", L("صوت هادي وواضح ومريح", "Calm, clear & soothing voice")),
+    LiveVoiceOption("Rami", "Rami", "Charon", L("صوت عميق وواثق ورزين", "Deep, confident & composed voice")),
+    LiveVoiceOption("Zaid", "Zaid", "Fenrir", L("صوت قوي وحماسي ومعبّر", "Strong, energetic & expressive voice")),
+)
+
+/** G5-021: Exact NAJE_LIVE_PERSONAS from NajeLiveCallOverlay.tsx (lines 63-79). */
+data class LivePersonaOption(
+    val id: String,
+    val title: String,
+    val subtitle: String? = null,
+    val icon: String = id,
+)
+
 val LivePersonas get() = listOf(
-    "assistant" to L("مساعد", "Assistant"), "storyteller" to L("راوي", "Storyteller"), "kids_story" to L("وقت القصة · أطفال", "Story time · kids"),
-    "kids_trivia" to L("تريفيا · أطفال", "Trivia · kids"), "meditation" to L("تأمل", "Meditation"), "therapist" to L("مستمع داعم", "Supportive listener"),
-    "doctor" to L("شرح صحي", "Health explainer"), "conspiracy" to L("نظريات للتسلية", "Fun theories"))
+    LivePersonaOption("assistant", L("مساعد", "Assistant"), icon = "assistant"),
+    LivePersonaOption("therapist", L("\"المعالج النفسي\"", "\"Therapist\""), icon = "therapist"),
+    LivePersonaOption("storyteller", L("راوي", "Storyteller"), icon = "storyteller"),
+    LivePersonaOption("kids_story", L("وقت القصة", "Story time"), L("أطفال", "Kids"), icon = "kids_story"),
+    LivePersonaOption("kids_trivia", L("لعبة تريفيا", "Trivia game"), L("أطفال", "Kids"), icon = "kids_trivia"),
+    LivePersonaOption("meditation", L("تأمل", "Meditation"), icon = "meditation"),
+    LivePersonaOption("doctor", L("\"الطبيب\"", "\"Doctor\""), icon = "doctor"),
+    LivePersonaOption("conspiracy", L("مؤامرة", "Conspiracy"), icon = "conspiracy"),
+)
+
+/** G5-024: Deduplicating merge of spell corrections (1:1 port of NajeLiveCallOverlay.tsx:159-174). */
+private fun mergeCorrections(
+    a: List<SpellCorrectionItem>,
+    b: List<SpellCorrectionItem>,
+): List<SpellCorrectionItem> {
+    val out = mutableListOf<SpellCorrectionItem>()
+    val seen = mutableSetOf<String>()
+    for (item in a + b) {
+        if (item.original.isBlank() || item.corrected.isBlank() || item.original == item.corrected) continue
+        val key = "${item.original}->${item.corrected}"
+        if (seen.add(key)) out += item
+    }
+    return out
+}
+
+/** Extract word-level corrections when server returns a corrected user transcript. */
+private fun extractWordCorrections(original: String, corrected: String): List<SpellCorrectionItem> {
+    val origTokens = original.trim().split(Regex("\\s+")).filter { it.isNotEmpty() }
+    val corrTokens = corrected.trim().split(Regex("\\s+")).filter { it.isNotEmpty() }
+    if (origTokens.isEmpty() || corrTokens.isEmpty() || origTokens.size != corrTokens.size) {
+        return if (original.isNotBlank() && corrected.isNotBlank() && original.trim() != corrected.trim()) {
+            listOf(SpellCorrectionItem(original.trim(), corrected.trim()))
+        } else emptyList()
+    }
+    val out = mutableListOf<SpellCorrectionItem>()
+    val punct = ".,!?،؛:()\"'«»"
+    for (i in origTokens.indices) {
+        val o = origTokens[i].trim { it in punct }
+        val c = corrTokens[i].trim { it in punct }
+        if (o.isNotEmpty() && c.isNotEmpty() && o != c) {
+            out += SpellCorrectionItem(o, c)
+        }
+    }
+    return out
+}
 
 /**
  * One call. Protocol (ANDROID_CONTRACTS.md §Live):
@@ -450,6 +649,11 @@ class LiveSession(private val ctx: Context, private val scope: CoroutineScope) {
     var perMinute by mutableDoubleStateOf(0.0); var insufficient by mutableStateOf<Insufficient?>(null)
     var error by mutableStateOf<String?>(null); private var metered = false
     val captions = mutableStateListOf<Caption>()
+    /** G5-024 / G5-025: Live HUD transcript, auto-corrections, assistant stream, and speaking VAD flag. */
+    var liveTranscript by mutableStateOf("")
+    var liveCorrections by mutableStateOf<List<SpellCorrectionItem>>(emptyList())
+    var liveAssistantStream by mutableStateOf("")
+    var isUserSpeakingNow by mutableStateOf(false)
     private var ws: WebSocket? = null; private var rec: AudioRecord? = null; private var track: AudioTrack? = null
     private val play = Channel<ByteArray>(64); private var jobs = mutableListOf<Job>()
     private val am = ctx.getSystemService(Context.AUDIO_SERVICE) as AudioManager
@@ -466,10 +670,13 @@ class LiveSession(private val ctx: Context, private val scope: CoroutineScope) {
         voicePayload: VoiceChatPayloadState? = null,
     ) {
         lastVoice = voice; lastPersona = persona; lastDual = dual; lastTier = tier; lastDelivery = delivery; lastVoicePayload = voicePayload
+        val engineVoice = LiveVoices.firstOrNull { it.id.equals(voice, ignoreCase = true) }?.engineVoice
+            ?: VoicePreviewPlayer.liveSampleMap[voice.lowercase(Locale.ROOT)]
+            ?: voice
         val effectivePayload = voicePayload ?: VoiceChatPayloadState(
             voiceMode = if (dual != null) "dual" else "single",
             voiceTier = tier.ifBlank { "core" },
-            selectedVoice = VoicePreviewPlayer.liveSampleMap[voice.lowercase(Locale.ROOT)] ?: voice,
+            selectedVoice = engineVoice,
             speaker1Voice = dual?.voice1 ?: "Puck",
             speaker2Voice = dual?.voice2 ?: "Kore",
             speaker1Name = dual?.name1 ?: "",
@@ -482,12 +689,20 @@ class LiveSession(private val ctx: Context, private val scope: CoroutineScope) {
                     override fun onOpen(w: WebSocket, r: Response) {
                         val payload = buildVoiceChatPayload(effectivePayload)
                             .put("type", "start")
-                            .put("voice", voice)
+                            .put("voice", engineVoice)
+                            .put("engineVoice", engineVoice)
+                            .put("voiceId", voice)
                             .put("persona", persona)
                             .put("lang", if (Lang.en) "en" else "ar")
                         w.send(payload.toString())
                     }
-                    override fun onMessage(w: WebSocket, b: ByteString) { val a = b.toByteArray(); outLevel = rms(a); if (status != "ended") status = "speaking"; play.trySend(a) }
+                    override fun onMessage(w: WebSocket, b: ByteString) {
+                        val a = b.toByteArray()
+                        outLevel = rms(a)
+                        isUserSpeakingNow = false
+                        if (status != "ended") status = "speaking"
+                        play.trySend(a)
+                    }
                     override fun onMessage(w: WebSocket, t: String) { val j = runCatching { JSONObject(t) }.getOrNull() ?: return; onEvent(j) }
                     override fun onFailure(w: WebSocket, e: Throwable, r: Response?) {
                         // A dropped network mid-call: one quiet reconnect (new metered session) before giving up.
@@ -509,10 +724,30 @@ class LiveSession(private val ctx: Context, private val scope: CoroutineScope) {
 
     private fun onEvent(j: JSONObject) { when (j.optString("type")) {
         "ready" -> { perMinute = j.optDouble("points_per_minute", 0.0).takeIf { !it.isNaN() } ?: 0.0; status = "listening"; if (rec == null) startAudio() }
-        "caption" -> { val role = j.optString("role"); val text = j.optString("text"); val last = captions.lastOrNull()
-            if (last != null && last.role == role && !j.optBoolean("new")) captions[captions.lastIndex] = Caption(role, if (j.optBoolean("delta")) last.text + text else text) else captions.add(Caption(role, text)) }
+        "caption" -> {
+            val role = j.optString("role")
+            val text = j.optString("text")
+            val last = captions.lastOrNull()
+            val fullText = if (last != null && last.role == role && !j.optBoolean("new")) {
+                if (j.optBoolean("delta")) last.text + text else text
+            } else text
+            if (last != null && last.role == role && !j.optBoolean("new")) {
+                captions[captions.lastIndex] = Caption(role, fullText, last.original)
+            } else {
+                captions.add(Caption(role, fullText))
+            }
+            if (role == "user") {
+                val spell = smartSpellCheckText(fullText, isCompleteSentence = j.optBoolean("final"))
+                liveTranscript = spell.correctedText
+                liveCorrections = mergeCorrections(liveCorrections, spell.corrections)
+                if (!j.optBoolean("final")) isUserSpeakingNow = true
+            } else {
+                liveAssistantStream = fullText
+                isUserSpeakingNow = false
+            }
+        }
         "interrupted" -> { while (play.tryReceive().isSuccess) {}; track?.run { pause(); flush(); play() }; status = "listening"; outLevel = 0f }
-        "turn_complete" -> { status = "listening"; outLevel = 0f; correctLastUser() }
+        "turn_complete" -> { status = "listening"; outLevel = 0f; isUserSpeakingNow = false; correctLastUser() }
         "meter" -> { seconds = j.optInt("seconds", seconds); points = j.optDouble("points", points); metered = true }
         "low_balance" -> { low = true; Insufficient.parse(j)?.let { insufficient = it; PayGate.reason = it } }
         "ending", "error" -> { if (j.optString("type") == "error") error = brand(j.optString("message", L("صار خطأ.", "Something went wrong."))); stop() }
@@ -533,26 +768,85 @@ class LiveSession(private val ctx: Context, private val scope: CoroutineScope) {
             .setAudioFormat(AudioFormat.Builder().setSampleRate(24000).setChannelMask(AudioFormat.CHANNEL_OUT_MONO).setEncoding(AudioFormat.ENCODING_PCM_16BIT).build())
             .setBufferSizeInBytes(maxOf(outMin, 24000 * 2 / 10)).setTransferMode(AudioTrack.MODE_STREAM).build(); track = t
         r.startRecording(); t.play()
-        jobs += scope.launch(Dispatchers.IO) { val buf = ByteArray(640)   // 20 ms @ 16 kHz PCM16
-            while (isActive && status != "ended") { val n = r.read(buf, 0, buf.size); if (n <= 0) continue
-                inLevel = if (muted) 0f else rms(buf); if (!muted) ws?.send(buf.copyOf(n).toByteString()) } }
+        jobs += scope.launch(Dispatchers.IO) {
+            val buf = ByteArray(640)   // 20 ms @ 16 kHz PCM16
+            var lastVoiceAt = 0L
+            while (isActive && status != "ended") {
+                val n = r.read(buf, 0, buf.size); if (n <= 0) continue
+                val lvl = if (muted) 0f else rms(buf)
+                inLevel = lvl
+                if (!muted) {
+                    ws?.send(buf.copyOf(n).toByteString())
+                    val now = System.currentTimeMillis()
+                    if (status == "listening" && lvl > 0.08f) {
+                        lastVoiceAt = now
+                        if (!isUserSpeakingNow) isUserSpeakingNow = true
+                    } else if (isUserSpeakingNow && now - lastVoiceAt > 1000L) {
+                        isUserSpeakingNow = false
+                    }
+                } else if (isUserSpeakingNow) {
+                    isUserSpeakingNow = false
+                }
+            }
+        }
         jobs += scope.launch(Dispatchers.IO) { for (a in play) { if (status == "ended") break; t.write(a, 0, a.size) } }
         jobs += scope.launch { while (isActive && status != "ended") { delay(1000); seconds++; if (!metered && perMinute > 0) points = seconds / 60.0 * perMinute /* server rate until the first real meter */ } }
     }
 
-    /** Type instead of talking (web parity): the server forwards it as a user turn. */
-    fun sendText(t: String) { val x = t.trim(); if (x.isEmpty() || ws == null) return
-        ws?.send(JSONObject().put("type", "text").put("text", x.take(2000)).toString()); captions.add(Caption("user", x)) }
-    /** f18: the user's finished line goes through Naje Lite once (metered /v1/live/correct); a fixed line keeps its original for a tap. */
-    private fun correctLastUser() { val i = captions.indexOfLast { it.role == "user" }; if (i < 0) return; val c = captions[i]; if (c.original != null || c.text.length < 3) return
+    /** Type instead of talking (web parity): spell-checked and forwarded as a user turn. */
+    fun sendText(t: String) {
+        val x = t.trim()
+        if (x.isEmpty() || ws == null) return
+        val checked = smartSpellCheckText(x, isCompleteSentence = true)
+        val finalText = checked.correctedText.ifBlank { x }
+        liveTranscript = finalText
+        liveCorrections = mergeCorrections(liveCorrections, checked.corrections)
+        liveAssistantStream = ""
+        ws?.send(JSONObject().put("type", "text").put("text", finalText.take(2000)).toString())
+        captions.add(Caption("user", finalText, original = if (checked.wasCorrected) x else null))
+    }
+
+    /** f18: the user's finished line goes through Naje Lite once (metered /v1/live/correct); merges fixes into liveCorrections. */
+    private fun correctLastUser() {
+        val i = captions.indexOfLast { it.role == "user" }; if (i < 0) return
+        val c = captions[i]; if (c.original != null || c.text.length < 3) return
         val ctxArr = org.json.JSONArray().apply { captions.takeLast(6).forEach { put(JSONObject().put("role", it.role).put("text", it.text)) } }
-        scope.launch { runCatching { Backend.v1("/live/correct", JSONObject().put("text", c.text).put("context", ctxArr)) }.getOrNull()?.let { j ->
-            if (j.optBoolean("changed")) { val k = captions.indexOf(c); if (k >= 0) captions[k] = c.copy(text = j.optString("text", c.text), original = c.text) } } } }
+        scope.launch {
+            runCatching { Backend.v1("/live/correct", JSONObject().put("text", c.text).put("context", ctxArr)) }.getOrNull()?.let { j ->
+                if (j.optBoolean("changed")) {
+                    val fixed = j.optString("text", c.text)
+                    val k = captions.indexOf(c)
+                    if (k >= 0) captions[k] = c.copy(text = fixed, original = c.text)
+                    val diffs = extractWordCorrections(c.text, fixed)
+                    liveTranscript = fixed
+                    liveCorrections = mergeCorrections(liveCorrections, diffs)
+                }
+            }
+        }
+    }
+
     /** f25: one JPEG frame (≤1 fps) from the camera; the server meters it as video input. */
     fun sendImage(b64: String) { if (status in listOf("listening", "speaking")) ws?.send(JSONObject().put("type", "image").put("data", b64).put("mime_type", "image/jpeg").toString()) }
-    fun toggleMute() { muted = !muted; ws?.send(JSONObject().put("type", "mute").put("on", muted).toString()) }
 
-    fun stop() { if (status == "ended") return; status = "ended"
+    fun toggleMute() = setMicMuted(!muted)
+
+    fun setMicMuted(on: Boolean) {
+        if (muted == on) return
+        muted = on
+        if (on) isUserSpeakingNow = false
+        ws?.send(JSONObject().put("type", "mute").put("on", muted).toString())
+    }
+
+    /** G5-025: Tap barge-in — immediately stop assistant audio and switch back to listening. */
+    fun bargeIn() {
+        while (play.tryReceive().isSuccess) {}
+        runCatching { track?.run { pause(); flush(); play() } }
+        outLevel = 0f
+        if (status == "speaking") status = "listening"
+        ws?.send(JSONObject().put("type", "interrupt").toString())
+    }
+
+    fun stop() { if (status == "ended") return; status = "ended"; isUserSpeakingNow = false
         runCatching { ws?.send(JSONObject().put("type", "end").toString()); ws?.close(1000, "bye") }
         runCatching { rec?.stop(); rec?.release() }; runCatching { track?.pause(); track?.flush(); track?.release() }
         runCatching { focus?.let { am.abandonAudioFocusRequest(it) }; am.mode = AudioManager.MODE_NORMAL }
@@ -597,32 +891,383 @@ class LiveSession(private val ctx: Context, private val scope: CoroutineScope) {
 }
 
 private var s0: LiveSession? = null
+
+/**
+ * G5-024: Real-Time On-Screen Speech & Smart Spell-Check HUD Card.
+ * 1:1 port of NajeLiveCallOverlay.tsx lines 1235-1285.
+ */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun LiveTranscriptHudCard(
+    status: String,
+    liveTranscript: String,
+    liveCorrections: List<SpellCorrectionItem>,
+    liveAssistantStream: String,
+    modifier: Modifier = Modifier,
+) {
+    val dark = IsDark
+    val still = LocalStill.current || reducedMotion()
+    val isWide = LocalConfiguration.current.screenWidthDp >= 600
+    val inf = rememberInfiniteTransition(label = "live_hud_pulse")
+    val pulseAlpha by inf.animateFloat(
+        initialValue = 1f,
+        targetValue = 0.35f,
+        animationSpec = infiniteRepeatable(tween(900, easing = FastOutSlowInEasing), RepeatMode.Reverse),
+        label = "dotAlpha",
+    )
+
+    val cardShape = RoundedCornerShape(16.dp)
+    val cardBg = if (dark) Color(0xFF18181B).copy(alpha = 0.95f) else Color.White.copy(alpha = 0.95f)
+    val cardBorder = if (dark) Color(0xFF27272A) else Color(0xFFE4E4E7).copy(alpha = 0.90f)
+    val headerTextCol = if (dark) Color(0xFFD4D4D8) else Color(0xFF3F3F46)
+    val badgeBg = if (dark) Color(0xFF27272A) else Color(0xFFF4F4F5)
+    val badgeBorder = if (dark) Color(0xFF3F3F46) else Color(0xFFE4E4E7).copy(alpha = 0.80f)
+    val badgeTextCol = if (dark) Color(0xFFE4E4E7) else Color(0xFF27272A)
+    val checkTint = if (dark) Color(0xFF34D399) else Color(0xFF059669)
+    val bodyCol = if (dark) Color(0xFFF4F4F5) else Color(0xFF18181B)
+    val mutedCol = if (dark) Color(0xFFA1A1AA) else Color(0xFF71717A)
+    val chipBg = if (dark) Color(0xFF022C22).copy(alpha = 0.40f) else Color(0xFFECFDF5)
+    val chipBorder = if (dark) Color(0xFF065F46).copy(alpha = 0.50f) else Color(0xFFA7F3D0).copy(alpha = 0.70f)
+    val chipFg = if (dark) Color(0xFF6EE7B7) else Color(0xFF065F46)
+
+    CompositionLocalProvider(LocalLayoutDirection provides if (Lang.en) LayoutDirection.Ltr else LayoutDirection.Rtl) {
+        Column(
+            modifier = modifier
+                .fillMaxWidth()
+                .widthIn(max = 576.dp)
+                .padding(bottom = 12.dp)
+                .shadow(
+                    elevation = 10.dp,
+                    shape = cardShape,
+                    ambientColor = Color.Black.copy(alpha = 0.08f),
+                    spotColor = Color.Black.copy(alpha = 0.14f),
+                )
+                .clip(cardShape)
+                .background(cardBg)
+                .border(1.dp, cardBorder, cardShape)
+                .padding(horizontal = 16.dp, vertical = 12.dp),
+        ) {
+            // Header row: pulsing emerald-500 dot + status title | smart spellcheck badge
+            Row(
+                modifier = Modifier.fillMaxWidth().padding(bottom = 6.dp),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    modifier = Modifier.weight(1f, fill = false),
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .size(8.dp)
+                            .graphicsLayer { alpha = if (still) 1f else pulseAlpha }
+                            .clip(CircleShape)
+                            .background(Color(0xFF10B981)),
+                    )
+                    Text(
+                        text = if (status == "speaking") {
+                            L("رد ناجي المباشر", "Naje live reply")
+                        } else {
+                            L("كتابة كلامك أول بأول", "Transcribing live")
+                        },
+                        color = headerTextCol,
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.Bold,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+                Spacer(Modifier.width(8.dp))
+                Row(
+                    modifier = Modifier
+                        .clip(CircleShape)
+                        .background(badgeBg)
+                        .border(1.dp, badgeBorder, CircleShape)
+                        .padding(horizontal = 8.dp, vertical = 2.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                ) {
+                    Icon(LuCheck25, null, Modifier.size(12.dp), tint = checkTint)
+                    Text(
+                        text = L("تدقيق إملائي ذكي", "Smart spellcheck"),
+                        color = badgeTextCol,
+                        fontSize = 10.sp,
+                        fontWeight = FontWeight.Bold,
+                        maxLines = 1,
+                    )
+                }
+            }
+
+            // User's live spell-checked speech
+            Text(
+                text = liveTranscript.ifBlank {
+                    L("عم يلتقط كلامك ويكتبه فوراً...", "Capturing and transcribing your speech...")
+                },
+                color = bodyCol,
+                fontSize = if (isWide) 15.sp else 14.sp,
+                lineHeight = 22.sp,
+                fontWeight = FontWeight.SemiBold,
+                modifier = Modifier.animateContentSize(),
+            )
+
+            // Smart Spell-Check Corrections Chips (emerald-50 / emerald-950/40)
+            if (liveCorrections.isNotEmpty()) {
+                HorizontalDivider(
+                    modifier = Modifier.padding(top = 8.dp, bottom = 6.dp),
+                    thickness = 1.dp,
+                    color = if (dark) Color(0xFF27272A).copy(alpha = 0.80f) else Color(0xFFF4F4F5),
+                )
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp),
+                    itemVerticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(
+                        text = L("تم التصحيح تلقائياً:", "Auto-corrected:"),
+                        color = mutedCol,
+                        fontSize = 10.sp,
+                        fontWeight = FontWeight.Medium,
+                    )
+                    liveCorrections.takeLast(4).forEach { corr ->
+                        Row(
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(6.dp))
+                                .background(chipBg)
+                                .border(1.dp, chipBorder, RoundedCornerShape(6.dp))
+                                .padding(horizontal = 8.dp, vertical = 2.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(4.dp),
+                        ) {
+                            Text(
+                                text = corr.original,
+                                color = chipFg.copy(alpha = 0.60f),
+                                fontSize = 11.sp,
+                                fontWeight = FontWeight.Medium,
+                                textDecoration = TextDecoration.LineThrough,
+                            )
+                            Text(
+                                text = if (Lang.en) "→" else "←",
+                                color = chipFg,
+                                fontSize = 11.sp,
+                                fontWeight = FontWeight.Medium,
+                            )
+                            Text(
+                                text = corr.corrected,
+                                color = chipFg,
+                                fontSize = 11.sp,
+                                fontWeight = FontWeight.Bold,
+                            )
+                        }
+                    }
+                }
+            }
+
+            // Naje's live word-by-word spoken response stream
+            if (liveAssistantStream.isNotBlank()) {
+                HorizontalDivider(
+                    modifier = Modifier.padding(top = 8.dp, bottom = 8.dp),
+                    thickness = 1.dp,
+                    color = if (dark) Color(0xFF27272A) else Color(0xFFE4E4E7).copy(alpha = 0.70f),
+                )
+                Text(
+                    text = buildAnnotatedString {
+                        withStyle(
+                            SpanStyle(
+                                fontWeight = FontWeight.Bold,
+                                color = if (dark) Color.White else Color(0xFF18181B),
+                            )
+                        ) {
+                            append(L("ناجي: ", "NAJE: "))
+                        }
+                        append(liveAssistantStream)
+                    },
+                    color = headerTextCol,
+                    fontSize = if (isWide) 14.sp else 12.sp,
+                    lineHeight = 20.sp,
+                )
+            }
+        }
+    }
+}
+
+/**
+ * G5-025: Floating "تفضل" Status Pill with 5-bar Canvas Equalizer, PTT press/release & tap barge-in.
+ * 1:1 port of NajeLiveCallOverlay.tsx lines 1287-1330.
+ */
+@Composable
+private fun LiveStatusPill(
+    statusLabel: String,
+    audioLevels: List<Float>,
+    activeAnim: Boolean,
+    isListeningPulse: Boolean,
+    isError: Boolean,
+    isPttMode: Boolean,
+    onPttStart: () -> Unit,
+    onPttEnd: () -> Unit,
+    onTap: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val dark = IsDark
+    val still = LocalStill.current || reducedMotion()
+    val bg = if (dark) Color(0xFF18181B) else Color.White
+    val border = if (dark) Color(0xFF27272A) else Color(0xFFE4E4E7).copy(alpha = 0.90f)
+    val barColor = if (dark) Color(0xFFF4F4F5) else Color(0xFF18181B)
+    val textColor = when {
+        isError -> EndRed
+        dark -> Color(0xFFF4F4F5)
+        else -> Color(0xFF18181B)
+    }
+
+    val inf = rememberInfiniteTransition(label = "pill_listen_pulse")
+    val labelPulse by inf.animateFloat(
+        initialValue = 1f,
+        targetValue = 0.60f,
+        animationSpec = infiniteRepeatable(tween(900, easing = FastOutSlowInEasing), RepeatMode.Reverse),
+        label = "lblAlpha",
+    )
+
+    val animLevels = List(5) { idx ->
+        val raw = audioLevels.getOrElse(idx) { 0.25f }
+        val targetH = if (activeAnim) maxOf(4f, raw * 16f) else 4f
+        animateFloatAsState(
+            targetValue = targetH,
+            animationSpec = tween(durationMillis = if (still) 0 else 100),
+            label = "eq$idx",
+        ).value
+    }
+
+    var pressed by remember { mutableStateOf(false) }
+    val scale by animateFloatAsState(
+        targetValue = if (pressed) 0.95f else 1f,
+        animationSpec = tween(durationMillis = if (still) 0 else 100),
+        label = "pillScale",
+    )
+
+    CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
+        Row(
+            modifier = modifier
+                .widthIn(max = 340.dp)
+                .graphicsLayer { scaleX = scale; scaleY = scale }
+                .shadow(
+                    elevation = 2.dp,
+                    shape = CircleShape,
+                    ambientColor = Color.Black.copy(alpha = 0.06f),
+                    spotColor = Color.Black.copy(alpha = 0.10f),
+                )
+                .clip(CircleShape)
+                .background(bg)
+                .border(1.dp, border, CircleShape)
+                .pointerInput(isPttMode, onPttStart, onPttEnd, onTap) {
+                    detectTapGestures(
+                        onPress = {
+                            pressed = true
+                            if (isPttMode) {
+                                onPttStart()
+                                tryAwaitRelease()
+                                onPttEnd()
+                            } else {
+                                tryAwaitRelease()
+                            }
+                            pressed = false
+                        },
+                        onTap = {
+                            if (!isPttMode) onTap()
+                        },
+                    )
+                }
+                .padding(horizontal = 20.dp, vertical = 10.dp)
+                .semantics {
+                    role = Role.Button
+                    contentDescription = statusLabel
+                },
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            // 5-bar Canvas Equalizer (w-[2.2px], gap-[2.5px], h-4 = 16dp)
+            Canvas(modifier = Modifier.width(21.dp).height(16.dp)) {
+                val barW = 2.2.dp.toPx()
+                val gap = 2.5.dp.toPx()
+                val radius = CornerRadius(barW / 2f, barW / 2f)
+                for (i in 0 until 5) {
+                    val hPx = animLevels[i].dp.toPx().coerceIn(4.dp.toPx(), size.height)
+                    val x = i * (barW + gap)
+                    val y = (size.height - hPx) / 2f
+                    drawRoundRect(
+                        color = barColor,
+                        topLeft = Offset(x, y),
+                        size = Size(barW, hPx),
+                        cornerRadius = radius,
+                    )
+                }
+            }
+
+            CompositionLocalProvider(LocalLayoutDirection provides if (Lang.en) LayoutDirection.Ltr else LayoutDirection.Rtl) {
+                Text(
+                    text = statusLabel,
+                    color = textColor,
+                    fontSize = 14.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.graphicsLayer {
+                        alpha = if (isListeningPulse && !still) labelPulse else 1f
+                    },
+                )
+            }
+        }
+    }
+}
+
 /** Full-screen call. Foreground-only in v1: leaving the screen ends the call. */
 @Composable fun LiveCallScreen(preview: Boolean = false, close: () -> Unit) {
     val ctx = LocalContext.current; val scope = rememberCoroutineScope()
-    var voice by remember { mutableStateOf(LiveVoices[0].first) }
+    var voice by remember { mutableStateOf(LiveVoices.first().id) }
     var persona by remember { mutableStateOf(if (preview) "kids_story" else Prefs.livePersona(ctx)) }
     var voiceMode by remember { mutableStateOf(if (preview && PreviewFlags.sub == "studio_dual") "dual" else "single") }
     var voiceTier by remember { mutableStateOf("core") }
     var deliveryStyle by remember { mutableStateOf("default") }
-    var selectedStudioVoice by remember { mutableStateOf("Kore") }
+    var selectedStudioVoice by remember { mutableStateOf(LiveVoices.first().engineVoice) }
     var speaker1Name by remember { mutableStateOf(L("عمر", "Omar")) }
     var speaker2Name by remember { mutableStateOf(L("سارة", "Sara")) }
     var speaker1Voice by remember { mutableStateOf("Puck") }
     var speaker2Voice by remember { mutableStateOf("Kore") }
     var showDualSetup by remember { mutableStateOf(preview && PreviewFlags.sub == "dual") }
     var showVoiceStudio by remember { mutableStateOf(preview && PreviewFlags.sub in listOf("studio", "studio_dual")) }
+    var cameraFacingFront by remember { mutableStateOf(false) }
+    var videoMode by remember { mutableStateOf(if (preview && PreviewFlags.sub == "camera") "camera" else "none") }
+    var activationMode by remember { mutableStateOf("auto") } // "auto" | "ptt"
+    var isPttPressed by remember { mutableStateOf(false) }
     var asked by remember { mutableStateOf(preview) }
     var granted by remember { mutableStateOf(preview || ContextCompat.checkSelfPermission(ctx, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) }
     val perm = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted = it; asked = true }
     var camOk by remember { mutableStateOf(preview || ContextCompat.checkSelfPermission(ctx, Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED) }
-    val camPerm = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { ok -> camOk = ok; if (ok) s0?.camera = true }
+    val camPerm = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { ok ->
+        camOk = ok
+        if (ok) {
+            s0?.camera = true
+            videoMode = "camera"
+        }
+    }
     val s = remember { LiveSession(ctx, scope).apply { if (preview) { val st = PreviewFlags.sub.takeIf { it in listOf("connecting", "listening", "speaking", "muted", "reconnecting", "camera") } ?: "speaking"
         status = if (st == "muted" || st == "camera") "listening" else st; muted = st == "muted"; camera = st == "camera"
         outLevel = if (st == "speaking") .55f else 0f; inLevel = if (st == "listening" || st == "camera") .5f else 0f
         if (st != "connecting") { seconds = 134; points = 1.34 /* sample data, preview only */
-            captions.add(Caption("user", "ناجي، ساعدني أرتّب يومي بكرة", original = "ناجي ساعدني أرتب يومي بكره"))
-            if (st != "listening") captions.add(Caption("naje", "أكيد. خلّينا نبدأ بالأهم: شو أول موعد عندك الصبح؟")) } } } }
+            val rawSample = "ناجي ساعدني أرتب يومي بكره"
+            val fixedSample = "ناجي، ساعدني أرتّب يومي بكرة"
+            captions.add(Caption("user", fixedSample, original = rawSample))
+            liveTranscript = fixedSample
+            liveCorrections = mergeCorrections(
+                smartSpellCheckText(rawSample, true).corrections,
+                extractWordCorrections(rawSample, fixedSample),
+            )
+            if (st == "listening") isUserSpeakingNow = true
+            if (st != "listening") {
+                val replySample = "أكيد. خلّينا نبدأ بالأهم: شو أول موعد عندك الصبح؟"
+                captions.add(Caption("naje", replySample))
+                liveAssistantStream = replySample
+            }
+        } } } }
     val studioInput = remember(preview, s.captions.size) {
         if (preview && PreviewFlags.sub in listOf("studio", "studio_dual")) {
             L("عمر: أهلاً فيك بحلقة اليوم، عندنا موضوع شيّق.\nسارة: أهلاً، مبسوطة بالحكي معك، خلّينا نبدأ!", "Omar: Welcome to today's episode.\nSara: Glad to be here, let's dive right in!")
@@ -640,17 +1285,39 @@ private var s0: LiveSession? = null
     var showCaptions by remember { mutableStateOf(preview || sysCaptions) }
     SideEffect { s0 = s }
     var started by remember { mutableStateOf(preview && PreviewFlags.sub !in listOf("pick", "dual", "studio", "studio_dual")) }
+    val audioLevels = remember { mutableStateListOf(0.25f, 0.55f, 0.85f, 0.45f, 0.25f) }
+    val still = LocalStill.current || reducedMotion()
+    LaunchedEffect(started, s.status, s.muted, still) {
+        if (!started || still) return@LaunchedEffect
+        var tick = 0
+        while (started && s.status != "ended") {
+            delay(85)
+            tick++
+            val active = (s.status == "listening" || s.status == "speaking") && !s.muted && (activationMode != "ptt" || isPttPressed)
+            if (active) {
+                val base = if (s.status == "speaking") s.outLevel else s.inLevel
+                val mins = floatArrayOf(0.20f, 0.25f, 0.30f, 0.25f, 0.20f)
+                val weights = floatArrayOf(0.75f, 0.95f, 1.35f, 0.95f, 0.75f)
+                for (i in 0 until 5) {
+                    val sway = kotlin.math.abs(sin(tick * 0.42 + i * 0.85)).toFloat()
+                    val energy = maxOf(base * weights[i], sway * (0.28f + base * 0.65f))
+                    audioLevels[i] = energy.coerceIn(mins[i], 1f)
+                }
+            }
+        }
+    }
     LaunchedEffect(Unit) { if (!preview) GenPricing.load() }
     DisposableEffect(Unit) { onDispose { VoicePreviewPlayer.stop(); s.stop() } }
     val finish = { VoicePreviewPlayer.stop(); s.stop(); close() }
     val startNow = {
         VoicePreviewPlayer.stop()
         started = true
+        val engineVoice = LiveVoices.firstOrNull { it.id.equals(voice, ignoreCase = true) }?.engineVoice ?: selectedStudioVoice
         val dualCfg = if (voiceMode == "dual") DualSpeakersConfig(speaker1Name, speaker2Name, speaker1Voice, speaker2Voice) else null
         val voicePayload = VoiceChatPayloadState(
             voiceMode = voiceMode,
             voiceTier = voiceTier,
-            selectedVoice = selectedStudioVoice,
+            selectedVoice = engineVoice,
             speaker1Voice = speaker1Voice,
             speaker2Voice = speaker2Voice,
             speaker1Name = speaker1Name,
@@ -660,210 +1327,427 @@ private var s0: LiveSession? = null
         s.start(voice, persona, dualCfg, tier = voiceTier, delivery = deliveryStyle, voicePayload = voicePayload)
     }
     Dialog(finish, DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)) {
-        // Round 2 call screen: web-style quiet chrome · orb + one large live line · a single control dock.
-        Column(Modifier.fillMaxSize().background(Paper).systemBarsPadding().padding(horizontal = 20.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-            Row(Modifier.fillMaxWidth().height(56.dp), verticalAlignment = Alignment.CenterVertically) {
-                WIconBtn(Icons.Outlined.KeyboardArrowDown, L("تصغير وإنهاء", "Close"), size = 36.dp, glyph = 22.dp, tint = Ink) { finish() }
-                Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
-                    Text(L("ناجي", "NAJE"), color = Ink, fontWeight = FontWeight.Bold, fontSize = 15.sp)
-                    Text(if (!started || s.seconds == 0) L("بتنحسب حسب الاستهلاك الفعلي بالثانية", "Billed by actual use, per second")
-                        else "%d:%02d  ·  %.1f %s".format(s.seconds / 60, s.seconds % 60, s.points, L("نقطة", "pt")), color = Muted, fontSize = 11.sp, fontWeight = FontWeight.Medium) }
-                Box(Modifier.size(36.dp), contentAlignment = Alignment.Center) {
-                    WIconBtn(LuSlidersHorizontal, L("اللوحة الاحترافية للصوت والإخراج", "Voice Studio Settings"), size = 36.dp, glyph = 18.dp, tint = Ink) { showVoiceStudio = true }
-                    if (s.low) Box(Modifier.align(Alignment.TopEnd).padding(4.dp).size(8.dp).clip(CircleShape).background(EndRed).semantics { contentDescription = L("الرصيد قرب يخلص", "Balance almost out") })
+        val screenWidthDp = LocalConfiguration.current.screenWidthDp
+        val small = LocalConfiguration.current.screenHeightDp < 720
+        val dark = IsDark
+
+        Box(Modifier.fillMaxSize().background(Paper).systemBarsPadding()) {
+            // Round 2 call screen: web-style quiet chrome · orb + live HUD card + floating status pill + control dock.
+            Column(
+                Modifier.fillMaxSize().padding(horizontal = 20.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+            ) {
+                Row(Modifier.fillMaxWidth().height(56.dp), verticalAlignment = Alignment.CenterVertically) {
+                    WIconBtn(Icons.Outlined.KeyboardArrowDown, L("تصغير وإنهاء", "Close"), size = 36.dp, glyph = 22.dp, tint = Ink) { finish() }
+                    Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
+                        Text(L("ناجي", "NAJE"), color = Ink, fontWeight = FontWeight.Bold, fontSize = 15.sp)
+                        Text(if (!started || s.seconds == 0) L("بتنحسب حسب الاستهلاك الفعلي بالثانية", "Billed by actual use, per second")
+                            else "%d:%02d  ·  %.1f %s".format(s.seconds / 60, s.seconds % 60, s.points, L("نقطة", "pt")), color = Muted, fontSize = 11.sp, fontWeight = FontWeight.Medium) }
+                    Box(Modifier.size(36.dp), contentAlignment = Alignment.Center) {
+                        WIconBtn(LuSlidersHorizontal, L("اللوحة الاحترافية للصوت والإخراج", "Voice Studio Settings"), size = 36.dp, glyph = 18.dp, tint = Ink) { showVoiceStudio = true }
+                        if (s.low) Box(Modifier.align(Alignment.TopEnd).padding(4.dp).size(8.dp).clip(CircleShape).background(EndRed).semantics { contentDescription = L("الرصيد قرب يخلص", "Balance almost out") })
+                    }
                 }
-            }
-            s.insufficient?.let { ins -> InsufficientCard(ins, Modifier.padding(vertical = 6.dp)) }
-            if (s.low && s.insufficient == null) Text(L("الرصيد قرب يخلص", "Balance is almost out"), color = EndRed, fontSize = 12.sp, fontWeight = FontWeight.SemiBold,
-                modifier = Modifier.clip(CircleShape).background(EndRed.copy(alpha = .08f)).padding(12.dp, 5.dp))
-            Spacer(Modifier.weight(if (!started) .18f else .5f))
-            val small = androidx.compose.ui.platform.LocalConfiguration.current.screenHeightDp < 720
-            androidx.compose.animation.AnimatedVisibility(started && s.camera) {
-                LiveCameraTile({ s.sendImage(it) }, Modifier.padding(bottom = 12.dp).fillMaxWidth(.62f).aspectRatio(3f / 4f), preview) }
-            NajeOrb(if (started) (if (s.muted) "muted" else s.status) else "idle", if (s.muted) 0f else s.inLevel, s.outLevel, size = if (s.camera) 96.dp else if (small) (if (started) 180.dp else 112.dp) else if (started) 220.dp else 148.dp)
-            val stateLine = when { s.error != null -> s.error!!; !started -> L("اختار صوت ناجي وشخصيته", "Pick NAJE's voice and persona"); s.status == "connecting" -> L("عم يتّصل…", "Connecting…"); s.status == "reconnecting" -> L("الشبكة قطعت، عم نرجع نوصل…", "Network dropped, reconnecting…"); s.status == "speaking" -> L("ناجي عم يحكي", "NAJE is speaking"); s.status == "ended" -> L("خلصت المكالمة", "Call ended"); s.muted -> L("المايك مسكّر", "Mic is off"); else -> L("ناجي سامعك", "NAJE is listening") }
-            Text(stateLine, color = if (s.error != null) EndRed else Muted, fontSize = 13.sp, fontWeight = FontWeight.Medium, modifier = Modifier.padding(top = 6.dp))
-            // Live line: the newest caption, large and centred (previous turn small above it). Captions toggle in the dock.
-            Box(Modifier.weight(1f).fillMaxWidth().padding(top = 14.dp), contentAlignment = Alignment.TopCenter) {
-                if (started && showCaptions && s.captions.isNotEmpty()) Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                    val last = s.captions.last(); val prev = s.captions.getOrNull(s.captions.lastIndex - 1)
-                    if (prev != null) Text(prev.text, color = Muted, fontSize = 13.sp, lineHeight = 20.sp, maxLines = 2, textAlign = androidx.compose.ui.text.style.TextAlign.Center, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
-                    Spacer(Modifier.height(8.dp))
-                    var showOrig by remember(last) { mutableStateOf(false) }
-                    Text(if (showOrig) last.original ?: last.text else last.text, color = if (last.role == "naje") Ink else Muted, fontSize = 19.sp, lineHeight = 30.sp, fontWeight = FontWeight.Medium, maxLines = 5,
-                        textAlign = androidx.compose.ui.text.style.TextAlign.Center, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
-                        modifier = Modifier.animateContentSize().then(if (last.original != null) Modifier.clickable { showOrig = !showOrig } else Modifier))
-                    if (last.original != null) Text(if (showOrig) L("هاد اللي انسمع · اضغط للتصحيح", "As heard · tap for the fix") else L("ناجي صحّح كلمة · اضغط للأصل", "NAJE fixed a word · tap for the original"),
-                        color = W.muted, fontSize = 11.sp, modifier = Modifier.padding(top = 4.dp))
+                s.insufficient?.let { ins -> InsufficientCard(ins, Modifier.padding(vertical = 6.dp)) }
+                if (s.low && s.insufficient == null) Text(L("الرصيد قرب يخلص", "Balance is almost out"), color = EndRed, fontSize = 12.sp, fontWeight = FontWeight.SemiBold,
+                    modifier = Modifier.clip(CircleShape).background(EndRed.copy(alpha = .08f)).padding(12.dp, 5.dp))
+                Spacer(Modifier.weight(if (!started) .16f else .45f))
+                NajeOrb(
+                    if (started) (if (s.muted) "muted" else s.status) else "idle",
+                    if (s.muted) 0f else s.inLevel,
+                    s.outLevel,
+                    size = if (small) (if (started) 168.dp else 108.dp) else if (started) 210.dp else 142.dp,
+                )
+
+                if (!started) {
+                    Text(
+                        text = s.error ?: L("اختار صوت ناجي وشخصيته", "Pick NAJE's voice and persona"),
+                        color = if (s.error != null) EndRed else Muted,
+                        fontSize = 13.sp,
+                        fontWeight = FontWeight.Medium,
+                        modifier = Modifier.padding(top = 6.dp),
+                    )
                 }
-                if (!started) Column(
-                    modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(bottom = 12.dp),
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.spacedBy(12.dp),
+
+                // Middle region: Pre-call pickers OR Active Live HUD Card + Floating Status Pill
+                Box(
+                    modifier = Modifier.weight(1f).fillMaxWidth().padding(top = 12.dp),
+                    contentAlignment = if (started) Alignment.BottomCenter else Alignment.TopCenter,
                 ) {
-                    // G5-010: Speaker mode segmented toggle (صوت واحد / صوتان (حوار)) + Studio launcher
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        VoiceSpeakerModeToggle(
-                            voiceMode = voiceMode,
-                            onModeChange = { nextMode ->
-                                voiceMode = nextMode
-                                if (nextMode == "dual") showDualSetup = true
-                            },
-                        )
-                        Row(
-                            modifier = Modifier
-                                .clip(RoundedCornerShape(10.dp))
-                                .background(if (IsDark) Color(0xFF131620) else Color(0xFFF8F8FA))
-                                .border(1.dp, if (IsDark) Color(0xFF27272A) else Color(0xFFE4E4E7), RoundedCornerShape(10.dp))
-                                .clickable { showVoiceStudio = true }
-                                .padding(horizontal = 10.dp, vertical = 6.dp)
-                                .semantics {
-                                    role = Role.Button
-                                    contentDescription = L("اللوحة الاحترافية للصوت والإخراج", "Voice Studio Settings")
-                                },
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(5.dp),
+                    if (started) {
+                        Column(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalAlignment = Alignment.CenterHorizontally,
                         ) {
-                            Icon(LuSlidersHorizontal, null, Modifier.size(13.dp), tint = if (IsDark) Color(0xFFD4D4D8) else Color(0xFF3F3F46))
-                            Text(
-                                text = L("الإعدادات", "Studio"),
-                                color = if (IsDark) Color(0xFFE4E4E7) else Color(0xFF27272A),
-                                fontSize = 11.sp,
-                                fontWeight = FontWeight.Bold,
+                            // G5-024: Real-Time On-Screen Speech & Smart Spell-Check HUD Card
+                            AnimatedVisibility(
+                                visible = showCaptions && (s.liveTranscript.isNotBlank() || s.isUserSpeakingNow || s.liveAssistantStream.isNotBlank()),
+                                enter = fadeIn(tween(150)) + slideInVertically(tween(150)) { it / 6 },
+                                exit = fadeOut(tween(120)),
+                            ) {
+                                LiveTranscriptHudCard(
+                                    status = s.status,
+                                    liveTranscript = s.liveTranscript,
+                                    liveCorrections = s.liveCorrections,
+                                    liveAssistantStream = s.liveAssistantStream,
+                                )
+                            }
+
+                            // G5-025: Floating "تفضل" Status Pill with 5-bar Canvas Equalizer
+                            val statusLabel = when {
+                                s.error != null -> s.error!!
+                                s.status == "connecting" -> L("عم يتّصل…", "Connecting…")
+                                s.status == "reconnecting" -> L("الشبكة قطعت، عم يرجع يتّصل…", "Network dropped, reconnecting…")
+                                s.status == "ended" -> L("خلصت المكالمة", "Call ended")
+                                s.muted -> L("الميكروفون مكتوم", "Mic muted")
+                                s.status == "thinking" -> L("ناجي عم يفكّر...", "NAJE is thinking...")
+                                s.status == "speaking" -> L("ناجي عم يحكي", "NAJE is speaking")
+                                activationMode == "ptt" && !isPttPressed -> L("اضغط مطولاً للكلام", "Hold to speak")
+                                s.isUserSpeakingNow -> L("جاري الاستماع والكتابة...", "Listening & transcribing...")
+                                else -> L("تفضل", "Go ahead")
+                            }
+                            val activeEq = (s.status == "listening" || s.status == "speaking") && !s.muted && (activationMode != "ptt" || isPttPressed)
+                            val listenPulse = s.status == "listening" && !s.muted && (activationMode != "ptt" || isPttPressed)
+
+                            LiveStatusPill(
+                                statusLabel = statusLabel,
+                                audioLevels = audioLevels,
+                                activeAnim = activeEq,
+                                isListeningPulse = listenPulse,
+                                isError = s.error != null,
+                                isPttMode = activationMode == "ptt",
+                                onPttStart = {
+                                    if (s.status == "speaking") s.bargeIn()
+                                    isPttPressed = true
+                                    s.setMicMuted(false)
+                                    s.isUserSpeakingNow = true
+                                },
+                                onPttEnd = {
+                                    isPttPressed = false
+                                    s.isUserSpeakingNow = false
+                                    s.setMicMuted(true)
+                                },
+                                onTap = {
+                                    when {
+                                        s.status == "speaking" -> s.bargeIn()
+                                        s.muted -> s.toggleMute()
+                                        s.isUserSpeakingNow -> s.isUserSpeakingNow = false
+                                    }
+                                },
+                                modifier = Modifier.padding(bottom = 16.dp),
                             )
                         }
-                    }
-
-                    // G5-016: Single voice picker cards OR Dual speakers summary card
-                    if (voiceMode == "single") {
-                        val catalogVoices = VOICES
-                        Row(
-                            Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            LiveVoices.forEach { (id, name) ->
-                                val engineId = VoicePreviewPlayer.liveSampleMap[id.lowercase(Locale.ROOT)] ?: id
-                                val meta = catalogVoices.firstOrNull { it.id.equals(engineId, ignoreCase = true) }
-                                val genderText = if (meta?.gender == "male") L("رجالي", "Male") else L("نسائي", "Female")
-                                val toneText = meta?.tone ?: ""
-                                val subtitle = if (toneText.isNotEmpty()) "$genderText · $toneText" else genderText
-                                VoiceCard(
-                                    name = name,
-                                    voiceId = engineId,
-                                    subtitle = subtitle,
-                                    isSelected = voice == id,
-                                    isPlaying = VoicePreviewPlayer.playing == id,
-                                    onSelect = {
-                                        voice = id
-                                        selectedStudioVoice = engineId
-                                    },
-                                    onTogglePlay = { VoicePreviewPlayer.toggle(ctx, id, preview) },
-                                    modifier = Modifier.width(204.dp),
-                                )
-                            }
-                        }
                     } else {
-                        val dark = IsDark
-                        val borderZinc = if (dark) Color(0xFF27272A) else Color(0xFFE4E4E7)
-                        val cardBg = if (dark) Color(0xFF131620) else Color(0xFFF8F8FA)
-                        val spk1VoiceAr = VOICES.firstOrNull { it.id.equals(speaker1Voice, ignoreCase = true) }?.ar ?: speaker1Voice
-                        val spk2VoiceAr = VOICES.firstOrNull { it.id.equals(speaker2Voice, ignoreCase = true) }?.ar ?: speaker2Voice
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .clip(RoundedCornerShape(12.dp))
-                                .background(cardBg)
-                                .border(1.dp, borderZinc, RoundedCornerShape(12.dp))
-                                .clickable { showDualSetup = true }
-                                .padding(horizontal = 12.dp, vertical = 10.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.SpaceBetween,
+                        Column(
+                            modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(bottom = 12.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.spacedBy(12.dp),
                         ) {
-                            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                                Text(
-                                    text = "$speaker1Name ($spk1VoiceAr)  ↔  $speaker2Name ($spk2VoiceAr)",
-                                    color = if (dark) Color.White else Color(0xFF18181B),
-                                    fontSize = 12.sp,
-                                    fontWeight = FontWeight.Bold,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
-                                )
-                                Text(
-                                    text = L("اضغط لتعديل المتحدثين والأصوات", "Tap to edit speakers and voices"),
-                                    color = Color(0xFF71717A),
-                                    fontSize = 11.sp,
-                                )
-                            }
+                            // G5-010: Speaker mode segmented toggle (صوت واحد / صوتان (حوار)) + Studio launcher
                             Row(
-                                modifier = Modifier
-                                    .clip(RoundedCornerShape(8.dp))
-                                    .background(if (dark) Color(0xFF09090B) else Color.White)
-                                    .border(1.dp, borderZinc, RoundedCornerShape(8.dp))
-                                    .clickable {
-                                        val prevN = speaker1Name; val prevV = speaker1Voice
-                                        speaker1Name = speaker2Name; speaker2Name = prevN
-                                        speaker1Voice = speaker2Voice; speaker2Voice = prevV
-                                    }
-                                    .padding(horizontal = 8.dp, vertical = 5.dp),
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
                                 verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(4.dp),
                             ) {
-                                Icon(LuArrowLeftRight, null, Modifier.size(12.dp), tint = if (dark) Color(0xFFD4D4D8) else Color(0xFF3F3F46))
-                                Text(
-                                    text = L("تبديل الأدوار", "Swap"),
-                                    color = if (dark) Color(0xFFD4D4D8) else Color(0xFF3F3F46),
-                                    fontSize = 11.sp,
-                                    fontWeight = FontWeight.Bold,
+                                VoiceSpeakerModeToggle(
+                                    voiceMode = voiceMode,
+                                    onModeChange = { nextMode ->
+                                        voiceMode = nextMode
+                                        if (nextMode == "dual") showDualSetup = true
+                                    },
                                 )
+                                Row(
+                                    modifier = Modifier
+                                        .clip(RoundedCornerShape(10.dp))
+                                        .background(if (dark) Color(0xFF131620) else Color(0xFFF8F8FA))
+                                        .border(1.dp, if (dark) Color(0xFF27272A) else Color(0xFFE4E4E7), RoundedCornerShape(10.dp))
+                                        .clickable { showVoiceStudio = true }
+                                        .padding(horizontal = 10.dp, vertical = 6.dp)
+                                        .semantics {
+                                            role = Role.Button
+                                            contentDescription = L("اللوحة الاحترافية للصوت والإخراج", "Voice Studio Settings")
+                                        },
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(5.dp),
+                                ) {
+                                    Icon(LuSlidersHorizontal, null, Modifier.size(13.dp), tint = if (dark) Color(0xFFD4D4D8) else Color(0xFF3F3F46))
+                                    Text(
+                                        text = L("الإعدادات", "Studio"),
+                                        color = if (dark) Color(0xFFE4E4E7) else Color(0xFF27272A),
+                                        fontSize = 11.sp,
+                                        fontWeight = FontWeight.Bold,
+                                    )
+                                }
+                            }
+
+                            // G5-022: Exact NAJE_LIVE_VOICES (Ara, Sol, Nour, Rami, Zaid) OR Dual speakers summary card
+                            if (voiceMode == "single") {
+                                Row(
+                                    Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                ) {
+                                    LiveVoices.forEach { opt ->
+                                        VoiceCard(
+                                            name = opt.label,
+                                            voiceId = "",
+                                            subtitle = opt.desc,
+                                            isSelected = voice == opt.id,
+                                            isPlaying = VoicePreviewPlayer.playing == opt.id,
+                                            onSelect = {
+                                                voice = opt.id
+                                                selectedStudioVoice = opt.engineVoice
+                                            },
+                                            onTogglePlay = { VoicePreviewPlayer.toggle(ctx, opt.id, preview) },
+                                            modifier = Modifier.width(220.dp),
+                                        )
+                                    }
+                                }
+                            } else {
+                                val borderZinc = if (dark) Color(0xFF27272A) else Color(0xFFE4E4E7)
+                                val cardBg = if (dark) Color(0xFF131620) else Color(0xFFF8F8FA)
+                                val spk1VoiceAr = VOICES.firstOrNull { it.id.equals(speaker1Voice, ignoreCase = true) }?.ar ?: speaker1Voice
+                                val spk2VoiceAr = VOICES.firstOrNull { it.id.equals(speaker2Voice, ignoreCase = true) }?.ar ?: speaker2Voice
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .clip(RoundedCornerShape(12.dp))
+                                        .background(cardBg)
+                                        .border(1.dp, borderZinc, RoundedCornerShape(12.dp))
+                                        .clickable { showDualSetup = true }
+                                        .padding(horizontal = 12.dp, vertical = 10.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                ) {
+                                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                        Text(
+                                            text = "$speaker1Name ($spk1VoiceAr)  ↔  $speaker2Name ($spk2VoiceAr)",
+                                            color = if (dark) Color.White else Color(0xFF18181B),
+                                            fontSize = 12.sp,
+                                            fontWeight = FontWeight.Bold,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis,
+                                        )
+                                        Text(
+                                            text = L("اضغط لتعديل المتحدثين والأصوات", "Tap to edit speakers and voices"),
+                                            color = Color(0xFF71717A),
+                                            fontSize = 11.sp,
+                                        )
+                                    }
+                                    Row(
+                                        modifier = Modifier
+                                            .clip(RoundedCornerShape(8.dp))
+                                            .background(if (dark) Color(0xFF09090B) else Color.White)
+                                            .border(1.dp, borderZinc, RoundedCornerShape(8.dp))
+                                            .clickable {
+                                                val prevN = speaker1Name; val prevV = speaker1Voice
+                                                speaker1Name = speaker2Name; speaker2Name = prevN
+                                                speaker1Voice = speaker2Voice; speaker2Voice = prevV
+                                            }
+                                            .padding(horizontal = 8.dp, vertical = 5.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(4.dp),
+                                    ) {
+                                        Icon(LuArrowLeftRight, null, Modifier.size(12.dp), tint = if (dark) Color(0xFFD4D4D8) else Color(0xFF3F3F46))
+                                        Text(
+                                            text = L("تبديل الأدوار", "Swap"),
+                                            color = if (dark) Color(0xFFD4D4D8) else Color(0xFF3F3F46),
+                                            fontSize = 11.sp,
+                                            fontWeight = FontWeight.Bold,
+                                        )
+                                    }
+                                }
+                            }
+
+                            // G5-009: Core / Pro voice engine tier cards
+                            VoiceEngineTierCards(
+                                voiceTier = voiceTier,
+                                onSelectTier = { voiceTier = it },
+                            )
+
+                            // G5-021: Persona Horizontal Carousel with exact web titles & custom SVG icons
+                            Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.Start) {
+                                Text(
+                                    text = L("الشخصية", "Persona"),
+                                    color = if (dark) Color(0xFFF4F4F5) else Color(0xFF18181B),
+                                    fontSize = 13.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    modifier = Modifier.padding(horizontal = 2.dp),
+                                )
+                                Row(
+                                    modifier = Modifier
+                                        .padding(top = 8.dp)
+                                        .fillMaxWidth()
+                                        .horizontalScroll(rememberScrollState()),
+                                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                ) {
+                                    LivePersonas.forEach { p ->
+                                        val isSelected = persona == p.id
+                                        val pShape = RoundedCornerShape(16.dp)
+                                        val pBg = if (dark) {
+                                            if (isSelected) Color(0xFF27272A) else Color(0xFF27272A).copy(alpha = 0.80f)
+                                        } else Color.White
+                                        val pBorderColor = if (isSelected) {
+                                            if (dark) Color.White else Color(0xFF09090B)
+                                        } else {
+                                            if (dark) Color(0xFF27272A) else Color(0xFFE4E4E7)
+                                        }
+                                        val pFg = if (isSelected) {
+                                            if (dark) Color.White else Color(0xFF09090B)
+                                        } else {
+                                            if (dark) Color(0xFFE4E4E7) else Color(0xFF27272A)
+                                        }
+                                        val pIconTint = if (dark) Color(0xFFF4F4F5) else Color(0xFF18181B)
+
+                                        Row(
+                                            modifier = Modifier
+                                                .then(
+                                                    if (isSelected) Modifier.shadow(
+                                                        elevation = 1.dp,
+                                                        shape = pShape,
+                                                        ambientColor = Color.Black.copy(alpha = 0.06f),
+                                                        spotColor = Color.Black.copy(alpha = 0.10f),
+                                                    ) else Modifier
+                                                )
+                                                .clip(pShape)
+                                                .background(pBg)
+                                                .border(if (isSelected) 2.dp else 1.dp, pBorderColor, pShape)
+                                                .clickable {
+                                                    persona = p.id
+                                                    Prefs.setLivePersona(ctx, p.id)
+                                                }
+                                                .padding(horizontal = 16.dp, vertical = 14.dp)
+                                                .semantics {
+                                                    role = Role.RadioButton
+                                                    contentDescription = listOfNotNull(p.title, p.subtitle).joinToString(" ")
+                                                },
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                        ) {
+                                            RenderPersonaIcon(
+                                                icon = p.icon,
+                                                modifier = Modifier.size(20.dp),
+                                                tint = pIconTint,
+                                            )
+                                            Text(
+                                                text = p.title,
+                                                color = pFg,
+                                                fontSize = 14.sp,
+                                                fontWeight = FontWeight.Bold,
+                                                maxLines = 1,
+                                            )
+                                            if (p.subtitle != null) {
+                                                Text(
+                                                    text = p.subtitle,
+                                                    color = Color(0xFFA1A1AA),
+                                                    fontSize = 12.sp,
+                                                    fontWeight = FontWeight.Medium,
+                                                    maxLines = 1,
+                                                )
+                                            }
+                                        }
+                                    }
+                                }
                             }
                         }
-                    }
-
-                    // G5-009: Core / Pro voice engine tier cards
-                    VoiceEngineTierCards(
-                        voiceTier = voiceTier,
-                        onSelectTier = { voiceTier = it },
-                    )
-
-                    // Persona selector
-                    Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
-                        Text(L("الشخصية", "Persona"), color = W.muted, fontSize = 11.sp, fontWeight = FontWeight.Bold)
-                        Row(Modifier.padding(top = 6.dp).horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) { LivePersonas.forEach { (id, name) ->
-                            val on = persona == id
-                            Text(name, color = if (on) W.inverse else W.zinc700, fontSize = 12.sp, fontWeight = FontWeight.SemiBold,
-                                modifier = Modifier.clip(CircleShape).background(if (on) W.ink else W.canvas).border(1.dp, if (on) W.ink else W.line, CircleShape)
-                                    .clickable { persona = id; Prefs.setLivePersona(ctx, id) }.padding(12.dp, 7.dp)) } }
                     }
                 }
+                if (started && s.status != "ended") {
+                    var typed by remember { mutableStateOf("") }
+                    Row(Modifier.fillMaxWidth().padding(bottom = 10.dp).clip(CircleShape).border(1.dp, W.line, CircleShape).background(W.canvas).padding(start = 16.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                        androidx.compose.foundation.text.BasicTextField(
+                            value = typed,
+                            onValueChange = { valStr ->
+                                val hasBoundary = valStr.endsWith(" ") || valStr.lastOrNull() in listOf('،', '؟', '!', '.')
+                                if (hasBoundary) {
+                                    val trailing = valStr.takeLastWhile { it.isWhitespace() }
+                                    val checked = smartSpellCheckText(valStr.trimEnd(), isCompleteSentence = false)
+                                    typed = checked.correctedText + trailing
+                                    s.liveTranscript = checked.correctedText
+                                    if (checked.corrections.isNotEmpty()) {
+                                        s.liveCorrections = mergeCorrections(s.liveCorrections, checked.corrections)
+                                    }
+                                } else {
+                                    typed = valStr
+                                    if (valStr.isNotBlank()) {
+                                        val previewCheck = smartSpellCheckText(valStr, isCompleteSentence = false)
+                                        s.liveTranscript = previewCheck.correctedText
+                                        if (previewCheck.corrections.isNotEmpty()) {
+                                            s.liveCorrections = mergeCorrections(s.liveCorrections, previewCheck.corrections)
+                                        }
+                                    } else if (!s.isUserSpeakingNow && s.liveAssistantStream.isBlank()) {
+                                        s.liveTranscript = ""
+                                        s.liveCorrections = emptyList()
+                                    }
+                                }
+                            },
+                            modifier = Modifier.weight(1f).padding(vertical = 12.dp),
+                            singleLine = true,
+                            textStyle = androidx.compose.ui.text.TextStyle(color = Ink, fontSize = 14.sp, fontFamily = FontFamily.Default),
+                            cursorBrush = androidx.compose.ui.graphics.SolidColor(Ink),
+                        ) { inner ->
+                            if (typed.isEmpty()) Text(L("اكتب لناجي بدل ما تحكي…", "Type to NAJE instead…"), color = Muted, fontSize = 14.sp)
+                            inner()
+                        }
+                        Box(Modifier.size(36.dp).clip(CircleShape).background(if (typed.isNotBlank()) W.ink else W.zinc100).clickable(enabled = typed.isNotBlank()) { s.sendText(typed); typed = "" }
+                            .semantics { contentDescription = L("إرسال", "Send") }, contentAlignment = Alignment.Center) {
+                            Icon(LuArrowUp, null, Modifier.size(18.dp), tint = if (typed.isNotBlank()) W.inverse else W.muted) } } }
+                if (!granted && asked) Text(L("المكالمة بدها إذن المايك. فعّله من الإعدادات.", "Calls need microphone access. Turn it on in Settings."), color = Muted, fontSize = 12.sp, modifier = Modifier.padding(bottom = 8.dp))
+                if (!started) {
+                    Box(Modifier.fillMaxWidth().height(54.dp).clip(CircleShape).background(W.ink).clickable { if (!granted) perm.launch(Manifest.permission.RECORD_AUDIO) else startNow() }, contentAlignment = Alignment.Center) {
+                        Row(verticalAlignment = Alignment.CenterVertically) { Icon(NajeCallWave, null, Modifier.size(18.dp), tint = W.inverse); Spacer(Modifier.width(8.dp))
+                            Text(if (granted) L("ابدأ المكالمة", "Start call") else L("اسمح بالمايك وابدأ", "Allow mic and start"), color = W.inverse, fontSize = 15.sp, fontWeight = FontWeight.SemiBold) } }
+                    Text(L("ناجي بيستخدم المايك وقت المكالمة بس، وما بنخزّن صوتك.", "NAJE uses the mic only during the call. Your voice isn't stored."), color = Muted, fontSize = 11.sp, modifier = Modifier.padding(top = 10.dp, bottom = 40.dp))
+                } else Row(Modifier.padding(bottom = 16.dp).clip(CircleShape).background(W.zinc100).padding(6.dp), horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
+                    @Composable fun Dock(icon: androidx.compose.ui.graphics.vector.ImageVector, desc: String, on: Boolean, bg: Color? = null, tint: Color? = null, click: () -> Unit) =
+                        Box(Modifier.size(56.dp).clip(CircleShape).background(bg ?: if (on) W.ink else W.canvas).clickable(onClick = click).semantics { contentDescription = desc }, contentAlignment = Alignment.Center) {
+                            Icon(icon, null, Modifier.size(22.dp), tint = tint ?: if (on) W.inverse else W.ink) }
+                    Dock(Icons.Outlined.ClosedCaption, if (showCaptions) L("إخفاء الكلام المكتوب", "Hide captions") else L("إظهار الكلام المكتوب", "Show captions"), showCaptions) { showCaptions = !showCaptions }
+                    Dock(if (s.camera) Icons.Outlined.VideocamOff else Icons.Outlined.Videocam, if (s.camera) L("سكّر الكاميرا", "Camera off") else L("افتح الكاميرا", "Camera on"), s.camera) {
+                        if (s.camera) {
+                            s.camera = false
+                            videoMode = "none"
+                        } else if (camOk) {
+                            s.camera = true
+                            videoMode = "camera"
+                        } else {
+                            camPerm.launch(Manifest.permission.CAMERA)
+                        }
+                    }
+                    Dock(if (s.muted) Icons.Outlined.MicOff else Icons.Outlined.Mic, if (s.muted) L("شغّل المايك", "Unmute") else L("سكّر المايك", "Mute"), s.muted) { s.toggleMute() }
+                    Dock(Icons.Outlined.CallEnd, L("إنهاء المكالمة", "End call"), false, bg = EndRed, tint = Color.White) { finish() }
+                }
             }
-            if (started && s.status != "ended") { var typed by remember { mutableStateOf("") }
-                Row(Modifier.fillMaxWidth().padding(bottom = 10.dp).clip(CircleShape).border(1.dp, W.line, CircleShape).background(W.canvas).padding(start = 16.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-                    androidx.compose.foundation.text.BasicTextField(typed, { typed = it }, Modifier.weight(1f).padding(vertical = 12.dp), singleLine = true,
-                        textStyle = androidx.compose.ui.text.TextStyle(color = Ink, fontSize = 14.sp, fontFamily = Cairo), cursorBrush = androidx.compose.ui.graphics.SolidColor(Ink)) { inner ->
-                        if (typed.isEmpty()) Text(L("اكتب لناجي بدل ما تحكي…", "Type to NAJE instead…"), color = Muted, fontSize = 14.sp); inner() }
-                    Box(Modifier.size(36.dp).clip(CircleShape).background(if (typed.isNotBlank()) W.ink else W.zinc100).clickable(enabled = typed.isNotBlank()) { s.sendText(typed); typed = "" }
-                        .semantics { contentDescription = L("إرسال", "Send") }, contentAlignment = Alignment.Center) {
-                        Icon(LuArrowUp, null, Modifier.size(18.dp), tint = if (typed.isNotBlank()) W.inverse else W.muted) } } }
-            if (!granted && asked) Text(L("المكالمة بدها إذن المايك. فعّله من الإعدادات.", "Calls need microphone access. Turn it on in Settings."), color = Muted, fontSize = 12.sp, modifier = Modifier.padding(bottom = 8.dp))
-            if (!started) {
-                Box(Modifier.fillMaxWidth().height(54.dp).clip(CircleShape).background(W.ink).clickable { if (!granted) perm.launch(Manifest.permission.RECORD_AUDIO) else startNow() }, contentAlignment = Alignment.Center) {
-                    Row(verticalAlignment = Alignment.CenterVertically) { Icon(NajeCallWave, null, Modifier.size(18.dp), tint = W.inverse); Spacer(Modifier.width(8.dp))
-                        Text(if (granted) L("ابدأ المكالمة", "Start call") else L("اسمح بالمايك وابدأ", "Allow mic and start"), color = W.inverse, fontSize = 15.sp, fontWeight = FontWeight.SemiBold) } }
-                Text(L("ناجي بيستخدم المايك وقت المكالمة بس، وما بنخزّن صوتك.", "NAJE uses the mic only during the call. Your voice isn't stored."), color = Muted, fontSize = 11.sp, modifier = Modifier.padding(top = 10.dp, bottom = 40.dp))
-            } else Row(Modifier.padding(bottom = 16.dp).clip(CircleShape).background(W.zinc100).padding(6.dp), horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
-                @Composable fun Dock(icon: androidx.compose.ui.graphics.vector.ImageVector, desc: String, on: Boolean, bg: Color? = null, tint: Color? = null, click: () -> Unit) =
-                    Box(Modifier.size(56.dp).clip(CircleShape).background(bg ?: if (on) W.ink else W.canvas).clickable(onClick = click).semantics { contentDescription = desc }, contentAlignment = Alignment.Center) {
-                        Icon(icon, null, Modifier.size(22.dp), tint = tint ?: if (on) W.inverse else W.ink) }
-                Dock(Icons.Outlined.ClosedCaption, if (showCaptions) L("إخفاء الكلام المكتوب", "Hide captions") else L("إظهار الكلام المكتوب", "Show captions"), showCaptions) { showCaptions = !showCaptions }
-                Dock(if (s.camera) Icons.Outlined.VideocamOff else Icons.Outlined.Videocam, if (s.camera) L("سكّر الكاميرا", "Camera off") else L("افتح الكاميرا", "Camera on"), s.camera) {
-                    if (s.camera) s.camera = false else if (camOk) s.camera = true else camPerm.launch(Manifest.permission.CAMERA) }
-                Dock(if (s.muted) Icons.Outlined.MicOff else Icons.Outlined.Mic, if (s.muted) L("شغّل المايك", "Unmute") else L("سكّر المايك", "Mute"), s.muted) { s.toggleMute() }
-                Dock(Icons.Outlined.CallEnd, L("إنهاء المكالمة", "End call"), false, bg = EndRed, tint = Color.White) { finish() }
+
+            // G5-023: Fixed physical top-left PiP Preview (fixed top-16 left-4 z-40 w-36 sm:w-44 aspect-[3/4])
+            if (started && s.camera) {
+                CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .zIndex(40f)
+                            .padding(top = 64.dp, start = 16.dp),
+                        contentAlignment = Alignment.TopStart,
+                    ) {
+                        LiveCameraTile(
+                            onFrame = { s.sendImage(it) },
+                            modifier = Modifier
+                                .width(if (screenWidthDp >= 600) 176.dp else 144.dp)
+                                .aspectRatio(3f / 4f),
+                            preview = preview,
+                            facingFront = cameraFacingFront,
+                            videoMode = if (videoMode == "none") "camera" else videoMode,
+                            onClose = {
+                                s.camera = false
+                                videoMode = "none"
+                            },
+                            onFlip = {
+                                cameraFacingFront = !cameraFacingFront
+                            },
+                        )
+                    }
+                }
             }
         }
     }
@@ -1037,13 +1921,15 @@ fun VoiceCard(
                     overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.weight(1f, fill = false),
                 )
-                Text(
-                    text = voiceId,
-                    color = if (isSelected) cardFg.copy(alpha = 0.70f) else Color(0xFFA1A1AA),
-                    fontFamily = FontFamily.Monospace,
-                    fontSize = 10.sp,
-                    maxLines = 1,
-                )
+                if (voiceId.isNotBlank()) {
+                    Text(
+                        text = voiceId,
+                        color = if (isSelected) cardFg.copy(alpha = 0.70f) else Color(0xFFA1A1AA),
+                        fontFamily = FontFamily.Monospace,
+                        fontSize = 10.sp,
+                        maxLines = 1,
+                    )
+                }
                 if (isSelected) {
                     Icon(LuCheckBold, null, Modifier.size(14.dp), tint = cardFg)
                 }

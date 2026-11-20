@@ -2,6 +2,7 @@ package com.qelva.naje
 
 import androidx.compose.animation.animateContentSize
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -17,9 +18,12 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import org.json.JSONObject
@@ -323,7 +327,37 @@ object GenPricing {
     }
 
     /** Prices show only once the server config is in (preview shows sample config); the defaults below are for estimates, never for display. */
+    fun docUnitRate(paperSize: String): Double =
+        if (paperSize == "a5") d("document", "a5PerPage", 0.10) else d("document", "a4PerPage", 0.15)
+
+    fun docSlideRate(): Double = d("document", "pdf_per_slide", 0.20)
+
+    fun document(docType: String, paperSize: String, pagesCount: Int, slidesCount: Int = 8): Double = when (docType) {
+        "pdf_doc", "docx" -> jsRound(pagesCount * docUnitRate(paperSize) * 100.0) / 100.0
+        "pptx", "pdf_slides" -> jsRound(slidesCount * docSlideRate() * 100.0) / 100.0
+        else -> 0.0
+    }
+
+    fun spokenTextFromVoiceScript(script: String): String =
+        if (script.isEmpty()) "" else script.split('\n').joinToString(" ") { line ->
+            val idx = line.indexOf(':')
+            if (idx >= 0) line.substring(idx + 1) else line
+        }
+
+    fun countBillableVoiceChars(text: String): Int =
+        if (text.isEmpty()) 0 else text.replace(Regex("\\s+"), " ").trim().length
+
+    fun voice(script: String): Double {
+        val chars = countBillableVoiceChars(spokenTextFromVoiceScript(script))
+        return ttsPoints(maxOf(1, chars))
+    }
+
+    /** Prices show only once the server config is in (preview shows sample config); the defaults below are for estimates, never for display. */
     val live get() = cfg != null || PreviewFlags.preview
+    fun fmtCompact(v: Double): String {
+        val r = Math.round(v * 1000.0) / 1000.0
+        return if (r % 1.0 == 0.0) r.toLong().toString() else r.toString()
+    }
     fun fmtPer(v: Double) = fmt(v).ifBlank { null }?.let { it + if (Lang.en) "/s" else "/ث" }.orEmpty()
     fun fmt(v: Double): String { if (!live) return ""; val r = Math.round(v * 100) / 100.0; val n = if (r % 1.0 == 0.0) r.toLong().toString() else r.toString()
         return if (Lang.en) "$n ${if (r == 1.0) "point" else "points"}" else "$n " + when { r == 1.0 -> "نقطة"; r % 1.0 == 0.0 && r in 2.0..10.0 -> "نقاط"; else -> "نقطة" } }
@@ -381,12 +415,12 @@ internal class AboveAnchor(val gap: Int) : androidx.compose.ui.window.PopupPosit
     override fun calculatePosition(anchorBounds: androidx.compose.ui.unit.IntRect, windowSize: androidx.compose.ui.unit.IntSize, layoutDirection: androidx.compose.ui.unit.LayoutDirection, popupContentSize: androidx.compose.ui.unit.IntSize) =
         androidx.compose.ui.unit.IntOffset(anchorBounds.left + (anchorBounds.width - popupContentSize.width) / 2, (anchorBounds.top - popupContentSize.height - gap).coerceAtLeast(0)) }
 
-@Composable fun GenPopover(kind: String, type: String, st: GenSettings, dismiss: () -> Unit) = androidx.compose.ui.window.Popup(popupPositionProvider = AboveAnchor(with(androidx.compose.ui.platform.LocalDensity.current) { 8.dp.roundToPx() }), onDismissRequest = dismiss, properties = androidx.compose.ui.window.PopupProperties(focusable = true)) {
+@Composable fun GenPopover(kind: String, type: String, st: GenSettings, filesCount: Int = 0, dismiss: () -> Unit) = androidx.compose.ui.window.Popup(popupPositionProvider = AboveAnchor(with(androidx.compose.ui.platform.LocalDensity.current) { 8.dp.roundToPx() }), onDismissRequest = dismiss, properties = androidx.compose.ui.window.PopupProperties(focusable = true)) {
     val img = type == "image"
     val wide = kind == "aspect" || kind == "model" || kind == "voice" || kind == "duration" || (kind == "quality" && img)
     val shown = remember { androidx.compose.animation.core.Animatable(0f) }; val calm = reducedMotion(); LaunchedEffect(Unit) { if (calm) shown.snapTo(1f) else shown.animateTo(1f, androidx.compose.animation.core.spring(dampingRatio = .86f, stiffness = 420f)) }
     Surface(Modifier.then(if (wide) Modifier.fillMaxWidth(.92f) else Modifier.width(270.dp)).heightIn(max = 460.dp).graphicsLayerCompat(shown.value.coerceIn(0f, 1f), .96f + .04f * shown.value), shape = RoundedCornerShape(16.dp), color = if (IsDark) androidx.compose.ui.graphics.Color(0xFF12141C) else androidx.compose.ui.graphics.Color.White, border = BorderStroke(1.dp, if (IsDark) androidx.compose.ui.graphics.Color(0xFF27272A) else androidx.compose.ui.graphics.Color(0xE6E4E4E7)), shadowElevation = if (IsDark) 0.dp else 16.dp) {
-        GenPanelContent(kind, type, st, dismiss)
+        GenPanelContent(kind, type, st, filesCount, dismiss)
     }
 }
 
@@ -483,7 +517,7 @@ private val WEB_PRESET_RATIO = mapOf(
 }
 
 /** Website Image/Video/Voice settings panel: the details live inside the composer card, not in a floating sheet. */
-@Composable fun GenPanelContent(kind: String, type: String, st: GenSettings, dismiss: () -> Unit) {
+@Composable fun GenPanelContent(kind: String, type: String, st: GenSettings, filesCount: Int = 0, dismiss: () -> Unit) {
     val img = type == "image"
     fun done() = dismiss()
     Column(Modifier.padding(horizontal = 12.dp).padding(top = 10.dp, bottom = 8.dp).heightIn(max = 440.dp).verticalScroll(rememberScrollState()).animateContentSize()) {
@@ -638,6 +672,60 @@ private val WEB_PRESET_RATIO = mapOf(
                     Column(Modifier.weight(1f).padding(start = 8.dp)) {
                         Text("$id  $name", color = if (on) MaterialTheme.colorScheme.background else Ink, fontWeight = FontWeight.Bold, fontSize = 12.sp, maxLines = 1)
                         Text(desc, color = if (on) MaterialTheme.colorScheme.background.copy(alpha = .75f) else Muted, fontSize = 11.sp, maxLines = 1)
+                    }
+                }
+            }
+        }
+        if (type == "video" && GenPricing.live) {
+            val dark = IsDark
+            val footShape = RoundedCornerShape(12.dp)
+            val calculatedCost = GenPricing.video(st, filesCount)
+            val ptsShort = L("نقطة", "pts")
+            Row(
+                Modifier
+                    .fillMaxWidth()
+                    .padding(top = 6.dp)
+                    .clip(footShape)
+                    .background(if (dark) Color(0xFF09090B) else Color.White)
+                    .border(1.dp, if (dark) Color(0xFF27272A) else Color(0xFFE4E4E7), footShape)
+                    .padding(10.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                Icon(Icons.Outlined.ErrorOutline, null, Modifier.size(16.dp), tint = if (dark) Color(0xFFE4E4E7) else Color(0xFF27272A))
+                Row(
+                    Modifier.weight(1f),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                ) {
+                    Text(
+                        L("التكلفة الفورية:", "Instant cost:"),
+                        color = if (dark) Color(0xFFD4D4D8) else Color(0xFF3F3F46),
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.Medium,
+                    )
+                    Image(painterResource(R.drawable.naje_coins), null, Modifier.size(14.dp))
+                    Text(
+                        GenPricing.fmtCompact(calculatedCost),
+                        color = if (dark) Color.White else Color(0xFF18181B),
+                        fontSize = 14.sp,
+                        fontFamily = FontFamily.Monospace,
+                        fontWeight = FontWeight.Bold,
+                    )
+                    Text(
+                        ptsShort,
+                        color = if (dark) Color(0xFFD4D4D8) else Color(0xFF3F3F46),
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.Medium,
+                    )
+                    if (filesCount > 0) {
+                        Text(
+                            L("($filesCount صور مرجعية)", "($filesCount source images)"),
+                            color = if (dark) Color(0xFF9CA3AF) else Color(0xFF6B7280),
+                            fontSize = 11.sp,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
                     }
                 }
             }

@@ -1624,12 +1624,6 @@ fun WebComposer(input: String, onInput: (String) -> Unit, busy: Boolean, onStop:
             }
             if (files.isNotEmpty()) Row(Modifier.padding(horizontal = 2.dp, vertical = 4.dp).horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 files.forEachIndexed { i, f -> UploadTile(f) { onRemove(i) } } }
-            // Tiny quiet points label — never a banner, never auto-approval copy.
-            cost?.let { c ->
-                val flash = System.currentTimeMillis() < ChargeFlash.until
-                if (flash) LaunchedEffect(ChargeFlash.until) { while (System.currentTimeMillis() < ChargeFlash.until) kotlinx.coroutines.delay(40) }
-                Text(c, Modifier.padding(start = 8.dp, bottom = 1.dp), color = if (flash) Ink else Muted.copy(alpha = .55f), fontSize = 10.sp)
-            }
             val focusReq = remember { androidx.compose.ui.focus.FocusRequester() }
             LaunchedEffect(ComposerFocus.tick) { if (ComposerFocus.tick > 0) runCatching { focusReq.requestFocus() } }
             val caretAccent = LocalCursorAccent.current ?: Ink
@@ -1806,6 +1800,18 @@ fun WebComposer(input: String, onInput: (String) -> Unit, busy: Boolean, onStop:
                         maxLines = 6,
                         textStyle = MaterialTheme.typography.bodyLarge.copy(fontSize = 12.sp, lineHeight = 19.5.sp, textDirection = androidx.compose.ui.text.style.TextDirection.Content),
                         colors = fieldColors)
+                    cost?.let { c ->
+                        val flash = System.currentTimeMillis() < ChargeFlash.until
+                        if (flash) LaunchedEffect(ChargeFlash.until) { while (System.currentTimeMillis() < ChargeFlash.until) kotlinx.coroutines.delay(40) }
+                        Text(
+                            c,
+                            Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
+                            color = if (flash) Ink else if (IsDark) Color(0xFFA1A1AA) else Color(0xFF71717A),
+                            fontSize = 11.sp,
+                            style = TextStyle(fontFeatureSettings = "tnum", textDirection = androidx.compose.ui.text.style.TextDirection.Content),
+                            maxLines = 1,
+                        )
+                    }
                     // FINAL owner layout (absolute, never flips): visual LEFT = send, mic, model/chips toward center; visual RIGHT = +.
                     CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
                     // web layout: visual LEFT = send/live · mic; visual RIGHT = model chip · + (chip sits next to +).
@@ -1920,10 +1926,10 @@ fun ModelSheet(type: String, st: GenSettings, dismiss: () -> Unit) = ModalBottom
                 ModelRow("spectra", "Naje Imagine", loc("توازن الدقة واللون", "Balance of fidelity and colour"), null, GenPricing.fmt(GenPricing.imageBase("spectra"))) { st.imageModel = "spectra" },
                 ModelRow("nova", "Naje Imagine Pro", loc("واقعية سينمائية", "Cinematic realism"), loc("Pro وفوق", "Pro+"), GenPricing.fmt(GenPricing.imageBase("nova"))) { st.imageModel = "nova" })
             "video" -> listOf(
-                ModelRow("veo", "Naje Video Lite", loc("مشاهد سريعة 720p", "Quick 720p scenes"), null, GenPricing.fmtPer(GenPricing.videoPerSecond("veo", "720p"))) { st.videoModel = "veo" },
-                ModelRow("core", "Naje Video Core", loc("حتى 4K", "Up to 4K"), loc("Core وفوق", "Core+"), GenPricing.fmtPer(GenPricing.videoPerSecond("core", "720p"))) { st.videoModel = "core" },
-                ModelRow("veo-pro", "Naje Video Pro", loc("لقطات أطول", "Longer takes"), loc("Pro وفوق", "Pro+"), GenPricing.fmtPer(GenPricing.videoPerSecond("veo-pro", "720p"))) { st.videoModel = "veo-pro" },
-                ModelRow("veo-ultra", "Naje Video Ultra", loc("أعلى قدرة", "Highest power"), "Ultra", GenPricing.fmtPer(GenPricing.videoPerSecond("veo-ultra", "720p"))) { st.videoModel = "veo-ultra" })
+                ModelRow("veo", "Naje Video Lite", loc("مشاهد سريعة 720p", "Quick 720p scenes"), null, GenPricing.fmtPer(GenPricing.videoPerSecond("veo", "720p"))) { st.videoModel = "veo"; normalizeVideo(st) },
+                ModelRow("core", "Naje Video Core", loc("حتى 4K", "Up to 4K"), loc("Core وفوق", "Core+"), GenPricing.fmtPer(GenPricing.videoPerSecond("core", "720p"))) { st.videoModel = "core"; normalizeVideo(st) },
+                ModelRow("veo-pro", "Naje Video Pro", loc("لقطات أطول", "Longer takes"), loc("Pro وفوق", "Pro+"), GenPricing.fmtPer(GenPricing.videoPerSecond("veo-pro", "720p"))) { st.videoModel = "veo-pro"; normalizeVideo(st) },
+                ModelRow("veo-ultra", "Naje Video Ultra", loc("أعلى قدرة", "Highest power"), "Ultra", GenPricing.fmtPer(GenPricing.videoPerSecond("veo-ultra", "720p"))) { st.videoModel = "veo-ultra"; normalizeVideo(st) })
             "voice" -> VOICE_TIERS.map { o ->
                 ModelRow(o.id, o.label, if (o.id == "pro") loc("أداء صوتي أغنى", "Richer delivery") else loc("صوت طبيعي وسريع", "Natural and fast"), if (o.id == "pro") loc("Pro وفوق", "Pro+") else null, "—") { st.voiceTier = o.id }
             }

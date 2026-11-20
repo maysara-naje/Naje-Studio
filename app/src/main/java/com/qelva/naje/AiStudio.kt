@@ -1420,15 +1420,12 @@ private val DOC_TYPE_OPTIONS = listOf(
     }
 }
 
-private fun docUnitRate(paperSize: String): Double {
-    val docCfg = GenPricing.cfg?.optJSONObject("document")
-    val a4 = docCfg?.optDouble("a4PerPage", 0.15)?.takeIf { !it.isNaN() } ?: 0.15
-    val a5 = docCfg?.optDouble("a5PerPage", 0.10)?.takeIf { !it.isNaN() } ?: 0.10
-    return if (paperSize == "a5") a5 else a4
-}
+private fun docUnitRate(paperSize: String): Double = GenPricing.docUnitRate(paperSize)
 
-private fun docCalculatedCost(docType: String, paperSize: String, pagesCount: Int): Double =
-    if (docType == "pdf_doc" || docType == "docx") Math.round(pagesCount * docUnitRate(paperSize) * 100.0) / 100.0 else 0.0
+private fun docSlideRate(): Double = GenPricing.docSlideRate()
+
+private fun docCalculatedCost(docType: String, paperSize: String, pagesCount: Int, slidesCount: Int = 8): Double =
+    GenPricing.document(docType, paperSize, pagesCount, slidesCount)
 
 private fun fmtDocNumber(v: Double): String {
     val r = Math.round(v * 1000.0) / 1000.0
@@ -1550,9 +1547,16 @@ private fun fmtDocNumber(v: Double): String {
 
                 // Slides count (for deck / pptx / pdf_slides)
                 if (docType == "deck" || docType == "pptx" || docType == "pdf_slides") {
+                    val slideRate = docSlideRate()
+                    val slidesHeading = if (docType == "pptx" || docType == "pdf_slides") {
+                        if (en) "Requested slides count (${fmtDocNumber(slideRate)} pts/slide)"
+                        else "عدد الشرائح المطلوبة (${fmtDocNumber(slideRate)} نقطة/شريحة)"
+                    } else {
+                        if (en) "Requested slides count" else "عدد الشرائح المطلوبة"
+                    }
                     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                         Text(
-                            if (en) "Requested slides count" else "عدد الشرائح المطلوبة",
+                            slidesHeading,
                             color = if (dark) Color(0xFF9CA3AF) else Color(0xFF1F2937),
                             fontSize = 12.sp,
                         )
@@ -1610,7 +1614,7 @@ private fun fmtDocNumber(v: Double): String {
                 }
 
                 // Cost warning bar + Confirm button
-                val cost = docCalculatedCost(docType, paperSize, pagesCount)
+                val cost = docCalculatedCost(docType, paperSize, pagesCount, slidesCount)
                 val barShape = RoundedCornerShape(12.dp)
                 Column(
                     Modifier

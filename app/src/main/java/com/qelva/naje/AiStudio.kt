@@ -442,10 +442,34 @@ private val USAGE_KIND_AR = mapOf(
     "storage" to "تخزين",
 )
 
+private val USAGE_KIND_EN = mapOf(
+    "text_in" to "Input text",
+    "cached_in" to "Cached input",
+    "cached_audio_in" to "Cached audio",
+    "cache_write_in" to "Cache write",
+    "tool_use_in" to "Tool results",
+    "text_out" to "Reply text",
+    "thinking" to "Thinking",
+    "image_in" to "Image input",
+    "audio_in" to "Audio input",
+    "video_in" to "Video input",
+    "image_out" to "Image",
+    "audio_out" to "Audio",
+    "video_out" to "Video",
+    "request" to "Request",
+    "image" to "Image",
+    "video_second" to "Video second",
+    "song" to "Song",
+    "cpu" to "Compute",
+    "memory" to "Memory",
+    "storage" to "Storage",
+)
+
 private val msgUsageDetails = mutableStateMapOf<Long, UsageDetail>()
 private val msgToolUseTokens = mutableStateMapOf<Long, Int>()
 private val msgUsageLines = mutableStateMapOf<Long, List<UsageCostLine>>()
 private val msgUsageWaived = mutableStateMapOf<Long, Boolean>()
+private val msgUsageRaw = mutableStateMapOf<Long, JSONObject>()
 
 fun MsgExtrasStore.setUsageLines(msgId: Long, lines: List<UsageCostLine>) {
     if (lines.isNotEmpty()) msgUsageLines[msgId] = lines
@@ -463,9 +487,13 @@ fun MsgExtrasStore.usageDetailOf(msgId: Long?): UsageDetail? =
 fun MsgExtrasStore.usageWaived(msgId: Long?): Boolean =
     msgId?.let { msgUsageWaived[it] } ?: false
 
-/** Parses Gemini `usage` / `usageMetadata` + `usage.cost.lines` breakdown (GC-003). */
+fun MsgExtrasStore.usageJson(msgId: Long?): JSONObject? =
+    msgId?.let { msgUsageRaw[it] }
+
+/** Parses Gemini `usage` / `usageMetadata` + `usage.cost.lines` breakdown (GC-003 / GC-027). */
 fun MsgExtrasStore.setUsageCost(msgId: Long, usage: JSONObject?) {
     if (usage == null) return
+    msgUsageRaw[msgId] = JSONObject(usage.toString())
     val det = usageDetail(usage)
     msgUsageDetails[msgId] = det
     val cached = det.cached.takeIf { it > 0 }
@@ -533,6 +561,7 @@ private val LuStarFilled: ImageVector by lazy {
     val thoughtsTok = tokensThoughts ?: MsgExtrasStore.thoughtsTokens(msgId)
     val toolUseTok = MsgExtrasStore.toolUseTokens(msgId)
     val usageLines = MsgExtrasStore.usageLines(msgId)
+    val waived = MsgExtrasStore.usageWaived(msgId)
     val anim = remember { Animatable(0f) }
     LaunchedEffect(Unit) { anim.animateTo(1f, tween(150, easing = FastOutSlowInEasing)) }
     val borderCol = if (dark) Color(0xFF27272A) else Color(0xE6E4E4E7)
@@ -570,7 +599,9 @@ private val LuStarFilled: ImageVector by lazy {
                 MenuRow({ Icon(LuGlobe, null, Modifier.size(20.dp), tint = ic) }, if (en) "Search the web" else "البحث في الويب") { dismiss(); s() }
             }
             // 4. Message cost (expandable with exact usage fields; balance stays drawer-only per owner rule)
-            val costTxt = cost?.let { fmtPointsWithCount(it) } ?: "—"
+            val costTxt = if (waived && (cost == null || cost == 0.0)) (if (en) "Waived" else "مُعفى") else (cost?.let { fmtPointsWithCount(it) } ?: "—")
+            val pillAccent = if (waived && (cost == null || cost == 0.0)) W.emerald else W.amber
+            val pillTextCol = if (waived && (cost == null || cost == 0.0)) W.emerald else W.amber700
             MenuRow(
                 icon = { Image(painterResource(R.drawable.naje_coins), null, Modifier.size(20.dp)) },
                 label = if (en) "Message cost" else "تكلفة الرسالة",
@@ -579,10 +610,10 @@ private val LuStarFilled: ImageVector by lazy {
                         costTxt,
                         Modifier
                             .clip(RoundedCornerShape(8.dp))
-                            .background(W.amber.copy(alpha = .15f))
-                            .border(1.dp, W.amber.copy(alpha = .25f), RoundedCornerShape(8.dp))
+                            .background(pillAccent.copy(alpha = .15f))
+                            .border(1.dp, pillAccent.copy(alpha = .25f), RoundedCornerShape(8.dp))
                             .padding(horizontal = 8.dp, vertical = 2.dp),
-                        color = W.amber700,
+                        color = pillTextCol,
                         fontSize = 12.sp,
                         fontWeight = FontWeight.ExtraBold,
                         maxLines = 1,
@@ -601,9 +632,17 @@ private val LuStarFilled: ImageVector by lazy {
                         .padding(12.dp),
                     verticalArrangement = Arrangement.spacedBy(6.dp),
                 ) {
-                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                         Text(if (en) "Message cost" else "تكلفة الرسالة", color = if (dark) Color(0xFFE4E4E7) else Color(0xFF27272A), fontSize = 12.sp, fontWeight = FontWeight.Bold)
-                        Text(costTxt, color = if (dark) Color(0xFFE4E4E7) else Color(0xFF27272A), fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                        Text(costTxt, color = if (waived) W.emerald else if (dark) Color(0xFFE4E4E7) else Color(0xFF27272A), fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                    }
+                    if (waived) {
+                        Text(
+                            if (en) "Waived (Admin account)" else "مُعفى من الخصم (حساب إداري)",
+                            color = W.emerald,
+                            fontSize = 10.sp,
+                            fontWeight = FontWeight.SemiBold,
+                        )
                     }
                     if (hasUsage) {
                         Box(Modifier.fillMaxWidth().height(1.dp).background(if (dark) Color(0xFF27272A) else Color(0xB3E4E4E7)))
@@ -628,7 +667,7 @@ private val LuStarFilled: ImageVector by lazy {
                         Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                             usageLines.forEach { ln ->
                                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                                    Text(ln.labelAr, color = tokCol, fontSize = 11.sp, fontWeight = FontWeight.Medium)
+                                    Text(if (en) USAGE_KIND_EN[ln.kind] ?: ln.labelAr else ln.labelAr, color = tokCol, fontSize = 11.sp, fontWeight = FontWeight.Medium)
                                     Text(fmtPointsWithCount(ln.points), color = tokCol, fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
                                 }
                             }
@@ -911,7 +950,7 @@ fun formatNajeErrorJson(ctx: android.content.Context, rawError: String): String 
             buildErr("doc", "document")
         listOf("timeout", "network", "fetch", "connect", "502", "503", "504", "529", "cloud", "overloaded", "retryable", "unavailable", "مهلة الاتصال", "الاتصال").any { it in lower } ->
             buildErr("network", "globe")
-        listOf("تعذّر قراءة رد النموذج", "قراءة رد النموذج", "high demand", "spikes in demand", "stream ended", "empty response").any { it in lower } ->
+        listOf("تعذّر قراءة رد النموذج", "قراءة رد النموذج", "تعذّر إكمال الاستجابة", "تعذر إكمال الاستجابة", "لم يتم خصم أي نقاط", "ما انخصم أي نقاط", "high demand", "spikes in demand", "stream ended", "empty response").any { it in lower } ->
             buildErr("stream", "cpu")
         listOf("capability_unknown", "profile_unavailable", "skill_revoked", "skill_unknown", "cost_approval_required", "validation_failed", "القدرة غير متاحة", "تأكيد وموافقة المستخدم").any { it in lower } ->
             JSONObject()
@@ -932,6 +971,26 @@ fun formatNajeErrorJson(ctx: android.content.Context, rawError: String): String 
                 .put("errorStr", errStr)
         else -> buildErr("unknown", "gear")
     }
+    return "__NAJE_ERROR_JSON__:$obj"
+}
+
+/** GC-030: Empty-response server SSE error with `refunded: true` — clearly tells the user no points were deducted. */
+fun formatRefundedErrorJson(rawError: String): String {
+    val en = Lang.en
+    val obj = JSONObject()
+        .put("title", if (en) "Couldn't complete the reply" else "ما قدرنا نكمّل الرد")
+        .put("emoji", "cpu")
+        .put("icon", "cpu")
+        .put("intro", if (en) "No points were charged — your balance was not touched." else "ما انخصم أي نقاط من رصيدك.")
+        .put("explanation", if (en) "The reply came back empty, so nothing was billed. Try sending your request again." else "الرد رجع فاضي فما انخصم أي شي من رصيدك. جرّب تبعت طلبك مرة تانية.")
+        .put("solutions", JSONArray(if (en) listOf(
+            "Tap Try again in a moment.",
+            "If the prompt is long, try splitting it into smaller steps.",
+        ) else listOf(
+            "اضغط إعادة المحاولة كمان شوي.",
+            "إذا الطلب طويل، جرّب تقسّمه لخطوات أصغر.",
+        )))
+        .put("errorStr", rawError.ifBlank { if (en) "Empty response (refunded)" else "تعذّر إكمال الاستجابة. لم يتم خصم أي نقاط." })
     return "__NAJE_ERROR_JSON__:$obj"
 }
 

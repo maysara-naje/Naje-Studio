@@ -20,7 +20,7 @@ import org.json.JSONArray
 import org.json.JSONObject
 import java.util.concurrent.TimeUnit
 
-class ApiError(msg: String, val code: Int = 0, val errorCode: String? = null, val retryAfterSec: Int = 0, val insufficient: Insufficient? = null) : Exception(brand(msg))
+class ApiError(msg: String, val code: Int = 0, val errorCode: String? = null, val retryAfterSec: Int = 0, val insufficient: Insufficient? = null, val refunded: Boolean = false) : Exception(brand(msg))
 
 /** DEBUG-only: exact URL + status for connection diagnosis (never invent tokens). */
 private fun apiLog(msg: String) { if (BuildConfig.DEBUG) android.util.Log.w("NajeApi", msg) }
@@ -320,7 +320,7 @@ object Backend {
         if (raw.contains("data:")) { var acc = ""
             raw.lineSequence().map { it.trim() }.filter { it.startsWith("data:") }.map { it.removePrefix("data:").trim() }.filter { it.isNotEmpty() && it != "[DONE]" }.forEach { p ->
                 val j = runCatching { JSONObject(p) }.getOrNull()
-                if (j == null) acc += p else { if (j.optString("error").isNotBlank()) throw ApiError(j.optString("error"))
+                if (j == null) acc += p else { if (j.optString("error").isNotBlank()) throw ApiError(j.optString("error"), refunded = j.optBoolean("refunded", false))
                     acc = when { j.has("replaceContent") -> j.optString("replaceContent"); j.has("text") -> acc + j.optString("text"); j.has("content") -> acc + j.optString("content"); else -> acc } } }
             return acc.trim() }
         return runCatching { val j = JSONObject(raw); listOf("text", "content", "reply", "output").firstNotNullOfOrNull { k -> j.optString(k).takeIf { it.isNotBlank() } } ?: raw }.getOrDefault(raw)
@@ -382,8 +382,17 @@ object Backend {
     suspend fun remoteMessages(chatId: String): List<JSONObject> = fsQuery("messages", mapOf("chatId" to chatId, "ownerId" to (uid ?: ""))).sortedBy { it.optLong("createdAt") }
     suspend fun newChat(type: String, title: String): String = fsCreate("chats", JSONObject().put("ownerId", uid).put("type", type).put("title", title)
         .put("createdAt", System.currentTimeMillis()).put("updatedAt", System.currentTimeMillis()).put("platform", "android"))
-    suspend fun saveMessage(chatId: String, role: String, content: String, extra: JSONObject? = null): String = fsCreate("messages", JSONObject().put("chatId", chatId).put("ownerId", uid).put("userId", uid)
-        .put("role", role).put("content", content).put("createdAt", System.currentTimeMillis()).apply { extra?.keys()?.forEach { put(it, extra.get(it)) } })
+    suspend fun saveMessage(chatId: String, role: String, content: String, extra: JSONObject? = null, docId: String? = null): String {
+        val data = JSONObject().put("chatId", chatId).put("ownerId", uid).put("userId", uid)
+            .put("role", role).put("content", content).put("createdAt", System.currentTimeMillis())
+            .apply { extra?.keys()?.forEach { put(it, extra.get(it)) } }
+        return if (!docId.isNullOrBlank()) {
+            fsPatch("messages", docId, data)
+            docId
+        } else {
+            fsCreate("messages", data)
+        }
+    }
     suspend fun touchChat(chatId: String, title: String?) = fsPatch("chats", chatId, JSONObject().put("updatedAt", System.currentTimeMillis()).apply { if (title != null) put("title", title) })
 
     // ---- uploads (same endpoints as web) ----
@@ -445,7 +454,7 @@ object Backend {
                         val raw = brand(when { line.startsWith("data: ") -> line.substring(6); line.startsWith("{") -> line; else -> continue })
                         if (raw == "[DONE]") break
                         val ev = runCatching { JSONObject(raw) }.getOrNull() ?: continue
-                        if (ev.optString("error").isNotBlank() && ev.optString("type") != "progress") throw ApiError(humanError(Exception(ev.optString("error"))))
+                        if (ev.optString("error").isNotBlank() && ev.optString("type") != "progress") throw ApiError(humanError(Exception(ev.optString("error"))), refunded = ev.optBoolean("refunded", false))
                         withContext(Dispatchers.Main) { onEvent(ev) } }
                     false
                 }

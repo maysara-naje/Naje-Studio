@@ -135,10 +135,47 @@ fun ChatScreen(preview: Boolean, draft: String = "", sample: List<Msg> = emptyLi
     var remoteId by remember { mutableStateOf(chatIdIn?.takeIf { !it.startsWith("android-") }) }
     val localId = remember { chatIdIn ?: "android-" + System.currentTimeMillis().toString(36) }
     val agentSources = remember { mutableStateListOf<JSONObject>() }; var agentMemory by remember { mutableStateOf<JSONObject?>(null) }
+    val agentMissions = remember { mutableStateListOf<JSONObject>() }
+    var agentTab by remember {
+        mutableStateOf(
+            when {
+                preview && PreviewFlags.sub == "results" -> "results"
+                preview && PreviewFlags.sub == "sources-tab" -> "sources"
+                else -> "chat"
+            }
+        )
+    }
+    var cancellingMission by remember { mutableStateOf(false) }
+    var activeMissionTitle by remember { mutableStateOf("") }
+    var activeMissionLiveStatus by remember { mutableStateOf("") }
     var showSources by remember { mutableStateOf(preview && PreviewFlags.sub == "sources") }; var showMemory by remember { mutableStateOf(preview && PreviewFlags.sub == "memory") }
     if (studio?.id == "agent") LaunchedEffect(remoteId) { if (!preview) {
-        remoteId?.let { id -> runCatching { Backend.fsGet("chats", id).optJSONArray("sources") }.getOrNull()?.let { a -> agentSources.clear(); (0 until a.length()).forEach { agentSources.add(a.getJSONObject(it)) } } }
-        if (agentMemory == null) agentMemory = runCatching { Backend.fsGet("naje_agent_memory", Backend.uid!!) }.getOrNull() } }
+        var linkedMid: String? = null
+        remoteId?.let { id ->
+            runCatching { Backend.fsGet("chats", id) }.getOrNull()?.let { chatDoc ->
+                linkedMid = chatDoc.optString("missionId").takeIf { it.isNotBlank() }
+                chatDoc.optJSONArray("sources")?.let { a ->
+                    agentSources.clear()
+                    (0 until a.length()).forEach { agentSources.add(a.getJSONObject(it)) }
+                }
+            }
+        }
+        if (agentMemory == null) {
+            agentMemory = runCatching { JSONObject(Backend.get("/api/agent/memory")).optJSONObject("memory") }.getOrNull()
+                ?: runCatching { Backend.fsGet("naje_agent_memory", Backend.uid!!) }.getOrNull()
+        }
+        val uidNow = Backend.uid
+        if (uidNow != null && (remoteId != null || linkedMid != null)) {
+            runCatching { Backend.fsQuery("autonoma_missions", mapOf("ownerId" to uidNow), 40) }.getOrNull()?.let { all ->
+                val scoped = all.filter { m ->
+                    val mid = m.optString("_id").ifBlank { m.optString("id") }
+                    (remoteId != null && m.optString("chatId") == remoteId) || (linkedMid != null && mid == linkedMid)
+                }.sortedByDescending { it.optLong("updatedAt", it.optLong("createdAt")) }
+                agentMissions.clear()
+                agentMissions.addAll(scoped)
+            }
+        }
+    } }
     val msgs = remember { mutableStateListOf<Msg>().apply { addAll(if (chatIdIn != null) Local.load(ctx, chatIdIn) else sample) } }
     var loading by remember { mutableStateOf(remoteId != null && msgs.isEmpty()) }
     var input by remember { mutableStateOf(draft) }
@@ -329,6 +366,7 @@ fun ChatScreen(preview: Boolean, draft: String = "", sample: List<Msg> = emptyLi
                             .onFailure { runCatching { Backend.call("/api/agent/steer", JSONObject().put("missionId", mid).put("text", t).put("mode", "interrupt")) } } }
                         running?.id?.let { BgTasks.finish(it, "cancelled") }
                         turnJob?.cancel()
+                        liveMission = null; activeMissionTitle = ""; activeMissionLiveStatus = ""; cancellingMission = false
                         busy = false
                         msgs.add(Msg("assistant", if (Lang.en) "Stopped. Tell me what to do next." else "وقّفت الشغل. احكِ شو بدك بعدين.", kind = "note"))
                     }
@@ -569,46 +607,174 @@ fun ChatScreen(preview: Boolean, draft: String = "", sample: List<Msg> = emptyLi
                 if (cur.kind != "error" && cur.kind != "insufficient") remote("assistant", acc.toString(), saveExtra)
                 liveToolLabel = ""; busy = false; persist(); return@launch
             }
-            if (studio?.id == "agent" && effMode == tr(R.string.s_b9dae952)) {
-                val pairs = msgs.dropLast(1).filter { it.text.isNotBlank() && it.kind != "progress" }.takeLast(8).map { (if (it.role == "user") "user" else "assistant") to it.text.take(500) }
-                val turn = Converse.turn("build", pairs, listOf(t))
-                turn?.reaction?.let { e -> msgs.lastOrNull { it.role == "user" }?.let { um -> Reactions.map[um.id] = e } }
-                val reply = turn?.reply?.takeIf { it.isNotBlank() }
-                if (turn?.silent != true) {
-                    val said = reply ?: (1..2).firstNotNullOfOrNull { runCatching { Backend.askNaje(t.take(2000), "lite", JSONArray().apply { pairs.forEach { put(JSONObject().put("role", it.first).put("content", it.second)) } }).trim() }.getOrNull()?.takeIf { it.isNotBlank() }?.take(800) }
-                    if (said != null) { msgs.add(Msg("assistant", said)); remote("assistant", said) }
-                    else msgs.add(Msg("assistant", if (Lang.en) "I couldn't answer right now — try again." else "ما قدرت أرد هلق، جرّب كمان مرة.", kind = "error"))
+            var handedOffToMission = false
+            if (studio?.id == "agent" && !preview) {
+                scope.launch {
+                    val updated = runCatching { recordAgentDirectiveIfNeeded(t, agentMemory) }.getOrNull()
+                    if (updated != null) agentMemory = updated
                 }
-                busy = false; persist(); return@launch
-            }
-            var dispatchBrief: String? = null
-            if (studio?.id == "agent") {
-                val pairs = msgs.dropLast(1).filter { it.text.isNotBlank() && it.kind != "progress" }.takeLast(8).map { (if (it.role == "user") "user" else "assistant") to it.text.take(500) }
-                val opening = Converse.turn("build", pairs, listOf(t), status = "starting")
-                dispatchBrief = opening?.brief?.takeIf { it.isNotBlank() }
-                if (!again && opening?.reply?.isNotBlank() == true) msgs.add(Msg("assistant", opening.reply, kind = "note"))
             }
             val sources = compactSources(agentSources.toList(), tr(R.string.ag_sources)).apply {
                 msgs.dropLast(1).filter { it.fileBody.isNotBlank() }.takeLast(4).forEach { m -> put(JSONObject().put("title", "earlier-file").put("type", "file").put("snippet", m.fileBody.take(8000))) }
                 pending.forEach { a -> put(JSONObject().put("title", a.name).put("type", if (a.isImage) "image" else "file")
                 .put("snippet", if (a.isText) a.bytes.decodeToString().take(12_000) else tr(R.string.s_94598afb, a.name, a.mime, a.bytes.size / 1024))) } }
+            val sourceManifest = JSONArray().apply {
+                agentSources.forEach { s -> put(JSONObject().put("id", s.optString("id")).put("title", s.optString("title")).put("type", s.optString("type", "file"))) }
+            }
             val c = Backend.ctx(studio?.id, mode, JSONObject().put("chatId", remoteId ?: localId).put("studioBrief", studio?.brief ?: "")
-                .put("intent", when (effMode) { tr(R.string.s_8fc75cd7) -> if (build) "execute" else "plan_first"; tr(R.string.s_7651effd) -> if (SpendGuard.autoAllow || build) "execute" else "plan_first"; else -> "converse" }).put("sources", sources).put("sourceCount", sources.length()))
-            dispatchBrief?.let { c.put("dispatchBrief", it.take(800)) }
-            runCatching { Backend.chatTurn(msgs, if (build) "core" else tier.second, c, agentMemory) }.onSuccess { j ->
-                val r = j.optJSONObject("result") ?: JSONObject()
+                .put("intent", when (effMode) { tr(R.string.s_8fc75cd7) -> if (build) "execute" else "plan_first"; tr(R.string.s_7651effd) -> if (SpendGuard.autoAllow || build) "execute" else "plan_first"; else -> "converse" })
+                .put("sources", sources)
+                .put("sourceManifest", sourceManifest)
+                .put("sourceCount", sources.length())
+                .apply {
+                    if (agentSources.any { it.optString("id").startsWith("src_ui_") }) {
+                        put("uiHandoff", "المستخدم نقل ملف واجهة جاهز. ابدأ إنشاء الموقع منه مباشرة. لا تسأل إن كان يريد موقعًا، ولا تعِد تصميم الواجهة من الصفر.")
+                    }
+                })
+            val autoExec = studio?.id == "agent" && effMode != tr(R.string.s_b9dae952)
+            val turnCall = runCatching {
+                if (studio?.id == "agent") agentChatTurn(msgs, remoteId, autoExec, c, agentMemory)
+                else Backend.chatTurn(msgs, if (build) "core" else tier.second, c, agentMemory)
+            }
+            turnCall.onSuccess { j ->
+                val r = j.optJSONObject("result") ?: j.optJSONObject("turn") ?: JSONObject()
                 val media = (findMedia(j.opt("media")) + findMedia(j.opt("surfaceWork"))).toMutableList()
+                val autoStarted = j.optBoolean("autoStarted", false)
+                val serverMissionId = j.optString("missionId").takeIf { it.isNotBlank() }
+                val serverMission = j.optJSONObject("mission")
+                if (studio?.id == "agent" && autoStarted && serverMissionId != null) {
+                    val launchText = r.optString("message").ifBlank { serverMission?.optString("liveStatus").orEmpty() }
+                        .ifBlank { if (Lang.en) "Started working on this in the background." else "بلّشنا نشتغل عليها بالخلفية." }
+                    msgs.add(Msg("assistant", launchText, media = media))
+                    remote("assistant", launchText, JSONObject().put("missionId", serverMissionId))
+                    serverMission?.let { mObj ->
+                        if (!mObj.has("_id")) mObj.put("_id", serverMissionId)
+                        val idxM = agentMissions.indexOfFirst { it.optString("_id").ifBlank { it.optString("id") } == serverMissionId }
+                        if (idxM >= 0) agentMissions[idxM] = mObj else agentMissions.add(0, mObj)
+                    }
+                    BgTasks.finish(liveId, "done"); track = false
+                    liveMission = serverMissionId
+                    workerId = serverMissionId
+                    activeMissionTitle = serverMission?.optString("title").orEmpty().ifBlank { t.take(60) }
+                    activeMissionLiveStatus = serverMission?.optString("liveStatus").orEmpty()
+                    detached = true
+                    busy = true
+                    handedOffToMission = true
+                    persist()
+                    scope.launch {
+                        WorkLive.begin(serverMissionId)
+                        BgTasks.start(serverMissionId, "build", activeMissionTitle, stop = {
+                            stopReq = true
+                            runCatching { Backend.call("/api/agent/missions/$serverMissionId/cancel", JSONObject()) }
+                        })
+                        var misses = 0
+                        while (liveMission == serverMissionId) {
+                            val d = runCatching { Backend.fsGet("autonoma_missions", serverMissionId) }.getOrNull()
+                            if (d == null) { if (++misses > 40) break; kotlinx.coroutines.delay(4000); continue }
+                            misses = 0
+                            if (!d.has("_id")) d.put("_id", serverMissionId)
+                            settleStaleMission(d)
+                            val idxM = agentMissions.indexOfFirst { it.optString("_id").ifBlank { it.optString("id") } == serverMissionId }
+                            if (idxM >= 0) agentMissions[idxM] = d else agentMissions.add(0, d)
+                            activeMissionTitle = d.optString("title").ifBlank { activeMissionTitle }
+                            activeMissionLiveStatus = d.optString("liveStatus")
+                            val ws = d.optJSONArray("steps") ?: JSONArray()
+                            val stepLines = mutableListOf<String>()
+                            if (activeMissionLiveStatus.isNotBlank()) stepLines.add(activeMissionLiveStatus)
+                            var doneCount = 0
+                            for (si in 0 until ws.length()) {
+                                val so = ws.optJSONObject(si) ?: continue
+                                val st = so.optString("status")
+                                if (st == "completed") doneCount++
+                                val prefix = when (st) { "completed" -> "✓ "; "failed" -> "✕ "; "in_progress", "running" -> "… "; else -> "" }
+                                stepLines.add(prefix + so.optString("title"))
+                            }
+                            BgTasks.update(serverMissionId, stepLines.takeLast(5), if (ws.length() > 0) doneCount.toFloat() / ws.length() else null)
+                            if (activeMissionLiveStatus.isNotBlank()) WorkLive.lineOn(serverMissionId, activeMissionLiveStatus)
+                            // Sync any new code preview from artifacts to BuildPub/BuildView
+                            d.optJSONArray("artifacts")?.let { arts ->
+                                for (ai in 0 until arts.length()) {
+                                    val ao = arts.optJSONObject(ai) ?: continue
+                                    val ad = ao.optJSONObject("data") ?: continue
+                                    ad.optString("previewHtml").takeIf { it.isNotBlank() }?.let { h -> BuildPub.remember(ctx, remoteId ?: localId, h, ao.optString("title")) }
+                                    ad.optString("previewUrl").takeIf { it.startsWith("http") }?.let { u -> BuildView.url = u }
+                                }
+                            }
+                            // Pull any server-written wave handoff / completion messages from Firestore
+                            remoteId?.let { rid ->
+                                runCatching { Backend.remoteMessages(rid) }.getOrNull()?.forEach { rm ->
+                                    if (rm.optString("role") != "user") {
+                                        val rmId = rm.optString("_id").ifBlank { null }
+                                        val rmContent = rm.optString("content")
+                                        val already = msgs.any { ex ->
+                                            (rmId != null && ex.remoteId == rmId) ||
+                                                (rmContent.isNotBlank() && ex.role == "assistant" && ex.text.trim() == rmContent.trim())
+                                        }
+                                        if (!already && (rmContent.isNotBlank() || rm.optJSONArray("artifacts") != null)) {
+                                            val doc = rm.optJSONObject("documentData")
+                                            val msgMedia = (findMedia(rm) + sourceDocFiles(ctx, doc)).distinct()
+                                            val mNew = Msg("assistant", rmContent, media = msgMedia, remoteId = rmId)
+                                            if (doc != null) MsgExtrasStore.setDocumentData(mNew.id, doc)
+                                            msgs.add(mNew)
+                                        }
+                                    }
+                                }
+                            }
+                            val stNow = d.optString("status")
+                            if (stNow in listOf("completed", "failed", "cancelled", "paused", "needs_input")) {
+                                // One short grace fetch so server's completion summary message lands
+                                if (stNow == "completed") {
+                                    kotlinx.coroutines.delay(900)
+                                    var syncedCompletion = false
+                                    remoteId?.let { rid ->
+                                        runCatching { Backend.remoteMessages(rid) }.getOrNull()?.forEach { rm ->
+                                            if (rm.optString("role") != "user") {
+                                                val rmId = rm.optString("_id").ifBlank { null }
+                                                val rmContent = rm.optString("content")
+                                                val already = msgs.any { ex ->
+                                                    (rmId != null && ex.remoteId == rmId) ||
+                                                        (rmContent.isNotBlank() && ex.role == "assistant" && ex.text.trim() == rmContent.trim())
+                                                }
+                                                if (!already && rmContent.isNotBlank()) {
+                                                    val doc = rm.optJSONObject("documentData")
+                                                    val msgMedia = (findMedia(rm) + sourceDocFiles(ctx, doc)).distinct()
+                                                    val mNew = Msg("assistant", rmContent, media = msgMedia, remoteId = rmId)
+                                                    if (doc != null) MsgExtrasStore.setDocumentData(mNew.id, doc)
+                                                    msgs.add(mNew)
+                                                    syncedCompletion = true
+                                                }
+                                            }
+                                        }
+                                    }
+                                    if (!syncedCompletion && msgs.lastOrNull()?.text == launchText) {
+                                        val parsedArts = extractArtifactsFromMissions(listOf(d), emptyList())
+                                        val summary = buildLocalMissionSummary(d.optString("title"), parsedArts)
+                                        val artMedia = findMedia(d.opt("artifacts")).distinct()
+                                        msgs.add(Msg("assistant", summary, media = artMedia))
+                                    }
+                                }
+                                BgTasks.finish(serverMissionId, when (stNow) { "completed" -> "done"; "cancelled" -> "cancelled"; else -> "failed" })
+                                liveMission = null; activeMissionTitle = ""; activeMissionLiveStatus = ""; cancellingMission = false
+                                val pendingHeld = held.joinToString("\n").trim()
+                                held.clear()
+                                detached = false; busy = false
+                                persist()
+                                if (stNow == "completed" && pendingHeld.isNotBlank()) send(pendingHeld, again = true)
+                                break
+                            }
+                            kotlinx.coroutines.delay(2500)
+                        }
+                    }
+                    return@onSuccess
+                }
                 when (r.optString("type")) {
                     "clarification" -> { val q = r.optJSONArray("suggestedQuickReplies")
                         val qs = r.optJSONArray("questions")?.takeIf { it.length() > 0 }
                         msgs.add(Msg("assistant", if (qs != null) "" else r.optString("question"), "clarify", quick = if (qs != null) emptyList() else (0 until (q?.length() ?: 0)).map { q!!.getString(it) },
                             proposal = qs?.let { JSONObject().put("questions", it) })) }
                     "proposal" -> { val p = r.getJSONObject("proposal")
-                        // Owner notes (Build): no approval/price step and never "no site in the end" — an empty plan gets one real
-                        // build step, and the mission starts right away.
+                        // Owner notes (Build/Agent): no approval/price step and never "no site in the end" — show launchMessage and start right away.
                         if (build) {
-                            // A site request must end in a real site (fullstack_engineer = project + preview); ui_director alone only
-                            // returns sections/images (owner: "it made images, no site").
                             val web = Regex("(?i)(\\b(website|web ?site|landing|page|app|store|shop)\\b|موقع|صفحة|تطبيق|متجر|واجهة)").containsMatchIn(t)
                             val steps = p.optJSONArray("steps") ?: org.json.JSONArray().also { p.put("steps", it) }
                             val hasSite = (0 until steps.length()).any { k -> steps.optJSONObject(k)?.optJSONArray("tools")?.let { ts -> (0 until ts.length()).any { ts.optJSONObject(it)?.optString("name") == "fullstack_engineer" } } == true }
@@ -617,6 +783,11 @@ fun ChatScreen(preview: Boolean, draft: String = "", sample: List<Msg> = emptyLi
                                 steps.put(JSONObject().put("title", title).put("description", t.take(600))
                                     .put("tools", org.json.JSONArray().put(JSONObject().put("name", tool).put("title", title).put("inputParams", JSONObject().put("userRequest", t.take(4000)).put("brief", t.take(2000))))))
                                 if (p.optString("missionTitle").isBlank()) p.put("missionTitle", t.take(60))
+                            }
+                            val launchText = r.optString("message").ifBlank { p.optString("launchMessage") }.ifBlank { p.optString("planSummary") }
+                                .ifBlank { if (Lang.en) "Started working on this in the background." else "بلّشنا نشتغل عليها بالخلفية." }
+                            if (studio?.id == "agent") {
+                                msgs.add(Msg("assistant", launchText))
                             }
                             p.put("_auto", true); val pm = Msg("assistant", p.optString("planSummary"), "proposal", proposal = p); msgs.add(pm); autoRun = pm.id
                         } else if ((p.optJSONArray("steps")?.length() ?: 0) == 0) msgs.add(Msg("assistant", p.optString("planSummary").takeIf { it.isNotBlank() }?.plus("\n\n").orEmpty() + tr(R.string.ag_empty_plan), "clarify", quick = listOf(tr(R.string.ag_try_again))))
@@ -631,7 +802,7 @@ fun ChatScreen(preview: Boolean, draft: String = "", sample: List<Msg> = emptyLi
                 }
                 remote("assistant", msgs.last().memoryText())
             }.onFailure { endStatus = "failed"; msgs.add(Msg("assistant", humanError(it), "error")) }
-            busy = false; persist()
+            if (!handedOffToMission) { busy = false; persist() }
             } finally { liveToolLabel = ""; if (track) BgTasks.finish(liveId, endStatus) }
         }
     }
@@ -654,19 +825,37 @@ fun ChatScreen(preview: Boolean, draft: String = "", sample: List<Msg> = emptyLi
     // Reattach: if this chat's mission is still running on the server (app was closed/offline), follow it live again.
     LaunchedEffect(remoteId) { val rid = remoteId; if (!preview && rid != null && liveMission == null) {
         val mid = runCatching { Backend.fsGet("chats", rid).optString("missionId") }.getOrNull()?.takeIf { it.isNotBlank() } ?: return@LaunchedEffect
-        val st = runCatching { Backend.fsGet("autonoma_missions", mid).optString("status") }.getOrNull() ?: return@LaunchedEffect
+        val mDoc = runCatching { Backend.fsGet("autonoma_missions", mid) }.getOrNull() ?: return@LaunchedEffect
+        val st = mDoc.optString("status")
         if (st !in listOf("executing", "paused", "needs_input")) return@LaunchedEffect
         liveMission = mid; workerId = mid; busy = st == "executing"; detached = st == "executing"
+        activeMissionTitle = mDoc.optString("title")
+        activeMissionLiveStatus = mDoc.optString("liveStatus")
         if (st == "executing") {
             WorkLive.begin(mid)
-            BgTasks.start(mid, "build", msgs.lastOrNull { it.role == "user" }?.text?.take(140).orEmpty(), stop = { stopReq = true; runCatching { Backend.call("/api/agent/missions/$mid/cancel", JSONObject()) } })
+            BgTasks.start(mid, "build", activeMissionTitle.ifBlank { msgs.lastOrNull { it.role == "user" }?.text?.take(140).orEmpty() }, stop = { stopReq = true; runCatching { Backend.call("/api/agent/missions/$mid/cancel", JSONObject()) } })
         }
         var cur = msgs.lastOrNull { it.kind == "progress" } ?: Msg("assistant", tr(R.string.bg_running), "progress").also { msgs.add(it) }
         watchMission(mid) { steps, text, kind, media -> val i = msgs.indexOfFirst { it.id == cur.id }
             cur = cur.copy(steps = steps, text = text ?: cur.text, kind = kind ?: cur.kind, media = media ?: cur.media); if (i >= 0) msgs[i] = cur
             if (st == "executing") BgTasks.update(mid, steps.map { s -> (when (s.status) { "done" -> "✓ "; "failed" -> "✕ "; "running" -> "… "; else -> "" }) + s.title },
                 if (steps.isEmpty()) null else steps.count { it.status == "done" }.toFloat() / steps.size) }
+        // Refresh mission doc & any server-written completion messages for Results grid & thread
+        runCatching { Backend.fsGet("autonoma_missions", mid) }.getOrNull()?.let { latestDoc ->
+            if (!latestDoc.has("_id")) latestDoc.put("_id", mid)
+            val idxM = agentMissions.indexOfFirst { it.optString("_id").ifBlank { it.optString("id") } == mid }
+            if (idxM >= 0) agentMissions[idxM] = latestDoc else agentMissions.add(0, latestDoc)
+        }
+        runCatching { Backend.remoteMessages(rid) }.getOrNull()?.forEach { rm ->
+            if (rm.optString("role") != "user") {
+                val rmId = rm.optString("_id").ifBlank { null }
+                val rmContent = rm.optString("content")
+                val already = msgs.any { ex -> (rmId != null && ex.remoteId == rmId) || (rmContent.isNotBlank() && ex.role == "assistant" && ex.text.trim() == rmContent.trim()) }
+                if (!already && rmContent.isNotBlank()) msgs.add(Msg("assistant", rmContent, media = findMedia(rm).distinct(), remoteId = rmId))
+            }
+        }
         if (st == "executing") BgTasks.finish(mid, if (cur.kind == "result") "done" else "failed")
+        liveMission = null; activeMissionTitle = ""; activeMissionLiveStatus = ""
         handBuild(cur.text, cur.kind == "result") } }
     fun runPlan(m: Msg) {
         val p = m.proposal ?: return; val idx = msgs.indexOf(m)
@@ -702,16 +891,17 @@ fun ChatScreen(preview: Boolean, draft: String = "", sample: List<Msg> = emptyLi
                 .put("checkpoint", JSONObject().put("index", 0).put("title", "accepted").put("at", now)).put("createdAt", now).put("updatedAt", now).put("platform", "android").apply { remoteId?.let { put("chatId", it) } }) }
                 .getOrElse { e -> upd(steps, tr(R.string.s_7237dffe, humanError(e)), "error"); busy = false; persist(); return@launch }
             liveMission = missionId
+            activeMissionTitle = p.optString("missionTitle", tr(R.string.s_5028b258))
+            detached = true
             bgId = missionId; workerId = missionId; WorkLive.begin(missionId); BgTasks.start(missionId, "build", userPrompt, stop = { stopReq = true; runCatching { Backend.call("/api/agent/missions/$missionId/cancel", JSONObject()) } })
             upd(steps.toList())
             remoteId?.let { rid -> runCatching { Backend.fsPatch("chats", rid, JSONObject().put("missionId", missionId).put("updatedAt", now)) } }
+            val localMissionDoc = JSONObject().put("_id", missionId).put("title", activeMissionTitle).put("status", "executing").put("steps", wsteps).put("artifacts", JSONArray()).put("brandContext", brand).put("createdAt", now).put("updatedAt", now)
+            agentMissions.add(0, localMissionDoc)
             suspend fun write(o: JSONObject) { runCatching { Backend.fsPatch("autonoma_missions", missionId, o.put("updatedAt", System.currentTimeMillis())) } }
-            // Prefer a server-owned run: it keeps going if the app closes or goes offline; we only watch the mission doc.
-            val bg = false // the server has no mission runner yet (run-background answered 404); the app runs the steps itself, so a killed app pauses the mission
-            if (bg) { detached = true; upd(steps, cur.text + "\n" + tr(R.string.bg_running)); watchMission(missionId) { st, text, kind, media -> upd(st, text ?: cur.text, kind ?: cur.kind, media ?: cur.media) }
-                handBuild(cur.text, cur.kind == "result"); return@launch }
+            // Fallback local runner when server did not auto-start the mission in chat-turn.
             write(JSONObject().put("status", "executing"))
-            var consumed = 0.0; val allMedia = mutableListOf<String>(); val audit = org.json.JSONArray(); val steered = mutableListOf<String>()
+            var consumed = 0.0; val allMedia = mutableListOf<String>(); val collectedArtifacts = JSONArray(); val audit = org.json.JSONArray(); val steered = mutableListOf<String>()
             for (i in steps.indices) {
                 steps[i] = steps[i].copy(status = "running"); upd(steps.toList()); wsteps.getJSONObject(i).put("status", "running"); write(JSONObject().put("steps", wsteps))
                 val tcs = wsteps.getJSONObject(i).getJSONArray("toolCalls"); var ok = true; val outStep = StringBuilder()
@@ -719,7 +909,7 @@ fun ChatScreen(preview: Boolean, draft: String = "", sample: List<Msg> = emptyLi
                     val tc = tcs.getJSONObject(k); val key = "$missionId:step_${i + 1}:${tc.optString("id")}:1"
                     // Mid-run steering: anything the user typed while this ran is applied from the next tool call on.
                     val steerNow = steer.toList(); if (stopReq || steerNow.isNotEmpty()) { steer.clear(); steered += steerNow
-                        if (stopReq) { stopReq = false; held.clear(); steps[i] = steps[i].copy(status = "pending"); write(JSONObject().put("status", "cancelled").put("checkpoint", JSONObject().put("index", i).put("title", "user_stop").put("at", System.currentTimeMillis())))
+                        if (stopReq) { stopReq = false; held.clear(); detached = false; liveMission = null; activeMissionTitle = ""; activeMissionLiveStatus = ""; steps[i] = steps[i].copy(status = "pending"); write(JSONObject().put("status", "cancelled").put("checkpoint", JSONObject().put("index", i).put("title", "user_stop").put("at", System.currentTimeMillis())))
                             upd(steps.toList(), tr(R.string.bg_cancelled)); busy = false; persist(); return@launch }
                         steps[i] = steps[i].copy(output = (steps[i].output + "\n" + tr(R.string.st_applied) + " " + steerNow.joinToString(" / ")).trim()); upd(steps.toList())
                         write(JSONObject().put("decisions", org.json.JSONArray().put(JSONObject().put("at", System.currentTimeMillis()).put("choice", "user_steer").put("reason", steerNow.joinToString(" / ").take(280))))) }
@@ -772,6 +962,25 @@ fun ChatScreen(preview: Boolean, draft: String = "", sample: List<Msg> = emptyLi
                         if (studio?.id == "agent") r.optJSONObject("output")?.let { o -> o.optString("previewHtml").takeIf { it.isNotBlank() }?.let { BuildPub.remember(ctx, remoteId ?: localId, it, o.optString("projectName")) } }
                         val out = r.opt("output"); allMedia += findMedia(r); outStep.append(outputText(out).take(1500)).append('\n')
                         if (tc.optString("name") == "brand_identity" && out is JSONObject && out.has("palette")) brand = JSONObject(brand.toString()).apply { out.keys().forEach { put(it, out.get(it)) } }
+                        // Collect rich artifact objects for the Results grid (mirrors NajeAgent.tsx:1480-1493)
+                        var addedAnyArt = false
+                        r.optJSONObject("artifact")?.let { artObj ->
+                            collectedArtifacts.put(JSONObject(artObj.toString()).put("sourceTool", tc.optString("name")).put("sourceMission", missionId))
+                            addedAnyArt = true
+                        }
+                        r.optJSONArray("artifacts")?.let { arr ->
+                            for (ai in 0 until arr.length()) arr.optJSONObject(ai)?.let { artObj ->
+                                collectedArtifacts.put(JSONObject(artObj.toString()).put("sourceTool", tc.optString("name")).put("sourceMission", missionId))
+                                addedAnyArt = true
+                            }
+                        }
+                        if (!addedAnyArt && out is JSONObject) {
+                            synthesizeToolArtifact(missionId, "step_${i + 1}", tc.optString("id"), tc.optString("name"), tc.optString("title"), out)?.let {
+                                collectedArtifacts.put(it)
+                            }
+                        }
+                        val mIdxLive = agentMissions.indexOfFirst { it.optString("_id") == missionId }
+                        if (mIdxLive >= 0) agentMissions[mIdxLive] = JSONObject(localMissionDoc.toString()).put("artifacts", collectedArtifacts).put("steps", wsteps).put("brandContext", brand).put("updatedAt", System.currentTimeMillis())
                         tc.put("status", "completed").put("output", outputText(out).take(2000))
                         jobIds(r).forEach { (jid, surf) -> steps[i] = steps[i].copy(output = tr(R.string.s_18c08bae)); upd(steps.toList())
                             runCatching { Backend.pollJob(jid, surf) { tick -> steps[i] = steps[i].copy(output = tr(R.string.s_b6b0143d, tick)); upd(steps.toList()) } }
@@ -780,27 +989,112 @@ fun ChatScreen(preview: Boolean, draft: String = "", sample: List<Msg> = emptyLi
                     if (!ok) break
                 }
                 steps[i] = steps[i].copy(status = if (ok) "done" else "failed", output = outStep.toString().trim())
-                wsteps.getJSONObject(i).put("status", if (ok) "completed" else "failed"); write(JSONObject().put("steps", wsteps).put("consumedPoints", consumed).put("auditHistory", audit))
+                wsteps.getJSONObject(i).put("status", if (ok) "completed" else "failed"); write(JSONObject().put("steps", wsteps).put("artifacts", collectedArtifacts).put("consumedPoints", consumed).put("auditHistory", audit))
                 upd(steps.toList(), media = allMedia.distinct())
                 // Owner note (Build must end in a site): a failed side step (images, identity…) doesn't stop the site step after it.
                 val siteLater = build && (i + 1 until steps.size).any { n -> wsteps.getJSONObject(n).optJSONArray("toolCalls")?.let { a2 -> (0 until a2.length()).any { a2.optJSONObject(it)?.optString("name") == "fullstack_engineer" } } == true }
                 if (!ok && siteLater) continue
                 if (!ok) { write(JSONObject().put("status", "failed")); upd(steps.toList(), (if (Lang.en) "The mission stopped at: ${steps[i].title}." else "توقّفت المهمة عند: ${steps[i].title}."), "error"); remote("assistant", cur.text)
                     if (held.isNotEmpty()) { msgs.add(Msg("assistant", if (Lang.en) "The build stopped, so those edits were not applied." else "البناء وقف، فالتعديلات ما انطبقت.", kind = "note")); held.clear() }
+                    liveMission = null; activeMissionTitle = ""; activeMissionLiveStatus = ""; detached = false
                     busy = false; persist(); return@launch }
             }
-            write(JSONObject().put("status", "completed").put("consumedPoints", consumed).put("artifacts", org.json.JSONArray(allMedia.distinct())).put("checkpoint", JSONObject().put("index", steps.size).put("title", "delivery").put("at", System.currentTimeMillis())))
-            upd(steps.toList(), tr(R.string.s_45a65c35) + p.optString("missionTitle"), "result", allMedia.distinct())
-            remote("assistant", cur.text + "\n" + allMedia.joinToString("\n")); handBuild(cur.text, true)
+            val finalArtifactsPayload = if (collectedArtifacts.length() > 0) collectedArtifacts else org.json.JSONArray(allMedia.distinct())
+            write(JSONObject().put("status", "completed").put("consumedPoints", consumed).put("artifacts", finalArtifactsPayload).put("checkpoint", JSONObject().put("index", steps.size).put("title", "delivery").put("at", System.currentTimeMillis())))
+            val finalDoc = JSONObject(localMissionDoc.toString()).put("status", "completed").put("artifacts", finalArtifactsPayload).put("steps", wsteps).put("brandContext", brand).put("updatedAt", System.currentTimeMillis())
+            val mIdxDone = agentMissions.indexOfFirst { it.optString("_id") == missionId }
+            if (mIdxDone >= 0) agentMissions[mIdxDone] = finalDoc else agentMissions.add(0, finalDoc)
+            val parsedDoneArts = extractArtifactsFromMissions(listOf(finalDoc), emptyList())
+            val completionText = if (studio?.id == "agent") buildLocalMissionSummary(p.optString("missionTitle"), parsedDoneArts) else (tr(R.string.s_45a65c35) + p.optString("missionTitle"))
+            upd(steps.toList(), completionText, "result", allMedia.distinct())
+            remote("assistant", cur.text + "\n" + allMedia.joinToString("\n"))
+            liveMission = null; activeMissionTitle = ""; activeMissionLiveStatus = ""
+            handBuild(cur.text, true)
         }
     }
     LaunchedEffect(autoRun) { autoRun?.let { id -> autoRun = null; msgs.firstOrNull { it.id == id }?.let { runPlan(it) } } }
 
+    val saveAgentSources: () -> Unit = {
+        remoteId?.let { id ->
+            if (!preview) scope.launch {
+                runCatching {
+                    Backend.fsPatch(
+                        "chats",
+                        id,
+                        JSONObject()
+                            .put("sources", sanitizeSourcesForRemote(agentSources.toList()))
+                            .put("updatedAt", System.currentTimeMillis())
+                    )
+                }
+            }
+        }
+    }
+    val cancelActiveMission: () -> Unit = {
+        val mid = liveMission
+        if (mid != null && !cancellingMission) {
+            cancellingMission = true
+            stopReq = true
+            held.clear(); detached = false
+            scope.launch {
+                if (!preview) runCatching { Backend.call("/api/agent/missions/$mid/cancel", JSONObject()) }
+                BgTasks.finish(mid, "cancelled")
+                turnJob?.cancel()
+                liveMission = null; activeMissionTitle = ""; activeMissionLiveStatus = ""
+                busy = false; cancellingMission = false
+                msgs.add(Msg("assistant", if (Lang.en) "Stopped background execution as you asked." else "وقّفت الشغل بالخلفية بطلبك.", kind = "note"))
+                persist()
+            }
+        }
+    }
+    val agentArtifacts = remember(agentMissions.toList(), msgs.toList(), preview, agentTab) {
+        val extracted = extractArtifactsFromMissions(agentMissions.toList(), msgs.toList())
+        if (preview && extracted.isEmpty() && agentTab == "results") previewSampleArtifacts() else extracted
+    }
     val dock = rememberComposerDock(); val dockH = dock.inset()
     PushThread(list, dock)
     Box(Modifier.fillMaxSize()) {
     Column(Modifier.fillMaxSize()) {
+        if (studio?.id == "agent") {
+            AgentSubTabBar(
+                tab = agentTab,
+                resultsCount = agentArtifacts.size,
+                sourcesCount = agentSources.size,
+                runningTitle = if (liveMission != null) activeMissionTitle.ifBlank { if (Lang.en) "Running" else "شغّال" } else null,
+                cancelling = cancellingMission,
+                onTab = { agentTab = it },
+                onCancel = cancelActiveMission,
+            )
+        }
         when {
+            studio?.id == "agent" && agentTab == "results" -> AgentResultsTabView(
+                artifacts = agentArtifacts,
+                preview = preview,
+                onToggleFav = { art ->
+                    val targetMid = art.sourceMission
+                    if (!preview && !targetMid.isNullOrBlank()) {
+                        val mIdx = agentMissions.indexOfFirst { it.optString("_id").ifBlank { it.optString("id") } == targetMid }
+                        if (mIdx >= 0) {
+                            val mCopy = JSONObject(agentMissions[mIdx].toString())
+                            val arts = mCopy.optJSONArray("artifacts") ?: JSONArray()
+                            for (i in 0 until arts.length()) {
+                                val o = arts.optJSONObject(i) ?: continue
+                                if (o.optString("id") == art.id) o.put("isFavorite", !art.isFavorite)
+                            }
+                            mCopy.put("artifacts", arts).put("updatedAt", System.currentTimeMillis())
+                            agentMissions[mIdx] = mCopy
+                            scope.launch { runCatching { Backend.fsPatch("autonoma_missions", targetMid, JSONObject().put("artifacts", arts).put("updatedAt", System.currentTimeMillis())) } }
+                        }
+                    }
+                },
+                onGoChat = { agentTab = "chat" },
+                modifier = Modifier.weight(1f).fillMaxWidth(),
+            )
+            studio?.id == "agent" && agentTab == "sources" -> AgentSourcesTabView(
+                sources = agentSources,
+                save = saveAgentSources,
+                onLaunchWithSources = { prompt -> agentTab = "chat"; send(prompt) },
+                modifier = Modifier.weight(1f).fillMaxWidth(),
+            )
             loading -> Box(Modifier.weight(1f).fillMaxWidth().padding(bottom = dockH), contentAlignment = Alignment.Center) { CircularProgressIndicator(Modifier.size(28.dp), strokeWidth = 2.5.dp) }
             msgs.isEmpty() -> EmptyChat(studio, Modifier.weight(1f).padding(bottom = dockH)) { input = it }
             else -> LazyColumn(Modifier.weight(1f).fillMaxWidth(), state = list, contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 20.dp, bottom = 20.dp + dockH), verticalArrangement = Arrangement.spacedBy(18.dp)) {
@@ -897,7 +1191,7 @@ fun ChatScreen(preview: Boolean, draft: String = "", sample: List<Msg> = emptyLi
                         else runCatching { JSONObject(Backend.get("/api/developer/snapshots?workspaceId=" + java.net.URLEncoder.encode(workspaceId ?: "", "UTF-8"))).optJSONArray("snapshots")?.let { a -> (0 until a.length()).map { a.getJSONObject(it) } } }.getOrNull() ?: emptyList()
                     }
                 }
-                "sources" -> { showSources = true; BuildMore.consume() }
+                "sources" -> { if (studio?.id == "agent") agentTab = "sources" else showSources = true; BuildMore.consume() }
                 "memory" -> { showMemory = true; BuildMore.consume() }
                 "publish" -> { BuildPub.sheet = "publish"; BuildMore.consume() }
                 else -> {}
@@ -961,11 +1255,19 @@ fun ChatScreen(preview: Boolean, draft: String = "", sample: List<Msg> = emptyLi
                     Text(fmtTime(sn.optLong("createdAt")) + " · " + (sn.optJSONArray("modifiedPaths")?.length() ?: 0) + " " + tr(R.string.dv_files), color = Muted, fontSize = 12.sp) }
                 TextButton({ if (!preview) scope.launch { runCatching { Backend.call("/api/developer/rollback", JSONObject().put("workspaceId", workspaceId).put("snapshotId", sn.optString("id"))) }
                     .onSuccess { msgs.add(Msg("assistant", it.optString("message").ifBlank { tr(R.string.dv_rolled) })); snaps = null }.onFailure { e -> android.widget.Toast.makeText(ctx, e.message, android.widget.Toast.LENGTH_SHORT).show() } } }) { Text(tr(R.string.dv_rollback)) } } } } }) }
-        if (showSources) AgentSourcesSheet(agentSources, { remoteId?.let { id -> if (!preview) scope.launch { runCatching { Backend.fsPatch("chats", id, JSONObject().put("sources", org.json.JSONArray(agentSources.toList())).put("updatedAt", System.currentTimeMillis())) } } } }) { showSources = false }
-        if (showMemory) AgentMemorySheet(preview) { showMemory = false }
+        if (showSources) AgentSourcesSheet(agentSources, saveAgentSources, { showSources = false }, onLaunchWithSources = { prompt -> agentTab = "chat"; send(prompt) })
+        if (showMemory) AgentMemorySheet(preview, { showMemory = false }, brandContext = agentMissions.firstOrNull()?.optJSONObject("brandContext"))
         BuildPub.chatPrompt?.let { pr -> LaunchedEffect(pr) { if (!busy) { BuildPub.chatPrompt = null; send(pr) } } }
+        if (studio?.id != "agent" || agentTab == "chat") {
         // Website UiChatPanel: «إنشاء من قالب» carousel sits above the Build composer when the thread is empty.
         if (build && msgs.isEmpty() && !BuildProjects.hasAny) BuildTemplateStrip { input = it }
+        if (studio?.id == "agent" && agentSources.isNotEmpty()) {
+            AgentSourcesComposerTray(
+                sources = agentSources.toList(),
+                onRemove = { agentSources.remove(it); saveAgentSources() },
+                onOpenSources = { agentTab = "sources" },
+            )
+        }
         Composer(input, { input = it }, busy && !detached, studio, mode, { mode = it; decidedMode = null }, tier, { tier = it }, onAttach = { picker.launch(arrayOf(if (studio?.id == "dev") "*/*" else "*/*")) },
             onAttachUris = ::attachUris,
             tiers = if (build) listOf("Naje Core" to "core") else TIERS,
@@ -982,7 +1284,7 @@ fun ChatScreen(preview: Boolean, draft: String = "", sample: List<Msg> = emptyLi
                 else -> emptyList()
             },
             autoMode = autoMode, glass = studio?.id == "agent" || studio?.id == "dev", holdSend = attachments.any { it.loading },
-            liveHint = if (build && busy) buildLiveActivity(workerId) else "",
+            liveHint = if (build && busy) activeMissionLiveStatus.ifBlank { buildLiveActivity(workerId) } else "",
             onStop = {
                 stopReq = true
                 held.clear(); detached = false
@@ -990,9 +1292,11 @@ fun ChatScreen(preview: Boolean, draft: String = "", sample: List<Msg> = emptyLi
                 scope.launch { id?.let { BgTasks.items.firstOrNull { t -> t.id == it }?.stop?.let { s -> runCatching { s() } } } }
                 id?.let { BgTasks.finish(it, "cancelled") }
                 turnJob?.cancel()
+                liveMission = null; activeMissionTitle = ""; activeMissionLiveStatus = ""; cancellingMission = false
                 busy = false
                 msgs.add(Msg("assistant", if (Lang.en) "Stopped." else "وقّفت.", kind = "note"))
             }) { send(input) }
+        }
     }
     }
 }

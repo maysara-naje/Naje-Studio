@@ -255,41 +255,161 @@ val W_MODES get() = listOf(
 
 // ───────────────────────── Message ⋮ menu ─────────────────────────
 @Composable private fun MenuRow(icon: @Composable () -> Unit, label: String, trailing: (@Composable () -> Unit)? = null, onClick: () -> Unit) =
-    Row(Modifier.fillMaxWidth().clickable(onClick = onClick).padding(horizontal = 16.dp, vertical = 7.dp), verticalAlignment = Alignment.CenterVertically) {
+    Row(Modifier.fillMaxWidth().clickable(onClick = onClick).padding(horizontal = 16.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
         icon(); Spacer(Modifier.width(14.dp))
         Text(label, color = W.ink, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, lineHeight = 19.sp, modifier = Modifier.weight(1f))
         trailing?.invoke() }
 
-fun fmtPts(v: Double): String = "%.2f".format(java.util.Locale.US, v)
+/** Exact AI Studio MessageBubble.tsx formatNajePoints(n). */
+fun fmtNajePoints(n: Double): String {
+    if (!n.isFinite() || n == 0.0) return "0"
+    if (kotlin.math.abs(n) < 0.01) return "%.4f".format(java.util.Locale.US, n)
+    return "%.2f".format(java.util.Locale.US, n)
+}
 
-/** web MessageBubble 3-dots menu: w256, white, border zinc-200/90, radius 16, shadow-2xl, py-8. */
-@Composable fun MsgMoreMenu(open: Boolean, dismiss: () -> Unit, onBranch: (() -> Unit)?, onRetry: (() -> Unit)?, onSearch: (() -> Unit)?, cost: Double?, balance: Double?, tokensIn: Int?, tokensOut: Int?, fav: Boolean?, onFav: () -> Unit, extra: List<Triple<ImageVector, String, () -> Unit>> = emptyList()) {
+fun fmtPts(v: Double): String = fmtNajePoints(v)
+
+/** Exact AI Studio `chatui.pointsWithCount`: "{{count}} نقطة" / "{{count}} points". */
+fun fmtPointsWithCount(cost: Double): String {
+    val c = fmtNajePoints(cost)
+    return if (Lang.en) "$c points" else "$c نقطة"
+}
+
+private val LuStarFilled: ImageVector by lazy {
+    ImageVector.Builder("star-filled", 24.dp, 24.dp, 24f, 24f).apply {
+        addPath(
+            addPathNodes("M11.525 2.295a.53.53 0 0 1 .95 0l2.31 4.679a2.123 2.123 0 0 0 1.595 1.16l5.166.756a.53.53 0 0 1 .294.904l-3.736 3.638a2.123 2.123 0 0 0-.611 1.878l.882 5.14a.53.53 0 0 1-.771.56l-4.618-2.428a2.122 2.122 0 0 0-1.973 0L6.396 21.01a.53.53 0 0 1-.77-.56l.881-5.139a2.122 2.122 0 0 0-.611-1.879L2.16 9.795a.53.53 0 0 1 .294-.906l5.165-.755a2.122 2.122 0 0 0 1.597-1.16z"),
+            fill = SolidColor(Color(0xFFFBBF24)),
+            stroke = SolidColor(Color(0xFFF59E0B)),
+            strokeLineWidth = 2f,
+            strokeLineCap = androidx.compose.ui.graphics.StrokeCap.Round,
+            strokeLineJoin = androidx.compose.ui.graphics.StrokeJoin.Round,
+        )
+    }.build()
+}
+
+/** web MessageBubble 3-dots menu: w-64 (256dp), rounded-2xl, bg-white dark:bg-[#18191e], border zinc-200/90 dark:border-zinc-800, shadow-2xl, py-2.
+ *  Standing rule: Balance appears ONLY in the drawer — this menu shows Message Cost & token usage breakdown, never wallet balance. */
+@Composable fun MsgMoreMenu(
+    open: Boolean,
+    dismiss: () -> Unit,
+    onBranch: (() -> Unit)?,
+    onRetry: (() -> Unit)?,
+    onSearch: (() -> Unit)?,
+    cost: Double?,
+    balance: Double?,
+    tokensIn: Int?,
+    tokensOut: Int?,
+    fav: Boolean?,
+    onFav: () -> Unit,
+    extra: List<Triple<ImageVector, String, () -> Unit>> = emptyList(),
+    tokensCached: Int? = null,
+    tokensThoughts: Int? = null,
+) {
     if (!open) return
-    val ptsWord = if (Lang.en) "pts" else "نقطة"
+    val en = Lang.en
+    val dark = IsDark
+    val msgId = LocalMsgId.current
+    val cachedTok = tokensCached ?: MsgExtrasStore.cachedTokens(msgId)
+    val thoughtsTok = tokensThoughts ?: MsgExtrasStore.thoughtsTokens(msgId)
     val anim = remember { Animatable(0f) }
     LaunchedEffect(Unit) { anim.animateTo(1f, tween(150, easing = FastOutSlowInEasing)) }
+    val borderCol = if (dark) Color(0xFF27272A) else Color(0xE6E4E4E7)
+    val dividerCol = if (dark) Color(0xFF27272A) else Color(0xCCE4E4E7)
     Popup(alignment = Alignment.TopStart, offset = androidx.compose.ui.unit.IntOffset(0, with(androidx.compose.ui.platform.LocalDensity.current) { 34.dp.roundToPx() }), onDismissRequest = dismiss, properties = PopupProperties(focusable = true)) {
         var showCost by remember { mutableStateOf(PreviewFlags.screen == "msgcost") }
-        Column(Modifier.graphicsLayer { alpha = anim.value; scaleX = .96f + .04f * anim.value; scaleY = .96f + .04f * anim.value; transformOrigin = TransformOrigin(if (Lang.en) 0f else 1f, 0f) }.padding(4.dp).width(256.dp).shadow(24.dp, RoundedCornerShape(16.dp), ambientColor = Color(0x40000000), spotColor = Color(0x40000000))
-            .clip(RoundedCornerShape(16.dp)).background(if (IsDark) Color(0xFF18191E) else Color.White).border(1.dp, W.line90, RoundedCornerShape(16.dp)).padding(vertical = 8.dp)) {
+        Column(
+            Modifier
+                .graphicsLayer {
+                    alpha = anim.value
+                    scaleX = .96f + .04f * anim.value
+                    scaleY = .96f + .04f * anim.value
+                    transformOrigin = TransformOrigin(if (en) 0f else 1f, 0f)
+                }
+                .padding(4.dp)
+                .width(256.dp)
+                .shadow(24.dp, RoundedCornerShape(16.dp), ambientColor = Color(0x40000000), spotColor = Color(0x40000000))
+                .clip(RoundedCornerShape(16.dp))
+                .background(if (dark) Color(0xFF18191E) else Color.White)
+                .border(1.dp, borderCol, RoundedCornerShape(16.dp))
+                .padding(vertical = 8.dp)
+        ) {
             val ic = W.ink
-            onBranch?.let { b -> MenuRow({ Icon(LuBranch, null, Modifier.size(20.dp), tint = ic) }, if (Lang.en) "Start new chat from this message" else "بدء دردشة جديدة من هذه الرسالة") { dismiss(); b() }
-                Box(Modifier.padding(vertical = 6.dp).fillMaxWidth().height(1.dp).background(W.line80)) }
-            onRetry?.let { r -> MenuRow({ Icon(LuRefreshCw, null, Modifier.size(20.dp), tint = ic) }, if (Lang.en) "Try again" else "إعادة المحاولة") { dismiss(); r() } }
-            onSearch?.let { s -> MenuRow({ Icon(LuGlobe, null, Modifier.size(20.dp), tint = ic) }, if (Lang.en) "Search the web" else "البحث في الويب") { dismiss(); s() } }
-            val costTxt = cost?.let { "${fmtPts(it)} $ptsWord" } ?: "—"
-            MenuRow({ Image(painterResource(R.drawable.naje_coins), null, Modifier.size(20.dp)) }, if (Lang.en) "Message cost" else "تكلفة الرسالة", trailing = {
-                Text(costTxt, Modifier.clip(RoundedCornerShape(8.dp)).background(W.amber.copy(alpha = .15f)).border(1.dp, W.amber.copy(alpha = .25f), RoundedCornerShape(8.dp)).padding(horizontal = 8.dp, vertical = 2.dp),
-                    color = W.amber700, fontSize = 12.sp, fontWeight = FontWeight.ExtraBold, maxLines = 1) }) { showCost = !showCost }
-            androidx.compose.animation.AnimatedVisibility(showCost) {
-                Column(Modifier.padding(horizontal = 12.dp, vertical = 6.dp).fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(W.zinc50).border(1.dp, W.line80, RoundedCornerShape(12.dp)).padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Row { Text(if (Lang.en) "Message cost" else "تكلفة الرسالة", Modifier.weight(1f), color = W.zinc800, fontSize = 12.sp, fontWeight = FontWeight.Bold); Text(costTxt, color = W.zinc800, fontSize = 12.sp, fontWeight = FontWeight.Bold) }
-                    if (tokensIn != null || tokensOut != null) { Box(Modifier.fillMaxWidth().height(1.dp).background(W.line.copy(alpha = .7f)))
-                        Text((if (Lang.en) "Inputs: " else "المدخلات: ") + (tokensIn ?: 0), color = W.icon, fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
-                        Text((if (Lang.en) "Outputs: " else "المخرجات: ") + (tokensOut ?: 0), color = W.icon, fontSize = 11.sp, fontWeight = FontWeight.SemiBold) }
-                } }
-            if (fav != null) MenuRow({ if (fav) Icon(LuStar, null, Modifier.size(20.dp), tint = W.amber) else Icon(LuStar, null, Modifier.size(20.dp), tint = ic) },
-                if (fav) (if (Lang.en) "Remove from favorites" else "إزالة من المفضلة") else (if (Lang.en) "Save to favorites" else "حفظ في المفضلة")) { dismiss(); onFav() }
+            // 1. Start new chat from this message
+            onBranch?.let { b ->
+                MenuRow({ Icon(LuBranch, null, Modifier.size(20.dp), tint = ic) }, if (en) "Start new chat from this message" else "بدء دردشة جديدة من هالرسالة") { dismiss(); b() }
+                Box(Modifier.padding(vertical = 6.dp).fillMaxWidth().height(1.dp).background(dividerCol))
+            }
+            // 2. Try again
+            onRetry?.let { r ->
+                MenuRow({ Icon(LuRefreshCw, null, Modifier.size(20.dp), tint = ic) }, if (en) "Try again" else "إعادة المحاولة") { dismiss(); r() }
+            }
+            // 3. Search the web
+            onSearch?.let { s ->
+                MenuRow({ Icon(LuGlobe, null, Modifier.size(20.dp), tint = ic) }, if (en) "Search the web" else "البحث في الويب") { dismiss(); s() }
+            }
+            // 4. Message cost (expandable with exact usage fields; balance stays drawer-only per owner rule)
+            val costTxt = cost?.let { fmtPointsWithCount(it) } ?: "—"
+            MenuRow(
+                icon = { Image(painterResource(R.drawable.naje_coins), null, Modifier.size(20.dp)) },
+                label = if (en) "Message cost" else "تكلفة الرسالة",
+                trailing = {
+                    Text(
+                        costTxt,
+                        Modifier
+                            .clip(RoundedCornerShape(8.dp))
+                            .background(W.amber.copy(alpha = .15f))
+                            .border(1.dp, W.amber.copy(alpha = .25f), RoundedCornerShape(8.dp))
+                            .padding(horizontal = 8.dp, vertical = 2.dp),
+                        color = W.amber700,
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.ExtraBold,
+                        maxLines = 1,
+                    )
+                },
+            ) { showCost = !showCost }
+            AnimatedVisibility(showCost) {
+                val hasUsage = tokensIn != null || tokensOut != null || (cachedTok ?: 0) > 0 || (thoughtsTok ?: 0) > 0
+                Column(
+                    Modifier
+                        .padding(horizontal = 12.dp, vertical = 6.dp)
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(12.dp))
+                        .background(if (dark) Color(0xE618181B) else Color(0xFFFAFAFA))
+                        .border(1.dp, dividerCol, RoundedCornerShape(12.dp))
+                        .padding(12.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                        Text(if (en) "Message cost" else "تكلفة الرسالة", color = if (dark) Color(0xFFE4E4E7) else Color(0xFF27272A), fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                        Text(costTxt, color = if (dark) Color(0xFFE4E4E7) else Color(0xFF27272A), fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                    }
+                    if (hasUsage) {
+                        Box(Modifier.fillMaxWidth().height(1.dp).background(if (dark) Color(0xFF27272A) else Color(0xB3E4E4E7)))
+                        val tokCol = if (dark) Color(0xFFA1A1AA) else Color(0xFF52525B)
+                        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                            Text(if (en) "Input: ${tokensIn ?: 0}" else "مدخلات: ${tokensIn ?: 0}", color = tokCol, fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
+                            Text(if (en) "Output: ${tokensOut ?: 0}" else "مخرجات: ${tokensOut ?: 0}", color = tokCol, fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
+                            if ((cachedTok ?: 0) > 0) {
+                                Text(if (en) "Cache: $cachedTok" else "كاش: $cachedTok", color = tokCol, fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
+                            }
+                            if ((thoughtsTok ?: 0) > 0) {
+                                Text(if (en) "Thinking: $thoughtsTok" else "تفكير: $thoughtsTok", color = tokCol, fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
+                            }
+                        }
+                    }
+                }
+            }
+            // 5. Save to favorites (chatui.saved / chatui.saveFavorite + filled amber star when saved)
+            if (fav != null) {
+                MenuRow(
+                    icon = {
+                        if (fav) Icon(LuStarFilled, null, Modifier.size(20.dp), tint = Color.Unspecified)
+                        else Icon(LuStar, null, Modifier.size(20.dp), tint = ic)
+                    },
+                    label = if (fav) (if (en) "Saved" else "محفوظة") else (if (en) "Save to favorites" else "حفظ في المفضلة"),
+                ) { dismiss(); onFav() }
+            }
             extra.forEach { (i, l, go) -> MenuRow({ Icon(i, null, Modifier.size(20.dp), tint = ic) }, l) { dismiss(); go() } }
         }
     }

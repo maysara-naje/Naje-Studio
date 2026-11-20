@@ -529,7 +529,10 @@ fun ChatScreen(preview: Boolean, draft: String = "", sample: List<Msg> = emptyLi
                         // Naje Build: follow-ups edit this chat's Next.js project (only the files the change needs).
                         if (tc.optString("name") == "fullstack_engineer") { BuildPub.projectId(ctx)?.let { put("buildProjectId", it) }; put("chatId", remoteId ?: localId) } })
                         .put("brandContext", brand).put("missionContext", mctx).put("stepTitle", tc.optString("title")).put("idempotencyKey", k2)
-                    suspend fun exec(k2: String, note: String?): JSONObject = if (tc.optString("name") == "fullstack_engineer") { val t0 = System.currentTimeMillis() / 1000 - 15; try {
+                    suspend fun exec(k2: String, note: String?): JSONObject = if (tc.optString("name") == "fullstack_engineer") { val t0 = System.currentTimeMillis() / 1000 - 15
+                        // The chat's project may exist before this step (created on the first send): remember its version to see a new one land.
+                        val pid0 = BuildPub.projectId(ctx); val v0 = if (pid0 == null) 0 else loadBuildProjects(false).firstOrNull { it.optString("id") == pid0 }?.optInt("current_version") ?: 0
+                        try {
                         var done: JSONObject? = null
                         Backend.executeToolStream(body(k2, note)) { ev -> WorkLive.ingest(ev, missionId); when (ev.optString("type")) {
                             "progress" -> { steps[i] = steps[i].copy(output = ev.optString("statusMessage").ifBlank { ev.optString("activeFilePath").ifBlank { ev.optJSONObject("progress")?.optString("statusMessage").orEmpty() } }); upd(steps.toList()) }
@@ -540,13 +543,15 @@ fun ChatScreen(preview: Boolean, draft: String = "", sample: List<Msg> = emptyLi
                         if (e is kotlinx.coroutines.CancellationException) throw e
                         // The build keeps running on the server when the stream drops (timeout, app in background):
                         // wait for the project this step started and adopt it instead of failing the mission.
-                        suspend fun fresh(): JSONObject? = loadBuildProjects(false).firstOrNull { it.optLong("created_at") >= t0 }
-                        var proj: JSONObject = fresh() ?: throw e
-                        val until = System.currentTimeMillis() + 600_000
-                        while (proj.optString("status") != "ready" && System.currentTimeMillis() < until) {
+                        suspend fun fresh(): JSONObject? = loadBuildProjects(false).let { ps -> ps.firstOrNull { pid0 != null && it.optString("id") == pid0 } ?: ps.firstOrNull { it.optLong("created_at") >= t0 } ?: ps.firstOrNull { it.optLong("updated_at") >= t0 } }
+                        // Built = a version newer than before this step, with a live preview.
+                        fun built(p: JSONObject) = p.optInt("current_version") > (if (p.optString("id") == pid0) v0 else 0) && p.optString("preview_url").startsWith("http")
+                        var proj: JSONObject = fresh() ?: run { kotlinx.coroutines.delay(5_000); fresh() } ?: throw e
+                        val until = System.currentTimeMillis() + 900_000
+                        while (!built(proj) && System.currentTimeMillis() < until) {
                             steps[i] = steps[i].copy(output = if (Lang.en) "Still building on the server…" else "البناء مكمّل على السيرفر…"); upd(steps.toList())
                             kotlinx.coroutines.delay(10_000); proj = fresh() ?: proj }
-                        if (proj.optString("status") != "ready") throw e
+                        if (!built(proj)) throw e
                         BuildPub.adopt(ctx, proj, null); BuildView.url = proj.optString("preview_url").takeIf { it.startsWith("http") }
                         JSONObject().put("output", JSONObject().put("projectName", proj.optString("name")).put("previewUrl", proj.optString("preview_url")).put("message", (if (Lang.en) "Site ready: " else "الموقع جاهز: ") + proj.optString("name")))
                     } } else Backend.call("/api/agent/execute-tool", body(k2, note))

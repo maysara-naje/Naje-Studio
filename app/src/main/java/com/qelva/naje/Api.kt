@@ -396,7 +396,7 @@ object Backend {
     suspend fun sourceDelete(ws: String, itemId: String) { raw(BuildConfig.API_BASE + "/api/source/item", JSONObject().put("workspaceId", ws).put("itemId", itemId), "DELETE") }
 
     /** SSE reader (format of readNajeSse on web): "data: {json}" blocks, "[DONE]" ends. */
-    suspend fun sse(path: String, body: JSONObject, onEvent: suspend (JSONObject) -> Unit) = withContext(Dispatchers.IO) {
+    suspend fun sse(path: String, body: JSONObject, capS: Long = SSE_CAP_S, onEvent: suspend (JSONObject) -> Unit) = withContext(Dispatchers.IO) {
         var force = false
         var inflightTries = 0
         while (true) {
@@ -406,7 +406,7 @@ object Backend {
             tok?.let { b.header("Authorization", "Bearer $it") }
             b.post(body.toString().toRequestBody("application/json".toMediaType()))
             val retry = try {
-                exec(b.build(), SSE_CAP_S, stream = true) { r ->
+                exec(b.build(), capS, stream = true) { r ->
                     if (!r.isSuccessful) {
                         if (r.code == 401 && !force && auth?.currentUser != null) { r.close(); return@exec true }
                         val t = r.body?.string().orEmpty(); apiLog("SSE HTTP ${r.code} ${BuildConfig.API_BASE}$path body=${t.take(180)}")
@@ -457,7 +457,9 @@ object Backend {
             force = true
         }
     }
-    suspend fun executeToolStream(body: JSONObject, onEvent: suspend (JSONObject) -> Unit) = sse("/api/agent/execute-tool-stream", body, onEvent)
+    // Owner 11-20 (Build dropped stream): a full site build streams for 5–15 min with server heartbeats; the 300s chat cap cut it
+    // mid-build. Tool streams get 25 min (idle still bounded by the 300s stream read timeout).
+    suspend fun executeToolStream(body: JSONObject, onEvent: suspend (JSONObject) -> Unit) = sse("/api/agent/execute-tool-stream", body, 1500L, onEvent)
 
     /** generation_jobs (Firestore) and surface work (/api/work) polling until terminal. */
     /** Polls a job. Long videos are made server-side as chained segments; the job doc may carry

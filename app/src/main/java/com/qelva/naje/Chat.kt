@@ -172,6 +172,7 @@ fun ChatScreen(preview: Boolean, draft: String = "", sample: List<Msg> = emptyLi
         }
     }
     var attachErr by remember { mutableStateOf<String?>(null) }
+    var najeComputer by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope(); val list = rememberLazyListState(); val view = androidx.compose.ui.platform.LocalView.current
     LaunchedEffect(msgs.size) { if (msgs.isNotEmpty()) list.animateScrollToItem(msgs.size - 1) }
     LaunchedEffect(remoteId) { val rid = remoteId; if (!preview && rid != null && msgs.isEmpty()) {
@@ -353,6 +354,7 @@ fun ChatScreen(preview: Boolean, draft: String = "", sample: List<Msg> = emptyLi
                 val grounded = t
                 val body = JSONObject().put("prompt", grounded).put("history", history).put("images", imgs).put("workspaceId", ws ?: "")
                     .put("modelTier", if (studio.id == "source") "lite" else if (build) "core" else (tier.second ?: "core"))
+                    .put("najeComputer", najeComputer)
                 if (studio.id == "dev") body.put("intent", when (effMode) { tr(R.string.s_f73ee1fe) -> "audit"; tr(R.string.s_7651effd) -> "brief"; else -> "chat" })
                 else body.put("allowWeb", mode == tr(R.string.s_ab79fc14)).put("fleetNote", if (Lang.en) "Answer only from the attached sources. If it is not there, say the source does not say." else "أجب فقط من المصادر المرفقة. إذا لم تجد الجواب قل: لم أجد في المصادر.")
                 runCatching { Backend.sse(if (studio.id == "dev") "/api/developer/chat" else "/api/source/chat", body) { ev ->
@@ -685,6 +687,8 @@ fun ChatScreen(preview: Boolean, draft: String = "", sample: List<Msg> = emptyLi
                 if (Lang.en) "Pick a repo and branch; Naje continues on it" else "اختار مستودع وفرع، وناجي بيكمّل عليه") { BuildPub.sheet = "gh-import" }))) else emptyList(),
             autoMode = autoMode, glass = studio?.id == "agent" || studio?.id == "dev", holdSend = attachments.any { it.loading },
             liveHint = if (build && busy) buildLiveActivity(workerId) else "",
+            computer = najeComputer,
+            onComputer = { toggleNajeComputer(ctx, najeComputer) { najeComputer = it } },
             onStop = {
                 stopReq = true
                 held.clear(); detached = false
@@ -735,7 +739,7 @@ fun modeSub(m: String): String = when (m) {
 @Composable
 fun Composer(input: String, onInput: (String) -> Unit, busy: Boolean, studio: Studio?, mode: String, onMode: (String) -> Unit,
              tier: Pair<String, String?>, onTier: (Pair<String, String?>) -> Unit, onAttach: () -> Unit = {}, tiers: List<Pair<String, String?>> = TIERS,
-             menu: List<MenuGroup> = emptyList(), note: String? = null, modeRows: Boolean = true, autoMode: String? = null, glass: Boolean = false, solid: Boolean = false, holdSend: Boolean = false, liveHint: String = "", onStop: (() -> Unit)? = null, onSend: () -> Unit) {
+             menu: List<MenuGroup> = emptyList(), note: String? = null, modeRows: Boolean = true, autoMode: String? = null, glass: Boolean = false, solid: Boolean = false, holdSend: Boolean = false, liveHint: String = "", computer: Boolean = false, onComputer: (() -> Unit)? = null, onStop: (() -> Unit)? = null, onSend: () -> Unit) {
     // t413u: an uncluttered box. Text on top; one tool row: visual LEFT send + mic, visual RIGHT model chip + "+". Everything else is in the + sheet.
     LaunchedEffect(input.isNotBlank()) { if (input.isNotBlank()) Backend.warm() }   // warm the server while the user types
     var tierMenu by remember { mutableStateOf(false) }
@@ -867,7 +871,9 @@ fun Composer(input: String, onInput: (String) -> Unit, busy: Boolean, studio: St
                                         else "ابنِ تطبيقاً باستخدام تقنية Three.js & Canvas 3D: أنشئ مشهد 3D متطور باستخدام Three.js مع إضاءات وظلال حركية وكاميرا قابلة للتدوير."
                                     onInput(if (input.isBlank()) inj else (input.trimEnd() + "\n\n" + inj))
                                 },
-                                onLinks = { buildPlus = false; linkDlg = true })
+                                onLinks = { buildPlus = false; linkDlg = true },
+                                computer = computer,
+                                onComputer = onComputer?.let { fn -> { buildPlus = false; fn() } })
                         }
                     } else {
                         if (tiers.size > 1) Box {
@@ -898,6 +904,9 @@ fun Composer(input: String, onInput: (String) -> Unit, busy: Boolean, studio: St
                 MenuRow(when (m) { tr(R.string.s_8fc75cd7) -> Icons.Outlined.Checklist; tr(R.string.s_7651effd) -> Icons.Outlined.PlayArrow; tr(R.string.s_f73ee1fe) -> Icons.Outlined.RateReview; else -> Icons.Outlined.ChatBubbleOutline },
                     m + if (k == 0 && autoMode == null) (if (Lang.en) " (default)" else " (الافتراضي)") else "", modeSub(m), on = m == mode) { onMode(m); sheet = false } }))
             addAll(menu.map { g -> g.copy(rows = g.rows.map { r -> r.copy(onClick = { sheet = false; r.onClick() }) }) })
+            onComputer?.let { fn ->
+                add(MenuGroup(null, listOf(MenuRow(LuMonitor, najeComputerTitle(), najeComputerSub(computer), on = computer) { sheet = false; fn() })))
+            }
         }
         ComposerSheet(groups, note) { sheet = false }
     }

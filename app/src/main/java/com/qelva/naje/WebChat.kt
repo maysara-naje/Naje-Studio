@@ -63,7 +63,7 @@ import org.json.JSONObject
 
 /** Settings state of one web chat (mirrors Chat.tsx + *ChatPanel.tsx). */
 class GenSettings {
-    var textTier by mutableStateOf("lite"); var grounding by mutableStateOf(false); var thinkDeep by mutableStateOf(false)
+    var textTier by mutableStateOf("lite"); var grounding by mutableStateOf(false); var thinkDeep by mutableStateOf(false); var najeComputer by mutableStateOf(false)
     var imageModel by mutableStateOf("spectra"); var imageQuality by mutableStateOf("standard"); var imagePreset by mutableStateOf(""); var aspect by mutableStateOf("1:1")
     var videoModel by mutableStateOf("veo"); var videoRes by mutableStateOf("720p"); var videoDur by mutableStateOf("4"); var videoAspect by mutableStateOf("16:9")
     var voiceMode by mutableStateOf("single"); var voiceTier by mutableStateOf("core"); var voice by mutableStateOf("Kore"); var spk1 by mutableStateOf("Puck"); var spk2 by mutableStateOf("Kore")
@@ -82,7 +82,7 @@ class GenSettings {
         "image" -> IMAGE_MODELS.firstOrNull { it.id == imageModel }?.label ?: "Naje Imagine"; "video" -> VIDEO_MODELS.firstOrNull { it.id == videoModel }?.label ?: videoModel
         "voice" -> VOICE_TIERS.firstOrNull { it.id == voiceTier }?.label ?: voiceTier; "ui", "document" -> TEXT_TIERS.firstOrNull { it.id == uiTier }?.label ?: uiTier; else -> TEXT_TIERS.firstOrNull { it.id == textTier }?.label ?: textTier }
     fun body(type: String, prompt: String, chatId: String?, history: JSONArray, files: JSONArray) = JSONObject().put("chatId", chatId).put("prompt", prompt).put("type", type)
-        .put("history", history).put("files", files).put("enableSearchGrounding", false).put("autoSearch", type == "text" || type == "general").put("textRiskAcknowledged", false).apply {
+        .put("history", history).put("files", files).put("enableSearchGrounding", false).put("autoSearch", type == "text" || type == "general").put("najeComputer", najeComputer).put("textRiskAcknowledged", false).apply {
             when (type) {
                 "text" -> { put("model", textTier); put("config", JSONObject().put("aspectRatio", aspect).put("quality", imageQuality)) }
                 "ui" -> { put("model", uiTier); put("mode", uiMode); put("config", JSONObject().put("aspectRatio", aspect).put("quality", imageQuality)) }
@@ -674,6 +674,9 @@ fun WebChatScreen(preview: Boolean, type: String, draft: String = "", sample: Li
                     { attachMenu = false }, thinking = st.thinkDeep, onThinking = if (textBox) ({ st.thinkDeep = it }) else null, search = st.grounding, onSearch = if (textBox) ({ st.grounding = it }) else null,
                     onSkills = if (textBox && !TempChat.on) ({ attachMenu = false; showAttachSkills = true }) else null, onConnectors = null,
                     onStyles = if (type == "image" || type == "video") ({ attachMenu = false; showTmpl = true }) else null,
+                    computerOnly = type == "voice",
+                    computer = st.najeComputer,
+                    onComputer = { attachMenu = false; toggleNajeComputer(ctx, st.najeComputer) { st.najeComputer = it } },
                     onPaste = if (!textBox) null else {
                         {
                             attachMenu = false
@@ -967,7 +970,6 @@ fun WebComposer(input: String, onInput: (String) -> Unit, busy: Boolean, onStop:
                 }
             }
             @Composable fun AttachPlus() {
-                if (type == "voice") return
                 Box {
                     Box(Modifier.size(32.dp).clip(RoundedCornerShape(10.dp)).background(if (attachOpen) W.ink else androidx.compose.ui.graphics.Color.Transparent).border(1.dp, if (attachOpen) W.ink else W.line, RoundedCornerShape(10.dp)).clickable(onClick = { if (!attachOpen) onAttach() }, indication = null, interactionSource = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }).semantics { contentDescription = tr(R.string.s_02e23e7e) }, contentAlignment = Alignment.Center) {
                         Icon(LuPlus, null, tint = if (attachOpen) W.inverse else W.zinc700, modifier = Modifier.size(16.dp).graphicsLayer { rotationZ = if (attachOpen) 45f else 0f })
@@ -1238,7 +1240,8 @@ fun playSample(voice: String) { runCatching { samplePlayer?.release(); samplePla
 /** §B4 + §B6: attach popover groups (camera/photos/files · skills/connectors) and think/search toggles. */
 @Composable fun AttachSheet(image: Boolean, onImage: () -> Unit, onCamera: () -> Unit, onFiles: () -> Unit, dismiss: () -> Unit,
     thinking: Boolean = false, onThinking: ((Boolean) -> Unit)? = null, search: Boolean = false, onSearch: ((Boolean) -> Unit)? = null,
-    onSkills: (() -> Unit)? = null, onConnectors: (() -> Unit)? = null, onPaste: (() -> Unit)? = null, onStyles: (() -> Unit)? = null) =
+    onSkills: (() -> Unit)? = null, onConnectors: (() -> Unit)? = null, onPaste: (() -> Unit)? = null, onStyles: (() -> Unit)? = null,
+    computerOnly: Boolean = false, computer: Boolean = false, onComputer: (() -> Unit)? = null) =
     Column(Modifier.padding(6.dp)) {
         @Composable fun row(ic: androidx.compose.ui.graphics.vector.ImageVector, label: String, go: () -> Unit, hint: String? = null, on: Boolean = false) {
             Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).clickable(onClick = go).padding(horizontal = 8.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -1251,21 +1254,27 @@ fun playSample(voice: String) { runCatching { samplePlayer?.release(); samplePla
                 if (on) Box(Modifier.size(20.dp).clip(CircleShape).background(Ink), contentAlignment = Alignment.Center) { Icon(Icons.Outlined.Check, null, Modifier.size(12.dp), tint = Paper) }
             }
         }
-        onStyles?.let { go -> row(if (image) Icons.Outlined.Palette else Icons.Outlined.Movie, if (image) (if (Lang.en) "Image styles" else "أنماط وتأثيرات الصور") else (if (Lang.en) "Video styles" else "أنماط وتصاميم الفيديو"), go, if (image) (if (Lang.en) "Browse a visual style" else "استعراض واختيار نمط بصري") else (if (Lang.en) "50 cinematic styles" else "استعراض الـ 50 نمطاً سينمائياً")) }
-        row(Icons.Outlined.Image, if (Lang.en) "Upload image" else "رفع صورة", onImage, if (Lang.en) "From the album" else "من الألبوم")
-        row(Icons.Outlined.PhotoCamera, if (Lang.en) "Open the camera" else "فتح الكاميرا", onCamera, if (Lang.en) "A photo from the camera" else "صورة من الكاميرا")
-        row(Icons.Outlined.AttachFile, if (Lang.en) "Attach a file" else "إرفاق ملف", onFiles, if (Lang.en) "A document or media" else "مستند أو وسائط")
-        if (onPaste != null) row(Icons.Outlined.ContentPaste, if (Lang.en) "Paste image" else "الصق صورة", onPaste)
-        // Skills / Connectors only when a real handler is wired — never dead buttons.
-        if (onSkills != null || onConnectors != null) {
-            NajeDivider(Modifier.padding(vertical = 10.dp))
-            onSkills?.let { go -> row(Icons.Outlined.Extension, if (Lang.en) "Skills" else "المهارات", go) }
-            onConnectors?.let { go -> row(Icons.Outlined.Hub, if (Lang.en) "Connectors" else "الموصلات", go) }
+        if (!computerOnly) {
+            onStyles?.let { go -> row(if (image) Icons.Outlined.Palette else Icons.Outlined.Movie, if (image) (if (Lang.en) "Image styles" else "أنماط وتأثيرات الصور") else (if (Lang.en) "Video styles" else "أنماط وتصاميم الفيديو"), go, if (image) (if (Lang.en) "Browse a visual style" else "استعراض واختيار نمط بصري") else (if (Lang.en) "50 cinematic styles" else "استعراض الـ 50 نمطاً سينمائياً")) }
+            row(Icons.Outlined.Image, if (Lang.en) "Upload image" else "رفع صورة", onImage, if (Lang.en) "From the album" else "من الألبوم")
+            row(Icons.Outlined.PhotoCamera, if (Lang.en) "Open the camera" else "فتح الكاميرا", onCamera, if (Lang.en) "A photo from the camera" else "صورة من الكاميرا")
+            row(Icons.Outlined.AttachFile, if (Lang.en) "Attach a file" else "إرفاق ملف", onFiles, if (Lang.en) "A document or media" else "مستند أو وسائط")
+            if (onPaste != null) row(Icons.Outlined.ContentPaste, if (Lang.en) "Paste image" else "الصق صورة", onPaste)
+            // Skills / Connectors only when a real handler is wired — never dead buttons.
+            if (onSkills != null || onConnectors != null) {
+                NajeDivider(Modifier.padding(vertical = 10.dp))
+                onSkills?.let { go -> row(Icons.Outlined.Extension, if (Lang.en) "Skills" else "المهارات", go) }
+                onConnectors?.let { go -> row(Icons.Outlined.Hub, if (Lang.en) "Connectors" else "الموصلات", go) }
+            }
+            if (onThinking != null || onSearch != null) {
+                NajeDivider(Modifier.padding(vertical = 10.dp))
+                onThinking?.let { set -> row(Icons.Outlined.Psychology, if (Lang.en) "Think deeper" else "تفكير أعمق", { set(!thinking) }, if (thinking) (if (Lang.en) "On" else "مفعّل") else (if (Lang.en) "Off" else "متوقف"), thinking) }
+                onSearch?.let { set -> row(Icons.Outlined.TravelExplore, if (Lang.en) "Web search" else "البحث في الويب", { set(!search) }, if (search) (if (Lang.en) "Active — live sources" else "مفعّل — بحث حي بالمصادر") else (if (Lang.en) "Search live web sources" else "بحث مباشر في الإنترنت"), search) }
+            }
         }
-        if (onThinking != null || onSearch != null) {
-            NajeDivider(Modifier.padding(vertical = 10.dp))
-            onThinking?.let { set -> row(Icons.Outlined.Psychology, if (Lang.en) "Think deeper" else "تفكير أعمق", { set(!thinking) }, if (thinking) (if (Lang.en) "On" else "مفعّل") else (if (Lang.en) "Off" else "متوقف"), thinking) }
-            onSearch?.let { set -> row(Icons.Outlined.TravelExplore, if (Lang.en) "Web search" else "البحث في الويب", { set(!search) }, if (search) (if (Lang.en) "Active — live sources" else "مفعّل — بحث حي بالمصادر") else (if (Lang.en) "Search live web sources" else "بحث مباشر في الإنترنت"), search) }
+        onComputer?.let { go ->
+            if (!computerOnly) NajeDivider(Modifier.padding(vertical = 8.dp))
+            row(LuMonitor, najeComputerTitle(), go, najeComputerSub(computer), computer)
         }
     }
 

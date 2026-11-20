@@ -162,6 +162,7 @@ private object BrandSamples {
     var err by remember { mutableStateOf<String?>(null) }
     var projects by remember { mutableStateOf<List<JSONObject>>(if (preview) BrandSamples.projects else emptyList()) }
     var accessKnown by remember { mutableStateOf(preview) }
+    var najeComputer by remember { mutableStateOf(false) }
     val editing = job?.let { it.optString("status") == "done" && it.optBoolean("editable", true) } == true
 
     suspend fun reloadProjects() { runCatching { Backend.v1Get("/brand/jobs").optJSONArray("data") }.getOrNull()?.let { projects = it.objs() } }
@@ -422,6 +423,7 @@ private object BrandSamples {
             for (attempt in 0 until 3) {
                 // Contract: POST /brand/jobs {brief_id, max_points}. 409 = brief_busy (retry), quote_changed (re-quote) or brief_not_ready.
                 val body = JSONObject().put("brief_id", br.id).put("chat_id", chatId)
+                if (najeComputer) body.put("najeComputer", true)
                 q?.optDouble("max_points")?.takeIf { !it.isNaN() }?.let { body.put("max_points", it) }
                 res = runCatching { Backend.v1("/brand/jobs", body) }
                 val e = res.exceptionOrNull() as? ApiError
@@ -580,7 +582,8 @@ private object BrandSamples {
                 val core = "Naje Core" to "core"
                 Composer(input, { input = it }, (busy && job?.optString("status") != "running") || briefBusy, studio, if (autoKind) autoLabel else kind.first, {},
                     core, {}, onAttach = { if (attachments.size < 6) picker.launch(BRAND_FILE_TYPES) }, tiers = listOf(core),
-                    menu = menu, note = null, modeRows = false, solid = true, holdSend = attachments.any { it.loading }) { send() }
+                    menu = menu, note = null, modeRows = false, solid = true, holdSend = attachments.any { it.loading },
+                    computer = najeComputer, onComputer = { toggleNajeComputer(ctx, najeComputer) { najeComputer = it } }) { send() }
                 }
             }
               }

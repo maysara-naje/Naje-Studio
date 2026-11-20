@@ -30,6 +30,43 @@ fun activeSub(planId: String): JSONObject? {
     return null
 }
 
+/** True when the user holds ANY active monthly subscription (or is admin). */
+fun hasAnyActiveMonthlySub(): Boolean {
+    if (UserFlags.admin) return true
+    val subs = Billing.wallet.value?.optJSONArray("subscriptions") ?: return false
+    for (i in 0 until subs.length()) {
+        val s = subs.optJSONObject(i) ?: continue
+        if (s.optBoolean("active")) return true
+    }
+    return false
+}
+
+fun najeComputerTitle(): String = if (Lang.en) "Naje Computer" else "كمبيوتر ناجي"
+
+fun najeComputerSub(active: Boolean, eligible: Boolean = hasAnyActiveMonthlySub()): String = when {
+    active -> if (Lang.en) "Active · billed per minute from balance" else "مفعّل · يُحسب بالدقيقة من الرصيد"
+    eligible -> if (Lang.en) "Run code, browser & files · per minute" else "تشغيل كود ومتصفح وملفات · بالدقيقة من الرصيد"
+    else -> if (Lang.en) "Available on any monthly plan" else "متاح لمشتركي أي باقة شهرية"
+}
+
+/** Toggle «كمبيوتر ناجي» from any chat + menu; guides non-subscribers to monthly plans. */
+fun toggleNajeComputer(ctx: android.content.Context, current: Boolean, set: (Boolean) -> Unit) {
+    if (!hasAnyActiveMonthlySub()) {
+        val msg = if (Lang.en) "Naje Computer is available on any monthly plan (billed per minute from balance)."
+            else "كمبيوتر ناجي متاح لمشتركي أي باقة شهرية (ويُحسب بالدقيقة من الرصيد)."
+        android.widget.Toast.makeText(ctx, msg, android.widget.Toast.LENGTH_LONG).show()
+        PayGate.show = true
+        return
+    }
+    val next = !current
+    set(next)
+    if (next) {
+        val msg = if (Lang.en) "Naje Computer enabled · billed per minute from balance"
+            else "تم تفعيل كمبيوتر ناجي · يُحسب بالدقيقة من الرصيد"
+        android.widget.Toast.makeText(ctx, msg, android.widget.Toast.LENGTH_SHORT).show()
+    }
+}
+
 /** Top of the packs sheet: balance, which points expire when, and the plan's renewal date. */
 @Composable fun WalletSummary() {
     val w = Billing.wallet.value ?: return

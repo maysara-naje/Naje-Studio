@@ -117,11 +117,13 @@ fun buildLiveActivity(id: String? = null): String {
     onFiles: () -> Unit,
     onSkills: () -> Unit,
     onLinks: () -> Unit,
+    computer: Boolean = false,
+    onComputer: (() -> Unit)? = null,
 ) {
     if (!expanded) return
     Popup(alignment = Alignment.BottomEnd, offset = androidx.compose.ui.unit.IntOffset(0, -48),
         onDismissRequest = onDismiss, properties = PopupProperties(focusable = true)) {
-        Column(Modifier.width(200.dp).shadow(16.dp, RoundedCornerShape(16.dp)).clip(RoundedCornerShape(16.dp))
+        Column(Modifier.width(220.dp).shadow(16.dp, RoundedCornerShape(16.dp)).clip(RoundedCornerShape(16.dp))
             .background(if (IsDark) Color(0xFF151824) else Color.White)
             .border(1.dp, if (IsDark) Color(0xFF27272A) else Color(0xFFE4E4E7), RoundedCornerShape(16.dp))
             .padding(6.dp)) {
@@ -131,6 +133,20 @@ fun buildLiveActivity(id: String? = null): String {
             Box(Modifier.fillMaxWidth().padding(vertical = 4.dp).height(1.dp).background(W.line.copy(alpha = .7f)))
             PlusRow(LuLayers, L("المهارات (Skills)", "Skills"), Color(0xFF0EA5E9), onSkills)
             PlusRow(LuLink, L("الروابط (Links)", "Links"), Color(0xFFF59E0B), onLinks)
+            if (onComputer != null) {
+                Box(Modifier.fillMaxWidth().padding(vertical = 4.dp).height(1.dp).background(W.line.copy(alpha = .7f)))
+                Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).clickable(onClick = onComputer).padding(horizontal = 10.dp, vertical = 9.dp),
+                    verticalAlignment = Alignment.CenterVertically) {
+                    Icon(LuMonitor, null, Modifier.size(16.dp), tint = W.ink); Spacer(Modifier.width(10.dp))
+                    Column(Modifier.weight(1f)) {
+                        Text(najeComputerTitle(), color = W.ink, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                        Text(najeComputerSub(computer), color = W.muted, fontSize = 10.sp, maxLines = 1)
+                    }
+                    if (computer) Box(Modifier.size(18.dp).clip(CircleShape).background(W.ink), contentAlignment = Alignment.Center) {
+                        Icon(LuCheck, null, Modifier.size(11.dp), tint = W.inverse)
+                    }
+                }
+            }
         }
     }
 }

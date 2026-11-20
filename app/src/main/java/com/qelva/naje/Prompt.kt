@@ -51,6 +51,7 @@ fun PromptStudio(preview: Boolean) {
     var idea by remember { mutableStateOf<String?>(if (preview) tr(R.string.s_e65df2f7) else null) }
     val qa = remember { mutableStateListOf<Pair<String, String>>() }
     var input by remember { mutableStateOf("") }; var busy by remember { mutableStateOf(false) }
+    var attachMenu by remember { mutableStateOf(false) }; var najeComputer by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope(); val clip = LocalClipboardManager.current; val ctx = androidx.compose.ui.platform.LocalContext.current
     fun turn(text: String, force: Boolean = false) {
         if (busy || text.isBlank()) return
@@ -63,7 +64,7 @@ fun PromptStudio(preview: Boolean) {
         scope.launch {
             runCatching {
                 val acc = StringBuilder()
-                Backend.sse("/api/generate", JSONObject().put("type", "text").put("model", "core").put("prompt", enginePrompt(idea!!, qa, qa.size, force)).put("history", JSONArray()).put("files", JSONArray())) { ev ->
+                Backend.sse("/api/generate", JSONObject().put("type", "text").put("model", "core").put("prompt", enginePrompt(idea!!, qa, qa.size, force)).put("history", JSONArray()).put("files", JSONArray()).put("najeComputer", najeComputer)) { ev ->
                     ev.optString("text").takeIf { it.isNotEmpty() }?.let { acc.append(it) }; if (ev.has("replaceContent")) { acc.clear(); acc.append(ev.optString("replaceContent")) } }
                 val raw = acc.toString().trim()
                 val mdFence = Regex("```(?:md|markdown)\\s*([\\s\\S]*?)```").find(raw)
@@ -111,6 +112,12 @@ fun PromptStudio(preview: Boolean) {
             } }
             if (busy) item { Thinking() }
         }
-        WebComposer(input, { input = it }, busy, null, "text", emptyList(), onAttach = {}, onRemove = {}, onSettings = {}, grounding = false, onGrounding = {}, onSend = { turn(input) })
+        WebComposer(input, { input = it }, busy, null, "text", emptyList(), onAttach = { attachMenu = true }, onRemove = {}, onSettings = {}, grounding = false, onGrounding = {}, onSend = { turn(input) },
+            attachOpen = attachMenu, onAttachDismiss = { attachMenu = false },
+            attachPanel = {
+                AttachSheet(false, { attachMenu = false }, { attachMenu = false }, { attachMenu = false }, { attachMenu = false },
+                    computerOnly = true, computer = najeComputer,
+                    onComputer = { attachMenu = false; toggleNajeComputer(ctx, najeComputer) { najeComputer = it } })
+            })
     }
 }

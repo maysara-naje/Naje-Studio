@@ -44,6 +44,13 @@ import androidx.compose.material.icons.outlined.Shield
 import androidx.compose.material.icons.outlined.Star
 import androidx.compose.material.icons.outlined.TrackChanges
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.toArgb
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.input.key.type
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.style.TextAlign
@@ -61,6 +68,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import kotlinx.coroutines.launch
 import org.json.JSONObject
 
 /** Sends a structured reply back into the thread (ask-form answers, quiz results). Provided by MessageView. */
@@ -120,9 +128,12 @@ private fun stageHtml(raw: String): String? {
  * send/ask/toast/copy/save, glass tokens, module→THREE shim) compiled to assets/stage/stagedoc.js, plus the web's
  * local three-naje.min.js for 3D stages (the CSP blocks every network script, so 3D never ran on Android before).
  */
+enum class StageToastKind { INFO, SUCCESS }
+
 object StageRuntime {
     @Volatile private var docJs: String? = null
     @Volatile private var threeJs: String? = null
+    private const val STATE_PREFS = "naje_stage_state"
     private fun asset(c: android.content.Context, n: String) = runCatching { c.assets.open("stage/$n").bufferedReader().use { it.readText() } }.getOrNull()
     fun doc(c: android.content.Context) = docJs ?: asset(c, "stagedoc.js")?.also { docJs = it }
     fun three(c: android.content.Context) = threeJs ?: asset(c, "three-naje.min.js")?.also { threeJs = it }
@@ -130,19 +141,40 @@ object StageRuntime {
     val saved = java.util.concurrent.ConcurrentHashMap<String, JSONObject>()
     /** naje.send(text) / naje.ask(text): the chat that shows the stage sets this to its own send. */
     var send: ((String) -> Unit)? = null
+    /** naje.toast: routes to Android Snackbar inside WebChatScreen (Toast fallback elsewhere). */
+    var toast: ((String, StageToastKind) -> Unit)? = null
+    /** naje.attach: attaches generated stage asset into the chat composer. */
+    var attach: ((name: String, mimeType: String, dataUrl: String, prompt: String) -> Unit)? = null
+    fun readSavedState(c: android.content.Context, stageId: String): JSONObject {
+        saved[stageId]?.let { return it }
+        val raw = runCatching { c.getSharedPreferences(STATE_PREFS, android.content.Context.MODE_PRIVATE).getString(stageId, null) }.getOrNull()
+        val parsed = if (!raw.isNullOrBlank()) runCatching { JSONObject(raw) }.getOrNull() else null
+        return (parsed ?: JSONObject()).also { saved[stageId] = it }
+    }
+    fun writeSavedState(c: android.content.Context, stageId: String, key: String, value: Any?) {
+        val cur = readSavedState(c, stageId)
+        cur.put(key, value)
+        saved[stageId] = cur
+        runCatching { c.getSharedPreferences(STATE_PREFS, android.content.Context.MODE_PRIVATE).edit().putString(stageId, cur.toString()).apply() }
+    }
+    fun clearSavedState(c: android.content.Context, stageId: String) {
+        saved.remove(stageId)
+        runCatching { c.getSharedPreferences(STATE_PREFS, android.content.Context.MODE_PRIVATE).edit().remove(stageId).apply() }
+    }
     private val threeRx = Regex("""\b(?:THREE|OrbitControls|RoomEnvironment|naje\.create3D|naje\.three|WebGLRenderer|PerspectiveCamera|OrthographicCamera|BoxGeometry|SphereGeometry|CylinderGeometry|CapsuleGeometry|ConeGeometry|PlaneGeometry|CircleGeometry|RingGeometry|LatheGeometry|ExtrudeGeometry|TorusGeometry|BufferGeometry|IcosahedronGeometry|OctahedronGeometry|TubeGeometry|MeshStandardMaterial|MeshPhysicalMaterial|MeshBasicMaterial|MeshPhongMaterial|MeshLambertMaterial|LineBasicMaterial|PointsMaterial|AmbientLight|DirectionalLight|PointLight|HemisphereLight)\b""")
     private val threeSrcRx = Regex("""from\s+["'][^"']*three[^"']*["']|three(?:\.min|\.module)?\.js""", RegexOption.IGNORE_CASE)
     fun needsThree(raw: String) = threeRx.containsMatchIn(raw) || threeSrcRx.containsMatchIn(raw)
     /** ReplyStage.computeStageKey (FNV-1a over the first 600 chars + length). */
     fun stageId(raw: String): String { var h = 2166136261L.toInt(); raw.take(600).forEach { ch -> h = h xor ch.code; h *= 16777619 }
         return "naje_stage_" + java.lang.Long.toString(h.toLong() and 0xffffffffL, 36) + "_" + raw.length }
-    private const val BRIDGE = "<script>addEventListener('message',function(e){var d=e.data;if(!d||!d.najeStage)return;try{if(d.h)NajeStage.h(d.h);else if(d.action)NajeStage.act(JSON.stringify(d))}catch(x){}});</script>"
+    private const val BRIDGE = "<script>addEventListener('message',function(e){var d=e.data;if(!d||d.najeStage!==1)return;try{if(typeof d.h==='number'&&isFinite(d.h)&&d.h>0)NajeStage.h(Math.round(d.h));if(d.action)NajeStage.act(JSON.stringify(d))}catch(x){}});</script>"
     /** Host page: runs stageDocument(raw, host) exactly like the web iframe, then replaces itself with the result. */
-    fun page(c: android.content.Context, raw: String, dark: Boolean, rtl: Boolean, attachments: List<JSONObject>, fresh: Boolean): String? {
+    fun page(c: android.content.Context, raw: String, dark: Boolean, rtl: Boolean, attachments: List<JSONObject>, palette: JSONObject, fresh: Boolean): String? {
         val js = doc(c) ?: return null
         val id = stageId(raw)
+        val initial = if (fresh) JSONObject() else readSavedState(c, id)
         val host = JSONObject().put("dark", dark).put("dir", if (rtl) "rtl" else "ltr").put("stageId", id)
-            .put("initialState", if (fresh) JSONObject() else (saved[id] ?: JSONObject())).put("attachments", org.json.JSONArray(attachments.take(8)))
+            .put("initialState", initial).put("palette", palette).put("attachments", org.json.JSONArray(attachments.take(8)))
         val three = if (needsThree(raw)) three(c) else null
         return "<!doctype html><html><head><meta charset=\"utf-8\"></head><body>" +
             (three?.let { "<script id=\"naje-three-src\" type=\"text/plain\">" + it.replace("</script", "<\\/script", ignoreCase = true) + "</script>" } ?: "") +
@@ -155,29 +187,166 @@ object StageRuntime {
 /** The files/images of the user turn a stage answers (MessageBubble.stageAttachments): https/data URLs only. */
 val LocalStageAttachments = androidx.compose.runtime.compositionLocalOf<List<JSONObject>> { emptyList() }
 
-/** Height + the v7 bridge actions (send/ask, toast, copy, save). Nothing else reaches the app. */
-class StageHeight(private val onH: (Int) -> Unit, private val ctx: android.content.Context? = null, private val stageId: String = "") {
+private fun Color.toCssHex(): String {
+    val argb = toArgb()
+    val a = (argb ushr 24) and 0xff
+    val r = (argb ushr 16) and 0xff
+    val g = (argb ushr 8) and 0xff
+    val b = argb and 0xff
+    return if (a == 255) String.format(java.util.Locale.US, "#%02x%02x%02x", r, g, b)
+    else String.format(java.util.Locale.US, "rgba(%d,%d,%d,%.3f)", r, g, b, a / 255.0)
+}
+
+private val STAGE_DATA_URL_RX = Regex(
+    "^data:(image/(?:png|jpeg|webp|svg\\+xml)|text/(?:plain|csv|html|markdown)|application/(?:json|pdf|svg\\+xml))([^,]*),(.*)$",
+    setOf(RegexOption.IGNORE_CASE, RegexOption.DOT_MATCHES_ALL),
+)
+private val STAGE_UNSAFE_SCHEME_RX = Regex("^\\s*(?:javascript|vbscript|file):", RegexOption.IGNORE_CASE)
+private val STAGE_SAFE_MIME_RX = Regex("^(?:text/|image/svg\\+xml$|application/json$)", RegexOption.IGNORE_CASE)
+
+private fun downloadStagePayload(
+    c: android.content.Context,
+    payload: String,
+    safeName: String,
+    rawMime: String,
+    main: android.os.Handler,
+    onToast: (String, StageToastKind) -> Unit,
+) {
+    val dataMatch = STAGE_DATA_URL_RX.matchEntire(payload)
+    val mime: String
+    val bytes: ByteArray
+    if (dataMatch != null) {
+        mime = dataMatch.groupValues[1].lowercase()
+        val meta = dataMatch.groupValues[2]
+        val body = dataMatch.groupValues[3]
+        bytes = runCatching {
+            if (meta.contains("base64", ignoreCase = true)) android.util.Base64.decode(body.trim(), android.util.Base64.DEFAULT)
+            else java.net.URLDecoder.decode(body, "UTF-8").toByteArray(Charsets.UTF_8)
+        }.getOrNull() ?: return
+    } else if (!STAGE_UNSAFE_SCHEME_RX.containsMatchIn(payload)) {
+        mime = if (STAGE_SAFE_MIME_RX.containsMatchIn(rawMime)) rawMime else "text/plain;charset=utf-8"
+        bytes = payload.toByteArray(Charsets.UTF_8)
+    } else {
+        return
+    }
+
+    AppScope.scope.launch(kotlinx.coroutines.Dispatchers.IO) {
+        val baseMime = mime.substringBefore(';').ifBlank { "application/octet-stream" }
+        if (android.os.Build.VERSION.SDK_INT >= 29) {
+            val savedToDownloads = runCatching {
+                val values = android.content.ContentValues().apply {
+                    put(android.provider.MediaStore.Downloads.DISPLAY_NAME, safeName)
+                    put(android.provider.MediaStore.Downloads.MIME_TYPE, baseMime)
+                    put(android.provider.MediaStore.Downloads.IS_PENDING, 1)
+                }
+                val uri = c.contentResolver.insert(android.provider.MediaStore.Downloads.EXTERNAL_CONTENT_URI, values) ?: return@runCatching false
+                c.contentResolver.openOutputStream(uri)?.use { it.write(bytes) }
+                values.clear()
+                values.put(android.provider.MediaStore.Downloads.IS_PENDING, 0)
+                c.contentResolver.update(uri, values, null, null)
+                true
+            }.getOrDefault(false)
+            if (savedToDownloads) {
+                main.post { onToast(if (Lang.en) "Downloaded $safeName" else "تم تنزيل $safeName", StageToastKind.SUCCESS) }
+                return@launch
+            }
+        }
+        runCatching {
+            val dir = java.io.File(c.cacheDir, "docs").apply { mkdirs() }
+            val f = java.io.File(dir, safeName).apply { writeBytes(bytes) }
+            val uri = androidx.core.content.FileProvider.getUriForFile(c, c.packageName + ".files", f)
+            val intent = android.content.Intent.createChooser(
+                android.content.Intent(android.content.Intent.ACTION_SEND)
+                    .setType(baseMime)
+                    .putExtra(android.content.Intent.EXTRA_STREAM, uri)
+                    .addFlags(android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION),
+                safeName,
+            ).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)
+            c.startActivity(intent)
+        }
+    }
+}
+
+/** Height + the v7 bridge actions (send/ask, toast, copy, download, preview, attach, save). Nothing else reaches the app. */
+class StageHeight(
+    private val onH: (Int) -> Unit,
+    private val ctx: android.content.Context? = null,
+    private val stageId: String = "",
+    private val onPreview: ((String) -> Unit)? = null,
+    private val onCloseFull: (() -> Unit)? = null,
+    private val onToast: ((String, StageToastKind) -> Unit)? = null,
+) {
     private val main = android.os.Handler(android.os.Looper.getMainLooper())
+    private fun showToast(c: android.content.Context, msg: String, kind: StageToastKind) {
+        val local = onToast
+        if (local != null) {
+            local(msg, kind)
+            return
+        }
+        val global = StageRuntime.toast
+        if (global != null) global(msg, kind)
+        else android.widget.Toast.makeText(c, msg, android.widget.Toast.LENGTH_SHORT).show()
+    }
     @android.webkit.JavascriptInterface fun h(n: Int) {
-        main.post { onH(n.coerceIn(160, 720)) }
+        if (n > 0) main.post { onH(n.coerceIn(200, 1100)) }
     }
     @android.webkit.JavascriptInterface fun act(json: String) {
         val d = runCatching { JSONObject(json) }.getOrNull() ?: return
         val c = ctx ?: return
         main.post { when (d.optString("action")) {
-            "send" -> d.optString("text").trim().takeIf { it.isNotEmpty() }?.take(4000)?.let { t -> StageRuntime.send?.invoke(t) }
-            "toast" -> d.optString("text").trim().takeIf { it.isNotEmpty() }?.let { android.widget.Toast.makeText(c, it.take(160), android.widget.Toast.LENGTH_SHORT).show() }
-            "copy" -> d.optString("text").takeIf { it.isNotEmpty() }?.let { t -> (c.getSystemService(android.content.Context.CLIPBOARD_SERVICE) as? android.content.ClipboardManager)
-                ?.setPrimaryClip(android.content.ClipData.newPlainText("naje", t.take(100_000))); android.widget.Toast.makeText(c, if (Lang.en) "Copied" else "تم النسخ", android.widget.Toast.LENGTH_SHORT).show() }
-            "save" -> d.optString("key").takeIf { it.isNotEmpty() && stageId.isNotEmpty() }?.let { k -> StageRuntime.saved.getOrPut(stageId) { JSONObject() }.put(k, d.opt("value")) }
+            "send" -> d.optString("text").trim().takeIf { it.isNotEmpty() }?.take(4000)?.let { t ->
+                StageRuntime.send?.invoke(t)
+                onCloseFull?.invoke()
+            }
+            "toast" -> d.optString("text").trim().takeIf { it.isNotEmpty() }?.let { t ->
+                showToast(c, t, StageToastKind.INFO)
+            }
+            "preview" -> d.optString("data").takeIf { Regex("^(?:data:image/|https?://)", RegexOption.IGNORE_CASE).containsMatchIn(it) }?.let { src ->
+                onPreview?.invoke(src)
+            }
+            "attach" -> d.optString("data").takeIf { it.isNotEmpty() }?.let { dataUrl ->
+                val name = d.optString("filename").ifBlank { "naje-result.png" }
+                val mime = d.optString("mime").ifBlank { "image/png" }
+                val prompt = if (d.has("text") && d.opt("text") is String) d.optString("text") else ""
+                StageRuntime.attach?.invoke(name, mime, dataUrl, prompt)
+                onCloseFull?.invoke()
+                showToast(c, L("تم إرفاق النتيجة في صندوق الدردشة", "Result attached to chat box"), StageToastKind.SUCCESS)
+            }
+            "copy" -> if (d.has("text") && d.opt("text") is String) {
+                val t = d.optString("text")
+                (c.getSystemService(android.content.Context.CLIPBOARD_SERVICE) as? android.content.ClipboardManager)
+                    ?.setPrimaryClip(android.content.ClipData.newPlainText("naje", t.take(100_000)))
+                showToast(c, L("تم النسخ بنجاح", "Copied successfully"), StageToastKind.SUCCESS)
+            }
+            "download" -> d.optString("data").takeIf { it.isNotEmpty() }?.let { payload ->
+                val rawName = d.optString("filename").ifBlank { "naje-export.txt" }
+                val safeName = rawName.replace(Regex("[^\\p{L}\\p{N}._-]+"), "_").take(80).ifBlank { "naje-export.txt" }
+                downloadStagePayload(c, payload, safeName, d.optString("mime"), main) { msg, kind -> showToast(c, msg, kind) }
+            }
+            "save" -> d.optString("key").takeIf { it.isNotEmpty() && stageId.isNotEmpty() }?.let { k ->
+                StageRuntime.writeSavedState(c, stageId, k, d.opt("value"))
+            }
             else -> Unit
         } }
     }
 }
 
 @android.annotation.SuppressLint("SetJavaScriptEnabled")
-@Composable private fun StageWeb(html: String, modifier: Modifier, stageId: String = "", onHeight: (Int) -> Unit) {
+@Composable private fun StageWeb(
+    html: String,
+    hostPayload: String,
+    modifier: Modifier,
+    stageId: String = "",
+    onHeight: (Int) -> Unit,
+    onPreview: (String) -> Unit,
+    onCloseFull: (() -> Unit)? = null,
+    onToast: (String, StageToastKind) -> Unit,
+) {
     var epoch by remember { mutableIntStateOf(0) }
+    val heightState by rememberUpdatedState(onHeight)
+    val previewState by rememberUpdatedState(onPreview)
+    val closeState by rememberUpdatedState(onCloseFull)
+    val toastState by rememberUpdatedState(onToast)
     key(epoch) {
         androidx.compose.ui.viewinterop.AndroidView(factory = { c ->
             android.webkit.WebView(c).apply {
@@ -190,7 +359,17 @@ class StageHeight(private val onH: (Int) -> Unit, private val ctx: android.conte
                 settings.mixedContentMode = android.webkit.WebSettings.MIXED_CONTENT_NEVER_ALLOW
                 @Suppress("DEPRECATION") settings.allowUniversalAccessFromFileURLs = false
                 setBackgroundColor(android.graphics.Color.TRANSPARENT)
-                addJavascriptInterface(StageHeight({ onHeight(it) }, c, stageId), "NajeStage")
+                addJavascriptInterface(
+                    StageHeight(
+                        onH = { heightState(it) },
+                        ctx = c,
+                        stageId = stageId,
+                        onPreview = { previewState(it) },
+                        onCloseFull = { closeState?.invoke() },
+                        onToast = { m, k -> toastState(m, k) },
+                    ),
+                    "NajeStage",
+                )
                 webViewClient = object : android.webkit.WebViewClient() {
                     override fun shouldOverrideUrlLoading(v: android.webkit.WebView?, r: android.webkit.WebResourceRequest?) = true
                     override fun shouldInterceptRequest(v: android.webkit.WebView?, r: android.webkit.WebResourceRequest?): android.webkit.WebResourceResponse? {
@@ -205,11 +384,18 @@ class StageHeight(private val onH: (Int) -> Unit, private val ctx: android.conte
                         return true
                     }
                 }
-                tag = html
+                tag = html to hostPayload
                 loadDataWithBaseURL("https://stage.invalid/", html, "text/html", "utf-8", null)
             }
         }, modifier = modifier, update = { wv ->
-            if (wv.tag != html) { wv.tag = html; wv.loadDataWithBaseURL("https://stage.invalid/", html, "text/html", "utf-8", null) }
+            val prev = wv.tag as? Pair<*, *>
+            if (prev?.first != html) {
+                wv.tag = html to hostPayload
+                wv.loadDataWithBaseURL("https://stage.invalid/", html, "text/html", "utf-8", null)
+            } else if (prev.second != hostPayload) {
+                wv.tag = html to hostPayload
+                wv.evaluateJavascript("try{window.postMessage(JSON.parse(" + JSONObject.quote(hostPayload) + "),'*')}catch(e){}", null)
+            }
         }, onRelease = { it.destroy() })
     }
 }
@@ -218,20 +404,64 @@ class StageHeight(private val onH: (Int) -> Unit, private val ctx: android.conte
 @Composable private fun glassFill() = if (IsDark) Color(0xB813151C) else Color(0xC7FFFFFF)
 @Composable private fun glassLine() = if (IsDark) Color(0x18FFFFFF) else Color(0xE0E4E4E7)
 @Composable private fun glassBar() = if (IsDark) Color(0x09FFFFFF) else Color(0xADF4F5F8)
-private fun stageTitle(raw: String) = Regex("(?is)<title[^>]*>(.*?)</title>").find(raw)?.groupValues?.get(1)?.trim()?.takeIf { it.isNotBlank() && it.length < 80 }
+private fun stageTitle(raw: String): String? {
+    val titleMatch = Regex("<title[^>]*>([^<]{2,64})</title>", RegexOption.IGNORE_CASE).find(raw)
+    titleMatch?.groupValues?.getOrNull(1)?.trim()?.takeIf { it.isNotEmpty() }?.let { return it }
+    val h1Match = Regex("<h[12][^>]*>([^<]{2,64})</h[12]>", RegexOption.IGNORE_CASE).find(raw)
+    h1Match?.groupValues?.getOrNull(1)?.trim()?.takeIf { it.isNotEmpty() }?.let { return it }
+    return null
+}
 
 /** AI Studio v7 ReplyStage: glass card, frosted header (title · إعادة ضبط · تكبير), live loading card, glass fullscreen. */
 @Composable private fun StageCard(raw: String) {
     val ctx = androidx.compose.ui.platform.LocalContext.current
     val atts = LocalStageAttachments.current
     val dark = IsDark; val rtl = !Lang.en
+    val screenW = LocalConfiguration.current.screenWidthDp
     var reset by remember { mutableIntStateOf(0) }
     val sid = remember(raw) { StageRuntime.stageId(raw) }
-    val html = remember(raw, atts, dark, rtl, reset) { if (stageHtml(raw) == null) null else (StageRuntime.page(ctx, raw, dark, rtl, atts, fresh = reset > 0) ?: stageHtml(raw)) }
+    val paletteJson = JSONObject()
+        .put("accent", Accent.toCssHex())
+        .put("accentInk", Paper.toCssHex())
+        .put("ink", Ink.toCssHex())
+        .put("muted", Muted.toCssHex())
+        .put("line", Line.toCssHex())
+    val hostPayload = remember(dark, rtl, atts, paletteJson.toString()) {
+        JSONObject()
+            .put("najeHost", 1)
+            .put("theme", if (dark) "dark" else "light")
+            .put("dir", if (rtl) "rtl" else "ltr")
+            .put("palette", paletteJson)
+            .put("attachments", org.json.JSONArray(atts.take(8)))
+            .toString()
+    }
+    val html = remember(raw, reset) {
+        if (stageHtml(raw) == null) null
+        else (StageRuntime.page(ctx, raw, dark, rtl, atts, paletteJson, fresh = reset > 0) ?: stageHtml(raw))
+    }
     var full by remember { mutableStateOf(false) }
-    var height by remember { mutableIntStateOf(320) }
-    val title = stageTitle(raw) ?: L("بيئة تفاعلية حية", "Live interactive stage")
+    var previewSrc by remember { mutableStateOf<String?>(null) }
+    var height by remember { mutableIntStateOf(if (screenW < 520) 320 else 360) }
+    val title = remember(raw) { stageTitle(raw) ?: L("بيئة تفاعلية حية", "Live interactive stage") }
     val shape = RoundedCornerShape(16.dp)
+    val fullSnackbar = remember { SnackbarHostState() }
+    val scope = rememberCoroutineScope()
+    fun dispatchToast(msg: String, kind: StageToastKind) {
+        if (full) {
+            scope.launch {
+                fullSnackbar.currentSnackbarData?.dismiss()
+                fullSnackbar.showSnackbar(
+                    message = msg,
+                    actionLabel = if (kind == StageToastKind.SUCCESS) "✓" else null,
+                    duration = SnackbarDuration.Short,
+                )
+            }
+        } else {
+            val handler = StageRuntime.toast
+            if (handler != null) handler(msg, kind)
+            else android.widget.Toast.makeText(ctx, msg, android.widget.Toast.LENGTH_SHORT).show()
+        }
+    }
     if (!raw.contains("</html>", ignoreCase = true)) {
         val kb = String.format(java.util.Locale.US, "%.1f", raw.length / 1024.0)
         Row(Modifier.padding(vertical = 12.dp).fillMaxWidth().clip(shape).background(glassFill()).border(1.dp, glassLine(), shape).padding(horizontal = 16.dp, vertical = 14.dp),
@@ -247,8 +477,13 @@ private fun stageTitle(raw: String) = Regex("(?is)<title[^>]*>(.*?)</title>").fi
         return
     }
     if (html == null) {
-        Text(L("تعذّر تشغيل هذه البيئة التفاعلية لتجاوزها الحد الأقصى المسموح للحجم.", "This interactive stage is over the size limit, so it did not run."),
-            Modifier.padding(vertical = 12.dp).fillMaxWidth().clip(shape).background(glassFill()).border(1.dp, glassLine(), shape).padding(16.dp), color = Muted, fontSize = 13.sp)
+        Box(Modifier.padding(vertical = 12.dp).fillMaxWidth().clip(shape).background(glassFill()).border(1.dp, glassLine(), shape).padding(16.dp)) {
+            Text(
+                L("تعذّر تشغيل هذه البيئة التفاعلية لتجاوزها الحد الأقصى المسموح للحجم.", "This interactive stage is over the size limit, so it did not run."),
+                color = if (IsDark) Color(0xFFD4D4D8) else Color(0xFF52525B),
+                fontSize = 13.sp,
+            )
+        }
         return
     }
     @Composable fun BarBtn(icon: androidx.compose.ui.graphics.vector.ImageVector, label: String?, onClick: () -> Unit) =
@@ -256,26 +491,92 @@ private fun stageTitle(raw: String) = Regex("(?is)<title[^>]*>(.*?)</title>").fi
             Icon(icon, label, Modifier.size(14.dp), tint = Muted); if (label != null) { Spacer(Modifier.width(4.dp)); Text(label, color = Ink, fontSize = 11.5.sp, fontWeight = FontWeight.SemiBold) } }
     Column(Modifier.padding(vertical = 12.dp).fillMaxWidth().clip(shape).background(glassFill()).border(1.dp, glassLine(), shape)) {
         Row(Modifier.fillMaxWidth().background(glassBar()).padding(horizontal = 14.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-            Text(title, Modifier.weight(1f), color = Ink, fontSize = 12.sp, fontWeight = FontWeight.Bold, maxLines = 1)
-            BarBtn(Icons.Outlined.Refresh, null) { StageRuntime.saved.remove(sid); reset++ }
+            Text(title, Modifier.weight(1f), color = Ink, fontSize = 12.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            BarBtn(Icons.Outlined.Refresh, null) { StageRuntime.clearSavedState(ctx, sid); reset++ }
             BarBtn(Icons.Outlined.OpenInFull, L("تكبير", "Expand")) { full = true }
         }
         Box(Modifier.fillMaxWidth().height(1.dp).background(glassLine()))
-        key(reset) { StageWeb(html, Modifier.fillMaxWidth().height(height.dp), sid) { height = it } }
-    }
-    if (full) androidx.compose.ui.window.Dialog({ full = false }, androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false)) {
-        Column(Modifier.fillMaxSize().background(if (IsDark) Color(0xEB0C0D10) else Color(0xEBF8F9FA)).systemBarsPadding()) {
-            Row(Modifier.fillMaxWidth().background(glassBar()).padding(horizontal = 16.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
-                Text(title, Modifier.weight(1f), color = Ink, fontSize = 14.sp, fontWeight = FontWeight.Bold, maxLines = 1)
-                Row(Modifier.heightIn(min = 38.dp).clip(RoundedCornerShape(12.dp)).border(1.dp, glassLine(), RoundedCornerShape(12.dp)).clickable { StageRuntime.saved.remove(sid); reset++ }.padding(horizontal = 12.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Icon(Icons.Outlined.Refresh, null, Modifier.size(14.dp), tint = Ink); Spacer(Modifier.width(6.dp)); Text(L("إعادة ضبط", "Reset"), color = Ink, fontSize = 12.sp, fontWeight = FontWeight.Bold) }
-                Spacer(Modifier.width(8.dp))
-                Row(Modifier.heightIn(min = 38.dp).clip(RoundedCornerShape(12.dp)).background(Ink).clickable { full = false }.padding(horizontal = 14.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Icon(Icons.Outlined.CloseFullscreen, null, Modifier.size(14.dp), tint = Paper); Spacer(Modifier.width(6.dp)); Text(L("إغلاق", "Close"), color = Paper, fontSize = 12.sp, fontWeight = FontWeight.Bold) }
-            }
-            key(reset) { StageWeb(html, Modifier.fillMaxSize().weight(1f), sid) { } }
+        key(reset) {
+            StageWeb(
+                html = html,
+                hostPayload = hostPayload,
+                modifier = Modifier.fillMaxWidth().height(height.dp),
+                stageId = sid,
+                onHeight = { height = it },
+                onPreview = { previewSrc = it },
+                onCloseFull = null,
+                onToast = ::dispatchToast,
+            )
         }
     }
+    if (full) {
+        val fullHtml = remember(raw, reset, full) {
+            StageRuntime.page(ctx, raw, dark, rtl, atts, paletteJson, fresh = false) ?: html
+        }
+        androidx.compose.ui.window.Dialog(
+            onDismissRequest = { full = false },
+            properties = androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false, dismissOnBackPress = true),
+        ) {
+            Box(
+                Modifier
+                    .fillMaxSize()
+                    .background(if (IsDark) Color(0xEB0C0D10) else Color(0xEBF8F9FA))
+                    .systemBarsPadding()
+                    .onPreviewKeyEvent {
+                        if (it.key == Key.Escape && it.type == KeyEventType.KeyUp) { full = false; true } else false
+                    },
+            ) {
+                Column(Modifier.fillMaxSize()) {
+                    Row(Modifier.fillMaxWidth().background(glassBar()).padding(horizontal = 16.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Text(title, Modifier.weight(1f), color = if (IsDark) Color(0xFFF4F4F5) else Color(0xFF18181B), fontSize = 14.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        Spacer(Modifier.width(12.dp))
+                        Row(
+                            Modifier
+                                .heightIn(min = 38.dp)
+                                .clip(RoundedCornerShape(12.dp))
+                                .border(1.dp, if (IsDark) Color(0x1FFFFFFF) else Color(0xE6E4E4E7), RoundedCornerShape(12.dp))
+                                .clickable { StageRuntime.clearSavedState(ctx, sid); reset++ }
+                                .padding(horizontal = 12.dp, vertical = 6.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Icon(Icons.Outlined.Refresh, null, Modifier.size(14.dp), tint = if (IsDark) Color(0xFFF4F4F5) else Color(0xFF18181B))
+                            Spacer(Modifier.width(6.dp))
+                            Text(L("إعادة ضبط", "Reset"), color = if (IsDark) Color(0xFFF4F4F5) else Color(0xFF18181B), fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                        }
+                        Spacer(Modifier.width(8.dp))
+                        Row(
+                            Modifier
+                                .heightIn(min = 38.dp)
+                                .clip(RoundedCornerShape(12.dp))
+                                .background(if (IsDark) Color(0xFFF4F4F5) else Color(0xFF18181B))
+                                .clickable { full = false }
+                                .padding(horizontal = 14.dp, vertical = 6.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Icon(Icons.Outlined.CloseFullscreen, null, Modifier.size(14.dp), tint = if (IsDark) Color(0xFF09090B) else Color.White)
+                            Spacer(Modifier.width(6.dp))
+                            Text(L("إغلاق", "Close"), color = if (IsDark) Color(0xFF09090B) else Color.White, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                        }
+                    }
+                    Box(Modifier.fillMaxWidth().height(1.dp).background(glassLine()))
+                    key(reset) {
+                        StageWeb(
+                            html = fullHtml,
+                            hostPayload = hostPayload,
+                            modifier = Modifier.fillMaxWidth().weight(1f),
+                            stageId = sid,
+                            onHeight = { },
+                            onPreview = { previewSrc = it },
+                            onCloseFull = { full = false },
+                            onToast = ::dispatchToast,
+                        )
+                    }
+                }
+                SnackbarHost(fullSnackbar, Modifier.align(Alignment.BottomCenter).padding(16.dp))
+            }
+        }
+    }
+    previewSrc?.let { src -> DeckViewer(listOf(src), 0) { previewSrc = null } }
 }
 
 /**

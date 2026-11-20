@@ -1000,8 +1000,53 @@ fun WebChatScreen(preview: Boolean, type: String, draft: String = "", sample: Li
     // v7 stage bridge: naje.send()/naje.ask() inside a reply stage sends into this chat.
     // v7 TextChatPanel: an intentional tap on the thread (not a scroll drag) closes the keyboard.
     val threadFocus = androidx.compose.ui.platform.LocalFocusManager.current
+    val stageSnackbar = remember { SnackbarHostState() }
     val stageSendNow by androidx.compose.runtime.rememberUpdatedState<(String) -> Unit> { t -> if (!busy) send(t) }
-    androidx.compose.runtime.DisposableEffect(Unit) { val f: (String) -> Unit = { t -> stageSendNow(t) }; StageRuntime.send = f; onDispose { if (StageRuntime.send === f) StageRuntime.send = null } }
+    val stageToastNow by androidx.compose.runtime.rememberUpdatedState<(String, StageToastKind) -> Unit> { msg, kind ->
+        scope.launch {
+            stageSnackbar.currentSnackbarData?.dismiss()
+            stageSnackbar.showSnackbar(
+                message = msg,
+                actionLabel = if (kind == StageToastKind.SUCCESS) "✓" else null,
+                duration = SnackbarDuration.Short,
+            )
+        }
+    }
+    val stageAttachNow by androidx.compose.runtime.rememberUpdatedState<(String, String, String, String) -> Unit> { name, mime, dataUrl, prompt ->
+        val fid = System.nanoTime()
+        val mimeNorm = mime.ifBlank { "image/png" }
+        val bytes = runCatching {
+            if (dataUrl.startsWith("data:", ignoreCase = true)) {
+                val head = dataUrl.substringBefore(",")
+                val body = dataUrl.substringAfter(",", "")
+                if (head.contains(";base64", ignoreCase = true)) android.util.Base64.decode(body, android.util.Base64.DEFAULT)
+                else java.net.URLDecoder.decode(body, "UTF-8").toByteArray(Charsets.UTF_8)
+            } else {
+                runCatching { android.util.Base64.decode(dataUrl, android.util.Base64.DEFAULT) }.getOrElse { dataUrl.toByteArray(Charsets.UTF_8) }
+            }
+        }.getOrNull() ?: return@rememberUpdatedState
+        val b64 = android.util.Base64.encodeToString(bytes, android.util.Base64.NO_WRAP)
+        payloads[fid] = b64
+        if (mimeNorm.startsWith("image/") && !mimeNorm.contains("svg", ignoreCase = true)) {
+            decodePreview(bytes)?.let { thumbs[fid] = it }
+        }
+        files.add(JSONObject().put("id", fid).put("name", name.ifBlank { "naje-result.png" }).put("mimeType", mimeNorm).put("loading", false))
+        if (prompt.isNotBlank() && input.isBlank()) input = prompt
+        ComposerFocus.request()
+    }
+    androidx.compose.runtime.DisposableEffect(Unit) {
+        val f: (String) -> Unit = { t -> stageSendNow(t) }
+        val t: (String, StageToastKind) -> Unit = { m, k -> stageToastNow(m, k) }
+        val a: (String, String, String, String) -> Unit = { n, m, d, p -> stageAttachNow(n, m, d, p) }
+        StageRuntime.send = f
+        StageRuntime.toast = t
+        StageRuntime.attach = a
+        onDispose {
+            if (StageRuntime.send === f) StageRuntime.send = null
+            if (StageRuntime.toast === t) StageRuntime.toast = null
+            if (StageRuntime.attach === a) StageRuntime.attach = null
+        }
+    }
     // G2-104 preview support: show active work inside header bot icon (BgHeaderIcon) when previewing thinking/steer/trace.
     DisposableEffect(preview, PreviewFlags.screen) {
         val pvId = if (preview && PreviewFlags.screen in listOf("thinking", "steer", "trace")) "pv-chat-work" else null
@@ -1156,6 +1201,7 @@ fun WebChatScreen(preview: Boolean, type: String, draft: String = "", sample: Li
             Box(Modifier.matchParentSize().padding(bottom = dockH)) { JumpDown(list.canScrollForward, (msgs.size - seen).coerceAtLeast(0)) { scope.launch { list.animateScrollToItem(maxOf(0, list.layoutInfo.totalItemsCount - 1)) } } } }
         }
     }
+    SnackbarHost(stageSnackbar, Modifier.align(Alignment.BottomCenter).padding(horizontal = 16.dp, vertical = 12.dp).padding(bottom = dockH))
     Column(Modifier.align(Alignment.BottomCenter).asDock(dock)) {
         spendAsk?.let { (r, short) -> SpendConfirm(r, short, { spendAsk = null; spendOk = true; send(input) }, { spendAsk = null; PayGate.show = true }) { spendAsk = null } }
         // AI Studio v7: mode pills only on an empty, idle chat — hidden while typing, generating or with the keyboard open.

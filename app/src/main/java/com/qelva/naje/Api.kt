@@ -213,7 +213,7 @@ object Backend {
                             else -> null
                         }
                     }.getOrNull()
-                    val ins = if (r.code == 402) Insufficient.parse(t)?.also { PayGate.reason = it } else null
+                    val ins = if (r.code == 402) Insufficient.parse(t)?.also { PayGate.reason = it; if (t.contains("\"balance_points\"")) LiveBalance.set(it.balance) } else null
                     throw ApiError(ins?.message ?: m ?: when (r.code) { 401, 403 -> tr(R.string.s_b0f5ce91); 402 -> tr(R.string.s_65c0c18e); 429 -> tr(R.string.s_6fe6139f)
                         in 500..599 -> tr(R.string.s_c40ee655); else -> tr(R.string.s_a6cc0bd9, r.code) }, r.code, ins?.let { Insufficient.CODE }, insufficient = ins)
                 }
@@ -224,10 +224,12 @@ object Backend {
         }
         @Suppress("UNREACHABLE_CODE") error("unreachable")
     }
-    suspend fun get(path: String) = if (path == "/api/pricing/current") GenPricing.fetchCachedJson() else raw(BuildConfig.API_BASE + path, null)
+    suspend fun get(path: String) = if (path == "/api/pricing/current") GenPricing.fetchCachedJson() else raw(BuildConfig.API_BASE + path, null).also { body ->
+        if (path.startsWith("/api/bots/") && path.endsWith("/tasks")) trackBotTasksBalance(path, body)
+    }
     internal suspend fun getRaw(path: String) = raw(BuildConfig.API_BASE + path, null)
-    suspend fun del(path: String) = raw(BuildConfig.API_BASE + path, JSONObject(), "DELETE")
-    suspend fun put(path: String, body: JSONObject) = raw(BuildConfig.API_BASE + path, body, "PUT")
+    suspend fun del(path: String) = raw(BuildConfig.API_BASE + path, JSONObject(), "DELETE").also { syncBalanceFromRaw(it) }
+    suspend fun put(path: String, body: JSONObject) = raw(BuildConfig.API_BASE + path, body, "PUT").also { syncBalanceFromRaw(it) }
     /** Live voice socket (§J): wss on the API host, Firebase ID token + X-Naje-Client via the shared interceptor; no read timeout.
      *  GC-043: on `/api/live` `"ending"`, capture final settled `seconds`/`points` via a synthetic `"meter"` frame before `stop()`, and launch `LiveBalance.refresh()` to reflect any refunded reservation. */
     suspend fun socket(path: String, l: okhttp3.WebSocketListener): okhttp3.WebSocket {
@@ -259,7 +261,7 @@ object Backend {
     suspend fun capabilities(): JSONObject? = runCatching { JSONObject(get("/api/capabilities")) }.getOrNull()
 
     /** NAJE API v1 (metered). Firebase ID token is accepted as a session bearer. */
-    suspend fun v1Get(path: String) = JSONObject(get("/v1$path").ifBlank { "{}" })
+    suspend fun v1Get(path: String) = JSONObject(get("/v1$path").ifBlank { "{}" }).also { syncBalanceFrom(it) }
     suspend fun v1(path: String, body: JSONObject = JSONObject()) = call("/v1$path", body)
     /** GC-013: public exact-cost price card (GET /v1/pricing → pricing.ts publicPriceCard). Falls back to the legacy /api/pricing/current shape. */
     suspend fun pricingCard(): JSONObject = runCatching { v1Get("/pricing").takeIf { it.length() > 0 } }.getOrNull()
@@ -324,16 +326,61 @@ object Backend {
     @Volatile var lastConverseCostPoints: Double? = null
         private set
 
-    /** Syncs LiveBalance from any server JSON response (`newBalance`, `usage.balance`, `usage.newBalance`, `usage.cost.balance`, `naje_usage.balance`). */
-    private fun syncBalanceFrom(res: JSONObject) {
+    /** Syncs LiveBalance from any server JSON response (`newBalance`, `usage.balance`, `usage.newBalance`, `usage.cost.balance`, `naje_usage.balance`, `mediaAccess.balanceAfter`, `uiBillingReceipt.newBalance`). */
+    private fun syncBalanceFrom(res: JSONObject, allowTopBalance: Boolean = false): Boolean {
         fun num(o: JSONObject?, k: String): Double? =
             if (o != null && o.has(k) && !o.isNull(k)) o.optDouble(k).takeIf { !it.isNaN() } else null
         val nb = num(res, "newBalance")
-            ?: num(res.optJSONObject("usage"), "balance")
+            ?: (if (allowTopBalance) num(res, "balance") else null)
             ?: num(res.optJSONObject("usage"), "newBalance")
+            ?: num(res.optJSONObject("usage"), "balance")
             ?: num(res.optJSONObject("usage")?.optJSONObject("cost"), "balance")
             ?: num(res.optJSONObject("naje_usage"), "balance")
-        nb?.let { LiveBalance.set(it) }
+            ?: num(res.optJSONObject("naje_usage"), "newBalance")
+            ?: num(res.optJSONObject("mediaAccess"), "balanceAfter")
+            ?: num(res.optJSONObject("uiBillingReceipt"), "newBalance")
+        if (nb != null) { LiveBalance.set(nb); return true }
+        return false
+    }
+    private fun syncBalanceFromRaw(rawJson: String) {
+        val t = rawJson.trim()
+        if (t.startsWith("{")) runCatching { syncBalanceFrom(JSONObject(t)) }
+    }
+
+    /** GC-049: Tracks `/api/bots/{id}/tasks` polling state so LiveBalance refreshes whenever a bot task steps or transitions to completed/failed/cancelled. */
+    private val botTasksSeeded = java.util.concurrent.ConcurrentHashMap.newKeySet<String>()
+    private val botTaskStates = java.util.concurrent.ConcurrentHashMap<String, Pair<String, Int>>()
+    private val botTerminalStatuses = setOf("completed", "failed", "cancelled")
+    private fun trackBotTasksBalance(path: String, rawJson: String) {
+        val botId = path.removePrefix("/api/bots/").removeSuffix("/tasks")
+        if (botId.isEmpty() || '/' in botId) return
+        val tasks = runCatching { JSONObject(rawJson).optJSONArray("tasks") }.getOrNull() ?: return
+        val seeded = !botTasksSeeded.add(botId)
+        var shouldRefresh = false
+        var insBalance: Double? = null
+        for (i in 0 until tasks.length()) {
+            val t = tasks.optJSONObject(i) ?: continue
+            val tid = t.optString("id")
+            if (tid.isBlank()) continue
+            val status = t.optString("status").lowercase()
+            val steps = t.optJSONArray("steps")?.length() ?: 0
+            val prev = botTaskStates.put("$botId:$tid", status to steps)
+            if (!seeded) continue
+            val transitionedToTerminal = status in botTerminalStatuses && (prev == null || prev.first !in botTerminalStatuses)
+            val stepped = (prev != null && steps > prev.second) || (prev == null && steps > 0)
+            if (transitionedToTerminal || stepped) {
+                shouldRefresh = true
+                if (insBalance == null) {
+                    val insObj = t.optJSONObject("insufficient")
+                    Insufficient.parse(insObj)?.let { ins ->
+                        PayGate.reason = ins
+                        if (insObj?.has("balance_points") == true) insBalance = ins.balance
+                    }
+                }
+            }
+        }
+        insBalance?.let { LiveBalance.set(it) }
+        if (shouldRefresh) warmScope.launch { LiveBalance.refresh() }
     }
 
     suspend fun send(path: String, body: JSONObject, method: String) = JSONObject(raw(BuildConfig.API_BASE + path, body, method).ifBlank { "{}" }).also { syncBalanceFrom(it) }
@@ -364,7 +411,16 @@ object Backend {
             LiveCallInsufficient.set(ins)
             throw ApiError(ins.message, 402, Insufficient.CODE, insufficient = ins)
         }
-        syncBalanceFrom(res)
+        val synced = syncBalanceFrom(res)
+        if (!synced && path == "/api/agent/execute-tool" && !res.optBoolean("duplicate", false)) {
+            val deducted = res.optDouble("pointsDeducted", 0.0)
+            if (!deducted.isNaN() && deducted > 0.0) warmScope.launch { LiveBalance.refresh() }
+        }
+        if (!synced && path.startsWith("/api/bots/") && (path.endsWith("/cancel") || path.endsWith("/permission"))) {
+            if (res.optJSONObject("task")?.optString("status")?.lowercase() in botTerminalStatuses) {
+                warmScope.launch { LiveBalance.refresh() }
+            }
+        }
         if (path == "/v1/converse/turn" || path == "/v1/live/correct") {
             res.optJSONObject("usage")?.takeIf { it.has("points") && !it.isNull("points") }
                 ?.optDouble("points")?.takeIf { !it.isNaN() }?.let { lastConverseCostPoints = it }
@@ -382,7 +438,7 @@ object Backend {
         return res
     }
 
-    suspend fun balance(): Double = call("/api/user/balance").optDouble("balance", 0.0)
+    suspend fun balance(): Double = call("/api/user/balance").optDouble("balance", 0.0).also { LiveBalance.set(it) }
 
     fun ctx(studio: String?, mode: String?, extra: JSONObject? = null) = JSONObject().put("platform", "android").put("locale", if (Lang.en) "en" else "ar")
         .put("surface", studio ?: "chat").put("mode", mode).apply { extra?.keys()?.forEach { put(it, extra.get(it)) } }
@@ -407,21 +463,24 @@ object Backend {
     /** Port of web lib/askNaje.ts: POST /api/generate {type:"text"}; accepts SSE or JSON. Syncs LiveBalance and propagates structured Insufficient on 402/insufficientBalance. */
     suspend fun askNaje(prompt: String, model: String = "core", history: JSONArray = JSONArray()): String {
         val raw = raw(BuildConfig.API_BASE + "/api/generate", JSONObject().put("type", "text").put("prompt", prompt).put("history", history).put("model", model).put("widgets", false))
-        if (raw.contains("data:")) { var acc = ""; var stopIns: Insufficient? = null
+        if (raw.contains("data:")) { var acc = ""; var stopIns: Insufficient? = null; var syncedBal = false
             raw.lineSequence().map { it.trim() }.filter { it.startsWith("data:") }.map { it.removePrefix("data:").trim() }.filter { it.isNotEmpty() && it != "[DONE]" }.forEach { p ->
                 val j = runCatching { JSONObject(p) }.getOrNull()
                 if (j == null) acc += p else {
-                    syncBalanceFrom(j)
-                    if (j.has("balance") && !j.isNull("balance")) j.optDouble("balance").takeIf { !it.isNaN() }?.let { LiveBalance.set(it) }
-                    Insufficient.parse(j.optJSONObject("insufficientBalance"))?.let { stopIns = it; PayGate.reason = it }
+                    if (syncBalanceFrom(j, allowTopBalance = true)) syncedBal = true
+                    val insObj = j.optJSONObject("insufficientBalance") ?: j.takeIf { it.optString("code") == Insufficient.CODE }
+                    Insufficient.parse(insObj)?.let { ins ->
+                        stopIns = ins; PayGate.reason = ins
+                        if (!syncedBal && insObj?.has("balance_points") == true) { LiveBalance.set(ins.balance); syncedBal = true }
+                    }
                     if (j.optString("error").isNotBlank()) throw ApiError(j.optString("error"), refunded = j.optBoolean("refunded", false))
                     acc = when { j.has("replaceContent") -> j.optString("replaceContent"); j.has("text") -> acc + j.optString("text"); j.has("content") -> acc + j.optString("content"); else -> acc } } }
-            stopIns?.let { ins -> if (acc.trim().isEmpty() || acc.trim() == ins.messageAr.trim()) throw ApiError(ins.message, 402, Insufficient.CODE, insufficient = ins) }
+            stopIns?.let { ins -> throw ApiError(ins.message, 402, Insufficient.CODE, insufficient = ins) }
             return acc.trim() }
         return runCatching {
             val j = JSONObject(raw)
-            syncBalanceFrom(j)
-            Insufficient.parse(j)?.let { PayGate.reason = it; throw ApiError(it.message, 402, Insufficient.CODE, insufficient = it) }
+            syncBalanceFrom(j, allowTopBalance = true)
+            Insufficient.parse(j)?.let { PayGate.reason = it; if (j.has("balance_points")) LiveBalance.set(it.balance); throw ApiError(it.message, 402, Insufficient.CODE, insufficient = it) }
             listOf("text", "content", "reply", "output").firstNotNullOfOrNull { k -> j.optString(k).takeIf { it.isNotBlank() } } ?: raw
         }.getOrElse { if (it is ApiError) throw it else raw }
     }
@@ -547,7 +606,7 @@ object Backend {
                                 429, "in_flight", retryAfter
                             )
                         }
-                        val ins = if (r.code == 402) Insufficient.parse(parsed)?.also { PayGate.reason = it } else null
+                        val ins = if (r.code == 402) Insufficient.parse(parsed)?.also { PayGate.reason = it; if (t.contains("\"balance_points\"")) LiveBalance.set(it.balance) } else null
                         if (ins != null) throw ApiError(ins.message, 402, Insufficient.CODE, retryAfter, ins)
                         throw ApiError(errMsg ?: if (r.code == 402) tr(R.string.s_65c0c18e) else if (r.code in listOf(401, 403)) tr(R.string.s_b0f5ce91) else if (r.code == 429) tr(R.string.s_6fe6139f) else tr(R.string.s_a6cc0bd9, r.code), r.code, errCode, retryAfter)
                     }
@@ -556,6 +615,12 @@ object Backend {
                         val raw = brand(when { line.startsWith("data: ") -> line.substring(6); line.startsWith("{") -> line; else -> continue })
                         if (raw == "[DONE]") break
                         val ev = runCatching { JSONObject(raw) }.getOrNull() ?: continue
+                        val synced = syncBalanceFrom(ev, allowTopBalance = true)
+                        val insObj = ev.optJSONObject("insufficientBalance") ?: ev.takeIf { it.optString("code") == Insufficient.CODE }
+                        Insufficient.parse(insObj)?.let { ins ->
+                            PayGate.reason = ins
+                            if (!synced && insObj?.has("balance_points") == true) LiveBalance.set(ins.balance)
+                        }
                         if (ev.optString("error").isNotBlank() && ev.optString("type") != "progress") throw ApiError(humanError(Exception(ev.optString("error"))), refunded = ev.optBoolean("refunded", false))
                         withContext(Dispatchers.Main) { onEvent(ev) } }
                     false
@@ -574,7 +639,16 @@ object Backend {
     }
     // Owner 11-20 (Build dropped stream): a full site build streams for 5–15 min with server heartbeats; the 300s chat cap cut it
     // mid-build. Tool streams get 25 min (idle still bounded by the 300s stream read timeout).
-    suspend fun executeToolStream(body: JSONObject, onEvent: suspend (JSONObject) -> Unit) = sse("/api/agent/execute-tool-stream", body, 1500L, onEvent)
+    suspend fun executeToolStream(body: JSONObject, onEvent: suspend (JSONObject) -> Unit) = sse("/api/agent/execute-tool-stream", body, 1500L) { ev ->
+        if (ev.optString("type") in listOf("complete", "done") && !ev.optBoolean("duplicate", false)) {
+            val synced = syncBalanceFrom(ev, allowTopBalance = true)
+            if (!synced) {
+                val deducted = ev.optDouble("pointsDeducted", 0.0)
+                if (!deducted.isNaN() && deducted > 0.0) warmScope.launch { LiveBalance.refresh() }
+            }
+        }
+        onEvent(ev)
+    }
 
     /** generation_jobs (Firestore) and surface work (/api/work) polling until terminal. */
     /** Polls a job. Long videos are made server-side as chained segments; the job doc may carry
@@ -596,20 +670,21 @@ object Backend {
                 if (j.has("progress")) j.optInt("progress") / 100f else null)
             if (st in listOf("completed", "succeeded", "done")) {
                 if (tracked) BgTasks.finish(jobId, "done")
-                val nb = j!!.optDouble("newBalance").takeIf { !j.isNull("newBalance") && !it.isNaN() }
-                    ?: j.optDouble("balance").takeIf { !j.isNull("balance") && !it.isNaN() }
-                nb?.let { LiveBalance.set(it) }
+                val synced = syncBalanceFrom(j!!, allowTopBalance = true)
+                if (!synced && (j.optBoolean("refunded", false) || j.optString("lastActionError").isNotBlank())) {
+                    warmScope.launch { LiveBalance.refresh() }
+                }
                 return j
             }
             if (st in listOf("failed", "expired", "cancelled")) {
                 if (tracked) BgTasks.finish(jobId, if (st == "cancelled") "cancelled" else "failed")
-                val nb = j!!.optDouble("newBalance").takeIf { !j.isNull("newBalance") && !it.isNaN() }
-                    ?: j.optDouble("balance").takeIf { !j.isNull("balance") && !it.isNaN() }
-                nb?.let { LiveBalance.set(it) }
+                val synced = syncBalanceFrom(j!!, allowTopBalance = true)
                 val ins = Insufficient.parse(j)?.also { PayGate.reason = it }
                 if (ins != null) throw ApiError(ins.message, 402, Insufficient.CODE, insufficient = ins)
                 val refunded = j.optBoolean("refunded", false)
-                if (refunded && nb == null) runCatching { LiveBalance.refresh() }
+                if (!synced && (refunded || j.optString("type") == "naje_ad_video" || j.optDouble("consumedBalance", 0.0) > 0.0)) {
+                    warmScope.launch { LiveBalance.refresh() }
+                }
                 throw ApiError(humanError(Exception(j.optString("error").ifBlank { tr(R.string.s_bda83563) })), refunded = refunded)
             }
             onTick(when { j == null -> tr(R.string.s_8de2ed4f); j.has("progress") -> "${j.optInt("progress")}%"; j.has("stepLabel") -> j.optString("stepLabel"); else -> st.ifBlank { tr(R.string.s_fc0b6cce) } })

@@ -637,6 +637,11 @@ fun WebChatScreen(preview: Boolean, type: String, draft: String = "", sample: Li
     val dock = rememberComposerDock(); val dockH = dock.inset()
     PushThread(list, dock)
     Box(Modifier.fillMaxSize().then(if (temp) Modifier.tempWash() else Modifier)) {
+    // v7 stage bridge: naje.send()/naje.ask() inside a reply stage sends into this chat.
+    // v7 TextChatPanel: an intentional tap on the thread (not a scroll drag) closes the keyboard.
+    val threadFocus = androidx.compose.ui.platform.LocalFocusManager.current
+    val stageSendNow by androidx.compose.runtime.rememberUpdatedState<(String) -> Unit> { t -> if (!busy) send(t) }
+    androidx.compose.runtime.DisposableEffect(Unit) { val f: (String) -> Unit = { t -> stageSendNow(t) }; StageRuntime.send = f; onDispose { if (StageRuntime.send === f) StageRuntime.send = null } }
     Column(Modifier.fillMaxSize()) {
         if (temp && msgs.isNotEmpty()) TempBanner(onClose = { TempLeave.ask(msgs.size) { TempChat.on = false } })
         // Temp chat: owner asked to drop the strip under the header — the centred TempEmpty text says it all.
@@ -648,7 +653,7 @@ fun WebChatScreen(preview: Boolean, type: String, draft: String = "", sample: Li
             loading -> Box(Modifier.weight(1f).fillMaxWidth().padding(bottom = dockH), contentAlignment = Alignment.Center) { CircularProgressIndicator(Modifier.size(28.dp), strokeWidth = 2.5.dp) }
             msgs.isEmpty() && temp -> TempEmpty(Modifier.weight(1f).padding(bottom = dockH))
             msgs.isEmpty() -> WebEmpty(type, Modifier.weight(1f).padding(bottom = dockH), onType, tmpl, { tmpl = it; haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove) }, st.modelLabel(type), sendNow = { send(it) }, typing = input.isNotBlank(), st = st) { input = it }
-            else -> Box(Modifier.weight(1f).fillMaxWidth()) { LazyColumn(Modifier.fillMaxSize(), state = list, contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 24.dp, bottom = 24.dp + dockH), verticalArrangement = Arrangement.spacedBy(24.dp)) {
+            else -> Box(Modifier.weight(1f).fillMaxWidth()) { LazyColumn(Modifier.fillMaxSize().pointerInput(Unit) { detectTapGestures(onTap = { threadFocus.clearFocus() }) }, state = list, contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 24.dp, bottom = 24.dp + dockH), verticalArrangement = Arrangement.spacedBy(24.dp)) {
                 itemsIndexed(msgs, key = { _, it -> it.id }) { i, m ->
                     // web shows no day chip; keep one only where the day actually changes inside a chat.
                     if (i > 0 && dayLabel(m.at) != dayLabel(msgs[i - 1].at)) {
@@ -659,7 +664,7 @@ fun WebChatScreen(preview: Boolean, type: String, draft: String = "", sample: Li
                     if (m.role == "assistant" && i > 0 && msgs[i - 1].role == "assistant") {
                         Text(if (Lang.en) "continued" else "استمرار", Modifier.padding(start = 4.dp, bottom = 2.dp), color = Muted, fontSize = 11.sp)
                     }
-                    AppearIn(m.id, fromComposer = m.role == "user") { MessageShell(m, hl == m.id, onReply = { quote = it; ComposerFocus.request() }, onQuoteTap = { qid -> val i = msgs.indexOfFirst { it.id == qid }; if (i >= 0) { hl = qid; scope.launch { list.animateScrollToItem(i) } } },
+                    androidx.compose.runtime.CompositionLocalProvider(LocalStageAttachments provides remember(m.id, i, msgs.size) { stageAttsFor(msgs, i) }) { AppearIn(m.id, fromComposer = m.role == "user") { MessageShell(m, hl == m.id, onReply = { quote = it; ComposerFocus.request() }, onQuoteTap = { qid -> val i = msgs.indexOfFirst { it.id == qid }; if (i >= 0) { hl = qid; scope.launch { list.animateScrollToItem(i) } } },
                         onRegenerate = if (last && !busy) ({ val u = msgs.lastOrNull { it.role == "user" }; msgs.remove(m); u?.let { send(it.text, resend = true) } }) else null,
                         onEdit = if (m.role == "user") ({ if (busy) { job?.cancel(); busy = false; activity = null }; val i = msgs.indexOf(m); if (i >= 0) editUndo = msgs.subList(i, msgs.size).toList(); input = m.text; if (i >= 0) while (msgs.size > i) msgs.removeAt(msgs.size - 1); ComposerFocus.request() }) else null) { MessageView(m, busy, onQuick = { send(it) }, onApprove = {}, fav = m.remoteId?.let { it in favs }, onFav = { toggleFav(m) }, voted = m.remoteId?.let { votes[it] }, onVote = { sig -> fb = m to sig }, onOpenVideo = { onNewChat("video", it) },
                         onBranch = if (m.role == "assistant" && !temp) ({ onNewChat("text", "> " + m.text.take(600).replace("\n", "\n> ") + "\n\n") }) else null,
@@ -667,7 +672,7 @@ fun WebChatScreen(preview: Boolean, type: String, draft: String = "", sample: Li
                         balance = balance, buildChrome = type == "ui",
                         onRegenerate = if (last && !busy) ({ val u = msgs.lastOrNull { it.role == "user" }; msgs.remove(m); u?.let { send(it.text, resend = true) } }) else null,
                         onVersions = if (m.role == "assistant" && (type == "ui" || (type == "image" && m.media.isNotEmpty()))) ({ versions = true }) else null,
-                        onEdit = if (m.role == "user") ({ if (busy) { job?.cancel(); busy = false; activity = null }; val i = msgs.indexOf(m); if (i >= 0) editUndo = msgs.subList(i, msgs.size).toList(); input = m.text; if (i >= 0) while (msgs.size > i) msgs.removeAt(msgs.size - 1); ComposerFocus.request() }) else null) } } }
+                        onEdit = if (m.role == "user") ({ if (busy) { job?.cancel(); busy = false; activity = null }; val i = msgs.indexOf(m); if (i >= 0) editUndo = msgs.subList(i, msgs.size).toList(); input = m.text; if (i >= 0) while (msgs.size > i) msgs.removeAt(msgs.size - 1); ComposerFocus.request() }) else null) } } } }
                 if (busy && !detached) item { val lbl = (if (slow) tr(R.string.ct_slow) + " · " else "") + (activity ?: msgs.lastOrNull()?.steps?.lastOrNull { it.status == "running" }?.title ?: if (type == "text" || type == "general") (if (Lang.en) "Thinking" else "جارٍ التفكير") else tr(R.string.s_aef8ad6f))
                     val streaming = msgs.lastOrNull()?.let { it.role == "assistant" && it.text.isNotBlank() && it.media.isEmpty() } == true
                     if (streaming && queued.isEmpty()) InkCaret(blinking = !LocalStill.current) else {
@@ -1457,4 +1462,12 @@ private fun L(ar: String, en: String) = if (Lang.en) en else ar
         }, Modifier.fillMaxWidth().padding(top = 14.dp).height(48.dp), shape = RoundedCornerShape(12.dp)) {
             Text(if (Lang.en) "Get support" else "الحصول على دعم", color = Ink) }
     }
+}
+
+/** MessageBubble.stageAttachments (v7): the nearest earlier user turn with images feeds window.naje.attachments(). */
+fun stageAttsFor(msgs: List<Msg>, i: Int): List<org.json.JSONObject> {
+    if (i !in msgs.indices || msgs[i].role != "assistant") return emptyList()
+    val u = (i - 1 downTo 0).asSequence().map { msgs[it] }.firstOrNull { it.role == "user" && it.media.isNotEmpty() } ?: return emptyList()
+    return u.media.filter { it.startsWith("https://") || it.startsWith("data:image") }.take(8).mapIndexed { k, url ->
+        org.json.JSONObject().put("name", "image-${k + 1}.jpg").put("mimeType", "image/jpeg").put("dataUrl", url) }
 }

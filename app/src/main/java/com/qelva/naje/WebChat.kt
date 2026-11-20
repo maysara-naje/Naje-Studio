@@ -636,7 +636,11 @@ fun WebChatScreen(preview: Boolean, type: String, draft: String = "", sample: Li
                     val streaming = msgs.lastOrNull()?.let { it.role == "assistant" && it.text.isNotBlank() && it.media.isEmpty() } == true
                     if (streaming && queued.isEmpty()) InkCaret(blinking = !LocalStill.current) else {
                     when (type) { "image" -> InkPlaceholder("image", st.aspect.split(":").let { (it.getOrNull(0)?.toFloatOrNull() ?: 1f) / (it.getOrNull(1)?.toFloatOrNull() ?: 1f) }, null); "video" -> Column { InkPlaceholder("video", if (st.videoAspect == "9:16") 9f / 16f else 16f / 9f, null); if (GenSegments.count > 1) SegmentTrack(GenSegments.index, GenSegments.count) }; "voice" -> InkPlaceholder("voice", 1f, null) }
-                    Box(Modifier.clickable { workerId?.let { WorkLive.focus(it) }; WorkLive.open = true }.padding(top = if (type in listOf("image", "video", "voice")) 10.dp else 0.dp)) { if (type == "text" || type == "general") Column { AiThinking(lbl); if (queued.isNotEmpty()) LiveStatusQueued(queued.toList()) } else LiveStatus(lbl, queued.toList()) } } }
+                    Box(Modifier.clickable {
+                        val isComp = activity == speakActivity(ctx, "surface.activity.computerUse")
+                        if (isComp) ComputerDesktop.openCurrent()
+                        else { workerId?.let { WorkLive.focus(it) }; WorkLive.open = true }
+                    }.padding(top = if (type in listOf("image", "video", "voice")) 10.dp else 0.dp)) { if (type == "text" || type == "general") Column { AiThinking(lbl); if (queued.isNotEmpty()) LiveStatusQueued(queued.toList()) } else LiveStatus(lbl, queued.toList()) } } }
             }
             var seen by remember { mutableIntStateOf(msgs.size) }; LaunchedEffect(list.canScrollForward, msgs.size) { if (!list.canScrollForward) seen = msgs.size }
             Box(Modifier.matchParentSize().padding(bottom = dockH)) { JumpDown(list.canScrollForward, (msgs.size - seen).coerceAtLeast(0)) { scope.launch { list.animateScrollToItem(maxOf(0, list.layoutInfo.totalItemsCount - 1)) } } } }

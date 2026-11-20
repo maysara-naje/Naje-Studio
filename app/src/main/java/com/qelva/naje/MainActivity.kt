@@ -341,8 +341,9 @@ fun App(preview: Boolean, a: StartArgs, theme: String, setTheme: (String) -> Uni
     val ctxSpend = LocalContext.current
     LaunchedEffect(Unit) { if (preview) { if (PreviewFlags.screen == "spend-consent") { SpendGuard.loaded = true; SpendGuard.sheet = true } } else SpendGuard.loadServer(ctxSpend) }
     SpendConsentSheet(preview)
-    LaunchedEffect(Unit) { if (preview) { Caps.live = a.screen in listOf("live", "live-door", "chat", "msgmenu", "msgcost", "convsheet", "chatreply", "thinking"); LiveCall.open = a.screen == "live" } else Caps.load() }
+    LaunchedEffect(Unit) { if (preview) { Caps.live = a.screen in listOf("live", "live-door", "chat", "msgmenu", "msgcost", "convsheet", "chatreply", "thinking"); LiveCall.open = a.screen == "live"; if (a.screen == "computer-desktop") { ComputerDesktop.mockPhase = a.draft.ifBlank { "live" }; ComputerDesktop.open = true } } else Caps.load() }
     if (LiveCall.open) LiveCallScreen(preview) { LiveCall.open = false }
+    if (ComputerDesktop.open) ComputerDesktopScreen(preview) { ComputerDesktop.close() }
 }
 
 @Composable fun SetRow(label: String, icon: androidx.compose.ui.graphics.vector.ImageVector, sub: String = "", onClick: (() -> Unit)? = null) =

@@ -631,6 +631,7 @@ fun WebChatScreen(preview: Boolean, type: String, draft: String = "", sample: Li
             val id = remoteId ?: (if (temp) null else runCatching { Backend.newChat(type, t.take(40)) }.getOrNull()?.also { assignRemoteId(it) })
             id?.let { runCatching { Backend.saveMessage(it, "user", t) } }
             val clientAssistantMsgId = if (id != null && !temp) newFsId() else null
+            var assistantDocId = clientAssistantMsgId
             val tp = tmpl; val finalPrompt = when { tp == null -> t; type == "video" -> "${tp.prompt} Subject: $t"
                 type == "image" -> listOfNotNull(tp.prompt, IDENTITY_LOCK.takeIf { tp.requiresPhoto || sentFiles.length() > 0 }, QUALITY_ANCHOR, t.takeIf { it.isNotBlank() }?.let { "Additional User Details: $it" }, NEGATIVE_DIRECTIVES).joinToString("\n\n")
                 else -> t }
@@ -697,7 +698,7 @@ fun WebChatScreen(preview: Boolean, type: String, draft: String = "", sample: Li
                 if (!ev.isNull("balance")) ev.optDouble("balance").takeIf { !it.isNaN() }?.let { b -> balance = b; LiveBalance.set(b) }
             }
             runCatching {
-                if (et == "document" && use.docFormat !in listOf("pdf_doc", "docx")) {
+                if (et == "document" && use.docFormat !in listOf("pdf_doc", "docx", "pptx", "pdf_slides")) {
                     // web Chat.tsx open-format path → /api/create/stream
                     val f = use.docFormat; val acc = StringBuilder()
                     val cb = JSONObject().put("prompt", if (f == "deck") tr(R.string.s_e00c300a, t, use.slides) else t).put("format", f).put("search", st.grounding).put("history", JSONArray().apply { for (i in maxOf(0, history.length() - 8) until history.length()) put(history.get(i)) })
@@ -833,20 +834,50 @@ fun WebChatScreen(preview: Boolean, type: String, draft: String = "", sample: Li
                 } else {
                     activity = tr(R.string.s_bf08afd5)
                     val myJob = newFsId(); body.put("jobId", myJob); GenSegments.reset(if (et == "video") GenSegments.expected(st.videoDur.toIntOrNull() ?: 0) else 0)
-                    if (et == "document") { body.put("type", "document").put("docType", use.docFormat).put("pagesCount", use.pages.toInt()).put("paperSize", use.paper) }
+                    if (et == "document") { body.put("type", "document").put("docType", use.docFormat).put("pagesCount", use.pages.toInt()).put("slidesCount", use.slides.toIntOrNull() ?: 8).put("paperSize", use.paper) }
                     val j = Backend.call("/api/generate", body)
+                    // GC-038..041: read consumedBalance / newBalance / balance from /api/generate HTTP response.
+                    applyUsageAndBalance(j)
                     if (j.optString("action") == "model_upgrade_suggestion") { risk = t to j.optJSONObject("textRisk"); msgs.remove(cur); throw Done() }
                     if (j.optBoolean("needsClarification") || j.optString("action") == "chat") { upd { it.copy(text = j.optString("message").ifBlank { j.optString("chatReply") }) }; throw Done() }
                     val jid = j.optString("jobId").ifBlank { if (j.optString("status") == "queued" || j.optBoolean("success")) myJob else "" }
-                    if (jid.isNotBlank()) { if (et == "video") runCatching { NotifAsk.maybe(ctx) }; polling = true; val done = try { Backend.pollJob(jid, false, maxMs = if (et == "video") 300_000L + GenSegments.expected(st.videoDur.toIntOrNull() ?: 0) * 240_000L else 690_000L, onPlan = { lines -> if (et == "video") { val at = msgs.indexOf(cur).let { if (it < 0) msgs.size else it }; msgs.add(at, Msg("assistant", (if (Lang.en) "The director's plan:\n" else "خطة المخرج للفيديو:\n") + lines.joinToString("\n") { "• " + it }, kind = "note")) } }) { tick ->
+                    if (jid.isNotBlank()) {
+                        if (id != null && !temp) assistantDocId = "assistant_$jid"
+                        if (et == "video") runCatching { NotifAsk.maybe(ctx) }; polling = true; val done = try { Backend.pollJob(jid, false, maxMs = if (et == "video") 300_000L + GenSegments.expected(st.videoDur.toIntOrNull() ?: 0) * 240_000L else 690_000L, onPlan = { lines -> if (et == "video") { val at = msgs.indexOf(cur).let { if (it < 0) msgs.size else it }; msgs.add(at, Msg("assistant", (if (Lang.en) "The director's plan:\n" else "خطة المخرج للفيديو:\n") + lines.joinToString("\n") { "• " + it }, kind = "note")) } }) { tick ->
                         val label = GenSegments.label()?.let { seg -> "$seg · $tick" } ?: tr(R.string.s_0b1afb6f, tick)
                         activity = label
                         BgTasks.update(liveId, listOf(label))
                     } } finally { polling = false }
+                        // GC-038..041: extract consumedBalance → cur.cost and newBalance → LiveBalance from completed generation_jobs doc.
+                        applyUsageAndBalance(done)
+                        if (cur.cost == null) {
+                            val fallbackCost = done.optDouble("cost").takeIf { !done.isNull("cost") && !it.isNaN() }
+                                ?: j.optDouble("cost").takeIf { !j.isNull("cost") && !it.isNaN() }
+                            if (fallbackCost != null) upd { it.copy(cost = fallbackCost) }
+                        }
+                        val hasServerBal = (!done.isNull("newBalance") && !done.optDouble("newBalance").isNaN()) ||
+                            (!done.isNull("balance") && !done.optDouble("balance").isNaN()) ||
+                            (!j.isNull("newBalance") && !j.optDouble("newBalance").isNaN()) ||
+                            (!j.isNull("balance") && !j.optDouble("balance").isNaN())
+                        if (!hasServerBal) {
+                            val consumed = done.optDouble("consumedBalance").takeIf { !done.isNull("consumedBalance") && !it.isNaN() }
+                            if (consumed != null) {
+                                (LiveBalance.value ?: balance)?.let { curBal ->
+                                    val nb = maxOf(0.0, curBal - consumed)
+                                    balance = nb
+                                    LiveBalance.set(nb)
+                                }
+                            }
+                        }
                         docFiles(appCtx, done.optJSONObject("documentData") ?: done.optJSONObject("result")?.optJSONObject("documentData")).takeIf { it.isNotEmpty() }?.let { fs -> upd { it.copy(media = (it.media + fs).distinct()) } }
                         if (done.optString("action") == "model_upgrade_suggestion") { risk = t to done.optJSONObject("textRisk"); msgs.remove(cur); throw Done() }
-                        upd { it.copy(text = done.optString("message").ifBlank { tr(R.string.s_9d6429f7) }, media = done.optString("permanentMediaUrl").takeIf { u -> (u.startsWith("http") || u.startsWith("/api/")) && et == "image" }?.let { u -> (listOf(u) + it.media.filter { m -> !Regex("(?i)\\.(png|jpe?g|webp|gif)(\\?|$)|/api/media").containsMatchIn(m) }).distinctMedia() } ?: (listOfNotNull(done.optString("permanentMediaUrl").takeIf { u -> u.startsWith("http") }) + findMedia(done)).distinctMedia()) } }
-                    else upd { it.copy(text = j.optString("message").ifBlank { j.optString("chatReply").ifBlank { outputText(j).ifBlank { tr(R.string.s_dbe22575) } } }, media = findMedia(j)) }
+                        upd { it.copy(text = done.optString("message").ifBlank { done.optString("assistantReply") }.ifBlank { tr(R.string.s_9d6429f7) }, media = done.optString("permanentMediaUrl").takeIf { u -> (u.startsWith("http") || u.startsWith("/api/")) && et == "image" }?.let { u -> (listOf(u) + it.media.filter { m -> !Regex("(?i)\\.(png|jpe?g|webp|gif)(\\?|$)|/api/media").containsMatchIn(m) }).distinctMedia() } ?: (listOfNotNull(done.optString("permanentMediaUrl").takeIf { u -> u.startsWith("http") }) + findMedia(done)).distinctMedia()) }
+                    } else {
+                        if (cur.cost == null) {
+                            j.optDouble("cost").takeIf { !j.isNull("cost") && !it.isNaN() }?.let { c -> upd { it.copy(cost = c) } }
+                        }
+                        upd { it.copy(text = j.optString("message").ifBlank { j.optString("assistantReply").ifBlank { j.optString("chatReply").ifBlank { outputText(j).ifBlank { tr(R.string.s_dbe22575) } } } }, media = findMedia(j)) }
+                    }
                 }
             }.onFailure { e -> if (e is Done) Unit else if (e is kotlinx.coroutines.CancellationException) { aborted = true; endStatus = if (e is StallCancel) "failed" else "cancelled"; if (e is StallCancel && input.isBlank()) input = raw; if (cur.text.isBlank() && cur.media.isEmpty()) upd { it.copy(text = if (e is StallCancel) tr(R.string.ct_stalled) else tr(R.string.ct_stopped), kind = if (e is StallCancel) "error" else "note") } } else if (Insufficient.of(e) != null) { runCatching { Haptic.reject(view) }; val ins = Insufficient.of(e)!!; if (cur.text.isBlank() && cur.media.isEmpty()) { val i = msgs.indexOfFirst { it.id == cur.id }; if (i >= 0) msgs[i] = ins.toMsg() } else msgs.add(ins.toMsg()) }
               else if ((e as? ApiError)?.code == 402 || e.message?.contains("feature_locked") == true) { msgs.remove(cur); pendingPaywall = true } else if ((e as? ApiError)?.code == 429) { runCatching { Haptic.reject(view) }; upd { it.copy(text = when {
@@ -900,7 +931,7 @@ fun WebChatScreen(preview: Boolean, type: String, draft: String = "", sample: Li
                         }
                         if (usageObj != null) put("usage", usageObj)
                     }
-                    val mid = Backend.saveMessage(rid, "assistant", cur.text, extra, docId = clientAssistantMsgId)
+                    val mid = Backend.saveMessage(rid, "assistant", cur.text, extra, docId = assistantDocId)
                     upd { it.copy(remoteId = mid) }
                     Backend.touchChat(rid, null)
                 }

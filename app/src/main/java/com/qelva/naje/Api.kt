@@ -290,7 +290,22 @@ object Backend {
         }
     }
     suspend fun send(path: String, body: JSONObject, method: String) = JSONObject(raw(BuildConfig.API_BASE + path, body, method).ifBlank { "{}" })
-    suspend fun call(path: String, body: JSONObject? = null) = JSONObject(raw(BuildConfig.API_BASE + path, body).ifBlank { "{}" })
+    suspend fun call(path: String, body: JSONObject? = null): JSONObject =
+        JSONObject(raw(BuildConfig.API_BASE + path, body).ifBlank { "{}" }).also { res ->
+            if (path == "/api/image/segment" && !res.isNull("newBalance")) {
+                res.optDouble("newBalance").takeIf { !it.isNaN() }?.let { LiveBalance.set(it) }
+            }
+        }
+    /** GC-042: POST /api/image/segment — smart object segmentation; 402 throws ApiError with Insufficient (PayGate.reason set in raw()), success syncs LiveBalance from newBalance. */
+    suspend fun segmentImage(imageUrl: String? = null, imageBase64: String? = null, x: Double, y: Double): JSONObject {
+        val body = JSONObject().put("point", JSONObject().put("x", x).put("y", y)).apply {
+            if (!imageUrl.isNullOrBlank()) put("imageUrl", imageUrl)
+            if (!imageBase64.isNullOrBlank()) put("imageBase64", imageBase64)
+        }
+        val res = call("/api/image/segment", body)
+        if (!res.isNull("newBalance")) res.optDouble("newBalance").takeIf { !it.isNaN() }?.let { LiveBalance.set(it) }
+        return res
+    }
 
     suspend fun balance(): Double = call("/api/user/balance").optDouble("balance", 0.0)
 
@@ -492,8 +507,24 @@ object Backend {
                     stop = if (surface) ({ call("/api/work/$jobId/cancel", JSONObject()); Unit }) else null) } }
             if (j != null && tracked) BgTasks.update(jobId, listOfNotNull(j.optString("stepLabel").ifBlank { null }, j.optString("message").ifBlank { null }),
                 if (j.has("progress")) j.optInt("progress") / 100f else null)
-            if (st in listOf("completed", "succeeded", "done")) { if (tracked) BgTasks.finish(jobId, "done"); return j!! }
-            if (st in listOf("failed", "expired", "cancelled")) { if (tracked) BgTasks.finish(jobId, if (st == "cancelled") "cancelled" else "failed"); throw ApiError(humanError(Exception(j!!.optString("error").ifBlank { tr(R.string.s_bda83563) }))) }
+            if (st in listOf("completed", "succeeded", "done")) {
+                if (tracked) BgTasks.finish(jobId, "done")
+                val nb = j!!.optDouble("newBalance").takeIf { !j.isNull("newBalance") && !it.isNaN() }
+                    ?: j.optDouble("balance").takeIf { !j.isNull("balance") && !it.isNaN() }
+                nb?.let { LiveBalance.set(it) }
+                return j
+            }
+            if (st in listOf("failed", "expired", "cancelled")) {
+                if (tracked) BgTasks.finish(jobId, if (st == "cancelled") "cancelled" else "failed")
+                val nb = j!!.optDouble("newBalance").takeIf { !j.isNull("newBalance") && !it.isNaN() }
+                    ?: j.optDouble("balance").takeIf { !j.isNull("balance") && !it.isNaN() }
+                nb?.let { LiveBalance.set(it) }
+                val ins = Insufficient.parse(j)?.also { PayGate.reason = it }
+                if (ins != null) throw ApiError(ins.message, 402, Insufficient.CODE, insufficient = ins)
+                val refunded = j.optBoolean("refunded", false)
+                if (refunded && nb == null) runCatching { LiveBalance.refresh() }
+                throw ApiError(humanError(Exception(j.optString("error").ifBlank { tr(R.string.s_bda83563) })), refunded = refunded)
+            }
             onTick(when { j == null -> tr(R.string.s_8de2ed4f); j.has("progress") -> "${j.optInt("progress")}%"; j.has("stepLabel") -> j.optString("stepLabel"); else -> st.ifBlank { tr(R.string.s_fc0b6cce) } })
             kotlinx.coroutines.delay(if (i++ < 10) 3000 else 6000)
         }

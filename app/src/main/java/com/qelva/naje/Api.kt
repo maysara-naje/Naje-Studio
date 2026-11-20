@@ -238,6 +238,9 @@ object Backend {
     /** NAJE API v1 (metered). Firebase ID token is accepted as a session bearer. */
     suspend fun v1Get(path: String) = JSONObject(get("/v1$path").ifBlank { "{}" })
     suspend fun v1(path: String, body: JSONObject = JSONObject()) = call("/v1$path", body)
+    /** GC-013: public exact-cost price card (GET /v1/pricing → pricing.ts publicPriceCard). Falls back to the legacy /api/pricing/current shape. */
+    suspend fun pricingCard(): JSONObject = runCatching { v1Get("/pricing").takeIf { it.length() > 0 } }.getOrNull()
+        ?: JSONObject(getRaw("/api/pricing/current")).put("legacy", true)
 
     suspend fun learnNotebooks(): List<JSONObject> {
         val j = v1Get("/learn/notebooks")

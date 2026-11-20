@@ -468,6 +468,17 @@ fun WebChatScreen(preview: Boolean, type: String, draft: String = "", sample: Li
             android.widget.Toast.makeText(ctx, if (Lang.en) "This needs a connection." else "هذا يحتاج اتصال.", android.widget.Toast.LENGTH_SHORT).show()
             return
         }
+        // GC-019 (Chat.tsx handleSend): first-recharge gate for video / image Pro / text Max / ui Max. Re-read users/{uid} first so a
+        // fresh top-up is never refused from a stale flag; the input stays and a card offers «اشحن رصيدك».
+        if (!preview) firstTopupBlock(type, st, forceModel)?.let {
+            AppScope.scope.launch {
+                UserTier.load()
+                val still = firstTopupBlock(type, st, forceModel)
+                if (still == null) send(t0, resend, ack, forceModel, asIs)
+                else { runCatching { Haptic.reject(view) }; msgs.add(firstTopupCard(still).toMsg()) }
+            }
+            return
+        }
         val spend = when (type) { "image" -> GenPricing.image(st, files.size); "video" -> GenPricing.video(st, files.size); else -> null }
         if (spend != null && !spendOk && !preview && SpendGuard.holdFirst { send(t0, resend, ack, forceModel, asIs) }) return
         if (spend != null && !spendOk && !preview) { SpendGuard.ask(spend, balance)?.let { r -> spendAsk = r to (balance != null && balance!! < spend); return } }
@@ -739,7 +750,7 @@ fun WebChatScreen(preview: Boolean, type: String, draft: String = "", sample: Li
               else if ((e as? ApiError)?.code == 402 || e.message?.contains("feature_locked") == true) { msgs.remove(cur); pendingPaywall = true } else if ((e as? ApiError)?.code == 429) { runCatching { Haptic.reject(view) }; upd { it.copy(text = when {
                             (e as ApiError).errorCode == "in_flight" -> if (Lang.en) "Still finishing the last request — tap retry." else "لسا بنخلّص الطلب السابق — اضغط إعادة المحاولة."
                             else -> formatNajeErrorJson(appCtx, e.message?.ifBlank { "429 rate limit" } ?: "429 rate limit")
-                        }, kind = "error") } } else { runCatching { Haptic.reject(view) }; val rawErr = e.message?.takeIf { it.isNotBlank() } ?: humanError(e, tr(R.string.s_ab6d4a0b), tr(R.string.s_ab6d4a0b)); upd { it.copy(text = formatNajeErrorJson(appCtx, rawErr), kind = "error") } } }
+                        }, kind = "error") } } else if (isFirstTopupError(e.message)) { runCatching { Haptic.reject(view) }; val card = firstTopupCard(firstTopupText(when (et) { "video" -> "video"; "image" -> "image"; "ui" -> "ui"; else -> "text" })).toMsg(); val i = msgs.indexOfFirst { it.id == cur.id }; if (cur.text.isBlank() && cur.media.isEmpty() && i >= 0) msgs[i] = card else msgs.add(card) } else { runCatching { Haptic.reject(view) }; val rawErr = e.message?.takeIf { it.isNotBlank() } ?: humanError(e, tr(R.string.s_ab6d4a0b), tr(R.string.s_ab6d4a0b)); upd { it.copy(text = formatNajeErrorJson(appCtx, rawErr), kind = "error") } } }
             stopIns?.let { ins -> PayGate.reason = ins; msgs.add(ins.toMsg()) }
             val pending0 = if (detached) held.joinToString("\n").trim() else ""
             if (detached) held.clear()

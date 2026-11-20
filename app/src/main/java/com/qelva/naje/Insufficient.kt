@@ -78,3 +78,11 @@ data class Insufficient(
 fun Insufficient.toMsg(): Msg = Msg("assistant", JSONObject().put("code", Insufficient.CODE).put("estimate_points", estimate).put("balance_points", balance)
     .put("approximate", approximate).put("stopped", stopped).put("spent_points", spent).put("kept", kept ?: "").put("feature", feature ?: "")
     .put("message_ar", messageAr).put("message_en", messageEn).toString(), kind = "insufficient")
+
+/** GC-044: Pending insufficient_balance payload captured from `/api/naje-live-turn` so WebChatScreen can append an InsufficientCard when the call overlay closes. */
+object LiveCallInsufficient {
+    private val pending = java.util.concurrent.atomic.AtomicReference<Insufficient?>(null)
+    fun set(ins: Insufficient?) { pending.set(ins) }
+    fun take(): Insufficient? = pending.getAndSet(null)
+    fun clear() { pending.set(null) }
+}

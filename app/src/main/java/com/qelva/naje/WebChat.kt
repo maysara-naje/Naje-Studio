@@ -1170,6 +1170,7 @@ fun WebChatScreen(preview: Boolean, type: String, draft: String = "", sample: Li
         }
         // P0 calm: no action pills above composer for text/general (website one-row).
         val composerActions: List<Triple<String, androidx.compose.ui.graphics.vector.ImageVector, () -> Unit>> = emptyList()
+        LaunchedEffect(isLiveCallActive) { if (isLiveCallActive) LiveCallInsufficient.clear() }
         if (type != "ui" && isLiveCallActive) {
             NajeLiveCallOverlay(
                 isActive = isLiveCallActive,
@@ -1177,6 +1178,11 @@ fun WebChatScreen(preview: Boolean, type: String, draft: String = "", sample: Li
                 onEndCall = {
                     isLiveCallActive = false
                     liveCallDraft = null
+                    LiveCallInsufficient.take()?.let { ins ->
+                        PayGate.reason = ins
+                        msgs.add(ins.toMsg())
+                        scope.launch { runCatching { list.animateScrollToItem(maxOf(0, msgs.size - 1)) } }
+                    }
                 },
                 onTurnComplete = { uText, aText, _ ->
                     val um = Msg("user", uText)

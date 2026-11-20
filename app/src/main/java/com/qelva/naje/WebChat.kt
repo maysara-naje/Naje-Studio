@@ -1091,6 +1091,7 @@ fun WebChatScreen(preview: Boolean, type: String, draft: String = "", sample: Li
                     androidx.compose.runtime.CompositionLocalProvider(
                         LocalStageAttachments provides remember(m.id, i, msgs.size) { stageAttsFor(msgs, i) },
                         LocalMsgId provides m.id,
+                        LocalReply provides { send(it) },
                     ) { AppearIn(m.id, fromComposer = m.role == "user") { MessageShell(m, hl == m.id, onReply = { quote = it; ComposerFocus.request() }, onQuoteTap = { qid -> val i = msgs.indexOfFirst { it.id == qid }; if (i >= 0) { hl = qid; scope.launch { list.animateScrollToItem(i) } } },
                         onRegenerate = if (last && !busy) ({ val u = msgs.lastOrNull { it.role == "user" }; msgs.remove(m); u?.let { send(it.text, resend = true) } }) else null,
                         onEdit = if (m.role == "user") ({ if (busy) { job?.cancel(); busy = false; activity = null }; val i = msgs.indexOf(m); if (i >= 0) editUndo = msgs.subList(i, msgs.size).toList(); input = m.text; if (i >= 0) while (msgs.size > i) msgs.removeAt(msgs.size - 1); ComposerFocus.request() }) else null) {

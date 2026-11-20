@@ -5,12 +5,16 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.outlined.Send
+import androidx.compose.material.icons.outlined.Check
 import androidx.compose.material.icons.outlined.ContentCopy
 import androidx.compose.material.icons.outlined.Share
 import androidx.compose.foundation.combinedClickable
@@ -34,27 +38,48 @@ import androidx.compose.material.icons.outlined.Handshake
 import androidx.compose.material.icons.outlined.Image
 import androidx.compose.material.icons.outlined.Lightbulb
 import androidx.compose.material.icons.outlined.Link
+import androidx.compose.material.icons.outlined.Lock
 import androidx.compose.material.icons.outlined.MenuBook
 import androidx.compose.material.icons.outlined.OpenInFull
 import androidx.compose.material.icons.outlined.Refresh
 import androidx.compose.material.icons.outlined.CloseFullscreen
 import androidx.compose.material.icons.outlined.Palette
 import androidx.compose.material.icons.outlined.Public
+import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material.icons.outlined.Shield
 import androidx.compose.material.icons.outlined.Star
 import androidx.compose.material.icons.outlined.TrackChanges
+import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.PathEffect
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
+import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.TextLayoutResult
+import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontStyle
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.style.TextDirection
+import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.LayoutDirection
 import coil.compose.AsyncImage
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -68,8 +93,18 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import kotlinx.coroutines.Deferred
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Semaphore
+import kotlinx.coroutines.sync.withPermit
+import kotlinx.coroutines.withContext
+import org.json.JSONArray
 import org.json.JSONObject
+import kotlin.coroutines.resume
+import kotlin.coroutines.suspendCoroutine
 
 /** Sends a structured reply back into the thread (ask-form answers, quiz results). Provided by MessageView. */
 val LocalReply = staticCompositionLocalOf<(String) -> Unit> { {} }
@@ -77,28 +112,889 @@ val LocalReply = staticCompositionLocalOf<(String) -> Unit> { {} }
 private fun L(ar: String, en: String) = if (Lang.en) en else ar
 
 /** Fenced interactive blocks inside a reply. Returns false when the fence is not one of ours (render as code). */
-@Composable fun NajeBlock(lang: String, body: String): Boolean {
+@Composable fun NajeBlock(lang: String, body: String, live: Boolean = false): Boolean {
     if (lang == "naje-stage") { StageCard(body); return true }
-    if (lang in SITE_FENCES) return SiteBlock(lang, body)   // the website's reply environment (SiteBlocks.kt)
-    if (lang !in setOf("naje-form", "naje-quiz", "naje-cards", "naje-map", "naje-geo", "naje-choose", "naje-split", "naje-doc", "naje-points", "naje-sources")) { if (lang == "naje-copy") { CopyCard(body); return true }; return false }
-    val j = runCatching { JSONObject(body) }.getOrNull()
-    if (j == null) {   // still streaming: a quiet placeholder instead of raw JSON
-        Box(Modifier.fillMaxWidth().height(72.dp).field(18.dp).breathe(), contentAlignment = Alignment.Center) { Text(L("يجهّز…", "Preparing…"), color = Muted, fontSize = 12.sp) }
-        return true }
     when (lang) {
-        "naje-form" -> AskForm(j)
+        "naje-steps" -> {
+            val parsed = remember(body) { parseVisualStepsBlock(body) }
+            if (parsed == null) {
+                if (live) { NajeWidgetStreamingSkeleton(L("جاري تجهيز الخطوات التوضيحية...", "Preparing visual steps...")); return true }
+                return false
+            }
+            val reply = LocalReply.current
+            NajeVisualStepsList(
+                heading = parsed.heading,
+                subtitle = parsed.subtitle,
+                steps = parsed.steps,
+                live = live,
+                onAskDeepDive = reply,
+            )
+            return true
+        }
+        "naje-architecture" -> {
+            val parsed = remember(body) { parseArchitectureBlock(body) }
+            if (parsed == null) {
+                if (live) { NajeWidgetStreamingSkeleton(L("جاري بناء مخطط الهيكلة...", "Building architecture flow...")); return true }
+                return false
+            }
+            NajeArchitectureFlowCard(parsed)
+            return true
+        }
+        "naje-decisions" -> {
+            val parsed = remember(body) { parseDecisionsBlock(body) }
+            if (parsed == null) {
+                if (live) { NajeWidgetStreamingSkeleton(L("جاري تجهيز النقاط الحاسمة...", "Preparing key decisions...")); return true }
+                return false
+            }
+            NajeEngineeringDecisionsCard(heading = parsed.heading, items = parsed.items, live = live)
+            return true
+        }
+        "naje-doc" -> {
+            val j = remember(body) { parseLooseJson(body) }
+            if (j == null) {
+                if (live) { NajeWidgetStreamingSkeleton(L("جاري تجهيز البطاقة...", "Preparing writing card...")); return true }
+                return false
+            }
+            val label = j.optString("label").ifBlank { L("الكتابة", "Writing") }
+            val title = j.optString("title").takeIf { it.isNotBlank() }
+            val subtitle = j.optString("subtitle").takeIf { it.isNotBlank() }
+            val docBody = j.optString("body").ifBlank { j.optString("content") }.ifBlank { j.optString("text") }
+            NajeWritingCanvasCard(label = label, title = title, subtitle = subtitle, content = docBody)
+            return true
+        }
+        "naje-form" -> {
+            val reply = LocalReply.current
+            NajeFormWidget(raw = body, live = live, onSubmit = reply)
+            return true
+        }
+        "naje-sources" -> {
+            val j = remember(body) { parseLooseJson(body) }
+            if (j == null) {
+                if (live) { NajeWidgetStreamingSkeleton(L("جاري تحميل المصادر...", "Loading sources...")); return true }
+                return false
+            }
+            val arr = j.optJSONArray("items") ?: JSONArray()
+            val sources = (0 until arr.length()).mapNotNull { idx ->
+                val it = arr.optJSONObject(idx) ?: return@mapNotNull null
+                val url = it.optString("url").trim()
+                if (!url.startsWith("http", ignoreCase = true)) return@mapNotNull null
+                val title = it.optString("name").ifBlank { it.optString("title") }.ifBlank { url }
+                NajeSourceLink(title = title, url = url)
+            }
+            if (sources.isNotEmpty()) {
+                Box(Modifier.padding(vertical = 4.dp)) { NajeSourcesPill(sources = sources) }
+            }
+            return true
+        }
+    }
+    if (lang in SITE_FENCES) return SiteBlock(lang, body)   // the website's reply environment (SiteBlocks.kt)
+    if (lang !in setOf("naje-quiz", "naje-cards", "naje-map", "naje-geo", "naje-choose", "naje-split", "naje-points")) {
+        if (lang == "naje-copy") { CopyCard(body); return true }
+        return false
+    }
+    val j = remember(body) { parseLooseJson(body) }
+    if (j == null) {   // still streaming: exact per-widget streaming skeleton
+        val label = when (lang) {
+            "naje-map" -> L("جاري بناء الخريطة التفاعلية...", "Building interactive map...")
+            "naje-points" -> L("جاري تنظيم النقاط التفاعلية...", "Organizing interactive points...")
+            "naje-split" -> L("جاري تجهيز المقارنة...", "Preparing comparison...")
+            "naje-choose" -> L("جاري تجهيز بطاقة الاختيارات...", "Preparing choices card...")
+            "naje-quiz" -> L("جاري تجهيز الاختبار التفاعلي...", "Preparing interactive quiz...")
+            "naje-cards" -> L("جاري تجهيز البطاقات التعليمية...", "Preparing flashcards...")
+            "naje-geo" -> L("جاري تحميل بيانات الموقع...", "Loading location data...")
+            else -> L("جاري تجهيز المكون التفاعلي...", "Preparing interactive widget...")
+        }
+        NajeWidgetStreamingSkeleton(label)
+        return true
+    }
+    when (lang) {
         "naje-quiz" -> QuizCard(j)
         "naje-cards" -> FlashCards(j)
         "naje-map" -> FlowMap(j)
         "naje-geo" -> PlaceCard(j)
         "naje-choose" -> ChooseCard(j)
         "naje-split" -> SplitSteps(j)
-        "naje-doc" -> DocCard(j)
         "naje-points" -> PointList(j)
-        "naje-sources" -> SourceRow(j)
         else -> return false
     }
     return true
+}
+
+private fun parseLooseJson(raw: String): JSONObject? {
+    val t = raw.trim()
+    if (t.isEmpty()) return null
+    val start = t.indexOf('{')
+    val end = t.lastIndexOf('}')
+    if (start < 0 || end <= start) return null
+    val slice = t.substring(start, end + 1)
+    runCatching { return JSONObject(slice) }
+    val cleaned = slice.replace(Regex(",\\s*([}\\]])"), "$1")
+    return runCatching { JSONObject(cleaned) }.getOrNull()
+}
+
+@Composable
+private fun NajeWidgetStreamingSkeleton(label: String) {
+    val shape = RoundedCornerShape(16.dp)
+    Row(
+        modifier = Modifier
+            .padding(vertical = 6.dp)
+            .fillMaxWidth()
+            .clip(shape)
+            .background(glassFill())
+            .border(1.dp, glassLine(), shape)
+            .padding(horizontal = 16.dp, vertical = 14.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Icon(LuSparkles, null, Modifier.size(16.dp).breathe(), tint = Ink)
+        Spacer(Modifier.width(10.dp))
+        Text(
+            text = label,
+            color = Ink,
+            fontSize = 13.sp,
+            fontWeight = FontWeight.Medium,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.weight(1f),
+        )
+        Spacer(Modifier.width(10.dp))
+        Box(
+            Modifier
+                .width(56.dp)
+                .height(5.dp)
+                .clip(CircleShape)
+                .background(if (IsDark) Color(0x1AFFFFFF) else Color(0xCCE4E4E7)),
+        ) {
+            val x by rememberInfiniteTransition(label = "wsh").animateFloat(
+                initialValue = -1f,
+                targetValue = 2f,
+                animationSpec = infiniteRepeatable(tween(1200, easing = FastOutSlowInEasing)),
+                label = "wx",
+            )
+            Box(
+                Modifier
+                    .fillMaxHeight()
+                    .width(28.dp)
+                    .graphicsLayer { translationX = x * 28.dp.toPx() }
+                    .clip(CircleShape)
+                    .background(Ink),
+            )
+        }
+    }
+}
+
+private data class VisualStepItem(
+    val title: String,
+    val description: String,
+    val number: String = "",
+)
+
+private data class VisualStepsBlock(
+    val heading: String,
+    val subtitle: String?,
+    val steps: List<VisualStepItem>,
+)
+
+private fun isTableSeparatorLine(line: String): Boolean =
+    Regex("^\\s*\\|?\\s*:?-{2,}:?\\s*(\\|\\s*:?-{2,}:?\\s*)*\\|?\\s*$").matches(line)
+
+private fun parseKeyPrefix(line: String, vararg prefixes: String): String? {
+    val trimmed = line.trim()
+    for (p in prefixes) {
+        if (trimmed.startsWith(p, ignoreCase = true)) {
+            return trimmed.substring(p.length).trim()
+        }
+    }
+    return null
+}
+
+private fun parseVisualStepsBlock(raw: String): VisualStepsBlock? {
+    val t = raw.trim()
+    if (t.isEmpty()) return null
+    if (t.startsWith("{")) {
+        val j = parseLooseJson(t) ?: return null
+        val arr = j.optJSONArray("steps") ?: j.optJSONArray("items") ?: return null
+        val steps = (0 until arr.length()).mapNotNull { idx ->
+            val it = arr.optJSONObject(idx) ?: return@mapNotNull null
+            val title = it.optString("title").ifBlank { it.optString("step") }.ifBlank { it.optString("name") }.trim()
+            val desc = it.optString("description").ifBlank { it.optString("text") }.ifBlank { it.optString("detail") }.trim()
+            if (title.isBlank() && desc.isBlank()) return@mapNotNull null
+            VisualStepItem(
+                title = title.ifBlank { desc },
+                description = if (title.isBlank()) "" else desc,
+                number = it.optString("n").ifBlank { "${idx + 1}" },
+            )
+        }
+        if (steps.isEmpty()) return null
+        return VisualStepsBlock(
+            heading = j.optString("heading").ifBlank { j.optString("title") }.trim(),
+            subtitle = j.optString("subtitle").trim().takeIf { it.isNotBlank() },
+            steps = steps,
+        )
+    }
+
+    var heading = ""
+    var subtitle: String? = null
+    val steps = mutableListOf<VisualStepItem>()
+    for (line in t.lines()) {
+        val l = line.trim()
+        if (l.isEmpty() || isTableSeparatorLine(l)) continue
+        val parsedHeading = parseKeyPrefix(l, "عنوان:", "العنوان:", "title:", "heading:")
+        if (parsedHeading != null) { heading = parsedHeading; continue }
+        val parsedSubtitle = parseKeyPrefix(l, "وصف:", "الوصف:", "فرعي:", "subtitle:")
+        if (parsedSubtitle != null) { subtitle = parsedSubtitle; continue }
+        if (l.startsWith("#") && heading.isBlank()) {
+            heading = l.trimStart('#', ' ')
+            continue
+        }
+        if ('|' in l) {
+            val parts = l.trim('|').split('|').map { it.trim() }.filter { it.isNotEmpty() }
+            if (parts.isEmpty()) continue
+            val col0 = parts[0].lowercase()
+            if (steps.isEmpty() && (col0 == "الخطوة" || col0 == "step") && parts.getOrNull(1)?.lowercase() in setOf("ماذا يحدث", "الوصف", "what happens", "description")) {
+                continue
+            }
+            val rawTitle = parts[0].replace(Regex("^(\\d+|[\\u0660-\\u0669]+)[.)\\-]\\s*"), "")
+            val desc = parts.drop(1).joinToString(" — ")
+            if (rawTitle.isNotBlank() || desc.isNotBlank()) {
+                steps += VisualStepItem(
+                    title = rawTitle.ifBlank { desc },
+                    description = if (rawTitle.isBlank()) "" else desc,
+                    number = "${steps.size + 1}",
+                )
+            }
+        }
+    }
+    if (steps.isEmpty()) return null
+    return VisualStepsBlock(heading = heading, subtitle = subtitle, steps = steps)
+}
+
+@Composable
+private fun NajeVisualStepsList(
+    heading: String,
+    subtitle: String?,
+    steps: List<VisualStepItem>,
+    live: Boolean,
+    onAskDeepDive: (String) -> Unit,
+) {
+    val shape = RoundedCornerShape(16.dp)
+    Column(
+        modifier = Modifier
+            .padding(vertical = 6.dp)
+            .fillMaxWidth()
+            .clip(shape)
+            .background(glassFill())
+            .border(1.dp, glassLine(), shape),
+    ) {
+        val displayTitle = heading.ifBlank { L("الخطوات التوضيحية", "Visual Steps") }
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .background(glassBar())
+                .padding(horizontal = 16.dp, vertical = 12.dp),
+        ) {
+            Text(
+                text = displayTitle,
+                color = Ink,
+                fontSize = 15.sp,
+                fontWeight = FontWeight.SemiBold,
+                modifier = Modifier.semantics { heading() },
+            )
+            if (!subtitle.isNullOrBlank()) {
+                Text(
+                    text = subtitle,
+                    color = Muted,
+                    fontSize = 12.5.sp,
+                    lineHeight = 18.sp,
+                    modifier = Modifier.padding(top = 2.dp),
+                )
+            }
+        }
+        Box(Modifier.fillMaxWidth().height(1.dp).background(glassDividerColor()))
+        Column(Modifier.padding(horizontal = 16.dp, vertical = 12.dp)) {
+            steps.forEachIndexed { idx, step ->
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.Top) {
+                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                        Box(
+                            modifier = Modifier
+                                .size(26.dp)
+                                .clip(CircleShape)
+                                .background(glassWellFill())
+                                .border(1.dp, glassWellBorder(), CircleShape),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Text(
+                                text = step.number.ifBlank { "${idx + 1}" },
+                                color = Ink,
+                                fontSize = 12.sp,
+                                fontWeight = FontWeight.SemiBold,
+                            )
+                        }
+                        if (idx < steps.lastIndex) {
+                            Box(
+                                Modifier
+                                    .padding(vertical = 4.dp)
+                                    .width(1.5.dp)
+                                    .height(22.dp)
+                                    .background(glassDividerColor()),
+                            )
+                        }
+                    }
+                    Spacer(Modifier.width(12.dp))
+                    Column(Modifier.weight(1f).padding(bottom = if (idx < steps.lastIndex) 12.dp else 2.dp)) {
+                        Text(
+                            text = step.title,
+                            color = Ink,
+                            fontSize = 14.5.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            lineHeight = 20.sp,
+                        )
+                        if (step.description.isNotBlank()) {
+                            Text(
+                                text = step.description,
+                                color = Muted,
+                                fontSize = 13.5.sp,
+                                lineHeight = 20.sp,
+                                modifier = Modifier.padding(top = 3.dp),
+                            )
+                        }
+                        if (!live) {
+                            Text(
+                                text = L("تعمّق في هذه الخطوة ↳", "Explore this step ↳"),
+                                color = Accent,
+                                fontSize = 12.sp,
+                                fontWeight = FontWeight.Medium,
+                                modifier = Modifier
+                                    .padding(top = 6.dp)
+                                    .clip(RoundedCornerShape(8.dp))
+                                    .clickable {
+                                        onAskDeepDive(
+                                            L(
+                                                "اشرح لي بالتفصيل: ${step.title}",
+                                                "Explain in detail: ${step.title}",
+                                            ),
+                                        )
+                                    }
+                                    .padding(horizontal = 4.dp, vertical = 2.dp),
+                            )
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+private data class ArchitectureLayer(
+    val name: String,
+    val role: String,
+)
+
+private data class ArchitectureBlock(
+    val title: String,
+    val layers: List<ArchitectureLayer>,
+)
+
+private fun parseArchitectureBlock(raw: String): ArchitectureBlock? {
+    val t = raw.trim()
+    if (t.isEmpty()) return null
+    if (t.startsWith("{")) {
+        val j = parseLooseJson(t) ?: return null
+        val arr = j.optJSONArray("layers") ?: j.optJSONArray("nodes") ?: j.optJSONArray("items") ?: return null
+        val layers = (0 until arr.length()).mapNotNull { idx ->
+            val it = arr.optJSONObject(idx) ?: return@mapNotNull null
+            val name = it.optString("name").ifBlank { it.optString("layer") }.ifBlank { it.optString("title") }.trim()
+            val role = it.optString("role").ifBlank { it.optString("text") }.ifBlank { it.optString("description") }.trim()
+            if (name.isBlank() && role.isBlank()) return@mapNotNull null
+            ArchitectureLayer(name = name.ifBlank { role }, role = if (name.isBlank()) "" else role)
+        }
+        if (layers.isEmpty()) return null
+        return ArchitectureBlock(
+            title = j.optString("title").ifBlank { j.optString("heading") }.trim(),
+            layers = layers,
+        )
+    }
+
+    var title = ""
+    val layers = mutableListOf<ArchitectureLayer>()
+    for (line in t.lines()) {
+        val l = line.trim()
+        if (l.isEmpty() || isTableSeparatorLine(l)) continue
+        val parsedTitle = parseKeyPrefix(l, "عنوان:", "العنوان:", "title:", "heading:")
+        if (parsedTitle != null) { title = parsedTitle; continue }
+        if (l.startsWith("#") && title.isBlank()) {
+            title = l.trimStart('#', ' ')
+            continue
+        }
+        if ('|' in l) {
+            val parts = l.trim('|').split('|').map { it.trim() }.filter { it.isNotEmpty() }
+            if (parts.isEmpty()) continue
+            val col0 = parts[0].lowercase()
+            if (layers.isEmpty() && (col0 == "الطبقة" || col0 == "layer") && parts.getOrNull(1)?.lowercase() in setOf("دورها", "الدور", "role", "responsibility")) {
+                continue
+            }
+            val name = parts[0].replace(Regex("^(\\d+|[\\u0660-\\u0669]+)[.)\\-]\\s*"), "")
+            val role = parts.drop(1).joinToString(" — ")
+            if (name.isNotBlank() || role.isNotBlank()) {
+                layers += ArchitectureLayer(name = name.ifBlank { role }, role = if (name.isBlank()) "" else role)
+            }
+        }
+    }
+    if (layers.isEmpty()) return null
+    return ArchitectureBlock(title = title, layers = layers)
+}
+
+@Composable
+private fun NajeArchitectureFlowCard(block: ArchitectureBlock) {
+    val shape = RoundedCornerShape(16.dp)
+    Column(
+        modifier = Modifier
+            .padding(vertical = 6.dp)
+            .fillMaxWidth()
+            .clip(shape)
+            .background(glassFill())
+            .border(1.dp, glassLine(), shape),
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .background(glassBar())
+                .padding(horizontal = 16.dp, vertical = 12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Icon(Icons.Outlined.Layers, null, Modifier.size(16.dp), tint = Ink)
+            Spacer(Modifier.width(8.dp))
+            Text(
+                text = block.title.ifBlank { L("مخطط الهيكلة", "Architecture Flow") },
+                color = Ink,
+                fontSize = 14.5.sp,
+                fontWeight = FontWeight.SemiBold,
+                modifier = Modifier.semantics { heading() },
+            )
+        }
+        Box(Modifier.fillMaxWidth().height(1.dp).background(glassDividerColor()))
+        Column(
+            modifier = Modifier.padding(14.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+        ) {
+            block.layers.forEachIndexed { idx, layer ->
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(12.dp))
+                        .background(glassWellFill())
+                        .border(1.dp, glassWellBorder(), RoundedCornerShape(12.dp))
+                        .padding(horizontal = 14.dp, vertical = 11.dp),
+                ) {
+                    Text(
+                        text = layer.name,
+                        color = Ink,
+                        fontSize = 14.sp,
+                        fontWeight = FontWeight.SemiBold,
+                    )
+                    if (layer.role.isNotBlank()) {
+                        Text(
+                            text = layer.role,
+                            color = Muted,
+                            fontSize = 13.sp,
+                            lineHeight = 19.sp,
+                            modifier = Modifier.padding(top = 3.dp),
+                        )
+                    }
+                }
+                if (idx < block.layers.lastIndex) {
+                    Icon(
+                        imageVector = Icons.Outlined.KeyboardArrowDown,
+                        contentDescription = null,
+                        tint = Muted,
+                        modifier = Modifier.padding(vertical = 4.dp).size(18.dp),
+                    )
+                }
+            }
+        }
+    }
+}
+
+private data class EngineeringDecisionItem(
+    val decision: String,
+    val reason: String,
+)
+
+private data class DecisionsBlock(
+    val heading: String,
+    val items: List<EngineeringDecisionItem>,
+)
+
+private fun parseDecisionsBlock(raw: String): DecisionsBlock? {
+    val t = raw.trim()
+    if (t.isEmpty()) return null
+    if (t.startsWith("{")) {
+        val j = parseLooseJson(t) ?: return null
+        val arr = j.optJSONArray("items") ?: j.optJSONArray("decisions") ?: return null
+        val items = (0 until arr.length()).mapNotNull { idx ->
+            val it = arr.optJSONObject(idx) ?: return@mapNotNull null
+            val decision = it.optString("decision").ifBlank { it.optString("title") }.trim()
+            val reason = it.optString("reason").ifBlank { it.optString("why") }.ifBlank { it.optString("text") }.trim()
+            if (decision.isBlank() && reason.isBlank()) return@mapNotNull null
+            EngineeringDecisionItem(decision = decision.ifBlank { reason }, reason = if (decision.isBlank()) "" else reason)
+        }
+        if (items.isEmpty()) return null
+        return DecisionsBlock(
+            heading = j.optString("heading").ifBlank { j.optString("title") }.trim(),
+            items = items,
+        )
+    }
+
+    var heading = ""
+    val items = mutableListOf<EngineeringDecisionItem>()
+    for (line in t.lines()) {
+        val l = line.trim()
+        if (l.isEmpty() || isTableSeparatorLine(l)) continue
+        val parsedHeading = parseKeyPrefix(l, "عنوان:", "العنوان:", "title:", "heading:")
+        if (parsedHeading != null) { heading = parsedHeading; continue }
+        if (l.startsWith("#") && heading.isBlank()) {
+            heading = l.trimStart('#', ' ')
+            continue
+        }
+        if ('|' in l) {
+            val parts = l.trim('|').split('|').map { it.trim() }.filter { it.isNotEmpty() }
+            if (parts.isEmpty()) continue
+            val col0 = parts[0].lowercase()
+            if (items.isEmpty() && (col0 == "القرار" || col0 == "decision") && parts.getOrNull(1)?.lowercase() in setOf("السبب", "reason", "why")) {
+                continue
+            }
+            val decision = parts[0].replace(Regex("^(\\d+|[\\u0660-\\u0669]+)[.)\\-]\\s*"), "")
+            val reason = parts.drop(1).joinToString(" — ")
+            if (decision.isNotBlank() || reason.isNotBlank()) {
+                items += EngineeringDecisionItem(decision = decision.ifBlank { reason }, reason = if (decision.isBlank()) "" else reason)
+            }
+        }
+    }
+    if (items.isEmpty()) return null
+    return DecisionsBlock(heading = heading, items = items)
+}
+
+@Composable
+private fun NajeEngineeringDecisionsCard(
+    heading: String,
+    items: List<EngineeringDecisionItem>,
+    live: Boolean,
+) {
+    val shape = RoundedCornerShape(16.dp)
+    Column(
+        modifier = Modifier
+            .padding(vertical = 6.dp)
+            .fillMaxWidth()
+            .clip(shape)
+            .background(glassFill())
+            .border(1.dp, glassLine(), shape),
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .background(glassBar())
+                .padding(horizontal = 16.dp, vertical = 12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Icon(Icons.Outlined.TrackChanges, null, Modifier.size(16.dp), tint = Ink)
+            Spacer(Modifier.width(8.dp))
+            Text(
+                text = heading.ifBlank { L("النقاط الحاسمة", "Key Decisions") },
+                color = Ink,
+                fontSize = 14.5.sp,
+                fontWeight = FontWeight.SemiBold,
+                modifier = Modifier.semantics { heading() },
+            )
+            if (live) {
+                Spacer(Modifier.weight(1f))
+                Icon(LuSparkles, null, Modifier.size(14.dp).breathe(), tint = Muted)
+            }
+        }
+        Box(Modifier.fillMaxWidth().height(1.dp).background(glassDividerColor()))
+        Column(Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) {
+            items.forEachIndexed { idx, item ->
+                if (idx > 0) Box(Modifier.fillMaxWidth().height(1.dp).background(glassDividerColor()))
+                Row(
+                    modifier = Modifier.fillMaxWidth().padding(vertical = 10.dp),
+                    verticalAlignment = Alignment.Top,
+                ) {
+                    Icon(
+                        imageVector = Icons.Outlined.CheckCircle,
+                        contentDescription = null,
+                        tint = Accent,
+                        modifier = Modifier.padding(top = 2.dp).size(16.dp),
+                    )
+                    Spacer(Modifier.width(10.dp))
+                    Column(Modifier.weight(1f)) {
+                        Text(
+                            text = item.decision,
+                            color = Ink,
+                            fontSize = 14.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            lineHeight = 20.sp,
+                        )
+                        if (item.reason.isNotBlank()) {
+                            Text(
+                                text = item.reason,
+                                color = Muted,
+                                fontSize = 13.sp,
+                                lineHeight = 19.sp,
+                                modifier = Modifier.padding(top = 3.dp),
+                            )
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun NajeWritingCanvasCard(
+    label: String,
+    title: String?,
+    subtitle: String?,
+    content: String,
+) {
+    var open by remember { mutableStateOf(false) }
+    val clip = LocalClipboardManager.current
+    val ctx = LocalContext.current
+    val displayTitle = title?.takeIf { it.isNotBlank() } ?: label
+    val shape = RoundedCornerShape(16.dp)
+    fun copyDoc() {
+        clip.setText(AnnotatedString(content))
+        android.widget.Toast.makeText(ctx, L("تم النسخ", "Copied"), android.widget.Toast.LENGTH_SHORT).show()
+    }
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(vertical = 6.dp)
+            .clip(shape)
+            .background(glassFill())
+            .border(1.dp, glassLine(), shape)
+            .clickable { open = true }
+            .padding(16.dp),
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Icon(Icons.Outlined.Article, null, tint = Muted, modifier = Modifier.size(16.dp))
+            Text(
+                text = label,
+                color = Muted,
+                fontSize = 12.sp,
+                modifier = Modifier.padding(start = 6.dp).weight(1f),
+            )
+            Icon(
+                imageVector = Icons.Outlined.ContentCopy,
+                contentDescription = L("نسخ", "Copy"),
+                tint = Muted,
+                modifier = Modifier
+                    .size(28.dp)
+                    .clip(RoundedCornerShape(8.dp))
+                    .clickable { copyDoc() }
+                    .padding(6.dp),
+            )
+            Spacer(Modifier.width(4.dp))
+            Icon(
+                imageVector = Icons.Outlined.OpenInFull,
+                contentDescription = L("فتح", "Open"),
+                tint = Muted,
+                modifier = Modifier.size(16.dp),
+            )
+        }
+        Text(
+            text = displayTitle,
+            color = Ink,
+            fontWeight = FontWeight.SemiBold,
+            fontSize = 17.sp,
+            lineHeight = 24.sp,
+            maxLines = 3,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.padding(top = 8.dp),
+        )
+        if (!subtitle.isNullOrBlank()) {
+            Text(
+                text = subtitle,
+                color = Muted,
+                fontSize = 13.sp,
+                lineHeight = 18.sp,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.padding(top = 3.dp),
+            )
+        }
+        content.lineSequence().map { it.trim() }.firstOrNull { it.isNotBlank() && !it.startsWith("#") }?.let { preview ->
+            Text(
+                text = preview.take(160),
+                color = Muted,
+                fontSize = 13.sp,
+                lineHeight = 19.sp,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.padding(top = 6.dp),
+            )
+        }
+    }
+    if (open) {
+        androidx.compose.ui.window.Dialog(
+            onDismissRequest = { open = false },
+            properties = androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false),
+        ) {
+            Column(Modifier.fillMaxSize().background(Paper).systemBarsPadding()) {
+                Row(
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 6.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    IconButton({ open = false }) { Icon(Icons.Outlined.Close, L("إغلاق", "Close"), tint = Ink) }
+                    Text(label, color = Muted, fontSize = 13.sp, modifier = Modifier.weight(1f))
+                    IconButton({ copyDoc() }) { Icon(Icons.Outlined.ContentCopy, L("نسخ", "Copy"), tint = Ink) }
+                    IconButton({
+                        runCatching {
+                            ctx.startActivity(
+                                android.content.Intent.createChooser(
+                                    android.content.Intent(android.content.Intent.ACTION_SEND)
+                                        .setType("text/plain")
+                                        .putExtra(android.content.Intent.EXTRA_TEXT, content),
+                                    null,
+                                ),
+                            )
+                        }
+                    }) { Icon(Icons.Outlined.Share, L("مشاركة", "Share"), tint = Ink) }
+                }
+                NajeDivider()
+                Column(
+                    modifier = Modifier
+                        .weight(1f)
+                        .verticalScroll(rememberScrollState())
+                        .padding(horizontal = 20.dp, vertical = 16.dp),
+                ) {
+                    if (!title.isNullOrBlank()) {
+                        Text(
+                            text = title,
+                            color = Ink,
+                            fontWeight = FontWeight.SemiBold,
+                            fontSize = 22.sp,
+                            lineHeight = 30.sp,
+                            modifier = Modifier.padding(bottom = 6.dp),
+                        )
+                    }
+                    if (!subtitle.isNullOrBlank()) {
+                        Text(
+                            text = subtitle,
+                            color = Muted,
+                            fontSize = 14.sp,
+                            lineHeight = 20.sp,
+                            modifier = Modifier.padding(bottom = 14.dp),
+                        )
+                    }
+                    RichText(content)
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun NajeFormWidget(
+    raw: String,
+    live: Boolean,
+    onSubmit: (String) -> Unit,
+) {
+    val j = remember(raw) { parseLooseJson(raw) }
+    if (j == null) {
+        if (live) NajeWidgetStreamingSkeleton(L("جاري تجهيز الأسئلة...", "Preparing questions..."))
+        else Text(raw, color = Muted, fontSize = 13.sp, modifier = Modifier.padding(vertical = 4.dp))
+        return
+    }
+    CompositionLocalProvider(LocalReply provides onSubmit) {
+        when {
+            j.optJSONArray("fields") != null -> AskForm(j)
+            j.optJSONArray("questions") != null -> ChooseCard(j)
+            live -> NajeWidgetStreamingSkeleton(L("جاري تجهيز الأسئلة...", "Preparing questions..."))
+            else -> Unit
+        }
+    }
+}
+
+private data class NajeSourceLink(val title: String, val url: String)
+
+@Composable
+private fun NajeSourcesPill(sources: List<NajeSourceLink>) {
+    var expanded by remember { mutableStateOf(false) }
+    val ctx = LocalContext.current
+    Column(Modifier.fillMaxWidth()) {
+        Row(
+            modifier = Modifier
+                .clip(RoundedCornerShape(999.dp))
+                .background(glassFill())
+                .border(1.dp, glassLine(), RoundedCornerShape(999.dp))
+                .clickable { expanded = !expanded }
+                .padding(horizontal = 12.dp, vertical = 7.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Icon(Icons.Outlined.Public, null, Modifier.size(14.dp), tint = Muted)
+            Spacer(Modifier.width(6.dp))
+            Text(
+                text = L("المصادر (${sources.size})", "Sources (${sources.size})"),
+                color = Ink,
+                fontSize = 12.5.sp,
+                fontWeight = FontWeight.Medium,
+            )
+            Spacer(Modifier.width(4.dp))
+            Icon(
+                imageVector = Icons.Outlined.KeyboardArrowDown,
+                contentDescription = null,
+                tint = Muted,
+                modifier = Modifier
+                    .size(16.dp)
+                    .graphicsLayer { rotationZ = if (expanded) 180f else 0f },
+            )
+        }
+        if (expanded) {
+            Column(
+                modifier = Modifier.padding(top = 8.dp),
+                verticalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                sources.forEach { src ->
+                    val host = remember(src.url) {
+                        runCatching { java.net.URI(src.url).host?.removePrefix("www.") }.getOrNull().orEmpty()
+                    }
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(12.dp))
+                            .background(glassWellFill())
+                            .border(1.dp, glassWellBorder(), RoundedCornerShape(12.dp))
+                            .clickable {
+                                runCatching {
+                                    ctx.startActivity(
+                                        android.content.Intent(
+                                            android.content.Intent.ACTION_VIEW,
+                                            android.net.Uri.parse(src.url),
+                                        ),
+                                    )
+                                }
+                            }
+                            .padding(horizontal = 12.dp, vertical = 9.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Icon(Icons.Outlined.Link, null, Modifier.size(14.dp), tint = Muted)
+                        Spacer(Modifier.width(8.dp))
+                        Text(
+                            text = src.title,
+                            color = Ink,
+                            fontSize = 13.sp,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f),
+                        )
+                        if (host.isNotBlank()) {
+                            Spacer(Modifier.width(8.dp))
+                            Text(host, color = Muted, fontSize = 11.5.sp, maxLines = 1)
+                        }
+                    }
+                }
+            }
+        }
+    }
 }
 
 private val stageCsp = """<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src https: data:; font-src data:; media-src data:; connect-src 'none'; frame-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'">"""
@@ -384,6 +1280,30 @@ class StageHeight(
                         return true
                     }
                 }
+                webViewClient = object : android.webkit.WebViewClient() {
+                    override fun shouldOverrideUrlLoading(v: android.webkit.WebView?, r: android.webkit.WebResourceRequest?) = true
+                    override fun shouldInterceptRequest(v: android.webkit.WebView?, r: android.webkit.WebResourceRequest?): android.webkit.WebResourceResponse? {
+                        val scheme = r?.url?.scheme ?: return null
+                        if (scheme == "https" || scheme == "data" || scheme == "blob" || scheme == "about") return null
+                        return android.webkit.WebResourceResponse("text/plain", "utf-8", java.io.ByteArrayInputStream(ByteArray(0)))
+                    }
+                    override fun onPageFinished(view: android.webkit.WebView?, url: String?) {
+                        val latest = (view?.tag as? Pair<*, *>)?.second as? String ?: return
+                        view.evaluateJavascript(
+                            "try{var d=document.documentElement;var cs=getComputedStyle(d);var p=JSON.parse(" + JSONObject.quote(latest) + ");" +
+                                "var v=function(k){return cs.getPropertyValue(k).trim()||undefined;};" +
+                                "var hp={accent:v('--naje-p')||v('--naje-accent'),accentInk:v('--naje-on-accent'),ink:v('--naje-ink'),muted:v('--naje-muted'),line:v('--naje-line')};" +
+                                "p.palette=Object.assign({},hp,p.palette||{});window.postMessage(p,'*')}catch(e){}",
+                            null,
+                        )
+                    }
+                    override fun onRenderProcessGone(view: android.webkit.WebView, detail: android.webkit.RenderProcessGoneDetail): Boolean {
+                        (view.parent as? android.view.ViewGroup)?.removeView(view)
+                        view.destroy()
+                        android.os.Handler(android.os.Looper.getMainLooper()).post { epoch++ }
+                        return true
+                    }
+                }
                 tag = html to hostPayload
                 loadDataWithBaseURL("https://stage.invalid/", html, "text/html", "utf-8", null)
             }
@@ -394,7 +1314,13 @@ class StageHeight(
                 wv.loadDataWithBaseURL("https://stage.invalid/", html, "text/html", "utf-8", null)
             } else if (prev.second != hostPayload) {
                 wv.tag = html to hostPayload
-                wv.evaluateJavascript("try{window.postMessage(JSON.parse(" + JSONObject.quote(hostPayload) + "),'*')}catch(e){}", null)
+                wv.evaluateJavascript(
+                    "try{var d=document.documentElement;var cs=getComputedStyle(d);var p=JSON.parse(" + JSONObject.quote(hostPayload) + ");" +
+                        "var v=function(k){return cs.getPropertyValue(k).trim()||undefined;};" +
+                        "var hp={accent:v('--naje-p')||v('--naje-accent'),accentInk:v('--naje-on-accent'),ink:v('--naje-ink'),muted:v('--naje-muted'),line:v('--naje-line')};" +
+                        "p.palette=Object.assign({},hp,p.palette||{});window.postMessage(p,'*')}catch(e){}",
+                    null,
+                )
             }
         }, onRelease = { it.destroy() })
     }
@@ -404,6 +1330,10 @@ class StageHeight(
 @Composable private fun glassFill() = if (IsDark) Color(0xB813151C) else Color(0xC7FFFFFF)
 @Composable private fun glassLine() = if (IsDark) Color(0x18FFFFFF) else Color(0xE0E4E4E7)
 @Composable private fun glassBar() = if (IsDark) Color(0x09FFFFFF) else Color(0xADF4F5F8)
+@Composable private fun glassWellFill() = if (IsDark) Color(0x0DFFFFFF) else Color(0x8CF4F4F5)
+@Composable private fun glassWellBorder() = if (IsDark) Color(0x18FFFFFF) else Color(0xD9E4E4E7)
+@Composable private fun glassInputFill() = if (IsDark) Color(0x14FFFFFF) else Color(0xCCFFFFFF)
+@Composable private fun glassDividerColor() = if (IsDark) Color(0x14FFFFFF) else Color(0xBFE4E4E7)
 private fun stageTitle(raw: String): String? {
     val titleMatch = Regex("<title[^>]*>([^<]{2,64})</title>", RegexOption.IGNORE_CASE).find(raw)
     titleMatch?.groupValues?.getOrNull(1)?.trim()?.takeIf { it.isNotEmpty() }?.let { return it }
@@ -420,13 +1350,22 @@ private fun stageTitle(raw: String): String? {
     val screenW = LocalConfiguration.current.screenWidthDp
     var reset by remember { mutableIntStateOf(0) }
     val sid = remember(raw) { StageRuntime.stageId(raw) }
-    val paletteJson = JSONObject()
-        .put("accent", Accent.toCssHex())
-        .put("accentInk", Paper.toCssHex())
-        .put("ink", Ink.toCssHex())
-        .put("muted", Muted.toCssHex())
-        .put("line", Line.toCssHex())
-    val hostPayload = remember(dark, rtl, atts, paletteJson.toString()) {
+    val accentColor = Accent
+    val onAccent = if (accentColor.luminance() < 0.5f) Color.White else Color(0xFF09090B)
+    val inkColor = Ink
+    val mutedColor = Muted
+    val lineColor = Line
+    val paletteStr = remember(accentColor, onAccent, inkColor, mutedColor, lineColor) {
+        JSONObject()
+            .put("accent", accentColor.toCssHex())
+            .put("accentInk", onAccent.toCssHex())
+            .put("ink", inkColor.toCssHex())
+            .put("muted", mutedColor.toCssHex())
+            .put("line", lineColor.toCssHex())
+            .toString()
+    }
+    val paletteJson = remember(paletteStr) { JSONObject(paletteStr) }
+    val hostPayload = remember(dark, rtl, atts, paletteStr) {
         JSONObject()
             .put("najeHost", 1)
             .put("theme", if (dark) "dark" else "light")

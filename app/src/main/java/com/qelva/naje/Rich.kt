@@ -38,7 +38,7 @@ import kotlinx.coroutines.delay
 
 private val looksLikeCode = Regex("^(\\s{2,}|import |from |def |class |const |let |function |public |val |fun |<\\w|#include|\\$ )")
 
-private sealed class Blk { data class Code(val lang: String, val body: String) : Blk(); data class Table(val rows: List<List<String>>) : Blk()
+private sealed class Blk { data class Code(val lang: String, val body: String, val live: Boolean = false) : Blk(); data class Table(val rows: List<List<String>>) : Blk()
     data class Quote(val body: String) : Blk(); object Rule : Blk(); data class Prose(val body: String) : Blk(); data class Math(val body: String) : Blk() }
 
 private fun cells(l: String) = l.trim().trim('|').split('|').map { it.trim() }
@@ -51,7 +51,8 @@ private fun parse(text: String): List<Blk> {
         when {
             t.startsWith("```") -> { flush(); val lang = t.removePrefix("```").trim().substringBefore(' '); val c = StringBuilder(); i++
                 while (i < lines.size && !lines[i].trimStart().startsWith("```")) { c.append(lines[i]).append('\n'); i++ }
-                out.add(Blk.Code(lang, c.toString().trimEnd())); i++; continue }   // unclosed fence (cut output) still renders as code
+                val closed = i < lines.size && lines[i].trimStart().startsWith("```")
+                out.add(Blk.Code(lang, c.toString().trimEnd(), live = !closed)); i++; continue }   // unclosed fence (cut output) still renders as code
             (t.startsWith("$$") || t.startsWith("\\[")) -> { flush()
                 val isD = t.startsWith("$$"); val close = if (isD) "$$" else "\\]"
                 val first = t.removePrefix(if (isD) "$$" else "\\[").trim(); i++
@@ -75,7 +76,7 @@ private fun parse(text: String): List<Blk> {
 
 private fun sub(c: Char): String = when (c) { '0' -> "₀"; '1' -> "₁"; '2' -> "₂"; '3' -> "₃"; '4' -> "₄"; '5' -> "₅"; '6' -> "₆"; '7' -> "₇"; '8' -> "₈"; '9' -> "₉"; '+' -> "₊"; '-' -> "₋"; '=' -> "₌"; '(' -> "₍"; ')' -> "₎"; 'n' -> "ₙ"; 'i' -> "ᵢ"; 'x' -> "ₓ"; else -> "_$c" }
 private fun sup(c: Char): String = when (c) { '0' -> "⁰"; '1' -> "¹"; '2' -> "²"; '3' -> "³"; '4' -> "⁴"; '5' -> "⁵"; '6' -> "⁶"; '7' -> "⁷"; '8' -> "⁸"; '9' -> "⁹"; '+' -> "⁺"; '-' -> "⁻"; '=' -> "⁼"; '(' -> "⁽"; ')' -> "⁾"; 'n' -> "ⁿ"; 'i' -> "ⁱ"; 'x' -> "ˣ"; else -> "^$c" }
-private fun texToUnicode(s: String): String { var t = s.trim()
+internal fun texToUnicode(s: String): String { var t = s.trim()
     t = t.replace(Regex("\\\\frac\\{([^}]+)\\}\\{([^}]+)\\}"), "($1)/($2)")
     t = t.replace(Regex("\\\\sqrt\\{?([^}]+)\\}?"), "√($1)")
     t = t.replace(Regex("\\\\(?:text|mathrm)\\{([^}]+)\\}"), "$1")
@@ -97,7 +98,7 @@ private fun stripFig(text: String): String {
 @Composable
 fun RichText(text: String) = Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
     parse(stripFig(text)).forEach { b -> when (b) {
-        is Blk.Code -> if (!NajeBlock(b.lang, b.body)) CodeBlock(b.body, b.lang)
+        is Blk.Code -> if (!NajeBlock(b.lang, b.body, b.live)) CodeBlock(b.body, b.lang)
         is Blk.Table -> MdTable(b.rows)
         is Blk.Quote -> Row(Modifier.height(IntrinsicSize.Min)) { Box(Modifier.width(2.dp).fillMaxHeight().background(Line)); Spacer(Modifier.width(10.dp)); Box(Modifier.weight(1f)) { Prose(b.body, Muted) } }
         is Blk.Math -> MathBlock(b.body)
@@ -112,8 +113,13 @@ val LocalProseSelectable = androidx.compose.runtime.compositionLocalOf { true }
     val body = MaterialTheme.typography.bodyLarge.copy(textDirection = TextDirection.Content, fontSize = 15.5.sp, lineHeight = 27.sp, letterSpacing = 0.sp)
     b.lines().forEach { raw -> val l = raw.trimEnd()
         val lm = Regex("^(\\s*)([-*•]|\\d+[.)])\\s+").find(l)
+        val trimmed = l.trimStart()
+        val reply = LocalReply.current
         when {
             l.isBlank() -> Spacer(Modifier.height(4.dp))
+            trimmed.startsWith("↳") || trimmed.startsWith("↪") -> {
+                NajeFollowUpPromptButton(text = trimmed, onSelect = reply)
+            }
             Regex("^!\\[([^\\]]*)\\]\\((https://[^)\\s]+)\\)\\s*$").matchEntire(l.trim())?.let { im ->
                 val url = im.groupValues[2]
                 if (safePhoto(url)) ReplyImage(url, im.groupValues[1]) else if (im.groupValues[1].isNotBlank()) Text(im.groupValues[1], color = color, style = body)
@@ -127,6 +133,37 @@ val LocalProseSelectable = androidx.compose.runtime.compositionLocalOf { true }
                 Text(inline(after), color = color, style = body.copy(textDirection = if (latin) TextDirection.Ltr else TextDirection.Content), textAlign = if (latin) TextAlign.Start else TextAlign.Unspecified) }
             else -> Text(inline(l), color = color, style = body)
         } } } }
+
+@Composable
+private fun NajeFollowUpPromptButton(text: String, onSelect: (String) -> Unit) {
+    val prompt = text.removePrefix("↳").removePrefix("↪").trim()
+    if (prompt.isBlank()) return
+    Row(
+        modifier = Modifier
+            .padding(vertical = 3.dp)
+            .clip(RoundedCornerShape(14.dp))
+            .background(Tile)
+            .border(1.dp, Line, RoundedCornerShape(14.dp))
+            .clickable { onSelect(prompt) }
+            .padding(horizontal = 12.dp, vertical = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(
+            text = "↳",
+            color = Muted,
+            fontSize = 14.sp,
+            fontWeight = FontWeight.Medium,
+        )
+        Spacer(Modifier.width(8.dp))
+        Text(
+            text = prompt,
+            color = Ink,
+            fontSize = 14.sp,
+            lineHeight = 20.sp,
+            style = LocalTextStyle.current.copy(textDirection = TextDirection.Content),
+        )
+    }
+}
 
 @Composable private fun inline(s: String): AnnotatedString { val code = Raised; val link = MaterialTheme.colorScheme.primary
     return buildAnnotatedString { var rest = s

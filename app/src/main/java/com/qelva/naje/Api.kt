@@ -217,6 +217,14 @@ object Backend {
                     throw ApiError(ins?.message ?: m ?: when (r.code) { 401, 403 -> tr(R.string.s_b0f5ce91); 402 -> tr(R.string.s_65c0c18e); 429 -> tr(R.string.s_6fe6139f)
                         in 500..599 -> tr(R.string.s_c40ee655); else -> tr(R.string.s_a6cc0bd9, r.code) }, r.code, ins?.let { Insufficient.CODE }, insufficient = ins)
                 }
+                // GC-053: capture X-Naje-Points HTTP header emitted by /v1/* routes; refresh LiveBalance if body omits balance.
+                val hdrPts = captureV1PointsHeader(r)
+                if (hdrPts != null && hdrPts > 0.0) {
+                    val synced = t.trim().takeIf { it.startsWith("{") }?.let { rawJson ->
+                        runCatching { syncBalanceFrom(JSONObject(rawJson)) }.getOrDefault(false)
+                    } ?: false
+                    if (!synced) warmScope.launch { LiveBalance.refresh() }
+                }
                 t
             }
             if (result != null) return@withContext result
@@ -226,6 +234,7 @@ object Backend {
     }
     suspend fun get(path: String) = if (path == "/api/pricing/current") GenPricing.fetchCachedJson() else raw(BuildConfig.API_BASE + path, null).also { body ->
         if (path.startsWith("/api/bots/") && path.endsWith("/tasks")) trackBotTasksBalance(path, body)
+        else if (path == "/api/user/balance" || path == "/api/points/wallet") syncBalanceFromRaw(body, allowTopBalance = true)
     }
     internal suspend fun getRaw(path: String) = raw(BuildConfig.API_BASE + path, null)
     suspend fun del(path: String) = raw(BuildConfig.API_BASE + path, JSONObject(), "DELETE").also { syncBalanceFromRaw(it) }
@@ -261,7 +270,9 @@ object Backend {
     suspend fun capabilities(): JSONObject? = runCatching { JSONObject(get("/api/capabilities")) }.getOrNull()
 
     /** NAJE API v1 (metered). Firebase ID token is accepted as a session bearer. */
-    suspend fun v1Get(path: String) = JSONObject(get("/v1$path").ifBlank { "{}" }).also { syncBalanceFrom(it) }
+    suspend fun v1Get(path: String) = JSONObject(get("/v1$path").ifBlank { "{}" }).also {
+        syncBalanceFrom(it, allowTopBalance = path == "/me" || path.startsWith("/usage"))
+    }
     suspend fun v1(path: String, body: JSONObject = JSONObject()) = call("/v1$path", body)
     /** GC-013: public exact-cost price card (GET /v1/pricing → pricing.ts publicPriceCard). Falls back to the legacy /api/pricing/current shape. */
     suspend fun pricingCard(): JSONObject = runCatching { v1Get("/pricing").takeIf { it.length() > 0 } }.getOrNull()
@@ -315,6 +326,7 @@ object Backend {
                 else {
                     val stream = r.body?.byteStream() ?: throw ApiError(tr(R.string.dv_export_fail), r.code)
                     out.outputStream().use { stream.copyTo(it) }
+                    captureV1PointsHeader(r)?.takeIf { it > 0.0 }?.let { warmScope.launch { LiveBalance.refresh() } }
                     false
                 }
             }
@@ -325,11 +337,17 @@ object Backend {
     /** GC-045: Last Lite token cost (points) returned by `/v1/converse/turn` or `/v1/live/correct`. */
     @Volatile var lastConverseCostPoints: Double? = null
         private set
+    /** GC-053: Last points value reported via v1 `X-Naje-Points` header or `naje_usage.points`. */
+    @Volatile var lastV1Points: Double? = null
+        private set
+    private fun captureV1PointsHeader(r: okhttp3.Response): Double? =
+        r.header("X-Naje-Points")?.trim()?.toDoubleOrNull()?.takeIf { it.isFinite() }?.also { lastV1Points = it }
 
-    /** Syncs LiveBalance from any server JSON response (`newBalance`, `usage.balance`, `usage.newBalance`, `usage.cost.balance`, `naje_usage.balance`, `mediaAccess.balanceAfter`, `uiBillingReceipt.newBalance`). */
+    /** Syncs LiveBalance from any server JSON response (`newBalance`, `usage.balance`, `usage.newBalance`, `usage.cost.balance`, `naje_usage.balance`, `mediaAccess.balanceAfter`, `uiBillingReceipt.newBalance`, `wallet.balance`). */
     private fun syncBalanceFrom(res: JSONObject, allowTopBalance: Boolean = false): Boolean {
         fun num(o: JSONObject?, k: String): Double? =
             if (o != null && o.has(k) && !o.isNull(k)) o.optDouble(k).takeIf { !it.isNaN() } else null
+        num(res.optJSONObject("naje_usage"), "points")?.let { lastV1Points = it }
         val nb = num(res, "newBalance")
             ?: (if (allowTopBalance) num(res, "balance") else null)
             ?: num(res.optJSONObject("usage"), "newBalance")
@@ -339,12 +357,13 @@ object Backend {
             ?: num(res.optJSONObject("naje_usage"), "newBalance")
             ?: num(res.optJSONObject("mediaAccess"), "balanceAfter")
             ?: num(res.optJSONObject("uiBillingReceipt"), "newBalance")
+            ?: num(res.optJSONObject("wallet"), "balance")
         if (nb != null) { LiveBalance.set(nb); return true }
         return false
     }
-    private fun syncBalanceFromRaw(rawJson: String) {
+    private fun syncBalanceFromRaw(rawJson: String, allowTopBalance: Boolean = false) {
         val t = rawJson.trim()
-        if (t.startsWith("{")) runCatching { syncBalanceFrom(JSONObject(t)) }
+        if (t.startsWith("{")) runCatching { syncBalanceFrom(JSONObject(t), allowTopBalance = allowTopBalance) }
     }
 
     /** GC-049: Tracks `/api/bots/{id}/tasks` polling state so LiveBalance refreshes whenever a bot task steps or transitions to completed/failed/cancelled. */
@@ -411,7 +430,10 @@ object Backend {
             LiveCallInsufficient.set(ins)
             throw ApiError(ins.message, 402, Insufficient.CODE, insufficient = ins)
         }
-        val synced = syncBalanceFrom(res)
+        val synced = syncBalanceFrom(res, allowTopBalance = path == "/api/user/balance" || path == "/api/points/wallet")
+        if (!synced && path == "/api/play/verify" && res.optString("status") in setOf("credited", "already_credited")) {
+            warmScope.launch { LiveBalance.refresh() }
+        }
         if (!synced && path == "/api/agent/execute-tool" && !res.optBoolean("duplicate", false)) {
             val deducted = res.optDouble("pointsDeducted", 0.0)
             if (!deducted.isNaN() && deducted > 0.0) warmScope.launch { LiveBalance.refresh() }
@@ -491,7 +513,15 @@ object Backend {
     fun videoDownloadUrl(op: String) = BuildConfig.API_BASE + "/api/creatively/video-download?operationName=" + java.net.URLEncoder.encode(op, "UTF-8")
     /** Web Profile handleDeleteAccount: DELETE /api/user (server erases data + auth user). */
     suspend fun deleteAccount() = raw(BuildConfig.API_BASE + "/api/user", JSONObject(), "DELETE")
-    suspend fun redeem(code: String) = call("/api/redeem-code", JSONObject().put("code", code))
+    /** GC-061: POST /api/redeem-code returns `{ addedPoints, newBalance }`. Mirrors `addedPoints` into `points` for UI callers and syncs `LiveBalance`. */
+    suspend fun redeem(code: String): JSONObject =
+        call("/api/redeem-code", JSONObject().put("code", code.trim())).also { res ->
+            val added = res.optDouble("addedPoints").takeIf { !res.isNull("addedPoints") && !it.isNaN() }
+            if (added != null && res.isNull("points")) res.put("points", added)
+            val nb = res.optDouble("newBalance").takeIf { !res.isNull("newBalance") && !it.isNaN() }
+            if (nb != null) LiveBalance.set(nb)
+            else if (added != null && added > 0.0) warmScope.launch { LiveBalance.refresh() }
+        }
 
     /** Firestore REST query, same collections the web app reads (rules enforce ownership). */
     suspend fun listOwned(collection: String, field: String = "ownerId", limit: Int = 40): List<JSONObject> {

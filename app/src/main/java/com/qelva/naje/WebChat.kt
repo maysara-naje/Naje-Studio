@@ -175,8 +175,14 @@ fun WebChatScreen(preview: Boolean, type: String, draft: String = "", sample: Li
         fav.getString("uiTier", null)?.takeIf { it == "lite" || it == "core" || it == "max" }?.let { st.uiTier = it }
         fav.getString("voice", null)?.let { st.voice = it }
         snapshotFlow { listOf(st.imageModel, st.imageQuality, st.aspect, st.videoModel, st.videoRes, st.videoDur, st.videoAspect, st.textTier, st.uiTier, st.voice, st.imageSpeedMode) }.collect { v -> fav.edit().putString("imageModel", v[0]).putString("imageQuality", v[1]).putString("aspect", v[2]).putString("videoModel", v[3]).putString("videoRes", v[4]).putString("videoDur", v[5]).putString("videoAspect", v[6]).putString("textTier", v[7]).putString("uiTier", v[8]).putString("voice", v[9]).putString("imageSpeedMode", v[10]).apply() } } }
-    var balance by remember { mutableStateOf<Double?>(if (preview && PreviewFlags.sub == "lowbal") 0.5 else if (preview && PreviewFlags.screen == "msgcost") 9880.0 else null) }; var spendAsk by remember { mutableStateOf<Pair<String, Boolean>?>(null) }; var spendOk by remember { mutableStateOf(false) }
-    LaunchedEffect(Unit) { if (!preview) { SpendGuard.load(ctx); balance = runCatching { Backend.balance() }.getOrNull() } }
+    // GC-059: observe LiveBalance directly (no duplicate local balance state); keep preview overrides compiling.
+    val currentBalance: Double? = if (preview) when {
+        PreviewFlags.sub == "lowbal" -> 0.5
+        PreviewFlags.screen == "msgcost" -> 9880.0
+        else -> LiveBalance.value
+    } else LiveBalance.value
+    var spendAsk by remember { mutableStateOf<Pair<String, Boolean>?>(null) }; var spendOk by remember { mutableStateOf(false) }
+    LaunchedEffect(Unit) { if (!preview) { SpendGuard.load(ctx); LiveBalance.refresh() } }
     // DETAILS #289 — blink logo when returning with a finished reply waiting
     val lifeOwner = androidx.compose.ui.platform.LocalLifecycleOwner.current
     DisposableEffect(lifeOwner) {
@@ -239,7 +245,7 @@ fun WebChatScreen(preview: Boolean, type: String, draft: String = "", sample: Li
             val mapped = r.map { m -> val u = m.optJSONObject("usage"); val uCost = u?.optJSONObject("cost"); val det = usageDetail(u); val msg = Msg(if (m.optString("role") == "user") "user" else "assistant", m.optString("content"), media = findMedia(m), remoteId = m.optString("_id").ifBlank { null },
             cost = m.optDouble("costInPoints").takeIf { !m.isNull("costInPoints") && !it.isNaN() }
                 ?: u?.optDouble("charged")?.takeIf { !u.isNull("charged") && !it.isNaN() }
-                ?: uCost?.optDouble("points")?.takeIf { !uCost.isNull("points") && !it.isNaN() }, tokIn = u?.optInt("inputTokens")?.takeIf { u.has("inputTokens") } ?: det.prompt.takeIf { it > 0 }, tokOut = u?.optInt("outputTokens")?.takeIf { u.has("outputTokens") } ?: det.visibleOutput.takeIf { it > 0 },
+                ?: uCost?.optDouble("points")?.takeIf { !uCost.isNull("points") && !it.isNaN() }, tokIn = u?.optInt("inputTokens")?.takeIf { !u.isNull("inputTokens") } ?: det.prompt.takeIf { it > 0 }, tokOut = u?.optInt("outputTokens")?.takeIf { !u.isNull("outputTokens") } ?: det.visibleOutput.takeIf { it > 0 },
             thinkMs = m.optLong("thinkMs").takeIf { it > 0 }, searches = m.optInt("searches"), balanceAfter = null, thought = m.optString("thought"), memoryNotes = notesFromJson(m))
             if (u != null) MsgExtrasStore.setUsageCost(msg.id, u)
             m.optJSONObject("uiBillingReceipt")?.let { rJson ->
@@ -248,9 +254,9 @@ fun WebChatScreen(preview: Boolean, type: String, draft: String = "", sample: Li
             m.optJSONObject("computerUse")?.let { cu -> MsgExtrasStore.setComputerUse(msg.id, ComputerUseData.fromJson(cu), cu) }
             msg }
             if (msgs.isEmpty()) { msgs.addAll(mapped); restoreReactions(r, msgs) }
-            ChatCache.putThread(appCtx, id, type, mapped.firstOrNull { it.role == "user" }?.text?.take(48).orEmpty(), mapped)
+            ChatCache.putThreadWithUsage(appCtx, id, type, mapped.firstOrNull { it.role == "user" }?.text?.take(48).orEmpty(), mapped)
         }.onFailure { e ->
-            val saved = ChatCache.thread(appCtx, id)
+            val saved = ChatCache.threadWithUsage(appCtx, id)
             if (saved.isNotEmpty()) {
                 if (msgs.isEmpty()) msgs.addAll(saved)
                 msgs.add(Msg("assistant", if (Lang.en) "Showing the copy saved on this phone." else "عم نعرض النسخة المحفوظة على هالجهاز.", "note"))
@@ -266,7 +272,7 @@ fun WebChatScreen(preview: Boolean, type: String, draft: String = "", sample: Li
         val id = remoteId ?: return@LaunchedEffect
         if (msgs.none { it.role == "user" }) return@LaunchedEffect
         kotlinx.coroutines.delay(800)
-        ChatCache.putThread(ctx, id, type, msgs.firstOrNull { it.role == "user" }?.text?.take(48).orEmpty(), msgs.toList())
+        ChatCache.putThreadWithUsage(ctx, id, type, msgs.firstOrNull { it.role == "user" }?.text?.take(48).orEmpty(), msgs.toList())
     }
 
     val files = remember { mutableStateListOf<JSONObject>().apply { if (preview && PreviewFlags.screen == "attach") add(JSONObject().put("name", tr(R.string.s_d1560145))) } }
@@ -505,7 +511,7 @@ fun WebChatScreen(preview: Boolean, type: String, draft: String = "", sample: Li
         }
         val spend = when (type) { "image" -> GenPricing.image(st, files.size); "video" -> GenPricing.video(st, files.size); else -> null }
         if (spend != null && !spendOk && !preview && SpendGuard.holdFirst { send(t0, resend, ack, forceModel, asIs) }) return
-        if (spend != null && !spendOk && !preview) { SpendGuard.ask(spend, balance)?.let { r -> spendAsk = r to (balance != null && balance!! < spend); return } }
+        if (spend != null && !spendOk && !preview) { SpendGuard.ask(spend, currentBalance)?.let { r -> spendAsk = r to (currentBalance != null && currentBalance < spend); return } }
         spendOk = false
         // A specialist is already making an artifact. Lite answers now; a change to that artifact waits until the unit finishes.
         // While a file/image/video is made in the background the chat stays free: only a message that talks about that work is steering for it; everything else is answered normally.
@@ -679,7 +685,7 @@ fun WebChatScreen(preview: Boolean, type: String, draft: String = "", sample: Li
                         val nestedBal = uCost?.optDouble("balance")?.takeIf { !uCost.isNull("balance") && !it.isNaN() }
                             ?: u.optDouble("newBalance").takeIf { !u.isNull("newBalance") && !it.isNaN() }
                         if (nestedBal != null && ev.isNull("newBalance") && ev.isNull("balance")) {
-                            balance = nestedBal; LiveBalance.set(nestedBal)
+                            LiveBalance.set(nestedBal)
                         }
                     }
                     val inTok = u?.optInt("inputTokens")?.takeIf { !u.isNull("inputTokens") } ?: det.prompt.takeIf { it > 0 }
@@ -689,13 +695,14 @@ fun WebChatScreen(preview: Boolean, type: String, draft: String = "", sample: Li
                 ev.optJSONObject("uiBillingReceipt")?.let { rJson ->
                     UiBillingReceipt.fromJson(rJson)?.let { receipt ->
                         MsgExtrasStore.setUiReceipt(cur.id, receipt, rJson)
-                        receipt.newBalance?.takeIf { !it.isNaN() }?.let { b -> balance = b; LiveBalance.set(b) }
+                        receipt.newBalance?.takeIf { !it.isNaN() }?.let { b -> LiveBalance.set(b) }
                         if (receipt.grandTotal > 0.0) upd { m -> m.copy(cost = m.cost ?: receipt.grandTotal) }
                     }
                 }
-                if (!ev.isNull("newBalance")) ev.optDouble("newBalance").takeIf { !it.isNaN() }?.let { b -> balance = b; LiveBalance.set(b) }
+                ev.optJSONObject("mediaAccess")?.takeIf { !it.isNull("balanceAfter") }?.optDouble("balanceAfter")?.takeIf { !it.isNaN() }?.let { b -> LiveBalance.set(b) }
+                if (!ev.isNull("newBalance")) ev.optDouble("newBalance").takeIf { !it.isNaN() }?.let { b -> LiveBalance.set(b) }
                 // Metering v3: the committed balance after each deduction (drawer-only counter; nothing is drawn here).
-                if (!ev.isNull("balance")) ev.optDouble("balance").takeIf { !it.isNaN() }?.let { b -> balance = b; LiveBalance.set(b) }
+                if (!ev.isNull("balance")) ev.optDouble("balance").takeIf { !it.isNaN() }?.let { b -> LiveBalance.set(b) }
             }
             runCatching {
                 if (et == "document" && use.docFormat !in listOf("pdf_doc", "docx", "pptx", "pdf_slides")) {
@@ -862,10 +869,8 @@ fun WebChatScreen(preview: Boolean, type: String, draft: String = "", sample: Li
                         if (!hasServerBal) {
                             val consumed = done.optDouble("consumedBalance").takeIf { !done.isNull("consumedBalance") && !it.isNaN() }
                             if (consumed != null) {
-                                (LiveBalance.value ?: balance)?.let { curBal ->
-                                    val nb = maxOf(0.0, curBal - consumed)
-                                    balance = nb
-                                    LiveBalance.set(nb)
+                                LiveBalance.value?.let { curBal ->
+                                    LiveBalance.set(maxOf(0.0, curBal - consumed))
                                 }
                             }
                         }
@@ -918,17 +923,7 @@ fun WebChatScreen(preview: Boolean, type: String, draft: String = "", sample: Li
                         MsgExtrasStore.computerUseJson(cur.id)?.let { put("computerUse", it) }
                         MsgExtrasStore.uiReceiptJson(cur.id)?.let { put("uiBillingReceipt", it) }
                         cur.cost?.takeIf { !it.isNaN() }?.let { put("costInPoints", it) }
-                        val usageObj = MsgExtrasStore.usageJson(cur.id) ?: run {
-                            if (cur.cost != null || cur.tokIn != null || cur.tokOut != null) {
-                                JSONObject().apply {
-                                    cur.cost?.takeIf { !it.isNaN() }?.let { put("charged", it) }
-                                    cur.tokIn?.let { put("inputTokens", it) }
-                                    cur.tokOut?.let { put("outputTokens", it) }
-                                    MsgExtrasStore.cachedTokens(cur.id)?.let { put("cachedTokens", it) }
-                                    MsgExtrasStore.thoughtsTokens(cur.id)?.let { put("thoughtsTokens", it) }
-                                }
-                            } else null
-                        }
+                        val usageObj = buildMsgUsageJson(cur)
                         if (usageObj != null) put("usage", usageObj)
                     }
                     val mid = Backend.saveMessage(rid, "assistant", cur.text, extra, docId = assistantDocId)
@@ -936,7 +931,7 @@ fun WebChatScreen(preview: Boolean, type: String, draft: String = "", sample: Li
                     Backend.touchChat(rid, null)
                 }
             }
-            if (!temp) id?.let { rid -> ChatCache.putThread(appCtx, rid, type, msgs.firstOrNull { it.role == "user" }?.text?.take(48).orEmpty(), msgs.toList()) }
+            if (!temp) id?.let { rid -> ChatCache.putThreadWithUsage(appCtx, rid, type, msgs.firstOrNull { it.role == "user" }?.text?.take(48).orEmpty(), msgs.toList()) }
             if (!temp) cur.media.forEach { Local.addFile(appCtx, it, CHAT_TYPES.first { c -> c.id == type }.label) }
             PendingReplyBlink.arm()
             val pending = listOf(pending0, if (detached) held.joinToString("\n").trim() else "").filter { it.isNotBlank() }.joinToString("\n")
@@ -1066,7 +1061,7 @@ fun WebChatScreen(preview: Boolean, type: String, draft: String = "", sample: Li
                             onOpenVideo = { onNewChat("video", it) },
                             onBranch = if (m.role == "assistant" && !temp) ({ onNewChat("text", "> " + m.text.take(600).replace("\n", "\n> ") + "\n\n") }) else null,
                             onSearch = if (last && !busy && (type == "text" || type == "general")) ({ st.grounding = true; val u = msgs.lastOrNull { it.role == "user" }; msgs.remove(m); u?.let { send(it.text, resend = true) } }) else null,
-                            balance = balance,
+                            balance = currentBalance,
                             buildChrome = type == "ui",
                             onRegenerate = retryThis,
                             onVersions = if (m.role == "assistant" && (type == "ui" || (type == "image" && m.media.isNotEmpty()))) ({ versions = true }) else null,
@@ -1213,7 +1208,7 @@ fun WebChatScreen(preview: Boolean, type: String, draft: String = "", sample: Li
         } else {
         WebComposer(input, ::setInput, busy && !detached, onStop = { job?.cancel(); held.clear(); detached = false; busy = false; activity = null; haptic.performHapticFeedback(HapticFeedbackType.LongPress) }, type, files.map { o -> val fid = o.optLong("id"); ComposerFile(o.optString("name"), o.optString("mimeType"), o.optBoolean("loading"), thumbs[fid], prog[fid] ?: -1f) }, onAttach = { pop = null; attachMenu = true }, onMic = { listen() }, onMicLong = { micLong() }, style = if ((type == "image" || type == "video") && (tmpl != null || msgs.isNotEmpty())) (tmpl?.name ?: tr(R.string.s_e676bb79)) else null, onStyle = { showTmpl = true }, onRemove = { i -> val id = files.getOrNull(i)?.optLong("id") ?: 0L; if (id != 0L) { loads.remove(id)?.cancel(); thumbs.remove(id); prog.remove(id); payloads.remove(id) }; files.removeAt(i) }, onSettings = { when (type) { "document" -> showDocSettings = !showDocSettings; "image" -> showImageSettings = !showImageSettings; else -> showSettings = true } }, grounding = st.grounding,
             actions = composerActions, controls = if (TempChat.on) emptyList() else st.summary(type), onModel = { showModels = true }, chips = if (TempChat.on) emptyList() else genChips(type, st), onChip = { attachMenu = false; pop = if (pop == it) null else it; haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove) }, activeChip = pop, overlay = pop?.let { k -> { GenPopover(k, type, st) { pop = null } } },
-            cost = when (type) { "image" -> GenPricing.image(st, files.size); "video" -> GenPricing.video(st, files.size); else -> null }?.takeIf { GenPricing.live }?.let { c -> GenPricing.fmt(c) + (if (balance != null && balance!! < c) (if (Lang.en) " · not enough" else " · ما بتكفي") else "") },
+            cost = when (type) { "image" -> GenPricing.image(st, files.size); "video" -> GenPricing.video(st, files.size); else -> null }?.takeIf { GenPricing.live }?.let { c -> GenPricing.fmt(c) + (if (currentBalance != null && currentBalance < c) (if (Lang.en) " · not enough" else " · ما بتكفي") else "") },
             onGrounding = { st.grounding = !st.grounding; haptic.performHapticFeedback(HapticFeedbackType.LongPress) },
             hasPaste = pasteChip != null,
             uiMode = if (type == "ui") st.uiMode else null,
@@ -2451,4 +2446,81 @@ fun stageAttsFor(msgs: List<Msg>, i: Int): List<org.json.JSONObject> {
     val u = (i - 1 downTo 0).asSequence().map { msgs[it] }.firstOrNull { it.role == "user" && it.media.isNotEmpty() } ?: return emptyList()
     return u.media.filter { it.startsWith("https://") || it.startsWith("data:image") }.take(8).mapIndexed { k, url ->
         org.json.JSONObject().put("name", "image-${k + 1}.jpg").put("mimeType", "image/jpeg").put("dataUrl", url) }
+}
+
+/** GC-057: builds the canonical Firestore/cache `usage` object for a message (preserving raw server fields + ensuring charged/inputTokens/outputTokens/cachedTokens/thoughtsTokens). */
+internal fun buildMsgUsageJson(m: Msg): JSONObject? {
+    val raw = MsgExtrasStore.usageJson(m.id)?.let { runCatching { JSONObject(it.toString()) }.getOrNull() }
+    val cached = MsgExtrasStore.cachedTokens(m.id)
+    val thoughts = MsgExtrasStore.thoughtsTokens(m.id)
+    val hasAny = raw != null || m.cost != null || m.tokIn != null || m.tokOut != null || cached != null || thoughts != null
+    if (!hasAny) return null
+    val out = raw ?: JSONObject()
+    m.cost?.takeIf { !it.isNaN() }?.let { if (out.isNull("charged")) out.put("charged", it) }
+    m.tokIn?.let { if (out.isNull("inputTokens")) out.put("inputTokens", it) }
+    m.tokOut?.let { if (out.isNull("outputTokens")) out.put("outputTokens", it) }
+    cached?.let { if (out.isNull("cachedTokens")) out.put("cachedTokens", it) }
+    thoughts?.let { if (out.isNull("thoughtsTokens")) out.put("thoughtsTokens", it) }
+    return out
+}
+
+/** GC-057: persists per-message `costInPoints`, `usage` (tokens + cost lines), and `uiBillingReceipt` alongside ChatCache offline threads. */
+internal fun ChatCache.putThreadWithUsage(c: android.content.Context, chatId: String, type: String, title: String, msgs: List<Msg>) {
+    putThread(c, chatId, type, title, msgs)
+    if (chatId.isBlank()) return
+    val body = msgs.filter { it.kind != "note" && it.kind != "progress" }.takeLast(30)
+    if (body.isEmpty()) return
+    runCatching {
+        val prefs = c.getSharedPreferences("naje_threads", android.content.Context.MODE_PRIVATE)
+        val arr = JSONArray()
+        body.forEach { m ->
+            val o = JSONObject()
+            m.cost?.takeIf { !it.isNaN() }?.let { o.put("costInPoints", it) }
+            m.tokIn?.let { o.put("tokIn", it) }
+            m.tokOut?.let { o.put("tokOut", it) }
+            buildMsgUsageJson(m)?.let { o.put("usage", it) }
+            MsgExtrasStore.uiReceiptJson(m.id)?.let { o.put("uiBillingReceipt", it) }
+            arr.put(o)
+        }
+        val ids = runCatching { JSONArray(prefs.getString("ids", "[]") ?: "[]") }.getOrDefault(JSONArray())
+        val keep = (0 until ids.length()).map { ids.optString(it) }.toSet()
+        val ed = prefs.edit().putString("mu_$chatId", arr.toString())
+        prefs.all.keys.forEach { k ->
+            if (k.startsWith("mu_") && k.removePrefix("mu_") !in keep) ed.remove(k)
+        }
+        ed.apply()
+    }
+}
+
+/** GC-057: restores offline cached thread messages together with their saved `costInPoints`, `usage`, and `uiBillingReceipt`. */
+internal fun ChatCache.threadWithUsage(c: android.content.Context, chatId: String): List<Msg> {
+    val base = thread(c, chatId)
+    if (base.isEmpty() || chatId.isBlank()) return base
+    return runCatching {
+        val prefs = c.getSharedPreferences("naje_threads", android.content.Context.MODE_PRIVATE)
+        val raw = prefs.getString("mu_$chatId", null) ?: return base
+        val arr = JSONArray(raw)
+        if (arr.length() != base.size) return base
+        base.mapIndexed { idx, msg ->
+            val o = arr.optJSONObject(idx) ?: return@mapIndexed msg
+            val u = o.optJSONObject("usage")
+            val uCost = u?.optJSONObject("cost")
+            val det = usageDetail(u)
+            val cost = o.optDouble("costInPoints").takeIf { !o.isNull("costInPoints") && !it.isNaN() }
+                ?: u?.optDouble("charged")?.takeIf { !u.isNull("charged") && !it.isNaN() }
+                ?: uCost?.optDouble("points")?.takeIf { !uCost.isNull("points") && !it.isNaN() }
+            val tokIn = o.optInt("tokIn").takeIf { !o.isNull("tokIn") }
+                ?: u?.optInt("inputTokens")?.takeIf { !u.isNull("inputTokens") }
+                ?: det.prompt.takeIf { it > 0 }
+            val tokOut = o.optInt("tokOut").takeIf { !o.isNull("tokOut") }
+                ?: u?.optInt("outputTokens")?.takeIf { !u.isNull("outputTokens") }
+                ?: det.visibleOutput.takeIf { it > 0 }
+            val hydrated = msg.copy(cost = cost ?: msg.cost, tokIn = tokIn ?: msg.tokIn, tokOut = tokOut ?: msg.tokOut)
+            if (u != null) MsgExtrasStore.setUsageCost(hydrated.id, u)
+            o.optJSONObject("uiBillingReceipt")?.let { rJson ->
+                UiBillingReceipt.fromJson(rJson)?.let { MsgExtrasStore.setUiReceipt(hydrated.id, it, rJson) }
+            }
+            hydrated
+        }
+    }.getOrDefault(base)
 }

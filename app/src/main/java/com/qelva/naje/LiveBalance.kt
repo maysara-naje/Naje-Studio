@@ -17,6 +17,10 @@ object LiveBalance {
 
     suspend fun refresh() { runCatching { Backend.balance() }.onSuccess { set(it) } }
 
-    /** Plain text for the drawer: two decimals, locale independent. */
-    fun text(b: Double): String = "%.2f".format(java.util.Locale.US, b)
+    /** Plain text for the drawer (GC-060, matches BalanceTopDropdown): integers without decimals, fractions with 2 decimals, locale independent. */
+    fun text(b: Double): String {
+        if (!b.isFinite()) return "0"
+        return if (b == kotlin.math.floor(b) && kotlin.math.abs(b) < 9e15) b.toLong().toString()
+        else "%.2f".format(java.util.Locale.US, b)
+    }
 }

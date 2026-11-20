@@ -1,17 +1,26 @@
 package com.qelva.naje
 
-import androidx.compose.ui.graphics.asImageBitmap
-import androidx.compose.ui.viewinterop.AndroidView
-
+import android.app.Activity
 import android.content.Context
+import android.content.Intent
+import android.speech.RecognizerIntent
+import android.text.format.DateFormat
+import android.widget.Toast
+import androidx.activity.compose.LocalOnBackPressedDispatcherOwner
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.animateContentSize
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.*
 import androidx.compose.material3.*
@@ -19,16 +28,39 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextDirection
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.viewinterop.AndroidView
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import org.json.JSONArray
 import org.json.JSONObject
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
+import java.util.UUID
 
 private suspend fun cvLite(prompt: String) = Backend.askNaje(prompt, "lite")
 
@@ -79,7 +111,8 @@ fun CvStudio(preview: Boolean, startTab: Int = 0, gate: Boolean = false) {
         if (preview) CvJs.obj(ctx, "demoCv").apply { if (Lang.en) put("lang", "en"); if (gate) put("wizardDone", false); if (PreviewFlags.sub == "photo") put("market", "gulf").put("atsMode", false).apply { runCatching { put("photo", "data:image/jpeg;base64," + android.util.Base64.encodeToString(ctx.assets.open("preview/headshot.jpg").readBytes(), android.util.Base64.NO_WRAP)) } } }
         else CvJs.obj(ctx, "hydrateCv", prefs.getString(KEY, null)?.let { JSONObject(it) } ?: JSONObject()) }.getOrDefault(JSONObject())) }
     val undo = remember { ArrayDeque<String>() }
-    fun set(next: JSONObject) { undo.addLast(cv.toString()); if (undo.size > 40) undo.removeFirst(); cv = next; if (!preview) prefs.edit().putString(KEY, next.toString()).apply() }
+    var isDirty by remember { mutableStateOf(false) }
+    fun set(next: JSONObject) { undo.addLast(cv.toString()); if (undo.size > 40) undo.removeFirst(); cv = next; isDirty = true; if (!preview) prefs.edit().putString(KEY, next.toString()).apply() }
     fun upd(f: (JSONObject) -> Unit) = set(JSONObject(cv.toString()).also(f))
     var busy by remember { mutableStateOf<String?>(null) }; var toast by remember { mutableStateOf<String?>(null) }
     var importing by remember { mutableStateOf(false) }
@@ -107,71 +140,814 @@ fun CvStudio(preview: Boolean, startTab: Int = 0, gate: Boolean = false) {
 
     var pane by remember { mutableStateOf(when (startTab) { 1 -> "details"; 2 -> "preview"; else -> "chat" }) }
     var coach by remember { mutableStateOf(false) }
-    var lastScore by remember { mutableStateOf(0) }
-    val score = remember(cv.toString()) { runCatching { CvJs.obj(ctx, "scoreCv", cv).optInt("score") }.getOrNull() ?: lastScore }.also { lastScore = it }
-    val turns = remember { androidx.compose.runtime.mutableStateListOf(CvTurn("naje", if (Lang.en) CV_WELCOME_EN else CV_WELCOME_AR)) }
+    var chatId by remember { mutableStateOf(prefs.getString("naje-cv-chat-id", null)?.takeIf { it.isNotBlank() } ?: freshCvChatId()) }
+    var createdAt by remember { mutableLongStateOf(System.currentTimeMillis()) }
+    var cvModelTier by remember { mutableStateOf("core") } // "core" | "max" (Naje names only)
+    var showModelPicker by remember { mutableStateOf(false) }
+    val turns = remember { mutableStateListOf<CvTurn>() }
+    var allPreviousCvs by remember { mutableStateOf<List<PreviousCvItem>>(emptyList()) }
     var draft by remember { mutableStateOf("") }
     var thinking by remember { mutableStateOf(false) }
-    val list = rememberScrollState()
-    fun sendCv() {
-        val text = draft.trim(); if (text.isBlank() || thinking) return
-        draft = ""; thinking = true; turns.add(CvTurn("user", text))
-        scope.launch {
-            val raw = runCatching { cvLite(cvControlPrompt(ctx, cv, text)) }.getOrNull().orEmpty()
-            val fence = Regex("```json\\s*([\\s\\S]*?)```").find(raw)
-            val ctrl = fence?.groupValues?.getOrNull(1)?.let { runCatching { JSONObject(it) }.getOrNull() }
-            ctrl?.optJSONObject("patch")?.let { patch ->
-                // Apply onto a copy, keep only fields whose type matches the existing CV, and drop the patch if the CV can no longer be scored (that is what showed 0%).
-                val cand = JSONObject(cv.toString()); val keys = patch.keys()
-                while (keys.hasNext()) { val k = keys.next(); if (patch.isNull(k)) continue; val v = patch.get(k); val old = cand.opt(k)
-                    val same = old == null || old == JSONObject.NULL || (v is org.json.JSONArray && old is org.json.JSONArray) || (v is JSONObject && old is JSONObject) || (v is String && old is String) || (v !is org.json.JSONArray && v !is JSONObject && old !is org.json.JSONArray && old !is JSONObject)
-                    if (!same) continue
-                    if (v is org.json.JSONArray) for (i in 0 until v.length()) (v.optJSONObject(i))?.let { o -> if (o.optString("id").isBlank()) o.put("id", "ai" + System.nanoTime() + i) }
-                    cand.put(k, v) }
-                if (runCatching { CvJs.obj(ctx, "scoreCv", cand) }.isSuccess) set(cand)
-            }
-            val shown = raw.replace(fence?.value.orEmpty(), "").trim().ifBlank { if (ctrl != null) (if (Lang.en) "Updated the CV." else "تم تحديث السيرة.") else raw.ifBlank { if (Lang.en) "Could not reach Naje." else "ما وصل رد من ناجي." } }
-            turns.add(CvTurn("naje", shown))
-            if (ctrl?.optBoolean("generatePdf") == true) exportPdf(ctx, cv)
-            thinking = false
+    var copiedMsgId by remember { mutableStateOf<String?>(null) }
+
+    val listState = rememberLazyListState()
+    val dock = rememberComposerDock()
+    val focusMgr = LocalFocusManager.current
+    val clipboard = LocalClipboardManager.current
+    val backDispatcher = LocalOnBackPressedDispatcherOwner.current?.onBackPressedDispatcher
+    val liveWorkId = remember { "cv_${System.nanoTime()}" }
+
+    // G8-010 + Standing rule: No in-thread pulsing "N"/"ناجي عم يفكر" row; live work shows inside header bot icon (BgHeaderIcon).
+    LaunchedEffect(thinking) {
+        ChatBusy.generating = thinking
+        if (thinking) {
+            val lbl = if (Lang.en) "Drafting CV & updating PDF" else "يصيغ السيرة ويحدّث الـ PDF"
+            BgTasks.start(liveWorkId, "cv", lbl)
+            BgTasks.update(liveWorkId, listOf(lbl))
+        } else {
+            BgTasks.finish(liveWorkId, "done")
         }
     }
-    Column(Modifier.fillMaxSize().background(if (IsDark) androidx.compose.ui.graphics.Color(0xFF0C0D12) else androidx.compose.ui.graphics.Color.White)) {
-        CvWebHeader(score, cv.optString("fullName"), pane, { pane = it; coach = false }, { exportPdf(ctx, cv) }, { exportDocx(ctx, cv) })
+    DisposableEffect(Unit) {
+        onDispose {
+            ChatBusy.generating = false
+            BgTasks.finish(liveWorkId, "done")
+        }
+    }
+
+    LaunchedEffect(copiedMsgId) {
+        if (copiedMsgId != null) {
+            delay(2000L)
+            copiedMsgId = null
+        }
+    }
+
+    // Load previous saved CVs from Firestore (ownerId + userId) + local cache (G8-005).
+    suspend fun refreshPreviousCvs() {
+        if (preview) return
+        val local = CvHistoryLocal.loadList(ctx)
+        val uid = Backend.uid
+        if (uid.isNullOrBlank()) {
+            allPreviousCvs = local
+            return
+        }
+        val remote = runCatching {
+            val byOwner = runCatching { Backend.fsQuery("chats", mapOf("ownerId" to uid), 100) }.getOrDefault(emptyList())
+            val byUser = runCatching { Backend.fsQuery("chats", mapOf("userId" to uid), 100) }.getOrDefault(emptyList())
+            parsePreviousCvs(byOwner + byUser)
+        }.getOrDefault(emptyList())
+        val merged = LinkedHashMap<String, PreviousCvItem>()
+        (remote + local).sortedByDescending { it.updatedAt }.forEach { item ->
+            if (!merged.containsKey(item.id)) merged[item.id] = item
+        }
+        allPreviousCvs = merged.values.sortedByDescending { it.updatedAt }
+    }
+
+    LaunchedEffect(preview, Backend.uid) {
+        if (!preview) refreshPreviousCvs()
+    }
+
+    val visiblePreviousCvs = remember(allPreviousCvs, chatId) {
+        allPreviousCvs.filter { it.id != chatId }.take(10)
+    }
+
+    // Debounced persist of active CV chat to local cache + Firestore (matches NajeCvChat.tsx:848-901).
+    val cvSnapshot = cv.toString()
+    val turnsCount = turns.size
+    LaunchedEffect(cvSnapshot, turnsCount, chatId, isDirty) {
+        if (preview || (!isDirty && turns.isEmpty())) return@LaunchedEffect
+        delay(900L)
+        prefs.edit().putString("naje-cv-chat-id", chatId).apply()
+        val now = System.currentTimeMillis()
+        val firstUserText = turns.firstOrNull { it.role == "user" }?.text?.trim().orEmpty()
+        val derivedTitle = cv.optString("fullName").trim().takeIf { it.isNotEmpty() }?.let { if (Lang.en) "CV: $it" else "سيرة: $it" }
+            ?: cv.optString("headline").trim().takeIf { it.isNotEmpty() }?.let { if (Lang.en) "CV: $it" else "سيرة: $it" }
+            ?: firstUserText.takeIf { it.isNotEmpty() }?.take(42)
+            ?: "Naje CV"
+        val turnsJson = JSONArray().apply {
+            turns.takeLast(30).forEach { t -> put(t.toJson()) }
+        }
+        CvHistoryLocal.saveSession(ctx, chatId, derivedTitle, cv, turnsJson, createdAt, now)
+        val uid = Backend.uid
+        if (!uid.isNullOrBlank()) {
+            runCatching {
+                val payload = JSONObject()
+                    .put("ownerId", uid)
+                    .put("userId", uid)
+                    .put("type", "najeCv")
+                    .put("title", derivedTitle)
+                    .put("cvData", JSONObject(cvSnapshot))
+                    .put("turns", turnsJson)
+                    .put("createdAt", createdAt)
+                    .put("updatedAt", now)
+                Backend.fsSet("chats", chatId, payload)
+            }
+        }
+    }
+
+    fun startNewCvChat() {
+        val prevDirty = isDirty || turns.isNotEmpty()
+        chatId = freshCvChatId()
+        createdAt = System.currentTimeMillis()
+        isDirty = false
+        val emptyCv = runCatching { CvJs.obj(ctx, "hydrateCv", JSONObject()) }.getOrDefault(JSONObject())
+        cv = emptyCv
+        if (!preview) {
+            prefs.edit().putString(KEY, emptyCv.toString()).putString("naje-cv-chat-id", chatId).apply()
+        }
+        turns.clear()
+        draft = ""
+        thinking = false
+        pane = "chat"
+        coach = false
+        if (prevDirty && !preview) {
+            scope.launch { refreshPreviousCvs() }
+        }
+    }
+
+    fun openPreviousCv(targetId: String) {
+        scope.launch {
+            val doc = runCatching {
+                if (!preview && !Backend.uid.isNullOrBlank()) Backend.fsGet("chats", targetId) else null
+            }.getOrNull() ?: CvHistoryLocal.loadSession(ctx, targetId)
+            if (doc == null) {
+                Toast.makeText(ctx, if (Lang.en) "Could not open CV" else "تعذّر فتح السيرة الذاتية", Toast.LENGTH_SHORT).show()
+                return@launch
+            }
+            chatId = targetId
+            createdAt = doc.optLong("createdAt", System.currentTimeMillis())
+            isDirty = false
+            val rawCv = doc.optJSONObject("cvData") ?: JSONObject()
+            val hydrated = runCatching { CvJs.obj(ctx, "hydrateCv", rawCv) }.getOrDefault(rawCv)
+            cv = hydrated
+            if (!preview) {
+                prefs.edit().putString(KEY, hydrated.toString()).putString("naje-cv-chat-id", chatId).apply()
+            }
+            turns.clear()
+            doc.optJSONArray("turns")?.let { arr ->
+                for (i in 0 until arr.length()) {
+                    arr.optJSONObject(i)?.let { turns.add(CvTurn.fromJson(it)) }
+                }
+            }
+            draft = ""
+            pane = "chat"
+            coach = false
+        }
+    }
+
+    // Mic dictation launcher (standing rule: mic next to send on LEFT in RTL)
+    val micLauncher = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { res ->
+        if (res.resultCode == Activity.RESULT_OK) {
+            val spoken = res.data?.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS)?.firstOrNull()?.trim().orEmpty()
+            if (spoken.isNotEmpty()) {
+                draft = if (draft.isBlank()) spoken else "${draft.trim()} $spoken"
+            }
+        }
+    }
+    fun launchMic() {
+        runCatching {
+            val intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
+                putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
+                putExtra(RecognizerIntent.EXTRA_LANGUAGE, if (Lang.en) "en-US" else "ar-JO")
+                putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_COMPLETE_SILENCE_LENGTH_MILLIS, 1600L)
+            }
+            micLauncher.launch(intent)
+        }.onFailure {
+            Toast.makeText(ctx, if (Lang.en) "Voice input unavailable" else "الإملاء الصوتي مش متاح هلّق", Toast.LENGTH_SHORT).show()
+        }
+    }
+
+    LaunchedEffect(turns.size) {
+        if (turns.isNotEmpty()) {
+            runCatching { listState.animateScrollToItem((turns.size - 1).coerceAtLeast(0)) }
+        }
+    }
+
+    fun sendCvText(rawInput: String) {
+        // Owner standing rule: never auto-rewrite/enhance the user's prompt; send as typed.
+        val text = rawInput.trim()
+        if (text.isBlank() || thinking) return
+        focusMgr.clearFocus()
+        draft = ""
+        isDirty = true
+        thinking = true
+        val nowTs = System.currentTimeMillis()
+        turns.add(CvTurn(id = "u-$nowTs", role = "user", text = text, timestamp = nowTs))
+        scope.launch {
+            try {
+                // 1. Try autonomous /api/cv/agent endpoint (matching NajeCvChat.tsx:1076)
+                val historyArr = JSONArray().apply {
+                    turns.dropLast(1).takeLast(10).forEach { m ->
+                        put(JSONObject().put("role", if (m.role == "naje") "assistant" else "user").put("content", m.text))
+                    }
+                }
+                val agentRes = runCatching {
+                    val body = JSONObject()
+                        .put("message", text)
+                        .put("history", historyArr)
+                        .put("cv", JSONObject(cv.toString()))
+                        .put("model", cvModelTier)
+                        .put("thinkingLevel", "medium")
+                    Backend.call("/api/cv/agent", body)
+                }.getOrNull()
+
+                if (agentRes != null && (agentRes.has("reply") || agentRes.has("cv"))) {
+                    val nextCv = agentRes.optJSONObject("cv")?.let { rawObj ->
+                        runCatching { CvJs.obj(ctx, "hydrateCv", rawObj) }.getOrDefault(rawObj)
+                    } ?: cv
+                    set(nextCv)
+                    val actions = mutableListOf<String>()
+                    agentRes.optJSONArray("actions")?.let { arr ->
+                        for (i in 0 until arr.length()) {
+                            arr.optString(i).trim().takeIf { it.isNotEmpty() }?.let { actions.add(it) }
+                        }
+                    }
+                    val updatedFact = actions.takeIf { it.isNotEmpty() }?.joinToString(" · ")
+                    val shouldAttachPdf = agentRes.optBoolean("generatePdf") || actions.isNotEmpty() || CV_PDF_TRIGGER_RE.containsMatchIn(text)
+                    val shouldAutoDownload = agentRes.optBoolean("autoDownloadPdf") || CV_DOWNLOAD_TRIGGER_RE.containsMatchIn(text)
+                    val pdfAtt = if (shouldAttachPdf) buildCvPdfAttachment(ctx, nextCv) else null
+                    val shown = brand(agentRes.optString("reply").trim()).ifBlank {
+                        if (Lang.en) "Updated your CV and refreshed the live preview." else "تم تحديث السيرة الذاتية وتجهيز المعاينة الحية."
+                    }
+                    turns.add(
+                        CvTurn(
+                            id = "n-${System.currentTimeMillis()}",
+                            role = "naje",
+                            text = shown,
+                            updatedFact = updatedFact,
+                            actions = actions,
+                            pdfAttachment = pdfAtt,
+                            timestamp = System.currentTimeMillis(),
+                        ),
+                    )
+                    if (shouldAutoDownload) exportPdf(ctx, nextCv)
+                } else {
+                    // 2. Fallback to Naje text model with structured JSON patch
+                    val raw = runCatching { Backend.askNaje(cvControlPrompt(ctx, cv, text), cvModelTier) }.getOrNull().orEmpty()
+                    val fence = Regex("```json\\s*([\\s\\S]*?)```").find(raw)
+                    val ctrl = fence?.groupValues?.getOrNull(1)?.let { runCatching { JSONObject(it) }.getOrNull() }
+                    val patchedKeys = mutableListOf<String>()
+                    var nextCv = cv
+                    ctrl?.optJSONObject("patch")?.let { patch ->
+                        val cand = JSONObject(cv.toString())
+                        val keys = patch.keys()
+                        while (keys.hasNext()) {
+                            val k = keys.next()
+                            if (patch.isNull(k)) continue
+                            val v = patch.get(k)
+                            val old = cand.opt(k)
+                            val same = old == null || old == JSONObject.NULL ||
+                                (v is JSONArray && old is JSONArray) ||
+                                (v is JSONObject && old is JSONObject) ||
+                                (v is String && old is String) ||
+                                (v !is JSONArray && v !is JSONObject && old !is JSONArray && old !is JSONObject)
+                            if (!same) continue
+                            if (v is JSONArray) {
+                                for (i in 0 until v.length()) {
+                                    v.optJSONObject(i)?.let { o -> if (o.optString("id").isBlank()) o.put("id", "ai" + System.nanoTime() + i) }
+                                }
+                            }
+                            cand.put(k, v)
+                            patchedKeys.add(cvFieldLabel(k))
+                        }
+                        if (runCatching { CvJs.obj(ctx, "scoreCv", cand) }.isSuccess) {
+                            set(cand)
+                            nextCv = cand
+                        }
+                    }
+                    val updatedSection = ctrl?.optString("updatedSection")?.trim().orEmpty()
+                    val actions = buildList {
+                        ctrl?.optJSONArray("actions")?.let { arr ->
+                            for (i in 0 until arr.length()) arr.optString(i).trim().takeIf { it.isNotEmpty() }?.let { add(it) }
+                        }
+                        if (isEmpty() && patchedKeys.size > 1) addAll(patchedKeys.distinct())
+                    }
+                    val updatedFact = updatedSection.ifBlank { patchedKeys.distinct().joinToString(" · ") }.takeIf { it.isNotBlank() }
+                    val shouldAttachPdf = ctrl?.optBoolean("generatePdf") == true || actions.isNotEmpty() || !updatedFact.isNullOrBlank() || CV_PDF_TRIGGER_RE.containsMatchIn(text)
+                    val pdfAtt = if (shouldAttachPdf) buildCvPdfAttachment(ctx, nextCv) else null
+                    val shown = brand(raw.replace(fence?.value.orEmpty(), "").trim()).ifBlank {
+                        if (ctrl != null) (if (Lang.en) "Updated the CV." else "تم تحديث السيرة الذاتية.")
+                        else raw.ifBlank { if (Lang.en) "Could not reach Naje." else "ما وصل رد من ناجي." }
+                    }
+                    turns.add(
+                        CvTurn(
+                            id = "n-${System.currentTimeMillis()}",
+                            role = "naje",
+                            text = shown,
+                            updatedFact = if (actions.isEmpty()) updatedFact else null,
+                            actions = actions,
+                            pdfAttachment = pdfAtt,
+                            timestamp = System.currentTimeMillis(),
+                        ),
+                    )
+                    if (ctrl?.optBoolean("generatePdf") == true || CV_DOWNLOAD_TRIGGER_RE.containsMatchIn(text)) {
+                        exportPdf(ctx, nextCv)
+                    }
+                }
+            } finally {
+                thinking = false
+            }
+        }
+    }
+
+    val canvasBg = if (IsDark) Color(0xFF0C0D12) else Color.White
+
+    Column(Modifier.fillMaxSize().background(canvasBg)) {
+        // G8-001, G8-002, G8-003, G8-010: Exact transparent header + sidebar toggle + CV title + BgHeaderIcon + compact 3-icon switcher + 3-dot menu
+        CvWebHeader(
+            name = cv.optString("fullName"),
+            pane = pane,
+            onToggleSidebar = { backDispatcher?.onBackPressed() },
+            onPane = { pane = it; coach = false },
+            onNewGeneralChat = { NewSpace.open = true },
+            onNewCv = { startNewCvChat() },
+            onPdf = { exportPdf(ctx, cv) },
+            onWord = { exportDocx(ctx, cv) },
+        )
         Box(Modifier.weight(1f).fillMaxWidth()) {
             when (pane) {
                 "details" -> if (coach) CvCoach(cv, ::upd, { coach = false }) else Box(Modifier.fillMaxSize()) {
                     CvBuild(cv, ::upd, busy, ::polish)
-                    Text(if (Lang.en) "Coach" else "المدرّب", Modifier.align(Alignment.BottomEnd).padding(16.dp).clip(RoundedCornerShape(12.dp)).background(androidx.compose.ui.graphics.Color(0xFF059669)).clickable { coach = true }.padding(horizontal = 14.dp, vertical = 8.dp), color = androidx.compose.ui.graphics.Color.White, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                    Text(
+                        if (Lang.en) "Coach" else "المدرّب",
+                        Modifier
+                            .align(Alignment.BottomEnd)
+                            .padding(16.dp)
+                            .clip(RoundedCornerShape(12.dp))
+                            .background(Color(0xFF059669))
+                            .clickable { coach = true }
+                            .padding(horizontal = 14.dp, vertical = 8.dp),
+                        color = Color.White,
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.Bold,
+                    )
                 }
                 "preview" -> CvPdfView(cv)
-                else -> Column(Modifier.fillMaxSize()) {
-                    Column(Modifier.weight(1f).verticalScroll(list).padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                        turns.forEach { turn ->
-                            val mine = turn.role == "user"
-                            Text(turn.text, Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(if (!mine) androidx.compose.ui.graphics.Color.Transparent else if (IsDark) androidx.compose.ui.graphics.Color(0xFF181A20) else androidx.compose.ui.graphics.Color(0xFFF4F4F5)).padding(12.dp), color = Ink, fontSize = 14.sp, lineHeight = 20.sp)
+                else -> Box(Modifier.fillMaxSize().background(canvasBg)) {
+                    // PushThread keeps the thread scrolled cleanly above the growing dock / keyboard (G8-011)
+                    PushThread(listState, dock)
+
+                    if (turns.isEmpty() && !thinking) {
+                        // G8-004: Centered empty state with title, subtitle, and exact 5-card starter grid
+                        CvEmptyState(
+                            bottomPadding = dock.inset() + 12.dp,
+                            onSelectPrompt = { promptText ->
+                                draft = promptText
+                                ComposerFocus.request()
+                            },
+                        )
+                    } else {
+                        // Chat message thread (G8-007, G8-008, G8-009, G8-010)
+                        LazyColumn(
+                            state = listState,
+                            modifier = Modifier.fillMaxSize(),
+                            contentPadding = PaddingValues(
+                                start = 14.dp,
+                                end = 14.dp,
+                                top = 10.dp,
+                                bottom = dock.inset() + 20.dp,
+                            ),
+                            verticalArrangement = Arrangement.spacedBy(20.dp),
+                        ) {
+                            items(turns, key = { it.id }) { turn ->
+                                if (turn.role == "user") {
+                                    CvUserBubble(turn.text)
+                                } else {
+                                    CvAssistantTurn(
+                                        turn = turn,
+                                        copied = copiedMsgId == turn.id,
+                                        onReply = { sendCvText(it) },
+                                        onPreviewPdf = { pane = "preview"; coach = false },
+                                        onDownloadPdf = { exportPdf(ctx, cv) },
+                                        onCopy = {
+                                            clipboard.setText(AnnotatedString(turn.text))
+                                            copiedMsgId = turn.id
+                                            Toast.makeText(
+                                                ctx,
+                                                if (Lang.en) "Text copied" else "تم نسخ النص",
+                                                Toast.LENGTH_SHORT,
+                                            ).show()
+                                        },
+                                    )
+                                }
+                            }
                         }
-                        if (thinking) Text(if (Lang.en) "Writing the CV…" else "يكتب السيرة…", color = androidx.compose.ui.graphics.Color(0xFF059669), fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
                     }
-                    Row(Modifier.fillMaxWidth().padding(10.dp).najeGlass(22.dp, 6.dp).padding(horizontal = 12.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-                        androidx.compose.foundation.text.BasicTextField(draft, { draft = it }, Modifier.weight(1f).padding(vertical = 8.dp), textStyle = androidx.compose.ui.text.TextStyle(color = Ink, fontSize = 15.sp), cursorBrush = androidx.compose.ui.graphics.SolidColor(androidx.compose.ui.graphics.Color(0xFF059669)))
-                        if (draft.isEmpty()) { /* placeholder drawn by empty check below */ }
-                        Box(Modifier.size(34.dp).clip(CircleShape).background(if (draft.isNotBlank()) androidx.compose.ui.graphics.Color(0xFF059669) else W.zinc300).clickable(enabled = draft.isNotBlank() && !thinking, onClick = ::sendCv), contentAlignment = Alignment.Center) {
-                            Icon(Icons.Outlined.ArrowUpward, if (Lang.en) "Send" else "إرسال", Modifier.size(16.dp), tint = androidx.compose.ui.graphics.Color.White)
+
+                    // G8-011 + G8-005: Floating fully transparent bottom dock (Previous CVs strip + Composer)
+                    Column(
+                        modifier = Modifier
+                            .align(Alignment.BottomCenter)
+                            .asDock(dock)
+                            .background(Color.Transparent),
+                    ) {
+                        if (turns.isEmpty() && visiblePreviousCvs.isNotEmpty()) {
+                            CvPreviousStrip(
+                                items = visiblePreviousCvs,
+                                onOpen = { openPreviousCv(it.id) },
+                            )
                         }
+                        CvComposerDock(
+                            draft = draft,
+                            onDraftChange = { draft = it },
+                            thinking = thinking,
+                            modelTier = cvModelTier,
+                            onOpenDetails = { pane = "details"; coach = false },
+                            onOpenModelPicker = { showModelPicker = true },
+                            onMic = { launchMic() },
+                            onSend = { sendCvText(draft) },
+                        )
                     }
                 }
             }
         }
-        toast?.let { m -> LaunchedEffect(m) { kotlinx.coroutines.delay(2600); toast = null }; Text(m, Modifier.padding(horizontal = 16.dp, vertical = 8.dp), color = Ink, fontSize = 12.sp) }
+        toast?.let { m ->
+            LaunchedEffect(m) { delay(2600); toast = null }
+            Text(m, Modifier.padding(horizontal = 16.dp, vertical = 8.dp), color = Ink, fontSize = 12.sp)
+        }
+    }
+    if (showModelPicker) {
+        CvModelTierSheet(
+            selected = cvModelTier,
+            onSelect = { cvModelTier = it; showModelPicker = false },
+            onDismiss = { showModelPicker = false },
+        )
     }
     if (importing) CvImport(cv, { importing = false }) { set(it); importing = false }
 }
 
-/* ---------------- Website NajeCvChat shell ---------------- */
-private data class CvTurn(val role: String, val text: String)
-private const val CV_WELCOME_AR = "أهلاً بك في Naje CV. اكتب مسماك وخبراتك أو اطلب سيرة كاملة، وأجهّزها لك. من التفاصيل تضيف بياناتك، ومن الرؤية تشوف الورقة وتحمّل PDF."
-private const val CV_WELCOME_EN = "Welcome to Naje CV. Tell me the role and your experience, or ask for a full CV. Details is where you edit, Preview is the page and the PDF."
+/* ---------------- Website NajeCvChat shell (G8-001 .. G8-011) ---------------- */
+
+private val LuPlusBoldCv: ImageVector by lazy { lu("plus-bold-cv", "M5 12h14", "M12 5v14", sw = 2.5f) }
+private val LuMessageSquarePlusCv: ImageVector by lazy {
+    lu("message-square-plus-cv", "M22 17a2 2 0 0 1-2 2H6.828a2 2 0 0 0-1.414.586l-2.202 2.202A.71.71 0 0 1 2 21.286V5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2z", "M12 8v6", "M9 11h6")
+}
+private val LuMaximize2Cv: ImageVector by lazy {
+    lu("maximize-2-cv", "M15 3h6v6", "m21 3-7 7", "m3 21 7-7", "M9 21H3v-6")
+}
+private val LuFolderKanbanCv: ImageVector by lazy {
+    lu("folder-kanban-cv", "M4 20h16a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.93a2 2 0 0 1-1.66-.9l-.82-1.2A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13c0 1.1.9 2 2 2Z", "M8 10v4", "M12 10v2", "M16 10v6")
+}
+private val LuBriefcaseCv: ImageVector by lazy {
+    lu("briefcase-cv", "M16 20V4a2 2 0 0 0-2-2h-4a2 2 0 0 0-2 2v16", "M4 6H20A2 2 0 0 1 22 8V18A2 2 0 0 1 20 20H4A2 2 0 0 1 2 18V8A2 2 0 0 1 4 6z")
+}
+private val LuGraduationCapCv: ImageVector by lazy {
+    lu("graduation-cap-cv", "M21.42 10.922a1 1 0 0 0-.019-1.838L12.83 5.18a2 2 0 0 0-1.66 0L2.6 9.08a1 1 0 0 0 0 1.832l8.57 3.908a2 2 0 0 0 1.66 0z", "M22 10v6", "M6 12.5V16a6 3 0 0 0 12 0v-3.5")
+}
+
+private val CV_PDF_TRIGGER_RE = Regex("pdf|بي دي اف|ملف|سيرة|قالب|تصميم|اطبع|انشئ|أنشئ", RegexOption.IGNORE_CASE)
+private val CV_DOWNLOAD_TRIGGER_RE = Regex("حمل|حمّل|تنزيل|download", RegexOption.IGNORE_CASE)
+
+private val CV_PHRASES_AR = listOf(
+    "اطلب تصميم قالب مخصص وبناء سيرتك الذاتية وسأنفذ كل ذلك فوراً…",
+    "قل: ابتكر لي تصميماً عصرياً بألوان داكنة لمهندس برمجيات…",
+    "اطلب تعديل أي خبرة أو إعادة ترتيب الأقسام أو إضافة قسم مخصص…",
+    "قل: جهز السيرة بصيغة ATS وحمّل ملف الـ PDF…",
+)
+private val CV_PHRASES_EN = listOf(
+    "Ask to design a custom template and build your CV right away…",
+    "Say: Create a modern dark-accent CV for a software engineer…",
+    "Ask to edit any experience, reorder sections, or add a custom section…",
+    "Say: Format as ATS-friendly and export the PDF…",
+)
+
+private data class CvPromptStarter(
+    val id: String,
+    val labelAr: String,
+    val shortLabelAr: String,
+    val labelEn: String,
+    val shortLabelEn: String,
+    val promptAr: String,
+    val promptEn: String,
+    val icon: ImageVector,
+)
+
+private val CV_SUGGESTED_PROMPTS = listOf(
+    CvPromptStarter(
+        id = "build-cv",
+        labelAr = "اعمل لي سيرة ذاتية...",
+        shortLabelAr = "سيرة ذاتية جديدة",
+        labelEn = "Build me a CV...",
+        shortLabelEn = "New CV",
+        promptAr = "اعمل لي سيرة ذاتية احترافية بهذه البيانات:\nالاسم: \nالمسمى الوظيفي: \nرقم الجوال: \nالبريد الإلكتروني: \nالمدينة: \nالمؤهل والخبرات: \nأبرز المهارات: ",
+        promptEn = "Build me a professional CV with these details:\nName: \nJob Title: \nPhone: \nEmail: \nCity: \nEducation & Experience: \nKey Skills: ",
+        icon = LuFileText,
+    ),
+    CvPromptStarter(
+        id = "ats-cv",
+        labelAr = "سيرة متوافقة مع ATS...",
+        shortLabelAr = "سيرة ATS ذكية",
+        labelEn = "ATS-friendly CV...",
+        shortLabelEn = "Smart ATS CV",
+        promptAr = "صمّم لي سيرة ذاتية متوافقة مع أنظمة ATS بالبيانات التالية:\nالاسم: \nالوظيفة المستهدفة: \nرقم الجوال والبريد: \nسنوات الخبرة: \nالمهارات الأساسية: ",
+        promptEn = "Design an ATS-friendly CV with these details:\nName: \nTarget Role: \nPhone & Email: \nYears of Experience: \nCore Skills: ",
+        icon = LuSparkles,
+    ),
+    CvPromptStarter(
+        id = "custom-template",
+        labelAr = "ابتكر لي قالباً مخصصاً...",
+        shortLabelAr = "ابتكار قالب خاص",
+        labelEn = "Create a custom template...",
+        shortLabelEn = "Custom template",
+        promptAr = "ابتكر لي قالباً وتصميماً ذكياً مخصصاً للسيرة الذاتية:\nالتخصص / المجال: \nالأسلوب والألوان المفضلة: \nالاسم والمسمى: \nرقم الجوال والبريد: \nأهم المشاريع والخبرات: ",
+        promptEn = "Create a custom CV design and layout:\nField / Specialty: \nPreferred Style & Colors: \nName & Title: \nPhone & Email: \nKey Projects & Experience: ",
+        icon = LuFolderKanbanCv,
+    ),
+    CvPromptStarter(
+        id = "add-experience",
+        labelAr = "أضف خبرة ومؤهلات...",
+        shortLabelAr = "إضافة خبرة عمل",
+        labelEn = "Add experience & education...",
+        shortLabelEn = "Add experience",
+        promptAr = "أضف هذه الخبرة والمؤهلات إلى سيرتي الذاتية:\nالمسمى الوظيفي: \nاسم الشركة: \nالفترة (من - إلى): \nأبرز الإنجازات: \nالشهادة أو التخصص الجامعي: ",
+        promptEn = "Add this experience and education to my CV:\nJob Title: \nCompany: \nPeriod (From - To): \nKey Achievements: \nDegree / Major: ",
+        icon = LuBriefcaseCv,
+    ),
+    CvPromptStarter(
+        id = "upgrade-pdf",
+        labelAr = "طوّر سيرتي وجهّز PDF...",
+        shortLabelAr = "تطوير وتنسيق PDF",
+        labelEn = "Upgrade CV & prep PDF...",
+        shortLabelEn = "Upgrade & PDF",
+        promptAr = "طوّر صياغة سيرتي الذاتية وجهزها بصيغة PDF احترافية:\nالاسم: \nالوظيفة المستهدفة: \nنبذة مختصرة عني: \nاللغات والدورات: ",
+        promptEn = "Polish my CV wording and prepare a professional PDF:\nName: \nTarget Role: \nBrief Summary: \nLanguages & Courses: ",
+        icon = LuGraduationCapCv,
+    ),
+)
+
+private data class CvPdfAttachment(
+    val filename: String,
+    val templateName: String,
+    val generatedAt: Long,
+) {
+    fun toJson(): JSONObject = JSONObject()
+        .put("filename", filename)
+        .put("templateName", templateName)
+        .put("generatedAt", generatedAt)
+
+    companion object {
+        fun fromJson(o: JSONObject?): CvPdfAttachment? {
+            if (o == null) return null
+            val fn = o.optString("filename").trim()
+            if (fn.isEmpty()) return null
+            return CvPdfAttachment(
+                filename = fn,
+                templateName = o.optString("templateName").ifBlank { if (Lang.en) "Gulf Official" else "الخليجي الرسمي" },
+                generatedAt = o.optLong("generatedAt", System.currentTimeMillis()),
+            )
+        }
+    }
+}
+
+private data class CvTurn(
+    val id: String,
+    val role: String,
+    val text: String,
+    val updatedFact: String? = null,
+    val actions: List<String> = emptyList(),
+    val pdfAttachment: CvPdfAttachment? = null,
+    val timestamp: Long = System.currentTimeMillis(),
+) {
+    fun toJson(): JSONObject = JSONObject()
+        .put("id", id)
+        .put("role", role)
+        .put("text", text)
+        .put("timestamp", timestamp)
+        .apply {
+            if (!updatedFact.isNullOrBlank()) put("updatedFact", updatedFact)
+            if (actions.isNotEmpty()) put("actions", JSONArray(actions))
+            pdfAttachment?.let { put("pdfAttachment", it.toJson()) }
+        }
+
+    companion object {
+        fun fromJson(o: JSONObject): CvTurn {
+            val acts = mutableListOf<String>()
+            o.optJSONArray("actions")?.let { arr ->
+                for (i in 0 until arr.length()) arr.optString(i).trim().takeIf { it.isNotEmpty() }?.let { acts.add(it) }
+            }
+            return CvTurn(
+                id = o.optString("id").ifBlank { "t-${System.nanoTime()}" },
+                role = o.optString("role", "naje"),
+                text = o.optString("text"),
+                updatedFact = o.optString("updatedFact").takeIf { it.isNotBlank() },
+                actions = acts,
+                pdfAttachment = CvPdfAttachment.fromJson(o.optJSONObject("pdfAttachment")),
+                timestamp = o.optLong("timestamp", System.currentTimeMillis()),
+            )
+        }
+    }
+}
+
+private data class PreviousCvItem(
+    val id: String,
+    val title: String,
+    val fullName: String,
+    val headline: String,
+    val templateLabel: String,
+    val updatedAt: Long,
+)
+
+private fun freshCvChatId(): String = "cv_" + UUID.randomUUID().toString().replace("-", "").take(20)
+
+private fun templateDisplayLabel(cv: JSONObject): String {
+    val tpl = cv.optString("template", "gulf").ifBlank { "gulf" }
+    if (tpl == "custom") {
+        val customName = cv.optJSONObject("customTemplate")?.optString("name")?.trim()
+        if (!customName.isNullOrBlank()) return customName
+    }
+    return if (Lang.en) {
+        when (tpl) {
+            "gulf" -> "Gulf Official"
+            "naje" -> "Naje ATS"
+            "jadarat" -> "Jadarat Official"
+            "gold" -> "Executive Gold"
+            "modern" -> "Modern Split"
+            "academic" -> "Academic"
+            "custom" -> "Custom Smart Design"
+            else -> "Gulf Official"
+        }
+    } else {
+        when (tpl) {
+            "gulf" -> "الخليجي الرسمي"
+            "naje" -> "ناجي ATS"
+            "jadarat" -> "جدارات الحكومي"
+            "gold" -> "التنفيذي الذهبي"
+            "modern" -> "العصري الجانبي"
+            "academic" -> "الأكاديمي البحثي"
+            "custom" -> "تصميم ذكي مخصص"
+            else -> "الخليجي الرسمي"
+        }
+    }
+}
+
+private fun formatCvRelativeDate(timestamp: Long): String {
+    if (timestamp <= 0L) return ""
+    val diffMs = (System.currentTimeMillis() - timestamp).coerceAtLeast(0L)
+    val mins = diffMs / 60_000L
+    if (mins < 1) return if (Lang.en) "Now" else "الآن"
+    if (mins < 60) return if (Lang.en) "${mins}m ago" else "منذ $mins د"
+    val hours = mins / 60
+    if (hours < 24) return if (Lang.en) "${hours}h ago" else "منذ $hours س"
+    val days = hours / 24
+    if (days < 7) return if (Lang.en) "${days}d ago" else "منذ $days ي"
+    return runCatching {
+        SimpleDateFormat("d MMM", if (Lang.en) Locale.ENGLISH else Locale("ar")).format(Date(timestamp))
+    }.getOrDefault("")
+}
+
+private fun buildCvPdfAttachment(ctx: Context, cv: JSONObject): CvPdfAttachment {
+    val base = runCatching { CvJs.str(ctx, "fileBase", cv) }.getOrNull()?.takeIf { it.isNotBlank() } ?: "naje-cv"
+    return CvPdfAttachment(
+        filename = "$base.pdf",
+        templateName = templateDisplayLabel(cv),
+        generatedAt = System.currentTimeMillis(),
+    )
+}
+
+private fun cvFieldLabel(key: String): String = if (Lang.en) {
+    when (key) {
+        "fullName" -> "Full name"
+        "headline" -> "Headline"
+        "summary" -> "Summary"
+        "targetRole" -> "Target role"
+        "email" -> "Email"
+        "phone" -> "Phone"
+        "city", "country" -> "Location"
+        "linkedin", "portfolio", "github" -> "Links"
+        "skills" -> "Skills"
+        "experiences" -> "Experience"
+        "education" -> "Education"
+        "languages" -> "Languages"
+        "projects" -> "Projects"
+        "certificates" -> "Certificates"
+        "courses" -> "Courses"
+        "template" -> "Template"
+        else -> key
+    }
+} else {
+    when (key) {
+        "fullName" -> "الاسم الكامل"
+        "headline" -> "المسمى الوظيفي"
+        "summary" -> "النبذة التنفيذية"
+        "targetRole" -> "الوظيفة المستهدفة"
+        "email" -> "البريد الإلكتروني"
+        "phone" -> "رقم الجوال"
+        "city", "country" -> "الموقع"
+        "linkedin", "portfolio", "github" -> "الروابط"
+        "skills" -> "المهارات"
+        "experiences" -> "الخبرات الوظيفية"
+        "education" -> "المؤهلات التعليمية"
+        "languages" -> "اللغات"
+        "projects" -> "المشاريع"
+        "certificates" -> "الشهادات"
+        "courses" -> "الدورات"
+        "template" -> "القالب"
+        else -> key
+    }
+}
+
+private fun parsePreviousCvs(docs: List<JSONObject>): List<PreviousCvItem> {
+    val byId = LinkedHashMap<String, JSONObject>()
+    docs.forEach { d ->
+        val id = d.optString("_id").ifBlank { d.optString("id") }
+        if (id.isNotBlank()) byId[id] = d
+    }
+    val out = ArrayList<PreviousCvItem>()
+    for ((id, data) in byId) {
+        if (data.optString("type") != "najeCv") continue
+        val rawCv = data.optJSONObject("cvData") ?: JSONObject()
+        val turnsArr = data.optJSONArray("turns")
+        var userTurnsCount = 0
+        var firstUserPrompt = ""
+        if (turnsArr != null) {
+            for (i in 0 until turnsArr.length()) {
+                val t = turnsArr.optJSONObject(i) ?: continue
+                if (t.optString("role") == "user") {
+                    userTurnsCount++
+                    if (firstUserPrompt.isEmpty()) firstUserPrompt = t.optString("text").trim()
+                }
+            }
+        }
+        val exps = rawCv.optJSONArray("experiences")
+        var hasExp = false
+        if (exps != null) {
+            for (i in 0 until exps.length()) {
+                val e = exps.optJSONObject(i) ?: continue
+                if (e.optString("title").isNotBlank() || e.optString("company").isNotBlank()) {
+                    hasExp = true; break
+                }
+            }
+        }
+        val hasContent = rawCv.optString("fullName").isNotBlank() ||
+            rawCv.optString("headline").isNotBlank() ||
+            rawCv.optString("targetRole").isNotBlank() ||
+            rawCv.optString("summary").isNotBlank() ||
+            hasExp
+        if (!hasContent && userTurnsCount == 0) continue
+
+        val fullName = rawCv.optString("fullName").trim()
+        val cleanTitle = data.optString("title").trim().ifEmpty {
+            when {
+                fullName.isNotEmpty() -> if (Lang.en) "CV: $fullName" else "سيرة: $fullName"
+                firstUserPrompt.isNotEmpty() -> firstUserPrompt.take(40)
+                else -> if (Lang.en) "CV" else "سيرة ذاتية"
+            }
+        }
+        out.add(
+            PreviousCvItem(
+                id = id,
+                title = cleanTitle,
+                fullName = fullName,
+                headline = rawCv.optString("headline").trim().ifEmpty { rawCv.optString("targetRole").trim() },
+                templateLabel = templateDisplayLabel(rawCv),
+                updatedAt = data.optLong("updatedAt", data.optLong("createdAt", 0L)),
+            ),
+        )
+    }
+    return out.sortedByDescending { it.updatedAt }
+}
+
+private object CvHistoryLocal {
+    private fun prefs(ctx: Context) = ctx.getSharedPreferences("naje_cv_sessions_v1", Context.MODE_PRIVATE)
+
+    fun saveSession(ctx: Context, id: String, title: String, cv: JSONObject, turns: JSONArray, createdAt: Long, updatedAt: Long) {
+        runCatching {
+            val doc = JSONObject()
+                .put("_id", id)
+                .put("type", "najeCv")
+                .put("title", title)
+                .put("cvData", JSONObject(cv.toString()))
+                .put("turns", turns)
+                .put("createdAt", createdAt)
+                .put("updatedAt", updatedAt)
+            val p = prefs(ctx)
+            p.edit().putString("s_$id", doc.toString()).apply()
+            val idx = JSONArray(p.getString("index", "[]") ?: "[]")
+            val next = ArrayList<String>()
+            next.add(id)
+            for (i in 0 until idx.length()) {
+                val cur = idx.optString(i)
+                if (cur.isNotBlank() && cur != id && next.size < 16) next.add(cur)
+            }
+            p.edit().putString("index", JSONArray(next).toString()).apply()
+        }
+    }
+
+    fun loadSession(ctx: Context, id: String): JSONObject? = runCatching {
+        prefs(ctx).getString("s_$id", null)?.let { JSONObject(it) }
+    }.getOrNull()
+
+    fun loadList(ctx: Context): List<PreviousCvItem> = runCatching {
+        val p = prefs(ctx)
+        val idx = JSONArray(p.getString("index", "[]") ?: "[]")
+        val docs = ArrayList<JSONObject>()
+        for (i in 0 until idx.length()) {
+            val id = idx.optString(i)
+            p.getString("s_$id", null)?.let { runCatching { JSONObject(it) }.getOrNull() }?.let { docs.add(it) }
+        }
+        parsePreviousCvs(docs)
+    }.getOrDefault(emptyList())
+}
 
 private fun cvControlPrompt(ctx: Context, cv: JSONObject, text: String): String {
     val facts = runCatching { CvJs.str(ctx, "cvFactsForPrompt", cv) }.getOrDefault(cv.toString().take(4000))
@@ -181,38 +957,903 @@ $facts
 إن كان في تحديث، اختم الرد ببلوك json واحد فيه patch للحقول التي تغيّرت وgeneratePdf إذا طلب الملف.
 حقول patch المسموحة بأسمائها الحرفية: fullName, headline, summary, targetRole, email, phone, city, country, linkedin, portfolio, skills (نص مفصول بفواصل), experiences [{title,company,city,start,end,current,bullets (نص، كل بلت بسطر)}], education [{school,degreeLevel,field,year}], languages [{name,level}]. المصفوفات تُستبدل كاملة، فأعد الموجود مع التعديل. لا تضع حقولاً غير مذكورة.
 ```json
-{"updatedSection":"...","generatePdf":false,"patch":{}}
+{"updatedSection":"...","actions":[],"generatePdf":false,"patch":{}}
 ```
 الرسالة:
 $text"""
 }
 
-@Composable private fun CvWebHeader(score: Int, name: String, pane: String, onPane: (String) -> Unit, onPdf: () -> Unit, onWord: () -> Unit) {
-    val emerald = androidx.compose.ui.graphics.Color(0xFF059669)
-    Column(Modifier.fillMaxWidth().background(if (IsDark) androidx.compose.ui.graphics.Color(0xFF111318) else androidx.compose.ui.graphics.Color.White)) {
-        Row(Modifier.fillMaxWidth().height(52.dp).padding(horizontal = 10.dp), verticalAlignment = Alignment.CenterVertically) {
-            Box(Modifier.size(28.dp).clip(RoundedCornerShape(8.dp)).background(androidx.compose.ui.graphics.Color.White).border(1.dp, emerald.copy(alpha = .32f), RoundedCornerShape(8.dp)), contentAlignment = Alignment.Center) {
-                Icon(Icons.Outlined.Description, null, Modifier.size(14.dp), tint = emerald) }
-            Spacer(Modifier.width(8.dp))
-            Column(Modifier.weight(1f)) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text("Naje CV", color = Ink, fontSize = 13.sp, fontWeight = FontWeight.ExtraBold, maxLines = 1)
-                    Text("$score%", Modifier.padding(start = 6.dp).clip(RoundedCornerShape(6.dp)).background(emerald.copy(alpha = .12f)).padding(horizontal = 6.dp, vertical = 1.dp), color = emerald, fontSize = 10.sp, fontWeight = FontWeight.Bold)
-                }
-                Text(name.ifBlank { if (Lang.en) "CV assistant" else "مساعد السيرة" }, color = Muted, fontSize = 10.sp, maxLines = 1)
+/** G8-001, G8-002, G8-003, G8-010: Transparent header matching NajeCvChat.tsx:1205-1349 + BgHeaderIcon for live thinking. */
+@Composable
+private fun CvWebHeader(
+    name: String,
+    pane: String,
+    onToggleSidebar: () -> Unit,
+    onPane: (String) -> Unit,
+    onNewGeneralChat: () -> Unit,
+    onNewCv: () -> Unit,
+    onPdf: () -> Unit,
+    onWord: () -> Unit,
+) {
+    val dark = IsDark
+    val emerald = if (dark) Color(0xFF34D399) else Color(0xFF059669)
+    val blue = if (dark) Color(0xFF60A5FA) else Color(0xFF2563EB)
+    val clusterBg = if (dark) Color(0xE618181B) else Color(0xE6FFFFFF)
+    val clusterBorder = if (dark) Color(0xFF27272A) else Color(0xE6E4E4E7)
+    val activeBg = if (dark) Color(0xFF27272A) else Color(0xFFF4F4F5)
+    val inactiveIcon = if (dark) Color(0xFFA1A1AA) else Color(0xFF6B7280)
+    val titleColor = if (dark) Color.White else Color(0xFF111827)
+    val toggleIconTint = if (dark) Color(0xFFD1D5DB) else Color(0xFF374151)
+    var showHeaderMenu by remember { mutableStateOf(false) }
+
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .height(56.dp)
+            .background(Color.Transparent)
+            .padding(horizontal = 10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.SpaceBetween,
+    ) {
+        // Start side (visual right in RTL): Sidebar toggle + Clean CV title
+        Row(
+            modifier = Modifier.weight(1f).padding(end = 8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            Box(
+                modifier = Modifier
+                    .size(34.dp)
+                    .clip(RoundedCornerShape(12.dp))
+                    .clickable(onClick = onToggleSidebar)
+                    .semantics { contentDescription = if (Lang.en) "Toggle sidebar" else "القائمة الجانبية" },
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(LuPanelRight, null, Modifier.size(18.dp), tint = toggleIconTint)
             }
-            Text("PDF", Modifier.clip(RoundedCornerShape(8.dp)).background(emerald).clickable(onClick = onPdf).padding(horizontal = 10.dp, vertical = 6.dp), color = androidx.compose.ui.graphics.Color.White, fontSize = 11.sp, fontWeight = FontWeight.Bold)
-            Spacer(Modifier.width(6.dp))
-            Text("Word", Modifier.clip(RoundedCornerShape(8.dp)).border(1.dp, Line, RoundedCornerShape(8.dp)).clickable(onClick = onWord).padding(horizontal = 8.dp, vertical = 6.dp), color = Ink, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+            Text(
+                text = name.trim().ifBlank { if (Lang.en) "CV" else "السيرة الذاتية" },
+                color = titleColor,
+                fontSize = 14.sp,
+                fontWeight = FontWeight.Bold,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
         }
-        Row(Modifier.padding(horizontal = 10.dp, vertical = 6.dp).clip(RoundedCornerShape(12.dp)).background(if (IsDark) androidx.compose.ui.graphics.Color(0xFF18181B) else androidx.compose.ui.graphics.Color(0xFFF4F4F5)).padding(3.dp), horizontalArrangement = Arrangement.spacedBy(3.dp)) {
-            listOf("chat" to (if (Lang.en) "Chat" else "الدردشة"), "details" to (if (Lang.en) "Details" else "التفاصيل"), "preview" to (if (Lang.en) "Preview" else "الرؤية")).forEach { (id, label) ->
-                val on = pane == id
-                val icon = when (id) { "details" -> LuPlus; "preview" -> LuEye; else -> LuMessageSquare }
-                Row(Modifier.weight(1f).height(32.dp).clip(RoundedCornerShape(9.dp)).background(if (on) (if (IsDark) androidx.compose.ui.graphics.Color(0xFF27272A) else androidx.compose.ui.graphics.Color.White) else androidx.compose.ui.graphics.Color.Transparent).clickable { onPane(id) }, horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically) {
-                    Icon(icon, null, Modifier.size(13.dp), tint = if (on) emerald else Muted)
-                    Spacer(Modifier.width(4.dp))
-                    Text(label, color = if (on) emerald else Muted, fontSize = 11.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+
+        // End side (visual left in RTL): Header bot icon (live work) + Compact 3-icon switcher & 3-dots menu
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            // Standing rule + G8-010: live work shows inside header bot icon
+            BgHeaderIcon(section = "cv")
+
+            val pillShape = RoundedCornerShape(12.dp)
+            Row(
+                modifier = Modifier
+                    .shadow(1.dp, pillShape, ambientColor = Color(0x14000000), spotColor = Color(0x14000000))
+                    .clip(pillShape)
+                    .background(clusterBg)
+                    .border(1.dp, clusterBorder, pillShape)
+                    .padding(3.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(2.dp),
+            ) {
+                // 1. Chat tab (MessageSquare)
+                val chatOn = pane == "chat"
+                val btnShape = RoundedCornerShape(8.dp)
+                Box(
+                    modifier = Modifier
+                        .size(30.dp)
+                        .pressScale(.95f)
+                        .then(if (chatOn) Modifier.shadow(1.dp, btnShape, ambientColor = Color(0x14000000), spotColor = Color(0x14000000)) else Modifier)
+                        .clip(btnShape)
+                        .background(if (chatOn) activeBg else Color.Transparent)
+                        .clickable { onPane("chat") }
+                        .semantics { contentDescription = if (Lang.en) "Chat" else "الدردشة" },
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(LuMessageSquare, null, Modifier.size(15.dp), tint = if (chatOn) emerald else inactiveIcon)
+                }
+
+                // 2. Details tab (Plus stroke-[2.5])
+                val detailsOn = pane == "details"
+                Box(
+                    modifier = Modifier
+                        .size(30.dp)
+                        .pressScale(.95f)
+                        .then(if (detailsOn) Modifier.shadow(1.dp, btnShape, ambientColor = Color(0x14000000), spotColor = Color(0x14000000)) else Modifier)
+                        .clip(btnShape)
+                        .background(if (detailsOn) activeBg else Color.Transparent)
+                        .clickable { onPane("details") }
+                        .semantics { contentDescription = if (Lang.en) "Details" else "التفاصيل" },
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(LuPlusBoldCv, null, Modifier.size(15.dp), tint = if (detailsOn) emerald else inactiveIcon)
+                }
+
+                // Hairline separator
+                Box(
+                    Modifier
+                        .padding(horizontal = 2.dp)
+                        .width(1.dp)
+                        .height(16.dp)
+                        .background(clusterBorder),
+                )
+
+                // 3. Three-dots menu (MoreVertical + G8-003 dropdown)
+                Box {
+                    Box(
+                        modifier = Modifier
+                            .size(30.dp)
+                            .pressScale(.95f)
+                            .clip(btnShape)
+                            .background(
+                                if (showHeaderMenu) (if (dark) Color(0xFF27272A) else Color(0xFF18181B))
+                                else Color.Transparent,
+                            )
+                            .clickable { showHeaderMenu = !showHeaderMenu }
+                            .semantics { contentDescription = if (Lang.en) "CV options" else "خيارات السيرة الذاتية" },
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Icon(
+                            LuEllipsisVertical,
+                            null,
+                            Modifier.size(15.dp),
+                            tint = if (showHeaderMenu) Color.White else inactiveIcon,
+                        )
+                    }
+
+                    DropdownMenu(
+                        expanded = showHeaderMenu,
+                        onDismissRequest = { showHeaderMenu = false },
+                        modifier = Modifier
+                            .width(224.dp)
+                            .border(1.dp, if (dark) Color(0xFF27272A) else Color(0xFFE4E4E7), RoundedCornerShape(16.dp)),
+                        shape = RoundedCornerShape(16.dp),
+                        containerColor = if (dark) Color(0xFF161923) else Color.White,
+                        shadowElevation = 10.dp,
+                    ) {
+                        val itemText = if (dark) Color(0xFFF4F4F5) else Color(0xFF18181B)
+                        val mutedIcon = if (dark) Color(0xFFA1A1AA) else Color(0xFF71717A)
+                        val zincIcon = if (dark) Color(0xFFD4D4D8) else Color(0xFF3F3F46)
+                        val sepColor = if (dark) Color(0xFF27272A) else Color(0xFFF4F4F5)
+
+                        @Composable
+                        fun MenuRow(icon: ImageVector, iconTint: Color, label: String, onClick: () -> Unit) {
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 6.dp, vertical = 1.dp)
+                                    .clip(RoundedCornerShape(12.dp))
+                                    .clickable {
+                                        showHeaderMenu = false
+                                        onClick()
+                                    }
+                                    .padding(horizontal = 12.dp, vertical = 9.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                            ) {
+                                Icon(icon, null, Modifier.size(16.dp), tint = iconTint)
+                                Text(label, color = itemText, fontSize = 12.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+                            }
+                        }
+
+                        MenuRow(
+                            icon = LuMessageSquarePlusCv,
+                            iconTint = zincIcon,
+                            label = if (Lang.en) "Start New Chat" else "بدء دردشة جديدة",
+                            onClick = onNewGeneralChat,
+                        )
+                        MenuRow(
+                            icon = LuNewChat,
+                            iconTint = emerald,
+                            label = if (Lang.en) "New CV" else "سيرة ذاتية جديدة",
+                            onClick = onNewCv,
+                        )
+                        HorizontalDivider(Modifier.padding(vertical = 4.dp, horizontal = 8.dp), thickness = 1.dp, color = sepColor)
+                        MenuRow(
+                            icon = LuMaximize2Cv,
+                            iconTint = mutedIcon,
+                            label = if (Lang.en) "Preview PDF" else "معاينة ملف PDF",
+                            onClick = { onPane("preview") },
+                        )
+                        HorizontalDivider(Modifier.padding(vertical = 4.dp, horizontal = 8.dp), thickness = 1.dp, color = sepColor)
+                        MenuRow(
+                            icon = LuDownload,
+                            iconTint = emerald,
+                            label = if (Lang.en) "Download PDF" else "تحميل PDF",
+                            onClick = onPdf,
+                        )
+                        MenuRow(
+                            icon = LuFileText,
+                            iconTint = blue,
+                            label = if (Lang.en) "Export Word" else "تصدير Word",
+                            onClick = onWord,
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+/** G8-004: Centered empty state with title, subtitle, and exact 5-card starter grid (2x2 + centered 5th card). */
+@Composable
+private fun CvEmptyState(bottomPadding: androidx.compose.ui.unit.Dp, onSelectPrompt: (String) -> Unit) {
+    val dark = IsDark
+    val titleColor = if (dark) Color(0xFFF4F4F5) else Color(0xFF18181B)
+    val subColor = if (dark) Color(0xFFA1A1AA) else Color(0xFF71717A)
+    val cardBg = if (dark) Color(0xFF131620) else Color(0xFFF8F8FA)
+    val cardBorder = if (dark) Color(0xE627272A) else Color(0xE6E4E4E7)
+    val iconBoxBg = if (dark) Color(0xE627272A) else Color.White
+    val iconBoxBorder = if (dark) Color(0xFF3F3F46) else Color(0xCCE4E4E7)
+    val iconTint = if (dark) Color(0xFFE4E4E7) else Color(0xFF27272A)
+    val labelColor = if (dark) Color(0xFFD4D4D8) else Color(0xFF3F3F46)
+
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .verticalScroll(rememberScrollState())
+            .padding(start = 16.dp, end = 16.dp, top = 16.dp, bottom = bottomPadding),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.Center,
+    ) {
+        // Standing rule: system default font (no serif override)
+        Text(
+            text = if (Lang.en) "Your CV" else "سيرتك الذاتية",
+            color = titleColor,
+            fontSize = 24.sp,
+            fontWeight = FontWeight.Normal,
+            textAlign = TextAlign.Center,
+        )
+        Text(
+            text = if (Lang.en) "Pick a starting point to fill your details, or type your request directly" else "اختر نقطة بداية لتعبئة بياناتك داخل الصندوق، أو اكتب طلبك مباشرة",
+            color = subColor,
+            fontSize = 12.sp,
+            fontWeight = FontWeight.Medium,
+            textAlign = TextAlign.Center,
+            lineHeight = 18.sp,
+            modifier = Modifier.padding(top = 6.dp, bottom = 16.dp),
+        )
+
+        @Composable
+        fun StarterCard(item: CvPromptStarter, modifier: Modifier) {
+            val shape = RoundedCornerShape(12.dp)
+            Row(
+                modifier = modifier
+                    .pressScale(.97f)
+                    .shadow(1.dp, shape, ambientColor = Color(0x0D000000), spotColor = Color(0x0D000000))
+                    .clip(shape)
+                    .background(cardBg)
+                    .border(1.dp, cardBorder, shape)
+                    .clickable { onSelectPrompt(if (Lang.en) item.promptEn else item.promptAr) }
+                    .padding(horizontal = 10.dp, vertical = 7.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(22.dp)
+                        .clip(RoundedCornerShape(7.dp))
+                        .background(iconBoxBg)
+                        .border(1.dp, iconBoxBorder, RoundedCornerShape(7.dp)),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(item.icon, null, Modifier.size(12.dp), tint = iconTint)
+                }
+                Text(
+                    text = if (Lang.en) item.shortLabelEn else item.shortLabelAr,
+                    color = labelColor,
+                    fontSize = 11.5.sp,
+                    fontWeight = FontWeight.Medium,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+        }
+
+        Column(
+            modifier = Modifier.widthIn(max = 360.dp).fillMaxWidth(),
+            verticalArrangement = Arrangement.spacedBy(6.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+        ) {
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                StarterCard(CV_SUGGESTED_PROMPTS[0], Modifier.weight(1f))
+                StarterCard(CV_SUGGESTED_PROMPTS[1], Modifier.weight(1f))
+            }
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                StarterCard(CV_SUGGESTED_PROMPTS[2], Modifier.weight(1f))
+                StarterCard(CV_SUGGESTED_PROMPTS[3], Modifier.weight(1f))
+            }
+            // max-sm:last:col-span-2 max-sm:last:w-[calc(50%-3px)] max-sm:last:mx-auto
+            Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
+                StarterCard(CV_SUGGESTED_PROMPTS[4], Modifier.fillMaxWidth(0.5f))
+            }
+        }
+    }
+}
+
+/** G8-005: Horizontal previous CVs strip shown above composer when turns is empty. */
+@Composable
+private fun CvPreviousStrip(items: List<PreviousCvItem>, onOpen: (PreviousCvItem) -> Unit) {
+    val dark = IsDark
+    val headerColor = if (dark) Color(0xFFA1A1AA) else Color(0xFF71717A)
+    val cardBg = if (dark) Color(0xFF131620) else Color.White
+    val cardBorder = if (dark) Color(0xFF27272A) else Color(0xE6E4E4E7)
+    val titleColor = if (dark) Color(0xFFF4F4F5) else Color(0xFF18181B)
+    val subColor = if (dark) Color(0xFFA1A1AA) else Color(0xFF71717A)
+    val metaColor = if (dark) Color(0xFF71717A) else Color(0xFFA1A1AA)
+    val emerald = if (dark) Color(0xFF34D399) else Color(0xFF059669)
+
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .background(Color.Transparent)
+            .padding(start = 10.dp, end = 10.dp, bottom = 6.dp),
+    ) {
+        Text(
+            text = if (Lang.en) "Your previous CVs · ${items.size}" else "سيرك السابقة · ${items.size}",
+            color = headerColor,
+            fontSize = 11.sp,
+            fontWeight = FontWeight.Bold,
+            modifier = Modifier.padding(horizontal = 4.dp, vertical = 4.dp),
+        )
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .horizontalScroll(rememberScrollState())
+                .padding(bottom = 2.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            items.forEach { item ->
+                val shape = RoundedCornerShape(12.dp)
+                Row(
+                    modifier = Modifier
+                        .width(210.dp)
+                        .pressScale(.99f)
+                        .shadow(1.dp, shape, ambientColor = Color(0x0D000000), spotColor = Color(0x0D000000))
+                        .clip(shape)
+                        .background(cardBg)
+                        .border(1.dp, cardBorder, shape)
+                        .clickable { onOpen(item) }
+                        .padding(10.dp),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    verticalAlignment = Alignment.Top,
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .padding(top = 2.dp)
+                            .size(28.dp)
+                            .clip(RoundedCornerShape(8.dp))
+                            .background(Color(0x1210B981))
+                            .border(1.dp, Color(0x4010B981), RoundedCornerShape(8.dp)),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Icon(LuFileText, null, Modifier.size(14.dp), tint = emerald)
+                    }
+                    Column(Modifier.weight(1f)) {
+                        Text(
+                            text = item.fullName.ifBlank { item.title },
+                            color = titleColor,
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.Bold,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                        if (item.headline.isNotBlank()) {
+                            Text(
+                                text = item.headline,
+                                color = subColor,
+                                fontSize = 11.sp,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.padding(top = 2.dp),
+                            )
+                        }
+                        val rel = formatCvRelativeDate(item.updatedAt)
+                        Text(
+                            text = if (rel.isNotEmpty()) "${item.templateLabel} · $rel" else item.templateLabel,
+                            color = metaColor,
+                            fontSize = 10.sp,
+                            fontWeight = FontWeight.Medium,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.padding(top = 4.dp),
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+/** Standing rule: user bubble is light grey (UserBubbleBg). */
+@Composable
+private fun CvUserBubble(text: String) {
+    Row(
+        modifier = Modifier.fillMaxWidth().padding(start = 36.dp),
+        horizontalArrangement = Arrangement.End,
+    ) {
+        Text(
+            text = text,
+            modifier = Modifier
+                .widthIn(max = 320.dp)
+                .clip(RoundedCornerShape(16.dp))
+                .background(UserBubbleBg)
+                .padding(horizontal = 16.dp, vertical = 10.dp),
+            color = Ink,
+            fontSize = 14.sp,
+            lineHeight = 22.sp,
+            style = LocalTextStyle.current.copy(textDirection = TextDirection.Content),
+        )
+    }
+}
+
+/** G8-007, G8-008, G8-009: Assistant rich reply + actions/updatedFact + interactive PDF card + copy/time row. */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun CvAssistantTurn(
+    turn: CvTurn,
+    copied: Boolean,
+    onReply: (String) -> Unit,
+    onPreviewPdf: () -> Unit,
+    onDownloadPdf: () -> Unit,
+    onCopy: () -> Unit,
+) {
+    val ctx = LocalContext.current
+    val dark = IsDark
+    val emerald700 = if (dark) Color(0xFF34D399) else Color(0xFF047857)
+    val emerald600 = if (dark) Color(0xFF34D399) else Color(0xFF059669)
+    val subtleColor = if (dark) Color(0xFF71717A) else Color(0xFFA1A1AA)
+
+    Column(
+        modifier = Modifier.fillMaxWidth(),
+        verticalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+        // Rich assistant markdown body (AssistantTextMessage equivalent)
+        CompositionLocalProvider(LocalReply provides onReply) {
+            RichText(turn.text)
+        }
+
+        // G8-007: Action check pills OR "تم تحديث: X"
+        if (turn.actions.isNotEmpty()) {
+            FlowRow(
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                verticalArrangement = Arrangement.spacedBy(4.dp),
+            ) {
+                turn.actions.forEach { act ->
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(4.dp),
+                    ) {
+                        Icon(LuCheck, null, Modifier.size(12.dp), tint = emerald700)
+                        Text(act, color = emerald700, fontSize = 11.sp, fontWeight = FontWeight.Medium)
+                    }
+                }
+            }
+        } else if (!turn.updatedFact.isNullOrBlank()) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                Icon(LuCheck, null, Modifier.size(14.dp), tint = emerald600)
+                Text(
+                    text = if (Lang.en) "Updated: ${turn.updatedFact}" else "تم تحديث: ${turn.updatedFact}",
+                    color = emerald600,
+                    fontSize = 11.sp,
+                    fontWeight = FontWeight.SemiBold,
+                )
+            }
+        }
+
+        // G8-008: Interactive PDF attachment card
+        turn.pdfAttachment?.let { att ->
+            val cardBg = if (dark) Color(0xFF131620) else Color(0xFFF8F8FA)
+            val cardBorder = if (dark) Color(0xFF27272A) else Color(0xE6E4E4E7)
+            val previewBg = if (dark) Color(0xFF27272A) else Color(0xB3E4E4E7)
+            val previewFg = if (dark) Color(0xFFE4E4E7) else Color(0xFF27272A)
+            val dlBg = if (dark) Color.White else Color(0xFF18181B)
+            val dlFg = if (dark) Color(0xFF09090B) else Color.White
+
+            Row(
+                modifier = Modifier
+                    .padding(top = 2.dp)
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(12.dp))
+                    .background(cardBg)
+                    .border(1.dp, cardBorder, RoundedCornerShape(12.dp))
+                    .padding(horizontal = 11.dp, vertical = 10.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                Row(
+                    modifier = Modifier.weight(1f),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .size(36.dp)
+                            .clip(RoundedCornerShape(8.dp))
+                            .background(Color(0x1A10B981))
+                            .border(1.dp, Color(0x3310B981), RoundedCornerShape(8.dp)),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Icon(LuFileText, null, Modifier.size(16.dp), tint = emerald600)
+                    }
+                    Column(Modifier.weight(1f)) {
+                        CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
+                            Text(
+                                text = att.filename,
+                                color = if (dark) Color.White else Color(0xFF18181B),
+                                fontSize = 12.sp,
+                                fontWeight = FontWeight.Bold,
+                                fontFamily = FontFamily.Monospace,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
+                        Text(
+                            text = if (Lang.en) "PDF ready · ${att.templateName}" else "ملف PDF جاهز · ${att.templateName}",
+                            color = if (dark) Color(0xFFA1A1AA) else Color(0xFF71717A),
+                            fontSize = 10.sp,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.padding(top = 1.dp),
+                        )
+                    }
+                }
+
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .height(32.dp)
+                            .pressScale(.96f)
+                            .clip(RoundedCornerShape(8.dp))
+                            .background(previewBg)
+                            .clickable(onClick = onPreviewPdf)
+                            .padding(horizontal = 10.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(4.dp),
+                    ) {
+                        Icon(LuEye, null, Modifier.size(14.dp), tint = previewFg)
+                        Text(
+                            if (Lang.en) "Preview" else "معاينة",
+                            color = previewFg,
+                            fontSize = 11.sp,
+                            fontWeight = FontWeight.Bold,
+                            maxLines = 1,
+                        )
+                    }
+                    Row(
+                        modifier = Modifier
+                            .height(32.dp)
+                            .pressScale(.96f)
+                            .clip(RoundedCornerShape(8.dp))
+                            .background(dlBg)
+                            .clickable(onClick = onDownloadPdf)
+                            .padding(horizontal = 10.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(4.dp),
+                    ) {
+                        Icon(LuDownload, null, Modifier.size(14.dp), tint = dlFg)
+                        Text(
+                            if (Lang.en) "Download PDF" else "تحميل PDF",
+                            color = dlFg,
+                            fontSize = 11.sp,
+                            fontWeight = FontWeight.Bold,
+                            maxLines = 1,
+                        )
+                    }
+                }
+            }
+        }
+
+        // G8-009: Copy button + formatted timestamp row
+        val timeString = remember(turn.timestamp) {
+            if (turn.timestamp <= 0L) "" else runCatching {
+                DateFormat.getTimeFormat(ctx).format(Date(turn.timestamp))
+            }.getOrDefault("")
+        }
+        Row(
+            modifier = Modifier.padding(top = 2.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            Row(
+                modifier = Modifier
+                    .clip(RoundedCornerShape(6.dp))
+                    .clickable(onClick = onCopy)
+                    .padding(vertical = 2.dp, horizontal = 2.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(4.dp),
+            ) {
+                Icon(
+                    if (copied) LuCheck else LuCopy,
+                    null,
+                    Modifier.size(14.dp),
+                    tint = if (copied) Color(0xFF10B981) else subtleColor,
+                )
+                Text(
+                    text = if (copied) (if (Lang.en) "Copied" else "تم النسخ") else (if (Lang.en) "Copy" else "نسخ"),
+                    color = if (copied) Color(0xFF10B981) else subtleColor,
+                    fontSize = 11.sp,
+                    fontWeight = FontWeight.Medium,
+                )
+            }
+            if (timeString.isNotBlank()) {
+                Text(
+                    text = "· $timeString",
+                    color = subtleColor,
+                    fontSize = 11.sp,
+                    style = TextStyle(fontFeatureSettings = "tnum"),
+                )
+            }
+        }
+    }
+}
+
+/**
+ * G8-011 + Owner Standing Rules:
+ * - Fully transparent outer dock area (Color.Transparent, no najeGlass)
+ * - Send + Mic on the visual LEFT, Model picker + "+" on the visual RIGHT (forced LTR toolbar matching WebComposer)
+ * - Send button is ALWAYS Send (never Stop)
+ */
+@Composable
+private fun CvComposerDock(
+    draft: String,
+    onDraftChange: (String) -> Unit,
+    thinking: Boolean,
+    modelTier: String,
+    onOpenDetails: () -> Unit,
+    onOpenModelPicker: () -> Unit,
+    onMic: () -> Unit,
+    onSend: () -> Unit,
+) {
+    val dark = IsDark
+    val wellBg = if (dark) Color(0xFF131620) else Color(0xFFF4F4F7)
+    val borderDefault = if (dark) Color(0xE627272A) else Color(0xE6E4E4E7)
+    val borderFocused = Color(0x9910B981) // focus-within:border-emerald-500/60
+    var focused by remember { mutableStateOf(false) }
+    val borderColor by animateColorAsState(
+        if (focused) borderFocused else borderDefault,
+        tween(150),
+        label = "cvWellBorder",
+    )
+    val focusReq = remember { FocusRequester() }
+    LaunchedEffect(ComposerFocus.tick) {
+        if (ComposerFocus.tick > 0) runCatching { focusReq.requestFocus() }
+    }
+
+    val phrases = if (Lang.en) CV_PHRASES_EN else CV_PHRASES_AR
+    var phraseIdx by remember { mutableIntStateOf(0) }
+    LaunchedEffect(Unit) {
+        while (true) {
+            delay(3600L)
+            phraseIdx = (phraseIdx + 1) % phrases.size
+        }
+    }
+    val placeholderText = if (thinking) {
+        if (Lang.en) "NAJE is drafting your CV & preparing PDF…" else "ناجي يصيغ السيرة الذاتية ويجهز ملف الـ PDF…"
+    } else {
+        phrases[phraseIdx % phrases.size]
+    }
+
+    val canSend = draft.isNotBlank() && !thinking
+    val shape = RoundedCornerShape(20.dp)
+    val emerald = if (dark) Color(0xFF34D399) else Color(0xFF10B981)
+    val chipBg = if (dark) Color(0xFF18181B) else Color.White
+    val chipBorder = if (dark) Color(0xFF27272A) else Color(0xFFE4E4E7)
+
+    Box(
+        modifier = Modifier
+            .fillMaxWidth()
+            .background(Color.Transparent)
+            .padding(start = 10.dp, end = 10.dp, top = 4.dp, bottom = 10.dp),
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .onFocusChanged { focused = it.hasFocus }
+                .shadow(
+                    elevation = 5.dp,
+                    shape = shape,
+                    ambientColor = if (dark) Color(0x66000000) else Color(0x14000000),
+                    spotColor = if (dark) Color(0x88000000) else Color(0x1A000000),
+                )
+                .clip(shape)
+                .background(wellBg)
+                .border(1.dp, borderColor, shape)
+                .padding(start = 12.dp, end = 12.dp, top = 10.dp, bottom = 8.dp)
+                .animateContentSize(),
+        ) {
+            // Text input area
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .heightIn(min = 38.dp, max = 140.dp)
+                    .padding(horizontal = 2.dp, vertical = 2.dp),
+                contentAlignment = Alignment.TopStart,
+            ) {
+                if (draft.isEmpty()) {
+                    Text(
+                        text = placeholderText,
+                        color = if (dark) Color(0xFF6B7280) else Color(0xFF9CA3AF),
+                        fontSize = 13.sp,
+                        lineHeight = 20.sp,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+                BasicTextField(
+                    value = draft,
+                    onValueChange = onDraftChange,
+                    enabled = !thinking,
+                    modifier = Modifier.fillMaxWidth().focusRequester(focusReq),
+                    textStyle = TextStyle(
+                        color = if (dark) Color.White else Color(0xFF111827),
+                        fontSize = 13.sp,
+                        lineHeight = 20.sp,
+                        textDirection = TextDirection.Content,
+                    ),
+                    maxLines = 6,
+                    cursorBrush = SolidColor(Color(0xFF059669)),
+                )
+            }
+
+            Spacer(Modifier.height(6.dp))
+
+            // Standing rule toolbar: visual LEFT = Send (always send) + Mic; visual RIGHT = Model picker + "+"
+            CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                ) {
+                    // Visual LEFT: Send (always send, never stop) + Mic
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(34.dp)
+                                .pressScale(.92f)
+                                .clip(CircleShape)
+                                .background(
+                                    if (canSend) (if (dark) Color.White else Color(0xFF18181B))
+                                    else (if (dark) Color(0xFF1F2937) else Color(0xFFE5E7EB)),
+                                )
+                                .clickable(enabled = canSend, onClick = onSend)
+                                .semantics { contentDescription = if (Lang.en) "Send" else "إرسال" },
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Icon(
+                                LuArrowUpBold,
+                                null,
+                                Modifier.size(16.dp),
+                                tint = if (canSend) (if (dark) Color(0xFF18181B) else Color.White)
+                                else (if (dark) Color(0xFF4B5563) else Color(0xFF9CA3AF)),
+                            )
+                        }
+
+                        Box(
+                            modifier = Modifier
+                                .size(34.dp)
+                                .pressScale(.92f)
+                                .clip(CircleShape)
+                                .background(chipBg)
+                                .border(1.dp, chipBorder, CircleShape)
+                                .clickable(enabled = !thinking, onClick = onMic)
+                                .semantics { contentDescription = if (Lang.en) "Voice input" else "إملاء صوتي" },
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Icon(
+                                LuMic,
+                                null,
+                                Modifier.size(15.dp),
+                                tint = if (dark) Color(0xFFD4D4D8) else Color(0xFF3F3F46),
+                            )
+                        }
+                    }
+
+                    // Visual RIGHT: Model tier picker + "+" (Details)
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    ) {
+                        val modelLabel = if (modelTier == "max") "Naje Max" else "Naje Core"
+                        Row(
+                            modifier = Modifier
+                                .height(32.dp)
+                                .pressScale(.96f)
+                                .clip(RoundedCornerShape(10.dp))
+                                .background(chipBg)
+                                .border(1.dp, chipBorder, RoundedCornerShape(10.dp))
+                                .clickable(enabled = !thinking, onClick = onOpenModelPicker)
+                                .padding(horizontal = 10.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(4.dp),
+                        ) {
+                            Text(
+                                text = modelLabel,
+                                color = if (dark) Color(0xFFD4D4D8) else Color(0xFF3F3F46),
+                                fontSize = 11.sp,
+                                fontWeight = FontWeight.Bold,
+                                maxLines = 1,
+                            )
+                            Icon(
+                                LuChevronDown,
+                                null,
+                                Modifier.size(12.dp),
+                                tint = if (dark) Color(0xFFA1A1AA) else Color(0xFF71717A),
+                            )
+                        }
+
+                        Box(
+                            modifier = Modifier
+                                .size(34.dp)
+                                .pressScale(.94f)
+                                .clip(RoundedCornerShape(10.dp))
+                                .background(chipBg)
+                                .border(1.dp, chipBorder, RoundedCornerShape(10.dp))
+                                .clickable(onClick = onOpenDetails)
+                                .semantics { contentDescription = if (Lang.en) "Edit CV details" else "التفاصيل" },
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Icon(LuPlusBoldCv, null, Modifier.size(16.dp), tint = emerald)
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun CvModelTierSheet(selected: String, onSelect: (String) -> Unit, onDismiss: () -> Unit) {
+    val dark = IsDark
+    val emerald = if (dark) Color(0xFF34D399) else Color(0xFF059669)
+    ModalBottomSheet(onDismissRequest = onDismiss, containerColor = Bar) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 20.dp)
+                .padding(bottom = 28.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            Text(
+                text = if (Lang.en) "Naje CV Model" else "نموذج ناجي للسيرة الذاتية",
+                color = Ink,
+                fontSize = 15.sp,
+                fontWeight = FontWeight.Bold,
+            )
+            listOf(
+                Triple("core", "Naje Core", if (Lang.en) "Fast and balanced for drafting & editing CVs" else "سريع ومتوازن لصياغة وتعديل السيرة"),
+                Triple("max", "Naje Max", if (Lang.en) "Deeper ATS matching and executive phrasing" else "صياغة أعمق ومطابقة أقوى مع ATS"),
+            ).forEach { (id, title, sub) ->
+                val on = selected == id
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(14.dp))
+                        .background(if (on) Color(0x1410B981) else Field)
+                        .border(1.dp, if (on) emerald else Line, RoundedCornerShape(14.dp))
+                        .clickable { onSelect(id) }
+                        .padding(horizontal = 14.dp, vertical = 12.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Column(Modifier.weight(1f)) {
+                        Text(title, color = Ink, fontSize = 14.sp, fontWeight = FontWeight.Bold)
+                        Text(sub, color = Muted, fontSize = 12.sp, modifier = Modifier.padding(top = 2.dp))
+                    }
+                    if (on) Icon(LuCheck, null, Modifier.size(18.dp), tint = emerald)
                 }
             }
         }

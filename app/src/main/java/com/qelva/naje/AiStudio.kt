@@ -111,6 +111,95 @@ object W {
     val emerald = Color(0xFF10B981)
 }
 
+/**
+ * G2-107: Exact Tailwind / AI Studio `TextChatPanel.tsx` color tokens (light & dark hex parity).
+ * Used across chat surfaces, composer, chips, banners, and sheets.
+ */
+object Tw {
+    val canvas @Composable get() = if (IsDark) Color(0xFF0C0D10) else Color.White                  // bg-white dark:bg-[#0c0d10]
+    val well @Composable get() = if (IsDark) Color(0xFF131620) else Color(0xFFF4F4F7)            // bg-[#f4f4f7] dark:bg-[#131620]
+    val elevated @Composable get() = if (IsDark) Color(0xFF131620) else Color(0xFFF8F8FA)        // bg-[#f8f8fa] dark:bg-[#131620]
+    val elevatedHover @Composable get() = if (IsDark) Color(0xFF1A1E2C) else Color(0xFFEFEFF4)   // hover:bg-[#efeff4] dark:hover:bg-[#1a1e2c]
+    val surface @Composable get() = if (IsDark) Color(0xFF09090B) else Color.White               // bg-white dark:bg-zinc-950
+    val surface900 @Composable get() = if (IsDark) Color(0xFF18181B) else Color.White            // bg-white dark:bg-zinc-900
+    val zinc50 @Composable get() = if (IsDark) Color(0xFF18181B) else Color(0xFFFAFAFA)          // bg-zinc-50 dark:bg-zinc-900
+    val zinc100 @Composable get() = if (IsDark) Color(0xFF27272A) else Color(0xFFF4F4F5)         // bg-zinc-100 dark:bg-zinc-800
+    val zinc200 @Composable get() = if (IsDark) Color(0xFF27272A) else Color(0xFFE4E4E7)         // border-zinc-200 dark:border-zinc-800
+    val border90 @Composable get() = if (IsDark) Color(0xE627272A) else Color(0xE6E4E4E7)        // border-zinc-200/90 dark:border-zinc-800/90
+    val border80 @Composable get() = if (IsDark) Color(0xCC27272A) else Color(0xCCE4E4E7)        // border-zinc-200/80 dark:border-zinc-800/80
+    val border70 @Composable get() = if (IsDark) Color(0xCC27272A) else Color(0xB3E4E4E7)        // border-zinc-200/70 dark:border-zinc-800/80
+    val border50 @Composable get() = if (IsDark) Color(0x8027272A) else Color(0x80E4E4E7)        // border-zinc-200/50 dark:border-zinc-800/50
+    val borderFocus @Composable get() = if (IsDark) Color(0xFF52525B) else Color(0xFFA1A1AA)     // focus-within:border-zinc-400 dark:focus-within:border-zinc-600
+    val zinc300 @Composable get() = if (IsDark) Color(0xFF3F3F46) else Color(0xFFD4D4D8)         // border-zinc-300 dark:border-zinc-700
+    val iconTileBg @Composable get() = if (IsDark) Color(0xE627272A) else Color.White            // bg-white dark:bg-zinc-800/90
+    val iconTileBorder @Composable get() = if (IsDark) Color(0xFF3F3F46) else Color(0xCCE4E4E7)  // border-zinc-200/80 dark:border-zinc-700
+    val ink @Composable get() = if (IsDark) Color(0xFFF4F4F5) else Color(0xFF18181B)             // text-zinc-900 dark:text-zinc-100
+    val ink950 @Composable get() = if (IsDark) Color.White else Color(0xFF09090B)                // bg-zinc-950 dark:bg-white
+    val inkInverse @Composable get() = if (IsDark) Color(0xFF18181B) else Color.White            // text-white dark:text-zinc-900
+    val ink950Inverse @Composable get() = if (IsDark) Color(0xFF09090B) else Color.White         // text-white dark:text-zinc-950
+    val text800 @Composable get() = if (IsDark) Color(0xFFE4E4E7) else Color(0xFF27272A)         // text-zinc-800 dark:text-zinc-200
+    val text700 @Composable get() = if (IsDark) Color(0xFFD4D4D8) else Color(0xFF3F3F46)         // text-zinc-700 dark:text-zinc-300
+    val muted @Composable get() = if (IsDark) Color(0xFFA1A1AA) else Color(0xFF71717A)           // text-zinc-500 dark:text-zinc-400
+    val subtle @Composable get() = if (IsDark) Color(0xFF71717A) else Color(0xFFA1A1AA)          // text-zinc-400 dark:text-zinc-500
+    val inputText @Composable get() = if (IsDark) Color.White else Color(0xFF111827)             // text-gray-900 dark:text-white
+    val placeholder @Composable get() = if (IsDark) Color(0xFF6B7280) else Color(0xFF9CA3AF)     // placeholder:text-gray-400 dark:placeholder:text-gray-500
+    val sendDisabledBg @Composable get() = if (IsDark) Color(0xCC1F2937) else Color(0xFFF3F4F6)  // bg-gray-100 dark:bg-gray-800/80
+    val sendDisabledBorder @Composable get() = if (IsDark) Color(0x99374151) else Color(0xCCE5E7EB) // border-gray-200/80 dark:border-gray-700/60
+    val sendDisabledFg @Composable get() = if (IsDark) Color(0xFF4B5563) else Color(0xFF9CA3AF)  // text-gray-400 dark:text-gray-600
+    val errorBg = Color(0x1AEF4444)                                                              // bg-red-500/10
+    val errorBorder = Color(0x33EF4444)                                                          // border-red-500/20
+    val errorFg @Composable get() = if (IsDark) Color(0xFFF87171) else Color(0xFFDC2626)         // text-red-600 dark:text-red-400
+    val amberBg = Color(0x1AF59E0B)
+    val amberBorder = Color(0x33F59E0B)
+    val amberFg @Composable get() = if (IsDark) Color(0xFFFBBF24) else Color(0xFFB45309)
+}
+
+/** G2-110: Exact CSS / Framer Motion `easeOut` cubic-bezier(0, 0, 0.58, 1) and sheet spring (damping 30, stiffness 320). */
+val MotionEaseOut: Easing = CubicBezierEasing(0f, 0f, 0.58f, 1f)
+val SheetSpring: SpringSpec<Float> = spring(dampingRatio = 0.84f, stiffness = 320f)
+
+/** G2-111: Scrub underlying provider/model names from reasoning & liveActivity strings (matches NajeReasoningIndicator.tsx:86 + standing rule). */
+private val PROVIDER_NAME_REGEX = Regex(
+    """\b(?:Google\s*ADK|naje_adk_computer_agent|gemini-[a-z0-9.\-]+|gemini|grok-[a-z0-9.\-]+|grok|veo-[a-z0-9.\-]+|imagen-[a-z0-9.\-]+|imagen|openai|gpt-[a-z0-9.\-]+|claude-[a-z0-9.\-]+|anthropic)\b""",
+    RegexOption.IGNORE_CASE,
+)
+
+fun sanitizeReasoningText(raw: String): String {
+    if (raw.isBlank()) return ""
+    val replacement = if (Lang.en) "Naje AI" else "نظام ناجي الذكي"
+    return PROVIDER_NAME_REGEX.replace(raw, replacement)
+        .replace(Regex("""^\*\*\[[A-Z_]+\]\*\*:\s*"""), "")
+        .trim()
+}
+
+/** G2-111: Exact port of NajeReasoningIndicator.tsx `cleanInlineHeadline` + latest headline extraction for BgTasks/WhileWorkingInk. */
+fun extractReasoningHeadline(thought: String, liveActivity: String? = null): String? {
+    val cleanInline: (String) -> String = { s ->
+        sanitizeReasoningText(s)
+            .replace(Regex("""^#{1,6}\s+"""), "")
+            .replace(Regex("""\*\*([^*]+)\*\*"""), "$1")
+            .replace(Regex("""__([^_]+)__"""), "$1")
+            .replace(Regex("""\*([^*]+)\*"""), "$1")
+            .replace(Regex("""`([^`]+)`"""), "$1")
+            .replace("**", "")
+            .trim()
+    }
+    if (!liveActivity.isNullOrBlank()) {
+        val cleaned = cleanInline(liveActivity)
+        if (cleaned.isNotEmpty()) return if (cleaned.length > 82) cleaned.take(80) + "…" else cleaned
+    }
+    if (thought.isBlank()) return null
+    val blocks = thought.replace("\r\n", "\n").split(Regex("""\n{2,}""")).map { it.trim() }.filter { it.length > 2 }
+    for (block in blocks.asReversed()) {
+        val firstLine = block.lineSequence().firstOrNull()?.trim().orEmpty()
+        val boldMatch = Regex("""^\*\*(.+?)\*\*[:：]?$""").matchEntire(firstLine)
+        val heading = boldMatch?.groupValues?.get(1) ?: Regex("""^#{1,6}\s+(.+)$""").matchEntire(firstLine)?.groupValues?.get(1)
+        val candidate = cleanInline(heading ?: firstLine)
+        if (candidate.isNotEmpty()) return if (candidate.length > 82) candidate.take(80) + "…" else candidate
+    }
+    return null
+}
+
 /** 30dp web action button (radius 8, pad 6, 18dp lucide glyph #52525B). */
 @Composable fun WIconBtn(icon: ImageVector, desc: String, size: Dp = 30.dp, glyph: Dp = 18.dp, tint: Color = W.icon, active: Boolean = false, onClick: () -> Unit) =
     Box(Modifier.size(size).clip(RoundedCornerShape(8.dp)).background(if (active) W.icon.copy(alpha = .15f) else Color.Transparent).clickable(onClick = onClick)
@@ -152,21 +241,32 @@ fun webGreeting(hour: Int) = when (hour) { in 4..11 -> if (Lang.en) "Good mornin
     LaunchedEffect(still) { if (!still) while (true) { kotlinx.coroutines.delay(4200); pi = (pi + 1) % phrases.size } }
     BoxWithConstraints(modifier.clipToBounds().fillMaxWidth()) {
     val room = if (maxHeight == Dp.Infinity) 520.dp else maxHeight
+    val isWide = maxWidth >= 600.dp
     androidx.compose.animation.AnimatedContent(typing, transitionSpec = {
-        (androidx.compose.animation.fadeIn(tween(220)) + androidx.compose.animation.slideInVertically(tween(260, easing = FastOutSlowInEasing)) { it / 3 }) togetherWith
-            (androidx.compose.animation.fadeOut(tween(160)) + androidx.compose.animation.slideOutVertically(tween(200)) { -it / 4 })
+        (androidx.compose.animation.fadeIn(tween(240, easing = MotionEaseOut)) + androidx.compose.animation.slideInVertically(tween(280, easing = MotionEaseOut)) { it / 3 }) togetherWith
+            (androidx.compose.animation.fadeOut(tween(180, easing = MotionEaseOut)) + androidx.compose.animation.slideOutVertically(tween(220, easing = MotionEaseOut)) { -it / 4 })
     }, label = "pairs") { typingNow ->
-    if (typingNow) Column(Modifier.fillMaxWidth().heightIn(min = room).padding(horizontal = 12.dp, vertical = 4.dp), verticalArrangement = Arrangement.Bottom, horizontalAlignment = Alignment.CenterHorizontally) {
-        W_STARTERS.chunked(2).forEach { row ->
-            Row(Modifier.fillMaxWidth().padding(vertical = 3.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                row.forEach { s -> Box(Modifier.weight(1f)) { StarterChip(if (Lang.en) s.shortEn else s.shortAr, s.icon, ghost = true, fill = true) { val p = if (Lang.en) s.pEn else s.pAr; if (s.direct) sendNow(p) else pick(p) } } }
-                if (row.size == 1) Spacer(Modifier.weight(1f))
+    if (typingNow) Column(Modifier.fillMaxWidth().heightIn(min = room).padding(horizontal = 4.dp, vertical = 4.dp), verticalArrangement = Arrangement.Bottom, horizontalAlignment = Alignment.CenterHorizontally) {
+        Column(Modifier.fillMaxWidth().widthIn(max = 360.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            W_STARTERS.chunked(2).forEach { row ->
+                if (row.size == 1) {
+                    val s = row[0]
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Center) {
+                        Box(Modifier.fillMaxWidth(0.5f)) {
+                            StarterChip(if (Lang.en) s.shortEn else s.shortAr, s.icon, ghost = true, fill = true, wide = false) { val p = if (Lang.en) s.pEn else s.pAr; if (s.direct) sendNow(p) else pick(p) }
+                        }
+                    }
+                } else {
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        row.forEach { s -> Box(Modifier.weight(1f)) { StarterChip(if (Lang.en) s.shortEn else s.shortAr, s.icon, ghost = true, fill = true, wide = false) { val p = if (Lang.en) s.pEn else s.pAr; if (s.direct) sendNow(p) else pick(p) } } }
+                    }
+                }
             }
         }
     }
-    else Column(Modifier.fillMaxWidth().heightIn(min = room).verticalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 8.dp), verticalArrangement = Arrangement.Center, horizontalAlignment = Alignment.CenterHorizontally) {
-        Text(webGreeting(hour) + (if (Lang.en) ", " else "، ") + name, color = W.ink, fontFamily = FontFamily.Default, fontWeight = FontWeight.Normal,
-            fontSize = 24.sp, lineHeight = 34.sp, letterSpacing = (-0.5).sp, textAlign = TextAlign.Center)
+    else Column(Modifier.fillMaxWidth().heightIn(min = room).verticalScroll(rememberScrollState()).padding(horizontal = if (isWide) 16.dp else 4.dp, vertical = 8.dp), verticalArrangement = Arrangement.Center, horizontalAlignment = Alignment.CenterHorizontally) {
+        Text(webGreeting(hour) + (if (Lang.en) ", " else "، ") + name, color = Tw.ink, fontFamily = FontFamily.Default, fontWeight = FontWeight.Normal,
+            fontSize = if (isWide) 36.sp else 24.sp, lineHeight = if (isWide) 44.sp else 32.sp, letterSpacing = (-0.5).sp, textAlign = TextAlign.Center)
         // Live line (round 2): if the server is running a mission for this user, show what Naje is actually doing now
         // (mission title + the running step, from autonoma_missions). Only when nothing runs do the capability phrases rotate.
         var now by remember { mutableStateOf<String?>(if (PreviewFlags.sub == "now") (if (Lang.en) "Working on: Perfume landing page · step 2 of 3 · Generating product images" else "عم يشتغل على: صفحة هبوط للعطر · خطوة ٢ من ٣ · توليد صور المنتج") else null) }
@@ -181,36 +281,86 @@ fun webGreeting(hour: Int) = when (hour) { in 4..11 -> if (Lang.en) "Good mornin
                     buildString { append(if (Lang.en) "Working on: " else "عم يشتغل على: "); append(title)
                         if (i != null) { append(if (Lang.en) " · step ${i + 1} of $n" else " · خطوة ${i + 1} من $n"); if (step.isNotBlank()) append(" · $step") } } } }
             kotlinx.coroutines.delay(8000) } }
-        if (now != null) Row(Modifier.padding(top = 10.dp).clip(CircleShape).background(W.zinc100).padding(horizontal = 12.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+        if (now != null) Row(Modifier.padding(top = 10.dp).clip(CircleShape).background(Tw.zinc100).padding(horizontal = 12.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
             val pulse by rememberInfiniteTransition(label = "now").animateFloat(.35f, 1f, infiniteRepeatable(tween(900), RepeatMode.Reverse), label = "dot")
-            Box(Modifier.size(6.dp).graphicsLayer { alpha = if (still) 1f else pulse }.clip(CircleShape).background(W.ink)); Spacer(Modifier.width(8.dp))
-            Text(now!!, color = W.ink, fontSize = 12.sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis) }
-        else Box(Modifier.padding(top = 6.dp).height(28.dp).clipToBounds(), contentAlignment = Alignment.Center) {
+            Box(Modifier.size(6.dp).graphicsLayer { alpha = if (still) 1f else pulse }.clip(CircleShape).background(Tw.ink)); Spacer(Modifier.width(8.dp))
+            Text(now!!, color = Tw.ink, fontSize = 12.sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis) }
+        else Box(Modifier.padding(top = if (isWide) 8.dp else 4.dp).height(if (isWide) 32.dp else 24.dp).clipToBounds(), contentAlignment = Alignment.Center) {
+            // G2-110: Exact TextChatPanel.tsx AnimatePresence mode="wait", y: 7->0->-7, 0.3s easeOut.
             androidx.compose.animation.AnimatedContent(pi, transitionSpec = {
-                (fadeIn(tween(300, easing = LinearOutSlowInEasing)) + slideInVertically(tween(300, easing = LinearOutSlowInEasing)) { subDyPx }) togetherWith
-                    (fadeOut(tween(300, easing = LinearOutSlowInEasing)) + slideOutVertically(tween(300, easing = LinearOutSlowInEasing)) { -subDyPx })
+                (fadeIn(tween(300, delayMillis = 180, easing = MotionEaseOut)) + slideInVertically(tween(300, delayMillis = 180, easing = MotionEaseOut)) { subDyPx }) togetherWith
+                    (fadeOut(tween(300, easing = MotionEaseOut)) + slideOutVertically(tween(300, easing = MotionEaseOut)) { -subDyPx })
             }, label = "phrase") { i ->
-                Text(phrases[i % phrases.size], color = W.muted, fontSize = 12.sp, lineHeight = 16.sp, fontWeight = FontWeight.Medium, letterSpacing = 0.3.sp, textAlign = TextAlign.Center) } }
-        Spacer(Modifier.height(24.dp))
-        FlowRow(Modifier.fillMaxWidth().padding(vertical = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            W_STARTERS.forEach { s -> StarterChip(if (Lang.en) s.shortEn else s.shortAr, s.icon) { val p = if (Lang.en) s.pEn else s.pAr; if (s.direct) sendNow(p) else pick(p) } } }
+                Text(phrases[i % phrases.size], color = Tw.muted, fontSize = if (isWide) 14.sp else 12.sp, lineHeight = if (isWide) 20.sp else 16.sp, fontWeight = FontWeight.Medium, letterSpacing = 0.3.sp, textAlign = TextAlign.Center) } }
+        Spacer(Modifier.height(if (isWide) 24.dp else 12.dp))
+        if (isWide) {
+            FlowRow(Modifier.fillMaxWidth().widthIn(max = 576.dp).padding(vertical = 8.dp), horizontalArrangement = Arrangement.spacedBy(10.dp, Alignment.CenterHorizontally), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                W_STARTERS.forEach { s -> StarterChip(if (Lang.en) s.en else s.ar, s.icon, wide = true) { val p = if (Lang.en) s.pEn else s.pAr; if (s.direct) sendNow(p) else pick(p) } } }
+        } else {
+            // G2-108: Exact TextChatPanel.tsx mobile 2-col grid (gap-1.5 = 6.dp, max-w-[360px], odd last item centered at 50%).
+            Column(Modifier.fillMaxWidth().widthIn(max = 360.dp).padding(horizontal = 4.dp, vertical = 4.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                W_STARTERS.chunked(2).forEach { row ->
+                    if (row.size == 1) {
+                        val s = row[0]
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Center) {
+                            Box(Modifier.fillMaxWidth(0.5f)) {
+                                StarterChip(if (Lang.en) s.shortEn else s.shortAr, s.icon, fill = true, wide = false) { val p = if (Lang.en) s.pEn else s.pAr; if (s.direct) sendNow(p) else pick(p) }
+                            }
+                        }
+                    } else {
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            row.forEach { s -> Box(Modifier.weight(1f)) { StarterChip(if (Lang.en) s.shortEn else s.shortAr, s.icon, fill = true, wide = false) { val p = if (Lang.en) s.pEn else s.pAr; if (s.direct) sendNow(p) else pick(p) } } }
+                        }
+                    }
+                }
+            }
+        }
         Spacer(Modifier.height(16.dp))
     }
     }
     }
 }
 
-/** Website TextChatPanel starter: rounded-xl #f8f8fa chip with a 24dp bordered icon tile. */
-@Composable internal fun StarterChip(label: String, icon: ImageVector, ghost: Boolean = false, fill: Boolean = false, onClick: () -> Unit) =
-    Row(Modifier.then(if (fill) Modifier.fillMaxWidth() else Modifier).pressScale(.965f).then(if (ghost) Modifier.clip(RoundedCornerShape(14.dp)).background(androidx.compose.ui.graphics.Color.Transparent).border(1.dp, W.line.copy(alpha = .45f), RoundedCornerShape(14.dp)) else Modifier.najeGlass(14.dp, 6.dp)).clickable(onClick = onClick).height(40.dp).padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-        Box(Modifier.size(24.dp).clip(RoundedCornerShape(8.dp)).background(if (IsDark) Color(0xE618181B) else Color.White)
-            .border(1.dp, if (IsDark) Color(0xCC3F3F46) else Color(0xCCE4E4E7), RoundedCornerShape(8.dp)), contentAlignment = Alignment.Center) {
-            Icon(icon, null, Modifier.size(14.dp), tint = W.zinc800) }
-        Spacer(Modifier.width(8.dp))
-        Text(label, color = W.zinc700, fontSize = 12.sp, lineHeight = 18.sp, fontWeight = FontWeight.Medium, maxLines = 1)
+/** Website TextChatPanel starter: rounded-xl (12dp) bg-[#f8f8fa] dark:bg-[#131620] border-zinc-200/90 dark:border-zinc-800/90, active:scale-97. */
+@Composable internal fun StarterChip(label: String, icon: ImageVector, ghost: Boolean = false, fill: Boolean = false, wide: Boolean = false, onClick: () -> Unit) {
+    val chipShape = RoundedCornerShape(12.dp)
+    val iconShape = RoundedCornerShape(if (wide) 8.dp else 6.dp)
+    Row(
+        Modifier
+            .then(if (fill) Modifier.fillMaxWidth() else Modifier)
+            .pressScale(.97f)
+            .then(if (!ghost && !IsDark) Modifier.shadow(1.dp, chipShape, ambientColor = Color(0x0D000000), spotColor = Color(0x0D000000)) else Modifier)
+            .clip(chipShape)
+            .background(if (ghost) Color.Transparent else Tw.elevated)
+            .border(1.dp, if (ghost) Tw.border90.copy(alpha = .5f) else Tw.border90, chipShape)
+            .clickable(onClick = onClick)
+            .padding(horizontal = if (wide) 14.dp else 10.dp, vertical = if (wide) 8.dp else 6.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        Box(
+            Modifier
+                .size(if (wide) 24.dp else 20.dp)
+                .clip(iconShape)
+                .background(Tw.iconTileBg)
+                .border(1.dp, Tw.iconTileBorder, iconShape),
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(icon, null, Modifier.size(if (wide) 14.dp else 12.dp), tint = Tw.text800)
+        }
+        Text(
+            label,
+            color = Tw.text700,
+            fontSize = if (wide) 13.sp else 11.sp,
+            lineHeight = if (wide) 18.sp else 16.sp,
+            fontWeight = FontWeight.Medium,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
     }
+}
 
-/** Website ChatModeSwitcherPills (TextChatPanel): zinc-900 active / #f4f4f7 idle pills above the home composer. */
+/** Website ChatModeSwitcherPills (TextChatPanel): zinc-900 active / white dark:#131620 idle pills above the home composer. */
 val W_MODES get() = listOf(
     "text" to (if (Lang.en) "Text Chat" else "دردشة نصوص"),
     "ui" to (if (Lang.en) "Build Web UI" else "بناء المواقع والتطبيقات"),
@@ -225,28 +375,45 @@ val W_MODES get() = listOf(
 @OptIn(ExperimentalLayoutApi::class)
 @Composable fun ModeTabs(current: String, paired: Boolean = false, onPick: (String) -> Unit) {
     val hap = androidx.compose.ui.platform.LocalHapticFeedback.current
+    val dark = IsDark
     @Composable fun chip(id: String, label: String, mod: Modifier = Modifier) {
         val on = id == current || (id == "text" && current == "general")
         val icon = when (id) {
             "text" -> LuMessageSquare; "ui" -> LuLayoutGrid; "image" -> LuImage; "video" -> LuFilm
             "studio:cv", "document" -> LuFileText; "voice" -> LuMic; "studio:dev" -> LuCode2; else -> LuMessageSquare
         }
-        Row(mod.pressScale(.965f).height(32.dp).clip(RoundedCornerShape(12.dp))
-            .background(if (on) W.ink else if (IsDark) Color(0xFF14161F) else Color(0xFFF4F4F7))
-            .border(1.dp, if (on) androidx.compose.ui.graphics.Color.Transparent else W.line.copy(alpha = .9f), RoundedCornerShape(12.dp))
-            .clickable { hap.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.TextHandleMove); onPick(id) }
-            .padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-            Icon(icon, null, Modifier.size(14.dp), tint = if (on) W.inverse else W.zinc700)
-            Spacer(Modifier.width(6.dp))
-            Text(label, color = if (on) W.inverse else W.zinc700, fontSize = 11.sp, fontWeight = if (on) FontWeight.Bold else FontWeight.SemiBold, maxLines = 1)
+        val pillShape = RoundedCornerShape(12.dp)
+        val bg = if (on) Tw.ink else if (dark) Color(0xFF131620) else Color.White
+        val borderCol = if (on) Tw.ink else if (dark) Color(0xFF27272A) else Color(0xE6E4E4E7)
+        val fg = if (on) Tw.ink950Inverse else if (dark) Color(0xFFE4E4E7) else Color(0xFF3F3F46)
+        Row(
+            mod
+                .pressScale(.95f)
+                .shadow(
+                    elevation = if (on) 2.dp else 1.dp,
+                    shape = pillShape,
+                    ambientColor = if (on) Color(0x2E000000) else if (dark) Color(0x59000000) else Color(0x14000000),
+                    spotColor = if (on) Color(0x2E000000) else if (dark) Color(0x59000000) else Color(0x14000000),
+                )
+                .height(32.dp)
+                .clip(pillShape)
+                .background(bg)
+                .border(1.dp, borderCol, pillShape)
+                .clickable { hap.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.TextHandleMove); onPick(id) }
+                .padding(horizontal = 12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            Icon(icon, null, Modifier.size(14.dp), tint = fg.copy(alpha = if (on) 1f else 0.85f))
+            Text(label, color = fg, fontSize = 11.sp, fontWeight = if (on) FontWeight.Bold else FontWeight.SemiBold, maxLines = 1)
         }
     }
-    if (paired) Column(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 2.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+    if (paired) Column(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
         W_MODES.chunked(2).forEach { row -> Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             row.forEach { (id, label) -> chip(id, label, Modifier.weight(1f)) }
             if (row.size == 1) Spacer(Modifier.weight(1f))
         } }
-    } else Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 10.dp, vertical = 2.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+    } else Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 10.dp, vertical = 4.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
         W_MODES.forEach { (id, label) -> chip(id, label) }
     }
 }
@@ -1262,7 +1429,7 @@ object CurrentChat { var id by mutableStateOf<String?>(null); var title by mutab
     var projects by remember { mutableStateOf<List<org.json.JSONObject>>(emptyList()) }
     fun run(block: suspend () -> Unit) { scope.launch { runCatching { if (!preview && id != null) block() }; dismiss() } }
     val shown = remember { Animatable(0f) }
-    LaunchedEffect(Unit) { shown.animateTo(1f, tween(180, easing = LinearOutSlowInEasing)) }
+    LaunchedEffect(Unit) { shown.animateTo(1f, SheetSpring) }
     androidx.compose.ui.window.Dialog(dismiss, androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)) {
         Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = .4f * shown.value)).clickable(remember { androidx.compose.foundation.interaction.MutableInteractionSource() }, null, onClick = dismiss), contentAlignment = Alignment.BottomCenter) {
             Column(Modifier.fillMaxWidth().graphicsLayer { alpha = shown.value; translationY = (1f - shown.value) * 20f * density; scaleX = .96f + .04f * shown.value; scaleY = .96f + .04f * shown.value }.shadow(24.dp, RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp)).clip(RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp))
@@ -1386,18 +1553,45 @@ private fun pinShortcut(ctx: android.content.Context, id: String?, title: String
         V(if (en) "Dual Dialogue" else "حوار ثنائي", LuUsers, true, if (en) "$s1: Welcome to today's session, we have an exciting topic ahead.\n$s2: Glad to be here! Let's jump straight into the key highlight." else "$s1: أهلاً بك في حلقة اليوم، لدينا موضوع شيق للغاية.\n$s2: سعيد جداً بالحديث معك، لنبدأ مباشرة بأهم نقطة."),
         V(if (en) "Documentary" else "سرد وثائقي", LuCompass, false, if (en) "In the quiet heart of the desert, where golden dunes meet the horizon, a timeless story began to unfold." else "في قلب الصحراء الصامتة، حيث تعانق الكثبان الذهبية أفق السماء، بدأت حكاية لم تُروَ تفاصيلها كاملة من قبل."),
         V(if (en) "Storytelling" else "سرد قصصي", LuSparkles, false, if (en) "He opened the window at dawn, catching the cool breeze and the quiet echo of footsteps waking the old courtyard." else "فتح النافذة عند الفجر، فوصلت إليه نسمات باردة وصدى خطوات هادئة في الساحة القديمة، وكأن المدينة تستيقظ للتو."))
-    Column(modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = if (typing) 2.dp else 8.dp),
-        verticalArrangement = Arrangement.Center, horizontalAlignment = Alignment.CenterHorizontally) {
-        Text(if (en) "Smart Voice Studio" else "استوديو الصوت الذكي", color = W.ink, fontSize = if (typing) 20.sp else 24.sp, fontWeight = FontWeight.Normal, textAlign = TextAlign.Center)
-        Text(if (en) "Write your script for studio audio generation, or enable the dual-speaker icon for automatic turn switching on each new line."
-            else "اكتب النص المطلوب تحويله إلى صوت استوديو، أو فعّل أيقونة الشخصين لإدارة حوار ثنائي بتبديل تلقائي عند كل سطر جديد.",
-            Modifier.padding(top = 6.dp, bottom = if (typing) 8.dp else 18.dp).widthIn(max = 360.dp), color = W.muted, fontSize = 12.sp, lineHeight = 18.sp,
-            fontWeight = FontWeight.Medium, textAlign = TextAlign.Center, maxLines = if (typing) 2 else 4)
-        Column(Modifier.widthIn(max = 360.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            starters.chunked(2).forEach { row ->
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    row.forEach { v -> Box(Modifier.weight(1f)) { StarterChip(v.label, v.icon, fill = true) { onPick(v.prompt, v.dual) } } }
-                    if (row.size == 1) Spacer(Modifier.weight(1f))
+    BoxWithConstraints(modifier.fillMaxWidth()) {
+        val isWide = maxWidth >= 600.dp
+        Column(
+            Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = if (isWide) 16.dp else 4.dp, vertical = if (typing) 2.dp else 8.dp),
+            verticalArrangement = Arrangement.Center,
+            horizontalAlignment = Alignment.CenterHorizontally,
+        ) {
+            Text(if (en) "Smart Voice Studio" else "استوديو الصوت الذكي", color = Tw.ink, fontSize = if (typing) 20.sp else if (isWide) 36.sp else 24.sp, fontWeight = FontWeight.Normal, textAlign = TextAlign.Center)
+            Text(
+                if (en) "Write your script for studio audio generation, or enable the dual-speaker icon for automatic turn switching on each new line."
+                else "اكتب النص المطلوب تحويله إلى صوت استوديو، أو فعّل أيقونة الشخصين لإدارة حوار ثنائي بتبديل تلقائي عند كل سطر جديد.",
+                Modifier.padding(top = 6.dp, bottom = if (typing) 8.dp else if (isWide) 24.dp else 12.dp).widthIn(max = if (isWide) 512.dp else 360.dp),
+                color = Tw.muted,
+                fontSize = if (isWide) 14.sp else 12.sp,
+                lineHeight = if (isWide) 21.sp else 18.sp,
+                fontWeight = FontWeight.Medium,
+                textAlign = TextAlign.Center,
+                maxLines = if (typing) 2 else 4,
+            )
+            if (isWide) {
+                FlowRow(Modifier.fillMaxWidth().widthIn(max = 576.dp).padding(vertical = 8.dp), horizontalArrangement = Arrangement.spacedBy(10.dp, Alignment.CenterHorizontally), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    starters.forEach { v -> StarterChip(v.label, v.icon, wide = true) { onPick(v.prompt, v.dual) } }
+                }
+            } else {
+                Column(Modifier.fillMaxWidth().widthIn(max = 360.dp).padding(horizontal = 4.dp, vertical = 4.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    starters.chunked(2).forEach { row ->
+                        if (row.size == 1) {
+                            val v = row[0]
+                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Center) {
+                                Box(Modifier.fillMaxWidth(0.5f)) {
+                                    StarterChip(v.label, v.icon, fill = true, wide = false) { onPick(v.prompt, v.dual) }
+                                }
+                            }
+                        } else {
+                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                row.forEach { v -> Box(Modifier.weight(1f)) { StarterChip(v.label, v.icon, fill = true, wide = false) { onPick(v.prompt, v.dual) } } }
+                            }
+                        }
+                    }
                 }
             }
         }
@@ -1888,12 +2082,12 @@ private val StealthGhostEyes: ImageVector by lazy {
     val still = LocalStill.current
     AnimatedVisibility(
         visible = visible,
-        enter = if (still) fadeIn(snap()) else fadeIn(tween(220, easing = LinearOutSlowInEasing)) +
-            slideInVertically(tween(220, easing = LinearOutSlowInEasing)) { dyPx } +
-            scaleIn(tween(220, easing = LinearOutSlowInEasing), initialScale = 0.98f),
-        exit = fadeOut(tween(180, easing = FastOutLinearInEasing)) +
-            slideOutVertically(tween(180, easing = FastOutLinearInEasing)) { dyPx } +
-            scaleOut(tween(180, easing = FastOutLinearInEasing), targetScale = 0.98f),
+        enter = if (still) fadeIn(snap()) else fadeIn(tween(300, easing = MotionEaseOut)) +
+            slideInVertically(tween(300, easing = MotionEaseOut)) { dyPx } +
+            scaleIn(tween(300, easing = MotionEaseOut), initialScale = 0.98f),
+        exit = fadeOut(tween(240, easing = MotionEaseOut)) +
+            slideOutVertically(tween(240, easing = MotionEaseOut)) { dyPx } +
+            scaleOut(tween(240, easing = MotionEaseOut), targetScale = 0.98f),
     ) {
         val dark = IsDark
         val shape = RoundedCornerShape(16.dp)
@@ -2068,8 +2262,8 @@ private fun fmtDocNumber(v: Double): String {
     val dark = IsDark
     AnimatedVisibility(
         visible = visible,
-        enter = expandVertically(tween(240, easing = FastOutSlowInEasing)) + fadeIn(tween(200)),
-        exit = shrinkVertically(tween(200, easing = FastOutSlowInEasing)) + fadeOut(tween(160)),
+        enter = expandVertically(tween(300, easing = MotionEaseOut)) + fadeIn(tween(300, easing = MotionEaseOut)),
+        exit = shrinkVertically(tween(240, easing = MotionEaseOut)) + fadeOut(tween(200, easing = MotionEaseOut)),
     ) {
         Column(Modifier.fillMaxWidth().background(Color.Transparent)) {
             Column(
@@ -2077,8 +2271,8 @@ private fun fmtDocNumber(v: Double): String {
                     .fillMaxWidth()
                     .heightIn(max = 420.dp)
                     .verticalScroll(rememberScrollState())
-                    .padding(horizontal = 8.dp, vertical = 10.dp),
-                verticalArrangement = Arrangement.spacedBy(12.dp),
+                    .padding(16.dp),
+                verticalArrangement = Arrangement.spacedBy(16.dp),
             ) {
                 // Header
                 Row(
@@ -2351,8 +2545,8 @@ private val IMAGE_PANEL_PRESETS = listOf(
     val dark = IsDark
     AnimatedVisibility(
         visible = visible,
-        enter = expandVertically(tween(240, easing = FastOutSlowInEasing)) + fadeIn(tween(200)),
-        exit = shrinkVertically(tween(200, easing = FastOutSlowInEasing)) + fadeOut(tween(160)),
+        enter = expandVertically(tween(300, easing = MotionEaseOut)) + fadeIn(tween(300, easing = MotionEaseOut)),
+        exit = shrinkVertically(tween(240, easing = MotionEaseOut)) + fadeOut(tween(200, easing = MotionEaseOut)),
     ) {
         val labelColor = if (dark) Color(0xFF9CA3AF) else Color(0xFF1F2937)
         val panelBg = if (dark) Color(0x73030712) else Color(0xFFF9FAFB)
@@ -2669,7 +2863,13 @@ fun insertNextSpeakerLineText(
     return "$input$prefix"
 }
 
-/** Exact 1:1 port of TextChatPanel.tsx Dual Dialogue Live Helper Bar (lines 2136-2172). */
+/** G2-115: Exact mirror of TextChatPanel.tsx `voiceDualTurnStats` (turns + parseDualScriptLines errors). */
+data class VoiceDualTurnStats(
+    val turns: Int,
+    val errors: List<String>,
+)
+
+/** Exact 1:1 port of TextChatPanel.tsx Dual Dialogue Live Helper Bar (lines 2136-2172) + G2-115 parseDualScriptLines errors display. */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable fun DualDialogueHelperBar(
     input: String,
@@ -2683,22 +2883,29 @@ fun insertNextSpeakerLineText(
     val dark = IsDark
     val s1 = speaker1Name.trim().ifEmpty { if (en) "Omar" else "عمر" }
     val s2 = speaker2Name.trim().ifEmpty { if (en) "Sara" else "سارة" }
-    val turns = remember(input, s1, s2) {
-        if (input.isBlank()) 0
-        else parseDualScriptLines(input, s1, s2).parsed.count { it.speaker == "speaker1" || it.speaker == "speaker2" }
+    val stats = remember(input, s1, s2) {
+        if (input.isBlank()) null
+        else {
+            val res = parseDualScriptLines(input, s1, s2)
+            val turns = res.parsed.count { it.speaker == "speaker1" || it.speaker == "speaker2" }
+            VoiceDualTurnStats(turns = turns, errors = res.errors)
+        }
     }
+    val turns = stats?.turns ?: 0
+    val errors = stats?.errors.orEmpty()
     val nextSpeaker = remember(input, s1, s2) { getNextDialogueSpeaker(input, s1, s2, ctx) }
-    val dividerColor = if (dark) Color(0xCC27272A) else Color(0xB3E4E4E7)
+    val dividerColor = Tw.border70
 
     BoxWithConstraints(Modifier.fillMaxWidth()) {
         val isWide = maxWidth >= 600.dp
+        val hPad = if (isWide) 16.dp else 12.dp
         Column(Modifier.fillMaxWidth()) {
             FlowRow(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = if (isWide) 8.dp else 4.dp, vertical = 4.dp),
+                    .padding(start = hPad, end = hPad, top = 8.dp, bottom = 4.dp),
                 horizontalArrangement = Arrangement.SpaceBetween,
-                verticalArrangement = Arrangement.spacedBy(6.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
                 itemVerticalAlignment = Alignment.CenterVertically,
             ) {
                 Row(
@@ -2710,11 +2917,11 @@ fun insertNextSpeakerLineText(
                         LuUsers,
                         contentDescription = null,
                         modifier = Modifier.size(14.dp),
-                        tint = if (dark) Color(0xFFF4F4F5) else Color(0xFF18181B),
+                        tint = Tw.ink,
                     )
                     Text(
                         text = "$s1 ↔ $s2",
-                        color = if (dark) Color(0xFFD4D4D8) else Color(0xFF3F3F46),
+                        color = Tw.text700,
                         fontSize = 11.sp,
                         fontWeight = FontWeight.SemiBold,
                         maxLines = 1,
@@ -2724,12 +2931,33 @@ fun insertNextSpeakerLineText(
                     if (turns > 0) {
                         Text(
                             text = if (en) "· $turns turns" else "· $turns أدوار",
-                            color = if (dark) Color(0xFFA1A1AA) else Color(0xFF71717A),
+                            color = Tw.muted,
                             fontSize = 11.sp,
                             fontWeight = FontWeight.SemiBold,
                             style = TextStyle(fontFeatureSettings = "tnum"),
                             maxLines = 1,
                         )
+                    }
+                    if (errors.isNotEmpty()) {
+                        Row(
+                            Modifier
+                                .clip(RoundedCornerShape(6.dp))
+                                .background(Tw.errorBg)
+                                .border(1.dp, Tw.errorBorder, RoundedCornerShape(6.dp))
+                                .padding(horizontal = 6.dp, vertical = 2.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(4.dp),
+                        ) {
+                            Icon(Icons.Outlined.ErrorOutline, null, Modifier.size(11.dp), tint = Tw.errorFg)
+                            Text(
+                                text = if (en) "${errors.size} ${if (errors.size == 1) "issue" else "issues"}" else "${errors.size} ${if (errors.size == 1) "ملاحظة" else "ملاحظات"}",
+                                color = Tw.errorFg,
+                                fontSize = 10.sp,
+                                fontWeight = FontWeight.Bold,
+                                style = TextStyle(fontFeatureSettings = "tnum"),
+                                maxLines = 1,
+                            )
+                        }
                     }
                 }
 
@@ -2740,7 +2968,7 @@ fun insertNextSpeakerLineText(
                     if (isWide) {
                         Text(
                             text = if (en) "Enter: Next speaker · Shift+Enter: Same speaker" else "Enter: المتحدث التالي · Shift+Enter: نفس المتحدث",
-                            color = if (dark) Color(0xFF71717A) else Color(0xFFA1A1AA),
+                            color = Tw.subtle,
                             fontSize = 10.sp,
                             maxLines = 1,
                         )
@@ -2748,8 +2976,9 @@ fun insertNextSpeakerLineText(
                     val btnShape = RoundedCornerShape(6.dp)
                     Box(
                         modifier = Modifier
+                            .pressScale(.97f)
                             .clip(btnShape)
-                            .background(if (dark) Color(0xFF18181B) else Color.White)
+                            .background(Tw.surface900)
                             .border(1.dp, if (dark) Color(0xFF3F3F46) else Color(0xFFE4E4E7), btnShape)
                             .clickable(onClick = onInsertNextSpeaker)
                             .padding(horizontal = 8.dp, vertical = 3.dp)
@@ -2760,7 +2989,7 @@ fun insertNextSpeakerLineText(
                     ) {
                         Text(
                             text = "+ $nextSpeaker:",
-                            color = if (dark) Color(0xFFE4E4E7) else Color(0xFF27272A),
+                            color = Tw.text800,
                             fontSize = 11.sp,
                             fontWeight = FontWeight.Bold,
                             maxLines = 1,
@@ -2768,7 +2997,7 @@ fun insertNextSpeakerLineText(
                     }
                     Text(
                         text = if (en) "Edit names" else "تعديل الاسمين",
-                        color = if (dark) Color(0xFFA1A1AA) else Color(0xFF71717A),
+                        color = Tw.muted,
                         fontSize = 11.sp,
                         fontWeight = FontWeight.Bold,
                         textDecoration = TextDecoration.Underline,
@@ -2778,6 +3007,37 @@ fun insertNextSpeakerLineText(
                             .clickable(onClick = onEditNames)
                             .padding(horizontal = 2.dp, vertical = 2.dp),
                     )
+                }
+            }
+            AnimatedVisibility(
+                visible = errors.isNotEmpty(),
+                enter = expandVertically(tween(240, easing = MotionEaseOut)) + fadeIn(tween(240, easing = MotionEaseOut)),
+                exit = shrinkVertically(tween(180, easing = MotionEaseOut)) + fadeOut(tween(160, easing = MotionEaseOut)),
+            ) {
+                Column(
+                    Modifier
+                        .fillMaxWidth()
+                        .padding(start = hPad, end = hPad, top = 2.dp, bottom = 6.dp)
+                        .clip(RoundedCornerShape(8.dp))
+                        .background(Tw.errorBg)
+                        .border(1.dp, Tw.errorBorder, RoundedCornerShape(8.dp))
+                        .padding(horizontal = 10.dp, vertical = 6.dp),
+                    verticalArrangement = Arrangement.spacedBy(3.dp),
+                ) {
+                    errors.take(2).forEach { err ->
+                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            Icon(Icons.Outlined.ErrorOutline, null, Modifier.size(12.dp), tint = Tw.errorFg)
+                            Text(err, color = Tw.errorFg, fontSize = 10.5.sp, fontWeight = FontWeight.SemiBold, lineHeight = 14.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                        }
+                    }
+                    if (errors.size > 2) {
+                        Text(
+                            text = if (en) "+${errors.size - 2} more formatting notes" else "+${errors.size - 2} ملاحظات إضافية",
+                            color = Tw.errorFg.copy(alpha = 0.85f),
+                            fontSize = 10.sp,
+                            fontWeight = FontWeight.Medium,
+                        )
+                    }
                 }
             }
             Box(Modifier.fillMaxWidth().height(1.dp).background(dividerColor))
@@ -3293,6 +3553,9 @@ private fun catIg(ctx: android.content.Context, id: String, field: String, fallb
     val descText = WebData.t(ctx, "chatui.infographicStudioDesc", if (en) "Pick a template or visual structure to start now — NAJE keeps color harmony and creative blending automatic." else "اختر قالباً أو هيكلاً بصرياً للبدء فوراً — يلتزم ناجي بالتناغم اللوني والدمج الإبداعي تلقائياً")
     val useNowText = WebData.t(ctx, "chatui.useTemplateNow", if (en) "Use this template now" else "استخدام القالب فوراً")
 
+    val shown = remember { Animatable(0f) }
+    val still = LocalStill.current
+    LaunchedEffect(Unit) { if (still) shown.snapTo(1f) else shown.animateTo(1f, tween(200, easing = MotionEaseOut)) }
     Dialog(
         onDismissRequest = onClose,
         properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false),
@@ -3300,7 +3563,7 @@ private fun catIg(ctx: android.content.Context, id: String, field: String, fallb
         Box(
             Modifier
                 .fillMaxSize()
-                .background(Color.Black.copy(alpha = 0.60f))
+                .background(Color.Black.copy(alpha = 0.60f * shown.value))
                 .clickable(remember { androidx.compose.foundation.interaction.MutableInteractionSource() }, null, onClick = onClose)
                 .systemBarsPadding()
                 .padding(14.dp),
@@ -3308,6 +3571,13 @@ private fun catIg(ctx: android.content.Context, id: String, field: String, fallb
         ) {
             BoxWithConstraints(
                 Modifier
+                    .graphicsLayer {
+                        alpha = shown.value
+                        val sc = 0.96f + 0.04f * shown.value
+                        scaleX = sc
+                        scaleY = sc
+                        translationY = (1f - shown.value) * 10f * density
+                    }
                     .fillMaxWidth()
                     .widthIn(max = 896.dp)
                     .fillMaxHeight(0.90f)

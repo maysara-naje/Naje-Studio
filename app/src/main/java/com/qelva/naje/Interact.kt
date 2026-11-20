@@ -67,10 +67,10 @@ val REACTIONS = listOf("👍", "❤️", "😂", "😮", "🎉", "👎")
     var sheet by remember { mutableStateOf(PreviewFlags.screen == "react" && m.role == "assistant" && m.text.isNotBlank() && !sheetShown.also { if (PreviewFlags.screen == "react" && m.role == "assistant") sheetShown = true }) }; var select by remember { mutableStateOf(false) }; var showTime by remember { mutableStateOf(false) }
     val flash by animateFloatAsState(if (highlighted) 1f else 0f, tween(if (highlighted) 120 else 900), label = "hl")
     val user = m.role == "user"
-    Box(Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.onSurface.copy(alpha = .06f * flash), RoundedCornerShape(14.dp))) {
+    Box(Modifier.fillMaxWidth().background(Tw.ink.copy(alpha = .06f * flash), RoundedCornerShape(16.dp))) {
         // reply arrow revealed from the reading-start edge
         val p = (abs(off.value) / th).coerceIn(0f, 1f)
-        Icon(Icons.AutoMirrored.Outlined.Reply, null, tint = Ink, modifier = Modifier.align(Alignment.CenterStart).padding(start = 6.dp).size(22.dp).alpha(p).scale(.6f + .4f * p + if (armed) .15f else 0f))
+        Icon(Icons.AutoMirrored.Outlined.Reply, null, tint = Tw.ink, modifier = Modifier.align(Alignment.CenterStart).padding(start = 6.dp).size(22.dp).alpha(p).scale(.6f + .4f * p + if (armed) .15f else 0f))
         Column(Modifier.offset { IntOffset(off.value.roundToInt(), 0) }
             .pointerInput(m.id) { detectHorizontalDragGestures(
                 onDragEnd = { if (armed) onReply(m); armed = false; scope.launch { off.animateTo(0f, spring(.55f, Spring.StiffnessMedium)) } },
@@ -84,28 +84,28 @@ val REACTIONS = listOf("👍", "❤️", "😂", "😮", "🎉", "👎")
                 onClick = { if (user || tapBar) bar = !bar else showTime = !showTime },
                 onLongClick = { hap.performHapticFeedback(HapticFeedbackType.LongPress); react = true }),
             horizontalAlignment = if (user) Alignment.End else Alignment.Start) {
-            AnimatedVisibility(showTime) { Text(fmtTime(m.at), color = Muted, fontSize = 11.sp, modifier = Modifier.padding(bottom = 4.dp, start = 4.dp, end = 4.dp)) }
+            AnimatedVisibility(showTime, enter = fadeIn(tween(200, easing = MotionEaseOut)) + expandVertically(tween(200, easing = MotionEaseOut)), exit = fadeOut(tween(160, easing = MotionEaseOut)) + shrinkVertically(tween(160, easing = MotionEaseOut))) { Text(fmtTime(m.at), color = Tw.muted, fontSize = 11.sp, modifier = Modifier.padding(bottom = 4.dp, start = 4.dp, end = 4.dp)) }
             m.quote?.let { q -> Row(Modifier.padding(bottom = 4.dp).clip(RoundedCornerShape(10.dp)).clickable { m.quoteId?.let(onQuoteTap) }.padding(horizontal = 6.dp, vertical = 3.dp), verticalAlignment = Alignment.CenterVertically) {
-                Icon(Icons.AutoMirrored.Outlined.Reply, null, tint = Muted, modifier = Modifier.size(14.dp))
-                Box(Modifier.padding(horizontal = 6.dp).width(2.dp).height(14.dp).background(Muted))
-                Text(q.replace('\n', ' '), color = Muted, fontSize = 12.sp, maxLines = 1, modifier = Modifier.widthIn(max = 240.dp)) } }
+                Icon(Icons.AutoMirrored.Outlined.Reply, null, tint = Tw.muted, modifier = Modifier.size(14.dp))
+                Box(Modifier.padding(horizontal = 6.dp).width(2.dp).height(14.dp).background(Tw.muted))
+                Text(q.replace('\n', ' '), color = Tw.muted, fontSize = 12.sp, maxLines = 1, modifier = Modifier.widthIn(max = 240.dp)) } }
             Box {
                 CompositionLocalProvider(LocalProseSelectable provides false) { content() }
                 if (react) androidx.compose.ui.window.Popup(alignment = if (user) Alignment.TopEnd else Alignment.TopStart, offset = IntOffset(0, with(dens) { -56.dp.roundToPx() }),
                     onDismissRequest = { react = false }, properties = androidx.compose.ui.window.PopupProperties(focusable = true)) {
-                    Row(Modifier.shadow(10.dp, RoundedCornerShape(24.dp)).clip(RoundedCornerShape(24.dp)).background(Tile).border(1.dp, Line, RoundedCornerShape(24.dp)).padding(horizontal = 6.dp, vertical = 4.dp),
+                    Row(Modifier.shadow(10.dp, RoundedCornerShape(24.dp)).clip(RoundedCornerShape(24.dp)).background(Tw.surface900).border(1.dp, Tw.border90, RoundedCornerShape(24.dp)).padding(horizontal = 6.dp, vertical = 4.dp),
                         verticalAlignment = Alignment.CenterVertically) {
                         REACTIONS.forEach { e -> val on = Reactions.map[m.id] == e
-                            Box(Modifier.size(40.dp).pressScale(.85f).clip(CircleShape).background(if (on) Ink.copy(alpha = .08f) else Color.Transparent).clickable { Reactions.set(ctx, m, if (on) null else e); react = false }, contentAlignment = Alignment.Center) { Text(e, fontSize = 22.sp) } }
-                        Box(Modifier.size(40.dp).clip(CircleShape).clickable { react = false; sheet = true }, contentAlignment = Alignment.Center) { Text("⋯", fontSize = 20.sp, color = Muted) }
+                            Box(Modifier.size(40.dp).pressScale(.85f).clip(CircleShape).background(if (on) Tw.ink.copy(alpha = .08f) else Color.Transparent).clickable { Reactions.set(ctx, m, if (on) null else e); react = false }, contentAlignment = Alignment.Center) { Text(e, fontSize = 22.sp) } }
+                        Box(Modifier.size(40.dp).clip(CircleShape).clickable { react = false; sheet = true }, contentAlignment = Alignment.Center) { Text("⋯", fontSize = 20.sp, color = Tw.muted) }
                     }
                 }
             }
-            AnimatedVisibility(bar, enter = fadeIn() + androidx.compose.animation.expandVertically(), exit = fadeOut() + androidx.compose.animation.shrinkVertically()) {
+            AnimatedVisibility(bar, enter = fadeIn(tween(200, easing = MotionEaseOut)) + androidx.compose.animation.expandVertically(tween(220, easing = MotionEaseOut)), exit = fadeOut(tween(160, easing = MotionEaseOut)) + androidx.compose.animation.shrinkVertically(tween(180, easing = MotionEaseOut))) {
                 val clip = LocalClipboardManager.current
                 @Composable fun chip(ic: androidx.compose.ui.graphics.vector.ImageVector, l: String, go: () -> Unit) =
-                    Row(Modifier.padding(top = 6.dp).clip(RoundedCornerShape(12.dp)).background(Bar).border(1.dp, Line, RoundedCornerShape(12.dp)).clickable { go(); bar = false }.padding(horizontal = 10.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Icon(ic, null, tint = Ink, modifier = Modifier.size(15.dp)); Text(l, color = Ink, fontSize = 12.sp, modifier = Modifier.padding(start = 6.dp)) }
+                    Row(Modifier.padding(top = 6.dp).pressScale(.97f).clip(RoundedCornerShape(12.dp)).background(Tw.surface900).border(1.dp, Tw.border90, RoundedCornerShape(12.dp)).clickable { go(); bar = false }.padding(horizontal = 10.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Icon(ic, null, tint = Tw.ink, modifier = Modifier.size(15.dp)); Text(l, color = Tw.ink, fontSize = 12.sp, modifier = Modifier.padding(start = 6.dp)) }
                 Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     if (user) {
                         onEdit?.let { chip(Icons.Outlined.Edit, if (Lang.en) "Edit" else "تعديل", it) }
@@ -119,31 +119,31 @@ val REACTIONS = listOf("👍", "❤️", "😂", "😮", "🎉", "👎")
                 }
             }
             val r = Reactions.map[m.id]
-            AnimatedVisibility(r != null || Reactions.marks[m.id] == true, enter = scaleIn(spring(.62f, 420f), initialScale = .55f) + fadeIn(androidx.compose.animation.core.tween(160)), exit = scaleOut(targetScale = .7f) + fadeOut()) {
+            AnimatedVisibility(r != null || Reactions.marks[m.id] == true, enter = scaleIn(spring(.62f, 420f), initialScale = .55f) + fadeIn(androidx.compose.animation.core.tween(160, easing = MotionEaseOut)), exit = scaleOut(targetScale = .7f) + fadeOut(tween(140, easing = MotionEaseOut))) {
                 Row(Modifier.padding(top = 4.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    r?.let { Text(it, fontSize = 14.sp, modifier = Modifier.clip(RoundedCornerShape(12.dp)).background(Bar).border(1.dp, Line, RoundedCornerShape(12.dp)).clickable { Reactions.set(ctx, m, null) }.padding(horizontal = 8.dp, vertical = 2.dp)) }
-                    if (Reactions.marks[m.id] == true) Icon(Icons.Outlined.Bookmark, null, tint = Ink, modifier = Modifier.size(16.dp).align(Alignment.CenterVertically)) } } }
+                    r?.let { Text(it, fontSize = 14.sp, modifier = Modifier.clip(RoundedCornerShape(12.dp)).background(Tw.surface900).border(1.dp, Tw.border90, RoundedCornerShape(12.dp)).clickable { Reactions.set(ctx, m, null) }.padding(horizontal = 8.dp, vertical = 2.dp)) }
+                    if (Reactions.marks[m.id] == true) Icon(Icons.Outlined.Bookmark, null, tint = Tw.ink, modifier = Modifier.size(16.dp).align(Alignment.CenterVertically)) } } }
     }
     if (sheet) MsgSheet(m, { sheet = false }, { onReply(m) }, { select = true }, onRegenerate, onEdit)
-    if (select) AlertDialog({ select = false }, confirmButton = { TextButton({ select = false }) { Text(tr(R.string.ix_done)) } }, text = { SelectionContainer { Text(m.text, color = Ink) } })
+    if (select) AlertDialog({ select = false }, confirmButton = { TextButton({ select = false }) { Text(tr(R.string.ix_done)) } }, text = { SelectionContainer { Text(m.text, color = Tw.ink) } })
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable private fun MsgSheet(m: Msg, dismiss: () -> Unit, reply: () -> Unit, select: () -> Unit, regen: (() -> Unit)?, edit: (() -> Unit)?) {
     val ctx = LocalContext.current; val clip = LocalClipboardManager.current
-    ModalBottomSheet(dismiss, containerColor = Tile, dragHandle = { NajeGrabber() }) { Column(Modifier.padding(horizontal = 16.dp).padding(bottom = 20.dp)) {
-        Text(fmtTime(m.at), color = Muted, fontSize = 12.sp, modifier = Modifier.align(Alignment.CenterHorizontally).padding(bottom = 12.dp))
+    ModalBottomSheet(dismiss, containerColor = Tw.surface900, dragHandle = { NajeGrabber() }) { Column(Modifier.padding(horizontal = 16.dp).padding(bottom = 20.dp)) {
+        Text(fmtTime(m.at), color = Tw.muted, fontSize = 12.sp, modifier = Modifier.align(Alignment.CenterHorizontally).padding(bottom = 12.dp))
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
             REACTIONS.forEach { e -> val on = Reactions.map[m.id] == e
-                Box(Modifier.size(44.dp).pressScale(.85f).clip(CircleShape).background(if (on) Ink.copy(alpha = .08f) else Tile).border(1.dp, if (on) Ink else Line, CircleShape).clickable { Reactions.set(ctx, m, e); dismiss() }, contentAlignment = Alignment.Center) { Text(e, fontSize = 20.sp) } } }
+                Box(Modifier.size(44.dp).pressScale(.85f).clip(CircleShape).background(if (on) Tw.ink.copy(alpha = .08f) else Tw.surface900).border(1.dp, if (on) Tw.ink else Tw.border90, CircleShape).clickable { Reactions.set(ctx, m, e); dismiss() }, contentAlignment = Alignment.Center) { Text(e, fontSize = 20.sp) } } }
         @Composable fun act(ic: androidx.compose.ui.graphics.vector.ImageVector, l: String, lead: Boolean = false, go: () -> Unit) {
             if (!lead) NajeDivider()
             Row(Modifier.fillMaxWidth().clickable { go(); dismiss() }.padding(horizontal = 14.dp, vertical = 13.dp), verticalAlignment = Alignment.CenterVertically) {
-                Icon(ic, null, tint = Ink, modifier = Modifier.size(20.dp))
-                Text(l, color = Ink, fontSize = 16.sp, modifier = Modifier.padding(start = 14.dp))
+                Icon(ic, null, tint = Tw.ink, modifier = Modifier.size(20.dp))
+                Text(l, color = Tw.ink, fontSize = 16.sp, modifier = Modifier.padding(start = 14.dp))
             }
         }
-        Column(Modifier.padding(top = 14.dp).clip(RoundedCornerShape(16.dp)).background(Tile).border(1.dp, Line, RoundedCornerShape(16.dp))) {
+        Column(Modifier.padding(top = 14.dp).clip(RoundedCornerShape(16.dp)).background(Tw.surface900).border(1.dp, Tw.border90, RoundedCornerShape(16.dp))) {
             act(Icons.AutoMirrored.Outlined.Reply, tr(R.string.ix_reply), lead = true, go = reply)
             if (m.role == "user") edit?.let { act(Icons.Outlined.Edit, tr(R.string.s_2b6ec16b), go = it) }
             act(Icons.Outlined.ContentCopy, tr(R.string.ix_copy)) { clip.setText(AnnotatedString(m.text)) }
@@ -154,7 +154,7 @@ val REACTIONS = listOf("👍", "❤️", "😂", "😮", "🎉", "👎")
             act(if (Reactions.marks[m.id] == true) Icons.Outlined.BookmarkRemove else Icons.Outlined.BookmarkBorder, tr(if (Reactions.marks[m.id] == true) R.string.ix_unmark else R.string.ix_mark)) { Reactions.marks[m.id] = Reactions.marks[m.id] != true }
         }
         Spacer(Modifier.height(8.dp))
-        Column(Modifier.clip(RoundedCornerShape(16.dp)).background(Tile).border(1.dp, Line, RoundedCornerShape(16.dp))) {
+        Column(Modifier.clip(RoundedCornerShape(16.dp)).background(Tw.surface900).border(1.dp, Tw.border90, RoundedCornerShape(16.dp))) {
             act(Icons.Outlined.Tag, tr(R.string.ix_copy_id), lead = true) { clip.setText(AnnotatedString(m.remoteId ?: m.id.toString())) }
         }
     } }
@@ -162,26 +162,26 @@ val REACTIONS = listOf("👍", "❤️", "😂", "😮", "🎉", "👎")
 
 /** Reply preview above the composer. */
 /** Owner note: after editing a message, an «تراجع عن التعديل» button sits above the box until the edited message is sent. */
-@Composable fun EditUndoChip(snapshot: List<Msg>?, onUndo: () -> Unit) = AnimatedVisibility(snapshot != null, enter = expandVertically(spring(.8f)) + fadeIn(), exit = shrinkVertically() + fadeOut()) {
-    Row(Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 4.dp), horizontalArrangement = Arrangement.Center) {
-        Row(Modifier.clip(RoundedCornerShape(999.dp)).background(Bar).border(1.dp, Line, RoundedCornerShape(999.dp)).clickable(onClick = onUndo).padding(horizontal = 14.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-            Icon(Icons.AutoMirrored.Outlined.Undo, null, tint = Ink, modifier = Modifier.size(16.dp))
-            Text(if (Lang.en) "Undo edit" else "تراجع عن التعديل", color = Ink, fontSize = 13.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.Medium, modifier = Modifier.padding(start = 6.dp))
+@Composable fun EditUndoChip(snapshot: List<Msg>?, onUndo: () -> Unit) = AnimatedVisibility(snapshot != null, enter = expandVertically(spring(.8f)) + fadeIn(tween(240, easing = MotionEaseOut)), exit = shrinkVertically(tween(200, easing = MotionEaseOut)) + fadeOut(tween(180, easing = MotionEaseOut))) {
+    Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp), horizontalArrangement = Arrangement.Center) {
+        Row(Modifier.pressScale(.97f).clip(RoundedCornerShape(999.dp)).background(Tw.surface900).border(1.dp, Tw.border90, RoundedCornerShape(999.dp)).clickable(onClick = onUndo).padding(horizontal = 14.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+            Icon(Icons.AutoMirrored.Outlined.Undo, null, tint = Tw.ink, modifier = Modifier.size(16.dp))
+            Text(if (Lang.en) "Undo edit" else "تراجع عن التعديل", color = Tw.ink, fontSize = 13.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.Medium, modifier = Modifier.padding(start = 6.dp))
         }
     }
 }
 
-@Composable fun QuoteBar(q: Msg?, dismiss: () -> Unit) = AnimatedVisibility(q != null, enter = expandVertically(spring(.8f)) + fadeIn(), exit = shrinkVertically() + fadeOut()) {
+@Composable fun QuoteBar(q: Msg?, dismiss: () -> Unit) = AnimatedVisibility(q != null, enter = expandVertically(spring(.8f)) + fadeIn(tween(240, easing = MotionEaseOut)), exit = shrinkVertically(tween(200, easing = MotionEaseOut)) + fadeOut(tween(180, easing = MotionEaseOut))) {
     val last = remember { mutableStateOf(q) }; if (q != null) last.value = q; val m = last.value ?: return@AnimatedVisibility
     val drag = remember { androidx.compose.runtime.mutableFloatStateOf(0f) }
-    Row(Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 4.dp).graphicsLayer { translationY = drag.floatValue.coerceAtLeast(0f); alpha = 1f - (drag.floatValue / 120f).coerceIn(0f, .6f) }
+    Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp).graphicsLayer { translationY = drag.floatValue.coerceAtLeast(0f); alpha = 1f - (drag.floatValue / 120f).coerceIn(0f, .6f) }
         .pointerInput(Unit) { detectVerticalDragGestures(onDragEnd = { if (drag.floatValue > 48f) dismiss(); drag.floatValue = 0f }, onVerticalDrag = { _, dy -> drag.floatValue = (drag.floatValue + dy).coerceAtLeast(0f) }) }
-        .clip(RoundedCornerShape(14.dp)).background(Tile).border(1.dp, Line, RoundedCornerShape(14.dp)).padding(start = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-        Box(Modifier.width(3.dp).height(34.dp).background(Ink, RoundedCornerShape(2.dp)))
+        .clip(RoundedCornerShape(12.dp)).background(Tw.well).border(1.dp, Tw.border90, RoundedCornerShape(12.dp)).padding(start = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+        Box(Modifier.width(3.dp).height(34.dp).background(Tw.ink, RoundedCornerShape(2.dp)))
         Column(Modifier.weight(1f).padding(horizontal = 10.dp, vertical = 8.dp)) {
-            Text(tr(R.string.ix_reply_to) + " " + if (m.role == "user") tr(R.string.ix_you) else tr(R.string.ix_naje), color = Ink, fontSize = 12.sp, fontWeight = FontWeight.Bold)
-            Text(m.text.ifBlank { m.media.firstOrNull() ?: "" }.replace('\n', ' '), color = Muted, fontSize = 13.sp, maxLines = 1) }
-        IconButton(dismiss, Modifier.size(48.dp)) { Icon(Icons.Outlined.Close, tr(R.string.s_eed790a8), tint = Muted, modifier = Modifier.size(18.dp)) } }
+            Text(tr(R.string.ix_reply_to) + " " + if (m.role == "user") tr(R.string.ix_you) else tr(R.string.ix_naje), color = Tw.ink, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+            Text(m.text.ifBlank { m.media.firstOrNull() ?: "" }.replace('\n', ' '), color = Tw.muted, fontSize = 13.sp, maxLines = 1) }
+        IconButton(dismiss, Modifier.size(48.dp)) { Icon(Icons.Outlined.Close, tr(R.string.s_eed790a8), tint = Tw.muted, modifier = Modifier.size(18.dp)) } }
 }
 
 /** Live status line: the real server activity, typed in and erased when it changes. */
@@ -194,22 +194,22 @@ val REACTIONS = listOf("👍", "❤️", "😂", "😮", "🎉", "👎")
     // Quiet elapsed counter: appears only after 4s, so quick answers stay clean; long runs show they are alive.
     var secs by remember { mutableStateOf(0) }
     LaunchedEffect(Unit) { if (!still) while (true) { kotlinx.coroutines.delay(1000); secs++ } }
-    Row(verticalAlignment = Alignment.CenterVertically) { Box(Modifier.breathe()) { NajeThinking(26.dp) }; Text(shown, color = Muted, fontSize = 14.sp, modifier = Modifier.padding(start = 10.dp).semantics { liveRegion = androidx.compose.ui.semantics.LiveRegionMode.Polite }); InkCaret(blinking = !LocalStill.current)
-        if (secs >= 4) Text(if (secs < 60) "${secs}s" else "${secs / 60}m ${secs % 60}s", color = Muted.copy(alpha = .6f), fontSize = 12.sp, fontFamily = androidx.compose.ui.text.font.FontFamily.Monospace, modifier = Modifier.padding(start = 8.dp)) }
+    Row(verticalAlignment = Alignment.CenterVertically) { Box(Modifier.breathe()) { NajeThinking(26.dp) }; Text(shown, color = Tw.muted, fontSize = 14.sp, modifier = Modifier.padding(start = 10.dp).semantics { liveRegion = androidx.compose.ui.semantics.LiveRegionMode.Polite }); InkCaret(blinking = !LocalStill.current)
+        if (secs >= 4) Text(if (secs < 60) "${secs}s" else "${secs / 60}m ${secs % 60}s", color = Tw.muted.copy(alpha = .6f), fontSize = 12.sp, fontFamily = androidx.compose.ui.text.font.FontFamily.Monospace, modifier = Modifier.padding(start = 8.dp)) }
     queued.forEach { q -> Row(Modifier.padding(top = 8.dp, start = 36.dp), verticalAlignment = Alignment.CenterVertically) {
-        Icon(Icons.Outlined.Schedule, null, tint = Muted, modifier = Modifier.size(14.dp))
-        Text(tr(R.string.ix_queued) + " «" + q.take(60) + "»", color = Muted, fontSize = 12.sp, modifier = Modifier.padding(start = 6.dp)) } }
+        Icon(Icons.Outlined.Schedule, null, tint = Tw.muted, modifier = Modifier.size(14.dp))
+        Text(tr(R.string.ix_queued) + " «" + q.take(60) + "»", color = Tw.muted, fontSize = 12.sp, modifier = Modifier.padding(start = 6.dp)) } }
 }
 
 /** Steer queue lines (shown under the web thinking row). */
 @Composable fun LiveStatusQueued(queued: List<String>) = Column { queued.forEach { q -> Row(Modifier.padding(top = 8.dp, start = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-    Icon(Icons.Outlined.Schedule, null, tint = Muted, modifier = Modifier.size(14.dp))
-    Text(tr(R.string.ix_queued) + " «" + q.take(60) + "»", color = Muted, fontSize = 12.sp, modifier = Modifier.padding(start = 6.dp)) } } }
+    Icon(Icons.Outlined.Schedule, null, tint = Tw.muted, modifier = Modifier.size(14.dp))
+    Text(tr(R.string.ix_queued) + " «" + q.take(60) + "»", color = Tw.muted, fontSize = 12.sp, modifier = Modifier.padding(start = 6.dp)) } } }
 
 /** Floating jump-to-latest. */
-@Composable fun BoxScope.JumpDown(visible: Boolean, unread: Int = 0, go: () -> Unit) = AnimatedVisibility(visible, Modifier.align(Alignment.BottomEnd).padding(16.dp), enter = scaleIn(spring(.6f)) + fadeIn(), exit = scaleOut() + fadeOut()) {
-    Box { Box(Modifier.size(48.dp).pressScale(.9f).clip(CircleShape).background(Bar).border(1.dp, Line, CircleShape).clickable { go() }, contentAlignment = Alignment.Center) { Icon(Icons.Outlined.ArrowDownward, if (Lang.en) "Jump to latest" else "انزل لآخر رسالة", tint = Ink, modifier = Modifier.size(20.dp)) }
-        if (unread > 0) androidx.compose.material3.Text(if (unread > 9) "9+" else "$unread", Modifier.align(Alignment.TopEnd).clip(CircleShape).background(Ink).padding(horizontal = 6.dp, vertical = 1.dp), color = MaterialTheme.colorScheme.background, fontSize = 10.sp) } }
+@Composable fun BoxScope.JumpDown(visible: Boolean, unread: Int = 0, go: () -> Unit) = AnimatedVisibility(visible, Modifier.align(Alignment.BottomEnd).padding(16.dp), enter = scaleIn(spring(.6f)) + fadeIn(tween(200, easing = MotionEaseOut)), exit = scaleOut(tween(160, easing = MotionEaseOut)) + fadeOut(tween(160, easing = MotionEaseOut))) {
+    Box { Box(Modifier.size(48.dp).pressScale(.95f).clip(CircleShape).background(Tw.surface900).border(1.dp, Tw.border90, CircleShape).clickable { go() }, contentAlignment = Alignment.Center) { Icon(Icons.Outlined.ArrowDownward, if (Lang.en) "Jump to latest" else "انزل لآخر رسالة", tint = Tw.ink, modifier = Modifier.size(20.dp)) }
+        if (unread > 0) androidx.compose.material3.Text(if (unread > 9) "9+" else "$unread", Modifier.align(Alignment.TopEnd).clip(CircleShape).background(Tw.ink).padding(horizontal = 6.dp, vertical = 1.dp), color = Tw.inkInverse, fontSize = 10.sp) } }
 
 
 /** Local midnight, not UTC. offsetDays is calendar days (so a timezone like Asia/Hebron does not split "today" at 02:00). */

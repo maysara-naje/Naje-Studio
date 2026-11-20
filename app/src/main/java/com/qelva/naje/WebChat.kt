@@ -1,6 +1,7 @@
 package com.qelva.naje
 
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.onFocusChanged
 
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.ui.input.pointer.pointerInput
@@ -779,7 +780,11 @@ fun WebChatScreen(preview: Boolean, type: String, draft: String = "", sample: Li
                                 val shot = cu.latestScreenshotUrl ?: cu.latestScreenshotBase64
                                 if (!shot.isNullOrBlank()) upd { m -> m.copy(media = (m.media + shot).distinctMedia()) }
                             }
-                            (ev.optString("thoughtChunk").ifBlank { ev.optString("thought") }).takeIf { it.isNotBlank() }?.let { thought.append(it); activity = tr(R.string.s_15db0a8c); if (thinkAt == 0L) thinkAt = System.currentTimeMillis() }
+                            (ev.optString("thoughtChunk").ifBlank { ev.optString("thought") }).takeIf { it.isNotBlank() }?.let { thought.append(it)
+                                // G2-111: NajeReasoningIndicator — live headline = latest bold/heading block of the streamed thought (provider names scrubbed), shown in the header bot icon.
+                                val head = extractReasoningHeadline(thought.toString()) ?: tr(R.string.s_15db0a8c)
+                                if (head != activity) { activity = head; BgTasks.update(liveId, listOf(head)) }
+                                if (thinkAt == 0L) thinkAt = System.currentTimeMillis() }
                             if (ev.has("replaceContent")) { acc.clear(); acc.append(ev.optString("replaceContent")); stream.flush { _ -> }; upd { it.copy(text = acc.toString(), thought = thought.toString(), media = (it.media + findMedia(ev)).distinctMedia()) } }
                             else {
                                 ev.optString("text").takeIf { it.isNotEmpty() }?.let { chunk -> activity = null
@@ -1786,8 +1791,8 @@ fun WebComposer(input: String, onInput: (String) -> Unit, busy: Boolean, onStop:
     androidx.compose.runtime.SideEffect { if (overlay != null) heldOverlay = overlay }
     androidx.compose.animation.AnimatedVisibility(
         visible = overlay != null,
-        enter = androidx.compose.animation.fadeIn(androidx.compose.animation.core.tween(140)) + androidx.compose.animation.scaleIn(initialScale = .94f, animationSpec = androidx.compose.animation.core.tween(140)),
-        exit = androidx.compose.animation.fadeOut(androidx.compose.animation.core.tween(120)),
+        enter = androidx.compose.animation.fadeIn(androidx.compose.animation.core.tween(200, easing = MotionEaseOut)) + androidx.compose.animation.scaleIn(initialScale = .97f, animationSpec = androidx.compose.animation.core.tween(200, easing = MotionEaseOut)),
+        exit = androidx.compose.animation.fadeOut(androidx.compose.animation.core.tween(150, easing = MotionEaseOut)),
     ) { heldOverlay?.invoke() }
     Column {
     if (actions.isNotEmpty()) Row(Modifier.fillMaxWidth().padding(bottom = 8.dp).horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -1796,10 +1801,12 @@ fun WebComposer(input: String, onInput: (String) -> Unit, busy: Boolean, onStop:
                 Icon(icon, null, Modifier.size(14.dp), tint = Muted); Spacer(Modifier.width(6.dp)); Text(label, color = Ink, fontSize = 12.sp, maxLines = 1) } } }
     // Website chat card: text on top, tools underneath, send at the end.
         LaunchedEffect(input.isNotBlank()) { if (input.isNotBlank()) Backend.warm() }   // warm the server while the user types
-        val well = if (IsDark) androidx.compose.ui.graphics.Color(0xFF131620) else androidx.compose.ui.graphics.Color(0xFFF4F4F7)
-        val wellLine = if (IsDark) androidx.compose.ui.graphics.Color(0xFF27272A).copy(alpha = .9f) else androidx.compose.ui.graphics.Color(0xFFE4E4E7).copy(alpha = .9f)
+        // G2-107/G2-108: TextChatPanel.tsx:1794 — bg-[#f4f4f7] dark:bg-[#131620] rounded-2xl border-zinc-200/90 dark:border-zinc-800/90 focus-within:border-zinc-400 dark:focus-within:border-zinc-600 (transition-all 150ms).
+        val well = Tw.well
+        var wellFocused by remember { mutableStateOf(false) }
+        val wellLine by androidx.compose.animation.animateColorAsState(if (wellFocused) Tw.borderFocus else Tw.border90, tween(150, easing = MotionEaseOut), label = "wellLine")
         val wellShape = RoundedCornerShape(16.dp)
-        Column(Modifier.shadow(4.dp, wellShape, ambientColor = androidx.compose.ui.graphics.Color(0x14000000), spotColor = androidx.compose.ui.graphics.Color(0x14000000)).clip(wellShape).background(well).border(1.dp, wellLine, wellShape).padding(start = 8.dp, end = 8.dp, top = 6.dp, bottom = 8.dp).animateContentSize()) {
+        Column(Modifier.onFocusChanged { wellFocused = it.hasFocus }.shadow(4.dp, wellShape, ambientColor = androidx.compose.ui.graphics.Color(0x14000000), spotColor = androidx.compose.ui.graphics.Color(0x14000000)).clip(wellShape).background(well).border(1.dp, wellLine, wellShape).padding(start = 8.dp, end = 8.dp, top = 6.dp, bottom = 8.dp).animateContentSize()) {
             inbox?.let { panel ->
                 Column(Modifier.fillMaxWidth()) { panel() }
             }
@@ -1812,7 +1819,7 @@ fun WebComposer(input: String, onInput: (String) -> Unit, busy: Boolean, onStop:
             var phraseI by remember(type) { mutableIntStateOf(0) }
             LaunchedEffect(type) { if (phrases.size > 1) while (true) { kotlinx.coroutines.delay(3200); phraseI = (phraseI + 1) % phrases.size } }
             val ph = when {
-                busy && !liveActivity.isNullOrBlank() -> liveActivity
+                busy && !liveActivity.isNullOrBlank() && sanitizeReasoningText(liveActivity).isNotBlank() -> sanitizeReasoningText(liveActivity)
                 busy && (type == "text" || type == "general") -> if (Lang.en) "Add to it or steer NAJE while it works…" else "أضف أو وجّه ناجي وهو يشتغل…"
                 TempChat.on -> if (Lang.en) "Temporary message…" else "رسالة مؤقتة…"
                 phrases.isNotEmpty() -> phrases[phraseI % phrases.size]

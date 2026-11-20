@@ -2,6 +2,8 @@ package com.qelva.naje
 
 import android.content.ClipData
 import android.content.ClipboardManager
+import android.content.Intent
+import android.net.Uri
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
@@ -18,6 +20,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import org.json.JSONArray
 import org.json.JSONObject
@@ -116,6 +119,111 @@ private fun formatBytes(bytes: Long): String = when {
                         .onFailure { e -> bsToast(ctx, e.message ?: L("فشل التنزيل", "Download failed")) }
                 }
             })
+        }
+        if (UserFlags.motion || preview) {
+            BsMotionAdCard(pid = pid, siteName = name.ifBlank { data.optString("name") }, currentVersion = data.optInt("current_version", 1), preview = preview)
+        }
+    }
+}
+
+/** Naje Motion: create a bespoke ad video directly from this built site's code, preview & real screenshots (admin-only). */
+@Composable private fun BsMotionAdCard(pid: String, siteName: String, currentVersion: Int, preview: Boolean) {
+    val ctx = LocalContext.current
+    val scope = rememberCoroutineScope()
+    var aspect by remember { mutableStateOf("16:9") }
+    var voiceover by remember { mutableStateOf(true) }
+    var note by remember { mutableStateOf("") }
+    var busy by remember { mutableStateOf(false) }
+    var job by remember { mutableStateOf<JSONObject?>(null) }
+
+    LaunchedEffect(job?.optString("id"), job?.optString("status")) {
+        val id = job?.optString("id")?.takeIf { it.isNotBlank() } ?: return@LaunchedEffect
+        val st = job?.optString("status") ?: return@LaunchedEffect
+        if (st != "running" || preview) return@LaunchedEffect
+        while (true) {
+            delay(2800)
+            val next = runCatching { Backend.v1Get("/brand/motion/jobs/$id") }.getOrNull() ?: continue
+            job = next
+            if (next.optString("status") != "running") break
+        }
+    }
+
+    BsCard(
+        title = L("إعلان فيديو لموقعك (ناجي موشن)", "Create site ad video (Naje Motion)"),
+        desc = L("يقرأ كود الموقع ويصوّر لقطات حقيقية ويخرج إعلاناً متكاملاً بالموسيقى والتعليق الصوتي البشري.", "Reads your site code, captures real desktop & mobile screenshots, and directs a full ad video with human voiceover.")
+    ) {
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            listOf("16:9" to L("أفقي 16:9", "16:9 Wide"), "9:16" to L("عمودي 9:16", "9:16 Reels")).forEach { (id, lbl) ->
+                BsBtn(lbl, { aspect = id }, primary = aspect == id, modifier = Modifier.weight(1f))
+            }
+        }
+        BsSwitchRow(
+            title = L("تعليق صوتي بشري", "Human voiceover"),
+            desc = L("صوت طبيعي قريب من الميكروفون باللهجة المناسبة", "Warm natural narration matched to the site language"),
+            checked = voiceover,
+            onChange = { voiceover = it }
+        )
+        BsField(
+            label = L("توجيه إضافي (اختياري)", "Extra direction (optional)"),
+            value = note,
+            onChange = { note = it },
+            hint = L("مثال: ركّز على سرعة الطلب والعرض الافتتاحي", "e.g. Highlight quick booking and the launch offer")
+        )
+        val running = job?.optString("status") == "running"
+        BsBtn(
+            text = L("أنشئ إعلان", "Create ad"),
+            onClick = {
+                if (preview) {
+                    bsToast(ctx, L("معاينة: أنشئ إعلان", "Preview: Create ad"))
+                    return@BsBtn
+                }
+                scope.launch {
+                    busy = true
+                    runCatching {
+                        val body = JSONObject().apply {
+                            put("project_id", pid)
+                            put("version", currentVersion)
+                            put("title", siteName)
+                            put("aspect", aspect)
+                            put("duration_sec", 18)
+                            put("include_voiceover", voiceover)
+                            if (note.isNotBlank()) put("note", note.trim())
+                        }
+                        Backend.v1("/brand/motion/from-build", body)
+                    }.onSuccess { created ->
+                        job = created
+                        bsToast(ctx, L("بدأ إخراج إعلان الموقع", "Started creating site ad"))
+                    }.onFailure { e ->
+                        bsToast(ctx, e.message ?: L("تعذّر بدء الإعلان", "Failed to start ad"))
+                    }
+                    busy = false
+                }
+            },
+            primary = true,
+            busy = busy || running,
+            enabled = !busy && !running,
+            modifier = Modifier.fillMaxWidth()
+        )
+        job?.let { j ->
+            val st = j.optString("status")
+            val prog = j.optInt("progress", 0)
+            val err = j.optString("error").takeIf { it.isNotBlank() }
+            val videoUrl = j.optString("video_url").takeIf { it.isNotBlank() }
+            val events = j.optJSONArray("events")
+            val lastEvent = if (events != null && events.length() > 0) events.optJSONObject(events.length() - 1)?.optString("text") else null
+            Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(W.zinc50).padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                    Text(j.optJSONObject("plan")?.optString("title")?.takeIf { it.isNotBlank() } ?: L("إعلان الموقع", "Site ad"), color = W.ink, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                    Text(if (st == "running") "$prog%" else if (st == "done") L("جاهز ✓", "Ready ✓") else st, color = W.muted, fontSize = 11.sp)
+                }
+                if (!lastEvent.isNullOrBlank()) Text(lastEvent, color = W.muted, fontSize = 11.sp)
+                if (err != null) Text(err, color = W.rose, fontSize = 11.sp)
+                if (videoUrl != null) {
+                    BsBtn(L("فتح وتنزيل الإعلان (MP4)", "Open & download ad (MP4)"), {
+                        runCatching { ctx.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(videoUrl))) }
+                    }, primary = true, modifier = Modifier.fillMaxWidth())
+                }
+            }
         }
     }
 }

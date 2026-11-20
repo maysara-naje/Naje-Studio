@@ -191,9 +191,16 @@ fun WebChatScreen(preview: Boolean, type: String, draft: String = "", sample: Li
     var editRatio by remember { mutableStateOf<String?>(null) }
     LaunchedEffect(input) { if (!preview && !temp) { kotlinx.coroutines.delay(400); draftPrefs.edit().putString("d_" + (chatIdIn ?: "new_$type"), input).apply() } }
     var pasteChip by remember { mutableStateOf<Pair<String, Int>?>(null) }
+    var dismissedInfographicChip by remember(chatIdIn) { mutableStateOf(false) }
+    var showInfographicModal by remember { mutableStateOf(preview && PreviewFlags.screen == "infographic-modal") }
+    var showDualSpeakersModal by remember { mutableStateOf(preview && PreviewFlags.screen == "dual-speakers") }
+    var playingVoiceSample by remember { mutableStateOf<String?>(null) }
     fun setInput(v: String) {
         if (v.length - input.length > 1200) { pasteChip = v to (v.count { it == '\n' } + 1); input = "" }
-        else { input = v; if (v.isEmpty()) pasteChip = null }
+        else if (type == "voice" && st.voiceMode == "dual" && v.length == input.length + 1 && v.endsWith("\n") && v.startsWith(input)) {
+            val nextSpk = getNextDialogueSpeaker(input, st.spk1Name, st.spk2Name, ctx)
+            input = "$v$nextSpk: "
+        } else { input = v; if (v.isEmpty()) pasteChip = null }
     }
     CollectImageEdits { t ->
         val ratio = ImageEditDraft.takeAspect()
@@ -537,12 +544,18 @@ fun WebChatScreen(preview: Boolean, type: String, draft: String = "", sample: Li
             var endStatus = "done"
             var aborted = false
             try {
+            // G2-104 + standing rule: show active work inside the header bot icon (BgHeaderIcon) from the first moment of the turn.
+            track = true; workerId = liveId; workerSection = type.ifBlank { "text" }
+            WorkLive.begin(liveId, takeFocus = BgTasks.running == 0)
+            BgTasks.start(liveId, workerSection, raw.take(140), stop = { job?.cancel() })
+            BgTasks.update(liveId, listOf(if (Lang.en) "Thinking" else "جارٍ التفكير"))
+            syncBgWork()
             // General chat: the server's text model decides the tool/model/quality/size (free text turn). Heuristic only if that call fails.
             val d: Decision = if (src != null) Decision("image", size = editRatio ?: st.aspect, prompt = t).also { editRatio = null }
                 else if ((type == "text" || type == "general") && st.textDocType != "none") Decision("document", docFormat = st.textDocType, slides = st.slides.toIntOrNull(), pages = st.pages.toIntOrNull(), prompt = t)
                 else if (type == "text") {
                 activity = if (Lang.en) "Thinking" else "جارٍ التفكير"
-                val still = async { kotlinx.coroutines.delay(3500); if (activity == (if (Lang.en) "Thinking" else "جارٍ التفكير")) activity = if (Lang.en) "Still thinking" else "ما زلت أفكر" }
+                val still = async { kotlinx.coroutines.delay(3500); if (activity == (if (Lang.en) "Thinking" else "جارٍ التفكير")) { val lbl = if (Lang.en) "Still thinking" else "ما زلت أفكر"; activity = lbl; BgTasks.update(liveId, listOf(lbl)) } }
                 try {
                     Backend.decide(t, fileNames.isNotEmpty())
                         ?: kotlinx.coroutines.withTimeoutOrNull(4_000) { serverRoute(t) }
@@ -570,10 +583,10 @@ fun WebChatScreen(preview: Boolean, type: String, draft: String = "", sample: Li
             if (et == "video" && type == "text") { busy = false; activity = null
                 msgs.add(Msg("assistant", tr(R.string.s_dce9de14), videoPrompt = t)); return@launch }
             if (et != "text") {
-                track = true; WorkLive.begin(liveId); workerId = liveId; workerSection = et; detached = true
+                WorkLive.begin(liveId); workerSection = et; detached = true
                 BgTasks.start(liveId, et, raw.take(140), stop = { job?.cancel() })
                 syncBgWork()
-            } else { workerId = liveId; WorkLive.begin(liveId, takeFocus = BgTasks.running == 0) }
+            }
             val use = if (type == "text" && et != "text") GenSettings().apply { textTier = st.textTier; uiTier = st.textTier
                 d.model?.takeIf { m -> IMAGE_MODELS.any { it.id == m } }?.let { imageModel = it }; imageQuality = if (imageModel == "lite") "standard" else (d.quality?.takeIf { q -> IMAGE_QUALITY.any { it.id == q } } ?: "standard")
                 aspect = d.size?.takeIf { z -> (src != null && Regex("^\\d+:\\d+$").matches(z)) || ASPECTS.any { it.id == z } } ?: "1:1"; docFormat = d.docFormat ?: "deck"; d.slides?.let { slides = it.toString() }; d.pages?.let { pages = it.toString() }
@@ -620,8 +633,9 @@ fun WebChatScreen(preview: Boolean, type: String, draft: String = "", sample: Li
                     activity = tr(R.string.s_8508fc17)
                     Backend.sse("/api/create/stream", cb) { ev ->
                         WorkLive.ingest(ev, liveId)
+                        if (ev.optBoolean("heartbeat") || ev.optString("type") == "heartbeat") BgTasks.update(liveId, listOf(activity ?: (if (Lang.en) "Working…" else "شغّال…")))
                         Insufficient.parse(ev.optJSONObject("insufficientBalance"))?.let { stopIns = it }
-                        ev.optString("activity").takeIf { it.isNotBlank() }?.let { key -> activity = speakActivity(appCtx, key); if (key == "surface.activity.searching") ev.optJSONArray("searchQueries")?.takeIf { q -> q.length() > 0 }?.let { q -> upd { m -> m.copy(searches = maxOf(m.searches, q.length())) }; activity = speakActivity(appCtx, key) + " · " + (0 until q.length()).joinToString(" · ") { j -> q.optString(j) } } }
+                        ev.optString("activity").takeIf { it.isNotBlank() }?.let { key -> activity = speakActivity(appCtx, key); if (key == "surface.activity.searching") ev.optJSONArray("searchQueries")?.takeIf { q -> q.length() > 0 }?.let { q -> upd { m -> m.copy(searches = maxOf(m.searches, q.length())) }; activity = speakActivity(appCtx, key) + " · " + (0 until q.length()).joinToString(" · ") { j -> q.optString(j) } }; activity?.let { a -> BgTasks.update(liveId, listOf(a)) } }
                         if (f != "deck") ev.optString("text").takeIf { it.isNotEmpty() }?.let { acc.append(it) }
                         if (ev.has("replaceContent")) { acc.clear(); acc.append(ev.optString("replaceContent")) }
                         ev.optJSONObject("deck")?.let { d -> acc.clear(); acc.append("## ${d.optString("title")}\n"); val sl = d.optJSONArray("slides") ?: JSONArray()
@@ -641,8 +655,9 @@ fun WebChatScreen(preview: Boolean, type: String, draft: String = "", sample: Li
                             if (line.isNotBlank()) { val bit = encodeMemoryNote(mem.optString("action", "save"), line); upd { m -> if (bit in m.memoryNotes) m else m.copy(memoryNotes = m.memoryNotes + bit) } }
                         }
                         WorkLive.ingest(ev, liveId)
+                        if (ev.optBoolean("heartbeat") || ev.optString("type") == "heartbeat") BgTasks.update(liveId, listOf(activity ?: (if (Lang.en) "Working…" else "شغّال…")))
                         Insufficient.parse(ev.optJSONObject("insufficientBalance"))?.let { stopIns = it }
-                        ev.optString("activity").takeIf { it.isNotBlank() }?.let { key -> activity = speakActivity(appCtx, key); if (key == "surface.activity.searching") ev.optJSONArray("searchQueries")?.takeIf { q -> q.length() > 0 }?.let { q -> upd { m -> m.copy(searches = maxOf(m.searches, q.length())) }; activity = speakActivity(appCtx, key) + " · " + (0 until q.length()).joinToString(" · ") { j -> q.optString(j) } } }
+                        ev.optString("activity").takeIf { it.isNotBlank() }?.let { key -> activity = speakActivity(appCtx, key); if (key == "surface.activity.searching") ev.optJSONArray("searchQueries")?.takeIf { q -> q.length() > 0 }?.let { q -> upd { m -> m.copy(searches = maxOf(m.searches, q.length())) }; activity = speakActivity(appCtx, key) + " · " + (0 until q.length()).joinToString(" · ") { j -> q.optString(j) } }; activity?.let { a -> BgTasks.update(liveId, listOf(a)) } }
                         ev.optString("skillStep").takeIf { it.isNotBlank() }?.let { s -> upd { m -> m.copy(steps = (m.steps + Step(s, emptyList(), "done")).distinctBy { it.title }) } }
                         // web Chat.tsx: consumedBalance / usage.charged → the message's cost (shown in the ⋮ menu); newBalance refreshes the wallet.
                         if (ev.has("consumedBalance") || ev.has("usage") || ev.has("metered")) { val u = ev.optJSONObject("usage"); val metered = ev.optDouble("metered").takeIf { ev.has("metered") && !it.isNaN() && it > 0 } ?: u?.optDouble("metered")?.takeIf { !it.isNaN() && it > 0 }; val deducted = if (ev.has("consumedBalance")) ev.optDouble("consumedBalance") else u?.optDouble("charged"); val c = metered ?: deducted
@@ -668,12 +683,12 @@ fun WebChatScreen(preview: Boolean, type: String, draft: String = "", sample: Li
                         } }
                     stream.flush { piece -> acc.append(piece); upd { it.copy(text = acc.toString(), thought = thought.toString()) } }
                     // Never empty-handed: one silent retry before giving up honestly.
-                    if (acc.isEmpty()) { activity = tr(R.string.ct_retry); upd { m -> m.copy(steps = m.steps + Step(tr(R.string.ct_retry), emptyList(), "done")) }
+                    if (acc.isEmpty()) { activity = tr(R.string.ct_retry); BgTasks.update(liveId, listOf(tr(R.string.ct_retry))); upd { m -> m.copy(steps = m.steps + Step(tr(R.string.ct_retry), emptyList(), "done")) }
                         runCatching { Backend.sse("/api/generate", JSONObject(body.toString()).put("files", JSONArray())) { ev -> ev.optString("text").takeIf { it.isNotEmpty() }?.let { acc.append(it) }; if (ev.has("replaceContent")) { acc.clear(); acc.append(ev.optString("replaceContent")) }; upd { it.copy(text = acc.toString()) } } } }
                     // Automatic continuation when the output was cut (token limit, open code fence, unclosed HTML).
                     var part = 1
                     while (part < 2 && acc.isNotEmpty() && isCut(acc.toString(), finish, et)) { part++; finish = ""
-                        activity = tr(R.string.ct_continue, part); upd { m -> m.copy(steps = m.steps + Step(tr(R.string.ct_continue, part), emptyList(), "done")) }
+                        activity = tr(R.string.ct_continue, part); BgTasks.update(liveId, listOf(tr(R.string.ct_continue, part))); upd { m -> m.copy(steps = m.steps + Step(tr(R.string.ct_continue, part), emptyList(), "done")) }
                         val cb = JSONObject(body.toString()).put("prompt", tr(R.string.ct_prompt) + "\n" + acc.takeLast(1500))
                             .put("files", JSONArray())
                             .put("history", JSONArray().put(JSONObject().put("role", "user").put("content", t.take(1500))).put(JSONObject().put("role", "assistant").put("content", acc.takeLast(1500).toString())))
@@ -682,13 +697,13 @@ fun WebChatScreen(preview: Boolean, type: String, draft: String = "", sample: Li
                         if (acc.length == before) break }
                     // Verification pass: JSON blocks must parse; if not, ask for a repaired block once.
                     Regex("```json\\s*([\\s\\S]*?)```").findAll(acc).map { it.groupValues[1] }.firstOrNull { b -> runCatching { if (b.trim().startsWith("[")) JSONArray(b) else JSONObject(b) }.isFailure }?.let { bad ->
-                        activity = tr(R.string.ct_verify); upd { m -> m.copy(steps = m.steps + Step(tr(R.string.ct_verify_fail), emptyList(), "done")) }
+                        activity = tr(R.string.ct_verify); BgTasks.update(liveId, listOf(tr(R.string.ct_verify))); upd { m -> m.copy(steps = m.steps + Step(tr(R.string.ct_verify_fail), emptyList(), "done")) }
                         val fix = StringBuilder(); runCatching { Backend.sse("/api/generate", JSONObject(body.toString()).put("files", JSONArray()).put("prompt", tr(R.string.ct_fix_json) + "\n```json\n" + bad.take(8000) + "\n```").put("history", JSONArray())) { ev -> ev.optString("text").takeIf { it.isNotEmpty() }?.let { fix.append(it) } } }
                         Regex("```json\\s*([\\s\\S]*?)```").find(fix)?.groupValues?.get(1)?.takeIf { f -> runCatching { if (f.trim().startsWith("[")) JSONArray(f) else JSONObject(f) }.isSuccess }?.let { good ->
                             val txt = acc.toString().replace(bad, "\n" + good.trim() + "\n"); acc.clear(); acc.append(txt); upd { m -> m.copy(text = txt, steps = m.steps + Step(tr(R.string.ct_verify_ok), emptyList(), "done")) } } }
                     // UI: real sandbox check of the HTML, then one self-repair turn with the sandbox's own findings.
                     val html = Regex("```html\\s*([\\s\\S]*?)```").find(acc)?.groupValues?.get(1)
-                    if (et == "ui" && st.uiMode != "plan" && html != null && html.length > 200) { activity = tr(R.string.ct_sandbox); upd { m -> m.copy(steps = m.steps + Step(tr(R.string.ct_sandbox), emptyList(), "running")) }
+                    if (et == "ui" && st.uiMode != "plan" && html != null && html.length > 200) { activity = tr(R.string.ct_sandbox); BgTasks.update(liveId, listOf(tr(R.string.ct_sandbox))); upd { m -> m.copy(steps = m.steps + Step(tr(R.string.ct_sandbox), emptyList(), "running")) }
                         runCatching { Backend.call("/api/ui/sandbox-validate", JSONObject().put("html", html.take(100_000)).put("prompt", "Inspect this HTML for syntax errors, broken tags, script errors and RTL/accessibility issues. Start your answer with PASS or FAIL.")) }
                             .onSuccess { r -> val out = r.optString("outputText"); val pass = !Regex("(?i)^\\s*FAIL|\\bSyntaxError\\b|Uncaught").containsMatchIn(out)
                                 upd { m -> m.copy(steps = m.steps.dropLast(1) + Step(if (pass) tr(R.string.ct_sandbox_ok) else tr(R.string.ct_sandbox_fail), emptyList(), "done", out.take(220))) }
@@ -718,8 +733,8 @@ fun WebChatScreen(preview: Boolean, type: String, draft: String = "", sample: Li
             }.onFailure { e -> if (e is Done) Unit else if (e is kotlinx.coroutines.CancellationException) { aborted = true; endStatus = if (e is StallCancel) "failed" else "cancelled"; if (e is StallCancel && input.isBlank()) input = raw; if (cur.text.isBlank() && cur.media.isEmpty()) upd { it.copy(text = if (e is StallCancel) tr(R.string.ct_stalled) else tr(R.string.ct_stopped), kind = if (e is StallCancel) "error" else "note") } } else if (Insufficient.of(e) != null) { runCatching { Haptic.reject(view) }; val ins = Insufficient.of(e)!!; if (cur.text.isBlank() && cur.media.isEmpty()) { val i = msgs.indexOfFirst { it.id == cur.id }; if (i >= 0) msgs[i] = ins.toMsg() } else msgs.add(ins.toMsg()) }
               else if ((e as? ApiError)?.code == 402 || e.message?.contains("feature_locked") == true) { msgs.remove(cur); pendingPaywall = true } else if ((e as? ApiError)?.code == 429) { runCatching { Haptic.reject(view) }; upd { it.copy(text = when {
                             (e as ApiError).errorCode == "in_flight" -> if (Lang.en) "Still finishing the last request — tap retry." else "لسا بنخلّص الطلب السابق — اضغط إعادة المحاولة."
-                            else -> if (Lang.en) "Too many at once, try in a minute." else "طلبات كثيرة دفعة وحدة، جرّب بعد دقيقة."
-                        }, kind = "error") } } else { runCatching { Haptic.reject(view) }; upd { it.copy(text = humanError(e, tr(R.string.s_ab6d4a0b), tr(R.string.s_ab6d4a0b)), kind = "error") } } }
+                            else -> formatNajeErrorJson(appCtx, e.message?.ifBlank { "429 rate limit" } ?: "429 rate limit")
+                        }, kind = "error") } } else { runCatching { Haptic.reject(view) }; val rawErr = e.message?.takeIf { it.isNotBlank() } ?: humanError(e, tr(R.string.s_ab6d4a0b), tr(R.string.s_ab6d4a0b)); upd { it.copy(text = formatNajeErrorJson(appCtx, rawErr), kind = "error") } } }
             stopIns?.let { ins -> PayGate.reason = ins; msgs.add(ins.toMsg()) }
             val pending0 = if (detached) held.joinToString("\n").trim() else ""
             if (detached) held.clear()
@@ -753,12 +768,18 @@ fun WebChatScreen(preview: Boolean, type: String, draft: String = "", sample: Li
         }
         // Watchdog: never a silent wait. "Taking longer" after 20s without progress; after 90s without any progress the turn ends in a visible error with Retry.
         // A detached background build (stage/lab/3D: the chat stays free) gets 5 min — the live server composes a stage silently for 2–4 min.
-        val myJob = job; if (!preview && myJob != null) AppScope.scope.launch { var sig: Any? = null; var changed = System.currentTimeMillis()
+        val myJob = job; if (!preview && myJob != null) AppScope.scope.launch { var sig: Any? = null; var changed = System.currentTimeMillis(); var notifiedSlow = false
             while (myJob.isActive) { kotlinx.coroutines.delay(1000)
                 val l = msgs.lastOrNull(); val now = listOf(activity, l?.id, l?.text?.length, l?.media?.size, l?.steps?.size, l?.steps?.lastOrNull()?.output)
-                if (now != sig) { sig = now; changed = System.currentTimeMillis(); slow = false }
+                if (now != sig) { sig = now; changed = System.currentTimeMillis(); slow = false; notifiedSlow = false }
                 val idle = System.currentTimeMillis() - changed
-                if (idle > 20_000) slow = true
+                if (idle > 20_000) {
+                    slow = true
+                    if (!notifiedSlow) {
+                        notifiedSlow = true
+                        workerId?.let { wid -> BgTasks.update(wid, listOf(tr(R.string.ct_slow))) }
+                    }
+                }
                 if (idle > (if (detached) 300_000 else 90_000) && !polling && myJob.isActive) { myJob.cancel(StallCancel(tr(R.string.ct_stalled))); myJob.join()
                     busy = false; detached = false; held.clear(); activity = null; slow = false; syncBgWork()
                     val last = msgs.lastOrNull()
@@ -795,6 +816,15 @@ fun WebChatScreen(preview: Boolean, type: String, draft: String = "", sample: Li
     val threadFocus = androidx.compose.ui.platform.LocalFocusManager.current
     val stageSendNow by androidx.compose.runtime.rememberUpdatedState<(String) -> Unit> { t -> if (!busy) send(t) }
     androidx.compose.runtime.DisposableEffect(Unit) { val f: (String) -> Unit = { t -> stageSendNow(t) }; StageRuntime.send = f; onDispose { if (StageRuntime.send === f) StageRuntime.send = null } }
+    // G2-104 preview support: show active work inside header bot icon (BgHeaderIcon) when previewing thinking/steer/trace.
+    DisposableEffect(preview, PreviewFlags.screen) {
+        val pvId = if (preview && PreviewFlags.screen in listOf("thinking", "steer", "trace")) "pv-chat-work" else null
+        if (pvId != null) {
+            BgTasks.start(pvId, type.ifBlank { "text" }, if (Lang.en) "Thinking…" else "عم يفكّر…")
+            BgTasks.update(pvId, listOf(if (Lang.en) "Working on your reply…" else "شغّال على ردّك…"))
+        }
+        onDispose { if (pvId != null) BgTasks.items.removeAll { it.id == pvId } }
+    }
     val showMaintenance = (SystemStatus.isMaintenance || (preview && PreviewFlags.screen == "maintenance")) && !SystemStatus.dismissed
     Column(Modifier.fillMaxSize()) {
         if (showMaintenance && msgs.isEmpty()) {
@@ -830,6 +860,12 @@ fun WebChatScreen(preview: Boolean, type: String, draft: String = "", sample: Li
                     ) { AppearIn(m.id, fromComposer = m.role == "user") { MessageShell(m, hl == m.id, onReply = { quote = it; ComposerFocus.request() }, onQuoteTap = { qid -> val i = msgs.indexOfFirst { it.id == qid }; if (i >= 0) { hl = qid; scope.launch { list.animateScrollToItem(i) } } },
                         onRegenerate = if (last && !busy) ({ val u = msgs.lastOrNull { it.role == "user" }; msgs.remove(m); u?.let { send(it.text, resend = true) } }) else null,
                         onEdit = if (m.role == "user") ({ if (busy) { job?.cancel(); busy = false; activity = null }; val i = msgs.indexOf(m); if (i >= 0) editUndo = msgs.subList(i, msgs.size).toList(); input = m.text; if (i >= 0) while (msgs.size > i) msgs.removeAt(msgs.size - 1); ComposerFocus.request() }) else null) {
+                        val retryThis: (() -> Unit)? = if (last && !busy) ({ val u = msgs.lastOrNull { it.role == "user" }; msgs.remove(m); u?.let { send(it.text, resend = true) } }) else null
+                        if (m.role == "assistant" && m.text.trimStart().startsWith("__NAJE_ERROR_JSON__:")) {
+                            NajeErrorCard(jsonContent = m.text, onRetry = retryThis)
+                        } else if (m.role == "assistant" && m.kind == "insufficient") {
+                            NajeInsufficientErrorCard(Insufficient.parse(m.text) ?: Insufficient(0.0, 0.0, true, false, 0.0, null, null, m.text, m.text))
+                        } else {
                         WebChatMessageBubble(
                             m = m,
                             chatType = type,
@@ -845,7 +881,7 @@ fun WebChatScreen(preview: Boolean, type: String, draft: String = "", sample: Li
                             onSearch = if (last && !busy && (type == "text" || type == "general")) ({ st.grounding = true; val u = msgs.lastOrNull { it.role == "user" }; msgs.remove(m); u?.let { send(it.text, resend = true) } }) else null,
                             balance = balance,
                             buildChrome = type == "ui",
-                            onRegenerate = if (last && !busy) ({ val u = msgs.lastOrNull { it.role == "user" }; msgs.remove(m); u?.let { send(it.text, resend = true) } }) else null,
+                            onRegenerate = retryThis,
                             onVersions = if (m.role == "assistant" && (type == "ui" || (type == "image" && m.media.isNotEmpty()))) ({ versions = true }) else null,
                             editingMessageId = editingMessageId,
                             onSetEditingMessageId = { id ->
@@ -877,17 +913,32 @@ fun WebChatScreen(preview: Boolean, type: String, draft: String = "", sample: Li
                                 send(finalInstr)
                             },
                         )
+                        }
                     } } } }
                 if (isLiveCallActive && liveCallDraft != null) {
                     item(key = "live_call_draft_bubbles") {
                         LiveCallDraftBubbles(liveCallDraft!!)
                     }
                 }
-                if (busy && !detached) item { val lbl = (if (slow) tr(R.string.ct_slow) + " · " else "") + (activity ?: msgs.lastOrNull()?.steps?.lastOrNull { it.status == "running" }?.title ?: if (type == "text" || type == "general") (if (Lang.en) "Thinking" else "جارٍ التفكير") else tr(R.string.s_aef8ad6f))
+                // G2-104 + standing rule: No in-thread pulsing "N"/"ناجي عم يفكر" row; live work/heartbeat/retries show inside the header bot icon (BgHeaderIcon).
+                if (busy && !detached) item {
                     val streaming = msgs.lastOrNull()?.let { it.role == "assistant" && it.text.isNotBlank() && it.media.isEmpty() } == true
-                    if (streaming && queued.isEmpty()) InkCaret(blinking = !LocalStill.current) else {
-                    when (type) { "image" -> InkPlaceholder("image", st.aspect.split(":").let { (it.getOrNull(0)?.toFloatOrNull() ?: 1f) / (it.getOrNull(1)?.toFloatOrNull() ?: 1f) }, null); "video" -> Column { InkPlaceholder("video", if (st.videoAspect == "9:16") 9f / 16f else 16f / 9f, null); if (GenSegments.count > 1) SegmentTrack(GenSegments.index, GenSegments.count) }; "voice" -> InkPlaceholder("voice", 1f, null) }
-                    Box(Modifier.clickable { workerId?.let { WorkLive.focus(it) }; WorkLive.open = true }.padding(top = if (type in listOf("image", "video", "voice")) 10.dp else 0.dp)) { if (type == "text" || type == "general") Column { AiThinking(lbl); if (queued.isNotEmpty()) LiveStatusQueued(queued.toList()) } else LiveStatus(lbl, queued.toList()) } } }
+                    if (streaming && queued.isEmpty()) {
+                        InkCaret(blinking = !LocalStill.current)
+                    } else {
+                        Column {
+                            when (type) {
+                                "image" -> InkPlaceholder("image", st.aspect.split(":").let { (it.getOrNull(0)?.toFloatOrNull() ?: 1f) / (it.getOrNull(1)?.toFloatOrNull() ?: 1f) }, null)
+                                "video" -> Column {
+                                    InkPlaceholder("video", if (st.videoAspect == "9:16") 9f / 16f else 16f / 9f, null)
+                                    if (GenSegments.count > 1) SegmentTrack(GenSegments.index, GenSegments.count)
+                                }
+                                "voice" -> InkPlaceholder("voice", 1f, null)
+                            }
+                            if (queued.isNotEmpty()) LiveStatusQueued(queued.toList())
+                        }
+                    }
+                }
                 if (activeClarificationKind != null) {
                     item(key = "active_clarification_card") {
                         ActiveClarificationThreadCard(
@@ -974,6 +1025,18 @@ fun WebChatScreen(preview: Boolean, type: String, draft: String = "", sample: Li
                         onClose = { showImageSettings = false },
                     )
                 })
+                type == "voice" && st.voiceMode == "dual" -> ({
+                    DualDialogueHelperBar(
+                        input = input,
+                        speaker1Name = st.spk1Name,
+                        speaker2Name = st.spk2Name,
+                        onInsertNextSpeaker = {
+                            input = insertNextSpeakerLineText(input, st.spk1Name, st.spk2Name, ctx)
+                            ComposerFocus.request()
+                        },
+                        onEditNames = { showDualSpeakersModal = true },
+                    )
+                })
                 type == "text" || type == "general" || type == "document" -> ({
                     val curDoc = st.activeDocType(type)
                     DocSettingsPanel(
@@ -998,9 +1061,25 @@ fun WebChatScreen(preview: Boolean, type: String, draft: String = "", sample: Li
                             onClear = if (type != "document") ({ st.setActiveDocType(type, "none") }) else null,
                         )
                     }
+                    if ((type == "text" || type == "general") && !dismissedInfographicChip && input.trim().length > 3 && INFOGRAPHIC_TRIGGER_REGEX.containsMatchIn(input)) {
+                        InfographicSuggestionChip(
+                            onSmartInfographic = {
+                                if (!input.startsWith("صمم إنفوجرافيك")) {
+                                    input = "صمم إنفوجرافيك احترافي يوضح: $input"
+                                }
+                                dismissedInfographicChip = true
+                            },
+                            onBrowseTemplates = {
+                                showInfographicModal = true
+                                dismissedInfographicChip = true
+                            },
+                            onDismiss = { dismissedInfographicChip = true },
+                        )
+                    }
                 })
                 else -> null
             },
+            liveActivity = if (busy && !detached) (if (slow) tr(R.string.ct_slow) else activity) else null,
             onSend = {
                 val body = listOfNotNull(pasteChip?.first, input.takeIf { it.isNotBlank() }).joinToString("\n\n")
                 pasteChip = null; send(body)
@@ -1079,6 +1158,47 @@ fun WebChatScreen(preview: Boolean, type: String, draft: String = "", sample: Li
                 runCatching { list.animateScrollToItem(lastIdx) }
             }
         },
+    )
+    InfographicTemplatesModal(
+        isOpen = showInfographicModal,
+        onClose = { showInfographicModal = false },
+        onSelectPrompt = { prompt ->
+            input = prompt
+            showInfographicModal = false
+            ComposerFocus.request()
+        },
+    )
+    DualSpeakersSetupModal(
+        isOpen = showDualSpeakersModal,
+        onClose = { showDualSpeakersModal = false },
+        voiceMode = st.voiceMode,
+        speaker1Name = st.spk1Name,
+        speaker2Name = st.spk2Name,
+        speaker1Voice = st.spk1,
+        speaker2Voice = st.spk2,
+        playingVoiceSample = playingVoiceSample,
+        playVoicePreview = { vid ->
+            if (playingVoiceSample == vid) {
+                runCatching { samplePlayer?.stop() }
+                playingVoiceSample = null
+            } else {
+                playingVoiceSample = vid
+                playSample(vid)
+            }
+        },
+        onSwitchToSingle = { st.voiceMode = "single" },
+        onConfirmDual = { cfg ->
+            st.spk1Name = cfg.name1
+            st.spk2Name = cfg.name2
+            st.spk1 = cfg.voice1
+            st.spk2 = cfg.voice2
+            st.voiceMode = "dual"
+            if (input.isBlank()) {
+                input = "${cfg.name1}: "
+            }
+            ComposerFocus.request()
+        },
+        preview = preview,
     )
 }
 
@@ -1461,7 +1581,7 @@ private val LuZapImg: androidx.compose.ui.graphics.vector.ImageVector by lazy {
 
 @Composable
 @OptIn(ExperimentalLayoutApi::class, ExperimentalFoundationApi::class)
-fun WebComposer(input: String, onInput: (String) -> Unit, busy: Boolean, onStop: (() -> Unit)? = null, type: String, files: List<ComposerFile>, onAttach: () -> Unit, onMic: (() -> Unit)? = null, onMicLong: (() -> Unit)? = null, style: String? = null, onStyle: () -> Unit = {}, onRemove: (Int) -> Unit, onSettings: () -> Unit, grounding: Boolean, controls: List<Pair<String, Boolean>> = emptyList(), onModel: () -> Unit = {}, chips: List<Pair<String, String>> = emptyList(), onChip: (String) -> Unit = {}, cost: String? = null, activeChip: String? = null, overlay: (@Composable () -> Unit)? = null, actions: List<Triple<String, androidx.compose.ui.graphics.vector.ImageVector, () -> Unit>> = emptyList(), onGrounding: () -> Unit, onSend: () -> Unit, hasPaste: Boolean = false, uiMode: String? = null, onUiMode: ((String) -> Unit)? = null, inbox: (@Composable () -> Unit)? = null, attachOpen: Boolean = false, onAttachDismiss: () -> Unit = {}, attachPanel: (@Composable () -> Unit)? = null, onLiveCall: (() -> Unit)? = null, imageSpeedMode: String = "fast", onToggleImageSpeed: (() -> Unit)? = null) =
+fun WebComposer(input: String, onInput: (String) -> Unit, busy: Boolean, onStop: (() -> Unit)? = null, type: String, files: List<ComposerFile>, onAttach: () -> Unit, onMic: (() -> Unit)? = null, onMicLong: (() -> Unit)? = null, style: String? = null, onStyle: () -> Unit = {}, onRemove: (Int) -> Unit, onSettings: () -> Unit, grounding: Boolean, controls: List<Pair<String, Boolean>> = emptyList(), onModel: () -> Unit = {}, chips: List<Pair<String, String>> = emptyList(), onChip: (String) -> Unit = {}, cost: String? = null, activeChip: String? = null, overlay: (@Composable () -> Unit)? = null, actions: List<Triple<String, androidx.compose.ui.graphics.vector.ImageVector, () -> Unit>> = emptyList(), onGrounding: () -> Unit, onSend: () -> Unit, hasPaste: Boolean = false, uiMode: String? = null, onUiMode: ((String) -> Unit)? = null, inbox: (@Composable () -> Unit)? = null, attachOpen: Boolean = false, onAttachDismiss: () -> Unit = {}, attachPanel: (@Composable () -> Unit)? = null, onLiveCall: (() -> Unit)? = null, imageSpeedMode: String = "fast", onToggleImageSpeed: (() -> Unit)? = null, liveActivity: String? = null) =
     Column(Modifier.fillMaxWidth()) {
     Spacer(Modifier.fillMaxWidth().height(4.dp))
     Box(Modifier.fillMaxWidth().background(androidx.compose.ui.graphics.Color.Transparent).padding(start = 10.dp, end = 10.dp, top = 4.dp, bottom = 8.dp)) {
@@ -1501,6 +1621,7 @@ fun WebComposer(input: String, onInput: (String) -> Unit, busy: Boolean, onStop:
             var phraseI by remember(type) { mutableIntStateOf(0) }
             LaunchedEffect(type) { if (phrases.size > 1) while (true) { kotlinx.coroutines.delay(3200); phraseI = (phraseI + 1) % phrases.size } }
             val ph = when {
+                busy && !liveActivity.isNullOrBlank() -> liveActivity
                 busy && (type == "text" || type == "general") -> if (Lang.en) "Add to it or steer NAJE while it works…" else "أضف أو وجّه ناجي وهو يشتغل…"
                 TempChat.on -> if (Lang.en) "Temporary message…" else "رسالة مؤقتة…"
                 phrases.isNotEmpty() -> phrases[phraseI % phrases.size]

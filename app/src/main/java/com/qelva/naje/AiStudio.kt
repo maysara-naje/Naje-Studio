@@ -49,15 +49,32 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Popup
 import androidx.compose.ui.window.PopupProperties
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.AccountBalanceWallet
 import androidx.compose.material.icons.outlined.Build
 import androidx.compose.material.icons.outlined.ChatBubbleOutline
+import androidx.compose.material.icons.outlined.Description
 import androidx.compose.material.icons.outlined.ErrorOutline
+import androidx.compose.material.icons.outlined.Folder
 import androidx.compose.material.icons.outlined.KeyboardArrowDown
 import androidx.compose.material.icons.outlined.KeyboardArrowUp
 import androidx.compose.material.icons.outlined.Lightbulb
+import androidx.compose.material.icons.outlined.Memory
 import androidx.compose.material.icons.outlined.Psychology
+import androidx.compose.material.icons.outlined.Refresh
 import androidx.compose.material.icons.outlined.Search
+import androidx.compose.material.icons.outlined.Speed
+import androidx.compose.material.icons.outlined.VerifiedUser
 import androidx.compose.material.icons.outlined.WarningAmber
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.PathEffect
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.rotate
+import androidx.compose.ui.text.style.TextDecoration
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
 import android.content.Intent
 import android.net.Uri
 import org.json.JSONArray
@@ -620,8 +637,122 @@ object SystemStatus {
     NajeErrorCard(jsonContent = payload, onClose = onClose, modifier = modifier)
 }
 
-/** AI Studio NajeStatusCard.tsx / NajeErrorCard: rose card with status, diagnosis box, solutions, WhatsApp CTA & admin dev log. */
-@Composable fun NajeErrorCard(jsonContent: String, onClose: (() -> Unit)? = null, modifier: Modifier = Modifier) {
+private fun errorHeaderIcon(key: String): ImageVector = when (key.lowercase(java.util.Locale.ROOT)) {
+    "shield" -> Icons.Outlined.VerifiedUser
+    "quota" -> Icons.Outlined.Speed
+    "wallet" -> Icons.Outlined.AccountBalanceWallet
+    "folder" -> Icons.Outlined.Folder
+    "document" -> Icons.Outlined.Description
+    "globe" -> LuGlobe
+    "gear" -> LuSettings
+    "cpu" -> Icons.Outlined.Memory
+    else -> Icons.Outlined.WarningAmber
+}
+
+/** 1:1 port of AI Studio `statusFormatter.ts:parseAndCategorizeErrorSync` + `formatProfessionalError`. */
+fun formatNajeErrorJson(ctx: android.content.Context, rawError: String): String {
+    val trimmed = rawError.trimStart()
+    if (trimmed.startsWith("__NAJE_ERROR_JSON__:")) return trimmed
+    val errStr = rawError.ifBlank { "Unknown error" }
+    val lower = errStr.lowercase(java.util.Locale.ROOT)
+    val en = Lang.en
+
+    fun buildErr(kind: String, icon: String): JSONObject {
+        val title = WebData.t(ctx, "chatui.err.$kind.title", WebData.t(ctx, "chatui.errCard.title", if (en) "Unexpected technical issue" else "صار خطأ فني غير متوقّع"))
+        val intro = WebData.t(ctx, "chatui.err.$kind.intro", WebData.t(ctx, "chatui.errCard.intro", if (en) "Sorry — the system hit a technical problem while running your request." else "نعتذر منك، صارت مشكلة فنية وقت تنفيذ طلبك."))
+        val explanation = WebData.t(ctx, "chatui.err.$kind.explanation", WebData.t(ctx, "chatui.errCard.explanation", if (en) "We couldn't identify the error precisely. Please try again later." else "ما قدرنا نحدّد سبب المشكلة بالضبط، جرّب كمان شوي."))
+        val sols = listOf(
+            WebData.t(ctx, "chatui.err.$kind.s1", ""),
+            WebData.t(ctx, "chatui.err.$kind.s2", ""),
+            WebData.t(ctx, "chatui.err.$kind.s3", ""),
+        ).filter { it.isNotBlank() && !it.startsWith("chatui.err.") }
+        return JSONObject()
+            .put("title", title)
+            .put("emoji", icon)
+            .put("icon", icon)
+            .put("intro", intro)
+            .put("explanation", explanation)
+            .put("solutions", JSONArray(sols))
+            .put("errorStr", errStr)
+    }
+
+    val obj: JSONObject = when {
+        listOf("quota", "rate limit", "resource_exhausted", "429", "exceeded your current quota", "limit exceeded").any { it in lower } ->
+            buildErr("quota", "quota")
+        listOf("safety", "block", "harmful", "flagged", "unacceptable", "حظر", "مخالفته", "فحص أمني", "الفحص الأمني").any { it in lower } ->
+            buildErr("safety", "shield")
+        listOf("permission_denied", "permission", "unauthorized", "403", "denied access", "billing", "requires billing", "صلاحيات", "غير مصرح").any { it in lower } ->
+            buildErr("permission", "warning")
+        listOf("balance", "insufficient", "غير كاف", "لا يغطي", "402").any { it in lower } &&
+            listOf("permission", "403", "فشل خصم", "خصم الرصيد", "تحديث الرصيد").none { it in lower } ->
+            buildErr("balance", "wallet")
+        listOf("unsupported file format", "corrupt file", "invalid uploaded file", "file size exceeds", "ملف مرفق", "الملفات المرفقة", "تنسيق الملف المرفوع", "حجم الملف المرفوع").any { it in lower } ->
+            buildErr("file", "folder")
+        listOf("تعذر إنشاء الملف", "تعذّر إنشاء الملف", "توليد المستند", "إنشاء المستند", "docx_corrupt", "pptx_corrupt", "pdf_corrupt", "empty pdf").any { it in lower } ->
+            buildErr("doc", "document")
+        listOf("timeout", "network", "fetch", "connect", "502", "503", "504", "529", "cloud", "overloaded", "retryable", "unavailable", "مهلة الاتصال", "الاتصال").any { it in lower } ->
+            buildErr("network", "globe")
+        listOf("تعذّر قراءة رد النموذج", "قراءة رد النموذج", "high demand", "spikes in demand", "stream ended", "empty response").any { it in lower } ->
+            buildErr("stream", "cpu")
+        listOf("capability_unknown", "profile_unavailable", "skill_revoked", "skill_unknown", "cost_approval_required", "validation_failed", "القدرة غير متاحة", "تأكيد وموافقة المستخدم").any { it in lower } ->
+            JSONObject()
+                .put("title", if (en) "Capability & package limits" else "حدود تشغيل القدرات والحزم التخصصية")
+                .put("emoji", "shield")
+                .put("icon", "shield")
+                .put("intro", if (en) "This tool was paused or blocked by safety policies or resource limits." else "توقّف تشغيل الأداة بسبب سياسات الأمان أو قيود الموارد.")
+                .put("explanation", if (errStr.length > 200) errStr.take(200) + "..." else errStr)
+                .put("solutions", JSONArray(if (en) listOf(
+                    "Check that the capability package is enabled.",
+                    "Use Standard quality for lighter execution.",
+                    "Make sure you have enough balance to run this tool.",
+                ) else listOf(
+                    "تأكّد إنه الحزمة مفعّلة وموافق على تشغيلها.",
+                    "جرّب خيار جودة قياسي (Standard) لتشغيل أخف.",
+                    "تأكّد إنه عندك رصيد كافي لتشغيل الأداة.",
+                )))
+                .put("errorStr", errStr)
+        else -> buildErr("unknown", "gear")
+    }
+    return "__NAJE_ERROR_JSON__:$obj"
+}
+
+/** G2-105: Insufficient balance rendered through NajeErrorCard (`wallet` icon + exact `chatui.err.balance.*` solutions + Top up CTA). */
+@Composable fun NajeInsufficientErrorCard(ins: Insufficient, modifier: Modifier = Modifier) {
+    val ctx = LocalContext.current
+    val en = Lang.en
+    val payload = remember(ins, en) {
+        val title = WebData.t(ctx, "chatui.err.balance.title", if (en) "Not enough points for this action" else "رصيد النقاط المتاح ما بكفّي للعملية")
+        val intro = ins.message.ifBlank { WebData.t(ctx, "chatui.err.balance.intro", if (en) "Notice: your current point balance does not cover this request." else "تنبيه: رصيد النقاط الحالي ما بغطي تكلفة هالطلب.") }
+        val explanation = WebData.t(ctx, "chatui.err.balance.explanation", if (en) "Advanced processing uses points to cover cloud compute." else "العمليات المتقدمة بتحتاج نقاط لتغطية تكلفة المعالجة السحابية.")
+        val sols = listOf(
+            WebData.t(ctx, "chatui.err.balance.s1", if (en) "Check the approximate cost and adjust the scope." else "راجع حجم الطلب وخفّف الخيارات إذا بتحب."),
+            WebData.t(ctx, "chatui.err.balance.s2", if (en) "Top up your points from the billing and plans page." else "اشحن رصيد حسابك بنقاط إضافية من صفحة الباقات."),
+            WebData.t(ctx, "chatui.err.balance.s3", if (en) "Use lighter models or fewer pages/slides to lower cost." else "استخدم النماذج الأساسية أو قلّل عدد الصفحات والشرائح."),
+        )
+        "__NAJE_ERROR_JSON__:" + JSONObject()
+            .put("icon", "wallet")
+            .put("emoji", "wallet")
+            .put("title", title)
+            .put("intro", intro)
+            .put("explanation", explanation)
+            .put("solutions", JSONArray(sols))
+            .toString()
+    }
+    NajeErrorCard(
+        jsonContent = payload,
+        modifier = modifier,
+        primaryCta = (if (en) "Top up" else "اشحن رصيدك") to { PayGate.reason = ins; PayGate.show = true },
+    )
+}
+
+/** AI Studio NajeStatusCard.tsx / NajeErrorCard: rose card with icon map, status, diagnosis box, solutions, optional CTA/retry, WhatsApp CTA & admin dev log. */
+@Composable fun NajeErrorCard(
+    jsonContent: String,
+    onClose: (() -> Unit)? = null,
+    modifier: Modifier = Modifier,
+    onRetry: (() -> Unit)? = null,
+    primaryCta: Pair<String, () -> Unit>? = null,
+) {
     val ctx = LocalContext.current
     val clip = LocalClipboardManager.current
     val en = Lang.en
@@ -631,6 +762,7 @@ object SystemStatus {
 
     val parsed = remember(jsonContent, en) {
         var title = WebData.t(ctx, "chatui.errCard.title", if (en) "Something unexpected went wrong" else "صار خطأ غير متوقّع")
+        var iconKey = "warning"
         var intro = WebData.t(ctx, "chatui.errCard.intro", if (en) "Sorry — the system hit a technical problem while running your request." else "نعتذر منك، صارت مشكلة فنية وقت تنفيذ طلبك.")
         var explanation = WebData.t(ctx, "chatui.errCard.explanation", if (en) "We couldn't identify the error precisely. Please try again later." else "ما قدرنا نحدّد سبب المشكلة بالضبط، جرّب كمان شوي.")
         var solutions = listOf(
@@ -639,9 +771,10 @@ object SystemStatus {
         )
         var errorStr = ""
         runCatching {
-            val clean = jsonContent.removePrefix("__NAJE_ERROR_JSON__:")
+            val clean = jsonContent.trimStart().removePrefix("__NAJE_ERROR_JSON__:")
             val o = JSONObject(clean)
             o.optString("title").takeIf { it.isNotBlank() }?.let { title = it }
+            o.optString("icon").ifBlank { o.optString("emoji") }.takeIf { it.isNotBlank() }?.let { iconKey = it }
             o.optString("intro").takeIf { it.isNotBlank() }?.let { intro = it }
             o.optString("explanation").takeIf { it.isNotBlank() }?.let { explanation = it }
             o.optJSONArray("solutions")?.let { a ->
@@ -650,9 +783,13 @@ object SystemStatus {
             }
             o.optString("errorStr").takeIf { it.isNotBlank() }?.let { errorStr = it }
         }.onFailure { errorStr = jsonContent }
-        listOf(title, intro, explanation, errorStr) to solutions
+        listOf(title, iconKey, intro, explanation, errorStr) to solutions
     }
-    val (title, intro, explanation, errorStr) = parsed.first
+    val title = parsed.first[0]
+    val iconKey = parsed.first[1]
+    val intro = parsed.first[2]
+    val explanation = parsed.first[3]
+    val errorStr = parsed.first[4]
     val solutions = parsed.second
 
     val bg = if (IsDark) Color(0x334C0519) else Color(0xCCFFF1F2)
@@ -679,7 +816,7 @@ object SystemStatus {
             horizontalArrangement = Arrangement.SpaceBetween,
         ) {
             Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Icon(Icons.Outlined.WarningAmber, null, Modifier.size(20.dp), tint = roseAccent)
+                Icon(errorHeaderIcon(iconKey), null, Modifier.size(20.dp), tint = roseAccent)
                 Text(title, color = roseAccent, fontSize = 14.sp, fontWeight = FontWeight.Black, letterSpacing = (-0.3).sp)
             }
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -754,6 +891,45 @@ object SystemStatus {
                             Text(if (en) "▶" else "◀", color = W.ink, fontSize = 11.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 2.dp))
                             Text(sol, color = W.zinc800, fontSize = 12.sp, fontWeight = FontWeight.Medium, lineHeight = 19.sp, modifier = Modifier.weight(1f))
                         }
+                    }
+                }
+            }
+        }
+
+        // Optional Primary CTA (e.g. Top up for insufficient balance) or Retry action
+        if (primaryCta != null || onRetry != null) {
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                primaryCta?.let { (label, go) ->
+                    Row(
+                        Modifier
+                            .weight(1f)
+                            .pressScale(.97f)
+                            .clip(RoundedCornerShape(12.dp))
+                            .background(W.ink)
+                            .clickable(onClick = go)
+                            .padding(horizontal = 16.dp, vertical = 10.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.Center,
+                    ) {
+                        Text(label, color = W.inverse, fontSize = 12.sp, fontWeight = FontWeight.Black, textAlign = TextAlign.Center)
+                    }
+                }
+                onRetry?.let { retry ->
+                    Row(
+                        Modifier
+                            .weight(1f)
+                            .pressScale(.97f)
+                            .clip(RoundedCornerShape(12.dp))
+                            .background(roseChipBg)
+                            .border(1.dp, border, RoundedCornerShape(12.dp))
+                            .clickable(onClick = retry)
+                            .padding(horizontal = 14.dp, vertical = 10.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.Center,
+                    ) {
+                        Icon(Icons.Outlined.Refresh, null, Modifier.size(15.dp), tint = roseAccent)
+                        Spacer(Modifier.width(6.dp))
+                        Text(tr(R.string.ct_retry_btn), color = roseAccent, fontSize = 12.sp, fontWeight = FontWeight.Bold)
                     }
                 }
             }
@@ -835,7 +1011,7 @@ object SystemStatus {
                                 .background(if (IsDark) Color(0xCC111827) else Color.White)
                                 .border(1.dp, if (IsDark) Color(0xFF1F2937) else Color(0xFF4B5563), RoundedCornerShape(8.dp))
                                 .clickable {
-                                    clip.setText(AnnotatedString(errorStr))
+                                    clip.setText(AnnotatedString(errorStr.ifBlank { jsonContent }))
                                     copied = true
                                     scope.launch { kotlinx.coroutines.delay(2000); copied = false }
                                 }
@@ -1594,6 +1770,814 @@ private val IMAGE_PANEL_PRESETS = listOf(
                 }
             }
             Box(Modifier.fillMaxWidth().height(1.dp).background(panelDivider))
+        }
+    }
+}
+
+// ───────────────────────── G2-094 Dual Dialogue Live Helper Bar ─────────────────────────
+
+/** Exact port of TextChatPanel.tsx `getNextDialogueSpeaker(textBeforeCursor)`. */
+fun getNextDialogueSpeaker(
+    textBeforeCursor: String,
+    speaker1Name: String,
+    speaker2Name: String,
+    ctx: android.content.Context? = null,
+): String {
+    val s1Fallback = ctx?.let { WebData.t(it, "chatui.sampleName1", "عمر") } ?: "عمر"
+    val s2Fallback = ctx?.let { WebData.t(it, "chatui.sampleName2", "سارة") } ?: "سارة"
+    val s1 = speaker1Name.trim().ifEmpty { s1Fallback }
+    val s2 = speaker2Name.trim().ifEmpty { s2Fallback }
+    val lines = textBeforeCursor.split('\n')
+    var lastSpeaker: String? = null
+    for (i in lines.indices.reversed()) {
+        val trimmed = lines[i].trim()
+        if (trimmed.isEmpty()) continue
+        val colonIdx = trimmed.indexOf(':')
+        if (colonIdx != -1) {
+            val speakerPart = trimmed.substring(0, colonIdx).trim().lowercase(java.util.Locale.ROOT)
+            if (s1.isNotEmpty() && speakerPart == s1.lowercase(java.util.Locale.ROOT)) {
+                lastSpeaker = "s1"
+                break
+            }
+            if (s2.isNotEmpty() && speakerPart == s2.lowercase(java.util.Locale.ROOT)) {
+                lastSpeaker = "s2"
+                break
+            }
+        }
+    }
+    return when (lastSpeaker) {
+        "s1" -> s2
+        "s2" -> s1
+        else -> s1
+    }
+}
+
+/** Exact port of TextChatPanel.tsx `insertNextSpeakerLine()`. */
+fun insertNextSpeakerLineText(
+    input: String,
+    speaker1Name: String,
+    speaker2Name: String,
+    ctx: android.content.Context? = null,
+): String {
+    val nextSpeaker = getNextDialogueSpeaker(input, speaker1Name, speaker2Name, ctx)
+    val prefix = if (input.isEmpty()) {
+        "$nextSpeaker: "
+    } else {
+        "${if (input.endsWith('\n')) "" else "\n"}$nextSpeaker: "
+    }
+    return "$input$prefix"
+}
+
+/** Exact 1:1 port of TextChatPanel.tsx Dual Dialogue Live Helper Bar (lines 2136-2172). */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable fun DualDialogueHelperBar(
+    input: String,
+    speaker1Name: String,
+    speaker2Name: String,
+    onInsertNextSpeaker: () -> Unit,
+    onEditNames: () -> Unit,
+) {
+    val ctx = LocalContext.current
+    val en = Lang.en
+    val dark = IsDark
+    val s1 = speaker1Name.trim().ifEmpty { if (en) "Omar" else "عمر" }
+    val s2 = speaker2Name.trim().ifEmpty { if (en) "Sara" else "سارة" }
+    val turns = remember(input, s1, s2) {
+        if (input.isBlank()) 0
+        else parseDualScriptLines(input, s1, s2).parsed.count { it.speaker == "speaker1" || it.speaker == "speaker2" }
+    }
+    val nextSpeaker = remember(input, s1, s2) { getNextDialogueSpeaker(input, s1, s2, ctx) }
+    val dividerColor = if (dark) Color(0xCC27272A) else Color(0xB3E4E4E7)
+
+    BoxWithConstraints(Modifier.fillMaxWidth()) {
+        val isWide = maxWidth >= 600.dp
+        Column(Modifier.fillMaxWidth()) {
+            FlowRow(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = if (isWide) 8.dp else 4.dp, vertical = 4.dp),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalArrangement = Arrangement.spacedBy(6.dp),
+                itemVerticalAlignment = Alignment.CenterVertically,
+            ) {
+                Row(
+                    modifier = Modifier.weight(1f, fill = false),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    Icon(
+                        LuUsers,
+                        contentDescription = null,
+                        modifier = Modifier.size(14.dp),
+                        tint = if (dark) Color(0xFFF4F4F5) else Color(0xFF18181B),
+                    )
+                    Text(
+                        text = "$s1 ↔ $s2",
+                        color = if (dark) Color(0xFFD4D4D8) else Color(0xFF3F3F46),
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f, fill = false),
+                    )
+                    if (turns > 0) {
+                        Text(
+                            text = if (en) "· $turns turns" else "· $turns أدوار",
+                            color = if (dark) Color(0xFFA1A1AA) else Color(0xFF71717A),
+                            fontSize = 11.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            style = TextStyle(fontFeatureSettings = "tnum"),
+                            maxLines = 1,
+                        )
+                    }
+                }
+
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    if (isWide) {
+                        Text(
+                            text = if (en) "Enter: Next speaker · Shift+Enter: Same speaker" else "Enter: المتحدث التالي · Shift+Enter: نفس المتحدث",
+                            color = if (dark) Color(0xFF71717A) else Color(0xFFA1A1AA),
+                            fontSize = 10.sp,
+                            maxLines = 1,
+                        )
+                    }
+                    val btnShape = RoundedCornerShape(6.dp)
+                    Box(
+                        modifier = Modifier
+                            .clip(btnShape)
+                            .background(if (dark) Color(0xFF18181B) else Color.White)
+                            .border(1.dp, if (dark) Color(0xFF3F3F46) else Color(0xFFE4E4E7), btnShape)
+                            .clickable(onClick = onInsertNextSpeaker)
+                            .padding(horizontal = 8.dp, vertical = 3.dp)
+                            .semantics {
+                                role = Role.Button
+                                contentDescription = if (en) "Insert next speaker line" else "إدراج سطر المتحدث التالي"
+                            },
+                    ) {
+                        Text(
+                            text = "+ $nextSpeaker:",
+                            color = if (dark) Color(0xFFE4E4E7) else Color(0xFF27272A),
+                            fontSize = 11.sp,
+                            fontWeight = FontWeight.Bold,
+                            maxLines = 1,
+                        )
+                    }
+                    Text(
+                        text = if (en) "Edit names" else "تعديل الاسمين",
+                        color = if (dark) Color(0xFFA1A1AA) else Color(0xFF71717A),
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.Bold,
+                        textDecoration = TextDecoration.Underline,
+                        maxLines = 1,
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(6.dp))
+                            .clickable(onClick = onEditNames)
+                            .padding(horizontal = 2.dp, vertical = 2.dp),
+                    )
+                }
+            }
+            Box(Modifier.fillMaxWidth().height(1.dp).background(dividerColor))
+        }
+    }
+}
+
+// ───────────────────────── G2-095 Infographic Smart Suggestion Chip ─────────────────────────
+
+/** Exact AI Studio TextChatPanel.tsx line 2176 keyword regex for infographic suggestions. */
+val INFOGRAPHIC_TRIGGER_REGEX = Regex(
+    "(?:مقارنة|إحصائيات|احصائيات|نسبة|أرقام|بيانات|مخطط|إنفوجرافيك|انفوجرافيك|جدول|ترتيب|معدل|توزيع|vs|versus|growth|stats|infographic)",
+    RegexOption.IGNORE_CASE,
+)
+
+/** 1:1 Compose vector of `naje-persona-designer-data.svg` (3 gradient bars + gold dot). */
+@Composable fun NajeDesignerDataIcon(modifier: Modifier = Modifier.size(20.dp)) {
+    val gradIndigo = remember { Brush.linearGradient(listOf(Color(0xFF818CF8), Color(0xFF7C3AED))) }
+    val gradGold = remember { Brush.linearGradient(listOf(Color(0xFFFCD34D), Color(0xFFF59E0B))) }
+    Canvas(modifier) {
+        val sx = size.width / 48f
+        val sy = size.height / 48f
+        val rx = 1.5f * sx
+        val ry = 1.5f * sy
+        drawRoundRect(gradIndigo, topLeft = Offset(8f * sx, 30f * sy), size = Size(7f * sx, 12f * sy), cornerRadius = CornerRadius(rx, ry))
+        drawRoundRect(gradGold, topLeft = Offset(18f * sx, 20f * sy), size = Size(7f * sx, 22f * sy), cornerRadius = CornerRadius(rx, ry))
+        drawRoundRect(gradIndigo, topLeft = Offset(28f * sx, 12f * sy), size = Size(7f * sx, 30f * sy), cornerRadius = CornerRadius(rx, ry))
+        drawCircle(gradGold, radius = 3f * minOf(sx, sy), center = Offset(12f * sx, 18f * sy))
+    }
+}
+
+/** 1:1 Compose vector of `naje-spark.svg` (4-point indigo + gold star). */
+@Composable fun NajeSparkIcon(modifier: Modifier = Modifier.size(12.dp)) {
+    val gradIndigo = remember { Brush.linearGradient(listOf(Color(0xFF818CF8), Color(0xFF7C3AED))) }
+    val gradGold = remember { Brush.linearGradient(listOf(Color(0xFFFCD34D), Color(0xFFF59E0B))) }
+    Canvas(modifier) {
+        val cx = size.width / 2f
+        val cy = size.height / 2f
+        val rOuter = size.minDimension * 0.44f
+        val rInner = size.minDimension * 0.12f
+        val star = Path().apply {
+            moveTo(cx, cy - rOuter)
+            lineTo(cx + rInner, cy - rInner)
+            lineTo(cx + rOuter, cy)
+            lineTo(cx + rInner, cy + rInner)
+            lineTo(cx, cy + rOuter)
+            lineTo(cx - rInner, cy + rInner)
+            lineTo(cx - rOuter, cy)
+            lineTo(cx - rInner, cy - rInner)
+            close()
+        }
+        drawPath(star, brush = gradIndigo)
+        drawPath(star, brush = gradGold, alpha = 0.45f)
+    }
+}
+
+/** 1:1 Compose vector of `naje-ruler-spec.svg` (tilted -15° indigo ruler with white ticks). */
+@Composable fun NajeRulerSpecIcon(modifier: Modifier = Modifier.size(12.dp)) {
+    val gradIndigo = remember { Brush.linearGradient(listOf(Color(0xFF818CF8), Color(0xFF7C3AED))) }
+    Canvas(modifier) {
+        val sx = size.width / 48f
+        val sy = size.height / 48f
+        rotate(-15f, pivot = Offset(size.width / 2f, size.height / 2f)) {
+            drawRoundRect(
+                brush = gradIndigo,
+                topLeft = Offset(6f * sx, 19f * sy),
+                size = Size(36f * sx, 10f * sy),
+                cornerRadius = CornerRadius(2f * sx, 2f * sy),
+            )
+            val tickStroke = (1.8f * sx).coerceAtLeast(1f)
+            listOf(12f to 25f, 18f to 23.5f, 24f to 25f, 30f to 23.5f, 36f to 25f).forEach { (x, yEnd) ->
+                drawLine(Color.White, Offset(x * sx, 19f * sy), Offset(x * sx, yEnd * sy), strokeWidth = tickStroke)
+            }
+        }
+    }
+}
+
+/** Exact 1:1 port of TextChatPanel.tsx Infographic Smart Suggestion Chip (lines 2174-2220). */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable fun InfographicSuggestionChip(
+    onSmartInfographic: () -> Unit,
+    onBrowseTemplates: () -> Unit,
+    onDismiss: () -> Unit,
+) {
+    val ctx = LocalContext.current
+    val en = Lang.en
+    val dark = IsDark
+    val chipShape = RoundedCornerShape(12.dp)
+    val promptText = WebData.t(
+        ctx,
+        "studio.convertDataInfographic",
+        if (en) "Would you like to turn this data into a professional infographic with The Designer?"
+        else "بتحب تحوّل هالبيانات لإنفوجرافيك مرئي احترافي عبر «المصمم»؟",
+    )
+    val smartBtnLabel = WebData.t(
+        ctx,
+        "studio.smartInfographicBtn",
+        if (en) "Smart Infographic" else "تصميم إنفوجرافيك ذكي",
+    )
+    val browseBtnLabel = WebData.t(
+        ctx,
+        "studio.browseTemplatesBtn",
+        if (en) "Browse Templates" else "تصفّح الهياكل والقوالب",
+    )
+    val closeLabel = WebData.t(
+        ctx,
+        "chatui.closeSuggestion",
+        if (en) "Dismiss suggestion" else "إغلاق الاقتراح",
+    )
+
+    BoxWithConstraints(
+        Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 4.dp, vertical = 4.dp)
+            .clip(chipShape)
+            .background(if (dark) Color(0xFF09090B) else Color.White)
+            .border(1.dp, if (dark) Color(0xFF27272A) else Color(0xFFE4E4E7), chipShape)
+            .padding(10.dp),
+    ) {
+        val isWide = maxWidth >= 520.dp
+        @Composable fun HeaderRow(mod: Modifier = Modifier) {
+            Row(mod, verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                NajeDesignerDataIcon(Modifier.size(20.dp))
+                Text(
+                    text = promptText,
+                    color = if (dark) Color(0xFFE5E7EB) else Color(0xFF1F2937),
+                    fontSize = 12.sp,
+                    fontWeight = FontWeight.Medium,
+                    lineHeight = 18.sp,
+                )
+            }
+        }
+        @Composable fun ActionsRow() {
+            FlowRow(
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalArrangement = Arrangement.spacedBy(6.dp),
+                itemVerticalAlignment = Alignment.CenterVertically,
+            ) {
+                Row(
+                    modifier = Modifier
+                        .pressScale(.96f)
+                        .clip(RoundedCornerShape(8.dp))
+                        .background(if (dark) Color.White else Color(0xFF18181B))
+                        .clickable(onClick = onSmartInfographic)
+                        .padding(horizontal = 10.dp, vertical = 5.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(5.dp),
+                ) {
+                    NajeSparkIcon(Modifier.size(12.dp))
+                    Text(
+                        text = smartBtnLabel,
+                        color = if (dark) Color(0xFF18181B) else Color.White,
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.Bold,
+                        maxLines = 1,
+                    )
+                }
+                Row(
+                    modifier = Modifier
+                        .pressScale(.96f)
+                        .clip(RoundedCornerShape(8.dp))
+                        .background(if (dark) Color(0xFF1F2937) else Color(0xFFF3F4F6))
+                        .border(1.dp, if (dark) Color(0xFF374151) else Color(0xFFD1D5DB), RoundedCornerShape(8.dp))
+                        .clickable(onClick = onBrowseTemplates)
+                        .padding(horizontal = 10.dp, vertical = 5.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(5.dp),
+                ) {
+                    NajeRulerSpecIcon(Modifier.size(12.dp))
+                    Text(
+                        text = browseBtnLabel,
+                        color = if (dark) Color(0xFFE5E7EB) else Color(0xFF374151),
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.Bold,
+                        maxLines = 1,
+                    )
+                }
+                Box(
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(8.dp))
+                        .clickable(onClick = onDismiss)
+                        .padding(4.dp)
+                        .semantics { role = Role.Button; contentDescription = closeLabel },
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(LuX, contentDescription = closeLabel, modifier = Modifier.size(14.dp), tint = Color(0xFF9CA3AF))
+                }
+            }
+        }
+
+        if (isWide) {
+            Row(
+                Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween,
+            ) {
+                HeaderRow(Modifier.weight(1f).padding(end = 10.dp))
+                ActionsRow()
+            }
+        } else {
+            Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                HeaderRow(Modifier.fillMaxWidth())
+                ActionsRow()
+            }
+        }
+    }
+}
+
+// ───────────────────────── G2-101 Infographic Templates Modal ─────────────────────────
+
+private data class InfographicTemplateSpec(
+    val id: String,
+    val fallbackName: String,
+    val fallbackDesc: String,
+    val samplePrompt: String,
+)
+
+private val INFOGRAPHIC_TEMPLATES = listOf(
+    InfographicTemplateSpec(
+        id = "infographic_mixed_hybrid",
+        fallbackName = "دمج ذكي شامل (Mixed Hybrid)",
+        fallbackDesc = "ترك ناجي يدمج بين مؤشرات الأرقام، المقارنات، والتوزيع النسبي في بوستر واحد متكامل.",
+        samplePrompt = "صمم إنفوجرافيك دمج ذكي شامل يجمع بين أبرز الأرقام والمقارنات والتوزيع النسبي في لوحة واحدة متكاملة.",
+    ),
+    InfographicTemplateSpec(
+        id = "infographic_stats_grid",
+        fallbackName = "شبكة مؤشرات وإحصائيات",
+        fallbackDesc = "إبراز 3 إلى 6 أرقام ونسب مع مؤشرات التغير والتقييم بوضوح.",
+        samplePrompt = "صمم إنفوجرافيك شبكة إحصائيات يعرض نمو المبيعات بنسبة 94% وعدد المستخدمين 3.8M وزمن الاستجابة 15ms",
+    ),
+    InfographicTemplateSpec(
+        id = "infographic_comparison",
+        fallbackName = "مقارنة شاملة وجدولية",
+        fallbackDesc = "مقارنة دقيقة بين خيارات متعددة مع أشرطة التقدم وبطاقات الإيجابيات.",
+        samplePrompt = "صمم إنفوجرافيك مقارنة شاملة بين الخطة الأساسية والخطة الاحترافية مع مقارنة الميزات والأسعار",
+    ),
+    InfographicTemplateSpec(
+        id = "infographic_timeline",
+        fallbackName = "خط زمني وخارطة طريق",
+        fallbackDesc = "تسلسل مراحل ومحطات زمنية مع مسار رسومي متصل ونقاط ملونة.",
+        samplePrompt = "صمم إنفوجرافيك خط زمني لمراحل إطلاق المشروع من التأسيس والتجهيز حتى الإطلاق والتوسع",
+    ),
+    InfographicTemplateSpec(
+        id = "infographic_process_steps",
+        fallbackName = "خطوات إجرائية متسلسلة",
+        fallbackDesc = "توضيح سير العمل أو الخطوات الإجرائية بترتيب منطقي وأيقونات مميزة.",
+        samplePrompt = "صمم إنفوجرافيك خطوات العمل المتسلسلة لعملية الشراء والتوصيل وخدمة ما بعد البيع",
+    ),
+    InfographicTemplateSpec(
+        id = "infographic_market_share",
+        fallbackName = "توزيع الحصص والنسب",
+        fallbackDesc = "مخطط دائري وحصص سوقية واضحة مع دليل تصنيفات ملون.",
+        samplePrompt = "صمم إنفوجرافيك توزيع الحصص السوقية لقطاع التجارة الإلكترونية لعام 2025 مع دليل النسب",
+    ),
+    InfographicTemplateSpec(
+        id = "infographic_before_after",
+        fallbackName = "مقارنة قبل وبعد التحول",
+        fallbackDesc = "مقارنة مباشرة جنباً إلى جنب توضح فرق الكفاءة والأثر والنتائج.",
+        samplePrompt = "صمم إنفوجرافيك مقارنة قبل وبعد لتوضيح توفير الوقت من 48 ساعة إلى 3 دقائق ومضاعفة الإنتاجية",
+    ),
+)
+
+private fun catIg(ctx: android.content.Context, id: String, field: String, fallback: String): String =
+    WebData.t(ctx, "chatui.ig.$id.$field", fallback)
+
+/** Crystal-clear Compose vector previews mirroring AI Studio `INFOGRAPHIC_THUMBNAILS` (infographicThumbnails.ts). */
+@Composable private fun InfographicThumbnailPreview(templateId: String, modifier: Modifier = Modifier) {
+    val bgBrush = remember(templateId) {
+        if (templateId == "infographic_mixed_hybrid") Brush.linearGradient(listOf(Color(0xFF14112E), Color(0xFF080714)))
+        else Brush.linearGradient(listOf(Color(0xFF0F1123), Color(0xFF070811)))
+    }
+    val cardFill = Color(0xFF181534)
+    val headerFill = Color(0xFF1E1B4B)
+    val gold = Color(0xFFFBBF24)
+    val sky = Color(0xFF38BDF8)
+    val indigo = Color(0xFF6366F1)
+    val emerald = Color(0xFF10B981)
+    val pink = Color(0xFFEC4899)
+    val red = Color(0xFFEF4444)
+    val slate = Color(0xFFCBD5E1)
+    val muted = Color(0xFF94A3B8)
+
+    Box(
+        modifier
+            .fillMaxWidth()
+            .aspectRatio(16f / 10f)
+            .clip(RoundedCornerShape(12.dp))
+            .background(bgBrush)
+            .padding(10.dp),
+    ) {
+        when (templateId) {
+            "infographic_stats_grid" -> Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Box(Modifier.fillMaxWidth().clip(RoundedCornerShape(5.dp)).background(headerFill).border(0.75.dp, indigo.copy(alpha = 0.3f), RoundedCornerShape(5.dp)).padding(vertical = 3.dp), contentAlignment = Alignment.Center) {
+                    Text("مؤشرات الأداء الرئيسية", color = gold, fontSize = 9.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+                }
+                Row(Modifier.fillMaxWidth().weight(1f), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    listOf(
+                        Triple("94%", "نسبة الرضا", "▲ +12%" to emerald),
+                        Triple("3.8M", "المستخدمين", "▲ قياسي" to sky),
+                        Triple("15ms", "زمن الاستجابة", "فائق" to emerald),
+                    ).forEachIndexed { idx, (num, lbl, badge) ->
+                        Column(
+                            Modifier.weight(1f).fillMaxHeight().clip(RoundedCornerShape(8.dp)).background(cardFill).border(0.75.dp, (if (idx == 1) gold else indigo).copy(alpha = 0.3f), RoundedCornerShape(8.dp)).padding(4.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.SpaceEvenly,
+                        ) {
+                            Text(num, color = if (idx == 1) sky else gold, fontSize = 14.sp, fontWeight = FontWeight.Black, maxLines = 1)
+                            Text(lbl, color = slate, fontSize = 7.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+                            Text(badge.first, Modifier.clip(RoundedCornerShape(999.dp)).background(badge.second.copy(alpha = 0.2f)).padding(horizontal = 6.dp, vertical = 1.dp), color = badge.second, fontSize = 6.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+                        }
+                    }
+                }
+            }
+
+            "infographic_comparison" -> Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Box(Modifier.fillMaxWidth().clip(RoundedCornerShape(5.dp)).background(headerFill).border(0.75.dp, indigo.copy(alpha = 0.3f), RoundedCornerShape(5.dp)).padding(vertical = 3.dp), contentAlignment = Alignment.Center) {
+                    Text("مقارنة المؤشرات والخيارات", color = sky, fontSize = 9.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+                }
+                Column(Modifier.fillMaxWidth().weight(1f), verticalArrangement = Arrangement.SpaceEvenly) {
+                    listOf(
+                        Triple("الخيار (أ) — المتطور", "92%", 0.92f to listOf(indigo, gold)),
+                        Triple("الخيار (ب) — القياسي", "68%", 0.68f to listOf(sky, indigo)),
+                        Triple("الخيار (ج) — الأساسي", "41%", 0.41f to listOf(Color(0xFFA855F7), pink)),
+                    ).forEach { (lbl, pct, bar) ->
+                        Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                                Text(lbl, color = slate, fontSize = 8.sp, maxLines = 1)
+                                Text(pct, color = bar.second.last(), fontSize = 8.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+                            }
+                            Box(Modifier.fillMaxWidth().height(7.dp).clip(CircleShape).background(headerFill)) {
+                                Box(Modifier.fillMaxWidth(bar.first).fillMaxHeight().clip(CircleShape).background(Brush.horizontalGradient(bar.second)))
+                            }
+                        }
+                    }
+                }
+            }
+
+            "infographic_timeline" -> Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Box(Modifier.fillMaxWidth().clip(RoundedCornerShape(5.dp)).background(headerFill).border(0.75.dp, indigo.copy(alpha = 0.3f), RoundedCornerShape(5.dp)).padding(vertical = 3.dp), contentAlignment = Alignment.Center) {
+                    Text("الخط الزمني وخارطة الطريق", color = gold, fontSize = 9.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+                }
+                Box(Modifier.fillMaxWidth().weight(1f)) {
+                    Canvas(Modifier.fillMaxSize()) {
+                        val lineX = size.width - 14.dp.toPx()
+                        drawLine(
+                            color = indigo,
+                            start = Offset(lineX, 14.dp.toPx()),
+                            end = Offset(lineX, size.height - 14.dp.toPx()),
+                            strokeWidth = 2.dp.toPx(),
+                            pathEffect = PathEffect.dashPathEffect(floatArrayOf(6f, 6f), 0f),
+                        )
+                    }
+                    Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.SpaceEvenly) {
+                        listOf(
+                            Triple("1", "مرحلة التأسيس والتجهيز", gold),
+                            Triple("2", "الإطلاق التجريبي والتحسين", sky),
+                            Triple("3", "التوسع والانتشار الكامل", emerald),
+                        ).forEach { (step, title, accent) ->
+                            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                Box(Modifier.weight(1f).clip(RoundedCornerShape(6.dp)).background(cardFill).border(0.75.dp, accent.copy(alpha = 0.25f), RoundedCornerShape(6.dp)).padding(horizontal = 8.dp, vertical = 4.dp), contentAlignment = Alignment.CenterEnd) {
+                                    Text(title, color = accent, fontSize = 8.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+                                }
+                                Box(Modifier.size(20.dp).clip(CircleShape).background(accent), contentAlignment = Alignment.Center) {
+                                    Text(step, color = Color(0xFF0F172A), fontSize = 8.sp, fontWeight = FontWeight.Black)
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
+            "infographic_process_steps" -> Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Box(Modifier.fillMaxWidth().clip(RoundedCornerShape(5.dp)).background(headerFill).border(0.75.dp, indigo.copy(alpha = 0.3f), RoundedCornerShape(5.dp)).padding(vertical = 3.dp), contentAlignment = Alignment.Center) {
+                    Text("خطوات العملية المتسلسلة", color = emerald, fontSize = 9.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+                }
+                Row(Modifier.fillMaxWidth().weight(1f), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    listOf(
+                        Triple("1", "التحليل" to "جمع المعطيات", indigo),
+                        Triple("2", "التنفيذ" to "البناء والتطوير", gold),
+                        Triple("3", "التسليم" to "التشغيل الفوري", emerald),
+                    ).forEach { (num, text, accent) ->
+                        Column(
+                            Modifier.weight(1f).fillMaxHeight().clip(RoundedCornerShape(8.dp)).background(cardFill).border(0.75.dp, accent.copy(alpha = 0.35f), RoundedCornerShape(8.dp)).padding(4.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.SpaceEvenly,
+                        ) {
+                            Box(Modifier.size(22.dp).clip(CircleShape).background(accent), contentAlignment = Alignment.Center) {
+                                Text(num, color = if (accent == indigo) Color.White else Color(0xFF0F172A), fontSize = 9.sp, fontWeight = FontWeight.Bold)
+                            }
+                            Text(text.first, color = if (accent == indigo) slate else accent, fontSize = 8.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+                            Text(text.second, color = muted, fontSize = 6.5.sp, maxLines = 1)
+                        }
+                    }
+                }
+            }
+
+            "infographic_market_share" -> Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Box(Modifier.fillMaxWidth().clip(RoundedCornerShape(5.dp)).background(headerFill).border(0.75.dp, indigo.copy(alpha = 0.3f), RoundedCornerShape(5.dp)).padding(vertical = 3.dp), contentAlignment = Alignment.Center) {
+                    Text("الحصص السوقية والتوزيع", color = pink, fontSize = 9.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+                }
+                Row(Modifier.fillMaxWidth().weight(1f).padding(horizontal = 6.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    Canvas(Modifier.size(64.dp)) {
+                        val sw = 12.dp.toPx()
+                        val stroke = Stroke(width = sw, cap = StrokeCap.Butt)
+                        val pad = sw / 2f
+                        val arcSize = Size(size.width - sw, size.height - sw)
+                        val tl = Offset(pad, pad)
+                        drawArc(headerFill, 0f, 360f, false, tl, arcSize, style = stroke)
+                        drawArc(indigo, -90f, 180f, false, tl, arcSize, style = stroke)
+                        drawArc(gold, 90f, 108f, false, tl, arcSize, style = stroke)
+                        drawArc(sky, 198f, 72f, false, tl, arcSize, style = stroke)
+                    }
+                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        listOf(indigo to "الريادة (50%)", gold to "المنافس الأول (30%)", sky to "بقية السوق (20%)").forEach { (c, lbl) ->
+                            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                Box(Modifier.size(8.dp).clip(RoundedCornerShape(2.dp)).background(c))
+                                Text(lbl, color = slate, fontSize = 8.sp, maxLines = 1)
+                            }
+                        }
+                    }
+                }
+            }
+
+            "infographic_before_after" -> Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Box(Modifier.fillMaxWidth().clip(RoundedCornerShape(5.dp)).background(headerFill).border(0.75.dp, indigo.copy(alpha = 0.3f), RoundedCornerShape(5.dp)).padding(vertical = 3.dp), contentAlignment = Alignment.Center) {
+                    Text("مقارنة الأداء: قبل وبعد", color = gold, fontSize = 9.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+                }
+                Row(Modifier.fillMaxWidth().weight(1f), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Column(
+                        Modifier.weight(1f).fillMaxHeight().clip(RoundedCornerShape(8.dp)).background(cardFill).border(0.75.dp, red.copy(alpha = 0.35f), RoundedCornerShape(8.dp)).padding(6.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.SpaceEvenly,
+                    ) {
+                        Text("قبل التطوير", color = red, fontSize = 9.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+                        Text("48h", color = muted, fontSize = 15.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+                        Text("وقت المعالجة", color = Color(0xFF64748B), fontSize = 7.sp, maxLines = 1)
+                        Text("تأخير وتعطيل", color = red, fontSize = 7.sp, maxLines = 1)
+                    }
+                    Column(
+                        Modifier.weight(1f).fillMaxHeight().clip(RoundedCornerShape(8.dp)).background(cardFill).border(0.75.dp, emerald.copy(alpha = 0.4f), RoundedCornerShape(8.dp)).padding(6.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.SpaceEvenly,
+                    ) {
+                        Text("بعد ناجي AI", color = emerald, fontSize = 9.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+                        Text("3 min", color = gold, fontSize = 15.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+                        Text("إنجاز فوري دقيق", color = slate, fontSize = 7.sp, maxLines = 1)
+                        Text("▲ توفير 96%", color = emerald, fontSize = 7.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+                    }
+                }
+            }
+
+            else -> Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Box(Modifier.fillMaxWidth().clip(RoundedCornerShape(5.dp)).background(headerFill).border(0.75.dp, gold.copy(alpha = 0.4f), RoundedCornerShape(5.dp)).padding(vertical = 2.dp), contentAlignment = Alignment.Center) {
+                    Text("دمج ذكي شامل (Mixed Hybrid)", color = gold, fontSize = 8.5.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+                }
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Row(Modifier.weight(1f).clip(RoundedCornerShape(6.dp)).background(cardFill).border(0.75.dp, indigo.copy(alpha = 0.3f), RoundedCornerShape(6.dp)).padding(horizontal = 8.dp, vertical = 5.dp), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                        Text("+98%", color = gold, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                        Text("كفاءة الأداء", color = slate, fontSize = 7.sp, maxLines = 1)
+                    }
+                    Row(Modifier.weight(1f).clip(RoundedCornerShape(6.dp)).background(cardFill).border(0.75.dp, sky.copy(alpha = 0.3f), RoundedCornerShape(6.dp)).padding(horizontal = 8.dp, vertical = 5.dp), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                        Text("4.2x", color = sky, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                        Text("معدل النمو", color = slate, fontSize = 7.sp, maxLines = 1)
+                    }
+                }
+                Row(Modifier.fillMaxWidth().weight(1f), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Column(Modifier.weight(0.36f).fillMaxHeight().clip(RoundedCornerShape(6.dp)).background(cardFill).border(0.75.dp, indigo.copy(alpha = 0.25f), RoundedCornerShape(6.dp)).padding(4.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.SpaceEvenly) {
+                        Canvas(Modifier.size(34.dp)) {
+                            val sw = 7.dp.toPx()
+                            val stroke = Stroke(width = sw, cap = StrokeCap.Butt)
+                            val pad = sw / 2f
+                            val arcSize = Size(size.width - sw, size.height - sw)
+                            val tl = Offset(pad, pad)
+                            drawArc(headerFill, 0f, 360f, false, tl, arcSize, style = stroke)
+                            drawArc(gold, -90f, 205f, false, tl, arcSize, style = stroke)
+                            drawArc(indigo, 115f, 155f, false, tl, arcSize, style = stroke)
+                        }
+                        Text("توزيع الحصص", color = Color(0xFFA5B4FC), fontSize = 6.5.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+                    }
+                    Column(Modifier.weight(0.64f).fillMaxHeight().clip(RoundedCornerShape(6.dp)).background(cardFill).border(0.75.dp, indigo.copy(alpha = 0.25f), RoundedCornerShape(6.dp)).padding(6.dp), verticalArrangement = Arrangement.SpaceEvenly) {
+                        listOf(Triple("1", 0.86f, indigo), Triple("2", 0.67f, gold), Triple("3", 0.95f, emerald)).forEach { (n, f, c) ->
+                            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+                                Box(Modifier.size(12.dp).clip(CircleShape).background(c), contentAlignment = Alignment.Center) {
+                                    Text(n, color = if (c == indigo) Color.White else Color(0xFF0F172A), fontSize = 6.5.sp, fontWeight = FontWeight.Bold)
+                                }
+                                Box(Modifier.weight(1f).height(7.dp).clip(RoundedCornerShape(3.dp)).background(headerFill)) {
+                                    Box(Modifier.fillMaxWidth(f).fillMaxHeight().clip(RoundedCornerShape(3.dp)).background(c))
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+/** Exact 1:1 port of TextChatPanel.tsx Infographic Starter Templates Modal (lines 2871-2974). */
+@Composable fun InfographicTemplatesModal(
+    isOpen: Boolean,
+    onClose: () -> Unit,
+    onSelectPrompt: (String) -> Unit,
+) {
+    if (!isOpen) return
+    val ctx = LocalContext.current
+    val en = Lang.en
+    val dark = IsDark
+    val modalBg = if (dark) Color(0xFF111827) else Color.White
+    val borderCol = if (dark) Color(0xFF1F2937) else Color(0xFFE5E7EB)
+    val headerBg = if (dark) Color(0x66030712) else Color(0x80F9FAFB)
+    val cardBg = if (dark) Color(0x66030712) else Color(0x80F9FAFB)
+    val titleText = WebData.t(ctx, "chatui.infographicStudioTitle", if (en) "Infographic studio — The Designer" else "استوديو الإنفوجرافيك — «المصمم»")
+    val descText = WebData.t(ctx, "chatui.infographicStudioDesc", if (en) "Pick a template or visual structure to start now — NAJE keeps color harmony and creative blending automatic." else "اختر قالباً أو هيكلاً بصرياً للبدء فوراً — يلتزم ناجي بالتناغم اللوني والدمج الإبداعي تلقائياً")
+    val useNowText = WebData.t(ctx, "chatui.useTemplateNow", if (en) "Use this template now" else "استخدام القالب فوراً")
+
+    Dialog(
+        onDismissRequest = onClose,
+        properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false),
+    ) {
+        Box(
+            Modifier
+                .fillMaxSize()
+                .background(Color.Black.copy(alpha = 0.60f))
+                .clickable(remember { androidx.compose.foundation.interaction.MutableInteractionSource() }, null, onClick = onClose)
+                .systemBarsPadding()
+                .padding(14.dp),
+            contentAlignment = Alignment.Center,
+        ) {
+            BoxWithConstraints(
+                Modifier
+                    .fillMaxWidth()
+                    .widthIn(max = 896.dp)
+                    .fillMaxHeight(0.90f)
+                    .shadow(24.dp, RoundedCornerShape(16.dp), ambientColor = Color(0x55000000), spotColor = Color(0x55000000))
+                    .clip(RoundedCornerShape(16.dp))
+                    .background(modalBg)
+                    .border(1.dp, borderCol, RoundedCornerShape(16.dp))
+                    .clickable(remember { androidx.compose.foundation.interaction.MutableInteractionSource() }, null) {},
+            ) {
+                val cols = when {
+                    maxWidth >= 780.dp -> 3
+                    maxWidth >= 520.dp -> 2
+                    else -> 1
+                }
+                Column(Modifier.fillMaxSize()) {
+                    // Modal Header
+                    Row(
+                        Modifier
+                            .fillMaxWidth()
+                            .background(headerBg)
+                            .padding(horizontal = 16.dp, vertical = 14.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                    ) {
+                        Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                            Box(
+                                Modifier
+                                    .size(40.dp)
+                                    .clip(RoundedCornerShape(12.dp))
+                                    .border(1.dp, if (dark) Color(0xFF3F3F46) else Color(0xFFE4E4E7), RoundedCornerShape(12.dp)),
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                NajeDesignerDataIcon(Modifier.size(24.dp))
+                            }
+                            Column(Modifier.weight(1f)) {
+                                Text(titleText, color = if (dark) Color.White else Color(0xFF111827), fontSize = 15.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                Text(descText, color = if (dark) Color(0xFF9CA3AF) else Color(0xFF6B7280), fontSize = 11.5.sp, lineHeight = 16.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                            }
+                        }
+                        Box(
+                            Modifier
+                                .padding(start = 8.dp)
+                                .clip(RoundedCornerShape(12.dp))
+                                .clickable(onClick = onClose)
+                                .padding(8.dp)
+                                .semantics { role = Role.Button; contentDescription = if (en) "Close" else "إغلاق" },
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Icon(LuX, null, Modifier.size(20.dp), tint = Color(0xFF9CA3AF))
+                        }
+                    }
+                    Box(Modifier.fillMaxWidth().height(1.dp).background(borderCol))
+
+                    // Templates Grid (7 templates)
+                    Column(
+                        Modifier
+                            .fillMaxWidth()
+                            .weight(1f)
+                            .verticalScroll(rememberScrollState())
+                            .padding(16.dp),
+                        verticalArrangement = Arrangement.spacedBy(14.dp),
+                    ) {
+                        INFOGRAPHIC_TEMPLATES.chunked(cols).forEach { rowItems ->
+                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+                                rowItems.forEach { tpl ->
+                                    val name = catIg(ctx, tpl.id, "name", tpl.fallbackName)
+                                    val desc = catIg(ctx, tpl.id, "desc", tpl.fallbackDesc)
+                                    Column(
+                                        Modifier
+                                            .weight(1f)
+                                            .pressScale(.98f)
+                                            .clip(RoundedCornerShape(16.dp))
+                                            .background(cardBg)
+                                            .border(1.dp, borderCol, RoundedCornerShape(16.dp))
+                                            .clickable { onSelectPrompt(tpl.samplePrompt) }
+                                            .padding(12.dp),
+                                        verticalArrangement = Arrangement.SpaceBetween,
+                                    ) {
+                                        Column {
+                                            Box(
+                                                Modifier
+                                                    .fillMaxWidth()
+                                                    .padding(bottom = 10.dp)
+                                                    .clip(RoundedCornerShape(12.dp))
+                                                    .border(1.dp, if (dark) Color(0xFF1F2937) else Color(0x99E5E7EB), RoundedCornerShape(12.dp)),
+                                            ) {
+                                                InfographicThumbnailPreview(tpl.id)
+                                            }
+                                            Text(name, color = if (dark) Color.White else Color(0xFF111827), fontSize = 13.5.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                            Spacer(Modifier.height(4.dp))
+                                            Text(desc, color = if (dark) Color(0xFF9CA3AF) else Color(0xFF6B7280), fontSize = 11.5.sp, lineHeight = 17.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                                        }
+                                        Column(Modifier.padding(top = 10.dp)) {
+                                            Box(Modifier.fillMaxWidth().height(1.dp).background(if (dark) Color(0x991F2937) else Color(0x80E5E7EB)))
+                                            Row(
+                                                Modifier.fillMaxWidth().padding(top = 8.dp),
+                                                verticalAlignment = Alignment.CenterVertically,
+                                                horizontalArrangement = Arrangement.SpaceBetween,
+                                            ) {
+                                                Text(useNowText, color = if (dark) Color(0xFFE4E4E7) else Color(0xFF27272A), fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                                                Text(if (en) "→" else "←", color = if (dark) Color(0xFFE4E4E7) else Color(0xFF27272A), fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                                            }
+                                        }
+                                    }
+                                }
+                                repeat(cols - rowItems.size) { Spacer(Modifier.weight(1f)) }
+                            }
+                        }
+                    }
+                }
+            }
         }
     }
 }

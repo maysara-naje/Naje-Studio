@@ -1,5 +1,14 @@
 package com.qelva.naje
 
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
+import androidx.compose.animation.shrinkVertically
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.togetherWith
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.*
@@ -17,24 +26,42 @@ import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.graphics.vector.addPathNodes
 import androidx.compose.ui.semantics.*
 import kotlinx.coroutines.launch
-import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Popup
 import androidx.compose.ui.window.PopupProperties
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.Build
+import androidx.compose.material.icons.outlined.ChatBubbleOutline
+import androidx.compose.material.icons.outlined.ErrorOutline
+import androidx.compose.material.icons.outlined.KeyboardArrowDown
+import androidx.compose.material.icons.outlined.KeyboardArrowUp
+import androidx.compose.material.icons.outlined.Lightbulb
 import androidx.compose.material.icons.outlined.Psychology
+import androidx.compose.material.icons.outlined.Search
+import androidx.compose.material.icons.outlined.WarningAmber
+import android.content.Intent
+import android.net.Uri
+import org.json.JSONArray
+import org.json.JSONObject
 
 /** AI-Studio web look (naje-ui-ref/SPEC.md). Every value here is measured from the web build at 390×844; dark values follow the web's dark: classes. */
 object W {
@@ -84,19 +111,27 @@ private val W_STARTERS get() = listOf(
     WStarter("عالج، قص، أو حلّل أي ملف مرفق...", "Process, edit, or analyze any file...", "معالجة صورة وملف", "File & Image Tool", "ابنِ لي أداة تفاعلية حية لمعالجة الصورة أو الملف المرفق وتنفيذ: ", "Build a live interactive tool to process my attached image or file and: ", LuSlidersVertical),
     WStarter("ابتكر لعبة ذكية بقوانين حقيقية...", "Create a playable game with real rules...", "لعبة بقوانين حقيقية", "Playable Game", "ابتكر لعبة تفاعلية حقيقية كاملة القواعد وسلسة على الجوال عن ", "Create a complete, mobile-friendly playable game with real rules about ", LuGamepad2),
     WStarter("فاجئني بفكرة عشوائية وبنية حية...", "Surprise me with an open interactive build...", "فاجئني بفكرة ذكية", "Surprise Build", "اختر فكرة علمية أو هندسية أو إبداعية غير متوقعة وقدّمها بأقوى مزيج من الشرح الذكي والصور والمخطط والبيئة التفاعلية الحية.", "Pick a surprising scientific, engineering, or creative idea and showcase it with crisp prose, real visuals, diagrams, and a live interactive stage.", LuCompass))
-private val PHRASES_AR = listOf("كيف يمكنني مساعدتك اليوم؟", "أنا جاهز لمساعدتك في صياغة أفكارك ومشاريعك.", "بماذا ترغب أن نبدأ محادثتنا؟", "اطرح سؤالاً، صغ محتوى، أو استكشف حلاً جديداً.", "معك خطوة بخطوة للوصول إلى أفضل نتيجة.", "جاهز للإجابة والتحليل والكتابة الإبداعية.")
+private val PHRASES_AR = listOf(
+    "كيف بقدر أساعدك اليوم؟",
+    "جاهز أساعدك ترتّب أفكارك ومشاريعك.",
+    "بشو حاب نبلّش محادثتنا؟",
+    "اسأل أي سؤال، اكتب محتوى، أو استكشف حل جديد.",
+    "معك خطوة بخطوة لنوصل لأحسن نتيجة.",
+    "جاهز للإجابة والتحليل والكتابة الإبداعية.",
+)
 private val PHRASES_EN = listOf("How can I help you today?", "Ready to bring your ideas and projects to life.", "What would you like to start with?", "Ask a question, write content, or explore solutions.", "Here with you every step of the way.")
 
 fun webGreeting(hour: Int) = when (hour) { in 4..11 -> if (Lang.en) "Good morning" else "صباح الخير"; in 12..16 -> if (Lang.en) "Good afternoon" else "طاب يومك"
     in 17..21 -> if (Lang.en) "Good evening" else "مساء الخير"; else -> if (Lang.en) "Good night" else "طابت ليلتك" }
 
-/** web TextChatPanel welcome: serif greeting + rotating subline + six centred starter chips with icon tiles. */
+/** web TextChatPanel welcome: time-aware greeting (system default font) + rotating subline (4200ms) + starter chips. */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable fun AiWelcome(modifier: Modifier, name: String, pick: (String) -> Unit, sendNow: (String) -> Unit = pick, typing: Boolean = false) {
     val still = androidx.compose.ui.platform.LocalInspectionMode.current || PreviewFlags.screen != null
     val hour = remember { if (PreviewFlags.hour >= 0) PreviewFlags.hour else java.util.Calendar.getInstance().get(java.util.Calendar.HOUR_OF_DAY) }
     val phrases = if (Lang.en) PHRASES_EN else PHRASES_AR
     var pi by remember { mutableIntStateOf(if (still) 4 else 0) }
+    val subDyPx = with(LocalDensity.current) { 7.dp.roundToPx() }
     LaunchedEffect(still) { if (!still) while (true) { kotlinx.coroutines.delay(4200); pi = (pi + 1) % phrases.size } }
     BoxWithConstraints(modifier.clipToBounds().fillMaxWidth()) {
     val room = if (maxHeight == Dp.Infinity) 520.dp else maxHeight
@@ -114,7 +149,7 @@ fun webGreeting(hour: Int) = when (hour) { in 4..11 -> if (Lang.en) "Good mornin
     }
     else Column(Modifier.fillMaxWidth().heightIn(min = room).verticalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 8.dp), verticalArrangement = Arrangement.Center, horizontalAlignment = Alignment.CenterHorizontally) {
         Text(webGreeting(hour) + (if (Lang.en) ", " else "، ") + name, color = W.ink, fontFamily = FontFamily.Default, fontWeight = FontWeight.Normal,
-            fontSize = 24.sp, lineHeight = 34.sp, letterSpacing = 0.sp, textAlign = TextAlign.Center)
+            fontSize = 24.sp, lineHeight = 34.sp, letterSpacing = (-0.5).sp, textAlign = TextAlign.Center)
         // Live line (round 2): if the server is running a mission for this user, show what Naje is actually doing now
         // (mission title + the running step, from autonoma_missions). Only when nothing runs do the capability phrases rotate.
         var now by remember { mutableStateOf<String?>(if (PreviewFlags.sub == "now") (if (Lang.en) "Working on: Perfume landing page · step 2 of 3 · Generating product images" else "عم يشتغل على: صفحة هبوط للعطر · خطوة ٢ من ٣ · توليد صور المنتج") else null) }
@@ -133,11 +168,12 @@ fun webGreeting(hour: Int) = when (hour) { in 4..11 -> if (Lang.en) "Good mornin
             val pulse by rememberInfiniteTransition(label = "now").animateFloat(.35f, 1f, infiniteRepeatable(tween(900), RepeatMode.Reverse), label = "dot")
             Box(Modifier.size(6.dp).graphicsLayer { alpha = if (still) 1f else pulse }.clip(CircleShape).background(W.ink)); Spacer(Modifier.width(8.dp))
             Text(now!!, color = W.ink, fontSize = 12.sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis) }
-        else Box(Modifier.padding(top = 8.dp).height(28.dp), contentAlignment = Alignment.Center) {
+        else Box(Modifier.padding(top = 6.dp).height(28.dp).clipToBounds(), contentAlignment = Alignment.Center) {
             androidx.compose.animation.AnimatedContent(pi, transitionSpec = {
-                (androidx.compose.animation.fadeIn(tween(300)) + androidx.compose.animation.slideInVertically(tween(300, easing = FastOutSlowInEasing)) { 7 }) togetherWith
-                    (androidx.compose.animation.fadeOut(tween(300)) + androidx.compose.animation.slideOutVertically(tween(300)) { -7 }) }, label = "phrase") { i ->
-                Text(phrases[i % phrases.size], color = W.icon, fontSize = 12.sp, lineHeight = 16.sp, fontWeight = FontWeight.Medium, letterSpacing = 0.3.sp, textAlign = TextAlign.Center) } }
+                (fadeIn(tween(300, easing = LinearOutSlowInEasing)) + slideInVertically(tween(300, easing = LinearOutSlowInEasing)) { subDyPx }) togetherWith
+                    (fadeOut(tween(300, easing = LinearOutSlowInEasing)) + slideOutVertically(tween(300, easing = LinearOutSlowInEasing)) { -subDyPx })
+            }, label = "phrase") { i ->
+                Text(phrases[i % phrases.size], color = W.muted, fontSize = 12.sp, lineHeight = 16.sp, fontWeight = FontWeight.Medium, letterSpacing = 0.3.sp, textAlign = TextAlign.Center) } }
         Spacer(Modifier.height(24.dp))
         FlowRow(Modifier.fillMaxWidth().padding(vertical = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             W_STARTERS.forEach { s -> StarterChip(if (Lang.en) s.shortEn else s.shortAr, s.icon) { val p = if (Lang.en) s.pEn else s.pAr; if (s.direct) sendNow(p) else pick(p) } } }
@@ -408,6 +444,726 @@ private fun pinShortcut(ctx: android.content.Context, id: String?, title: String
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     row.forEach { v -> Box(Modifier.weight(1f)) { StarterChip(v.label, v.icon, fill = true) { onPick(v.prompt, v.dual) } } }
                     if (row.size == 1) Spacer(Modifier.weight(1f))
+                }
+            }
+        }
+    }
+}
+
+// ───────────────────────── G2-004 Maintenance Mode & NajeErrorCard ─────────────────────────
+/** Mirrors AI Studio `store.ts` `config/system_status` + `maintenanceDismissed`. */
+object SystemStatus {
+    var isMaintenance by mutableStateOf(false)
+    var title by mutableStateOf("")
+    var intro by mutableStateOf("")
+    var explanation by mutableStateOf("")
+    var solutions by mutableStateOf<List<String>>(emptyList())
+    var dismissed by mutableStateOf(false)
+    private var loaded = false
+
+    suspend fun load(force: Boolean = false) {
+        if (loaded && !force) return
+        loaded = true
+        runCatching { Backend.fsGet("config", "system_status") }.onSuccess { doc ->
+            isMaintenance = doc.optBoolean("isMaintenance", false)
+            title = doc.optString("title").orEmpty()
+            intro = doc.optString("intro").orEmpty()
+            explanation = doc.optString("explanation").orEmpty()
+            val arr = doc.optJSONArray("solutions")
+            solutions = if (arr != null) (0 until arr.length()).mapNotNull { arr.optString(it).takeIf { s -> s.isNotBlank() } } else emptyList()
+        }
+    }
+}
+
+/** AI Studio TextChatPanel Maintenance Mode Card wrapping NajeErrorCard with `chatui.maintenance*` keys. */
+@Composable fun MaintenanceModeCard(onClose: () -> Unit, modifier: Modifier = Modifier) {
+    val ctx = LocalContext.current
+    val en = Lang.en
+    val title = SystemStatus.title.ifBlank { WebData.t(ctx, "chatui.maintenanceTitle", if (en) "Services paused for development and fixes" else "الخدمات متوقّفة مؤقتاً للصيانة والتطوير") }
+    val intro = SystemStatus.intro.ifBlank { WebData.t(ctx, "chatui.maintenanceIntro", if (en) "Services are paused for development and fixes. Thank you." else "وقّفنا الخدمات شوي للتطوير والإصلاح، شكراً لصبركم.") }
+    val explanation = SystemStatus.explanation.ifBlank { WebData.t(ctx, "chatui.maintenanceExplanation", if (en) "The team is applying important updates and security improvements so the service is faster and more reliable. Everything returns as soon as the update is done." else "الفريق عم يشتغل حالياً على تحديثات مهمة وتحسينات أمنية للبنية التحتية عشان يكون الأداء أسرع وأحسن للكل. بس نخلّص بترجع كل الخدمات فوراً.") }
+    val sols = SystemStatus.solutions.ifEmpty {
+        listOf(
+            WebData.t(ctx, "chatui.maintenanceS1", if (en) "Please wait and come back later." else "استنّى شوي وارجع جرّب بعدين."),
+            WebData.t(ctx, "chatui.maintenanceS2", if (en) "Watch official notices for the moment service returns." else "تابع الإشعارات الرسمية لتعرف أول ما ترجع الخدمة تشتغل."),
+        )
+    }
+    val payload = remember(title, intro, explanation, sols) {
+        "__NAJE_ERROR_JSON__:" + JSONObject()
+            .put("emoji", "")
+            .put("title", title)
+            .put("intro", intro)
+            .put("explanation", explanation)
+            .put("solutions", JSONArray(sols))
+            .toString()
+    }
+    NajeErrorCard(jsonContent = payload, onClose = onClose, modifier = modifier)
+}
+
+/** AI Studio NajeStatusCard.tsx / NajeErrorCard: rose card with status, diagnosis box, solutions, WhatsApp CTA & admin dev log. */
+@Composable fun NajeErrorCard(jsonContent: String, onClose: (() -> Unit)? = null, modifier: Modifier = Modifier) {
+    val ctx = LocalContext.current
+    val clip = LocalClipboardManager.current
+    val en = Lang.en
+    var devOpen by remember { mutableStateOf(false) }
+    var copied by remember { mutableStateOf(false) }
+    val scope = rememberCoroutineScope()
+
+    val parsed = remember(jsonContent, en) {
+        var title = WebData.t(ctx, "chatui.errCard.title", if (en) "Something unexpected went wrong" else "صار خطأ غير متوقّع")
+        var intro = WebData.t(ctx, "chatui.errCard.intro", if (en) "Sorry — the system hit a technical problem while running your request." else "نعتذر منك، صارت مشكلة فنية وقت تنفيذ طلبك.")
+        var explanation = WebData.t(ctx, "chatui.errCard.explanation", if (en) "We couldn't identify the error precisely. Please try again later." else "ما قدرنا نحدّد سبب المشكلة بالضبط، جرّب كمان شوي.")
+        var solutions = listOf(
+            WebData.t(ctx, "chatui.errCard.s1", if (en) "Refresh and try again." else "حدّث الصفحة وجرّب مرة تانية."),
+            WebData.t(ctx, "chatui.errCard.s2", if (en) "Check your internet connection." else "تأكّد من اتصال الإنترنت عندك."),
+        )
+        var errorStr = ""
+        runCatching {
+            val clean = jsonContent.removePrefix("__NAJE_ERROR_JSON__:")
+            val o = JSONObject(clean)
+            o.optString("title").takeIf { it.isNotBlank() }?.let { title = it }
+            o.optString("intro").takeIf { it.isNotBlank() }?.let { intro = it }
+            o.optString("explanation").takeIf { it.isNotBlank() }?.let { explanation = it }
+            o.optJSONArray("solutions")?.let { a ->
+                val list = (0 until a.length()).mapNotNull { a.optString(it).takeIf { s -> s.isNotBlank() } }
+                if (list.isNotEmpty()) solutions = list
+            }
+            o.optString("errorStr").takeIf { it.isNotBlank() }?.let { errorStr = it }
+        }.onFailure { errorStr = jsonContent }
+        listOf(title, intro, explanation, errorStr) to solutions
+    }
+    val (title, intro, explanation, errorStr) = parsed.first
+    val solutions = parsed.second
+
+    val bg = if (IsDark) Color(0x334C0519) else Color(0xCCFFF1F2)
+    val border = if (IsDark) Color(0x33F43F5E) else Color(0xFFFECDD3)
+    val hair = if (IsDark) Color(0x26F43F5E) else Color(0xCCFECDD3)
+    val roseAccent = if (IsDark) Color(0xFFFB7185) else Color(0xFFBE123C)
+    val roseChipBg = if (IsDark) Color(0x26F43F5E) else Color(0xFFFFE4E6)
+    val roseChipTint = if (IsDark) Color(0xFFFDA4AF) else Color(0xFFBE123C)
+    val diagBg = if (IsDark) Color(0x4D000000) else Color(0xE6FFFFFF)
+
+    Column(
+        modifier
+            .fillMaxWidth()
+            .shadow(if (IsDark) 0.dp else 1.dp, RoundedCornerShape(16.dp), ambientColor = Color(0x0D000000), spotColor = Color(0x0D000000))
+            .clip(RoundedCornerShape(16.dp))
+            .background(bg)
+            .border(1.dp, border, RoundedCornerShape(16.dp))
+            .padding(20.dp),
+        verticalArrangement = Arrangement.spacedBy(16.dp),
+    ) {
+        Row(
+            Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween,
+        ) {
+            Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Icon(Icons.Outlined.WarningAmber, null, Modifier.size(20.dp), tint = roseAccent)
+                Text(title, color = roseAccent, fontSize = 14.sp, fontWeight = FontWeight.Black, letterSpacing = (-0.3).sp)
+            }
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                if (onClose != null) {
+                    Box(
+                        Modifier
+                            .clip(RoundedCornerShape(8.dp))
+                            .background(roseChipBg)
+                            .clickable(onClick = onClose)
+                            .padding(4.dp)
+                            .semantics { role = Role.Button; contentDescription = WebData.t(ctx, "shared.closeCard", if (en) "Close maintenance card" else "إغلاق البطاقة") },
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Icon(LuX, null, Modifier.size(16.dp), tint = roseChipTint)
+                    }
+                }
+                Box(
+                    Modifier
+                        .clip(RoundedCornerShape(8.dp))
+                        .background(roseChipBg)
+                        .padding(4.dp),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(Icons.Outlined.WarningAmber, null, Modifier.size(16.dp), tint = roseChipTint)
+                }
+            }
+        }
+        Box(Modifier.fillMaxWidth().height(1.dp).background(hair))
+
+        // Official Statement
+        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            Text(
+                WebData.t(ctx, "chatui.errCard.status", if (en) "Status details:" else "تفاصيل الحالة:"),
+                color = roseAccent, fontSize = 11.sp, fontWeight = FontWeight.Black, letterSpacing = 0.5.sp,
+            )
+            Text(intro, color = W.ink, fontSize = 14.sp, fontWeight = FontWeight.Medium, lineHeight = 22.sp)
+        }
+
+        // Technical Diagnosis
+        Column(
+            Modifier
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(12.dp))
+                .background(diagBg)
+                .border(1.dp, hair, RoundedCornerShape(12.dp))
+                .padding(14.dp),
+            verticalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                Icon(Icons.Outlined.Build, null, Modifier.size(14.dp), tint = roseAccent)
+                Text(
+                    WebData.t(ctx, "chatui.errCard.cause", if (en) "Likely cause:" else "السبب المتوقع:"),
+                    color = roseAccent, fontSize = 11.sp, fontWeight = FontWeight.Black, letterSpacing = 0.5.sp,
+                )
+            }
+            Text(explanation, color = if (IsDark) Color(0xFFD4D4D8) else Color(0xFF3F3F46), fontSize = 12.sp, fontWeight = FontWeight.Medium, lineHeight = 19.sp)
+        }
+
+        // Proposed Solutions
+        if (solutions.isNotEmpty()) {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Icon(Icons.Outlined.Lightbulb, null, Modifier.size(14.dp), tint = W.ink)
+                    Text(
+                        WebData.t(ctx, "chatui.errCard.steps", if (en) "Suggested next steps:" else "خطوات الحل المقترحة:"),
+                        color = W.ink, fontSize = 11.sp, fontWeight = FontWeight.Black, letterSpacing = 0.5.sp,
+                    )
+                }
+                Column(Modifier.padding(start = 4.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    solutions.forEach { sol ->
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.Top) {
+                            Text(if (en) "▶" else "◀", color = W.ink, fontSize = 11.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 2.dp))
+                            Text(sol, color = W.zinc800, fontSize = 12.sp, fontWeight = FontWeight.Medium, lineHeight = 19.sp, modifier = Modifier.weight(1f))
+                        }
+                    }
+                }
+            }
+        }
+
+        // WhatsApp Support CTA (non-admin)
+        if (!UserFlags.admin) {
+            Box(Modifier.fillMaxWidth().height(1.dp).background(hair))
+            val rawPhone = "+970567929170"
+            Row(
+                Modifier
+                    .fillMaxWidth()
+                    .pressScale(.97f)
+                    .clip(RoundedCornerShape(12.dp))
+                    .background(Color(0xFF059669))
+                    .clickable {
+                        val u = Backend.auth?.currentUser
+                        val unknown = WebData.t(ctx, "shared.unknownPerson", if (en) "Unknown" else "غير معروف")
+                        val tpl = WebData.t(
+                            ctx, "chatui.errCard.whatsappBody",
+                            if (en) "Hello NAJE support team\nI hit a technical error:\n\n*Error title:* {{title}}\n*Statement:* {{intro}}\n*Diagnosis:* {{explanation}}\n*User name:* {{name}}\n*Email:* {{email}}"
+                            else "مرحبا فريق دعم ناجي\nعم أواجه مشكلة فنية بالتطبيق:\n\n*عنوان الخطأ:* {{title}}\n*البيان:* {{intro}}\n*التشخيص:* {{explanation}}\n*الاسم:* {{name}}\n*البريد:* {{email}}",
+                        )
+                        val body = tpl
+                            .replace("{{title}}", title)
+                            .replace("{{intro}}", intro)
+                            .replace("{{explanation}}", explanation)
+                            .replace("{{name}}", u?.displayName?.ifBlank { null } ?: unknown)
+                            .replace("{{email}}", u?.email?.ifBlank { null } ?: unknown)
+                        runCatching { ctx.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://wa.me/970567929170?text=" + Uri.encode(body)))) }
+                    }
+                    .padding(horizontal = 16.dp, vertical = 10.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.Center,
+            ) {
+                Icon(Icons.Outlined.ChatBubbleOutline, null, Modifier.size(16.dp), tint = Color.White)
+                Spacer(Modifier.width(8.dp))
+                Text(
+                    WebData.t(ctx, "chatui.errCard.whatsappCta", if (en) "Contact NAJE support on WhatsApp" else "تواصل مع دعم ناجي على واتس آب") + " ($rawPhone)",
+                    color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.Black, textAlign = TextAlign.Center,
+                )
+            }
+        }
+
+        // Admin Developer Log
+        if (UserFlags.admin && errorStr.isNotBlank()) {
+            Box(Modifier.fillMaxWidth().height(1.dp).background(hair))
+            Column {
+                Row(
+                    Modifier.fillMaxWidth().clickable { devOpen = !devOpen }.padding(vertical = 4.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                ) {
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Icon(Icons.Outlined.Search, null, Modifier.size(14.dp), tint = if (IsDark) Color(0xFF818CF8) else Color(0xFF4F46E5))
+                        Text(
+                            WebData.t(ctx, "chatui.errCard.devLog", if (en) "Show technical error details" else "عرض تفاصيل الخطأ الفنية للمطورين"),
+                            color = if (IsDark) Color(0xFF818CF8) else Color(0xFF4F46E5), fontSize = 12.sp, fontWeight = FontWeight.SemiBold,
+                        )
+                    }
+                    Icon(if (devOpen) Icons.Outlined.KeyboardArrowUp else Icons.Outlined.KeyboardArrowDown, null, Modifier.size(16.dp), tint = if (IsDark) Color(0xFF818CF8) else Color(0xFF4F46E5))
+                }
+                AnimatedVisibility(visible = devOpen, enter = expandVertically(tween(200)) + fadeIn(tween(200)), exit = shrinkVertically(tween(200)) + fadeOut(tween(160))) {
+                    Box(
+                        Modifier
+                            .padding(top = 10.dp)
+                            .fillMaxWidth()
+                            .heightIn(max = 192.dp)
+                            .clip(RoundedCornerShape(12.dp))
+                            .background(if (IsDark) Color(0x99000000) else Color.White)
+                            .border(1.dp, if (IsDark) Color(0xFF1F2937) else Color(0xFF4B5563), RoundedCornerShape(12.dp))
+                            .padding(12.dp),
+                    ) {
+                        Text(errorStr, Modifier.fillMaxWidth().padding(end = 32.dp).verticalScroll(rememberScrollState()), color = if (IsDark) Color(0xFF9CA3AF) else Color(0xFF1F2937), fontSize = 10.sp, fontFamily = FontFamily.Monospace, lineHeight = 14.sp)
+                        Box(
+                            Modifier
+                                .align(Alignment.TopEnd)
+                                .clip(RoundedCornerShape(8.dp))
+                                .background(if (IsDark) Color(0xCC111827) else Color.White)
+                                .border(1.dp, if (IsDark) Color(0xFF1F2937) else Color(0xFF4B5563), RoundedCornerShape(8.dp))
+                                .clickable {
+                                    clip.setText(AnnotatedString(errorStr))
+                                    copied = true
+                                    scope.launch { kotlinx.coroutines.delay(2000); copied = false }
+                                }
+                                .padding(6.dp),
+                        ) {
+                            Icon(if (copied) LuCheck else LuCopy, null, Modifier.size(12.dp), tint = if (IsDark) Color(0xFF9CA3AF) else Color(0xFF1F2937))
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+// ───────────────────────── G2-005 Temporary Chat Stealth Banner ─────────────────────────
+private val StealthGhostBody: ImageVector by lazy {
+    ImageVector.Builder("stealth-ghost-body", 18.dp, 18.dp, 36f, 36f).apply {
+        addPath(
+            addPathNodes("M18 5C11.925 5 7 9.925 7 16V29.5C7 30.6 7.9 31.5 9 31.5C9.7 31.5 10.3 31.1 10.7 30.5L12.5 28L14.3 30.5C14.7 31.1 15.3 31.5 16 31.5C16.7 31.5 17.3 31.1 17.7 30.5L18 30.1L18.3 30.5C18.7 31.1 19.3 31.5 20 31.5C20.7 31.5 21.3 31.1 21.7 30.5L23.5 28L25.3 30.5C25.7 31.1 26.3 31.5 27 31.5C28.1 31.5 29 30.6 29 29.5V16C29 9.925 24.075 5 18 5Z"),
+            fill = SolidColor(Color.Black),
+        )
+    }.build()
+}
+
+private val StealthGhostEyes: ImageVector by lazy {
+    ImageVector.Builder("stealth-ghost-eyes", 18.dp, 18.dp, 36f, 36f).apply {
+        addPath(
+            addPathNodes("M12.2 16.5a1.8 1.8 0 1 0 3.6 0a1.8 1.8 0 1 0 -3.6 0z M20.2 16.5a1.8 1.8 0 1 0 3.6 0a1.8 1.8 0 1 0 -3.6 0z"),
+            fill = SolidColor(Color.White),
+        )
+    }.build()
+}
+
+/** AI Studio TextChatPanel Temporary Chat Stealth Banner: motion(opacity/y -10/scale 0.98→1→0.98), max-w-xl, p-3.5, shadow-xs, 36×36 ghost SVG + eyes. */
+@Composable fun StealthTempBanner(visible: Boolean, onClose: (() -> Unit)? = null) {
+    val dyPx = with(LocalDensity.current) { (-10).dp.roundToPx() }
+    val still = LocalStill.current
+    AnimatedVisibility(
+        visible = visible,
+        enter = if (still) fadeIn(snap()) else fadeIn(tween(220, easing = LinearOutSlowInEasing)) +
+            slideInVertically(tween(220, easing = LinearOutSlowInEasing)) { dyPx } +
+            scaleIn(tween(220, easing = LinearOutSlowInEasing), initialScale = 0.98f),
+        exit = fadeOut(tween(180, easing = FastOutLinearInEasing)) +
+            slideOutVertically(tween(180, easing = FastOutLinearInEasing)) { dyPx } +
+            scaleOut(tween(180, easing = FastOutLinearInEasing), targetScale = 0.98f),
+    ) {
+        val dark = IsDark
+        val shape = RoundedCornerShape(16.dp)
+        Box(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp), contentAlignment = Alignment.Center) {
+            Row(
+                Modifier
+                    .fillMaxWidth()
+                    .widthIn(max = 576.dp)
+                    .shadow(if (dark) 0.dp else 1.dp, shape, ambientColor = Color(0x0D000000), spotColor = Color(0x0D000000))
+                    .clip(shape)
+                    .background(if (dark) Color(0xFF18181B) else Color(0xFFFAFAFA))
+                    .border(1.dp, if (dark) Color(0xFF27272A) else Color(0xCCE4E4E7), shape)
+                    .padding(14.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                Box(
+                    Modifier
+                        .size(32.dp)
+                        .clip(RoundedCornerShape(12.dp))
+                        .background(if (dark) Color(0xFF27272A) else Color(0xB3E4E4E7)),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Box(Modifier.size(18.dp), contentAlignment = Alignment.Center) {
+                        Icon(StealthGhostBody, null, Modifier.fillMaxSize(), tint = if (dark) Color.White else Color(0xFF18181B))
+                        Icon(StealthGhostEyes, null, Modifier.fillMaxSize(), tint = if (dark) Color(0xFF0C0D10) else Color.White)
+                    }
+                }
+                Column(Modifier.weight(1f)) {
+                    Text(
+                        if (Lang.en) "Incognito Chat Active" else "وضع الدردشة المؤقتة مفعّل",
+                        color = if (dark) Color(0xFFF4F4F5) else Color(0xFF18181B),
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.Bold,
+                    )
+                    Text(
+                        if (Lang.en) "Messages stay out of history and will disappear upon leaving." else "هاي المحادثة ما بتنحفظ بالسجل وبتختفي لحالها بس تطلع.",
+                        color = if (dark) Color(0xFFA1A1AA) else Color(0xFF71717A),
+                        fontSize = 11.sp,
+                        lineHeight = 16.sp,
+                        modifier = Modifier.padding(top = 2.dp),
+                    )
+                }
+                if (onClose != null) {
+                    Text(
+                        if (Lang.en) "Close" else "إغلاق",
+                        Modifier
+                            .clip(RoundedCornerShape(8.dp))
+                            .clickable(onClick = onClose)
+                            .padding(horizontal = 8.dp, vertical = 4.dp),
+                        color = if (dark) Color(0xFFD4D4D8) else Color(0xFF3F3F46),
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.Bold,
+                    )
+                }
+            }
+        }
+    }
+}
+
+// ───────────────────────── G2-008 Exact .naje-mark Badge ─────────────────────────
+/** AI Studio `.naje-mark` CSS (index.css:587-628): 22dp pill, white/zinc-950 inverted border + 220ms landing animation. */
+@Composable fun NajeCheckMark(modifier: Modifier = Modifier) {
+    val still = LocalStill.current || reducedMotion()
+    val prog = remember { Animatable(if (still) 1f else 0f) }
+    LaunchedEffect(Unit) { if (!still) prog.animateTo(1f, tween(220, easing = LinearOutSlowInEasing)) }
+    val p = prog.value
+    val scale = if (p < 0.65f) 0.7f + (0.35f * (p / 0.65f)) else 1.05f - (0.05f * ((p - 0.65f) / 0.35f))
+    val tyDp = if (p < 0.65f) -5f + (6f * (p / 0.65f)) else 1f - (1f * ((p - 0.65f) / 0.35f))
+    val alpha = if (p < 0.65f) (p / 0.65f).coerceIn(0f, 1f) else 1f
+    val dark = IsDark
+    Box(
+        modifier
+            .graphicsLayer {
+                scaleX = scale
+                scaleY = scale
+                translationY = tyDp * density
+                this.alpha = alpha
+            }
+            .defaultMinSize(minWidth = 22.dp, minHeight = 22.dp)
+            .height(22.dp)
+            .clip(CircleShape)
+            .background(if (dark) Color(0xFF09090B) else Color.White)
+            .border(1.dp, if (dark) Color.White else Color(0xFF09090B), CircleShape)
+            .padding(horizontal = 5.dp),
+        contentAlignment = Alignment.Center,
+    ) {
+        Text("✔", color = if (dark) Color.White else Color(0xFF09090B), fontSize = 12.sp, lineHeight = 12.sp, fontWeight = FontWeight.Bold)
+    }
+}
+
+// ───────────────────────── G2-009 Document Settings Inline Drop-up Panel ─────────────────────────
+private data class DocTypeOption(val id: String, val arLabel: String, val enLabel: String, val arDesc: String, val enDesc: String, val icon: ImageVector)
+
+private val DOC_TYPE_OPTIONS = listOf(
+    DocTypeOption("none", "بدون مستند", "No Document", "دردشة وبس", "Chat only", LuMessageSquare),
+    DocTypeOption("deck", "عرض شرائح", "Slide deck", "PDF و PPTX من المعاينة", "PDF and PPTX from preview", LuFilm),
+    DocTypeOption("pdf_doc", "مستند PDF", "PDF Document", "للتقارير والعروض المكتوبة", "For written reports & proposals", LuFileText),
+    DocTypeOption("docx", "Word", "Word (DOCX)", "قابل للتعديل", "Fully editable", LuPencil),
+    DocTypeOption("markdown", "ماركداون", "Markdown", "ملف .md", ".md file", LuFileCode),
+    DocTypeOption("csv", "جدول CSV", "CSV table", "صفوف قابلة للفتح", "Rows you can open", LuChartColumn),
+    DocTypeOption("json", "JSON", "JSON", "بيانات منظمة", "Structured data", LuCode2),
+    DocTypeOption("html", "صفحة HTML", "HTML page", "صفحة مستقلة", "Standalone page", LuLayoutGrid),
+    DocTypeOption("txt", "نص", "Text", "ملف نصي", "Plain text file", LuPencil),
+)
+
+/** Mirrors AI Studio `NajeSelect.tsx`: rounded-xl select field + popup menu with active checkmark. */
+@Composable fun NajeSelectField(value: String, options: List<Pair<String, String>>, onChange: (String) -> Unit, modifier: Modifier = Modifier) {
+    var open by remember { mutableStateOf(false) }
+    val dark = IsDark
+    val selectedLabel = options.firstOrNull { it.first == value }?.second ?: value
+    Box(modifier.fillMaxWidth()) {
+        Row(
+            Modifier
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(12.dp))
+                .background(if (dark) Color(0xFF111827) else Color.White)
+                .border(1.dp, if (dark) Color(0xFF1F2937) else Color(0xFFE5E7EB), RoundedCornerShape(12.dp))
+                .clickable { open = true }
+                .padding(horizontal = 12.dp, vertical = 10.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween,
+        ) {
+            Text(selectedLabel, color = if (dark) Color(0xFFF3F4F6) else Color(0xFF111827), fontSize = 12.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+            Icon(LuChevronDown, null, Modifier.size(14.dp), tint = W.muted)
+        }
+        DropdownMenu(
+            expanded = open,
+            onDismissRequest = { open = false },
+            containerColor = if (dark) Color(0xFF121214) else Color.White,
+            shape = RoundedCornerShape(14.dp),
+        ) {
+            options.forEach { (id, label) ->
+                val isSel = id == value
+                DropdownMenuItem(
+                    text = { Text(label, color = if (isSel) W.ink else W.zinc700, fontSize = 12.sp, fontWeight = if (isSel) FontWeight.Bold else FontWeight.Medium) },
+                    trailingIcon = if (isSel) ({ Icon(LuCheck, null, Modifier.size(14.dp), tint = W.ink) }) else null,
+                    onClick = { onChange(id); open = false },
+                )
+            }
+        }
+    }
+}
+
+private fun docUnitRate(paperSize: String): Double {
+    val docCfg = GenPricing.cfg?.optJSONObject("document")
+    val a4 = docCfg?.optDouble("a4PerPage", 0.15)?.takeIf { !it.isNaN() } ?: 0.15
+    val a5 = docCfg?.optDouble("a5PerPage", 0.10)?.takeIf { !it.isNaN() } ?: 0.10
+    return if (paperSize == "a5") a5 else a4
+}
+
+private fun docCalculatedCost(docType: String, paperSize: String, pagesCount: Int): Double =
+    if (docType == "pdf_doc" || docType == "docx") Math.round(pagesCount * docUnitRate(paperSize) * 100.0) / 100.0 else 0.0
+
+private fun fmtDocNumber(v: Double): String {
+    val r = Math.round(v * 100.0) / 100.0
+    return if (r % 1.0 == 0.0) r.toLong().toString() else r.toString()
+}
+
+/** AI Studio TextChatPanel `showDocSettings` inline drop-up panel: AnimatedVisibility height 0→auto, 9 docType buttons, slides/pages NajeSelect, cost warning bar & confirm button. */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable fun DocSettingsPanel(
+    visible: Boolean,
+    docType: String,
+    onDocType: (String) -> Unit,
+    slidesCount: Int,
+    onSlidesCount: (Int) -> Unit,
+    paperSize: String,
+    onPaperSize: (String) -> Unit,
+    pagesCount: Int,
+    onPagesCount: (Int) -> Unit,
+    onClose: () -> Unit,
+) {
+    val en = Lang.en
+    val dark = IsDark
+    AnimatedVisibility(
+        visible = visible,
+        enter = expandVertically(tween(240, easing = FastOutSlowInEasing)) + fadeIn(tween(200)),
+        exit = shrinkVertically(tween(200, easing = FastOutSlowInEasing)) + fadeOut(tween(160)),
+    ) {
+        Column(Modifier.fillMaxWidth().background(Color.Transparent)) {
+            Column(
+                Modifier
+                    .fillMaxWidth()
+                    .heightIn(max = 420.dp)
+                    .verticalScroll(rememberScrollState())
+                    .padding(horizontal = 8.dp, vertical = 10.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                // Header
+                Row(
+                    Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                ) {
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Icon(LuFileText, null, Modifier.size(16.dp), tint = if (dark) Color(0xFFA1A1AA) else Color(0xFF52525B))
+                        Text(
+                            if (en) "Generate Complete Document" else "توليد مستند متكامل",
+                            color = if (dark) Color.White else Color(0xFF111827),
+                            fontSize = 13.sp,
+                            fontWeight = FontWeight.Bold,
+                        )
+                    }
+                    Box(
+                        Modifier
+                            .clip(RoundedCornerShape(8.dp))
+                            .clickable(onClick = onClose)
+                            .padding(4.dp)
+                            .semantics { role = Role.Button; contentDescription = if (en) "Close" else "إغلاق" },
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Icon(LuX, null, Modifier.size(16.dp), tint = if (dark) Color(0xFF9CA3AF) else Color(0xFF1F2937))
+                    }
+                }
+                Box(Modifier.fillMaxWidth().height(1.dp).background(if (dark) Color(0x99111827) else Color(0xFFE5E7EB)))
+
+                // 9-option DocType Grid
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(
+                        if (en) "Target File Type:" else "نوع الملف المطلوب:",
+                        color = if (dark) Color(0xFF9CA3AF) else Color(0xFF1F2937),
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.Bold,
+                    )
+                    BoxWithConstraints(Modifier.fillMaxWidth()) {
+                        val cols = if (maxWidth >= 560.dp) 4 else 2
+                        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            DOC_TYPE_OPTIONS.chunked(cols).forEach { row ->
+                                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    row.forEach { opt ->
+                                        val isSel = docType == opt.id
+                                        val shape = RoundedCornerShape(12.dp)
+                                        Column(
+                                            Modifier
+                                                .weight(1f)
+                                                .then(if (isSel) Modifier.shadow(4.dp, shape, ambientColor = Color(0x3352525B), spotColor = Color(0x3352525B)) else Modifier)
+                                                .clip(shape)
+                                                .background(if (isSel) Color(0xFF52525B) else if (dark) Color(0xFF111827) else Color.White)
+                                                .border(1.dp, if (isSel) Color(0xFF71717A) else if (dark) Color(0xFF1F2937) else Color(0xFFE5E7EB), shape)
+                                                .clickable { onDocType(opt.id) }
+                                                .padding(8.dp),
+                                            horizontalAlignment = Alignment.CenterHorizontally,
+                                            verticalArrangement = Arrangement.spacedBy(3.dp),
+                                        ) {
+                                            Icon(opt.icon, null, Modifier.size(18.dp), tint = if (isSel) Color.White else if (dark) Color(0xFFD4D4D8) else Color(0xFF27272A))
+                                            Text(
+                                                if (en) opt.enLabel else opt.arLabel,
+                                                color = if (isSel) Color.White else if (dark) Color(0xFFE5E7EB) else Color(0xFF1F2937),
+                                                fontSize = 12.sp,
+                                                fontWeight = FontWeight.Bold,
+                                                textAlign = TextAlign.Center,
+                                                maxLines = 1,
+                                            )
+                                            Text(
+                                                if (en) opt.enDesc else opt.arDesc,
+                                                color = (if (isSel) Color.White else if (dark) Color(0xFF9CA3AF) else Color(0xFF1F2937)).copy(alpha = 0.7f),
+                                                fontSize = 9.sp,
+                                                lineHeight = 12.sp,
+                                                textAlign = TextAlign.Center,
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis,
+                                            )
+                                        }
+                                    }
+                                    repeat(cols - row.size) { Spacer(Modifier.weight(1f)) }
+                                }
+                            }
+                        }
+                    }
+                }
+
+                // Slides count (for deck / pptx / pdf_slides)
+                if (docType == "deck" || docType == "pptx" || docType == "pdf_slides") {
+                    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Text(
+                            if (en) "Requested slides count" else "عدد الشرائح المطلوبة",
+                            color = if (dark) Color(0xFF9CA3AF) else Color(0xFF1F2937),
+                            fontSize = 12.sp,
+                        )
+                        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            listOf(3, 5, 7, 10, 15, 20).forEach { num ->
+                                val isSel = slidesCount == num
+                                val shape = RoundedCornerShape(8.dp)
+                                Text(
+                                    if (en) "$num slides" else "$num شرائح",
+                                    Modifier
+                                        .clip(shape)
+                                        .background(if (isSel) Color(0x3352525B) else if (dark) Color(0xFF111827) else Color.White)
+                                        .border(1.dp, if (isSel) Color(0x8071717A) else if (dark) Color(0xFF1F2937) else Color(0xFFE5E7EB), shape)
+                                        .clickable { onSlidesCount(num) }
+                                        .padding(horizontal = 12.dp, vertical = 6.dp),
+                                    color = if (isSel) (if (dark) Color(0xFFA1A1AA) else Color(0xFF52525B)) else (if (dark) Color(0xFF9CA3AF) else Color(0xFF1F2937)),
+                                    fontSize = 12.sp,
+                                    fontWeight = FontWeight.Bold,
+                                )
+                            }
+                        }
+                    }
+                }
+
+                // Paper size & Approximate pages (for pdf_doc / docx) via NajeSelectField
+                if (docType == "pdf_doc" || docType == "docx") {
+                    val a4Rate = docUnitRate("a4")
+                    val a5Rate = docUnitRate("a5")
+                    val curRate = docUnitRate(paperSize)
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                            Text(if (en) "Page Size" else "مقاس الصفحة", color = if (dark) Color(0xFF9CA3AF) else Color(0xFF1F2937), fontSize = 12.sp)
+                            NajeSelectField(
+                                value = paperSize,
+                                options = listOf(
+                                    "a4" to "A4 (${fmtDocNumber(a4Rate)} ${if (en) "pts/page" else "نقطة/صفحة"})",
+                                    "a5" to "A5 (${fmtDocNumber(a5Rate)} ${if (en) "pts/page" else "نقطة/صفحة"})",
+                                ),
+                                onChange = onPaperSize,
+                            )
+                        }
+                        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                            Text(if (en) "Approximate pages count" else "عدد الصفحات التقريبي", color = if (dark) Color(0xFF9CA3AF) else Color(0xFF1F2937), fontSize = 12.sp)
+                            NajeSelectField(
+                                value = pagesCount.toString(),
+                                options = listOf(3, 5, 7, 10, 15, 20).map { cnt ->
+                                    val total = fmtDocNumber(cnt * curRate)
+                                    val label = if (en) "$cnt pages ($total pts)" else if (cnt <= 10) "$cnt صفحات ($total نقطة)" else "$cnt صفحة ($total نقطة)"
+                                    cnt.toString() to label
+                                },
+                                onChange = { it.toIntOrNull()?.let(onPagesCount) },
+                            )
+                        }
+                    }
+                }
+
+                // Cost warning bar + Confirm button
+                val cost = docCalculatedCost(docType, paperSize, pagesCount)
+                val barShape = RoundedCornerShape(12.dp)
+                Column(
+                    Modifier
+                        .fillMaxWidth()
+                        .clip(barShape)
+                        .background(if (dark) Color(0x1A71717A) else Color(0xFFFAFAFA))
+                        .border(1.dp, if (dark) Color(0x3371717A) else Color(0xFFA1A1AA), barShape)
+                        .padding(10.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Icon(Icons.Outlined.ErrorOutline, null, Modifier.size(14.dp), tint = if (dark) Color(0xFFD4D4D8) else Color(0xFF3F3F46))
+                        Text(
+                            if (en) "Cost: ${fmtDocNumber(cost)} points (deducted on send)" else "التكلفة: ${fmtDocNumber(cost)} نقطة (بتنخصم وقت الإرسال)",
+                            color = if (dark) Color(0xFFD4D4D8) else Color(0xFF3F3F46),
+                            fontSize = 11.sp,
+                            fontWeight = FontWeight.Medium,
+                            lineHeight = 15.sp,
+                        )
+                    }
+                    Box(
+                        Modifier
+                            .fillMaxWidth()
+                            .pressScale(.97f)
+                            .clip(RoundedCornerShape(8.dp))
+                            .background(Color(0xFF52525B))
+                            .clickable(onClick = onClose)
+                            .padding(horizontal = 16.dp, vertical = 7.dp),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Text(if (en) "Confirm" else "تأكيد", color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                    }
+                }
+            }
+            Box(Modifier.fillMaxWidth().height(1.dp).background(if (dark) Color(0x1AFFFFFF) else Color(0x66E5E7EB)))
+        }
+    }
+}
+
+/** Active document pill inside composer (TextChatPanel.tsx:2065-2084): toggles DocSettingsPanel or clears docType. */
+@Composable fun DocActiveBadge(docType: String, slidesCount: Int, pagesCount: Int, paperSize: String, onToggle: () -> Unit, onClear: (() -> Unit)? = null) {
+    if (docType == "none") return
+    val en = Lang.en
+    val dark = IsDark
+    val opt = DOC_TYPE_OPTIONS.firstOrNull { it.id == docType }
+    val typeName = if (en) (opt?.enLabel ?: docType) else (opt?.arLabel ?: docType)
+    val detail = when (docType) {
+        "deck", "pptx", "pdf_slides" -> if (en) "$slidesCount slides" else "$slidesCount شرائح"
+        "pdf_doc", "docx" -> if (en) "$pagesCount pages (${paperSize.uppercase()})" else "$pagesCount صفحات (${paperSize.uppercase()})"
+        else -> docType.uppercase()
+    }
+    Row(Modifier.fillMaxWidth().padding(horizontal = 4.dp, vertical = 2.dp), verticalAlignment = Alignment.CenterVertically) {
+        Row(
+            Modifier
+                .clip(RoundedCornerShape(12.dp))
+                .background(Color(0x2671717A))
+                .border(1.dp, Color(0x4071717A), RoundedCornerShape(12.dp))
+                .clickable(onClick = onToggle)
+                .padding(horizontal = 8.dp, vertical = 4.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(5.dp),
+        ) {
+            Icon(LuFileText, null, Modifier.size(13.dp), tint = if (dark) Color(0xFFA1A1AA) else Color(0xFF52525B))
+            Text("$typeName · $detail", color = if (dark) Color(0xFFA1A1AA) else Color(0xFF52525B), fontSize = 11.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+            Icon(LuChevronDown, null, Modifier.size(12.dp), tint = (if (dark) Color(0xFFA1A1AA) else Color(0xFF52525B)).copy(alpha = 0.7f))
+            if (onClear != null) {
+                Box(Modifier.clip(CircleShape).clickable(onClick = onClear).padding(2.dp)) {
+                    Icon(LuX, if (en) "Clear" else "إلغاء", Modifier.size(11.dp), tint = if (dark) Color(0xFFA1A1AA) else Color(0xFF52525B))
                 }
             }
         }

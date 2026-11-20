@@ -1016,7 +1016,10 @@ fun WebChatScreen(preview: Boolean, type: String, draft: String = "", sample: Li
         if (showMaintenance && msgs.isEmpty()) {
             MaintenanceModeCard(onClose = { SystemStatus.dismissed = true }, modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 16.dp))
         }
-        StealthTempBanner(visible = temp && msgs.isNotEmpty(), onClose = { TempLeave.ask(msgs.size) { TempChat.on = false } })
+        // G2-120: AI Studio «Incognito Chat Info Modal» (3 points) — opened by tapping the stealth banner text.
+        var showIncognitoModal by remember { mutableStateOf(preview && PreviewFlags.screen == "incognito") }
+        StealthTempBanner(visible = temp && msgs.isNotEmpty(), onClose = { TempLeave.ask(msgs.size) { TempChat.on = false } }, onInfo = { showIncognitoModal = true })
+        IncognitoInfoModal(visible = showIncognitoModal, onClose = { showIncognitoModal = false })
         // Temp chat: owner asked to drop the strip under the header — the centred TempEmpty text says it all.
         if (editSrc != null) Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
             Icon(if (mask != null) Icons.Outlined.Brush else Icons.Outlined.Edit, null, Modifier.size(16.dp), tint = Ink); Spacer(Modifier.width(8.dp))

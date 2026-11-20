@@ -52,6 +52,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.AccountBalanceWallet
 import androidx.compose.material.icons.outlined.Build
 import androidx.compose.material.icons.outlined.ChatBubbleOutline
+import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.Description
 import androidx.compose.material.icons.outlined.ErrorOutline
 import androidx.compose.material.icons.outlined.Folder
@@ -2077,7 +2078,7 @@ private val StealthGhostEyes: ImageVector by lazy {
 }
 
 /** AI Studio TextChatPanel Temporary Chat Stealth Banner: motion(opacity/y -10/scale 0.98→1→0.98), max-w-xl, p-3.5, shadow-xs, 36×36 ghost SVG + eyes. */
-@Composable fun StealthTempBanner(visible: Boolean, onClose: (() -> Unit)? = null) {
+@Composable fun StealthTempBanner(visible: Boolean, onClose: (() -> Unit)? = null, onInfo: (() -> Unit)? = null) {
     val dyPx = with(LocalDensity.current) { (-10).dp.roundToPx() }
     val still = LocalStill.current
     AnimatedVisibility(
@@ -2116,7 +2117,7 @@ private val StealthGhostEyes: ImageVector by lazy {
                         Icon(StealthGhostEyes, null, Modifier.fillMaxSize(), tint = if (dark) Color(0xFF0C0D10) else Color.White)
                     }
                 }
-                Column(Modifier.weight(1f)) {
+                Column(Modifier.weight(1f).then(if (onInfo != null) Modifier.clickable(remember { androidx.compose.foundation.interaction.MutableInteractionSource() }, null, onClick = onInfo) else Modifier)) {
                     Text(
                         if (Lang.en) "Incognito Chat Active" else "وضع الدردشة المؤقتة مفعّل",
                         color = if (dark) Color(0xFFF4F4F5) else Color(0xFF18181B),
@@ -2141,6 +2142,132 @@ private val StealthGhostEyes: ImageVector by lazy {
                         color = if (dark) Color(0xFFD4D4D8) else Color(0xFF3F3F46),
                         fontSize = 11.sp,
                         fontWeight = FontWeight.Bold,
+                    )
+                }
+            }
+        }
+    }
+}
+
+// ───────────────────────── G2-120 Incognito Chat Info Modal ─────────────────────────
+/**
+ * AI Studio TextChatPanel «Incognito Chat Info Modal»: black/40 backdrop (fade), max-w-md card
+ * (bg white / #12141C, rounded-2xl, p-6, shadow-2xl, zinc-200/zinc-800 border) entering from
+ * opacity 0 · scale .95 · y 10. Header (ghost tile + title + ✕, pb-3 border-b), three bullet points
+ * (no history saved / automatic deletion / complete privacy, py-4 space-y-3.5, 13sp), footer
+ * (pt-3 border-t, end-aligned zinc-900/white «Got it» button).
+ */
+@Composable fun IncognitoInfoModal(visible: Boolean, onClose: () -> Unit) {
+    if (!visible) return
+    val dark = IsDark
+    val en = Lang.en
+    val still = LocalStill.current
+    val shown = remember { Animatable(if (still) 1f else 0f) }
+    LaunchedEffect(Unit) { if (!still) shown.animateTo(1f, tween(200, easing = MotionEaseOut)) }
+    val scope = rememberCoroutineScope()
+    val close: () -> Unit = {
+        if (still) onClose() else scope.launch { shown.animateTo(0f, tween(160, easing = MotionEaseOut)); onClose() }
+    }
+    val cardShape = RoundedCornerShape(16.dp)
+    val divider = if (dark) Color(0xFF27272A) else Color(0xCCE4E4E7)
+    val strongCol = if (dark) Color(0xFFF4F4F5) else Color(0xFF18181B)
+    val bodyCol = if (dark) Color(0xFFD4D4D8) else Color(0xFF52525B)
+    Dialog(
+        onDismissRequest = close,
+        properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false),
+    ) {
+        Box(
+            Modifier
+                .fillMaxSize()
+                .background(Color.Black.copy(alpha = 0.40f * shown.value))
+                .clickable(remember { androidx.compose.foundation.interaction.MutableInteractionSource() }, null, onClick = close)
+                .systemBarsPadding()
+                .padding(16.dp),
+            contentAlignment = Alignment.Center,
+        ) {
+            Column(
+                Modifier
+                    .graphicsLayer {
+                        alpha = shown.value
+                        val sc = 0.95f + 0.05f * shown.value
+                        scaleX = sc
+                        scaleY = sc
+                        translationY = (1f - shown.value) * 10f * density
+                    }
+                    .fillMaxWidth()
+                    .widthIn(max = 448.dp)
+                    .shadow(24.dp, cardShape, ambientColor = Color(0x40000000), spotColor = Color(0x40000000))
+                    .clip(cardShape)
+                    .background(if (dark) Color(0xFF12141C) else Color.White)
+                    .border(1.dp, if (dark) Color(0xFF27272A) else Color(0xFFE4E4E7), cardShape)
+                    .clickable(remember { androidx.compose.foundation.interaction.MutableInteractionSource() }, null) {}
+                    .padding(24.dp),
+            ) {
+                // Header
+                Row(Modifier.fillMaxWidth().padding(bottom = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        Box(
+                            Modifier.size(32.dp).clip(RoundedCornerShape(12.dp)).background(if (dark) Color(0xFF27272A) else Color(0xFFF4F4F5)),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Box(Modifier.size(18.dp), contentAlignment = Alignment.Center) {
+                                Icon(StealthGhostBody, null, Modifier.fillMaxSize(), tint = if (dark) Color(0xFFF4F4F5) else Color(0xFF18181B))
+                                Icon(StealthGhostEyes, null, Modifier.fillMaxSize(), tint = if (dark) Color(0xFF0C0D10) else Color.White)
+                            }
+                        }
+                        Text(
+                            if (en) "About Incognito Chat" else "عن وضع الدردشة المؤقتة",
+                            color = strongCol, fontSize = 16.sp, fontWeight = FontWeight.Bold,
+                        )
+                    }
+                    Box(
+                        Modifier.clip(RoundedCornerShape(8.dp)).clickable(onClick = close).padding(4.dp),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Icon(Icons.Outlined.Close, if (en) "Close" else "سكّر", Modifier.size(16.dp), tint = Color(0xFFA1A1AA))
+                    }
+                }
+                Box(Modifier.fillMaxWidth().height(1.dp).background(divider))
+                // Points
+                Column(Modifier.fillMaxWidth().padding(vertical = 16.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+                    val points = if (en) listOf(
+                        "No History Saved:" to "Messages exist only in your current session and are not stored in database history.",
+                        "Automatic Deletion:" to "Tapping Close or leaving the chat clears everything permanently.",
+                        "Complete Privacy:" to "Conversations are never used for model training or search indexing.",
+                    ) else listOf(
+                        "ما في حفظ بالسجل:" to "الرسائل بتضل موجودة بس خلال جلستك، وما بتنسجل بقاعدة البيانات ولا بتنضاف لقائمة محادثاتك.",
+                        "حذف تلقائي:" to "لما تكبس «إغلاق» أو تطلع من المحادثة، بتختفي فوراً وما فيك ترجّعها.",
+                        "خصوصية كاملة:" to "نصوص هالمحادثة المؤقتة ما بتنستخدم لأي تدريب أو فهرسة بحث.",
+                    )
+                    points.forEach { (label, body) ->
+                        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                            Box(Modifier.padding(top = 8.dp).size(6.dp).clip(CircleShape).background(Color(0xFFA1A1AA)))
+                            Text(
+                                androidx.compose.ui.text.buildAnnotatedString {
+                                    pushStyle(androidx.compose.ui.text.SpanStyle(color = strongCol, fontWeight = FontWeight.SemiBold))
+                                    append(label)
+                                    pop()
+                                    append(" ")
+                                    append(body)
+                                },
+                                Modifier.weight(1f),
+                                color = bodyCol, fontSize = 13.sp, lineHeight = 21.sp,
+                            )
+                        }
+                    }
+                }
+                Box(Modifier.fillMaxWidth().height(1.dp).background(divider))
+                // Footer
+                Row(Modifier.fillMaxWidth().padding(top = 12.dp), horizontalArrangement = Arrangement.End) {
+                    Text(
+                        if (en) "Got it" else "تمام، فهمت",
+                        Modifier
+                            .clip(RoundedCornerShape(12.dp))
+                            .background(if (dark) Color.White else Color(0xFF18181B))
+                            .clickable(onClick = close)
+                            .padding(horizontal = 16.dp, vertical = 8.dp),
+                        color = if (dark) Color(0xFF18181B) else Color.White,
+                        fontSize = 12.sp, fontWeight = FontWeight.Bold,
                     )
                 }
             }

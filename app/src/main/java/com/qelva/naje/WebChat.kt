@@ -334,6 +334,16 @@ fun WebChatScreen(preview: Boolean, type: String, draft: String = "", sample: Li
     var inpaintImageUrl by remember { mutableStateOf<String?>(null) }
     var inpaintMsgId by remember { mutableStateOf<Long?>(null) }
     var isLiveCallActive by remember { mutableStateOf(preview && PreviewFlags.screen == "live-overlay") }
+    var activeClarificationKind by remember {
+        mutableStateOf<ClarificationKind?>(
+            when {
+                preview && PreviewFlags.screen == "clarify-github" -> ClarificationKind.GITHUB
+                preview && PreviewFlags.screen == "clarify-arch" -> ClarificationKind.ARCHITECTURE
+                else -> null
+            }
+        )
+    }
+    var showMicroDetailsModal by remember { mutableStateOf(preview && PreviewFlags.screen == "micro-details") }
     var liveCallDraft by remember {
         mutableStateOf<LiveCallDraftState?>(
             if (preview && PreviewFlags.screen == "live-overlay") {
@@ -351,6 +361,9 @@ fun WebChatScreen(preview: Boolean, type: String, draft: String = "", sample: Li
         if (!(preview && PreviewFlags.screen == "live-overlay")) {
             isLiveCallActive = false
             liveCallDraft = null
+        }
+        if (!(preview && PreviewFlags.screen in listOf("clarify-github", "clarify-arch"))) {
+            activeClarificationKind = null
         }
     }
     LaunchedEffect(preview) {
@@ -785,8 +798,8 @@ fun WebChatScreen(preview: Boolean, type: String, draft: String = "", sample: Li
             IconButton({ editSrc = null; mask = null }) { Icon(Icons.Outlined.Close, tr(R.string.s_c5f60175), Modifier.size(18.dp), tint = Muted) } }
         when {
             loading -> Box(Modifier.weight(1f).fillMaxWidth().padding(bottom = dockH), contentAlignment = Alignment.Center) { CircularProgressIndicator(Modifier.size(28.dp), strokeWidth = 2.5.dp) }
-            msgs.isEmpty() && !isLiveCallActive && temp -> TempEmpty(Modifier.weight(1f).padding(bottom = dockH))
-            msgs.isEmpty() && !isLiveCallActive -> WebEmpty(type, Modifier.weight(1f).padding(bottom = dockH), onType, tmpl, { tmpl = it; haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove) }, st.modelLabel(type), sendNow = { send(it) }, typing = input.isNotBlank(), st = st) { input = it }
+            msgs.isEmpty() && !isLiveCallActive && activeClarificationKind == null && temp -> TempEmpty(Modifier.weight(1f).padding(bottom = dockH))
+            msgs.isEmpty() && !isLiveCallActive && activeClarificationKind == null -> WebEmpty(type, Modifier.weight(1f).padding(bottom = dockH), onType, tmpl, { tmpl = it; haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove) }, st.modelLabel(type), sendNow = { send(it) }, typing = input.isNotBlank(), st = st) { input = it }
             else -> Box(Modifier.weight(1f).fillMaxWidth()) { LazyColumn(Modifier.fillMaxSize().pointerInput(Unit) { detectTapGestures(onTap = { threadFocus.clearFocus() }) }, state = list, contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 24.dp, bottom = 24.dp + dockH), verticalArrangement = Arrangement.spacedBy(24.dp)) {
                 if (showMaintenance) item(key = "maintenance_card") {
                     MaintenanceModeCard(onClose = { SystemStatus.dismissed = true }, modifier = Modifier.fillMaxWidth().padding(bottom = 16.dp))
@@ -865,6 +878,19 @@ fun WebChatScreen(preview: Boolean, type: String, draft: String = "", sample: Li
                     if (streaming && queued.isEmpty()) InkCaret(blinking = !LocalStill.current) else {
                     when (type) { "image" -> InkPlaceholder("image", st.aspect.split(":").let { (it.getOrNull(0)?.toFloatOrNull() ?: 1f) / (it.getOrNull(1)?.toFloatOrNull() ?: 1f) }, null); "video" -> Column { InkPlaceholder("video", if (st.videoAspect == "9:16") 9f / 16f else 16f / 9f, null); if (GenSegments.count > 1) SegmentTrack(GenSegments.index, GenSegments.count) }; "voice" -> InkPlaceholder("voice", 1f, null) }
                     Box(Modifier.clickable { workerId?.let { WorkLive.focus(it) }; WorkLive.open = true }.padding(top = if (type in listOf("image", "video", "voice")) 10.dp else 0.dp)) { if (type == "text" || type == "general") Column { AiThinking(lbl); if (queued.isNotEmpty()) LiveStatusQueued(queued.toList()) } else LiveStatus(lbl, queued.toList()) } } }
+                if (activeClarificationKind != null) {
+                    item(key = "active_clarification_card") {
+                        ActiveClarificationThreadCard(
+                            kind = activeClarificationKind!!,
+                            disabled = busy,
+                            onClose = { activeClarificationKind = null },
+                            onSubmitPlan = { compiledPrompt ->
+                                activeClarificationKind = null
+                                send(compiledPrompt)
+                            },
+                        )
+                    }
+                }
             }
             var seen by remember { mutableIntStateOf(msgs.size) }; LaunchedEffect(list.canScrollForward, msgs.size) { if (!list.canScrollForward) seen = msgs.size }
             Box(Modifier.matchParentSize().padding(bottom = dockH)) { JumpDown(list.canScrollForward, (msgs.size - seen).coerceAtLeast(0)) { scope.launch { list.animateScrollToItem(maxOf(0, list.layoutInfo.totalItemsCount - 1)) } } } }
@@ -968,6 +994,7 @@ fun WebChatScreen(preview: Boolean, type: String, draft: String = "", sample: Li
                     onSkills = if (textBox && !TempChat.on) ({ attachMenu = false; showAttachSkills = true }) else null, onConnectors = null,
                     onStyles = if (type == "image" || type == "video") ({ attachMenu = false; showTmpl = true }) else null,
                     onDocSettings = if (textBox || type == "document") ({ attachMenu = false; showDocSettings = !showDocSettings }) else null,
+                    onMicroDetails = if (textBox && !TempChat.on) ({ attachMenu = false; showMicroDetailsModal = true }) else null,
                     onPaste = if (!textBox) null else {
                         {
                             attachMenu = false
@@ -1014,6 +1041,18 @@ fun WebChatScreen(preview: Boolean, type: String, draft: String = "", sample: Li
             android.widget.Toast.makeText(ctx, tr(R.string.s_d0091352), android.widget.Toast.LENGTH_SHORT).show() } } }
     if (versions) VersionSheet(type, remoteId, preview, msgs.filter { it.role == "assistant" }, onRestore = { txt -> msgs.add(Msg("assistant", txt)) }) { versions = false }
     if (showSettings) SettingsSheet(type, st) { showSettings = false }
+    NajeMicroDetailsModal(
+        isOpen = showMicroDetailsModal,
+        onClose = { showMicroDetailsModal = false },
+        onInsertPlanningCard = { kind ->
+            activeClarificationKind = kind
+            scope.launch {
+                kotlinx.coroutines.delay(100)
+                val lastIdx = maxOf(0, list.layoutInfo.totalItemsCount - 1)
+                runCatching { list.animateScrollToItem(lastIdx) }
+            }
+        },
+    )
 }
 
 @Composable
@@ -1741,7 +1780,8 @@ fun playSample(voice: String) { runCatching { samplePlayer?.release(); samplePla
 /** §B4 + §B6: attach popover groups (camera/photos/files · skills/connectors) and think/search toggles. */
 @Composable fun AttachSheet(image: Boolean, onImage: () -> Unit, onCamera: () -> Unit, onFiles: () -> Unit, dismiss: () -> Unit,
     thinking: Boolean = false, onThinking: ((Boolean) -> Unit)? = null, search: Boolean = false, onSearch: ((Boolean) -> Unit)? = null,
-    onSkills: (() -> Unit)? = null, onConnectors: (() -> Unit)? = null, onPaste: (() -> Unit)? = null, onStyles: (() -> Unit)? = null, onDocSettings: (() -> Unit)? = null) =
+    onSkills: (() -> Unit)? = null, onConnectors: (() -> Unit)? = null, onPaste: (() -> Unit)? = null, onStyles: (() -> Unit)? = null, onDocSettings: (() -> Unit)? = null,
+    onMicroDetails: (() -> Unit)? = null) =
     Column(Modifier.padding(6.dp)) {
         @Composable fun row(ic: androidx.compose.ui.graphics.vector.ImageVector, label: String, go: () -> Unit, hint: String? = null, on: Boolean = false) {
             Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).clickable(onClick = go).padding(horizontal = 8.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -1760,11 +1800,12 @@ fun playSample(voice: String) { runCatching { samplePlayer?.release(); samplePla
         row(Icons.Outlined.PhotoCamera, if (Lang.en) "Open the camera" else "فتح الكاميرا", onCamera, if (Lang.en) "A photo from the camera" else "صورة من الكاميرا")
         row(Icons.Outlined.AttachFile, if (Lang.en) "Attach a file" else "إرفاق ملف", onFiles, if (Lang.en) "A document or media" else "مستند أو وسائط")
         if (onPaste != null) row(Icons.Outlined.ContentPaste, if (Lang.en) "Paste image" else "الصق صورة", onPaste)
-        // Skills / Connectors only when a real handler is wired — never dead buttons.
-        if (onSkills != null || onConnectors != null) {
+        // Skills / Connectors / Planning cards only when a real handler is wired — never dead buttons.
+        if (onSkills != null || onConnectors != null || onMicroDetails != null) {
             NajeDivider(Modifier.padding(vertical = 10.dp))
             onSkills?.let { go -> row(Icons.Outlined.Extension, if (Lang.en) "Skills" else "المهارات", go) }
             onConnectors?.let { go -> row(Icons.Outlined.Hub, if (Lang.en) "Connectors" else "الموصلات", go) }
+            onMicroDetails?.let { go -> row(LuSlidersHoriz, if (Lang.en) "Planning cards & details" else "بطاقات التخطيط والتفاصيل", go, if (Lang.en) "GitHub & architecture cards" else "بطاقة GitHub والتنفيذ الهندسي") }
         }
         if (onThinking != null || onSearch != null) {
             NajeDivider(Modifier.padding(vertical = 10.dp))

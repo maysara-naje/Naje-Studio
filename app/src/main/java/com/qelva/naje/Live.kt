@@ -33,6 +33,7 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.material.icons.automirrored.outlined.Send
 import androidx.compose.foundation.horizontalScroll
@@ -107,6 +108,145 @@ private val LuPlay: ImageVector by lazy {
 }
 private val LuArrowLeftRight: ImageVector by lazy {
     lu("arrow-left-right", "M8 3 4 7l4 4", "M4 7h16", "m16 21 4-4-4-4", "M20 17H4")
+}
+private val LuZap: ImageVector by lazy {
+    lu("zap", "M4 14a1 1 0 0 1-.78-1.63l9.9-10.2a.5.5 0 0 1 .86.46l-1.92 6.02A1 1 0 0 0 13 10h7a1 1 0 0 1 .78 1.63l-9.9 10.2a.5.5 0 0 1-.86-.46l1.92-6.02A1 1 0 0 0 11 14z")
+}
+private val LuSlidersHorizontal: ImageVector by lazy {
+    lu(
+        "sliders-horizontal",
+        "M21 4h-7", "M10 4H3",
+        "M21 12h-9", "M8 12H3",
+        "M21 20h-5", "M12 20H3",
+        "M14 2v4", "M8 10v4", "M16 18v4",
+    )
+}
+private val LuSearch: ImageVector by lazy {
+    lu("search", "M11 3a8 8 0 1 0 0 16a8 8 0 1 0 0-16z", "m21 21-4.34-4.34")
+}
+
+/** Voice script billing estimate (mirrors src/lib/voicePricing.ts calcVoicePointsCost). */
+data class VoiceCostEstimate(
+    val chars: Int,
+    val perChar: Double,
+    val cost: Double,
+)
+
+fun spokenTextFromVoiceScript(script: String): String {
+    if (script.isEmpty()) return ""
+    return script.split('\n').joinToString(" ") { line ->
+        val idx = line.indexOf(':')
+        if (idx >= 0) line.substring(idx + 1) else line
+    }
+}
+
+fun countBillableVoiceChars(text: String): Int {
+    if (text.isEmpty()) return 0
+    return text.replace(Regex("\\s+"), " ").trim().length
+}
+
+fun calcVoicePointsCost(
+    text: String,
+    tier: String = "core",
+    pointsPerCharacter: Double? = null,
+    pointsPerCharacterPro: Double? = null,
+    minCost: Double? = null,
+): VoiceCostEstimate {
+    val vCfg = GenPricing.cfg?.optJSONObject("voice")
+    val basePerChar = pointsPerCharacter
+        ?: vCfg?.optDouble("pointsPerCharacter", 0.01)?.takeIf { !it.isNaN() }
+        ?: 0.01
+    val proPerChar = pointsPerCharacterPro
+        ?: vCfg?.optDouble("pointsPerCharacterPro", basePerChar)?.takeIf { !it.isNaN() }
+        ?: basePerChar
+    val perChar = if (tier == "pro") proPerChar else basePerChar
+    val min = minCost
+        ?: vCfg?.optDouble("minCost", 0.1)?.takeIf { !it.isNaN() }
+        ?: 0.1
+    val chars = countBillableVoiceChars(text)
+    val cost = if (chars <= 0) min else maxOf(min, kotlin.math.round(chars * perChar * 10000.0) / 10000.0)
+    return VoiceCostEstimate(chars = chars, perChar = perChar, cost = cost)
+}
+
+data class DualScriptLine(
+    val speaker: String,
+    val speakerName: String,
+    val text: String,
+    val lineNum: Int,
+)
+
+data class DualScriptParseResult(
+    val parsed: List<DualScriptLine>,
+    val errors: List<String>,
+    val isValid: Boolean,
+    val isInformalNarrative: Boolean,
+)
+
+/** Mirrors VoiceChatPanel.tsx parseDualScriptLines. */
+fun parseDualScriptLines(text: String, spk1Name: String, spk2Name: String): DualScriptParseResult {
+    val lines = text.split('\n')
+    val spk1Trimmed = spk1Name.trim().lowercase(Locale.ROOT)
+    val spk2Trimmed = spk2Name.trim().lowercase(Locale.ROOT)
+    val parsed = mutableListOf<DualScriptLine>()
+    val errors = mutableListOf<String>()
+
+    val hasColons = text.contains(':')
+    val informalRegex = Regex("بيقول|ترد|قال|قالت|سأل|أجاب|بيحكي|تقول|بدون")
+    val isInformalNarrative = !hasColons || informalRegex.containsMatchIn(text)
+
+    var activeSpeaker: String? = null
+    var activeSpeakerName = ""
+
+    lines.forEachIndexed { i, rawLine ->
+        val line = rawLine.trim()
+        if (line.isEmpty()) return@forEachIndexed
+        val colonIdx = line.indexOf(':')
+        if (colonIdx == -1) {
+            if (activeSpeaker != null && parsed.isNotEmpty()) {
+                val prev = parsed.last()
+                parsed[parsed.lastIndex] = prev.copy(text = if (prev.text.isNotEmpty()) "${prev.text} $line" else line)
+                return@forEachIndexed
+            }
+            if (!isInformalNarrative) {
+                errors += L("السطر ${i + 1} ناقصه اسم المتحدث ($spk1Name:)", "Line ${i + 1} is missing a speaker prefix ($spk1Name:)")
+            }
+            parsed += DualScriptLine("informal", L("سرد", "Narrative"), line, i + 1)
+            return@forEachIndexed
+        }
+
+        val speakerPart = line.substring(0, colonIdx).trim()
+        val dialoguePart = line.substring(colonIdx + 1).trim()
+        val speakerLower = speakerPart.lowercase(Locale.ROOT)
+
+        when {
+            spk1Trimmed.isNotEmpty() && speakerLower == spk1Trimmed -> {
+                activeSpeaker = "speaker1"
+                activeSpeakerName = speakerPart
+                parsed += DualScriptLine("speaker1", speakerPart, dialoguePart, i + 1)
+            }
+            spk2Trimmed.isNotEmpty() && speakerLower == spk2Trimmed -> {
+                activeSpeaker = "speaker2"
+                activeSpeakerName = speakerPart
+                parsed += DualScriptLine("speaker2", speakerPart, dialoguePart, i + 1)
+            }
+            activeSpeaker != null && speakerPart.length > 28 && parsed.isNotEmpty() -> {
+                val prev = parsed.last()
+                parsed[parsed.lastIndex] = prev.copy(text = "${prev.text} $line".trim())
+            }
+            else -> {
+                activeSpeaker = null
+                activeSpeakerName = ""
+                if (!isInformalNarrative) {
+                    errors += L(
+                        "السطر ${i + 1}: المتحدث «$speakerPart» مش مطابق لـ $spk1Name أو $spk2Name",
+                        "Line ${i + 1}: Speaker \"$speakerPart\" doesn't match $spk1Name or $spk2Name"
+                    )
+                }
+                parsed += DualScriptLine("informal", speakerPart.ifEmpty { activeSpeakerName }, dialoguePart, i + 1)
+            }
+        }
+    }
+    return DualScriptParseResult(parsed, errors, errors.isEmpty(), isInformalNarrative)
 }
 
 /** Configuration produced by DualSpeakersSetupModal (mirrors VoiceChatPanel.tsx). */
@@ -288,19 +428,22 @@ class LiveSession(private val ctx: Context, private val scope: CoroutineScope) {
     private val am = ctx.getSystemService(Context.AUDIO_SERVICE) as AudioManager
     private var focus: AudioFocusRequest? = null
 
-    private var retries = 0; private var lastVoice = ""; private var lastPersona = "assistant"; private var lastDual: DualSpeakersConfig? = null
+    private var retries = 0; private var lastVoice = ""; private var lastPersona = "assistant"; private var lastDual: DualSpeakersConfig? = null; private var lastTier = "core"; private var lastDelivery = "default"
     var camera by mutableStateOf(false)
-    fun start(voice: String, persona: String = "assistant", dual: DualSpeakersConfig? = null) {
-        lastVoice = voice; lastPersona = persona; lastDual = dual
+    fun start(voice: String, persona: String = "assistant", dual: DualSpeakersConfig? = null, tier: String = "core", delivery: String = "default") {
+        lastVoice = voice; lastPersona = persona; lastDual = dual; lastTier = tier; lastDelivery = delivery
         jobs += scope.launch(Dispatchers.IO) {
             runCatching {
                 ws = Backend.socket("/api/live", object : WebSocketListener() {
                     override fun onOpen(w: WebSocket, r: Response) {
                         val payload = JSONObject().put("type", "start").put("voice", voice).put("persona", persona).put("lang", if (Lang.en) "en" else "ar")
+                            .put("voiceTier", tier).put("deliveryStyle", delivery)
                         if (dual != null) {
                             payload.put("voiceMode", "dual")
                                 .put("speaker1Name", dual.name1).put("speaker2Name", dual.name2)
                                 .put("speaker1Voice", dual.voice1).put("speaker2Voice", dual.voice2)
+                        } else {
+                            payload.put("voiceMode", "single")
                         }
                         w.send(payload.toString())
                     }
@@ -309,7 +452,7 @@ class LiveSession(private val ctx: Context, private val scope: CoroutineScope) {
                     override fun onFailure(w: WebSocket, e: Throwable, r: Response?) {
                         // A dropped network mid-call: one quiet reconnect (new metered session) before giving up.
                         if (status in listOf("listening", "speaking") && retries < 1 && r == null) { retries++; status = "reconnecting"; ws = null
-                            scope.launch { delay(1500); if (status == "reconnecting") start(lastVoice, lastPersona, lastDual) }; return }
+                            scope.launch { delay(1500); if (status == "reconnecting") start(lastVoice, lastPersona, lastDual, lastTier, lastDelivery) }; return }
                         if (status != "ended") { error = if (r?.code == 404) L("المكالمات المباشرة مش متاحة لسا.", "Live calls aren't available yet.") else L("انقطع الاتصال بالمكالمة.", "The call dropped."); stop() } }
                     override fun onClosed(w: WebSocket, c: Int, r: String) { stop() }
                 })
@@ -422,11 +565,15 @@ private var s0: LiveSession? = null
     var voice by remember { mutableStateOf(LiveVoices[0].first) }
     var persona by remember { mutableStateOf(if (preview) "kids_story" else Prefs.livePersona(ctx)) }
     var voiceMode by remember { mutableStateOf("single") }
+    var voiceTier by remember { mutableStateOf("core") }
+    var deliveryStyle by remember { mutableStateOf("default") }
+    var selectedStudioVoice by remember { mutableStateOf("Kore") }
     var speaker1Name by remember { mutableStateOf(L("عمر", "Omar")) }
     var speaker2Name by remember { mutableStateOf(L("سارة", "Sara")) }
     var speaker1Voice by remember { mutableStateOf("Puck") }
     var speaker2Voice by remember { mutableStateOf("Kore") }
     var showDualSetup by remember { mutableStateOf(preview && PreviewFlags.sub == "dual") }
+    var showVoiceStudio by remember { mutableStateOf(preview && PreviewFlags.sub == "studio") }
     var asked by remember { mutableStateOf(preview) }
     var granted by remember { mutableStateOf(preview || ContextCompat.checkSelfPermission(ctx, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) }
     val perm = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted = it; asked = true }
@@ -438,6 +585,13 @@ private var s0: LiveSession? = null
         if (st != "connecting") { seconds = 134; points = 1.34 /* sample data, preview only */
             captions.add(Caption("user", "ناجي، ساعدني أرتّب يومي بكرة", original = "ناجي ساعدني أرتب يومي بكره"))
             if (st != "listening") captions.add(Caption("naje", "أكيد. خلّينا نبدأ بالأهم: شو أول موعد عندك الصبح؟")) } } } }
+    val studioInput = remember(preview, s.captions.size) {
+        if (preview && PreviewFlags.sub == "studio") {
+            L("عمر: أهلاً فيك بحلقة اليوم، عندنا موضوع شيّق.\nسارة: أهلاً، مبسوطة بالحكي معك، خلّينا نبدأ!", "Omar: Welcome to today's episode.\nSara: Glad to be here, let's dive right in!")
+        } else {
+            s.captions.joinToString("\n") { it.text }
+        }
+    }
     // DETAILS #191 — captions on by default when system captions are enabled
     val sysCaptions = remember {
         runCatching {
@@ -447,14 +601,15 @@ private var s0: LiveSession? = null
     }
     var showCaptions by remember { mutableStateOf(preview || sysCaptions) }
     SideEffect { s0 = s }
-    var started by remember { mutableStateOf(preview && PreviewFlags.sub !in listOf("pick", "dual")) }
+    var started by remember { mutableStateOf(preview && PreviewFlags.sub !in listOf("pick", "dual", "studio")) }
+    LaunchedEffect(Unit) { if (!preview) GenPricing.load() }
     DisposableEffect(Unit) { onDispose { VoicePreviewPlayer.stop(); s.stop() } }
     val finish = { VoicePreviewPlayer.stop(); s.stop(); close() }
     val startNow = {
         VoicePreviewPlayer.stop()
         started = true
         val dualCfg = if (voiceMode == "dual") DualSpeakersConfig(speaker1Name, speaker2Name, speaker1Voice, speaker2Voice) else null
-        s.start(voice, persona, dualCfg)
+        s.start(voice, persona, dualCfg, tier = voiceTier, delivery = deliveryStyle)
     }
     Dialog(finish, DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)) {
         // Round 2 call screen: web-style quiet chrome · orb + one large live line · a single control dock.
@@ -465,20 +620,23 @@ private var s0: LiveSession? = null
                     Text(L("ناجي", "NAJE"), color = Ink, fontWeight = FontWeight.Bold, fontSize = 15.sp)
                     Text(if (!started || s.seconds == 0) L("بتنحسب حسب الاستهلاك الفعلي بالثانية", "Billed by actual use, per second")
                         else "%d:%02d  ·  %.1f %s".format(s.seconds / 60, s.seconds % 60, s.points, L("نقطة", "pt")), color = Muted, fontSize = 11.sp, fontWeight = FontWeight.Medium) }
-                Box(Modifier.width(36.dp)) { if (s.low) Box(Modifier.size(8.dp).clip(CircleShape).background(EndRed).semantics { contentDescription = L("الرصيد قرب يخلص", "Balance almost out") }) }
+                Box(Modifier.size(36.dp), contentAlignment = Alignment.Center) {
+                    WIconBtn(LuSlidersHorizontal, L("اللوحة الاحترافية للصوت والإخراج", "Voice Studio Settings"), size = 36.dp, glyph = 18.dp, tint = Ink) { showVoiceStudio = true }
+                    if (s.low) Box(Modifier.align(Alignment.TopEnd).padding(4.dp).size(8.dp).clip(CircleShape).background(EndRed).semantics { contentDescription = L("الرصيد قرب يخلص", "Balance almost out") })
+                }
             }
             s.insufficient?.let { ins -> InsufficientCard(ins, Modifier.padding(vertical = 6.dp)) }
             if (s.low && s.insufficient == null) Text(L("الرصيد قرب يخلص", "Balance is almost out"), color = EndRed, fontSize = 12.sp, fontWeight = FontWeight.SemiBold,
                 modifier = Modifier.clip(CircleShape).background(EndRed.copy(alpha = .08f)).padding(12.dp, 5.dp))
-            Spacer(Modifier.weight(.5f))
+            Spacer(Modifier.weight(if (!started) .18f else .5f))
             val small = androidx.compose.ui.platform.LocalConfiguration.current.screenHeightDp < 720
             androidx.compose.animation.AnimatedVisibility(started && s.camera) {
                 LiveCameraTile({ s.sendImage(it) }, Modifier.padding(bottom = 12.dp).fillMaxWidth(.62f).aspectRatio(3f / 4f), preview) }
-            NajeOrb(if (started) (if (s.muted) "muted" else s.status) else "idle", if (s.muted) 0f else s.inLevel, s.outLevel, size = if (s.camera) 96.dp else if (small) (if (started) 180.dp else 132.dp) else 220.dp)
+            NajeOrb(if (started) (if (s.muted) "muted" else s.status) else "idle", if (s.muted) 0f else s.inLevel, s.outLevel, size = if (s.camera) 96.dp else if (small) (if (started) 180.dp else 112.dp) else if (started) 220.dp else 148.dp)
             val stateLine = when { s.error != null -> s.error!!; !started -> L("اختار صوت ناجي وشخصيته", "Pick NAJE's voice and persona"); s.status == "connecting" -> L("عم يتّصل…", "Connecting…"); s.status == "reconnecting" -> L("الشبكة قطعت، عم نرجع نوصل…", "Network dropped, reconnecting…"); s.status == "speaking" -> L("ناجي عم يحكي", "NAJE is speaking"); s.status == "ended" -> L("خلصت المكالمة", "Call ended"); s.muted -> L("المايك مسكّر", "Mic is off"); else -> L("ناجي سامعك", "NAJE is listening") }
             Text(stateLine, color = if (s.error != null) EndRed else Muted, fontSize = 13.sp, fontWeight = FontWeight.Medium, modifier = Modifier.padding(top = 6.dp))
             // Live line: the newest caption, large and centred (previous turn small above it). Captions toggle in the dock.
-            Box(Modifier.weight(1f).fillMaxWidth().padding(top = 18.dp), contentAlignment = Alignment.TopCenter) {
+            Box(Modifier.weight(1f).fillMaxWidth().padding(top = 14.dp), contentAlignment = Alignment.TopCenter) {
                 if (started && showCaptions && s.captions.isNotEmpty()) Column(horizontalAlignment = Alignment.CenterHorizontally) {
                     val last = s.captions.last(); val prev = s.captions.getOrNull(s.captions.lastIndex - 1)
                     if (prev != null) Text(prev.text, color = Muted, fontSize = 13.sp, lineHeight = 20.sp, maxLines = 2, textAlign = androidx.compose.ui.text.style.TextAlign.Center, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
@@ -490,74 +648,156 @@ private var s0: LiveSession? = null
                     if (last.original != null) Text(if (showOrig) L("هاد اللي انسمع · اضغط للتصحيح", "As heard · tap for the fix") else L("ناجي صحّح كلمة · اضغط للأصل", "NAJE fixed a word · tap for the original"),
                         color = W.muted, fontSize = 11.sp, modifier = Modifier.padding(top = 4.dp))
                 }
-                if (!started) Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                if (!started) Column(
+                    modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(bottom = 12.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
+                    // G5-010: Speaker mode segmented toggle (صوت واحد / صوتان (حوار)) + Studio launcher
                     Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
-                        Text(L("الصوت", "Voice"), color = W.muted, fontSize = 11.sp, fontWeight = FontWeight.Bold)
-                        // Trigger for Two-Speaker Dual Dialogue Setup modal (VoiceChatPanel.tsx DualSpeakersSetupModal)
-                        val dualActive = voiceMode == "dual"
+                        VoiceSpeakerModeToggle(
+                            voiceMode = voiceMode,
+                            onModeChange = { nextMode ->
+                                voiceMode = nextMode
+                                if (nextMode == "dual") showDualSetup = true
+                            },
+                        )
                         Row(
                             modifier = Modifier
-                                .clip(RoundedCornerShape(8.dp))
-                                .background(if (dualActive) W.ink else W.zinc100)
-                                .border(1.dp, if (dualActive) W.ink else W.line, RoundedCornerShape(8.dp))
-                                .clickable { showDualSetup = true }
-                                .padding(horizontal = 8.dp, vertical = 4.dp)
-                                .semantics { role = Role.Button; contentDescription = L("إعداد الحوار الثنائي بين شخصين", "Two-Speaker Dialogue Setup") },
+                                .clip(RoundedCornerShape(10.dp))
+                                .background(if (IsDark) Color(0xFF131620) else Color(0xFFF8F8FA))
+                                .border(1.dp, if (IsDark) Color(0xFF27272A) else Color(0xFFE4E4E7), RoundedCornerShape(10.dp))
+                                .clickable { showVoiceStudio = true }
+                                .padding(horizontal = 10.dp, vertical = 6.dp)
+                                .semantics {
+                                    role = Role.Button
+                                    contentDescription = L("اللوحة الاحترافية للصوت والإخراج", "Voice Studio Settings")
+                                },
                             verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(4.dp),
+                            horizontalArrangement = Arrangement.spacedBy(5.dp),
                         ) {
-                            Icon(LuUsers, null, Modifier.size(12.dp), tint = if (dualActive) W.inverse else W.zinc700)
+                            Icon(LuSlidersHorizontal, null, Modifier.size(13.dp), tint = if (IsDark) Color(0xFFD4D4D8) else Color(0xFF3F3F46))
                             Text(
-                                text = if (dualActive) "$speaker1Name / $speaker2Name" else L("حوار ثنائي", "Dual dialogue"),
-                                color = if (dualActive) W.inverse else W.zinc700,
+                                text = L("الإعدادات", "Studio"),
+                                color = if (IsDark) Color(0xFFE4E4E7) else Color(0xFF27272A),
                                 fontSize = 11.sp,
                                 fontWeight = FontWeight.Bold,
                             )
                         }
                     }
-                    Row(
-                        Modifier.padding(top = 8.dp).horizontalScroll(rememberScrollState()),
-                        horizontalArrangement = Arrangement.spacedBy(6.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        LiveVoices.forEach { (id, name) ->
-                            val selected = voice == id
-                            val isPlaying = VoicePreviewPlayer.playing == id
+
+                    // Single voice picker OR Dual speakers summary card
+                    if (voiceMode == "single") {
+                        Row(
+                            Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            LiveVoices.forEach { (id, name) ->
+                                val selected = voice == id
+                                val isPlaying = VoicePreviewPlayer.playing == id
+                                Row(
+                                    modifier = Modifier
+                                        .clip(RoundedCornerShape(12.dp))
+                                        .background(if (selected) W.ink else W.canvas)
+                                        .border(1.dp, if (selected) W.ink else W.line, RoundedCornerShape(12.dp))
+                                        .clickable { voice = id }
+                                        .padding(start = 12.dp, end = 4.dp, top = 4.dp, bottom = 4.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                ) {
+                                    Text(
+                                        name,
+                                        color = if (selected) W.inverse else W.icon,
+                                        fontSize = 13.sp,
+                                        fontWeight = FontWeight.SemiBold,
+                                    )
+                                    VoicePreviewButton(
+                                        isPlaying = isPlaying,
+                                        onClick = { VoicePreviewPlayer.toggle(ctx, id, preview) },
+                                        size = 28.dp,
+                                        iconSize = 12.dp,
+                                        invertedOnSelected = selected,
+                                    )
+                                }
+                            }
+                        }
+                    } else {
+                        val dark = IsDark
+                        val borderZinc = if (dark) Color(0xFF27272A) else Color(0xFFE4E4E7)
+                        val cardBg = if (dark) Color(0xFF131620) else Color(0xFFF8F8FA)
+                        val spk1VoiceAr = VOICES.firstOrNull { it.id.equals(speaker1Voice, ignoreCase = true) }?.ar ?: speaker1Voice
+                        val spk2VoiceAr = VOICES.firstOrNull { it.id.equals(speaker2Voice, ignoreCase = true) }?.ar ?: speaker2Voice
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(12.dp))
+                                .background(cardBg)
+                                .border(1.dp, borderZinc, RoundedCornerShape(12.dp))
+                                .clickable { showDualSetup = true }
+                                .padding(horizontal = 12.dp, vertical = 10.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                        ) {
+                            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                Text(
+                                    text = "$speaker1Name ($spk1VoiceAr)  ↔  $speaker2Name ($spk2VoiceAr)",
+                                    color = if (dark) Color.White else Color(0xFF18181B),
+                                    fontSize = 12.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                                Text(
+                                    text = L("اضغط لتعديل المتحدثين والأصوات", "Tap to edit speakers and voices"),
+                                    color = Color(0xFF71717A),
+                                    fontSize = 11.sp,
+                                )
+                            }
                             Row(
                                 modifier = Modifier
-                                    .clip(RoundedCornerShape(12.dp))
-                                    .background(if (selected) W.ink else W.canvas)
-                                    .border(1.dp, if (selected) W.ink else W.line, RoundedCornerShape(12.dp))
-                                    .clickable { voice = id }
-                                    .padding(start = 12.dp, end = 4.dp, top = 4.dp, bottom = 4.dp),
+                                    .clip(RoundedCornerShape(8.dp))
+                                    .background(if (dark) Color(0xFF09090B) else Color.White)
+                                    .border(1.dp, borderZinc, RoundedCornerShape(8.dp))
+                                    .clickable {
+                                        val prevN = speaker1Name; val prevV = speaker1Voice
+                                        speaker1Name = speaker2Name; speaker2Name = prevN
+                                        speaker1Voice = speaker2Voice; speaker2Voice = prevV
+                                    }
+                                    .padding(horizontal = 8.dp, vertical = 5.dp),
                                 verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                horizontalArrangement = Arrangement.spacedBy(4.dp),
                             ) {
+                                Icon(LuArrowLeftRight, null, Modifier.size(12.dp), tint = if (dark) Color(0xFFD4D4D8) else Color(0xFF3F3F46))
                                 Text(
-                                    name,
-                                    color = if (selected) W.inverse else W.icon,
-                                    fontSize = 13.sp,
-                                    fontWeight = FontWeight.SemiBold,
-                                )
-                                VoicePreviewButton(
-                                    isPlaying = isPlaying,
-                                    onClick = { VoicePreviewPlayer.toggle(ctx, id, preview) },
-                                    size = 28.dp,
-                                    iconSize = 12.dp,
-                                    invertedOnSelected = selected,
+                                    text = L("تبديل الأدوار", "Swap"),
+                                    color = if (dark) Color(0xFFD4D4D8) else Color(0xFF3F3F46),
+                                    fontSize = 11.sp,
+                                    fontWeight = FontWeight.Bold,
                                 )
                             }
                         }
                     }
-                    Text(L("الشخصية", "Persona"), color = W.muted, fontSize = 11.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 16.dp))
-                    Row(Modifier.padding(top = 6.dp).horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) { LivePersonas.forEach { (id, name) ->
-                        val on = persona == id
-                        Text(name, color = if (on) W.inverse else W.zinc700, fontSize = 12.sp, fontWeight = FontWeight.SemiBold,
-                            modifier = Modifier.clip(CircleShape).background(if (on) W.ink else W.canvas).border(1.dp, if (on) W.ink else W.line, CircleShape)
-                                .clickable { persona = id; Prefs.setLivePersona(ctx, id) }.padding(12.dp, 7.dp)) } }
+
+                    // G5-009: Core / Pro voice engine tier cards
+                    VoiceEngineTierCards(
+                        voiceTier = voiceTier,
+                        onSelectTier = { voiceTier = it },
+                    )
+
+                    // Persona selector
+                    Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
+                        Text(L("الشخصية", "Persona"), color = W.muted, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                        Row(Modifier.padding(top = 6.dp).horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) { LivePersonas.forEach { (id, name) ->
+                            val on = persona == id
+                            Text(name, color = if (on) W.inverse else W.zinc700, fontSize = 12.sp, fontWeight = FontWeight.SemiBold,
+                                modifier = Modifier.clip(CircleShape).background(if (on) W.ink else W.canvas).border(1.dp, if (on) W.ink else W.line, CircleShape)
+                                    .clickable { persona = id; Prefs.setLivePersona(ctx, id) }.padding(12.dp, 7.dp)) } }
+                    }
                 }
             }
             if (started && s.status != "ended") { var typed by remember { mutableStateOf("") }
@@ -606,6 +846,31 @@ private var s0: LiveSession? = null
         onSwitchToSingle = { voiceMode = "single" },
         preview = preview,
     )
+    if (showVoiceStudio) {
+        VoiceStudioSettingsDialog(
+            voiceMode = voiceMode,
+            setVoiceMode = { voiceMode = it },
+            voiceTier = voiceTier,
+            setVoiceTier = { voiceTier = it },
+            selectedVoice = selectedStudioVoice,
+            setSelectedVoice = { selectedStudioVoice = it },
+            speaker1Name = speaker1Name,
+            setSpeaker1Name = { speaker1Name = it },
+            speaker1Voice = speaker1Voice,
+            setSpeaker1Voice = { speaker1Voice = it },
+            speaker2Name = speaker2Name,
+            setSpeaker2Name = { speaker2Name = it },
+            speaker2Voice = speaker2Voice,
+            setSpeaker2Voice = { speaker2Voice = it },
+            deliveryStyle = deliveryStyle,
+            setDeliveryStyle = { deliveryStyle = it },
+            playingVoiceSample = VoicePreviewPlayer.playing,
+            playVoicePreview = { v -> VoicePreviewPlayer.toggle(ctx, v, preview) },
+            input = studioInput,
+            onBackToChat = { showVoiceStudio = false },
+            preview = preview,
+        )
+    }
     LaunchedEffect(granted, asked) { if (granted && asked && !started && !preview) startNow() }
 }
 
@@ -955,10 +1220,22 @@ fun DualSpeakersSetupModal(
                                         fontWeight = FontWeight.SemiBold,
                                         modifier = Modifier.weight(1f),
                                     )
+                                    // G5-006: Inline swap roles button (ArrowLeftRight + "تبديل الأدوار", zinc-700/300 -> zinc-950/white)
+                                    val swapInteraction = remember { MutableInteractionSource() }
+                                    val swapPressed by swapInteraction.collectIsPressedAsState()
+                                    val activeSwapColor = if (swapPressed) {
+                                        if (dark) Color.White else Color(0xFF09090B)
+                                    } else {
+                                        swapColor
+                                    }
                                     Row(
                                         modifier = Modifier
                                             .clip(RoundedCornerShape(6.dp))
-                                            .clickable(onClick = handleSwap)
+                                            .clickable(
+                                                interactionSource = swapInteraction,
+                                                indication = null,
+                                                onClick = handleSwap,
+                                            )
                                             .padding(horizontal = 4.dp, vertical = 2.dp)
                                             .semantics {
                                                 role = Role.Button
@@ -967,10 +1244,10 @@ fun DualSpeakersSetupModal(
                                         verticalAlignment = Alignment.CenterVertically,
                                         horizontalArrangement = Arrangement.spacedBy(4.dp),
                                     ) {
-                                        Icon(LuArrowLeftRight, null, Modifier.size(12.dp), tint = swapColor)
+                                        Icon(LuArrowLeftRight, null, Modifier.size(12.dp), tint = activeSwapColor)
                                         Text(
                                             text = L("تبديل الأدوار", "Swap roles"),
-                                            color = swapColor,
+                                            color = activeSwapColor,
                                             fontSize = 11.sp,
                                             fontWeight = FontWeight.Bold,
                                         )
@@ -1005,23 +1282,37 @@ fun DualSpeakersSetupModal(
                                 }
                             }
 
-                            // Footer Actions
-                            Row(
+                            // G5-007: Footer Actions (flex-wrap justify-between gap-2 pt-1, conditional left button, primary active:scale-97 + shadow-xs)
+                            @OptIn(ExperimentalLayoutApi::class)
+                            FlowRow(
                                 modifier = Modifier.fillMaxWidth().padding(top = 4.dp),
                                 horizontalArrangement = Arrangement.SpaceBetween,
-                                verticalAlignment = Alignment.CenterVertically,
+                                verticalArrangement = Arrangement.spacedBy(8.dp),
+                                itemVerticalAlignment = Alignment.CenterVertically,
                             ) {
                                 if (voiceMode == "dual") {
+                                    val stopInteraction = remember { MutableInteractionSource() }
+                                    val stopPressed by stopInteraction.collectIsPressedAsState()
+                                    val stopBg = if (stopPressed) {
+                                        if (dark) Color(0xFF27272A) else Color(0xFFF4F4F5)
+                                    } else {
+                                        Color.Transparent
+                                    }
                                     Box(
                                         modifier = Modifier
                                             .height(36.dp)
                                             .clip(RoundedCornerShape(12.dp))
+                                            .background(stopBg)
                                             .border(1.dp, borderZinc, RoundedCornerShape(12.dp))
-                                            .clickable {
+                                            .clickable(
+                                                interactionSource = stopInteraction,
+                                                indication = null,
+                                            ) {
                                                 onSwitchToSingle()
                                                 onClose()
                                             }
-                                            .padding(horizontal = 14.dp),
+                                            .padding(horizontal = 14.dp)
+                                            .semantics { role = Role.Button },
                                         contentAlignment = Alignment.Center,
                                     ) {
                                         Text(
@@ -1032,34 +1323,54 @@ fun DualSpeakersSetupModal(
                                         )
                                     }
                                 } else {
+                                    val cancelInteraction = remember { MutableInteractionSource() }
+                                    val cancelPressed by cancelInteraction.collectIsPressedAsState()
+                                    val cancelTextColor = if (cancelPressed) {
+                                        if (dark) Color.White else Color(0xFF18181B)
+                                    } else {
+                                        Color(0xFF71717A)
+                                    }
                                     Box(
                                         modifier = Modifier
                                             .height(36.dp)
                                             .clip(RoundedCornerShape(12.dp))
-                                            .clickable(onClick = onClose)
-                                            .padding(horizontal = 14.dp),
+                                            .clickable(
+                                                interactionSource = cancelInteraction,
+                                                indication = null,
+                                                onClick = onClose,
+                                            )
+                                            .padding(horizontal = 14.dp)
+                                            .semantics { role = Role.Button },
                                         contentAlignment = Alignment.Center,
                                     ) {
                                         Text(
                                             text = L("إلغاء", "Cancel"),
-                                            color = Color(0xFF71717A),
+                                            color = cancelTextColor,
                                             fontSize = 12.sp,
                                             fontWeight = FontWeight.Bold,
                                         )
                                     }
                                 }
 
+                                val primaryShape = RoundedCornerShape(12.dp)
                                 Box(
                                     modifier = Modifier
                                         .height(36.dp)
                                         .pressScale(0.97f)
-                                        .clip(RoundedCornerShape(12.dp))
+                                        .shadow(
+                                            elevation = 1.dp,
+                                            shape = primaryShape,
+                                            ambientColor = Color.Black.copy(alpha = 0.06f),
+                                            spotColor = Color.Black.copy(alpha = 0.10f),
+                                        )
+                                        .clip(primaryShape)
                                         .background(iconTileBg)
                                         .clickable {
                                             onConfirmDual(DualSpeakersConfig(clean1, clean2, v1, v2))
                                             onClose()
                                         }
-                                        .padding(horizontal = 20.dp),
+                                        .padding(horizontal = 20.dp)
+                                        .semantics { role = Role.Button },
                                     contentAlignment = Alignment.Center,
                                 ) {
                                     Text(
@@ -1264,6 +1575,1296 @@ private fun NajeVoiceSelect(
                     },
                     onClick = {
                         onChange(v.id)
+                        expanded = false
+                    },
+                    contentPadding = PaddingValues(horizontal = 6.dp, vertical = 2.dp),
+                )
+            }
+        }
+    }
+}
+
+private fun formatPerChar(v: Double): String {
+    val s = String.format(Locale.US, "%.4f", v).trimEnd('0').trimEnd('.')
+    return if (s.isEmpty()) "0" else s
+}
+
+/**
+ * Full-screen Dialog wrapper for VoiceStudioSettingsScreen (G5-008).
+ */
+@Composable
+fun VoiceStudioSettingsDialog(
+    voiceMode: String,
+    setVoiceMode: (String) -> Unit,
+    voiceTier: String = "core",
+    setVoiceTier: (String) -> Unit,
+    selectedVoice: String,
+    setSelectedVoice: (String) -> Unit,
+    speaker1Name: String,
+    setSpeaker1Name: (String) -> Unit,
+    speaker1Voice: String,
+    setSpeaker1Voice: (String) -> Unit,
+    speaker2Name: String,
+    setSpeaker2Name: (String) -> Unit,
+    speaker2Voice: String,
+    setSpeaker2Voice: (String) -> Unit,
+    deliveryStyle: String,
+    setDeliveryStyle: (String) -> Unit,
+    playingVoiceSample: String?,
+    playVoicePreview: (String) -> Unit,
+    input: String = "",
+    onBackToChat: () -> Unit,
+    preview: Boolean = false,
+) {
+    Dialog(
+        onDismissRequest = onBackToChat,
+        properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false),
+    ) {
+        VoiceStudioSettingsScreen(
+            voiceMode = voiceMode,
+            setVoiceMode = setVoiceMode,
+            voiceTier = voiceTier,
+            setVoiceTier = setVoiceTier,
+            selectedVoice = selectedVoice,
+            setSelectedVoice = setSelectedVoice,
+            speaker1Name = speaker1Name,
+            setSpeaker1Name = setSpeaker1Name,
+            speaker1Voice = speaker1Voice,
+            setSpeaker1Voice = setSpeaker1Voice,
+            speaker2Name = speaker2Name,
+            setSpeaker2Name = setSpeaker2Name,
+            speaker2Voice = speaker2Voice,
+            setSpeaker2Voice = setSpeaker2Voice,
+            deliveryStyle = deliveryStyle,
+            setDeliveryStyle = setDeliveryStyle,
+            playingVoiceSample = playingVoiceSample,
+            playVoicePreview = playVoicePreview,
+            input = input,
+            onBackToChat = onBackToChat,
+            preview = preview,
+        )
+    }
+}
+
+/**
+ * Full-Screen Tab: Professional Voice Studio Settings ("اللوحة الاحترافية للصوت والإخراج").
+ * 1:1 port of VoiceChatPanel.tsx:VoiceStudioSettingsScreen (G5-008, G5-009, G5-010).
+ */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+fun VoiceStudioSettingsScreen(
+    voiceMode: String,
+    setVoiceMode: (String) -> Unit,
+    voiceTier: String = "core",
+    setVoiceTier: (String) -> Unit,
+    selectedVoice: String,
+    setSelectedVoice: (String) -> Unit,
+    speaker1Name: String,
+    setSpeaker1Name: (String) -> Unit,
+    speaker1Voice: String,
+    setSpeaker1Voice: (String) -> Unit,
+    speaker2Name: String,
+    setSpeaker2Name: (String) -> Unit,
+    speaker2Voice: String,
+    setSpeaker2Voice: (String) -> Unit,
+    deliveryStyle: String,
+    setDeliveryStyle: (String) -> Unit,
+    playingVoiceSample: String?,
+    playVoicePreview: (String) -> Unit,
+    input: String = "",
+    onBackToChat: () -> Unit,
+    preview: Boolean = false,
+) {
+    val dark = IsDark
+    val screenWidth = LocalConfiguration.current.screenWidthDp
+    val isWide = screenWidth >= 600
+    val isDesktopGrid = screenWidth >= 840
+
+    var voiceSearch by remember { mutableStateOf("") }
+    var genderFilter by remember { mutableStateOf("all") }
+    var assignTarget by remember { mutableStateOf("speaker1") }
+
+    val spoken = remember(input) { spokenTextFromVoiceScript(input) }
+    val billed = remember(spoken, voiceTier, GenPricing.cfg) {
+        calcVoicePointsCost(text = spoken, tier = if (voiceTier == "pro") "pro" else "core")
+    }
+    val wordCount = remember(spoken) {
+        spoken.trim().split(Regex("\\s+")).count { it.isNotEmpty() }
+    }
+    val approxSec = remember(wordCount) {
+        maxOf(0, kotlin.math.round((wordCount / 140.0) * 60.0).toInt())
+    }
+
+    val allVoices = VOICES
+    val filteredVoices = remember(voiceSearch, genderFilter, allVoices) {
+        val q = voiceSearch.trim().lowercase(Locale.ROOT)
+        allVoices.filter { v ->
+            if (genderFilter != "all" && v.gender != genderFilter) return@filter false
+            if (q.isEmpty()) return@filter true
+            v.id.lowercase(Locale.ROOT).contains(q) ||
+                v.ar.lowercase(Locale.ROOT).contains(q) ||
+                v.tone.lowercase(Locale.ROOT).contains(q)
+        }
+    }
+
+    val activeVoiceId = when {
+        voiceMode == "single" -> selectedVoice
+        assignTarget == "speaker1" -> speaker1Voice
+        else -> speaker2Voice
+    }
+
+    val handleAssignVoice: (String) -> Unit = { voiceId ->
+        when {
+            voiceMode == "single" -> setSelectedVoice(voiceId)
+            assignTarget == "speaker1" -> setSpeaker1Voice(voiceId)
+            else -> setSpeaker2Voice(voiceId)
+        }
+    }
+
+    val parsedResult = remember(voiceMode, input, speaker1Name, speaker2Name) {
+        if (voiceMode == "dual" && input.isNotBlank()) {
+            parseDualScriptLines(input, speaker1Name, speaker2Name)
+        } else {
+            null
+        }
+    }
+
+    val pageBg = if (dark) Color(0xFF0C0D10) else Color.White
+    val sectionBg = if (dark) Color(0xFF131620) else Color(0xFFF8F8FA)
+    val borderZinc = if (dark) Color(0xFF27272A) else Color(0xFFE4E4E7)
+    val titleColor = if (dark) Color(0xFFF4F4F5) else Color(0xFF18181B)
+    val mutedColor = if (dark) Color(0xFFA1A1AA) else Color(0xFF71717A)
+    val primaryBg = if (dark) Color.White else Color(0xFF18181B)
+    val primaryFg = if (dark) Color(0xFF18181B) else Color.White
+    val selectedVoiceAr = allVoices.firstOrNull { it.id.equals(selectedVoice, ignoreCase = true) }?.ar ?: selectedVoice
+
+    CompositionLocalProvider(LocalLayoutDirection provides if (Lang.en) LayoutDirection.Ltr else LayoutDirection.Rtl) {
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .background(pageBg)
+                .systemBarsPadding()
+                .imePadding()
+                .verticalScroll(rememberScrollState())
+                .padding(if (isWide) 24.dp else 16.dp),
+            contentAlignment = Alignment.TopCenter,
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .widthIn(max = 1024.dp)
+                    .padding(bottom = 48.dp),
+                verticalArrangement = Arrangement.spacedBy(24.dp),
+            ) {
+                // Top Professional Studio Bar (G5-008)
+                Column(Modifier.fillMaxWidth()) {
+                    val headerContent: @Composable () -> Unit = {
+                        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                            Text(
+                                text = L("اللوحة الاحترافية للصوت والإخراج", "Professional Voice & Direction Studio"),
+                                color = titleColor,
+                                fontSize = if (isWide) 24.sp else 18.sp,
+                                fontFamily = FontFamily.Default,
+                                fontWeight = FontWeight.Normal,
+                                letterSpacing = (-0.4).sp,
+                                lineHeight = if (isWide) 32.sp else 26.sp,
+                            )
+                            FlowRow(
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                verticalArrangement = Arrangement.spacedBy(4.dp),
+                                itemVerticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Text(
+                                    text = if (voiceTier == "pro") "Naje Voice Pro" else "Naje Voice Core",
+                                    color = mutedColor,
+                                    fontSize = 12.sp,
+                                )
+                                Text("·", color = mutedColor, fontSize = 12.sp)
+                                Text(
+                                    text = if (voiceMode == "dual") {
+                                        L(
+                                            "حوار ثنائي (${speaker1Name.ifBlank { "عمر" }} / ${speaker2Name.ifBlank { "سارة" }})",
+                                            "Dual dialogue (${speaker1Name.ifBlank { "Omar" }} / ${speaker2Name.ifBlank { "Sara" }})"
+                                        )
+                                    } else {
+                                        L("صوت فردي ($selectedVoiceAr)", "Single voice ($selectedVoiceAr)")
+                                    },
+                                    color = mutedColor,
+                                    fontSize = 12.sp,
+                                )
+                                Text("·", color = mutedColor, fontSize = 12.sp)
+                                Text(
+                                    text = "${billed.chars} ${L("حرف", "chars")}",
+                                    color = mutedColor,
+                                    fontSize = 12.sp,
+                                )
+                                if (approxSec > 0) {
+                                    Text("·", color = mutedColor, fontSize = 12.sp)
+                                    Text(
+                                        text = "≈ $approxSec ${L("ثانية", "sec")}",
+                                        color = mutedColor,
+                                        fontSize = 12.sp,
+                                    )
+                                }
+                                Text("·", color = mutedColor, fontSize = 12.sp)
+                                Text(
+                                    text = L(
+                                        "التكلفة التقديرية: ${String.format(Locale.US, "%.2f", billed.cost)} نقطة",
+                                        "Est. cost: ${String.format(Locale.US, "%.2f", billed.cost)} pts"
+                                    ),
+                                    color = mutedColor,
+                                    fontSize = 12.sp,
+                                )
+                            }
+                        }
+                    }
+
+                    val backButton: @Composable () -> Unit = {
+                        Row(
+                            modifier = Modifier
+                                .height(36.dp)
+                                .pressScale(0.97f)
+                                .clip(RoundedCornerShape(12.dp))
+                                .background(primaryBg)
+                                .clickable(onClick = onBackToChat)
+                                .padding(horizontal = 16.dp)
+                                .semantics {
+                                    role = Role.Button
+                                    contentDescription = L("العودة إلى الدردشة", "Back to chat")
+                                },
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            Icon(LuMessageSquare, null, Modifier.size(14.dp), tint = primaryFg)
+                            Text(
+                                text = L("العودة إلى الدردشة", "Back to chat"),
+                                color = primaryFg,
+                                fontSize = 12.sp,
+                                fontWeight = FontWeight.Bold,
+                            )
+                        }
+                    }
+
+                    if (isWide) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth().padding(bottom = 16.dp),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Box(Modifier.weight(1f).padding(end = 12.dp)) { headerContent() }
+                            backButton()
+                        }
+                    } else {
+                        Column(
+                            modifier = Modifier.fillMaxWidth().padding(bottom = 16.dp),
+                            verticalArrangement = Arrangement.spacedBy(12.dp),
+                        ) {
+                            headerContent()
+                            backButton()
+                        }
+                    }
+                    HorizontalDivider(thickness = 1.dp, color = borderZinc)
+                }
+
+                // Main 2-Column Studio Grid (lg:grid-cols-12 -> 5 + 7 cols)
+                val controlsColumn: @Composable (Modifier) -> Unit = { colMod ->
+                    Column(
+                        modifier = colMod,
+                        verticalArrangement = Arrangement.spacedBy(20.dp),
+                    ) {
+                        // G5-009: Engine Tier Section
+                        VoiceEngineTierSection(
+                            voiceTier = voiceTier,
+                            onSelectTier = setVoiceTier,
+                            perChar = billed.perChar,
+                        )
+
+                        // G5-010: Mode & Speakers Configuration Section
+                        VoiceSpeakerModeSection(
+                            voiceMode = voiceMode,
+                            onModeChange = setVoiceMode,
+                            selectedVoice = selectedVoice,
+                            speaker1Name = speaker1Name,
+                            setSpeaker1Name = setSpeaker1Name,
+                            speaker1Voice = speaker1Voice,
+                            setSpeaker1Voice = setSpeaker1Voice,
+                            speaker2Name = speaker2Name,
+                            setSpeaker2Name = setSpeaker2Name,
+                            speaker2Voice = speaker2Voice,
+                            setSpeaker2Voice = setSpeaker2Voice,
+                            assignTarget = assignTarget,
+                            setAssignTarget = { assignTarget = it },
+                            playingVoiceSample = playingVoiceSample,
+                            playVoicePreview = playVoicePreview,
+                        )
+
+                        // Delivery Style Section
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(16.dp))
+                                .background(sectionBg)
+                                .border(1.dp, borderZinc, RoundedCornerShape(16.dp))
+                                .padding(16.dp),
+                            verticalArrangement = Arrangement.spacedBy(10.dp),
+                        ) {
+                            Text(
+                                text = L("أسلوب الإلقاء والنبرة", "Delivery style & tone"),
+                                color = titleColor,
+                                fontSize = 12.sp,
+                                fontWeight = FontWeight.ExtraBold,
+                            )
+                            NajeDeliverySelect(
+                                value = deliveryStyle,
+                                onChange = setDeliveryStyle,
+                            )
+                        }
+
+                        // Live Script Dialogue Breakdown (when dual & input non-empty)
+                        if (parsedResult != null && parsedResult.parsed.isNotEmpty()) {
+                            val itemBg = if (dark) Color(0xFF09090B) else Color.White
+                            val itemBorder = if (dark) Color(0xFF27272A) else Color(0xFFE4E4E7).copy(alpha = 0.80f)
+                            Column(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clip(RoundedCornerShape(16.dp))
+                                    .background(sectionBg)
+                                    .border(1.dp, borderZinc, RoundedCornerShape(16.dp))
+                                    .padding(16.dp),
+                                verticalArrangement = Arrangement.spacedBy(10.dp),
+                            ) {
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically,
+                                ) {
+                                    Text(
+                                        text = L("تحليل نص الحوار الحالي", "Current dialogue breakdown"),
+                                        color = titleColor,
+                                        fontSize = 12.sp,
+                                        fontWeight = FontWeight.ExtraBold,
+                                    )
+                                    Text(
+                                        text = "${parsedResult.parsed.size} ${L("أدوار", "turns")}",
+                                        color = Color(0xFF71717A),
+                                        fontFamily = FontFamily.Monospace,
+                                        fontSize = 11.sp,
+                                    )
+                                }
+                                Column(
+                                    modifier = Modifier.fillMaxWidth().heightIn(max = 176.dp).verticalScroll(rememberScrollState()),
+                                    verticalArrangement = Arrangement.spacedBy(6.dp),
+                                ) {
+                                    parsedResult.parsed.forEach { item ->
+                                        Row(
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .clip(RoundedCornerShape(12.dp))
+                                                .background(itemBg)
+                                                .border(1.dp, itemBorder, RoundedCornerShape(12.dp))
+                                                .padding(8.dp),
+                                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                            verticalAlignment = Alignment.Top,
+                                        ) {
+                                            Text(
+                                                text = "#${item.lineNum}",
+                                                color = Color(0xFFA1A1AA),
+                                                fontFamily = FontFamily.Monospace,
+                                                fontSize = 11.sp,
+                                            )
+                                            Text(
+                                                text = buildAnnotatedString {
+                                                    withStyle(SpanStyle(fontWeight = FontWeight.Bold, color = titleColor)) {
+                                                        append("${item.speakerName}: ")
+                                                    }
+                                                    withStyle(SpanStyle(color = if (dark) Color(0xFFD4D4D8) else Color(0xFF52525B))) {
+                                                        append(item.text.ifEmpty { "…" })
+                                                    }
+                                                },
+                                                fontSize = 11.sp,
+                                                lineHeight = 16.sp,
+                                                modifier = Modifier.weight(1f),
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+
+                val voicesGalleryColumn: @Composable (Modifier) -> Unit = { colMod ->
+                    val inputBg = if (dark) Color(0xFF09090B) else Color.White
+                    val inputTextColor = if (dark) Color.White else Color(0xFF18181B)
+                    Column(
+                        modifier = colMod
+                            .clip(RoundedCornerShape(16.dp))
+                            .background(sectionBg)
+                            .border(1.dp, borderZinc, RoundedCornerShape(16.dp))
+                            .padding(16.dp),
+                        verticalArrangement = Arrangement.spacedBy(16.dp),
+                    ) {
+                        // Gallery header + dual assign target pills
+                        Column(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalArrangement = Arrangement.spacedBy(10.dp),
+                        ) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.Top,
+                            ) {
+                                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                    Row(
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                    ) {
+                                        Icon(LuVolume2, null, Modifier.size(16.dp), tint = titleColor)
+                                        Text(
+                                            text = L("مكتبة الأصوات الاحترافية (${allVoices.size})", "Professional Voice Library (${allVoices.size})"),
+                                            color = titleColor,
+                                            fontSize = if (isWide) 14.sp else 12.sp,
+                                            fontWeight = FontWeight.ExtraBold,
+                                        )
+                                    }
+                                    Text(
+                                        text = if (voiceMode == "dual") {
+                                            val targetLabel = if (assignTarget == "speaker1") {
+                                                speaker1Name.ifBlank { L("المتحدث ١", "Speaker 1") }
+                                            } else {
+                                                speaker2Name.ifBlank { L("المتحدث ٢", "Speaker 2") }
+                                            }
+                                            L("اختر الصوت المخصص لـ «$targetLabel» مع المعاينة المباشرة", "Pick the voice for \"$targetLabel\" with live preview")
+                                        } else {
+                                            L("استمع للعينات الصوتية واختر النبرة المناسبة لنصك", "Listen to voice samples and pick the best tone for your script")
+                                        },
+                                        color = mutedColor,
+                                        fontSize = 11.sp,
+                                    )
+                                }
+                            }
+
+                            if (voiceMode == "dual") {
+                                Row(
+                                    modifier = Modifier
+                                        .clip(RoundedCornerShape(12.dp))
+                                        .background(inputBg)
+                                        .border(1.dp, borderZinc, RoundedCornerShape(12.dp))
+                                        .padding(4.dp),
+                                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                                ) {
+                                    listOf(
+                                        "speaker1" to L("صوت ${speaker1Name.ifBlank { "المتحدث ١" }}", "${speaker1Name.ifBlank { "Speaker 1" }}'s voice"),
+                                        "speaker2" to L("صوت ${speaker2Name.ifBlank { "المتحدث ٢" }}", "${speaker2Name.ifBlank { "Speaker 2" }}'s voice"),
+                                    ).forEach { (id, label) ->
+                                        val on = assignTarget == id
+                                        Box(
+                                            modifier = Modifier
+                                                .clip(RoundedCornerShape(8.dp))
+                                                .background(if (on) primaryBg else Color.Transparent)
+                                                .clickable { assignTarget = id }
+                                                .padding(horizontal = 10.dp, vertical = 4.dp),
+                                            contentAlignment = Alignment.Center,
+                                        ) {
+                                            Text(
+                                                text = label,
+                                                color = if (on) primaryFg else Color(0xFF71717A),
+                                                fontSize = 11.sp,
+                                                fontWeight = FontWeight.Bold,
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+                        }
+
+                        // Search + Gender Segmented Filter
+                        Column(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .height(36.dp)
+                                    .clip(RoundedCornerShape(12.dp))
+                                    .background(inputBg)
+                                    .border(1.dp, borderZinc, RoundedCornerShape(12.dp))
+                                    .padding(horizontal = 12.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            ) {
+                                Icon(LuSearch, null, Modifier.size(14.dp), tint = Color(0xFFA1A1AA))
+                                BasicTextField(
+                                    value = voiceSearch,
+                                    onValueChange = { voiceSearch = it },
+                                    modifier = Modifier.weight(1f),
+                                    singleLine = true,
+                                    textStyle = TextStyle(
+                                        color = inputTextColor,
+                                        fontSize = 12.sp,
+                                        fontFamily = FontFamily.Default,
+                                    ),
+                                    cursorBrush = SolidColor(inputTextColor),
+                                    decorationBox = { inner ->
+                                        if (voiceSearch.isEmpty()) {
+                                            Text(
+                                                text = L("ابحث بالاسم أو النبرة (إعلاني، وثائقي، بودكاست)...", "Search by name or tone (ad, documentary, podcast)..."),
+                                                color = Color(0xFFA1A1AA),
+                                                fontSize = 12.sp,
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis,
+                                            )
+                                        }
+                                        inner()
+                                    },
+                                )
+                            }
+
+                            Row(
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(12.dp))
+                                    .background(inputBg)
+                                    .border(1.dp, borderZinc, RoundedCornerShape(12.dp))
+                                    .padding(4.dp),
+                                horizontalArrangement = Arrangement.spacedBy(4.dp),
+                            ) {
+                                listOf(
+                                    "all" to L("الكل", "All"),
+                                    "male" to L("رجالي", "Male"),
+                                    "female" to L("نسائي", "Female"),
+                                ).forEach { (id, label) ->
+                                    val on = genderFilter == id
+                                    Box(
+                                        modifier = Modifier
+                                            .clip(RoundedCornerShape(8.dp))
+                                            .background(if (on) primaryBg else Color.Transparent)
+                                            .clickable { genderFilter = id }
+                                            .padding(horizontal = 12.dp, vertical = 4.dp),
+                                        contentAlignment = Alignment.Center,
+                                    ) {
+                                        Text(
+                                            text = label,
+                                            color = if (on) primaryFg else Color(0xFF71717A),
+                                            fontSize = 11.sp,
+                                            fontWeight = FontWeight.Bold,
+                                        )
+                                    }
+                                }
+                            }
+                        }
+
+                        // Voices Grid (2 cols on wide, 1 col on narrow)
+                        if (filteredVoices.isEmpty()) {
+                            Box(
+                                modifier = Modifier.fillMaxWidth().padding(vertical = 40.dp),
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                Text(
+                                    text = L("لا توجد أصوات مطابقة للبحث.", "No matching voices found."),
+                                    color = Color(0xFF71717A),
+                                    fontSize = 12.sp,
+                                )
+                            }
+                        } else {
+                            val cols = if (isWide) 2 else 1
+                            Column(
+                                modifier = Modifier.fillMaxWidth(),
+                                verticalArrangement = Arrangement.spacedBy(8.dp),
+                            ) {
+                                filteredVoices.chunked(cols).forEach { rowVoices ->
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                    ) {
+                                        rowVoices.forEach { v ->
+                                            val isSelected = activeVoiceId.equals(v.id, ignoreCase = true)
+                                            val isPlaying = playingVoiceSample == v.id
+                                            val genderText = if (v.gender == "male") L("رجالي", "Male") else L("نسائي", "Female")
+                                            val cardShape = RoundedCornerShape(12.dp)
+                                            val cardBg = if (isSelected) primaryBg else inputBg
+                                            val cardBorder = if (isSelected) primaryBg else borderZinc
+                                            val cardFg = if (isSelected) primaryFg else titleColor
+
+                                            Row(
+                                                modifier = Modifier
+                                                    .weight(1f)
+                                                    .then(
+                                                        if (isSelected) Modifier.shadow(
+                                                            elevation = 1.dp,
+                                                            shape = cardShape,
+                                                            ambientColor = Color.Black.copy(alpha = 0.06f),
+                                                            spotColor = Color.Black.copy(alpha = 0.10f),
+                                                        ) else Modifier
+                                                    )
+                                                    .clip(cardShape)
+                                                    .background(cardBg)
+                                                    .border(1.dp, cardBorder, cardShape)
+                                                    .clickable { handleAssignVoice(v.id) }
+                                                    .padding(12.dp),
+                                                verticalAlignment = Alignment.CenterVertically,
+                                                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                            ) {
+                                                Column(Modifier.weight(1f)) {
+                                                    Row(
+                                                        verticalAlignment = Alignment.CenterVertically,
+                                                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                                    ) {
+                                                        Text(
+                                                            text = v.ar,
+                                                            color = cardFg,
+                                                            fontSize = 12.sp,
+                                                            fontWeight = FontWeight.ExtraBold,
+                                                            maxLines = 1,
+                                                            overflow = TextOverflow.Ellipsis,
+                                                        )
+                                                        Text(
+                                                            text = v.id,
+                                                            color = if (isSelected) cardFg.copy(alpha = 0.70f) else Color(0xFFA1A1AA),
+                                                            fontFamily = FontFamily.Monospace,
+                                                            fontSize = 10.sp,
+                                                            maxLines = 1,
+                                                        )
+                                                        if (isSelected) {
+                                                            Icon(LuCheck, null, Modifier.size(14.dp), tint = cardFg)
+                                                        }
+                                                    }
+                                                    Text(
+                                                        text = "$genderText · ${v.tone}",
+                                                        color = if (isSelected) cardFg.copy(alpha = 0.80f) else mutedColor,
+                                                        fontSize = 10.5.sp,
+                                                        maxLines = 1,
+                                                        overflow = TextOverflow.Ellipsis,
+                                                        modifier = Modifier.padding(top = 2.dp),
+                                                    )
+                                                }
+                                                VoicePreviewButton(
+                                                    isPlaying = isPlaying,
+                                                    onClick = { playVoicePreview(v.id) },
+                                                    size = 32.dp,
+                                                    iconSize = 14.dp,
+                                                    invertedOnSelected = isSelected,
+                                                )
+                                            }
+                                        }
+                                        if (rowVoices.size < cols) {
+                                            Spacer(Modifier.weight(1f))
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+
+                if (isDesktopGrid) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(24.dp),
+                        verticalAlignment = Alignment.Top,
+                    ) {
+                        controlsColumn(Modifier.weight(5f))
+                        voicesGalleryColumn(Modifier.weight(7f))
+                    }
+                } else {
+                    Column(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalArrangement = Arrangement.spacedBy(24.dp),
+                    ) {
+                        controlsColumn(Modifier.fillMaxWidth())
+                        voicesGalleryColumn(Modifier.fillMaxWidth())
+                    }
+                }
+            }
+        }
+    }
+}
+
+/**
+ * Voice Engine Tier Card Section ("محرك وجودة الصوت" + per-char cost badge + Core/Pro buttons).
+ * 1:1 port of VoiceChatPanel.tsx lines 486-534 (G5-009).
+ */
+@Composable
+fun VoiceEngineTierSection(
+    voiceTier: String,
+    onSelectTier: (String) -> Unit,
+    perChar: Double,
+    modifier: Modifier = Modifier,
+) {
+    val dark = IsDark
+    val sectionBg = if (dark) Color(0xFF131620) else Color(0xFFF8F8FA)
+    val borderZinc = if (dark) Color(0xFF27272A) else Color(0xFFE4E4E7)
+    val titleColor = if (dark) Color(0xFFF4F4F5) else Color(0xFF18181B)
+
+    Column(
+        modifier = modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(16.dp))
+            .background(sectionBg)
+            .border(1.dp, borderZinc, RoundedCornerShape(16.dp))
+            .padding(16.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                Icon(LuSlidersHorizontal, null, Modifier.size(14.dp), tint = titleColor)
+                Text(
+                    text = L("محرك وجودة الصوت", "Voice engine & quality"),
+                    color = titleColor,
+                    fontSize = 12.sp,
+                    fontWeight = FontWeight.ExtraBold,
+                )
+            }
+            Text(
+                text = "${formatPerChar(perChar)} / ${L("حرف", "char")}",
+                color = Color(0xFF71717A),
+                fontFamily = FontFamily.Monospace,
+                fontSize = 11.sp,
+            )
+        }
+
+        VoiceEngineTierCards(
+            voiceTier = voiceTier,
+            onSelectTier = onSelectTier,
+        )
+    }
+}
+
+/**
+ * Side-by-side Core / Pro voice engine selection cards (G5-009).
+ * Exact states: selected = bg-zinc-900 dark:bg-white text-white/inverse shadow-xs;
+ * Zap for Core, Sparkles for Pro; exact descriptions.
+ */
+@Composable
+fun VoiceEngineTierCards(
+    voiceTier: String,
+    onSelectTier: (String) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val dark = IsDark
+    val selectedBg = if (dark) Color.White else Color(0xFF18181B)
+    val selectedFg = if (dark) Color(0xFF18181B) else Color.White
+    val unselectedBg = if (dark) Color(0xFF09090B) else Color.White
+    val unselectedBorder = if (dark) Color(0xFF27272A) else Color(0xFFE4E4E7)
+    val unselectedFg = if (dark) Color(0xFFD4D4D8) else Color(0xFF3F3F46)
+
+    data class TierCardSpec(val id: String, val title: String, val desc: String, val icon: ImageVector)
+    val items = listOf(
+        TierCardSpec(
+            id = "core",
+            title = "Naje Voice Core",
+            desc = L(
+                "نقاء عالٍ واستجابة سريعة للتعليقات والحوارات اليومية.",
+                "High clarity and fast response for daily narration and dialogues."
+            ),
+            icon = LuZap,
+        ),
+        TierCardSpec(
+            id = "pro",
+            title = "Naje Voice Pro",
+            desc = L(
+                "أداء تمثيلي أعمق ومخارج حروف استوديو فائقة.",
+                "Deeper dramatic performance and studio-grade articulation."
+            ),
+            icon = LuSparkles,
+        ),
+    )
+
+    Row(
+        modifier = modifier.fillMaxWidth().height(IntrinsicSize.Max),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        items.forEach { item ->
+            val selected = voiceTier == item.id
+            val shape = RoundedCornerShape(12.dp)
+            val bg = if (selected) selectedBg else unselectedBg
+            val borderCol = if (selected) selectedBg else unselectedBorder
+            val fg = if (selected) selectedFg else unselectedFg
+            val descColor = if (selected) selectedFg.copy(alpha = 0.80f) else Color(0xFF71717A)
+
+            Column(
+                modifier = Modifier
+                    .weight(1f)
+                    .fillMaxHeight()
+                    .pressScale(0.98f)
+                    .then(
+                        if (selected) Modifier.shadow(
+                            elevation = 1.dp,
+                            shape = shape,
+                            ambientColor = Color.Black.copy(alpha = 0.06f),
+                            spotColor = Color.Black.copy(alpha = 0.10f),
+                        ) else Modifier
+                    )
+                    .clip(shape)
+                    .background(bg)
+                    .border(1.dp, borderCol, shape)
+                    .clickable { onSelectTier(item.id) }
+                    .padding(12.dp)
+                    .semantics {
+                        role = Role.RadioButton
+                        contentDescription = item.title
+                    },
+                verticalArrangement = Arrangement.spacedBy(4.dp),
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(
+                        text = item.title,
+                        color = fg,
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.Bold,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f),
+                    )
+                    Icon(item.icon, null, Modifier.size(14.dp), tint = fg)
+                }
+                Text(
+                    text = item.desc,
+                    color = descColor,
+                    fontSize = 10.5.sp,
+                    lineHeight = 15.sp,
+                )
+            }
+        }
+    }
+}
+
+/**
+ * Segmented single/dual speaker mode pill control (G5-010).
+ * Exact VoiceChatPanel.tsx lines 540-567: bg-white dark:bg-zinc-950 p-1 rounded-xl border,
+ * User + "صوت واحد" / Users + "صوتان (حوار)", selected = bg-zinc-900 text-white / dark:bg-white dark:text-zinc-900.
+ */
+@Composable
+fun VoiceSpeakerModeToggle(
+    voiceMode: String,
+    onModeChange: (String) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val dark = IsDark
+    val trackBg = if (dark) Color(0xFF09090B) else Color.White
+    val borderZinc = if (dark) Color(0xFF27272A) else Color(0xFFE4E4E7)
+    val selectedBg = if (dark) Color.White else Color(0xFF18181B)
+    val selectedFg = if (dark) Color(0xFF18181B) else Color.White
+    val unselectedFg = Color(0xFF71717A)
+
+    Row(
+        modifier = modifier
+            .clip(RoundedCornerShape(12.dp))
+            .background(trackBg)
+            .border(1.dp, borderZinc, RoundedCornerShape(12.dp))
+            .padding(4.dp),
+        horizontalArrangement = Arrangement.spacedBy(4.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        listOf(
+            Triple("single", LuUser, L("صوت واحد", "One voice")),
+            Triple("dual", LuUsers, L("صوتان (حوار)", "Two voices (dialogue)")),
+        ).forEach { (id, icon, label) ->
+            val on = voiceMode == id
+            Row(
+                modifier = Modifier
+                    .clip(RoundedCornerShape(8.dp))
+                    .background(if (on) selectedBg else Color.Transparent)
+                    .clickable { onModeChange(id) }
+                    .padding(horizontal = 10.dp, vertical = 4.dp)
+                    .semantics {
+                        role = Role.RadioButton
+                        contentDescription = label
+                    },
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(4.dp),
+            ) {
+                Icon(icon, null, Modifier.size(12.dp), tint = if (on) selectedFg else unselectedFg)
+                Text(
+                    text = label,
+                    color = if (on) selectedFg else unselectedFg,
+                    fontSize = 11.sp,
+                    fontWeight = FontWeight.Bold,
+                    maxLines = 1,
+                )
+            }
+        }
+    }
+}
+
+/**
+ * Mode & Speakers Configuration card inside VoiceStudioSettingsScreen (G5-010).
+ * Switches between Single Voice active card and Dual Speaker cards with inline swap button.
+ */
+@Composable
+fun VoiceSpeakerModeSection(
+    voiceMode: String,
+    onModeChange: (String) -> Unit,
+    selectedVoice: String,
+    speaker1Name: String,
+    setSpeaker1Name: (String) -> Unit,
+    speaker1Voice: String,
+    setSpeaker1Voice: (String) -> Unit,
+    speaker2Name: String,
+    setSpeaker2Name: (String) -> Unit,
+    speaker2Voice: String,
+    setSpeaker2Voice: (String) -> Unit,
+    assignTarget: String,
+    setAssignTarget: (String) -> Unit,
+    playingVoiceSample: String?,
+    playVoicePreview: (String) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val dark = IsDark
+    val sectionBg = if (dark) Color(0xFF131620) else Color(0xFFF8F8FA)
+    val cardBg = if (dark) Color(0xFF09090B) else Color.White
+    val borderZinc = if (dark) Color(0xFF27272A) else Color(0xFFE4E4E7)
+    val activeBorder = if (dark) Color(0xFFE4E4E7) else Color(0xFF18181B)
+    val titleColor = if (dark) Color(0xFFF4F4F5) else Color(0xFF18181B)
+    val mutedColor = if (dark) Color(0xFFA1A1AA) else Color(0xFF71717A)
+    val inputBg = if (dark) Color(0xFF18181B) else Color(0xFFFAFAFA)
+    val inputTextColor = if (dark) Color.White else Color(0xFF18181B)
+
+    val allVoices = VOICES
+    val selectedVoiceObj = allVoices.firstOrNull { it.id.equals(selectedVoice, ignoreCase = true) }
+    val spk1VoiceAr = allVoices.firstOrNull { it.id.equals(speaker1Voice, ignoreCase = true) }?.ar ?: speaker1Voice
+    val spk2VoiceAr = allVoices.firstOrNull { it.id.equals(speaker2Voice, ignoreCase = true) }?.ar ?: speaker2Voice
+
+    Column(
+        modifier = modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(16.dp))
+            .background(sectionBg)
+            .border(1.dp, borderZinc, RoundedCornerShape(16.dp))
+            .padding(16.dp),
+        verticalArrangement = Arrangement.spacedBy(14.dp),
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(
+                text = L("نظام المتحدثين", "Speaker system"),
+                color = titleColor,
+                fontSize = 12.sp,
+                fontWeight = FontWeight.ExtraBold,
+            )
+            VoiceSpeakerModeToggle(
+                voiceMode = voiceMode,
+                onModeChange = onModeChange,
+            )
+        }
+
+        if (voiceMode == "single") {
+            val isPlaying = playingVoiceSample == selectedVoice
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(12.dp))
+                    .background(cardBg)
+                    .border(1.dp, borderZinc, RoundedCornerShape(12.dp))
+                    .padding(12.dp),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Column(Modifier.weight(1f).padding(end = 12.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    Text(
+                        text = L("الصوت المعتمد حالياً", "Active voice"),
+                        color = mutedColor,
+                        fontSize = 11.sp,
+                    )
+                    Text(
+                        text = buildAnnotatedString {
+                            withStyle(SpanStyle(fontWeight = FontWeight.ExtraBold, color = inputTextColor)) {
+                                append(selectedVoiceObj?.ar ?: selectedVoice)
+                            }
+                            append(" · ")
+                            withStyle(SpanStyle(fontFamily = FontFamily.Monospace, fontWeight = FontWeight.Normal, color = Color(0xFF71717A), fontSize = 11.sp)) {
+                                append(selectedVoice)
+                            }
+                        },
+                        fontSize = 12.sp,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    if (!selectedVoiceObj?.tone.isNullOrBlank()) {
+                        Text(
+                            text = selectedVoiceObj!!.tone,
+                            color = mutedColor,
+                            fontSize = 11.sp,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                }
+
+                val btnBg = if (isPlaying) {
+                    if (dark) Color.White else Color(0xFF18181B)
+                } else {
+                    if (dark) Color(0xFF18181B) else Color(0xFFFAFAFA)
+                }
+                val btnBorder = if (isPlaying) {
+                    if (dark) Color.White else Color(0xFF18181B)
+                } else {
+                    borderZinc
+                }
+                val btnFg = if (isPlaying) {
+                    if (dark) Color(0xFF18181B) else Color.White
+                } else {
+                    if (dark) Color(0xFFE4E4E7) else Color(0xFF27272A)
+                }
+                Row(
+                    modifier = Modifier
+                        .height(36.dp)
+                        .clip(RoundedCornerShape(12.dp))
+                        .background(btnBg)
+                        .border(1.dp, btnBorder, RoundedCornerShape(12.dp))
+                        .clickable { playVoicePreview(selectedVoice) }
+                        .padding(horizontal = 12.dp)
+                        .semantics { role = Role.Button },
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    Icon(if (isPlaying) LuSquare else LuPlay, null, Modifier.size(14.dp), tint = btnFg)
+                    Text(
+                        text = if (isPlaying) L("إيقاف", "Stop") else L("استماع", "Listen"),
+                        color = btnFg,
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.Bold,
+                    )
+                }
+            }
+        } else {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                @Composable
+                fun StudioSpeakerCard(
+                    targetId: String,
+                    indexText: String,
+                    voiceAr: String,
+                    voiceId: String,
+                    name: String,
+                    onNameChange: (String) -> Unit,
+                    placeholder: String,
+                ) {
+                    val isTarget = assignTarget == targetId
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(12.dp))
+                            .background(cardBg)
+                            .border(1.dp, if (isTarget) activeBorder else borderZinc, RoundedCornerShape(12.dp))
+                            .clickable { setAssignTarget(targetId) }
+                            .padding(12.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Text(
+                                text = buildAnnotatedString {
+                                    withStyle(SpanStyle(color = mutedColor, fontWeight = FontWeight.Bold)) {
+                                        append("$indexText · ")
+                                    }
+                                    withStyle(SpanStyle(color = titleColor, fontWeight = FontWeight.Bold)) {
+                                        append(voiceAr)
+                                    }
+                                },
+                                fontSize = 11.sp,
+                            )
+                            VoicePreviewButton(
+                                isPlaying = playingVoiceSample == voiceId,
+                                onClick = { playVoicePreview(voiceId) },
+                                size = 28.dp,
+                                iconSize = 12.dp,
+                            )
+                        }
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(32.dp)
+                                .clip(RoundedCornerShape(8.dp))
+                                .background(inputBg)
+                                .border(1.dp, borderZinc, RoundedCornerShape(8.dp))
+                                .padding(horizontal = 10.dp),
+                            contentAlignment = Alignment.CenterStart,
+                        ) {
+                            BasicTextField(
+                                value = name,
+                                onValueChange = { onNameChange(it.take(32)) },
+                                modifier = Modifier.fillMaxWidth(),
+                                singleLine = true,
+                                textStyle = TextStyle(
+                                    color = inputTextColor,
+                                    fontSize = 12.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    fontFamily = FontFamily.Default,
+                                ),
+                                cursorBrush = SolidColor(inputTextColor),
+                                decorationBox = { inner ->
+                                    if (name.isEmpty()) {
+                                        Text(
+                                            text = placeholder,
+                                            color = Color(0xFFA1A1AA),
+                                            fontSize = 12.sp,
+                                        )
+                                    }
+                                    inner()
+                                },
+                            )
+                        }
+                    }
+                }
+
+                StudioSpeakerCard(
+                    targetId = "speaker1",
+                    indexText = L("المتحدث ١", "Speaker 1"),
+                    voiceAr = spk1VoiceAr,
+                    voiceId = speaker1Voice,
+                    name = speaker1Name,
+                    onNameChange = setSpeaker1Name,
+                    placeholder = L("اسم المتحدث الأول (مثال: عمر)", "First speaker name (e.g. Omar)"),
+                )
+
+                // Swap speakers & voices button
+                Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
+                    val swapInter = remember { MutableInteractionSource() }
+                    val swapPressed by swapInter.collectIsPressedAsState()
+                    val swapTint = if (swapPressed) {
+                        if (dark) Color.White else Color(0xFF09090B)
+                    } else {
+                        if (dark) Color(0xFFD4D4D8) else Color(0xFF52525B)
+                    }
+                    Row(
+                        modifier = Modifier
+                            .height(28.dp)
+                            .clip(RoundedCornerShape(8.dp))
+                            .background(cardBg)
+                            .border(1.dp, borderZinc, RoundedCornerShape(8.dp))
+                            .clickable(interactionSource = swapInter, indication = null) {
+                                val prevName = speaker1Name
+                                val prevVoice = speaker1Voice
+                                setSpeaker1Name(speaker2Name)
+                                setSpeaker2Name(prevName)
+                                setSpeaker1Voice(speaker2Voice)
+                                setSpeaker2Voice(prevVoice)
+                            }
+                            .padding(horizontal = 12.dp)
+                            .semantics { role = Role.Button },
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    ) {
+                        Icon(LuArrowLeftRight, null, Modifier.size(12.dp), tint = swapTint)
+                        Text(
+                            text = L("عكس المتحدثين وأصواتهما", "Swap speakers & voices"),
+                            color = swapTint,
+                            fontSize = 11.sp,
+                            fontWeight = FontWeight.Bold,
+                        )
+                    }
+                }
+
+                StudioSpeakerCard(
+                    targetId = "speaker2",
+                    indexText = L("المتحدث ٢", "Speaker 2"),
+                    voiceAr = spk2VoiceAr,
+                    voiceId = speaker2Voice,
+                    name = speaker2Name,
+                    onNameChange = setSpeaker2Name,
+                    placeholder = L("اسم المتحدث الثاني (مثال: سارة)", "Second speaker name (e.g. Sara)"),
+                )
+            }
+        }
+    }
+}
+
+/** Delivery style dropdown matching NajeSelect styling for DELIVERY options in Catalog.kt. */
+@Composable
+private fun NajeDeliverySelect(
+    value: String,
+    onChange: (String) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val dark = IsDark
+    var expanded by remember { mutableStateOf(false) }
+    val options = DELIVERY
+    val displayText = options.firstOrNull { it.id == value }?.label ?: value
+    val fieldBg = if (dark) Color(0xFF09090B) else Color.White
+    val borderZinc = if (dark) Color(0xFF27272A) else Color(0xFFE4E4E7)
+    val textColor = if (dark) Color(0xFFE4E4E7) else Color(0xFF27272A)
+    val menuBg = if (dark) Color(0xFF131620) else Color.White
+
+    Box(modifier = modifier.fillMaxWidth()) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(36.dp)
+                .clip(RoundedCornerShape(8.dp))
+                .background(fieldBg)
+                .border(1.dp, borderZinc, RoundedCornerShape(8.dp))
+                .clickable { expanded = true }
+                .padding(horizontal = 10.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            Text(
+                text = displayText,
+                color = textColor,
+                fontSize = 12.sp,
+                fontWeight = FontWeight.SemiBold,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f),
+            )
+            Icon(LuChevronDown, null, Modifier.size(14.dp), tint = Color(0xFF71717A))
+        }
+
+        DropdownMenu(
+            expanded = expanded,
+            onDismissRequest = { expanded = false },
+            modifier = Modifier
+                .widthIn(min = 200.dp, max = 320.dp)
+                .background(menuBg),
+        ) {
+            options.forEach { opt ->
+                val isSelected = opt.id == value
+                val rowBg = if (isSelected) (if (dark) Color.White else Color(0xFF18181B)) else Color.Transparent
+                val rowFg = if (isSelected) (if (dark) Color(0xFF18181B) else Color.White) else textColor
+                DropdownMenuItem(
+                    text = {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(10.dp))
+                                .background(rowBg)
+                                .padding(horizontal = 10.dp, vertical = 7.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            Text(
+                                text = opt.label,
+                                color = rowFg,
+                                fontSize = 12.sp,
+                                fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.weight(1f),
+                            )
+                            if (isSelected) {
+                                Icon(LuCheck, null, Modifier.size(14.dp), tint = rowFg)
+                            }
+                        }
+                    },
+                    onClick = {
+                        onChange(opt.id)
                         expanded = false
                     },
                     contentPadding = PaddingValues(horizontal = 6.dp, vertical = 2.dp),

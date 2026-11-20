@@ -32,10 +32,13 @@ import androidx.compose.animation.core.*
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.automirrored.outlined.Send
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.rememberScrollState
@@ -71,6 +74,7 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.graphics.vector.addPathNodes
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
@@ -81,10 +85,14 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.TextFieldValue
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.withStyle
@@ -112,6 +120,54 @@ import kotlin.math.sqrt
 
 private fun L(ar: String, en: String) = if (Lang.en) en else ar
 private val EndRed = Color(0xFFE5484D)
+private val LiveOrange = Color(0xFFF95700)
+private val LiveEndRed = Color(0xFFF25749)
+
+private val LuVideo: ImageVector by lazy {
+    lu(
+        "video",
+        "m16 13 5.223 3.482a.5.5 0 0 0 .777-.416V7.87a.5.5 0 0 0-.752-.432L16 10.5",
+        "M4 6H14A2 2 0 0 1 16 8V16A2 2 0 0 1 14 18H4A2 2 0 0 1 2 16V8A2 2 0 0 1 4 6z",
+    )
+}
+private val LuMonitorUp: ImageVector by lazy {
+    lu(
+        "monitor-up",
+        "m9 10 3-3 3 3",
+        "M12 13V7",
+        "M4 3H20A2 2 0 0 1 22 5V15A2 2 0 0 1 20 17H4A2 2 0 0 1 2 15V5A2 2 0 0 1 4 3z",
+        "M12 17v4",
+        "M8 21h8",
+    )
+}
+private val LuMicOff: ImageVector by lazy {
+    lu(
+        "mic-off",
+        "m2 2 20 20",
+        "M18.89 13.23A7.12 7.12 0 0 0 19 12v-2",
+        "M5 10v2a7 7 0 0 0 12 5",
+        "M15 9.34V5a3 3 0 0 0-5.68-1.33",
+        "M9 9v3a3 3 0 0 0 5.12 2.12",
+        "M12 19v3",
+    )
+}
+private val LuPhoneOff: ImageVector by lazy {
+    lu(
+        "phone-off",
+        "M10.1 13.9a14 14 0 0 0 3.732 2.668 1 1 0 0 0 1.213-.303l.355-.465A2 2 0 0 1 17 15h3a2 2 0 0 1 2 2v3a2 2 0 0 1-2 2 18 18 0 0 1-12.728-5.272",
+        "M22 2 2 22",
+        "M4.76 13.582A18 18 0 0 1 2 4a2 2 0 0 1 2-2h3a2 2 0 0 1 2 2v3a2 2 0 0 1-.8 1.6l-.468.351a1 1 0 0 0-.292 1.233 14 14 0 0 0 .244.473",
+        sw = 2.2f,
+    )
+}
+
+private fun livePrefs(c: Context) = c.getSharedPreferences("naje", Context.MODE_PRIVATE)
+private fun savedLiveVoice(c: Context): String = livePrefs(c).getString("live_voice", null)?.takeIf { id -> LiveVoices.any { it.id == id } } ?: LiveVoices.first().id
+private fun saveLiveVoice(c: Context, v: String) = livePrefs(c).edit().putString("live_voice", v).apply()
+private fun savedLiveActivation(c: Context): String = livePrefs(c).getString("live_activation", "auto").let { if (it == "ptt") "ptt" else "auto" }
+private fun saveLiveActivation(c: Context, v: String) = livePrefs(c).edit().putString("live_activation", v).apply()
+private fun savedLiveSpeed(c: Context): Float = livePrefs(c).getFloat("live_speed", 1.0f).coerceIn(0.5f, 2.0f)
+private fun saveLiveSpeed(c: Context, v: Float) = livePrefs(c).edit().putFloat("live_speed", v.coerceIn(0.5f, 2.0f)).apply()
 
 private val LuPlay: ImageVector by lazy {
     lu("play", "M5 5a2 2 0 0 1 3.008-1.728l11.997 6.998a2 2 0 0 1 .003 3.458l-12 7A2 2 0 0 1 5 19z")
@@ -643,6 +699,9 @@ private fun extractWordCorrections(original: String, corrected: String): List<Sp
  */
 class LiveSession(private val ctx: Context, private val scope: CoroutineScope) {
     var status by mutableStateOf("connecting"); var muted by mutableStateOf(false)
+    var speakerMuted by mutableStateOf(false)
+    var voiceSpeed by mutableFloatStateOf(1.0f)
+    var audioOutputDevice by mutableStateOf("speaker") // "speaker" | "earpiece"
     var inLevel by mutableFloatStateOf(0f); var outLevel by mutableFloatStateOf(0f)
     var seconds by mutableIntStateOf(0); var points by mutableDoubleStateOf(0.0); var low by mutableStateOf(false)
     /** Server estimate (t424u): approximate points per minute from the live meter, and the stop payload. */
@@ -698,8 +757,12 @@ class LiveSession(private val ctx: Context, private val scope: CoroutineScope) {
                     }
                     override fun onMessage(w: WebSocket, b: ByteString) {
                         val a = b.toByteArray()
-                        outLevel = rms(a)
                         isUserSpeakingNow = false
+                        if (speakerMuted) {
+                            outLevel = 0f
+                            return
+                        }
+                        outLevel = rms(a)
                         if (status != "ended") status = "speaking"
                         play.trySend(a)
                     }
@@ -767,7 +830,9 @@ class LiveSession(private val ctx: Context, private val scope: CoroutineScope) {
         val t = AudioTrack.Builder().setAudioAttributes(AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_VOICE_COMMUNICATION).setContentType(AudioAttributes.CONTENT_TYPE_SPEECH).build())
             .setAudioFormat(AudioFormat.Builder().setSampleRate(24000).setChannelMask(AudioFormat.CHANNEL_OUT_MONO).setEncoding(AudioFormat.ENCODING_PCM_16BIT).build())
             .setBufferSizeInBytes(maxOf(outMin, 24000 * 2 / 10)).setTransferMode(AudioTrack.MODE_STREAM).build(); track = t
-        r.startRecording(); t.play()
+        applyAudioOutputRouting(audioOutputDevice)
+        if (voiceSpeed != 1.0f) runCatching { t.playbackParams = PlaybackParams().setSpeed(voiceSpeed) }
+        r.startRecording(); if (!speakerMuted) t.play()
         jobs += scope.launch(Dispatchers.IO) {
             val buf = ByteArray(640)   // 20 ms @ 16 kHz PCM16
             var lastVoiceAt = 0L
@@ -789,7 +854,7 @@ class LiveSession(private val ctx: Context, private val scope: CoroutineScope) {
                 }
             }
         }
-        jobs += scope.launch(Dispatchers.IO) { for (a in play) { if (status == "ended") break; t.write(a, 0, a.size) } }
+        jobs += scope.launch(Dispatchers.IO) { for (a in play) { if (status == "ended") break; if (!speakerMuted) t.write(a, 0, a.size) } }
         jobs += scope.launch { while (isActive && status != "ended") { delay(1000); seconds++; if (!metered && perMinute > 0) points = seconds / 60.0 * perMinute /* server rate until the first real meter */ } }
     }
 
@@ -837,10 +902,71 @@ class LiveSession(private val ctx: Context, private val scope: CoroutineScope) {
         ws?.send(JSONObject().put("type", "mute").put("on", muted).toString())
     }
 
+    /** G5-026: Speaker output mute/unmute (stops assistant audio immediately when muted). */
+    fun toggleSpeakerMute() = setSpeakerMuted(!speakerMuted)
+
+    @JvmName("applySpeakerMuted")
+    fun setSpeakerMuted(on: Boolean) {
+        if (speakerMuted == on) return
+        speakerMuted = on
+        if (on) {
+            while (play.tryReceive().isSuccess) {}
+            runCatching { track?.run { pause(); flush() } }
+            outLevel = 0f
+            if (status == "speaking") status = "listening"
+        } else {
+            runCatching { track?.play() }
+        }
+    }
+
+    /** G5-029: Live voice playback speed (0.5x – 2.0x). */
+    fun setPlaybackSpeed(speed: Float) {
+        val clamped = speed.coerceIn(0.5f, 2.0f)
+        voiceSpeed = clamped
+        runCatching { track?.playbackParams = PlaybackParams().setSpeed(clamped) }
+        ws?.send(JSONObject().put("type", "config").put("speed", clamped.toDouble()).toString())
+    }
+
+    /** G5-029: Switch audio output between speakerphone and earpiece. */
+    fun setOutputDevice(device: String) {
+        audioOutputDevice = device
+        applyAudioOutputRouting(device)
+    }
+
+    private fun applyAudioOutputRouting(device: String) {
+        runCatching {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                val wantType = if (device == "speaker") AudioDeviceInfo.TYPE_BUILTIN_SPEAKER else AudioDeviceInfo.TYPE_BUILTIN_EARPIECE
+                val target = am.availableCommunicationDevices.firstOrNull { it.type == wantType }
+                if (target != null) am.setCommunicationDevice(target) else am.clearCommunicationDevice()
+            } else {
+                @Suppress("DEPRECATION")
+                am.isSpeakerphoneOn = (device == "speaker")
+            }
+        }
+    }
+
+    /** G5-030 / G5-031: Live voice/persona update while in call. */
+    fun updateLiveConfig(voice: String? = null, persona: String? = null) {
+        val j = JSONObject().put("type", "config")
+        if (voice != null) {
+            lastVoice = voice
+            val engineVoice = LiveVoices.firstOrNull { it.id.equals(voice, ignoreCase = true) }?.engineVoice
+                ?: VoicePreviewPlayer.liveSampleMap[voice.lowercase(Locale.ROOT)]
+                ?: voice
+            j.put("voice", engineVoice).put("voiceId", voice)
+        }
+        if (persona != null) {
+            lastPersona = persona
+            j.put("persona", persona)
+        }
+        ws?.send(j.toString())
+    }
+
     /** G5-025: Tap barge-in — immediately stop assistant audio and switch back to listening. */
     fun bargeIn() {
         while (play.tryReceive().isSuccess) {}
-        runCatching { track?.run { pause(); flush(); play() } }
+        runCatching { track?.run { pause(); flush(); if (!speakerMuted) play() } }
         outLevel = 0f
         if (status == "speaking") status = "listening"
         ws?.send(JSONObject().put("type", "interrupt").toString())
@@ -849,7 +975,11 @@ class LiveSession(private val ctx: Context, private val scope: CoroutineScope) {
     fun stop() { if (status == "ended") return; status = "ended"; isUserSpeakingNow = false
         runCatching { ws?.send(JSONObject().put("type", "end").toString()); ws?.close(1000, "bye") }
         runCatching { rec?.stop(); rec?.release() }; runCatching { track?.pause(); track?.flush(); track?.release() }
-        runCatching { focus?.let { am.abandonAudioFocusRequest(it) }; am.mode = AudioManager.MODE_NORMAL }
+        runCatching {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) am.clearCommunicationDevice()
+            else @Suppress("DEPRECATION") { am.isSpeakerphoneOn = false }
+            focus?.let { am.abandonAudioFocusRequest(it) }; am.mode = AudioManager.MODE_NORMAL
+        }
         play.close(); jobs.forEach { it.cancel() } }
 
     private fun rms(a: ByteArray): Float { var s = 0.0; var i = 0; var n = 0
@@ -1219,25 +1349,1078 @@ private fun LiveStatusPill(
     }
 }
 
+/**
+ * G5-031: Horizontal Persona Carousel with custom SVG icons, bold title, optional subtitle,
+ * and selected 2dp border + shadow-xs (1:1 port of NajeLiveCallOverlay.tsx lines 1586-1620).
+ */
+@Composable
+private fun LivePersonaCarousel(
+    selectedPersona: String,
+    onSelect: (String) -> Unit,
+    onTintedSurface: Boolean = true,
+    modifier: Modifier = Modifier,
+) {
+    val dark = IsDark
+    Row(
+        modifier = modifier
+            .fillMaxWidth()
+            .horizontalScroll(rememberScrollState())
+            .padding(bottom = 8.dp),
+        horizontalArrangement = Arrangement.spacedBy(10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        LivePersonas.forEach { p ->
+            val isSelected = selectedPersona == p.id
+            val pShape = RoundedCornerShape(16.dp)
+            val pBg = if (dark) {
+                if (isSelected) Color(0xFF27272A) else Color(0xFF27272A).copy(alpha = 0.80f)
+            } else {
+                Color.White
+            }
+            val pBorderColor = if (isSelected) {
+                if (dark) Color.White else Color(0xFF09090B)
+            } else if (onTintedSurface) {
+                Color.Transparent
+            } else {
+                if (dark) Color(0xFF27272A) else Color(0xFFE4E4E7)
+            }
+            val pFg = if (isSelected) {
+                if (dark) Color.White else Color(0xFF09090B)
+            } else {
+                if (dark) Color(0xFFE4E4E7) else Color(0xFF27272A)
+            }
+            val pIconTint = if (dark) Color(0xFFF4F4F5) else Color(0xFF18181B)
+
+            Row(
+                modifier = Modifier
+                    .then(
+                        if (isSelected) Modifier.shadow(
+                            elevation = 1.dp,
+                            shape = pShape,
+                            ambientColor = Color.Black.copy(alpha = 0.06f),
+                            spotColor = Color.Black.copy(alpha = 0.10f),
+                        ) else Modifier
+                    )
+                    .clip(pShape)
+                    .background(pBg)
+                    .border(if (isSelected) 2.dp else 1.dp, pBorderColor, pShape)
+                    .clickable { onSelect(p.id) }
+                    .padding(horizontal = 16.dp, vertical = 14.dp)
+                    .semantics {
+                        role = Role.RadioButton
+                        contentDescription = listOfNotNull(p.title, p.subtitle).joinToString(" ")
+                    },
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                RenderPersonaIcon(
+                    icon = p.icon,
+                    modifier = Modifier.size(20.dp),
+                    tint = pIconTint,
+                )
+                Text(
+                    text = p.title,
+                    color = pFg,
+                    fontSize = 14.sp,
+                    fontWeight = FontWeight.Bold,
+                    maxLines = 1,
+                )
+                if (p.subtitle != null) {
+                    Text(
+                        text = p.subtitle,
+                        color = Color(0xFFA1A1AA),
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.Medium,
+                        maxLines = 1,
+                    )
+                }
+            }
+        }
+    }
+}
+
+/**
+ * G5-026 & G5-028: Grok-style 4-pill Control Dock (Video, Speaker, Mic+5-dots+PTT, Settings+PersonaBadge)
+ * + Bottom Row (Red End-Call Pill + Compact Inline Composer with live smartSpellCheckText).
+ * 1:1 port of NajeLiveCallOverlay.tsx lines 1332-1514.
+ */
+@Composable
+private fun LiveControlDock(
+    videoMode: String,
+    isSpeakerMuted: Boolean,
+    isMicMuted: Boolean,
+    isPttMode: Boolean,
+    isPttPressed: Boolean,
+    callStatus: String,
+    audioLevels: List<Float>,
+    activePersona: LivePersonaOption,
+    inlineInput: TextFieldValue,
+    onInlineInputChange: (TextFieldValue) -> Unit,
+    onInlineSubmit: () -> Unit,
+    onToggleVideoMenu: () -> Unit,
+    onToggleSpeaker: () -> Unit,
+    onToggleMic: () -> Unit,
+    onPttStart: () -> Unit,
+    onPttEnd: () -> Unit,
+    onOpenSettings: () -> Unit,
+    onEndCall: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val dark = IsDark
+    val still = LocalStill.current || reducedMotion()
+    val neutralBg = if (dark) Color(0xFF27272A).copy(alpha = 0.90f) else Color(0xFFF4F4F5)
+    val neutralFg = if (dark) Color(0xFFF4F4F5) else Color(0xFF18181B)
+    val orangeShadow = Modifier.shadow(
+        elevation = 8.dp,
+        shape = CircleShape,
+        ambientColor = LiveOrange.copy(alpha = 0.25f),
+        spotColor = LiveOrange.copy(alpha = 0.25f),
+    )
+
+    CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
+        Column(
+            modifier = modifier
+                .fillMaxWidth()
+                .widthIn(max = 672.dp)
+                .padding(top = 4.dp, bottom = 12.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            // G5-026: 4 equal rounded-full h-13 (52dp) pills with 10dp gap (grid-cols-4 gap-2.5)
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                // 1. Video / Screen Share Button (Leftmost)
+                val videoActive = videoMode != "none"
+                Box(
+                    modifier = Modifier
+                        .weight(1f)
+                        .height(52.dp)
+                        .pressScale(0.95f)
+                        .then(if (videoActive) orangeShadow else Modifier)
+                        .clip(CircleShape)
+                        .background(if (videoActive) LiveOrange else neutralBg)
+                        .clickable(onClick = onToggleVideoMenu)
+                        .semantics {
+                            role = Role.Button
+                            contentDescription = L("الكاميرا ومشاركة الشاشة", "Camera & screen share")
+                        },
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(
+                        imageVector = LuVideo,
+                        contentDescription = null,
+                        modifier = Modifier.size(20.dp),
+                        tint = if (videoActive) Color.White else neutralFg,
+                    )
+                }
+
+                // 2. Speaker Output Mute/Unmute Button
+                Box(
+                    modifier = Modifier
+                        .weight(1f)
+                        .height(52.dp)
+                        .pressScale(0.95f)
+                        .then(if (isSpeakerMuted) orangeShadow else Modifier)
+                        .clip(CircleShape)
+                        .background(if (isSpeakerMuted) LiveOrange else neutralBg)
+                        .clickable(onClick = onToggleSpeaker)
+                        .semantics {
+                            role = Role.Button
+                            contentDescription = if (isSpeakerMuted) L("تشغيل مكبر الصوت", "Unmute speaker") else L("كتم مكبر الصوت", "Mute speaker")
+                        },
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(
+                        imageVector = if (isSpeakerMuted) LuVolumeX else LuVolume2,
+                        contentDescription = null,
+                        modifier = Modifier.size(20.dp),
+                        tint = if (isSpeakerMuted) Color.White else neutralFg,
+                    )
+                }
+
+                // 3. Microphone Mute/Unmute Button (5 audio dots underneath when active, orange when muted, PTT press-and-hold)
+                val micBg = when {
+                    isMicMuted -> LiveOrange
+                    isPttPressed -> if (dark) Color.White else Color(0xFF18181B)
+                    else -> neutralBg
+                }
+                val micFg = when {
+                    isMicMuted -> Color.White
+                    isPttPressed -> if (dark) Color(0xFF18181B) else Color.White
+                    else -> neutralFg
+                }
+                val micInteractionModifier = if (isPttMode) {
+                    Modifier.pointerInput(isMicMuted, onToggleMic, onPttStart, onPttEnd) {
+                        detectTapGestures(
+                            onPress = {
+                                if (isMicMuted) {
+                                    onToggleMic()
+                                    tryAwaitRelease()
+                                } else {
+                                    onPttStart()
+                                    tryAwaitRelease()
+                                    onPttEnd()
+                                }
+                            }
+                        )
+                    }
+                } else {
+                    Modifier.clickable(onClick = onToggleMic)
+                }
+
+                Box(
+                    modifier = Modifier
+                        .weight(1f)
+                        .height(52.dp)
+                        .pressScale(0.95f)
+                        .then(if (isMicMuted) orangeShadow else Modifier)
+                        .clip(CircleShape)
+                        .background(micBg)
+                        .then(micInteractionModifier)
+                        .semantics {
+                            role = Role.Button
+                            contentDescription = if (isMicMuted) L("إلغاء كتم الميكروفون", "Unmute microphone") else L("كتم الميكروفون", "Mute microphone")
+                        },
+                    contentAlignment = Alignment.Center,
+                ) {
+                    if (isMicMuted) {
+                        Icon(LuMicOff, null, Modifier.size(20.dp), tint = micFg)
+                    } else {
+                        Column(
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.spacedBy(4.dp),
+                        ) {
+                            Icon(LuMic, null, Modifier.size(18.dp), tint = micFg)
+                            Row(
+                                horizontalArrangement = Arrangement.spacedBy(3.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                for (dotIdx in 0 until 5) {
+                                    val dotActive = callStatus == "listening" && audioLevels.getOrElse(dotIdx) { 0f } > 0.32f
+                                    val dotAlpha by animateFloatAsState(
+                                        targetValue = if (dotActive) 1f else 0.60f,
+                                        animationSpec = tween(durationMillis = if (still) 0 else 100),
+                                        label = "micDot$dotIdx",
+                                    )
+                                    val dotColor = if (dotActive) {
+                                        if (isPttPressed) micFg else if (dark) Color.White else Color(0xFF18181B)
+                                    } else {
+                                        if (dark) Color(0xFF71717A) else Color(0xFFA1A1AA)
+                                    }
+                                    Box(
+                                        modifier = Modifier
+                                            .size(3.dp)
+                                            .graphicsLayer { alpha = dotAlpha }
+                                            .clip(CircleShape)
+                                            .background(dotColor),
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+
+                // 4. Voice Settings Button with absolute -top-1 left-2 active Persona floating badge
+                Box(
+                    modifier = Modifier
+                        .weight(1f)
+                        .height(52.dp),
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .pressScale(0.95f)
+                            .clip(CircleShape)
+                            .background(neutralBg)
+                            .clickable(onClick = onOpenSettings)
+                            .semantics {
+                                role = Role.Button
+                                contentDescription = L("إعدادات الصوت والشخصية", "Voice & persona settings")
+                            },
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Icon(LuSettings, null, Modifier.size(20.dp), tint = neutralFg)
+                    }
+                    // Floating Active Persona Badge (absolute -top-1 left-2 w-6 h-6)
+                    Box(
+                        modifier = Modifier
+                            .align(Alignment.TopStart)
+                            .offset(x = 8.dp, y = (-4).dp)
+                            .size(24.dp)
+                            .shadow(
+                                elevation = 2.dp,
+                                shape = CircleShape,
+                                ambientColor = Color.Black.copy(alpha = 0.08f),
+                                spotColor = Color.Black.copy(alpha = 0.12f),
+                            )
+                            .clip(CircleShape)
+                            .background(if (dark) Color(0xFF18181B) else Color.White)
+                            .border(1.dp, if (dark) Color(0xFF3F3F46) else Color(0xFFE4E4E7), CircleShape),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        RenderPersonaIcon(
+                            icon = activePersona.icon,
+                            modifier = Modifier.size(14.dp),
+                            tint = if (dark) Color(0xFFE4E4E7) else Color(0xFF27272A),
+                        )
+                    }
+                }
+            }
+
+            // G5-028: Bottom-most Row — Red End-Call Pill (#f25749) + Compact Pill Inline Composer
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                // Red End Call Pill Button (h-12 px-6 rounded-full bg-[#f25749])
+                Box(
+                    modifier = Modifier
+                        .height(48.dp)
+                        .pressScale(0.95f)
+                        .shadow(
+                            elevation = 2.dp,
+                            shape = CircleShape,
+                            ambientColor = LiveEndRed.copy(alpha = 0.20f),
+                            spotColor = LiveEndRed.copy(alpha = 0.25f),
+                        )
+                        .clip(CircleShape)
+                        .background(LiveEndRed)
+                        .clickable(onClick = onEndCall)
+                        .padding(horizontal = 24.dp)
+                        .semantics {
+                            role = Role.Button
+                            contentDescription = L("إنهاء المكالمة", "End call")
+                        },
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(LuPhoneOff, null, Modifier.size(20.dp), tint = Color.White)
+                }
+
+                // Compact Pill Input ("اسأل عن أي شيء (مع تدقيق إملائي ذكي)")
+                var inputFocused by remember { mutableStateOf(false) }
+                val inputBorder = if (inputFocused) {
+                    if (dark) Color(0xFF3F3F46) else Color(0xFFD4D4D8)
+                } else {
+                    Color.Transparent
+                }
+                val hasText = inlineInput.text.isNotBlank()
+
+                CompositionLocalProvider(LocalLayoutDirection provides if (Lang.en) LayoutDirection.Ltr else LayoutDirection.Rtl) {
+                    Row(
+                        modifier = Modifier
+                            .weight(1f)
+                            .height(48.dp)
+                            .clip(CircleShape)
+                            .background(neutralBg)
+                            .border(1.dp, inputBorder, CircleShape)
+                            .padding(start = 16.dp, end = 8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        BasicTextField(
+                            value = inlineInput,
+                            onValueChange = onInlineInputChange,
+                            modifier = Modifier
+                                .weight(1f)
+                                .onFocusChanged { inputFocused = it.isFocused },
+                            singleLine = true,
+                            textStyle = TextStyle(
+                                color = neutralFg,
+                                fontSize = 14.sp,
+                                fontFamily = FontFamily.Default,
+                            ),
+                            cursorBrush = SolidColor(neutralFg),
+                            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Send),
+                            keyboardActions = KeyboardActions(onSend = { onInlineSubmit() }),
+                            decorationBox = { inner ->
+                                Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.CenterStart) {
+                                    if (inlineInput.text.isEmpty()) {
+                                        Text(
+                                            text = L(
+                                                "اسأل عن أي شيء (مع تدقيق إملائي ذكي)",
+                                                "Ask anything (smart spellcheck)"
+                                            ),
+                                            color = if (dark) Color(0xFFA1A1AA) else Color(0xFF71717A),
+                                            fontSize = 14.sp,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis,
+                                        )
+                                    }
+                                    inner()
+                                }
+                            },
+                        )
+
+                        if (hasText) {
+                            Box(
+                                modifier = Modifier
+                                    .size(32.dp)
+                                    .pressScale(0.95f)
+                                    .clip(CircleShape)
+                                    .background(if (dark) Color.White else Color(0xFF18181B))
+                                    .clickable(onClick = onInlineSubmit)
+                                    .semantics {
+                                        role = Role.Button
+                                        contentDescription = L("إرسال", "Send")
+                                    },
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                Icon(
+                                    imageVector = LuArrowUpBold,
+                                    contentDescription = null,
+                                    modifier = Modifier.size(16.dp),
+                                    tint = if (dark) Color(0xFF18181B) else Color.White,
+                                )
+                            }
+                        } else {
+                            Box(
+                                modifier = Modifier
+                                    .size(32.dp)
+                                    .pressScale(0.95f)
+                                    .clip(CircleShape)
+                                    .clickable(onClick = onToggleVideoMenu)
+                                    .semantics {
+                                        role = Role.Button
+                                        contentDescription = L("إضافة مرفق أو كاميرا", "Add attachment or camera")
+                                    },
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                Icon(
+                                    imageVector = LuPlus,
+                                    contentDescription = null,
+                                    modifier = Modifier.size(20.dp),
+                                    tint = if (dark) Color(0xFFD4D4D8) else Color(0xFF52525B),
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+/**
+ * G5-026: Video / Screen Share floating menu anchored above the leftmost Video pill.
+ * 1:1 port of NajeLiveCallOverlay.tsx lines 1336-1374.
+ */
+@Composable
+private fun LiveVideoMenuOverlay(
+    visible: Boolean,
+    videoMode: String,
+    onDismiss: () -> Unit,
+    onSelectCamera: () -> Unit,
+    onSelectScreen: () -> Unit,
+    onStopVideo: () -> Unit,
+) {
+    val dark = IsDark
+    val still = LocalStill.current || reducedMotion()
+    val dur = if (still) 0 else 150
+    val cardShape = RoundedCornerShape(16.dp)
+    val cardBg = if (dark) Color(0xFF18181B) else Color.White
+    val cardBorder = if (dark) Color(0xFF27272A) else Color(0xFFE4E4E7).copy(alpha = 0.80f)
+    val textCol = if (dark) Color(0xFFF4F4F5) else Color(0xFF18181B)
+    val iconCol = if (dark) Color(0xFFD4D4D8) else Color(0xFF3F3F46)
+
+    if (visible) {
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .zIndex(35f)
+                .clickable(
+                    interactionSource = remember { MutableInteractionSource() },
+                    indication = null,
+                    onClick = onDismiss,
+                ),
+        )
+    }
+
+    CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .zIndex(38f)
+                .systemBarsPadding()
+                .imePadding()
+                .padding(start = 20.dp, bottom = 136.dp),
+            contentAlignment = Alignment.BottomStart,
+        ) {
+            AnimatedVisibility(
+                visible = visible,
+                enter = fadeIn(tween(dur)) + slideInVertically(tween(dur)) { it / 4 },
+                exit = fadeOut(tween(dur)),
+            ) {
+                CompositionLocalProvider(LocalLayoutDirection provides if (Lang.en) LayoutDirection.Ltr else LayoutDirection.Rtl) {
+                    Column(
+                        modifier = Modifier
+                            .width(192.dp)
+                            .shadow(
+                                elevation = 16.dp,
+                                shape = cardShape,
+                                ambientColor = Color.Black.copy(alpha = 0.14f),
+                                spotColor = Color.Black.copy(alpha = 0.22f),
+                            )
+                            .clip(cardShape)
+                            .background(cardBg)
+                            .border(1.dp, cardBorder, cardShape)
+                            .padding(6.dp),
+                        verticalArrangement = Arrangement.spacedBy(2.dp),
+                    ) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(12.dp))
+                                .clickable(onClick = onSelectCamera)
+                                .padding(horizontal = 14.dp, vertical = 10.dp),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Text(
+                                text = L("كاميرا", "Camera"),
+                                color = textCol,
+                                fontSize = 14.sp,
+                                fontWeight = FontWeight.SemiBold,
+                            )
+                            Icon(LuVideo, null, Modifier.size(16.dp), tint = iconCol)
+                        }
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(12.dp))
+                                .clickable(onClick = onSelectScreen)
+                                .padding(horizontal = 14.dp, vertical = 10.dp),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Text(
+                                text = L("مشاركة الشاشة", "Screen share"),
+                                color = textCol,
+                                fontSize = 14.sp,
+                                fontWeight = FontWeight.SemiBold,
+                            )
+                            Icon(LuMonitorUp, null, Modifier.size(16.dp), tint = iconCol)
+                        }
+                        if (videoMode != "none") {
+                            HorizontalDivider(
+                                modifier = Modifier.padding(vertical = 2.dp),
+                                thickness = 1.dp,
+                                color = if (dark) Color(0xFF27272A) else Color(0xFFF4F4F5),
+                            )
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clip(RoundedCornerShape(12.dp))
+                                    .clickable(onClick = onStopVideo)
+                                    .padding(horizontal = 14.dp, vertical = 8.dp),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Text(
+                                    text = L("إيقاف الفيديو", "Stop video"),
+                                    color = Color(0xFFDC2626),
+                                    fontSize = 12.sp,
+                                    fontWeight = FontWeight.SemiBold,
+                                )
+                                Icon(LuX, null, Modifier.size(14.dp), tint = Color(0xFFDC2626))
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+/**
+ * G5-029 / G5-030 / G5-031: In-call Voice Settings Bottom Sheet ("إعدادات الصوت").
+ * 1:1 port of NajeLiveCallOverlay.tsx lines 1516-1711:
+ * - Scrim bg-black/40, sheet max-w-lg rounded-t-[28px] bg-[#f4f4f6] dark:bg-zinc-900 pt-3 pb-7 px-5 shadow-2xl
+ * - Drag handle w-10 h-1.5 zinc-300/700, title "إعدادات الصوت"
+ * - 1. Expandable Voice selector card + LiveVoices list with desc & Check (G5-030)
+ * - 2. Persona horizontal carousel (G5-031)
+ * - 3. Voice activation mode (الافتراضي / اضغط للكلام)
+ * - 4. Voice speed custom slider (0.5x – 2.0x)
+ * - 5. Audio output device toggle card (مكبر الصوت / سماعة الجهاز)
+ */
+@Composable
+private fun LiveVoiceSettingsSheet(
+    visible: Boolean,
+    showVoicePicker: Boolean,
+    onToggleVoicePicker: () -> Unit,
+    selectedVoiceId: String,
+    onSelectVoice: (LiveVoiceOption) -> Unit,
+    selectedPersona: String,
+    onSelectPersona: (String) -> Unit,
+    activationMode: String,
+    onSelectActivationMode: (String) -> Unit,
+    voiceSpeed: Float,
+    onSpeedChange: (Float) -> Unit,
+    audioOutputDevice: String,
+    onToggleAudioOutputDevice: () -> Unit,
+    onDismiss: () -> Unit,
+) {
+    val dark = IsDark
+    val still = LocalStill.current || reducedMotion()
+    val fadeDur = if (still) 0 else 150
+    val slideDur = if (still) 0 else 200
+    val maxSheetHeight = (LocalConfiguration.current.screenHeightDp * 0.88f).dp
+    val sheetShape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp)
+    val sheetBg = if (dark) Color(0xFF18181B) else Color(0xFFF4F4F6)
+    val cardBg = if (dark) Color(0xFF27272A).copy(alpha = 0.90f) else Color.White
+    val listBg = if (dark) Color(0xFF27272A) else Color.White
+    val listBorder = if (dark) Color(0xFF3F3F46).copy(alpha = 0.70f) else Color(0xFFF4F4F5)
+    val titleCol = if (dark) Color(0xFFF4F4F5) else Color(0xFF18181B)
+    val secondaryCol = if (dark) Color(0xFFD4D4D8) else Color(0xFF52525B)
+    val mutedCol = if (dark) Color(0xFFA1A1AA) else Color(0xFF71717A)
+    val activeVoiceObj = LiveVoices.firstOrNull { it.id == selectedVoiceId } ?: LiveVoices.first()
+
+    Box(modifier = Modifier.fillMaxSize().zIndex(50f)) {
+        // Scrim: bg-black/40
+        AnimatedVisibility(
+            visible = visible,
+            enter = fadeIn(tween(fadeDur)),
+            exit = fadeOut(tween(fadeDur)),
+        ) {
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(Color.Black.copy(alpha = 0.40f))
+                    .clickable(
+                        interactionSource = remember { MutableInteractionSource() },
+                        indication = null,
+                        onClick = onDismiss,
+                    ),
+            )
+        }
+
+        // Bottom Sheet Container
+        AnimatedVisibility(
+            visible = visible,
+            enter = fadeIn(tween(fadeDur)) + slideInVertically(tween(slideDur)) { it },
+            exit = fadeOut(tween(fadeDur)) + slideOutVertically(tween(slideDur)) { it },
+            modifier = Modifier.align(Alignment.BottomCenter),
+        ) {
+            CompositionLocalProvider(LocalLayoutDirection provides if (Lang.en) LayoutDirection.Ltr else LayoutDirection.Rtl) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .widthIn(max = 512.dp)
+                        .shadow(
+                            elevation = 24.dp,
+                            shape = sheetShape,
+                            ambientColor = Color.Black.copy(alpha = 0.25f),
+                            spotColor = Color.Black.copy(alpha = 0.35f),
+                        )
+                        .clip(sheetShape)
+                        .background(sheetBg)
+                        .heightIn(max = maxSheetHeight)
+                        .verticalScroll(rememberScrollState())
+                        .navigationBarsPadding()
+                        .padding(top = 12.dp, bottom = 28.dp, start = 20.dp, end = 20.dp),
+                ) {
+                    // Top Drag Handle (w-10 h-1.5 rounded-full bg-zinc-300 dark:bg-zinc-700 mx-auto mb-4)
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(bottom = 16.dp),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .width(40.dp)
+                                .height(6.dp)
+                                .clip(CircleShape)
+                                .background(if (dark) Color(0xFF3F3F46) else Color(0xFFD4D4D8)),
+                        )
+                    }
+
+                    // Sheet Header Title ("إعدادات الصوت")
+                    Text(
+                        text = L("إعدادات الصوت", "Voice Settings"),
+                        color = titleCol,
+                        fontSize = 18.sp,
+                        fontWeight = FontWeight.Bold,
+                        textAlign = TextAlign.Center,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(bottom = 20.dp),
+                    )
+
+                    // 1. الصوت (Expandable Voice Selector Card — G5-030)
+                    Column(Modifier.fillMaxWidth().padding(bottom = 20.dp)) {
+                        val chevronRot by animateFloatAsState(
+                            targetValue = if (showVoicePicker) (if (Lang.en) 90f else -90f) else 0f,
+                            animationSpec = tween(durationMillis = if (still) 0 else 180),
+                            label = "voiceChevron",
+                        )
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .shadow(
+                                    elevation = 1.dp,
+                                    shape = RoundedCornerShape(16.dp),
+                                    ambientColor = Color.Black.copy(alpha = 0.04f),
+                                    spotColor = Color.Black.copy(alpha = 0.06f),
+                                )
+                                .clip(RoundedCornerShape(16.dp))
+                                .background(cardBg)
+                                .clickable(onClick = onToggleVoicePicker)
+                                .padding(horizontal = 20.dp, vertical = 16.dp)
+                                .semantics {
+                                    role = Role.Button
+                                    contentDescription = "${L("الصوت", "Voice")}: ${activeVoiceObj.label}"
+                                },
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Text(
+                                text = L("الصوت", "Voice"),
+                                color = titleCol,
+                                fontSize = 16.sp,
+                                fontWeight = FontWeight.Bold,
+                            )
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            ) {
+                                Text(
+                                    text = activeVoiceObj.label,
+                                    color = secondaryCol,
+                                    fontSize = 14.sp,
+                                    fontWeight = FontWeight.Medium,
+                                )
+                                Icon(
+                                    imageVector = if (Lang.en) LuChevronRight else LuChevronLeft,
+                                    contentDescription = null,
+                                    modifier = Modifier.size(16.dp).rotate(chevronRot),
+                                    tint = secondaryCol,
+                                )
+                            }
+                        }
+
+                        AnimatedVisibility(visible = showVoicePicker) {
+                            Column(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(top = 8.dp)
+                                    .shadow(
+                                        elevation = 2.dp,
+                                        shape = RoundedCornerShape(16.dp),
+                                        ambientColor = Color.Black.copy(alpha = 0.06f),
+                                        spotColor = Color.Black.copy(alpha = 0.10f),
+                                    )
+                                    .clip(RoundedCornerShape(16.dp))
+                                    .background(listBg)
+                                    .border(1.dp, listBorder, RoundedCornerShape(16.dp))
+                                    .padding(8.dp),
+                                verticalArrangement = Arrangement.spacedBy(4.dp),
+                            ) {
+                                LiveVoices.forEach { v ->
+                                    val isSelected = v.id == selectedVoiceId
+                                    val rowBg = if (isSelected) {
+                                        if (dark) Color.White else Color(0xFF18181B)
+                                    } else {
+                                        Color.Transparent
+                                    }
+                                    val rowFg = if (isSelected) {
+                                        if (dark) Color(0xFF18181B) else Color.White
+                                    } else {
+                                        if (dark) Color(0xFFE4E4E7) else Color(0xFF27272A)
+                                    }
+                                    val descCol = if (isSelected) {
+                                        if (dark) Color(0xFF52525B) else Color(0xFFD4D4D8)
+                                    } else {
+                                        Color(0xFF71717A)
+                                    }
+                                    Row(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .clip(RoundedCornerShape(12.dp))
+                                            .background(rowBg)
+                                            .clickable { onSelectVoice(v) }
+                                            .padding(horizontal = 16.dp, vertical = 10.dp)
+                                            .semantics {
+                                                role = Role.RadioButton
+                                                contentDescription = "${v.label} ${v.desc}"
+                                            },
+                                        horizontalArrangement = Arrangement.SpaceBetween,
+                                        verticalAlignment = Alignment.CenterVertically,
+                                    ) {
+                                        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                            Text(
+                                                text = v.label,
+                                                color = rowFg,
+                                                fontSize = 14.sp,
+                                                fontWeight = FontWeight.Bold,
+                                            )
+                                            Text(
+                                                text = v.desc,
+                                                color = descCol,
+                                                fontSize = 12.sp,
+                                            )
+                                        }
+                                        if (isSelected) {
+                                            Spacer(Modifier.width(8.dp))
+                                            Icon(LuCheck, null, Modifier.size(16.dp), tint = rowFg)
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+
+                    // 2. الشخصية (Persona Horizontal Carousel — G5-031)
+                    Column(Modifier.fillMaxWidth().padding(bottom = 24.dp)) {
+                        Text(
+                            text = L("الشخصية", "Persona"),
+                            color = titleCol,
+                            fontSize = 14.sp,
+                            fontWeight = FontWeight.Bold,
+                            modifier = Modifier.padding(horizontal = 4.dp).padding(bottom = 12.dp),
+                        )
+                        LivePersonaCarousel(
+                            selectedPersona = selectedPersona,
+                            onSelect = onSelectPersona,
+                            onTintedSurface = true,
+                        )
+                    }
+
+                    // 3. تفعيل الصوت (Voice Activation Mode — auto / ptt)
+                    Column(Modifier.fillMaxWidth().padding(bottom = 24.dp)) {
+                        Text(
+                            text = L("تفعيل الصوت", "Voice Activation"),
+                            color = titleCol,
+                            fontSize = 14.sp,
+                            fontWeight = FontWeight.Bold,
+                            modifier = Modifier.padding(horizontal = 4.dp).padding(bottom = 12.dp),
+                        )
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(12.dp),
+                        ) {
+                            listOf(
+                                "auto" to L("الافتراضي", "Default"),
+                                "ptt" to L("اضغط للكلام", "Push to talk"),
+                            ).forEach { (id, label) ->
+                                val selected = activationMode == id
+                                val btnShape = if (selected) CircleShape else RoundedCornerShape(16.dp)
+                                val btnBg = if (selected) {
+                                    if (dark) Color.White else Color(0xFF09090B)
+                                } else {
+                                    cardBg
+                                }
+                                val btnFg = if (selected) {
+                                    if (dark) Color(0xFF09090B) else Color.White
+                                } else {
+                                    titleCol
+                                }
+                                Box(
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .then(
+                                            if (selected) Modifier.shadow(
+                                                elevation = 1.dp,
+                                                shape = btnShape,
+                                                ambientColor = Color.Black.copy(alpha = 0.08f),
+                                                spotColor = Color.Black.copy(alpha = 0.12f),
+                                            ) else Modifier
+                                        )
+                                        .clip(btnShape)
+                                        .background(btnBg)
+                                        .clickable { onSelectActivationMode(id) }
+                                        .padding(vertical = 14.dp, horizontal = 16.dp)
+                                        .semantics {
+                                            role = Role.RadioButton
+                                            contentDescription = label
+                                        },
+                                    contentAlignment = Alignment.Center,
+                                ) {
+                                    Text(
+                                        text = label,
+                                        color = btnFg,
+                                        fontSize = 14.sp,
+                                        fontWeight = FontWeight.Bold,
+                                        maxLines = 1,
+                                    )
+                                }
+                            }
+                        }
+                    }
+
+                    // 4. سرعة الصوت (Voice Speed Slider 0.5x – 2.0x)
+                    Column(Modifier.fillMaxWidth().padding(bottom = 24.dp)) {
+                        val speedLabel = if (kotlin.math.abs(voiceSpeed - kotlin.math.round(voiceSpeed)) < 0.01f) {
+                            "${kotlin.math.round(voiceSpeed).toInt()}x"
+                        } else {
+                            String.format(Locale.US, "%.1fx", voiceSpeed)
+                        }
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 4.dp)
+                                .padding(bottom = 12.dp),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Text(
+                                text = L("سرعة الصوت", "Voice Speed"),
+                                color = titleCol,
+                                fontSize = 14.sp,
+                                fontWeight = FontWeight.Bold,
+                            )
+                            CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
+                                Text(
+                                    text = speedLabel,
+                                    color = titleCol,
+                                    fontSize = 14.sp,
+                                    fontWeight = FontWeight.Bold,
+                                )
+                            }
+                        }
+
+                        val isRtl = !Lang.en
+                        val fillFraction = (((voiceSpeed - 0.5f) / 1.5f).coerceIn(0.08f, 0.92f))
+                        var trackWidthPx by remember { mutableFloatStateOf(1f) }
+                        fun updateSpeedFromX(x: Float) {
+                            val w = trackWidthPx.coerceAtLeast(1f)
+                            val frac = if (isRtl) (1f - (x / w)).coerceIn(0f, 1f) else (x / w).coerceIn(0f, 1f)
+                            val raw = 0.5f + frac * 1.5f
+                            val snapped = (kotlin.math.round(raw * 10f) / 10f).coerceIn(0.5f, 2.0f)
+                            onSpeedChange(snapped)
+                        }
+                        val fillBarColor = if (dark) Color.White else Color(0xFF09090B)
+                        val trackBarColor = if (dark) Color(0xFF27272A) else Color.White
+                        val endDotColor = if (dark) Color(0xFFD4D4D8) else Color(0xFF18181B)
+
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(36.dp)
+                                .padding(horizontal = 4.dp)
+                                .onSizeChanged { trackWidthPx = it.width.toFloat().coerceAtLeast(1f) }
+                                .pointerInput(isRtl) {
+                                    detectTapGestures { offset -> updateSpeedFromX(offset.x) }
+                                }
+                                .pointerInput(isRtl) {
+                                    detectHorizontalDragGestures { change, _ ->
+                                        change.consume()
+                                        updateSpeedFromX(change.position.x)
+                                    }
+                                }
+                                .semantics {
+                                    contentDescription = "${L("سرعة الصوت", "Voice Speed")} $speedLabel"
+                                },
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            // Start filled dark bar
+                            Box(
+                                modifier = Modifier
+                                    .weight(fillFraction)
+                                    .height(14.dp)
+                                    .clip(RoundedCornerShape(topStart = 7.dp, bottomStart = 7.dp))
+                                    .background(fillBarColor),
+                            )
+                            // Vertical thumb bar
+                            Box(
+                                modifier = Modifier
+                                    .padding(horizontal = 6.dp)
+                                    .width(4.dp)
+                                    .height(32.dp)
+                                    .clip(CircleShape)
+                                    .background(fillBarColor),
+                            )
+                            // Remaining light bar with end dot
+                            Box(
+                                modifier = Modifier
+                                    .weight((1f - fillFraction).coerceAtLeast(0.08f))
+                                    .height(14.dp)
+                                    .clip(RoundedCornerShape(topEnd = 7.dp, bottomEnd = 7.dp))
+                                    .background(trackBarColor),
+                                contentAlignment = Alignment.CenterEnd,
+                            ) {
+                                Box(
+                                    modifier = Modifier
+                                        .padding(end = 8.dp)
+                                        .size(6.dp)
+                                        .clip(CircleShape)
+                                        .background(endDotColor),
+                                )
+                            }
+                        }
+                    }
+
+                    // 5. جهاز تشغيل الصوت (Audio Output Device Card)
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .shadow(
+                                elevation = 1.dp,
+                                shape = RoundedCornerShape(16.dp),
+                                ambientColor = Color.Black.copy(alpha = 0.04f),
+                                spotColor = Color.Black.copy(alpha = 0.06f),
+                            )
+                            .clip(RoundedCornerShape(16.dp))
+                            .background(cardBg)
+                            .clickable(onClick = onToggleAudioOutputDevice)
+                            .padding(horizontal = 20.dp, vertical = 16.dp)
+                            .semantics {
+                                role = Role.Button
+                                contentDescription = L("جهاز تشغيل الصوت", "Audio Output Device")
+                            },
+                    ) {
+                        Text(
+                            text = L("جهاز تشغيل الصوت", "Audio Output Device"),
+                            color = titleCol,
+                            fontSize = 14.sp,
+                            fontWeight = FontWeight.Bold,
+                            modifier = Modifier.padding(bottom = 4.dp),
+                        )
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        ) {
+                            Icon(LuVolume2, null, Modifier.size(14.dp), tint = mutedCol)
+                            Text(
+                                text = if (audioOutputDevice == "speaker") L("مكبر الصوت", "Speaker") else L("سماعة الجهاز", "Earpiece"),
+                                color = mutedCol,
+                                fontSize = 12.sp,
+                                fontWeight = FontWeight.Medium,
+                            )
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
 /** Full-screen call. Foreground-only in v1: leaving the screen ends the call. */
 @Composable fun LiveCallScreen(preview: Boolean = false, close: () -> Unit) {
     val ctx = LocalContext.current; val scope = rememberCoroutineScope()
-    var voice by remember { mutableStateOf(LiveVoices.first().id) }
+    var voice by remember { mutableStateOf(if (preview) LiveVoices.first().id else savedLiveVoice(ctx)) }
     var persona by remember { mutableStateOf(if (preview) "kids_story" else Prefs.livePersona(ctx)) }
     var voiceMode by remember { mutableStateOf(if (preview && PreviewFlags.sub == "studio_dual") "dual" else "single") }
     var voiceTier by remember { mutableStateOf("core") }
     var deliveryStyle by remember { mutableStateOf("default") }
-    var selectedStudioVoice by remember { mutableStateOf(LiveVoices.first().engineVoice) }
+    var selectedStudioVoice by remember { mutableStateOf(LiveVoices.firstOrNull { it.id == voice }?.engineVoice ?: LiveVoices.first().engineVoice) }
     var speaker1Name by remember { mutableStateOf(L("عمر", "Omar")) }
     var speaker2Name by remember { mutableStateOf(L("سارة", "Sara")) }
     var speaker1Voice by remember { mutableStateOf("Puck") }
     var speaker2Voice by remember { mutableStateOf("Kore") }
     var showDualSetup by remember { mutableStateOf(preview && PreviewFlags.sub == "dual") }
     var showVoiceStudio by remember { mutableStateOf(preview && PreviewFlags.sub in listOf("studio", "studio_dual")) }
+    var showSettingsSheet by remember { mutableStateOf(preview && PreviewFlags.sub in listOf("settings", "settings_voices")) }
+    var showVoicePicker by remember { mutableStateOf(preview && PreviewFlags.sub == "settings_voices") }
+    var showVideoMenu by remember { mutableStateOf(preview && PreviewFlags.sub == "video_menu") }
     var cameraFacingFront by remember { mutableStateOf(false) }
     var videoMode by remember { mutableStateOf(if (preview && PreviewFlags.sub == "camera") "camera" else "none") }
-    var activationMode by remember { mutableStateOf("auto") } // "auto" | "ptt"
+    var activationMode by remember { mutableStateOf(if (preview) "auto" else savedLiveActivation(ctx)) } // "auto" | "ptt"
+    var voiceSpeed by remember { mutableFloatStateOf(if (preview) 1.0f else savedLiveSpeed(ctx)) }
     var isPttPressed by remember { mutableStateOf(false) }
+    var inlineInput by remember { mutableStateOf(TextFieldValue("")) }
     var asked by remember { mutableStateOf(preview) }
     var granted by remember { mutableStateOf(preview || ContextCompat.checkSelfPermission(ctx, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) }
     val perm = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted = it; asked = true }
@@ -1308,10 +2491,20 @@ private fun LiveStatusPill(
     }
     LaunchedEffect(Unit) { if (!preview) GenPricing.load() }
     DisposableEffect(Unit) { onDispose { VoicePreviewPlayer.stop(); s.stop() } }
-    val finish = { VoicePreviewPlayer.stop(); s.stop(); close() }
+    val finish = {
+        VoicePreviewPlayer.stop()
+        showVideoMenu = false
+        showSettingsSheet = false
+        showVoicePicker = false
+        s.camera = false
+        videoMode = "none"
+        s.stop()
+        close()
+    }
     val startNow = {
         VoicePreviewPlayer.stop()
         started = true
+        s.voiceSpeed = voiceSpeed
         val engineVoice = LiveVoices.firstOrNull { it.id.equals(voice, ignoreCase = true) }?.engineVoice ?: selectedStudioVoice
         val dualCfg = if (voiceMode == "dual") DualSpeakersConfig(speaker1Name, speaker2Name, speaker1Voice, speaker2Voice) else null
         val voicePayload = VoiceChatPayloadState(
@@ -1325,16 +2518,75 @@ private fun LiveStatusPill(
             deliveryStyle = deliveryStyle,
         )
         s.start(voice, persona, dualCfg, tier = voiceTier, delivery = deliveryStyle, voicePayload = voicePayload)
+        if (activationMode == "ptt") {
+            s.setMicMuted(true)
+        }
     }
+    // G5-028: Live Smart Spell-Check onChange matching NajeLiveCallOverlay.tsx handleInlineInputChange
+    val handleInlineInputChange: (TextFieldValue) -> Unit = { next ->
+        val valStr = next.text
+        val hasBoundary = valStr.isNotEmpty() && (valStr.last().isWhitespace() || valStr.last() in listOf('،', '؟', '!', '.'))
+        if (hasBoundary) {
+            val trailing = valStr.takeLastWhile { it.isWhitespace() }
+            val checked = smartSpellCheckText(valStr.trimEnd(), isCompleteSentence = false)
+            val correctedFull = checked.correctedText + trailing
+            inlineInput = if (correctedFull != valStr) {
+                TextFieldValue(correctedFull, TextRange(correctedFull.length))
+            } else {
+                next
+            }
+            s.liveTranscript = checked.correctedText
+            if (checked.corrections.isNotEmpty()) {
+                s.liveCorrections = mergeCorrections(s.liveCorrections, checked.corrections)
+            }
+        } else {
+            inlineInput = next
+            val previewCheck = smartSpellCheckText(valStr, isCompleteSentence = false)
+            if (valStr.isNotBlank()) {
+                s.liveTranscript = previewCheck.correctedText
+                if (previewCheck.corrections.isNotEmpty()) {
+                    s.liveCorrections = previewCheck.corrections
+                }
+            } else if (!s.isUserSpeakingNow && s.liveAssistantStream.isBlank()) {
+                s.liveTranscript = ""
+                s.liveCorrections = emptyList()
+            }
+        }
+    }
+    val handleInlineSubmit = {
+        val trimmed = inlineInput.text.trim()
+        if (trimmed.isNotEmpty()) {
+            val checked = smartSpellCheckText(trimmed, isCompleteSentence = true)
+            inlineInput = TextFieldValue("")
+            s.sendText(checked.correctedText)
+        }
+    }
+    val handlePttStart = {
+        if (activationMode == "ptt") {
+            if (s.status == "speaking") s.bargeIn()
+            isPttPressed = true
+            s.setMicMuted(false)
+            s.isUserSpeakingNow = true
+        }
+    }
+    val handlePttEnd = {
+        if (activationMode == "ptt" && isPttPressed) {
+            isPttPressed = false
+            s.isUserSpeakingNow = false
+            s.setMicMuted(true)
+        }
+    }
+    val activePersonaObj = LivePersonas.firstOrNull { it.id == persona } ?: LivePersonas.first()
+
     Dialog(finish, DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)) {
         val screenWidthDp = LocalConfiguration.current.screenWidthDp
         val small = LocalConfiguration.current.screenHeightDp < 720
         val dark = IsDark
 
-        Box(Modifier.fillMaxSize().background(Paper).systemBarsPadding()) {
-            // Round 2 call screen: web-style quiet chrome · orb + live HUD card + floating status pill + control dock.
+        Box(Modifier.fillMaxSize().background(Paper)) {
+            // Round 2 call screen: web-style quiet chrome · orb + live HUD card + floating status pill + Grok-style 4-pill dock.
             Column(
-                Modifier.fillMaxSize().padding(horizontal = 20.dp),
+                Modifier.fillMaxSize().systemBarsPadding().imePadding().padding(horizontal = 20.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
                 Row(Modifier.fillMaxWidth().height(56.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -1343,9 +2595,20 @@ private fun LiveStatusPill(
                         Text(L("ناجي", "NAJE"), color = Ink, fontWeight = FontWeight.Bold, fontSize = 15.sp)
                         Text(if (!started || s.seconds == 0) L("بتنحسب حسب الاستهلاك الفعلي بالثانية", "Billed by actual use, per second")
                             else "%d:%02d  ·  %.1f %s".format(s.seconds / 60, s.seconds % 60, s.points, L("نقطة", "pt")), color = Muted, fontSize = 11.sp, fontWeight = FontWeight.Medium) }
-                    Box(Modifier.size(36.dp), contentAlignment = Alignment.Center) {
-                        WIconBtn(LuSlidersHorizontal, L("اللوحة الاحترافية للصوت والإخراج", "Voice Studio Settings"), size = 36.dp, glyph = 18.dp, tint = Ink) { showVoiceStudio = true }
-                        if (s.low) Box(Modifier.align(Alignment.TopEnd).padding(4.dp).size(8.dp).clip(CircleShape).background(EndRed).semantics { contentDescription = L("الرصيد قرب يخلص", "Balance almost out") })
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(2.dp)) {
+                        if (started) {
+                            WIconBtn(
+                                Icons.Outlined.ClosedCaption,
+                                if (showCaptions) L("إخفاء الكلام المكتوب", "Hide captions") else L("إظهار الكلام المكتوب", "Show captions"),
+                                size = 36.dp,
+                                glyph = 18.dp,
+                                tint = if (showCaptions) Ink else Muted,
+                            ) { showCaptions = !showCaptions }
+                        }
+                        Box(Modifier.size(36.dp), contentAlignment = Alignment.Center) {
+                            WIconBtn(LuSlidersHorizontal, L("اللوحة الاحترافية للصوت والإخراج", "Voice Studio Settings"), size = 36.dp, glyph = 18.dp, tint = Ink) { showVoiceStudio = true }
+                            if (s.low) Box(Modifier.align(Alignment.TopEnd).padding(4.dp).size(8.dp).clip(CircleShape).background(EndRed).semantics { contentDescription = L("الرصيد قرب يخلص", "Balance almost out") })
+                        }
                     }
                 }
                 s.insufficient?.let { ins -> InsufficientCard(ins, Modifier.padding(vertical = 6.dp)) }
@@ -1399,7 +2662,7 @@ private fun LiveStatusPill(
                                 s.status == "connecting" -> L("عم يتّصل…", "Connecting…")
                                 s.status == "reconnecting" -> L("الشبكة قطعت، عم يرجع يتّصل…", "Network dropped, reconnecting…")
                                 s.status == "ended" -> L("خلصت المكالمة", "Call ended")
-                                s.muted -> L("الميكروفون مكتوم", "Mic muted")
+                                s.muted && activationMode != "ptt" -> L("الميكروفون مكتوم", "Mic muted")
                                 s.status == "thinking" -> L("ناجي عم يفكّر...", "NAJE is thinking...")
                                 s.status == "speaking" -> L("ناجي عم يحكي", "NAJE is speaking")
                                 activationMode == "ptt" && !isPttPressed -> L("اضغط مطولاً للكلام", "Hold to speak")
@@ -1416,17 +2679,8 @@ private fun LiveStatusPill(
                                 isListeningPulse = listenPulse,
                                 isError = s.error != null,
                                 isPttMode = activationMode == "ptt",
-                                onPttStart = {
-                                    if (s.status == "speaking") s.bargeIn()
-                                    isPttPressed = true
-                                    s.setMicMuted(false)
-                                    s.isUserSpeakingNow = true
-                                },
-                                onPttEnd = {
-                                    isPttPressed = false
-                                    s.isUserSpeakingNow = false
-                                    s.setMicMuted(true)
-                                },
+                                onPttStart = handlePttStart,
+                                onPttEnd = handlePttEnd,
                                 onTap = {
                                     when {
                                         s.status == "speaking" -> s.bargeIn()
@@ -1497,6 +2751,7 @@ private fun LiveStatusPill(
                                             onSelect = {
                                                 voice = opt.id
                                                 selectedStudioVoice = opt.engineVoice
+                                                saveLiveVoice(ctx, opt.id)
                                             },
                                             onTogglePlay = { VoicePreviewPlayer.toggle(ctx, opt.id, preview) },
                                             modifier = Modifier.width(220.dp),
@@ -1565,168 +2820,71 @@ private fun LiveStatusPill(
                                 onSelectTier = { voiceTier = it },
                             )
 
-                            // G5-021: Persona Horizontal Carousel with exact web titles & custom SVG icons
+                            // G5-021 / G5-031: Persona Horizontal Carousel with exact web titles & custom SVG icons
                             Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.Start) {
                                 Text(
                                     text = L("الشخصية", "Persona"),
                                     color = if (dark) Color(0xFFF4F4F5) else Color(0xFF18181B),
                                     fontSize = 13.sp,
                                     fontWeight = FontWeight.Bold,
-                                    modifier = Modifier.padding(horizontal = 2.dp),
+                                    modifier = Modifier.padding(horizontal = 2.dp, vertical = 4.dp),
                                 )
-                                Row(
-                                    modifier = Modifier
-                                        .padding(top = 8.dp)
-                                        .fillMaxWidth()
-                                        .horizontalScroll(rememberScrollState()),
-                                    horizontalArrangement = Arrangement.spacedBy(10.dp),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                ) {
-                                    LivePersonas.forEach { p ->
-                                        val isSelected = persona == p.id
-                                        val pShape = RoundedCornerShape(16.dp)
-                                        val pBg = if (dark) {
-                                            if (isSelected) Color(0xFF27272A) else Color(0xFF27272A).copy(alpha = 0.80f)
-                                        } else Color.White
-                                        val pBorderColor = if (isSelected) {
-                                            if (dark) Color.White else Color(0xFF09090B)
-                                        } else {
-                                            if (dark) Color(0xFF27272A) else Color(0xFFE4E4E7)
-                                        }
-                                        val pFg = if (isSelected) {
-                                            if (dark) Color.White else Color(0xFF09090B)
-                                        } else {
-                                            if (dark) Color(0xFFE4E4E7) else Color(0xFF27272A)
-                                        }
-                                        val pIconTint = if (dark) Color(0xFFF4F4F5) else Color(0xFF18181B)
-
-                                        Row(
-                                            modifier = Modifier
-                                                .then(
-                                                    if (isSelected) Modifier.shadow(
-                                                        elevation = 1.dp,
-                                                        shape = pShape,
-                                                        ambientColor = Color.Black.copy(alpha = 0.06f),
-                                                        spotColor = Color.Black.copy(alpha = 0.10f),
-                                                    ) else Modifier
-                                                )
-                                                .clip(pShape)
-                                                .background(pBg)
-                                                .border(if (isSelected) 2.dp else 1.dp, pBorderColor, pShape)
-                                                .clickable {
-                                                    persona = p.id
-                                                    Prefs.setLivePersona(ctx, p.id)
-                                                }
-                                                .padding(horizontal = 16.dp, vertical = 14.dp)
-                                                .semantics {
-                                                    role = Role.RadioButton
-                                                    contentDescription = listOfNotNull(p.title, p.subtitle).joinToString(" ")
-                                                },
-                                            verticalAlignment = Alignment.CenterVertically,
-                                            horizontalArrangement = Arrangement.spacedBy(10.dp),
-                                        ) {
-                                            RenderPersonaIcon(
-                                                icon = p.icon,
-                                                modifier = Modifier.size(20.dp),
-                                                tint = pIconTint,
-                                            )
-                                            Text(
-                                                text = p.title,
-                                                color = pFg,
-                                                fontSize = 14.sp,
-                                                fontWeight = FontWeight.Bold,
-                                                maxLines = 1,
-                                            )
-                                            if (p.subtitle != null) {
-                                                Text(
-                                                    text = p.subtitle,
-                                                    color = Color(0xFFA1A1AA),
-                                                    fontSize = 12.sp,
-                                                    fontWeight = FontWeight.Medium,
-                                                    maxLines = 1,
-                                                )
-                                            }
-                                        }
-                                    }
-                                }
+                                LivePersonaCarousel(
+                                    selectedPersona = persona,
+                                    onSelect = { nextId ->
+                                        persona = nextId
+                                        Prefs.setLivePersona(ctx, nextId)
+                                    },
+                                    onTintedSurface = false,
+                                )
                             }
                         }
                     }
                 }
-                if (started && s.status != "ended") {
-                    var typed by remember { mutableStateOf("") }
-                    Row(Modifier.fillMaxWidth().padding(bottom = 10.dp).clip(CircleShape).border(1.dp, W.line, CircleShape).background(W.canvas).padding(start = 16.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-                        androidx.compose.foundation.text.BasicTextField(
-                            value = typed,
-                            onValueChange = { valStr ->
-                                val hasBoundary = valStr.endsWith(" ") || valStr.lastOrNull() in listOf('،', '؟', '!', '.')
-                                if (hasBoundary) {
-                                    val trailing = valStr.takeLastWhile { it.isWhitespace() }
-                                    val checked = smartSpellCheckText(valStr.trimEnd(), isCompleteSentence = false)
-                                    typed = checked.correctedText + trailing
-                                    s.liveTranscript = checked.correctedText
-                                    if (checked.corrections.isNotEmpty()) {
-                                        s.liveCorrections = mergeCorrections(s.liveCorrections, checked.corrections)
-                                    }
-                                } else {
-                                    typed = valStr
-                                    if (valStr.isNotBlank()) {
-                                        val previewCheck = smartSpellCheckText(valStr, isCompleteSentence = false)
-                                        s.liveTranscript = previewCheck.correctedText
-                                        if (previewCheck.corrections.isNotEmpty()) {
-                                            s.liveCorrections = mergeCorrections(s.liveCorrections, previewCheck.corrections)
-                                        }
-                                    } else if (!s.isUserSpeakingNow && s.liveAssistantStream.isBlank()) {
-                                        s.liveTranscript = ""
-                                        s.liveCorrections = emptyList()
-                                    }
-                                }
-                            },
-                            modifier = Modifier.weight(1f).padding(vertical = 12.dp),
-                            singleLine = true,
-                            textStyle = androidx.compose.ui.text.TextStyle(color = Ink, fontSize = 14.sp, fontFamily = FontFamily.Default),
-                            cursorBrush = androidx.compose.ui.graphics.SolidColor(Ink),
-                        ) { inner ->
-                            if (typed.isEmpty()) Text(L("اكتب لناجي بدل ما تحكي…", "Type to NAJE instead…"), color = Muted, fontSize = 14.sp)
-                            inner()
-                        }
-                        Box(Modifier.size(36.dp).clip(CircleShape).background(if (typed.isNotBlank()) W.ink else W.zinc100).clickable(enabled = typed.isNotBlank()) { s.sendText(typed); typed = "" }
-                            .semantics { contentDescription = L("إرسال", "Send") }, contentAlignment = Alignment.Center) {
-                            Icon(LuArrowUp, null, Modifier.size(18.dp), tint = if (typed.isNotBlank()) W.inverse else W.muted) } } }
+
                 if (!granted && asked) Text(L("المكالمة بدها إذن المايك. فعّله من الإعدادات.", "Calls need microphone access. Turn it on in Settings."), color = Muted, fontSize = 12.sp, modifier = Modifier.padding(bottom = 8.dp))
+
                 if (!started) {
                     Box(Modifier.fillMaxWidth().height(54.dp).clip(CircleShape).background(W.ink).clickable { if (!granted) perm.launch(Manifest.permission.RECORD_AUDIO) else startNow() }, contentAlignment = Alignment.Center) {
                         Row(verticalAlignment = Alignment.CenterVertically) { Icon(NajeCallWave, null, Modifier.size(18.dp), tint = W.inverse); Spacer(Modifier.width(8.dp))
                             Text(if (granted) L("ابدأ المكالمة", "Start call") else L("اسمح بالمايك وابدأ", "Allow mic and start"), color = W.inverse, fontSize = 15.sp, fontWeight = FontWeight.SemiBold) } }
                     Text(L("ناجي بيستخدم المايك وقت المكالمة بس، وما بنخزّن صوتك.", "NAJE uses the mic only during the call. Your voice isn't stored."), color = Muted, fontSize = 11.sp, modifier = Modifier.padding(top = 10.dp, bottom = 40.dp))
-                } else Row(Modifier.padding(bottom = 16.dp).clip(CircleShape).background(W.zinc100).padding(6.dp), horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
-                    @Composable fun Dock(icon: androidx.compose.ui.graphics.vector.ImageVector, desc: String, on: Boolean, bg: Color? = null, tint: Color? = null, click: () -> Unit) =
-                        Box(Modifier.size(56.dp).clip(CircleShape).background(bg ?: if (on) W.ink else W.canvas).clickable(onClick = click).semantics { contentDescription = desc }, contentAlignment = Alignment.Center) {
-                            Icon(icon, null, Modifier.size(22.dp), tint = tint ?: if (on) W.inverse else W.ink) }
-                    Dock(Icons.Outlined.ClosedCaption, if (showCaptions) L("إخفاء الكلام المكتوب", "Hide captions") else L("إظهار الكلام المكتوب", "Show captions"), showCaptions) { showCaptions = !showCaptions }
-                    Dock(if (s.camera) Icons.Outlined.VideocamOff else Icons.Outlined.Videocam, if (s.camera) L("سكّر الكاميرا", "Camera off") else L("افتح الكاميرا", "Camera on"), s.camera) {
-                        if (s.camera) {
-                            s.camera = false
-                            videoMode = "none"
-                        } else if (camOk) {
-                            s.camera = true
-                            videoMode = "camera"
-                        } else {
-                            camPerm.launch(Manifest.permission.CAMERA)
-                        }
-                    }
-                    Dock(if (s.muted) Icons.Outlined.MicOff else Icons.Outlined.Mic, if (s.muted) L("شغّل المايك", "Unmute") else L("سكّر المايك", "Mute"), s.muted) { s.toggleMute() }
-                    Dock(Icons.Outlined.CallEnd, L("إنهاء المكالمة", "End call"), false, bg = EndRed, tint = Color.White) { finish() }
+                } else {
+                    // G5-026 + G5-028: Exact 4-pill control dock + End-Call & Inline Composer bottom row
+                    LiveControlDock(
+                        videoMode = videoMode,
+                        isSpeakerMuted = s.speakerMuted,
+                        isMicMuted = s.muted,
+                        isPttMode = activationMode == "ptt",
+                        isPttPressed = isPttPressed,
+                        callStatus = s.status,
+                        audioLevels = audioLevels,
+                        activePersona = activePersonaObj,
+                        inlineInput = inlineInput,
+                        onInlineInputChange = handleInlineInputChange,
+                        onInlineSubmit = handleInlineSubmit,
+                        onToggleVideoMenu = { showVideoMenu = !showVideoMenu },
+                        onToggleSpeaker = { s.toggleSpeakerMute() },
+                        onToggleMic = { s.toggleMute() },
+                        onPttStart = handlePttStart,
+                        onPttEnd = handlePttEnd,
+                        onOpenSettings = {
+                            showVideoMenu = false
+                            showSettingsSheet = true
+                        },
+                        onEndCall = finish,
+                    )
                 }
             }
 
             // G5-023: Fixed physical top-left PiP Preview (fixed top-16 left-4 z-40 w-36 sm:w-44 aspect-[3/4])
-            if (started && s.camera) {
+            if (started && (s.camera || videoMode != "none")) {
                 CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
                     Box(
                         modifier = Modifier
                             .fillMaxSize()
                             .zIndex(40f)
+                            .systemBarsPadding()
                             .padding(top = 64.dp, start = 16.dp),
                         contentAlignment = Alignment.TopStart,
                     ) {
@@ -1749,6 +2907,84 @@ private fun LiveStatusPill(
                     }
                 }
             }
+
+            // G5-026: Video / Screen Share menu popup
+            if (started) {
+                LiveVideoMenuOverlay(
+                    visible = showVideoMenu,
+                    videoMode = videoMode,
+                    onDismiss = { showVideoMenu = false },
+                    onSelectCamera = {
+                        showVideoMenu = false
+                        if (camOk) {
+                            s.camera = true
+                            videoMode = "camera"
+                        } else {
+                            camPerm.launch(Manifest.permission.CAMERA)
+                        }
+                    },
+                    onSelectScreen = {
+                        showVideoMenu = false
+                        s.camera = true
+                        videoMode = "screen"
+                    },
+                    onStopVideo = {
+                        showVideoMenu = false
+                        s.camera = false
+                        videoMode = "none"
+                    },
+                )
+            }
+
+            // G5-029 / G5-030 / G5-031: In-Call Voice Settings Bottom Sheet ("إعدادات الصوت")
+            LiveVoiceSettingsSheet(
+                visible = showSettingsSheet,
+                showVoicePicker = showVoicePicker,
+                onToggleVoicePicker = { showVoicePicker = !showVoicePicker },
+                selectedVoiceId = voice,
+                onSelectVoice = { opt ->
+                    voice = opt.id
+                    selectedStudioVoice = opt.engineVoice
+                    saveLiveVoice(ctx, opt.id)
+                    showVoicePicker = false
+                    if (started) s.updateLiveConfig(voice = opt.id)
+                },
+                selectedPersona = persona,
+                onSelectPersona = { nextId ->
+                    persona = nextId
+                    Prefs.setLivePersona(ctx, nextId)
+                    if (started) s.updateLiveConfig(persona = nextId)
+                },
+                activationMode = activationMode,
+                onSelectActivationMode = { nextMode ->
+                    activationMode = nextMode
+                    saveLiveActivation(ctx, nextMode)
+                    if (started) {
+                        if (nextMode == "ptt") {
+                            isPttPressed = false
+                            s.setMicMuted(true)
+                        } else {
+                            isPttPressed = false
+                            s.setMicMuted(false)
+                        }
+                    }
+                },
+                voiceSpeed = voiceSpeed,
+                onSpeedChange = { nextSpeed ->
+                    voiceSpeed = nextSpeed
+                    saveLiveSpeed(ctx, nextSpeed)
+                    s.setPlaybackSpeed(nextSpeed)
+                },
+                audioOutputDevice = s.audioOutputDevice,
+                onToggleAudioOutputDevice = {
+                    val nextDev = if (s.audioOutputDevice == "speaker") "earpiece" else "speaker"
+                    s.setOutputDevice(nextDev)
+                },
+                onDismiss = {
+                    showSettingsSheet = false
+                    showVoicePicker = false
+                },
+            )
         }
     }
     DualSpeakersSetupModal(

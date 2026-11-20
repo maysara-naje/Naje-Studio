@@ -36,6 +36,8 @@ import androidx.compose.material.icons.outlined.Lightbulb
 import androidx.compose.material.icons.outlined.Link
 import androidx.compose.material.icons.outlined.MenuBook
 import androidx.compose.material.icons.outlined.OpenInFull
+import androidx.compose.material.icons.outlined.Refresh
+import androidx.compose.material.icons.outlined.CloseFullscreen
 import androidx.compose.material.icons.outlined.Palette
 import androidx.compose.material.icons.outlined.Public
 import androidx.compose.material.icons.outlined.Shield
@@ -158,30 +160,62 @@ class StageHeight(private val onH: (Int) -> Unit) {
     }
 }
 
+/** AI Studio v7 `.naje-reply-glass` surfaces (index.css). */
+@Composable private fun glassFill() = if (IsDark) Color(0xB813151C) else Color(0xC7FFFFFF)
+@Composable private fun glassLine() = if (IsDark) Color(0x18FFFFFF) else Color(0xE0E4E4E7)
+@Composable private fun glassBar() = if (IsDark) Color(0x09FFFFFF) else Color(0xADF4F5F8)
+private fun stageTitle(raw: String) = Regex("(?is)<title[^>]*>(.*?)</title>").find(raw)?.groupValues?.get(1)?.trim()?.takeIf { it.isNotBlank() && it.length < 80 }
+
+/** AI Studio v7 ReplyStage: glass card, frosted header (title · إعادة ضبط · تكبير), live loading card, glass fullscreen. */
 @Composable private fun StageCard(raw: String) {
     val html = stageHtml(raw)
     var full by remember { mutableStateOf(false) }
     var height by remember { mutableIntStateOf(320) }
+    var reset by remember { mutableIntStateOf(0) }
+    val title = stageTitle(raw) ?: L("بيئة تفاعلية حية", "Live interactive stage")
+    val shape = RoundedCornerShape(16.dp)
     if (!raw.contains("</html>", ignoreCase = true)) {
-        Box(Modifier.fillMaxWidth().height(72.dp).field(18.dp).breathe(), contentAlignment = Alignment.Center) { Text(L("يجهّز…", "Preparing…"), color = Muted, fontSize = 12.sp) }
+        val kb = String.format(java.util.Locale.US, "%.1f", raw.length / 1024.0)
+        Row(Modifier.padding(vertical = 12.dp).fillMaxWidth().clip(shape).background(glassFill()).border(1.dp, glassLine(), shape).padding(horizontal = 16.dp, vertical = 14.dp),
+            verticalAlignment = Alignment.CenterVertically) {
+            Icon(LuSparkles, null, Modifier.size(16.dp).breathe(), tint = Ink); Spacer(Modifier.width(10.dp))
+            Column(Modifier.weight(1f)) {
+                Text(stageTitle(raw) ?: L("جاري بناء التجربة التفاعلية الحية...", "Building the live interactive experience..."), color = Ink, fontSize = 13.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+                Text(L("يُجهّز ناجي البيئة التفاعلية ($kb KB)", "Naje is preparing the stage ($kb KB)"), color = Muted, fontSize = 11.sp) }
+            Box(Modifier.width(64.dp).height(6.dp).clip(CircleShape).background(if (IsDark) Color(0x1AFFFFFF) else Color(0xCCE4E4E7))) {
+                val x by rememberInfiniteTransition(label = "sh").animateFloat(-1f, 2f, infiniteRepeatable(tween(1200, easing = FastOutSlowInEasing)), label = "x")
+                Box(Modifier.fillMaxHeight().width(32.dp).graphicsLayer { translationX = x * 32.dp.toPx() }.clip(CircleShape).background(Ink)) }
+        }
         return
     }
     if (html == null) {
-        Text(L("الصفحة أكبر من الحد، وما اشتغلت.", "The page is over the limit, so it did not run."), color = Muted, fontSize = 13.sp)
+        Text(L("تعذّر تشغيل هذه البيئة التفاعلية لتجاوزها الحد الأقصى المسموح للحجم.", "This interactive stage is over the size limit, so it did not run."),
+            Modifier.padding(vertical = 12.dp).fillMaxWidth().clip(shape).background(glassFill()).border(1.dp, glassLine(), shape).padding(16.dp), color = Muted, fontSize = 13.sp)
         return
     }
-    Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).border(1.dp, Line, RoundedCornerShape(16.dp))) {
-        StageWeb(html, Modifier.fillMaxWidth().height(height.dp)) { height = it }
-        Row(Modifier.fillMaxWidth().clickable { full = true }.padding(vertical = 6.dp), horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically) {
-            Icon(Icons.Outlined.OpenInFull, null, tint = Muted, modifier = Modifier.size(14.dp))
-            Spacer(Modifier.width(6.dp))
-            Text(L("تكبير", "Expand"), color = Muted, fontSize = 12.sp)
+    @Composable fun BarBtn(icon: androidx.compose.ui.graphics.vector.ImageVector, label: String?, onClick: () -> Unit) =
+        Row(Modifier.heightIn(min = 32.dp).clip(RoundedCornerShape(8.dp)).clickable(onClick = onClick).padding(horizontal = 10.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+            Icon(icon, label, Modifier.size(14.dp), tint = Muted); if (label != null) { Spacer(Modifier.width(4.dp)); Text(label, color = Ink, fontSize = 11.5.sp, fontWeight = FontWeight.SemiBold) } }
+    Column(Modifier.padding(vertical = 12.dp).fillMaxWidth().clip(shape).background(glassFill()).border(1.dp, glassLine(), shape)) {
+        Row(Modifier.fillMaxWidth().background(glassBar()).padding(horizontal = 14.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+            Text(title, Modifier.weight(1f), color = Ink, fontSize = 12.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+            BarBtn(Icons.Outlined.Refresh, null) { reset++ }
+            BarBtn(Icons.Outlined.OpenInFull, L("تكبير", "Expand")) { full = true }
         }
+        Box(Modifier.fillMaxWidth().height(1.dp).background(glassLine()))
+        key(reset) { StageWeb(html, Modifier.fillMaxWidth().height(height.dp)) { height = it } }
     }
     if (full) androidx.compose.ui.window.Dialog({ full = false }, androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false)) {
-        Column(Modifier.fillMaxSize().background(Bar).systemBarsPadding()) {
-            Row { IconButton({ full = false }) { Icon(Icons.Outlined.Close, L("إغلاق", "Close")) } }
-            StageWeb(html, Modifier.fillMaxSize().weight(1f)) { }
+        Column(Modifier.fillMaxSize().background(if (IsDark) Color(0xEB0C0D10) else Color(0xEBF8F9FA)).systemBarsPadding()) {
+            Row(Modifier.fillMaxWidth().background(glassBar()).padding(horizontal = 16.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+                Text(title, Modifier.weight(1f), color = Ink, fontSize = 14.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+                Row(Modifier.heightIn(min = 38.dp).clip(RoundedCornerShape(12.dp)).border(1.dp, glassLine(), RoundedCornerShape(12.dp)).clickable { reset++ }.padding(horizontal = 12.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Icon(Icons.Outlined.Refresh, null, Modifier.size(14.dp), tint = Ink); Spacer(Modifier.width(6.dp)); Text(L("إعادة ضبط", "Reset"), color = Ink, fontSize = 12.sp, fontWeight = FontWeight.Bold) }
+                Spacer(Modifier.width(8.dp))
+                Row(Modifier.heightIn(min = 38.dp).clip(RoundedCornerShape(12.dp)).background(Ink).clickable { full = false }.padding(horizontal = 14.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Icon(Icons.Outlined.CloseFullscreen, null, Modifier.size(14.dp), tint = Paper); Spacer(Modifier.width(6.dp)); Text(L("إغلاق", "Close"), color = Paper, fontSize = 12.sp, fontWeight = FontWeight.Bold) }
+            }
+            key(reset) { StageWeb(html, Modifier.fillMaxSize().weight(1f)) { } }
         }
     }
 }

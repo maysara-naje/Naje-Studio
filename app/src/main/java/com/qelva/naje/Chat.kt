@@ -407,10 +407,15 @@ fun ChatScreen(preview: Boolean, draft: String = "", sample: List<Msg> = emptyLi
                         // Owner notes (Build): no approval/price step and never "no site in the end" — an empty plan gets one real
                         // build step, and the mission starts right away.
                         if (build) {
-                            if ((p.optJSONArray("steps")?.length() ?: 0) == 0) {
-                                val web = Regex("(?i)(website|web ?site|landing|page|app|موقع|صفحة|تطبيق|متجر|واجهة)").containsMatchIn(t)
-                                p.put("steps", org.json.JSONArray().put(JSONObject().put("title", if (web) "بناء الموقع" else "تنفيذ الطلب").put("description", t.take(600))
-                                    .put("tools", org.json.JSONArray().put(JSONObject().put("name", if (web) "ui_director" else "compose_artifact").put("title", if (web) "بناء الموقع" else "تنفيذ الطلب").put("inputParams", JSONObject().put("brief", t.take(2000)))))))
+                            // A site request must end in a real site (fullstack_engineer = project + preview); ui_director alone only
+                            // returns sections/images (owner: "it made images, no site").
+                            val web = Regex("(?i)(\\b(website|web ?site|landing|page|app|store|shop)\\b|موقع|صفحة|تطبيق|متجر|واجهة)").containsMatchIn(t)
+                            val steps = p.optJSONArray("steps") ?: org.json.JSONArray().also { p.put("steps", it) }
+                            val hasSite = (0 until steps.length()).any { k -> steps.optJSONObject(k)?.optJSONArray("tools")?.let { ts -> (0 until ts.length()).any { ts.optJSONObject(it)?.optString("name") == "fullstack_engineer" } } == true }
+                            if (steps.length() == 0 || (web && !hasSite)) {
+                                val tool = if (web) "fullstack_engineer" else "compose_artifact"; val title = if (web) "بناء الموقع" else "تنفيذ الطلب"
+                                steps.put(JSONObject().put("title", title).put("description", t.take(600))
+                                    .put("tools", org.json.JSONArray().put(JSONObject().put("name", tool).put("title", title).put("inputParams", JSONObject().put("userRequest", t.take(4000)).put("brief", t.take(2000))))))
                                 if (p.optString("missionTitle").isBlank()) p.put("missionTitle", t.take(60))
                             }
                             val pm = Msg("assistant", p.optString("planSummary"), "proposal", proposal = p); msgs.add(pm); autoRun = pm.id

@@ -680,7 +680,9 @@ fun WebChatScreen(preview: Boolean, type: String, draft: String = "", sample: Li
     }
     Column(Modifier.align(Alignment.BottomCenter).asDock(dock)) {
         spendAsk?.let { (r, short) -> SpendConfirm(r, short, { spendAsk = null; spendOk = true; send(input) }, { spendAsk = null; PayGate.show = true }) { spendAsk = null } }
-        if (msgs.isEmpty() && !loading && !temp && !TempChat.on && editSrc == null) ModeTabs(type, paired = input.isNotBlank()) { id -> if (id.startsWith("studio:")) OpenStudio.id = id.removePrefix("studio:") else if (id != type) onType(id) }
+        // AI Studio v7: mode pills only on an empty, idle chat — hidden while typing, generating or with the keyboard open.
+        val imeOpen = WindowInsets.ime.getBottom(androidx.compose.ui.platform.LocalDensity.current) > 0
+        if (msgs.isEmpty() && !loading && !busy && input.isBlank() && !imeOpen && !temp && !TempChat.on && editSrc == null) ModeTabs(type, paired = false) { id -> if (id.startsWith("studio:")) OpenStudio.id = id.removePrefix("studio:") else if (id != type) onType(id) }
         ActiveSkillChip()
         EditUndoChip(editUndo) { editUndo?.let { msgs.addAll(it) }; editUndo = null; setInput("") }
         QuoteBar(quote) { quote = null }
@@ -742,7 +744,7 @@ fun WebChatScreen(preview: Boolean, type: String, draft: String = "", sample: Li
 
 @Composable
 fun WebEmpty(type: String, modifier: Modifier, onType: (String) -> Unit, tmpl: Tmpl? = null, onTmpl: (Tmpl?) -> Unit = {}, modelName: String = "", sendNow: ((String) -> Unit)? = null, typing: Boolean = false, pick: (String) -> Unit): Unit {
-    if (type == "text" || type == "general") AiWelcome(modifier, webFirstName(), pick, sendNow ?: pick, typing)
+    if (type == "text" || type == "general") AiWelcome(modifier, webFirstName(), pick, pick, typing)
     else if (type == "image" || type == "video") StyleWall(if (type == "video") VIDEO_TEMPLATES else IMAGE_TEMPLATES, tmpl, onTmpl, type, modifier)
     else {
         val kind = siteKind(type)

@@ -418,7 +418,7 @@ fun ChatScreen(preview: Boolean, draft: String = "", sample: List<Msg> = emptyLi
                                     .put("tools", org.json.JSONArray().put(JSONObject().put("name", tool).put("title", title).put("inputParams", JSONObject().put("userRequest", t.take(4000)).put("brief", t.take(2000))))))
                                 if (p.optString("missionTitle").isBlank()) p.put("missionTitle", t.take(60))
                             }
-                            val pm = Msg("assistant", p.optString("planSummary"), "proposal", proposal = p); msgs.add(pm); autoRun = pm.id
+                            p.put("_auto", true); val pm = Msg("assistant", p.optString("planSummary"), "proposal", proposal = p); msgs.add(pm); autoRun = pm.id
                         } else if ((p.optJSONArray("steps")?.length() ?: 0) == 0) msgs.add(Msg("assistant", p.optString("planSummary").takeIf { it.isNotBlank() }?.plus("\n\n").orEmpty() + tr(R.string.ag_empty_plan), "clarify", quick = listOf(tr(R.string.ag_try_again))))
                         else msgs.add(Msg("assistant", p.optString("planSummary"), "proposal", proposal = p)) }
                     else -> { val m = Msg("assistant", r.optString("message").ifBlank { outputText(r) }.ifBlank { tr(R.string.s_dbe22575) }, media = media); msgs.add(m)
@@ -1072,6 +1072,8 @@ object ReadAloud {
 fun ProposalCard(p: JSONObject, busy: Boolean, onApprove: () -> Unit) {
     var state by remember { mutableStateOf("open") }
     val steps = p.optJSONArray("steps"); val pts = p.optDouble("totalEstimatedPoints", 0.0)
+    // Build auto-runs its plan (owner T8): the card is just the step list — no prices, no approve/decline.
+    val auto = p.optBoolean("_auto")
     Column(Modifier.padding(top = 12.dp).fillMaxWidth().tile(14.dp).padding(16.dp)) {
         Text(p.optString("missionTitle"), style = MaterialTheme.typography.titleMedium, color = Ink)
         for (i in 0 until (steps?.length() ?: 0)) { val s = steps!!.getJSONObject(i)
@@ -1080,7 +1082,8 @@ fun ProposalCard(p: JSONObject, busy: Boolean, onApprove: () -> Unit) {
             Row(Modifier.padding(top = 10.dp)) { Text("${i + 1}", color = Muted, modifier = Modifier.width(22.dp), style = MaterialTheme.typography.bodyMedium)
                 Column(Modifier.weight(1f)) { Text(s.optString("title"), color = Ink, style = MaterialTheme.typography.bodyMedium)
                     s.optString("description").takeIf { it.isNotBlank() }?.let { Text(it, color = Muted, fontSize = 13.sp, lineHeight = 19.sp) } }
-                if (stepPts > 0) Text(tr(R.string.s_b2b7a3a0, Insufficient.fmtPts(stepPts)), color = Muted, fontSize = 12.sp, modifier = Modifier.padding(start = 8.dp)) } }
+                if (stepPts > 0 && !auto) Text(tr(R.string.s_b2b7a3a0, Insufficient.fmtPts(stepPts)), color = Muted, fontSize = 12.sp, modifier = Modifier.padding(start = 8.dp)) } }
+        if (!auto) {
         NajeDivider(Modifier.padding(vertical = 14.dp))
         Row(verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) { Text(tr(R.string.s_ab09c15b), color = Muted, fontSize = 12.sp)
@@ -1093,6 +1096,7 @@ fun ProposalCard(p: JSONObject, busy: Boolean, onApprove: () -> Unit) {
             }
         }
         Text(tr(R.string.s_aaa0522d), color = Muted, fontSize = 12.sp, modifier = Modifier.padding(top = 8.dp))
+        }
         // Metering v3: no balance on this screen (the live balance is in the side drawer only).
     }
 }

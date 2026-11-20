@@ -60,7 +60,7 @@ import coil.compose.AsyncImage
 import kotlinx.coroutines.launch
 import org.json.JSONObject
 
-val TIERS get() = listOf(tr(R.string.s_f3d8cfb6) to null, tr(R.string.s_feafe6f4) to "lite", tr(R.string.s_157d7087) to "core", tr(R.string.s_fd96a386) to "max")
+val TIERS get() = listOf(tr(R.string.s_f3d8cfb6) to null, tr(R.string.s_feafe6f4) to "lite", tr(R.string.s_157d7087) to "core", tr(R.string.s_fd96a386) to "max", "Naje Ultra" to "ultra")
 
 data class Attachment(val name: String, val mime: String, val bytes: ByteArray, val loading: Boolean = false, val id: Long = 0L) {
     val isText get() = mime.startsWith("text/") || mime.contains("json") || mime.contains("csv") || mime.contains("xml") || Regex("(?i)\\.(txt|md|csv|json|js|ts|tsx|py|kt|java|html|css|sql|yaml|yml)$").containsMatchIn(name)
@@ -187,6 +187,16 @@ fun ChatScreen(preview: Boolean, draft: String = "", sample: List<Msg> = emptyLi
     var stopReq by remember { mutableStateOf(false) }
     val build = studio?.id == "agent" || studio?.id == "dev"
     var tier by remember { mutableStateOf(if (build) ("Naje Core" to "core") else TIERS[0]) }
+    var thinkingLevel by remember(studio?.id) {
+        mutableStateOf(if (preview) "medium" else Prefs.thinkingLevel(ctx, studio?.id ?: "chat"))
+    }
+    fun pickThinkingLevel(next: String) {
+        thinkingLevel = next
+        if (!preview) Prefs.setThinkingLevel(ctx, studio?.id ?: "chat", next)
+    }
+    var showModelSheet by remember { mutableStateOf(preview && PreviewFlags.sub == "model-picker") }
+    var sandboxRunning by remember { mutableStateOf(false) }
+    var devSandboxPreviewUrl by remember { mutableStateOf<String?>(null) }
     var busy by remember { mutableStateOf(false) }
     // Build missions keep writing while the composer stays with Naje Lite. Edits wait in `held` until that unit finishes.
     var detached by remember { mutableStateOf(false) }
@@ -229,6 +239,13 @@ fun ChatScreen(preview: Boolean, draft: String = "", sample: List<Msg> = emptyLi
     }
     var attachErr by remember { mutableStateOf<String?>(null) }
     val scope = rememberCoroutineScope(); val list = rememberLazyListState(); val view = androidx.compose.ui.platform.LocalView.current
+    LaunchedEffect(preview, studio?.id) {
+        if (preview && studio?.id == "dev" && PreviewFlags.sub == "sandbox" && msgs.none { MsgExtrasStore.sandboxResult(it.id) != null }) {
+            val sampleSb = Msg("assistant", if (Lang.en) "Project built and started cleanly in the sandbox." else "المشروع انبنى واشتغل بالصندوق الرملي بدون أخطاء.")
+            MsgExtrasStore.setSandboxResult(sampleSb.id, previewSandboxSample())
+            msgs.add(sampleSb)
+        }
+    }
     LaunchedEffect(msgs.size) { if (msgs.isNotEmpty()) list.animateScrollToItem(msgs.size - 1) }
     LaunchedEffect(remoteId) { val rid = remoteId; if (!preview && rid != null && msgs.isEmpty()) {
         runCatching { Backend.remoteMessages(rid) }.onSuccess { r -> msgs.addAll(r.map { m ->
@@ -341,6 +358,143 @@ fun ChatScreen(preview: Boolean, draft: String = "", sample: List<Msg> = emptyLi
         }
     }
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris -> attachUris(uris) }
+
+    fun rollbackSnapshot(snapId: String) {
+        val ws = workspaceId ?: return
+        if (preview || snapId.isBlank()) return
+        scope.launch {
+            runCatching {
+                Backend.call("/api/developer/rollback", JSONObject().put("workspaceId", ws).put("snapshotId", snapId))
+            }.onSuccess {
+                msgs.add(Msg("assistant", it.optString("message").ifBlank { tr(R.string.dv_rolled) }, kind = "note"))
+                persist()
+            }.onFailure { e ->
+                android.widget.Toast.makeText(ctx, humanError(e), android.widget.Toast.LENGTH_SHORT).show()
+            }
+        }
+    }
+
+    fun runSandbox() {
+        if (sandboxRunning) return
+        if (preview) {
+            val sampleSb = Msg("assistant", if (Lang.en) "Project built and started cleanly in the sandbox." else "المشروع انبنى واشتغل بالصندوق الرملي بدون أخطاء.")
+            MsgExtrasStore.setSandboxResult(sampleSb.id, previewSandboxSample())
+            msgs.add(sampleSb)
+            return
+        }
+        if (studioLocked("dev")) { PayGate.show = true; return }
+        val ws = workspaceId
+        if (ws.isNullOrBlank()) {
+            msgs.add(
+                Msg(
+                    "assistant",
+                    if (Lang.en) "Upload your project ZIP file first so we can run it in the sandbox."
+                    else "ارفع ملف المشروع (ZIP) أول عشان نقدر نشغّله بالصندوق الرملي.",
+                    kind = "note",
+                ),
+            )
+            return
+        }
+        sandboxRunning = true
+        val startLine = if (Lang.en) "Running project in sandbox…" else "عم نشغّل المشروع بالصندوق الرملي…"
+        liveToolLabel = startLine
+        val sbId = "dev-sandbox-${System.currentTimeMillis()}"
+        workerId = sbId
+        WorkLive.begin(sbId)
+        BgTasks.start(sbId, "dev", if (Lang.en) "Sandbox run" else "تشغيل الصندوق الرملي")
+        WorkLive.lineOn(sbId, startLine)
+        scope.launch {
+            var endSt = "done"
+            try {
+                val initRes = Backend.devRunSandbox(ws)
+                val initStatus = initRes.optString("status").lowercase()
+                val jobPair = jobIds(initRes).firstOrNull()
+                val finalRes = if (jobPair != null && initStatus !in listOf("completed", "succeeded", "ready", "failed", "error")) {
+                    val (jid, isSurf) = jobPair
+                    Backend.pollJob(jid, isSurf) { tick ->
+                        val tickLine = if (Lang.en) "Sandbox: $tick" else "الصندوق الرملي: $tick"
+                        liveToolLabel = tickLine
+                        WorkLive.lineOn(sbId, tickLine)
+                        BgTasks.update(sbId, listOf(tickLine))
+                    }
+                } else {
+                    initRes
+                }
+                val ins = Insufficient.parse(
+                    finalRes.optJSONObject("insufficientBalance")
+                        ?: finalRes.takeIf { it.has("insufficientBalance") || it.optString("code") == Insufficient.CODE },
+                )
+                if (ins != null) {
+                    runCatching { Haptic.reject(view) }
+                    PayGate.reason = ins
+                    msgs.add(ins.toMsg())
+                    endSt = "failed"
+                    return@launch
+                }
+                val usageObj = finalRes.optJSONObject("usage") ?: finalRes.optJSONObject("billing")
+                val uCost = usageObj?.optJSONObject("cost")
+                val bal = listOf(
+                    finalRes.optDouble("newBalance").takeIf { finalRes.has("newBalance") && !it.isNaN() },
+                    finalRes.optDouble("balance").takeIf { finalRes.has("balance") && !it.isNaN() },
+                    finalRes.optDouble("balanceAfter").takeIf { finalRes.has("balanceAfter") && !it.isNaN() },
+                    finalRes.optDouble("remainingBalance").takeIf { finalRes.has("remainingBalance") && !it.isNaN() },
+                    uCost?.optDouble("balance")?.takeIf { uCost.has("balance") && !it.isNaN() },
+                ).firstOrNull { it != null }
+                bal?.let { LiveBalance.set(it) }
+                val parsed = parseDevSandboxResult(finalRes)
+                if (parsed.previewUrl.startsWith("http")) {
+                    devSandboxPreviewUrl = parsed.previewUrl
+                    BuildView.url = parsed.previewUrl
+                }
+                val summaryText = parsed.summary.ifBlank {
+                    if (parsed.ok) {
+                        if (Lang.en) "Project ran cleanly in the sandbox." else "المشروع اشتغل بالصندوق الرملي بنجاح."
+                    } else {
+                        if (Lang.en) "Sandbox run hit an error — check the logs below." else "صار خطأ وقت تشغيل المشروع بالصندوق الرملي — شوف السجل تحت."
+                    }
+                }
+                val det = usageDetail(usageObj)
+                val c = finalRes.optDouble("consumedBalance").takeIf { finalRes.has("consumedBalance") && !it.isNaN() }
+                    ?: finalRes.optDouble("pointsDeducted").takeIf { finalRes.has("pointsDeducted") && !it.isNaN() }
+                    ?: usageObj?.optDouble("charged")?.takeIf { usageObj.has("charged") && !it.isNaN() }
+                    ?: uCost?.optDouble("points")?.takeIf { uCost.has("points") && !it.isNaN() }
+                val m = Msg(
+                    "assistant",
+                    summaryText,
+                    cost = c,
+                    tokIn = usageObj?.optInt("inputTokens")?.takeIf { usageObj.has("inputTokens") } ?: det.prompt.takeIf { it > 0 },
+                    tokOut = usageObj?.optInt("outputTokens")?.takeIf { usageObj.has("outputTokens") } ?: det.visibleOutput.takeIf { it > 0 },
+                )
+                MsgExtrasStore.setSandboxResult(m.id, parsed.toJson())
+                if (usageObj != null) MsgExtrasStore.setUsageCost(m.id, usageObj)
+                msgs.add(m)
+                remote("assistant", summaryText)
+                persist()
+                endSt = if (parsed.ok) "done" else "failed"
+                if (parsed.ok) Haptic.confirm(view)
+            } catch (e: Throwable) {
+                endSt = "failed"
+                val ins = Insufficient.of(e) ?: Insufficient.parse(e.message)
+                when {
+                    ins != null -> {
+                        runCatching { Haptic.reject(view) }
+                        PayGate.reason = ins
+                        msgs.add(ins.toMsg())
+                    }
+                    (e as? ApiError)?.code == 402 || e.message?.contains("feature_locked") == true -> {
+                        PayGate.show = true
+                    }
+                    else -> {
+                        msgs.add(Msg("assistant", devSandboxErrorMessage(e), kind = "error"))
+                    }
+                }
+            } finally {
+                sandboxRunning = false
+                liveToolLabel = ""
+                BgTasks.finish(sbId, endSt)
+            }
+        }
+    }
 
     val steer = remember { mutableStateListOf<String>() }; var liveMission by remember { mutableStateOf<String?>(null) }; var quote by remember { mutableStateOf<Msg?>(null) }; var editUndo by remember { mutableStateOf<List<Msg>?>(null) }; var autoRun by remember { mutableStateOf<Long?>(null) }; var hl by remember { mutableStateOf<Long?>(null) }
     LaunchedEffect(hl) { if (hl != null) { kotlinx.coroutines.delay(1400); hl = null } }
@@ -627,6 +781,7 @@ fun ChatScreen(preview: Boolean, draft: String = "", sample: List<Msg> = emptyLi
                 .put("sourceManifest", sourceManifest)
                 .put("sourceCount", sources.length())
                 .apply {
+                    if (studio?.id == "dev") put("thinkingLevel", thinkingLevel)
                     if (agentSources.any { it.optString("id").startsWith("src_ui_") }) {
                         put("uiHandoff", "المستخدم نقل ملف واجهة جاهز. ابدأ إنشاء الموقع منه مباشرة. لا تسأل إن كان يريد موقعًا، ولا تعِد تصميم الواجهة من الصفر.")
                     }
@@ -634,7 +789,7 @@ fun ChatScreen(preview: Boolean, draft: String = "", sample: List<Msg> = emptyLi
             val autoExec = studio?.id == "agent" && effMode != tr(R.string.s_b9dae952)
             val turnCall = runCatching {
                 if (studio?.id == "agent") agentChatTurn(msgs, remoteId, autoExec, c, agentMemory)
-                else Backend.chatTurn(msgs, if (build) "core" else tier.second, c, agentMemory)
+                else Backend.chatTurn(msgs, if (studio?.id == "agent") "core" else (tier.second ?: if (studio?.id == "dev") "core" else null), c, agentMemory)
             }
             turnCall.onSuccess { j ->
                 val r = j.optJSONObject("result") ?: j.optJSONObject("turn") ?: JSONObject()
@@ -1103,7 +1258,18 @@ fun ChatScreen(preview: Boolean, draft: String = "", sample: List<Msg> = emptyLi
                     Text(dayLabel(m.at), Modifier.fillMaxWidth().padding(vertical = 6.dp), color = Muted, fontSize = 12.sp, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
                 }
                 CompositionLocalProvider(LocalMsgId provides m.id) {
-                    MessageShell(m, hl == m.id, onReply = { quote = it; ComposerFocus.request() }, onQuoteTap = { qid -> val i2 = msgs.indexOfFirst { it.id == qid }; if (i2 >= 0) { hl = qid; scope.launch { list.animateScrollToItem(i2) } } }, onRegenerate = null, onEdit = if (m.role == "user") ({ busy = false; val i2 = msgs.indexOf(m); if (i2 >= 0) editUndo = msgs.subList(i2, msgs.size).toList(); input = m.text; if (i2 >= 0) while (msgs.size > i2) msgs.removeAt(msgs.size - 1); ComposerFocus.request() }) else null, tapBar = build) { MessageView(m, busy, onQuick = ::send, onApprove = { runPlan(m) }, balance = LiveBalance.value, buildChrome = build) }
+                    MessageShell(m, hl == m.id, onReply = { quote = it; ComposerFocus.request() }, onQuoteTap = { qid -> val i2 = msgs.indexOfFirst { it.id == qid }; if (i2 >= 0) { hl = qid; scope.launch { list.animateScrollToItem(i2) } } }, onRegenerate = null, onEdit = if (m.role == "user") ({ busy = false; val i2 = msgs.indexOf(m); if (i2 >= 0) editUndo = msgs.subList(i2, msgs.size).toList(); input = m.text; if (i2 >= 0) while (msgs.size > i2) msgs.removeAt(msgs.size - 1); ComposerFocus.request() }) else null, tapBar = build) {
+                        MessageView(
+                            m,
+                            busy || sandboxRunning,
+                            onQuick = ::send,
+                            onApprove = { runPlan(m) },
+                            balance = LiveBalance.value,
+                            buildChrome = build,
+                            onRunSandbox = if (studio?.id == "dev") ({ runSandbox() }) else null,
+                            onRollbackSnapshot = if (studio?.id == "dev" && workspaceId != null) ({ rollbackSnapshot(it) }) else null,
+                        )
+                    }
                 } }
                 // The published-app card sits right under the build reply.
                 if (studio?.id == "agent" && (if (preview) PreviewFlags.sub.startsWith("pub-") else BuildPub.html != null || BuildPub.project != null)) item("pub-card") {
@@ -1117,10 +1283,13 @@ fun ChatScreen(preview: Boolean, draft: String = "", sample: List<Msg> = emptyLi
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(6.dp),
     ) {
+        if (studio?.id == "dev" && (workspaceId != null || preview)) {
+            DevSandboxHeaderButton(running = sandboxRunning, enabled = !busy && !sandboxRunning) { runSandbox() }
+        }
         if (studio?.id == "source") {
             SourceLockHeaderToggle(strictLock) { toggleStrictLock() }
         }
-        if ((busy || preview) && liveToolLabel.isNotBlank()) {
+        if ((busy || sandboxRunning || preview) && liveToolLabel.isNotBlank()) {
             SourceToolActivityPill(liveToolLabel) {
                 workerId?.let { WorkLive.focus(it) }
                 WorkLive.open = true
@@ -1131,6 +1300,13 @@ fun ChatScreen(preview: Boolean, draft: String = "", sample: List<Msg> = emptyLi
     Column(Modifier.align(Alignment.BottomCenter).asDock(dock)) {
         if (attachNames.isNotEmpty() || attachments.any { it.loading } || attachErr != null || workspaceId != null) Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 12.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
             if (workspaceId != null) AssistChip({}, { Text(if (studio?.id == "dev") tr(R.string.s_b9b1ffa9) else tr(R.string.s_a99acfb4, attachNames.size)) }, leadingIcon = { Icon(Icons.Outlined.CheckCircle, null, Modifier.size(16.dp)) }, modifier = Modifier.padding(end = 6.dp))
+            if (studio?.id == "dev" && workspaceId != null) AssistChip(
+                onClick = { runSandbox() },
+                enabled = !sandboxRunning && !busy,
+                label = { Text(if (sandboxRunning) (if (Lang.en) "Running…" else "عم يشتغل…") else (if (Lang.en) "Run Sandbox" else "شغّل المشروع")) },
+                leadingIcon = { Icon(Icons.Outlined.PlayArrow, null, Modifier.size(16.dp), tint = Color(0xFF10B981)) },
+                modifier = Modifier.padding(end = 6.dp),
+            )
             attachments.filter { it.loading }.forEach { a -> InputChip(true, { attachProg.remove(a.id); attachments.removeAll { it.id == a.id } }, {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     ReadRing(attachProg[a.id] ?: -1f, 14.dp)
@@ -1175,6 +1351,7 @@ fun ChatScreen(preview: Boolean, draft: String = "", sample: List<Msg> = emptyLi
                 "skills" -> { showSkills = true; BuildMore.consume() }
                 "skill-creator" -> { BuildMore.consume(); SkillCreator.show(SkillCreator.historyOf(msgs)) }
                 "files" -> { showFiles = true; BuildMore.consume() }
+                "sandbox" -> { BuildMore.consume(); runSandbox() }
                 "export" -> {
                     BuildMore.consume()
                     if (!preview) scope.launch {
@@ -1297,6 +1474,18 @@ fun ChatScreen(preview: Boolean, draft: String = "", sample: List<Msg> = emptyLi
                 msgs.add(Msg("assistant", if (Lang.en) "Stopped." else "وقّفت.", kind = "note"))
             }) { send(input) }
         }
+        if (showModelSheet && (studio?.id == "dev" || studio?.id == "source")) {
+            NajeModelThinkingSheet(
+                sourceMode = studio.id == "source",
+                strictLock = strictLock,
+                onToggleStrictLock = if (studio.id == "source") ({ toggleStrictLock() }) else null,
+                selectedTier = tier,
+                onSelectTier = { tier = it },
+                thinkingLevel = thinkingLevel,
+                onSelectThinking = ::pickThinkingLevel,
+                onDismiss = { showModelSheet = false },
+            )
+        }
     }
     }
 }
@@ -1337,7 +1526,8 @@ fun modeSub(m: String): String = when (m) {
 @Composable
 fun Composer(input: String, onInput: (String) -> Unit, busy: Boolean, studio: Studio?, mode: String, onMode: (String) -> Unit,
              tier: Pair<String, String?>, onTier: (Pair<String, String?>) -> Unit, onAttach: () -> Unit = {}, tiers: List<Pair<String, String?>> = TIERS,
-             menu: List<MenuGroup> = emptyList(), note: String? = null, modeRows: Boolean = true, autoMode: String? = null, glass: Boolean = false, solid: Boolean = false, holdSend: Boolean = false, liveHint: String = "", onStop: (() -> Unit)? = null, onAttachUris: ((List<Uri>) -> Unit)? = null, onSend: () -> Unit) {
+             menu: List<MenuGroup> = emptyList(), note: String? = null, modeRows: Boolean = true, autoMode: String? = null, glass: Boolean = false, solid: Boolean = false, holdSend: Boolean = false, liveHint: String = "", onStop: (() -> Unit)? = null, onAttachUris: ((List<Uri>) -> Unit)? = null,
+             tierChipLabel: String? = null, onTierChipClick: (() -> Unit)? = null, onSend: () -> Unit) {
     // t413u: an uncluttered box. Text on top; one tool row: visual LEFT send + mic, visual RIGHT model chip + "+". Everything else is in the + sheet.
     LaunchedEffect(input.isNotBlank()) { if (input.isNotBlank()) Backend.warm() }   // warm the server while the user types
     val ctx = LocalContext.current
@@ -1559,7 +1749,8 @@ private fun WebTool(onClick: () -> Unit, icon: @Composable () -> Unit) {
 @Composable
 @OptIn(ExperimentalFoundationApi::class)
 fun MessageView(m: Msg, busy: Boolean, onQuick: (String) -> Unit, onApprove: () -> Unit, onRegenerate: (() -> Unit)? = null, onEdit: (() -> Unit)? = null, onOpenVideo: (String) -> Unit = {}, onVersions: (() -> Unit)? = null, fav: Boolean? = null, onFav: () -> Unit = {}, voted: String? = null, onVote: (String) -> Unit = {},
-                onBranch: (() -> Unit)? = null, onSearch: (() -> Unit)? = null, balance: Double? = null, buildChrome: Boolean = false) {
+                onBranch: (() -> Unit)? = null, onSearch: (() -> Unit)? = null, balance: Double? = null, buildChrome: Boolean = false,
+                onRunSandbox: (() -> Unit)? = null, onRollbackSnapshot: ((String) -> Unit)? = null) {
     val ctx = LocalContext.current; val clip = androidx.compose.ui.platform.LocalClipboardManager.current
     val topReq = remember { androidx.compose.foundation.relocation.BringIntoViewRequester() }
     val scopeTop = rememberCoroutineScope()
@@ -1610,6 +1801,91 @@ fun MessageView(m: Msg, busy: Boolean, onQuick: (String) -> Unit, onApprove: () 
                 modifier = Modifier.padding(top = 12.dp),
             )
         }
+        val sbJson = MsgExtrasStore.sandboxResult(m.id) as? JSONObject
+        if (sbJson != null) {
+            val sb = parseDevSandboxResult(sbJson)
+            val logs = sbJson.optString("logs").ifBlank { sbJson.optString("stderr").ifBlank { sbJson.optString("stdout") } }
+            Column(
+                Modifier
+                    .padding(top = 10.dp)
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(14.dp))
+                    .background(if (IsDark) Color(0xFF131620) else Color(0xFFF8FAFC))
+                    .border(1.dp, if (sb.ok) Color(0x5510B981) else Color(0x55EF4444), RoundedCornerShape(14.dp))
+                    .padding(12.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Icon(
+                        if (sb.ok) Icons.Outlined.CheckCircle else Icons.Outlined.ErrorOutline,
+                        contentDescription = null,
+                        tint = if (sb.ok) Color(0xFF10B981) else MaterialTheme.colorScheme.error,
+                        modifier = Modifier.size(16.dp),
+                    )
+                    Text(
+                        if (sb.ok) (if (Lang.en) "Sandbox ready" else "الصندوق الرملي جاهز")
+                        else (if (Lang.en) "Sandbox error" else "خطأ في الصندوق الرملي"),
+                        color = W.ink,
+                        fontSize = 13.sp,
+                        fontWeight = FontWeight.Bold,
+                        modifier = Modifier.weight(1f),
+                    )
+                }
+                if (logs.isNotBlank()) {
+                    Text(
+                        logs.take(1200),
+                        color = Muted,
+                        fontSize = 11.5.sp,
+                        lineHeight = 16.sp,
+                        fontFamily = androidx.compose.ui.text.font.FontFamily.Monospace,
+                        maxLines = 8,
+                    )
+                }
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                    if (sb.previewUrl.startsWith("http")) {
+                        Row(
+                            Modifier
+                                .height(32.dp)
+                                .clip(RoundedCornerShape(10.dp))
+                                .background(W.ink)
+                                .clickable { BuildView.url = sb.previewUrl; BuildView.tab = "preview" }
+                                .padding(horizontal = 12.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        ) {
+                            Icon(LuEye, null, Modifier.size(14.dp), tint = W.inverse)
+                            Text(if (Lang.en) "Open preview" else "افتح المعاينة", color = W.inverse, fontSize = 11.5.sp, fontWeight = FontWeight.Bold)
+                        }
+                    }
+                    if (onRunSandbox != null) {
+                        Row(
+                            Modifier
+                                .height(32.dp)
+                                .clip(RoundedCornerShape(10.dp))
+                                .background(if (IsDark) Color(0xFF1E293B) else Color.White)
+                                .border(1.dp, W.line, RoundedCornerShape(10.dp))
+                                .clickable(enabled = !busy, onClick = onRunSandbox)
+                                .padding(horizontal = 10.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(5.dp),
+                        ) {
+                            Icon(Icons.Outlined.PlayArrow, null, Modifier.size(14.dp), tint = Color(0xFF10B981))
+                            Text(if (Lang.en) "Run again" else "شغّل مرة ثانية", color = W.ink, fontSize = 11.5.sp, fontWeight = FontWeight.SemiBold)
+                        }
+                    }
+                }
+            }
+        }
+        val snapshotId = sbJson?.optString("snapshotId")?.takeIf { it.isNotBlank() }
+            ?: docData?.optString("snapshotId")?.takeIf { it.isNotBlank() }
+            ?: m.proposal?.optString("snapshotId")?.takeIf { it.isNotBlank() }
+        if (snapshotId != null && onRollbackSnapshot != null) {
+            TextButton({ onRollbackSnapshot(snapshotId) }, enabled = !busy, modifier = Modifier.padding(top = 4.dp)) {
+                Icon(Icons.Outlined.Undo, null, Modifier.size(15.dp))
+                Spacer(Modifier.width(6.dp))
+                Text(tr(R.string.dv_rollback), fontSize = 12.sp)
+            }
+        }
         val imgs = m.media.filter { isImage(it) || it.startsWith("data:image") }
         if (imgs.size >= 2) { ImageDeck(imgs); m.media.filterNot { it in imgs }.forEach { MediaItem(it, voted, fav, onVote, onFav) } } else m.media.forEach { MediaItem(it, voted, fav, onVote, onFav) }
         if (m.text.length > 900) {
@@ -1618,8 +1894,8 @@ fun MessageView(m: Msg, busy: Boolean, onQuick: (String) -> Unit, onApprove: () 
             }
         }
         // web MessageBubble action row: copy · up · down · volume · share · ⋮ — 30dp r8 buttons, 18dp lucide at #52525B, gap 12, 8 below.
-        val hasContentOrDoc = m.text.isNotBlank() || m.media.isNotEmpty() || docData != null
-        if (hasContentOrDoc && !(busy && onRegenerate == null && m.text.isEmpty() && m.media.isEmpty() && docData == null)) Box(Modifier.padding(top = 20.dp)) {
+        val hasContentOrDoc = m.text.isNotBlank() || m.media.isNotEmpty() || docData != null || sbJson != null
+        if (hasContentOrDoc && !(busy && onRegenerate == null && m.text.isEmpty() && m.media.isEmpty() && docData == null && sbJson == null)) Box(Modifier.padding(top = 20.dp)) {
             var more by remember { mutableStateOf(PreviewFlags.screen == "msgmenu" || PreviewFlags.screen == "msgcost") }
             val shareText = m.text.ifBlank { docData?.optString("title").orEmpty() }
             Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {

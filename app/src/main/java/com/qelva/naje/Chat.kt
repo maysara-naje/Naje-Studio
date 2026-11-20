@@ -559,12 +559,12 @@ fun ChatScreen(preview: Boolean, draft: String = "", sample: List<Msg> = emptyLi
                 steps[i] = steps[i].copy(status = if (ok) "done" else "failed", output = outStep.toString().trim())
                 wsteps.getJSONObject(i).put("status", if (ok) "completed" else "failed"); write(JSONObject().put("steps", wsteps).put("consumedPoints", consumed).put("auditHistory", audit))
                 upd(steps.toList(), media = allMedia.distinct())
-                if (!ok) { write(JSONObject().put("status", "failed")); upd(steps.toList(), tr(R.string.s_f5196fc9, steps[i].title, consumed.toInt()), "error"); remote("assistant", cur.text)
+                if (!ok) { write(JSONObject().put("status", "failed")); upd(steps.toList(), (if (Lang.en) "The mission stopped at: ${steps[i].title}." else "توقّفت المهمة عند: ${steps[i].title}."), "error"); remote("assistant", cur.text)
                     if (held.isNotEmpty()) { msgs.add(Msg("assistant", if (Lang.en) "The build stopped, so those edits were not applied." else "البناء وقف، فالتعديلات ما انطبقت.", kind = "note")); held.clear() }
                     busy = false; persist(); return@launch }
             }
             write(JSONObject().put("status", "completed").put("consumedPoints", consumed).put("artifacts", org.json.JSONArray(allMedia.distinct())).put("checkpoint", JSONObject().put("index", steps.size).put("title", "delivery").put("at", System.currentTimeMillis())))
-            upd(steps.toList(), tr(R.string.s_45a65c35) + p.optString("missionTitle") + tr(R.string.s_c2bd2b99, if (consumed % 1.0 == 0.0) consumed.toInt() else consumed), "result", allMedia.distinct())
+            upd(steps.toList(), tr(R.string.s_45a65c35) + p.optString("missionTitle"), "result", allMedia.distinct())
             remote("assistant", cur.text + "\n" + allMedia.joinToString("\n")); handBuild(cur.text, true)
         }
     }
@@ -1162,7 +1162,7 @@ suspend fun watchMission(id: String, onUpdate: (List<Step>, String?, String?, Li
             Step(o.optString("title"), (0 until tcs.length()).map { tcs.getJSONObject(it).optString("title") }, when (o.optString("status")) { "completed" -> "done"; "running" -> "running"; "failed" -> "failed"; else -> "pending" }, outs.joinToString("\n").take(1500)) }
         val media = findMedia(d.opt("artifacts")).distinct()
         when (d.optString("status")) {
-            "completed" -> { onUpdate(steps, tr(R.string.s_45a65c35) + d.optString("title") + tr(R.string.s_c2bd2b99, d.optDouble("consumedPoints", 0.0).let { if (it % 1.0 == 0.0) it.toInt() else it }), "result", media); return }
+            "completed" -> { onUpdate(steps, tr(R.string.s_45a65c35) + d.optString("title"), "result", media); return }
             "failed" -> { onUpdate(steps, tr(R.string.bg_failed, steps.count { it.status == "done" }, steps.size), "error", media); return }
             "paused", "needs_input" -> { onUpdate(steps, tr(R.string.bg_paused), "progress", media); return }
             "cancelled" -> { onUpdate(steps, tr(R.string.bg_cancelled), "progress", media); return }

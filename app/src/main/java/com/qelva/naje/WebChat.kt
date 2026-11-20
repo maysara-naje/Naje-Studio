@@ -66,7 +66,7 @@ import org.json.JSONObject
 /** Settings state of one web chat (mirrors Chat.tsx + *ChatPanel.tsx). */
 class GenSettings {
     var textTier by mutableStateOf("lite"); var grounding by mutableStateOf(false); var thinkDeep by mutableStateOf(false)
-    var imageModel by mutableStateOf("spectra"); var imageQuality by mutableStateOf("standard"); var imagePreset by mutableStateOf(""); var aspect by mutableStateOf("1:1")
+    var imageModel by mutableStateOf("spectra"); var imageQuality by mutableStateOf("standard"); var imageSpeedMode by mutableStateOf("fast"); var imagePreset by mutableStateOf(""); var aspect by mutableStateOf("1:1")
     var videoModel by mutableStateOf("veo"); var videoRes by mutableStateOf("720p"); var videoDur by mutableStateOf("4"); var videoAspect by mutableStateOf("16:9")
     var voiceMode by mutableStateOf("single"); var voiceTier by mutableStateOf("core"); var voice by mutableStateOf("Kore"); var spk1 by mutableStateOf("Puck"); var spk2 by mutableStateOf("Kore")
     var spk1Name by mutableStateOf(tr(R.string.s_6b58ccd2)); var spk2Name by mutableStateOf(tr(R.string.s_30779869)); var delivery by mutableStateOf("default")
@@ -90,7 +90,7 @@ class GenSettings {
                 "text" -> { put("model", textTier); put("config", JSONObject().put("aspectRatio", aspect).put("quality", imageQuality)) }
                 "ui" -> { put("model", uiTier); put("mode", uiMode); put("config", JSONObject().put("aspectRatio", aspect).put("quality", imageQuality)) }
                 "image" -> { val ar = IMAGE_PRESETS.firstOrNull { it.id == imagePreset && it.id.isNotEmpty() }?.hint ?: aspect
-                    put("model", imageModel); put("preset", imagePreset); put("config", JSONObject().put("aspectRatio", ar).put("quality", imageQuality).put("preset", imagePreset)) }
+                    put("model", imageModel); put("preset", imagePreset); put("config", JSONObject().put("aspectRatio", ar).put("quality", imageQuality).put("preset", imagePreset).put("speedMode", if (imageSpeedMode == "high") "high" else "fast")) }
                 "video" -> { put("model", videoModel); put("config", JSONObject().put("aspectRatio", if (videoAspect == "9:16") "9:16" else "16:9").put("resolution", videoRes)); put("duration", videoDur) }
                 "voice" -> { put("voiceMode", voiceMode); put("voiceTier", voiceTier); put("selectedVoice", voice); put("speaker1Voice", spk1); put("speaker2Voice", spk2)
                     put("speaker1Name", spk1Name); put("speaker2Name", spk2Name); put("deliveryStyle", delivery) }
@@ -115,12 +115,12 @@ fun WebChatScreen(preview: Boolean, type: String, draft: String = "", sample: Li
     var loading by remember { mutableStateOf(chatIdIn != null && !preview) }
     val draftPrefs = remember { ctx.getSharedPreferences("naje_drafts", 0) }
     val fav = remember { ctx.getSharedPreferences("naje_fav", 0) }
-    LaunchedEffect(Unit) { if (!preview) { fav.getString("imageModel", null)?.let { st.imageModel = it }; fav.getString("imageQuality", null)?.let { st.imageQuality = it }; fav.getString("aspect", null)?.let { st.aspect = it }
+    LaunchedEffect(Unit) { if (!preview) { fav.getString("imageModel", null)?.let { st.imageModel = it }; fav.getString("imageQuality", null)?.let { st.imageQuality = it }; fav.getString("imageSpeedMode", null)?.takeIf { it == "fast" || it == "high" }?.let { st.imageSpeedMode = it }; fav.getString("aspect", null)?.let { st.aspect = it }
         fav.getString("videoModel", null)?.let { st.videoModel = it }; fav.getString("videoRes", null)?.let { st.videoRes = it }; fav.getString("videoDur", null)?.let { st.videoDur = it }; fav.getString("videoAspect", null)?.let { st.videoAspect = it }
         fav.getString("textTier", null)?.takeIf { it == "lite" || it == "core" || it == "max" }?.let { st.textTier = it }
         fav.getString("uiTier", null)?.takeIf { it == "lite" || it == "core" || it == "max" }?.let { st.uiTier = it }
         fav.getString("voice", null)?.let { st.voice = it }
-        snapshotFlow { listOf(st.imageModel, st.imageQuality, st.aspect, st.videoModel, st.videoRes, st.videoDur, st.videoAspect, st.textTier, st.uiTier, st.voice) }.collect { v -> fav.edit().putString("imageModel", v[0]).putString("imageQuality", v[1]).putString("aspect", v[2]).putString("videoModel", v[3]).putString("videoRes", v[4]).putString("videoDur", v[5]).putString("videoAspect", v[6]).putString("textTier", v[7]).putString("uiTier", v[8]).putString("voice", v[9]).apply() } } }
+        snapshotFlow { listOf(st.imageModel, st.imageQuality, st.aspect, st.videoModel, st.videoRes, st.videoDur, st.videoAspect, st.textTier, st.uiTier, st.voice, st.imageSpeedMode) }.collect { v -> fav.edit().putString("imageModel", v[0]).putString("imageQuality", v[1]).putString("aspect", v[2]).putString("videoModel", v[3]).putString("videoRes", v[4]).putString("videoDur", v[5]).putString("videoAspect", v[6]).putString("textTier", v[7]).putString("uiTier", v[8]).putString("voice", v[9]).putString("imageSpeedMode", v[10]).apply() } } }
     var balance by remember { mutableStateOf<Double?>(if (preview && PreviewFlags.sub == "lowbal") 0.5 else if (preview && PreviewFlags.screen == "msgcost") 9880.0 else null) }; var spendAsk by remember { mutableStateOf<Pair<String, Boolean>?>(null) }; var spendOk by remember { mutableStateOf(false) }
     LaunchedEffect(Unit) { if (!preview) { SpendGuard.load(ctx); balance = runCatching { Backend.balance() }.getOrNull() } }
     // DETAILS #289 — blink logo when returning with a finished reply waiting
@@ -1180,6 +1180,17 @@ fun SettingsSheet(type: String, st: GenSettings, dismiss: () -> Unit) = ModalBot
         Text(tr(R.string.s_33b7f2e9, CHAT_TYPES.first { it.id == type }.label), style = MaterialTheme.typography.titleMedium, color = Ink)
         when (type) {
             "image" -> { OptRow(tr(R.string.s_38e6f2bf), IMAGE_PRESETS, st.imagePreset) { st.imagePreset = it }
+                Column(Modifier.padding(top = 16.dp)) {
+                    Text(if (Lang.en) "Processing Mode (Fast / High)" else "وضع المعالجة (السرعة / الجودة)", color = if (IsDark) androidx.compose.ui.graphics.Color(0xFF9CA3AF) else androidx.compose.ui.graphics.Color(0xFF1F2937), fontSize = 12.sp, fontWeight = FontWeight.Medium)
+                    Row(Modifier.fillMaxWidth().padding(top = 6.dp).clip(RoundedCornerShape(12.dp)).background(if (IsDark) androidx.compose.ui.graphics.Color(0xFF18181B) else androidx.compose.ui.graphics.Color(0xFFF4F4F5)).border(1.dp, if (IsDark) androidx.compose.ui.graphics.Color(0xFF27272A) else androidx.compose.ui.graphics.Color(0xFFE4E4E7), RoundedCornerShape(12.dp)).padding(4.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        listOf("fast" to (if (Lang.en) "Fast" else "سريع · Fast"), "high" to (if (Lang.en) "High" else "جودة عالية · High")).forEach { (mode, label) ->
+                            val active = if (mode == "high") st.imageSpeedMode == "high" else st.imageSpeedMode != "high"
+                            Box(Modifier.weight(1f).clip(RoundedCornerShape(8.dp)).background(if (active) (if (IsDark) androidx.compose.ui.graphics.Color.White else androidx.compose.ui.graphics.Color(0xFF18181B)) else androidx.compose.ui.graphics.Color.Transparent).clickable { st.imageSpeedMode = mode }.padding(vertical = 6.dp, horizontal = 10.dp), contentAlignment = Alignment.Center) {
+                                Text(label, color = if (active) (if (IsDark) androidx.compose.ui.graphics.Color(0xFF18181B) else androidx.compose.ui.graphics.Color.White) else (if (IsDark) androidx.compose.ui.graphics.Color(0xFFA1A1AA) else androidx.compose.ui.graphics.Color(0xFF52525B)), fontSize = 12.sp, fontWeight = FontWeight.Bold, maxLines = 1, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+                            }
+                        }
+                    }
+                }
                 if (st.imagePreset.isEmpty()) OptRow(tr(R.string.s_b8a494a8), ASPECTS, st.aspect) { st.aspect = it }
                 OptRow(tr(R.string.s_931ded96), if (st.imageModel == "lite") IMAGE_QUALITY.take(1) else IMAGE_QUALITY, st.imageQuality) { st.imageQuality = it } }
             "video" -> { OptRow(tr(R.string.s_ccac5b98), VIDEO_RES, st.videoRes) { st.videoRes = it }; OptRow(tr(R.string.s_71aec9a4), VIDEO_DUR, st.videoDur) { st.videoDur = it }

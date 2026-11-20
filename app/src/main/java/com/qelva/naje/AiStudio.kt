@@ -76,14 +76,14 @@ object W {
 // ───────────────────────── Home ─────────────────────────
 private data class WStarter(val ar: String, val en: String, val shortAr: String, val shortEn: String, val pAr: String, val pEn: String, val icon: ImageVector, val direct: Boolean = false)
 private val W_STARTERS get() = listOf(
-    // web TextChatPanel PROMPT_STARTERS: first chip submits at once.
-    WStarter("حلل شخصيتي...", "Analyze my personality...", "حلل شخصيتي", "Analyze personality", "حلل شخصيتي", "حلل شخصيتي", LuNajePerson, direct = true),
-    WStarter("لخص لي...", "Summarize for me...", "لخص لي", "Summarize", "لخص لي ", "Summarize for me: ", LuFileText),
-    WStarter("اصنع شرائح تشرح الملف المرفق...", "Create slides explaining the attached file...", "صناعة شرائح", "Make slides", "اصنع شرائح تشرح الملف المرفق: ", "Create slides explaining the attached file: ", LuLayoutGrid),
-    WStarter("اكتب لي رواية تتحدث عن...", "Write me a story about...", "كتابة قصة", "Write story", "اكتب لي رواية تتحدث عن ", "Write me a story about: ", LuSparkles),
-    WStarter("اقترح أفكاراً إبداعية لـ...", "Suggest creative ideas for...", "أفكار إبداعية", "Creative ideas", "اقترح أفكاراً إبداعية لـ ", "Suggest creative ideas for: ", LuWandSparkles),
-    WStarter("صغ خطة تسويقية لـ...", "Draft a marketing strategy for...", "خطة تسويق", "Marketing plan", "صغ خطة تسويقية لـ ", "Draft a marketing strategy for: ", LuTrendingUp),
-    WStarter("حلل واستخرج أهم الأفكار من...", "Extract key insights from...", "استخراج الأفكار", "Key insights", "حلل واستخرج أهم الأفكار من ", "Extract key insights from: ", LuChartColumn))
+    // AI Studio v7 TextChatPanel PROMPT_STARTERS (7): every chip inserts its prompt into the box (no direct submit).
+    WStarter("حلل شخصيتي...", "Analyze my personality...", "حلل شخصيتي", "Analyze personality", "حلل شخصيتي", "Analyze my personality", LuNajePerson),
+    WStarter("صمّم محاكاة تفاعلية ثلاثية الأبعاد لـ...", "Build an interactive 3D simulation of...", "محاكاة 3D حية", "Live 3D Scene", "صمّم محاكاة تفاعلية ثلاثية الأبعاد (3D) توضّح ", "Build an interactive 3D simulation explaining ", LuBox),
+    WStarter("اشرح بالصور الحقيقية والمخططات...", "Explain with real photos & diagrams...", "شرح بصور ومخطط", "Visual Guide", "اشرح لي بعمق مدعوماً بصور حقيقية ومخطط توضيحي ومصادر عن ", "Explain in depth with real photos, visual diagrams, and sources about ", LuGlobe),
+    WStarter("حوّل هذه الفكرة إلى مختبر تفاعلي...", "Turn this idea into a live interactive lab...", "مختبر تفاعلي", "Interactive Lab", "حوّل هذا المفهوم إلى مختبر تفاعلي حي بالمعادلات والتجربة المباشرة: ", "Turn this concept into a live interactive lab with formulas and real-time experiments: ", LuFlaskConical),
+    WStarter("عالج، قص، أو حلّل أي ملف مرفق...", "Process, edit, or analyze any file...", "معالجة صورة وملف", "File & Image Tool", "ابنِ لي أداة تفاعلية حية لمعالجة الصورة أو الملف المرفق وتنفيذ: ", "Build a live interactive tool to process my attached image or file and: ", LuSlidersVertical),
+    WStarter("ابتكر لعبة ذكية بقوانين حقيقية...", "Create a playable game with real rules...", "لعبة بقوانين حقيقية", "Playable Game", "ابتكر لعبة تفاعلية حقيقية كاملة القواعد وسلسة على الجوال عن ", "Create a complete, mobile-friendly playable game with real rules about ", LuGamepad2),
+    WStarter("فاجئني بفكرة عشوائية وبنية حية...", "Surprise me with an open interactive build...", "فاجئني بفكرة ذكية", "Surprise Build", "اختر فكرة علمية أو هندسية أو إبداعية غير متوقعة وقدّمها بأقوى مزيج من الشرح الذكي والصور والمخطط والبيئة التفاعلية الحية.", "Pick a surprising scientific, engineering, or creative idea and showcase it with crisp prose, real visuals, diagrams, and a live interactive stage.", LuCompass))
 private val PHRASES_AR = listOf("كيف يمكنني مساعدتك اليوم؟", "أنا جاهز لمساعدتك في صياغة أفكارك ومشاريعك.", "بماذا ترغب أن نبدأ محادثتنا؟", "اطرح سؤالاً، صغ محتوى، أو استكشف حلاً جديداً.", "معك خطوة بخطوة للوصول إلى أفضل نتيجة.", "جاهز للإجابة والتحليل والكتابة الإبداعية.")
 private val PHRASES_EN = listOf("How can I help you today?", "Ready to bring your ideas and projects to life.", "What would you like to start with?", "Ask a question, write content, or explore solutions.", "Here with you every step of the way.")
 
@@ -140,7 +140,7 @@ fun webGreeting(hour: Int) = when (hour) { in 4..11 -> if (Lang.en) "Good mornin
                 Text(phrases[i % phrases.size], color = W.icon, fontSize = 12.sp, lineHeight = 16.sp, fontWeight = FontWeight.Medium, letterSpacing = 0.3.sp, textAlign = TextAlign.Center) } }
         Spacer(Modifier.height(24.dp))
         FlowRow(Modifier.fillMaxWidth().padding(vertical = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            W_STARTERS.forEach { s -> StarterChip(if (Lang.en) s.en else s.ar, s.icon) { val p = if (Lang.en) s.pEn else s.pAr; if (s.direct) sendNow(p) else pick(p) } } }
+            W_STARTERS.forEach { s -> StarterChip(if (Lang.en) s.shortEn else s.shortAr, s.icon) { val p = if (Lang.en) s.pEn else s.pAr; if (s.direct) sendNow(p) else pick(p) } } }
         Spacer(Modifier.height(16.dp))
     }
     }

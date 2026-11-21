@@ -37,7 +37,61 @@ import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import android.content.Context
+import androidx.compose.material3.ColorScheme
+import androidx.compose.material3.darkColorScheme
+import androidx.compose.material3.lightColorScheme
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.foundation.shape.RoundedCornerShape
+
+/** Named theme overrides matching AI Studio `index.css` `html[data-naje-color=...]`. */
+enum class NajeColorTheme(val id: String, val nameAr: String, val nameEn: String) {
+    VIOLET("violet", "الأسود السيادي", "Sovereign Noir"),
+    NOIR("noir", "أسود نقي", "Pure Noir"),
+    AZURE("azure", "سبج أبنوسي", "Deep Obsidian"),
+    EMERALD("emerald", "غرافيت تقني", "Tech Graphite"),
+    AMBER("amber", "فحمي نقي", "Pure Charcoal"),
+    CORAL("coral", "تيتانيوم مصقول", "Brushed Titanium"),
+    TEAL("teal", "فضي إمبراطوري", "Imperial Silver"),
+    ROSE("rose", "أبيض وأسود مطلق", "Pure Minimal"),
+    SLATE("slate", "رمادي معدني", "Mineral Slate");
+
+    companion object {
+        fun fromId(id: String?): NajeColorTheme =
+            entries.firstOrNull { it.id.equals(id, ignoreCase = true) } ?: VIOLET
+    }
+}
+
+/** Per-mode surface/ink/line overrides from `index.css` (`--naje-canvas`, `--naje-elevated`, `--naje-card`, `--naje-ink`, `--naje-muted`, `--naje-line`). */
+data class RoomPalette(
+    val canvas: Color,
+    val elevated: Color,
+    val card: Color,
+    val ink: Color,
+    val muted: Color,
+    val line: Color,
+)
+
+/** Active named color theme (`data-naje-color`), defaulting to `violet` (core Naje canvas). */
+val LocalNajeColorTheme = staticCompositionLocalOf { NajeColorTheme.VIOLET }
+
+/** Persisted named theme store (`SharedPreferences("naje")`, key `"naje_color"`). */
+object NajeColorThemeStore {
+    var current by mutableStateOf(NajeColorTheme.VIOLET)
+        private set
+
+    fun load(ctx: Context): NajeColorTheme {
+        val id = ctx.getSharedPreferences("naje", Context.MODE_PRIVATE).getString("naje_color", "violet")
+        return NajeColorTheme.fromId(id).also { current = it }
+    }
+
+    fun select(ctx: Context, theme: NajeColorTheme) {
+        current = theme
+        ctx.getSharedPreferences("naje", Context.MODE_PRIVATE).edit().putString("naje_color", theme.id).apply()
+    }
+
+    fun select(ctx: Context, id: String?) = select(ctx, NajeColorTheme.fromId(id))
+}
 
 /** Three steps: the room (#F7F7F7), the slip (white cards), the well (inputs).
  *  Light never stacks the same gray on itself. Dark never stacks charcoal on charcoal. */
@@ -55,6 +109,151 @@ object Room {
     val edgeD = Color(0xFF3D362E)
     val inkD = Color(0xFFF6F1E8)
     val muteD = Color(0xFFCBBFAE)
+
+    /** Exact 1:1 per-mode palette table from `index.css` lines 76–147. */
+    fun palette(theme: NajeColorTheme, dark: Boolean): RoomPalette = when (theme) {
+        NajeColorTheme.VIOLET -> if (!dark) RoomPalette(
+            canvas = Color(0xFFFFFFFF), elevated = Color(0xFFFFFFFF), card = Color(0xFFFFFFFF),
+            ink = Color(0xFF18181B), muted = Color(0xFF71717A), line = Color(0xFFE4E4E7),
+        ) else RoomPalette(
+            canvas = Color(0xFF100E0C), elevated = Color(0xFF1C1916), card = Color(0xFF28241F),
+            ink = Color(0xFFF6F1E8), muted = Color(0xFFCBBFAE), line = Color(0xFF3D362E),
+        )
+        NajeColorTheme.NOIR -> if (!dark) RoomPalette(
+            canvas = Color(0xFFFFFFFF), elevated = Color(0xFFFFFFFF), card = Color(0xFFFFFFFF),
+            ink = Color(0xFF111111), muted = Color(0xFF71717A), line = Color(0xFFE4E4E7),
+        ) else RoomPalette(
+            canvas = Color(0xFF0A0A0A), elevated = Color(0xFF161616), card = Color(0xFF222222),
+            ink = Color(0xFFF5F5F5), muted = Color(0xFFC6C6C6), line = Color(0xFF333333),
+        )
+        NajeColorTheme.AZURE -> if (!dark) RoomPalette(
+            canvas = Color(0xFFFFFFFF), elevated = Color(0xFFFFFFFF), card = Color(0xFFFFFFFF),
+            ink = Color(0xFF141824), muted = Color(0xFF64748B), line = Color(0xFFE2E8F0),
+        ) else RoomPalette(
+            canvas = Color(0xFF0C1018), elevated = Color(0xFF161C28), card = Color(0xFF222838),
+            ink = Color(0xFFEEF2FB), muted = Color(0xFFC2CBE0), line = Color(0xFF303848),
+        )
+        NajeColorTheme.EMERALD -> if (!dark) RoomPalette(
+            canvas = Color(0xFFFFFFFF), elevated = Color(0xFFFFFFFF), card = Color(0xFFFFFFFF),
+            ink = Color(0xFF122016), muted = Color(0xFF3E5646), line = Color(0xFFE4E4E7),
+        ) else RoomPalette(
+            canvas = Color(0xFF0C120E), elevated = Color(0xFF16201A), card = Color(0xFF223028),
+            ink = Color(0xFFEEF6F0), muted = Color(0xFFC2D4C8), line = Color(0xFF2E4036),
+        )
+        NajeColorTheme.AMBER -> if (!dark) RoomPalette(
+            canvas = Color(0xFFFFFFFF), elevated = Color(0xFFFFFFFF), card = Color(0xFFFFFFFF),
+            ink = Color(0xFF2A1C0C), muted = Color(0xFF78716C), line = Color(0xFFE7E5E4),
+        ) else RoomPalette(
+            canvas = Color(0xFF140E09), elevated = Color(0xFF241910), card = Color(0xFF322418),
+            ink = Color(0xFFFBF3E6), muted = Color(0xFFE0CBA8), line = Color(0xFF4A3824),
+        )
+        NajeColorTheme.CORAL -> if (!dark) RoomPalette(
+            canvas = Color(0xFFFFFFFF), elevated = Color(0xFFFFFFFF), card = Color(0xFFFFFFFF),
+            ink = Color(0xFF2A1410), muted = Color(0xFF78716C), line = Color(0xFFE7E5E4),
+        ) else RoomPalette(
+            canvas = Color(0xFF140C0C), elevated = Color(0xFF241616), card = Color(0xFF322020),
+            ink = Color(0xFFFBEEED), muted = Color(0xFFE4C4BE), line = Color(0xFF4A3030),
+        )
+        NajeColorTheme.TEAL -> if (!dark) RoomPalette(
+            canvas = Color(0xFFFFFFFF), elevated = Color(0xFFFFFFFF), card = Color(0xFFFFFFFF),
+            ink = Color(0xFF10201E), muted = Color(0xFF3A5652), line = Color(0xFFE4E4E7),
+        ) else RoomPalette(
+            canvas = Color(0xFF0C1212), elevated = Color(0xFF14201E), card = Color(0xFF1E302C),
+            ink = Color(0xFFEEF6F5), muted = Color(0xFFC2D6D2), line = Color(0xFF2C4440),
+        )
+        NajeColorTheme.ROSE -> if (!dark) RoomPalette(
+            canvas = Color(0xFFFFFFFF), elevated = Color(0xFFFFFFFF), card = Color(0xFFFFFFFF),
+            ink = Color(0xFF241018), muted = Color(0xFF78716C), line = Color(0xFFE7E5E4),
+        ) else RoomPalette(
+            canvas = Color(0xFF120C10), elevated = Color(0xFF20141A), card = Color(0xFF302028),
+            ink = Color(0xFFFBEFF3), muted = Color(0xFFE2C8D2), line = Color(0xFF442C38),
+        )
+        NajeColorTheme.SLATE -> if (!dark) RoomPalette(
+            canvas = Color(0xFFFFFFFF), elevated = Color(0xFFFFFFFF), card = Color(0xFFFFFFFF),
+            ink = Color(0xFF16141C), muted = Color(0xFF64748B), line = Color(0xFFE2E8F0),
+        ) else RoomPalette(
+            canvas = Color(0xFF0E0E14), elevated = Color(0xFF181820), card = Color(0xFF24242E),
+            ink = Color(0xFFF2F1F6), muted = Color(0xFFC8C6D4), line = Color(0xFF34343E),
+        )
+    }
+
+    /** Material3 [ColorScheme] derived from any [NajeColorTheme] and dark/light mode. */
+    fun colorScheme(theme: NajeColorTheme, dark: Boolean): ColorScheme {
+        val p = palette(theme, dark)
+        return if (!dark) {
+            val well = lerp(p.canvas, p.line, 0.42f)
+            lightColorScheme(
+                primary = p.ink,
+                onPrimary = p.elevated,
+                primaryContainer = well,
+                onPrimaryContainer = p.ink,
+                background = p.canvas,
+                onBackground = p.ink,
+                surface = p.elevated,
+                onSurface = p.ink,
+                onSurfaceVariant = p.muted,
+                outlineVariant = p.line,
+                outline = lerp(p.line, p.muted, 0.45f),
+                surfaceContainerHigh = well,
+                surfaceContainer = p.elevated,
+                surfaceContainerLow = lerp(p.canvas, p.line, 0.55f),
+                surfaceContainerLowest = lerp(p.canvas, p.line, 0.7f),
+                surfaceVariant = well,
+                surfaceDim = lerp(p.canvas, p.line, 0.7f),
+                surfaceBright = p.elevated,
+                surfaceContainerHighest = lerp(p.canvas, p.line, 0.85f),
+                surfaceTint = Color.Transparent,
+                secondaryContainer = lerp(p.canvas, p.line, 0.55f),
+                onSecondaryContainer = p.ink,
+                error = Color(0xFFB3261E),
+            )
+        } else {
+            val raised = lerp(p.card, p.line, 0.25f)
+            darkColorScheme(
+                primary = p.ink,
+                onPrimary = p.canvas,
+                primaryContainer = raised,
+                onPrimaryContainer = p.ink,
+                background = p.canvas,
+                onBackground = p.ink,
+                surface = p.elevated,
+                onSurface = p.ink,
+                onSurfaceVariant = p.muted,
+                outlineVariant = p.line,
+                outline = lerp(p.line, p.muted, 0.35f),
+                surfaceContainerHigh = raised,
+                surfaceContainer = p.elevated,
+                surfaceContainerLow = p.card,
+                surfaceContainerLowest = lerp(p.canvas, Color.Black, 0.15f),
+                surfaceVariant = p.card,
+                surfaceDim = p.canvas,
+                surfaceBright = raised,
+                surfaceContainerHighest = p.line,
+                surfaceTint = Color.Transparent,
+                secondaryContainer = raised,
+                onSecondaryContainer = p.ink,
+                error = Color(0xFFF2B8B5),
+            )
+        }
+    }
+}
+
+/** Current active [RoomPalette] for the active [NajeColorTheme] and light/dark mode. */
+val RoomPaletteNow: RoomPalette
+    @Composable get() = Room.palette(LocalNajeColorTheme.current, IsDark)
+
+/** Applies a named `data-naje-color` override to [MaterialTheme] and [LocalNajeColorTheme]. */
+@Composable
+fun ProvideNajeColorTheme(
+    colorId: String? = null,
+    dark: Boolean = IsDark,
+    content: @Composable () -> Unit,
+) {
+    val theme = if (colorId != null) NajeColorTheme.fromId(colorId) else NajeColorThemeStore.current
+    val scheme = remember(theme, dark) { Room.colorScheme(theme, dark) }
+    CompositionLocalProvider(LocalNajeColorTheme provides theme) {
+        MaterialTheme(colorScheme = scheme, typography = MaterialTheme.typography, content = content)
+    }
 }
 
 /** True when the active scheme is the charcoal (dark) one. */

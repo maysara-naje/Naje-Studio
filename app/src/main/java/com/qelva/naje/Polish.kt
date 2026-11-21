@@ -11,27 +11,48 @@ import org.json.JSONObject
 import android.view.HapticFeedbackConstants
 import android.view.View
 import androidx.compose.animation.*
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.scrollBy
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.CheckCircle
 import androidx.compose.material.icons.outlined.CloudOff
 import androidx.compose.material.icons.outlined.CloudDone
+import androidx.compose.material.icons.outlined.ErrorOutline
+import androidx.compose.material.icons.outlined.Info
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.suspendCancellableCoroutine
 
 /**
  * One place for haptics so the same event always feels the same (Android haptics principles:
@@ -341,4 +362,418 @@ object NotifAsk {
 object IdentSeed {
     var url by mutableStateOf<String?>(null)
     var name by mutableStateOf("")
+}
+
+
+/* ============================================================================
+ * G11-009 & G11-010: ToastContainer.tsx — Toast notifications + Confirm dialog
+ * ============================================================================ */
+
+enum class NajeToastType { INFO, SUCCESS, ERROR }
+
+data class NajeToastItem(
+    val id: String,
+    val message: String,
+    val type: NajeToastType = NajeToastType.INFO,
+)
+
+/** Global reactive toast store mirroring `toastStore.ts` (4s auto-dismiss). */
+object NajeToastStore {
+    val items = mutableStateListOf<NajeToastItem>()
+    private val scope = kotlinx.coroutines.MainScope()
+
+    fun add(message: String, type: NajeToastType = NajeToastType.INFO): String {
+        val id = "${System.nanoTime()}-${items.size}"
+        items.add(NajeToastItem(id = id, message = message, type = type))
+        scope.launch {
+            kotlinx.coroutines.delay(4000L)
+            remove(id)
+        }
+        return id
+    }
+
+    fun success(message: String): String = add(message, NajeToastType.SUCCESS)
+    fun error(message: String): String = add(message, NajeToastType.ERROR)
+    fun info(message: String): String = add(message, NajeToastType.INFO)
+
+    fun remove(id: String) {
+        items.removeAll { it.id == id }
+    }
+
+    fun clear() {
+        items.clear()
+    }
+}
+
+/**
+ * Single toast card matching `ToastContainer.tsx` (lines 19–53):
+ * - Success: emerald-950/85 (`#022C22` @ 85%), border emerald-500/30 (`#10B981` @ 30%), CheckCircle emerald-400 (`#34D399`)
+ * - Error: rose-950/85 (`#4C0519` @ 85%), border rose-500/30 (`#F43F5E` @ 30%), AlertCircle rose-400 (`#FB7185`)
+ * - Info: slate-900/90 (`#0F172A` @ 90%), border indigo-500/30 (`#6366F1` @ 30%), Info indigo-400 (`#818CF8`)
+ * - Motion: spring(damping=22, stiffness=280) → dampingRatio ≈ 0.657f, stiffness = 280f; x = -30.dp, scale = 0.95f
+ */
+@Composable
+fun NajeToastCard(
+    item: NajeToastItem,
+    onDismiss: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val still = reducedMotion() || LocalStill.current
+    val rtl = LocalLayoutDirection.current == LayoutDirection.Rtl
+    val enterProgress = remember(item.id) { Animatable(if (still) 1f else 0f) }
+    LaunchedEffect(item.id, still) {
+        if (still) enterProgress.snapTo(1f)
+        else enterProgress.animateTo(
+            targetValue = 1f,
+            animationSpec = spring(
+                dampingRatio = 0.657f, // damping 22 / (2 * sqrt(280))
+                stiffness = 280f,
+            ),
+        )
+    }
+
+    val bg = when (item.type) {
+        NajeToastType.SUCCESS -> Color(0xD9022C22) // emerald-950/85
+        NajeToastType.ERROR -> Color(0xD94C0519)   // rose-950/85
+        NajeToastType.INFO -> Color(0xE60F172A)    // slate-900/90
+    }
+    val borderColor = when (item.type) {
+        NajeToastType.SUCCESS -> Color(0x4D10B981) // emerald-500/30
+        NajeToastType.ERROR -> Color(0x4DF43F5E)   // rose-500/30
+        NajeToastType.INFO -> Color(0x4D6366F1)    // indigo-500/30
+    }
+    val iconTint = when (item.type) {
+        NajeToastType.SUCCESS -> Color(0xFF34D399) // emerald-400
+        NajeToastType.ERROR -> Color(0xFFFB7185)   // rose-400
+        NajeToastType.INFO -> Color(0xFF818CF8)    // indigo-400
+    }
+    val iconVec = when (item.type) {
+        NajeToastType.SUCCESS -> Icons.Outlined.CheckCircle
+        NajeToastType.ERROR -> Icons.Outlined.ErrorOutline
+        NajeToastType.INFO -> Icons.Outlined.Info
+    }
+
+    val shape = RoundedCornerShape(12.dp)
+    val p = enterProgress.value
+    val slideSign = if (rtl) 1f else -1f
+
+    Row(
+        modifier = modifier
+            .widthIn(max = 320.dp)
+            .graphicsLayer {
+                alpha = p.coerceIn(0f, 1f)
+                val s = 0.95f + 0.05f * p
+                scaleX = s
+                scaleY = s
+                translationX = slideSign * (1f - p) * 30.dp.toPx()
+            }
+            .shadow(16.dp, shape, clip = false, ambientColor = Color(0x66000000), spotColor = Color(0x88000000))
+            .clip(shape)
+            .background(bg)
+            .border(1.dp, borderColor, shape)
+            .padding(horizontal = 14.dp, vertical = 10.dp)
+            .semantics { liveRegion = LiveRegionMode.Polite },
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+        Icon(iconVec, contentDescription = null, modifier = Modifier.size(16.dp), tint = iconTint)
+        Text(
+            text = item.message,
+            modifier = Modifier.weight(1f, fill = false),
+            color = Color(0xFFF3F4F6), // gray-100
+            fontSize = 12.sp,
+            lineHeight = 16.5.sp,
+            fontWeight = FontWeight.SemiBold,
+            softWrap = true,
+        )
+        Box(
+            modifier = Modifier
+                .clip(RoundedCornerShape(6.dp))
+                .clickable(onClick = onDismiss)
+                .padding(2.dp),
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(
+                imageVector = LuX,
+                contentDescription = if (Lang.en) "Close" else "إغلاق",
+                modifier = Modifier.size(14.dp),
+                tint = Color(0xFF9CA3AF), // gray-400
+            )
+        }
+    }
+}
+
+/**
+ * Top-start floating toast stack matching `ToastContainer.tsx#toast-root` (lines 12–56):
+ * `fixed top-4 start-4 z-[9999] flex flex-col gap-2 max-w-[320px]`.
+ */
+@Composable
+fun NajeToastContainer(
+    modifier: Modifier = Modifier,
+    preview: Boolean = false,
+) {
+    val shown = if (preview && NajeToastStore.items.isEmpty()) {
+        listOf(
+            NajeToastItem("p1", if (Lang.en) "Saved successfully" else "انحفظ بنجاح", NajeToastType.SUCCESS),
+            NajeToastItem("p2", if (Lang.en) "Couldn't complete that" else "ما قدرنا نكمل الطلب", NajeToastType.ERROR),
+            NajeToastItem("p3", if (Lang.en) "Heads up" else "ملاحظة سريعة", NajeToastType.INFO),
+        )
+    } else {
+        NajeToastStore.items.toList()
+    }
+    if (shown.isEmpty()) return
+
+    Box(
+        modifier = modifier
+            .fillMaxSize()
+            .statusBarsPadding()
+            .padding(top = 16.dp, start = 16.dp, end = 16.dp),
+        contentAlignment = Alignment.TopStart,
+    ) {
+        Column(
+            modifier = Modifier.widthIn(max = 320.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            shown.forEach { toast ->
+                key(toast.id) {
+                    NajeToastCard(
+                        item = toast,
+                        onDismiss = { NajeToastStore.remove(toast.id) },
+                    )
+                }
+            }
+        }
+    }
+}
+
+data class NajeConfirmState(
+    val isOpen: Boolean = false,
+    val title: String = "",
+    val message: String = "",
+    val confirmLabel: String? = null,
+    val cancelLabel: String? = null,
+)
+
+/** Global confirmation store mirroring `toastStore.ts:showConfirm / closeConfirm`. */
+object NajeConfirmStore {
+    var state by mutableStateOf(NajeConfirmState())
+        private set
+    private var pendingCallback: ((Boolean) -> Unit)? = null
+
+    fun open(
+        title: String,
+        message: String,
+        confirmLabel: String? = null,
+        cancelLabel: String? = null,
+        onResult: (Boolean) -> Unit,
+    ) {
+        pendingCallback?.invoke(false)
+        pendingCallback = onResult
+        state = NajeConfirmState(
+            isOpen = true,
+            title = title,
+            message = message,
+            confirmLabel = confirmLabel,
+            cancelLabel = cancelLabel,
+        )
+    }
+
+    suspend fun show(
+        title: String,
+        message: String,
+        confirmLabel: String? = null,
+        cancelLabel: String? = null,
+    ): Boolean = suspendCancellableCoroutine { cont ->
+        open(title, message, confirmLabel, cancelLabel) { ok ->
+            if (cont.isActive) cont.resumeWith(Result.success(ok))
+        }
+        cont.invokeOnCancellation { close(false) }
+    }
+
+    fun close(result: Boolean) {
+        val cb = pendingCallback
+        pendingCallback = null
+        state = state.copy(isOpen = false)
+        cb?.invoke(result)
+    }
+}
+
+/**
+ * Full-screen confirmation dialog matching `ToastContainer.tsx#confirm-root` (lines 58–97):
+ * - Scrim: `bg-black/60` (`0x99000000`), tap outside cancels
+ * - Card: spring(damping=25, stiffness=250) → dampingRatio ≈ 0.79f, stiffness = 250f; scale 0.95, y 20.dp
+ * - Gradient: `from-[#12141c] to-[#0c0d12]`, border `indigo-500/15` (`0x266366F1`), `rounded-3xl` (24.dp), `p-6` (24.dp)
+ * - Top accent bar: `4.dp` gradient `indigo-500` (`#6366F1`) → `purple-500` (`#A855F7`)
+ * - Buttons: indigo-600 (`#4F46E5`) confirm + gray-800 (`#1F2937`) cancel, `rounded-xl` (12.dp), `py-2.5` (10.dp)
+ * - Levantine Arabic defaults: "تأكيد" / "إلغاء"
+ */
+@Composable
+fun NajeConfirmDialog(
+    visible: Boolean,
+    title: String,
+    message: String,
+    onConfirm: () -> Unit,
+    onCancel: () -> Unit,
+    confirmLabel: String = if (Lang.en) "Confirm" else "تأكيد",
+    cancelLabel: String = if (Lang.en) "Cancel" else "إلغاء",
+    preview: Boolean = false,
+) {
+    if (!visible && !preview) return
+    val still = preview || reducedMotion() || LocalStill.current
+    val anim = remember(visible) { Animatable(if (still) 1f else 0f) }
+    LaunchedEffect(visible, still) {
+        if (still) anim.snapTo(1f)
+        else anim.animateTo(
+            targetValue = 1f,
+            animationSpec = spring(
+                dampingRatio = 0.79f, // damping 25 / (2 * sqrt(250))
+                stiffness = 250f,
+            ),
+        )
+    }
+
+    val shape = RoundedCornerShape(24.dp)
+    val cardGradient = Brush.linearGradient(
+        listOf(
+            Color(0xFF12141C),
+            Color(0xFF0C0D12),
+        ),
+    )
+    val topBarGradient = Brush.horizontalGradient(
+        listOf(
+            Color(0xFF6366F1), // indigo-500
+            Color(0xFFA855F7), // purple-500
+        ),
+    )
+
+    Dialog(
+        onDismissRequest = onCancel,
+        properties = DialogProperties(
+            usePlatformDefaultWidth = false,
+            decorFitsSystemWindows = false,
+        ),
+    ) {
+        val p = anim.value
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .background(Color(0x99000000).copy(alpha = 0.6f * p.coerceIn(0f, 1f)))
+                .clickable(
+                    interactionSource = remember { MutableInteractionSource() },
+                    indication = null,
+                    onClick = onCancel,
+                )
+                .padding(16.dp),
+            contentAlignment = Alignment.Center,
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .widthIn(max = 448.dp) // max-w-md
+                    .graphicsLayer {
+                        alpha = p.coerceIn(0f, 1f)
+                        val s = 0.95f + 0.05f * p
+                        scaleX = s
+                        scaleY = s
+                        translationY = (1f - p) * 20.dp.toPx()
+                    }
+                    .shadow(24.dp, shape, clip = false, ambientColor = Color(0x88000000), spotColor = Color(0xCC000000))
+                    .clip(shape)
+                    .background(cardGradient)
+                    .border(1.dp, Color(0x266366F1), shape) // indigo-500/15
+                    .clickable(
+                        interactionSource = remember { MutableInteractionSource() },
+                        indication = null,
+                        onClick = {},
+                    ),
+            ) {
+                // Top indigo → purple 4dp bar
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(4.dp)
+                        .background(topBarGradient),
+                )
+                Column(modifier = Modifier.padding(24.dp)) {
+                    Text(
+                        text = title,
+                        color = Color.White,
+                        fontSize = 18.sp,
+                        fontWeight = FontWeight.Bold,
+                        modifier = Modifier.padding(bottom = 8.dp),
+                    )
+                    Text(
+                        text = message,
+                        color = Color(0xFFD1D5DB), // gray-300
+                        fontSize = 14.sp,
+                        lineHeight = 22.75.sp,
+                        modifier = Modifier.padding(bottom = 24.dp),
+                    )
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    ) {
+                        val btnShape = RoundedCornerShape(12.dp)
+                        Box(
+                            modifier = Modifier
+                                .weight(1f)
+                                .pressScale(.95f)
+                                .shadow(6.dp, btnShape, clip = false, spotColor = Color(0x1A4F46E5))
+                                .clip(btnShape)
+                                .background(Color(0xFF4F46E5)) // indigo-600
+                                .clickable(onClick = onConfirm)
+                                .padding(horizontal = 16.dp, vertical = 10.dp),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Text(
+                                text = confirmLabel,
+                                color = Color.White,
+                                fontSize = 14.sp,
+                                fontWeight = FontWeight.SemiBold,
+                            )
+                        }
+                        Box(
+                            modifier = Modifier
+                                .pressScale(.95f)
+                                .clip(btnShape)
+                                .background(Color(0xFF1F2937)) // gray-800
+                                .clickable(onClick = onCancel)
+                                .padding(horizontal = 16.dp, vertical = 10.dp),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Text(
+                                text = cancelLabel,
+                                color = Color(0xFFD1D5DB), // gray-300
+                                fontSize = 14.sp,
+                                fontWeight = FontWeight.SemiBold,
+                            )
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+/** Reactive host bound to [NajeConfirmStore]. */
+@Composable
+fun NajeConfirmHost(preview: Boolean = false) {
+    val s = NajeConfirmStore.state
+    NajeConfirmDialog(
+        visible = s.isOpen,
+        title = s.title.ifBlank { if (Lang.en) "Confirm action" else "تأكيد العملية" },
+        message = s.message.ifBlank { if (Lang.en) "Are you sure you want to continue?" else "متأكد بدك تكمّل؟" },
+        confirmLabel = s.confirmLabel ?: if (Lang.en) "Confirm" else "تأكيد",
+        cancelLabel = s.cancelLabel ?: if (Lang.en) "Cancel" else "إلغاء",
+        onConfirm = { NajeConfirmStore.close(true) },
+        onCancel = { NajeConfirmStore.close(false) },
+        preview = preview && !s.isOpen,
+    )
+}
+
+/** Combined toast + confirm host matching `ToastContainer.tsx`. */
+@Composable
+fun NajeToastAndConfirmHost(preview: Boolean = false) {
+    NajeToastContainer(preview = preview)
+    NajeConfirmHost(preview = false)
 }

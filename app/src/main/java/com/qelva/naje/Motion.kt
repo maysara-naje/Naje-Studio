@@ -4,6 +4,7 @@ import androidx.compose.animation.core.*
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.semantics
@@ -160,13 +161,15 @@ private fun popAt(c: Float): Pair<Float, Float> { // (opacity, scale) over one 0
     }
 }
 @Composable fun NajeThinking(size: androidx.compose.ui.unit.Dp = 30.dp, label: String? = null) = Row(verticalAlignment = Alignment.CenterVertically) {
-    val t = if (LocalStill.current) .99f else clock()
+    val still = LocalStill.current || reducedMotion()
+    val t = if (still) .99f else clock()
     val ink = MaterialTheme.colorScheme.onSurface
-    Canvas(Modifier.size(size, size * (211f / 300f))) {
+    val cd = if (Lang.en) "Loading" else "عم يتحمّل"
+    Canvas(Modifier.size(size, size * (211f / 300f)).semantics { contentDescription = cd }) {
         val k = this.size.width / 300f
         drawContext.transform.translate(-106f * k, -146f * k)
         fun el(i: Int, cx: Float, cy: Float, draw: androidx.compose.ui.graphics.drawscope.DrawScope.() -> Unit) {
-            val c = (((t - i * .09f) / 1.9f) % 1f + 1f) % 1f; val (o, s) = if (LocalStillValue) (1f to 1f) else popAt(c)
+            val c = (((t - i * .09f) / 1.9f) % 1f + 1f) % 1f; val (o, s) = if (still) (1f to 1f) else popAt(c)
             if (o <= .01f) return
             drawContext.canvas.save()
             drawContext.transform.translate(cx * k, cy * k); drawContext.transform.scale(s * k, s * k, Offset.Zero); drawContext.transform.translate(-cx, -cy)
@@ -183,7 +186,6 @@ private fun popAt(c: Float): Pair<Float, Float> { // (opacity, scale) over one 0
     }
     if (label != null) { Spacer(Modifier.width(10.dp)); Text(label, color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium) }
 }
-private var LocalStillValue = false
 private var alphaNow = 1f
 private inline fun androidx.compose.ui.graphics.drawscope.DrawScope.drawIntoAlpha(a: Float, block: () -> Unit) { val p = alphaNow; alphaNow = a; block(); alphaNow = p }
 private fun androidx.compose.ui.graphics.drawscope.DrawScope.robot(dx: Float, dy: Float) {
@@ -226,8 +228,77 @@ private object MarkOnce { var shown = false }
         tint = MaterialTheme.colorScheme.onSurface)
 }
 
-/** Icon swap in the composer: the call mark becomes send (or stop) with a short firm scale, not a hard cut. */
-@Composable fun PopSwap(key: Any, content: @Composable () -> Unit) {
+/* ============================================================================
+ * G11-016: Send Breath Animation (.naje-send-breath + .naje-send-mark)
+ * ============================================================================ */
+
+private val CssEaseInOut = CubicBezierEasing(0.42f, 0f, 0.58f, 1f)
+
+/**
+ * Exact 1:1 port of `index.css` `.naje-send-breath::before` (lines 558–571):
+ * - `inset: -4px`, `border-radius: 16px`, `1px solid currentColor`
+ * - `@keyframes naje-send-breath`: 0%/100% opacity 0, scale 0.88 → 50% opacity 0.38, scale 1.0, `2.8s ease-in-out infinite`
+ */
+fun Modifier.najeSendBreath(
+    active: Boolean = true,
+    color: Color? = null,
+    radius: androidx.compose.ui.unit.Dp = 16.dp,
+): Modifier = composed {
+    val still = !active || reducedMotion() || LocalStill.current || !MotionClock.foreground
+    if (still) return@composed this
+    val ringColor = color ?: Ink
+    val inf = rememberInfiniteTransition(label = "sendBreath")
+    val phase by inf.animateFloat(
+        initialValue = 0f,
+        targetValue = 1f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(durationMillis = 1400, easing = CssEaseInOut),
+            repeatMode = RepeatMode.Reverse,
+        ),
+        label = "breathPhase",
+    )
+    this.drawWithContent {
+        val insetPx = 4.dp.toPx()
+        val scale = 0.88f + 0.12f * phase
+        val alpha = 0.38f * phase
+        if (alpha > 0.005f) {
+            val fullW = size.width + insetPx * 2f
+            val fullH = size.height + insetPx * 2f
+            val w = fullW * scale
+            val h = fullH * scale
+            val left = (size.width - w) * 0.5f
+            val top = (size.height - h) * 0.5f
+            val r = min(radius.toPx() * scale, min(w, h) * 0.5f)
+            drawRoundRect(
+                color = ringColor.copy(alpha = alpha),
+                topLeft = Offset(left, top),
+                size = androidx.compose.ui.geometry.Size(w, h),
+                cornerRadius = androidx.compose.ui.geometry.CornerRadius(r, r),
+                style = Stroke(width = 1.dp.toPx()),
+            )
+        }
+        drawContent()
+    }
+}
+
+/** Exact 1:1 port of `index.css` `.naje-send-mark` (lines 572–578): `scale 1 -> 0.84 -> 1`, `2.8s ease-in-out infinite`. */
+fun Modifier.najeSendMark(active: Boolean = true): Modifier = composed {
+    if (!active || reducedMotion() || LocalStill.current || !MotionClock.foreground) return@composed this
+    val inf = rememberInfiniteTransition(label = "sendMark")
+    val s by inf.animateFloat(
+        initialValue = 1f,
+        targetValue = 0.84f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(durationMillis = 1400, easing = CssEaseInOut),
+            repeatMode = RepeatMode.Reverse,
+        ),
+        label = "markScale",
+    )
+    graphicsLayer { scaleX = s; scaleY = s }
+}
+
+/** Icon swap in the composer: the call mark becomes send with a short firm scale and subtle 2.8s breathing ring when ready (`key == "go"`). */
+@Composable fun PopSwap(key: Any, breatheWhenReady: Boolean = (key == "go"), content: @Composable () -> Unit) {
     val still = reducedMotion() || LocalStill.current
     val a = remember { Animatable(1f) }
     var seen by remember { mutableStateOf(false) }
@@ -236,5 +307,767 @@ private object MarkOnce { var shown = false }
         a.snapTo(.76f)
         a.animateTo(1f, spring(dampingRatio = .58f, stiffness = 720f))
     }
-    Box(Modifier.graphicsLayer { scaleX = a.value; scaleY = a.value }) { content() }
+    Box(
+        Modifier
+            .najeSendBreath(active = breatheWhenReady, radius = 16.dp)
+            .graphicsLayer { scaleX = a.value; scaleY = a.value },
+    ) { content() }
+}
+
+/* ============================================================================
+ * G11-013 & G11-014: NajeLivingCharacters (NajeLivingCharacters.tsx 1:1 port)
+ * - Variant INLINE / TIMELINE (22–36dp, 40×40 viewBox)
+ * - Variant DUO (header thinking companion, 110×68 viewBox)
+ * ============================================================================ */
+
+enum class LivingCharacterVariant { INLINE, TIMELINE, DUO }
+
+private val LivingEase = CubicBezierEasing(0.22f, 1f, 0.36f, 1f)
+private val LivingTerracotta = Color(0xFFD96548)
+private val LivingTerracottaDark = Color(0xFFB84F35)
+private val LivingInkDark = Color(0xFF141413)
+private val LivingPaperLight = Color(0xFFFAF9F5)
+
+private val GazeDirections = listOf(
+    Offset(0f, 0f),
+    Offset(-1.4f, -0.6f),
+    Offset(1.5f, -0.4f),
+    Offset(0.8f, 0.8f),
+    Offset(-1.1f, 0.5f),
+    Offset(0f, -1.1f),
+)
+
+/**
+ * Unified 1:1 port of `NajeLivingCharacters.tsx` supporting `INLINE`, `TIMELINE`, and `DUO` variants:
+ * - Natural randomized blinking (`2200..5000ms`, `140ms` shut) + 3.4s `scaleY(0.12)` eye blink support
+ * - Expressive 6-direction pupil gaze (`1800ms`, `260ms` cubic-bezier `(0.22, 1, 0.36, 1)`)
+ * - Breathing squash-and-stretch (`y`, `scaleY [1, 0.96, 1.03, 1]`)
+ * - Orbiting satellite thought cubes
+ * - Interactive tap reaction: excited jump, smile, and warm terracotta sparkles
+ */
+@Composable
+fun NajeLivingCharacters(
+    variant: LivingCharacterVariant = LivingCharacterVariant.DUO,
+    size: androidx.compose.ui.unit.Dp = if (variant == LivingCharacterVariant.TIMELINE) 22.dp else 36.dp,
+    isActive: Boolean = true,
+    interactive: Boolean = true,
+    modifier: Modifier = Modifier,
+) {
+    when (variant) {
+        LivingCharacterVariant.INLINE, LivingCharacterVariant.TIMELINE ->
+            NajeLivingCharacterInline(
+                variant = variant,
+                size = if (variant == LivingCharacterVariant.TIMELINE) 22.dp else size,
+                isActive = isActive,
+                interactive = interactive,
+                modifier = modifier,
+            )
+        LivingCharacterVariant.DUO ->
+            NajeLivingCharacterDuoFull(
+                size = size,
+                isActive = isActive,
+                interactive = interactive,
+                modifier = modifier,
+            )
+    }
+}
+
+/** G11-013: `NajeLivingCharacters.tsx` `inline` & `timeline` variants (viewBox 40×40, 22–36dp). */
+@Composable
+fun NajeLivingCharacterInline(
+    variant: LivingCharacterVariant = LivingCharacterVariant.INLINE,
+    size: androidx.compose.ui.unit.Dp = if (variant == LivingCharacterVariant.TIMELINE) 22.dp else 36.dp,
+    isActive: Boolean = true,
+    interactive: Boolean = true,
+    modifier: Modifier = Modifier,
+) {
+    val dark = IsDark
+    val still = reducedMotion() || LocalStill.current || !MotionClock.foreground
+    var isBlinking by remember { mutableStateOf(false) }
+    var gazeTarget by remember { mutableStateOf(Offset.Zero) }
+    var excited by remember { mutableStateOf(false) }
+
+    LaunchedEffect(still) {
+        if (still) { isBlinking = false; return@LaunchedEffect }
+        val rng = java.util.Random()
+        while (true) {
+            kotlinx.coroutines.delay(2200L + rng.nextInt(2800).toLong())
+            isBlinking = true
+            kotlinx.coroutines.delay(140L)
+            isBlinking = false
+        }
+    }
+
+    LaunchedEffect(isActive, still) {
+        if (!isActive || still) { gazeTarget = Offset.Zero; return@LaunchedEffect }
+        val rng = java.util.Random()
+        while (true) {
+            kotlinx.coroutines.delay(1800L)
+            gazeTarget = GazeDirections[rng.nextInt(GazeDirections.size)]
+        }
+    }
+
+    LaunchedEffect(excited) {
+        if (excited) {
+            kotlinx.coroutines.delay(750L)
+            excited = false
+        }
+    }
+
+    val gazeX by animateFloatAsState(gazeTarget.x, if (still) snap() else tween(260, easing = LivingEase), label = "gx")
+    val gazeY by animateFloatAsState(gazeTarget.y, if (still) snap() else tween(260, easing = LivingEase), label = "gy")
+
+    val excitedProg = remember { Animatable(0f) }
+    LaunchedEffect(excited, still) {
+        if (excited && !still) {
+            excitedProg.snapTo(0f)
+            excitedProg.animateTo(1f, tween(550, easing = LivingEase))
+        } else {
+            excitedProg.snapTo(0f)
+        }
+    }
+
+    val inf = rememberInfiniteTransition(label = "livingInline")
+    val breathT by inf.animateFloat(
+        initialValue = 0f,
+        targetValue = 1f,
+        animationSpec = infiniteRepeatable(tween(2200, easing = LinearEasing)),
+        label = "breathT",
+    )
+    val cubeT by inf.animateFloat(
+        initialValue = 0f,
+        targetValue = 1f,
+        animationSpec = infiniteRepeatable(tween(2100, easing = LinearEasing)),
+        label = "cubeT",
+    )
+    val dotT by inf.animateFloat(
+        initialValue = 0f,
+        targetValue = 1f,
+        animationSpec = infiniteRepeatable(tween(1800, easing = LinearEasing)),
+        label = "dotT",
+    )
+    val feetT by inf.animateFloat(
+        initialValue = 0f,
+        targetValue = 1f,
+        animationSpec = infiniteRepeatable(tween(900, easing = LinearEasing)),
+        label = "feetT",
+    )
+
+    // Keyframe helpers matching Framer Motion arrays
+    fun sampleKeyframes(t: Float, values: FloatArray): Float {
+        if (values.size <= 1) return values.firstOrNull() ?: 0f
+        val seg = t.coerceIn(0f, 1f) * (values.size - 1)
+        val i = seg.toInt().coerceAtMost(values.size - 2)
+        val f = seg - i
+        val eased = 0.5f - 0.5f * cos(f * PI.toFloat())
+        return values[i] + (values[i + 1] - values[i]) * eased
+    }
+
+    val ep = excitedProg.value
+    val outerScale = if (excited && !still) sampleKeyframes(ep, floatArrayOf(1f, 1.24f, 0.9f, 1.08f, 1f)) else 1f
+    val outerRot = if (excited && !still) sampleKeyframes(ep, floatArrayOf(0f, -8f, 8f, -3f, 0f)) else 0f
+    val outerY = if (!still && isActive && !excited) sampleKeyframes(breathT, floatArrayOf(0f, -1.5f, 0f)) else 0f
+    val outerScaleY = if (!still && isActive && !excited) sampleKeyframes(breathT, floatArrayOf(1f, 0.96f, 1.03f, 1f)) else outerScale
+
+    val isTimeline = variant == LivingCharacterVariant.TIMELINE
+    val bodyColor = when {
+        isTimeline -> LivingTerracotta
+        dark -> LivingPaperLight
+        else -> LivingInkDark
+    }
+    val feetColor = when {
+        isTimeline -> LivingTerracottaDark
+        dark -> LivingPaperLight
+        else -> LivingInkDark
+    }
+    val eyeColor = when {
+        isTimeline -> LivingPaperLight
+        dark -> LivingInkDark
+        else -> LivingPaperLight
+    }
+    val cd = if (Lang.en) "Naje is thinking" else "ناجي عم يفكّر"
+
+    Canvas(
+        modifier = modifier
+            .size(size)
+            .semantics { contentDescription = cd }
+            .then(
+                if (interactive) Modifier.pointerInput(Unit) {
+                    awaitPointerEventScope {
+                        while (true) {
+                            val down = awaitPointerEvent(PointerEventPass.Main)
+                            if (down.changes.any { it.pressed }) {
+                                excited = true
+                            }
+                        }
+                    }
+                } else Modifier,
+            )
+            .graphicsLayer {
+                translationY = outerY.dp.toPx()
+                scaleX = outerScale
+                scaleY = outerScaleY
+                rotationZ = outerRot
+            },
+    ) {
+        val k = this.size.minDimension / 40f
+        drawContext.canvas.save()
+        drawContext.transform.scale(k, k, Offset.Zero)
+
+        // Floating thought satellite cube (x=30 y=5 w=5 h=5 rx=1.5)
+        val cubeY = if (!still && isActive) sampleKeyframes(cubeT, floatArrayOf(0f, -3.5f, 0f)) else 0f
+        val cubeRot = if (!still && isActive) sampleKeyframes(cubeT, floatArrayOf(0f, 18f, -10f, 0f)) else 0f
+        val cubeAlpha = if (isActive) (if (still) 0.85f else sampleKeyframes(cubeT, floatArrayOf(0.65f, 1f, 0.65f))) else 0.4f
+        drawContext.canvas.save()
+        drawContext.transform.rotate(cubeRot, Offset(32.5f, 7.5f + cubeY))
+        drawRoundRect(
+            color = LivingTerracotta.copy(alpha = cubeAlpha),
+            topLeft = Offset(30f, 5f + cubeY),
+            size = androidx.compose.ui.geometry.Size(5f, 5f),
+            cornerRadius = androidx.compose.ui.geometry.CornerRadius(1.5f, 1.5f),
+        )
+        drawContext.canvas.restore()
+
+        // Secondary thought dot (cx=7 cy=9 r=2)
+        val dotPhase = (dotT + 0.4f / 1.8f) % 1f
+        val dotY = if (!still && isActive) sampleKeyframes(dotPhase, floatArrayOf(0f, -2.5f, 0f)) else 0f
+        val dotScale = if (!still && isActive) sampleKeyframes(dotPhase, floatArrayOf(0.9f, 1.2f, 0.9f)) else 1f
+        val dotAlpha = if (isActive) 0.7f else 0.3f
+        drawCircle(
+            color = LivingTerracotta.copy(alpha = dotAlpha),
+            radius = 2f * dotScale,
+            center = Offset(7f, 9f + dotY),
+        )
+
+        // Main living character body (9..31 × 8..32, top radius 7, bottom radius 6)
+        drawRoundRect(
+            color = bodyColor,
+            topLeft = Offset(9f, 8f),
+            size = androidx.compose.ui.geometry.Size(22f, 24f),
+            cornerRadius = androidx.compose.ui.geometry.CornerRadius(6.5f, 6.5f),
+        )
+
+        // Little playful alternating feet
+        val leftFootY = if (!still && isActive) sampleKeyframes(feetT, floatArrayOf(0f, -1.5f, 0f)) else 0f
+        val rightFootY = if (!still && isActive) sampleKeyframes(feetT, floatArrayOf(-1.5f, 0f, -1.5f)) else 0f
+        drawRoundRect(feetColor, Offset(13.5f, 31f + leftFootY), androidx.compose.ui.geometry.Size(4f, 4.5f), androidx.compose.ui.geometry.CornerRadius(2f, 2f))
+        drawRoundRect(feetColor, Offset(22.5f, 31f + rightFootY), androidx.compose.ui.geometry.Size(4f, 4.5f), androidx.compose.ui.geometry.CornerRadius(2f, 2f))
+
+        // Expressive eyes with gaze translation & blinking
+        drawContext.canvas.save()
+        drawContext.transform.translate(gazeX, gazeY)
+        if (isBlinking) {
+            drawRoundRect(eyeColor, Offset(13.5f, 18.5f), androidx.compose.ui.geometry.Size(4.5f, 1.4f), androidx.compose.ui.geometry.CornerRadius(0.7f, 0.7f))
+            drawRoundRect(eyeColor, Offset(22f, 18.5f), androidx.compose.ui.geometry.Size(4.5f, 1.4f), androidx.compose.ui.geometry.CornerRadius(0.7f, 0.7f))
+        } else {
+            drawRoundRect(eyeColor, Offset(14f, 16.5f), androidx.compose.ui.geometry.Size(3.6f, 4.8f), androidx.compose.ui.geometry.CornerRadius(1.8f, 1.8f))
+            drawRoundRect(eyeColor, Offset(22.4f, 16.5f), androidx.compose.ui.geometry.Size(3.6f, 4.8f), androidx.compose.ui.geometry.CornerRadius(1.8f, 1.8f))
+        }
+        drawContext.canvas.restore()
+
+        drawContext.canvas.restore()
+    }
+}
+
+/** G11-014: Full 1:1 `NajeLivingCharacters.tsx` `duo` variant (110×68 viewBox, interactive header thinking companion). */
+@Composable
+private fun NajeLivingCharacterDuoFull(
+    size: androidx.compose.ui.unit.Dp = 36.dp,
+    isActive: Boolean = true,
+    interactive: Boolean = true,
+    modifier: Modifier = Modifier,
+) {
+    val dark = IsDark
+    val still = reducedMotion() || LocalStill.current || !MotionClock.foreground
+    var gazeTarget by remember { mutableStateOf(Offset.Zero) }
+    var excited by remember { mutableStateOf(false) }
+
+    LaunchedEffect(isActive, still) {
+        if (!isActive || still) { gazeTarget = Offset.Zero; return@LaunchedEffect }
+        val rng = java.util.Random()
+        while (true) {
+            kotlinx.coroutines.delay(1800L)
+            gazeTarget = GazeDirections[rng.nextInt(GazeDirections.size)]
+        }
+    }
+
+    LaunchedEffect(excited) {
+        if (excited) {
+            kotlinx.coroutines.delay(750L)
+            excited = false
+        }
+    }
+
+    val gazeX by animateFloatAsState(gazeTarget.x, if (still) snap() else tween(260, easing = LivingEase), label = "duoGx")
+    val gazeY by animateFloatAsState(gazeTarget.y, if (still) snap() else tween(260, easing = LivingEase), label = "duoGy")
+    val excitedProg = remember { Animatable(0f) }
+    LaunchedEffect(excited, still) {
+        if (excited && !still) {
+            excitedProg.snapTo(0f)
+            excitedProg.animateTo(1f, tween(550, easing = LivingEase))
+        } else {
+            excitedProg.snapTo(0f)
+        }
+    }
+
+    val inf = rememberInfiniteTransition(label = "livingDuoFull")
+    val leftT by inf.animateFloat(0f, 1f, infiniteRepeatable(tween(2600, easing = LinearEasing)), label = "leftT")
+    val rightT by inf.animateFloat(0f, 1f, infiniteRepeatable(tween(2100, easing = LinearEasing)), label = "rightT")
+    val blinkT by inf.animateFloat(0f, 1f, infiniteRepeatable(tween(3400, easing = LinearEasing)), label = "blinkT")
+    val cube1T by inf.animateFloat(0f, 1f, infiniteRepeatable(tween(2400, easing = LinearEasing)), label = "cube1T")
+    val cube2T by inf.animateFloat(0f, 1f, infiniteRepeatable(tween(2000, easing = LinearEasing)), label = "cube2T")
+    val dotT by inf.animateFloat(0f, 1f, infiniteRepeatable(tween(1900, easing = LinearEasing)), label = "dotT")
+    val antT by inf.animateFloat(0f, 1f, infiniteRepeatable(tween(1400, easing = LinearEasing)), label = "antT")
+
+    fun sample(t: Float, values: FloatArray): Float {
+        val seg = t.coerceIn(0f, 1f) * (values.size - 1)
+        val i = seg.toInt().coerceAtMost(values.size - 2)
+        val f = seg - i
+        val e = 0.5f - 0.5f * cos(f * PI.toFloat())
+        return values[i] + (values[i + 1] - values[i]) * e
+    }
+
+    // Exact `najeAgentBlink` 3.4s keyframe: 0%,42%,48%,92%,98%,100% -> 1f; 45%,95% -> 0.12f
+    val eyeScaleY = if (still) 1f else when {
+        blinkT in 0.42f..0.48f -> {
+            val u = abs((blinkT - 0.45f) / 0.03f).coerceIn(0f, 1f)
+            0.12f + 0.88f * u
+        }
+        blinkT in 0.92f..0.98f -> {
+            val u = abs((blinkT - 0.95f) / 0.03f).coerceIn(0f, 1f)
+            0.12f + 0.88f * u
+        }
+        else -> 1f
+    }
+
+    val mainBody = if (dark) LivingPaperLight else LivingInkDark
+    val mainEyes = if (dark) LivingInkDark else LivingPaperLight
+    val shadowCol = if (dark) Color.White.copy(alpha = 0.10f) else Color(0xFF18181B).copy(alpha = 0.08f)
+    val cubeSecondary = if (dark) Color(0xFF71717A) else Color(0xFFA1A1AA)
+    val cd = if (Lang.en) "Tap to interact with Naje" else "اضغط تتفاعل مع ناجي"
+
+    Canvas(
+        modifier = modifier
+            .size(width = size * 1.65f, height = size)
+            .semantics { contentDescription = cd }
+            .then(
+                if (interactive) Modifier.pointerInput(Unit) {
+                    awaitPointerEventScope {
+                        while (true) {
+                            val ev = awaitPointerEvent(PointerEventPass.Main)
+                            if (ev.changes.any { it.pressed }) excited = true
+                        }
+                    }
+                } else Modifier,
+            ),
+    ) {
+        val sx = this.size.width / 110f
+        val sy = this.size.height / 68f
+        val ep = excitedProg.value
+
+        drawContext.canvas.save()
+        drawContext.transform.scale(sx, sy, Offset.Zero)
+
+        // Subtle ground shadow (cx=55 cy=63 rx=38 ry=3)
+        drawOval(shadowCol, Offset(17f, 60f), androidx.compose.ui.geometry.Size(76f, 6f))
+
+        // 1) Satellite thought cube #1 (x=48 y=7 w=7 h=7 rx=2)
+        val c1Y = if (!still) sample(cube1T, floatArrayOf(0f, -5f, 0f)) else 0f
+        val c1Rot = if (!still) sample(cube1T, floatArrayOf(0f, 15f, -12f, 0f)) else 0f
+        val c1Scale = if (!still) {
+            if (excited) sample(cube1T, floatArrayOf(1f, 1.35f, 1f)) else sample(cube1T, floatArrayOf(1f, 1.08f, 1f))
+        } else 1f
+        drawContext.canvas.save()
+        drawContext.transform.translate(51.5f, 10.5f + c1Y)
+        drawContext.transform.rotate(c1Rot, Offset.Zero)
+        drawContext.transform.scale(c1Scale, c1Scale, Offset.Zero)
+        drawRoundRect(LivingTerracotta, Offset(-3.5f, -3.5f), androidx.compose.ui.geometry.Size(7f, 7f), androidx.compose.ui.geometry.CornerRadius(2f, 2f))
+        drawContext.canvas.restore()
+
+        // 2) Satellite thought cube #2 (x=60 y=14 w=4.5 h=4.5 rx=1.2, delay 0.35s)
+        val c2Phase = (cube2T + 0.35f / 2.0f) % 1f
+        val c2Y = if (!still) sample(c2Phase, floatArrayOf(0f, -3.5f, 0f)) else 0f
+        val c2Rot = if (!still) sample(c2Phase, floatArrayOf(0f, -20f, 10f, 0f)) else 0f
+        drawContext.canvas.save()
+        drawContext.transform.translate(62.25f, 16.25f + c2Y)
+        drawContext.transform.rotate(c2Rot, Offset.Zero)
+        drawRoundRect(cubeSecondary, Offset(-2.25f, -2.25f), androidx.compose.ui.geometry.Size(4.5f, 4.5f), androidx.compose.ui.geometry.CornerRadius(1.2f, 1.2f))
+        drawContext.canvas.restore()
+
+        // 3) Satellite thought dot (cx=41 cy=15 r=2.5, delay 0.7s)
+        val dPhase = (dotT + 0.7f / 1.9f) % 1f
+        val dY = if (!still) sample(dPhase, floatArrayOf(0f, -4f, 0f)) else 0f
+        val dAlpha = if (!still) sample(dPhase, floatArrayOf(0.5f, 1f, 0.5f)) else 0.75f
+        drawCircle(LivingTerracotta.copy(alpha = 0.75f * dAlpha), 2.5f, Offset(41f, 15f + dY))
+
+        // ── Left Character: Tall Architectural Robot-Blob (2.6s glide) ──
+        val leftY = when {
+            still -> 0f
+            excited -> sample(ep, floatArrayOf(0f, -9f, 0f))
+            isActive -> sample(leftT, floatArrayOf(0f, -2.5f, 0f))
+            else -> 0f
+        }
+        val leftRot = when {
+            still -> 0f
+            excited -> sample(ep, floatArrayOf(0f, -6f, 4f, 0f))
+            isActive -> sample(leftT, floatArrayOf(0f, -1.2f, 0.8f, 0f))
+            else -> 0f
+        }
+        val antScale = if (!still && isActive) sample(antT, floatArrayOf(1f, 1.3f, 1f)) else 1f
+
+        drawContext.canvas.save()
+        drawContext.transform.translate(28f, 38f + leftY)
+        drawContext.transform.rotate(leftRot, Offset.Zero)
+        drawContext.transform.translate(-28f, -38f)
+
+        drawLine(mainBody, Offset(28f, 14f), Offset(28f, 20f), strokeWidth = 2.2f, cap = StrokeCap.Round)
+        drawCircle(LivingTerracotta, 2.5f * antScale, Offset(28f, 12.5f))
+        drawRoundRect(mainBody, Offset(13f, 19f), androidx.compose.ui.geometry.Size(30f, 36f), androidx.compose.ui.geometry.CornerRadius(10f, 10f))
+
+        // Left eyes (scaleY blink + gaze)
+        drawContext.canvas.save()
+        drawContext.transform.translate(gazeX * 1.1f, gazeY)
+        val leftEyeH = 6f * eyeScaleY
+        val leftEyeTop = 31.5f - leftEyeH * 0.5f
+        drawRoundRect(mainEyes, Offset(19.5f, leftEyeTop), androidx.compose.ui.geometry.Size(4.2f, leftEyeH), androidx.compose.ui.geometry.CornerRadius(2.1f, 2.1f))
+        drawRoundRect(mainEyes, Offset(30.5f, leftEyeTop), androidx.compose.ui.geometry.Size(4.2f, leftEyeH), androidx.compose.ui.geometry.CornerRadius(2.1f, 2.1f))
+        drawContext.canvas.restore()
+
+        if (excited) {
+            val smile = androidx.compose.ui.graphics.Path().apply {
+                moveTo(24f, 40f)
+                cubicTo(25.5f, 42f, 30.5f, 42f, 32f, 40f)
+            }
+            drawPath(smile, LivingTerracotta, style = Stroke(width = 2f, cap = StrokeCap.Round))
+        }
+        drawRoundRect(mainBody, Offset(19f, 54f), androidx.compose.ui.geometry.Size(5f, 6f), androidx.compose.ui.geometry.CornerRadius(2.5f, 2.5f))
+        drawRoundRect(mainBody, Offset(31f, 54f), androidx.compose.ui.geometry.Size(5f, 6f), androidx.compose.ui.geometry.CornerRadius(2.5f, 2.5f))
+        drawContext.canvas.restore()
+
+        // ── Right Character: Warm Terracotta Companion Blob (2.1s squash) ──
+        val rPhase = (rightT + 0.3f / 2.1f) % 1f
+        val rightY = when {
+            still -> 0f
+            excited -> sample(ep, floatArrayOf(0f, -12f, 0f))
+            isActive -> sample(rPhase, floatArrayOf(0f, -3.2f, 0f))
+            else -> 0f
+        }
+        val rightScaleX = if (!still && excited) sample(ep, floatArrayOf(1f, 1.12f, 0.92f, 1f)) else 1f
+        val rightScaleY = when {
+            still -> 1f
+            excited -> sample(ep, floatArrayOf(1f, 0.88f, 1.1f, 1f))
+            isActive -> sample(rPhase, floatArrayOf(1f, 0.96f, 1.03f, 1f))
+            else -> 1f
+        }
+
+        drawContext.canvas.save()
+        drawContext.transform.translate(79.5f, 54f + rightY)
+        drawContext.transform.scale(rightScaleX, rightScaleY, Offset.Zero)
+        drawContext.transform.translate(-79.5f, -54f)
+
+        drawRoundRect(LivingTerracotta, Offset(64f, 26f), androidx.compose.ui.geometry.Size(31f, 29f), androidx.compose.ui.geometry.CornerRadius(13f, 13f))
+
+        // Companion eyes (counter-gaze toward partner + blink)
+        drawContext.canvas.save()
+        drawContext.transform.translate(-gazeX, gazeY)
+        if (eyeScaleY < 0.35f) {
+            drawRoundRect(LivingPaperLight, Offset(71.5f, 37.5f), androidx.compose.ui.geometry.Size(4.5f, 1.5f), androidx.compose.ui.geometry.CornerRadius(0.75f, 0.75f))
+            drawRoundRect(LivingPaperLight, Offset(81.5f, 37.5f), androidx.compose.ui.geometry.Size(4.5f, 1.5f), androidx.compose.ui.geometry.CornerRadius(0.75f, 0.75f))
+        } else {
+            drawOval(
+                LivingPaperLight,
+                Offset(71.3f, 37.5f - 2.5f * eyeScaleY),
+                androidx.compose.ui.geometry.Size(5f, 5f * eyeScaleY),
+            )
+            drawOval(
+                LivingPaperLight,
+                Offset(81.3f, 37.5f - 2.5f * eyeScaleY),
+                androidx.compose.ui.geometry.Size(5f, 5f * eyeScaleY),
+            )
+        }
+        drawContext.canvas.restore()
+
+        drawRoundRect(LivingTerracottaDark, Offset(71f, 54f), androidx.compose.ui.geometry.Size(4.8f, 5.5f), androidx.compose.ui.geometry.CornerRadius(2.4f, 2.4f))
+        drawRoundRect(LivingTerracottaDark, Offset(83f, 54f), androidx.compose.ui.geometry.Size(4.8f, 5.5f), androidx.compose.ui.geometry.CornerRadius(2.4f, 2.4f))
+        drawContext.canvas.restore()
+
+        // Tap sparkle burst when excited
+        if (excited && !still) {
+            val spAlpha = sin(ep * PI.toFloat()).coerceIn(0f, 1f)
+            val spScale = 0.6f + 0.6f * ep
+            fun drawSparkle(cx: Float, cy: Float, r: Float, col: Color) {
+                val rr = r * spScale
+                val p = androidx.compose.ui.graphics.Path().apply {
+                    moveTo(cx, cy - rr); lineTo(cx + rr * 0.3f, cy - rr * 0.3f); lineTo(cx + rr, cy)
+                    lineTo(cx + rr * 0.3f, cy + rr * 0.3f); lineTo(cx, cy + rr); lineTo(cx - rr * 0.3f, cy + rr * 0.3f)
+                    lineTo(cx - rr, cy); lineTo(cx - rr * 0.3f, cy - rr * 0.3f); close()
+                }
+                drawPath(p, col.copy(alpha = spAlpha))
+            }
+            drawSparkle(9f, 16f, 4.2f, LivingTerracotta)
+            drawSparkle(99f, 20f, 3.8f, Color(0xFFF59E0B))
+            drawSparkle(55f, 4f, 3.2f, LivingTerracotta)
+        }
+
+        drawContext.canvas.restore()
+    }
+}
+
+/* ============================================================================
+ * G11-019: Fluid Wave Chat Frame (.smoke-chat-frame + SmokeChatWrapper.tsx)
+ * ============================================================================ */
+
+enum class FluidWaveIntensity(val factor: Float) {
+    SUBTLE(0.7f),
+    NORMAL(1.0f),
+    HIGH(1.3f),
+}
+
+enum class FluidFrameVariant { CARD, DOCK }
+
+private val FluidFastCurve = CubicBezierEasing(0.25f, 0.1f, 0.25f, 1f)
+
+/**
+ * Exact 1:1 port of `.smoke-chat-frame` (`index.css` lines 1015–1112) and `SmokeChatWrapper.tsx`:
+ * - Clipped strictly inside boundaries (`24.dp` / `1.5rem` for `CARD`, `0.dp` for `DOCK`)
+ * - Layered waves matching exact timings:
+ *   - Front wave left: `10s` linear idle / `2.4s` cubic-bezier(0.25,0.1,0.25,1) active
+ *   - Counter-wave right: `12s` linear idle / `2.8s` cubic-bezier(0.25,0.1,0.25,1) active
+ *   - Liquid crest shimmer: `7s` linear idle / `1.8s` cubic-bezier(0.25,0.1,0.25,1) active
+ *   - Surge glow pulse: `1.4s` ease-in-out infinite (`opacity 0.35->0.85`, `scale 0.98->1.05`)
+ */
+@Composable
+fun FluidWaveCanvas(
+    modifier: Modifier = Modifier,
+    isActive: Boolean = false,
+    intensity: FluidWaveIntensity = FluidWaveIntensity.NORMAL,
+    variant: FluidFrameVariant = FluidFrameVariant.CARD,
+    color1: Color = Color(0xFF6366F1),
+    color2: Color = Color(0xFF8B5CF6),
+) {
+    val still = reducedMotion() || LocalStill.current || !MotionClock.foreground
+    val energy by animateFloatAsState(
+        targetValue = if (isActive) intensity.factor else 0f,
+        animationSpec = if (still) snap() else tween(420, easing = FastOutSlowInEasing),
+        label = "fluidEnergy",
+    )
+
+    val inf = rememberInfiniteTransition(label = "fluidWave")
+    val primarySlow by inf.animateFloat(0f, (2.0 * PI).toFloat(), infiniteRepeatable(tween(10_000, easing = LinearEasing)), label = "pSlow")
+    val primaryFast by inf.animateFloat(0f, (2.0 * PI).toFloat(), infiniteRepeatable(tween(2_400, easing = FluidFastCurve)), label = "pFast")
+    val counterSlow by inf.animateFloat(0f, (2.0 * PI).toFloat(), infiniteRepeatable(tween(12_000, easing = LinearEasing)), label = "cSlow")
+    val counterFast by inf.animateFloat(0f, (2.0 * PI).toFloat(), infiniteRepeatable(tween(2_800, easing = FluidFastCurve)), label = "cFast")
+    val crestSlow by inf.animateFloat(0f, (2.0 * PI).toFloat(), infiniteRepeatable(tween(7_000, easing = LinearEasing)), label = "crSlow")
+    val crestFast by inf.animateFloat(0f, (2.0 * PI).toFloat(), infiniteRepeatable(tween(1_800, easing = FluidFastCurve)), label = "crFast")
+    val surgePulse by inf.animateFloat(0f, 1f, infiniteRepeatable(tween(700, easing = CssEaseInOut), RepeatMode.Reverse), label = "surge")
+
+    val isDock = variant == FluidFrameVariant.DOCK
+
+    Canvas(modifier.clearAndSetSemantics { }) {
+        val w = size.width
+        val h = size.height
+        if (w <= 0f || h <= 0f) return@Canvas
+
+        val pPhase = if (still) 0.9f else if (isActive) primaryFast else primarySlow
+        val cPhase = if (still) 1.7f else if (isActive) counterFast else counterSlow
+        val crPhase = if (still) 0.5f else if (isActive) crestFast else crestSlow
+        val pulseAlpha = if (still) 0.55f else 0.35f + 0.50f * surgePulse
+        val pulseScale = if (still) 1f else 0.98f + 0.07f * surgePulse
+
+        // 1. Internal Ambient Glow Layer
+        val glowRadius = max(w * 0.65f, 300.dp.toPx()) * pulseScale
+        drawRect(
+            brush = androidx.compose.ui.graphics.Brush.radialGradient(
+                0f to color1.copy(alpha = ((0.12f + energy * 0.16f) * (0.65f + 0.35f * pulseAlpha)).coerceIn(0f, 1f)),
+                0.5f to color2.copy(alpha = ((0.06f + energy * 0.10f) * (0.65f + 0.35f * pulseAlpha)).coerceIn(0f, 1f)),
+                1f to Color.Transparent,
+                center = Offset(w * 0.5f, h + 10.dp.toPx()),
+                radius = glowRadius,
+            ),
+        )
+
+        val baseHeight = if (isDock) min(h * 0.52f, 76.dp.toPx()) else min(h * 0.45f, 68.dp.toPx())
+        val surgeLift = energy * (if (isDock) 24.dp.toPx() else 22.dp.toPx())
+        val baseY = h - baseHeight + 10.dp.toPx() - surgeLift
+
+        // 2. Deep Harmonic Counter-Wave (moving right: 12s idle / 2.8s active)
+        run {
+            val amp2 = (7f + energy * 15f).dp.toPx()
+            val freq2 = (2f * PI.toFloat()) / max(w * (if (isDock) 0.65f else 0.85f), 240.dp.toPx())
+            val path2 = androidx.compose.ui.graphics.Path().apply {
+                moveTo(0f, h)
+                lineTo(0f, baseY)
+                val step = max(w / 28f, 8f)
+                var x = 0f
+                while (x <= w + step) {
+                    val cx = x.coerceAtMost(w)
+                    val y = baseY + 6.dp.toPx() +
+                        sin(cx * freq2 - cPhase) * amp2 +
+                        cos(cx * freq2 * 0.5f + pPhase * 0.6f) * (amp2 * 0.35f)
+                    lineTo(cx, y)
+                    x += step
+                }
+                lineTo(w, h)
+                close()
+            }
+            drawPath(
+                path = path2,
+                brush = androidx.compose.ui.graphics.Brush.verticalGradient(
+                    0f to color2.copy(alpha = (0.18f + energy * 0.20f).coerceIn(0f, 1f)),
+                    0.55f to color2.copy(alpha = (0.08f + energy * 0.09f).coerceIn(0f, 1f)),
+                    1f to color2.copy(alpha = 0.01f),
+                    startY = (baseY - amp2).coerceAtLeast(0f),
+                    endY = h,
+                ),
+            )
+        }
+
+        // 3. Primary Luminous Wave (moving left: 10s idle / 2.4s active) + 4. Shimmering Crest Line (7s / 1.8s)
+        run {
+            val amp1 = (10f + energy * 18f).dp.toPx()
+            val freq1 = (2f * PI.toFloat()) / max(w * (if (isDock) 0.55f else 0.72f), 200.dp.toPx())
+            val step = max(w / 32f, 6f)
+            val fillPath = androidx.compose.ui.graphics.Path().apply {
+                moveTo(0f, h)
+                lineTo(0f, baseY)
+            }
+            val crestPath = androidx.compose.ui.graphics.Path()
+            var x = 0f
+            var first = true
+            while (x <= w + step) {
+                val cx = x.coerceAtMost(w)
+                val ripple = if (energy > 0.08f) sin(cx * 0.042f + crPhase * 2.4f) * (3.5f * energy).dp.toPx() else 0f
+                val y = baseY +
+                    sin(cx * freq1 + pPhase) * amp1 +
+                    sin(cx * freq1 * 1.7f - crPhase * 0.8f) * (amp1 * 0.28f) +
+                    ripple
+                fillPath.lineTo(cx, y)
+                if (first) { crestPath.moveTo(cx, y); first = false } else crestPath.lineTo(cx, y)
+                x += step
+            }
+            fillPath.lineTo(w, h)
+            fillPath.close()
+
+            drawPath(
+                path = fillPath,
+                brush = androidx.compose.ui.graphics.Brush.verticalGradient(
+                    0f to color1.copy(alpha = (0.28f + energy * 0.28f).coerceIn(0f, 1f)),
+                    0.4f to color1.copy(alpha = (0.14f + energy * 0.14f).coerceIn(0f, 1f)),
+                    1f to color1.copy(alpha = 0.02f),
+                    startY = (baseY - amp1).coerceAtLeast(0f),
+                    endY = h,
+                ),
+            )
+
+            drawPath(
+                path = crestPath,
+                brush = androidx.compose.ui.graphics.Brush.horizontalGradient(
+                    0f to color1.copy(alpha = (0.35f + energy * 0.45f).coerceIn(0f, 1f)),
+                    0.5f to color2.copy(alpha = (0.65f + energy * 0.35f).coerceIn(0f, 1f)),
+                    1f to color1.copy(alpha = (0.35f + energy * 0.45f).coerceIn(0f, 1f)),
+                ),
+                style = Stroke(width = (1.3f + energy * 1.1f).dp.toPx(), cap = StrokeCap.Round),
+            )
+        }
+
+        // 5. Internal Ambient Luminous Edge Reflection when energized
+        if (energy > 0.12f) {
+            val edgeH = 20.dp.toPx()
+            drawRect(
+                brush = androidx.compose.ui.graphics.Brush.verticalGradient(
+                    0f to Color.Transparent,
+                    1f to color1.copy(alpha = (0.20f * energy).coerceIn(0f, 1f)),
+                    startY = (h - edgeH).coerceAtLeast(0f),
+                    endY = h,
+                ),
+                topLeft = Offset(0f, (h - edgeH).coerceAtLeast(0f)),
+                size = androidx.compose.ui.geometry.Size(w, edgeH),
+            )
+        }
+    }
+}
+
+/**
+ * Container matching `SmokeChatWrapper.tsx` + `.smoke-chat-frame` (`1.5rem` = `24.dp` rounded clip for cards,
+ * full-bleed clip for docks) with optional `.naje-reply-glass` integration.
+ */
+@Composable
+fun FluidWaveChatFrame(
+    modifier: Modifier = Modifier,
+    isActive: Boolean = false,
+    intensity: FluidWaveIntensity = FluidWaveIntensity.NORMAL,
+    variant: FluidFrameVariant = FluidFrameVariant.CARD,
+    color1: Color = Color(0xFF6366F1),
+    color2: Color = Color(0xFF8B5CF6),
+    applyReplyGlass: Boolean = false,
+    content: @Composable BoxScope.() -> Unit,
+) {
+    val clipMod = if (variant == FluidFrameVariant.CARD) {
+        if (applyReplyGlass) Modifier.najeReplyGlass(radius = 24.dp) else Modifier.clip(RoundedCornerShape(24.dp))
+    } else {
+        Modifier.clip(androidx.compose.ui.graphics.RectangleShape)
+    }
+    Box(modifier = modifier.then(clipMod)) {
+        FluidWaveCanvas(
+            modifier = Modifier.matchParentSize(),
+            isActive = isActive,
+            intensity = intensity,
+            variant = variant,
+            color1 = color1,
+            color2 = color2,
+        )
+        content()
+    }
+}
+
+/** Modifier convenience to attach fluid wave timing animation behind any clipped reply glass card. */
+fun Modifier.najeFluidWaveBackground(
+    isActive: Boolean = false,
+    intensity: FluidWaveIntensity = FluidWaveIntensity.NORMAL,
+    color1: Color = Color(0xFF6366F1),
+    color2: Color = Color(0xFF8B5CF6),
+    radius: androidx.compose.ui.unit.Dp = 24.dp,
+): Modifier = composed {
+    val still = reducedMotion() || LocalStill.current || !MotionClock.foreground
+    val energy by animateFloatAsState(
+        targetValue = if (isActive) intensity.factor else 0f,
+        animationSpec = if (still) snap() else tween(420, easing = FastOutSlowInEasing),
+        label = "fluidBgEnergy",
+    )
+    val inf = rememberInfiniteTransition(label = "fluidBg")
+    val pPhase by inf.animateFloat(0f, (2.0 * PI).toFloat(), infiniteRepeatable(tween(if (isActive) 2_400 else 10_000, easing = if (isActive) FluidFastCurve else LinearEasing)), label = "bgP")
+    val cPhase by inf.animateFloat(0f, (2.0 * PI).toFloat(), infiniteRepeatable(tween(if (isActive) 2_800 else 12_000, easing = if (isActive) FluidFastCurve else LinearEasing)), label = "bgC")
+
+    clip(RoundedCornerShape(radius)).drawWithContent {
+        val w = size.width; val h = size.height
+        if (w > 0f && h > 0f) {
+            val baseY = h - min(h * 0.45f, 68.dp.toPx()) + 10.dp.toPx() - energy * 22.dp.toPx()
+            val amp1 = (10f + energy * 18f).dp.toPx()
+            val freq1 = (2f * PI.toFloat()) / max(w * 0.72f, 200.dp.toPx())
+            val p1 = if (still) 0.9f else pPhase
+            val c1 = if (still) 1.7f else cPhase
+            val wave = androidx.compose.ui.graphics.Path().apply {
+                moveTo(0f, h); lineTo(0f, baseY)
+                val step = max(w / 24f, 8f)
+                var x = 0f
+                while (x <= w + step) {
+                    val cx = x.coerceAtMost(w)
+                    val y = baseY + sin(cx * freq1 + p1) * amp1 + cos(cx * freq1 * 0.5f - c1) * (amp1 * 0.3f)
+                    lineTo(cx, y); x += step
+                }
+                lineTo(w, h); close()
+            }
+            drawPath(
+                path = wave,
+                brush = androidx.compose.ui.graphics.Brush.verticalGradient(
+                    0f to color1.copy(alpha = (0.24f + energy * 0.24f).coerceIn(0f, 1f)),
+                    0.5f to color2.copy(alpha = (0.10f + energy * 0.12f).coerceIn(0f, 1f)),
+                    1f to Color.Transparent,
+                    startY = (baseY - amp1).coerceAtLeast(0f),
+                    endY = h,
+                ),
+            )
+        }
+        drawContent()
+    }
 }

@@ -10,11 +10,15 @@ import android.provider.OpenableColumns
 import android.speech.RecognizerIntent
 import android.util.Base64
 import android.widget.Toast
+import androidx.activity.compose.LocalOnBackPressedDispatcherOwner
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.animateContentSize
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -38,19 +42,31 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextDirection
 import androidx.compose.ui.text.style.TextOverflow
@@ -58,7 +74,10 @@ import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.content.FileProvider
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.json.JSONArray
@@ -293,13 +312,43 @@ private data class EmptyChipSpec(
 )
 
 private val PROMPT_EMPTY_CHIPS = listOf(
-    EmptyChipSpec("ad", "صمّم إعلان", "Ad Prompt", "صمم لي إعلان احترافي عن ", "Design a high-converting ad prompt for ", Icons.Outlined.Movie),
+    EmptyChipSpec("ad", "صمّم إعلان", "Ad Prompt", "صمّملي إعلان احترافي عن ", "Design a high-converting ad prompt for ", Icons.Outlined.Movie),
     EmptyChipSpec("app", "فكرة تطبيق", "App Idea", "عندي فكرة تطبيق وبدي أحوّلها لمواصفات كاملة: ", "Turn this app idea into a complete product prompt: ", LuSparkles),
     EmptyChipSpec("cv", "سيرة ذاتية", "Resume CV", "بدي برومبت لسيرة ذاتية احترافية بمجال ", "Craft a tailored ATS resume prompt for ", LuFileText),
     EmptyChipSpec("code", "تحليل كود", "Code Audit", "حلّل هالكود وطلّع الملاحظات والتحسينات: ", "Audit this code and suggest concrete improvements: ", LuCode2),
     EmptyChipSpec("write", "كتابة نص", "Write Copy", "اكتبلي نص احترافي بصياغة قوية عن ", "Write crisp, persuasive copy about ", LuWandSparkles),
-    EmptyChipSpec("intro", "انترو قناة", "Channel Intro", "صمم برومبت Intro احترافي لقناتي بأسلوب ", "Create a cinematic intro prompt for my channel in style of ", LuFilm),
+    EmptyChipSpec("intro", "انترو قناة", "Channel Intro", "صمّم برومبت Intro احترافي لقناتي بأسلوب ", "Create a cinematic intro prompt for my channel in style of ", LuFilm),
 )
+
+// G8-035 + Standing rule: rotating Prompt Studio placeholders (no underlying provider names)
+private val PROMPT_COMPOSER_PHRASES_AR = listOf(
+    "اكتب فكرة المشهد أو النص وبأهندسه لبرومبت احترافي…",
+    "تحليل الصياغة وتقوية التفاصيل البصرية والسينمائية الدقيقة…",
+    "هندسة أوامر لنماذج ناجي للصور والفيديو والنصوص بجودة عالية…",
+    "تحويل الأفكار البسيطة لبرومبتات استثنائية ومرتّبة…",
+)
+private val PROMPT_COMPOSER_PHRASES_EN = listOf(
+    "Describe your scene or copy and NAJE will engineer a pro prompt…",
+    "Sharpen structure, visual framing, lighting, and constraints…",
+    "Craft precision prompts for NAJE image, video, and text studios…",
+    "Turn rough ideas into production-ready prompts…",
+)
+
+private val LuArrowUpRightPrompt: ImageVector by lazy {
+    lu("arrow-up-right-prompt", "M7 7h10v10", "M7 17 17 7")
+}
+private val LuBotPrompt: ImageVector by lazy {
+    lu("bot-prompt", "M12 8V4H8", "M6 8H18A2 2 0 0 1 20 10V18A2 2 0 0 1 18 20H6A2 2 0 0 1 4 18V10A2 2 0 0 1 6 8z", "M2 14h2", "M20 14h2", "M15 13v2", "M9 13v2")
+}
+private val LuBookOpenPrompt: ImageVector by lazy {
+    lu("book-open-prompt", "M12 7v14", "M3 18a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1h5a4 4 0 0 1 4 4 4 4 0 0 1 4-4h5a1 1 0 0 1 1 1v13a1 1 0 0 1-1 1h-6a3 3 0 0 0-3 3 3 3 0 0 0-3-3z")
+}
+private val LuMic2Prompt: ImageVector by lazy {
+    lu("mic-2-prompt", "m12 8-9.04 9.06a2.82 2.82 0 1 0 3.98 3.98L16 12", "M17 2a5 5 0 1 0 0 10a5 5 0 1 0 0 -10")
+}
+private val LuCpuPrompt: ImageVector by lazy {
+    lu("cpu-prompt", "M4 6a2 2 0 0 1 2-2h12a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2z", "M9 9h6v6H9z", "M9 1v3", "M15 1v3", "M9 20v3", "M15 20v3", "M20 9h3", "M20 14h3", "M1 9h3", "M1 14h3")
+}
 
 private val CORE_SIGNAL_RE = Regex(
     "إعلان|اعلان|فيديو|انترو|أوترو|اوترو|intro|outro|كود|code|تطبيق|app\\b|سيرة|cv\\b|حملة|سينمائي|brand|هوية|ui\\b|واجهة|تطوير|سيناريو|ad\\b|video|logo|شعار|موشن|after effects|premiere|react|python|تحليل الكود",
@@ -322,23 +371,20 @@ private fun bestForLabel(bestFor: String): String = when (bestFor) {
 }
 
 private fun modelChoiceLabel(choice: String): String = when (choice) {
+    "lite" -> "Naje Prompt"
     "auto" -> "Auto"
-    else -> TEXT_TIERS.firstOrNull { it.id == choice }?.label ?: "Naje Core"
+    else -> "Naje Prompt"
 }
 
 private fun modelChoiceShortChip(choice: String, depth: PromptDepth): String {
-    val base = modelChoiceLabel(choice)
-    return when (choice) {
-        "auto" -> if (Lang.en) "Auto" else "Auto"
-        "ultra" -> "Naje Ultra"
-        else -> "$base · ${depth.short}"
-    }
+    val safeDepth = if (depth == PromptDepth.XHIGH) PromptDepth.HIGH else depth
+    return "${modelChoiceLabel(choice)} · ${safeDepth.short}"
 }
 
 private data class ResolvedPromptModel(
-    val serverModel: String,       // tier accepted by server /api/generate MODEL_MAP: lite | core | max
-    val modelTier: String,         // lite | core | max | ultra (for tier-aware server routes)
-    val thinkingLevel: String,     // low | medium | high | xhigh
+    val serverModel: String,       // lite (Naje Prompt pinned engine, matching NajePrompt.tsx)
+    val modelTier: String,         // lite
+    val thinkingLevel: String,     // low | medium | high
     val routeReason: String?,
 )
 
@@ -361,36 +407,13 @@ private fun classifyPromptIntent(text: String): String {
 }
 
 private fun resolvePromptModel(
-    choice: String,
-    idea: String,
+    @Suppress("UNUSED_PARAMETER") choice: String,
+    @Suppress("UNUSED_PARAMETER") idea: String,
     depth: PromptDepth,
 ): ResolvedPromptModel {
+    // G8-038: Naje Prompt is pinned exclusively to 'lite' with thinking levels low | medium | high (matching NajePrompt.tsx:851 & PromptComposer.tsx:33)
     val safeDepthForLite = if (depth == PromptDepth.XHIGH) PromptDepth.HIGH.id else depth.id
-    return when (choice) {
-        "lite" -> ResolvedPromptModel("lite", "lite", safeDepthForLite, null)
-        "core" -> ResolvedPromptModel("core", "core", depth.id, null)
-        "max" -> ResolvedPromptModel("max", "max", depth.id, null)
-        // Naje Ultra maps to strongest server text slot ("max") + XHIGH reasoning depth + explicit modelTier="ultra".
-        "ultra" -> ResolvedPromptModel("max", "ultra", PromptDepth.XHIGH.id, null)
-        else -> {
-            val t = idea.trim()
-            val intent = classifyPromptIntent(t)
-            val heavy = intent in setOf("CREATE_VIDEO", "CREATE_INTRO", "CREATE_OUTRO", "CODE", "CREATE_CV", "PLAN")
-            val sepCount = Regex("[|\\n،,]").findAll(t).count()
-            val complex = heavy || CORE_SIGNAL_RE.containsMatchIn(t) || t.length > 180 || sepCount > 4
-            if (complex) {
-                ResolvedPromptModel(
-                    "core", "core", depth.id,
-                    if (Lang.en) "Picked Naje Core for deeper precision" else "اختار Naje Core لأن الطلب بدو دقة أعلى",
-                )
-            } else {
-                ResolvedPromptModel(
-                    "lite", "lite", safeDepthForLite,
-                    if (Lang.en) "Picked Naje Lite for a direct idea" else "اختار Naje Lite لأن الفكرة مباشرة",
-                )
-            }
-        }
-    }
+    return ResolvedPromptModel("lite", "lite", safeDepthForLite, null)
 }
 
 private fun mergeUniqueStr(vararg lists: List<String>?): List<String> {
@@ -919,18 +942,51 @@ private fun formatPromptRelativeTime(at: Long): String {
     }
 }
 
+private fun historyToReady(item: PromptHistoryItem): ReadyResult = ReadyResult(
+    title = item.title,
+    prompt = item.prompt,
+    bestFor = normalizeBestFor(item.bestFor),
+    understanding = PromptUnderstanding(goal = item.title),
+)
+
+/** G8-037: Exact ENGINE_MESSAGE_KEYS localization mirroring src/components/najePrompt/promptLabels.ts. */
+private val PROMPT_ENGINE_MESSAGE_MAP: Map<String, Pair<String, String>> = mapOf(
+    "سجّل الدخول حتى يقدر ناجي يشتغل على فكرتك." to ("سجّل الدخول حتى يقدر ناجي يشتغل على فكرتك." to "Sign in so NAJE can work on your idea."),
+    "تم الإيقاف" to ("تم الإيقاف" to "Stopped"),
+    "في مشكلة بالاتصال. تأكد من الشبكة وجرّب مرة ثانية." to ("في مشكلة بالاتصال. تأكد من الشبكة وجرّب مرة ثانية." to "Connection problem. Check the network and try again."),
+    "تعذّر بناء البرومبت هاللحظة. جرّب مرة ثانية بعد شوي." to ("تعذّر بناء البرومبت هاللحظة. جرّب مرة ثانية بعد شوي." to "Couldn't build the prompt just now. Try again in a moment."),
+    "تعذّر إغلاق البرومبت. جرّب تعيد صياغة الفكرة." to ("تعذّر إغلاق البرومبت. جرّب تعيد صياغة الفكرة." to "Couldn't close the prompt. Try rephrasing the idea."),
+    "تعذّر فهم الفكرة بهالشكل. جرّب تعيد صياغتها بجملة أو جملتين." to ("تعذّر فهم الفكرة بهالشكل. جرّب تعيد صياغتها بجملة أو جملتين." to "Couldn't understand the idea this way. Try one or two sentences."),
+    "ما رجع ناتج. جرّب مرة ثانية." to ("ما رجع ناتج. جرّب مرة ثانية." to "No result came back. Try again."),
+    "هذا النوع غير مدعوم. ارفع صورة أو PDF أو TXT أو DOCX." to ("هالنوع مش مدعوم. ارفع صورة أو PDF أو TXT أو DOCX." to "This file type isn't supported. Upload an image, PDF, TXT, or DOCX."),
+    "الملف أكبر من 8MB." to ("الملف أكبر من 8MB." to "The file is larger than 8MB."),
+)
+
+private fun localizePromptEngineMessage(raw: String): String {
+    val pair = PROMPT_ENGINE_MESSAGE_MAP[raw.trim()]
+    if (pair != null) return if (Lang.en) pair.second else pair.first
+    return raw
+}
+
 private fun humanPromptError(err: Throwable): String {
+    if (err is CancellationException) return "تم الإيقاف"
     val msg = brand(err.message.orEmpty()).trim()
+    if (Regex("تم الإيقاف|abort|cancel", RegexOption.IGNORE_CASE).containsMatchIn(msg)) {
+        return "تم الإيقاف"
+    }
     if (Regex("يلزم تسجيل الدخول|session|401", RegexOption.IGNORE_CASE).containsMatchIn(msg)) {
-        return if (Lang.en) "Sign in so NAJE can work on your idea." else "سجّل الدخول عشان ناجي يشتغل على فكرتك."
+        return localizePromptEngineMessage("سجّل الدخول حتى يقدر ناجي يشتغل على فكرتك.")
     }
     if (Regex("network|timeout|connect|offline|failed to fetch", RegexOption.IGNORE_CASE).containsMatchIn(msg)) {
-        return if (Lang.en) "Connection issue. Check your network and try again." else "في مشكلة بالاتصال. تأكد من النت وجرّب مرة ثانية."
+        return localizePromptEngineMessage("في مشكلة بالاتصال. تأكد من الشبكة وجرّب مرة ثانية.")
+    }
+    if (PROMPT_ENGINE_MESSAGE_MAP.containsKey(msg)) {
+        return localizePromptEngineMessage(msg)
     }
     if (msg.isNotEmpty() && msg.length < 180 && !msg.contains('\n') && !Regex("Exception|at\\s+\\S+\\(").containsMatchIn(msg)) {
         return msg
     }
-    return if (Lang.en) "Couldn't build the prompt just now. Try again in a moment." else "ما قدرنا نبني البرومبت هلّق. جرّب كمان شوي."
+    return localizePromptEngineMessage("تعذّر بناء البرومبت هاللحظة. جرّب مرة ثانية بعد شوي.")
 }
 
 private fun sharePromptMarkdown(ctx: Context, filename: String, content: String) {
@@ -942,6 +998,8 @@ private fun sharePromptMarkdown(ctx: Context, filename: String, content: String)
         val intent = Intent(Intent.ACTION_SEND)
             .setType("text/markdown")
             .putExtra(Intent.EXTRA_STREAM, uri)
+            .putExtra(Intent.EXTRA_SUBJECT, filename)
+            .putExtra(Intent.EXTRA_TITLE, filename)
             .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
         ctx.startActivity(Intent.createChooser(intent, filename))
     }.onFailure {
@@ -956,24 +1014,23 @@ private object PromptStore {
 
     fun loadSettings(ctx: Context): PromptSettings = runCatching {
         val j = JSONObject(prefs(ctx).getString("settings", "{}") ?: "{}")
-        val rawModel = j.optString("defaultModel", "lite")
-        val model = if (rawModel in setOf("auto", "lite", "core", "max", "ultra")) rawModel else "lite"
         val rawDepth = j.optString("thinkingLevel", "medium")
-        val depth = if (rawDepth in setOf("low", "medium", "high", "xhigh")) rawDepth else "medium"
+        val depth = if (rawDepth in setOf("low", "medium", "high")) rawDepth else "medium"
         PromptSettings(
-            defaultModel = model,
+            defaultModel = "lite",
             thinkingLevel = depth,
-            autoRouting = j.optBoolean("autoRouting", model == "auto"),
+            autoRouting = false,
             showUnderstanding = j.optBoolean("showUnderstanding", true),
             expertMode = j.optBoolean("expertMode", false),
         )
     }.getOrDefault(PromptSettings())
 
     fun saveSettings(ctx: Context, s: PromptSettings) {
+        val safeDepth = if (s.thinkingLevel in setOf("low", "medium", "high")) s.thinkingLevel else "medium"
         val j = JSONObject()
-            .put("defaultModel", s.defaultModel)
-            .put("thinkingLevel", s.thinkingLevel)
-            .put("autoRouting", s.autoRouting)
+            .put("defaultModel", "lite")
+            .put("thinkingLevel", safeDepth)
+            .put("autoRouting", false)
             .put("showUnderstanding", s.showUnderstanding)
             .put("expertMode", s.expertMode)
         prefs(ctx).edit().putString("settings", j.toString()).apply()
@@ -1141,18 +1198,25 @@ fun PromptStudio(preview: Boolean) {
     val clip = LocalClipboardManager.current
     val focusMgr = LocalFocusManager.current
     val listState = rememberLazyListState()
+    val backDispatcher = LocalOnBackPressedDispatcherOwner.current?.onBackPressedDispatcher
 
-    var settings by remember { mutableStateOf(if (preview) PromptSettings(defaultModel = "core") else PromptStore.loadSettings(ctx)) }
+    var settings by remember { mutableStateOf(if (preview) PromptSettings(defaultModel = "lite") else PromptStore.loadSettings(ctx)) }
     var tab by remember { mutableStateOf(if (preview && PreviewFlags.sub == "library") "library" else "chat") }
     var mode by remember { mutableStateOf(PromptMode.SMART) }
-    var modelChoice by remember { mutableStateOf(settings.defaultModel) }
-    var thinkingDepth by remember { mutableStateOf(PromptDepth.of(settings.thinkingLevel)) }
+    var modelChoice by remember { mutableStateOf("lite") }
+    var thinkingDepth by remember {
+        mutableStateOf(
+            PromptDepth.of(settings.thinkingLevel).let { if (it == PromptDepth.XHIGH) PromptDepth.HIGH else it },
+        )
+    }
     var routeReason by remember { mutableStateOf<String?>(null) }
 
     var draft by remember { mutableStateOf("") }
     var busy by remember { mutableStateOf(false) }
     var busyHint by remember { mutableStateOf("") }
     var sessionTitle by remember { mutableStateOf(if (Lang.en) "Naje Prompt" else "ناجي برومبت") }
+    var activeJob by remember { mutableStateOf<Job?>(null) }
+    var turnSeq by remember { mutableIntStateOf(0) }
 
     val attachments = remember { mutableStateListOf<PromptAttachment>() }
     val sessionFiles = remember { mutableStateListOf<PromptAttachment>() }
@@ -1169,11 +1233,12 @@ fun PromptStudio(preview: Boolean) {
     val messages = remember { mutableStateListOf<PItem>() }
     val history = remember { mutableStateListOf<PromptHistoryItem>() }
 
-    var showModelSheet by remember { mutableStateOf(false) }
     var showOverflowMenu by remember { mutableStateOf(false) }
-    var attachMenuOpen by remember { mutableStateOf(false) }
     var showRenameDialog by remember { mutableStateOf(false) }
     var renameDraft by remember { mutableStateOf("") }
+    var showDeleteConfirmDialog by remember { mutableStateOf(false) }
+    var showModelSheet by remember { mutableStateOf(false) }
+    var attachMenuOpen by remember { mutableStateOf(false) }
 
     // Seed preview data or hydrate local history
     LaunchedEffect(Unit) {
@@ -1322,10 +1387,36 @@ fun PromptStudio(preview: Boolean) {
     }
 
     fun updateSettings(next: PromptSettings) {
-        settings = next
-        modelChoice = next.defaultModel
-        thinkingDepth = PromptDepth.of(next.thinkingLevel)
-        if (!preview) PromptStore.saveSettings(ctx, next)
+        val safeDepth = PromptDepth.of(next.thinkingLevel).let { if (it == PromptDepth.XHIGH) PromptDepth.HIGH else it }
+        val pinned = next.copy(defaultModel = "lite", thinkingLevel = safeDepth.id, autoRouting = false)
+        settings = pinned
+        modelChoice = "lite"
+        thinkingDepth = safeDepth
+        if (!preview) PromptStore.saveSettings(ctx, pinned)
+    }
+
+    fun copyTextWithToast(text: String, successAr: String, successEn: String) {
+        runCatching {
+            clip.setText(AnnotatedString(text))
+            Toast.makeText(ctx, if (Lang.en) successEn else successAr, Toast.LENGTH_SHORT).show()
+        }.onFailure {
+            Toast.makeText(
+                ctx,
+                if (Lang.en) "Couldn't copy. Select the text and copy it manually."
+                else "ما قدرت أنسخ. حدّد النص وانسخه يدوياً.",
+                Toast.LENGTH_SHORT,
+            ).show()
+        }
+    }
+
+    fun stopTurn() {
+        turnSeq++
+        activeJob?.cancel()
+        activeJob = null
+        busy = false
+        busyHint = ""
+        messages.removeAll { it is PItem.Result && it.text.isBlank() }
+        messages.add(PItem.Notice(pUid("n"), if (Lang.en) "Stopped." else "تم الإيقاف."))
     }
 
     fun pushTrail(kind: String, label: String) {
@@ -1360,6 +1451,9 @@ fun PromptStudio(preview: Boolean) {
     }
 
     fun resetWorkspace() {
+        turnSeq++
+        activeJob?.cancel()
+        activeJob = null
         messages.clear()
         trail.clear()
         qa.clear()
@@ -1377,6 +1471,7 @@ fun PromptStudio(preview: Boolean) {
         busy = false
         busyHint = ""
         sessionTitle = if (Lang.en) "Naje Prompt" else "ناجي برومبت"
+        modelChoice = "lite"
         tab = "chat"
     }
 
@@ -1400,12 +1495,7 @@ fun PromptStudio(preview: Boolean) {
     }
 
     fun restoreFromHistory(item: PromptHistoryItem) {
-        val ready = ReadyResult(
-            title = item.title,
-            prompt = item.prompt,
-            bestFor = normalizeBestFor(item.bestFor),
-            understanding = PromptUnderstanding(goal = item.title),
-        )
+        val ready = historyToReady(item)
         resetWorkspace()
         originalIdea = item.title
         sessionTitle = item.title
@@ -1425,6 +1515,7 @@ fun PromptStudio(preview: Boolean) {
         return arr
     }
 
+    // G8-039: StreamBuf(20) coalesced SSE streaming into result cards (50ms / 20 chars) + replaceContent support
     suspend fun callPromptModel(
         promptText: String,
         resolved: ResolvedPromptModel,
@@ -1432,6 +1523,7 @@ fun PromptStudio(preview: Boolean) {
         onChunk: ((String) -> Unit)? = null,
     ): String {
         val acc = StringBuilder()
+        val streamBuf = StreamBuf(20)
         val body = JSONObject()
             .put("type", "text")
             .put("model", resolved.serverModel)
@@ -1445,15 +1537,28 @@ fun PromptStudio(preview: Boolean) {
             WorkLive.ingest(ev, liveWorkId)
             val rep = ev.optString("replaceContent")
             if (ev.has("replaceContent") && rep.isNotEmpty()) {
+                streamBuf.flush { /* drop stale buffered delta */ }
                 acc.clear()
                 acc.append(rep)
                 onChunk?.invoke(acc.toString())
             } else {
                 val chunk = ev.optString("text").ifEmpty { ev.optString("content") }
                 if (chunk.isNotEmpty()) {
-                    acc.append(chunk)
-                    onChunk?.invoke(acc.toString())
+                    if (onChunk != null) {
+                        streamBuf.append(chunk) { flushed ->
+                            acc.append(flushed)
+                            onChunk(acc.toString())
+                        }
+                    } else {
+                        acc.append(chunk)
+                    }
                 }
+            }
+        }
+        if (onChunk != null) {
+            streamBuf.flush { flushed ->
+                acc.append(flushed)
+                onChunk(acc.toString())
             }
         }
         return acc.toString().trim()
@@ -1543,8 +1648,10 @@ fun PromptStudio(preview: Boolean) {
         routeReason = resolved.routeReason
         busyHint = if (Lang.en) "NAJE is reading your idea…" else "ناجي عم يقرأ الفكرة…"
         busy = true
+        val myTurn = ++turnSeq
+        activeJob?.cancel()
 
-        scope.launch {
+        activeJob = scope.launch {
             try {
                 suspend fun invoke(forceNow: Boolean): ParsedEngineReply? {
                     val enginePrompt = buildAskPrompt(
@@ -1567,17 +1674,16 @@ fun PromptStudio(preview: Boolean) {
                 }
 
                 var reply = invoke(false)
+                if (myTurn != turnSeq) return@launch
                 if (reply is ParsedEngineReply.Ask && forceReady) {
                     reply = invoke(true)
+                    if (myTurn != turnSeq) return@launch
                 }
 
                 when (reply) {
                     is ParsedEngineReply.Ask -> {
                         if (forceReady || askedCount >= mode.askLimit) {
-                            throw IllegalStateException(
-                                if (Lang.en) "Couldn't finalize the prompt. Try rephrasing your idea."
-                                else "ما قدرنا نسكّر البرومبت. جرّب تعيد صياغة الفكرة.",
-                            )
+                            throw IllegalStateException("تعذّر إغلاق البرومبت. جرّب تعيد صياغة الفكرة.")
                         }
                         val nextAsked = askedCount + 1
                         askedCount = nextAsked
@@ -1616,19 +1722,22 @@ fun PromptStudio(preview: Boolean) {
                         messages.add(PItem.Ready(pUid("r"), ready, version = ver))
                     }
                     null -> {
-                        throw IllegalStateException(
-                            if (Lang.en) "Couldn't understand the idea that way. Try one or two sentences."
-                            else "ما قدرت أفهم الفكرة بهالشكل. جرّب تكتبها بجملة أو جملتين.",
-                        )
+                        throw IllegalStateException("تعذّر فهم الفكرة بهالشكل. جرّب تعيد صياغتها بجملة أو جملتين.")
                     }
                 }
             } catch (err: Throwable) {
-                val shown = humanPromptError(err)
+                if (myTurn != turnSeq) return@launch
+                val msg = humanPromptError(err)
+                if (msg == "تم الإيقاف") return@launch
+                val shown = localizePromptEngineMessage(msg)
                 messages.add(PItem.Err(pUid("e"), shown))
                 Toast.makeText(ctx, shown, Toast.LENGTH_SHORT).show()
             } finally {
-                busy = false
-                busyHint = ""
+                if (myTurn == turnSeq) {
+                    busy = false
+                    busyHint = ""
+                    activeJob = null
+                }
             }
         }
     }
@@ -1643,18 +1752,22 @@ fun PromptStudio(preview: Boolean) {
         val resolved = resolvePromptModel(modelChoice, promptToRun, thinkingDepth)
         busyHint = if (Lang.en) "NAJE is running the prompt…" else "ناجي عم ينفّذ البرومبت…"
         busy = true
-        scope.launch {
+        val myTurn = ++turnSeq
+        activeJob?.cancel()
+        activeJob = scope.launch {
             try {
                 val out = callPromptModel(promptToRun, resolved, emptyList()) { chunk ->
+                    if (myTurn != turnSeq) return@callPromptModel
                     val idx = messages.indexOfFirst { it.id == resultId }
                     if (idx >= 0) {
                         val cur = messages[idx] as? PItem.Result
                         if (cur != null) messages[idx] = cur.copy(text = chunk, streaming = true)
                     }
                 }
+                if (myTurn != turnSeq) return@launch
                 val finalText = out.trim()
                 if (finalText.isEmpty()) {
-                    throw IllegalStateException(if (Lang.en) "No result came back. Try again." else "ما رجع ناتج. جرّب مرة ثانية.")
+                    throw IllegalStateException("ما رجع ناتج. جرّب مرة ثانية.")
                 }
                 val idx = messages.indexOfFirst { it.id == resultId }
                 if (idx >= 0) {
@@ -1662,13 +1775,19 @@ fun PromptStudio(preview: Boolean) {
                     if (cur != null) messages[idx] = cur.copy(text = finalText, streaming = false)
                 }
             } catch (err: Throwable) {
-                val shown = humanPromptError(err)
+                if (myTurn != turnSeq) return@launch
+                val msg = humanPromptError(err)
+                if (msg == "تم الإيقاف") return@launch
+                val shown = localizePromptEngineMessage(msg)
                 messages.removeAll { it.id == resultId }
                 messages.add(PItem.Err(pUid("e"), shown))
                 Toast.makeText(ctx, shown, Toast.LENGTH_SHORT).show()
             } finally {
-                busy = false
-                busyHint = ""
+                if (myTurn == turnSeq) {
+                    busy = false
+                    busyHint = ""
+                    activeJob = null
+                }
             }
         }
     }
@@ -1684,19 +1803,23 @@ fun PromptStudio(preview: Boolean) {
         val resolved = resolvePromptModel(modelChoice, trimmed, thinkingDepth)
         busyHint = if (Lang.en) "NAJE is revising the result…" else "ناجي عم يعدّل الناتج…"
         busy = true
+        val myTurn = ++turnSeq
+        activeJob?.cancel()
         val fullPrompt = "عدّل الناتج الحالي حسب الطلب. أرجع الناتج المعدّل فقط. بدون JSON. بدون شرح بروتوكول.\n${artifactFollowUp(trimmed, artifact)}"
-        scope.launch {
+        activeJob = scope.launch {
             try {
                 val out = callPromptModel(fullPrompt, resolved, emptyList()) { chunk ->
+                    if (myTurn != turnSeq) return@callPromptModel
                     val idx = messages.indexOfFirst { it.id == resultId }
                     if (idx >= 0) {
                         val cur = messages[idx] as? PItem.Result
                         if (cur != null) messages[idx] = cur.copy(text = chunk, streaming = true)
                     }
                 }
+                if (myTurn != turnSeq) return@launch
                 val finalText = out.trim()
                 if (finalText.isEmpty()) {
-                    throw IllegalStateException(if (Lang.en) "No result came back. Try again." else "ما رجع ناتج. جرّب مرة ثانية.")
+                    throw IllegalStateException("ما رجع ناتج. جرّب مرة ثانية.")
                 }
                 val idx = messages.indexOfFirst { it.id == resultId }
                 if (idx >= 0) {
@@ -1704,13 +1827,19 @@ fun PromptStudio(preview: Boolean) {
                     if (cur != null) messages[idx] = cur.copy(text = finalText, streaming = false)
                 }
             } catch (err: Throwable) {
-                val shown = humanPromptError(err)
+                if (myTurn != turnSeq) return@launch
+                val msg = humanPromptError(err)
+                if (msg == "تم الإيقاف") return@launch
+                val shown = localizePromptEngineMessage(msg)
                 messages.removeAll { it.id == resultId }
                 messages.add(PItem.Err(pUid("e"), shown))
                 Toast.makeText(ctx, shown, Toast.LENGTH_SHORT).show()
             } finally {
-                busy = false
-                busyHint = ""
+                if (myTurn == turnSeq) {
+                    busy = false
+                    busyHint = ""
+                    activeJob = null
+                }
             }
         }
     }
@@ -1907,9 +2036,17 @@ fun PromptStudio(preview: Boolean) {
                     if (messages.isNotEmpty()) {
                         HorizontalDivider(color = W.line)
                         DropdownMenuItem(
-                            text = { Text(if (Lang.en) "Clear Session" else "مسح المحادثة", fontSize = 13.sp, color = W.rose) },
+                            text = { Text(if (Lang.en) "Delete Chat" else "حذف المحادثة", fontSize = 13.sp, color = W.rose) },
                             leadingIcon = { Icon(LuTrash2, null, Modifier.size(16.dp), tint = W.rose) },
-                            onClick = { showOverflowMenu = false; resetWorkspace() },
+                            onClick = { showOverflowMenu = false; showDeleteConfirmDialog = true },
+                        )
+                    }
+                    if (busy) {
+                        HorizontalDivider(color = W.line)
+                        DropdownMenuItem(
+                            text = { Text(if (Lang.en) "Stop" else "إيقاف التوليد", fontSize = 13.sp, color = W.rose) },
+                            leadingIcon = { Icon(LuX, null, Modifier.size(16.dp), tint = W.rose) },
+                            onClick = { showOverflowMenu = false; stopTurn() },
                         )
                     }
                 }
@@ -1931,6 +2068,7 @@ fun PromptStudio(preview: Boolean) {
                     val on = mode == m
                     Row(
                         Modifier
+                            .alpha(if (busy) 0.5f else 1f)
                             .clip(RoundedCornerShape(10.dp))
                             .background(if (on) W.ink else W.zinc50)
                             .border(1.dp, if (on) W.ink else W.line, RoundedCornerShape(10.dp))
@@ -1974,19 +2112,22 @@ fun PromptStudio(preview: Boolean) {
                 PromptSettingsStrip(
                     settings = settings,
                     mode = mode,
+                    thinkingDepth = thinkingDepth,
                     onModeChange = { mode = it },
-                    onOpenModelPicker = { showModelSheet = true },
+                    onDepthChange = { nextDepth ->
+                        thinkingDepth = nextDepth
+                        updateSettings(settings.copy(thinkingLevel = nextDepth.id))
+                    },
                     onChange = ::updateSettings,
                 )
                 PromptHistoryStrip(
                     items = history,
                     onSelect = ::restoreFromHistory,
                     onCopy = { item ->
-                        clip.setText(AnnotatedString(item.prompt))
-                        Toast.makeText(ctx, if (Lang.en) "Prompt copied" else "تم نسخ البرومبت", Toast.LENGTH_SHORT).show()
+                        copyTextWithToast(item.prompt, "تم نسخ البرومبت", "Prompt copied")
                     },
                     onExport = { item ->
-                        val r = ReadyResult(item.title, item.prompt, normalizeBestFor(item.bestFor))
+                        val r = historyToReady(item)
                         sharePromptMarkdown(ctx, promptExportFilename(item.title), buildPromptMarkdownExport(r))
                     },
                     onDelete = { id ->
@@ -2004,6 +2145,7 @@ fun PromptStudio(preview: Boolean) {
             // Workspace tab with floating transparent bottom composer
             val dock = rememberComposerDock()
             val dockH = dock.inset()
+            val imeOpen = WindowInsets.ime.getBottom(LocalDensity.current) > 0
             PushThread(listState, dock)
 
             Box(Modifier.weight(1f).fillMaxWidth()) {
@@ -2067,9 +2209,8 @@ fun PromptStudio(preview: Boolean) {
                                         expert = settings.expertMode,
                                         onCopy = { resolved ->
                                             val text = resolved.trim().ifBlank { item.payload.prompt }
-                                            clip.setText(AnnotatedString(text))
                                             PromptStore.storeHandoff(ctx, text, item.payload.bestFor, item.payload.title)
-                                            Toast.makeText(ctx, if (Lang.en) "Prompt copied" else "تم نسخ البرومبت", Toast.LENGTH_SHORT).show()
+                                            copyTextWithToast(text, "تم نسخ البرومبت", "Prompt copied")
                                         },
                                         onExportMd = { resolved ->
                                             sharePromptMarkdown(ctx, promptExportFilename(item.payload.title), buildPromptMarkdownExport(item.payload, resolved))
@@ -2099,8 +2240,7 @@ fun PromptStudio(preview: Boolean) {
                                     item = item,
                                     busy = busy,
                                     onCopy = {
-                                        clip.setText(AnnotatedString(item.text))
-                                        Toast.makeText(ctx, if (Lang.en) "Result copied" else "تم نسخ الناتج", Toast.LENGTH_SHORT).show()
+                                        copyTextWithToast(item.text, "تم نسخ الناتج", "Result copied")
                                     },
                                     onExportMd = {
                                         val fname = promptExportFilename(item.title).replaceFirst("NAJE_PROMPT_", "NAJE_OUTPUT_")
@@ -2133,119 +2273,95 @@ fun PromptStudio(preview: Boolean) {
                     }
                 }
 
-                // Floating Transparent Bottom Composer Dock
-                Box(
+                // Floating Transparent Bottom Composer Dock (G8-035, G8-038 + Standing Rules)
+                Column(
                     Modifier
                         .align(Alignment.BottomCenter)
                         .asDock(dock)
                         .background(Color.Transparent),
                 ) {
-                    val hasImageAttach = attachments.any { it.kind == "image" }
-                    WebComposer(
-                        input = draft,
-                        onInput = { draft = it },
-                        busy = busy,
-                        onStop = null, // Standing rule: send button is always send (never stop)
-                        type = "text",
-                        files = attachments.map { ComposerFile(it.name, it.mimeType, false, it.thumb) },
-                        onAttach = { attachMenuOpen = true },
-                        onMic = { launchMic() },
-                        onRemove = { idx -> if (idx in attachments.indices) attachments.removeAt(idx) },
-                        onSettings = { tab = "library" },
-                        grounding = false,
-                        controls = listOf(modelChoiceShortChip(modelChoice, thinkingDepth) to true),
-                        onModel = { showModelSheet = true },
-                        onGrounding = {},
-                        onSend = { sendDraft() },
-                        hasPaste = attachments.isNotEmpty(),
-                        inbox = if (hasImageAttach) {
-                            {
-                                Row(
-                                    Modifier
-                                        .fillMaxWidth()
-                                        .padding(horizontal = 4.dp, vertical = 4.dp),
-                                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                ) {
-                                    listOf(
-                                        "inspire" to (if (Lang.en) "Inspire" else "استلهام"),
-                                        "rebuild" to (if (Lang.en) "Rebuild this" else "أعد بناء هاد"),
-                                    ).forEach { (id, lbl) ->
-                                        val on = imageIntent == id
-                                        Text(
-                                            lbl,
-                                            Modifier
-                                                .clip(RoundedCornerShape(8.dp))
-                                                .background(if (on) W.ink else W.surface)
-                                                .border(1.dp, if (on) W.ink else W.line, RoundedCornerShape(8.dp))
-                                                .clickable { imageIntent = id }
-                                                .padding(horizontal = 10.dp, vertical = 5.dp),
-                                            color = if (on) W.inverse else W.zinc700,
-                                            fontSize = 11.sp,
-                                            fontWeight = FontWeight.Bold,
-                                        )
+                    if (messages.isEmpty() && !busy && draft.isEmpty() && !imeOpen) {
+                        PromptModeSwitcherPills(
+                            currentType = "najePrompt",
+                            onSelectType = { targetType ->
+                                when (targetType) {
+                                    "najePrompt" -> Unit
+                                    "najeCv" -> OpenStudio.id = "cv"
+                                    "agent" -> OpenStudio.id = "agent"
+                                    "najeDeveloper" -> OpenStudio.id = "dev"
+                                    "najeSource" -> OpenStudio.id = "source"
+                                    "najeBrand" -> OpenStudio.id = "brand"
+                                    "creative" -> OpenStudio.id = "creative"
+                                    else -> {
+                                        Prefs.setLastChatType(ctx, targetType)
+                                        backDispatcher?.onBackPressed()
                                     }
                                 }
-                            }
-                        } else null,
-                        attachOpen = attachMenuOpen,
-                        onAttachDismiss = { attachMenuOpen = false },
-                        attachPanel = {
-                            Column(Modifier.padding(6.dp)) {
-                                PromptAttachRow(
-                                    icon = LuImage,
-                                    label = if (Lang.en) "Reference image" else "صورة مرجعية",
-                                    hint = if (Lang.en) "PNG, JPG, WebP" else "للاستلهام أو إعادة البناء",
-                                    onClick = {
-                                        attachMenuOpen = false
-                                        imagePicker.launch("image/*")
-                                    },
-                                )
-                                PromptAttachRow(
-                                    icon = LuPaperclip,
-                                    label = if (Lang.en) "Attach document / file" else "إرفاق ملف أو مستند",
-                                    hint = "PDF · TXT · DOCX",
-                                    onClick = {
-                                        attachMenuOpen = false
-                                        filePicker.launch(
-                                            arrayOf(
-                                                "application/pdf",
-                                                "text/plain",
-                                                "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
-                                                "image/*",
-                                            ),
-                                        )
-                                    },
-                                )
-                            }
+                            },
+                        )
+                    }
+                    PromptComposerDock(
+                        draft = draft,
+                        onDraftChange = { draft = it },
+                        busy = busy,
+                        busyHint = busyHint,
+                        hasReady = lastReadyId != null,
+                        attachments = attachments,
+                        imageIntent = imageIntent,
+                        onImageIntentChange = { imageIntent = it },
+                        onRemoveAttachment = { idx -> if (idx in attachments.indices) attachments.removeAt(idx) },
+                        onPickImage = { imagePicker.launch("image/*") },
+                        onPickFile = {
+                            filePicker.launch(
+                                arrayOf(
+                                    "application/pdf",
+                                    "text/plain",
+                                    "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+                                    "image/*",
+                                ),
+                            )
                         },
-                        liveActivity = busyHint.takeIf { it.isNotBlank() },
+                        thinkingDepth = thinkingDepth,
+                        onThinkingDepthChange = { nextDepth ->
+                            thinkingDepth = nextDepth
+                            updateSettings(settings.copy(thinkingLevel = nextDepth.id))
+                        },
+                        onMic = { launchMic() },
+                        onSend = { sendDraft() },
                     )
                 }
             }
         }
     }
 
-    // Rename dialog
+    // Rename dialog (G8-037 exact toast: تم تحديث اسم المحادثة / Chat renamed)
     if (showRenameDialog) {
         AlertDialog(
             onDismissRequest = { showRenameDialog = false },
             containerColor = W.surface,
-            title = { Text(if (Lang.en) "Rename session" else "إعادة تسمية المحادثة", color = W.ink, fontSize = 16.sp, fontWeight = FontWeight.Bold) },
+            title = { Text(if (Lang.en) "Rename chat" else "إعادة تسمية المحادثة", color = W.ink, fontSize = 16.sp, fontWeight = FontWeight.Bold) },
             text = {
                 OutlinedTextField(
                     value = renameDraft,
                     onValueChange = { renameDraft = it },
                     singleLine = true,
-                    placeholder = { Text(if (Lang.en) "Session name…" else "اسم المحادثة…") },
+                    placeholder = { Text(if (Lang.en) "Chat name…" else "اكتب اسم المحادثة…") },
                     modifier = Modifier.fillMaxWidth(),
                 )
             },
             confirmButton = {
                 TextButton(
+                    enabled = renameDraft.isNotBlank(),
                     onClick = {
                         val clean = renameDraft.trim()
-                        if (clean.isNotEmpty()) sessionTitle = clean
+                        if (clean.isNotEmpty()) {
+                            sessionTitle = clean
+                            Toast.makeText(
+                                ctx,
+                                if (Lang.en) "Chat renamed" else "تم تحديث اسم المحادثة",
+                                Toast.LENGTH_SHORT,
+                            ).show()
+                        }
                         showRenameDialog = false
                     },
                 ) { Text(if (Lang.en) "Save" else "حفظ", color = W.ink, fontWeight = FontWeight.Bold) }
@@ -2258,25 +2374,46 @@ fun PromptStudio(preview: Boolean) {
         )
     }
 
-    // Model Tier (Auto / Lite / Core / Max / Ultra) + Thinking Depth Sheet
-    if (showModelSheet) {
-        PromptModelTierSheet(
-            selectedModel = modelChoice,
-            selectedDepth = thinkingDepth,
-            onSelect = { nextModel, nextDepth ->
-                modelChoice = nextModel
-                thinkingDepth = nextDepth
-                routeReason = null
-                updateSettings(
-                    settings.copy(
-                        defaultModel = nextModel,
-                        thinkingLevel = nextDepth.id,
-                        autoRouting = nextModel == "auto",
-                    ),
+    // Delete chat confirmation dialog (G8-037 exact toast: تم حذف المحادثة / Chat deleted)
+    if (showDeleteConfirmDialog) {
+        AlertDialog(
+            onDismissRequest = { showDeleteConfirmDialog = false },
+            containerColor = W.surface,
+            title = { Text(if (Lang.en) "Delete this chat?" else "تأكيد حذف هالمحادثة؟", color = W.rose, fontSize = 16.sp, fontWeight = FontWeight.Bold) },
+            text = {
+                Text(
+                    if (Lang.en) "Current prompt conversation will be cleared."
+                    else "رح تنحذف المحادثة الحالية ونفتح جلسة جديدة.",
+                    color = W.muted,
+                    fontSize = 13.sp,
                 )
-                showModelSheet = false
             },
-            onDismiss = { showModelSheet = false },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        showDeleteConfirmDialog = false
+                        runCatching {
+                            resetWorkspace()
+                            Toast.makeText(
+                                ctx,
+                                if (Lang.en) "Chat deleted" else "تم حذف المحادثة",
+                                Toast.LENGTH_SHORT,
+                            ).show()
+                        }.onFailure {
+                            Toast.makeText(
+                                ctx,
+                                if (Lang.en) "Failed to delete chat" else "تعذّر حذف المحادثة",
+                                Toast.LENGTH_SHORT,
+                            ).show()
+                        }
+                    },
+                ) { Text(if (Lang.en) "Delete" else "حذف", color = W.rose, fontWeight = FontWeight.Bold) }
+            },
+            dismissButton = {
+                TextButton(onClick = { showDeleteConfirmDialog = false }) {
+                    Text(if (Lang.en) "Cancel" else "إلغاء", color = W.muted)
+                }
+            },
         )
     }
 }
@@ -2343,64 +2480,80 @@ private fun PromptAttachRow(icon: ImageVector, label: String, hint: String, onCl
     }
 }
 
+/** G8-033: Exact EmptyPromptState.tsx 1:1 layout, colors, and starter chips (system default font). */
 @Composable
 private fun EmptyPromptStateView(modifier: Modifier, onPick: (String) -> Unit) {
+    val dark = IsDark
+    val titleColor = if (dark) Color(0xFFF4F4F5) else Color(0xFF18181B)
+    val subColor = if (dark) Color(0xFFA1A1AA) else Color(0xFF71717A)
+    val cardBg = if (dark) Color(0xFF131620) else Color(0xFFF8F8FA)
+    val cardBorder = if (dark) Color(0xE627272A) else Color(0xE6E4E4E7)
+    val iconBoxBg = if (dark) Color(0xE627272A) else Color.White
+    val iconBoxBorder = if (dark) Color(0xFF3F3F46) else Color(0xCCE4E4E7)
+    val iconTint = if (dark) Color(0xFFE4E4E7) else Color(0xFF27272A)
+    val labelColor = if (dark) Color(0xFFD4D4D8) else Color(0xFF3F3F46)
+
     Column(
         modifier
             .verticalScroll(rememberScrollState())
-            .padding(horizontal = 20.dp, vertical = 28.dp),
+            .padding(horizontal = 16.dp, vertical = 20.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center,
     ) {
         Text(
             if (Lang.en) "Naje Prompt" else "ناجي برومبت",
-            fontSize = 26.sp,
-            fontWeight = FontWeight.Bold,
-            color = W.ink,
+            fontSize = 24.sp,
+            fontWeight = FontWeight.Normal,
+            color = titleColor,
             textAlign = TextAlign.Center,
         )
         Text(
             if (Lang.en) "Tell NAJE your idea — it will understand it" else "احكي فكرتك — ناجي بيفهمها",
-            fontSize = 14.sp,
-            color = W.muted,
+            fontSize = 12.sp,
+            fontWeight = FontWeight.Medium,
+            lineHeight = 18.sp,
+            color = subColor,
             textAlign = TextAlign.Center,
-            modifier = Modifier.padding(top = 6.dp, bottom = 22.dp),
+            modifier = Modifier.padding(top = 6.dp, bottom = 16.dp),
         )
 
-        // 2-column grid of starter chips (matching EmptyPromptState.tsx)
+        // Exact 2-column grid (max-w-[360px], gap-1.5, rounded-xl, #f8f8fa / #131620)
         Column(
-            Modifier.widthIn(max = 380.dp).fillMaxWidth(),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
+            Modifier.widthIn(max = 360.dp).fillMaxWidth(),
+            verticalArrangement = Arrangement.spacedBy(6.dp),
         ) {
             PROMPT_EMPTY_CHIPS.chunked(2).forEach { pair ->
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     pair.forEach { chip ->
+                        val shape = RoundedCornerShape(12.dp)
                         Row(
                             Modifier
                                 .weight(1f)
-                                .clip(RoundedCornerShape(14.dp))
-                                .background(W.elevated)
-                                .border(1.dp, W.line, RoundedCornerShape(14.dp))
+                                .pressScale(.97f)
+                                .shadow(1.dp, shape, ambientColor = Color(0x0D000000), spotColor = Color(0x0D000000))
+                                .clip(shape)
+                                .background(cardBg)
+                                .border(1.dp, cardBorder, shape)
                                 .clickable { onPick(if (Lang.en) chip.enPrompt else chip.arPrompt) }
-                                .padding(horizontal = 12.dp, vertical = 11.dp),
+                                .padding(horizontal = 10.dp, vertical = 7.dp),
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(8.dp),
                         ) {
                             Box(
                                 Modifier
-                                    .size(26.dp)
-                                    .clip(RoundedCornerShape(8.dp))
-                                    .background(W.surface)
-                                    .border(1.dp, W.line, RoundedCornerShape(8.dp)),
+                                    .size(22.dp)
+                                    .clip(RoundedCornerShape(7.dp))
+                                    .background(iconBoxBg)
+                                    .border(1.dp, iconBoxBorder, RoundedCornerShape(7.dp)),
                                 contentAlignment = Alignment.Center,
                             ) {
-                                Icon(chip.icon, null, Modifier.size(14.dp), tint = W.ink)
+                                Icon(chip.icon, null, Modifier.size(12.dp), tint = iconTint)
                             }
                             Text(
                                 if (Lang.en) chip.enLabel else chip.arLabel,
-                                color = W.zinc800,
-                                fontSize = 12.sp,
-                                fontWeight = FontWeight.SemiBold,
+                                color = labelColor,
+                                fontSize = 11.5.sp,
+                                fontWeight = FontWeight.Medium,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis,
                             )
@@ -3451,15 +3604,17 @@ private fun PromptResultCard(
 private fun PromptSettingsStrip(
     settings: PromptSettings,
     mode: PromptMode,
+    thinkingDepth: PromptDepth,
     onModeChange: (PromptMode) -> Unit,
-    onOpenModelPicker: () -> Unit,
+    onDepthChange: (PromptDepth) -> Unit,
     onChange: (PromptSettings) -> Unit,
 ) {
+    val cardBg = if (IsDark) Color(0xFF131620) else Color.White
     Column(
         Modifier
             .fillMaxWidth()
             .clip(RoundedCornerShape(16.dp))
-            .background(W.surface)
+            .background(cardBg)
             .border(1.dp, W.line, RoundedCornerShape(16.dp))
             .padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp),
@@ -3474,48 +3629,65 @@ private fun PromptSettingsStrip(
                     color = W.ink,
                 )
             }
-            Text(if (Lang.en) "Model & Depth" else "النموذج والعمق", fontSize = 11.sp, color = W.muted)
+            Text(if (Lang.en) "Routing & Depth" else "التوجيه والوضوح", fontSize = 11.sp, color = W.muted)
         }
         HorizontalDivider(color = W.line.copy(alpha = 0.7f))
 
-        // Active model tier card -> opens Model & Depth Picker (Auto, Lite, Core, Max, Ultra)
-        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            Text(if (Lang.en) "Active Model Tier" else "نموذج التشغيل", fontSize = 12.sp, fontWeight = FontWeight.Bold, color = W.zinc700)
-            Row(
+        // G8-034, G8-038: Pinned Model Engine matching SettingsStrip.tsx (exclusively Naje Prompt / lite with Low / Medium / High)
+        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text(
+                if (Lang.en) "Pinned Model Engine" else "نموذج التشغيل المثبّت",
+                fontSize = 12.sp,
+                fontWeight = FontWeight.Bold,
+                color = W.zinc700,
+            )
+            Column(
                 Modifier
                     .fillMaxWidth()
                     .clip(RoundedCornerShape(12.dp))
                     .background(W.zinc50)
                     .border(1.dp, W.line, RoundedCornerShape(12.dp))
-                    .clickable(onClick = onOpenModelPicker)
                     .padding(horizontal = 14.dp, vertical = 12.dp),
-                verticalAlignment = Alignment.CenterVertically,
+                verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                Column(Modifier.weight(1f)) {
-                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Text(modelChoiceLabel(settings.defaultModel), fontSize = 13.sp, fontWeight = FontWeight.Bold, color = W.ink)
-                        val depthObj = PromptDepth.of(settings.thinkingLevel)
-                        Text(
-                            if (settings.defaultModel == "ultra") "Max" else depthObj.short,
-                            Modifier
-                                .clip(RoundedCornerShape(6.dp))
-                                .background(W.ink)
-                                .padding(horizontal = 6.dp, vertical = 2.dp),
-                            fontSize = 10.sp,
-                            fontFamily = FontFamily.Monospace,
-                            fontWeight = FontWeight.Bold,
-                            color = W.inverse,
-                        )
-                    }
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text("Naje Prompt", fontSize = 13.sp, fontWeight = FontWeight.ExtraBold, color = W.ink)
                     Text(
-                        if (Lang.en) "Tap to choose Auto, Naje Lite, Naje Core, Naje Max, or Naje Ultra and thinking depth."
-                        else "اضغط لتختار بين Auto وNaje Lite وNaje Core وNaje Max وNaje Ultra ومستوى العمق.",
-                        fontSize = 11.sp,
-                        color = W.muted,
-                        modifier = Modifier.padding(top = 4.dp),
+                        if (Lang.en) "Pinned" else "مثبّت",
+                        Modifier
+                            .clip(RoundedCornerShape(6.dp))
+                            .background(W.ink)
+                            .padding(horizontal = 6.dp, vertical = 2.dp),
+                        fontSize = 10.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = W.inverse,
                     )
                 }
-                Icon(if (Lang.en) LuChevronRight else LuChevronLeft, null, Modifier.size(16.dp), tint = W.muted)
+                Text(
+                    if (Lang.en) "Runs exclusively on the Naje Prompt engine with selectable depth levels (low / medium / high) from the composer."
+                    else "بيشتغل ناجي برومبت حصرياً على نموذج Naje Prompt السريع مع مستويات العمق الثلاثة (Low / Medium / High) من شريط الكتابة.",
+                    fontSize = 11.sp,
+                    lineHeight = 16.sp,
+                    color = W.muted,
+                )
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    listOf(PromptDepth.LOW, PromptDepth.MEDIUM, PromptDepth.HIGH).forEach { d ->
+                        val on = thinkingDepth == d
+                        Column(
+                            Modifier
+                                .weight(1f)
+                                .clip(RoundedCornerShape(10.dp))
+                                .background(if (on) W.ink else W.surface)
+                                .border(1.dp, if (on) W.ink else W.line, RoundedCornerShape(10.dp))
+                                .clickable { onDepthChange(d) }
+                                .padding(horizontal = 8.dp, vertical = 7.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                        ) {
+                            Text(d.short, fontSize = 11.sp, fontFamily = FontFamily.Monospace, fontWeight = FontWeight.Bold, color = if (on) W.inverse else W.ink)
+                            Text(d.label(), fontSize = 10.sp, color = if (on) W.inverse.copy(alpha = 0.8f) else W.muted, maxLines = 1)
+                        }
+                    }
+                }
             }
         }
 
@@ -3549,25 +3721,33 @@ private fun PromptSettingsStrip(
         }
 
         // Workflow options (no cost/price confirmation toggle per standing rule)
-        Column(
-            Modifier
-                .fillMaxWidth()
-                .clip(RoundedCornerShape(12.dp))
-                .border(1.dp, W.line, RoundedCornerShape(12.dp)),
-        ) {
-            PromptToggleRow(
-                title = if (Lang.en) "Show understanding" else "أظهر شو فهم ناجي",
-                hint = if (Lang.en) "Display what NAJE understood before copying" else "عرض ملخص شو فهم ناجي جوا بطاقة البرومبت",
-                checked = settings.showUnderstanding,
-                onToggle = { onChange(settings.copy(showUnderstanding = !settings.showUnderstanding)) },
+        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            Text(
+                if (Lang.en) "Workflow Options" else "خيارات مسار العمل",
+                fontSize = 12.sp,
+                fontWeight = FontWeight.Bold,
+                color = W.zinc700,
             )
-            HorizontalDivider(color = W.line.copy(alpha = 0.7f))
-            PromptToggleRow(
-                title = if (Lang.en) "Advanced edit" else "تحرير متقدم",
-                hint = if (Lang.en) "Editable goal, context, constraints, and references" else "تعديل الهدف والسياق والقيود والمراجع",
-                checked = settings.expertMode,
-                onToggle = { onChange(settings.copy(expertMode = !settings.expertMode)) },
-            )
+            Column(
+                Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(12.dp))
+                    .border(1.dp, W.line, RoundedCornerShape(12.dp)),
+            ) {
+                PromptToggleRow(
+                    title = if (Lang.en) "Show understanding" else "أظهر شو فهم ناجي",
+                    hint = if (Lang.en) "Show what NAJE understood" else "عرض ملخص شو فهم ناجي جوا بطاقة البرومبت",
+                    checked = settings.showUnderstanding,
+                    onToggle = { onChange(settings.copy(showUnderstanding = !settings.showUnderstanding)) },
+                )
+                HorizontalDivider(color = W.line.copy(alpha = 0.7f))
+                PromptToggleRow(
+                    title = if (Lang.en) "Advanced edit" else "تحرير متقدم",
+                    hint = if (Lang.en) "Editable goal, context, constraints, and output" else "تعديل الهدف والسياق والقيود والمخرج",
+                    checked = settings.expertMode,
+                    onToggle = { onChange(settings.copy(expertMode = !settings.expertMode)) },
+                )
+            }
         }
     }
 }
@@ -3598,6 +3778,7 @@ private fun PromptHistoryStrip(
     onDelete: (String) -> Unit,
     onClearAll: () -> Unit,
 ) {
+    val cardBg = if (IsDark) Color(0xFF131620) else Color.White
     var query by remember { mutableStateOf("") }
     val filtered = remember(items.toList(), query) {
         val q = query.trim().lowercase(Locale.ROOT)
@@ -3613,7 +3794,7 @@ private fun PromptHistoryStrip(
         Modifier
             .fillMaxWidth()
             .clip(RoundedCornerShape(16.dp))
-            .background(W.surface)
+            .background(cardBg)
             .border(1.dp, W.line, RoundedCornerShape(16.dp))
             .padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
@@ -3706,17 +3887,23 @@ private fun PromptHistoryStrip(
                                     SmallSquareBtn(LuCopy, if (Lang.en) "Copy" else "نسخ") { onCopy(item) }
                                     SmallSquareBtn(LuDownload, if (Lang.en) "Export" else "تصدير") { onExport(item) }
                                     SmallSquareBtn(LuTrash2, if (Lang.en) "Delete" else "حذف", tint = W.rose) { onDelete(item.id) }
-                                    Text(
-                                        if (Lang.en) "Open" else "فتح",
+                                    Row(
                                         Modifier
                                             .clip(RoundedCornerShape(8.dp))
                                             .background(W.ink)
                                             .clickable { onSelect(item) }
-                                            .padding(horizontal = 10.dp, vertical = 6.dp),
-                                        fontSize = 11.sp,
-                                        fontWeight = FontWeight.Bold,
-                                        color = W.inverse,
-                                    )
+                                            .padding(horizontal = 9.dp, vertical = 6.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(3.dp),
+                                    ) {
+                                        Text(
+                                            if (Lang.en) "Open" else "فتح",
+                                            fontSize = 11.sp,
+                                            fontWeight = FontWeight.Bold,
+                                            color = W.inverse,
+                                        )
+                                        Icon(LuArrowUpRightPrompt, null, Modifier.size(12.dp), tint = W.inverse)
+                                    }
                                 }
                             }
                             Text(
@@ -3750,134 +3937,551 @@ private fun SmallSquareBtn(icon: ImageVector, desc: String, tint: Color = W.zinc
     }
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
-@Composable
-private fun PromptModelTierSheet(
-    selectedModel: String,
-    selectedDepth: PromptDepth,
-    onSelect: (model: String, depth: PromptDepth) -> Unit,
-    onDismiss: () -> Unit,
-) {
-    var pickedModel by remember(selectedModel) { mutableStateOf(selectedModel) }
-    var pickedDepth by remember(selectedDepth) { mutableStateOf(selectedDepth) }
+/** G8-035: Mode switcher pills above Prompt composer on empty state (matching NajePrompt.tsx PromptBottomModeBar). */
+private data class PromptSwitchChip(
+    val id: String,
+    val type: String,
+    val labelAr: String,
+    val labelEn: String,
+    val icon: ImageVector,
+)
 
-    ModalBottomSheet(
-        onDismissRequest = onDismiss,
-        containerColor = Tile,
-        dragHandle = { NajeGrabber() },
+private val PROMPT_MODE_SWITCH_CHIPS = listOf(
+    PromptSwitchChip("text", "text", "دردشة نصوص", "Text Chat", LuMessageSquare),
+    PromptSwitchChip("prompt", "najePrompt", "صياغة برومبت", "Craft Prompt", LuWandSparkles),
+    PromptSwitchChip("ui", "ui", "بناء المواقع والتطبيقات", "Build Web UI", LuLayoutGrid),
+    PromptSwitchChip("image", "image", "توليد صور", "Create Images", LuImage),
+    PromptSwitchChip("video", "video", "توليد فيديو", "Generate Video", LuFilm),
+    PromptSwitchChip("agent", "agent", "وكيل ناجي", "Naje Agent", LuBotPrompt),
+    PromptSwitchChip("developer", "najeDeveloper", "طوّر مشروعي", "Upgrade My Project", LuCode2),
+    PromptSwitchChip("source", "najeSource", "من مصادرك", "From Sources", LuBookOpenPrompt),
+    PromptSwitchChip("brand", "najeBrand", "ناجي براند", "Naje Brand", LuPalette),
+    PromptSwitchChip("creative", "creative", "الاستوديو الإبداعي", "Creative Studio", LuSparkles),
+    PromptSwitchChip("cv", "najeCv", "بناء سيرة ذاتية", "Resume / CV", LuFileText),
+    PromptSwitchChip("voice", "voice", "استوديو الصوت", "Voice Studio", LuMic2Prompt),
+)
+
+@Composable
+private fun PromptModeSwitcherPills(
+    currentType: String,
+    onSelectType: (String) -> Unit,
+) {
+    val dark = IsDark
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .background(Color.Transparent)
+            .horizontalScroll(rememberScrollState())
+            .padding(start = 10.dp, end = 10.dp, top = 2.dp, bottom = 6.dp),
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        PROMPT_MODE_SWITCH_CHIPS.forEach { chip ->
+            val isActive = chip.type == currentType
+            val pillShape = RoundedCornerShape(12.dp)
+            val bg = when {
+                isActive && dark -> Color.White
+                isActive -> Color(0xFF18181B)
+                dark -> Color(0xFF131620)
+                else -> Color.White
+            }
+            val fg = when {
+                isActive && dark -> Color(0xFF09090B)
+                isActive -> Color.White
+                dark -> Color(0xFFE4E4E7)
+                else -> Color(0xFF3F3F46)
+            }
+            val borderCol = when {
+                isActive -> bg
+                dark -> Color(0xFF27272A)
+                else -> Color(0xE6E4E4E7)
+            }
+            Row(
+                modifier = Modifier
+                    .height(32.dp)
+                    .pressScale(.95f)
+                    .shadow(if (isActive) 2.dp else 1.dp, pillShape, ambientColor = Color(0x1A000000), spotColor = Color(0x1A000000))
+                    .clip(pillShape)
+                    .background(bg)
+                    .border(1.dp, borderCol, pillShape)
+                    .clickable { onSelectType(chip.type) }
+                    .padding(horizontal = 12.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                Icon(chip.icon, null, Modifier.size(14.dp), tint = fg.copy(alpha = if (isActive) 1f else 0.85f))
+                Text(
+                    text = if (Lang.en) chip.labelEn else chip.labelAr,
+                    color = fg,
+                    fontSize = 11.sp,
+                    fontWeight = if (isActive) FontWeight.Bold else FontWeight.SemiBold,
+                    maxLines = 1,
+                )
+            }
+        }
+    }
+}
+
+/**
+ * G8-035, G8-038 + Owner Standing Rules:
+ * - Dedicated PromptComposer matching src/components/najePrompt/PromptComposer.tsx 1:1
+ * - Transparent outer dock area
+ * - Send (ALWAYS send, never stop/call) + Mic on visual LEFT; Naje Prompt (lite-only + Low/Medium/High) + "+" on visual RIGHT
+ * - Attachments preview tray + imageIntent chips (Inspire / Rebuild)
+ * - No client-side prompt enhancement button/layer
+ */
+@Composable
+private fun PromptComposerDock(
+    draft: String,
+    onDraftChange: (String) -> Unit,
+    busy: Boolean,
+    busyHint: String,
+    hasReady: Boolean,
+    attachments: List<PromptAttachment>,
+    imageIntent: String,
+    onImageIntentChange: (String) -> Unit,
+    onRemoveAttachment: (Int) -> Unit,
+    onPickImage: () -> Unit,
+    onPickFile: () -> Unit,
+    thinkingDepth: PromptDepth,
+    onThinkingDepthChange: (PromptDepth) -> Unit,
+    onMic: () -> Unit,
+    onSend: () -> Unit,
+) {
+    val dark = IsDark
+    val wellBg = if (dark) Color(0xFF0C0D12) else Color.White
+    val borderDefault = if (dark) Color(0xCC27272A) else Color(0xCCE4E4E7)
+    val borderFocused = if (dark) Color(0xFF52525B) else Color(0xFFA1A1AA)
+    var focused by remember { mutableStateOf(false) }
+    val borderColor by animateColorAsState(
+        if (focused) borderFocused else borderDefault,
+        tween(150),
+        label = "promptComposerBorder",
+    )
+    val focusReq = remember { FocusRequester() }
+    var textValue by remember { mutableStateOf(TextFieldValue(draft, TextRange(draft.length))) }
+    LaunchedEffect(draft) {
+        if (draft != textValue.text) {
+            textValue = TextFieldValue(draft, TextRange(draft.length))
+        }
+    }
+    LaunchedEffect(ComposerFocus.tick) {
+        if (ComposerFocus.tick > 0) {
+            textValue = TextFieldValue(draft, TextRange(draft.length))
+            runCatching { focusReq.requestFocus() }
+        }
+    }
+
+    val phrases = if (Lang.en) PROMPT_COMPOSER_PHRASES_EN else PROMPT_COMPOSER_PHRASES_AR
+    var phraseIdx by remember { mutableIntStateOf(0) }
+    LaunchedEffect(draft.isEmpty(), busy, hasReady) {
+        if (!draft.isEmpty() || busy || hasReady) return@LaunchedEffect
+        while (true) {
+            delay(4500L)
+            phraseIdx = (phraseIdx + 1) % phrases.size
+        }
+    }
+    val placeholderText = when {
+        busy && busyHint.isNotBlank() -> busyHint
+        hasReady -> if (Lang.en) "Refine the prompt or ask for something new…" else "عدّل البرومبت أو اطلب شي جديد…"
+        else -> phrases[phraseIdx % phrases.size]
+    }
+
+    var attachMenuOpen by remember { mutableStateOf(false) }
+    var depthMenuOpen by remember { mutableStateOf(false) }
+    val hasImageAttach = attachments.any { it.kind == "image" }
+    val canSend = !busy && (draft.isNotBlank() || attachments.isNotEmpty())
+    val safeDepth = if (thinkingDepth == PromptDepth.XHIGH) PromptDepth.HIGH else thinkingDepth
+    val shape = RoundedCornerShape(24.dp)
+    val chipBorder = if (dark) Color(0xD927272A) else Color(0xD9E4E4E7)
+    val inputScroll = rememberScrollState()
+
+    Box(
+        modifier = Modifier
+            .fillMaxWidth()
+            .background(Color.Transparent)
+            .padding(start = 10.dp, end = 10.dp, top = 2.dp, bottom = 10.dp),
     ) {
         Column(
-            Modifier
+            modifier = Modifier
                 .fillMaxWidth()
-                .verticalScroll(rememberScrollState())
-                .padding(horizontal = 16.dp)
-                .padding(bottom = 28.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp),
-        ) {
-            Text(
-                if (Lang.en) "Choose model & depth" else "اختر النموذج وقوة التفكير",
-                style = MaterialTheme.typography.titleMedium,
-                color = Ink,
-                modifier = Modifier.padding(start = 4.dp, bottom = 2.dp),
-            )
-
-            // Auto + all Naje text tiers from Catalog.kt (Naje Lite, Naje Core, Naje Max, Naje Ultra — labels only)
-            val options = buildList {
-                add(
-                    Triple(
-                        "auto",
-                        "Auto",
-                        if (Lang.en) "NAJE picks based on your idea" else "ناجي بيختار الأنسب حسب فكرتك",
-                    ),
+                .onFocusChanged { focused = it.hasFocus }
+                .shadow(
+                    elevation = if (dark) 10.dp else 6.dp,
+                    shape = shape,
+                    ambientColor = if (dark) Color(0xB3000000) else Color(0x14000000),
+                    spotColor = if (dark) Color(0xB3000000) else Color(0x14000000),
                 )
-                TEXT_TIERS.forEach { t ->
-                    add(Triple(t.id, t.label, t.hint))
-                }
-            }
-
-            options.forEach { (id, label, hint) ->
-                val on = pickedModel == id
-                val badge = when (id) {
-                    "max" -> if (Lang.en) "Pro+" else "Pro وفوق"
-                    "ultra" -> "Ultra"
-                    else -> null
-                }
+                .clip(shape)
+                .background(wellBg)
+                .border(1.dp, borderColor, shape)
+                .padding(10.dp)
+                .animateContentSize(),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            // Attachment preview tray (ComposerAttachmentTray equivalent)
+            if (attachments.isNotEmpty()) {
                 Row(
-                    Modifier
+                    modifier = Modifier
                         .fillMaxWidth()
-                        .clip(RoundedCornerShape(14.dp))
-                        .background(if (on) W.zinc50 else Tile)
-                        .border(if (on) 1.5.dp else 1.dp, if (on) Ink else Line, RoundedCornerShape(14.dp))
-                        .clickable {
-                            pickedModel = id
-                            val allowed = PromptDepth.optionsForTier(id)
-                            if (pickedDepth !in allowed) pickedDepth = PromptDepth.defaultForTier(id)
-                            if (id == "ultra") pickedDepth = PromptDepth.XHIGH
-                        }
-                        .padding(horizontal = 14.dp, vertical = 12.dp),
+                        .horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Column(Modifier.weight(1f)) {
-                        Text(label, color = Ink, fontSize = 14.sp, fontWeight = if (on) FontWeight.Bold else FontWeight.SemiBold)
-                        if (hint.isNotBlank()) {
-                            Text(hint, color = Muted, fontSize = 12.sp, lineHeight = 17.sp, modifier = Modifier.padding(top = 2.dp))
-                        }
-                    }
-                    badge?.let {
-                        Text(
-                            it,
-                            Modifier
-                                .padding(horizontal = 8.dp)
-                                .clip(RoundedCornerShape(6.dp))
-                                .background(W.zinc100)
-                                .padding(horizontal = 7.dp, vertical = 2.dp),
-                            color = W.zinc700,
-                            fontSize = 11.sp,
-                            fontWeight = FontWeight.Bold,
-                        )
-                    }
-                    if (on) Icon(LuCheck, null, Modifier.size(18.dp), tint = Ink)
-                }
-            }
-
-            // Thinking depth strip (Low / Medium / High / Max)
-            if (pickedModel != "ultra") {
-                Column(Modifier.padding(top = 4.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text(
-                        if (Lang.en) "Thinking depth" else "قوة التفكير",
-                        color = Muted,
-                        fontSize = 12.sp,
-                        fontWeight = FontWeight.Bold,
-                        modifier = Modifier.padding(start = 4.dp),
-                    )
-                    val depths = PromptDepth.optionsForTier(pickedModel)
-                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        depths.forEach { d ->
-                            val on = pickedDepth == d
-                            Column(
-                                Modifier
-                                    .weight(1f)
-                                    .clip(RoundedCornerShape(12.dp))
-                                    .background(if (on) W.ink else W.zinc50)
-                                    .border(1.dp, if (on) W.ink else W.line, RoundedCornerShape(12.dp))
-                                    .clickable { pickedDepth = d }
-                                    .padding(horizontal = 8.dp, vertical = 9.dp),
-                                horizontalAlignment = Alignment.CenterHorizontally,
+                    attachments.forEachIndexed { idx, f ->
+                        Box(
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(12.dp))
+                                .background(W.zinc50)
+                                .border(1.dp, W.line, RoundedCornerShape(12.dp)),
+                        ) {
+                            if (f.kind == "image" && f.thumb != null) {
+                                Image(
+                                    bitmap = f.thumb.asImageBitmap(),
+                                    contentDescription = f.name,
+                                    contentScale = ContentScale.Crop,
+                                    modifier = Modifier.size(56.dp),
+                                )
+                            } else {
+                                Row(
+                                    modifier = Modifier.padding(start = 10.dp, end = 26.dp, top = 8.dp, bottom = 8.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                ) {
+                                    Icon(LuFileText, null, Modifier.size(14.dp), tint = W.ink)
+                                    Text(
+                                        f.name,
+                                        fontSize = 11.sp,
+                                        fontWeight = FontWeight.Bold,
+                                        color = W.ink,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                        modifier = Modifier.widthIn(max = 120.dp),
+                                    )
+                                }
+                            }
+                            Box(
+                                modifier = Modifier
+                                    .align(Alignment.TopEnd)
+                                    .padding(3.dp)
+                                    .size(18.dp)
+                                    .clip(CircleShape)
+                                    .background(Color(0xCC18181B))
+                                    .clickable { onRemoveAttachment(idx) },
+                                contentAlignment = Alignment.Center,
                             ) {
-                                Text(d.short, fontSize = 12.sp, fontFamily = FontFamily.Monospace, fontWeight = FontWeight.Bold, color = if (on) W.inverse else W.ink)
-                                Text(d.label(), fontSize = 10.sp, color = if (on) W.inverse.copy(alpha = 0.8f) else W.muted, maxLines = 1)
+                                Icon(LuX, if (Lang.en) "Remove" else "إزالة", Modifier.size(10.dp), tint = Color.White)
                             }
                         }
                     }
                 }
             }
 
-            Button(
-                onClick = { onSelect(pickedModel, pickedDepth) },
-                modifier = Modifier.fillMaxWidth().padding(top = 6.dp).heightIn(min = 48.dp),
-                shape = RoundedCornerShape(12.dp),
+            // Image intent chips (Inspire / Rebuild this)
+            if (hasImageAttach) {
+                Row(
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = 2.dp),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    listOf(
+                        "inspire" to (if (Lang.en) "Inspire" else "استلهام"),
+                        "rebuild" to (if (Lang.en) "Rebuild this" else "أعد بناء هاد"),
+                    ).forEach { (id, lbl) ->
+                        val on = imageIntent == id
+                        Text(
+                            lbl,
+                            Modifier
+                                .height(28.dp)
+                                .clip(RoundedCornerShape(8.dp))
+                                .background(if (on) W.ink else W.surface)
+                                .border(1.dp, if (on) W.ink else W.line, RoundedCornerShape(8.dp))
+                                .clickable { onImageIntentChange(id) }
+                                .padding(horizontal = 10.dp, vertical = 5.dp),
+                            color = if (on) W.inverse else W.zinc700,
+                            fontSize = 11.sp,
+                            fontWeight = FontWeight.Bold,
+                        )
+                    }
+                }
+            }
+
+            // Auto-resizing textarea (min 40dp, max 168dp)
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 6.dp, vertical = 2.dp)
+                    .heightIn(min = 40.dp, max = 168.dp)
+                    .verticalScroll(inputScroll),
+                contentAlignment = Alignment.TopStart,
             ) {
-                Text(if (Lang.en) "Apply" else "اعتماد", fontWeight = FontWeight.Bold)
+                if (draft.isEmpty()) {
+                    Text(
+                        text = placeholderText,
+                        color = if (dark) Color(0xFF71717A) else Color(0xFFA1A1AA),
+                        fontSize = 13.5.sp,
+                        lineHeight = 20.sp,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+                BasicTextField(
+                    value = textValue,
+                    onValueChange = { nextVal ->
+                        textValue = nextVal
+                        onDraftChange(nextVal.text)
+                    },
+                    enabled = !busy,
+                    modifier = Modifier.fillMaxWidth().focusRequester(focusReq),
+                    textStyle = TextStyle(
+                        color = if (dark) Color(0xFFF4F4F5) else Color(0xFF18181B),
+                        fontSize = 13.5.sp,
+                        lineHeight = 20.sp,
+                        textDirection = TextDirection.Content,
+                    ),
+                    cursorBrush = SolidColor(W.ink),
+                )
+            }
+
+            // Bottom Actions Row (Owner Standing Rule: visual LEFT = Send + Mic; visual RIGHT = Model/Depth + "+")
+            CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    // Visual LEFT: Send (always send, never stop) + Mic
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(34.dp)
+                                .pressScale(.92f)
+                                .clip(RoundedCornerShape(12.dp))
+                                .background(
+                                    if (canSend) (if (dark) Color(0xFFF4F4F5) else Color(0xFF18181B))
+                                    else (if (dark) Color(0xFF27272A) else Color(0xFFE4E4E7)),
+                                )
+                                .clickable(enabled = canSend, onClick = onSend)
+                                .semantics { contentDescription = if (Lang.en) "Send" else "إرسال" },
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Icon(
+                                LuArrowUpBold,
+                                null,
+                                Modifier.size(16.dp),
+                                tint = if (canSend) (if (dark) Color(0xFF09090B) else Color.White)
+                                else (if (dark) Color(0xFF52525B) else Color(0xFFA1A1AA)),
+                            )
+                        }
+
+                        Box(
+                            modifier = Modifier
+                                .size(34.dp)
+                                .alpha(if (busy) 0.45f else 1f)
+                                .pressScale(.92f)
+                                .clip(RoundedCornerShape(12.dp))
+                                .background(Color.Transparent)
+                                .border(1.dp, chipBorder, RoundedCornerShape(12.dp))
+                                .clickable(enabled = !busy, onClick = onMic)
+                                .semantics { contentDescription = if (Lang.en) "Voice input" else "تسجيل صوتي" },
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Icon(
+                                LuMic,
+                                null,
+                                Modifier.size(15.dp),
+                                tint = if (dark) Color(0xFFD4D4D8) else Color(0xFF3F3F46),
+                            )
+                        }
+                    }
+
+                    // Visual RIGHT: Naje Prompt (lite-only + Low/Medium/High) + "+" Attach
+                    Row(
+                        modifier = Modifier.weight(1f),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.End),
+                    ) {
+                        // G8-038: NajeModelTierSelector (allowedTiers=['lite'], tierLabelOverrides={lite:'Naje Prompt'}, dropDirection='up', disabled=busy)
+                        Box {
+                            Row(
+                                modifier = Modifier
+                                    .height(34.dp)
+                                    .alpha(if (busy) 0.5f else 1f)
+                                    .pressScale(.96f)
+                                    .clip(RoundedCornerShape(12.dp))
+                                    .background(Color.Transparent)
+                                    .border(1.dp, if (depthMenuOpen) W.ink else chipBorder, RoundedCornerShape(12.dp))
+                                    .clickable(enabled = !busy) { depthMenuOpen = !depthMenuOpen }
+                                    .padding(horizontal = 10.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(5.dp),
+                            ) {
+                                Text(
+                                    text = safeDepth.short,
+                                    color = (if (dark) Color(0xFFE4E4E7) else Color(0xFF27272A)).copy(alpha = 0.78f),
+                                    fontSize = 10.sp,
+                                    fontFamily = FontFamily.Monospace,
+                                    fontWeight = FontWeight.Bold,
+                                    maxLines = 1,
+                                )
+                                Text(
+                                    text = "Naje Prompt",
+                                    color = if (dark) Color(0xFFE4E4E7) else Color(0xFF27272A),
+                                    fontSize = 11.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    maxLines = 1,
+                                )
+                            }
+
+                            DropdownMenu(
+                                expanded = depthMenuOpen,
+                                onDismissRequest = { depthMenuOpen = false },
+                                modifier = Modifier
+                                    .width(220.dp)
+                                    .border(1.dp, W.line, RoundedCornerShape(16.dp)),
+                                shape = RoundedCornerShape(16.dp),
+                                containerColor = if (dark) Color(0xFF09090B) else Color.White,
+                                shadowElevation = 12.dp,
+                            ) {
+                                CompositionLocalProvider(LocalLayoutDirection provides if (Lang.en) LayoutDirection.Ltr else LayoutDirection.Rtl) {
+                                    Column(
+                                        modifier = Modifier.padding(8.dp),
+                                        verticalArrangement = Arrangement.spacedBy(6.dp),
+                                    ) {
+                                        Row(
+                                            modifier = Modifier.fillMaxWidth().padding(horizontal = 4.dp, vertical = 2.dp),
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                        ) {
+                                            Icon(LuCpuPrompt, null, Modifier.size(13.dp), tint = W.muted)
+                                            Text("Naje Prompt", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = W.muted)
+                                        }
+                                        HorizontalDivider(color = W.line.copy(alpha = 0.7f))
+                                        // Pinned single tier row (Naje Prompt / lite)
+                                        Row(
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .clip(RoundedCornerShape(10.dp))
+                                                .background(W.zinc100)
+                                                .border(1.dp, W.ink.copy(alpha = 0.7f), RoundedCornerShape(10.dp))
+                                                .padding(horizontal = 10.dp, vertical = 7.dp),
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.SpaceBetween,
+                                        ) {
+                                            Column {
+                                                Text("Naje Prompt", fontSize = 12.sp, fontWeight = FontWeight.Bold, color = W.ink)
+                                                Text(if (Lang.en) "Prompt" else "البرومبت", fontSize = 10.sp, color = W.muted)
+                                            }
+                                            Icon(LuCheck, null, Modifier.size(14.dp), tint = W.ink)
+                                        }
+                                        Text(
+                                            if (Lang.en) "Thinking Strength" else "قوة التفكير",
+                                            fontSize = 10.5.sp,
+                                            fontWeight = FontWeight.Bold,
+                                            color = W.muted,
+                                            modifier = Modifier.padding(start = 4.dp, top = 2.dp),
+                                        )
+                                        listOf(PromptDepth.LOW, PromptDepth.MEDIUM, PromptDepth.HIGH).forEach { opt ->
+                                            val active = safeDepth == opt
+                                            Row(
+                                                modifier = Modifier
+                                                    .fillMaxWidth()
+                                                    .clip(RoundedCornerShape(10.dp))
+                                                    .background(if (active) W.ink else Color.Transparent)
+                                                    .clickable {
+                                                        onThinkingDepthChange(opt)
+                                                        depthMenuOpen = false
+                                                    }
+                                                    .padding(horizontal = 10.dp, vertical = 7.dp),
+                                                verticalAlignment = Alignment.CenterVertically,
+                                                horizontalArrangement = Arrangement.SpaceBetween,
+                                            ) {
+                                                Row(
+                                                    verticalAlignment = Alignment.CenterVertically,
+                                                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                                ) {
+                                                    Text(
+                                                        opt.short,
+                                                        fontSize = 11.sp,
+                                                        fontFamily = FontFamily.Monospace,
+                                                        fontWeight = FontWeight.Bold,
+                                                        color = if (active) W.inverse else W.ink,
+                                                    )
+                                                    Text(
+                                                        opt.label(),
+                                                        fontSize = 10.5.sp,
+                                                        color = if (active) W.inverse.copy(alpha = 0.8f) else W.muted,
+                                                    )
+                                                }
+                                                if (active) Icon(LuCheck, null, Modifier.size(13.dp), tint = W.inverse)
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+
+                        // "+" Attachments Menu button
+                        Box {
+                            Box(
+                                modifier = Modifier
+                                    .size(34.dp)
+                                    .alpha(if (busy) 0.4f else 1f)
+                                    .pressScale(.92f)
+                                    .clip(RoundedCornerShape(12.dp))
+                                    .background(if (attachMenuOpen) W.ink else Color.Transparent)
+                                    .border(1.dp, if (attachMenuOpen) W.ink else chipBorder, RoundedCornerShape(12.dp))
+                                    .clickable(enabled = !busy) { attachMenuOpen = !attachMenuOpen }
+                                    .semantics { contentDescription = if (Lang.en) "Attach a file" else "إرفاق ملف" },
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                Icon(
+                                    LuPlus,
+                                    null,
+                                    Modifier.size(16.dp),
+                                    tint = if (attachMenuOpen) W.inverse else (if (dark) Color(0xFFD4D4D8) else Color(0xFF3F3F46)),
+                                )
+                            }
+
+                            DropdownMenu(
+                                expanded = attachMenuOpen,
+                                onDismissRequest = { attachMenuOpen = false },
+                                modifier = Modifier
+                                    .width(224.dp)
+                                    .border(1.dp, W.line, RoundedCornerShape(16.dp)),
+                                shape = RoundedCornerShape(16.dp),
+                                containerColor = if (dark) Color(0xFF161923) else Color.White,
+                                shadowElevation = 12.dp,
+                            ) {
+                                CompositionLocalProvider(LocalLayoutDirection provides if (Lang.en) LayoutDirection.Ltr else LayoutDirection.Rtl) {
+                                    Column(Modifier.padding(6.dp)) {
+                                        PromptAttachRow(
+                                            icon = LuPaperclip,
+                                            label = if (Lang.en) "Attach document / file" else "إرفاق ملف أو مستند",
+                                            hint = "PDF · TXT · DOCX",
+                                            onClick = {
+                                                attachMenuOpen = false
+                                                onPickFile()
+                                            },
+                                        )
+                                        PromptAttachRow(
+                                            icon = LuImage,
+                                            label = if (Lang.en) "Reference image" else "صورة مرجعية للتصميم",
+                                            hint = if (Lang.en) "PNG, JPG, WebP" else "للاستلهام أو إعادة البناء",
+                                            onClick = {
+                                                attachMenuOpen = false
+                                                onPickImage()
+                                            },
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
             }
         }
     }

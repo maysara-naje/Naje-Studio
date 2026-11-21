@@ -3,8 +3,11 @@ package com.qelva.naje
 import androidx.compose.animation.core.*
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.hoverable
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsHoveredAsState
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
@@ -20,6 +23,7 @@ import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalConfiguration
@@ -49,6 +53,16 @@ import kotlinx.coroutines.launch
     val dx = remember { Animatable(0f) }; val scope = rememberCoroutineScope(); val hap = LocalHapticFeedback.current
     val wPx = with(LocalDensity.current) { width.toPx() }; var viewer by remember { mutableStateOf<Int?>(null) }
     val settle = remember { Animatable(1f) }
+    val topHover = remember { MutableInteractionSource() }
+    val topHovered by topHover.collectIsHoveredAsState()
+    var topPressed by remember(urls, top) { mutableStateOf(false) }
+    val calm = reducedMotion()
+    // G4-078: group-hover:scale-105 transition duration-300 on the active deck image card
+    val topImgScale by animateFloatAsState(
+        targetValue = if (topHovered || topPressed) 1.05f else 1f,
+        animationSpec = tween(durationMillis = if (calm) 1 else 300, easing = FastOutSlowInEasing),
+        label = "deckImgScale",
+    )
     fun advance(dir: Int) = scope.launch {
         hap.performHapticFeedback(HapticFeedbackType.TextHandleMove)
         dx.animateTo(dir * wPx * 1.25f, spring(dampingRatio = .82f, stiffness = 420f))
@@ -71,13 +85,30 @@ import kotlinx.coroutines.launch
                         alpha = if (layer == 0) 1f else (1f - .18f * eff) }
                     .shadow(if (layer == 0) 10.dp else 3.dp, RoundedCornerShape(18.dp), clip = false)
                     .clip(RoundedCornerShape(18.dp)).background(Raised).border(1.dp, Line, RoundedCornerShape(18.dp))
-                    .then(if (layer == 0) Modifier.pointerInput(urls, top) {
+                    .then(if (layer == 0) Modifier.hoverable(topHover).pointerInput(urls, top) {
+                        awaitPointerEventScope {
+                            while (true) {
+                                val ev = awaitPointerEvent(PointerEventPass.Initial)
+                                topPressed = ev.changes.any { it.pressed }
+                            }
+                        }
+                    }.pointerInput(urls, top) {
                         detectHorizontalDragGestures(onDragEnd = {
+                            topPressed = false
                             if (kotlin.math.abs(dx.value) > wPx * .28f) advance(if (dx.value > 0) 1 else -1)
                             else scope.launch { dx.animateTo(0f, spring(dampingRatio = .5f, stiffness = 500f)) } },
-                            onDragCancel = { scope.launch { dx.animateTo(0f, spring()) } }) { ch, d -> ch.consume(); scope.launch { dx.snapTo(dx.value + d) } }
+                            onDragCancel = { topPressed = false; scope.launch { dx.animateTo(0f, spring()) } }) { ch, d -> ch.consume(); scope.launch { dx.snapTo(dx.value + d) } }
                     }.pointerInput(urls, top) { detectTapGestures(onDoubleTap = { viewer = top }, onTap = { viewer = top }) } else Modifier)) {
-                    AsyncImage(imageModel(urls[idx]), null, Modifier.fillMaxSize().background(Raised).inkWipe(urls[idx]), contentScale = ContentScale.Crop)
+                    AsyncImage(
+                        imageModel(urls[idx]),
+                        null,
+                        Modifier
+                            .fillMaxSize()
+                            .then(if (layer == 0) Modifier.graphicsLayer { scaleX = topImgScale; scaleY = topImgScale } else Modifier)
+                            .background(Raised)
+                            .inkWipe(urls[idx]),
+                        contentScale = ContentScale.Crop,
+                    )
                 }
             }
         }

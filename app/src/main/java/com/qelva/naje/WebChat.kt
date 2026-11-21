@@ -1445,8 +1445,8 @@ fun WebChatScreen(preview: Boolean, type: String, draft: String = "", sample: Li
     if (paywall) PaywallSheet { paywall = false }
     risk?.let { (p, r) -> TextRiskSheet(r, onPro = { risk = null; st.imageModel = "nova"; send(p, resend = true, ack = true, forceModel = "nova") }, onKeep = { risk = null; send(p, resend = true, ack = true) }) { risk = null } }
     if (showAttachSkills) SkillsSheet { showAttachSkills = false }
-        if (showTmpl) TemplateSheet(if (type == "video") VIDEO_TEMPLATES else IMAGE_TEMPLATES, tmpl, { tmpl = it; showTmpl = false }) { showTmpl = false }
-    NajeImageStudioModal(
+        if (showTmpl) TemplateSheet(if (type == "video") VIDEO_TEMPLATES else IMAGE_TEMPLATES, tmpl, { tmpl = it; showTmpl = false }, isVideo = type == "video") { showTmpl = false }
+    NajeImageStudioDialog(
         isOpen = showImageStudioModal,
         onClose = { showImageStudioModal = false },
         initialTab = imageStudioTab,
@@ -1459,7 +1459,7 @@ fun WebChatScreen(preview: Boolean, type: String, draft: String = "", sample: Li
         onPickReferenceImage = { picker.launch(arrayOf("image/*")) },
         onRemoveFile = { i -> val id = files.getOrNull(i)?.optLong("id") ?: 0L; if (id != 0L) { loads.remove(id)?.cancel(); thumbs.remove(id); prog.remove(id); payloads.remove(id) }; if (i in files.indices) files.removeAt(i) },
     )
-    NajeVideoStudioModal(
+    NajeVideoStudioDialog(
         isOpen = showVideoStudioModal,
         onClose = { showVideoStudioModal = false },
         selectedTemplate = tmpl,
@@ -1720,24 +1720,11 @@ private fun siteKind(type: String): SiteKind? {
             Spacer(Modifier.height(12.dp))
 
             if (found.isEmpty()) {
-                val dashColor = if (dark) Color(0xFF1F2937) else Color(0xFFE5E7EB)
-                Box(
-                    Modifier
-                        .fillMaxWidth()
-                        .clip(RoundedCornerShape(16.dp))
-                        .background(if (dark) Color(0x66111827) else Color(0xFFF9FAFB))
-                        .drawBehind {
-                            drawRoundRect(
-                                color = dashColor,
-                                cornerRadius = CornerRadius(16.dp.toPx(), 16.dp.toPx()),
-                                style = Stroke(width = 1.dp.toPx(), pathEffect = PathEffect.dashPathEffect(floatArrayOf(10f, 8f), 0f)),
-                            )
-                        }
-                        .padding(32.dp),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Text(if (en) "No matching styles found" else "ما في أنماط مطابقة لبحثك", color = if (dark) Color(0xFF9CA3AF) else Color(0xFF6B7280), fontSize = 12.sp)
-                }
+                DashedEmptyStylesCard(
+                    text = if (en) {
+                        if (isVideo) "No matching video styles found" else "No matching styles found"
+                    } else "ما في أنماط مطابقة لبحثك",
+                )
             } else {
                 Column(verticalArrangement = Arrangement.spacedBy(gap)) {
                     found.chunked(cols).forEach { row ->
@@ -1745,17 +1732,13 @@ private fun siteKind(type: String): SiteKind? {
                             row.forEach { t ->
                                 val on = t.id == sel?.id
                                 val interaction = remember { MutableInteractionSource() }
-                                val pressed by interaction.collectIsPressedAsState()
-                                val imgScale by animateFloatAsState(
-                                    targetValue = if (pressed || on) 1.05f else 1f,
-                                    animationSpec = tween(300, easing = FastOutSlowInEasing),
-                                    label = "tmplScale",
-                                )
+                                val imgScale = rememberImageHoverScale(interaction, active = on)
                                 val cardShape = RoundedCornerShape(16.dp)
                                 val borderColor = if (on) (if (dark) Color(0xFFF4F4F5) else Color(0xFF18181B)) else (if (dark) Color(0xFF1F2937) else Color(0xFFE5E7EB))
                                 Column(
                                     Modifier
                                         .weight(1f)
+                                        .hoverable(interaction)
                                         .then(if (on && isVideo) Modifier.border(2.dp, if (dark) Color(0x33FFFFFF) else Color(0x3318181B), cardShape) else Modifier)
                                         .then(if (!on && !dark) Modifier.shadow(1.dp, cardShape, ambientColor = Color(0x0D000000), spotColor = Color(0x0D000000)) else Modifier)
                                         .clip(cardShape)
@@ -1774,7 +1757,7 @@ private fun siteKind(type: String): SiteKind? {
                                             Modifier.matchParentSize().background(
                                                 Brush.verticalGradient(
                                                     0f to Color.Transparent,
-                                                    0.55f to Color.Black.copy(alpha = 0.30f),
+                                                    0.50f to Color.Black.copy(alpha = 0.35f),
                                                     1f to Color.Black.copy(alpha = 0.90f),
                                                 ),
                                             ),
@@ -2428,18 +2411,69 @@ fun playSample(voice: String) { runCatching { samplePlayer?.release(); samplePla
 
 /** web NajeImageStudioModal styles tab / TextChatPanel template gallery (50 image + 50 video templates with the web thumbnails) */
 @OptIn(ExperimentalMaterial3Api::class)
-@Composable fun TemplateSheet(list: List<Tmpl>, sel: Tmpl?, pick: (Tmpl?) -> Unit, dismiss: () -> Unit) = ModalBottomSheet(dismiss, containerColor = Bar, dragHandle = { NajeGrabber() }) {
+@Composable fun TemplateSheet(list: List<Tmpl>, sel: Tmpl?, pick: (Tmpl?) -> Unit, isVideo: Boolean = false, dismiss: () -> Unit) = ModalBottomSheet(dismiss, containerColor = Bar, dragHandle = { NajeGrabber() }) {
     var q by remember { mutableStateOf("") }
+    val en = Lang.en
+    val filtered = remember(list, q) {
+        val trimmed = q.trim()
+        if (trimmed.isEmpty()) list
+        else list.filter { it.name.contains(trimmed, ignoreCase = true) || it.desc.contains(trimmed, ignoreCase = true) }
+    }
     Column(Modifier.padding(horizontal = 16.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) { Text(tr(R.string.s_8fbc9e90), style = MaterialTheme.typography.titleMedium, color = Ink, modifier = Modifier.weight(1f)); if (sel != null) TextButton({ pick(null) }) { Text(tr(R.string.s_1c639f6d)) } }
         OutlinedTextField(q, { q = it }, Modifier.fillMaxWidth().padding(vertical = 8.dp), placeholder = { Text(tr(R.string.s_12e5f2f8)) }, singleLine = true, leadingIcon = { Icon(Icons.Outlined.Search, null) }, shape = RoundedCornerShape(12.dp))
-        androidx.compose.foundation.lazy.grid.LazyVerticalGrid(androidx.compose.foundation.lazy.grid.GridCells.Fixed(3), Modifier.heightIn(max = 560.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp), contentPadding = PaddingValues(bottom = 32.dp)) {
-            val f = list.filter { q.isBlank() || it.name.contains(q) || it.desc.contains(q) }
-            items(f.size) { i -> val t = f[i]
-                Column(Modifier.clip(RoundedCornerShape(12.dp)).border(if (t == sel) 2.dp else 1.dp, if (t == sel) Ink else Line, RoundedCornerShape(12.dp)).clickable { pick(if (t == sel) null else t) }) {
-                    coil.compose.AsyncImage(t.thumb?.let { "file:///android_asset/$it" }, t.name, Modifier.fillMaxWidth().aspectRatio(1f).background(Raised), contentScale = androidx.compose.ui.layout.ContentScale.Crop)
-                    Text(t.name, Modifier.padding(6.dp), fontSize = 11.sp, color = Ink, maxLines = 2, lineHeight = 14.sp)
-                    if (t.requiresPhoto) Text(tr(R.string.s_44ed7169), Modifier.padding(start = 6.dp, bottom = 6.dp), fontSize = 10.sp, color = Muted) } }
+        if (filtered.isEmpty()) {
+            DashedEmptyStylesCard(
+                text = if (en) {
+                    if (isVideo) "No matching video styles found" else "No matching styles found"
+                } else "ما في أنماط مطابقة لبحثك",
+                modifier = Modifier.padding(bottom = 24.dp),
+            )
+        } else {
+            androidx.compose.foundation.lazy.grid.LazyVerticalGrid(androidx.compose.foundation.lazy.grid.GridCells.Fixed(3), Modifier.heightIn(max = 560.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp), contentPadding = PaddingValues(bottom = 32.dp)) {
+                items(filtered.size, key = { filtered[it].id }) { i ->
+                    val t = filtered[i]
+                    val on = t == sel
+                    val interaction = remember { MutableInteractionSource() }
+                    val imgScale = rememberImageHoverScale(interaction, active = on)
+                    Column(
+                        Modifier
+                            .hoverable(interaction)
+                            .clip(RoundedCornerShape(12.dp))
+                            .border(if (on) 2.dp else 1.dp, if (on) Ink else Line, RoundedCornerShape(12.dp))
+                            .clickable(interactionSource = interaction, indication = null) { pick(if (on) null else t) },
+                    ) {
+                        Box(Modifier.fillMaxWidth().aspectRatio(1f).clipToBounds().background(Raised)) {
+                            coil.compose.AsyncImage(
+                                t.thumb?.let { "file:///android_asset/$it" },
+                                t.name,
+                                Modifier.fillMaxSize().graphicsLayer { scaleX = imgScale; scaleY = imgScale },
+                                contentScale = androidx.compose.ui.layout.ContentScale.Crop,
+                            )
+                            Box(
+                                Modifier.matchParentSize().background(
+                                    Brush.verticalGradient(
+                                        0f to Color.Transparent,
+                                        0.50f to Color.Black.copy(alpha = 0.35f),
+                                        1f to Color.Black.copy(alpha = 0.90f),
+                                    ),
+                                ),
+                            )
+                            Text(
+                                t.name,
+                                Modifier.align(Alignment.BottomStart).fillMaxWidth().padding(6.dp),
+                                fontSize = 11.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = Color.White,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                style = TextStyle(shadow = Shadow(Color.Black.copy(alpha = 0.65f), Offset(0f, 1.5f), 4f)),
+                            )
+                        }
+                        if (t.requiresPhoto) Text(tr(R.string.s_44ed7169), Modifier.padding(horizontal = 6.dp, vertical = 4.dp), fontSize = 10.sp, color = Muted)
+                    }
+                }
+            }
         }
     }
 }

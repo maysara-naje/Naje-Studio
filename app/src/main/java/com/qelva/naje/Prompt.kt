@@ -989,7 +989,43 @@ private fun humanPromptError(err: Throwable): String {
     return localizePromptEngineMessage("تعذّر بناء البرومبت هاللحظة. جرّب مرة ثانية بعد شوي.")
 }
 
+/** G8-061: Full buildPromptMarkdownExport download to device Downloads (API 29+ MediaStore.Downloads / legacy external Downloads) with FileProvider share fallback. */
 private fun sharePromptMarkdown(ctx: Context, filename: String, content: String) {
+    val savedToDownloads = runCatching {
+        val bytes = content.toByteArray(Charsets.UTF_8)
+        if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.Q) {
+            val values = android.content.ContentValues().apply {
+                put(android.provider.MediaStore.Downloads.DISPLAY_NAME, filename)
+                put(android.provider.MediaStore.Downloads.MIME_TYPE, "text/markdown")
+                put(android.provider.MediaStore.Downloads.RELATIVE_PATH, android.os.Environment.DIRECTORY_DOWNLOADS)
+                put(android.provider.MediaStore.Downloads.IS_PENDING, 1)
+            }
+            val resolver = ctx.contentResolver
+            val uri = resolver.insert(android.provider.MediaStore.Downloads.EXTERNAL_CONTENT_URI, values)
+                ?: return@runCatching false
+            resolver.openOutputStream(uri)?.use { it.write(bytes) } ?: return@runCatching false
+            values.clear()
+            values.put(android.provider.MediaStore.Downloads.IS_PENDING, 0)
+            resolver.update(uri, values, null, null)
+            true
+        } else {
+            val dir = ctx.getExternalFilesDir(android.os.Environment.DIRECTORY_DOWNLOADS)
+                ?: File(ctx.cacheDir, "docs").apply { mkdirs() }
+            if (!dir.exists()) dir.mkdirs()
+            File(dir, filename).writeBytes(bytes)
+            true
+        }
+    }.getOrDefault(false)
+
+    if (savedToDownloads) {
+        Toast.makeText(
+            ctx,
+            if (Lang.en) "Downloaded $filename" else "تم تنزيل الملف $filename",
+            Toast.LENGTH_SHORT,
+        ).show()
+        return
+    }
+
     runCatching {
         val dir = File(ctx.cacheDir, "docs").apply { mkdirs() }
         val file = File(dir, filename)

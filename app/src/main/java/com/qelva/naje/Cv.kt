@@ -276,20 +276,82 @@ fun CvStudio(preview: Boolean, startTab: Int = 0, gate: Boolean = false) {
     val docLine = if (cv.optString("lang") == "en") "OUTPUT LANGUAGE: English only. Ignore any earlier instruction to answer in Arabic. Return only the requested text. Never invent employers, metrics, GPA, or certificates."
         else "لغة المخرجات: العربية فقط. أرجع النص المطلوب فقط. لا تخترع جهات عمل أو أرقاماً أو معدلات أو شهادات."
     fun clean(s: String) = s.replace(Regex("^[\"«]|[\"»]$"), "").trim()
-    /** Same prompts as NajeCv.tsx `polish()`. */
-    fun polish(kind: String, id: String? = null) { if (busy != null) return; busy = kind + (id ?: "")
-        scope.launch { runCatching {
-            val truth = CvJs.const(ctx, "NAJE_CV_TRUTH"); val facts = CvJs.str(ctx, "cvFactsForPrompt", cv)
-            when (kind) {
-                "summary" -> { val s = clean(cvLite("$truth\n${CvJs.str(ctx, "summaryPolishInstruction", cv)}\n$facts\nالملخص الحالي:\n${cv.optString("summary").ifBlank { "لا يوجد" }}\n$docLine")); require(s.isNotBlank()); upd { it.put("summary", s) }; toast = w(ctx, "cv.toast.summary") }
-                "headline" -> { val s = clean(cvLite("$truth\nحسّن المسمّى الوظيفي ليكون تصنيف مهني واضح في 3–7 كلمات. لا ترفع الرتبة إن لم تُذكر. أرجع المسمّى فقط.\nالحالي: ${cv.optString("headline").ifBlank { "لا يوجد" }}\n$facts\n$docLine")).lines().first().take(80); require(s.isNotBlank()); upd { it.put("headline", s) }; toast = w(ctx, "cv.toast.headline") }
-                "cover" -> { val s = clean(cvLite("$truth\nاكتب خطاب تغطية مهني قصير (120–180 كلمة) من الحقائق التالية فقط. لا تخترع أرقاماً أو جهات أو معدلات أو شهادات. أرجع النص فقط.\n$facts\nإعلان الوظيفة:\n${cv.optString("jobPosting").ifBlank { "غير مرفق" }}\nخطاب حالي:\n${cv.optString("coverLetter").ifBlank { "لا يوجد" }}\n$docLine")); require(s.isNotBlank()); upd { it.put("coverLetter", s) }; toast = w(ctx, "cv.toast.cover") }
-                "linkedin" -> { val s = clean(cvLite("$truth\nWrite a LinkedIn About section in the first person, 80–140 words, using ONLY the facts below. Do not invent employers, metrics, GPA, or certificates. Return only the text.\n$facts\nCurrent draft:\n${cv.optString("linkedinAbout").ifBlank { "none" }}\n$docLine")); require(s.isNotBlank()); upd { it.put("linkedinAbout", s) }; toast = w(ctx, "cv.toast.linkedin") }
-                "bio" -> { val s = clean(cvLite("$truth\nWrite a short professional bio in two sentences, under 60 words, using ONLY the facts below. Do not invent employers, metrics, GPA, or certificates. Return only the text.\n$facts\nCurrent draft:\n${cv.optString("shortBio").ifBlank { "none" }}\n$docLine")); require(s.isNotBlank()); upd { it.put("shortBio", s) }; toast = w(ctx, "cv.toast.bio") }
-                "exp" -> { val e = cv.getJSONArray("experiences").objs().first { it.optString("id") == id }
-                    val s = cvLite("$truth\nحوّل مهام هذه الوظيفة إلى 3–5 نقاط سيرة: فعل قوي + ماذا. إن لم يوجد رقم في النص لا تخترع رقماً. سطر لكل نقطة. بدون مقدمات.\nالمسمّى: ${e.optString("title")}\nالجهة: ${e.optString("company")}\nالنص:\n${e.optString("bullets").ifBlank { e.optString("title") }}\n$docLine").trim(); require(s.isNotBlank())
-                    upd { c -> c.getJSONArray("experiences").objs().first { it.optString("id") == id }.put("bullets", s) }; toast = w(ctx, "cv.toast.bullets") }
-            } }.onFailure { toast = if (it is IllegalArgumentException) w(ctx, "cv.toast.fail") else it.message ?: w(ctx, "cv.toast.fail") }; busy = null } }
+    /** G8-054: Exact 1:1 prompts from NajeCv.tsx `polish()` (summary, headline, cover, linkedin, bio, course, exp). */
+    fun polish(kind: String, id: String? = null) {
+        if (busy != null) return
+        busy = kind + (id ?: "")
+        scope.launch {
+            fun notifyToast(msg: String) {
+                toast = msg
+                Toast.makeText(ctx, msg, Toast.LENGTH_SHORT).show()
+            }
+            runCatching {
+                val truth = CvJs.const(ctx, "NAJE_CV_TRUTH")
+                val facts = CvJs.str(ctx, "cvFactsForPrompt", cv)
+                when (kind) {
+                    "summary" -> {
+                        val s = clean(cvLite("$truth\n${CvJs.str(ctx, "summaryPolishInstruction", cv)}\n$facts\nالملخص الحالي:\n${cv.optString("summary").ifBlank { "لا يوجد" }}\n$docLine"))
+                        require(s.isNotBlank())
+                        upd { it.put("summary", s) }
+                        notifyToast(w(ctx, "cv.toast.summary"))
+                    }
+                    "headline" -> {
+                        val s = clean(cvLite("$truth\nحسّن المسمّى الوظيفي ليكون تصنيف مهني واضح في 3–7 كلمات. لا ترفع الرتبة إن لم تُذكر. أرجع المسمّى فقط.\nالحالي: ${cv.optString("headline").ifBlank { "لا يوجد" }}\n$facts\n$docLine")).lines().first().take(80)
+                        require(s.isNotBlank())
+                        upd { it.put("headline", s).put("targetRole", s) }
+                        notifyToast(w(ctx, "cv.toast.headline"))
+                    }
+                    "cover" -> {
+                        val s = clean(cvLite("$truth\nاكتب خطاب تغطية مهني قصير (120–180 كلمة) من الحقائق التالية فقط. لا تخترع أرقاماً أو جهات أو معدلات أو شهادات. أرجع النص فقط.\n$facts\nإعلان الوظيفة:\n${cv.optString("jobPosting").ifBlank { "غير مرفق" }}\nخطاب حالي:\n${cv.optString("coverLetter").ifBlank { "لا يوجد" }}\n$docLine"))
+                        require(s.isNotBlank())
+                        upd { it.put("coverLetter", s) }
+                        notifyToast(w(ctx, "cv.toast.cover"))
+                    }
+                    "linkedin" -> {
+                        val s = clean(cvLite("$truth\nWrite a LinkedIn About section in the first person, 80–140 words, using ONLY the facts below. Do not invent employers, metrics, GPA, or certificates. Return only the text.\n$facts\nCurrent draft:\n${cv.optString("linkedinAbout").ifBlank { "none" }}\n$docLine"))
+                        require(s.isNotBlank())
+                        upd { it.put("linkedinAbout", s) }
+                        notifyToast(w(ctx, "cv.toast.linkedin"))
+                    }
+                    "bio" -> {
+                        val s = clean(cvLite("$truth\nWrite a short professional bio in two sentences, under 60 words, using ONLY the facts below. Do not invent employers, metrics, GPA, or certificates. Return only the text.\n$facts\nCurrent draft:\n${cv.optString("shortBio").ifBlank { "none" }}\n$docLine"))
+                        require(s.isNotBlank())
+                        upd { it.put("shortBio", s) }
+                        notifyToast(w(ctx, "cv.toast.bio"))
+                    }
+                    "course" -> {
+                        val courses = cv.optJSONArray("courses")?.objs().orEmpty()
+                        val idx = if (id != null && id.startsWith("idx:")) id.removePrefix("idx:").toIntOrNull() else null
+                        val course = if (idx != null) courses.getOrNull(idx) else courses.firstOrNull { it.optString("id") == id }
+                        if (course != null) {
+                            val hint = cvLite("$truth\nأجب بجملتين فقط: ما فائدة وضع هذه الدورة في السيرة لهذه الوظيفة؟ نصيحة موضع لا ادّعاء. لا تخترع اعتماداً أو مهارة.\nالدورة: ${course.optString("name")}\nالجهة: ${course.optString("issuer")}\nالمكتسب المكتوب: ${course.optString("gained").ifBlank { "غير مذكور" }}\nالوظيفة المستهدفة: ${cv.optString("targetRole").ifBlank { cv.optString("headline") }}\nأرجع الجملتين فقط.\n$docLine").trim()
+                            require(hint.isNotBlank())
+                            notifyToast(hint)
+                        }
+                    }
+                    "exp" -> {
+                        val exps = cv.optJSONArray("experiences")?.objs().orEmpty()
+                        val idx = if (id != null && id.startsWith("idx:")) id.removePrefix("idx:").toIntOrNull() else null
+                        val e = if (idx != null) exps.getOrNull(idx) else exps.firstOrNull { it.optString("id") == id }
+                        requireNotNull(e)
+                        val s = cvLite("$truth\nحوّل مهام هذه الوظيفة إلى 3–5 نقاط سيرة: فعل قوي + ماذا. إن لم يوجد رقم في النص لا تخترع رقماً. سطر لكل نقطة. بدون مقدمات.\nالمسمّى: ${e.optString("title")}\nالجهة: ${e.optString("company")}\nالنص:\n${e.optString("bullets").ifBlank { e.optString("title") }}\n$docLine").trim()
+                        require(s.isNotBlank())
+                        upd { c ->
+                            val arr = c.getJSONArray("experiences")
+                            val target = if (idx != null && idx in 0 until arr.length()) arr.getJSONObject(idx)
+                            else arr.objs().firstOrNull { it.optString("id") == id }
+                            target?.put("bullets", s)
+                        }
+                        notifyToast(w(ctx, "cv.toast.bullets"))
+                    }
+                }
+            }.onFailure {
+                val errMsg = if (it is IllegalArgumentException) w(ctx, "cv.toast.fail") else it.message ?: w(ctx, "cv.toast.fail")
+                notifyToast(errMsg)
+            }
+            busy = null
+        }
+    }
 
     var pane by remember { mutableStateOf(when (startTab) { 1 -> "details"; 2 -> "preview"; else -> "chat" }) }
     var selectedDetailTab by remember { mutableStateOf("identity") }
@@ -3863,6 +3925,13 @@ private fun CvDetailFormPane(
                     placeholder = if (Lang.en) "e.g. Senior Software Engineer • Cloud Architect" else "مثال: مهندس برمجيات سينيور • أخصائي حلول سحابية",
                     onValueChange = { v -> mutate { it.put("headline", v).put("targetRole", v) } },
                 )
+                // G8-054: Exact headline polish button ("حسّن المسمّى") matching NajeCv.tsx
+                AiLink(
+                    label = w(ctx, "cv.field.improveHeadline", if (Lang.en) "Tighten the title" else "حسّن المسمّى"),
+                    busy = busy == "headline",
+                ) {
+                    onPolish("headline", null)
+                }
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     CvDetailInput(
                         label = if (Lang.en) "City:" else "المدينة:",
@@ -3940,7 +4009,7 @@ private fun CvDetailFormPane(
                     minHeight = 120.dp,
                     singleLine = false,
                 )
-                AiLink(w(ctx, "cv.field.polishSummary", if (Lang.en) "Polish summary with AI" else "تحسين النبذة بالذكاء الاصطناعي"), busy == "summary") {
+                AiLink(w(ctx, "cv.field.polishSummary", if (Lang.en) "Naje drafts the summary" else "صياغة النبذة"), busy == "summary") {
                     onPolish("summary", null)
                 }
                 Text(
@@ -4090,11 +4159,9 @@ private fun CvDetailFormPane(
                                 minHeight = 76.dp,
                                 singleLine = false,
                             )
-                            val expId = exp.optString("id")
-                            if (expId.isNotBlank()) {
-                                AiLink(w(ctx, "cv.exp.polish", if (Lang.en) "Polish bullets" else "تحسين النقاط"), busy == "exp$expId") {
-                                    onPolish("exp", expId)
-                                }
+                            val expKey = exp.optString("id").ifBlank { "idx:$idx" }
+                            AiLink(w(ctx, "cv.exp.polish", if (Lang.en) "Naje drafts the points" else "ناجي يصوغ النقاط"), busy == "exp$expKey") {
+                                onPolish("exp", expKey)
                             }
                         }
                     }
@@ -4589,31 +4656,683 @@ h1{margin:0;font-size:28px;font-weight:700}
 p{color:#444;font-size:15px;line-height:1.7}
 </style></head><body><article class="sheet"><h1>CV</h1><p>تعذّر رسم السيرة من القالب. أعد فتح المعاينة.</p></article></body></html>"""
 
+/**
+ * G8-053: 1:1 HTML/CSS port of web CvPreview.tsx + CvPaperStyles.tsx across all 7 templates
+ * (naje, gulf, jadarat, gold, modern, academic, custom) with exact A4_W=794, A4_H=1123,
+ * paperAccentVars, direction rtl/ltr per cv.lang, Ltr bidi isolation, and print-ready layout.
+ */
+private fun buildCvPreviewHtml(ctx: Context, cv: JSONObject, sheetId: String = "naje-cv-preview"): String {
+    val ar = cv.optString("lang", "ar") != "en"
+    val dir = if (ar) "rtl" else "ltr"
+    val tpl = cv.optString("template", "gulf").ifBlank { "gulf" }
+    val jadarat = tpl == "jadarat"
+
+    fun esc(s: String): String = s
+        .replace("&", "&amp;")
+        .replace("<", "&lt;")
+        .replace(">", "&gt;")
+        .replace("\"", "&quot;")
+        .replace("'", "&#39;")
+
+    fun ltr(s: String, cls: String = ""): String =
+        "<span dir=\"ltr\"${if (cls.isNotEmpty()) " class=\"$cls\"" else ""} style=\"unicode-bidi:isolate\">${esc(s)}</span>"
+
+    val accentObj = runCatching { CvJs.obj(ctx, "paperAccentVars", cv) }.getOrNull()
+    val accent = accentObj?.optString("accent").orEmpty().ifBlank { cv.optString("accentColor").ifBlank { "#c4a35a" } }
+    val accentInk = accentObj?.optString("ink").orEmpty().ifBlank { "#8a6a28" }
+
+    val tSummary = if (ar) "الملخص المهني" else "Professional Summary"
+    val tExp = if (ar) "الخبرات العملية" else "Work Experience"
+    val tEdu = if (jadarat) (if (ar) "المؤهلات" else "Qualifications") else (if (ar) "التعليم" else "Education")
+    val tSkills = if (ar) "المهارات" else "Skills"
+    val tCourses = if (ar) "الدورات التدريبية" else "Training"
+    val tCerts = if (ar) "الشهادات المهنية" else "Certifications"
+    val tLangs = if (ar) "اللغات" else "Languages"
+    val tProjects = if (ar) "المشاريع" else "Projects"
+    val tPersonal = if (jadarat) (if (ar) "البيانات الشخصية" else "Personal Data") else (if (ar) "بيانات شخصية" else "Personal")
+    val tVolunteer = if (ar) "التطوع" else "Volunteer"
+    val tMilitary = if (ar) "الخدمة الوطنية" else "National Service"
+    val tRefs = if (ar) "المراجع" else "References"
+    val tPubs = if (ar) "الأبحاث والمنشورات" else "Publications"
+    val tAch = if (ar) "الإنجازات" else "Achievements"
+    val tNat = if (ar) "الجنسية" else "Nationality"
+    val tVisa = if (ar) "الإقامة" else "Visa / Status"
+    val tNotice = if (ar) "الإشعار" else "Notice"
+    val tGpa = if (ar) "المعدل" else "GPA"
+    val tCvTitle = if (ar) "السيرة الذاتية" else "Curriculum Vitae"
+
+    fun degreeLbl(lvl: String): String = when (lvl) {
+        "high_school" -> if (ar) "ثانوية عامة" else "High School"
+        "diploma" -> if (ar) "دبلوم" else "Diploma"
+        "bachelor" -> if (ar) "بكالوريوس" else "Bachelor"
+        "master" -> if (ar) "ماجستير" else "Master"
+        "phd" -> if (ar) "دكتوراه" else "PhD"
+        "board" -> if (ar) "بورد / زمالة" else "Board / Fellowship"
+        else -> if (ar) "أخرى" else "Other"
+    }
+
+    fun langLevelLbl(lvl: String): String = when (lvl) {
+        "native" -> if (ar) "لغة أم" else "Native"
+        "c2" -> if (ar) "إتقان C2" else "C2 Mastery"
+        "c1", "fluent" -> if (ar) "طلاقة" else "Fluent"
+        "b2", "upper" -> if (ar) "متقدم" else "Upper"
+        "b1", "intermediate" -> if (ar) "متوسط" else "Intermediate"
+        "a2", "basic" -> if (ar) "مبتدئ" else "Basic"
+        else -> lvl
+    }
+
+    fun accreditLbl(acc: String): String = when (acc) {
+        "yes" -> if (ar) "معتمدة" else "Accredited"
+        "no" -> if (ar) "غير معتمدة" else "Not accredited"
+        "internal" -> if (ar) "داخلية" else "Internal"
+        else -> ""
+    }
+
+    fun skillItems(): List<String> =
+        cv.optString("skills").split(Regex("[,،\\n]")).map { it.trim() }.filter { it.isNotEmpty() }
+
+    fun detailedSkills(): List<Pair<String, String>> =
+        cv.optJSONArray("skillsList")?.objs().orEmpty()
+            .map { it.optString("name").trim() to it.optString("level").trim() }
+            .filter { it.first.isNotEmpty() }
+
+    fun personalRows(skipGulfTrio: Boolean = false): List<Pair<String, String>> {
+        val rows = ArrayList<Pair<String, String>>()
+        fun add(k: String, v: String) { if (v.isNotBlank()) rows.add(k to v.trim()) }
+        if (!skipGulfTrio) {
+            add(if (ar) "الجنسية" else "Nationality", cv.optString("nationality"))
+            add(if (ar) "الإقامة" else "Visa", cv.optString("visa"))
+            add(if (ar) "الإشعار" else "Notice", cv.optString("notice"))
+        }
+        add(if (ar) "الميلاد" else "DOB", cv.optString("dob"))
+        add(if (ar) "العمر" else "Age", cv.optString("age"))
+        cv.optString("gender").takeIf { it.isNotBlank() }?.let { g ->
+            add(if (ar) "الجنس" else "Gender", if (g == "male") (if (ar) "ذكر" else "Male") else (if (ar) "أنثى" else "Female"))
+        }
+        cv.optString("marital").takeIf { it.isNotBlank() }?.let { m ->
+            add(if (ar) "الحالة" else "Status", if (m == "married") (if (ar) "متزوج" else "Married") else (if (ar) "أعزب" else "Single"))
+        }
+        add(if (ar) "الرخصة" else "Licence", cv.optString("license"))
+        add(if (ar) "التوفر" else "Availability", cv.optString("availability"))
+        return rows
+    }
+
+    fun photoHtml(shape: String, size: Int, height: Int = size): String {
+        val photo = cv.optString("photo").trim()
+        if (!cv.optBoolean("showPhoto") || photo.isEmpty()) return ""
+        val radius = when (shape) {
+            "circle" -> "50%"
+            "rounded" -> "12px"
+            else -> "0px"
+        }
+        val border = when (shape) {
+            "circle", "rounded" -> "2px solid var(--cv-accent,#c4a35a)"
+            "square" -> "1px solid #1b2838"
+            else -> "1px solid #d4d4d8"
+        }
+        return "<img src=\"${esc(photo)}\" alt=\"\" width=\"$size\" height=\"$height\" style=\"width:${size}px;height:${height}px;object-fit:cover;object-position:center 18%;border-radius:$radius;border:$border;flex-shrink:0;display:block;background:#e7e5e4\"/>"
+    }
+
+    fun contactLineHtml(cls: String = "contact-line", sep: String = "  ·  "): String {
+        val loc = listOf(cv.optString("city"), cv.optString("country")).map { it.trim() }.filter { it.isNotEmpty() }.joinToString(if (ar) "، " else ", ")
+        val parts = ArrayList<String>()
+        if (loc.isNotEmpty()) parts.add("<span>${esc(loc)}</span>")
+        cv.optString("phone").trim().takeIf { it.isNotEmpty() }?.let { parts.add(ltr(it)) }
+        cv.optString("email").trim().takeIf { it.isNotEmpty() }?.let { parts.add(ltr(it)) }
+        cv.optString("linkedin").trim().takeIf { it.isNotEmpty() }?.let { parts.add(ltr(it)) }
+        cv.optString("portfolio").trim().takeIf { it.isNotEmpty() }?.let { parts.add(ltr(it)) }
+        cv.optString("github").trim().takeIf { it.isNotEmpty() }?.let { parts.add(ltr(it)) }
+        if (parts.isEmpty()) return ""
+        return "<p class=\"$cls\" style=\"overflow-wrap:anywhere\">${parts.joinToString(sep)}</p>"
+    }
+
+    fun nameLineHtml(cls: String): String {
+        val fullName = cv.optString("fullName").trim().ifEmpty { if (ar) "اسمك الثلاثي" else "Your full name" }
+        return "<h1 class=\"$cls\">${esc(fullName)}</h1>"
+    }
+
+    fun headlineHtml(cls: String): String {
+        val hl = cv.optString("headline").trim()
+        if (hl.isEmpty()) return ""
+        return "<p class=\"$cls\">${esc(hl)}</p>"
+    }
+
+    fun sectionWrap(
+        title: String,
+        tone: String,
+        body: String,
+        customSectionStyle: String = "left-stripe",
+        primary: String = "#0f172a",
+        cAccent: String = "#059669",
+        surfaceBg: String = "#f1f5f9",
+        compact: Boolean = false,
+    ): String {
+        if (body.isBlank()) return ""
+        val upper = !ar && (tone in listOf("naje", "gold", "academic", "modern") || customSectionStyle == "minimal-caps")
+        val upStyle = if (upper) "text-transform:uppercase;" else ""
+        val mt = when {
+            compact -> "10px"
+            tone == "gold" -> "20px"
+            tone == "academic" -> "16px"
+            else -> "12px"
+        }
+        if (tone == "custom") {
+            val head = when (customSectionStyle) {
+                "accent-pill" -> "<div style=\"margin-bottom:8px;display:flex;align-items:center;gap:8px\"><h3 style=\"display:inline-block;border-radius:6px;padding:2px 10px;font-size:9.5px;font-weight:900;letter-spacing:0.06em;background:$cAccent;color:#fff;$upStyle\">${esc(title)}</h3><div style=\"height:1px;flex:1;background:${cAccent}33\"></div></div>"
+                "boxed-header" -> "<h3 style=\"margin-bottom:8px;border-radius:2px;padding:4px 10px;font-size:10px;font-weight:900;letter-spacing:0.08em;background:$surfaceBg;color:$primary;border-inline-start:3px solid $cAccent;$upStyle\">${esc(title)}</h3>"
+                "double-rule" -> "<h3 style=\"margin-bottom:6px;border-top:1px solid $cAccent;border-bottom:1px solid $cAccent;padding:3px 0;font-size:9.5px;font-weight:900;letter-spacing:0.12em;color:$primary;$upStyle\">${esc(title)}</h3>"
+                "minimal-caps" -> "<h3 style=\"margin-bottom:6px;font-size:8.5px;font-weight:900;letter-spacing:0.2em;color:$cAccent;$upStyle\">${esc(title)}</h3>"
+                "underline-clean" -> "<h3 style=\"margin-bottom:8px;border-bottom:1.5px solid $cAccent;padding-bottom:3px;font-size:10px;font-weight:900;letter-spacing:0.08em;color:$primary;$upStyle\">${esc(title)}</h3>"
+                else -> "<h3 style=\"margin-bottom:8px;border-bottom:1px solid #e2e8f0;padding-bottom:3px;padding-inline-start:8px;border-inline-start:3.5px solid $cAccent;font-size:10px;font-weight:900;letter-spacing:0.08em;color:$primary;$upStyle\">${esc(title)}</h3>"
+            }
+            return "<section style=\"margin-top:$mt\">$head$body</section>"
+        }
+        val headHtml = when (tone) {
+            "naje" -> "<h3 style=\"margin-bottom:6px;border-bottom:1.5px solid #000;padding-bottom:3px;font-size:9.5px;font-weight:900;letter-spacing:0.16em;color:#000;$upStyle\">${esc(title)}</h3>"
+            "gulf" -> "<h3 style=\"margin-bottom:6px;border-bottom:1px solid var(--cv-accent,#c4a35a);padding-bottom:3px;font-size:9.5px;font-weight:900;letter-spacing:0.1em;color:#1a140c\">${esc(title)}</h3>"
+            "jadarat" -> "<h3 style=\"margin-bottom:6px;background:#e8eef4;padding:5px 8px;font-size:10.5px;font-weight:700;color:#1a2a3a\">${esc(title)}</h3>"
+            "gold" -> "<h3 style=\"margin-bottom:0;font-size:8.5px;font-weight:900;letter-spacing:0.22em;color:var(--cv-accent-ink,#8a6a28);$upStyle\">${esc(title)}</h3><div style=\"margin:4px 0 10px;height:1px;width:44px;background:var(--cv-accent,#c4a35a)\"></div>"
+            "modern" -> "<h3 style=\"margin-bottom:6px;border-bottom:1px solid color-mix(in srgb,var(--cv-accent,#c4a35a) 45%,transparent);padding-bottom:3px;font-size:9.5px;font-weight:900;letter-spacing:0.14em;color:var(--cv-accent-ink,#6e5420);$upStyle\">${esc(title)}</h3>"
+            "academic" -> "<h3 style=\"margin-bottom:6px;border-bottom:1px solid #1e293b;padding-bottom:3px;font-size:10px;font-weight:700;letter-spacing:0.12em;color:#0f172a;$upStyle\">${esc(title)}</h3>"
+            else -> "<h3 style=\"margin-bottom:6px;border-bottom:1.5px solid #000;padding-bottom:3px;font-size:9.5px;font-weight:900;color:#000;$upStyle\">${esc(title)}</h3>"
+        }
+        return "<section style=\"margin-top:$mt\">$headHtml$body</section>"
+    }
+
+    fun sectionOrderKeys(): List<String> {
+        val standard = listOf("summary", "personal", "experience", "education", "skills", "courses", "certs", "langs", "projects", "achievements", "publications", "volunteer", "military", "custom", "refs")
+        fun merge(pref: List<String>): List<String> {
+            val out = ArrayList<String>()
+            val seen = HashSet<String>()
+            pref.forEach { if (it.isNotBlank() && seen.add(it)) out.add(it) }
+            standard.forEach { if (seen.add(it)) out.add(it) }
+            return out
+        }
+        cv.optJSONArray("sectionOrderOverride")?.let { arr ->
+            val pref = (0 until arr.length()).map { arr.optString(it) }.filter { it.isNotBlank() }
+            if (pref.isNotEmpty()) return merge(pref)
+        }
+        if (tpl == "custom") {
+            cv.optJSONObject("customTemplate")?.optJSONArray("sectionOrder")?.let { arr ->
+                val pref = (0 until arr.length()).map { arr.optString(it) }.filter { it.isNotBlank() }
+                if (pref.isNotEmpty()) return merge(pref)
+            }
+        }
+        val persona = cv.optString("persona")
+        return when {
+            tpl == "academic" -> listOf("summary", "education", "publications", "experience", "projects", "achievements", "skills", "courses", "certs", "langs", "volunteer", "military", "custom", "refs")
+            persona == "freelancer" -> listOf("summary", "personal", "experience", "projects", "skills", "education", "certs", "courses", "langs", "achievements", "publications", "volunteer", "military", "custom", "refs")
+            persona == "manager" -> listOf("summary", "personal", "experience", "achievements", "skills", "education", "certs", "courses", "projects", "langs", "publications", "volunteer", "military", "custom", "refs")
+            persona in listOf("student", "graduate", "no_experience") -> listOf("summary", "personal", "education", "projects", "experience", "skills", "courses", "certs", "langs", "achievements", "publications", "volunteer", "military", "custom", "refs")
+            else -> standard
+        }
+    }
+
+    fun certsHtml(): String {
+        val items = cv.optJSONArray("certificates")?.objs().orEmpty().filter { it.optString("name").isNotBlank() }
+        if (items.isEmpty()) return ""
+        return items.joinToString("") { c ->
+            val sb = StringBuilder("<p style=\"margin:0 0 4px;font-size:9px;color:#1e293b\"><span style=\"font-weight:900\">${esc(c.optString("name"))}</span>")
+            c.optString("issuer").trim().takeIf { it.isNotEmpty() }?.let { sb.append(" — ${esc(it)}") }
+            c.optString("year").trim().takeIf { it.isNotEmpty() }?.let { sb.append(" · ${ltr(it)}") }
+            c.optString("idNumber").trim().takeIf { it.isNotEmpty() }?.let { sb.append(" · ID ${ltr(it)}") }
+            c.optString("expires").trim().takeIf { it.isNotEmpty() }?.let { sb.append(" · ${if (ar) "تنتهي" else "exp."} ${ltr(it)}") }
+            sb.append("</p>")
+            sb.toString()
+        }
+    }
+
+    fun skillsBlockHtml(skillStyle: String, primary: String, cAccent: String, surfaceBg: String): String {
+        val items = skillItems()
+        val det = detailedSkills()
+        if (items.isEmpty() && det.isEmpty()) return ""
+        val names = if (items.isNotEmpty()) items else det.map { it.first }
+        return when (skillStyle) {
+            "pills" -> "<div style=\"display:flex;flex-wrap:wrap;gap:6px\">" + names.joinToString("") { s ->
+                "<span style=\"border-radius:6px;padding:3px 8px;font-size:8.5px;font-weight:700;background:$surfaceBg;color:$primary;border:1px solid ${cAccent}38\">${esc(s)}</span>"
+            } + "</div>"
+            "grid-tags" -> "<div style=\"display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px\">" + names.joinToString("") { s ->
+                "<div style=\"display:flex;align-items:center;gap:6px;border-radius:2px;padding:4px 8px;font-size:8.5px;font-weight:600;background:$surfaceBg;color:$primary\"><span style=\"width:6px;height:6px;border-radius:50%;flex-shrink:0;background:$cAccent\"></span><span style=\"overflow:hidden;text-overflow:ellipsis;white-space:nowrap\">${esc(s)}</span></div>"
+            } + "</div>"
+            "level-bars" -> {
+                val rows = if (det.isNotEmpty()) det.map { (n, lvl) ->
+                    n to when (lvl) { "expert" -> 95; "advanced" -> 82; "intermediate" -> 65; else -> 42 }
+                } else items.mapIndexed { i, n -> n to maxOf(68, 92 - i * 4) }
+                "<div style=\"display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px 16px\">" + rows.joinToString("") { (n, pct) ->
+                    "<div><div style=\"display:flex;justify-content:space-between;font-size:8.5px;font-weight:700;color:$primary;margin-bottom:2px\"><span>${esc(n)}</span><span style=\"font-size:7.5px;opacity:.6\">$pct%</span></div><div style=\"height:4px;width:100%;border-radius:999px;background:$surfaceBg;overflow:hidden\"><div style=\"height:100%;width:$pct%;border-radius:999px;background:$cAccent\"></div></div></div>"
+                } + "</div>"
+            }
+            else -> "<p style=\"margin:0;font-size:9px;line-height:1.6;color:#1e293b\">${names.joinToString("  ·  ") { esc(it) }}</p>"
+        }
+    }
+
+    fun bodySectionsHtml(
+        tone: String,
+        hide: Set<String> = emptySet(),
+        only: Set<String>? = null,
+        sectionTitles: JSONObject? = null,
+        customSectionStyle: String = "left-stripe",
+        customSkillStyle: String = "inline-dots",
+        primary: String = "#0f172a",
+        cAccent: String = "#059669",
+        surfaceBg: String = "#f1f5f9",
+        compact: Boolean = false,
+    ): String {
+        fun include(k: String) = k !in hide && (only == null || k in only)
+        fun lbl(k: String, fb: String) = sectionTitles?.optString(k)?.trim()?.takeIf { it.isNotEmpty() } ?: fb
+        val nodes = HashMap<String, String>()
+
+        if (include("summary") && cv.optString("summary").isNotBlank()) {
+            val fs = if (tone == "gold") "10.5px;line-height:1.6" else "10px;line-height:1.45"
+            nodes["summary"] = sectionWrap(lbl("summary", tSummary), tone, "<p style=\"margin:0;font-size:$fs;color:#1e293b;white-space:pre-wrap\">${esc(cv.optString("summary"))}</p>", customSectionStyle, primary, cAccent, surfaceBg, compact)
+        }
+        if (include("personal") && cv.optBoolean("showPersonal")) {
+            val rows = personalRows(skipGulfTrio = tone == "gulf")
+            if (rows.isNotEmpty()) {
+                val inner = "<div style=\"display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:2px 12px;font-size:8.5px;color:#334155\">" +
+                    rows.joinToString("") { (k, v) -> "<p style=\"margin:0\"><span style=\"font-weight:700;color:#64748b\">${esc(k)}: </span>${esc(v)}</p>" } + "</div>"
+                nodes["personal"] = sectionWrap(lbl("personal", tPersonal), tone, inner, customSectionStyle, primary, cAccent, surfaceBg, compact)
+            }
+        }
+        if (include("experience")) {
+            val items = cv.optJSONArray("experiences")?.objs().orEmpty().filter { it.optString("title").isNotBlank() || it.optString("company").isNotBlank() }
+            if (items.isNotEmpty()) {
+                val ats = tone == "naje" || tone == "jadarat"
+                val mb = if (tone == "gold") "12px" else "8px"
+                val titleFs = if (tone == "gold") "11.5px" else "10.5px"
+                val bStyle = if (tone == "gold") "font-size:9.5px;line-height:1.55;color:#334155" else "font-size:9px;line-height:1.4;color:#334155"
+                val inner = items.joinToString("") { e ->
+                    val range = runCatching { CvJs.str(ctx, "rangeLabel", e.optString("start"), e.optString("end"), e.optBoolean("current"), if (ar) "ar" else "en") }
+                        .getOrElse { listOf(e.optString("start"), if (e.optBoolean("current")) (if (ar) "الآن" else "Present") else e.optString("end")).filter { it.isNotBlank() }.joinToString(" — ") }
+                    val bullets = runCatching {
+                        val a = CvJs.arr(ctx, "bulletsOf", e.optString("bullets"))
+                        (0 until a.length()).map { a.optString(it).trim() }.filter { it.isNotEmpty() }
+                    }.getOrElse {
+                        e.optString("bullets").lines().map { it.trim().trimStart('•', '-', '*').trim() }.filter { it.isNotEmpty() }
+                    }
+                    val empType = e.optString("employmentType").takeIf { it.isNotBlank() }?.let {
+                        runCatching { CvJs.str(ctx, "employmentLabel", it, if (ar) "ar" else "en") }.getOrDefault(it)
+                    }.orEmpty()
+                    val bulletsHtml = bullets.joinToString("") { b ->
+                        if (ats) "<p style=\"margin:2px 0 0;$bStyle\">- ${esc(b)}</p>"
+                        else "<p style=\"margin:2px 0 0;display:flex;gap:6px;$bStyle\"><span style=\"margin-top:5px;width:3.5px;height:3.5px;border-radius:50%;background:#334155;flex-shrink:0\"></span><span>${esc(b)}</span></p>"
+                    }
+                    "<div style=\"margin-bottom:$mb\"><div style=\"display:flex;align-items:baseline;justify-content:space-between;gap:8px\"><p style=\"margin:0;font-weight:900;color:#0f172a;font-size:$titleFs\">${esc(e.optString("title"))}${if (e.optString("company").isNotBlank()) "<span style=\"font-weight:600;color:#475569\"> — ${esc(e.optString("company"))}</span>" else ""}${if (empType.isNotBlank()) "<span style=\"font-weight:400;color:#64748b\"> · ${esc(empType)}</span>" else ""}</p>${if (range.isNotBlank()) "<span style=\"flex-shrink:0;font-size:8px;color:#64748b\">${ltr(range)}</span>" else ""}</div>${if (e.optString("city").isNotBlank()) "<p style=\"margin:0;font-size:8px;color:#64748b\">${esc(e.optString("city"))}</p>" else ""}<div style=\"margin-top:2px\">$bulletsHtml</div></div>"
+                }
+                nodes["experience"] = sectionWrap(lbl("experience", tExp), tone, inner, customSectionStyle, primary, cAccent, surfaceBg, compact)
+            }
+        }
+        if (include("education")) {
+            val items = cv.optJSONArray("education")?.objs().orEmpty().filter { it.optString("school").isNotBlank() || it.optString("field").isNotBlank() }
+            if (items.isNotEmpty()) {
+                val prom = tone == "academic"
+                val inner = items.joinToString("") { e ->
+                    val deg = degreeLbl(e.optString("degreeLevel", "bachelor"))
+                    val field = e.optString("field").trim()
+                    val gpa = e.optString("gpa").trim()
+                    val showGpa = gpa.isNotEmpty() && e.optBoolean("showGpa", true)
+                    val schoolLine = buildString {
+                        append(esc(e.optString("school")))
+                        e.optString("year").trim().takeIf { it.isNotEmpty() }?.let { append(" · ${ltr(it)}") }
+                        e.optString("honors").trim().takeIf { it.isNotEmpty() }?.let { append(" · ${esc(it)}") }
+                    }
+                    "<div style=\"margin-bottom:${if (prom) "10px" else "6px"}\"><p style=\"margin:0;font-weight:900;color:#0f172a;font-size:${if (prom) "11px" else "10px"}\">${esc(deg)}${if (field.isNotEmpty()) " · ${esc(field)}" else ""}</p><p style=\"margin:0;font-size:9px;color:#475569\">$schoolLine</p>${if (showGpa) "<p style=\"margin:0;color:#1e293b;font-size:${if (prom) "9.5px;font-weight:700" else "8.5px"}\">$tGpa ${esc(gpa)}/${esc(e.optString("gpaScale", "4"))}</p>" else ""}</div>"
+                }
+                nodes["education"] = sectionWrap(lbl("education", tEdu), tone, inner, customSectionStyle, primary, cAccent, surfaceBg, compact)
+            }
+        }
+        if (include("skills") && (skillItems().isNotEmpty() || detailedSkills().isNotEmpty())) {
+            nodes["skills"] = sectionWrap(lbl("skills", tSkills), tone, skillsBlockHtml(customSkillStyle, primary, cAccent, surfaceBg), customSectionStyle, primary, cAccent, surfaceBg, compact)
+        }
+        if (include("courses")) {
+            val items = cv.optJSONArray("courses")?.objs().orEmpty().filter { it.optString("name").isNotBlank() }
+            if (items.isNotEmpty()) {
+                val inner = items.joinToString("") { c ->
+                    val meta = listOf(
+                        c.optString("issuer").trim(),
+                        c.optString("year").trim(),
+                        c.optString("hours").trim().takeIf { it.isNotEmpty() }?.let { "$it ${if (ar) "ساعة" else "hrs"}" }.orEmpty(),
+                        accreditLbl(c.optString("accredited")),
+                    ).filter { it.isNotEmpty() }.joinToString(" · ")
+                    "<div style=\"margin-bottom:6px\"><p style=\"margin:0;font-size:10px;font-weight:900;color:#0f172a\">${esc(c.optString("name"))}</p>${if (meta.isNotEmpty()) "<p style=\"margin:0;font-size:8.5px;color:#475569\">${esc(meta)}</p>" else ""}${if (c.optString("gained").isNotBlank()) "<p style=\"margin:0;font-size:8.5px;color:#334155\">${esc(c.optString("gained"))}</p>" else ""}</div>"
+                }
+                nodes["courses"] = sectionWrap(lbl("courses", tCourses), tone, inner, customSectionStyle, primary, cAccent, surfaceBg, compact)
+            }
+        }
+        if (include("certs")) {
+            val ch = certsHtml()
+            if (ch.isNotEmpty()) nodes["certs"] = sectionWrap(lbl("certs", tCerts), tone, ch, customSectionStyle, primary, cAccent, surfaceBg, compact)
+        }
+        if (include("langs")) {
+            val items = cv.optJSONArray("languages")?.objs().orEmpty().filter { it.optString("name").isNotBlank() }
+            if (items.isNotEmpty()) {
+                val line = items.joinToString("  ·  ") { l -> "${esc(l.optString("name"))} (${esc(langLevelLbl(l.optString("level")))})" }
+                nodes["langs"] = sectionWrap(lbl("langs", tLangs), tone, "<p style=\"margin:0;font-size:9px;color:#1e293b\">$line</p>", customSectionStyle, primary, cAccent, surfaceBg, compact)
+            }
+        }
+        if (include("projects")) {
+            val items = cv.optJSONArray("projects")?.objs().orEmpty().filter { it.optString("name").isNotBlank() }
+            if (items.isNotEmpty()) {
+                val inner = items.joinToString("") { p ->
+                    val sb = StringBuilder("<p style=\"margin:0 0 4px;font-size:9px;color:#1e293b\"><span style=\"font-weight:900\">${esc(p.optString("name"))}</span>")
+                    p.optString("role").trim().takeIf { it.isNotEmpty() }?.let { sb.append(" — ${esc(it)}") }
+                    p.optString("year").trim().takeIf { it.isNotEmpty() }?.let { sb.append(" · ${ltr(it)}") }
+                    p.optString("detail").trim().takeIf { it.isNotEmpty() }?.let { sb.append(" · ${esc(it)}") }
+                    sb.append("</p>")
+                    sb.toString()
+                }
+                nodes["projects"] = sectionWrap(lbl("projects", tProjects), tone, inner, customSectionStyle, primary, cAccent, surfaceBg, compact)
+            }
+        }
+        if (include("achievements")) {
+            val items = cv.optJSONArray("achievements")?.objs().orEmpty().filter { it.optString("title").isNotBlank() }
+            if (items.isNotEmpty()) {
+                val inner = items.joinToString("") { a ->
+                    val sb = StringBuilder("<p style=\"margin:0 0 4px;font-size:9px;color:#1e293b\"><span style=\"font-weight:900\">${esc(a.optString("title"))}</span>")
+                    a.optString("org").trim().takeIf { it.isNotEmpty() }?.let { sb.append(" — ${esc(it)}") }
+                    a.optString("year").trim().takeIf { it.isNotEmpty() }?.let { sb.append(" · ${ltr(it)}") }
+                    a.optString("detail").trim().takeIf { it.isNotEmpty() }?.let { sb.append(" · ${esc(it)}") }
+                    sb.append("</p>")
+                    sb.toString()
+                }
+                nodes["achievements"] = sectionWrap(lbl("achievements", tAch), tone, inner, customSectionStyle, primary, cAccent, surfaceBg, compact)
+            }
+        }
+        if (include("publications")) {
+            val items = cv.optJSONArray("publications")?.objs().orEmpty().filter { it.optString("title").isNotBlank() }
+            if (items.isNotEmpty()) {
+                val inner = items.mapIndexed { i, p ->
+                    val sb = StringBuilder("<p style=\"margin:0 0 4px;font-size:9px;line-height:1.4;color:#1e293b\">")
+                    if (items.size > 1) sb.append("${i + 1}. ")
+                    sb.append("<span style=\"font-weight:900\">${esc(p.optString("title"))}</span>")
+                    p.optString("venue").trim().takeIf { it.isNotEmpty() }?.let { sb.append(". ${esc(it)}") }
+                    p.optString("year").trim().takeIf { it.isNotEmpty() }?.let { sb.append(", ${ltr(it)}") }
+                    p.optString("doi").trim().takeIf { it.isNotEmpty() }?.let { sb.append(". DOI ${ltr(it)}") }
+                    sb.append("</p>")
+                    sb.toString()
+                }.joinToString("")
+                nodes["publications"] = sectionWrap(lbl("publications", tPubs), tone, inner, customSectionStyle, primary, cAccent, surfaceBg, compact)
+            }
+        }
+        if (include("volunteer") && cv.optString("volunteer").isNotBlank()) {
+            nodes["volunteer"] = sectionWrap(lbl("volunteer", tVolunteer), tone, "<p style=\"margin:0;font-size:9px;line-height:1.4;color:#1e293b\">${esc(cv.optString("volunteer"))}</p>", customSectionStyle, primary, cAccent, surfaceBg, compact)
+        }
+        if (include("military") && cv.optString("military").isNotBlank()) {
+            nodes["military"] = sectionWrap(lbl("military", tMilitary), tone, "<p style=\"margin:0;font-size:9px;line-height:1.4;color:#1e293b\">${esc(cv.optString("military"))}</p>", customSectionStyle, primary, cAccent, surfaceBg, compact)
+        }
+        if (include("custom")) {
+            val items = cv.optJSONArray("customSections")?.objs().orEmpty().filter { it.optString("title").isNotBlank() || it.optString("body").isNotBlank() }
+            if (items.isNotEmpty()) {
+                nodes["custom"] = items.joinToString("") { s ->
+                    val title = s.optString("title").trim().ifEmpty { if (ar) "قسم إضافي" else "Additional" }
+                    sectionWrap(title, tone, "<p style=\"margin:0;white-space:pre-wrap;font-size:9px;line-height:1.4;color:#1e293b\">${esc(s.optString("body"))}</p>", customSectionStyle, primary, cAccent, surfaceBg, compact)
+                }
+            }
+        }
+        if (include("refs") && cv.optString("references").isNotBlank()) {
+            nodes["refs"] = sectionWrap(lbl("refs", tRefs), tone, "<p style=\"margin:0;font-size:9px;line-height:1.4;color:#1e293b\">${esc(cv.optString("references"))}</p>", customSectionStyle, primary, cAccent, surfaceBg, compact)
+        }
+        return sectionOrderKeys().mapNotNull { nodes[it] }.joinToString("")
+    }
+
+    fun paperWrap(padding: String, innerHtml: String, pageBg: String = "#ffffff", fontCss: String = "'Cairo','Segoe UI',Tahoma,sans-serif"): String =
+        "<article id=\"$sheetId\" dir=\"$dir\" style=\"position:relative;width:794px;min-height:1123px;padding:$padding;font-family:$fontCss;background:$pageBg;box-sizing:border-box;overflow:hidden;color:#0f172a;--cv-accent:$accent;--cv-accent-ink:$accentInk\">$innerHtml</article>"
+
+    val sheetHtml = when (tpl) {
+        "gulf" -> {
+            val gulfCells = listOfNotNull(
+                cv.optString("nationality").trim().takeIf { it.isNotEmpty() }?.let { tNat to it },
+                cv.optString("visa").trim().takeIf { it.isNotEmpty() }?.let { tVisa to it },
+                cv.optString("notice").trim().takeIf { it.isNotEmpty() }?.let { tNotice to it },
+            )
+            val gulfRow = if (gulfCells.isEmpty()) "" else
+                "<div style=\"margin-top:12px;display:grid;grid-template-columns:repeat(${gulfCells.size},minmax(0,1fr));gap:8px;border-top:1px solid color-mix(in srgb,var(--cv-accent,#c4a35a) 80%,transparent);padding-top:8px\">" +
+                    gulfCells.joinToString("") { (k, v) -> "<div><p style=\"margin:0;font-size:7.5px;font-weight:900;letter-spacing:0.14em;color:var(--cv-accent-ink,#8a6a28)\">${esc(k)}</p><p style=\"margin:0;font-size:9px;font-weight:700;color:#1e293b\">${esc(v)}</p></div>" } + "</div>"
+            val hdr = "<div style=\"position:absolute;left:0;right:0;top:0;height:3px;background:var(--cv-accent,#c4a35a)\"></div>" +
+                "<header style=\"display:flex;align-items:flex-start;gap:16px;direction:ltr;border-bottom:1px solid var(--cv-accent,#c4a35a);padding-bottom:12px\"><div style=\"min-width:0;flex:1;direction:$dir\">" +
+                nameLineHtml("n-gulf") + headlineHtml("hl-gulf") + "<div style=\"margin-top:6px\">${contactLineHtml()}</div>$gulfRow</div>${photoHtml("circle", 92)}</header>"
+            paperWrap("38px 44px 44px", hdr + bodySectionsHtml("gulf"))
+        }
+        "jadarat" -> {
+            val ltrKeys = setOf("Email", "البريد", "Mobile", "الجوال", "LinkedIn", "DOB", "الميلاد")
+            val rows = buildList {
+                cv.optString("fullName").trim().takeIf { it.isNotEmpty() }?.let { add((if (ar) "الاسم" else "Name") to it) }
+                cv.optString("headline").trim().takeIf { it.isNotEmpty() }?.let { add((if (ar) "المسمّى" else "Title") to it) }
+                cv.optString("phone").trim().takeIf { it.isNotEmpty() }?.let { add((if (ar) "الجوال" else "Mobile") to it) }
+                cv.optString("email").trim().takeIf { it.isNotEmpty() }?.let { add((if (ar) "البريد" else "Email") to it) }
+                val loc = listOf(cv.optString("city"), cv.optString("country")).map { it.trim() }.filter { it.isNotEmpty() }.joinToString(if (ar) "، " else ", ")
+                if (loc.isNotEmpty()) add((if (ar) "المدينة" else "City") to loc)
+                cv.optString("linkedin").trim().takeIf { it.isNotEmpty() }?.let { add("LinkedIn" to it) }
+                if (cv.optBoolean("showPersonal")) addAll(personalRows())
+            }
+            val grid = "<div style=\"display:grid;grid-template-columns:repeat(2,minmax(0,1fr));column-gap:16px\">" +
+                rows.joinToString("") { (k, v) ->
+                    val valHtml = if (k in ltrKeys) ltr(v) else esc(v)
+                    "<div style=\"display:flex;align-items:baseline;gap:8px;border-bottom:1px solid #e2e8f0;padding:5px 0;font-size:9px\"><span style=\"flex-shrink:0;font-weight:700;color:#64748b\">${esc(k)}</span><span style=\"min-width:0;color:#1e293b;overflow-wrap:anywhere\">$valHtml</span></div>"
+                } + "</div>"
+            val top = "<p style=\"margin:0 0 8px;text-align:center;font-size:10px;font-weight:700;letter-spacing:0.18em;color:#64748b\">$tCvTitle</p>" +
+                "<div style=\"text-align:center\">${nameLineHtml("n-jadarat")}${headlineHtml("hl-jadarat")}</div>" +
+                "<section style=\"margin-top:16px\"><h3 style=\"margin:0 0 6px;background:#e8eef4;padding:5px 8px;font-size:10.5px;font-weight:700;color:#1a2a3a\">$tPersonal</h3>$grid</section>"
+            paperWrap("40px 46px 46px", top + bodySectionsHtml("jadarat", hide = setOf("personal")))
+        }
+        "gold" -> {
+            val hdr = "<header style=\"display:flex;align-items:flex-start;gap:16px;direction:ltr\"><div style=\"min-width:0;flex:1;direction:$dir\">" +
+                nameLineHtml("n-gold") +
+                "<div style=\"margin-top:10px;display:flex;align-items:center;gap:8px\"><span style=\"height:1px;width:40px;background:var(--cv-accent,#c4a35a)\"></span><span style=\"height:1px;flex:1;background:color-mix(in srgb,var(--cv-accent,#c4a35a) 35%,transparent)\"></span></div>" +
+                headlineHtml("hl-gold") + "<div style=\"margin-top:8px\">${contactLineHtml("contact-gold")}</div></div>${photoHtml("circle", 80)}</header>"
+            paperWrap("56px 58px 52px", hdr + bodySectionsHtml("gold"))
+        }
+        "modern" -> {
+            val skills = skillItems()
+            val langs = cv.optJSONArray("languages")?.objs().orEmpty().filter { it.optString("name").isNotBlank() }
+            val sidePersonal = personalRows().take(6)
+            val loc = listOf(cv.optString("city"), cv.optString("country")).map { it.trim() }.filter { it.isNotEmpty() }.joinToString(if (ar) "، " else ", ")
+            val photo = cv.optString("photo").trim()
+            val sidePhoto = if (cv.optBoolean("showPhoto") && photo.isNotEmpty())
+                "<img src=\"${esc(photo)}\" alt=\"\" style=\"width:100%;height:188px;object-fit:cover;object-position:center 18%;border:1px solid #1b2838;display:block;margin-bottom:16px;background:#1b2838\"/>" else ""
+            val sideSb = StringBuilder()
+            sideSb.append("<aside style=\"width:228px;flex-shrink:0;align-self:stretch;padding:32px 20px;background:#0c1929;color:#f3ead8;box-sizing:border-box\">")
+            sideSb.append(sidePhoto)
+            sideSb.append("<h1 style=\"margin:0;font-size:17px;font-weight:900;line-height:1.2;color:#f3ead8\">${esc(cv.optString("fullName").ifBlank { "—" })}</h1>")
+            cv.optString("headline").trim().takeIf { it.isNotEmpty() }?.let {
+                sideSb.append("<p style=\"margin:4px 0 0;font-size:10px;font-weight:700;color:var(--cv-accent,#c4a35a)\">${esc(it)}</p>")
+            }
+            sideSb.append("<div style=\"margin-top:20px;font-size:8px;line-height:1.6;color:rgba(255,255,255,0.7);overflow-wrap:anywhere\">")
+            cv.optString("phone").trim().takeIf { it.isNotEmpty() }?.let { sideSb.append("<p style=\"margin:0 0 3px\">${ltr(it)}</p>") }
+            cv.optString("email").trim().takeIf { it.isNotEmpty() }?.let { sideSb.append("<p style=\"margin:0 0 3px\">${ltr(it)}</p>") }
+            if (loc.isNotEmpty()) sideSb.append("<p style=\"margin:0 0 3px\">${esc(loc)}</p>")
+            cv.optString("linkedin").trim().takeIf { it.isNotEmpty() }?.let { sideSb.append("<p style=\"margin:0 0 3px\">${ltr(it)}</p>") }
+            cv.optString("portfolio").trim().takeIf { it.isNotEmpty() }?.let { sideSb.append("<p style=\"margin:0 0 3px\">${ltr(it)}</p>") }
+            sideSb.append("</div>")
+            if (cv.optBoolean("showPersonal") && sidePersonal.isNotEmpty()) {
+                sideSb.append("<div style=\"margin-top:20px\"><p style=\"margin:0 0 6px;font-size:8px;font-weight:900;letter-spacing:0.16em;color:var(--cv-accent,#c4a35a)\">$tPersonal</p>")
+                sidePersonal.forEach { (k, v) -> sideSb.append("<p style=\"margin:0 0 3px;font-size:8px;color:rgba(255,255,255,0.75)\"><span style=\"color:rgba(255,255,255,0.45)\">${esc(k)} · </span>${esc(v)}</p>") }
+                sideSb.append("</div>")
+            }
+            if (skills.isNotEmpty()) {
+                sideSb.append("<div style=\"margin-top:20px\"><p style=\"margin:0 0 6px;font-size:8px;font-weight:900;letter-spacing:0.16em;color:var(--cv-accent,#c4a35a)\">$tSkills</p><div style=\"display:flex;flex-direction:column;gap:4px;font-size:8px;color:rgba(255,255,255,0.8)\">")
+                skills.forEach { s -> sideSb.append("<span>${esc(s)}</span>") }
+                sideSb.append("</div></div>")
+            }
+            if (langs.isNotEmpty()) {
+                sideSb.append("<div style=\"margin-top:20px\"><p style=\"margin:0 0 6px;font-size:8px;font-weight:900;letter-spacing:0.16em;color:var(--cv-accent,#c4a35a)\">$tLangs</p><p style=\"margin:0;font-size:8px;line-height:1.5;color:rgba(255,255,255,0.8)\">${langs.joinToString("  ·  ") { esc(it.optString("name")) }}</p></div>")
+            }
+            sideSb.append("</aside>")
+            val main = "<div style=\"min-width:0;flex:1;padding:32px 28px;box-sizing:border-box\"><div style=\"margin-bottom:12px\">${contactLineHtml("contact-muted")}</div>${bodySectionsHtml("modern", hide = setOf("skills", "langs", "personal"))}</div>"
+            paperWrap("0", "<div style=\"display:flex;min-height:1123px\">$sideSb$main</div>")
+        }
+        "academic" -> {
+            val extras = if (cv.optBoolean("showPersonal")) personalRows() else emptyList()
+            val photoPart = photoHtml("plain", 64, 80).takeIf { it.isNotEmpty() }?.let { "<div style=\"margin-top:12px;display:flex;justify-content:center\">$it</div>" }.orEmpty()
+            val hdr = "<header style=\"margin-bottom:4px;border-bottom:1px solid #1e293b;padding-bottom:12px;text-align:center\">" +
+                "<p style=\"margin:0 0 6px;font-size:8px;font-weight:700;letter-spacing:0.22em;color:#64748b\">$tCvTitle</p>" +
+                nameLineHtml("n-acad") + headlineHtml("hl-acad") +
+                "<div style=\"margin:8px auto 0;max-width:520px\">${contactLineHtml()}</div>$photoPart</header>"
+            val extrasHtml = if (extras.isEmpty()) "" else
+                sectionWrap(tPersonal, "academic", "<div style=\"display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:2px 16px;font-size:8.5px;color:#334155\">" +
+                    extras.joinToString("") { (k, v) -> "<p style=\"margin:0\"><span style=\"font-weight:700;color:#64748b\">${esc(k)}: </span>${esc(v)}</p>" } + "</div>")
+            paperWrap("48px 56px 50px", hdr + bodySectionsHtml("academic", hide = setOf("personal")) + extrasHtml)
+        }
+        "custom" -> {
+            val bp = cv.optJSONObject("customTemplate") ?: JSONObject()
+            val pal = bp.optJSONObject("palette") ?: JSONObject()
+            val primary = pal.optString("primary").ifBlank { "#0f172a" }
+            val cAccent = pal.optString("accent").ifBlank { "#059669" }
+            val headerBg = pal.optString("headerBg").ifBlank { "#0f172a" }
+            val headerText = pal.optString("headerText").ifBlank { "#f8fafc" }
+            val sidebarBg = pal.optString("sidebarBg").ifBlank { "#f8fafc" }
+            val sidebarText = pal.optString("sidebarText").ifBlank { "#0f172a" }
+            val pageBg = pal.optString("pageBg").ifBlank { "#ffffff" }
+            val surfaceBg = pal.optString("surfaceBg").ifBlank { "#f1f5f9" }
+            val ink = pal.optString("ink").ifBlank { "#0f172a" }
+            val muted = pal.optString("muted").ifBlank { "#475569" }
+            val layout = bp.optString("layout").ifBlank { "executive-band" }
+            val headerStyle = bp.optString("headerStyle").ifBlank { "banner-dark" }
+            val sectionStyle = bp.optString("sectionStyle").ifBlank { "left-stripe" }
+            val skillStyle = bp.optString("skillStyle").ifBlank { "pills" }
+            val density = bp.optString("density").ifBlank { "balanced" }
+            val photoShape = bp.optString("photoShape").ifBlank { "rounded" }
+            val compact = density == "compact"
+            val airy = density == "airy"
+            val padMain = if (compact) "30px 38px 36px" else if (airy) "48px 54px 52px" else "38px 46px 44px"
+            val fontCss = when (bp.optString("fontFamily")) {
+                "serif-editorial" -> "'Amiri',Georgia,'Times New Roman',serif"
+                "tech-sans" -> "'IBM Plex Sans Arabic','Inter','Cairo',sans-serif"
+                else -> "'Cairo','Segoe UI',Tahoma,sans-serif"
+            }
+            val secTitles = bp.optJSONObject("sectionTitles")
+            val footerNote = bp.optString("footerNote").trim()
+            val footerHtml = if (footerNote.isNotEmpty()) "<p style=\"margin:16px 0 0;padding:0 44px 16px;font-size:7.5px;opacity:.6;text-align:center;color:$muted\">${esc(footerNote)}</p>" else ""
+            val sidebarKeys = bp.optJSONArray("sidebarSections")?.let { a -> (0 until a.length()).map { a.optString(it) }.filter { it.isNotBlank() }.toSet() }?.takeIf { it.isNotEmpty() }
+                ?: setOf("personal", "skills", "langs", "certs")
+
+            fun renderCustomHeader(insideSidebar: Boolean = false): String {
+                val nFs = if (airy) "25px" else "21px"
+                val content = "<h1 style=\"margin:0;font-weight:900;line-height:1.2;font-size:$nFs\">${esc(cv.optString("fullName").ifBlank { if (ar) "اسمك الثلاثي" else "Your full name" })}</h1>" +
+                    (cv.optString("headline").trim().takeIf { it.isNotEmpty() }?.let { "<p style=\"margin:2px 0 0;font-size:11.5px;font-weight:700;opacity:.9\">${esc(it)}</p>" }.orEmpty()) +
+                    (if (!insideSidebar) "<div style=\"margin-top:6px;opacity:.8\">${contactLineHtml("contact-inherit")}</div>" else "")
+                return when (headerStyle) {
+                    "banner-dark" -> "<header style=\"padding:20px 28px;background:$headerBg;color:$headerText;border-bottom:3px solid $cAccent;display:flex;align-items:center;justify-content:space-between;gap:16px\"><div style=\"min-width:0;flex:1\">$content</div>${photoHtml(photoShape, 78)}</header>"
+                    "centered-editorial" -> "<header style=\"padding-bottom:14px;text-align:center;border-bottom:2px solid $cAccent;color:$primary\">${photoHtml(photoShape, 74).takeIf { it.isNotEmpty() }?.let { "<div style=\"margin-bottom:8px;display:flex;justify-content:center\">$it</div>" }.orEmpty()}$content</header>"
+                    "left-accent-bar" -> "<header style=\"padding-inline-start:16px;padding-bottom:10px;border-bottom:1px solid #e2e8f0;border-inline-start:5px solid $cAccent;color:$primary;display:flex;align-items:flex-start;justify-content:space-between;gap:16px\"><div style=\"min-width:0;flex:1\">$content</div>${photoHtml(photoShape, 74)}</header>"
+                    "card-boxed" -> "<header style=\"border-radius:8px;padding:16px;background:$surfaceBg;border:1px solid ${cAccent}55;color:$primary;display:flex;align-items:center;justify-content:space-between;gap:16px\"><div style=\"min-width:0;flex:1\">$content</div>${photoHtml(photoShape, 76)}</header>"
+                    else -> "<header style=\"padding-bottom:12px;border-bottom:2px solid $primary;color:$primary;display:flex;align-items:flex-start;justify-content:space-between;gap:16px\"><div style=\"min-width:0;flex:1\">$content</div>${photoHtml(photoShape, 78)}</header>"
+                }
+            }
+
+            when {
+                layout == "sidebar-left" || layout == "sidebar-right" -> {
+                    val hideId = headerStyle == "banner-dark"
+                    val skills = skillItems().ifEmpty { detailedSkills().map { it.first } }
+                    val langs = cv.optJSONArray("languages")?.objs().orEmpty().filter { it.optString("name").isNotBlank() }
+                    val sidePersonal = personalRows().take(6)
+                    val loc = listOf(cv.optString("city"), cv.optString("country")).map { it.trim() }.filter { it.isNotEmpty() }.joinToString(if (ar) "، " else ", ")
+                    val sb = StringBuilder("<aside style=\"width:224px;flex-shrink:0;align-self:stretch;padding:28px 20px;background:$sidebarBg;color:$sidebarText;display:flex;flex-direction:column;gap:14px;box-sizing:border-box\">")
+                    if (!hideId) {
+                        photoHtml(photoShape, 96).takeIf { it.isNotEmpty() }?.let { sb.append("<div style=\"display:flex;justify-content:center\">$it</div>") }
+                        sb.append("<div><h1 style=\"margin:0;font-size:17px;font-weight:900;line-height:1.2\">${esc(cv.optString("fullName").ifBlank { if (ar) "اسمك الثلاثي" else "Your full name" })}</h1>")
+                        cv.optString("headline").trim().takeIf { it.isNotEmpty() }?.let { sb.append("<p style=\"margin:4px 0 0;font-size:10px;font-weight:700\">${esc(it)}</p>") }
+                        sb.append("</div>")
+                    }
+                    sb.append("<div style=\"font-size:8px;line-height:1.55;opacity:.78;overflow-wrap:anywhere\">")
+                    cv.optString("phone").trim().takeIf { it.isNotEmpty() }?.let { sb.append("<p style=\"margin:0 0 2px\">${ltr(it)}</p>") }
+                    cv.optString("email").trim().takeIf { it.isNotEmpty() }?.let { sb.append("<p style=\"margin:0 0 2px\">${ltr(it)}</p>") }
+                    if (loc.isNotEmpty()) sb.append("<p style=\"margin:0 0 2px\">${esc(loc)}</p>")
+                    cv.optString("linkedin").trim().takeIf { it.isNotEmpty() }?.let { sb.append("<p style=\"margin:0 0 2px\">${ltr(it)}</p>") }
+                    cv.optString("portfolio").trim().takeIf { it.isNotEmpty() }?.let { sb.append("<p style=\"margin:0 0 2px\">${ltr(it)}</p>") }
+                    cv.optString("github").trim().takeIf { it.isNotEmpty() }?.let { sb.append("<p style=\"margin:0 0 2px\">${ltr(it)}</p>") }
+                    sb.append("</div>")
+                    if ("personal" in sidebarKeys && cv.optBoolean("showPersonal") && sidePersonal.isNotEmpty()) {
+                        sb.append("<div><p style=\"margin:0 0 6px;font-size:8px;font-weight:900;letter-spacing:0.14em;color:$cAccent\">${esc(secTitles?.optString("personal").orEmpty().ifBlank { tPersonal })}</p>")
+                        sidePersonal.forEach { (k, v) -> sb.append("<p style=\"margin:0 0 3px;font-size:8px;opacity:.82\"><b>${esc(k)}:</b> ${esc(v)}</p>") }
+                        sb.append("</div>")
+                    }
+                    if ("skills" in sidebarKeys && skills.isNotEmpty()) {
+                        sb.append("<div><p style=\"margin:0 0 6px;font-size:8px;font-weight:900;letter-spacing:0.14em;color:$cAccent\">${esc(secTitles?.optString("skills").orEmpty().ifBlank { tSkills })}</p><div style=\"display:flex;flex-wrap:wrap;gap:4px\">")
+                        skills.forEach { s -> sb.append("<span style=\"border-radius:4px;padding:2px 6px;font-size:7.8px;font-weight:700;background:${cAccent}22;color:$sidebarText;border:1px solid ${cAccent}44\">${esc(s)}</span>") }
+                        sb.append("</div></div>")
+                    }
+                    if ("langs" in sidebarKeys && langs.isNotEmpty()) {
+                        sb.append("<div><p style=\"margin:0 0 6px;font-size:8px;font-weight:900;letter-spacing:0.14em;color:$cAccent\">${esc(secTitles?.optString("langs").orEmpty().ifBlank { tLangs })}</p><p style=\"margin:0;font-size:8px;opacity:.82\">${langs.joinToString(" · ") { esc(it.optString("name")) }}</p></div>")
+                    }
+                    if ("certs" in sidebarKeys) {
+                        val ch = certsHtml()
+                        if (ch.isNotEmpty()) sb.append("<div><p style=\"margin:0 0 6px;font-size:8px;font-weight:900;letter-spacing:0.14em;color:$cAccent\">${esc(secTitles?.optString("certs").orEmpty().ifBlank { tCerts })}</p><div style=\"font-size:8px;opacity:.82\">$ch</div></div>")
+                    }
+                    sb.append("</aside>")
+                    val mainCol = "<div style=\"min-width:0;flex:1;padding:24px 28px;box-sizing:border-box;direction:$dir\">${if (hideId) "" else "<div style=\"margin-bottom:12px\">${contactLineHtml("contact-muted")}</div>"}${bodySectionsHtml("custom", hide = sidebarKeys, sectionTitles = secTitles, customSectionStyle = sectionStyle, customSkillStyle = skillStyle, primary = primary, cAccent = cAccent, surfaceBg = surfaceBg, compact = compact)}</div>"
+                    val flexDir = if (layout == "sidebar-right") "rtl" else "ltr"
+                    paperWrap("0", "<div style=\"display:flex;flex-direction:column;min-height:1123px;background:$pageBg\">${if (hideId) renderCustomHeader(true) else ""}<div style=\"display:flex;flex:1;direction:$flexDir\"><div style=\"flex-shrink:0;direction:$dir\">$sb</div>$mainCol</div></div>", pageBg, fontCss)
+                }
+                headerStyle == "banner-dark" || layout == "executive-band" -> {
+                    val hdrBlock = if (headerStyle == "banner-dark") renderCustomHeader() else "<div style=\"padding:32px 46px 0\">${renderCustomHeader()}</div>"
+                    val bodyPad = if (headerStyle == "banner-dark") "18px 46px 40px" else "8px 46px 40px"
+                    paperWrap("0", "<div style=\"display:flex;flex-direction:column;min-height:1123px;background:$pageBg;color:$ink\">$hdrBlock<div style=\"padding:$bodyPad;flex:1\">${bodySectionsHtml("custom", sectionTitles = secTitles, customSectionStyle = sectionStyle, customSkillStyle = skillStyle, primary = primary, cAccent = cAccent, surfaceBg = surfaceBg, compact = compact)}</div>$footerHtml</div>", pageBg, fontCss)
+                }
+                layout == "editorial-split" -> {
+                    val left = bodySectionsHtml("custom", hide = setOf("skills", "langs", "certs", "personal"), sectionTitles = secTitles, customSectionStyle = sectionStyle, customSkillStyle = skillStyle, primary = primary, cAccent = cAccent, surfaceBg = surfaceBg, compact = compact)
+                    val right = bodySectionsHtml("custom", only = setOf("skills", "langs", "certs", "personal", "courses"), sectionTitles = secTitles, customSectionStyle = sectionStyle, customSkillStyle = skillStyle, primary = primary, cAccent = cAccent, surfaceBg = surfaceBg, compact = true)
+                    paperWrap(padMain, "<div style=\"color:$ink\">${renderCustomHeader()}<div style=\"margin-top:8px;display:grid;grid-template-columns:1.55fr 0.9fr;gap:24px;align-items:start\"><div style=\"min-width:0\">$left</div><div style=\"min-width:0;border-radius:8px;padding:12px;background:$surfaceBg\">$right</div></div>$footerHtml</div>", pageBg, fontCss)
+                }
+                else -> paperWrap(padMain, "<div style=\"color:$ink\">${renderCustomHeader()}${bodySectionsHtml("custom", sectionTitles = secTitles, customSectionStyle = sectionStyle, customSkillStyle = skillStyle, primary = primary, cAccent = cAccent, surfaceBg = surfaceBg, compact = compact)}$footerHtml</div>", pageBg, fontCss)
+            }
+        }
+        else -> {
+            // "naje" ATS single-column default
+            val hdr = "<header style=\"border-bottom:2px solid #000;padding-bottom:10px\">${nameLineHtml("n-naje")}${headlineHtml("hl-naje")}<div style=\"margin-top:6px\">${contactLineHtml("contact-naje")}</div></header>"
+            paperWrap("44px 52px 48px", hdr + bodySectionsHtml("naje"))
+        }
+    }
+
+    return """<!DOCTYPE html><html lang="${if (ar) "ar" else "en"}" dir="$dir"><head><meta charset="utf-8"/><title>${esc(cv.optString("fullName").ifBlank { "CV By Naje" })}</title><style>
+@font-face{font-family:'Cairo';src:url('file:///android_res/font/cairo.ttf') format('truetype');font-weight:400 900;}
+*{box-sizing:border-box}
+html,body{margin:0;padding:0;background:#ffffff;color:#0f172a;-webkit-print-color-adjust:exact;print-color-adjust:exact}
+h1,h2,h3,p{margin:0}
+.n-naje{font-size:20px;font-weight:900;line-height:1.2;letter-spacing:-0.01em;color:#000}
+.hl-naje{margin-top:2px;font-size:11px;font-weight:600;color:#1e293b}
+.n-gulf{font-size:22px;font-weight:900;line-height:1.2;color:#1a140c}
+.hl-gulf{margin-top:2px;font-size:12px;font-weight:700;color:var(--cv-accent-ink,#8a6a28)}
+.n-jadarat{font-size:18px;font-weight:900;line-height:1.2;color:#0f172a}
+.hl-jadarat{margin-top:2px;font-size:11px;font-weight:600;color:#334155}
+.n-gold{font-size:28px;font-weight:900;line-height:1.15;letter-spacing:-0.01em;color:#1a140c}
+.hl-gold{margin-top:8px;font-size:12px;font-weight:700;letter-spacing:0.08em;color:var(--cv-accent-ink,#8a6a28)}
+.n-acad{font-size:22px;font-weight:900;line-height:1.2;color:#0f172a}
+.hl-acad{margin-top:4px;font-size:11px;font-weight:500;color:#475569}
+.contact-line{font-size:8.5px;line-height:1.4;color:#475569}
+.contact-naje{font-size:8.5px;line-height:1.4;color:#334155}
+.contact-gold{font-size:8.5px;line-height:1.6;color:#64748b}
+.contact-muted{font-size:8px;line-height:1.4;color:#64748b}
+.contact-inherit{font-size:8.5px;line-height:1.4;color:inherit}
+</style></head><body>$sheetHtml</body></html>"""
+}
+
+/** G8-053: Exact live A4 scaling with transform: scale(effectiveScale), transform-origin: top left, direction rtl/ltr per cv.lang. */
 private fun wrapCvHtmlForA4Viewer(rawHtml: String, scale: Float, rtl: Boolean): String {
     val dir = if (rtl) "rtl" else "ltr"
     val scaleCss = String.format(Locale.US, "%.4f", scale)
+    val scaledW = (CV_A4_W * scale).roundToInt()
+    val scaledH = (CV_A4_H * scale).roundToInt()
     val injectedStyle = """
         <style>
-          html {
+          html, body {
             margin: 0 !important;
             padding: 0 !important;
             background: #ffffff !important;
             overflow: hidden !important;
-            width: 794px !important;
-            min-height: 1123px !important;
-            direction: $dir;
-            transform-origin: top left;
-            zoom: $scaleCss;
+            width: ${scaledW}px !important;
+            height: ${scaledH}px !important;
+            direction: ltr !important;
           }
-          body {
-            box-sizing: border-box !important;
-            margin: 0 !important;
-            padding: 32px 36px !important;
-            max-width: 794px !important;
+          #naje-cv-preview, #naje-cv-sheet, body > article {
+            position: absolute !important;
+            top: 0 !important;
+            left: 0 !important;
             width: 794px !important;
             min-height: 1123px !important;
-            background: #ffffff !important;
-            direction: $dir;
+            transform: scale($scaleCss) !important;
+            transform-origin: top left !important;
+            direction: $dir !important;
           }
         </style>
     """.trimIndent()
@@ -4653,8 +5372,9 @@ private fun RealPdfViewerPane(
         "$base.pdf"
     }
     val rawPage = remember(cvKey) {
-        val built = runCatching { CvJs.str(ctx, "cvToHtml", cv) }.getOrNull()?.takeIf { it.isNotBlank() }
-        (built ?: CV_SHEET_FALLBACK) to (built == null)
+        val built = runCatching { buildCvPreviewHtml(ctx, cv, "naje-cv-preview") }.getOrNull()?.takeIf { it.isNotBlank() }
+            ?: runCatching { CvJs.str(ctx, "cvToHtml", cv) }.getOrNull()?.takeIf { it.isNotBlank() }
+        (built ?: CV_SHEET_FALLBACK) to true
     }
     val hasCustomTemplate = cv.optJSONObject("customTemplate") != null
     val customTemplateName = cv.optJSONObject("customTemplate")?.optString("name")?.trim().orEmpty()
@@ -4941,7 +5661,7 @@ private fun RealPdfViewerPane(
             val paddingDp = if (maxWidth < 640.dp) 16f else 32f
             val availW = maxOf(220f, maxWidth.value - paddingDp)
             val baseScale = (availW / CV_A4_W).coerceIn(0.22f, 0.95f)
-            val effectiveScale = (baseScale * zoomFactor).coerceIn(0.22f, 1.6f)
+            val effectiveScale = (baseScale * zoomFactor).coerceIn(0.22f, 1.35f)
             val scaledW = (CV_A4_W * effectiveScale).dp
             val scaledH = (CV_A4_H * effectiveScale).dp
             val isRtlDoc = cv.optString("lang", "ar") != "en"
@@ -5088,13 +5808,32 @@ private fun RealPdfViewerPane(
     }, update = { it.loadDataWithBaseURL(if (page.second) "file:///android_res/" else null, page.first, "text/html", "utf-8", null) }, modifier = Modifier.fillMaxSize())
 }
 
-/* ---------------- A4 paper (kept for the print path's layout reference) ---------------- */
+/* ---------------- G8-053: A4 paper (exact A4_W/A4_H dimensions, shadows, paper styles) ---------------- */
 @Composable private fun CvPaper(cv: JSONObject) {
-    val ctx = LocalContext.current; val ar = cv.optString("lang") != "en"
-    val paper = Color.White; val ink = Color(0xFF111111); val sub = Color(0xFF555555)
-    Box(Modifier.fillMaxSize().background(Raised).verticalScroll(rememberScrollState()).padding(16.dp)) {
-        CompositionLocalProvider(androidx.compose.ui.platform.LocalLayoutDirection provides if (ar) LayoutDirection.Rtl else LayoutDirection.Ltr) {
-            Column(Modifier.fillMaxWidth().aspectRatio(1f / 1.414f, matchHeightConstraintsFirst = false).background(paper).padding(22.dp)) {
+    val ctx = LocalContext.current
+    val dark = IsDark
+    val ar = cv.optString("lang", "ar") != "en"
+    val paper = Color.White
+    val ink = Color(0xFF0F172A)
+    val sub = Color(0xFF475569)
+    val sheetShape = RoundedCornerShape(2.dp)
+    Box(Modifier.fillMaxSize().background(if (dark) Color(0xFF181A20) else Color.White).verticalScroll(rememberScrollState()).padding(16.dp)) {
+        CompositionLocalProvider(LocalLayoutDirection provides if (ar) LayoutDirection.Rtl else LayoutDirection.Ltr) {
+            Column(
+                Modifier
+                    .fillMaxWidth()
+                    .aspectRatio(CV_A4_W / CV_A4_H, matchHeightConstraintsFirst = false)
+                    .shadow(
+                        elevation = if (dark) 18.dp else 14.dp,
+                        shape = sheetShape,
+                        ambientColor = if (dark) Color(0xA6000000) else Color(0x1F000000),
+                        spotColor = if (dark) Color(0xA6000000) else Color(0x1F000000),
+                    )
+                    .clip(sheetShape)
+                    .background(paper)
+                    .border(1.dp, if (dark) Color(0x26FFFFFF) else Color(0xFFE4E4E7), sheetShape)
+                    .padding(22.dp),
+            ) {
                 val ph = remember(cv.optString("photo")) { cv.optString("photo").takeIf { it.startsWith("data:") && !cv.optBoolean("atsMode") }?.let { Headshot.decode(it)?.asImageBitmap() } }
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     if (ph != null) androidx.compose.foundation.Image(ph, null, Modifier.padding(end = 12.dp).size(44.dp, 55.dp).clip(RoundedCornerShape(4.dp)), contentScale = androidx.compose.ui.layout.ContentScale.Crop)
@@ -5157,7 +5896,8 @@ private fun OffscreenCvSheet(
     val cvKey = cv.toString()
     val isRtlDoc = cv.optString("lang", "ar") != "en"
     val fullHtml = remember(cvKey, isRtlDoc) {
-        val built = runCatching { CvJs.str(ctx, "cvToHtml", cv) }.getOrNull()?.takeIf { it.isNotBlank() }
+        val built = runCatching { buildCvPreviewHtml(ctx, cv, "naje-cv-sheet") }.getOrNull()?.takeIf { it.isNotBlank() }
+            ?: runCatching { CvJs.str(ctx, "cvToHtml", cv) }.getOrNull()?.takeIf { it.isNotBlank() }
         built?.let { wrapCvHtmlForOffscreenSheet(it, isRtlDoc) }
     }
     var holder by remember { mutableStateOf<android.webkit.WebView?>(null) }
@@ -5236,7 +5976,9 @@ private fun exportPdfWithResult(
         if (printed) return true
     }
 
-    val html = runCatching { CvJs.str(ctx, "cvToHtml", cv) }.getOrNull()?.takeIf { it.isNotBlank() } ?: return false
+    val html = runCatching { buildCvPreviewHtml(ctx, cv, "naje-cv-sheet") }.getOrNull()?.takeIf { it.isNotBlank() }
+        ?: runCatching { CvJs.str(ctx, "cvToHtml", cv) }.getOrNull()?.takeIf { it.isNotBlank() }
+        ?: return false
     val wv = android.webkit.WebView(ctx)
     wv.webViewClient = object : android.webkit.WebViewClient() {
         override fun onPageFinished(v: android.webkit.WebView, url: String?) {

@@ -803,7 +803,7 @@ fun NajeConfirmDialog(
                             modifier = Modifier
                                 .weight(1f)
                                 .pressScale(.95f)
-                                .shadow(6.dp, btnShape, clip = false, spotColor = Color(0x1A4F46E5))
+                                .shadow(6.dp, btnShape, clip = false, ambientColor = Color(0x1A4F46E5), spotColor = Color(0x1A4F46E5))
                                 .clip(btnShape)
                                 .background(if (confirmPressed) Color(0xFF6366F1) else Color(0xFF4F46E5)) // indigo-600 / hover indigo-500
                                 .clickable(
@@ -1214,21 +1214,27 @@ object NajeMessageMarkStore {
     }
 }
 
-/** Exact 1:1 port of `index.css` `.naje-mark` + `MessageHold.tsx:MessageMark` (`naje-mark-land` 220ms). */
+/** Exact 1:1 port of `index.css` `.naje-mark` / `.naje-empty-mark` + `MessageHold.tsx:MessageMark` (`naje-mark-land` 220ms, or 320ms when [empty]). */
 @Composable
 fun NajeMessageMarkBadge(
     mark: String,
     modifier: Modifier = Modifier,
     inline: Boolean = false,
+    empty: Boolean = false,
 ) {
     if (mark.isBlank()) return
     val dark = IsDark
     val bg = if (dark) Color(0xFF09090B) else Color.White
     val ink = if (dark) Color.White else Color(0xFF09090B)
     val shape = RoundedCornerShape(999.dp)
+    val animMod = when {
+        inline -> Modifier
+        empty -> Modifier.najeEmptyMark(key = mark)
+        else -> Modifier.najeMarkLand(key = mark)
+    }
     Box(
         modifier = modifier
-            .then(if (inline) Modifier else Modifier.najeMarkLand(key = mark))
+            .then(animMod)
             .defaultMinSize(minWidth = 22.dp, minHeight = 22.dp)
             .clip(shape)
             .background(bg)
@@ -1569,4 +1575,61 @@ fun NajeNotificationsPanel(
         modifier = modifier.najeNotificationsPanel(radius = radius),
         content = content,
     )
+}
+
+/* ============================================================================
+ * G11-088: Time Rule Inline (.naje-time-rule, index.css lines 734–740)
+ * ============================================================================ */
+
+/**
+ * Exact 1:1 port of `index.css` `.naje-time-rule` (lines 734–740):
+ * `display: inline-block; height: 1px; background: currentColor; opacity: 0.7; vertical-align: middle;`
+ * Pair with `Row(verticalAlignment = Alignment.CenterVertically)` for inline timestamp separators.
+ */
+@Composable
+fun NajeTimeRule(
+    modifier: Modifier = Modifier,
+    width: Dp? = null,
+    color: Color = LocalContentColor.current,
+) {
+    Box(
+        modifier = modifier
+            .then(if (width != null) Modifier.width(width) else Modifier.defaultMinSize(minWidth = 24.dp))
+            .height(1.dp)
+            .background(color.copy(alpha = color.alpha * 0.7f)),
+    )
+}
+
+/**
+ * Inline chat timestamp separator using [NajeTimeRule] (`1.dp`, `currentColor` @ `0.7` opacity, vertically centered).
+ */
+@Composable
+fun NajeTimeSeparator(
+    label: String,
+    modifier: Modifier = Modifier,
+    color: Color = Muted,
+    ruleWidth: Dp = 24.dp,
+    preview: Boolean = false,
+) {
+    val shown = label.ifBlank { if (preview) (if (Lang.en) "Today" else "اليوم") else "" }
+    if (shown.isBlank()) return
+    CompositionLocalProvider(LocalContentColor provides color) {
+        Row(
+            modifier = modifier
+                .fillMaxWidth()
+                .padding(vertical = 8.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            NajeTimeRule(width = ruleWidth, color = color)
+            Text(
+                text = shown,
+                color = color,
+                fontSize = 11.sp,
+                lineHeight = 14.sp,
+                fontWeight = FontWeight.Medium,
+            )
+            NajeTimeRule(width = ruleWidth, color = color)
+        }
+    }
 }

@@ -162,12 +162,30 @@ private fun popAt(c: Float): Pair<Float, Float> { // (opacity, scale) over one 0
         else -> 0f to .25f
     }
 }
-@Composable fun NajeThinking(size: androidx.compose.ui.unit.Dp = 30.dp, label: String? = null) = Row(verticalAlignment = Alignment.CenterVertically) {
-    val still = LocalStill.current || reducedMotion()
+@Composable fun NajeThinking(
+    size: androidx.compose.ui.unit.Dp = 30.dp,
+    label: String? = null,
+    interactive: Boolean = true,
+    preview: Boolean = false,
+) = Row(verticalAlignment = Alignment.CenterVertically) {
+    val still = preview || LocalStill.current || reducedMotion() || !MotionClock.foreground
     val t = if (still) .99f else clock()
+    val isBlinking = rememberNajeLivingBlink(active = !still, preview = still)
+    val gaze = rememberNajeLivingGaze(isActive = !still, preview = still)
+    val satT = if (still) 0f else rememberInfiniteTransition(label = "najeThinkingSat").animateFloat(
+        initialValue = 0f,
+        targetValue = 1f,
+        animationSpec = infiniteRepeatable(tween(2100, easing = LinearEasing)),
+        label = "satT",
+    ).value
     val ink = MaterialTheme.colorScheme.onSurface
     val cd = if (Lang.en) "Loading" else "عم يتحمّل"
-    Canvas(Modifier.size(size, size * (211f / 300f)).semantics { contentDescription = cd }) {
+    Canvas(
+        Modifier
+            .size(size, size * (211f / 300f))
+            .semantics { contentDescription = cd }
+            .najeLivingTapReaction(interactive = interactive && !still),
+    ) {
         val k = this.size.width / 300f
         drawContext.transform.translate(-106f * k, -146f * k)
         fun el(i: Int, cx: Float, cy: Float, draw: androidx.compose.ui.graphics.drawscope.DrawScope.() -> Unit) {
@@ -182,21 +200,55 @@ private fun popAt(c: Float): Pair<Float, Float> { // (opacity, scale) over one 0
         val order = listOf(0, 1, 2, -1, -2, 3, 4, 5)
         order.forEachIndexed { i, b ->
             if (b >= 0) { val (x, y) = bars[b]; el(i, x + 30.5f, y + 30.5f) { drawRoundRect(ink.copy(alpha = alphaNow), Offset(x, y), androidx.compose.ui.geometry.Size(61.1f, 61.1f), androidx.compose.ui.geometry.CornerRadius(13.4f)) } }
-            else { val dx = if (b == -1) 0f else 73f; val dy = if (b == -1) 0f else 34f
-                el(i, 220f + dx, 240.5f + dy) { robot(dx, dy) } }
+            else {
+                val dx = if (b == -1) 0f else 73f
+                val dy = if (b == -1) 0f else 34f
+                val eyeGaze = if (b == -1) Offset(gaze.x * 2.2f, gaze.y * 2.2f) else Offset(-gaze.x * 2.2f, gaze.y * 2.2f)
+                el(i, 220f + dx, 240.5f + dy) { robot(dx, dy, eyeGaze, isBlinking) }
+            }
         }
+        // G11-093: Satellite thought cube aligned with NajeLivingCharacters.tsx (2.1s infinite easeInOut: y [0,-3.5,0], rotate [0,18,-10,0], opacity [0.65,1,0.65])
+        val satY = if (still) 0f else sampleLivingKeyframes(satT, floatArrayOf(0f, -3.5f, 0f)) * (211f / 40f)
+        val satRot = if (still) 0f else sampleLivingKeyframes(satT, floatArrayOf(0f, 18f, -10f, 0f))
+        val satAlpha = if (still) 0.85f else sampleLivingKeyframes(satT, floatArrayOf(0.65f, 1f, 0.65f))
+        val satCx = 291f
+        val satCy = 186f + satY
+        drawContext.canvas.save()
+        drawContext.transform.translate(satCx * k, satCy * k)
+        drawContext.transform.rotate(satRot, Offset.Zero)
+        drawContext.transform.scale(k, k, Offset.Zero)
+        drawRoundRect(
+            color = LivingTerracotta.copy(alpha = satAlpha),
+            topLeft = Offset(-13f, -13f),
+            size = androidx.compose.ui.geometry.Size(26f, 26f),
+            cornerRadius = androidx.compose.ui.geometry.CornerRadius(7.8f, 7.8f),
+        )
+        drawContext.canvas.restore()
     }
     if (label != null) { Spacer(Modifier.width(10.dp)); Text(label, color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium) }
 }
 private var alphaNow = 1f
 private inline fun androidx.compose.ui.graphics.drawscope.DrawScope.drawIntoAlpha(a: Float, block: () -> Unit) { val p = alphaNow; alphaNow = a; block(); alphaNow = p }
-private fun androidx.compose.ui.graphics.drawscope.DrawScope.robot(dx: Float, dy: Float) {
+private fun androidx.compose.ui.graphics.drawscope.DrawScope.robot(
+    dx: Float,
+    dy: Float,
+    eyeGaze: Offset = Offset.Zero,
+    isBlinking: Boolean = false,
+) {
     val st = Stroke(7f, cap = StrokeCap.Round, join = androidx.compose.ui.graphics.StrokeJoin.Round)
     drawRoundRect(GOLD_BRUSH, Offset(191.5f + dx, 225f + dy), androidx.compose.ui.geometry.Size(57f, 44f), androidx.compose.ui.geometry.CornerRadius(10f), style = st, alpha = alphaNow)
     val p = androidx.compose.ui.graphics.Path().apply {
         moveTo(219.5f + dx, 225f + dy); lineTo(219.5f + dx, 212f + dy); lineTo(208f + dx, 212f + dy)
         moveTo(184f + dx, 247f + dy); lineTo(191.5f + dx, 247f + dy); moveTo(248.5f + dx, 247f + dy); lineTo(256f + dx, 247f + dy)
-        moveTo(210f + dx, 242f + dy); lineTo(210f + dx, 252f + dy); moveTo(229f + dx, 242f + dy); lineTo(229f + dx, 252f + dy) }
+        val gx = eyeGaze.x; val gy = eyeGaze.y
+        if (isBlinking) {
+            moveTo(206.5f + dx + gx, 247f + dy + gy); lineTo(213.5f + dx + gx, 247f + dy + gy)
+            moveTo(225.5f + dx + gx, 247f + dy + gy); lineTo(232.5f + dx + gx, 247f + dy + gy)
+        } else {
+            moveTo(210f + dx + gx, 242f + dy + gy); lineTo(210f + dx + gx, 252f + dy + gy)
+            moveTo(229f + dx + gx, 242f + dy + gy); lineTo(229f + dx + gx, 252f + dy + gy)
+        }
+    }
     drawPath(p, GOLD_BRUSH, style = st, alpha = alphaNow)
 }
 
@@ -424,7 +476,7 @@ fun Modifier.najeLivingTapReaction(
     }
 }
 
-/** Header BotAvatar wrapper applying exact 2.6s [najeAgentGlide] motion while thinking and interactive tap reaction. */
+/** Header BotAvatar wrapper applying exact 2.6s [najeAgentGlide] motion, subtle [najeLivingGaze] while thinking, and interactive tap reaction. */
 @Composable
 fun NajeHeaderAgentMotion(
     thinking: Boolean,
@@ -436,6 +488,7 @@ fun NajeHeaderAgentMotion(
     Box(
         modifier = modifier
             .najeAgentGlide(active = thinking && !preview)
+            .najeLivingGaze(active = thinking && !preview, scale = 0.6f, preview = preview)
             .najeLivingTapReaction(interactive = interactive && !preview),
         contentAlignment = Alignment.Center,
         content = content,
@@ -494,14 +547,17 @@ fun Modifier.najeMarkIn(key: Any = Unit): Modifier = composed {
 
 /**
  * Exact 1:1 port of `index.css` `@keyframes naje-mark-land` (lines 624–628):
- * `220ms ease-out`: `0%` (ty -5dp, scale 0.7, alpha 0) → `65%` (ty +1dp, scale 1.05, alpha 1) → `100%` (ty 0, scale 1, alpha 1).
+ * `220ms ease-out` (or `320ms` via [najeEmptyMark] for `.naje-empty-mark`):
+ * `0%` (ty -5dp, scale 0.7, alpha 0) → `65%` (ty +1dp, scale 1.05, alpha 1) → `100%` (ty 0, scale 1, alpha 1).
  */
-fun Modifier.najeMarkLand(key: Any = Unit): Modifier = composed {
+fun Modifier.najeMarkLand(key: Any = Unit, durationMillis: Int = 220): Modifier = composed {
     val still = reducedMotion() || LocalStill.current
+    val dur = durationMillis.coerceAtLeast(1)
+    val mid = (dur * 0.65f).roundToInt().coerceIn(1, dur)
     val ty = remember(key) { Animatable(if (still) 0f else -5f) }
     val sc = remember(key) { Animatable(if (still) 1f else 0.7f) }
     val al = remember(key) { Animatable(if (still) 1f else 0f) }
-    LaunchedEffect(key, still) {
+    LaunchedEffect(key, still, dur) {
         if (still) {
             ty.snapTo(0f); sc.snapTo(1f); al.snapTo(1f)
         } else {
@@ -509,28 +565,28 @@ fun Modifier.najeMarkLand(key: Any = Unit): Modifier = composed {
                 launch {
                     ty.snapTo(-5f)
                     ty.animateTo(0f, keyframes {
-                        durationMillis = 220
+                        this.durationMillis = dur
                         -5f at 0 using CssEaseOut
-                        1f at 143 using CssEaseOut
-                        0f at 220
+                        1f at mid using CssEaseOut
+                        0f at dur
                     })
                 }
                 launch {
                     sc.snapTo(0.7f)
                     sc.animateTo(1f, keyframes {
-                        durationMillis = 220
+                        this.durationMillis = dur
                         0.7f at 0 using CssEaseOut
-                        1.05f at 143 using CssEaseOut
-                        1f at 220
+                        1.05f at mid using CssEaseOut
+                        1f at dur
                     })
                 }
                 launch {
                     al.snapTo(0f)
                     al.animateTo(1f, keyframes {
-                        durationMillis = 220
+                        this.durationMillis = dur
                         0f at 0 using CssEaseOut
-                        1f at 143 using LinearEasing
-                        1f at 220
+                        1f at mid using LinearEasing
+                        1f at dur
                     })
                 }
             }
@@ -543,6 +599,12 @@ fun Modifier.najeMarkLand(key: Any = Unit): Modifier = composed {
         scaleY = sc.value
     }
 }
+
+/**
+ * G11-086: Exact 1:1 port of `index.css` `.naje-empty-mark` (lines 612–614, 749):
+ * `animation: naje-mark-land 320ms ease-out` (longer 320ms land for empty-state marks; `none` under reduced motion).
+ */
+fun Modifier.najeEmptyMark(key: Any = Unit): Modifier = najeMarkLand(key = key, durationMillis = 320)
 
 /**
  * Exact 1:1 port of `index.css` `.naje-send-breath::before` (lines 558–571):
@@ -723,6 +785,77 @@ private val GazeDirections = listOf(
     Offset(0f, -1.1f),
 )
 
+private fun sampleLivingKeyframes(t: Float, values: FloatArray): Float {
+    if (values.size <= 1) return values.firstOrNull() ?: 0f
+    val seg = t.coerceIn(0f, 1f) * (values.size - 1)
+    val i = seg.toInt().coerceAtMost(values.size - 2)
+    val f = seg - i
+    val eased = 0.5f - 0.5f * cos(f * PI.toFloat())
+    return values[i] + (values[i + 1] - values[i]) * eased
+}
+
+/**
+ * G11-094: Exact 1:1 port of `NajeLivingCharacters.tsx:useEffect blink` (lines 37–52):
+ * Randomized `2200..5000ms` delay (`2200 + Math.random() * 2800`) followed by `140ms` closed eyes.
+ */
+@Composable
+fun rememberNajeLivingBlink(active: Boolean = true, preview: Boolean = false): Boolean {
+    val still = !active || preview || reducedMotion() || LocalStill.current || !MotionClock.foreground
+    var isBlinking by remember { mutableStateOf(false) }
+    LaunchedEffect(still) {
+        if (still) {
+            isBlinking = false
+            return@LaunchedEffect
+        }
+        val rng = java.util.Random()
+        while (true) {
+            kotlinx.coroutines.delay(2200L + rng.nextInt(2800).toLong())
+            isBlinking = true
+            kotlinx.coroutines.delay(140L)
+            isBlinking = false
+        }
+    }
+    return isBlinking
+}
+
+/**
+ * G11-091: Exact 1:1 port of `NajeLivingCharacters.tsx:useEffect gaze` (lines 55–73):
+ * Picks randomly from the 6 [GazeDirections] every `1800ms` while [isActive], transitioning over
+ * `260ms` with cubic-bezier `(0.22, 1, 0.36, 1)`.
+ */
+@Composable
+fun rememberNajeLivingGaze(isActive: Boolean = true, preview: Boolean = false): Offset {
+    val still = !isActive || preview || reducedMotion() || LocalStill.current || !MotionClock.foreground
+    var gazeTarget by remember { mutableStateOf(Offset.Zero) }
+    LaunchedEffect(still) {
+        if (still) {
+            gazeTarget = Offset.Zero
+            return@LaunchedEffect
+        }
+        val rng = java.util.Random()
+        while (true) {
+            kotlinx.coroutines.delay(1800L)
+            gazeTarget = GazeDirections[rng.nextInt(GazeDirections.size)]
+        }
+    }
+    val gx by animateFloatAsState(gazeTarget.x, if (still) snap() else tween(260, easing = LivingEase), label = "livingGazeX")
+    val gy by animateFloatAsState(gazeTarget.y, if (still) snap() else tween(260, easing = LivingEase), label = "livingGazeY")
+    return Offset(gx, gy)
+}
+
+/** G11-091: Subtle `1800ms` living eye-gaze drift modifier for header thinking characters. */
+fun Modifier.najeLivingGaze(
+    active: Boolean = true,
+    scale: Float = 1f,
+    preview: Boolean = false,
+): Modifier = composed {
+    val gaze = rememberNajeLivingGaze(isActive = active, preview = preview)
+    if (gaze == Offset.Zero) this else graphicsLayer {
+        translationX = (gaze.x * scale).dp.toPx()
+        translationY = (gaze.y * scale).dp.toPx()
+    }
+}
+
 /**
  * Unified 1:1 port of `NajeLivingCharacters.tsx` supporting `INLINE`, `TIMELINE`, and `DUO` variants:
  * - Natural randomized blinking (`2200..5000ms`, `140ms` shut) + 3.4s `scaleY(0.12)` eye blink support
@@ -769,33 +902,12 @@ fun NajeLivingCharacterInline(
 ) {
     val dark = IsDark
     val still = reducedMotion() || LocalStill.current || !MotionClock.foreground
-    var isBlinking by remember { mutableStateOf(false) }
-    var gazeTarget by remember { mutableStateOf(Offset.Zero) }
+    val isBlinking = rememberNajeLivingBlink(active = !still)
+    val gaze = rememberNajeLivingGaze(isActive = isActive && !still)
+    val gazeX = gaze.x
+    val gazeY = gaze.y
     var tapTick by remember { mutableIntStateOf(0) }
     var excited by remember { mutableStateOf(false) }
-
-    LaunchedEffect(still) {
-        if (still) { isBlinking = false; return@LaunchedEffect }
-        val rng = java.util.Random()
-        while (true) {
-            kotlinx.coroutines.delay(2200L + rng.nextInt(2800).toLong())
-            isBlinking = true
-            kotlinx.coroutines.delay(140L)
-            isBlinking = false
-        }
-    }
-
-    LaunchedEffect(isActive, still) {
-        if (!isActive || still) { gazeTarget = Offset.Zero; return@LaunchedEffect }
-        val rng = java.util.Random()
-        while (true) {
-            kotlinx.coroutines.delay(1800L)
-            gazeTarget = GazeDirections[rng.nextInt(GazeDirections.size)]
-        }
-    }
-
-    val gazeX by animateFloatAsState(gazeTarget.x, if (still) snap() else tween(260, easing = LivingEase), label = "gx")
-    val gazeY by animateFloatAsState(gazeTarget.y, if (still) snap() else tween(260, easing = LivingEase), label = "gy")
 
     val excitedProg = remember { Animatable(0f) }
     LaunchedEffect(tapTick, still) {
@@ -910,8 +1022,8 @@ fun NajeLivingCharacterInline(
         )
         drawContext.canvas.restore()
 
-        // Secondary thought dot (cx=7 cy=9 r=2)
-        val dotPhase = (dotT + 0.4f / 1.8f) % 1f
+        // Secondary thought dot (cx=7 cy=9 r=2, delay 0.4s)
+        val dotPhase = ((dotT - 0.4f / 1.8f) % 1f + 1f) % 1f
         val dotY = if (!still && isActive) sampleKeyframes(dotPhase, floatArrayOf(0f, -2.5f, 0f)) else 0f
         val dotScale = if (!still && isActive) sampleKeyframes(dotPhase, floatArrayOf(0.9f, 1.2f, 0.9f)) else 1f
         val dotAlpha = if (isActive) 0.7f else 0.3f
@@ -961,21 +1073,13 @@ private fun NajeLivingCharacterDuoFull(
 ) {
     val dark = IsDark
     val still = reducedMotion() || LocalStill.current || !MotionClock.foreground
-    var gazeTarget by remember { mutableStateOf(Offset.Zero) }
+    val isBlinking = rememberNajeLivingBlink(active = !still)
+    val gaze = rememberNajeLivingGaze(isActive = isActive && !still)
+    val gazeX = gaze.x
+    val gazeY = gaze.y
     var tapTick by remember { mutableIntStateOf(0) }
     var excited by remember { mutableStateOf(false) }
 
-    LaunchedEffect(isActive, still) {
-        if (!isActive || still) { gazeTarget = Offset.Zero; return@LaunchedEffect }
-        val rng = java.util.Random()
-        while (true) {
-            kotlinx.coroutines.delay(1800L)
-            gazeTarget = GazeDirections[rng.nextInt(GazeDirections.size)]
-        }
-    }
-
-    val gazeX by animateFloatAsState(gazeTarget.x, if (still) snap() else tween(260, easing = LivingEase), label = "duoGx")
-    val gazeY by animateFloatAsState(gazeTarget.y, if (still) snap() else tween(260, easing = LivingEase), label = "duoGy")
     val leftExcitedProg = remember { Animatable(0f) }
     val rightExcitedProg = remember { Animatable(0f) }
     LaunchedEffect(tapTick, still) {
@@ -1003,32 +1107,12 @@ private fun NajeLivingCharacterDuoFull(
     val inf = rememberInfiniteTransition(label = "livingDuoFull")
     val leftT by inf.animateFloat(0f, 1f, infiniteRepeatable(tween(2600, easing = LinearEasing)), label = "leftT")
     val rightT by inf.animateFloat(0f, 1f, infiniteRepeatable(tween(2100, easing = LinearEasing)), label = "rightT")
-    val blinkT by inf.animateFloat(0f, 1f, infiniteRepeatable(tween(3400, easing = LinearEasing)), label = "blinkT")
     val cube1T by inf.animateFloat(0f, 1f, infiniteRepeatable(tween(2400, easing = LinearEasing)), label = "cube1T")
     val cube2T by inf.animateFloat(0f, 1f, infiniteRepeatable(tween(2000, easing = LinearEasing)), label = "cube2T")
     val dotT by inf.animateFloat(0f, 1f, infiniteRepeatable(tween(1900, easing = LinearEasing)), label = "dotT")
     val antT by inf.animateFloat(0f, 1f, infiniteRepeatable(tween(1400, easing = LinearEasing)), label = "antT")
 
-    fun sample(t: Float, values: FloatArray): Float {
-        val seg = t.coerceIn(0f, 1f) * (values.size - 1)
-        val i = seg.toInt().coerceAtMost(values.size - 2)
-        val f = seg - i
-        val e = 0.5f - 0.5f * cos(f * PI.toFloat())
-        return values[i] + (values[i + 1] - values[i]) * e
-    }
-
-    // Exact `najeAgentBlink` 3.4s keyframe: 0%,42%,48%,92%,98%,100% -> 1f; 45%,95% -> 0.12f
-    val eyeScaleY = if (still) 1f else when {
-        blinkT in 0.42f..0.48f -> {
-            val u = abs((blinkT - 0.45f) / 0.03f).coerceIn(0f, 1f)
-            0.12f + 0.88f * u
-        }
-        blinkT in 0.92f..0.98f -> {
-            val u = abs((blinkT - 0.95f) / 0.03f).coerceIn(0f, 1f)
-            0.12f + 0.88f * u
-        }
-        else -> 1f
-    }
+    fun sample(t: Float, values: FloatArray): Float = sampleLivingKeyframes(t, values)
 
     val mainBody = if (dark) LivingPaperLight else LivingInkDark
     val mainEyes = if (dark) LivingInkDark else LivingPaperLight
@@ -1073,7 +1157,7 @@ private fun NajeLivingCharacterDuoFull(
         drawContext.canvas.restore()
 
         // 2) Satellite thought cube #2 (x=60 y=14 w=4.5 h=4.5 rx=1.2, delay 0.35s)
-        val c2Phase = (cube2T + 0.35f / 2.0f) % 1f
+        val c2Phase = ((cube2T - 0.35f / 2.0f) % 1f + 1f) % 1f
         val c2Y = if (!still) sample(c2Phase, floatArrayOf(0f, -3.5f, 0f)) else 0f
         val c2Rot = if (!still) sample(c2Phase, floatArrayOf(0f, -20f, 10f, 0f)) else 0f
         drawContext.canvas.save()
@@ -1083,7 +1167,7 @@ private fun NajeLivingCharacterDuoFull(
         drawContext.canvas.restore()
 
         // 3) Satellite thought dot (cx=41 cy=15 r=2.5, delay 0.7s)
-        val dPhase = (dotT + 0.7f / 1.9f) % 1f
+        val dPhase = ((dotT - 0.7f / 1.9f) % 1f + 1f) % 1f
         val dY = if (!still) sample(dPhase, floatArrayOf(0f, -4f, 0f)) else 0f
         val dAlpha = if (!still) sample(dPhase, floatArrayOf(0.5f, 1f, 0.5f)) else 0.75f
         drawCircle(LivingTerracotta.copy(alpha = 0.75f * dAlpha), 2.5f, Offset(41f, 15f + dY))
@@ -1112,13 +1196,16 @@ private fun NajeLivingCharacterDuoFull(
         drawCircle(LivingTerracotta, 2.5f * antScale, Offset(28f, 12.5f))
         drawRoundRect(mainBody, Offset(13f, 19f), androidx.compose.ui.geometry.Size(30f, 36f), androidx.compose.ui.geometry.CornerRadius(10f, 10f))
 
-        // Left eyes (scaleY blink + gaze)
+        // Left eyes (randomized 2.2-5s blink + gaze, matching NajeLivingCharacters.tsx lines 369-407)
         drawContext.canvas.save()
         drawContext.transform.translate(gazeX * 1.1f, gazeY)
-        val leftEyeH = 6f * eyeScaleY
-        val leftEyeTop = 31.5f - leftEyeH * 0.5f
-        drawRoundRect(mainEyes, Offset(19.5f, leftEyeTop), androidx.compose.ui.geometry.Size(4.2f, leftEyeH), androidx.compose.ui.geometry.CornerRadius(2.1f, 2.1f))
-        drawRoundRect(mainEyes, Offset(30.5f, leftEyeTop), androidx.compose.ui.geometry.Size(4.2f, leftEyeH), androidx.compose.ui.geometry.CornerRadius(2.1f, 2.1f))
+        if (isBlinking) {
+            drawRoundRect(mainEyes, Offset(19f, 31f), androidx.compose.ui.geometry.Size(5f, 1.6f), androidx.compose.ui.geometry.CornerRadius(0.8f, 0.8f))
+            drawRoundRect(mainEyes, Offset(30f, 31f), androidx.compose.ui.geometry.Size(5f, 1.6f), androidx.compose.ui.geometry.CornerRadius(0.8f, 0.8f))
+        } else {
+            drawRoundRect(mainEyes, Offset(19.5f, 28.5f), androidx.compose.ui.geometry.Size(4.2f, 6f), androidx.compose.ui.geometry.CornerRadius(2.1f, 2.1f))
+            drawRoundRect(mainEyes, Offset(30.5f, 28.5f), androidx.compose.ui.geometry.Size(4.2f, 6f), androidx.compose.ui.geometry.CornerRadius(2.1f, 2.1f))
+        }
         drawContext.canvas.restore()
 
         if (excited) {
@@ -1132,8 +1219,8 @@ private fun NajeLivingCharacterDuoFull(
         drawRoundRect(mainBody, Offset(31f, 54f), androidx.compose.ui.geometry.Size(5f, 6f), androidx.compose.ui.geometry.CornerRadius(2.5f, 2.5f))
         drawContext.canvas.restore()
 
-        // ── Right Character: Warm Terracotta Companion Blob (2.1s squash) ──
-        val rPhase = (rightT + 0.3f / 2.1f) % 1f
+        // ── Right Character: Warm Terracotta Companion Blob (2.1s squash, delay 0.3s) ──
+        val rPhase = ((rightT - 0.3f / 2.1f) % 1f + 1f) % 1f
         val rightY = when {
             still -> 0f
             excited -> sample(epRight, floatArrayOf(0f, -12f, 0f))
@@ -1155,23 +1242,15 @@ private fun NajeLivingCharacterDuoFull(
 
         drawRoundRect(LivingTerracotta, Offset(64f, 26f), androidx.compose.ui.geometry.Size(31f, 29f), androidx.compose.ui.geometry.CornerRadius(13f, 13f))
 
-        // Companion eyes (counter-gaze toward partner + blink)
+        // Companion eyes (counter-gaze toward partner + randomized 2.2-5s blink, matching NajeLivingCharacters.tsx lines 474-498)
         drawContext.canvas.save()
         drawContext.transform.translate(-gazeX, gazeY)
-        if (eyeScaleY < 0.35f) {
+        if (isBlinking) {
             drawRoundRect(LivingPaperLight, Offset(71.5f, 37.5f), androidx.compose.ui.geometry.Size(4.5f, 1.5f), androidx.compose.ui.geometry.CornerRadius(0.75f, 0.75f))
             drawRoundRect(LivingPaperLight, Offset(81.5f, 37.5f), androidx.compose.ui.geometry.Size(4.5f, 1.5f), androidx.compose.ui.geometry.CornerRadius(0.75f, 0.75f))
         } else {
-            drawOval(
-                LivingPaperLight,
-                Offset(71.3f, 37.5f - 2.5f * eyeScaleY),
-                androidx.compose.ui.geometry.Size(5f, 5f * eyeScaleY),
-            )
-            drawOval(
-                LivingPaperLight,
-                Offset(81.3f, 37.5f - 2.5f * eyeScaleY),
-                androidx.compose.ui.geometry.Size(5f, 5f * eyeScaleY),
-            )
+            drawCircle(LivingPaperLight, radius = 2.5f, center = Offset(73.8f, 37.5f))
+            drawCircle(LivingPaperLight, radius = 2.5f, center = Offset(83.8f, 37.5f))
         }
         drawContext.canvas.restore()
 
@@ -1376,8 +1455,32 @@ fun FluidWaveCanvas(
 }
 
 /**
+ * G11-090: Exact 1:1 port of `index.css` `.fluid-surge-pulse` / `@keyframes fluidWavePulseSurge` (lines 1033–1042, 1109–1112):
+ * `1.4s ease-in-out infinite`, `0%/100%`: `opacity 0.35, scale 0.98` → `50%`: `opacity 0.85, scale 1.05`.
+ */
+fun Modifier.fluidSurgePulse(active: Boolean = true): Modifier = composed {
+    if (!active || reducedMotion() || LocalStill.current || !MotionClock.foreground) return@composed this
+    val inf = rememberInfiniteTransition(label = "fluidSurgePulse")
+    val p by inf.animateFloat(
+        initialValue = 0f,
+        targetValue = 1f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(durationMillis = 700, easing = CssEaseInOut),
+            repeatMode = RepeatMode.Reverse,
+        ),
+        label = "surgePulsePhase",
+    )
+    graphicsLayer {
+        alpha = 0.35f + 0.50f * p
+        val s = 0.98f + 0.07f * p
+        scaleX = s
+        scaleY = s
+    }
+}
+
+/**
  * Container matching `SmokeChatWrapper.tsx` + `.smoke-chat-frame` (`1.5rem` = `24.dp` rounded clip for cards,
- * full-bleed clip for docks) with optional `.naje-reply-glass` integration.
+ * full-bleed clip for docks) with optional `.naje-reply-glass` integration and `.fluid-surge-pulse` glow layer.
  */
 @Composable
 fun FluidWaveChatFrame(
@@ -1396,6 +1499,20 @@ fun FluidWaveChatFrame(
         Modifier.clip(androidx.compose.ui.graphics.RectangleShape)
     }
     Box(modifier = modifier.then(clipMod)) {
+        if (isActive) {
+            Box(
+                modifier = Modifier
+                    .matchParentSize()
+                    .fluidSurgePulse(active = true)
+                    .background(
+                        androidx.compose.ui.graphics.Brush.radialGradient(
+                            0f to color1.copy(alpha = (0.14f * intensity.factor).coerceIn(0f, 0.35f)),
+                            0.65f to color2.copy(alpha = (0.07f * intensity.factor).coerceIn(0f, 0.2f)),
+                            1f to Color.Transparent,
+                        ),
+                    ),
+            )
+        }
         FluidWaveCanvas(
             modifier = Modifier.matchParentSize(),
             isActive = isActive,
@@ -1408,7 +1525,7 @@ fun FluidWaveChatFrame(
     }
 }
 
-/** Modifier convenience to attach fluid wave timing animation behind any clipped reply glass card. */
+/** Modifier convenience to attach fluid wave timing animation + `.fluid-surge-pulse` behind any clipped reply glass card. */
 fun Modifier.najeFluidWaveBackground(
     isActive: Boolean = false,
     intensity: FluidWaveIntensity = FluidWaveIntensity.NORMAL,
@@ -1425,10 +1542,25 @@ fun Modifier.najeFluidWaveBackground(
     val inf = rememberInfiniteTransition(label = "fluidBg")
     val pPhase by inf.animateFloat(0f, (2.0 * PI).toFloat(), infiniteRepeatable(tween(if (isActive) 2_400 else 10_000, easing = if (isActive) FluidFastCurve else LinearEasing)), label = "bgP")
     val cPhase by inf.animateFloat(0f, (2.0 * PI).toFloat(), infiniteRepeatable(tween(if (isActive) 2_800 else 12_000, easing = if (isActive) FluidFastCurve else LinearEasing)), label = "bgC")
+    val surge by inf.animateFloat(0f, 1f, infiniteRepeatable(tween(700, easing = CssEaseInOut), RepeatMode.Reverse), label = "bgSurge")
 
     clip(RoundedCornerShape(radius)).drawWithContent {
         val w = size.width; val h = size.height
         if (w > 0f && h > 0f) {
+            if (isActive) {
+                val pulseAlpha = if (still) 0.55f else 0.35f + 0.50f * surge
+                val pulseScale = if (still) 1f else 0.98f + 0.07f * surge
+                val glowR = max(w * 0.65f, 240.dp.toPx()) * pulseScale
+                drawRect(
+                    brush = androidx.compose.ui.graphics.Brush.radialGradient(
+                        0f to color1.copy(alpha = ((0.12f + energy * 0.14f) * pulseAlpha).coerceIn(0f, 1f)),
+                        0.55f to color2.copy(alpha = ((0.06f + energy * 0.08f) * pulseAlpha).coerceIn(0f, 1f)),
+                        1f to Color.Transparent,
+                        center = Offset(w * 0.5f, h + 10.dp.toPx()),
+                        radius = glowR,
+                    ),
+                )
+            }
             val baseY = h - min(h * 0.45f, 68.dp.toPx()) + 10.dp.toPx() - energy * 22.dp.toPx()
             val amp1 = (10f + energy * 18f).dp.toPx()
             val freq1 = (2f * PI.toFloat()) / max(w * 0.72f, 200.dp.toPx())

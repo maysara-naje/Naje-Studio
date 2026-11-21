@@ -35,6 +35,7 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -721,11 +722,22 @@ fun NajeConfirmDialog(
             decorFitsSystemWindows = false,
         ),
     ) {
-        val p = anim.value
+        val p = anim.value.coerceIn(0f, 1f)
+        val density = androidx.compose.ui.platform.LocalDensity.current
+        val blurSmPx = with(density) { 4.dp.roundToPx() } // Tailwind backdrop-blur-sm (4px)
+        val dialogWindow = (LocalView.current.parent as? androidx.compose.ui.window.DialogWindowProvider)?.window
+        SideEffect {
+            dialogWindow?.let { win ->
+                win.setDimAmount(0f)
+                if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.S) {
+                    runCatching { win.setBackgroundBlurRadius((blurSmPx * p).toInt()) }
+                }
+            }
+        }
         Box(
             modifier = Modifier
                 .fillMaxSize()
-                .background(Color(0x99000000).copy(alpha = 0.6f * p.coerceIn(0f, 1f)))
+                .background(Color.Black.copy(alpha = 0.6f * p)) // bg-black/60 + backdrop-blur-sm
                 .clickable(
                     interactionSource = remember { MutableInteractionSource() },
                     indication = null,
@@ -1404,4 +1416,157 @@ fun NajeHoldSheet(
     ) {
         cardContent()
     }
+}
+
+/* ============================================================================
+ * G11-036: Empty Return Style (.naje-empty-return + .naje-ink-rule.is-fixed)
+ * ============================================================================ */
+
+/** Exact tokens from `index.css` `.naje-empty-return` (lines 481–506) & `.naje-ink-rule.is-fixed` (lines 467–480). */
+object NajeEmptyReturnTokens {
+    val textColor @Composable get() = if (IsDark) Color(0xFFA1A1AA) else Color(0xFF71717A)
+    val buttonColor @Composable get() = if (IsDark) Color(0xFFF4F4F5) else Color(0xFF09090B)
+    val fontSize = 13.sp
+    val lineHeight = 18.2.sp // 13px * 1.4
+    val gap = 8.dp
+    val topMargin = 4.dp
+    val ruleWidth = 28.dp
+    val ruleHeight = 1.dp
+    const val ruleAlpha = 0.55f
+}
+
+/**
+ * Exact 1:1 port of `index.css` `.naje-empty-return button` (lines 494–506):
+ * Transparent background, `13.sp` / `1.4` line-height, `FontWeight.Bold`,
+ * `#09090B` (light) / `#F4F4F5` (dark), `padding(bottom = 1.dp)`, `1.dp` bottom underline border in `currentColor`.
+ */
+@Composable
+fun NajeEmptyReturnButton(
+    text: String,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val color = NajeEmptyReturnTokens.buttonColor
+    val interaction = remember { MutableInteractionSource() }
+    val pressed by interaction.collectIsPressedAsState()
+    Text(
+        text = text,
+        color = if (pressed) color.copy(alpha = 0.72f) else color,
+        fontSize = NajeEmptyReturnTokens.fontSize,
+        lineHeight = NajeEmptyReturnTokens.lineHeight,
+        fontWeight = FontWeight.Bold,
+        modifier = modifier
+            .clickable(
+                interactionSource = interaction,
+                indication = null,
+                onClick = onClick,
+            )
+            .padding(bottom = 1.dp)
+            .drawBehind {
+                val strokePx = 1.dp.toPx()
+                val y = size.height - strokePx * 0.5f
+                drawLine(
+                    color = if (pressed) color.copy(alpha = 0.72f) else color,
+                    start = androidx.compose.ui.geometry.Offset(0f, y),
+                    end = androidx.compose.ui.geometry.Offset(size.width, y),
+                    strokeWidth = strokePx,
+                )
+            },
+    )
+}
+
+/**
+ * Exact 1:1 port of `index.css` `.naje-empty-return` (lines 481–506) and `MessageBubble.tsx` (lines 873–887):
+ * - `FlowRow` (`flex-wrap`, `gap: 8dp`, `margin-top: 4dp`, center-aligned)
+ * - Status copy `13.sp`, `1.4` line-height (`18.2.sp`), `#71717A` light / `#A1A1AA` dark
+ * - Fixed `28.dp × 1.dp` ink rule (`opacity: 0.55`) between copy and underlined bold suggestion button(s)
+ */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+fun NajeEmptyReturn(
+    message: String = if (Lang.en) "Nothing came back" else "ما رجّع شي",
+    actionLabel: String? = if (Lang.en) "Put the request back in the box" else "رجّع الطلب للصندوق",
+    onAction: (() -> Unit)? = null,
+    actions: List<Pair<String, () -> Unit>> = emptyList(),
+    showRule: Boolean = true,
+    modifier: Modifier = Modifier,
+    preview: Boolean = false,
+) {
+    val textColor = NajeEmptyReturnTokens.textColor
+    val resolvedActions = buildList {
+        if (!actionLabel.isNullOrBlank() && (onAction != null || preview)) {
+            add(actionLabel to (onAction ?: {}))
+        }
+        addAll(actions)
+    }
+
+    FlowRow(
+        modifier = modifier.padding(top = NajeEmptyReturnTokens.topMargin),
+        horizontalArrangement = Arrangement.spacedBy(NajeEmptyReturnTokens.gap),
+        verticalArrangement = Arrangement.spacedBy(NajeEmptyReturnTokens.gap, Alignment.CenterVertically),
+        itemVerticalAlignment = Alignment.CenterVertically,
+    ) {
+        if (message.isNotBlank()) {
+            Text(
+                text = message,
+                color = textColor,
+                fontSize = NajeEmptyReturnTokens.fontSize,
+                lineHeight = NajeEmptyReturnTokens.lineHeight,
+            )
+        }
+        if (showRule && message.isNotBlank() && resolvedActions.isNotEmpty()) {
+            Box(
+                modifier = Modifier
+                    .width(NajeEmptyReturnTokens.ruleWidth)
+                    .height(NajeEmptyReturnTokens.ruleHeight)
+                    .background(textColor.copy(alpha = NajeEmptyReturnTokens.ruleAlpha)),
+            )
+        }
+        resolvedActions.forEach { (label, click) ->
+            NajeEmptyReturnButton(text = label, onClick = click)
+        }
+    }
+}
+
+/* ============================================================================
+ * G11-037: Notification Panel Surface (.naje-notifications-panel, index.css lines 230–252)
+ * ============================================================================ */
+
+/** Exact `.naje-notifications-panel .border-b, .divide-y > *` divider (`#E4E4E7` light / `#27272A` dark). */
+@Composable
+fun NajeNotificationsDivider(modifier: Modifier = Modifier) {
+    HorizontalDivider(
+        modifier = modifier,
+        thickness = 1.dp,
+        color = Glass.notificationsPanelDivider,
+    )
+}
+
+/**
+ * Exact 1:1 surface container for `.naje-notifications-panel` (`index.css` lines 230–252):
+ * - Light: `#FFFFFF` bg, `1.5.dp` `#E4E4E7` border, `20.dp` shadow (`rgba(0,0,0,0.12)`)
+ * - Dark: `#18181B` bg, `1.5.dp` `#27272A` border, `20.dp` shadow (`rgba(0,0,0,0.5)`)
+ * - `backdrop-filter: blur(24px)`: applies API 31+ `setBackgroundBlurRadius(24.dp)` when hosted inside a dialog window
+ */
+@Composable
+fun NajeNotificationsPanel(
+    modifier: Modifier = Modifier,
+    radius: Dp = 16.dp,
+    preview: Boolean = false,
+    content: @Composable ColumnScope.() -> Unit,
+) {
+    if (!preview) {
+        val density = androidx.compose.ui.platform.LocalDensity.current
+        val blurPx = with(density) { Glass.notificationsPanelBlurRadius.roundToPx() }
+        val dialogWindow = (LocalView.current.parent as? androidx.compose.ui.window.DialogWindowProvider)?.window
+        SideEffect {
+            if (dialogWindow != null && android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.S) {
+                runCatching { dialogWindow.setBackgroundBlurRadius(blurPx) }
+            }
+        }
+    }
+    Column(
+        modifier = modifier.najeNotificationsPanel(radius = radius),
+        content = content,
+    )
 }

@@ -26,8 +26,9 @@ import androidx.compose.ui.unit.dp
  * - [INPUT]: `.naje-reply-glass-input` composer/form input well
  * - [STATS_CARD]: `.purple-glass-card` (`var(--naje-card)`, `1.5px` `var(--naje-line)`, dark `0 12px 32px -8px rgba(0,0,0,0.45)`)
  * - [STATS]: `.purple-glass-stats` (`var(--naje-card)`, `1.5px` `var(--naje-line)`)
+ * - [NOTIFICATIONS_PANEL]: `.naje-notifications-panel` (`#ffffff` / `#18181b`, `1.5px` `#e4e4e7` / `#27272a`, blur `24px`, panel shadow)
  */
-enum class NajeGlassVariant { BASE, BAR, WELL, INPUT, STATS_CARD, STATS }
+enum class NajeGlassVariant { BASE, BAR, WELL, INPUT, STATS_CARD, STATS, NOTIFICATIONS_PANEL }
 
 /**
  * v2 glass & `.naje-reply-glass` / `@utility naje-glass-card(-lg)` / `.purple-glass-card` system (index.css).
@@ -63,6 +64,13 @@ object Glass {
     val statsCardFill @Composable get() = RoomPaletteNow.card
     val statsCardEdge @Composable get() = RoomPaletteNow.line
     val statsCardDarkShadow = Color(0x73000000) // rgba(0, 0, 0, 0.45)
+
+    // `.naje-notifications-panel` (index.css lines 230–252).
+    val notificationsPanelFill @Composable get() = if (IsDark) Color(0xFF18181B) else Color.White
+    val notificationsPanelBorder @Composable get() = if (IsDark) Color(0xFF27272A) else Color(0xFFE4E4E7)
+    val notificationsPanelDivider @Composable get() = if (IsDark) Color(0xFF27272A) else Color(0xFFE4E4E7)
+    val notificationsPanelShadow @Composable get() = if (IsDark) Color(0x80000000) else Color(0x1F000000) // rgba(0,0,0,0.5) / rgba(0,0,0,0.12)
+    val notificationsPanelBlurRadius: Dp = 24.dp
 
     val canvas @Composable get(): Brush = if (IsDark)
         Brush.verticalGradient(listOf(Color(0xFF0C0D10), Color(0xFF09090B), Color(0xFF050507)))
@@ -187,6 +195,23 @@ fun Modifier.najeGlass(
             val edge by animateColorAsState(Glass.statsCardEdge, tween(200), label = "statsEdge")
             clip(shape).background(fill).border(1.5.dp, edge, shape)
         }
+
+        NajeGlassVariant.NOTIFICATIONS_PANEL -> {
+            // Exact `.naje-notifications-panel` (index.css lines 230–252):
+            // light: #ffffff, 1.5px #e4e4e7, shadow 0 20px 40px -12px rgba(0,0,0,0.12)
+            // dark:  #18181b, 1.5px #27272a, shadow 0 20px 40px -5px rgba(0,0,0,0.5)
+            val fill by animateColorAsState(Glass.notificationsPanelFill, tween(200), label = "notifPanelFill")
+            val edge by animateColorAsState(Glass.notificationsPanelBorder, tween(200), label = "notifPanelEdge")
+            val shadowSpot = Glass.notificationsPanelShadow
+            val shadowAmbient = if (dark) Color(0x4D000000) else Color(0x12000000)
+            shadow(
+                elevation = 20.dp,
+                shape = shape,
+                clip = false,
+                ambientColor = shadowAmbient,
+                spotColor = shadowSpot,
+            ).clip(shape).background(fill).border(1.5.dp, edge, shape)
+        }
     }
 }
 
@@ -262,3 +287,12 @@ fun Modifier.najePurpleGlassCard(radius: Dp = 16.dp): Modifier =
 /** Exact 1:1 port of `.purple-glass-stats` (index.css lines 207–215). */
 fun Modifier.najePurpleGlassStats(radius: Dp = 16.dp): Modifier =
     najeGlass(radius = radius, variant = NajeGlassVariant.STATS)
+
+/**
+ * Exact 1:1 port of `.naje-notifications-panel` (index.css lines 230–252):
+ * Light `#FFFFFF`, `1.5.dp` `#E4E4E7` border, `20.dp` shadow (`rgba(0,0,0,0.12)`);
+ * Dark `#18181B`, `1.5.dp` `#27272A` border, `20.dp` shadow (`rgba(0,0,0,0.5)`).
+ * Pair with [NajeNotificationsPanel] when hosting inside a dialog/popup window for API 31+ `24.dp` backdrop blur.
+ */
+fun Modifier.najeNotificationsPanel(radius: Dp = 16.dp): Modifier =
+    najeGlass(radius = radius, lift = 20.dp, solid = true, variant = NajeGlassVariant.NOTIFICATIONS_PANEL)

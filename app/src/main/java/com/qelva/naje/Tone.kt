@@ -295,13 +295,42 @@ fun Modifier.option(on: Boolean, radius: Dp = 12.dp, accent: Color? = null, widt
 /** Text field colours: filled with the Field tone, no outline at rest, a calm ink edge on focus. */
 val LocalCursorAccent = staticCompositionLocalOf<Color?> { null }
 
-@Composable fun najeFieldColors(cursor: Color? = null): TextFieldColors {
-    val c = cursor ?: LocalCursorAccent.current ?: Ink
+/**
+ * Project-wide text field colors.
+ * Set [inkField] = true for `.naje-ink-field` (`index.css` line 416: `caret-color: transparent`)
+ * when an overlaid ink caret (e.g., `WhileWorkingInk`) replaces the native text cursor.
+ */
+@Composable fun najeFieldColors(cursor: Color? = null, inkField: Boolean = false): TextFieldColors {
+    val c = if (inkField) Color.Transparent else (cursor ?: LocalCursorAccent.current ?: Ink)
     return OutlinedTextFieldDefaults.colors(
-    focusedContainerColor = Tile, unfocusedContainerColor = Field, disabledContainerColor = Field, errorContainerColor = Field,
-    focusedBorderColor = Ink.copy(alpha = .7f), unfocusedBorderColor = Line, disabledBorderColor = Line.copy(alpha = .4f),
-    focusedTextColor = Ink, unfocusedTextColor = Ink, focusedPlaceholderColor = Muted, unfocusedPlaceholderColor = Muted,
-    focusedLabelColor = Ink, unfocusedLabelColor = Muted, cursorColor = c)
+        focusedContainerColor = Tile, unfocusedContainerColor = Field, disabledContainerColor = Field, errorContainerColor = Field,
+        focusedBorderColor = Ink.copy(alpha = .7f), unfocusedBorderColor = Line, disabledBorderColor = Line.copy(alpha = .4f),
+        focusedTextColor = Ink, unfocusedTextColor = Ink, focusedPlaceholderColor = Muted, unfocusedPlaceholderColor = Muted,
+        focusedLabelColor = Ink, unfocusedLabelColor = Muted, cursorColor = c, errorCursorColor = c,
+    )
+}
+
+/** G11-085: `.naje-ink-field` (`caret-color: transparent`) outlined field colors for special ink fields. */
+@Composable fun najeInkFieldColors(transparentCaret: Boolean = true, cursor: Color? = null): TextFieldColors =
+    najeFieldColors(cursor = cursor, inkField = transparentCaret)
+
+/** G11-085: `.naje-ink-field` (`caret-color: transparent`) colors for transparent chat composer `TextField`s while loading with empty input. */
+@Composable fun najeComposerInkFieldColors(transparentCaret: Boolean, textColor: Color = Ink): TextFieldColors {
+    val c = if (transparentCaret) Color.Transparent else textColor
+    return androidx.compose.material3.TextFieldDefaults.colors(
+        focusedContainerColor = Color.Transparent,
+        unfocusedContainerColor = Color.Transparent,
+        disabledContainerColor = Color.Transparent,
+        errorContainerColor = Color.Transparent,
+        focusedIndicatorColor = Color.Transparent,
+        unfocusedIndicatorColor = Color.Transparent,
+        disabledIndicatorColor = Color.Transparent,
+        errorIndicatorColor = Color.Transparent,
+        cursorColor = c,
+        errorCursorColor = c,
+        focusedTextColor = textColor,
+        unfocusedTextColor = textColor,
+    )
 }
 
 /** Project-wide OutlinedTextField: shadows material3's (star imports resolve to this package first) so every form field gets the filled tonal look. */

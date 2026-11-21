@@ -3,6 +3,7 @@ package com.qelva.naje
 import androidx.compose.animation.core.*
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.liveRegion
@@ -366,24 +367,85 @@ fun Modifier.najeAgentEyeBlink(active: Boolean = true): Modifier = composed {
     }
 }
 
-/** Header BotAvatar wrapper applying exact 2.6s [najeAgentGlide] motion while thinking. */
+/**
+ * G11-078: Exact 1:1 port of `NajeLivingCharacters.tsx:handleTap` (lines 75–98):
+ * On tap (when [interactive] is true), stops propagation and triggers excited scale `[1, 1.24, 0.9, 1.08, 1]`
+ * and rotate `[0, -8, 8, -3, 0]` over `0.55s` with cubic-bezier `(0.22, 1, 0.36, 1)` and `750ms` timeout.
+ */
+fun Modifier.najeLivingTapReaction(
+    interactive: Boolean = true,
+    onExcitedChange: ((Boolean) -> Unit)? = null,
+): Modifier = composed {
+    val still = reducedMotion() || LocalStill.current || !MotionClock.foreground
+    var tapTick by remember { mutableIntStateOf(0) }
+    var excited by remember { mutableStateOf(false) }
+    val prog = remember { Animatable(0f) }
+
+    LaunchedEffect(tapTick, still) {
+        if (tapTick == 0) return@LaunchedEffect
+        excited = true
+        onExcitedChange?.invoke(true)
+        if (!still) {
+            launch {
+                prog.snapTo(0f)
+                prog.animateTo(1f, tween(550, easing = LivingEase))
+            }
+        }
+        kotlinx.coroutines.delay(750L)
+        excited = false
+        prog.snapTo(0f)
+        onExcitedChange?.invoke(false)
+    }
+
+    fun sample(t: Float, values: FloatArray): Float {
+        val seg = t.coerceIn(0f, 1f) * (values.size - 1)
+        val i = seg.toInt().coerceAtMost(values.size - 2)
+        val f = seg - i
+        val e = 0.5f - 0.5f * cos(f * PI.toFloat())
+        return values[i] + (values[i + 1] - values[i]) * e
+    }
+
+    val tapMod = if (interactive) {
+        Modifier.pointerInput(Unit) {
+            detectTapGestures(
+                onTap = { tapTick++ },
+            )
+        }
+    } else Modifier
+
+    this.then(tapMod).graphicsLayer {
+        if (excited && !still) {
+            val ep = prog.value
+            val s = sample(ep, floatArrayOf(1f, 1.24f, 0.9f, 1.08f, 1f))
+            scaleX = s
+            scaleY = s
+            rotationZ = sample(ep, floatArrayOf(0f, -8f, 8f, -3f, 0f))
+        }
+    }
+}
+
+/** Header BotAvatar wrapper applying exact 2.6s [najeAgentGlide] motion while thinking and interactive tap reaction. */
 @Composable
 fun NajeHeaderAgentMotion(
     thinking: Boolean,
     modifier: Modifier = Modifier,
+    interactive: Boolean = true,
     preview: Boolean = false,
     content: @Composable BoxScope.() -> Unit,
 ) {
     Box(
-        modifier = modifier.najeAgentGlide(active = thinking && !preview),
+        modifier = modifier
+            .najeAgentGlide(active = thinking && !preview)
+            .najeLivingTapReaction(interactive = interactive && !preview),
         contentAlignment = Alignment.Center,
         content = content,
     )
 }
 
 /**
- * Header BotAvatar combining the mascot with exact `index.css` 2.6s [najeAgentGlide] motion
- * and 3.4s eye-blink cadence when thinking (standing rule: live work shows inside the header bot icon).
+ * Header BotAvatar combining the mascot with exact `index.css` 2.6s [najeAgentGlide] motion,
+ * 3.4s eye-blink cadence when thinking, and `NajeLivingCharacters.tsx:handleTap` reaction on tap
+ * (standing rule: live work shows inside the header bot icon).
  */
 @Composable
 fun NajeHeaderBotAvatar(
@@ -391,10 +453,11 @@ fun NajeHeaderBotAvatar(
     color: Color,
     size: androidx.compose.ui.unit.Dp = 28.dp,
     thinking: Boolean = false,
+    interactive: Boolean = true,
     modifier: Modifier = Modifier,
     preview: Boolean = false,
 ) {
-    NajeHeaderAgentMotion(thinking = thinking, modifier = modifier, preview = preview) {
+    NajeHeaderAgentMotion(thinking = thinking, interactive = interactive, modifier = modifier, preview = preview) {
         BotAvatar(
             shape = shape,
             color = color,
@@ -544,6 +607,82 @@ fun Modifier.najeSendMark(active: Boolean = true): Modifier = composed {
     graphicsLayer { scaleX = s; scaleY = s }
 }
 
+/* ============================================================================
+ * G11-035: Send Ready Stroke-Dash Draw (.naje-send-ready svg + @keyframes naje-send-draw)
+ * Standing rule: Send button is ALWAYS send (upward arrow, never stop).
+ * ============================================================================ */
+
+/**
+ * Exact 1:1 state helper for `index.css` `.naje-send-ready svg` / `@keyframes naje-send-draw` (lines 579–586, 753–756):
+ * `stroke-dasharray: 32; stroke-dashoffset: 32 -> 0; animation: naje-send-draw 420ms ease-out forwards`.
+ * Returns the current stroke-dashoffset in 24×24 SVG units (`32f -> 0f`), or `0f` under reduced motion / preview.
+ */
+@Composable
+fun rememberNajeSendDrawOffset(ready: Boolean, preview: Boolean = false): Float {
+    val still = preview || reducedMotion() || LocalStill.current
+    val dashOffset = remember { Animatable(if (!ready || still) 0f else 32f) }
+    LaunchedEffect(ready, still) {
+        if (!ready || still) {
+            dashOffset.snapTo(0f)
+        } else {
+            dashOffset.snapTo(32f)
+            dashOffset.animateTo(
+                targetValue = 0f,
+                animationSpec = tween(durationMillis = 420, easing = CssEaseOut),
+            )
+        }
+    }
+    return dashOffset.value
+}
+
+/**
+ * G11-035: Upward Send arrow (`ArrowUp`, `strokeWidth = 2.5`) with exact `index.css` `.naje-send-ready svg`
+ * stroke-dasharray/offset (`32 -> 0`, `420ms ease-out forwards`) draw-in animation when [ready] becomes true.
+ * Standing rule: always renders Send (never Stop).
+ */
+@Composable
+fun NajeSendReadyGlyph(
+    ready: Boolean,
+    color: Color = androidx.compose.material3.LocalContentColor.current,
+    size: androidx.compose.ui.unit.Dp = 18.dp,
+    strokeWidth: androidx.compose.ui.unit.Dp = 2.5.dp,
+    modifier: Modifier = Modifier,
+    preview: Boolean = false,
+) {
+    val dashOffsetUnits = rememberNajeSendDrawOffset(ready = ready, preview = preview)
+    val cd = if (Lang.en) "Send" else "إرسال"
+    Canvas(modifier.size(size).semantics { contentDescription = cd }) {
+        val u = this.size.minDimension / 24f
+        val sw = strokeWidth.toPx() * (this.size.minDimension / 20.dp.toPx()).coerceIn(0.85f, 1.25f)
+        val dashPx = 32f * u
+        val offsetPx = dashOffsetUnits.coerceIn(0f, 32f) * u
+        val effect = if (offsetPx > 0.01f) {
+            androidx.compose.ui.graphics.PathEffect.dashPathEffect(
+                intervals = floatArrayOf(dashPx, dashPx),
+                phase = -offsetPx,
+            )
+        } else null
+        val style = Stroke(
+            width = sw,
+            cap = StrokeCap.Round,
+            join = androidx.compose.ui.graphics.StrokeJoin.Round,
+            pathEffect = effect,
+        )
+        // Lucide ArrowUp (24×24): M12 19V5 and M5 12l7-7 7 7
+        val shaft = androidx.compose.ui.graphics.Path().apply {
+            moveTo(12f * u, 19f * u)
+            lineTo(12f * u, 5f * u)
+        }
+        val chevron = androidx.compose.ui.graphics.Path().apply {
+            moveTo(5f * u, 12f * u)
+            lineTo(12f * u, 5f * u)
+            lineTo(19f * u, 12f * u)
+        }
+        drawPath(shaft, color, style = style)
+        drawPath(chevron, color, style = style)
+    }
+}
+
 /** Icon swap in the composer: the call mark becomes send with a short firm scale and subtle 2.8s breathing ring when ready (`key == "go"`). */
 @Composable fun PopSwap(key: Any, breatheWhenReady: Boolean = (key == "go"), content: @Composable () -> Unit) {
     val still = reducedMotion() || LocalStill.current
@@ -632,6 +771,7 @@ fun NajeLivingCharacterInline(
     val still = reducedMotion() || LocalStill.current || !MotionClock.foreground
     var isBlinking by remember { mutableStateOf(false) }
     var gazeTarget by remember { mutableStateOf(Offset.Zero) }
+    var tapTick by remember { mutableIntStateOf(0) }
     var excited by remember { mutableStateOf(false) }
 
     LaunchedEffect(still) {
@@ -654,24 +794,24 @@ fun NajeLivingCharacterInline(
         }
     }
 
-    LaunchedEffect(excited) {
-        if (excited) {
-            kotlinx.coroutines.delay(750L)
-            excited = false
-        }
-    }
-
     val gazeX by animateFloatAsState(gazeTarget.x, if (still) snap() else tween(260, easing = LivingEase), label = "gx")
     val gazeY by animateFloatAsState(gazeTarget.y, if (still) snap() else tween(260, easing = LivingEase), label = "gy")
 
     val excitedProg = remember { Animatable(0f) }
-    LaunchedEffect(excited, still) {
-        if (excited && !still) {
-            excitedProg.snapTo(0f)
-            excitedProg.animateTo(1f, tween(550, easing = LivingEase))
+    LaunchedEffect(tapTick, still) {
+        if (tapTick == 0) return@LaunchedEffect
+        excited = true
+        if (!still) {
+            launch {
+                excitedProg.snapTo(0f)
+                excitedProg.animateTo(1f, tween(550, easing = LivingEase))
+            }
         } else {
             excitedProg.snapTo(0f)
         }
+        kotlinx.coroutines.delay(750L)
+        excited = false
+        excitedProg.snapTo(0f)
     }
 
     val inf = rememberInfiniteTransition(label = "livingInline")
@@ -740,14 +880,9 @@ fun NajeLivingCharacterInline(
             .semantics { contentDescription = cd }
             .then(
                 if (interactive) Modifier.pointerInput(Unit) {
-                    awaitPointerEventScope {
-                        while (true) {
-                            val down = awaitPointerEvent(PointerEventPass.Main)
-                            if (down.changes.any { it.pressed }) {
-                                excited = true
-                            }
-                        }
-                    }
+                    detectTapGestures(
+                        onTap = { tapTick++ },
+                    )
                 } else Modifier,
             )
             .graphicsLayer {
@@ -827,6 +962,7 @@ private fun NajeLivingCharacterDuoFull(
     val dark = IsDark
     val still = reducedMotion() || LocalStill.current || !MotionClock.foreground
     var gazeTarget by remember { mutableStateOf(Offset.Zero) }
+    var tapTick by remember { mutableIntStateOf(0) }
     var excited by remember { mutableStateOf(false) }
 
     LaunchedEffect(isActive, still) {
@@ -838,23 +974,30 @@ private fun NajeLivingCharacterDuoFull(
         }
     }
 
-    LaunchedEffect(excited) {
-        if (excited) {
-            kotlinx.coroutines.delay(750L)
-            excited = false
-        }
-    }
-
     val gazeX by animateFloatAsState(gazeTarget.x, if (still) snap() else tween(260, easing = LivingEase), label = "duoGx")
     val gazeY by animateFloatAsState(gazeTarget.y, if (still) snap() else tween(260, easing = LivingEase), label = "duoGy")
-    val excitedProg = remember { Animatable(0f) }
-    LaunchedEffect(excited, still) {
-        if (excited && !still) {
-            excitedProg.snapTo(0f)
-            excitedProg.animateTo(1f, tween(550, easing = LivingEase))
+    val leftExcitedProg = remember { Animatable(0f) }
+    val rightExcitedProg = remember { Animatable(0f) }
+    LaunchedEffect(tapTick, still) {
+        if (tapTick == 0) return@LaunchedEffect
+        excited = true
+        if (!still) {
+            launch {
+                leftExcitedProg.snapTo(0f)
+                leftExcitedProg.animateTo(1f, tween(500, easing = LivingEase))
+            }
+            launch {
+                rightExcitedProg.snapTo(0f)
+                rightExcitedProg.animateTo(1f, tween(550, delayMillis = 50, easing = LivingEase))
+            }
         } else {
-            excitedProg.snapTo(0f)
+            leftExcitedProg.snapTo(0f)
+            rightExcitedProg.snapTo(0f)
         }
+        kotlinx.coroutines.delay(750L)
+        excited = false
+        leftExcitedProg.snapTo(0f)
+        rightExcitedProg.snapTo(0f)
     }
 
     val inf = rememberInfiniteTransition(label = "livingDuoFull")
@@ -899,18 +1042,16 @@ private fun NajeLivingCharacterDuoFull(
             .semantics { contentDescription = cd }
             .then(
                 if (interactive) Modifier.pointerInput(Unit) {
-                    awaitPointerEventScope {
-                        while (true) {
-                            val ev = awaitPointerEvent(PointerEventPass.Main)
-                            if (ev.changes.any { it.pressed }) excited = true
-                        }
-                    }
+                    detectTapGestures(
+                        onTap = { tapTick++ },
+                    )
                 } else Modifier,
             ),
     ) {
         val sx = this.size.width / 110f
         val sy = this.size.height / 68f
-        val ep = excitedProg.value
+        val epLeft = leftExcitedProg.value
+        val epRight = rightExcitedProg.value
 
         drawContext.canvas.save()
         drawContext.transform.scale(sx, sy, Offset.Zero)
@@ -950,13 +1091,13 @@ private fun NajeLivingCharacterDuoFull(
         // ── Left Character: Tall Architectural Robot-Blob (2.6s glide) ──
         val leftY = when {
             still -> 0f
-            excited -> sample(ep, floatArrayOf(0f, -9f, 0f))
+            excited -> sample(epLeft, floatArrayOf(0f, -9f, 0f))
             isActive -> sample(leftT, floatArrayOf(0f, -2.5f, 0f))
             else -> 0f
         }
         val leftRot = when {
             still -> 0f
-            excited -> sample(ep, floatArrayOf(0f, -6f, 4f, 0f))
+            excited -> sample(epLeft, floatArrayOf(0f, -6f, 4f, 0f))
             isActive -> sample(leftT, floatArrayOf(0f, -1.2f, 0.8f, 0f))
             else -> 0f
         }
@@ -995,14 +1136,14 @@ private fun NajeLivingCharacterDuoFull(
         val rPhase = (rightT + 0.3f / 2.1f) % 1f
         val rightY = when {
             still -> 0f
-            excited -> sample(ep, floatArrayOf(0f, -12f, 0f))
+            excited -> sample(epRight, floatArrayOf(0f, -12f, 0f))
             isActive -> sample(rPhase, floatArrayOf(0f, -3.2f, 0f))
             else -> 0f
         }
-        val rightScaleX = if (!still && excited) sample(ep, floatArrayOf(1f, 1.12f, 0.92f, 1f)) else 1f
+        val rightScaleX = if (!still && excited) sample(epRight, floatArrayOf(1f, 1.12f, 0.92f, 1f)) else 1f
         val rightScaleY = when {
             still -> 1f
-            excited -> sample(ep, floatArrayOf(1f, 0.88f, 1.1f, 1f))
+            excited -> sample(epRight, floatArrayOf(1f, 0.88f, 1.1f, 1f))
             isActive -> sample(rPhase, floatArrayOf(1f, 0.96f, 1.03f, 1f))
             else -> 1f
         }
@@ -1040,8 +1181,8 @@ private fun NajeLivingCharacterDuoFull(
 
         // Tap sparkle burst when excited
         if (excited && !still) {
-            val spAlpha = sin(ep * PI.toFloat()).coerceIn(0f, 1f)
-            val spScale = 0.6f + 0.6f * ep
+            val spAlpha = sin(epRight * PI.toFloat()).coerceIn(0f, 1f)
+            val spScale = 0.6f + 0.6f * epRight
             fun drawSparkle(cx: Float, cy: Float, r: Float, col: Color) {
                 val rr = r * spScale
                 val p = androidx.compose.ui.graphics.Path().apply {

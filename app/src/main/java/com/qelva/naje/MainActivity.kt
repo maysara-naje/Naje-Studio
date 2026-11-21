@@ -258,6 +258,7 @@ fun App(preview: Boolean, a: StartArgs, theme: String, setTheme: (String) -> Uni
     BackHandler(studio == null && (BgTasks.items.any { it.status == "running" } || ChatBusy.generating || LiveChats.anyRunning())) { (rootCtx as? android.app.Activity)?.moveTaskToBack(true) }
     LaunchedEffect(OpenStudio.id) { OpenStudio.id?.let { id ->
         if (id in listOf("dev", "naje-developer", "najeDeveloper", "developer")) Prefs.setBuildMode(ctxApp, "dev")
+        else if (id in listOf("agent", "naje-build", "naje-agent", "build")) Prefs.setBuildMode(ctxApp, "agent")
         resolveStudio(id)?.let { promoteLiveIfNeeded(); studioChatId = null; studioId = it.id }; OpenStudio.id = null
     } }
     val st = remember(chatKey) { GenSettings() }; var showModels by remember { mutableStateOf(false) }
@@ -308,17 +309,28 @@ fun App(preview: Boolean, a: StartArgs, theme: String, setTheme: (String) -> Uni
         }
     }
     val drawerOpen = drawer.targetValue == DrawerValue.Open
-    val dock by animateFloatAsState(if (drawerOpen) 1f else 0f, tween(280), label = "dock")
+    // G1-049 / G1-071: Keep Android's own drawer sheet design with spring(damping=30, stiffness=300) feel.
+    val dock by animateFloatAsState(if (drawerOpen) 1f else 0f, DrawerSheetSpring, label = "dock")
     val dockShape = RoundedCornerShape(22.dp)
     val dockBlur = if (android.os.Build.VERSION.SDK_INT >= 31) remember { android.graphics.RenderEffect.createBlurEffect(14f, 14f, android.graphics.Shader.TileMode.CLAMP).asComposeRenderEffect() } else null
     ModalNavigationDrawer(drawerState = drawer, gesturesEnabled = studio == null,
-        scrimColor = if (IsDark) androidx.compose.ui.graphics.Color(0xB3000000) else androidx.compose.ui.graphics.Color(0x5C09090B),
+        scrimColor = if (IsDark) androidx.compose.ui.graphics.Color(0xB3000000) else androidx.compose.ui.graphics.Color(0x6609090B),
         drawerContent = {
         ModalDrawerSheet(
             drawerContainerColor = androidx.compose.ui.graphics.Color.Transparent,
             drawerTonalElevation = 0.dp,
             drawerShape = RoundedCornerShape(26.dp),
-            modifier = Modifier.padding(8.dp).widthIn(max = 340.dp).fillMaxWidth().fillMaxHeight().najeGlass(26.dp, 18.dp),
+            modifier = Modifier
+                .padding(8.dp)
+                .widthIn(max = 340.dp)
+                .fillMaxWidth()
+                .fillMaxHeight()
+                .graphicsLayer {
+                    val s = 0.96f + 0.04f * dock
+                    scaleX = s
+                    scaleY = s
+                }
+                .najeGlass(26.dp, 18.dp),
         ) {
             NajeDrawer(
                 preview = preview,
@@ -356,7 +368,7 @@ fun App(preview: Boolean, a: StartArgs, theme: String, setTheme: (String) -> Uni
         OfflineStrip(preview, forced = if (preview && a.screen == "offline") true else null)
         val chatMode = tab == Tab.Chat && (openChat == null || CHAT_TYPES.any { it.id == openChat!!.second })
         botOpen?.let { (bt, v) -> key(bt?.id, v) { BotScreen(preview, bt, if (v.startsWith("live")) "live" else if (v == "profile" || v == "computer") "profile" else "chat") { botOpen = null } }; return@Column }
-        if (studio == null) TopBar(tab, if (chatMode) st.modelLabel(chatType) else null, onMenu = { scope.launch { drawer.open() } }, onModel = { showModels = true }, onNew = { newChat() }, temp = TempChat.on, onTemp = { newChat(chatType, temp = !TempChat.on) }, preview = preview, onOpenChat = { id, t -> openSaved(id, t) }, currentType = chatType, onSettings = { go(Tab.Account) }, scrolled = ChatScroll.under)
+        if (studio == null) TopBar(tab, if (chatMode) st.modelLabel(chatType) else null, onMenu = { scope.launch { drawer.open() } }, onModel = { showModels = true }, onNew = { newChat() }, temp = TempChat.on, onTemp = { newChat(chatType, temp = !TempChat.on) }, preview = preview, onOpenChat = { id, t -> openSaved(id, t) }, currentType = chatType, onSettings = { go(Tab.Account) }, scrolled = ChatScroll.under, onNotif = { notif = true }, onNewChat = { t -> newChat(t) })
         Box(Modifier.weight(1f)) {
             AnimatedContent(Triple(tab, studio, openChat), transitionSpec = {
                 val intoStudio = targetState.second != null && initialState.second == null
@@ -476,34 +488,269 @@ fun webSample(screen: String?, type: String): List<Msg> = when {
     else -> emptyList()
 }
 
-@OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
+/**
+ * G1-024: 1:1 port of AI Studio `StudioHeader.tsx`.
+ * h-14 (56dp), px-3 (12dp), border-b, theme variants (canvas/dark/cinema/navy/purple),
+ * start: sidebar toggle (PanelRight RTL / PanelLeft LTR) + 32dp rounded-lg icon tile + title/badge/subtitle;
+ * end: custom actions + optional notifications.
+ * Standing rule: balance appears ONLY in the drawer — `showBalance` is intentionally kept false/ignored here.
+ */
 @Composable
-fun TopBar(tab: Tab, model: String?, onMenu: () -> Unit, onModel: () -> Unit, onNew: () -> Unit, temp: Boolean = false, onTemp: (() -> Unit)? = null, preview: Boolean, onOpenChat: (String, String) -> Unit = { _, _ -> }, currentType: String = "text", onSettings: () -> Unit = {}, scrolled: Boolean = false) = Column(Modifier.fillMaxWidth()) {
-    // Transparent chrome: part of the chat. Before the first message: sidebar + ghost. After it: sidebar + ghost + new chat + ⋮.
-    var sheet by remember { mutableStateOf(preview && PreviewFlags.screen == "convsheet") }
-    Box(Modifier.fillMaxWidth().height(52.dp)) {
-    Row(Modifier.fillMaxSize().padding(horizontal = 10.dp), verticalAlignment = Alignment.CenterVertically) {
-        val inChat = model != null && ChatBusy.msgCount > 0
-        Box { WIconBtn(LuPanelRight, tr(R.string.s_426510a4), size = 36.dp, glyph = 22.dp, tint = W.zinc700, onClick = onMenu)
-            if (RunsDot.has) Box(Modifier.align(Alignment.TopEnd).padding(top = 5.dp, end = 5.dp).size(7.dp).clip(CircleShape).background(W.live)) }
-        if (model == null) Text(tab.label, fontSize = 14.sp, fontWeight = FontWeight.Bold, color = W.ink, modifier = Modifier.padding(start = 8.dp))
-        else if (temp && inChat) Text(if (Lang.en) "Incognito chat" else "دردشة مؤقتة", color = W.muted, fontSize = 12.sp, fontWeight = FontWeight.Medium, modifier = Modifier.padding(start = 8.dp))
-        Spacer(Modifier.weight(1f))
-        BgHeaderIcon()
-        if (inChat) {
-            if (onTemp != null) WIconBtn(NajeGhost, if (temp) (if (Lang.en) "Temporary chat on" else "الدردشة المؤقتة شغّالة") else (if (Lang.en) "Temporary chat" else "دردشة مؤقتة"),
-                size = 36.dp, glyph = 22.dp, tint = if (temp) W.ink else W.zinc700, active = temp) { onTemp.invoke() }
-            WIconBtn(LuNewChat, if (Lang.en) "New chat" else "دردشة جديدة", size = 36.dp, glyph = 20.dp, tint = W.zinc700) { NewSpace.open = true }
-            Spacer(Modifier.width(4.dp))
-            if (temp) TempOverflowMenu(hasMessages = true, transcript = ChatBusy.transcript, onEnd = { TempLeave.ask(ChatBusy.msgCount) { TempChat.on = false; onNew() } })
-            else {
-                WIconBtn(LuEllipsisVertical, if (Lang.en) "Chat options" else "خيارات المحادثة", size = 36.dp, glyph = 20.dp, tint = W.zinc700, active = sheet) { sheet = true }
-                if (sheet) ConversationSheet(preview, onNew) { sheet = false } }
-        } else if (model != null && onTemp != null) {
-            WIconBtn(NajeGhost, if (temp) (if (Lang.en) "Temporary chat on. Tap to end" else "الدردشة المؤقتة شغّالة، اضغط لإنهائها") else (if (Lang.en) "Start a temporary chat" else "ابدأ دردشة مؤقتة"),
-                size = 36.dp, glyph = 22.dp, tint = if (temp) W.ink else W.zinc700, active = temp) { onTemp.invoke() }
+fun StudioHeader(
+    title: String,
+    badge: String? = null,
+    subtitle: String? = null,
+    icon: androidx.compose.ui.graphics.vector.ImageVector? = null,
+    iconTint: Color? = null,
+    iconBg: Color? = null,
+    iconBorder: Color? = null,
+    theme: String = "canvas",
+    transparent: Boolean = false,
+    showNotifications: Boolean = true,
+    @Suppress("UNUSED_PARAMETER") showBalance: Boolean = false,
+    showTitle: Boolean = true,
+    onToggleSidebar: (() -> Unit)? = null,
+    onBack: (() -> Unit)? = null,
+    onNotifications: (() -> Unit)? = null,
+    runsDot: Boolean = false,
+    center: (@Composable BoxScope.() -> Unit)? = null,
+    actions: (@Composable RowScope.() -> Unit)? = null,
+) {
+    val dark = IsDark
+    val bg = when {
+        transparent -> Color.Transparent
+        theme == "canvas" -> if (dark) Color(0xE609090B) else Color.White.copy(alpha = 0.90f)
+        else -> if (dark) Color(0xF209090B) else Color.White.copy(alpha = 0.90f)
+    }
+    val borderCol = when {
+        transparent -> Color.Transparent
+        theme == "canvas" -> if (dark) Color(0xCC27272A) else Color(0xE6E4E4E7)
+        else -> if (dark) Color(0xFF27272A) else Color(0xE6E4E4E7)
+    }
+    val titleCol = if (dark) Color.White else Color(0xFF18181B)
+    val subCol = if (dark) Color(0xFFA1A1AA) else Color(0xFF71717A)
+    val toggleTint = if (dark) Color(0xFFD4D4D8) else Color(0xFF3F3F46)
+    val resolvedIconBg = iconBg ?: if (dark) Color(0xCC27272A) else Color(0xFFF4F4F5)
+    val resolvedIconBorder = iconBorder ?: if (dark) Color(0xCC3F3F46) else Color(0xFFE4E4E7)
+    val resolvedIconTint = iconTint ?: if (dark) Color(0xFFF4F4F5) else Color(0xFF18181B)
+
+    Column(Modifier.fillMaxWidth().background(bg)) {
+        Row(
+            Modifier.fillMaxWidth().height(56.dp).padding(horizontal = 12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            // Start: toggle / back + studio icon + title/badge/subtitle
+            Row(
+                Modifier.then(if (center == null) Modifier.weight(1f) else Modifier),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                if (onToggleSidebar != null) {
+                    Box {
+                        WIconBtn(
+                            icon = if (Lang.en) LuPanelLeft else LuPanelRight,
+                            desc = tr(R.string.s_426510a4),
+                            size = 36.dp,
+                            glyph = 20.dp,
+                            tint = toggleTint,
+                            onClick = onToggleSidebar,
+                        )
+                        if (runsDot) {
+                            Box(Modifier.align(Alignment.TopEnd).padding(top = 5.dp, end = 5.dp).size(7.dp).clip(CircleShape).background(W.live))
+                        }
+                    }
+                } else if (onBack != null) {
+                    IconButton(onBack, Modifier.size(36.dp)) {
+                        Icon(Icons.AutoMirrored.Outlined.ArrowBack, if (Lang.en) "Back" else "رجوع", Modifier.size(20.dp), tint = toggleTint)
+                    }
+                }
+
+                if (icon != null) {
+                    val tileShape = RoundedCornerShape(8.dp)
+                    Box(
+                        Modifier
+                            .size(32.dp)
+                            .clip(tileShape)
+                            .background(resolvedIconBg)
+                            .border(1.dp, resolvedIconBorder, tileShape),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Icon(icon, null, Modifier.size(16.dp), tint = resolvedIconTint)
+                    }
+                }
+
+                if (showTitle && title.isNotBlank()) {
+                    Column(Modifier.weight(1f, fill = false)) {
+                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            Text(
+                                title,
+                                color = titleCol,
+                                fontSize = 14.sp,
+                                fontWeight = FontWeight.Bold,
+                                maxLines = 1,
+                                overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+                            )
+                            if (!badge.isNullOrBlank()) {
+                                Text("·", color = subCol, fontSize = 12.sp)
+                                Text(
+                                    badge,
+                                    color = subCol,
+                                    fontSize = 12.sp,
+                                    fontWeight = FontWeight.Medium,
+                                    maxLines = 1,
+                                )
+                            }
+                        }
+                        if (!subtitle.isNullOrBlank()) {
+                            Text(
+                                subtitle,
+                                color = subCol,
+                                fontSize = 11.sp,
+                                fontWeight = FontWeight.Medium,
+                                maxLines = 1,
+                                overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+                            )
+                        }
+                    }
+                }
+            }
+
+            if (center != null) {
+                Box(Modifier.weight(1f), contentAlignment = Alignment.Center, content = center)
+            }
+
+            // End: custom actions + notifications (balance lives ONLY in the drawer per standing rule)
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                actions?.invoke(this)
+                if (showNotifications && onNotifications != null) {
+                    WIconBtn(
+                        icon = LuBell,
+                        desc = if (Lang.en) "Notifications" else "الإشعارات",
+                        size = 36.dp,
+                        glyph = 18.dp,
+                        tint = toggleTint,
+                        onClick = onNotifications,
+                    )
+                }
+            }
+        }
+        if (!transparent) {
+            Box(Modifier.fillMaxWidth().height(1.dp).background(borderCol))
         }
     }
+}
+
+@OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
+@Composable
+fun TopBar(
+    tab: Tab,
+    model: String?,
+    onMenu: () -> Unit,
+    onModel: () -> Unit,
+    onNew: () -> Unit,
+    temp: Boolean = false,
+    onTemp: (() -> Unit)? = null,
+    preview: Boolean,
+    onOpenChat: (String, String) -> Unit = { _, _ -> },
+    currentType: String = "text",
+    onSettings: () -> Unit = {},
+    scrolled: Boolean = false,
+    onNotif: (() -> Unit)? = null,
+    onNewChat: ((String) -> Unit)? = null,
+) = Column(Modifier.fillMaxWidth()) {
+    var sheet by remember { mutableStateOf(preview && PreviewFlags.screen == "convsheet") }
+    if (model == null) {
+        // Non-chat studio / hub tabs: exact StudioHeader chrome (showBalance=false per standing rule)
+        val tabIcon = when (tab) {
+            Tab.Studios -> LuLayoutGrid
+            Tab.Files -> LuFolder
+            Tab.Account -> LuUser
+            else -> LuMessageSquare
+        }
+        val tabSub = when (tab) {
+            Tab.Studios -> if (Lang.en) "All creative & build studios" else "كل استوديوهات التصميم والبناء"
+            Tab.Files -> if (Lang.en) "Your generated media & files" else "ملفاتك وصورك وفيديوهاتك"
+            Tab.Account -> if (Lang.en) "Profile, plan & preferences" else "حسابك وإعداداتك"
+            else -> null
+        }
+        StudioHeader(
+            title = tab.label,
+            subtitle = tabSub,
+            icon = tabIcon,
+            theme = "canvas",
+            transparent = false,
+            showNotifications = onNotif != null,
+            showBalance = false,
+            onToggleSidebar = onMenu,
+            onNotifications = onNotif,
+            runsDot = RunsDot.has,
+            actions = { BgHeaderIcon() },
+        )
+    } else {
+        // Transparent chat top bar (Chat.tsx header + StudioHeader alignment, showBalance=false)
+        val inChat = ChatBusy.msgCount > 0
+        val showMediaBadge = currentType == "image" || currentType == "video"
+        val mediaTitle = CurrentChat.title.takeIf {
+            it.isNotBlank() && it !in listOf("دردشة جديدة", "New Chat", "توليد صور", "توليد فيديو")
+        } ?: if (currentType == "image") (if (Lang.en) "Image Studio" else "توليد صور")
+        else (if (Lang.en) "Video Studio" else "توليد فيديو")
+
+        StudioHeader(
+            title = if (showMediaBadge) mediaTitle else "",
+            icon = when {
+                currentType == "image" -> LuImage
+                currentType == "video" -> LuFilm
+                else -> null
+            },
+            iconBg = if (IsDark) Color(0xE618181B) else Color.White.copy(alpha = 0.90f),
+            iconBorder = if (IsDark) Color(0xFF27272A) else Color(0xE6E4E4E7),
+            theme = "canvas",
+            transparent = true,
+            showNotifications = false,
+            showBalance = false,
+            showTitle = showMediaBadge,
+            onToggleSidebar = onMenu,
+            runsDot = RunsDot.has,
+            center = if (temp && inChat) ({
+                Text(
+                    if (Lang.en) "Incognito chat" else "دردشة مؤقتة",
+                    color = W.muted,
+                    fontSize = 12.sp,
+                    fontWeight = FontWeight.Medium,
+                    maxLines = 1,
+                )
+            }) else null,
+            actions = {
+                BgHeaderIcon()
+                if (inChat) {
+                    if (onTemp != null) WIconBtn(
+                        NajeGhost,
+                        if (temp) (if (Lang.en) "Temporary chat on" else "الدردشة المؤقتة شغّالة") else (if (Lang.en) "Temporary chat" else "دردشة مؤقتة"),
+                        size = 36.dp, glyph = 22.dp, tint = if (temp) W.ink else W.zinc700, active = temp,
+                    ) { onTemp.invoke() }
+                    WIconBtn(LuNewChat, if (Lang.en) "New chat" else "دردشة جديدة", size = 36.dp, glyph = 20.dp, tint = W.zinc700) { NewSpace.open = true }
+                    if (temp) TempOverflowMenu(hasMessages = true, transcript = ChatBusy.transcript, onEnd = { TempLeave.ask(ChatBusy.msgCount) { TempChat.on = false; onNew() } })
+                    else {
+                        WIconBtn(LuEllipsisVertical, if (Lang.en) "Chat options" else "خيارات المحادثة", size = 36.dp, glyph = 20.dp, tint = W.zinc700, active = sheet) { sheet = true }
+                        if (sheet) ConversationSheet(
+                            preview = preview,
+                            onNew = onNew,
+                            currentType = currentType,
+                            hasMessages = true,
+                            onNewPrimary = { onNewChat?.invoke("text") ?: onNew() },
+                            onNewSameType = { onNewChat?.invoke(currentType) ?: onNew() },
+                        ) { sheet = false }
+                    }
+                } else if (onTemp != null) {
+                    WIconBtn(
+                        NajeGhost,
+                        if (temp) (if (Lang.en) "Temporary chat on. Tap to end" else "الدردشة المؤقتة شغّالة، اضغط لإنهائها") else (if (Lang.en) "Start a temporary chat" else "ابدأ دردشة مؤقتة"),
+                        size = 36.dp, glyph = 22.dp, tint = if (temp) W.ink else W.zinc700, active = temp,
+                    ) { onTemp.invoke() }
+                }
+            },
+        )
     }
 }
 
@@ -581,7 +828,18 @@ fun fmtTime(ms: Long): String = keepLatn(SimpleDateFormat(tr(R.string.s_ac20e283
         Triple("s2", tr(R.string.s_770f88f0), System.currentTimeMillis() - 86_400_000), Triple("s3", tr(R.string.s_9a311734), System.currentTimeMillis() - 3 * 86_400_000)) else null) }
     var offline by remember { mutableStateOf(false) }; var refresh by remember { mutableIntStateOf(0) }
     var pinned by remember { mutableStateOf(if (preview) setOf("s1") else emptySet<String>()) }; var menu by remember { mutableStateOf<Pair<String, String>?>(if (preview && PreviewFlags.screen == "chatactions") "s1" to tr(R.string.s_288b042f) else null) }
-    menu?.let { (id, t) -> ChatActions(id, t, id in pinned, preview, { menu = null }) { refresh++ } }
+    menu?.let { (id, t) ->
+        ChatOptionsMenuSheet(
+            chatId = id,
+            chatTitle = t,
+            chatType = types[id] ?: "text",
+            isPinned = id in pinned,
+            hasMessages = true,
+            preview = preview,
+            onChanged = { refresh++ },
+            dismiss = { menu = null },
+        )
+    }
     // The drawer is composed while closed: reload each time it opens and after every finished delete, not only once at launch.
     LaunchedEffect(refresh, PendingChatDelete.tick, reload) { if (preview || reload == false) return@LaunchedEffect
         val local = Local.chats(ctx).filter { it.first.startsWith("android-") }

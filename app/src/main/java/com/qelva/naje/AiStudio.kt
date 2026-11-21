@@ -74,6 +74,17 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.text.style.TextDecoration
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.input.key.type
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import android.content.Intent
@@ -158,6 +169,18 @@ object Tw {
 /** G2-110: Exact CSS / Framer Motion `easeOut` cubic-bezier(0, 0, 0.58, 1) and sheet spring (damping 30, stiffness 320). */
 val MotionEaseOut: Easing = CubicBezierEasing(0f, 0f, 0.58f, 1f)
 val SheetSpring: SpringSpec<Float> = spring(dampingRatio = 0.84f, stiffness = 320f)
+/** G1-049 / G1-071: Exact physics equivalent of Framer Motion spring(damping=30, stiffness=300) (dampingRatio = 30 / (2*sqrt(300)) ≈ 0.866f). */
+val DrawerSheetSpring: SpringSpec<Float> = spring(dampingRatio = 0.866f, stiffness = 300f)
+
+// Lucide icons needed for ChatModeSwitcherPills, ChatOptionsMenu, and StudioHeader (1:1 lucide-react paths).
+val LuLayoutPanel: ImageVector by lazy { lu("layout-panel", "M5 3H19A2 2 0 0 1 21 5V19A2 2 0 0 1 19 21H5A2 2 0 0 1 3 19V5A2 2 0 0 1 5 3z", "M3 9h18", "M9 21V9") }
+val LuBotIcon: ImageVector by lazy { lu("bot-icon", "M12 8V4H8", "M6 8H18A2 2 0 0 1 20 10V18A2 2 0 0 1 18 20H6A2 2 0 0 1 4 18V10A2 2 0 0 1 6 8z", "M2 14h2", "M20 14h2", "M15 13v2", "M9 13v2") }
+val LuMic2Icon: ImageVector by lazy { lu("mic-2-icon", "m12 8-9.04 9.06a2.82 2.82 0 1 0 3.98 3.98L16 12", "M17 2a5 5 0 1 0 0 10a5 5 0 1 0 0 -10") }
+val LuHardDriveIcon: ImageVector by lazy { lu("hard-drive-icon", "M22 12H2", "M5.45 5.11 2 12v6a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-6l-3.45-6.89A2 2 0 0 0 16.76 4H7.24a2 2 0 0 0-1.79 1.11z", "M6 16h.01", "M10 16h.01") }
+val LuMessageSquarePlus: ImageVector by lazy { lu("message-square-plus", "M22 17a2 2 0 0 1-2 2H6.828a2 2 0 0 0-1.414.586l-2.202 2.202A.71.71 0 0 1 2 21.286V5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2z", "M12 8v6", "M9 11h6") }
+val LuPanelLeft: ImageVector by lazy { lu("panel-left", "M5 3H19A2 2 0 0 1 21 5V19A2 2 0 0 1 19 21H5A2 2 0 0 1 3 19V5A2 2 0 0 1 5 3z", "M9 3v18") }
+val LuBell: ImageVector by lazy { lu("bell", "M10.268 21a2 2 0 0 0 3.464 0", "M3.262 15.326A1 1 0 0 0 4 17h16a1 1 0 0 0 .74-1.673C19.41 13.956 18 12.499 18 8A6 6 0 0 0 6 8c0 4.499-1.411 5.956-2.738 7.326") }
+val LuAlertTriangle: ImageVector by lazy { lu("alert-triangle", "m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3", "M12 9v4", "M12 17h.01") }
 
 /** G2-111: Scrub underlying provider/model names from reasoning & liveActivity strings (matches NajeReasoningIndicator.tsx:86 + standing rule). */
 private val PROVIDER_NAME_REGEX = Regex(
@@ -361,32 +384,120 @@ fun webGreeting(hour: Int) = when (hour) { in 4..11 -> if (Lang.en) "Good mornin
     }
 }
 
-/** Website ChatModeSwitcherPills (TextChatPanel): zinc-900 active / white dark:#131620 idle pills above the home composer. */
+/** G1-017: Exact AI Studio ChatModeSwitcherPills.tsx (13 chips, exact order, zinc-900 active / white dark:#131620 idle). */
 val W_MODES get() = listOf(
     "text" to (if (Lang.en) "Text Chat" else "دردشة نصوص"),
+    "studio:prompt" to (if (Lang.en) "Craft Prompt" else "صياغة برومبت"),
     "ui" to (if (Lang.en) "Build Web UI" else "بناء المواقع والتطبيقات"),
     "image" to (if (Lang.en) "Create Images" else "توليد صور"),
     "video" to (if (Lang.en) "Generate Video" else "توليد فيديو"),
+    "studio:agent" to (if (Lang.en) "Naje Agent" else "وكيل ناجي"),
+    "studio:dev" to (if (Lang.en) "Upgrade My Project" else "طور مشروع الحالي"),
+    "studio:source" to (if (Lang.en) "From Sources" else "من مصادرك"),
+    "studio:brand" to (if (Lang.en) "Naje Brand" else "ناجي براند"),
+    "studio:creative" to (if (Lang.en) "Creative Studio" else "الاستوديو الإبداعي"),
     "studio:cv" to (if (Lang.en) "Resume / CV" else "بناء سيرة ذاتية"),
     "voice" to (if (Lang.en) "Voice Studio" else "استوديو الصوت"),
-    "studio:dev" to (if (Lang.en) "Naje Developer" else "ناجي المطور"),
-    "document" to (if (Lang.en) "Documents" else "مستندات وعروض"),
+    "workspace_action" to (if (Lang.en) "Google Connectors" else "موصلات Google"),
 )
 
 @OptIn(ExperimentalLayoutApi::class)
-@Composable fun ModeTabs(current: String, paired: Boolean = false, onPick: (String) -> Unit) {
+@Composable fun ModeTabs(current: String, paired: Boolean = false, onOpenWorkspace: (() -> Unit)? = null, onPick: (String) -> Unit) {
     val hap = androidx.compose.ui.platform.LocalHapticFeedback.current
     val dark = IsDark
+    var showWorkspaceInfo by remember { mutableStateOf(false) }
+
+    if (showWorkspaceInfo) {
+        val en = Lang.en
+        Dialog(onDismissRequest = { showWorkspaceInfo = false }, properties = DialogProperties(usePlatformDefaultWidth = false)) {
+            Box(
+                Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.5f))
+                    .clickable(remember { MutableInteractionSource() }, null) { showWorkspaceInfo = false },
+                contentAlignment = Alignment.Center,
+            ) {
+                Box(Modifier.widthIn(max = 384.dp).padding(horizontal = 16.dp).clickable(remember { MutableInteractionSource() }, null) {}) {
+                    SetCard(Modifier.padding(20.dp)) {
+                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                            Box(
+                                Modifier.size(36.dp).clip(RoundedCornerShape(10.dp))
+                                    .background(Color(0x1A6366F1)).border(1.dp, Color(0x336366F1), RoundedCornerShape(10.dp)),
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                Icon(LuHardDriveIcon, null, Modifier.size(18.dp), tint = if (dark) Color(0xFF818CF8) else Color(0xFF4F46E5))
+                            }
+                            Column(Modifier.weight(1f)) {
+                                Text(if (en) "Google Workspace Connectors" else "موصلات Google Workspace", color = Tw.ink, fontSize = 14.sp, fontWeight = FontWeight.Bold)
+                                Text(if (en) "Docs, Sheets, Drive, Slides & Forms" else "Docs وSheets وDrive وSlides وForms", color = Tw.muted, fontSize = 11.sp)
+                            }
+                            WIconBtn(LuX, if (en) "Close" else "إغلاق", 28.dp, 16.dp, Tw.muted) { showWorkspaceInfo = false }
+                        }
+                        Spacer(Modifier.height(12.dp))
+                        Text(
+                            if (en) "Connect your Google account from Settings to create Docs, Sheets, Slides, Forms, and browse Drive files directly inside Naje."
+                            else "اربط حساب Google من الإعدادات عشان تنشئ مستندات وجداول وعروض ونماذج وتتصفح ملفات Drive مباشرة داخل ناجي.",
+                            color = Tw.text700,
+                            fontSize = 12.sp,
+                            lineHeight = 18.sp,
+                        )
+                        Spacer(Modifier.height(16.dp))
+                        Box(
+                            Modifier.fillMaxWidth().height(38.dp).clip(RoundedCornerShape(12.dp))
+                                .background(if (dark) Color.White else Color(0xFF18181B))
+                                .clickable { showWorkspaceInfo = false },
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Text(if (en) "Got it" else "تمام، فهمت", color = if (dark) Color(0xFF18181B) else Color.White, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                        }
+                    }
+                }
+            }
+        }
+    }
+
     @Composable fun chip(id: String, label: String, mod: Modifier = Modifier) {
-        val on = id == current || (id == "text" && current == "general")
+        val on = id == current ||
+            (id == "text" && current == "general") ||
+            (id == "studio:prompt" && (current == "prompt" || current == "najePrompt")) ||
+            (id == "studio:agent" && (current == "agent" || current == "najeAgent")) ||
+            (id == "studio:dev" && (current == "dev" || current == "najeDeveloper")) ||
+            (id == "studio:source" && (current == "source" || current == "najeSource")) ||
+            (id == "studio:brand" && (current == "brand" || current == "najeBrand")) ||
+            (id == "studio:creative" && current == "creative") ||
+            (id == "studio:cv" && (current == "cv" || current == "najeCv"))
         val icon = when (id) {
-            "text" -> LuMessageSquare; "ui" -> LuLayoutGrid; "image" -> LuImage; "video" -> LuFilm
-            "studio:cv", "document" -> LuFileText; "voice" -> LuMic; "studio:dev" -> LuCode2; else -> LuMessageSquare
+            "text" -> LuMessageSquare
+            "studio:prompt" -> LuWandSparkles
+            "ui" -> LuLayoutPanel
+            "image" -> LuImage
+            "video" -> LuFilm
+            "studio:agent" -> LuBotIcon
+            "studio:dev" -> LuCode2
+            "studio:source" -> LuBookOpen
+            "studio:brand" -> LuPalette
+            "studio:creative" -> LuSparkles
+            "studio:cv", "document" -> LuFileText
+            "voice" -> LuMic2Icon
+            "workspace_action" -> LuHardDriveIcon
+            else -> LuMessageSquare
         }
         val pillShape = RoundedCornerShape(12.dp)
-        val bg = if (on) Tw.ink else if (dark) Color(0xFF131620) else Color.White
-        val borderCol = if (on) Tw.ink else if (dark) Color(0xFF27272A) else Color(0xE6E4E4E7)
-        val fg = if (on) Tw.ink950Inverse else if (dark) Color(0xFFE4E4E7) else Color(0xFF3F3F46)
+        val bg = when {
+            on && dark -> Color.White
+            on -> Color(0xFF18181B)
+            dark -> Color(0xFF131620)
+            else -> Color.White
+        }
+        val borderCol = when {
+            on -> bg
+            dark -> Color(0xFF27272A)
+            else -> Color(0xE6E4E4E7)
+        }
+        val fg = when {
+            on && dark -> Color(0xFF09090B)
+            on -> Color.White
+            dark -> Color(0xFFE4E4E7)
+            else -> Color(0xFF3F3F46)
+        }
         Row(
             mod
                 .pressScale(.95f)
@@ -400,21 +511,28 @@ val W_MODES get() = listOf(
                 .clip(pillShape)
                 .background(bg)
                 .border(1.dp, borderCol, pillShape)
-                .clickable { hap.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.TextHandleMove); onPick(id) }
+                .clickable {
+                    hap.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.TextHandleMove)
+                    if (id == "workspace_action") {
+                        if (onOpenWorkspace != null) onOpenWorkspace() else showWorkspaceInfo = true
+                    } else {
+                        onPick(id)
+                    }
+                }
                 .padding(horizontal = 12.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(6.dp),
         ) {
             Icon(icon, null, Modifier.size(14.dp), tint = fg.copy(alpha = if (on) 1f else 0.85f))
-            Text(label, color = fg, fontSize = 11.sp, fontWeight = if (on) FontWeight.Bold else FontWeight.SemiBold, maxLines = 1)
+            Text(label, color = fg, fontSize = 11.sp, fontWeight = if (on) FontWeight.Bold else FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
     }
-    if (paired) Column(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+    if (paired) Column(Modifier.fillMaxWidth().background(Color.Transparent).padding(horizontal = 12.dp, vertical = 4.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
         W_MODES.chunked(2).forEach { row -> Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             row.forEach { (id, label) -> chip(id, label, Modifier.weight(1f)) }
             if (row.size == 1) Spacer(Modifier.weight(1f))
         } }
-    } else Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 10.dp, vertical = 4.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+    } else Row(Modifier.fillMaxWidth().background(Color.Transparent).horizontalScroll(rememberScrollState()).padding(horizontal = 10.dp, vertical = 4.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
         W_MODES.forEach { (id, label) -> chip(id, label) }
     }
 }
@@ -1421,59 +1539,748 @@ private val LuStarFilled: ImageVector by lazy {
 /** Current text chat, published by WebChatScreen so the header ⋮ can act on it. */
 object CurrentChat { var id by mutableStateOf<String?>(null); var title by mutableStateOf(""); var pinned by mutableStateOf(false); var transcript = "" }
 
-/** web ChatOptionsMenu: bottom sheet, top radius 24, drag handle 40×4, rows h36 r12 12sp/600, rose delete. */
-@Composable fun ConversationSheet(preview: Boolean, onNew: () -> Unit, dismiss: () -> Unit) {
-    val ctx = LocalContext.current; val scope = rememberCoroutineScope()
-    val id = CurrentChat.id; val title = CurrentChat.title.ifBlank { if (Lang.en) "New chat" else "محادثة جديدة" }
-    var mode by remember { mutableStateOf(if (preview && PreviewFlags.sub == "rename") "rename" else "menu") }
-    var name by remember { mutableStateOf(title) }
-    var projects by remember { mutableStateOf<List<org.json.JSONObject>>(emptyList()) }
-    fun run(block: suspend () -> Unit) { scope.launch { runCatching { if (!preview && id != null) block() }; dismiss() } }
-    val shown = remember { Animatable(0f) }
-    LaunchedEffect(Unit) { shown.animateTo(1f, SheetSpring) }
-    androidx.compose.ui.window.Dialog(dismiss, androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)) {
-        Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = .4f * shown.value)).clickable(remember { androidx.compose.foundation.interaction.MutableInteractionSource() }, null, onClick = dismiss), contentAlignment = Alignment.BottomCenter) {
-            Column(Modifier.fillMaxWidth().graphicsLayer { alpha = shown.value; translationY = (1f - shown.value) * 20f * density; scaleX = .96f + .04f * shown.value; scaleY = .96f + .04f * shown.value }.shadow(24.dp, RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp)).clip(RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp))
-                .background(if (IsDark) Color(0xFF18191E) else Color.White).border(1.dp, W.line80, RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp))
-                .clickable(remember { androidx.compose.foundation.interaction.MutableInteractionSource() }, null) {}.navigationBarsPadding().imePadding().padding(8.dp)) {
-                Box(Modifier.fillMaxWidth().padding(top = 4.dp, bottom = 8.dp), contentAlignment = Alignment.Center) { Box(Modifier.size(40.dp, 4.dp).clip(CircleShape).background(W.zinc300)) }
-                Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp).padding(bottom = 10.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Text(title, Modifier.weight(1f), color = W.ink, fontSize = 14.sp, fontWeight = FontWeight.Bold, maxLines = 1)
-                    WIconBtn(LuX, if (Lang.en) "Close" else "إغلاق", 28.dp, 16.dp, W.muted, onClick = dismiss) }
-                Box(Modifier.fillMaxWidth().height(1.dp).background(W.zinc100))
-                Spacer(Modifier.height(6.dp))
-                @Composable fun row(i: ImageVector, l: String, color: Color = W.zinc700, tint: Color = W.icon, go: () -> Unit) =
-                    Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).clickable(onClick = go).height(38.dp).padding(horizontal = 14.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Icon(i, null, Modifier.size(16.dp), tint = tint); Spacer(Modifier.width(10.dp)); Text(l, color = color, fontSize = 12.sp, fontWeight = FontWeight.SemiBold) }
-                when (mode) {
-                    "menu" -> {
-                        row(LuShare2, if (Lang.en) "Share" else "مشاركة") { dismiss(); runCatching { ctx.startActivity(android.content.Intent.createChooser(android.content.Intent(android.content.Intent.ACTION_SEND).setType("text/plain").putExtra(android.content.Intent.EXTRA_TEXT, CurrentChat.transcript.ifBlank { title }), null)) } }
-                        row(LuPencil, if (Lang.en) "Rename" else "إعادة تسمية") { mode = "rename" }
-                        row(LuPin, if (CurrentChat.pinned) (if (Lang.en) "Unpin" else "إلغاء التثبيت") else (if (Lang.en) "Pin" else "تثبيت")) { run { Backend.fsPatch("chats", id!!, org.json.JSONObject().put("isPinned", !CurrentChat.pinned)); CurrentChat.pinned = !CurrentChat.pinned } }
-                        row(Icons.Outlined.Psychology, if (Lang.en) "Memory" else "الذاكرة") { mode = "memory" }
-                        row(LuFolderPlus, if (Lang.en) "Add to project" else "إضافة إلى مشروع") { mode = "move"; scope.launch { projects = runCatching { if (preview) emptyList() else Backend.fsQuery("projects", mapOf("ownerId" to (Backend.uid ?: ""))) }.getOrDefault(emptyList()) } }
-                        row(LuHouse, if (Lang.en) "Add to home screen" else "إضافة إلى الشاشة الرئيسية") { dismiss(); pinShortcut(ctx, id, title) }
-                        Box(Modifier.padding(vertical = 6.dp, horizontal = 8.dp).fillMaxWidth().height(1.dp).background(W.zinc100))
-                        row(LuTrash2, if (Lang.en) "Delete" else "حذف", W.rose, W.rose500) { mode = "delete" }
-                    }
-                    "rename" -> Column(Modifier.padding(horizontal = 8.dp, vertical = 4.dp)) {
-                        OutlinedTextField(name, { name = it }, Modifier.fillMaxWidth(), singleLine = true, shape = RoundedCornerShape(12.dp), textStyle = TextStyle(fontSize = 13.sp, color = W.ink))
-                        Row(Modifier.padding(top = 10.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            WPill(if (Lang.en) "Save" else "حفظ", primary = true, Modifier.weight(1f)) { val n = name.trim(); if (n.isNotEmpty()) run { Backend.fsPatch("chats", id!!, org.json.JSONObject().put("title", n)); CurrentChat.title = n } }
-                            WPill(if (Lang.en) "Cancel" else "إلغاء", primary = false, Modifier.weight(1f)) { mode = "menu" } } }
-                    "move" -> Column { if (projects.isEmpty()) Text(if (Lang.en) "No projects yet." else "لا توجد مشاريع بعد.", Modifier.padding(14.dp), color = W.muted, fontSize = 12.sp)
-                        projects.forEach { p -> row(LuFolder, p.optString("name")) { run { Backend.fsPatch("chats", id!!, org.json.JSONObject().put("projectId", p.optString("_id"))) } } } }
-                    "memory" -> Column(Modifier.padding(horizontal = 12.dp, vertical = 4.dp).heightIn(max = 460.dp)) { ChatMemoryPanel() }
-                    "delete" -> Column(Modifier.padding(horizontal = 12.dp, vertical = 4.dp)) {
-                        Text(if (Lang.en) "Delete this chat and its messages?" else "حذف هذه المحادثة ورسائلها؟", color = W.zinc700, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
-                        Row(Modifier.padding(top = 10.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            WPill(if (Lang.en) "Delete" else "حذف", primary = true, Modifier.weight(1f), danger = true) { if (id != null && !preview) PendingChatDelete.schedule(id, title, kotlinx.coroutines.MainScope(), ctx.applicationContext) { }; dismiss(); onNew() }
-                            WPill(if (Lang.en) "Cancel" else "إلغاء", primary = false, Modifier.weight(1f)) { mode = "menu" } } }
+/** Exact AI Studio `getSameTypeStartLabel` from startChatSession.ts. */
+fun sameTypeStartLabel(type: String?, en: Boolean = Lang.en): String = when (type.orEmpty()) {
+    "image" -> if (en) "Start Image Chat" else "بدء دردشة توليد الصور"
+    "video" -> if (en) "Start Video Chat" else "بدء دردشة توليد الفيديو"
+    "voice" -> if (en) "Start Voice Studio" else "بدء دردشة استوديو الصوت"
+    "ui" -> if (en) "Start Web Builder" else "بدء دردشة بناء المواقع"
+    "document" -> if (en) "Start Document Chat" else "بدء دردشة المستندات"
+    "design" -> if (en) "Start Creative Design" else "بدء دردشة التصميم الإبداعي"
+    "cv", "najeCv" -> if (en) "Start CV Chat" else "بدء دردشة السيرة الذاتية"
+    "dev", "najeDeveloper" -> if (en) "Start Developer Chat" else "بدء دردشة مطور ناجي"
+    "source", "najeSource" -> if (en) "Start Source Chat" else "بدء دردشة ناجي من مصادرك"
+    "prompt", "najePrompt" -> if (en) "Start Prompt Chat" else "بدء دردشة هندسة الأوامر"
+    "agent" -> if (en) "Start Naje Agent" else "بدء دردشة وكيل ناجي"
+    "brand", "najeBrand" -> if (en) "Start Brand Identity" else "بدء دردشة الهوية البصرية"
+    else -> if (en) "Start Text Chat" else "بدء دردشة نصية"
+}
+
+/**
+ * G1-008 / G1-012 / G1-062 / G1-073: 1:1 port of AI Studio `ChatOptionsMenu.tsx`.
+ * Uses Material3 `ModalBottomSheet` (drag handle 40×4dp, rounded-t-3xl, bg-white dark:#1a1c22, swipe/scrim/Escape dismiss)
+ * with exact menu rows & icons, and `SetCard`-styled modals for Rename (autoFocus, rounded-xl, disabled Save when empty),
+ * Add to Project, and Delete confirmation.
+ */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun ChatOptionsMenuSheet(
+    chatId: String?,
+    chatTitle: String,
+    chatType: String = "text",
+    isPinned: Boolean = false,
+    hasMessages: Boolean = true,
+    transcript: String = "",
+    preview: Boolean = false,
+    showMemory: Boolean = false,
+    initialModal: String? = null,
+    onNewPrimary: (() -> Unit)? = null,
+    onNewSameType: (() -> Unit)? = null,
+    onTitleUpdated: (String) -> Unit = {},
+    onPinToggled: (Boolean) -> Unit = {},
+    onDeleted: () -> Unit = {},
+    onChanged: () -> Unit = {},
+    dismiss: () -> Unit,
+) {
+    val ctx = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val dark = IsDark
+    val en = Lang.en
+    val isLocal = chatId?.startsWith("android-") == true
+    val displayTitle = chatTitle.ifBlank { if (en) "Chat" else "محادثة" }
+
+    var showMenuSheet by remember { mutableStateOf(initialModal == null) }
+    var activeModal by remember { mutableStateOf<String?>(initialModal) }
+
+    var renameText by remember(chatTitle) { mutableStateOf(chatTitle) }
+    var isRenaming by remember { mutableStateOf(false) }
+
+    var projects by remember { mutableStateOf<List<Pair<String, String>>>(emptyList()) }
+    var loadingProjects by remember { mutableStateOf(false) }
+    var selectedProjectId by remember { mutableStateOf("none") }
+    var isAssigningProject by remember { mutableStateOf(false) }
+    var isDeleting by remember { mutableStateOf(false) }
+
+    fun saveRename() {
+        val trimmed = renameText.trim()
+        if (trimmed.isEmpty() || isRenaming) return
+        if (preview || chatId == null) {
+            onTitleUpdated(trimmed)
+            if (CurrentChat.id == chatId) CurrentChat.title = trimmed
+            onChanged()
+            dismiss()
+            return
+        }
+        isRenaming = true
+        scope.launch {
+            val res = runCatching {
+                if (isLocal) {
+                    Local.renameChat(ctx, chatId, trimmed)
+                } else {
+                    Backend.fsPatch("chats", chatId, JSONObject().put("title", trimmed))
+                    ChatCache.rename(ctx, chatId, trimmed)
                 }
-                Spacer(Modifier.height(8.dp))
+            }
+            isRenaming = false
+            if (res.isSuccess) {
+                if (CurrentChat.id == chatId) CurrentChat.title = trimmed
+                onTitleUpdated(trimmed)
+                onChanged()
+                android.widget.Toast.makeText(
+                    ctx,
+                    if (en) "Chat renamed successfully" else "انحفظ العنوان الجديد",
+                    android.widget.Toast.LENGTH_SHORT,
+                ).show()
+                dismiss()
+            } else {
+                android.widget.Toast.makeText(
+                    ctx,
+                    if (en) "Failed to rename chat" else "ما زبط تعديل العنوان، جرّب كمان مرة",
+                    android.widget.Toast.LENGTH_SHORT,
+                ).show()
             }
         }
     }
+
+    fun togglePin() {
+        val target = !isPinned
+        dismiss()
+        if (preview || chatId == null || isLocal) {
+            onPinToggled(target)
+            onChanged()
+            return
+        }
+        scope.launch {
+            val res = runCatching {
+                Backend.fsPatch("chats", chatId, JSONObject().put("isPinned", target))
+            }
+            if (res.isSuccess) {
+                if (CurrentChat.id == chatId) CurrentChat.pinned = target
+                onPinToggled(target)
+                onChanged()
+                android.widget.Toast.makeText(
+                    ctx,
+                    if (target) (if (en) "Chat pinned" else "تثبّتت المحادثة فوق")
+                    else (if (en) "Chat unpinned" else "انفك تثبيت المحادثة"),
+                    android.widget.Toast.LENGTH_SHORT,
+                ).show()
+            } else {
+                android.widget.Toast.makeText(
+                    ctx,
+                    if (en) "Failed to update pin" else "ما زبط تحديث التثبيت",
+                    android.widget.Toast.LENGTH_SHORT,
+                ).show()
+            }
+        }
+    }
+
+    fun openProjectModal() {
+        showMenuSheet = false
+        activeModal = "project"
+        if (preview || chatId == null) return
+        loadingProjects = true
+        scope.launch {
+            val list = runCatching {
+                Backend.fsQuery("projects", mapOf("ownerId" to (Backend.uid ?: "")))
+                    .map { p -> p.optString("_id") to p.optString("name").ifBlank { if (en) "Project" else "مشروع" } }
+                    .filter { it.first.isNotBlank() }
+            }.getOrDefault(emptyList())
+            val curProj = runCatching { Backend.fsGet("chats", chatId).optString("projectId").orEmpty() }.getOrDefault("")
+            projects = list
+            selectedProjectId = curProj.ifBlank { "none" }
+            loadingProjects = false
+        }
+    }
+
+    fun saveProject() {
+        if (isAssigningProject) return
+        if (preview || chatId == null) {
+            onChanged()
+            dismiss()
+            return
+        }
+        isAssigningProject = true
+        scope.launch {
+            val targetId = if (selectedProjectId == "none") "" else selectedProjectId
+            val res = runCatching {
+                Backend.fsPatch("chats", chatId, JSONObject().put("projectId", targetId))
+            }
+            isAssigningProject = false
+            if (res.isSuccess) {
+                onChanged()
+                android.widget.Toast.makeText(
+                    ctx,
+                    if (targetId.isNotBlank()) (if (en) "Chat added to project" else "انضافت المحادثة للمشروع")
+                    else (if (en) "Chat removed from project" else "انشالت المحادثة من المشروع"),
+                    android.widget.Toast.LENGTH_SHORT,
+                ).show()
+                dismiss()
+            } else {
+                android.widget.Toast.makeText(
+                    ctx,
+                    if (en) "Failed to assign project" else "ما زبط نقل المحادثة",
+                    android.widget.Toast.LENGTH_SHORT,
+                ).show()
+            }
+        }
+    }
+
+    if (showMenuSheet) {
+        val enterAnim = remember { Animatable(if (preview) 1f else 0f) }
+        LaunchedEffect(Unit) { if (!preview) enterAnim.animateTo(1f, DrawerSheetSpring) }
+        val sheetBg = if (dark) Color(0xFF1A1C22) else Color.White
+        val dividerCol = if (dark) Color(0xCC27272A) else Color(0xFFF4F4F5)
+        val rowText = if (dark) Color(0xFFE4E4E7) else Color(0xFF3F3F46)
+        val iconMuted = if (dark) Color(0xFFA1A1AA) else Color(0xFF71717A)
+        val emeraldTint = if (dark) Color(0xFF34D399) else Color(0xFF059669)
+        val roseText = if (dark) Color(0xFFFB7185) else Color(0xFFE11D48)
+
+        ModalBottomSheet(
+            onDismissRequest = {
+                showMenuSheet = false
+                if (activeModal == null) dismiss()
+            },
+            sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+            shape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp),
+            containerColor = sheetBg,
+            scrimColor = Color.Black.copy(alpha = 0.4f),
+            properties = ModalBottomSheetProperties(shouldDismissOnBackPress = true),
+            dragHandle = {
+                Box(Modifier.fillMaxWidth().padding(top = 12.dp, bottom = 6.dp), contentAlignment = Alignment.Center) {
+                    Box(Modifier.size(40.dp, 4.dp).clip(CircleShape).background(if (dark) Color(0xFF3F3F46) else Color(0xFFD4D4D8)))
+                }
+            },
+        ) {
+            Column(
+                Modifier
+                    .fillMaxWidth()
+                    .onPreviewKeyEvent { ev ->
+                        if (ev.key == Key.Escape && ev.type == KeyEventType.KeyUp) {
+                            showMenuSheet = false
+                            dismiss()
+                            true
+                        } else false
+                    }
+                    .graphicsLayer {
+                        val t = enterAnim.value
+                        alpha = t
+                        translationY = (1f - t) * 20f * density
+                        val sc = 0.96f + 0.04f * t
+                        scaleX = sc
+                        scaleY = sc
+                    }
+                    .navigationBarsPadding()
+                    .padding(horizontal = 8.dp)
+                    .padding(bottom = 12.dp),
+            ) {
+                // Header: Chat Title + X button
+                Row(
+                    Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 14.dp, vertical = 10.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(
+                        displayTitle,
+                        Modifier.weight(1f).padding(end = 8.dp),
+                        color = Tw.ink,
+                        fontSize = 14.sp,
+                        fontWeight = FontWeight.Bold,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    WIconBtn(LuX, if (en) "Close" else "إغلاق", 28.dp, 16.dp, Tw.subtle) {
+                        showMenuSheet = false
+                        dismiss()
+                    }
+                }
+                Box(Modifier.fillMaxWidth().height(1.dp).background(dividerCol))
+                Spacer(Modifier.height(4.dp))
+
+                @Composable
+                fun optRow(
+                    icon: ImageVector,
+                    label: String,
+                    textColor: Color = rowText,
+                    iconTint: Color = iconMuted,
+                    bold: Boolean = false,
+                    onClick: () -> Unit,
+                ) {
+                    Row(
+                        Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(12.dp))
+                            .clickable(onClick = onClick)
+                            .padding(horizontal = 14.dp, vertical = 10.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    ) {
+                        Icon(icon, null, Modifier.size(16.dp), tint = iconTint)
+                        Text(
+                            label,
+                            Modifier.weight(1f),
+                            color = textColor,
+                            fontSize = 12.sp,
+                            fontWeight = if (bold) FontWeight.Bold else FontWeight.SemiBold,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                }
+
+                // 0a. Start New Primary Chat
+                if (onNewPrimary != null) {
+                    optRow(
+                        icon = LuMessageSquarePlus,
+                        label = if (en) "Start New Chat" else "بدء دردشة جديدة",
+                        textColor = Tw.ink,
+                        iconTint = if (dark) Color(0xFFD4D4D8) else Color(0xFF3F3F46),
+                        bold = true,
+                    ) {
+                        showMenuSheet = false
+                        dismiss()
+                        onNewPrimary()
+                    }
+                }
+
+                // 0b. Start New Chat of Same Type
+                if (onNewSameType != null) {
+                    optRow(
+                        icon = LuNewChat,
+                        label = sameTypeStartLabel(chatType, en),
+                        textColor = Tw.ink,
+                        iconTint = emeraldTint,
+                        bold = true,
+                    ) {
+                        showMenuSheet = false
+                        dismiss()
+                        onNewSameType()
+                    }
+                }
+
+                if (onNewPrimary != null || onNewSameType != null) {
+                    Box(Modifier.fillMaxWidth().padding(vertical = 4.dp).height(1.dp).background(dividerCol))
+                }
+
+                // 1. Share
+                optRow(LuShare2, if (en) "Share" else "مشاركة") {
+                    showMenuSheet = false
+                    dismiss()
+                    runCatching {
+                        ctx.startActivity(
+                            Intent.createChooser(
+                                Intent(Intent.ACTION_SEND).setType("text/plain")
+                                    .putExtra(Intent.EXTRA_TEXT, transcript.ifBlank { displayTitle }),
+                                null,
+                            ),
+                        )
+                    }
+                }
+
+                if (hasMessages) {
+                    // 2. Rename
+                    optRow(LuPencil, if (en) "Rename" else "إعادة تسمية") {
+                        renameText = chatTitle
+                        showMenuSheet = false
+                        activeModal = "rename"
+                    }
+
+                    // 3. Pin / Unpin
+                    if (!isLocal) {
+                        optRow(
+                            icon = LuPin,
+                            label = if (isPinned) (if (en) "Unpin" else "إلغاء التثبيت") else (if (en) "Pin" else "تثبيت"),
+                            iconTint = if (isPinned) Color(0xFFF59E0B) else iconMuted,
+                        ) {
+                            showMenuSheet = false
+                            togglePin()
+                        }
+                    }
+
+                    // Memory (preserve existing Android feature in chat header menu)
+                    if (showMemory) {
+                        optRow(Icons.Outlined.Psychology, if (en) "Memory" else "الذاكرة") {
+                            showMenuSheet = false
+                            activeModal = "memory"
+                        }
+                    }
+
+                    // 4. Add to project
+                    if (!isLocal) {
+                        optRow(LuFolderPlus, if (en) "Add to project" else "إضافة إلى مشروع") {
+                            openProjectModal()
+                        }
+                    }
+                }
+
+                // 5. Add to home screen
+                optRow(LuHouse, if (en) "Add to home" else "إضافة إلى الشاشة الرئيسية") {
+                    showMenuSheet = false
+                    dismiss()
+                    pinShortcut(ctx, chatId, displayTitle)
+                }
+
+                if (hasMessages) {
+                    Box(Modifier.fillMaxWidth().padding(vertical = 4.dp).height(1.dp).background(dividerCol))
+                    // 6. Delete (Red)
+                    optRow(
+                        icon = LuTrash2,
+                        label = if (en) "Delete" else "حذف",
+                        textColor = roseText,
+                        iconTint = Color(0xFFF43F5E),
+                    ) {
+                        showMenuSheet = false
+                        activeModal = "delete"
+                    }
+                }
+            }
+        }
+    }
+
+    // Centered modal container matching ChatOptionsMenu.tsx (scale 0.95->1, 180ms easeOut, SetCard surface)
+    @Composable
+    fun OptionCenterModal(onDismissModal: () -> Unit, content: @Composable ColumnScope.() -> Unit) {
+        val mAnim = remember { Animatable(if (preview) 1f else 0f) }
+        LaunchedEffect(Unit) { if (!preview) mAnim.animateTo(1f, tween(180, easing = MotionEaseOut)) }
+        Dialog(
+            onDismissRequest = onDismissModal,
+            properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false),
+        ) {
+            Box(
+                Modifier
+                    .fillMaxSize()
+                    .background(Color.Black.copy(alpha = 0.5f * mAnim.value))
+                    .clickable(remember { MutableInteractionSource() }, null, onClick = onDismissModal)
+                    .imePadding()
+                    .padding(16.dp),
+                contentAlignment = Alignment.Center,
+            ) {
+                Box(
+                    Modifier
+                        .widthIn(max = 384.dp)
+                        .graphicsLayer {
+                            val t = mAnim.value
+                            alpha = t
+                            val s = 0.95f + 0.05f * t
+                            scaleX = s
+                            scaleY = s
+                        }
+                        .onPreviewKeyEvent { ev ->
+                            if (ev.key == Key.Escape && ev.type == KeyEventType.KeyUp) {
+                                onDismissModal()
+                                true
+                            } else false
+                        }
+                        .clickable(remember { MutableInteractionSource() }, null) {},
+                ) {
+                    SetCard(Modifier.padding(20.dp), content = content)
+                }
+            }
+        }
+    }
+
+    // Rename Modal (G1-012 / G1-073: SetCard + autoFocus rounded-xl input + disabled Save if empty + Firestore update)
+    if (activeModal == "rename") {
+        val focusReq = remember { FocusRequester() }
+        LaunchedEffect(Unit) { if (!preview) runCatching { focusReq.requestFocus() } }
+        OptionCenterModal(onDismissModal = { if (!isRenaming) dismiss() }) {
+            Text(
+                if (en) "Rename Chat" else "إعادة تسمية المحادثة",
+                color = Tw.ink,
+                fontSize = 14.sp,
+                fontWeight = FontWeight.Bold,
+            )
+            Spacer(Modifier.height(12.dp))
+            OutlinedTextField(
+                value = renameText,
+                onValueChange = { renameText = it },
+                modifier = Modifier.fillMaxWidth().focusRequester(focusReq),
+                singleLine = true,
+                placeholder = {
+                    Text(
+                        if (en) "Enter chat title..." else "اكتب عنوان المحادثة...",
+                        fontSize = 12.sp,
+                        color = Tw.muted,
+                    )
+                },
+                textStyle = TextStyle(fontSize = 13.sp, color = Tw.ink),
+                shape = RoundedCornerShape(12.dp),
+                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
+                keyboardActions = KeyboardActions(onDone = { saveRename() }),
+                colors = OutlinedTextFieldDefaults.colors(
+                    focusedContainerColor = if (dark) Color(0xFF27272A) else Color(0xFFFAFAFA),
+                    unfocusedContainerColor = if (dark) Color(0xFF27272A) else Color(0xFFFAFAFA),
+                    focusedBorderColor = if (dark) Color(0xFF71717A) else Color(0xFFA1A1AA),
+                    unfocusedBorderColor = if (dark) Color(0xFF3F3F46) else Color(0xFFE4E4E7),
+                    focusedTextColor = Tw.ink,
+                    unfocusedTextColor = Tw.ink,
+                    cursorColor = Tw.ink,
+                ),
+            )
+            Spacer(Modifier.height(16.dp))
+            Row(
+                Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Box(
+                    Modifier
+                        .clip(RoundedCornerShape(12.dp))
+                        .clickable(enabled = !isRenaming) { dismiss() }
+                        .padding(horizontal = 14.dp, vertical = 8.dp),
+                ) {
+                    Text(
+                        if (en) "Cancel" else "إلغاء",
+                        color = if (dark) Color(0xFFA1A1AA) else Color(0xFF52525B),
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.SemiBold,
+                    )
+                }
+                val canSave = renameText.isNotBlank() && !isRenaming
+                val saveBg = if (dark) Color.White else Color(0xFF18181B)
+                val saveFg = if (dark) Color(0xFF18181B) else Color.White
+                Box(
+                    Modifier
+                        .clip(RoundedCornerShape(12.dp))
+                        .background(saveBg.copy(alpha = if (canSave) 1f else 0.5f))
+                        .clickable(enabled = canSave) { saveRename() }
+                        .padding(horizontal = 16.dp, vertical = 8.dp),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    if (isRenaming) {
+                        CircularProgressIndicator(Modifier.size(14.dp), strokeWidth = 2.dp, color = saveFg)
+                    } else {
+                        Text(
+                            if (en) "Save" else "حفظ",
+                            color = saveFg,
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.Bold,
+                        )
+                    }
+                }
+            }
+        }
+    }
+
+    // Add / Move to Project Modal
+    if (activeModal == "project") {
+        OptionCenterModal(onDismissModal = { if (!isAssigningProject) dismiss() }) {
+            Text(
+                if (en) "Add to Project" else "إضافة إلى مشروع",
+                color = Tw.ink,
+                fontSize = 14.sp,
+                fontWeight = FontWeight.Bold,
+            )
+            Spacer(Modifier.height(4.dp))
+            Text(
+                if (en) "Select a project to move this chat into:" else "اختر المشروع اللي بدك تنقل المحادثة إله:",
+                color = Tw.muted,
+                fontSize = 12.sp,
+            )
+            Spacer(Modifier.height(14.dp))
+            if (loadingProjects) {
+                Box(Modifier.fillMaxWidth().padding(vertical = 24.dp), contentAlignment = Alignment.Center) {
+                    CircularProgressIndicator(Modifier.size(22.dp), strokeWidth = 2.dp, color = Tw.muted)
+                }
+            } else {
+                Column(
+                    Modifier.fillMaxWidth().heightIn(max = 224.dp).verticalScroll(rememberScrollState()),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    @Composable
+                    fun projectOption(pid: String, name: String) {
+                        val sel = selectedProjectId == pid
+                        val optShape = RoundedCornerShape(12.dp)
+                        val optBorder = if (sel) Tw.ink else if (dark) Color(0xFF27272A) else Color(0xFFE4E4E7)
+                        val optBg = if (sel) (if (dark) Color(0xFF27272A) else Color(0xFFFAFAFA)) else Color.Transparent
+                        Row(
+                            Modifier
+                                .fillMaxWidth()
+                                .clip(optShape)
+                                .background(optBg)
+                                .border(1.dp, optBorder, optShape)
+                                .clickable { selectedProjectId = pid }
+                                .padding(horizontal = 12.dp, vertical = 10.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Text(
+                                name,
+                                Modifier.weight(1f).padding(end = 8.dp),
+                                color = Tw.text800,
+                                fontSize = 12.sp,
+                                fontWeight = if (sel) FontWeight.Bold else FontWeight.Medium,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                            RadioButton(
+                                selected = sel,
+                                onClick = { selectedProjectId = pid },
+                                colors = RadioButtonDefaults.colors(selectedColor = Tw.ink, unselectedColor = Tw.muted),
+                            )
+                        }
+                    }
+                    projectOption("none", if (en) "No project (General)" else "بدون مشروع (عام)")
+                    projects.forEach { (pid, pname) -> projectOption(pid, pname) }
+                    if (projects.isEmpty()) {
+                        Text(
+                            if (en) "No projects found" else "ما في مشاريع بعد",
+                            Modifier.fillMaxWidth().padding(vertical = 8.dp),
+                            color = Tw.subtle,
+                            fontSize = 12.sp,
+                            textAlign = TextAlign.Center,
+                        )
+                    }
+                }
+            }
+            Spacer(Modifier.height(16.dp))
+            Row(
+                Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Box(
+                    Modifier
+                        .clip(RoundedCornerShape(12.dp))
+                        .clickable(enabled = !isAssigningProject) { dismiss() }
+                        .padding(horizontal = 14.dp, vertical = 8.dp),
+                ) {
+                    Text(if (en) "Cancel" else "إلغاء", color = Tw.muted, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                }
+                val saveBg = if (dark) Color.White else Color(0xFF18181B)
+                val saveFg = if (dark) Color(0xFF18181B) else Color.White
+                Box(
+                    Modifier
+                        .clip(RoundedCornerShape(12.dp))
+                        .background(saveBg.copy(alpha = if (isAssigningProject) 0.5f else 1f))
+                        .clickable(enabled = !isAssigningProject) { saveProject() }
+                        .padding(horizontal = 16.dp, vertical = 8.dp),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    if (isAssigningProject) {
+                        CircularProgressIndicator(Modifier.size(14.dp), strokeWidth = 2.dp, color = saveFg)
+                    } else {
+                        Text(if (en) "Save" else "تأكيد", color = saveFg, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                    }
+                }
+            }
+        }
+    }
+
+    // Memory Panel Modal (preserves existing Android chat memory feature)
+    if (activeModal == "memory") {
+        ModalBottomSheet(
+            onDismissRequest = dismiss,
+            sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+            shape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp),
+            containerColor = if (dark) Color(0xFF1A1C22) else Color.White,
+            scrimColor = Color.Black.copy(alpha = 0.4f),
+            dragHandle = {
+                Box(Modifier.fillMaxWidth().padding(top = 12.dp, bottom = 6.dp), contentAlignment = Alignment.Center) {
+                    Box(Modifier.size(40.dp, 4.dp).clip(CircleShape).background(if (dark) Color(0xFF3F3F46) else Color(0xFFD4D4D8)))
+                }
+            },
+        ) {
+            Column(Modifier.fillMaxWidth().navigationBarsPadding().padding(horizontal = 16.dp, vertical = 8.dp).heightIn(max = 460.dp)) {
+                ChatMemoryPanel()
+            }
+        }
+    }
+
+    // Delete Confirmation Modal
+    if (activeModal == "delete") {
+        OptionCenterModal(onDismissModal = { if (!isDeleting) dismiss() }) {
+            Box(
+                Modifier
+                    .size(40.dp)
+                    .clip(RoundedCornerShape(12.dp))
+                    .background(if (dark) Color(0x994C0519) else Color(0xFFFFE4E6)),
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(LuAlertTriangle, null, Modifier.size(20.dp), tint = if (dark) Color(0xFFFB7185) else Color(0xFFE11D48))
+            }
+            Spacer(Modifier.height(12.dp))
+            Text(
+                if (en) "Delete Chat?" else "حذف المحادثة نهائياً؟",
+                color = Tw.ink,
+                fontSize = 14.sp,
+                fontWeight = FontWeight.Bold,
+            )
+            Spacer(Modifier.height(4.dp))
+            Text(
+                if (en) "This conversation and all its messages will be permanently deleted. This action cannot be undone."
+                else "رح تنحذف هالمحادثة وكل رسائلها وسجلاتها نهائياً، وما في رجعة عن هالخطوة.",
+                color = Tw.muted,
+                fontSize = 12.sp,
+                lineHeight = 18.sp,
+            )
+            Spacer(Modifier.height(16.dp))
+            Row(
+                Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Box(
+                    Modifier
+                        .clip(RoundedCornerShape(12.dp))
+                        .clickable(enabled = !isDeleting) { dismiss() }
+                        .padding(horizontal = 14.dp, vertical = 8.dp),
+                ) {
+                    Text(if (en) "Cancel" else "إلغاء", color = Tw.muted, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                }
+                Box(
+                    Modifier
+                        .clip(RoundedCornerShape(12.dp))
+                        .background(Color(0xFFE11D48).copy(alpha = if (isDeleting) 0.5f else 1f))
+                        .clickable(enabled = !isDeleting) {
+                            isDeleting = true
+                            if (chatId != null && !preview) {
+                                PendingChatDelete.schedule(chatId, displayTitle, kotlinx.coroutines.MainScope(), ctx.applicationContext) { }
+                            }
+                            onDeleted()
+                            onChanged()
+                            dismiss()
+                        }
+                        .padding(horizontal = 16.dp, vertical = 8.dp),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    if (isDeleting) {
+                        CircularProgressIndicator(Modifier.size(14.dp), strokeWidth = 2.dp, color = Color.White)
+                    } else {
+                        Text(if (en) "Delete" else "نعم، احذف", color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                    }
+                }
+            }
+        }
+    }
+}
+
+/** Header chat options sheet (3-dots menu in chat TopBar): delegates to exact ChatOptionsMenuSheet port. */
+@Composable fun ConversationSheet(
+    preview: Boolean,
+    onNew: () -> Unit,
+    currentType: String = "text",
+    hasMessages: Boolean = true,
+    onNewPrimary: (() -> Unit)? = null,
+    onNewSameType: (() -> Unit)? = null,
+    dismiss: () -> Unit,
+) {
+    ChatOptionsMenuSheet(
+        chatId = CurrentChat.id,
+        chatTitle = CurrentChat.title.ifBlank { if (Lang.en) "New chat" else "محادثة جديدة" },
+        chatType = currentType,
+        isPinned = CurrentChat.pinned,
+        hasMessages = hasMessages,
+        transcript = CurrentChat.transcript,
+        preview = preview,
+        showMemory = true,
+        initialModal = if (preview && PreviewFlags.sub == "rename") "rename" else null,
+        onNewPrimary = onNewPrimary ?: onNew,
+        onNewSameType = onNewSameType ?: onNew,
+        onTitleUpdated = { CurrentChat.title = it },
+        onPinToggled = { CurrentChat.pinned = it },
+        onDeleted = onNew,
+        dismiss = dismiss,
+    )
 }
 
 @Composable fun WPill(label: String, primary: Boolean, modifier: Modifier = Modifier, danger: Boolean = false, onClick: () -> Unit) =

@@ -7,7 +7,13 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.input.key.type
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.*
 import androidx.compose.material3.*
@@ -66,7 +72,20 @@ private data class ChatItem(val id: String, val title: String, val at: Long, val
         runCatching { Backend.remoteChats() }.onSuccess { r -> ChatCache.putIndex(ctx, r); pinned = r.filter { it.optBoolean("isPinned") }.map { it.getString("_id") }.toSet()
             list = (r.map { ChatItem(it.getString("_id"), it.optString("title").ifBlank { tr(R.string.s_b9dae952) }, it.optLong("updatedAt", it.optLong("createdAt")), it.optString("type", "text")) } + local).sortedByDescending { it.at } }
             .onFailure { if (list == null) list = fromCache().ifEmpty { local } } }
-    menu?.let { m -> ChatActions(m.id, m.title, m.id in pinned, preview, { menu = null }) { refresh++ } }
+    menu?.let { m ->
+        ChatOptionsMenuSheet(
+            chatId = m.id,
+            chatTitle = m.title,
+            chatType = m.type,
+            isPinned = m.id in pinned,
+            hasMessages = true,
+            preview = preview,
+            onNewPrimary = { menu = null; onNew(); dismiss() },
+            onNewSameType = { menu = null; onNew(); dismiss() },
+            onChanged = { refresh++ },
+            dismiss = { menu = null },
+        )
+    }
     val snack = remember { SnackbarHostState() }
     val scopeSnack = rememberCoroutineScope()
     LaunchedEffect(PendingChatDelete.id) {
@@ -74,8 +93,25 @@ private data class ChatItem(val id: String, val title: String, val at: Long, val
         val r = snack.showSnackbar(if (Lang.en) "Chat deleted" else "انمسحت المحادثة", if (Lang.en) "Undo" else "تراجع", duration = SnackbarDuration.Long)
         if (r == SnackbarResult.ActionPerformed) { PendingChatDelete.undo(); refresh++ }
     }
-    ModalBottomSheet(dismiss, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true), containerColor = Tile, dragHandle = { NajeGrabber() }) {
-        Box(Modifier.fillMaxHeight(.92f)) {
+    val darkSheet = IsDark
+    ModalBottomSheet(
+        onDismissRequest = dismiss,
+        sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+        shape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp),
+        containerColor = Tile,
+        scrimColor = Color.Black.copy(alpha = 0.4f),
+        properties = ModalBottomSheetProperties(shouldDismissOnBackPress = true),
+        dragHandle = {
+            Box(Modifier.fillMaxWidth().padding(top = 12.dp, bottom = 6.dp), contentAlignment = Alignment.Center) {
+                Box(Modifier.size(40.dp, 4.dp).clip(CircleShape).background(if (darkSheet) Color(0xFF3F3F46) else Color(0xFFD4D4D8)))
+            }
+        },
+    ) {
+        Box(
+            Modifier.fillMaxHeight(.92f).onPreviewKeyEvent { ev ->
+                if (ev.key == Key.Escape && ev.type == KeyEventType.KeyUp) { dismiss(); true } else false
+            },
+        ) {
         Column(Modifier.fillMaxSize().padding(horizontal = 16.dp)) {
             Text(if (Lang.en) "Chats" else "المحادثات", Modifier.padding(start = 4.dp, top = 4.dp).semantics { heading() }, color = Ink, fontWeight = FontWeight.Medium, fontSize = 18.sp)
             androidx.compose.foundation.text.BasicTextField(q, { q = it }, Modifier.fillMaxWidth().padding(top = 10.dp), singleLine = true, textStyle = androidx.compose.ui.text.TextStyle(color = Ink, fontSize = 14.sp), cursorBrush = SolidColor(Ink)) { inner ->

@@ -7,6 +7,8 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateContentSize
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
@@ -40,7 +42,9 @@ import androidx.compose.material3.TabRowDefaults.tabIndicatorOffset
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.composed
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
@@ -52,6 +56,7 @@ import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.Shadow
 import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.asComposeRenderEffect
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.withTransform
 import androidx.compose.ui.graphics.graphicsLayer
@@ -60,9 +65,11 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.layout.positionInParent
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
@@ -71,11 +78,13 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
+import androidx.compose.ui.zIndex
 import coil.compose.AsyncImage
 import coil.request.ImageRequest
 import kotlinx.coroutines.Dispatchers
@@ -212,6 +221,40 @@ internal object CreativeTw {
     val StudioCardDark = Color(0xFF111116)
     val StudioBgDark = Color(0xFF070709)
     val StudioBgLight = Color(0xFFFBFBFB)
+}
+
+/** Exact 300ms fade-in-up animation matching Tailwind `animate-fade-in-up` on result/concept cards (G9-078). */
+internal const val CREATIVE_FADE_IN_UP_DURATION_MS = 300
+private val CreativeFadeInUpEasing = CubicBezierEasing(0.16f, 1f, 0.3f, 1f)
+
+internal fun Modifier.creativeFadeInUp(
+    key: Any = Unit,
+    delayMillis: Int = 0,
+    distance: Dp = 12.dp,
+    durationMillis: Int = CREATIVE_FADE_IN_UP_DURATION_MS,
+): Modifier = composed {
+    val still = reducedMotion() || LocalStill.current
+    val progress = remember(key) { Animatable(if (still) 1f else 0f) }
+    LaunchedEffect(key, still) {
+        if (still) {
+            progress.snapTo(1f)
+        } else {
+            progress.snapTo(0f)
+            progress.animateTo(
+                targetValue = 1f,
+                animationSpec = tween(
+                    durationMillis = durationMillis,
+                    delayMillis = delayMillis,
+                    easing = CreativeFadeInUpEasing,
+                ),
+            )
+        }
+    }
+    val p = progress.value
+    this.graphicsLayer {
+        alpha = p.coerceIn(0f, 1f)
+        translationY = (1f - p) * distance.toPx()
+    }
 }
 
 
@@ -1302,11 +1345,12 @@ private fun CreativelyBody(preview: Boolean, onBack: () -> Unit = {}, embed: Cre
                         }
                     }
                 }
-                // ---- form panel (exact bg-white dark:bg-[#111116] border-zinc-200 dark:border-zinc-800) ----
+                // ---- form panel (exact bg-white dark:bg-[#111116] border-zinc-200 dark:border-zinc-800 + 300ms animate-fade-in-up) ----
                 Column(
                     Modifier
                         .fillMaxWidth()
                         .padding(top = 14.dp)
+                        .creativeFadeInUp(key = "form-$mode")
                         .clip(RoundedCornerShape(20.dp))
                         .background(if (dark) CreativeTw.StudioCardDark else Color.White)
                         .border(1.dp, twBorder, RoundedCornerShape(20.dp))
@@ -1571,17 +1615,41 @@ private fun CreativelyBody(preview: Boolean, onBack: () -> Unit = {}, embed: Cre
                             },
                         )
                     } ?: run {
-                        // Preview / text-only concept explanation fallback when no imageUrl
+                        // Preview / text-only concept explanation fallback when no imageUrl (300ms animate-fade-in-up)
                         if (r.optJSONArray("concepts") == null) {
-                            r.optString("conceptTitle").takeIf { it.isNotBlank() }?.let { Text(it, style = MaterialTheme.typography.titleLarge, color = Ink, modifier = Modifier.padding(top = 16.dp)) }
-                            r.optString("conceptExplanation").takeIf { it.isNotBlank() }?.let { Text(it, color = Muted, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.padding(top = 6.dp)) }
+                            val titleTxt = r.optString("conceptTitle").takeIf { it.isNotBlank() }
+                            val explTxt = r.optString("conceptExplanation").takeIf { it.isNotBlank() }
+                            if (titleTxt != null || explTxt != null) {
+                                Surface(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(top = 12.dp)
+                                        .creativeFadeInUp(key = "concept-only-$titleTxt"),
+                                    shape = RoundedCornerShape(16.dp),
+                                    color = if (dark) Color(0x9909090B) else CreativeTw.Zinc50,
+                                    border = BorderStroke(1.dp, twBorder),
+                                ) {
+                                    Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                        titleTxt?.let {
+                                            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                                Icon(Icons.Outlined.AutoAwesome, null, Modifier.size(18.dp), tint = twInk)
+                                                Text(it, style = MaterialTheme.typography.titleLarge, color = twInk, fontWeight = FontWeight.Bold)
+                                            }
+                                        }
+                                        explTxt?.let { Text(it, color = twMuted, style = MaterialTheme.typography.bodyMedium) }
+                                    }
+                                }
+                            }
                         }
                     }
 
-                    // Video Result Card
+                    // Video Result Card (300ms animate-fade-in-up)
                     videoUrl?.let { vUrl ->
                         Surface(
-                            modifier = Modifier.fillMaxWidth().padding(top = 12.dp),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(top = 12.dp)
+                                .creativeFadeInUp(key = vUrl),
                             shape = RoundedCornerShape(24.dp),
                             color = if (dark) Color(0xE618181B) else Color.White,
                             border = BorderStroke(1.dp, twBorder),
@@ -1674,7 +1742,10 @@ internal fun CreativeConceptsGrid(
     val ctx = LocalContext.current
     val dark = IsDark
     Surface(
-        modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp),
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(vertical = 8.dp)
+            .creativeFadeInUp(key = concepts),
         shape = RoundedCornerShape(24.dp),
         color = if (dark) Color(0xE618181B) else Color.White,
         border = BorderStroke(1.dp, if (dark) Color(0xFF27272A) else Color(0xFFE4E4E7)),
@@ -1714,7 +1785,9 @@ internal fun CreativeConceptsGrid(
                     .ifBlank { title }
 
                 Surface(
-                    modifier = Modifier.fillMaxWidth(),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .creativeFadeInUp(key = "concept-${concepts.size}-$idx", delayMillis = idx * 45),
                     shape = RoundedCornerShape(16.dp),
                     color = if (dark) Color(0xFF121216) else Color(0xFFFAFAFA),
                     border = BorderStroke(1.dp, if (dark) Color(0xE627272A) else Color(0xFFE4E4E7)),
@@ -1823,7 +1896,9 @@ private fun CreativeImageResultCard(
     val borderCol = if (dark) Color(0xFF27272A) else Color(0xE6E4E4E7)
 
     Surface(
-        modifier = Modifier.fillMaxWidth(),
+        modifier = Modifier
+            .fillMaxWidth()
+            .creativeFadeInUp(key = imageUrl),
         shape = RoundedCornerShape(24.dp),
         color = cardBg,
         border = BorderStroke(1.dp, borderCol),
@@ -2006,8 +2081,13 @@ private fun CreativeImageResultCard(
                 }
             }
 
-            // Expandable Edit Design Textarea
-            AnimatedVisibility(visible = isEditing, enter = expandVertically() + fadeIn(), exit = shrinkVertically() + fadeOut()) {
+            // Expandable Edit Design Textarea (300ms animate-fade-in-down)
+            AnimatedVisibility(
+                visible = isEditing,
+                enter = expandVertically(tween(CREATIVE_FADE_IN_UP_DURATION_MS, easing = CreativeFadeInUpEasing)) +
+                    fadeIn(tween(CREATIVE_FADE_IN_UP_DURATION_MS, easing = CreativeFadeInUpEasing)),
+                exit = shrinkVertically(tween(240)) + fadeOut(tween(200)),
+            ) {
                 Surface(
                     modifier = Modifier.fillMaxWidth(),
                     shape = RoundedCornerShape(16.dp),
@@ -2119,15 +2199,18 @@ private fun CreativeImageResultCard(
                             fontSize = 13.sp,
                             fontWeight = FontWeight.Medium,
                             textAlign = TextAlign.Center,
+                            modifier = Modifier.creativeFadeInUp(key = "rated-$isRated"),
                         )
                     }
                 }
             }
 
-            // Brand Kit Visual Strategy Pack OR Concept Explanation Card
+            // Brand Kit Visual Strategy Pack OR Concept Explanation Card (300ms animate-fade-in-up)
             if (mode == "brand_kit" && (brandKitSlogan != null || brandKitColors != null || brandKitTypography != null || brandKitGuidelines != null)) {
                 Surface(
-                    modifier = Modifier.fillMaxWidth(),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .creativeFadeInUp(key = "brandkit-$imageUrl"),
                     shape = RoundedCornerShape(20.dp),
                     color = subBg,
                     border = BorderStroke(1.dp, borderCol),
@@ -2189,7 +2272,9 @@ private fun CreativeImageResultCard(
                 }
             } else if (!conceptTitle.isNullOrBlank() && !conceptExplanation.isNullOrBlank()) {
                 Surface(
-                    modifier = Modifier.fillMaxWidth(),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .creativeFadeInUp(key = "concept-$imageUrl"),
                     shape = RoundedCornerShape(18.dp),
                     color = subBg,
                     border = BorderStroke(1.dp, borderCol),
@@ -2247,7 +2332,13 @@ private fun BrandKitSelectorGrid(
 ) {
     val ctx = LocalContext.current
     val dark = IsDark
-    Column(Modifier.fillMaxWidth().padding(top = 18.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+    Column(
+        Modifier
+            .fillMaxWidth()
+            .padding(top = 18.dp)
+            .creativeFadeInUp(key = "brand_kit_selector"),
+        verticalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             Icon(Icons.Outlined.AutoAwesome, null, Modifier.size(18.dp), tint = Color(0xFFFBBF24))
             Text(
@@ -3499,30 +3590,244 @@ private fun CreativelyGallery(preview: Boolean, onBack: () -> Unit = {}) {
         }
     }
 
+    val density = LocalDensity.current
     val activeList = if (galleryTab == "global") globalDesigns else savedDesigns
-    val headerBg = if (dark) Color(0xCC09090B) else Color(0xCCFFFFFF)
-    val headerBorder = if (dark) Color(0xCC27272A) else Color(0xFFE4E4E7)
-    val pillBg = if (dark) Color(0xFF27272A) else Color(0xFFF4F4F5)
-    val pillBorder = if (dark) Color(0xFF3F3F46) else Color(0xFFE4E4E7)
-    val pillText = if (dark) Color(0xFFE4E4E7) else Color(0xFF27272A)
-    val titleColor = if (dark) Color.White else Color(0xFF09090B)
-    val tabTrackBg = if (dark) Color(0xE618181B) else Color(0xFFF4F4F5)
-    val tabTrackBorder = if (dark) Color(0xFF27272A) else Color(0xFFE4E4E7)
+    // Exact gallery header styling (G9-083): bg-white/80 dark:bg-zinc-950/80 backdrop-blur-xl (24dp) border-zinc-200 dark:border-zinc-800/80 shadow-xs
+    val headerBg = if (dark) CreativeTw.Zinc950.copy(alpha = 0.80f) else Color.White.copy(alpha = 0.80f)
+    val headerBorder = if (dark) CreativeTw.Zinc800.copy(alpha = 0.80f) else CreativeTw.Zinc200
+    val headerFrostSheen = remember(dark) {
+        Brush.verticalGradient(
+            listOf(
+                Color.White.copy(alpha = if (dark) 0.04f else 0.35f),
+                Color.Transparent,
+            )
+        )
+    }
+    val headerBlurPx = with(density) { 24.dp.toPx() } // Tailwind backdrop-blur-xl = 24px
+    val headerBlurEffect = if (android.os.Build.VERSION.SDK_INT >= 31) {
+        remember(headerBlurPx) {
+            android.graphics.RenderEffect
+                .createBlurEffect(headerBlurPx, headerBlurPx, android.graphics.Shader.TileMode.CLAMP)
+                .asComposeRenderEffect()
+        }
+    } else null
+    var headerHeightPx by remember { mutableIntStateOf(0) }
+    val headerHeightDp = with(density) { headerHeightPx.toDp() }.coerceAtLeast(64.dp)
+
+    val pillBg = if (dark) CreativeTw.Zinc800 else CreativeTw.Zinc100
+    val pillBorder = if (dark) CreativeTw.Zinc700 else CreativeTw.Zinc200
+    val pillText = if (dark) CreativeTw.Zinc200 else CreativeTw.Zinc800
+    val titleColor = if (dark) Color.White else CreativeTw.Zinc950
+    val tabTrackBg = if (dark) CreativeTw.Zinc900.copy(alpha = 0.90f) else CreativeTw.Zinc100
+    val tabTrackBorder = if (dark) CreativeTw.Zinc800 else CreativeTw.Zinc200
+
+    val segmentedTabs: @Composable () -> Unit = {
+        Box(
+            Modifier
+                .fillMaxWidth()
+                .padding(top = 24.dp, bottom = 20.dp),
+            contentAlignment = Alignment.Center,
+        ) {
+            Surface(
+                shape = RoundedCornerShape(16.dp),
+                color = tabTrackBg,
+                border = BorderStroke(1.dp, tabTrackBorder),
+                shadowElevation = 1.dp,
+            ) {
+                Row(
+                    Modifier.padding(4.dp),
+                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    listOf(
+                        "global" to WebData.t(ctx, "creative.m083", if (Lang.en) "Global Gallery" else "المعرض العام"),
+                        "local" to WebData.t(ctx, "creative.m082", if (Lang.en) "My Designs" else "تصاميمي"),
+                    ).forEach { (id, label) ->
+                        val active = galleryTab == id
+                        Surface(
+                            onClick = { galleryTab = id },
+                            shape = RoundedCornerShape(12.dp),
+                            color = if (active) {
+                                if (dark) Color.White else CreativeTw.Zinc950
+                            } else {
+                                Color.Transparent
+                            },
+                            shadowElevation = if (active) 2.dp else 0.dp,
+                        ) {
+                            Text(
+                                label,
+                                modifier = Modifier.padding(horizontal = 24.dp, vertical = 8.dp),
+                                color = if (active) {
+                                    if (dark) CreativeTw.Zinc950 else Color.White
+                                } else {
+                                    if (dark) CreativeTw.Zinc300 else CreativeTw.Zinc700
+                                },
+                                fontSize = 13.sp,
+                                fontWeight = FontWeight.Bold,
+                            )
+                        }
+                    }
+                }
+            }
+        }
+    }
 
     Box(Modifier.fillMaxSize()) {
         CreativelyAmbientBackdrop(gallery = true)
 
-        Column(Modifier.fillMaxSize()) {
-            // Sticky gallery header: back chevron pill + title + "NAJI ARCHIVE" badge
-            Column(
+        // Full-bleed gallery body scrolling underneath the sticky backdrop-blur-xl header
+        when {
+            isGalleryLoading && galleryTab == "global" -> {
+                Column(
+                    Modifier
+                        .fillMaxSize()
+                        .padding(top = headerHeightDp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                ) {
+                    segmentedTabs()
+                    Column(
+                        Modifier
+                            .weight(1f)
+                            .fillMaxWidth()
+                            .padding(vertical = 80.dp),
+                        verticalArrangement = Arrangement.Center,
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                    ) {
+                        NajeGallerySpinner(
+                            color = if (dark) CreativeTw.Zinc100 else CreativeTw.Zinc900,
+                        )
+                        Spacer(Modifier.height(16.dp))
+                        Text(
+                            WebData.t(ctx, "common.loading", if (Lang.en) "Loading..." else "جاري التحميل"),
+                            color = if (dark) CreativeTw.Zinc300 else CreativeTw.Zinc700,
+                            fontSize = 14.sp,
+                            fontWeight = FontWeight.Medium,
+                        )
+                    }
+                }
+            }
+
+            activeList.isEmpty() -> {
+                Column(
+                    Modifier
+                        .fillMaxSize()
+                        .padding(top = headerHeightDp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                ) {
+                    segmentedTabs()
+                    Column(
+                        Modifier
+                            .weight(1f)
+                            .fillMaxWidth()
+                            .padding(horizontal = 24.dp, vertical = 80.dp),
+                        verticalArrangement = Arrangement.Center,
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                    ) {
+                        Surface(
+                            modifier = Modifier.size(64.dp),
+                            shape = RoundedCornerShape(16.dp),
+                            color = if (dark) CreativeTw.Zinc800 else CreativeTw.Zinc100,
+                            border = BorderStroke(1.dp, if (dark) CreativeTw.Zinc700 else CreativeTw.Zinc200),
+                        ) {
+                            Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                                Icon(
+                                    Icons.Outlined.Dashboard,
+                                    contentDescription = null,
+                                    modifier = Modifier.size(32.dp),
+                                    tint = if (dark) CreativeTw.Zinc400 else CreativeTw.Zinc500,
+                                )
+                            }
+                        }
+                        Spacer(Modifier.height(16.dp))
+                        Text(
+                            WebData.t(ctx, "creative.m081", if (Lang.en) "No designs yet" else "لا توجد تصاميم"),
+                            color = if (dark) CreativeTw.Zinc100 else CreativeTw.Zinc900,
+                            fontSize = 18.sp,
+                            fontWeight = FontWeight.Bold,
+                            textAlign = TextAlign.Center,
+                        )
+                        Spacer(Modifier.height(4.dp))
+                        Text(
+                            WebData.t(ctx, "creative.m080", if (Lang.en) "Create your first design to see it here." else "صمّم أول عمل إبداعي إلك حتى يظهر هون."),
+                            color = if (dark) CreativeTw.Zinc400 else CreativeTw.Zinc600,
+                            fontSize = 14.sp,
+                            textAlign = TextAlign.Center,
+                        )
+                    }
+                }
+            }
+
+            else -> {
+                BoxWithConstraints(Modifier.fillMaxSize()) {
+                    val cols = when {
+                        maxWidth >= 900.dp -> 4
+                        maxWidth >= 600.dp -> 3
+                        maxWidth >= 340.dp -> 2
+                        else -> 1
+                    }
+                    androidx.compose.foundation.lazy.grid.LazyVerticalGrid(
+                        columns = androidx.compose.foundation.lazy.grid.GridCells.Fixed(cols),
+                        modifier = Modifier.fillMaxSize(),
+                        contentPadding = PaddingValues(
+                            start = 16.dp,
+                            end = 16.dp,
+                            top = headerHeightDp + 4.dp,
+                            bottom = 36.dp,
+                        ),
+                        horizontalArrangement = Arrangement.spacedBy(16.dp),
+                        verticalArrangement = Arrangement.spacedBy(16.dp),
+                    ) {
+                        item(
+                            key = "gallery_tabs_header",
+                            span = { androidx.compose.foundation.lazy.grid.GridItemSpan(maxLineSpan) },
+                        ) {
+                            segmentedTabs()
+                        }
+                        items(activeList.size, key = { i -> activeList[i].optString("id").ifBlank { "$galleryTab-$i" } }) { i ->
+                            CreativelyGalleryCard(design = activeList[i])
+                        }
+                    }
+                }
+            }
+        }
+
+        // Sticky frosted gallery header: exact bg-white/80 dark:bg-zinc-950/80 backdrop-blur-xl border-b border-zinc-200 dark:border-zinc-800/80 shadow-xs (G9-083)
+        Column(
+            Modifier
+                .fillMaxWidth()
+                .align(Alignment.TopCenter)
+                .zIndex(2f),
+        ) {
+            Box(
                 Modifier
                     .fillMaxWidth()
-                    .background(headerBg)
+                    .onSizeChanged { headerHeightPx = it.height }
+                    .clipToBounds(),
             ) {
+                // Backdrop blur layer (24dp RenderEffect on API 31+)
+                Box(
+                    Modifier
+                        .matchParentSize()
+                        .graphicsLayer {
+                            if (headerBlurEffect != null) {
+                                renderEffect = headerBlurEffect
+                            }
+                        }
+                ) {
+                    CreativelyAmbientBackdrop(gallery = true)
+                }
+                // Exact /80 translucent surface tint + subtle frosted sheen
+                Box(
+                    Modifier
+                        .matchParentSize()
+                        .background(headerBg)
+                        .background(headerFrostSheen)
+                )
+                // Unblurred header foreground content (px-6 py-4)
                 Row(
                     Modifier
                         .fillMaxWidth()
-                        .padding(horizontal = 16.dp, vertical = 14.dp),
+                        .padding(horizontal = 24.dp, vertical = 16.dp),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.SpaceBetween,
                 ) {
@@ -3575,7 +3880,7 @@ private fun CreativelyGallery(preview: Boolean, onBack: () -> Unit = {}) {
                             Text(
                                 "NAJI ARCHIVE",
                                 modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp),
-                                color = if (dark) Color(0xFFD4D4D8) else Color(0xFF3F3F46),
+                                color = if (dark) CreativeTw.Zinc300 else CreativeTw.Zinc700,
                                 fontSize = 10.sp,
                                 fontFamily = FontFamily.Monospace,
                                 fontWeight = FontWeight.Medium,
@@ -3583,147 +3888,29 @@ private fun CreativelyGallery(preview: Boolean, onBack: () -> Unit = {}) {
                         }
                     }
                 }
-                Box(Modifier.fillMaxWidth().height(1.dp).background(headerBorder))
+                // Hairline border-b: border-zinc-200 dark:border-zinc-800/80
+                Box(
+                    Modifier
+                        .align(Alignment.BottomCenter)
+                        .fillMaxWidth()
+                        .height(1.dp)
+                        .background(headerBorder)
+                )
             }
-
-            // Global / Local segmented tabs
+            // Subtle shadow-xs drop shadow beneath the sticky frosted header
             Box(
                 Modifier
                     .fillMaxWidth()
-                    .padding(top = 24.dp, bottom = 20.dp),
-                contentAlignment = Alignment.Center,
-            ) {
-                Surface(
-                    shape = RoundedCornerShape(16.dp),
-                    color = tabTrackBg,
-                    border = BorderStroke(1.dp, tabTrackBorder),
-                    shadowElevation = 1.dp,
-                ) {
-                    Row(
-                        Modifier.padding(4.dp),
-                        horizontalArrangement = Arrangement.spacedBy(4.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        listOf(
-                            "global" to WebData.t(ctx, "creative.m083", if (Lang.en) "Global Gallery" else "المعرض العام"),
-                            "local" to WebData.t(ctx, "creative.m082", if (Lang.en) "My Designs" else "تصاميمي"),
-                        ).forEach { (id, label) ->
-                            val active = galleryTab == id
-                            Surface(
-                                onClick = { galleryTab = id },
-                                shape = RoundedCornerShape(12.dp),
-                                color = if (active) {
-                                    if (dark) Color.White else Color(0xFF09090B)
-                                } else {
-                                    Color.Transparent
-                                },
-                                shadowElevation = if (active) 2.dp else 0.dp,
-                            ) {
-                                Text(
-                                    label,
-                                    modifier = Modifier.padding(horizontal = 24.dp, vertical = 8.dp),
-                                    color = if (active) {
-                                        if (dark) Color(0xFF09090B) else Color.White
-                                    } else {
-                                        if (dark) Color(0xFFD4D4D8) else Color(0xFF3F3F46)
-                                    },
-                                    fontSize = 13.sp,
-                                    fontWeight = FontWeight.Bold,
-                                )
-                            }
-                        }
-                    }
-                }
-            }
-
-            // Gallery body: loading / empty / responsive 1-4 col grid
-            when {
-                isGalleryLoading && galleryTab == "global" -> {
-                    Column(
-                        Modifier
-                            .weight(1f)
-                            .fillMaxWidth()
-                            .padding(vertical = 80.dp),
-                        verticalArrangement = Arrangement.Center,
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                    ) {
-                        NajeGallerySpinner(
-                            color = if (dark) Color(0xFFF4F4F5) else Color(0xFF18181B),
+                    .height(3.dp)
+                    .background(
+                        Brush.verticalGradient(
+                            listOf(
+                                Color.Black.copy(alpha = if (dark) 0.22f else 0.05f),
+                                Color.Transparent,
+                            )
                         )
-                        Spacer(Modifier.height(16.dp))
-                        Text(
-                            WebData.t(ctx, "common.loading", if (Lang.en) "Loading..." else "جاري التحميل"),
-                            color = if (dark) Color(0xFFD4D4D8) else Color(0xFF3F3F46),
-                            fontSize = 14.sp,
-                            fontWeight = FontWeight.Medium,
-                        )
-                    }
-                }
-
-                activeList.isEmpty() -> {
-                    Column(
-                        Modifier
-                            .weight(1f)
-                            .fillMaxWidth()
-                            .padding(horizontal = 24.dp, vertical = 80.dp),
-                        verticalArrangement = Arrangement.Center,
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                    ) {
-                        Surface(
-                            modifier = Modifier.size(64.dp),
-                            shape = RoundedCornerShape(16.dp),
-                            color = if (dark) Color(0xFF27272A) else Color(0xFFF4F4F5),
-                            border = BorderStroke(1.dp, if (dark) Color(0xFF3F3F46) else Color(0xFFE4E4E7)),
-                        ) {
-                            Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                                Icon(
-                                    Icons.Outlined.Dashboard,
-                                    contentDescription = null,
-                                    modifier = Modifier.size(32.dp),
-                                    tint = if (dark) Color(0xFFA1A1AA) else Color(0xFF71717A),
-                                )
-                            }
-                        }
-                        Spacer(Modifier.height(16.dp))
-                        Text(
-                            WebData.t(ctx, "creative.m081", if (Lang.en) "No designs yet" else "لا توجد تصاميم"),
-                            color = if (dark) Color(0xFFF4F4F5) else Color(0xFF18181B),
-                            fontSize = 18.sp,
-                            fontWeight = FontWeight.Bold,
-                            textAlign = TextAlign.Center,
-                        )
-                        Spacer(Modifier.height(4.dp))
-                        Text(
-                            WebData.t(ctx, "creative.m080", if (Lang.en) "Create your first design to see it here." else "صمّم أول عمل إبداعي إلك حتى يظهر هون."),
-                            color = if (dark) Color(0xFFA1A1AA) else Color(0xFF52525B),
-                            fontSize = 14.sp,
-                            textAlign = TextAlign.Center,
-                        )
-                    }
-                }
-
-                else -> {
-                    BoxWithConstraints(Modifier.weight(1f).fillMaxWidth()) {
-                        val cols = when {
-                            maxWidth >= 900.dp -> 4
-                            maxWidth >= 600.dp -> 3
-                            maxWidth >= 340.dp -> 2
-                            else -> 1
-                        }
-                        androidx.compose.foundation.lazy.grid.LazyVerticalGrid(
-                            columns = androidx.compose.foundation.lazy.grid.GridCells.Fixed(cols),
-                            modifier = Modifier.fillMaxSize(),
-                            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 36.dp),
-                            horizontalArrangement = Arrangement.spacedBy(16.dp),
-                            verticalArrangement = Arrangement.spacedBy(16.dp),
-                        ) {
-                            items(activeList.size, key = { i -> activeList[i].optString("id").ifBlank { "$galleryTab-$i" } }) { i ->
-                                CreativelyGalleryCard(design = activeList[i])
-                            }
-                        }
-                    }
-                }
-            }
+                    )
+            )
         }
     }
 }
@@ -3800,6 +3987,7 @@ private fun CreativelyGalleryCard(design: JSONObject) {
     Surface(
         modifier = Modifier
             .fillMaxWidth()
+            .creativeFadeInUp(key = design.optString("id").ifBlank { url })
             .hoverable(interactionSource)
             .clickable {
                 if (!overlayPinned) {
@@ -4332,12 +4520,13 @@ private fun CreativelyAdminScreen(
         }
 
         if (!isAdminLoggedIn) {
-            // Login Card (exact CreativelyAI.tsx lines 1594-1615)
+            // Login Card (exact CreativelyAI.tsx lines 1594-1615 + 300ms animate-fade-in-up)
             Surface(
                 modifier = Modifier
                     .fillMaxWidth()
                     .widthIn(max = 448.dp)
-                    .padding(top = 24.dp),
+                    .padding(top = 24.dp)
+                    .creativeFadeInUp(key = "admin-login"),
                 shape = RoundedCornerShape(24.dp),
                 color = if (dark) Color(0xE618181B) else Color.White,
                 border = BorderStroke(1.dp, cardBorder),
@@ -4495,10 +4684,11 @@ private fun CreativelyAdminScreen(
             }
 
             if (adminTab == "users") {
-                // Gradient Indigo Create Code Card (exact from-indigo-900/20 to-slate-900/40 + border-indigo-500/30)
+                // Gradient Indigo Create Code Card (exact from-indigo-900/20 to-slate-900/40 + border-indigo-500/30 + 300ms animate-fade-in-up)
                 Box(
                     Modifier
                         .fillMaxWidth()
+                        .creativeFadeInUp(key = "admin-users")
                         .clip(RoundedCornerShape(24.dp))
                         .background(
                             Brush.linearGradient(
@@ -4895,9 +5085,11 @@ private fun CreativelyAdminScreen(
                     }
                 }
             } else {
-                // Costs & Pricing Tab (exact CreativelyAI.tsx lines 1810-1923, G9-035 & G9-052)
+                // Costs & Pricing Tab (exact CreativelyAI.tsx lines 1810-1923, G9-035 & G9-052 + 300ms animate-fade-in-up)
                 Surface(
-                    modifier = Modifier.fillMaxWidth(),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .creativeFadeInUp(key = "admin-costs"),
                     shape = RoundedCornerShape(16.dp),
                     color = if (dark) CreativeTw.Zinc900 else Color.White,
                     border = BorderStroke(1.dp, cardBorder),

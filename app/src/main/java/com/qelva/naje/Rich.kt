@@ -53,6 +53,9 @@ private fun parse(text: String): List<Blk> {
                 while (i < lines.size && !lines[i].trimStart().startsWith("```")) { c.append(lines[i]).append('\n'); i++ }
                 val closed = i < lines.size && lines[i].trimStart().startsWith("```")
                 out.add(Blk.Code(lang, c.toString().trimEnd(), live = !closed)); i++; continue }   // unclosed fence (cut output) still renders as code
+            t.startsWith("<svg", ignoreCase = true) -> { flush(); val s = StringBuilder(l).append('\n'); var closed = t.contains("</svg>", ignoreCase = true); i++
+                while (!closed && i < lines.size) { val nl = lines[i]; s.append(nl).append('\n'); if (nl.contains("</svg>", ignoreCase = true)) closed = true; i++ }
+                out.add(Blk.Code("naje-diagram", s.toString().trimEnd(), live = !closed)); continue }
             (t.startsWith("$$") || t.startsWith("\\[")) -> { flush()
                 val isD = t.startsWith("$$"); val close = if (isD) "$$" else "\\]"
                 val first = t.removePrefix(if (isD) "$$" else "\\[").trim(); i++
@@ -97,13 +100,30 @@ private fun stripFig(text: String): String {
 /** Markdown for replies: code, tables, quotes, and a real photo only from a host we resolved ourselves. */
 @Composable
 fun RichText(text: String) = Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-    parse(stripFig(text)).forEach { b -> when (b) {
+    val reply = LocalReply.current
+    val cleaned = stripFig(text)
+    val extractedClarify = remember(cleaned) {
+        if (Regex("(?:```|~~~)naje-[\\w-]+", RegexOption.IGNORE_CASE).containsMatchIn(cleaned)) null
+        else extractClarificationSpecFromText(cleaned).spec
+    }
+    parse(cleaned).forEach { b -> when (b) {
         is Blk.Code -> if (!NajeBlock(b.lang, b.body, b.live)) CodeBlock(b.body, b.lang)
         is Blk.Table -> MdTable(b.rows)
         is Blk.Quote -> Row(Modifier.height(IntrinsicSize.Min)) { Box(Modifier.width(2.dp).fillMaxHeight().background(Line)); Spacer(Modifier.width(10.dp)); Box(Modifier.weight(1f)) { Prose(b.body, Muted) } }
         is Blk.Math -> MathBlock(b.body)
         Blk.Rule -> NajeDivider(Modifier.padding(vertical = 8.dp))
-        is Blk.Prose -> Prose(b.body, Ink) } }
+        is Blk.Prose -> if (extractedClarify != null) {
+            val lead = remember(b.body) { stripClarificationQuestionsFromMarkdown(b.body) }
+            if (lead.isNotBlank()) Prose(lead, Ink)
+        } else {
+            Prose(b.body, Ink)
+        } } }
+    if (extractedClarify != null) {
+        NajeClarificationCard(
+            spec = extractedClarify,
+            onSubmitPlan = { compiled, _ -> reply(compiled) },
+        )
+    }
 }
 
 /** Inside chat bubbles long-press belongs to the reaction bar (owner note); text selection lives in the ⋯ sheet. */
@@ -164,6 +184,8 @@ private fun NajeFollowUpPromptButton(text: String, onSelect: (String) -> Unit) {
         )
     }
 }
+
+@Composable internal fun najeInlineAnnotated(s: String): AnnotatedString = inline(s)
 
 @Composable private fun inline(s: String): AnnotatedString { val code = Raised; val link = MaterialTheme.colorScheme.primary
     return buildAnnotatedString { var rest = s

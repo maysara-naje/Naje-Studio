@@ -27,7 +27,10 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.text.selection.SelectionContainer
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.*
@@ -248,7 +251,7 @@ private val PROMPT_REFINE_CHIPS = listOf(
     RefineChipSpec("خلّيه أفخم", "Make it richer", "أفخم", "Richer", "اجعله أفخم وأرقى مع الحفاظ على نفس النية والقيود"),
     RefineChipSpec("أقصر", "Shorter", "أقصر", "Shorter", "اجعله أقصر وأحدّ بدون ما تضيّع الجوهر أو القيود"),
     RefineChipSpec("أكثر تقنية", "More technical", "تقني", "Technical", "اجعله أكثر تقنية ودقة في المواصفات التنفيذية"),
-    RefineChipSpec("ضيف قيود", "Add constraints", "قيود", "Constraints", "أضف قيود إنتاج واضحة (ما يجب تجنبه، حدود الأسلوب، ومتطلبات الجودة) مع الحفاظ على النية"),
+    RefineChipSpec("ضيف قيود", "Add constraints", "أضف قيود", "Constraints", "أضف قيود إنتاج واضحة (ما يجب تجنبه، حدود الأسلوب، ومتطلبات الجودة) مع الحفاظ على النية"),
     RefineChipSpec("اتجاه ثاني", "Another direction", "اتجاه ثاني", "Alt direction", "جرّب اتجاهاً مختلفاً بوضوح عن النسخة الحالية مع الحفاظ على النية الأساسية والقيود المثبتة. أخرج برومبت جاهز مختلف في الزاوية والأسلوب، ليس إعادة صياغة سطحية."),
 )
 
@@ -819,13 +822,32 @@ private fun applyPromptVariables(prompt: String, values: Map<String, String>): S
     }
 }
 
+/** G8-028: Exact TRAIL_LABEL_KEYS mapping from src/components/najePrompt/promptLabels.ts. */
+private val TRAIL_LABEL_KEYS: Map<String, Pair<String, String>> = mapOf(
+    "أفخم" to ("أفخم" to "Richer"),
+    "تقني" to ("تقني" to "Technical"),
+    "اتجاه ثاني" to ("اتجاه ثاني" to "Alt direction"),
+    "أقصر" to ("أقصر" to "Shorter"),
+    "أضف قيود" to ("أضف قيود" to "Constraints"),
+    "تحديث" to ("تحديث" to "Update"),
+    "تعديل" to ("تعديل" to "Edit"),
+    "الفكرة" to ("الفكرة" to "Idea"),
+    "سؤال" to ("سؤال" to "Question"),
+)
+
+private fun localizeTrailLabel(raw: String): String {
+    val pair = TRAIL_LABEL_KEYS[raw]
+    if (pair != null) return if (Lang.en) pair.second else pair.first
+    return raw
+}
+
 private fun refineTrailLabel(instruction: String): String {
     val hit = PROMPT_REFINE_CHIPS.firstOrNull { instruction == it.text || instruction.startsWith(it.arLabel) }
-    if (hit != null) return if (Lang.en) hit.trailEn else hit.trailAr
+    if (hit != null) return localizeTrailLabel(hit.trailAr)
     if (Regex("حدّث البرومبت|الفهم المعدّل").containsMatchIn(instruction)) {
-        return if (Lang.en) "Update" else "تحديث"
+        return localizeTrailLabel("تحديث")
     }
-    return if (Lang.en) "Edit" else "تعديل"
+    return localizeTrailLabel("تعديل")
 }
 
 private fun followUpChipsFor(bestFor: String): List<FollowActionSpec> = when (bestFor) {
@@ -990,6 +1012,18 @@ private object PromptStore {
     fun clearHistory(ctx: Context): List<PromptHistoryItem> {
         prefs(ctx).edit().remove("history").apply()
         return emptyList()
+    }
+
+    /** G8-031: Port of storeHandoff() from src/lib/najePromptEngine.ts (stored on copy & studio handoff). */
+    fun storeHandoff(ctx: Context, prompt: String, bestFor: String, title: String) {
+        runCatching {
+            val payload = JSONObject()
+                .put("prompt", prompt)
+                .put("bestFor", bestFor)
+                .put("title", title)
+                .put("at", System.currentTimeMillis())
+            prefs(ctx).edit().putString("naje-prompt-handoff", payload.toString()).apply()
+        }
     }
 
     private fun writeHistory(ctx: Context, items: List<PromptHistoryItem>) {
@@ -1427,9 +1461,10 @@ fun PromptStudio(preview: Boolean) {
 
     fun runTurn(
         rawText: String,
-        source: String, // composer | clarify | refine
+        source: String, // composer | clarify | refine | followup
         incomingFiles: List<PromptAttachment> = emptyList(),
         displayText: String? = null,
+        artifact: String? = null,
         forceReadyNow: Boolean = false,
     ) {
         val trimmed = rawText.trim()
@@ -1446,7 +1481,7 @@ fun PromptStudio(preview: Boolean) {
             if (source == "refine") lastReady?.title ?: trimmed else trimmed
         }.ifBlank { if (incomingFiles.isNotEmpty()) (if (Lang.en) "Attached idea" else "فكرة مرفقة") else (if (Lang.en) "Idea" else "فكرة") }
 
-        val isRefine = source == "refine" || (lastReady != null && !asClarify && originalIdea.isNotBlank())
+        val isRefine = source == "refine" || source == "followup" || (lastReady != null && !asClarify && originalIdea.isNotBlank())
         val forceReady = forceReadyNow || isRefine || askedCount >= mode.askLimit
         val turnIntent = imageIntent
 
@@ -1458,18 +1493,22 @@ fun PromptStudio(preview: Boolean) {
         val sessionKeep = sessionFiles.toList()
 
         // Extract constraint hints (بدون / لازم) from user input
-        if (source != "refine") {
+        if (source != "refine" && source != "followup") {
             val (av, mu) = extractConstraintHints(trimmed)
             pinConstraints(av, mu)
         }
 
-        val userMessage = withAttachmentContext(trimmed, sessionKeep, turnIntent)
+        val userMessage = if (source == "followup" && !artifact.isNullOrBlank()) {
+            artifactFollowUp(trimmed, artifact)
+        } else {
+            withAttachmentContext(trimmed, sessionKeep, turnIntent)
+        }
 
         // Update trail
         if (source == "composer" && trail.isEmpty()) {
-            pushTrail("idea", if (Lang.en) "Idea" else "الفكرة")
+            pushTrail("idea", localizeTrailLabel("الفكرة"))
         }
-        if (source == "refine") {
+        if (source == "refine" || source == "followup") {
             pushTrail("refine", refineTrailLabel(trimmed))
         }
 
@@ -1586,6 +1625,7 @@ fun PromptStudio(preview: Boolean) {
             } catch (err: Throwable) {
                 val shown = humanPromptError(err)
                 messages.add(PItem.Err(pUid("e"), shown))
+                Toast.makeText(ctx, shown, Toast.LENGTH_SHORT).show()
             } finally {
                 busy = false
                 busyHint = ""
@@ -1622,8 +1662,10 @@ fun PromptStudio(preview: Boolean) {
                     if (cur != null) messages[idx] = cur.copy(text = finalText, streaming = false)
                 }
             } catch (err: Throwable) {
+                val shown = humanPromptError(err)
                 messages.removeAll { it.id == resultId }
-                messages.add(PItem.Err(pUid("e"), humanPromptError(err)))
+                messages.add(PItem.Err(pUid("e"), shown))
+                Toast.makeText(ctx, shown, Toast.LENGTH_SHORT).show()
             } finally {
                 busy = false
                 busyHint = ""
@@ -1662,8 +1704,10 @@ fun PromptStudio(preview: Boolean) {
                     if (cur != null) messages[idx] = cur.copy(text = finalText, streaming = false)
                 }
             } catch (err: Throwable) {
+                val shown = humanPromptError(err)
                 messages.removeAll { it.id == resultId }
-                messages.add(PItem.Err(pUid("e"), humanPromptError(err)))
+                messages.add(PItem.Err(pUid("e"), shown))
+                Toast.makeText(ctx, shown, Toast.LENGTH_SHORT).show()
             } finally {
                 busy = false
                 busyHint = ""
@@ -1689,7 +1733,14 @@ fun PromptStudio(preview: Boolean) {
 
     fun updateUnderstanding(next: PromptUnderstanding) {
         val cur = lastReady ?: return
-        lastReady = cur.copy(understanding = next)
+        val patched = cur.copy(understanding = next)
+        lastReady = patched
+        if (readyStack.isNotEmpty()) readyStack[readyStack.lastIndex] = patched
+        val rIdx = messages.indexOfLast { it is PItem.Ready }
+        if (rIdx >= 0) {
+            val old = messages[rIdx] as PItem.Ready
+            messages[rIdx] = old.copy(payload = patched)
+        }
         val instruction = listOf(
             "حدّث البرومبت بناءً على الفهم المعدّل مع الحفاظ على النية والقيود.",
             "الهدف: ${next.goal.ifBlank { "—" }}",
@@ -1736,8 +1787,10 @@ fun PromptStudio(preview: Boolean) {
         runTurn(nextText, if (rebuiltReady != null) "refine" else "composer")
     }
 
-    fun handoffToStudio(studioTarget: String, resolvedPrompt: String) {
-        clip.setText(AnnotatedString(resolvedPrompt))
+    fun handoffToStudio(studioTarget: String, payload: ReadyResult, resolvedPrompt: String) {
+        val text = resolvedPrompt.trim().ifBlank { payload.prompt }
+        PromptStore.storeHandoff(ctx, text, payload.bestFor, payload.title)
+        clip.setText(AnnotatedString(text))
         Toast.makeText(
             ctx,
             if (Lang.en) "Prompt copied — opening studio" else "تم نسخ البرومبت — عم نفتح الاستوديو",
@@ -2001,13 +2054,6 @@ fun PromptStudio(preview: Boolean) {
                                     active = idx == messages.lastIndex && item.answered == null && !busy,
                                     disabled = busy,
                                     onSubmit = { ans -> runTurn(ans, "clarify") },
-                                    onSkipWrite = {
-                                        runTurn(
-                                            if (Lang.en) "Assume reasonable details and write the prompt now" else "افترض تفاصيل مناسبة واكتب البرومبت هلّق",
-                                            "clarify",
-                                            forceReadyNow = true,
-                                        )
-                                    },
                                 )
                                 is PItem.Ready -> {
                                     val isLatest = item.id == lastReadyId
@@ -2020,13 +2066,15 @@ fun PromptStudio(preview: Boolean) {
                                         showUnderstanding = settings.showUnderstanding,
                                         expert = settings.expertMode,
                                         onCopy = { resolved ->
-                                            clip.setText(AnnotatedString(resolved))
+                                            val text = resolved.trim().ifBlank { item.payload.prompt }
+                                            clip.setText(AnnotatedString(text))
+                                            PromptStore.storeHandoff(ctx, text, item.payload.bestFor, item.payload.title)
                                             Toast.makeText(ctx, if (Lang.en) "Prompt copied" else "تم نسخ البرومبت", Toast.LENGTH_SHORT).show()
                                         },
                                         onExportMd = { resolved ->
                                             sharePromptMarkdown(ctx, promptExportFilename(item.payload.title), buildPromptMarkdownExport(item.payload, resolved))
                                         },
-                                        onHandoff = { target, resolved -> handoffToStudio(target, resolved) },
+                                        onHandoff = { target, resolved -> handoffToStudio(target, item.payload, resolved) },
                                         onRefine = { instruction, label -> runTurn(instruction, "refine", displayText = label) },
                                         onExecute = if (isLatest && item.payload.bestFor in EXECUTABLE_BEST_FOR) ({ resolved -> executeReady(item.payload, resolved) }) else null,
                                         onUndo = if (isLatest && readyStack.size > 1) ({ undoReady() }) else null,
@@ -2369,6 +2417,9 @@ private fun EmptyPromptStateView(modifier: Modifier, onPick: (String) -> Unit) {
 private fun RefinementTrailView(steps: List<TrailItem>) {
     val isRtl = LocalLayoutDirection.current == LayoutDirection.Rtl
     val arrow = if (isRtl) "←" else "→"
+    val arrowColor = if (IsDark) Color(0xFF3F3F46) else Color(0xFFD4D4D8)
+    val lastColor = if (IsDark) Color(0xFFF4F4F5) else Color(0xFF18181B)
+    val prevColor = if (IsDark) Color(0xFFA1A1AA) else Color(0xFF71717A)
     Column(Modifier.fillMaxWidth()) {
         FlowRow(
             horizontalArrangement = Arrangement.spacedBy(6.dp),
@@ -2378,13 +2429,14 @@ private fun RefinementTrailView(steps: List<TrailItem>) {
             steps.forEachIndexed { idx, step ->
                 val isLast = idx == steps.lastIndex
                 Text(
-                    step.label,
+                    localizeTrailLabel(step.label),
                     fontSize = 11.sp,
                     fontWeight = FontWeight.Bold,
-                    color = if (isLast) W.ink else W.muted,
+                    color = if (isLast) lastColor else prevColor,
+                    style = TextStyle(fontFeatureSettings = "tnum"),
                 )
                 if (!isLast) {
-                    Text(arrow, fontSize = 11.sp, color = W.zinc300)
+                    Text(arrow, fontSize = 11.sp, color = arrowColor)
                 }
             }
         }
@@ -2399,11 +2451,12 @@ private fun ConstraintsPinBarView(
     avoid: List<String>,
     onRemove: (kind: String, value: String) -> Unit,
 ) {
+    val barBg = if (IsDark) Color(0xFF131620) else W.zinc50
     FlowRow(
         Modifier
             .fillMaxWidth()
             .clip(RoundedCornerShape(12.dp))
-            .background(W.zinc50)
+            .background(barBg)
             .border(1.dp, W.line, RoundedCornerShape(12.dp))
             .padding(horizontal = 10.dp, vertical = 8.dp),
         horizontalArrangement = Arrangement.spacedBy(6.dp),
@@ -2594,15 +2647,15 @@ private fun PromptClarificationCard(
     active: Boolean,
     disabled: Boolean,
     onSubmit: (String) -> Unit,
-    onSkipWrite: () -> Unit,
 ) {
     var reply by remember(item.id) { mutableStateOf("") }
+    val cardBg = if (IsDark) Color(0xFF15171E) else Color.White
 
     Column(
         Modifier
             .fillMaxWidth()
             .clip(RoundedCornerShape(16.dp))
-            .background(W.surface)
+            .background(cardBg)
             .border(1.dp, W.line, RoundedCornerShape(16.dp))
             .padding(16.dp),
     ) {
@@ -2613,7 +2666,7 @@ private fun PromptClarificationCard(
             fontWeight = FontWeight.Bold,
             lineHeight = 21.sp,
         )
-        if (item.why.isNotBlank() && item.why.length < 160) {
+        if (item.why.isNotBlank() && item.why.length < 140) {
             Text(
                 item.why,
                 color = W.muted,
@@ -2626,15 +2679,15 @@ private fun PromptClarificationCard(
         if (!item.answered.isNullOrBlank()) {
             Row(
                 Modifier
-                    .padding(top = 10.dp)
+                    .padding(top = 12.dp)
                     .clip(RoundedCornerShape(8.dp))
                     .background(W.zinc50)
                     .border(1.dp, W.line, RoundedCornerShape(8.dp))
                     .padding(horizontal = 10.dp, vertical = 5.dp),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(5.dp),
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
             ) {
-                Icon(LuCheck, null, Modifier.size(13.dp), tint = W.zinc700)
+                Icon(LuCheck, null, Modifier.size(14.dp), tint = W.zinc700)
                 Text(item.answered, color = W.ink, fontSize = 12.sp, fontWeight = FontWeight.Bold)
             }
         } else {
@@ -2648,9 +2701,10 @@ private fun PromptClarificationCard(
                         Text(
                             opt,
                             Modifier
-                                .clip(RoundedCornerShape(10.dp))
+                                .heightIn(min = 36.dp)
+                                .clip(RoundedCornerShape(12.dp))
                                 .background(W.zinc50)
-                                .border(1.dp, W.line, RoundedCornerShape(10.dp))
+                                .border(1.dp, W.line, RoundedCornerShape(12.dp))
                                 .clickable(enabled = !disabled) { onSubmit(opt) }
                                 .padding(horizontal = 12.dp, vertical = 8.dp),
                             color = W.ink,
@@ -2658,22 +2712,17 @@ private fun PromptClarificationCard(
                             fontWeight = FontWeight.Bold,
                         )
                     }
-                    Text(
-                        if (Lang.en) "Enough, write it" else "كفاية، اكتب البرومبت",
-                        Modifier
-                            .clip(RoundedCornerShape(10.dp))
-                            .background(W.zinc100)
-                            .border(1.dp, W.zinc300, RoundedCornerShape(10.dp))
-                            .clickable(enabled = !disabled) { onSkipWrite() }
-                            .padding(horizontal = 12.dp, vertical = 8.dp),
-                        color = W.zinc700,
-                        fontSize = 12.sp,
-                        fontWeight = FontWeight.SemiBold,
-                    )
                 }
             }
 
             if (active) {
+                val submitInline = {
+                    val clean = reply.trim()
+                    if (!disabled && clean.isNotEmpty()) {
+                        reply = ""
+                        onSubmit(clean)
+                    }
+                }
                 Row(
                     Modifier
                         .fillMaxWidth()
@@ -2697,6 +2746,8 @@ private fun PromptClarificationCard(
                             onValueChange = { reply = it },
                             enabled = !disabled,
                             singleLine = true,
+                            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Send),
+                            keyboardActions = KeyboardActions(onSend = { submitInline() }),
                             textStyle = TextStyle(color = W.ink, fontSize = 12.sp, textDirection = TextDirection.Content),
                             cursorBrush = SolidColor(W.ink),
                             modifier = Modifier.fillMaxWidth(),
@@ -2708,11 +2759,7 @@ private fun PromptClarificationCard(
                             .size(32.dp)
                             .clip(RoundedCornerShape(9.dp))
                             .background(if (canGo) W.ink else W.zinc300)
-                            .clickable(enabled = canGo) {
-                                val clean = reply.trim()
-                                reply = ""
-                                onSubmit(clean)
-                            },
+                            .clickable(enabled = canGo) { submitInline() },
                         contentAlignment = Alignment.Center,
                     ) {
                         Icon(LuArrowUpBold, if (Lang.en) "Send" else "إرسال", Modifier.size(14.dp), tint = W.inverse)
@@ -2772,6 +2819,7 @@ private fun PromptReadyCard(
                     color = W.muted,
                     fontSize = 11.sp,
                     fontWeight = FontWeight.Bold,
+                    style = TextStyle(fontFeatureSettings = "tnum"),
                 )
                 Text(
                     data.title,
@@ -3318,6 +3366,7 @@ private fun PromptResultCard(
         }
 
         if (!item.streaming) {
+            var followDraft by remember(item.id) { mutableStateOf("") }
             FlowRow(
                 horizontalArrangement = Arrangement.spacedBy(6.dp),
                 verticalArrangement = Arrangement.spacedBy(6.dp),
@@ -3336,6 +3385,56 @@ private fun PromptResultCard(
                         fontWeight = FontWeight.Bold,
                         color = W.zinc700,
                     )
+                }
+            }
+
+            // G8-032: Inline follow-up revision composer directly below result for executeFollowUp(instruction, artifact)
+            val submitFollowUp = {
+                val clean = followDraft.trim()
+                if (!busy && clean.isNotEmpty() && item.text.isNotBlank()) {
+                    followDraft = ""
+                    onFollowUp(clean, clean)
+                }
+            }
+            Row(
+                Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(12.dp))
+                    .background(W.zinc50)
+                    .border(1.dp, W.line, RoundedCornerShape(12.dp))
+                    .padding(start = 12.dp, end = 6.dp, top = 4.dp, bottom = 4.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Box(Modifier.weight(1f).padding(vertical = 6.dp)) {
+                    if (followDraft.isEmpty()) {
+                        Text(
+                            if (Lang.en) "Ask for a revision on this result…" else "اطلب تعديل على هالناتج…",
+                            color = W.muted,
+                            fontSize = 12.sp,
+                        )
+                    }
+                    BasicTextField(
+                        value = followDraft,
+                        onValueChange = { followDraft = it },
+                        enabled = !busy,
+                        singleLine = true,
+                        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Send),
+                        keyboardActions = KeyboardActions(onSend = { submitFollowUp() }),
+                        textStyle = TextStyle(color = W.ink, fontSize = 12.sp, textDirection = TextDirection.Content),
+                        cursorBrush = SolidColor(W.ink),
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                }
+                val canRevise = !busy && followDraft.isNotBlank() && item.text.isNotBlank()
+                Box(
+                    Modifier
+                        .size(32.dp)
+                        .clip(RoundedCornerShape(9.dp))
+                        .background(if (canRevise) W.ink else W.zinc300)
+                        .clickable(enabled = canRevise) { submitFollowUp() },
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(LuArrowUpBold, if (Lang.en) "Send revision" else "إرسال التعديل", Modifier.size(14.dp), tint = W.inverse)
                 }
             }
 

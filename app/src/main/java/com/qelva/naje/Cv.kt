@@ -48,6 +48,7 @@ import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
@@ -62,6 +63,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextDirection
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
@@ -119,9 +121,136 @@ object CvJs {
     private fun js(a: Any) = when (a) { is JSONObject, is JSONArray -> a.toString(); is String -> JSONObject.quote(a); else -> a.toString() }
 }
 
-private const val KEY = "naje-cv-draft-v1"
+private const val KEY = "naje-cv-chat-v2"
 private fun JSONArray.objs() = (0 until length()).map { getJSONObject(it) }
 private fun w(ctx: Context, k: String, fb: String = "") = WebData.t(ctx, k, fb.ifEmpty { k.substringAfterLast('.') })
+
+/** G8-027: Port of cleanFirestoreData() from src/utils/firestoreSanitizer.ts. */
+private fun cleanCvFirestoreValue(v: Any?): Any? = when (v) {
+    null, JSONObject.NULL -> null
+    is JSONObject -> JSONObject().also { out ->
+        val ks = v.keys()
+        while (ks.hasNext()) {
+            val k = ks.next()
+            val cleaned = cleanCvFirestoreValue(v.opt(k))
+            if (cleaned != null) out.put(k, cleaned)
+        }
+    }
+    is JSONArray -> JSONArray().also { out ->
+        for (i in 0 until v.length()) {
+            val cleaned = cleanCvFirestoreValue(v.opt(i))
+            if (cleaned != null) out.put(cleaned)
+        }
+    }
+    is Double -> if (v.isNaN() || v.isInfinite()) 0 else v
+    is Float -> if (v.isNaN() || v.isInfinite()) 0 else v
+    else -> v
+}
+
+/** G8-025: 1:1 port of absorbFact() from src/lib/cvReactiveResume.ts for fast local extraction before /api/cv/agent. */
+private fun absorbCvFact(ctx: Context, cv: JSONObject, raw: String): Pair<JSONObject, String> {
+    val text = raw.trim()
+    val next = JSONObject(cv.toString())
+    if (text.isEmpty()) return next to ""
+
+    fun ensureArray(key: String): JSONArray = next.optJSONArray(key) ?: JSONArray().also { next.put(key, it) }
+
+    val email = Regex("[\\w.+-]+@[\\w.-]+\\.\\w+").find(text)
+    if (email != null) {
+        next.put("email", email.value)
+        return next to (if (Lang.en) "Email" else "الإيميل")
+    }
+
+    val phone = Regex("(?:\\+|00)?\\d[\\d\\s-]{7,}\\d").find(text)
+    if (phone != null && !Regex("[a-zA-Z\\u0600-\\u06FF]{3,}").containsMatchIn(text.replace(phone.value, ""))) {
+        next.put("phone", phone.value.replace(Regex("\\s+"), " "))
+        return next to (if (Lang.en) "Phone" else "الجوال")
+    }
+
+    val name = Regex("(?:اسمي|أنا|انا|الاسم)\\s+[:：]?\\s*(.{2,48})").find(text)
+    if (name != null) {
+        next.put("fullName", name.groupValues[1].replace(Regex("\\..*$"), "").trim())
+        return next to (if (Lang.en) "Name" else "الاسم")
+    }
+
+    val role = Regex("(?:مسمى|وظيفتي|أشتغل|اشتغل|أعمل|اعمل|منصب)\\s+[:：]?\\s*(.{2,80})").find(text)
+    if (role != null) {
+        val v = role.groupValues[1].trim()
+        next.put("headline", v)
+        next.put("targetRole", v)
+        return next to (if (Lang.en) "Title" else "المسمى")
+    }
+
+    val city = Regex("(?:أسكن|اسكن|المدينة|من مدينة)\\s+[:：]?\\s*(.{2,40})").find(text)
+    if (city != null) {
+        next.put("city", city.groupValues[1].trim())
+        return next to (if (Lang.en) "City" else "المدينة")
+    }
+
+    val cert = Regex("(?:شهادة|حاصل على|حصلت على)\\s+[:：]?\\s*(.{2,90})").find(text)
+    if (cert != null) {
+        val row = runCatching { CvJs.obj(ctx, "emptyCertificate") }.getOrElse {
+            JSONObject().put("id", "c${System.nanoTime()}").put("issuer", "").put("year", "")
+        }.put("name", cert.groupValues[1].trim())
+        val kept = JSONArray()
+        ensureArray("certificates").objs().filter { it.optString("name").isNotBlank() }.forEach { kept.put(it) }
+        kept.put(row)
+        next.put("certificates", kept)
+        return next to (if (Lang.en) "Certificate" else "شهادة")
+    }
+
+    val exp = Regex("(?:خبرة|عملت|اشتغلت)\\s+[:：]?\\s*(.{2,40}?)\\s+(?:في|عند|لدى)\\s+(.{2,40})").find(text)
+    if (exp != null) {
+        val row = runCatching { CvJs.obj(ctx, "emptyExperience") }.getOrElse {
+            JSONObject().put("id", "e${System.nanoTime()}").put("start", "").put("end", "").put("bullets", "")
+        }.put("title", exp.groupValues[1].trim()).put("company", exp.groupValues[2].trim())
+        val kept = JSONArray()
+        ensureArray("experiences").objs().filter { it.optString("title").isNotBlank() || it.optString("company").isNotBlank() }.forEach { kept.put(it) }
+        kept.put(row)
+        next.put("experiences", kept)
+        return next to (if (Lang.en) "Experience" else "خبرة")
+    }
+
+    val edu = Regex("(?:تخرجت|درست|تعليم)\\s+[:：]?\\s*(.{2,80})").find(text)
+    if (edu != null) {
+        val row = runCatching { CvJs.obj(ctx, "emptyEducation") }.getOrElse {
+            JSONObject().put("id", "ed${System.nanoTime()}").put("field", "").put("year", "")
+        }.put("school", edu.groupValues[1].trim())
+        val kept = JSONArray()
+        ensureArray("education").objs().filter { it.optString("school").isNotBlank() }.forEach { kept.put(it) }
+        kept.put(row)
+        next.put("education", kept)
+        return next to (if (Lang.en) "Education" else "تعليم")
+    }
+
+    val lang = Regex("(?:لغة|أتحدث|اتحدث)\\s+[:：]?\\s*(.{2,40})").find(text)
+    if (lang != null) {
+        val row = runCatching { CvJs.obj(ctx, "emptyLanguage") }.getOrElse {
+            JSONObject().put("id", "l${System.nanoTime()}").put("level", "fluent")
+        }.put("name", lang.groupValues[1].trim())
+        val kept = JSONArray()
+        ensureArray("languages").objs().filter { it.optString("name").isNotBlank() }.forEach { kept.put(it) }
+        kept.put(row)
+        next.put("languages", kept)
+        return next to (if (Lang.en) "Language" else "لغة")
+    }
+
+    val project = Regex("(?:مشروع)\\s+[:：]?\\s*(.{2,80})").find(text)
+    if (project != null) {
+        val row = runCatching { CvJs.obj(ctx, "emptyProject") }.getOrElse {
+            JSONObject().put("id", "p${System.nanoTime()}").put("role", "").put("detail", "")
+        }.put("name", project.groupValues[1].trim())
+        val kept = JSONArray()
+        ensureArray("projects").objs().filter { it.optString("name").isNotBlank() }.forEach { kept.put(it) }
+        kept.put(row)
+        next.put("projects", kept)
+        return next to (if (Lang.en) "Project" else "مشروع")
+    }
+
+    val prevSummary = next.optString("summary")
+    next.put("summary", if (prevSummary.isNotBlank()) "$prevSummary\n$text" else text)
+    return next to (if (Lang.en) "Summary" else "النبذة")
+}
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -130,10 +259,10 @@ fun CvStudio(preview: Boolean, startTab: Int = 0, gate: Boolean = false) {
     val prefs = remember { ctx.getSharedPreferences("naje", Context.MODE_PRIVATE) }
     var cv by remember { mutableStateOf(runCatching {
         if (preview) CvJs.obj(ctx, "demoCv").apply { if (Lang.en) put("lang", "en"); if (gate) put("wizardDone", false); if (PreviewFlags.sub == "photo") put("market", "gulf").put("atsMode", false).apply { runCatching { put("photo", "data:image/jpeg;base64," + android.util.Base64.encodeToString(ctx.assets.open("preview/headshot.jpg").readBytes(), android.util.Base64.NO_WRAP)) } } }
-        else CvJs.obj(ctx, "hydrateCv", prefs.getString(KEY, null)?.let { JSONObject(it) } ?: JSONObject()) }.getOrDefault(JSONObject())) }
+        else CvJs.obj(ctx, "hydrateCv", JSONObject()) }.getOrDefault(JSONObject())) }
     val undo = remember { ArrayDeque<String>() }
     var isDirty by remember { mutableStateOf(false) }
-    fun set(next: JSONObject) { undo.addLast(cv.toString()); if (undo.size > 40) undo.removeFirst(); cv = next; isDirty = true; if (!preview) prefs.edit().putString(KEY, next.toString()).apply() }
+    fun set(next: JSONObject) { undo.addLast(cv.toString()); if (undo.size > 40) undo.removeFirst(); cv = next; isDirty = true }
     fun upd(f: (JSONObject) -> Unit) = set(JSONObject(cv.toString()).also(f))
     var busy by remember { mutableStateOf<String?>(null) }; var toast by remember { mutableStateOf<String?>(null) }
     var importing by remember { mutableStateOf(false) }
@@ -162,7 +291,7 @@ fun CvStudio(preview: Boolean, startTab: Int = 0, gate: Boolean = false) {
     var pane by remember { mutableStateOf(when (startTab) { 1 -> "details"; 2 -> "preview"; else -> "chat" }) }
     var selectedDetailTab by remember { mutableStateOf("identity") }
     var coach by remember { mutableStateOf(false) }
-    var chatId by remember { mutableStateOf(prefs.getString("naje-cv-chat-id", null)?.takeIf { it.isNotBlank() } ?: freshCvChatId()) }
+    var chatId by remember { mutableStateOf(freshCvChatId()) }
     var createdAt by remember { mutableLongStateOf(System.currentTimeMillis()) }
     var cvModelTier by remember { mutableStateOf("core") } // "core" | "max" (Naje names only)
     var cvThinkingLevel by remember { mutableStateOf("medium") } // "low" | "medium" | "high" | "xhigh"
@@ -177,6 +306,9 @@ fun CvStudio(preview: Boolean, startTab: Int = 0, gate: Boolean = false) {
     var isGeneratingPdf by remember { mutableStateOf(false) }
     var isExportingDocx by remember { mutableStateOf(false) }
     var copiedMsgId by remember { mutableStateOf<String?>(null) }
+    // G8-024: Off-screen 1:1 full-resolution A4 sheet (#naje-cv-sheet) reference for high-DPI PDF compilation
+    var offscreenSheet by remember { mutableStateOf<android.webkit.WebView?>(null) }
+    var offscreenSheetKey by remember { mutableStateOf("") }
 
     val listState = rememberLazyListState()
     val dock = rememberComposerDock()
@@ -239,53 +371,89 @@ fun CvStudio(preview: Boolean, startTab: Int = 0, gate: Boolean = false) {
         allPreviousCvs.filter { it.id != chatId }.take(10)
     }
 
-    // Debounced persist of active CV chat to local cache + Firestore (matches NajeCvChat.tsx:848-901).
+    // G8-027: Reset state immediately when switching chatId and hydrate ONLY from this chatId's localStorage (KEY:chatId) + Firestore doc.
+    LaunchedEffect(chatId, Backend.uid, preview) {
+        if (preview) return@LaunchedEffect
+        isDirty = false
+        createdAt = System.currentTimeMillis()
+        val emptyCv = runCatching { CvJs.obj(ctx, "hydrateCv", JSONObject()) }.getOrDefault(JSONObject())
+        cv = emptyCv
+        turns.clear()
+        draft = ""
+        thinking = false
+
+        val localDoc = CvHistoryLocal.loadSession(ctx, chatId)
+        if (localDoc != null) {
+            if (localDoc.optLong("createdAt", 0L) > 0L) createdAt = localDoc.optLong("createdAt")
+            localDoc.optJSONObject("cvData")?.let { raw ->
+                cv = runCatching { CvJs.obj(ctx, "hydrateCv", raw) }.getOrDefault(raw)
+            }
+            localDoc.optJSONArray("turns")?.let { arr ->
+                if (arr.length() > 0) {
+                    turns.clear()
+                    for (i in 0 until arr.length()) arr.optJSONObject(i)?.let { turns.add(CvTurn.fromJson(it)) }
+                }
+            }
+        }
+
+        val uid = Backend.uid
+        if (uid.isNullOrBlank()) return@LaunchedEffect
+        runCatching { Backend.fsGet("chats", chatId) }.getOrNull()?.let { data ->
+            if (data.optLong("createdAt", 0L) > 0L) createdAt = data.optLong("createdAt")
+            data.optJSONObject("cvData")?.let { raw ->
+                cv = runCatching { CvJs.obj(ctx, "hydrateCv", raw) }.getOrDefault(raw)
+            }
+            data.optJSONArray("turns")?.let { arr ->
+                if (arr.length() > 0) {
+                    turns.clear()
+                    for (i in 0 until arr.length()) arr.optJSONObject(i)?.let { turns.add(CvTurn.fromJson(it)) }
+                }
+            }
+        }
+    }
+
+    // G8-027: Persist ONLY per-chatId isolated data when the user actually interacted/edited this chat.
+    // Local cache (KEY:chatId) writes immediately; Firestore chats/$chatId syncs with 900ms debounce & cleanFirestoreData.
     val cvSnapshot = cv.toString()
     val turnsCount = turns.size
-    LaunchedEffect(cvSnapshot, turnsCount, chatId, isDirty) {
+    val lastTurnId = turns.lastOrNull()?.id.orEmpty()
+    LaunchedEffect(cvSnapshot, turnsCount, lastTurnId, chatId, isDirty) {
         if (preview || (!isDirty && turns.isEmpty())) return@LaunchedEffect
-        delay(900L)
-        prefs.edit().putString("naje-cv-chat-id", chatId).apply()
         val now = System.currentTimeMillis()
+        val sanitizedTurns = JSONArray().apply {
+            turns.takeLast(30).forEach { t -> put(t.toSanitizedFirestoreJson()) }
+        }
         val firstUserText = turns.firstOrNull { it.role == "user" }?.text?.trim().orEmpty()
         val derivedTitle = cv.optString("fullName").trim().takeIf { it.isNotEmpty() }?.let { if (Lang.en) "CV: $it" else "سيرة: $it" }
             ?: cv.optString("headline").trim().takeIf { it.isNotEmpty() }?.let { if (Lang.en) "CV: $it" else "سيرة: $it" }
             ?: firstUserText.takeIf { it.isNotEmpty() }?.take(42)
             ?: "Naje CV"
-        val turnsJson = JSONArray().apply {
-            turns.takeLast(30).forEach { t -> put(t.toJson()) }
-        }
-        CvHistoryLocal.saveSession(ctx, chatId, derivedTitle, cv, turnsJson, createdAt, now)
+
+        // 1. Immediate per-chatId localStorage write under "$KEY:$chatId"
+        CvHistoryLocal.saveSession(ctx, chatId, derivedTitle, JSONObject(cvSnapshot), sanitizedTurns, createdAt, now)
+
+        // 2. Debounced Firestore write with cleanFirestoreData sanitization (matches NajeCvChat.tsx:856-900)
         val uid = Backend.uid
-        if (!uid.isNullOrBlank()) {
-            runCatching {
-                val payload = JSONObject()
-                    .put("ownerId", uid)
-                    .put("userId", uid)
-                    .put("type", "najeCv")
-                    .put("title", derivedTitle)
-                    .put("cvData", JSONObject(cvSnapshot))
-                    .put("turns", turnsJson)
-                    .put("createdAt", createdAt)
-                    .put("updatedAt", now)
-                Backend.fsSet("chats", chatId, payload)
-            }
+        if (uid.isNullOrBlank()) return@LaunchedEffect
+        delay(900L)
+        runCatching {
+            val rawPayload = JSONObject()
+                .put("ownerId", uid)
+                .put("userId", uid)
+                .put("type", "najeCv")
+                .put("title", derivedTitle)
+                .put("cvData", JSONObject(cvSnapshot))
+                .put("turns", sanitizedTurns)
+                .put("createdAt", createdAt)
+                .put("updatedAt", System.currentTimeMillis())
+            val cleaned = cleanCvFirestoreValue(rawPayload) as? JSONObject ?: rawPayload
+            Backend.fsSet("chats", chatId, cleaned)
         }
     }
 
     fun startNewCvChat() {
         val prevDirty = isDirty || turns.isNotEmpty()
         chatId = freshCvChatId()
-        createdAt = System.currentTimeMillis()
-        isDirty = false
-        val emptyCv = runCatching { CvJs.obj(ctx, "hydrateCv", JSONObject()) }.getOrDefault(JSONObject())
-        cv = emptyCv
-        if (!preview) {
-            prefs.edit().putString(KEY, emptyCv.toString()).putString("naje-cv-chat-id", chatId).apply()
-        }
-        turns.clear()
-        draft = ""
-        thinking = false
         pane = "chat"
         coach = false
         if (prevDirty && !preview) {
@@ -294,33 +462,9 @@ fun CvStudio(preview: Boolean, startTab: Int = 0, gate: Boolean = false) {
     }
 
     fun openPreviousCv(targetId: String) {
-        scope.launch {
-            val doc = runCatching {
-                if (!preview && !Backend.uid.isNullOrBlank()) Backend.fsGet("chats", targetId) else null
-            }.getOrNull() ?: CvHistoryLocal.loadSession(ctx, targetId)
-            if (doc == null) {
-                Toast.makeText(ctx, if (Lang.en) "Could not open CV" else "تعذّر فتح السيرة الذاتية", Toast.LENGTH_SHORT).show()
-                return@launch
-            }
-            chatId = targetId
-            createdAt = doc.optLong("createdAt", System.currentTimeMillis())
-            isDirty = false
-            val rawCv = doc.optJSONObject("cvData") ?: JSONObject()
-            val hydrated = runCatching { CvJs.obj(ctx, "hydrateCv", rawCv) }.getOrDefault(rawCv)
-            cv = hydrated
-            if (!preview) {
-                prefs.edit().putString(KEY, hydrated.toString()).putString("naje-cv-chat-id", chatId).apply()
-            }
-            turns.clear()
-            doc.optJSONArray("turns")?.let { arr ->
-                for (i in 0 until arr.length()) {
-                    arr.optJSONObject(i)?.let { turns.add(CvTurn.fromJson(it)) }
-                }
-            }
-            draft = ""
-            pane = "chat"
-            coach = false
-        }
+        chatId = targetId
+        pane = "chat"
+        coach = false
     }
 
     // G8-015: Speech recognition (ar-SA) with live isListening red state + MicOff + exact error toasts.
@@ -455,7 +599,7 @@ fun CvStudio(preview: Boolean, startTab: Int = 0, gate: Boolean = false) {
         startSpeechRecognition()
     }
 
-    // G8-019: Async PDF & Word export with 180ms flush, spinner state, and exact Arabic toasts.
+    // G8-019, G8-024: Async PDF & Word export using off-screen #naje-cv-sheet with 180ms flush, spinner state, and exact Arabic toasts.
     fun triggerDownloadPdf(targetCv: JSONObject = cv) {
         if (isGeneratingPdf) return
         scope.launch {
@@ -463,7 +607,7 @@ fun CvStudio(preview: Boolean, startTab: Int = 0, gate: Boolean = false) {
             try {
                 // Match compileRealPdfBlob 180ms flush before rendering the A4 sheet
                 delay(180L)
-                val ok = exportPdfWithResult(ctx, targetCv)
+                val ok = exportPdfWithResult(ctx, targetCv, offscreenSheet, offscreenSheetKey)
                 if (ok) {
                     Toast.makeText(
                         ctx,
@@ -540,124 +684,255 @@ fun CvStudio(preview: Boolean, startTab: Int = 0, gate: Boolean = false) {
         thinking = true
         val activeAts = (atsOverride ?: atsJobText).trim()
         val nowTs = System.currentTimeMillis()
+        val historyArr = JSONArray().apply {
+            turns.takeLast(10).forEach { m ->
+                put(JSONObject().put("role", if (m.role == "naje") "assistant" else "user").put("content", m.text))
+            }
+        }
         turns.add(CvTurn(id = "u-$nowTs", role = "user", text = text, timestamp = nowTs))
+
+        // G8-025 step 1: Fast local fact extraction pass (absorbFact from cvReactiveResume.ts)
+        val (localExtractedCv, localWrote) = absorbCvFact(ctx, cv, text)
+        val workingCv = runCatching { CvJs.obj(ctx, "hydrateCv", localExtractedCv) }.getOrDefault(localExtractedCv)
+        if (localWrote.isNotEmpty()) {
+            set(workingCv)
+        }
+
         scope.launch {
-            try {
-                // 1. Try autonomous /api/cv/agent endpoint (matching NajeCvChat.tsx:1076)
-                val historyArr = JSONArray().apply {
-                    turns.dropLast(1).takeLast(10).forEach { m ->
-                        put(JSONObject().put("role", if (m.role == "naje") "assistant" else "user").put("content", m.text))
-                    }
+            suspend fun compilePdfAttachmentFor(targetCv: JSONObject): CvPdfAttachment {
+                isGeneratingPdf = true
+                return try {
+                    // Wait 180ms so offscreen #naje-cv-sheet flushes targetCv
+                    delay(180L)
+                    buildCvPdfAttachment(ctx, targetCv)
+                } finally {
+                    isGeneratingPdf = false
                 }
-                val agentRes = runCatching {
+            }
+
+            try {
+                if (Backend.uid.isNullOrBlank()) {
+                    throw ApiError(
+                        if (Lang.en) "Please sign in to use the smart CV engine."
+                        else "يرجى تسجيل الدخول لاستخدام محرك السيرة الذاتية الذكي.",
+                        401,
+                    )
+                }
+
+                // G8-025 step 2: Call autonomous POST /api/cv/agent (matching NajeCvChat.tsx:1076-1162)
+                var agentRes: JSONObject? = null
+                var agentErr: Throwable? = null
+                try {
                     val body = JSONObject()
                         .put("message", text)
                         .put("history", historyArr)
-                        .put("cv", JSONObject(cv.toString()))
+                        .put("cv", JSONObject(workingCv.toString()))
                         .put("model", if (cvModelTier == "max") "max" else "core")
                         .put("thinkingLevel", cvThinkingLevel)
                         .apply {
                             if (activeAts.isNotEmpty()) put("atsJobDescription", activeAts)
                         }
-                    Backend.call("/api/cv/agent", body)
-                }.getOrNull()
+                    agentRes = Backend.call("/api/cv/agent", body)
+                } catch (e: ApiError) {
+                    if (e.code == 402 || e.insufficient != null) {
+                        thinking = false
+                        val msg = e.message?.takeIf { it.isNotBlank() }
+                            ?: if (Lang.en) "Your balance is not enough to complete this request."
+                            else "الرصيد الحالي لا يكفي لتنفيذ هذا الطلب."
+                        Toast.makeText(ctx, msg, Toast.LENGTH_LONG).show()
+                        turns.add(
+                            CvTurn(
+                                id = "n-${System.currentTimeMillis()}",
+                                role = "naje",
+                                text = msg,
+                                timestamp = System.currentTimeMillis(),
+                            ),
+                        )
+                        return@launch
+                    }
+                    agentErr = e
+                } catch (e: Throwable) {
+                    agentErr = e
+                }
 
                 if (agentRes != null && (agentRes.has("reply") || agentRes.has("cv"))) {
-                    val nextCv = agentRes.optJSONObject("cv")?.let { rawObj ->
+                    if (agentRes.has("newBalance") && !agentRes.isNull("newBalance")) {
+                        agentRes.optDouble("newBalance").takeIf { it.isFinite() }?.let { LiveBalance.set(it) }
+                    }
+                    val finalCv = agentRes.optJSONObject("cv")?.let { rawObj ->
                         runCatching { CvJs.obj(ctx, "hydrateCv", rawObj) }.getOrDefault(rawObj)
-                    } ?: cv
-                    set(nextCv)
-                    val actions = mutableListOf<String>()
+                    } ?: workingCv
+                    set(finalCv)
+
+                    val agentActions = mutableListOf<String>()
                     agentRes.optJSONArray("actions")?.let { arr ->
                         for (i in 0 until arr.length()) {
-                            arr.optString(i).trim().takeIf { it.isNotEmpty() }?.let { actions.add(it) }
+                            arr.optString(i).trim().takeIf { it.isNotEmpty() }?.let { agentActions.add(it) }
                         }
                     }
-                    val updatedFact = actions.takeIf { it.isNotEmpty() }?.joinToString(" · ")
-                    val shouldAttachPdf = agentRes.optBoolean("generatePdf") || actions.isNotEmpty() || CV_PDF_TRIGGER_RE.containsMatchIn(text)
-                    val shouldAutoDownload = agentRes.optBoolean("autoDownloadPdf") || CV_DOWNLOAD_TRIGGER_RE.containsMatchIn(text)
-                    val pdfAtt = if (shouldAttachPdf) buildCvPdfAttachment(ctx, nextCv) else null
+                    val updatedFactLabel = agentActions.takeIf { it.isNotEmpty() }?.joinToString(" · ")
+                        ?: localWrote.takeIf { it.isNotEmpty() }
+                    val customTplName = if (finalCv.optString("template") == "custom") {
+                        finalCv.optJSONObject("customTemplate")?.optString("name")?.trim()?.takeIf { it.isNotEmpty() }
+                    } else null
+                    val shouldCompilePdf = agentRes.optBoolean("generatePdf") ||
+                        agentActions.isNotEmpty() ||
+                        localWrote.isNotEmpty() ||
+                        CV_PDF_TRIGGER_RE.containsMatchIn(text)
+                    val shouldAutoDownload = agentRes.optBoolean("autoDownloadPdf") ||
+                        CV_DOWNLOAD_TRIGGER_RE.containsMatchIn(text)
                     val shown = brand(agentRes.optString("reply").trim()).ifBlank {
-                        if (Lang.en) "Updated your CV and refreshed the live preview." else "تم تحديث السيرة الذاتية وتجهيز المعاينة الحية."
+                        if (Lang.en) "Updated your CV and refreshed the live preview."
+                        else "تم تحديث السيرة الذاتية وتجهيز المعاينة الحية."
                     }
+
+                    thinking = false
+                    val pdfAtt = if (shouldCompilePdf) compilePdfAttachmentFor(finalCv) else null
                     turns.add(
                         CvTurn(
                             id = "n-${System.currentTimeMillis()}",
                             role = "naje",
                             text = shown,
-                            updatedFact = updatedFact,
-                            actions = actions,
+                            updatedFact = updatedFactLabel,
+                            actions = agentActions,
+                            customTemplateName = customTplName,
                             pdfAttachment = pdfAtt,
                             timestamp = System.currentTimeMillis(),
                         ),
                     )
-                    if (shouldAutoDownload) triggerDownloadPdf(nextCv)
+                    if (shouldAutoDownload) triggerDownloadPdf(finalCv)
                 } else {
-                    // 2. Fallback to Naje text model with structured JSON patch
+                    // G8-025 step 3: Structured patch fallback when /api/cv/agent is unavailable, then exact AI Studio error fallback
+                    val fallbackAllowed = agentErr !is ApiError || agentErr.code != 401
                     val promptWithAts = if (activeAts.isNotEmpty()) "$text\n\nالوصف الوظيفي المستهدف (ATS):\n$activeAts" else text
-                    val raw = runCatching { Backend.askNaje(cvControlPrompt(ctx, cv, promptWithAts), cvModelTier) }.getOrNull().orEmpty()
-                    val fence = Regex("```json\\s*([\\s\\S]*?)```").find(raw)
-                    val ctrl = fence?.groupValues?.getOrNull(1)?.let { runCatching { JSONObject(it) }.getOrNull() }
-                    val patchedKeys = mutableListOf<String>()
-                    var nextCv = cv
-                    ctrl?.optJSONObject("patch")?.let { patch ->
-                        val cand = JSONObject(cv.toString())
-                        val keys = patch.keys()
-                        while (keys.hasNext()) {
-                            val k = keys.next()
-                            if (patch.isNull(k)) continue
-                            val v = patch.get(k)
-                            val old = cand.opt(k)
-                            val same = old == null || old == JSONObject.NULL ||
-                                (v is JSONArray && old is JSONArray) ||
-                                (v is JSONObject && old is JSONObject) ||
-                                (v is String && old is String) ||
-                                (v !is JSONArray && v !is JSONObject && old !is JSONArray && old !is JSONObject)
-                            if (!same) continue
-                            if (v is JSONArray) {
-                                for (i in 0 until v.length()) {
-                                    v.optJSONObject(i)?.let { o -> if (o.optString("id").isBlank()) o.put("id", "ai" + System.nanoTime() + i) }
+                    val raw = if (fallbackAllowed) {
+                        runCatching { Backend.askNaje(cvControlPrompt(ctx, workingCv, promptWithAts), cvModelTier) }.getOrNull().orEmpty()
+                    } else ""
+
+                    if (raw.isNotBlank()) {
+                        val fence = Regex("```json\\s*([\\s\\S]*?)```").find(raw)
+                        val ctrl = fence?.groupValues?.getOrNull(1)?.let { runCatching { JSONObject(it) }.getOrNull() }
+                        val patchedKeys = mutableListOf<String>()
+                        var nextCv = workingCv
+                        ctrl?.optJSONObject("patch")?.let { patch ->
+                            val cand = JSONObject(workingCv.toString())
+                            val keys = patch.keys()
+                            while (keys.hasNext()) {
+                                val k = keys.next()
+                                if (patch.isNull(k)) continue
+                                val v = patch.get(k)
+                                val old = cand.opt(k)
+                                val same = old == null || old == JSONObject.NULL ||
+                                    (v is JSONArray && old is JSONArray) ||
+                                    (v is JSONObject && old is JSONObject) ||
+                                    (v is String && old is String) ||
+                                    (v !is JSONArray && v !is JSONObject && old !is JSONArray && old !is JSONObject)
+                                if (!same) continue
+                                if (v is JSONArray) {
+                                    for (i in 0 until v.length()) {
+                                        v.optJSONObject(i)?.let { o -> if (o.optString("id").isBlank()) o.put("id", "ai" + System.nanoTime() + i) }
+                                    }
                                 }
+                                cand.put(k, v)
+                                patchedKeys.add(cvFieldLabel(k))
                             }
-                            cand.put(k, v)
-                            patchedKeys.add(cvFieldLabel(k))
+                            if (runCatching { CvJs.obj(ctx, "scoreCv", cand) }.isSuccess) {
+                                set(cand)
+                                nextCv = cand
+                            }
                         }
-                        if (runCatching { CvJs.obj(ctx, "scoreCv", cand) }.isSuccess) {
-                            set(cand)
-                            nextCv = cand
+                        val updatedSection = ctrl?.optString("updatedSection")?.trim().orEmpty()
+                        val actions = buildList {
+                            ctrl?.optJSONArray("actions")?.let { arr ->
+                                for (i in 0 until arr.length()) arr.optString(i).trim().takeIf { it.isNotEmpty() }?.let { add(it) }
+                            }
+                            if (isEmpty() && patchedKeys.size > 1) addAll(patchedKeys.distinct())
                         }
-                    }
-                    val updatedSection = ctrl?.optString("updatedSection")?.trim().orEmpty()
-                    val actions = buildList {
-                        ctrl?.optJSONArray("actions")?.let { arr ->
-                            for (i in 0 until arr.length()) arr.optString(i).trim().takeIf { it.isNotEmpty() }?.let { add(it) }
+                        val updatedFact = updatedSection.ifBlank {
+                            patchedKeys.distinct().joinToString(" · ").ifBlank { localWrote }
+                        }.takeIf { it.isNotBlank() }
+                        val shouldAttachPdf = ctrl?.optBoolean("generatePdf") == true ||
+                            actions.isNotEmpty() ||
+                            !updatedFact.isNullOrBlank() ||
+                            CV_PDF_TRIGGER_RE.containsMatchIn(text)
+                        val shown = brand(raw.replace(fence?.value.orEmpty(), "").trim()).ifBlank {
+                            if (ctrl != null) (if (Lang.en) "Updated your CV and refreshed the live preview." else "تم تحديث السيرة الذاتية وتجهيز المعاينة الحية.")
+                            else raw
                         }
-                        if (isEmpty() && patchedKeys.size > 1) addAll(patchedKeys.distinct())
-                    }
-                    val updatedFact = updatedSection.ifBlank { patchedKeys.distinct().joinToString(" · ") }.takeIf { it.isNotBlank() }
-                    val shouldAttachPdf = ctrl?.optBoolean("generatePdf") == true || actions.isNotEmpty() || !updatedFact.isNullOrBlank() || CV_PDF_TRIGGER_RE.containsMatchIn(text)
-                    val pdfAtt = if (shouldAttachPdf) buildCvPdfAttachment(ctx, nextCv) else null
-                    val shown = brand(raw.replace(fence?.value.orEmpty(), "").trim()).ifBlank {
-                        if (ctrl != null) (if (Lang.en) "Updated the CV." else "تم تحديث السيرة الذاتية.")
-                        else raw.ifBlank { if (Lang.en) "Could not reach Naje." else "ما وصل رد من ناجي." }
-                    }
-                    turns.add(
-                        CvTurn(
-                            id = "n-${System.currentTimeMillis()}",
-                            role = "naje",
-                            text = shown,
-                            updatedFact = if (actions.isEmpty()) updatedFact else null,
-                            actions = actions,
-                            pdfAttachment = pdfAtt,
-                            timestamp = System.currentTimeMillis(),
-                        ),
-                    )
-                    if (ctrl?.optBoolean("generatePdf") == true || CV_DOWNLOAD_TRIGGER_RE.containsMatchIn(text)) {
-                        triggerDownloadPdf(nextCv)
+                        thinking = false
+                        val pdfAtt = if (shouldAttachPdf) compilePdfAttachmentFor(nextCv) else null
+                        turns.add(
+                            CvTurn(
+                                id = "n-${System.currentTimeMillis()}",
+                                role = "naje",
+                                text = shown,
+                                updatedFact = if (actions.isEmpty()) updatedFact else null,
+                                actions = actions,
+                                pdfAttachment = pdfAtt,
+                                timestamp = System.currentTimeMillis(),
+                            ),
+                        )
+                        if (ctrl?.optBoolean("generatePdf") == true || CV_DOWNLOAD_TRIGGER_RE.containsMatchIn(text)) {
+                            triggerDownloadPdf(nextCv)
+                        }
+                    } else {
+                        // Exact AI Studio error fallback (NajeCvChat.tsx:1167-1191)
+                        thinking = false
+                        val errMsg = brand(agentErr?.message.orEmpty()).ifBlank {
+                            if (Lang.en) "Connection error" else "حدث خطأ في الاتصال"
+                        }
+                        if (localWrote.isEmpty()) {
+                            Toast.makeText(ctx, errMsg, Toast.LENGTH_SHORT).show()
+                        }
+                        val fallbackText = if (localWrote.isNotEmpty()) {
+                            if (Lang.en) "Updated **$localWrote** in your CV and refreshed the PDF viewer."
+                            else "تم تحديث **$localWrote** في السيرة الذاتية وتحديث عارض الـ PDF مباشرة."
+                        } else {
+                            if (Lang.en) "Could not complete the request via the smart agent right now ($errMsg). You can try again or edit via **Details (+)**."
+                            else "تعذر إتمام الطلب عبر الوكيل الذكي حالياً ($errMsg). يمكنك المحاولة مجدداً أو التعديل عبر **التفاصيل (+)**."
+                        }
+                        val pdfAtt = compilePdfAttachmentFor(workingCv)
+                        turns.add(
+                            CvTurn(
+                                id = "n-${System.currentTimeMillis()}",
+                                role = "naje",
+                                text = fallbackText,
+                                updatedFact = localWrote.takeIf { it.isNotEmpty() },
+                                pdfAttachment = pdfAtt,
+                                timestamp = System.currentTimeMillis(),
+                            ),
+                        )
                     }
                 }
+            } catch (err: Throwable) {
+                thinking = false
+                val errMsg = brand(err.message.orEmpty()).ifBlank {
+                    if (Lang.en) "Connection error" else "حدث خطأ في الاتصال"
+                }
+                if (localWrote.isEmpty()) {
+                    Toast.makeText(ctx, errMsg, Toast.LENGTH_SHORT).show()
+                }
+                val fallbackText = if (localWrote.isNotEmpty()) {
+                    if (Lang.en) "Updated **$localWrote** in your CV and refreshed the PDF viewer."
+                    else "تم تحديث **$localWrote** في السيرة الذاتية وتحديث عارض الـ PDF مباشرة."
+                } else {
+                    if (Lang.en) "Could not complete the request via the smart agent right now ($errMsg). You can try again or edit via **Details (+)**."
+                    else "تعذر إتمام الطلب عبر الوكيل الذكي حالياً ($errMsg). يمكنك المحاولة مجدداً أو التعديل عبر **التفاصيل (+)**."
+                }
+                val pdfAtt = compilePdfAttachmentFor(workingCv)
+                turns.add(
+                    CvTurn(
+                        id = "n-${System.currentTimeMillis()}",
+                        role = "naje",
+                        text = fallbackText,
+                        updatedFact = localWrote.takeIf { it.isNotEmpty() },
+                        pdfAttachment = pdfAtt,
+                        timestamp = System.currentTimeMillis(),
+                    ),
+                )
             } finally {
                 thinking = false
+                isGeneratingPdf = false
             }
         }
     }
@@ -665,6 +940,7 @@ fun CvStudio(preview: Boolean, startTab: Int = 0, gate: Boolean = false) {
     val canvasBg = if (IsDark) Color(0xFF0C0D12) else Color.White
     val imeOpen = WindowInsets.ime.getBottom(LocalDensity.current) > 0
 
+    Box(Modifier.fillMaxSize().background(canvasBg)) {
     Column(Modifier.fillMaxSize().background(canvasBg)) {
         // G8-001, G8-002, G8-003, G8-010: Exact transparent header + sidebar toggle + CV title + BgHeaderIcon + compact 3-icon switcher + 3-dot menu
         CvWebHeader(
@@ -844,6 +1120,17 @@ fun CvStudio(preview: Boolean, startTab: Int = 0, gate: Boolean = false) {
             LaunchedEffect(m) { delay(2600); toast = null }
             Text(m, Modifier.padding(horizontal = 16.dp, vertical = 8.dp), color = Ink, fontSize = 12.sp)
         }
+    }
+    // G8-024: Off-screen 1:1 full-resolution A4 sheet (#naje-cv-sheet) for high-DPI PDF compilation (matches NajeCvChat.tsx:1911-1913)
+    if (!preview) {
+        OffscreenCvSheet(
+            cv = cv,
+            onSheetReady = { wv, key ->
+                offscreenSheet = wv
+                offscreenSheetKey = key
+            },
+        )
+    }
     }
     if (showAtsModal) {
         CvAtsModal(
@@ -1045,6 +1332,7 @@ private data class CvTurn(
     val text: String,
     val updatedFact: String? = null,
     val actions: List<String> = emptyList(),
+    val customTemplateName: String? = null,
     val pdfAttachment: CvPdfAttachment? = null,
     val timestamp: Long = System.currentTimeMillis(),
 ) {
@@ -1056,7 +1344,29 @@ private data class CvTurn(
         .apply {
             if (!updatedFact.isNullOrBlank()) put("updatedFact", updatedFact)
             if (actions.isNotEmpty()) put("actions", JSONArray(actions))
+            if (!customTemplateName.isNullOrBlank()) put("customTemplateName", customTemplateName)
             pdfAttachment?.let { put("pdfAttachment", it.toJson()) }
+        }
+
+    /** G8-027: Sanitized turn payload matching NajeCvChat.tsx:858-873 (omits transient blobUrl, preserves filename/templateName/generatedAt). */
+    fun toSanitizedFirestoreJson(): JSONObject = JSONObject()
+        .put("id", id)
+        .put("role", role)
+        .put("text", text)
+        .put("timestamp", if (timestamp > 0L) timestamp else System.currentTimeMillis())
+        .apply {
+            if (!updatedFact.isNullOrBlank()) put("updatedFact", updatedFact)
+            if (actions.isNotEmpty()) put("actions", JSONArray(actions))
+            if (!customTemplateName.isNullOrBlank()) put("customTemplateName", customTemplateName)
+            pdfAttachment?.let {
+                put(
+                    "pdfAttachment",
+                    JSONObject()
+                        .put("filename", it.filename)
+                        .put("templateName", it.templateName)
+                        .put("generatedAt", it.generatedAt),
+                )
+            }
         }
 
     companion object {
@@ -1071,6 +1381,7 @@ private data class CvTurn(
                 text = o.optString("text"),
                 updatedFact = o.optString("updatedFact").takeIf { it.isNotBlank() },
                 actions = acts,
+                customTemplateName = o.optString("customTemplateName").takeIf { it.isNotBlank() },
                 pdfAttachment = CvPdfAttachment.fromJson(o.optJSONObject("pdfAttachment")),
                 timestamp = o.optLong("timestamp", System.currentTimeMillis()),
             )
@@ -1249,32 +1560,37 @@ private fun parsePreviousCvs(docs: List<JSONObject>): List<PreviousCvItem> {
 
 private object CvHistoryLocal {
     private fun prefs(ctx: Context) = ctx.getSharedPreferences("naje_cv_sessions_v1", Context.MODE_PRIVATE)
+    private fun sessionKey(id: String) = "$KEY:$id"
 
     fun saveSession(ctx: Context, id: String, title: String, cv: JSONObject, turns: JSONArray, createdAt: Long, updatedAt: Long) {
         runCatching {
+            val cvCopy = JSONObject(cv.toString())
             val doc = JSONObject()
                 .put("_id", id)
                 .put("type", "najeCv")
                 .put("title", title)
-                .put("cvData", JSONObject(cv.toString()))
+                .put("cv", cvCopy)
+                .put("cvData", JSONObject(cvCopy.toString()))
                 .put("turns", turns)
                 .put("createdAt", createdAt)
                 .put("updatedAt", updatedAt)
             val p = prefs(ctx)
-            p.edit().putString("s_$id", doc.toString()).apply()
+            p.edit().putString(sessionKey(id), doc.toString()).apply()
             val idx = JSONArray(p.getString("index", "[]") ?: "[]")
             val next = ArrayList<String>()
             next.add(id)
             for (i in 0 until idx.length()) {
                 val cur = idx.optString(i)
-                if (cur.isNotBlank() && cur != id && next.size < 16) next.add(cur)
+                if (cur.isNotBlank() && cur != id && next.size < 20) next.add(cur)
             }
             p.edit().putString("index", JSONArray(next).toString()).apply()
         }
     }
 
     fun loadSession(ctx: Context, id: String): JSONObject? = runCatching {
-        prefs(ctx).getString("s_$id", null)?.let { JSONObject(it) }
+        val p = prefs(ctx)
+        val raw = p.getString(sessionKey(id), null) ?: p.getString("s_$id", null)
+        raw?.let { JSONObject(it) }
     }.getOrNull()
 
     fun loadList(ctx: Context): List<PreviousCvItem> = runCatching {
@@ -1283,7 +1599,8 @@ private object CvHistoryLocal {
         val docs = ArrayList<JSONObject>()
         for (i in 0 until idx.length()) {
             val id = idx.optString(i)
-            p.getString("s_$id", null)?.let { runCatching { JSONObject(it) }.getOrNull() }?.let { docs.add(it) }
+            val raw = p.getString(sessionKey(id), null) ?: p.getString("s_$id", null)
+            raw?.let { runCatching { JSONObject(it) }.getOrNull() }?.let { docs.add(it) }
         }
         parsePreviousCvs(docs)
     }.getOrDefault(emptyList())
@@ -2080,11 +2397,13 @@ private fun CvComposerDock(
         if (ComposerFocus.tick > 0) runCatching { focusReq.requestFocus() }
     }
 
+    // G8-026: Live rotating placeholder matching useLivePlaceholder(CV_PHRASES, interval = 4500)
     val phrases = if (Lang.en) CV_PHRASES_EN else CV_PHRASES_AR
     var phraseIdx by remember { mutableIntStateOf(0) }
-    LaunchedEffect(Unit) {
+    LaunchedEffect(draft.isEmpty(), thinking) {
+        if (!draft.isEmpty() || thinking) return@LaunchedEffect
         while (true) {
-            delay(3600L)
+            delay(4500L)
             phraseIdx = (phraseIdx + 1) % phrases.size
         }
     }
@@ -4661,13 +4980,14 @@ private fun RealPdfViewerPane(
                     }
                 }
 
-                // Bottom Floating Page Bar ("صفحة 1 من 1 · A4 PDF · تعديل الحقول (+)")
+                // G8-023: Bottom Floating Page Bar ("صفحة 1 من 1 · A4 PDF · تعديل الحقول (+)")
                 Row(
                     modifier = Modifier
-                        .padding(top = 12.dp, bottom = 12.dp)
+                        .navigationBarsPadding()
+                        .padding(top = 12.dp, bottom = 8.dp)
                         .shadow(2.dp, RoundedCornerShape(12.dp))
                         .clip(RoundedCornerShape(12.dp))
-                        .background(if (dark) Color(0xE6111318) else Color.White)
+                        .background(if (dark) Color(0xE6111318) else Color(0xE6FFFFFF))
                         .border(1.dp, borderCol, RoundedCornerShape(12.dp))
                         .padding(horizontal = 12.dp, vertical = 6.dp),
                     verticalAlignment = Alignment.CenterVertically,
@@ -4746,21 +5066,130 @@ private fun RealPdfViewerPane(
     }
 }
 
-private fun exportPdfWithResult(ctx: Context, cv: JSONObject): Boolean {
-    val html = runCatching { CvJs.str(ctx, "cvToHtml", cv) }.getOrNull()?.takeIf { it.isNotBlank() } ?: return false
+/** G8-024: Off-screen 1:1 full-resolution A4 sheet (#naje-cv-sheet) for high-DPI PDF compilation (pointer-events-none, -2400px offscreen). */
+private fun wrapCvHtmlForOffscreenSheet(rawHtml: String, rtl: Boolean): String {
+    val dir = if (rtl) "rtl" else "ltr"
+    val injected = """
+        <style>
+          html, body, #naje-cv-sheet {
+            margin: 0 !important;
+            padding: 0 !important;
+            background: #ffffff !important;
+            width: 794px !important;
+            min-height: 1123px !important;
+            direction: $dir;
+          }
+        </style>
+    """.trimIndent()
+    val withId = if (rawHtml.contains("naje-cv-sheet")) {
+        rawHtml
+    } else if (rawHtml.contains("<body", ignoreCase = true)) {
+        rawHtml.replaceFirst(Regex("(<body[^>]*>)", RegexOption.IGNORE_CASE), "$1<div id=\"naje-cv-sheet\">")
+            .replaceFirst(Regex("</body>", RegexOption.IGNORE_CASE), "</div></body>")
+    } else {
+        "<div id=\"naje-cv-sheet\">$rawHtml</div>"
+    }
+    return if (withId.contains("</head>", ignoreCase = true)) {
+        withId.replaceFirst(Regex("</head>", RegexOption.IGNORE_CASE), "$injected</head>")
+    } else {
+        "$injected$withId"
+    }
+}
+
+@Composable
+private fun OffscreenCvSheet(
+    cv: JSONObject,
+    onSheetReady: (android.webkit.WebView?, String) -> Unit,
+) {
+    val ctx = LocalContext.current
+    val cvKey = cv.toString()
+    val isRtlDoc = cv.optString("lang", "ar") != "en"
+    val fullHtml = remember(cvKey, isRtlDoc) {
+        val built = runCatching { CvJs.str(ctx, "cvToHtml", cv) }.getOrNull()?.takeIf { it.isNotBlank() }
+        built?.let { wrapCvHtmlForOffscreenSheet(it, isRtlDoc) }
+    }
+    var holder by remember { mutableStateOf<android.webkit.WebView?>(null) }
+    DisposableEffect(Unit) {
+        onDispose {
+            onSheetReady(null, "")
+            runCatching { holder?.destroy() }
+            holder = null
+        }
+    }
+    Box(
+        modifier = Modifier
+            .alpha(0f)
+            .layout { measurable, _ ->
+                val placeable = measurable.measure(Constraints.fixed(CV_A4_W.toInt(), CV_A4_H.toInt()))
+                layout(0, 0) { placeable.place(-2400, 0) }
+            },
+    ) {
+        AndroidView(
+            factory = { c ->
+                android.webkit.WebView(c).apply {
+                    contentDescription = "naje-cv-sheet"
+                    settings.javaScriptEnabled = false
+                    settings.allowFileAccess = true
+                    settings.builtInZoomControls = false
+                    settings.displayZoomControls = false
+                    settings.loadWithOverviewMode = false
+                    settings.useWideViewPort = false
+                    isVerticalScrollBarEnabled = false
+                    isHorizontalScrollBarEnabled = false
+                    isClickable = false
+                    isFocusable = false
+                    setBackgroundColor(android.graphics.Color.WHITE)
+                    holder = this
+                }
+            },
+            update = { wv ->
+                val html = fullHtml ?: return@AndroidView
+                if (wv.tag != cvKey) {
+                    wv.tag = cvKey
+                    wv.webViewClient = object : android.webkit.WebViewClient() {
+                        override fun onPageFinished(view: android.webkit.WebView, url: String?) {
+                            onSheetReady(view, cvKey)
+                        }
+                        override fun onRenderProcessGone(view: android.webkit.WebView, detail: android.webkit.RenderProcessGoneDetail): Boolean {
+                            onSheetReady(null, "")
+                            return true
+                        }
+                    }
+                    wv.loadDataWithBaseURL(null, html, "text/html", "utf-8", null)
+                }
+            },
+            modifier = Modifier.fillMaxSize(),
+        )
+    }
+}
+
+private fun exportPdfWithResult(
+    ctx: Context,
+    cv: JSONObject,
+    preRenderedSheet: android.webkit.WebView? = null,
+    preRenderedKey: String = "",
+): Boolean {
     val name = runCatching { CvJs.str(ctx, "fileBase", cv) }.getOrDefault("CV")
     val pm = ctx.getSystemService(Context.PRINT_SERVICE) as? android.print.PrintManager ?: return false
+    val attrs = android.print.PrintAttributes.Builder()
+        .setMediaSize(android.print.PrintAttributes.MediaSize.ISO_A4)
+        .build()
+
+    // G8-024: Reuse the live off-screen 1:1 #naje-cv-sheet when already flushed for this CV snapshot
+    if (preRenderedSheet != null && preRenderedKey.isNotEmpty() && preRenderedKey == cv.toString()) {
+        val printed = runCatching {
+            pm.print(name, preRenderedSheet.createPrintDocumentAdapter(name), attrs)
+            true
+        }.getOrDefault(false)
+        if (printed) return true
+    }
+
+    val html = runCatching { CvJs.str(ctx, "cvToHtml", cv) }.getOrNull()?.takeIf { it.isNotBlank() } ?: return false
     val wv = android.webkit.WebView(ctx)
     wv.webViewClient = object : android.webkit.WebViewClient() {
         override fun onPageFinished(v: android.webkit.WebView, url: String?) {
             runCatching {
-                pm.print(
-                    name,
-                    v.createPrintDocumentAdapter(name),
-                    android.print.PrintAttributes.Builder()
-                        .setMediaSize(android.print.PrintAttributes.MediaSize.ISO_A4)
-                        .build(),
-                )
+                pm.print(name, v.createPrintDocumentAdapter(name), attrs)
             }
         }
         override fun onRenderProcessGone(view: android.webkit.WebView, detail: android.webkit.RenderProcessGoneDetail): Boolean {

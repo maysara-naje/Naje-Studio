@@ -11,6 +11,7 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -25,6 +26,8 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.ArrowBack
@@ -35,6 +38,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
@@ -50,6 +55,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextDirection
@@ -155,6 +161,225 @@ private val LuSourceArrowLeft: ImageVector by lazy {
 private val LuSourceArrowRight: ImageVector by lazy {
     lu("source-arrow-right", "M5 12h14", "m12 5 7 7-7 7")
 }
+private val LuSourceMessageSquarePlus: ImageVector by lazy {
+    lu(
+        "source-message-square-plus",
+        "M22 17a2 2 0 0 1-2 2H6.828a2 2 0 0 0-1.414.586l-2.202 2.202A.71.71 0 0 1 2 21.286V5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2z",
+        "M12 7v6",
+        "M9 10h6",
+    )
+}
+private val LuSourceXBold: ImageVector by lazy {
+    lu("source-x-bold", "M18 6 6 18", "m6 6 12 12", sw = 2.5f)
+}
+
+/**
+ * G10-067: Explicit system default font theme wrapper for Bot / Source / Learn screens
+ * per OWNER STANDING RULE (independent of MainActivity's Cairo typography).
+ */
+internal fun Typography.withSystemDefaultFont(): Typography {
+    fun TextStyle.sys() = copy(fontFamily = FontFamily.Default, letterSpacing = 0.sp)
+    return copy(
+        displayLarge = displayLarge.sys(),
+        displayMedium = displayMedium.sys(),
+        displaySmall = displaySmall.sys(),
+        headlineLarge = headlineLarge.sys(),
+        headlineMedium = headlineMedium.sys(),
+        headlineSmall = headlineSmall.sys(),
+        titleLarge = titleLarge.sys(),
+        titleMedium = titleMedium.sys(),
+        titleSmall = titleSmall.sys(),
+        bodyLarge = bodyLarge.sys(),
+        bodyMedium = bodyMedium.sys(),
+        bodySmall = bodySmall.sys(),
+        labelLarge = labelLarge.sys(),
+        labelMedium = labelMedium.sys(),
+        labelSmall = labelSmall.sys(),
+    )
+}
+
+@Composable
+internal fun SystemFontTheme(content: @Composable () -> Unit) {
+    val base = MaterialTheme.typography
+    val sysType = remember(base) { base.withSystemDefaultFont() }
+    MaterialTheme(
+        colorScheme = MaterialTheme.colorScheme,
+        shapes = MaterialTheme.shapes,
+        typography = sysType,
+    ) {
+        ProvideTextStyle(LocalTextStyle.current.copy(fontFamily = FontFamily.Default)) {
+            content()
+        }
+    }
+}
+
+/**
+ * G10-058: Exact port of AI Studio ComposerAttachmentTray.tsx (used in NajeSource & NajeBot composers).
+ * Supports image thumbnails (max 4) and file/link chips with removable top-end X button and bottom hairline divider.
+ */
+internal sealed class ComposerAttachmentItem {
+    abstract val id: String
+
+    data class Image(
+        override val id: String,
+        val src: String,
+        val title: String = "",
+    ) : ComposerAttachmentItem()
+
+    data class File(
+        override val id: String,
+        val name: String,
+        val isLink: Boolean = false,
+    ) : ComposerAttachmentItem()
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+internal fun NajeComposerAttachmentTray(
+    items: List<ComposerAttachmentItem>,
+    onRemove: (Int) -> Unit,
+    removeLabel: String = srcText("إزالة", "Remove"),
+    modifier: Modifier = Modifier,
+) {
+    if (items.isEmpty()) return
+    val dark = IsDark
+    val tileBorder = if (dark) Color(0xCC3F3F46) else Color(0xE6E4E4E7)
+    val tileBg = if (dark) Color(0xFF18181B) else Color.White
+    val dividerColor = if (dark) Color(0x8027272A) else Color(0x80E4E4E7)
+
+    Column(modifier = modifier.fillMaxWidth().background(Color.Transparent)) {
+        Box(
+            Modifier
+                .fillMaxWidth()
+                .heightIn(max = 156.dp)
+                .verticalScroll(rememberScrollState())
+                .padding(start = 12.dp, end = 12.dp, top = 12.dp, bottom = 10.dp),
+        ) {
+            FlowRow(
+                Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                items.forEachIndexed { idx, item ->
+                    when (item) {
+                        is ComposerAttachmentItem.Image -> {
+                            val bmp = remember(item.src) { decodeBase64Bitmap(item.src) }
+                            Box(
+                                Modifier
+                                    .size(56.dp)
+                                    .shadow(1.dp, RoundedCornerShape(12.dp), ambientColor = Color(0x0D000000), spotColor = Color(0x0D000000))
+                                    .clip(RoundedCornerShape(12.dp))
+                                    .background(tileBg)
+                                    .border(1.dp, tileBorder, RoundedCornerShape(12.dp)),
+                            ) {
+                                if (bmp != null) {
+                                    Image(
+                                        bitmap = bmp,
+                                        contentDescription = item.title.ifBlank { null },
+                                        contentScale = ContentScale.Crop,
+                                        modifier = Modifier.fillMaxSize(),
+                                    )
+                                } else {
+                                    Icon(
+                                        LuImage,
+                                        contentDescription = null,
+                                        tint = W.muted,
+                                        modifier = Modifier.size(20.dp).align(Alignment.Center),
+                                    )
+                                }
+                                Box(
+                                    Modifier
+                                        .align(Alignment.TopEnd)
+                                        .padding(4.dp)
+                                        .size(20.dp)
+                                        .shadow(2.dp, CircleShape)
+                                        .clip(CircleShape)
+                                        .background(Color(0xBF09090B))
+                                        .clickable { onRemove(idx) }
+                                        .semantics { contentDescription = removeLabel },
+                                    contentAlignment = Alignment.Center,
+                                ) {
+                                    Icon(
+                                        LuSourceXBold,
+                                        contentDescription = removeLabel,
+                                        tint = Color.White,
+                                        modifier = Modifier.size(12.dp),
+                                    )
+                                }
+                            }
+                        }
+
+                        is ComposerAttachmentItem.File -> {
+                            val iconWellBg = if (dark) Color(0xFF27272A) else Color(0xFFF4F4F5)
+                            val iconWellFg = if (dark) Color(0xFFD4D4D8) else Color(0xFF3F3F46)
+                            val removeBg = if (dark) Color(0xFF27272A) else Color(0xFFF4F4F5)
+                            val removeFg = if (dark) Color(0xFFD4D4D8) else Color(0xFF52525B)
+                            Box(
+                                Modifier
+                                    .height(56.dp)
+                                    .widthIn(max = 195.dp)
+                                    .shadow(1.dp, RoundedCornerShape(12.dp), ambientColor = Color(0x0D000000), spotColor = Color(0x0D000000))
+                                    .clip(RoundedCornerShape(12.dp))
+                                    .background(if (dark) Color(0xE618181B) else Color.White)
+                                    .border(1.dp, tileBorder, RoundedCornerShape(12.dp)),
+                            ) {
+                                Row(
+                                    Modifier
+                                        .fillMaxHeight()
+                                        .padding(start = 10.dp, end = 28.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                ) {
+                                    Box(
+                                        Modifier
+                                            .size(32.dp)
+                                            .clip(RoundedCornerShape(8.dp))
+                                            .background(iconWellBg),
+                                        contentAlignment = Alignment.Center,
+                                    ) {
+                                        Icon(
+                                            if (item.isLink) LuSourceLink2 else LuFileText,
+                                            contentDescription = null,
+                                            tint = iconWellFg,
+                                            modifier = Modifier.size(16.dp),
+                                        )
+                                    }
+                                    Text(
+                                        text = item.name,
+                                        color = if (dark) Color(0xFFE4E4E7) else Color(0xFF27272A),
+                                        fontSize = 12.sp,
+                                        fontWeight = FontWeight.SemiBold,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                    )
+                                }
+                                Box(
+                                    Modifier
+                                        .align(Alignment.TopEnd)
+                                        .padding(6.dp)
+                                        .size(20.dp)
+                                        .clip(CircleShape)
+                                        .background(removeBg)
+                                        .clickable { onRemove(idx) }
+                                        .semantics { contentDescription = removeLabel },
+                                    contentAlignment = Alignment.Center,
+                                ) {
+                                    Icon(
+                                        LuSourceXBold,
+                                        contentDescription = removeLabel,
+                                        tint = removeFg,
+                                        modifier = Modifier.size(12.dp),
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        HorizontalDivider(thickness = 1.dp, color = dividerColor)
+    }
+}
 
 // G10-052: Restricted thinking depth helpers for Naje Source (lite only: low / medium / high)
 internal fun normalizeSourceThinkingLevel(level: String): String = when (level.lowercase()) {
@@ -218,6 +443,7 @@ data class SourceChatMessage(
     val images: List<String> = emptyList(),
     val searchSources: List<Pair<String, String>> = emptyList(),
     val documentData: JSONObject? = null,
+    val usageCharged: Double? = null,
 )
 
 /**
@@ -479,6 +705,7 @@ fun NajeSourceComposer(
     )
 
     // Floating transparent outer dock per OWNER RULE
+    SystemFontTheme {
     Column(
         modifier = modifier
             .fillMaxWidth()
@@ -548,55 +775,17 @@ fun NajeSourceComposer(
                 .background(cardBg)
                 .border(1.dp, cardBorder, RoundedCornerShape(24.dp)),
         ) {
-            // ComposerAttachmentTray for attached chat images
-            if (attachedImages.isNotEmpty()) {
-                Row(
-                    Modifier
-                        .fillMaxWidth()
-                        .horizontalScroll(rememberScrollState())
-                        .padding(start = 12.dp, end = 12.dp, top = 10.dp, bottom = 2.dp),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
-                    attachedImages.forEachIndexed { idx, dataUrl ->
-                        val bmp = remember(dataUrl) { decodeBase64Bitmap(dataUrl) }
-                        Box(
-                            Modifier
-                                .size(56.dp)
-                                .clip(RoundedCornerShape(12.dp))
-                                .background(pillBg)
-                                .border(1.dp, pillBorder, RoundedCornerShape(12.dp)),
-                        ) {
-                            if (bmp != null) {
-                                Image(
-                                    bitmap = bmp,
-                                    contentDescription = null,
-                                    contentScale = ContentScale.Crop,
-                                    modifier = Modifier.fillMaxSize(),
-                                )
-                            } else {
-                                Icon(
-                                    LuImage,
-                                    null,
-                                    tint = W.muted,
-                                    modifier = Modifier.size(20.dp).align(Alignment.Center),
-                                )
-                            }
-                            Box(
-                                Modifier
-                                    .align(Alignment.TopEnd)
-                                    .padding(3.dp)
-                                    .size(18.dp)
-                                    .clip(CircleShape)
-                                    .background(Color.Black.copy(alpha = 0.72f))
-                                    .clickable { onRemoveImage(idx) },
-                                contentAlignment = Alignment.Center,
-                            ) {
-                                Icon(LuX, srcText("إزالة الصورة", "Remove image"), tint = Color.White, modifier = Modifier.size(11.dp))
-                            }
-                        }
-                    }
-                }
-            }
+            // G10-058: Exact ComposerAttachmentTray for attached chat images (max 4)
+            NajeComposerAttachmentTray(
+                items = attachedImages.mapIndexed { idx, dataUrl ->
+                    ComposerAttachmentItem.Image(
+                        id = "source-img-$idx",
+                        src = dataUrl,
+                    )
+                },
+                onRemove = onRemoveImage,
+                removeLabel = srcText("حذف الصورة", "Remove image"),
+            )
 
             // Textarea (15sp, dynamic placeholder)
             Box(Modifier.fillMaxWidth().padding(start = 14.dp, end = 14.dp, top = 12.dp, bottom = 4.dp)) {
@@ -611,6 +800,7 @@ fun NajeSourceComposer(
                             color = if (dark) Color.White else Color(0xFF18181B),
                             fontSize = 15.sp,
                             lineHeight = 22.sp,
+                            fontFamily = FontFamily.Default,
                         ),
                         cursorBrush = SolidColor(W.ink),
                         modifier = Modifier.fillMaxWidth().heightIn(min = 38.dp),
@@ -788,6 +978,7 @@ fun NajeSourceComposer(
             }
         }
     }
+    }
 }
 
 // G10-027: Exact 5 source starter prompts from NajeSource.tsx
@@ -867,7 +1058,7 @@ fun NajeSourceTabHeader(
     sourcesCount: Int,
     onTab: (String) -> Unit,
     modifier: Modifier = Modifier,
-) {
+) = SystemFontTheme {
     val dark = IsDark
     val trayBg = if (dark) Color(0xE618181B) else Color(0xE6FFFFFF)
     val trayBorder = if (dark) Color(0xFF27272A) else Color(0xE6E4E4E7)
@@ -966,7 +1157,7 @@ fun NajeSourceEmptyState(
     onOpenSources: () -> Unit,
     onUploadFile: () -> Unit,
     modifier: Modifier = Modifier,
-) {
+) = SystemFontTheme {
     val dark = IsDark
     val chipBg = if (dark) Color(0xFF131620) else Color(0xFFF8F8FA)
     val chipBorder = if (dark) Color(0xE627272A) else Color(0xE6E4E4E7)
@@ -1254,13 +1445,44 @@ fun SourceLibrary(ws: String?, preview: Boolean, onClose: () -> Unit) {
     val dark = IsDark
 
     var activeWs by remember(ws) { mutableStateOf(ws) }
+    var activeChatId by remember(ws) { mutableStateOf<String?>(null) }
+    var chatSessionTitle by remember { mutableStateOf(srcText("مساحة ناجي من مصادرك", "Naje from your sources")) }
     var tab by remember { mutableStateOf("sources") }
     var strictLock by remember(activeWs) { mutableStateOf(Prefs.sourceStrictLock(ctx, activeWs)) }
     var thinkingLevel by remember { mutableStateOf("medium") }
     var showHeaderMenu by remember { mutableStateOf(false) }
+    var isRenamingChat by remember { mutableStateOf(false) }
+    var renameValue by remember { mutableStateOf("") }
+    var confirmDeleteChat by remember { mutableStateOf(false) }
+    var deletingChat by remember { mutableStateOf(false) }
+    val renameFocusRequester = remember { FocusRequester() }
     var showModelSheet by remember { mutableStateOf(false) }
     var showPaywall by remember { mutableStateOf(false) }
     var showWorkspaceModal by remember { mutableStateOf(false) }
+
+    // G10-059: Auto-focus inline rename field when opened inside the 3-dots menu
+    LaunchedEffect(isRenamingChat) {
+        if (isRenamingChat) {
+            delay(50)
+            runCatching { renameFocusRequester.requestFocus() }
+        }
+    }
+
+    // Sync matching Firestore source chat metadata (id & title) if workspace is linked
+    if (!preview && activeWs != null) {
+        LaunchedEffect(activeWs) {
+            val uid = Backend.uid ?: return@LaunchedEffect
+            runCatching {
+                Backend.fsQuery("chats", mapOf("ownerId" to uid, "workspaceId" to activeWs!!), limit = 5)
+            }.onSuccess { docs ->
+                val hit = docs.maxByOrNull { it.optLong("updatedAt", it.optLong("createdAt")) }
+                if (hit != null) {
+                    activeChatId = hit.optString("_id").takeIf { it.isNotBlank() }
+                    hit.optString("title").takeIf { it.isNotBlank() }?.let { chatSessionTitle = it }
+                }
+            }
+        }
+    }
 
     // G10-054: Check najeSource access on open (skip in debug preview)
     LaunchedEffect(preview) {
@@ -1342,6 +1564,85 @@ fun SourceLibrary(ws: String?, preview: Boolean, onClose: () -> Unit) {
 
     fun showToast(msg: String) {
         Toast.makeText(ctx, msg, Toast.LENGTH_SHORT).show()
+    }
+
+    fun handleNewSourceChat() {
+        activeWs = null
+        activeChatId = null
+        items = emptyList()
+        messages = emptyList()
+        input = ""
+        attachedImages = emptyList()
+        pasteText = ""
+        pasteUrl = ""
+        sending = false
+        liveToolLabel = ""
+        adding = false
+        err = null
+        chatSessionTitle = srcText("مساحة ناجي من مصادرك", "Naje from your sources")
+        tab = "chat"
+        showHeaderMenu = false
+        isRenamingChat = false
+        confirmDeleteChat = false
+    }
+
+    fun handleRenameSourceChat() {
+        val trimmed = renameValue.trim()
+        if (trimmed.isEmpty()) return
+        chatSessionTitle = trimmed
+        isRenamingChat = false
+        showHeaderMenu = false
+        if (!preview) {
+            scope.launch {
+                runCatching {
+                    val cid = activeChatId
+                    if (cid != null) {
+                        Backend.fsPatch(
+                            "chats",
+                            cid,
+                            JSONObject()
+                                .put("type", "najeSource")
+                                .put("title", trimmed)
+                                .put("updatedAt", System.currentTimeMillis()),
+                        )
+                    } else if (Backend.uid != null) {
+                        val created = Backend.newChat("najeSource", trimmed)
+                        activeChatId = created
+                        activeWs?.let { w ->
+                            Backend.fsPatch("chats", created, JSONObject().put("workspaceId", w))
+                        }
+                    }
+                }
+            }
+        }
+        showToast(srcText("تم تحديث اسم الدردشة", "Chat renamed"))
+    }
+
+    fun handleDeleteSourceChat() {
+        if (deletingChat) return
+        deletingChat = true
+        scope.launch {
+            runCatching {
+                val cid = activeChatId
+                if (!preview && cid != null) {
+                    runCatching {
+                        Backend.remoteMessages(cid).forEach { msg ->
+                            val mid = msg.optString("_id")
+                            if (mid.isNotBlank()) runCatching { Backend.fsDelete("messages", mid) }
+                        }
+                    }
+                    runCatching { Backend.fsDelete("chats", cid) }
+                    runCatching { Local.deleteChat(ctx, cid) }
+                }
+            }.onSuccess {
+                showToast(srcText("تم حذف الدردشة", "Chat deleted"))
+                handleNewSourceChat()
+            }.onFailure {
+                showToast(srcText("تعذّر حذف الدردشة", "Could not delete chat"))
+            }
+            deletingChat = false
+            confirmDeleteChat = false
+        }
     }
 
     fun handleAddedResponse(res: JSONObject, fallbackTitle: String, fallbackType: String, fallbackUrl: String = "", fallbackExcerpt: String = "") {
@@ -1469,19 +1770,35 @@ fun SourceLibrary(ws: String?, preview: Boolean, onClose: () -> Unit) {
         }
     }
 
-    fun attachChatImage(uri: Uri) {
-        if (attachedImages.size >= 4) {
-            showToast(srcText("الحد الأقصى 4 صور بالسؤال.", "Maximum 4 images per message."))
-            return
-        }
+    fun attachChatImages(uris: List<Uri>) {
+        if (uris.isEmpty()) return
         scope.launch {
-            runCatching {
-                val mime = ctx.contentResolver.getType(uri) ?: "image/jpeg"
-                val bytes = withContext(Dispatchers.IO) { ctx.contentResolver.openInputStream(uri)?.use { it.readBytes() } }
-                    ?: error(srcText("ما قدرنا نقرأ الصورة.", "Could not read the image."))
-                val dataUrl = "data:$mime;base64,${Base64.encodeToString(bytes, Base64.NO_WRAP)}"
-                attachedImages = (attachedImages + dataUrl).take(4)
-            }.onFailure { e -> showToast(e.message ?: srcText("تعذّر إرفاق الصورة", "Could not attach image")) }
+            var remaining = 4 - attachedImages.size
+            if (remaining <= 0) {
+                showToast(srcText("الحد الأقصى 4 صور بالسؤال.", "Maximum 4 images per message."))
+                return@launch
+            }
+            val added = mutableListOf<String>()
+            for (uri in uris) {
+                if (remaining <= 0) {
+                    showToast(srcText("الحد الأقصى 4 صور بالسؤال.", "Maximum 4 images per message."))
+                    break
+                }
+                runCatching {
+                    val mime = ctx.contentResolver.getType(uri) ?: "image/jpeg"
+                    val bytes = withContext(Dispatchers.IO) { ctx.contentResolver.openInputStream(uri)?.use { it.readBytes() } }
+                        ?: error(srcText("ما قدرنا نقرأ الصورة.", "Could not read the image."))
+                    "data:$mime;base64,${Base64.encodeToString(bytes, Base64.NO_WRAP)}"
+                }.onSuccess { dataUrl ->
+                    added.add(dataUrl)
+                    remaining--
+                }.onFailure { e ->
+                    showToast(e.message ?: srcText("تعذّر إرفاق الصورة", "Could not attach image"))
+                }
+            }
+            if (added.isNotEmpty()) {
+                attachedImages = (attachedImages + added).take(4)
+            }
         }
     }
 
@@ -1519,6 +1836,7 @@ fun SourceLibrary(ws: String?, preview: Boolean, onClose: () -> Unit) {
                     "Based on your approved sources (${items?.size ?: 0}) in ${if (strictLock) "Strict lock" else "Smart access"} mode:\n- I prepared a structured summary file below.",
                 ),
                 documentData = sampleDoc,
+                usageCharged = 0.25,
             )
             messages = messages + userMsg + reply
             return
@@ -1578,6 +1896,14 @@ fun SourceLibrary(ws: String?, preview: Boolean, onClose: () -> Unit) {
                             messages = messages.map { m -> if (m.id == asstId) m.copy(searchSources = parsed) else m }
                         }
                     }
+                    ev.optJSONObject("usage")?.let { u ->
+                        val charged = u.optDouble("charged").takeIf { u.has("charged") && !u.isNull("charged") && !it.isNaN() }
+                            ?: u.optJSONObject("cost")?.optDouble("points")?.takeIf { !it.isNaN() }
+                            ?: u.optDouble("points").takeIf { u.has("points") && !u.isNull("points") && !it.isNaN() }
+                        if (charged != null) {
+                            messages = messages.map { m -> if (m.id == asstId) m.copy(usageCharged = charged) else m }
+                        }
+                    }
                     if (ev.has("newBalance")) {
                         ev.optDouble("newBalance").takeIf { !it.isNaN() }?.let { LiveBalance.set(it) }
                     }
@@ -1601,8 +1927,8 @@ fun SourceLibrary(ws: String?, preview: Boolean, onClose: () -> Unit) {
     val imgPicker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
         if (uri != null) uploadUri(uri, asImage = true)
     }
-    val chatImgPicker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
-        if (uri != null) attachChatImage(uri)
+    val chatImgPicker = rememberLauncherForActivityResult(ActivityResultContracts.GetMultipleContents()) { uris ->
+        if (uris.isNotEmpty()) attachChatImages(uris)
     }
     val speech = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { res ->
         val said = res.data?.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS)?.firstOrNull().orEmpty()
@@ -1618,6 +1944,7 @@ fun SourceLibrary(ws: String?, preview: Boolean, onClose: () -> Unit) {
     val itemsList = items ?: emptyList()
 
     ModalBottomSheet(onDismissRequest = onClose, containerColor = W.canvas) {
+        SystemFontTheme {
         Column(
             Modifier
                 .fillMaxWidth()
@@ -1625,7 +1952,7 @@ fun SourceLibrary(ws: String?, preview: Boolean, onClose: () -> Unit) {
                 .padding(horizontal = 16.dp)
                 .padding(bottom = 16.dp),
         ) {
-            // G10-024 + G10-029: Header with two-pill switcher (Chat vs Sources + count) + 3-dots menu with strict lock toggle + live indicator
+            // G10-024 + G10-029 + G10-059: Header with two-pill switcher (Chat vs Sources + count) + full 3-dots menu + live indicator
             Row(
                 Modifier.fillMaxWidth().padding(bottom = 12.dp),
                 verticalAlignment = Alignment.CenterVertically,
@@ -1640,7 +1967,7 @@ fun SourceLibrary(ws: String?, preview: Boolean, onClose: () -> Unit) {
                         sourcesCount = itemsList.size,
                         onTab = { tab = it },
                     )
-                    // G10-029: Header 3-dots menu containing exact "قفل الإجابة على المصادر" + Lock/Unlock + مقفّل/ذكي badge
+                    // G10-059: Exact NajeSource header 3-dots menu (Start New Chat, Start Same-Type, Rename inline, Manage Sources, Upload, Strict Lock toggle, Delete inline confirm)
                     Box {
                         Box(
                             Modifier
@@ -1654,7 +1981,11 @@ fun SourceLibrary(ws: String?, preview: Boolean, onClose: () -> Unit) {
                                     },
                                 )
                                 .border(1.dp, cardBorder, RoundedCornerShape(10.dp))
-                                .clickable { showHeaderMenu = !showHeaderMenu },
+                                .clickable {
+                                    showHeaderMenu = !showHeaderMenu
+                                    isRenamingChat = false
+                                    confirmDeleteChat = false
+                                },
                             contentAlignment = Alignment.Center,
                         ) {
                             Icon(
@@ -1665,75 +1996,399 @@ fun SourceLibrary(ws: String?, preview: Boolean, onClose: () -> Unit) {
                             )
                         }
 
+                        val menuDivider = if (dark) Color(0xFF27272A) else Color(0xFFF4F4F5)
+                        val menuPrimaryFg = if (dark) Color(0xFFF4F4F5) else Color(0xFF18181B)
+                        val menuSecondaryFg = if (dark) Color(0xFFE4E4E7) else Color(0xFF3F3F46)
+                        val menuIconMuted = if (dark) Color(0xFFA1A1AA) else Color(0xFF71717A)
+                        val menuDangerFg = if (dark) Color(0xFFF87171) else Color(0xFFDC2626)
+
                         DropdownMenu(
                             expanded = showHeaderMenu,
-                            onDismissRequest = { showHeaderMenu = false },
+                            onDismissRequest = {
+                                showHeaderMenu = false
+                                isRenamingChat = false
+                                confirmDeleteChat = false
+                            },
                             containerColor = if (dark) Color(0xFF161923) else Color.White,
                             shape = RoundedCornerShape(16.dp),
+                            border = BorderStroke(1.dp, if (dark) Color(0xFF27272A) else Color(0xFFE4E4E7)),
+                            modifier = Modifier.width(240.dp),
                         ) {
-                            DropdownMenuItem(
-                                leadingIcon = { Icon(LuBookOpen, null, tint = W.muted, modifier = Modifier.size(16.dp)) },
-                                text = { Text(srcText("إدارة وإضافة المصادر", "Manage & add sources"), color = W.ink, fontSize = 12.sp, fontWeight = FontWeight.Bold) },
-                                onClick = { showHeaderMenu = false; tab = "sources" },
-                            )
-                            DropdownMenuItem(
-                                leadingIcon = { Icon(LuSourceUpload, null, tint = W.muted, modifier = Modifier.size(16.dp)) },
-                                text = { Text(srcText("رفع ملف أو PDF كمصدر", "Upload file or PDF"), color = W.ink, fontSize = 12.sp, fontWeight = FontWeight.Bold) },
-                                onClick = { showHeaderMenu = false; docPicker.launch(arrayOf("*/*")) },
-                            )
-                            HorizontalDivider(color = W.line)
-                            DropdownMenuItem(
-                                leadingIcon = {
+                            SystemFontTheme {
+                            Column(
+                                Modifier.fillMaxWidth().padding(horizontal = 6.dp, vertical = 2.dp),
+                                verticalArrangement = Arrangement.spacedBy(2.dp),
+                            ) {
+                                // 1. Start New Chat (primary text chat)
+                                Row(
+                                    Modifier
+                                        .fillMaxWidth()
+                                        .clip(RoundedCornerShape(12.dp))
+                                        .clickable {
+                                            showHeaderMenu = false
+                                            isRenamingChat = false
+                                            confirmDeleteChat = false
+                                            Prefs.setLastChatType(ctx, "text")
+                                            ComposerFocus.request()
+                                            onClose()
+                                        }
+                                        .padding(horizontal = 12.dp, vertical = 8.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                ) {
                                     Icon(
-                                        if (strictLock) LuSourceLock else LuSourceUnlock,
+                                        LuSourceMessageSquarePlus,
                                         null,
-                                        tint = if (strictLock) W.ink else W.muted,
+                                        tint = if (dark) Color(0xFFD4D4D8) else Color(0xFF3F3F46),
                                         modifier = Modifier.size(16.dp),
                                     )
-                                },
-                                text = {
+                                    Text(
+                                        srcText("بدء دردشة جديدة", "Start New Chat"),
+                                        color = menuPrimaryFg,
+                                        fontSize = 12.sp,
+                                        fontWeight = FontWeight.Bold,
+                                    )
+                                }
+
+                                // 2. Start Same-Type Source Chat (getSameTypeStartLabel('najeSource', isRtl))
+                                Row(
+                                    Modifier
+                                        .fillMaxWidth()
+                                        .clip(RoundedCornerShape(12.dp))
+                                        .clickable { handleNewSourceChat() }
+                                        .padding(horizontal = 12.dp, vertical = 8.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                ) {
+                                    Icon(
+                                        LuNewChat,
+                                        null,
+                                        tint = if (dark) Color(0xFF34D399) else Color(0xFF059669),
+                                        modifier = Modifier.size(16.dp),
+                                    )
+                                    Text(
+                                        srcText("بدء دردشة ناجي من مصادرك", "Start Source Chat"),
+                                        color = menuPrimaryFg,
+                                        fontSize = 12.sp,
+                                        fontWeight = FontWeight.Bold,
+                                    )
+                                }
+
+                                HorizontalDivider(Modifier.padding(vertical = 4.dp), thickness = 1.dp, color = menuDivider)
+
+                                // 3. Rename Chat (button or inline rename input card)
+                                if (isRenamingChat) {
+                                    Column(
+                                        Modifier
+                                            .fillMaxWidth()
+                                            .clip(RoundedCornerShape(12.dp))
+                                            .background(if (dark) Color(0xFF18181B) else Color(0xFFFAFAFA))
+                                            .border(1.dp, if (dark) Color(0xFF27272A) else Color(0xFFE4E4E7), RoundedCornerShape(12.dp))
+                                            .padding(8.dp),
+                                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                                    ) {
+                                        Box(
+                                            Modifier
+                                                .fillMaxWidth()
+                                                .height(32.dp)
+                                                .clip(RoundedCornerShape(8.dp))
+                                                .background(if (dark) Color(0xFF27272A) else Color.White)
+                                                .border(1.dp, if (dark) Color(0xFF3F3F46) else Color(0xFFD4D4D8), RoundedCornerShape(8.dp))
+                                                .padding(horizontal = 10.dp),
+                                            contentAlignment = Alignment.CenterStart,
+                                        ) {
+                                            BasicTextField(
+                                                value = renameValue,
+                                                onValueChange = { renameValue = it },
+                                                singleLine = true,
+                                                textStyle = TextStyle(
+                                                    color = if (dark) Color.White else Color(0xFF18181B),
+                                                    fontSize = 12.sp,
+                                                    fontFamily = FontFamily.Default,
+                                                ),
+                                                cursorBrush = SolidColor(W.ink),
+                                                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
+                                                keyboardActions = KeyboardActions(onDone = { handleRenameSourceChat() }),
+                                                modifier = Modifier.fillMaxWidth().focusRequester(renameFocusRequester),
+                                                decorationBox = { inner ->
+                                                    if (renameValue.isEmpty()) {
+                                                        Text(
+                                                            srcText("اكتب اسم الدردشة...", "Enter chat name..."),
+                                                            color = menuIconMuted,
+                                                            fontSize = 12.sp,
+                                                            maxLines = 1,
+                                                        )
+                                                    }
+                                                    inner()
+                                                },
+                                            )
+                                        }
+                                        Row(
+                                            Modifier.fillMaxWidth(),
+                                            horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.End),
+                                            verticalAlignment = Alignment.CenterVertically,
+                                        ) {
+                                            Box(
+                                                Modifier
+                                                    .height(28.dp)
+                                                    .clip(RoundedCornerShape(8.dp))
+                                                    .clickable { isRenamingChat = false }
+                                                    .padding(horizontal = 10.dp),
+                                                contentAlignment = Alignment.Center,
+                                            ) {
+                                                Text(
+                                                    srcText("إلغاء", "Cancel"),
+                                                    color = menuIconMuted,
+                                                    fontSize = 11.sp,
+                                                    fontWeight = FontWeight.Bold,
+                                                )
+                                            }
+                                            val canSaveRename = renameValue.isNotBlank()
+                                            Box(
+                                                Modifier
+                                                    .height(28.dp)
+                                                    .clip(RoundedCornerShape(8.dp))
+                                                    .background(
+                                                        (if (dark) Color.White else Color(0xFF18181B)).copy(
+                                                            alpha = if (canSaveRename) 1f else 0.4f,
+                                                        ),
+                                                    )
+                                                    .clickable(enabled = canSaveRename) { handleRenameSourceChat() }
+                                                    .padding(horizontal = 12.dp),
+                                                contentAlignment = Alignment.Center,
+                                            ) {
+                                                Text(
+                                                    srcText("حفظ", "Save"),
+                                                    color = if (dark) Color(0xFF18181B) else Color.White,
+                                                    fontSize = 11.sp,
+                                                    fontWeight = FontWeight.Bold,
+                                                )
+                                            }
+                                        }
+                                    }
+                                } else {
                                     Row(
-                                        Modifier.fillMaxWidth(),
+                                        Modifier
+                                            .fillMaxWidth()
+                                            .clip(RoundedCornerShape(12.dp))
+                                            .clickable {
+                                                renameValue = chatSessionTitle
+                                                isRenamingChat = true
+                                                confirmDeleteChat = false
+                                            }
+                                            .padding(horizontal = 12.dp, vertical = 8.dp),
                                         verticalAlignment = Alignment.CenterVertically,
                                         horizontalArrangement = Arrangement.spacedBy(10.dp),
                                     ) {
+                                        Icon(LuPencil, null, tint = menuIconMuted, modifier = Modifier.size(16.dp))
                                         Text(
-                                            srcText("قفل الإجابة على المصادر", "Lock answers to sources"),
-                                            color = W.ink,
+                                            srcText("إعادة تسمية الدردشة", "Rename chat"),
+                                            color = menuSecondaryFg,
                                             fontSize = 12.sp,
                                             fontWeight = FontWeight.Bold,
-                                            modifier = Modifier.weight(1f, fill = false),
                                         )
-                                        Box(
-                                            Modifier
-                                                .clip(RoundedCornerShape(6.dp))
-                                                .background(
-                                                    if (strictLock) {
-                                                        if (dark) Color.White else Color(0xFF18181B)
-                                                    } else {
-                                                        if (dark) Color(0xFF27272A) else Color(0xFFF4F4F5)
-                                                    },
-                                                )
-                                                .padding(horizontal = 6.dp, vertical = 2.dp),
-                                        ) {
-                                            Text(
-                                                if (strictLock) srcText("مقفّل", "Locked") else srcText("ذكي", "Smart"),
-                                                color = if (strictLock) {
-                                                    if (dark) Color(0xFF18181B) else Color.White
+                                    }
+                                }
+
+                                // 4. Manage & Add Sources
+                                Row(
+                                    Modifier
+                                        .fillMaxWidth()
+                                        .clip(RoundedCornerShape(12.dp))
+                                        .clickable {
+                                            showHeaderMenu = false
+                                            isRenamingChat = false
+                                            confirmDeleteChat = false
+                                            tab = "sources"
+                                        }
+                                        .padding(horizontal = 12.dp, vertical = 8.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                ) {
+                                    Icon(LuBookOpen, null, tint = menuIconMuted, modifier = Modifier.size(16.dp))
+                                    Text(
+                                        srcText("إدارة وإضافة المصادر", "Manage & add sources"),
+                                        color = menuSecondaryFg,
+                                        fontSize = 12.sp,
+                                        fontWeight = FontWeight.Bold,
+                                    )
+                                }
+
+                                // 5. Upload File or PDF as Source
+                                Row(
+                                    Modifier
+                                        .fillMaxWidth()
+                                        .clip(RoundedCornerShape(12.dp))
+                                        .clickable {
+                                            showHeaderMenu = false
+                                            isRenamingChat = false
+                                            confirmDeleteChat = false
+                                            docPicker.launch(arrayOf("*/*"))
+                                        }
+                                        .padding(horizontal = 12.dp, vertical = 8.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                ) {
+                                    Icon(LuSourceUpload, null, tint = menuIconMuted, modifier = Modifier.size(16.dp))
+                                    Text(
+                                        srcText("رفع ملف أو PDF كمصدر", "Upload file or PDF as source"),
+                                        color = menuSecondaryFg,
+                                        fontSize = 12.sp,
+                                        fontWeight = FontWeight.Bold,
+                                    )
+                                }
+
+                                // 6. Strict Lock Toggle + مقفّل / ذكي badge
+                                Row(
+                                    Modifier
+                                        .fillMaxWidth()
+                                        .clip(RoundedCornerShape(12.dp))
+                                        .clickable {
+                                            toggleStrictLock()
+                                            showHeaderMenu = false
+                                            isRenamingChat = false
+                                            confirmDeleteChat = false
+                                        }
+                                        .padding(horizontal = 12.dp, vertical = 8.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                ) {
+                                    Row(
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                        modifier = Modifier.weight(1f),
+                                    ) {
+                                        Icon(
+                                            if (strictLock) LuSourceLock else LuSourceUnlock,
+                                            null,
+                                            tint = if (strictLock) menuPrimaryFg else menuIconMuted,
+                                            modifier = Modifier.size(16.dp),
+                                        )
+                                        Text(
+                                            srcText("قفل الإجابة على المصادر", "Lock answers to sources"),
+                                            color = menuSecondaryFg,
+                                            fontSize = 12.sp,
+                                            fontWeight = FontWeight.Bold,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis,
+                                        )
+                                    }
+                                    Box(
+                                        Modifier
+                                            .clip(RoundedCornerShape(6.dp))
+                                            .background(
+                                                if (strictLock) {
+                                                    if (dark) Color.White else Color(0xFF18181B)
                                                 } else {
-                                                    W.muted
+                                                    if (dark) Color(0xFF27272A) else Color(0xFFF4F4F5)
                                                 },
-                                                fontSize = 10.sp,
-                                                fontWeight = FontWeight.Bold,
                                             )
+                                            .padding(horizontal = 6.dp, vertical = 2.dp),
+                                    ) {
+                                        Text(
+                                            if (strictLock) srcText("مقفّل", "Locked") else srcText("ذكي", "Smart"),
+                                            color = if (strictLock) {
+                                                if (dark) Color(0xFF18181B) else Color.White
+                                            } else {
+                                                menuIconMuted
+                                            },
+                                            fontSize = 10.sp,
+                                            fontWeight = FontWeight.Bold,
+                                        )
+                                    }
+                                }
+
+                                HorizontalDivider(Modifier.padding(vertical = 4.dp), thickness = 1.dp, color = menuDivider)
+
+                                // 7. Delete Chat (button or inline confirm box)
+                                if (confirmDeleteChat) {
+                                    Column(
+                                        Modifier
+                                            .fillMaxWidth()
+                                            .clip(RoundedCornerShape(12.dp))
+                                            .background(Color(0x14EF4444))
+                                            .border(1.dp, Color(0x33EF4444), RoundedCornerShape(12.dp))
+                                            .padding(8.dp),
+                                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                                    ) {
+                                        Text(
+                                            srcText("تأكيد حذف هالدردشة؟", "Confirm deleting this chat?"),
+                                            color = menuDangerFg,
+                                            fontSize = 11.sp,
+                                            fontWeight = FontWeight.Bold,
+                                        )
+                                        Row(
+                                            Modifier.fillMaxWidth(),
+                                            horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.End),
+                                            verticalAlignment = Alignment.CenterVertically,
+                                        ) {
+                                            Box(
+                                                Modifier
+                                                    .height(28.dp)
+                                                    .clip(RoundedCornerShape(8.dp))
+                                                    .clickable(enabled = !deletingChat) { confirmDeleteChat = false }
+                                                    .padding(horizontal = 10.dp),
+                                                contentAlignment = Alignment.Center,
+                                            ) {
+                                                Text(
+                                                    srcText("إلغاء", "Cancel"),
+                                                    color = if (dark) Color(0xFFD4D4D8) else Color(0xFF52525B),
+                                                    fontSize = 11.sp,
+                                                    fontWeight = FontWeight.Bold,
+                                                )
+                                            }
+                                            Row(
+                                                Modifier
+                                                    .height(28.dp)
+                                                    .clip(RoundedCornerShape(8.dp))
+                                                    .background(Color(0xFFDC2626).copy(alpha = if (deletingChat) 0.5f else 1f))
+                                                    .clickable(enabled = !deletingChat) { handleDeleteSourceChat() }
+                                                    .padding(horizontal = 12.dp),
+                                                verticalAlignment = Alignment.CenterVertically,
+                                                horizontalArrangement = Arrangement.spacedBy(4.dp),
+                                            ) {
+                                                if (deletingChat) {
+                                                    CircularProgressIndicator(
+                                                        Modifier.size(12.dp),
+                                                        strokeWidth = 1.6.dp,
+                                                        color = Color.White,
+                                                    )
+                                                } else {
+                                                    Icon(LuTrash2, null, tint = Color.White, modifier = Modifier.size(12.dp))
+                                                }
+                                                Text(
+                                                    srcText("حذف", "Delete"),
+                                                    color = Color.White,
+                                                    fontSize = 11.sp,
+                                                    fontWeight = FontWeight.Bold,
+                                                )
+                                            }
                                         }
                                     }
-                                },
-                                onClick = {
-                                    toggleStrictLock()
-                                    showHeaderMenu = false
-                                },
-                            )
+                                } else {
+                                    Row(
+                                        Modifier
+                                            .fillMaxWidth()
+                                            .clip(RoundedCornerShape(12.dp))
+                                            .clickable {
+                                                confirmDeleteChat = true
+                                                isRenamingChat = false
+                                            }
+                                            .padding(horizontal = 12.dp, vertical = 8.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                    ) {
+                                        Icon(LuTrash2, null, tint = menuDangerFg, modifier = Modifier.size(16.dp))
+                                        Text(
+                                            srcText("حذف الدردشة", "Delete chat"),
+                                            color = menuDangerFg,
+                                            fontSize = 12.sp,
+                                            fontWeight = FontWeight.Bold,
+                                        )
+                                    }
+                                }
+                            }
+                            }
                         }
                     }
 
@@ -1868,10 +2523,15 @@ fun SourceLibrary(ws: String?, preview: Boolean, onClose: () -> Unit) {
                                         }
                                         if (m.content.isNotBlank() && (!sending || m.id != messages.lastOrNull()?.id)) {
                                             val copied = copiedMsgId == m.id
+                                            val footerTint = if (dark) Color(0xFF71717A) else Color(0xFFA1A1AA)
+                                            // G10-060: Copy button + 10sp mono tabular-nums per-message usage (balance remains drawer-only per RULE)
                                             Row(
-                                                Modifier
-                                                    .padding(top = 4.dp)
-                                                    .clickable {
+                                                Modifier.padding(top = 6.dp),
+                                                verticalAlignment = Alignment.CenterVertically,
+                                                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                                            ) {
+                                                Row(
+                                                    Modifier.clickable {
                                                         copyToClipboard(ctx, "source-reply", m.content)
                                                         copiedMsgId = m.id
                                                         showToast(srcText("اننسخ الرد", "Reply copied"))
@@ -1880,20 +2540,32 @@ fun SourceLibrary(ws: String?, preview: Boolean, onClose: () -> Unit) {
                                                             if (copiedMsgId == m.id) copiedMsgId = null
                                                         }
                                                     },
-                                                verticalAlignment = Alignment.CenterVertically,
-                                                horizontalArrangement = Arrangement.spacedBy(4.dp),
-                                            ) {
-                                                Icon(
-                                                    if (copied) LuCheck else LuCopy,
-                                                    null,
-                                                    tint = if (copied) Color(0xFF10B981) else W.muted,
-                                                    modifier = Modifier.size(12.dp),
-                                                )
-                                                Text(
-                                                    if (copied) srcText("تم النسخ", "Copied") else srcText("نسخ", "Copy"),
-                                                    color = W.muted,
-                                                    fontSize = 11.sp,
-                                                )
+                                                    verticalAlignment = Alignment.CenterVertically,
+                                                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                                                ) {
+                                                    Icon(
+                                                        if (copied) LuCheck else LuCopy,
+                                                        null,
+                                                        tint = if (copied) Color(0xFF10B981) else footerTint,
+                                                        modifier = Modifier.size(12.dp),
+                                                    )
+                                                    Text(
+                                                        if (copied) srcText("تم النسخ", "Copied") else srcText("نسخ", "Copy"),
+                                                        color = footerTint,
+                                                        fontSize = 11.sp,
+                                                        fontWeight = FontWeight.Medium,
+                                                    )
+                                                }
+                                                m.usageCharged?.let { charged ->
+                                                    val formatted = String.format(Locale.US, "%.2f", charged)
+                                                    Text(
+                                                        text = srcText("التكلفة: $formatted نقطة", "Cost: $formatted points"),
+                                                        color = footerTint,
+                                                        fontSize = 10.sp,
+                                                        fontFamily = FontFamily.Monospace,
+                                                        style = TextStyle(fontFeatureSettings = "tnum"),
+                                                    )
+                                                }
                                             }
                                         }
                                     }
@@ -2267,6 +2939,7 @@ fun SourceLibrary(ws: String?, preview: Boolean, onClose: () -> Unit) {
                 }
             }
         }
+        }
     }
 
     // G10-052: Exact NajeSource lite-only model tier & low/medium/high thinking depth selector
@@ -2354,7 +3027,7 @@ fun NajeSourceModelTierSheet(
     thinkingLevel: String,
     onSelectThinking: (String) -> Unit,
     onDismiss: () -> Unit,
-) {
+) = SystemFontTheme {
     val dark = IsDark
     val activeDepth = normalizeSourceThinkingLevel(thinkingLevel)
     val cardBg = if (dark) Color(0xFF18181B) else Color(0xFFF4F4F5)
@@ -2566,6 +3239,7 @@ fun NajeFeaturePaywallModal(
         onDismissRequest = onClose,
         properties = DialogProperties(usePlatformDefaultWidth = false),
     ) {
+        SystemFontTheme {
         Box(
             Modifier
                 .fillMaxSize()
@@ -2683,6 +3357,7 @@ fun NajeFeaturePaywallModal(
                 }
             }
         }
+        }
     }
 }
 
@@ -2793,7 +3468,7 @@ fun NajeSourceWorkspaceModal(
     onClose: () -> Unit,
     onAddDriveUrl: (String) -> Unit,
     onPickDriveFile: () -> Unit,
-) {
+) = SystemFontTheme {
     val ctx = LocalContext.current
     val dark = IsDark
     val en = Lang.en

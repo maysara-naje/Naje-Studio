@@ -133,6 +133,7 @@ data class BotTask(
     val links: List<BotResultLink> = emptyList(),
     val createdAt: Long = 0L,
     val insufficientJson: JSONObject? = null,
+    val usageCharged: Double? = null,
 )
 
 data class BotRoutine(
@@ -297,6 +298,11 @@ internal fun JSONObject.toBotTask(): BotTask {
     val links = optJSONArray("links").objs().map {
         BotResultLink(it.optString("url"), it.optString("kind", "file"), it.optString("title"))
     }
+    val usageObj = optJSONObject("usage")
+    val charged = usageObj?.optDouble("charged")?.takeIf { usageObj.has("charged") && !usageObj.isNull("charged") && !it.isNaN() }
+        ?: usageObj?.optJSONObject("cost")?.optDouble("points")?.takeIf { !it.isNaN() }
+        ?: optDouble("charged").takeIf { has("charged") && !isNull("charged") && !it.isNaN() }
+        ?: optDouble("points").takeIf { has("points") && !isNull("points") && !it.isNaN() }
     return BotTask(
         id = optString("id"),
         goal = optString("goal"),
@@ -309,6 +315,7 @@ internal fun JSONObject.toBotTask(): BotTask {
         links = links,
         createdAt = optLong("createdAt", 0L),
         insufficientJson = optJSONObject("insufficient"),
+        usageCharged = charged,
     )
 }
 
@@ -690,6 +697,7 @@ internal fun previewBotTasks(): List<BotTask> {
             ),
             note = b("حسب صندوق المعلومات (2023): المدينة 174,387، والمنطقة الحضرية 431,584.", "From the infobox (2023): city 174,387, metro 431,584."),
             createdAt = now - 600_000,
+            usageCharged = 0.35,
         ),
     )
 }
@@ -786,7 +794,7 @@ internal fun stepTitle(step: BotStep): String {
 
 /** Drawer section: full dynamic sorted bots list + needs-permission rows + channels + desk shortcuts. */
 @Composable
-fun BotsSection(preview: Boolean, onOpen: (Bot) -> Unit, onNew: () -> Unit) {
+fun BotsSection(preview: Boolean, onOpen: (Bot) -> Unit, onNew: () -> Unit) = SystemFontTheme {
     var bots by remember { mutableStateOf(if (preview) Bots.samples else emptyList()) }
     var channels by remember { mutableStateOf(if (preview) Bots.sampleChannels else emptyList()) }
     var showArchived by remember { mutableStateOf(false) }
@@ -1064,7 +1072,7 @@ internal fun BotsSidebarContent(
 
 /** Full-screen bot surface: chat (default), profile, live computer, channels, and desk panels. */
 @Composable
-fun BotScreen(preview: Boolean, start: Bot?, startView: String = "chat", onClose: () -> Unit) {
+fun BotScreen(preview: Boolean, start: Bot?, startView: String = "chat", onClose: () -> Unit) = SystemFontTheme {
     val scope = rememberCoroutineScope()
     val initialPendingView = remember { BotNav.pendingView.also { BotNav.pendingView = null } }
     val initialPendingChannel = remember { BotNav.pendingChannelId.also { BotNav.pendingChannelId = null } }
@@ -1549,6 +1557,13 @@ private fun BotStarterCard(
 
 // ── G10-006 & G10-015 & G10-017 & G10-019 & G10-020: BotChat ────────────────
 
+private data class BotComposerAttachment(
+    val id: String,
+    val name: String,
+    val serverPath: String,
+    val imageDataUrl: String? = null,
+)
+
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun BotChat(
@@ -1568,6 +1583,7 @@ private fun BotChat(
     val listState = rememberLazyListState()
 
     var input by remember { mutableStateOf("") }
+    var attachedItems by remember(bot.id) { mutableStateOf<List<BotComposerAttachment>>(emptyList()) }
     var query by remember { mutableStateOf("") }
     var more by remember { mutableStateOf(false) }
     var summaryTask by remember { mutableStateOf<BotTask?>(null) }
@@ -1590,17 +1606,29 @@ private fun BotChat(
 
     val attachFile = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri: Uri? ->
         if (uri == null) return@rememberLauncherForActivityResult
+        if (attachedItems.size >= 4) {
+            err = b("الحد الأقصى 4 مرفقات.", "Maximum 4 attachments.")
+            return@rememberLauncherForActivityResult
+        }
         scope.launch {
             runCatching {
                 val fileName = ctx.contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use { c ->
                     if (c.moveToFirst()) c.getString(0) else null
                 } ?: "file"
+                val mime = ctx.contentResolver.getType(uri).orEmpty()
                 val bytes = withContext(Dispatchers.IO) { ctx.contentResolver.openInputStream(uri)?.use { it.readBytes() } }
                     ?: error(b("ما قدرنا نقرأ الملف.", "Could not read the file."))
                 if (bytes.size > 1_500_000) error(b("الملف أكبر من ١٫٥ ميغا.", "The file is over 1.5 MB."))
-                val path = if (preview) "/home/bot/$fileName" else Bots.computerUpload(fileName, Base64.encodeToString(bytes, Base64.NO_WRAP))
-                val line = b("الملف على الكمبيوتر: $path", "File on the computer: $path")
-                input = if (input.isBlank()) line else "${input.trim()}\n$line"
+                val b64 = Base64.encodeToString(bytes, Base64.NO_WRAP)
+                val path = if (preview) "/home/bot/$fileName" else Bots.computerUpload(fileName, b64)
+                val imgUrl = if (mime.startsWith("image/", ignoreCase = true)) "data:$mime;base64,$b64" else null
+                attachedItems = (attachedItems + BotComposerAttachment(
+                    id = "bot-att-${System.currentTimeMillis()}-${attachedItems.size}",
+                    name = fileName,
+                    serverPath = path,
+                    imageDataUrl = imgUrl,
+                )).take(4)
+                err = null
             }.onFailure { err = it.message }
         }
     }
@@ -1929,9 +1957,24 @@ private fun BotChat(
                     value = input,
                     onValueChange = { input = it },
                     placeholder = b("رسالة إلى ${bot.name}", "Message ${bot.name}"),
+                    attachments = attachedItems.map { att ->
+                        if (att.imageDataUrl != null) {
+                            ComposerAttachmentItem.Image(id = att.id, src = att.imageDataUrl, title = att.name)
+                        } else {
+                            ComposerAttachmentItem.File(id = att.id, name = att.name)
+                        }
+                    },
+                    onRemoveAttachment = { idx ->
+                        attachedItems = attachedItems.filterIndexed { i, _ -> i != idx }
+                    },
                     onSend = {
                         Haptic.confirm(view)
-                        send(input)
+                        val attLines = attachedItems.map { a ->
+                            b("الملف على الكمبيوتر: ${a.serverPath}", "File on the computer: ${a.serverPath}")
+                        }
+                        val combined = (listOfNotNull(input.trim().takeIf { it.isNotEmpty() }) + attLines).joinToString("\n")
+                        attachedItems = emptyList()
+                        send(combined)
                     },
                     onMic = {
                         val i = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH)
@@ -1968,81 +2011,91 @@ internal fun BotRtlComposer(
     onAttach: (() -> Unit)? = null,
     replyLabel: String? = null,
     onClearReply: (() -> Unit)? = null,
+    attachments: List<ComposerAttachmentItem> = emptyList(),
+    onRemoveAttachment: (Int) -> Unit = {},
 ) {
-    val ready = value.isNotBlank()
+    val ready = value.isNotBlank() || attachments.isNotEmpty()
     Column(
         Modifier
             .fillMaxWidth()
             .clip(RoundedCornerShape(24.dp))
             .background(Tw.well)
-            .border(1.dp, Tw.border90, RoundedCornerShape(24.dp))
-            .padding(horizontal = 10.dp, vertical = 8.dp),
+            .border(1.dp, Tw.border90, RoundedCornerShape(24.dp)),
     ) {
-        if (!replyLabel.isNullOrBlank()) {
-            Row(
-                Modifier.fillMaxWidth().padding(horizontal = 6.dp, vertical = 2.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                Text(replyLabel, color = W.muted, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
-                if (onClearReply != null) {
-                    Text(b("إلغاء", "Cancel"), color = W.ink, fontSize = 12.sp, modifier = Modifier.clickable(onClick = onClearReply))
-                }
-            }
-        }
+        // G10-058: Removable attachment chips tray above textarea (max 4)
+        NajeComposerAttachmentTray(
+            items = attachments,
+            onRemove = onRemoveAttachment,
+            removeLabel = b("إزالة", "Remove"),
+        )
 
-        // Physical LTR row so Send + Mic are ALWAYS on the LEFT and "+" is ALWAYS on the RIGHT
-        CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
-            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                // LEFT: Send button (always send, never stop) + Mic
-                Box(
-                    Modifier
-                        .size(36.dp)
-                        .pressScale(.92f)
-                        .clip(CircleShape)
-                        .background(if (ready) W.ink else W.zinc100)
-                        .clickable(enabled = ready, onClick = onSend),
-                    contentAlignment = Alignment.Center,
+        Column(Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 8.dp)) {
+            if (!replyLabel.isNullOrBlank()) {
+                Row(
+                    Modifier.fillMaxWidth().padding(horizontal = 6.dp, vertical = 2.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
-                    Icon(LuArrowUpBold, b("إرسال", "Send"), tint = if (ready) W.inverse else W.muted, modifier = Modifier.size(16.dp))
-                }
-                Spacer(Modifier.width(4.dp))
-                Box(
-                    Modifier.size(36.dp).clip(CircleShape).clickable(onClick = onMic),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Icon(LuMic, b("صوت", "Voice"), tint = W.icon, modifier = Modifier.size(18.dp))
-                }
-
-                // CENTER: Text input in natural locale direction
-                Box(Modifier.weight(1f).padding(horizontal = 8.dp, vertical = 6.dp)) {
-                    CompositionLocalProvider(LocalLayoutDirection provides if (Lang.en) LayoutDirection.Ltr else LayoutDirection.Rtl) {
-                        BasicTextField(
-                            value = value,
-                            onValueChange = onValueChange,
-                            textStyle = TextStyle(color = W.ink, fontSize = 15.sp, lineHeight = 22.sp),
-                            cursorBrush = SolidColor(W.ink),
-                            maxLines = 5,
-                            modifier = Modifier.fillMaxWidth(),
-                            decorationBox = { inner ->
-                                Box(Modifier.fillMaxWidth()) {
-                                    if (value.isEmpty()) {
-                                        Text(placeholder, color = W.muted, fontSize = 15.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                                    }
-                                    inner()
-                                }
-                            },
-                        )
+                    Text(replyLabel, color = W.muted, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+                    if (onClearReply != null) {
+                        Text(b("إلغاء", "Cancel"), color = W.ink, fontSize = 12.sp, modifier = Modifier.clickable(onClick = onClearReply))
                     }
                 }
+            }
 
-                // RIGHT: "+" attach file button
-                if (onAttach != null) {
+            // Physical LTR row so Send + Mic are ALWAYS on the LEFT and "+" is ALWAYS on the RIGHT
+            CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                    // LEFT: Send button (always send, never stop) + Mic
                     Box(
-                        Modifier.size(36.dp).clip(CircleShape).clickable(onClick = onAttach),
+                        Modifier
+                            .size(36.dp)
+                            .pressScale(.92f)
+                            .clip(CircleShape)
+                            .background(if (ready) W.ink else W.zinc100)
+                            .clickable(enabled = ready, onClick = onSend),
                         contentAlignment = Alignment.Center,
                     ) {
-                        Icon(LuPlus, b("إرفاق ملف", "Attach file"), tint = W.icon, modifier = Modifier.size(18.dp))
+                        Icon(LuArrowUpBold, b("إرسال", "Send"), tint = if (ready) W.inverse else W.muted, modifier = Modifier.size(16.dp))
+                    }
+                    Spacer(Modifier.width(4.dp))
+                    Box(
+                        Modifier.size(36.dp).clip(CircleShape).clickable(onClick = onMic),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Icon(LuMic, b("صوت", "Voice"), tint = W.icon, modifier = Modifier.size(18.dp))
+                    }
+
+                    // CENTER: Text input in natural locale direction
+                    Box(Modifier.weight(1f).padding(horizontal = 8.dp, vertical = 6.dp)) {
+                        CompositionLocalProvider(LocalLayoutDirection provides if (Lang.en) LayoutDirection.Ltr else LayoutDirection.Rtl) {
+                            BasicTextField(
+                                value = value,
+                                onValueChange = onValueChange,
+                                textStyle = TextStyle(color = W.ink, fontSize = 15.sp, lineHeight = 22.sp, fontFamily = FontFamily.Default),
+                                cursorBrush = SolidColor(W.ink),
+                                maxLines = 5,
+                                modifier = Modifier.fillMaxWidth(),
+                                decorationBox = { inner ->
+                                    Box(Modifier.fillMaxWidth()) {
+                                        if (value.isEmpty()) {
+                                            Text(placeholder, color = W.muted, fontSize = 15.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                        }
+                                        inner()
+                                    }
+                                },
+                            )
+                        }
+                    }
+
+                    // RIGHT: "+" attach file button
+                    if (onAttach != null) {
+                        Box(
+                            Modifier.size(36.dp).clip(CircleShape).clickable(onClick = onAttach),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Icon(LuPlus, b("إرفاق ملف", "Attach file"), tint = W.icon, modifier = Modifier.size(18.dp))
+                        }
                     }
                 }
             }
@@ -2066,6 +2119,8 @@ private fun BotTaskTurn(
     onSaveSkill: () -> Unit,
 ) {
     val ctx = LocalContext.current
+    val scope = rememberCoroutineScope()
+    var copiedReply by remember(task.id) { mutableStateOf(false) }
     var showShot by remember(task.id) { mutableStateOf(false) }
     val shotBitmap = remember(task.shot) { if (task.shot.isNotBlank()) decodeBase64Bitmap(task.shot) else null }
 
@@ -2159,6 +2214,52 @@ private fun BotTaskTurn(
                         fontFamily = FontFamily.Monospace,
                         style = TextStyle(fontFeatureSettings = "tnum"),
                     )
+                }
+
+                // G10-060: Completed reply footer with Copy button + 10sp mono tabular-nums usage line (balance stays drawer-only per RULE)
+                if (task.status == "completed" && body.isNotBlank()) {
+                    val footerTint = if (IsDark) Color(0xFF71717A) else Color(0xFFA1A1AA)
+                    Row(
+                        Modifier.padding(top = 2.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    ) {
+                        Row(
+                            Modifier.clickable {
+                                copyToClipboard(ctx, bot.name, body)
+                                copiedReply = true
+                                scope.launch {
+                                    delay(1600)
+                                    copiedReply = false
+                                }
+                            },
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(4.dp),
+                        ) {
+                            Icon(
+                                if (copiedReply) LuCheck else LuCopy,
+                                null,
+                                tint = if (copiedReply) Color(0xFF10B981) else footerTint,
+                                modifier = Modifier.size(12.dp),
+                            )
+                            Text(
+                                if (copiedReply) b("تم النسخ", "Copied") else b("نسخ", "Copy"),
+                                color = footerTint,
+                                fontSize = 11.sp,
+                                fontWeight = FontWeight.Medium,
+                            )
+                        }
+                        task.usageCharged?.let { charged ->
+                            val formatted = String.format(Locale.US, "%.2f", charged)
+                            Text(
+                                text = b("التكلفة: $formatted نقطة", "Cost: $formatted points"),
+                                color = footerTint,
+                                fontSize = 10.sp,
+                                fontFamily = FontFamily.Monospace,
+                                style = TextStyle(fontFeatureSettings = "tnum"),
+                            )
+                        }
+                    }
                 }
 
                 // G10-023: Shot toggle + image display (max-h-56 = 224dp, object-contain, bordered elevated)
@@ -2935,7 +3036,7 @@ internal fun BotUnderlineInput(
         BasicTextField(
             value = value,
             onValueChange = onValueChange,
-            textStyle = TextStyle(color = W.ink, fontSize = fontSize, lineHeight = (fontSize.value + 7f).sp),
+            textStyle = TextStyle(color = W.ink, fontSize = fontSize, lineHeight = (fontSize.value + 7f).sp, fontFamily = FontFamily.Default),
             cursorBrush = SolidColor(W.ink),
             singleLine = minLines == 1,
             minLines = minLines,

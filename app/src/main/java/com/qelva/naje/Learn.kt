@@ -28,7 +28,7 @@ import org.json.JSONObject
  * Learn with NAJE — notebooks grounded in the user's sources.
  * Wired to live `/v1/learn/`… (REQUESTS_AUDIT #84, DETAILS §23).
  */
-@Composable fun LearnStudio(preview: Boolean) {
+@Composable fun LearnStudio(preview: Boolean) = SystemFontTheme {
     val scope = rememberCoroutineScope()
     var notebooks by remember { mutableStateOf<List<JSONObject>>(if (preview) listOf(
         JSONObject().put("id", "demo").put("title", if (Lang.en) "Photosynthesis" else "التمثيل الضوئي").put("sourceCount", 3)
@@ -58,7 +58,7 @@ import org.json.JSONObject
     if (openId != null) {
         LearnNotebook(preview, openId!!, notebooks.firstOrNull { it.optString("id").ifBlank { it.optString("_id") } == openId }?.optString("title") ?: "")
         { openId = null; scope.launch { if (!preview) runCatching { notebooks = Backend.learnNotebooks() } } }
-        return
+        return@SystemFontTheme
     }
 
     Column(Modifier.fillMaxSize()) {

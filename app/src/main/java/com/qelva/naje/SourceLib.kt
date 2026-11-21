@@ -1,11 +1,17 @@
 package com.qelva.naje
 
+import android.content.Context
+import android.content.Intent
 import android.net.Uri
 import android.provider.OpenableColumns
+import android.speech.RecognizerIntent
 import android.util.Base64
 import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -13,7 +19,9 @@ import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.verticalScroll
@@ -28,21 +36,32 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.core.content.FileProvider
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import org.json.JSONArray
 import org.json.JSONObject
+import java.io.File
 
 private fun srcText(ar: String, en: String) = if (Lang.en) en else ar
 
@@ -77,6 +96,632 @@ private val LuSourceTable2: ImageVector by lazy {
 }
 private val LuSourceUpload: ImageVector by lazy {
     lu("upload", "M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4", "m17 8-5-5-5 5", "M12 3v12")
+}
+private val LuSourceLock: ImageVector by lazy {
+    lu("lock", "M5 11H19A2 2 0 0 1 21 13V20A2 2 0 0 1 19 22H5A2 2 0 0 1 3 20V13A2 2 0 0 1 5 11z", "M7 11V7a5 5 0 0 1 10 0v4")
+}
+private val LuSourceUnlock: ImageVector by lazy {
+    lu("unlock", "M5 11H19A2 2 0 0 1 21 13V20A2 2 0 0 1 19 22H5A2 2 0 0 1 3 20V13A2 2 0 0 1 5 11z", "M7 11V7a5 5 0 0 1 9.9-1")
+}
+
+// G10-028: Exact SOURCE_PHRASES from useLivePlaceholder.ts
+val NAJE_SOURCE_PHRASES_AR = listOf(
+    "اسأل عن أي تفصيل دقيق جوا ملفاتك ومستنداتك المرفوعة…",
+    "استخراج فوري للمعلومات وصياغة ملخصات ذكية من مصادرك…",
+    "مقارنة المستندات والتحقق من الحقائق بدقة عالية…",
+    "بحث دقيق بملفات PDF والروابط والنصوص اللي ضفتها…",
+)
+val NAJE_SOURCE_PHRASES_EN = listOf(
+    "Ask about any detail inside your uploaded files and documents…",
+    "Instant extraction and smart summaries grounded in your sources…",
+    "Compare documents and verify facts with precision…",
+    "Deep search across the PDFs, links, and notes you added…",
+)
+
+@Composable
+fun rememberLiveSourcePlaceholder(enabled: Boolean = true): String {
+    val still = LocalStill.current
+    val phrases = if (Lang.en) NAJE_SOURCE_PHRASES_EN else NAJE_SOURCE_PHRASES_AR
+    var idx by remember { mutableIntStateOf(0) }
+    LaunchedEffect(enabled, still, phrases.size) {
+        if (!enabled || still || phrases.size <= 1) return@LaunchedEffect
+        while (true) {
+            delay(4500)
+            idx = (idx + 1) % phrases.size
+        }
+    }
+    return phrases[idx % phrases.size]
+}
+
+data class SourceChatMessage(
+    val id: String,
+    val role: String, // "user" | "assistant"
+    val content: String,
+    val images: List<String> = emptyList(),
+    val searchSources: List<Pair<String, String>> = emptyList(),
+    val documentData: JSONObject? = null,
+)
+
+/**
+ * G10-029: Exact NajeSource strict lock toggle button (NajeSource.tsx lines 1707-1722).
+ * Locked: bg-zinc-900 / dark:bg-white, inverted ink; Unlocked: bg-white / dark:bg-zinc-900, zinc border.
+ */
+@Composable
+fun NajeSourceStrictLockButton(
+    strictLock: Boolean,
+    enabled: Boolean = true,
+    onToggle: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val dark = IsDark
+    val bg = when {
+        strictLock && dark -> Color.White
+        strictLock -> Color(0xFF18181B)
+        dark -> Color(0xFF18181B)
+        else -> Color.White
+    }
+    val borderColor = when {
+        strictLock && dark -> Color.White
+        strictLock -> Color(0xFF18181B)
+        dark -> Color(0xFF27272A)
+        else -> Color(0xFFE4E4E7)
+    }
+    val tint = when {
+        strictLock && dark -> Color(0xFF18181B)
+        strictLock -> Color.White
+        dark -> Color(0xFFD4D4D8)
+        else -> Color(0xFF52525B)
+    }
+    val desc = if (strictLock) {
+        srcText("إلغاء قفل المصادر الصارم", "Disable strict source lock")
+    } else {
+        srcText("قفل الإجابة على المصادر بس", "Lock answers strictly to sources")
+    }
+    Box(
+        modifier = modifier
+            .size(36.dp)
+            .pressScale(.94f)
+            .clip(RoundedCornerShape(12.dp))
+            .background(bg)
+            .border(1.dp, borderColor, RoundedCornerShape(12.dp))
+            .clickable(enabled = enabled, onClick = onToggle)
+            .semantics {
+                selected = strictLock
+                contentDescription = desc
+            },
+        contentAlignment = Alignment.Center,
+    ) {
+        Icon(
+            imageVector = if (strictLock) LuSourceLock else LuSourceUnlock,
+            contentDescription = desc,
+            tint = tint,
+            modifier = Modifier.size(16.dp),
+        )
+    }
+}
+
+/**
+ * G10-030: Exact NajeSource generated document card (NajeSource.tsx lines 1456-1491).
+ * Renders DeckPreview when documentData.slides is present; otherwise renders bordered elevated
+ * file card with FileText icon well, LTR filename, uppercase extension, and Download button with spinner.
+ */
+@Composable
+fun NajeSourceDocumentCard(
+    docData: JSONObject,
+    downloading: Boolean,
+    onDownload: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val slides = docData.optJSONArray("slides")
+    if (slides != null && slides.length() > 0) {
+        DeckPreview(
+            title = docData.optString("title").ifBlank { srcText("عرض تقديمي", "Presentation") },
+            slides = slides,
+            theme = docData.optJSONObject("theme"),
+            modifier = modifier.padding(top = 10.dp),
+        )
+        return
+    }
+
+    val dark = IsDark
+    val cardBg = if (dark) Color(0xB318181B) else Color(0xCCFAFAFA)
+    val cardBorder = if (dark) Color(0xFF27272A) else Color(0xE6E4E4E7)
+    val iconWellBg = if (dark) Color(0xFF27272A) else Color.White
+    val iconWellBorder = if (dark) Color(0xFF3F3F46) else Color(0xFFE4E4E7)
+    val btnBg = if (dark) Color.White else Color(0xFF18181B)
+    val btnFg = if (dark) Color(0xFF18181B) else Color.White
+
+    val filename = docData.optString("filename").ifBlank {
+        docData.optString("title").ifBlank { "naje-file" }
+    }
+    val ext = docData.optString("extension").ifBlank {
+        docData.optString("type").ifBlank { "FILE" }
+    }.uppercase()
+
+    Row(
+        modifier = modifier
+            .fillMaxWidth()
+            .padding(top = 10.dp)
+            .clip(RoundedCornerShape(12.dp))
+            .background(cardBg)
+            .border(1.dp, cardBorder, RoundedCornerShape(12.dp))
+            .padding(12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+        Row(
+            modifier = Modifier.weight(1f),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            Box(
+                Modifier
+                    .size(36.dp)
+                    .clip(RoundedCornerShape(8.dp))
+                    .background(iconWellBg)
+                    .border(1.dp, iconWellBorder, RoundedCornerShape(8.dp)),
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(LuFileText, null, tint = if (dark) Color(0xFFF4F4F5) else Color(0xFF27272A), modifier = Modifier.size(16.dp))
+            }
+            Column(Modifier.weight(1f)) {
+                CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
+                    Text(
+                        text = filename,
+                        color = if (dark) Color.White else Color(0xFF18181B),
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.ExtraBold,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+                Text(
+                    text = ext,
+                    color = if (dark) Color(0xFFA1A1AA) else Color(0xFF71717A),
+                    fontSize = 10.sp,
+                    fontFamily = FontFamily.Monospace,
+                    maxLines = 1,
+                )
+            }
+        }
+
+        Row(
+            modifier = Modifier
+                .pressScale(.96f)
+                .clip(RoundedCornerShape(8.dp))
+                .background(if (downloading) btnBg.copy(alpha = 0.55f) else btnBg)
+                .clickable(enabled = !downloading, onClick = onDownload)
+                .padding(horizontal = 12.dp, vertical = 7.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            if (downloading) {
+                CircularProgressIndicator(Modifier.size(14.dp), strokeWidth = 1.6.dp, color = btnFg)
+            } else {
+                Icon(LuDownload, null, tint = btnFg, modifier = Modifier.size(14.dp))
+            }
+            Text(
+                text = if (downloading) srcText("عم يحمّل…", "Downloading…") else srcText("تنزيل الملف", "Download file"),
+                color = btnFg,
+                fontSize = 12.sp,
+                fontWeight = FontWeight.Bold,
+                maxLines = 1,
+            )
+        }
+    }
+}
+
+private suspend fun downloadAndShareSourceDoc(ctx: Context, docData: JSONObject): Result<File> = runCatching {
+    val ext = docData.optString("extension").ifBlank { docData.optString("type").ifBlank { "txt" } }.lowercase()
+    val rawName = docData.optString("filename").ifBlank {
+        "${docData.optString("title").ifBlank { "naje-file" }}.$ext"
+    }
+    val safeName = rawName.replace(Regex("[^\\p{L}\\p{N}._\\- ]"), "_").ifBlank { "naje-file.$ext" }
+    val dir = File(ctx.cacheDir, "docs").apply { mkdirs() }
+    val target = File(dir, safeName)
+
+    val textBody = docData.optString("textBody")
+    val base64 = docData.optString("base64")
+    val artifactId = docData.optString("artifactId")
+
+    withContext(Dispatchers.IO) {
+        when {
+            textBody.isNotEmpty() -> target.writeText(textBody)
+            base64.length > 16 -> {
+                val decoded = Base64.decode(base64.substringAfter(","), Base64.DEFAULT)
+                target.writeBytes(decoded)
+            }
+            artifactId.isNotBlank() -> Backend.downloadGet("/api/artifacts/$artifactId", target)
+            else -> error(srcText("ما قدرنا نحمّل الملف حالياً.", "Could not download the file right now."))
+        }
+    }
+
+    val uri = FileProvider.getUriForFile(ctx, ctx.packageName + ".files", target)
+    val mime = docData.optString("mimeType").ifBlank { "*/*" }
+    val shareIntent = Intent(Intent.ACTION_SEND)
+        .setType(mime)
+        .putExtra(Intent.EXTRA_STREAM, uri)
+        .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+    withContext(Dispatchers.Main) {
+        ctx.startActivity(Intent.createChooser(shareIntent, safeName))
+    }
+    target
+}
+
+/**
+ * G10-028: Exact NajeSource Composer following OWNER STANDING RULES:
+ * - Floating transparent dock around the card
+ * - Rounded-3xl card (#F4F4F7 light / #131620 dark) with soft shadow
+ * - ComposerAttachmentTray for up to 4 attached images with remove button
+ * - 15sp textarea with dynamic SOURCE_PHRASES placeholder
+ * - Toolbar: physical LEFT = Send (ALWAYS send, never stop) + Mic;
+ *            physical RIGHT = Strict Lock button + Naje Source Lite-only tier pill + "+" attach menu
+ */
+@Composable
+fun NajeSourceComposer(
+    value: String,
+    onValueChange: (String) -> Unit,
+    sourcesCount: Int,
+    attachedImages: List<String>,
+    onRemoveImage: (Int) -> Unit,
+    strictLock: Boolean,
+    onToggleStrictLock: () -> Unit,
+    thinkingLevel: String,
+    onOpenModelSheet: () -> Unit,
+    sending: Boolean,
+    adding: Boolean,
+    onSend: () -> Unit,
+    onMic: () -> Unit,
+    onUploadDoc: () -> Unit,
+    onPickChatImage: () -> Unit,
+    onOpenSources: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val dark = IsDark
+    val view = LocalView.current
+    var showAttachMenu by remember { mutableStateOf(false) }
+
+    val cardBg = if (dark) Color(0xFF131620) else Color(0xFFF4F4F7)
+    val cardBorder = if (dark) Color(0xE627272A) else Color(0xE6E4E4E7)
+    val pillBg = if (dark) Color(0xFF18181B) else Color.White
+    val pillBorder = if (dark) Color(0xFF27272A) else Color(0xFFE4E4E7)
+    val canSend = (value.isNotBlank() || attachedImages.isNotEmpty()) && !sending
+    val livePlaceholder = rememberLiveSourcePlaceholder(enabled = !sending && value.isEmpty())
+    val placeholderText = when {
+        sending -> srcText("ناجي عم يبحث بمصادرك وبجهّز الرد…", "Naje is searching your sources…")
+        livePlaceholder.isNotBlank() -> livePlaceholder
+        sourcesCount == 0 -> srcText("اسأل أو ضيف مصادر أولاً…", "Ask a question or add sources first…")
+        else -> srcText("اسأل أي شي عن مصادرك…", "Ask anything about your sources…")
+    }
+    val plusRot by animateFloatAsState(
+        targetValue = if (showAttachMenu) 45f else 0f,
+        animationSpec = tween(150),
+        label = "sourceAttachPlusRot",
+    )
+
+    // Floating transparent outer dock per OWNER RULE
+    Column(
+        modifier = modifier
+            .fillMaxWidth()
+            .background(Color.Transparent)
+            .padding(horizontal = 4.dp, vertical = 6.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        // Attached Sources bar above composer when sources exist (NajeSource.tsx lines 1550-1572)
+        if (sourcesCount > 0) {
+            Row(
+                Modifier.fillMaxWidth().padding(horizontal = 4.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween,
+            ) {
+                Row(
+                    Modifier
+                        .clip(RoundedCornerShape(12.dp))
+                        .background(if (dark) Color(0xFF131620) else Color(0xE6FFFFFF))
+                        .border(1.dp, cardBorder, RoundedCornerShape(12.dp))
+                        .clickable(onClick = onOpenSources)
+                        .padding(horizontal = 10.dp, vertical = 5.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    Icon(LuBookOpen, null, tint = W.ink, modifier = Modifier.size(14.dp))
+                    Text(
+                        srcText("المصادر المعتمدة", "Approved sources"),
+                        color = if (dark) Color(0xFFE4E4E7) else Color(0xFF27272A),
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.Bold,
+                    )
+                    Text(
+                        "($sourcesCount)",
+                        color = W.muted,
+                        fontSize = 11.sp,
+                        style = TextStyle(fontFeatureSettings = "tnum"),
+                    )
+                }
+
+                Row(
+                    Modifier
+                        .clip(RoundedCornerShape(12.dp))
+                        .background(if (dark) Color(0xFF131620) else Color(0xE6FFFFFF))
+                        .border(1.dp, cardBorder, RoundedCornerShape(12.dp))
+                        .clickable(enabled = !adding, onClick = onUploadDoc)
+                        .padding(horizontal = 10.dp, vertical = 5.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                ) {
+                    Icon(LuSourceUpload, null, tint = W.ink, modifier = Modifier.size(12.dp))
+                    Text(
+                        srcText("إضافة ملف", "Add file"),
+                        color = if (dark) Color(0xFFE4E4E7) else Color(0xFF3F3F46),
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.Bold,
+                    )
+                }
+            }
+        }
+
+        // Signature rounded-3xl composer card
+        Column(
+            Modifier
+                .fillMaxWidth()
+                .shadow(4.dp, RoundedCornerShape(24.dp), ambientColor = Color(0x1E000000), spotColor = Color(0x14000000))
+                .clip(RoundedCornerShape(24.dp))
+                .background(cardBg)
+                .border(1.dp, cardBorder, RoundedCornerShape(24.dp)),
+        ) {
+            // ComposerAttachmentTray for attached chat images
+            if (attachedImages.isNotEmpty()) {
+                Row(
+                    Modifier
+                        .fillMaxWidth()
+                        .horizontalScroll(rememberScrollState())
+                        .padding(start = 12.dp, end = 12.dp, top = 10.dp, bottom = 2.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    attachedImages.forEachIndexed { idx, dataUrl ->
+                        val bmp = remember(dataUrl) { decodeBase64Bitmap(dataUrl) }
+                        Box(
+                            Modifier
+                                .size(56.dp)
+                                .clip(RoundedCornerShape(12.dp))
+                                .background(pillBg)
+                                .border(1.dp, pillBorder, RoundedCornerShape(12.dp)),
+                        ) {
+                            if (bmp != null) {
+                                Image(
+                                    bitmap = bmp,
+                                    contentDescription = null,
+                                    contentScale = ContentScale.Crop,
+                                    modifier = Modifier.fillMaxSize(),
+                                )
+                            } else {
+                                Icon(
+                                    LuImage,
+                                    null,
+                                    tint = W.muted,
+                                    modifier = Modifier.size(20.dp).align(Alignment.Center),
+                                )
+                            }
+                            Box(
+                                Modifier
+                                    .align(Alignment.TopEnd)
+                                    .padding(3.dp)
+                                    .size(18.dp)
+                                    .clip(CircleShape)
+                                    .background(Color.Black.copy(alpha = 0.72f))
+                                    .clickable { onRemoveImage(idx) },
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                Icon(LuX, srcText("إزالة الصورة", "Remove image"), tint = Color.White, modifier = Modifier.size(11.dp))
+                            }
+                        }
+                    }
+                }
+            }
+
+            // Textarea (15sp, dynamic placeholder)
+            Box(Modifier.fillMaxWidth().padding(start = 14.dp, end = 14.dp, top = 12.dp, bottom = 4.dp)) {
+                CompositionLocalProvider(LocalLayoutDirection provides if (Lang.en) LayoutDirection.Ltr else LayoutDirection.Rtl) {
+                    BasicTextField(
+                        value = value,
+                        onValueChange = onValueChange,
+                        enabled = !sending,
+                        minLines = 1,
+                        maxLines = 6,
+                        textStyle = TextStyle(
+                            color = if (dark) Color.White else Color(0xFF18181B),
+                            fontSize = 15.sp,
+                            lineHeight = 22.sp,
+                        ),
+                        cursorBrush = SolidColor(W.ink),
+                        modifier = Modifier.fillMaxWidth().heightIn(min = 38.dp),
+                        decorationBox = { inner ->
+                            Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.CenterStart) {
+                                if (value.isEmpty()) {
+                                    Text(
+                                        placeholderText,
+                                        color = if (dark) Color(0xFF71717A) else Color(0xFF9CA3AF),
+                                        fontSize = 14.sp,
+                                        lineHeight = 20.sp,
+                                        maxLines = 2,
+                                        overflow = TextOverflow.Ellipsis,
+                                    )
+                                }
+                                inner()
+                            }
+                        },
+                    )
+                }
+            }
+
+            // Bottom Toolbar — OWNER STANDING RULE: Send + Mic on LEFT; StrictLock + Model Picker ("Naje Source") + "+" on RIGHT
+            CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
+                Row(
+                    Modifier
+                        .fillMaxWidth()
+                        .padding(start = 10.dp, end = 10.dp, top = 4.dp, bottom = 10.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    // LEFT 1: Send button (ALWAYS send arrow, NEVER stop per OWNER RULE)
+                    val sendBg = when {
+                        canSend && dark -> Color.White
+                        canSend -> Color(0xFF18181B)
+                        dark -> Color(0xFF27272A)
+                        else -> Color(0xFFE5E7EB)
+                    }
+                    val sendFg = when {
+                        canSend && dark -> Color(0xFF18181B)
+                        canSend -> Color.White
+                        dark -> Color(0xFF52525B)
+                        else -> Color(0xFF9CA3AF)
+                    }
+                    Box(
+                        Modifier
+                            .size(36.dp)
+                            .pressScale(.92f)
+                            .clip(RoundedCornerShape(12.dp))
+                            .background(sendBg)
+                            .clickable(enabled = canSend) {
+                                Haptic.confirm(view)
+                                onSend()
+                            },
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Icon(LuArrowUpBold, srcText("إرسال", "Send"), tint = sendFg, modifier = Modifier.size(17.dp))
+                    }
+
+                    // LEFT 2: Mic button
+                    Box(
+                        Modifier
+                            .size(36.dp)
+                            .clip(RoundedCornerShape(12.dp))
+                            .background(pillBg)
+                            .border(1.dp, pillBorder, RoundedCornerShape(12.dp))
+                            .clickable(enabled = !sending, onClick = onMic),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Icon(LuMic, srcText("صوت", "Voice"), tint = W.icon, modifier = Modifier.size(16.dp))
+                    }
+
+                    Spacer(Modifier.weight(1f))
+
+                    // RIGHT 1: Strict Lock button (exact Lock/Unlock hex states)
+                    NajeSourceStrictLockButton(
+                        strictLock = strictLock,
+                        enabled = !sending,
+                        onToggle = onToggleStrictLock,
+                    )
+
+                    // RIGHT 2: Model Tier Selector restricted to 'lite' with "Naje Source" label + lock badge
+                    val badgeLabel = if (strictLock) {
+                        srcText("مقفّل بالمصادر", "Locked")
+                    } else {
+                        srcText("وصول ذكي", "Smart")
+                    }
+                    Row(
+                        Modifier
+                            .height(36.dp)
+                            .clip(RoundedCornerShape(12.dp))
+                            .background(pillBg)
+                            .border(1.dp, pillBorder, RoundedCornerShape(12.dp))
+                            .clickable(enabled = !sending, onClick = onOpenModelSheet)
+                            .padding(horizontal = 9.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(5.dp),
+                    ) {
+                        Icon(LuChevronDown, null, tint = W.muted, modifier = Modifier.size(13.dp))
+                        Box(
+                            Modifier
+                                .clip(RoundedCornerShape(6.dp))
+                                .background(
+                                    if (strictLock) {
+                                        if (dark) Color.White else Color(0xFF18181B)
+                                    } else {
+                                        if (dark) Color(0xFF27272A) else Color(0xFFF4F4F5)
+                                    },
+                                )
+                                .padding(horizontal = 5.dp, vertical = 1.dp),
+                        ) {
+                            Text(
+                                badgeLabel,
+                                color = if (strictLock) {
+                                    if (dark) Color(0xFF18181B) else Color.White
+                                } else {
+                                    W.muted
+                                },
+                                fontSize = 9.5.sp,
+                                fontWeight = FontWeight.Bold,
+                                maxLines = 1,
+                            )
+                        }
+                        Text(
+                            "Naje Source",
+                            color = W.ink,
+                            fontSize = 11.5.sp,
+                            fontWeight = FontWeight.Bold,
+                            maxLines = 1,
+                        )
+                    }
+
+                    // RIGHT 3: "+" Attach menu button (file/PDF, image, link/text)
+                    Box {
+                        val attachActiveBg = if (dark) Color.White else Color(0xFF18181B)
+                        val attachActiveFg = if (dark) Color(0xFF18181B) else Color.White
+                        Box(
+                            Modifier
+                                .size(36.dp)
+                                .pressScale(.94f)
+                                .clip(RoundedCornerShape(12.dp))
+                                .background(if (showAttachMenu) attachActiveBg else pillBg)
+                                .border(1.dp, if (showAttachMenu) attachActiveBg else pillBorder, RoundedCornerShape(12.dp))
+                                .clickable(enabled = !sending && !adding) { showAttachMenu = !showAttachMenu },
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            if (adding) {
+                                CircularProgressIndicator(
+                                    Modifier.size(14.dp),
+                                    strokeWidth = 1.6.dp,
+                                    color = if (showAttachMenu) attachActiveFg else W.ink,
+                                )
+                            } else {
+                                Icon(
+                                    LuPlus,
+                                    srcText("إرفاق مصدر أو صورة", "Attach source or image"),
+                                    tint = if (showAttachMenu) attachActiveFg else W.ink,
+                                    modifier = Modifier.size(16.dp).graphicsLayer { rotationZ = plusRot },
+                                )
+                            }
+                        }
+
+                        DropdownMenu(
+                            expanded = showAttachMenu,
+                            onDismissRequest = { showAttachMenu = false },
+                            containerColor = if (dark) Color(0xFF141722) else Color.White,
+                            shape = RoundedCornerShape(16.dp),
+                        ) {
+                            DropdownMenuItem(
+                                leadingIcon = { Icon(LuSourceUpload, null, tint = W.ink, modifier = Modifier.size(16.dp)) },
+                                text = { Text(srcText("رفع ملف / PDF كمصدر", "Upload file / PDF as source"), color = W.ink, fontSize = 12.sp, fontWeight = FontWeight.Bold) },
+                                onClick = { showAttachMenu = false; onUploadDoc() },
+                            )
+                            DropdownMenuItem(
+                                enabled = attachedImages.size < 4,
+                                leadingIcon = { Icon(LuImage, null, tint = W.muted, modifier = Modifier.size(16.dp)) },
+                                text = { Text(srcText("إرفاق صورة للسؤال", "Attach image to question"), color = W.ink, fontSize = 12.sp, fontWeight = FontWeight.Bold) },
+                                onClick = { showAttachMenu = false; onPickChatImage() },
+                            )
+                            DropdownMenuItem(
+                                leadingIcon = { Icon(LuSourceLink2, null, tint = W.muted, modifier = Modifier.size(16.dp)) },
+                                text = { Text(srcText("إضافة رابط أو نص", "Add link or text"), color = W.ink, fontSize = 12.sp, fontWeight = FontWeight.Bold) },
+                                onClick = { showAttachMenu = false; onOpenSources() },
+                            )
+                        }
+                    }
+                }
+            }
+        }
+    }
 }
 
 // G10-027: Exact 5 source starter prompts from NajeSource.tsx
@@ -524,22 +1169,41 @@ fun NajeSourceItemCard(
 }
 
 /**
- * Web NajeSource library & full tabbed source workspace (G10-024, G10-025, G10-026, G10-027):
+ * Web NajeSource library & full tabbed source workspace (G10-024..G10-030):
  * - G10-024: Chat / Sources pill header with live source count badge
  * - G10-025: Rounded-2xl Add Link form + Paste Text form + Upload Doc & Upload Image buttons with Toast feedback
  * - G10-026: Rounded-xl bordered elevated item cards (15sp bold title, 10sp type·url, 11sp 2-line excerpt, trash icon + "تم الحذف" toast)
  * - G10-027: NajeSource empty chat state with 5 source-specific starter chips & icons on the Chat tab
+ * - G10-028: Source-specific floating transparent composer with attachment tray, Lite-only "Naje Source" tier pill, strict lock toggle, and RTL layout
+ * - G10-029: Strict lock toggle in header 3-dots menu ("قفل الإجابة على المصادر" + مقفّل/ذكي badge) and composer button affecting /api/source/chat strictLock param
+ * - G10-030: Generated document card (NajeSourceDocumentCard + DeckPreview for slides) with download spinner
  */
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
 fun SourceLibrary(ws: String?, preview: Boolean, onClose: () -> Unit) {
     val ctx = LocalContext.current
     val scope = rememberCoroutineScope()
+    val listState = rememberLazyListState()
     val now = System.currentTimeMillis()
     val dark = IsDark
 
     var activeWs by remember(ws) { mutableStateOf(ws) }
     var tab by remember { mutableStateOf("sources") }
+    var strictLock by remember(activeWs) { mutableStateOf(Prefs.sourceStrictLock(ctx, activeWs)) }
+    var thinkingLevel by remember { mutableStateOf("medium") }
+    var showHeaderMenu by remember { mutableStateOf(false) }
+    var showModelSheet by remember { mutableStateOf(false) }
+
+    var input by remember { mutableStateOf("") }
+    var attachedImages by remember { mutableStateOf<List<String>>(emptyList()) }
+    var sending by remember { mutableStateOf(false) }
+    var liveToolLabel by remember { mutableStateOf("") }
+    var downloadingFileId by remember { mutableStateOf("") }
+    var copiedMsgId by remember { mutableStateOf<String?>(null) }
+    var messages by remember {
+        mutableStateOf<List<SourceChatMessage>>(emptyList())
+    }
+
     var pasteUrl by remember { mutableStateOf("") }
     var pasteText by remember { mutableStateOf("") }
     var adding by remember { mutableStateOf(false) }
@@ -575,11 +1239,23 @@ fun SourceLibrary(ws: String?, preview: Boolean, onClose: () -> Unit) {
         )
     }
 
+    fun toggleStrictLock() {
+        val next = !strictLock
+        strictLock = next
+        Prefs.setSourceStrictLock(ctx, next, activeWs)
+    }
+
     if (!preview && activeWs != null) {
         LaunchedEffect(activeWs) {
             runCatching { Backend.sourceItems(activeWs!!) }
                 .onSuccess { items = it; err = null }
                 .onFailure { err = it.message; if (items == null) items = emptyList() }
+        }
+    }
+
+    LaunchedEffect(messages.size) {
+        if (messages.isNotEmpty() && tab == "chat") {
+            runCatching { listState.animateScrollToItem(messages.lastIndex) }
         }
     }
 
@@ -706,11 +1382,143 @@ fun SourceLibrary(ws: String?, preview: Boolean, onClose: () -> Unit) {
         }
     }
 
+    fun attachChatImage(uri: Uri) {
+        if (attachedImages.size >= 4) {
+            showToast(srcText("الحد الأقصى 4 صور بالسؤال.", "Maximum 4 images per message."))
+            return
+        }
+        scope.launch {
+            runCatching {
+                val mime = ctx.contentResolver.getType(uri) ?: "image/jpeg"
+                val bytes = withContext(Dispatchers.IO) { ctx.contentResolver.openInputStream(uri)?.use { it.readBytes() } }
+                    ?: error(srcText("ما قدرنا نقرأ الصورة.", "Could not read the image."))
+                val dataUrl = "data:$mime;base64,${Base64.encodeToString(bytes, Base64.NO_WRAP)}"
+                attachedImages = (attachedImages + dataUrl).take(4)
+            }.onFailure { e -> showToast(e.message ?: srcText("تعذّر إرفاق الصورة", "Could not attach image")) }
+        }
+    }
+
+    fun sendSourceChat(overridePrompt: String? = null) {
+        val prompt = (overridePrompt ?: input).trim()
+        val curImages = if (overridePrompt != null) emptyList() else attachedImages
+        if ((prompt.isEmpty() && curImages.isEmpty()) || sending) return
+
+        val userMsg = SourceChatMessage(
+            id = "u_${System.currentTimeMillis()}",
+            role = "user",
+            content = prompt,
+            images = curImages,
+        )
+        val asstId = "a_${System.currentTimeMillis() + 1}"
+        val historyList = messages.takeLast(10)
+        if (overridePrompt == null) {
+            input = ""
+            attachedImages = emptyList()
+        }
+
+        if (preview) {
+            val sampleDoc = JSONObject()
+                .put("title", srcText("ملخص-المصادر", "sources-summary"))
+                .put("filename", "naje-sources-summary.md")
+                .put("extension", "md")
+                .put("mimeType", "text/markdown")
+                .put("textBody", "# ${srcText("ملخص المصادر", "Sources Summary")}\n\n- menu-autumn.pdf\n- ${tr(R.string.sl_sample_note)}\n")
+            val reply = SourceChatMessage(
+                id = asstId,
+                role = "assistant",
+                content = srcText(
+                    "بناءً على المصادر المعتمدة (${items?.size ?: 0}) وبوضع ${if (strictLock) "القفل الصارم" else "الوصول الذكي"}:\n- جهّزتلك ملخص مرتب بتقدر تنزّله كملف تحت.",
+                    "Based on your approved sources (${items?.size ?: 0}) in ${if (strictLock) "Strict lock" else "Smart access"} mode:\n- I prepared a structured summary file below.",
+                ),
+                documentData = sampleDoc,
+            )
+            messages = messages + userMsg + reply
+            return
+        }
+
+        messages = messages + userMsg + SourceChatMessage(id = asstId, role = "assistant", content = "")
+        sending = true
+        liveToolLabel = ""
+
+        scope.launch {
+            val acc = StringBuilder()
+            val body = JSONObject()
+                .put("workspaceId", activeWs ?: "")
+                .put("prompt", prompt)
+                .put("images", JSONArray(curImages))
+                .put("strictLock", strictLock)
+                .put("modelTier", "lite")
+                .put("thinkingLevel", thinkingLevel)
+                .put(
+                    "history",
+                    JSONArray().apply {
+                        historyList.forEach { m ->
+                            put(JSONObject().put("role", m.role).put("content", m.content))
+                        }
+                    },
+                )
+
+            runCatching {
+                Backend.sse("/api/source/chat", body) { ev ->
+                    val taObj = ev.optJSONObject("toolActivity")
+                    if (taObj != null) {
+                        val lbl = taObj.optString("label")
+                        val det = taObj.optString("detail")
+                        if (lbl.isNotBlank()) liveToolLabel = if (det.isNotBlank()) "$lbl: $det" else lbl
+                    }
+                    (ev.optJSONObject("documentData") ?: ev.optJSONObject("result")?.optJSONObject("documentData"))?.let { doc ->
+                        messages = messages.map { m -> if (m.id == asstId) m.copy(documentData = doc) else m }
+                    }
+                    if (ev.has("replaceContent")) {
+                        acc.clear()
+                        acc.append(ev.optString("replaceContent"))
+                        messages = messages.map { m -> if (m.id == asstId) m.copy(content = acc.toString()) else m }
+                    } else {
+                        val chunk = ev.optString("text")
+                        if (chunk.isNotEmpty()) {
+                            acc.append(chunk)
+                            messages = messages.map { m -> if (m.id == asstId) m.copy(content = acc.toString()) else m }
+                        }
+                    }
+                    ev.optJSONArray("searchSources")?.let { arr ->
+                        val parsed = (0 until arr.length()).mapNotNull { i ->
+                            val o = arr.optJSONObject(i) ?: return@mapNotNull null
+                            val u = o.optString("url")
+                            if (u.isBlank()) null else (o.optString("title").ifBlank { u } to u)
+                        }
+                        if (parsed.isNotEmpty()) {
+                            messages = messages.map { m -> if (m.id == asstId) m.copy(searchSources = parsed) else m }
+                        }
+                    }
+                    if (ev.has("newBalance")) {
+                        ev.optDouble("newBalance").takeIf { !it.isNaN() }?.let { LiveBalance.set(it) }
+                    }
+                }
+            }.onFailure { e ->
+                if ((e as? ApiError)?.code == 402) PayGate.show = true
+                val errText = e.message ?: srcText("صار خطأ أثناء الرد.", "Reply failed.")
+                messages = messages.map { m ->
+                    if (m.id == asstId && m.content.isBlank()) m.copy(content = errText) else m
+                }
+                showToast(errText)
+            }
+            sending = false
+            liveToolLabel = ""
+        }
+    }
+
     val docPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri != null) uploadUri(uri, asImage = false)
     }
     val imgPicker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
         if (uri != null) uploadUri(uri, asImage = true)
+    }
+    val chatImgPicker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
+        if (uri != null) attachChatImage(uri)
+    }
+    val speech = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { res ->
+        val said = res.data?.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS)?.firstOrNull().orEmpty()
+        if (said.isNotBlank()) input = if (input.isBlank()) said else input.trimEnd() + " " + said
     }
 
     val cardBg = if (dark) Color(0xFF131620) else Color.White
@@ -725,21 +1533,140 @@ fun SourceLibrary(ws: String?, preview: Boolean, onClose: () -> Unit) {
         Column(
             Modifier
                 .fillMaxWidth()
-                .heightIn(max = 680.dp)
+                .heightIn(min = 520.dp, max = 680.dp)
                 .padding(horizontal = 16.dp)
-                .padding(bottom = 24.dp),
+                .padding(bottom = 16.dp),
         ) {
-            // G10-024: Header with exact two-pill switcher (Chat vs Sources + count badge)
+            // G10-024 + G10-029: Header with two-pill switcher (Chat vs Sources + count) + 3-dots menu with strict lock toggle + live indicator
             Row(
-                Modifier.fillMaxWidth().padding(bottom = 14.dp),
+                Modifier.fillMaxWidth().padding(bottom = 12.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.SpaceBetween,
             ) {
-                NajeSourceTabHeader(
-                    tab = tab,
-                    sourcesCount = itemsList.size,
-                    onTab = { tab = it },
-                )
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    NajeSourceTabHeader(
+                        tab = tab,
+                        sourcesCount = itemsList.size,
+                        onTab = { tab = it },
+                    )
+                    // G10-029: Header 3-dots menu containing exact "قفل الإجابة على المصادر" + Lock/Unlock + مقفّل/ذكي badge
+                    Box {
+                        Box(
+                            Modifier
+                                .size(34.dp)
+                                .clip(RoundedCornerShape(10.dp))
+                                .background(
+                                    when {
+                                        showHeaderMenu -> if (dark) Color(0xFF27272A) else Color(0xFF18181B)
+                                        dark -> Color(0xE618181B)
+                                        else -> Color(0xE6FFFFFF)
+                                    },
+                                )
+                                .border(1.dp, cardBorder, RoundedCornerShape(10.dp))
+                                .clickable { showHeaderMenu = !showHeaderMenu },
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Icon(
+                                LuEllipsisVertical,
+                                contentDescription = srcText("خيارات الدردشة", "Chat options"),
+                                tint = if (showHeaderMenu) Color.White else W.muted,
+                                modifier = Modifier.size(16.dp),
+                            )
+                        }
+
+                        DropdownMenu(
+                            expanded = showHeaderMenu,
+                            onDismissRequest = { showHeaderMenu = false },
+                            containerColor = if (dark) Color(0xFF161923) else Color.White,
+                            shape = RoundedCornerShape(16.dp),
+                        ) {
+                            DropdownMenuItem(
+                                leadingIcon = { Icon(LuBookOpen, null, tint = W.muted, modifier = Modifier.size(16.dp)) },
+                                text = { Text(srcText("إدارة وإضافة المصادر", "Manage & add sources"), color = W.ink, fontSize = 12.sp, fontWeight = FontWeight.Bold) },
+                                onClick = { showHeaderMenu = false; tab = "sources" },
+                            )
+                            DropdownMenuItem(
+                                leadingIcon = { Icon(LuSourceUpload, null, tint = W.muted, modifier = Modifier.size(16.dp)) },
+                                text = { Text(srcText("رفع ملف أو PDF كمصدر", "Upload file or PDF"), color = W.ink, fontSize = 12.sp, fontWeight = FontWeight.Bold) },
+                                onClick = { showHeaderMenu = false; docPicker.launch(arrayOf("*/*")) },
+                            )
+                            HorizontalDivider(color = W.line)
+                            DropdownMenuItem(
+                                leadingIcon = {
+                                    Icon(
+                                        if (strictLock) LuSourceLock else LuSourceUnlock,
+                                        null,
+                                        tint = if (strictLock) W.ink else W.muted,
+                                        modifier = Modifier.size(16.dp),
+                                    )
+                                },
+                                text = {
+                                    Row(
+                                        Modifier.fillMaxWidth(),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                    ) {
+                                        Text(
+                                            srcText("قفل الإجابة على المصادر", "Lock answers to sources"),
+                                            color = W.ink,
+                                            fontSize = 12.sp,
+                                            fontWeight = FontWeight.Bold,
+                                            modifier = Modifier.weight(1f, fill = false),
+                                        )
+                                        Box(
+                                            Modifier
+                                                .clip(RoundedCornerShape(6.dp))
+                                                .background(
+                                                    if (strictLock) {
+                                                        if (dark) Color.White else Color(0xFF18181B)
+                                                    } else {
+                                                        if (dark) Color(0xFF27272A) else Color(0xFFF4F4F5)
+                                                    },
+                                                )
+                                                .padding(horizontal = 6.dp, vertical = 2.dp),
+                                        ) {
+                                            Text(
+                                                if (strictLock) srcText("مقفّل", "Locked") else srcText("ذكي", "Smart"),
+                                                color = if (strictLock) {
+                                                    if (dark) Color(0xFF18181B) else Color.White
+                                                } else {
+                                                    W.muted
+                                                },
+                                                fontSize = 10.sp,
+                                                fontWeight = FontWeight.Bold,
+                                            )
+                                        }
+                                    }
+                                },
+                                onClick = {
+                                    toggleStrictLock()
+                                    showHeaderMenu = false
+                                },
+                            )
+                        }
+                    }
+
+                    // Live work indicator in header (never an in-thread pulsing N row per OWNER RULE)
+                    if (sending) {
+                        Row(
+                            Modifier
+                                .clip(CircleShape)
+                                .background(if (dark) Color(0xFF18181B) else Color(0xFFF4F4F5))
+                                .padding(horizontal = 8.dp, vertical = 4.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(5.dp),
+                        ) {
+                            CircularProgressIndicator(Modifier.size(12.dp), strokeWidth = 1.6.dp, color = W.ink)
+                            if (liveToolLabel.isNotBlank()) {
+                                Text(liveToolLabel, color = W.ink, fontSize = 10.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.widthIn(max = 110.dp))
+                            }
+                        }
+                    }
+                }
+
                 Text(
                     text = srcText("إغلاق", "Close"),
                     color = W.muted,
@@ -749,19 +1676,170 @@ fun SourceLibrary(ws: String?, preview: Boolean, onClose: () -> Unit) {
             }
 
             if (tab == "chat") {
-                // G10-027: Source-specific empty state with 5 starter chips & icons
-                NajeSourceEmptyState(
-                    sourcesCount = itemsList.size,
-                    adding = adding,
-                    onSelectPrompt = { prompt ->
-                        copyToClipboard(ctx, "source-prompt", prompt)
-                        showToast(srcText("اننسخ الأمر — الصقه بالدردشة", "Prompt copied — paste in chat"))
-                        onClose()
-                    },
-                    onOpenSources = { tab = "sources" },
-                    onUploadFile = { docPicker.launch(arrayOf("*/*")) },
-                    modifier = Modifier.weight(1f, fill = false),
-                )
+                Box(Modifier.weight(1f).fillMaxWidth()) {
+                    if (messages.isEmpty()) {
+                        // G10-027: Source-specific empty state with 5 starter chips & icons
+                        NajeSourceEmptyState(
+                            sourcesCount = itemsList.size,
+                            adding = adding,
+                            onSelectPrompt = { prompt -> input = prompt },
+                            onOpenSources = { tab = "sources" },
+                            onUploadFile = { docPicker.launch(arrayOf("*/*")) },
+                            modifier = Modifier.fillMaxSize().padding(bottom = 132.dp),
+                        )
+                    } else {
+                        LazyColumn(
+                            state = listState,
+                            modifier = Modifier.fillMaxSize(),
+                            contentPadding = PaddingValues(top = 4.dp, bottom = 148.dp),
+                            verticalArrangement = Arrangement.spacedBy(14.dp),
+                        ) {
+                            items(messages, key = { it.id }) { m ->
+                                if (m.role == "user") {
+                                    // User bubble: light grey per OWNER RULE
+                                    Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.End) {
+                                        Box(
+                                            Modifier
+                                                .widthIn(max = 310.dp)
+                                                .clip(RoundedCornerShape(16.dp))
+                                                .background(UserBubbleBg)
+                                                .padding(horizontal = 16.dp, vertical = 10.dp),
+                                        ) {
+                                            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                                if (m.images.isNotEmpty()) {
+                                                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                                        m.images.forEach { dataUrl ->
+                                                            val bmp = remember(dataUrl) { decodeBase64Bitmap(dataUrl) }
+                                                            if (bmp != null) {
+                                                                Image(
+                                                                    bitmap = bmp,
+                                                                    contentDescription = null,
+                                                                    contentScale = ContentScale.Crop,
+                                                                    modifier = Modifier.size(96.dp).clip(RoundedCornerShape(10.dp)),
+                                                                )
+                                                            }
+                                                        }
+                                                    }
+                                                }
+                                                if (m.content.isNotBlank()) {
+                                                    Text(m.content, color = W.ink, fontSize = 14.sp, lineHeight = 22.sp)
+                                                }
+                                            }
+                                        }
+                                    }
+                                } else {
+                                    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                        if (m.content.isNotBlank()) {
+                                            CompositionLocalProvider(LocalReply provides { next -> sendSourceChat(next) }) {
+                                                RichText(m.content)
+                                            }
+                                        }
+                                        // G10-030: Generated document card (or DeckPreview for slides)
+                                        m.documentData?.let { doc ->
+                                            NajeSourceDocumentCard(
+                                                docData = doc,
+                                                downloading = downloadingFileId == m.id,
+                                                onDownload = {
+                                                    if (downloadingFileId.isNotEmpty()) return@NajeSourceDocumentCard
+                                                    downloadingFileId = m.id
+                                                    scope.launch {
+                                                        downloadAndShareSourceDoc(ctx, doc)
+                                                            .onFailure { e -> showToast(e.message ?: srcText("صار خطأ بتنزيل الملف.", "Error downloading file.")) }
+                                                        downloadingFileId = ""
+                                                    }
+                                                },
+                                            )
+                                        }
+                                        if (m.searchSources.isNotEmpty()) {
+                                            FlowRow(
+                                                Modifier.padding(top = 6.dp),
+                                                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                                verticalArrangement = Arrangement.spacedBy(4.dp),
+                                            ) {
+                                                m.searchSources.forEach { (title, url) ->
+                                                    Row(
+                                                        Modifier.clickable {
+                                                            runCatching { ctx.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url))) }
+                                                        },
+                                                        verticalAlignment = Alignment.CenterVertically,
+                                                        horizontalArrangement = Arrangement.spacedBy(4.dp),
+                                                    ) {
+                                                        Icon(LuSourceLink2, null, tint = W.muted, modifier = Modifier.size(12.dp))
+                                                        Text(
+                                                            title,
+                                                            color = W.muted,
+                                                            fontSize = 11.sp,
+                                                            textDecoration = TextDecoration.Underline,
+                                                            maxLines = 1,
+                                                            overflow = TextOverflow.Ellipsis,
+                                                            modifier = Modifier.widthIn(max = 180.dp),
+                                                        )
+                                                    }
+                                                }
+                                            }
+                                        }
+                                        if (m.content.isNotBlank() && (!sending || m.id != messages.lastOrNull()?.id)) {
+                                            val copied = copiedMsgId == m.id
+                                            Row(
+                                                Modifier
+                                                    .padding(top = 4.dp)
+                                                    .clickable {
+                                                        copyToClipboard(ctx, "source-reply", m.content)
+                                                        copiedMsgId = m.id
+                                                        showToast(srcText("اننسخ الرد", "Reply copied"))
+                                                        scope.launch {
+                                                            delay(1600)
+                                                            if (copiedMsgId == m.id) copiedMsgId = null
+                                                        }
+                                                    },
+                                                verticalAlignment = Alignment.CenterVertically,
+                                                horizontalArrangement = Arrangement.spacedBy(4.dp),
+                                            ) {
+                                                Icon(
+                                                    if (copied) LuCheck else LuCopy,
+                                                    null,
+                                                    tint = if (copied) Color(0xFF10B981) else W.muted,
+                                                    modifier = Modifier.size(12.dp),
+                                                )
+                                                Text(
+                                                    if (copied) srcText("تم النسخ", "Copied") else srcText("نسخ", "Copy"),
+                                                    color = W.muted,
+                                                    fontSize = 11.sp,
+                                                )
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+
+                    // G10-028: Floating transparent bottom composer dock
+                    NajeSourceComposer(
+                        value = input,
+                        onValueChange = { input = it },
+                        sourcesCount = itemsList.size,
+                        attachedImages = attachedImages,
+                        onRemoveImage = { idx -> attachedImages = attachedImages.filterIndexed { i, _ -> i != idx } },
+                        strictLock = strictLock,
+                        onToggleStrictLock = ::toggleStrictLock,
+                        thinkingLevel = thinkingLevel,
+                        onOpenModelSheet = { showModelSheet = true },
+                        sending = sending,
+                        adding = adding,
+                        onSend = { sendSourceChat() },
+                        onMic = {
+                            val i = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH)
+                                .putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
+                                .putExtra(RecognizerIntent.EXTRA_LANGUAGE, if (Lang.en) "en" else "ar")
+                            runCatching { speech.launch(i) }
+                        },
+                        onUploadDoc = { docPicker.launch(arrayOf("*/*")) },
+                        onPickChatImage = { chatImgPicker.launch("image/*") },
+                        onOpenSources = { tab = "sources" },
+                        modifier = Modifier.align(Alignment.BottomCenter),
+                    )
+                }
             } else {
                 Column(
                     Modifier
@@ -1014,7 +2092,7 @@ fun SourceLibrary(ws: String?, preview: Boolean, onClose: () -> Unit) {
                                 color = W.ink,
                                 fontSize = 12.sp,
                                 fontWeight = FontWeight.Bold,
-                                modifier = Modifier.clickable(onClick = onClose),
+                                modifier = Modifier.clickable { tab = "chat" },
                             )
                         }
                     }
@@ -1054,6 +2132,19 @@ fun SourceLibrary(ws: String?, preview: Boolean, onClose: () -> Unit) {
                 }
             }
         }
+    }
+
+    if (showModelSheet) {
+        NajeModelThinkingSheet(
+            sourceMode = true,
+            strictLock = strictLock,
+            onToggleStrictLock = ::toggleStrictLock,
+            selectedTier = "Naje Source" to "lite",
+            onSelectTier = { },
+            thinkingLevel = thinkingLevel,
+            onSelectThinking = { thinkingLevel = it },
+            onDismiss = { showModelSheet = false },
+        )
     }
 
     ask?.let { item ->

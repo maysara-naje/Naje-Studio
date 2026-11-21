@@ -1,18 +1,22 @@
 package com.qelva.naje
 
-import androidx.compose.animation.core.animateFloat
-import androidx.compose.ui.graphics.drawscope.withTransform
-
 import android.annotation.SuppressLint
+import android.content.ClipData
+import android.content.ClipboardManager
+import android.content.Context
+import android.content.Intent
 import android.graphics.BitmapFactory
+import android.net.Uri
+import android.provider.OpenableColumns
+import android.speech.RecognizerIntent
+import android.util.Base64
 import android.webkit.JavascriptInterface
 import android.webkit.WebResourceRequest
 import android.webkit.WebView
 import android.webkit.WebViewClient
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.animation.animateContentSize
-import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -21,46 +25,56 @@ import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.ArrowBack
-import androidx.compose.material.icons.automirrored.outlined.Send
 import androidx.compose.material.icons.outlined.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.geometry.CornerRadius
-import androidx.compose.ui.geometry.Rect
-import androidx.compose.ui.geometry.RoundRect
-import androidx.compose.ui.graphics.Path
-import androidx.compose.ui.graphics.luminance
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.asImageBitmap
-import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
+import androidx.core.content.FileProvider
 import androidx.webkit.WebViewAssetLoader
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import org.json.JSONArray
 import org.json.JSONObject
+import java.io.File
+import java.net.URI
+import java.net.URLEncoder
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
 
 /*
- * Naje Bots: a bot is a named helper with its own Linux computer (Chrome inside), driven by Gemini computer use
- * on the server (naje-qv branch naje-bots, the /api/bots routes). Normal Naje chats keep the sandbox and terminal.
+ * Naje Bots: named helpers with a shared Linux computer (Chrome inside), channels, routines,
+ * files, permissions, library, connectors, skills, memory, audit log, and team room (/api/bots).
  */
 private fun b(ar: String, en: String) = if (Lang.en) en else ar
 
@@ -68,289 +82,2841 @@ val BOT_COLORS get() = BOT_PALETTE.map { it.hex }
 private fun col(h: String) = botColor(h)
 
 /** Bot face: the owner's animated mascot (12 shapes) in the bot's colour. busy → thinking. */
-@Composable fun BotMark(kind: Int, color: String, size: androidx.compose.ui.unit.Dp, modifier: Modifier = Modifier, busy: Boolean = false, state: String = if (busy) "thinking" else "idle") =
-    BotAvatar(kind, col(color), size, modifier, state = if (state == "speaking") "talking" else state)
+@Composable
+fun BotMark(
+    kind: Int,
+    color: String,
+    size: androidx.compose.ui.unit.Dp,
+    modifier: Modifier = Modifier,
+    busy: Boolean = false,
+    state: String = if (busy) "thinking" else "idle",
+) = BotAvatar(kind, col(color), size, modifier, state = if (state == "speaking") "talking" else state)
 
-data class Bot(val id: String, val name: String, val avatar: Int, val color: String, val role: String, val machine: String = "idle", val skills: List<String> = emptyList())
-private fun JSONObject.toBot() = Bot(optString("id"), optString("name"), optString("avatar", "0").filter { it.isDigit() }.toIntOrNull()?.coerceIn(0, BotAvatars.SHAPES - 1) ?: 0, optString("color", "#777777"), optString("role"), optJSONObject("machine")?.optString("state") ?: "idle", optJSONArray("skills")?.let { a -> (0 until a.length()).map { a.optString(it) } } ?: emptyList())
+// ── Data models ──────────────────────────────────────────────────────────────
+
+data class BotStep(
+    val action: String,
+    val intent: String,
+    val ok: Boolean = true,
+    val output: String = "",
+)
+
+data class BotPermission(
+    val action: String,
+    val intent: String,
+    val site: String = "",
+)
+
+data class BotResultLink(
+    val url: String,
+    val kind: String = "file",
+    val title: String = "",
+)
+
+data class BotTask(
+    val id: String,
+    val goal: String,
+    val status: String,
+    val steps: List<BotStep> = emptyList(),
+    val permission: BotPermission? = null,
+    val note: String = "",
+    val summary: String = "",
+    val shot: String = "",
+    val links: List<BotResultLink> = emptyList(),
+    val createdAt: Long = 0L,
+    val insufficientJson: JSONObject? = null,
+)
+
+data class BotRoutine(
+    val id: String,
+    val name: String,
+    val goal: String,
+    val every: String = "day",
+    val hour: Int = 8,
+    val days: List<Int> = emptyList(),
+    val enabled: Boolean = true,
+    val lastRun: Long = 0L,
+    val lastRunStatus: String = "",
+)
+
+data class Bot(
+    val id: String,
+    val name: String,
+    val avatar: Int,
+    val color: String,
+    val role: String,
+    val machine: String = "idle",
+    val skills: List<String> = emptyList(),
+    val title: String = "",
+    val instructions: String = "",
+    val pinned: Boolean = false,
+    val tasks: List<BotTask> = emptyList(),
+    val routines: List<BotRoutine> = emptyList(),
+)
+
+data class BotChannelReply(val from: String, val text: String)
+
+data class BotChannelMsg(
+    val id: String,
+    val from: String,
+    val text: String,
+    val at: Long,
+    val reply: BotChannelReply? = null,
+)
+
+data class BotChannel(
+    val id: String,
+    val name: String,
+    val botIds: List<String> = emptyList(),
+    val archived: Boolean = false,
+    val messages: List<BotChannelMsg> = emptyList(),
+)
+
+data class BotFileRow(val path: String, val dir: Boolean = false, val size: Long = 0L)
+data class BotVisitRow(val url: String, val title: String = "", val at: Long = 0L)
+data class BotSavedPage(
+    val id: String,
+    val title: String,
+    val body: String,
+    val botName: String = "",
+    val pinned: Boolean = false,
+    val updatedAt: Long = 0L,
+)
+data class BotSkillItem(val id: String, val name: String, val instructions: String)
+data class BotRegistrySkill(val id: String, val name: String, val about: String)
+data class BotMemoryNote(val id: String, val text: String, val at: Long)
+data class BotAuditEvent(
+    val at: Long,
+    val botName: String = "",
+    val action: String,
+    val detail: String = "",
+    val ok: Boolean = true,
+)
+data class BotRoomMsg(val from: String, val text: String, val at: Long)
+data class BotConnectorsState(
+    val googleConnected: Boolean = false,
+    val najeConnected: Boolean = false,
+    val najePrefix: String = "",
+)
+data class BotsSnapshot(val bots: List<Bot>, val channels: List<BotChannel>)
+data class BotScreenSnap(val shot: String = "", val url: String = "", val title: String = "", val error: String = "")
+data class BotComputerInfo(
+    val files: List<BotFileRow> = emptyList(),
+    val visits: List<BotVisitRow> = emptyList(),
+    val url: String = "",
+    val title: String = "",
+    val terminal: String = "",
+    val held: Boolean = false,
+    val content: String = "",
+)
+
+internal data class BotPreset(
+    val nameAr: String,
+    val nameEn: String,
+    val roleAr: String,
+    val roleEn: String,
+    val instructionsAr: String,
+    val instructionsEn: String,
+)
+
+internal val BOT_PRESETS = listOf(
+    BotPreset(
+        "باحث", "Researcher",
+        "بلاقي المصادر وبقارن بينها.", "Finds and compares sources.",
+        "اجمع المصادر وقارن بينها. لا تنشر النتيجة قبل ما أراجعها.",
+        "Gather sources and compare them. Do not publish until I review.",
+    ),
+    BotPreset(
+        "كاتب", "Writer",
+        "بكتب المسودات بلغة المستخدم.", "Drafts in the user’s language.",
+        "اكتب المسودة بلغة المستخدم. لا ترسلها قبل الموافقة.",
+        "Draft in the user’s language. Do not send it before approval.",
+    ),
+    BotPreset(
+        "مشغّل", "Operator",
+        "بستخدم الكمبيوتر المشترك والمتصفح والملفات.", "Uses the shared computer, browser, and files.",
+        "اشتغل على الكمبيوتر المشترك والمتصفح والملفات. لا تدفع ولا تحذف إلا بعد الموافقة.",
+        "Use the shared computer, browser, and files. Do not pay or delete until I approve.",
+    ),
+    BotPreset(
+        "منسّق", "Coordinator",
+        "بسلّم الشغل لبوتات تانية.", "Hands work to other bots.",
+        "وزّع الشغل على البوتات التانية ولا تنفّذه بنفسك.",
+        "Hand the work to other bots instead of doing it yourself.",
+    ),
+    BotPreset(
+        "مبيعات", "Sales",
+        "بجهّز المتابعة وما برسلها.", "Prepares follow-ups and does not send them.",
+        "اكتب رسالة المتابعة واتركها مسودة. لا تبعت إيميل ولا رسالة قبل موافقتي.",
+        "Write the follow-up and leave it as a draft. Do not send mail or a message before I approve.",
+    ),
+    BotPreset(
+        "توظيف", "Hiring",
+        "بلخّص السير وبقارن المرشحين.", "Summarizes résumés and compares candidates.",
+        "لخّص السيرة وقارن المرشحين على ورقة. لا تراسل حدا.",
+        "Summarize the résumé and compare candidates on a page. Do not contact anyone.",
+    ),
+    BotPreset(
+        "مصروف", "Expenses",
+        "بجمع الفواتير وبفرزها.", "Collects invoices and sorts them.",
+        "اجمع المبالغ والتواريخ. لا تدفع شي.",
+        "Collect amounts and dates. Do not pay anything.",
+    ),
+    BotPreset(
+        "رئيس الطاقم", "Chief of staff",
+        "برتب يومك وبسلّم الشغل.", "Orders the day and hands work off.",
+        "رتّب اللي بستناني، وسلّم التنفيذ للبوت المناسب. لا تنشر ولا تدفع.",
+        "Order what is waiting, and hand the work to the right bot. Do not publish or pay.",
+    ),
+)
+
+// ── JSON parsers ─────────────────────────────────────────────────────────────
+
+private fun JSONArray?.objs(): List<JSONObject> =
+    if (this == null) emptyList() else (0 until length()).mapNotNull { optJSONObject(it) }
+
+internal fun JSONObject.toBotStep() = BotStep(
+    action = optString("action"),
+    intent = optString("intent"),
+    ok = optBoolean("ok", true),
+    output = optString("output"),
+)
+
+internal fun JSONObject.toBotTask(): BotTask {
+    val perm = optJSONObject("permission")?.let {
+        BotPermission(it.optString("action"), it.optString("intent"), it.optString("site"))
+    }
+    val links = optJSONArray("links").objs().map {
+        BotResultLink(it.optString("url"), it.optString("kind", "file"), it.optString("title"))
+    }
+    return BotTask(
+        id = optString("id"),
+        goal = optString("goal"),
+        status = optString("status"),
+        steps = optJSONArray("steps").objs().map { it.toBotStep() },
+        permission = perm,
+        note = optString("note").takeUnless { it == "null" }.orEmpty(),
+        summary = optString("summary").takeUnless { it == "null" }.orEmpty(),
+        shot = optString("shot").takeUnless { it == "null" }.orEmpty(),
+        links = links,
+        createdAt = optLong("createdAt", 0L),
+        insufficientJson = optJSONObject("insufficient"),
+    )
+}
+
+internal fun JSONObject.toBotRoutine(): BotRoutine {
+    val days = optJSONArray("days")?.let { a -> (0 until a.length()).map { a.optInt(it) } } ?: emptyList()
+    val lastStatus = optJSONArray("runs").objs().firstOrNull()?.optString("status").orEmpty()
+    return BotRoutine(
+        id = optString("id"),
+        name = optString("name"),
+        goal = optString("goal"),
+        every = optString("every", "day").ifBlank { "day" },
+        hour = optInt("hour", 8),
+        days = days,
+        enabled = optBoolean("enabled", true),
+        lastRun = optLong("lastRun", 0L),
+        lastRunStatus = lastStatus,
+    )
+}
+
+internal fun JSONObject.toBot() = Bot(
+    id = optString("id"),
+    name = optString("name"),
+    avatar = optString("avatar", "0").filter { it.isDigit() }.toIntOrNull()?.coerceIn(0, BotAvatars.SHAPES - 1) ?: 0,
+    color = optString("color", "#777777").ifBlank { "#777777" },
+    role = optString("role").takeUnless { it == "null" }.orEmpty(),
+    machine = optJSONObject("machine")?.optString("state")?.ifBlank { "idle" } ?: "idle",
+    skills = optJSONArray("skills")?.let { a -> (0 until a.length()).map { a.optString(it) } } ?: emptyList(),
+    title = optString("title").takeUnless { it == "null" }.orEmpty(),
+    instructions = optString("instructions").takeUnless { it == "null" }.orEmpty(),
+    pinned = optBoolean("pinned", false),
+    tasks = optJSONArray("tasks").objs().map { it.toBotTask() },
+    routines = optJSONArray("routines").objs().map { it.toBotRoutine() },
+)
+
+internal fun JSONObject.toBotChannel(): BotChannel {
+    val botIds = optJSONArray("botIds")?.let { a -> (0 until a.length()).map { a.optString(it) } } ?: emptyList()
+    val msgs = optJSONArray("messages").objs().map { m ->
+        val r = m.optJSONObject("reply")?.let { BotChannelReply(it.optString("from"), it.optString("text")) }
+        BotChannelMsg(
+            id = m.optString("id"),
+            from = m.optString("from"),
+            text = m.optString("text"),
+            at = m.optLong("at", 0L),
+            reply = r,
+        )
+    }
+    return BotChannel(
+        id = optString("id"),
+        name = optString("name"),
+        botIds = botIds,
+        archived = optBoolean("archived", false),
+        messages = msgs,
+    )
+}
+
+// ── Navigation bridge (connects NajeDrawer's BotsSection -> BotScreen without modifying MainActivity) ──
+
+internal object BotNav {
+    var openBotId by mutableStateOf<String?>(null)
+    var activeView by mutableStateOf("chat")
+    var activeChannelId by mutableStateOf<String?>(null)
+    var pendingView: String? = null
+    var pendingChannelId: String? = null
+}
+
+// ── API client ───────────────────────────────────────────────────────────────
 
 object Bots {
-    suspend fun list(): List<Bot> = try {
-        JSONObject(Backend.get("/api/bots")).optJSONArray("bots").objs().map { it.toBot() }
+    suspend fun snapshot(): BotsSnapshot = try {
+        val raw = JSONObject(Backend.get("/api/bots"))
+        BotsSnapshot(
+            bots = raw.optJSONArray("bots").objs().map { it.toBot() },
+            channels = raw.optJSONArray("channels").objs().map { it.toBotChannel() },
+        )
     } catch (e: ApiError) {
         if (e.code == 503 || e.message.orEmpty().contains("bots_offline", ignoreCase = true)) Caps.markBotsOffline()
         throw e
     }
-    suspend fun create(name: String, avatar: Int, color: String, role: String) = Backend.call("/api/bots", JSONObject().put("name", name).put("avatar", avatar).put("color", color).put("role", role)).optJSONObject("bot")?.toBot()
+
+    suspend fun list(): List<Bot> = snapshot().bots
+
+    suspend fun create(
+        name: String,
+        avatar: Int,
+        color: String,
+        role: String,
+        title: String = "",
+        instructions: String = "",
+    ) = Backend.call(
+        "/api/bots",
+        JSONObject()
+            .put("name", name)
+            .put("title", title)
+            .put("avatar", avatar)
+            .put("color", color)
+            .put("role", role)
+            .put("instructions", instructions),
+    ).optJSONObject("bot")?.toBot()
+
     suspend fun update(id: String, p: JSONObject) = Backend.send("/api/bots/$id", p, "PATCH")
+    suspend fun clone(id: String) = Backend.call("/api/bots/$id/clone", JSONObject()).optJSONObject("bot")?.toBot()
     suspend fun delete(id: String) = Backend.send("/api/bots/$id", JSONObject(), "DELETE")
     suspend fun acquire(id: String) = Backend.call("/api/bots/$id/machine/acquire", JSONObject())
     suspend fun tasks(id: String) = JSONObject(Backend.get("/api/bots/$id/tasks")).optJSONArray("tasks").objs()
+    suspend fun botTasks(id: String): List<BotTask> = tasks(id).map { it.toBotTask() }
     suspend fun run(id: String, goal: String) = Backend.call("/api/bots/$id/tasks", JSONObject().put("goal", goal))
-    suspend fun decide(id: String, tid: String, d: String) = Backend.call("/api/bots/$id/tasks/$tid/permission", JSONObject().put("decision", d))
+    suspend fun decide(id: String, tid: String, d: String) =
+        Backend.call("/api/bots/$id/tasks/$tid/permission", JSONObject().put("decision", d))
     suspend fun cancel(id: String, tid: String) = Backend.call("/api/bots/$id/tasks/$tid/cancel", JSONObject())
-    val samples get() = listOf(Bot("b1", b("ورد", "Ward"), 5, "#d96548", b("تتابع طلبات المقهى وترد على الرسائل.", "Follows café orders and answers messages."), "ready"),
-        Bot("b2", b("رصد", "Scout"), 2, "#0ea5e9", b("يبحث عن الأسعار ويجمعها في جدول.", "Finds prices and puts them in a sheet.")),
-        Bot("b3", b("سند", "Sanad"), 8, "#8b5cf6", b("يرتّب فواتير الشهر ويذكّرك بالمواعيد.", "Sorts monthly invoices and reminds you of due dates."), "ready"),
-        Bot("b4", b("نسمة", "Nasma"), 10, "#10b981", b("تكتب منشورات إنستغرام للمتجر كل صباح.", "Writes the shop's Instagram posts every morning.")))
-}
-private fun JSONArray?.objs(): List<JSONObject> = if (this == null) emptyList() else (0 until length()).map { getJSONObject(it) }
 
-/** Drawer section: header with a + button, then one row per bot. */
-@Composable fun BotsSection(preview: Boolean, onOpen: (Bot) -> Unit, onNew: () -> Unit) {
+    // Routines
+    suspend fun createRoutine(
+        botId: String,
+        name: String,
+        goal: String,
+        every: String,
+        hour: Int,
+        days: List<Int> = emptyList(),
+    ): BotRoutine? {
+        val body = JSONObject().put("name", name).put("goal", goal).put("every", every).put("hour", hour)
+        if (days.isNotEmpty()) body.put("days", JSONArray(days))
+        return Backend.call("/api/bots/$botId/routines", body).optJSONObject("routine")?.toBotRoutine()
+    }
+
+    suspend fun toggleRoutine(botId: String, routineId: String, enabled: Boolean) =
+        Backend.call("/api/bots/$botId/routines/$routineId", JSONObject().put("enabled", enabled))
+
+    // Computer screen, files, visits, upload
+    suspend fun computerScreen(fresh: Boolean = false): BotScreenSnap {
+        val d = JSONObject(Backend.get(if (fresh) "/api/bots/computer/screen?fresh=1" else "/api/bots/computer/screen"))
+        return BotScreenSnap(
+            shot = d.optString("shot").takeUnless { it == "null" }.orEmpty(),
+            url = d.optString("url").takeUnless { it == "null" }.orEmpty(),
+            title = d.optString("title").takeUnless { it == "null" }.orEmpty(),
+            error = d.optString("error").takeUnless { it == "null" }.orEmpty(),
+        )
+    }
+
+    suspend fun computerInfo(path: String? = null): BotComputerInfo {
+        val q = if (path != null) "/api/bots/computer?path=${URLEncoder.encode(path, "UTF-8")}" else "/api/bots/computer"
+        val d = JSONObject(Backend.get(q))
+        return BotComputerInfo(
+            files = d.optJSONArray("files").objs().map {
+                BotFileRow(it.optString("path"), it.optBoolean("dir", false), it.optLong("size", 0L))
+            },
+            visits = d.optJSONArray("visits").objs().map {
+                BotVisitRow(it.optString("url"), it.optString("title"), it.optLong("at", 0L))
+            },
+            url = d.optString("url").takeUnless { it == "null" }.orEmpty(),
+            title = d.optString("title").takeUnless { it == "null" }.orEmpty(),
+            terminal = d.optString("terminal").takeUnless { it == "null" }.orEmpty(),
+            held = d.optBoolean("held", false),
+            content = d.optString("content").takeUnless { it == "null" }.orEmpty(),
+        )
+    }
+
+    suspend fun computerUpload(name: String, base64: String): String =
+        Backend.call("/api/bots/computer/upload", JSONObject().put("name", name).put("data", base64)).optString("path")
+
+    // Channels
+    suspend fun createChannel(name: String, botIds: List<String>): BotChannel? =
+        Backend.call("/api/bots/channels", JSONObject().put("name", name).put("botIds", JSONArray(botIds)))
+            .optJSONObject("channel")?.toBotChannel()
+
+    suspend fun updateChannel(id: String, body: JSONObject): BotChannel? =
+        Backend.send("/api/bots/channels/$id", body, "PATCH").optJSONObject("channel")?.toBotChannel()
+
+    suspend fun deleteChannel(id: String) = Backend.send("/api/bots/channels/$id", JSONObject(), "DELETE")
+
+    suspend fun sendChannelMessage(id: String, text: String, replyTo: String? = null): Pair<BotChannel?, Boolean> {
+        val body = JSONObject().put("text", text).apply { if (!replyTo.isNullOrBlank()) put("replyTo", replyTo) }
+        val res = Backend.call("/api/bots/channels/$id/messages", body)
+        return res.optJSONObject("channel")?.toBotChannel() to res.optBoolean("assigned", true)
+    }
+
+    // Desk: Allowlist / Gates
+    suspend fun allowlist(): List<String> =
+        JSONObject(Backend.get("/api/bots/allowlist")).optJSONArray("allowlist")?.let { a -> (0 until a.length()).map { a.optString(it) } } ?: emptyList()
+
+    suspend fun saveAllowlist(hosts: List<String>): List<String> =
+        Backend.call("/api/bots/computer/allowlist", JSONObject().put("hosts", JSONArray(hosts)))
+            .optJSONArray("allowlist")?.let { a -> (0 until a.length()).map { a.optString(it) } } ?: emptyList()
+
+    suspend fun revokeAllowlist(rule: String): List<String> =
+        Backend.send("/api/bots/allowlist", JSONObject().put("rule", rule), "DELETE")
+            .optJSONArray("allowlist")?.let { a -> (0 until a.length()).map { a.optString(it) } } ?: emptyList()
+
+    // Desk: Library pages
+    suspend fun pages(): List<BotSavedPage> =
+        JSONObject(Backend.get("/api/bots/pages")).optJSONArray("pages").objs().map {
+            BotSavedPage(
+                id = it.optString("id"),
+                title = it.optString("title"),
+                body = it.optString("body"),
+                botName = it.optString("botName").takeUnless { s -> s == "null" }.orEmpty(),
+                pinned = it.optBoolean("pinned", false),
+                updatedAt = it.optLong("updatedAt", 0L),
+            )
+        }
+
+    suspend fun patchPage(id: String, pinned: Boolean): BotSavedPage? =
+        Backend.send("/api/bots/pages/$id", JSONObject().put("pinned", pinned), "PATCH").optJSONObject("page")?.let {
+            BotSavedPage(it.optString("id"), it.optString("title"), it.optString("body"), it.optString("botName"), it.optBoolean("pinned"), it.optLong("updatedAt"))
+        }
+
+    suspend fun deletePage(id: String) = Backend.send("/api/bots/pages/$id", JSONObject(), "DELETE")
+
+    // Desk: Connectors
+    private fun JSONObject.toConnectors() = BotConnectorsState(
+        googleConnected = optJSONObject("google")?.optBoolean("connected", false) ?: false,
+        najeConnected = optJSONObject("naje")?.optBoolean("connected", false) ?: false,
+        najePrefix = optJSONObject("naje")?.optString("prefix").orEmpty(),
+    )
+
+    suspend fun connectors(): BotConnectorsState = JSONObject(Backend.get("/api/bots/connectors")).toConnectors()
+    suspend fun connectNaje(): BotConnectorsState = Backend.call("/api/bots/connectors/naje", JSONObject()).toConnectors()
+    suspend fun disconnectNaje(): BotConnectorsState = Backend.send("/api/bots/connectors/naje", JSONObject(), "DELETE").toConnectors()
+    suspend fun disconnectGoogle(): BotConnectorsState = Backend.send("/api/bots/connectors/google", JSONObject(), "DELETE").toConnectors()
+
+    // Desk: Skills, Memory, Audit, Team room
+    suspend fun skillsData(): Pair<List<BotSkillItem>, List<BotRegistrySkill>> {
+        val d = JSONObject(Backend.get("/api/bots/skills"))
+        val skills = d.optJSONArray("skills").objs().map { BotSkillItem(it.optString("id"), it.optString("name"), it.optString("instructions")) }
+        val registry = d.optJSONArray("registry").objs().map { BotRegistrySkill(it.optString("id"), it.optString("name"), it.optString("about")) }
+        return skills to registry
+    }
+
+    suspend fun saveSkill(name: String, instructions: String): BotSkillItem? =
+        Backend.call("/api/bots/skills", JSONObject().put("name", name).put("instructions", instructions))
+            .optJSONObject("skill")?.let { BotSkillItem(it.optString("id"), it.optString("name"), it.optString("instructions")) }
+
+    suspend fun runSkill(id: String, botId: String) =
+        Backend.call("/api/bots/skills/$id/run", JSONObject().put("botId", botId))
+
+    suspend fun deleteSkill(id: String) = Backend.send("/api/bots/skills/$id", JSONObject(), "DELETE")
+
+    suspend fun memoryNotes(): List<BotMemoryNote> =
+        JSONObject(Backend.get("/api/bots/memory")).optJSONArray("notes").objs().map {
+            BotMemoryNote(it.optString("id"), it.optString("text"), it.optLong("at", 0L))
+        }
+
+    suspend fun addMemory(text: String): BotMemoryNote? =
+        Backend.call("/api/bots/memory", JSONObject().put("text", text)).optJSONObject("note")?.let {
+            BotMemoryNote(it.optString("id"), it.optString("text"), it.optLong("at", 0L))
+        }
+
+    suspend fun deleteMemory(id: String) = Backend.send("/api/bots/memory/$id", JSONObject(), "DELETE")
+
+    suspend fun auditEvents(): List<BotAuditEvent> =
+        JSONObject(Backend.get("/api/bots/audit")).optJSONArray("events").objs().map {
+            BotAuditEvent(
+                at = it.optLong("at", 0L),
+                botName = it.optString("botName").takeUnless { s -> s == "null" }.orEmpty(),
+                action = it.optString("action"),
+                detail = it.optString("detail"),
+                ok = it.optBoolean("ok", true),
+            )
+        }
+
+    suspend fun roomMessages(): List<BotRoomMsg> =
+        JSONObject(Backend.get("/api/bots/room")).optJSONArray("messages").objs().map {
+            BotRoomMsg(it.optString("from"), it.optString("text"), it.optLong("at", 0L))
+        }
+
+    suspend fun sendRoomMessage(text: String): List<BotRoomMsg> =
+        Backend.call("/api/bots/room", JSONObject().put("text", text)).optJSONArray("messages").objs().map {
+            BotRoomMsg(it.optString("from"), it.optString("text"), it.optLong("at", 0L))
+        }
+
+    val samples: List<Bot>
+        get() {
+            val now = System.currentTimeMillis()
+            return listOf(
+                Bot(
+                    id = "b1",
+                    name = b("ورد", "Ward"),
+                    avatar = 5,
+                    color = "#d96548",
+                    role = b("تتابع طلبات المقهى وترد على الرسائل.", "Follows café orders and answers messages."),
+                    machine = "ready",
+                    pinned = true,
+                    instructions = b("لا ترسل، لا تدفع، لا تحذف إلا بعد ما أوافق.", "Do not send, pay, or delete until I approve."),
+                    tasks = previewBotTasks(),
+                    routines = listOf(
+                        BotRoutine("r1", b("ملخص الصباح", "Morning digest"), b("لخّص طلبات اليوم", "Summarize today's orders"), "day", 8, enabled = true),
+                        BotRoutine("r2", b("فحص الأسعار", "Price check"), b("شيّك على أسعار البن", "Check coffee bean prices"), "hour", 0, enabled = false),
+                    ),
+                ),
+                Bot(
+                    id = "b2",
+                    name = b("رصد", "Scout"),
+                    avatar = 2,
+                    color = "#0ea5e9",
+                    role = b("يبحث عن الأسعار ويجمعها في جدول.", "Finds prices and puts them in a sheet."),
+                ),
+                Bot(
+                    id = "b3",
+                    name = b("سند", "Sanad"),
+                    avatar = 8,
+                    color = "#8b5cf6",
+                    role = b("يرتّب فواتير الشهر ويذكّرك بالمواعيد.", "Sorts monthly invoices and reminds you of due dates."),
+                    machine = "ready",
+                    tasks = listOf(
+                        BotTask("t3", b("فرز فواتير الشهر", "Sort monthly invoices"), "running", createdAt = now - 30_000),
+                    ),
+                ),
+                Bot(
+                    id = "b4",
+                    name = b("نسمة", "Nasma"),
+                    avatar = 10,
+                    color = "#10b981",
+                    role = b("تكتب منشورات إنستغرام للمتجر كل صباح.", "Writes the shop's Instagram posts every morning."),
+                ),
+            )
+        }
+
+    val sampleChannels: List<BotChannel>
+        get() {
+            val now = System.currentTimeMillis()
+            return listOf(
+                BotChannel(
+                    id = "ch1",
+                    name = b("المكتب", "The desk"),
+                    botIds = listOf("b1", "b2", "b3"),
+                    archived = false,
+                    messages = listOf(
+                        BotChannelMsg("m1", "you", b("ورد ورصد: جهّزوا تقرير طلبات اليوم والأسعار.", "Ward & Scout: prepare today's orders and prices report."), now - 180_000),
+                        BotChannelMsg("m2", b("ورد", "Ward"), b("تمام، جمعت ١٤ طلب اليوم وباقي طلبين قيد التأكيد.", "Got it — collected 14 orders today, 2 still pending."), now - 120_000, BotChannelReply(b("أنت", "You"), b("ورد ورصد: جهّزوا تقرير طلبات اليوم والأسعار.", "Ward & Scout: prepare today's orders and prices report."))),
+                    ),
+                ),
+                BotChannel(
+                    id = "ch2",
+                    name = b("الأرشيف القديم", "Old archive"),
+                    botIds = listOf("b4"),
+                    archived = true,
+                    messages = emptyList(),
+                ),
+            )
+        }
+
+    val sampleFiles: List<BotFileRow>
+        get() = listOf(
+            BotFileRow("/home/bot/orders-today.csv", false, 4820),
+            BotFileRow("/home/bot/invoices-nov.pdf", false, 128400),
+            BotFileRow("/home/bot/menu-draft.md", false, 2100),
+            BotFileRow("/home/bot/prices.json", false, 940),
+            BotFileRow("/home/bot/summary.txt", false, 1520),
+        )
+
+    val sampleVisits: List<BotVisitRow>
+        get() = listOf(
+            BotVisitRow("https://qelvaai.com", "Qelva", System.currentTimeMillis() - 120_000),
+            BotVisitRow("https://en.wikipedia.org/wiki/Nablus", "Nablus - Wikipedia", System.currentTimeMillis() - 480_000),
+        )
+}
+
+internal fun previewBotTasks(): List<BotTask> {
+    val now = System.currentTimeMillis()
+    return listOf(
+        BotTask(
+            id = "t2",
+            goal = b("عبّي طلب بيتزا وسط باسم أسد", "Fill a medium pizza order for Asad"),
+            status = "needs_permission",
+            steps = listOf(
+                BotStep("navigate", b("افتح نموذج الطلب", "Open the order form"), true),
+                BotStep("type_text_at", b("اكتب أسد في خانة الاسم", "Type Asad into the customer name field"), true),
+                BotStep("click_at", b("اختر الحجم الوسط", "Select the Medium size"), true),
+            ),
+            permission = BotPermission("click", b("الضغط على زر إرسال الطلب", "Click the Submit order button"), "httpbin.org"),
+            createdAt = now - 60_000,
+        ),
+        BotTask(
+            id = "t1",
+            goal = b("كم عدد سكان نابلس حسب ويكيبيديا؟", "What population does Wikipedia give for Nablus?"),
+            status = "completed",
+            steps = listOf(
+                BotStep("navigate", "https://en.wikipedia.org/wiki/Nablus", true),
+                BotStep("read_file", b("انزل لصندوق المعلومات", "Scroll to the infobox"), true),
+            ),
+            note = b("حسب صندوق المعلومات (2023): المدينة 174,387، والمنطقة الحضرية 431,584.", "From the infobox (2023): city 174,387, metro 431,584."),
+            createdAt = now - 600_000,
+        ),
+    )
+}
+
+internal fun rankBot(bot: Bot): Int = when (bot.tasks.firstOrNull()?.status) {
+    "needs_permission" -> 0
+    "running" -> 1
+    "failed" -> 2
+    else -> 3
+}
+
+internal fun faceOf(bot: Bot): String = when (bot.tasks.firstOrNull()?.status) {
+    "running" -> "thinking"
+    "needs_permission" -> "listening"
+    "failed" -> "error"
+    else -> "idle"
+}
+
+internal fun clockTime(at: Long): String {
+    if (at <= 0L) return ""
+    return SimpleDateFormat("HH:mm", Locale.getDefault()).format(Date(at))
+}
+
+internal fun copyToClipboard(ctx: Context, label: String, text: String) {
+    val cm = ctx.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager ?: return
+    cm.setPrimaryClip(ClipData.newPlainText(label, text))
+}
+
+internal fun decodeBase64Bitmap(raw: String): ImageBitmap? {
+    if (raw.isBlank()) return null
+    val payload = raw.substringAfter("base64,", raw)
+    return runCatching {
+        val bytes = Base64.decode(payload, Base64.DEFAULT)
+        BitmapFactory.decodeByteArray(bytes, 0, bytes.size)?.asImageBitmap()
+    }.getOrNull()
+}
+
+internal fun humanNote(note: String?): String {
+    val text = note.orEmpty().trim()
+    if (text.isEmpty() || text == "model_busy" || text == "task_failed") return ""
+    if (text.startsWith("{") || text.contains("RESOURCE_EXHAUSTED", true) || text.contains("\"code\":429") || text.contains("resource exhausted", true)) return ""
+    return text
+}
+
+internal fun shownNote(note: String?): String {
+    val text = note.orEmpty().trim()
+    if (text.isEmpty()) return ""
+    if (text == "model_busy" || text.contains("RESOURCE_EXHAUSTED", true) || text.contains("\"code\":429") || text.contains("resource exhausted", true)) {
+        return b("السعة خلصت هلأ. جرّب بعد دقيقة.", "Capacity is full right now. Try again in a minute.")
+    }
+    if (text == "task_failed" || text.startsWith("{")) {
+        return b("ما كمل الرد. جرّب مرة تانية.", "The reply did not finish. Try again.")
+    }
+    return text
+}
+
+internal fun spokenAsk(intent: String): String {
+    if (intent.isBlank() || intent.length > 160 || intent.contains("{")) {
+        return b("هاد الأمر بحتاج موافقتك قبل ما يكمّل.", "This step needs your OK before it continues.")
+    }
+    return intent
+}
+
+internal fun stepTitle(step: BotStep): String {
+    val known = mapOf(
+        "run_terminal" to ("أمر" to "Command"),
+        "navigate" to ("صفحة" to "Page"),
+        "search" to ("بحث" to "Search"),
+        "click_at" to ("نقرة" to "Click"),
+        "type_text_at" to ("كتابة" to "Typing"),
+        "write_file" to ("ملف" to "File"),
+        "read_file" to ("قراءة" to "Reading"),
+        "list_files" to ("الملفات" to "Files"),
+        "capture_screen" to ("لقطة" to "Shot"),
+        "naje" to ("ناجي" to "Naje"),
+        "drive" to ("درايف" to "Drive"),
+        "schedule_routine" to ("روتين" to "Routine"),
+        "set_routine" to ("الجدول" to "Schedule"),
+        "error" to ("توقف" to "Stopped"),
+    )
+    if (step.action == "navigate" && (step.intent.startsWith("http://", true) || step.intent.startsWith("https://", true))) {
+        runCatching { URI(step.intent).host?.removePrefix("www.") }.getOrNull()?.takeIf { it.isNotBlank() }?.let { return it }
+    }
+    if (step.action == "write_file" && step.intent.isNotBlank()) {
+        return step.intent.substringAfterLast('/').ifBlank { b("ملف", "File") }
+    }
+    known[step.action]?.let { (ar, en) -> return b(ar, en) }
+    val text = step.intent.replace(Regex("\\s+"), " ").trim()
+    if (text.isEmpty() || text.length > 42 || text.contains("{") || text.contains("error", true)) return step.action
+    return text
+}
+
+// ── G10-001 / G10-003 / G10-004: BotsSection (in Drawer) & BotsAside (in BotScreen) ──
+
+/** Drawer section: full dynamic sorted bots list + needs-permission rows + channels + desk shortcuts. */
+@Composable
+fun BotsSection(preview: Boolean, onOpen: (Bot) -> Unit, onNew: () -> Unit) {
     var bots by remember { mutableStateOf(if (preview) Bots.samples else emptyList()) }
-    LaunchedEffect(Unit) { if (!preview) bots = runCatching { Bots.list() }.onFailure { e -> if ((e as? ApiError)?.code == 503 || e.message.orEmpty().contains("bots_offline", true)) Caps.markBotsOffline() }.getOrDefault(emptyList()) }
-    Row(Modifier.fillMaxWidth().padding(start = 12.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-        Text(b("البوتات", "Bots"), color = Muted, fontSize = 12.sp, modifier = Modifier.weight(1f))
-        IconButton(onNew, Modifier.size(36.dp)) { Icon(Icons.Outlined.Add, b("بوت جديد", "New bot"), tint = Ink, modifier = Modifier.size(20.dp)) } }
-    bots.take(4).forEach { bt -> Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).clickable { onOpen(bt) }.heightIn(min = 44.dp).padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-        Box { BotMark(bt.avatar, bt.color, 26.dp); if (bt.machine == "ready") Box(Modifier.align(Alignment.BottomEnd).size(8.dp).clip(CircleShape).background(Color(0xFF2E9E5B)).border(1.5.dp, Bar, CircleShape)) }
-        Text(bt.name, Modifier.weight(1f).padding(start = 12.dp), color = Ink, fontSize = 15.sp, maxLines = 1, overflow = TextOverflow.Ellipsis) } }
-}
+    var channels by remember { mutableStateOf(if (preview) Bots.sampleChannels else emptyList()) }
+    var showArchived by remember { mutableStateOf(false) }
+    var err by remember { mutableStateOf<String?>(null) }
 
-/** Full-screen bot surface: chat (default), profile, live computer. */
-@Composable fun BotScreen(preview: Boolean, start: Bot?, startView: String = "chat", onClose: () -> Unit) {
-    var bot by remember { mutableStateOf(start ?: Bot("", "", (0 until BotAvatars.SHAPES).random(), BOT_COLORS.drop(1).random(), "")) }
-    var view by remember { mutableStateOf(if (start == null) "profile" else startView) }
-    androidx.activity.compose.BackHandler { if (view != "chat" && bot.id.isNotEmpty()) view = "chat" else onClose() }
-    when (view) {
-        "profile" -> BotProfile(preview, bot, isNew = bot.id.isEmpty(), onBack = { if (bot.id.isEmpty()) onClose() else view = "chat" }, onSaved = { bot = it; view = "chat" }, onLive = { view = "live" }, onDeleted = onClose)
-        "live" -> BotLive(preview, bot) { view = if (start == null && bot.id.isEmpty()) "profile" else "profile" }
-        else -> BotChat(preview, bot, onBack = onClose, onProfile = { view = "profile" })
+    LaunchedEffect(preview) {
+        if (!preview) {
+            runCatching { Bots.snapshot() }
+                .onSuccess { bots = it.bots; channels = it.channels; err = null }
+                .onFailure { e ->
+                    if ((e as? ApiError)?.code == 503 || e.message.orEmpty().contains("bots_offline", true)) {
+                        Caps.markBotsOffline()
+                    } else {
+                        err = e.message
+                    }
+                }
+        }
+    }
+
+    fun openDesk(view: String, channelId: String? = null) {
+        BotNav.pendingView = view
+        BotNav.pendingChannelId = channelId
+        onOpen(bots.firstOrNull() ?: Bot("__nav__", "", 0, "#111111", ""))
+    }
+
+    Column(Modifier.fillMaxWidth().padding(top = 12.dp, bottom = 4.dp)) {
+        BotsSidebarContent(
+            bots = bots,
+            channels = channels,
+            openBotId = BotNav.openBotId,
+            activeView = BotNav.activeView,
+            activeChannelId = BotNav.activeChannelId,
+            showArchived = showArchived,
+            err = err,
+            onToggleArchived = { showArchived = !showArchived },
+            onNewBot = {
+                BotNav.pendingView = null
+                BotNav.pendingChannelId = null
+                onNew()
+            },
+            onOpenBot = { bt ->
+                BotNav.pendingView = null
+                BotNav.pendingChannelId = null
+                onOpen(bt)
+            },
+            onNewChannel = { openDesk("channel-new") },
+            onOpenChannel = { ch -> openDesk("channel", ch.id) },
+            onSelectDesk = { v -> openDesk(v) },
+        )
     }
 }
 
-@Composable private fun BotHeader(bot: Bot, onBack: () -> Unit, title: String = bot.name, live: Boolean = false, action: (@Composable () -> Unit)? = null) =
-    Row(Modifier.fillMaxWidth().height(56.dp).padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-        IconButton(onBack) { Icon(Icons.AutoMirrored.Outlined.ArrowBack, null, tint = Ink) }
-        BotMark(bot.avatar, bot.color, 28.dp); Spacer(Modifier.width(10.dp))
-        Text(title.ifBlank { b("بوت جديد", "New bot") }, Modifier.weight(1f), fontWeight = FontWeight.SemiBold, fontSize = 17.sp, color = Ink, maxLines = 1, overflow = TextOverflow.Ellipsis)
-        if (live) LiveBadge()
-        action?.invoke() }
+@Composable
+internal fun BotsSidebarContent(
+    bots: List<Bot>,
+    channels: List<BotChannel>,
+    openBotId: String?,
+    activeView: String,
+    activeChannelId: String?,
+    showArchived: Boolean,
+    err: String?,
+    onToggleArchived: () -> Unit,
+    onNewBot: () -> Unit,
+    onOpenBot: (Bot) -> Unit,
+    onNewChannel: () -> Unit,
+    onOpenChannel: (BotChannel) -> Unit,
+    onSelectDesk: (String) -> Unit,
+) {
+    // G10-001: "البوتات" uppercase 11px muted header + "جديد" 13px button top-end
+    Row(
+        Modifier.fillMaxWidth().padding(horizontal = 4.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(
+            text = b("البوتات", "BOTS"),
+            color = W.muted,
+            fontSize = 11.sp,
+            letterSpacing = 1.54.sp,
+            modifier = Modifier.weight(1f),
+        )
+        Text(
+            text = b("جديد", "New"),
+            color = W.ink,
+            fontSize = 13.sp,
+            modifier = Modifier.clickable(onClick = onNewBot).padding(horizontal = 4.dp, vertical = 4.dp),
+        )
+    }
 
-@Composable fun LiveBadge() = Row(Modifier.padding(end = 8.dp).clip(RoundedCornerShape(10.dp)).background(Color(0x332E9E5B)).padding(horizontal = 8.dp, vertical = 3.dp), verticalAlignment = Alignment.CenterVertically) {
-    Box(Modifier.size(7.dp).clip(CircleShape).background(Color(0xFF2E9E5B))); Spacer(Modifier.width(5.dp)); Text(b("مباشر", "Live"), color = Color(0xFF2E9E5B), fontSize = 12.sp, fontWeight = FontWeight.SemiBold) }
+    Spacer(Modifier.height(12.dp))
+    HorizontalDivider(thickness = 1.dp, color = W.line)
 
-private val SUGGEST = listOf(
-    "تابع إيميلاتي ورد على المهم منها" to "Watch my inbox and answer what matters",
-    "ابحث عن أرخص سعر لمنتج وقارن بين ٣ مواقع" to "Find the best price for a product across 3 sites",
-    "عبّي نموذج على موقع وخليني أراجعه قبل الإرسال" to "Fill a web form and let me review before sending",
-    "راقب صفحة وخبرني إذا تغيّر السعر" to "Watch a page and tell me when the price changes",
-    "جهّز ملخص أخبار مجالي كل صباح" to "Prepare a morning brief of news in my field")
+    // Dynamic needs-permission banner rows
+    bots.forEach { bt ->
+        val pending = bt.tasks.firstOrNull { it.status == "needs_permission" }
+        if (pending != null) {
+            Column(
+                Modifier
+                    .fillMaxWidth()
+                    .clickable { onOpenBot(bt) }
+                    .padding(vertical = 8.dp, horizontal = 4.dp),
+            ) {
+                Text(
+                    text = "${b("يحتاجك", "Needs you")} · ${bt.name}",
+                    color = W.muted,
+                    fontSize = 11.sp,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                Text(
+                    text = pending.permission?.intent?.ifBlank { pending.goal } ?: pending.goal,
+                    color = W.ink,
+                    fontSize = 13.sp,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+            HorizontalDivider(thickness = 1.dp, color = W.line)
+        }
+    }
 
-@Composable private fun BotChat(preview: Boolean, bot: Bot, onBack: () -> Unit, onProfile: () -> Unit) {
-    val scope = rememberCoroutineScope(); var input by remember { mutableStateOf("") }
+    // Sorted bot rows: pinned first, then rankBot(needs_permission < running < failed < idle)
+    val sorted = remember(bots) {
+        bots.sortedWith(
+            compareByDescending<Bot> { it.pinned }.thenBy { rankBot(it) },
+        )
+    }
+    sorted.forEach { bt ->
+        val isOpen = activeView == "chat" && openBotId == bt.id
+        val latest = bt.tasks.firstOrNull()
+        val quiet = when (latest?.status) {
+            "running" -> b("يعمل", "Working")
+            "needs_permission" -> b("يحتاجك", "Needs you")
+            "failed" -> b("وقف", "Stopped")
+            else -> ""
+        }
+        val rowMod = if (quiet.isNotEmpty()) {
+            Modifier.fillMaxWidth().heightIn(min = 56.dp).clickable { onOpenBot(bt) }.padding(vertical = 6.dp, horizontal = 4.dp)
+        } else {
+            Modifier.fillMaxWidth().height(48.dp).clickable { onOpenBot(bt) }.padding(horizontal = 4.dp)
+        }
+        Row(rowMod, verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            Box(Modifier.size(6.dp).background(if (isOpen) W.ink else Color.Transparent))
+            BotMark(bt.avatar, bt.color, 22.dp, state = faceOf(bt))
+            Column(Modifier.weight(1f)) {
+                Text(
+                    text = bt.name,
+                    color = W.ink,
+                    fontSize = 15.sp,
+                    fontWeight = if (isOpen) FontWeight.SemiBold else FontWeight.Normal,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                if (quiet.isNotEmpty()) {
+                    Text(
+                        text = quiet,
+                        color = W.muted,
+                        fontSize = 11.sp,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+            }
+        }
+        HorizontalDivider(thickness = 1.dp, color = W.line)
+    }
+
+    // G10-003: Channels block
+    Spacer(Modifier.height(20.dp))
+    Row(
+        Modifier.fillMaxWidth().padding(horizontal = 4.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        Text(
+            text = b("القنوات", "CHANNELS"),
+            color = W.muted,
+            fontSize = 11.sp,
+            letterSpacing = 1.54.sp,
+            modifier = Modifier.weight(1f),
+        )
+        Text(
+            text = if (showArchived) b("الحالية", "Open") else b("الأرشيف", "Archive"),
+            color = W.ink,
+            fontSize = 13.sp,
+            modifier = Modifier.clickable(onClick = onToggleArchived).padding(vertical = 4.dp),
+        )
+        Text(
+            text = b("قناة", "Channel"),
+            color = W.ink,
+            fontSize = 13.sp,
+            modifier = Modifier.clickable(onClick = onNewChannel).padding(vertical = 4.dp),
+        )
+    }
+    Spacer(Modifier.height(6.dp))
+    HorizontalDivider(thickness = 1.dp, color = W.line)
+
+    val visibleChannels = remember(channels, showArchived) {
+        channels.filter { if (showArchived) it.archived else !it.archived }
+    }
+    visibleChannels.forEach { ch ->
+        val isActive = activeView == "channel" && activeChannelId == ch.id
+        Row(
+            Modifier
+                .fillMaxWidth()
+                .height(44.dp)
+                .clickable { onOpenChannel(ch) }
+                .padding(horizontal = 4.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            Box(Modifier.size(6.dp).background(if (isActive) W.ink else Color.Transparent))
+            Text(
+                text = ch.name,
+                color = W.ink,
+                fontSize = 15.sp,
+                fontWeight = if (isActive) FontWeight.SemiBold else FontWeight.Normal,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f),
+            )
+            Text(
+                text = ch.botIds.size.toString(),
+                color = W.muted,
+                fontSize = 11.sp,
+                style = TextStyle(fontFeatureSettings = "tnum"),
+            )
+        }
+        HorizontalDivider(thickness = 1.dp, color = W.line)
+    }
+
+    if (!err.isNullOrBlank()) {
+        Text(err, color = W.rose, fontSize = 12.sp, modifier = Modifier.padding(top = 10.dp, start = 4.dp))
+    }
+
+    // G10-004: Bottom nav links (Computer Shared, Permissions, Library, Connectors, Skills, Memory, Audit, Team room)
+    Spacer(Modifier.height(16.dp))
+    HorizontalDivider(thickness = 1.dp, color = W.line)
+    Spacer(Modifier.height(10.dp))
+
+    Column(
+        Modifier
+            .fillMaxWidth()
+            .clickable { onSelectDesk("live") }
+            .padding(vertical = 6.dp, horizontal = 4.dp),
+    ) {
+        Text(b("الكمبيوتر", "Computer"), color = W.ink, fontSize = 14.sp, fontWeight = if (activeView == "live") FontWeight.SemiBold else FontWeight.Normal)
+        Text(b("مشترك", "Shared"), color = W.muted, fontSize = 11.sp)
+    }
+
+    val deskLinks = listOf(
+        "gates" to b("الأذونات", "Permissions"),
+        "library" to b("المكتبة", "Library"),
+        "connectors" to b("الموصلات", "Connectors"),
+        "skills" to b("مهارات وجدول", "Skills and schedule"),
+        "memory" to b("الذاكرة", "Memory"),
+        "audit" to b("السجل", "Audit"),
+        "room" to b("غرفة الفريق", "Team room"),
+    )
+    deskLinks.forEach { (id, label) ->
+        val active = activeView == id
+        Text(
+            text = label,
+            color = if (active) W.ink else W.muted,
+            fontSize = 13.sp,
+            fontWeight = if (active) FontWeight.SemiBold else FontWeight.Normal,
+            modifier = Modifier
+                .fillMaxWidth()
+                .clickable { onSelectDesk(id) }
+                .padding(vertical = 6.dp, horizontal = 4.dp),
+        )
+    }
+}
+
+// ── Full-screen Bot Workspace ────────────────────────────────────────────────
+
+/** Full-screen bot surface: chat (default), profile, live computer, channels, and desk panels. */
+@Composable
+fun BotScreen(preview: Boolean, start: Bot?, startView: String = "chat", onClose: () -> Unit) {
+    val scope = rememberCoroutineScope()
+    val initialPendingView = remember { BotNav.pendingView.also { BotNav.pendingView = null } }
+    val initialPendingChannel = remember { BotNav.pendingChannelId.also { BotNav.pendingChannelId = null } }
+
+    val startIsRealBot = start != null && start.id.isNotEmpty() && start.id != "__nav__"
+    var bots by remember { mutableStateOf(if (preview) Bots.samples else listOfNotNull(start?.takeIf { startIsRealBot })) }
+    var channels by remember { mutableStateOf(if (preview) Bots.sampleChannels else emptyList()) }
+    var openBot by remember {
+        mutableStateOf<Bot?>(
+            when {
+                initialPendingView != null -> start?.takeIf { startIsRealBot }
+                start == null -> null
+                startIsRealBot -> start
+                else -> null
+            },
+        )
+    }
+    var isNewBot by remember { mutableStateOf(start == null && initialPendingView == null) }
+    var view by remember {
+        mutableStateOf(
+            when {
+                initialPendingView != null -> initialPendingView
+                start == null -> "profile"
+                else -> startView
+            },
+        )
+    }
+    var channelId by remember { mutableStateOf(initialPendingChannel) }
+    var showArchived by remember { mutableStateOf(false) }
+    var showWorkspaceNav by remember { mutableStateOf(false) }
+    var loadErr by remember { mutableStateOf<String?>(null) }
+
+    // Keep BotNav live so drawer reflects active bot/view
+    LaunchedEffect(openBot?.id, view, channelId) {
+        BotNav.openBotId = openBot?.id
+        BotNav.activeView = view
+        BotNav.activeChannelId = channelId
+    }
+    DisposableEffect(Unit) {
+        onDispose {
+            BotNav.openBotId = null
+            BotNav.activeView = "chat"
+            BotNav.activeChannelId = null
+        }
+    }
+
+    fun refreshSnapshot(alsoSyncOpen: Boolean = false) {
+        if (preview) return
+        scope.launch {
+            runCatching { Bots.snapshot() }
+                .onSuccess { snap ->
+                    bots = snap.bots
+                    channels = snap.channels
+                    loadErr = null
+                    if (alsoSyncOpen && openBot != null) {
+                        snap.bots.firstOrNull { it.id == openBot?.id }?.let { openBot = it }
+                    }
+                }
+                .onFailure { loadErr = it.message }
+        }
+    }
+
+    LaunchedEffect(preview) { if (!preview) refreshSnapshot(alsoSyncOpen = true) }
+
+    fun finishAndClose() {
+        BotNav.openBotId = null
+        onClose()
+    }
+
+    BackHandler {
+        when {
+            showWorkspaceNav -> showWorkspaceNav = false
+            view == "live" && openBot != null -> view = "profile"
+            view != "chat" && openBot != null && !isNewBot -> view = "chat"
+            else -> finishAndClose()
+        }
+    }
+
+    val deskViews = setOf("gates", "library", "connectors", "skills", "memory", "audit", "room")
+
+    BoxWithConstraints(Modifier.fillMaxSize().background(W.canvas)) {
+        val wide = maxWidth >= 720.dp
+
+        Row(Modifier.fillMaxSize()) {
+            if (wide) {
+                Column(
+                    Modifier
+                        .width(232.dp)
+                        .fillMaxHeight()
+                        .verticalScroll(rememberScrollState())
+                        .padding(horizontal = 16.dp, vertical = 20.dp),
+                ) {
+                    BotsSidebarContent(
+                        bots = bots,
+                        channels = channels,
+                        openBotId = openBot?.id,
+                        activeView = view,
+                        activeChannelId = channelId,
+                        showArchived = showArchived,
+                        err = loadErr,
+                        onToggleArchived = { showArchived = !showArchived },
+                        onNewBot = { isNewBot = true; openBot = null; view = "profile" },
+                        onOpenBot = { bt -> isNewBot = false; openBot = bt; view = "chat" },
+                        onNewChannel = { isNewBot = false; view = "channel-new" },
+                        onOpenChannel = { ch -> isNewBot = false; channelId = ch.id; view = "channel" },
+                        onSelectDesk = { v -> isNewBot = false; view = v },
+                    )
+                }
+                Box(Modifier.width(1.dp).fillMaxHeight().background(W.line))
+            }
+
+            Box(Modifier.weight(1f).fillMaxHeight()) {
+                when {
+                    view in deskViews -> {
+                        val activeBot = openBot ?: bots.firstOrNull()
+                        BotDeskRouter(
+                            preview = preview,
+                            view = view,
+                            bots = bots,
+                            activeBot = activeBot,
+                            onBack = { if (openBot != null) view = "chat" else finishAndClose() },
+                            onOpenNav = { showWorkspaceNav = true },
+                            onBotUpdated = { updated ->
+                                bots = bots.map { if (it.id == updated.id) updated else it }
+                                if (openBot?.id == updated.id) openBot = updated
+                            },
+                            onOpenBotChat = { bt ->
+                                isNewBot = false
+                                openBot = bt
+                                view = "chat"
+                            },
+                        )
+                    }
+
+                    view == "live" -> {
+                        val liveBot = openBot ?: bots.firstOrNull() ?: Bot("", b("الكمبيوتر", "Computer"), 0, "#111111", "")
+                        BotLive(preview, liveBot) {
+                            if (openBot != null) view = "profile" else finishAndClose()
+                        }
+                    }
+
+                    view == "channel-new" -> {
+                        NewChannelScreen(
+                            preview = preview,
+                            bots = bots,
+                            onBack = { if (openBot != null) view = "chat" else finishAndClose() },
+                            onCreated = { ch ->
+                                channels = listOf(ch) + channels.filter { it.id != ch.id }
+                                channelId = ch.id
+                                view = "channel"
+                            },
+                        )
+                    }
+
+                    view == "channel" -> {
+                        val ch = channels.firstOrNull { it.id == channelId }
+                        ChannelChatScreen(
+                            preview = preview,
+                            channel = ch,
+                            bots = bots,
+                            onBack = { if (openBot != null) view = "chat" else finishAndClose() },
+                            onStartPrimaryChat = {
+                                ComposerFocus.request()
+                                finishAndClose()
+                            },
+                            onNewChannel = { view = "channel-new" },
+                            onChange = { updated ->
+                                channels = channels.map { if (it.id == updated.id) updated else it }
+                            },
+                            onDeleted = { deletedId ->
+                                channels = channels.filter { it.id != deletedId }
+                                channelId = null
+                                if (openBot != null) view = "chat" else finishAndClose()
+                            },
+                        )
+                    }
+
+                    isNewBot || view == "profile" -> {
+                        val target = if (isNewBot) {
+                            Bot("", "", 0, "#111111", "")
+                        } else {
+                            openBot ?: Bot("", "", 0, "#111111", "")
+                        }
+                        BotProfile(
+                            preview = preview,
+                            start = target,
+                            isNew = isNewBot || target.id.isEmpty(),
+                            onBack = { if (isNewBot || openBot == null) finishAndClose() else view = "chat" },
+                            onSaved = { saved ->
+                                bots = listOf(saved) + bots.filter { it.id != saved.id }
+                                openBot = saved
+                                isNewBot = false
+                                view = "chat"
+                            },
+                            onLive = { view = "live" },
+                            onDeleted = {
+                                val delId = target.id
+                                bots = bots.filter { it.id != delId }
+                                openBot = null
+                                isNewBot = false
+                                finishAndClose()
+                            },
+                        )
+                    }
+
+                    openBot == null -> {
+                        Column(Modifier.fillMaxSize()) {
+                            Row(Modifier.fillMaxWidth().height(56.dp).padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                                IconButton(onClick = { finishAndClose() }) {
+                                    Icon(Icons.AutoMirrored.Outlined.ArrowBack, null, tint = W.ink)
+                                }
+                                Spacer(Modifier.weight(1f))
+                                if (!wide) {
+                                    IconButton(onClick = { showWorkspaceNav = true }) {
+                                        Icon(LuLayoutGrid, b("القائمة", "Workspace"), tint = W.ink, modifier = Modifier.size(20.dp))
+                                    }
+                                }
+                            }
+                            BotEmptyView(Modifier.weight(1f).fillMaxWidth())
+                        }
+                    }
+
+                    else -> {
+                        val cur = openBot!!
+                        BotChat(
+                            preview = preview,
+                            bot = cur,
+                            showNavButton = !wide,
+                            onOpenNav = { showWorkspaceNav = true },
+                            onBack = { finishAndClose() },
+                            onProfile = {
+                                refreshSnapshot(alsoSyncOpen = true)
+                                view = "profile"
+                            },
+                            onStartPrimaryChat = {
+                                ComposerFocus.request()
+                                finishAndClose()
+                            },
+                            onNewBot = {
+                                isNewBot = true
+                                openBot = null
+                                view = "profile"
+                            },
+                            onPinned = { updated ->
+                                bots = bots.map { if (it.id == updated.id) updated else it }
+                                openBot = updated
+                            },
+                        )
+                    }
+                }
+            }
+        }
+
+        // Mobile workspace switcher sheet (channels + bots + desk pages)
+        if (showWorkspaceNav && !wide) {
+            Box(
+                Modifier
+                    .fillMaxSize()
+                    .background(Color.Black.copy(alpha = 0.35f))
+                    .clickable { showWorkspaceNav = false },
+            ) {
+                Surface(
+                    color = W.canvas,
+                    modifier = Modifier
+                        .fillMaxHeight()
+                        .widthIn(max = 280.dp)
+                        .fillMaxWidth(0.82f)
+                        .clickable(enabled = false) {},
+                ) {
+                    Column(
+                        Modifier
+                            .fillMaxSize()
+                            .verticalScroll(rememberScrollState())
+                            .padding(horizontal = 16.dp, vertical = 18.dp),
+                    ) {
+                        BotsSidebarContent(
+                            bots = bots,
+                            channels = channels,
+                            openBotId = openBot?.id,
+                            activeView = view,
+                            activeChannelId = channelId,
+                            showArchived = showArchived,
+                            err = loadErr,
+                            onToggleArchived = { showArchived = !showArchived },
+                            onNewBot = { showWorkspaceNav = false; isNewBot = true; openBot = null; view = "profile" },
+                            onOpenBot = { bt -> showWorkspaceNav = false; isNewBot = false; openBot = bt; view = "chat" },
+                            onNewChannel = { showWorkspaceNav = false; isNewBot = false; view = "channel-new" },
+                            onOpenChannel = { ch -> showWorkspaceNav = false; isNewBot = false; channelId = ch.id; view = "channel" },
+                            onSelectDesk = { v -> showWorkspaceNav = false; isNewBot = false; view = v },
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+// ── G10-006: Exact Empty bot state ───────────────────────────────────────────
+
+@Composable
+internal fun BotEmptyView(
+    modifier: Modifier = Modifier,
+    avatar: Int = 0,
+    color: String = "#111111",
+) {
+    Box(modifier.padding(horizontal = 32.dp), contentAlignment = Alignment.Center) {
+        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+            BotMark(avatar, color, 72.dp)
+            Spacer(Modifier.height(20.dp))
+            Text(
+                text = b("له وجه، ودور، ومجلد لينكس يشتغل عليه.", "A face, a role, and a Linux folder to work in."),
+                color = W.muted,
+                fontSize = 14.sp,
+                lineHeight = 28.sp,
+                textAlign = TextAlign.Center,
+                modifier = Modifier.widthIn(max = 280.dp),
+            )
+        }
+    }
+}
+
+@Composable
+fun LiveBadge() = Row(
+    Modifier
+        .padding(end = 8.dp)
+        .clip(RoundedCornerShape(10.dp))
+        .background(Color(0x332E9E5B))
+        .padding(horizontal = 8.dp, vertical = 3.dp),
+    verticalAlignment = Alignment.CenterVertically,
+) {
+    Box(Modifier.size(7.dp).clip(CircleShape).background(Color(0xFF2E9E5B)))
+    Spacer(Modifier.width(5.dp))
+    Text(b("مباشر", "Live"), color = Color(0xFF2E9E5B), fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+}
+
+// ── G10-006 & G10-015: BotChat ───────────────────────────────────────────────
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun BotChat(
+    preview: Boolean,
+    bot: Bot,
+    showNavButton: Boolean,
+    onOpenNav: () -> Unit,
+    onBack: () -> Unit,
+    onProfile: () -> Unit,
+    onStartPrimaryChat: () -> Unit,
+    onNewBot: () -> Unit,
+    onPinned: (Bot) -> Unit,
+) {
+    val ctx = LocalContext.current
+    val view = LocalView.current
+    val scope = rememberCoroutineScope()
+    val listState = rememberLazyListState()
+
+    var input by remember { mutableStateOf("") }
+    var query by remember { mutableStateOf("") }
+    var more by remember { mutableStateOf(false) }
+    var summaryTask by remember { mutableStateOf<BotTask?>(null) }
+    var err by remember { mutableStateOf<String?>(null) }
+    var toast by remember { mutableStateOf<String?>(null) }
+    var tasks by remember(bot.id) {
+        mutableStateOf(
+            when {
+                preview -> if (bot.tasks.isNotEmpty()) bot.tasks else previewBotTasks()
+                else -> bot.tasks
+            },
+        )
+    }
+
     val speech = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { res ->
-        res.data?.getStringArrayListExtra(android.speech.RecognizerIntent.EXTRA_RESULTS)?.firstOrNull()?.let { said ->
+        res.data?.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS)?.firstOrNull()?.let { said ->
             input = if (input.isBlank()) said else input.trimEnd() + " " + said
         }
     }
-    var tasks by remember { mutableStateOf<List<JSONObject>>(if (preview) previewTasks() else emptyList()) }
-    var err by remember { mutableStateOf<String?>(null) }
-    if (!preview && bot.id.isNotEmpty()) LaunchedEffect(bot.id) { while (true) { runCatching { tasks = Bots.tasks(bot.id) }; delay(3000) } }
-    fun send(g: String) { if (g.isBlank()) return; if (studioLocked("bot")) { PayGate.show = true; return }; input = ""
-        if (preview) { tasks = listOf(JSONObject().put("id", "n").put("goal", g).put("status", "running").put("steps", JSONArray())) + tasks; return }
-        scope.launch { runCatching { Bots.run(bot.id, g) }.onFailure { e -> when { (e as? ApiError)?.code == 402 -> PayGate.show = true; e.message.orEmpty().contains("bots_offline", true) || (e as? ApiError)?.code == 503 -> { Caps.markBotsOffline(); err = b("الكمبيوتر غير متاح بعد.", "Computer isn’t available yet.") }; else -> err = e.message } } } }
-    Column(Modifier.fillMaxSize()) {
-        BotHeader(bot, onBack, action = { IconButton(onProfile) { Icon(Icons.Outlined.Tune, b("ملف البوت", "Bot profile"), tint = Ink) } })
-        LazyColumn(Modifier.weight(1f).padding(horizontal = 16.dp), reverseLayout = false) {
-            item { Column(Modifier.fillMaxWidth().padding(top = 18.dp, bottom = 10.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                BotMark(bot.avatar, bot.color, 64.dp)
-                Text(b("أنا ${bot.name}. عندي كمبيوتر خاص فيه كروم، بشتغل عليه بالخلفية وبستأذنك قبل أي خطوة باسمك.", "I'm ${bot.name}. I have my own computer with Chrome. I work in the background and ask you before any step taken in your name."),
-                    color = Ink, fontSize = 15.sp, lineHeight = 22.sp, modifier = Modifier.padding(top = 12.dp)) } }
-            if (tasks.isEmpty()) item {
-                Text(b("اختر شيئاً أبدأ فيه", "Pick something to start with"), color = Muted, fontSize = 13.sp, modifier = Modifier.padding(top = 10.dp, bottom = 6.dp))
-                Column(Modifier.fillMaxWidth().tile(16.dp)) {
-                    SUGGEST.forEachIndexed { i, (ar, en) -> Row(Modifier.fillMaxWidth().clickable { send(b(ar, en)) }.padding(horizontal = 14.dp, vertical = 13.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Text("${i + 1}", color = Muted, fontSize = 12.sp, fontFamily = FontFamily.Monospace, modifier = Modifier.width(22.dp)); Text(b(ar, en), color = Ink, fontSize = 14.sp) }
-                        if (i < SUGGEST.lastIndex) NajeDivider() } } }
-            items(tasks, key = { it.optString("id") }) { t -> TaskCard(t, onDecide = { d -> if (preview) tasks = tasks.map { x -> if (x === t) JSONObject(x.toString()).put("status", if (d == "deny") "cancelled" else "running").put("permission", JSONObject.NULL) else x } else scope.launch { runCatching { Bots.decide(bot.id, t.optString("id"), d) } } },
-                onCancel = { if (!preview) scope.launch { runCatching { Bots.cancel(bot.id, t.optString("id")) } } }) }
-            item { Spacer(Modifier.height(12.dp)) } }
-        err?.let { Text(it, color = MaterialTheme.colorScheme.error, fontSize = 12.sp, modifier = Modifier.padding(horizontal = 16.dp)) }
-        androidx.compose.runtime.CompositionLocalProvider(androidx.compose.ui.platform.LocalLayoutDirection provides androidx.compose.ui.unit.LayoutDirection.Ltr) {
-        Row(Modifier.fillMaxWidth().padding(12.dp).tile(24.dp).padding(start = 8.dp, end = 8.dp, top = 4.dp, bottom = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-            val ready = input.isNotBlank()
-            val showTalk = !ready && Caps.live
-            val view = androidx.compose.ui.platform.LocalView.current
-            PopSwap(if (showTalk) "talk" else if (ready) "go" else "idle") {
-            Box(Modifier.size(36.dp).pressScale(.92f).clip(CircleShape).background(if (showTalk || ready) Ink else W.zinc100).clickable(enabled = showTalk || ready) {
-                if (showTalk) LiveCall.open = true else { Haptic.confirm(view); send(input) }
-            }, contentAlignment = Alignment.Center) {
-                if (showTalk) Icon(NajeCallWave, b("مكالمة", "Call"), tint = W.inverse, modifier = Modifier.size(18.dp))
-                else Icon(LuArrowUp, b("إرسال", "Send"), tint = if (ready) W.inverse else Muted, modifier = Modifier.size(18.dp))
-            }
-            }
-            Box(Modifier.size(36.dp).clip(CircleShape).clickable {
-                val i = android.content.Intent(android.speech.RecognizerIntent.ACTION_RECOGNIZE_SPEECH)
-                    .putExtra(android.speech.RecognizerIntent.EXTRA_LANGUAGE_MODEL, android.speech.RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
-                    .putExtra(android.speech.RecognizerIntent.EXTRA_LANGUAGE, if (Lang.en) "en" else "ar")
-                runCatching { speech.launch(i) }
-            }, contentAlignment = Alignment.Center) { Icon(LuMic, b("صوت", "Voice"), tint = W.icon, modifier = Modifier.size(18.dp)) }
-            Box(Modifier.weight(1f)) {
-            androidx.compose.runtime.CompositionLocalProvider(androidx.compose.ui.platform.LocalLayoutDirection provides if (Lang.en) androidx.compose.ui.unit.LayoutDirection.Ltr else androidx.compose.ui.unit.LayoutDirection.Rtl) {
-            TextField(input, { input = it }, Modifier.fillMaxWidth(), placeholder = { Text(b("اكتب عشان اشتغل عنك", "Write so I can work for you"), color = Muted) }, colors = TextFieldDefaults.colors(focusedContainerColor = Color.Transparent, unfocusedContainerColor = Color.Transparent, focusedIndicatorColor = Color.Transparent, unfocusedIndicatorColor = Color.Transparent, cursorColor = Ink, focusedTextColor = Ink, unfocusedTextColor = Ink))
-            }
+
+    val attachFile = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri: Uri? ->
+        if (uri == null) return@rememberLauncherForActivityResult
+        scope.launch {
+            runCatching {
+                val fileName = ctx.contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use { c ->
+                    if (c.moveToFirst()) c.getString(0) else null
+                } ?: "file"
+                val bytes = withContext(Dispatchers.IO) { ctx.contentResolver.openInputStream(uri)?.use { it.readBytes() } }
+                    ?: error(b("ما قدرنا نقرأ الملف.", "Could not read the file."))
+                if (bytes.size > 1_500_000) error(b("الملف أكبر من ١٫٥ ميغا.", "The file is over 1.5 MB."))
+                val path = if (preview) "/home/bot/$fileName" else Bots.computerUpload(fileName, Base64.encodeToString(bytes, Base64.NO_WRAP))
+                val line = b("الملف على الكمبيوتر: $path", "File on the computer: $path")
+                input = if (input.isBlank()) line else "${input.trim()}\n$line"
+            }.onFailure { err = it.message }
+        }
+    }
+
+    fun mergeTasks(server: List<BotTask>, prev: List<BotTask>): List<BotTask> {
+        val local = prev.filter { it.id.startsWith("local_") && server.none { s -> s.goal == it.goal } }
+        return local + server
+    }
+
+    if (!preview && bot.id.isNotEmpty()) {
+        LaunchedEffect(bot.id) {
+            while (true) {
+                runCatching { Bots.botTasks(bot.id) }.onSuccess { server ->
+                    tasks = mergeTasks(server, tasks)
+                }
+                delay(2000)
             }
         }
+    }
+
+    LaunchedEffect(toast) {
+        if (toast != null) {
+            delay(2000)
+            toast = null
+        }
+    }
+
+    val running = tasks.any { it.status == "running" || it.status == "needs_permission" }
+
+    val thread = remember(tasks, query) {
+        val filtered = if (query.isBlank()) {
+            tasks
+        } else {
+            val q = query.trim()
+            tasks.filter { "${it.goal}\n${it.note}\n${it.summary}".contains(q, ignoreCase = true) }
+        }
+        filtered.reversed()
+    }
+
+    LaunchedEffect(thread.size) {
+        if (thread.isNotEmpty()) listState.scrollToItem(thread.lastIndex)
+    }
+
+    fun send(rawGoal: String) {
+        val text = rawGoal.trim()
+        if (text.isEmpty()) return
+        if (studioLocked("bot")) {
+            PayGate.show = true
+            return
+        }
+        val localId = "local_${System.currentTimeMillis()}"
+        tasks = listOf(BotTask(localId, text, "running", createdAt = System.currentTimeMillis())) + tasks
+        input = ""
+        err = null
+        if (preview) return
+        scope.launch {
+            runCatching {
+                Bots.run(bot.id, text)
+                Bots.botTasks(bot.id)
+            }.onSuccess { server ->
+                tasks = mergeTasks(server, tasks.filter { it.id != localId })
+            }.onFailure { e ->
+                tasks = tasks.filter { it.id != localId }
+                when {
+                    (e as? ApiError)?.code == 402 -> PayGate.show = true
+                    e.message.orEmpty().contains("bots_offline", true) || (e as? ApiError)?.code == 503 -> {
+                        Caps.markBotsOffline()
+                        err = b("الكمبيوتر مش متاح هلأ.", "Computer isn’t available yet.")
+                    }
+                    e.message == "bots_admin_only" -> err = b("للأدمن بس.", "Admins only.")
+                    else -> err = e.message
+                }
+            }
+        }
+    }
+
+    fun copyLatestNote() {
+        val text = tasks.firstNotNullOfOrNull { t ->
+            if (t.status == "completed") humanNote(t.note.ifBlank { t.summary }).takeIf { it.isNotBlank() } else null
+        } ?: return
+        copyToClipboard(ctx, bot.name, text)
+        toast = b("اننسخ آخر رد", "Copied latest reply")
+    }
+
+    fun exportChat() {
+        val text = tasks.reversed().mapNotNull { t ->
+            val body = "${t.goal}\n${humanNote(t.note.ifBlank { t.summary })}".trim()
+            body.takeIf { it.isNotBlank() }
+        }.joinToString("\n\n")
+        if (text.isBlank()) return
+        runCatching {
+            val dir = File(ctx.cacheDir, "shared").apply { mkdirs() }
+            val safeName = bot.name.replace(Regex("[^\\p{L}\\p{N}_-]+"), "_").ifBlank { "bot" }
+            val file = File(dir, "$safeName.txt")
+            file.writeText(text)
+            val uri = FileProvider.getUriForFile(ctx, ctx.packageName + ".files", file)
+            val intent = Intent(Intent.ACTION_SEND)
+                .setType("text/plain")
+                .putExtra(Intent.EXTRA_STREAM, uri)
+                .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            ctx.startActivity(Intent.createChooser(intent, b("تصدير المحادثة", "Export chat")))
+        }.onFailure { err = it.message }
+    }
+
+    Column(Modifier.fillMaxSize().background(W.canvas)) {
+        // Header: live work shows inside the bot icon in the header (per OWNER RULE — no in-thread pulsing N row!)
+        Row(
+            Modifier
+                .fillMaxWidth()
+                .height(56.dp)
+                .padding(horizontal = 8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            Box(
+                Modifier.size(32.dp).clip(RoundedCornerShape(8.dp)).clickable(onClick = onBack),
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(Icons.AutoMirrored.Outlined.ArrowBack, null, tint = W.ink, modifier = Modifier.size(18.dp))
+            }
+            BotMark(bot.avatar, bot.color, 22.dp, state = if (running) "thinking" else "idle")
+            Column(Modifier.weight(1f)) {
+                Text(
+                    text = bot.name.ifBlank { b("بوت", "Bot") },
+                    color = W.ink,
+                    fontSize = 15.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                if (bot.role.isNotBlank()) {
+                    Text(
+                        text = bot.role,
+                        color = W.muted,
+                        fontSize = 11.sp,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+            }
+            if (showNavButton) {
+                Box(
+                    Modifier.size(32.dp).clip(RoundedCornerShape(8.dp)).clickable(onClick = onOpenNav),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(LuLayoutGrid, b("القنوات والأدوات", "Channels & tools"), tint = W.muted, modifier = Modifier.size(16.dp))
+                }
+            }
+            Box(
+                Modifier
+                    .size(32.dp)
+                    .clip(RoundedCornerShape(8.dp))
+                    .background(if (more) W.zinc100 else Color.Transparent)
+                    .clickable { more = !more },
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(LuEllipsisVertical, b("خيارات المحادثة", "Chat options"), tint = if (more) W.ink else W.muted, modifier = Modifier.size(16.dp))
+            }
+            Box(
+                Modifier.size(32.dp).clip(RoundedCornerShape(8.dp)).clickable(onClick = onProfile),
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(LuUser, b("ملف البوت", "Bot profile"), tint = W.muted, modifier = Modifier.size(16.dp))
+            }
+        }
+        HorizontalDivider(thickness = 1.dp, color = W.line)
+
+        // G10-015: Elevated glass options bar when more == true
+        if (more) {
+            Box(
+                Modifier
+                    .fillMaxWidth()
+                    .background(W.elevated)
+                    .border(width = 0.dp, color = Color.Transparent),
+            ) {
+                Column(Modifier.fillMaxWidth()) {
+                    FlowRow(
+                        Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 10.dp),
+                        horizontalArrangement = Arrangement.spacedBy(16.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        Row(
+                            Modifier.clickable { more = false; onStartPrimaryChat() },
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        ) {
+                            Icon(Icons.Outlined.AddComment, null, tint = W.ink, modifier = Modifier.size(14.dp))
+                            Text(b("بدء دردشة جديدة", "Start New Chat"), color = W.ink, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                        }
+                        Row(
+                            Modifier.clickable { more = false; onNewBot() },
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        ) {
+                            Icon(LuNewChat, null, tint = W.ink, modifier = Modifier.size(14.dp))
+                            Text(b("بدء دردشة مع البوت", "Start Bot Chat"), color = W.ink, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                        }
+                        Box(Modifier.width(1.dp).height(14.dp).background(W.line).align(Alignment.CenterVertically))
+                        Text(
+                            text = if (bot.pinned) b("إلغاء التثبيت", "Unpin") else b("تثبيت", "Pin"),
+                            color = W.muted,
+                            fontSize = 12.sp,
+                            modifier = Modifier.clickable {
+                                more = false
+                                val nextPinned = !bot.pinned
+                                if (preview) {
+                                    onPinned(bot.copy(pinned = nextPinned))
+                                } else {
+                                    scope.launch {
+                                        runCatching { Bots.update(bot.id, JSONObject().put("pinned", nextPinned)) }
+                                            .onSuccess { res ->
+                                                onPinned(res.optJSONObject("bot")?.toBot() ?: bot.copy(pinned = nextPinned))
+                                            }
+                                            .onFailure { err = it.message }
+                                    }
+                                }
+                            },
+                        )
+                        Text(
+                            text = b("تصدير", "Export"),
+                            color = W.muted,
+                            fontSize = 12.sp,
+                            modifier = Modifier.clickable { more = false; exportChat() },
+                        )
+                        Text(
+                            text = b("نسخ آخر رد", "Copy latest"),
+                            color = W.muted,
+                            fontSize = 12.sp,
+                            modifier = Modifier.clickable { more = false; copyLatestNote() },
+                        )
+                    }
+                    HorizontalDivider(thickness = 1.dp, color = W.line)
+                }
+            }
+        }
+
+        // In-chat search bar when tasks exist
+        if (tasks.isNotEmpty()) {
+            Box(Modifier.fillMaxWidth().padding(horizontal = 16.dp)) {
+                BotUnderlineInput(
+                    value = query,
+                    onValueChange = { query = it },
+                    placeholder = b("بحث في الحديث", "Search this chat"),
+                    fontSize = 14.sp,
+                )
+            }
+        }
+
+        // Thread + transparent-area floating composer
+        Box(Modifier.weight(1f).fillMaxWidth()) {
+            if (tasks.isEmpty()) {
+                // G10-006: Exact web empty state — no starters here, centered 72dp BotMark + 14sp/28sp muted text
+                BotEmptyView(
+                    modifier = Modifier.fillMaxSize().padding(bottom = 84.dp),
+                    avatar = bot.avatar,
+                    color = bot.color,
+                )
+            } else {
+                LazyColumn(
+                    state = listState,
+                    modifier = Modifier.fillMaxSize(),
+                    contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 104.dp),
+                    verticalArrangement = Arrangement.spacedBy(16.dp),
+                ) {
+                    items(thread, key = { it.id }) { t ->
+                        BotTaskTurn(
+                            bot = bot,
+                            task = t,
+                            isLatest = t.id == tasks.firstOrNull()?.id,
+                            onOpenSteps = { summaryTask = t },
+                            onDecide = { decision ->
+                                if (preview) {
+                                    tasks = tasks.map { x ->
+                                        if (x.id == t.id) {
+                                            x.copy(status = if (decision == "deny") "cancelled" else "running", permission = null)
+                                        } else x
+                                    }
+                                } else {
+                                    scope.launch {
+                                        runCatching { Bots.decide(bot.id, t.id, decision) }.onFailure { err = it.message }
+                                    }
+                                }
+                            },
+                            onCancel = {
+                                if (preview) {
+                                    tasks = tasks.map { if (it.id == t.id) it.copy(status = "cancelled") else it }
+                                } else {
+                                    scope.launch { runCatching { Bots.cancel(bot.id, t.id) }.onFailure { err = it.message } }
+                                }
+                            },
+                            onRetry = { send(t.goal) },
+                            onEdit = { input = t.goal },
+                            onSaveSkill = {
+                                val instructions = humanNote(t.note.ifBlank { t.summary })
+                                if (instructions.isNotBlank() && !preview) {
+                                    scope.launch {
+                                        runCatching { Bots.saveSkill(t.goal.take(40), instructions) }
+                                            .onSuccess { toast = b("انحفظت كمهارة", "Saved as skill") }
+                                            .onFailure { err = it.message }
+                                    }
+                                } else if (preview) {
+                                    toast = b("انحفظت كمهارة", "Saved as skill")
+                                }
+                            },
+                        )
+                    }
+                }
+            }
+
+            // Transparent area around composer per OWNER RULE; Send+Mic LEFT, "+" attach RIGHT
+            Column(
+                Modifier
+                    .align(Alignment.BottomCenter)
+                    .fillMaxWidth()
+                    .background(Color.Transparent)
+                    .padding(horizontal = 12.dp, vertical = 10.dp),
+            ) {
+                toast?.let {
+                    Text(it, color = W.muted, fontSize = 12.sp, modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp))
+                }
+                err?.let {
+                    Text(it, color = W.rose, fontSize = 12.sp, modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp))
+                }
+                BotRtlComposer(
+                    value = input,
+                    onValueChange = { input = it },
+                    placeholder = b("رسالة إلى ${bot.name}", "Message ${bot.name}"),
+                    onSend = {
+                        Haptic.confirm(view)
+                        send(input)
+                    },
+                    onMic = {
+                        val i = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH)
+                            .putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
+                            .putExtra(RecognizerIntent.EXTRA_LANGUAGE, if (Lang.en) "en" else "ar")
+                        runCatching { speech.launch(i) }
+                    },
+                    onAttach = { attachFile.launch("*/*") },
+                )
+            }
+        }
+    }
+
+    summaryTask?.let { t ->
+        BotThinkSheet(task = t, onClose = { summaryTask = null })
+    }
+}
+
+/**
+ * Shared RTL composer following OWNER STANDING RULES:
+ * - Transparent area around composer (box itself is solid/opaque light well)
+ * - Send + Mic on the LEFT, "+" attach on the RIGHT (physical LTR row around RTL text)
+ * - Send button is ALWAYS send (never stop)
+ */
+@Composable
+internal fun BotRtlComposer(
+    value: String,
+    onValueChange: (String) -> Unit,
+    placeholder: String,
+    onSend: () -> Unit,
+    onMic: () -> Unit,
+    onAttach: (() -> Unit)? = null,
+    replyLabel: String? = null,
+    onClearReply: (() -> Unit)? = null,
+) {
+    val ready = value.isNotBlank()
+    Column(
+        Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(24.dp))
+            .background(Tw.well)
+            .border(1.dp, Tw.border90, RoundedCornerShape(24.dp))
+            .padding(horizontal = 10.dp, vertical = 8.dp),
+    ) {
+        if (!replyLabel.isNullOrBlank()) {
+            Row(
+                Modifier.fillMaxWidth().padding(horizontal = 6.dp, vertical = 2.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                Text(replyLabel, color = W.muted, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+                if (onClearReply != null) {
+                    Text(b("إلغاء", "Cancel"), color = W.ink, fontSize = 12.sp, modifier = Modifier.clickable(onClick = onClearReply))
+                }
+            }
+        }
+
+        // Physical LTR row so Send + Mic are ALWAYS on the LEFT and "+" is ALWAYS on the RIGHT
+        CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                // LEFT: Send button (always send, never stop) + Mic
+                Box(
+                    Modifier
+                        .size(36.dp)
+                        .pressScale(.92f)
+                        .clip(CircleShape)
+                        .background(if (ready) W.ink else W.zinc100)
+                        .clickable(enabled = ready, onClick = onSend),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(LuArrowUpBold, b("إرسال", "Send"), tint = if (ready) W.inverse else W.muted, modifier = Modifier.size(16.dp))
+                }
+                Spacer(Modifier.width(4.dp))
+                Box(
+                    Modifier.size(36.dp).clip(CircleShape).clickable(onClick = onMic),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(LuMic, b("صوت", "Voice"), tint = W.icon, modifier = Modifier.size(18.dp))
+                }
+
+                // CENTER: Text input in natural locale direction
+                Box(Modifier.weight(1f).padding(horizontal = 8.dp, vertical = 6.dp)) {
+                    CompositionLocalProvider(LocalLayoutDirection provides if (Lang.en) LayoutDirection.Ltr else LayoutDirection.Rtl) {
+                        BasicTextField(
+                            value = value,
+                            onValueChange = onValueChange,
+                            textStyle = TextStyle(color = W.ink, fontSize = 15.sp, lineHeight = 22.sp),
+                            cursorBrush = SolidColor(W.ink),
+                            maxLines = 5,
+                            modifier = Modifier.fillMaxWidth(),
+                            decorationBox = { inner ->
+                                Box(Modifier.fillMaxWidth()) {
+                                    if (value.isEmpty()) {
+                                        Text(placeholder, color = W.muted, fontSize = 15.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                    }
+                                    inner()
+                                }
+                            },
+                        )
+                    }
+                }
+
+                // RIGHT: "+" attach file button
+                if (onAttach != null) {
+                    Box(
+                        Modifier.size(36.dp).clip(CircleShape).clickable(onClick = onAttach),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Icon(LuPlus, b("إرفاق ملف", "Attach file"), tint = W.icon, modifier = Modifier.size(18.dp))
+                    }
+                }
+            }
         }
     }
 }
 
-private fun previewTasks(): List<JSONObject> { val now = System.currentTimeMillis()
-    fun st(a: String, i: String) = JSONObject().put("action", a).put("intent", i).put("ok", true)
-    return listOf(
-        JSONObject().put("id", "t2").put("goal", b("عبّي طلب بيتزا وسط باسم أسد", "Fill a medium pizza order for Asad")).put("status", "needs_permission").put("createdAt", now - 60_000)
-            .put("steps", JSONArray().put(st("navigate", b("افتح نموذج الطلب", "Open the order form"))).put(st("type", b("اكتب أسد في خانة الاسم", "Type Asad into the customer name field"))).put(st("click", b("اختر الحجم الوسط", "Select the Medium size"))))
-            .put("permission", JSONObject().put("action", "click").put("intent", b("الضغط على زر إرسال الطلب", "Click the Submit order button")).put("site", "httpbin.org")),
-        JSONObject().put("id", "t1").put("goal", b("كم عدد سكان نابلس حسب ويكيبيديا؟", "What population does Wikipedia give for Nablus?")).put("status", "completed").put("createdAt", now - 600_000)
-            .put("steps", JSONArray().put(st("navigate", b("افتح مقالة نابلس", "Open the Nablus article"))).put(st("scroll", b("انزل لصندوق المعلومات", "Scroll to the infobox"))))
-            .put("summary", b("حسب صندوق المعلومات (2023): المدينة 174,387، والمنطقة الحضرية 431,584.", "From the infobox (2023): city 174,387, metro 431,584.")))
-}
+@Composable
+private fun BotTaskTurn(
+    bot: Bot,
+    task: BotTask,
+    isLatest: Boolean,
+    onOpenSteps: () -> Unit,
+    onDecide: (String) -> Unit,
+    onCancel: () -> Unit,
+    onRetry: () -> Unit,
+    onEdit: () -> Unit,
+    onSaveSkill: () -> Unit,
+) {
+    val ctx = LocalContext.current
+    var showShot by remember { mutableStateOf(false) }
+    val shotBitmap = remember(task.shot) { if (task.shot.isNotBlank()) decodeBase64Bitmap(task.shot) else null }
 
-@Composable private fun TaskCard(t: JSONObject, onDecide: (String) -> Unit, onCancel: () -> Unit) {
-    val status = t.optString("status"); var open by remember { mutableStateOf(status != "completed") }; val steps = t.optJSONArray("steps").objs()
-    Column(Modifier.fillMaxWidth().padding(top = 12.dp).clip(RoundedCornerShape(16.dp)).background(Raised).animateContentSize().padding(14.dp)) {
-        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.clickable { open = !open }) {
-            val (label, c) = when (status) { "completed" -> b("تمّت", "Done") to Color(0xFF2E9E5B); "needs_permission" -> b("بانتظار إذنك", "Needs your OK") to Color(0xFFC98A1B)
-                "failed" -> b("تعثّرت", "Failed") to MaterialTheme.colorScheme.error; "cancelled" -> b("أُوقفت", "Stopped") to Muted; else -> b("تعمل بالخلفية", "Working in the background") to Accent }
-            Box(Modifier.size(8.dp).clip(CircleShape).background(c)); Text(label, color = c, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(start = 6.dp).weight(1f))
-            Text(b("${steps.size} خطوات", "${steps.size} steps"), color = Muted, fontSize = 12.sp) }
-        Text(t.optString("goal"), color = Ink, fontSize = 15.sp, fontWeight = FontWeight.Medium, modifier = Modifier.padding(top = 6.dp))
-        if (open) steps.takeLast(6).forEach { s -> Row(Modifier.padding(top = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-            Text(s.optString("action"), color = Muted, fontSize = 11.sp, fontFamily = FontFamily.Monospace, modifier = Modifier.width(70.dp)); Text(s.optString("intent"), color = Ink, fontSize = 13.sp) } }
-        t.optString("summary").takeIf { it.isNotBlank() && it != "null" }?.let { Text(it, color = Ink, fontSize = 14.sp, lineHeight = 20.sp, modifier = Modifier.padding(top = 10.dp)) }
-        Insufficient.parse(t.optJSONObject("insufficient"))?.let { InsufficientCard(it, Modifier.padding(top = 10.dp)) }
-        t.optJSONObject("permission")?.let { p -> Column(Modifier.fillMaxWidth().padding(top = 12.dp).tile(12.dp).background(Bar).padding(12.dp)) {
-            Row(verticalAlignment = Alignment.CenterVertically) { Icon(Icons.Outlined.Shield, null, tint = Ink, modifier = Modifier.size(18.dp)); Text(b("أكمل هذه الخطوة؟", "May I take this step?"), color = Ink, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(start = 8.dp)) }
-            Text(p.optString("intent"), color = Ink, fontSize = 14.sp, modifier = Modifier.padding(top = 6.dp))
-            p.optString("site").takeIf { it.isNotBlank() }?.let { Text(it, color = Muted, fontSize = 12.sp, fontFamily = FontFamily.Monospace) }
-            Row(Modifier.padding(top = 10.dp).horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Button({ onDecide("once") }, shape = RoundedCornerShape(12.dp)) { Text(b("اسمح مرة", "Allow once")) }
-                OutlinedButton({ onDecide("always") }, shape = RoundedCornerShape(12.dp)) { Text(b("دائماً لهذا الموقع", "Always for this site")) }
-                TextButton({ onDecide("deny") }) { Text(b("لا", "Deny")) } } } }
-        if (status == "running" || status == "queued") TextButton(onCancel, Modifier.align(Alignment.End)) { Text(b("أوقف", "Stop")) }
+    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        // User bubble — light grey per OWNER RULE
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+            Box(
+                Modifier
+                    .widthIn(max = 300.dp)
+                    .clip(RoundedCornerShape(16.dp))
+                    .background(W.card)
+                    .border(1.dp, W.line, RoundedCornerShape(16.dp))
+                    .padding(horizontal = 16.dp, vertical = 10.dp),
+            ) {
+                Text(task.goal, color = W.ink, fontSize = 15.sp, lineHeight = 24.sp)
+            }
+        }
+
+        // Bot reply row (NO in-thread pulsing N / thinking badge per OWNER RULE!)
+        Row(
+            Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+            verticalAlignment = Alignment.Top,
+        ) {
+            BotMark(
+                kind = bot.avatar,
+                color = bot.color,
+                size = 28.dp,
+                state = when (task.status) {
+                    "running" -> "thinking"
+                    "failed" -> "error"
+                    else -> "idle"
+                },
+            )
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                if (task.steps.isNotEmpty()) {
+                    Row(
+                        Modifier.clickable(onClick = onOpenSteps),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        Text(
+                            text = String.format(Locale.US, "%02d", task.steps.size),
+                            color = W.muted,
+                            fontSize = 12.sp,
+                            style = TextStyle(fontFeatureSettings = "tnum"),
+                        )
+                        Text(stepTitle(task.steps.last()), color = W.muted, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    }
+                }
+
+                val body = shownNote(task.note.ifBlank { task.summary })
+                if (body.isNotBlank()) {
+                    RichText(body)
+                }
+
+                Insufficient.parse(task.insufficientJson)?.let { InsufficientCard(it) }
+
+                task.links.filter { it.url.startsWith("https://") }.forEach { link ->
+                    Text(
+                        text = link.title.ifBlank { link.url },
+                        color = W.ink,
+                        fontSize = 13.sp,
+                        textDecoration = TextDecoration.Underline,
+                        modifier = Modifier.clickable {
+                            runCatching { ctx.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(link.url))) }
+                        },
+                    )
+                }
+
+                if (task.createdAt > 0L) {
+                    Text(
+                        text = clockTime(task.createdAt),
+                        color = W.muted,
+                        fontSize = 11.sp,
+                        style = TextStyle(fontFeatureSettings = "tnum"),
+                    )
+                }
+
+                if (shotBitmap != null) {
+                    Text(
+                        text = if (showShot) b("إخفاء الشاشة", "Hide the screen") else b("الشاشة", "Screen"),
+                        color = W.muted,
+                        fontSize = 12.sp,
+                        textDecoration = TextDecoration.Underline,
+                        modifier = Modifier.clickable { showShot = !showShot },
+                    )
+                    if (showShot) {
+                        Image(
+                            bitmap = shotBitmap,
+                            contentDescription = null,
+                            contentScale = ContentScale.Fit,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .heightIn(max = 220.dp)
+                                .border(1.dp, W.line)
+                                .background(W.elevated),
+                        )
+                    }
+                }
+
+                // Inline permission prompt
+                if (task.status == "needs_permission" && task.permission != null) {
+                    Row(Modifier.fillMaxWidth().padding(top = 4.dp)) {
+                        Box(Modifier.width(2.dp).heightIn(min = 48.dp).background(W.ink))
+                        Column(Modifier.padding(start = 12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                            Text(spokenAsk(task.permission.intent), color = W.ink, fontSize = 14.sp)
+                            if (task.permission.site.isNotBlank()) {
+                                Text(task.permission.site, color = W.muted, fontSize = 12.sp)
+                            }
+                            Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+                                Text(
+                                    b("اسمح", "Allow"),
+                                    color = W.ink,
+                                    fontSize = 13.sp,
+                                    textDecoration = TextDecoration.Underline,
+                                    modifier = Modifier.clickable { onDecide("allow") },
+                                )
+                                Text(
+                                    b("ارفض", "Deny"),
+                                    color = W.muted,
+                                    fontSize = 13.sp,
+                                    modifier = Modifier.clickable { onDecide("deny") },
+                                )
+                                Text(
+                                    b("دائماً", "Always"),
+                                    color = W.muted,
+                                    fontSize = 13.sp,
+                                    modifier = Modifier.clickable { onDecide("always") },
+                                )
+                            }
+                        }
+                    }
+                }
+
+                // Action strip: Stop / Retry / Edit / Save as Skill
+                Row(horizontalArrangement = Arrangement.spacedBy(14.dp), verticalAlignment = Alignment.CenterVertically) {
+                    if (task.status == "running" && !task.id.startsWith("local_")) {
+                        Text(b("إيقاف", "Stop"), color = W.muted, fontSize = 12.sp, modifier = Modifier.clickable(onClick = onCancel))
+                    }
+                    if (task.status == "failed" || task.status == "cancelled") {
+                        Text(b("إعادة", "Retry"), color = W.ink, fontSize = 12.sp, textDecoration = TextDecoration.Underline, modifier = Modifier.clickable(onClick = onRetry))
+                    }
+                    if (isLatest) {
+                        Text(b("تعديل", "Edit"), color = W.muted, fontSize = 12.sp, modifier = Modifier.clickable(onClick = onEdit))
+                    }
+                    if (task.status == "completed" && humanNote(task.note.ifBlank { task.summary }).isNotBlank()) {
+                        Text(b("مهارة", "Skill"), color = W.muted, fontSize = 12.sp, modifier = Modifier.clickable(onClick = onSaveSkill))
+                    }
+                }
+
+                if (task.status == "failed" && task.note.isBlank() && task.summary.isBlank()) {
+                    Text(b("وقفت الرسالة.", "The reply stopped."), color = W.rose, fontSize = 14.sp)
+                }
+            }
+        }
     }
 }
+
+// ── G10-007 / G10-009 / G10-010 / G10-011 / G10-013: BotProfile ─────────────
 
 @OptIn(ExperimentalLayoutApi::class)
-@Composable private fun BotProfile(preview: Boolean, start: Bot, isNew: Boolean, onBack: () -> Unit, onSaved: (Bot) -> Unit, onLive: () -> Unit, onDeleted: () -> Unit) {
-    val scope = rememberCoroutineScope()
-    var name by remember { mutableStateOf(start.name) }; var role by remember { mutableStateOf(start.role) }
-    var av by remember { mutableIntStateOf(start.avatar) }; var color by remember { mutableStateOf(start.color) }
-    var tab by remember { mutableIntStateOf(if (preview && PreviewFlags.sub == "computer") 1 else 0) }
-    var busy by remember { mutableStateOf(false) }; var err by remember { mutableStateOf<String?>(null) }; var ask by remember { mutableStateOf(false) }
-    val cur = Bot(start.id, name, av, color, role, start.machine)
-    Column(Modifier.fillMaxSize()) {
-        BotHeader(cur, onBack, title = if (isNew) b("بوت جديد", "New bot") else name, action = {
-            TextButton({ if (name.isBlank()) { err = b("سمِّ البوت أولاً", "Name the bot first"); return@TextButton }; busy = true
-                if (preview) { onSaved(cur.copy(id = cur.id.ifEmpty { "p" })); return@TextButton }
-                scope.launch { runCatching { if (isNew) Bots.create(name.trim(), av, color, role.trim())!! else { Bots.update(start.id, JSONObject().put("name", name.trim()).put("avatar", av).put("color", color).put("role", role.trim())); cur } }
-                    .onSuccess(onSaved).onFailure { if ((it as? ApiError)?.code == 402) PayGate.show = true else err = it.message }; busy = false } }, enabled = !busy) { Text(if (isNew) b("إنشاء", "Create") else b("حفظ", "Save")) } })
-        Column(Modifier.fillMaxWidth().padding(top = 8.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-            BotMark(av, color, 84.dp)
-            OutlinedTextField(name, { name = it.take(40) }, Modifier.padding(top = 12.dp, start = 24.dp, end = 24.dp).fillMaxWidth(), placeholder = { Text(b("اسم البوت", "Bot name")) }, singleLine = true, shape = RoundedCornerShape(14.dp)) }
-        val tabs = listOf(b("معلومات", "Info"), b("الكمبيوتر", "Computer"), b("روابط", "Links"), b("وسائط", "Media"), b("ملفات", "Files"))
-        ScrollableTabRow(tab, edgePadding = 16.dp, containerColor = Color.Transparent, modifier = Modifier.padding(top = 10.dp)) { tabs.forEachIndexed { i, l -> Tab(tab == i, { tab = i }, text = { Text(l) }) } }
-        err?.let { Text(it, color = MaterialTheme.colorScheme.error, fontSize = 12.sp, modifier = Modifier.padding(horizontal = 20.dp, vertical = 6.dp)) }
-        Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(20.dp)) {
-            when (tab) {
-                0 -> {
-                    Text(b("دوره (اختياري)", "Role (optional)"), color = Muted, fontSize = 12.sp)
-                    OutlinedTextField(role, { role = it.take(280) }, Modifier.fillMaxWidth().padding(top = 4.dp), placeholder = { Text(b("مثلاً: يتابع طلبات المقهى ويرد على الزبائن", "e.g. follows café orders and replies to customers")) }, minLines = 2, shape = RoundedCornerShape(14.dp))
-                    Text(b("الشكل", "Look"), color = Muted, fontSize = 12.sp, modifier = Modifier.padding(top = 18.dp, bottom = 8.dp))
-                    BotAvatarPicker(av, color, { av = it }, { color = it })
-                    TextButton({ av = 3; color = BOT_COLORS[0] }, Modifier.padding(top = 6.dp)) { Text(b("رجوع للشكل الافتراضي", "Reset look")) }
-                    if (!isNew) Row(Modifier.fillMaxWidth().padding(top = 14.dp).clip(RoundedCornerShape(14.dp)).border(1.dp, W.line, RoundedCornerShape(14.dp))
-                        .clickable { SkillCreator.show(botId = start.id, botSkills = start.skills) }.padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Icon(Icons.Outlined.AutoAwesome, null, Modifier.size(20.dp), tint = W.ink); Spacer(Modifier.width(10.dp))
-                        Column(Modifier.weight(1f)) { Text(b("المهارات", "Skills"), color = W.ink, fontWeight = FontWeight.SemiBold, fontSize = 14.sp)
-                            Text(if (start.skills.isEmpty()) b("اربط مهارات من مهاراتك، أو اعمل وحدة جديدة", "Attach your skills, or make a new one") else b("${start.skills.size} مربوطة · البوت بيقرأها لما الشغل يناسبها", "${start.skills.size} attached · read when the task fits"), color = W.muted, fontSize = 12.sp) } }
-                    if (!isNew) TextButton({ ask = true }, Modifier.padding(top = 18.dp)) { Icon(Icons.Outlined.DeleteOutline, null, tint = MaterialTheme.colorScheme.error); Spacer(Modifier.width(6.dp)); Text(b("حذف البوت", "Delete bot"), color = MaterialTheme.colorScheme.error) }
-                }
-                1 -> ComputerTab(preview, cur, onLive)
-                2 -> Empty(Icons.Outlined.Link, b("الروابط التي يفتحها البوت تظهر هنا.", "Links the bot opens show up here."))
-                3 -> Empty(Icons.Outlined.PhotoLibrary, b("لقطات الشاشة والصور التي يحفظها البوت.", "Screenshots and images the bot saves."))
-                else -> Empty(Icons.Outlined.Description, b("الملفات التي ينزّلها البوت أو يجهّزها لك.", "Files the bot downloads or prepares for you."))
-            } } }
-    if (ask) AlertDialog({ ask = false }, confirmButton = { TextButton({ ask = false; if (preview) onDeleted() else scope.launch { runCatching { Bots.delete(start.id) }.onSuccess { onDeleted() }.onFailure { err = it.message } } }) { Text(b("احذف", "Delete"), color = MaterialTheme.colorScheme.error) } },
-        dismissButton = { TextButton({ ask = false }) { Text(b("إلغاء", "Cancel")) } }, title = { Text(b("نحذف ${start.name}؟", "Delete ${start.name}?")) },
-        text = { Text(b("يُحذف البوت ومهامه، ويُطفأ كمبيوتره ويُمسح.", "The bot and its tasks are deleted, and its computer is shut down and wiped.")) })
-}
-
-@Composable private fun Empty(icon: androidx.compose.ui.graphics.vector.ImageVector, t: String) = Column(Modifier.fillMaxWidth().padding(top = 40.dp, start = 28.dp), horizontalAlignment = Alignment.Start) {
-    Vignette(icon); Text(t, color = Ink, fontSize = 15.sp, modifier = Modifier.padding(top = 14.dp)) }
-
-@Composable private fun ComputerTab(preview: Boolean, bot: Bot, onLive: () -> Unit) {
+@Composable
+private fun BotProfile(
+    preview: Boolean,
+    start: Bot,
+    isNew: Boolean,
+    onBack: () -> Unit,
+    onSaved: (Bot) -> Unit,
+    onLive: () -> Unit,
+    onDeleted: () -> Unit,
+) {
     val ctx = LocalContext.current
-    val thumb = remember { if (preview) runCatching { ctx.assets.open("preview/bot_screen.png").use { BitmapFactory.decodeStream(it) } }.getOrNull() else null }
-    Box(Modifier.fillMaxWidth().aspectRatio(1280f / 800f).clip(RoundedCornerShape(14.dp)).background(Color.Black), contentAlignment = Alignment.Center) {
-        if (thumb != null) Image(thumb.asImageBitmap(), null, Modifier.fillMaxSize(), contentScale = ContentScale.Fit)
-        else Icon(Icons.Outlined.DesktopWindows, null, tint = Color.White.copy(alpha = .5f), modifier = Modifier.size(40.dp)) }
-    Row(Modifier.padding(top = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-        val on = bot.machine == "ready"; Box(Modifier.size(8.dp).clip(CircleShape).background(if (on) Color(0xFF2E9E5B) else Muted))
-        Text(if (on) b("الكمبيوتر شغّال", "Computer is on") else b("الكمبيوتر نائم ويصحى عند أول مهمة", "Computer is asleep and wakes with the first task"), color = Ink, fontSize = 14.sp, modifier = Modifier.padding(start = 8.dp)) }
-    Text(b("لينكس مع كروم، 2 معالج و8 جيجا. يتوقف تلقائياً بعد 10 دقائق بلا عمل، وتبقى ملفاته وجلسات الدخول.", "Linux with Chrome, 2 vCPU and 8 GB. Stops by itself after 10 idle minutes; its files and sign-ins stay."),
-        color = Muted, fontSize = 13.sp, lineHeight = 19.sp, modifier = Modifier.padding(top = 6.dp))
-    if (Caps.botsCompute || preview) {
-        Button(onLive, Modifier.fillMaxWidth().padding(top = 16.dp).height(50.dp), shape = RoundedCornerShape(14.dp), enabled = bot.id.isNotEmpty() || preview) {
-            Icon(Icons.Outlined.TouchApp, null, Modifier.size(18.dp)); Spacer(Modifier.width(8.dp)); Text(b("استلم التحكم", "Take control"), fontWeight = FontWeight.SemiBold) }
-        Text(b("تشاهد شاشته مباشرة وتقدر تتحكم بالماوس والكيبورد، مثلاً لتسجيل الدخول لموقع بنفسك.", "Watch its screen live and use mouse and keyboard yourself, for example to sign in to a site."),
-            color = Muted, fontSize = 12.sp, modifier = Modifier.padding(top = 8.dp))
-    } else {
-        // VMs off — calm one-liner, no acquire spinner, no connection error.
-        Text(b("الكمبيوتر غير متاح بعد.", "Computer isn’t available yet."), color = Muted, fontSize = 13.sp, modifier = Modifier.padding(top = 16.dp))
+    val scope = rememberCoroutineScope()
+
+    var name by remember(start.id) { mutableStateOf(start.name) }
+    var title by remember(start.id) { mutableStateOf(start.title) }
+    var role by remember(start.id) { mutableStateOf(start.role) }
+    var instructions by remember(start.id) { mutableStateOf(start.instructions) }
+    var av by remember(start.id) { mutableIntStateOf(start.avatar) }
+    var color by remember(start.id) { mutableStateOf(start.color.ifBlank { "#111111" }) }
+
+    var tab by remember { mutableStateOf(if (preview && PreviewFlags.sub == "computer") "computer" else "info") }
+    var showRules by remember { mutableStateOf(false) }
+    var notesOn by remember { mutableStateOf(true) }
+    var paused by remember(start.id) { mutableStateOf<Map<String, Boolean>>(emptyMap()) }
+    var busy by remember { mutableStateOf(false) }
+    var err by remember { mutableStateOf<String?>(null) }
+    var toast by remember { mutableStateOf<String?>(null) }
+    var askDelete by remember { mutableStateOf(false) }
+
+    // Live screen, files, visits state for existing bot tabs
+    var screen by remember { mutableStateOf(BotScreenSnap()) }
+    var files by remember { mutableStateOf(if (preview) Bots.sampleFiles else emptyList()) }
+    var visits by remember { mutableStateOf(if (preview) Bots.sampleVisits else emptyList()) }
+    var showAllFiles by remember { mutableStateOf(false) }
+
+    LaunchedEffect(toast) {
+        if (toast != null) {
+            delay(1800)
+            toast = null
+        }
+    }
+
+    // G10-009: Poll computer screen every 2.5s when on Computer tab; pull files & visits on Files/Links tabs
+    LaunchedEffect(start.id, tab, isNew, preview) {
+        if (isNew || preview || start.id.isEmpty()) return@LaunchedEffect
+        if (tab != "computer" && tab != "files" && tab != "links") return@LaunchedEffect
+        suspend fun pull() {
+            runCatching { Bots.computerScreen() }.onSuccess { screen = it }
+            if (tab == "files" || tab == "links") {
+                runCatching { Bots.computerInfo() }.onSuccess { info ->
+                    files = info.files
+                    visits = info.visits
+                    if (info.url.isNotBlank()) screen = screen.copy(url = info.url, title = info.title)
+                }
+            }
+        }
+        pull()
+        if (tab == "computer") {
+            while (true) {
+                delay(2500)
+                pull()
+            }
+        }
+    }
+
+    val cur = start.copy(name = name, title = title, role = role, avatar = av, color = color, instructions = instructions)
+
+    fun save() {
+        if (name.isBlank()) {
+            err = b("سمّي البوت أول.", "Name the bot first.")
+            return
+        }
+        busy = true
+        err = null
+        if (preview) {
+            busy = false
+            onSaved(cur.copy(id = cur.id.ifEmpty { "p_${System.currentTimeMillis()}" }))
+            return
+        }
+        scope.launch {
+            runCatching {
+                if (isNew) {
+                    Bots.create(name.trim(), av, color, role.trim(), title.trim(), instructions.trim())!!
+                } else {
+                    val res = Bots.update(
+                        start.id,
+                        JSONObject()
+                            .put("name", name.trim())
+                            .put("title", title.trim())
+                            .put("avatar", av)
+                            .put("color", color)
+                            .put("role", role.trim())
+                            .put("instructions", instructions.trim()),
+                    )
+                    res.optJSONObject("bot")?.toBot() ?: cur
+                }
+            }.onSuccess {
+                busy = false
+                onSaved(it)
+            }.onFailure {
+                busy = false
+                if ((it as? ApiError)?.code == 402) PayGate.show = true else err = it.message
+            }
+        }
+    }
+
+    fun duplicate() {
+        if (isNew || start.id.isEmpty()) return
+        busy = true
+        err = null
+        if (preview) {
+            busy = false
+            onSaved(cur.copy(id = "dup_${System.currentTimeMillis()}", name = "${cur.name} 2"))
+            return
+        }
+        scope.launch {
+            runCatching { Bots.clone(start.id)!! }
+                .onSuccess { busy = false; onSaved(it) }
+                .onFailure { busy = false; err = it.message }
+        }
+    }
+
+    Column(Modifier.fillMaxSize().background(W.canvas)) {
+        // Header matching NajeBot.tsx Profile header
+        Row(
+            Modifier.fillMaxWidth().height(56.dp).padding(horizontal = 8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            IconButton(onBack) { Icon(Icons.AutoMirrored.Outlined.ArrowBack, null, tint = W.ink) }
+            Spacer(Modifier.weight(1f))
+            if (!isNew) {
+                Text(
+                    text = b("نسخة", "Duplicate"),
+                    color = W.muted,
+                    fontSize = 13.sp,
+                    modifier = Modifier.clickable(enabled = !busy, onClick = ::duplicate).padding(horizontal = 12.dp, vertical = 8.dp),
+                )
+            }
+            Text(
+                text = if (busy) "…" else b("حفظ", "Save"),
+                color = if (busy || name.isBlank()) W.muted.copy(alpha = 0.4f) else W.ink,
+                fontSize = 13.sp,
+                fontWeight = FontWeight.Medium,
+                modifier = Modifier.clickable(enabled = !busy && name.isNotBlank(), onClick = ::save).padding(horizontal = 12.dp, vertical = 8.dp),
+            )
+        }
+
+        Column(
+            Modifier
+                .weight(1f)
+                .fillMaxWidth()
+                .verticalScroll(rememberScrollState())
+                .padding(horizontal = 20.dp)
+                .padding(bottom = 48.dp),
+        ) {
+            // G10-007: 8 Preset cards for new bot
+            if (isNew) {
+                HorizontalDivider(thickness = 1.dp, color = W.line)
+                BOT_PRESETS.forEach { preset ->
+                    Column(
+                        Modifier
+                            .fillMaxWidth()
+                            .clickable {
+                                name = b(preset.nameAr, preset.nameEn)
+                                role = b(preset.roleAr, preset.roleEn)
+                                instructions = b(preset.instructionsAr, preset.instructionsEn)
+                            }
+                            .padding(vertical = 12.dp),
+                    ) {
+                        Text(b(preset.nameAr, preset.nameEn), color = W.ink, fontSize = 15.sp)
+                        Text(b(preset.roleAr, preset.roleEn), color = W.muted, fontSize = 12.sp)
+                    }
+                    HorizontalDivider(thickness = 1.dp, color = W.line)
+                }
+            }
+
+            // Name & Title fields (underline style matching Field component)
+            BotField(
+                label = b("الاسم", "Name"),
+                value = name,
+                onValueChange = { name = it.take(40) },
+                placeholder = b("يزن", "Yazan"),
+            )
+            BotField(
+                label = b("العنوان (اختياري)", "Title (optional)"),
+                value = title,
+                onValueChange = { title = it.take(60) },
+                placeholder = b("البحث، التسويق، الإدارة", "Research, marketing, ops"),
+            )
+
+            // Personality / Avatar & Color picker
+            Text(
+                text = b("الشخصية", "Personality"),
+                color = W.muted,
+                fontSize = 11.sp,
+                letterSpacing = 1.76.sp,
+                modifier = Modifier.padding(top = 28.dp, bottom = 10.dp),
+            )
+            HorizontalDivider(thickness = 1.dp, color = W.line)
+            Spacer(Modifier.height(14.dp))
+            BotAvatarPicker(av, color, { av = it }, { color = it })
+            Text(
+                text = b("إرجاع الافتراضي", "Reset"),
+                color = W.muted,
+                fontSize = 12.sp,
+                textDecoration = TextDecoration.Underline,
+                modifier = Modifier
+                    .padding(top = 14.dp)
+                    .clickable { av = 0; color = "#111111" },
+            )
+
+            Text(
+                text = b("كيف يبدو شعار هذا البوت في كل مكان", "How this bot’s mark looks everywhere"),
+                color = Color(0xFF8A8A8A),
+                fontSize = 13.sp,
+                textAlign = TextAlign.Center,
+                modifier = Modifier.fillMaxWidth().padding(top = 16.dp, bottom = 10.dp),
+            )
+            Box(Modifier.fillMaxWidth().padding(vertical = 8.dp), contentAlignment = Alignment.Center) {
+                BotMark(av, color, 112.dp, state = "idle")
+            }
+
+            // G10-009: 5 underline tabs — ONLY shown for existing bots (!isNew)
+            if (!isNew) {
+                val tabs = listOf(
+                    "info" to b("معلومات", "Info"),
+                    "computer" to b("حاسوب", "Computer"),
+                    "links" to b("روابط", "Links"),
+                    "media" to b("الوسائط", "Media"),
+                    "files" to b("الملفات", "Files"),
+                )
+                Row(
+                    Modifier
+                        .fillMaxWidth()
+                        .padding(top = 24.dp)
+                        .horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(20.dp),
+                ) {
+                    tabs.forEach { (id, label) ->
+                        val active = tab == id
+                        Column(
+                            Modifier.clickable { tab = id },
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                        ) {
+                            Text(
+                                text = label,
+                                color = if (active) W.ink else W.muted,
+                                fontSize = 13.sp,
+                                fontWeight = if (active) FontWeight.Medium else FontWeight.Normal,
+                                modifier = Modifier.padding(bottom = 8.dp),
+                            )
+                            Box(
+                                Modifier
+                                    .width(IntrinsicSize.Max)
+                                    .widthIn(min = 36.dp)
+                                    .height(1.5.dp)
+                                    .background(if (active) W.ink else Color.Transparent),
+                            )
+                        }
+                    }
+                }
+                HorizontalDivider(thickness = 1.dp, color = W.line)
+            }
+
+            // Tab contents
+            when {
+                !isNew && tab == "computer" -> {
+                    ComputerTab(preview = preview, bot = cur, screen = screen, onLive = onLive)
+                }
+
+                !isNew && tab == "files" -> {
+                    // G10-013: Numbered 01-08 bot files list with extension + Copy + Show more
+                    BotFilesTab(
+                        files = files,
+                        showAll = showAllFiles,
+                        onShowMore = { showAllFiles = true },
+                        onCopy = { path ->
+                            copyToClipboard(ctx, "path", path)
+                            toast = b("اننسخ المسار", "Path copied")
+                        },
+                    )
+                }
+
+                !isNew && tab == "links" -> {
+                    BotLinksTab(visits = visits, screen = screen)
+                }
+
+                !isNew && tab == "media" -> {
+                    BotMediaTab(tasks = start.tasks)
+                }
+
+                else -> {
+                    // Info tab (also rendered for new bots)
+                    if (!isNew) {
+                        Row(
+                            Modifier
+                                .fillMaxWidth()
+                                .padding(top = 24.dp)
+                                .clickable { showRules = !showRules }
+                                .padding(bottom = 8.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Text(b("التعليمات", "Instructions"), color = W.ink, fontSize = 14.sp, modifier = Modifier.weight(1f))
+                            Text(if (showRules) b("إخفاء", "Hide") else b("فتح", "Open"), color = W.muted, fontSize = 12.sp)
+                        }
+                        HorizontalDivider(thickness = 1.dp, color = W.line)
+                    }
+
+                    // G10-010: Guardrails / Instructions field with exact Levantine placeholder
+                    if (isNew || showRules) {
+                        BotField(
+                            label = b("حدود الشغل", "Guardrails"),
+                            value = instructions,
+                            onValueChange = { instructions = it },
+                            placeholder = b("لا ترسل، لا تدفع، لا تحذف إلا بعد ما أوافق.", "Do not send, pay, or delete until I approve."),
+                            area = true,
+                        )
+                    }
+
+                    // G10-011: Routines list (only for existing bots)
+                    if (!isNew) {
+                        Spacer(Modifier.height(24.dp))
+                        Text(
+                            text = b("الروتينات", "Routines"),
+                            color = W.muted,
+                            fontSize = 11.sp,
+                            letterSpacing = 1.76.sp,
+                            modifier = Modifier.padding(bottom = 8.dp),
+                        )
+                        HorizontalDivider(thickness = 1.dp, color = W.line)
+                        start.routines.forEach { r ->
+                            val enabled = paused[r.id] ?: r.enabled
+                            Row(
+                                Modifier.fillMaxWidth().padding(vertical = 10.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                            ) {
+                                Text(
+                                    text = if (r.every == "hour") b("ساعة", "1h") else String.format(Locale.US, "%02d:00", r.hour),
+                                    color = W.muted,
+                                    fontSize = 12.sp,
+                                    style = TextStyle(fontFeatureSettings = "tnum"),
+                                    modifier = Modifier.width(48.dp),
+                                )
+                                Text(
+                                    text = r.name,
+                                    color = if (enabled) W.ink else W.muted,
+                                    fontSize = 14.sp,
+                                    textDecoration = if (enabled) TextDecoration.None else TextDecoration.LineThrough,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                    modifier = Modifier.weight(1f),
+                                )
+                                Text(
+                                    text = if (enabled) b("إيقاف", "Pause") else b("تشغيل", "Resume"),
+                                    color = W.muted,
+                                    fontSize = 12.sp,
+                                    modifier = Modifier.clickable {
+                                        val next = !enabled
+                                        paused = paused + (r.id to next)
+                                        if (!preview) {
+                                            scope.launch {
+                                                runCatching { Bots.toggleRoutine(start.id, r.id, next) }.onFailure { err = it.message }
+                                            }
+                                        }
+                                    },
+                                )
+                            }
+                            HorizontalDivider(thickness = 1.dp, color = W.line)
+                        }
+                        Text(
+                            text = b("الروتين يُضاف من الدردشة، مو من هنا.", "Routines are added from the chat, not from here."),
+                            color = W.muted,
+                            fontSize = 12.sp,
+                            modifier = Modifier.padding(vertical = 12.dp),
+                        )
+
+                        // Copy as template + Notify checkbox
+                        Row(
+                            Modifier.fillMaxWidth().padding(top = 12.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                        ) {
+                            Text(
+                                text = b("نسخ كقالب", "Copy as a template"),
+                                color = W.ink,
+                                fontSize = 13.sp,
+                                textDecoration = TextDecoration.Underline,
+                                modifier = Modifier.clickable {
+                                    copyToClipboard(ctx, start.name, "${start.name}\n${role}\n$instructions")
+                                    toast = b("اننسخ القالب", "Template copied")
+                                },
+                            )
+                            Row(
+                                Modifier.clickable { notesOn = !notesOn },
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            ) {
+                                Box(
+                                    Modifier
+                                        .size(12.dp)
+                                        .border(1.dp, W.ink)
+                                        .background(if (notesOn) W.ink else Color.Transparent),
+                                )
+                                Text(b("تنبيه عند الانتهاء", "Notify when it finishes"), color = W.muted, fontSize = 13.sp)
+                            }
+                        }
+
+                        // Keep existing Android Skills shortcut
+                        Row(
+                            Modifier
+                                .fillMaxWidth()
+                                .padding(top = 18.dp)
+                                .clip(RoundedCornerShape(14.dp))
+                                .border(1.dp, W.line, RoundedCornerShape(14.dp))
+                                .clickable { SkillCreator.show(botId = start.id, botSkills = start.skills) }
+                                .padding(14.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Icon(Icons.Outlined.AutoAwesome, null, Modifier.size(20.dp), tint = W.ink)
+                            Spacer(Modifier.width(10.dp))
+                            Column(Modifier.weight(1f)) {
+                                Text(b("المهارات", "Skills"), color = W.ink, fontWeight = FontWeight.SemiBold, fontSize = 14.sp)
+                                Text(
+                                    if (start.skills.isEmpty()) b("اربط مهارات من مهاراتك، أو اعمل وحدة جديدة", "Attach your skills, or make a new one")
+                                    else b("${start.skills.size} مربوطة · البوت بيقرأها لما الشغل يناسبها", "${start.skills.size} attached · read when the task fits"),
+                                    color = W.muted,
+                                    fontSize = 12.sp,
+                                )
+                            }
+                        }
+                    }
+
+                    // Role field
+                    BotField(
+                        label = b("الدور", "Role"),
+                        value = role,
+                        onValueChange = { role = it.take(280) },
+                        placeholder = b("تتابع الطلبات وترد على الرسائل.", "Follows orders and answers messages."),
+                        area = true,
+                    )
+
+                    if (!isNew) {
+                        Box(
+                            Modifier
+                                .fillMaxWidth()
+                                .padding(top = 20.dp)
+                                .clickable { askDelete = true }
+                                .padding(vertical = 8.dp),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Text(b("حذف البوت", "Delete bot"), color = W.rose, fontSize = 13.sp)
+                        }
+                    }
+                }
+            }
+
+            toast?.let { Text(it, color = W.muted, fontSize = 12.sp, modifier = Modifier.padding(top = 10.dp)) }
+            err?.let { Text(it, color = W.rose, fontSize = 12.sp, modifier = Modifier.padding(top = 10.dp)) }
+        }
+    }
+
+    if (askDelete) {
+        AlertDialog(
+            onDismissRequest = { askDelete = false },
+            confirmButton = {
+                TextButton({
+                    askDelete = false
+                    if (preview) {
+                        onDeleted()
+                    } else {
+                        scope.launch {
+                            runCatching { Bots.delete(start.id) }
+                                .onSuccess { onDeleted() }
+                                .onFailure { err = it.message }
+                        }
+                    }
+                }) { Text(b("احذف", "Delete"), color = W.rose) }
+            },
+            dismissButton = { TextButton({ askDelete = false }) { Text(b("إلغاء", "Cancel")) } },
+            title = { Text(b("نحذف ${start.name}؟", "Delete ${start.name}?")) },
+            text = { Text(b("بنحذف البوت ومهامه، وبنطفى كمبيوتره وبنمسح.", "The bot and its tasks are deleted, and its computer is shut down and wiped.")) },
+        )
     }
 }
+
+// ── Reusable underline fields (G10-010) ──────────────────────────────────────
+
+@Composable
+internal fun BotField(
+    label: String,
+    value: String,
+    onValueChange: (String) -> Unit,
+    placeholder: String,
+    area: Boolean = false,
+) {
+    Column(Modifier.fillMaxWidth().padding(top = 20.dp)) {
+        Text(
+            text = label,
+            color = W.muted,
+            fontSize = 11.sp,
+            letterSpacing = 1.54.sp,
+            modifier = Modifier.padding(bottom = 4.dp),
+        )
+        BotUnderlineInput(
+            value = value,
+            onValueChange = onValueChange,
+            placeholder = placeholder,
+            minLines = if (area) 3 else 1,
+            fontSize = 15.sp,
+        )
+    }
+}
+
+@Composable
+internal fun BotUnderlineInput(
+    value: String,
+    onValueChange: (String) -> Unit,
+    placeholder: String,
+    minLines: Int = 1,
+    fontSize: androidx.compose.ui.unit.TextUnit = 15.sp,
+    modifier: Modifier = Modifier,
+) {
+    Column(modifier.fillMaxWidth()) {
+        BasicTextField(
+            value = value,
+            onValueChange = onValueChange,
+            textStyle = TextStyle(color = W.ink, fontSize = fontSize, lineHeight = (fontSize.value + 7f).sp),
+            cursorBrush = SolidColor(W.ink),
+            singleLine = minLines == 1,
+            minLines = minLines,
+            modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp),
+            decorationBox = { inner ->
+                Box(Modifier.fillMaxWidth()) {
+                    if (value.isEmpty()) {
+                        Text(placeholder, color = W.muted, fontSize = fontSize, lineHeight = (fontSize.value + 7f).sp)
+                    }
+                    inner()
+                }
+            },
+        )
+        HorizontalDivider(thickness = 1.dp, color = W.line)
+    }
+}
+
+// ── Profile Tabs: Computer, Files (G10-013), Links, Media (G10-009) ──────────
+
+@Composable
+private fun ComputerTab(preview: Boolean, bot: Bot, screen: BotScreenSnap, onLive: () -> Unit) {
+    val ctx = LocalContext.current
+    val liveShot = remember(screen.shot) { decodeBase64Bitmap(screen.shot) }
+    val previewThumb = remember(preview) {
+        if (preview) runCatching { ctx.assets.open("preview/bot_screen.png").use { BitmapFactory.decodeStream(it)?.asImageBitmap() } }.getOrNull() else null
+    }
+    val bmp = liveShot ?: previewThumb
+
+    Column(Modifier.fillMaxWidth().padding(top = 16.dp)) {
+        Box(
+            Modifier
+                .fillMaxWidth()
+                .heightIn(min = 220.dp)
+                .border(1.dp, W.line)
+                .background(if (bmp != null) Color.Black else W.canvas),
+            contentAlignment = Alignment.Center,
+        ) {
+            if (bmp != null) {
+                Image(bmp, null, Modifier.fillMaxWidth(), contentScale = ContentScale.FillWidth)
+            } else {
+                Text(b("عم يشتغل سطح المكتب", "Starting the desktop"), color = W.muted, fontSize = 13.sp)
+            }
+        }
+        Text(
+            text = b("شاشة ${bot.name}", "${bot.name}'s screen"),
+            color = W.muted,
+            fontSize = 12.sp,
+            modifier = Modifier.padding(top = 8.dp),
+        )
+        if (Caps.botsCompute || preview) {
+            Box(
+                Modifier
+                    .padding(top = 12.dp)
+                    .height(36.dp)
+                    .background(W.ink)
+                    .clickable(enabled = bot.id.isNotEmpty() || preview, onClick = onLive)
+                    .padding(horizontal = 16.dp),
+                contentAlignment = Alignment.Center,
+            ) {
+                Text(b("تولَّ السيطرة", "Take control"), color = W.canvas, fontSize = 13.sp)
+            }
+        } else {
+            Text(b("الكمبيوتر مش متاح هلأ.", "Computer isn’t available yet."), color = W.muted, fontSize = 13.sp, modifier = Modifier.padding(top = 14.dp))
+        }
+    }
+}
+
+@Composable
+private fun BotFilesTab(
+    files: List<BotFileRow>,
+    showAll: Boolean,
+    onShowMore: () -> Unit,
+    onCopy: (String) -> Unit,
+) {
+    Column(Modifier.fillMaxWidth().padding(top = 16.dp)) {
+        HorizontalDivider(thickness = 1.dp, color = W.line)
+        if (files.isEmpty()) {
+            Text(b("ما في ملفات لسا.", "No files yet."), color = W.muted, fontSize = 13.sp, modifier = Modifier.padding(vertical = 16.dp))
+        } else {
+            val shown = if (showAll) files else files.take(8)
+            shown.forEachIndexed { idx, f ->
+                val base = f.path.substringAfterLast('/').ifBlank { f.path }
+                val ext = base.substringAfterLast('.', "file").uppercase(Locale.US)
+                Row(
+                    Modifier.fillMaxWidth().padding(vertical = 10.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
+                    Text(
+                        text = String.format(Locale.US, "%02d", idx + 1),
+                        color = W.muted,
+                        fontSize = 11.sp,
+                        style = TextStyle(fontFeatureSettings = "tnum"),
+                        modifier = Modifier.width(20.dp),
+                    )
+                    Text(
+                        text = base,
+                        color = W.ink,
+                        fontSize = 14.sp,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f),
+                    )
+                    Text(
+                        text = ext,
+                        color = W.muted,
+                        fontSize = 11.sp,
+                        letterSpacing = 0.6.sp,
+                    )
+                    Text(
+                        text = b("نسخ", "Copy"),
+                        color = W.muted,
+                        fontSize = 12.sp,
+                        modifier = Modifier.clickable { onCopy(f.path) },
+                    )
+                }
+                HorizontalDivider(thickness = 1.dp, color = W.line)
+            }
+            if (files.size > 8 && !showAll) {
+                Text(
+                    text = b("إظهار المزيد", "Show more"),
+                    color = Color(0xFF8A8A8A),
+                    fontSize = 14.sp,
+                    textAlign = TextAlign.Center,
+                    modifier = Modifier.fillMaxWidth().clickable(onClick = onShowMore).padding(top = 12.dp),
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun BotLinksTab(visits: List<BotVisitRow>, screen: BotScreenSnap) {
+    val ctx = LocalContext.current
+    val rows = remember(visits, screen.url, screen.title) {
+        when {
+            visits.isNotEmpty() -> visits
+            screen.url.isNotBlank() -> listOf(BotVisitRow(screen.url, screen.title.ifBlank { screen.url }, 0L))
+            else -> emptyList()
+        }
+    }
+    Column(Modifier.fillMaxWidth().padding(top = 16.dp)) {
+        HorizontalDivider(thickness = 1.dp, color = W.line)
+        if (rows.isEmpty()) {
+            Text(
+                b("الروابط اللي بفتحها البوت بتظهر هون.", "Pages the bot opens show up here."),
+                color = W.muted,
+                fontSize = 13.sp,
+                modifier = Modifier.padding(vertical = 16.dp),
+            )
+        } else {
+            rows.forEach { row ->
+                val host = runCatching { URI(row.url).host?.removePrefix("www.") }.getOrNull()?.takeIf { it.isNotBlank() } ?: row.url
+                val cleanUrl = row.url.removePrefix("https://").removePrefix("http://")
+                Row(
+                    Modifier
+                        .fillMaxWidth()
+                        .clickable { runCatching { ctx.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(row.url))) } }
+                        .padding(vertical = 10.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
+                    Box(Modifier.size(6.dp).background(W.ink))
+                    Text(host, color = W.ink, fontSize = 14.sp, maxLines = 1)
+                    Text(
+                        text = cleanUrl,
+                        color = W.muted,
+                        fontSize = 12.sp,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f),
+                    )
+                }
+                HorizontalDivider(thickness = 1.dp, color = W.line)
+            }
+        }
+    }
+}
+
+@Composable
+private fun BotMediaTab(tasks: List<BotTask>) {
+    val shots = remember(tasks) { tasks.filter { it.shot.isNotBlank() } }
+    Column(
+        Modifier
+            .fillMaxWidth()
+            .padding(top = 16.dp)
+            .border(1.dp, W.line)
+            .background(W.line),
+    ) {
+        if (shots.isEmpty()) {
+            Box(Modifier.fillMaxWidth().background(W.canvas).padding(16.dp)) {
+                Text(b("اللقطات اللي برسلها البوت بتظهر هون.", "Shots the bot sends show up here."), color = W.muted, fontSize = 13.sp)
+            }
+        } else {
+            shots.chunked(3).forEachIndexed { rowIdx, chunk ->
+                if (rowIdx > 0) Spacer(Modifier.height(1.dp))
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(1.dp)) {
+                    chunk.forEach { t ->
+                        val bmp = remember(t.shot) { decodeBase64Bitmap(t.shot) }
+                        Box(Modifier.weight(1f).aspectRatio(4f / 3f).background(W.canvas), contentAlignment = Alignment.Center) {
+                            if (bmp != null) {
+                                Image(bmp, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
+                            }
+                        }
+                    }
+                    repeat(3 - chunk.size) {
+                        Box(Modifier.weight(1f).aspectRatio(4f / 3f).background(W.canvas))
+                    }
+                }
+            }
+        }
+    }
+}
+
+// ── Live view (noVNC WebView preserved) ──────────────────────────────────────
 
 /** Live view: acquiring → opening its screen → live (noVNC canvas in a WebView, assets served via WebViewAssetLoader). */
 @SuppressLint("SetJavaScriptEnabled")
-@Composable private fun BotLive(preview: Boolean, bot: Bot, onBack: () -> Unit) {
+@Composable
+private fun BotLive(preview: Boolean, bot: Bot, onBack: () -> Unit) {
     val ctx = LocalContext.current
-    var phase by remember { mutableStateOf(if (preview) (PreviewFlags.sub.removePrefix("live-").takeIf { it in listOf("acquiring", "opening") } ?: "live") else "acquiring") }
-    var url by remember { mutableStateOf<String?>(null) }; var err by remember { mutableStateOf<String?>(null) }; var control by remember { mutableStateOf(true) }
+    var phase by remember {
+        mutableStateOf(
+            if (preview) (PreviewFlags.sub.removePrefix("live-").takeIf { it in listOf("acquiring", "opening") } ?: "live") else "acquiring",
+        )
+    }
+    var url by remember { mutableStateOf<String?>(null) }
+    var err by remember { mutableStateOf<String?>(null) }
+    var control by remember { mutableStateOf(true) }
     var web by remember { mutableStateOf<WebView?>(null) }
-    var keys by remember { mutableStateOf(false) }; var typed by remember { mutableStateOf("") }
-    if (!preview) LaunchedEffect(bot.id) {
-        if (!Caps.botsCompute) { phase = "live"; err = b("الكمبيوتر غير متاح بعد.", "Computer isn’t available yet."); return@LaunchedEffect }
-        runCatching { val r = Bots.acquire(bot.id); url = BuildConfig.API_BASE.replace("https://", "wss://").replace("http://", "ws://") + r.optString("vncPath"); phase = "opening" }
-            .onFailure { e ->
+    var keys by remember { mutableStateOf(false) }
+    var typed by remember { mutableStateOf("") }
+
+    if (!preview) {
+        LaunchedEffect(bot.id) {
+            if (!Caps.botsCompute) {
+                phase = "live"
+                err = b("الكمبيوتر مش متاح هلأ.", "Computer isn’t available yet.")
+                return@LaunchedEffect
+            }
+            if (bot.id.isBlank()) {
+                phase = "live"
+                err = b("اختار بوت عشان تفتح كمبيوتره.", "Pick a bot to open its computer.")
+                return@LaunchedEffect
+            }
+            runCatching {
+                val r = Bots.acquire(bot.id)
+                url = BuildConfig.API_BASE.replace("https://", "wss://").replace("http://", "ws://") + r.optString("vncPath")
+                phase = "opening"
+            }.onFailure { e ->
                 val m = e.message.orEmpty()
                 if (m.contains("bots_offline", true) || (e as? ApiError)?.code == 503 || (e as? ApiError)?.code == 409) {
-                    Caps.markBotsOffline(); err = b("الكمبيوتر غير متاح بعد.", "Computer isn’t available yet.")
-                } else err = m
+                    Caps.markBotsOffline()
+                    err = b("الكمبيوتر مش متاح هلأ.", "Computer isn’t available yet.")
+                } else {
+                    err = m
+                }
             }
+        }
     }
+
     Column(Modifier.fillMaxSize().background(Color(0xFF0B0B0C))) {
         Row(Modifier.fillMaxWidth().height(56.dp).padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
             IconButton(onBack) { Icon(Icons.AutoMirrored.Outlined.ArrowBack, null, tint = Color.White) }
-            BotMark(bot.avatar, bot.color, 26.dp); Text(bot.name, Modifier.weight(1f).padding(start = 10.dp), color = Color.White, fontWeight = FontWeight.SemiBold)
-            if (phase == "live") LiveBadge() }
+            BotMark(bot.avatar, bot.color, 26.dp)
+            Text(bot.name.ifBlank { b("الكمبيوتر", "Computer") }, Modifier.weight(1f).padding(start = 10.dp), color = Color.White, fontWeight = FontWeight.SemiBold)
+            if (phase == "live") LiveBadge()
+        }
         Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
-            if (phase == "live" && preview) runCatching { ctx.assets.open("preview/bot_screen.png").use { BitmapFactory.decodeStream(it) } }.getOrNull()?.let { Image(it.asImageBitmap(), null, Modifier.fillMaxWidth(), contentScale = ContentScale.FillWidth) }
-            url?.let { u -> AndroidView({ c -> WebView(c).apply {
-                settings.javaScriptEnabled = true; setBackgroundColor(android.graphics.Color.BLACK)
-                val loader = WebViewAssetLoader.Builder().addPathHandler("/assets/", WebViewAssetLoader.AssetsPathHandler(c)).build()
-                webViewClient = object : WebViewClient() {
-                    override fun shouldInterceptRequest(v: WebView, r: WebResourceRequest) = loader.shouldInterceptRequest(r.url)
-                    override fun onRenderProcessGone(view: WebView, detail: android.webkit.RenderProcessGoneDetail): Boolean {
-                        (view.parent as? android.view.ViewGroup)?.removeView(view); view.destroy(); return true
+            if (phase == "live" && preview) {
+                runCatching { ctx.assets.open("preview/bot_screen.png").use { BitmapFactory.decodeStream(it) } }.getOrNull()?.let {
+                    Image(it.asImageBitmap(), null, Modifier.fillMaxWidth(), contentScale = ContentScale.FillWidth)
+                }
+            }
+            url?.let { u ->
+                AndroidView(
+                    { c ->
+                        WebView(c).apply {
+                            settings.javaScriptEnabled = true
+                            setBackgroundColor(android.graphics.Color.BLACK)
+                            val loader = WebViewAssetLoader.Builder().addPathHandler("/assets/", WebViewAssetLoader.AssetsPathHandler(c)).build()
+                            webViewClient = object : WebViewClient() {
+                                override fun shouldInterceptRequest(v: WebView, r: WebResourceRequest) = loader.shouldInterceptRequest(r.url)
+                                override fun onRenderProcessGone(view: WebView, detail: android.webkit.RenderProcessGoneDetail): Boolean {
+                                    (view.parent as? android.view.ViewGroup)?.removeView(view)
+                                    view.destroy()
+                                    return true
+                                }
+                            }
+                            addJavascriptInterface(object { @JavascriptInterface fun state(s: String) { post { phase = s } } }, "NajeLive")
+                            loadUrl("https://appassets.androidplatform.net/assets/novnc/live.html?control=1&url=" + URLEncoder.encode(u, "UTF-8"))
+                            web = this
+                        }
+                    },
+                    Modifier.fillMaxSize(),
+                )
+            }
+            if (phase != "live") {
+                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                    if (err == null) {
+                        CircularProgressIndicator(color = Color.White, strokeWidth = 2.dp, modifier = Modifier.size(26.dp))
+                        StepLine(b("الحصول على جهاز", "Acquiring machine"), done = phase != "acquiring", active = phase == "acquiring")
+                        StepLine(b("فتح شاشته", "Opening its screen"), done = false, active = phase == "opening")
+                    } else {
+                        Text(err!!, color = Color.White.copy(alpha = .8f), fontSize = 14.sp, modifier = Modifier.padding(24.dp))
                     }
                 }
-                addJavascriptInterface(object { @JavascriptInterface fun state(s: String) { post { phase = s } } }, "NajeLive")
-                loadUrl("https://appassets.androidplatform.net/assets/novnc/live.html?control=1&url=" + java.net.URLEncoder.encode(u, "UTF-8")); web = this } }, Modifier.fillMaxSize()) }
-            if (phase != "live") Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                if (err == null) { CircularProgressIndicator(color = Color.White, strokeWidth = 2.dp, modifier = Modifier.size(26.dp))
-                    StepLine(b("الحصول على جهاز", "Acquiring machine"), done = phase != "acquiring", active = phase == "acquiring")
-                    StepLine(b("فتح شاشته", "Opening its screen"), done = false, active = phase == "opening") }
-                else Text(err!!, color = Color.White.copy(alpha = .8f), fontSize = 14.sp, modifier = Modifier.padding(24.dp)) } }
+            } else if (err != null) {
+                Text(err!!, color = Color.White.copy(alpha = .8f), fontSize = 14.sp, modifier = Modifier.padding(24.dp))
+            }
+        }
         Row(Modifier.fillMaxWidth().padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
-            FilterChip(control, {
-                val next = !control
-                control = next
-                web?.evaluateJavascript("najeControl($next)", null)
-            }, { Text(if (control) b("أنت تتحكم", "You're in control") else b("مشاهدة فقط", "View only")) },
-                leadingIcon = { Icon(if (control) Icons.Outlined.TouchApp else Icons.Outlined.Visibility, null, Modifier.size(16.dp)) })
+            FilterChip(
+                selected = control,
+                onClick = {
+                    val next = !control
+                    control = next
+                    web?.evaluateJavascript("najeControl($next)", null)
+                },
+                label = { Text(if (control) b("أنت بتتحكم", "You're in control") else b("مشاهدة بس", "View only")) },
+                leadingIcon = { Icon(if (control) Icons.Outlined.TouchApp else Icons.Outlined.Visibility, null, Modifier.size(16.dp)) },
+            )
             Spacer(Modifier.weight(1f))
             IconButton({ keys = true }) { Icon(Icons.Outlined.Keyboard, b("لوحة المفاتيح", "Keyboard"), tint = Color.White) }
             IconButton({
@@ -359,27 +2925,55 @@ private fun previewTasks(): List<JSONObject> { val now = System.currentTimeMilli
                     val comma = data.indexOf(',')
                     if (!data.startsWith("data:image") || comma < 0) return@evaluateJavascript
                     runCatching {
-                        val bytes = android.util.Base64.decode(data.substring(comma + 1), android.util.Base64.DEFAULT)
-                        val file = java.io.File(java.io.File(ctx.cacheDir, "shared").apply { mkdirs() }, "bot-screen.png")
+                        val bytes = Base64.decode(data.substring(comma + 1), Base64.DEFAULT)
+                        val file = File(File(ctx.cacheDir, "shared").apply { mkdirs() }, "bot-screen.png")
                         file.writeBytes(bytes)
-                        val uri = androidx.core.content.FileProvider.getUriForFile(ctx, ctx.packageName + ".files", file)
-                        ctx.startActivity(android.content.Intent.createChooser(android.content.Intent(android.content.Intent.ACTION_SEND).setType("image/png")
-                            .putExtra(android.content.Intent.EXTRA_STREAM, uri).addFlags(android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION), b("لقطة", "Screenshot")))
+                        val uri = FileProvider.getUriForFile(ctx, ctx.packageName + ".files", file)
+                        ctx.startActivity(
+                            Intent.createChooser(
+                                Intent(Intent.ACTION_SEND)
+                                    .setType("image/png")
+                                    .putExtra(Intent.EXTRA_STREAM, uri)
+                                    .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION),
+                                b("لقطة", "Screenshot"),
+                            ),
+                        )
                     }
                 }
-            }) { Icon(Icons.Outlined.PhotoCamera, b("لقطة", "Screenshot"), tint = Color.White) } }
+            }) { Icon(Icons.Outlined.PhotoCamera, b("لقطة", "Screenshot"), tint = Color.White) }
+        }
     }
-    if (keys) AlertDialog(onDismissRequest = { keys = false },
-        confirmButton = { TextButton({
-            if (!control) { control = true; web?.evaluateJavascript("najeControl(true)", null) }
-            web?.evaluateJavascript("najeType(${org.json.JSONObject.quote(typed)})", null)
-            typed = ""; keys = false
-        }, enabled = typed.isNotEmpty()) { Text(b("أرسل", "Send")) } },
-        dismissButton = { TextButton({ keys = false }) { Text(b("إلغاء", "Cancel")) } },
-        title = { Text(b("اكتب على جهاز البوت", "Type on the bot's computer")) },
-        text = { OutlinedTextField(typed, { typed = it }, Modifier.fillMaxWidth(), minLines = 2) })
+    if (keys) {
+        AlertDialog(
+            onDismissRequest = { keys = false },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        if (!control) {
+                            control = true
+                            web?.evaluateJavascript("najeControl(true)", null)
+                        }
+                        web?.evaluateJavascript("najeType(${JSONObject.quote(typed)})", null)
+                        typed = ""
+                        keys = false
+                    },
+                    enabled = typed.isNotEmpty(),
+                ) { Text(b("أرسل", "Send")) }
+            },
+            dismissButton = { TextButton({ keys = false }) { Text(b("إلغاء", "Cancel")) } },
+            title = { Text(b("اكتب على جهاز البوت", "Type on the bot's computer")) },
+            text = { OutlinedTextField(typed, { typed = it }, Modifier.fillMaxWidth(), minLines = 2) },
+        )
+    }
 }
 
-@Composable private fun StepLine(t: String, done: Boolean, active: Boolean) = Row(Modifier.padding(top = 14.dp), verticalAlignment = Alignment.CenterVertically) {
-    Icon(if (done) Icons.Outlined.CheckCircle else Icons.Outlined.RadioButtonUnchecked, null, tint = if (active || done) Color.White else Color.White.copy(alpha = .35f), modifier = Modifier.size(16.dp))
-    Text(t, color = if (active || done) Color.White else Color.White.copy(alpha = .4f), fontSize = 14.sp, modifier = Modifier.padding(start = 8.dp)) }
+@Composable
+private fun StepLine(t: String, done: Boolean, active: Boolean) = Row(Modifier.padding(top = 14.dp), verticalAlignment = Alignment.CenterVertically) {
+    Icon(
+        if (done) Icons.Outlined.CheckCircle else Icons.Outlined.RadioButtonUnchecked,
+        null,
+        tint = if (active || done) Color.White else Color.White.copy(alpha = .35f),
+        modifier = Modifier.size(16.dp),
+    )
+    Text(t, color = if (active || done) Color.White else Color.White.copy(alpha = .4f), fontSize = 14.sp, modifier = Modifier.padding(start = 8.dp))
+}

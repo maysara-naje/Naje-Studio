@@ -3,6 +3,8 @@ package com.qelva.naje
 import androidx.compose.foundation.BorderStroke
 
 import android.content.Context
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.LinearEasing
@@ -23,10 +25,12 @@ import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsHoveredAsState
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Star
 import androidx.compose.material.icons.outlined.*
@@ -55,17 +59,23 @@ import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInParent
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
 import coil.compose.AsyncImage
 import coil.request.ImageRequest
 import kotlinx.coroutines.Dispatchers
@@ -137,6 +147,72 @@ val VermilionDark = androidx.compose.ui.graphics.Color(0xFFFF6B4F)
 // Web parity (owner t406u): studios follow the web's monochrome ink accent; no per-studio red.
 val Vermilion @Composable get() = MaterialTheme.colorScheme.onSurface
 @Composable fun creativelyFieldColors() = najeFieldColors(cursor = Vermilion) // DETAILS #293
+
+/** Exact Tailwind color tokens matching CreativelyAI.tsx & CreativeAiProChat.tsx (G9-077). */
+internal object CreativeTw {
+    val Zinc950 = Color(0xFF09090B)
+    val Zinc900 = Color(0xFF18181B)
+    val Zinc800 = Color(0xFF27272A)
+    val Zinc700 = Color(0xFF3F3F46)
+    val Zinc600 = Color(0xFF52525B)
+    val Zinc500 = Color(0xFF71717A)
+    val Zinc400 = Color(0xFFA1A1AA)
+    val Zinc300 = Color(0xFFD4D4D8)
+    val Zinc200 = Color(0xFFE4E4E7)
+    val Zinc100 = Color(0xFFF4F4F5)
+    val Zinc50 = Color(0xFFFAFAFA)
+
+    val Slate950 = Color(0xFF020617)
+    val Slate900 = Color(0xFF0F172A)
+    val Slate800 = Color(0xFF1E293B)
+    val Slate600 = Color(0xFF475569)
+    val Slate500 = Color(0xFF64748B)
+    val Slate400 = Color(0xFF94A3B8)
+    val Slate300 = Color(0xFFCBD5E1)
+
+    val Emerald600 = Color(0xFF059669)
+    val Emerald500 = Color(0xFF10B981)
+    val Emerald400 = Color(0xFF34D399)
+
+    val Amber800 = Color(0xFF92400E)
+    val Amber600 = Color(0xFFD97706)
+    val Amber500 = Color(0xFFF59E0B)
+    val Amber400 = Color(0xFFFBBF24)
+    val Amber300 = Color(0xFFFCD34D)
+    val Amber50 = Color(0xFFFFFBEB)
+
+    val Indigo900 = Color(0xFF312E81)
+    val Indigo600 = Color(0xFF4F46E5)
+    val Indigo500 = Color(0xFF6366F1)
+    val Indigo400 = Color(0xFF818CF8)
+
+    val Rose600 = Color(0xFFE11D48)
+    val Rose500 = Color(0xFFF43F5E)
+    val Rose400 = Color(0xFFFB7185)
+    val Rose300 = Color(0xFFFDA4AF)
+
+    val Purple600 = Color(0xFF9333EA)
+    val Purple500 = Color(0xFFA855F7)
+    val Purple400 = Color(0xFFC084FC)
+    val Purple300 = Color(0xFFD8B4FE)
+
+    val Blue600 = Color(0xFF2563EB)
+    val Blue500 = Color(0xFF3B82F6)
+    val Blue400 = Color(0xFF60A5FA)
+
+    val Pink600 = Color(0xFFDB2777)
+    val Pink400 = Color(0xFFF472B6)
+    val Fuchsia400 = Color(0xFFE879F9)
+
+    val Red700 = Color(0xFFB91C1C)
+    val Red500 = Color(0xFFEF4444)
+    val Red400 = Color(0xFFF87171)
+    val Green400 = Color(0xFF4ADE80)
+
+    val StudioCardDark = Color(0xFF111116)
+    val StudioBgDark = Color(0xFF070709)
+    val StudioBgLight = Color(0xFFFBFBFB)
+}
 
 
 @Composable
@@ -799,7 +875,15 @@ private val BRAND_KIT_ITEMS: List<BrandKitItemSpec> = listOf(
 private fun CreativelyBody(preview: Boolean, onBack: () -> Unit = {}, embed: CreativeEmbed? = null) {
     val ctx = LocalContext.current; val scope = rememberCoroutineScope(); val hap = androidx.compose.ui.platform.LocalHapticFeedback.current
     val forms = remember { WebData.load(ctx, "lib__formConfigs").optJSONObject("FORM_CONFIGS") ?: JSONObject() }
-    var tab by remember { mutableIntStateOf(if (preview && embed == null && PreviewFlags.sub == "pro") 2 else 0) }
+    var tab by remember {
+        mutableIntStateOf(
+            when {
+                preview && embed == null && PreviewFlags.sub == "pro" -> 2
+                preview && embed == null && PreviewFlags.sub == "admin" -> 3
+                else -> 0
+            }
+        )
+    }
     val st = embed?.form ?: remember { CreativeFormState(if (preview && PreviewFlags.sub.substringBefore("@") in listOf("logo", "identity", "video_ad", "brand_kit")) PreviewFlags.sub.substringBefore("@") else "identity") }
     val refs = st.refs; var entity by st::entity; val traits = st.traits; var otherTrait by st::otherTrait
     var genTier by st::genTier
@@ -812,6 +896,24 @@ private fun CreativelyBody(preview: Boolean, onBack: () -> Unit = {}, embed: Cre
     var designId by remember { mutableStateOf<String?>(null) }; var rating by remember { mutableIntStateOf(0) }; var isRated by remember { mutableStateOf(false) }
     var videoUrl by remember { mutableStateOf<String?>(null) }; var paywall by remember { mutableStateOf(false) }
     var lastPromptUsed by remember { mutableStateOf("") }
+
+    // Secret 7-click admin trigger (G9-035) + isModelsSoon flag (G9-036 / G9-050) + Pro Settings modal (G9-056)
+    var adminClickCount by remember { mutableIntStateOf(0) }
+    var isModelsSoon by remember {
+        mutableStateOf(
+            if (preview) false
+            else ctx.getSharedPreferences("creatively_admin_v1", Context.MODE_PRIVATE).getBoolean("is_models_soon", false)
+        )
+    }
+    var showProSettingsModal by remember { mutableStateOf(false) }
+    fun handleAdminSecretClick() {
+        if (embed != null) return
+        adminClickCount += 1
+        if (adminClickCount >= 7) {
+            adminClickCount = 0
+            tab = 3
+        }
+    }
 
     // Brand Kit item selection + sliding right config sheet state (G9-019)
     val selectedKitItems = remember { mutableStateListOf<String>() }
@@ -960,15 +1062,36 @@ private fun CreativelyBody(preview: Boolean, onBack: () -> Unit = {}, embed: Cre
         )
         return
     }
+    if (embed == null && tab == 3) {
+        CreativelyAdminScreen(
+            preview = preview,
+            isModelsSoon = isModelsSoon,
+            onToggleModelsSoon = { next ->
+                isModelsSoon = next
+                ctx.getSharedPreferences("creatively_admin_v1", Context.MODE_PRIVATE)
+                    .edit()
+                    .putBoolean("is_models_soon", next)
+                    .apply()
+            },
+            onBack = { tab = 0 },
+        )
+        return
+    }
+
+    val dark = IsDark
+    val twInk = if (dark) Color.White else CreativeTw.Zinc950
+    val twMuted = if (dark) CreativeTw.Zinc400 else CreativeTw.Zinc600
+    val twBorder = if (dark) CreativeTw.Zinc800 else CreativeTw.Zinc200
 
     Box(Modifier.fillMaxSize()) {
         Column(Modifier.fillMaxSize()) {
             if (embed == null) {
                 FaceBar("Creatively Studio", Icons.Outlined.Palette, "studio", { tab = if (it == "gallery") 1 else 0 }, onBack)
-                // Studio quick bar: Creative AI Pro chat launcher (G9-007) + Personal Library Modal (G9-014)
+                // Studio quick bar: Creative AI Pro chat launcher (G9-007) + Personal Library Modal (G9-014) + Pro Settings (G9-056)
                 Row(
                     Modifier
                         .fillMaxWidth()
+                        .horizontalScroll(rememberScrollState())
                         .padding(horizontal = 20.dp, vertical = 4.dp),
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                     verticalAlignment = Alignment.CenterVertically,
@@ -976,18 +1099,18 @@ private fun CreativelyBody(preview: Boolean, onBack: () -> Unit = {}, embed: Cre
                     Surface(
                         onClick = { tab = 2 },
                         shape = RoundedCornerShape(12.dp),
-                        color = if (IsDark) Color(0x1AF59E0B) else Color(0xFFFFFBEB),
-                        border = BorderStroke(1.dp, if (IsDark) Color(0x4DF59E0B) else Color(0xFFFDE68A)),
+                        color = if (dark) Color(0x1AF59E0B) else CreativeTw.Amber50,
+                        border = BorderStroke(1.dp, if (dark) Color(0x4DF59E0B) else Color(0xFFFDE68A)),
                     ) {
                         Row(
                             Modifier.padding(horizontal = 12.dp, vertical = 7.dp),
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(6.dp),
                         ) {
-                            Icon(Icons.Outlined.AutoAwesome, null, Modifier.size(15.dp), tint = Color(0xFFF59E0B))
+                            Icon(Icons.Outlined.AutoAwesome, null, Modifier.size(15.dp), tint = CreativeTw.Amber500)
                             Text(
                                 if (Lang.en) "Creative AI Pro" else "المساعد الفائق Pro",
-                                color = if (IsDark) Color(0xFFFCD34D) else Color(0xFF92400E),
+                                color = if (dark) CreativeTw.Amber300 else CreativeTw.Amber800,
                                 fontSize = 12.sp,
                                 fontWeight = FontWeight.Bold,
                             )
@@ -996,18 +1119,18 @@ private fun CreativelyBody(preview: Boolean, onBack: () -> Unit = {}, embed: Cre
                     Surface(
                         onClick = { showPersonalGalleryModal = true },
                         shape = RoundedCornerShape(12.dp),
-                        color = if (IsDark) Color.White.copy(alpha = 0.05f) else Color(0xFFF4F4F5),
-                        border = BorderStroke(1.dp, Line),
+                        color = if (dark) Color.White.copy(alpha = 0.05f) else CreativeTw.Zinc100,
+                        border = BorderStroke(1.dp, twBorder),
                     ) {
                         Row(
                             Modifier.padding(horizontal = 10.dp, vertical = 7.dp),
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(5.dp),
                         ) {
-                            Icon(Icons.Outlined.History, null, Modifier.size(15.dp), tint = Color(0xFFF59E0B))
+                            Icon(Icons.Outlined.History, null, Modifier.size(15.dp), tint = CreativeTw.Amber500)
                             Text(
                                 WebData.t(ctx, "creative.m272", if (Lang.en) "My Library" else "مكتبتي الفنية"),
-                                color = Ink,
+                                color = twInk,
                                 fontSize = 12.sp,
                                 fontWeight = FontWeight.SemiBold,
                             )
@@ -1016,7 +1139,7 @@ private fun CreativelyBody(preview: Boolean, onBack: () -> Unit = {}, embed: Cre
                                     Text(
                                         "${personalCreations.size}",
                                         modifier = Modifier.padding(horizontal = 6.dp, vertical = 1.dp),
-                                        color = if (IsDark) Color(0xFFFBBF24) else Color(0xFFB45309),
+                                        color = if (dark) CreativeTw.Amber400 else Color(0xFFB45309),
                                         fontSize = 10.sp,
                                         fontFamily = FontFamily.Monospace,
                                         fontWeight = FontWeight.Bold,
@@ -1025,39 +1148,170 @@ private fun CreativelyBody(preview: Boolean, onBack: () -> Unit = {}, embed: Cre
                             }
                         }
                     }
+                    Surface(
+                        onClick = { showProSettingsModal = true },
+                        shape = RoundedCornerShape(12.dp),
+                        color = if (dark) Color.White.copy(alpha = 0.05f) else CreativeTw.Zinc100,
+                        border = BorderStroke(1.dp, twBorder),
+                    ) {
+                        Row(
+                            Modifier.padding(horizontal = 10.dp, vertical = 7.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(5.dp),
+                        ) {
+                            Icon(Icons.Outlined.Settings, null, Modifier.size(15.dp), tint = if (dark) CreativeTw.Zinc300 else CreativeTw.Zinc700)
+                            Text(
+                                WebData.t(ctx, "creative.m192", if (Lang.en) "Settings" else "الإعدادات"),
+                                color = twInk,
+                                fontSize = 12.sp,
+                                fontWeight = FontWeight.SemiBold,
+                            )
+                        }
+                    }
                 }
             }
-            val formScroll = embed?.form?.scroll ?: rememberScrollState(); if (preview && PreviewFlags.sub.endsWith("@form")) LaunchedEffect(formScroll.maxValue) { formScroll.scrollTo(1500.coerceAtMost(formScroll.maxValue)) }
-            Column(Modifier.weight(1f).verticalScroll(formScroll).padding(20.dp).animateContentSize()) {
-                // Quiet open — no engine badge, no hype journey copy.
-                Text(WebData.t(ctx, "creative.workspaceTitle", if (Lang.en) "What are you making?" else "شو بدك تصمّم؟"), color = Ink, fontSize = 22.sp, fontWeight = FontWeight.SemiBold, lineHeight = 28.sp)
-                Text(WebData.t(ctx, "creative.workspaceSub", if (Lang.en) "Pick a type, fill in the details, then create." else "اختر النوع، عبّي التفاصيل، واضغط إنشاء."),
-                    Modifier.padding(top = 6.dp, bottom = 16.dp), color = Muted, fontSize = 14.sp, lineHeight = 20.sp)
-                // 2×2 mode grid
+            val formScroll = embed?.form?.scroll ?: rememberScrollState()
+            if (preview && PreviewFlags.sub.endsWith("@form")) {
+                LaunchedEffect(formScroll.maxValue) { formScroll.scrollTo(1500.coerceAtMost(formScroll.maxValue)) }
+            }
+
+            // Smooth scroll refs matching CreativelyAI.tsx lines 1029-1039 (G9-049: 100ms delay, center on loading, start on output)
+            var viewportHeightPx by remember { mutableIntStateOf(0) }
+            var loadingAnchorY by remember { mutableIntStateOf(0) }
+            var outputAnchorY by remember { mutableIntStateOf(0) }
+            LaunchedEffect(busy, videoPolling, result, videoUrl) {
+                if (preview) return@LaunchedEffect
+                if (busy && loadingAnchorY > 0) {
+                    delay(100L)
+                    val target = (loadingAnchorY - viewportHeightPx / 3).coerceIn(0, formScroll.maxValue)
+                    formScroll.animateScrollTo(target, tween(420))
+                } else if ((result != null || videoPolling || videoUrl != null) && outputAnchorY > 0) {
+                    delay(100L)
+                    formScroll.animateScrollTo(outputAnchorY.coerceIn(0, formScroll.maxValue), tween(420))
+                }
+            }
+
+            Column(
+                Modifier
+                    .weight(1f)
+                    .onGloballyPositioned { viewportHeightPx = it.size.height }
+                    .verticalScroll(formScroll)
+                    .padding(20.dp)
+                    .animateContentSize()
+            ) {
+                // Quiet open — 7-click secret trigger on header title opens Admin Panel (G9-035)
+                Text(
+                    WebData.t(ctx, "creative.workspaceTitle", if (Lang.en) "What are you making?" else "شو بدك تصمّم؟"),
+                    color = twInk,
+                    fontSize = 22.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    lineHeight = 28.sp,
+                    modifier = Modifier.clickable(
+                        interactionSource = remember { MutableInteractionSource() },
+                        indication = null,
+                        onClick = ::handleAdminSecretClick,
+                    ),
+                )
+                Text(
+                    WebData.t(ctx, "creative.workspaceSub", if (Lang.en) "Pick a type, fill in the details, then create." else "اختر النوع، عبّي التفاصيل، واضغط إنشاء."),
+                    Modifier.padding(top = 6.dp, bottom = 14.dp),
+                    color = twMuted,
+                    fontSize = 14.sp,
+                    lineHeight = 20.sp,
+                )
+
+                // "Models coming soon" banner (G9-036 & G9-050)
+                AnimatedVisibility(visible = isModelsSoon, enter = fadeIn() + expandVertically(), exit = fadeOut() + shrinkVertically()) {
+                    Surface(
+                        modifier = Modifier.fillMaxWidth().padding(bottom = 14.dp),
+                        shape = RoundedCornerShape(16.dp),
+                        color = if (dark) Color(0x26F59E0B) else CreativeTw.Amber50,
+                        border = BorderStroke(1.dp, if (dark) Color(0x59F59E0B) else Color(0xFFFCD34D)),
+                    ) {
+                        Row(
+                            Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(10.dp),
+                        ) {
+                            Icon(Icons.Outlined.AutoAwesome, null, Modifier.size(18.dp), tint = if (dark) CreativeTw.Amber400 else CreativeTw.Amber600)
+                            Text(
+                                text = if (Lang.en) "Models coming soon" else "النماذج قريباً",
+                                color = if (dark) CreativeTw.Amber300 else CreativeTw.Amber800,
+                                fontSize = 13.sp,
+                                fontWeight = FontWeight.Bold,
+                            )
+                        }
+                    }
+                }
+
+                // 2×2 mode grid with exact Tailwind accent colors (G9-077)
+                data class ModeCardSpec(val id: String, val icon: ImageVector, val titleKey: String, val titleFb: String, val descFb: String, val accentLight: Color, val accentDark: Color)
                 val modes = listOf(
-                    Triple("logo", Icons.Outlined.Image, Triple("creative.logoCardTitle", if (Lang.en) "Logo" else "شعار", if (Lang.en) "A mark for your name or product." else "علامة لاسمك أو منتجك.")),
-                    Triple("identity", Icons.Outlined.Tag, Triple("creative.identityCardTitle", if (Lang.en) "Identity" else "هوية", if (Lang.en) "Posts, covers, cards — one look." else "منشورات وبطاقات بنفس الروح.")),
-                    Triple("doodle", Icons.Outlined.Draw, Triple("creative.doodleCardTitle", if (Lang.en) "Doodle" else "رسمة", if (Lang.en) "Sketch a frame, then animate it." else "ارسم إطاراً وحرّكه.")),
-                    Triple("video_ad", Icons.Outlined.Movie, Triple("creative.videoCardTitle", if (Lang.en) "Video ad" else "إعلان فيديو", if (Lang.en) "A short promotional clip." else "مقطع ترويجي قصير.")),
+                    ModeCardSpec("logo", Icons.Outlined.Image, "creative.logoCardTitle", if (Lang.en) "Logo" else "شعار", if (Lang.en) "A mark for your name or product." else "علامة لاسمك أو منتجك.", CreativeTw.Blue600, CreativeTw.Blue400),
+                    ModeCardSpec("identity", Icons.Outlined.Tag, "creative.identityCardTitle", if (Lang.en) "Identity" else "هوية", if (Lang.en) "Posts, covers, cards — one look." else "منشورات وبطاقات بنفس الروح.", CreativeTw.Purple600, CreativeTw.Purple400),
+                    ModeCardSpec("doodle", Icons.Outlined.Draw, "creative.doodleCardTitle", if (Lang.en) "Doodle" else "رسمة", if (Lang.en) "Sketch a frame, then animate it." else "ارسم إطاراً وحرّكه.", CreativeTw.Emerald600, CreativeTw.Emerald400),
+                    ModeCardSpec("video_ad", Icons.Outlined.Movie, "creative.videoCardTitle", if (Lang.en) "Video ad" else "إعلان فيديو", if (Lang.en) "A short promotional clip." else "مقطع ترويجي قصير.", CreativeTw.Rose600, CreativeTw.Rose400),
                 )
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     modes.chunked(2).forEach { row ->
                         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                            row.forEach { (id, ic, labels) ->
-                                val (titleKey, titleFb, descFb) = labels
-                                val on = mode == id || (id == "identity" && mode == "brand_kit")
-                                Column(Modifier.weight(1f).gOption(on, 16.dp).clickable { mode = id; df.clear() }.padding(14.dp)) {
-                                    Icon(ic, null, Modifier.size(16.dp), tint = Ink)
-                                    Text(WebData.t(ctx, titleKey, titleFb), Modifier.padding(top = 10.dp), color = Ink, fontWeight = FontWeight.SemiBold, fontSize = 15.sp)
-                                    Text(WebData.t(ctx, titleKey.replace("Title", "Desc"), descFb), Modifier.padding(top = 4.dp), color = Muted, fontSize = 12.sp, lineHeight = 16.sp, maxLines = 2)
+                            row.forEach { mc ->
+                                val on = mode == mc.id || (mc.id == "identity" && mode == "brand_kit")
+                                val accent = if (dark) mc.accentDark else mc.accentLight
+                                Surface(
+                                    onClick = { mode = mc.id; df.clear() },
+                                    modifier = Modifier.weight(1f),
+                                    shape = RoundedCornerShape(16.dp),
+                                    color = if (on) {
+                                        accent.copy(alpha = if (dark) 0.14f else 0.08f)
+                                    } else {
+                                        if (dark) Color(0xCC18181B) else Color.White
+                                    },
+                                    border = BorderStroke(if (on) 1.5.dp else 1.dp, if (on) accent else twBorder),
+                                    shadowElevation = if (on && !dark) 2.dp else 0.dp,
+                                ) {
+                                    Column(Modifier.padding(14.dp)) {
+                                        Box(
+                                            Modifier
+                                                .size(34.dp)
+                                                .clip(RoundedCornerShape(10.dp))
+                                                .background(if (on) accent else accent.copy(alpha = if (dark) 0.16f else 0.10f)),
+                                            contentAlignment = Alignment.Center,
+                                        ) {
+                                            Icon(mc.icon, null, Modifier.size(18.dp), tint = if (on) Color.White else accent)
+                                        }
+                                        Text(
+                                            WebData.t(ctx, mc.titleKey, mc.titleFb),
+                                            Modifier.padding(top = 10.dp),
+                                            color = if (on) accent else twInk,
+                                            fontWeight = FontWeight.Black,
+                                            fontSize = 15.sp,
+                                        )
+                                        Text(
+                                            WebData.t(ctx, mc.titleKey.replace("Title", "Desc"), mc.descFb),
+                                            Modifier.padding(top = 4.dp),
+                                            color = twMuted,
+                                            fontSize = 12.sp,
+                                            lineHeight = 16.sp,
+                                            maxLines = 2,
+                                        )
+                                    }
                                 }
                             }
                             if (row.size == 1) Spacer(Modifier.weight(1f))
                         }
                     }
                 }
-                // ---- form panel ----
-                Column(Modifier.fillMaxWidth().padding(top = 14.dp).tile(18.dp).padding(14.dp)) {
+                // ---- form panel (exact bg-white dark:bg-[#111116] border-zinc-200 dark:border-zinc-800) ----
+                Column(
+                    Modifier
+                        .fillMaxWidth()
+                        .padding(top = 14.dp)
+                        .clip(RoundedCornerShape(20.dp))
+                        .background(if (dark) CreativeTw.StudioCardDark else Color.White)
+                        .border(1.dp, twBorder, RoundedCornerShape(20.dp))
+                        .padding(16.dp)
+                ) {
                     if (mode == "doodle") { DoodlePad { prompt = it; mode = "video_ad" }; return@Column }
                     when (mode) {
                         "logo" -> {
@@ -1159,31 +1413,102 @@ private fun CreativelyBody(preview: Boolean, onBack: () -> Unit = {}, embed: Cre
                         )
                     }
 
-                    if (mode != "video_ad") { Text(if (embed != null) (if (Lang.en) "Quality" else "الجودة") else WebData.t(ctx, "creative.chooseModel"), Modifier.padding(top = 12.dp, bottom = 6.dp), color = Ink, fontSize = 12.sp)
-                        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) { listOf(Triple("lite", if (embed != null) (if (Lang.en) "Lite" else "لايت") else "Naje Imagine Lite", "0.5"), Triple("standard", if (embed != null) (if (Lang.en) "Standard" else "عادي") else "Naje Imagine", "1"), Triple("pro", if (embed != null) (if (Lang.en) "Pro" else "برو") else "Naje Imagine Pro", "1.5")).forEach { (id, n, _) -> val on = genTier == id
-                            Column(Modifier.weight(1f).gOption(on, 10.dp).clickable { genTier = id }.padding(vertical = 9.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                                Text(n, fontSize = 11.sp, fontWeight = FontWeight.SemiBold, color = Ink, maxLines = 1)
-                            } } } }
-                    err?.let { Text(it, color = MaterialTheme.colorScheme.error, fontSize = 13.sp, modifier = Modifier.padding(top = 12.dp)) }
+                    if (mode != "video_ad") {
+                        Text(
+                            if (embed != null) (if (Lang.en) "Quality" else "الجودة") else WebData.t(ctx, "creative.chooseModel"),
+                            Modifier.padding(top = 12.dp, bottom = 6.dp),
+                            color = if (dark) CreativeTw.Zinc300 else CreativeTw.Zinc700,
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.Bold,
+                        )
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            listOf(
+                                Triple("lite", if (embed != null) (if (Lang.en) "Lite" else "لايت") else "Naje Imagine Lite", "0.5"),
+                                Triple("standard", if (embed != null) (if (Lang.en) "Standard" else "عادي") else "Naje Imagine", "1"),
+                                Triple("pro", if (embed != null) (if (Lang.en) "Pro" else "برو") else "Naje Imagine Pro", "1.5"),
+                            ).forEach { (id, n, _) ->
+                                val on = genTier == id
+                                Surface(
+                                    onClick = { genTier = id },
+                                    modifier = Modifier.weight(1f),
+                                    shape = RoundedCornerShape(14.dp),
+                                    color = if (on) {
+                                        if (dark) CreativeTw.Zinc800 else Color.White
+                                    } else {
+                                        if (dark) Color(0x9918181B) else CreativeTw.Zinc50
+                                    },
+                                    border = BorderStroke(
+                                        if (on) 2.dp else 1.dp,
+                                        if (on) (if (dark) Color.White else CreativeTw.Zinc950) else twBorder,
+                                    ),
+                                ) {
+                                    Box(Modifier.padding(vertical = 10.dp, horizontal = 6.dp), contentAlignment = Alignment.Center) {
+                                        Text(
+                                            n,
+                                            fontSize = 11.sp,
+                                            fontWeight = FontWeight.Bold,
+                                            color = if (on) twInk else twMuted,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis,
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
+                    err?.let { errorMsg ->
+                        Surface(
+                            modifier = Modifier.fillMaxWidth().padding(top = 12.dp),
+                            shape = RoundedCornerShape(12.dp),
+                            color = if (dark) Color(0x33450A0A) else Color(0xFFFEF2F2),
+                            border = BorderStroke(1.dp, if (dark) Color(0xFF991B1B) else Color(0xFFFECACA)),
+                        ) {
+                            Text(
+                                errorMsg,
+                                color = if (dark) CreativeTw.Red400 else CreativeTw.Red700,
+                                fontSize = 13.sp,
+                                fontWeight = FontWeight.Bold,
+                                textAlign = TextAlign.Center,
+                                modifier = Modifier.padding(12.dp),
+                            )
+                        }
+                    }
                     Box(Modifier.fillMaxWidth().padding(top = 16.dp), contentAlignment = Alignment.Center) {
-                        Button({ generate() }, Modifier.height(46.dp).pressScale(), enabled = !busy, shape = RoundedCornerShape(12.dp), colors = ButtonDefaults.buttonColors(Ink, MaterialTheme.colorScheme.background), contentPadding = PaddingValues(horizontal = 22.dp)) {
+                        Button(
+                            onClick = { generate() },
+                            modifier = Modifier.height(48.dp).pressScale(),
+                            enabled = !busy,
+                            shape = RoundedCornerShape(16.dp),
+                            colors = ButtonDefaults.buttonColors(
+                                containerColor = if (dark) Color.White else CreativeTw.Zinc950,
+                                contentColor = if (dark) CreativeTw.Zinc950 else Color.White,
+                            ),
+                            contentPadding = PaddingValues(horizontal = 24.dp),
+                        ) {
                             Icon(Icons.Outlined.Brush, null, Modifier.size(16.dp)); Spacer(Modifier.width(8.dp))
-                            Text(WebData.t(ctx, "creative.startInnovatingBtn", tr(R.string.s_a761ed65)), fontWeight = FontWeight.SemiBold, fontSize = 13.sp) } }
+                            Text(WebData.t(ctx, "creative.startInnovatingBtn", tr(R.string.s_a761ed65)), fontWeight = FontWeight.Black, fontSize = 14.sp)
+                        }
+                    }
                 }
                 Spacer(Modifier.height(20.dp))
 
-                // Loading / Video Progress (G9-024)
-                if (busy || videoPolling) {
-                    if (mode == "video_ad" || videoPolling) {
-                        VideoProcessingBar(progress = progress)
-                        Spacer(Modifier.height(10.dp))
-                        InkPlaceholder("video", 16f / 9f, if (progress > 0) "$progress%" else (if (Lang.en) "Processing video..." else "جاري معالجة الفيديو..."))
-                    } else {
-                        InkPlaceholder("image", 1f, tr(R.string.s_3c7255bc))
+                // Loading / Video Progress (G9-024) + smooth scroll anchor (G9-049)
+                Box(Modifier.fillMaxWidth().onGloballyPositioned { loadingAnchorY = it.positionInParent().y.roundToInt() }) {
+                    if (busy || videoPolling) {
+                        Column(Modifier.fillMaxWidth()) {
+                            if (mode == "video_ad" || videoPolling) {
+                                VideoProcessingBar(progress = progress)
+                                Spacer(Modifier.height(10.dp))
+                                InkPlaceholder("video", 16f / 9f, if (progress > 0) "$progress%" else (if (Lang.en) "Processing video..." else "جاري معالجة الفيديو..."))
+                            } else {
+                                InkPlaceholder("image", 1f, tr(R.string.s_3c7255bc))
+                            }
+                        }
                     }
                 }
 
-                // Results: Concepts (G9-013), Image Result Card (G9-017), Video Result
+                // Results: Concepts (G9-013), Image Result Card (G9-017), Video Result + smooth scroll anchor (G9-049)
+                Column(Modifier.fillMaxWidth().onGloballyPositioned { outputAnchorY = it.positionInParent().y.roundToInt() }) {
                 result?.let { r ->
                     // 5-Card Concept Options Grid (G9-013)
                     r.optJSONArray("concepts")?.let { cs ->
@@ -1258,13 +1583,13 @@ private fun CreativelyBody(preview: Boolean, onBack: () -> Unit = {}, embed: Cre
                         Surface(
                             modifier = Modifier.fillMaxWidth().padding(top = 12.dp),
                             shape = RoundedCornerShape(24.dp),
-                            color = if (IsDark) Color(0xE618181B) else Color.White,
-                            border = BorderStroke(1.dp, Line),
+                            color = if (dark) Color(0xE618181B) else Color.White,
+                            border = BorderStroke(1.dp, twBorder),
                         ) {
                             Column(Modifier.padding(16.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(12.dp)) {
                                 Text(
                                     WebData.t(ctx, "creative.m019", if (Lang.en) "Video successfully generated!" else "تم تجهيز الفيديو بنجاح!"),
-                                    color = Ink,
+                                    color = twInk,
                                     fontSize = 18.sp,
                                     fontWeight = FontWeight.Black,
                                 )
@@ -1274,7 +1599,10 @@ private fun CreativelyBody(preview: Boolean, onBack: () -> Unit = {}, embed: Cre
                                         onClick = { downloadDesign(ctx, vUrl, isVideo = true) },
                                         modifier = Modifier.weight(1f),
                                         shape = RoundedCornerShape(14.dp),
-                                        colors = ButtonDefaults.buttonColors(Ink, Paper),
+                                        colors = ButtonDefaults.buttonColors(
+                                            containerColor = if (dark) Color.White else CreativeTw.Zinc950,
+                                            contentColor = if (dark) CreativeTw.Zinc950 else Color.White,
+                                        ),
                                     ) {
                                         Icon(Icons.Outlined.Download, null, Modifier.size(16.dp))
                                         Spacer(Modifier.width(6.dp))
@@ -1284,15 +1612,17 @@ private fun CreativelyBody(preview: Boolean, onBack: () -> Unit = {}, embed: Cre
                                         onClick = { videoUrl = null; result = null; prompt = ""; refs.clear() },
                                         modifier = Modifier.weight(1f),
                                         shape = RoundedCornerShape(14.dp),
+                                        border = BorderStroke(1.dp, twBorder),
                                     ) {
-                                        Icon(Icons.Outlined.Add, null, Modifier.size(16.dp))
+                                        Icon(Icons.Outlined.Add, null, Modifier.size(16.dp), tint = twInk)
                                         Spacer(Modifier.width(6.dp))
-                                        Text(WebData.t(ctx, "creative.newBtn", if (Lang.en) "New" else "جديد"), fontWeight = FontWeight.Bold, fontSize = 13.sp)
+                                        Text(WebData.t(ctx, "creative.newBtn", if (Lang.en) "New" else "جديد"), color = twInk, fontWeight = FontWeight.Bold, fontSize = 13.sp)
                                     }
                                 }
                             }
                         }
                     }
+                }
                 }
             }
         }
@@ -1320,6 +1650,15 @@ private fun CreativelyBody(preview: Boolean, onBack: () -> Unit = {}, embed: Cre
             items = personalCreations,
             onDelete = { id -> personalCreations = personalCreations.filterNot { it.id == id } },
             onDismiss = { showPersonalGalleryModal = false },
+        )
+    }
+    if (showProSettingsModal) {
+        CreativeProSettingsModal(
+            onOpenProWithMode = {
+                showProSettingsModal = false
+                tab = 2
+            },
+            onDismiss = { showProSettingsModal = false },
         )
     }
     if (paywall) PaywallSheet { paywall = false }
@@ -1507,22 +1846,77 @@ private fun CreativeImageResultCard(
                 textAlign = TextAlign.Center,
             )
 
-            // Generated image (max-h 70vh, object-contain)
+            // Generated image (max-h 70vh, object-contain) with scale-105 hover + black/40 overlay + "عرض كامل" (G9-063)
+            val imgInteraction = remember { MutableInteractionSource() }
+            val imgHovered by imgInteraction.collectIsHoveredAsState()
+            val imgPressed by imgInteraction.collectIsPressedAsState()
+            val showHoverOverlay = imgHovered || imgPressed
+            val imgScale by animateFloatAsState(
+                targetValue = if (showHoverOverlay) 1.05f else 1f,
+                animationSpec = tween(300),
+                label = "resultImgScale",
+            )
+            val hoverOverlayAlpha by animateFloatAsState(
+                targetValue = if (showHoverOverlay) 1f else 0f,
+                animationSpec = tween(220),
+                label = "resultImgOverlay",
+            )
             Box(
                 Modifier
                     .fillMaxWidth()
                     .clip(RoundedCornerShape(16.dp))
-                    .background(if (dark) Color(0xFF09090B) else Color(0xFFF4F4F5))
+                    .background(if (dark) CreativeTw.Zinc950 else CreativeTw.Zinc100)
                     .border(1.dp, borderCol, RoundedCornerShape(16.dp))
-                    .clickable { zoom = true },
+                    .hoverable(imgInteraction)
+                    .clickable(
+                        interactionSource = imgInteraction,
+                        indication = null,
+                        onClick = { zoom = true },
+                    ),
                 contentAlignment = Alignment.Center,
             ) {
                 AsyncImage(
                     model = ImageRequest.Builder(ctx).data(imageUrl).crossfade(true).build(),
                     contentDescription = "Generated Design",
-                    modifier = Modifier.fillMaxWidth().heightIn(max = maxImgHeight),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(max = maxImgHeight)
+                        .graphicsLayer {
+                            scaleX = imgScale
+                            scaleY = imgScale
+                        },
                     contentScale = ContentScale.Fit,
                 )
+                if (hoverOverlayAlpha > 0.01f) {
+                    Box(
+                        Modifier
+                            .matchParentSize()
+                            .graphicsLayer { alpha = hoverOverlayAlpha }
+                            .background(Color.Black.copy(alpha = 0.40f)),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Surface(
+                            shape = RoundedCornerShape(12.dp),
+                            color = Color.White.copy(alpha = 0.20f),
+                            border = BorderStroke(1.dp, Color.White.copy(alpha = 0.28f)),
+                            shadowElevation = 6.dp,
+                        ) {
+                            Row(
+                                Modifier.padding(horizontal = 16.dp, vertical = 10.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            ) {
+                                Icon(Icons.Outlined.Fullscreen, contentDescription = null, modifier = Modifier.size(18.dp), tint = Color.White)
+                                Text(
+                                    text = if (Lang.en) "Full View" else "عرض كامل",
+                                    color = Color.White,
+                                    fontSize = 14.sp,
+                                    fontWeight = FontWeight.Bold,
+                                )
+                            }
+                        }
+                    }
+                }
             }
 
             if ((mode == "logo" || mode == "identity" || mode == "brand_kit") && UserFlags.motion) {
@@ -2261,14 +2655,34 @@ private fun BrandKitConfigSheet(
     }
 }
 
-@Composable private fun Seg(items: List<Pair<String, String>>, sel: String, on: (String) -> Unit) =
+@Composable private fun Seg(items: List<Pair<String, String>>, sel: String, on: (String) -> Unit) {
+    val dark = IsDark
     Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        items.forEach { (id, l) -> val on2 = id == sel
-            Surface({ on(id) }, Modifier.pressScale().then(if (on2) Modifier else Modifier.najeGlass(20.dp, 2.dp)), shape = RoundedCornerShape(20.dp), color = if (on2) Vermilion else Color.Transparent,
-                border = if (on2) BorderStroke(1.5.dp, Vermilion) else null) {
+        items.forEach { (id, l) ->
+            val on2 = id == sel
+            Surface(
+                onClick = { on(id) },
+                modifier = Modifier.pressScale(),
+                shape = RoundedCornerShape(20.dp),
+                color = if (on2) {
+                    if (dark) Color.White else CreativeTw.Zinc950
+                } else {
+                    if (dark) Color(0xCC27272A) else CreativeTw.Zinc100
+                },
+                border = BorderStroke(
+                    if (on2) 1.5.dp else 1.dp,
+                    if (on2) (if (dark) Color.White else CreativeTw.Zinc950) else (if (dark) CreativeTw.Zinc700 else CreativeTw.Zinc200),
+                ),
+            ) {
                 Row(Modifier.padding(horizontal = 16.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Text(l, color = if (on2) Paper else Ink, fontSize = 14.sp, fontWeight = if (on2) FontWeight.SemiBold else FontWeight.Normal)
-                    if (on2) { Spacer(Modifier.width(6.dp)); DrawnCheck(true, Paper, 14.dp) } } } } }
+                    val fg = if (on2) (if (dark) CreativeTw.Zinc950 else Color.White) else (if (dark) CreativeTw.Zinc200 else CreativeTw.Zinc700)
+                    Text(l, color = fg, fontSize = 13.sp, fontWeight = if (on2) FontWeight.Bold else FontWeight.Medium)
+                    if (on2) { Spacer(Modifier.width(6.dp)); DrawnCheck(true, fg, 14.dp) }
+                }
+            }
+        }
+    }
+}
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable private fun FormField(f: JSONObject, df: MutableMap<String, Any>, busy: Boolean = false) {
@@ -3670,13 +4084,39 @@ internal fun downloadDesign(ctx: Context, url: String, isVideo: Boolean) {
 @Composable private fun CBox(c: @Composable ColumnScope.() -> Unit) = Column(Modifier.fillMaxWidth().padding(top = 12.dp).najeGlass(16.dp, 4.dp).padding(12.dp), content = c)
 
 /** Owner note: glass tiles/options; the chosen one keeps a clear accent edge. */
-@Composable private fun Modifier.gOption(on: Boolean, radius: androidx.compose.ui.unit.Dp): Modifier = if (on) this.najeGlass(radius, 6.dp).border(1.5.dp, Vermilion, RoundedCornerShape(radius)) else this.najeGlass(radius, 3.dp)
+@Composable private fun Modifier.gOption(on: Boolean, radius: androidx.compose.ui.unit.Dp): Modifier {
+    val dark = IsDark
+    return if (on) {
+        this.najeGlass(radius, 6.dp).border(1.5.dp, if (dark) Color.White else CreativeTw.Zinc950, RoundedCornerShape(radius))
+    } else {
+        this.najeGlass(radius, 3.dp).border(1.dp, if (dark) CreativeTw.Zinc800 else CreativeTw.Zinc200, RoundedCornerShape(radius))
+    }
+}
 /** DETAILS #190 — selected = edge plus check, not colour alone. */
-@Composable private fun CChip(on: Boolean, l: String, click: () -> Unit) = Surface(click, Modifier.then(if (on) Modifier else Modifier.najeGlass(10.dp, 2.dp)), shape = RoundedCornerShape(10.dp), color = if (on) Ink else androidx.compose.ui.graphics.Color.Transparent,
-    border = if (on) BorderStroke(1.5.dp, Ink) else null) {
-    Row(Modifier.padding(horizontal = 10.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-        Text(l, fontSize = 11.sp, color = if (on) MaterialTheme.colorScheme.background else Ink, fontWeight = if (on) FontWeight.SemiBold else FontWeight.Normal)
-        if (on) { Spacer(Modifier.width(4.dp)); DrawnCheck(true, MaterialTheme.colorScheme.background, 12.dp) } } }
+@Composable private fun CChip(on: Boolean, l: String, click: () -> Unit) {
+    val dark = IsDark
+    val activeBg = if (dark) Color.White else CreativeTw.Zinc950
+    val activeFg = if (dark) CreativeTw.Zinc950 else Color.White
+    Surface(
+        onClick = click,
+        shape = RoundedCornerShape(10.dp),
+        color = if (on) activeBg else (if (dark) Color(0xCC27272A) else CreativeTw.Zinc100),
+        border = BorderStroke(
+            if (on) 1.5.dp else 1.dp,
+            if (on) activeBg else (if (dark) CreativeTw.Zinc700 else CreativeTw.Zinc200),
+        ),
+    ) {
+        Row(Modifier.padding(horizontal = 10.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+            Text(
+                l,
+                fontSize = 11.sp,
+                color = if (on) activeFg else (if (dark) CreativeTw.Zinc200 else CreativeTw.Zinc700),
+                fontWeight = if (on) FontWeight.Bold else FontWeight.Medium,
+            )
+            if (on) { Spacer(Modifier.width(4.dp)); DrawnCheck(true, activeFg, 12.dp) }
+        }
+    }
+}
 
 
 /** §H1 stub: a sketch sheet. Full pen/shapes/eraser rail ships next; this opens the surface so Creatively can grow into it. */
@@ -3731,6 +4171,1416 @@ internal fun downloadDesign(ctx: Context, url: String, isVideo: Boolean) {
         }
         Button({ onDone(if (Lang.en) "Animate my doodle" else "حرّك رسمتي") }, Modifier.fillMaxWidth().padding(top = 12.dp).height(48.dp), shape = RoundedCornerShape(14.dp), colors = ButtonDefaults.buttonColors(containerColor = Ink, contentColor = Paper)) {
             Text(if (Lang.en) "Animate" else "حرّك") }
+    }
+}
+
+// ---- Admin Panel & Secret 7-Click Monitoring Console (G9-035, G9-052, G9-036, G9-050) ----
+private data class AdminCodeItem(
+    val code: String,
+    val name: String,
+    val limit: Int,
+    val usage: Int,
+    val features: String,
+)
+
+private object CreativeAdminStore {
+    private const val PREF = "creatively_admin_v1"
+
+    fun loadCodes(ctx: Context): List<AdminCodeItem> = runCatching {
+        val raw = ctx.getSharedPreferences(PREF, Context.MODE_PRIVATE).getString("codes", null) ?: return emptyList()
+        val arr = JSONArray(raw)
+        (0 until arr.length()).mapNotNull { i ->
+            val o = arr.optJSONObject(i) ?: return@mapNotNull null
+            val c = o.optString("code")
+            if (c.isBlank()) null
+            else AdminCodeItem(
+                code = c,
+                name = o.optString("name", "Subscriber"),
+                limit = o.optInt("limit", 10).coerceAtLeast(1),
+                usage = o.optInt("usage", 0).coerceAtLeast(0),
+                features = o.optString("features", "all").ifBlank { "all" },
+            )
+        }
+    }.getOrDefault(emptyList())
+
+    fun saveCodes(ctx: Context, list: List<AdminCodeItem>) {
+        runCatching {
+            val arr = JSONArray()
+            list.forEach { item ->
+                arr.put(
+                    JSONObject()
+                        .put("code", item.code)
+                        .put("name", item.name)
+                        .put("limit", item.limit)
+                        .put("usage", item.usage)
+                        .put("features", item.features)
+                )
+            }
+            ctx.getSharedPreferences(PREF, Context.MODE_PRIVATE).edit().putString("codes", arr.toString()).apply()
+        }
+    }
+}
+
+private fun adminFeatureLabel(ctx: Context, key: String): String = when (key) {
+    "all" -> WebData.t(ctx, "common.all", if (Lang.en) "All" else "الكل")
+    "all_except_pro" -> WebData.t(ctx, "creative.m078", if (Lang.en) "All except Creative AI Pro" else "الكل ماعدا creative ai pro")
+    "creative_ai" -> "Creative Ai"
+    "creative_ai_pro" -> "Creative Ai Pro"
+    "brand_kit" -> WebData.t(ctx, "creative.m077", if (Lang.en) "Integrated Brand Kit Generator" else "مولد حزمة الهوية البصرية المتكاملة")
+    "logo_identity" -> WebData.t(ctx, "creative.m076", if (Lang.en) "Create Logo or Visual Identity" else "انشئ شعارك او هويتك البصرية")
+    else -> key
+}
+
+/** Complete Admin Panel matching CreativelyAI.tsx lines 1574-1930 (G9-035, G9-052, G9-036, G9-050). */
+@Composable
+private fun CreativelyAdminScreen(
+    preview: Boolean,
+    isModelsSoon: Boolean,
+    onToggleModelsSoon: (Boolean) -> Unit,
+    onBack: () -> Unit,
+) {
+    val ctx = LocalContext.current
+    val dark = IsDark
+    val isRtl = LocalLayoutDirection.current == LayoutDirection.Rtl
+
+    var isAdminLoggedIn by remember { mutableStateOf(preview) }
+    var adminPassword by remember { mutableStateOf("") }
+    var adminError by remember { mutableStateOf<String?>(null) }
+    var isLoadingAdmin by remember { mutableStateOf(false) }
+    var adminTab by remember { mutableStateOf("users") } // "users" | "costs"
+
+    var adminCodes by remember {
+        mutableStateOf(
+            if (preview) listOf(
+                AdminCodeItem("NAJE-8841-PRO", "أحمد عبد الله", 50, 18, "all"),
+                AdminCodeItem("NAJE-2093-KIT", "سارة محمود", 25, 10, "brand_kit"),
+            ) else CreativeAdminStore.loadCodes(ctx)
+        )
+    }
+    var newCodeName by remember { mutableStateOf("") }
+    var newCodeLimit by remember { mutableStateOf("10") }
+    var newCodeFeatures by remember { mutableStateOf("all") }
+    var showFeaturesMenu by remember { mutableStateOf(false) }
+    var codeToDelete by remember { mutableStateOf<String?>(null) }
+    var selectedCodeCard by remember { mutableStateOf<String?>(null) }
+
+    val bgCol = if (dark) CreativeTw.StudioBgDark else CreativeTw.StudioBgLight
+    val fgInk = if (dark) Color.White else CreativeTw.Zinc950
+    val cardBorder = if (dark) CreativeTw.Zinc800 else CreativeTw.Zinc200
+    val totalUsage = adminCodes.sumOf { it.usage }
+    val estimatedCost = String.format(Locale.US, "%.2f", totalUsage * 0.03)
+
+    val featureOptions = listOf(
+        "all",
+        "all_except_pro",
+        "creative_ai",
+        "creative_ai_pro",
+        "brand_kit",
+        "logo_identity",
+    )
+
+    Column(
+        Modifier
+            .fillMaxSize()
+            .background(bgCol)
+            .verticalScroll(rememberScrollState())
+            .padding(horizontal = 16.dp, vertical = 20.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(18.dp),
+    ) {
+        // Header Row: Back pill + Admin Panel title
+        Row(
+            Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween,
+        ) {
+            Surface(
+                onClick = onBack,
+                shape = CircleShape,
+                color = if (dark) CreativeTw.Zinc800 else CreativeTw.Zinc100,
+                border = BorderStroke(1.dp, if (dark) CreativeTw.Zinc700 else CreativeTw.Zinc200),
+            ) {
+                Row(
+                    Modifier.padding(horizontal = 14.dp, vertical = 9.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    Icon(
+                        Icons.Outlined.ChevronLeft,
+                        contentDescription = null,
+                        modifier = Modifier
+                            .size(18.dp)
+                            .graphicsLayer { rotationZ = if (isRtl) 180f else 0f },
+                        tint = if (dark) CreativeTw.Zinc100 else CreativeTw.Zinc900,
+                    )
+                    Text(
+                        WebData.t(ctx, "creative.backHome", if (Lang.en) "Back to home" else "رجوع للرئيسية"),
+                        color = if (dark) CreativeTw.Zinc100 else CreativeTw.Zinc900,
+                        fontSize = 13.sp,
+                        fontWeight = FontWeight.Bold,
+                    )
+                }
+            }
+            Text(
+                WebData.t(ctx, "creative.adminPanel", if (Lang.en) "Admin & monitoring panel" else "لوحة الإدارة والمراقبة"),
+                color = fgInk,
+                fontSize = 20.sp,
+                fontWeight = FontWeight.Black,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+
+        if (!isAdminLoggedIn) {
+            // Login Card (exact CreativelyAI.tsx lines 1594-1615)
+            Surface(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .widthIn(max = 448.dp)
+                    .padding(top = 24.dp),
+                shape = RoundedCornerShape(24.dp),
+                color = if (dark) Color(0xE618181B) else Color.White,
+                border = BorderStroke(1.dp, cardBorder),
+                shadowElevation = if (dark) 0.dp else 8.dp,
+            ) {
+                Column(
+                    Modifier.padding(28.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(16.dp),
+                ) {
+                    Icon(
+                        Icons.Outlined.Lock,
+                        contentDescription = null,
+                        modifier = Modifier.size(48.dp),
+                        tint = if (dark) CreativeTw.Zinc100 else CreativeTw.Zinc900,
+                    )
+                    Text(
+                        WebData.t(ctx, "creative.adminLoginTitle", if (Lang.en) "Sign in to the control panel" else "تسجيل الدخول للوحة التحكم"),
+                        color = fgInk,
+                        fontSize = 20.sp,
+                        fontWeight = FontWeight.Bold,
+                        textAlign = TextAlign.Center,
+                    )
+                    OutlinedTextField(
+                        value = adminPassword,
+                        onValueChange = { adminPassword = it; adminError = null },
+                        modifier = Modifier.fillMaxWidth(),
+                        placeholder = {
+                            Text(
+                                WebData.t(ctx, "creative.adminPasswordPlaceholder", if (Lang.en) "Password..." else "كلمة المرور..."),
+                                color = CreativeTw.Zinc400,
+                                fontSize = 14.sp,
+                            )
+                        },
+                        singleLine = true,
+                        visualTransformation = PasswordVisualTransformation(),
+                        shape = RoundedCornerShape(12.dp),
+                        colors = creativelyFieldColors(),
+                    )
+                    adminError?.let { e ->
+                        Text(e, color = CreativeTw.Red500, fontSize = 13.sp, fontWeight = FontWeight.Bold)
+                    }
+                    Button(
+                        onClick = {
+                            if (adminPassword.trim().isEmpty()) {
+                                adminError = WebData.t(ctx, "creative.adminError", if (Lang.en) "Incorrect username or password" else "اسم المستخدم أو كلمة المرور غير صحيحة")
+                            } else {
+                                adminError = null
+                                isAdminLoggedIn = true
+                            }
+                        },
+                        enabled = !isLoadingAdmin,
+                        modifier = Modifier.fillMaxWidth().height(48.dp),
+                        shape = RoundedCornerShape(12.dp),
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = if (dark) Color.White else CreativeTw.Zinc950,
+                            contentColor = if (dark) CreativeTw.Zinc950 else Color.White,
+                        ),
+                    ) {
+                        Text(
+                            WebData.t(ctx, "creative.adminLoginBtn", if (Lang.en) "Login" else "دخول"),
+                            fontWeight = FontWeight.Bold,
+                            fontSize = 14.sp,
+                        )
+                    }
+                }
+            }
+        } else {
+            // Models Coming Soon flag toggle wired in admin (G9-036 / G9-050)
+            Surface(
+                modifier = Modifier.fillMaxWidth(),
+                shape = RoundedCornerShape(16.dp),
+                color = if (dark) Color(0xFF0F172A) else Color.White,
+                border = BorderStroke(1.dp, if (isModelsSoon) Color(0x66F59E0B) else cardBorder),
+            ) {
+                Row(
+                    Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp, vertical = 12.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                ) {
+                    Row(
+                        Modifier.weight(1f),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    ) {
+                        Icon(Icons.Outlined.AutoAwesome, null, Modifier.size(18.dp), tint = CreativeTw.Amber400)
+                        Column {
+                            Text(
+                                if (Lang.en) "Models coming soon" else "النماذج قريباً",
+                                color = fgInk,
+                                fontSize = 14.sp,
+                                fontWeight = FontWeight.Bold,
+                            )
+                            Text(
+                                if (Lang.en) "Toggle the \"Models coming soon\" banner in Studio" else "إظهار شريط «النماذج قريباً» في شاشة الاستوديو",
+                                color = CreativeTw.Slate400,
+                                fontSize = 11.sp,
+                            )
+                        }
+                    }
+                    Switch(
+                        checked = isModelsSoon,
+                        onCheckedChange = onToggleModelsSoon,
+                        colors = SwitchDefaults.colors(
+                            checkedThumbColor = CreativeTw.Zinc950,
+                            checkedTrackColor = CreativeTw.Amber400,
+                        ),
+                    )
+                }
+            }
+
+            // Admin Tab Bar: Subscribers & Codes (rose) | Site Costs (amber)
+            Surface(
+                modifier = Modifier.fillMaxWidth(),
+                shape = RoundedCornerShape(12.dp),
+                color = if (dark) Color.White.copy(alpha = 0.05f) else CreativeTw.Zinc100,
+                border = BorderStroke(1.dp, if (dark) Color.White.copy(alpha = 0.10f) else CreativeTw.Zinc200),
+            ) {
+                Row(Modifier.padding(4.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    val usersOn = adminTab == "users"
+                    Surface(
+                        onClick = { adminTab = "users" },
+                        modifier = Modifier.weight(1f),
+                        shape = RoundedCornerShape(8.dp),
+                        color = if (usersOn) Color(0x33F43F5E) else Color.Transparent,
+                    ) {
+                        Text(
+                            WebData.t(ctx, "creative.subscribersCodes", if (Lang.en) "Subscribers & codes" else "المشتركين والأكواد"),
+                            modifier = Modifier.padding(vertical = 10.dp, horizontal = 12.dp),
+                            color = if (usersOn) CreativeTw.Rose400 else CreativeTw.Slate400,
+                            fontSize = 13.sp,
+                            fontWeight = FontWeight.Bold,
+                            textAlign = TextAlign.Center,
+                        )
+                    }
+                    val costsOn = adminTab == "costs"
+                    Surface(
+                        onClick = { adminTab = "costs" },
+                        modifier = Modifier.weight(1f),
+                        shape = RoundedCornerShape(8.dp),
+                        color = if (costsOn) Color(0x33F59E0B) else Color.Transparent,
+                    ) {
+                        Text(
+                            WebData.t(ctx, "creative.siteCosts", if (Lang.en) "Site cost calculator (USD)" else "حساب تكاليف الموقع (دولار)"),
+                            modifier = Modifier.padding(vertical = 10.dp, horizontal = 12.dp),
+                            color = if (costsOn) CreativeTw.Amber400 else CreativeTw.Slate400,
+                            fontSize = 13.sp,
+                            fontWeight = FontWeight.Bold,
+                            textAlign = TextAlign.Center,
+                        )
+                    }
+                }
+            }
+
+            if (adminTab == "users") {
+                // Gradient Indigo Create Code Card (exact from-indigo-900/20 to-slate-900/40 + border-indigo-500/30)
+                Box(
+                    Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(24.dp))
+                        .background(
+                            Brush.linearGradient(
+                                listOf(
+                                    CreativeTw.Indigo900.copy(alpha = if (dark) 0.45f else 0.90f),
+                                    CreativeTw.Slate900.copy(alpha = if (dark) 0.85f else 0.96f),
+                                )
+                            )
+                        )
+                        .border(1.dp, CreativeTw.Indigo500.copy(alpha = 0.35f), RoundedCornerShape(24.dp))
+                        .drawBehind {
+                            drawCircle(
+                                brush = Brush.radialGradient(
+                                    listOf(CreativeTw.Indigo500.copy(alpha = 0.16f), Color.Transparent),
+                                    center = Offset(size.width, 0f),
+                                    radius = size.maxDimension * 0.55f,
+                                ),
+                                radius = size.maxDimension * 0.55f,
+                                center = Offset(size.width, 0f),
+                            )
+                        }
+                        .padding(20.dp)
+                ) {
+                    Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
+                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                            Box(
+                                Modifier
+                                    .size(44.dp)
+                                    .clip(RoundedCornerShape(12.dp))
+                                    .background(CreativeTw.Indigo500.copy(alpha = 0.22f)),
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                Icon(Icons.Outlined.VpnKey, null, Modifier.size(22.dp), tint = CreativeTw.Indigo400)
+                            }
+                            Text(
+                                WebData.t(ctx, "creative.adminAddCodeTitle", if (Lang.en) "Add New Code" else "إضافة كود جديد"),
+                                color = Color.White,
+                                fontSize = 20.sp,
+                                fontWeight = FontWeight.Bold,
+                            )
+                        }
+
+                        // Name input
+                        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                            Text(
+                                WebData.t(ctx, "creative.adminNamePlaceholder", if (Lang.en) "Subscriber Name" else "اسم المشترك"),
+                                color = CreativeTw.Slate400,
+                                fontSize = 11.sp,
+                                fontWeight = FontWeight.SemiBold,
+                            )
+                            OutlinedTextField(
+                                value = newCodeName,
+                                onValueChange = { newCodeName = it },
+                                modifier = Modifier.fillMaxWidth(),
+                                placeholder = { Text(WebData.t(ctx, "creative.nameExample", if (Lang.en) "e.g. Ahmad Abdullah" else "مثال: أحمد عبد الله"), color = CreativeTw.Slate500, fontSize = 13.sp) },
+                                singleLine = true,
+                                shape = RoundedCornerShape(12.dp),
+                                colors = OutlinedTextFieldDefaults.colors(
+                                    focusedTextColor = Color.White,
+                                    unfocusedTextColor = Color.White,
+                                    focusedContainerColor = Color.Black.copy(alpha = 0.50f),
+                                    unfocusedContainerColor = Color.Black.copy(alpha = 0.50f),
+                                    focusedBorderColor = CreativeTw.Indigo500,
+                                    unfocusedBorderColor = Color.White.copy(alpha = 0.12f),
+                                    cursorColor = CreativeTw.Indigo400,
+                                ),
+                            )
+                        }
+
+                        // Limit numeric input
+                        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                            Text(
+                                WebData.t(ctx, "creative.adminLimitPlaceholder", if (Lang.en) "Image Count" else "عدد الصور"),
+                                color = CreativeTw.Slate400,
+                                fontSize = 11.sp,
+                                fontWeight = FontWeight.SemiBold,
+                            )
+                            OutlinedTextField(
+                                value = newCodeLimit,
+                                onValueChange = { raw -> newCodeLimit = raw.filter { it.isDigit() } },
+                                modifier = Modifier.fillMaxWidth(),
+                                placeholder = { Text(WebData.t(ctx, "creative.countExample", if (Lang.en) "e.g. 50" else "مثال: 50"), color = CreativeTw.Slate500, fontSize = 13.sp) },
+                                singleLine = true,
+                                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                                shape = RoundedCornerShape(12.dp),
+                                colors = OutlinedTextFieldDefaults.colors(
+                                    focusedTextColor = Color.White,
+                                    unfocusedTextColor = Color.White,
+                                    focusedContainerColor = Color.Black.copy(alpha = 0.50f),
+                                    unfocusedContainerColor = Color.Black.copy(alpha = 0.50f),
+                                    focusedBorderColor = CreativeTw.Indigo500,
+                                    unfocusedBorderColor = Color.White.copy(alpha = 0.12f),
+                                    cursorColor = CreativeTw.Indigo400,
+                                ),
+                            )
+                        }
+
+                        // Features Select Dropdown (exact 6 values)
+                        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                            Text(
+                                WebData.t(ctx, "creative.m079", if (Lang.en) "Permissions & Features" else "الصلاحيات وتخصيص الكود"),
+                                color = CreativeTw.Slate400,
+                                fontSize = 11.sp,
+                                fontWeight = FontWeight.SemiBold,
+                            )
+                            Box(Modifier.fillMaxWidth()) {
+                                Surface(
+                                    onClick = { showFeaturesMenu = true },
+                                    modifier = Modifier.fillMaxWidth(),
+                                    shape = RoundedCornerShape(12.dp),
+                                    color = Color.Black.copy(alpha = 0.50f),
+                                    border = BorderStroke(1.dp, Color.White.copy(alpha = 0.12f)),
+                                ) {
+                                    Row(
+                                        Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 14.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.SpaceBetween,
+                                    ) {
+                                        Text(
+                                            adminFeatureLabel(ctx, newCodeFeatures),
+                                            color = Color.White,
+                                            fontSize = 13.sp,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis,
+                                            modifier = Modifier.weight(1f),
+                                        )
+                                        Icon(Icons.Outlined.ExpandMore, null, Modifier.size(18.dp), tint = CreativeTw.Slate400)
+                                    }
+                                }
+                                DropdownMenu(
+                                    expanded = showFeaturesMenu,
+                                    onDismissRequest = { showFeaturesMenu = false },
+                                    containerColor = CreativeTw.Slate900,
+                                ) {
+                                    featureOptions.forEach { optKey ->
+                                        DropdownMenuItem(
+                                            text = {
+                                                Text(
+                                                    adminFeatureLabel(ctx, optKey),
+                                                    color = if (newCodeFeatures == optKey) CreativeTw.Indigo400 else Color.White,
+                                                    fontSize = 13.sp,
+                                                    fontWeight = if (newCodeFeatures == optKey) FontWeight.Bold else FontWeight.Normal,
+                                                )
+                                            },
+                                            trailingIcon = {
+                                                if (newCodeFeatures == optKey) Icon(Icons.Outlined.Check, null, Modifier.size(16.dp), tint = CreativeTw.Indigo400)
+                                            },
+                                            onClick = {
+                                                newCodeFeatures = optKey
+                                                showFeaturesMenu = false
+                                            },
+                                        )
+                                    }
+                                }
+                            }
+                        }
+
+                        // Indigo-600 Create Code Button
+                        Button(
+                            onClick = {
+                                val nm = newCodeName.trim()
+                                if (nm.isEmpty()) return@Button
+                                val lim = (newCodeLimit.toIntOrNull() ?: 10).coerceAtLeast(1)
+                                val randPart = (1000..9999).random()
+                                val suffix = when (newCodeFeatures) {
+                                    "creative_ai_pro" -> "PRO"
+                                    "brand_kit" -> "KIT"
+                                    "logo_identity" -> "ID"
+                                    else -> "ALL"
+                                }
+                                val created = AdminCodeItem("NAJE-$randPart-$suffix", nm, lim, 0, newCodeFeatures)
+                                val next = listOf(created) + adminCodes
+                                adminCodes = next
+                                if (!preview) CreativeAdminStore.saveCodes(ctx, next)
+                                newCodeName = ""
+                                newCodeLimit = "10"
+                            },
+                            enabled = !isLoadingAdmin && newCodeName.isNotBlank(),
+                            modifier = Modifier.fillMaxWidth().height(48.dp),
+                            shape = RoundedCornerShape(12.dp),
+                            colors = ButtonDefaults.buttonColors(
+                                containerColor = CreativeTw.Indigo600,
+                                contentColor = Color.White,
+                            ),
+                        ) {
+                            Icon(Icons.Outlined.Add, null, Modifier.size(18.dp))
+                            Spacer(Modifier.width(6.dp))
+                            Text(
+                                WebData.t(ctx, "creative.adminAddCodeBtn", if (Lang.en) "Create Code" else "إنشاء كود"),
+                                fontWeight = FontWeight.Bold,
+                                fontSize = 14.sp,
+                            )
+                        }
+                    }
+                }
+
+                // Subscriber Cards Header + Refresh button
+                Surface(
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(16.dp),
+                    color = if (dark) Color.White.copy(alpha = 0.05f) else Color.White,
+                    border = BorderStroke(1.dp, if (dark) Color.White.copy(alpha = 0.10f) else CreativeTw.Zinc200),
+                ) {
+                    Row(
+                        Modifier.fillMaxWidth().padding(16.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                    ) {
+                        Text(
+                            WebData.t(ctx, "creative.adminCodesHeader", if (Lang.en) "Subscriber Cards" else "بطاقات المشتركين"),
+                            color = fgInk,
+                            fontSize = 18.sp,
+                            fontWeight = FontWeight.Bold,
+                        )
+                        Surface(
+                            onClick = {
+                                if (!preview) adminCodes = CreativeAdminStore.loadCodes(ctx)
+                            },
+                            shape = RoundedCornerShape(12.dp),
+                            color = CreativeTw.Rose500.copy(alpha = 0.20f),
+                            border = BorderStroke(1.dp, CreativeTw.Rose500.copy(alpha = 0.50f)),
+                        ) {
+                            Row(
+                                Modifier.padding(horizontal = 14.dp, vertical = 8.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            ) {
+                                Icon(Icons.Outlined.Refresh, null, Modifier.size(16.dp), tint = CreativeTw.Rose300)
+                                Text(
+                                    WebData.t(ctx, "common.refresh", if (Lang.en) "Refresh" else "تحديث"),
+                                    color = if (dark) CreativeTw.Rose300 else CreativeTw.Rose600,
+                                    fontSize = 12.sp,
+                                    fontWeight = FontWeight.SemiBold,
+                                )
+                            }
+                        }
+                    }
+                }
+
+                // Codes List or Empty State
+                if (adminCodes.isEmpty()) {
+                    Surface(
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = RoundedCornerShape(24.dp),
+                        color = if (dark) Color.White.copy(alpha = 0.05f) else Color.White,
+                        border = BorderStroke(1.dp, if (dark) Color.White.copy(alpha = 0.10f) else CreativeTw.Zinc200),
+                    ) {
+                        Text(
+                            WebData.t(ctx, "creative.adminNoCodes", if (Lang.en) "No codes available currently." else "لا يوجد أكواد حالياً."),
+                            modifier = Modifier.padding(32.dp),
+                            color = CreativeTw.Slate400,
+                            fontSize = 15.sp,
+                            textAlign = TextAlign.Center,
+                        )
+                    }
+                } else {
+                    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                        adminCodes.forEach { codeObj ->
+                            val isExpanded = selectedCodeCard == codeObj.code
+                            val pct = (codeObj.usage.toFloat() / codeObj.limit.coerceAtLeast(1).toFloat()).coerceIn(0f, 1f)
+                            Surface(
+                                modifier = Modifier.fillMaxWidth(),
+                                shape = RoundedCornerShape(16.dp),
+                                color = if (dark) Color.White.copy(alpha = 0.05f) else Color.White,
+                                border = BorderStroke(1.dp, if (dark) Color.White.copy(alpha = 0.10f) else CreativeTw.Zinc200),
+                            ) {
+                                Column {
+                                    Column(
+                                        Modifier
+                                            .fillMaxWidth()
+                                            .clickable { selectedCodeCard = if (isExpanded) null else codeObj.code }
+                                            .padding(16.dp),
+                                        verticalArrangement = Arrangement.spacedBy(10.dp),
+                                    ) {
+                                        Row(
+                                            Modifier.fillMaxWidth(),
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.SpaceBetween,
+                                        ) {
+                                            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                                Text(codeObj.name, color = CreativeTw.Rose400, fontSize = 17.sp, fontWeight = FontWeight.Bold)
+                                                Surface(
+                                                    shape = RoundedCornerShape(6.dp),
+                                                    color = if (dark) Color.Black.copy(alpha = 0.40f) else CreativeTw.Zinc100,
+                                                ) {
+                                                    Text(
+                                                        codeObj.code,
+                                                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
+                                                        color = if (dark) CreativeTw.Slate400 else CreativeTw.Zinc700,
+                                                        fontSize = 12.sp,
+                                                        fontFamily = FontFamily.Monospace,
+                                                    )
+                                                }
+                                            }
+                                            if (codeToDelete == codeObj.code) {
+                                                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                                    Surface(
+                                                        onClick = { codeToDelete = null },
+                                                        shape = RoundedCornerShape(8.dp),
+                                                        color = CreativeTw.Zinc500.copy(alpha = 0.22f),
+                                                    ) {
+                                                        Text(
+                                                            WebData.t(ctx, "common.cancel", if (Lang.en) "Cancel" else "إلغاء"),
+                                                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                                                            color = if (dark) CreativeTw.Zinc300 else CreativeTw.Zinc700,
+                                                            fontSize = 12.sp,
+                                                        )
+                                                    }
+                                                    Surface(
+                                                        onClick = {
+                                                            val next = adminCodes.filterNot { it.code == codeObj.code }
+                                                            adminCodes = next
+                                                            if (!preview) CreativeAdminStore.saveCodes(ctx, next)
+                                                            codeToDelete = null
+                                                        },
+                                                        shape = RoundedCornerShape(8.dp),
+                                                        color = CreativeTw.Red500.copy(alpha = 0.22f),
+                                                    ) {
+                                                        Text(
+                                                            WebData.t(ctx, "creative.confirmDelete", if (Lang.en) "Confirm delete" else "تأكيد الحذف"),
+                                                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                                                            color = CreativeTw.Red400,
+                                                            fontSize = 12.sp,
+                                                            fontWeight = FontWeight.Bold,
+                                                        )
+                                                    }
+                                                }
+                                            } else {
+                                                IconButton(onClick = { codeToDelete = codeObj.code }) {
+                                                    Icon(Icons.Outlined.Close, null, Modifier.size(18.dp), tint = CreativeTw.Red400)
+                                                }
+                                            }
+                                        }
+
+                                        // Usage pill + progress bar + feature badge
+                                        Row(
+                                            Modifier.fillMaxWidth(),
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.SpaceBetween,
+                                        ) {
+                                            Surface(
+                                                shape = CircleShape,
+                                                color = if (dark) Color.White.copy(alpha = 0.10f) else CreativeTw.Zinc100,
+                                            ) {
+                                                Text(
+                                                    WebData.t(ctx, "creative.adminUsage", if (Lang.en) "Usage: ${codeObj.usage} / ${codeObj.limit}" else "الاستخدام: ${codeObj.usage} / ${codeObj.limit}")
+                                                        .replace("{{u}}", "${codeObj.usage}")
+                                                        .replace("{{l}}", "${codeObj.limit}"),
+                                                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp),
+                                                    color = fgInk,
+                                                    fontSize = 12.sp,
+                                                    fontWeight = FontWeight.Bold,
+                                                )
+                                            }
+                                            if (codeObj.features != "all") {
+                                                Text(
+                                                    adminFeatureLabel(ctx, codeObj.features),
+                                                    color = CreativeTw.Fuchsia400,
+                                                    fontSize = 10.sp,
+                                                    fontWeight = FontWeight.Medium,
+                                                )
+                                            }
+                                        }
+                                        LinearProgressIndicator(
+                                            progress = { pct },
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .height(6.dp)
+                                                .clip(CircleShape),
+                                            color = if (pct >= 0.9f) CreativeTw.Rose500 else CreativeTw.Emerald500,
+                                            trackColor = if (dark) Color.White.copy(alpha = 0.08f) else CreativeTw.Zinc200,
+                                        )
+                                    }
+
+                                    if (isExpanded) {
+                                        HorizontalDivider(color = if (dark) Color.White.copy(alpha = 0.10f) else CreativeTw.Zinc200)
+                                        Box(
+                                            Modifier
+                                                .fillMaxWidth()
+                                                .background(if (dark) Color.Black.copy(alpha = 0.22f) else CreativeTw.Zinc50)
+                                                .padding(16.dp),
+                                            contentAlignment = Alignment.Center,
+                                        ) {
+                                            Text(
+                                                WebData.t(ctx, "creative.adminNoUserDesigns", if (Lang.en) "No designs generated yet." else "لم يقم بإنتاج أي تصميم بعد."),
+                                                color = CreativeTw.Slate400,
+                                                fontSize = 13.sp,
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            } else {
+                // Costs & Pricing Tab (exact CreativelyAI.tsx lines 1810-1923, G9-035 & G9-052)
+                Surface(
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(16.dp),
+                    color = if (dark) CreativeTw.Zinc900 else Color.White,
+                    border = BorderStroke(1.dp, cardBorder),
+                ) {
+                    Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(18.dp)) {
+                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                            Icon(Icons.Outlined.AutoAwesome, null, Modifier.size(28.dp), tint = CreativeTw.Amber500)
+                            Text(
+                                WebData.t(ctx, "creative.pricingTitle", if (Lang.en) "Detailed site pricing and cost calculator (USD)" else "تسعير وحساب تكاليف الموقع التفصيلية (بالدولار $)"),
+                                color = fgInk,
+                                fontSize = 19.sp,
+                                fontWeight = FontWeight.Bold,
+                            )
+                        }
+
+                        data class PricingRowSpec(val label: String, val value: String, val valueColor: Color)
+                        data class PricingSectionSpec(val icon: ImageVector, val iconTint: Color, val title: String, val desc: String, val rows: List<PricingRowSpec>)
+
+                        val amberPrice = if (dark) CreativeTw.Amber400 else CreativeTw.Amber600
+                        val perDesignOf: (String) -> String = { p ->
+                            WebData.t(ctx, "creative.perDesign", if (Lang.en) "~$$p / design" else "~$p$ / تصميم").replace("{{price}}", p)
+                        }
+                        val sections = listOf(
+                            PricingSectionSpec(
+                                icon = Icons.Outlined.Image,
+                                iconTint = if (dark) CreativeTw.Purple400 else CreativeTw.Purple600,
+                                title = WebData.t(ctx, "creative.logoSection", if (Lang.en) "Logo section" else "قسم الشعارات (Logo)"),
+                                desc = WebData.t(ctx, "creative.logoSectionDesc", if (Lang.en) "Professional high-resolution logo production" else "إنتاج الشعار بجودة احترافية عالية الدقة"),
+                                rows = listOf(
+                                    PricingRowSpec(WebData.t(ctx, "creative.quality1k", if (Lang.en) "1K quality (default)" else "جودة 1K (الافتراضية)"), perDesignOf("0.03"), amberPrice),
+                                    PricingRowSpec(WebData.t(ctx, "creative.quality2k", if (Lang.en) "2K quality" else "جودة 2K"), perDesignOf("0.07"), amberPrice),
+                                    PricingRowSpec(WebData.t(ctx, "creative.quality4k", if (Lang.en) "4K quality" else "جودة 4K"), perDesignOf("0.12"), amberPrice),
+                                ),
+                            ),
+                            PricingSectionSpec(
+                                icon = Icons.Outlined.CropFree,
+                                iconTint = if (dark) CreativeTw.Indigo400 else CreativeTw.Indigo600,
+                                title = WebData.t(ctx, "creative.identitySection", if (Lang.en) "Visual identity section" else "قسم الهوية البصرية (Identity)"),
+                                desc = WebData.t(ctx, "creative.identitySectionDesc", if (Lang.en) "Full identity designs at ultra clarity" else "استخراج تصاميم الهوية الكاملة بنقاء فائق"),
+                                rows = listOf(
+                                    PricingRowSpec(WebData.t(ctx, "creative.quality1kPlain", if (Lang.en) "1K quality" else "جودة 1K"), perDesignOf("0.03"), amberPrice),
+                                    PricingRowSpec(WebData.t(ctx, "creative.quality2k", if (Lang.en) "2K quality" else "جودة 2K"), perDesignOf("0.07"), amberPrice),
+                                    PricingRowSpec(WebData.t(ctx, "creative.quality4k", if (Lang.en) "4K quality" else "جودة 4K"), perDesignOf("0.12"), amberPrice),
+                                ),
+                            ),
+                            PricingSectionSpec(
+                                icon = Icons.Outlined.Movie,
+                                iconTint = if (dark) CreativeTw.Pink400 else CreativeTw.Pink600,
+                                title = WebData.t(ctx, "creative.videoSection", if (Lang.en) "Video ad section" else "قسم إعلانات الفيديو (Video Ad)"),
+                                desc = WebData.t(ctx, "creative.videoSectionDesc", if (Lang.en) "Cinematic promo videos with realistic motion" else "إنشاء فيديوهات إعلانية سينمائية بحركات واقعية"),
+                                rows = listOf(
+                                    PricingRowSpec(
+                                        WebData.t(ctx, "creative.videoAdLine", if (Lang.en) "Video ad (16:9 or 9:16)" else "إعلان فيديو (16:9 أو 9:16)"),
+                                        WebData.t(ctx, "creative.videoPriceLine", if (Lang.en) "~$0.57 for 5s | ~$0.95 for 8s" else "~0.57$ لـ5ث | ~0.95$ لـ8ث"),
+                                        if (dark) CreativeTw.Rose400 else CreativeTw.Rose600,
+                                    ),
+                                    PricingRowSpec(
+                                        WebData.t(ctx, "creative.creditsCost", if (Lang.en) "Cost in credits" else "التكلفة بالاعتمادات (Credits)"),
+                                        WebData.t(ctx, "creative.creditsValue", if (Lang.en) "3 or 5 credits" else "3 أو 5 اعتمادات"),
+                                        if (dark) CreativeTw.Zinc200 else CreativeTw.Zinc800,
+                                    ),
+                                ),
+                            ),
+                            PricingSectionSpec(
+                                icon = Icons.Outlined.Lightbulb,
+                                iconTint = if (dark) CreativeTw.Amber400 else CreativeTw.Amber600,
+                                title = WebData.t(ctx, "creative.brainstormEngine", if (Lang.en) "Brainstorm and ideas engine" else "محرك العصف الذهني والأفكار"),
+                                desc = WebData.t(ctx, "creative.brainstormDesc", if (Lang.en) "Deep analysis and smart research before every design" else "استخدام التحليل العميق والبحث الذكي لكل عملية قبل التصميم"),
+                                rows = listOf(
+                                    PricingRowSpec(
+                                        WebData.t(ctx, "creative.prepIdeas", if (Lang.en) "Idea prep + review" else "تجهيز الأفكار + الفحص"),
+                                        WebData.t(ctx, "creative.perOp", if (Lang.en) "~$0.005 / operation" else "~0.005$ / عملية"),
+                                        if (dark) CreativeTw.Emerald400 else CreativeTw.Emerald600,
+                                    ),
+                                ),
+                            ),
+                        )
+
+                        // Responsive 4-column / 2-column / 1-column pricing grid
+                        BoxWithConstraints(Modifier.fillMaxWidth()) {
+                            val cols = when {
+                                maxWidth >= 840.dp -> 4
+                                maxWidth >= 520.dp -> 2
+                                else -> 1
+                            }
+                            Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
+                                sections.chunked(cols).forEach { chunk ->
+                                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+                                        chunk.forEach { sec ->
+                                            Surface(
+                                                modifier = Modifier.weight(1f),
+                                                shape = RoundedCornerShape(12.dp),
+                                                color = if (dark) CreativeTw.Zinc950 else CreativeTw.Zinc50,
+                                                border = BorderStroke(1.dp, cardBorder),
+                                            ) {
+                                                Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                                                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                                        Icon(sec.icon, null, Modifier.size(22.dp), tint = sec.iconTint)
+                                                        Text(sec.title, color = if (dark) CreativeTw.Zinc100 else CreativeTw.Zinc900, fontSize = 16.sp, fontWeight = FontWeight.Bold)
+                                                    }
+                                                    Text(sec.desc, color = if (dark) CreativeTw.Zinc400 else CreativeTw.Zinc600, fontSize = 12.sp, lineHeight = 17.sp)
+                                                    sec.rows.forEachIndexed { idx, rowSpec ->
+                                                        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                                            Row(
+                                                                Modifier.fillMaxWidth(),
+                                                                verticalAlignment = Alignment.CenterVertically,
+                                                                horizontalArrangement = Arrangement.SpaceBetween,
+                                                            ) {
+                                                                Text(rowSpec.label, color = if (dark) CreativeTw.Zinc300 else CreativeTw.Zinc700, fontSize = 12.sp, modifier = Modifier.weight(1f))
+                                                                Spacer(Modifier.width(8.dp))
+                                                                Text(rowSpec.value, color = rowSpec.valueColor, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                                                            }
+                                                            if (idx < sec.rows.lastIndex) {
+                                                                HorizontalDivider(color = if (dark) CreativeTw.Zinc800 else CreativeTw.Zinc200)
+                                                            }
+                                                        }
+                                                    }
+                                                }
+                                            }
+                                        }
+                                        repeat(cols - chunk.size) { Spacer(Modifier.weight(1f)) }
+                                    }
+                                }
+                            }
+                        }
+
+                        // Amber Gradient Total Cost Estimate Box (exact CreativelyAI.tsx lines 1900-1920)
+                        Box(
+                            Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(14.dp))
+                                .background(
+                                    Brush.linearGradient(
+                                        listOf(
+                                            CreativeTw.Amber500.copy(alpha = if (dark) 0.15f else 0.10f),
+                                            Color(0xFFF97316).copy(alpha = if (dark) 0.10f else 0.05f),
+                                        )
+                                    )
+                                )
+                                .border(1.dp, CreativeTw.Amber500.copy(alpha = 0.30f), RoundedCornerShape(14.dp))
+                                .padding(20.dp)
+                        ) {
+                            Column(
+                                Modifier.fillMaxWidth(),
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                                verticalArrangement = Arrangement.spacedBy(10.dp),
+                            ) {
+                                Text(
+                                    WebData.t(ctx, "creative.totalEstimate", if (Lang.en) "Estimated total consumption (all subscribers)" else "إجمالي الاستهلاك التقديري (لكل المشتركين)"),
+                                    color = if (dark) CreativeTw.Amber300 else CreativeTw.Amber800,
+                                    fontSize = 16.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    textAlign = TextAlign.Center,
+                                )
+                                Text(
+                                    WebData.t(ctx, "creative.totalEstimateDesc", if (Lang.en) "Based on total credits (usage) recorded for codes" else "بناءً على مجموع الاعتمادات (الاستخدام) المسجلة للأكواد"),
+                                    color = if (dark) CreativeTw.Slate300 else CreativeTw.Zinc700,
+                                    fontSize = 12.sp,
+                                    textAlign = TextAlign.Center,
+                                )
+                                Row(
+                                    Modifier.fillMaxWidth().padding(top = 6.dp),
+                                    horizontalArrangement = Arrangement.Center,
+                                    verticalAlignment = Alignment.CenterVertically,
+                                ) {
+                                    Surface(
+                                        modifier = Modifier.weight(1f),
+                                        shape = RoundedCornerShape(12.dp),
+                                        color = if (dark) CreativeTw.Zinc950 else Color.White,
+                                        border = BorderStroke(1.dp, cardBorder),
+                                    ) {
+                                        Column(Modifier.padding(14.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                                            Text(
+                                                WebData.t(ctx, "creative.totalUsage", if (Lang.en) "Total usage" else "إجمالي الاستخدام"),
+                                                color = if (dark) CreativeTw.Slate400 else CreativeTw.Zinc500,
+                                                fontSize = 11.sp,
+                                            )
+                                            Text(
+                                                "$totalUsage ${WebData.t(ctx, "creative.times", if (Lang.en) "times" else "مرة")}",
+                                                color = fgInk,
+                                                fontSize = 24.sp,
+                                                fontWeight = FontWeight.ExtraBold,
+                                                modifier = Modifier.padding(top = 4.dp),
+                                            )
+                                        }
+                                    }
+                                    Icon(
+                                        Icons.Outlined.ChevronLeft,
+                                        contentDescription = null,
+                                        modifier = Modifier
+                                            .padding(horizontal = 8.dp)
+                                            .size(26.dp)
+                                            .graphicsLayer { rotationZ = if (isRtl) 0f else 180f },
+                                        tint = CreativeTw.Amber500.copy(alpha = 0.70f),
+                                    )
+                                    Surface(
+                                        modifier = Modifier.weight(1f),
+                                        shape = RoundedCornerShape(12.dp),
+                                        color = if (dark) Color(0x66451A03) else CreativeTw.Amber50,
+                                        border = BorderStroke(1.dp, CreativeTw.Amber500.copy(alpha = 0.30f)),
+                                    ) {
+                                        Column(Modifier.padding(14.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                                            Text(
+                                                WebData.t(ctx, "creative.estimatedTotalCost", if (Lang.en) "Estimated total cost" else "التكلفة التقديرية الإجمالية"),
+                                                color = if (dark) CreativeTw.Amber300.copy(alpha = 0.85f) else CreativeTw.Amber800,
+                                                fontSize = 11.sp,
+                                            )
+                                            Text(
+                                                "$estimatedCost $",
+                                                color = if (dark) CreativeTw.Amber400 else CreativeTw.Amber600,
+                                                fontSize = 24.sp,
+                                                fontWeight = FontWeight.ExtraBold,
+                                                modifier = Modifier.padding(top = 4.dp),
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+/**
+ * Creative AI Pro Settings & Mode Details Modal (G9-056, ported from CreativeAiProChat.tsx lines 2208-2396 & 1422-1474):
+ * - User profile name edit with forbidden-words + min-length validation & error/success states.
+ * - Activation code input (monospace uppercase tracking-widest).
+ * - Export & Import JSON backup buttons for Pro chat sessions.
+ * - 6-Mode details grid (CREATIVE_PRO_MODES).
+ * Note: Balance / remaining designs meter is intentionally omitted per Owner Standing Rule ("Balance appears only in the drawer").
+ */
+@Composable
+internal fun CreativeProSettingsModal(
+    onOpenProWithMode: () -> Unit = {},
+    onDismiss: () -> Unit,
+) {
+    val ctx = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val prefs = remember { ctx.getSharedPreferences("creative_ai_pro_v1", Context.MODE_PRIVATE) }
+
+    var userName by remember { mutableStateOf(prefs.getString("creative_pro_user_name", "") ?: "") }
+    var userNameError by remember { mutableStateOf<String?>(null) }
+    var userNameSuccess by remember { mutableStateOf(false) }
+    var activationCode by remember { mutableStateOf(prefs.getString("creative_pro_activation_code", "NAJE_AUTHENTICATED") ?: "NAJE_AUTHENTICATED") }
+    var activeModeId by remember { mutableStateOf(prefs.getString("creative_pro_default_mode", "standard") ?: "standard") }
+
+    val forbiddenNames = remember {
+        listOf("admin", "system", "root", "fake", "test", "مسيء", "كلب", "حمار", "غبي", "fuck", "shit", "bitch")
+    }
+
+    val exportLauncher = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { uri ->
+        if (uri != null) {
+            runCatching {
+                val raw = prefs.getString("sessions", "[]") ?: "[]"
+                ctx.contentResolver.openOutputStream(uri)?.use { it.write(raw.toByteArray(Charsets.UTF_8)) }
+                android.widget.Toast.makeText(
+                    ctx,
+                    if (Lang.en) "Backup exported successfully!" else "تم تصدير النسخة الاحتياطية بنجاح!",
+                    android.widget.Toast.LENGTH_SHORT,
+                ).show()
+            }.onFailure {
+                android.widget.Toast.makeText(
+                    ctx,
+                    if (Lang.en) "Failed to export JSON" else "فشل تصدير ملف JSON",
+                    android.widget.Toast.LENGTH_SHORT,
+                ).show()
+            }
+        }
+    }
+    val importLauncher = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri != null) {
+            runCatching {
+                val raw = ctx.contentResolver.openInputStream(uri)?.bufferedReader()?.use { it.readText() }.orEmpty()
+                val arr = JSONArray(raw)
+                if (arr.length() > 0) {
+                    prefs.edit().putString("sessions", arr.toString()).apply()
+                    arr.optJSONObject(0)?.optString("id")?.takeIf { it.isNotBlank() }?.let { firstId ->
+                        prefs.edit().putString("current_id", firstId).apply()
+                    }
+                    android.widget.Toast.makeText(
+                        ctx,
+                        WebData.t(ctx, "creative.m277", if (Lang.en) "Backup imported successfully!" else "تم استيراد المحادثات بنجاح!"),
+                        android.widget.Toast.LENGTH_SHORT,
+                    ).show()
+                } else {
+                    throw IllegalArgumentException("empty")
+                }
+            }.onFailure {
+                android.widget.Toast.makeText(
+                    ctx,
+                    WebData.t(ctx, "creative.m276", if (Lang.en) "Invalid JSON backup file" else "ملف النسخة الاحتياطية غير صالح"),
+                    android.widget.Toast.LENGTH_SHORT,
+                ).show()
+            }
+        }
+    }
+
+    Dialog(
+        onDismissRequest = onDismiss,
+        properties = DialogProperties(usePlatformDefaultWidth = false),
+    ) {
+        Box(
+            Modifier
+                .fillMaxSize()
+                .background(Color.Black.copy(alpha = 0.80f))
+                .clickable(
+                    interactionSource = remember { MutableInteractionSource() },
+                    indication = null,
+                    onClick = onDismiss,
+                )
+                .padding(14.dp),
+            contentAlignment = Alignment.Center,
+        ) {
+            Surface(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .widthIn(max = 768.dp)
+                    .fillMaxHeight(0.86f)
+                    .clickable(
+                        interactionSource = remember { MutableInteractionSource() },
+                        indication = null,
+                        onClick = {},
+                    ),
+                shape = RoundedCornerShape(24.dp),
+                color = Color(0xFF0E0E0E),
+                border = BorderStroke(1.dp, Color.White.copy(alpha = 0.10f)),
+                shadowElevation = 24.dp,
+            ) {
+                Column(Modifier.fillMaxSize()) {
+                    // Header
+                    Row(
+                        Modifier
+                            .fillMaxWidth()
+                            .background(Color.Black.copy(alpha = 0.40f))
+                            .padding(horizontal = 18.dp, vertical = 14.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                    ) {
+                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Icon(Icons.Outlined.Settings, null, Modifier.size(20.dp), tint = CreativeTw.Amber400)
+                            Text(
+                                WebData.t(ctx, "creative.m235", if (Lang.en) "Settings & Mode Details" else "الإعدادات وتفاصيل الأوضاع"),
+                                color = Color.White,
+                                fontSize = 16.sp,
+                                fontWeight = FontWeight.Black,
+                            )
+                        }
+                        IconButton(onClick = onDismiss) {
+                            Icon(Icons.Outlined.Close, null, tint = CreativeTw.Slate400)
+                        }
+                    }
+                    HorizontalDivider(color = Color.White.copy(alpha = 0.06f))
+
+                    Column(
+                        Modifier
+                            .weight(1f)
+                            .verticalScroll(rememberScrollState())
+                            .padding(18.dp),
+                        verticalArrangement = Arrangement.spacedBy(18.dp),
+                    ) {
+                        // 1. User Profile Settings
+                        Surface(
+                            modifier = Modifier.fillMaxWidth(),
+                            shape = RoundedCornerShape(16.dp),
+                            color = Color.Black.copy(alpha = 0.25f),
+                            border = BorderStroke(1.dp, Color.White.copy(alpha = 0.10f)),
+                        ) {
+                            Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                                    Box(
+                                        Modifier
+                                            .size(40.dp)
+                                            .clip(CircleShape)
+                                            .background(CreativeTw.Blue500.copy(alpha = 0.12f))
+                                            .border(1.dp, CreativeTw.Blue500.copy(alpha = 0.30f), CircleShape),
+                                        contentAlignment = Alignment.Center,
+                                    ) {
+                                        Icon(Icons.Outlined.Person, null, Modifier.size(20.dp), tint = CreativeTw.Blue400)
+                                    }
+                                    Column {
+                                        Text(
+                                            WebData.t(ctx, "creative.m234", if (Lang.en) "User Profile" else "الملف الشخصي"),
+                                            color = Color.White,
+                                            fontSize = 15.sp,
+                                            fontWeight = FontWeight.Bold,
+                                        )
+                                        Text(
+                                            WebData.t(ctx, "creative.m233", if (Lang.en) "Enter your name so the model recognizes you" else "أدخل اسمك ليقوم النموذج بمعرفته"),
+                                            color = CreativeTw.Slate400,
+                                            fontSize = 11.sp,
+                                        )
+                                    }
+                                }
+                                Text(
+                                    WebData.t(ctx, "creative.m232", if (Lang.en) "Your Name" else "الاسم الشخصي"),
+                                    color = CreativeTw.Slate300,
+                                    fontSize = 12.sp,
+                                    fontWeight = FontWeight.SemiBold,
+                                )
+                                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                                    OutlinedTextField(
+                                        value = userName,
+                                        onValueChange = { raw ->
+                                            userName = raw
+                                            userNameSuccess = false
+                                            val lower = raw.lowercase(Locale.US)
+                                            userNameError = when {
+                                                forbiddenNames.any { lower.contains(it) } ->
+                                                    WebData.t(ctx, "creative.m231", if (Lang.en) "Sorry, this name is not allowed (offensive or reserved fake name)." else "عذراً، هذا الاسم غير مسموح به (اسم مسيء أو مستعار).")
+                                                raw.isNotEmpty() && raw.length < 2 ->
+                                                    WebData.t(ctx, "creative.m230", if (Lang.en) "Name is too short" else "الاسم قصير جداً")
+                                                else -> null
+                                            }
+                                        },
+                                        modifier = Modifier.weight(1f),
+                                        placeholder = {
+                                            Text(
+                                                WebData.t(ctx, "creative.m229", if (Lang.en) "Enter your name here..." else "أدخل اسمك هنا..."),
+                                                color = CreativeTw.Slate500,
+                                                fontSize = 13.sp,
+                                            )
+                                        },
+                                        singleLine = true,
+                                        shape = RoundedCornerShape(12.dp),
+                                        colors = OutlinedTextFieldDefaults.colors(
+                                            focusedTextColor = Color.White,
+                                            unfocusedTextColor = Color.White,
+                                            focusedContainerColor = Color.Black.copy(alpha = 0.45f),
+                                            unfocusedContainerColor = Color.Black.copy(alpha = 0.40f),
+                                            focusedBorderColor = if (userNameError != null) CreativeTw.Red500 else CreativeTw.Blue500.copy(alpha = 0.6f),
+                                            unfocusedBorderColor = if (userNameError != null) CreativeTw.Red500.copy(alpha = 0.5f) else Color.White.copy(alpha = 0.12f),
+                                            cursorColor = CreativeTw.Blue400,
+                                        ),
+                                    )
+                                    Button(
+                                        onClick = {
+                                            if (userNameError == null && userName.length >= 2) {
+                                                prefs.edit().putString("creative_pro_user_name", userName.trim()).apply()
+                                                userNameSuccess = true
+                                                scope.launch {
+                                                    delay(3000L)
+                                                    userNameSuccess = false
+                                                }
+                                            }
+                                        },
+                                        enabled = userNameError == null && userName.length >= 2,
+                                        modifier = Modifier.height(52.dp),
+                                        shape = RoundedCornerShape(12.dp),
+                                        colors = ButtonDefaults.buttonColors(
+                                            containerColor = CreativeTw.Blue600,
+                                            contentColor = Color.White,
+                                            disabledContainerColor = CreativeTw.Slate600,
+                                            disabledContentColor = CreativeTw.Slate300,
+                                        ),
+                                    ) {
+                                        Text(
+                                            WebData.t(ctx, "common.save", if (Lang.en) "Save" else "حفظ"),
+                                            fontWeight = FontWeight.Bold,
+                                            fontSize = 13.sp,
+                                        )
+                                    }
+                                }
+                                userNameError?.let { errTxt ->
+                                    Text(errTxt, color = CreativeTw.Red400, fontSize = 12.sp)
+                                }
+                                if (userNameSuccess) {
+                                    Text(
+                                        WebData.t(ctx, "creative.m228", if (Lang.en) "Name saved successfully! The model will recognize you now." else "تم حفظ الاسم بنجاح وسيتعرف عليك النموذج الآن!"),
+                                        color = CreativeTw.Green400,
+                                        fontSize = 12.sp,
+                                    )
+                                }
+                            }
+                        }
+
+                        // 2. Activation Code Input (monospace tracking-widest uppercase)
+                        Surface(
+                            modifier = Modifier.fillMaxWidth(),
+                            shape = RoundedCornerShape(16.dp),
+                            color = Color.Black.copy(alpha = 0.25f),
+                            border = BorderStroke(1.dp, Color.White.copy(alpha = 0.10f)),
+                        ) {
+                            Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                                    Box(
+                                        Modifier
+                                            .size(40.dp)
+                                            .clip(CircleShape)
+                                            .background(CreativeTw.Amber500.copy(alpha = 0.12f))
+                                            .border(1.dp, CreativeTw.Amber500.copy(alpha = 0.30f), CircleShape),
+                                        contentAlignment = Alignment.Center,
+                                    ) {
+                                        Icon(Icons.Outlined.VpnKey, null, Modifier.size(20.dp), tint = CreativeTw.Amber400)
+                                    }
+                                    Column {
+                                        Text(
+                                            WebData.t(ctx, "creative.m227", if (Lang.en) "Subscription Details" else "معلومات الاشتراك"),
+                                            color = Color.White,
+                                            fontSize = 15.sp,
+                                            fontWeight = FontWeight.Bold,
+                                        )
+                                        Text(
+                                            WebData.t(ctx, "creative.m226", if (Lang.en) "Update your code and track usage" else "قم بتحديث الكود الخاص بك"),
+                                            color = CreativeTw.Slate400,
+                                            fontSize = 11.sp,
+                                        )
+                                    }
+                                }
+                                Text(
+                                    WebData.t(ctx, "creative.m225", if (Lang.en) "Activation Code" else "كود التفعيل"),
+                                    color = CreativeTw.Slate300,
+                                    fontSize = 12.sp,
+                                    fontWeight = FontWeight.SemiBold,
+                                )
+                                OutlinedTextField(
+                                    value = activationCode,
+                                    onValueChange = { raw ->
+                                        val up = raw.uppercase(Locale.US)
+                                        activationCode = up
+                                        prefs.edit().putString("creative_pro_activation_code", up).apply()
+                                    },
+                                    modifier = Modifier.fillMaxWidth(),
+                                    textStyle = TextStyle(
+                                        color = Color.White,
+                                        fontFamily = FontFamily.Monospace,
+                                        fontSize = 14.sp,
+                                        letterSpacing = 2.sp,
+                                    ),
+                                    placeholder = {
+                                        Text(
+                                            WebData.t(ctx, "creative.m170", if (Lang.en) "ENTER-CODE-HERE" else "أدخل كود التفعيل..."),
+                                            color = CreativeTw.Slate500,
+                                            fontFamily = FontFamily.Monospace,
+                                            fontSize = 13.sp,
+                                        )
+                                    },
+                                    singleLine = true,
+                                    shape = RoundedCornerShape(12.dp),
+                                    colors = OutlinedTextFieldDefaults.colors(
+                                        focusedTextColor = Color.White,
+                                        unfocusedTextColor = Color.White,
+                                        focusedContainerColor = Color.Black.copy(alpha = 0.55f),
+                                        unfocusedContainerColor = Color.Black.copy(alpha = 0.40f),
+                                        focusedBorderColor = CreativeTw.Amber500.copy(alpha = 0.55f),
+                                        unfocusedBorderColor = Color.White.copy(alpha = 0.12f),
+                                        cursorColor = CreativeTw.Amber400,
+                                    ),
+                                )
+                            }
+                        }
+
+                        // 3. Export & Import JSON Backup Buttons
+                        Surface(
+                            modifier = Modifier.fillMaxWidth(),
+                            shape = RoundedCornerShape(16.dp),
+                            color = Color.Black.copy(alpha = 0.25f),
+                            border = BorderStroke(1.dp, Color.White.copy(alpha = 0.10f)),
+                        ) {
+                            Row(
+                                Modifier.fillMaxWidth().padding(14.dp),
+                                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                            ) {
+                                Surface(
+                                    onClick = { exportLauncher.launch("creative_ai_chats_${System.currentTimeMillis()}.json") },
+                                    modifier = Modifier.weight(1f),
+                                    shape = RoundedCornerShape(12.dp),
+                                    color = Color.White.copy(alpha = 0.06f),
+                                    border = BorderStroke(1.dp, Color.White.copy(alpha = 0.10f)),
+                                ) {
+                                    Row(
+                                        Modifier.padding(vertical = 11.dp, horizontal = 10.dp),
+                                        horizontalArrangement = Arrangement.Center,
+                                        verticalAlignment = Alignment.CenterVertically,
+                                    ) {
+                                        Icon(Icons.Outlined.Download, null, Modifier.size(16.dp), tint = CreativeTw.Amber400)
+                                        Spacer(Modifier.width(6.dp))
+                                        Text(
+                                            WebData.t(ctx, "creative.m280", if (Lang.en) "Export JSON" else "تصدير JSON"),
+                                            color = CreativeTw.Amber400,
+                                            fontSize = 12.sp,
+                                            fontWeight = FontWeight.Bold,
+                                        )
+                                    }
+                                }
+                                Surface(
+                                    onClick = { importLauncher.launch(arrayOf("application/json", "text/plain")) },
+                                    modifier = Modifier.weight(1f),
+                                    shape = RoundedCornerShape(12.dp),
+                                    color = Color.White.copy(alpha = 0.06f),
+                                    border = BorderStroke(1.dp, Color.White.copy(alpha = 0.10f)),
+                                ) {
+                                    Row(
+                                        Modifier.padding(vertical = 11.dp, horizontal = 10.dp),
+                                        horizontalArrangement = Arrangement.Center,
+                                        verticalAlignment = Alignment.CenterVertically,
+                                    ) {
+                                        Icon(Icons.Outlined.Upload, null, Modifier.size(16.dp), tint = CreativeTw.Emerald400)
+                                        Spacer(Modifier.width(6.dp))
+                                        Text(
+                                            WebData.t(ctx, "creative.m278", if (Lang.en) "Import JSON" else "استيراد JSON"),
+                                            color = CreativeTw.Emerald400,
+                                            fontSize = 12.sp,
+                                            fontWeight = FontWeight.Bold,
+                                        )
+                                    }
+                                }
+                            }
+                        }
+
+                        // 4. Mode Details Grid (CREATIVE_PRO_MODES)
+                        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                            Text(
+                                WebData.t(ctx, "creative.m219", if (Lang.en) "AI Mode Settings (Creative AI Pro)" else "إعدادات وضع الذكاء الاصطناعي (Creative AI Pro)"),
+                                color = CreativeTw.Amber400,
+                                fontSize = 14.sp,
+                                fontWeight = FontWeight.Bold,
+                            )
+                            HorizontalDivider(color = Color.White.copy(alpha = 0.10f))
+                            CREATIVE_PRO_MODES.forEach { m ->
+                                val isSel = activeModeId == m.id
+                                Surface(
+                                    onClick = {
+                                        activeModeId = m.id
+                                        prefs.edit().putString("creative_pro_default_mode", m.id).apply()
+                                        onOpenProWithMode()
+                                    },
+                                    modifier = Modifier.fillMaxWidth(),
+                                    shape = RoundedCornerShape(14.dp),
+                                    color = if (isSel) CreativeTw.Amber500.copy(alpha = 0.12f) else Color.White.copy(alpha = 0.05f),
+                                    border = BorderStroke(1.dp, if (isSel) CreativeTw.Amber500.copy(alpha = 0.50f) else Color.White.copy(alpha = 0.07f)),
+                                ) {
+                                    Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                                            Box(
+                                                Modifier
+                                                    .size(36.dp)
+                                                    .clip(RoundedCornerShape(10.dp))
+                                                    .background(if (isSel) CreativeTw.Amber500.copy(alpha = 0.20f) else Color.White.copy(alpha = 0.06f)),
+                                                contentAlignment = Alignment.Center,
+                                            ) {
+                                                Icon(m.icon, null, Modifier.size(19.dp), tint = m.accentColor)
+                                            }
+                                            Column(Modifier.weight(1f)) {
+                                                Text(
+                                                    if (Lang.en) m.nameEn else m.nameAr,
+                                                    color = if (isSel) CreativeTw.Amber400 else Color.White,
+                                                    fontSize = 13.sp,
+                                                    fontWeight = FontWeight.Bold,
+                                                )
+                                                m.badge?.let { b ->
+                                                    Surface(
+                                                        modifier = Modifier.padding(top = 3.dp),
+                                                        shape = RoundedCornerShape(4.dp),
+                                                        color = CreativeTw.Amber500.copy(alpha = 0.20f),
+                                                    ) {
+                                                        Text(
+                                                            b,
+                                                            modifier = Modifier.padding(horizontal = 6.dp, vertical = 1.dp),
+                                                            color = CreativeTw.Amber300,
+                                                            fontSize = 10.sp,
+                                                            fontFamily = FontFamily.Monospace,
+                                                        )
+                                                    }
+                                                }
+                                            }
+                                        }
+                                        Text(
+                                            if (Lang.en) m.descEn else m.descAr,
+                                            color = CreativeTw.Slate400,
+                                            fontSize = 12.sp,
+                                            lineHeight = 18.sp,
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
     }
 }
 

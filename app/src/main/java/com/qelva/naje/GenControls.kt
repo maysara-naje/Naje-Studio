@@ -377,7 +377,7 @@ val IMAGE_GEN_MODELS get() = listOf(
     GenModel("nova", "Naje Image Pro", L("أقصى دقة سينمائية", "Pro Cinematic Fidelity"), listOf(pts(GenPricing.imageBase("nova"))), Icons.Outlined.Diamond))
 val VIDEO_GEN_MODELS get() = listOf(
     GenModel("veo", "Naje Video Lite", L("فائق السرعة · دقة 720p (4، 6، 8 ثوانٍ)", "Ultra Fast · 720p (4, 6, 8s)"), emptyList(), Icons.Outlined.PlayCircleOutline),
-    GenModel("core", "Naje Video Core", L("المتوازن الافتراضي · حتى 10 ثوانٍ", "Balanced · Up to 10s"), emptyList(), Icons.Outlined.HighQuality),
+    GenModel("core", "Naje Video Core", L("المتوازن الافتراضي · حتى 15 ثانية", "Balanced · Up to 15s"), emptyList(), Icons.Outlined.HighQuality),
     GenModel("veo-pro", "Naje Video Pro", L("احترافي سينمائي · 10، 20، 30 ثانية", "Pro Cinematic · 10, 20, 30s"), emptyList(), Icons.Outlined.Videocam),
     GenModel("veo-ultra", "Naje Video Ultra", L("أقصى وضوح ومدى · 40 ثانية كاملة", "Maximum Length · Full 40s"), emptyList(), Icons.Outlined.Stars))
 
@@ -418,7 +418,7 @@ internal class AboveAnchor(val gap: Int) : androidx.compose.ui.window.PopupPosit
 @Composable fun GenPopover(kind: String, type: String, st: GenSettings, filesCount: Int = 0, dismiss: () -> Unit) = androidx.compose.ui.window.Popup(popupPositionProvider = AboveAnchor(with(androidx.compose.ui.platform.LocalDensity.current) { 8.dp.roundToPx() }), onDismissRequest = dismiss, properties = androidx.compose.ui.window.PopupProperties(focusable = true)) {
     val img = type == "image"
     val wide = kind == "aspect" || kind == "model" || kind == "voice" || kind == "duration" || (kind == "quality" && img)
-    val shown = remember { androidx.compose.animation.core.Animatable(0f) }; val calm = reducedMotion(); LaunchedEffect(Unit) { if (calm) shown.snapTo(1f) else shown.animateTo(1f, androidx.compose.animation.core.spring(dampingRatio = .86f, stiffness = 420f)) }
+    val shown = remember { androidx.compose.animation.core.Animatable(0f) }; val calm = reducedMotion(); LaunchedEffect(Unit) { if (calm) shown.snapTo(1f) else shown.animateTo(1f, androidx.compose.animation.core.spring(dampingRatio = .78f, stiffness = 320f)) }
     Surface(Modifier.then(if (wide) Modifier.fillMaxWidth(.92f) else Modifier.width(270.dp)).heightIn(max = 460.dp).graphicsLayerCompat(shown.value.coerceIn(0f, 1f), .96f + .04f * shown.value), shape = RoundedCornerShape(16.dp), color = if (IsDark) androidx.compose.ui.graphics.Color(0xFF12141C) else androidx.compose.ui.graphics.Color.White, border = BorderStroke(1.dp, if (IsDark) androidx.compose.ui.graphics.Color(0xFF27272A) else androidx.compose.ui.graphics.Color(0xE6E4E4E7)), shadowElevation = if (IsDark) 0.dp else 16.dp) {
         GenPanelContent(kind, type, st, filesCount, dismiss)
     }
@@ -487,8 +487,8 @@ private val WEB_IMAGE_PRESETS = listOf(
 )
 private val WEB_PRESET_RATIO = mapOf(
     "fb_cover" to "16:9", "fb_post" to "1:1", "ig_square" to "1:1", "ig_portrait" to "4:5", "ig_story" to "9:16",
-    "tw_post" to "16:9", "tw_header" to "3:1", "yt_thumb" to "16:9", "yt_cover" to "16:9",
-    "li_cover" to "4:1", "li_post" to "1:1", "sc_story" to "9:16", "tt_video" to "9:16",
+    "tw_post" to "16:9", "tw_header" to "16:9", "yt_thumb" to "16:9", "yt_cover" to "16:9",
+    "li_cover" to "16:9", "li_post" to "1:1", "sc_story" to "9:16", "tt_video" to "9:16",
 )
 
 @Composable private fun Seg(opts: List<Pair<String, String>>, cur: String, pick: (String) -> Unit) {
@@ -646,21 +646,14 @@ private val WEB_PRESET_RATIO = mapOf(
                 }
             }
             else -> if (img) {
-                val presets = listOf(
-                    "1:1" to L("مربع", "Square"), "9:16" to L("طولي (ستوري)", "Story / Reels"), "16:9" to L("شاشة عريضة", "Widescreen"), "4:5" to L("إنستغرام", "Instagram"),
-                    "4:3" to L("أفقي قياسي", "Standard 4:3"), "3:4" to L("عمودي بورتريه", "Portrait 3:4"), "21:9" to L("سينمائي عريض", "Ultrawide"), "3:2" to L("كاميرا 35mm", "Photo 3:2"))
-                presets.chunked(2).forEach { row ->
-                    Row(Modifier.fillMaxWidth().padding(bottom = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        row.forEach { (id, name) ->
-                            val on = st.aspect == id
-                            Column(Modifier.weight(1f).height(92.dp).clip(RoundedCornerShape(16.dp)).background(if (on) Ink else Field).border(1.dp, if (on) Ink else Line, RoundedCornerShape(16.dp)).clickable { st.aspect = id; st.imagePreset = ""; done() }.padding(8.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.SpaceBetween) {
-                                Box(Modifier.weight(1f), contentAlignment = Alignment.Center) { AspectFrame(id, on) }
-                                Text(id, color = if (on) MaterialTheme.colorScheme.background else Ink, fontFamily = FontFamily.Monospace, fontWeight = FontWeight.Bold, fontSize = 12.sp)
-                                Text(name, color = if (on) MaterialTheme.colorScheme.background.copy(alpha = .8f) else Muted, fontSize = 10.sp, maxLines = 1)
-                            }
-                        }
-                    }
-                }
+                AspectRatioLivePreview(
+                    aspectRatio = st.aspect,
+                    modifier = Modifier.padding(bottom = 10.dp),
+                )
+                AspectRatioPresetGrid(
+                    aspectRatio = st.aspect,
+                    onSelect = { id -> st.aspect = id; st.imagePreset = ""; done() },
+                )
             } else listOf(
                 "16:9" to L("عرضي (شاشة كاملة)", "Widescreen (Landscape)") to L("يوتيوب، حواسيب، عروض تقديمية", "YouTube, Desktop, TV"),
                 "9:16" to L("طولي (ستوري وريلز)", "Vertical (Story & Reels)") to L("تيك توك، إنستغرام، سناب شات", "TikTok, Reels, Shorts")
@@ -676,10 +669,10 @@ private val WEB_PRESET_RATIO = mapOf(
                 }
             }
         }
-        if (type == "video" && GenPricing.live) {
+        if ((type == "video" || type == "image") && GenPricing.live) {
             val dark = IsDark
             val footShape = RoundedCornerShape(12.dp)
-            val calculatedCost = GenPricing.video(st, filesCount)
+            val calculatedCost = if (type == "image") GenPricing.image(st, filesCount) else GenPricing.video(st, filesCount)
             val ptsShort = L("نقطة", "pts")
             Row(
                 Modifier

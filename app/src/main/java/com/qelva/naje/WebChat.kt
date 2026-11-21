@@ -223,10 +223,14 @@ fun WebChatScreen(preview: Boolean, type: String, draft: String = "", sample: Li
     LaunchedEffect(busy, detached) { ChatBusy.generating = LiveChats.anyGenerating() || (busy && !detached) }
     var pop by remember { mutableStateOf(if (preview && PreviewFlags.sub.startsWith("pop-")) PreviewFlags.sub.removePrefix("pop-") else null) }; LaunchedEffect(type) { if (!(preview && PreviewFlags.sub.startsWith("pop-"))) pop = null }; LaunchedEffect(Unit) { if (!preview) { GenPricing.load(); SystemStatus.load() } else UserTier.rank = 1 }
     if (preview) remember { if (PreviewFlags.sub == "seg") { GenSegments.index = 2; GenSegments.count = 3 } else GenSegments.reset(); 0 }
-    var showSettings by remember { mutableStateOf(openSettingsInitially && type != "document" && type != "image") }; var showDocSettings by remember { mutableStateOf((openSettingsInitially && type == "document") || (preview && PreviewFlags.screen == "docsettings")) }; var showImageSettings by remember { mutableStateOf((openSettingsInitially && type == "image") || (preview && PreviewFlags.screen == "imagesettings")) }; var showModels by remember { mutableStateOf(false) }
+    var showSettings by remember { mutableStateOf(openSettingsInitially && type != "document" && type != "image" && type != "video") }; var showDocSettings by remember { mutableStateOf((openSettingsInitially && type == "document") || (preview && PreviewFlags.screen == "docsettings")) }; var showImageSettings by remember { mutableStateOf((openSettingsInitially && type == "image") || (preview && PreviewFlags.screen == "imagesettings")) }; var showVideoSettings by remember { mutableStateOf((openSettingsInitially && type == "video") || (preview && PreviewFlags.screen == "videosettings")) }; var showModels by remember { mutableStateOf(false) }
+    var showImageStudioModal by remember { mutableStateOf(preview && PreviewFlags.screen in listOf("imagestudio", "imagestudio-ref", "imagestudio-styles")) }
+    var imageStudioTab by remember { mutableStateOf(when { preview && PreviewFlags.screen == "imagestudio-ref" -> ImageStudioTab.Reference; preview && PreviewFlags.screen == "imagestudio-styles" -> ImageStudioTab.Styles; else -> ImageStudioTab.Aspect }) }
+    var showVideoStudioModal by remember { mutableStateOf(preview && PreviewFlags.screen == "videostudio") }
     LaunchedEffect(type) {
         if (type != "text" && type != "general" && type != "document") showDocSettings = false
-        if (type != "image") showImageSettings = false
+        if (type != "image") { showImageSettings = false; showImageStudioModal = false }
+        if (type != "video") { showVideoSettings = false; showVideoStudioModal = false }
     }
     val scope = rememberCoroutineScope(); val list = rememberLazyListState()
     var editUndo by remember { mutableStateOf<List<Msg>?>(null) }
@@ -1295,8 +1299,10 @@ fun WebChatScreen(preview: Boolean, type: String, draft: String = "", sample: Li
                 chatHistory = msgs.map { (if (it.role == "assistant") "assistant" else "user") to it.text },
             )
         } else {
-        WebComposer(input, ::setInput, busy && !detached, onStop = { job?.cancel(); held.clear(); detached = false; busy = false; activity = null; haptic.performHapticFeedback(HapticFeedbackType.LongPress) }, type, files.map { o -> val fid = o.optLong("id"); ComposerFile(o.optString("name"), o.optString("mimeType"), o.optBoolean("loading"), thumbs[fid], prog[fid] ?: -1f) }, onAttach = { pop = null; attachMenu = true }, onMic = { listen() }, onMicLong = { micLong() }, style = if ((type == "image" || type == "video") && (tmpl != null || msgs.isNotEmpty())) (tmpl?.name ?: tr(R.string.s_e676bb79)) else null, onStyle = { showTmpl = true }, onRemove = { i -> val id = files.getOrNull(i)?.optLong("id") ?: 0L; if (id != 0L) { loads.remove(id)?.cancel(); thumbs.remove(id); prog.remove(id); payloads.remove(id) }; files.removeAt(i) }, onSettings = { when (type) { "document" -> showDocSettings = !showDocSettings; "image" -> showImageSettings = !showImageSettings; else -> showSettings = true } }, grounding = st.grounding,
-            actions = composerActions, controls = if (TempChat.on) emptyList() else st.summary(type), onModel = { showModels = true }, chips = if (TempChat.on) emptyList() else genChips(type, st), onChip = { attachMenu = false; pop = if (pop == it) null else it; haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove) }, activeChip = pop, overlay = pop?.let { k -> { GenPopover(k, type, st) { pop = null } } },
+        val composerFiles = files.map { o -> val fid = o.optLong("id"); ComposerFile(o.optString("name"), o.optString("mimeType"), o.optBoolean("loading"), thumbs[fid], prog[fid] ?: -1f) }
+        val removeFileAt: (Int) -> Unit = { i -> val id = files.getOrNull(i)?.optLong("id") ?: 0L; if (id != 0L) { loads.remove(id)?.cancel(); thumbs.remove(id); prog.remove(id); payloads.remove(id) }; if (i in files.indices) files.removeAt(i) }
+        WebComposer(input, ::setInput, busy && !detached, onStop = { job?.cancel(); held.clear(); detached = false; busy = false; activity = null; haptic.performHapticFeedback(HapticFeedbackType.LongPress) }, type, composerFiles, onAttach = { pop = null; attachMenu = true }, onMic = { listen() }, onMicLong = { micLong() }, style = if ((type == "image" || type == "video") && (tmpl != null || msgs.isNotEmpty())) (tmpl?.name ?: tr(R.string.s_e676bb79)) else null, onStyle = { when (type) { "image" -> { imageStudioTab = ImageStudioTab.Styles; showImageStudioModal = true }; "video" -> showVideoStudioModal = true; else -> showTmpl = true } }, onRemove = removeFileAt, onSettings = { when (type) { "document" -> showDocSettings = !showDocSettings; "image" -> showImageSettings = !showImageSettings; "video" -> showVideoSettings = !showVideoSettings; else -> showSettings = true } }, grounding = st.grounding,
+            actions = composerActions, controls = if (TempChat.on) emptyList() else st.summary(type), onModel = { showModels = true }, chips = if (TempChat.on) emptyList() else genChips(type, st), onChip = { attachMenu = false; pop = if (pop == it) null else it; haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove) }, activeChip = pop, overlay = pop?.let { k -> { GenPopover(k, type, st, files.size) { pop = null } } },
             cost = when (type) { "image" -> GenPricing.image(st, files.size); "video" -> GenPricing.video(st, files.size); else -> null }?.takeIf { GenPricing.live }?.let { c -> GenPricing.fmt(c) + (if (currentBalance != null && currentBalance < c) (if (Lang.en) " · not enough" else " · ما بتكفي") else "") },
             onGrounding = { st.grounding = !st.grounding; haptic.performHapticFeedback(HapticFeedbackType.LongPress) },
             hasPaste = pasteChip != null,
@@ -1309,6 +1315,14 @@ fun WebChatScreen(preview: Boolean, type: String, draft: String = "", sample: Li
                         st = st,
                         filesCount = files.size,
                         onClose = { showImageSettings = false },
+                    )
+                })
+                type == "video" -> ({
+                    VideoSettingsPanel(
+                        visible = showVideoSettings,
+                        st = st,
+                        filesCount = files.size,
+                        onClose = { showVideoSettings = false },
                     )
                 })
                 type == "voice" && st.voiceMode == "dual" -> ({
@@ -1383,9 +1397,15 @@ fun WebChatScreen(preview: Boolean, type: String, draft: String = "", sample: Li
                 AttachSheet(type == "image", { attachMenu = false; picker.launch(arrayOf("image/*")) }, { attachMenu = false; openCamera() }, { attachMenu = false; picker.launch(arrayOf("*/*")) },
                     { attachMenu = false }, thinking = st.thinkDeep, onThinking = if (textBox) ({ st.thinkDeep = it }) else null, search = st.grounding, onSearch = if (textBox) ({ st.grounding = it }) else null,
                     onSkills = if (textBox && !TempChat.on) ({ attachMenu = false; showAttachSkills = true }) else null, onConnectors = null,
-                    onStyles = if (type == "image" || type == "video") ({ attachMenu = false; showTmpl = true }) else null,
+                    onStyles = when (type) {
+                        "image" -> ({ attachMenu = false; imageStudioTab = ImageStudioTab.Styles; showImageStudioModal = true })
+                        "video" -> ({ attachMenu = false; showVideoStudioModal = true })
+                        else -> null
+                    },
+                    onImageStudio = if (type == "image") ({ attachMenu = false; pop = null; imageStudioTab = ImageStudioTab.Aspect; showImageStudioModal = true }) else null,
                     onDocSettings = if (textBox || type == "document") ({ attachMenu = false; showDocSettings = !showDocSettings }) else null,
                     onImageSettings = if (type == "image") ({ attachMenu = false; pop = null; showImageSettings = !showImageSettings }) else null,
+                    onVideoSettings = if (type == "video") ({ attachMenu = false; pop = null; showVideoSettings = !showVideoSettings }) else null,
                     onMicroDetails = if (textBox && !TempChat.on) ({ attachMenu = false; showMicroDetailsModal = true }) else null,
                     onPaste = if (!textBox) null else {
                         {
@@ -1426,6 +1446,26 @@ fun WebChatScreen(preview: Boolean, type: String, draft: String = "", sample: Li
     risk?.let { (p, r) -> TextRiskSheet(r, onPro = { risk = null; st.imageModel = "nova"; send(p, resend = true, ack = true, forceModel = "nova") }, onKeep = { risk = null; send(p, resend = true, ack = true) }) { risk = null } }
     if (showAttachSkills) SkillsSheet { showAttachSkills = false }
         if (showTmpl) TemplateSheet(if (type == "video") VIDEO_TEMPLATES else IMAGE_TEMPLATES, tmpl, { tmpl = it; showTmpl = false }) { showTmpl = false }
+    NajeImageStudioModal(
+        isOpen = showImageStudioModal,
+        onClose = { showImageStudioModal = false },
+        initialTab = imageStudioTab,
+        aspectRatio = st.aspect,
+        onAspectRatioChange = { st.aspect = it; st.imagePreset = "" },
+        selectedTemplate = tmpl,
+        onSelectTemplate = { tmpl = it },
+        imageTemplates = IMAGE_TEMPLATES,
+        files = files.map { o -> val fid = o.optLong("id"); ComposerFile(o.optString("name"), o.optString("mimeType"), o.optBoolean("loading"), thumbs[fid], prog[fid] ?: -1f) },
+        onPickReferenceImage = { picker.launch(arrayOf("image/*")) },
+        onRemoveFile = { i -> val id = files.getOrNull(i)?.optLong("id") ?: 0L; if (id != 0L) { loads.remove(id)?.cancel(); thumbs.remove(id); prog.remove(id); payloads.remove(id) }; if (i in files.indices) files.removeAt(i) },
+    )
+    NajeVideoStudioModal(
+        isOpen = showVideoStudioModal,
+        onClose = { showVideoStudioModal = false },
+        selectedTemplate = tmpl,
+        onSelectTemplate = { tmpl = it },
+        videoTemplates = VIDEO_TEMPLATES,
+    )
     fb?.let { (m, sig) -> FeedbackSheet(sig) { reasons, note -> fb = null; m.remoteId?.let { votes[it] = sig }
         if (!preview) scope.launch { runCatching { Backend.fsCreate("feedback_signals", JSONObject().put("ownerId", Backend.uid).put("chatId", remoteId).put("messageId", m.remoteId).put("chatType", type)
             .put("decision_matrix_key", "${type}_" + when (type) { "image" -> st.imagePreset.ifBlank { st.imageModel }; "document" -> st.docFormat; else -> st.textTier }).put("signal", sig).put("reasons", JSONArray(reasons)).put("note", note.trim())
@@ -1875,8 +1915,8 @@ fun WebComposer(input: String, onInput: (String) -> Unit, busy: Boolean, onStop:
     androidx.compose.runtime.SideEffect { if (overlay != null) heldOverlay = overlay }
     androidx.compose.animation.AnimatedVisibility(
         visible = overlay != null,
-        enter = androidx.compose.animation.fadeIn(androidx.compose.animation.core.tween(200, easing = MotionEaseOut)) + androidx.compose.animation.scaleIn(initialScale = .97f, animationSpec = androidx.compose.animation.core.tween(200, easing = MotionEaseOut)),
-        exit = androidx.compose.animation.fadeOut(androidx.compose.animation.core.tween(150, easing = MotionEaseOut)),
+        enter = androidx.compose.animation.fadeIn(androidx.compose.animation.core.tween(160, easing = MotionEaseOut)) + androidx.compose.animation.scaleIn(initialScale = .96f, animationSpec = androidx.compose.animation.core.spring(dampingRatio = .78f, stiffness = 320f)),
+        exit = androidx.compose.animation.fadeOut(androidx.compose.animation.core.tween(140, easing = MotionEaseOut)),
     ) { heldOverlay?.invoke() }
     Column {
     if (actions.isNotEmpty()) Row(Modifier.fillMaxWidth().padding(bottom = 8.dp).horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -2348,6 +2388,8 @@ fun playSample(voice: String) { runCatching { samplePlayer?.release(); samplePla
     thinking: Boolean = false, onThinking: ((Boolean) -> Unit)? = null, search: Boolean = false, onSearch: ((Boolean) -> Unit)? = null,
     onSkills: (() -> Unit)? = null, onConnectors: (() -> Unit)? = null, onPaste: (() -> Unit)? = null, onStyles: (() -> Unit)? = null, onDocSettings: (() -> Unit)? = null,
     onImageSettings: (() -> Unit)? = null,
+    onVideoSettings: (() -> Unit)? = null,
+    onImageStudio: (() -> Unit)? = null,
     onMicroDetails: (() -> Unit)? = null) =
     Column(Modifier.padding(6.dp)) {
         @Composable fun row(ic: androidx.compose.ui.graphics.vector.ImageVector, label: String, go: () -> Unit, hint: String? = null, on: Boolean = false) {
@@ -2361,8 +2403,10 @@ fun playSample(voice: String) { runCatching { samplePlayer?.release(); samplePla
                 if (on) Box(Modifier.size(20.dp).clip(CircleShape).background(Ink), contentAlignment = Alignment.Center) { Icon(Icons.Outlined.Check, null, Modifier.size(12.dp), tint = Paper) }
             }
         }
+        onImageStudio?.let { go -> row(LuCropImg, if (Lang.en) "Image Studio Options" else "خيارات استوديو الصورة", go, if (Lang.en) "Aspect ratios, reference & 50 styles" else "الأبعاد، صورة مرجعية، والأنماط الـ 50") }
         onStyles?.let { go -> row(if (image) Icons.Outlined.Palette else Icons.Outlined.Movie, if (image) (if (Lang.en) "Image styles" else "أنماط وتأثيرات الصور") else (if (Lang.en) "Video styles" else "أنماط وتصاميم الفيديو"), go, if (image) (if (Lang.en) "Browse a visual style" else "استعراض واختيار نمط بصري") else (if (Lang.en) "50 cinematic styles" else "استعراض الـ 50 نمطاً سينمائياً")) }
         onImageSettings?.let { go -> row(LuSlidersHoriz, if (Lang.en) "Image settings" else "إعدادات الصور", go, if (Lang.en) "Model, quality, speed & dimensions" else "النموذج، الجودة، السرعة والأبعاد") }
+        onVideoSettings?.let { go -> row(LuFilm, if (Lang.en) "Video settings" else "إعدادات الفيديو", go, if (Lang.en) "Model, resolution, duration & frame" else "النموذج، الدقة، المدة والإطار") }
         onDocSettings?.let { go -> row(LuFileText, if (Lang.en) "Generate document" else "توليد مستندات", go, if (Lang.en) "PDF, Word, Slides, CSV..." else "PDF، Word، شرائح، جداول...") }
         row(Icons.Outlined.Image, if (Lang.en) "Upload image" else "رفع صورة", onImage, if (Lang.en) "From the album" else "من الألبوم")
         row(Icons.Outlined.PhotoCamera, if (Lang.en) "Open the camera" else "فتح الكاميرا", onCamera, if (Lang.en) "A photo from the camera" else "صورة من الكاميرا")

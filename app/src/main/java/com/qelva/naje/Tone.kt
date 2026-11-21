@@ -280,6 +280,10 @@ fun Modifier.field(radius: Dp = 12.dp): Modifier = composed {
     clip(shape).background(Field).border(1.dp, Line, shape)
 }
 
+/** G11-022: Glass sub-surface field variant matching `.naje-reply-glass-bar` / `-well` / `-input`. */
+fun Modifier.field(variant: NajeGlassVariant, radius: Dp = 12.dp): Modifier =
+    najeGlass(variant = variant, radius = radius)
+
 /** Choice: unselected sinks into a well; selected rises to a slip with an ink edge. Fill and edge both change — never colour alone, never a glow. */
 fun Modifier.option(on: Boolean, radius: Dp = 12.dp, accent: Color? = null, width: Dp = 1.5.dp): Modifier = composed {
     val shape = RoundedCornerShape(radius)

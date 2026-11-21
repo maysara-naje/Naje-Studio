@@ -30,6 +30,7 @@ import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.unit.dp
+import kotlinx.coroutines.launch
 import kotlin.math.*
 
 /** Motion language: firm springs (no bounce), ink strokes as the recurring accent. */
@@ -233,6 +234,252 @@ private object MarkOnce { var shown = false }
  * ============================================================================ */
 
 private val CssEaseInOut = CubicBezierEasing(0.42f, 0f, 0.58f, 1f)
+private val CssEaseOut = CubicBezierEasing(0f, 0f, 0.58f, 1f)
+
+/* ============================================================================
+ * G11-031: Agent pulse / glide / blink (@keyframes najeNPulse / najeAgentGlide / najeAgentBlink)
+ * Standing rule: never render an in-thread pulsing "N" row; apply to header BotAvatar / badges.
+ * ============================================================================ */
+
+/**
+ * Exact 1:1 port of `index.css` `@keyframes najeNPulse` / `.naje-n-pulse` (lines 1252–1266):
+ * `1.5s ease-in-out infinite`, `0%/100%` opacity `0.72` scale `0.94` → `50%` opacity `1` scale `1.1`.
+ */
+fun Modifier.najeNPulse(active: Boolean = true): Modifier = composed {
+    if (!active || reducedMotion() || LocalStill.current || !MotionClock.foreground) return@composed this
+    val inf = rememberInfiniteTransition(label = "najeNPulse")
+    val p by inf.animateFloat(
+        initialValue = 0f,
+        targetValue = 1f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(durationMillis = 750, easing = CssEaseInOut),
+            repeatMode = RepeatMode.Reverse,
+        ),
+        label = "nPulsePhase",
+    )
+    graphicsLayer {
+        alpha = 0.72f + 0.28f * p
+        val s = 0.94f + 0.16f * p
+        scaleX = s
+        scaleY = s
+    }
+}
+
+/**
+ * Exact 1:1 port of `index.css` `@keyframes najeAgentGlide` / `.naje-agent-active` (lines 1268–1295):
+ * `2.6s ease-in-out infinite`:
+ * - 0%, 100%: translate(0, 0), rotate(0deg)
+ * - 25% (650ms): translate(3dp, -1.5dp), rotate(-3deg)
+ * - 50% (1300ms): translate(6dp, 0), rotate(0deg)
+ * - 75% (1950ms): translate(3dp, 1.5dp), rotate(3deg)
+ */
+fun Modifier.najeAgentGlide(active: Boolean = true): Modifier = composed {
+    if (!active || reducedMotion() || LocalStill.current || !MotionClock.foreground) return@composed this
+    val inf = rememberInfiniteTransition(label = "najeAgentGlide")
+    val tx by inf.animateFloat(
+        initialValue = 0f,
+        targetValue = 0f,
+        animationSpec = infiniteRepeatable(
+            animation = keyframes {
+                durationMillis = 2600
+                0f at 0 using CssEaseInOut
+                3f at 650 using CssEaseInOut
+                6f at 1300 using CssEaseInOut
+                3f at 1950 using CssEaseInOut
+                0f at 2600
+            },
+        ),
+        label = "glideTx",
+    )
+    val ty by inf.animateFloat(
+        initialValue = 0f,
+        targetValue = 0f,
+        animationSpec = infiniteRepeatable(
+            animation = keyframes {
+                durationMillis = 2600
+                0f at 0 using CssEaseInOut
+                -1.5f at 650 using CssEaseInOut
+                0f at 1300 using CssEaseInOut
+                1.5f at 1950 using CssEaseInOut
+                0f at 2600
+            },
+        ),
+        label = "glideTy",
+    )
+    val rot by inf.animateFloat(
+        initialValue = 0f,
+        targetValue = 0f,
+        animationSpec = infiniteRepeatable(
+            animation = keyframes {
+                durationMillis = 2600
+                0f at 0 using CssEaseInOut
+                -3f at 650 using CssEaseInOut
+                0f at 1300 using CssEaseInOut
+                3f at 1950 using CssEaseInOut
+                0f at 2600
+            },
+        ),
+        label = "glideRot",
+    )
+    graphicsLayer {
+        translationX = tx.dp.toPx()
+        translationY = ty.dp.toPx()
+        rotationZ = rot
+    }
+}
+
+/**
+ * Exact 1:1 port of `index.css` `@keyframes najeAgentBlink` (lines 1283–1290):
+ * `3.4s ease-in-out infinite`: `0%, 42%, 48%, 92%, 98%, 100%` → `1f`; `45%, 95%` → `0.12f`.
+ */
+@Composable
+fun rememberNajeAgentBlinkScaleY(active: Boolean = true): Float {
+    if (!active || reducedMotion() || LocalStill.current || !MotionClock.foreground) return 1f
+    val inf = rememberInfiniteTransition(label = "najeAgentBlink")
+    val sy by inf.animateFloat(
+        initialValue = 1f,
+        targetValue = 1f,
+        animationSpec = infiniteRepeatable(
+            animation = keyframes {
+                durationMillis = 3400
+                1f at 0 using LinearEasing
+                1f at 1428 using CssEaseInOut   // 42%
+                0.12f at 1530 using CssEaseInOut // 45%
+                1f at 1632 using LinearEasing    // 48%
+                1f at 3128 using CssEaseInOut   // 92%
+                0.12f at 3230 using CssEaseInOut // 95%
+                1f at 3332 using LinearEasing    // 98%
+                1f at 3400
+            },
+        ),
+        label = "blinkScaleY",
+    )
+    return sy
+}
+
+/** Exact 1:1 port of `index.css` `.naje-agent-eye-blink` (`transform-origin: center`, 3.4s `scaleY(0.12)`). */
+fun Modifier.najeAgentEyeBlink(active: Boolean = true): Modifier = composed {
+    val sy = rememberNajeAgentBlinkScaleY(active = active)
+    if (sy == 1f) this else graphicsLayer {
+        transformOrigin = androidx.compose.ui.graphics.TransformOrigin.Center
+        scaleY = sy
+    }
+}
+
+/** Header BotAvatar wrapper applying exact 2.6s [najeAgentGlide] motion while thinking. */
+@Composable
+fun NajeHeaderAgentMotion(
+    thinking: Boolean,
+    modifier: Modifier = Modifier,
+    preview: Boolean = false,
+    content: @Composable BoxScope.() -> Unit,
+) {
+    Box(
+        modifier = modifier.najeAgentGlide(active = thinking && !preview),
+        contentAlignment = Alignment.Center,
+        content = content,
+    )
+}
+
+/**
+ * Header BotAvatar combining the mascot with exact `index.css` 2.6s [najeAgentGlide] motion
+ * and 3.4s eye-blink cadence when thinking (standing rule: live work shows inside the header bot icon).
+ */
+@Composable
+fun NajeHeaderBotAvatar(
+    shape: Int,
+    color: Color,
+    size: androidx.compose.ui.unit.Dp = 28.dp,
+    thinking: Boolean = false,
+    modifier: Modifier = Modifier,
+    preview: Boolean = false,
+) {
+    NajeHeaderAgentMotion(thinking = thinking, modifier = modifier, preview = preview) {
+        BotAvatar(
+            shape = shape,
+            color = color,
+            size = size,
+            state = if (thinking) "thinking" else "idle",
+            animate = !preview,
+        )
+    }
+}
+
+/* ============================================================================
+ * G11-033 & G11-034: Sheet & mark entry keyframes (naje-mark-in 160ms, naje-mark-land 220ms)
+ * ============================================================================ */
+
+/** Exact 1:1 port of `index.css` `@keyframes naje-mark-in` (lines 629–632): `160ms ease-out`, `scale(0.6) -> 1`, `opacity 0 -> 1`. */
+fun Modifier.najeMarkIn(key: Any = Unit): Modifier = composed {
+    val still = reducedMotion() || LocalStill.current
+    val p = remember(key) { Animatable(if (still) 1f else 0f) }
+    LaunchedEffect(key, still) {
+        if (still) p.snapTo(1f)
+        else {
+            p.snapTo(0f)
+            p.animateTo(1f, tween(durationMillis = 160, easing = CssEaseOut))
+        }
+    }
+    graphicsLayer {
+        val v = p.value.coerceIn(0f, 1f)
+        alpha = v
+        val s = 0.6f + 0.4f * v
+        scaleX = s
+        scaleY = s
+    }
+}
+
+/**
+ * Exact 1:1 port of `index.css` `@keyframes naje-mark-land` (lines 624–628):
+ * `220ms ease-out`: `0%` (ty -5dp, scale 0.7, alpha 0) → `65%` (ty +1dp, scale 1.05, alpha 1) → `100%` (ty 0, scale 1, alpha 1).
+ */
+fun Modifier.najeMarkLand(key: Any = Unit): Modifier = composed {
+    val still = reducedMotion() || LocalStill.current
+    val ty = remember(key) { Animatable(if (still) 0f else -5f) }
+    val sc = remember(key) { Animatable(if (still) 1f else 0.7f) }
+    val al = remember(key) { Animatable(if (still) 1f else 0f) }
+    LaunchedEffect(key, still) {
+        if (still) {
+            ty.snapTo(0f); sc.snapTo(1f); al.snapTo(1f)
+        } else {
+            kotlinx.coroutines.coroutineScope {
+                launch {
+                    ty.snapTo(-5f)
+                    ty.animateTo(0f, keyframes {
+                        durationMillis = 220
+                        -5f at 0 using CssEaseOut
+                        1f at 143 using CssEaseOut
+                        0f at 220
+                    })
+                }
+                launch {
+                    sc.snapTo(0.7f)
+                    sc.animateTo(1f, keyframes {
+                        durationMillis = 220
+                        0.7f at 0 using CssEaseOut
+                        1.05f at 143 using CssEaseOut
+                        1f at 220
+                    })
+                }
+                launch {
+                    al.snapTo(0f)
+                    al.animateTo(1f, keyframes {
+                        durationMillis = 220
+                        0f at 0 using CssEaseOut
+                        1f at 143 using LinearEasing
+                        1f at 220
+                    })
+                }
+            }
+        }
+    }
+    graphicsLayer {
+        alpha = al.value.coerceIn(0f, 1f)
+        translationY = ty.value.dp.toPx()
+        scaleX = sc.value
+        scaleY = sc.value
+    }
+}
 
 /**
  * Exact 1:1 port of `index.css` `.naje-send-breath::before` (lines 558–571):

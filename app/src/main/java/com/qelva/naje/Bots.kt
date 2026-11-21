@@ -17,6 +17,12 @@ import android.webkit.WebViewClient
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -43,7 +49,9 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
+import coil.compose.AsyncImage
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.LocalView
@@ -1392,7 +1400,154 @@ fun LiveBadge() = Row(
     Text(b("مباشر", "Live"), color = Color(0xFF2E9E5B), fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
 }
 
-// ── G10-006 & G10-015: BotChat ───────────────────────────────────────────────
+// ── G10-017: Role-based starters (NajeBot.tsx SUGGEST + roleSuggestions) ────
+
+internal val BOT_SUGGEST: List<Pair<String, String>> = listOf(
+    "تابع إيميلاتي ورد على المهم منها" to "Watch my inbox and answer what matters",
+    "ابحث عن أرخص سعر لمنتج وقارن بين ٣ مواقع" to "Find the best price for a product across 3 sites",
+    "عبّي نموذج على موقع وخليني أراجعه قبل الإرسال" to "Fill a web form and let me review before sending",
+    "راقب صفحة وخبرني إذا تغيّر السعر" to "Watch a page and tell me when the price changes",
+    "جهّز ملخص أخبار مجالي كل صباح" to "Prepare a morning brief of news in my field",
+)
+
+private val RX_ROLE_RESEARCH = Regex("بحث|مصادر|research|source|compare")
+private val RX_ROLE_WRITER = Regex("كاتب|مسود|writer|draft|copy|content")
+private val RX_ROLE_OPERATOR = Regex("مشغ|كمبيوتر|متصفح|operator|browser|computer|file")
+private val RX_ROLE_COORDINATOR = Regex("منسق|طاقم|coordinator|chief|delegate|team")
+private val RX_ROLE_SALES = Regex("مبيعات|متابع|sales|follow|عميل")
+private val RX_ROLE_HIRING = Regex("توظيف|سير|hiring|resume|candidate")
+private val RX_ROLE_EXPENSE = Regex("مصروف|فاتور|expense|invoice|budget")
+
+internal fun roleSuggestions(bot: Bot): List<Pair<String, String>> {
+    val profileText = "${bot.name} ${bot.role} ${bot.instructions}".lowercase(Locale.ROOT)
+    return when {
+        RX_ROLE_RESEARCH.containsMatchIn(profileText) -> listOf(
+            "ابحث عن أحدث ٥ مصادر موثوقة حول هذا الموضوع وقارنها" to "Find 5 reliable sources on this topic and compare them",
+            "لخّص أهم الفروقات بين ٣ خيارات أو منافسين في جدول" to "Summarize the key differences across 3 options or competitors",
+            "احفظ تقرير البحث كاملاً في صفحة بالمكتبة" to "Save the full research brief as a page in the library",
+        )
+        RX_ROLE_WRITER.containsMatchIn(profileText) -> listOf(
+            "اكتب مسودة رسالة رسمية واضحة ومختصرة بلغة احترافية" to "Draft a concise, professional formal message",
+            "راجع هذا النص وحسّن الصياغة مع الحفاظ على المعنى" to "Edit and refine this draft while keeping its tone",
+            "جهّز ٣ أفكار محتوى مناسبة للجمهور المستهدف" to "Prepare 3 tailored content drafts for our audience",
+        )
+        RX_ROLE_OPERATOR.containsMatchIn(profileText) -> listOf(
+            "افحص الملفات الحالية على الكمبيوتر ورتّب ما فيها" to "Inspect the current files on the computer and organize them",
+            "افتح الصفحة المطلوبة والتقط لقطة شاشة لأراجعها" to "Open the target page and take a screenshot for review",
+            "عبّي البيانات على النموذج وتوقف قبل الإرسال للمراجعة" to "Fill out the web form and pause before submitting",
+        )
+        RX_ROLE_COORDINATOR.containsMatchIn(profileText) -> listOf(
+            "رتّب مهام اليوم المفتوحة ووزّعها على البوتات المناسبة" to "Organize today’s tasks and assign them to the right bots",
+            "راجع ما أنجزه الفريق حتى الآن ولخّص الخطوة التالية" to "Review team progress so far and summarize next steps",
+            "أنشئ صفحة متابعة أسبوعية لحالة كل مهمة" to "Create a weekly tracking page for task status",
+        )
+        RX_ROLE_SALES.containsMatchIn(profileText) -> listOf(
+            "اكتب مسودة متابعة مهذبة للعميل بدون إرسالها" to "Write a polite client follow-up draft without sending it",
+            "لخّص نقاط الاعتراض الشائعة واقترح ردوداً مقنعة" to "Summarize common objections with concise responses",
+            "جهّز قائمة بأهم العملاء المحتملين للمراجعة اليومية" to "Prepare a checklist of top leads for daily review",
+        )
+        RX_ROLE_HIRING.containsMatchIn(profileText) -> listOf(
+            "لخّص السير الذاتية المرفقة وقارن المرشحين في صفحة" to "Summarize attached résumés and compare candidates on a page",
+            "اقترح ٥ أسئلة مقابلة مركّزة على الخبرة العملية" to "Suggest 5 focused interview questions for practical skills",
+            "رتّب المرشحين حسب ملاءمة الدور الوظيفي" to "Rank candidates by fit for the open role",
+        )
+        RX_ROLE_EXPENSE.containsMatchIn(profileText) -> listOf(
+            "افرز الفواتير واجمع المبالغ والتواريخ في جدول واضح" to "Sort invoices and total amounts by date in a table",
+            "نبّهني لأي بنود متكررة أو مصاريف مرتفعة هذا الشهر" to "Flag recurring subscriptions or high expenses this month",
+            "جهّز ملخص مصاريف شهري في المكتبة بدون تنفيذ أي دفع" to "Save a monthly expense digest to the library without paying",
+        )
+        else -> BOT_SUGGEST.take(3)
+    }
+}
+
+@Composable
+internal fun BotChatEmptyStarters(
+    bot: Bot,
+    onSelect: (String) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val suggestions = remember(bot.id, bot.name, bot.role, bot.instructions) { roleSuggestions(bot) }
+    Column(
+        modifier = modifier
+            .verticalScroll(rememberScrollState())
+            .padding(start = 16.dp, end = 16.dp, top = 32.dp, bottom = 24.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        BotMark(bot.avatar, bot.color, 64.dp)
+        Spacer(Modifier.height(12.dp))
+        Text(
+            text = bot.name.ifBlank { b("بوت", "Bot") },
+            color = W.ink,
+            fontSize = 16.sp,
+            fontWeight = FontWeight.SemiBold,
+            textAlign = TextAlign.Center,
+        )
+        if (bot.role.isNotBlank()) {
+            Spacer(Modifier.height(4.dp))
+            Text(
+                text = bot.role,
+                color = W.muted,
+                fontSize = 12.sp,
+                lineHeight = 18.sp,
+                textAlign = TextAlign.Center,
+                modifier = Modifier.widthIn(max = 384.dp),
+            )
+        }
+        Spacer(Modifier.height(20.dp))
+        BoxWithConstraints(Modifier.fillMaxWidth().widthIn(max = 672.dp)) {
+            val wideCards = maxWidth >= 600.dp
+            if (wideCards) {
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    suggestions.forEach { (ar, en) ->
+                        BotStarterCard(
+                            text = b(ar, en),
+                            onClick = { onSelect(b(ar, en)) },
+                            modifier = Modifier.weight(1f),
+                        )
+                    }
+                }
+            } else {
+                Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    suggestions.forEach { (ar, en) ->
+                        BotStarterCard(
+                            text = b(ar, en),
+                            onClick = { onSelect(b(ar, en)) },
+                            modifier = Modifier.fillMaxWidth(),
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun BotStarterCard(
+    text: String,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val shape = RoundedCornerShape(12.dp)
+    Box(
+        modifier = modifier
+            .clip(shape)
+            .background(W.elevated.copy(alpha = 0.6f))
+            .border(1.dp, W.line, shape)
+            .clickable(onClick = onClick)
+            .padding(12.dp),
+        contentAlignment = Alignment.CenterStart,
+    ) {
+        Text(
+            text = text,
+            color = W.ink,
+            fontSize = 13.sp,
+            lineHeight = 18.sp,
+            textAlign = TextAlign.Start,
+        )
+    }
+}
+
+// ── G10-006 & G10-015 & G10-017 & G10-019 & G10-020: BotChat ────────────────
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -1697,11 +1852,11 @@ private fun BotChat(
         // Thread + transparent-area floating composer
         Box(Modifier.weight(1f).fillMaxWidth()) {
             if (tasks.isEmpty()) {
-                // G10-006: Exact web empty state — no starters here, centered 72dp BotMark + 14sp/28sp muted text
-                BotEmptyView(
+                // G10-017: Role-based empty state (64dp BotMark, 16sp semibold name, 12sp muted role, 3 profile-aware starter cards)
+                BotChatEmptyStarters(
+                    bot = bot,
+                    onSelect = ::send,
                     modifier = Modifier.fillMaxSize().padding(bottom = 84.dp),
-                    avatar = bot.avatar,
-                    color = bot.color,
                 )
             } else {
                 LazyColumn(
@@ -1716,6 +1871,7 @@ private fun BotChat(
                             task = t,
                             isLatest = t.id == tasks.firstOrNull()?.id,
                             onOpenSteps = { summaryTask = t },
+                            onSendClarification = ::send,
                             onDecide = { decision ->
                                 if (preview) {
                                     tasks = tasks.map { x ->
@@ -1789,8 +1945,10 @@ private fun BotChat(
         }
     }
 
+    // G10-020: Exact ThinkSheet modal with stepTitle translation and pulsing live dot
     summaryTask?.let { t ->
-        BotThinkSheet(task = t, onClose = { summaryTask = null })
+        val latestTask = tasks.firstOrNull { it.id == t.id } ?: t
+        BotTaskThinkSheet(task = latestTask, onClose = { summaryTask = null })
     }
 }
 
@@ -1892,12 +2050,15 @@ internal fun BotRtlComposer(
     }
 }
 
+// ── G10-019 / G10-023: BotTaskTurn ──────────────────────────────────────────
+
 @Composable
 private fun BotTaskTurn(
     bot: Bot,
     task: BotTask,
     isLatest: Boolean,
     onOpenSteps: () -> Unit,
+    onSendClarification: (String) -> Unit,
     onDecide: (String) -> Unit,
     onCancel: () -> Unit,
     onRetry: () -> Unit,
@@ -1905,25 +2066,25 @@ private fun BotTaskTurn(
     onSaveSkill: () -> Unit,
 ) {
     val ctx = LocalContext.current
-    var showShot by remember { mutableStateOf(false) }
+    var showShot by remember(task.id) { mutableStateOf(false) }
     val shotBitmap = remember(task.shot) { if (task.shot.isNotBlank()) decodeBase64Bitmap(task.shot) else null }
 
-    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        // User bubble — light grey per OWNER RULE
+    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        // User bubble — light grey per OWNER RULE, matching py-3 px-5 text-[15px] leading-7
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
             Box(
                 Modifier
-                    .widthIn(max = 300.dp)
+                    .widthIn(max = 312.dp)
                     .clip(RoundedCornerShape(16.dp))
                     .background(W.card)
                     .border(1.dp, W.line, RoundedCornerShape(16.dp))
-                    .padding(horizontal = 16.dp, vertical = 10.dp),
+                    .padding(horizontal = 20.dp, vertical = 12.dp),
             ) {
-                Text(task.goal, color = W.ink, fontSize = 15.sp, lineHeight = 24.sp)
+                Text(task.goal, color = W.ink, fontSize = 15.sp, lineHeight = 28.sp)
             }
         }
 
-        // Bot reply row (NO in-thread pulsing N / thinking badge per OWNER RULE!)
+        // Bot reply row (NO in-thread pulsing N / thinking badge row per OWNER RULE — header BotMark shows live work)
         Row(
             Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.spacedBy(10.dp),
@@ -1933,6 +2094,7 @@ private fun BotTaskTurn(
                 kind = bot.avatar,
                 color = bot.color,
                 size = 28.dp,
+                modifier = Modifier.padding(top = 2.dp),
                 state = when (task.status) {
                     "running" -> "thinking"
                     "failed" -> "error"
@@ -1950,29 +2112,43 @@ private fun BotTaskTurn(
                             text = String.format(Locale.US, "%02d", task.steps.size),
                             color = W.muted,
                             fontSize = 12.sp,
+                            fontFamily = FontFamily.Monospace,
                             style = TextStyle(fontFeatureSettings = "tnum"),
                         )
-                        Text(stepTitle(task.steps.last()), color = W.muted, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        Text(
+                            text = stepTitle(task.steps.last()),
+                            color = W.muted,
+                            fontSize = 12.sp,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f, fill = false),
+                        )
+                        if (task.status == "running") {
+                            CircularProgressIndicator(
+                                modifier = Modifier.size(12.dp),
+                                strokeWidth = 1.5.dp,
+                                color = W.muted,
+                            )
+                        }
                     }
                 }
 
                 val body = shownNote(task.note.ifBlank { task.summary })
                 if (body.isNotBlank()) {
-                    RichText(body)
+                    CompositionLocalProvider(LocalReply provides onSendClarification) {
+                        RichText(body)
+                    }
+                    if (task.status == "running") {
+                        InkCaret(blinking = !LocalStill.current)
+                    }
                 }
 
                 Insufficient.parse(task.insufficientJson)?.let { InsufficientCard(it) }
 
                 task.links.filter { it.url.startsWith("https://") }.forEach { link ->
-                    Text(
-                        text = link.title.ifBlank { link.url },
-                        color = W.ink,
-                        fontSize = 13.sp,
-                        textDecoration = TextDecoration.Underline,
-                        modifier = Modifier.clickable {
-                            runCatching { ctx.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(link.url))) }
-                        },
-                    )
+                    BotResultLinkView(link = link, onOpen = { url ->
+                        runCatching { ctx.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url))) }
+                    })
                 }
 
                 if (task.createdAt > 0L) {
@@ -1980,38 +2156,43 @@ private fun BotTaskTurn(
                         text = clockTime(task.createdAt),
                         color = W.muted,
                         fontSize = 11.sp,
+                        fontFamily = FontFamily.Monospace,
                         style = TextStyle(fontFeatureSettings = "tnum"),
                     )
                 }
 
+                // G10-023: Shot toggle + image display (max-h-56 = 224dp, object-contain, bordered elevated)
                 if (shotBitmap != null) {
-                    Text(
-                        text = if (showShot) b("إخفاء الشاشة", "Hide the screen") else b("الشاشة", "Screen"),
-                        color = W.muted,
-                        fontSize = 12.sp,
-                        textDecoration = TextDecoration.Underline,
-                        modifier = Modifier.clickable { showShot = !showShot },
-                    )
-                    if (showShot) {
-                        Image(
-                            bitmap = shotBitmap,
-                            contentDescription = null,
-                            contentScale = ContentScale.Fit,
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .heightIn(max = 220.dp)
-                                .border(1.dp, W.line)
-                                .background(W.elevated),
+                    Column(Modifier.padding(top = 2.dp)) {
+                        Text(
+                            text = if (showShot) b("إخفاء الشاشة", "Hide the screen") else b("الشاشة", "Screen"),
+                            color = W.muted,
+                            fontSize = 12.sp,
+                            textDecoration = TextDecoration.Underline,
+                            modifier = Modifier.clickable { showShot = !showShot },
                         )
+                        if (showShot) {
+                            Spacer(Modifier.height(8.dp))
+                            Image(
+                                bitmap = shotBitmap,
+                                contentDescription = null,
+                                contentScale = ContentScale.Fit,
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .heightIn(max = 224.dp)
+                                    .border(1.dp, W.line)
+                                    .background(W.elevated),
+                            )
+                        }
                     }
                 }
 
-                // Inline permission prompt
+                // Inline permission prompt (mt-2 border-s border-ink ps-3)
                 if (task.status == "needs_permission" && task.permission != null) {
-                    Row(Modifier.fillMaxWidth().padding(top = 4.dp)) {
-                        Box(Modifier.width(2.dp).heightIn(min = 48.dp).background(W.ink))
+                    Row(Modifier.fillMaxWidth().padding(top = 6.dp).height(IntrinsicSize.Min)) {
+                        Box(Modifier.width(1.5.dp).fillMaxHeight().background(W.ink))
                         Column(Modifier.padding(start = 12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                            Text(spokenAsk(task.permission.intent), color = W.ink, fontSize = 14.sp)
+                            Text(spokenAsk(task.permission.intent), color = W.ink, fontSize = 14.sp, lineHeight = 20.sp)
                             if (task.permission.site.isNotBlank()) {
                                 Text(task.permission.site, color = W.muted, fontSize = 12.sp)
                             }
@@ -2041,23 +2222,183 @@ private fun BotTaskTurn(
                 }
 
                 // Action strip: Stop / Retry / Edit / Save as Skill
-                Row(horizontalArrangement = Arrangement.spacedBy(14.dp), verticalAlignment = Alignment.CenterVertically) {
-                    if (task.status == "running" && !task.id.startsWith("local_")) {
-                        Text(b("إيقاف", "Stop"), color = W.muted, fontSize = 12.sp, modifier = Modifier.clickable(onClick = onCancel))
-                    }
-                    if (task.status == "failed" || task.status == "cancelled") {
-                        Text(b("إعادة", "Retry"), color = W.ink, fontSize = 12.sp, textDecoration = TextDecoration.Underline, modifier = Modifier.clickable(onClick = onRetry))
-                    }
-                    if (isLatest) {
-                        Text(b("تعديل", "Edit"), color = W.muted, fontSize = 12.sp, modifier = Modifier.clickable(onClick = onEdit))
-                    }
-                    if (task.status == "completed" && humanNote(task.note.ifBlank { task.summary }).isNotBlank()) {
-                        Text(b("مهارة", "Skill"), color = W.muted, fontSize = 12.sp, modifier = Modifier.clickable(onClick = onSaveSkill))
+                val showStop = task.status == "running" && !task.id.startsWith("local_")
+                val showRetry = task.status == "failed" || task.status == "cancelled"
+                val showSkill = task.status == "completed" && humanNote(task.note.ifBlank { task.summary }).isNotBlank()
+                if (showStop || showRetry || isLatest || showSkill) {
+                    Row(
+                        Modifier.padding(top = 2.dp),
+                        horizontalArrangement = Arrangement.spacedBy(14.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        if (showStop) {
+                            Text(b("إيقاف", "Stop"), color = W.muted, fontSize = 12.sp, modifier = Modifier.clickable(onClick = onCancel))
+                        }
+                        if (showRetry) {
+                            Text(b("إعادة", "Retry"), color = W.ink, fontSize = 12.sp, textDecoration = TextDecoration.Underline, modifier = Modifier.clickable(onClick = onRetry))
+                        }
+                        if (isLatest) {
+                            Text(b("تعديل", "Edit"), color = W.muted, fontSize = 12.sp, modifier = Modifier.clickable(onClick = onEdit))
+                        }
+                        if (showSkill) {
+                            Text(b("مهارة", "Skill"), color = W.muted, fontSize = 12.sp, modifier = Modifier.clickable(onClick = onSaveSkill))
+                        }
                     }
                 }
 
                 if (task.status == "failed" && task.note.isBlank() && task.summary.isBlank()) {
                     Text(b("وقفت الرسالة.", "The reply stopped."), color = W.rose, fontSize = 14.sp)
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun BotResultLinkView(link: BotResultLink, onOpen: (String) -> Unit) {
+    when (link.kind) {
+        "image" -> AsyncImage(
+            model = link.url,
+            contentDescription = link.title.ifBlank { null },
+            contentScale = ContentScale.Fit,
+            modifier = Modifier
+                .padding(top = 6.dp)
+                .fillMaxWidth()
+                .heightIn(max = 256.dp)
+                .border(1.dp, W.line)
+                .background(W.elevated)
+                .clickable { onOpen(link.url) },
+        )
+        "audio" -> Row(
+            Modifier
+                .padding(top = 6.dp)
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(10.dp))
+                .background(W.elevated)
+                .border(1.dp, W.line, RoundedCornerShape(10.dp))
+                .clickable { onOpen(link.url) }
+                .padding(horizontal = 12.dp, vertical = 8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            Icon(LuVolume2, null, tint = W.ink, modifier = Modifier.size(16.dp))
+            Text(
+                text = link.title.ifBlank { b("تشغيل الصوت", "Play audio") },
+                color = W.ink,
+                fontSize = 13.sp,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f),
+            )
+        }
+        else -> Text(
+            text = link.title.ifBlank { link.url },
+            color = W.ink,
+            fontSize = 13.sp,
+            textDecoration = TextDecoration.Underline,
+            modifier = Modifier.padding(top = 2.dp).clickable { onOpen(link.url) },
+        )
+    }
+}
+
+// ── G10-020: Exact ThinkSheet modal with stepTitle + pulsing live dot ────────
+
+@Composable
+internal fun BotTaskThinkSheet(task: BotTask, onClose: () -> Unit) {
+    val live = task.status == "running"
+    val still = LocalStill.current || reducedMotion()
+    val pulseTransition = rememberInfiniteTransition(label = "botThinkDot")
+    val dotAlpha by pulseTransition.animateFloat(
+        initialValue = 0.25f,
+        targetValue = 1f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(durationMillis = 750, easing = FastOutSlowInEasing),
+            repeatMode = RepeatMode.Reverse,
+        ),
+        label = "botThinkDotAlpha",
+    )
+
+    BoxWithConstraints(
+        Modifier
+            .fillMaxSize()
+            .background(W.ink.copy(alpha = 0.30f))
+            .clickable(onClick = onClose),
+        contentAlignment = Alignment.BottomCenter,
+    ) {
+        val centered = maxWidth >= 600.dp
+        val maxSheetHeight = maxHeight * 0.72f
+        Box(
+            Modifier.fillMaxSize(),
+            contentAlignment = if (centered) Alignment.Center else Alignment.BottomCenter,
+        ) {
+            Column(
+                Modifier
+                    .fillMaxWidth()
+                    .widthIn(max = 448.dp)
+                    .heightIn(max = maxSheetHeight)
+                    .background(W.canvas)
+                    .border(1.dp, W.line)
+                    .clickable(enabled = false) {}
+                    .padding(start = 20.dp, end = 20.dp, top = 20.dp, bottom = 32.dp)
+                    .verticalScroll(rememberScrollState()),
+            ) {
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                    Text(
+                        text = b("شو عم يعمل هلأ", "What it is doing"),
+                        color = W.muted,
+                        fontSize = 11.sp,
+                        letterSpacing = 1.76.sp,
+                        modifier = Modifier.weight(1f),
+                    )
+                    Text(
+                        text = b("إغلاق", "Close"),
+                        color = W.muted,
+                        fontSize = 12.sp,
+                        modifier = Modifier.clickable(onClick = onClose),
+                    )
+                }
+                Spacer(Modifier.height(16.dp))
+                HorizontalDivider(thickness = 1.dp, color = W.line)
+                task.steps.forEachIndexed { idx, step ->
+                    val hot = idx == task.steps.lastIndex && live
+                    Row(
+                        Modifier.fillMaxWidth().padding(vertical = 10.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    ) {
+                        Text(
+                            text = String.format(Locale.US, "%02d", idx + 1),
+                            color = W.muted,
+                            fontSize = 11.sp,
+                            fontFamily = FontFamily.Monospace,
+                            style = TextStyle(fontFeatureSettings = "tnum"),
+                            modifier = Modifier.width(24.dp),
+                        )
+                        Text(
+                            text = stepTitle(step),
+                            color = if (hot) W.ink else W.muted,
+                            fontSize = 14.sp,
+                            lineHeight = 24.sp,
+                            modifier = Modifier.weight(1f),
+                        )
+                        if (hot) {
+                            Box(
+                                Modifier
+                                    .size(6.dp)
+                                    .graphicsLayer { alpha = if (still) 1f else dotAlpha }
+                                    .background(W.ink),
+                            )
+                        }
+                    }
+                    HorizontalDivider(thickness = 1.dp, color = W.line)
+                }
+                if (live) {
+                    Text(
+                        text = b("لسا ما خلّص", "Still going"),
+                        color = W.muted,
+                        fontSize = 12.sp,
+                        modifier = Modifier.padding(top = 12.dp),
+                    )
                 }
             }
         }

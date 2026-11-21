@@ -35,15 +35,23 @@ import org.json.JSONObject
     ) else emptyList()) }
     var openId by remember { mutableStateOf<String?>(if (preview) "demo" else null) }
     var creating by remember { mutableStateOf(false) }
+    var showPaywall by remember { mutableStateOf(false) }
     var title by remember { mutableStateOf("") }
     var err by remember { mutableStateOf<String?>(null) }
     var loading by remember { mutableStateOf(!preview) }
+
+    LaunchedEffect(preview) {
+        if (!preview && studioLocked("learn")) showPaywall = true
+    }
 
     LaunchedEffect(Unit) {
         if (preview) return@LaunchedEffect
         loading = true
         runCatching { Backend.learnNotebooks() }.onSuccess { notebooks = it; err = null }
-            .onFailure { err = humanErr(it) }
+            .onFailure {
+                if ((it as? ApiError)?.code == 402) showPaywall = true
+                err = humanErr(it)
+            }
         loading = false
     }
 
@@ -59,7 +67,7 @@ import org.json.JSONObject
                 Text(if (Lang.en) "My notebooks" else "دفاتري", color = Ink, fontWeight = FontWeight.SemiBold, fontSize = 18.sp)
                 Text(if (Lang.en) "Source notebooks · cited answers · study tools" else "دفاتر مصادر · إجابات باقتباس · أدوات دراسة", color = Muted, fontSize = 13.sp)
             }
-            Button({ if (!preview && studioLocked("learn")) { PayGate.show = true; return@Button }; creating = true }, shape = RoundedCornerShape(12.dp), colors = ButtonDefaults.buttonColors(Ink, Paper)) {
+            Button({ if (!preview && studioLocked("learn")) { showPaywall = true; return@Button }; creating = true }, shape = RoundedCornerShape(12.dp), colors = ButtonDefaults.buttonColors(Ink, Paper)) {
                 Icon(Icons.Outlined.Add, null, Modifier.size(18.dp)); Spacer(Modifier.width(6.dp))
                 Text(if (Lang.en) "New notebook" else "دفتر جديد")
             }
@@ -112,16 +120,29 @@ import org.json.JSONObject
                         val id = j.optString("id").ifBlank { j.optString("notebookId").ifBlank { j.optJSONObject("notebook")?.optString("id").orEmpty() } }
                         creating = false; title = ""; notebooks = runCatching { Backend.learnNotebooks() }.getOrDefault(notebooks)
                         if (id.isNotBlank()) openId = id
-                    }.onFailure { err = humanErr(it) }
+                    }.onFailure {
+                        if ((it as? ApiError)?.code == 402) showPaywall = true
+                        err = humanErr(it)
+                    }
                 }
             }) { Text(if (Lang.en) "Create" else "أنشئ") }
         },
         dismissButton = { TextButton({ creating = false }) { Text(if (Lang.en) "Cancel" else "إلغاء") } }
     )
+    NajeFeaturePaywallModal(
+        isOpen = showPaywall,
+        featureId = "learn",
+        onClose = { showPaywall = false },
+        onUpgrade = {
+            showPaywall = false
+            PayGate.show = true
+        },
+    )
 }
 
 @Composable private fun LearnNotebook(preview: Boolean, nid: String, title: String, back: () -> Unit) {
     val scope = rememberCoroutineScope()
+    var showPaywall by remember { mutableStateOf(false) }
     var sourcesOnly by remember { mutableStateOf(true) }
     var sourceText by remember { mutableStateOf("") }
     var sourceUrl by remember { mutableStateOf("") }
@@ -132,6 +153,10 @@ import org.json.JSONObject
     var busy by remember { mutableStateOf<String?>(null) }
     var err by remember { mutableStateOf<String?>(null) }
     var sources by remember { mutableStateOf(0) }
+
+    LaunchedEffect(preview) {
+        if (!preview && studioLocked("learn")) showPaywall = true
+    }
 
     Column(Modifier.fillMaxSize()) {
         Row(Modifier.fillMaxWidth().padding(horizontal = 4.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -149,7 +174,7 @@ import org.json.JSONObject
             OutlinedTextField(sourceText, { sourceText = it }, Modifier.fillMaxWidth().padding(top = 8.dp).heightIn(min = 100.dp), placeholder = { Text(if (Lang.en) "Paste notes or a chapter…" else "الصق ملاحظات أو فصلاً…") }, shape = RoundedCornerShape(12.dp))
             Row(Modifier.padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Button({
-                    if (!preview && studioLocked("learn")) { PayGate.show = true; return@Button }
+                    if (!preview && studioLocked("learn")) { showPaywall = true; return@Button }
                     if (preview) { sources++; sourceText = ""; sourceUrl = ""; return@Button }
                     busy = "src"; err = null
                     scope.launch {
@@ -158,7 +183,10 @@ import org.json.JSONObject
                         if (sourceText.isNotBlank()) body.put("text", sourceText.trim()).put("title", if (Lang.en) "Pasted text" else "نص ملصوق")
                         if (body.length() == 0) { err = if (Lang.en) "Add a link or some text" else "ضيف رابط أو نص"; busy = null; return@launch }
                         runCatching { Backend.learnAddSource(nid, body) }.onSuccess { sources++; sourceText = ""; sourceUrl = "" }
-                            .onFailure { err = humanErr(it) }
+                            .onFailure {
+                                if ((it as? ApiError)?.code == 402) showPaywall = true
+                                err = humanErr(it)
+                            }
                         busy = null
                     }
                 }, enabled = busy == null, shape = RoundedCornerShape(12.dp), colors = ButtonDefaults.buttonColors(Ink, Paper)) {
@@ -181,7 +209,7 @@ import org.json.JSONObject
             OutlinedTextField(question, { question = it }, Modifier.fillMaxWidth().padding(top = 8.dp), placeholder = { Text(if (Lang.en) "Ask anything about this notebook’s sources…" else "اسأل أي شي عن مصادر هالدفتر…") }, shape = RoundedCornerShape(12.dp), minLines = 2)
             Button({
                 if (question.isBlank()) return@Button
-                if (!preview && studioLocked("learn")) { PayGate.show = true; return@Button }
+                if (!preview && studioLocked("learn")) { showPaywall = true; return@Button }
                 if (preview) {
                     answer = if (Lang.en) "Chloroplasts hold chlorophyll [1]. It absorbs red and blue light [2]." else "البلاستيدات الخضراء فيها الكلوروفيل [1]. بتمتص الضوء الأحمر والأزرق [2]."
                     citations = listOf(JSONObject().put("i", 1).put("passage", if (Lang.en) "Chlorophyll lives in chloroplasts." else "الكلوروفيل موجود في البلاستيدات."), JSONObject().put("i", 2).put("passage", if (Lang.en) "It absorbs red and blue wavelengths." else "بيمتص الأطوال الحمراء والزرقاء."))
@@ -193,7 +221,10 @@ import org.json.JSONObject
                         answer = j.optString("answer").ifBlank { j.optString("text").ifBlank { j.optString("reply") } }
                         val cites = j.optJSONArray("citations") ?: j.optJSONArray("sources") ?: j.optJSONArray("refs")
                         citations = if (cites != null) (0 until cites.length()).map { cites.getJSONObject(it) } else emptyList()
-                    }.onFailure { err = humanErr(it) }
+                    }.onFailure {
+                        if ((it as? ApiError)?.code == 402) showPaywall = true
+                        err = humanErr(it)
+                    }
                     busy = null
                 }
             }, Modifier.padding(top = 8.dp), enabled = busy == null && question.isNotBlank(), shape = RoundedCornerShape(12.dp), colors = ButtonDefaults.buttonColors(Ink, Paper)) {
@@ -232,7 +263,7 @@ import org.json.JSONObject
                     Tool("audio-overview", "نظرة صوتية", "Audio overview", Icons.Outlined.Headphones),
                 )
                 fun run(kind: String) {
-                    if (!preview && studioLocked("learn")) { PayGate.show = true; return }
+                    if (!preview && studioLocked("learn")) { showPaywall = true; return }
                     if (preview) {
                         block = when (kind) {
                             "flashcards" -> "naje-cards" to JSONObject("""{"title":"Cards","cards":[{"front":"Chlorophyll?","back":"Green pigment"},{"front":"CO₂","back":"Carbon dioxide"}]}""")
@@ -286,7 +317,10 @@ import org.json.JSONObject
                                     answer = txt
                                 }
                             }
-                        }.onFailure { err = humanErr(it) }
+                        }.onFailure {
+                            if ((it as? ApiError)?.code == 402) showPaywall = true
+                            err = humanErr(it)
+                        }
                         busy = null
                     }
                 }
@@ -305,6 +339,15 @@ import org.json.JSONObject
             Spacer(Modifier.height(24.dp))
         }
     }
+    NajeFeaturePaywallModal(
+        isOpen = showPaywall,
+        featureId = "learn",
+        onClose = { showPaywall = false },
+        onUpgrade = {
+            showPaywall = false
+            PayGate.show = true
+        },
+    )
 }
 
 private fun humanErr(t: Throwable): String {

@@ -150,6 +150,30 @@ private fun cleanCvFirestoreValue(v: Any?): Any? = when (v) {
     else -> v
 }
 
+/** G8-068: Structured Firestore error logging mirroring NajeCvChat.tsx:276-295. */
+private enum class CvFirestoreOp(val wire: String) {
+    CREATE("create"),
+    UPDATE("update"),
+    GET("get"),
+    LIST("list"),
+    WRITE("write"),
+    DELETE("delete"),
+}
+
+private fun logCvFirestoreError(error: Throwable, operationType: CvFirestoreOp, path: String?) {
+    val errInfo = JSONObject()
+        .put("error", error.message ?: error.toString())
+        .put("operationType", operationType.wire)
+        .put("path", path ?: JSONObject.NULL)
+        .put(
+            "authInfo",
+            JSONObject()
+                .put("userId", Backend.uid ?: JSONObject.NULL)
+                .put("email", Backend.auth?.currentUser?.email ?: JSONObject.NULL),
+        )
+    android.util.Log.w("NajeCvChat", "[NajeCvChat Firestore Error] $errInfo")
+}
+
 /** G8-025: 1:1 port of absorbFact() from src/lib/cvReactiveResume.ts for fast local extraction before /api/cv/agent. */
 private fun absorbCvFact(ctx: Context, cv: JSONObject, raw: String): Pair<JSONObject, String> {
     val text = raw.trim()
@@ -416,9 +440,15 @@ fun CvStudio(preview: Boolean, startTab: Int = 0, gate: Boolean = false) {
             return
         }
         val remote = runCatching {
-            val byOwner = runCatching { Backend.fsQuery("chats", mapOf("ownerId" to uid), 100) }.getOrDefault(emptyList())
-            val byUser = runCatching { Backend.fsQuery("chats", mapOf("userId" to uid), 100) }.getOrDefault(emptyList())
+            val byOwner = runCatching { Backend.fsQuery("chats", mapOf("ownerId" to uid), 100) }
+                .onFailure { logCvFirestoreError(it, CvFirestoreOp.LIST, "chats") }
+                .getOrDefault(emptyList())
+            val byUser = runCatching { Backend.fsQuery("chats", mapOf("userId" to uid), 100) }
+                .onFailure { logCvFirestoreError(it, CvFirestoreOp.LIST, "chats") }
+                .getOrDefault(emptyList())
             parsePreviousCvs(byOwner + byUser)
+        }.onFailure {
+            logCvFirestoreError(it, CvFirestoreOp.LIST, "chats")
         }.getOrDefault(emptyList())
         val merged = LinkedHashMap<String, PreviousCvItem>()
         (remote + local).sortedByDescending { it.updatedAt }.forEach { item ->
@@ -462,7 +492,9 @@ fun CvStudio(preview: Boolean, startTab: Int = 0, gate: Boolean = false) {
 
         val uid = Backend.uid
         if (uid.isNullOrBlank()) return@LaunchedEffect
-        runCatching { Backend.fsGet("chats", chatId) }.getOrNull()?.let { data ->
+        runCatching { Backend.fsGet("chats", chatId) }
+            .onFailure { logCvFirestoreError(it, CvFirestoreOp.GET, "chats/$chatId") }
+            .getOrNull()?.let { data ->
             if (data.optLong("createdAt", 0L) > 0L) createdAt = data.optLong("createdAt")
             data.optJSONObject("cvData")?.let { raw ->
                 cv = runCatching { CvJs.obj(ctx, "hydrateCv", raw) }.getOrDefault(raw)
@@ -512,6 +544,8 @@ fun CvStudio(preview: Boolean, startTab: Int = 0, gate: Boolean = false) {
                 .put("updatedAt", System.currentTimeMillis())
             val cleaned = cleanCvFirestoreValue(rawPayload) as? JSONObject ?: rawPayload
             Backend.fsSet("chats", chatId, cleaned)
+        }.onFailure { err ->
+            logCvFirestoreError(err, CvFirestoreOp.WRITE, "chats/$chatId")
         }
     }
 

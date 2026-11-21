@@ -23,6 +23,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
@@ -73,6 +74,8 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
 import androidx.core.content.FileProvider
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
@@ -87,6 +90,7 @@ import java.io.File
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
+import java.util.UUID
 import java.util.zip.ZipInputStream
 
 /**
@@ -348,6 +352,24 @@ private val LuMic2Prompt: ImageVector by lazy {
 }
 private val LuCpuPrompt: ImageVector by lazy {
     lu("cpu-prompt", "M4 6a2 2 0 0 1 2-2h12a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2z", "M9 9h6v6H9z", "M9 1v3", "M15 1v3", "M9 20v3", "M15 20v3", "M20 9h3", "M20 14h3", "M1 9h3", "M1 14h3")
+}
+private val LuHardDrivePrompt: ImageVector by lazy {
+    lu("hard-drive-prompt", "M22 12H2", "M5.45 5.11 2 12v6a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-6l-3.45-6.89A2 2 0 0 0 16.76 4H7.24a2 2 0 0 0-1.79 1.11z", "M6 16h.01", "M10 16h.01")
+}
+private val LuTablePrompt: ImageVector by lazy {
+    lu("table-prompt", "M12 3v18", "M5 3h14a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2z", "M3 9h18", "M3 15h18")
+}
+private val LuPresentationPrompt: ImageVector by lazy {
+    lu("presentation-prompt", "M2 3h20", "M21 3v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V3", "m7 21 5-5 5 5")
+}
+private val LuFileCheckPrompt: ImageVector by lazy {
+    lu("file-check-prompt", "M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7Z", "M14 2v4a2 2 0 0 0 2 2h4", "m9 15 2 2 4-4")
+}
+private val LuExternalLinkPrompt: ImageVector by lazy {
+    lu("external-link-prompt", "M15 3h6v6", "M10 14 21 3", "M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6")
+}
+private val LuCheckCirclePrompt: ImageVector by lazy {
+    lu("check-circle-prompt", "M12 2a10 10 0 1 0 0 20a10 10 0 1 0 0-20", "m9 12 2 2 4-4")
 }
 
 private val CORE_SIGNAL_RE = Regex(
@@ -1043,10 +1065,305 @@ private fun sharePromptMarkdown(ctx: Context, filename: String, content: String)
     }
 }
 
-// ───────────────────────── Local Persistence (History & Settings) ─────────────────────────
+// ───────────────────────── Firestore Sync, Sanitizer & Structured Logging (G8-066, G8-068) ─────────────────────────
+
+private const val LS_LAST_PROMPT_CHAT = "naje-prompt-last-chat"
+private const val PROMPT_FIRESTORE_MSG_CAP = 60
+private const val PROMPT_FIRESTORE_HISTORY_CAP = 30
+
+private enum class PromptFirestoreOp(val wire: String) {
+    CREATE("create"),
+    UPDATE("update"),
+    GET("get"),
+    LIST("list"),
+    WRITE("write"),
+    DELETE("delete"),
+}
+
+private fun logPromptFirestoreError(error: Throwable, operationType: PromptFirestoreOp, path: String?) {
+    val errInfo = JSONObject()
+        .put("error", error.message ?: error.toString())
+        .put("operationType", operationType.wire)
+        .put("path", path ?: JSONObject.NULL)
+        .put(
+            "authInfo",
+            JSONObject()
+                .put("userId", Backend.uid ?: JSONObject.NULL)
+                .put("email", Backend.auth?.currentUser?.email ?: JSONObject.NULL),
+        )
+    android.util.Log.w("NajePrompt", "[NajePrompt Firestore Error] $errInfo")
+}
+
+private fun freshPromptChatId(): String =
+    "pr_" + UUID.randomUUID().toString().replace("-", "").take(20)
+
+/** Port of cleanFirestoreData() from src/utils/firestoreSanitizer.ts. */
+private fun cleanPromptFirestoreValue(v: Any?): Any? = when (v) {
+    null, JSONObject.NULL -> null
+    is JSONObject -> JSONObject().also { out ->
+        val ks = v.keys()
+        while (ks.hasNext()) {
+            val k = ks.next()
+            val cleaned = cleanPromptFirestoreValue(v.opt(k))
+            if (cleaned != null) out.put(k, cleaned)
+        }
+    }
+    is JSONArray -> JSONArray().also { out ->
+        for (i in 0 until v.length()) {
+            val cleaned = cleanPromptFirestoreValue(v.opt(i))
+            if (cleaned != null) out.put(cleaned)
+        }
+    }
+    is Double -> if (v.isNaN() || v.isInfinite()) 0 else v
+    is Float -> if (v.isNaN() || v.isInfinite()) 0 else v
+    else -> v
+}
+
+private fun strListToJson(list: List<String>): JSONArray = JSONArray().apply { list.forEach { put(it) } }
+
+private fun understandingToJson(u: PromptUnderstanding): JSONObject = JSONObject()
+    .put("goal", u.goal)
+    .put("audience", u.audience)
+    .put("format", u.format)
+    .put("context", u.context)
+    .put("output", u.output)
+    .put("constraints", strListToJson(u.constraints))
+    .put("avoid", strListToJson(u.avoid))
+    .put("must", strListToJson(u.must))
+    .put("references", strListToJson(u.references))
+
+private fun understandingFromJson(o: JSONObject?): PromptUnderstanding = PromptUnderstanding(
+    goal = o?.optString("goal").orEmpty(),
+    audience = o?.optString("audience").orEmpty(),
+    format = o?.optString("format").orEmpty(),
+    context = o?.optString("context").orEmpty(),
+    output = o?.optString("output").orEmpty().ifBlank { o?.optString("format").orEmpty() },
+    constraints = jsonStringList(o, "constraints", 16),
+    avoid = jsonStringList(o, "avoid", 16),
+    must = jsonStringList(o, "must", 16),
+    references = jsonStringList(o, "references", 8),
+)
+
+private fun fieldsToJson(f: PromptFields): JSONObject = JSONObject()
+    .put("duration", f.duration)
+    .put("ratio", f.ratio)
+    .put("mood", f.mood)
+    .put("platform", f.platform)
+
+private fun fieldsFromJson(o: JSONObject?): PromptFields = PromptFields(
+    duration = o?.optString("duration").orEmpty(),
+    ratio = o?.optString("ratio").orEmpty(),
+    mood = o?.optString("mood").orEmpty(),
+    platform = o?.optString("platform").orEmpty(),
+)
+
+private fun readyResultToJson(r: ReadyResult): JSONObject = JSONObject()
+    .put("mode", "ready")
+    .put("title", r.title)
+    .put("prompt", r.prompt)
+    .put("bestFor", r.bestFor)
+    .put("understanding", understandingToJson(r.understanding))
+    .put("fields", fieldsToJson(r.fields))
+
+private fun readyResultFromJson(o: JSONObject?): ReadyResult? {
+    if (o == null) return null
+    val prompt = o.optString("prompt").trim()
+    if (prompt.isEmpty()) return null
+    val title = o.optString("title").trim().take(80).ifBlank { if (Lang.en) "Ready prompt" else "البرومبت الجاهز" }
+    return ReadyResult(
+        title = title,
+        prompt = prompt,
+        bestFor = normalizeBestFor(o.optString("bestFor")),
+        understanding = understandingFromJson(o.optJSONObject("understanding")),
+        fields = fieldsFromJson(o.optJSONObject("fields")),
+    )
+}
+
+/** Port of stripLargeAttachmentBytes() from NajePrompt.tsx:97-113. */
+private fun strippedAttachmentToJson(f: PromptAttachment): JSONObject = JSONObject()
+    .put("id", f.id)
+    .put("name", f.name)
+    .put("mimeType", f.mimeType)
+    .put("size", f.size)
+    .put("kind", f.kind)
+    .put("data", "")
+    .apply {
+        val tc = f.textContent?.take(4000)
+        if (!tc.isNullOrBlank()) put("textContent", tc)
+    }
+
+private fun attachmentFromJson(o: JSONObject): PromptAttachment = PromptAttachment(
+    id = o.optString("id").ifBlank { pUid("f") },
+    name = o.optString("name").ifBlank { "file" },
+    mimeType = o.optString("mimeType"),
+    size = o.optLong("size", 0L),
+    dataBase64 = "",
+    kind = o.optString("kind").ifBlank { "text" },
+    textContent = o.optString("textContent").takeIf { it.isNotBlank() },
+    thumb = null,
+)
+
+private fun pItemToSanitizedJson(item: PItem): JSONObject = when (item) {
+    is PItem.User -> JSONObject()
+        .put("id", item.id)
+        .put("kind", "user")
+        .put("text", item.text)
+        .apply {
+            if (item.files.isNotEmpty()) {
+                put("files", JSONArray().apply { item.files.forEach { put(strippedAttachmentToJson(it)) } })
+            }
+            if (!item.imageIntent.isNullOrBlank()) put("imageIntent", item.imageIntent)
+        }
+    is PItem.Clarification -> JSONObject()
+        .put("id", item.id)
+        .put("kind", "clarification")
+        .put(
+            "question",
+            JSONObject()
+                .put("id", item.question.id)
+                .put("q", item.question.q)
+                .put("options", strListToJson(item.question.options)),
+        )
+        .apply {
+            if (item.why.isNotBlank()) put("why", item.why)
+            if (!item.answered.isNullOrBlank()) put("answered", item.answered)
+        }
+    is PItem.Ready -> JSONObject()
+        .put("id", item.id)
+        .put("kind", "ready")
+        .put("payload", readyResultToJson(item.payload))
+        .put("version", item.version)
+    is PItem.Result -> JSONObject()
+        .put("id", item.id)
+        .put("kind", "result")
+        .put("title", item.title)
+        .put("text", item.text)
+        .put("bestFor", item.bestFor)
+    is PItem.Notice -> JSONObject()
+        .put("id", item.id)
+        .put("kind", "notice")
+        .put("text", item.text)
+    is PItem.Err -> JSONObject()
+        .put("id", item.id)
+        .put("kind", "error")
+        .put("text", item.text)
+}
+
+private fun pItemFromJson(o: JSONObject?): PItem? {
+    if (o == null) return null
+    val id = o.optString("id").ifBlank { pUid("m") }
+    return when (o.optString("kind")) {
+        "user" -> {
+            val filesArr = o.optJSONArray("files")
+            val files = if (filesArr != null) {
+                (0 until filesArr.length()).mapNotNull { i -> filesArr.optJSONObject(i)?.let(::attachmentFromJson) }
+            } else emptyList()
+            PItem.User(
+                id = id,
+                text = o.optString("text"),
+                files = files,
+                imageIntent = o.optString("imageIntent").takeIf { it.isNotBlank() },
+            )
+        }
+        "clarification" -> {
+            val qObj = o.optJSONObject("question") ?: return null
+            val qText = qObj.optString("q").trim()
+            if (qText.isEmpty()) return null
+            PItem.Clarification(
+                id = id,
+                question = AskQuestion(
+                    id = qObj.optString("id").ifBlank { "q1" },
+                    q = qText,
+                    options = jsonStringList(qObj, "options", 5),
+                ),
+                why = o.optString("why"),
+                answered = o.optString("answered").takeIf { it.isNotBlank() },
+            )
+        }
+        "ready" -> {
+            val payload = readyResultFromJson(o.optJSONObject("payload")) ?: return null
+            PItem.Ready(id = id, payload = payload, version = o.optInt("version", 1).coerceAtLeast(1))
+        }
+        "result" -> {
+            PItem.Result(
+                id = id,
+                title = o.optString("title"),
+                text = o.optString("text"),
+                bestFor = normalizeBestFor(o.optString("bestFor")),
+                streaming = false,
+            )
+        }
+        "notice" -> PItem.Notice(id = id, text = o.optString("text"))
+        "error" -> PItem.Err(id = id, text = o.optString("text"))
+        else -> null
+    }
+}
+
+private fun historyItemsToJson(items: List<PromptHistoryItem>): JSONArray = JSONArray().apply {
+    items.take(PROMPT_FIRESTORE_HISTORY_CAP).forEach {
+        put(JSONObject().put("id", it.id).put("title", it.title).put("prompt", it.prompt).put("bestFor", it.bestFor).put("at", it.at))
+    }
+}
+
+private fun historyItemsFromJson(arr: JSONArray?): List<PromptHistoryItem> {
+    if (arr == null) return emptyList()
+    return (0 until arr.length()).mapNotNull { i ->
+        val o = arr.optJSONObject(i) ?: return@mapNotNull null
+        val title = o.optString("title").trim()
+        val prompt = o.optString("prompt").trim()
+        if (title.isEmpty() || prompt.isEmpty()) return@mapNotNull null
+        PromptHistoryItem(
+            id = o.optString("id").ifBlank { pUid("h") },
+            title = title.take(80),
+            prompt = prompt,
+            bestFor = normalizeBestFor(o.optString("bestFor")),
+            at = o.optLong("at", System.currentTimeMillis()),
+        )
+    }
+}
+
+// ───────────────────────── Local Persistence (History, Settings & Session Cache) ─────────────────────────
 
 private object PromptStore {
     private fun prefs(ctx: Context) = ctx.getSharedPreferences("naje_prompt_v2", Context.MODE_PRIVATE)
+
+    fun getLastChatId(ctx: Context): String? =
+        prefs(ctx).getString(LS_LAST_PROMPT_CHAT, null)?.takeIf { it.isNotBlank() }
+
+    fun setLastChatId(ctx: Context, chatId: String) {
+        prefs(ctx).edit().putString(LS_LAST_PROMPT_CHAT, chatId).apply()
+    }
+
+    fun clearLastChatId(ctx: Context) {
+        prefs(ctx).edit().remove(LS_LAST_PROMPT_CHAT).apply()
+    }
+
+    fun saveSessionLocal(ctx: Context, chatId: String, doc: JSONObject) {
+        runCatching {
+            prefs(ctx).edit().putString("session:$chatId", doc.toString()).apply()
+        }
+    }
+
+    fun loadSessionLocal(ctx: Context, chatId: String): JSONObject? = runCatching {
+        prefs(ctx).getString("session:$chatId", null)?.takeIf { it.isNotBlank() }?.let { JSONObject(it) }
+    }.getOrNull()
+
+    fun deleteSessionLocal(ctx: Context, chatId: String) {
+        runCatching {
+            prefs(ctx).edit().remove("session:$chatId").apply()
+        }
+    }
+
+    fun mergeRemoteHistory(ctx: Context, remote: List<PromptHistoryItem>): List<PromptHistoryItem> {
+        val local = loadHistory(ctx)
+        val map = LinkedHashMap<String, PromptHistoryItem>()
+        for (h in remote + local) {
+            if (h.prompt.isNotBlank() && !map.containsKey(h.prompt)) map[h.prompt] = h
+        }
+        val merged = map.values.take(PROMPT_FIRESTORE_HISTORY_CAP)
+        writeHistory(ctx, merged.take(PROMPT_HISTORY_CAP))
+        return merged
+    }
 
     fun loadSettings(ctx: Context): PromptSettings = runCatching {
         val j = JSONObject(prefs(ctx).getString("settings", "{}") ?: "{}")
@@ -1254,6 +1571,13 @@ fun PromptStudio(preview: Boolean) {
     var activeJob by remember { mutableStateOf<Job?>(null) }
     var turnSeq by remember { mutableIntStateOf(0) }
 
+    // G8-066: Per-chatId Firestore session state (matching NajePrompt.tsx:118-177)
+    var chatId by remember { mutableStateOf<String?>(null) }
+    var createdAt by remember { mutableLongStateOf(System.currentTimeMillis()) }
+    var isLocalDraft by remember { mutableStateOf(false) }
+    var loadedChatId by remember { mutableStateOf<String?>(null) }
+    var deletingChat by remember { mutableStateOf(false) }
+
     val attachments = remember { mutableStateListOf<PromptAttachment>() }
     val sessionFiles = remember { mutableStateListOf<PromptAttachment>() }
     var imageIntent by remember { mutableStateOf("inspire") }
@@ -1276,9 +1600,128 @@ fun PromptStudio(preview: Boolean) {
     var showModelSheet by remember { mutableStateOf(false) }
     var attachMenuOpen by remember { mutableStateOf(false) }
 
-    // Seed preview data or hydrate local history
-    LaunchedEffect(Unit) {
+    // G8-066: Hydrate workspace state from a Firestore/local chat document (matching NajePrompt.tsx:326-369)
+    fun hydratePromptDoc(data: JSONObject) {
+        val docCreated = data.optLong("createdAt", 0L)
+        if (docCreated > 0L) createdAt = docCreated
+        val docTitle = data.optString("title").trim()
+        if (docTitle.isNotEmpty()) sessionTitle = docTitle
+        val remoteHist = historyItemsFromJson(data.optJSONArray("promptHistory"))
+        if (remoteHist.isNotEmpty()) {
+            val merged = PromptStore.mergeRemoteHistory(ctx, remoteHist)
+            history.clear()
+            history.addAll(merged)
+        }
+        val ps = data.optJSONObject("promptState") ?: return
+        val restoredMsgs = ArrayList<PItem>()
+        ps.optJSONArray("messages")?.let { arr ->
+            for (i in 0 until arr.length()) {
+                pItemFromJson(arr.optJSONObject(i))?.let { restoredMsgs.add(it) }
+            }
+        }
+        val restoredStack = ArrayList<ReadyResult>()
+        ps.optJSONArray("readyStack")?.let { arr ->
+            for (i in 0 until arr.length()) {
+                readyResultFromJson(arr.optJSONObject(i))?.let { restoredStack.add(it) }
+            }
+        }
+        val restoredQa = ArrayList<QaTurn>()
+        ps.optJSONArray("qa")?.let { arr ->
+            for (i in 0 until arr.length()) {
+                val o = arr.optJSONObject(i) ?: continue
+                val q = o.optString("q").trim()
+                val a = o.optString("a").trim()
+                if (q.isNotEmpty()) restoredQa.add(QaTurn(q, a))
+            }
+        }
+        val restoredTrail = ArrayList<TrailItem>()
+        ps.optJSONArray("trail")?.let { arr ->
+            for (i in 0 until arr.length()) {
+                val o = arr.optJSONObject(i) ?: continue
+                val lbl = o.optString("label").trim()
+                if (lbl.isNotEmpty()) {
+                    restoredTrail.add(TrailItem(o.optString("id").ifBlank { pUid("t") }, o.optString("kind").ifBlank { "idea" }, lbl))
+                }
+            }
+        }
+        messages.clear(); messages.addAll(restoredMsgs)
+        originalIdea = ps.optString("originalIdea")
+        lastReady = readyResultFromJson(ps.optJSONObject("lastReady"))
+        readyStack.clear(); readyStack.addAll(restoredStack.takeLast(PROMPT_READY_STACK_CAP))
+        qa.clear(); qa.addAll(restoredQa)
+        askedCount = ps.optInt("askedCount", 0).coerceAtLeast(0)
+        pinnedAvoid.clear(); pinnedAvoid.addAll(jsonStringList(ps, "pinnedAvoid", 12))
+        pinnedMust.clear(); pinnedMust.addAll(jsonStringList(ps, "pinnedMust", 12))
+        trail.clear(); trail.addAll(restoredTrail.takeLast(10))
+        ps.optString("mode").takeIf { it.isNotBlank() }?.let { mode = PromptMode.of(it) }
+        modelChoice = "lite"
+        routeReason = null
+    }
+
+    // G8-066 + G8-068: Persist promptState to local cache + Firestore chats/$chatId (matching NajePrompt.tsx:435-506)
+    fun persistSession(
+        titleOverride: String? = null,
+        savedHistory: List<PromptHistoryItem>? = null,
+    ) {
+        if (preview) return
+        val targetId = chatId?.takeIf { it.isNotBlank() } ?: freshPromptChatId().also { chatId = it }
+        val nextTitle = (
+            titleOverride?.takeIf { it.isNotBlank() }
+                ?: lastReady?.title?.takeIf { it.isNotBlank() }
+                ?: originalIdea.takeIf { it.isNotBlank() }
+                ?: sessionTitle.takeIf { it.isNotBlank() }
+                ?: (if (Lang.en) "Naje Prompt" else "ناجي برومبت")
+            ).take(60)
+        val now = System.currentTimeMillis()
+        loadedChatId = targetId
+        isLocalDraft = false
+        PromptStore.setLastChatId(ctx, targetId)
+
+        val promptState = JSONObject()
+            .put("originalIdea", originalIdea)
+            .put("lastReady", lastReady?.let(::readyResultToJson) ?: JSONObject.NULL)
+            .put("readyStack", JSONArray().apply { readyStack.takeLast(PROMPT_READY_STACK_CAP).forEach { put(readyResultToJson(it)) } })
+            .put("qa", JSONArray().apply { qa.forEach { put(JSONObject().put("q", it.q).put("a", it.a)) } })
+            .put("askedCount", askedCount)
+            .put("pinnedAvoid", strListToJson(pinnedAvoid.toList()))
+            .put("pinnedMust", strListToJson(pinnedMust.toList()))
+            .put("trail", JSONArray().apply { trail.takeLast(10).forEach { put(JSONObject().put("id", it.id).put("kind", it.kind).put("label", it.label)) } })
+            .put("mode", mode.id)
+            .put("modelChoice", modelChoice)
+            .put("routeReason", routeReason ?: JSONObject.NULL)
+            .put("messages", JSONArray().apply { messages.takeLast(PROMPT_FIRESTORE_MSG_CAP).forEach { put(pItemToSanitizedJson(it)) } })
+
+        val uidNow = Backend.uid
+        val rawPayload = JSONObject()
+            .put("ownerId", uidNow ?: "")
+            .put("userId", uidNow ?: "")
+            .put("type", "najePrompt")
+            .put("title", nextTitle)
+            .put("updatedAt", now)
+            .put("createdAt", createdAt.takeIf { it > 0L } ?: now)
+            .put("promptState", promptState)
+            .apply {
+                if (!savedHistory.isNullOrEmpty()) {
+                    put("promptHistory", historyItemsToJson(savedHistory))
+                }
+            }
+
+        PromptStore.saveSessionLocal(ctx, targetId, rawPayload)
+        if (uidNow.isNullOrBlank()) return
+        val cleaned = cleanPromptFirestoreValue(rawPayload) as? JSONObject ?: rawPayload
+        scope.launch {
+            runCatching {
+                Backend.fsSet("chats", targetId, cleaned)
+            }.onFailure { err ->
+                logPromptFirestoreError(err, PromptFirestoreOp.WRITE, "chats/$targetId")
+            }
+        }
+    }
+
+    // Seed preview data or sync per-chatId session with local cache + Firestore (G8-066, G8-068)
+    LaunchedEffect(preview, Backend.uid, chatId) {
         if (preview) {
+            if (messages.isNotEmpty() || history.isNotEmpty()) return@LaunchedEffect
             history.clear()
             history.addAll(
                 listOf(
@@ -1342,9 +1785,69 @@ fun PromptStudio(preview: Boolean) {
                     ),
                 )
             }
-        } else {
-            history.clear()
+            return@LaunchedEffect
+        }
+
+        if (history.isEmpty()) {
             history.addAll(PromptStore.loadHistory(ctx))
+        }
+
+        val curId = chatId
+        val uidNow = Backend.uid
+        if (curId.isNullOrBlank()) {
+            // 1. Check cached last prompt chatId
+            val cached = PromptStore.getLastChatId(ctx)
+            if (!cached.isNullOrBlank()) {
+                chatId = cached
+                return@LaunchedEffect
+            }
+            // 2. Query Firestore for user's most recent najePrompt / prompt chat
+            if (!uidNow.isNullOrBlank()) {
+                val existingId = runCatching {
+                    val docs = Backend.fsQuery("chats", mapOf("ownerId" to uidNow), 50)
+                    docs.filter { it.optString("type") in setOf("najePrompt", "prompt") }
+                        .maxByOrNull { it.optLong("updatedAt", it.optLong("createdAt", 0L)) }
+                        ?.optString("_id")
+                        ?.takeIf { it.isNotBlank() }
+                }.onFailure { err ->
+                    logPromptFirestoreError(err, PromptFirestoreOp.LIST, "chats")
+                }.getOrNull()
+                if (!existingId.isNullOrBlank()) {
+                    PromptStore.setLastChatId(ctx, existingId)
+                    chatId = existingId
+                    return@LaunchedEffect
+                }
+            }
+            // 3. Allocate fresh local draft chatId
+            val freshId = freshPromptChatId()
+            isLocalDraft = true
+            loadedChatId = freshId
+            createdAt = System.currentTimeMillis()
+            chatId = freshId
+            return@LaunchedEffect
+        }
+
+        if (loadedChatId == curId || isLocalDraft) {
+            loadedChatId = curId
+            return@LaunchedEffect
+        }
+        loadedChatId = curId
+
+        // Hydrate from local cache immediately if available
+        PromptStore.loadSessionLocal(ctx, curId)?.let { localDoc ->
+            hydratePromptDoc(localDoc)
+        }
+
+        // Hydrate from Firestore chats/$curId
+        if (!uidNow.isNullOrBlank()) {
+            runCatching { Backend.fsGet("chats", curId) }
+                .onFailure { err ->
+                    logPromptFirestoreError(err, PromptFirestoreOp.GET, "chats/$curId")
+                }
+                .getOrNull()?.let { remoteDoc ->
+                    PromptStore.setLastChatId(ctx, curId)
+                    hydratePromptDoc(remoteDoc)
+                }
         }
     }
 
@@ -1483,6 +1986,7 @@ fun PromptStudio(preview: Boolean) {
         if (rIdx >= 0) {
             val old = messages[rIdx] as PItem.Ready
             messages[rIdx] = old.copy(payload = patched)
+            persistSession()
         }
     }
 
@@ -1490,6 +1994,7 @@ fun PromptStudio(preview: Boolean) {
         turnSeq++
         activeJob?.cancel()
         activeJob = null
+        createdAt = System.currentTimeMillis()
         messages.clear()
         trail.clear()
         qa.clear()
@@ -1511,6 +2016,15 @@ fun PromptStudio(preview: Boolean) {
         tab = "chat"
     }
 
+    fun startNewPromptChat() {
+        val freshId = freshPromptChatId()
+        if (!preview) PromptStore.clearLastChatId(ctx)
+        isLocalDraft = true
+        loadedChatId = freshId
+        chatId = freshId
+        resetWorkspace()
+    }
+
     fun undoReady() {
         if (readyStack.size < 2) return
         readyStack.removeAt(readyStack.lastIndex)
@@ -1528,6 +2042,7 @@ fun PromptStudio(preview: Boolean) {
         if (trail.isNotEmpty() && trail.last().kind == "refine") {
             trail.removeAt(trail.lastIndex)
         }
+        persistSession()
     }
 
     fun restoreFromHistory(item: PromptHistoryItem) {
@@ -1541,6 +2056,7 @@ fun PromptStudio(preview: Boolean) {
         pushTrail("ready", if (Lang.en) "Ready v1" else "جاهز v1")
         messages.add(PItem.Ready(pUid("r"), ready, version = 1))
         tab = "chat"
+        persistSession(titleOverride = item.title)
     }
 
     fun buildFilesJson(files: List<PromptAttachment>): JSONArray {
@@ -1729,6 +2245,7 @@ fun PromptStudio(preview: Boolean) {
                             else (if (Lang.en) "Question $nextAsked" else "سؤال $nextAsked"),
                         )
                         messages.add(PItem.Clarification(pUid("q"), reply.question, reply.why))
+                        persistSession()
                     }
                     is ParsedEngineReply.Ready -> {
                         val (fromConstraintsAvoid, fromConstraintsMust) = extractConstraintHints(
@@ -1756,6 +2273,7 @@ fun PromptStudio(preview: Boolean) {
                             if (ver == 1) (if (Lang.en) "Ready v1" else "جاهز v1") else "v$ver",
                         )
                         messages.add(PItem.Ready(pUid("r"), ready, version = ver))
+                        persistSession(titleOverride = ready.title.take(60), savedHistory = saved)
                     }
                     null -> {
                         throw IllegalStateException("تعذّر فهم الفكرة بهالشكل. جرّب تعيد صياغتها بجملة أو جملتين.")
@@ -1810,6 +2328,7 @@ fun PromptStudio(preview: Boolean) {
                     val cur = messages[idx] as? PItem.Result
                     if (cur != null) messages[idx] = cur.copy(text = finalText, streaming = false)
                 }
+                persistSession()
             } catch (err: Throwable) {
                 if (myTurn != turnSeq) return@launch
                 val msg = humanPromptError(err)
@@ -1862,6 +2381,7 @@ fun PromptStudio(preview: Boolean) {
                     val cur = messages[idx] as? PItem.Result
                     if (cur != null) messages[idx] = cur.copy(text = finalText, streaming = false)
                 }
+                persistSession()
             } catch (err: Throwable) {
                 if (myTurn != turnSeq) return@launch
                 val msg = humanPromptError(err)
@@ -1926,6 +2446,11 @@ fun PromptStudio(preview: Boolean) {
     fun editUserMessage(msgId: String, nextText: String) {
         val idx = messages.indexOfFirst { it.id == msgId }
         if (idx < 0) return
+        activeJob?.cancel()
+        activeJob = null
+        turnSeq++
+        busy = false
+        busyHint = ""
         val before = messages.subList(0, idx).toList()
         val rebuiltQa = ArrayList<QaTurn>()
         var rebuiltAsked = 0
@@ -2015,7 +2540,7 @@ fun PromptStudio(preview: Boolean) {
                     .clip(RoundedCornerShape(10.dp))
                     .background(W.zinc50)
                     .border(1.dp, W.line, RoundedCornerShape(10.dp))
-                    .clickable(enabled = !busy) { resetWorkspace() },
+                    .clickable(enabled = !busy) { startNewPromptChat() },
                 contentAlignment = Alignment.Center,
             ) {
                 Icon(LuNewChat, if (Lang.en) "New prompt" else "محادثة جديدة", Modifier.size(16.dp), tint = W.ink)
@@ -2047,7 +2572,7 @@ fun PromptStudio(preview: Boolean) {
                     DropdownMenuItem(
                         text = { Text(if (Lang.en) "New Prompt Session" else "محادثة برومبت جديدة", fontSize = 13.sp, color = W.ink) },
                         leadingIcon = { Icon(LuNewChat, null, Modifier.size(16.dp), tint = W.emerald) },
-                        onClick = { showOverflowMenu = false; resetWorkspace() },
+                        onClick = { showOverflowMenu = false; startNewPromptChat() },
                     )
                     DropdownMenuItem(
                         text = { Text(if (Lang.en) "Rename Session" else "إعادة تسمية المحادثة", fontSize = 13.sp, color = W.ink) },
@@ -2309,33 +2834,32 @@ fun PromptStudio(preview: Boolean) {
                     }
                 }
 
-                // Floating Transparent Bottom Composer Dock (G8-035, G8-038 + Standing Rules)
+                // Floating Transparent Bottom Composer Dock (G8-035, G8-038, G8-067 + Standing Rules)
                 Column(
                     Modifier
                         .align(Alignment.BottomCenter)
                         .asDock(dock)
                         .background(Color.Transparent),
                 ) {
-                    if (messages.isEmpty() && !busy && draft.isEmpty() && !imeOpen) {
-                        PromptModeSwitcherPills(
-                            currentType = "najePrompt",
-                            onSelectType = { targetType ->
-                                when (targetType) {
-                                    "najePrompt" -> Unit
-                                    "najeCv" -> OpenStudio.id = "cv"
-                                    "agent" -> OpenStudio.id = "agent"
-                                    "najeDeveloper" -> OpenStudio.id = "dev"
-                                    "najeSource" -> OpenStudio.id = "source"
-                                    "najeBrand" -> OpenStudio.id = "brand"
-                                    "creative" -> OpenStudio.id = "creative"
-                                    else -> {
-                                        Prefs.setLastChatType(ctx, targetType)
-                                        backDispatcher?.onBackPressed()
-                                    }
+                    PromptBottomModeBar(
+                        showPills = messages.isEmpty() && !busy && draft.isEmpty() && !imeOpen,
+                        activeContextText = lastReady?.prompt.orEmpty(),
+                        onSelectType = { targetType ->
+                            when (targetType) {
+                                "najePrompt" -> Unit
+                                "najeCv" -> OpenStudio.id = "cv"
+                                "agent" -> OpenStudio.id = "agent"
+                                "najeDeveloper" -> OpenStudio.id = "dev"
+                                "najeSource" -> OpenStudio.id = "source"
+                                "najeBrand" -> OpenStudio.id = "brand"
+                                "creative" -> OpenStudio.id = "creative"
+                                else -> {
+                                    Prefs.setLastChatType(ctx, targetType)
+                                    backDispatcher?.onBackPressed()
                                 }
-                            },
-                        )
-                    }
+                            }
+                        },
+                    )
                     PromptComposerDock(
                         draft = draft,
                         onDraftChange = { draft = it },
@@ -2392,6 +2916,7 @@ fun PromptStudio(preview: Boolean) {
                         val clean = renameDraft.trim()
                         if (clean.isNotEmpty()) {
                             sessionTitle = clean
+                            persistSession(titleOverride = clean)
                             Toast.makeText(
                                 ctx,
                                 if (Lang.en) "Chat renamed" else "تم تحديث اسم المحادثة",
@@ -2426,21 +2951,45 @@ fun PromptStudio(preview: Boolean) {
             },
             confirmButton = {
                 TextButton(
+                    enabled = !deletingChat,
                     onClick = {
+                        if (deletingChat) return@TextButton
                         showDeleteConfirmDialog = false
-                        runCatching {
-                            resetWorkspace()
+                        val targetId = chatId
+                        if (preview || targetId.isNullOrBlank()) {
+                            startNewPromptChat()
                             Toast.makeText(
                                 ctx,
                                 if (Lang.en) "Chat deleted" else "تم حذف المحادثة",
                                 Toast.LENGTH_SHORT,
                             ).show()
-                        }.onFailure {
-                            Toast.makeText(
-                                ctx,
-                                if (Lang.en) "Failed to delete chat" else "تعذّر حذف المحادثة",
-                                Toast.LENGTH_SHORT,
-                            ).show()
+                            return@TextButton
+                        }
+                        deletingChat = true
+                        scope.launch {
+                            try {
+                                PromptStore.deleteSessionLocal(ctx, targetId)
+                                if (!Backend.uid.isNullOrBlank()) {
+                                    runCatching { Backend.fsDelete("chats", targetId) }
+                                        .onFailure { err ->
+                                            logPromptFirestoreError(err, PromptFirestoreOp.DELETE, "chats/$targetId")
+                                        }
+                                }
+                                Toast.makeText(
+                                    ctx,
+                                    if (Lang.en) "Chat deleted" else "تم حذف المحادثة",
+                                    Toast.LENGTH_SHORT,
+                                ).show()
+                                startNewPromptChat()
+                            } catch (_: Throwable) {
+                                Toast.makeText(
+                                    ctx,
+                                    if (Lang.en) "Failed to delete chat" else "تعذّر حذف المحادثة",
+                                    Toast.LENGTH_SHORT,
+                                ).show()
+                            } finally {
+                                deletingChat = false
+                            }
                         }
                     },
                 ) { Text(if (Lang.en) "Delete" else "حذف", color = W.rose, fontWeight = FontWeight.Bold) }
@@ -3989,13 +4538,520 @@ private val PROMPT_MODE_SWITCH_CHIPS = listOf(
     PromptSwitchChip("image", "image", "توليد صور", "Create Images", LuImage),
     PromptSwitchChip("video", "video", "توليد فيديو", "Generate Video", LuFilm),
     PromptSwitchChip("agent", "agent", "وكيل ناجي", "Naje Agent", LuBotPrompt),
-    PromptSwitchChip("developer", "najeDeveloper", "طوّر مشروعي", "Upgrade My Project", LuCode2),
+    PromptSwitchChip("developer", "najeDeveloper", "طور مشروع الحالي", "Upgrade My Project", LuCode2),
     PromptSwitchChip("source", "najeSource", "من مصادرك", "From Sources", LuBookOpenPrompt),
     PromptSwitchChip("brand", "najeBrand", "ناجي براند", "Naje Brand", LuPalette),
     PromptSwitchChip("creative", "creative", "الاستوديو الإبداعي", "Creative Studio", LuSparkles),
     PromptSwitchChip("cv", "najeCv", "بناء سيرة ذاتية", "Resume / CV", LuFileText),
     PromptSwitchChip("voice", "voice", "استوديو الصوت", "Voice Studio", LuMic2Prompt),
+    PromptSwitchChip("workspace", "workspace_action", "موصلات Google", "Google Connectors", LuHardDrivePrompt),
 )
+
+/** G8-067: 1:1 port of PromptBottomModeBar + useSwitchChatMode + WorkspaceIntegrationModal (NajePrompt.tsx:1643-1664). */
+@Composable
+private fun PromptBottomModeBar(
+    showPills: Boolean,
+    activeContextText: String,
+    onSelectType: (String) -> Unit,
+) {
+    var workspaceModalOpen by remember { mutableStateOf(false) }
+
+    if (showPills) {
+        PromptModeSwitcherPills(
+            currentType = "najePrompt",
+            onSelectType = { targetType ->
+                if (targetType == "workspace_action") {
+                    workspaceModalOpen = true
+                } else {
+                    onSelectType(targetType)
+                }
+            },
+        )
+    }
+
+    if (workspaceModalOpen) {
+        PromptWorkspaceIntegrationModal(
+            activeContextText = activeContextText,
+            onClose = { workspaceModalOpen = false },
+        )
+    }
+}
+
+private data class WorkspaceToolSpec(
+    val id: String,
+    val label: String,
+    val icon: ImageVector,
+    val tint: Color,
+    val bg: Color,
+    val createUrl: String,
+)
+
+/** G8-067: 1:1 port of src/components/chat/WorkspaceIntegrationModal.tsx. */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun PromptWorkspaceIntegrationModal(
+    activeContextText: String,
+    onClose: () -> Unit,
+) {
+    val ctx = LocalContext.current
+    val clip = LocalClipboardManager.current
+    val dark = IsDark
+    val en = Lang.en
+
+    var activeTab by remember { mutableStateOf("create") } // create | drive
+    var selectedTool by remember { mutableStateOf("doc") } // doc | sheet | slides | form | note
+    var title by remember { mutableStateOf("") }
+    var content by remember(activeContextText) { mutableStateOf(activeContextText) }
+    var createdResult by remember { mutableStateOf<Pair<String, String>?>(null) } // title to url
+
+    val tools = remember {
+        listOf(
+            WorkspaceToolSpec("doc", "Google Docs", LuFileText, Color(0xFF3B82F6), Color(0x1A3B82F6), "https://docs.new"),
+            WorkspaceToolSpec("sheet", "Google Sheets", LuTablePrompt, Color(0xFF10B981), Color(0x1A10B981), "https://sheets.new"),
+            WorkspaceToolSpec("slides", "Google Slides", LuPresentationPrompt, Color(0xFFF59E0B), Color(0x1AF59E0B), "https://slides.new"),
+            WorkspaceToolSpec("form", "Google Forms", LuFileCheckPrompt, Color(0xFFA855F7), Color(0x1AA855F7), "https://forms.new"),
+            WorkspaceToolSpec("note", "Google Keep/Note", LuSparkles, Color(0xFFEAB308), Color(0x1AEAB308), "https://keep.google.com/"),
+        )
+    }
+
+    fun openExternalUrl(url: String) {
+        runCatching {
+            ctx.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+        }.onFailure {
+            Toast.makeText(
+                ctx,
+                if (en) "Couldn't open Google Workspace link" else "ما قدرنا نفتح رابط Google Workspace",
+                Toast.LENGTH_SHORT,
+            ).show()
+        }
+    }
+
+    fun executeCreate() {
+        val tool = tools.firstOrNull { it.id == selectedTool } ?: tools.first()
+        val dateStr = runCatching { SimpleDateFormat("yyyy/MM/dd", Locale.US).format(Date()) }.getOrDefault("")
+        val targetTitle = title.trim().ifBlank { if (en) "Naje Document - $dateStr" else "مستند ناجي - $dateStr" }
+        val payloadText = buildString {
+            if (targetTitle.isNotBlank()) append(targetTitle)
+            if (content.isNotBlank()) {
+                if (isNotEmpty()) append("\n\n")
+                append(content.trim())
+            }
+        }
+        if (payloadText.isNotBlank()) {
+            runCatching { clip.setText(AnnotatedString(payloadText)) }
+        }
+        createdResult = targetTitle to tool.createUrl
+        Toast.makeText(
+            ctx,
+            if (en) "Content copied — opening ${tool.label}" else "تم نسخ المحتوى — عم نفتح ${tool.label}",
+            Toast.LENGTH_SHORT,
+        ).show()
+        openExternalUrl(tool.createUrl)
+    }
+
+    val cardBg = if (dark) Color(0xFF13151E) else Color.White
+    val cardBorder = if (dark) Color(0x14FFFFFF) else Color(0xE6E4E4E7)
+    val subBarBg = if (dark) Color(0x4D18181B) else Color(0x80FAFAFA)
+    val dividerColor = if (dark) Color(0xCC27272A) else Color(0xCCE4E4E7)
+    val indigo = if (dark) Color(0xFF818CF8) else Color(0xFF4F46E5)
+    val indigoSolid = Color(0xFF4F46E5)
+    val fieldBg = if (dark) Color(0xFF18181B) else Color(0xFFFAFAFA)
+    val fieldBorder = if (dark) Color(0xFF27272A) else Color(0xE6E4E4E7)
+    val titleColor = if (dark) Color.White else Color(0xFF18181B)
+    val mutedColor = if (dark) Color(0xFFA1A1AA) else Color(0xFF71717A)
+
+    Dialog(
+        onDismissRequest = onClose,
+        properties = DialogProperties(usePlatformDefaultWidth = false),
+    ) {
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .background(Color.Black.copy(alpha = 0.6f))
+                .clickable(remember { MutableInteractionSource() }, null, onClick = onClose)
+                .padding(16.dp),
+            contentAlignment = Alignment.Center,
+        ) {
+            CompositionLocalProvider(LocalLayoutDirection provides if (en) LayoutDirection.Ltr else LayoutDirection.Rtl) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .widthIn(max = 576.dp)
+                        .heightIn(max = 680.dp)
+                        .clip(RoundedCornerShape(24.dp))
+                        .background(cardBg)
+                        .border(1.dp, cardBorder, RoundedCornerShape(24.dp))
+                        .clickable(remember { MutableInteractionSource() }, null) {},
+                ) {
+                    // Header
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 20.dp, vertical = 14.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(40.dp)
+                                .clip(RoundedCornerShape(14.dp))
+                                .background(Color(0x1A6366F1))
+                                .border(1.dp, Color(0x336366F1), RoundedCornerShape(14.dp)),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Icon(LuHardDrivePrompt, null, Modifier.size(20.dp), tint = indigo)
+                        }
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = if (en) "Google Workspace Connectors" else "موصلات Google Workspace الذكية",
+                                color = titleColor,
+                                fontSize = 14.sp,
+                                fontWeight = FontWeight.Bold,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                            Text(
+                                text = if (en) "Connected directly to Docs, Sheets, Drive, Slides & Forms"
+                                else "ربط مباشر مع Docs, Sheets, Drive, Slides و Forms",
+                                color = mutedColor,
+                                fontSize = 11.sp,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
+                        Box(
+                            modifier = Modifier
+                                .size(32.dp)
+                                .clip(RoundedCornerShape(10.dp))
+                                .clickable(onClick = onClose),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Icon(LuX, if (en) "Close" else "إغلاق", Modifier.size(16.dp), tint = mutedColor)
+                        }
+                    }
+
+                    HorizontalDivider(color = dividerColor)
+
+                    // Tabs (Instant Create & Export / Browse Google Drive)
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .background(subBarBg)
+                            .padding(horizontal = 20.dp),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        listOf(
+                            "create" to (if (en) "Instant Create & Export" else "إنشاء وتصدير فوري"),
+                            "drive" to (if (en) "Browse Google Drive" else "استعراض ملفات Google Drive"),
+                        ).forEach { (tabId, tabLabel) ->
+                            val isSel = activeTab == tabId
+                            Column(
+                                modifier = Modifier
+                                    .clickable { activeTab = tabId }
+                                    .padding(top = 10.dp),
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                            ) {
+                                Text(
+                                    text = tabLabel,
+                                    color = if (isSel) indigo else mutedColor,
+                                    fontSize = 12.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 6.dp),
+                                )
+                                Box(
+                                    modifier = Modifier
+                                        .width(96.dp)
+                                        .height(2.dp)
+                                        .background(if (isSel) indigo else Color.Transparent),
+                                )
+                            }
+                        }
+                    }
+
+                    HorizontalDivider(color = dividerColor)
+
+                    // Body
+                    Column(
+                        modifier = Modifier
+                            .weight(1f, fill = false)
+                            .fillMaxWidth()
+                            .verticalScroll(rememberScrollState())
+                            .padding(20.dp),
+                        verticalArrangement = Arrangement.spacedBy(16.dp),
+                    ) {
+                        if (activeTab == "create") {
+                            // Tool selector
+                            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                Text(
+                                    text = if (en) "Select Workspace Tool:" else "اختر الأداة المطلوبة:",
+                                    color = mutedColor,
+                                    fontSize = 11.sp,
+                                    fontWeight = FontWeight.Bold,
+                                )
+                                FlowRow(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                                ) {
+                                    tools.forEach { tool ->
+                                        val isSel = selectedTool == tool.id
+                                        val tileShape = RoundedCornerShape(12.dp)
+                                        Column(
+                                            modifier = Modifier
+                                                .width(102.dp)
+                                                .clip(tileShape)
+                                                .background(
+                                                    if (isSel) (if (dark) Color(0x661E1B4B) else Color(0xB3EEF2FF))
+                                                    else Color.Transparent,
+                                                )
+                                                .border(
+                                                    width = if (isSel) 1.5.dp else 1.dp,
+                                                    color = if (isSel) Color(0xFF6366F1) else fieldBorder,
+                                                    shape = tileShape,
+                                                )
+                                                .clickable { selectedTool = tool.id }
+                                                .padding(10.dp),
+                                            horizontalAlignment = Alignment.CenterHorizontally,
+                                            verticalArrangement = Arrangement.spacedBy(6.dp),
+                                        ) {
+                                            Box(
+                                                modifier = Modifier
+                                                    .size(32.dp)
+                                                    .clip(RoundedCornerShape(8.dp))
+                                                    .background(tool.bg),
+                                                contentAlignment = Alignment.Center,
+                                            ) {
+                                                Icon(tool.icon, null, Modifier.size(16.dp), tint = tool.tint)
+                                            }
+                                            Text(
+                                                text = tool.label,
+                                                color = titleColor,
+                                                fontSize = 10.sp,
+                                                fontWeight = FontWeight.Bold,
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis,
+                                                textAlign = TextAlign.Center,
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+
+                            // Title input
+                            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                Text(
+                                    text = if (en) "Document Title:" else "عنوان الملف:",
+                                    color = mutedColor,
+                                    fontSize = 11.sp,
+                                    fontWeight = FontWeight.Bold,
+                                )
+                                Box(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .height(40.dp)
+                                        .clip(RoundedCornerShape(12.dp))
+                                        .background(fieldBg)
+                                        .border(1.dp, fieldBorder, RoundedCornerShape(12.dp))
+                                        .padding(horizontal = 12.dp),
+                                    contentAlignment = Alignment.CenterStart,
+                                ) {
+                                    if (title.isEmpty()) {
+                                        Text(
+                                            text = if (en) "e.g., Q2 Report - Naje" else "مثال: تقرير الربع السنوي - ناجي",
+                                            color = Color(0xFFA1A1AA),
+                                            fontSize = 12.sp,
+                                            maxLines = 1,
+                                        )
+                                    }
+                                    BasicTextField(
+                                        value = title,
+                                        onValueChange = { title = it },
+                                        singleLine = true,
+                                        textStyle = TextStyle(color = titleColor, fontSize = 12.sp, textDirection = TextDirection.Content),
+                                        cursorBrush = SolidColor(indigo),
+                                        modifier = Modifier.fillMaxWidth(),
+                                    )
+                                }
+                            }
+
+                            // Content textarea
+                            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                Text(
+                                    text = if (en) "Content or Data:" else "المحتوى أو البيانات:",
+                                    color = mutedColor,
+                                    fontSize = 11.sp,
+                                    fontWeight = FontWeight.Bold,
+                                )
+                                Box(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .heightIn(min = 96.dp, max = 160.dp)
+                                        .clip(RoundedCornerShape(12.dp))
+                                        .background(fieldBg)
+                                        .border(1.dp, fieldBorder, RoundedCornerShape(12.dp))
+                                        .padding(12.dp),
+                                ) {
+                                    if (content.isEmpty()) {
+                                        Text(
+                                            text = if (en) "Enter content or leave blank for default…"
+                                            else "اكتب النص أو اتركه فاضي للإنشاء السريع…",
+                                            color = Color(0xFFA1A1AA),
+                                            fontSize = 12.sp,
+                                        )
+                                    }
+                                    BasicTextField(
+                                        value = content,
+                                        onValueChange = { content = it },
+                                        textStyle = TextStyle(color = titleColor, fontSize = 12.sp, lineHeight = 18.sp, textDirection = TextDirection.Content),
+                                        cursorBrush = SolidColor(indigo),
+                                        modifier = Modifier.fillMaxWidth().heightIn(min = 72.dp),
+                                    )
+                                }
+                            }
+
+                            // Created result banner
+                            createdResult?.let { (resTitle, resUrl) ->
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .clip(RoundedCornerShape(16.dp))
+                                        .background(if (dark) Color(0x66064E3B) else Color(0xFFECFDF5))
+                                        .border(1.dp, if (dark) Color(0x99065F46) else Color(0xFFA7F3D0), RoundedCornerShape(16.dp))
+                                        .padding(12.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                ) {
+                                    Icon(LuCheckCirclePrompt, null, Modifier.size(18.dp), tint = if (dark) Color(0xFF34D399) else Color(0xFF059669))
+                                    Column(modifier = Modifier.weight(1f)) {
+                                        Text(
+                                            text = resTitle,
+                                            color = if (dark) Color(0xFFA7F3D0) else Color(0xFF064E3B),
+                                            fontSize = 12.sp,
+                                            fontWeight = FontWeight.Bold,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis,
+                                        )
+                                        Text(
+                                            text = if (en) "Ready to paste in Google Workspace" else "جاهز للصق والفتح في Google Workspace",
+                                            color = if (dark) Color(0xFF34D399) else Color(0xFF047857),
+                                            fontSize = 10.sp,
+                                        )
+                                    }
+                                    Row(
+                                        modifier = Modifier
+                                            .clip(RoundedCornerShape(8.dp))
+                                            .background(Color(0xFF059669))
+                                            .clickable { openExternalUrl(resUrl) }
+                                            .padding(horizontal = 10.dp, vertical = 6.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(4.dp),
+                                    ) {
+                                        Text(if (en) "Open in Google" else "فتح في Google", color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                                        Icon(LuExternalLinkPrompt, null, Modifier.size(12.dp), tint = Color.White)
+                                    }
+                                }
+                            }
+                        } else {
+                            // Browse Google Drive tab
+                            Column(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(vertical = 20.dp),
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                                verticalArrangement = Arrangement.spacedBy(12.dp),
+                            ) {
+                                Box(
+                                    modifier = Modifier
+                                        .size(48.dp)
+                                        .clip(RoundedCornerShape(16.dp))
+                                        .background(Color(0x1A6366F1))
+                                        .border(1.dp, Color(0x336366F1), RoundedCornerShape(16.dp)),
+                                    contentAlignment = Alignment.Center,
+                                ) {
+                                    Icon(LuHardDrivePrompt, null, Modifier.size(22.dp), tint = indigo)
+                                }
+                                Text(
+                                    text = if (en) "Open your Google Drive files directly."
+                                    else "افتح ملفاتك في Google Drive مباشرة.",
+                                    color = mutedColor,
+                                    fontSize = 12.sp,
+                                    textAlign = TextAlign.Center,
+                                )
+                                Row(
+                                    modifier = Modifier
+                                        .height(36.dp)
+                                        .clip(RoundedCornerShape(12.dp))
+                                        .background(indigoSolid)
+                                        .clickable { openExternalUrl("https://drive.google.com/drive/my-drive") }
+                                        .padding(horizontal = 16.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                ) {
+                                    Text(
+                                        text = if (en) "Open Google Drive" else "فتح Google Drive",
+                                        color = Color.White,
+                                        fontSize = 12.sp,
+                                        fontWeight = FontWeight.Bold,
+                                    )
+                                    Icon(LuExternalLinkPrompt, null, Modifier.size(14.dp), tint = Color.White)
+                                }
+                            }
+                        }
+                    }
+
+                    HorizontalDivider(color = dividerColor)
+
+                    // Footer
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .background(subBarBg)
+                            .padding(horizontal = 20.dp, vertical = 12.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(5.dp),
+                            modifier = Modifier.weight(1f),
+                        ) {
+                            Icon(LuCheckCirclePrompt, null, Modifier.size(14.dp), tint = Color(0xFF10B981))
+                            Text(
+                                text = if (en) "Encrypted & Secured via Google OAuth" else "اتصال مشفر وآمن عبر Google OAuth",
+                                color = mutedColor,
+                                fontSize = 10.sp,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
+                        if (activeTab == "create") {
+                            Spacer(Modifier.width(8.dp))
+                            Row(
+                                modifier = Modifier
+                                    .height(36.dp)
+                                    .pressScale(.98f)
+                                    .clip(RoundedCornerShape(12.dp))
+                                    .background(indigoSolid)
+                                    .clickable { executeCreate() }
+                                    .padding(horizontal = 14.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            ) {
+                                Icon(LuPlus, null, Modifier.size(14.dp), tint = Color.White)
+                                Text(
+                                    text = if (en) "Create File Now" else "إنشاء الملف الآن",
+                                    color = Color.White,
+                                    fontSize = 12.sp,
+                                    fontWeight = FontWeight.Bold,
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
 
 @Composable
 private fun PromptModeSwitcherPills(

@@ -189,6 +189,8 @@ object Backend {
         }
     }
 
+    suspend fun idToken(): String? = runCatching { token(force = false) }.getOrNull()
+
     private suspend fun raw(url: String, body: JSONObject?, method: String? = null): String = withContext(Dispatchers.IO) {
         var force = false
         while (true) {
@@ -472,12 +474,13 @@ object Backend {
     fun ctx(studio: String?, mode: String?, extra: JSONObject? = null) = JSONObject().put("platform", "android").put("locale", if (Lang.en) "en" else "ar")
         .put("surface", studio ?: "chat").put("mode", mode).apply { extra?.keys()?.forEach { put(it, extra.get(it)) } }
 
-    suspend fun chatTurn(history: List<Msg>, tier: String?, context: JSONObject, userMemory: JSONObject? = null): JSONObject {
+    suspend fun chatTurn(history: List<Msg>, tier: String?, context: JSONObject, userMemory: JSONObject? = null, najeComputer: Boolean = false): JSONObject {
         val arr = JSONArray()
         history.filter { it.role == "user" || it.role == "assistant" }.takeLast(8).forEach {
             arr.put(JSONObject().put("role", if (it.role == "user") "user" else "model").put("content", it.memoryText().take(4000))) }
         val b = JSONObject().put("messages", arr).put("projectContext", context)
         if (tier != null) b.put("modelTier", tier); if (userMemory != null) b.put("userMemory", userMemory)
+        if (najeComputer) b.put("najeComputer", true)
         return call("/api/agent/chat-turn", b)
     }
     suspend fun proposePlan(prompt: String, context: JSONObject) =

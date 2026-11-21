@@ -573,6 +573,27 @@ fun NajeComputerUseCard(data: ComputerUseData, modifier: Modifier = Modifier) {
                 }
             }
 
+            // Open Live Naje Computer desktop when a sessionId is present
+            data.sessionId?.trim()?.takeIf { it.isNotBlank() && it != "null" }?.let { sid ->
+                Row(
+                    Modifier
+                        .clip(RoundedCornerShape(10.dp))
+                        .background(W.ink)
+                        .clickable { NajeComputerDesktop.open(sid) }
+                        .padding(horizontal = 12.dp, vertical = 7.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    Icon(LuMonitor, null, Modifier.size(14.dp), tint = W.inverse)
+                    Text(
+                        NajeComputerCopy.openDesktopLabel,
+                        color = W.inverse,
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.Bold,
+                    )
+                }
+            }
+
             // Collapsible Steps List
             AnimatedVisibility(
                 visible = showSteps && data.steps.isNotEmpty(),

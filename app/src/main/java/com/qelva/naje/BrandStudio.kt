@@ -142,6 +142,7 @@ private object BrandSamples {
     val sub = if (preview) PreviewFlags.sub else ""
     // One Naje Brand chat = one session: header tab, the embedded studio form, the pre-job conversation and the brief in progress.
     var chatId by rememberSaveable { mutableStateOf((if (preview) null else BrandStore.lastId(ctx)) ?: BrandSessions.newId()) }   // reopening Naje Brand resumes the last conversation
+    val najeComputer = rememberNajeComputerState(chatId)
     val session = remember(chatId) { BrandSessions.get(if (preview) null else ctx, chatId).also { if (preview) previewBrandSession(it, sub) } }
     var briefBusy by remember { mutableStateOf(false) }
     var kind by remember { mutableStateOf(BRAND_KINDS[0]) }
@@ -276,6 +277,7 @@ private object BrandSamples {
             delay(2500)
             val j = runCatching { Backend.v1Get("/brand/jobs/$id") }.getOrNull()?.let { normJob(it) } ?: continue
             job = j
+            extractComputerSessionId(j)?.let { najeComputer.noteSession(it) }
             // t416u: the designer's own live events feed the shared background-task dock.
             BgTasks.update(id, j.optJSONArray("events").objs().filter { it.optString("kind") != "say" }.map { it.optString("text") })
             if (j.optString("status") != "running") {
@@ -297,8 +299,10 @@ private object BrandSamples {
                     val q = runCatching { Backend.v1("/brand/quote", qBody) }.getOrNull()
                     val body = JSONObject().put("brief", pending).put("kind", "auto").put("model", textModel).put("image_model", brandImageModel(q)).put("parent_id", parent)
                     q?.optDouble("max_points")?.takeIf { !it.isNaN() }?.let { body.put("max_points", it) }
+                    if (najeComputer.enabled) body.put("najeComputer", true)
                     val created = runCatching { Backend.v1("/brand/jobs", body) }.getOrNull()
                     if (created != null) {
+                        extractComputerSessionId(created)?.let { najeComputer.noteSession(it) }
                         val jid = created.optString("id")
                         job = JSONObject().put("id", jid).put("status", "running").put("brief", j.optString("brief").ifBlank { pending })
                             .put("instruction", pending).put("version", j.optInt("version", 1) + 1).put("events", JSONArray())
@@ -320,9 +324,11 @@ private object BrandSamples {
             .put("files", JSONArray(files.map { JSONObject().put("name", it.name).put("mime_type", it.mime).put("data", it.b64()) }))
         quote?.optDouble("max_points")?.takeIf { !it.isNaN() }?.let { body.put("max_points", it) }
         editId?.let { body.put("parent_id", it); region?.let { r -> body.put("region", r.json()) } }
+        if (najeComputer.enabled) body.put("najeComputer", true)
         scope.launch {
             runCatching { Backend.v1("/brand/jobs", body) }
                 .onSuccess { j ->
+                    extractComputerSessionId(j)?.let { najeComputer.noteSession(it) }
                     job = JSONObject().put("id", j.optString("id")).put("status", "running").put("brief", job?.optString("brief")?.takeIf { editId != null } ?: text)
                         .put("instruction", if (editId != null) text else JSONObject.NULL).put("version", (job?.optInt("version", 1) ?: 0) + if (editId != null) 1 else 0).put("events", JSONArray())
                     input = ""; attachments = emptyList(); region = null; selecting = false
@@ -385,7 +391,7 @@ private object BrandSamples {
         scope.launch {
             var endStatus = "done"
             try {
-                runCatching { BrandBriefApi.start(chatId, text, atts, studio, textModel, brandImageModel(null)) }
+                runCatching { BrandBriefApi.start(chatId, text, atts, studio, textModel, brandImageModel(null), najeComputer = najeComputer.enabled) }
                     .onSuccess { applyBrief(it) }
                     .onFailure { e ->
                         if (e is BrandBriefApi.Unsupported) startLegacy(text, files.map { it.first }, echo = false)   // older server: keep the old quote → jobs flow
@@ -407,7 +413,7 @@ private object BrandSamples {
         scope.launch {
             var endStatus = "done"
             try {
-                runCatching { BrandBriefApi.answer(id, chatId, answers, text, skip) }
+                runCatching { BrandBriefApi.answer(id, chatId, answers, text, skip, najeComputer = najeComputer.enabled) }
                     .onSuccess { applyBrief(it) }
                     .onFailure { e ->
                         endStatus = "failed"
@@ -448,6 +454,7 @@ private object BrandSamples {
                 // Contract: POST /brand/jobs {brief_id, max_points}. 409 = brief_busy (retry), quote_changed (re-quote) or brief_not_ready.
                 val body = JSONObject().put("brief_id", br.id).put("chat_id", chatId)
                 q?.optDouble("max_points")?.takeIf { !it.isNaN() }?.let { body.put("max_points", it) }
+                if (najeComputer.enabled) body.put("najeComputer", true)
                 res = runCatching { Backend.v1("/brand/jobs", body) }
                 val e = res.exceptionOrNull() as? ApiError
                 if (e?.code != 409) break
@@ -463,6 +470,7 @@ private object BrandSamples {
                 if (nq != null) q = nq
             }
             res?.onSuccess { j ->
+                extractComputerSessionId(j)?.let { najeComputer.noteSession(it) }
                 val jid = j.optString("id")
                 job = JSONObject().put("id", jid).put("status", "running").put("brief", label).put("instruction", JSONObject.NULL).put("version", 1).put("events", JSONArray())
                 session.brief = null; quote = null; region = null; selecting = false
@@ -595,14 +603,18 @@ private object BrandSamples {
                     if (!editing && legacyKinds) add(MenuGroup(b("شو بدك نصمّم؟", "What are we designing?"), listOf(
                         MenuRow(LuSparkles, autoLabel, b("ناجي بيعرف النوع من وصفك", "Naje picks the type from your brief"), on = autoKind) { autoKind = true }) +
                         BRAND_KINDS.map { k -> MenuRow(when (k.second) { "ad" -> LuTrendingUp; "kit" -> LuLayoutGrid; else -> LuPalette }, k.first, brandKindSub(k.second), on = !autoKind && kind == k) { autoKind = false; kind = k } }))
-                    add(MenuGroup(null, listOf(MenuRow(LuPalette, b("استديو", "Studio"), b("عبّي التفاصيل بمربعات وأزرار", "Fill in the details with boxes and buttons")) { session.tab = "studio" })))
+                    add(MenuGroup(null, listOf(
+                        MenuRow(LuPalette, b("استديو", "Studio"), b("عبّي التفاصيل بمربعات وأزرار", "Fill in the details with boxes and buttons")) { session.tab = "studio" },
+                        najeComputerMenuRow(najeComputer, ctx),
+                    )))
                 }
                 val note: String? = null // owner note: no price lines; real token cost is metered
                 val smart = if (legacyKinds && (autoKind || editing)) listOfNotNull(if (!editing) shownKind?.first else null, decided?.optString("image_strategy")?.let { brandStrategyLabel(it) }) else emptyList()
                 val core = "Naje Core" to "core"
                 Composer(input, { input = it }, (busy && job?.optString("status") != "running") || briefBusy, studio, if (autoKind) autoLabel else kind.first, {},
                     core, {}, onAttach = { if (attachments.size < 6) picker.launch(BRAND_FILE_TYPES) }, tiers = listOf(core),
-                    menu = menu, note = null, modeRows = false, glass = true, holdSend = attachments.any { it.loading }) { send() }
+                    menu = menu, note = null, modeRows = false, glass = true, holdSend = attachments.any { it.loading },
+                    najeComputer = najeComputer) { send() }
                 }
             }
               }

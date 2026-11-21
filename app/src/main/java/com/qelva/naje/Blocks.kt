@@ -20,6 +20,7 @@ import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.Send
+import androidx.compose.material.icons.outlined.*
 import androidx.compose.material.icons.outlined.Check
 import androidx.compose.material.icons.outlined.ContentCopy
 import androidx.compose.material.icons.outlined.Share
@@ -356,151 +357,371 @@ private fun NajeWidgetStreamingSkeleton(label: String) {
 }
 
 /* ============================================================================
- * G3-046: SEMANTIC ICON & DOMAIN RESOLUTION (najeSemanticIcons + visual decision)
+ * G3-046 & G3-059: SEMANTIC ICON & DOMAIN RESOLUTION (najeSemanticIcons.tsx 1:1)
  * ============================================================================ */
 
-private val VALID_DOMAINS = setOf(
-    "git", "code", "ai", "cloud", "security", "design",
-    "business", "science", "history", "geography", "general",
-)
-
 private val ICON_ALIASES = mapOf(
-    "tick" to "check",
-    "done" to "check",
-    "verify" to "check",
-    "chain" to "link",
-    "connect" to "link",
-    "partner" to "handshake",
-    "deal" to "handshake",
-    "color" to "palette",
-    "colors" to "palette",
-    "theme" to "palette",
-    "web" to "globe",
-    "internet" to "globe",
-    "world" to "globe",
-    "photo" to "image",
-    "picture" to "image",
-    "team" to "users",
-    "group" to "users",
-    "bolt" to "zap",
-    "fast" to "zap",
-    "flash" to "zap",
-    "idea" to "light",
-    "bulb" to "light",
-    "goal" to "target",
-    "aim" to "target",
-    "github" to "github-auth",
-    "github-auth" to "github-auth",
-    "oauth" to "github-auth",
-    "repo-tree" to "repo-tree",
-    "tree" to "repo-tree",
-    "pr-diff" to "pr-diff",
-    "diff" to "pr-diff",
-    "pr" to "pr-diff",
-    "bot" to "agent",
-    "ai" to "spark",
-    "sparkles" to "spark",
-    "doc" to "book",
-    "docs" to "book",
-    "folder" to "repo",
-    "repository" to "repo",
-    "db" to "server",
-    "database" to "server",
-    "lock" to "shield",
-    "auth" to "key",
-    "token" to "key",
-)
+    // Culinary & kitchen
+    "flame" to "flame", "fire" to "flame", "bake" to "flame", "oven" to "flame",
+    "cook" to "chef", "chef" to "chef", "chef-hat" to "chef", "kitchen" to "chef", "recipe" to "chef",
+    "utensils" to "utensils", "cutlery" to "utensils", "serve" to "utensils", "food" to "utensils",
+    "pizza" to "pizza",
+    "wheat" to "wheat", "dough" to "wheat", "flour" to "wheat", "bread" to "wheat", "grain" to "wheat",
+    "soup" to "soup", "sauce" to "soup", "bowl" to "soup",
+    "coffee" to "coffee", "drink" to "coffee", "tea" to "coffee",
+    "timer" to "timer", "stopwatch" to "timer",
+    "clock" to "clock", "time" to "clock",
+    "droplet" to "droplet", "droplets" to "droplet", "water" to "droplet", "oil" to "droplet", "liquid" to "droplet",
+    "leaf" to "leaf", "herb" to "leaf", "plant" to "leaf", "nature" to "leaf", "eco" to "leaf",
+    "sun" to "sun", "weather" to "sun",
+    "snowflake" to "snowflake", "cold" to "snowflake", "freeze" to "snowflake",
+    "moon" to "moon", "sleep" to "moon", "night" to "moon",
+    "thermometer" to "thermometer", "temp" to "thermometer",
+    "scale" to "scale", "weight" to "scale", "balance" to "scale", "measure" to "scale",
 
-private val KNOWN_ICON_KEYS = setOf(
-    "number", "github-auth", "repo-tree", "pr-diff",
-    "user", "agent", "server", "repo", "check", "key", "layers", "search",
-    "link", "handshake", "cloud", "palette", "spark", "book", "shield",
-    "globe", "image", "star", "users", "zap", "code", "light", "target",
+    // Science, Biology & Medical
+    "atom" to "atom", "physics" to "atom", "energy" to "atom",
+    "flask" to "flask", "chemistry" to "flask", "lab" to "flask", "experiment" to "flask",
+    "microscope" to "microscope", "research" to "microscope",
+    "dna" to "dna", "genetics" to "dna", "biology" to "dna", "cell" to "dna",
+    "brain" to "brain", "mind" to "brain", "neuro" to "brain", "neural" to "brain",
+    "heart" to "heart",
+    "heart-pulse" to "heart-pulse", "pulse" to "heart-pulse", "health" to "heart-pulse",
+    "medical" to "stethoscope", "stethoscope" to "stethoscope", "doctor" to "stethoscope",
+    "activity" to "activity", "signal" to "activity",
+    "radio" to "radio", "sensory" to "radio", "wave" to "radio",
+    "zap" to "zap", "lightning" to "zap", "electric" to "zap", "fast" to "zap", "bolt" to "zap", "flash" to "zap",
+
+    // Technology & Software
+    "cpu" to "cpu", "agent" to "cpu", "bot" to "cpu", "chip" to "cpu", "processor" to "cpu", "ai" to "cpu", "model" to "cpu",
+    "database" to "database", "db" to "database", "storage" to "database",
+    "server" to "server", "backend" to "server", "api" to "server",
+    "code" to "code", "dev" to "code",
+    "terminal" to "terminal", "cli" to "terminal",
+    "repo" to "repo", "git" to "repo", "folder" to "repo", "repository" to "repo",
+    "branch" to "branch",
+    "key" to "key", "auth" to "key", "oauth" to "key", "token" to "key",
+    "shield" to "shield", "security" to "shield", "safe" to "shield",
+    "lock" to "lock", "privacy" to "lock",
+    "globe" to "globe", "web" to "globe", "world" to "globe", "internet" to "globe",
+    "cloud" to "cloud",
+    "image" to "image", "photo" to "image", "picture" to "image",
+    "github" to "github-auth", "github-auth" to "github-auth",
+    "repo-tree" to "repo-tree", "tree" to "repo-tree",
+    "pr-diff" to "pr-diff", "diff" to "pr-diff", "pr" to "pr-diff",
+
+    // Travel & Places
+    "plane" to "plane", "flight" to "plane", "travel" to "plane", "trip" to "plane",
+    "compass" to "compass", "explore" to "compass", "navigate" to "compass",
+    "map-pin" to "map-pin", "pin" to "map-pin", "location" to "map-pin", "place" to "map-pin",
+    "building" to "building", "hotel" to "building", "city" to "building", "office" to "building",
+
+    // Business, Finance & Productivity
+    "briefcase" to "briefcase", "work" to "briefcase", "business" to "briefcase", "job" to "briefcase",
+    "wallet" to "wallet", "money" to "wallet", "budget" to "wallet", "pay" to "wallet",
+    "coins" to "coins", "price" to "coins",
+    "chart" to "chart", "analytics" to "chart", "data" to "chart", "stats" to "chart",
+    "trend" to "trend", "growth" to "trend", "profit" to "trend",
+    "graduation" to "graduation", "study" to "graduation", "education" to "graduation", "university" to "graduation",
+    "book" to "book", "read" to "book", "learn" to "book", "docs" to "book",
+    "pen" to "pen", "write" to "pen", "edit" to "pen", "design" to "pen",
+    "file" to "file", "doc" to "file", "document" to "file",
+    "light" to "light", "idea" to "light", "tip" to "light", "bulb" to "light",
+    "target" to "target", "goal" to "target", "focus" to "target", "aim" to "target",
+    "flag" to "flag", "milestone" to "flag", "finish" to "flag",
+    "award" to "award", "badge" to "award",
+    "star" to "star",
+    "spark" to "spark", "sparkles" to "spark", "magic" to "spark",
+    "tick" to "tick", "check" to "tick", "done" to "tick", "verify" to "tick",
+    "users" to "users", "team" to "users", "community" to "users", "group" to "users",
+    "user" to "user", "person" to "user", "profile" to "user",
+    "handshake" to "handshake", "partner" to "handshake", "deal" to "handshake",
+    "chat" to "chat", "message" to "chat", "feedback" to "chat",
+
+    // Media, DIY, Commerce, Fitness
+    "camera" to "camera",
+    "video" to "film", "film" to "film",
+    "music" to "music", "audio" to "music", "sound" to "music",
+    "palette" to "palette", "art" to "palette", "color" to "palette", "colors" to "palette", "theme" to "palette",
+    "wrench" to "wrench", "tool" to "wrench", "fix" to "wrench", "repair" to "wrench",
+    "hammer" to "hammer", "build" to "hammer",
+    "package" to "package", "box" to "package",
+    "bag" to "bag", "shop" to "bag", "store" to "bag",
+    "truck" to "truck", "delivery" to "truck", "ship" to "truck",
+    "dumbbell" to "dumbbell", "workout" to "dumbbell", "fitness" to "dumbbell", "gym" to "dumbbell",
+    "trophy" to "trophy", "win" to "trophy", "sport" to "trophy",
+    "layers" to "layers", "step" to "layers",
+    "search" to "search", "find" to "search",
+    "link" to "link", "chain" to "link", "connect" to "link",
+    "eye" to "eye", "view" to "eye", "watch" to "eye",
+    "number" to "number",
 )
 
 internal fun resolveExplicitIcon(raw: String?): String? {
-    val s = raw?.trim()?.lowercase()?.takeIf { it.isNotBlank() } ?: return null
-    val mapped = ICON_ALIASES[s] ?: s
-    return mapped.takeIf { it in KNOWN_ICON_KEYS }
+    if (raw.isNullOrBlank()) return null
+    val clean = raw.trim().lowercase().replace(Regex("^[^a-z0-9-]+|[^a-z0-9-]+$"), "")
+    if (clean.isEmpty()) return null
+    return ICON_ALIASES[clean]
 }
 
+private const val AR_WB = "(?:^|[\\s،,.;:!?()«»\"'\\-—])(?:ال|و|ب|ل|ف|ك)?"
+private const val AR_WE = "(?=[\\s،,.;:!?()«»\"'\\-—]|$)"
+
+private val DOMAIN_SIGNALS: List<Pair<String, List<Regex>>> = listOf(
+    "culinary" to listOf(
+        Regex("$AR_WB(?:بيتزا|عجين|عجينة|دقيق|طحين|خميرة|صلصة|طماطم|جبن|جبنة|موزاريلا|فرن|خبز|طهي|طبخ|وصفة|مقادير|ملعقة|زيت\\s+زيتون|تخمير|شواء|قلي|تتبيلة|مكونات|مقرمش|طعام|وجبة|سلطة|شوربة|كيك|معجنات|باستا|أرز|لحم|دجاج|سمك)$AR_WE", RegexOption.IGNORE_CASE),
+        Regex("\\b(pizza|dough|flour|yeast|sauce|tomato|cheese|mozzarella|oven|bake|baking|cook|cooking|recipe|ingredients|kitchen|culinary|roast|simmer|knead|slice|serve)\\b", RegexOption.IGNORE_CASE),
+    ),
+    "biology_med" to listOf(
+        Regex("$AR_WB(?:جهاز\\s+عصبي|خلية\\s+عصبية|خلايا\\s+عصبية|سيال\\s+عصبي|حبل\\s+شوكي|دماغ|مخ|أعصاب|عصب|تشريح|فيسيولوجيا|عضلة|عضلات|غدد|قلب|شرايين|رئة|دم|مناعة|هرمون|جينات|بكتيريا|فيروس|تشخيص|علاج|طبي|مريض|دواء|مستشفى|أعضاء\\s+الحس)$AR_WE", RegexOption.IGNORE_CASE),
+        Regex("\\b(nervous\\s+system|neuron|synapse|spinal\\s+cord|brain|anatomy|physiology|organ|gland|muscle|heart|blood|immune|hormone|gene|dna|medical|clinical|patient|diagnosis)\\b", RegexOption.IGNORE_CASE),
+    ),
+    "ai_ml" to listOf(
+        Regex("ذكاء\\s+اصطناعي|تعلم\\s+آلي|تعلم\\s+عميق|شبكات\\s+عصبية|نموذج\\s+لغوي|تدريب\\s+النموذج|استدلال|خوارزمية|بيانات\\s+التدريب|توليد\\s+النصوص|تضمين|وكلاء\\s+ذكية", RegexOption.IGNORE_CASE),
+        Regex("\\b(artificial\\s+intelligence|machine\\s+learning|deep\\s+learning|neural\\s+network|transformer|llm|dataset|training|inference|embedding|fine-tun|prompt\\s+engineering|ai\\s+model)\\b", RegexOption.IGNORE_CASE),
+    ),
+    "software_git" to listOf(
+        Regex("\\b(github|git|pull\\s+request|commit|branch|repository|repo|diff|typescript|javascript|react|node\\.js|express|docker|kubernetes|api|endpoint|backend|frontend|database|sql|deploy)\\b", RegexOption.IGNORE_CASE),
+        Regex("جيت\\s*هاب|جيت\\s*هب|مستودع\\s+الكود|فرع\\s+برمجي|دمج\\s+الكود|برمجة|تطوير\\s+برمج|خادم|سيرفر|واجهة\\s+برمجية|قاعدة\\s+بيانات|كود\\s+برمجي", RegexOption.IGNORE_CASE),
+    ),
+    "security" to listOf(
+        Regex("أمن\\s+سيبراني|تشفير|اختراق|ثغرة|جدار\\s+حماية|مصادقة|كلمة\\s+مرور|صلاحيات\\s+الوصول|توكن|حماية\\s+البيانات", RegexOption.IGNORE_CASE),
+        Regex("\\b(cybersecurity|encryption|oauth|jwt|firewall|vulnerability|authentication|2fa|zero-trust|ssl|tls)\\b", RegexOption.IGNORE_CASE),
+    ),
+    "finance_business" to listOf(
+        Regex("$AR_WB(?:ميزانية|استثمار|أرباح|عائد|تسويق|مبيعات|عملاء|خطة\\s+عمل|مشروع\\s+تجاري|تسعير|تمويل|ضريبة|محاسبة|تدفق\\s+نقدي|شركة\\s+ناشئة|ربح|رأس\\s+مال)$AR_WE", RegexOption.IGNORE_CASE),
+        Regex("\\b(budget|investment|revenue|profit|roi|marketing|sales|startup|business\\s+plan|pricing|finance|accounting|cash\\s+flow|client)\\b", RegexOption.IGNORE_CASE),
+    ),
+    "education_study" to listOf(
+        Regex("$AR_WB(?:مذاكرة|دراسة|امتحان|اختبار|طالب|جامعة|منهج|درس|بحث\\s+علمي|تلخيص|حفظ|مراجعة|أكاديمي|شهادة)$AR_WE", RegexOption.IGNORE_CASE),
+        Regex("\\b(study|exam|student|university|curriculum|lecture|academic|flashcard|revision|memorize|homework)\\b", RegexOption.IGNORE_CASE),
+    ),
+    "travel_geo" to listOf(
+        Regex("$AR_WB(?:سفر|رحلة|سياحة|مطار|طيران|فندق|حجز|وجهة|تأشيرة|جواز\\s+سفر|جدول\\s+سياحي|معالم|إجازة|تذكرة)$AR_WE", RegexOption.IGNORE_CASE),
+        Regex("\\b(travel|trip|flight|airport|hotel|itinerary|destination|visa|passport|vacation|tourism|landmark)\\b", RegexOption.IGNORE_CASE),
+    ),
+    "fitness_health" to listOf(
+        Regex("$AR_WB(?:تمرين|تمارين|رياضة|لياقة|جيم|كارديو|تضخيم|تنشيف|سعرات\\s+حرارية|بروتين|نظام\\s+غذائي|جري|مشي|يوغا|تمدد|إحماء)$AR_WE", RegexOption.IGNORE_CASE),
+        Regex("\\b(workout|exercise|fitness|gym|cardio|calories|protein|diet|running|yoga|warmup|stretch)\\b", RegexOption.IGNORE_CASE),
+    ),
+    "science_lab" to listOf(
+        Regex("$AR_WB(?:فيزياء|كيمياء|ذرة|جزيء|تفاعل\\s+كيميائي|طاقة|جاذبية|مختبر|معادلة|ضوء|موجة|إلكترون|عنصر\\s+كيميائي|تجربة\\s+علمية)$AR_WE", RegexOption.IGNORE_CASE),
+        Regex("\\b(physics|chemistry|atom|molecule|reaction|laboratory|gravity|quantum|electron|thermodynamics|optics)\\b", RegexOption.IGNORE_CASE),
+    ),
+    "creative_media" to listOf(
+        Regex("$AR_WB(?:تصوير|فيديو|مونتاج|إخراج|تصميم\\s+جرافيك|هوية\\s+بصرية|ألوان|شعار|لوغو|رسم|صوتيات|بودكاست|موسيقى)$AR_WE", RegexOption.IGNORE_CASE),
+        Regex("\\b(photography|video|editing|cinematography|graphic\\s+design|branding|logo|typography|illustration|music|podcast)\\b", RegexOption.IGNORE_CASE),
+    ),
+    "crafts_diy" to listOf(
+        Regex("$AR_WB(?:صيانة|إصلاح|تركيب|نجارة|سباكة|دهان|أدوات|ورشة|مفك|قياس|خشب|بناء)$AR_WE", RegexOption.IGNORE_CASE),
+        Regex("\\b(repair|maintenance|diy|woodwork|plumbing|paint|hardware|install|workshop|wrench)\\b", RegexOption.IGNORE_CASE),
+    ),
+    "commerce_ops" to listOf(
+        Regex("$AR_WB(?:متجر\\s+إلكتروني|شحن|توصيل|مخزون|طلبية|تغليف|سلة\\s+التسوق|منتج|مستودع\\s+بضائع)$AR_WE", RegexOption.IGNORE_CASE),
+        Regex("\\b(ecommerce|shipping|delivery|inventory|order|packaging|checkout|storefront)\\b", RegexOption.IGNORE_CASE),
+    ),
+)
+
+/** G3-059: Exact port of `lib/najeSemanticIcons.tsx:classifyBlockDomain`. */
 internal fun classifyBlockDomain(fullText: String, explicitDomain: String? = null): String {
-    explicitDomain?.trim()?.lowercase()?.takeIf { it in VALID_DOMAINS }?.let { return it }
-    val t = fullText.lowercase()
-    return when {
-        Regex("(github|جيت ?هاب|جيت ?هب|قيت ?هاب|pull request|\\bpr\\b|commit|branch|\\brepo\\b|مستودع|دمج)").containsMatchIn(t) -> "git"
-        Regex("(أمان|حماية|تشفير|مصادقة|\\bauth\\b|oauth|\\btoken\\b|\\bjwt\\b|\\bssl\\b|security|firewall|صلاحيات)").containsMatchIn(t) -> "security"
-        Regex("(سحابة|سيرفر|خادم|docker|kubernetes|firebase|\\baws\\b|vercel|cloud|deploy|استضافة|نشر)").containsMatchIn(t) -> "cloud"
-        Regex("(ذكاء اصطناعي|نموذج|\\bllm\\b|\\bprompt\\b|\\bagent\\b|وكيل|neural|embedding|\\brag\\b|\\bai\\b)").containsMatchIn(t) -> "ai"
-        Regex("(برمجة|كود|\\bapi\\b|database|\\bsql\\b|react|kotlin|typescript|backend|frontend|function|خوارزمية|قاعدة بيانات)").containsMatchIn(t) -> "code"
-        Regex("(تصميم|واجهة|\\bui\\b|\\bux\\b|لون|ألوان|خطوط|figma|design|typography|\\bcss\\b|layout)").containsMatchIn(t) -> "design"
-        Regex("(تسويق|مبيعات|عملاء|شركة|استراتيجية|نمو|إيرادات|business|marketing|startup|\\bkpi\\b)").containsMatchIn(t) -> "business"
-        Regex("(فيزياء|كيمياء|أحياء|طب|فضاء|خلية|ذرة|طاقة|physics|biology|chemistry|science|space|quantum)").containsMatchIn(t) -> "science"
-        Regex("(تاريخ|حضارة|عصر|قرن|حرب|ثورة|ملوك|history|ancient|century|empire)").containsMatchIn(t) -> "history"
-        Regex("(جغرافيا|دولة|مدينة|قارة|بحر|جبل|خريطة|geography|country|city|mountain|ocean)").containsMatchIn(t) -> "geography"
-        else -> "general"
+    if (!explicitDomain.isNullOrBlank()) {
+        val d = explicitDomain.lowercase().trim()
+        when {
+            Regex("cook|food|recipe|culinary|kitchen|pizza|طبخ|مطبخ|وصفات").containsMatchIn(d) -> return "culinary"
+            Regex("bio|med|neuro|health|anatomy|أحياء|طب|عصبي").containsMatchIn(d) -> return "biology_med"
+            Regex("ai|ml|neural|data|ذكاء").containsMatchIn(d) -> return "ai_ml"
+            Regex("git|code|dev|software|api|web|برمج|تقن").containsMatchIn(d) -> return "software_git"
+            Regex("sec|auth|أمان").containsMatchIn(d) -> return "security"
+            Regex("fin|biz|market|business|مال|تجار|تسويق").containsMatchIn(d) -> return "finance_business"
+            Regex("edu|study|learn|تعليم|دراس").containsMatchIn(d) -> return "education_study"
+            Regex("travel|geo|trip|سفر|سياح").containsMatchIn(d) -> return "travel_geo"
+            Regex("fit|sport|gym|لياق|رياض").containsMatchIn(d) -> return "fitness_health"
+            Regex("sci|chem|phys|علوم|فيزياء|كيمياء").containsMatchIn(d) -> return "science_lab"
+            Regex("art|design|media|photo|تصميم|إعلام").containsMatchIn(d) -> return "creative_media"
+            Regex("diy|craft|fix|صيان").containsMatchIn(d) -> return "crafts_diy"
+            Regex("shop|store|commerce|تجارة\\s*إلكترون").containsMatchIn(d) -> return "commerce_ops"
+        }
     }
+
+    var bestDomain = "general"
+    var bestScore = 0
+    for ((domain, patterns) in DOMAIN_SIGNALS) {
+        var score = 0
+        for (pat in patterns) {
+            score += pat.findAll(fullText).count()
+        }
+        if (score >= 2 && score > bestScore) {
+            bestScore = score
+            bestDomain = domain
+        }
+    }
+    return bestDomain
 }
 
+/** G3-059: Exact port of `lib/najeSemanticIcons.tsx:resolveItemSemanticIcon`. */
 internal fun resolveItemSemanticIcon(
     explicitIcon: String? = null,
     domain: String = "general",
     title: String = "",
     body: String? = null,
     allowGitCards: Boolean = false,
-    fallbackToNumber: Boolean = true,
+    fallbackToNumber: Boolean = false,
 ): String {
     resolveExplicitIcon(explicitIcon)?.let { return it }
-    val combined = "$title ${body.orEmpty()}"
-    if (allowGitCards || domain == "git") {
-        if (allowGitCards && Regex("github.*(auth|login|oauth|ربط|مصادقة|حساب)|oauth.*github", RegexOption.IGNORE_CASE).containsMatchIn(combined)) {
-            return "github-auth"
-        }
-        if (allowGitCards && Regex("repo|مستودع|ملفات|شجرة|tree|structure|هيكل", RegexOption.IGNORE_CASE).containsMatchIn(combined)) {
-            return "repo-tree"
-        }
-        if (allowGitCards && Regex("pull request|\\bpr\\b|diff|تعديل|مراجعة التغييرات|commit", RegexOption.IGNORE_CASE).containsMatchIn(combined)) {
-            return "pr-diff"
+
+    val rawTitle = title.lowercase()
+    val rawFull = "$title ${body.orEmpty()}".lowercase()
+
+    fun matchFirst(rules: List<Pair<Regex, String>>): String? {
+        for ((pat, key) in rules) if (pat.containsMatchIn(rawTitle)) return key
+        for ((pat, key) in rules) if (pat.containsMatchIn(rawFull)) return key
+        return null
+    }
+
+    // 1. Explicit Git/Repo step visuals ONLY when in software_git domain and explicitly Git/Repo/PR
+    if (allowGitCards && domain == "software_git") {
+        val isGit = Regex("\\b(github|git|pull request|commit|branch|repository|repo|diff|pr)\\b|مستودع|جيت\\s*هاب|فرع\\s+برمجي|دمج\\s+الكود", RegexOption.IGNORE_CASE).containsMatchIn(rawFull)
+        if (isGit) {
+            if (Regex("مصادقة|oauth|تسجيل الدخول|ربط\\s+حساب|صلاحيات", RegexOption.IGNORE_CASE).containsMatchIn(rawFull)) return "github-auth"
+            if (Regex("شجرة|ملفات|قراءة|بنية\\s+المشروع|repository|tree", RegexOption.IGNORE_CASE).containsMatchIn(rawFull)) return "repo-tree"
+            if (Regex("تعديل|diff|commit|pull request|فرع|دمج|patch", RegexOption.IGNORE_CASE).containsMatchIn(rawFull)) return "pr-diff"
         }
     }
-    return when {
-        Regex("(مفتاح|رمز|\\bkey\\b|\\btoken\\b|password|secret|مصادقة|auth)", RegexOption.IGNORE_CASE).containsMatchIn(combined) -> "key"
-        Regex("(فريق|مستخدمين|أعضاء|team|users|members)", RegexOption.IGNORE_CASE).containsMatchIn(combined) -> "users"
-        Regex("(مستخدم|حساب|عميل|شخص|\\buser\\b|profile)", RegexOption.IGNORE_CASE).containsMatchIn(combined) -> "user"
-        Regex("(وكيل|مساعد|ذكي|\\bagent\\b|\\bbot\\b|assistant)", RegexOption.IGNORE_CASE).containsMatchIn(combined) -> "agent"
-        Regex("(خادم|سيرفر|قاعدة بيانات|\\bserver\\b|backend|database|\\bsql\\b)", RegexOption.IGNORE_CASE).containsMatchIn(combined) -> "server"
-        Regex("(مستودع|مجلد|ملفات|\\brepo\\b|folder|directory)", RegexOption.IGNORE_CASE).containsMatchIn(combined) -> "repo"
-        Regex("(تحقق|اختبار|تأكيد|نجاح|\\bcheck\\b|\\btest\\b|verify)", RegexOption.IGNORE_CASE).containsMatchIn(combined) -> "check"
-        Regex("(أمان|حماية|تشفير|قفل|صلاحيات|shield|security|encrypt)", RegexOption.IGNORE_CASE).containsMatchIn(combined) -> "shield"
-        Regex("(بحث|فحص|استكشاف|تحليل|search|inspect|scan|audit)", RegexOption.IGNORE_CASE).containsMatchIn(combined) -> "search"
-        Regex("(ربط|تكامل|اتصال|رابط|\\blink\\b|connect|webhook|integration)", RegexOption.IGNORE_CASE).containsMatchIn(combined) -> "link"
-        Regex("(تعاون|شراكة|اتفاق|handshake|partner)", RegexOption.IGNORE_CASE).containsMatchIn(combined) -> "handshake"
-        Regex("(سحابة|استضافة|رفع|نشر|cloud|deploy|hosting)", RegexOption.IGNORE_CASE).containsMatchIn(combined) -> "cloud"
-        Regex("(لون|ألوان|تصميم|مظهر|palette|color|theme|design)", RegexOption.IGNORE_CASE).containsMatchIn(combined) -> "palette"
-        Regex("(كتاب|درس|توثيق|شرح|مرجع|book|docs|guide)", RegexOption.IGNORE_CASE).containsMatchIn(combined) -> "book"
-        Regex("(ويب|إنترنت|عالم|موقع|دولة|globe|web|world)", RegexOption.IGNORE_CASE).containsMatchIn(combined) -> "globe"
-        Regex("(صورة|صور|رسم|معرض|image|photo|gallery)", RegexOption.IGNORE_CASE).containsMatchIn(combined) -> "image"
-        Regex("(ميزة|نجمة|تقييم|أفضل|star|highlight|best)", RegexOption.IGNORE_CASE).containsMatchIn(combined) -> "star"
-        Regex("(سرعة|فوري|طاقة|أداء|zap|fast|speed|performance)", RegexOption.IGNORE_CASE).containsMatchIn(combined) -> "zap"
-        Regex("(كود|برمجة|سكريبت|دالة|code|script|syntax)", RegexOption.IGNORE_CASE).containsMatchIn(combined) -> "code"
-        Regex("(فكرة|نصيحة|ملاحظة|إضاءة|idea|tip|insight|light)", RegexOption.IGNORE_CASE).containsMatchIn(combined) -> "light"
-        Regex("(هدف|خطة|قرار|نتيجة|target|goal|plan|decision)", RegexOption.IGNORE_CASE).containsMatchIn(combined) -> "target"
-        Regex("(طبقة|مراحل|هيكلة|layers|architecture|stack)", RegexOption.IGNORE_CASE).containsMatchIn(combined) -> "layers"
-        fallbackToNumber -> "number"
-        else -> when (domain) {
-            "git" -> "repo"
-            "code" -> "code"
-            "ai" -> "spark"
-            "cloud" -> "cloud"
-            "security" -> "shield"
-            "design" -> "palette"
-            "business" -> "target"
-            "science" -> "light"
-            "history" -> "book"
-            "geography" -> "globe"
-            else -> "layers"
-        }
+
+    // 2. Domain-scoped semantic matching (title priority)
+    when (domain) {
+        "culinary" -> return matchFirst(listOf(
+            Regex("صلصة|طماطم|تتبيل|مرق|حساء|شوربة|\\bsauce\\b|\\btomato\\b|\\bsoup\\b|\\bpaste\\b", RegexOption.IGNORE_CASE) to "soup",
+            Regex("بيتزا|جبن|موزاريلا|حشوة|توبينج|\\bpizza\\b|\\bcheese\\b|\\bmozzarella\\b|\\btopping\\b", RegexOption.IGNORE_CASE) to "pizza",
+            Regex("عجين|عجن|دقيق|طحين|خميرة|\\bdough\\b|\\bflour\\b|\\byeast\\b|\\bknead\\b|\\bcrust\\b", RegexOption.IGNORE_CASE) to "wheat",
+            Regex("خبز|الخبز|فرن|تحمير|شواء|حرارة|قليها|مقلي|\\boven\\b|\\bbake\\b|\\bbaking\\b|\\broast\\b|\\bgrill\\b|\\bheat\\b|\\btoast\\b|\\bgolden\\b", RegexOption.IGNORE_CASE) to "flame",
+            Regex("فرد|تشكيل|تقطيع|تقديم|تنسيق|صحن|\\broll\\b|\\bstretch\\b|\\bcut\\b|\\bslice\\b|\\bserve\\b|\\bplate\\b", RegexOption.IGNORE_CASE) to "utensils",
+            Regex("تخمير|انتظار|راحة|دقيقة|دقائق|ساعة|\\bferment\\b|\\brest\\b|\\brise\\b|\\bminute\\b|\\btimer\\b", RegexOption.IGNORE_CASE) to "timer",
+            Regex("زيت|ماء|سائل|حليب|عصير|\\boil\\b|\\bwater\\b|\\bmilk\\b|\\bliquid\\b", RegexOption.IGNORE_CASE) to "droplet",
+            Regex("ريحان|أعشاب|خضار|ورق|نعناع|تزيين|\\bbasil\\b|\\bherb\\b|\\bleaf\\b|\\boregano\\b", RegexOption.IGNORE_CASE) to "leaf",
+            Regex("وزن|مقادير|نسبة|غرام|كوب|\\bratio\\b|\\bhydration\\b|\\bscale\\b|\\bgram\\b", RegexOption.IGNORE_CASE) to "scale",
+            Regex("قهوة|شاي|مشروب|\\bcoffee\\b|\\btea\\b", RegexOption.IGNORE_CASE) to "coffee",
+        )) ?: "chef"
+
+        "biology_med" -> return matchFirst(listOf(
+            Regex("استقبال|حواس|جلد|عين|أذن|مؤثر|مستقبلات|\\bsensory\\b|\\breceptor\\b", RegexOption.IGNORE_CASE) to "radio",
+            Regex("رد\\s+الفعل|حركة|عضل|استجابة|تنفيذ|انقباض|\\bmotor\\b|\\breflex\\b|\\bmuscle\\b", RegexOption.IGNORE_CASE) to "activity",
+            Regex("دماغ|مخيخ|نخاع|حبل\\s+شوكي|عقل|معالجة|\\bcns\\b|\\bbrain\\b|\\bcortex\\b", RegexOption.IGNORE_CASE) to "brain",
+            Regex("سيال|إشارة|كهرب|نبض|ناقل|توصيل|\\bsynapse\\b|\\bsignal\\b|\\bimpulse\\b|\\baxon\\b", RegexOption.IGNORE_CASE) to "zap",
+            Regex("قلب|دورة\\s+دموية|نبض|ضغط|\\bheart\\b|\\bpulse\\b|\\bcardio\\b", RegexOption.IGNORE_CASE) to "heart-pulse",
+            Regex("جين|حمض|خلية|خلايا|وراثة|\\bdna\\b|\\bcell\\b|\\bgene\\b", RegexOption.IGNORE_CASE) to "dna",
+            Regex("تشخيص|فحص|طبيب|علاج|دواء|\\bpatient\\b|\\bdiagnosis\\b|\\bdoctor\\b|\\bclinical\\b", RegexOption.IGNORE_CASE) to "stethoscope",
+            Regex("مناعة|وقاية|حماية|\\bimmune\\b|\\bantibod", RegexOption.IGNORE_CASE) to "shield",
+        )) ?: "dna"
+
+        "ai_ml" -> return matchFirst(listOf(
+            Regex("بيانات|جمع|تنظيف|تجهيز|\\bdataset\\b|\\bdata\\b|\\bcorpus\\b", RegexOption.IGNORE_CASE) to "database",
+            Regex("شبكة\\s+عصبية|دماغ|أوزان|\\bneural\\b|\\bcortex\\b|\\battention\\b", RegexOption.IGNORE_CASE) to "brain",
+            Regex("تدريب|نموذج|خوارزمية|معالجة|\\bmodel\\b|\\btraining\\b|\\bcompute\\b|\\blayer\\b", RegexOption.IGNORE_CASE) to "cpu",
+            Regex("استدلال|توليد|تنبؤ|إخراج|نتيجة|\\binference\\b|\\bprompt\\b|\\boutput\\b|\\bgenerate\\b", RegexOption.IGNORE_CASE) to "spark",
+            Regex("تقييم|دقة|قياس|\\bbenchmark\\b|\\bmetric\\b|\\beval\\b", RegexOption.IGNORE_CASE) to "chart",
+            Regex("أمان|ضوابط|\\bsafety\\b|\\bguardrail\\b|\\balignment\\b", RegexOption.IGNORE_CASE) to "shield",
+        )) ?: "cpu"
+
+        "software_git" -> return matchFirst(listOf(
+            Regex("أمان|مصادقة|تشفير|صلاحيات|\\boauth\\b|\\bjwt\\b|\\bauth\\b|\\bsecurity\\b|\\btoken\\b", RegexOption.IGNORE_CASE) to "shield",
+            Regex("مفتاح|\\bkey\\b|\\bsecret\\b|\\bcredential\\b", RegexOption.IGNORE_CASE) to "key",
+            Regex("قاعدة\\s+بيانات|تخزين|\\bsql\\b|\\bdb\\b|\\bdatabase\\b|\\bcache\\b", RegexOption.IGNORE_CASE) to "database",
+            Regex("خادم|سيرفر|\\bapi\\b|\\bendpoint\\b|\\bbackend\\b|\\bserver\\b|\\bgateway\\b|\\bwebhook\\b", RegexOption.IGNORE_CASE) to "server",
+            Regex("واجهة|تصميم|شاشة|\\bui\\b|\\bcss\\b|\\bcomponent\\b|\\bfrontend\\b", RegexOption.IGNORE_CASE) to "palette",
+            Regex("اختبار|فحص|تحقق|\\btest\\b|\\blint\\b|\\bverify\\b|\\bci\\b", RegexOption.IGNORE_CASE) to "tick",
+            Regex("نشر|إطلاق|\\bcloud\\b|\\bdeploy\\b|\\bdocker\\b|\\bproduction\\b", RegexOption.IGNORE_CASE) to "cloud",
+            Regex("مستودع|\\bgit\\b|\\brepo\\b|\\bcommit\\b|\\bbranch\\b", RegexOption.IGNORE_CASE) to "branch",
+            Regex("طرفية|أمر|\\bscript\\b|\\bterminal\\b|\\bcli\\b", RegexOption.IGNORE_CASE) to "terminal",
+        )) ?: "code"
+
+        "security" -> return matchFirst(listOf(
+            Regex("مفتاح|توكن|\\boauth\\b|\\bkey\\b|\\btoken\\b", RegexOption.IGNORE_CASE) to "key",
+            Regex("قفل|تشفير|كلمة\\s+مرور|\\bencrypt\\b|\\bpassword\\b|\\block\\b", RegexOption.IGNORE_CASE) to "lock",
+            Regex("مراقبة|رصد|فحص|\\baudit\\b|\\bscan\\b|\\bmonitor\\b", RegexOption.IGNORE_CASE) to "eye",
+        )) ?: "shield"
+
+        "finance_business" -> return matchFirst(listOf(
+            Regex("ميزانية|تكلفة|تمويل|محفظة|\\bbudget\\b|\\bcost\\b|\\bwallet\\b|\\bcapital\\b", RegexOption.IGNORE_CASE) to "wallet",
+            Regex("سعر|تسعير|عملة|رسوم|\\bprice\\b|\\bpricing\\b|\\bfee\\b|\\bcoin\\b", RegexOption.IGNORE_CASE) to "coins",
+            Regex("نمو|أرباح|عائد|مبيعات|\\bgrowth\\b|\\bprofit\\b|\\brevenue\\b|\\broi\\b", RegexOption.IGNORE_CASE) to "trend",
+            Regex("تحليل|تقرير|بيانات|مؤشر|\\bchart\\b|\\banalytics\\b|\\bkpi\\b|\\bmetric\\b", RegexOption.IGNORE_CASE) to "chart",
+            Regex("عميل|جمهور|فريق|مستخدمين|\\bclient\\b|\\bcustomer\\b|\\bteam\\b|\\baudience\\b", RegexOption.IGNORE_CASE) to "users",
+            Regex("اتفاق|عقد|شراكة|تفاوض|\\bdeal\\b|\\bpartner\\b|\\bcontract\\b", RegexOption.IGNORE_CASE) to "handshake",
+            Regex("هدف|خطة|استراتيج|\\btarget\\b|\\bgoal\\b|\\bstrategy\\b", RegexOption.IGNORE_CASE) to "target",
+        )) ?: "briefcase"
+
+        "education_study" -> return matchFirst(listOf(
+            Regex("قراءة|تلخيص|فهم|مرجع|كتاب|\\bread\\b|\\bsummary\\b|\\bbook\\b|\\bchapter\\b", RegexOption.IGNORE_CASE) to "book",
+            Regex("كتابة|تدوين|ملاحظات|حل|تمارين|\\bwrite\\b|\\bnote\\b|\\bpractice\\b", RegexOption.IGNORE_CASE) to "pen",
+            Regex("اختبار|تقييم|مراجعة|\\bquiz\\b|\\bexam\\b|\\btest\\b|\\bcheck\\b", RegexOption.IGNORE_CASE) to "tick",
+            Regex("فكرة|استنتاج|مفهوم|\\bidea\\b|\\bconcept\\b|\\binsight\\b", RegexOption.IGNORE_CASE) to "light",
+            Regex("وقت|جدول|بومودورو|فترة|\\btimer\\b|\\bschedule\\b|\\bbreak\\b", RegexOption.IGNORE_CASE) to "timer",
+        )) ?: "graduation"
+
+        "travel_geo" -> return matchFirst(listOf(
+            Regex("طيران|مطار|تذكرة|سفر|\\bflight\\b|\\bairport\\b|\\bplane\\b", RegexOption.IGNORE_CASE) to "plane",
+            Regex("فندق|إقامة|سكن|مبنى|\\bhotel\\b|\\bstay\\b|\\bresort\\b", RegexOption.IGNORE_CASE) to "building",
+            Regex("معلم|موقع|مدينة|عنوان|مكان|\\blandmark\\b|\\bplace\\b|\\bspot\\b|\\bpin\\b", RegexOption.IGNORE_CASE) to "map-pin",
+            Regex("مطعم|طعام|أكل|مقهى|\\bfood\\b|\\brestaurant\\b|\\bcafe\\b|\\beat\\b", RegexOption.IGNORE_CASE) to "utensils",
+            Regex("حقيبة|تجهيز|وثائق|تأشيرة|\\bvisa\\b|\\bpack\\b|\\bluggage\\b|\\bdoc\\b", RegexOption.IGNORE_CASE) to "briefcase",
+        )) ?: "compass"
+
+        "fitness_health" -> return matchFirst(listOf(
+            Regex("تمرين|رفع|أثقال|قوة|عضل|\\bworkout\\b|\\bstrength\\b|\\blift\\b|\\bdumbbell\\b", RegexOption.IGNORE_CASE) to "dumbbell",
+            Regex("إحماء|حرق|قلب|كارديو|\\bcardio\\b|\\brun\\b|\\bburn\\b|\\bheart\\b", RegexOption.IGNORE_CASE) to "heart-pulse",
+            Regex("غذاء|تغذية|وجبة|بروتين|\\bdiet\\b|\\bmeal\\b|\\bprotein\\b|\\bfood\\b", RegexOption.IGNORE_CASE) to "utensils",
+            Regex("ماء|ترطيب|سوائل|\\bwater\\b|\\bhydrate\\b", RegexOption.IGNORE_CASE) to "droplet",
+            Regex("نوم|راحة|استشفاء|\\bsleep\\b|\\brest\\b|\\brecovery\\b", RegexOption.IGNORE_CASE) to "moon",
+            Regex("وقت|مدة|\\btimer\\b|\\bminute\\b|\\bsecond\\b", RegexOption.IGNORE_CASE) to "timer",
+            Regex("هدف|إنجاز|نتيجة|\\bgoal\\b|\\btrophy\\b|\\bmilestone\\b", RegexOption.IGNORE_CASE) to "trophy",
+        )) ?: "activity"
+
+        "science_lab" -> return matchFirst(listOf(
+            Regex("تفاعل|محلول|مختبر|كيمياء|\\breaction\\b|\\bchemical\\b|\\bflask\\b|\\bmix\\b", RegexOption.IGNORE_CASE) to "flask",
+            Regex("ميكروسكوب|فحص|رصد|\\bmicroscope\\b|\\bobserve\\b", RegexOption.IGNORE_CASE) to "microscope",
+            Regex("حرارة|درجة|غليان|تمدد|\\bthermometer\\b|\\btemperature\\b|\\bcelsius\\b|\\bkelvin\\b", RegexOption.IGNORE_CASE) to "thermometer",
+            Regex("طاقة|ضوء|كهرباء|شرارة|\\benergy\\b|\\bvoltage\\b|\\bspark\\b", RegexOption.IGNORE_CASE) to "zap",
+            Regex("قياس|كتلة|وزن|توازن|\\bmass\\b|\\bweight\\b|\\bbalance\\b|\\bscale\\b", RegexOption.IGNORE_CASE) to "scale",
+        )) ?: "atom"
+
+        "creative_media" -> return matchFirst(listOf(
+            Regex("لون|ألوان|تلوين|رسم|تصميم|\\bpalette\\b|\\bcolor\\b|\\bdraw\\b|\\bdesign\\b", RegexOption.IGNORE_CASE) to "palette",
+            Regex("تصوير|لقطة|إضاءة|كاميرا|\\bphoto\\b|\\bcamera\\b|\\blens\\b|\\bshot\\b", RegexOption.IGNORE_CASE) to "camera",
+            Regex("فيديو|مونتاج|مشهد|إخراج|\\bvideo\\b|\\bfilm\\b|\\bcut\\b|\\bscene\\b", RegexOption.IGNORE_CASE) to "film",
+            Regex("صوت|موسيقى|مؤثرات|\\baudio\\b|\\bmusic\\b|\\bsound\\b", RegexOption.IGNORE_CASE) to "music",
+            Regex("كتابة|نص|سيناريو|\\bscript\\b|\\bcopy\\b|\\bfont\\b", RegexOption.IGNORE_CASE) to "pen",
+        )) ?: "spark"
+
+        "crafts_diy" -> return matchFirst(listOf(
+            Regex("قياس|ميزان|ضبط|\\bmeasure\\b|\\blevel\\b", RegexOption.IGNORE_CASE) to "scale",
+            Regex("طرق|تثبيت|خشب|بناء|\\bhammer\\b|\\bnail\\b|\\bbuild\\b", RegexOption.IGNORE_CASE) to "hammer",
+            Regex("دهان|طلاء|تشطيب|\\bpaint\\b|\\bfinish\\b", RegexOption.IGNORE_CASE) to "palette",
+        )) ?: "wrench"
+
+        "commerce_ops" -> return matchFirst(listOf(
+            Regex("تغليف|صندوق|طرد|\\bpackage\\b|\\bpack\\b|\\bbox\\b", RegexOption.IGNORE_CASE) to "package",
+            Regex("شحن|توصيل|نقل|\\bship\\b|\\bdelivery\\b|\\btruck\\b", RegexOption.IGNORE_CASE) to "truck",
+            Regex("دفع|فاتورة|سعر|\\bpay\\b|\\bprice\\b|\\bwallet\\b", RegexOption.IGNORE_CASE) to "wallet",
+        )) ?: "bag"
     }
+
+    // 3. Universal cross-domain cues
+    val universal = matchFirst(listOf(
+        Regex("وقت|مدة|مؤقت|دقيقة|ساعة|\\btimer\\b|\\bduration\\b|\\bschedule\\b", RegexOption.IGNORE_CASE) to "clock",
+        Regex("بحث|استكشاف|جمع\\s+المعلومات|\\bsearch\\b|\\bfind\\b|\\bexplore\\b", RegexOption.IGNORE_CASE) to "search",
+        Regex("فكرة|مفهوم|نقطة\\s+مهمة|نصيحة|\\bidea\\b|\\btip\\b|\\binsight\\b", RegexOption.IGNORE_CASE) to "light",
+        Regex("هدف|تحديد\\s+الهدف|غرض|\\btarget\\b|\\bgoal\\b|\\bobjective\\b", RegexOption.IGNORE_CASE) to "target",
+        Regex("تحقق|مراجعة|تأكد|اعتماد|نجاح|\\bverify\\b|\\bcheck\\b|\\bconfirm\\b|\\bdone\\b", RegexOption.IGNORE_CASE) to "tick",
+        Regex("فريق|تعاون|تواصل|أشخاص|\\bteam\\b|\\busers\\b|\\bgroup\\b", RegexOption.IGNORE_CASE) to "users",
+        Regex("أداة|أدوات|إصلاح|صيانة|تجهيز\\s+الأدوات|\\btools\\b|\\bwrench\\b|\\bfix\\b", RegexOption.IGNORE_CASE) to "wrench",
+        Regex("ملخص|وثيقة|مستند|تقرير|\\bdocument\\b|\\breport\\b|\\bfile\\b", RegexOption.IGNORE_CASE) to "file",
+        Regex("كتابة|صياغة|تحرير|\\bwrite\\b|\\bdraft\\b|\\bedit\\b", RegexOption.IGNORE_CASE) to "pen",
+        Regex("نتيجة\\s+نهائية|إطلاق|ختام|إنهاء|\\bmilestone\\b|\\blaunch\\b|\\bfinish\\b", RegexOption.IGNORE_CASE) to "flag",
+    ))
+
+    if (universal != null) return universal
+    return if (fallbackToNumber) "number" else "spark"
 }
 
 @Composable
@@ -571,7 +792,7 @@ internal fun decideItemVisualMode(
         return if (q.length >= 2) ItemVisualDecision("photo", q) else ItemVisualDecision("icon", null)
     }
     val d = domain ?: classifyBlockDomain("$blockTitle $title ${body.orEmpty()} ${tag.orEmpty()}")
-    if (d in setOf("history", "geography", "science")) {
+    if (d in setOf("travel_geo", "biology_med", "science_lab", "creative_media", "culinary")) {
         val q = title.trim()
         if (q.length >= 3 && !Regex("[{}\\[\\]<>`;()]").containsMatchIn(q)) {
             return ItemVisualDecision("photo", q)
@@ -5218,30 +5439,92 @@ Inline CSS and JS only. No remote scripts, no fetch, no frames, no parent page. 
 }
 
 private fun blockIcon(name: String) = when (name.trim().lowercase()) {
-    "user" -> Icons.Outlined.Person
-    "agent" -> Icons.Outlined.SmartToy
+    // Culinary & kitchen
+    "flame" -> Icons.Outlined.LocalFireDepartment
+    "chef" -> Icons.Outlined.Restaurant
+    "utensils" -> Icons.Outlined.RestaurantMenu
+    "pizza" -> Icons.Outlined.LocalPizza
+    "wheat" -> Icons.Outlined.Grass
+    "soup" -> Icons.Outlined.SoupKitchen
+    "coffee" -> Icons.Outlined.LocalCafe
+    "timer" -> Icons.Outlined.Timer
+    "clock" -> Icons.Outlined.Schedule
+    "droplet" -> Icons.Outlined.WaterDrop
+    "leaf" -> Icons.Outlined.Eco
+    "sun" -> Icons.Outlined.WbSunny
+    "snowflake" -> Icons.Outlined.AcUnit
+    "moon" -> Icons.Outlined.DarkMode
+    "thermometer" -> Icons.Outlined.Thermostat
+    "scale" -> Icons.Outlined.Balance
+    // Science, Biology & Medical
+    "atom" -> Icons.Outlined.Science
+    "flask" -> LuFlaskConical
+    "microscope" -> Icons.Outlined.Biotech
+    "dna" -> Icons.Outlined.Biotech
+    "brain" -> Icons.Outlined.Psychology
+    "heart" -> Icons.Outlined.FavoriteBorder
+    "heart-pulse" -> Icons.Outlined.MonitorHeart
+    "stethoscope" -> Icons.Outlined.MedicalServices
+    "activity" -> Icons.Outlined.ShowChart
+    "radio" -> Icons.Outlined.Sensors
+    "zap", "bolt" -> Icons.Outlined.Bolt
+    // Technology & Software
+    "cpu", "agent" -> Icons.Outlined.Memory
+    "database" -> Icons.Outlined.Storage
     "server" -> Icons.Outlined.Dns
+    "code" -> Icons.Outlined.Code
+    "terminal" -> Icons.Outlined.Terminal
     "repo" -> Icons.Outlined.Folder
-    "check", "tick" -> Icons.Outlined.CheckCircle
+    "branch" -> LuBranch
     "key" -> Icons.Outlined.Key
+    "shield" -> Icons.Outlined.Shield
+    "lock" -> Icons.Outlined.Lock
+    "globe", "web" -> Icons.Outlined.Public
+    "cloud" -> Icons.Outlined.Cloud
+    "image", "photo" -> Icons.Outlined.Image
+    // Travel & Places
+    "plane" -> Icons.Outlined.Flight
+    "compass" -> LuCompass
+    "map-pin" -> Icons.Outlined.LocationOn
+    "building" -> Icons.Outlined.Apartment
+    // Business, Finance & Productivity
+    "briefcase" -> Icons.Outlined.WorkOutline
+    "wallet" -> Icons.Outlined.AccountBalanceWallet
+    "coins" -> LuCoins
+    "chart" -> Icons.Outlined.BarChart
+    "trend" -> LuTrendingUp
+    "graduation" -> Icons.Outlined.School
+    "book" -> Icons.Outlined.MenuBook
+    "pen" -> LuPencil
+    "file" -> LuFileText
+    "light", "idea" -> Icons.Outlined.Lightbulb
+    "target" -> Icons.Outlined.TrackChanges
+    "flag" -> Icons.Outlined.Flag
+    "award" -> Icons.Outlined.WorkspacePremium
+    "star" -> Icons.Outlined.Star
+    "spark" -> Icons.Outlined.AutoAwesome
+    "check", "tick" -> Icons.Outlined.CheckCircle
+    "users", "team" -> Icons.Outlined.Group
+    "user" -> Icons.Outlined.Person
+    "handshake", "partner" -> Icons.Outlined.Handshake
+    "chat" -> LuMessageSquare
+    // Media, DIY, Commerce, Fitness
+    "camera" -> LuCamera
+    "music" -> Icons.Outlined.MusicNote
+    "film" -> LuFilm
+    "palette", "color" -> Icons.Outlined.Palette
+    "wrench" -> Icons.Outlined.Build
+    "hammer" -> LuHammer
+    "package" -> Icons.Outlined.Inventory2
+    "bag" -> Icons.Outlined.ShoppingBag
+    "truck" -> Icons.Outlined.LocalShipping
+    "dumbbell" -> Icons.Outlined.FitnessCenter
+    "trophy" -> Icons.Outlined.EmojiEvents
     "layers" -> Icons.Outlined.Layers
     "search" -> Icons.Outlined.Search
     "link", "chain" -> Icons.Outlined.Link
-    "handshake", "partner" -> Icons.Outlined.Handshake
-    "cloud" -> Icons.Outlined.Cloud
-    "palette", "color" -> Icons.Outlined.Palette
-    "spark" -> Icons.Outlined.AutoAwesome
-    "book" -> Icons.Outlined.MenuBook
-    "shield" -> Icons.Outlined.Shield
-    "globe", "web" -> Icons.Outlined.Public
-    "image", "photo" -> Icons.Outlined.Image
-    "star" -> Icons.Outlined.Star
-    "users", "team" -> Icons.Outlined.Group
-    "zap", "bolt" -> Icons.Outlined.Bolt
-    "code" -> Icons.Outlined.Code
-    "light", "idea" -> Icons.Outlined.Lightbulb
-    "target" -> Icons.Outlined.TrackChanges
-    else -> Icons.Outlined.Layers
+    "eye" -> LuEye
+    else -> Icons.Outlined.AutoAwesome
 }
 
 private fun hexOrNull(raw: String): Color? {

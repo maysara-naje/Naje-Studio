@@ -146,6 +146,7 @@ fun WebChatScreen(preview: Boolean, type: String, draft: String = "", sample: Li
     var job by liveHolder.jobState
     var slow by liveHolder.slowState
     var polling by liveHolder.pollingState
+    var activeJobId by remember(chatIdIn) { mutableStateOf<String?>(null) }
     fun assignRemoteId(nid: String) {
         remoteId = nid
         if (!preview && !temp) {
@@ -712,13 +713,16 @@ fun WebChatScreen(preview: Boolean, type: String, draft: String = "", sample: Li
                     val cb = JSONObject().put("prompt", if (f == "deck") tr(R.string.s_e00c300a, t, use.slides) else t).put("format", f).put("search", st.grounding).put("history", JSONArray().apply { for (i in maxOf(0, history.length() - 8) until history.length()) put(history.get(i)) })
                     if (f == "deck") cb.put("slidesCount", use.slides.toInt())
                     activity = tr(R.string.s_8508fc17)
-                    Backend.sse("/api/create/stream", cb) { ev ->
+                    streamNajeSse("/api/create/stream", cb) { ev ->
                         WorkLive.ingest(ev, liveId)
                         if (ev.optBoolean("heartbeat") || ev.optString("type") == "heartbeat") BgTasks.update(liveId, listOf(activity ?: (if (Lang.en) "Working…" else "شغّال…")))
                         applyUsageAndBalance(ev)
                         ev.optString("activity").takeIf { it.isNotBlank() }?.let { key -> activity = speakActivity(appCtx, key); if (key == "surface.activity.searching") ev.optJSONArray("searchQueries")?.takeIf { q -> q.length() > 0 }?.let { q -> upd { m -> m.copy(searches = maxOf(m.searches, q.length())) }; activity = speakActivity(appCtx, key) + " · " + (0 until q.length()).joinToString(" · ") { j -> q.optString(j) } }; activity?.let { a -> BgTasks.update(liveId, listOf(a)) } }
-                        if (f != "deck") ev.optString("text").takeIf { it.isNotEmpty() }?.let { acc.append(it) }
-                        if (ev.has("replaceContent")) { acc.clear(); acc.append(ev.optString("replaceContent")) }
+                        if (f != "deck") {
+                            val delta = ev.optString("text").ifEmpty { ev.optString("content") }
+                            if (delta.isNotEmpty()) acc.append(delta)
+                        }
+                        if (ev.has("replaceContent") && !ev.isNull("replaceContent")) { acc.clear(); acc.append(ev.optString("replaceContent")) }
                         ev.optJSONObject("deck")?.let { d -> acc.clear(); acc.append("## ${d.optString("title")}\n"); val sl = d.optJSONArray("slides") ?: JSONArray()
                             for (i in 0 until sl.length()) { val o = sl.optJSONObject(i) ?: continue; acc.append("\n**${i + 1}. ${o.optString("title")}**\n"); o.optJSONArray("bullets")?.let { b -> for (k in 0 until b.length()) acc.append("- ${b.optString(k)}\n") } } }
                         docFiles(appCtx, ev.optJSONObject("artifact")?.let { a -> JSONObject().put("textBody", a.optString("text")).put("filename", a.optString("filename")) }).takeIf { it.isNotEmpty() }?.let { fs -> upd { it.copy(media = (it.media + fs).distinct()) } }
@@ -764,7 +768,7 @@ fun WebChatScreen(preview: Boolean, type: String, draft: String = "", sample: Li
                         }
                     }
                     try {
-                        Backend.sse("/api/generate", body) { ev ->
+                        streamNajeSse("/api/generate", body) { ev ->
                             ev.optJSONObject("memory")?.let { mem ->
                                 val line = mem.optString("line")
                                 if (line.isNotBlank()) { val bit = encodeMemoryNote(mem.optString("action", "save"), line); upd { m -> if (bit in m.memoryNotes) m else m.copy(memoryNotes = m.memoryNotes + bit) } }
@@ -781,17 +785,24 @@ fun WebChatScreen(preview: Boolean, type: String, draft: String = "", sample: Li
                                 if (!shot.isNullOrBlank()) upd { m -> m.copy(media = (m.media + shot).distinctMedia()) }
                             }
                             (ev.optString("thoughtChunk").ifBlank { ev.optString("thought") }).takeIf { it.isNotBlank() }?.let { thought.append(it)
-                                // G2-111: NajeReasoningIndicator — live headline = latest bold/heading block of the streamed thought (provider names scrubbed), shown in the header bot icon.
-                                val head = extractReasoningHeadline(thought.toString()) ?: tr(R.string.s_15db0a8c)
+                                // G2-111 / G3-051: NajeReasoningIndicator — live headline = latest parsed timeline node (file/heading/step, provider names scrubbed), shown in the header bot icon.
+                                val parsedNodes = parseThoughtTimeline(thought.toString(), cur.steps.map { s -> s.title }, parseUi(acc.toString()).second, et)
+                                val latestNode = parsedNodes.lastOrNull()
+                                val head = when {
+                                    latestNode?.kind == TimelineNodeKind.FILE -> latestNode.text
+                                    latestNode != null -> cleanInlineHeadline(latestNode.title ?: latestNode.text.lineSequence().firstOrNull().orEmpty()).takeIf { h -> h.isNotBlank() }
+                                    else -> null
+                                } ?: extractReasoningHeadline(thought.toString()) ?: tr(R.string.s_15db0a8c)
                                 if (head != activity) { activity = head; BgTasks.update(liveId, listOf(head)) }
                                 if (thinkAt == 0L) thinkAt = System.currentTimeMillis() }
-                            if (ev.has("replaceContent")) { acc.clear(); acc.append(ev.optString("replaceContent")); stream.flush { _ -> }; upd { it.copy(text = acc.toString(), thought = thought.toString(), media = (it.media + findMedia(ev)).distinctMedia()) } }
+                            if (ev.has("replaceContent") && !ev.isNull("replaceContent")) { acc.clear(); acc.append(ev.optString("replaceContent")); stream.flush { _ -> }; upd { it.copy(text = acc.toString(), thought = thought.toString(), media = (it.media + findMedia(ev)).distinctMedia()) } }
                             else {
-                                ev.optString("text").takeIf { it.isNotEmpty() }?.let { chunk -> activity = null
+                                val chunkText = ev.optString("text").ifEmpty { ev.optString("content") }
+                                chunkText.takeIf { it.isNotEmpty() }?.let { chunk -> activity = null
                                     if (thinkAt > 0L && !thinkDone) { thinkDone = true; val ms = System.currentTimeMillis() - thinkAt; upd { m -> m.copy(thinkMs = ms) } }
                                     stream.append(chunk) { piece -> acc.append(piece); upd { it.copy(text = acc.toString(), thought = thought.toString(), media = (it.media + findMedia(ev)).distinctMedia()) } } }
                                 ev.optString("finishReason").takeIf { it.isNotBlank() }?.let { finish = it }
-                                if (ev.optString("text").isEmpty()) upd { it.copy(thought = thought.toString(), media = (it.media + findMedia(ev)).distinctMedia()) }
+                                if (chunkText.isEmpty()) upd { it.copy(thought = thought.toString(), media = (it.media + findMedia(ev)).distinctMedia()) }
                             } }
                     } catch (e: ApiError) {
                         // GC-030: preserve refunded empty-response error so the silent retry can run first.
@@ -802,10 +813,10 @@ fun WebChatScreen(preview: Boolean, type: String, draft: String = "", sample: Li
                     // Never empty-handed: one silent retry before giving up honestly.
                     if (acc.isEmpty() && stopIns == null) { activity = tr(R.string.ct_retry); BgTasks.update(liveId, listOf(tr(R.string.ct_retry))); upd { m -> m.copy(steps = m.steps + Step(tr(R.string.ct_retry), emptyList(), "done")) }
                         try {
-                            Backend.sse("/api/generate", JSONObject(body.toString()).put("files", JSONArray())) { ev ->
+                            streamNajeSse("/api/generate", JSONObject(body.toString()).put("files", JSONArray())) { ev ->
                                 applyUsageAndBalance(ev)
-                                ev.optString("text").takeIf { it.isNotEmpty() }?.let { acc.append(it) }
-                                if (ev.has("replaceContent")) { acc.clear(); acc.append(ev.optString("replaceContent")) }
+                                val updated = applyNajeChunk(acc.toString(), ev)
+                                if (updated != acc.toString()) { acc.clear(); acc.append(updated) }
                                 upd { it.copy(text = acc.toString()) }
                             }
                         } catch (e: ApiError) {
@@ -821,12 +832,12 @@ fun WebChatScreen(preview: Boolean, type: String, draft: String = "", sample: Li
                             .put("files", JSONArray())
                             .put("history", JSONArray().put(JSONObject().put("role", "user").put("content", t.take(1500))).put(JSONObject().put("role", "assistant").put("content", acc.takeLast(1500).toString())))
                         val before = acc.length
-                        runCatching { Backend.sse("/api/generate", cb) { ev -> applyUsageAndBalance(ev); ev.optString("text").takeIf { it.isNotEmpty() }?.let { acc.append(it) }; ev.optString("finishReason").takeIf { it.isNotBlank() }?.let { finish = it }; upd { it.copy(text = acc.toString()) } } }
+                        runCatching { streamNajeSse("/api/generate", cb) { ev -> applyUsageAndBalance(ev); val delta = ev.optString("text").ifEmpty { ev.optString("content") }; if (delta.isNotEmpty()) acc.append(delta); ev.optString("finishReason").takeIf { it.isNotBlank() }?.let { finish = it }; upd { it.copy(text = acc.toString()) } } }
                         if (acc.length == before) break }
                     // Verification pass: JSON blocks must parse; if not, ask for a repaired block once.
                     if (stopIns == null) Regex("```json\\s*([\\s\\S]*?)```").findAll(acc).map { it.groupValues[1] }.firstOrNull { b -> runCatching { if (b.trim().startsWith("[")) JSONArray(b) else JSONObject(b) }.isFailure }?.let { bad ->
                         activity = tr(R.string.ct_verify); BgTasks.update(liveId, listOf(tr(R.string.ct_verify))); upd { m -> m.copy(steps = m.steps + Step(tr(R.string.ct_verify_fail), emptyList(), "done")) }
-                        val fix = StringBuilder(); runCatching { Backend.sse("/api/generate", JSONObject(body.toString()).put("files", JSONArray()).put("prompt", tr(R.string.ct_fix_json) + "\n```json\n" + bad.take(8000) + "\n```").put("history", JSONArray())) { ev -> ev.optString("text").takeIf { it.isNotEmpty() }?.let { fix.append(it) } } }
+                        val fix = StringBuilder(); runCatching { streamNajeSse("/api/generate", JSONObject(body.toString()).put("files", JSONArray()).put("prompt", tr(R.string.ct_fix_json) + "\n```json\n" + bad.take(8000) + "\n```").put("history", JSONArray())) { ev -> val delta = ev.optString("text").ifEmpty { ev.optString("content") }; if (delta.isNotEmpty()) fix.append(delta) } }
                         Regex("```json\\s*([\\s\\S]*?)```").find(fix)?.groupValues?.get(1)?.takeIf { f -> runCatching { if (f.trim().startsWith("[")) JSONArray(f) else JSONObject(f) }.isSuccess }?.let { good ->
                             val txt = acc.toString().replace(bad, "\n" + good.trim() + "\n"); acc.clear(); acc.append(txt); upd { m -> m.copy(text = txt, steps = m.steps + Step(tr(R.string.ct_verify_ok), emptyList(), "done")) } } }
                     // UI: real sandbox check of the HTML, then one self-repair turn with the sandbox's own findings.
@@ -836,7 +847,7 @@ fun WebChatScreen(preview: Boolean, type: String, draft: String = "", sample: Li
                             .onSuccess { r -> val out = r.optString("outputText"); val pass = !Regex("(?i)^\\s*FAIL|\\bSyntaxError\\b|Uncaught").containsMatchIn(out)
                                 upd { m -> m.copy(steps = m.steps.dropLast(1) + Step(if (pass) tr(R.string.ct_sandbox_ok) else tr(R.string.ct_sandbox_fail), emptyList(), "done", out.take(220))) }
                                 if (!pass) { activity = tr(R.string.ct_repair); val fix = StringBuilder()
-                                    runCatching { Backend.sse("/api/generate", JSONObject(body.toString()).put("files", JSONArray()).put("history", JSONArray().put(JSONObject().put("role", "user").put("content", t.take(1500))).put(JSONObject().put("role", "assistant").put("content", acc.takeLast(1500).toString()))).put("prompt", tr(R.string.ct_repair_prompt) + "\n" + out.take(1500) + "\n```html\n" + html.take(12000) + "\n```")) { ev -> applyUsageAndBalance(ev); ev.optString("text").takeIf { it.isNotEmpty() }?.let { fix.append(it) }; if (ev.has("replaceContent")) { fix.clear(); fix.append(ev.optString("replaceContent")) } } }
+                                    runCatching { streamNajeSse("/api/generate", JSONObject(body.toString()).put("files", JSONArray()).put("history", JSONArray().put(JSONObject().put("role", "user").put("content", t.take(1500))).put(JSONObject().put("role", "assistant").put("content", acc.takeLast(1500).toString()))).put("prompt", tr(R.string.ct_repair_prompt) + "\n" + out.take(1500) + "\n```html\n" + html.take(12000) + "\n```")) { ev -> applyUsageAndBalance(ev); val updated = applyNajeChunk(fix.toString(), ev); if (updated != fix.toString()) { fix.clear(); fix.append(updated) } } }
                                     if (Regex("```html").containsMatchIn(fix)) { acc.clear(); acc.append(fix); upd { m -> m.copy(text = fix.toString(), steps = m.steps + Step(tr(R.string.ct_repaired), emptyList(), "done")) } } } }
                             .onFailure { e -> upd { m -> m.copy(steps = m.steps.dropLast(1) + Step(tr(R.string.ct_sandbox_skip), emptyList(), "done", humanError(e).take(120))) } } }
                     if (acc.isEmpty() && stopIns == null) {
@@ -855,11 +866,11 @@ fun WebChatScreen(preview: Boolean, type: String, draft: String = "", sample: Li
                     val jid = j.optString("jobId").ifBlank { if (j.optString("status") == "queued" || j.optBoolean("success")) myJob else "" }
                     if (jid.isNotBlank()) {
                         if (id != null && !temp) assistantDocId = "assistant_$jid"
-                        if (et == "video") runCatching { NotifAsk.maybe(ctx) }; polling = true; val done = try { Backend.pollJob(jid, false, maxMs = if (et == "video") 300_000L + GenSegments.expected(st.videoDur.toIntOrNull() ?: 0) * 240_000L else 690_000L, onPlan = { lines -> if (et == "video") { val at = msgs.indexOf(cur).let { if (it < 0) msgs.size else it }; msgs.add(at, Msg("assistant", (if (Lang.en) "The director's plan:\n" else "خطة المخرج للفيديو:\n") + lines.joinToString("\n") { "• " + it }, kind = "note")) } }) { tick ->
+                        if (et == "video") runCatching { NotifAsk.maybe(ctx) }; activeJobId = jid; polling = true; val done = try { Backend.pollJob(jid, false, maxMs = if (et == "video") 300_000L + GenSegments.expected(st.videoDur.toIntOrNull() ?: 0) * 240_000L else 690_000L, onPlan = { lines -> if (et == "video") { val at = msgs.indexOf(cur).let { if (it < 0) msgs.size else it }; msgs.add(at, Msg("assistant", (if (Lang.en) "The director's plan:\n" else "خطة المخرج للفيديو:\n") + lines.joinToString("\n") { "• " + it }, kind = "note")) } }) { tick ->
                         val label = GenSegments.label()?.let { seg -> "$seg · $tick" } ?: tr(R.string.s_0b1afb6f, tick)
                         activity = label
                         BgTasks.update(liveId, listOf(label))
-                    } } finally { polling = false }
+                    } } finally { polling = false; activeJobId = null }
                         // GC-038..041: extract consumedBalance → cur.cost and newBalance → LiveBalance from completed generation_jobs doc.
                         applyUsageAndBalance(done)
                         if (cur.cost == null) {
@@ -1102,8 +1113,24 @@ fun WebChatScreen(preview: Boolean, type: String, draft: String = "", sample: Li
                             NajeInsufficientErrorCard(Insufficient.parse(m.text) ?: Insufficient(0.0, 0.0, true, false, 0.0, null, null, m.text, m.text))
                         } else {
                         Column(Modifier.fillMaxWidth()) {
+                        val showReasoning = m.role == "assistant" && m.kind !in listOf("error", "insufficient", "note") && hasTimeline(m)
+                        if (showReasoning) {
+                            val uiHtml = remember(m.text) { parseUi(m.text).second.orEmpty() }
+                            NajeReasoningIndicator(
+                                chatType = type.ifBlank { "text" },
+                                rawHtml = uiHtml,
+                                hasStartedContent = m.text.isNotBlank(),
+                                thought = m.thought,
+                                isStreaming = last && busy && !detached,
+                                liveActivity = if (last && busy && !detached) activity.orEmpty() else "",
+                                skillSteps = m.steps.map { it.title },
+                                defaultOpenSheet = PreviewFlags.screen == "thinking-open" && last,
+                                searchSourcesCount = m.searches,
+                            )
+                        }
+                        val bubbleMsg = if (showReasoning) m.copy(thought = "", thinkMs = null, searches = 0, steps = emptyList()) else m
                         WebChatMessageBubble(
-                            m = m,
+                            m = bubbleMsg,
                             chatType = type,
                             busy = busy,
                             onQuick = { send(it) },
@@ -1179,6 +1206,13 @@ fun WebChatScreen(preview: Boolean, type: String, draft: String = "", sample: Li
                                     if (GenSegments.count > 1) SegmentTrack(GenSegments.index, GenSegments.count)
                                 }
                                 "voice" -> InkPlaceholder("voice", 1f, null)
+                            }
+                            if (polling && type in listOf("image", "video", "voice", "document")) {
+                                NajeProgressLine(
+                                    jobId = activeJobId,
+                                    jobType = type,
+                                    stepLabel = activity,
+                                )
                             }
                             if (queued.isNotEmpty()) LiveStatusQueued(queued.toList())
                         }

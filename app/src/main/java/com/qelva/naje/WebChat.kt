@@ -135,6 +135,7 @@ fun WebChatScreen(preview: Boolean, type: String, draft: String = "", sample: Li
     val reattached = existingLive != null
     val skipRemoteLoad = remember(chatIdIn) { reattached && (liveHolder.busy || liveHolder.job?.isActive == true || liveHolder.msgs.isNotEmpty()) }
     var remoteId by liveHolder.remoteIdState
+    val najeComputer = rememberNajeComputerState(chatIdIn ?: type)
     val temp = remember { TempChat.on && chatIdIn == null }
     LaunchedEffect(TempChat.on) { if (TempChat.on && type != "text" && type != "general") onType("text") }
     val msgs = liveHolder.msgs
@@ -257,7 +258,12 @@ fun WebChatScreen(preview: Boolean, type: String, draft: String = "", sample: Li
             m.optJSONObject("uiBillingReceipt")?.let { rJson ->
                 UiBillingReceipt.fromJson(rJson)?.let { MsgExtrasStore.setUiReceipt(msg.id, it, rJson) }
             }
-            m.optJSONObject("computerUse")?.let { cu -> MsgExtrasStore.setComputerUse(msg.id, ComputerUseData.fromJson(cu), cu) }
+            m.optJSONObject("computerUse")?.let { cu ->
+                val parsed = ComputerUseData.fromJson(cu)
+                MsgExtrasStore.setComputerUse(msg.id, parsed, cu)
+                najeComputer.noteSession(parsed.sessionId)
+            }
+            extractComputerSessionId(m)?.let { najeComputer.noteSession(it) }
             msg }
             if (msgs.isEmpty()) { msgs.addAll(mapped); restoreReactions(r, msgs) }
             ChatCache.putThreadWithUsage(appCtx, id, type, mapped.firstOrNull { it.role == "user" }?.text?.take(48).orEmpty(), mapped)
@@ -648,6 +654,7 @@ fun WebChatScreen(preview: Boolean, type: String, draft: String = "", sample: Li
                 type == "image" -> listOfNotNull(tp.prompt, IDENTITY_LOCK.takeIf { tp.requiresPhoto || sentFiles.length() > 0 }, QUALITY_ANCHOR, t.takeIf { it.isNotBlank() }?.let { "Additional User Details: $it" }, NEGATIVE_DIRECTIVES).joinToString("\n\n")
                 else -> t }
             val body = use.body(if (et == "document" || et == "general") "text" else et, if (et == "text" && msgs.count { it.role == "user" } <= 1) finalPrompt + "\n\n" + ReplyShape.HINT else finalPrompt, id, history, sentFiles, clientAssistantMsgId = clientAssistantMsgId)
+            if (najeComputer.enabled) body.put("najeComputer", true)
             if (temp) body.put("temporary", true).put("skipMemory", true).put("saveHistory", false)
             if (ack) body.put("textRiskAcknowledged", true); forceModel?.let { body.put("model", it) }
             if (src != null) {
@@ -785,9 +792,11 @@ fun WebChatScreen(preview: Boolean, type: String, draft: String = "", sample: Li
                             ev.optJSONObject("computerUse")?.let { cuJson ->
                                 val cu = ComputerUseData.fromJson(cuJson)
                                 MsgExtrasStore.setComputerUse(cur.id, cu, cuJson)
+                                najeComputer.noteSession(cu.sessionId)
                                 val shot = cu.latestScreenshotUrl ?: cu.latestScreenshotBase64
                                 if (!shot.isNullOrBlank()) upd { m -> m.copy(media = (m.media + shot).distinctMedia()) }
                             }
+                            extractComputerSessionId(ev)?.let { najeComputer.noteSession(it) }
                             (ev.optString("thoughtChunk").ifBlank { ev.optString("thought") }).takeIf { it.isNotBlank() }?.let { thought.append(it)
                                 // G2-111 / G3-051: NajeReasoningIndicator — live headline = latest parsed timeline node (file/heading/step, provider names scrubbed), shown in the header bot icon.
                                 val parsedNodes = parseThoughtTimeline(thought.toString(), cur.steps.map { s -> s.title }, parseUi(acc.toString()).second, et)
@@ -863,6 +872,7 @@ fun WebChatScreen(preview: Boolean, type: String, draft: String = "", sample: Li
                     val myJob = newFsId(); body.put("jobId", myJob); GenSegments.reset(if (et == "video") GenSegments.expected(st.videoDur.toIntOrNull() ?: 0) else 0)
                     if (et == "document") { body.put("type", "document").put("docType", use.docFormat).put("pagesCount", use.pages.toInt()).put("slidesCount", use.slides.toIntOrNull() ?: 8).put("paperSize", use.paper) }
                     val j = Backend.call("/api/generate", body)
+                    extractComputerSessionId(j)?.let { najeComputer.noteSession(it) }
                     // GC-038..041: read consumedBalance / newBalance / balance from /api/generate HTTP response.
                     applyUsageAndBalance(j)
                     if (j.optString("action") == "model_upgrade_suggestion") { risk = t to j.optJSONObject("textRisk"); msgs.remove(cur); throw Done() }
@@ -1351,6 +1361,14 @@ fun WebChatScreen(preview: Boolean, type: String, draft: String = "", sample: Li
                         onPagesCount = { st.pages = it.toString() },
                         onClose = { showDocSettings = false },
                     )
+                    if (type == "text" || type == "general") {
+                        NajeComputerChip(
+                            enabled = najeComputer.enabled,
+                            sessionId = najeComputer.sessionId,
+                            onDisable = { najeComputer.turnOff() },
+                            modifier = Modifier.padding(horizontal = 4.dp, vertical = 4.dp),
+                        )
+                    }
                     if (curDoc != "none" && !showDocSettings) {
                         DocActiveBadge(
                             docType = curDoc,
@@ -1407,6 +1425,9 @@ fun WebChatScreen(preview: Boolean, type: String, draft: String = "", sample: Li
                     onImageSettings = if (type == "image") ({ attachMenu = false; pop = null; showImageSettings = !showImageSettings }) else null,
                     onVideoSettings = if (type == "video") ({ attachMenu = false; pop = null; showVideoSettings = !showVideoSettings }) else null,
                     onMicroDetails = if (textBox && !TempChat.on) ({ attachMenu = false; showMicroDetailsModal = true }) else null,
+                    najeComputer = najeComputer.enabled,
+                    najeComputerEligible = najeComputer.eligible,
+                    onNajeComputer = if (textBox) ({ attachMenu = false; najeComputer.toggle(ctx) }) else null,
                     onPaste = if (!textBox) null else {
                         {
                             attachMenu = false
@@ -2373,7 +2394,10 @@ fun playSample(voice: String) { runCatching { samplePlayer?.release(); samplePla
     onImageSettings: (() -> Unit)? = null,
     onVideoSettings: (() -> Unit)? = null,
     onImageStudio: (() -> Unit)? = null,
-    onMicroDetails: (() -> Unit)? = null) =
+    onMicroDetails: (() -> Unit)? = null,
+    najeComputer: Boolean = false,
+    najeComputerEligible: Boolean = false,
+    onNajeComputer: (() -> Unit)? = null) =
     Column(Modifier.padding(6.dp)) {
         @Composable fun row(ic: androidx.compose.ui.graphics.vector.ImageVector, label: String, go: () -> Unit, hint: String? = null, on: Boolean = false) {
             Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).clickable(onClick = go).padding(horizontal = 8.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -2402,10 +2426,11 @@ fun playSample(voice: String) { runCatching { samplePlayer?.release(); samplePla
             onConnectors?.let { go -> row(Icons.Outlined.Hub, if (Lang.en) "Connectors" else "الموصلات", go) }
             onMicroDetails?.let { go -> row(LuSlidersHoriz, if (Lang.en) "Planning cards & details" else "بطاقات التخطيط والتفاصيل", go, if (Lang.en) "GitHub & architecture cards" else "بطاقة GitHub والتنفيذ الهندسي") }
         }
-        if (onThinking != null || onSearch != null) {
+        if (onThinking != null || onSearch != null || onNajeComputer != null) {
             NajeDivider(Modifier.padding(vertical = 10.dp))
             onThinking?.let { set -> row(Icons.Outlined.Psychology, if (Lang.en) "Think deeper" else "تفكير أعمق", { set(!thinking) }, if (thinking) (if (Lang.en) "On" else "مفعّل") else (if (Lang.en) "Off" else "متوقف"), thinking) }
             onSearch?.let { set -> row(Icons.Outlined.TravelExplore, if (Lang.en) "Web search" else "البحث في الويب", { set(!search) }, if (search) (if (Lang.en) "Active — live sources" else "مفعّل — بحث حي بالمصادر") else (if (Lang.en) "Search live web sources" else "بحث مباشر في الإنترنت"), search) }
+            onNajeComputer?.let { go -> row(LuMonitor, NajeComputerCopy.label, go, NajeComputerCopy.hint(najeComputer, najeComputerEligible), najeComputer) }
         }
     }
 

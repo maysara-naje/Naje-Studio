@@ -65,9 +65,10 @@ object BrandBriefApi {
             j.optString("reaction").takeIf { it.isNotBlank() && it != "null" })
     }
 
-    suspend fun start(chatId: String, text: String, attachments: JSONArray, studio: JSONObject?, textModel: String, imageModel: String): BriefState {
+    suspend fun start(chatId: String, text: String, attachments: JSONArray, studio: JSONObject?, textModel: String, imageModel: String, najeComputer: Boolean = false): BriefState {
         val body = JSONObject().put("chat_id", chatId).put("text", text).put("attachments", attachments).put("text_model", textModel).put("image_model", imageModel)
         studio?.let { body.put("studio", it) }
+        if (najeComputer) body.put("najeComputer", true)
         val j = try { Backend.v1("/brand/brief", body) } catch (e: ApiError) {
             if (e.code == 404 || e.code == 405 || e.code == 501) { supported = false; throw Unsupported() }; throw e
         } catch (e: org.json.JSONException) { supported = false; throw Unsupported() }
@@ -76,11 +77,12 @@ object BrandBriefApi {
         return parse(j)
     }
 
-    suspend fun answer(briefId: String, chatId: String, answers: JSONObject?, text: String?, skipRemaining: Boolean = false): BriefState {
+    suspend fun answer(briefId: String, chatId: String, answers: JSONObject?, text: String?, skipRemaining: Boolean = false, najeComputer: Boolean = false): BriefState {
         val body = JSONObject().put("brief_id", briefId).put("chat_id", chatId)
         if (skipRemaining) body.put("skip_remaining", true)
         if (answers != null && answers.length() > 0) body.put("answers", answers)
         if (!text.isNullOrBlank()) body.put("text", text)
+        if (najeComputer) body.put("najeComputer", true)
         return parse(Backend.v1("/brand/brief/answer", body))
     }
 }

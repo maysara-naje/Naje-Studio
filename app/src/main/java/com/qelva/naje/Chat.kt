@@ -186,6 +186,7 @@ fun ChatScreen(preview: Boolean, draft: String = "", sample: List<Msg> = emptyLi
     var decidedMode by remember { mutableStateOf<String?>(null) }
     var stopReq by remember { mutableStateOf(false) }
     val build = studio?.id == "agent" || studio?.id == "dev"
+    val najeComputer = rememberNajeComputerState(studio?.id to (chatIdIn ?: localId))
     var tier by remember { mutableStateOf(if (build) ("Naje Core" to "core") else TIERS[0]) }
     var thinkingLevel by remember(studio?.id) {
         mutableStateOf(if (preview) "medium" else Prefs.thinkingLevel(ctx, studio?.id ?: "chat"))
@@ -269,6 +270,12 @@ fun ChatScreen(preview: Boolean, draft: String = "", sample: List<Msg> = emptyLi
             )
             if (u != null) MsgExtrasStore.setUsageCost(msg.id, u)
             if (doc != null) MsgExtrasStore.setDocumentData(msg.id, doc)
+            m.optJSONObject("computerUse")?.let { cu ->
+                val parsed = ComputerUseData.fromJson(cu)
+                MsgExtrasStore.setComputerUse(msg.id, parsed, cu)
+                najeComputer.noteSession(parsed.sessionId)
+            }
+            extractComputerSessionId(m)?.let { najeComputer.noteSession(it) }
             msg
         }); restoreReactions(r, msgs) }.onFailure { attachErr = tr(R.string.s_0a51d9d6, it.message) }
         loading = false } }
@@ -603,7 +610,10 @@ fun ChatScreen(preview: Boolean, draft: String = "", sample: List<Msg> = emptyLi
                 val grounded = t
                 val body = JSONObject().put("prompt", grounded).put("history", history).put("images", imgs).put("workspaceId", ws ?: "")
                     .put("modelTier", if (studio.id == "source") "lite" else if (build) "core" else (tier.second ?: "core"))
-                if (studio.id == "dev") body.put("intent", when (effMode) { tr(R.string.s_f73ee1fe) -> "audit"; tr(R.string.s_7651effd) -> "brief"; else -> "chat" })
+                if (studio.id == "dev") {
+                    body.put("intent", when (effMode) { tr(R.string.s_f73ee1fe) -> "audit"; tr(R.string.s_7651effd) -> "brief"; else -> "chat" })
+                    if (najeComputer.enabled) body.put("najeComputer", true)
+                }
                 else body.put("allowWeb", mode == tr(R.string.s_ab79fc14)).put("strictLock", strictLock)
                 runCatching { Backend.sse(if (studio.id == "dev") "/api/developer/chat" else "/api/source/chat", body) { ev ->
                     WorkLive.ingest(ev, liveId)
@@ -706,6 +716,14 @@ fun ChatScreen(preview: Boolean, draft: String = "", sample: List<Msg> = emptyLi
                         if (m.has("balanceAfter")) m.optDouble("balanceAfter").takeIf { !it.isNaN() }?.let { LiveBalance.set(it) }
                         m.optString("error").takeIf { m.optBoolean("blocked") && it.isNotBlank() }?.let { acc.append("\n$it\n") }
                     }
+                    ev.optJSONObject("computerUse")?.let { cuJson ->
+                        val cu = ComputerUseData.fromJson(cuJson)
+                        MsgExtrasStore.setComputerUse(cur.id, cu, cuJson)
+                        najeComputer.noteSession(cu.sessionId)
+                        val shot = cu.latestScreenshotUrl ?: cu.latestScreenshotBase64
+                        if (!shot.isNullOrBlank()) media += shot
+                    }
+                    extractComputerSessionId(ev)?.let { najeComputer.noteSession(it) }
                     media += findMedia(ev); upd() } }
                     .onFailure { e ->
                         endStatus = "failed"
@@ -750,6 +768,7 @@ fun ChatScreen(preview: Boolean, draft: String = "", sample: List<Msg> = emptyLi
                 val saveExtra = JSONObject().apply {
                     if (media.isNotEmpty()) put("mediaUrls", JSONArray(media.distinct()))
                     streamUsage?.let { put("usage", it) }
+                    MsgExtrasStore.computerUseJson(cur.id)?.let { put("computerUse", it) }
                     streamDocData?.let { d ->
                         val cleanDoc = JSONObject(d.toString())
                         if (cleanDoc.optString("artifactId").isNotBlank() && cleanDoc.optString("base64").length > 220_000) {
@@ -788,10 +807,11 @@ fun ChatScreen(preview: Boolean, draft: String = "", sample: List<Msg> = emptyLi
                 })
             val autoExec = studio?.id == "agent" && effMode != tr(R.string.s_b9dae952)
             val turnCall = runCatching {
-                if (studio?.id == "agent") agentChatTurn(msgs, remoteId, autoExec, c, agentMemory)
-                else Backend.chatTurn(msgs, if (studio?.id == "agent") "core" else (tier.second ?: if (studio?.id == "dev") "core" else null), c, agentMemory)
+                if (studio?.id == "agent") agentChatTurn(msgs, remoteId, autoExec, c, agentMemory, najeComputer = najeComputer.enabled)
+                else Backend.chatTurn(msgs, if (studio?.id == "agent") "core" else (tier.second ?: if (studio?.id == "dev") "core" else null), c, agentMemory, najeComputer = if (build) najeComputer.enabled else false)
             }
             turnCall.onSuccess { j ->
+                extractComputerSessionId(j)?.let { najeComputer.noteSession(it) }
                 val r = j.optJSONObject("result") ?: j.optJSONObject("turn") ?: JSONObject()
                 val media = (findMedia(j.opt("media")) + findMedia(j.opt("surfaceWork"))).toMutableList()
                 val autoStarted = j.optBoolean("autoStarted", false)
@@ -1462,6 +1482,7 @@ fun ChatScreen(preview: Boolean, draft: String = "", sample: List<Msg> = emptyLi
             },
             autoMode = autoMode, glass = studio?.id == "agent" || studio?.id == "dev", holdSend = attachments.any { it.loading },
             liveHint = if (build && busy) activeMissionLiveStatus.ifBlank { buildLiveActivity(workerId) } else "",
+            najeComputer = if (build) najeComputer else null,
             onStop = {
                 stopReq = true
                 held.clear(); detached = false
@@ -1527,7 +1548,7 @@ fun modeSub(m: String): String = when (m) {
 fun Composer(input: String, onInput: (String) -> Unit, busy: Boolean, studio: Studio?, mode: String, onMode: (String) -> Unit,
              tier: Pair<String, String?>, onTier: (Pair<String, String?>) -> Unit, onAttach: () -> Unit = {}, tiers: List<Pair<String, String?>> = TIERS,
              menu: List<MenuGroup> = emptyList(), note: String? = null, modeRows: Boolean = true, autoMode: String? = null, glass: Boolean = false, solid: Boolean = false, holdSend: Boolean = false, liveHint: String = "", onStop: (() -> Unit)? = null, onAttachUris: ((List<Uri>) -> Unit)? = null,
-             tierChipLabel: String? = null, onTierChipClick: (() -> Unit)? = null, onSend: () -> Unit) {
+             tierChipLabel: String? = null, onTierChipClick: (() -> Unit)? = null, najeComputer: NajeComputerState? = null, onSend: () -> Unit) {
     // t413u: an uncluttered box. Text on top; one tool row: visual LEFT send + mic, visual RIGHT model chip + "+". Everything else is in the + sheet.
     LaunchedEffect(input.isNotBlank()) { if (input.isNotBlank()) Backend.warm() }   // warm the server while the user types
     val ctx = LocalContext.current
@@ -1584,6 +1605,14 @@ fun Composer(input: String, onInput: (String) -> Unit, busy: Boolean, studio: St
         val brandGlass = glass && studio?.id == "brand"
         Surface(color = if (brandGlass) (if (IsDark) Color(0xE018181B) else Color(0xE6FFFFFF)) else if (buildBox) buildFill else (if (IsDark) Color(0xFF18181B) else Color.White), shape = RoundedCornerShape(if (buildBox) 22.dp else 28.dp), border = BorderStroke(1.dp, if (IsDark) androidx.compose.ui.graphics.Color.White.copy(alpha = .14f) else androidx.compose.ui.graphics.Color(0xFFC8C8D0)), shadowElevation = if (glass) 10.dp else 14.dp) {
             Column(Modifier.fillMaxWidth()) {
+                if (najeComputer != null) {
+                    NajeComputerChip(
+                        enabled = najeComputer.enabled,
+                        sessionId = najeComputer.sessionId,
+                        onDisable = { najeComputer.turnOff() },
+                        modifier = Modifier.padding(start = 12.dp, end = 12.dp, top = 8.dp),
+                    )
+                }
                 Box(Modifier.fillMaxWidth()) {
                 if (buildBox && !hasText && (busy || liveHint.isNotBlank())) {
                     WhileWorkingInk(liveHint.ifBlank { buildLiveActivity() }, Modifier.padding(horizontal = 14.dp, vertical = 14.dp))
@@ -1679,7 +1708,10 @@ fun Composer(input: String, onInput: (String) -> Unit, busy: Boolean, studio: St
                                         else "ابنِ تطبيقاً باستخدام تقنية Three.js & Canvas 3D: أنشئ مشهد 3D متطور باستخدام Three.js مع إضاءات وظلال حركية وكاميرا قابلة للتدوير."
                                     onInput(if (input.isBlank()) inj else (input.trimEnd() + "\n\n" + inj))
                                 },
-                                onLinks = { buildPlus = false; linkDlg = true })
+                                onLinks = { buildPlus = false; linkDlg = true },
+                                najeComputer = najeComputer?.enabled == true,
+                                najeComputerEligible = najeComputer?.eligible == true,
+                                onNajeComputer = najeComputer?.let { nc -> { buildPlus = false; nc.toggle(ctx) } })
                         }
                     } else {
                         if (tiers.size > 1) Box {
@@ -1800,6 +1832,10 @@ fun MessageView(m: Msg, busy: Boolean, onQuick: (String) -> Unit, onApprove: () 
                 theme = docData.optJSONObject("theme"),
                 modifier = Modifier.padding(top = 12.dp),
             )
+        }
+        val computerUse = MsgExtrasStore.computerUse(m.id)
+        if (computerUse != null) {
+            NajeComputerUseCard(computerUse)
         }
         val sbJson = MsgExtrasStore.sandboxResult(m.id) as? JSONObject
         if (sbJson != null) {

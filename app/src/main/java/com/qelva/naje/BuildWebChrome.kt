@@ -117,11 +117,14 @@ fun buildLiveActivity(id: String? = null): String {
     onFiles: () -> Unit,
     onSkills: () -> Unit,
     onLinks: () -> Unit,
+    najeComputer: Boolean = false,
+    najeComputerEligible: Boolean = false,
+    onNajeComputer: (() -> Unit)? = null,
 ) {
     if (!expanded) return
     Popup(alignment = Alignment.BottomEnd, offset = androidx.compose.ui.unit.IntOffset(0, -48),
         onDismissRequest = onDismiss, properties = PopupProperties(focusable = true)) {
-        Column(Modifier.width(200.dp).shadow(16.dp, RoundedCornerShape(16.dp)).clip(RoundedCornerShape(16.dp))
+        Column(Modifier.width(248.dp).shadow(16.dp, RoundedCornerShape(16.dp)).clip(RoundedCornerShape(16.dp))
             .background(if (IsDark) Color(0xFF151824) else Color.White)
             .border(1.dp, if (IsDark) Color(0xFF27272A) else Color(0xFFE4E4E7), RoundedCornerShape(16.dp))
             .padding(6.dp)) {
@@ -131,15 +134,45 @@ fun buildLiveActivity(id: String? = null): String {
             Box(Modifier.fillMaxWidth().padding(vertical = 4.dp).height(1.dp).background(W.line.copy(alpha = .7f)))
             PlusRow(LuLayers, L("المهارات (Skills)", "Skills"), Color(0xFF0EA5E9), onSkills)
             PlusRow(LuLink, L("الروابط (Links)", "Links"), Color(0xFFF59E0B), onLinks)
+            if (onNajeComputer != null) {
+                Box(Modifier.fillMaxWidth().padding(vertical = 4.dp).height(1.dp).background(W.line.copy(alpha = .7f)))
+                PlusRow(
+                    icon = LuMonitor,
+                    label = NajeComputerCopy.label,
+                    tint = if (najeComputer) W.ink else Color(0xFF71717A),
+                    onClick = onNajeComputer,
+                    hint = NajeComputerCopy.hint(najeComputer, najeComputerEligible),
+                    on = najeComputer,
+                )
+            }
         }
     }
 }
 
-@Composable private fun PlusRow(icon: androidx.compose.ui.graphics.vector.ImageVector, label: String, tint: Color, onClick: () -> Unit) {
-    Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).clickable(onClick = onClick).padding(horizontal = 10.dp, vertical = 10.dp),
-        verticalAlignment = Alignment.CenterVertically) {
-        Icon(icon, null, Modifier.size(16.dp), tint = tint); Spacer(Modifier.width(10.dp))
-        Text(label, color = W.zinc700, fontSize = 12.sp, fontWeight = FontWeight.Medium)
+@Composable private fun PlusRow(
+    icon: androidx.compose.ui.graphics.vector.ImageVector,
+    label: String,
+    tint: Color,
+    onClick: () -> Unit,
+    hint: String? = null,
+    on: Boolean = false,
+) {
+    Row(
+        Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).clickable(onClick = onClick).padding(horizontal = 10.dp, vertical = 10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Icon(icon, null, Modifier.size(16.dp), tint = tint)
+        Spacer(Modifier.width(10.dp))
+        Column(Modifier.weight(1f)) {
+            Text(label, color = W.zinc700, fontSize = 12.sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            if (hint != null) Text(hint, color = W.muted, fontSize = 10.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        }
+        if (on) {
+            Spacer(Modifier.width(6.dp))
+            Box(Modifier.size(18.dp).clip(CircleShape).background(W.ink), contentAlignment = Alignment.Center) {
+                Icon(LuCheck, null, Modifier.size(11.dp), tint = W.inverse)
+            }
+        }
     }
 }
 

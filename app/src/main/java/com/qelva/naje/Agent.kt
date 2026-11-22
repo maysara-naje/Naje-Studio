@@ -86,6 +86,7 @@ suspend fun agentChatTurn(
     autoExecute: Boolean,
     context: JSONObject,
     userMemory: JSONObject? = null,
+    najeComputer: Boolean = false,
 ): JSONObject {
     val arr = JSONArray()
     history.filter { it.role == "user" || it.role == "assistant" }.takeLast(10).forEach {
@@ -99,6 +100,9 @@ suspend fun agentChatTurn(
         .put("messages", arr)
         .put("autoExecute", autoExecute)
         .put("projectContext", context)
+    if (najeComputer) {
+        body.put("najeComputer", true)
+    }
     val safeChatId = chatId?.trim().orEmpty()
     if (safeChatId.matches(Regex("^[A-Za-z0-9_-]{1,128}$"))) {
         body.put("chatId", safeChatId)

@@ -156,6 +156,7 @@ fun NajeRoot(preview: Boolean, args: StartArgs) {
             Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
                 if (PayGate.show) PaywallSheet { PayGate.show = false; PayGate.reason = null }
                 ViewerHost()
+                NajeComputerDesktopHost()
                 when {
                     preview && args.screen == "terms" -> ConsentGate(true, force = true) {}
                     preview && args.screen == "onboarding" -> Onboarding(true) {}

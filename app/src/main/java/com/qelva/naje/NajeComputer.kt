@@ -100,7 +100,6 @@ object NajeComputerCopy {
 @Stable
 class NajeComputerState {
     var enabled by mutableStateOf(false)
-    var sessionId by mutableStateOf<String?>(null)
 
     val eligible: Boolean
         get() = hasNajeComputerAccess()
@@ -123,13 +122,6 @@ class NajeComputerState {
     fun turnOff() {
         enabled = false
     }
-
-    fun noteSession(id: String?) {
-        val clean = id?.trim()
-        if (!clean.isNullOrBlank() && clean != "null") {
-            sessionId = clean
-        }
-    }
 }
 
 @Composable
@@ -147,14 +139,31 @@ fun rememberNajeComputerState(key: Any? = Unit): NajeComputerState {
 fun extractComputerSessionId(obj: JSONObject?): String? {
     if (obj == null) return null
     fun clean(s: String?): String? = s?.trim()?.takeIf { it.isNotBlank() && it != "null" }
-    return clean(obj.optJSONObject("computerUse")?.optString("sessionId"))
-        ?: clean(obj.optString("computerSessionId"))
-        ?: clean(obj.optString("desktopSessionId"))
-        ?: clean(obj.optJSONObject("computer")?.optString("sessionId"))
-        ?: clean(obj.optJSONObject("result")?.optJSONObject("computerUse")?.optString("sessionId"))
-        ?: clean(obj.optJSONObject("result")?.optString("computerSessionId"))
-        ?: clean(obj.optJSONObject("turn")?.optJSONObject("computerUse")?.optString("sessionId"))
-        ?: clean(obj.optJSONObject("turn")?.optString("computerSessionId"))
+    fun fromObj(o: JSONObject?): String? {
+        if (o == null) return null
+        val direct = clean(o.optJSONObject("computerUse")?.optString("sessionId"))
+            ?: clean(o.optJSONObject("computer_use")?.optString("session_id"))
+            ?: clean(o.optString("computerSessionId"))
+            ?: clean(o.optString("desktopSessionId"))
+            ?: clean(o.optString("computer_session_id"))
+            ?: clean(o.optString("desktop_session_id"))
+            ?: clean(o.optJSONObject("computer")?.optString("sessionId"))
+            ?: clean(o.optJSONObject("computer")?.optString("session_id"))
+            ?: clean(o.optJSONObject("computerSession")?.optString("sessionId"))
+            ?: clean(o.optJSONObject("computerSession")?.optString("id"))
+            ?: clean(o.optJSONObject("computer_session")?.optString("session_id"))
+            ?: clean(o.optJSONObject("computer_session")?.optString("id"))
+        if (direct != null) return direct
+        val kind = o.optString("type").ifBlank { o.optString("event") }.lowercase()
+        if (kind in setOf("computer", "computer_session", "computer_started", "computersession", "desktop_session", "desktop_started")) {
+            return clean(o.optString("sessionId")) ?: clean(o.optString("session_id"))
+        }
+        return null
+    }
+    return fromObj(obj)
+        ?: fromObj(obj.optJSONObject("result"))
+        ?: fromObj(obj.optJSONObject("turn"))
+        ?: fromObj(obj.optJSONObject("data"))
 }
 
 /** Builds a MenuRow for ComposerSheet (+ bottom sheet in Brand and studio chats). */
@@ -168,70 +177,126 @@ fun najeComputerMenuRow(state: NajeComputerState, ctx: Context): MenuRow = MenuR
 }
 
 /**
- * Active composer chip «كمبيوتر ناجي ✕» (and «افتح الكمبيوتر» button when a live sessionId is known).
+ * Active composer pill «الكمبيوتر القوي ✕» shown while toggled ON.
+ * Never opens the live desktop screen — only toggles the tool off.
  */
 @Composable
 fun NajeComputerChip(
     enabled: Boolean,
-    sessionId: String?,
     onDisable: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val sid = sessionId?.trim()?.takeIf { it.isNotBlank() && it != "null" }
-    if (!enabled && sid == null) return
+    if (!enabled) return
     Row(
         modifier = modifier,
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(6.dp),
     ) {
-        if (enabled) {
-            Row(
+        Row(
+            Modifier
+                .clip(RoundedCornerShape(12.dp))
+                .background(W.ink)
+                .clickable(onClick = onDisable)
+                .padding(horizontal = 10.dp, vertical = 5.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            Icon(LuMonitor, null, Modifier.size(13.dp), tint = W.inverse)
+            Text(
+                NajeComputerCopy.label,
+                color = W.inverse,
+                fontSize = 11.sp,
+                fontWeight = FontWeight.Bold,
+                maxLines = 1,
+            )
+            Box(
                 Modifier
-                    .clip(RoundedCornerShape(12.dp))
-                    .background(W.ink)
-                    .padding(horizontal = 10.dp, vertical = 5.dp),
+                    .size(16.dp)
+                    .clip(CircleShape),
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(LuX, if (Lang.en) "Disable" else "إيقاف", Modifier.size(11.dp), tint = W.inverse)
+            }
+        }
+    }
+}
+
+/**
+ * Chat-reply card/button shown when the server actually starts a live Naje Computer session.
+ * Tapping opens the full-screen live desktop WebView for that sessionId.
+ */
+@Composable
+fun NajeComputerSessionCard(
+    sessionId: String,
+    modifier: Modifier = Modifier,
+) {
+    val sid = sessionId.trim().takeIf { it.isNotBlank() && it != "null" } ?: return
+    val dark = IsDark
+    val cardShape = RoundedCornerShape(14.dp)
+    val borderCol = if (dark) Color(0xFF27272A) else Color(0xFFE4E4E7)
+    val bgCol = if (dark) Color(0xFF131620) else Color(0xFFF8FAFC)
+    Row(
+        modifier
+            .fillMaxWidth()
+            .padding(top = 10.dp)
+            .clip(cardShape)
+            .background(bgCol)
+            .border(1.dp, borderCol, cardShape)
+            .clickable { NajeComputerDesktop.open(sid) }
+            .padding(horizontal = 12.dp, vertical = 10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+        Box(
+            Modifier
+                .size(34.dp)
+                .clip(RoundedCornerShape(10.dp))
+                .background(if (dark) Color(0xFF18181B) else Color.White)
+                .border(1.dp, borderCol, RoundedCornerShape(10.dp)),
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(LuMonitor, null, Modifier.size(17.dp), tint = W.ink)
+        }
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            Row(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(6.dp),
             ) {
-                Icon(LuMonitor, null, Modifier.size(13.dp), tint = W.inverse)
+                Box(Modifier.size(7.dp).clip(CircleShape).background(Color(0xFF10B981)))
                 Text(
                     NajeComputerCopy.label,
-                    color = W.inverse,
-                    fontSize = 11.sp,
-                    fontWeight = FontWeight.Bold,
-                    maxLines = 1,
-                )
-                Box(
-                    Modifier
-                        .size(18.dp)
-                        .clip(CircleShape)
-                        .clickable(onClick = onDisable),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Icon(LuX, if (Lang.en) "Disable" else "إيقاف", Modifier.size(12.dp), tint = W.inverse)
-                }
-            }
-        }
-        if (sid != null) {
-            Row(
-                Modifier
-                    .clip(RoundedCornerShape(12.dp))
-                    .background(if (IsDark) Color(0xFF18181B) else Color.White)
-                    .border(1.dp, if (IsDark) Color(0xFF3F3F46) else Color(0xFFD4D4D8), RoundedCornerShape(12.dp))
-                    .clickable { NajeComputerDesktop.open(sid) }
-                    .padding(horizontal = 10.dp, vertical = 5.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(5.dp),
-            ) {
-                Icon(LuMonitor, null, Modifier.size(12.dp), tint = W.ink)
-                Text(
-                    NajeComputerCopy.openDesktopLabel,
                     color = W.ink,
-                    fontSize = 11.sp,
+                    fontSize = 13.sp,
                     fontWeight = FontWeight.Bold,
                     maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
                 )
             }
+            Text(
+                if (Lang.en) "Live computer session started" else "بدأت جلسة كمبيوتر مباشرة",
+                color = W.muted,
+                fontSize = 11.sp,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+        Row(
+            Modifier
+                .clip(RoundedCornerShape(10.dp))
+                .background(W.ink)
+                .clickable { NajeComputerDesktop.open(sid) }
+                .padding(horizontal = 11.dp, vertical = 7.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(5.dp),
+        ) {
+            Icon(LuMonitor, null, Modifier.size(13.dp), tint = W.inverse)
+            Text(
+                NajeComputerCopy.openDesktopLabel,
+                color = W.inverse,
+                fontSize = 11.5.sp,
+                fontWeight = FontWeight.Bold,
+                maxLines = 1,
+            )
         }
     }
 }

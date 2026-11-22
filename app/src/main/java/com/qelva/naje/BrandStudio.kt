@@ -277,7 +277,6 @@ private object BrandSamples {
             delay(2500)
             val j = runCatching { Backend.v1Get("/brand/jobs/$id") }.getOrNull()?.let { normJob(it) } ?: continue
             job = j
-            extractComputerSessionId(j)?.let { najeComputer.noteSession(it) }
             // t416u: the designer's own live events feed the shared background-task dock.
             BgTasks.update(id, j.optJSONArray("events").objs().filter { it.optString("kind") != "say" }.map { it.optString("text") })
             if (j.optString("status") != "running") {
@@ -302,10 +301,10 @@ private object BrandSamples {
                     if (najeComputer.enabled) body.put("najeComputer", true)
                     val created = runCatching { Backend.v1("/brand/jobs", body) }.getOrNull()
                     if (created != null) {
-                        extractComputerSessionId(created)?.let { najeComputer.noteSession(it) }
                         val jid = created.optString("id")
                         job = JSONObject().put("id", jid).put("status", "running").put("brief", j.optString("brief").ifBlank { pending })
                             .put("instruction", pending).put("version", j.optInt("version", 1) + 1).put("events", JSONArray())
+                            .apply { extractComputerSessionId(created)?.let { put("computerSessionId", it) } }
                         BgTasks.start(jid, "brand", pending.take(140), stop = { Backend.v1("/brand/jobs/$jid/cancel") })
                         WorkLive.begin(jid)
                         poll(jid); return@launch
@@ -328,9 +327,9 @@ private object BrandSamples {
         scope.launch {
             runCatching { Backend.v1("/brand/jobs", body) }
                 .onSuccess { j ->
-                    extractComputerSessionId(j)?.let { najeComputer.noteSession(it) }
                     job = JSONObject().put("id", j.optString("id")).put("status", "running").put("brief", job?.optString("brief")?.takeIf { editId != null } ?: text)
                         .put("instruction", if (editId != null) text else JSONObject.NULL).put("version", (job?.optInt("version", 1) ?: 0) + if (editId != null) 1 else 0).put("events", JSONArray())
+                        .apply { extractComputerSessionId(j)?.let { put("computerSessionId", it) } }
                     input = ""; attachments = emptyList(); region = null; selecting = false
                     val jid = j.optString("id")
                     WorkLive.begin(jid)
@@ -373,10 +372,10 @@ private object BrandSamples {
         session.brief = br
         br.reaction?.let { e -> session.feed.filterIsInstance<BrandFeed.UserMsg>().lastOrNull()?.reaction = e }   // Naje's emoji tapback on the user's latest message
         session.feed.filterIsInstance<BrandFeed.Ready>().forEach { it.stale = true }
-        if (br.message.isNotBlank()) session.feed.add(BrandFeed.Lite(br.message))
+        if (br.message.isNotBlank() || br.computerSessionId != null) session.feed.add(BrandFeed.Lite(br.message, computerSessionId = br.computerSessionId))
         if (br.status == "ready") { quote = br.quote ?: quote; session.feed.add(BrandFeed.Ready(br.summary.ifBlank { session.briefText }, br.quote)) }
         else if (br.questions.isNotEmpty()) session.feed.add(BrandFeed.Ask(br.questions))
-        else if (br.message.isBlank()) session.feed.add(BrandFeed.Lite(b("وصلني. احكيلي أكثر عن التصميم اللي بدك ياه.", "Got it. Tell me more about the design you want.")))
+        else if (br.message.isBlank() && br.computerSessionId == null) session.feed.add(BrandFeed.Lite(b("وصلني. احكيلي أكثر عن التصميم اللي بدك ياه.", "Got it. Tell me more about the design you want.")))
     }
     fun beginBrief(text: String, files: List<Pair<Attachment, String?>>, studio: JSONObject?, bubble: BrandFeed) {
         session.feed.filterIsInstance<BrandFeed.Ask>().forEach { it.answered = true }
@@ -470,9 +469,9 @@ private object BrandSamples {
                 if (nq != null) q = nq
             }
             res?.onSuccess { j ->
-                extractComputerSessionId(j)?.let { najeComputer.noteSession(it) }
                 val jid = j.optString("id")
                 job = JSONObject().put("id", jid).put("status", "running").put("brief", label).put("instruction", JSONObject.NULL).put("version", 1).put("events", JSONArray())
+                    .apply { extractComputerSessionId(j)?.let { put("computerSessionId", it) } }
                 session.brief = null; quote = null; region = null; selecting = false
                 WorkLive.begin(jid)
                 BgTasks.start(jid, "brand", label.take(140), stop = { Backend.v1("/brand/jobs/$jid/cancel") })
@@ -725,6 +724,7 @@ private val BRAND_SHOWCASE = listOf(
     }
 
 @Composable private fun BrandResult(j: JSONObject, region: BrandRegion?, selecting: Boolean, onRegion: (BrandRegion?) -> Unit, onSelect: () -> Unit, onUndo: (() -> Unit)?, onCompare: (() -> Unit)?) {
+    val computerSid = extractComputerSessionId(j)
     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         j.optString("instruction").takeIf { it.isNotBlank() && it != "null" }?.let { BrandUserBubble(null) { Text(it, color = W.inverse, fontSize = 15.sp, lineHeight = 23.sp) } }
         // The result is a Naje Brand message in the thread: a light bubble holding the note, every piece at its true ratio and the downloads.
@@ -734,12 +734,17 @@ private val BRAND_SHOWCASE = listOf(
                 val last = if (ev != null && ev.length() > 0) ev.getJSONObject(ev.length() - 1).optString("text") else b("بلّش…", "Starting…")
                 // Owner note: no pulsing N / status line in the thread — progress lives in the header bot icon (tap = live stream).
                 LaunchedEffect(j.optString("id"), last) { BgTasks.update(j.optString("id"), listOf(last)) }
+                if (computerSid != null) BrandNajeBubble(wide = true) { NajeComputerSessionCard(computerSid) }
             }
-            "failed" -> BrandNajeBubble { Insufficient.parse(j.optJSONObject("insufficient"))?.let { InsufficientCard(it) } ?: Text(j.optString("error").takeIf { it.isNotBlank() && it != "null" } ?: b("ما اكتمل التصميم. ما انخصم إلا اللي انستهلك.", "The design did not finish. Only what was used is charged."), color = W.rose, fontSize = 14.sp, lineHeight = 22.sp) }
+            "failed" -> BrandNajeBubble {
+                Insufficient.parse(j.optJSONObject("insufficient"))?.let { InsufficientCard(it) } ?: Text(j.optString("error").takeIf { it.isNotBlank() && it != "null" } ?: b("ما اكتمل التصميم. ما انخصم إلا اللي انستهلك.", "The design did not finish. Only what was used is charged."), color = W.rose, fontSize = 14.sp, lineHeight = 22.sp)
+                if (computerSid != null) NajeComputerSessionCard(computerSid)
+            }
             else -> BrandNajeBubble(wide = true) {
                 j.optString("note").takeIf { it.isNotBlank() && it != "null" }?.let { Text(it, Modifier.padding(bottom = 10.dp), color = W.reply, fontSize = 15.sp, lineHeight = 24.sp) }
                 val pieces = brandPieces(j)
                 BrandGallery(j, region, selecting, onRegion)
+                if (computerSid != null) NajeComputerSessionCard(computerSid)
                 Row(Modifier.fillMaxWidth().padding(top = 10.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     if (pieces.any { it.primary != null }) ToolChip(LuScan, if (selecting) b("إلغاء التحديد", "Cancel selection") else b("حدّد منطقة", "Select area"), on = selecting, onClick = onSelect)
                     onUndo?.let { ToolChip(LuUndo2, b("تراجع", "Undo"), onClick = it) }

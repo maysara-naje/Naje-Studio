@@ -261,9 +261,8 @@ fun WebChatScreen(preview: Boolean, type: String, draft: String = "", sample: Li
             m.optJSONObject("computerUse")?.let { cu ->
                 val parsed = ComputerUseData.fromJson(cu)
                 MsgExtrasStore.setComputerUse(msg.id, parsed, cu)
-                najeComputer.noteSession(parsed.sessionId)
             }
-            extractComputerSessionId(m)?.let { najeComputer.noteSession(it) }
+            extractComputerSessionId(m)?.let { MsgExtrasStore.setComputerSessionId(msg.id, it) }
             msg }
             if (msgs.isEmpty()) { msgs.addAll(mapped); restoreReactions(r, msgs) }
             ChatCache.putThreadWithUsage(appCtx, id, type, mapped.firstOrNull { it.role == "user" }?.text?.take(48).orEmpty(), mapped)
@@ -722,12 +721,18 @@ fun WebChatScreen(preview: Boolean, type: String, draft: String = "", sample: Li
                     // web Chat.tsx open-format path → /api/create/stream
                     val f = use.docFormat; val acc = StringBuilder()
                     val cb = JSONObject().put("prompt", if (f == "deck") tr(R.string.s_e00c300a, t, use.slides) else t).put("format", f).put("search", st.grounding).put("history", JSONArray().apply { for (i in maxOf(0, history.length() - 8) until history.length()) put(history.get(i)) })
+                    if (najeComputer.enabled) cb.put("najeComputer", true)
                     if (f == "deck") cb.put("slidesCount", use.slides.toInt())
                     activity = tr(R.string.s_8508fc17)
                     streamNajeSse("/api/create/stream", cb) { ev ->
                         WorkLive.ingest(ev, liveId)
                         if (ev.optBoolean("heartbeat") || ev.optString("type") == "heartbeat") BgTasks.update(liveId, listOf(activity ?: (if (Lang.en) "Working…" else "شغّال…")))
                         applyUsageAndBalance(ev)
+                        ev.optJSONObject("computerUse")?.let { cuJson ->
+                            val cu = ComputerUseData.fromJson(cuJson)
+                            MsgExtrasStore.setComputerUse(cur.id, cu, cuJson)
+                        }
+                        extractComputerSessionId(ev)?.let { MsgExtrasStore.setComputerSessionId(cur.id, it) }
                         ev.optString("activity").takeIf { it.isNotBlank() }?.let { key -> activity = speakActivity(appCtx, key); if (key == "surface.activity.searching") ev.optJSONArray("searchQueries")?.takeIf { q -> q.length() > 0 }?.let { q -> upd { m -> m.copy(searches = maxOf(m.searches, q.length())) }; activity = speakActivity(appCtx, key) + " · " + (0 until q.length()).joinToString(" · ") { j -> q.optString(j) } }; activity?.let { a -> BgTasks.update(liveId, listOf(a)) } }
                         if (f != "deck") {
                             val delta = ev.optString("text").ifEmpty { ev.optString("content") }
@@ -792,11 +797,10 @@ fun WebChatScreen(preview: Boolean, type: String, draft: String = "", sample: Li
                             ev.optJSONObject("computerUse")?.let { cuJson ->
                                 val cu = ComputerUseData.fromJson(cuJson)
                                 MsgExtrasStore.setComputerUse(cur.id, cu, cuJson)
-                                najeComputer.noteSession(cu.sessionId)
                                 val shot = cu.latestScreenshotUrl ?: cu.latestScreenshotBase64
                                 if (!shot.isNullOrBlank()) upd { m -> m.copy(media = (m.media + shot).distinctMedia()) }
                             }
-                            extractComputerSessionId(ev)?.let { najeComputer.noteSession(it) }
+                            extractComputerSessionId(ev)?.let { MsgExtrasStore.setComputerSessionId(cur.id, it) }
                             (ev.optString("thoughtChunk").ifBlank { ev.optString("thought") }).takeIf { it.isNotBlank() }?.let { thought.append(it)
                                 // G2-111 / G3-051: NajeReasoningIndicator — live headline = latest parsed timeline node (file/heading/step, provider names scrubbed), shown in the header bot icon.
                                 val parsedNodes = parseThoughtTimeline(thought.toString(), cur.steps.map { s -> s.title }, parseUi(acc.toString()).second, et)
@@ -828,6 +832,10 @@ fun WebChatScreen(preview: Boolean, type: String, draft: String = "", sample: Li
                         try {
                             streamNajeSse("/api/generate", JSONObject(body.toString()).put("files", JSONArray())) { ev ->
                                 applyUsageAndBalance(ev)
+                                ev.optJSONObject("computerUse")?.let { cuJson ->
+                                    MsgExtrasStore.setComputerUse(cur.id, ComputerUseData.fromJson(cuJson), cuJson)
+                                }
+                                extractComputerSessionId(ev)?.let { MsgExtrasStore.setComputerSessionId(cur.id, it) }
                                 val updated = applyNajeChunk(acc.toString(), ev)
                                 if (updated != acc.toString()) { acc.clear(); acc.append(updated) }
                                 upd { it.copy(text = acc.toString()) }
@@ -863,7 +871,7 @@ fun WebChatScreen(preview: Boolean, type: String, draft: String = "", sample: Li
                                     runCatching { streamNajeSse("/api/generate", JSONObject(body.toString()).put("files", JSONArray()).put("history", JSONArray().put(JSONObject().put("role", "user").put("content", t.take(1500))).put(JSONObject().put("role", "assistant").put("content", acc.takeLast(1500).toString()))).put("prompt", tr(R.string.ct_repair_prompt) + "\n" + out.take(1500) + "\n```html\n" + html.take(12000) + "\n```")) { ev -> applyUsageAndBalance(ev); val updated = applyNajeChunk(fix.toString(), ev); if (updated != fix.toString()) { fix.clear(); fix.append(updated) } } }
                                     if (Regex("```html").containsMatchIn(fix)) { acc.clear(); acc.append(fix); upd { m -> m.copy(text = fix.toString(), steps = m.steps + Step(tr(R.string.ct_repaired), emptyList(), "done")) } } } }
                             .onFailure { e -> upd { m -> m.copy(steps = m.steps.dropLast(1) + Step(tr(R.string.ct_sandbox_skip), emptyList(), "done", humanError(e).take(120))) } } }
-                    if (acc.isEmpty() && stopIns == null) {
+                    if (acc.isEmpty() && stopIns == null && MsgExtrasStore.computerSessionId(cur.id) == null) {
                         refundedErr?.let { throw it }
                         upd { it.copy(text = tr(R.string.s_90f65bb8)) }
                     }
@@ -872,7 +880,8 @@ fun WebChatScreen(preview: Boolean, type: String, draft: String = "", sample: Li
                     val myJob = newFsId(); body.put("jobId", myJob); GenSegments.reset(if (et == "video") GenSegments.expected(st.videoDur.toIntOrNull() ?: 0) else 0)
                     if (et == "document") { body.put("type", "document").put("docType", use.docFormat).put("pagesCount", use.pages.toInt()).put("slidesCount", use.slides.toIntOrNull() ?: 8).put("paperSize", use.paper) }
                     val j = Backend.call("/api/generate", body)
-                    extractComputerSessionId(j)?.let { najeComputer.noteSession(it) }
+                    j.optJSONObject("computerUse")?.let { cuJson -> MsgExtrasStore.setComputerUse(cur.id, ComputerUseData.fromJson(cuJson), cuJson) }
+                    extractComputerSessionId(j)?.let { MsgExtrasStore.setComputerSessionId(cur.id, it) }
                     // GC-038..041: read consumedBalance / newBalance / balance from /api/generate HTTP response.
                     applyUsageAndBalance(j)
                     if (j.optString("action") == "model_upgrade_suggestion") { risk = t to j.optJSONObject("textRisk"); msgs.remove(cur); throw Done() }
@@ -887,6 +896,8 @@ fun WebChatScreen(preview: Boolean, type: String, draft: String = "", sample: Li
                     } } finally { polling = false; activeJobId = null }
                         // GC-038..041: extract consumedBalance → cur.cost and newBalance → LiveBalance from completed generation_jobs doc.
                         applyUsageAndBalance(done)
+                        done.optJSONObject("computerUse")?.let { cuJson -> MsgExtrasStore.setComputerUse(cur.id, ComputerUseData.fromJson(cuJson), cuJson) }
+                        extractComputerSessionId(done)?.let { MsgExtrasStore.setComputerSessionId(cur.id, it) }
                         if (cur.cost == null) {
                             val fallbackCost = done.optDouble("cost").takeIf { !done.isNull("cost") && !it.isNaN() }
                                 ?: j.optDouble("cost").takeIf { !j.isNull("cost") && !it.isNaN() }
@@ -943,7 +954,7 @@ fun WebChatScreen(preview: Boolean, type: String, draft: String = "", sample: Li
             }
             if (et == "ui" && cur.kind != "error" && cur.text.isNotBlank()) id?.let { rid -> runCatching { val n = Backend.fsQuery("edit_history", mapOf("docId" to rid, "ownerId" to (Backend.uid ?: ""))).size + 1
                 Backend.fsCreate("edit_history", JSONObject().put("docId", rid).put("ownerId", Backend.uid).put("version", n).put("changeSummary", t.take(100)).put("content", cur.text).put("timestamp", System.currentTimeMillis())) } }
-            if (cur.kind != "insufficient" && (cur.text.isNotBlank() || cur.media.isNotEmpty())) id?.let { rid ->
+            if (cur.kind != "insufficient" && (cur.text.isNotBlank() || cur.media.isNotEmpty() || MsgExtrasStore.computerSessionId(cur.id) != null)) id?.let { rid ->
                 runCatching {
                     val extra = JSONObject().put("mediaUrls", JSONArray(cur.media)).apply {
                         if (cur.thought.isNotBlank()) put("thought", cur.thought)
@@ -951,6 +962,7 @@ fun WebChatScreen(preview: Boolean, type: String, draft: String = "", sample: Li
                         if (cur.searches > 0) put("searches", cur.searches)
                         if (cur.memoryNotes.isNotEmpty()) put("memoryNotes", notesToJson(cur.memoryNotes))
                         MsgExtrasStore.computerUseJson(cur.id)?.let { put("computerUse", it) }
+                        MsgExtrasStore.computerSessionId(cur.id)?.let { put("computerSessionId", it) }
                         MsgExtrasStore.uiReceiptJson(cur.id)?.let { put("uiBillingReceipt", it) }
                         cur.cost?.takeIf { !it.isNaN() }?.let { put("costInPoints", it) }
                         val usageObj = buildMsgUsageJson(cur)
@@ -1364,7 +1376,6 @@ fun WebChatScreen(preview: Boolean, type: String, draft: String = "", sample: Li
                     if (type == "text" || type == "general") {
                         NajeComputerChip(
                             enabled = najeComputer.enabled,
-                            sessionId = najeComputer.sessionId,
                             onDisable = { najeComputer.turnOff() },
                             modifier = Modifier.padding(horizontal = 4.dp, vertical = 4.dp),
                         )

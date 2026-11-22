@@ -273,9 +273,8 @@ fun ChatScreen(preview: Boolean, draft: String = "", sample: List<Msg> = emptyLi
             m.optJSONObject("computerUse")?.let { cu ->
                 val parsed = ComputerUseData.fromJson(cu)
                 MsgExtrasStore.setComputerUse(msg.id, parsed, cu)
-                najeComputer.noteSession(parsed.sessionId)
             }
-            extractComputerSessionId(m)?.let { najeComputer.noteSession(it) }
+            extractComputerSessionId(m)?.let { MsgExtrasStore.setComputerSessionId(msg.id, it) }
             msg
         }); restoreReactions(r, msgs) }.onFailure { attachErr = tr(R.string.s_0a51d9d6, it.message) }
         loading = false } }
@@ -719,11 +718,10 @@ fun ChatScreen(preview: Boolean, draft: String = "", sample: List<Msg> = emptyLi
                     ev.optJSONObject("computerUse")?.let { cuJson ->
                         val cu = ComputerUseData.fromJson(cuJson)
                         MsgExtrasStore.setComputerUse(cur.id, cu, cuJson)
-                        najeComputer.noteSession(cu.sessionId)
                         val shot = cu.latestScreenshotUrl ?: cu.latestScreenshotBase64
                         if (!shot.isNullOrBlank()) media += shot
                     }
-                    extractComputerSessionId(ev)?.let { najeComputer.noteSession(it) }
+                    extractComputerSessionId(ev)?.let { MsgExtrasStore.setComputerSessionId(cur.id, it) }
                     media += findMedia(ev); upd() } }
                     .onFailure { e ->
                         endStatus = "failed"
@@ -764,11 +762,12 @@ fun ChatScreen(preview: Boolean, draft: String = "", sample: List<Msg> = emptyLi
                         msgs.add(ins.toMsg())
                     }
                 }
-                if (acc.isEmpty() && cur.kind != "error" && cur.kind != "insufficient" && streamDocData == null && media.isEmpty() && stopIns == null) { acc.append(tr(R.string.s_90f65bb8)); upd() }
+                if (acc.isEmpty() && cur.kind != "error" && cur.kind != "insufficient" && streamDocData == null && media.isEmpty() && stopIns == null && MsgExtrasStore.computerSessionId(cur.id) == null) { acc.append(tr(R.string.s_90f65bb8)); upd() }
                 val saveExtra = JSONObject().apply {
                     if (media.isNotEmpty()) put("mediaUrls", JSONArray(media.distinct()))
                     streamUsage?.let { put("usage", it) }
                     MsgExtrasStore.computerUseJson(cur.id)?.let { put("computerUse", it) }
+                    MsgExtrasStore.computerSessionId(cur.id)?.let { put("computerSessionId", it) }
                     streamDocData?.let { d ->
                         val cleanDoc = JSONObject(d.toString())
                         if (cleanDoc.optString("artifactId").isNotBlank() && cleanDoc.optString("base64").length > 220_000) {
@@ -811,7 +810,14 @@ fun ChatScreen(preview: Boolean, draft: String = "", sample: List<Msg> = emptyLi
                 else Backend.chatTurn(msgs, if (studio?.id == "agent") "core" else (tier.second ?: if (studio?.id == "dev") "core" else null), c, agentMemory, najeComputer = if (build) najeComputer.enabled else false)
             }
             turnCall.onSuccess { j ->
-                extractComputerSessionId(j)?.let { najeComputer.noteSession(it) }
+                val turnCuJson = j.optJSONObject("computerUse")
+                    ?: j.optJSONObject("result")?.optJSONObject("computerUse")
+                    ?: j.optJSONObject("turn")?.optJSONObject("computerUse")
+                val turnSid = extractComputerSessionId(j)
+                fun attachTurnComputer(msgId: Long) {
+                    turnCuJson?.let { MsgExtrasStore.setComputerUse(msgId, ComputerUseData.fromJson(it), it) }
+                    turnSid?.let { MsgExtrasStore.setComputerSessionId(msgId, it) }
+                }
                 val r = j.optJSONObject("result") ?: j.optJSONObject("turn") ?: JSONObject()
                 val media = (findMedia(j.opt("media")) + findMedia(j.opt("surfaceWork"))).toMutableList()
                 val autoStarted = j.optBoolean("autoStarted", false)
@@ -820,8 +826,14 @@ fun ChatScreen(preview: Boolean, draft: String = "", sample: List<Msg> = emptyLi
                 if (studio?.id == "agent" && autoStarted && serverMissionId != null) {
                     val launchText = r.optString("message").ifBlank { serverMission?.optString("liveStatus").orEmpty() }
                         .ifBlank { if (Lang.en) "Started working on this in the background." else "بلّشنا نشتغل عليها بالخلفية." }
-                    msgs.add(Msg("assistant", launchText, media = media))
-                    remote("assistant", launchText, JSONObject().put("missionId", serverMissionId))
+                    val launchMsg = Msg("assistant", launchText, media = media)
+                    attachTurnComputer(launchMsg.id)
+                    msgs.add(launchMsg)
+                    val launchExtra = JSONObject().put("missionId", serverMissionId).apply {
+                        turnCuJson?.let { put("computerUse", it) }
+                        turnSid?.let { put("computerSessionId", it) }
+                    }
+                    remote("assistant", launchText, launchExtra)
                     serverMission?.let { mObj ->
                         if (!mObj.has("_id")) mObj.put("_id", serverMissionId)
                         val idxM = agentMissions.indexOfFirst { it.optString("_id").ifBlank { it.optString("id") } == serverMissionId }
@@ -848,6 +860,7 @@ fun ChatScreen(preview: Boolean, draft: String = "", sample: List<Msg> = emptyLi
                             if (d == null) { if (++misses > 40) break; kotlinx.coroutines.delay(4000); continue }
                             misses = 0
                             if (!d.has("_id")) d.put("_id", serverMissionId)
+                            extractComputerSessionId(d)?.let { MsgExtrasStore.setComputerSessionId(launchMsg.id, it) }
                             settleStaleMission(d)
                             val idxM = agentMissions.indexOfFirst { it.optString("_id").ifBlank { it.optString("id") } == serverMissionId }
                             if (idxM >= 0) agentMissions[idxM] = d else agentMissions.add(0, d)
@@ -885,11 +898,13 @@ fun ChatScreen(preview: Boolean, draft: String = "", sample: List<Msg> = emptyLi
                                             (rmId != null && ex.remoteId == rmId) ||
                                                 (rmContent.isNotBlank() && ex.role == "assistant" && ex.text.trim() == rmContent.trim())
                                         }
-                                        if (!already && (rmContent.isNotBlank() || rm.optJSONArray("artifacts") != null)) {
+                                        if (!already && (rmContent.isNotBlank() || rm.optJSONArray("artifacts") != null || extractComputerSessionId(rm) != null)) {
                                             val doc = rm.optJSONObject("documentData")
                                             val msgMedia = (findMedia(rm) + sourceDocFiles(ctx, doc)).distinct()
                                             val mNew = Msg("assistant", rmContent, media = msgMedia, remoteId = rmId)
                                             if (doc != null) MsgExtrasStore.setDocumentData(mNew.id, doc)
+                                            rm.optJSONObject("computerUse")?.let { cu -> MsgExtrasStore.setComputerUse(mNew.id, ComputerUseData.fromJson(cu), cu) }
+                                            extractComputerSessionId(rm)?.let { MsgExtrasStore.setComputerSessionId(mNew.id, it) }
                                             msgs.add(mNew)
                                         }
                                     }
@@ -910,11 +925,13 @@ fun ChatScreen(preview: Boolean, draft: String = "", sample: List<Msg> = emptyLi
                                                     (rmId != null && ex.remoteId == rmId) ||
                                                         (rmContent.isNotBlank() && ex.role == "assistant" && ex.text.trim() == rmContent.trim())
                                                 }
-                                                if (!already && rmContent.isNotBlank()) {
+                                                if (!already && (rmContent.isNotBlank() || extractComputerSessionId(rm) != null)) {
                                                     val doc = rm.optJSONObject("documentData")
                                                     val msgMedia = (findMedia(rm) + sourceDocFiles(ctx, doc)).distinct()
                                                     val mNew = Msg("assistant", rmContent, media = msgMedia, remoteId = rmId)
                                                     if (doc != null) MsgExtrasStore.setDocumentData(mNew.id, doc)
+                                                    rm.optJSONObject("computerUse")?.let { cu -> MsgExtrasStore.setComputerUse(mNew.id, ComputerUseData.fromJson(cu), cu) }
+                                                    extractComputerSessionId(rm)?.let { MsgExtrasStore.setComputerSessionId(mNew.id, it) }
                                                     msgs.add(mNew)
                                                     syncedCompletion = true
                                                 }
@@ -975,7 +992,14 @@ fun ChatScreen(preview: Boolean, draft: String = "", sample: List<Msg> = emptyLi
                                 .onFailure { e -> val i = msgs.indexOfFirst { it.id == cur.id }; cur = cur.copy(steps = listOf(Step(tr(R.string.s_e54198b0), emptyList(), "failed", humanError(e)))); if (i >= 0) msgs[i] = cur } } }
                     }
                 }
-                remote("assistant", msgs.last().memoryText())
+                msgs.lastOrNull()?.let { lastM ->
+                    attachTurnComputer(lastM.id)
+                    val extra = JSONObject().apply {
+                        MsgExtrasStore.computerUseJson(lastM.id)?.let { put("computerUse", it) }
+                        MsgExtrasStore.computerSessionId(lastM.id)?.let { put("computerSessionId", it) }
+                    }.takeIf { it.length() > 0 }
+                    remote("assistant", lastM.memoryText(), extra)
+                }
             }.onFailure { endStatus = "failed"; msgs.add(Msg("assistant", humanError(it), "error")) }
             if (!handedOffToMission) { busy = false; persist() }
             } finally { liveToolLabel = ""; if (track) BgTasks.finish(liveId, endStatus) }
@@ -1093,13 +1117,13 @@ fun ChatScreen(preview: Boolean, draft: String = "", sample: List<Msg> = emptyLi
                     fun body(k2: String, note: String?) = JSONObject().put("toolName", tc.optString("name")).put("inputParams", JSONObject(tc.optJSONObject("input")?.toString() ?: "{}").put("brandContext", brand).apply { note?.let { put("repairNote", it) }; if (steered.isNotEmpty()) put("userSteer", steered.joinToString("\n"))
                         // Naje Build: follow-ups edit this chat's Next.js project (only the files the change needs).
                         if (tc.optString("name") == "fullstack_engineer") { BuildPub.projectId(ctx)?.let { put("buildProjectId", it) }; put("chatId", remoteId ?: localId) } })
-                        .put("brandContext", brand).put("missionContext", mctx).put("stepTitle", tc.optString("title")).put("idempotencyKey", k2)
+                        .put("brandContext", brand).put("missionContext", mctx).put("stepTitle", tc.optString("title")).put("idempotencyKey", k2).apply { if (najeComputer.enabled) put("najeComputer", true) }
                     suspend fun exec(k2: String, note: String?): JSONObject = if (tc.optString("name") == "fullstack_engineer") { val t0 = System.currentTimeMillis() / 1000 - 15
                         // The chat's project may exist before this step (created on the first send): remember its version to see a new one land.
                         val pid0 = BuildPub.projectId(ctx); val v0 = if (pid0 == null) 0 else loadBuildProjects(false).firstOrNull { it.optString("id") == pid0 }?.optInt("current_version") ?: 0
                         try {
                         var done: JSONObject? = null
-                        Backend.executeToolStream(body(k2, note)) { ev -> WorkLive.ingest(ev, missionId); when (ev.optString("type")) {
+                        Backend.executeToolStream(body(k2, note)) { ev -> WorkLive.ingest(ev, missionId); extractComputerSessionId(ev)?.let { MsgExtrasStore.setComputerSessionId(cur.id, it) }; when (ev.optString("type")) {
                             "progress" -> { steps[i] = steps[i].copy(output = ev.optString("statusMessage").ifBlank { ev.optString("activeFilePath").ifBlank { ev.optJSONObject("progress")?.optString("statusMessage").orEmpty() } }); upd(steps.toList()) }
                             "complete" -> done = ev
                             "error" -> throw ApiError(ev.optString("error", tr(R.string.s_fa1abcc3))) } }
@@ -1134,6 +1158,7 @@ fun ChatScreen(preview: Boolean, draft: String = "", sample: List<Msg> = emptyLi
                             r.optJSONObject("audit")?.takeIf { !it.optBoolean("passed", true) }?.let { throw ApiError(tr(R.string.s_350ff9fe) + it.optString("feedback").take(200)) } }
                         r }
                     res.onSuccess { r -> consumed += if (r.optBoolean("duplicate")) 0.0 else r.optDouble("pointsDeducted", 0.0)
+                        extractComputerSessionId(r)?.let { MsgExtrasStore.setComputerSessionId(cur.id, it) }
                         if (studio?.id == "agent") r.optJSONObject("output")?.let { o -> o.optString("previewHtml").takeIf { it.isNotBlank() }?.let { BuildPub.remember(ctx, remoteId ?: localId, it, o.optString("projectName")) } }
                         val out = r.opt("output"); allMedia += findMedia(r); outStep.append(outputText(out).take(1500)).append('\n')
                         if (tc.optString("name") == "brand_identity" && out is JSONObject && out.has("palette")) brand = JSONObject(brand.toString()).apply { out.keys().forEach { put(it, out.get(it)) } }
@@ -1608,7 +1633,6 @@ fun Composer(input: String, onInput: (String) -> Unit, busy: Boolean, studio: St
                 if (najeComputer != null) {
                     NajeComputerChip(
                         enabled = najeComputer.enabled,
-                        sessionId = najeComputer.sessionId,
                         onDisable = { najeComputer.turnOff() },
                         modifier = Modifier.padding(start = 12.dp, end = 12.dp, top = 8.dp),
                     )
@@ -1834,8 +1858,11 @@ fun MessageView(m: Msg, busy: Boolean, onQuick: (String) -> Unit, onApprove: () 
             )
         }
         val computerUse = MsgExtrasStore.computerUse(m.id)
+        val computerSessionId = MsgExtrasStore.computerSessionId(m.id)
         if (computerUse != null) {
-            NajeComputerUseCard(computerUse)
+            NajeComputerUseCard(computerUse, fallbackSessionId = computerSessionId)
+        } else if (computerSessionId != null) {
+            NajeComputerSessionCard(computerSessionId)
         }
         val sbJson = MsgExtrasStore.sandboxResult(m.id) as? JSONObject
         if (sbJson != null) {

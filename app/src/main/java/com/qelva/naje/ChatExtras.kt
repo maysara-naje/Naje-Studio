@@ -167,6 +167,7 @@ object MsgExtrasStore {
     private val thoughts = mutableStateMapOf<Long, Int>()
     private val computerUses = mutableStateMapOf<Long, ComputerUseData>()
     private val computerUseRaw = mutableStateMapOf<Long, JSONObject>()
+    private val computerSessionIds = mutableStateMapOf<Long, String>()
 
     fun setUsageExtras(msgId: Long, cachedTokens: Int?, thoughtsTokens: Int?) {
         if (cachedTokens != null && cachedTokens > 0) cached[msgId] = cachedTokens
@@ -179,10 +180,18 @@ object MsgExtrasStore {
     fun setComputerUse(msgId: Long, data: ComputerUseData, raw: JSONObject? = null) {
         computerUses[msgId] = data
         if (raw != null) computerUseRaw[msgId] = raw
+        setComputerSessionId(msgId, data.sessionId)
     }
 
     fun computerUse(msgId: Long): ComputerUseData? = computerUses[msgId]
     fun computerUseJson(msgId: Long): JSONObject? = computerUseRaw[msgId]
+
+    fun setComputerSessionId(msgId: Long, sessionId: String?) {
+        val clean = sessionId?.trim()?.takeIf { it.isNotBlank() && it != "null" } ?: return
+        computerSessionIds[msgId] = clean
+    }
+
+    fun computerSessionId(msgId: Long): String? = computerSessionIds[msgId]
 }
 
 // ───────────────────────── G2-036: Exact Speech Synthesis (MessageBubble.tsx:495-525) ─────────────────────────
@@ -361,7 +370,7 @@ private fun saveComputerScreenshot(ctx: Context, screenshot: String, cleanDomain
 
 /** 1:1 port of AI Studio NajeComputerUseCard.tsx. */
 @Composable
-fun NajeComputerUseCard(data: ComputerUseData, modifier: Modifier = Modifier) {
+fun NajeComputerUseCard(data: ComputerUseData, modifier: Modifier = Modifier, fallbackSessionId: String? = null) {
     val ctx = LocalContext.current
     val en = Lang.en
     val dark = IsDark
@@ -574,7 +583,7 @@ fun NajeComputerUseCard(data: ComputerUseData, modifier: Modifier = Modifier) {
             }
 
             // Open Live Naje Computer desktop when a sessionId is present
-            data.sessionId?.trim()?.takeIf { it.isNotBlank() && it != "null" }?.let { sid ->
+            (data.sessionId ?: fallbackSessionId)?.trim()?.takeIf { it.isNotBlank() && it != "null" }?.let { sid ->
                 Row(
                     Modifier
                         .clip(RoundedCornerShape(10.dp))
@@ -955,6 +964,7 @@ fun WebChatMessageBubble(
     }
 
     val computerUse = MsgExtrasStore.computerUse(m.id)
+    val computerSessionId = MsgExtrasStore.computerSessionId(m.id)
     val imgs = m.media.filter { isImage(it) || it.startsWith("data:image") }
     val primaryImg = imgs.firstOrNull()
     val hasMedia = m.media.isNotEmpty()
@@ -1014,25 +1024,30 @@ fun WebChatMessageBubble(
 
         // G2-040: ComputerUseCard takes precedence over raw screenshot media (MessageBubble.tsx:889-900)
         if (computerUse != null) {
-            NajeComputerUseCard(computerUse)
-        } else if (imgs.size == 1) {
-            // Single image: supports exact tap-for-coordinate selection when editing (G2-035)
-            InteractiveMediaImage(
-                url = imgs.first(),
-                isEditing = isEditingThis,
-                selectedCoord = msgCoord,
-                onSelectCoord = { nx, ny -> onSelectCoord(ImageCoord(m.id, nx, ny)) },
-                voted = voted,
-                fav = fav,
-                onVote = onVote,
-                onFav = onFav,
-            )
-            m.media.filterNot { it in imgs }.forEach { MediaItem(it, voted, fav, onVote, onFav) }
-        } else if (imgs.size >= 2) {
-            ImageDeck(imgs)
-            m.media.filterNot { it in imgs }.forEach { MediaItem(it, voted, fav, onVote, onFav) }
+            NajeComputerUseCard(computerUse, fallbackSessionId = computerSessionId)
         } else {
-            m.media.forEach { MediaItem(it, voted, fav, onVote, onFav) }
+            if (computerSessionId != null) {
+                NajeComputerSessionCard(computerSessionId)
+            }
+            if (imgs.size == 1) {
+                // Single image: supports exact tap-for-coordinate selection when editing (G2-035)
+                InteractiveMediaImage(
+                    url = imgs.first(),
+                    isEditing = isEditingThis,
+                    selectedCoord = msgCoord,
+                    onSelectCoord = { nx, ny -> onSelectCoord(ImageCoord(m.id, nx, ny)) },
+                    voted = voted,
+                    fav = fav,
+                    onVote = onVote,
+                    onFav = onFav,
+                )
+                m.media.filterNot { it in imgs }.forEach { MediaItem(it, voted, fav, onVote, onFav) }
+            } else if (imgs.size >= 2) {
+                ImageDeck(imgs)
+                m.media.filterNot { it in imgs }.forEach { MediaItem(it, voted, fav, onVote, onFav) }
+            } else {
+                m.media.forEach { MediaItem(it, voted, fav, onVote, onFav) }
+            }
         }
 
         if (m.text.length > 900) {
@@ -1042,7 +1057,7 @@ fun WebChatMessageBubble(
         }
 
         // Action row (MessageBubble.tsx:902-1053)
-        val showActions = (m.text.isNotBlank() || hasMedia || computerUse != null) && !(busy && onRegenerate == null && m.text.isEmpty() && !hasMedia)
+        val showActions = (m.text.isNotBlank() || hasMedia || computerUse != null || computerSessionId != null) && !(busy && onRegenerate == null && m.text.isEmpty() && !hasMedia && computerSessionId == null)
         if (showActions) {
             Box(Modifier.padding(top = 12.dp)) {
                 var more by remember { mutableStateOf(PreviewFlags.screen == "msgmenu" || PreviewFlags.screen == "msgcost") }

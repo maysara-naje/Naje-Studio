@@ -1267,7 +1267,7 @@ fun ChatScreen(preview: Boolean, draft: String = "", sample: List<Msg> = emptyLi
                             balance = LiveBalance.value,
                             buildChrome = build,
                             onRunSandbox = if (studio?.id == "dev") ({ runSandbox() }) else null,
-                            onRollbackSnapshot = if (studio?.id == "dev" && workspaceId != null) ({ rollbackSnapshot(it) }) else null,
+                            onRollbackSnapshot = if (studio?.id == "dev" && workspaceId != null) ({ snapId: String -> rollbackSnapshot(snapId) }) else null,
                         )
                     }
                 } }
@@ -1911,7 +1911,10 @@ fun MessageView(m: Msg, busy: Boolean, onQuick: (String) -> Unit, onApprove: () 
             WIconBtn(LuEllipsisVertical, if (Lang.en) "More" else "المزيد", active = more) { more = true } }
             // Anchored under the row, aligned to its start (visual right in Arabic) like the web menu.
                 MsgMoreMenu(more, { more = false }, onBranch = onBranch, onRetry = onRegenerate, onSearch = onSearch, cost = m.cost, balance = balance, tokensIn = m.tokIn, tokensOut = m.tokOut, fav = fav, onFav = onFav,
-                    extra = listOfNotNull(onVersions?.let { v -> Triple(LuRefreshCw, tr(R.string.s_70c71ac7), v) }))
+                    extra = listOfNotNull(
+                        onVersions?.let { v -> Triple(LuRefreshCw, tr(R.string.s_70c71ac7), v) },
+                        onRunSandbox?.takeIf { !busy }?.let { run -> Triple(Icons.Outlined.PlayArrow, if (Lang.en) "Run in sandbox" else "شغّل بالصندوق الرملي", run) },
+                    ))
         }
     }
 }

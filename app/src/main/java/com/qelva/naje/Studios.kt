@@ -364,12 +364,16 @@ val TungstenLight = androidx.compose.ui.graphics.Color(0xFFB07A1E)
 val TungstenDark = androidx.compose.ui.graphics.Color(0xFFE3A845)
 val Tungsten @Composable get() = MaterialTheme.colorScheme.onSurface // web parity: monochrome accent
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun GenStudio(s: Studio, preview: Boolean, onBack: () -> Unit = {}) {
     if (s.id != "ad") { GenStudioBody(s, preview, onBack); return }
-    val a = Tungsten; val base = MaterialTheme.colorScheme
-    run {
-        CompositionLocalProvider(androidx.compose.foundation.text.selection.LocalTextSelectionColors provides androidx.compose.foundation.text.selection.TextSelectionColors(a, a.copy(alpha = .3f))) { GenStudioBody(s, preview, onBack) } }
+    val a = Tungsten
+    CompositionLocalProvider(
+        androidx.compose.foundation.text.selection.LocalTextSelectionColors provides androidx.compose.foundation.text.selection.TextSelectionColors(a, a.copy(alpha = .3f)),
+        androidx.compose.foundation.LocalIndication provides AdNoIndication,
+        androidx.compose.material3.LocalRippleConfiguration provides null,
+    ) { GenStudioBody(s, preview, onBack) }
 }
 
 /** Slate mark: a clapperboard stripe in Tungsten — Naje Ad's corner signature. */

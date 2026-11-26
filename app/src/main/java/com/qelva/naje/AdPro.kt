@@ -15,12 +15,19 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.ExpandLess
 import androidx.compose.material.icons.outlined.ExpandMore
 import androidx.compose.material.icons.outlined.*
+import androidx.compose.foundation.IndicationNodeFactory
+import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.InteractionSource
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.graphics.drawscope.ContentDrawScope
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.node.DelegatableNode
+import androidx.compose.ui.node.DrawModifierNode
 import androidx.compose.ui.zIndex
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
@@ -52,8 +59,21 @@ class AdPro { var beatInterval by mutableStateOf<Int?>(null); val beats = mutabl
         val prev = beats.toList(); beats.clear(); var c = 0; while (c < d) { val to = minOf(d, c + step); val from = if (c == 0) 1 else c; beats.add(Triple(from, to, prev.firstOrNull { it.first == from && it.second == to }?.third ?: "")); c = to } }
     val cards = mutableStateListOf<JSONObject>(); val pick: SnapshotStateMap<String, String> = mutableStateMapOf(); var aspect by mutableStateOf("16:9"); var resolution by mutableStateOf("720p"); var duration by mutableStateOf(10); val dna: SnapshotStateMap<String, String> = mutableStateMapOf(); val custom: SnapshotStateMap<String, List<AdCustom>> = mutableStateMapOf() }
 
-@OptIn(ExperimentalLayoutApi::class)
+/** No-op touch indication for Naje Ad so touches never trigger ripple/flash/scale flicker. */
+object AdNoIndication : IndicationNodeFactory {
+    override fun create(interactionSource: InteractionSource): DelegatableNode = object : Modifier.Node(), DrawModifierNode {
+        override fun ContentDrawScope.draw() { drawContent() }
+    }
+    override fun hashCode(): Int = 31
+    override fun equals(other: Any?): Boolean = other === this
+}
+
+@Composable private fun Modifier.adClickable(enabled: Boolean = true, onClick: () -> Unit): Modifier =
+    this.clickable(interactionSource = remember { MutableInteractionSource() }, indication = null, enabled = enabled, onClick = onClick)
+
+@OptIn(ExperimentalLayoutApi::class, ExperimentalMaterial3Api::class)
 @Composable fun AdProControls(st: AdPro, startOpen: Boolean = false, sampleScenes: Boolean = false) {
+    CompositionLocalProvider(LocalIndication provides AdNoIndication, LocalRippleConfiguration provides null) {
     val ctx = LocalContext.current; var open by remember { mutableStateOf(startOpen) }
     if (sampleScenes) LaunchedEffect(Unit) { if (st.cards.isEmpty()) { st.cards.add(JSONObject().put("id", "s1").put("kind", "product").put("note", "Tumbler on a marble counter")); st.cards.add(JSONObject().put("id", "s2").put("kind", "character_extra").put("appearAtSec", 4).put("transition", "walk_in")); st.cards.add(JSONObject().put("id", "s3").put("kind", "logo")) } }
     val data = remember { WebData.load(ctx, "lib__omniAd") }
@@ -81,6 +101,7 @@ class AdPro { var beatInterval by mutableStateOf<Int?>(null); val beats = mutabl
             SceneBoard(st, data)
             DnaBar(st)
         }
+    }
     }
 }
 
@@ -178,13 +199,15 @@ private fun sl(s: String) = if (slEn) SCENE_EN[s] ?: s else s
         UploadTile(st.customLoc, WebData.t(ctx, "adui.attachedPlace"), Modifier.weight(1f), { st.customLoc = null }) { pl.launch("image/*") } }
 }
 
-@Composable private fun UploadTile(b64: String?, label: String, m: Modifier, clear: () -> Unit, add: () -> Unit) =
-    Column(m.clip(RoundedCornerShape(12.dp)).border(1.dp, if (b64 != null) Ink else Line, RoundedCornerShape(12.dp)).clickable(onClick = add), horizontalAlignment = Alignment.CenterHorizontally) {
+@Composable private fun UploadTile(b64: String?, label: String, m: Modifier, clear: () -> Unit, add: () -> Unit) {
+    val decoded = remember(b64) { b64?.let { runCatching { android.util.Base64.decode(it, android.util.Base64.DEFAULT) }.getOrNull() } }
+    Column(m.clip(RoundedCornerShape(12.dp)).border(1.dp, if (b64 != null) Ink else Line, RoundedCornerShape(12.dp)).adClickable(onClick = add), horizontalAlignment = Alignment.CenterHorizontally) {
         Box(Modifier.fillMaxWidth().aspectRatio(1f).background(Raised), contentAlignment = Alignment.Center) {
-            if (b64 != null) { coil.compose.AsyncImage(android.util.Base64.decode(b64, android.util.Base64.DEFAULT), null, Modifier.fillMaxSize(), contentScale = androidx.compose.ui.layout.ContentScale.Crop)
+            if (decoded != null) { coil.compose.AsyncImage(decoded, null, Modifier.fillMaxSize(), contentScale = androidx.compose.ui.layout.ContentScale.Crop)
                 IconButton(clear, Modifier.align(Alignment.TopEnd).size(28.dp)) { Icon(Icons.Outlined.Close, null, Modifier.size(14.dp), tint = Ink) } }
             else Icon(Icons.Outlined.AddPhotoAlternate, null, tint = Muted) }
         Text(label, fontSize = 11.sp, color = Ink, maxLines = 1, modifier = Modifier.padding(6.dp)) }
+}
 
 /** Image → base64 JPEG, longest side ≤ 1280 (the web strips the data-URL prefix the same way). */
 fun encodeImage(ctx: Context, u: android.net.Uri): String {
@@ -231,13 +254,15 @@ private fun Modifier.zIndexCompat(z: Float) = this.zIndex(z)
             Text(opts.firstOrNull { it.first == sel }?.second ?: label, Modifier.weight(1f), color = Ink, fontSize = 13.sp, maxLines = 1); Icon(Icons.Outlined.ExpandMore, null, Modifier.size(18.dp), tint = Muted) }
         DropdownMenu(open, { open = false }) { opts.forEach { (id, n) -> DropdownMenuItem({ Text(n) }, { on(id); open = false }, trailingIcon = if (id == sel) ({ Icon(Icons.Outlined.Check, null, Modifier.size(16.dp)) }) else null) } } } }
 
-@Composable private fun UploadCard(label: String, b64: String?, tint: androidx.compose.ui.graphics.Color, onPick: () -> Unit) =
-    Column(Modifier.fillMaxSize().clip(RoundedCornerShape(16.dp)).background(tint).border(1.dp, Ink.copy(alpha = .8f), RoundedCornerShape(16.dp)).clickable(onClick = onPick).padding(8.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+@Composable private fun UploadCard(label: String, b64: String?, tint: androidx.compose.ui.graphics.Color, onPick: () -> Unit) {
+    val decoded = remember(b64) { b64?.let { runCatching { android.util.Base64.decode(it, android.util.Base64.DEFAULT) }.getOrNull() } }
+    Column(Modifier.fillMaxSize().clip(RoundedCornerShape(16.dp)).background(tint).border(1.dp, Ink.copy(alpha = .8f), RoundedCornerShape(16.dp)).adClickable(onClick = onPick).padding(8.dp), horizontalAlignment = Alignment.CenterHorizontally) {
         Row(verticalAlignment = Alignment.CenterVertically) { Box(Modifier.width(18.dp).height(3.dp).background(Ink, RoundedCornerShape(2.dp))); Text("  " + WebData.t(LocalContext.current, "adui.attachSwipe") + "  ", fontSize = 10.sp, color = Ink); Box(Modifier.width(18.dp).height(3.dp).background(Ink, RoundedCornerShape(2.dp))) }
         Box(Modifier.fillMaxSize().padding(top = 6.dp).clip(RoundedCornerShape(12.dp)).dashed(Muted), contentAlignment = Alignment.Center) {
-            if (b64 != null) coil.compose.AsyncImage(android.util.Base64.decode(b64, android.util.Base64.DEFAULT), null, Modifier.fillMaxSize(), contentScale = androidx.compose.ui.layout.ContentScale.Crop)
+            if (decoded != null) coil.compose.AsyncImage(decoded, null, Modifier.fillMaxSize(), contentScale = androidx.compose.ui.layout.ContentScale.Crop)
             else Column(horizontalAlignment = Alignment.CenterHorizontally) { Box(Modifier.size(34.dp).clip(RoundedCornerShape(10.dp)).background(Raised), contentAlignment = Alignment.Center) { Icon(Icons.Outlined.FileUpload, null, Modifier.size(18.dp), tint = Ink) }
                 Text(label, Modifier.padding(10.dp), fontSize = 11.sp, color = Ink, textAlign = androidx.compose.ui.text.style.TextAlign.Center, lineHeight = 15.sp) } } }
+}
 
 private fun Modifier.dashed(c: androidx.compose.ui.graphics.Color) = this.drawBehind {
     drawRoundRect(c, style = androidx.compose.ui.graphics.drawscope.Stroke(1.dp.toPx(), pathEffect = androidx.compose.ui.graphics.PathEffect.dashPathEffect(floatArrayOf(6f, 6f))), cornerRadius = androidx.compose.ui.geometry.CornerRadius(12.dp.toPx())) }
@@ -250,26 +275,30 @@ private fun Modifier.dashed(c: androidx.compose.ui.graphics.Color) = this.drawBe
             tag?.let { Text(it, Modifier.padding(6.dp).clip(RoundedCornerShape(8.dp)).background(MaterialTheme.colorScheme.background.copy(alpha = .88f)).padding(horizontal = 6.dp, vertical = 2.dp), fontSize = 9.sp, color = Ink) } }
         Text(title, Modifier.padding(top = 5.dp, start = 2.dp), fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = Ink, maxLines = 1)
         if (front && sub.isNotBlank()) Text(sub, Modifier.padding(start = 2.dp), fontSize = 10.sp, color = Muted, maxLines = 1)
-        Surface(onChoose, Modifier.fillMaxWidth().padding(top = 5.dp).height(28.dp), shape = RoundedCornerShape(8.dp), color = if (front) Ink else Raised) {
-            Box(contentAlignment = Alignment.Center) { Text(cta, fontSize = 11.sp, fontWeight = FontWeight.SemiBold, color = if (front) MaterialTheme.colorScheme.background else Muted) } } }
+        Box(
+            Modifier.fillMaxWidth().padding(top = 5.dp).height(28.dp).clip(RoundedCornerShape(8.dp))
+                .background(if (front) Ink else Raised).adClickable(onClick = onChoose),
+            contentAlignment = Alignment.Center,
+        ) { Text(cta, fontSize = 11.sp, fontWeight = FontWeight.SemiBold, color = if (front) MaterialTheme.colorScheme.background else Muted) } }
 
 private val AGE_EN = mapOf("young_adult" to "18–25", "adult_26_35" to "26–35", "adult_36_45" to "36–45", "adult_46_55" to "46–55", "senior_56_65" to "56–65", "senior_66_plus" to "66+")
 
 @OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class, ExperimentalLayoutApi::class, ExperimentalMaterial3Api::class)
 @Composable fun AdStage(st: AdPro, script: String, onScript: (String) -> Unit, style: AdOpt?, onStyle: (AdOpt?) -> Unit, cast: AdOpt?, onCast: (AdOpt?) -> Unit, loc: AdOpt?, onLoc: (AdOpt?) -> Unit, preview: Boolean) {
+    CompositionLocalProvider(LocalIndication provides AdNoIndication, LocalRippleConfiguration provides null) {
     val ctx = LocalContext.current; val data = remember { WebData.load(ctx, "lib__omniAd") }; slEn = Lang.en
     @Composable fun pickImg(set: (String) -> Unit) = androidx.activity.compose.rememberLauncherForActivityResult(androidx.activity.result.contract.ActivityResultContracts.GetContent()) { u -> if (u != null) runCatching { encodeImage(ctx, u) }.getOrNull()?.let(set) }
     val pc = pickImg { st.customChar = it; onCast(null) }; val pl = pickImg { st.customLoc = it; onLoc(null) }; val pp = pickImg { st.productImg = it }
     // ---- Talent ----
     val avReg = remember { WebData.load(ctx, "data__avatars__avatarRegistry") }; val regAr = remember { WebData.load(ctx, "data__avatars__avatarRegionLabels").optJSONObject("REGION_LABEL_AR") }
     val avatars = remember { avReg.optJSONObject("AVATAR_REGISTRY")!!.let { r -> r.keys().asSequence().map { r.getJSONObject(it) }.toList() } }
+    val regs = remember(avReg) { avReg.optJSONArray("AVATAR_REGIONS")!!.let { a -> (0 until a.length()).map { a.optString(it) } } }
     var q by remember { mutableStateOf("") }; var region by remember { mutableStateOf<String?>(null) }; var age by remember { mutableStateOf<String?>(null) }
-    val avF = avatars.filter { a -> (region == null || a.optString("visualRegion").startsWith(region!!)) && (age == null || a.optString("ageGroup") == age) && (q.isBlank() || a.optString("name").contains(q, true) || a.optString("profession").contains(q, true)) }
+    val avF = remember(avatars, region, age, q) { avatars.filter { a -> (region == null || a.optString("visualRegion").startsWith(region!!)) && (age == null || a.optString("ageGroup") == age) && (q.isBlank() || a.optString("name").contains(q, true) || a.optString("profession").contains(q, true)) } }
     val tp = androidx.compose.foundation.pager.rememberPagerState(if (preview) 2 else 0) { avF.size + 1 }; LaunchedEffect(avF.size) { if (tp.currentPage > avF.size) tp.scrollToPage(0) }
     StagePanel(WebData.t(ctx, "adui.character"), WebData.t(ctx, "adui.characterHint"), "${tp.currentPage + 1} / ${avF.size + 1}") {
         SearchBox(q, WebData.t(ctx, "adui.searchTalent")) { q = it }
         Row(Modifier.padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) { Icon(Icons.Outlined.FilterAlt, null, Modifier.size(18.dp), tint = Muted)
-            val regs = avReg.optJSONArray("AVATAR_REGIONS")!!.let { a -> (0 until a.length()).map { a.optString(it) } }
             DropSel(WebData.t(ctx, "adui.allRegions"), listOf<Pair<String?, String>>(null to WebData.t(ctx, "adui.allRegions")) + regs.map { it to (if (Lang.en) it else regAr?.optString(it) ?: it) }, region, Modifier.weight(1f)) { region = it }
             DropSel(WebData.t(ctx, "adui.ageAll"), listOf<Pair<String?, String>>(null to WebData.t(ctx, "adui.ageAll")) + AGE_EN.map { it.key to it.value }, age, Modifier.weight(1f)) { age = it } }
         Spacer(Modifier.height(10.dp))
@@ -278,20 +307,20 @@ private val AGE_EN = mapOf("young_adult" to "18–25", "adult_26_35" to "26–35
     // ---- Location ----
     val locReg = remember { WebData.load(ctx, "data__locations__locationRegistry") }; val catAr = remember { WebData.load(ctx, "data__locations__locationCategoryLabels").optJSONObject("CATEGORY_LABEL_AR") }
     val locs = remember { locReg.optJSONObject("LOCATION_REGISTRY")!!.let { r -> r.keys().asSequence().map { r.getJSONObject(it) }.toList() } }
+    val cats = remember(locReg) { locReg.optJSONArray("LOCATION_CATEGORIES")!!.let { a -> (0 until a.length()).map { a.optString(it) } } }
     var lq by remember { mutableStateOf("") }; var cat by remember { mutableStateOf<String?>(null) }
-    val lF = locs.filter { (cat == null || it.optString("category") == cat) && (lq.isBlank() || it.optString("name").contains(lq, true)) }
+    val lF = remember(locs, cat, lq) { locs.filter { (cat == null || it.optString("category") == cat) && (lq.isBlank() || it.optString("name").contains(lq, true)) } }
     val lp = androidx.compose.foundation.pager.rememberPagerState(if (preview) 1 else 0) { lF.size + 1 }
     StagePanel(WebData.t(ctx, "adui.place"), WebData.t(ctx, "adui.placeHint"), "${lp.currentPage + 1} / ${lF.size + 1}") {
         SearchBox(lq, WebData.t(ctx, "adui.searchPlace")) { lq = it }
         Row(Modifier.padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) { Icon(Icons.Outlined.FilterAlt, null, Modifier.size(18.dp), tint = Muted)
-            val cats = locReg.optJSONArray("LOCATION_CATEGORIES")!!.let { a -> (0 until a.length()).map { a.optString(it) } }
             DropSel(WebData.t(ctx, "adui.allCategories"), listOf<Pair<String?, String>>(null to WebData.t(ctx, "adui.allCategories")) + cats.map { it to (if (Lang.en) it else catAr?.optString(it) ?: it) }, cat, Modifier.weight(1f)) { cat = it } }
         Spacer(Modifier.height(10.dp))
         StackDeck(lF.size + 1, lp) { p, front -> if (p == 0) UploadCard(WebData.t(ctx, "adui.uploadPlace"), st.customLoc, Tile) { pl.launch("image/*") }
             else { val l = lF[p - 1]; val id = l.optString("id"); PhotoCard(BuildConfig.API_BASE + "/locations/$id.webp", l.optString("name"), "", loc?.id == id, front, WebData.t(ctx, "adui.approved"), WebData.t(ctx, "adui.choose")) { onLoc(if (loc?.id == id) null else AdOpt(id, l.optString("name"), l.optString("category"))); st.customLoc = null } } } }
     // ---- Ad style ----
     val styles = remember { WebData.load(ctx, "data__adStyles").optJSONArray("AD_STYLES")!!.let { a -> (0 until a.length()).map { a.getJSONObject(it) } } }
-    var sq by remember { mutableStateOf("") }; val sF = styles.filter { sq.isBlank() || it.optString("name").contains(sq, true) || WebData.t(ctx, "adui.style." + it.optString("id"), "").contains(sq, true) }
+    var sq by remember { mutableStateOf("") }; val sF = remember(styles, sq, Lang.en) { styles.filter { sq.isBlank() || it.optString("name").contains(sq, true) || WebData.t(ctx, "adui.style." + it.optString("id"), "").contains(sq, true) } }
     val sp = androidx.compose.foundation.pager.rememberPagerState { sF.size }
     fun sName(o: JSONObject) = WebData.t(ctx, "adui.style." + o.optString("id"), o.optString("name"))
     StagePanel(WebData.t(ctx, "adui.styleTitle"), WebData.t(ctx, "adui.styleCurrent") + " " + (style?.let { s -> styles.firstOrNull { it.optString("id") == s.id }?.let(::sName) } ?: WebData.t(ctx, "adui.stylePick")), "${sp.currentPage + 1} / ${sF.size}") {
@@ -299,8 +328,9 @@ private val AGE_EN = mapOf("young_adult" to "18–25", "adult_26_35" to "26–35
         if (sF.isNotEmpty()) StackDeck(sF.size, sp) { p, front -> val o = sF[p]; val id = o.optString("id")
             PhotoCard(BuildConfig.API_BASE + o.optString("image"), sName(o), WebData.t(ctx, "adui.styleDesc.$id", o.optString("desc")), style?.id == id, front, null, WebData.t(ctx, "adui.adoptStyle")) { onStyle(if (style?.id == id) null else AD_STYLES.firstOrNull { it.id == id } ?: AdOpt(id, sName(o), "")) } } }
     // ---- Scene board: product / talent / location + timed cards + an Add card that is always there ----
-    val opts = data.optJSONArray("SCENE_ADD_OPTIONS"); val byId = (0 until (opts?.length() ?: 0)).associate { opts!!.getJSONObject(it).let { o -> o.optString("id") to o } }
-    val timed = data.optJSONArray("TIMED_SCENE_KINDS")?.let { a -> (0 until a.length()).map { a.optString(it) }.toSet() } ?: emptySet()
+    val opts = remember(data) { data.optJSONArray("SCENE_ADD_OPTIONS") }
+    val byId = remember(opts) { (0 until (opts?.length() ?: 0)).associate { opts!!.getJSONObject(it).let { o -> o.optString("id") to o } } }
+    val timed = remember(data) { data.optJSONArray("TIMED_SCENE_KINDS")?.let { a -> (0 until a.length()).map { a.optString(it) }.toSet() } ?: emptySet() }
     var adding by remember { mutableStateOf(preview && PreviewFlags.sub == "fadd") }
     val slots = 3 + st.cards.size + 1; val bp = androidx.compose.foundation.pager.rememberPagerState { slots }
     StagePanel(WebData.t(ctx, "adui.boardTitle"), if (Lang.en) "Swipe the cards. Add is always there — talent or place appears at the second you choose." else "اسحب الكروت. الإضافة موجودة دائماً — الشخصية أو المكان تظهر في الثانية التي تختارها.", "${bp.currentPage + 1} / $slots") {
@@ -308,7 +338,7 @@ private val AGE_EN = mapOf("young_adult" to "18–25", "adult_26_35" to "26–35
             0 -> if (st.productImg == null) UploadCard(WebData.t(ctx, "adui.uploadProduct"), null, Tile) { pp.launch("image/*") } else SlotCard(sl("منتج"), st.productImg, null, Tungsten) { st.productImg = null }
             1 -> if (cast == null && st.customChar == null) UploadCard(WebData.t(ctx, "adui.uploadCharacter"), null, Tile) { pc.launch("image/*") } else SlotCard(WebData.t(ctx, "adui.kind.character"), st.customChar, cast?.let { BuildConfig.API_BASE + "/avatars/${it.id}.jpg" }, Tungsten) { onCast(null); st.customChar = null }
             2 -> if (loc == null && st.customLoc == null) UploadCard(WebData.t(ctx, "adui.uploadLocation"), null, Tile) { pl.launch("image/*") } else SlotCard(WebData.t(ctx, "adui.kind.location"), st.customLoc, loc?.let { BuildConfig.API_BASE + "/locations/${it.id}.webp" }, Tungsten) { onLoc(null); st.customLoc = null }
-            slots - 1 -> Column(Modifier.fillMaxSize().clip(RoundedCornerShape(16.dp)).dashed(Ink).clickable { adding = true }, horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) { Icon(Icons.Outlined.Add, null, tint = Ink); Text(WebData.t(ctx, "adui.addSwipe"), fontSize = 12.sp, color = Ink) }
+            slots - 1 -> Column(Modifier.fillMaxSize().clip(RoundedCornerShape(16.dp)).dashed(Ink).adClickable { adding = true }, horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) { Icon(Icons.Outlined.Add, null, tint = Ink); Text(WebData.t(ctx, "adui.addSwipe"), fontSize = 12.sp, color = Ink) }
             else -> { val c = st.cards[p - 3]; val o = byId[c.optString("kind")]; SlotCard(sl(o?.optString("label") ?: c.optString("kind")), null, null, runCatching { androidx.compose.ui.graphics.Color(android.graphics.Color.parseColor(o?.optString("accent") ?: "#888888")) }.getOrDefault(Muted), sub = sl(o?.optString("desc").orEmpty()) + (if (c.optString("kind") in timed) " · ${c.optInt("appearAtSec", 3)}s" else "")) { st.cards.removeAt(p - 3) } } } }
         val cur = bp.currentPage - 3; if (cur in st.cards.indices) { val c = st.cards[cur]; val k = c.optString("kind"); val trans = data.optJSONArray("SCENE_TRANSITIONS")
             if (k in timed) { Text((if (Lang.en) "Appears at " else "يظهر عند الثانية ") + c.optInt("appearAtSec", 3) + "s", color = Muted, fontSize = 12.sp, modifier = Modifier.padding(top = 10.dp))
@@ -320,7 +350,7 @@ private val AGE_EN = mapOf("young_adult" to "18–25", "adult_26_35" to "26–35
         val groups = data.optJSONArray("SCENE_ADD_GROUPS"); if (groups != null) for (g in 0 until groups.length()) { val gj = groups.getJSONObject(g); val ids = gj.optJSONArray("ids") ?: continue
             Text(sl(gj.optString("title")), color = Muted, fontSize = 12.sp, modifier = Modifier.padding(top = 10.dp, bottom = 4.dp))
             for (x in 0 until ids.length()) { val id = ids.optString(x); val o = byId[id] ?: continue; if (id in listOf("product", "character", "location")) continue
-                Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp)).clickable { st.cards.add(JSONObject().put("id", "sc_${id}_${System.currentTimeMillis() % 100000}").put("kind", id).apply { if (id in timed) put("appearAtSec", 3).put("transition", "seamless") }); adding = false }.padding(vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+                Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp)).adClickable { st.cards.add(JSONObject().put("id", "sc_${id}_${System.currentTimeMillis() % 100000}").put("kind", id).apply { if (id in timed) put("appearAtSec", 3).put("transition", "seamless") }); adding = false }.padding(vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
                     Box(Modifier.size(8.dp).background(runCatching { androidx.compose.ui.graphics.Color(android.graphics.Color.parseColor(o.optString("accent"))) }.getOrDefault(Muted), androidx.compose.foundation.shape.CircleShape))
                     Column(Modifier.padding(start = 10.dp)) { Text(sl(o.optString("label")), color = Ink, fontSize = 14.sp); Text(sl(o.optString("desc")), color = Muted, fontSize = 12.sp) } } } } } }
     // ---- Quality + aspect ----
@@ -329,7 +359,7 @@ private val AGE_EN = mapOf("young_adult" to "18–25", "adult_26_35" to "26–35
             OptChip(st.resolution == id, r.optString("name") + "  ·  " + adPoints(st.duration, id, data), lock = lk) { if (lk) PayGate.show = true else st.resolution = id } } } }
     StagePanel(WebData.t(ctx, "adui.aspect")) { Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         listOf(Triple("9:16", "adui.portrait", "TikTok · Reels · Shorts · Snap · Stories"), Triple("16:9", "adui.landscape", "YouTube · TV · Web")).forEach { (id, k, sub) -> val on = st.aspect == id
-            Column(Modifier.weight(1f).option(on, 12.dp, Ink, 1.5.dp).clickable { st.aspect = id }.padding(12.dp)) {
+            Column(Modifier.weight(1f).option(on, 12.dp, Ink, 1.5.dp).adClickable { st.aspect = id }.padding(12.dp)) {
                 Text(WebData.t(ctx, k) + "  " + id, color = Ink, fontWeight = FontWeight.SemiBold, fontSize = 14.sp); Text(sub, color = Muted, fontSize = 10.sp, maxLines = 1) } } } }
     // ---- Option panels: single-select chips + "Add" (custom option modal) ----
     var addTo by remember { mutableStateOf<Pair<String, String>?>(if (preview && PreviewFlags.sub == "fmodal") "marketingGoal" to WebData.t(ctx, "adui.goal") else null) }
@@ -363,21 +393,25 @@ private val AGE_EN = mapOf("young_adult" to "18–25", "adult_26_35" to "26–35
                 Text(WebData.t(ctx, "adui.modelWillDo"), color = Muted, fontSize = 12.sp, modifier = Modifier.padding(top = 10.dp)); OutlinedTextField(note, { note = it.take(300) }, Modifier.fillMaxWidth().heightIn(min = 80.dp), placeholder = { Text(if (Lang.en) "A short note added to the direction" else "ملاحظة قصيرة تُضاف إلى التوجيه") }, shape = RoundedCornerShape(10.dp)) } },
             confirmButton = { Button({ if (n.isNotBlank()) { st.custom[key] = (st.custom[key] ?: emptyList()) + AdCustom(n.trim(), note.trim()); if (key == "dialogue") st.dna["language"] = n.trim() else st.pick[key] = "custom:" + n.trim() }; addTo = null }, enabled = n.isNotBlank(), colors = ButtonDefaults.buttonColors(Ink, MaterialTheme.colorScheme.background)) { Text(WebData.t(ctx, "common.save", "Save")) } },
             dismissButton = { OutlinedButton({ addTo = null }) { Text(WebData.t(ctx, "common.cancel", "Cancel")) } }) }
+    }
 }
 
-@Composable private fun SlotCard(title: String, b64: String?, url: String?, accent: androidx.compose.ui.graphics.Color, sub: String = "", onClear: () -> Unit) =
+@Composable private fun SlotCard(title: String, b64: String?, url: String?, accent: androidx.compose.ui.graphics.Color, sub: String = "", onClear: () -> Unit) {
+    val decoded = remember(b64) { b64?.let { runCatching { android.util.Base64.decode(it, android.util.Base64.DEFAULT) }.getOrNull() } }
     Column(Modifier.fillMaxSize().tile(16.dp).padding(8.dp)) {
-        Row(verticalAlignment = Alignment.CenterVertically) { Text(title, Modifier.weight(1f), color = accent, fontSize = 11.sp, fontWeight = FontWeight.SemiBold); Icon(Icons.Outlined.Close, null, Modifier.size(14.dp).clickable(onClick = onClear), tint = Muted) }
+        Row(verticalAlignment = Alignment.CenterVertically) { Text(title, Modifier.weight(1f), color = accent, fontSize = 11.sp, fontWeight = FontWeight.SemiBold); Icon(Icons.Outlined.Close, null, Modifier.size(14.dp).adClickable(onClick = onClear), tint = Muted) }
         Box(Modifier.fillMaxWidth().weight(1f).padding(top = 6.dp).clip(RoundedCornerShape(10.dp)).background(Raised), contentAlignment = Alignment.Center) {
-            when { b64 != null -> coil.compose.AsyncImage(android.util.Base64.decode(b64, android.util.Base64.DEFAULT), null, Modifier.fillMaxSize(), contentScale = androidx.compose.ui.layout.ContentScale.Crop)
+            when { decoded != null -> coil.compose.AsyncImage(decoded, null, Modifier.fillMaxSize(), contentScale = androidx.compose.ui.layout.ContentScale.Crop)
                 url != null -> coil.compose.AsyncImage(url, null, Modifier.fillMaxSize(), contentScale = androidx.compose.ui.layout.ContentScale.Crop)
                 else -> Text(sub, Modifier.padding(10.dp), color = Muted, fontSize = 11.sp, textAlign = androidx.compose.ui.text.style.TextAlign.Center) } } }
+}
 
-@Composable private fun AddBtn(on: () -> Unit) = Surface(on, shape = RoundedCornerShape(8.dp), color = Field, border = androidx.compose.foundation.BorderStroke(1.dp, Line)) {
-    Text("+ " + (if (Lang.en) "Add" else "إضافة"), Modifier.padding(horizontal = 8.dp, vertical = 3.dp), fontSize = 11.sp, color = Ink) }
+@Composable private fun AddBtn(on: () -> Unit) =
+    Box(Modifier.clip(RoundedCornerShape(8.dp)).background(Field).border(1.dp, Line, RoundedCornerShape(8.dp)).adClickable(onClick = on)) {
+        Text("+ " + (if (Lang.en) "Add" else "إضافة"), Modifier.padding(horizontal = 8.dp, vertical = 3.dp), fontSize = 11.sp, color = Ink) }
 
 @Composable fun OptChip(on: Boolean, label: String, lock: Boolean = false, click: () -> Unit) { val hap = androidx.compose.ui.platform.LocalHapticFeedback.current
-    Surface({ hap.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.TextHandleMove); click() }, Modifier.heightIn(min = 36.dp), shape = RoundedCornerShape(10.dp), color = if (on) Tile else Field, border = androidx.compose.foundation.BorderStroke(if (on) 1.5.dp else 1.dp, if (on) Ink else Line), shadowElevation = 0.dp) {
+    Box(Modifier.heightIn(min = 36.dp).clip(RoundedCornerShape(10.dp)).background(if (on) Tile else Field).border(if (on) 1.5.dp else 1.dp, if (on) Ink else Line, RoundedCornerShape(10.dp)).adClickable { hap.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.TextHandleMove); click() }, contentAlignment = Alignment.Center) {
         Row(Modifier.padding(horizontal = 11.dp, vertical = 7.dp), verticalAlignment = Alignment.CenterVertically) {
             if (on) { Icon(Icons.Outlined.Check, null, Modifier.size(13.dp), tint = Ink); Spacer(Modifier.width(4.dp)) }
             Text(label, fontSize = 12.sp, color = if (lock) Muted else Ink)

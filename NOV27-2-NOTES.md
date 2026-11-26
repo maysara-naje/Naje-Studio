@@ -59,3 +59,4 @@ Branch: `nov27-2`
 
 ## Not Done / Notes
 - Server-side prompt/model probability tuning for `/v1/converse/turn` and `/v1/decide` is outside this Android repo; client-side conditions, `encourage_reaction` hint, and `Converse.suggestReaction` fallback were added in Android so reactions appear reliably on user messages.
+- `git push -u origin HEAD` is blocked in this non-interactive environment because GitHub HTTPS credentials are not configured (`Username for 'https://github.com':` prompt). All commits are cleanly recorded locally on branch `nov27-2` and ready to push from an authenticated shell.

@@ -2647,38 +2647,6 @@ private fun CvComposerDock(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.End),
                     ) {
-                        // ATS Match button
-                        val atsBg = if (hasAtsJob) Color(0x1A10B981) else chipBg
-                        val atsBorder = if (hasAtsJob) Color(0x4D10B981) else chipBorder
-                        val atsText = if (hasAtsJob) {
-                            if (dark) Color(0xFF6EE7B7) else Color(0xFF047857)
-                        } else {
-                            if (dark) Color(0xFFD4D4D8) else Color(0xFF3F3F46)
-                        }
-                        Row(
-                            modifier = Modifier
-                                .height(34.dp)
-                                .alpha(if (thinking) 0.5f else 1f)
-                                .pressScale(.95f)
-                                .clip(RoundedCornerShape(12.dp))
-                                .background(atsBg)
-                                .border(1.dp, atsBorder, RoundedCornerShape(12.dp))
-                                .clickable(enabled = !thinking, onClick = onOpenAtsModal)
-                                .padding(horizontal = 9.dp)
-                                .semantics { contentDescription = if (Lang.en) "ATS Job Match" else "مطابقة ATS" },
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(5.dp),
-                        ) {
-                            Text(
-                                text = if (Lang.en) "ATS" else "مطابقة ATS",
-                                color = atsText,
-                                fontSize = 11.sp,
-                                fontWeight = FontWeight.Bold,
-                                maxLines = 1,
-                            )
-                            Icon(LuTargetCv, null, Modifier.size(14.dp), tint = emerald600)
-                        }
-
                         // G8-038: Model tier selector (core/max only, dropDirection=up anchored dropdown, disabled when thinking, Naje names only)
                         val modelLabel = if (modelTier == "max") "Naje Max" else "Naje Core"
                         var modelMenuOpen by remember { mutableStateOf(false) }

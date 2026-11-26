@@ -116,15 +116,34 @@ class MainActivity : ComponentActivity() {
     private fun takeLink(i: android.content.Intent?) { (i?.getStringExtra("naje_link") ?: i?.getStringExtra("url"))?.let { DeepLink.pending.value = it } }
 }
 
-/** Push tap → chat. Links look like /naje-build?mission=ID (server; /naje-agent still accepted) or carry chat=ID. */
+/** Push tap / deep link → feature or chat. Routes: naje-build/build -> build; naje-agent/agent -> agent; dev/naje-developer/developer -> developer; ui/ui-design -> uidesign. */
 val DeepLinkTarget = mutableStateOf<Pair<String, String>?>(null)
 object DeepLink {
     val pending = mutableStateOf<String?>(null)
-    suspend fun resolveChat(link: String): Pair<String, String>? { val u = android.net.Uri.parse(if (link.startsWith("/")) "https://x$link" else link)
-        u.getQueryParameter("chat")?.let { return it to "agent" }
-        val mid = u.getQueryParameter("mission") ?: return null
-        val chat = runCatching { Backend.fsGet("autonoma_missions", mid).optString("chatId") }.getOrNull()?.takeIf { it.isNotBlank() } ?: return null
-        return chat to "agent" }
+    fun studioFromPath(path: String?): String? {
+        val p = path.orEmpty().trim('/').lowercase()
+        return when {
+            p == "naje-build" || p == "build" -> "build"
+            p == "naje-agent" || p == "naje-agent-core" || p == "agent" -> "agent"
+            p == "dev" || p == "naje-developer" || p == "developer" -> "developer"
+            p == "ui" || p == "ui-design" || p == "uidesign" -> "uidesign"
+            p == "creative-ai-pro" || p == "naje-pro" || p == "pro" -> "pro"
+            p == "creative-studio" || p == "creatively" || p == "creative" -> "creative"
+            else -> null
+        }
+    }
+    suspend fun resolveChat(link: String): Pair<String, String>? {
+        val u = android.net.Uri.parse(if (link.startsWith("/")) "https://x$link" else link)
+        val pathStudio = studioFromPath(u.path)
+        (u.getQueryParameter("chat") ?: u.getQueryParameter("chatId"))?.let { return it to (pathStudio ?: "agent") }
+        val mid = u.getQueryParameter("mission")
+        if (mid != null) {
+            val chat = runCatching { Backend.fsGet("autonoma_missions", mid).optString("chatId") }.getOrNull()?.takeIf { it.isNotBlank() } ?: return null
+            return chat to "agent"
+        }
+        if (pathStudio != null) return "" to pathStudio
+        return null
+    }
 }
 data class StartArgs(val screen: String? = null, val studio: String? = null, val draft: String = "", val dark: Boolean? = null, val chatType: String? = null)
 
@@ -204,17 +223,20 @@ fun App(preview: Boolean, a: StartArgs, theme: String, setTheme: (String) -> Uni
     val tab = Tab.values().firstOrNull { it.name == tabName } ?: Tab.Chat
     fun resolveStudio(id: String?) = when (id) {
         null -> null
-        "dev", "naje-developer", "najeDeveloper", "developer" -> STUDIOS.firstOrNull { it.id == "agent" }
-        "naje-build", "naje-agent", "build" -> STUDIOS.firstOrNull { it.id == "agent" }
+        "build", "naje-build", "najeBuild" -> STUDIOS.firstOrNull { it.id == "build" }
+        "agent", "naje-agent", "najeAgent", "naje-agent-core" -> STUDIOS.firstOrNull { it.id == "agent" }
+        "dev", "naje-developer", "najeDeveloper", "developer" -> STUDIOS.firstOrNull { it.id == "developer" }
+        "ui", "ui-design", "uidesign", "uiDesign" -> STUDIOS.firstOrNull { it.id == "uidesign" }
+        "pro", "naje-pro", "najePro", "creative-ai-pro" -> STUDIOS.firstOrNull { it.id == "pro" }
+        "creative", "creatively", "creative-studio" -> STUDIOS.firstOrNull { it.id == "creative" }
         "learn", "naje-learn", "najeLearn" -> STUDIOS.firstOrNull { it.id == "learn" }
-        "brand", "naje-brand", "najeBrand", "creative", "creatively", "creative-studio" -> STUDIOS.firstOrNull { it.id == "brand" }
+        "brand", "naje-brand", "najeBrand" -> STUDIOS.firstOrNull { it.id == "brand" }
         // Naje Motion is admin-only (server flag); a link to it from a user account lands nowhere.
         "ident", "naje-ident", "motion", "naje-motion" -> if (UserFlags.motion) STUDIOS.firstOrNull { it.id == "ident" } else null
         else -> STUDIOS.firstOrNull { it.id == id }
     }
     var studioId by rememberSaveable {
         val id = a.studio ?: snap?.studioId
-        if (id in listOf("dev", "naje-developer", "najeDeveloper", "developer")) Prefs.setBuildMode(ctxApp, "dev")
         mutableStateOf(resolveStudio(id)?.id)
     }
     val studio = resolveStudio(studioId)
@@ -258,26 +280,29 @@ fun App(preview: Boolean, a: StartArgs, theme: String, setTheme: (String) -> Uni
     val rootCtx = LocalContext.current
     BackHandler(studio == null && (BgTasks.items.any { it.status == "running" } || ChatBusy.generating || LiveChats.anyRunning())) { (rootCtx as? android.app.Activity)?.moveTaskToBack(true) }
     LaunchedEffect(OpenStudio.id) { OpenStudio.id?.let { id ->
-        if (id in listOf("dev", "naje-developer", "najeDeveloper", "developer")) Prefs.setBuildMode(ctxApp, "dev")
-        else if (id in listOf("agent", "naje-build", "naje-agent", "build")) Prefs.setBuildMode(ctxApp, "agent")
         resolveStudio(id)?.let { promoteLiveIfNeeded(); studioChatId = null; studioId = it.id }; OpenStudio.id = null
     } }
     val st = remember(chatKey) { GenSettings() }; var showModels by remember { mutableStateOf(false) }
     fun go(t: Tab) { scope.launch { if (drawer.isOpen) drawer.close(); if (t != Tab.Chat) promoteLiveIfNeeded(); tabName = t.name; studioId = null; studioChatId = null } }
-    // Build chats (type agent / najeDeveloper / …) are not normal chat types. Opening them
-    // through openChat dropped the Build header and left a stale preview tab covering the thread.
+    // Studio chats (build / agent / developer / uidesign / source / ...) open inside their own studio shell.
     fun openSaved(id: String, type: String) {
         restoredChatId = null
         if (type == "brand") { BrandOpen.pending = id; resolveStudio("brand")?.let { studioChatId = null; openChatId = null; openChatType = null; liveChatId = null; studioId = it.id }; scope.launch { if (drawer.isOpen) drawer.close(); tabName = Tab.Chat.name }; return }
         val mapped = when (type) {
-            "najeDeveloper", "dev", "developer", "naje-developer" -> "dev"
+            "najeDeveloper", "dev", "developer", "naje-developer" -> "developer"
             "najeSource", "source" -> "source"
-            "build", "naje-build", "naje-agent", "najeBuild", "agent" -> "agent"
+            "build", "naje-build", "najeBuild" -> "build"
+            "ui", "ui-design", "uidesign", "uiDesign" -> "uidesign"
+            "agent", "naje-agent", "najeAgent", "naje-agent-core" -> {
+                // Legacy Android Build chats were saved with type="agent" before the split; if this chat has a saved Build project, open it in Naje Build.
+                if (BuildPub.pidOf(ctxApp, id) != null) "build" else "agent"
+            }
+            "pro", "naje-pro", "najePro", "creative-ai-pro" -> "pro"
             else -> type
         }
         val st = resolveStudio(mapped)
-        if (st != null && CHAT_TYPES.none { it.id == type }) {
-            if (mapped == "dev") Prefs.setBuildMode(ctxApp, "dev") else if (st.id == "agent") Prefs.setBuildMode(ctxApp, "agent")
+        val isPlainChat = CHAT_TYPES.any { it.id == type && it.id != "ui" }
+        if (st != null && !isPlainChat) {
             BuildView.tab = "chat"
             studioChatId = id
             openChatId = null; openChatType = null; liveChatId = null
@@ -292,7 +317,7 @@ fun App(preview: Boolean, a: StartArgs, theme: String, setTheme: (String) -> Uni
         }
     }
     var carry by remember { mutableStateOf(if (preview && a.draft.startsWith("bg")) "" else a.draft) }
-    val dl by DeepLinkTarget; LaunchedEffect(dl) { dl?.let { openSaved(it.first, it.second); DeepLinkTarget.value = null } }
+    val dl by DeepLinkTarget; LaunchedEffect(dl) { dl?.let { (cid, ty) -> if (cid.isBlank()) OpenStudio.id = ty else openSaved(cid, ty); DeepLinkTarget.value = null } }
     if (preview && a.draft == "bots") Caps.bots = true
     var botOpen by remember { mutableStateOf<Pair<Bot?, String>?>(when (a.screen) { "bot" -> Bots.samples[0] to (a.draft.ifBlank { "chat" }); "bot-new" -> null to "new"; else -> null }) }
     var notif by remember { mutableStateOf(preview && a.screen == "notifications") }
@@ -351,7 +376,7 @@ fun App(preview: Boolean, a: StartArgs, theme: String, setTheme: (String) -> Uni
                 onQuick = { type -> newChat(type) },
                 onAllChats = { chatsSheet = true; RunsDot.has = false; scope.launch { drawer.close() } },
                 runs = { BackgroundRuns(preview) { id -> openSaved(id, "agent") } },
-                bots = { if (Caps.bots) BotsSection(preview, onOpen = { botOpen = it to "chat"; scope.launch { drawer.close() } }, onNew = { botOpen = null to "new"; scope.launch { drawer.close() } }) },
+                bots = { BotsSection(preview, onOpen = { botOpen = it to "chat"; scope.launch { drawer.close() } }, onNew = { botOpen = null to "new"; scope.launch { drawer.close() } }) },
                 history = { HistoryScreen(preview, inline = true, reload = drawer.isOpen) { id, t -> openSaved(id, t) } },
             )
         } }) {
@@ -385,8 +410,13 @@ fun App(preview: Boolean, a: StartArgs, theme: String, setTheme: (String) -> Uni
                     t == Tab.Chat -> key(chatKey, oc, if (oc == null) chatType else "") { val ty = oc?.second?.takeIf { x -> CHAT_TYPES.any { it.id == x } } ?: chatType
                         if (oc != null && CHAT_TYPES.none { it.id == oc.second }) ChatScreen(preview, chatIdIn = oc.first, studio = run {
                             val sid = oc.second
-                            if (sid == "najeDeveloper" || sid == "dev") Prefs.setBuildMode(ctxApp, "dev")
-                            resolveStudio(when (sid) { "najeDeveloper", "dev" -> "agent"; "najeSource" -> "source"; else -> sid })
+                            resolveStudio(when (sid) {
+                                "najeDeveloper", "dev", "developer", "naje-developer" -> "developer"
+                                "build", "naje-build", "najeBuild" -> "build"
+                                "ui", "ui-design", "uidesign" -> "uidesign"
+                                "najeSource" -> "source"
+                                else -> sid
+                            })
                         })
                         else WebChatScreen(preview, ty, carry, if (preview) webSample(a.screen, ty) else emptyList(), oc?.first, onType = { chatType = it }, onNewChat = { t2, d -> newChat(t2, d) }, openSettingsInitially = preview && a.screen == "chatsettings", st = st, onChatId = { id -> liveChatId = id }, wasRestored = oc?.first != null && oc.first == restoredChatId) }
                     t == Tab.Studios -> StudiosHub { promoteLiveIfNeeded(); studioId = it.id }
@@ -401,7 +431,22 @@ fun App(preview: Boolean, a: StartArgs, theme: String, setTheme: (String) -> Uni
     SkillCreatorHost(preview && a.screen == "skills")
     if (NewSpace.open) NewSpaceSheet(onPick = { id -> NewSpace.open = false; scope.launch { if (drawer.isOpen) drawer.close() }
         if (id == "skills") { SkillCreator.show(); return@NewSpaceSheet }
-        if (id == "dev" || id == "build") { promoteLiveIfNeeded(); studioChatId = null; BuildView.reset++; BuildView.tab = "chat"; BuildPub.chatKey = ""; BuildPub.project = null; BuildPub.html = null; BuildPub.name = null; BuildView.title = null; BuildView.url = null; if (id == "build") Prefs.setBuildMode(ctxApp, "agent"); OpenStudio.id = if (id == "dev") "dev" else "agent" } else { studioId = null; studioChatId = null; newChat(id) } }) { NewSpace.open = false }
+        if (id in listOf("build", "agent", "developer", "uidesign", "pro")) {
+            promoteLiveIfNeeded()
+            studioChatId = null
+            BuildView.reset++
+            BuildView.tab = "chat"
+            BuildPub.chatKey = ""
+            BuildPub.project = null
+            BuildPub.html = null
+            BuildPub.name = null
+            BuildView.title = null
+            BuildView.url = null
+            BuildView.workspace = null
+            OpenStudio.id = id
+        } else {
+            studioId = null; studioChatId = null; newChat(id)
+        } }) { NewSpace.open = false }
     if (chatsSheet) ChatsSheet(preview, chatType, { NewSpace.open = true }, { id, t -> openSaved(id, t) }, { go(Tab.Account) }) { chatsSheet = false }
     LaunchedEffect(tab) { if (preview) { UserFlags.admin = PreviewFlags.admin; UserFlags.motion = PreviewFlags.admin } else UserFlags.load() }
     val ctxSpend = LocalContext.current
@@ -1139,7 +1184,7 @@ object PreviewFlags {
     val tries = listOf(
         Triple(Icons.Outlined.ChatBubbleOutline, if (Lang.en) "Ask Naje anything" else "اسأل ناجي أي شي", "chat"),
         Triple(Icons.Outlined.Image, if (Lang.en) "Make an image" else "اعمل صورة", "image"),
-        Triple(Icons.Outlined.SmartToy, if (Lang.en) "Open Naje Build" else "افتح ناجي بيلد", "agent"),
+        Triple(LuHammer, if (Lang.en) "Open Naje Build" else "افتح ناجي بيلد", "build"),
     )
     Column(Modifier.fillMaxSize().systemBarsPadding().padding(24.dp)) {
         Text(if (Lang.en) "Try one" else "جرّب واحد", style = MaterialTheme.typography.headlineSmall, color = Ink)
@@ -1147,7 +1192,7 @@ object PreviewFlags {
         tries.forEach { (ic, label, id) ->
             Row(Modifier.fillMaxWidth().padding(vertical = 6.dp).tile(16.dp).clickable {
                 when (id) {
-                    "agent" -> OpenStudio.id = "agent"
+                    "build" -> OpenStudio.id = "build"
                     "image" -> OpenStudio.id = null // WebChat type via deep — use OpenStudio for imagine
                     else -> {}
                 }

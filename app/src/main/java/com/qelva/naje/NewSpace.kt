@@ -33,12 +33,14 @@ private data class SpaceType(val id: String, val title: String, val sub: String,
 
 private val SPACE_TYPES get() = listOf(
     SpaceType("text", L("دردشة نصية", "Text chat"), L("اكتب، اسأل، أو حلّل مستند", "Write, ask, or analyse a document"), Icons.Outlined.ChatBubbleOutline, Color(0xFFD97706), Color(0xFFFFF7ED), Color(0xFF2A1F12)),
+    SpaceType("build", L("ناجي بيلد", "Naje Build"), L("ابني موقع أو تطبيق كامل وانشره على qelva.site", "Build a full site or app and publish to qelva.site"), LuHammer, Color(0xFF111111), Color(0xFFF4F4F5), Color(0xFF222222), mark = true),
+    SpaceType("agent", L("وكيل ناجي", "Naje Agent"), L("مهام مستقلة متعددة الخطوات بأدوات حقيقية ومصادر", "Autonomous multi-step missions with real tools and sources"), LuBotIcon, Color(0xFF4F46E5), Color(0xFFEEF2FF), Color(0xFF17182A)),
+    SpaceType("developer", L("ناجي المطوّر", "Naje Developer"), L("افحص وعدّل كود مشروعك وشغّله في الساندبوكس", "Inspect and edit your project code and run in sandbox"), LuCode2, Color(0xFF059669), Color(0xFFECFDF5), Color(0xFF10241C)),
+    SpaceType("uidesign", L("تصميم الواجهات", "UI Design"), L("صمّم واجهة موقع أو تطبيق تفاعلي بمعاينة حية", "Design a site or app interface with live preview"), LuLayoutPanel, Color(0xFF0284C7), Color(0xFFF0F9FF), Color(0xFF10202A)),
     SpaceType("image", L("دردشة إنشاء صور", "Image chat"), L("صمّم صورة أو شعار بدقة عالية", "Design an image or logo in high quality"), Icons.Outlined.Image, Color(0xFFE11D48), Color(0xFFFFF1F2), Color(0xFF2A1418)),
     SpaceType("video", L("دردشة إنشاء فيديوهات", "Video chat"), L("حوّل فكرتك لفيديو سينمائي", "Turn your idea into a cinematic video"), Icons.Outlined.Movie, Color(0xFFDC2626), Color(0xFFFEF2F2), Color(0xFF2A1414)),
-    SpaceType("ui", L("تصميم واجهات", "UI design"), L("صمّم واجهة موقع أو تطبيق، وشوفها عم تنبني قدامك", "Design a site or app screen and watch it build"), Icons.Outlined.WebAsset, Color(0xFF0284C7), Color(0xFFF0F9FF), Color(0xFF10202A)),
     SpaceType("voice", L("استوديو الصوتيات", "Voice studio"), L("تسجيلات صوتية احترافية بصوت واحد أو حوار", "Pro voice-overs, one voice or a dialogue"), Icons.Outlined.GraphicEq, Color(0xFF9333EA), Color(0xFFFAF5FF), Color(0xFF1F142A)),
-    SpaceType("build", L("ناجي بيلد", "Naje Build"), L("ابني موقع أو تطبيق وانشره بضغطة", "Build a site or app and publish it in one tap"), Icons.Outlined.RocketLaunch, Color(0xFF111111), Color(0xFFF4F4F5), Color(0xFF222222), mark = true),
-    SpaceType("dev", L("ناجي المطوّر", "Naje Developer"), L("افحص وعدّل كود موقعك أو تطبيقك، واكتب كود جديد", "Inspect and edit your site or app code"), Icons.Outlined.Code, Color(0xFF059669), Color(0xFFECFDF5), Color(0xFF10241C)),
+    SpaceType("pro", L("ناجي برو", "Naje Pro"), L("مساعد فائق للتفكير والبحث والصور والفيديو", "Super assistant for thinking, search, images and video"), Icons.Outlined.AutoAwesome, Color(0xFFD97706), Color(0xFFFFFBEB), Color(0xFF2A2112)),
     SpaceType("skills", L("صانع المهارات", "Skill creator"), L("علّم ناجي طريقة شغلك، وجرّبها قبل ما تعتمدها", "Teach Naje how you work, and test it first"), Icons.Outlined.AutoAwesome, Color(0xFF4F46E5), Color(0xFFEEF2FF), Color(0xFF17182A)),
     SpaceType("document", L("تحليل المستندات", "Documents"), L("ارفع ملف واسأل عنه، أو لخّصه", "Upload a file, ask about it or summarise it"), Icons.Outlined.Description, Color(0xFF52525B), Color(0xFFF4F4F5), Color(0xFF222222)),
 )
@@ -171,7 +173,17 @@ val BUILD_TABS get() = listOf(SectionTab("code", Icons.Outlined.Code, L("الك�
  *  End (left in Arabic): the icon-only segmented pill — دردشة · رؤية · ملفات المشروع · إعدادات الموقع, chat nearest the middle — then the
  *  «تطبيق جديد» pen at the far edge. Pill: rounded-2xl zinc-100/90, border zinc-200/80, p-0.5, 28dp rounded-xl buttons, 14dp glyphs, the
  *  active one white with a hairline shadow. */
-@Composable fun BuildHeader(tabs: List<SectionTab>, cur: String, onTab: (String) -> Unit, title: String?, onBack: () -> Unit, onNew: () -> Unit, more: @Composable RowScope.() -> Unit) {
+@Composable fun BuildHeader(
+    tabs: List<SectionTab>,
+    cur: String,
+    onTab: (String) -> Unit,
+    title: String?,
+    onBack: () -> Unit,
+    onNew: () -> Unit,
+    icon: ImageVector = LuHammer,
+    section: String = "build",
+    more: @Composable RowScope.() -> Unit,
+) {
     val view = rememberView()
     Column(Modifier.fillMaxWidth().background(W.canvas.copy(alpha = .85f))) {
         Row(Modifier.fillMaxWidth().height(52.dp).padding(horizontal = 10.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -180,28 +192,29 @@ val BUILD_TABS get() = listOf(SectionTab("code", Icons.Outlined.Code, L("الك�
             Row(Modifier.weight(1f).padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.Center) {
                 if (!title.isNullOrBlank()) {
                     Box(Modifier.size(26.dp).clip(RoundedCornerShape(8.dp)).background(W.zinc100), contentAlignment = Alignment.Center) {
-                        Icon(LuHammer, null, Modifier.size(14.dp), tint = W.ink) }
+                        Icon(icon, null, Modifier.size(14.dp), tint = W.ink) }
                     Spacer(Modifier.width(6.dp))
                     Text(title, color = W.ink, fontSize = 12.sp, fontWeight = FontWeight.Bold, maxLines = 1,
                         overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis, modifier = Modifier.widthIn(max = 120.dp))
                 }
             }
-            // Owner note: Naje's working icon lives in the header while Build works; tap = live stream.
-            BgHeaderIcon(Modifier.padding(end = 6.dp), section = "build")
-            val pillBg = if (IsDark) Color(0xE618181B) else Color(0xE6F4F4F5)
-            val pillEdge = if (IsDark) Color(0xFF27272A) else Color(0xCCE4E4E7)
-            Row(Modifier.clip(RoundedCornerShape(16.dp)).background(pillBg).border(1.dp, pillEdge, RoundedCornerShape(16.dp)).padding(2.dp),
-                verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(2.dp)) {
-                tabs.forEach { t -> val on = t.id == cur
-                    val bg by androidx.compose.animation.animateColorAsState(if (on) (if (IsDark) Color(0xFF27272A) else Color.White) else Color.Transparent, androidx.compose.animation.core.tween(150), label = "bseg")
-                    Box(Modifier.size(28.dp).then(if (on) Modifier.shadow(1.dp, RoundedCornerShape(12.dp)) else Modifier).clip(RoundedCornerShape(12.dp)).background(bg)
-                        .semantics { selected = on; role = androidx.compose.ui.semantics.Role.Tab; contentDescription = t.label }
-                        .clickable { if (!on || t.id == "settings") { Haptic.segment(view); onTab(t.id) } }, contentAlignment = Alignment.Center) {
-                        Icon(t.icon, null, Modifier.size(14.dp), tint = if (on) W.ink else W.muted) }
+            BgHeaderIcon(Modifier.padding(end = 6.dp), section = section)
+            if (tabs.isNotEmpty()) {
+                val pillBg = if (IsDark) Color(0xE618181B) else Color(0xE6F4F4F5)
+                val pillEdge = if (IsDark) Color(0xFF27272A) else Color(0xCCE4E4E7)
+                Row(Modifier.clip(RoundedCornerShape(16.dp)).background(pillBg).border(1.dp, pillEdge, RoundedCornerShape(16.dp)).padding(2.dp),
+                    verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(2.dp)) {
+                    tabs.forEach { t -> val on = t.id == cur
+                        val bg by androidx.compose.animation.animateColorAsState(if (on) (if (IsDark) Color(0xFF27272A) else Color.White) else Color.Transparent, androidx.compose.animation.core.tween(150), label = "bseg")
+                        Box(Modifier.size(28.dp).then(if (on) Modifier.shadow(1.dp, RoundedCornerShape(12.dp)) else Modifier).clip(RoundedCornerShape(12.dp)).background(bg)
+                            .semantics { selected = on; role = androidx.compose.ui.semantics.Role.Tab; contentDescription = t.label }
+                            .clickable { if (!on || t.id == "settings") { Haptic.segment(view); onTab(t.id) } }, contentAlignment = Alignment.Center) {
+                            Icon(t.icon, null, Modifier.size(14.dp), tint = if (on) W.ink else W.muted) }
+                    }
                 }
             }
             Spacer(Modifier.width(4.dp))
-            Box(Modifier.size(32.dp).clip(RoundedCornerShape(12.dp)).clickable(onClick = onNew).semantics { contentDescription = L("تطبيق جديد", "New app") }, contentAlignment = Alignment.Center) {
+            Box(Modifier.size(32.dp).clip(RoundedCornerShape(12.dp)).clickable(onClick = onNew).semantics { contentDescription = L("محادثة جديدة", "New chat") }, contentAlignment = Alignment.Center) {
                 Icon(LuNewChat, null, Modifier.size(16.dp), tint = W.zinc700) }
             more()
         }
@@ -213,3 +226,9 @@ val BUILD_TABS get() = listOf(SectionTab("code", Icons.Outlined.Code, L("الك�
 val BUILD_WEB_TABS get() = listOf(SectionTab("chat", LuMessageSquare, L("دردشة", "Chat")), SectionTab("preview", LuEye, L("رؤية", "Preview")),
     SectionTab("code", LuCode2, L("ملفات المشروع", "Project files")))
 val BUILD_SETTINGS_TAB get() = SectionTab("settings", LuSettings, L("إعدادات الموقع", "Site settings"))
+/** UI Design pill order (UiChatPanel.tsx): chat, preview (رؤية), HTML code. */
+val UI_WEB_TABS get() = listOf(SectionTab("chat", LuMessageSquare, L("دردشة", "Chat")), SectionTab("preview", LuEye, L("رؤية", "Preview")),
+    SectionTab("code", LuCode2, L("الكود", "Code")))
+/** Naje Developer pill order (NajeDeveloper.tsx): chat, workspace files. */
+val DEV_WEB_TABS get() = listOf(SectionTab("chat", LuMessageSquare, L("دردشة", "Chat")),
+    SectionTab("code", LuCode2, L("ملفات المشروع", "Project files")))

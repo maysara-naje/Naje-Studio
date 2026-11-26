@@ -388,11 +388,12 @@ fun webGreeting(hour: Int) = when (hour) { in 4..11 -> if (Lang.en) "Good mornin
 val W_MODES get() = listOf(
     "text" to (if (Lang.en) "Text Chat" else "دردشة نصوص"),
     "studio:prompt" to (if (Lang.en) "Craft Prompt" else "صياغة برومبت"),
-    "ui" to (if (Lang.en) "Build Web UI" else "بناء المواقع والتطبيقات"),
+    "studio:build" to (if (Lang.en) "Build Apps & Sites" else "بناء تطبيقات ومواقع"),
+    "studio:uidesign" to (if (Lang.en) "UI Design" else "تصميم الواجهات"),
     "image" to (if (Lang.en) "Create Images" else "توليد صور"),
     "video" to (if (Lang.en) "Generate Video" else "توليد فيديو"),
     "studio:agent" to (if (Lang.en) "Naje Agent" else "وكيل ناجي"),
-    "studio:dev" to (if (Lang.en) "Upgrade My Project" else "طور مشروع الحالي"),
+    "studio:developer" to (if (Lang.en) "Naje Developer" else "ناجي المطوّر"),
     "studio:source" to (if (Lang.en) "From Sources" else "من مصادرك"),
     "studio:brand" to (if (Lang.en) "Naje Brand" else "ناجي براند"),
     "studio:creative" to (if (Lang.en) "Creative Studio" else "الاستوديو الإبداعي"),
@@ -458,8 +459,10 @@ val W_MODES get() = listOf(
         val on = id == current ||
             (id == "text" && current == "general") ||
             (id == "studio:prompt" && (current == "prompt" || current == "najePrompt")) ||
+            (id == "studio:build" && (current == "build" || current == "najeBuild")) ||
+            (id == "studio:uidesign" && (current == "uidesign" || current == "ui")) ||
             (id == "studio:agent" && (current == "agent" || current == "najeAgent")) ||
-            (id == "studio:dev" && (current == "dev" || current == "najeDeveloper")) ||
+            (id == "studio:developer" && (current == "developer" || current == "dev" || current == "najeDeveloper")) ||
             (id == "studio:source" && (current == "source" || current == "najeSource")) ||
             (id == "studio:brand" && (current == "brand" || current == "najeBrand")) ||
             (id == "studio:creative" && current == "creative") ||
@@ -467,11 +470,12 @@ val W_MODES get() = listOf(
         val icon = when (id) {
             "text" -> LuMessageSquare
             "studio:prompt" -> LuWandSparkles
-            "ui" -> LuLayoutPanel
+            "studio:build" -> LuHammer
+            "studio:uidesign", "ui" -> LuLayoutPanel
             "image" -> LuImage
             "video" -> LuFilm
             "studio:agent" -> LuBotIcon
-            "studio:dev" -> LuCode2
+            "studio:developer" -> LuCode2
             "studio:source" -> LuBookOpen
             "studio:brand" -> LuPalette
             "studio:creative" -> LuSparkles
@@ -1544,11 +1548,12 @@ fun sameTypeStartLabel(type: String?, en: Boolean = Lang.en): String = when (typ
     "image" -> if (en) "Start Image Chat" else "بدء دردشة توليد الصور"
     "video" -> if (en) "Start Video Chat" else "بدء دردشة توليد الفيديو"
     "voice" -> if (en) "Start Voice Studio" else "بدء دردشة استوديو الصوت"
-    "ui" -> if (en) "Start Web Builder" else "بدء دردشة بناء المواقع"
+    "build", "najeBuild", "naje-build" -> if (en) "Start Naje Build" else "بدء دردشة ناجي بيلد"
+    "uidesign", "ui", "ui-design" -> if (en) "Start UI Design" else "بدء تصميم الواجهات"
     "document" -> if (en) "Start Document Chat" else "بدء دردشة المستندات"
     "design" -> if (en) "Start Creative Design" else "بدء دردشة التصميم الإبداعي"
     "cv", "najeCv" -> if (en) "Start CV Chat" else "بدء دردشة السيرة الذاتية"
-    "dev", "najeDeveloper" -> if (en) "Start Developer Chat" else "بدء دردشة مطور ناجي"
+    "developer", "dev", "najeDeveloper" -> if (en) "Start Developer Chat" else "بدء دردشة مطور ناجي"
     "source", "najeSource" -> if (en) "Start Source Chat" else "بدء دردشة ناجي من مصادرك"
     "prompt", "najePrompt" -> if (en) "Start Prompt Chat" else "بدء دردشة هندسة الأوامر"
     "agent" -> if (en) "Start Naje Agent" else "بدء دردشة وكيل ناجي"
@@ -2335,8 +2340,19 @@ private fun pinShortcut(ctx: android.content.Context, id: String?, title: String
 /** Drawer recent-chat row (web Dashboard sidebar): h36 r8, 22dp type tile (brand tint), amber pin, title 12/600 #18181B. Long-press = chat actions. */
 @OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
 @Composable fun WChatRow(title: String, type: String, pinned: Boolean, onOpen: () -> Unit, onMenu: () -> Unit) {
-    val (ic, c) = when (type) { "image" -> LuImage to Color(0xFFDB2777); "video" -> LuFilm to Color(0xFF7C3AED); "ui" -> LuMonitor to Color(0xFF059669)
-        "voice" -> LuMic to Color(0xFFEA580C); "document" -> LuFileText to Color(0xFF0891B2); "text", "general" -> LuSparkles to Color(0xFF2563EB); "brand" -> LuPalette to Color(0xFFC2410C); else -> LuLayoutGrid to W.icon }
+    val (ic, c) = when (type) {
+        "image" -> LuImage to Color(0xFFDB2777)
+        "video" -> LuFilm to Color(0xFF7C3AED)
+        "build", "najeBuild", "naje-build" -> LuHammer to Color(0xFF18181B)
+        "agent", "najeAgent", "naje-agent" -> LuBotIcon to Color(0xFF4F46E5)
+        "developer", "dev", "najeDeveloper" -> LuCode2 to Color(0xFF059669)
+        "uidesign", "ui", "ui-design" -> LuLayoutPanel to Color(0xFF0284C7)
+        "voice" -> LuMic to Color(0xFFEA580C)
+        "document" -> LuFileText to Color(0xFF0891B2)
+        "text", "general" -> LuSparkles to Color(0xFF2563EB)
+        "brand" -> LuPalette to Color(0xFFC2410C)
+        else -> LuLayoutGrid to W.icon
+    }
     val hap = androidx.compose.ui.platform.LocalHapticFeedback.current
     Row(Modifier.fillMaxWidth().height(36.dp).clip(RoundedCornerShape(8.dp)).combinedClickable(onClick = onOpen, onLongClick = { hap.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.LongPress); onMenu() })
         .padding(horizontal = 10.dp), verticalAlignment = Alignment.CenterVertically) {

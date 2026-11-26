@@ -2848,8 +2848,10 @@ fun PromptStudio(preview: Boolean) {
                             when (targetType) {
                                 "najePrompt" -> Unit
                                 "najeCv" -> OpenStudio.id = "cv"
+                                "build" -> OpenStudio.id = "build"
+                                "uidesign", "ui" -> OpenStudio.id = "uidesign"
                                 "agent" -> OpenStudio.id = "agent"
-                                "najeDeveloper" -> OpenStudio.id = "dev"
+                                "najeDeveloper" -> OpenStudio.id = "developer"
                                 "najeSource" -> OpenStudio.id = "source"
                                 "najeBrand" -> OpenStudio.id = "brand"
                                 "creative" -> OpenStudio.id = "creative"
@@ -4534,7 +4536,8 @@ private data class PromptSwitchChip(
 private val PROMPT_MODE_SWITCH_CHIPS = listOf(
     PromptSwitchChip("text", "text", "دردشة نصوص", "Text Chat", LuMessageSquare),
     PromptSwitchChip("prompt", "najePrompt", "صياغة برومبت", "Craft Prompt", LuWandSparkles),
-    PromptSwitchChip("ui", "ui", "بناء المواقع والتطبيقات", "Build Web UI", LuLayoutGrid),
+    PromptSwitchChip("build", "build", "بناء تطبيقات ومواقع", "Build Apps & Sites", LuHammer),
+    PromptSwitchChip("ui", "uidesign", "تصميم الواجهات", "UI Design", LuLayoutGrid),
     PromptSwitchChip("image", "image", "توليد صور", "Create Images", LuImage),
     PromptSwitchChip("video", "video", "توليد فيديو", "Generate Video", LuFilm),
     PromptSwitchChip("agent", "agent", "وكيل ناجي", "Naje Agent", LuBotPrompt),

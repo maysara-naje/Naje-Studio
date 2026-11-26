@@ -276,11 +276,6 @@ fun StudioScreen(s0: Studio, preview: Boolean, chatId: String? = null, back: () 
     if (s.id == "ident") { IdentStudio(preview); return@Column }
     if (s.id == "brand") { BrandStudio(preview, back); return@Column }
     if (s.id == "learn") {
-        if (!preview && !Caps.learn) {
-            StateMsg(Icons.Outlined.CloudOff, if (Lang.en) "Learn with NAJE is offline" else "تعلّم مع ناجي غير متصل",
-                if (Lang.en) "The learn capability flag is off on this server." else "علم التعلّم مطفي على هالسيرفر.")
-            return@Column
-        }
         LearnStudio(preview); return@Column
     }
     if (s.id == "cv") { CvStudio(preview, PreviewFlags.cvTab, PreviewFlags.sub == "hero"); return@Column }
@@ -663,7 +658,7 @@ fun ListRow(a: String, b: String, icon: ImageVector? = null, onClick: (() -> Uni
 
 
 /** Mirrors server FEATURE_MIN_TIER (android-steer): Build/Agent/Ad/Bot Pro+, Developer Core+, Creatively/Pro/Source Lite+. */
-val STUDIO_MIN_TIER = mapOf("build" to 3, "agent" to 3, "ad" to 3, "bot" to 3, "developer" to 2, "creative" to 1, "pro" to 1, "source" to 1, "learn" to 4)
+val STUDIO_MIN_TIER = mapOf("build" to 3, "agent" to 3, "ad" to 3, "bot" to 3, "developer" to 2, "creative" to 1, "pro" to 1, "source" to 1)
 
 /** Feature keys a specialist plan unlocks (mirrors server SPECIALIST_PLANS). */
 private val SPECIALIST_STUDIO_FEATURES = mapOf(

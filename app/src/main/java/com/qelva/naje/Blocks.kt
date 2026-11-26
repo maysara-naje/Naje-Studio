@@ -5347,15 +5347,17 @@ private fun stageTitle(raw: String): String? {
             Text(L("النتيجة: $score من ${qs.length()}", "Score: $score of ${qs.length()}"), color = Ink, fontSize = 20.sp, fontWeight = FontWeight.SemiBold)
             TextButton({ reply(L("خلّصت الاختبار ($score/${qs.length()}). راجع معي الأسئلة اللي غلطت فيها.", "Finished the quiz ($score/${qs.length()}). Go over the ones I missed.")) }) { Text(L("راجع أخطائي", "Review my mistakes")) }
             return@Column }
-        val q = qs.optJSONObject(i) ?: return@Column; val ans = q.optInt("answer", 0); val opts = q.optJSONArray("options")
-        Text(q.optString("q"), color = Ink, fontSize = 15.sp, lineHeight = 22.sp)
+        val q = qs.optJSONObject(i) ?: return@Column
+        val ans = if (q.has("answer")) q.optInt("answer", 0) else q.optInt("answer_index", 0)
+        val opts = q.optJSONArray("options")
+        Text(q.optString("q").ifBlank { q.optString("question") }, color = Ink, fontSize = 15.sp, lineHeight = 22.sp)
         Spacer(Modifier.height(10.dp))
         for (k in 0 until (opts?.length() ?: 0)) { val right = k == ans; val chosen = k == pick
             Row(Modifier.fillMaxWidth().padding(vertical = 3.dp).option(chosen || (pick >= 0 && right), 12.dp, accent = if (pick >= 0 && right) Accent else null).clickable(enabled = pick < 0) {
                 pick = k; if (right) { score++; Haptic.confirm(view) } else Haptic.reject(view) }.padding(14.dp, 11.dp), verticalAlignment = Alignment.CenterVertically) {
                 Text(opts!!.optString(k), color = Ink, fontSize = 14.sp, modifier = Modifier.weight(1f))
                 if (pick >= 0 && right) DrawnCheck(true, Accent, 16.dp) } }
-        if (pick >= 0) { q.optString("why").takeIf { it.isNotBlank() }?.let { Text(L("اشرح: ", "Why: ") + it, color = Muted, fontSize = 13.sp, lineHeight = 19.sp, modifier = Modifier.padding(top = 8.dp)) }
+        if (pick >= 0) { q.optString("why").ifBlank { q.optString("explanation") }.takeIf { it.isNotBlank() }?.let { Text(L("اشرح: ", "Why: ") + it, color = Muted, fontSize = 13.sp, lineHeight = 19.sp, modifier = Modifier.padding(top = 8.dp)) }
             TextButton({ i++; pick = -1 }, Modifier.align(Alignment.End)) { Text(if (i + 1 < qs.length()) L("التالي", "Next") else L("النتيجة", "Result")) } }
     }
 }

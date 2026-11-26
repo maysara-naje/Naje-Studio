@@ -288,10 +288,14 @@ object Backend {
         val a = j.optJSONArray("notebooks") ?: j.optJSONArray("items") ?: j.optJSONArray("data")
         return if (a != null) (0 until a.length()).map { a.getJSONObject(it) } else emptyList()
     }
+    suspend fun learnNotebook(nid: String) = v1Get("/learn/notebooks/$nid")
     suspend fun learnCreate(title: String) = v1("/learn/notebooks", JSONObject().put("title", title))
     suspend fun learnAddSource(nid: String, body: JSONObject) = v1("/learn/notebooks/$nid/sources", body)
-    suspend fun learnAsk(nid: String, question: String, sourcesOnly: Boolean = true) =
-        v1("/learn/notebooks/$nid/ask", JSONObject().put("question", question).put("sources_only", sourcesOnly).put("depth", if (sourcesOnly) "sources" else "general"))
+    suspend fun learnDeleteSource(nid: String, sid: String) = raw(BuildConfig.API_BASE + "/v1/learn/notebooks/$nid/sources/$sid", null, "DELETE")
+    suspend fun learnAsk(nid: String, question: String, sourcesOnly: Boolean = true, history: JSONArray = JSONArray()) =
+        v1("/learn/notebooks/$nid/ask", JSONObject().put("question", question).put("sources_only", sourcesOnly).put("depth", if (sourcesOnly) "core" else "deep").apply {
+            if (history.length() > 0) put("history", history)
+        })
     suspend fun learnFlashcards(nid: String, count: Int = 8) =
         v1("/learn/notebooks/$nid/flashcards", JSONObject().put("count", count).put("lang", if (Lang.en) "en" else "ar"))
     suspend fun learnQuiz(nid: String, count: Int = 5) =

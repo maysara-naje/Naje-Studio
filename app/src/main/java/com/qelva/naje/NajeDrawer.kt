@@ -99,7 +99,7 @@ fun NajeDrawer(
             Spacer(Modifier.height(8.dp))
             Column(Modifier.fillMaxWidth().najeGlass(16.dp, 4.dp)) {
                 Compact(Icons.Outlined.Badge, if (Lang.en) "CV" else "السيرة الذاتية") { onStudio("cv") }
-                if (Caps.learn) Compact(Icons.Outlined.MenuBook, if (Lang.en) "Learn" else "تعلّم") { onStudio("learn") }
+                Compact(Icons.Outlined.MenuBook, if (Lang.en) "Learn" else "تعلّم") { onStudio("learn") }
                 Compact(Icons.Outlined.EditNote, if (Lang.en) "Prompt" else "برومبت") { onStudio("prompt") }
                 Compact(Icons.Outlined.MenuBook, if (Lang.en) "Sources" else "المصادر") { onStudio("source") }
                 if (UserFlags.motion) Compact(LuFilm, "Naje Motion") { onStudio("ident") }

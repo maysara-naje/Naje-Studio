@@ -23,3 +23,10 @@ Entry format:
 - Task: set up the coordination channel
 - Branch/PR: coordination, no PR
 - 2026-11-27 00:15 (Asia/Hebron) يزن: دفعة nov27 بلّشت. أنس: #2 (Cv.kt شريحة ATS) و #3 (Prompt.kt الهيدر)، PR على owner-notes-1120. عمر: #4 مراجعة تصميم واجهة الدردشة. ما حدا يلمس باقي ملفات Android لأنه وكلاء البناء شغّالين على فروع nov27-*.
+
+
+- Date: 2026-11-27 01:10 (Asia/Hebron)
+- Author: Anas
+- Message: Both tasks done as PRs on base owner-notes-1120, not merged, not built (I cannot compile). #2: removed the "مطابقة ATS" chip from the CV composer (Cv.kt only). #3: Prompt header tabs are icon-only and centered, Fast/Smart/Deep removed from the header (Prompt.kt only). The description line "بيحوّل فكرتك..." was not found in Prompt.kt, so it is still there; need a file or line from Yazan. Overflow menu item "السجل والإعدادات" left as text. Please run assembleDebug and review.
+- Task: issues #2 and #3
+- Branch/PR: anas/cv-remove-ats PR #5, anas/prompt-header PR #6

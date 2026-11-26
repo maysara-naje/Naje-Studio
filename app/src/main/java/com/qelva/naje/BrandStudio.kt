@@ -148,6 +148,8 @@ private object BrandSamples {
     var kind by remember { mutableStateOf(BRAND_KINDS[0]) }
     var autoKind by remember { mutableStateOf(true) }   // t413u: type choice is optional; Naje reads it from the brief
     var input by remember { mutableStateOf(when (sub) { "upload" -> b("شعار جديد لمقهى «سُمّاق»، خذ ألوان الملف وخلّي الشعار القديم أبسط", "A new logo for «Summaq» café: take the colours from the file, simplify the old logo"); "edit" -> b("خلّي ورقة السماق أخضر غامق وكبّرها شوي", "Make the sumac leaf dark green and a bit bigger"); else -> "" }) }
+    var pendingStudio by remember { mutableStateOf<JSONObject?>(null) }
+    var pendingRefRoles by remember { mutableStateOf<Map<String, String>>(emptyMap()) }
     CollectImageEdits { t -> input = if (input.isBlank()) t else input.trimEnd() + "\n" + t }
     var attachments by remember { mutableStateOf(if (sub == "upload") BrandSamples.uploads else emptyList()) }
     var quote by remember { mutableStateOf<JSONObject?>(if (!preview) null else when (sub) { "upload" -> BrandSamples.withUploads; "edit" -> BrandSamples.edit; else -> BrandSamples.newLogo }) }
@@ -346,7 +348,7 @@ private object BrandSamples {
 
     fun newChat() {
         BrandSessions.drop(chatId); chatId = BrandSessions.newId(); if (!preview) BrandStore.clearLast(ctx)
-        job = null; versions = emptyList(); region = null; selecting = false; input = ""; attachments = emptyList(); quote = null; err = null
+        job = null; versions = emptyList(); region = null; selecting = false; input = ""; attachments = emptyList(); pendingStudio = null; pendingRefRoles = emptyMap(); quote = null; err = null
         talk.clear(); reacts.clear(); held.clear()
         if (!preview) scope.launch { reloadProjects() }
     }
@@ -356,7 +358,7 @@ private object BrandSamples {
     fun openChat(id: String) {
         if (id == chatId) return
         val s2 = BrandSessions.get(ctx, id)
-        job = null; versions = emptyList(); region = null; selecting = false; input = ""; attachments = emptyList(); quote = null; err = null
+        job = null; versions = emptyList(); region = null; selecting = false; input = ""; attachments = emptyList(); pendingStudio = null; pendingRefRoles = emptyMap(); quote = null; err = null
         talk.clear(); reacts.clear(); held.clear(); talk.addAll(s2.restoredTalk); reacts.putAll(s2.restoredReacts)
         chatId = id
     }
@@ -482,15 +484,66 @@ private object BrandSamples {
             }
         }
     }
+    /** Format all embedded Creative studio details into a readable draft for the Brand chat composer (no auto-send). */
+    fun formatStudioDraft(studio: JSONObject): String {
+        val lines = ArrayList<String>()
+        val mode = studio.optString("mode")
+        if (mode.isNotBlank()) lines.add(b("النوع: ", "Type: ") + creativeModeLabel(ctx, mode))
+        creativeFormatLabel(ctx, mode, studio.optString(if (mode == "logo") "logo_format" else "identity_format"))
+            ?.takeIf { it.isNotBlank() }?.let { lines.add(b("الصيغة: ", "Format: ") + it) }
+        studio.optString("entity_type").takeIf { it.isNotBlank() }?.let {
+            lines.add(b("الجهة: ", "Entity: ") + WebData.t(ctx, "creative.entity.$it", it))
+        }
+        studio.optString("logo_name").takeIf { it.isNotBlank() }?.let {
+            lines.add(b("اسم العلامة: ", "Brand name: ") + it)
+        }
+        studio.optJSONArray("field_labels").objs().forEach { f ->
+            val lbl = f.optString("label").trim()
+            val v = f.optString("value").trim()
+            if (lbl.isNotBlank() && v.isNotBlank()) lines.add("$lbl: $v")
+        }
+        val traitsArr = studio.optJSONArray("traits")
+        if (traitsArr != null && traitsArr.length() > 0) {
+            val tList = (0 until traitsArr.length()).mapNotNull { traitsArr.optString(it).takeIf { s -> s.isNotBlank() } }
+            if (tList.isNotEmpty()) lines.add(b("السمات: ", "Traits: ") + tList.joinToString(if (Lang.en) ", " else "، "))
+        }
+        studio.optString("other_trait").takeIf { it.isNotBlank() }?.let {
+            lines.add(b("سمات إضافية: ", "Additional traits: ") + it)
+        }
+        val rawPrompt = studio.optString("prompt").trim()
+        if (rawPrompt.isNotBlank() && lines.none { it.contains(rawPrompt) }) {
+            lines.add(rawPrompt)
+        }
+        return lines.joinToString("\n").trim()
+    }
+
+    /** Embedded Creative «إنشاء» button pushes all details (images + texts) into the Brand chat composer for review (no auto-send). */
     fun onStudioGenerate(studio: JSONObject, images: List<Triple<String, String, String>>) {
-        if (!preview && !BrandAccess.allowed) { PayGate.show = true; return }
-        if (briefBusy || busy && job?.optString("status") == "running") return
-        val files = images.mapNotNull { (name, data, role) -> runCatching { Attachment(name, "image/jpeg", android.util.Base64.decode(data.substringAfter(","), 0)) to role }.getOrNull() }
-        val text = studio.optString("prompt")
+        val decoded = images.mapNotNull { (name, data, role) ->
+            runCatching {
+                val mime = Regex("^data:([^;]+);base64,").find(data)?.groupValues?.getOrNull(1) ?: "image/jpeg"
+                val bytes = android.util.Base64.decode(data.substringAfter(","), 0)
+                Attachment(name.take(60), mime, bytes, loading = false) to role
+            }.getOrNull()
+        }
+        val draft = formatStudioDraft(studio)
+        if (draft.isNotBlank()) {
+            input = if (input.isBlank()) draft else (input.trimEnd() + "\n\n" + draft)
+        }
+        if (decoded.isNotEmpty()) {
+            val existingNames = attachments.map { it.name }.toSet()
+            val toAdd = decoded.map { it.first }.filter { it.name !in existingNames }
+            attachments = (attachments + toAdd).take(6)
+            pendingRefRoles = pendingRefRoles + decoded.associate { it.first.name to it.second }
+        }
+        pendingStudio = studio
         session.tab = "chat"
-        val bubble = BrandFeed.UserStudio(studioChips(ctx, studio), files.map { shrinkThumb(it.first.bytes) }, text)
-        if (BrandBriefApi.supported == false) { session.feed.add(bubble); startLegacy(text, files.map { it.first }, echo = false) }
-        else beginBrief(text, files, studio, bubble)
+        ComposerFocus.request()
+        android.widget.Toast.makeText(
+            ctx,
+            b("تم نقل التفاصيل والصور لصندوق الدردشة — راجعها واضغط إرسال", "Details and images added to composer — review and send"),
+            android.widget.Toast.LENGTH_SHORT,
+        ).show()
     }
     fun send() {
         val text = input.trim()
@@ -501,10 +554,19 @@ private object BrandSamples {
         if (briefBusy || busy) return
         if (attachments.any { it.loading }) return
         val files = readyFiles
-        if (editId != null || BrandBriefApi.supported == false) { if (text.length < 3) return; startLegacy(text, files, echo = true); return }
-        if (session.brief != null && files.isEmpty()) { if (text.isNotEmpty()) answerWithText(text); return }
+        val studioMeta = pendingStudio
+        val roleMap = pendingRefRoles
+        if (editId != null || BrandBriefApi.supported == false) {
+            if (text.length < 3) return
+            pendingStudio = null; pendingRefRoles = emptyMap()
+            startLegacy(text, files, echo = true); return
+        }
+        if (session.brief != null && files.isEmpty() && studioMeta == null) { if (text.isNotEmpty()) answerWithText(text); return }
         if (text.length < 3) return
-        beginBrief(text, files.map { it to null }, null, BrandFeed.UserText(text, files.filter { it.isImage && it.mime != "image/svg+xml" }.map { shrinkThumb(it.bytes) }, files.filter { !it.isImage || it.mime == "image/svg+xml" }.map { it.name }))
+        pendingStudio = null; pendingRefRoles = emptyMap()
+        val withRoles = files.map { it to roleMap[it.name] }
+        val bubble = BrandFeed.UserText(text, files.filter { it.isImage && it.mime != "image/svg+xml" }.map { shrinkThumb(it.bytes) }, files.filter { !it.isImage || it.mime == "image/svg+xml" }.map { it.name })
+        beginBrief(text, withRoles, studioMeta?.apply { put("prompt", text) }, bubble)
     }
 
     // Save the whole conversation (feed, job thread, reactions, job id) whenever it changes; restore the job by id on reopen.

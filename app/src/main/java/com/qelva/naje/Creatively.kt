@@ -1519,9 +1519,24 @@ private fun CreativelyBody(preview: Boolean, onBack: () -> Unit = {}, embed: Cre
                     }
                     Box(Modifier.fillMaxWidth().padding(top = 16.dp), contentAlignment = Alignment.Center) {
                         Button(
-                            onClick = { generate() },
+                            onClick = {
+                                if (embed != null) {
+                                    val p = buildPrompt()
+                                    if (p.isBlank() && refs.isEmpty()) {
+                                        err = WebData.t(ctx, "creative.errorInputCompanyDetails")
+                                    } else {
+                                        err = null
+                                        embed.onGenerate(
+                                            studioPayload(),
+                                            refs.map { (nm, data) -> Triple(nm, data, st.refRoles[nm] ?: "product") },
+                                        )
+                                    }
+                                } else {
+                                    generate()
+                                }
+                            },
                             modifier = Modifier.height(48.dp).pressScale(),
-                            enabled = !busy,
+                            enabled = if (embed != null) !embed.busy else !busy,
                             shape = RoundedCornerShape(16.dp),
                             colors = ButtonDefaults.buttonColors(
                                 containerColor = if (dark) Color.White else CreativeTw.Zinc950,
@@ -1530,7 +1545,12 @@ private fun CreativelyBody(preview: Boolean, onBack: () -> Unit = {}, embed: Cre
                             contentPadding = PaddingValues(horizontal = 24.dp),
                         ) {
                             Icon(Icons.Outlined.Brush, null, Modifier.size(16.dp)); Spacer(Modifier.width(8.dp))
-                            Text(WebData.t(ctx, "creative.startInnovatingBtn", tr(R.string.s_a761ed65)), fontWeight = FontWeight.Black, fontSize = 14.sp)
+                            Text(
+                                if (embed != null) (if (Lang.en) "Create" else "إنشاء")
+                                else WebData.t(ctx, "creative.startInnovatingBtn", tr(R.string.s_a761ed65)),
+                                fontWeight = FontWeight.Black,
+                                fontSize = 14.sp,
+                            )
                         }
                     }
                 }

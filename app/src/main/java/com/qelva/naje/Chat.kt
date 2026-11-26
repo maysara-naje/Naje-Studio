@@ -180,14 +180,18 @@ fun ChatScreen(preview: Boolean, draft: String = "", sample: List<Msg> = emptyLi
     var loading by remember { mutableStateOf(remoteId != null && msgs.isEmpty()) }
     var input by remember { mutableStateOf(draft) }
     CollectImageEdits { t -> input = if (input.isBlank()) t else input.trimEnd() + "\n" + t }
-    // Build/dev: unless the user picks a mode, Naje Lite decides it per message (/v1/decide build_mode) — no keyword rules.
-    val autoMode = if (studio?.id == "agent" || studio?.id == "dev") autoModeLabel() else null
+    val isBuild = studio?.id == "build"
+    val isAgent = studio?.id == "agent"
+    val isDeveloper = studio?.id == "developer"
+    val isUiDesign = studio?.id == "uidesign"
+    val isBuildOrUi = isBuild || isUiDesign
+    // Agent/Developer: unless the user picks a mode, Naje Lite decides it per message (/v1/decide build_mode) — no keyword rules.
+    val autoMode = if (isAgent || isDeveloper) autoModeLabel() else null
     var mode by remember { mutableStateOf(autoMode ?: studio?.modes?.firstOrNull() ?: tr(R.string.s_b9dae952)) }
     var decidedMode by remember { mutableStateOf<String?>(null) }
     var stopReq by remember { mutableStateOf(false) }
-    val build = studio?.id == "agent" || studio?.id == "dev"
     val najeComputer = rememberNajeComputerState(studio?.id to (chatIdIn ?: localId))
-    var tier by remember { mutableStateOf(if (build) ("Naje Core" to "core") else TIERS[0]) }
+    var tier by remember { mutableStateOf(if (isBuild || isAgent || isDeveloper || isUiDesign) ("Naje Core" to "core") else TIERS[0]) }
     var thinkingLevel by remember(studio?.id) {
         mutableStateOf(if (preview) "medium" else Prefs.thinkingLevel(ctx, studio?.id ?: "chat"))
     }
@@ -230,18 +234,20 @@ fun ChatScreen(preview: Boolean, draft: String = "", sample: List<Msg> = emptyLi
         }
     }
     LaunchedEffect(remoteId) {
-        if (preview || studio?.id != "source" || workspaceId != null) return@LaunchedEffect
+        if (preview || (studio?.id != "source" && studio?.id != "developer") || workspaceId != null) return@LaunchedEffect
         val rid = remoteId ?: return@LaunchedEffect
         val ws = runCatching { Backend.fsGet("chats", rid).optString("workspaceId") }.getOrNull()?.takeIf { it.isNotBlank() } ?: return@LaunchedEffect
         workspaceId = ws
-        runCatching { Backend.sourceItems(ws) }.getOrNull()?.forEach { o ->
-            val ex = o.optString("excerpt"); if (ex.isNotBlank()) sourceSnips.add(o.optString("title").ifBlank { "source" } to ex)
+        if (studio.id == "source") {
+            runCatching { Backend.sourceItems(ws) }.getOrNull()?.forEach { o ->
+                val ex = o.optString("excerpt"); if (ex.isNotBlank()) sourceSnips.add(o.optString("title").ifBlank { "source" } to ex)
+            }
         }
     }
     var attachErr by remember { mutableStateOf<String?>(null) }
     val scope = rememberCoroutineScope(); val list = rememberLazyListState(); val view = androidx.compose.ui.platform.LocalView.current
     LaunchedEffect(preview, studio?.id) {
-        if (preview && studio?.id == "dev" && PreviewFlags.sub == "sandbox" && msgs.none { MsgExtrasStore.sandboxResult(it.id) != null }) {
+        if (preview && studio?.id == "developer" && PreviewFlags.sub == "sandbox" && msgs.none { MsgExtrasStore.sandboxResult(it.id) != null }) {
             val sampleSb = Msg("assistant", if (Lang.en) "Project built and started cleanly in the sandbox." else "المشروع انبنى واشتغل بالصندوق الرملي بدون أخطاء.")
             MsgExtrasStore.setSandboxResult(sampleSb.id, previewSandboxSample())
             msgs.add(sampleSb)
@@ -323,13 +329,20 @@ fun ChatScreen(preview: Boolean, draft: String = "", sample: List<Msg> = emptyLi
                     return@launch
                 }
                 val a = Attachment(name, mime, bytes, id = id)
-                if (studio?.id == "dev" && a.isZip) {
+                if (studio?.id == "developer" && a.isZip) {
                     attachErr = null
                     val packed = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { a.b64() }
                     runCatching { Backend.devUnpack(packed, a.name) }.onSuccess {
                         val j = attachments.indexOfFirst { it.id == id }
                         if (j < 0) return@onSuccess
-                        workspaceId = it.optString("workspaceId")
+                        val newWs = it.optString("workspaceId")
+                        workspaceId = newWs
+                        if (newWs.isNotBlank()) {
+                            scope.launch {
+                                val cid = remoteId ?: Backend.newChat("developer", a.name.take(40)).also { rId -> remoteId = rId }
+                                runCatching { Backend.fsPatch("chats", cid, JSONObject().put("workspaceId", newWs)) }
+                            }
+                        }
                         attachments.removeAt(j)
                         msgs.add(Msg("assistant", tr(R.string.m_unpacked, a.name, it.optInt("fileCount"))))
                         Haptic.confirm(view)
@@ -388,7 +401,7 @@ fun ChatScreen(preview: Boolean, draft: String = "", sample: List<Msg> = emptyLi
             msgs.add(sampleSb)
             return
         }
-        if (studioLocked("dev")) { PayGate.show = true; return }
+        if (studioLocked("developer")) { PayGate.show = true; return }
         val ws = workspaceId
         if (ws.isNullOrBlank()) {
             msgs.add(
@@ -562,7 +575,7 @@ fun ChatScreen(preview: Boolean, draft: String = "", sample: List<Msg> = emptyLi
         turnJob = scope.launch {
             if (preview) { busy = false; return@launch }
             val liveId = workerId?.takeIf { id -> BgTasks.items.any { it.id == id && it.status == "running" } } ?: "chat-turn-${System.currentTimeMillis()}"
-            val section = if (build) "build" else (studio?.id ?: "chat")
+            val section = studio?.id ?: "chat"
             var track = false
             var endStatus = "done"
             try {
@@ -586,8 +599,166 @@ fun ChatScreen(preview: Boolean, draft: String = "", sample: List<Msg> = emptyLi
             val histCap = if (studio?.id == "source") 600 else 8000
             val history = org.json.JSONArray().apply { msgs.dropLast(1).filter { it.role == "user" || it.kind == "reply" || it.kind == "result" }.takeLast(histTake).forEach { put(JSONObject().put("role", if (it.role == "user") "user" else "assistant").put("content", it.memoryText().take(histCap))) } }
             val ws = workspaceId
-            if ((studio?.id == "dev" && ws != null) || studio?.id == "source") {
-                // Streaming studios (same endpoints/SSE as web Naje Developer / Naje Source)
+            if (isBuild || isUiDesign) {
+                // Dedicated website endpoints:
+                // - Naje Build ("build"): POST /api/generate {type:"ui", mode:"build"|"plan"} -> server routes to Next.js runChatBuild (/v1/build/projects)
+                // - UI Design ("uidesign"): POST /api/generate {type:"ui", stack:"html", mode:"build"|"plan"} -> pure interactive HTML UI Designer + /api/ui/sandbox-validate
+                val live = Msg("assistant", ""); msgs.add(live); var cur = live; val acc = StringBuilder(); val thought = StringBuilder(); val media = mutableListOf<String>()
+                var curCost: Double? = null; var curTokIn: Int? = null; var curTokOut: Int? = null; var thinkAt = 0L; var thinkDone = false; var curThinkMs: Long? = null
+                var stopIns: Insufficient? = null; var streamUsage: JSONObject? = null
+                val pubKeyNow = remoteId ?: localId
+                fun upd() {
+                    val i = msgs.indexOfFirst { it.id == cur.id }
+                    cur = cur.copy(
+                        text = acc.toString(),
+                        thought = thought.toString(),
+                        thinkMs = curThinkMs ?: cur.thinkMs,
+                        media = media.distinct(),
+                        cost = curCost ?: cur.cost,
+                        tokIn = curTokIn ?: cur.tokIn,
+                        tokOut = curTokOut ?: cur.tokOut,
+                    )
+                    if (i >= 0) msgs[i] = cur
+                }
+                val prevHtml = BuildPub.html?.takeIf { it.isNotBlank() }
+                    ?: msgs.dropLast(1).lastOrNull { it.role == "assistant" }?.let { parseUi(it.text).second }.orEmpty()
+                val filesArr = JSONArray().apply {
+                    pending.forEach { a ->
+                        put(JSONObject().put("name", a.name).put("mimeType", a.mime).put("data", a.dataUrl()))
+                    }
+                }
+                val isPlanMode = mode == "تخطيط" || mode.equals("Plan", ignoreCase = true) || mode == tr(R.string.s_8fc75cd7)
+                val genBody = JSONObject()
+                    .put("chatId", pubKeyNow)
+                    .put("prompt", t)
+                    .put("type", "ui")
+                    .put("mode", if (isPlanMode) "plan" else "build")
+                    .put("model", tier.second ?: "core")
+                    .put("history", history)
+                    .put("files", filesArr)
+                    .put("enableSearchGrounding", false)
+                    .put("autoSearch", false)
+                    .put("config", JSONObject().put("aspectRatio", "16:9").put("quality", "standard"))
+                    .apply {
+                        if (isUiDesign) put("stack", "html")
+                        if (prevHtml.isNotBlank()) {
+                            put("previousHtml", prevHtml)
+                            put("isEdit", true)
+                        }
+                        if (najeComputer.enabled) put("najeComputer", true)
+                    }
+                runCatching {
+                    Backend.sse("/api/generate", genBody, if (isBuild) 1500L else Backend.SSE_CAP_S) { ev ->
+                        WorkLive.ingest(ev, liveId)
+                        ev.optString("activity").takeIf { it.isNotBlank() }?.let { act ->
+                            liveToolLabel = act
+                            BgTasks.update(liveId, listOf(act))
+                            WorkLive.lineOn(liveId, act)
+                        }
+                        ev.optJSONObject("buildEvent")?.let { be ->
+                            val line = (if (Lang.en) be.optString("en") else be.optString("ar")).ifBlank { be.optString("type") }
+                            if (line.isNotBlank()) {
+                                liveToolLabel = line
+                                BgTasks.update(liveId, listOf(line))
+                                WorkLive.lineOn(liveId, line)
+                            }
+                        }
+                        Insufficient.parse(ev.optJSONObject("insufficientBalance") ?: ev.takeIf { it.has("insufficientBalance") || it.optString("code") == Insufficient.CODE })?.let { stopIns = it }
+                        if (ev.has("consumedBalance") || ev.has("usage") || ev.has("metered")) {
+                            val u = ev.optJSONObject("usage")
+                            val uCost = u?.optJSONObject("cost")
+                            val det = usageDetail(u)
+                            val metered = ev.optDouble("metered").takeIf { ev.has("metered") && !it.isNaN() && it > 0 }
+                                ?: u?.optDouble("metered")?.takeIf { !it.isNaN() && it > 0 }
+                            val deducted = if (ev.has("consumedBalance")) ev.optDouble("consumedBalance").takeIf { !it.isNaN() }
+                                else (u?.optDouble("charged")?.takeIf { u.has("charged") && !it.isNaN() }
+                                    ?: uCost?.optDouble("points")?.takeIf { uCost.has("points") && !it.isNaN() })
+                            val cVal = metered ?: deducted
+                            if (u != null) { streamUsage = u; MsgExtrasStore.setUsageCost(cur.id, u) }
+                            val inTok = u?.optInt("inputTokens")?.takeIf { u.has("inputTokens") } ?: det.prompt.takeIf { it > 0 }
+                            val outTok = u?.optInt("outputTokens")?.takeIf { u.has("outputTokens") } ?: det.visibleOutput.takeIf { it > 0 }
+                            if (cVal != null && !cVal.isNaN()) curCost = cVal
+                            if (inTok != null) curTokIn = inTok
+                            if (outTok != null) curTokOut = outTok
+                        }
+                        if (ev.has("newBalance")) ev.optDouble("newBalance").takeIf { !it.isNaN() }?.let { LiveBalance.set(it) }
+                        if (ev.has("balance")) ev.optDouble("balance").takeIf { !it.isNaN() }?.let { LiveBalance.set(it) }
+                        (ev.optString("thoughtChunk").ifBlank { ev.optString("thought") }).takeIf { it.isNotBlank() }?.let {
+                            thought.append(it)
+                            if (thinkAt == 0L) thinkAt = System.currentTimeMillis()
+                        }
+                        if (ev.has("replaceContent") && !ev.isNull("replaceContent")) {
+                            acc.clear()
+                            acc.append(ev.optString("replaceContent"))
+                        } else {
+                            val chunk = ev.optString("text").ifEmpty { ev.optString("content") }
+                            if (chunk.isNotEmpty()) {
+                                if (thinkAt > 0L && !thinkDone) {
+                                    thinkDone = true
+                                    curThinkMs = System.currentTimeMillis() - thinkAt
+                                }
+                                acc.append(chunk)
+                            }
+                        }
+                        ev.optJSONObject("buildProject")?.let { bp ->
+                            bp.optString("preview_url").takeIf { it.startsWith("http") }?.let { BuildView.url = it }
+                            if (isBuild) scope.launch { BuildPub.load(ctx) }
+                        }
+                        ev.optJSONObject("computerUse")?.let { cuJson ->
+                            val cu = ComputerUseData.fromJson(cuJson)
+                            MsgExtrasStore.setComputerUse(cur.id, cu, cuJson)
+                            val shot = cu.latestScreenshotUrl ?: cu.latestScreenshotBase64
+                            if (!shot.isNullOrBlank()) media += shot
+                        }
+                        extractComputerSessionId(ev)?.let { MsgExtrasStore.setComputerSessionId(cur.id, it) }
+                        media += findMedia(ev); upd()
+                    }
+                }.onFailure { e ->
+                    endStatus = "failed"
+                    val ins = Insufficient.of(e) ?: Insufficient.parse(e.message)
+                    if (ins != null) {
+                        runCatching { Haptic.reject(view) }
+                        PayGate.reason = ins
+                        val i = msgs.indexOfFirst { it.id == cur.id }
+                        if (acc.isEmpty() && media.isEmpty() && i >= 0) { cur = ins.toMsg(); msgs[i] = cur } else msgs.add(ins.toMsg())
+                    } else if ((e as? ApiError)?.code == 402 || e.message?.contains("feature_locked") == true) {
+                        msgs.remove(cur); PayGate.show = true
+                    } else if (acc.isEmpty() && media.isEmpty()) {
+                        val i = msgs.indexOfFirst { it.id == cur.id }
+                        if (i >= 0) { cur = cur.copy(text = humanError(e), kind = "error"); msgs[i] = cur }
+                    }
+                }
+                stopIns?.let { ins ->
+                    PayGate.reason = ins
+                    val i = msgs.indexOfFirst { it.id == cur.id }
+                    if (acc.isEmpty() && media.isEmpty() && i >= 0) { cur = ins.toMsg(); msgs[i] = cur } else msgs.add(ins.toMsg())
+                }
+                val finalOut = acc.toString()
+                val extractedHtml = parseUi(finalOut).second ?: finalOut.takeIf { it.contains("<!DOCTYPE", true) || it.contains("<html", true) }
+                if (extractedHtml != null) {
+                    BuildPub.remember(ctx, pubKeyNow, extractedHtml, ProjectShell.of(extractedHtml)?.title)
+                    ProjectShell.of(extractedHtml)?.preview?.takeIf { it.startsWith("http") }?.let { BuildView.url = it }
+                    if (isBuild) scope.launch { BuildPub.load(ctx) }
+                    if (isUiDesign && !isPlanMode && stopIns == null && extractedHtml.length > 200) {
+                        runCatching {
+                            Backend.call("/api/ui/sandbox-validate", JSONObject().put("html", extractedHtml.take(100_000)).put("prompt", "Inspect this HTML for syntax errors, broken tags, script errors and RTL/accessibility issues. Start your answer with PASS or FAIL."))
+                        }
+                    }
+                }
+                if (acc.isEmpty() && cur.kind != "error" && cur.kind != "insufficient" && media.isEmpty() && stopIns == null && MsgExtrasStore.computerSessionId(cur.id) == null) {
+                    acc.append(tr(R.string.s_90f65bb8)); upd()
+                }
+                val saveExtra = JSONObject().apply {
+                    if (media.isNotEmpty()) put("mediaUrls", JSONArray(media.distinct()))
+                    streamUsage?.let { put("usage", it) }
+                    MsgExtrasStore.computerUseJson(cur.id)?.let { put("computerUse", it) }
+                    MsgExtrasStore.computerSessionId(cur.id)?.let { put("computerSessionId", it) }
+                }.takeIf { it.length() > 0 }
+                if (cur.kind != "error" && cur.kind != "insufficient") remote("assistant", acc.toString(), saveExtra)
+                liveToolLabel = ""; busy = false; persist(); return@launch
+            }
+            if (isDeveloper || studio?.id == "source") {
+                // Streaming studios (same endpoints/SSE as web Naje Developer / Naje Source — never fall through to Agent!)
                 val live = Msg("assistant", ""); msgs.add(live); var cur = live; val acc = StringBuilder(); val thought = StringBuilder(); val media = mutableListOf<String>()
                 var curCost: Double? = null; var curTokIn: Int? = null; var curTokOut: Int? = null; var thinkAt = 0L; var thinkDone = false; var curThinkMs: Long? = null
                 var stopIns: Insufficient? = null; var streamUsage: JSONObject? = null; var streamDocData: JSONObject? = null
@@ -605,16 +776,17 @@ fun ChatScreen(preview: Boolean, draft: String = "", sample: List<Msg> = emptyLi
                     )
                     if (i >= 0) msgs[i] = cur
                 }
-                val imgs = org.json.JSONArray().apply { if (studio.id != "source" || pending.any { it.isImage }) pending.filter { it.isImage }.take(2).forEach { put(it.dataUrl()) } }
+                val imgs = org.json.JSONArray().apply { if (studio?.id != "source" || pending.any { it.isImage }) pending.filter { it.isImage }.take(2).forEach { put(it.dataUrl()) } }
                 val grounded = t
                 val body = JSONObject().put("prompt", grounded).put("history", history).put("images", imgs).put("workspaceId", ws ?: "")
-                    .put("modelTier", if (studio.id == "source") "lite" else if (build) "core" else (tier.second ?: "core"))
-                if (studio.id == "dev") {
+                    .put("modelTier", if (studio?.id == "source") "lite" else (tier.second ?: "core"))
+                if (isDeveloper) {
                     body.put("intent", when (effMode) { tr(R.string.s_f73ee1fe) -> "audit"; tr(R.string.s_7651effd) -> "brief"; else -> "chat" })
+                    body.put("thinkingLevel", thinkingLevel)
                     if (najeComputer.enabled) body.put("najeComputer", true)
                 }
                 else body.put("allowWeb", mode == tr(R.string.s_ab79fc14)).put("strictLock", strictLock)
-                runCatching { Backend.sse(if (studio.id == "dev") "/api/developer/chat" else "/api/source/chat", body) { ev ->
+                runCatching { Backend.sse(if (isDeveloper) "/api/developer/chat" else "/api/source/chat", body) { ev ->
                     WorkLive.ingest(ev, liveId)
                     val taObj = ev.optJSONObject("toolActivity")
                     val taLine = if (taObj != null) {
@@ -794,20 +966,19 @@ fun ChatScreen(preview: Boolean, draft: String = "", sample: List<Msg> = emptyLi
                 agentSources.forEach { s -> put(JSONObject().put("id", s.optString("id")).put("title", s.optString("title")).put("type", s.optString("type", "file"))) }
             }
             val c = Backend.ctx(studio?.id, mode, JSONObject().put("chatId", remoteId ?: localId).put("studioBrief", studio?.brief ?: "")
-                .put("intent", when (effMode) { tr(R.string.s_8fc75cd7) -> if (build) "execute" else "plan_first"; tr(R.string.s_7651effd) -> if (SpendGuard.autoAllow || build) "execute" else "plan_first"; else -> "converse" })
+                .put("intent", when (effMode) { tr(R.string.s_8fc75cd7) -> if (isAgent) "execute" else "plan_first"; tr(R.string.s_7651effd) -> if (SpendGuard.autoAllow || isAgent) "execute" else "plan_first"; else -> "converse" })
                 .put("sources", sources)
                 .put("sourceManifest", sourceManifest)
                 .put("sourceCount", sources.length())
                 .apply {
-                    if (studio?.id == "dev") put("thinkingLevel", thinkingLevel)
                     if (agentSources.any { it.optString("id").startsWith("src_ui_") }) {
                         put("uiHandoff", "المستخدم نقل ملف واجهة جاهز. ابدأ إنشاء الموقع منه مباشرة. لا تسأل إن كان يريد موقعًا، ولا تعِد تصميم الواجهة من الصفر.")
                     }
                 })
-            val autoExec = studio?.id == "agent" && effMode != tr(R.string.s_b9dae952)
+            val autoExec = isAgent && effMode != tr(R.string.s_b9dae952)
             val turnCall = runCatching {
-                if (studio?.id == "agent") agentChatTurn(msgs, remoteId, autoExec, c, agentMemory, najeComputer = najeComputer.enabled)
-                else Backend.chatTurn(msgs, if (studio?.id == "agent") "core" else (tier.second ?: if (studio?.id == "dev") "core" else null), c, agentMemory, najeComputer = if (build) najeComputer.enabled else false)
+                if (isAgent) agentChatTurn(msgs, remoteId, autoExec, c, agentMemory, najeComputer = najeComputer.enabled)
+                else Backend.chatTurn(msgs, tier.second, c, agentMemory, najeComputer = false)
             }
             turnCall.onSuccess { j ->
                 val turnCuJson = j.optJSONObject("computerUse")
@@ -965,8 +1136,8 @@ fun ChatScreen(preview: Boolean, draft: String = "", sample: List<Msg> = emptyLi
                         msgs.add(Msg("assistant", if (qs != null) "" else r.optString("question"), "clarify", quick = if (qs != null) emptyList() else (0 until (q?.length() ?: 0)).map { q!!.getString(it) },
                             proposal = qs?.let { JSONObject().put("questions", it) })) }
                     "proposal" -> { val p = r.getJSONObject("proposal")
-                        // Owner notes (Build/Agent): no approval/price step and never "no site in the end" — show launchMessage and start right away.
-                        if (build) {
+                        // Agent missions: show launchMessage and start right away.
+                        if (isAgent) {
                             val web = Regex("(?i)(\\b(website|web ?site|landing|page|app|store|shop)\\b|موقع|صفحة|تطبيق|متجر|واجهة)").containsMatchIn(t)
                             val steps = p.optJSONArray("steps") ?: org.json.JSONArray().also { p.put("steps", it) }
                             val hasSite = (0 until steps.length()).any { k -> steps.optJSONObject(k)?.optJSONArray("tools")?.let { ts -> (0 until ts.length()).any { ts.optJSONObject(it)?.optString("name") == "fullstack_engineer" } } == true }
@@ -978,9 +1149,7 @@ fun ChatScreen(preview: Boolean, draft: String = "", sample: List<Msg> = emptyLi
                             }
                             val launchText = r.optString("message").ifBlank { p.optString("launchMessage") }.ifBlank { p.optString("planSummary") }
                                 .ifBlank { if (Lang.en) "Started working on this in the background." else "بلّشنا نشتغل عليها بالخلفية." }
-                            if (studio?.id == "agent") {
-                                msgs.add(Msg("assistant", launchText))
-                            }
+                            msgs.add(Msg("assistant", launchText))
                             p.put("_auto", true); val pm = Msg("assistant", p.optString("planSummary"), "proposal", proposal = p); msgs.add(pm); autoRun = pm.id
                         } else if ((p.optJSONArray("steps")?.length() ?: 0) == 0) msgs.add(Msg("assistant", p.optString("planSummary").takeIf { it.isNotBlank() }?.plus("\n\n").orEmpty() + tr(R.string.ag_empty_plan), "clarify", quick = listOf(tr(R.string.ag_try_again))))
                         else msgs.add(Msg("assistant", p.optString("planSummary"), "proposal", proposal = p)) }
@@ -1191,8 +1360,8 @@ fun ChatScreen(preview: Boolean, draft: String = "", sample: List<Msg> = emptyLi
                 steps[i] = steps[i].copy(status = if (ok) "done" else "failed", output = outStep.toString().trim())
                 wsteps.getJSONObject(i).put("status", if (ok) "completed" else "failed"); write(JSONObject().put("steps", wsteps).put("artifacts", collectedArtifacts).put("consumedPoints", consumed).put("auditHistory", audit))
                 upd(steps.toList(), media = allMedia.distinct())
-                // Owner note (Build must end in a site): a failed side step (images, identity…) doesn't stop the site step after it.
-                val siteLater = build && (i + 1 until steps.size).any { n -> wsteps.getJSONObject(n).optJSONArray("toolCalls")?.let { a2 -> (0 until a2.length()).any { a2.optJSONObject(it)?.optString("name") == "fullstack_engineer" } } == true }
+                // A failed side step in an Agent mission doesn't stop the fullstack_engineer step after it.
+                val siteLater = isAgent && (i + 1 until steps.size).any { n -> wsteps.getJSONObject(n).optJSONArray("toolCalls")?.let { a2 -> (0 until a2.length()).any { a2.optJSONObject(it)?.optString("name") == "fullstack_engineer" } } == true }
                 if (!ok && siteLater) continue
                 if (!ok) { write(JSONObject().put("status", "failed")); upd(steps.toList(), (if (Lang.en) "The mission stopped at: ${steps[i].title}." else "توقّفت المهمة عند: ${steps[i].title}."), "error"); remote("assistant", cur.text)
                     if (held.isNotEmpty()) { msgs.add(Msg("assistant", if (Lang.en) "The build stopped, so those edits were not applied." else "البناء وقف، فالتعديلات ما انطبقت.", kind = "note")); held.clear() }
@@ -1303,21 +1472,21 @@ fun ChatScreen(preview: Boolean, draft: String = "", sample: List<Msg> = emptyLi
                     Text(dayLabel(m.at), Modifier.fillMaxWidth().padding(vertical = 6.dp), color = Muted, fontSize = 12.sp, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
                 }
                 CompositionLocalProvider(LocalMsgId provides m.id) {
-                    MessageShell(m, hl == m.id, onReply = { quote = it; ComposerFocus.request() }, onQuoteTap = { qid -> val i2 = msgs.indexOfFirst { it.id == qid }; if (i2 >= 0) { hl = qid; scope.launch { list.animateScrollToItem(i2) } } }, onRegenerate = null, onEdit = if (m.role == "user") ({ busy = false; val i2 = msgs.indexOf(m); if (i2 >= 0) editUndo = msgs.subList(i2, msgs.size).toList(); input = m.text; if (i2 >= 0) while (msgs.size > i2) msgs.removeAt(msgs.size - 1); ComposerFocus.request() }) else null, tapBar = build) {
+                    MessageShell(m, hl == m.id, onReply = { quote = it; ComposerFocus.request() }, onQuoteTap = { qid -> val i2 = msgs.indexOfFirst { it.id == qid }; if (i2 >= 0) { hl = qid; scope.launch { list.animateScrollToItem(i2) } } }, onRegenerate = null, onEdit = if (m.role == "user") ({ busy = false; val i2 = msgs.indexOf(m); if (i2 >= 0) editUndo = msgs.subList(i2, msgs.size).toList(); input = m.text; if (i2 >= 0) while (msgs.size > i2) msgs.removeAt(msgs.size - 1); ComposerFocus.request() }) else null, tapBar = isBuildOrUi || isAgent || isDeveloper) {
                         MessageView(
                             m,
                             busy || sandboxRunning,
                             onQuick = ::send,
                             onApprove = { runPlan(m) },
                             balance = LiveBalance.value,
-                            buildChrome = build,
-                            onRunSandbox = if (studio?.id == "dev") ({ runSandbox() }) else null,
-                            onRollbackSnapshot = if (studio?.id == "dev" && workspaceId != null) ({ snapId: String -> rollbackSnapshot(snapId) }) else null,
+                            buildChrome = isBuildOrUi,
+                            onRunSandbox = if (isDeveloper) ({ runSandbox() }) else null,
+                            onRollbackSnapshot = if (isDeveloper && workspaceId != null) ({ snapId: String -> rollbackSnapshot(snapId) }) else null,
                         )
                     }
                 } }
-                // The published-app card sits right under the build reply.
-                if (studio?.id == "agent" && (if (preview) PreviewFlags.sub.startsWith("pub-") else BuildPub.html != null || BuildPub.project != null)) item("pub-card") {
+                // The published-app card sits right under the Naje Build reply.
+                if (isBuild && (if (preview) PreviewFlags.sub.startsWith("pub-") else BuildPub.html != null || BuildPub.project != null)) item("pub-card") {
                     PublishedAppCard(preview, pubAppName()) { BuildPub.sheet = "publish" }
                 }
             }
@@ -1328,7 +1497,7 @@ fun ChatScreen(preview: Boolean, draft: String = "", sample: List<Msg> = emptyLi
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(6.dp),
     ) {
-        if (studio?.id == "dev" && (workspaceId != null || preview)) {
+        if (isDeveloper && (workspaceId != null || preview)) {
             DevSandboxHeaderButton(running = sandboxRunning, enabled = !busy && !sandboxRunning) { runSandbox() }
         }
         if (studio?.id == "source") {
@@ -1340,12 +1509,12 @@ fun ChatScreen(preview: Boolean, draft: String = "", sample: List<Msg> = emptyLi
                 WorkLive.open = true
             }
         }
-        if (!build) BgHeaderIcon()
+        if (!isBuildOrUi && !isAgent && !isDeveloper) BgHeaderIcon()
     }
     Column(Modifier.align(Alignment.BottomCenter).asDock(dock)) {
         if (attachNames.isNotEmpty() || attachments.any { it.loading } || attachErr != null || workspaceId != null) Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 12.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-            if (workspaceId != null) AssistChip({}, { Text(if (studio?.id == "dev") tr(R.string.s_b9b1ffa9) else tr(R.string.s_a99acfb4, attachNames.size)) }, leadingIcon = { Icon(Icons.Outlined.CheckCircle, null, Modifier.size(16.dp)) }, modifier = Modifier.padding(end = 6.dp))
-            if (studio?.id == "dev" && workspaceId != null) AssistChip(
+            if (workspaceId != null) AssistChip({}, { Text(if (isDeveloper) tr(R.string.s_b9b1ffa9) else tr(R.string.s_a99acfb4, attachNames.size)) }, leadingIcon = { Icon(Icons.Outlined.CheckCircle, null, Modifier.size(16.dp)) }, modifier = Modifier.padding(end = 6.dp))
+            if (isDeveloper && workspaceId != null) AssistChip(
                 onClick = { runSandbox() },
                 enabled = !sandboxRunning && !busy,
                 label = { Text(if (sandboxRunning) (if (Lang.en) "Running…" else "عم يشتغل…") else (if (Lang.en) "Run Sandbox" else "شغّل المشروع")) },
@@ -1366,25 +1535,30 @@ fun ChatScreen(preview: Boolean, draft: String = "", sample: List<Msg> = emptyLi
         EditUndoChip(editUndo) { editUndo?.let { msgs.addAll(it) }; editUndo = null; input = "" }
         QuoteBar(quote) { quote = null }
         if (studio?.id == "cv") CvBar(busy) { send(it) }
-        // Naje Build publishing: one project per build chat (BuildPub), card under the build reply, sheets in PublishHost.
+        // Naje Build & UI Design preview binding (BuildPub); PublishHost only for Naje Build.
         val pubKey = remoteId ?: localId
-        if (studio?.id == "agent") {
+        if (isBuildOrUi) {
             LaunchedEffect(pubKey) {
                 BuildPub.bind(ctx, pubKey, preview)
-                if (preview) { BuildPub.project = previewPubProject(PreviewFlags.sub !in listOf("pub-new", "pub-card-new")); BuildPub.sheet = when (PreviewFlags.sub) {
-                    "pub-new", "publish", "pub-live", "pub-unpublish" -> "publish"; "pub-settings" -> "settings"; "pub-secrets" -> "secrets"; "pub-access" -> "access"
-                    "pub-domain", "pub-domain-records" -> "domain"; "pub-files" -> "files"; "pub-github", "pub-github-linked" -> "github"; "gh-import", "gh-import-branch" -> "gh-import"; else -> null } }
-                else BuildPub.load(ctx)
+                if (isBuild) {
+                    if (preview) { BuildPub.project = previewPubProject(PreviewFlags.sub !in listOf("pub-new", "pub-card-new")); BuildPub.sheet = when (PreviewFlags.sub) {
+                        "pub-new", "publish", "pub-live", "pub-unpublish" -> "publish"; "pub-settings" -> "settings"; "pub-secrets" -> "secrets"; "pub-access" -> "access"
+                        "pub-domain", "pub-domain-records" -> "domain"; "pub-files" -> "files"; "pub-github", "pub-github-linked" -> "github"; "gh-import", "gh-import-branch" -> "gh-import"; else -> null } }
+                    else BuildPub.load(ctx)
+                }
             }
-            // A page in a plain reply (```html) counts as the latest build too.
+            // A page in a plain reply (```html) counts as the latest build/UI preview too.
             LaunchedEffect(msgs.size) { if (!preview) msgs.lastOrNull { it.role == "assistant" && it.kind == "reply" }?.let { m -> parseUi(m.text).second?.let { BuildPub.remember(ctx, pubKey, it) } } }
         }
-        // Web Build header shows the chat title in the middle once the chat has one (Chat.tsx type 'ui'); first prompt until the app is named.
-        if (studio?.id == "agent" || studio?.id == "dev") LaunchedEffect(msgs.size, BuildPub.project) {
-            BuildView.title = BuildPub.project?.optString("name")?.takeIf { it.isNotBlank() } ?: msgs.firstOrNull { it.role == "user" }?.text?.lineSequence()?.firstOrNull()?.trim()?.take(40)?.takeIf { it.isNotBlank() } }
-        if (studio?.id == "agent" || studio?.id == "dev") LaunchedEffect(msgs.size, BuildPub.project) {
-            BuildView.url = BuildPub.openUrl() ?: BuildPub.project?.optString("preview_url")?.takeIf { it.isNotBlank() } ?: if (preview && msgs.any { it.kind == "result" }) "https://naje.qelva.site" else null }
-        if (studio?.id == "agent") PublishHost(preview, pubAppName())
+        // Header title & live preview URL for Build, UI Design, and Developer.
+        if (isBuildOrUi || isDeveloper) LaunchedEffect(msgs.size, BuildPub.project) {
+            BuildView.title = (if (isBuild) BuildPub.project?.optString("name")?.takeIf { it.isNotBlank() } else null)
+                ?: msgs.firstOrNull { it.role == "user" }?.text?.lineSequence()?.firstOrNull()?.trim()?.take(40)?.takeIf { it.isNotBlank() }
+        }
+        if (isBuild) LaunchedEffect(msgs.size, BuildPub.project) {
+            BuildView.url = BuildPub.openUrl() ?: BuildPub.project?.optString("preview_url")?.takeIf { it.isNotBlank() } ?: if (preview && msgs.any { it.kind == "result" }) "https://naje.qelva.site" else null
+        }
+        if (isBuild) PublishHost(preview, pubAppName())
         if (preview && PreviewFlags.sub.startsWith("pub-")) LaunchedEffect(msgs.size) { kotlinx.coroutines.delay(400); runCatching { list.scrollToItem(msgs.size + 1) } }
         // Web NajeDeveloper: export the workspace as a zip, list snapshots and roll one back.
         var snaps by remember { mutableStateOf<List<JSONObject>?>(null) }
@@ -1420,7 +1594,7 @@ fun ChatScreen(preview: Boolean, draft: String = "", sample: List<Msg> = emptyLi
             }
         }
         if (showSkills) SkillsSheet(SkillCreator.historyOf(msgs)) { showSkills = false }
-        if (studio?.id == "agent" || studio?.id == "dev") LaunchedEffect(workspaceId) { BuildView.workspace = workspaceId }
+        if (isDeveloper) LaunchedEffect(workspaceId) { BuildView.workspace = workspaceId }
         if (showFiles) DevFiles(workspaceId, preview) { showFiles = false }
         var showLib by remember { mutableStateOf(preview && PreviewFlags.sub == "library") }
         var link by remember { mutableStateOf("") }; var paste by remember { mutableStateOf("") }; var adding by remember { mutableStateOf(false) }
@@ -1481,20 +1655,22 @@ fun ChatScreen(preview: Boolean, draft: String = "", sample: List<Msg> = emptyLi
         if (showMemory) AgentMemorySheet(preview, { showMemory = false }, brandContext = agentMissions.firstOrNull()?.optJSONObject("brandContext"))
         BuildPub.chatPrompt?.let { pr -> LaunchedEffect(pr) { if (!busy) { BuildPub.chatPrompt = null; send(pr) } } }
         if (studio?.id != "agent" || agentTab == "chat") {
-        // Website UiChatPanel: «إنشاء من قالب» carousel sits above the Build composer when the thread is empty.
-        if (build && msgs.isEmpty() && !BuildProjects.hasAny) BuildTemplateStrip { input = it }
-        if (studio?.id == "agent" && agentSources.isNotEmpty()) {
+        // Website UiChatPanel: «إنشاء من قالب» carousel sits above the Naje Build / UI Design composer when the thread is empty.
+        if ((isBuild && msgs.isEmpty() && !BuildProjects.hasAny) || (isUiDesign && msgs.isEmpty())) BuildTemplateStrip { input = it }
+        if (isAgent && agentSources.isNotEmpty()) {
             AgentSourcesComposerTray(
                 sources = agentSources.toList(),
                 onRemove = { agentSources.remove(it); saveAgentSources() },
                 onOpenSources = { agentTab = "sources" },
             )
         }
-        Composer(input, { input = it }, busy && !detached, studio, mode, { mode = it; decidedMode = null }, tier, { tier = it }, onAttach = { picker.launch(arrayOf(if (studio?.id == "dev") "*/*" else "*/*")) },
+        Composer(input, { input = it }, busy && !detached, studio, mode, { mode = it; decidedMode = null }, tier, { tier = it }, onAttach = { picker.launch(arrayOf("*/*")) },
             onAttachUris = ::attachUris,
-            tiers = if (build) listOf("Naje Core" to "core") else TIERS,
+            tiers = if (isDeveloper) DEV_TIERS else if (isBuild || isUiDesign || isAgent) listOf("Naje Core" to "core", "Naje Max" to "max") else TIERS,
+            tierChipLabel = if (isDeveloper) devTierChipLabel(tier.first, thinkingLevel) else null,
+            onTierChipClick = if (isDeveloper) ({ showModelSheet = true }) else null,
             menu = when (studio?.id) {
-                "agent" -> listOf(MenuGroup(null, listOf(MenuRow(GithubMark(), if (Lang.en) "Import from GitHub" else "استورد من GitHub",
+                "build" -> listOf(MenuGroup(null, listOf(MenuRow(GithubMark(), if (Lang.en) "Import from GitHub" else "استورد من GitHub",
                     if (Lang.en) "Pick a repo and branch; Naje continues on it" else "اختار مستودع وفرع، وناجي بيكمّل عليه") { BuildPub.sheet = "gh-import" })))
                 "source" -> listOf(MenuGroup(null, listOf(MenuRow(
                     if (strictLock) Icons.Outlined.Lock else Icons.Outlined.LockOpen,
@@ -1505,9 +1681,9 @@ fun ChatScreen(preview: Boolean, draft: String = "", sample: List<Msg> = emptyLi
                 ) { toggleStrictLock() })))
                 else -> emptyList()
             },
-            autoMode = autoMode, glass = studio?.id == "agent" || studio?.id == "dev", holdSend = attachments.any { it.loading },
-            liveHint = if (build && busy) activeMissionLiveStatus.ifBlank { buildLiveActivity(workerId) } else "",
-            najeComputer = if (build) najeComputer else null,
+            autoMode = autoMode, glass = isBuildOrUi || isAgent || isDeveloper, holdSend = attachments.any { it.loading },
+            liveHint = if ((isBuildOrUi || isAgent || isDeveloper) && busy) activeMissionLiveStatus.ifBlank { liveToolLabel }.ifBlank { buildLiveActivity(workerId) } else "",
+            najeComputer = if (isBuildOrUi || isAgent || isDeveloper) najeComputer else null,
             onStop = {
                 stopReq = true
                 held.clear(); detached = false
@@ -1520,11 +1696,11 @@ fun ChatScreen(preview: Boolean, draft: String = "", sample: List<Msg> = emptyLi
                 msgs.add(Msg("assistant", if (Lang.en) "Stopped." else "وقّفت.", kind = "note"))
             }) { send(input) }
         }
-        if (showModelSheet && (studio?.id == "dev" || studio?.id == "source")) {
+        if (showModelSheet && (isDeveloper || studio?.id == "source")) {
             NajeModelThinkingSheet(
-                sourceMode = studio.id == "source",
+                sourceMode = studio?.id == "source",
                 strictLock = strictLock,
-                onToggleStrictLock = if (studio.id == "source") ({ toggleStrictLock() }) else null,
+                onToggleStrictLock = if (studio?.id == "source") ({ toggleStrictLock() }) else null,
                 selectedTier = tier,
                 onSelectTier = { tier = it },
                 thinkingLevel = thinkingLevel,
@@ -1539,8 +1715,9 @@ fun ChatScreen(preview: Boolean, draft: String = "", sample: List<Msg> = emptyLi
 @Composable
 @OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
 fun EmptyChat(studio: Studio?, modifier: Modifier, pick: (String) -> Unit) {
-    // Website UiChatPanel empty: hammer + «ابني التطبيق». Templates sit above the composer (BuildTemplateStrip).
-    if (studio?.id == "agent" || studio?.id == "dev") { BuildEmptyHome(modifier); return }
+    // Only Naje Build uses BuildEmptyHome (Hammer + «ابني التطبيق» + previous Build projects).
+    // Agent, Developer, and UI Design each render their own title, description, and starters.
+    if (studio?.id == "build") { BuildEmptyHome(modifier); return }
     Column(modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(24.dp), verticalArrangement = Arrangement.Center) {
         Spacer(Modifier.height(14.dp))
         Text(studio?.name ?: tr(R.string.s_a1c067e9), style = MaterialTheme.typography.headlineSmall, color = Ink)
@@ -1623,7 +1800,7 @@ fun Composer(input: String, onInput: (String) -> Unit, busy: Boolean, studio: St
         val fill = Tile
         // Naje Build box = the website's Build composer (NajeAgent/NajeDeveloper): rounded-2xl white box, soft shadow,
         // rounded-xl send square (Agent: #16141f with the gold arrow). Order stays the owner's: send+mic LEFT, chip + "+" RIGHT.
-        val buildBox = studio?.id == "agent" || studio?.id == "dev"
+        val buildBox = studio?.id == "build" || studio?.id == "uidesign"
         // Website UiChatPanel Build composer: soft #f4f4f7 well, zinc-900 rounded-xl send (no gold), «اكتب للبناء...».
         val buildFill = if (buildBox) (if (IsDark) Color(0xFF131620) else Color(0xFFF4F4F7)) else fill
         // Owner note (Brand): a light glass touch on the box.
@@ -1643,7 +1820,8 @@ fun Composer(input: String, onInput: (String) -> Unit, busy: Boolean, studio: St
                 }
                 TextField(input, onInput, Modifier.fillMaxWidth().heightIn(min = 52.dp, max = 140.dp).padding(horizontal = 6.dp, vertical = 2.dp),
                     placeholder = { if (!(buildBox && !hasText && (busy || liveHint.isNotBlank()))) Text(when {
-                        buildBox -> if (Lang.en) "Write to build..." else "اكتب للبناء..."
+                        studio?.id == "build" -> if (Lang.en) "Write to build..." else "اكتب للبناء..."
+                        studio?.id == "uidesign" -> if (Lang.en) "Describe the UI to design..." else "صف الواجهة لتصميمها..."
                         else -> studio?.inputLabel ?: (if (Lang.en) "Message Naje" else "اكتب لناجي")
                     }, color = mute) },
                     maxLines = 6,
@@ -1695,9 +1873,11 @@ fun Composer(input: String, onInput: (String) -> Unit, busy: Boolean, studio: St
                         }) { Icon(LuMic, if (Lang.en) "Voice" else "صوت", tint = W.icon, modifier = Modifier.size(18.dp)) }
                     Spacer(Modifier.weight(1f))
                     if (buildBox) {
-                        // Website: Build/Plan pill (Hammer) then rounded-xl + button. Owner layout: these stay visual RIGHT.
-                        val planLabel = tr(R.string.s_8fc75cd7)
-                        val isPlan = mode == planLabel
+                        // Build/UI Design pill then rounded-xl + button. Owner layout: these stay visual RIGHT.
+                        val planLabel = if (Lang.en) "Plan" else "تخطيط"
+                        val isPlan = mode == planLabel || mode == tr(R.string.s_8fc75cd7)
+                        val primaryLabel = if (studio?.id == "uidesign") (if (Lang.en) "Design" else "تصميم") else (if (Lang.en) "Build" else "بناء")
+                        val pillIcon = if (studio?.id == "uidesign") LuLayoutPanel else LuHammer
                         var modeOpen by remember { mutableStateOf(false) }
                         Box {
                             Row(Modifier.height(32.dp).clip(RoundedCornerShape(12.dp)).background(if (IsDark) Color(0xFF18181B) else Color.White)
@@ -1705,13 +1885,13 @@ fun Composer(input: String, onInput: (String) -> Unit, busy: Boolean, studio: St
                                 .clickable { modeOpen = true }.padding(horizontal = 10.dp), verticalAlignment = Alignment.CenterVertically) {
                                 Text("▼", color = mute, fontSize = 9.sp)
                                 Spacer(Modifier.width(4.dp))
-                                Text(if (isPlan) "Plan" else "Build", color = W.zinc700, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                                Text(if (isPlan) planLabel else primaryLabel, color = W.zinc700, fontSize = 12.sp, fontWeight = FontWeight.Bold)
                                 Spacer(Modifier.width(4.dp))
-                                Icon(LuHammer, null, Modifier.size(14.dp), tint = W.zinc700)
+                                Icon(pillIcon, null, Modifier.size(14.dp), tint = W.zinc700)
                             }
                             DropdownMenu(modeOpen, { modeOpen = false }) {
-                                DropdownMenuItem({ Text("Build (بناء)") }, { onMode(modes.firstOrNull { it != planLabel } ?: modes.firstOrNull() ?: mode); modeOpen = false })
-                                DropdownMenuItem({ Text("Plan (تخطيط)") }, { onMode(planLabel); modeOpen = false })
+                                DropdownMenuItem({ Text(primaryLabel) }, { onMode(primaryLabel); modeOpen = false })
+                                DropdownMenuItem({ Text(planLabel) }, { onMode(planLabel); modeOpen = false })
                             }
                         }
                         Spacer(Modifier.width(6.dp))
@@ -1738,12 +1918,12 @@ fun Composer(input: String, onInput: (String) -> Unit, busy: Boolean, studio: St
                                 onNajeComputer = najeComputer?.let { nc -> { buildPlus = false; nc.toggle(ctx) } })
                         }
                     } else {
-                        if (tiers.size > 1) Box {
-                            Row(Modifier.height(32.dp).clip(CircleShape).clickable { tierMenu = true }.padding(horizontal = 10.dp), verticalAlignment = Alignment.CenterVertically) {
-                                Text(tier.first, color = W.icon, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
+                        if (tiers.size > 1 || tierChipLabel != null) Box {
+                            Row(Modifier.height(32.dp).clip(CircleShape).clickable { onTierChipClick?.invoke() ?: run { tierMenu = true } }.padding(horizontal = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+                                Text(tierChipLabel ?: tier.first, color = W.icon, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
                                 Icon(LuChevronDown, null, Modifier.padding(start = 2.dp).size(14.dp), tint = mute)
                             }
-                            DropdownMenu(tierMenu, { tierMenu = false }) { tiers.forEach { t -> DropdownMenuItem({ Text(t.first) }, { onTier(t); tierMenu = false }) } }
+                            if (onTierChipClick == null) DropdownMenu(tierMenu, { tierMenu = false }) { tiers.forEach { t -> DropdownMenuItem({ Text(t.first) }, { onTier(t); tierMenu = false }) } }
                         }
                         Spacer(Modifier.width(2.dp))
                         Box { WebTool({ sheet = true }) { Icon(LuPlus, if (Lang.en) "Options" else "خيارات", tint = W.ink, modifier = Modifier.size(20.dp)) }
@@ -1760,7 +1940,12 @@ fun Composer(input: String, onInput: (String) -> Unit, busy: Boolean, studio: St
     }, onDismiss = { linkDlg = false })
     if (sheet) {
         val groups = buildList {
-            add(MenuGroup(null, listOf(MenuRow(LuPaperclip, if (Lang.en) "Add files or photos" else "أرفق ملفات أو صور", if (Lang.en) "Images, PDFs, docs, code" else "صور، PDF، مستندات، أو كود") { sheet = false; onAttach() })))
+            add(MenuGroup(null, buildList {
+                add(MenuRow(LuPaperclip, if (Lang.en) "Add files or photos" else "أرفق ملفات أو صور", if (Lang.en) "Images, PDFs, docs, code" else "صور، PDF، مستندات، أو كود") { sheet = false; onAttach() })
+                if (najeComputer != null && menu.none { g -> g.rows.any { it.title == NajeComputerCopy.label } }) {
+                    add(najeComputerMenuRow(najeComputer, ctx))
+                }
+            }))
             if (modeRows && modes.size > 1) add(MenuGroup(if (Lang.en) "How should Naje work?" else "كيف بدك ناجي يشتغل؟", (autoMode?.let { a -> listOf(MenuRow(LuSparkles, "$a (الافتراضي)".let { if (Lang.en) "$a (default)" else it },
                 if (Lang.en) "Naje picks plan, chat or run from your message" else "ناجي بيقرّر من رسالتك: خطة، محادثة، أو تنفيذ", on = mode == a) { onMode(a); sheet = false }) } ?: emptyList()) + modes.mapIndexed { k, m ->
                 MenuRow(when (m) { tr(R.string.s_8fc75cd7) -> Icons.Outlined.Checklist; tr(R.string.s_7651effd) -> Icons.Outlined.PlayArrow; tr(R.string.s_f73ee1fe) -> Icons.Outlined.RateReview; else -> Icons.Outlined.ChatBubbleOutline },

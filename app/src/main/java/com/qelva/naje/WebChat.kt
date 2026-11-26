@@ -242,10 +242,15 @@ fun WebChatScreen(preview: Boolean, type: String, draft: String = "", sample: Li
     LaunchedEffect(hl) { if (hl != null) { kotlinx.coroutines.delay(1400); hl = null } }
     // Follow the stream only while the reader is at the bottom; a new message from the user always brings the view down.
     var lastCount by remember { mutableIntStateOf(0) }
-    LaunchedEffect(msgs.size, msgs.lastOrNull()?.text?.length) { if (msgs.isEmpty()) return@LaunchedEffect
+    LaunchedEffect(msgs.size, msgs.lastOrNull()?.text?.length, busy) { if (msgs.isEmpty()) return@LaunchedEffect
         val li = list.layoutInfo; val nearEnd = (li.visibleItemsInfo.lastOrNull()?.index ?: 0) >= li.totalItemsCount - 2
         val grew = msgs.size != lastCount; lastCount = msgs.size
-        if (nearEnd || (grew && msgs.last().role == "user") || li.totalItemsCount == 0) list.animateScrollToItem(msgs.size - 1) }
+        if (nearEnd || (grew && msgs.last().role == "user") || li.totalItemsCount == 0) {
+            val target = maxOf(0, list.layoutInfo.totalItemsCount - 1)
+            list.animateScrollToItem(target)
+            if (list.canScrollForward) list.scrollBy(100_000f)
+        }
+    }
     LaunchedEffect(chatIdIn) { val id = chatIdIn ?: return@LaunchedEffect; if (preview) return@LaunchedEffect
         if (skipRemoteLoad) { loading = false; return@LaunchedEffect }
         runCatching { Backend.remoteMessages(id) }.onSuccess { r ->
@@ -1633,7 +1638,7 @@ private fun siteKind(type: String): SiteKind? {
             Text(if (Lang.en) "Try now" else "جرّب الآن", color = Muted, fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
         }
         k.cards.forEach { f ->
-            Column(Modifier.fillMaxWidth().padding(bottom = 10.dp).clip(RoundedCornerShape(16.dp)).background(if (IsDark) androidx.compose.ui.graphics.Color(0xE6181A22) else androidx.compose.ui.graphics.Color.White).border(1.dp, k.color.copy(alpha = .22f), RoundedCornerShape(16.dp)).clickable { send(f.prompt) }.padding(14.dp)) {
+            Column(Modifier.fillMaxWidth().padding(bottom = 10.dp).najeEmptyCard(16.dp, k.color.copy(alpha = .24f)).clickable { send(f.prompt) }.padding(14.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text(f.title, Modifier.weight(1f), color = Ink, fontWeight = FontWeight.Black, fontSize = 14.sp)
                     Text(f.badge, color = k.color, fontSize = 10.sp, fontWeight = FontWeight.Black, modifier = Modifier.clip(RoundedCornerShape(6.dp)).background(k.tint).border(1.dp, k.color.copy(alpha = .32f), RoundedCornerShape(6.dp)).padding(horizontal = 6.dp, vertical = 2.dp))
@@ -1951,12 +1956,16 @@ fun WebComposer(input: String, onInput: (String) -> Unit, busy: Boolean, onStop:
                 Icon(icon, null, Modifier.size(14.dp), tint = Muted); Spacer(Modifier.width(6.dp)); Text(label, color = Ink, fontSize = 12.sp, maxLines = 1) } } }
     // Website chat card: text on top, tools underneath, send at the end.
         LaunchedEffect(input.isNotBlank()) { if (input.isNotBlank()) Backend.warm() }   // warm the server while the user types
-        // G2-107/G2-108: TextChatPanel.tsx:1794 — bg-[#f4f4f7] dark:bg-[#131620] rounded-2xl border-zinc-200/90 dark:border-zinc-800/90 focus-within:border-zinc-400 dark:focus-within:border-zinc-600 (transition-all 150ms).
-        val well = Tw.well
+        // Light-glass composer with soft attached shadow; surrounding area stays fully transparent.
         var wellFocused by remember { mutableStateOf(false) }
-        val wellLine by androidx.compose.animation.animateColorAsState(if (wellFocused) Tw.borderFocus else Tw.border90, tween(150, easing = MotionEaseOut), label = "wellLine")
-        val wellShape = RoundedCornerShape(16.dp)
-        Column(Modifier.onFocusChanged { wellFocused = it.hasFocus }.shadow(4.dp, wellShape, ambientColor = androidx.compose.ui.graphics.Color(0x14000000), spotColor = androidx.compose.ui.graphics.Color(0x14000000)).clip(wellShape).background(well).border(1.dp, wellLine, wellShape).padding(start = 8.dp, end = 8.dp, top = 6.dp, bottom = 8.dp).animateContentSize()) {
+        val inputScroll = rememberScrollState()
+        LaunchedEffect(input.length, input.count { it == '\n' }) {
+            if (input.contains('\n')) {
+                kotlinx.coroutines.yield()
+                inputScroll.scrollTo(inputScroll.maxValue)
+            }
+        }
+        Column(Modifier.onFocusChanged { wellFocused = it.hasFocus }.najeComposerGlass(radius = 20.dp, focused = wellFocused).padding(start = 8.dp, end = 8.dp, top = 6.dp, bottom = 8.dp).animateContentSize()) {
             inbox?.let { panel ->
                 Column(Modifier.fillMaxWidth()) { panel() }
             }
@@ -2133,11 +2142,13 @@ fun WebComposer(input: String, onInput: (String) -> Unit, busy: Boolean, onStop:
                             ComposerChip(raw, active = activeChip == "voice", leading = Icons.Outlined.Mic, trailing = true, onClick = { onChip("voice") })
                         }
                     }
-                    TextField(input, onInput, Modifier.fillMaxWidth().heightIn(min = 48.dp, max = 140.dp).focusRequester(focusReq),
-                        placeholder = { Text(ph, color = W.muted, fontSize = 12.sp, lineHeight = 19.5.sp) },
-                        maxLines = 6,
-                        textStyle = MaterialTheme.typography.bodyLarge.copy(fontSize = 12.sp, lineHeight = 19.5.sp, textDirection = androidx.compose.ui.text.style.TextDirection.Content),
-                        colors = fieldColors)
+                    Box(Modifier.fillMaxWidth().heightIn(min = 48.dp, max = 148.dp).verticalScroll(inputScroll)) {
+                        TextField(input, onInput, Modifier.fillMaxWidth().focusRequester(focusReq),
+                            placeholder = { Text(ph, color = W.muted, fontSize = 12.sp, lineHeight = 19.5.sp) },
+                            maxLines = Int.MAX_VALUE,
+                            textStyle = MaterialTheme.typography.bodyLarge.copy(fontSize = 12.sp, lineHeight = 19.5.sp, textDirection = androidx.compose.ui.text.style.TextDirection.Content),
+                            colors = fieldColors)
+                    }
                     cost?.let { c ->
                         // GC-067: silent composer cost label matching AI Studio TextChatPanel.tsx (no ChargeFlash ink animation).
                         Text(

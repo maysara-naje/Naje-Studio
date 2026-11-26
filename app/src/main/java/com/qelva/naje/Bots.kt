@@ -28,6 +28,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.gestures.scrollBy
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.foundation.layout.*
@@ -1537,14 +1538,11 @@ private fun BotStarterCard(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val shape = RoundedCornerShape(12.dp)
     Box(
         modifier = modifier
-            .clip(shape)
-            .background(W.elevated.copy(alpha = 0.6f))
-            .border(1.dp, W.line, shape)
+            .najeEmptyCard(14.dp)
             .clickable(onClick = onClick)
-            .padding(12.dp),
+            .padding(14.dp),
         contentAlignment = Alignment.CenterStart,
     ) {
         Text(
@@ -1881,6 +1879,14 @@ private fun BotChat(
 
         // Thread + transparent-area floating composer
         val activeBubbleBar = remember { mutableStateOf<Any?>(null) }
+        val dock = rememberComposerDock(); val dockH = dock.inset()
+        PushThread(listState, dock)
+        LaunchedEffect(thread.size, thread.lastOrNull()?.note?.length) {
+            if (thread.isNotEmpty()) {
+                listState.animateScrollToItem(thread.lastIndex)
+                if (listState.canScrollForward) listState.scrollBy(100_000f)
+            }
+        }
         CompositionLocalProvider(LocalActiveBubbleBar provides activeBubbleBar) {
         Box(Modifier.weight(1f).fillMaxWidth()) {
             if (tasks.isEmpty()) {
@@ -1888,7 +1894,7 @@ private fun BotChat(
                 BotChatEmptyStarters(
                     bot = bot,
                     onSelect = ::send,
-                    modifier = Modifier.fillMaxSize().padding(bottom = 84.dp),
+                    modifier = Modifier.fillMaxSize().padding(bottom = dockH + 12.dp),
                 )
             } else {
                 LazyColumn(
@@ -1896,7 +1902,7 @@ private fun BotChat(
                     modifier = Modifier
                         .fillMaxSize()
                         .pointerInput(Unit) { detectTapGestures { if (activeBubbleBar.value != null) activeBubbleBar.value = null } },
-                    contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 104.dp),
+                    contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 12.dp, bottom = dockH + 16.dp),
                     verticalArrangement = Arrangement.spacedBy(16.dp),
                 ) {
                     items(thread, key = { it.id }) { t ->
@@ -1949,8 +1955,9 @@ private fun BotChat(
             Column(
                 Modifier
                     .align(Alignment.BottomCenter)
-                    .fillMaxWidth()
+                    .asDock(dock)
                     .background(Color.Transparent)
+                    .imePadding()
                     .padding(horizontal = 12.dp, vertical = 10.dp),
             ) {
                 toast?.let {
@@ -2022,12 +2029,17 @@ internal fun BotRtlComposer(
     onRemoveAttachment: (Int) -> Unit = {},
 ) {
     val ready = value.isNotBlank() || attachments.isNotEmpty()
+    val inputScroll = rememberScrollState()
+    LaunchedEffect(value.length, value.count { it == '\n' }) {
+        if (value.contains('\n')) {
+            kotlinx.coroutines.yield()
+            inputScroll.scrollTo(inputScroll.maxValue)
+        }
+    }
     Column(
         Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(24.dp))
-            .background(Tw.well)
-            .border(1.dp, Tw.border90, RoundedCornerShape(24.dp)),
+            .najeComposerGlass(radius = 24.dp),
     ) {
         // G10-058: Removable attachment chips tray above textarea (max 4)
         NajeComposerAttachmentTray(
@@ -2074,14 +2086,14 @@ internal fun BotRtlComposer(
                     }
 
                     // CENTER: Text input in natural locale direction
-                    Box(Modifier.weight(1f).padding(horizontal = 8.dp, vertical = 6.dp)) {
+                    Box(Modifier.weight(1f).heightIn(min = 36.dp, max = 140.dp).verticalScroll(inputScroll).padding(horizontal = 8.dp, vertical = 6.dp)) {
                         CompositionLocalProvider(LocalLayoutDirection provides if (Lang.en) LayoutDirection.Ltr else LayoutDirection.Rtl) {
                             BasicTextField(
                                 value = value,
                                 onValueChange = onValueChange,
                                 textStyle = TextStyle(color = W.ink, fontSize = 15.sp, lineHeight = 22.sp, fontFamily = FontFamily.Default),
                                 cursorBrush = SolidColor(W.ink),
-                                maxLines = 5,
+                                maxLines = Int.MAX_VALUE,
                                 modifier = Modifier.fillMaxWidth(),
                                 decorationBox = { inner ->
                                     Box(Modifier.fillMaxWidth()) {

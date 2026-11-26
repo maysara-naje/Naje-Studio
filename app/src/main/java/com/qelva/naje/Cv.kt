@@ -1991,14 +1991,10 @@ private fun CvEmptyState(bottomPadding: androidx.compose.ui.unit.Dp, onSelectPro
 
         @Composable
         fun StarterCard(item: CvPromptStarter, modifier: Modifier) {
-            val shape = RoundedCornerShape(12.dp)
             Row(
                 modifier = modifier
                     .pressScale(.97f)
-                    .shadow(1.dp, shape, ambientColor = Color(0x0D000000), spotColor = Color(0x0D000000))
-                    .clip(shape)
-                    .background(cardBg)
-                    .border(1.dp, cardBorder, shape)
+                    .najeEmptyCard(12.dp)
                     .clickable { onSelectPrompt(if (Lang.en) item.promptEn else item.promptAr) }
                     .padding(horizontal = 10.dp, vertical = 7.dp),
                 verticalAlignment = Alignment.CenterVertically,
@@ -2403,8 +2399,8 @@ private fun CvModeSwitcherPills(
             val bg = when {
                 isActive && dark -> Color.White
                 isActive -> Color(0xFF18181B)
-                dark -> Color(0xFF131620)
-                else -> Color.White
+                dark -> Color(0xCC131620)
+                else -> Color(0xDEFFFFFF)
             }
             val fg = when {
                 isActive && dark -> Color(0xFF09090B)
@@ -2522,6 +2518,12 @@ private fun CvComposerDock(
     val chipBg = if (dark) Color(0xFF18181B) else Color.White
     val chipBorder = if (dark) Color(0xFF27272A) else Color(0xFFE4E4E7)
     val inputScroll = rememberScrollState()
+    LaunchedEffect(draft.length, draft.count { it == '\n' }) {
+        if (draft.contains('\n')) {
+            kotlinx.coroutines.yield()
+            inputScroll.scrollTo(inputScroll.maxValue)
+        }
+    }
 
     Box(
         modifier = Modifier
@@ -2533,15 +2535,7 @@ private fun CvComposerDock(
             modifier = Modifier
                 .fillMaxWidth()
                 .onFocusChanged { focused = it.hasFocus }
-                .shadow(
-                    elevation = if (dark) 10.dp else 8.dp,
-                    shape = shape,
-                    ambientColor = if (dark) Color(0x80000000) else Color(0x14000000),
-                    spotColor = if (dark) Color(0x80000000) else Color(0x14000000),
-                )
-                .clip(shape)
-                .background(wellBg)
-                .border(1.dp, borderColor, shape)
+                .najeComposerGlass(radius = 22.dp, focused = focused, accentBorder = borderFocused)
                 .animateContentSize(),
         ) {
             // Auto-resizing textarea (min 40dp, max 180dp, px-3.5 pt-3 pb-1)

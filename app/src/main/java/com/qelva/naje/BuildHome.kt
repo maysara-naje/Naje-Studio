@@ -55,9 +55,8 @@ object BuildProjects { var hasAny by mutableStateOf(false); var list by mutableS
                 val name = p.optString("name").ifBlank { if (Lang.en) "Untitled" else "بدون اسم" }
                 val pub = p.optJSONObject("published")
                 val vers = p.optJSONArray("versions")?.length() ?: p.optInt("current_version", 0)
-                Row(Modifier.fillMaxWidth().widthIn(max = 420.dp).padding(bottom = 8.dp).clip(RoundedCornerShape(16.dp))
-                    .background(if (IsDark) Color(0xE6131620) else Color(0xE6FFFFFF))
-                    .border(1.dp, if (IsDark) Color(0xFF27272A) else Color(0xE6E4E4E7), RoundedCornerShape(16.dp))
+                Row(Modifier.fillMaxWidth().widthIn(max = 420.dp).padding(bottom = 8.dp)
+                    .najeEmptyCard(16.dp)
                     .clickable {
                         BuildPub.adopt(ctx, p, null); BuildView.title = name
                         BuildView.url = pub?.optString("url")?.takeIf { it.startsWith("http") } ?: p.optString("preview_url").takeIf { it.startsWith("http") }
@@ -113,10 +112,9 @@ object BuildProjects { var hasAny by mutableStateOf(false); var list by mutableS
             }
         }
         Spacer(Modifier.height(8.dp))
-        Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        Row(Modifier.fillMaxWidth().background(Color.Transparent).horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             visible.forEach { t ->
-                Row(Modifier.clip(RoundedCornerShape(16.dp)).background(if (IsDark) Color(0xE6131620) else Color(0xE6FFFFFF))
-                    .border(1.dp, if (IsDark) Color(0xFF27272A) else Color(0xE6E4E4E7), RoundedCornerShape(16.dp))
+                Row(Modifier.najeEmptyCard(16.dp)
                     .clickable { onPick(t.prompt) }.padding(horizontal = 12.dp, vertical = 8.dp),
                     verticalAlignment = Alignment.CenterVertically) {
                     Text(t.icon, fontSize = 14.sp)

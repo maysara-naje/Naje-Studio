@@ -20,6 +20,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.hoverable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsHoveredAsState
@@ -1879,13 +1880,18 @@ fun CreativeAiProChat(
                     // 6-Mode Horizontal Scrollable Pills (G9-008)
                     CreativeProModePills(activeMode = proMode, onSelect = ::setProMode)
 
-                    // Composer Card
-                    Surface(
-                        modifier = Modifier.fillMaxWidth(),
-                        shape = RoundedCornerShape(24.dp),
-                        color = if (dark) Color(0xFF131620) else Color(0xFFF4F4F7),
-                        border = BorderStroke(1.dp, borderSubtle),
-                        shadowElevation = if (dark) 0.dp else 4.dp,
+                    // Composer Card (light glass + attached soft shadow; transparent outer dock)
+                    val inputScroll = rememberScrollState()
+                    LaunchedEffect(input.length, input.count { it == '\n' }) {
+                        if (input.contains('\n')) {
+                            kotlinx.coroutines.yield()
+                            inputScroll.scrollTo(inputScroll.maxValue)
+                        }
+                    }
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .najeComposerGlass(radius = 24.dp),
                     ) {
                         Column(Modifier.padding(horizontal = 10.dp, vertical = 8.dp)) {
                             // Attachment preview tray
@@ -1956,9 +1962,10 @@ fun CreativeAiProChat(
                             Box(
                                 Modifier
                                     .fillMaxWidth()
-                                    .heightIn(min = 42.dp, max = 132.dp)
+                                    .heightIn(min = 42.dp, max = 148.dp)
+                                    .verticalScroll(inputScroll)
                                     .padding(horizontal = 6.dp, vertical = 6.dp),
-                                contentAlignment = Alignment.CenterStart,
+                                contentAlignment = Alignment.TopStart,
                             ) {
                                 if (input.isEmpty()) {
                                     Text(
@@ -1975,7 +1982,7 @@ fun CreativeAiProChat(
                                     modifier = Modifier.fillMaxWidth(),
                                     textStyle = TextStyle(color = Ink, fontSize = 14.sp, lineHeight = 20.sp),
                                     cursorBrush = SolidColor(Color(0xFFF59E0B)),
-                                    maxLines = 5,
+                                    maxLines = Int.MAX_VALUE,
                                 )
                             }
 

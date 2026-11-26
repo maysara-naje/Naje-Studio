@@ -345,7 +345,7 @@ fun webGreeting(hour: Int) = when (hour) { in 4..11 -> if (Lang.en) "Good mornin
     }
 }
 
-/** Website TextChatPanel starter: rounded-xl (12dp) bg-[#f8f8fa] dark:bg-[#131620] border-zinc-200/90 dark:border-zinc-800/90, active:scale-97. */
+/** Empty-state / suggestion card: slightly distinct tone from background + professional attached shadow. */
 @Composable internal fun StarterChip(label: String, icon: ImageVector, ghost: Boolean = false, fill: Boolean = false, wide: Boolean = false, onClick: () -> Unit) {
     val chipShape = RoundedCornerShape(12.dp)
     val iconShape = RoundedCornerShape(if (wide) 8.dp else 6.dp)
@@ -353,10 +353,10 @@ fun webGreeting(hour: Int) = when (hour) { in 4..11 -> if (Lang.en) "Good mornin
         Modifier
             .then(if (fill) Modifier.fillMaxWidth() else Modifier)
             .pressScale(.97f)
-            .then(if (!ghost && !IsDark) Modifier.shadow(1.dp, chipShape, ambientColor = Color(0x0D000000), spotColor = Color(0x0D000000)) else Modifier)
-            .clip(chipShape)
-            .background(if (ghost) Color.Transparent else Tw.elevated)
-            .border(1.dp, if (ghost) Tw.border90.copy(alpha = .5f) else Tw.border90, chipShape)
+            .then(
+                if (ghost) Modifier.clip(chipShape).background(Color.Transparent).border(1.dp, Tw.border90.copy(alpha = .5f), chipShape)
+                else Modifier.najeEmptyCard(12.dp)
+            )
             .clickable(onClick = onClick)
             .padding(horizontal = if (wide) 14.dp else 10.dp, vertical = if (wide) 8.dp else 6.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -488,8 +488,8 @@ val W_MODES get() = listOf(
         val bg = when {
             on && dark -> Color.White
             on -> Color(0xFF18181B)
-            dark -> Color(0xFF131620)
-            else -> Color.White
+            dark -> Color(0xCC131620)
+            else -> Color(0xDEFFFFFF)
         }
         val borderCol = when {
             on -> bg

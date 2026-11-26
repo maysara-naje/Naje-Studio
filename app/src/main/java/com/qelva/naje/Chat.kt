@@ -14,6 +14,8 @@ import androidx.compose.ui.geometry.isSpecified
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.gestures.scrollBy
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.input.pointer.pointerInput
 
 import androidx.compose.foundation.gestures.transformable
@@ -254,7 +256,13 @@ fun ChatScreen(preview: Boolean, draft: String = "", sample: List<Msg> = emptyLi
             msgs.add(sampleSb)
         }
     }
-    LaunchedEffect(msgs.size) { if (msgs.isNotEmpty()) list.animateScrollToItem(msgs.size - 1) }
+    LaunchedEffect(msgs.size, msgs.lastOrNull()?.text?.length, busy) {
+        if (msgs.isNotEmpty()) {
+            val target = maxOf(0, list.layoutInfo.totalItemsCount - 1)
+            list.animateScrollToItem(target)
+            if (list.canScrollForward) list.scrollBy(100_000f)
+        }
+    }
     LaunchedEffect(remoteId) { val rid = remoteId; if (!preview && rid != null && msgs.isEmpty()) {
         runCatching { Backend.remoteMessages(rid) }.onSuccess { r -> msgs.addAll(r.map { m ->
             val doc = m.optJSONObject("documentData")
@@ -1755,9 +1763,16 @@ fun EmptyChat(studio: Studio?, modifier: Modifier, pick: (String) -> Unit) {
         Spacer(Modifier.height(24.dp))
         val starters = studio?.starters ?: listOf(tr(R.string.s_97f49e10), tr(R.string.s_bc739e81), tr(R.string.s_5b601efa))
         starters.forEach {
-            Surface(onClick = { pick(it) }, shape = RoundedCornerShape(12.dp), border = BorderStroke(1.dp, Line), color = MaterialTheme.colorScheme.surface,
-                modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp).heightIn(min = 52.dp)) {
-                Box(Modifier.padding(16.dp, 14.dp), contentAlignment = Alignment.CenterStart) { Text(it, color = Ink, style = MaterialTheme.typography.bodyMedium) } }
+            Box(
+                Modifier
+                    .fillMaxWidth()
+                    .padding(vertical = 5.dp)
+                    .heightIn(min = 52.dp)
+                    .najeEmptyCard(14.dp)
+                    .clickable { pick(it) }
+                    .padding(horizontal = 16.dp, vertical = 14.dp),
+                contentAlignment = Alignment.CenterStart,
+            ) { Text(it, color = Ink, style = MaterialTheme.typography.bodyMedium) }
         }
     }
 }
@@ -1821,21 +1836,27 @@ fun Composer(input: String, onInput: (String) -> Unit, busy: Boolean, studio: St
     }
     val modes = studio?.modes ?: emptyList()
     val picked = modeRows && modes.isNotEmpty() && mode != (autoMode ?: modes.first())
-    Column(Modifier.fillMaxWidth().padding(start = 12.dp, end = 12.dp, bottom = 12.dp, top = 10.dp)) {
+    Column(Modifier.fillMaxWidth().background(Color.Transparent).padding(start = 12.dp, end = 12.dp, bottom = 12.dp, top = 10.dp)) {
         // Compact context line (cost before start, a chosen mode). Tapping it opens the same + sheet.
         val ctxLine = listOfNotNull(if (picked) mode else null, note).joinToString("  ·  ")
         if (ctxLine.isNotBlank()) Text(ctxLine, Modifier.padding(start = 8.dp, end = 8.dp, bottom = 6.dp).clip(RoundedCornerShape(8.dp)).clickable { sheet = true }.padding(horizontal = 4.dp, vertical = 2.dp),
             color = W.icon, fontSize = 11.sp, fontWeight = FontWeight.Medium, maxLines = 1)
-        val fill = Tile
-        // Naje Build box = the website's Build composer (NajeAgent/NajeDeveloper): rounded-2xl white box, soft shadow,
-        // rounded-xl send square (Agent: #16141f with the gold arrow). Order stays the owner's: send+mic LEFT, chip + "+" RIGHT.
         val buildBox = studio?.id == "build" || studio?.id == "uidesign"
-        // Website UiChatPanel Build composer: soft #f4f4f7 well, zinc-900 rounded-xl send (no gold), «اكتب للبناء...».
-        val buildFill = if (buildBox) (if (IsDark) Color(0xFF131620) else Color(0xFFF4F4F7)) else fill
-        // Owner note (Brand): a light glass touch on the box.
-        val brandGlass = glass && studio?.id == "brand"
-        Surface(color = if (brandGlass) (if (IsDark) Color(0xE018181B) else Color(0xE6FFFFFF)) else if (buildBox) buildFill else (if (IsDark) Color(0xFF18181B) else Color.White), shape = RoundedCornerShape(if (buildBox) 22.dp else 28.dp), border = BorderStroke(1.dp, if (IsDark) androidx.compose.ui.graphics.Color.White.copy(alpha = .14f) else androidx.compose.ui.graphics.Color(0xFFC8C8D0)), shadowElevation = if (glass) 10.dp else 14.dp) {
-            Column(Modifier.fillMaxWidth()) {
+        var wellFocused by remember { mutableStateOf(false) }
+        val inputScroll = rememberScrollState()
+        LaunchedEffect(input.length, input.count { it == '\n' }) {
+            if (input.contains('\n')) {
+                kotlinx.coroutines.yield()
+                inputScroll.scrollTo(inputScroll.maxValue)
+            }
+        }
+        Column(
+            Modifier
+                .fillMaxWidth()
+                .onFocusChanged { wellFocused = it.hasFocus }
+                .najeComposerGlass(radius = if (buildBox) 22.dp else 26.dp, focused = wellFocused)
+                .animateContentSize(),
+        ) {
                 if (najeComputer != null) {
                     NajeComputerChip(
                         enabled = najeComputer.enabled,
@@ -1843,17 +1864,17 @@ fun Composer(input: String, onInput: (String) -> Unit, busy: Boolean, studio: St
                         modifier = Modifier.padding(start = 12.dp, end = 12.dp, top = 8.dp),
                     )
                 }
-                Box(Modifier.fillMaxWidth()) {
+                Box(Modifier.fillMaxWidth().heightIn(min = 52.dp, max = 148.dp).verticalScroll(inputScroll)) {
                 if (buildBox && !hasText && (busy || liveHint.isNotBlank())) {
                     WhileWorkingInk(liveHint.ifBlank { buildLiveActivity() }, Modifier.padding(horizontal = 14.dp, vertical = 14.dp))
                 }
-                TextField(input, onInput, Modifier.fillMaxWidth().heightIn(min = 52.dp, max = 140.dp).padding(horizontal = 6.dp, vertical = 2.dp),
+                TextField(input, onInput, Modifier.fillMaxWidth().padding(horizontal = 6.dp, vertical = 2.dp),
                     placeholder = { if (!(buildBox && !hasText && (busy || liveHint.isNotBlank()))) Text(when {
                         studio?.id == "build" -> if (Lang.en) "Write to build..." else "اكتب للبناء..."
                         studio?.id == "uidesign" -> if (Lang.en) "Describe the UI to design..." else "صف الواجهة لتصميمها..."
                         else -> studio?.inputLabel ?: (if (Lang.en) "Message Naje" else "اكتب لناجي")
                     }, color = mute) },
-                    maxLines = 6,
+                    maxLines = Int.MAX_VALUE,
                     colors = TextFieldDefaults.colors(
                         focusedContainerColor = androidx.compose.ui.graphics.Color.Transparent,
                         unfocusedContainerColor = androidx.compose.ui.graphics.Color.Transparent,
@@ -1962,7 +1983,6 @@ fun Composer(input: String, onInput: (String) -> Unit, busy: Boolean, studio: St
                 }
             }
         }
-    }
     if (linkDlg) BuildLinkDialog(onConfirm = { url ->
         val inj = if (Lang.en) "Draw from this reference URL and build a similar app: $url" else "استلهم واجهات وهيكل هذا الرابط وابنِ تطبيقاً مشابهاً: $url"
         onInput(if (input.isBlank()) inj else input.trimEnd() + "\n\n[رابط مرجعي للتصميم]: $url")

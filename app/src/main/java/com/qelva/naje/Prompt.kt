@@ -5190,6 +5190,12 @@ private fun PromptComposerDock(
     val shape = RoundedCornerShape(24.dp)
     val chipBorder = if (dark) Color(0xD927272A) else Color(0xD9E4E4E7)
     val inputScroll = rememberScrollState()
+    LaunchedEffect(draft.length, draft.count { it == '\n' }) {
+        if (draft.contains('\n')) {
+            kotlinx.coroutines.yield()
+            inputScroll.scrollTo(inputScroll.maxValue)
+        }
+    }
 
     Box(
         modifier = Modifier
@@ -5201,15 +5207,7 @@ private fun PromptComposerDock(
             modifier = Modifier
                 .fillMaxWidth()
                 .onFocusChanged { focused = it.hasFocus }
-                .shadow(
-                    elevation = if (dark) 10.dp else 6.dp,
-                    shape = shape,
-                    ambientColor = if (dark) Color(0xB3000000) else Color(0x14000000),
-                    spotColor = if (dark) Color(0xB3000000) else Color(0x14000000),
-                )
-                .clip(shape)
-                .background(wellBg)
-                .border(1.dp, borderColor, shape)
+                .najeComposerGlass(radius = 24.dp, focused = focused)
                 .padding(10.dp)
                 .animateContentSize(),
             verticalArrangement = Arrangement.spacedBy(8.dp),

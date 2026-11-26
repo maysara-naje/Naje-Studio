@@ -738,7 +738,7 @@ private object BrandSamples {
     }
     FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         list.forEach { (ic, t) ->
-            Row(Modifier.height(38.dp).clip(RoundedCornerShape(12.dp)).background(W.elevated).border(1.dp, W.line.copy(alpha = .9f), RoundedCornerShape(12.dp)).clickable { onPick(t) }.padding(horizontal = 12.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+            Row(Modifier.height(38.dp).najeEmptyCard(12.dp).clickable { onPick(t) }.padding(horizontal = 12.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
                 Box(Modifier.size(24.dp).clip(RoundedCornerShape(8.dp)).background(W.canvas).border(1.dp, W.line.copy(alpha = .8f), RoundedCornerShape(8.dp)), contentAlignment = Alignment.Center) { Icon(ic, null, Modifier.size(14.dp), tint = Color(0xFF27272A)) }
                 Text(t, Modifier.padding(start = 8.dp), color = W.zinc700, fontSize = 12.sp, lineHeight = 18.sp, fontWeight = FontWeight.Medium)
             }
@@ -757,7 +757,7 @@ private val BRAND_SHOWCASE = listOf(
 @Composable private fun BrandShowcase(onTry: (String) -> Unit) = Column(Modifier.fillMaxWidth()) {
     WSection(b("مشاريع ناجي براند", "Naje Brand projects"))
     Column(Modifier.padding(top = 6.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        for (c in BRAND_SHOWCASE) Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).border(1.dp, W.line.copy(alpha = .9f), RoundedCornerShape(16.dp)).clickable { onTry(b(c.promptAr, c.promptEn)) }) {
+        for (c in BRAND_SHOWCASE) Column(Modifier.fillMaxWidth().najeEmptyCard(16.dp).clickable { onTry(b(c.promptAr, c.promptEn)) }) {
             coil.compose.AsyncImage("file:///android_asset/brand_showcase/${c.id}.webp", null, Modifier.fillMaxWidth().height(170.dp).background(W.card), contentScale = ContentScale.Crop)
             Column(Modifier.padding(12.dp)) {
                 Text(b(c.ar, c.en), color = W.ink, fontSize = 14.sp, fontWeight = FontWeight.Bold)
@@ -771,7 +771,7 @@ private val BRAND_SHOWCASE = listOf(
 @Composable private fun BrandMyProjects(projects: List<JSONObject>, onOpen: (String) -> Unit) = Column(Modifier.fillMaxWidth()) {
     WSection(b("مشاريعك", "Your projects"))
     Column(Modifier.padding(top = 6.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        for (p in projects.take(12)) Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).border(1.dp, W.line.copy(alpha = .9f), RoundedCornerShape(16.dp)).clickable { onOpen(p.optString("id")) }) {
+        for (p in projects.take(12)) Column(Modifier.fillMaxWidth().najeEmptyCard(16.dp).clickable { onOpen(p.optString("id")) }) {
             DesignImage(p.optString("cover").takeIf { it.isNotBlank() && it != "null" }, Modifier.fillMaxWidth().height(170.dp).background(W.card))
             Column(Modifier.padding(12.dp)) {
                 Text(p.optString("brief"), color = W.ink, fontSize = 14.sp, fontWeight = FontWeight.Bold, maxLines = 2, overflow = TextOverflow.Ellipsis)

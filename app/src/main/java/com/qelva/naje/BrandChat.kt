@@ -243,9 +243,12 @@ fun studioChips(ctx: Context, s: JSONObject): List<String> {
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable fun BrandHeader(tab: String, onTab: (String) -> Unit, onBack: () -> Unit, hasChat: Boolean, canAct: Boolean, onNew: () -> Unit, onPast: () -> Unit, onClear: () -> Unit) {
     var menu by remember { mutableStateOf(false) }
+    val openDrawer = LocalOpenDrawer.current
     Box(Modifier.fillMaxWidth().height(56.dp).background(W.canvas)) {
         Row(Modifier.fillMaxSize().padding(horizontal = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-            IconButton(onBack) { Icon(Icons.AutoMirrored.Outlined.ArrowBack, bt("رجوع", "Back"), tint = W.zinc700) }
+            IconButton(onClick = { openDrawer?.invoke() ?: onBack() }) {
+                Icon(LuPanelRight, bt("القائمة الجانبية", "Open menu"), Modifier.size(20.dp), tint = W.zinc700)
+            }
             BgHeaderIcon(section = "brand")
             Spacer(Modifier.weight(1f))
             // top-left: new chat (same compose icon as the rest of the app) + three-dots chat menu

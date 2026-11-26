@@ -1825,7 +1825,7 @@ fun Composer(input: String, onInput: (String) -> Unit, busy: Boolean, studio: St
         if (androidx.core.content.ContextCompat.checkSelfPermission(ctx, android.Manifest.permission.CAMERA) == android.content.pm.PackageManager.PERMISSION_GRANTED) launchCameraNow()
         else camPerm.launch(android.Manifest.permission.CAMERA)
     }
-    val galLauncher = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { it?.let { u -> onAttachUris?.invoke(listOf(u)) ?: onAttach() } }
+    val galLauncher = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { it?.let { u -> onAttachUris?.invoke(listOf(u)) ?: onAttach() } }
     val fileLauncher = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { if (it.isNotEmpty()) onAttachUris?.invoke(it) ?: onAttach() }
     val inkOn = W.ink; val mute = W.muted
     val hasText = input.isNotBlank()
@@ -1954,7 +1954,7 @@ fun Composer(input: String, onInput: (String) -> Unit, busy: Boolean, studio: St
                             }
                             BuildPlusPopup(buildPlus, { buildPlus = false },
                                 onCamera = { buildPlus = false; openCamera() },
-                                onGallery = { buildPlus = false; galLauncher.launch("image/*") },
+                                onGallery = { buildPlus = false; galLauncher.launch(androidx.activity.result.PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) },
                                 onFiles = { buildPlus = false; fileLauncher.launch(arrayOf("text/*", "application/json", "text/html", "text/css", "text/javascript", "application/javascript", "*/*")) },
                                 onSkills = {
                                     buildPlus = false
@@ -2007,12 +2007,14 @@ fun Composer(input: String, onInput: (String) -> Unit, busy: Boolean, studio: St
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable fun ComposerSheet(groups: List<MenuGroup>, note: String?, dismiss: () -> Unit) {
-    ModalBottomSheet(dismiss, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true), containerColor = Paper, dragHandle = { NajeGrabber() }) {
+    val sheetBg = if (IsDark) Color(0xFF1C1C20) else Color(0xFFEAEBF0)
+    val rowBg = if (IsDark) Color(0xFF25252B) else Color(0xFFE0E1E7)
+    ModalBottomSheet(dismiss, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true), containerColor = sheetBg, dragHandle = { NajeGrabber() }) {
         Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 20.dp).padding(bottom = 24.dp)) {
             groups.forEach { g ->
                 g.title?.let { Text(it, Modifier.padding(start = 4.dp, top = 14.dp, bottom = 8.dp), color = W.muted, fontSize = 12.sp, fontWeight = FontWeight.Bold) }
                 g.rows.forEach { r ->
-                    Row(Modifier.fillMaxWidth().padding(bottom = 8.dp).clip(RoundedCornerShape(16.dp)).background(Tile).border(if (r.on) 1.5.dp else 1.dp, if (r.on) Ink else Line, RoundedCornerShape(16.dp))
+                    Row(Modifier.fillMaxWidth().padding(bottom = 8.dp).clip(RoundedCornerShape(16.dp)).background(rowBg).border(if (r.on) 1.5.dp else 1.dp, if (r.on) Ink else Line, RoundedCornerShape(16.dp))
                         .clickable(onClick = r.onClick).padding(horizontal = 14.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
                         Box(Modifier.size(36.dp).clip(RoundedCornerShape(10.dp)).background(W.zinc100), contentAlignment = Alignment.Center) { Icon(r.icon, null, Modifier.size(18.dp), tint = W.ink) }
                         Spacer(Modifier.width(12.dp))

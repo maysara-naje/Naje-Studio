@@ -334,8 +334,9 @@ fun studioSample(s: Studio): List<Msg> = when (s.id) {
 
 /** Studio face: back on the visual right, studio/gallery in the middle, title on the visual left. */
 @Composable fun FaceBar(title: String, icon: ImageVector, tab: String, onTab: (String) -> Unit, onBack: () -> Unit) {
+    val openDrawer = LocalOpenDrawer.current
     Row(Modifier.fillMaxWidth().height(52.dp).padding(horizontal = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-        IconButton(onBack) { Icon(Icons.AutoMirrored.Outlined.ArrowBack, if (Lang.en) "Back" else "رجوع", tint = W.zinc700) }
+        IconButton(onClick = { openDrawer?.invoke() ?: onBack() }) { Icon(LuPanelRight, if (Lang.en) "Open menu" else "القائمة الجانبية", Modifier.size(20.dp), tint = W.zinc700) }
         Box(Modifier.weight(1f), contentAlignment = Alignment.Center) {
             SegmentedTabs(listOf(
                 SectionTab("studio", icon, if (Lang.en) "Studio" else "استوديو"),
@@ -349,9 +350,10 @@ fun studioSample(s: Studio): List<Msg> = when (s.id) {
     }
 }
 @Composable private fun WebStudioBar(s: Studio, onBack: () -> Unit) {
+    val openDrawer = LocalOpenDrawer.current
     Column(Modifier.fillMaxWidth().background(if (IsDark) androidx.compose.ui.graphics.Color(0xE609090B) else androidx.compose.ui.graphics.Color.White.copy(alpha = .92f))) {
         Row(Modifier.fillMaxWidth().height(56.dp).padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-            IconButton(onBack) { Icon(Icons.AutoMirrored.Outlined.ArrowBack, if (Lang.en) "Back" else "رجوع", tint = W.zinc700) }
+            IconButton(onClick = { openDrawer?.invoke() ?: onBack() }) { Icon(LuPanelRight, if (Lang.en) "Open menu" else "القائمة الجانبية", Modifier.size(20.dp), tint = W.zinc700) }
             Box(Modifier.size(32.dp).clip(RoundedCornerShape(8.dp)).background(if (IsDark) androidx.compose.ui.graphics.Color(0xFF27272A) else androidx.compose.ui.graphics.Color(0xFFF4F4F5)).border(1.dp, Line, RoundedCornerShape(8.dp)), contentAlignment = Alignment.Center) {
                 Icon(s.icon, null, Modifier.size(16.dp), tint = W.ink) }
             Spacer(Modifier.width(8.dp))

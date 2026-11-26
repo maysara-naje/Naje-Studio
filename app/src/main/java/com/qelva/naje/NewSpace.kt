@@ -185,10 +185,11 @@ val BUILD_TABS get() = listOf(SectionTab("code", Icons.Outlined.Code, L("الك�
     more: @Composable RowScope.() -> Unit,
 ) {
     val view = rememberView()
+    val openDrawer = LocalOpenDrawer.current
     Column(Modifier.fillMaxWidth().background(W.canvas.copy(alpha = .85f))) {
         Row(Modifier.fillMaxWidth().height(52.dp).padding(horizontal = 10.dp), verticalAlignment = Alignment.CenterVertically) {
-            Box(Modifier.size(36.dp).clip(CircleShape).clickable(onClick = onBack).semantics { contentDescription = L("رجوع", "Back") }, contentAlignment = Alignment.Center) {
-                Icon(if (LocalLayoutDirection.current == LayoutDirection.Rtl) LuChevronRight else LuChevronLeft, null, Modifier.size(20.dp), tint = W.zinc700) }
+            Box(Modifier.size(36.dp).clip(CircleShape).clickable(onClick = { openDrawer?.invoke() ?: onBack() }).semantics { contentDescription = L("القائمة الجانبية", "Open menu") }, contentAlignment = Alignment.Center) {
+                Icon(LuPanelRight, null, Modifier.size(20.dp), tint = W.zinc700) }
             Row(Modifier.weight(1f).padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.Center) {
                 if (!title.isNullOrBlank()) {
                     Box(Modifier.size(26.dp).clip(RoundedCornerShape(8.dp)).background(W.zinc100), contentAlignment = Alignment.Center) {

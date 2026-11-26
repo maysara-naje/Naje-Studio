@@ -454,6 +454,8 @@ fun WebChatScreen(preview: Boolean, type: String, draft: String = "", sample: Li
     LaunchedEffect(busy, pendingPaywall) { if (!busy && pendingPaywall) { pendingPaywall = false; paywall = true } }
     val picker = androidx.activity.compose.rememberLauncherForActivityResult(androidx.activity.result.contract.ActivityResultContracts.OpenMultipleDocuments()) { uris ->
         uris.forEach { takeUri(it, if (Lang.en) "File" else "ملف", "application/octet-stream") } }
+    val galleryPicker = androidx.activity.compose.rememberLauncherForActivityResult(androidx.activity.result.contract.ActivityResultContracts.PickMultipleVisualMedia()) { uris ->
+        uris.forEach { takeUri(it, if (Lang.en) "Photo" else "صورة", "image/jpeg") } }
     var camUri by remember { mutableStateOf<android.net.Uri?>(null) }
     val camera = androidx.activity.compose.rememberLauncherForActivityResult(androidx.activity.result.contract.ActivityResultContracts.TakePicture()) { ok ->
         val u = camUri; if (ok && u != null) takeUri(u, "camera_${System.currentTimeMillis()}.jpg", "image/jpeg") }
@@ -1332,7 +1334,7 @@ fun WebChatScreen(preview: Boolean, type: String, draft: String = "", sample: Li
                     }
                 },
                 onLiveDraftChange = { liveCallDraft = it },
-                onOpenAttachmentMenu = { picker.launch(arrayOf("image/*")) },
+                onOpenAttachmentMenu = { galleryPicker.launch(androidx.activity.result.PickVisualMediaRequest(androidx.activity.result.contract.ActivityResultContracts.PickVisualMedia.ImageOnly)) },
                 onOpenCamera = { openCamera() },
                 chatHistory = msgs.map { (if (it.role == "assistant") "assistant" else "user") to it.text },
             )
@@ -1439,7 +1441,7 @@ fun WebChatScreen(preview: Boolean, type: String, draft: String = "", sample: Li
             }) else null,
             attachPanel = {
                 val textBox = type == "text" || type == "general"
-                AttachSheet(type == "image", { attachMenu = false; picker.launch(arrayOf("image/*")) }, { attachMenu = false; openCamera() }, { attachMenu = false; picker.launch(arrayOf("*/*")) },
+                AttachSheet(type == "image", { attachMenu = false; galleryPicker.launch(androidx.activity.result.PickVisualMediaRequest(androidx.activity.result.contract.ActivityResultContracts.PickVisualMedia.ImageOnly)) }, { attachMenu = false; openCamera() }, { attachMenu = false; picker.launch(arrayOf("*/*")) },
                     { attachMenu = false }, thinking = st.thinkDeep, onThinking = if (textBox) ({ st.thinkDeep = it }) else null, search = st.grounding, onSearch = if (textBox) ({ st.grounding = it }) else null,
                     onSkills = if (textBox && !TempChat.on) ({ attachMenu = false; showAttachSkills = true }) else null, onConnectors = null,
                     onStyles = when (type) {
@@ -1451,7 +1453,7 @@ fun WebChatScreen(preview: Boolean, type: String, draft: String = "", sample: Li
                     onDocSettings = if (textBox || type == "document") ({ attachMenu = false; showDocSettings = !showDocSettings }) else null,
                     onImageSettings = if (type == "image") ({ attachMenu = false; pop = null; showImageSettings = !showImageSettings }) else null,
                     onVideoSettings = if (type == "video") ({ attachMenu = false; pop = null; showVideoSettings = !showVideoSettings }) else null,
-                    onMicroDetails = if (textBox && !TempChat.on) ({ attachMenu = false; showMicroDetailsModal = true }) else null,
+                    onMicroDetails = null,
                     najeComputer = najeComputer.enabled,
                     najeComputerEligible = najeComputer.eligible,
                     onNajeComputer = if (textBox) ({ attachMenu = false; najeComputer.toggle(ctx) }) else null,
@@ -2016,7 +2018,7 @@ fun WebComposer(input: String, onInput: (String) -> Unit, busy: Boolean, onStop:
                         Icon(LuPlus, null, tint = if (attachOpen) W.inverse else W.zinc700, modifier = Modifier.size(16.dp).graphicsLayer { rotationZ = if (attachOpen) 45f else 0f })
                     }
                     if (attachOpen && attachPanel != null) androidx.compose.ui.window.Popup(popupPositionProvider = AboveAnchor(with(androidx.compose.ui.platform.LocalDensity.current) { 8.dp.roundToPx() }), onDismissRequest = onAttachDismiss, properties = androidx.compose.ui.window.PopupProperties(focusable = true)) {
-                        Surface(Modifier.width(240.dp), shape = RoundedCornerShape(16.dp), color = if (IsDark) androidx.compose.ui.graphics.Color(0xFF121214) else androidx.compose.ui.graphics.Color.White, border = BorderStroke(1.dp, if (IsDark) androidx.compose.ui.graphics.Color(0xFF27272A) else androidx.compose.ui.graphics.Color(0xFFE4E4E7)), shadowElevation = 12.dp) { attachPanel() }
+                        Surface(Modifier.width(248.dp), shape = RoundedCornerShape(16.dp), color = if (IsDark) androidx.compose.ui.graphics.Color(0xFF1C1C20) else androidx.compose.ui.graphics.Color(0xFFEAEBF0), border = BorderStroke(1.dp, if (IsDark) androidx.compose.ui.graphics.Color(0xFF2E2E35) else androidx.compose.ui.graphics.Color(0xFFD4D5DC)), shadowElevation = 12.dp) { attachPanel() }
                     }
                 }
             }
@@ -2431,9 +2433,20 @@ fun playSample(voice: String) { runCatching { samplePlayer?.release(); samplePla
     najeComputer: Boolean = false,
     najeComputerEligible: Boolean = false,
     onNajeComputer: (() -> Unit)? = null) =
-    Column(Modifier.padding(6.dp)) {
+    Column(Modifier.padding(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        val sectionBg = if (IsDark) Color(0xFF25252B) else Color(0xFFE1E2E8)
+        @Composable fun section(content: @Composable ColumnScope.() -> Unit) {
+            Column(
+                Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(12.dp))
+                    .background(sectionBg)
+                    .padding(4.dp),
+                content = content,
+            )
+        }
         @Composable fun row(ic: androidx.compose.ui.graphics.vector.ImageVector, label: String, go: () -> Unit, hint: String? = null, on: Boolean = false) {
-            Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).clickable(onClick = go).padding(horizontal = 8.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+            Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp)).clickable(onClick = go).padding(horizontal = 8.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                 Icon(ic, null, Modifier.size(16.dp), tint = Ink)
                 Spacer(Modifier.width(10.dp))
                 Column(Modifier.weight(1f)) {
@@ -2443,27 +2456,29 @@ fun playSample(voice: String) { runCatching { samplePlayer?.release(); samplePla
                 if (on) Box(Modifier.size(20.dp).clip(CircleShape).background(Ink), contentAlignment = Alignment.Center) { Icon(Icons.Outlined.Check, null, Modifier.size(12.dp), tint = Paper) }
             }
         }
-        onImageStudio?.let { go -> row(LuCropImg, if (Lang.en) "Image Studio Options" else "خيارات استوديو الصورة", go, if (Lang.en) "Aspect ratios, reference & 50 styles" else "الأبعاد، صورة مرجعية، والأنماط الـ 50") }
-        onStyles?.let { go -> row(if (image) Icons.Outlined.Palette else Icons.Outlined.Movie, if (image) (if (Lang.en) "Image styles" else "أنماط وتأثيرات الصور") else (if (Lang.en) "Video styles" else "أنماط وتصاميم الفيديو"), go, if (image) (if (Lang.en) "Browse a visual style" else "استعراض واختيار نمط بصري") else (if (Lang.en) "50 cinematic styles" else "استعراض الـ 50 نمطاً سينمائياً")) }
-        onImageSettings?.let { go -> row(LuSlidersHoriz, if (Lang.en) "Image settings" else "إعدادات الصور", go, if (Lang.en) "Model, quality, speed & dimensions" else "النموذج، الجودة، السرعة والأبعاد") }
-        onVideoSettings?.let { go -> row(LuFilm, if (Lang.en) "Video settings" else "إعدادات الفيديو", go, if (Lang.en) "Model, resolution, duration & frame" else "النموذج، الدقة، المدة والإطار") }
-        onDocSettings?.let { go -> row(LuFileText, if (Lang.en) "Generate document" else "توليد مستندات", go, if (Lang.en) "PDF, Word, Slides, CSV..." else "PDF، Word، شرائح، جداول...") }
-        row(Icons.Outlined.Image, if (Lang.en) "Upload image" else "رفع صورة", onImage, if (Lang.en) "From the album" else "من الألبوم")
-        row(Icons.Outlined.PhotoCamera, if (Lang.en) "Open the camera" else "فتح الكاميرا", onCamera, if (Lang.en) "A photo from the camera" else "صورة من الكاميرا")
-        row(Icons.Outlined.AttachFile, if (Lang.en) "Attach a file" else "إرفاق ملف", onFiles, if (Lang.en) "A document or media" else "مستند أو وسائط")
-        if (onPaste != null) row(Icons.Outlined.ContentPaste, if (Lang.en) "Paste image" else "الصق صورة", onPaste)
-        // Skills / Connectors / Planning cards only when a real handler is wired — never dead buttons.
-        if (onSkills != null || onConnectors != null || onMicroDetails != null) {
-            NajeDivider(Modifier.padding(vertical = 10.dp))
-            onSkills?.let { go -> row(Icons.Outlined.Extension, if (Lang.en) "Skills" else "المهارات", go) }
-            onConnectors?.let { go -> row(Icons.Outlined.Hub, if (Lang.en) "Connectors" else "الموصلات", go) }
-            onMicroDetails?.let { go -> row(LuSlidersHoriz, if (Lang.en) "Planning cards & details" else "بطاقات التخطيط والتفاصيل", go, if (Lang.en) "GitHub & architecture cards" else "بطاقة GitHub والتنفيذ الهندسي") }
+        section {
+            onImageStudio?.let { go -> row(LuCropImg, if (Lang.en) "Image Studio Options" else "خيارات استوديو الصورة", go, if (Lang.en) "Aspect ratios, reference & 50 styles" else "الأبعاد، صورة مرجعية، والأنماط الـ 50") }
+            onStyles?.let { go -> row(if (image) Icons.Outlined.Palette else Icons.Outlined.Movie, if (image) (if (Lang.en) "Image styles" else "أنماط وتأثيرات الصور") else (if (Lang.en) "Video styles" else "أنماط وتصاميم الفيديو"), go, if (image) (if (Lang.en) "Browse a visual style" else "استعراض واختيار نمط بصري") else (if (Lang.en) "50 cinematic styles" else "استعراض الـ 50 نمطاً سينمائياً")) }
+            onImageSettings?.let { go -> row(LuSlidersHoriz, if (Lang.en) "Image settings" else "إعدادات الصور", go, if (Lang.en) "Model, quality, speed & dimensions" else "النموذج، الجودة، السرعة والأبعاد") }
+            onVideoSettings?.let { go -> row(LuFilm, if (Lang.en) "Video settings" else "إعدادات الفيديو", go, if (Lang.en) "Model, resolution, duration & frame" else "النموذج، الدقة، المدة والإطار") }
+            onDocSettings?.let { go -> row(LuFileText, if (Lang.en) "Generate document" else "توليد مستندات", go, if (Lang.en) "PDF, Word, Slides, CSV..." else "PDF، Word، شرائح، جداول...") }
+            row(Icons.Outlined.Image, if (Lang.en) "Upload image" else "رفع صورة", onImage, if (Lang.en) "From the album" else "من الألبوم")
+            row(Icons.Outlined.PhotoCamera, if (Lang.en) "Open the camera" else "فتح الكاميرا", onCamera, if (Lang.en) "A photo from the camera" else "صورة من الكاميرا")
+            row(Icons.Outlined.AttachFile, if (Lang.en) "Attach a file" else "إرفاق ملف", onFiles, if (Lang.en) "A document or media" else "مستند أو وسائط")
+            if (onPaste != null) row(Icons.Outlined.ContentPaste, if (Lang.en) "Paste image" else "الصق صورة", onPaste)
+        }
+        if (onSkills != null || onConnectors != null) {
+            section {
+                onSkills?.let { go -> row(Icons.Outlined.Extension, if (Lang.en) "Skills" else "المهارات", go) }
+                onConnectors?.let { go -> row(Icons.Outlined.Hub, if (Lang.en) "Connectors" else "الموصلات", go) }
+            }
         }
         if (onThinking != null || onSearch != null || onNajeComputer != null) {
-            NajeDivider(Modifier.padding(vertical = 10.dp))
-            onThinking?.let { set -> row(Icons.Outlined.Psychology, if (Lang.en) "Think deeper" else "تفكير أعمق", { set(!thinking) }, if (thinking) (if (Lang.en) "On" else "مفعّل") else (if (Lang.en) "Off" else "متوقف"), thinking) }
-            onSearch?.let { set -> row(Icons.Outlined.TravelExplore, if (Lang.en) "Web search" else "البحث في الويب", { set(!search) }, if (search) (if (Lang.en) "Active — live sources" else "مفعّل — بحث حي بالمصادر") else (if (Lang.en) "Search live web sources" else "بحث مباشر في الإنترنت"), search) }
-            onNajeComputer?.let { go -> row(LuMonitor, NajeComputerCopy.label, go, NajeComputerCopy.hint(najeComputer, najeComputerEligible), najeComputer) }
+            section {
+                onThinking?.let { set -> row(Icons.Outlined.Psychology, if (Lang.en) "Think deeper" else "تفكير أعمق", { set(!thinking) }, if (thinking) (if (Lang.en) "On" else "مفعّل") else (if (Lang.en) "Off" else "متوقف"), thinking) }
+                onSearch?.let { set -> row(Icons.Outlined.TravelExplore, if (Lang.en) "Web search" else "البحث في الويب", { set(!search) }, if (search) (if (Lang.en) "Active — live sources" else "مفعّل — بحث حي بالمصادر") else (if (Lang.en) "Search live web sources" else "بحث مباشر في الإنترنت"), search) }
+                onNajeComputer?.let { go -> row(LuMonitor, NajeComputerCopy.label, go, NajeComputerCopy.hint(najeComputer, najeComputerEligible), najeComputer) }
+            }
         }
     }
 

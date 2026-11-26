@@ -1041,11 +1041,12 @@ fun CvStudio(preview: Boolean, startTab: Int = 0, gate: Boolean = false) {
 
     Box(Modifier.fillMaxSize().background(canvasBg)) {
     Column(Modifier.fillMaxSize().background(canvasBg)) {
+        val openDrawer = LocalOpenDrawer.current
         // G8-001, G8-002, G8-003, G8-010: Exact transparent header + sidebar toggle + CV title + BgHeaderIcon + compact 3-icon switcher + 3-dot menu
         CvWebHeader(
             name = cv.optString("fullName"),
             pane = pane,
-            onToggleSidebar = { backDispatcher?.onBackPressed() },
+            onToggleSidebar = { openDrawer?.invoke() ?: backDispatcher?.onBackPressed() },
             onPane = { pane = it; coach = false },
             onNewGeneralChat = { NewSpace.open = true },
             onNewCv = { startNewCvChat() },

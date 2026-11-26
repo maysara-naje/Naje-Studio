@@ -1733,6 +1733,7 @@ private fun BotChat(
         }.onFailure { err = it.message }
     }
 
+    val openDrawer = LocalOpenDrawer.current
     Column(Modifier.fillMaxSize().background(W.canvas)) {
         // Header: live work shows inside the bot icon in the header (per OWNER RULE — no in-thread pulsing N row!)
         Row(
@@ -1744,10 +1745,10 @@ private fun BotChat(
             horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             Box(
-                Modifier.size(32.dp).clip(RoundedCornerShape(8.dp)).clickable(onClick = onBack),
+                Modifier.size(32.dp).clip(RoundedCornerShape(8.dp)).clickable(onClick = { openDrawer?.invoke() ?: onBack() }),
                 contentAlignment = Alignment.Center,
             ) {
-                Icon(Icons.AutoMirrored.Outlined.ArrowBack, null, tint = W.ink, modifier = Modifier.size(18.dp))
+                Icon(LuPanelRight, b("القائمة الجانبية", "Open menu"), tint = W.ink, modifier = Modifier.size(18.dp))
             }
             BotMark(bot.avatar, bot.color, 22.dp, state = if (running) "thinking" else "idle")
             Column(Modifier.weight(1f)) {

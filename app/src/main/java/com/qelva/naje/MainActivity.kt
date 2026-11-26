@@ -59,6 +59,9 @@ import kotlinx.coroutines.launch
 import java.text.SimpleDateFormat
 import java.util.*
 
+/** Opens the main navigation side drawer from any chat or studio header. */
+val LocalOpenDrawer = staticCompositionLocalOf<(() -> Unit)?> { null }
+
 val Ink @Composable get() = MaterialTheme.colorScheme.onSurface
 val Muted @Composable get() = MaterialTheme.colorScheme.onSurfaceVariant
 val Line @Composable get() = MaterialTheme.colorScheme.outlineVariant
@@ -339,7 +342,7 @@ fun App(preview: Boolean, a: StartArgs, theme: String, setTheme: (String) -> Uni
     val dock by animateFloatAsState(if (drawerOpen) 1f else 0f, DrawerSheetSpring, label = "dock")
     val dockShape = RoundedCornerShape(22.dp)
     val dockBlur = if (android.os.Build.VERSION.SDK_INT >= 31) remember { android.graphics.RenderEffect.createBlurEffect(14f, 14f, android.graphics.Shader.TileMode.CLAMP).asComposeRenderEffect() } else null
-    ModalNavigationDrawer(drawerState = drawer, gesturesEnabled = studio == null,
+    ModalNavigationDrawer(drawerState = drawer, gesturesEnabled = true,
         scrimColor = if (IsDark) androidx.compose.ui.graphics.Color(0xB3000000) else androidx.compose.ui.graphics.Color(0x6609090B),
         drawerContent = {
         ModalDrawerSheet(
@@ -380,6 +383,7 @@ fun App(preview: Boolean, a: StartArgs, theme: String, setTheme: (String) -> Uni
                 history = { HistoryScreen(preview, inline = true, reload = drawer.isOpen) { id, t -> openSaved(id, t) } },
             )
         } }) {
+    CompositionLocalProvider(LocalOpenDrawer provides { scope.launch { drawer.open() } }) {
     Column(Modifier.fillMaxSize().najeCanvas().graphicsLayer {
         val s = 1f - 0.03f * dock
         scaleX = s; scaleY = s
@@ -425,7 +429,7 @@ fun App(preview: Boolean, a: StartArgs, theme: String, setTheme: (String) -> Uni
                 }
             }
         }
-    } }
+    } } }
     if (showModels) ModelSheet(chatType, st) { showModels = false }
     if (notif) NotificationsSheet(preview) { notif = false }
     SkillCreatorHost(preview && a.screen == "skills")
@@ -768,32 +772,42 @@ fun TopBar(
                 )
             }) else null,
             actions = {
+                val isImageOrVideo = currentType == "image" || currentType == "video"
                 BgHeaderIcon()
-                if (inChat) {
+                if (isImageOrVideo) {
+                    // Image & Video chats: no temp-chat button; show new chat + ⋮ menu instead.
+                    WIconBtn(LuNewChat, if (Lang.en) "New chat" else "دردشة جديدة", size = 36.dp, glyph = 20.dp, tint = W.zinc700) { onNewChat?.invoke(currentType) ?: onNew() }
+                    WIconBtn(LuEllipsisVertical, if (Lang.en) "Chat options" else "خيارات المحادثة", size = 36.dp, glyph = 20.dp, tint = W.zinc700, active = sheet) { sheet = true }
+                    if (sheet) ConversationSheet(
+                        preview = preview,
+                        onNew = onNew,
+                        currentType = currentType,
+                        hasMessages = inChat,
+                        onNewPrimary = { onNewChat?.invoke("text") ?: onNew() },
+                        onNewSameType = { onNewChat?.invoke(currentType) ?: onNew() },
+                    ) { sheet = false }
+                } else {
+                    // Normal chats: Temp chat button stays visible both before and after the first message.
                     if (onTemp != null) WIconBtn(
                         NajeGhost,
-                        if (temp) (if (Lang.en) "Temporary chat on" else "الدردشة المؤقتة شغّالة") else (if (Lang.en) "Temporary chat" else "دردشة مؤقتة"),
+                        if (temp) (if (Lang.en) "Temporary chat on. Tap to end" else "الدردشة المؤقتة شغّالة، اضغط لإنهائها") else (if (Lang.en) "Temporary chat" else "دردشة مؤقتة"),
                         size = 36.dp, glyph = 22.dp, tint = if (temp) W.ink else W.zinc700, active = temp,
                     ) { onTemp.invoke() }
-                    WIconBtn(LuNewChat, if (Lang.en) "New chat" else "دردشة جديدة", size = 36.dp, glyph = 20.dp, tint = W.zinc700) { NewSpace.open = true }
-                    if (temp) TempOverflowMenu(hasMessages = true, transcript = ChatBusy.transcript, onEnd = { TempLeave.ask(ChatBusy.msgCount) { TempChat.on = false; onNew() } })
-                    else {
-                        WIconBtn(LuEllipsisVertical, if (Lang.en) "Chat options" else "خيارات المحادثة", size = 36.dp, glyph = 20.dp, tint = W.zinc700, active = sheet) { sheet = true }
-                        if (sheet) ConversationSheet(
-                            preview = preview,
-                            onNew = onNew,
-                            currentType = currentType,
-                            hasMessages = true,
-                            onNewPrimary = { onNewChat?.invoke("text") ?: onNew() },
-                            onNewSameType = { onNewChat?.invoke(currentType) ?: onNew() },
-                        ) { sheet = false }
+                    if (inChat) {
+                        WIconBtn(LuNewChat, if (Lang.en) "New chat" else "دردشة جديدة", size = 36.dp, glyph = 20.dp, tint = W.zinc700) { NewSpace.open = true }
+                        if (temp) TempOverflowMenu(hasMessages = true, transcript = ChatBusy.transcript, onEnd = { TempLeave.ask(ChatBusy.msgCount) { TempChat.on = false; onNew() } })
+                        else {
+                            WIconBtn(LuEllipsisVertical, if (Lang.en) "Chat options" else "خيارات المحادثة", size = 36.dp, glyph = 20.dp, tint = W.zinc700, active = sheet) { sheet = true }
+                            if (sheet) ConversationSheet(
+                                preview = preview,
+                                onNew = onNew,
+                                currentType = currentType,
+                                hasMessages = true,
+                                onNewPrimary = { onNewChat?.invoke("text") ?: onNew() },
+                                onNewSameType = { onNewChat?.invoke(currentType) ?: onNew() },
+                            ) { sheet = false }
+                        }
                     }
-                } else if (onTemp != null) {
-                    WIconBtn(
-                        NajeGhost,
-                        if (temp) (if (Lang.en) "Temporary chat on. Tap to end" else "الدردشة المؤقتة شغّالة، اضغط لإنهائها") else (if (Lang.en) "Start a temporary chat" else "ابدأ دردشة مؤقتة"),
-                        size = 36.dp, glyph = 22.dp, tint = if (temp) W.ink else W.zinc700, active = temp,
-                    ) { onTemp.invoke() }
                 }
             },
         )

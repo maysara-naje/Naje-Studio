@@ -615,8 +615,17 @@ private object BrandSamples {
                 }
               } else Box(Modifier.fillMaxSize()) {
                 val dock = rememberComposerDock(); val dockH = dock.inset()
+                val activeBubbleBar = remember { mutableStateOf<Any?>(null) }
                 PushThread(listState, dock)
-                LazyColumn(Modifier.fillMaxSize(), state = listState, contentPadding = PaddingValues(start = 14.dp, end = 14.dp, top = 12.dp, bottom = 12.dp + dockH), verticalArrangement = Arrangement.spacedBy(18.dp)) {
+                CompositionLocalProvider(LocalActiveBubbleBar provides activeBubbleBar) {
+                LazyColumn(
+                    Modifier
+                        .fillMaxSize()
+                        .pointerInput(Unit) { detectTapGestures { if (activeBubbleBar.value != null) activeBubbleBar.value = null } },
+                    state = listState,
+                    contentPadding = PaddingValues(start = 14.dp, end = 14.dp, top = 12.dp, bottom = 12.dp + dockH),
+                    verticalArrangement = Arrangement.spacedBy(18.dp),
+                ) {
                     if (cur == null && session.feed.isEmpty()) {
                         item(key = "hero") { BrandHero() }
                         if (attachments.isEmpty()) item(key = "chips") { BrandSuggestions(shownKind?.second ?: kind.second) { input = it } }
@@ -649,6 +658,7 @@ private object BrandSamples {
                                 onCompare = null)
                         }
                     }
+                }
                 }
                 Column(Modifier.align(Alignment.BottomCenter).asDock(dock)) {
                 err?.let { Text(it, Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 2.dp), color = W.rose, fontSize = 12.sp, lineHeight = 17.sp) }

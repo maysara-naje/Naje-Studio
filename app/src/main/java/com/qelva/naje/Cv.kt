@@ -22,6 +22,7 @@ import androidx.compose.animation.core.tween
 import androidx.compose.foundation.*
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.calculateZoom
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -1118,9 +1119,13 @@ fun CvStudio(preview: Boolean, startTab: Int = 0, gate: Boolean = false) {
                         )
                     } else {
                         // Chat message thread (G8-007, G8-008, G8-009, G8-010)
+                        val activeBubbleBar = remember { mutableStateOf<Any?>(null) }
+                        CompositionLocalProvider(LocalActiveBubbleBar provides activeBubbleBar) {
                         LazyColumn(
                             state = listState,
-                            modifier = Modifier.fillMaxSize(),
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .pointerInput(Unit) { detectTapGestures { if (activeBubbleBar.value != null) activeBubbleBar.value = null } },
                             contentPadding = PaddingValues(
                                 start = 14.dp,
                                 end = 14.dp,
@@ -1151,6 +1156,7 @@ fun CvStudio(preview: Boolean, startTab: Int = 0, gate: Boolean = false) {
                                     )
                                 }
                             }
+                        }
                         }
                     }
 
@@ -2158,14 +2164,35 @@ private fun CvAssistantTurn(
     val emerald600 = if (dark) Color(0xFF34D399) else Color(0xFF059669)
     val subtleColor = if (dark) Color(0xFF71717A) else Color(0xFFA1A1AA)
 
+    val activeBar = LocalActiveBubbleBar.current
+    val barOpen = activeBar?.value == turn.id
+
     Column(
         modifier = Modifier.fillMaxWidth(),
         verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
-        // Rich assistant markdown body (AssistantTextMessage equivalent)
-        CompositionLocalProvider(LocalReply provides onReply) {
-            RichText(turn.text)
+        // Black rounded assistant bubble (white text); action bar appears BELOW on tap.
+        Column(
+            modifier = Modifier
+                .widthIn(max = 336.dp)
+                .clip(BlackBubbleShape)
+                .background(BlackBubbleBg)
+                .then(if (dark) Modifier.border(1.dp, BlackBubbleDarkBorder, BlackBubbleShape) else Modifier)
+                .clickable {
+                    if (activeBar != null) activeBar.value = if (activeBar.value == turn.id) null else turn.id
+                }
+                .padding(horizontal = 16.dp, vertical = 12.dp),
+        ) {
+            CompositionLocalProvider(LocalOnDarkBubble provides true, LocalReply provides onReply) {
+                RichText(turn.text)
+            }
         }
+
+        BlackBubbleActionBar(
+            visible = barOpen,
+            copyText = turn.text,
+            onDismissBar = { activeBar?.value = null },
+        )
 
         // G8-007: Action check pills OR "تم تحديث: X"
         if (turn.actions.isNotEmpty()) {
@@ -2301,48 +2328,6 @@ private fun CvAssistantTurn(
                         )
                     }
                 }
-            }
-        }
-
-        // G8-009: Copy button + formatted timestamp row
-        val timeString = remember(turn.timestamp) {
-            if (turn.timestamp <= 0L) "" else runCatching {
-                DateFormat.getTimeFormat(ctx).format(Date(turn.timestamp))
-            }.getOrDefault("")
-        }
-        Row(
-            modifier = Modifier.padding(top = 2.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(10.dp),
-        ) {
-            Row(
-                modifier = Modifier
-                    .clip(RoundedCornerShape(6.dp))
-                    .clickable(onClick = onCopy)
-                    .padding(vertical = 2.dp, horizontal = 2.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(4.dp),
-            ) {
-                Icon(
-                    if (copied) LuCheck else LuCopy,
-                    null,
-                    Modifier.size(14.dp),
-                    tint = if (copied) Color(0xFF10B981) else subtleColor,
-                )
-                Text(
-                    text = if (copied) (if (Lang.en) "Copied" else "تم النسخ") else (if (Lang.en) "Copy" else "نسخ"),
-                    color = if (copied) Color(0xFF10B981) else subtleColor,
-                    fontSize = 11.sp,
-                    fontWeight = FontWeight.Medium,
-                )
-            }
-            if (timeString.isNotBlank()) {
-                Text(
-                    text = "· $timeString",
-                    color = subtleColor,
-                    fontSize = 11.sp,
-                    style = TextStyle(fontFeatureSettings = "tnum"),
-                )
             }
         }
     }

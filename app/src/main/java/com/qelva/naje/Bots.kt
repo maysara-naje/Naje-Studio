@@ -27,7 +27,9 @@ import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.horizontalScroll
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -1878,6 +1880,8 @@ private fun BotChat(
         }
 
         // Thread + transparent-area floating composer
+        val activeBubbleBar = remember { mutableStateOf<Any?>(null) }
+        CompositionLocalProvider(LocalActiveBubbleBar provides activeBubbleBar) {
         Box(Modifier.weight(1f).fillMaxWidth()) {
             if (tasks.isEmpty()) {
                 // G10-017: Role-based empty state (64dp BotMark, 16sp semibold name, 12sp muted role, 3 profile-aware starter cards)
@@ -1889,7 +1893,9 @@ private fun BotChat(
             } else {
                 LazyColumn(
                     state = listState,
-                    modifier = Modifier.fillMaxSize(),
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .pointerInput(Unit) { detectTapGestures { if (activeBubbleBar.value != null) activeBubbleBar.value = null } },
                     contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 104.dp),
                     verticalArrangement = Arrangement.spacedBy(16.dp),
                 ) {
@@ -1985,6 +1991,7 @@ private fun BotChat(
                     onAttach = { attachFile.launch("*/*") },
                 )
             }
+        }
         }
     }
 
@@ -2189,13 +2196,42 @@ private fun BotTaskTurn(
                 }
 
                 val body = shownNote(task.note.ifBlank { task.summary })
+                val activeBar = LocalActiveBubbleBar.current
+                val barOpen = activeBar?.value == task.id
+                val showStop = task.status == "running" && !task.id.startsWith("local_")
+                val showRetry = task.status == "failed" || task.status == "cancelled"
+                val showSkill = task.status == "completed" && humanNote(task.note.ifBlank { task.summary }).isNotBlank()
                 if (body.isNotBlank()) {
-                    CompositionLocalProvider(LocalReply provides onSendClarification) {
-                        RichText(body)
+                    Column(
+                        Modifier
+                            .widthIn(max = 336.dp)
+                            .clip(BlackBubbleShape)
+                            .background(BlackBubbleBg)
+                            .then(if (IsDark) Modifier.border(1.dp, BlackBubbleDarkBorder, BlackBubbleShape) else Modifier)
+                            .clickable {
+                                if (activeBar != null) activeBar.value = if (activeBar.value == task.id) null else task.id
+                            }
+                            .padding(horizontal = 16.dp, vertical = 12.dp),
+                    ) {
+                        CompositionLocalProvider(LocalOnDarkBubble provides true, LocalReply provides onSendClarification) {
+                            RichText(body)
+                        }
+                        if (task.status == "running") {
+                            InkCaret(blinking = !LocalStill.current)
+                        }
                     }
-                    if (task.status == "running") {
-                        InkCaret(blinking = !LocalStill.current)
+                    val extraActions = buildList {
+                        if (showRetry) add(Triple(Icons.Outlined.Refresh, b("إعادة", "Retry"), onRetry))
+                        if (isLatest) add(Triple(LuPencil, b("تعديل", "Edit"), onEdit))
+                        if (showSkill) add(Triple(LuSparkles, b("حفظ كمهارة", "Save as skill"), onSaveSkill))
                     }
+                    BlackBubbleActionBar(
+                        visible = barOpen,
+                        copyText = body,
+                        extraItems = extraActions,
+                        cost = task.usageCharged,
+                        onDismissBar = { activeBar?.value = null },
+                    )
                 }
 
                 Insufficient.parse(task.insufficientJson)?.let { InsufficientCard(it) }
@@ -2204,62 +2240,6 @@ private fun BotTaskTurn(
                     BotResultLinkView(link = link, onOpen = { url ->
                         runCatching { ctx.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url))) }
                     })
-                }
-
-                if (task.createdAt > 0L) {
-                    Text(
-                        text = clockTime(task.createdAt),
-                        color = W.muted,
-                        fontSize = 11.sp,
-                        fontFamily = FontFamily.Monospace,
-                        style = TextStyle(fontFeatureSettings = "tnum"),
-                    )
-                }
-
-                // G10-060: Completed reply footer with Copy button + 10sp mono tabular-nums usage line (balance stays drawer-only per RULE)
-                if (task.status == "completed" && body.isNotBlank()) {
-                    val footerTint = if (IsDark) Color(0xFF71717A) else Color(0xFFA1A1AA)
-                    Row(
-                        Modifier.padding(top = 2.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(12.dp),
-                    ) {
-                        Row(
-                            Modifier.clickable {
-                                copyToClipboard(ctx, bot.name, body)
-                                copiedReply = true
-                                scope.launch {
-                                    delay(1600)
-                                    copiedReply = false
-                                }
-                            },
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(4.dp),
-                        ) {
-                            Icon(
-                                if (copiedReply) LuCheck else LuCopy,
-                                null,
-                                tint = if (copiedReply) Color(0xFF10B981) else footerTint,
-                                modifier = Modifier.size(12.dp),
-                            )
-                            Text(
-                                if (copiedReply) b("تم النسخ", "Copied") else b("نسخ", "Copy"),
-                                color = footerTint,
-                                fontSize = 11.sp,
-                                fontWeight = FontWeight.Medium,
-                            )
-                        }
-                        task.usageCharged?.let { charged ->
-                            val formatted = String.format(Locale.US, "%.2f", charged)
-                            Text(
-                                text = b("التكلفة: $formatted نقطة", "Cost: $formatted points"),
-                                color = footerTint,
-                                fontSize = 10.sp,
-                                fontFamily = FontFamily.Monospace,
-                                style = TextStyle(fontFeatureSettings = "tnum"),
-                            )
-                        }
-                    }
                 }
 
                 // G10-023: Shot toggle + image display (max-h-56 = 224dp, object-contain, bordered elevated)
@@ -2322,11 +2302,8 @@ private fun BotTaskTurn(
                     }
                 }
 
-                // Action strip: Stop / Retry / Edit / Save as Skill
-                val showStop = task.status == "running" && !task.id.startsWith("local_")
-                val showRetry = task.status == "failed" || task.status == "cancelled"
-                val showSkill = task.status == "completed" && humanNote(task.note.ifBlank { task.summary }).isNotBlank()
-                if (showStop || showRetry || isLatest || showSkill) {
+                // Keep Stop inline while actively running; retry/edit/skill live in the tap-below action bar when a reply exists.
+                if (showStop || (body.isBlank() && (showRetry || isLatest))) {
                     Row(
                         Modifier.padding(top = 2.dp),
                         horizontalArrangement = Arrangement.spacedBy(14.dp),
@@ -2335,14 +2312,11 @@ private fun BotTaskTurn(
                         if (showStop) {
                             Text(b("إيقاف", "Stop"), color = W.muted, fontSize = 12.sp, modifier = Modifier.clickable(onClick = onCancel))
                         }
-                        if (showRetry) {
+                        if (body.isBlank() && showRetry) {
                             Text(b("إعادة", "Retry"), color = W.ink, fontSize = 12.sp, textDecoration = TextDecoration.Underline, modifier = Modifier.clickable(onClick = onRetry))
                         }
-                        if (isLatest) {
+                        if (body.isBlank() && isLatest) {
                             Text(b("تعديل", "Edit"), color = W.muted, fontSize = 12.sp, modifier = Modifier.clickable(onClick = onEdit))
-                        }
-                        if (showSkill) {
-                            Text(b("مهارة", "Skill"), color = W.muted, fontSize = 12.sp, modifier = Modifier.clickable(onClick = onSaveSkill))
                         }
                     }
                 }

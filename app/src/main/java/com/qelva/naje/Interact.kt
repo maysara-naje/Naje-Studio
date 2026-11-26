@@ -43,6 +43,119 @@ import org.json.JSONObject
 import kotlin.math.abs
 import kotlin.math.roundToInt
 
+/** Per-thread active black-bubble action bar key: tapping another bubble or the thread background clears it. */
+val LocalActiveBubbleBar = compositionLocalOf<MutableState<Any?>?> { null }
+
+/** Standard black rounded assistant bubble used ONLY in Build, Agent, Brand, Bot, and CV chats. */
+val BlackBubbleShape = RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp, bottomStart = 6.dp, bottomEnd = 20.dp)
+val BlackBubbleBg = Color(0xFF09090B)
+val BlackBubbleDarkBorder = Color(0x2EFFFFFF)
+
+/**
+ * Tap-revealed action bar (copy, like, dislike, share, ⋮) rendered OUTSIDE and BELOW a black assistant bubble.
+ */
+@Composable
+fun BlackBubbleActionBar(
+    visible: Boolean,
+    copyText: String,
+    voted: String? = null,
+    onVote: ((String) -> Unit)? = null,
+    onShare: (() -> Unit)? = null,
+    moreMenu: (@Composable (open: Boolean, onDismiss: () -> Unit) -> Unit)? = null,
+    extraItems: List<Triple<androidx.compose.ui.graphics.vector.ImageVector, String, () -> Unit>> = emptyList(),
+    cost: Double? = null,
+    tokensIn: Int? = null,
+    tokensOut: Int? = null,
+    onDismissBar: () -> Unit = {},
+) {
+    val ctx = LocalContext.current
+    val clip = LocalClipboardManager.current
+    val en = Lang.en
+    var copied by remember { mutableStateOf(false) }
+    var localVote by remember { mutableStateOf(voted) }
+    val effVote = voted ?: localVote
+    var more by remember { mutableStateOf(false) }
+    LaunchedEffect(copied) { if (copied) { kotlinx.coroutines.delay(1600); copied = false } }
+    LaunchedEffect(visible) { if (!visible) more = false }
+
+    AnimatedVisibility(
+        visible = visible,
+        enter = fadeIn(tween(180, easing = MotionEaseOut)) + expandVertically(tween(200, easing = MotionEaseOut)),
+        exit = fadeOut(tween(140, easing = MotionEaseOut)) + shrinkVertically(tween(160, easing = MotionEaseOut)),
+    ) {
+        Box(Modifier.padding(top = 8.dp)) {
+            Row(
+                Modifier
+                    .clip(RoundedCornerShape(14.dp))
+                    .background(if (IsDark) Color(0xFF18181B) else Color(0xFFF4F4F5))
+                    .border(1.dp, if (IsDark) Color(0xFF27272A) else Color(0xFFE4E4E7), RoundedCornerShape(14.dp))
+                    .padding(horizontal = 6.dp, vertical = 4.dp),
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                WIconBtn(
+                    if (copied) LuCheck else LuCopy,
+                    if (en) "Copy" else "نسخ",
+                    tint = if (copied) W.emerald else W.icon,
+                ) {
+                    clip.setText(AnnotatedString(copyText))
+                    copied = true
+                    android.widget.Toast.makeText(ctx, if (en) "Copied" else "تم النسخ", android.widget.Toast.LENGTH_SHORT).show()
+                }
+                WIconBtn(
+                    LuThumbsUp,
+                    if (en) "Helpful" else "مفيد",
+                    active = effVote == "up",
+                    tint = if (effVote == "up") W.ink else W.icon,
+                ) {
+                    localVote = if (effVote == "up") null else "up"
+                    onVote?.invoke("up")
+                }
+                WIconBtn(
+                    LuThumbsDown,
+                    if (en) "Not helpful" else "غير مفيد",
+                    active = effVote == "down",
+                    tint = if (effVote == "down") W.ink else W.icon,
+                ) {
+                    localVote = if (effVote == "down") null else "down"
+                    onVote?.invoke("down")
+                }
+                WIconBtn(
+                    LuShare2,
+                    if (en) "Share" else "مشاركة",
+                ) {
+                    if (onShare != null) onShare()
+                    else ctx.startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, copyText), if (en) "Share" else "مشاركة"))
+                    onDismissBar()
+                }
+                WIconBtn(
+                    LuEllipsisVertical,
+                    if (en) "More" else "المزيد",
+                    active = more,
+                ) { more = true }
+            }
+            if (moreMenu != null) {
+                moreMenu(more) { more = false }
+            } else {
+                MsgMoreMenu(
+                    open = more,
+                    dismiss = { more = false },
+                    onBranch = null,
+                    onRetry = null,
+                    onSearch = null,
+                    cost = cost,
+                    balance = LiveBalance.value,
+                    tokensIn = tokensIn,
+                    tokensOut = tokensOut,
+                    fav = null,
+                    onFav = {},
+                    extra = extraItems,
+                )
+            }
+        }
+    }
+}
+
 /** Per-message reactions + marks, persisted locally (and on the Firestore message when it has a remote id). */
 object Reactions {
     val map: SnapshotStateMap<Long, String> = mutableStateMapOf(); val marks = mutableStateMapOf<Long, Boolean>()
@@ -59,7 +172,7 @@ val REACTIONS = listOf("👍", "❤️", "😂", "😮", "🎉", "👎")
 
 /** Message chrome: swipe-to-reply (direction-aware, haptic at threshold, spring back), long-press sheet, reaction chip, highlight. */
 @OptIn(ExperimentalFoundationApi::class)
-@Composable fun MessageShell(m: Msg, highlighted: Boolean, onReply: (Msg) -> Unit, onQuoteTap: (Long) -> Unit, onRegenerate: (() -> Unit)?, onEdit: (() -> Unit)?, tapBar: Boolean = false, content: @Composable () -> Unit) {
+@Composable fun MessageShell(m: Msg, highlighted: Boolean, onReply: (Msg) -> Unit, onQuoteTap: (Long) -> Unit, onRegenerate: (() -> Unit)?, onEdit: (() -> Unit)?, tapBar: Boolean = false, onAssistantTap: (() -> Unit)? = null, content: @Composable () -> Unit) {
     var bar by remember { mutableStateOf(false) }; var react by remember { mutableStateOf(false) }
     val ctx = LocalContext.current; val hap = LocalHapticFeedback.current; val scope = rememberCoroutineScope(); LaunchedEffect(Unit) { Reactions.load(ctx) }
     val rtl = LocalLayoutDirection.current == LayoutDirection.Rtl; val dens = LocalDensity.current
@@ -80,8 +193,12 @@ val REACTIONS = listOf("👍", "❤️", "😂", "😮", "🎉", "👎")
                 ch.consume(); scope.launch { off.snapTo(nv) }
                 val now = abs(nv) >= th; if (now && !armed) hap.performHapticFeedback(HapticFeedbackType.LongPress); armed = now } }
             .combinedClickable(remember { androidx.compose.foundation.interaction.MutableInteractionSource() }, null,
-                // Owner notes: short tap = the message's bottom bar (user: edit/copy), long press = the reaction bar.
-                onClick = { if (user || tapBar) bar = !bar else showTime = !showTime },
+                // Owner notes: short tap = the message's bottom bar (user: edit/copy; black-bubble chats: tap-below action bar), long press = the reaction bar.
+                onClick = {
+                    if (!user && onAssistantTap != null) onAssistantTap()
+                    else if (user || tapBar) bar = !bar
+                    else showTime = !showTime
+                },
                 onLongClick = { hap.performHapticFeedback(HapticFeedbackType.LongPress); react = true }),
             horizontalAlignment = if (user) Alignment.End else Alignment.Start) {
             AnimatedVisibility(showTime, enter = fadeIn(tween(200, easing = MotionEaseOut)) + expandVertically(tween(200, easing = MotionEaseOut)), exit = fadeOut(tween(160, easing = MotionEaseOut)) + shrinkVertically(tween(160, easing = MotionEaseOut))) { Text(fmtTime(m.at), color = Tw.muted, fontSize = 11.sp, modifier = Modifier.padding(bottom = 4.dp, start = 4.dp, end = 4.dp)) }

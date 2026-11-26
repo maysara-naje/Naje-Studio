@@ -13,6 +13,7 @@ import androidx.compose.material.icons.filled.ThumbDown
 import androidx.compose.ui.geometry.isSpecified
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.foundation.gestures.detectDragGestures
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.ui.input.pointer.pointerInput
 
 import androidx.compose.foundation.gestures.transformable
@@ -1420,7 +1421,10 @@ fun ChatScreen(preview: Boolean, draft: String = "", sample: List<Msg> = emptyLi
         if (preview && extracted.isEmpty() && agentTab == "results") previewSampleArtifacts() else extracted
     }
     val dock = rememberComposerDock(); val dockH = dock.inset()
+    val activeBubbleBar = remember { mutableStateOf<Any?>(null) }
+    val isBlackBubbleStudio = isBuild || isAgent
     PushThread(list, dock)
+    CompositionLocalProvider(LocalActiveBubbleBar provides activeBubbleBar) {
     Box(Modifier.fillMaxSize()) {
     Column(Modifier.fillMaxSize()) {
         if (studio?.id == "agent") {
@@ -1466,13 +1470,20 @@ fun ChatScreen(preview: Boolean, draft: String = "", sample: List<Msg> = emptyLi
             )
             loading -> Box(Modifier.weight(1f).fillMaxWidth().padding(bottom = dockH), contentAlignment = Alignment.Center) { CircularProgressIndicator(Modifier.size(28.dp), strokeWidth = 2.5.dp) }
             msgs.isEmpty() -> EmptyChat(studio, Modifier.weight(1f).padding(bottom = dockH)) { input = it }
-            else -> LazyColumn(Modifier.weight(1f).fillMaxWidth(), state = list, contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 20.dp, bottom = 20.dp + dockH), verticalArrangement = Arrangement.spacedBy(18.dp)) {
+            else -> LazyColumn(
+                Modifier.weight(1f).fillMaxWidth().pointerInput(Unit) {
+                    detectTapGestures(onTap = { activeBubbleBar.value = null })
+                },
+                state = list,
+                contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 20.dp, bottom = 20.dp + dockH),
+                verticalArrangement = Arrangement.spacedBy(18.dp),
+            ) {
                 itemsIndexed(msgs, key = { _, it -> it.id }) { i, m ->
                 if (i == 0 || dayLabel(m.at) != dayLabel(msgs[i - 1].at)) {
                     Text(dayLabel(m.at), Modifier.fillMaxWidth().padding(vertical = 6.dp), color = Muted, fontSize = 12.sp, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
                 }
                 CompositionLocalProvider(LocalMsgId provides m.id) {
-                    MessageShell(m, hl == m.id, onReply = { quote = it; ComposerFocus.request() }, onQuoteTap = { qid -> val i2 = msgs.indexOfFirst { it.id == qid }; if (i2 >= 0) { hl = qid; scope.launch { list.animateScrollToItem(i2) } } }, onRegenerate = null, onEdit = if (m.role == "user") ({ busy = false; val i2 = msgs.indexOf(m); if (i2 >= 0) editUndo = msgs.subList(i2, msgs.size).toList(); input = m.text; if (i2 >= 0) while (msgs.size > i2) msgs.removeAt(msgs.size - 1); ComposerFocus.request() }) else null, tapBar = isBuildOrUi || isAgent || isDeveloper) {
+                    MessageShell(m, hl == m.id, onReply = { quote = it; ComposerFocus.request() }, onQuoteTap = { qid -> val i2 = msgs.indexOfFirst { it.id == qid }; if (i2 >= 0) { hl = qid; scope.launch { list.animateScrollToItem(i2) } } }, onRegenerate = null, onEdit = if (m.role == "user") ({ busy = false; val i2 = msgs.indexOf(m); if (i2 >= 0) editUndo = msgs.subList(i2, msgs.size).toList(); input = m.text; if (i2 >= 0) while (msgs.size > i2) msgs.removeAt(msgs.size - 1); ComposerFocus.request() }) else null, tapBar = !isBlackBubbleStudio && (isBuildOrUi || isDeveloper), onAssistantTap = if (isBlackBubbleStudio) ({ activeBubbleBar.value = if (activeBubbleBar.value == m.id) null else m.id }) else null) {
                         MessageView(
                             m,
                             busy || sandboxRunning,
@@ -1480,6 +1491,7 @@ fun ChatScreen(preview: Boolean, draft: String = "", sample: List<Msg> = emptyLi
                             onApprove = { runPlan(m) },
                             balance = LiveBalance.value,
                             buildChrome = isBuildOrUi,
+                            blackBubble = isBlackBubbleStudio,
                             onRunSandbox = if (isDeveloper) ({ runSandbox() }) else null,
                             onRollbackSnapshot = if (isDeveloper && workspaceId != null) ({ snapId: String -> rollbackSnapshot(snapId) }) else null,
                         )
@@ -1708,6 +1720,7 @@ fun ChatScreen(preview: Boolean, draft: String = "", sample: List<Msg> = emptyLi
                 onDismiss = { showModelSheet = false },
             )
         }
+    }
     }
     }
 }
@@ -1991,10 +2004,13 @@ private fun WebTool(onClick: () -> Unit, icon: @Composable () -> Unit) {
 @OptIn(ExperimentalFoundationApi::class)
 fun MessageView(m: Msg, busy: Boolean, onQuick: (String) -> Unit, onApprove: () -> Unit, onRegenerate: (() -> Unit)? = null, onEdit: (() -> Unit)? = null, onOpenVideo: (String) -> Unit = {}, onVersions: (() -> Unit)? = null, fav: Boolean? = null, onFav: () -> Unit = {}, voted: String? = null, onVote: (String) -> Unit = {},
                 onBranch: (() -> Unit)? = null, onSearch: (() -> Unit)? = null, balance: Double? = null, buildChrome: Boolean = false,
+                blackBubble: Boolean = false,
                 onRunSandbox: (() -> Unit)? = null, onRollbackSnapshot: ((String) -> Unit)? = null) {
     val ctx = LocalContext.current; val clip = androidx.compose.ui.platform.LocalClipboardManager.current
     val topReq = remember { androidx.compose.foundation.relocation.BringIntoViewRequester() }
     val scopeTop = rememberCoroutineScope()
+    val activeBar = LocalActiveBubbleBar.current
+    val isDark = IsDark
     if (m.role == "user") {
         Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.End) {
             if (m.media.size >= 2) ImageDeck(m.media, alignEnd = true, width = 220.dp)
@@ -2009,21 +2025,41 @@ fun MessageView(m: Msg, busy: Boolean, onQuick: (String) -> Unit, onApprove: () 
         }
         return
     }
-    // Owner note (Build): replies sit in bubbles like the user's messages.
-    Column(Modifier.fillMaxWidth().semantics { contentDescription = tr(R.string.s_766df3f4) }.bringIntoViewRequester(topReq).then(if (buildChrome) Modifier.padding(end = 28.dp).clip(RoundedCornerShape(16.dp)).background(Raised).padding(horizontal = 14.dp, vertical = 10.dp) else Modifier)) {
+    val useBlackBubble = blackBubble && m.kind != "error" && m.kind != "insufficient"
+    val bubbleMod = when {
+        useBlackBubble -> Modifier
+            .padding(end = 24.dp)
+            .widthIn(max = 340.dp)
+            .clip(BlackBubbleShape)
+            .background(BlackBubbleBg)
+            .then(if (isDark) Modifier.border(1.dp, BlackBubbleDarkBorder, BlackBubbleShape) else Modifier)
+            .padding(horizontal = 16.dp, vertical = 12.dp)
+        buildChrome -> Modifier.padding(end = 28.dp).clip(RoundedCornerShape(16.dp)).background(Raised).padding(horizontal = 14.dp, vertical = 10.dp)
+        else -> Modifier.fillMaxWidth()
+    }
+    Column(Modifier.fillMaxWidth().semantics { contentDescription = tr(R.string.s_766df3f4) }.bringIntoViewRequester(topReq), horizontalAlignment = Alignment.Start) {
+        Column(bubbleMod) {
+            CompositionLocalProvider(
+                LocalOnDarkBubble provides useBlackBubble,
+                LocalContentColor provides if (useBlackBubble) Color.White else Ink,
+            ) {
         if (m.kind == "error") Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(MaterialTheme.colorScheme.errorContainer.copy(alpha = .35f)).padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
             Icon(Icons.Outlined.ErrorOutline, null, tint = MaterialTheme.colorScheme.error, modifier = Modifier.size(18.dp)); Spacer(Modifier.width(8.dp))
             Text(m.text, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
             if (onRegenerate != null && !busy) TextButton(onRegenerate) { Text(tr(R.string.ct_retry_btn)) } }
         else if (m.kind == "insufficient") InsufficientCard(Insufficient.parse(m.text) ?: Insufficient(0.0, 0.0, true, false, 0.0, null, null, m.text, m.text))
         else if (m.kind == "note") CompositionLocalProvider(LocalReply provides onQuick) { RichText(m.text) }
-        else { if (hasTimeline(m)) ThoughtTimeline(m, PreviewFlags.screen == "thinking-open")
+        else { if (hasTimeline(m) && !useBlackBubble) ThoughtTimeline(m, PreviewFlags.screen == "thinking-open")
             val ui = parseUi(m.text); if (ui.first.isNotBlank()) CompositionLocalProvider(LocalReply provides onQuick) { RichText(ui.first) }
             ui.second?.let { html ->
-                // Website UiChatPanel (type ui): compact «تم بناء التطبيق» card that jumps to رؤية / ملفات.
-                if (buildChrome) BuildResultCard() else UiPreview(html)
+                CompositionLocalProvider(LocalOnDarkBubble provides false) {
+                    // Website UiChatPanel (type ui): compact «تم بناء التطبيق» card that jumps to رؤية / ملفات.
+                    if (buildChrome) BuildResultCard() else UiPreview(html)
+                }
             }
             if (m.memoryNotes.isNotEmpty()) MemoryChips(m.memoryNotes) }
+            }
+        }
         if (m.quick.isNotEmpty()) Row(Modifier.padding(top = 10.dp).horizontalScroll(rememberScrollState())) {
             m.quick.forEach { q -> SuggestionChip({ onQuick(q) }, { Text(q) }, Modifier.padding(end = 8.dp)) } }
         m.proposal?.takeIf { m.kind == "proposal" }?.let { ProposalCard(it, busy, onApprove) }
@@ -2141,11 +2177,40 @@ fun MessageView(m: Msg, busy: Boolean, onQuick: (String) -> Unit, onApprove: () 
                 Text(if (Lang.en) "Back to top of this reply" else "ارجع لأعلى الرد", fontSize = 12.sp, color = Muted)
             }
         }
-        // web MessageBubble action row: copy · up · down · volume · share · ⋮ — 30dp r8 buttons, 18dp lucide at #52525B, gap 12, 8 below.
+        // web MessageBubble action row: copy · up · down · volume · share · ⋮
+        // For black-bubble chats (Build, Agent): NEVER shown inline/inside — appears BELOW only on bubble tap.
         val hasContentOrDoc = m.text.isNotBlank() || m.media.isNotEmpty() || docData != null || sbJson != null
-        if (hasContentOrDoc && !(busy && onRegenerate == null && m.text.isEmpty() && m.media.isEmpty() && docData == null && sbJson == null)) Box(Modifier.padding(top = 20.dp)) {
+        val canShowActions = hasContentOrDoc && !(busy && onRegenerate == null && m.text.isEmpty() && m.media.isEmpty() && docData == null && sbJson == null)
+        val shareText = m.text.ifBlank { docData?.optString("title").orEmpty() }
+        if (canShowActions && blackBubble) {
+            BlackBubbleActionBar(
+                visible = activeBar?.value == m.id,
+                copyText = shareText,
+                voted = voted,
+                onVote = onVote,
+                onDismissBar = { activeBar?.value = null },
+                moreMenu = { more, dismissMore ->
+                    MsgMoreMenu(
+                        more,
+                        dismissMore,
+                        onBranch = onBranch,
+                        onRetry = onRegenerate,
+                        onSearch = onSearch,
+                        cost = m.cost,
+                        balance = balance,
+                        tokensIn = m.tokIn,
+                        tokensOut = m.tokOut,
+                        fav = fav,
+                        onFav = onFav,
+                        extra = listOfNotNull(
+                            onVersions?.let { v -> Triple(LuRefreshCw, tr(R.string.s_70c71ac7), v) },
+                            onRunSandbox?.takeIf { !busy }?.let { run -> Triple(Icons.Outlined.PlayArrow, if (Lang.en) "Run in sandbox" else "شغّل بالصندوق الرملي", run) },
+                        ),
+                    )
+                },
+            )
+        } else if (canShowActions) Box(Modifier.padding(top = 20.dp)) {
             var more by remember { mutableStateOf(PreviewFlags.screen == "msgmenu" || PreviewFlags.screen == "msgcost") }
-            val shareText = m.text.ifBlank { docData?.optString("title").orEmpty() }
             Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             var copied by remember { mutableStateOf(false) }
             LaunchedEffect(copied) { if (copied) { kotlinx.coroutines.delay(1600); copied = false } }

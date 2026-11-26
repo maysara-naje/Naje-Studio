@@ -1106,7 +1106,7 @@ fun UiBillingReceiptCard(
                             color = rowCol,
                             fontSize = 12.sp,
                         )
-                        if (codeTokensFormatted.isNotEmpty()) {
+                        if ((UserFlags.admin || UserTier.isAdmin) && codeTokensFormatted.isNotEmpty()) {
                             Text(
                                 "($codeTokensFormatted ${if (en) "tokens" else "رمز"})",
                                 color = metaCol,
@@ -1286,7 +1286,7 @@ fun UiBillingReceiptCard(
                             modifier = Modifier.weight(1f).padding(start = 8.dp),
                         )
                     }
-                    if ((breakdown.code.inputTokens ?: 0) > 0) {
+                    if ((UserFlags.admin || UserTier.isAdmin) && (breakdown.code.inputTokens ?: 0) > 0) {
                         Row(
                             Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.SpaceBetween,
@@ -1493,7 +1493,8 @@ private val LuStarFilled: ImageVector by lazy {
                             fontWeight = FontWeight.SemiBold,
                         )
                     }
-                    if (hasUsage) {
+                    val isAdmin = UserFlags.admin || UserTier.isAdmin
+                    if (isAdmin && hasUsage) {
                         Box(Modifier.fillMaxWidth().height(1.dp).background(if (dark) Color(0xFF27272A) else Color(0xB3E4E4E7)))
                         val tokCol = if (dark) Color(0xFFA1A1AA) else Color(0xFF52525B)
                         Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
@@ -1510,7 +1511,7 @@ private val LuStarFilled: ImageVector by lazy {
                             }
                         }
                     }
-                    if (usageLines.isNotEmpty()) {
+                    if (isAdmin && usageLines.isNotEmpty()) {
                         Box(Modifier.fillMaxWidth().height(1.dp).background(if (dark) Color(0xFF27272A) else Color(0xB3E4E4E7)))
                         val tokCol = if (dark) Color(0xFFA1A1AA) else Color(0xFF52525B)
                         Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {

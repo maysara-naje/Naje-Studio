@@ -1885,7 +1885,7 @@ fun Composer(input: String, onInput: (String) -> Unit, busy: Boolean, studio: St
                 // FINAL owner layout (absolute, never flips): visual LEFT = send, mic; visual RIGHT = model chip, +.
                 androidx.compose.runtime.CompositionLocalProvider(androidx.compose.ui.platform.LocalLayoutDirection provides androidx.compose.ui.unit.LayoutDirection.Ltr) {
                 Row(Modifier.fillMaxWidth().padding(start = 8.dp, end = 8.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                    val showTalk = !hasText && !busy && Caps.live
+                    val showTalk = !hasText && !busy && studio == null
                     val face = when { showTalk -> "talk"; ready -> "go"; else -> "idle" }
                     val view = androidx.compose.ui.platform.LocalView.current
                     PopSwap(face) {

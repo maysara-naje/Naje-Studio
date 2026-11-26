@@ -80,15 +80,46 @@ import kotlinx.coroutines.withContext
 import org.json.JSONArray
 import org.json.JSONObject
 
+/** Thinking depth options matching website NajeModelTierSelector.tsx. */
+data class TextThinkingOpt(val id: String, val short: String, val ar: String, val en: String)
+val TEXT_THINKING_OPTIONS = listOf(
+    TextThinkingOpt("low", "Low", "سريع", "Fast"),
+    TextThinkingOpt("medium", "Medium", "متوازن", "Balanced"),
+    TextThinkingOpt("high", "High", "عميق", "Deep"),
+    TextThinkingOpt("xhigh", "Max", "أقصى عمق", "Max"),
+)
+fun defaultThinkingForTier(tier: String): String = when (tier) {
+    "lite" -> "low"
+    "core" -> "medium"
+    "max", "ultra" -> "high"
+    else -> "medium"
+}
+fun thinkingOptionsForTier(tier: String): List<TextThinkingOpt> =
+    if (tier == "lite") TEXT_THINKING_OPTIONS.filter { it.id != "xhigh" } else TEXT_THINKING_OPTIONS
+fun formatThinkingDepth(level: String): String = when (level) {
+    "low" -> "Low"
+    "high" -> "High"
+    "xhigh" -> "Max"
+    else -> "Medium"
+}
+
 /** Settings state of one web chat (mirrors Chat.tsx + *ChatPanel.tsx). */
 class GenSettings {
-    var textTier by mutableStateOf("lite"); var grounding by mutableStateOf(false); var thinkDeep by mutableStateOf(false)
+    var textTier by mutableStateOf("lite"); var textThinkingLevel by mutableStateOf("low"); var grounding by mutableStateOf(false); var thinkDeep by mutableStateOf(false)
     var imageModel by mutableStateOf("spectra"); var imageQuality by mutableStateOf("standard"); var imageSpeedMode by mutableStateOf("fast"); var imagePreset by mutableStateOf(""); var aspect by mutableStateOf("1:1")
     var videoModel by mutableStateOf("veo"); var videoRes by mutableStateOf("720p"); var videoDur by mutableStateOf("4"); var videoAspect by mutableStateOf("16:9")
     var voiceMode by mutableStateOf("single"); var voiceTier by mutableStateOf("core"); var voice by mutableStateOf("Kore"); var spk1 by mutableStateOf("Puck"); var spk2 by mutableStateOf("Kore")
     var spk1Name by mutableStateOf(tr(R.string.s_6b58ccd2)); var spk2Name by mutableStateOf(tr(R.string.s_30779869)); var delivery by mutableStateOf("default")
     var uiTier by mutableStateOf("core"); var uiMode by mutableStateOf("build")
     var docFormat by mutableStateOf("deck"); var textDocType by mutableStateOf("none"); var slides by mutableStateOf("8"); var pages by mutableStateOf("5"); var paper by mutableStateOf("a4")
+    fun setTierAndPower(type: String, tierId: String, level: String? = null) {
+        val safeLevel = (level ?: defaultThinkingForTier(tierId)).let { if (tierId == "lite" && it == "xhigh") "high" else it }
+        if (type in listOf("ui", "document")) uiTier = tierId else textTier = tierId
+        textThinkingLevel = safeLevel
+        thinkDeep = safeLevel == "high" || safeLevel == "xhigh"
+    }
+    fun activeThinkingLevelFor(tierId: String): String =
+        if (tierId == "lite" && textThinkingLevel == "xhigh") "high" else textThinkingLevel
     fun activeDocType(chatType: String): String = if (chatType == "document") docFormat else textDocType
     fun setActiveDocType(chatType: String, v: String) {
         if (chatType == "document") docFormat = v
@@ -103,15 +134,20 @@ class GenSettings {
         "text", "general" -> listOf(modelLabel(type) to true)
         else -> emptyList() }
     fun modelLabel(type: String) = when (type) {
-        "image" -> IMAGE_MODELS.firstOrNull { it.id == imageModel }?.label ?: "Naje Imagine"; "video" -> VIDEO_MODELS.firstOrNull { it.id == videoModel }?.label ?: videoModel
-        "voice" -> VOICE_TIERS.firstOrNull { it.id == voiceTier }?.label ?: voiceTier; "ui", "document" -> TEXT_TIERS.firstOrNull { it.id == uiTier }?.label ?: uiTier; else -> TEXT_TIERS.firstOrNull { it.id == textTier }?.label ?: textTier }
+        "image" -> IMAGE_MODELS.firstOrNull { it.id == imageModel }?.label ?: "Naje Imagine"
+        "video" -> VIDEO_MODELS.firstOrNull { it.id == videoModel }?.label ?: videoModel
+        "voice" -> VOICE_TIERS.firstOrNull { it.id == voiceTier }?.label ?: voiceTier
+        "ui", "document" -> (TEXT_TIERS.firstOrNull { it.id == uiTier }?.label ?: uiTier) + " · " + formatThinkingDepth(activeThinkingLevelFor(uiTier))
+        else -> (TEXT_TIERS.firstOrNull { it.id == textTier }?.label ?: textTier) + " · " + formatThinkingDepth(activeThinkingLevelFor(textTier))
+    }
     fun body(type: String, prompt: String, chatId: String?, history: JSONArray, files: JSONArray, clientAssistantMsgId: String? = null) = JSONObject().put("chatId", chatId).put("prompt", prompt).put("type", type)
         .put("history", history).put("files", files).put("enableSearchGrounding", false).put("autoSearch", type == "text" || type == "general").put("textRiskAcknowledged", false).apply {
             if (!clientAssistantMsgId.isNullOrBlank()) put("clientAssistantMsgId", clientAssistantMsgId)
             ActiveSkill.id?.let { if (type == "text" || type == "general" || type == "document" || type == "ui") put("skill_id", it) }
             when (type) {
-                "text" -> { put("model", textTier); put("config", JSONObject().put("aspectRatio", aspect).put("quality", imageQuality)) }
-                "ui" -> { put("model", uiTier); put("mode", uiMode); put("config", JSONObject().put("aspectRatio", aspect).put("quality", imageQuality)) }
+                "text", "general" -> { put("model", textTier); put("thinkingLevel", activeThinkingLevelFor(textTier)); put("config", JSONObject().put("aspectRatio", aspect).put("quality", imageQuality)) }
+                "ui" -> { put("model", uiTier); put("mode", uiMode); put("thinkingLevel", activeThinkingLevelFor(uiTier)); put("config", JSONObject().put("aspectRatio", aspect).put("quality", imageQuality)) }
+                "document" -> { put("model", uiTier); put("thinkingLevel", activeThinkingLevelFor(uiTier)) }
                 "image" -> { val ar = IMAGE_PRESETS.firstOrNull { it.id == imagePreset && it.id.isNotEmpty() }?.hint ?: aspect
                     put("model", imageModel); put("preset", imagePreset); put("config", JSONObject().put("aspectRatio", ar).put("quality", imageQuality).put("preset", imagePreset).put("speedMode", if (imageSpeedMode == "high") "high" else "fast")) }
                 "video" -> { put("model", videoModel); put("config", JSONObject().put("aspectRatio", if (videoAspect == "9:16") "9:16" else "16:9").put("resolution", videoRes)); put("duration", videoDur) }
@@ -1442,6 +1478,8 @@ fun WebChatScreen(preview: Boolean, type: String, draft: String = "", sample: Li
             attachOpen = attachMenu,
             onAttachDismiss = { attachMenu = false },
             onLiveCall = { isLiveCallActive = true },
+            voiceMode = st.voiceMode,
+            onOpenDualDialogue = if (type == "voice") ({ showDualSpeakersModal = true }) else null,
             imageSpeedMode = st.imageSpeedMode,
             onToggleImageSpeed = if (type == "image" && !TempChat.on) ({
                 st.imageSpeedMode = if (st.imageSpeedMode == "high") "fast" else "high"
@@ -1948,7 +1986,7 @@ private val LuZapImg: androidx.compose.ui.graphics.vector.ImageVector by lazy {
 
 @Composable
 @OptIn(ExperimentalLayoutApi::class, ExperimentalFoundationApi::class)
-fun WebComposer(input: String, onInput: (String) -> Unit, busy: Boolean, onStop: (() -> Unit)? = null, type: String, files: List<ComposerFile>, onAttach: () -> Unit, onMic: (() -> Unit)? = null, onMicLong: (() -> Unit)? = null, style: String? = null, onStyle: () -> Unit = {}, onRemove: (Int) -> Unit, onSettings: () -> Unit, grounding: Boolean, controls: List<Pair<String, Boolean>> = emptyList(), onModel: () -> Unit = {}, chips: List<Pair<String, String>> = emptyList(), onChip: (String) -> Unit = {}, cost: String? = null, activeChip: String? = null, overlay: (@Composable () -> Unit)? = null, actions: List<Triple<String, androidx.compose.ui.graphics.vector.ImageVector, () -> Unit>> = emptyList(), onGrounding: () -> Unit, onSend: () -> Unit, hasPaste: Boolean = false, uiMode: String? = null, onUiMode: ((String) -> Unit)? = null, inbox: (@Composable () -> Unit)? = null, attachOpen: Boolean = false, onAttachDismiss: () -> Unit = {}, attachPanel: (@Composable () -> Unit)? = null, onLiveCall: (() -> Unit)? = null, imageSpeedMode: String = "fast", onToggleImageSpeed: (() -> Unit)? = null, liveActivity: String? = null) =
+fun WebComposer(input: String, onInput: (String) -> Unit, busy: Boolean, onStop: (() -> Unit)? = null, type: String, files: List<ComposerFile>, onAttach: () -> Unit, onMic: (() -> Unit)? = null, onMicLong: (() -> Unit)? = null, style: String? = null, onStyle: () -> Unit = {}, onRemove: (Int) -> Unit, onSettings: () -> Unit, grounding: Boolean, controls: List<Pair<String, Boolean>> = emptyList(), onModel: () -> Unit = {}, chips: List<Pair<String, String>> = emptyList(), onChip: (String) -> Unit = {}, cost: String? = null, activeChip: String? = null, overlay: (@Composable () -> Unit)? = null, actions: List<Triple<String, androidx.compose.ui.graphics.vector.ImageVector, () -> Unit>> = emptyList(), onGrounding: () -> Unit, onSend: () -> Unit, hasPaste: Boolean = false, uiMode: String? = null, onUiMode: ((String) -> Unit)? = null, inbox: (@Composable () -> Unit)? = null, attachOpen: Boolean = false, onAttachDismiss: () -> Unit = {}, attachPanel: (@Composable () -> Unit)? = null, onLiveCall: (() -> Unit)? = null, voiceMode: String = "single", onOpenDualDialogue: (() -> Unit)? = null, imageSpeedMode: String = "fast", onToggleImageSpeed: (() -> Unit)? = null, liveActivity: String? = null) =
     Column(Modifier.fillMaxWidth()) {
     Spacer(Modifier.fillMaxWidth().height(4.dp))
     Box(Modifier.fillMaxWidth().background(androidx.compose.ui.graphics.Color.Transparent).padding(start = 10.dp, end = 10.dp, top = 4.dp, bottom = 8.dp)) {
@@ -2002,16 +2040,34 @@ fun WebComposer(input: String, onInput: (String) -> Unit, busy: Boolean, onStop:
             val hasText = input.isNotBlank() || hasPaste
             val waiting = files.any { it.loading }
             val canSend = hasText && (!waiting || busy)
-            val showTalk = input.isBlank() && !busy && Caps.live && textBox
+            val showTalk = input.isBlank() && !busy && textBox
             @Composable fun SendOrStop() {
                 val key = when { showTalk -> "talk"; canSend -> "go"; else -> "idle" }
                 val view = androidx.compose.ui.platform.LocalView.current
                 PopSwap(key) {
                 when {
-                    // Owner (t403u): the call button is black (ink) like the web's primary action, not blue.
-                    showTalk -> Box(Modifier.size(32.dp).pressScale(.92f).clip(androidx.compose.foundation.shape.CircleShape).background(W.ink).clickable { onLiveCall?.invoke() ?: run { LiveCall.open = true } }
-                        .semantics { contentDescription = if (Lang.en) "Live call with NAJE" else "مكالمة مباشرة مع ناجي" }, contentAlignment = Alignment.Center) {
-                        Icon(NajeCallWave, null, Modifier.size(18.dp), tint = W.inverse) }
+                    // Restored core-chat dialogue («حوار») button — visible whenever text input is empty & idle (matches TextChatPanel.tsx).
+                    showTalk -> Row(
+                        Modifier
+                            .height(32.dp)
+                            .pressScale(.92f)
+                            .clip(androidx.compose.foundation.shape.CircleShape)
+                            .background(W.ink)
+                            .clickable { onLiveCall?.invoke() ?: run { LiveCall.open = true } }
+                            .padding(horizontal = 10.dp)
+                            .semantics { contentDescription = if (Lang.en) "Dialogue with NAJE" else "حوار مباشر مع ناجي" },
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(5.dp),
+                    ) {
+                        Icon(NajeCallWave, null, Modifier.size(16.dp), tint = W.inverse)
+                        Text(
+                            if (Lang.en) "Talk" else "حوار",
+                            color = W.inverse,
+                            fontSize = 11.sp,
+                            fontWeight = FontWeight.Bold,
+                            maxLines = 1,
+                        )
+                    }
                     else -> Box(Modifier.size(32.dp).pressScale(.92f).clip(androidx.compose.foundation.shape.CircleShape).background(if (canSend) W.ink else W.zinc300).clickable(enabled = canSend) {
                         Haptic.confirm(view); onSend()
                     }.semantics { contentDescription = if (Lang.en) "Send" else "إرسال" }, contentAlignment = Alignment.Center) {
@@ -2040,8 +2096,8 @@ fun WebComposer(input: String, onInput: (String) -> Unit, busy: Boolean, onStop:
             }
             @Composable fun TextModelChip() {
                 controls.firstOrNull { it.second }?.let { (label, _) ->
-                    // web model chip: h21, 10sp/700, #F4F4F5 on #D4D4D8, r12.
-                    Text(label.removeSuffix(" ⚡").trim().let { bidiIsolate(it) }.take(18), Modifier.pressScale().clip(RoundedCornerShape(12.dp)).background(if (activeChip == "model") W.ink else W.zinc100).border(1.dp, W.zinc300, RoundedCornerShape(12.dp))
+                    // web model chip: h21, 10sp/700, #F4F4F5 on #D4D4D8, r12 — shows tier + active power level (e.g. Naje Core · Medium).
+                    Text(label.removeSuffix(" ⚡").trim().let { bidiIsolate(it) }.take(28), Modifier.pressScale().clip(RoundedCornerShape(12.dp)).background(if (activeChip == "model") W.ink else W.zinc100).border(1.dp, W.zinc300, RoundedCornerShape(12.dp))
                         .combinedClickable(onClick = onModel, onLongClick = onModel).padding(horizontal = 10.dp, vertical = 2.dp),
                         color = if (activeChip == "model") W.inverse else W.zinc700, fontSize = 10.sp, lineHeight = 15.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.Bold, maxLines = 1)
                 }
@@ -2057,8 +2113,28 @@ fun WebComposer(input: String, onInput: (String) -> Unit, busy: Boolean, onStop:
             CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
             @Composable fun MediaChips() {
                 if (type == "voice") {
-                    Box(Modifier.size(32.dp).clip(RoundedCornerShape(10.dp)).background(if (activeChip == "voice") Ink else androidx.compose.ui.graphics.Color.Transparent).border(1.dp, if (activeChip == "voice") Ink else Line, RoundedCornerShape(10.dp)).clickable { onChip("voice") }, contentAlignment = Alignment.Center) {
-                        Icon(Icons.Outlined.Tune, null, Modifier.size(16.dp), tint = if (activeChip == "voice") Paper else Ink)
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        if (onOpenDualDialogue != null) {
+                            val isDual = voiceMode == "dual"
+                            Row(
+                                Modifier
+                                    .height(32.dp)
+                                    .pressScale(.94f)
+                                    .clip(RoundedCornerShape(10.dp))
+                                    .background(if (isDual) Ink else androidx.compose.ui.graphics.Color.Transparent)
+                                    .border(1.dp, if (isDual) Ink else Line, RoundedCornerShape(10.dp))
+                                    .clickable(onClick = onOpenDualDialogue)
+                                    .padding(horizontal = 9.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(4.dp),
+                            ) {
+                                Icon(Icons.Outlined.Groups, null, Modifier.size(15.dp), tint = if (isDual) Paper else Ink)
+                                Text(if (Lang.en) "Dialogue" else "حوار", color = if (isDual) Paper else Ink, fontSize = 11.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+                            }
+                        }
+                        Box(Modifier.size(32.dp).clip(RoundedCornerShape(10.dp)).background(if (activeChip == "voice") Ink else androidx.compose.ui.graphics.Color.Transparent).border(1.dp, if (activeChip == "voice") Ink else Line, RoundedCornerShape(10.dp)).clickable { onChip("voice") }, contentAlignment = Alignment.Center) {
+                            Icon(Icons.Outlined.Tune, null, Modifier.size(16.dp), tint = if (activeChip == "voice") Paper else Ink)
+                        }
                     }
                     return
                 }
@@ -2272,11 +2348,12 @@ fun WebComposer(input: String, onInput: (String) -> Unit, busy: Boolean, onStop:
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-/** §B5: model sheet — NAJE name, purpose, tiny plan badge, trailing point cost. Selected = grey fill + check. No provider names. */
+/** §B5: model sheet — NAJE name, purpose, tiny plan badge, trailing point cost + per-model power selector (Low/Medium/High/Max, matching NajeModelTierSelector.tsx). No provider names. */
 fun ModelSheet(type: String, st: GenSettings, dismiss: () -> Unit) = ModalBottomSheet(dismiss, containerColor = Tile, dragHandle = { NajeGrabber() }) {
     data class ModelRow(val id: String, val name: String, val purpose: String, val badge: String?, val cost: String, val set: () -> Unit)
     fun loc(ar: String, en: String) = if (Lang.en) en else ar
-    Column(Modifier.padding(horizontal = 16.dp).padding(bottom = 28.dp)) {
+    val isTextLike = UserFlags.type(type) !in listOf("image", "video", "voice")
+    Column(Modifier.verticalScroll(rememberScrollState()).padding(horizontal = 16.dp).padding(bottom = 28.dp)) {
         Text(tr(R.string.s_0663b269), style = MaterialTheme.typography.titleMedium, color = Ink, modifier = Modifier.padding(bottom = 12.dp, start = 4.dp))
         val rows: List<ModelRow> = when (UserFlags.type(type)) {
             "image" -> listOf(
@@ -2292,9 +2369,10 @@ fun ModelSheet(type: String, st: GenSettings, dismiss: () -> Unit) = ModalBottom
                 ModelRow(o.id, o.label, if (o.id == "pro") loc("أداء صوتي أغنى", "Richer delivery") else loc("صوت طبيعي وسريع", "Natural and fast"), if (o.id == "pro") loc("Pro وفوق", "Pro+") else null, "—") { st.voiceTier = o.id }
             }
             else -> {
-                val setT: (String) -> Unit = if (type in listOf("ui", "document")) ({ st.uiTier = it }) else ({ st.textTier = it })
                 TEXT_TIERS.map { o ->
-                    ModelRow(o.id, o.label, o.hint, when (o.id) { "max", "pro" -> loc("Pro وفوق", "Pro+"); "ultra" -> "Ultra"; else -> null }, "—") { setT(o.id) }
+                    ModelRow(o.id, o.label, o.hint, when (o.id) { "max", "pro" -> loc("Pro وفوق", "Pro+"); "ultra" -> "Ultra"; else -> null }, "—") {
+                        st.setTierAndPower(type, o.id)
+                    }
                 }
             }
         }
@@ -2307,16 +2385,66 @@ fun ModelSheet(type: String, st: GenSettings, dismiss: () -> Unit) = ModalBottom
         }
         rows.forEach { r ->
             val on = r.id == sel
-            Row(Modifier.fillMaxWidth().padding(bottom = 8.dp).clip(RoundedCornerShape(14.dp)).background(Tile)
-                .border(if (on) 1.5.dp else 1.dp, if (on) Ink else Line, RoundedCornerShape(14.dp))
-                .clickable { r.set(); dismiss() }.padding(horizontal = 14.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-                Column(Modifier.weight(1f)) {
-                    Text(r.name, color = Ink, style = MaterialTheme.typography.bodyLarge, fontWeight = if (on) FontWeight.SemiBold else FontWeight.Medium)
-                    if (r.purpose.isNotBlank()) Text(r.purpose, color = Muted, fontSize = 13.sp, lineHeight = 18.sp, modifier = Modifier.padding(top = 2.dp))
+            Column(
+                Modifier
+                    .fillMaxWidth()
+                    .padding(bottom = 10.dp)
+                    .clip(RoundedCornerShape(14.dp))
+                    .background(Tile)
+                    .border(if (on) 1.5.dp else 1.dp, if (on) Ink else Line, RoundedCornerShape(14.dp))
+                    .clickable { r.set(); dismiss() }
+                    .padding(horizontal = 14.dp, vertical = 12.dp),
+            ) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f)) {
+                        Text(r.name, color = Ink, style = MaterialTheme.typography.bodyLarge, fontWeight = if (on) FontWeight.SemiBold else FontWeight.Medium)
+                        if (r.purpose.isNotBlank()) Text(r.purpose, color = Muted, fontSize = 13.sp, lineHeight = 18.sp, modifier = Modifier.padding(top = 2.dp))
+                    }
+                    r.badge?.let { Text(it, color = Muted, fontSize = 12.sp, modifier = Modifier.padding(horizontal = 8.dp)) }
+                    if (r.cost.isNotBlank() && r.cost != "—") Text(r.cost, color = Muted, fontSize = 13.sp)
+                    if (on) Icon(Icons.Outlined.Check, null, tint = Ink, modifier = Modifier.padding(start = 8.dp).size(18.dp))
                 }
-                r.badge?.let { Text(it, color = Muted, fontSize = 12.sp, modifier = Modifier.padding(horizontal = 8.dp)) }
-                if (r.cost.isNotBlank() && r.cost != "—") Text(r.cost, color = Muted, fontSize = 13.sp)
-                if (on) Icon(Icons.Outlined.Check, null, tint = Ink, modifier = Modifier.padding(start = 8.dp).size(18.dp))
+                // Model power selector (Low / Medium / High / Max) for EVERY text model, matching NajeModelTierSelector.tsx
+                if (isTextLike) {
+                    val opts = thinkingOptionsForTier(r.id)
+                    val curLevel = if (on) st.activeThinkingLevelFor(r.id) else null
+                    Row(
+                        Modifier.fillMaxWidth().padding(top = 10.dp),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    ) {
+                        opts.forEach { opt ->
+                            val picked = on && curLevel == opt.id
+                            Column(
+                                Modifier
+                                    .weight(1f)
+                                    .clip(RoundedCornerShape(10.dp))
+                                    .background(if (picked) Ink else Field)
+                                    .border(1.dp, if (picked) Ink else Line, RoundedCornerShape(10.dp))
+                                    .clickable {
+                                        st.setTierAndPower(type, r.id, opt.id)
+                                        dismiss()
+                                    }
+                                    .padding(horizontal = 6.dp, vertical = 6.dp),
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                            ) {
+                                Text(
+                                    opt.short,
+                                    color = if (picked) Paper else Ink,
+                                    fontSize = 11.sp,
+                                    fontFamily = FontFamily.Monospace,
+                                    fontWeight = FontWeight.Bold,
+                                    maxLines = 1,
+                                )
+                                Text(
+                                    if (Lang.en) opt.en else opt.ar,
+                                    color = if (picked) Paper.copy(alpha = .82f) else Muted,
+                                    fontSize = 10.sp,
+                                    maxLines = 1,
+                                )
+                            }
+                        }
+                    }
+                }
             }
         }
     }

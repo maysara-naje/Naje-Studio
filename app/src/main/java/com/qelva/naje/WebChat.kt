@@ -485,11 +485,14 @@ fun WebChatScreen(preview: Boolean, type: String, draft: String = "", sample: Li
     fun micLong() { micLang = if (micLang.startsWith("ar")) "en" else "ar"; android.widget.Toast.makeText(ctx, if (Lang.en) "Dictation: ${if (micLang.startsWith("ar")) "Arabic" else "English"}" else "الإملاء: ${if (micLang.startsWith("ar")) "عربي" else "إنجليزي"}", android.widget.Toast.LENGTH_SHORT).show() }
     /** Naje Lite instant layer: model-chosen reaction on the user's message + (for heavy work or mid-run messages) a short human reply. */
     var liteAcks by remember { mutableIntStateOf(0) }
-    fun converseTurn(um: Msg, raw: String, starting: Boolean = false, running: Boolean = false, show: Boolean = true) = AppScope.scope.launch {
+    fun converseTurn(um: Msg, raw: String, starting: Boolean = false, running: Boolean = false, show: Boolean = true, reactionOnly: Boolean = false) = AppScope.scope.launch {
         val hist = msgs.filter { it.text.isNotBlank() && it.kind != "progress" }.map { (if (it.role == "user") "user" else "assistant") to it.text }
-        val t = Converse.turn(type.ifBlank { "chat" }, hist.dropLast(if (show) 1 else 0), listOf(raw), null, running, if (running) activity else null) ?: return@launch
-        t.reaction?.let { if (show) Reactions.map[um.id] = it }
-        if ((starting || running) && t.reply.isNotBlank()) { val i = msgs.indexOf(um); val ack = Msg("assistant", t.reply, kind = "note")
+        val t = Converse.turn(type.ifBlank { "chat" }, hist.dropLast(if (show) 1 else 0), listOf(raw), null, running, if (running) activity else null)
+        val picked = t?.reaction?.takeIf { it.isNotBlank() } ?: Converse.suggestReaction(raw)
+        if (picked != null && show && Reactions.map[um.id] == null) {
+            Reactions.set(appCtx, um, picked, fromNaje = true)
+        }
+        if (!reactionOnly && t != null && (starting || running) && t.reply.isNotBlank()) { val i = msgs.indexOf(um); val ack = Msg("assistant", t.reply, kind = "note")
             if (running) liteAcks++
             if (i >= 0 && i < msgs.size) msgs.add(i + 1, ack) else msgs.add(ack) }
     }
@@ -589,7 +592,12 @@ fun WebChatScreen(preview: Boolean, type: String, draft: String = "", sample: Li
         val sentFiles = JSONArray().apply { src?.let { put(JSONObject().put("name", "source_image.png").put("data", it).put("mimeType", "image/png")) }; files.forEach { o -> if (!o.optBoolean("loading")) { val fid = o.optLong("id"); put(JSONObject().put("name", o.optString("name")).put("mimeType", o.optString("mimeType")).put("data", payloads[fid] ?: o.optString("data")).apply { o.optString("path").takeIf { it.isNotBlank() }?.let { put("path", it) } }) } } }; val fileNames = files.map { it.optString("name") }; val files0 = files.toList(); files.clear(); thumbs.clear(); prog.clear(); payloads.clear()
         val fileBody = files0.mapNotNull { it.optString("excerpt").takeIf { s -> s.isNotBlank() } }.joinToString("\n\n").take(16000)
         if (!resend) { val upImgs = (0 until sentFiles.length()).map { sentFiles.getJSONObject(it) }.filter { it.optString("mimeType").startsWith("image/") && it.optString("name") != "source_image.png" }.map { f -> f.optString("data").let { d -> if (d.startsWith("data:")) d else "data:${f.optString("mimeType")};base64,$d" } }
-            val um = Msg("user", raw, media = upImgs, attach = fileNames.filterNot { nm -> files0.any { it.optString("name") == nm && it.optString("mimeType").startsWith("image/") } }, quote = q?.text?.take(140), quoteId = q?.id, fileBody = fileBody); msgs.add(um); if (type != "text" && type != "general" && type != "image" && type != "video" && type != "voice") converseTurn(um, raw, starting = true) }; if (!asIs) input = ""; busy = true; activity = null
+            val um = Msg("user", raw, media = upImgs, attach = fileNames.filterNot { nm -> files0.any { it.optString("name") == nm && it.optString("mimeType").startsWith("image/") } }, quote = q?.text?.take(140), quoteId = q?.id, fileBody = fileBody); msgs.add(um)
+            if (type == "text" || type == "general" || type == "image" || type == "video" || type == "voice") {
+                if (!preview) converseTurn(um, raw, starting = false, reactionOnly = true)
+            } else {
+                converseTurn(um, raw, starting = true)
+            } }; if (!asIs) input = ""; busy = true; activity = null
         slow = false; polling = false
         if (!preview && !temp) {
             val rid = remoteId
@@ -623,7 +631,7 @@ fun WebChatScreen(preview: Boolean, type: String, draft: String = "", sample: Li
             } else if (type == "document" && st.docFormat == "none") Decision("text", prompt = t)
             else Decision(if (type == "document") "document" else type, prompt = t)
             // Smart reaction: the router model judged this message needs no reply ("تمام", "ok", thanks) → react on it instead of answering.
-            if (type == "text" && !resend && d.react != null && fileNames.isEmpty()) { msgs.lastOrNull { it.role == "user" }?.let { um -> Reactions.set(appCtx, um, d.react)
+            if (type == "text" && !resend && d.react != null && fileNames.isEmpty()) { msgs.lastOrNull { it.role == "user" }?.let { um -> Reactions.set(appCtx, um, d.react, fromNaje = true)
                     // Keep it in history like any turn: the user's message, carrying Naje's reaction (web reads messages.reaction).
                     val cid = remoteId ?: (if (temp) null else runCatching { Backend.newChat(type, t.take(40)) }.getOrNull()?.also { assignRemoteId(it) })
                     cid?.let { c -> runCatching { val mid = Backend.saveMessage(c, "user", t, JSONObject().put("reaction", d.react).put("reactedBy", "naje"))

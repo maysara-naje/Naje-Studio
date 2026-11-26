@@ -747,11 +747,11 @@ object Backend {
     suspend fun decide(prompt: String, hasFiles: Boolean): Decision? {
         return try {
         val j = withTimeout(8_000) {
-            call("/v1/decide", JSONObject().put("task", "chat_route").put("text", prompt.take(4000)).put("has_files", hasFiles))
+            call("/v1/decide", JSONObject().put("task", "chat_route").put("text", prompt.take(4000)).put("has_files", hasFiles).put("encourage_reaction", true))
         }
         val tool = j.optString("tool").let { if (it == "chat") "text" else it }
         if (tool !in listOf("text", "image", "voice", "ui", "document", "video")) return null
-        val react = j.optString("react").trim().takeIf { it.isNotEmpty() && it.length <= 8 && it.none { c -> c.isLetterOrDigit() } && !prompt.contains('?') && !prompt.contains('؟') && prompt.length <= 40 && prompt.trim().split(Regex("\\s+")).size <= 4 && !Regex("(?i)^\\s*(هلا|هلو|أهلا|اهلا|أهلين|اهلين|مرحبا|مرحباً|السلام|سلام|hi|hello|hey|hala|salam)").containsMatchIn(prompt) && !Regex("(?i)\\b(but|wrong|send|change|again|no)\\b|بس |لكن|غلط|ابعت|ارسل|غيّر|غير |عدّل|عدل|مش |لا$").containsMatchIn(prompt.trim()) }
+        val react = j.optString("react").trim().takeIf { it.isNotEmpty() && it.length <= 16 && it.none { c -> c in 'a'..'z' || c in 'A'..'Z' || c in '0'..'9' } && !prompt.contains('?') && !prompt.contains('؟') && prompt.length <= 160 && prompt.trim().split(Regex("\\s+")).size <= 24 && !Regex("(?i)\\b(but|wrong|change|again)\\b|بس |لكن|غلط|غيّر|غير |عدّل|عدل").containsMatchIn(prompt.trim()) }
         Decision(tool, j.optString("model").ifBlank { null }, j.optString("quality").ifBlank { null }, j.optString("aspect").ifBlank { null }, j.optString("doc_format").ifBlank { null },
             j.optInt("slides").takeIf { it in 1..40 }, j.optInt("pages").takeIf { it in 1..25 }, j.optString("voice").ifBlank { null }, j.optBoolean("search"), prompt, byModel = true, react = react)
     } catch (e: kotlinx.coroutines.CancellationException) {

@@ -321,14 +321,18 @@ fun studioChips(ctx: Context, s: JSONObject): List<String> {
 
 // ───────────────────────── Chat bubbles: user = dark, Naje Brand = light ─────────────────────────
 
-/** Naje's emoji tapback on a user bubble: a small pill tucked just under the bubble's bottom corner; pops in with a springy overshoot. */
-@Composable fun ReactionPill(emoji: String, modifier: Modifier = Modifier) {
+/** Naje's emoji tapback on a user bubble: a small pill tucked just under the bubble's bottom corner; tapping opens the reaction info sheet. */
+@Composable fun ReactionPill(emoji: String, modifier: Modifier = Modifier, isNajeOnUser: Boolean = true, onChangeEmoji: (() -> Unit)? = null, onRemove: (() -> Unit)? = null) {
     // Owner bug "two odd dots": never draw an empty/ellipsis pill.
     if (emoji.isBlank() || emoji.trim() in setOf("…", "..", "...", "··", "•", "• •")) return
     val still = LocalStill.current
     val sc = remember(emoji) { androidx.compose.animation.core.Animatable(if (still) 1f else .25f) }
+    var showInfo by remember { mutableStateOf(false) }
     LaunchedEffect(emoji) { if (!still) sc.animateTo(1f, androidx.compose.animation.core.spring(dampingRatio = .38f, stiffness = 520f)) }
-    Text(emoji, modifier.graphicsLayer { scaleX = sc.value; scaleY = sc.value }.clip(CircleShape).background(W.canvas).border(1.dp, W.line, CircleShape).padding(horizontal = 7.dp, vertical = 2.dp), fontSize = 13.sp)
+    Text(emoji, modifier.graphicsLayer { scaleX = sc.value; scaleY = sc.value }.clip(CircleShape).background(W.canvas).border(1.dp, W.line, CircleShape).clickable { showInfo = true }.padding(horizontal = 7.dp, vertical = 2.dp), fontSize = 13.sp)
+    if (showInfo) {
+        ReactionInfoSheet(emoji = emoji, isNajeOnUser = isNajeOnUser, onChangeEmoji = onChangeEmoji, onRemove = onRemove, onDismiss = { showInfo = false })
+    }
 }
 
 private val UserShape = RoundedCornerShape(topStart = 22.dp, topEnd = 22.dp, bottomStart = 22.dp, bottomEnd = 7.dp)
@@ -358,7 +362,7 @@ private val NajeShape = RoundedCornerShape(topStart = 22.dp, topEnd = 22.dp, bot
     val hap = androidx.compose.ui.platform.LocalHapticFeedback.current; val dens = androidx.compose.ui.platform.LocalDensity.current
     val activeBar = LocalActiveBubbleBar.current
     val key = barKey ?: remember { Any() }
-    var localBar by remember { mutableStateOf(false) }; var react by remember { mutableStateOf(false) }
+    var localBar by remember { mutableStateOf(false) }; var react by remember { mutableStateOf(false) }; var fullPicker by remember { mutableStateOf(false) }
     val barOpen = if (!user && activeBar != null) activeBar.value == key else localBar
     fun toggleBar() {
         if (!user && activeBar != null) {
@@ -373,10 +377,17 @@ private val NajeShape = RoundedCornerShape(topStart = 22.dp, topEnd = 22.dp, bot
                 onClick = { toggleBar() }, onLongClick = { if (onReact != null) { hap.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.LongPress); react = true } }))
             if (react && onReact != null) androidx.compose.ui.window.Popup(alignment = if (user) Alignment.TopEnd else Alignment.TopStart, offset = androidx.compose.ui.unit.IntOffset(0, with(dens) { -54.dp.roundToPx() }),
                 onDismissRequest = { react = false }, properties = androidx.compose.ui.window.PopupProperties(focusable = true)) {
-                Row(Modifier.shadow(10.dp, RoundedCornerShape(24.dp)).clip(RoundedCornerShape(24.dp)).background(W.elevated).border(1.dp, W.line, RoundedCornerShape(24.dp)).padding(horizontal = 6.dp, vertical = 4.dp)) {
+                Row(Modifier.shadow(10.dp, RoundedCornerShape(24.dp)).clip(RoundedCornerShape(24.dp)).background(W.elevated).border(1.dp, W.line, RoundedCornerShape(24.dp)).padding(horizontal = 6.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
                     Converse.PALETTE.forEach { e -> Text(e, fontSize = 21.sp, modifier = Modifier.clip(CircleShape).background(if (current == e) W.ink.copy(alpha = .08f) else androidx.compose.ui.graphics.Color.Transparent)
-                        .clickable { onReact(if (current == e) null else e); react = false }.padding(6.dp)) } }
+                        .clickable { onReact(if (current == e) null else e); react = false }.padding(6.dp)) }
+                    Box(Modifier.size(34.dp).clip(CircleShape).clickable { react = false; fullPicker = true }, contentAlignment = Alignment.Center) {
+                        Icon(LuPlus, bt("أي إيموجي", "Any emoji"), Modifier.size(16.dp), tint = W.ink)
+                    }
+                }
             }
+        }
+        if (fullPicker && onReact != null) {
+            FullEmojiPickerSheet(current = current, onPick = { e -> onReact(e) }, onDismiss = { fullPicker = false })
         }
         if (user) {
             androidx.compose.animation.AnimatedVisibility(barOpen) {
@@ -497,7 +508,7 @@ fun brandGroups(feed: List<BrandFeed>): List<List<BrandFeed>> {
                 }
                 BrandTap(m.text, false, reactions[id], { e -> onReact(m, e) }, barKey = "talk:$id") { tap -> BrandNajeBubble(tap) {
                     RichText(m.text) } }
-                reactions[id]?.let { e -> ReactionPill(e, Modifier.padding(top = 3.dp, start = 10.dp).clickable { onReact(m, null) }) }
+                reactions[id]?.let { e -> ReactionPill(e, Modifier.padding(top = 3.dp, start = 10.dp), isNajeOnUser = false, onRemove = { onReact(m, null) }) }
             }
         }
     }

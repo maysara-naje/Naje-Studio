@@ -2152,16 +2152,25 @@ private fun BotTaskTurn(
             horizontalArrangement = Arrangement.spacedBy(10.dp),
             verticalAlignment = Alignment.Top,
         ) {
-            BotMark(
-                kind = bot.avatar,
-                color = bot.color,
-                size = 28.dp,
-                modifier = Modifier.padding(top = 2.dp),
-                state = when (task.status) {
-                    "running" -> "thinking"
-                    "failed" -> "error"
-                    else -> "idle"
+            AgentThinkingIcon(
+                section = "bot",
+                running = task.status == "running",
+                thought = task.steps.joinToString("\n") { stepTitle(it) }.ifBlank { WorkLive.log },
+                stepLabels = task.steps.map { stepTitle(it) },
+                onOpenCustomSteps = onOpenSteps,
+                customAvatar = {
+                    BotMark(
+                        kind = bot.avatar,
+                        color = bot.color,
+                        size = 28.dp,
+                        state = when (task.status) {
+                            "running" -> "thinking"
+                            "failed" -> "error"
+                            else -> "idle"
+                        },
+                    )
                 },
+                modifier = Modifier.padding(top = 2.dp),
             )
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 if (task.steps.isNotEmpty()) {

@@ -483,7 +483,15 @@ fun brandGroups(feed: List<BrandFeed>): List<List<BrandFeed>> {
             val id = m.key ?: "${m.who}:${m.at}"; val user = m.who == "user"
             if (user) BrandTap(m.text, true, null, null) { tap -> BrandUserBubble(reactions[id], tap) { Text(m.text, color = W.ink, fontSize = 15.5.sp, lineHeight = 24.sp) } }
             else Column(Modifier.fillMaxWidth().padding(bottom = if (reactions[id] != null) 10.dp else 0.dp), horizontalAlignment = Alignment.Start) {
-                if (m.who == "designer" && m.tone == "question") Text(bt("سؤال من المصمّم", "The designer asks"), color = W.muted, fontSize = 11.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(bottom = 3.dp, start = 6.dp))
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.padding(bottom = 3.dp, start = 4.dp)) {
+                    AgentThinkingIcon(
+                        section = "brand",
+                        running = BgTasks.items.any { it.section == "brand" && it.status == "running" },
+                        thought = WorkLive.log,
+                        stepLabels = BgTasks.items.firstOrNull { it.section == "brand" }?.lines.orEmpty(),
+                    )
+                    if (m.who == "designer" && m.tone == "question") Text(bt("سؤال من المصمّم", "The designer asks"), color = W.muted, fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
+                }
                 BrandTap(m.text, false, reactions[id], { e -> onReact(m, e) }, barKey = "talk:$id") { tap -> BrandNajeBubble(tap) {
                     RichText(m.text) } }
                 reactions[id]?.let { e -> ReactionPill(e, Modifier.padding(top = 3.dp, start = 10.dp).clickable { onReact(m, null) }) }

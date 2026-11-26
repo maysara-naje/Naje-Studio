@@ -638,8 +638,37 @@ fun NajeReasoningIndicator(
                 modifier = Modifier.size(16.dp),
             )
         }
-        // Standing rule: intentionally omit the in-thread pulsing "N" row (`!isDone` logo);
-        // live work stays inside the header bot icon (BgHeaderIcon).
+        // Live reasoning snippet preview while streaming (turns "Thinking" into live snippets of the reasoning stream)
+        if (!isDone && timelineNodes.isNotEmpty()) {
+            val latestBody = timelineNodes.last().text
+                .lineSequence()
+                .map { cleanInlineHeadline(it) }
+                .firstOrNull { it.isNotBlank() && it != currentTickerHeadline }
+                .orEmpty()
+            if (latestBody.isNotBlank()) {
+                Text(
+                    text = latestBody.take(140),
+                    color = if (dark) Color(0xFFA1A1AA) else Color(0xFF71717A),
+                    fontSize = 12.5.sp,
+                    lineHeight = 18.sp,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier
+                        .padding(horizontal = 4.dp)
+                        .clickable { sheetOpen = true },
+                )
+            }
+        }
+        // Pulsing N directly below the thinking/reasoning ticker while waiting or streaming in normal chat
+        if (!isDone) {
+            Box(
+                modifier = Modifier
+                    .padding(horizontal = 4.dp, vertical = 2.dp)
+                    .clickable { sheetOpen = true },
+            ) {
+                NajeThinking(size = 24.dp, preview = still)
+            }
+        }
     }
 
     if (sheetOpen) {

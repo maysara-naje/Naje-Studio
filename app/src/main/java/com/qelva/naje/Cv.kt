@@ -1202,6 +1202,21 @@ fun CvStudio(preview: Boolean, startTab: Int = 0, gate: Boolean = false) {
                                 },
                             )
                         }
+                        if (thinking && turns.lastOrNull()?.role != "assistant") {
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 16.dp, vertical = 4.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                AgentThinkingIcon(
+                                    section = "cv",
+                                    running = true,
+                                    thought = WorkLive.log,
+                                    stepLabels = BgTasks.items.firstOrNull { it.section == "cv" }?.lines.orEmpty(),
+                                )
+                            }
+                        }
                         CvComposerDock(
                             draft = draft,
                             onDraftChange = { draft = it },
@@ -2171,6 +2186,14 @@ private fun CvAssistantTurn(
         modifier = Modifier.fillMaxWidth(),
         verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
+        if (turn.actions.isNotEmpty() || !turn.updatedFact.isNullOrBlank()) {
+            AgentThinkingIcon(
+                section = "cv",
+                running = false,
+                thought = turn.updatedFact.orEmpty().ifBlank { WorkLive.log },
+                stepLabels = turn.actions,
+            )
+        }
         // Black rounded assistant bubble (white text); action bar appears BELOW on tap.
         Column(
             modifier = Modifier

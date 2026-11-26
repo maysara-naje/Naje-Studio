@@ -1676,6 +1676,22 @@ fun ChatScreen(preview: Boolean, draft: String = "", sample: List<Msg> = emptyLi
                 onOpenSources = { agentTab = "sources" },
             )
         }
+        if (isBlackBubbleStudio && busy && msgs.lastOrNull()?.role != "assistant") {
+            Row(
+                Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp, vertical = 4.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.Start,
+            ) {
+                AgentThinkingIcon(
+                    section = if (isBuild) "build" else "agent",
+                    running = true,
+                    thought = WorkLive.log,
+                    stepLabels = BgTasks.items.firstOrNull { it.status == "running" }?.lines.orEmpty(),
+                )
+            }
+        }
         Composer(input, { input = it }, busy && !detached, studio, mode, { mode = it; decidedMode = null }, tier, { tier = it }, onAttach = { picker.launch(arrayOf("*/*")) },
             onAttachUris = ::attachUris,
             tiers = if (isDeveloper) DEV_TIERS else if (isBuild || isUiDesign || isAgent) listOf("Naje Core" to "core", "Naje Max" to "max") else TIERS,
@@ -2038,6 +2054,15 @@ fun MessageView(m: Msg, busy: Boolean, onQuick: (String) -> Unit, onApprove: () 
         else -> Modifier.fillMaxWidth()
     }
     Column(Modifier.fillMaxWidth().semantics { contentDescription = tr(R.string.s_766df3f4) }.bringIntoViewRequester(topReq), horizontalAlignment = Alignment.Start) {
+        if (useBlackBubble && (m.thought.isNotBlank() || m.steps.isNotEmpty() || (busy && m.text.isBlank()))) {
+            AgentThinkingIcon(
+                section = if (buildChrome) "build" else "agent",
+                running = busy && m.text.isBlank(),
+                thought = m.thought,
+                steps = m.steps,
+                modifier = Modifier.padding(bottom = 4.dp),
+            )
+        }
         Column(bubbleMod) {
             CompositionLocalProvider(
                 LocalOnDarkBubble provides useBlackBubble,
@@ -2064,7 +2089,7 @@ fun MessageView(m: Msg, busy: Boolean, onQuick: (String) -> Unit, onApprove: () 
             m.quick.forEach { q -> SuggestionChip({ onQuick(q) }, { Text(q) }, Modifier.padding(end = 8.dp)) } }
         m.proposal?.takeIf { m.kind == "proposal" }?.let { ProposalCard(it, busy, onApprove) }
         m.proposal?.optJSONArray("questions")?.takeIf { m.kind == "clarify" }?.let { ClarifyCard(it, busy, onQuick) }
-        if (m.steps.isNotEmpty() && !hasTimeline(m)) StepList(m.steps)
+        if (m.steps.isNotEmpty() && !hasTimeline(m) && !useBlackBubble) StepList(m.steps)
         if (wantsReceipt(m, parseUi(m.text).second != null)) CostReceipt(m, PreviewFlags.screen == "receipt-open")
         m.videoPrompt?.let { vp -> Button({ onOpenVideo(vp) }, Modifier.padding(top = 12.dp).heightIn(min = 48.dp), shape = RoundedCornerShape(12.dp)) {
             Icon(Icons.Outlined.Movie, null, Modifier.size(18.dp)); Spacer(Modifier.width(8.dp)); Text(tr(R.string.s_cff554aa)) } }

@@ -682,6 +682,16 @@ private object BrandSamples {
                 val note: String? = null // owner note: no price lines; real token cost is metered
                 val smart = if (legacyKinds && (autoKind || editing)) listOfNotNull(if (!editing) shownKind?.first else null, decided?.optString("image_strategy")?.let { brandStrategyLabel(it) }) else emptyList()
                 val core = "Naje Core" to "core"
+                if ((busy || briefBusy) && session.feed.lastOrNull() !is BrandFeed.Lite && talk.lastOrNull()?.who != "designer") {
+                    Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                        AgentThinkingIcon(
+                            section = "brand",
+                            running = true,
+                            thought = WorkLive.log,
+                            stepLabels = BgTasks.items.firstOrNull { it.section == "brand" }?.lines.orEmpty(),
+                        )
+                    }
+                }
                 Composer(input, { input = it }, (busy && job?.optString("status") != "running") || briefBusy, studio, if (autoKind) autoLabel else kind.first, {},
                     core, {}, onAttach = { if (attachments.size < 6) picker.launch(BRAND_FILE_TYPES) }, tiers = listOf(core),
                     menu = menu, note = null, modeRows = false, glass = true, holdSend = attachments.any { it.loading },

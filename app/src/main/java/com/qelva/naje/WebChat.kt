@@ -1139,7 +1139,8 @@ fun WebChatScreen(preview: Boolean, type: String, draft: String = "", sample: Li
                             NajeInsufficientErrorCard(Insufficient.parse(m.text) ?: Insufficient(0.0, 0.0, true, false, 0.0, null, null, m.text, m.text))
                         } else {
                         Column(Modifier.fillMaxWidth()) {
-                        val showReasoning = m.role == "assistant" && m.kind !in listOf("error", "insufficient", "note") && hasTimeline(m)
+                        val showReasoning = m.role == "assistant" && m.kind !in listOf("error", "insufficient", "note") &&
+                            (hasTimeline(m) || (last && busy && !detached && type in listOf("text", "general", "ui", "document")))
                         if (showReasoning) {
                             val uiHtml = remember(m.text) { parseUi(m.text).second.orEmpty() }
                             NajeReasoningIndicator(
@@ -1218,13 +1219,23 @@ fun WebChatScreen(preview: Boolean, type: String, draft: String = "", sample: Li
                         LiveCallDraftBubbles(liveCallDraft!!)
                     }
                 }
-                // G2-104 + standing rule: No in-thread pulsing "N"/"ناجي عم يفكر" row; live work/heartbeat/retries show inside the header bot icon (BgHeaderIcon).
+                // Normal chat thinking indicator: while waiting show "Thinking" with the pulsing N under it,
+                // then transition seamlessly into live snippets of the reasoning stream.
                 if (busy && !detached) item {
-                    val streaming = msgs.lastOrNull()?.let { it.role == "assistant" && it.text.isNotBlank() && it.media.isEmpty() } == true
+                    val lastMsg = msgs.lastOrNull()
+                    val streaming = lastMsg?.let { it.role == "assistant" && it.text.isNotBlank() && it.media.isEmpty() } == true
+                    val hasAssistantTail = lastMsg?.role == "assistant" && lastMsg.kind !in listOf("error", "insufficient", "note")
                     if (streaming && queued.isEmpty()) {
                         InkCaret(blinking = !LocalStill.current)
                     } else {
                         Column {
+                            if (!hasAssistantTail && type in listOf("text", "general", "ui", "document")) {
+                                NajeReasoningIndicator(
+                                    chatType = type.ifBlank { "text" },
+                                    isStreaming = true,
+                                    liveActivity = activity.orEmpty(),
+                                )
+                            }
                             when (type) {
                                 "image" -> InkPlaceholder("image", st.aspect.split(":").let { (it.getOrNull(0)?.toFloatOrNull() ?: 1f) / (it.getOrNull(1)?.toFloatOrNull() ?: 1f) }, null)
                                 "video" -> Column {

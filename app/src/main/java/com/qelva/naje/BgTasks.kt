@@ -287,10 +287,11 @@ fun BgTasks.eyes(id: String? = null): String {
     if (WorkLive.open) ThinkingSheet { WorkLive.open = false }
 }
 
-/** Header bot icon: visible whenever matching background work is running. Tap opens live thinking; long-press opens task list. */
+/** Header bot icon: visible whenever matching background work is running. Tap 1 opens live thinking; tap again or long-press opens steps/task list. */
 @OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
 @Composable fun BgHeaderIcon(modifier: Modifier = Modifier, section: String? = null) {
     var open by remember { mutableStateOf(PreviewFlags.sub == "bg-open") }
+    var nextTapSteps by remember { mutableStateOf(false) }
     LaunchedEffect(Unit) { while (true) { BgTasks.sweep(); kotlinx.coroutines.delay(30_000) } }
     val running = BgTasks.items.firstOrNull { it.status == "running" && (section == null || it.section == section) }
     var lastTask by remember { mutableStateOf<BgTask?>(null) }
@@ -325,8 +326,17 @@ fun BgTasks.eyes(id: String? = null): String {
             modifier = Modifier
                 .size(36.dp)
                 .combinedClickable(
-                    onClick = { WorkLive.focus(task.id); WorkLive.open = true },
-                    onLongClick = { open = true }
+                    onClick = {
+                        if (nextTapSteps) {
+                            nextTapSteps = false
+                            open = true
+                        } else {
+                            nextTapSteps = true
+                            WorkLive.focus(task.id)
+                            WorkLive.open = true
+                        }
+                    },
+                    onLongClick = { nextTapSteps = false; open = true }
                 ),
             contentAlignment = Alignment.Center
         ) {
@@ -343,6 +353,191 @@ fun BgTasks.eyes(id: String? = null): String {
     }
     if (open) BgTaskSheet { open = false }
     if (WorkLive.open) ThinkingSheet { WorkLive.open = false }
+}
+
+/**
+ * Agent thinking/steps icon for Build, Agent, Brand, Bot, and CV chats:
+ * - Single tap: opens Thinking sheet
+ * - Tap again (or long press): opens Steps sheet
+ * Attaches to a reply when a reply exists, otherwise sits in the header or just above the composer.
+ */
+@OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class, ExperimentalMaterial3Api::class)
+@Composable fun AgentThinkingIcon(
+    section: String,
+    running: Boolean,
+    thought: String = "",
+    steps: List<Step> = emptyList(),
+    stepLabels: List<String> = emptyList(),
+    onOpenCustomSteps: (() -> Unit)? = null,
+    customAvatar: (@Composable () -> Unit)? = null,
+    modifier: Modifier = Modifier,
+) {
+    val still = LocalStill.current
+    var showThinking by remember { mutableStateOf(false) }
+    var showSteps by remember { mutableStateOf(false) }
+    var nextTapSteps by remember { mutableStateOf(false) }
+    val infiniteTransition = rememberInfiniteTransition(label = "agentIconAnim")
+    val scale by infiniteTransition.animateFloat(
+        initialValue = 1f,
+        targetValue = if (running && !still) 1.07f else 1f,
+        animationSpec = infiniteRepeatable(tween(1300, easing = FastOutSlowInEasing), RepeatMode.Reverse),
+        label = "agentScale",
+    )
+    val bob by infiniteTransition.animateFloat(
+        initialValue = 0f,
+        targetValue = if (running && !still) -2f else 0f,
+        animationSpec = infiniteRepeatable(tween(1050, easing = FastOutSlowInEasing), RepeatMode.Reverse),
+        label = "agentBob",
+    )
+    fun openSteps() {
+        nextTapSteps = false
+        if (onOpenCustomSteps != null) onOpenCustomSteps() else showSteps = true
+    }
+    fun openThinking() {
+        nextTapSteps = true
+        showThinking = true
+    }
+    Box(
+        modifier = modifier
+            .size(32.dp)
+            .combinedClickable(
+                onClick = { if (nextTapSteps) openSteps() else openThinking() },
+                onLongClick = { openSteps() },
+            ),
+        contentAlignment = Alignment.Center,
+    ) {
+        Box(
+            Modifier.graphicsLayer {
+                scaleX = scale
+                scaleY = scale
+                translationY = bob
+            },
+        ) {
+            if (customAvatar != null) customAvatar()
+            else BotAvatar(sectionShape(section), W.ink, 24.dp, state = if (running) "thinking" else "idle")
+        }
+    }
+
+    if (showThinking) {
+        val logText = thought.ifBlank { WorkLive.log }
+        ModalBottomSheet(
+            onDismissRequest = { showThinking = false },
+            containerColor = W.canvas,
+            dragHandle = { BottomSheetDefaults.DragHandle(color = W.zinc300) },
+        ) {
+            Column(
+                Modifier
+                    .fillMaxWidth()
+                    .heightIn(max = 520.dp)
+                    .padding(horizontal = 20.dp)
+                    .padding(bottom = 28.dp),
+            ) {
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                    BotAvatar(sectionShape(section), W.ink, 28.dp, state = if (running) "thinking" else "idle")
+                    Spacer(Modifier.width(10.dp))
+                    Text(
+                        if (Lang.en) "Agent thinking" else "تفكير الوكيل",
+                        color = W.ink,
+                        fontSize = 15.sp,
+                        fontWeight = FontWeight.Bold,
+                        modifier = Modifier.weight(1f),
+                    )
+                    TextButton(onClick = { showThinking = false; openSteps() }) {
+                        Text(if (Lang.en) "Steps" else "الخطوات", color = W.ink, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+                    }
+                    IconButton({ showThinking = false }) { Icon(Icons.Outlined.Close, null, tint = W.muted) }
+                }
+                Spacer(Modifier.height(10.dp))
+                val scroll = rememberScrollState()
+                Column(Modifier.weight(1f, fill = false).verticalScroll(scroll)) {
+                    if (logText.isBlank()) {
+                        Text(
+                            if (running) (if (Lang.en) "Working on it…" else "عم يشتغل ويفكّر بالتنفيذ…")
+                            else (if (Lang.en) "No thinking log recorded for this reply." else "لا يوجد سجل تفكير لهذه الرسالة."),
+                            color = W.muted,
+                            fontSize = 13.sp,
+                            lineHeight = 20.sp,
+                        )
+                    } else {
+                        Text(WorkLive.clean(logText).trim(), color = W.ink, fontSize = 13.sp, lineHeight = 21.sp)
+                    }
+                }
+            }
+        }
+    }
+
+    if (showSteps) {
+        val bgLines = BgTasks.items.firstOrNull { it.section == section }?.lines.orEmpty()
+        ModalBottomSheet(
+            onDismissRequest = { showSteps = false },
+            containerColor = W.canvas,
+            dragHandle = { BottomSheetDefaults.DragHandle(color = W.zinc300) },
+        ) {
+            Column(
+                Modifier
+                    .fillMaxWidth()
+                    .heightIn(max = 520.dp)
+                    .padding(horizontal = 20.dp)
+                    .padding(bottom = 28.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                    BotAvatar(sectionShape(section), W.ink, 28.dp, state = if (running) "thinking" else "idle")
+                    Spacer(Modifier.width(10.dp))
+                    Text(
+                        if (Lang.en) "Execution steps" else "خطوات التنفيذ",
+                        color = W.ink,
+                        fontSize = 15.sp,
+                        fontWeight = FontWeight.Bold,
+                        modifier = Modifier.weight(1f),
+                    )
+                    TextButton(onClick = { showSteps = false; showThinking = true }) {
+                        Text(if (Lang.en) "Thinking" else "التفكير", color = W.ink, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+                    }
+                    IconButton({ showSteps = false }) { Icon(Icons.Outlined.Close, null, tint = W.muted) }
+                }
+                Column(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    when {
+                        steps.isNotEmpty() -> {
+                            steps.forEachIndexed { idx, st ->
+                                Surface(shape = RoundedCornerShape(14.dp), color = W.surface, border = BorderStroke(1.dp, W.line)) {
+                                    Row(Modifier.fillMaxWidth().padding(12.dp), verticalAlignment = Alignment.Top, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                                        Text("${idx + 1}", color = W.muted, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                                        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                            Text(st.title, color = W.ink, fontSize = 13.5.sp, fontWeight = FontWeight.SemiBold)
+                                            if (st.output.isNotBlank()) {
+                                                Text(st.output.take(400), color = W.muted, fontSize = 12.sp, lineHeight = 17.sp)
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                        stepLabels.isNotEmpty() || bgLines.isNotEmpty() -> {
+                            val all = if (stepLabels.isNotEmpty()) stepLabels else bgLines
+                            all.forEachIndexed { idx, line ->
+                                Surface(shape = RoundedCornerShape(14.dp), color = W.surface, border = BorderStroke(1.dp, W.line)) {
+                                    Row(Modifier.fillMaxWidth().padding(12.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                                        Text("${idx + 1}", color = W.muted, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                                        Text(WorkLive.clean(line), color = W.ink, fontSize = 13.sp, lineHeight = 19.sp, modifier = Modifier.weight(1f))
+                                    }
+                                }
+                            }
+                        }
+                        else -> {
+                            Text(
+                                if (running) (if (Lang.en) "Preparing steps…" else "جارٍ تجهيز الخطوات…")
+                                else (if (Lang.en) "No steps recorded for this reply." else "لا توجد خطوات مسجّلة لهذه الرسالة."),
+                                color = W.muted,
+                                fontSize = 13.sp,
+                                lineHeight = 20.sp,
+                            )
+                        }
+                    }
+                }
+            }
+        }
+    }
 }
 
 @OptIn(ExperimentalMaterial3Api::class)

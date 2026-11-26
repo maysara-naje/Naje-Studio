@@ -994,10 +994,10 @@ fun WebChatMessageBubble(
         } else if (m.kind == "insufficient") {
             InsufficientCard(Insufficient.parse(m.text) ?: Insufficient(0.0, 0.0, true, false, 0.0, null, null, m.text, m.text))
         } else if (m.kind == "note") {
-            CompositionLocalProvider(LocalReply provides onQuick) { RichText(m.text) }
+            CompositionLocalProvider(LocalReply provides onQuick) { RichText(stripRepeatedWelcomeBack(m.text)) }
         } else {
             if (hasTimeline(m)) ThoughtTimeline(m, PreviewFlags.screen == "thinking-open")
-            val ui = parseUi(m.text)
+            val ui = parseUi(stripRepeatedWelcomeBack(m.text))
             if (ui.first.isNotBlank()) CompositionLocalProvider(LocalReply provides onQuick) { RichText(ui.first) }
             ui.second?.let { html ->
                 if (buildChrome) BuildResultCard() else UiPreview(html)

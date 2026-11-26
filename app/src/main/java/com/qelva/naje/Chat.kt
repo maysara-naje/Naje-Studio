@@ -2115,9 +2115,9 @@ fun MessageView(m: Msg, busy: Boolean, onQuick: (String) -> Unit, onApprove: () 
             Text(m.text, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
             if (onRegenerate != null && !busy) TextButton(onRegenerate) { Text(tr(R.string.ct_retry_btn)) } }
         else if (m.kind == "insufficient") InsufficientCard(Insufficient.parse(m.text) ?: Insufficient(0.0, 0.0, true, false, 0.0, null, null, m.text, m.text))
-        else if (m.kind == "note") CompositionLocalProvider(LocalReply provides onQuick) { RichText(m.text) }
+        else if (m.kind == "note") CompositionLocalProvider(LocalReply provides onQuick) { RichText(stripRepeatedWelcomeBack(m.text)) }
         else { if (hasTimeline(m) && !useBlackBubble) ThoughtTimeline(m, PreviewFlags.screen == "thinking-open")
-            val ui = parseUi(m.text); if (ui.first.isNotBlank()) CompositionLocalProvider(LocalReply provides onQuick) { RichText(ui.first) }
+            val ui = parseUi(stripRepeatedWelcomeBack(m.text)); if (ui.first.isNotBlank()) CompositionLocalProvider(LocalReply provides onQuick) { RichText(ui.first) }
             ui.second?.let { html ->
                 CompositionLocalProvider(LocalOnDarkBubble provides false) {
                     // Website UiChatPanel (type ui): compact «تم بناء التطبيق» card that jumps to رؤية / ملفات.

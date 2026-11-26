@@ -251,13 +251,34 @@ private val PHRASES_AR = listOf(
 )
 private val PHRASES_EN = listOf("How can I help you today?", "Ready to bring your ideas and projects to life.", "What would you like to start with?", "Ask a question, write content, or explore solutions.", "Here with you every step of the way.")
 
+/** Session-level guard: welcome-back / time greeting is shown only once per app session on the empty state. */
+object SessionGreeting {
+    @Volatile var shown = false
+}
+
+private val REPEATED_WELCOME_BACK_RE = Regex(
+    """^(?:\s*(?:أهلاً|أهلا|أهلًا|مرحباً|مرحبا|مرحبًا)\s+بك\s+(?:مجدداً|مجددا|مجددًا)\s*[!،,.:\-—–]*\s*|\s*welcome\s+back[!,.:\-—–]*\s*)+""",
+    setOf(RegexOption.IGNORE_CASE),
+)
+
+/** Strip repeated "أهلاً بك مجدداً" / "Welcome back" prefixes from assistant messages. */
+fun stripRepeatedWelcomeBack(text: String): String {
+    if (text.isBlank()) return text
+    val cleaned = text.replaceFirst(REPEATED_WELCOME_BACK_RE, "").trimStart()
+    return if (cleaned.isNotBlank()) cleaned else text
+}
+
 fun webGreeting(hour: Int) = when (hour) { in 4..11 -> if (Lang.en) "Good morning" else "صباح الخير"; in 12..16 -> if (Lang.en) "Good afternoon" else "طاب يومك"
     in 17..21 -> if (Lang.en) "Good evening" else "مساء الخير"; else -> if (Lang.en) "Good night" else "طابت ليلتك" }
 
-/** web TextChatPanel welcome: time-aware greeting (system default font) + rotating subline (4200ms) + starter chips. */
+/** web TextChatPanel welcome: time-aware greeting (shown once per session on the empty state) + rotating subline (4200ms) + starter chips. */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable fun AiWelcome(modifier: Modifier, name: String, pick: (String) -> Unit, sendNow: (String) -> Unit = pick, typing: Boolean = false) {
     val still = androidx.compose.ui.platform.LocalInspectionMode.current || PreviewFlags.screen != null
+    val showGreeting = remember(still) { if (still) true else !SessionGreeting.shown }
+    DisposableEffect(showGreeting, still) {
+        onDispose { if (!still && showGreeting) SessionGreeting.shown = true }
+    }
     val hour = remember { if (PreviewFlags.hour >= 0) PreviewFlags.hour else java.util.Calendar.getInstance().get(java.util.Calendar.HOUR_OF_DAY) }
     val phrases = if (Lang.en) PHRASES_EN else PHRASES_AR
     var pi by remember { mutableIntStateOf(if (still) 4 else 0) }
@@ -289,8 +310,12 @@ fun webGreeting(hour: Int) = when (hour) { in 4..11 -> if (Lang.en) "Good mornin
         }
     }
     else Column(Modifier.fillMaxWidth().heightIn(min = room).verticalScroll(rememberScrollState()).padding(horizontal = if (isWide) 16.dp else 4.dp, vertical = 8.dp), verticalArrangement = Arrangement.Center, horizontalAlignment = Alignment.CenterHorizontally) {
-        Text(webGreeting(hour) + (if (Lang.en) ", " else "، ") + name, color = Tw.ink, fontFamily = FontFamily.Default, fontWeight = FontWeight.Normal,
-            fontSize = if (isWide) 36.sp else 24.sp, lineHeight = if (isWide) 44.sp else 32.sp, letterSpacing = (-0.5).sp, textAlign = TextAlign.Center)
+        Text(
+            if (showGreeting) webGreeting(hour) + (if (Lang.en) ", " else "، ") + name
+            else if (Lang.en) "How can I help you?" else "كيف بقدر أساعدك؟",
+            color = Tw.ink, fontFamily = FontFamily.Default, fontWeight = FontWeight.Normal,
+            fontSize = if (isWide) 36.sp else 24.sp, lineHeight = if (isWide) 44.sp else 32.sp, letterSpacing = (-0.5).sp, textAlign = TextAlign.Center,
+        )
         // Live line (round 2): if the server is running a mission for this user, show what Naje is actually doing now
         // (mission title + the running step, from autonoma_missions). Only when nothing runs do the capability phrases rotate.
         var now by remember { mutableStateOf<String?>(if (PreviewFlags.sub == "now") (if (Lang.en) "Working on: Perfume landing page · step 2 of 3 · Generating product images" else "عم يشتغل على: صفحة هبوط للعطر · خطوة ٢ من ٣ · توليد صور المنتج") else null) }

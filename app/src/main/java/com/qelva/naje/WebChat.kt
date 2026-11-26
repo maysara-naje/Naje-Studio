@@ -2772,8 +2772,8 @@ fun webFirstName(): String { if (PreviewFlags.preview) return "Mahmoud"
     val hour = remember { java.util.Calendar.getInstance().get(java.util.Calendar.HOUR_OF_DAY) }
     val day = remember { java.text.SimpleDateFormat("yyyy-MM-dd", java.util.Locale.US).format(java.util.Date()) }
     val greet = remember(day) {
-        val first = Prefs.greetingDay(ctx) != day
-        if (first) Prefs.setGreetingDay(ctx, day)
+        val first = !SessionGreeting.shown && Prefs.greetingDay(ctx) != day
+        if (first) { SessionGreeting.shown = true; Prefs.setGreetingDay(ctx, day) }
         first
     }
     val line = when {

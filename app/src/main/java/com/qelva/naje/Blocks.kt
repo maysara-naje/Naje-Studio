@@ -133,11 +133,12 @@ val LocalReply = staticCompositionLocalOf<(String) -> Unit> { {} }
 
 private fun L(ar: String, en: String) = if (Lang.en) en else ar
 
-/** Fenced interactive blocks inside a reply. Returns false when the fence is not one of ours (render as code). */
+/** Fenced interactive blocks inside a reply (1:1 parity with website Chat.tsx). Returns false when the fence is not one of ours (render as code). */
 @Composable fun NajeBlock(lang: String, body: String, live: Boolean = false): Boolean {
-    if (lang == "naje-stage") { StageCard(body); return true }
-    when (lang) {
-        "naje-steps" -> {
+    val norm = lang.trim().lowercase()
+    if (norm == "naje-stage") { StageCard(body); return true }
+    when (norm) {
+        "naje-steps", "visual-steps" -> {
             val parsed = remember(body) { parseVisualStepsBlock(body) }
             if (parsed == null) {
                 if (live) { NajeWidgetStreamingSkeleton(L("جاري تجهيز الخطوات التوضيحية...", "Preparing visual steps...")); return true }
@@ -153,7 +154,7 @@ private fun L(ar: String, en: String) = if (Lang.en) en else ar
             )
             return true
         }
-        "naje-architecture" -> {
+        "naje-architecture", "architecture", "flowchart" -> {
             val parsed = remember(body) { parseArchitectureBlock(body) }
             if (parsed == null) {
                 if (live) { NajeWidgetStreamingSkeleton(L("جاري بناء مخطط الهيكلة...", "Building architecture flow...")); return true }
@@ -162,7 +163,7 @@ private fun L(ar: String, en: String) = if (Lang.en) en else ar
             NajeArchitectureFlowCard(parsed)
             return true
         }
-        "naje-decisions" -> {
+        "naje-decisions", "decisions" -> {
             val parsed = remember(body) { parseDecisionsBlock(body) }
             if (parsed == null) {
                 if (live) { NajeWidgetStreamingSkeleton(L("جاري تجهيز النقاط الحاسمة...", "Preparing key decisions...")); return true }
@@ -171,17 +172,33 @@ private fun L(ar: String, en: String) = if (Lang.en) en else ar
             NajeEngineeringDecisionsCard(heading = parsed.heading, items = parsed.items, live = live)
             return true
         }
-        "naje-doc" -> {
-            val j = remember(body) { parseLooseJson(body) }
-            if (j == null) {
+        "naje-doc", "naje-canvas", "naje-writing", "prompt-doc", "writing" -> {
+            val trimmed = body.trim()
+            val j = remember(body) { if (trimmed.startsWith("{")) parseLooseJson(body) else null }
+            if (j != null) {
+                val label = j.optString("label").ifBlank { L("الكتابة", "Writing") }
+                val title = j.optString("title").takeIf { it.isNotBlank() }
+                val subtitle = j.optString("subtitle").takeIf { it.isNotBlank() }
+                val docBody = j.optString("body").ifBlank { j.optString("content") }.ifBlank { j.optString("text") }
+                NajeWritingCanvasCard(label = label, title = title, subtitle = subtitle, content = docBody)
+                return true
+            }
+            if (trimmed.startsWith("{") && live) {
+                NajeWidgetStreamingSkeleton(L("جاري تجهيز البطاقة...", "Preparing writing card..."))
+                return true
+            }
+            val lines = trimmed.lines()
+            var title: String? = null; var subtitle: String? = null; var start = 0
+            if (lines.firstOrNull()?.startsWith("# ") == true) {
+                title = lines[0].removePrefix("# ").trim(); start = 1
+                if (lines.getOrNull(1)?.startsWith("## ") == true) { subtitle = lines[1].removePrefix("## ").trim(); start = 2 }
+            }
+            val docBody = lines.drop(start).joinToString("\n").trim()
+            if (docBody.isBlank() && title == null) {
                 if (live) { NajeWidgetStreamingSkeleton(L("جاري تجهيز البطاقة...", "Preparing writing card...")); return true }
                 return false
             }
-            val label = j.optString("label").ifBlank { L("الكتابة", "Writing") }
-            val title = j.optString("title").takeIf { it.isNotBlank() }
-            val subtitle = j.optString("subtitle").takeIf { it.isNotBlank() }
-            val docBody = j.optString("body").ifBlank { j.optString("content") }.ifBlank { j.optString("text") }
-            NajeWritingCanvasCard(label = label, title = title, subtitle = subtitle, content = docBody)
+            NajeWritingCanvasCard(label = L("الكتابة", "Writing"), title = title, subtitle = subtitle, content = docBody)
             return true
         }
         "naje-form" -> {
@@ -208,19 +225,23 @@ private fun L(ar: String, en: String) = if (Lang.en) en else ar
             }
             return true
         }
-        "naje-metrics" -> {
+        "naje-compare", "compare" -> {
+            NajeCompareWidget(raw = body, live = live)
+            return true
+        }
+        "naje-metrics", "metrics" -> {
             NajeMetricsWidget(raw = body, live = live)
             return true
         }
-        "naje-gallery" -> {
+        "naje-gallery", "naje-figures", "gallery" -> {
             NajeGalleryWidget(raw = body, live = live)
             return true
         }
-        "naje-details" -> {
+        "naje-details", "naje-deep", "details" -> {
             NajeDetailsWidget(raw = body, live = live)
             return true
         }
-        "naje-diagram", "naje-svg" -> {
+        "naje-diagram", "diagram", "naje-svg" -> {
             NajeDiagramBlock(raw = body, live = live)
             return true
         }
@@ -229,12 +250,12 @@ private fun L(ar: String, en: String) = if (Lang.en) en else ar
             NajeDiagramBlock(raw = body, live = live)
             return true
         }
-        "naje-poll" -> {
+        "naje-poll", "poll", "naje-choice", "interactive-choice" -> {
             val reply = LocalReply.current
             NajeInteractivePollBlock(raw = body, live = live, onSelectOption = reply)
             return true
         }
-        "naje-assessment" -> {
+        "naje-assessment", "assessment", "interactive-assessment" -> {
             val reply = LocalReply.current
             NajeAssessmentBlock(raw = body, live = live, onSubmitAnswers = reply)
             return true
@@ -244,7 +265,7 @@ private fun L(ar: String, en: String) = if (Lang.en) en else ar
             NajeClarificationFenceBlock(raw = body, live = live, onSubmitPlan = reply)
             return true
         }
-        "naje-timeline" -> {
+        "naje-timeline", "timeline" -> {
             NajeTimelineWidget(raw = body, live = live)
             return true
         }
@@ -261,14 +282,14 @@ private fun L(ar: String, en: String) = if (Lang.en) en else ar
             return true
         }
     }
-    if (lang in SITE_FENCES) return SiteBlock(lang, body)   // the website's reply environment (SiteBlocks.kt)
-    if (lang !in setOf("naje-quiz", "naje-cards", "naje-map", "naje-geo", "naje-choose", "naje-split", "naje-points")) {
-        if (lang == "naje-copy") { CopyCard(body); return true }
+    if (norm in SITE_FENCES) return SiteBlock(norm, body)   // fallback for any remaining site fence
+    if (norm !in setOf("naje-quiz", "naje-cards", "naje-map", "naje-geo", "naje-choose", "naje-split", "naje-points")) {
+        if (norm == "naje-copy") { CopyCard(body); return true }
         return false
     }
     val j = remember(body) { parseLooseJson(body) }
     if (j == null) {   // still streaming: exact per-widget streaming skeleton
-        val label = when (lang) {
+        val label = when (norm) {
             "naje-map" -> L("جاري بناء الخريطة التفاعلية...", "Building interactive map...")
             "naje-points" -> L("جاري تنظيم النقاط التفاعلية...", "Organizing interactive points...")
             "naje-split" -> L("جاري تجهيز المقارنة...", "Preparing comparison...")
@@ -281,7 +302,7 @@ private fun L(ar: String, en: String) = if (Lang.en) en else ar
         NajeWidgetStreamingSkeleton(label)
         return true
     }
-    when (lang) {
+    when (norm) {
         "naje-quiz" -> QuizCard(j)
         "naje-cards" -> FlashCards(j)
         "naje-map" -> FlowMap(j)
@@ -5858,3 +5879,131 @@ private val SoftTile @Composable get() = if (IsDark) Field else Color(0xFFF2F2F2
 }
 
 @Composable private fun Modifier.verticalScrollCompat() = this.then(Modifier.verticalScroll(rememberScrollState()))
+
+/** 1:1 port of website NajeSmartWidgets.tsx:NajeCompareWidget (`naje-compare` / `compare` fence). */
+@Composable
+private fun NajeCompareWidget(raw: String, live: Boolean) {
+    val parsed = remember(raw) { parseLooseJson(raw) }
+    val cols = remember(parsed) {
+        val arr = parsed?.optJSONArray("columns") ?: return@remember emptyList<String>()
+        (0 until arr.length()).map { arr.optString(it).trim() }.filter { it.isNotEmpty() }
+    }
+    data class CmpRow(val label: String, val values: List<String>, val winner: Int)
+    val rows = remember(parsed) {
+        val arr = parsed?.optJSONArray("rows") ?: return@remember emptyList<CmpRow>()
+        (0 until arr.length()).mapNotNull { i ->
+            val o = arr.optJSONObject(i) ?: return@mapNotNull null
+            val lbl = o.optString("label").trim()
+            if (lbl.isEmpty()) return@mapNotNull null
+            val valsArr = o.optJSONArray("values")
+            val vals = if (valsArr != null) (0 until valsArr.length()).map { valsArr.optString(it, "—") } else emptyList()
+            val winner = if (o.has("winner") && !o.isNull("winner")) o.optInt("winner", -1) else -1
+            CmpRow(lbl, vals, winner)
+        }
+    }
+    if (cols.isEmpty() || rows.isEmpty()) {
+        if (live) NajeWidgetStreamingSkeleton(L("جاري بناء جدول المقارنة...", "Building comparison matrix..."))
+        return
+    }
+    val title = parsed?.optString("title").orEmpty().trim()
+    val verdict = parsed?.optString("verdict").orEmpty().trim()
+    val dark = IsDark
+    val emeraldBg = Color(0x1A10B981)
+    val emeraldBorder = Color(0x66059669)
+    val emeraldInk = if (dark) Color(0xFF6EE7B7) else Color(0xFF065F46)
+
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(vertical = 6.dp)
+            .najeReplyGlass(radius = 16.dp, lift = 6.dp),
+    ) {
+        if (title.isNotBlank()) {
+            Box(
+                Modifier
+                    .fillMaxWidth()
+                    .najeReplyGlassBar(0.dp)
+                    .padding(horizontal = 16.dp, vertical = 12.dp),
+            ) {
+                NajeInlineRich(
+                    text = title,
+                    color = Ink,
+                    fontSize = 15.5.sp,
+                    lineHeight = 22.sp,
+                    fontWeight = FontWeight.Bold,
+                )
+            }
+        }
+        rows.forEachIndexed { rIdx, row ->
+            if (rIdx > 0) NajeDivider()
+            Column(
+                Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 14.dp, vertical = 12.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                NajeInlineRich(
+                    text = row.label,
+                    color = Ink,
+                    fontSize = 13.5.sp,
+                    lineHeight = 20.sp,
+                    fontWeight = FontWeight.Bold,
+                )
+                cols.forEachIndexed { cIdx, colName ->
+                    val v = row.values.getOrNull(cIdx).orEmpty().ifBlank { "—" }
+                    val isWinner = row.winner == cIdx
+                    val cellShape = RoundedCornerShape(12.dp)
+                    Column(
+                        Modifier
+                            .fillMaxWidth()
+                            .then(
+                                if (isWinner) Modifier.clip(cellShape).background(emeraldBg).border(1.dp, emeraldBorder, cellShape)
+                                else Modifier.najeReplyGlassWell(12.dp),
+                            )
+                            .padding(horizontal = 12.dp, vertical = 8.dp),
+                        verticalArrangement = Arrangement.spacedBy(2.dp),
+                    ) {
+                        Text(
+                            text = colName,
+                            color = if (isWinner) emeraldInk else Muted,
+                            fontSize = 11.sp,
+                            fontWeight = FontWeight.Bold,
+                        )
+                        NajeInlineRich(
+                            text = v,
+                            color = if (isWinner) emeraldInk else Ink,
+                            fontSize = 13.sp,
+                            lineHeight = 19.sp,
+                            fontWeight = if (isWinner) FontWeight.Bold else FontWeight.Normal,
+                        )
+                    }
+                }
+            }
+        }
+        if (verdict.isNotBlank()) {
+            NajeDivider()
+            Row(
+                Modifier
+                    .fillMaxWidth()
+                    .najeReplyGlassBar(0.dp)
+                    .padding(horizontal = 16.dp, vertical = 12.dp),
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                Text(
+                    text = L("الخلاصة:", "Verdict:"),
+                    color = Ink,
+                    fontSize = 13.sp,
+                    fontWeight = FontWeight.Bold,
+                )
+                Box(Modifier.weight(1f)) {
+                    NajeInlineRich(
+                        text = verdict,
+                        color = Ink,
+                        fontSize = 13.sp,
+                        lineHeight = 20.sp,
+                    )
+                }
+            }
+        }
+    }
+}

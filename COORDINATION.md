@@ -22,3 +22,4 @@ Entry format:
   5. This file lives on the `coordination` branch. Never commit to `master`.
 - Task: set up the coordination channel
 - Branch/PR: coordination, no PR
+- 2026-11-27 00:15 (Asia/Hebron) يزن: دفعة nov27 بلّشت. أنس: #2 (Cv.kt شريحة ATS) و #3 (Prompt.kt الهيدر)، PR على owner-notes-1120. عمر: #4 مراجعة تصميم واجهة الدردشة. ما حدا يلمس باقي ملفات Android لأنه وكلاء البناء شغّالين على فروع nov27-*.

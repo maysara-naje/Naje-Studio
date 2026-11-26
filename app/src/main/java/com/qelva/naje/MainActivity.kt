@@ -380,7 +380,11 @@ fun App(preview: Boolean, a: StartArgs, theme: String, setTheme: (String) -> Uni
                 onAllChats = { chatsSheet = true; RunsDot.has = false; scope.launch { drawer.close() } },
                 runs = { BackgroundRuns(preview) { id -> openSaved(id, "agent") } },
                 bots = { BotsSection(preview, onOpen = { botOpen = it to "chat"; scope.launch { drawer.close() } }, onNew = { botOpen = null to "new"; scope.launch { drawer.close() } }) },
-                history = { HistoryScreen(preview, inline = true, reload = drawer.isOpen) { id, t -> openSaved(id, t) } },
+                history = { HistoryScreen(preview, inline = true, reload = drawer.isOpen, onDeleted = { delId ->
+                    if (openChatId == delId || liveChatId == delId || studioChatId == delId || CurrentChat.id == delId) {
+                        newChat(chatType)
+                    }
+                }) { id, t -> openSaved(id, t) } },
             )
         } }) {
     CompositionLocalProvider(LocalOpenDrawer provides { scope.launch { drawer.open() } }) {
@@ -451,7 +455,11 @@ fun App(preview: Boolean, a: StartArgs, theme: String, setTheme: (String) -> Uni
         } else {
             studioId = null; studioChatId = null; newChat(id)
         } }) { NewSpace.open = false }
-    if (chatsSheet) ChatsSheet(preview, chatType, { NewSpace.open = true }, { id, t -> openSaved(id, t) }, { go(Tab.Account) }) { chatsSheet = false }
+    if (chatsSheet) ChatsSheet(preview, chatType, { NewSpace.open = true }, { id, t -> openSaved(id, t) }, { go(Tab.Account) }, onDeleted = { delId ->
+        if (openChatId == delId || liveChatId == delId || studioChatId == delId || CurrentChat.id == delId) {
+            newChat(chatType)
+        }
+    }) { chatsSheet = false }
     LaunchedEffect(tab) { if (preview) { UserFlags.admin = PreviewFlags.admin; UserFlags.motion = PreviewFlags.admin } else UserFlags.load() }
     val ctxSpend = LocalContext.current
     LaunchedEffect(Unit) { if (preview) { if (PreviewFlags.screen == "spend-consent") { SpendGuard.loaded = true; SpendGuard.sheet = true } } else SpendGuard.loadServer(ctxSpend) }
@@ -881,7 +889,7 @@ fun sampleChat() = listOf(
 fun fmtTime(ms: Long): String = keepLatn(SimpleDateFormat(tr(R.string.s_ac20e283), Locale.getDefault()).format(Date(ms)))
 
 @OptIn(ExperimentalMaterial3Api::class)
-@Composable fun HistoryScreen(preview: Boolean, inline: Boolean = false, reload: Any? = null, open: (String, String) -> Unit) {
+@Composable fun HistoryScreen(preview: Boolean, inline: Boolean = false, reload: Any? = null, onDeleted: (String) -> Unit = {}, open: (String, String) -> Unit) {
     val ctx = LocalContext.current
     var types by remember { mutableStateOf<Map<String, String>>(emptyMap()) }
     var list by remember { mutableStateOf<List<Triple<String, String, Long>>?>(if (preview) listOf(Triple("s1", tr(R.string.s_288b042f), System.currentTimeMillis() - 3_600_000),
@@ -896,26 +904,33 @@ fun fmtTime(ms: Long): String = keepLatn(SimpleDateFormat(tr(R.string.s_ac20e283
             isPinned = id in pinned,
             hasMessages = true,
             preview = preview,
+            onDeleted = {
+                list = list?.filterNot { it.first == id }
+                onDeleted(id)
+            },
             onChanged = { refresh++ },
             dismiss = { menu = null },
         )
     }
     // The drawer is composed while closed: reload each time it opens and after every finished delete, not only once at launch.
     LaunchedEffect(refresh, PendingChatDelete.tick, reload) { if (preview || reload == false) return@LaunchedEffect
-        val local = Local.chats(ctx).filter { it.first.startsWith("android-") }
-        runCatching { Backend.remoteChats() }.onSuccess { r -> offline = false; types = r.associate { it.getString("_id") to it.optString("type", "text") }; pinned = r.filter { it.optBoolean("isPinned") }.map { it.getString("_id") }.toSet()
-            list = (r.map { Triple(it.getString("_id"), it.optString("title").ifBlank { tr(R.string.s_b9dae952) } + (if (it.optString("platform") == "android") "" else tr(R.string.s_013bc80a)), it.optLong("updatedAt", it.optLong("createdAt"))) } + local).sortedByDescending { it.third } }
+        val local = Local.chats(ctx).filter { it.first.startsWith("android-") && !PendingChatDelete.isHidden(it.first) }
+        runCatching { Backend.remoteChats() }.onSuccess { r ->
+            val filtered = r.filterNot { PendingChatDelete.isHidden(it.getString("_id")) }
+            ChatCache.putIndex(ctx, filtered)
+            offline = false; types = filtered.associate { it.getString("_id") to it.optString("type", "text") }; pinned = filtered.filter { it.optBoolean("isPinned") }.map { it.getString("_id") }.toSet()
+            list = (filtered.map { Triple(it.getString("_id"), it.optString("title").ifBlank { tr(R.string.s_b9dae952) } + (if (it.optString("platform") == "android") "" else tr(R.string.s_013bc80a)), it.optLong("updatedAt", it.optLong("createdAt"))) } + local).sortedByDescending { it.third } }
             .onFailure { e ->
                 val net = e is java.net.UnknownHostException || e is java.net.ConnectException || e is java.net.SocketTimeoutException ||
                     e.cause is java.net.UnknownHostException || e.cause is java.net.ConnectException ||
                     (e.message?.contains("Unable to resolve", true) == true) || (e.message?.contains("Failed to connect", true) == true) ||
                     (e.message?.contains("timeout", true) == true && e !is ApiError)
                 offline = net
-                list = Local.chats(ctx)
+                list = Local.chats(ctx).filterNot { PendingChatDelete.isHidden(it.first) }
                 android.util.Log.w("NajeHistory", "remoteChats failed net=$net: ${e.javaClass.simpleName} ${e.message}")
             }
         // Owner note: Naje Brand chats (kept on the phone) show in the same history.
-        val brand = BrandStore.list(ctx)
+        val brand = BrandStore.list(ctx).filterNot { PendingChatDelete.isHidden(it.id) }
         if (brand.isNotEmpty()) { types = types + brand.associate { it.id to "brand" }
             list = ((list ?: emptyList()).filterNot { r -> brand.any { it.id == r.first } } + brand.map { Triple(it.id, it.title, it.at) }).sortedByDescending { it.third } }
         }

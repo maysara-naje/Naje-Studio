@@ -294,7 +294,27 @@ fun ChatScreen(preview: Boolean, draft: String = "", sample: List<Msg> = emptyLi
         }); restoreReactions(r, msgs) }.onFailure { attachErr = tr(R.string.s_0a51d9d6, it.message) }
         loading = false } }
     val chatType = studio?.id ?: "chat"
-    fun persist() { if (!preview && msgs.isNotEmpty()) Local.saveChat(ctx, remoteId ?: localId, (studio?.name?.let { "$it · " } ?: "") + msgs.first().text.take(48), msgs) }
+    SideEffect {
+        val activeId = remoteId ?: localId
+        if (!PendingChatDelete.isHidden(activeId)) {
+            CurrentChat.id = activeId
+            CurrentChat.title = msgs.firstOrNull { it.role == "user" }?.text?.take(40)?.replace('\n', ' ').orEmpty()
+            CurrentChat.transcript = msgs.joinToString("\n\n") { m -> (if (m.role == "user") "You: " else "Naje: ") + m.text }
+        }
+    }
+    LaunchedEffect(PendingChatDelete.tick) {
+        val activeId = remoteId ?: localId
+        if (PendingChatDelete.isHidden(activeId)) {
+            msgs.clear()
+            remoteId = null
+        }
+    }
+    fun persist() {
+        val activeId = remoteId ?: localId
+        if (!preview && msgs.isNotEmpty() && !PendingChatDelete.isHidden(activeId)) {
+            Local.saveChat(ctx, activeId, (studio?.name?.let { "$it · " } ?: "") + msgs.first().text.take(48), msgs)
+        }
+    }
     suspend fun remote(role: String, text: String, extra: JSONObject? = null): String? { if (preview || (text.isBlank() && extra == null)) return null
         return runCatching { val id = remoteId ?: Backend.newChat(chatType, (studio?.name?.let { "$it: " } ?: "") + text.ifBlank { studio?.name ?: "chat" }.take(40)).also { remoteId = it }
             Backend.saveMessage(id, role, text, extra).also { Backend.touchChat(id, null) } }.getOrNull() }

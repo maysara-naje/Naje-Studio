@@ -2238,13 +2238,33 @@ fun ChatOptionsMenuSheet(
                         .clip(RoundedCornerShape(12.dp))
                         .background(Color(0xFFE11D48).copy(alpha = if (isDeleting) 0.5f else 1f))
                         .clickable(enabled = !isDeleting) {
-                            isDeleting = true
-                            if (chatId != null && !preview) {
-                                PendingChatDelete.schedule(chatId, displayTitle, kotlinx.coroutines.MainScope(), ctx.applicationContext) { }
+                            if (chatId == null || preview) {
+                                onDeleted()
+                                onChanged()
+                                dismiss()
+                                return@clickable
                             }
-                            onDeleted()
-                            onChanged()
-                            dismiss()
+                            isDeleting = true
+                            scope.launch {
+                                val res = PendingChatDelete.deleteNow(chatId, chatType, ctx.applicationContext)
+                                isDeleting = false
+                                if (res.isSuccess) {
+                                    android.widget.Toast.makeText(
+                                        ctx,
+                                        if (en) "Chat deleted" else "تم حذف المحادثة",
+                                        android.widget.Toast.LENGTH_SHORT,
+                                    ).show()
+                                    onDeleted()
+                                    onChanged()
+                                    dismiss()
+                                } else {
+                                    android.widget.Toast.makeText(
+                                        ctx,
+                                        if (en) "Couldn't delete the chat. Try again." else "ما زبط حذف المحادثة، جرّب كمان مرة",
+                                        android.widget.Toast.LENGTH_SHORT,
+                                    ).show()
+                                }
+                            }
                         }
                         .padding(horizontal = 16.dp, vertical = 8.dp),
                     contentAlignment = Alignment.Center,

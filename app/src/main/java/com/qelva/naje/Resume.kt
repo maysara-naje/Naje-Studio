@@ -66,6 +66,20 @@ object LastChat {
         p(ctx).edit().putLong("leftAt", System.currentTimeMillis()).apply()
     }
 
+    fun clearIfMatch(ctx: Context, id: String) {
+        if (id.isBlank()) return
+        val sp = p(ctx)
+        val cid = sp.getString("chatId", null)
+        val scid = sp.getString("studioChatId", null)
+        if (cid == id || scid == id) {
+            sp.edit().apply {
+                if (cid == id) remove("chatId")
+                if (scid == id) remove("studioChatId")
+                putBoolean("pendingNew", true)
+            }.apply()
+        }
+    }
+
     fun restore(ctx: Context): Snap? {
         val sp = p(ctx)
         if (!sp.getBoolean("saved", false)) return null
@@ -118,6 +132,19 @@ object LiveChats {
         if (id.isBlank()) return
         map[id] = live
         if (activePending === live) activePending = null
+    }
+
+    fun drop(id: String) {
+        if (id.isBlank()) return
+        map.remove(id)?.let { live ->
+            live.job?.cancel()
+            live.busy = false
+            live.detached = false
+        }
+        if (activePending?.remoteId == id) {
+            activePending?.job?.cancel()
+            activePending = null
+        }
     }
 
     fun anyRunning(): Boolean =

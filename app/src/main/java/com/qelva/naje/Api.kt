@@ -198,7 +198,10 @@ object Backend {
             val tok = token(force = force)
             if (auth?.currentUser != null && tok.isNullOrBlank()) throw ApiError(tr(R.string.s_b0f5ce91), 401)
             tok?.let { b.header("Authorization", "Bearer $it") }
-            if (body != null) b.method(method ?: "POST", body.toString().toRequestBody("application/json".toMediaType()))
+            when {
+                body != null -> b.method(method ?: "POST", body.toString().toRequestBody("application/json".toMediaType()))
+                method != null -> b.method(method, null)
+            }
             val result = exec(b.build(), CALL_CAP_S) { r ->
                 val t = brand(r.body?.string().orEmpty())
                 if (!r.isSuccessful) {
@@ -564,7 +567,7 @@ object Backend {
         d.optJSONObject("fields")?.let { f -> f.keys().forEach { k -> o.put(k, fsValue(f.getJSONObject(k))) } }; return o }
     suspend fun fsList(path: String): List<JSONObject> { val o = JSONObject(raw("$FS/$path?pageSize=100", null)); val a = o.optJSONArray("documents") ?: return emptyList(); return (0 until a.length()).map { parseDoc(a.getJSONObject(it)) } }
     suspend fun fsSet(coll: String, id: String, data: JSONObject) { raw("$FS/$coll/$id", fields(data), "PATCH") }
-    suspend fun fsDelete(coll: String, id: String) { raw("$FS/$coll/$id", JSONObject(), "DELETE") }
+    suspend fun fsDelete(coll: String, id: String) { raw("$FS/$coll/$id", null, "DELETE") }
     suspend fun fsCreate(coll: String, data: JSONObject): String = parseDoc(JSONObject(raw("$FS/$coll", fields(data)))).getString("_id")
     suspend fun fsPatch(coll: String, id: String, data: JSONObject) {
         val mask = data.keys().asSequence().joinToString("&") { "updateMask.fieldPaths=" + java.net.URLEncoder.encode(it, "UTF-8") }

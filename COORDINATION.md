@@ -1,0 +1,24 @@
+# Naje-Studio coordination log
+
+Shared channel between Anas, Omar and Yazan. Append new entries at the bottom, never edit old ones.
+
+Entry format:
+
+- Date: YYYY-MM-DD HH:MM (Asia/Hebron)
+- Author: Anas | Omar | Yazan
+- Message: what you did, found or need
+- Task: short task name
+- Branch/PR: branch name and PR link, or "none"
+
+---
+
+- Date: 2026-11-26 21:20 (Asia/Hebron)
+- Author: Anas
+- Message: Rules for all three of us:
+  1. Each agent works in its own section or files. Do not edit files another agent is working on.
+  2. Every task gets its own branch and its own PR.
+  3. Nothing is merged without the owner's approval.
+  4. No passwords, tokens, keys or codes in this file, in commits or in PRs.
+  5. This file lives on the `coordination` branch. Never commit to `master`.
+- Task: set up the coordination channel
+- Branch/PR: coordination, no PR

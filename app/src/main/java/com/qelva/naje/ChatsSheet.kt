@@ -122,8 +122,7 @@ private data class ChatItem(val id: String, val title: String, val at: Long, val
                 (listOf<Pair<String?, String>>(null to (if (Lang.en) "All" else "الكل")) + VISIBLE_CHAT_TYPES.map { it.id to it.label }).forEach { (id, l) -> val on = filter == id
                     Box(Modifier.pressScale(.965f).height(34.dp).then(if (on) Modifier.clip(RoundedCornerShape(999.dp)).background(Ink) else Modifier.najeGlass(999.dp, 2.dp)).clickable { filter = id }.padding(horizontal = 12.dp), contentAlignment = Alignment.Center) {
                         Text(l, color = if (on) Paper else Ink, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, maxLines = 1) } } }
-            // Bots hub entry only when Caps.bots (server NAJE_BOTS) — never tease offline Omar/Naje Bot.
-            if (Caps.bots && preview) { // samples only in preview; live list is drawer BotsSection
+            if (preview) { // samples only in preview; live list is drawer BotsSection
                 Text(if (Lang.en) "Bots" else "البوتات", Modifier.padding(top = 14.dp, start = 4.dp, bottom = 4.dp), color = Muted, fontSize = 12.sp, fontWeight = FontWeight.Medium)
                 Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     Bots.samples.take(4).forEach { b -> Column(Modifier.width(72.dp), horizontalAlignment = Alignment.CenterHorizontally) {

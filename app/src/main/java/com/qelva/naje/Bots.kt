@@ -805,10 +805,10 @@ fun BotsSection(preview: Boolean, onOpen: (Bot) -> Unit, onNew: () -> Unit) = Sy
             runCatching { Bots.snapshot() }
                 .onSuccess { bots = it.bots; channels = it.channels; err = null }
                 .onFailure { e ->
-                    if ((e as? ApiError)?.code == 503 || e.message.orEmpty().contains("bots_offline", true)) {
-                        Caps.markBotsOffline()
+                    err = if ((e as? ApiError)?.code == 503 || e.message.orEmpty().contains("bots_offline", true)) {
+                        b("خدمة البوتات غير متصلة حالياً.", "Bots service is currently offline.")
                     } else {
-                        err = e.message
+                        e.message
                     }
                 }
         }
@@ -869,7 +869,7 @@ internal fun BotsSidebarContent(
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Text(
-            text = b("البوتات", "BOTS"),
+            text = b("ناجي بوت", "NAJE BOT"),
             color = W.muted,
             fontSize = 11.sp,
             letterSpacing = 1.54.sp,

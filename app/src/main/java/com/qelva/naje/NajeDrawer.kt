@@ -78,13 +78,23 @@ fun NajeDrawer(
             }
             Spacer(Modifier.height(8.dp))
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Bento(Modifier.weight(1f), BUILD_NAME, if (Lang.en) "Sites and missions" else "مواقع ومهام", "Build", { BuildMark(22.dp) }) { onStudio("agent") }
-                Bento(Modifier.weight(1f), if (Lang.en) "Naje Brand" else "ناجي براند", if (Lang.en) "Identity and marks" else "هوية وشعارات", "Brand", { Pod(LuSparkles) }) { onStudio("brand") }
+                Bento(Modifier.weight(1f), BUILD_NAME, if (Lang.en) "Sites & apps" else "مواقع وتطبيقات", "Build", { BuildMark(26.dp) }) { onStudio("build") }
+                Bento(Modifier.weight(1f), if (Lang.en) "Naje Agent" else "وكيل ناجي", if (Lang.en) "Autonomous missions" else "مهام مستقلة", "Agent", { Pod(LuBotIcon) }) { onStudio("agent") }
             }
             Spacer(Modifier.height(8.dp))
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Bento(Modifier.weight(1f), if (Lang.en) "Naje Developer" else "ناجي المطوّر", if (Lang.en) "Code & sandbox" else "كود وساندبوكس", "Dev", { Pod(LuCode2) }) { onStudio("developer") }
+                Bento(Modifier.weight(1f), if (Lang.en) "UI Design" else "تصميم الواجهات", if (Lang.en) "Interactive UI" else "واجهات تفاعلية", "UI", { Pod(LuLayoutPanel) }) { onStudio("uidesign") }
+            }
+            Spacer(Modifier.height(8.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Bento(Modifier.weight(1f), if (Lang.en) "Naje Brand" else "ناجي براند", if (Lang.en) "Identity and marks" else "هوية وشعارات", "Brand", { Pod(LuSparkles) }) { onStudio("brand") }
                 Bento(Modifier.weight(1f), if (Lang.en) "Ad By Naje" else "Ad By Naje", if (Lang.en) "Agency-grade ads" else "إعلانات", "Ad", { Pod(Icons.Outlined.Movie) }) { onStudio("ad") }
-                Spacer(Modifier.weight(1f))   // Creatively lives inside Naje Brand (استديو tab), no standalone tile
+            }
+            Spacer(Modifier.height(8.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Bento(Modifier.weight(1f), if (Lang.en) "Creatively" else "الاستوديو الإبداعي", if (Lang.en) "Design studio" else "استوديو التصميم", "Studio", { Pod(LuPalette) }) { onStudio("creative") }
+                Bento(Modifier.weight(1f), if (Lang.en) "Naje Pro" else "ناجي برو", if (Lang.en) "Super assistant" else "المساعد الفائق", "Pro", { Pod(Icons.Outlined.AutoAwesome) }) { onStudio("pro") }
             }
             Spacer(Modifier.height(8.dp))
             Column(Modifier.fillMaxWidth().najeGlass(16.dp, 4.dp)) {

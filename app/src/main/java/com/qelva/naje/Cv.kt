@@ -1202,7 +1202,6 @@ fun CvStudio(preview: Boolean, startTab: Int = 0, gate: Boolean = false) {
                             thinking = thinking,
                             modelTier = cvModelTier,
                             thinkingLevel = cvThinkingLevel,
-                            hasAtsJob = atsJobText.isNotBlank(),
                             isListening = isListening,
                             onOpenDetails = { pane = "details"; coach = false },
                             onSelectModelTier = { tier ->
@@ -1210,7 +1209,6 @@ fun CvStudio(preview: Boolean, startTab: Int = 0, gate: Boolean = false) {
                                 cvThinkingLevel = if (tier == "max") "high" else "medium"
                             },
                             onSelectThinkingLevel = { depth -> cvThinkingLevel = depth },
-                            onOpenAtsModal = { showAtsModal = true },
                             onMic = { toggleListening() },
                             onSend = { sendCvText(draft) },
                         )
@@ -2467,12 +2465,10 @@ private fun CvComposerDock(
     thinking: Boolean,
     modelTier: String,
     thinkingLevel: String,
-    hasAtsJob: Boolean,
     isListening: Boolean,
     onOpenDetails: () -> Unit,
     onSelectModelTier: (String) -> Unit,
     onSelectThinkingLevel: (String) -> Unit,
-    onOpenAtsModal: () -> Unit,
     onMic: () -> Unit,
     onSend: () -> Unit,
 ) {

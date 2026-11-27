@@ -271,6 +271,38 @@ object Backend {
             override fun onFailure(webSocket: okhttp3.WebSocket, t: Throwable, response: okhttp3.Response?) = l.onFailure(webSocket, t, response)
         } else l
         return http.newBuilder().readTimeout(0, TimeUnit.SECONDS).pingInterval(20, TimeUnit.SECONDS).build().newWebSocket(b.build(), listener) }
+    /**
+     * Streaming Speech-to-Text WebSocket (nov27-6s: WS /api/stt/stream).
+     * Authenticates strictly via `Authorization: Bearer <Firebase ID token>` header (never in URL query string),
+     * syncs LiveBalance from server `closed.newBalance`, and scrubs any vendor strings from error messages.
+     */
+    suspend fun sttSocket(l: okhttp3.WebSocketListener): okhttp3.WebSocket {
+        val tok = token(force = false)
+        if (auth?.currentUser != null && tok.isNullOrBlank()) throw ApiError(tr(R.string.s_b0f5ce91), 401)
+        val url = BuildConfig.API_BASE.trimEnd('/').replaceFirst("http", "ws") + "/api/stt/stream"
+        val b = Request.Builder().url(url)
+        tok?.let { b.header("Authorization", "Bearer $it") }
+        val wrapped = object : okhttp3.WebSocketListener() {
+            override fun onOpen(webSocket: okhttp3.WebSocket, response: okhttp3.Response) = l.onOpen(webSocket, response)
+            override fun onMessage(webSocket: okhttp3.WebSocket, text: String) {
+                runCatching {
+                    val j = JSONObject(text)
+                    val type = j.optString("type")
+                    if (type == "closed" && j.has("newBalance") && !j.isNull("newBalance")) {
+                        j.optDouble("newBalance").takeIf { !it.isNaN() }?.let { LiveBalance.set(it) }
+                    } else if (type == "error" && j.optString("code") == "insufficient_balance") {
+                        Insufficient.parse(j)?.let { PayGate.reason = it }
+                    }
+                }
+                l.onMessage(webSocket, text)
+            }
+            override fun onMessage(webSocket: okhttp3.WebSocket, bytes: okio.ByteString) = l.onMessage(webSocket, bytes)
+            override fun onClosing(webSocket: okhttp3.WebSocket, code: Int, reason: String) = l.onClosing(webSocket, code, reason)
+            override fun onClosed(webSocket: okhttp3.WebSocket, code: Int, reason: String) = l.onClosed(webSocket, code, reason)
+            override fun onFailure(webSocket: okhttp3.WebSocket, t: Throwable, response: okhttp3.Response?) = l.onFailure(webSocket, t, response)
+        }
+        return http.newBuilder().readTimeout(0, TimeUnit.SECONDS).pingInterval(20, TimeUnit.SECONDS).build().newWebSocket(b.build(), wrapped)
+    }
     /** Opens a WebSocket to a full `ws://`/`wss://` URL or relative API path with Firebase auth header. */
     suspend fun socketUrl(wsUrl: String, l: okhttp3.WebSocketListener): okhttp3.WebSocket {
         val trimmed = wsUrl.trim()

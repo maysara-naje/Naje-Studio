@@ -575,12 +575,7 @@ fun WebChatScreen(preview: Boolean, type: String, draft: String = "", sample: Li
         if (androidx.core.content.ContextCompat.checkSelfPermission(ctx, android.Manifest.permission.CAMERA) == android.content.pm.PackageManager.PERMISSION_GRANTED) launchCameraNow()
         else camPerm.launch(android.Manifest.permission.CAMERA)
     }
-    val mic = androidx.activity.compose.rememberLauncherForActivityResult(androidx.activity.result.contract.ActivityResultContracts.StartActivityForResult()) { r ->
-        r.data?.getStringArrayListExtra(android.speech.RecognizerIntent.EXTRA_RESULTS)?.firstOrNull()?.let { input = (input + " " + it).trim() } }
-    var micLang by remember { mutableStateOf(if (Lang.en) "en" else "ar") }
-    fun listen() = runCatching { mic.launch(android.content.Intent(android.speech.RecognizerIntent.ACTION_RECOGNIZE_SPEECH).putExtra(android.speech.RecognizerIntent.EXTRA_SPEECH_INPUT_COMPLETE_SILENCE_LENGTH_MILLIS, 1600L).putExtra(android.speech.RecognizerIntent.EXTRA_SPEECH_INPUT_POSSIBLY_COMPLETE_SILENCE_LENGTH_MILLIS, 1200L).putExtra(android.speech.RecognizerIntent.EXTRA_LANGUAGE_MODEL, android.speech.RecognizerIntent.LANGUAGE_MODEL_FREE_FORM).putExtra(android.speech.RecognizerIntent.EXTRA_LANGUAGE, micLang)) }
-        .onFailure { android.widget.Toast.makeText(ctx, tr(R.string.s_6e072cea), android.widget.Toast.LENGTH_SHORT).show() }
-    fun micLong() { micLang = if (micLang.startsWith("ar")) "en" else "ar"; android.widget.Toast.makeText(ctx, if (Lang.en) "Dictation: ${if (micLang.startsWith("ar")) "Arabic" else "English"}" else "الإملاء: ${if (micLang.startsWith("ar")) "عربي" else "إنجليزي"}", android.widget.Toast.LENGTH_SHORT).show() }
+    val dictation = rememberNajeDictation(input, ::setInput)
     /** Naje Lite instant layer: model-chosen emoji reaction on the user's message (never inserts auto/system-like ack replies). */
     fun converseTurn(um: Msg, raw: String, starting: Boolean = false, running: Boolean = false, show: Boolean = true, reactionOnly: Boolean = false) = AppScope.scope.launch {
         val hist = msgs.filter { it.text.isNotBlank() && it.kind != "progress" }.map { (if (it.role == "user") "user" else "assistant") to it.text }
@@ -1621,7 +1616,7 @@ fun WebChatScreen(preview: Boolean, type: String, draft: String = "", sample: Li
             val id = files.getOrNull(i)?.optLong("id") ?: 0L
             sourceUris[id]?.let { (u, fn, fm) -> takeUri(u, fn, fm, retryId = id) }
         }
-        WebComposer(input, ::setInput, busy && !detached, onStop = { job?.cancel(); held.clear(); detached = false; busy = false; activity = null; haptic.performHapticFeedback(HapticFeedbackType.LongPress) }, type, composerFiles, onAttach = { pop = null; attachMenu = true }, onMic = { listen() }, onMicLong = { micLong() }, style = if ((type == "image" || type == "video") && (tmpl != null || msgs.isNotEmpty())) (tmpl?.name ?: tr(R.string.s_e676bb79)) else null, onStyle = { when (type) { "image" -> { imageStudioTab = ImageStudioTab.Styles; showImageStudioModal = true }; "video" -> showVideoStudioModal = true; else -> showTmpl = true } }, onRemove = removeFileAt, onRetryFile = retryFileAt, onSettings = { when (type) { "document" -> showDocSettings = !showDocSettings; "image" -> showImageSettings = !showImageSettings; "video" -> showVideoSettings = !showVideoSettings; else -> showSettings = true } }, grounding = st.grounding,
+        WebComposer(input, ::setInput, busy && !detached, onStop = { job?.cancel(); held.clear(); detached = false; busy = false; activity = null; haptic.performHapticFeedback(HapticFeedbackType.LongPress) }, type, composerFiles, onAttach = { pop = null; attachMenu = true }, onMic = { dictation.toggle() }, onMicLong = { dictation.toggleLanguage() }, dictating = dictation.active, dictationConnecting = dictation.connecting, dictationLevel = dictation.level, interimText = dictation.interimText, onCancelDictation = { dictation.cancel() }, style = if ((type == "image" || type == "video") && (tmpl != null || msgs.isNotEmpty())) (tmpl?.name ?: tr(R.string.s_e676bb79)) else null, onStyle = { when (type) { "image" -> { imageStudioTab = ImageStudioTab.Styles; showImageStudioModal = true }; "video" -> showVideoStudioModal = true; else -> showTmpl = true } }, onRemove = removeFileAt, onRetryFile = retryFileAt, onSettings = { when (type) { "document" -> showDocSettings = !showDocSettings; "image" -> showImageSettings = !showImageSettings; "video" -> showVideoSettings = !showVideoSettings; else -> showSettings = true } }, grounding = st.grounding,
             actions = composerActions, controls = if (TempChat.on) emptyList() else st.summary(type), onModel = { showModels = true }, chips = if (TempChat.on) emptyList() else genChips(type, st), onChip = { attachMenu = false; pop = if (pop == it) null else it; haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove) }, activeChip = pop, overlay = pop?.let { k -> { GenPopover(k, type, st, files.size) { pop = null } } },
             cost = when (type) { "image" -> GenPricing.image(st, files.size); "video" -> GenPricing.video(st, files.size); else -> null }?.takeIf { GenPricing.live }?.let { c -> GenPricing.fmt(c) + (if (currentBalance != null && currentBalance < c) (if (Lang.en) " · not enough" else " · ما بتكفي") else "") },
             onGrounding = { st.grounding = !st.grounding; haptic.performHapticFeedback(HapticFeedbackType.LongPress) },
@@ -1709,7 +1704,8 @@ fun WebChatScreen(preview: Boolean, type: String, draft: String = "", sample: Li
             },
             liveActivity = if (busy && !detached) (if (slow) tr(R.string.ct_slow) else activity) else null,
             onSend = {
-                val body = listOfNotNull(pasteChip?.first, input.takeIf { it.isNotBlank() }).joinToString("\n\n")
+                val finalInput = if (dictation.active) dictation.commitAndStop() else input
+                val body = listOfNotNull(pasteChip?.first, finalInput.takeIf { it.isNotBlank() }).joinToString("\n\n")
                 pasteChip = null; send(body)
             },
             attachOpen = attachMenu,
@@ -2281,7 +2277,7 @@ private val LuZapImg: androidx.compose.ui.graphics.vector.ImageVector by lazy {
 
 @Composable
 @OptIn(ExperimentalLayoutApi::class, ExperimentalFoundationApi::class)
-fun WebComposer(input: String, onInput: (String) -> Unit, busy: Boolean, onStop: (() -> Unit)? = null, type: String, files: List<ComposerFile>, onAttach: () -> Unit, onMic: (() -> Unit)? = null, onMicLong: (() -> Unit)? = null, style: String? = null, onStyle: () -> Unit = {}, onRemove: (Int) -> Unit, onRetryFile: (Int) -> Unit = {}, onSettings: () -> Unit, grounding: Boolean, controls: List<Pair<String, Boolean>> = emptyList(), onModel: () -> Unit = {}, chips: List<Pair<String, String>> = emptyList(), onChip: (String) -> Unit = {}, cost: String? = null, activeChip: String? = null, overlay: (@Composable () -> Unit)? = null, actions: List<Triple<String, androidx.compose.ui.graphics.vector.ImageVector, () -> Unit>> = emptyList(), onGrounding: () -> Unit, onSend: () -> Unit, hasPaste: Boolean = false, uiMode: String? = null, onUiMode: ((String) -> Unit)? = null, inbox: (@Composable () -> Unit)? = null, attachOpen: Boolean = false, onAttachDismiss: () -> Unit = {}, attachPanel: (@Composable () -> Unit)? = null, onLiveCall: (() -> Unit)? = null, voiceMode: String = "single", onOpenDualDialogue: (() -> Unit)? = null, imageSpeedMode: String = "fast", onToggleImageSpeed: (() -> Unit)? = null, liveActivity: String? = null) =
+fun WebComposer(input: String, onInput: (String) -> Unit, busy: Boolean, onStop: (() -> Unit)? = null, type: String, files: List<ComposerFile>, onAttach: () -> Unit, onMic: (() -> Unit)? = null, onMicLong: (() -> Unit)? = null, dictating: Boolean = false, dictationConnecting: Boolean = false, dictationLevel: Float = 0f, interimText: String = "", onCancelDictation: () -> Unit = {}, style: String? = null, onStyle: () -> Unit = {}, onRemove: (Int) -> Unit, onRetryFile: (Int) -> Unit = {}, onSettings: () -> Unit, grounding: Boolean, controls: List<Pair<String, Boolean>> = emptyList(), onModel: () -> Unit = {}, chips: List<Pair<String, String>> = emptyList(), onChip: (String) -> Unit = {}, cost: String? = null, activeChip: String? = null, overlay: (@Composable () -> Unit)? = null, actions: List<Triple<String, androidx.compose.ui.graphics.vector.ImageVector, () -> Unit>> = emptyList(), onGrounding: () -> Unit, onSend: () -> Unit, hasPaste: Boolean = false, uiMode: String? = null, onUiMode: ((String) -> Unit)? = null, inbox: (@Composable () -> Unit)? = null, attachOpen: Boolean = false, onAttachDismiss: () -> Unit = {}, attachPanel: (@Composable () -> Unit)? = null, onLiveCall: (() -> Unit)? = null, voiceMode: String = "single", onOpenDualDialogue: (() -> Unit)? = null, imageSpeedMode: String = "fast", onToggleImageSpeed: (() -> Unit)? = null, liveActivity: String? = null) =
     Column(Modifier.fillMaxWidth()) {
     Spacer(Modifier.fillMaxWidth().height(4.dp))
     Box(Modifier.fillMaxWidth().background(androidx.compose.ui.graphics.Color.Transparent).padding(start = 10.dp, end = 10.dp, top = 4.dp, bottom = 8.dp)) {
@@ -2332,10 +2328,18 @@ fun WebComposer(input: String, onInput: (String) -> Unit, busy: Boolean, onStop:
                 else -> if (Lang.en) "Ask about anything" else "اسأل عن أي شيء"
             }
             val textBox = type == "text" || type == "general"
-            val hasText = input.isNotBlank() || hasPaste
+            val hasInterim = interimText.isNotBlank()
+            val displayInput = if (hasInterim) joinDictationText(input, interimText) else input
+            val interimStart = if (hasInterim) (displayInput.length - interimText.trim().length).coerceAtLeast(0) else -1
+            val interimColor = W.muted
+            val interimVisual = remember(interimStart, hasInterim, interimColor) {
+                if (hasInterim && interimStart >= 0) DictationInterimVisualTransformation(interimStart, interimColor)
+                else androidx.compose.ui.text.input.VisualTransformation.None
+            }
+            val hasText = displayInput.isNotBlank() || hasPaste
             val waiting = files.any { it.loading || it.error != null }
             val canSend = hasText && !waiting
-            val showTalk = input.isBlank() && !busy && textBox && files.isEmpty()
+            val showTalk = displayInput.isBlank() && !dictating && !busy && textBox && files.isEmpty()
             @Composable fun SendOrStop() {
                 val key = when { showTalk -> "talk"; canSend -> "go"; else -> "idle" }
                 val view = androidx.compose.ui.platform.LocalView.current
@@ -2382,11 +2386,55 @@ fun WebComposer(input: String, onInput: (String) -> Unit, busy: Boolean, onStop:
                 }
             }
             @Composable fun MicBtn() {
-                if (onMic != null && input.isBlank() && (type == "text" || type == "general")) {
-                    Box(Modifier.size(32.dp).pressScale(.92f).pointerInput(onMicLong) {
-                        detectTapGestures(onLongPress = { onMicLong?.invoke() }, onTap = { onMic() })
-                    }.semantics { contentDescription = tr(R.string.s_898844b8) }, contentAlignment = Alignment.Center) {
-                        Icon(LuMic, null, tint = W.zinc700, modifier = Modifier.size(16.dp)) }
+                if (onMic != null && (dictating || type == "text" || type == "general")) {
+                    val pulseScale by animateFloatAsState(
+                        targetValue = if (dictating) (1f + dictationLevel * 0.16f) else 1f,
+                        animationSpec = tween(90),
+                        label = "micPulse",
+                    )
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Box(
+                            Modifier
+                                .size(32.dp)
+                                .graphicsLayer { scaleX = pulseScale; scaleY = pulseScale }
+                                .pressScale(.92f)
+                                .clip(CircleShape)
+                                .background(if (dictating) Color(0xFFEF4444) else Color.Transparent)
+                                .pointerInput(onMic, onMicLong, dictating) {
+                                    detectTapGestures(
+                                        onLongPress = { if (!dictating) onMicLong?.invoke() },
+                                        onTap = { onMic() },
+                                    )
+                                }
+                                .semantics {
+                                    contentDescription = if (dictating) {
+                                        if (Lang.en) "Stop dictation" else "إيقاف الإملاء"
+                                    } else {
+                                        tr(R.string.s_898844b8)
+                                    }
+                                },
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            when {
+                                dictating && dictationConnecting -> CircularProgressIndicator(Modifier.size(14.dp), color = Color.White, strokeWidth = 2.dp)
+                                dictating -> Icon(LuSquare, null, tint = Color.White, modifier = Modifier.size(11.dp))
+                                else -> Icon(LuMic, null, tint = W.zinc700, modifier = Modifier.size(16.dp))
+                            }
+                        }
+                        if (dictating) {
+                            Text(
+                                text = if (dictationConnecting) {
+                                    if (Lang.en) "Connecting…" else "يتصل…"
+                                } else {
+                                    if (Lang.en) "Listening…" else "يستمع…"
+                                },
+                                color = Color(0xFFEF4444),
+                                fontSize = 11.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                maxLines = 1,
+                            )
+                        }
+                    }
                 }
             }
             @Composable fun TextModelChip() {
@@ -2524,11 +2572,19 @@ fun WebComposer(input: String, onInput: (String) -> Unit, busy: Boolean, onStop:
                         }
                     }
                     Box(Modifier.fillMaxWidth().heightIn(min = 48.dp, max = 148.dp).verticalScroll(inputScroll)) {
-                        TextField(input, onInput, Modifier.fillMaxWidth().focusRequester(focusReq),
+                        TextField(
+                            value = displayInput,
+                            onValueChange = { next ->
+                                if (dictating || hasInterim) onCancelDictation()
+                                onInput(next)
+                            },
+                            modifier = Modifier.fillMaxWidth().focusRequester(focusReq),
                             placeholder = { Text(ph, color = W.muted, fontSize = 12.sp, lineHeight = 19.5.sp) },
                             maxLines = Int.MAX_VALUE,
                             textStyle = MaterialTheme.typography.bodyLarge.copy(fontSize = 12.sp, lineHeight = 19.5.sp, textDirection = androidx.compose.ui.text.style.TextDirection.Content),
-                            colors = fieldColors)
+                            visualTransformation = interimVisual,
+                            colors = fieldColors,
+                        )
                     }
                     cost?.let { c ->
                         // GC-067: silent composer cost label matching AI Studio TextChatPanel.tsx (no ChargeFlash ink animation).

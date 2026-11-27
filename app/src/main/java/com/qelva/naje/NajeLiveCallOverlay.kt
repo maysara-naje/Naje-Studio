@@ -1,15 +1,10 @@
 package com.qelva.naje
 
 import android.Manifest
-import android.content.Intent
 import android.content.pm.PackageManager
 import android.media.AudioAttributes
 import android.media.AudioManager
 import android.media.MediaPlayer
-import android.os.Bundle
-import android.speech.RecognitionListener
-import android.speech.RecognizerIntent
-import android.speech.SpeechRecognizer
 import android.util.Base64
 import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -583,7 +578,8 @@ fun NajeLiveCallOverlay(
     val audioLevels = remember { mutableStateListOf(0.25f, 0.55f, 0.85f, 0.45f, 0.25f) }
 
     var mediaPlayer by remember { mutableStateOf<MediaPlayer?>(null) }
-    var recognizer by remember { mutableStateOf<SpeechRecognizer?>(null) }
+    var sttClient by remember { mutableStateOf<NajeSttStreamClient?>(null) }
+    var accumulatedSpeech by remember { mutableStateOf("") }
     var streamJob by remember { mutableStateOf<Job?>(null) }
 
     var hasAudioPerm by remember {
@@ -603,9 +599,9 @@ fun NajeLiveCallOverlay(
     }
 
     fun stopRecognizer() {
-        runCatching { recognizer?.cancel() }
-        runCatching { recognizer?.destroy() }
-        recognizer = null
+        runCatching { sttClient?.cancel() }
+        sttClient = null
+        accumulatedSpeech = ""
         isUserSpeakingNow = false
     }
 
@@ -779,74 +775,81 @@ fun NajeLiveCallOverlay(
 
     fun startSpeechListen() {
         if (preview || isMicMuted || isProcessingTurn || !hasAudioPerm) return
-        if (!SpeechRecognizer.isRecognitionAvailable(ctx)) return
         stopRecognizer()
-        runCatching {
-            val sr = SpeechRecognizer.createSpeechRecognizer(ctx)
-            sr.setRecognitionListener(object : RecognitionListener {
-                override fun onReadyForSpeech(params: Bundle?) {
-                    callStatus = "listening"
+        accumulatedSpeech = ""
+        var hadErr = false
+        val client = NajeSttStreamClient(
+            ctx = ctx,
+            scope = scope,
+            silenceAfterSpeechMs = if (activationMode == "ptt") 8000L else 1500L,
+            initialSilenceTimeoutMs = if (activationMode == "ptt") 15_000L else 10_000L,
+            onState = { activeNow, _ ->
+                if (activeNow && !isProcessingTurn) callStatus = "listening"
+            },
+            onLevel = { lvl ->
+                val norm = lvl.coerceIn(0.15f, 1f)
+                for (i in 0 until 5) {
+                    audioLevels[i] = (norm * (0.65f + ((i + 1) % 3) * 0.18f)).coerceIn(0.15f, 1f)
                 }
-                override fun onBeginningOfSpeech() {
+            },
+            onInterim = { partial ->
+                if (partial.isNotBlank() && !isProcessingTurn) {
                     isUserSpeakingNow = true
+                    val merged = joinDictationText(accumulatedSpeech, partial)
+                    val spell = smartSpellCheckText(merged, isCompleteSentence = false)
+                    liveTranscript = spell.correctedText
+                    liveCorrections = mergeCorrections(liveCorrections, spell.corrections)
+                    onLiveDraftChange(
+                        LiveCallDraftState(
+                            userText = spell.correctedText,
+                            rawUserText = merged,
+                            userDraftText = spell.correctedText,
+                            corrections = liveCorrections,
+                            status = "listening",
+                        )
+                    )
                 }
-                override fun onRmsChanged(rmsdB: Float) {
-                    val norm = ((rmsdB + 2f) / 12f).coerceIn(0.15f, 1f)
-                    for (i in 0 until 5) {
-                        audioLevels[i] = (norm * (0.65f + ((i + 1) % 3) * 0.18f)).coerceIn(0.15f, 1f)
-                    }
+            },
+            onFinal = { finalChunk ->
+                if (finalChunk.isNotBlank() && !isProcessingTurn) {
+                    accumulatedSpeech = joinDictationText(accumulatedSpeech, finalChunk)
+                    val spell = smartSpellCheckText(accumulatedSpeech, isCompleteSentence = true)
+                    liveTranscript = spell.correctedText
+                    liveCorrections = mergeCorrections(liveCorrections, spell.corrections)
+                    onLiveDraftChange(
+                        LiveCallDraftState(
+                            userText = spell.correctedText,
+                            rawUserText = accumulatedSpeech,
+                            userDraftText = spell.correctedText,
+                            corrections = liveCorrections,
+                            status = "listening",
+                        )
+                    )
                 }
-                override fun onBufferReceived(buffer: ByteArray?) {}
-                override fun onEndOfSpeech() {
-                    isUserSpeakingNow = false
-                }
-                override fun onError(error: Int) {
-                    isUserSpeakingNow = false
-                    if (!isMicMuted && !isProcessingTurn && activationMode == "auto") {
-                        scope.launch {
-                            delay(600)
-                            if (isActive && !isMicMuted && !isProcessingTurn && activationMode == "auto") {
-                                startSpeechListen()
-                            }
+            },
+            onError = { errMsg ->
+                hadErr = true
+                isUserSpeakingNow = false
+                Toast.makeText(ctx, errMsg, Toast.LENGTH_SHORT).show()
+            },
+            onEnded = { _ ->
+                isUserSpeakingNow = false
+                val spoken = accumulatedSpeech.trim()
+                accumulatedSpeech = ""
+                if (spoken.isNotEmpty() && !isProcessingTurn) {
+                    executeLiveTurn(spoken)
+                } else if (!hadErr && isActive && !isMicMuted && !isProcessingTurn && activationMode == "auto") {
+                    scope.launch {
+                        delay(600)
+                        if (isActive && !isMicMuted && !isProcessingTurn && activationMode == "auto") {
+                            startSpeechListen()
                         }
                     }
                 }
-                override fun onPartialResults(partialResults: Bundle?) {
-                    val raw = partialResults?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)?.firstOrNull()?.trim().orEmpty()
-                    if (raw.isNotEmpty() && !isProcessingTurn) {
-                        val spell = smartSpellCheckText(raw, isCompleteSentence = false)
-                        liveTranscript = spell.correctedText
-                        liveCorrections = mergeCorrections(liveCorrections, spell.corrections)
-                        onLiveDraftChange(
-                            LiveCallDraftState(
-                                userText = spell.correctedText,
-                                rawUserText = raw,
-                                userDraftText = spell.correctedText,
-                                corrections = liveCorrections,
-                                status = "listening",
-                            )
-                        )
-                    }
-                }
-                override fun onResults(results: Bundle?) {
-                    isUserSpeakingNow = false
-                    val raw = results?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)?.firstOrNull()?.trim().orEmpty()
-                    if (raw.isNotEmpty()) {
-                        executeLiveTurn(raw)
-                    } else if (!isMicMuted && !isProcessingTurn && activationMode == "auto") {
-                        scope.launch { delay(300); startSpeechListen() }
-                    }
-                }
-                override fun onEvent(eventType: Int, params: Bundle?) {}
-            })
-            val intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
-                putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
-                putExtra(RecognizerIntent.EXTRA_LANGUAGE, if (en) "en-US" else "ar-SA")
-                putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, true)
-            }
-            recognizer = sr
-            sr.startListening(intent)
-        }
+            },
+        )
+        sttClient = client
+        client.start(language = if (en) "en-US" else "ar-PS")
     }
 
     LaunchedEffect(isActive, hasAudioPerm, isMicMuted, activationMode, isProcessingTurn) {
@@ -1042,7 +1045,7 @@ fun NajeLiveCallOverlay(
                                 startSpeechListen()
                                 tryAwaitRelease()
                                 isPttPressed = false
-                                runCatching { recognizer?.stopListening() }
+                                sttClient?.stop()
                             }
                         },
                         onTap = {
@@ -1156,7 +1159,7 @@ fun NajeLiveCallOverlay(
                                     startSpeechListen()
                                     tryAwaitRelease()
                                     isPttPressed = false
-                                    runCatching { recognizer?.stopListening() }
+                                    sttClient?.stop()
                                 }
                             },
                             onTap = {

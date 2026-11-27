@@ -2125,12 +2125,16 @@ fun Composer(input: String, onInput: (String) -> Unit, busy: Boolean, studio: St
     val galLauncher = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { it?.let { u -> onAttachUris?.invoke(listOf(u)) ?: onAttach() } }
     val fileLauncher = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { if (it.isNotEmpty()) onAttachUris?.invoke(it) ?: onAttach() }
     val inkOn = W.ink; val mute = W.muted
-    val hasText = input.isNotBlank()
-    val ready = hasText && !holdSend
-    val speech = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { res ->
-        val said = res.data?.getStringArrayListExtra(android.speech.RecognizerIntent.EXTRA_RESULTS)?.firstOrNull().orEmpty()
-        if (said.isNotBlank()) onInput(if (input.isBlank()) said else input.trimEnd() + " " + said)
+    val dictation = rememberNajeDictation(input, onInput)
+    val hasInterim = dictation.interimText.isNotBlank()
+    val displayInput = if (hasInterim) joinDictationText(input, dictation.interimText) else input
+    val interimStart = if (hasInterim) (displayInput.length - dictation.interimText.trim().length).coerceAtLeast(0) else -1
+    val interimVisual = remember(interimStart, hasInterim, mute) {
+        if (hasInterim && interimStart >= 0) DictationInterimVisualTransformation(interimStart, mute)
+        else androidx.compose.ui.text.input.VisualTransformation.None
     }
+    val hasText = displayInput.isNotBlank()
+    val ready = hasText && !holdSend
     val modes = studio?.modes ?: emptyList()
     val picked = modeRows && modes.isNotEmpty() && mode != (autoMode ?: modes.first())
     Column(Modifier.fillMaxWidth().background(Color.Transparent).padding(start = 12.dp, end = 12.dp, bottom = 12.dp, top = 10.dp)) {
@@ -2166,13 +2170,20 @@ fun Composer(input: String, onInput: (String) -> Unit, busy: Boolean, studio: St
                 if (buildBox && !hasText && (busy || liveHint.isNotBlank())) {
                     WhileWorkingInk(liveHint.ifBlank { buildLiveActivity() }, Modifier.padding(horizontal = 14.dp, vertical = 14.dp))
                 }
-                TextField(input, onInput, Modifier.fillMaxWidth().padding(horizontal = 6.dp, vertical = 2.dp),
+                TextField(
+                    value = displayInput,
+                    onValueChange = { next ->
+                        if (dictation.active || hasInterim) dictation.cancel()
+                        onInput(next)
+                    },
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = 6.dp, vertical = 2.dp),
                     placeholder = { if (!(buildBox && !hasText && (busy || liveHint.isNotBlank()))) Text(when {
                         studio?.id == "build" -> if (Lang.en) "Write to build..." else "اكتب للبناء..."
                         studio?.id == "uidesign" -> if (Lang.en) "Describe the UI to design..." else "صف الواجهة لتصميمها..."
                         else -> studio?.inputLabel ?: (if (Lang.en) "Message Naje" else "اكتب لناجي")
                     }, color = mute) },
                     maxLines = Int.MAX_VALUE,
+                    visualTransformation = interimVisual,
                     colors = TextFieldDefaults.colors(
                         focusedContainerColor = androidx.compose.ui.graphics.Color.Transparent,
                         unfocusedContainerColor = androidx.compose.ui.graphics.Color.Transparent,
@@ -2183,7 +2194,7 @@ fun Composer(input: String, onInput: (String) -> Unit, busy: Boolean, studio: St
                 // FINAL owner layout (absolute, never flips): visual LEFT = send, mic; visual RIGHT = model chip, +.
                 androidx.compose.runtime.CompositionLocalProvider(androidx.compose.ui.platform.LocalLayoutDirection provides androidx.compose.ui.unit.LayoutDirection.Ltr) {
                 Row(Modifier.fillMaxWidth().padding(start = 8.dp, end = 8.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                    val showTalk = !hasText && !busy && studio == null
+                    val showTalk = !hasText && !dictation.active && !busy && studio == null
                     val face = when { showTalk -> "talk"; ready -> "go"; else -> "idle" }
                     val view = androidx.compose.ui.platform.LocalView.current
                     PopSwap(face) {
@@ -2193,7 +2204,10 @@ fun Composer(input: String, onInput: (String) -> Unit, busy: Boolean, studio: St
                     Box(Modifier.size(36.dp).pressScale(.92f).clip(sendShape).background(if (showTalk || ready) sendBg else if (buildBox) (if (IsDark) Color(0xFF27272A) else Color(0xFFE4E4E7)) else W.zinc300).clickable(enabled = showTalk || ready) {
                         when {
                             showTalk -> LiveCall.open = true
-                            else -> { Haptic.confirm(view); onSend() }
+                            else -> {
+                                if (dictation.active) dictation.commitAndStop()
+                                Haptic.confirm(view); onSend()
+                            }
                         }
                     }, contentAlignment = Alignment.Center) {
                         when {
@@ -2203,22 +2217,69 @@ fun Composer(input: String, onInput: (String) -> Unit, busy: Boolean, studio: St
                     }
                     }
                     Spacer(Modifier.width(4.dp))
-                    if (buildBox) {
-                        Box(Modifier.size(36.dp).clip(RoundedCornerShape(12.dp)).background(if (IsDark) Color(0xFF18181B) else Color.White)
-                            .border(1.dp, if (IsDark) Color(0xFF27272A) else Color(0xFFE4E4E7), RoundedCornerShape(12.dp))
-                            .clickable {
-                                val i = Intent(android.speech.RecognizerIntent.ACTION_RECOGNIZE_SPEECH)
-                                    .putExtra(android.speech.RecognizerIntent.EXTRA_LANGUAGE_MODEL, android.speech.RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
-                                    .putExtra(android.speech.RecognizerIntent.EXTRA_LANGUAGE, if (Lang.en) "en" else "ar")
-                                runCatching { speech.launch(i) }
-                            }, contentAlignment = Alignment.Center) {
-                            Icon(LuMic, if (Lang.en) "Voice" else "صوت", tint = W.zinc700, modifier = Modifier.size(18.dp)) }
-                    } else WebTool({
-                            val i = Intent(android.speech.RecognizerIntent.ACTION_RECOGNIZE_SPEECH)
-                                .putExtra(android.speech.RecognizerIntent.EXTRA_LANGUAGE_MODEL, android.speech.RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
-                                .putExtra(android.speech.RecognizerIntent.EXTRA_LANGUAGE, if (Lang.en) "en" else "ar")
-                            runCatching { speech.launch(i) }
-                        }) { Icon(LuMic, if (Lang.en) "Voice" else "صوت", tint = W.icon, modifier = Modifier.size(18.dp)) }
+                    val micActive = dictation.active
+                    val micScale by androidx.compose.animation.core.animateFloatAsState(
+                        targetValue = if (micActive) (1f + dictation.level * 0.14f) else 1f,
+                        animationSpec = androidx.compose.animation.core.tween(90),
+                        label = "chatMicPulse",
+                    )
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        if (buildBox) {
+                            Box(
+                                Modifier
+                                    .size(36.dp)
+                                    .graphicsLayer { scaleX = micScale; scaleY = micScale }
+                                    .clip(RoundedCornerShape(12.dp))
+                                    .background(if (micActive) Color(0xFFEF4444) else (if (IsDark) Color(0xFF18181B) else Color.White))
+                                    .border(1.dp, if (micActive) Color(0xFFEF4444) else (if (IsDark) Color(0xFF27272A) else Color(0xFFE4E4E7)), RoundedCornerShape(12.dp))
+                                    .pointerInput(micActive) {
+                                        detectTapGestures(
+                                            onLongPress = { if (!micActive) dictation.toggleLanguage() },
+                                            onTap = { dictation.toggle() },
+                                        )
+                                    }
+                                    .semantics { contentDescription = if (micActive) (if (Lang.en) "Stop dictation" else "إيقاف الإملاء") else (if (Lang.en) "Voice dictation" else "إملاء صوتي") },
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                when {
+                                    micActive && dictation.connecting -> CircularProgressIndicator(Modifier.size(15.dp), color = Color.White, strokeWidth = 2.dp)
+                                    micActive -> Icon(LuSquare, null, tint = Color.White, modifier = Modifier.size(12.dp))
+                                    else -> Icon(LuMic, if (Lang.en) "Voice" else "صوت", tint = W.zinc700, modifier = Modifier.size(18.dp))
+                                }
+                            }
+                        } else {
+                            Box(
+                                Modifier
+                                    .size(36.dp)
+                                    .graphicsLayer { scaleX = micScale; scaleY = micScale }
+                                    .clip(CircleShape)
+                                    .background(if (micActive) Color(0xFFEF4444) else Color.Transparent)
+                                    .pointerInput(micActive) {
+                                        detectTapGestures(
+                                            onLongPress = { if (!micActive) dictation.toggleLanguage() },
+                                            onTap = { dictation.toggle() },
+                                        )
+                                    }
+                                    .semantics { contentDescription = if (micActive) (if (Lang.en) "Stop dictation" else "إيقاف الإملاء") else (if (Lang.en) "Voice dictation" else "إملاء صوتي") },
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                when {
+                                    micActive && dictation.connecting -> CircularProgressIndicator(Modifier.size(15.dp), color = Color.White, strokeWidth = 2.dp)
+                                    micActive -> Icon(LuSquare, null, tint = Color.White, modifier = Modifier.size(12.dp))
+                                    else -> Icon(LuMic, if (Lang.en) "Voice" else "صوت", tint = W.icon, modifier = Modifier.size(18.dp))
+                                }
+                            }
+                        }
+                        if (micActive) {
+                            Text(
+                                text = if (dictation.connecting) (if (Lang.en) "Connecting…" else "يتصل…") else (if (Lang.en) "Listening…" else "يستمع…"),
+                                color = Color(0xFFEF4444),
+                                fontSize = 11.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                maxLines = 1,
+                            )
+                        }
+                    }
                     Spacer(Modifier.weight(1f))
                     if (buildBox) {
                         // Build/UI Design pill then rounded-xl + button. Owner layout: these stay visual RIGHT.

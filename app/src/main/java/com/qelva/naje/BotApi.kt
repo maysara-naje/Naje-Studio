@@ -184,6 +184,21 @@ object BotFeatureFlags {
         return flagMap.any { (k, v) -> k.startsWith("NAJE_BOT_") && v }
     }
 
+    /**
+     * True when the server enables the Naje Bot Connectors screen (`P07-03`, `P07-02`, `P07-10`, `P07-11`).
+     * Respects explicit `NAJE_BOT_CONNECTORS` / `NAJE_BOT_CONNECTORS_UI` / `NAJE_BOT_OAUTH` overrides,
+     * falling back to [anyBotFlagEnabled]. Default OFF when no `NAJE_BOT_*` flags are active.
+     */
+    val connectorsEnabled: Boolean
+        get() = isConnectorsEnabled(flags)
+
+    fun isConnectorsEnabled(flagMap: Map<String, Boolean>): Boolean {
+        flagMap["NAJE_BOT_CONNECTORS"]?.let { return it }
+        flagMap["NAJE_BOT_CONNECTORS_UI"]?.let { return it }
+        flagMap["NAJE_BOT_OAUTH"]?.let { return it }
+        return flagMap.any { (k, v) -> k.startsWith("NAJE_BOT_") && v }
+    }
+
     fun isEnabled(key: String): Boolean = flags[key] == true
 
     fun clear() {
@@ -1862,4 +1877,15 @@ object BotApi {
             comingSoonEn = "Routine run history is coming soon.",
         ) { json -> parseBotRoutineRunList(json, fallbackRoutineId = cleanId) }
     }
+
+    // ── Bot Connectors (P07-03, P07-02, P07-10, P07-11) ─────────────────────
+    // Contract assumed (server `bot-s11`/`bot-s12` not yet in docs/BOT_API.md): see NOV27-bot-a07-NOTES.md.
+
+    /** `GET /api/bot/connectors` — catalog with description, permissions and status (متصل/بده ربط/خطأ). */
+    suspend fun listConnectors(): BotApiResult<List<BotConnector>> = executeJson(
+        method = "GET",
+        url = buildUrl("/api/bot/connectors"),
+        comingSoonAr = "الموصّلات قريباً على حسابك.",
+        comingSoonEn = "Connectors are coming soon to your account.",
+    ) { json -> parseBotConnectorList(json) }
 }

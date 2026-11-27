@@ -1,0 +1,1196 @@
+package com.qelva.naje
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.*
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import kotlinx.coroutines.launch
+import org.json.JSONArray
+import org.json.JSONObject
+
+/**
+ * Naje Bot connectors screen (P07-03 catalog, P07-02 OAuth return, P07-10 per-tool consent, P07-11 health badge).
+ *
+ * - Glass style (`Modifier.najeGlass`), Arabic-first RTL, English toggle (`Lang.en`).
+ * - Entry hidden unless the server reports a `NAJE_BOT_*` flag; any missing endpoint shows an Arabic «قريباً»
+ *   state — never a crash.
+ * - Tokens never touch the device: the server keeps them (encrypted). The app only opens the provider's
+ *   sign-in page and receives a status deep link back.
+ * - All dynamic copy passes through [sanitizeBotCopy] so no model/vendor names reach the user.
+ */
+
+private fun bc(ar: String, en: String): String = if (Lang.en) en else ar
+
+// ── Status (P07-03 / P07-11) ─────────────────────────────────────────────────
+
+enum class BotConnectorStatus(val wire: String) {
+    CONNECTED("connected"),
+    NEEDS_AUTH("needs_auth"),
+    ERROR("error"),
+    COMING_SOON("coming_soon");
+
+    /** Badge copy. Arabic labels match the plan wording: متصل / بده ربط / خطأ. */
+    fun label(en: Boolean = Lang.en): String = when (this) {
+        CONNECTED -> if (en) "Connected" else "متصل"
+        NEEDS_AUTH -> if (en) "Needs sign-in" else "بده ربط"
+        ERROR -> if (en) "Error" else "خطأ"
+        COMING_SOON -> if (en) "Coming soon" else "قريباً"
+    }
+
+    /** Sort weight: problems first so the red badge is never buried. */
+    internal val sortRank: Int
+        get() = when (this) {
+            ERROR -> 0
+            CONNECTED -> 1
+            NEEDS_AUTH -> 2
+            COMING_SOON -> 3
+        }
+
+    companion object {
+        private val CONNECTED_WIRES = setOf("connected", "active", "ok", "healthy", "linked", "ready", "authorized")
+        private val ERROR_WIRES = setOf(
+            "error", "failed", "failure", "expired", "token_expired", "unhealthy", "invalid", "invalid_grant",
+            "needs_reauth", "reauth", "reauth_required", "auth_error", "degraded", "refresh_failed",
+        )
+        private val SOON_WIRES = setOf("coming_soon", "soon", "unavailable", "not_enabled", "disabled")
+
+        fun fromWire(raw: String?, connectedFlag: Boolean? = null): BotConnectorStatus {
+            val norm = raw?.trim()?.lowercase()?.replace('-', '_')?.replace(' ', '_').orEmpty()
+            return when {
+                norm in CONNECTED_WIRES -> CONNECTED
+                norm in ERROR_WIRES -> ERROR
+                norm in SOON_WIRES -> COMING_SOON
+                norm.isEmpty() && connectedFlag == true -> CONNECTED
+                else -> NEEDS_AUTH
+            }
+        }
+    }
+}
+
+// ── Per-tool consent policy (P07-10) ────────────────────────────────────────
+
+enum class BotToolPolicy(val wire: String) {
+    ALLOW("allow"),
+    ASK("ask"),
+    DENY("deny");
+
+    fun label(en: Boolean = Lang.en): String = when (this) {
+        ALLOW -> if (en) "Allow" else "اسمح"
+        ASK -> if (en) "Ask" else "اسألني"
+        DENY -> if (en) "Deny" else "امنع"
+    }
+
+    fun hint(en: Boolean = Lang.en): String = when (this) {
+        ALLOW -> if (en) "The bot uses this tool without asking." else "البوت بيستخدم الأداة بدون ما يسألك."
+        ASK -> if (en) "The bot asks you before every use." else "البوت بيسألك قبل كل استخدام."
+        DENY -> if (en) "The bot can never use this tool." else "البوت ما بيقدر يستخدم هالأداة أبداً."
+    }
+
+    companion object {
+        fun fromWire(raw: String?, fallback: BotToolPolicy = ASK): BotToolPolicy {
+            return when (raw?.trim()?.lowercase()) {
+                "allow", "allowed", "always", "auto", "on", "yes" -> ALLOW
+                "ask", "prompt", "confirm", "approval", "approve" -> ASK
+                "deny", "denied", "block", "blocked", "never", "off", "no" -> DENY
+                else -> fallback
+            }
+        }
+    }
+}
+
+// ── Models ───────────────────────────────────────────────────────────────────
+
+data class BotConnectorTool(
+    val name: String,
+    val titleAr: String,
+    val titleEn: String,
+    val descriptionAr: String = "",
+    val descriptionEn: String = "",
+    /** True when the tool changes something outside (send, create, comment…). */
+    val write: Boolean = false,
+    val policy: BotToolPolicy = if (write) BotToolPolicy.ASK else BotToolPolicy.ALLOW,
+) {
+    fun title(en: Boolean = Lang.en): String =
+        sanitizeBotCopy(if (en) titleEn.ifBlank { titleAr } else titleAr.ifBlank { titleEn }).ifBlank { name }
+
+    fun description(en: Boolean = Lang.en): String =
+        sanitizeBotCopy(if (en) descriptionEn.ifBlank { descriptionAr } else descriptionAr.ifBlank { descriptionEn })
+}
+
+data class BotConnector(
+    val id: String,
+    val nameAr: String,
+    val nameEn: String,
+    val descriptionAr: String = "",
+    val descriptionEn: String = "",
+    val keywords: List<String> = emptyList(),
+    val scopesAr: List<String> = emptyList(),
+    val scopesEn: List<String> = emptyList(),
+    val status: BotConnectorStatus = BotConnectorStatus.NEEDS_AUTH,
+    val accountLabel: String? = null,
+    val errorAr: String? = null,
+    val errorEn: String? = null,
+    val expiresAt: Long = 0L,
+    val lastCheckedAt: Long = 0L,
+    val tools: List<BotConnectorTool> = emptyList(),
+    val authKind: String = "oauth",
+) {
+    val isConnected: Boolean get() = status == BotConnectorStatus.CONNECTED
+
+    /** Red badge (P07-11): expired token or failing health check. */
+    val needsAttention: Boolean get() = status == BotConnectorStatus.ERROR
+
+    fun displayName(en: Boolean = Lang.en): String =
+        sanitizeBotCopy(if (en) nameEn.ifBlank { nameAr } else nameAr.ifBlank { nameEn }).ifBlank { id }
+
+    fun displayDescription(en: Boolean = Lang.en): String =
+        sanitizeBotCopy(if (en) descriptionEn.ifBlank { descriptionAr } else descriptionAr.ifBlank { descriptionEn })
+
+    fun displayScopes(en: Boolean = Lang.en): List<String> =
+        (if (en) scopesEn.ifEmpty { scopesAr } else scopesAr.ifEmpty { scopesEn })
+            .map { sanitizeBotCopy(it) }
+            .filter { it.isNotBlank() }
+
+    fun displayError(en: Boolean = Lang.en): String {
+        val raw = if (en) errorEn?.ifBlank { null } ?: errorAr else errorAr?.ifBlank { null } ?: errorEn
+        val clean = sanitizeBotCopy(raw)
+        if (clean.isNotBlank()) return clean
+        return if (en) "The connection expired or failed. Reconnect to keep using it."
+        else "انتهت صلاحية الربط أو صار خطأ. اربط من جديد لتكمّل."
+    }
+}
+
+// ── Built-in catalog: localized names, Arabic search keywords, default tools ─
+
+data class BotConnectorSpec(
+    val id: String,
+    val aliases: Set<String>,
+    val nameAr: String,
+    val nameEn: String,
+    val descriptionAr: String,
+    val descriptionEn: String,
+    val keywords: List<String>,
+    val scopesAr: List<String>,
+    val scopesEn: List<String>,
+    val tools: List<BotConnectorTool>,
+)
+
+object BotConnectorCatalog {
+    private fun tool(name: String, ar: String, en: String, write: Boolean = false) =
+        BotConnectorTool(name = name, titleAr = ar, titleEn = en, write = write)
+
+    val specs: List<BotConnectorSpec> = listOf(
+        BotConnectorSpec(
+            id = "mail",
+            aliases = setOf("mail", "email", "gmail", "google_mail", "inbox"),
+            nameAr = "البريد",
+            nameEn = "Mail",
+            descriptionAr = "بحث وقراءة الرسائل وكتابة مسودات. الإرسال بس بموافقتك.",
+            descriptionEn = "Search, read and draft emails. Sending only with your approval.",
+            keywords = listOf("بريد", "ايميل", "إيميل", "رسائل", "فاتورة", "mail", "email", "inbox"),
+            scopesAr = listOf("قراءة الرسائل", "كتابة مسودات"),
+            scopesEn = listOf("Read messages", "Write drafts"),
+            tools = listOf(
+                tool("mail.search", "بحث بالرسائل", "Search messages"),
+                tool("mail.read", "قراءة رسالة", "Read a message"),
+                tool("mail.draft", "كتابة مسودة", "Write a draft", write = true),
+                tool("mail.send", "إرسال رسالة", "Send a message", write = true),
+            ),
+        ),
+        BotConnectorSpec(
+            id = "drive",
+            aliases = setOf("drive", "google_drive", "gdrive", "docs", "google_docs", "files"),
+            nameAr = "الدرايف والمستندات",
+            nameEn = "Drive & Docs",
+            descriptionAr = "إيجاد الملفات وقراءتها وإنشاء مستندات جديدة.",
+            descriptionEn = "Find, read and create files and documents.",
+            keywords = listOf("درايف", "ملفات", "مستندات", "مستند", "drive", "docs", "files"),
+            scopesAr = listOf("قراءة الملفات", "إنشاء مستندات"),
+            scopesEn = listOf("Read files", "Create documents"),
+            tools = listOf(
+                tool("drive.search", "بحث بالملفات", "Search files"),
+                tool("drive.read", "قراءة ملف", "Read a file"),
+                tool("drive.create", "إنشاء مستند", "Create a document", write = true),
+            ),
+        ),
+        BotConnectorSpec(
+            id = "calendar",
+            aliases = setOf("calendar", "google_calendar", "gcal", "cal"),
+            nameAr = "التقويم",
+            nameEn = "Calendar",
+            descriptionAr = "قراءة مواعيدك واقتراح أوقات، وإنشاء موعد بموافقتك.",
+            descriptionEn = "Read your events, suggest times, and create events with approval.",
+            keywords = listOf("تقويم", "مواعيد", "موعد", "اجتماع", "رزنامة", "calendar", "events", "meeting"),
+            scopesAr = listOf("قراءة المواعيد", "إنشاء مواعيد"),
+            scopesEn = listOf("Read events", "Create events"),
+            tools = listOf(
+                tool("calendar.list", "قراءة المواعيد", "List events"),
+                tool("calendar.suggest", "اقتراح أوقات", "Suggest times"),
+                tool("calendar.create", "إنشاء موعد", "Create an event", write = true),
+            ),
+        ),
+        BotConnectorSpec(
+            id = "github",
+            aliases = setOf("github", "gh"),
+            nameAr = "GitHub",
+            nameEn = "GitHub",
+            descriptionAr = "قراءة الـ issues والـ PRs والملفات، والتعليق بموافقتك.",
+            descriptionEn = "Read issues, PRs and files; comment with your approval.",
+            keywords = listOf("جيت هب", "جيتهب", "كود", "مستودع", "github", "code", "repo", "issues"),
+            scopesAr = listOf("قراءة المستودعات", "كتابة تعليقات"),
+            scopesEn = listOf("Read repositories", "Write comments"),
+            tools = listOf(
+                tool("github.issues.read", "قراءة issues", "Read issues"),
+                tool("github.pulls.read", "قراءة PRs", "Read pull requests"),
+                tool("github.files.read", "قراءة ملفات", "Read files"),
+                tool("github.comment", "كتابة تعليق", "Write a comment", write = true),
+            ),
+        ),
+        BotConnectorSpec(
+            id = "slack",
+            aliases = setOf("slack"),
+            nameAr = "Slack",
+            nameEn = "Slack",
+            descriptionAr = "قراءة القنوات وكتابة مسودات رسائل.",
+            descriptionEn = "Read channels and draft messages.",
+            keywords = listOf("سلاك", "قنوات", "دردشة فريق", "slack", "channels"),
+            scopesAr = listOf("قراءة القنوات", "كتابة مسودات"),
+            scopesEn = listOf("Read channels", "Write drafts"),
+            tools = listOf(
+                tool("slack.channels.read", "قراءة قناة", "Read a channel"),
+                tool("slack.draft", "كتابة مسودة", "Write a draft", write = true),
+            ),
+        ),
+        BotConnectorSpec(
+            id = "notion",
+            aliases = setOf("notion"),
+            nameAr = "Notion",
+            nameEn = "Notion",
+            descriptionAr = "البحث بالصفحات وقراءتها وتعديلها بموافقتك.",
+            descriptionEn = "Search and read pages; edit with your approval.",
+            keywords = listOf("نوشن", "ملاحظات", "صفحات", "notion", "notes", "pages"),
+            scopesAr = listOf("قراءة الصفحات", "تعديل الصفحات"),
+            scopesEn = listOf("Read pages", "Edit pages"),
+            tools = listOf(
+                tool("notion.search", "بحث بالصفحات", "Search pages"),
+                tool("notion.read", "قراءة صفحة", "Read a page"),
+                tool("notion.write", "تعديل صفحة", "Edit a page", write = true),
+            ),
+        ),
+    )
+
+    /** Maps provider-flavoured ids (e.g. `google_calendar`) to the canonical catalog id. */
+    fun canonicalId(raw: String?): String {
+        val norm = raw?.trim()?.lowercase()?.replace('-', '_')?.replace(' ', '_').orEmpty()
+        if (norm.isEmpty()) return ""
+        return specs.firstOrNull { norm == it.id || norm in it.aliases }?.id ?: norm
+    }
+
+    fun spec(id: String?): BotConnectorSpec? {
+        val canonical = canonicalId(id)
+        return specs.firstOrNull { it.id == canonical }
+    }
+
+    fun toConnector(spec: BotConnectorSpec, status: BotConnectorStatus = BotConnectorStatus.NEEDS_AUTH): BotConnector =
+        BotConnector(
+            id = spec.id,
+            nameAr = spec.nameAr,
+            nameEn = spec.nameEn,
+            descriptionAr = spec.descriptionAr,
+            descriptionEn = spec.descriptionEn,
+            keywords = spec.keywords,
+            scopesAr = spec.scopesAr,
+            scopesEn = spec.scopesEn,
+            status = status,
+            tools = spec.tools,
+        )
+}
+
+// ── Parsing (server contract assumed: `GET /api/bot/connectors`) ────────────
+
+private fun JSONObject.firstString(vararg keys: String): String? {
+    for (k in keys) {
+        if (!has(k) || isNull(k)) continue
+        val v = optString(k).trim()
+        if (v.isNotEmpty() && !v.equals("null", ignoreCase = true)) return v
+    }
+    return null
+}
+
+private fun JSONObject.firstArray(vararg keys: String): JSONArray? {
+    for (k in keys) optJSONArray(k)?.let { return it }
+    return null
+}
+
+private fun JSONArray?.strings(): List<String> {
+    if (this == null) return emptyList()
+    return buildList {
+        for (i in 0 until length()) {
+            val s = optString(i).trim()
+            if (s.isNotEmpty() && !s.equals("null", ignoreCase = true)) add(s)
+        }
+    }
+}
+
+private fun JSONObject.optEpochMs(vararg keys: String): Long {
+    for (k in keys) {
+        if (!has(k) || isNull(k)) continue
+        val raw = opt(k)
+        val n = when (raw) {
+            is Number -> raw.toLong()
+            is String -> raw.trim().toLongOrNull()
+                ?: runCatching { java.time.Instant.parse(raw.trim()).toEpochMilli() }.getOrNull()
+            else -> null
+        } ?: continue
+        if (n <= 0L) continue
+        return if (n < 100_000_000_000L) n * 1000L else n
+    }
+    return 0L
+}
+
+internal fun parseBotConnectorTool(raw: Any?, policyOverrides: Map<String, BotToolPolicy>, defaults: List<BotConnectorTool>): BotConnectorTool? {
+    return when (raw) {
+        is String -> {
+            val name = raw.trim().ifEmpty { return null }
+            val base = defaults.firstOrNull { it.name == name }
+            (base ?: BotConnectorTool(name = name, titleAr = name, titleEn = name)).let { t ->
+                policyOverrides[name]?.let { t.copy(policy = it) } ?: t
+            }
+        }
+        is JSONObject -> {
+            val name = raw.firstString("name", "id", "tool", "key") ?: return null
+            val base = defaults.firstOrNull { it.name == name }
+            val kind = raw.optString("kind").lowercase()
+            val write = when {
+                raw.has("write") -> raw.optBoolean("write")
+                raw.has("mutating") -> raw.optBoolean("mutating")
+                raw.has("readOnly") -> !raw.optBoolean("readOnly")
+                kind.isNotEmpty() -> kind == "write" || kind == "action"
+                else -> base?.write ?: false
+            }
+            val defaultPolicy = base?.policy ?: if (write) BotToolPolicy.ASK else BotToolPolicy.ALLOW
+            val policy = policyOverrides[name]
+                ?: BotToolPolicy.fromWire(raw.firstString("policy", "consent", "mode", "permission"), defaultPolicy)
+            BotConnectorTool(
+                name = name,
+                titleAr = raw.firstString("title_ar", "titleAr", "label_ar", "labelAr", "name_ar") ?: base?.titleAr
+                    ?: raw.firstString("title", "label") ?: name,
+                titleEn = raw.firstString("title", "title_en", "titleEn", "label", "label_en") ?: base?.titleEn ?: name,
+                descriptionAr = raw.firstString("description_ar", "descriptionAr") ?: base?.descriptionAr.orEmpty(),
+                descriptionEn = raw.firstString("description", "description_en", "descriptionEn") ?: base?.descriptionEn.orEmpty(),
+                write = write,
+                policy = policy,
+            )
+        }
+        else -> null
+    }
+}
+
+private fun parsePolicyMap(obj: JSONObject?): Map<String, BotToolPolicy> {
+    if (obj == null) return emptyMap()
+    val out = linkedMapOf<String, BotToolPolicy>()
+    val keys = obj.keys()
+    while (keys.hasNext()) {
+        val k = keys.next()
+        val v = obj.opt(k)
+        val wire = when (v) {
+            is String -> v
+            is JSONObject -> v.firstString("policy", "consent", "mode")
+            else -> null
+        } ?: continue
+        out[k] = BotToolPolicy.fromWire(wire)
+    }
+    return out
+}
+
+fun parseBotConnector(obj: JSONObject, fallbackId: String? = null): BotConnector? {
+    val rawId = obj.firstString("id", "connectorId", "key", "slug", "provider") ?: fallbackId ?: return null
+    val id = BotConnectorCatalog.canonicalId(rawId).ifEmpty { return null }
+    val spec = BotConnectorCatalog.spec(id)
+
+    val healthObj = obj.optJSONObject("health")
+    val healthRaw = healthObj?.firstString("status", "state") ?: obj.firstString("health", "healthStatus")
+    val connectedFlag = when {
+        obj.has("connected") -> obj.optBoolean("connected")
+        obj.has("linked") -> obj.optBoolean("linked")
+        else -> null
+    }
+    var status = BotConnectorStatus.fromWire(obj.firstString("status", "state", "connectionStatus"), connectedFlag)
+    val tokenExpired = obj.optBoolean("tokenExpired", false) || obj.optBoolean("expired", false) ||
+        healthObj?.optBoolean("expired", false) == true
+    if (status == BotConnectorStatus.CONNECTED &&
+        (tokenExpired || (healthRaw != null && BotConnectorStatus.fromWire(healthRaw) == BotConnectorStatus.ERROR))
+    ) {
+        status = BotConnectorStatus.ERROR
+    }
+    if (obj.optBoolean("comingSoon", false) || obj.optBoolean("coming_soon", false)) status = BotConnectorStatus.COMING_SOON
+
+    val policyOverrides = parsePolicyMap(
+        obj.optJSONObject("policies") ?: obj.optJSONObject("consent") ?: obj.optJSONObject("toolPolicies"),
+    )
+    val defaults = spec?.tools.orEmpty()
+    val toolsArr = obj.firstArray("tools", "capabilities")
+    val tools = if (toolsArr != null && toolsArr.length() > 0) {
+        buildList {
+            for (i in 0 until toolsArr.length()) parseBotConnectorTool(toolsArr.opt(i), policyOverrides, defaults)?.let { add(it) }
+        }.distinctBy { it.name }
+    } else {
+        defaults.map { t -> policyOverrides[t.name]?.let { t.copy(policy = it) } ?: t }
+    }
+
+    // Known connectors keep their localized names (server display names may carry provider brands).
+    val nameAr = spec?.nameAr ?: obj.firstString("name_ar", "nameAr", "title_ar", "titleAr") ?: obj.firstString("name", "title") ?: id
+    val nameEn = spec?.nameEn ?: obj.firstString("name", "name_en", "nameEn", "title") ?: nameAr
+    val scopesAr = obj.firstArray("scopes_ar", "scopesAr", "permissions_ar", "permissionsAr").strings()
+    val scopesEn = obj.firstArray("scopes_en", "scopesEn", "permissions", "permissionLabels").strings()
+
+    return BotConnector(
+        id = id,
+        nameAr = nameAr,
+        nameEn = nameEn,
+        descriptionAr = obj.firstString("description_ar", "descriptionAr") ?: spec?.descriptionAr.orEmpty(),
+        descriptionEn = obj.firstString("description", "description_en", "descriptionEn") ?: spec?.descriptionEn.orEmpty(),
+        keywords = (spec?.keywords.orEmpty() + obj.optJSONArray("keywords").strings()).distinct(),
+        scopesAr = scopesAr.ifEmpty { spec?.scopesAr.orEmpty() },
+        scopesEn = scopesEn.ifEmpty { spec?.scopesEn.orEmpty() },
+        status = status,
+        accountLabel = obj.firstString("accountLabel", "account", "accountName", "login", "email"),
+        errorAr = obj.firstString("error_ar", "errorAr", "message_ar", "messageAr") ?: healthObj?.firstString("message_ar", "messageAr", "errorAr"),
+        errorEn = obj.firstString("error_en", "errorEn") ?: healthObj?.firstString("message", "message_en"),
+        expiresAt = obj.optEpochMs("expiresAt", "expires_at", "tokenExpiresAt"),
+        lastCheckedAt = healthObj?.optEpochMs("checkedAt", "lastCheckedAt") ?: obj.optEpochMs("lastCheckedAt", "checkedAt"),
+        tools = tools,
+        authKind = obj.firstString("authKind", "auth", "type")?.lowercase() ?: "oauth",
+    )
+}
+
+/** Accepts `{connectors:[…]}`, `{items:[…]}`, `{data:[…]}`, a bare array, or an id→object map. */
+fun parseBotConnectorList(json: JSONObject): List<BotConnector> {
+    val arr = json.firstArray("connectors", "items", "data", "catalog")
+    val out = mutableListOf<BotConnector>()
+    if (arr != null) {
+        for (i in 0 until arr.length()) {
+            when (val item = arr.opt(i)) {
+                is JSONObject -> parseBotConnector(item)?.let { out += it }
+                is String -> BotConnectorCatalog.spec(item)?.let { out += BotConnectorCatalog.toConnector(it) }
+            }
+        }
+    } else {
+        val map = json.optJSONObject("connectors")
+        if (map != null) {
+            val keys = map.keys()
+            while (keys.hasNext()) {
+                val k = keys.next()
+                map.optJSONObject(k)?.let { parseBotConnector(it, fallbackId = k) }?.let { out += it }
+            }
+        }
+    }
+    return out.distinctBy { it.id }
+}
+
+/** Unwraps a single-connector response (`{connector:{…}}` / `{item:{…}}` / bare object). */
+fun parseSingleBotConnector(json: JSONObject, fallbackId: String? = null): BotConnector? {
+    val obj = json.optJSONObject("connector") ?: json.optJSONObject("item") ?: json
+    if (obj === json && obj.firstString("id", "connectorId", "key", "slug", "provider") == null &&
+        !obj.has("status") && !obj.has("connected")
+    ) return null
+    return parseBotConnector(obj, fallbackId)
+}
+
+// ── Search & filter (P07-03: «تقويم» finds Calendar with its status) ────────
+
+/** Arabic-aware normalization: strips tashkeel/tatweel and unifies alef, ya and ta marbuta forms. */
+fun normalizeConnectorSearch(input: String): String {
+    val sb = StringBuilder(input.length)
+    for (ch in input.lowercase()) {
+        when (ch) {
+            in '\u064B'..'\u0652', '\u0640', '\u0670' -> Unit
+            'أ', 'إ', 'آ', 'ٱ' -> sb.append('ا')
+            'ى' -> sb.append('ي')
+            'ة' -> sb.append('ه')
+            'ؤ' -> sb.append('و')
+            'ئ' -> sb.append('ي')
+            else -> sb.append(ch)
+        }
+    }
+    return sb.toString().replace(Regex("""\s+"""), " ").trim()
+}
+
+fun connectorMatchesQuery(connector: BotConnector, query: String): Boolean {
+    val q = normalizeConnectorSearch(query)
+    if (q.isEmpty()) return true
+    val hay = normalizeConnectorSearch(
+        buildString {
+            append(connector.id).append(' ')
+            append(connector.nameAr).append(' ').append(connector.nameEn).append(' ')
+            append(connector.descriptionAr).append(' ').append(connector.descriptionEn).append(' ')
+            connector.keywords.forEach { append(it).append(' ') }
+            connector.scopesAr.forEach { append(it).append(' ') }
+            connector.scopesEn.forEach { append(it).append(' ') }
+            connector.tools.forEach { append(it.titleAr).append(' ').append(it.titleEn).append(' ') }
+            append(connector.status.label(en = false)).append(' ').append(connector.status.label(en = true))
+        },
+    )
+    return q.split(' ').filter { it.isNotBlank() }.all { token ->
+        hay.contains(token) || (token.startsWith("ال") && token.length > 3 && hay.contains(token.removePrefix("ال")))
+    }
+}
+
+enum class BotConnectorFilter {
+    ALL, CONNECTED, NEEDS_AUTH, ERROR;
+
+    fun label(en: Boolean = Lang.en): String = when (this) {
+        ALL -> if (en) "All" else "الكل"
+        CONNECTED -> BotConnectorStatus.CONNECTED.label(en)
+        NEEDS_AUTH -> BotConnectorStatus.NEEDS_AUTH.label(en)
+        ERROR -> BotConnectorStatus.ERROR.label(en)
+    }
+
+    fun matches(c: BotConnector): Boolean = when (this) {
+        ALL -> true
+        CONNECTED -> c.status == BotConnectorStatus.CONNECTED
+        NEEDS_AUTH -> c.status == BotConnectorStatus.NEEDS_AUTH || c.status == BotConnectorStatus.COMING_SOON
+        ERROR -> c.status == BotConnectorStatus.ERROR
+    }
+}
+
+fun filterBotConnectors(
+    connectors: List<BotConnector>,
+    filter: BotConnectorFilter,
+    query: String,
+): List<BotConnector> = connectors
+    .filter { filter.matches(it) && connectorMatchesQuery(it, query) }
+    .sortedWith(compareBy<BotConnector> { it.status.sortRank }.thenBy { it.displayName(en = false) })
+
+fun countBotConnectorsByFilter(connectors: List<BotConnector>): Map<BotConnectorFilter, Int> =
+    BotConnectorFilter.entries.associateWith { f -> connectors.count { f.matches(it) } }
+
+fun upsertBotConnector(connectors: List<BotConnector>, updated: BotConnector): List<BotConnector> {
+    val idx = connectors.indexOfFirst { it.id == updated.id }
+    return if (idx < 0) connectors + updated else connectors.toMutableList().also { it[idx] = updated }
+}
+
+fun sampleBotConnectors(): List<BotConnector> {
+    val now = System.currentTimeMillis()
+    return BotConnectorCatalog.specs.map { spec ->
+        val base = BotConnectorCatalog.toConnector(spec)
+        when (spec.id) {
+            "mail" -> base.copy(status = BotConnectorStatus.CONNECTED, accountLabel = "demo@example.com", lastCheckedAt = now - 5 * 60_000L)
+            "calendar" -> base.copy(
+                status = BotConnectorStatus.ERROR,
+                accountLabel = "demo@example.com",
+                errorAr = "انتهت صلاحية الربط. اربط من جديد.",
+                errorEn = "Sign-in expired. Reconnect.",
+            )
+            "github" -> base.copy(status = BotConnectorStatus.CONNECTED, accountLabel = "naje-demo", lastCheckedAt = now - 60 * 60_000L)
+            "notion" -> base.copy(status = BotConnectorStatus.COMING_SOON)
+            else -> base
+        }
+    }
+}
+
+// ── Health badge state (P07-11) ─────────────────────────────────────────────
+
+object BotConnectorHealth {
+    private const val STALE_MS = 60_000L
+
+    /** Number of connectors with an expired token or failing health check. Drives the red badge. */
+    var attentionCount by mutableStateOf(0)
+        private set
+
+    @Volatile private var updatedAtMs: Long = 0L
+
+    fun update(connectors: List<BotConnector>) {
+        attentionCount = connectors.count { it.needsAttention }
+        updatedAtMs = System.currentTimeMillis()
+    }
+
+    /** Light background refresh so the entry banner can show the red badge without opening the screen. */
+    suspend fun refreshIfStale() {
+        if (System.currentTimeMillis() - updatedAtMs < STALE_MS) return
+        updatedAtMs = System.currentTimeMillis()
+        val res = BotApi.listConnectors()
+        if (res is BotApiResult.Success) update(res.data)
+    }
+}
+
+// ── UI helpers ──────────────────────────────────────────────────────────────
+
+internal fun BotConnectorStatus.toneColor(): Color = when (this) {
+    BotConnectorStatus.CONNECTED -> W.emerald
+    BotConnectorStatus.NEEDS_AUTH -> W.amber
+    BotConnectorStatus.ERROR -> W.rose500
+    BotConnectorStatus.COMING_SOON -> Color(0xFF8B8B93)
+}
+
+internal fun BotConnectorFilter.accentColor(): Color = when (this) {
+    BotConnectorFilter.ALL -> W.live
+    BotConnectorFilter.CONNECTED -> W.emerald
+    BotConnectorFilter.NEEDS_AUTH -> W.amber
+    BotConnectorFilter.ERROR -> W.rose500
+}
+
+internal fun BotConnector.icon(): ImageVector = when (id) {
+    "mail" -> Icons.Outlined.Email
+    "drive" -> Icons.Outlined.Folder
+    "calendar" -> Icons.Outlined.CalendarMonth
+    "github" -> Icons.Outlined.Code
+    "slack" -> Icons.Outlined.Forum
+    "notion" -> Icons.Outlined.Description
+    else -> Icons.Outlined.Hub
+}
+
+@Composable
+fun BotConnectorStatusBadge(status: BotConnectorStatus, modifier: Modifier = Modifier) {
+    val tone = status.toneColor()
+    Row(
+        modifier = modifier
+            .clip(RoundedCornerShape(999.dp))
+            .background(tone.copy(alpha = if (IsDark) 0.18f else 0.10f))
+            .border(1.dp, tone.copy(alpha = 0.32f), RoundedCornerShape(999.dp))
+            .padding(horizontal = 9.dp, vertical = 3.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Box(Modifier.size(6.dp).clip(CircleShape).background(tone))
+        Spacer(Modifier.width(5.dp))
+        Text(text = status.label(Lang.en), color = tone, fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
+    }
+}
+
+// ── Entry banner ────────────────────────────────────────────────────────────
+
+@Composable
+fun BotConnectorsEntryBanner(
+    onOpen: () -> Unit,
+    modifier: Modifier = Modifier,
+    preview: Boolean = false,
+) {
+    LaunchedEffect(preview) {
+        if (preview) BotConnectorHealth.update(sampleBotConnectors()) else runCatching { BotConnectorHealth.refreshIfStale() }
+    }
+    val attention = BotConnectorHealth.attentionCount
+    Row(
+        modifier = modifier
+            .fillMaxWidth()
+            .najeGlass(radius = 16.dp, lift = 4.dp)
+            .clickable(onClick = onOpen)
+            .padding(horizontal = 14.dp, vertical = 12.dp)
+            .testTag("bot_connectors_entry_banner"),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Box {
+            Box(
+                modifier = Modifier
+                    .size(36.dp)
+                    .clip(RoundedCornerShape(10.dp))
+                    .background(W.live.copy(alpha = if (IsDark) 0.18f else 0.12f)),
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(Icons.Outlined.Hub, contentDescription = null, tint = W.live, modifier = Modifier.size(18.dp))
+            }
+            if (attention > 0) {
+                Box(
+                    modifier = Modifier
+                        .align(Alignment.TopEnd)
+                        .offset(x = 3.dp, y = (-3).dp)
+                        .size(11.dp)
+                        .clip(CircleShape)
+                        .background(W.rose500)
+                        .testTag("bot_connectors_attention_dot"),
+                )
+            }
+        }
+        Spacer(Modifier.width(12.dp))
+        Column(modifier = Modifier.weight(1f)) {
+            Text(text = bc("الموصّلات", "Connectors"), color = Ink, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+            Text(
+                text = if (attention > 0) {
+                    bc("$attention موصّل بده إعادة ربط", "$attention connector(s) need reconnecting")
+                } else {
+                    bc("البريد، الدرايف، التقويم وغيرها بصلاحيات واضحة", "Mail, drive, calendar & more with clear permissions")
+                },
+                color = if (attention > 0) W.rose500 else W.muted,
+                fontSize = 12.sp,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+        Icon(
+            imageVector = if (Lang.en) Icons.Outlined.ChevronRight else Icons.Outlined.ChevronLeft,
+            contentDescription = null,
+            tint = W.muted,
+            modifier = Modifier.size(18.dp),
+        )
+    }
+}
+
+// ── Top-level screen sheet ──────────────────────────────────────────────────
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun BotConnectorsScreenSheet(
+    preview: Boolean = false,
+    onDismiss: () -> Unit,
+) {
+    val scope = rememberCoroutineScope()
+    var connectors by remember { mutableStateOf(if (preview) sampleBotConnectors() else emptyList()) }
+    var filter by remember { mutableStateOf(BotConnectorFilter.ALL) }
+    var query by remember { mutableStateOf("") }
+    var loading by remember { mutableStateOf(!preview) }
+    var comingSoon by remember { mutableStateOf(false) }
+    var comingSoonMsg by remember { mutableStateOf<Pair<String, String>?>(null) }
+    var bannerError by remember { mutableStateOf<BotArabicError?>(null) }
+    val busyIds by remember { mutableStateOf<Set<String>>(emptySet()) }
+
+    fun applyList(list: List<BotConnector>) {
+        connectors = list
+        BotConnectorHealth.update(list)
+    }
+
+    fun load(silent: Boolean = false) {
+        if (preview) return
+        scope.launch {
+            if (!silent) loading = true
+            bannerError = null
+            when (val res = BotApi.listConnectors()) {
+                is BotApiResult.Success -> {
+                    comingSoon = false
+                    applyList(res.data)
+                }
+                is BotApiResult.ComingSoon -> {
+                    comingSoon = true
+                    comingSoonMsg = res.messageAr to res.messageEn
+                }
+                is BotApiResult.Error -> bannerError = res.error
+            }
+            loading = false
+        }
+    }
+
+    LaunchedEffect(preview) {
+        if (preview) BotConnectorHealth.update(connectors) else load()
+    }
+
+    ModalBottomSheet(onDismissRequest = onDismiss, containerColor = Bar) {
+        BotConnectorsContent(
+            connectors = connectors,
+            filter = filter,
+            query = query,
+            loading = loading,
+            comingSoon = comingSoon,
+            comingSoonMsg = comingSoonMsg,
+            bannerError = bannerError,
+            busyIds = busyIds,
+            onFilterChange = { filter = it },
+            onQueryChange = { query = it },
+            onRefresh = { load() },
+        )
+    }
+}
+
+// ── Pure, Compose-testable content ──────────────────────────────────────────
+
+@Composable
+fun BotConnectorsContent(
+    connectors: List<BotConnector>,
+    filter: BotConnectorFilter,
+    query: String,
+    loading: Boolean,
+    comingSoon: Boolean,
+    comingSoonMsg: Pair<String, String>?,
+    bannerError: BotArabicError?,
+    busyIds: Set<String>,
+    onFilterChange: (BotConnectorFilter) -> Unit,
+    onQueryChange: (String) -> Unit,
+    onRefresh: () -> Unit,
+    modifier: Modifier = Modifier,
+    onConnect: (BotConnector) -> Unit = {},
+    onDisconnect: (BotConnector) -> Unit = {},
+    onOpenTools: (BotConnector) -> Unit = {},
+    onCheckHealth: (BotConnector) -> Unit = {},
+    notice: BotConnectorNotice? = null,
+    onDismissNotice: () -> Unit = {},
+) {
+    val counts = remember(connectors) { countBotConnectorsByFilter(connectors) }
+    val visible = remember(connectors, filter, query) { filterBotConnectors(connectors, filter, query) }
+
+    Column(
+        modifier = modifier
+            .fillMaxWidth()
+            .verticalScroll(rememberScrollState())
+            .padding(horizontal = 18.dp)
+            .padding(bottom = 28.dp)
+            .testTag("bot_connectors_content"),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            Column(modifier = Modifier.weight(1f)) {
+                Text(text = bc("الموصّلات", "Connectors"), color = Ink, fontSize = 18.sp, fontWeight = FontWeight.Bold)
+                Text(
+                    text = bc(
+                        "حساباتك كأدوات للبوت، بموافقتك وبصلاحيات واضحة",
+                        "Your accounts as bot tools — with your consent and clear permissions",
+                    ),
+                    color = W.muted,
+                    fontSize = 12.sp,
+                )
+            }
+            IconButton(onClick = onRefresh, enabled = !loading, modifier = Modifier.testTag("bot_connectors_refresh")) {
+                Icon(Icons.Outlined.Refresh, contentDescription = bc("تحديث", "Refresh"), tint = Ink)
+            }
+        }
+
+        notice?.let { BotConnectorNoticeRow(it, onDismiss = onDismissNotice) }
+
+        if (!comingSoon) {
+            OutlinedTextField(
+                value = query,
+                onValueChange = onQueryChange,
+                modifier = Modifier.fillMaxWidth().testTag("bot_connectors_search"),
+                singleLine = true,
+                placeholder = {
+                    Text(bc("ابحث عن موصّل… مثلاً «تقويم»", "Search connectors… e.g. \"calendar\""), color = W.muted, fontSize = 13.sp)
+                },
+                leadingIcon = { Icon(Icons.Outlined.Search, contentDescription = null, tint = W.muted, modifier = Modifier.size(18.dp)) },
+                trailingIcon = {
+                    if (query.isNotEmpty()) {
+                        IconButton(onClick = { onQueryChange("") }) {
+                            Icon(Icons.Outlined.Close, contentDescription = bc("مسح", "Clear"), tint = W.muted, modifier = Modifier.size(16.dp))
+                        }
+                    }
+                },
+                shape = RoundedCornerShape(14.dp),
+            )
+
+            Row(
+                modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                BotConnectorFilter.entries.forEach { f ->
+                    val selected = filter == f
+                    val accent = f.accentColor()
+                    Row(
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(999.dp))
+                            .background(if (selected) accent.copy(alpha = if (IsDark) 0.22f else 0.12f) else W.zinc100)
+                            .border(1.dp, if (selected) accent.copy(alpha = 0.45f) else W.line, RoundedCornerShape(999.dp))
+                            .clickable { onFilterChange(f) }
+                            .padding(horizontal = 12.dp, vertical = 6.dp)
+                            .testTag("bot_connector_filter_${f.name.lowercase()}"),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Text(
+                            text = "${f.label(Lang.en)} (${counts[f] ?: 0})",
+                            color = if (selected) accent else Ink,
+                            fontSize = 12.sp,
+                            fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+                        )
+                    }
+                }
+            }
+        }
+
+        if (loading && connectors.isEmpty() && !comingSoon) {
+            LinearProgressIndicator(modifier = Modifier.fillMaxWidth(), color = Ink, trackColor = W.zinc100)
+        }
+
+        bannerError?.let { err ->
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(14.dp))
+                    .background(W.rose.copy(alpha = if (IsDark) 0.15f else 0.08f))
+                    .border(1.dp, W.rose.copy(alpha = 0.30f), RoundedCornerShape(14.dp))
+                    .padding(12.dp),
+                verticalAlignment = Alignment.Top,
+            ) {
+                Icon(Icons.Outlined.ErrorOutline, contentDescription = null, tint = W.rose, modifier = Modifier.size(18.dp))
+                Spacer(Modifier.width(8.dp))
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(err.message(Lang.en), color = Ink, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+                    Text(err.nextStep(Lang.en), color = W.muted, fontSize = 12.sp, modifier = Modifier.padding(top = 2.dp))
+                }
+            }
+        }
+
+        when {
+            comingSoon -> BotComingSoonCard(
+                messageAr = comingSoonMsg?.first ?: "الموصّلات قريباً على حسابك.",
+                messageEn = comingSoonMsg?.second ?: "Connectors are coming soon to your account.",
+            )
+            !loading && visible.isEmpty() -> {
+                Column(
+                    modifier = Modifier.fillMaxWidth().najeGlass(radius = 18.dp, lift = 6.dp).padding(20.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                ) {
+                    Icon(Icons.Outlined.Hub, contentDescription = null, tint = W.muted, modifier = Modifier.size(28.dp))
+                    Spacer(Modifier.height(8.dp))
+                    Text(
+                        text = if (connectors.isEmpty()) bc("ما في موصّلات متاحة بعد", "No connectors available yet")
+                        else bc("ما في موصّل مطابق", "No matching connector"),
+                        color = Ink,
+                        fontSize = 15.sp,
+                        fontWeight = FontWeight.SemiBold,
+                    )
+                    Spacer(Modifier.height(4.dp))
+                    Text(
+                        text = bc("جرّب كلمة ثانية مثل «بريد» أو «تقويم».", "Try another word like \"mail\" or \"calendar\"."),
+                        color = W.muted,
+                        fontSize = 12.sp,
+                        textAlign = TextAlign.Center,
+                    )
+                }
+            }
+            else -> visible.forEach { c ->
+                BotConnectorCard(
+                    connector = c,
+                    busy = c.id in busyIds,
+                    onConnect = { onConnect(c) },
+                    onDisconnect = { onDisconnect(c) },
+                    onOpenTools = { onOpenTools(c) },
+                    onCheckHealth = { onCheckHealth(c) },
+                )
+            }
+        }
+
+        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(top = 4.dp)) {
+            Icon(Icons.Outlined.Lock, contentDescription = null, tint = W.muted, modifier = Modifier.size(13.dp))
+            Spacer(Modifier.width(6.dp))
+            Text(
+                text = bc(
+                    "التوكنات محفوظة مشفّرة على خوادم ناجي وما بتنحفظ على جهازك ولا بتظهر بأي سجل.",
+                    "Tokens are stored encrypted on Naje servers — never on your device or in any log.",
+                ),
+                color = W.muted,
+                fontSize = 11.sp,
+                lineHeight = 16.sp,
+            )
+        }
+    }
+}
+
+// ── Notice row (OAuth return / disconnect results) ──────────────────────────
+
+data class BotConnectorNotice(
+    val messageAr: String,
+    val messageEn: String,
+    val success: Boolean,
+) {
+    fun message(en: Boolean = Lang.en): String = sanitizeBotCopy(if (en) messageEn else messageAr)
+}
+
+@Composable
+fun BotConnectorNoticeRow(notice: BotConnectorNotice, onDismiss: () -> Unit, modifier: Modifier = Modifier) {
+    val tone = if (notice.success) W.emerald else W.amber
+    Row(
+        modifier = modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(14.dp))
+            .background(tone.copy(alpha = if (IsDark) 0.15f else 0.09f))
+            .border(1.dp, tone.copy(alpha = 0.32f), RoundedCornerShape(14.dp))
+            .padding(horizontal = 12.dp, vertical = 10.dp)
+            .testTag("bot_connectors_notice"),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Icon(
+            imageVector = if (notice.success) Icons.Outlined.CheckCircle else Icons.Outlined.Info,
+            contentDescription = null,
+            tint = tone,
+            modifier = Modifier.size(18.dp),
+        )
+        Spacer(Modifier.width(8.dp))
+        Text(notice.message(Lang.en), color = Ink, fontSize = 13.sp, modifier = Modifier.weight(1f))
+        IconButton(onClick = onDismiss, modifier = Modifier.size(28.dp)) {
+            Icon(Icons.Outlined.Close, contentDescription = bc("إغلاق", "Dismiss"), tint = W.muted, modifier = Modifier.size(15.dp))
+        }
+    }
+}
+
+// ── Connector card ──────────────────────────────────────────────────────────
+
+@Composable
+fun BotConnectorCard(
+    connector: BotConnector,
+    busy: Boolean,
+    onConnect: () -> Unit,
+    onDisconnect: () -> Unit,
+    onOpenTools: () -> Unit,
+    onCheckHealth: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val tone = connector.status.toneColor()
+    Column(
+        modifier = modifier
+            .fillMaxWidth()
+            .najeGlass(radius = 18.dp, lift = 6.dp)
+            .then(
+                if (connector.needsAttention) Modifier.border(1.dp, W.rose500.copy(alpha = 0.45f), RoundedCornerShape(18.dp))
+                else Modifier,
+            )
+            .padding(14.dp)
+            .testTag("bot_connector_card_${connector.id}"),
+        verticalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+        Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            Box(
+                modifier = Modifier
+                    .size(36.dp)
+                    .clip(RoundedCornerShape(10.dp))
+                    .background(tone.copy(alpha = if (IsDark) 0.18f else 0.11f)),
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(connector.icon(), contentDescription = null, tint = tone, modifier = Modifier.size(18.dp))
+            }
+            Spacer(Modifier.width(10.dp))
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = connector.displayName(Lang.en),
+                    color = Ink,
+                    fontSize = 15.sp,
+                    fontWeight = FontWeight.Bold,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                val account = sanitizeBotCopy(connector.accountLabel)
+                if (account.isNotBlank() && connector.status != BotConnectorStatus.NEEDS_AUTH) {
+                    Text(text = account, color = W.muted, fontSize = 11.5.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                }
+            }
+            BotConnectorStatusBadge(connector.status, Modifier.testTag("bot_connector_status_${connector.id}"))
+        }
+
+        val desc = connector.displayDescription(Lang.en)
+        if (desc.isNotBlank()) {
+            Text(text = desc, color = W.muted, fontSize = 12.5.sp, lineHeight = 18.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
+        }
+
+        val scopes = connector.displayScopes(Lang.en)
+        if (scopes.isNotEmpty()) {
+            Row(
+                modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                scopes.forEach { s -> RoutineMetaChip(icon = Icons.Outlined.Shield, text = s) }
+            }
+        }
+
+        if (connector.needsAttention) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(12.dp))
+                    .background(W.rose500.copy(alpha = if (IsDark) 0.14f else 0.07f))
+                    .padding(horizontal = 10.dp, vertical = 8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Icon(Icons.Outlined.ErrorOutline, contentDescription = null, tint = W.rose500, modifier = Modifier.size(15.dp))
+                Spacer(Modifier.width(6.dp))
+                Text(connector.displayError(Lang.en), color = Ink, fontSize = 12.sp, lineHeight = 17.sp)
+            }
+        }
+
+        BotConnectorActions(
+            connector = connector,
+            busy = busy,
+            onConnect = onConnect,
+            onDisconnect = onDisconnect,
+            onOpenTools = onOpenTools,
+            onCheckHealth = onCheckHealth,
+        )
+    }
+}
+
+@Composable
+internal fun BotConnectorActions(
+    connector: BotConnector,
+    busy: Boolean,
+    onConnect: () -> Unit,
+    onDisconnect: () -> Unit,
+    onOpenTools: () -> Unit,
+    onCheckHealth: () -> Unit,
+) {
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        when (connector.status) {
+            BotConnectorStatus.COMING_SOON -> RoutineActionChip(
+                label = BotConnectorStatus.COMING_SOON.label(Lang.en),
+                icon = Icons.Outlined.Schedule,
+                tint = W.muted,
+                enabled = false,
+                modifier = Modifier.weight(1f),
+                onClick = {},
+            )
+            BotConnectorStatus.NEEDS_AUTH -> RoutineActionChip(
+                label = if (busy) "…" else bc("ربط", "Connect"),
+                icon = Icons.Outlined.Link,
+                tint = W.live,
+                enabled = !busy,
+                modifier = Modifier.weight(1f).testTag("bot_connector_connect_${connector.id}"),
+                onClick = onConnect,
+            )
+            BotConnectorStatus.CONNECTED, BotConnectorStatus.ERROR -> {
+                if (connector.status == BotConnectorStatus.ERROR) {
+                    RoutineActionChip(
+                        label = if (busy) "…" else bc("أعد الربط", "Reconnect"),
+                        icon = Icons.Outlined.Sync,
+                        tint = W.rose500,
+                        enabled = !busy,
+                        modifier = Modifier.weight(1f).testTag("bot_connector_reconnect_${connector.id}"),
+                        onClick = onConnect,
+                    )
+                } else {
+                    RoutineActionChip(
+                        label = if (busy) "…" else bc("افحص", "Check"),
+                        icon = Icons.Outlined.MonitorHeart,
+                        tint = W.emerald,
+                        enabled = !busy,
+                        modifier = Modifier.weight(1f).testTag("bot_connector_check_${connector.id}"),
+                        onClick = onCheckHealth,
+                    )
+                }
+                RoutineActionChip(
+                    label = bc("الأدوات", "Tools"),
+                    icon = Icons.Outlined.Tune,
+                    tint = Ink,
+                    enabled = !busy,
+                    modifier = Modifier.weight(1f).testTag("bot_connector_tools_${connector.id}"),
+                    onClick = onOpenTools,
+                )
+                IconButton(
+                    onClick = onDisconnect,
+                    enabled = !busy,
+                    modifier = Modifier
+                        .size(36.dp)
+                        .clip(RoundedCornerShape(10.dp))
+                        .background(W.rose.copy(alpha = if (IsDark) 0.14f else 0.08f))
+                        .testTag("bot_connector_disconnect_${connector.id}"),
+                ) {
+                    Icon(Icons.Outlined.LinkOff, contentDescription = bc("افصل", "Disconnect"), tint = W.rose, modifier = Modifier.size(18.dp))
+                }
+            }
+        }
+    }
+}

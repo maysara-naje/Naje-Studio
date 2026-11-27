@@ -433,7 +433,7 @@ fun App(preview: Boolean, a: StartArgs, theme: String, setTheme: (String) -> Uni
                         else WebChatScreen(preview, ty, carry, if (preview) webSample(a.screen, ty) else emptyList(), oc?.first, onType = { chatType = it }, onNewChat = { t2, d -> newChat(t2, d) }, openSettingsInitially = preview && a.screen == "chatsettings", st = st, onChatId = { id -> liveChatId = id }, wasRestored = oc?.first != null && oc.first == restoredChatId) }
                     t == Tab.Studios -> StudiosHub { promoteLiveIfNeeded(); studioId = it.id }
                     t == Tab.Files -> GalleryScreen(preview)
-                    else -> AccountScreen(preview, a.screen == "credits", a.screen == "store", theme, setTheme, focusSettings = a.screen == "settings") { Backend.auth?.signOut(); signedIn = false }
+                    else -> AccountScreen(preview, a.screen == "credits", a.screen == "store", theme, setTheme, focusSettings = a.screen == "settings") { Backend.auth?.signOut(); BotFeatureFlags.clear(); signedIn = false }
                 }
             }
         }
@@ -464,7 +464,7 @@ fun App(preview: Boolean, a: StartArgs, theme: String, setTheme: (String) -> Uni
             newChat(chatType)
         }
     }) { chatsSheet = false }
-    LaunchedEffect(tab) { if (preview) { UserFlags.admin = PreviewFlags.admin; UserFlags.motion = PreviewFlags.admin } else UserFlags.load() }
+    LaunchedEffect(tab) { if (preview) { UserFlags.admin = PreviewFlags.admin; UserFlags.motion = PreviewFlags.admin } else { UserFlags.load(); BotFeatureFlags.refresh() } }
     val ctxSpend = LocalContext.current
     LaunchedEffect(Unit) { if (preview) { if (PreviewFlags.screen == "spend-consent") { SpendGuard.loaded = true; SpendGuard.sheet = true } } else SpendGuard.loadServer(ctxSpend) }
     SpendConsentSheet(preview)
@@ -1013,6 +1013,7 @@ fun fmtTime(ms: Long): String = keepLatn(SimpleDateFormat(tr(R.string.s_ac20e283
     // Round 2 Settings: web card language (rounded-2xl, zinc-200 hairline, white card), grouped sections with quiet labels.
     var report by remember { mutableStateOf(false) }
     var adminGrant by remember { mutableStateOf(false) }
+    var botBetaOpen by remember { mutableStateOf(false) }
     var confirmOut by remember { mutableStateOf(false) }
     Column(Modifier.fillMaxSize().verticalScroll(sc).padding(horizontal = 16.dp).padding(bottom = 28.dp)) {
         if (!focusCredits && !focusStore) SettingsIdentity(preview)
@@ -1037,6 +1038,10 @@ fun fmtTime(ms: Long): String = keepLatn(SimpleDateFormat(tr(R.string.s_ac20e283
         if (UserFlags.admin && !focusCredits && !focusStore) {
             SetLabel(if (Lang.en) "Admin" else "الإدارة")
             SetCard { SetRow(if (Lang.en) "Charge a plan to a user" else "شحن باقة لمستخدم", Icons.Outlined.CardGiftcard, if (Lang.en) "By their Naje account email" else "بإيميل حسابه بالتطبيق") { adminGrant = true } } }
+        // Experimental Naje Bot entry: hidden unless the server enables at least one NAJE_BOT_* flag for this user.
+        if (BotFeatureFlags.anyBotFlagEnabled && !focusCredits && !focusStore) {
+            SetLabel(if (Lang.en) "Experimental" else "تجريبي")
+            SetCard { SetRow(if (Lang.en) "Naje Bot (Beta)" else "ناجي بوت (تجريبي)", Icons.Outlined.SmartToy, if (Lang.en) "Live tasks and event stream" else "المهام المباشرة وبث الأحداث") { botBetaOpen = true } } }
         if (focusCredits || focusStore) return@Column
         SetLabel(tr(R.string.s_e9c893dd))
         SetCard(Modifier.padding(16.dp)) { ProfileEdit(preview) }
@@ -1076,6 +1081,7 @@ fun fmtTime(ms: Long): String = keepLatn(SimpleDateFormat(tr(R.string.s_ac20e283
     }
     if (report) ReportProblemSheet { report = false }
     if (adminGrant && UserFlags.admin) AdminGrantSheet { adminGrant = false }
+    if (botBetaOpen && BotFeatureFlags.anyBotFlagEnabled) BotBetaSheet(preview) { botBetaOpen = false }
     if (confirmOut) {
         val email = if (preview) "demo@example.com" else (Backend.auth?.currentUser?.email ?: "")
         AlertDialog({ confirmOut = false },

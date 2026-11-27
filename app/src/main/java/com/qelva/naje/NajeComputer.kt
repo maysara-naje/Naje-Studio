@@ -714,6 +714,10 @@ private fun NajeComputerDesktopScreen(
     var cursorNorm by remember { mutableStateOf(Offset(0.5f, 0.5f)) }
     var tapMarker by remember { mutableStateOf<Offset?>(null) }
     var elapsedMin by remember { mutableIntStateOf(1) }
+    val botControlsEnabled = BotFeatureFlags.computerControlsEnabled
+    var botHeld by remember(launchNonce) { mutableStateOf(false) }
+    var botControlsOpen by remember { mutableStateOf(false) }
+    var activePortPreview by remember { mutableStateOf<BotPortPreviewLink?>(null) }
 
     // Integrated najeComputer:true chat/prompt bar
     var promptText by remember { mutableStateOf("") }
@@ -765,6 +769,14 @@ private fun NajeComputerDesktopScreen(
     // Truthful live check (Acceptance #3 & audit): ONLY live when stream socket is actually connected AND stream/frame is active
     val isStreamLive = isBootLive && wsConnected && (hasReceivedFrame || session?.streamReady == true) && errorMsg == null
     val displayBotName = session?.botName?.ifBlank { propBotName } ?: propBotName
+
+    LaunchedEffect(botControlsEnabled, sessionId) {
+        if (!botControlsEnabled) return@LaunchedEffect
+        when (val h = BotApi.getComputerHoldState()) {
+            is BotApiResult.Success -> botHeld = h.data
+            else -> Unit
+        }
+    }
 
     // Upload file picker for Files panel
     val uploadPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
@@ -1110,8 +1122,12 @@ private fun NajeComputerDesktopScreen(
         if (sessionId.isBlank() || busyAction != null) return
         scope.launch {
             busyAction = "takeover"
+            if (botControlsEnabled) runCatching { BotApi.setComputerHeld(true, sessionId) }.onSuccess {
+                if (it is BotApiResult.Success) botHeld = it.data.held
+            }
             runCatching { NajeDesktopApi.takeover(sessionId) }
                 .onSuccess { ticket ->
+                    botHeld = true
                     session = session?.copy(lock = "user", pendingConfirmation = null)
                     connectStream("control", ticket.wsUrl, ticket.expiresInSec)
                     showToast(nc("أنت تتحكم بالجهاز الآن", "You are now controlling the computer"))
@@ -1133,8 +1149,12 @@ private fun NajeComputerDesktopScreen(
         if (activePanel == ComputerToolPanel.KEYBOARD) activePanel = ComputerToolPanel.NONE
         scope.launch {
             busyAction = "handback"
+            if (botControlsEnabled) runCatching { BotApi.setComputerHeld(false, sessionId) }.onSuccess {
+                if (it is BotApiResult.Success) botHeld = it.data.held
+            }
             runCatching { NajeDesktopApi.handback(sessionId) }
                 .onSuccess { ticket ->
+                    botHeld = false
                     session = session?.copy(lock = "agent")
                     connectStream("view", ticket.wsUrl, ticket.expiresInSec)
                     showToast(nc("رجعت السيطرة لناجي ليكمّل الشغل", "Control returned to Naje"))
@@ -1142,6 +1162,37 @@ private fun NajeComputerDesktopScreen(
                 .onFailure {
                     showToast(nc("تعذّر إرجاع السيطرة", "Couldn't return control"))
                 }
+            busyAction = null
+        }
+    }
+
+    fun handleBotHoldToggle() {
+        if (busyAction != null) return
+        val nextHeld = !(isControl || botHeld)
+        scope.launch {
+            busyAction = "hold"
+            when (val res = BotApi.setComputerHeld(nextHeld, sessionId.ifBlank { null })) {
+                is BotApiResult.Success -> {
+                    botHeld = res.data.held
+                    if (isStreamLive && sessionId.isNotBlank()) {
+                        busyAction = null
+                        if (res.data.held && !isControl) handleTakeover()
+                        else if (!res.data.held && isControl) handleHandback()
+                        else showToast(
+                            if (res.data.held) nc("أنت تتحكم بالشاشة الآن", "You're in control of the screen")
+                            else nc("رجّعت السيطرة لناجي", "Control returned to Naje"),
+                        )
+                        return@launch
+                    } else {
+                        showToast(
+                            res.data.messageAr ?: if (res.data.held) nc("الشاشة معك الآن", "You're in control now")
+                            else nc("رجّعت السيطرة لناجي", "Control returned to Naje"),
+                        )
+                    }
+                }
+                is BotApiResult.ComingSoon -> showToast(if (Lang.en) res.messageEn else res.messageAr)
+                is BotApiResult.Error -> showToast(res.error.message(Lang.en))
+            }
             busyAction = null
         }
     }
@@ -1362,31 +1413,39 @@ private fun NajeComputerDesktopScreen(
                             overflow = TextOverflow.Ellipsis,
                             modifier = Modifier.weight(1f, fill = false),
                         )
-                        // Truthful Live / Connecting / Offline status badge (Acceptance #3)
-                        val (statusText, dotColor, pulse) = when {
-                            errorMsg != null -> Triple(nc("غير متصل", "Unavailable"), Color(0xFFEF4444), false)
-                            isStreamLive && isControl -> Triple(nc("أنت تتحكّم", "In control"), Color(0xFF10B981), false)
-                            isStreamLive -> Triple(nc("مباشر", "Live"), Color(0xFF5C7CFA), false)
-                            wsReconnecting -> Triple(nc("إعادة الاتصال…", "Reconnecting…"), Color(0xFFF59E0B), true)
-                            else -> Triple(nc("جارٍ الاتصال…", "Connecting…"), Color(0xFFF59E0B), true)
-                        }
-                        Row(
-                            Modifier
-                                .clip(CircleShape)
-                                .background(Color(0xFF1E1E22))
-                                .border(1.dp, Color.White.copy(alpha = 0.12f), CircleShape)
-                                .padding(horizontal = 9.dp, vertical = 4.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(5.dp),
-                        ) {
-                            Box(
-                                Modifier
-                                    .size(7.dp)
-                                    .graphicsLayer { alpha = if (pulse) pulseAlpha else 1f }
-                                    .clip(CircleShape)
-                                    .background(dotColor),
+                        // Truthful Live / Connecting / Offline status badge (or Bot power state chip نايم/عم يصحى/جاهز when NAJE_BOT_* is enabled)
+                        if (botControlsEnabled) {
+                            BotComputerPowerChip(
+                                state = resolveBotComputerPowerState(session = session, hasError = errorMsg != null, isStreamLive = isStreamLive),
+                                darkOverlay = true,
+                                onClick = { botControlsOpen = true },
                             )
-                            Text(statusText, color = Color.White.copy(alpha = 0.92f), fontSize = 11.sp, fontWeight = FontWeight.Medium, maxLines = 1)
+                        } else {
+                            val (statusText, dotColor, pulse) = when {
+                                errorMsg != null -> Triple(nc("غير متصل", "Unavailable"), Color(0xFFEF4444), false)
+                                isStreamLive && isControl -> Triple(nc("أنت تتحكّم", "In control"), Color(0xFF10B981), false)
+                                isStreamLive -> Triple(nc("مباشر", "Live"), Color(0xFF5C7CFA), false)
+                                wsReconnecting -> Triple(nc("إعادة الاتصال…", "Reconnecting…"), Color(0xFFF59E0B), true)
+                                else -> Triple(nc("جارٍ الاتصال…", "Connecting…"), Color(0xFFF59E0B), true)
+                            }
+                            Row(
+                                Modifier
+                                    .clip(CircleShape)
+                                    .background(Color(0xFF1E1E22))
+                                    .border(1.dp, Color.White.copy(alpha = 0.12f), CircleShape)
+                                    .padding(horizontal = 9.dp, vertical = 4.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(5.dp),
+                            ) {
+                                Box(
+                                    Modifier
+                                        .size(7.dp)
+                                        .graphicsLayer { alpha = if (pulse) pulseAlpha else 1f }
+                                        .clip(CircleShape)
+                                        .background(dotColor),
+                                )
+                                Text(statusText, color = Color.White.copy(alpha = 0.92f), fontSize = 11.sp, fontWeight = FontWeight.Medium, maxLines = 1)
+                            }
                         }
                     }
 
@@ -1429,6 +1488,14 @@ private fun NajeComputerDesktopScreen(
                                 leadingIcon = { Icon(LuCopy, null, Modifier.size(16.dp), tint = Color.White) },
                                 onClick = { handleClipboard("copy") },
                             )
+                            if (botControlsEnabled) {
+                                HorizontalDivider(color = Color.White.copy(alpha = 0.1f))
+                                DropdownMenuItem(
+                                    text = { Text(nc("معاينة المنافذ والصيانة", "Port preview & maintenance"), color = Color.White, fontSize = 13.sp) },
+                                    leadingIcon = { Icon(LuSettings, null, Modifier.size(16.dp), tint = Color.White) },
+                                    onClick = { overflowOpen = false; botControlsOpen = true },
+                                )
+                            }
                         }
                     }
                     IconButton(onClick = { helpOpen = true; overflowOpen = false }) {
@@ -2242,39 +2309,49 @@ private fun NajeComputerDesktopScreen(
                         onClick = { activePanel = if (activePanel == ComputerToolPanel.KEYBOARD) ComputerToolPanel.NONE else ComputerToolPanel.KEYBOARD },
                     )
 
-                    // Primary Take / Return Control toggle pill
-                    val controlReady = isStreamLive && busyAction == null
-                    Box(
-                        Modifier
-                            .clip(CircleShape)
-                            .background(
-                                when {
-                                    !controlReady -> Color.White.copy(alpha = 0.14f)
-                                    isControl -> Color(0xFF10B981)
-                                    else -> Color.White
-                                },
-                            )
-                            .clickable(enabled = controlReady) {
-                                if (isControl) handleHandback() else handleTakeover()
-                            }
-                            .padding(horizontal = 13.dp, vertical = 9.dp),
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        Text(
-                            text = when {
-                                busyAction == "takeover" || busyAction == "handback" -> "…"
-                                isControl -> nc("كمّل · إرجاع", "Return")
-                                else -> nc("تولَّ السيطرة", "Take control")
-                            },
-                            color = when {
-                                !controlReady -> Color.White.copy(alpha = 0.5f)
-                                isControl -> Color.White
-                                else -> Color(0xFF121212)
-                            },
-                            fontSize = 12.sp,
-                            fontWeight = FontWeight.Bold,
-                            maxLines = 1,
+                    // Primary Take / Return Control toggle pill (wired to Bot held endpoint when NAJE_BOT_* enabled)
+                    if (botControlsEnabled) {
+                        BotHoldControlPill(
+                            held = isControl || botHeld,
+                            busy = busyAction == "takeover" || busyAction == "handback" || busyAction == "hold",
+                            enabled = busyAction == null,
+                            darkOverlay = true,
+                            onToggle = { handleBotHoldToggle() },
                         )
+                    } else {
+                        val controlReady = isStreamLive && busyAction == null
+                        Box(
+                            Modifier
+                                .clip(CircleShape)
+                                .background(
+                                    when {
+                                        !controlReady -> Color.White.copy(alpha = 0.14f)
+                                        isControl -> Color(0xFF10B981)
+                                        else -> Color.White
+                                    },
+                                )
+                                .clickable(enabled = controlReady) {
+                                    if (isControl) handleHandback() else handleTakeover()
+                                }
+                                .padding(horizontal = 13.dp, vertical = 9.dp),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Text(
+                                text = when {
+                                    busyAction == "takeover" || busyAction == "handback" -> "…"
+                                    isControl -> nc("كمّل · إرجاع", "Return")
+                                    else -> nc("تولَّ السيطرة", "Take control")
+                                },
+                                color = when {
+                                    !controlReady -> Color.White.copy(alpha = 0.5f)
+                                    isControl -> Color.White
+                                    else -> Color(0xFF121212)
+                                },
+                                fontSize = 12.sp,
+                                fontWeight = FontWeight.Bold,
+                                maxLines = 1,
+                            )
+                        }
                     }
                 }
             }
@@ -2390,6 +2467,18 @@ private fun NajeComputerDesktopScreen(
                             fontSize = 12.sp,
                             lineHeight = 19.sp,
                         )
+                        if (botControlsEnabled) {
+                            OutlinedButton(
+                                onClick = { helpOpen = false; botControlsOpen = true },
+                                colors = ButtonDefaults.outlinedButtonColors(contentColor = Color.White),
+                                shape = CircleShape,
+                                modifier = Modifier.fillMaxWidth(),
+                            ) {
+                                Icon(LuSettings, null, Modifier.size(16.dp))
+                                Spacer(Modifier.width(8.dp))
+                                Text(nc("معاينة المنافذ · استعادة · صلّح كمبيوتري", "Port preview · Restore · Repair"), fontWeight = FontWeight.SemiBold, fontSize = 12.5.sp)
+                            }
+                        }
                         Button(
                             onClick = { handleStopSession() },
                             colors = ButtonDefaults.buttonColors(Color(0x33EF4444), Color(0xFFFCA5A5)),
@@ -2402,6 +2491,33 @@ private fun NajeComputerDesktopScreen(
                         }
                     }
                 }
+            }
+
+            if (botControlsOpen && botControlsEnabled) {
+                BotComputerControlsSheet(
+                    sessionId = sessionId.ifBlank { null },
+                    initialPowerState = resolveBotComputerPowerState(session = session, hasError = errorMsg != null, isStreamLive = isStreamLive),
+                    initialHeld = isControl || botHeld,
+                    onHoldChanged = { nextHeld ->
+                        botHeld = nextHeld
+                        if (isStreamLive && sessionId.isNotBlank()) {
+                            if (nextHeld && !isControl) handleTakeover()
+                            else if (!nextHeld && isControl) handleHandback()
+                        }
+                    },
+                    onOpenPortPreview = { link ->
+                        botControlsOpen = false
+                        activePortPreview = link
+                    },
+                    onDismiss = { botControlsOpen = false },
+                )
+            }
+
+            activePortPreview?.let { link ->
+                BotPortPreviewDialog(
+                    preview = link,
+                    onDismiss = { activePortPreview = null },
+                )
             }
         }
     }

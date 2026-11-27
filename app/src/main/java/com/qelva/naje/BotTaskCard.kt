@@ -478,6 +478,7 @@ fun BotBetaSheet(
     var bannerError by remember { mutableStateOf<BotArabicError?>(null) }
     var streamState by remember { mutableStateOf(if (preview) "preview" else "connecting") }
     var busyTaskIds by remember { mutableStateOf<Set<String>>(emptySet()) }
+    var computerControlsOpen by remember { mutableStateOf(false) }
 
     fun loadTasks() {
         if (preview) return
@@ -598,6 +599,13 @@ fun BotBetaSheet(
                 LinearProgressIndicator(modifier = Modifier.fillMaxWidth(), color = Ink, trackColor = W.zinc100)
             }
 
+            if (BotFeatureFlags.computerControlsEnabled) {
+                BotComputerSummaryRow(
+                    preview = preview,
+                    onOpenControls = { computerControlsOpen = true },
+                )
+            }
+
             bannerError?.let { err ->
                 Row(
                     modifier = Modifier
@@ -702,5 +710,12 @@ fun BotBetaSheet(
                 }
             }
         }
+    }
+
+    if (computerControlsOpen && BotFeatureFlags.computerControlsEnabled) {
+        BotComputerControlsSheet(
+            preview = preview,
+            onDismiss = { computerControlsOpen = false },
+        )
     }
 }

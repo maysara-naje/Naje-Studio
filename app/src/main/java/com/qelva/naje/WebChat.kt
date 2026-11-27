@@ -1786,7 +1786,7 @@ fun WebChatScreen(preview: Boolean, type: String, draft: String = "", sample: Li
         onSelectTemplate = { tmpl = it },
         imageTemplates = IMAGE_TEMPLATES,
         files = files.map { o -> val fid = o.optLong("id"); val bp = progBytes[fid]; ComposerFile(o.optString("name"), o.optString("mimeType"), o.optBoolean("loading"), thumbs[fid], prog[fid] ?: -1f, bp?.first ?: 0L, bp?.second ?: 0L, uploadErrs[fid], o.optString("url").takeIf { it.isNotBlank() }) },
-        onPickReferenceImage = { picker.launch(arrayOf("image/*")) },
+        onPickReferenceImage = { galleryPicker.launch(androidx.activity.result.PickVisualMediaRequest(androidx.activity.result.contract.ActivityResultContracts.PickVisualMedia.ImageOnly)) },
         onRemoveFile = { i -> val id = files.getOrNull(i)?.optLong("id") ?: 0L; if (id != 0L) { loads.remove(id)?.cancel(); thumbs.remove(id); prog.remove(id); progBytes.remove(id); uploadErrs.remove(id); uploadedFiles.remove(id); sourceUris.remove(id); payloads.remove(id) }; if (i in files.indices) files.removeAt(i) },
     )
     NajeVideoStudioDialog(

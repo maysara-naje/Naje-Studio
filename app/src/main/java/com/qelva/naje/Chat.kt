@@ -2109,7 +2109,7 @@ fun Composer(input: String, onInput: (String) -> Unit, busy: Boolean, studio: St
         if (androidx.core.content.ContextCompat.checkSelfPermission(ctx, android.Manifest.permission.CAMERA) == android.content.pm.PackageManager.PERMISSION_GRANTED) showFullScreenCamera = true
         else camPerm.launch(android.Manifest.permission.CAMERA)
     }
-    val galLauncher = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { it?.let { u -> onAttachUris?.invoke(listOf(u)) ?: onAttach() } }
+    val galLauncher = rememberLauncherForActivityResult(ActivityResultContracts.PickMultipleVisualMedia()) { uris -> if (uris.isNotEmpty()) onAttachUris?.invoke(uris) ?: onAttach() }
     val fileLauncher = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { if (it.isNotEmpty()) onAttachUris?.invoke(it) ?: onAttach() }
     val inkOn = W.ink; val mute = W.muted
     val dictation = rememberNajeDictation(input, onInput)
@@ -2349,7 +2349,18 @@ fun Composer(input: String, onInput: (String) -> Unit, busy: Boolean, studio: St
     if (sheet) {
         val groups = buildList {
             add(MenuGroup(null, buildList {
-                add(MenuRow(LuPaperclip, if (Lang.en) "Add files or photos" else "أرفق ملفات أو صور", if (Lang.en) "Images, PDFs, docs, code" else "صور، PDF، مستندات، أو كود") { sheet = false; onAttach() })
+                add(MenuRow(Icons.Outlined.Image, if (Lang.en) "Photo album" else "الألبوم", if (Lang.en) "Choose from photo gallery" else "اختر صوراً من معرض الصور") {
+                    sheet = false
+                    galLauncher.launch(androidx.activity.result.PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
+                })
+                add(MenuRow(Icons.Outlined.PhotoCamera, if (Lang.en) "Open camera" else "فتح الكاميرا", if (Lang.en) "Take a photo" else "التقط صورة بالكاميرا") {
+                    sheet = false
+                    openCamera()
+                })
+                add(MenuRow(LuPaperclip, if (Lang.en) "Attach a file" else "إرفاق ملف", if (Lang.en) "PDFs, docs, or code" else "PDF، مستندات، أو كود") {
+                    sheet = false
+                    onAttach()
+                })
                 if (najeComputer != null && menu.none { g -> g.rows.any { it.title == NajeComputerCopy.label } }) {
                     add(najeComputerMenuRow(najeComputer, ctx, onSendPrompt = onSendComputerPrompt))
                 }

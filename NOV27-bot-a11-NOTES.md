@@ -59,3 +59,4 @@
 ## Not Done / Blocked
 - `./gradlew :app:testDebugUnitTest --offline` (Robolectric / JUnit / Compose test runner for `BotUsageTest.kt`) cannot resolve uncached test-only artifacts in this offline Gradle cache (same environment constraint noted in `NOV27-bot-a01-NOTES.md`..`NOV27-bot-a10-NOTES.md`). Pure logic assertions were verified directly on the JVM against compiled debug bytecode.
 - Live end-to-end verification against deployed `bot-s21` / `bot-s22` server routes is out of scope per hard rules (no deploy / no Cloud Run changes).
+- `git push -u origin HEAD` is blocked in this non-interactive environment (`fatal: could not read Username for 'https://github.com': terminal prompts disabled` — same as `nov27-bot-a01`..`nov27-bot-a10`). All commits are cleanly recorded on local branch `nov27-bot-a11` and ready to push with `git push -u origin HEAD`.

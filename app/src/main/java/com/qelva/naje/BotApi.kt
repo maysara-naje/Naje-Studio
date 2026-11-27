@@ -82,6 +82,21 @@ object BotFeatureFlags {
     val anyBotFlagEnabled: Boolean
         get() = flags.any { (k, v) -> k.startsWith("NAJE_BOT_") && v }
 
+    /**
+     * True when the server enables bot computer controls for this user.
+     * Respects explicit `NAJE_BOT_COMPUTER_CONTROLS` / `NAJE_BOT_COMPUTER` / `NAJE_BOT_COMPUTER_TOOLS`
+     * overrides, falling back to [anyBotFlagEnabled]. Default OFF when no `NAJE_BOT_*` flags are active.
+     */
+    val computerControlsEnabled: Boolean
+        get() = isComputerControlsEnabled(flags)
+
+    fun isComputerControlsEnabled(flagMap: Map<String, Boolean>): Boolean {
+        flagMap["NAJE_BOT_COMPUTER_CONTROLS"]?.let { return it }
+        flagMap["NAJE_BOT_COMPUTER"]?.let { return it }
+        flagMap["NAJE_BOT_COMPUTER_TOOLS"]?.let { return it }
+        return flagMap.any { (k, v) -> k.startsWith("NAJE_BOT_") && v }
+    }
+
     fun isEnabled(key: String): Boolean = flags[key] == true
 
     fun clear() {
@@ -202,18 +217,63 @@ object BotApi {
         return if (qs.isEmpty()) "$base$cleanPath" else "$base$cleanPath?$qs"
     }
 
-    private fun isMissingEndpoint(code: Int, body: String): Boolean {
+    private val NOT_ENABLED_TOKENS = setOf(
+        "not_enabled",
+        "flag_disabled",
+        "feature_disabled",
+        "computer_disabled",
+        "bots_offline",
+        "not_implemented",
+        "coming_soon",
+    )
+
+    internal fun isNotEnabledCode(raw: String?): Boolean {
+        val norm = raw?.trim()?.lowercase().orEmpty()
+        if (norm.isEmpty()) return false
+        return norm in NOT_ENABLED_TOKENS
+    }
+
+    internal fun isMissingEndpoint(code: Int, body: String): Boolean {
         if (code in MISSING_CODES) return true
-        if (code == 503 && (body.contains("bots_offline", ignoreCase = true) || body.contains("not_enabled", ignoreCase = true) || body.contains("flag_disabled", ignoreCase = true))) {
-            return true
+        if (code in setOf(400, 403, 503)) {
+            val trimmed = body.trim()
+            if (trimmed.startsWith("{")) {
+                val obj = runCatching { JSONObject(trimmed) }.getOrNull()
+                if (obj != null) {
+                    val errObj = obj.optJSONObject("error")
+                    val candidates = listOf(
+                        obj.optString("error"),
+                        obj.optString("code"),
+                        obj.optString("status"),
+                        errObj?.optString("code"),
+                        errObj?.optString("type"),
+                    )
+                    if (candidates.any { isNotEnabledCode(it) }) return true
+                }
+            }
+            val lower = body.lowercase()
+            if (NOT_ENABLED_TOKENS.any { lower.contains(it) }) return true
         }
         return false
+    }
+
+    internal fun isPayloadNotEnabled(json: JSONObject): Boolean {
+        if (json.optBoolean("notEnabled", false) || json.optBoolean("not_enabled", false)) return true
+        val okFalse = json.has("ok") && !json.optBoolean("ok", true)
+        val status = json.optString("status")
+        val error = json.optString("error")
+        val code = json.optString("code")
+        val errCode = json.optJSONObject("error")?.optString("code")
+        return isNotEnabledCode(status) ||
+            (okFalse && (isNotEnabledCode(error) || isNotEnabledCode(code) || isNotEnabledCode(errCode)))
     }
 
     private suspend fun <T> executeJson(
         method: String,
         url: String,
         body: JSONObject? = null,
+        comingSoonAr: String = "ميزة ناجي بوت قريباً على حسابك.",
+        comingSoonEn: String = "Naje Bot is coming soon to your account.",
         parse: (JSONObject) -> T,
     ): BotApiResult<T> = withContext(Dispatchers.IO) {
         var force = false
@@ -267,7 +327,7 @@ object BotApi {
                 }
                 if (isMissingEndpoint(r.code, rawBody)) {
                     logDebug("ComingSoon HTTP ${r.code} $method $url")
-                    return@withContext BotApiResult.ComingSoon()
+                    return@withContext BotApiResult.ComingSoon(comingSoonAr, comingSoonEn)
                 }
                 if (!r.isSuccessful) {
                     val errJson = runCatching { JSONObject(rawBody) }.getOrNull()
@@ -303,6 +363,11 @@ object BotApi {
                         else -> JSONObject()
                     }
                 }.getOrDefault(JSONObject())
+
+                if (isPayloadNotEnabled(json)) {
+                    logDebug("ComingSoon payload not_enabled $method $url")
+                    return@withContext BotApiResult.ComingSoon(comingSoonAr, comingSoonEn)
+                }
 
                 return@withContext try {
                     BotApiResult.Success(parse(json))
@@ -540,4 +605,168 @@ object BotApi {
             delay(backoffMs)
         }
     }.flowOn(Dispatchers.IO)
+
+    // ── Naje Computer Controls (P02-04, P02-05, P02-08, P02-09, P02-12) ──────
+
+    /**
+     * Fetches current computer session power state (`نايم` / `عم يصحى` / `جاهز`),
+     * tier, preview ports, and held status from the session API.
+     */
+    suspend fun getComputerStatus(sessionId: String? = null): BotApiResult<BotComputerStatus> {
+        val cleanSid = sessionId?.trim()?.takeIf { it.isNotBlank() && it != "null" }
+        val statusRes = if (cleanSid != null) {
+            val enc = URLEncoder.encode(cleanSid, "UTF-8")
+            val byId = executeJson(
+                method = "GET",
+                url = buildUrl("/api/computer/session/$enc"),
+                comingSoonAr = "حالة كمبيوتر ناجي قريباً على حسابك.",
+                comingSoonEn = "Naje Computer status is coming soon.",
+            ) { parseBotComputerStatus(it) }
+            if (byId is BotApiResult.Success) byId
+            else executeJson(
+                method = "GET",
+                url = buildUrl("/api/computer/status"),
+                comingSoonAr = "حالة كمبيوتر ناجي قريباً على حسابك.",
+                comingSoonEn = "Naje Computer status is coming soon.",
+            ) { parseBotComputerStatus(it) }
+        } else {
+            executeJson(
+                method = "GET",
+                url = buildUrl("/api/computer/status"),
+                comingSoonAr = "حالة كمبيوتر ناجي قريباً على حسابك.",
+                comingSoonEn = "Naje Computer status is coming soon.",
+            ) { parseBotComputerStatus(it) }
+        }
+
+        // Enrich with `/api/bots/computer` held flag when the session response did not include it.
+        if (statusRes is BotApiResult.Success && statusRes.data.held == null) {
+            val holdProbe = getComputerHoldState()
+            if (holdProbe is BotApiResult.Success) {
+                return BotApiResult.Success(statusRes.data.copy(held = holdProbe.data))
+            }
+        }
+        return statusRes
+    }
+
+    /** `POST /api/computer/wake` — wakes a sleeping computer session (`P02-05`). */
+    suspend fun wakeComputer(sessionId: String? = null): BotApiResult<BotComputerStatus> {
+        val body = JSONObject().apply {
+            sessionId?.trim()?.takeIf { it.isNotBlank() }?.let { put("sessionId", it) }
+        }
+        return executeJson(
+            method = "POST",
+            url = buildUrl("/api/computer/wake"),
+            body = body,
+            comingSoonAr = "إيقاظ الكمبيوتر التلقائي قريباً على حسابك.",
+            comingSoonEn = "Computer wake is coming soon.",
+        ) { parseBotComputerStatus(it, defaultWaking = true) }
+    }
+
+    /** `GET /api/bots/computer` — reads current user screen hold state (`held`). */
+    suspend fun getComputerHoldState(): BotApiResult<Boolean> =
+        executeJson(
+            method = "GET",
+            url = buildUrl("/api/bots/computer"),
+            comingSoonAr = "التحكّم بالشاشة قريباً على حسابك.",
+            comingSoonEn = "Screen hold control is coming soon.",
+        ) { json -> json.optBoolean("held", false) }
+
+    /**
+     * `POST /api/bots/computer/hold` — toggles user screen control (`P02-08`: «أنا بتحكم» / «رجّع السيطرة»).
+     * Sends `{ held, sessionId? }` and parses `{ held, lock?, messageAr? }`.
+     */
+    suspend fun setComputerHeld(
+        held: Boolean,
+        sessionId: String? = null,
+    ): BotApiResult<BotComputerHoldResult> {
+        val body = JSONObject().put("held", held).apply {
+            sessionId?.trim()?.takeIf { it.isNotBlank() }?.let { put("sessionId", it) }
+        }
+        return executeJson(
+            method = "POST",
+            url = buildUrl("/api/bots/computer/hold"),
+            body = body,
+            comingSoonAr = "تبديل السيطرة على الشاشة قريباً على حسابك.",
+            comingSoonEn = "Screen hold toggle is coming soon.",
+        ) { json ->
+            val nextHeld = json.optBoolean("held", held)
+            val msgAr = sanitizeBotCopy(json.optString("messageAr").ifBlank { json.optString("message") })
+                .ifBlank { null }
+            BotComputerHoldResult(
+                held = nextHeld,
+                lock = json.optString("lock").ifBlank { if (nextHeld) "user" else "agent" },
+                messageAr = msgAr,
+            )
+        }
+    }
+
+    /** `GET /api/computer/snapshots` — lists available daily/manual disk snapshots (`P02-04`). */
+    suspend fun listComputerSnapshots(sessionId: String? = null): BotApiResult<List<BotComputerSnapshot>> =
+        executeJson(
+            method = "GET",
+            url = buildUrl("/api/computer/snapshots", mapOf("sessionId" to sessionId)),
+            comingSoonAr = "النسخ الاحتياطية قريباً على حسابك.",
+            comingSoonEn = "Computer snapshots are coming soon.",
+        ) { parseBotComputerSnapshots(it) }
+
+    /** `POST /api/computer/restore` — restores computer disk from a snapshot (`P02-04`; server may return `not_enabled`). */
+    suspend fun restoreComputerSnapshot(
+        snapshotId: String? = null,
+        sessionId: String? = null,
+    ): BotApiResult<BotComputerActionResult> {
+        val body = JSONObject().apply {
+            put("snapshotId", snapshotId?.trim()?.takeIf { it.isNotBlank() } ?: "latest")
+            sessionId?.trim()?.takeIf { it.isNotBlank() }?.let { put("sessionId", it) }
+        }
+        return executeJson(
+            method = "POST",
+            url = buildUrl("/api/computer/restore"),
+            body = body,
+            comingSoonAr = "استعادة الكمبيوتر من نسخة قريباً على حسابك.",
+            comingSoonEn = "Snapshot restore is coming soon.",
+        ) { parseBotComputerActionResult(it, defaultAr = "بدأت استعادة الكمبيوتر من النسخة المختارة.", defaultEn = "Started restoring your computer from the selected snapshot.") }
+    }
+
+    /** `POST /api/computer/repair` — «صلّح كمبيوتري» rebuild preserving `/home` (`P02-12`; server may return `not_enabled`). */
+    suspend fun repairComputer(sessionId: String? = null): BotApiResult<BotComputerRepairResult> {
+        val body = JSONObject().put("preserveHome", true).apply {
+            sessionId?.trim()?.takeIf { it.isNotBlank() }?.let { put("sessionId", it) }
+        }
+        return executeJson(
+            method = "POST",
+            url = buildUrl("/api/computer/repair"),
+            body = body,
+            comingSoonAr = "ميزة «صلّح كمبيوتري» قريباً على حسابك.",
+            comingSoonEn = "Computer repair is coming soon.",
+        ) { parseBotComputerRepairResult(it) }
+    }
+
+    /** `GET /api/computer/preview/:port` — fetches a temporary signed preview URL for a port (`P02-09`). */
+    suspend fun getPortPreview(
+        port: Int,
+        sessionId: String? = null,
+    ): BotApiResult<BotPortPreviewLink> {
+        if (port !in 1..65535) {
+            return BotApiResult.Error(
+                BotArabicError(
+                    code = "invalid_port",
+                    messageAr = "رقم المنفذ غير صالح (لازم يكون بين 1 و65535).",
+                    nextStepAr = "جرّب منفذ مثل 3000 أو 5173 أو 8080.",
+                    messageEn = "Invalid port number (must be between 1 and 65535).",
+                    nextStepEn = "Try a port like 3000, 5173, or 8080.",
+                    retryable = false,
+                ),
+                400,
+            )
+        }
+        return executeJson(
+            method = "GET",
+            url = buildUrl("/api/computer/preview/$port", mapOf("sessionId" to sessionId)),
+            comingSoonAr = "معاينة المنافذ قريباً على حسابك.",
+            comingSoonEn = "Port preview is coming soon.",
+        ) { json ->
+            parseBotPortPreviewLink(json, fallbackPort = port, apiBase = BuildConfig.API_BASE)
+                ?: error("missing_preview_url")
+        }
+    }
 }

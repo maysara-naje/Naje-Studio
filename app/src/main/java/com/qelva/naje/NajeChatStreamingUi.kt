@@ -1949,6 +1949,7 @@ suspend fun streamNajeSse(
     var forceToken = false
     var inflightTries = 0
     var netRetries = 0
+    val meterRun = MeterRun.forRequest(path, body)
 
     while (true) {
         ensureActive()
@@ -2054,7 +2055,7 @@ suspend fun streamNajeSse(
                     try {
                         readNajeSse(
                             res = r,
-                            onEvent = { ev -> withContext(Dispatchers.Main) { onEvent(ev) } },
+                            onEvent = { ev -> withContext(Dispatchers.Main) { Metering.ingest(ev, meterRun); onEvent(ev) } },
                             onRawFallback = { raw ->
                                 if (raw.isNotBlank()) {
                                     withContext(Dispatchers.Main) {

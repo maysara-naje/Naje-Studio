@@ -59,3 +59,4 @@
 ## Not Done / Blocked
 - Full Gradle `:app:testDebugUnitTest --offline` remains blocked by missing JUnit/Robolectric jars in the offline Gradle cache (same environment limitation noted in `NOV27-bot-a01-NOTES.md`).
 - Live end-to-end verification against a deployed server is out of scope per hard rules (no deploy / no Cloud Run changes).
+- `git push -u origin HEAD` failed in this non-interactive environment (`fatal: could not read Username for 'https://github.com': terminal prompts disabled` — no non-interactive GitHub credentials configured). All commits are cleanly recorded on local branch `nov27-bot-a02` and ready to push with `git push -u origin HEAD`.

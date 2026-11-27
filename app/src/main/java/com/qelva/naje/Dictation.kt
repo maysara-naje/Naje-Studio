@@ -60,6 +60,14 @@ sealed class SttServerFrame {
     data class Closed(val reason: String, val audioSeconds: Int, val points: Double, val newBalance: Double?) : SttServerFrame()
 }
 
+private val STT_EXTRA_VENDOR_RE = Regex(
+    """(?i)\b(speech\.googleapis\.com|google\s+cloud|cloud\s+speech|google|chirp(?:[_\s-]?\d+)?|openai|anthropic|claude|gemini|veo)\b""",
+)
+
+/** Scrubs provider/model names from any STT server message before showing to users. */
+fun scrubSttVendorNames(raw: String): String =
+    STT_EXTRA_VENDOR_RE.replace(brand(raw), "NAJE").replace(Regex("\\s{2,}"), " ").trim()
+
 /** Pure parser for /api/stt/stream JSON messages. */
 fun parseSttServerFrame(rawJson: String): SttServerFrame? {
     val j = runCatching { JSONObject(rawJson) }.getOrNull() ?: return null
@@ -87,8 +95,8 @@ fun parseSttServerFrame(rawJson: String): SttServerFrame? {
         )
         type == "error" -> SttServerFrame.Error(
             code = j.optString("code").ifBlank { "server_error" },
-            messageAr = brand(j.optString("message").ifBlank { "تعذّر الإملاء الصوتي، حاول مجدداً." }),
-            messageEn = brand(j.optString("message_en").ifBlank { j.optString("message").ifBlank { "Voice dictation failed. Please try again." } }),
+            messageAr = scrubSttVendorNames(j.optString("message").ifBlank { "تعذّر الإملاء الصوتي، حاول مجدداً." }),
+            messageEn = scrubSttVendorNames(j.optString("message_en").ifBlank { j.optString("message").ifBlank { "Voice dictation failed. Please try again." } }),
         )
         type == "closed" -> SttServerFrame.Closed(
             reason = j.optString("reason"),
@@ -154,8 +162,8 @@ fun formatSttErrorMessage(
     throwable: Throwable?,
     en: Boolean,
 ): String {
-    val cleanAr = serverAr?.let { brand(it) }?.takeIf { it.isNotBlank() }
-    val cleanEn = serverEn?.let { brand(it) }?.takeIf { it.isNotBlank() }
+    val cleanAr = serverAr?.let { scrubSttVendorNames(it) }?.takeIf { it.isNotBlank() }
+    val cleanEn = serverEn?.let { scrubSttVendorNames(it) }?.takeIf { it.isNotBlank() }
     return when {
         code == "insufficient_balance" || httpCode == 402 ->
             if (en) (cleanEn ?: "Not enough points for voice dictation.") else (cleanAr ?: "رصيدك غير كافٍ للإملاء الصوتي.")

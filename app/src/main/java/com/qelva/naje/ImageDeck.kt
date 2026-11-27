@@ -35,12 +35,13 @@ import androidx.compose.ui.unit.sp
 import coil.compose.AsyncImage
 import kotlinx.coroutines.launch
 
-/** data:…;base64 → bytes (Coil 2 can't load data URIs); else Coil ImageRequest with display-size hint (DETAILS #208). */
-@Composable fun imageModel(u: String, px: Int = 0): Any {
-    val sizePx = if (px > 0) px else with(androidx.compose.ui.platform.LocalDensity.current) { 360.dp.roundToPx() }
-    val data: Any = if (u.startsWith("data:")) runCatching { android.util.Base64.decode(u.substringAfter(","), android.util.Base64.DEFAULT) }.getOrDefault(u) else u
+/** data:…;base64 → bytes (Coil 2 can't load data URIs); normalizes relative /api/ paths; ImageRequest with display-size hint & optional crossfade. */
+@Composable fun imageModel(u: String, px: Int = 0, crossfade: Boolean = true): Any {
+    val norm = normalizeMediaUrl(u)
+    val sizePx = if (px > 0) px else with(androidx.compose.ui.platform.LocalDensity.current) { 420.dp.roundToPx() }
+    val data: Any = if (norm.startsWith("data:")) runCatching { android.util.Base64.decode(norm.substringAfter(","), android.util.Base64.DEFAULT) }.getOrDefault(norm) else norm
     val ctx = androidx.compose.ui.platform.LocalContext.current
-    return coil.request.ImageRequest.Builder(ctx).data(data).size(sizePx).crossfade(false).build()
+    return coil.request.ImageRequest.Builder(ctx).data(data).size(sizePx).crossfade(if (crossfade) 220 else 0).build()
 }
 
 /**
@@ -125,15 +126,17 @@ import kotlinx.coroutines.launch
 }
 
 @Composable fun DeckViewer(urls: List<String>, start: Int, dismiss: () -> Unit) = androidx.compose.ui.window.Dialog(dismiss, androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false)) {
-    val ps = rememberPagerState(start) { urls.size }; val ctx = LocalContext.current
+    val cleanUrls = remember(urls) { urls.map(::normalizeMediaUrl).filter { it.isNotBlank() } }
+    if (cleanUrls.isEmpty()) { LaunchedEffect(Unit) { dismiss() }; return@Dialog }
+    val ps = rememberPagerState(start.coerceIn(0, cleanUrls.lastIndex)) { cleanUrls.size }; val ctx = LocalContext.current
     var editing by remember { mutableStateOf(false) }
     Box(Modifier.fillMaxSize().background(Color.Black)) {
-        HorizontalPager(ps, Modifier.fillMaxSize()) { i -> AsyncImage(imageModel(urls[i]), null, Modifier.fillMaxSize(), contentScale = ContentScale.Fit) }
+        HorizontalPager(ps, Modifier.fillMaxSize()) { i -> AsyncImage(imageModel(cleanUrls[i], px = 1600, crossfade = false), null, Modifier.fillMaxSize(), contentScale = ContentScale.Fit) }
         Row(Modifier.align(Alignment.TopEnd).systemBarsPadding().padding(8.dp)) {
             IconButton({ editing = true }) { Icon(Icons.Outlined.Edit, if (Lang.en) "Edit" else "تعديل", tint = Color.White) }
-            if (!urls[ps.currentPage].startsWith("data:")) IconButton({ download(ctx, urls[ps.currentPage]) }) { Icon(Icons.Outlined.Download, null, tint = Color.White) }
+            if (!cleanUrls[ps.currentPage].startsWith("data:")) IconButton({ download(ctx, cleanUrls[ps.currentPage]) }) { Icon(Icons.Outlined.Download, null, tint = Color.White) }
             IconButton(dismiss) { Icon(Icons.Outlined.Close, null, tint = Color.White) } }
-        Text("${ps.currentPage + 1} / ${urls.size}", Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(16.dp), color = Color.White, fontSize = 13.sp)
+        Text("${ps.currentPage + 1} / ${cleanUrls.size}", Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(16.dp), color = Color.White, fontSize = 13.sp)
     }
-    if (editing) ImageStudio(urls[ps.currentPage], { editing = false })
+    if (editing) ImageStudio(cleanUrls[ps.currentPage], { editing = false })
 }

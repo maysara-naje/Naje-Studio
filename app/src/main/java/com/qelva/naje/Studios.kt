@@ -40,27 +40,83 @@ data class Studio(val id: String, val name: String, val route: String, val desc:
                   val genMode: (String) -> String = { "identity" }, val formats: List<Pair<String, String>> = emptyList(), val group: String = "")
 
 val STUDIOS get() = listOf(
-    // Naje Build = Agent + Developer merged (MASTER_PLAN §A). One door; inside, «بناء» runs priced missions and «كود» is the developer chat.
-    Studio("agent", BUILD_NAME, "/naje-build", if (Lang.en) "Plan it, price it, build it. Missions with tools, plus code that runs in an isolated sandbox." else "خطّط، اعرف السعر، وابنِ. مهام بأدوات حقيقية، وكود يشتغل في ساندبوكس معزول.", Icons.Outlined.SmartToy, "chat",
-        listOf(tr(R.string.s_8fc75cd7), tr(R.string.s_b9dae952), tr(R.string.s_7651effd)), tr(R.string.s_2e4ff434), "Autonomous mission agent. Prefer proposing a priced multi-step mission when the request needs tools.",
+    // 1. Naje Build — full-stack Next.js site/app builder with live preview & *.qelva.site publish.
+    Studio("build", BUILD_NAME, "/naje-build",
+        if (Lang.en) "Build full websites and apps with live preview and publish to *.qelva.site." else "ابنِ مواقع وتطبيقات متكاملة مع معاينة حية ونشر مباشر على qelva.site.",
+        LuHammer, "chat",
+        listOf(if (Lang.en) "Build" else "بناء", if (Lang.en) "Plan" else "تخطيط"),
+        if (Lang.en) "Describe the site or app to build…" else "صف الموقع أو التطبيق اللي بدك تبنيه…",
+        "Full-stack web app builder with Next.js project export and qelva.site publishing.",
         if (Lang.en) listOf(
             "Build a shop with cart and checkout",
             "Booking calendar for a clinic",
-            "CSV dashboard with charts",
-            "A small browser game",
             "Portfolio site for a designer",
-            "Tip calculator with split bill"
+            "Restaurant website with menu and reservations",
         ) else listOf(
-            "ابنِ متجراً مع سلة ودفع",
-            "تقويم حجوزات لعيادة",
-            "لوحة بيانات من ملف CSV",
-            "لعبة صغيرة في المتصفح",
+            "ابنِ متجراً إلكترونياً مع سلة ودفع",
+            "موقع حجوزات لعيادة مع تقويم",
             "موقع معرض أعمال لمصمم",
-            "حاسبة بقشيش وتقسيم فاتورة"
+            "موقع مطعم مع قائمة طعام وحجز طاولات",
         ), group = tr(R.string.s_5c7d4545)),
-    Studio("dev", BUILD_NAME, "/naje-build", if (Lang.en) "Code sandbox inside Naje Build." else "ساندبوكس الكود داخل ناجي بيلد.", Icons.Outlined.Code, "chat",
-        listOf(tr(R.string.s_b9dae952), tr(R.string.s_f73ee1fe), tr(R.string.s_7651effd)), tr(R.string.s_303b7b1f), "Senior software engineer. Give working code, explain briefly, run it in the sandbox when useful.",
-        listOf(tr(R.string.s_313fda90), tr(R.string.s_29079bc7)), group = tr(R.string.s_5c7d4545)),
+    // 2. Naje Agent — autonomous multi-step agent & missions (Chat / Results / Sources).
+    Studio("agent", if (Lang.en) "Naje Agent" else "وكيل ناجي", "/naje-agent-core",
+        if (Lang.en) "Autonomous multi-step missions for brand identity, ads, research and projects." else "وكيل مهام مستقل متعدد الخطوات للهوية والإعلانات والبحث والمشاريع المتكاملة.",
+        LuBotIcon, "chat",
+        listOf(tr(R.string.s_8fc75cd7), tr(R.string.s_b9dae952), tr(R.string.s_7651effd)),
+        tr(R.string.s_2e4ff434),
+        "Autonomous multi-step mission agent with tools, sources and persistent memory.",
+        if (Lang.en) listOf(
+            "Launch a full brand identity and social campaign for a coffee roastery",
+            "Research top competitors and prepare an executive report",
+            "Create a promotional launch campaign with visuals and copy",
+            "Plan and build a multi-step product launch kit",
+        ) else listOf(
+            "أنشئ هوية بصرية وحملة إطلاق كاملة لمحمصة قهوة مختصة",
+            "ابحث في السوق والمنافسين وجهّز لي تقريراً تنفيذياً",
+            "جهّز حملة إعلانية متكاملة بالصور والنصوص لمنتج جديد",
+            "خطّط ونفّذ حزمة إطلاق مشروع كامل خطوة بخطوة",
+        ), group = tr(R.string.s_5c7d4545)),
+    // 3. Naje Developer — code/dev workspace, ZIP unpack, snapshots, rollback & sandbox.
+    Studio("developer", if (Lang.en) "Naje Developer" else "ناجي المطوّر", "/naje-developer",
+        if (Lang.en) "Inspect, edit, audit and run your project codebase in an isolated sandbox." else "افحص، عدّل، راجع وشغّل كود مشروعك في بيئة ساندبوكس معزولة.",
+        LuCode2, "chat",
+        listOf(tr(R.string.s_b9dae952), tr(R.string.s_f73ee1fe), tr(R.string.s_7651effd)),
+        tr(R.string.s_303b7b1f),
+        "Senior software engineer. Inspect uploaded ZIP workspaces, patch files, audit security and run in sandbox.",
+        if (Lang.en) listOf(
+            "Audit the uploaded project for bugs, security and performance",
+            "Write a structured fix prompt in NAJE_FIX_PROMPT.md",
+            "Explain the project file tree and architecture",
+            "Modify or upgrade a feature in my project",
+        ) else listOf(
+            "افحصلي المشروع الحالي فحصاً شاملاً للأخطاء والأمان والأداء",
+            "اكتب برومبت إصلاح وتطوير منظم داخل ملف NAJE_FIX_PROMPT.md",
+            "استعرض شجرة ملفات المشروع واشرح المعمارية",
+            "عدّل أو طوّر ميزة داخل مشروعي الحالي",
+        ), group = tr(R.string.s_5c7d4545)),
+    // 4. UI Design — interactive UI designer (pure HTML/CSS/JS live preview & code).
+    Studio("uidesign", if (Lang.en) "UI Design" else "تصميم الواجهات", "/ui-design",
+        if (Lang.en) "Design interactive web and app interfaces with live device preview and clean code." else "صمّم واجهات مواقع وتطبيقات تفاعلية مع معاينة حية على الجوال واللابتوب وكود نظيف.",
+        LuLayoutPanel, "chat",
+        listOf(if (Lang.en) "Design" else "تصميم", if (Lang.en) "Plan" else "تخطيط"),
+        if (Lang.en) "Describe the interface you want to design…" else "صف الواجهة اللي بدك تصمّمها…",
+        "Interactive UI/UX designer producing clean responsive RTL/LTR HTML interfaces with live preview.",
+        if (Lang.en) listOf(
+            "Modern Arabic fintech dashboard UI with dark mode",
+            "Luxury perfume landing page interface",
+            "Mobile food delivery app UI screens",
+            "Minimal SaaS pricing and hero section",
+        ) else listOf(
+            "تصميم لوحة تحكم مالية عصرية بالوضع الليلي",
+            "واجهة صفحة هبوط فاخرة لمتجر عطور",
+            "تصميم واجهة تطبيق توصيل طعام للجوال",
+            "قسم رئيسي وبطاقات أسعار لتطبيق SaaS",
+        ), group = tr(R.string.s_5c7d4545)),
+    Studio("pro", if (Lang.en) "Naje Pro" else "ناجي برو", "/creative-ai-pro",
+        if (Lang.en) "Super creative assistant for deep thinking, search, images and video in one room." else "المساعد الإبداعي الفائق للتفكير والبحث والصور والفيديو في مكان واحد.",
+        Icons.Outlined.AutoAwesome, "pro", emptyList(),
+        if (Lang.en) "Ask Naje Pro…" else "اكتب لناجي برو…",
+        group = tr(R.string.s_b603d13f)),
     Studio("source", tr(R.string.s_add587f2), "/naje-source", tr(R.string.s_e26773fb), Icons.Outlined.MenuBook, "chat",
         listOf(tr(R.string.s_ab79fc14), tr(R.string.s_63ae9a15), tr(R.string.s_5b3a338f)), tr(R.string.s_89754563), "Research assistant. Cite sources, separate facts from assumptions.",
         listOf(tr(R.string.s_483e21a3), tr(R.string.s_d558a91a)), group = tr(R.string.s_5c7d4545)),
@@ -104,7 +160,7 @@ fun StudiosHub(open: (Studio) -> Unit) {
         if (!listState.isScrollInProgress) Prefs.setStudioListScroll(ctx, listState.firstVisibleItemIndex)
     }
     val recentId = Prefs.recentStudio(ctx)
-    val all = STUDIOS.filter { it.id != "dev" && it.id != "creative" && (it.id != "ident" || UserFlags.motion) }
+    val all = STUDIOS.filter { it.id != "ident" || UserFlags.motion }
     // Cached local catalogue always available; quiet offline line when the network is gone (#172).
     val online = rememberNetworkOnline()
     Column(Modifier.fillMaxSize()) {
@@ -127,7 +183,7 @@ fun StudiosHub(open: (Studio) -> Unit) {
         item(key = "c_$g") { AppearIn(g) { Column(Modifier.fillMaxWidth().tile(18.dp)) {
             list.forEachIndexed { i, s ->
                 if (i > 0) NajeDivider(startInset = 16.dp)
-                val pts = when (s.id) { "ad" -> if (Lang.en) "12+" else "١٢+"; "brand" -> if (Lang.en) "5+" else "٥+"; "agent", "dev", "learn" -> if (Lang.en) "2+" else "٢+"; "creative" -> if (Lang.en) "3+" else "٣+"; else -> if (Lang.en) "1+" else "١+" }
+                val pts = when (s.id) { "ad" -> if (Lang.en) "12+" else "١٢+"; "brand" -> if (Lang.en) "5+" else "٥+"; "build", "agent", "developer", "learn" -> if (Lang.en) "2+" else "٢+"; "creative", "pro" -> if (Lang.en) "3+" else "٣+"; else -> if (Lang.en) "1+" else "١+" }
                 Row(Modifier.fillMaxWidth().combinedClickable(
                     onClick = { Prefs.setRecentStudio(ctx, s.id); open(s) },
                     onLongClick = {
@@ -135,7 +191,7 @@ fun StudiosHub(open: (Studio) -> Unit) {
                         android.widget.Toast.makeText(ctx, if (Lang.en) "Added to drawer" else "انضاف للدرج", android.widget.Toast.LENGTH_SHORT).show()
                     }
                 ).heightIn(min = 64.dp).padding(horizontal = 16.dp, vertical = 14.dp), verticalAlignment = Alignment.CenterVertically) {
-                    if (s.id == "agent") { BuildMark(); Spacer(Modifier.width(12.dp)) }
+                    if (s.id == "build") { BuildMark(); Spacer(Modifier.width(12.dp)) }
                     Column(Modifier.weight(1f)) {
                         Text(s.name, color = Ink, style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.Medium)
                         Text(s.desc, color = Muted, fontSize = 13.sp, lineHeight = 18.sp, maxLines = 2, modifier = Modifier.padding(top = 2.dp))
@@ -152,73 +208,105 @@ fun StudiosHub(open: (Studio) -> Unit) {
 
 @Composable
 fun StudioScreen(s0: Studio, preview: Boolean, chatId: String? = null, back: () -> Unit) = Column(Modifier.fillMaxSize()) {
-    val ctxBuild = LocalContext.current
-    var s by remember(s0.id) {
-        val start = when {
-            preview && s0.id == "agent" && PreviewFlags.sub == "code" -> STUDIOS.first { it.id == "dev" }
-            !preview && s0.id == "agent" && Prefs.buildMode(ctxBuild) == "dev" -> STUDIOS.first { it.id == "dev" }
-            s0.id == "dev" -> STUDIOS.first { it.id == "dev" } // internal Code tab only
-            s0.id == "creative" -> STUDIOS.first { it.id == "brand" } // Creatively lives inside Naje Brand now
-            else -> s0
-        }
-        mutableStateOf(start)
+    val s = s0
+    val isBuild = s.id == "build"
+    val isAgent = s.id == "agent"
+    val isDeveloper = s.id == "developer"
+    val isUiDesign = s.id == "uidesign"
+    val hasOverlayTabs = isBuild || isUiDesign || isDeveloper
+    LaunchedEffect(s.id, chatId) {
+        BuildView.tab = if (preview && (isBuild || isUiDesign) && PreviewFlags.sub == "tab-preview") "preview" else "chat"
     }
-    val build = s.id == "agent" || s.id == "dev"
-    if (build && !preview && !Caps.build) {
+    if (isBuild && !preview && !Caps.build) {
         StateMsg(Icons.Outlined.CloudOff, if (Lang.en) "Naje Build is waking up" else "ناجي بيلد بيصحى", if (Lang.en) "The build surface is not live on the server yet. Try again in a minute." else "سطح البناء مش مباشر على السيرفر بعد. جرّب بعد دقيقة.")
         return@Column
     }
-    if (build) LaunchedEffect(Unit) { if (preview) BuildView.tab = if (PreviewFlags.sub == "tab-preview") "preview" else "chat" }
-    // Website Build header (naje-qv Chat.tsx type 'ui'): icon pill دردشة · رؤية · ملفات · إعدادات at the far edge; the settings gear is the 4th segment
-    // and opens the app settings sheet (not a tab state). The ⋮ keeps the app-only tools (Build/Code switch, publish, sources).
-    // Website Chat.tsx: settings is a real tab (activeUiTab === 'settings'), not only a bottom sheet.
-    if (build) BuildHeader(if (s.id == "agent") BUILD_WEB_TABS + BUILD_SETTINGS_TAB else BUILD_WEB_TABS, BuildView.tab,
-        { BuildView.tab = it }, BuildView.title, onBack = back, onNew = { NewSpace.open = true }) {
-        BuildMenu(preview, s.id == "dev") { id -> Prefs.setBuildMode(ctxBuild, id); BuildView.tab = "chat"; s = STUDIOS.first { it.id == id } } }
-    else if (s.id != "cv" && s.id != "ad" && s.id != "creative" && s.id != "brand") WebStudioBar(s, back)
+    when (s.id) {
+        "build" -> BuildHeader(
+            BUILD_WEB_TABS + BUILD_SETTINGS_TAB,
+            BuildView.tab,
+            { BuildView.tab = it },
+            BuildView.title ?: s.name,
+            onBack = back,
+            onNew = { NewSpace.open = true },
+            icon = LuHammer,
+            section = "build",
+        ) { BuildMenu(preview) }
+        "uidesign" -> BuildHeader(
+            UI_WEB_TABS,
+            BuildView.tab,
+            { BuildView.tab = it },
+            BuildView.title ?: s.name,
+            onBack = back,
+            onNew = { NewSpace.open = true },
+            icon = LuLayoutPanel,
+            section = "uidesign",
+        ) {}
+        "developer" -> BuildHeader(
+            DEV_WEB_TABS,
+            BuildView.tab,
+            { BuildView.tab = it },
+            BuildView.title ?: s.name,
+            onBack = back,
+            onNew = { NewSpace.open = true },
+            icon = LuCode2,
+            section = "developer",
+        ) { DeveloperMenu() }
+        "agent" -> BuildHeader(
+            emptyList(),
+            "chat",
+            {},
+            s.name,
+            onBack = back,
+            onNew = { NewSpace.open = true },
+            icon = LuBotIcon,
+            section = "agent",
+        ) { AgentMenu() }
+        "cv", "ad", "creative", "brand", "pro" -> Unit
+        else -> WebStudioBar(s, back)
+    }
     LaunchedEffect(Unit) { if (!preview) UserTier.load() else if (PreviewFlags.sub == "gate") UserTier.rank = 2 }
     val need = STUDIO_MIN_TIER[s.id] ?: 0
     // Soft paywall: the studio/chat opens even if it isn't in the plan.
     // Generate/Send (and the screenshot preview flag) show the upgrade screen.
     if (preview && PreviewFlags.sub == "gate") { StudioGate(s.name, need); return@Column }
-    // Creatively no longer has a standalone screen: its form lives inside every Naje Brand chat (استديو tab). Any old link lands in Brand.
-    // Owner note 11-20: Creatively is a studio again, generating with its own pipeline.
+    if (s.id == "pro") { CreativeAiProChat(preview, onClose = back, onSwitchToStandard = { OpenStudio.id = "creative" }); return@Column }
     if (s.id == "creative") { CreativelyStudio(preview, back); return@Column }
     if (s.id == "projects") { ProjectsScreen(preview); return@Column }
     if (s.id == "ident") { IdentStudio(preview); return@Column }
     if (s.id == "brand") { BrandStudio(preview, back); return@Column }
     if (s.id == "learn") {
-        if (!preview && !Caps.learn) {
-            StateMsg(Icons.Outlined.CloudOff, if (Lang.en) "Learn with NAJE is offline" else "تعلّم مع ناجي غير متصل",
-                if (Lang.en) "The learn capability flag is off on this server." else "علم التعلّم مطفي على هالسيرفر.")
-            return@Column
-        }
         LearnStudio(preview); return@Column
     }
     if (s.id == "cv") { CvStudio(preview, PreviewFlags.cvTab, PreviewFlags.sub == "hero"); return@Column }
     when (s.kind) {
-        "chat" -> if (s.id == "prompt") PromptStudio(preview) else key(s.id, BuildView.reset, chatId) { Box(Modifier.fillMaxSize()) { ChatScreen(preview, sample = if (chatId != null) emptyList() else if (preview && PreviewFlags.sub != "empty" && PreviewFlags.sub != "empty-plus") studioSample(s) else emptyList(), studio = s, chatIdIn = chatId, sampleAttach = if (chatId != null) emptyList() else if (preview && s.id == "dev") listOf("naje-web.zip") else if (preview && s.id == "source") listOf(tr(R.string.s_94f40f6e)) else emptyList())
-            if (build) {
-                // Owner note: preview and code are full screens; back returns to the chat.
+        "chat" -> if (s.id == "prompt") PromptStudio(preview) else key(s.id, BuildView.reset, chatId) { Box(Modifier.fillMaxSize()) { ChatScreen(preview, sample = if (chatId != null) emptyList() else if (preview && PreviewFlags.sub != "empty" && PreviewFlags.sub != "empty-plus") studioSample(s) else emptyList(), studio = s, chatIdIn = chatId, sampleAttach = if (chatId != null) emptyList() else if (preview && isDeveloper) listOf("naje-web.zip") else if (preview && s.id == "source") listOf(tr(R.string.s_94f40f6e)) else emptyList())
+            if (hasOverlayTabs) {
                 androidx.activity.compose.BackHandler(BuildView.tab != "chat") { BuildView.tab = "chat" }
-                androidx.compose.animation.AnimatedVisibility(BuildView.tab == "preview", Modifier.matchParentSize(),
-                    enter = androidx.compose.animation.fadeIn(androidx.compose.animation.core.tween(180)), exit = androidx.compose.animation.fadeOut(androidx.compose.animation.core.tween(140))) {
-                    NajeUiPreviewPane(preview, Modifier.fillMaxSize().background(W.canvas),
-                        activityText = buildLiveActivity(), isStreaming = ChatBusy.generating) }
+                if (isBuild || isUiDesign) {
+                    androidx.compose.animation.AnimatedVisibility(BuildView.tab == "preview", Modifier.matchParentSize(),
+                        enter = androidx.compose.animation.fadeIn(androidx.compose.animation.core.tween(180)), exit = androidx.compose.animation.fadeOut(androidx.compose.animation.core.tween(140))) {
+                        NajeUiPreviewPane(preview, Modifier.fillMaxSize().background(W.canvas),
+                            activityText = buildLiveActivity(), isStreaming = ChatBusy.generating) }
+                }
                 androidx.compose.animation.AnimatedVisibility(BuildView.tab == "code", Modifier.matchParentSize(),
                     enter = androidx.compose.animation.fadeIn(androidx.compose.animation.core.tween(180)), exit = androidx.compose.animation.fadeOut(androidx.compose.animation.core.tween(140))) {
-                    // Website UiChatPanel code tab = NajeCodePane(latestUiHtml). Fall back to DevFiles when no HTML yet.
                     val html = BuildPub.html
                     Box(Modifier.fillMaxSize().background(Color(0xFF0D1117))) {
-                        val shell = ProjectShell.of(html)
-                        if (shell != null) NajeProjectFilesPane(shell, ChatBusy.generating, Modifier.fillMaxSize(), onDeploy = { BuildView.tab = "settings" })
-                        else if (!html.isNullOrBlank()) NajeCodePaneUi(html, ChatBusy.generating, Modifier.fillMaxSize(), onDeploy = { BuildView.tab = "settings" })
-                        else DevFilesPane(BuildView.workspace, preview, BuildView.files(preview), Modifier.fillMaxSize())
+                        if (isDeveloper) {
+                            DevFilesPane(BuildView.workspace, preview, BuildView.files(preview), Modifier.fillMaxSize())
+                        } else {
+                            val shell = if (isBuild) ProjectShell.of(html) else null
+                            if (shell != null) NajeProjectFilesPane(shell, ChatBusy.generating, Modifier.fillMaxSize(), onDeploy = { BuildView.tab = "settings" })
+                            else NajeCodePaneUi(html.orEmpty(), ChatBusy.generating, Modifier.fillMaxSize(), onDeploy = if (isBuild) ({ BuildView.tab = "settings" }) else null)
+                        }
                     }
                 }
-                androidx.compose.animation.AnimatedVisibility(BuildView.tab == "settings", Modifier.matchParentSize(),
-                    enter = androidx.compose.animation.fadeIn(androidx.compose.animation.core.tween(180)), exit = androidx.compose.animation.fadeOut(androidx.compose.animation.core.tween(140))) {
-                    NajeBuildSettingsUi(Modifier.fillMaxSize(), preview = preview, onPreview = { BuildView.tab = "preview" }, onCode = { BuildView.tab = "code" })
+                if (isBuild) {
+                    androidx.compose.animation.AnimatedVisibility(BuildView.tab == "settings", Modifier.matchParentSize(),
+                        enter = androidx.compose.animation.fadeIn(androidx.compose.animation.core.tween(180)), exit = androidx.compose.animation.fadeOut(androidx.compose.animation.core.tween(140))) {
+                        NajeBuildSettingsUi(Modifier.fillMaxSize(), preview = preview, onPreview = { BuildView.tab = "preview" }, onCode = { BuildView.tab = "code" })
+                    }
                 }
             } } }
         "gen" -> GenStudio(s, preview, back)
@@ -228,9 +316,11 @@ fun StudioScreen(s0: Studio, preview: Boolean, chatId: String? = null, back: () 
 }
 
 fun studioSample(s: Studio): List<Msg> = when (s.id) {
+    "build" -> listOf(Msg("user", s.starters[0]), Msg("assistant", if (Lang.en) "Built your Next.js app — open Preview or Settings to publish on qelva.site." else "بنيتلك تطبيق Next.js — افتح المعاينة أو الإعدادات للنشر على qelva.site."))
     "agent" -> listOf(Msg("user", s.starters[0]), Msg("assistant", tr(R.string.s_767a73f5), "proposal",
         proposal = (if (Lang.en) JSONObject("""{"missionTitle":"Landing page for a perfume store (sample)","totalEstimatedPoints":14,"steps":[{"title":"Write the copy","description":"Headline, benefits, call to action"},{"title":"Generate product images","description":"3 images on a calm background"},{"title":"Build the page","description":"Responsive HTML with RTL"}]}""") else JSONObject("""{"missionTitle":"صفحة هبوط لمتجر عطور (عيّنة)","totalEstimatedPoints":14,"steps":[{"title":"كتابة النصوص","description":"عنوان، مزايا، دعوة للشراء"},{"title":"توليد صور المنتج","description":"3 صور بخلفية هادئة"},{"title":"بناء الصفحة","description":"HTML متجاوب مع RTL"}]}"""))))
-    "dev" -> listOf(Msg("user", s.starters[0]), Msg("assistant", (if (Lang.en) "Sure: this script reads a CSV and charts each month's sales:" else "أكيد: هذا سكربت بيقرا CSV وبيرسم مبيعات كل شهر:") + "\n\n```python\nimport pandas as pd\nimport matplotlib.pyplot as plt\ndf = pd.read_csv('sales.csv')\ndf.groupby('month')['total'].sum().plot(kind='bar')\nplt.savefig('chart.png')\n```"))
+    "developer" -> listOf(Msg("user", s.starters[0]), Msg("assistant", (if (Lang.en) "Sure: this script reads a CSV and charts each month's sales:" else "أكيد: هذا سكربت بيقرا CSV وبيرسم مبيعات كل شهر:") + "\n\n```python\nimport pandas as pd\nimport matplotlib.pyplot as plt\ndf = pd.read_csv('sales.csv')\ndf.groupby('month')['total'].sum().plot(kind='bar')\nplt.savefig('chart.png')\n```"))
+    "uidesign" -> listOf(Msg("user", s.starters[0]), Msg("assistant", if (Lang.en) "Here is the interface design.\n```html\n<html><body style=\"font-family:sans-serif;padding:24px;background:#fafafa\"><h1>Dashboard</h1></body></html>\n```" else "هاي تصميم الواجهة.\n```html\n<html dir=rtl><body style=\"font-family:sans-serif;padding:24px;background:#fafafa\"><h1>لوحة التحكم</h1></body></html>\n```"))
     "source" -> listOf(Msg("user", s.starters[1]), Msg("assistant", tr(R.string.s_1a9ba119), "clarify", quick = listOf(tr(R.string.s_d61abd3b), tr(R.string.s_14a1f161))))
     "cv" -> listOf(Msg("user", s.starters[0]), Msg("assistant", tr(R.string.s_67169c9b), "clarify", quick = listOf("Frontend Developer", "Full-stack")))
     "prompt" -> listOf(Msg("user", s.starters[0]), Msg("assistant", "Product photo of a matte kraft coffee pouch on a seamless warm-grey backdrop, soft window light from the left, 50mm, shallow depth of field, minimal props.\n\nليش: حددت الإضاءة والعدسة والخلفية عشان النتيجة تطلع ثابتة. (عيّنة)"))
@@ -239,8 +329,9 @@ fun studioSample(s: Studio): List<Msg> = when (s.id) {
 
 /** Studio face: back on the visual right, studio/gallery in the middle, title on the visual left. */
 @Composable fun FaceBar(title: String, icon: ImageVector, tab: String, onTab: (String) -> Unit, onBack: () -> Unit) {
+    val openDrawer = LocalOpenDrawer.current
     Row(Modifier.fillMaxWidth().height(52.dp).padding(horizontal = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-        IconButton(onBack) { Icon(Icons.AutoMirrored.Outlined.ArrowBack, if (Lang.en) "Back" else "رجوع", tint = W.zinc700) }
+        IconButton(onClick = { openDrawer?.invoke() ?: onBack() }) { Icon(LuPanelRight, if (Lang.en) "Open menu" else "القائمة الجانبية", Modifier.size(20.dp), tint = W.zinc700) }
         Box(Modifier.weight(1f), contentAlignment = Alignment.Center) {
             SegmentedTabs(listOf(
                 SectionTab("studio", icon, if (Lang.en) "Studio" else "استوديو"),
@@ -254,9 +345,10 @@ fun studioSample(s: Studio): List<Msg> = when (s.id) {
     }
 }
 @Composable private fun WebStudioBar(s: Studio, onBack: () -> Unit) {
+    val openDrawer = LocalOpenDrawer.current
     Column(Modifier.fillMaxWidth().background(if (IsDark) androidx.compose.ui.graphics.Color(0xE609090B) else androidx.compose.ui.graphics.Color.White.copy(alpha = .92f))) {
         Row(Modifier.fillMaxWidth().height(56.dp).padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-            IconButton(onBack) { Icon(Icons.AutoMirrored.Outlined.ArrowBack, if (Lang.en) "Back" else "رجوع", tint = W.zinc700) }
+            IconButton(onClick = { openDrawer?.invoke() ?: onBack() }) { Icon(LuPanelRight, if (Lang.en) "Open menu" else "القائمة الجانبية", Modifier.size(20.dp), tint = W.zinc700) }
             Box(Modifier.size(32.dp).clip(RoundedCornerShape(8.dp)).background(if (IsDark) androidx.compose.ui.graphics.Color(0xFF27272A) else androidx.compose.ui.graphics.Color(0xFFF4F4F5)).border(1.dp, Line, RoundedCornerShape(8.dp)), contentAlignment = Alignment.Center) {
                 Icon(s.icon, null, Modifier.size(16.dp), tint = W.ink) }
             Spacer(Modifier.width(8.dp))
@@ -272,12 +364,16 @@ val TungstenLight = androidx.compose.ui.graphics.Color(0xFFB07A1E)
 val TungstenDark = androidx.compose.ui.graphics.Color(0xFFE3A845)
 val Tungsten @Composable get() = MaterialTheme.colorScheme.onSurface // web parity: monochrome accent
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun GenStudio(s: Studio, preview: Boolean, onBack: () -> Unit = {}) {
     if (s.id != "ad") { GenStudioBody(s, preview, onBack); return }
-    val a = Tungsten; val base = MaterialTheme.colorScheme
-    run {
-        CompositionLocalProvider(androidx.compose.foundation.text.selection.LocalTextSelectionColors provides androidx.compose.foundation.text.selection.TextSelectionColors(a, a.copy(alpha = .3f))) { GenStudioBody(s, preview, onBack) } }
+    val a = Tungsten
+    CompositionLocalProvider(
+        androidx.compose.foundation.text.selection.LocalTextSelectionColors provides androidx.compose.foundation.text.selection.TextSelectionColors(a, a.copy(alpha = .3f)),
+        androidx.compose.foundation.LocalIndication provides AdNoIndication,
+        androidx.compose.material3.LocalRippleConfiguration provides null,
+    ) { GenStudioBody(s, preview, onBack) }
 }
 
 /** Slate mark: a clapperboard stripe in Tungsten — Naje Ad's corner signature. */
@@ -349,8 +445,9 @@ private fun GenStudioBody(s: Studio, preview: Boolean, onBack: () -> Unit = {}) 
                     runCatching { val j = Backend.call("/api/naje-ad/generate", nb); val jid = j.optString("jobId")
                         if (jid.isBlank()) throw ApiError(j.optString("error").ifBlank { tr(R.string.s_1e6d2e6b) }); lastJob = jid
                         val done = Backend.pollJob(jid, false) { status = tr(R.string.s_cdbce2dd, it) }
-                        result = (listOfNotNull(done.optString("permanentMediaUrl").takeIf { it.startsWith("http") }) + findMedia(done)).distinct()
-                        result.forEach { Local.addFile(ctx, it, s.name) }; adRecentTick++ }.onFailure { if ((it as? ApiError)?.code == 402) PayGate.show = true else { val m = it.message.orEmpty(); err = if (m.contains("refund", true) || m.contains("returned", true) || m.contains("أُعيد") || m.contains("رجّع")) (if (Lang.en) "Generation failed — your points were returned." else "التوليد فشل — رجّعنا نقاطك.") else m.ifBlank { tr(R.string.s_eb653a7c) } } }
+                        result = extractGeneratedMedia(done, "video")
+                        MediaLibrary.saveAll(ctx, result, prompt = prompt.take(300), source = s.id)
+                    result.forEach { Local.addFile(ctx, it, s.name) }; adRecentTick++ }.onFailure { if ((it as? ApiError)?.code == 402) PayGate.show = true else { val m = it.message.orEmpty(); err = if (m.contains("refund", true) || m.contains("returned", true) || m.contains("أُعيد") || m.contains("رجّع")) (if (Lang.en) "Generation failed — your points were returned." else "التوليد فشل — رجّعنا نقاطك.") else m.ifBlank { tr(R.string.s_eb653a7c) } } }
                     status = null; busy = false; return@launch
                 }
                 runCatching { Backend.creatively(b) }.onSuccess { j ->
@@ -368,6 +465,7 @@ private fun GenStudioBody(s: Studio, preview: Boolean, onBack: () -> Unit = {}) 
                         result = listOfNotNull(j.optString("imageUrl").takeIf { it.isNotBlank() }?.let { if (it.startsWith("/")) BuildConfig.API_BASE + it else it }) + findMedia(j.opt("images"))
                         notes = listOf(j.optString("conceptTitle"), j.optString("conceptExplanation"), j.optString("brandKitSlogan")).filter { it.isNotBlank() }.joinToString("\n\n").ifBlank { null }
                     }
+                    MediaLibrary.saveAll(ctx, result, prompt = prompt.take(300), source = s.id)
                     result.forEach { Local.addFile(ctx, it, s.name) }
                 }.onFailure { err = it.message }
                 status = null; busy = false } }
@@ -565,8 +663,8 @@ fun ListRow(a: String, b: String, icon: ImageVector? = null, onClick: (() -> Uni
 }
 
 
-/** Mirrors server FEATURE_MIN_TIER (android-steer): Agent/Ad/Bot Pro+, Developer Core+, Creatively/Source Lite+. */
-val STUDIO_MIN_TIER = mapOf("agent" to 3, "ad" to 3, "bot" to 3, "dev" to 2, "creative" to 1, "source" to 1, "learn" to 4)
+/** Mirrors server FEATURE_MIN_TIER (android-steer): Build/Agent/Ad/Bot Pro+, Developer Core+, Creatively/Pro/Source Lite+. */
+val STUDIO_MIN_TIER = mapOf("build" to 3, "agent" to 3, "ad" to 3, "bot" to 3, "developer" to 2, "creative" to 1, "pro" to 1, "source" to 1)
 
 /** Feature keys a specialist plan unlocks (mirrors server SPECIALIST_PLANS). */
 private val SPECIALIST_STUDIO_FEATURES = mapOf(
@@ -574,11 +672,12 @@ private val SPECIALIST_STUDIO_FEATURES = mapOf(
     "design" to setOf("najeBrand", "creativelyAI", "najeAd", "najePrompt"),
 )
 private fun studioFeatureKeys(id: String) = when (id) {
-    "agent" -> listOf("najeAgent", "najeBuild")
+    "build" -> listOf("najeBuild")
+    "agent" -> listOf("najeAgent")
     "ad" -> listOf("najeAd")
     "bot" -> listOf("najeBot")
-    "dev" -> listOf("najeDeveloper")
-    "creative" -> listOf("creativelyAI")
+    "developer" -> listOf("najeDeveloper")
+    "creative", "pro" -> listOf("creativelyAI")
     "source" -> listOf("najeSource")
     "brand" -> listOf("najeBrand")
     "prompt" -> listOf("najePrompt")
@@ -617,27 +716,20 @@ val BUILD_NAME get() = if (Lang.en) "Naje Build" else "ناجي بيلد"
 /** Stacked slabs with a soft ground shadow. One mark for Naje Build, not a generic robot. */
 private fun bL(ar: String, en: String) = if (Lang.en) en else ar
 
-/** Hammer sitting on a site window — Naje Build. */
+/** Website Naje Build icon (Chat.tsx:3477 & UiChatPanel.tsx:555): crisp Hammer mark inside a rounded ink tile. */
 @Composable fun BuildMark(size: androidx.compose.ui.unit.Dp = 28.dp) {
-    Box(Modifier.size(size), contentAlignment = Alignment.Center) {
-        Icon(LuMonitor, null, Modifier.fillMaxSize(.86f), tint = if (IsDark) W.ink else androidx.compose.ui.graphics.Color(0xFF09090B))
-        Icon(LuHammer, null, Modifier.align(Alignment.BottomEnd).size(size * .58f), tint = W.terracotta)
+    Box(
+        Modifier
+            .size(size)
+            .clip(RoundedCornerShape(size * .30f))
+            .background(if (IsDark) Color.White.copy(.10f) else Color(0xFF09090B)),
+        contentAlignment = Alignment.Center,
+    ) {
+        Icon(LuHammer, null, Modifier.size(size * .56f), tint = if (IsDark) W.ink else Color.White)
     }
 }
 
-/** Two-way switch inside Naje Build: missions (agent) vs. code (developer). Plan locks still apply per side. */
-@Composable fun BuildSwitch(cur: String, pick: (String) -> Unit) {
-    val view = rememberView()
-    Row(Modifier.padding(end = 8.dp).field(12.dp).padding(3.dp)) {
-        listOf("agent" to (if (Lang.en) "Build" else "بناء"), "dev" to (if (Lang.en) "Code" else "كود")).forEach { (id, label) -> val on = cur == id
-            Text(label, color = if (on) Ink else Muted, fontSize = 13.sp, fontWeight = if (on) FontWeight.SemiBold else FontWeight.Normal,
-                modifier = Modifier.selectPulse(on, Ink).then(if (on) Modifier.tile(10.dp, lift = 0.dp) else Modifier).clip(RoundedCornerShape(10.dp))
-                    .clickable { if (!on) { Haptic.segment(view); pick(id) } }.padding(horizontal = 12.dp, vertical = 6.dp)) } }
-}
-
-
-/** §E2 Naje Build header: live surface at /naje-build, HTTPS *.qelva.site publish, plan-first + cost. */
-/** One-shot actions from Build chrome overflow → ChatScreen sheets. */
+/** One-shot actions from studio overflow menus → ChatScreen sheets. */
 object BuildMore {
     var action by mutableStateOf<String?>(null)
     var tick by mutableStateOf(0)
@@ -645,30 +737,56 @@ object BuildMore {
     fun consume() { action = null }
 }
 
-/** t413u: no strip in the middle of Build. Mode switch, publish, plan usage and the tools all live in the header ⋮ menu. */
-@Composable fun BuildMenu(preview: Boolean, code: Boolean, onMode: (String) -> Unit) {
+/** Naje Build header ⋮ menu: publish to qelva.site, GitHub import, skill creator (no Build/Code mode merge). */
+@Composable fun BuildMenu(preview: Boolean) {
     var menu by remember { mutableStateOf(preview && PreviewFlags.sub == "menu") }
     var limits by remember { mutableStateOf<JSONObject?>(if (preview) JSONObject().put("apps", 5).put("apps_used", 2).put("plan", "Naje Dev").put("custom_domain", true) else null) }
     LaunchedEffect(Unit) { if (!preview) limits = runCatching { JSONObject(Backend.get("/v1/build/limits")) }.getOrNull()?.takeIf { it.has("apps") } }
     WIconBtn(LuEllipsisVertical, if (Lang.en) "More" else "المزيد", size = 34.dp, glyph = 20.dp, tint = W.zinc700, active = menu) { menu = true }
     if (menu) {
-        val g = buildList {
-            add(MenuGroup(if (Lang.en) "Mode" else "الوضع", listOf(
-                MenuRow(Icons.Outlined.RocketLaunch, if (Lang.en) "Build" else "بناء", if (Lang.en) "Plan, price and build an app or site" else "خطّط واعرف السعر وابني تطبيق أو موقع", on = !code) { menu = false; if (code) onMode("agent") },
-                MenuRow(Icons.Outlined.Code, if (Lang.en) "Code" else "كود", if (Lang.en) "Code sandbox: read, edit and run code" else "ساندبوكس: اقرأ الكود وعدّله وشغّله", on = code) { menu = false; if (!code) onMode("dev") })))
-            add(MenuGroup(null, listOf(MenuRow(Icons.Outlined.Publish, if (Lang.en) "Publish" else "نشر", limits?.let { l -> val apps = l.optInt("apps"); val used = l.optInt("apps_used")
-                if (apps <= 0) bL("البناء مش ضمن باقتك", "Build isn't in your plan") else bL("على qelva.site · التطبيقات $used/$apps · ${l.optString("plan")}", "On qelva.site · apps $used/$apps · ${l.optString("plan")}") } ?: bL("انشر على qelva.site", "Publish on qelva.site")) { menu = false; BuildMore.fire("publish") })))
-            add(MenuGroup(if (Lang.en) "Tools" else "الأدوات", if (code) listOf(
+        val g = listOf(
+            MenuGroup(null, listOf(
+                MenuRow(Icons.Outlined.Publish, if (Lang.en) "Publish" else "نشر", limits?.let { l -> val apps = l.optInt("apps"); val used = l.optInt("apps_used")
+                    if (apps <= 0) bL("البناء مش ضمن باقتك", "Build isn't in your plan") else bL("على qelva.site · التطبيقات $used/$apps · ${l.optString("plan")}", "On qelva.site · apps $used/$apps · ${l.optString("plan")}") } ?: bL("انشر على qelva.site", "Publish on qelva.site")) { menu = false; BuildMore.fire("publish") },
+                MenuRow(GithubMark(), if (Lang.en) "Import from GitHub" else "استورد من GitHub", if (Lang.en) "Pick a repo and branch to continue building" else "اختار مستودع وفرع وكمّل البناء عليه") { menu = false; BuildPub.sheet = "gh-import" },
+                MenuRow(Icons.Outlined.AutoAwesome, if (Lang.en) "Skill creator" else "صانع المهارات", if (Lang.en) "Turn this chat into a reusable skill" else "حوّل هالشغل لمهارة بتتكرر") { menu = false; BuildMore.fire("skill-creator") },
+            )),
+        )
+        ComposerSheet(g, null) { menu = false }
+    }
+}
+
+/** Naje Developer header ⋮ menu: project files, snapshots, export ZIP, skills, skill creator. */
+@Composable fun DeveloperMenu() {
+    var menu by remember { mutableStateOf(false) }
+    WIconBtn(LuEllipsisVertical, if (Lang.en) "More" else "المزيد", size = 34.dp, glyph = 20.dp, tint = W.zinc700, active = menu) { menu = true }
+    if (menu) {
+        val g = listOf(
+            MenuGroup(if (Lang.en) "Developer tools" else "أدوات المطوّر", listOf(
                 MenuRow(Icons.Outlined.FolderOpen, if (Lang.en) "Project files" else "ملفات المشروع", if (Lang.en) "Browse and open files" else "تصفّح الملفات وافتحها") { menu = false; BuildMore.fire("files") },
+                MenuRow(Icons.Outlined.PlayArrow, if (Lang.en) "Run sandbox" else "شغّل المشروع", if (Lang.en) "Run the workspace in an isolated sandbox" else "شغّل الكود في ساندبوكس معزول") { menu = false; BuildMore.fire("sandbox") },
                 MenuRow(Icons.Outlined.History, if (Lang.en) "Snapshots" else "اللقطات", if (Lang.en) "Roll back to an earlier state" else "ارجع لحالة قبل") { menu = false; BuildMore.fire("snaps") },
                 MenuRow(Icons.Outlined.Archive, if (Lang.en) "Export ZIP" else "تصدير ZIP", if (Lang.en) "Download the whole workspace" else "نزّل المشروع كامل") { menu = false; BuildMore.fire("export") },
                 MenuRow(Icons.Outlined.Extension, if (Lang.en) "Skills" else "المهارات", if (Lang.en) "What Naje can use here" else "شو بيقدر ناجي يستخدم هون") { menu = false; BuildMore.fire("skills") },
-                MenuRow(Icons.Outlined.AutoAwesome, if (Lang.en) "Skill creator" else "صانع المهارات", if (Lang.en) "Turn this chat into a reusable skill" else "حوّل هالشغل لمهارة بتتكرر") { menu = false; BuildMore.fire("skill-creator") })
-            else listOf(
-                MenuRow(Icons.Outlined.FolderOpen, if (Lang.en) "Sources" else "المصادر", if (Lang.en) "Files and links Naje works from" else "الملفات والروابط اللي بيشتغل منها ناجي") { menu = false; BuildMore.fire("sources") },
+                MenuRow(Icons.Outlined.AutoAwesome, if (Lang.en) "Skill creator" else "صانع المهارات", if (Lang.en) "Turn this chat into a reusable skill" else "حوّل هالشغل لمهارة بتتكرر") { menu = false; BuildMore.fire("skill-creator") },
+            )),
+        )
+        ComposerSheet(g, null) { menu = false }
+    }
+}
+
+/** Naje Agent header ⋮ menu: project sources, memory, skill creator. */
+@Composable fun AgentMenu() {
+    var menu by remember { mutableStateOf(false) }
+    WIconBtn(LuEllipsisVertical, if (Lang.en) "More" else "المزيد", size = 34.dp, glyph = 20.dp, tint = W.zinc700, active = menu) { menu = true }
+    if (menu) {
+        val g = listOf(
+            MenuGroup(if (Lang.en) "Agent tools" else "أدوات الوكيل", listOf(
+                MenuRow(Icons.Outlined.FolderOpen, if (Lang.en) "Sources" else "المصادر", if (Lang.en) "Files and links Naje Agent works from" else "الملفات والروابط اللي بيشتغل منها وكيل ناجي") { menu = false; BuildMore.fire("sources") },
                 MenuRow(Icons.Outlined.Psychology, if (Lang.en) "Memory" else "الذاكرة", if (Lang.en) "What Naje remembers about your projects" else "شو بيتذكّر ناجي عن مشاريعك") { menu = false; BuildMore.fire("memory") },
-                MenuRow(Icons.Outlined.AutoAwesome, if (Lang.en) "Skill creator" else "صانع المهارات", if (Lang.en) "Turn this chat into a reusable skill" else "حوّل هالشغل لمهارة بتتكرر") { menu = false; BuildMore.fire("skill-creator") })))
-        }
+                MenuRow(Icons.Outlined.AutoAwesome, if (Lang.en) "Skill creator" else "صانع المهارات", if (Lang.en) "Turn this chat into a reusable skill" else "حوّل هالشغل لمهارة بتتكرر") { menu = false; BuildMore.fire("skill-creator") },
+            )),
+        )
         ComposerSheet(g, null) { menu = false }
     }
 }

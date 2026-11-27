@@ -116,8 +116,11 @@ fun wantsReceipt(m: Msg, hasUi: Boolean) = false && m.role == "assistant" // own
         AnimatedVisibility(open) {
             Column(Modifier.padding(top = 4.dp).fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(W.zinc50).padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 @Composable fun R(k: String, v: String) = Row { Text(k, color = W.muted, fontSize = 12.sp, modifier = Modifier.weight(1f)); Text(bidiIsolate(v), color = W.ink, fontSize = 12.sp) }
-                m.tokIn?.takeIf { it > 0 }?.let { R(L("توكنز الإدخال", "Input tokens"), it.toString()) }
-                m.tokOut?.takeIf { it > 0 }?.let { R(L("توكنز الإخراج", "Output tokens"), it.toString()) }
+                val isAdmin = UserFlags.admin || UserTier.isAdmin
+                if (isAdmin) {
+                    m.tokIn?.takeIf { it > 0 }?.let { R(L("توكنز الإدخال", "Input tokens"), it.toString()) }
+                    m.tokOut?.takeIf { it > 0 }?.let { R(L("توكنز الإخراج", "Output tokens"), it.toString()) }
+                }
                 if (m.media.isNotEmpty()) R(L("ملفات وسائط", "Media files"), m.media.size.toString())
                 m.refunded?.takeIf { it > 0 }?.let { R(L("رجعنالك", "Refunded"), num(it)) }
                 HorizontalDivider(color = W.line)

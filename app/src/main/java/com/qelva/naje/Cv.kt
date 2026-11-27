@@ -22,6 +22,7 @@ import androidx.compose.animation.core.tween
 import androidx.compose.foundation.*
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.calculateZoom
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -1040,11 +1041,12 @@ fun CvStudio(preview: Boolean, startTab: Int = 0, gate: Boolean = false) {
 
     Box(Modifier.fillMaxSize().background(canvasBg)) {
     Column(Modifier.fillMaxSize().background(canvasBg)) {
+        val openDrawer = LocalOpenDrawer.current
         // G8-001, G8-002, G8-003, G8-010: Exact transparent header + sidebar toggle + CV title + BgHeaderIcon + compact 3-icon switcher + 3-dot menu
         CvWebHeader(
             name = cv.optString("fullName"),
             pane = pane,
-            onToggleSidebar = { backDispatcher?.onBackPressed() },
+            onToggleSidebar = { openDrawer?.invoke() ?: backDispatcher?.onBackPressed() },
             onPane = { pane = it; coach = false },
             onNewGeneralChat = { NewSpace.open = true },
             onNewCv = { startNewCvChat() },
@@ -1118,9 +1120,13 @@ fun CvStudio(preview: Boolean, startTab: Int = 0, gate: Boolean = false) {
                         )
                     } else {
                         // Chat message thread (G8-007, G8-008, G8-009, G8-010)
+                        val activeBubbleBar = remember { mutableStateOf<Any?>(null) }
+                        CompositionLocalProvider(LocalActiveBubbleBar provides activeBubbleBar) {
                         LazyColumn(
                             state = listState,
-                            modifier = Modifier.fillMaxSize(),
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .pointerInput(Unit) { detectTapGestures { if (activeBubbleBar.value != null) activeBubbleBar.value = null } },
                             contentPadding = PaddingValues(
                                 start = 14.dp,
                                 end = 14.dp,
@@ -1151,6 +1157,7 @@ fun CvStudio(preview: Boolean, startTab: Int = 0, gate: Boolean = false) {
                                     )
                                 }
                             }
+                        }
                         }
                     }
 
@@ -1195,6 +1202,21 @@ fun CvStudio(preview: Boolean, startTab: Int = 0, gate: Boolean = false) {
                                     }
                                 },
                             )
+                        }
+                        if (thinking && turns.lastOrNull()?.role != "assistant") {
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 16.dp, vertical = 4.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                AgentThinkingIcon(
+                                    section = "cv",
+                                    running = true,
+                                    thought = WorkLive.log,
+                                    stepLabels = BgTasks.items.firstOrNull { it.section == "cv" }?.lines.orEmpty(),
+                                )
+                            }
                         }
                         CvComposerDock(
                             draft = draft,
@@ -1970,14 +1992,10 @@ private fun CvEmptyState(bottomPadding: androidx.compose.ui.unit.Dp, onSelectPro
 
         @Composable
         fun StarterCard(item: CvPromptStarter, modifier: Modifier) {
-            val shape = RoundedCornerShape(12.dp)
             Row(
                 modifier = modifier
                     .pressScale(.97f)
-                    .shadow(1.dp, shape, ambientColor = Color(0x0D000000), spotColor = Color(0x0D000000))
-                    .clip(shape)
-                    .background(cardBg)
-                    .border(1.dp, cardBorder, shape)
+                    .najeEmptyCard(12.dp)
                     .clickable { onSelectPrompt(if (Lang.en) item.promptEn else item.promptAr) }
                     .padding(horizontal = 10.dp, vertical = 7.dp),
                 verticalAlignment = Alignment.CenterVertically,
@@ -2158,14 +2176,43 @@ private fun CvAssistantTurn(
     val emerald600 = if (dark) Color(0xFF34D399) else Color(0xFF059669)
     val subtleColor = if (dark) Color(0xFF71717A) else Color(0xFFA1A1AA)
 
+    val activeBar = LocalActiveBubbleBar.current
+    val barOpen = activeBar?.value == turn.id
+
     Column(
         modifier = Modifier.fillMaxWidth(),
         verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
-        // Rich assistant markdown body (AssistantTextMessage equivalent)
-        CompositionLocalProvider(LocalReply provides onReply) {
-            RichText(turn.text)
+        if (turn.actions.isNotEmpty() || !turn.updatedFact.isNullOrBlank()) {
+            AgentThinkingIcon(
+                section = "cv",
+                running = false,
+                thought = turn.updatedFact.orEmpty().ifBlank { WorkLive.log },
+                stepLabels = turn.actions,
+            )
         }
+        // Black rounded assistant bubble (white text); action bar appears BELOW on tap.
+        Column(
+            modifier = Modifier
+                .widthIn(max = 336.dp)
+                .clip(BlackBubbleShape)
+                .background(BlackBubbleBg)
+                .then(if (dark) Modifier.border(1.dp, BlackBubbleDarkBorder, BlackBubbleShape) else Modifier)
+                .clickable {
+                    if (activeBar != null) activeBar.value = if (activeBar.value == turn.id) null else turn.id
+                }
+                .padding(horizontal = 16.dp, vertical = 12.dp),
+        ) {
+            CompositionLocalProvider(LocalOnDarkBubble provides true, LocalReply provides onReply) {
+                RichText(turn.text)
+            }
+        }
+
+        BlackBubbleActionBar(
+            visible = barOpen,
+            copyText = turn.text,
+            onDismissBar = { activeBar?.value = null },
+        )
 
         // G8-007: Action check pills OR "تم تحديث: X"
         if (turn.actions.isNotEmpty()) {
@@ -2303,48 +2350,6 @@ private fun CvAssistantTurn(
                 }
             }
         }
-
-        // G8-009: Copy button + formatted timestamp row
-        val timeString = remember(turn.timestamp) {
-            if (turn.timestamp <= 0L) "" else runCatching {
-                DateFormat.getTimeFormat(ctx).format(Date(turn.timestamp))
-            }.getOrDefault("")
-        }
-        Row(
-            modifier = Modifier.padding(top = 2.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(10.dp),
-        ) {
-            Row(
-                modifier = Modifier
-                    .clip(RoundedCornerShape(6.dp))
-                    .clickable(onClick = onCopy)
-                    .padding(vertical = 2.dp, horizontal = 2.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(4.dp),
-            ) {
-                Icon(
-                    if (copied) LuCheck else LuCopy,
-                    null,
-                    Modifier.size(14.dp),
-                    tint = if (copied) Color(0xFF10B981) else subtleColor,
-                )
-                Text(
-                    text = if (copied) (if (Lang.en) "Copied" else "تم النسخ") else (if (Lang.en) "Copy" else "نسخ"),
-                    color = if (copied) Color(0xFF10B981) else subtleColor,
-                    fontSize = 11.sp,
-                    fontWeight = FontWeight.Medium,
-                )
-            }
-            if (timeString.isNotBlank()) {
-                Text(
-                    text = "· $timeString",
-                    color = subtleColor,
-                    fontSize = 11.sp,
-                    style = TextStyle(fontFeatureSettings = "tnum"),
-                )
-            }
-        }
     }
 }
 
@@ -2395,8 +2400,8 @@ private fun CvModeSwitcherPills(
             val bg = when {
                 isActive && dark -> Color.White
                 isActive -> Color(0xFF18181B)
-                dark -> Color(0xFF131620)
-                else -> Color.White
+                dark -> Color(0xCC131620)
+                else -> Color(0xDEFFFFFF)
             }
             val fg = when {
                 isActive && dark -> Color(0xFF09090B)
@@ -2514,6 +2519,12 @@ private fun CvComposerDock(
     val chipBg = if (dark) Color(0xFF18181B) else Color.White
     val chipBorder = if (dark) Color(0xFF27272A) else Color(0xFFE4E4E7)
     val inputScroll = rememberScrollState()
+    LaunchedEffect(draft.length, draft.count { it == '\n' }) {
+        if (draft.contains('\n')) {
+            kotlinx.coroutines.yield()
+            inputScroll.scrollTo(inputScroll.maxValue)
+        }
+    }
 
     Box(
         modifier = Modifier
@@ -2525,15 +2536,7 @@ private fun CvComposerDock(
             modifier = Modifier
                 .fillMaxWidth()
                 .onFocusChanged { focused = it.hasFocus }
-                .shadow(
-                    elevation = if (dark) 10.dp else 8.dp,
-                    shape = shape,
-                    ambientColor = if (dark) Color(0x80000000) else Color(0x14000000),
-                    spotColor = if (dark) Color(0x80000000) else Color(0x14000000),
-                )
-                .clip(shape)
-                .background(wellBg)
-                .border(1.dp, borderColor, shape)
+                .najeComposerGlass(radius = 22.dp, focused = focused, accentBorder = borderFocused)
                 .animateContentSize(),
         ) {
             // Auto-resizing textarea (min 40dp, max 180dp, px-3.5 pt-3 pb-1)

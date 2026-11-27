@@ -27,7 +27,13 @@ import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectDragGestures
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.gestures.scrollBy
 import androidx.compose.foundation.horizontalScroll
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.unit.IntSize
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -208,7 +214,13 @@ data class BotConnectorsState(
     val najePrefix: String = "",
 )
 data class BotsSnapshot(val bots: List<Bot>, val channels: List<BotChannel>)
-data class BotScreenSnap(val shot: String = "", val url: String = "", val title: String = "", val error: String = "")
+data class BotScreenSnap(
+    val shot: String = "",
+    val url: String = "",
+    val title: String = "",
+    val error: String = "",
+    val browser: Boolean = false,
+)
 data class BotComputerInfo(
     val files: List<BotFileRow> = emptyList(),
     val visits: List<BotVisitRow> = emptyList(),
@@ -418,7 +430,8 @@ object Bots {
     suspend fun update(id: String, p: JSONObject) = Backend.send("/api/bots/$id", p, "PATCH")
     suspend fun clone(id: String) = Backend.call("/api/bots/$id/clone", JSONObject()).optJSONObject("bot")?.toBot()
     suspend fun delete(id: String) = Backend.send("/api/bots/$id", JSONObject(), "DELETE")
-    suspend fun acquire(id: String) = Backend.call("/api/bots/$id/machine/acquire", JSONObject())
+    suspend fun acquire(id: String, browser: Boolean = true) =
+        Backend.call("/api/bots/$id/machine/acquire", JSONObject().put("browser", browser))
     suspend fun tasks(id: String) = JSONObject(Backend.get("/api/bots/$id/tasks")).optJSONArray("tasks").objs()
     suspend fun botTasks(id: String): List<BotTask> = tasks(id).map { it.toBotTask() }
     suspend fun run(id: String, goal: String) = Backend.call("/api/bots/$id/tasks", JSONObject().put("goal", goal))
@@ -443,7 +456,7 @@ object Bots {
     suspend fun toggleRoutine(botId: String, routineId: String, enabled: Boolean) =
         Backend.call("/api/bots/$botId/routines/$routineId", JSONObject().put("enabled", enabled))
 
-    // Computer screen, files, visits, upload
+    // Computer screen, files, visits, upload, shell, hold, act
     suspend fun computerScreen(fresh: Boolean = false): BotScreenSnap {
         val d = JSONObject(Backend.get(if (fresh) "/api/bots/computer/screen?fresh=1" else "/api/bots/computer/screen"))
         return BotScreenSnap(
@@ -451,8 +464,18 @@ object Bots {
             url = d.optString("url").takeUnless { it == "null" }.orEmpty(),
             title = d.optString("title").takeUnless { it == "null" }.orEmpty(),
             error = d.optString("error").takeUnless { it == "null" }.orEmpty(),
+            browser = d.optBoolean("browser", false),
         )
     }
+
+    suspend fun computerShell(command: String): JSONObject =
+        Backend.call("/api/bots/computer/shell", JSONObject().put("command", command))
+
+    suspend fun computerHold(held: Boolean): Boolean =
+        Backend.call("/api/bots/computer/hold", JSONObject().put("held", held)).optBoolean("held", held)
+
+    suspend fun computerAct(name: String, args: JSONObject = JSONObject()): JSONObject =
+        Backend.call("/api/bots/computer/act", JSONObject().put("name", name).put("args", args))
 
     suspend fun computerInfo(path: String? = null): BotComputerInfo {
         val q = if (path != null) "/api/bots/computer?path=${URLEncoder.encode(path, "UTF-8")}" else "/api/bots/computer"
@@ -805,10 +828,10 @@ fun BotsSection(preview: Boolean, onOpen: (Bot) -> Unit, onNew: () -> Unit) = Sy
             runCatching { Bots.snapshot() }
                 .onSuccess { bots = it.bots; channels = it.channels; err = null }
                 .onFailure { e ->
-                    if ((e as? ApiError)?.code == 503 || e.message.orEmpty().contains("bots_offline", true)) {
-                        Caps.markBotsOffline()
+                    err = if ((e as? ApiError)?.code == 503 || e.message.orEmpty().contains("bots_offline", true)) {
+                        b("خدمة البوتات غير متصلة حالياً.", "Bots service is currently offline.")
                     } else {
-                        err = e.message
+                        e.message
                     }
                 }
         }
@@ -869,7 +892,7 @@ internal fun BotsSidebarContent(
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Text(
-            text = b("البوتات", "BOTS"),
+            text = b("ناجي بوت", "NAJE BOT"),
             color = W.muted,
             fontSize = 11.sp,
             letterSpacing = 1.54.sp,
@@ -1535,14 +1558,11 @@ private fun BotStarterCard(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val shape = RoundedCornerShape(12.dp)
     Box(
         modifier = modifier
-            .clip(shape)
-            .background(W.elevated.copy(alpha = 0.6f))
-            .border(1.dp, W.line, shape)
+            .najeEmptyCard(14.dp)
             .clickable(onClick = onClick)
-            .padding(12.dp),
+            .padding(14.dp),
         contentAlignment = Alignment.CenterStart,
     ) {
         Text(
@@ -1733,6 +1753,7 @@ private fun BotChat(
         }.onFailure { err = it.message }
     }
 
+    val openDrawer = LocalOpenDrawer.current
     Column(Modifier.fillMaxSize().background(W.canvas)) {
         // Header: live work shows inside the bot icon in the header (per OWNER RULE — no in-thread pulsing N row!)
         Row(
@@ -1744,10 +1765,10 @@ private fun BotChat(
             horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             Box(
-                Modifier.size(32.dp).clip(RoundedCornerShape(8.dp)).clickable(onClick = onBack),
+                Modifier.size(32.dp).clip(RoundedCornerShape(8.dp)).clickable(onClick = { openDrawer?.invoke() ?: onBack() }),
                 contentAlignment = Alignment.Center,
             ) {
-                Icon(Icons.AutoMirrored.Outlined.ArrowBack, null, tint = W.ink, modifier = Modifier.size(18.dp))
+                Icon(LuPanelRight, b("القائمة الجانبية", "Open menu"), tint = W.ink, modifier = Modifier.size(18.dp))
             }
             BotMark(bot.avatar, bot.color, 22.dp, state = if (running) "thinking" else "idle")
             Column(Modifier.weight(1f)) {
@@ -1878,19 +1899,31 @@ private fun BotChat(
         }
 
         // Thread + transparent-area floating composer
+        val activeBubbleBar = remember { mutableStateOf<Any?>(null) }
+        val dock = rememberComposerDock(); val dockH = dock.inset()
+        PushThread(listState, dock)
+        LaunchedEffect(thread.size, thread.lastOrNull()?.note?.length) {
+            if (thread.isNotEmpty()) {
+                listState.animateScrollToItem(thread.lastIndex)
+                if (listState.canScrollForward) listState.scrollBy(100_000f)
+            }
+        }
+        CompositionLocalProvider(LocalActiveBubbleBar provides activeBubbleBar) {
         Box(Modifier.weight(1f).fillMaxWidth()) {
             if (tasks.isEmpty()) {
                 // G10-017: Role-based empty state (64dp BotMark, 16sp semibold name, 12sp muted role, 3 profile-aware starter cards)
                 BotChatEmptyStarters(
                     bot = bot,
                     onSelect = ::send,
-                    modifier = Modifier.fillMaxSize().padding(bottom = 84.dp),
+                    modifier = Modifier.fillMaxSize().padding(bottom = dockH + 12.dp),
                 )
             } else {
                 LazyColumn(
                     state = listState,
-                    modifier = Modifier.fillMaxSize(),
-                    contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 104.dp),
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .pointerInput(Unit) { detectTapGestures { if (activeBubbleBar.value != null) activeBubbleBar.value = null } },
+                    contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 12.dp, bottom = dockH + 16.dp),
                     verticalArrangement = Arrangement.spacedBy(16.dp),
                 ) {
                     items(thread, key = { it.id }) { t ->
@@ -1943,8 +1976,9 @@ private fun BotChat(
             Column(
                 Modifier
                     .align(Alignment.BottomCenter)
-                    .fillMaxWidth()
+                    .asDock(dock)
                     .background(Color.Transparent)
+                    .imePadding()
                     .padding(horizontal = 12.dp, vertical = 10.dp),
             ) {
                 toast?.let {
@@ -1986,6 +2020,7 @@ private fun BotChat(
                 )
             }
         }
+        }
     }
 
     // G10-020: Exact ThinkSheet modal with stepTitle translation and pulsing live dot
@@ -2015,12 +2050,17 @@ internal fun BotRtlComposer(
     onRemoveAttachment: (Int) -> Unit = {},
 ) {
     val ready = value.isNotBlank() || attachments.isNotEmpty()
+    val inputScroll = rememberScrollState()
+    LaunchedEffect(value.length, value.count { it == '\n' }) {
+        if (value.contains('\n')) {
+            kotlinx.coroutines.yield()
+            inputScroll.scrollTo(inputScroll.maxValue)
+        }
+    }
     Column(
         Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(24.dp))
-            .background(Tw.well)
-            .border(1.dp, Tw.border90, RoundedCornerShape(24.dp)),
+            .najeComposerGlass(radius = 24.dp),
     ) {
         // G10-058: Removable attachment chips tray above textarea (max 4)
         NajeComposerAttachmentTray(
@@ -2067,14 +2107,14 @@ internal fun BotRtlComposer(
                     }
 
                     // CENTER: Text input in natural locale direction
-                    Box(Modifier.weight(1f).padding(horizontal = 8.dp, vertical = 6.dp)) {
+                    Box(Modifier.weight(1f).heightIn(min = 36.dp, max = 140.dp).verticalScroll(inputScroll).padding(horizontal = 8.dp, vertical = 6.dp)) {
                         CompositionLocalProvider(LocalLayoutDirection provides if (Lang.en) LayoutDirection.Ltr else LayoutDirection.Rtl) {
                             BasicTextField(
                                 value = value,
                                 onValueChange = onValueChange,
                                 textStyle = TextStyle(color = W.ink, fontSize = 15.sp, lineHeight = 22.sp, fontFamily = FontFamily.Default),
                                 cursorBrush = SolidColor(W.ink),
-                                maxLines = 5,
+                                maxLines = Int.MAX_VALUE,
                                 modifier = Modifier.fillMaxWidth(),
                                 decorationBox = { inner ->
                                     Box(Modifier.fillMaxWidth()) {
@@ -2145,16 +2185,25 @@ private fun BotTaskTurn(
             horizontalArrangement = Arrangement.spacedBy(10.dp),
             verticalAlignment = Alignment.Top,
         ) {
-            BotMark(
-                kind = bot.avatar,
-                color = bot.color,
-                size = 28.dp,
-                modifier = Modifier.padding(top = 2.dp),
-                state = when (task.status) {
-                    "running" -> "thinking"
-                    "failed" -> "error"
-                    else -> "idle"
+            AgentThinkingIcon(
+                section = "bot",
+                running = task.status == "running",
+                thought = task.steps.joinToString("\n") { stepTitle(it) }.ifBlank { WorkLive.log },
+                stepLabels = task.steps.map { stepTitle(it) },
+                onOpenCustomSteps = onOpenSteps,
+                customAvatar = {
+                    BotMark(
+                        kind = bot.avatar,
+                        color = bot.color,
+                        size = 28.dp,
+                        state = when (task.status) {
+                            "running" -> "thinking"
+                            "failed" -> "error"
+                            else -> "idle"
+                        },
+                    )
                 },
+                modifier = Modifier.padding(top = 2.dp),
             )
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 if (task.steps.isNotEmpty()) {
@@ -2189,13 +2238,42 @@ private fun BotTaskTurn(
                 }
 
                 val body = shownNote(task.note.ifBlank { task.summary })
+                val activeBar = LocalActiveBubbleBar.current
+                val barOpen = activeBar?.value == task.id
+                val showStop = task.status == "running" && !task.id.startsWith("local_")
+                val showRetry = task.status == "failed" || task.status == "cancelled"
+                val showSkill = task.status == "completed" && humanNote(task.note.ifBlank { task.summary }).isNotBlank()
                 if (body.isNotBlank()) {
-                    CompositionLocalProvider(LocalReply provides onSendClarification) {
-                        RichText(body)
+                    Column(
+                        Modifier
+                            .widthIn(max = 336.dp)
+                            .clip(BlackBubbleShape)
+                            .background(BlackBubbleBg)
+                            .then(if (IsDark) Modifier.border(1.dp, BlackBubbleDarkBorder, BlackBubbleShape) else Modifier)
+                            .clickable {
+                                if (activeBar != null) activeBar.value = if (activeBar.value == task.id) null else task.id
+                            }
+                            .padding(horizontal = 16.dp, vertical = 12.dp),
+                    ) {
+                        CompositionLocalProvider(LocalOnDarkBubble provides true, LocalReply provides onSendClarification) {
+                            RichText(body)
+                        }
+                        if (task.status == "running") {
+                            InkCaret(blinking = !LocalStill.current)
+                        }
                     }
-                    if (task.status == "running") {
-                        InkCaret(blinking = !LocalStill.current)
+                    val extraActions = buildList {
+                        if (showRetry) add(Triple(Icons.Outlined.Refresh, b("إعادة", "Retry"), onRetry))
+                        if (isLatest) add(Triple(LuPencil, b("تعديل", "Edit"), onEdit))
+                        if (showSkill) add(Triple(LuSparkles, b("حفظ كمهارة", "Save as skill"), onSaveSkill))
                     }
+                    BlackBubbleActionBar(
+                        visible = barOpen,
+                        copyText = body,
+                        extraItems = extraActions,
+                        cost = task.usageCharged,
+                        onDismissBar = { activeBar?.value = null },
+                    )
                 }
 
                 Insufficient.parse(task.insufficientJson)?.let { InsufficientCard(it) }
@@ -2204,62 +2282,6 @@ private fun BotTaskTurn(
                     BotResultLinkView(link = link, onOpen = { url ->
                         runCatching { ctx.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url))) }
                     })
-                }
-
-                if (task.createdAt > 0L) {
-                    Text(
-                        text = clockTime(task.createdAt),
-                        color = W.muted,
-                        fontSize = 11.sp,
-                        fontFamily = FontFamily.Monospace,
-                        style = TextStyle(fontFeatureSettings = "tnum"),
-                    )
-                }
-
-                // G10-060: Completed reply footer with Copy button + 10sp mono tabular-nums usage line (balance stays drawer-only per RULE)
-                if (task.status == "completed" && body.isNotBlank()) {
-                    val footerTint = if (IsDark) Color(0xFF71717A) else Color(0xFFA1A1AA)
-                    Row(
-                        Modifier.padding(top = 2.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(12.dp),
-                    ) {
-                        Row(
-                            Modifier.clickable {
-                                copyToClipboard(ctx, bot.name, body)
-                                copiedReply = true
-                                scope.launch {
-                                    delay(1600)
-                                    copiedReply = false
-                                }
-                            },
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(4.dp),
-                        ) {
-                            Icon(
-                                if (copiedReply) LuCheck else LuCopy,
-                                null,
-                                tint = if (copiedReply) Color(0xFF10B981) else footerTint,
-                                modifier = Modifier.size(12.dp),
-                            )
-                            Text(
-                                if (copiedReply) b("تم النسخ", "Copied") else b("نسخ", "Copy"),
-                                color = footerTint,
-                                fontSize = 11.sp,
-                                fontWeight = FontWeight.Medium,
-                            )
-                        }
-                        task.usageCharged?.let { charged ->
-                            val formatted = String.format(Locale.US, "%.2f", charged)
-                            Text(
-                                text = b("التكلفة: $formatted نقطة", "Cost: $formatted points"),
-                                color = footerTint,
-                                fontSize = 10.sp,
-                                fontFamily = FontFamily.Monospace,
-                                style = TextStyle(fontFeatureSettings = "tnum"),
-                            )
-                        }
-                    }
                 }
 
                 // G10-023: Shot toggle + image display (max-h-56 = 224dp, object-contain, bordered elevated)
@@ -2322,11 +2344,8 @@ private fun BotTaskTurn(
                     }
                 }
 
-                // Action strip: Stop / Retry / Edit / Save as Skill
-                val showStop = task.status == "running" && !task.id.startsWith("local_")
-                val showRetry = task.status == "failed" || task.status == "cancelled"
-                val showSkill = task.status == "completed" && humanNote(task.note.ifBlank { task.summary }).isNotBlank()
-                if (showStop || showRetry || isLatest || showSkill) {
+                // Keep Stop inline while actively running; retry/edit/skill live in the tap-below action bar when a reply exists.
+                if (showStop || (body.isBlank() && (showRetry || isLatest))) {
                     Row(
                         Modifier.padding(top = 2.dp),
                         horizontalArrangement = Arrangement.spacedBy(14.dp),
@@ -2335,14 +2354,11 @@ private fun BotTaskTurn(
                         if (showStop) {
                             Text(b("إيقاف", "Stop"), color = W.muted, fontSize = 12.sp, modifier = Modifier.clickable(onClick = onCancel))
                         }
-                        if (showRetry) {
+                        if (body.isBlank() && showRetry) {
                             Text(b("إعادة", "Retry"), color = W.ink, fontSize = 12.sp, textDecoration = TextDecoration.Underline, modifier = Modifier.clickable(onClick = onRetry))
                         }
-                        if (isLatest) {
+                        if (body.isBlank() && isLatest) {
                             Text(b("تعديل", "Edit"), color = W.muted, fontSize = 12.sp, modifier = Modifier.clickable(onClick = onEdit))
-                        }
-                        if (showSkill) {
-                            Text(b("مهارة", "Skill"), color = W.muted, fontSize = 12.sp, modifier = Modifier.clickable(onClick = onSaveSkill))
                         }
                     }
                 }
@@ -3076,8 +3092,28 @@ private fun ComputerTab(preview: Boolean, bot: Bot, screen: BotScreenSnap, onLiv
         ) {
             if (bmp != null) {
                 Image(bmp, null, Modifier.fillMaxWidth(), contentScale = ContentScale.FillWidth)
+                if (preview && liveShot == null) {
+                    Text(
+                        b("معاينة", "Preview"),
+                        color = Color.White,
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        modifier = Modifier
+                            .align(Alignment.TopEnd)
+                            .padding(8.dp)
+                            .clip(RoundedCornerShape(8.dp))
+                            .background(Color.Black.copy(alpha = 0.72f))
+                            .padding(horizontal = 8.dp, vertical = 3.dp),
+                    )
+                }
             } else {
-                Text(b("عم يشتغل سطح المكتب", "Starting the desktop"), color = W.muted, fontSize = 13.sp)
+                Text(
+                    screen.error.ifBlank { b("الشاشة غير متاحة حالياً — اضغط للاتصال", "Screen not available yet — tap to connect") },
+                    color = W.muted,
+                    fontSize = 13.sp,
+                    textAlign = TextAlign.Center,
+                    modifier = Modifier.padding(16.dp),
+                )
             }
         }
         Text(
@@ -3251,67 +3287,193 @@ private fun BotMediaTab(tasks: List<BotTask>) {
     }
 }
 
-// ── Live view (noVNC WebView preserved) ──────────────────────────────────────
+// ── Live view (supports both /api/bots/computer API interactive desktop & optional noVNC stream) ──
 
-/** Live view: acquiring → opening its screen → live (noVNC canvas in a WebView, assets served via WebViewAssetLoader). */
+/** Live view: acquiring → opening screen → live noVNC stream (if vncPath returned) OR real bots computer API desktop. */
 @SuppressLint("SetJavaScriptEnabled")
 @Composable
 private fun BotLive(preview: Boolean, bot: Bot, onBack: () -> Unit) {
     val ctx = LocalContext.current
+    val scope = rememberCoroutineScope()
     var phase by remember {
         mutableStateOf(
-            if (preview) (PreviewFlags.sub.removePrefix("live-").takeIf { it in listOf("acquiring", "opening") } ?: "live") else "acquiring",
+            if (preview) (PreviewFlags.sub.removePrefix("live-").takeIf { it in listOf("acquiring", "opening") } ?: "preview") else "acquiring",
         )
     }
-    var url by remember { mutableStateOf<String?>(null) }
+    var vncUrl by remember { mutableStateOf<String?>(null) }
+    var apiDesktop by remember { mutableStateOf(false) }
     var err by remember { mutableStateOf<String?>(null) }
-    var control by remember { mutableStateOf(true) }
+    var control by remember { mutableStateOf(false) }
     var web by remember { mutableStateOf<WebView?>(null) }
-    var keys by remember { mutableStateOf(false) }
+    var drawer by remember { mutableStateOf("none") } // none | files | terminal | browser | keys
     var typed by remember { mutableStateOf("") }
+    var shotB64 by remember { mutableStateOf("") }
+    var pageUrl by remember { mutableStateOf("") }
+    var browserInput by remember { mutableStateOf("https://") }
+    var files by remember { mutableStateOf<List<BotFileRow>>(emptyList()) }
+    var currentDir by remember { mutableStateOf("") }
+    var fileContent by remember { mutableStateOf<String?>(null) }
+    var termLog by remember { mutableStateOf("") }
+    var termCmd by remember { mutableStateOf("") }
+    var lastTapX by remember { mutableIntStateOf(500) }
+    var lastTapY by remember { mutableIntStateOf(500) }
+    var boxSize by remember { mutableStateOf(IntSize.Zero) }
+
+    val shotBitmap = remember(shotB64) { decodeBase64Bitmap(shotB64) }
+
+    fun refreshFiles(dir: String = "") {
+        scope.launch {
+            runCatching { Bots.computerInfo(dir.ifBlank { null }) }.onSuccess { info ->
+                files = info.files
+                currentDir = dir
+                if (dir.isBlank()) {
+                    if (info.terminal.isNotBlank() && termLog.isBlank()) termLog = info.terminal
+                    control = info.held
+                    if (info.url.isNotBlank()) {
+                        pageUrl = info.url
+                        if (browserInput == "https://" || browserInput.isBlank()) browserInput = info.url
+                    }
+                }
+            }
+        }
+    }
 
     if (!preview) {
         LaunchedEffect(bot.id) {
             if (!Caps.botsCompute) {
-                phase = "live"
+                phase = "error"
                 err = b("الكمبيوتر مش متاح هلأ.", "Computer isn’t available yet.")
                 return@LaunchedEffect
             }
             if (bot.id.isBlank()) {
-                phase = "live"
+                phase = "error"
                 err = b("اختار بوت عشان تفتح كمبيوتره.", "Pick a bot to open its computer.")
                 return@LaunchedEffect
             }
             runCatching {
-                val r = Bots.acquire(bot.id)
-                url = BuildConfig.API_BASE.replace("https://", "wss://").replace("http://", "ws://") + r.optString("vncPath")
-                phase = "opening"
+                val r = Bots.acquire(bot.id, browser = true)
+                val vncPath = r.optString("vncPath").takeIf { it.isNotBlank() && it != "null" }
+                if (vncPath != null) {
+                    vncUrl = BuildConfig.API_BASE.replace("https://", "wss://").replace("http://", "ws://") + vncPath
+                    control = true
+                    phase = "opening"
+                } else {
+                    // Server returns shared account computer without vncPath — use real /api/bots/computer/* interactive API
+                    apiDesktop = true
+                    phase = "opening"
+                    val u = r.optString("url").takeIf { it.isNotBlank() && it != "null" }.orEmpty()
+                    if (u.isNotBlank()) {
+                        pageUrl = u
+                        browserInput = u
+                    }
+                    refreshFiles("")
+                }
             }.onFailure { e ->
                 val m = e.message.orEmpty()
+                phase = "error"
                 if (m.contains("bots_offline", true) || (e as? ApiError)?.code == 503 || (e as? ApiError)?.code == 409) {
                     Caps.markBotsOffline()
                     err = b("الكمبيوتر مش متاح هلأ.", "Computer isn’t available yet.")
                 } else {
-                    err = m
+                    err = m.ifBlank { b("تعذّر الاتصال بكمبيوتر البوت.", "Couldn't connect to the bot's computer.") }
                 }
             }
         }
     }
 
-    Column(Modifier.fillMaxSize().background(Color(0xFF0B0B0C))) {
-        Row(Modifier.fillMaxWidth().height(56.dp).padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+    // Poll /api/bots/computer/screen?fresh=1 when using API desktop mode
+    LaunchedEffect(apiDesktop, preview) {
+        if (!apiDesktop || preview) return@LaunchedEffect
+        while (true) {
+            runCatching { Bots.computerScreen(fresh = true) }
+                .onSuccess { snap ->
+                    if (snap.shot.isNotBlank()) {
+                        shotB64 = snap.shot
+                        err = null
+                        phase = "snapshot"
+                    } else if (snap.error.isNotBlank()) {
+                        err = snap.error
+                        phase = "error"
+                    }
+                    if (snap.url.isNotBlank()) {
+                        pageUrl = snap.url
+                        if (browserInput == "https://" || browserInput.isBlank()) browserInput = snap.url
+                    }
+                }
+                .onFailure { e ->
+                    if (shotB64.isBlank()) {
+                        err = e.message.orEmpty().ifBlank { b("تعذّر جلب شاشة الكمبيوتر.", "Couldn't fetch computer screen.") }
+                    }
+                }
+            delay(4000)
+        }
+    }
+
+    Column(Modifier.fillMaxSize().background(Color(0xFF0B0B0C)).statusBarsPadding().navigationBarsPadding().imePadding()) {
+        Row(Modifier.fillMaxWidth().height(54.dp).background(Color(0xFF141416)).padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
             IconButton(onBack) { Icon(Icons.AutoMirrored.Outlined.ArrowBack, null, tint = Color.White) }
             BotMark(bot.avatar, bot.color, 26.dp)
-            Text(bot.name.ifBlank { b("الكمبيوتر", "Computer") }, Modifier.weight(1f).padding(start = 10.dp), color = Color.White, fontWeight = FontWeight.SemiBold)
-            if (phase == "live") LiveBadge()
+            Text(bot.name.ifBlank { b("الكمبيوتر", "Computer") }, Modifier.weight(1f).padding(start = 10.dp), color = Color.White, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            when {
+                preview -> {
+                    Text(
+                        b("معاينة", "Preview"),
+                        color = Color(0xFFFBBF24),
+                        fontSize = 11.5.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        modifier = Modifier
+                            .padding(end = 8.dp)
+                            .clip(RoundedCornerShape(10.dp))
+                            .background(Color(0x33FBBF24))
+                            .padding(horizontal = 8.dp, vertical = 3.dp),
+                    )
+                }
+                phase == "live" && vncUrl != null && err == null -> LiveBadge()
+                apiDesktop && shotBitmap != null && err == null -> {
+                    Row(
+                        Modifier
+                            .padding(end = 8.dp)
+                            .clip(RoundedCornerShape(10.dp))
+                            .background(if (control) Color(0x3310B981) else Color(0x335C7CFA))
+                            .padding(horizontal = 8.dp, vertical = 3.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Box(Modifier.size(7.dp).clip(CircleShape).background(if (control) Color(0xFF10B981) else Color(0xFF5C7CFA)))
+                        Spacer(Modifier.width(5.dp))
+                        Text(
+                            if (control) b("أنت تتحكّم", "In control") else b("لقطة حية", "Live snapshot"),
+                            color = if (control) Color(0xFF34D399) else Color(0xFF93C5FD),
+                            fontSize = 11.5.sp,
+                            fontWeight = FontWeight.SemiBold,
+                        )
+                    }
+                }
+                err != null -> {
+                    Text(
+                        b("غير متصل", "Unavailable"),
+                        color = Color(0xFFFCA5A5),
+                        fontSize = 11.5.sp,
+                        modifier = Modifier.padding(end = 10.dp),
+                    )
+                }
+                else -> {
+                    Text(
+                        b("جارٍ الاتصال…", "Connecting…"),
+                        color = Color(0xFFFBBF24),
+                        fontSize = 11.5.sp,
+                        modifier = Modifier.padding(end = 10.dp),
+                    )
+                }
+            }
         }
+
         Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
-            if (phase == "live" && preview) {
+            if (preview && phase == "preview") {
                 runCatching { ctx.assets.open("preview/bot_screen.png").use { BitmapFactory.decodeStream(it) } }.getOrNull()?.let {
                     Image(it.asImageBitmap(), null, Modifier.fillMaxWidth(), contentScale = ContentScale.FillWidth)
                 }
             }
-            url?.let { u ->
+            vncUrl?.let { u ->
                 AndroidView(
                     { c ->
                         WebView(c).apply {
@@ -3334,75 +3496,330 @@ private fun BotLive(preview: Boolean, bot: Bot, onBack: () -> Unit) {
                     Modifier.fillMaxSize(),
                 )
             }
-            if (phase != "live") {
+            if (apiDesktop && shotBitmap != null) {
+                var dragY by remember { mutableFloatStateOf(0f) }
+                Box(
+                    Modifier
+                        .fillMaxSize()
+                        .onSizeChanged { boxSize = it }
+                        .pointerInput(control) {
+                            detectTapGestures { offset ->
+                                val w = boxSize.width.coerceAtLeast(1).toFloat()
+                                val h = boxSize.height.coerceAtLeast(1).toFloat()
+                                val x = ((offset.x / w) * 1000f).toInt().coerceIn(0, 1000)
+                                val y = ((offset.y / h) * 1000f).toInt().coerceIn(0, 1000)
+                                lastTapX = x
+                                lastTapY = y
+                                scope.launch {
+                                    runCatching { Bots.computerAct("click_at", JSONObject().put("x", x).put("y", y)) }
+                                        .onSuccess { d -> d.optString("shot").takeIf { it.isNotBlank() && it != "null" }?.let { shotB64 = it } }
+                                        .onFailure { e -> err = e.message }
+                                }
+                            }
+                        }
+                        .pointerInput(control) {
+                            detectDragGestures(onDragEnd = { dragY = 0f }, onDragCancel = { dragY = 0f }) { change, drag ->
+                                change.consume()
+                                dragY += drag.y
+                                if (kotlin.math.abs(dragY) >= 48f) {
+                                    val dir = if (dragY < 0f) "down" else "up"
+                                    dragY = 0f
+                                    scope.launch {
+                                        runCatching {
+                                            Bots.computerAct(
+                                                "scroll_at",
+                                                JSONObject().put("x", lastTapX).put("y", lastTapY).put("direction", dir).put("magnitude", 400),
+                                            )
+                                        }.onSuccess { d -> d.optString("shot").takeIf { it.isNotBlank() && it != "null" }?.let { shotB64 = it } }
+                                    }
+                                }
+                            }
+                        },
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Image(
+                        bitmap = shotBitmap,
+                        contentDescription = pageUrl.ifBlank { b("شاشة كمبيوتر البوت", "Bot computer screen") },
+                        contentScale = ContentScale.Fit,
+                        modifier = Modifier.fillMaxSize(),
+                    )
+                }
+            }
+
+            if (phase == "acquiring" || (phase == "opening" && shotBitmap == null)) {
                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
                     if (err == null) {
                         CircularProgressIndicator(color = Color.White, strokeWidth = 2.dp, modifier = Modifier.size(26.dp))
                         StepLine(b("الحصول على جهاز", "Acquiring machine"), done = phase != "acquiring", active = phase == "acquiring")
                         StepLine(b("فتح شاشته", "Opening its screen"), done = false, active = phase == "opening")
                     } else {
-                        Text(err!!, color = Color.White.copy(alpha = .8f), fontSize = 14.sp, modifier = Modifier.padding(24.dp))
+                        Text(err!!, color = Color.White.copy(alpha = .85f), fontSize = 14.sp, textAlign = TextAlign.Center, modifier = Modifier.padding(24.dp))
                     }
                 }
-            } else if (err != null) {
-                Text(err!!, color = Color.White.copy(alpha = .8f), fontSize = 14.sp, modifier = Modifier.padding(24.dp))
+            } else if (err != null && shotBitmap == null) {
+                Text(err!!, color = Color.White.copy(alpha = .85f), fontSize = 14.sp, textAlign = TextAlign.Center, modifier = Modifier.padding(24.dp))
             }
         }
-        Row(Modifier.fillMaxWidth().padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
+
+        // Expandable Files / Terminal / Browser drawer in API desktop mode
+        if (apiDesktop && drawer != "none" && drawer != "keys") {
+            Column(
+                Modifier
+                    .fillMaxWidth()
+                    .heightIn(max = 220.dp)
+                    .background(Color(0xFF141418))
+                    .border(1.dp, Color.White.copy(alpha = 0.08f))
+                    .padding(10.dp),
+            ) {
+                when (drawer) {
+                    "files" -> {
+                        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                            Text(
+                                if (currentDir.isBlank()) b("الملفات", "Files") else currentDir,
+                                color = Color.White,
+                                fontSize = 12.5.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                modifier = Modifier.weight(1f),
+                            )
+                            if (currentDir.isNotBlank()) {
+                                Text(
+                                    b("أعلى", "Up"),
+                                    color = Color(0xFF93C5FD),
+                                    fontSize = 12.sp,
+                                    modifier = Modifier.clickable {
+                                        fileContent = null
+                                        refreshFiles(if (currentDir.contains('/')) currentDir.substringBeforeLast('/') else "")
+                                    }.padding(horizontal = 8.dp),
+                                )
+                            }
+                            Text(b("إغلاق", "Close"), color = Color.White.copy(alpha = 0.65f), fontSize = 12.sp, modifier = Modifier.clickable { drawer = "none" })
+                        }
+                        Spacer(Modifier.height(6.dp))
+                        if (fileContent != null) {
+                            Text(
+                                fileContent!!.take(2000),
+                                color = Color.White.copy(alpha = 0.85f),
+                                fontSize = 11.5.sp,
+                                fontFamily = FontFamily.Monospace,
+                                modifier = Modifier.fillMaxWidth().heightIn(max = 150.dp).verticalScroll(rememberScrollState()),
+                            )
+                        } else if (files.isEmpty()) {
+                            Text(b("المجلد فاضي", "Folder is empty"), color = Color.White.copy(alpha = 0.55f), fontSize = 12.sp, modifier = Modifier.padding(vertical = 8.dp))
+                        } else {
+                            LazyColumn(Modifier.fillMaxWidth().heightIn(max = 160.dp)) {
+                                items(files, key = { it.path }) { f ->
+                                    Row(
+                                        Modifier
+                                            .fillMaxWidth()
+                                            .clickable {
+                                                if (f.dir) {
+                                                    fileContent = null
+                                                    refreshFiles(f.path)
+                                                } else {
+                                                    scope.launch {
+                                                        runCatching { Bots.computerInfo(f.path) }
+                                                            .onSuccess { fileContent = it.content.ifBlank { b("الملف فاضي.", "File is empty.") } }
+                                                            .onFailure { fileContent = b("ما انقرأ.", "Could not read file.") }
+                                                    }
+                                                }
+                                            }
+                                            .padding(vertical = 7.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                    ) {
+                                        Icon(if (f.dir) LuFolder else LuFileText, null, Modifier.size(14.dp), tint = Color.White.copy(alpha = 0.75f))
+                                        Text(f.path, color = Color.White, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+                                    }
+                                }
+                            }
+                        }
+                    }
+
+                    "terminal" -> {
+                        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                            Text(b("الطرفية", "Terminal"), color = Color.White, fontSize = 12.5.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
+                            Text(b("إغلاق", "Close"), color = Color.White.copy(alpha = 0.65f), fontSize = 12.sp, modifier = Modifier.clickable { drawer = "none" })
+                        }
+                        Spacer(Modifier.height(6.dp))
+                        Text(
+                            termLog.ifBlank { "$" },
+                            color = Color(0xFFD1FAE5),
+                            fontSize = 11.5.sp,
+                            fontFamily = FontFamily.Monospace,
+                            modifier = Modifier.fillMaxWidth().heightIn(min = 60.dp, max = 110.dp).verticalScroll(rememberScrollState()),
+                        )
+                        Row(Modifier.fillMaxWidth().padding(top = 6.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            BasicTextField(
+                                value = termCmd,
+                                onValueChange = { termCmd = it },
+                                singleLine = true,
+                                textStyle = TextStyle(color = Color.White, fontSize = 12.5.sp, fontFamily = FontFamily.Monospace),
+                                cursorBrush = SolidColor(Color.White),
+                                modifier = Modifier.weight(1f).background(Color(0xFF0A0A0D), RoundedCornerShape(8.dp)).padding(horizontal = 10.dp, vertical = 7.dp),
+                            )
+                            Text(
+                                b("تشغيل", "Run"),
+                                color = Color(0xFF121212),
+                                fontSize = 12.sp,
+                                fontWeight = FontWeight.Bold,
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(8.dp))
+                                    .background(Color.White)
+                                    .clickable {
+                                        val c = termCmd.trim()
+                                        if (c.isEmpty()) return@clickable
+                                        termCmd = ""
+                                        termLog += "$ $c\n"
+                                        scope.launch {
+                                            runCatching { Bots.computerShell(c) }
+                                                .onSuccess { d -> termLog += "${d.optString("output")}\n" }
+                                                .onFailure { e -> termLog += "${e.message ?: b("تعذّر التشغيل", "Failed")}\n" }
+                                        }
+                                    }
+                                    .padding(horizontal = 12.dp, vertical = 7.dp),
+                            )
+                        }
+                    }
+
+                    "browser" -> {
+                        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                            Text(b("المتصفح", "Browser"), color = Color.White, fontSize = 12.5.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
+                            Text(b("إغلاق", "Close"), color = Color.White.copy(alpha = 0.65f), fontSize = 12.sp, modifier = Modifier.clickable { drawer = "none" })
+                        }
+                        Spacer(Modifier.height(6.dp))
+                        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            BasicTextField(
+                                value = browserInput,
+                                onValueChange = { browserInput = it },
+                                singleLine = true,
+                                textStyle = TextStyle(color = Color.White, fontSize = 12.5.sp, fontFamily = FontFamily.Monospace),
+                                cursorBrush = SolidColor(Color.White),
+                                modifier = Modifier.weight(1f).background(Color(0xFF0A0A0D), RoundedCornerShape(8.dp)).padding(horizontal = 10.dp, vertical = 8.dp),
+                            )
+                            Text(
+                                b("فتح", "Go"),
+                                color = Color(0xFF121212),
+                                fontSize = 12.sp,
+                                fontWeight = FontWeight.Bold,
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(8.dp))
+                                    .background(Color.White)
+                                    .clickable {
+                                        val raw = browserInput.trim()
+                                        if (raw.isEmpty()) return@clickable
+                                        val full = if (raw.startsWith("http://", true) || raw.startsWith("https://", true)) raw else "https://$raw"
+                                        browserInput = full
+                                        scope.launch {
+                                            runCatching { Bots.computerAct("navigate", JSONObject().put("url", full)) }
+                                                .onSuccess { d -> d.optString("shot").takeIf { it.isNotBlank() && it != "null" }?.let { shotB64 = it } }
+                                                .onFailure { e -> err = e.message }
+                                        }
+                                    }
+                                    .padding(horizontal = 12.dp, vertical = 7.dp),
+                            )
+                        }
+                    }
+                }
+            }
+        }
+
+        // Bottom Toolbar: Files, Terminal, Browser, Keyboard, Take/Return Control + Screenshot
+        Row(
+            Modifier.fillMaxWidth().background(Color(0xFF141416)).padding(horizontal = 8.dp, vertical = 8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween,
+        ) {
+            if (apiDesktop) {
+                IconButton({
+                    drawer = if (drawer == "files") "none" else "files"
+                    if (drawer == "files") refreshFiles(currentDir)
+                }) { Icon(LuFolder, b("ملفات", "Files"), tint = if (drawer == "files") Color.White else Color.White.copy(alpha = 0.7f), modifier = Modifier.size(19.dp)) }
+                IconButton({ drawer = if (drawer == "terminal") "none" else "terminal" }) {
+                    Icon(LuTerminal, b("طرفية", "Terminal"), tint = if (drawer == "terminal") Color.White else Color.White.copy(alpha = 0.7f), modifier = Modifier.size(19.dp))
+                }
+                IconButton({ drawer = if (drawer == "browser") "none" else "browser" }) {
+                    Icon(LuGlobe, b("متصفح", "Browser"), tint = if (drawer == "browser") Color.White else Color.White.copy(alpha = 0.7f), modifier = Modifier.size(19.dp))
+                }
+            }
+            IconButton({ drawer = "keys" }) { Icon(Icons.Outlined.Keyboard, b("لوحة المفاتيح", "Keyboard"), tint = Color.White, modifier = Modifier.size(20.dp)) }
             FilterChip(
                 selected = control,
                 onClick = {
                     val next = !control
-                    control = next
-                    web?.evaluateJavascript("najeControl($next)", null)
+                    if (apiDesktop && !preview) {
+                        scope.launch {
+                            runCatching { Bots.computerHold(next) }.onSuccess { control = it }
+                        }
+                    } else {
+                        control = next
+                        web?.evaluateJavascript("najeControl($next)", null)
+                    }
                 },
-                label = { Text(if (control) b("أنت بتتحكم", "You're in control") else b("مشاهدة بس", "View only")) },
-                leadingIcon = { Icon(if (control) Icons.Outlined.TouchApp else Icons.Outlined.Visibility, null, Modifier.size(16.dp)) },
+                label = { Text(if (control) b("إرجاع السيطرة", "Return control") else b("تولَّ السيطرة", "Take control"), fontSize = 12.sp) },
+                leadingIcon = { Icon(if (control) Icons.Outlined.TouchApp else Icons.Outlined.Visibility, null, Modifier.size(15.dp)) },
             )
-            Spacer(Modifier.weight(1f))
-            IconButton({ keys = true }) { Icon(Icons.Outlined.Keyboard, b("لوحة المفاتيح", "Keyboard"), tint = Color.White) }
             IconButton({
-                web?.evaluateJavascript("najeShot()") { raw ->
-                    val data = raw?.trim()?.removeSurrounding("\"")?.replace("\\/", "/") ?: return@evaluateJavascript
-                    val comma = data.indexOf(',')
-                    if (!data.startsWith("data:image") || comma < 0) return@evaluateJavascript
-                    runCatching {
-                        val bytes = Base64.decode(data.substring(comma + 1), Base64.DEFAULT)
-                        val file = File(File(ctx.cacheDir, "shared").apply { mkdirs() }, "bot-screen.png")
-                        file.writeBytes(bytes)
-                        val uri = FileProvider.getUriForFile(ctx, ctx.packageName + ".files", file)
-                        ctx.startActivity(
-                            Intent.createChooser(
-                                Intent(Intent.ACTION_SEND)
-                                    .setType("image/png")
-                                    .putExtra(Intent.EXTRA_STREAM, uri)
-                                    .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION),
-                                b("لقطة", "Screenshot"),
-                            ),
-                        )
+                if (apiDesktop) {
+                    scope.launch {
+                        runCatching { Bots.computerScreen(fresh = true) }.onSuccess { s ->
+                            if (s.shot.isNotBlank()) shotB64 = s.shot
+                        }
+                    }
+                } else {
+                    web?.evaluateJavascript("najeShot()") { raw ->
+                        val data = raw?.trim()?.removeSurrounding("\"")?.replace("\\/", "/") ?: return@evaluateJavascript
+                        val comma = data.indexOf(',')
+                        if (!data.startsWith("data:image") || comma < 0) return@evaluateJavascript
+                        runCatching {
+                            val bytes = Base64.decode(data.substring(comma + 1), Base64.DEFAULT)
+                            val file = File(File(ctx.cacheDir, "shared").apply { mkdirs() }, "bot-screen.png")
+                            file.writeBytes(bytes)
+                            val uri = FileProvider.getUriForFile(ctx, ctx.packageName + ".files", file)
+                            ctx.startActivity(
+                                Intent.createChooser(
+                                    Intent(Intent.ACTION_SEND)
+                                        .setType("image/png")
+                                        .putExtra(Intent.EXTRA_STREAM, uri)
+                                        .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION),
+                                    b("لقطة", "Screenshot"),
+                                ),
+                            )
+                        }
                     }
                 }
-            }) { Icon(Icons.Outlined.PhotoCamera, b("لقطة", "Screenshot"), tint = Color.White) }
+            }) { Icon(if (apiDesktop) LuRotateCw else Icons.Outlined.PhotoCamera, b("تحديث / لقطة", "Refresh / Shot"), tint = Color.White, modifier = Modifier.size(19.dp)) }
         }
     }
-    if (keys) {
+    if (drawer == "keys") {
         AlertDialog(
-            onDismissRequest = { keys = false },
+            onDismissRequest = { drawer = "none" },
             confirmButton = {
                 TextButton(
                     onClick = {
-                        if (!control) {
-                            control = true
-                            web?.evaluateJavascript("najeControl(true)", null)
-                        }
-                        web?.evaluateJavascript("najeType(${JSONObject.quote(typed)})", null)
+                        val toSend = typed
                         typed = ""
-                        keys = false
+                        drawer = "none"
+                        if (apiDesktop) {
+                            scope.launch {
+                                runCatching {
+                                    Bots.computerAct(
+                                        "type_text_at",
+                                        JSONObject().put("x", lastTapX).put("y", lastTapY).put("text", toSend).put("clear_before_typing", false).put("press_enter", false),
+                                    )
+                                }.onSuccess { d -> d.optString("shot").takeIf { it.isNotBlank() && it != "null" }?.let { shotB64 = it } }
+                            }
+                        } else {
+                            if (!control) {
+                                control = true
+                                web?.evaluateJavascript("najeControl(true)", null)
+                            }
+                            web?.evaluateJavascript("najeType(${JSONObject.quote(toSend)})", null)
+                        }
                     },
                     enabled = typed.isNotEmpty(),
                 ) { Text(b("أرسل", "Send")) }
             },
-            dismissButton = { TextButton({ keys = false }) { Text(b("إلغاء", "Cancel")) } },
+            dismissButton = { TextButton({ drawer = "none" }) { Text(b("إلغاء", "Cancel")) } },
             title = { Text(b("اكتب على جهاز البوت", "Type on the bot's computer")) },
             text = { OutlinedTextField(typed, { typed = it }, Modifier.fillMaxWidth(), minLines = 2) },
         )

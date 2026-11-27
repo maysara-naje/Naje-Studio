@@ -198,7 +198,10 @@ object Backend {
             val tok = token(force = force)
             if (auth?.currentUser != null && tok.isNullOrBlank()) throw ApiError(tr(R.string.s_b0f5ce91), 401)
             tok?.let { b.header("Authorization", "Bearer $it") }
-            if (body != null) b.method(method ?: "POST", body.toString().toRequestBody("application/json".toMediaType()))
+            when {
+                body != null -> b.method(method ?: "POST", body.toString().toRequestBody("application/json".toMediaType()))
+                method != null -> b.method(method, null)
+            }
             val result = exec(b.build(), CALL_CAP_S) { r ->
                 val t = brand(r.body?.string().orEmpty())
                 if (!r.isSuccessful) {
@@ -268,6 +271,49 @@ object Backend {
             override fun onFailure(webSocket: okhttp3.WebSocket, t: Throwable, response: okhttp3.Response?) = l.onFailure(webSocket, t, response)
         } else l
         return http.newBuilder().readTimeout(0, TimeUnit.SECONDS).pingInterval(20, TimeUnit.SECONDS).build().newWebSocket(b.build(), listener) }
+    /**
+     * Streaming Speech-to-Text WebSocket (nov27-6s: WS /api/stt/stream).
+     * Authenticates strictly via `Authorization: Bearer <Firebase ID token>` header (never in URL query string),
+     * syncs LiveBalance from server `closed.newBalance`, and scrubs any vendor strings from error messages.
+     */
+    suspend fun sttSocket(l: okhttp3.WebSocketListener): okhttp3.WebSocket {
+        val tok = token(force = false)
+        if (auth?.currentUser != null && tok.isNullOrBlank()) throw ApiError(tr(R.string.s_b0f5ce91), 401)
+        val url = BuildConfig.API_BASE.trimEnd('/').replaceFirst("http", "ws") + "/api/stt/stream"
+        val b = Request.Builder().url(url)
+        tok?.let { b.header("Authorization", "Bearer $it") }
+        val wrapped = object : okhttp3.WebSocketListener() {
+            override fun onOpen(webSocket: okhttp3.WebSocket, response: okhttp3.Response) = l.onOpen(webSocket, response)
+            override fun onMessage(webSocket: okhttp3.WebSocket, text: String) {
+                runCatching {
+                    val j = JSONObject(text)
+                    val type = j.optString("type")
+                    if (type == "closed" && j.has("newBalance") && !j.isNull("newBalance")) {
+                        j.optDouble("newBalance").takeIf { !it.isNaN() }?.let { LiveBalance.set(it) }
+                    } else if (type == "error" && j.optString("code") == "insufficient_balance") {
+                        Insufficient.parse(j)?.let { PayGate.reason = it }
+                    }
+                }
+                l.onMessage(webSocket, text)
+            }
+            override fun onMessage(webSocket: okhttp3.WebSocket, bytes: okio.ByteString) = l.onMessage(webSocket, bytes)
+            override fun onClosing(webSocket: okhttp3.WebSocket, code: Int, reason: String) = l.onClosing(webSocket, code, reason)
+            override fun onClosed(webSocket: okhttp3.WebSocket, code: Int, reason: String) = l.onClosed(webSocket, code, reason)
+            override fun onFailure(webSocket: okhttp3.WebSocket, t: Throwable, response: okhttp3.Response?) = l.onFailure(webSocket, t, response)
+        }
+        return http.newBuilder().readTimeout(0, TimeUnit.SECONDS).pingInterval(20, TimeUnit.SECONDS).build().newWebSocket(b.build(), wrapped)
+    }
+    /** Opens a WebSocket to a full `ws://`/`wss://` URL or relative API path with Firebase auth header. */
+    suspend fun socketUrl(wsUrl: String, l: okhttp3.WebSocketListener): okhttp3.WebSocket {
+        val trimmed = wsUrl.trim()
+        val resolved = when {
+            trimmed.startsWith("wss://", true) || trimmed.startsWith("ws://", true) -> trimmed
+            else -> BuildConfig.API_BASE.trimEnd('/').replaceFirst("http", "ws") + (if (trimmed.startsWith("/")) trimmed else "/$trimmed")
+        }
+        val b = Request.Builder().url(resolved)
+        runCatching { token() }.getOrNull()?.let { b.header("Authorization", "Bearer $it") }
+        return http.newBuilder().readTimeout(0, TimeUnit.SECONDS).pingInterval(20, TimeUnit.SECONDS).build().newWebSocket(b.build(), l)
+    }
     /** Server feature flags (GET /api/capabilities → {live, learn, build, askForms}); null when the route does not exist yet. */
     suspend fun capabilities(): JSONObject? = runCatching { JSONObject(get("/api/capabilities")) }.getOrNull()
 
@@ -285,10 +331,14 @@ object Backend {
         val a = j.optJSONArray("notebooks") ?: j.optJSONArray("items") ?: j.optJSONArray("data")
         return if (a != null) (0 until a.length()).map { a.getJSONObject(it) } else emptyList()
     }
+    suspend fun learnNotebook(nid: String) = v1Get("/learn/notebooks/$nid")
     suspend fun learnCreate(title: String) = v1("/learn/notebooks", JSONObject().put("title", title))
     suspend fun learnAddSource(nid: String, body: JSONObject) = v1("/learn/notebooks/$nid/sources", body)
-    suspend fun learnAsk(nid: String, question: String, sourcesOnly: Boolean = true) =
-        v1("/learn/notebooks/$nid/ask", JSONObject().put("question", question).put("sources_only", sourcesOnly).put("depth", if (sourcesOnly) "sources" else "general"))
+    suspend fun learnDeleteSource(nid: String, sid: String) = raw(BuildConfig.API_BASE + "/v1/learn/notebooks/$nid/sources/$sid", null, "DELETE")
+    suspend fun learnAsk(nid: String, question: String, sourcesOnly: Boolean = true, history: JSONArray = JSONArray()) =
+        v1("/learn/notebooks/$nid/ask", JSONObject().put("question", question).put("sources_only", sourcesOnly).put("depth", if (sourcesOnly) "core" else "deep").apply {
+            if (history.length() > 0) put("history", history)
+        })
     suspend fun learnFlashcards(nid: String, count: Int = 8) =
         v1("/learn/notebooks/$nid/flashcards", JSONObject().put("count", count).put("lang", if (Lang.en) "en" else "ar"))
     suspend fun learnQuiz(nid: String, count: Int = 5) =
@@ -564,7 +614,7 @@ object Backend {
         d.optJSONObject("fields")?.let { f -> f.keys().forEach { k -> o.put(k, fsValue(f.getJSONObject(k))) } }; return o }
     suspend fun fsList(path: String): List<JSONObject> { val o = JSONObject(raw("$FS/$path?pageSize=100", null)); val a = o.optJSONArray("documents") ?: return emptyList(); return (0 until a.length()).map { parseDoc(a.getJSONObject(it)) } }
     suspend fun fsSet(coll: String, id: String, data: JSONObject) { raw("$FS/$coll/$id", fields(data), "PATCH") }
-    suspend fun fsDelete(coll: String, id: String) { raw("$FS/$coll/$id", JSONObject(), "DELETE") }
+    suspend fun fsDelete(coll: String, id: String) { raw("$FS/$coll/$id", null, "DELETE") }
     suspend fun fsCreate(coll: String, data: JSONObject): String = parseDoc(JSONObject(raw("$FS/$coll", fields(data)))).getString("_id")
     suspend fun fsPatch(coll: String, id: String, data: JSONObject) {
         val mask = data.keys().asSequence().joinToString("&") { "updateMask.fieldPaths=" + java.net.URLEncoder.encode(it, "UTF-8") }
@@ -597,6 +647,142 @@ object Backend {
     suspend fun touchChat(chatId: String, title: String?) = fsPatch("chats", chatId, JSONObject().put("updatedAt", System.currentTimeMillis()).apply { if (title != null) put("title", title) })
 
     // ---- uploads (same endpoints as web) ----
+    data class UploadedFile(val url: String, val fileId: String? = null, val bytes: Long = 0L)
+
+    /** RequestBody that streams bytes in small chunks and emits real socket-write byte progress. */
+    private class ProgressRequestBody(
+        private val mediaType: okhttp3.MediaType,
+        private val payload: ByteArray,
+        private val onWrite: (written: Long, total: Long) -> Unit,
+    ) : okhttp3.RequestBody() {
+        override fun contentType(): okhttp3.MediaType = mediaType
+        override fun contentLength(): Long = payload.size.toLong()
+        override fun writeTo(sink: okio.BufferedSink) {
+            val total = payload.size.toLong().coerceAtLeast(1L)
+            var offset = 0
+            val chunk = 8192
+            var lastEmit = 0L
+            while (offset < payload.size) {
+                val len = minOf(chunk, payload.size - offset)
+                sink.write(payload, offset, len)
+                offset += len
+                val now = android.os.SystemClock.uptimeMillis()
+                if (offset % (chunk * 2) == 0 || offset == payload.size) sink.flush()
+                if (now - lastEmit >= 50L || offset == payload.size) {
+                    lastEmit = now
+                    onWrite(offset.toLong(), total)
+                }
+            }
+        }
+    }
+
+    /**
+     * Real server upload with byte-level network progress (bytes sent / total).
+     * Primary: POST /v1/files (all file types up to 40 MB, returns { id, url }).
+     * Fallback: POST /api/upload-media when /v1/files is unavailable on an older server.
+     */
+    suspend fun uploadFileWithProgress(
+        name: String,
+        mime: String,
+        bytes: ByteArray,
+        purpose: String = "chat",
+        onProgress: (sent: Long, total: Long) -> Unit,
+    ): UploadedFile = withContext(Dispatchers.IO) {
+        val logicalTotal = bytes.size.toLong().coerceAtLeast(1L)
+        onProgress(0L, logicalTotal)
+        val b64 = android.util.Base64.encodeToString(bytes, android.util.Base64.NO_WRAP)
+        val dataUrl = "data:$mime;base64,$b64"
+        val jsonType = "application/json".toMediaType()
+
+        suspend fun postWithProgress(path: String, bodyObj: JSONObject): Pair<Int, String> {
+            val payload = bodyObj.toString().toByteArray(Charsets.UTF_8)
+            var force = false
+            while (true) {
+                ensureActive()
+                val tok = token(force = force)
+                if (auth?.currentUser != null && tok.isNullOrBlank()) throw ApiError(tr(R.string.s_b0f5ce91), 401)
+                val reqBody = ProgressRequestBody(jsonType, payload) { written, rawTotal ->
+                    val frac = (written.toDouble() / rawTotal.coerceAtLeast(1L).toDouble()).coerceIn(0.0, 0.98)
+                    val logicalSent = (logicalTotal * frac).toLong().coerceIn(0L, logicalTotal)
+                    onProgress(logicalSent, logicalTotal)
+                }
+                val rb = Request.Builder()
+                    .url(BuildConfig.API_BASE + path)
+                    .post(reqBody)
+                tok?.let { rb.header("Authorization", "Bearer $it") }
+                val res = exec(rb.build(), CALL_CAP_S) { r ->
+                    if (r.code == 401 && !force && auth?.currentUser != null) {
+                        null
+                    } else {
+                        r.code to brand(r.body?.string().orEmpty())
+                    }
+                }
+                if (res != null) return res
+                force = true
+            }
+        }
+
+        val v1Body = JSONObject()
+            .put("name", name.take(120))
+            .put("mime_type", mime)
+            .put("data", dataUrl)
+            .put("purpose", purpose)
+        val (code, rawResp) = postWithProgress("/v1/files", v1Body)
+        if (code in 200..299) {
+            val j = runCatching { JSONObject(rawResp) }.getOrDefault(JSONObject())
+            val url = normalizeMediaUrl(j.optString("url"))
+            val fid = j.optString("id").takeIf { it.isNotBlank() && !it.equals("null", ignoreCase = true) }
+            if (url.isNotBlank() || fid != null) {
+                onProgress(logicalTotal, logicalTotal)
+                return@withContext UploadedFile(url = url, fileId = fid, bytes = bytes.size.toLong())
+            }
+        }
+        // Fallback for servers without /v1/files
+        if (code in setOf(404, 405, 501)) {
+            val safeLeaf = name.replace(Regex("[^a-zA-Z0-9._-]"), "_").take(80).ifBlank { "file_${System.currentTimeMillis()}" }
+            val mediaType = when {
+                mime.startsWith("video/") -> "video"
+                mime.startsWith("audio/") -> "audio"
+                else -> "image"
+            }
+            val fbBody = JSONObject()
+                .put("path", "uploads/${uid ?: "user"}/${System.currentTimeMillis()}_$safeLeaf")
+                .put("base64Data", dataUrl)
+                .put("mediaType", mediaType)
+            val (fbCode, fbRaw) = postWithProgress("/api/upload-media", fbBody)
+            if (fbCode in 200..299) {
+                val j = runCatching { JSONObject(fbRaw) }.getOrDefault(JSONObject())
+                val url = normalizeMediaUrl(j.optString("url"))
+                if (url.isNotBlank()) {
+                    onProgress(logicalTotal, logicalTotal)
+                    return@withContext UploadedFile(url = url, fileId = null, bytes = bytes.size.toLong())
+                }
+            }
+            throw ApiError(
+                runCatching { JSONObject(fbRaw).optString("error") }.getOrNull()?.takeIf { it.isNotBlank() }
+                    ?: tr(R.string.s_a6cc0bd9, fbCode),
+                fbCode,
+            )
+        }
+        val errMsg = runCatching {
+            val e = JSONObject(rawResp).opt("error")
+            when (e) {
+                is String -> e.takeIf { it.isNotBlank() }
+                is JSONObject -> e.optString("message").ifBlank { e.optString("code") }.takeIf { it.isNotBlank() }
+                else -> null
+            }
+        }.getOrNull()
+        throw ApiError(
+            errMsg ?: when (code) {
+                413 -> tr(R.string.s_f54beaa5)
+                401, 403 -> tr(R.string.s_b0f5ce91)
+                429 -> tr(R.string.s_6fe6139f)
+                else -> tr(R.string.s_a6cc0bd9, code)
+            },
+            code,
+        )
+    }
+
     suspend fun devUnpack(zipB64: String, name: String) = call("/api/developer/unpack", JSONObject().put("zipBase64", zipB64).put("fileName", name))
     suspend fun sourceAdd(ws: String?, type: String, title: String, content: String?, fileB64: String?, fileName: String?, mime: String?, url: String? = null) =
         call("/api/source/add", JSONObject().put("workspaceId", ws ?: "").put("type", type).put("title", title).apply {
@@ -661,7 +847,14 @@ object Backend {
                             PayGate.reason = ins
                             if (!synced && insObj?.has("balance_points") == true) LiveBalance.set(ins.balance)
                         }
-                        if (ev.optString("error").isNotBlank() && ev.optString("type") != "progress") throw ApiError(humanError(Exception(ev.optString("error"))), refunded = ev.optBoolean("refunded", false))
+                        val sseErr = if (!ev.isNull("error")) {
+                            ev.optJSONObject("error")?.cleanStr("message")
+                                ?: ev.optJSONObject("error")?.cleanStr("code")
+                                ?: ev.cleanStr("error")
+                        } else null
+                        if (!sseErr.isNullOrBlank() && ev.optString("type") != "progress") {
+                            throw ApiError(brand(sseErr), refunded = ev.optBoolean("refunded", false))
+                        }
                         withContext(Dispatchers.Main) { onEvent(ev) } }
                     false
                 }
@@ -708,7 +901,7 @@ object Backend {
                     stop = if (surface) ({ call("/api/work/$jobId/cancel", JSONObject()); Unit }) else null) } }
             if (j != null && tracked) BgTasks.update(jobId, listOfNotNull(j.optString("stepLabel").ifBlank { null }, j.optString("message").ifBlank { null }),
                 if (j.has("progress")) j.optInt("progress") / 100f else null)
-            if (st in listOf("completed", "succeeded", "done")) {
+            if (st in listOf("completed", "succeeded", "done", "finished")) {
                 if (tracked) BgTasks.finish(jobId, "done")
                 val synced = syncBalanceFrom(j!!, allowTopBalance = true)
                 if (!synced && (j.optBoolean("refunded", false) || j.optString("lastActionError").isNotBlank())) {
@@ -716,8 +909,8 @@ object Backend {
                 }
                 return j
             }
-            if (st in listOf("failed", "expired", "cancelled")) {
-                if (tracked) BgTasks.finish(jobId, if (st == "cancelled") "cancelled" else "failed")
+            if (st in listOf("failed", "error", "expired", "cancelled", "canceled")) {
+                if (tracked) BgTasks.finish(jobId, if (st == "cancelled" || st == "canceled") "cancelled" else "failed")
                 val synced = syncBalanceFrom(j!!, allowTopBalance = true)
                 val ins = Insufficient.parse(j)?.also { PayGate.reason = it }
                 if (ins != null) throw ApiError(ins.message, 402, Insufficient.CODE, insufficient = ins)
@@ -747,11 +940,11 @@ object Backend {
     suspend fun decide(prompt: String, hasFiles: Boolean): Decision? {
         return try {
         val j = withTimeout(8_000) {
-            call("/v1/decide", JSONObject().put("task", "chat_route").put("text", prompt.take(4000)).put("has_files", hasFiles))
+            call("/v1/decide", JSONObject().put("task", "chat_route").put("text", prompt.take(4000)).put("has_files", hasFiles).put("encourage_reaction", true))
         }
         val tool = j.optString("tool").let { if (it == "chat") "text" else it }
         if (tool !in listOf("text", "image", "voice", "ui", "document", "video")) return null
-        val react = j.optString("react").trim().takeIf { it.isNotEmpty() && it.length <= 8 && it.none { c -> c.isLetterOrDigit() } && !prompt.contains('?') && !prompt.contains('؟') && prompt.length <= 40 && prompt.trim().split(Regex("\\s+")).size <= 4 && !Regex("(?i)^\\s*(هلا|هلو|أهلا|اهلا|أهلين|اهلين|مرحبا|مرحباً|السلام|سلام|hi|hello|hey|hala|salam)").containsMatchIn(prompt) && !Regex("(?i)\\b(but|wrong|send|change|again|no)\\b|بس |لكن|غلط|ابعت|ارسل|غيّر|غير |عدّل|عدل|مش |لا$").containsMatchIn(prompt.trim()) }
+        val react = j.optString("react").trim().takeIf { it.isNotEmpty() && it.length <= 16 && it.none { c -> c in 'a'..'z' || c in 'A'..'Z' || c in '0'..'9' } && !prompt.contains('?') && !prompt.contains('؟') && prompt.length <= 160 && prompt.trim().split(Regex("\\s+")).size <= 24 && !Regex("(?i)\\b(but|wrong|change|again)\\b|بس |لكن|غلط|غيّر|غير |عدّل|عدل").containsMatchIn(prompt.trim()) }
         Decision(tool, j.optString("model").ifBlank { null }, j.optString("quality").ifBlank { null }, j.optString("aspect").ifBlank { null }, j.optString("doc_format").ifBlank { null },
             j.optInt("slides").takeIf { it in 1..40 }, j.optInt("pages").takeIf { it in 1..25 }, j.optString("voice").ifBlank { null }, j.optBoolean("search"), prompt, byModel = true, react = react)
     } catch (e: kotlinx.coroutines.CancellationException) {
@@ -788,14 +981,84 @@ fun fileExcerpt(name: String, mime: String, bytes: ByteArray): String? {
     return "[ملف مرفق يبقى في المحادثة: $name]\n" + text.take(8000)
 }
 
-/** Pull http(s) media urls out of any server payload. */
+/** Compact human-readable byte label for upload chips (e.g., "420 KB", "1.8 MB"). */
+fun formatUploadBytes(bytes: Long): String = when {
+    bytes <= 0L -> "0 KB"
+    bytes >= 1_000_000L -> String.format(java.util.Locale.US, "%.1f MB", bytes / 1_000_000.0)
+    else -> "${(bytes / 1000L).coerceAtLeast(1L)} KB"
+}
+
+/** Normalize relative server media/file paths (/api/media-gcs, /api/media-blob, /v1/files/...) to absolute API URLs. */
+fun normalizeMediaUrl(raw: String?): String {
+    val u = raw?.trim().orEmpty()
+    if (u.isBlank() || u.equals("null", ignoreCase = true)) return ""
+    return when {
+        u.startsWith("http://") || u.startsWith("https://") || u.startsWith("data:") || u.startsWith("file://") || u.startsWith("preview:") -> u
+        u.startsWith("/") -> BuildConfig.API_BASE.trimEnd('/') + u
+        else -> u
+    }
+}
+
+/** Pull http(s)/relative/data media urls out of any server payload. */
 fun findMedia(any: Any?, out: MutableList<String> = mutableListOf()): List<String> {
     when (any) {
         is JSONObject -> any.keys().forEach { findMedia(any.get(it), out) }
         is JSONArray -> for (i in 0 until any.length()) findMedia(any.get(i), out)
-        is String -> if ((any.startsWith("https://") || any.startsWith("/api/media")) && Regex("(?i)\\.(png|jpe?g|webp|gif|mp4|webm|pdf|zip|mp3|wav)(\\?|$)|/api/media|/api/artifacts|storage.googleapis|firebasestorage").containsMatchIn(any)) out.add(if (any.startsWith("/")) BuildConfig.API_BASE + any else any)
+        is String -> {
+            val s = any.trim()
+            if (s.startsWith("data:image/")) {
+                out.add(s)
+            } else if ((s.startsWith("https://") || s.startsWith("http://") || s.startsWith("/api/media") || s.startsWith("/api/artifacts") || s.startsWith("/v1/files/")) &&
+                Regex("(?i)\\.(png|jpe?g|webp|gif|mp4|webm|mov|pdf|zip|mp3|wav|m4a)(\\?|$)|/api/media|/api/artifacts|/v1/files/|storage\\.googleapis|firebasestorage").containsMatchIn(s)
+            ) {
+                val norm = normalizeMediaUrl(s)
+                if (norm.isNotBlank()) out.add(norm)
+            }
+        }
     }
     return out.distinctBy(::mediaKey)
+}
+
+/** Extract all normalized media URLs from a completed generation_jobs document or /api/generate response. */
+fun extractGeneratedMedia(done: JSONObject, kind: String, existing: List<String> = emptyList()): List<String> {
+    val direct = mutableListOf<String>()
+    val keys = listOf("permanentMediaUrl", "mediaUrl", "imageUrl", "videoUrl", "audioUrl", "resultUrl", "url")
+    keys.forEach { k ->
+        val raw = done.optString(k).trim()
+        if (raw.isNotBlank() && !raw.equals("null", ignoreCase = true)) {
+            val norm = normalizeMediaUrl(raw)
+            if (norm.startsWith("http") || norm.startsWith("data:") || norm.startsWith("file://")) direct.add(norm)
+        }
+    }
+    val resStr = done.optString("result").trim()
+    if (resStr.isNotBlank() && !resStr.equals("null", ignoreCase = true)) {
+        when {
+            resStr.startsWith("http") || resStr.startsWith("/") || resStr.startsWith("data:") -> {
+                val norm = normalizeMediaUrl(resStr)
+                if (norm.startsWith("http") || norm.startsWith("data:")) direct.add(norm)
+            }
+            kind == "image" && resStr.length > 200 && !resStr.contains(" ") -> {
+                val mime = done.optString("mimeType").takeIf { it.startsWith("image/") } ?: "image/png"
+                direct.add("data:$mime;base64,$resStr")
+            }
+        }
+    }
+    done.optJSONArray("mediaUrls")?.let { arr ->
+        for (i in 0 until arr.length()) {
+            val norm = normalizeMediaUrl(arr.optString(i))
+            if (norm.startsWith("http") || norm.startsWith("data:") || norm.startsWith("file://")) direct.add(norm)
+        }
+    }
+    val discovered = findMedia(done)
+    val preferred = direct.firstOrNull { it.startsWith("http") }
+    return if (preferred != null && kind == "image") {
+        val keptExisting = existing.map(::normalizeMediaUrl).filter { m ->
+            m.isNotBlank() && !Regex("(?i)\\.(png|jpe?g|webp|gif)(\\?|$)|/api/media").containsMatchIn(m)
+        }
+        (listOf(preferred) + direct.drop(1) + keptExisting).distinctMedia()
+    } else {
+        (direct + discovered + existing.map(::normalizeMediaUrl).filter { it.isNotBlank() }).distinctMedia()
+    }
 }
 /** Owner bug "4 near-identical images": the same picture arrives as a storage URL, a /api/media-gcs proxy and a local copy. One key per picture. */
 fun mediaKey(u: String): String {

@@ -116,7 +116,7 @@ object WorkKeeper {
     @Composable
     fun Watch() {
         val ctx = LocalContext.current
-        val running = BgTasks.items.any { it.status == "running" } || ChatBusy.generating || LiveChats.anyRunning()
+        val running = BgTasks.items.any { it.status == "running" } || ChatBusy.generating || LiveChats.anyRunning() || BgGenJobs.hasActive()
         val text = BgTasks.items.firstOrNull { it.status == "running" }?.let { it.title ?: it.request.take(60) }
         LaunchedEffect(running, text) {
             sync(ctx.applicationContext, running, text)

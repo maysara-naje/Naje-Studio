@@ -2848,8 +2848,10 @@ fun PromptStudio(preview: Boolean) {
                             when (targetType) {
                                 "najePrompt" -> Unit
                                 "najeCv" -> OpenStudio.id = "cv"
+                                "build" -> OpenStudio.id = "build"
+                                "uidesign", "ui" -> OpenStudio.id = "uidesign"
                                 "agent" -> OpenStudio.id = "agent"
-                                "najeDeveloper" -> OpenStudio.id = "dev"
+                                "najeDeveloper" -> OpenStudio.id = "developer"
                                 "najeSource" -> OpenStudio.id = "source"
                                 "najeBrand" -> OpenStudio.id = "brand"
                                 "creative" -> OpenStudio.id = "creative"
@@ -4534,7 +4536,8 @@ private data class PromptSwitchChip(
 private val PROMPT_MODE_SWITCH_CHIPS = listOf(
     PromptSwitchChip("text", "text", "دردشة نصوص", "Text Chat", LuMessageSquare),
     PromptSwitchChip("prompt", "najePrompt", "صياغة برومبت", "Craft Prompt", LuWandSparkles),
-    PromptSwitchChip("ui", "ui", "بناء المواقع والتطبيقات", "Build Web UI", LuLayoutGrid),
+    PromptSwitchChip("build", "build", "بناء تطبيقات ومواقع", "Build Apps & Sites", LuHammer),
+    PromptSwitchChip("ui", "uidesign", "تصميم الواجهات", "UI Design", LuLayoutGrid),
     PromptSwitchChip("image", "image", "توليد صور", "Create Images", LuImage),
     PromptSwitchChip("video", "video", "توليد فيديو", "Generate Video", LuFilm),
     PromptSwitchChip("agent", "agent", "وكيل ناجي", "Naje Agent", LuBotPrompt),
@@ -5187,6 +5190,12 @@ private fun PromptComposerDock(
     val shape = RoundedCornerShape(24.dp)
     val chipBorder = if (dark) Color(0xD927272A) else Color(0xD9E4E4E7)
     val inputScroll = rememberScrollState()
+    LaunchedEffect(draft.length, draft.count { it == '\n' }) {
+        if (draft.contains('\n')) {
+            kotlinx.coroutines.yield()
+            inputScroll.scrollTo(inputScroll.maxValue)
+        }
+    }
 
     Box(
         modifier = Modifier
@@ -5198,15 +5207,7 @@ private fun PromptComposerDock(
             modifier = Modifier
                 .fillMaxWidth()
                 .onFocusChanged { focused = it.hasFocus }
-                .shadow(
-                    elevation = if (dark) 10.dp else 6.dp,
-                    shape = shape,
-                    ambientColor = if (dark) Color(0xB3000000) else Color(0x14000000),
-                    spotColor = if (dark) Color(0xB3000000) else Color(0x14000000),
-                )
-                .clip(shape)
-                .background(wellBg)
-                .border(1.dp, borderColor, shape)
+                .najeComposerGlass(radius = 24.dp, focused = focused)
                 .padding(10.dp)
                 .animateContentSize(),
             verticalArrangement = Arrangement.spacedBy(8.dp),

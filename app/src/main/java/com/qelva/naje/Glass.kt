@@ -76,9 +76,68 @@ object Glass {
         Brush.verticalGradient(listOf(Color(0xFF0C0D10), Color(0xFF09090B), Color(0xFF050507)))
     else
         Brush.verticalGradient(0f to Color.White, 0.36f to Color(0xFFF8F8FA), 1f to Color(0xFFF4F4F7))
+
+    // Light-glass composer surface & distinct-tone empty-state card tokens
+    val composerFill @Composable get() = if (IsDark) Color(0xDB161822) else Color(0xEBFFFFFF)
+    val composerBorder @Composable get() = if (IsDark) Color(0x2EFFFFFF) else Color(0xD9D4D4DC)
+    val composerFocusBorder @Composable get() = if (IsDark) Color(0x54FFFFFF) else Color(0xFFA1A1AA)
+    val emptyCardFill @Composable get() = if (IsDark) Color(0xFF171923) else Color(0xFFF3F4F7)
+    val emptyCardBorder @Composable get() = if (IsDark) Color(0xFF2B2E3B) else Color(0xFFE2E4EA)
 }
 
 fun Modifier.najeCanvas(): Modifier = composed { background(Glass.canvas) }
+
+/**
+ * Light-glass composer container with attached soft shadow distinguishing it from the chat surface.
+ * Outer dock/padding around this container must always stay Color.Transparent.
+ */
+fun Modifier.najeComposerGlass(
+    radius: Dp = 24.dp,
+    focused: Boolean = false,
+    accentBorder: Color? = null,
+): Modifier = composed {
+    val dark = IsDark
+    val shape = RoundedCornerShape(radius)
+    val targetBorder = when {
+        focused && accentBorder != null -> accentBorder
+        focused -> Glass.composerFocusBorder
+        else -> Glass.composerBorder
+    }
+    val edge by animateColorAsState(targetBorder, tween(160), label = "composerGlassEdge")
+    shadow(
+        elevation = if (dark) 12.dp else 10.dp,
+        shape = shape,
+        clip = false,
+        ambientColor = if (dark) Color(0x99000000) else Color(0x1A0F172A),
+        spotColor = if (dark) Color(0xB3000000) else Color(0x260F172A),
+    )
+        .clip(shape)
+        .background(Glass.composerFill)
+        .insetTopHighlight(if (dark) Color(0x16FFFFFF) else Color(0xF5FFFFFF))
+        .border(1.dp, edge, shape)
+}
+
+/**
+ * Empty-state / suggestion card in the middle of each chat:
+ * slightly different tone from the canvas background + professional attached shadow.
+ */
+fun Modifier.najeEmptyCard(
+    radius: Dp = 14.dp,
+    borderTint: Color? = null,
+): Modifier = composed {
+    val dark = IsDark
+    val shape = RoundedCornerShape(radius)
+    shadow(
+        elevation = if (dark) 8.dp else 6.dp,
+        shape = shape,
+        clip = false,
+        ambientColor = if (dark) Color(0x88000000) else Color(0x160F172A),
+        spotColor = if (dark) Color(0xA6000000) else Color(0x220F172A),
+    )
+        .clip(shape)
+        .background(Glass.emptyCardFill)
+        .border(1.dp, borderTint ?: Glass.emptyCardBorder, shape)
+}
 
 /** Draws `inset 0 1px 0 <color>` along the top inner edge of a clipped glass surface. */
 private fun Modifier.insetTopHighlight(color: Color): Modifier = drawWithContent {

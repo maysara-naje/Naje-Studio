@@ -1051,9 +1051,9 @@ fun NajeAttachSheet(
 
     val cardContent: @Composable () -> Unit = {
         val shape = RoundedCornerShape(16.dp)
-        val bg = if (dark) Color(0xFF121214) else Color.White
+        val bg = if (dark) Color(0xFF1C1C20) else Color(0xFFEAEBF0)
         val ink = if (dark) Color(0xFFF4F4F5) else Color(0xFF09090B)
-        val border = if (dark) Color(0xFF27272A) else Color(0xFFE4E4E7)
+        val border = if (dark) Color(0xFF2E2E35) else Color(0xFFD4D5DC)
         val hoverBg = if (dark) Color(0x14FFFFFF) else Color(0x0F000000)
         val dividerCol = if (dark) Color(0xCC27272A) else Color(0xCCE4E4E7)
 
@@ -1301,9 +1301,9 @@ fun NajeHoldSheet(
 
     val cardContent: @Composable () -> Unit = {
         val shape = RoundedCornerShape(16.dp)
-        val bg = if (dark) Color(0xFF121214) else Color.White
+        val bg = if (dark) Color(0xFF1C1C20) else Color(0xFFEAEBF0)
         val ink = if (dark) Color(0xFFF4F4F5) else Color(0xFF09090B)
-        val border = if (dark) Color(0xFF27272A) else Color(0xFFE4E4E7)
+        val border = if (dark) Color(0xFF2E2E35) else Color(0xFFD4D5DC)
         val hoverBg = if (dark) Color(0x14FFFFFF) else Color(0x0F000000)
         val onBg = if (dark) Color(0xFFF4F4F5) else Color(0xFF09090B)
         val onInk = if (dark) Color(0xFF09090B) else Color.White

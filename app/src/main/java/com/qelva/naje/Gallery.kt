@@ -30,19 +30,118 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil.compose.AsyncImage
 
-/** Web Dashboard galleries: generated_media + creatively_designs + chat messages with media, deduped by URL, newest first. */
+import kotlinx.coroutines.launch
+import org.json.JSONObject
+
+/** Web Dashboard galleries: generated_media + creatively_designs + Brand jobs + chat messages + local library, deduped by mediaKey, newest first. */
 data class GalleryItem(val url: String, val video: Boolean, val at: Long, val from: String, val durationSec: Int = 0)
 
+/** Central auto-save helper so Brand results and all generated images/videos land in the app's image library (المكتبة) automatically. */
+object MediaLibrary {
+    private val syncedKeys = java.util.concurrent.ConcurrentHashMap.newKeySet<String>()
+    var version by mutableIntStateOf(0)
+        private set
+
+    private val NON_LIBRARY_EXT = Regex("(?i)\\.(pdf|pptx|docx|doc|xlsx|zip|mp3|wav|m4a|ogg|aac|csv|json|html|md|txt|svg)(\\?|$)")
+
+    fun save(ctx: android.content.Context, rawUrl: String?, prompt: String = "", source: String = "chat", isVideo: Boolean = false) {
+        val url = normalizeMediaUrl(rawUrl)
+        if (url.isBlank() || url.startsWith("preview:")) return
+        if (!isVideo && NON_LIBRARY_EXT.containsMatchIn(url)) return
+        val vid = isVideo || GallerySource.isVideo(url)
+        if (!vid && !isImage(url) && !url.startsWith("data:image/")) return
+        val app = ctx.applicationContext
+        runCatching { Local.addFile(app, url, source) }
+        version++
+        val uid = Backend.uid ?: return
+        if (!url.startsWith("http://") && !url.startsWith("https://")) return
+        val key = "$uid:${mediaKey(url)}"
+        if (!syncedKeys.add(key)) return
+        AppScope.scope.launch {
+            runCatching {
+                Backend.fsCreate(
+                    "generated_media",
+                    JSONObject()
+                        .put("ownerId", uid)
+                        .put("userId", uid)
+                        .put("type", if (vid) "video" else "image")
+                        .put("mediaType", if (vid) "video" else "image")
+                        .put("mediaUrl", url)
+                        .put("url", url)
+                        .put("prompt", prompt.take(400))
+                        .put("studio", source)
+                        .put("source", source)
+                        .put("createdAt", System.currentTimeMillis()),
+                )
+            }
+        }
+    }
+
+    fun saveAll(ctx: android.content.Context, urls: Collection<String>, prompt: String = "", source: String = "chat") {
+        urls.forEach { u -> save(ctx, u, prompt = prompt, source = source, isVideo = GallerySource.isVideo(u)) }
+    }
+
+    fun saveBrandJob(ctx: android.content.Context, job: JSONObject) {
+        val prompt = job.optString("brief").ifBlank { job.optString("instruction") }.take(300)
+        val pieces = runCatching { brandPieces(job) }.getOrDefault(emptyList())
+        val urls = mutableListOf<String>()
+        pieces.forEach { p -> p.items.filter { it.raster }.forEach { urls.add(it.url) } }
+        job.optString("cover").takeIf { it.isNotBlank() && !it.equals("null", ignoreCase = true) }?.let { urls.add(it) }
+        urls.distinctMedia().forEach { u -> save(ctx, u, prompt = prompt, source = "brand", isVideo = false) }
+    }
+}
+
 object GallerySource {
-    suspend fun load(): List<GalleryItem> { val uid = Backend.uid ?: return emptyList(); val out = mutableListOf<GalleryItem>()
-        fun at(o: org.json.JSONObject) = o.optLong("createdAt").takeIf { it > 0 } ?: runCatching { java.time.Instant.parse(o.optString("_updated")).toEpochMilli() }.getOrDefault(0L)
-        runCatching { Backend.fsQuery("generated_media", mapOf("ownerId" to uid), 300) }.getOrDefault(emptyList()).forEach { o -> val u = o.optString("mediaUrl").ifBlank { o.optString("url") }
-            if (u.startsWith("http")) out.add(GalleryItem(u, (o.optString("type").ifBlank { o.optString("mediaType") }) == "video", at(o), o.optString("studio").ifBlank { o.optString("source") }, o.optInt("durationSec"))) }
-        runCatching { Backend.fsQuery("creatively_designs", mapOf("ownerId" to uid), 200) }.getOrDefault(emptyList()).forEach { o -> val u = o.optString("mediaUrl").ifBlank { o.optString("url").ifBlank { o.optString("imageUrl") } }
-            if (u.startsWith("http")) out.add(GalleryItem(u, o.optString("type") == "video", at(o), "Creatively")) }
-        runCatching { Backend.fsQuery("messages", mapOf("ownerId" to uid), 400) }.getOrDefault(emptyList()).forEach { o -> findMedia(o).forEach { u -> if (!Regex("(?i)\\.(pdf|pptx|docx|zip|mp3|wav|csv|json|html|md|txt)(\\?|$)").containsMatchIn(u)) out.add(GalleryItem(u, isVideo(u), at(o), "chat")) } }
-        return out.distinctBy { it.url }.sortedByDescending { it.at } }
-    fun isVideo(u: String) = Regex("(?i)\\.(mp4|webm|mov)(\\?|$)").containsMatchIn(u)
+    suspend fun load(ctx: android.content.Context? = null): List<GalleryItem> {
+        val out = mutableListOf<GalleryItem>()
+        val nonMedia = Regex("(?i)\\.(pdf|pptx|docx|doc|xlsx|zip|mp3|wav|m4a|ogg|aac|csv|json|html|md|txt|svg)(\\?|$)")
+        fun at(o: JSONObject) = o.optLong("createdAt").takeIf { it > 0 }
+            ?: o.optLong("updated_at").takeIf { it > 0 }
+            ?: o.optLong("created_at").takeIf { it > 0 }
+            ?: runCatching { java.time.Instant.parse(o.optString("_updated")).toEpochMilli() }.getOrDefault(0L)
+        fun addIfMedia(raw: String?, video: Boolean, ts: Long, from: String, dur: Int = 0) {
+            val u = normalizeMediaUrl(raw)
+            if (u.isBlank() || u.startsWith("preview:")) return
+            if (!video && nonMedia.containsMatchIn(u)) return
+            if (u.startsWith("http://") || u.startsWith("https://") || u.startsWith("data:image/")) {
+                out.add(GalleryItem(u, video || isVideo(u), ts, from, dur))
+            }
+        }
+        val uid = Backend.uid
+        if (uid != null) {
+            runCatching { Backend.fsQuery("generated_media", mapOf("ownerId" to uid), 300) }.getOrDefault(emptyList()).forEach { o ->
+                val u = o.optString("mediaUrl").ifBlank { o.optString("url") }
+                addIfMedia(u, (o.optString("type").ifBlank { o.optString("mediaType") }) == "video", at(o), o.optString("studio").ifBlank { o.optString("source") }, o.optInt("durationSec"))
+            }
+            runCatching { Backend.fsQuery("creatively_designs", mapOf("ownerId" to uid), 200) }.getOrDefault(emptyList()).forEach { o ->
+                val u = o.optString("mediaUrl").ifBlank { o.optString("url").ifBlank { o.optString("imageUrl") } }
+                addIfMedia(u, o.optString("type") == "video", at(o), "Creatively")
+            }
+            runCatching { Backend.v1Get("/brand/jobs").optJSONArray("data") }.getOrNull()?.let { arr ->
+                for (i in 0 until arr.length()) {
+                    val o = arr.optJSONObject(i) ?: continue
+                    val ts = at(o)
+                    addIfMedia(o.optString("cover"), false, ts, "brand")
+                    runCatching { brandPieces(o) }.getOrDefault(emptyList()).forEach { p ->
+                        p.items.filter { it.raster }.forEach { addIfMedia(it.url, false, ts, "brand") }
+                    }
+                }
+            }
+            runCatching { Backend.fsQuery("messages", mapOf("ownerId" to uid), 400) }.getOrDefault(emptyList()).forEach { o ->
+                findMedia(o).forEach { u -> addIfMedia(u, isVideo(u), at(o), "chat") }
+            }
+        }
+        if (ctx != null) {
+            runCatching { Local.files(ctx) }.getOrDefault(emptyList()).forEach { (raw, from, ts) ->
+                val u = normalizeMediaUrl(raw)
+                if (!nonMedia.containsMatchIn(u) && (isVideo(u) || isImage(u) || u.startsWith("data:image/"))) {
+                    addIfMedia(u, isVideo(u), ts, from)
+                }
+            }
+        }
+        return out.distinctBy { mediaKey(it.url) }.sortedByDescending { it.at }
+    }
+    fun isVideo(u: String) = Regex("(?i)\\.(mp4|webm|mov|m4v)(\\?|$)").containsMatchIn(u)
 }
 
 @OptIn(ExperimentalFoundationApi::class)
@@ -52,7 +151,7 @@ object GallerySource {
     var zoom by remember { mutableStateOf<String?>(null) }
     var selecting by remember { mutableStateOf(false) }
     val selected = remember { mutableStateListOf<String>() }
-    LaunchedEffect(Unit) { if (!preview) items = GallerySource.load() }
+    LaunchedEffect(MediaLibrary.version) { if (!preview) items = GallerySource.load(ctx) }
     Column(Modifier.fillMaxSize()) {
         Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
             listOf(tr(R.string.gl_images), tr(R.string.gl_videos), tr(R.string.gl_files)).forEachIndexed { i, t ->
@@ -106,7 +205,7 @@ object GallerySource {
                                 
                             }
                         )) {
-                            if (!g.video) AsyncImage(g.url, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
+                            if (!g.video) AsyncImage(imageModel(g.url), null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
                             else {
                                 Icon(Icons.Outlined.PlayArrow, null, Modifier.align(Alignment.Center).size(30.dp), tint = Muted)
                                 if (g.durationSec > 0) Text("%d:%02d".format(g.durationSec / 60, g.durationSec % 60),

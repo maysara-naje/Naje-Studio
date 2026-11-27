@@ -59,6 +59,9 @@ import kotlinx.coroutines.launch
 import java.text.SimpleDateFormat
 import java.util.*
 
+/** Opens the main navigation side drawer from any chat or studio header. */
+val LocalOpenDrawer = staticCompositionLocalOf<(() -> Unit)?> { null }
+
 val Ink @Composable get() = MaterialTheme.colorScheme.onSurface
 val Muted @Composable get() = MaterialTheme.colorScheme.onSurfaceVariant
 val Line @Composable get() = MaterialTheme.colorScheme.outlineVariant
@@ -116,15 +119,34 @@ class MainActivity : ComponentActivity() {
     private fun takeLink(i: android.content.Intent?) { (i?.getStringExtra("naje_link") ?: i?.getStringExtra("url"))?.let { DeepLink.pending.value = it } }
 }
 
-/** Push tap → chat. Links look like /naje-build?mission=ID (server; /naje-agent still accepted) or carry chat=ID. */
+/** Push tap / deep link → feature or chat. Routes: naje-build/build -> build; naje-agent/agent -> agent; dev/naje-developer/developer -> developer; ui/ui-design -> uidesign. */
 val DeepLinkTarget = mutableStateOf<Pair<String, String>?>(null)
 object DeepLink {
     val pending = mutableStateOf<String?>(null)
-    suspend fun resolveChat(link: String): Pair<String, String>? { val u = android.net.Uri.parse(if (link.startsWith("/")) "https://x$link" else link)
-        u.getQueryParameter("chat")?.let { return it to "agent" }
-        val mid = u.getQueryParameter("mission") ?: return null
-        val chat = runCatching { Backend.fsGet("autonoma_missions", mid).optString("chatId") }.getOrNull()?.takeIf { it.isNotBlank() } ?: return null
-        return chat to "agent" }
+    fun studioFromPath(path: String?): String? {
+        val p = path.orEmpty().trim('/').lowercase()
+        return when {
+            p == "naje-build" || p == "build" -> "build"
+            p == "naje-agent" || p == "naje-agent-core" || p == "agent" -> "agent"
+            p == "dev" || p == "naje-developer" || p == "developer" -> "developer"
+            p == "ui" || p == "ui-design" || p == "uidesign" -> "uidesign"
+            p == "creative-ai-pro" || p == "naje-pro" || p == "pro" -> "pro"
+            p == "creative-studio" || p == "creatively" || p == "creative" -> "creative"
+            else -> null
+        }
+    }
+    suspend fun resolveChat(link: String): Pair<String, String>? {
+        val u = android.net.Uri.parse(if (link.startsWith("/")) "https://x$link" else link)
+        val pathStudio = studioFromPath(u.path)
+        (u.getQueryParameter("chat") ?: u.getQueryParameter("chatId"))?.let { return it to (pathStudio ?: "agent") }
+        val mid = u.getQueryParameter("mission")
+        if (mid != null) {
+            val chat = runCatching { Backend.fsGet("autonoma_missions", mid).optString("chatId") }.getOrNull()?.takeIf { it.isNotBlank() } ?: return null
+            return chat to "agent"
+        }
+        if (pathStudio != null) return "" to pathStudio
+        return null
+    }
 }
 data class StartArgs(val screen: String? = null, val studio: String? = null, val draft: String = "", val dark: Boolean? = null, val chatType: String? = null)
 
@@ -141,7 +163,10 @@ fun NajeRoot(preview: Boolean, args: StartArgs) {
     DisposableEffect(life) {
         val obs = androidx.lifecycle.LifecycleEventObserver { _, e ->
             when (e) {
-                androidx.lifecycle.Lifecycle.Event.ON_START -> MotionClock.foreground = true
+                androidx.lifecycle.Lifecycle.Event.ON_START -> {
+                    MotionClock.foreground = true
+                    if (!preview) BgGenJobs.nudge(ctx)
+                }
                 androidx.lifecycle.Lifecycle.Event.ON_STOP -> { MotionClock.foreground = false; if (!preview) LastChat.markLeft(ctx) }
                 else -> {}
             }
@@ -179,7 +204,8 @@ fun App(preview: Boolean, a: StartArgs, theme: String, setTheme: (String) -> Uni
     val link by DeepLink.pending
     LaunchedEffect(link) { val l = link ?: return@LaunchedEffect; DeepLink.pending.value = null; DeepLink.resolveChat(l)?.let { DeepLinkTarget.value = it } }
     // DETAILS #224/#167 — ask notifications only when a long task starts (see NotifAsk), not on launch
-    LaunchedEffect(Unit) { if (!preview) Push.register() }
+    val appCtxResume = LocalContext.current.applicationContext
+    LaunchedEffect(Unit) { if (!preview) { Push.register(); BgGenJobs.resumeAll(appCtxResume) } }
     ConsentGate(preview) { AppMain(preview, a, theme, setTheme) { signedIn = false }; TempLeaveDialog() }
 }
 
@@ -204,17 +230,20 @@ fun App(preview: Boolean, a: StartArgs, theme: String, setTheme: (String) -> Uni
     val tab = Tab.values().firstOrNull { it.name == tabName } ?: Tab.Chat
     fun resolveStudio(id: String?) = when (id) {
         null -> null
-        "dev", "naje-developer", "najeDeveloper", "developer" -> STUDIOS.firstOrNull { it.id == "agent" }
-        "naje-build", "naje-agent", "build" -> STUDIOS.firstOrNull { it.id == "agent" }
+        "build", "naje-build", "najeBuild" -> STUDIOS.firstOrNull { it.id == "build" }
+        "agent", "naje-agent", "najeAgent", "naje-agent-core" -> STUDIOS.firstOrNull { it.id == "agent" }
+        "dev", "naje-developer", "najeDeveloper", "developer" -> STUDIOS.firstOrNull { it.id == "developer" }
+        "ui", "ui-design", "uidesign", "uiDesign" -> STUDIOS.firstOrNull { it.id == "uidesign" }
+        "pro", "naje-pro", "najePro", "creative-ai-pro" -> STUDIOS.firstOrNull { it.id == "pro" }
+        "creative", "creatively", "creative-studio" -> STUDIOS.firstOrNull { it.id == "creative" }
         "learn", "naje-learn", "najeLearn" -> STUDIOS.firstOrNull { it.id == "learn" }
-        "brand", "naje-brand", "najeBrand", "creative", "creatively", "creative-studio" -> STUDIOS.firstOrNull { it.id == "brand" }
+        "brand", "naje-brand", "najeBrand" -> STUDIOS.firstOrNull { it.id == "brand" }
         // Naje Motion is admin-only (server flag); a link to it from a user account lands nowhere.
         "ident", "naje-ident", "motion", "naje-motion" -> if (UserFlags.motion) STUDIOS.firstOrNull { it.id == "ident" } else null
         else -> STUDIOS.firstOrNull { it.id == id }
     }
     var studioId by rememberSaveable {
         val id = a.studio ?: snap?.studioId
-        if (id in listOf("dev", "naje-developer", "najeDeveloper", "developer")) Prefs.setBuildMode(ctxApp, "dev")
         mutableStateOf(resolveStudio(id)?.id)
     }
     val studio = resolveStudio(studioId)
@@ -258,26 +287,29 @@ fun App(preview: Boolean, a: StartArgs, theme: String, setTheme: (String) -> Uni
     val rootCtx = LocalContext.current
     BackHandler(studio == null && (BgTasks.items.any { it.status == "running" } || ChatBusy.generating || LiveChats.anyRunning())) { (rootCtx as? android.app.Activity)?.moveTaskToBack(true) }
     LaunchedEffect(OpenStudio.id) { OpenStudio.id?.let { id ->
-        if (id in listOf("dev", "naje-developer", "najeDeveloper", "developer")) Prefs.setBuildMode(ctxApp, "dev")
-        else if (id in listOf("agent", "naje-build", "naje-agent", "build")) Prefs.setBuildMode(ctxApp, "agent")
         resolveStudio(id)?.let { promoteLiveIfNeeded(); studioChatId = null; studioId = it.id }; OpenStudio.id = null
     } }
     val st = remember(chatKey) { GenSettings() }; var showModels by remember { mutableStateOf(false) }
     fun go(t: Tab) { scope.launch { if (drawer.isOpen) drawer.close(); if (t != Tab.Chat) promoteLiveIfNeeded(); tabName = t.name; studioId = null; studioChatId = null } }
-    // Build chats (type agent / najeDeveloper / …) are not normal chat types. Opening them
-    // through openChat dropped the Build header and left a stale preview tab covering the thread.
+    // Studio chats (build / agent / developer / uidesign / source / ...) open inside their own studio shell.
     fun openSaved(id: String, type: String) {
         restoredChatId = null
         if (type == "brand") { BrandOpen.pending = id; resolveStudio("brand")?.let { studioChatId = null; openChatId = null; openChatType = null; liveChatId = null; studioId = it.id }; scope.launch { if (drawer.isOpen) drawer.close(); tabName = Tab.Chat.name }; return }
         val mapped = when (type) {
-            "najeDeveloper", "dev", "developer", "naje-developer" -> "dev"
+            "najeDeveloper", "dev", "developer", "naje-developer" -> "developer"
             "najeSource", "source" -> "source"
-            "build", "naje-build", "naje-agent", "najeBuild", "agent" -> "agent"
+            "build", "naje-build", "najeBuild" -> "build"
+            "ui", "ui-design", "uidesign", "uiDesign" -> "uidesign"
+            "agent", "naje-agent", "najeAgent", "naje-agent-core" -> {
+                // Legacy Android Build chats were saved with type="agent" before the split; if this chat has a saved Build project, open it in Naje Build.
+                if (BuildPub.pidOf(ctxApp, id) != null) "build" else "agent"
+            }
+            "pro", "naje-pro", "najePro", "creative-ai-pro" -> "pro"
             else -> type
         }
         val st = resolveStudio(mapped)
-        if (st != null && CHAT_TYPES.none { it.id == type }) {
-            if (mapped == "dev") Prefs.setBuildMode(ctxApp, "dev") else if (st.id == "agent") Prefs.setBuildMode(ctxApp, "agent")
+        val isPlainChat = CHAT_TYPES.any { it.id == type && it.id != "ui" }
+        if (st != null && !isPlainChat) {
             BuildView.tab = "chat"
             studioChatId = id
             openChatId = null; openChatType = null; liveChatId = null
@@ -292,7 +324,7 @@ fun App(preview: Boolean, a: StartArgs, theme: String, setTheme: (String) -> Uni
         }
     }
     var carry by remember { mutableStateOf(if (preview && a.draft.startsWith("bg")) "" else a.draft) }
-    val dl by DeepLinkTarget; LaunchedEffect(dl) { dl?.let { openSaved(it.first, it.second); DeepLinkTarget.value = null } }
+    val dl by DeepLinkTarget; LaunchedEffect(dl) { dl?.let { (cid, ty) -> if (cid.isBlank()) OpenStudio.id = ty else openSaved(cid, ty); DeepLinkTarget.value = null } }
     if (preview && a.draft == "bots") Caps.bots = true
     var botOpen by remember { mutableStateOf<Pair<Bot?, String>?>(when (a.screen) { "bot" -> Bots.samples[0] to (a.draft.ifBlank { "chat" }); "bot-new" -> null to "new"; else -> null }) }
     var notif by remember { mutableStateOf(preview && a.screen == "notifications") }
@@ -314,7 +346,7 @@ fun App(preview: Boolean, a: StartArgs, theme: String, setTheme: (String) -> Uni
     val dock by animateFloatAsState(if (drawerOpen) 1f else 0f, DrawerSheetSpring, label = "dock")
     val dockShape = RoundedCornerShape(22.dp)
     val dockBlur = if (android.os.Build.VERSION.SDK_INT >= 31) remember { android.graphics.RenderEffect.createBlurEffect(14f, 14f, android.graphics.Shader.TileMode.CLAMP).asComposeRenderEffect() } else null
-    ModalNavigationDrawer(drawerState = drawer, gesturesEnabled = studio == null,
+    ModalNavigationDrawer(drawerState = drawer, gesturesEnabled = true,
         scrimColor = if (IsDark) androidx.compose.ui.graphics.Color(0xB3000000) else androidx.compose.ui.graphics.Color(0x6609090B),
         drawerContent = {
         ModalDrawerSheet(
@@ -351,10 +383,15 @@ fun App(preview: Boolean, a: StartArgs, theme: String, setTheme: (String) -> Uni
                 onQuick = { type -> newChat(type) },
                 onAllChats = { chatsSheet = true; RunsDot.has = false; scope.launch { drawer.close() } },
                 runs = { BackgroundRuns(preview) { id -> openSaved(id, "agent") } },
-                bots = { if (Caps.bots) BotsSection(preview, onOpen = { botOpen = it to "chat"; scope.launch { drawer.close() } }, onNew = { botOpen = null to "new"; scope.launch { drawer.close() } }) },
-                history = { HistoryScreen(preview, inline = true, reload = drawer.isOpen) { id, t -> openSaved(id, t) } },
+                bots = { BotsSection(preview, onOpen = { botOpen = it to "chat"; scope.launch { drawer.close() } }, onNew = { botOpen = null to "new"; scope.launch { drawer.close() } }) },
+                history = { HistoryScreen(preview, inline = true, reload = drawer.isOpen, onDeleted = { delId ->
+                    if (openChatId == delId || liveChatId == delId || studioChatId == delId || CurrentChat.id == delId) {
+                        newChat(chatType)
+                    }
+                }) { id, t -> openSaved(id, t) } },
             )
         } }) {
+    CompositionLocalProvider(LocalOpenDrawer provides { scope.launch { drawer.open() } }) {
     Column(Modifier.fillMaxSize().najeCanvas().graphicsLayer {
         val s = 1f - 0.03f * dock
         scaleX = s; scaleY = s
@@ -385,8 +422,13 @@ fun App(preview: Boolean, a: StartArgs, theme: String, setTheme: (String) -> Uni
                     t == Tab.Chat -> key(chatKey, oc, if (oc == null) chatType else "") { val ty = oc?.second?.takeIf { x -> CHAT_TYPES.any { it.id == x } } ?: chatType
                         if (oc != null && CHAT_TYPES.none { it.id == oc.second }) ChatScreen(preview, chatIdIn = oc.first, studio = run {
                             val sid = oc.second
-                            if (sid == "najeDeveloper" || sid == "dev") Prefs.setBuildMode(ctxApp, "dev")
-                            resolveStudio(when (sid) { "najeDeveloper", "dev" -> "agent"; "najeSource" -> "source"; else -> sid })
+                            resolveStudio(when (sid) {
+                                "najeDeveloper", "dev", "developer", "naje-developer" -> "developer"
+                                "build", "naje-build", "najeBuild" -> "build"
+                                "ui", "ui-design", "uidesign" -> "uidesign"
+                                "najeSource" -> "source"
+                                else -> sid
+                            })
                         })
                         else WebChatScreen(preview, ty, carry, if (preview) webSample(a.screen, ty) else emptyList(), oc?.first, onType = { chatType = it }, onNewChat = { t2, d -> newChat(t2, d) }, openSettingsInitially = preview && a.screen == "chatsettings", st = st, onChatId = { id -> liveChatId = id }, wasRestored = oc?.first != null && oc.first == restoredChatId) }
                     t == Tab.Studios -> StudiosHub { promoteLiveIfNeeded(); studioId = it.id }
@@ -395,14 +437,33 @@ fun App(preview: Boolean, a: StartArgs, theme: String, setTheme: (String) -> Uni
                 }
             }
         }
-    } }
+    } } }
     if (showModels) ModelSheet(chatType, st) { showModels = false }
     if (notif) NotificationsSheet(preview) { notif = false }
     SkillCreatorHost(preview && a.screen == "skills")
     if (NewSpace.open) NewSpaceSheet(onPick = { id -> NewSpace.open = false; scope.launch { if (drawer.isOpen) drawer.close() }
         if (id == "skills") { SkillCreator.show(); return@NewSpaceSheet }
-        if (id == "dev" || id == "build") { promoteLiveIfNeeded(); studioChatId = null; BuildView.reset++; BuildView.tab = "chat"; BuildPub.chatKey = ""; BuildPub.project = null; BuildPub.html = null; BuildPub.name = null; BuildView.title = null; BuildView.url = null; if (id == "build") Prefs.setBuildMode(ctxApp, "agent"); OpenStudio.id = if (id == "dev") "dev" else "agent" } else { studioId = null; studioChatId = null; newChat(id) } }) { NewSpace.open = false }
-    if (chatsSheet) ChatsSheet(preview, chatType, { NewSpace.open = true }, { id, t -> openSaved(id, t) }, { go(Tab.Account) }) { chatsSheet = false }
+        if (id in listOf("build", "agent", "developer", "uidesign", "pro")) {
+            promoteLiveIfNeeded()
+            studioChatId = null
+            BuildView.reset++
+            BuildView.tab = "chat"
+            BuildPub.chatKey = ""
+            BuildPub.project = null
+            BuildPub.html = null
+            BuildPub.name = null
+            BuildView.title = null
+            BuildView.url = null
+            BuildView.workspace = null
+            OpenStudio.id = id
+        } else {
+            studioId = null; studioChatId = null; newChat(id)
+        } }) { NewSpace.open = false }
+    if (chatsSheet) ChatsSheet(preview, chatType, { NewSpace.open = true }, { id, t -> openSaved(id, t) }, { go(Tab.Account) }, onDeleted = { delId ->
+        if (openChatId == delId || liveChatId == delId || studioChatId == delId || CurrentChat.id == delId) {
+            newChat(chatType)
+        }
+    }) { chatsSheet = false }
     LaunchedEffect(tab) { if (preview) { UserFlags.admin = PreviewFlags.admin; UserFlags.motion = PreviewFlags.admin } else UserFlags.load() }
     val ctxSpend = LocalContext.current
     LaunchedEffect(Unit) { if (preview) { if (PreviewFlags.screen == "spend-consent") { SpendGuard.loaded = true; SpendGuard.sheet = true } } else SpendGuard.loadServer(ctxSpend) }
@@ -723,32 +784,42 @@ fun TopBar(
                 )
             }) else null,
             actions = {
+                val isImageOrVideo = currentType == "image" || currentType == "video"
                 BgHeaderIcon()
-                if (inChat) {
+                if (isImageOrVideo) {
+                    // Image & Video chats: no temp-chat button; show new chat + ⋮ menu instead.
+                    WIconBtn(LuNewChat, if (Lang.en) "New chat" else "دردشة جديدة", size = 36.dp, glyph = 20.dp, tint = W.zinc700) { onNewChat?.invoke(currentType) ?: onNew() }
+                    WIconBtn(LuEllipsisVertical, if (Lang.en) "Chat options" else "خيارات المحادثة", size = 36.dp, glyph = 20.dp, tint = W.zinc700, active = sheet) { sheet = true }
+                    if (sheet) ConversationSheet(
+                        preview = preview,
+                        onNew = onNew,
+                        currentType = currentType,
+                        hasMessages = inChat,
+                        onNewPrimary = { onNewChat?.invoke("text") ?: onNew() },
+                        onNewSameType = { onNewChat?.invoke(currentType) ?: onNew() },
+                    ) { sheet = false }
+                } else {
+                    // Normal chats: Temp chat button stays visible both before and after the first message.
                     if (onTemp != null) WIconBtn(
                         NajeGhost,
-                        if (temp) (if (Lang.en) "Temporary chat on" else "الدردشة المؤقتة شغّالة") else (if (Lang.en) "Temporary chat" else "دردشة مؤقتة"),
+                        if (temp) (if (Lang.en) "Temporary chat on. Tap to end" else "الدردشة المؤقتة شغّالة، اضغط لإنهائها") else (if (Lang.en) "Temporary chat" else "دردشة مؤقتة"),
                         size = 36.dp, glyph = 22.dp, tint = if (temp) W.ink else W.zinc700, active = temp,
                     ) { onTemp.invoke() }
-                    WIconBtn(LuNewChat, if (Lang.en) "New chat" else "دردشة جديدة", size = 36.dp, glyph = 20.dp, tint = W.zinc700) { NewSpace.open = true }
-                    if (temp) TempOverflowMenu(hasMessages = true, transcript = ChatBusy.transcript, onEnd = { TempLeave.ask(ChatBusy.msgCount) { TempChat.on = false; onNew() } })
-                    else {
-                        WIconBtn(LuEllipsisVertical, if (Lang.en) "Chat options" else "خيارات المحادثة", size = 36.dp, glyph = 20.dp, tint = W.zinc700, active = sheet) { sheet = true }
-                        if (sheet) ConversationSheet(
-                            preview = preview,
-                            onNew = onNew,
-                            currentType = currentType,
-                            hasMessages = true,
-                            onNewPrimary = { onNewChat?.invoke("text") ?: onNew() },
-                            onNewSameType = { onNewChat?.invoke(currentType) ?: onNew() },
-                        ) { sheet = false }
+                    if (inChat) {
+                        WIconBtn(LuNewChat, if (Lang.en) "New chat" else "دردشة جديدة", size = 36.dp, glyph = 20.dp, tint = W.zinc700) { NewSpace.open = true }
+                        if (temp) TempOverflowMenu(hasMessages = true, transcript = ChatBusy.transcript, onEnd = { TempLeave.ask(ChatBusy.msgCount) { TempChat.on = false; onNew() } })
+                        else {
+                            WIconBtn(LuEllipsisVertical, if (Lang.en) "Chat options" else "خيارات المحادثة", size = 36.dp, glyph = 20.dp, tint = W.zinc700, active = sheet) { sheet = true }
+                            if (sheet) ConversationSheet(
+                                preview = preview,
+                                onNew = onNew,
+                                currentType = currentType,
+                                hasMessages = true,
+                                onNewPrimary = { onNewChat?.invoke("text") ?: onNew() },
+                                onNewSameType = { onNewChat?.invoke(currentType) ?: onNew() },
+                            ) { sheet = false }
+                        }
                     }
-                } else if (onTemp != null) {
-                    WIconBtn(
-                        NajeGhost,
-                        if (temp) (if (Lang.en) "Temporary chat on. Tap to end" else "الدردشة المؤقتة شغّالة، اضغط لإنهائها") else (if (Lang.en) "Start a temporary chat" else "ابدأ دردشة مؤقتة"),
-                        size = 36.dp, glyph = 22.dp, tint = if (temp) W.ink else W.zinc700, active = temp,
-                    ) { onTemp.invoke() }
                 }
             },
         )
@@ -822,7 +893,7 @@ fun sampleChat() = listOf(
 fun fmtTime(ms: Long): String = keepLatn(SimpleDateFormat(tr(R.string.s_ac20e283), Locale.getDefault()).format(Date(ms)))
 
 @OptIn(ExperimentalMaterial3Api::class)
-@Composable fun HistoryScreen(preview: Boolean, inline: Boolean = false, reload: Any? = null, open: (String, String) -> Unit) {
+@Composable fun HistoryScreen(preview: Boolean, inline: Boolean = false, reload: Any? = null, onDeleted: (String) -> Unit = {}, open: (String, String) -> Unit) {
     val ctx = LocalContext.current
     var types by remember { mutableStateOf<Map<String, String>>(emptyMap()) }
     var list by remember { mutableStateOf<List<Triple<String, String, Long>>?>(if (preview) listOf(Triple("s1", tr(R.string.s_288b042f), System.currentTimeMillis() - 3_600_000),
@@ -837,26 +908,33 @@ fun fmtTime(ms: Long): String = keepLatn(SimpleDateFormat(tr(R.string.s_ac20e283
             isPinned = id in pinned,
             hasMessages = true,
             preview = preview,
+            onDeleted = {
+                list = list?.filterNot { it.first == id }
+                onDeleted(id)
+            },
             onChanged = { refresh++ },
             dismiss = { menu = null },
         )
     }
     // The drawer is composed while closed: reload each time it opens and after every finished delete, not only once at launch.
     LaunchedEffect(refresh, PendingChatDelete.tick, reload) { if (preview || reload == false) return@LaunchedEffect
-        val local = Local.chats(ctx).filter { it.first.startsWith("android-") }
-        runCatching { Backend.remoteChats() }.onSuccess { r -> offline = false; types = r.associate { it.getString("_id") to it.optString("type", "text") }; pinned = r.filter { it.optBoolean("isPinned") }.map { it.getString("_id") }.toSet()
-            list = (r.map { Triple(it.getString("_id"), it.optString("title").ifBlank { tr(R.string.s_b9dae952) } + (if (it.optString("platform") == "android") "" else tr(R.string.s_013bc80a)), it.optLong("updatedAt", it.optLong("createdAt"))) } + local).sortedByDescending { it.third } }
+        val local = Local.chats(ctx).filter { it.first.startsWith("android-") && !PendingChatDelete.isHidden(it.first) }
+        runCatching { Backend.remoteChats() }.onSuccess { r ->
+            val filtered = r.filterNot { PendingChatDelete.isHidden(it.getString("_id")) }
+            ChatCache.putIndex(ctx, filtered)
+            offline = false; types = filtered.associate { it.getString("_id") to it.optString("type", "text") }; pinned = filtered.filter { it.optBoolean("isPinned") }.map { it.getString("_id") }.toSet()
+            list = (filtered.map { Triple(it.getString("_id"), it.optString("title").ifBlank { tr(R.string.s_b9dae952) } + (if (it.optString("platform") == "android") "" else tr(R.string.s_013bc80a)), it.optLong("updatedAt", it.optLong("createdAt"))) } + local).sortedByDescending { it.third } }
             .onFailure { e ->
                 val net = e is java.net.UnknownHostException || e is java.net.ConnectException || e is java.net.SocketTimeoutException ||
                     e.cause is java.net.UnknownHostException || e.cause is java.net.ConnectException ||
                     (e.message?.contains("Unable to resolve", true) == true) || (e.message?.contains("Failed to connect", true) == true) ||
                     (e.message?.contains("timeout", true) == true && e !is ApiError)
                 offline = net
-                list = Local.chats(ctx)
+                list = Local.chats(ctx).filterNot { PendingChatDelete.isHidden(it.first) }
                 android.util.Log.w("NajeHistory", "remoteChats failed net=$net: ${e.javaClass.simpleName} ${e.message}")
             }
         // Owner note: Naje Brand chats (kept on the phone) show in the same history.
-        val brand = BrandStore.list(ctx)
+        val brand = BrandStore.list(ctx).filterNot { PendingChatDelete.isHidden(it.id) }
         if (brand.isNotEmpty()) { types = types + brand.associate { it.id to "brand" }
             list = ((list ?: emptyList()).filterNot { r -> brand.any { it.id == r.first } } + brand.map { Triple(it.id, it.title, it.at) }).sortedByDescending { it.third } }
         }
@@ -1139,7 +1217,7 @@ object PreviewFlags {
     val tries = listOf(
         Triple(Icons.Outlined.ChatBubbleOutline, if (Lang.en) "Ask Naje anything" else "اسأل ناجي أي شي", "chat"),
         Triple(Icons.Outlined.Image, if (Lang.en) "Make an image" else "اعمل صورة", "image"),
-        Triple(Icons.Outlined.SmartToy, if (Lang.en) "Open Naje Build" else "افتح ناجي بيلد", "agent"),
+        Triple(LuHammer, if (Lang.en) "Open Naje Build" else "افتح ناجي بيلد", "build"),
     )
     Column(Modifier.fillMaxSize().systemBarsPadding().padding(24.dp)) {
         Text(if (Lang.en) "Try one" else "جرّب واحد", style = MaterialTheme.typography.headlineSmall, color = Ink)
@@ -1147,7 +1225,7 @@ object PreviewFlags {
         tries.forEach { (ic, label, id) ->
             Row(Modifier.fillMaxWidth().padding(vertical = 6.dp).tile(16.dp).clickable {
                 when (id) {
-                    "agent" -> OpenStudio.id = "agent"
+                    "build" -> OpenStudio.id = "build"
                     "image" -> OpenStudio.id = null // WebChat type via deep — use OpenStudio for imagine
                     else -> {}
                 }

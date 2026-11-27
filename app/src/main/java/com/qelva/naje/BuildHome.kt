@@ -3,6 +3,8 @@ package com.qelva.naje
 import android.content.Context
 import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -13,11 +15,14 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import coil.compose.AsyncImage
 import org.json.JSONArray
 import org.json.JSONObject
 
@@ -46,33 +51,98 @@ object BuildProjects { var hasAny by mutableStateOf(false); var list by mutableS
     val ctx = LocalContext.current
     LaunchedEffect(Unit) { val l = loadBuildProjects(false); BuildProjects.list = l; BuildProjects.hasAny = l.isNotEmpty() }
     if (BuildProjects.hasAny) {
-        Column(modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 20.dp),
+        Column(modifier.fillMaxWidth().verticalScroll(rememberScrollState()),
             horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
-            Spacer(Modifier.height(32.dp))
-            Text(if (Lang.en) "Your projects" else "مشاريعك السابقة", color = W.ink, fontSize = 16.sp, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center)
+            Spacer(Modifier.height(36.dp))
+            Box(Modifier.size(56.dp).clip(CircleShape).background(W.zinc100).border(1.dp, W.line.copy(alpha = .6f), CircleShape),
+                contentAlignment = Alignment.Center) {
+                Icon(LuHammer, null, Modifier.size(26.dp), tint = W.ink)
+            }
             Spacer(Modifier.height(12.dp))
-            BuildProjects.list.take(6).forEach { p ->
-                val name = p.optString("name").ifBlank { if (Lang.en) "Untitled" else "بدون اسم" }
-                val pub = p.optJSONObject("published")
-                val vers = p.optJSONArray("versions")?.length() ?: p.optInt("current_version", 0)
-                Row(Modifier.fillMaxWidth().widthIn(max = 420.dp).padding(bottom = 8.dp).clip(RoundedCornerShape(16.dp))
-                    .background(if (IsDark) Color(0xE6131620) else Color(0xE6FFFFFF))
-                    .border(1.dp, if (IsDark) Color(0xFF27272A) else Color(0xE6E4E4E7), RoundedCornerShape(16.dp))
-                    .clickable {
-                        BuildPub.adopt(ctx, p, null); BuildView.title = name
-                        BuildView.url = pub?.optString("url")?.takeIf { it.startsWith("http") } ?: p.optString("preview_url").takeIf { it.startsWith("http") }
-                        if (BuildView.url != null) BuildView.tab = "preview"
-                    }.padding(horizontal = 14.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Box(Modifier.size(34.dp).clip(RoundedCornerShape(10.dp)).background(W.zinc100), contentAlignment = Alignment.Center) { Icon(LuHammer, null, Modifier.size(16.dp), tint = W.ink) }
-                    Spacer(Modifier.width(10.dp))
-                    Column(Modifier.weight(1f)) {
-                        Text(name, color = W.ink, fontSize = 13.sp, fontWeight = FontWeight.Bold, maxLines = 1)
-                        Text(listOfNotNull(if (pub != null) (if (Lang.en) "Published" else "منشور") else (if (Lang.en) "Ready" else "جاهز"),
-                            if (vers > 0) (if (Lang.en) "$vers versions" else "$vers إصدار") else null).joinToString(" · "), color = W.muted, fontSize = 11.sp, maxLines = 1)
+            Text(if (Lang.en) "Your previous projects" else "مشاريعك السابقة", color = W.ink, fontSize = 16.sp, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center)
+            Spacer(Modifier.height(4.dp))
+            Text(if (Lang.en) "Pick a project to continue editing, or describe a new app below."
+                else "اختر مشروعاً لإكمال التعديل عليه، أو صف تطبيقاً جديداً بالأسفل",
+                color = W.muted, fontSize = 12.sp, textAlign = TextAlign.Center, modifier = Modifier.padding(horizontal = 24.dp))
+            Spacer(Modifier.height(16.dp))
+            LazyRow(
+                Modifier.fillMaxWidth(),
+                contentPadding = PaddingValues(horizontal = 20.dp),
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                items(BuildProjects.list.take(12), key = { it.optString("id").ifBlank { it.hashCode().toString() } }) { p ->
+                    val name = p.cleanStr("name") ?: if (Lang.en) "Untitled" else "بدون اسم"
+                    val pub = p.optJSONObject("published")
+                    val pubUrl = pub?.cleanStr("url") ?: pub?.cleanStr("open_url")
+                    val cover = p.cleanStr("cover_url")
+                    val vers = p.optInt("current_version", 0).takeIf { it > 0 } ?: p.optJSONArray("versions")?.length() ?: 0
+                    Column(
+                        Modifier
+                            .width(212.dp)
+                            .najeEmptyCard(16.dp)
+                            .clickable {
+                                BuildPub.adopt(ctx, p, null); BuildView.title = name
+                                BuildView.url = pub?.cleanStr("open_url")?.takeIf { it.startsWith("http") }
+                                    ?: pub?.cleanStr("url")?.takeIf { it.startsWith("http") }
+                                    ?: p.cleanStr("preview_url")?.takeIf { it.startsWith("http") }
+                                if (BuildView.url != null) BuildView.tab = "preview"
+                            },
+                    ) {
+                        Box(
+                            Modifier
+                                .fillMaxWidth()
+                                .height(86.dp)
+                                .background(if (IsDark) Color(0xFF18181B) else W.zinc100),
+                        ) {
+                            if (cover != null) {
+                                AsyncImage(cover, null, Modifier.matchParentSize(), contentScale = ContentScale.Crop)
+                            } else {
+                                Box(Modifier.align(Alignment.Center).size(36.dp).clip(RoundedCornerShape(10.dp)).background(W.canvas.copy(alpha = .9f)), contentAlignment = Alignment.Center) {
+                                    Icon(LuHammer, null, Modifier.size(18.dp), tint = W.ink)
+                                }
+                            }
+                            Row(
+                                Modifier
+                                    .align(Alignment.TopEnd)
+                                    .padding(8.dp)
+                                    .clip(CircleShape)
+                                    .background(if (pub != null) Color(0xCC10B981) else Color(0xB318181B))
+                                    .padding(horizontal = 8.dp, vertical = 3.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Text(
+                                    if (pub != null) (if (Lang.en) "Published" else "منشور") else (if (Lang.en) "Draft" else "جاهز"),
+                                    color = Color.White,
+                                    fontSize = 10.sp,
+                                    fontWeight = FontWeight.SemiBold,
+                                    maxLines = 1,
+                                )
+                            }
+                        }
+                        Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                            Text(name, color = W.ink, fontSize = 13.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            Text(
+                                listOfNotNull(
+                                    if (vers > 0) (if (Lang.en) "v$vers" else "الإصدار $vers") else null,
+                                    pubUrl?.removePrefix("https://")?.removePrefix("http://"),
+                                ).joinToString(" · ").ifBlank { if (Lang.en) "Ready to edit" else "جاهز للتعديل" },
+                                color = W.muted,
+                                fontSize = 11.sp,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                            Text(
+                                if (Lang.en) "Open project" else "افتح المشروع",
+                                color = W.ink,
+                                fontSize = 11.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                modifier = Modifier.padding(top = 2.dp),
+                            )
+                        }
                     }
                 }
             }
-            Spacer(Modifier.height(24.dp))
+            Spacer(Modifier.height(28.dp))
         }
         return
     }
@@ -113,10 +183,9 @@ object BuildProjects { var hasAny by mutableStateOf(false); var list by mutableS
             }
         }
         Spacer(Modifier.height(8.dp))
-        Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        Row(Modifier.fillMaxWidth().background(Color.Transparent).horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             visible.forEach { t ->
-                Row(Modifier.clip(RoundedCornerShape(16.dp)).background(if (IsDark) Color(0xE6131620) else Color(0xE6FFFFFF))
-                    .border(1.dp, if (IsDark) Color(0xFF27272A) else Color(0xE6E4E4E7), RoundedCornerShape(16.dp))
+                Row(Modifier.najeEmptyCard(16.dp)
                     .clickable { onPick(t.prompt) }.padding(horizontal = 12.dp, vertical = 8.dp),
                     verticalAlignment = Alignment.CenterVertically) {
                     Text(t.icon, fontSize = 14.sp)

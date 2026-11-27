@@ -44,14 +44,21 @@ private sealed class Blk { data class Code(val lang: String, val body: String, v
 private fun cells(l: String) = l.trim().trim('|').split('|').map { it.trim() }
 private val tableSep = Regex("^\\s*\\|?\\s*:?-{2,}:?\\s*(\\|\\s*:?-{2,}:?\\s*)*\\|?\\s*$")
 
+/** True inside black assistant bubbles (Build, Agent, Brand, Bot, CV) so prose text renders white. */
+val LocalOnDarkBubble = androidx.compose.runtime.compositionLocalOf { false }
+
 private fun parse(text: String): List<Blk> {
     val out = mutableListOf<Blk>(); val buf = StringBuilder(); val lines = text.lines(); var i = 0
     fun flush() { if (buf.isNotBlank()) out.add(Blk.Prose(buf.toString().trimEnd('\n'))); buf.clear() }
     while (i < lines.size) { val l = lines[i]; val t = l.trimStart()
         when {
-            t.startsWith("```") -> { flush(); val lang = t.removePrefix("```").trim().substringBefore(' '); val c = StringBuilder(); i++
-                while (i < lines.size && !lines[i].trimStart().startsWith("```")) { c.append(lines[i]).append('\n'); i++ }
-                val closed = i < lines.size && lines[i].trimStart().startsWith("```")
+            t.startsWith("```") || t.startsWith("~~~") -> {
+                flush()
+                val fence = if (t.startsWith("~~~")) "~~~" else "```"
+                val lang = t.removePrefix(fence).trim().substringBefore(' ').substringBefore('{').trim().lowercase()
+                val c = StringBuilder(); i++
+                while (i < lines.size && !lines[i].trimStart().startsWith(fence)) { c.append(lines[i]).append('\n'); i++ }
+                val closed = i < lines.size && lines[i].trimStart().startsWith(fence)
                 out.add(Blk.Code(lang, c.toString().trimEnd(), live = !closed)); i++; continue }   // unclosed fence (cut output) still renders as code
             t.startsWith("<svg", ignoreCase = true) -> { flush(); val s = StringBuilder(l).append('\n'); var closed = t.contains("</svg>", ignoreCase = true); i++
                 while (!closed && i < lines.size) { val nl = lines[i]; s.append(nl).append('\n'); if (nl.contains("</svg>", ignoreCase = true)) closed = true; i++ }
@@ -101,28 +108,35 @@ private fun stripFig(text: String): String {
 @Composable
 fun RichText(text: String) = Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
     val reply = LocalReply.current
+    val onDark = LocalOnDarkBubble.current
+    val proseInk = if (onDark) Color.White else Ink
+    val proseMuted = if (onDark) Color(0xFFD4D4D8) else Muted
     val cleaned = stripFig(text)
     val extractedClarify = remember(cleaned) {
         if (Regex("(?:```|~~~)naje-[\\w-]+", RegexOption.IGNORE_CASE).containsMatchIn(cleaned)) null
         else extractClarificationSpecFromText(cleaned).spec
     }
     parse(cleaned).forEach { b -> when (b) {
-        is Blk.Code -> if (!NajeBlock(b.lang, b.body, b.live)) CodeBlock(b.body, b.lang)
-        is Blk.Table -> MdTable(b.rows)
-        is Blk.Quote -> Row(Modifier.height(IntrinsicSize.Min)) { Box(Modifier.width(2.dp).fillMaxHeight().background(Line)); Spacer(Modifier.width(10.dp)); Box(Modifier.weight(1f)) { Prose(b.body, Muted) } }
+        is Blk.Code -> CompositionLocalProvider(LocalOnDarkBubble provides false) {
+            if (!NajeBlock(b.lang, b.body, b.live)) CodeBlock(b.body, b.lang)
+        }
+        is Blk.Table -> CompositionLocalProvider(LocalOnDarkBubble provides false) { MdTable(b.rows) }
+        is Blk.Quote -> Row(Modifier.height(IntrinsicSize.Min)) { Box(Modifier.width(2.dp).fillMaxHeight().background(if (onDark) Color(0x55FFFFFF) else Line)); Spacer(Modifier.width(10.dp)); Box(Modifier.weight(1f)) { Prose(b.body, proseMuted) } }
         is Blk.Math -> MathBlock(b.body)
         Blk.Rule -> NajeDivider(Modifier.padding(vertical = 8.dp))
         is Blk.Prose -> if (extractedClarify != null) {
             val lead = remember(b.body) { stripClarificationQuestionsFromMarkdown(b.body) }
-            if (lead.isNotBlank()) Prose(lead, Ink)
+            if (lead.isNotBlank()) Prose(lead, proseInk)
         } else {
-            Prose(b.body, Ink)
+            Prose(b.body, proseInk)
         } } }
     if (extractedClarify != null) {
-        NajeClarificationCard(
-            spec = extractedClarify,
-            onSubmitPlan = { compiled, _ -> reply(compiled) },
-        )
+        CompositionLocalProvider(LocalOnDarkBubble provides false) {
+            NajeClarificationCard(
+                spec = extractedClarify,
+                onSubmitPlan = { compiled, _ -> reply(compiled) },
+            )
+        }
     }
 }
 
@@ -130,6 +144,9 @@ fun RichText(text: String) = Column(verticalArrangement = Arrangement.spacedBy(1
 val LocalProseSelectable = androidx.compose.runtime.compositionLocalOf { true }
 @Composable private fun Prose(b: String, color: Color) { if (LocalProseSelectable.current) SelectionContainer { ProseBody(b, color) } else ProseBody(b, color) }
 @Composable private fun ProseBody(b: String, color: Color) = run { Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+    val onDark = LocalOnDarkBubble.current
+    val headingColor = if (onDark) Color.White else Ink
+    val bulletColor = if (onDark) Color(0xFFA1A1AA) else Muted
     val body = MaterialTheme.typography.bodyLarge.copy(textDirection = TextDirection.Content, fontSize = 15.5.sp, lineHeight = 27.sp, letterSpacing = 0.sp)
     b.lines().forEach { raw -> val l = raw.trimEnd()
         val lm = Regex("^(\\s*)([-*•]|\\d+[.)])\\s+").find(l)
@@ -146,9 +163,9 @@ val LocalProseSelectable = androidx.compose.runtime.compositionLocalOf { true }
                 true
             } == true -> Unit
             l.startsWith("#") -> { val lvl = l.takeWhile { it == '#' }.length
-                Text(inline(l.trimStart('#', ' ')), Modifier.padding(top = if (lvl <= 2) 10.dp else 2.dp), style = (if (lvl <= 2) MaterialTheme.typography.titleLarge else MaterialTheme.typography.titleMedium).copy(textDirection = TextDirection.Content), color = Ink) }
+                Text(inline(l.trimStart('#', ' ')), Modifier.padding(top = if (lvl <= 2) 10.dp else 2.dp), style = (if (lvl <= 2) MaterialTheme.typography.titleLarge else MaterialTheme.typography.titleMedium).copy(textDirection = TextDirection.Content), color = headingColor) }
             lm != null -> Row(Modifier.padding(start = (lm.groupValues[1].length / 2 * 14).dp)) { val mk = lm.groupValues[2]
-                Text(if (mk.first().isDigit()) mk.trimEnd(')').let { if (it.endsWith('.')) it else "$it." } else if (lm.groupValues[1].isEmpty()) "•" else "◦", color = Muted, modifier = Modifier.width(24.dp), style = body)
+                Text(if (mk.first().isDigit()) mk.trimEnd(')').let { if (it.endsWith('.')) it else "$it." } else if (lm.groupValues[1].isEmpty()) "•" else "◦", color = bulletColor, modifier = Modifier.width(24.dp), style = body)
                 val after = l.substring(lm.range.last + 1); val lets = after.filter { it.isLetter() }; val latin = lets.isNotEmpty() && lets.count { it in 'A'..'Z' || it in 'a'..'z' }.toDouble() / lets.length > 0.6
                 Text(inline(after), color = color, style = body.copy(textDirection = if (latin) TextDirection.Ltr else TextDirection.Content), textAlign = if (latin) TextAlign.Start else TextAlign.Unspecified) }
             else -> Text(inline(l), color = color, style = body)
@@ -187,7 +204,11 @@ private fun NajeFollowUpPromptButton(text: String, onSelect: (String) -> Unit) {
 
 @Composable internal fun najeInlineAnnotated(s: String): AnnotatedString = inline(s)
 
-@Composable private fun inline(s: String): AnnotatedString { val code = Raised; val link = MaterialTheme.colorScheme.primary
+@Composable private fun inline(s: String): AnnotatedString {
+    val onDark = LocalOnDarkBubble.current
+    val code = if (onDark) Color(0x2EFFFFFF) else Raised
+    val link = if (onDark) Color(0xFF93C5FD) else MaterialTheme.colorScheme.primary
+    val mutedCol = if (onDark) Color(0xFFA1A1AA) else Muted
     return buildAnnotatedString { var rest = s
         val rx = Regex("\\*\\*(.+?)\\*\\*|`([^`]+)`|\\[([^\\]]+)]\\((https?://[^)\\s]+)\\)|(https?://[^\\s)]+)|(?<![\\w*])\\*([^*\\s][^*]*?)\\*(?!\\w)|\\[(\\d{1,2})]|~~(.+?)~~|\\$([^$\\s](?:[^$]{0,38}[^$\\s])?)\\$|\\\\\\((.+?)\\\\\\)")
         while (true) { val m = rx.find(rest) ?: break; append(rest.substring(0, m.range.first)); val g = m.groupValues
@@ -197,14 +218,14 @@ private fun NajeFollowUpPromptButton(text: String, onSelect: (String) -> Unit) {
                 g[3].isNotEmpty() -> {
                     withLink(LinkAnnotation.Url(g[4], TextLinkStyles(SpanStyle(color = link, textDecoration = TextDecoration.Underline)))) { append(g[3]) }
                     val host = runCatching { java.net.URI(g[4]).host?.removePrefix("www.") }.getOrNull()
-                    if (!host.isNullOrBlank() && !g[3].contains(host, ignoreCase = true)) withStyle(SpanStyle(color = Muted, fontSize = 12.sp)) { append(" · $host") }
+                    if (!host.isNullOrBlank() && !g[3].contains(host, ignoreCase = true)) withStyle(SpanStyle(color = mutedCol, fontSize = 12.sp)) { append(" · $host") }
                 }
                 g[5].isNotEmpty() -> withLink(LinkAnnotation.Url(g[5], TextLinkStyles(SpanStyle(color = link, textDecoration = TextDecoration.Underline)))) { append(g[5].removePrefix("https://").removePrefix("http://").removePrefix("www.").let { if (it.length > 38) it.take(36) + "…" else it }) }
                 g[6].isNotEmpty() -> withStyle(SpanStyle(fontStyle = FontStyle.Italic)) { append(g[6]) }
                 g[8].isNotEmpty() -> withStyle(SpanStyle(textDecoration = TextDecoration.LineThrough)) { append(g[8]) }
                 g[9].isNotEmpty() -> withStyle(SpanStyle(fontFamily = FontFamily.Serif, fontStyle = FontStyle.Italic)) { append(texToUnicode(g[9])) }
                 g[10].isNotEmpty() -> withStyle(SpanStyle(fontFamily = FontFamily.Serif, fontStyle = FontStyle.Italic)) { append(texToUnicode(g[10])) }
-                else -> withStyle(SpanStyle(fontSize = 11.sp, color = Muted, baselineShift = androidx.compose.ui.text.style.BaselineShift.Superscript, fontWeight = FontWeight.Medium)) { append(g[7]) }   // citation mark
+                else -> withStyle(SpanStyle(fontSize = 11.sp, color = mutedCol, baselineShift = androidx.compose.ui.text.style.BaselineShift.Superscript, fontWeight = FontWeight.Medium)) { append(g[7]) }   // citation mark
             }
             rest = rest.substring(m.range.last + 1) }
         append(rest) } }
@@ -222,9 +243,10 @@ private fun NajeFollowUpPromptButton(text: String, onSelect: (String) -> Unit) {
 
 @Composable private fun MathBlock(m: String) {
     val tex = texToUnicode(m)
+    val onDark = LocalOnDarkBubble.current
     CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
         Box(Modifier.fillMaxWidth().padding(vertical = 6.dp).horizontalScroll(rememberScrollState())) {
-            Text(tex, fontFamily = FontFamily.Serif, fontStyle = FontStyle.Italic, fontSize = 20.sp, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth())
+            Text(tex, color = if (onDark) Color.White else Ink, fontFamily = FontFamily.Serif, fontStyle = FontStyle.Italic, fontSize = 20.sp, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth())
         }
     }
 }

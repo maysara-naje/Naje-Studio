@@ -2589,8 +2589,10 @@ fun SourceLibrary(ws: String?, preview: Boolean, onClose: () -> Unit) {
                                         "najeSource" -> Unit
                                         "najeCv" -> { onClose(); OpenStudio.id = "cv" }
                                         "najePrompt" -> { onClose(); OpenStudio.id = "prompt" }
+                                        "build" -> { onClose(); OpenStudio.id = "build" }
+                                        "uidesign", "ui" -> { onClose(); OpenStudio.id = "uidesign" }
                                         "agent" -> { onClose(); OpenStudio.id = "agent" }
-                                        "najeDeveloper" -> { onClose(); OpenStudio.id = "dev" }
+                                        "najeDeveloper" -> { onClose(); OpenStudio.id = "developer" }
                                         "najeBrand" -> { onClose(); OpenStudio.id = "brand" }
                                         "creative" -> { onClose(); OpenStudio.id = "creative" }
                                         else -> {
@@ -3375,7 +3377,8 @@ private val NAJE_SOURCE_MODE_CHIPS: List<SourceModeChipSpec> by lazy {
     listOf(
         SourceModeChipSpec("text", "text", "دردشة نصوص", "Text Chat", LuMessageSquare),
         SourceModeChipSpec("prompt", "najePrompt", "صياغة برومبت", "Craft Prompt", LuWandSparkles),
-        SourceModeChipSpec("ui", "ui", "بناء المواقع والتطبيقات", "Build Web UI", LuSourceLayout),
+        SourceModeChipSpec("build", "build", "بناء تطبيقات ومواقع", "Build Apps & Sites", LuHammer),
+        SourceModeChipSpec("ui", "uidesign", "تصميم الواجهات", "UI Design", LuSourceLayout),
         SourceModeChipSpec("image", "image", "توليد صور", "Create Images", LuImage),
         SourceModeChipSpec("video", "video", "توليد فيديو", "Generate Video", LuFilm),
         SourceModeChipSpec("agent", "agent", "وكيل ناجي", "Naje Agent", LuSourceBot),

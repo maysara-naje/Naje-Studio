@@ -251,13 +251,34 @@ private val PHRASES_AR = listOf(
 )
 private val PHRASES_EN = listOf("How can I help you today?", "Ready to bring your ideas and projects to life.", "What would you like to start with?", "Ask a question, write content, or explore solutions.", "Here with you every step of the way.")
 
+/** Session-level guard: welcome-back / time greeting is shown only once per app session on the empty state. */
+object SessionGreeting {
+    @Volatile var shown = false
+}
+
+private val REPEATED_WELCOME_BACK_RE = Regex(
+    """^(?:\s*(?:أهلاً|أهلا|أهلًا|مرحباً|مرحبا|مرحبًا)\s+بك\s+(?:مجدداً|مجددا|مجددًا)\s*[!،,.:\-—–]*\s*|\s*welcome\s+back[!,.:\-—–]*\s*)+""",
+    setOf(RegexOption.IGNORE_CASE),
+)
+
+/** Strip repeated "أهلاً بك مجدداً" / "Welcome back" prefixes from assistant messages. */
+fun stripRepeatedWelcomeBack(text: String): String {
+    if (text.isBlank()) return text
+    val cleaned = text.replaceFirst(REPEATED_WELCOME_BACK_RE, "").trimStart()
+    return if (cleaned.isNotBlank()) cleaned else text
+}
+
 fun webGreeting(hour: Int) = when (hour) { in 4..11 -> if (Lang.en) "Good morning" else "صباح الخير"; in 12..16 -> if (Lang.en) "Good afternoon" else "طاب يومك"
     in 17..21 -> if (Lang.en) "Good evening" else "مساء الخير"; else -> if (Lang.en) "Good night" else "طابت ليلتك" }
 
-/** web TextChatPanel welcome: time-aware greeting (system default font) + rotating subline (4200ms) + starter chips. */
+/** web TextChatPanel welcome: time-aware greeting (shown once per session on the empty state) + rotating subline (4200ms) + starter chips. */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable fun AiWelcome(modifier: Modifier, name: String, pick: (String) -> Unit, sendNow: (String) -> Unit = pick, typing: Boolean = false) {
     val still = androidx.compose.ui.platform.LocalInspectionMode.current || PreviewFlags.screen != null
+    val showGreeting = remember(still) { if (still) true else !SessionGreeting.shown }
+    DisposableEffect(showGreeting, still) {
+        onDispose { if (!still && showGreeting) SessionGreeting.shown = true }
+    }
     val hour = remember { if (PreviewFlags.hour >= 0) PreviewFlags.hour else java.util.Calendar.getInstance().get(java.util.Calendar.HOUR_OF_DAY) }
     val phrases = if (Lang.en) PHRASES_EN else PHRASES_AR
     var pi by remember { mutableIntStateOf(if (still) 4 else 0) }
@@ -289,8 +310,12 @@ fun webGreeting(hour: Int) = when (hour) { in 4..11 -> if (Lang.en) "Good mornin
         }
     }
     else Column(Modifier.fillMaxWidth().heightIn(min = room).verticalScroll(rememberScrollState()).padding(horizontal = if (isWide) 16.dp else 4.dp, vertical = 8.dp), verticalArrangement = Arrangement.Center, horizontalAlignment = Alignment.CenterHorizontally) {
-        Text(webGreeting(hour) + (if (Lang.en) ", " else "، ") + name, color = Tw.ink, fontFamily = FontFamily.Default, fontWeight = FontWeight.Normal,
-            fontSize = if (isWide) 36.sp else 24.sp, lineHeight = if (isWide) 44.sp else 32.sp, letterSpacing = (-0.5).sp, textAlign = TextAlign.Center)
+        Text(
+            if (showGreeting) webGreeting(hour) + (if (Lang.en) ", " else "، ") + name
+            else if (Lang.en) "How can I help you?" else "كيف بقدر أساعدك؟",
+            color = Tw.ink, fontFamily = FontFamily.Default, fontWeight = FontWeight.Normal,
+            fontSize = if (isWide) 36.sp else 24.sp, lineHeight = if (isWide) 44.sp else 32.sp, letterSpacing = (-0.5).sp, textAlign = TextAlign.Center,
+        )
         // Live line (round 2): if the server is running a mission for this user, show what Naje is actually doing now
         // (mission title + the running step, from autonoma_missions). Only when nothing runs do the capability phrases rotate.
         var now by remember { mutableStateOf<String?>(if (PreviewFlags.sub == "now") (if (Lang.en) "Working on: Perfume landing page · step 2 of 3 · Generating product images" else "عم يشتغل على: صفحة هبوط للعطر · خطوة ٢ من ٣ · توليد صور المنتج") else null) }
@@ -345,7 +370,7 @@ fun webGreeting(hour: Int) = when (hour) { in 4..11 -> if (Lang.en) "Good mornin
     }
 }
 
-/** Website TextChatPanel starter: rounded-xl (12dp) bg-[#f8f8fa] dark:bg-[#131620] border-zinc-200/90 dark:border-zinc-800/90, active:scale-97. */
+/** Empty-state / suggestion card: slightly distinct tone from background + professional attached shadow. */
 @Composable internal fun StarterChip(label: String, icon: ImageVector, ghost: Boolean = false, fill: Boolean = false, wide: Boolean = false, onClick: () -> Unit) {
     val chipShape = RoundedCornerShape(12.dp)
     val iconShape = RoundedCornerShape(if (wide) 8.dp else 6.dp)
@@ -353,10 +378,10 @@ fun webGreeting(hour: Int) = when (hour) { in 4..11 -> if (Lang.en) "Good mornin
         Modifier
             .then(if (fill) Modifier.fillMaxWidth() else Modifier)
             .pressScale(.97f)
-            .then(if (!ghost && !IsDark) Modifier.shadow(1.dp, chipShape, ambientColor = Color(0x0D000000), spotColor = Color(0x0D000000)) else Modifier)
-            .clip(chipShape)
-            .background(if (ghost) Color.Transparent else Tw.elevated)
-            .border(1.dp, if (ghost) Tw.border90.copy(alpha = .5f) else Tw.border90, chipShape)
+            .then(
+                if (ghost) Modifier.clip(chipShape).background(Color.Transparent).border(1.dp, Tw.border90.copy(alpha = .5f), chipShape)
+                else Modifier.najeEmptyCard(12.dp)
+            )
             .clickable(onClick = onClick)
             .padding(horizontal = if (wide) 14.dp else 10.dp, vertical = if (wide) 8.dp else 6.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -388,11 +413,12 @@ fun webGreeting(hour: Int) = when (hour) { in 4..11 -> if (Lang.en) "Good mornin
 val W_MODES get() = listOf(
     "text" to (if (Lang.en) "Text Chat" else "دردشة نصوص"),
     "studio:prompt" to (if (Lang.en) "Craft Prompt" else "صياغة برومبت"),
-    "ui" to (if (Lang.en) "Build Web UI" else "بناء المواقع والتطبيقات"),
+    "studio:build" to (if (Lang.en) "Build Apps & Sites" else "بناء تطبيقات ومواقع"),
+    "studio:uidesign" to (if (Lang.en) "UI Design" else "تصميم الواجهات"),
     "image" to (if (Lang.en) "Create Images" else "توليد صور"),
     "video" to (if (Lang.en) "Generate Video" else "توليد فيديو"),
     "studio:agent" to (if (Lang.en) "Naje Agent" else "وكيل ناجي"),
-    "studio:dev" to (if (Lang.en) "Upgrade My Project" else "طور مشروع الحالي"),
+    "studio:developer" to (if (Lang.en) "Naje Developer" else "ناجي المطوّر"),
     "studio:source" to (if (Lang.en) "From Sources" else "من مصادرك"),
     "studio:brand" to (if (Lang.en) "Naje Brand" else "ناجي براند"),
     "studio:creative" to (if (Lang.en) "Creative Studio" else "الاستوديو الإبداعي"),
@@ -458,8 +484,10 @@ val W_MODES get() = listOf(
         val on = id == current ||
             (id == "text" && current == "general") ||
             (id == "studio:prompt" && (current == "prompt" || current == "najePrompt")) ||
+            (id == "studio:build" && (current == "build" || current == "najeBuild")) ||
+            (id == "studio:uidesign" && (current == "uidesign" || current == "ui")) ||
             (id == "studio:agent" && (current == "agent" || current == "najeAgent")) ||
-            (id == "studio:dev" && (current == "dev" || current == "najeDeveloper")) ||
+            (id == "studio:developer" && (current == "developer" || current == "dev" || current == "najeDeveloper")) ||
             (id == "studio:source" && (current == "source" || current == "najeSource")) ||
             (id == "studio:brand" && (current == "brand" || current == "najeBrand")) ||
             (id == "studio:creative" && current == "creative") ||
@@ -467,11 +495,12 @@ val W_MODES get() = listOf(
         val icon = when (id) {
             "text" -> LuMessageSquare
             "studio:prompt" -> LuWandSparkles
-            "ui" -> LuLayoutPanel
+            "studio:build" -> LuHammer
+            "studio:uidesign", "ui" -> LuLayoutPanel
             "image" -> LuImage
             "video" -> LuFilm
             "studio:agent" -> LuBotIcon
-            "studio:dev" -> LuCode2
+            "studio:developer" -> LuCode2
             "studio:source" -> LuBookOpen
             "studio:brand" -> LuPalette
             "studio:creative" -> LuSparkles
@@ -484,8 +513,8 @@ val W_MODES get() = listOf(
         val bg = when {
             on && dark -> Color.White
             on -> Color(0xFF18181B)
-            dark -> Color(0xFF131620)
-            else -> Color.White
+            dark -> Color(0xCC131620)
+            else -> Color(0xDEFFFFFF)
         }
         val borderCol = when {
             on -> bg
@@ -1102,7 +1131,7 @@ fun UiBillingReceiptCard(
                             color = rowCol,
                             fontSize = 12.sp,
                         )
-                        if (codeTokensFormatted.isNotEmpty()) {
+                        if ((UserFlags.admin || UserTier.isAdmin) && codeTokensFormatted.isNotEmpty()) {
                             Text(
                                 "($codeTokensFormatted ${if (en) "tokens" else "رمز"})",
                                 color = metaCol,
@@ -1282,7 +1311,7 @@ fun UiBillingReceiptCard(
                             modifier = Modifier.weight(1f).padding(start = 8.dp),
                         )
                     }
-                    if ((breakdown.code.inputTokens ?: 0) > 0) {
+                    if ((UserFlags.admin || UserTier.isAdmin) && (breakdown.code.inputTokens ?: 0) > 0) {
                         Row(
                             Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.SpaceBetween,
@@ -1489,7 +1518,8 @@ private val LuStarFilled: ImageVector by lazy {
                             fontWeight = FontWeight.SemiBold,
                         )
                     }
-                    if (hasUsage) {
+                    val isAdmin = UserFlags.admin || UserTier.isAdmin
+                    if (isAdmin && hasUsage) {
                         Box(Modifier.fillMaxWidth().height(1.dp).background(if (dark) Color(0xFF27272A) else Color(0xB3E4E4E7)))
                         val tokCol = if (dark) Color(0xFFA1A1AA) else Color(0xFF52525B)
                         Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
@@ -1506,7 +1536,7 @@ private val LuStarFilled: ImageVector by lazy {
                             }
                         }
                     }
-                    if (usageLines.isNotEmpty()) {
+                    if (isAdmin && usageLines.isNotEmpty()) {
                         Box(Modifier.fillMaxWidth().height(1.dp).background(if (dark) Color(0xFF27272A) else Color(0xB3E4E4E7)))
                         val tokCol = if (dark) Color(0xFFA1A1AA) else Color(0xFF52525B)
                         Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
@@ -1544,11 +1574,12 @@ fun sameTypeStartLabel(type: String?, en: Boolean = Lang.en): String = when (typ
     "image" -> if (en) "Start Image Chat" else "بدء دردشة توليد الصور"
     "video" -> if (en) "Start Video Chat" else "بدء دردشة توليد الفيديو"
     "voice" -> if (en) "Start Voice Studio" else "بدء دردشة استوديو الصوت"
-    "ui" -> if (en) "Start Web Builder" else "بدء دردشة بناء المواقع"
+    "build", "najeBuild", "naje-build" -> if (en) "Start Naje Build" else "بدء دردشة ناجي بيلد"
+    "uidesign", "ui", "ui-design" -> if (en) "Start UI Design" else "بدء تصميم الواجهات"
     "document" -> if (en) "Start Document Chat" else "بدء دردشة المستندات"
     "design" -> if (en) "Start Creative Design" else "بدء دردشة التصميم الإبداعي"
     "cv", "najeCv" -> if (en) "Start CV Chat" else "بدء دردشة السيرة الذاتية"
-    "dev", "najeDeveloper" -> if (en) "Start Developer Chat" else "بدء دردشة مطور ناجي"
+    "developer", "dev", "najeDeveloper" -> if (en) "Start Developer Chat" else "بدء دردشة مطور ناجي"
     "source", "najeSource" -> if (en) "Start Source Chat" else "بدء دردشة ناجي من مصادرك"
     "prompt", "najePrompt" -> if (en) "Start Prompt Chat" else "بدء دردشة هندسة الأوامر"
     "agent" -> if (en) "Start Naje Agent" else "بدء دردشة وكيل ناجي"
@@ -2232,13 +2263,33 @@ fun ChatOptionsMenuSheet(
                         .clip(RoundedCornerShape(12.dp))
                         .background(Color(0xFFE11D48).copy(alpha = if (isDeleting) 0.5f else 1f))
                         .clickable(enabled = !isDeleting) {
-                            isDeleting = true
-                            if (chatId != null && !preview) {
-                                PendingChatDelete.schedule(chatId, displayTitle, kotlinx.coroutines.MainScope(), ctx.applicationContext) { }
+                            if (chatId == null || preview) {
+                                onDeleted()
+                                onChanged()
+                                dismiss()
+                                return@clickable
                             }
-                            onDeleted()
-                            onChanged()
-                            dismiss()
+                            isDeleting = true
+                            scope.launch {
+                                val res = PendingChatDelete.deleteNow(chatId, chatType, ctx.applicationContext)
+                                isDeleting = false
+                                if (res.isSuccess) {
+                                    android.widget.Toast.makeText(
+                                        ctx,
+                                        if (en) "Chat deleted" else "تم حذف المحادثة",
+                                        android.widget.Toast.LENGTH_SHORT,
+                                    ).show()
+                                    onDeleted()
+                                    onChanged()
+                                    dismiss()
+                                } else {
+                                    android.widget.Toast.makeText(
+                                        ctx,
+                                        if (en) "Couldn't delete the chat. Try again." else "ما زبط حذف المحادثة، جرّب كمان مرة",
+                                        android.widget.Toast.LENGTH_SHORT,
+                                    ).show()
+                                }
+                            }
                         }
                         .padding(horizontal = 16.dp, vertical = 8.dp),
                     contentAlignment = Alignment.Center,
@@ -2335,8 +2386,19 @@ private fun pinShortcut(ctx: android.content.Context, id: String?, title: String
 /** Drawer recent-chat row (web Dashboard sidebar): h36 r8, 22dp type tile (brand tint), amber pin, title 12/600 #18181B. Long-press = chat actions. */
 @OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
 @Composable fun WChatRow(title: String, type: String, pinned: Boolean, onOpen: () -> Unit, onMenu: () -> Unit) {
-    val (ic, c) = when (type) { "image" -> LuImage to Color(0xFFDB2777); "video" -> LuFilm to Color(0xFF7C3AED); "ui" -> LuMonitor to Color(0xFF059669)
-        "voice" -> LuMic to Color(0xFFEA580C); "document" -> LuFileText to Color(0xFF0891B2); "text", "general" -> LuSparkles to Color(0xFF2563EB); "brand" -> LuPalette to Color(0xFFC2410C); else -> LuLayoutGrid to W.icon }
+    val (ic, c) = when (type) {
+        "image" -> LuImage to Color(0xFFDB2777)
+        "video" -> LuFilm to Color(0xFF7C3AED)
+        "build", "najeBuild", "naje-build" -> LuHammer to Color(0xFF18181B)
+        "agent", "najeAgent", "naje-agent" -> LuBotIcon to Color(0xFF4F46E5)
+        "developer", "dev", "najeDeveloper" -> LuCode2 to Color(0xFF059669)
+        "uidesign", "ui", "ui-design" -> LuLayoutPanel to Color(0xFF0284C7)
+        "voice" -> LuMic to Color(0xFFEA580C)
+        "document" -> LuFileText to Color(0xFF0891B2)
+        "text", "general" -> LuSparkles to Color(0xFF2563EB)
+        "brand" -> LuPalette to Color(0xFFC2410C)
+        else -> LuLayoutGrid to W.icon
+    }
     val hap = androidx.compose.ui.platform.LocalHapticFeedback.current
     Row(Modifier.fillMaxWidth().height(36.dp).clip(RoundedCornerShape(8.dp)).combinedClickable(onClick = onOpen, onLongClick = { hap.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.LongPress); onMenu() })
         .padding(horizontal = 10.dp), verticalAlignment = Alignment.CenterVertically) {

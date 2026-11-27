@@ -87,6 +87,7 @@ private val SHAPES = listOf("circle", "square", "arrow", "line", "heart", "star"
 
 /** Full-screen image tools: look, mark a region to remove, reframe, draw, or describe an edit. */
 @Composable fun ImageStudio(url: String, dismiss: () -> Unit, onVote: ((String) -> Unit)? = null, voted: String? = null, fav: Boolean? = null, onFav: (() -> Unit)? = null) {
+    val normUrl = remember(url) { normalizeMediaUrl(url) }
     val ctx = LocalContext.current
     val scope = rememberCoroutineScope()
     val view = androidx.compose.ui.platform.LocalView.current
@@ -147,9 +148,28 @@ private val SHAPES = listOf("circle", "square", "arrow", "line", "heart", "star"
         Box(Modifier.fillMaxSize().background(Color.Black)) {
             if (mode == StudioMode.Edit) EditPane(url, note, { note = it }, pins, { pins.add(it); Haptic.tick(view) }, { if (pins.isNotEmpty()) { pins.removeAt(pins.lastIndex); Haptic.tick(view) } }, ::t)
             else Box(Modifier.fillMaxSize().padding(top = 92.dp, bottom = if (mode == StudioMode.View) 128.dp else 150.dp), contentAlignment = Alignment.Center) {
-                Box(Modifier.fillMaxSize().onSizeChanged { box = it }) {
-                    AsyncImage(imageModel(url), null, Modifier.fillMaxSize().clip(RoundedCornerShape(22.dp)), contentScale = ContentScale.Fit,
-                        onSuccess = { intrinsic = it.painter.intrinsicSize })
+                Box(Modifier.fillMaxSize().onSizeChanged { box = it }, contentAlignment = Alignment.Center) {
+                    var imgFailed by remember(normUrl) { mutableStateOf(false) }
+                    var imgTick by remember(normUrl) { mutableIntStateOf(0) }
+                    if (imgFailed) {
+                        Column(
+                            Modifier.clickable { imgFailed = false; imgTick++ }.padding(24.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                        ) {
+                            Icon(Icons.Outlined.Refresh, t("إعادة المحاولة", "Retry"), tint = Color.White, modifier = Modifier.size(32.dp))
+                            Text(t("تعذّر تحميل الصورة — اضغط لإعادة المحاولة", "Couldn't load image — tap to retry"), color = Color.White.copy(alpha = .85f), fontSize = 14.sp, modifier = Modifier.padding(top = 8.dp))
+                        }
+                    } else key(imgTick) {
+                        coil.compose.SubcomposeAsyncImage(
+                            model = imageModel(normUrl, px = 1600, crossfade = false),
+                            contentDescription = null,
+                            modifier = Modifier.fillMaxSize().clip(RoundedCornerShape(22.dp)),
+                            contentScale = ContentScale.Fit,
+                            loading = { Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { CircularProgressIndicator(color = Color.White, strokeWidth = 2.5.dp) } },
+                            onSuccess = { intrinsic = it.painter.intrinsicSize },
+                            onError = { imgFailed = true },
+                        )
+                    }
                     if (drawing || marks.isNotEmpty() || finger != null) Canvas(Modifier.fillMaxSize().then(if (drawing) Modifier.pointerInput(drawKind, brush, drawColor) {
                         detectDragGestures(
                             onDragStart = { p -> finger = p; redo.clear(); marks.add(Mark(listOf(p), drawColor, brush, drawKind)) },
@@ -223,9 +243,9 @@ private val SHAPES = listOf("circle", "square", "arrow", "line", "heart", "star"
                     }
                 },
                 onShare = {
-                    ctx.startActivity(android.content.Intent.createChooser(android.content.Intent(android.content.Intent.ACTION_SEND).setType("text/plain").putExtra(android.content.Intent.EXTRA_TEXT, url), t("مشاركة", "Share")))
+                    ctx.startActivity(android.content.Intent.createChooser(android.content.Intent(android.content.Intent.ACTION_SEND).setType("text/plain").putExtra(android.content.Intent.EXTRA_TEXT, normUrl), t("مشاركة", "Share")))
                 },
-                onDownload = { if (url.startsWith("file://")) saveToDownloads(ctx, url) else download(ctx, url) },
+                onDownload = { if (normUrl.startsWith("file://")) saveToDownloads(ctx, normUrl) else download(ctx, normUrl) },
                 onMore = { more = true },
                 onSave = { saveDraw() },
                 drawKind = kind, shapesOpen = shapesOpen, onDrawKind = { kind = it; if (it != "shapes") shapesOpen = false }, onToggleShapes = { shapesOpen = !shapesOpen },

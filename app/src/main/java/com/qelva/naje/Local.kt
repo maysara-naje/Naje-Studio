@@ -139,7 +139,11 @@ object Prefs {
     /** Runtime mirrors so non-Compose call sites (Haptic) stay cheap. */
     @JvmField var reduceMotionOn = false
     @JvmField var hapticsOn = true
-    fun hydrate(c: Context) { reduceMotionOn = reduceMotion(c); hapticsOn = haptics(c) }
+    fun hydrate(c: Context) {
+        reduceMotionOn = reduceMotion(c)
+        hapticsOn = haptics(c)
+        migrateLegacyBuildRecords(c)
+    }
     fun livePersona(c: Context) = p(c).getString("live_persona", "assistant") ?: "assistant"
     fun setLivePersona(c: Context, v: String) = p(c).edit().putString("live_persona", v).apply()
     fun lastChatType(c: Context) = p(c).getString("last_chat_type", "text") ?: "text"
@@ -171,9 +175,72 @@ object Prefs {
     fun markRunSeen(c: Context, id: String) {
         val s = seenCompletedRuns(c).toMutableSet(); s.add(id); p(c).edit().putStringSet("seen_runs", s).apply()
     }
-    /** Naje Build inner tab: "agent" (Build) or "dev" (Code). One door in the hub. */
-    fun buildMode(c: Context) = p(c).getString("build_mode", "agent") ?: "agent"
-    fun setBuildMode(c: Context, id: String) = p(c).edit().putString("build_mode", id).apply()
+    /**
+     * One-time migration from the old merged "agent" + build_mode preference into distinct studio ids:
+     * legacy build_mode == "dev" -> "developer", else -> "build".
+     */
+    fun migrateLegacyBuildRecords(c: Context) {
+        val sp = p(c)
+        if (sp.getBoolean("migrated_nov27_split_v1", false)) return
+        val legacyMode = sp.getString("build_mode", null)
+        val migratedStudio = if (legacyMode == "dev") "developer" else "build"
+
+        // 1. Migrate LastChat snapshot (naje_last_chat)
+        val lc = c.applicationContext.getSharedPreferences("naje_last_chat", Context.MODE_PRIVATE)
+        if (lc.getBoolean("saved", false)) {
+            val sid = lc.getString("studioId", null)
+            val ty = lc.getString("type", null)
+            val nextSid = when (sid) {
+                "dev", "najeDeveloper", "naje-developer" -> "developer"
+                "agent" -> migratedStudio
+                "ui", "ui-design" -> "uidesign"
+                else -> sid
+            }
+            val nextTy = when (ty) {
+                "dev", "najeDeveloper", "naje-developer" -> "developer"
+                "ui", "ui-design" -> "uidesign"
+                else -> ty
+            }
+            lc.edit().apply {
+                if (nextSid != null) putString("studioId", nextSid)
+                if (nextTy != null) putString("type", nextTy)
+            }.apply()
+        }
+
+        // 2. Migrate cached chat index (naje_threads)
+        runCatching {
+            val th = c.getSharedPreferences("naje_threads", Context.MODE_PRIVATE)
+            val idx = JSONArray(th.getString("index", "[]") ?: "[]")
+            var changed = false
+            for (i in 0 until idx.length()) {
+                val o = idx.optJSONObject(i) ?: continue
+                val id = o.optString("id")
+                val t = o.optString("type")
+                val title = o.optString("title")
+                val next = when {
+                    t in listOf("dev", "najeDeveloper", "naje-developer") -> "developer"
+                    t in listOf("naje-build", "najeBuild") -> "build"
+                    t == "ui" || t == "ui-design" -> "uidesign"
+                    t == "agent" && (title.startsWith("ناجي بيلد") || title.startsWith("Naje Build") || BuildPub.pidOf(c, id) != null) -> "build"
+                    t == "agent" && legacyMode == "dev" && (title.startsWith("ناجي المطوّر") || title.startsWith("Naje Developer")) -> "developer"
+                    else -> t
+                }
+                if (next != t) { o.put("type", next); changed = true }
+            }
+            if (changed) th.edit().putString("index", idx.toString()).apply()
+        }
+
+        // 3. Migrate recent_studio and drop legacy build_mode key
+        val recent = sp.getString("recent_studio", null)
+        sp.edit().apply {
+            when (recent) {
+                "dev", "najeDeveloper" -> putString("recent_studio", "developer")
+                "agent" -> putString("recent_studio", migratedStudio)
+            }
+            remove("build_mode")
+            putBoolean("migrated_nov27_split_v1", true)
+        }.apply()
+    }
     fun greetingDay(c: Context) = p(c).getString("greet_day", "") ?: ""
     fun setGreetingDay(c: Context, d: String) = p(c).edit().putString("greet_day", d).apply()
     fun welcomeGiftSeen(c: Context) = p(c).getBoolean("welcome_gift", false)

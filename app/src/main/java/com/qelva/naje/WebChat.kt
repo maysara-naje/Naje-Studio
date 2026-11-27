@@ -1021,6 +1021,11 @@ fun WebChatScreen(preview: Boolean, type: String, draft: String = "", sample: Li
                     }
                 } else {
                     activity = tr(R.string.s_bf08afd5)
+                    val targetAspectStr = if (et == "video") use.videoAspect else (IMAGE_PRESETS.firstOrNull { it.id == use.imagePreset && it.id.isNotEmpty() }?.hint ?: use.aspect)
+                    val targetAspect = parseAspectRatio(targetAspectStr)
+                    if (et in listOf("image", "video", "voice")) {
+                        MsgExtrasStore.setPendingMedia(cur.id, et, targetAspect)
+                    }
                     val myJob = newFsId(); body.put("jobId", myJob); GenSegments.reset(if (et == "video") GenSegments.expected(st.videoDur.toIntOrNull() ?: 0) else 0)
                     if (et == "document") { body.put("type", "document").put("docType", use.docFormat).put("pagesCount", use.pages.toInt()).put("slidesCount", use.slides.toIntOrNull() ?: 8).put("paperSize", use.paper) }
                     val j = Backend.call("/api/generate", body)
@@ -1028,13 +1033,12 @@ fun WebChatScreen(preview: Boolean, type: String, draft: String = "", sample: Li
                     extractComputerSessionId(j)?.let { MsgExtrasStore.setComputerSessionId(cur.id, it) }
                     // GC-038..041: read consumedBalance / newBalance / balance from /api/generate HTTP response.
                     applyUsageAndBalance(j)
-                    if (j.optString("action") == "model_upgrade_suggestion") { risk = t to j.optJSONObject("textRisk"); msgs.remove(cur); throw Done() }
-                    if (j.optBoolean("needsClarification") || j.optString("action") == "chat") { upd { it.copy(text = j.optString("message").ifBlank { j.optString("chatReply") }) }; throw Done() }
+                    if (j.optString("action") == "model_upgrade_suggestion") { MsgExtrasStore.clearPendingMedia(cur.id); risk = t to j.optJSONObject("textRisk"); msgs.remove(cur); throw Done() }
+                    if (j.optBoolean("needsClarification") || j.optString("action") == "chat") { MsgExtrasStore.clearPendingMedia(cur.id); upd { it.copy(text = j.optString("message").ifBlank { j.optString("chatReply") }) }; throw Done() }
                     val jid = j.optString("jobId").ifBlank { if (j.optString("status") == "queued" || j.optBoolean("success")) myJob else "" }
                     if (jid.isNotBlank()) {
                         if (id != null && !temp) {
                             assistantDocId = "assistant_$jid"
-                            val jobAspect = if (et == "video") use.videoAspect else (IMAGE_PRESETS.firstOrNull { it.id == use.imagePreset && it.id.isNotEmpty() }?.hint ?: use.aspect)
                             BgGenJobs.track(
                                 appCtx,
                                 BgGenJobs.Entry(
@@ -1043,7 +1047,7 @@ fun WebChatScreen(preview: Boolean, type: String, draft: String = "", sample: Li
                                     chatType = type.ifBlank { et },
                                     genType = et,
                                     prompt = raw.take(300),
-                                    aspect = jobAspect,
+                                    aspect = targetAspectStr,
                                     placeholderMsgId = cur.id,
                                 ),
                             )
@@ -1051,8 +1055,9 @@ fun WebChatScreen(preview: Boolean, type: String, draft: String = "", sample: Li
                         if (et == "video") runCatching { NotifAsk.maybe(ctx) }; activeJobId = jid; polling = true; val done = try { Backend.pollJob(jid, false, maxMs = if (et == "video") 300_000L + GenSegments.expected(st.videoDur.toIntOrNull() ?: 0) * 240_000L else 690_000L, onPlan = { lines -> if (et == "video") { val at = msgs.indexOf(cur).let { if (it < 0) msgs.size else it }; msgs.add(at, Msg("assistant", (if (Lang.en) "The director's plan:\n" else "خطة المخرج للفيديو:\n") + lines.joinToString("\n") { "• " + it }, kind = "note")) } }) { tick ->
                         val label = GenSegments.label()?.let { seg -> "$seg · $tick" } ?: tr(R.string.s_0b1afb6f, tick)
                         activity = label
+                        if (et in listOf("image", "video", "voice")) MsgExtrasStore.setPendingMedia(cur.id, et, targetAspect, label)
                         BgTasks.update(liveId, listOf(label))
-                    } } catch (e: Throwable) { if (id != null && !temp && e !is kotlinx.coroutines.CancellationException) BgGenJobs.complete(appCtx, jid); throw e } finally { polling = false; activeJobId = null }
+                    } } catch (e: Throwable) { MsgExtrasStore.clearPendingMedia(cur.id); if (id != null && !temp && e !is kotlinx.coroutines.CancellationException) BgGenJobs.complete(appCtx, jid); throw e } finally { polling = false; activeJobId = null }
                         // GC-038..041: extract consumedBalance → cur.cost and newBalance → LiveBalance from completed generation_jobs doc.
                         applyUsageAndBalance(done)
                         done.optJSONObject("computerUse")?.let { cuJson -> MsgExtrasStore.setComputerUse(cur.id, ComputerUseData.fromJson(cuJson), cuJson) }
@@ -1076,10 +1081,13 @@ fun WebChatScreen(preview: Boolean, type: String, draft: String = "", sample: Li
                         }
                         docFiles(appCtx, done.optJSONObject("documentData") ?: done.optJSONObject("result")?.optJSONObject("documentData")).takeIf { it.isNotEmpty() }?.let { fs -> upd { it.copy(media = (it.media + fs).distinct()) } }
                         if (done.optString("action") == "model_upgrade_suggestion") {
+                            MsgExtrasStore.clearPendingMedia(cur.id)
                             BgGenJobs.complete(appCtx, jid)
                             risk = t to done.optJSONObject("textRisk"); msgs.remove(cur); throw Done()
                         }
                         val resolvedMedia = extractGeneratedMedia(done, et, cur.media)
+                        resolvedMedia.forEach { u -> if (isImage(u)) MsgExtrasStore.setMediaAspect(u, targetAspect) }
+                        MsgExtrasStore.clearPendingMedia(cur.id)
                         upd { it.copy(text = done.optString("message").ifBlank { done.optString("assistantReply") }.ifBlank { tr(R.string.s_9d6429f7) }, media = resolvedMedia, remoteId = assistantDocId ?: it.remoteId) }
                         // Ensure the live chat registered by chatId has this message even if user navigated away and re-mounted a new Live instance.
                         if (id != null && !temp) {
@@ -1094,7 +1102,10 @@ fun WebChatScreen(preview: Boolean, type: String, draft: String = "", sample: Li
                         if (cur.cost == null) {
                             j.optDouble("cost").takeIf { !j.isNull("cost") && !it.isNaN() }?.let { c -> upd { it.copy(cost = c) } }
                         }
-                        upd { it.copy(text = j.optString("message").ifBlank { j.optString("assistantReply").ifBlank { j.optString("chatReply").ifBlank { outputText(j).ifBlank { tr(R.string.s_dbe22575) } } } }, media = extractGeneratedMedia(j, et, cur.media)) }
+                        val resolvedMedia = extractGeneratedMedia(j, et, cur.media)
+                        resolvedMedia.forEach { u -> if (isImage(u)) MsgExtrasStore.setMediaAspect(u, targetAspect) }
+                        MsgExtrasStore.clearPendingMedia(cur.id)
+                        upd { it.copy(text = j.optString("message").ifBlank { j.optString("assistantReply").ifBlank { j.optString("chatReply").ifBlank { outputText(j).ifBlank { tr(R.string.s_dbe22575) } } } }, media = resolvedMedia) }
                     }
                 }
             }.onFailure { e -> if (e is Done) Unit else if (e is kotlinx.coroutines.CancellationException) { aborted = true; endStatus = if (e is StallCancel) "failed" else "cancelled"; if (e is StallCancel && input.isBlank()) input = raw; if (cur.text.isBlank() && cur.media.isEmpty()) upd { it.copy(text = if (e is StallCancel) tr(R.string.ct_stalled) else tr(R.string.ct_stopped), kind = if (e is StallCancel) "error" else "note") } } else if (Insufficient.of(e) != null) { runCatching { Haptic.reject(view) }; val ins = Insufficient.of(e)!!; if (cur.text.isBlank() && cur.media.isEmpty()) { val i = msgs.indexOfFirst { it.id == cur.id }; if (i >= 0) msgs[i] = ins.toMsg() } else msgs.add(ins.toMsg()) }
@@ -1159,6 +1170,7 @@ fun WebChatScreen(preview: Boolean, type: String, draft: String = "", sample: Li
                 if (job === coroutineContext[kotlinx.coroutines.Job]) {
                     job = null; busy = false; detached = false; activity = null
                 }
+                msgs.lastOrNull { it.role == "assistant" }?.let { MsgExtrasStore.clearPendingMedia(it.id) }
                 if (LiveChats.activePending === liveHolder && !busy) LiveChats.activePending = null
                 if (track) BgTasks.finish(liveId, endStatus) else WorkLive.drop(liveId)
                 syncBgWork()
@@ -1404,7 +1416,8 @@ fun WebChatScreen(preview: Boolean, type: String, draft: String = "", sample: Li
                 }
                 // Normal chat thinking indicator: while waiting show "Thinking" with the pulsing N under it,
                 // then transition seamlessly into live snippets of the reasoning stream.
-                if (busy && !detached) item {
+                val hasInlinePending = msgs.lastOrNull()?.let { MsgExtrasStore.pendingMedia(it.id) != null } == true
+                if (busy && !detached && !hasInlinePending) item {
                     val lastMsg = msgs.lastOrNull()
                     val streaming = lastMsg?.let { it.role == "assistant" && it.text.isNotBlank() && it.media.isEmpty() } == true
                     val hasAssistantTail = lastMsg?.role == "assistant" && lastMsg.kind !in listOf("error", "insufficient", "note")

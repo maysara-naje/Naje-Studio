@@ -2688,55 +2688,105 @@ fun download(ctx: Context, url: String) {
     (ctx.getSystemService(Context.DOWNLOAD_SERVICE) as DownloadManager).enqueue(r)
     android.widget.Toast.makeText(ctx, tr(R.string.s_e34f9a42, name), android.widget.Toast.LENGTH_SHORT).show()
 }
-fun isImage(u: String) = Regex("(?i)\\.(png|jpe?g|webp|gif)(\\?|$)").containsMatchIn(u) || u.contains("/api/media")
+fun isImage(u: String): Boolean {
+    if (u.isBlank()) return false
+    if (u.startsWith("data:image/")) return true
+    if (isVideoUrl(u) || isAudioUrl(u) || isDocUrl(u)) return false
+    return Regex("(?i)\\.(png|jpe?g|webp|gif)(\\?|$)").containsMatchIn(u) || u.contains("/api/media") || u.contains("/v1/files/")
+}
+
+fun parseAspectRatio(raw: String?): Float {
+    val s = raw?.trim().orEmpty()
+    val parts = s.split(":", "/", "x", "×")
+    if (parts.size == 2) {
+        val w = parts[0].trim().toFloatOrNull()
+        val h = parts[1].trim().toFloatOrNull()
+        if (w != null && h != null && w.isFinite() && h.isFinite() && w > 0f && h > 0f) {
+            return (w / h).coerceIn(0.45f, 2.2f)
+        }
+    }
+    return 1f
+}
 
 @Composable
 fun MediaItem(url: String, voted: String? = null, fav: Boolean? = null, onVote: ((String) -> Unit)? = null, onFav: (() -> Unit)? = null) {
     val ctx = LocalContext.current
-    if (isDocUrl(url) && !isImage(url)) {
-        val docName = url.substringBefore('?').substringAfterLast('/').take(60)
+    val normUrl = remember(url) { normalizeMediaUrl(url) }
+    if (normUrl.isBlank()) return
+    if (isDocUrl(normUrl) && !isImage(normUrl)) {
+        val docName = normUrl.substringBefore('?').substringAfterLast('/').take(60)
         Column(Modifier.padding(top = 10.dp).fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            if (url.startsWith("file://")) {
-                Box(Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).border(1.dp, Line, RoundedCornerShape(14.dp)).clickable { Viewer.open(url, docName) }) {
-                    LocalFilePreview(url)
+            if (normUrl.startsWith("file://")) {
+                Box(Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).border(1.dp, Line, RoundedCornerShape(14.dp)).clickable { Viewer.open(normUrl, docName) }) {
+                    LocalFilePreview(normUrl)
                 }
             }
-            FileCard(url, docName)
+            FileCard(normUrl, docName)
         }
         return
     }
     Column(Modifier.padding(top = 12.dp).fillMaxWidth().tile(14.dp)) {
         var zoom by remember { mutableStateOf(false) }
-        if (isImage(url)) {
-            var failed by remember(url) { mutableStateOf(false) }; var tick by remember(url) { mutableIntStateOf(0) }
-            if (failed) Box(Modifier.fillMaxWidth().height(160.dp).background(Field).clickable { failed = false; tick++ }, contentAlignment = Alignment.Center) {
+        if (isImage(normUrl)) {
+            var failed by remember(normUrl) { mutableStateOf(false) }; var tick by remember(normUrl) { mutableIntStateOf(0) }
+            var measured by remember(normUrl) { mutableStateOf(MsgExtrasStore.mediaAspect(normUrl)) }
+            val ratio = (measured ?: 1f).coerceIn(0.45f, 2.2f)
+            if (failed) Box(Modifier.fillMaxWidth().height(180.dp).background(Field).clickable { failed = false; tick++ }, contentAlignment = Alignment.Center) {
                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
                     Icon(Icons.Outlined.Refresh, if (Lang.en) "Retry" else "أعد المحاولة", tint = Muted, modifier = Modifier.size(28.dp))
                     Text(if (Lang.en) "Couldn't load — tap to retry" else "ما تحمّلت — اضغط لإعادة المحاولة", color = Muted, fontSize = 13.sp, modifier = Modifier.padding(top = 8.dp))
                 }
             } else key(tick) {
-                coil.compose.SubcomposeAsyncImage(url, tr(R.string.s_fada903d), Modifier.fillMaxWidth().heightIn(max = 360.dp).background(Raised).inkWipe(url).clickable { zoom = true }, contentScale = ContentScale.Fit,
-                    onError = { failed = true })
+                Box(
+                    Modifier
+                        .fillMaxWidth()
+                        .then(if (ratio < 0.85f) Modifier.widthIn(max = 320.dp) else Modifier)
+                        .heightIn(min = 140.dp, max = 420.dp)
+                        .aspectRatio(ratio, matchHeightConstraintsFirst = ratio < 0.85f)
+                        .background(Raised)
+                        .clickable { zoom = true },
+                ) {
+                    coil.compose.SubcomposeAsyncImage(
+                        model = imageModel(normUrl, px = 1080),
+                        contentDescription = tr(R.string.s_fada903d),
+                        modifier = Modifier.fillMaxSize().inkWipe(normUrl),
+                        contentScale = ContentScale.Crop,
+                        loading = {
+                            Box(Modifier.fillMaxSize().background(Raised), contentAlignment = Alignment.Center) {
+                                CircularProgressIndicator(Modifier.size(24.dp), strokeWidth = 2.dp, color = Muted)
+                            }
+                        },
+                        onSuccess = { s ->
+                            val d = s.painter.intrinsicSize
+                            if (d.width.isFinite() && d.height.isFinite() && d.width > 0f && d.height > 0f) {
+                                val r = (d.width / d.height).coerceIn(0.45f, 2.2f)
+                                measured = r
+                                MsgExtrasStore.setMediaAspect(normUrl, r)
+                            }
+                        },
+                        onError = { failed = true },
+                    )
+                }
             }
         }
-        if (zoom) ZoomDialog(url, { zoom = false }, onVote, voted, fav, onFav)
+        if (zoom) ZoomDialog(normUrl, { zoom = false }, onVote, voted, fav, onFav)
         val edit = LocalImageEdit.current; var paint by remember { mutableStateOf(PreviewFlags.screen == "inpaint") }
-        if (edit != null && isImage(url)) Row(Modifier.padding(start = 8.dp, top = 4.dp)) {
-            TextButton({ edit(url, null) }) { Icon(Icons.Outlined.Edit, null, Modifier.size(16.dp)); Spacer(Modifier.width(6.dp)); Text(tr(R.string.s_b453ea20)) }
+        if (edit != null && isImage(normUrl)) Row(Modifier.padding(start = 8.dp, top = 4.dp)) {
+            TextButton({ edit(normUrl, null) }) { Icon(Icons.Outlined.Edit, null, Modifier.size(16.dp)); Spacer(Modifier.width(6.dp)); Text(tr(R.string.s_b453ea20)) }
             TextButton({ paint = true }) { Icon(Icons.Outlined.Brush, null, Modifier.size(16.dp)); Spacer(Modifier.width(6.dp)); Text(tr(R.string.s_5ecc1faf)) } }
-        if (paint && edit != null) InpaintDialog(url, { m -> paint = false; edit(url, m) }) { paint = false }
-        if (isVideoUrl(url)) { InlineVideo(url); TextButton({ Viewer.open(url) }) { Icon(Icons.Outlined.Fullscreen, null, Modifier.size(16.dp)); Spacer(Modifier.width(6.dp)); Text(if (Lang.en) "Full screen" else "ملء الشاشة") } } else if (isAudioUrl(url)) InlineAudio(url)
-        else if (url.startsWith("file://") && !isImage(url)) LocalFilePreview(url)
+        if (paint && edit != null) InpaintDialog(normUrl, { m -> paint = false; edit(normUrl, m) }) { paint = false }
+        if (isVideoUrl(normUrl)) { InlineVideo(normUrl); TextButton({ Viewer.open(normUrl) }) { Icon(Icons.Outlined.Fullscreen, null, Modifier.size(16.dp)); Spacer(Modifier.width(6.dp)); Text(if (Lang.en) "Full screen" else "ملء الشاشة") } } else if (isAudioUrl(normUrl)) InlineAudio(normUrl)
+        else if (normUrl.startsWith("file://") && !isImage(normUrl)) LocalFilePreview(normUrl)
         Row(Modifier.fillMaxWidth().padding(start = 14.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-            Icon(fileIcon(url), null, tint = Muted, modifier = Modifier.size(20.dp)); Spacer(Modifier.width(10.dp))
-            Column(Modifier.weight(1f).padding(vertical = 8.dp)) { Text(url.substringAfterLast('/').substringBefore('?').take(40), color = Ink, fontSize = 13.sp, maxLines = 1)
-                fileMeta(url).takeIf { it.isNotBlank() }?.let { Text(it, color = Muted, fontSize = 11.sp) } }
-            if (url.startsWith("file://")) { val u = androidx.core.content.FileProvider.getUriForFile(ctx, ctx.packageName + ".files", java.io.File(url.removePrefix("file://")))
+            Icon(fileIcon(normUrl), null, tint = Muted, modifier = Modifier.size(20.dp)); Spacer(Modifier.width(10.dp))
+            Column(Modifier.weight(1f).padding(vertical = 8.dp)) { Text(normUrl.substringAfterLast('/').substringBefore('?').take(40), color = Ink, fontSize = 13.sp, maxLines = 1)
+                fileMeta(normUrl).takeIf { it.isNotBlank() }?.let { Text(it, color = Muted, fontSize = 11.sp) } }
+            if (normUrl.startsWith("file://")) { val u = androidx.core.content.FileProvider.getUriForFile(ctx, ctx.packageName + ".files", java.io.File(normUrl.removePrefix("file://")))
                 IconButton({ runCatching { ctx.startActivity(Intent(Intent.ACTION_VIEW, u).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)) } }) { Icon(Icons.Outlined.OpenInNew, tr(R.string.s_b42b9ec2)) }
-                IconButton({ saveToDownloads(ctx, url) }) { Icon(Icons.Outlined.Download, tr(R.string.s_99dae68e)) }
+                IconButton({ saveToDownloads(ctx, normUrl) }) { Icon(Icons.Outlined.Download, tr(R.string.s_99dae68e)) }
                 IconButton({ ctx.startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).setType("*/*").putExtra(Intent.EXTRA_STREAM, u).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION), tr(R.string.s_81a50c9d))) }) { Icon(Icons.Outlined.Share, tr(R.string.s_81a50c9d)) } }
-            else { IconButton({ ctx.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url))) }) { Icon(Icons.Outlined.OpenInNew, tr(R.string.s_b42b9ec2)) }
-            IconButton({ download(ctx, url) }) { Icon(Icons.Outlined.Download, tr(R.string.s_99dae68e)) } }
+            else { IconButton({ ctx.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(normUrl))) }) { Icon(Icons.Outlined.OpenInNew, tr(R.string.s_b42b9ec2)) }
+            IconButton({ download(ctx, normUrl) }) { Icon(Icons.Outlined.Download, tr(R.string.s_99dae68e)) } }
         }
     }
 }
@@ -3000,6 +3050,32 @@ fun isAudioUrl(u: String) = Regex("(?i)\\.(mp3|wav|m4a|ogg|aac)(\\?|$)").contain
 
 private val msgDocumentData = mutableStateMapOf<Long, JSONObject>()
 private val msgBuildResult = mutableStateMapOf<Long, BuildTurnSummary>()
+data class PendingMediaState(val kind: String, val aspect: Float = 1f, val label: String? = null)
+private val msgPendingMedia = mutableStateMapOf<Long, PendingMediaState>()
+private val mediaAspectCache = mutableStateMapOf<String, Float>()
+
+fun MsgExtrasStore.setPendingMedia(msgId: Long, kind: String, aspect: Float = 1f, label: String? = null) {
+    msgPendingMedia[msgId] = PendingMediaState(kind, aspect.takeIf { it.isFinite() && it > 0.05f }?.coerceIn(0.45f, 2.2f) ?: 1f, label)
+}
+
+fun MsgExtrasStore.pendingMedia(msgId: Long?): PendingMediaState? =
+    msgId?.let { msgPendingMedia[it] }
+
+fun MsgExtrasStore.clearPendingMedia(msgId: Long) {
+    msgPendingMedia.remove(msgId)
+}
+
+fun MsgExtrasStore.setMediaAspect(url: String, aspect: Float) {
+    val k = mediaKey(normalizeMediaUrl(url))
+    if (k.isNotBlank() && aspect.isFinite() && aspect > 0.05f) {
+        mediaAspectCache[k] = aspect.coerceIn(0.45f, 2.2f)
+    }
+}
+
+fun MsgExtrasStore.mediaAspect(url: String?): Float? {
+    if (url.isNullOrBlank()) return null
+    return mediaAspectCache[mediaKey(normalizeMediaUrl(url))]
+}
 
 fun MsgExtrasStore.setDocumentData(msgId: Long, doc: JSONObject?) {
     if (doc != null) msgDocumentData[msgId] = doc

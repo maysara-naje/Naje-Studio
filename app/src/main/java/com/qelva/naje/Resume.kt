@@ -390,6 +390,7 @@ object BgGenJobs {
         }
         entries.remove(entry.jobId)
         persist(ctx)
+        if (entry.placeholderMsgId != 0L) MsgExtrasStore.clearPendingMedia(entry.placeholderMsgId)
         val docUrls = docFiles(ctx, done.optJSONObject("documentData") ?: done.optJSONObject("result")?.optJSONObject("documentData"))
         val media = (extractGeneratedMedia(done, entry.genType) + docUrls).distinctMedia()
         val text = done.optString("message")
@@ -398,6 +399,10 @@ object BgGenJobs {
         val docId = "assistant_${entry.jobId}"
         val cost = done.optDouble("consumedBalance").takeIf { !done.isNull("consumedBalance") && !it.isNaN() }
             ?: done.optDouble("cost").takeIf { !done.isNull("cost") && !it.isNaN() }
+
+        val aspectFloat = parseAspectRatio(entry.aspect)
+        media.forEach { u -> if (isImage(u)) MsgExtrasStore.setMediaAspect(u, aspectFloat) }
+        if (entry.placeholderMsgId != 0L) MsgExtrasStore.clearPendingMedia(entry.placeholderMsgId)
 
         // 1. Insert or update directly in the right chat's live in-memory message list (if loaded).
         val live = LiveChats.get(entry.chatId)
@@ -482,6 +487,7 @@ object BgGenJobs {
     private fun deliverFailure(ctx: Context, entry: Entry, err: Throwable) {
         entries.remove(entry.jobId)
         persist(ctx)
+        if (entry.placeholderMsgId != 0L) MsgExtrasStore.clearPendingMedia(entry.placeholderMsgId)
         val live = LiveChats.get(entry.chatId)
         if (live != null) {
             val msgs = live.msgs

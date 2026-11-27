@@ -37,6 +37,7 @@ import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -54,6 +55,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.AttachFile
 import androidx.compose.material.icons.outlined.ErrorOutline
@@ -781,12 +783,19 @@ private fun InteractiveMediaImage(
     fav: Boolean?,
     onVote: (String) -> Unit,
     onFav: () -> Unit,
+    expectedAspect: Float? = null,
 ) {
     val en = Lang.en
+    val normUrl = remember(url) { normalizeMediaUrl(url) }
+    if (normUrl.isBlank()) return
     var zoom by remember { mutableStateOf(false) }
-    var failed by remember(url) { mutableStateOf(false) }
-    var tick by remember(url) { mutableIntStateOf(0) }
+    var failed by remember(normUrl) { mutableStateOf(false) }
+    var tick by remember(normUrl) { mutableIntStateOf(0) }
     var imgSize by remember { mutableStateOf(IntSize.Zero) }
+    var measuredAspect by remember(normUrl) {
+        mutableStateOf(expectedAspect?.takeIf { it.isFinite() && it > 0.05f } ?: MsgExtrasStore.mediaAspect(normUrl))
+    }
+    val ratio = (measuredAspect ?: 1f).coerceIn(0.45f, 2.2f)
     val shape = RoundedCornerShape(16.dp)
     val borderCol = if (isEditing) W.ink else if (IsDark) Color(0x1AFFFFFF) else Color(0xFFE2E8F0)
 
@@ -794,12 +803,14 @@ private fun InteractiveMediaImage(
         Modifier
             .padding(top = 12.dp)
             .fillMaxWidth()
-            .widthIn(max = 576.dp)
+            .widthIn(max = if (ratio < 0.85f) 320.dp else 576.dp)
+            .heightIn(min = 140.dp, max = 440.dp)
+            .aspectRatio(ratio, matchHeightConstraintsFirst = ratio < 0.85f)
             .clip(shape)
             .background(if (IsDark) Color(0x4D000000) else Color(0x0D000000))
             .border(if (isEditing) 1.5.dp else 1.dp, borderCol, shape)
             .onSizeChanged { imgSize = it }
-            .pointerInput(isEditing, url) {
+            .pointerInput(isEditing, normUrl) {
                 detectTapGestures { offset ->
                     if (isEditing) {
                         if (size.width > 0 && size.height > 0) {
@@ -807,7 +818,7 @@ private fun InteractiveMediaImage(
                             val ny = (offset.y / size.height.toFloat()).coerceIn(0f, 1f)
                             onSelectCoord(nx, ny)
                         }
-                    } else {
+                    } else if (!failed) {
                         zoom = true
                     }
                 }
@@ -816,8 +827,7 @@ private fun InteractiveMediaImage(
         if (failed) {
             Box(
                 Modifier
-                    .fillMaxWidth()
-                    .height(160.dp)
+                    .fillMaxSize()
                     .background(Field)
                     .clickable { failed = false; tick++ },
                 contentAlignment = Alignment.Center,
@@ -835,10 +845,23 @@ private fun InteractiveMediaImage(
         } else {
             key(tick) {
                 SubcomposeAsyncImage(
-                    model = imageModel(url),
+                    model = imageModel(normUrl, px = 1080),
                     contentDescription = tr(R.string.s_fada903d),
-                    modifier = Modifier.fillMaxWidth().heightIn(max = 380.dp).background(Raised).inkWipe(url),
-                    contentScale = ContentScale.Fit,
+                    modifier = Modifier.fillMaxSize().background(Raised).inkWipe(normUrl),
+                    contentScale = ContentScale.Crop,
+                    loading = {
+                        Box(Modifier.fillMaxSize().background(Raised), contentAlignment = Alignment.Center) {
+                            CircularProgressIndicator(Modifier.size(24.dp), strokeWidth = 2.dp, color = Muted)
+                        }
+                    },
+                    onSuccess = { s ->
+                        val d = s.painter.intrinsicSize
+                        if (d.width.isFinite() && d.height.isFinite() && d.width > 0f && d.height > 0f) {
+                            val r = (d.width / d.height).coerceIn(0.45f, 2.2f)
+                            measuredAspect = r
+                            MsgExtrasStore.setMediaAspect(normUrl, r)
+                        }
+                    },
                     onError = { failed = true },
                 )
             }
@@ -873,7 +896,7 @@ private fun InteractiveMediaImage(
         }
     }
 
-    if (zoom) ZoomDialog(url, { zoom = false }, onVote, voted, fav, onFav)
+    if (zoom) ZoomDialog(normUrl, { zoom = false }, onVote, voted, fav, onFav)
 }
 
 /**
@@ -1034,30 +1057,49 @@ fun WebChatMessageBubble(
         }
 
         // G2-040: ComputerUseCard takes precedence over raw screenshot media (MessageBubble.tsx:889-900)
+        val pendingMedia = MsgExtrasStore.pendingMedia(m.id)
         if (computerUse != null) {
             NajeComputerUseCard(computerUse, fallbackSessionId = computerSessionId)
         } else {
             if (computerSessionId != null) {
                 NajeComputerSessionCard(computerSessionId)
             }
-            if (imgs.size == 1) {
-                // Single image: supports exact tap-for-coordinate selection when editing (G2-035)
-                InteractiveMediaImage(
-                    url = imgs.first(),
-                    isEditing = isEditingThis,
-                    selectedCoord = msgCoord,
-                    onSelectCoord = { nx, ny -> onSelectCoord(ImageCoord(m.id, nx, ny)) },
-                    voted = voted,
-                    fav = fav,
-                    onVote = onVote,
-                    onFav = onFav,
-                )
-                m.media.filterNot { it in imgs }.forEach { MediaItem(it, voted, fav, onVote, onFav) }
-            } else if (imgs.size >= 2) {
-                ImageDeck(imgs)
-                m.media.filterNot { it in imgs }.forEach { MediaItem(it, voted, fav, onVote, onFav) }
-            } else {
-                m.media.forEach { MediaItem(it, voted, fav, onVote, onFav) }
+            androidx.compose.animation.Crossfade(
+                targetState = m.media.isEmpty() && pendingMedia != null,
+                animationSpec = tween(260),
+                label = "mediaSwap",
+            ) { showPending ->
+                if (showPending && pendingMedia != null) {
+                    Column(Modifier.padding(top = 10.dp)) {
+                        InkPlaceholder(pendingMedia.kind, pendingMedia.aspect, pendingMedia.label)
+                        if (pendingMedia.kind == "video" && GenSegments.count > 1) {
+                            SegmentTrack(GenSegments.index, GenSegments.count)
+                        }
+                    }
+                } else {
+                    Column(Modifier.fillMaxWidth()) {
+                        if (imgs.size == 1) {
+                            // Single image: supports exact tap-for-coordinate selection when editing (G2-035)
+                            InteractiveMediaImage(
+                                url = imgs.first(),
+                                isEditing = isEditingThis,
+                                selectedCoord = msgCoord,
+                                onSelectCoord = { nx, ny -> onSelectCoord(ImageCoord(m.id, nx, ny)) },
+                                voted = voted,
+                                fav = fav,
+                                onVote = onVote,
+                                onFav = onFav,
+                                expectedAspect = pendingMedia?.aspect,
+                            )
+                            m.media.filterNot { it in imgs }.forEach { MediaItem(it, voted, fav, onVote, onFav) }
+                        } else if (imgs.size >= 2) {
+                            ImageDeck(imgs)
+                            m.media.filterNot { it in imgs }.forEach { MediaItem(it, voted, fav, onVote, onFav) }
+                        } else {
+                            m.media.forEach { MediaItem(it, voted, fav, onVote, onFav) }
+                        }
+                    }
+                }
             }
         }
 

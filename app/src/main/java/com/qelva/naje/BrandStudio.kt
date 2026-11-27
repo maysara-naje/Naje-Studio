@@ -10,6 +10,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
@@ -781,15 +782,21 @@ private val BRAND_SHOWCASE = listOf(
 }
 
 @Composable private fun BrandMyProjects(projects: List<JSONObject>, onOpen: (String) -> Unit) = Column(Modifier.fillMaxWidth()) {
-    WSection(b("مشاريعك", "Your projects"))
-    Column(Modifier.padding(top = 6.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        for (p in projects.take(12)) Column(Modifier.fillMaxWidth().najeEmptyCard(16.dp).clickable { onOpen(p.optString("id")) }) {
-            DesignImage(p.optString("cover").takeIf { it.isNotBlank() && it != "null" }, Modifier.fillMaxWidth().height(170.dp).background(W.card))
-            Column(Modifier.padding(12.dp)) {
-                Text(p.optString("brief"), color = W.ink, fontSize = 14.sp, fontWeight = FontWeight.Bold, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                val kindLabel = BRAND_KINDS.firstOrNull { it.second == p.optString("kind") }?.first ?: ""
-                if (kindLabel.isNotBlank()) Text(kindLabel, Modifier.padding(top = 2.dp), color = W.icon, fontSize = 12.sp, lineHeight = 18.sp)
-                Text(b("افتح المشروع", "Open project"), Modifier.padding(top = 6.dp), color = W.terracotta, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+    WSection(b("مشاريعك السابقة", "Your projects"))
+    LazyRow(
+        Modifier.fillMaxWidth().padding(top = 8.dp),
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+        contentPadding = PaddingValues(horizontal = 2.dp),
+    ) {
+        items(projects.take(12), key = { it.optString("id").ifBlank { it.hashCode().toString() } }) { p ->
+            Column(Modifier.width(216.dp).najeEmptyCard(16.dp).clickable { onOpen(p.optString("id")) }) {
+                DesignImage(p.optString("cover").takeIf { it.isNotBlank() && it != "null" }, Modifier.fillMaxWidth().height(126.dp).background(W.card))
+                Column(Modifier.padding(12.dp)) {
+                    Text(p.optString("brief"), color = W.ink, fontSize = 13.sp, lineHeight = 19.sp, fontWeight = FontWeight.Bold, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                    val kindLabel = BRAND_KINDS.firstOrNull { it.second == p.optString("kind") }?.first ?: ""
+                    if (kindLabel.isNotBlank()) Text(kindLabel, Modifier.padding(top = 3.dp), color = W.icon, fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text(b("افتح المشروع", "Open project"), Modifier.padding(top = 6.dp), color = W.terracotta, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                }
             }
         }
     }

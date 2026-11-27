@@ -496,6 +496,7 @@ fun BotBetaSheet(
     var approvalsSheetOpen by remember { mutableStateOf(false) }
     var channelsSheetTab by remember { mutableStateOf<BotChannelsTab?>(null) }
     var pagesSheetTab by remember { mutableStateOf<BotPagesLibraryTab?>(null) }
+    var usageSheetOpen by remember { mutableStateOf(false) }
     var streamPages by remember { mutableStateOf<List<BotPageDocument>>(emptyList()) }
     var streamArtifacts by remember { mutableStateOf<List<BotArtifactDocument>>(emptyList()) }
 
@@ -787,6 +788,10 @@ fun BotBetaSheet(
                 }
             }
 
+            if (BotFeatureFlags.billingHubEnabled || preview) {
+                BotUsageEntryBanner(onOpen = { usageSheetOpen = true })
+            }
+
             if ((BotFeatureFlags.todosEnabled || preview) && todos.isNotEmpty()) {
                 BotTodosPanel(todos = todos)
             }
@@ -1012,5 +1017,12 @@ fun BotBetaSheet(
                 onDismiss = { pagesSheetTab = null },
             )
         }
+    }
+    if (usageSheetOpen && (BotFeatureFlags.billingHubEnabled || preview)) {
+        BotUsageScreenSheet(
+            preview = preview,
+            botId = botId,
+            onDismiss = { usageSheetOpen = false },
+        )
     }
 }

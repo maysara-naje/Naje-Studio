@@ -60,10 +60,17 @@ private fun l(ar: String, en: String) = if (Lang.en) en else ar
     LaunchedEffect(Unit) { if (PreviewFlags.preview && Billing.wallet.value == null) Billing.wallet.value = previewWallet() else Billing.refreshWallet() }
     val blocked = PreviewFlags.screen == "billing-unavailable"
     var tab by remember { mutableStateOf(if (PreviewFlags.preview && PreviewFlags.sub in listOf("designers", "devs")) PreviewFlags.sub else "all") }
+    var botUsageOpen by remember { mutableStateOf(false) }
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 20.dp).padding(bottom = 40.dp)) {
         PayGate.reason?.let { Spacer(Modifier.height(8.dp)); InsufficientNote(it) }
         WalletHero()
         WalletDetails()
+        if (BotFeatureFlags.botPlansEnabled) {
+            BotPlanLimitsCard(
+                preview = PreviewFlags.preview,
+                onOpenUsage = if (BotFeatureFlags.usageEnabled) ({ botUsageOpen = true }) else null,
+            )
+        }
         if (blocked) RegionUnavailableCard()
         Billing.status.value?.let { Text(it, color = W.muted, fontSize = 13.sp, modifier = Modifier.padding(top = 12.dp)) }
         PlansLabel(l("الباقات الشهرية", "Monthly plans"))
@@ -79,6 +86,9 @@ private fun l(ar: String, en: String) = if (Lang.en) en else ar
         Text(l("الاشتراك بيتجدد تلقائياً كل شهر، وبتقدر تلغيه من Google Play بأي وقت. نقاط كل شهر بتخلص بعد ٣ شهور من إضافتها.",
             "Plans renew automatically each month; cancel anytime in Google Play. Each month's points expire 3 months after they're added."),
             color = W.muted, fontSize = 12.sp, lineHeight = 18.sp, modifier = Modifier.padding(top = 28.dp))
+    }
+    if (botUsageOpen && BotFeatureFlags.usageEnabled) {
+        BotUsageScreenSheet(preview = PreviewFlags.preview, onOpenPlans = { botUsageOpen = false }) { botUsageOpen = false }
     }
 }
 

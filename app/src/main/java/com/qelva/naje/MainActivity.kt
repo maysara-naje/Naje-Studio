@@ -439,7 +439,7 @@ fun App(preview: Boolean, a: StartArgs, theme: String, setTheme: (String) -> Uni
                         else WebChatScreen(preview, ty, carry, if (preview) webSample(a.screen, ty) else emptyList(), oc?.first, onType = { chatType = it }, onNewChat = { t2, d -> newChat(t2, d) }, openSettingsInitially = preview && a.screen == "chatsettings", st = st, onChatId = { id -> liveChatId = id }, wasRestored = oc?.first != null && oc.first == restoredChatId) }
                     t == Tab.Studios -> StudiosHub { promoteLiveIfNeeded(); studioId = it.id }
                     t == Tab.Files -> GalleryScreen(preview)
-                    else -> AccountScreen(preview, a.screen == "credits", a.screen == "store", theme, setTheme, focusSettings = a.screen == "settings") { Backend.auth?.signOut(); BotFeatureFlags.clear(); signedIn = false }
+                    else -> AccountScreen(preview, a.screen == "credits", a.screen == "store", theme, setTheme, focusSettings = a.screen == "settings") { Backend.auth?.signOut(); BotFeatureFlags.clear(); BotUsageAlertBadge.clear(); signedIn = false }
                 }
             }
         }
@@ -1039,6 +1039,7 @@ fun fmtTime(ms: Long): String = keepLatn(SimpleDateFormat(tr(R.string.s_ac20e283
     var botApprovalsOpen by remember { mutableStateOf(false) }
     var botChannelsOpen by remember { mutableStateOf(false) }
     var botPagesOpen by remember { mutableStateOf(false) }
+    var botUsageOpen by remember { mutableStateOf(false) }
     var confirmOut by remember { mutableStateOf(false) }
     Column(Modifier.fillMaxSize().verticalScroll(sc).padding(horizontal = 16.dp).padding(bottom = 28.dp)) {
         if (!focusCredits && !focusStore) SettingsIdentity(preview)
@@ -1104,6 +1105,20 @@ fun fmtTime(ms: Long): String = keepLatn(SimpleDateFormat(tr(R.string.s_ac20e283
                     SetDivider()
                     SetRow(if (Lang.en) "Pages & Artifacts" else "الصفحات والـ Artifacts", Icons.Outlined.AutoStories, if (Lang.en) "Interactive pages with share/revoke & sandboxed previews" else "صفحات منظّمة مع مشاركة وإلغاء ومعاينة معزولة") { botPagesOpen = true }
                 }
+                if (BotFeatureFlags.billingHubEnabled) {
+                    SetDivider()
+                    SetRow(
+                        if (Lang.en) "Bot usage & plan limits" else "استخدام البوت والحدود",
+                        Icons.Outlined.Analytics,
+                        if (BotUsageAlertBadge.softStopped || BotUsageAlertBadge.activeLevel != BotBudgetAlertLevel.OK) {
+                            BotUsageAlertBadge.activeLevel.label(Lang.en)
+                        } else if (Lang.en) {
+                            "Per day, bot & feature + budget alerts"
+                        } else {
+                            "حسب اليوم والبوت والميزة + تنبيهات الميزانية"
+                        },
+                    ) { botUsageOpen = true }
+                }
             }
         }
         if (focusCredits || focusStore) return@Column
@@ -1155,6 +1170,7 @@ fun fmtTime(ms: Long): String = keepLatn(SimpleDateFormat(tr(R.string.s_ac20e283
     if (botApprovalsOpen && BotFeatureFlags.approvalsEnabled) BotApprovalsScreenSheet(preview) { botApprovalsOpen = false }
     if (botChannelsOpen && BotFeatureFlags.channelsHubEnabled) BotChannelsScreenSheet(preview) { botChannelsOpen = false }
     if (botPagesOpen && BotFeatureFlags.pagesHubEnabled) BotPagesLibrarySheet(preview) { botPagesOpen = false }
+    if (botUsageOpen && BotFeatureFlags.billingHubEnabled) BotUsageScreenSheet(preview) { botUsageOpen = false }
     if (confirmOut) {
         val email = if (preview) "demo@example.com" else (Backend.auth?.currentUser?.email ?: "")
         AlertDialog({ confirmOut = false },

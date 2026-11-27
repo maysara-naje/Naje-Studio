@@ -119,10 +119,19 @@ object BuildView { var tab by mutableStateOf("chat"); var reset by mutableStateO
     private var filesFor = -1; private var filesSt: DevFilesState? = null
     fun files(preview: Boolean): DevFilesState { if (filesFor != reset || filesSt == null) { filesSt = DevFilesState(preview); filesFor = reset }; return filesSt!! }
     var web: android.webkit.WebView? = null; var webFor = -1
+    var webViewportW = 0; var webFrameWPx = 0
 }
 
-@Composable fun BuildPreviewPane(preview: Boolean, modifier: Modifier) {
-    val url = BuildView.url ?: if (preview) "https://naje.qelva.site" else null
+@Composable fun BuildPreviewPane(
+    preview: Boolean,
+    modifier: Modifier,
+    urlOverride: String? = null,
+    viewportWidthPx: Int = 0,
+    frameWidthPx: Int = 0,
+) {
+    val url = urlOverride?.takeIf { it.startsWith("http") } ?: BuildView.url ?: if (preview) "https://naje.qelva.site" else null
+    val curViewportW by rememberUpdatedState(viewportWidthPx)
+    val curFrameWPx by rememberUpdatedState(frameWidthPx)
     Box(modifier.clipToBounds().background(W.canvas)) {
         if (url == null || (preview && PreviewFlags.sub == "nopreview")) Column(Modifier.align(Alignment.Center).padding(32.dp), horizontalAlignment = Alignment.CenterHorizontally) {
             Icon(Icons.Outlined.Visibility, null, Modifier.size(28.dp), tint = W.muted); Spacer(Modifier.height(10.dp))
@@ -134,10 +143,16 @@ object BuildView { var tab by mutableStateOf("chat"); var reset by mutableStateO
             // Reuse the same WebView across tab switches so scroll and page state stay where the user left them.
             // Application context so the retained view does not pin the Activity. The tag is the URL we asked for:
             // comparing WebView.url reloads forever when the site redirects.
+            BuildView.webViewportW = curViewportW
+            BuildView.webFrameWPx = curFrameWPx
             (BuildView.web?.takeIf { BuildView.webFor == BuildView.reset }?.also { (it.parent as? android.view.ViewGroup)?.removeView(it) }
                 ?: android.webkit.WebView(c.applicationContext).apply {
                     settings.javaScriptEnabled = true
                     settings.domStorageEnabled = true
+                    settings.useWideViewPort = true
+                    settings.loadWithOverviewMode = true
+                    settings.builtInZoomControls = true
+                    settings.displayZoomControls = false
                     settings.safeBrowsingEnabled = true
                     settings.allowFileAccess = false
                     settings.allowContentAccess = false
@@ -147,6 +162,12 @@ object BuildView { var tab by mutableStateOf("chat"); var reset by mutableStateO
                             val scheme = r.url.scheme
                             if (scheme == "https" || scheme == "http") return false
                             return true
+                        }
+                        override fun onPageFinished(v: android.webkit.WebView, finishedUrl: String?) {
+                            super.onPageFinished(v, finishedUrl)
+                            if (BuildView.webViewportW > 0) {
+                                applyWebViewViewport(v, BuildView.webViewportW, BuildView.webFrameWPx)
+                            }
                         }
                         override fun onReceivedHttpError(v: android.webkit.WebView, r: android.webkit.WebResourceRequest, e: android.webkit.WebResourceResponse) { android.util.Log.w("NajePreview", "HTTP ${e.statusCode} ${r.url.toString().takeLast(80)}") }
                         override fun onRenderProcessGone(view: android.webkit.WebView, detail: android.webkit.RenderProcessGoneDetail): Boolean {
@@ -158,10 +179,23 @@ object BuildView { var tab by mutableStateOf("chat"); var reset by mutableStateO
                     }
                     webChromeClient = object : android.webkit.WebChromeClient() {
                         override fun onConsoleMessage(m: android.webkit.ConsoleMessage): Boolean { android.util.Log.w("NajePreview", "${m.messageLevel()} ${m.message()} @${m.sourceId()?.takeLast(60)}:${m.lineNumber()}"); return true } }
+                    if (BuildView.webViewportW > 0) applyWebViewViewport(this, BuildView.webViewportW, BuildView.webFrameWPx)
                     tag = url
                     loadUrl(url)
                 }.also { BuildView.web?.destroy(); BuildView.web = it; BuildView.webFor = BuildView.reset }) },
-            Modifier.fillMaxSize().clipToBounds(), update = { if (it.tag != url) { it.tag = url; it.loadUrl(url) } })
+            Modifier.fillMaxSize().clipToBounds(), update = { wv ->
+                val viewportChanged = BuildView.webViewportW != viewportWidthPx || BuildView.webFrameWPx != frameWidthPx
+                BuildView.webViewportW = viewportWidthPx
+                BuildView.webFrameWPx = frameWidthPx
+                if (wv.tag != url) {
+                    if (viewportWidthPx > 0) applyWebViewViewport(wv, viewportWidthPx, frameWidthPx)
+                    wv.tag = url
+                    wv.loadUrl(url)
+                } else if (viewportChanged && viewportWidthPx > 0) {
+                    applyWebViewViewport(wv, viewportWidthPx, frameWidthPx)
+                    wv.reload()
+                }
+            })
     }
 }
 

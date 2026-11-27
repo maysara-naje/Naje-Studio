@@ -2696,12 +2696,33 @@ fun parseUi(content: String): Pair<String, String?> {
         Column(Modifier.fillMaxSize().background(Bar).systemBarsPadding()) { Row { IconButton({ full = false }) { Icon(Icons.Outlined.Close, tr(R.string.s_9932cca0)) } }; HtmlView(html, Modifier.fillMaxSize()) } }
 }
 @android.annotation.SuppressLint("SetJavaScriptEnabled")
-@Composable fun HtmlView(html: String, modifier: Modifier) {
+@Composable fun HtmlView(
+    html: String,
+    modifier: Modifier,
+    viewportWidthPx: Int = 0,
+    frameWidthPx: Int = 0,
+    trackActiveWebView: Boolean = false,
+) {
     // epoch recreates the view after the renderer process dies (onRenderProcessGone must return true or the app is killed).
     var epoch by remember { mutableIntStateOf(0) }
+    val density = androidx.compose.ui.platform.LocalDensity.current.density.coerceAtLeast(1f)
+    val preparedHtml = remember(html, viewportWidthPx, frameWidthPx, density) {
+        if (viewportWidthPx > 0) {
+            val frameDp = if (frameWidthPx > 0) frameWidthPx / density else viewportWidthPx.toFloat()
+            applyHtmlViewport(html, viewportWidthPx, (frameDp / viewportWidthPx.toFloat()).coerceIn(0.15f, 2.0f))
+        } else html
+    }
+    val renderKey = "$viewportWidthPx|$frameWidthPx|${preparedHtml.hashCode()}|${preparedHtml.length}"
+    val vpState = remember { intArrayOf(viewportWidthPx, frameWidthPx) }
+    vpState[0] = viewportWidthPx; vpState[1] = frameWidthPx
     key(epoch) {
         androidx.compose.ui.viewinterop.AndroidView(factory = { c -> android.webkit.WebView(c).apply {
             settings.javaScriptEnabled = true
+            settings.domStorageEnabled = true
+            settings.useWideViewPort = viewportWidthPx > 0
+            settings.loadWithOverviewMode = viewportWidthPx > 0
+            settings.builtInZoomControls = viewportWidthPx > 0
+            settings.displayZoomControls = false
             settings.allowFileAccess = false
             settings.allowContentAccess = false
             settings.safeBrowsingEnabled = true
@@ -2709,23 +2730,38 @@ fun parseUi(content: String): Pair<String, String?> {
             settings.mixedContentMode = android.webkit.WebSettings.MIXED_CONTENT_NEVER_ALLOW
             webViewClient = object : android.webkit.WebViewClient() {
                 override fun shouldOverrideUrlLoading(v: android.webkit.WebView?, r: android.webkit.WebResourceRequest?) = true
+                override fun onPageFinished(v: android.webkit.WebView?, finishedUrl: String?) {
+                    super.onPageFinished(v, finishedUrl)
+                    if (v != null && vpState[0] > 0) applyWebViewViewport(v, vpState[0], vpState[1])
+                }
                 override fun shouldInterceptRequest(v: android.webkit.WebView?, r: android.webkit.WebResourceRequest?): android.webkit.WebResourceResponse? {
                     val scheme = r?.url?.scheme ?: return null
                     if (scheme == "https" || scheme == "http" || scheme == "data" || scheme == "blob" || scheme == "about") return null
                     return android.webkit.WebResourceResponse("text/plain", "utf-8", java.io.ByteArrayInputStream(ByteArray(0)))
                 }
                 override fun onRenderProcessGone(view: android.webkit.WebView, detail: android.webkit.RenderProcessGoneDetail): Boolean {
+                    if (BuildView.web === view) BuildView.web = null
                     (view.parent as? android.view.ViewGroup)?.removeView(view)
                     view.destroy()
                     android.os.Handler(android.os.Looper.getMainLooper()).post { epoch++ }
                     return true
                 }
             }
-            tag = html
-            loadDataWithBaseURL("https://naje.invalid/", html, "text/html", "utf-8", null)
+            if (viewportWidthPx > 0) applyWebViewViewport(this, viewportWidthPx, frameWidthPx)
+            if (trackActiveWebView) BuildView.web = this
+            tag = renderKey
+            loadDataWithBaseURL("https://naje.invalid/", preparedHtml, "text/html", "utf-8", null)
         } }, modifier = modifier, update = { wv ->
-            if (wv.tag != html) { wv.tag = html; wv.loadDataWithBaseURL("https://naje.invalid/", html, "text/html", "utf-8", null) }
-        }, onRelease = { it.destroy() })
+            if (trackActiveWebView) BuildView.web = wv
+            if (wv.tag != renderKey) {
+                if (viewportWidthPx > 0) applyWebViewViewport(wv, viewportWidthPx, frameWidthPx)
+                wv.tag = renderKey
+                wv.loadDataWithBaseURL("https://naje.invalid/", preparedHtml, "text/html", "utf-8", null)
+            }
+        }, onRelease = {
+            if (BuildView.web === it) BuildView.web = null
+            it.destroy()
+        })
     }
 }
 

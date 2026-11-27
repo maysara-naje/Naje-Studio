@@ -266,52 +266,165 @@ fun buildLiveActivity(id: String? = null): String {
 
 // ─── 4. NajeUiPreview (NajeUiPreview.tsx chrome) ────────────────────────────
 
+internal fun previewViewportWidthPx(device: String): Int = when (device) {
+    "laptop" -> 1280
+    "tablet" -> 820
+    else -> 390
+}
+
+internal fun applyHtmlViewport(html: String, viewportWidth: Int, cssScale: Float): String {
+    if (viewportWidth <= 0) return html
+    val s = String.format(java.util.Locale.US, "%.4f", cssScale.coerceIn(0.15f, 3.0f))
+    val meta = """<meta name="viewport" content="width=$viewportWidth, initial-scale=$s, minimum-scale=0.1, maximum-scale=3.0, user-scalable=yes">"""
+    val viewportRe = Regex("""<meta\s+[^>]*name\s*=\s*["']viewport["'][^>]*>""", RegexOption.IGNORE_CASE)
+    if (viewportRe.containsMatchIn(html)) return viewportRe.replaceFirst(html, meta)
+    val headRe = Regex("""<head[^>]*>""", RegexOption.IGNORE_CASE)
+    headRe.find(html)?.let { m ->
+        return html.substring(0, m.range.last + 1) + "\n" + meta + html.substring(m.range.last + 1)
+    }
+    return meta + "\n" + html
+}
+
+internal fun applyWebViewViewport(wv: android.webkit.WebView, viewportWidth: Int, frameWidthPx: Int) {
+    if (viewportWidth <= 0) return
+    val effFramePx = if (frameWidthPx > 0) frameWidthPx else wv.width
+    val density = wv.resources.displayMetrics.density.coerceAtLeast(1f)
+    val frameDp = if (effFramePx > 0) effFramePx / density else viewportWidth.toFloat()
+    val cssScale = (frameDp / viewportWidth.toFloat()).coerceIn(0.15f, 2.0f)
+    val scalePct = if (effFramePx > 0) {
+        ((effFramePx.toFloat() / viewportWidth.toFloat()) * 100f).toInt().coerceIn(10, 400)
+    } else {
+        (cssScale * density * 100f).toInt().coerceIn(10, 400)
+    }
+    wv.settings.useWideViewPort = true
+    wv.settings.loadWithOverviewMode = true
+    wv.settings.builtInZoomControls = true
+    wv.settings.displayZoomControls = false
+    wv.setInitialScale(scalePct)
+    val s = String.format(java.util.Locale.US, "%.4f", cssScale)
+    val js = """
+        (function(){
+          try {
+            var m = document.querySelector('meta[name="viewport"]');
+            if (!m) {
+              m = document.createElement('meta');
+              m.name = 'viewport';
+              (document.head || document.documentElement).appendChild(m);
+            }
+            m.setAttribute('content', 'width=$viewportWidth, initial-scale=$s, minimum-scale=0.1, maximum-scale=3.0, user-scalable=yes');
+            document.documentElement.style.minWidth = '${viewportWidth}px';
+            document.documentElement.style.width = '${viewportWidth}px';
+            if (document.body) { document.body.style.minWidth = '${viewportWidth}px'; }
+            window.dispatchEvent(new Event('resize'));
+          } catch (e) {}
+        })();
+    """.trimIndent()
+    wv.evaluateJavascript(js, null)
+}
+
+@Composable private fun PreviewViewportStage(
+    device: String,
+    preview: Boolean,
+    html: String?,
+    directUrl: String?,
+    modifier: Modifier = Modifier,
+) {
+    val viewportW = previewViewportWidthPx(device)
+    val density = androidx.compose.ui.platform.LocalDensity.current
+    BoxWithConstraints(modifier.fillMaxSize().padding(8.dp), contentAlignment = Alignment.Center) {
+        val frameW = minOf(maxWidth, viewportW.dp)
+        val frameWPx = with(density) { frameW.roundToPx() }.coerceAtLeast(1)
+        val radius = when (device) {
+            "phone" -> 24.dp
+            "tablet" -> 16.dp
+            else -> 10.dp
+        }
+        val useDirectUrl = !directUrl.isNullOrBlank()
+        Box(
+            Modifier
+                .width(frameW)
+                .fillMaxHeight()
+                .clip(RoundedCornerShape(radius))
+                .border(1.dp, W.line, RoundedCornerShape(radius))
+                .background(Color.White),
+        ) {
+            when {
+                useDirectUrl -> BuildPreviewPane(
+                    preview = preview,
+                    modifier = Modifier.fillMaxSize(),
+                    urlOverride = directUrl,
+                    viewportWidthPx = viewportW,
+                    frameWidthPx = frameWPx,
+                )
+                !html.isNullOrBlank() -> HtmlView(
+                    html = html,
+                    modifier = Modifier.fillMaxSize(),
+                    viewportWidthPx = viewportW,
+                    frameWidthPx = frameWPx,
+                    trackActiveWebView = true,
+                )
+                else -> BuildPreviewPane(
+                    preview = preview,
+                    modifier = Modifier.fillMaxSize(),
+                    viewportWidthPx = viewportW,
+                    frameWidthPx = frameWPx,
+                )
+            }
+        }
+    }
+}
+
 @Composable fun NajeUiPreviewPane(preview: Boolean, modifier: Modifier = Modifier, activityText: String = "", isStreaming: Boolean = false) {
     var device by remember { mutableStateOf("phone") }
     var full by remember { mutableStateOf(false) }
     val html = BuildPub.html
-    val url = BuildView.url
+    val shellUrl = remember(html) { ProjectShell.of(html)?.preview?.takeIf { it.startsWith("http") } }
+    val directUrl = shellUrl ?: BuildView.url?.takeIf { it.startsWith("http") && html.isNullOrBlank() }
+    val viewportW = previewViewportWidthPx(device)
     Column(modifier.fillMaxSize().clip(RoundedCornerShape(16.dp)).background(if (IsDark) Color(0xFF0C0E14) else Color(0xFFF8FAFC))
         .border(1.dp, if (IsDark) Color(0xFF1E293B) else Color(0xFFE2E8F0), RoundedCornerShape(16.dp))) {
-        Row(Modifier.fillMaxWidth().background(if (IsDark) Color(0xFF11141C) else Color.White).padding(10.dp), verticalAlignment = Alignment.CenterVertically) {
+        Row(Modifier.fillMaxWidth().background(if (IsDark) Color(0xFF11141C) else Color.White).padding(horizontal = 10.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
             Row(Modifier.clip(RoundedCornerShape(8.dp)).background(if (IsDark) Color(0xFF0F172A) else Color(0xFFF1F5F9)).padding(3.dp)) {
                 DeviceChip("phone", device == "phone", LuSmartphone, L("جوال", "Phone")) { device = "phone" }
                 DeviceChip("tablet", device == "tablet", LuTablet, L("تابلت", "Tablet")) { device = "tablet" }
                 DeviceChip("laptop", device == "laptop", LuMonitor, L("لابتوب", "Laptop")) { device = "laptop" }
             }
+            Spacer(Modifier.width(6.dp))
+            Text(
+                "${viewportW}px",
+                Modifier.clip(RoundedCornerShape(6.dp)).background(if (IsDark) Color(0xFF18181B) else Color(0xFFF4F4F5)).padding(horizontal = 6.dp, vertical = 3.dp),
+                color = W.muted,
+                fontSize = 10.sp,
+                fontFamily = FontFamily.Monospace,
+                maxLines = 1,
+            )
             Spacer(Modifier.weight(1f))
             if (isStreaming) {
                 Row(Modifier.clip(CircleShape).background(if (IsDark) Color(0xFF18181B) else Color(0xFFF4F4F5)).border(1.dp, W.line, CircleShape).padding(horizontal = 10.dp, vertical = 4.dp),
                     verticalAlignment = Alignment.CenterVertically) {
-                    Text(activityText.ifBlank { L("ناجي يبني واجهتك…", "Naje is building your UI…") }, color = W.zinc700, fontSize = 11.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.widthIn(max = 180.dp))
+                    Text(activityText.ifBlank { L("ناجي يبني واجهتك…", "Naje is building your UI…") }, color = W.zinc700, fontSize = 11.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.widthIn(max = 140.dp))
                 }
             }
-            Spacer(Modifier.width(6.dp))
+            Spacer(Modifier.width(4.dp))
             IconButton({ BuildView.web?.reload() }, Modifier.size(32.dp)) { Icon(LuRotateCw, L("تحديث", "Reload"), Modifier.size(16.dp), tint = W.zinc700) }
             IconButton({ full = true }, Modifier.size(32.dp)) { Icon(LuMaximize, L("ملء الشاشة", "Fullscreen"), Modifier.size(16.dp), tint = W.zinc700) }
         }
-        Box(Modifier.fillMaxSize().padding(8.dp), contentAlignment = Alignment.Center) {
-            val frameMod = if (device == "phone") Modifier.widthIn(max = 390.dp).fillMaxHeight() else if (device == "tablet") Modifier.widthIn(max = 600.dp).fillMaxHeight() else Modifier.fillMaxSize()
-            Box(frameMod.clip(RoundedCornerShape(if (device == "phone") 24.dp else 12.dp)).border(1.dp, W.line, RoundedCornerShape(if (device == "phone") 24.dp else 12.dp)).background(Color.White)) {
-                when {
-                    !html.isNullOrBlank() -> HtmlView(html, Modifier.fillMaxSize())
-                    else -> BuildPreviewPane(preview, Modifier.fillMaxSize())
-                }
-            }
-        }
+        PreviewViewportStage(device = device, preview = preview, html = html, directUrl = directUrl, modifier = Modifier.weight(1f))
     }
     if (full) Dialog({ full = false }, DialogProperties(usePlatformDefaultWidth = false)) {
         Column(Modifier.fillMaxSize().background(if (IsDark) Color.Black else Color(0xFFF1F5F9)).systemBarsPadding()) {
             Row(Modifier.fillMaxWidth().padding(8.dp), verticalAlignment = Alignment.CenterVertically) {
                 IconButton({ full = false }) { Icon(LuX, L("إغلاق", "Close"), tint = W.ink) }
                 Spacer(Modifier.weight(1f))
-                Text(L("معاينة حية", "Live preview"), color = W.ink, fontWeight = FontWeight.Bold)
-                Spacer(Modifier.weight(1f)); Spacer(Modifier.size(48.dp))
+                Row(Modifier.clip(RoundedCornerShape(8.dp)).background(if (IsDark) Color(0xFF0F172A) else Color.White).padding(3.dp)) {
+                    DeviceChip("phone", device == "phone", LuSmartphone, L("جوال", "Phone")) { device = "phone" }
+                    DeviceChip("tablet", device == "tablet", LuTablet, L("تابلت", "Tablet")) { device = "tablet" }
+                    DeviceChip("laptop", device == "laptop", LuMonitor, L("لابتوب", "Laptop")) { device = "laptop" }
+                }
+                Spacer(Modifier.weight(1f))
+                IconButton({ BuildView.web?.reload() }) { Icon(LuRotateCw, L("تحديث", "Reload"), Modifier.size(18.dp), tint = W.ink) }
             }
-            Box(Modifier.fillMaxSize().padding(8.dp)) {
-                if (!html.isNullOrBlank()) HtmlView(html, Modifier.fillMaxSize())
-                else BuildPreviewPane(preview, Modifier.fillMaxSize())
-            }
+            PreviewViewportStage(device = device, preview = preview, html = html, directUrl = directUrl, modifier = Modifier.weight(1f))
         }
     }
 }

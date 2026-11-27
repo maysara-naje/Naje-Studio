@@ -176,7 +176,10 @@ private object BrandSamples {
     suspend fun loadVersions(id: String) { runCatching { Backend.v1Get("/brand/jobs/$id/versions").optJSONArray("data") }.getOrNull()?.let { versions = it.objs() } }
     fun open(id: String) = scope.launch {
         if (preview) { versions.firstOrNull { it.optString("id") == id }?.let { v -> job = BrandSamples.job(v.optInt("version")) }; return@launch }
-        runCatching { normJob(Backend.v1Get("/brand/jobs/$id")) }.onSuccess { job = it; region = null; selecting = false; loadVersions(id) }.onFailure { err = humanError(it) }
+        runCatching { normJob(Backend.v1Get("/brand/jobs/$id")) }.onSuccess {
+            job = it; region = null; selecting = false; loadVersions(id)
+            if (it.optString("status") == "done") MediaLibrary.saveBrandJob(ctx, it)
+        }.onFailure { err = humanError(it) }
     }
 
     LaunchedEffect(Unit) {
@@ -375,6 +378,7 @@ private object BrandSamples {
                     if (st == "done") {
                         pollTimedOut = false
                         failedJobId = null
+                        if (!preview) MediaLibrary.saveBrandJob(ctx, j)
                         if (pending0.isBlank()) {
                             val hist = (talk.toList() + designerMsgs(j)).sortedBy { it.at }.map { (if (it.who == "user") "user" else "assistant") to it.text }
                             val summary = j.optString("note").ifBlank { j.optString("brief") }.take(300)
@@ -787,6 +791,7 @@ private object BrandSamples {
             poll(jid)
         } else {
             clearStarted()
+            if (j.optString("status") == "done") MediaLibrary.saveBrandJob(ctx, j)
             if (j.optString("status") == "failed") failedJobId = jid
         }
     }

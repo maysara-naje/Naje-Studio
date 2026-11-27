@@ -445,8 +445,10 @@ private fun GenStudioBody(s: Studio, preview: Boolean, onBack: () -> Unit = {}) 
                     runCatching { val j = Backend.call("/api/naje-ad/generate", nb); val jid = j.optString("jobId")
                         if (jid.isBlank()) throw ApiError(j.optString("error").ifBlank { tr(R.string.s_1e6d2e6b) }); lastJob = jid
                         val done = Backend.pollJob(jid, false) { status = tr(R.string.s_cdbce2dd, it) }
-                        result = (listOfNotNull(done.optString("permanentMediaUrl").takeIf { it.startsWith("http") }) + findMedia(done)).distinct()
-                        result.forEach { Local.addFile(ctx, it, s.name) }; adRecentTick++ }.onFailure { if ((it as? ApiError)?.code == 402) PayGate.show = true else { val m = it.message.orEmpty(); err = if (m.contains("refund", true) || m.contains("returned", true) || m.contains("أُعيد") || m.contains("رجّع")) (if (Lang.en) "Generation failed — your points were returned." else "التوليد فشل — رجّعنا نقاطك.") else m.ifBlank { tr(R.string.s_eb653a7c) } } }
+                        result = extractGeneratedMedia(done, "video")
+                        MediaLibrary.saveAll(ctx, result, prompt = prompt.take(300), source = s.id)
+                        MediaLibrary.saveAll(ctx, result, prompt = prompt.take(300), source = s.id)
+                    result.forEach { Local.addFile(ctx, it, s.name) }; adRecentTick++ }.onFailure { if ((it as? ApiError)?.code == 402) PayGate.show = true else { val m = it.message.orEmpty(); err = if (m.contains("refund", true) || m.contains("returned", true) || m.contains("أُعيد") || m.contains("رجّع")) (if (Lang.en) "Generation failed — your points were returned." else "التوليد فشل — رجّعنا نقاطك.") else m.ifBlank { tr(R.string.s_eb653a7c) } } }
                     status = null; busy = false; return@launch
                 }
                 runCatching { Backend.creatively(b) }.onSuccess { j ->
@@ -464,6 +466,7 @@ private fun GenStudioBody(s: Studio, preview: Boolean, onBack: () -> Unit = {}) 
                         result = listOfNotNull(j.optString("imageUrl").takeIf { it.isNotBlank() }?.let { if (it.startsWith("/")) BuildConfig.API_BASE + it else it }) + findMedia(j.opt("images"))
                         notes = listOf(j.optString("conceptTitle"), j.optString("conceptExplanation"), j.optString("brandKitSlogan")).filter { it.isNotBlank() }.joinToString("\n\n").ifBlank { null }
                     }
+                    MediaLibrary.saveAll(ctx, result, prompt = prompt.take(300), source = s.id)
                     result.forEach { Local.addFile(ctx, it, s.name) }
                 }.onFailure { err = it.message }
                 status = null; busy = false } }

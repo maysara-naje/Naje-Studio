@@ -470,7 +470,8 @@ object BgGenJobs {
             Backend.touchChat(entry.chatId, null)
         }
 
-        // 3. Record locally so Library / Files see it immediately.
+        // 3. Automatically save generated images/videos into the image library (المكتبة).
+        MediaLibrary.saveAll(ctx, media, prompt = entry.prompt, source = entry.genType)
         media.forEach { u ->
             Local.addFile(ctx, u, entry.genType)
         }

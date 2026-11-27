@@ -1146,7 +1146,10 @@ fun WebChatScreen(preview: Boolean, type: String, draft: String = "", sample: Li
                 }
             }
             if (!temp) id?.let { rid -> if (!PendingChatDelete.isHidden(rid)) ChatCache.putThreadWithUsage(appCtx, rid, type, msgs.firstOrNull { it.role == "user" }?.text?.take(48).orEmpty(), msgs.toList()) }
-            if (!temp) cur.media.forEach { Local.addFile(appCtx, it, CHAT_TYPES.first { c -> c.id == type }.label) }
+            if (!temp) {
+                MediaLibrary.saveAll(appCtx, cur.media, prompt = raw.take(300), source = et.ifBlank { type })
+                cur.media.forEach { Local.addFile(appCtx, it, CHAT_TYPES.first { c -> c.id == type }.label) }
+            }
             PendingReplyBlink.arm()
             val pending = listOf(pending0, if (detached) held.joinToString("\n").trim() else "").filter { it.isNotBlank() }.joinToString("\n")
             if (detached) held.clear()

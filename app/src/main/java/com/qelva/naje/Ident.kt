@@ -81,7 +81,8 @@ private fun hex(s: String) = runCatching { Color(android.graphics.Color.parseCol
             runCatching { val j = Backend.call("/api/naje-ad/generate", body); val jid = j.optString("jobId").ifBlank { throw ApiError(j.optString("error").ifBlank { tr(R.string.s_1e6d2e6b) }) }
                 var pct = 0
                 val done = Backend.pollJob(jid, false) { p -> status = p.toIntOrNull()?.let { n -> pct = n; moStr(ctx, "directorStepForProgress", n).ifBlank { p } } ?: p }
-                result = (listOfNotNull(done.optString("permanentMediaUrl").takeIf { it.startsWith("http") }) + findMedia(done)).distinct()
+                result = extractGeneratedMedia(done, "video")
+                MediaLibrary.saveAll(ctx, result, prompt = src.optString("brandName").trim(), source = "ident")
                 result.forEach { Local.addFile(ctx, it, "Naje Ident") } }.onFailure { err = it.message }
             busy = false; status = null }
     }

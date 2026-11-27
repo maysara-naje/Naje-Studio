@@ -63,3 +63,4 @@
 ## Not Done / Blocked
 - Running `./gradlew :app:testDebugUnitTest --offline` (including Robolectric Compose UI tests in `BotRoutinesTest.kt`) remains blocked in this offline environment because test runner dependencies (`junit`/`robolectric`/`ui-test-junit4`) are not cached offline (same environment limitation noted in `NOV27-bot-a01-NOTES.md`..`NOV27-bot-a05-NOTES.md`). All pure logic assertions were executed directly on the JVM against compiled debug bytecode and passed.
 - Live end-to-end verification against deployed `nov27-bot-s09`/`s10` endpoints is out of scope per hard rules (no deploy / no Cloud Run changes).
+- `git push -u origin HEAD` is blocked in this non-interactive environment (`fatal: could not read Username for 'https://github.com'` — no non-interactive GitHub credentials configured, same as `nov27-bot-a01`..`nov27-bot-a05`). All commits are cleanly recorded on local branch `nov27-bot-a06` and ready to push with `git push -u origin HEAD`.

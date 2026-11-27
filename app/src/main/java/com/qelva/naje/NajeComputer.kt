@@ -1015,15 +1015,16 @@ private fun NajeComputerDesktopScreen(
         }
     }
 
-    // 1b) While queued without a live sessionId, hydrate position immediately if missing, then poll every 4s (P11-07)
-    LaunchedEffect(queueState?.isActiveQueue, sessionId, retryTick) {
-        if (queueState?.isActiveQueue != true || sessionId.isNotBlank()) return@LaunchedEffect
+    // 1b) While queued, hydrate position immediately if missing, then poll every 4s when no live sessionId exists (P11-07)
+    LaunchedEffect(queueState?.isActiveQueue, queueState?.position, sessionId, retryTick) {
+        if (queueState?.isActiveQueue != true) return@LaunchedEffect
         if (queueState?.position == null) {
-            when (val init = BotApi.getComputerQueueStatus()) {
+            when (val init = BotApi.getComputerQueueStatus(sessionId.ifBlank { null })) {
                 is BotApiResult.Success -> if (init.data.isActiveQueue) queueState = init.data
                 else -> Unit
             }
         }
+        if (sessionId.isNotBlank()) return@LaunchedEffect
         while (isActive && queueState?.isActiveQueue == true && sessionId.isBlank()) {
             delay(4000)
             when (val res = BotApi.getComputerQueueStatus()) {
@@ -1050,7 +1051,16 @@ private fun NajeComputerDesktopScreen(
                 .onSuccess { view ->
                     consecutiveErrors = 0
                     session = view
-                    queueState = view.queueState?.takeIf { it.isActiveQueue }
+                    val incomingQueue = view.queueState?.takeIf { it.isActiveQueue }
+                    queueState = if (incomingQueue != null && incomingQueue.position == null && queueState?.position != null) {
+                        incomingQueue.copy(
+                            position = queueState?.position,
+                            queueLength = incomingQueue.queueLength ?: queueState?.queueLength,
+                            estimatedWaitSec = incomingQueue.estimatedWaitSec ?: queueState?.estimatedWaitSec,
+                        )
+                    } else {
+                        incomingQueue
+                    }
                     trackpadEnabled = view.trackpadMode
                     if (view.state == "stopped" || view.state == "error") {
                         errorMsg = nc("توقفت جلسة الكمبيوتر.", "The computer session has stopped.")

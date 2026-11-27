@@ -554,6 +554,7 @@ object BotApi {
         comingSoonAr: String = "ميزة ناجي بوت قريباً على حسابك.",
         comingSoonEn: String = "Naje Bot is coming soon to your account.",
         client: OkHttpClient = http,
+        acceptErrorJsonWhen: ((Int, JSONObject) -> Boolean)? = null,
         parse: (JSONObject) -> T,
     ): BotApiResult<T> = withContext(Dispatchers.IO) {
         var force = false
@@ -612,6 +613,14 @@ object BotApi {
                 }
                 if (!r.isSuccessful) {
                     val errJson = runCatching { JSONObject(rawBody) }.getOrNull()
+                    if (errJson != null && acceptErrorJsonWhen != null && runCatching { acceptErrorJsonWhen(r.code, errJson) }.getOrDefault(false)) {
+                        return@withContext try {
+                            BotApiResult.Success(parse(errJson))
+                        } catch (e: Exception) {
+                            logDebug("Parse accepted error JSON $method $url: ${e.javaClass.simpleName}")
+                            BotApiResult.Error(BotArabicErrors.resolve(code = "unknown", rawMessage = e.message), r.code)
+                        }
+                    }
                     val errObj = errJson?.optJSONObject("error")
                     val errCode = errObj?.optString("code")?.ifBlank { null }
                         ?: errJson?.optString("code")?.ifBlank { null }
@@ -929,6 +938,9 @@ object BotApi {
      */
     suspend fun getComputerStatus(sessionId: String? = null): BotApiResult<BotComputerStatus> {
         val cleanSid = sessionId?.trim()?.takeIf { it.isNotBlank() && it != "null" }
+        val acceptQueued: (Int, JSONObject) -> Boolean = { _, json ->
+            parseBotComputerQueueState(json)?.isActiveQueue == true
+        }
         val statusRes = if (cleanSid != null) {
             val enc = URLEncoder.encode(cleanSid, "UTF-8")
             val byId = executeJson(
@@ -936,6 +948,7 @@ object BotApi {
                 url = buildUrl("/api/computer/session/$enc"),
                 comingSoonAr = "حالة كمبيوتر ناجي قريباً على حسابك.",
                 comingSoonEn = "Naje Computer status is coming soon.",
+                acceptErrorJsonWhen = acceptQueued,
             ) { parseBotComputerStatus(it) }
             if (byId is BotApiResult.Success) byId
             else executeJson(
@@ -943,6 +956,7 @@ object BotApi {
                 url = buildUrl("/api/computer/status"),
                 comingSoonAr = "حالة كمبيوتر ناجي قريباً على حسابك.",
                 comingSoonEn = "Naje Computer status is coming soon.",
+                acceptErrorJsonWhen = acceptQueued,
             ) { parseBotComputerStatus(it) }
         } else {
             executeJson(
@@ -950,6 +964,7 @@ object BotApi {
                 url = buildUrl("/api/computer/status"),
                 comingSoonAr = "حالة كمبيوتر ناجي قريباً على حسابك.",
                 comingSoonEn = "Naje Computer status is coming soon.",
+                acceptErrorJsonWhen = acceptQueued,
             ) { parseBotComputerStatus(it) }
         }
 
@@ -974,6 +989,7 @@ object BotApi {
             body = body,
             comingSoonAr = "إيقاظ الكمبيوتر التلقائي قريباً على حسابك.",
             comingSoonEn = "Computer wake is coming soon.",
+            acceptErrorJsonWhen = { _, json -> parseBotComputerQueueState(json)?.isActiveQueue == true },
         ) { parseBotComputerStatus(it, defaultWaking = true) }
     }
 
@@ -2756,11 +2772,15 @@ object BotApi {
      */
     suspend fun getComputerQueueStatus(sessionId: String? = null): BotApiResult<BotComputerQueueState> {
         val query = mapOf("sessionId" to sessionId?.trim()?.takeIf { it.isNotEmpty() })
+        val acceptQueued: (Int, JSONObject) -> Boolean = { _, json ->
+            parseBotComputerQueueState(json)?.isActiveQueue == true
+        }
         val primary = executeJson(
             method = "GET",
             url = buildUrl("/api/bot/computer/queue", query),
             comingSoonAr = "حالة طابور الكمبيوتر القوي قريباً على حسابك.",
             comingSoonEn = "Heavy computer queue status is coming soon.",
+            acceptErrorJsonWhen = acceptQueued,
         ) { json -> parseBotComputerQueueState(json) ?: BotComputerQueueState(queued = false) }
         if (primary !is BotApiResult.ComingSoon) return primary
 
@@ -2769,6 +2789,7 @@ object BotApi {
             url = buildUrl("/api/computer/queue", query),
             comingSoonAr = "حالة طابور الكمبيوتر القوي قريباً على حسابك.",
             comingSoonEn = "Heavy computer queue status is coming soon.",
+            acceptErrorJsonWhen = acceptQueued,
         ) { json -> parseBotComputerQueueState(json) ?: BotComputerQueueState(queued = false) }
         if (secondary !is BotApiResult.ComingSoon) return secondary
 
@@ -2777,6 +2798,7 @@ object BotApi {
             url = buildUrl("/api/computer/status", query),
             comingSoonAr = "حالة طابور الكمبيوتر القوي قريباً على حسابك.",
             comingSoonEn = "Heavy computer queue status is coming soon.",
+            acceptErrorJsonWhen = acceptQueued,
         ) { json -> parseBotComputerQueueState(json) ?: BotComputerQueueState(queued = false) }
     }
 

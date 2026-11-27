@@ -897,8 +897,16 @@ fun BotComputerControlsContent(
                     comingSoonNotice = res.messageAr to res.messageEn
                 }
                 is BotApiResult.Error -> {
-                    status = status.copy(powerState = BotComputerPowerState.SLEEPING)
-                    errorNotice = res.error
+                    if (res.error.code == "quota_queued") {
+                        val hydrated = (BotApi.getComputerQueueStatus(status.sessionId ?: sessionId) as? BotApiResult.Success)
+                            ?.data?.takeIf { it.isActiveQueue }
+                            ?: BotComputerQueueState(queued = true)
+                        status = status.copy(powerState = BotComputerPowerState.QUEUED, queueState = hydrated)
+                        successNotice = hydrated.positionHeadline(en)
+                    } else {
+                        status = status.copy(powerState = BotComputerPowerState.SLEEPING)
+                        errorNotice = res.error
+                    }
                 }
             }
             busyAction = null

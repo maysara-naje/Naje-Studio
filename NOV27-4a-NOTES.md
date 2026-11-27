@@ -59,4 +59,5 @@ All 6 acceptance items were implemented and verified with both `./gradlew :app:c
 - Diff audited: no `NAJE_CAPS` changes, no secrets/tokens, no vendor/model names in user-visible text, Arabic-first RTL preserved with English toggle support.
 
 ## Not Done / Environment Notes
-- None for code acceptance items (all 6 implemented and verified).
+- All 6 code acceptance items are implemented, committed, and verified.
+- `git push -u origin HEAD` is blocked in this non-interactive environment because `origin` uses HTTPS without stored credentials (`Username for 'https://github.com':`). All commits remain cleanly saved on local branch `nov27-4a` ready to push once credentials are available.

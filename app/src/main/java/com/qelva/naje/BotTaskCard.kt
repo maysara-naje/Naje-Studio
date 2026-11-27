@@ -477,6 +477,8 @@ fun BotBetaSheet(
     var todos by remember { mutableStateOf(if (preview) sampleBotTodos() else emptyList()) }
     var streamSuggestions by remember { mutableStateOf<List<BotMemorySuggestion>>(emptyList()) }
     var activeSecureForms by remember { mutableStateOf<List<BotSecureFormRequest>>(emptyList()) }
+    var activeApprovals by remember { mutableStateOf<List<BotApprovalRequest>>(emptyList()) }
+    var busyApprovalIds by remember { mutableStateOf<Set<String>>(emptySet()) }
     var taskFilter by remember { mutableStateOf(BotTaskFilter.ALL) }
     var loading by remember { mutableStateOf(!preview) }
     var comingSoon by remember { mutableStateOf(false) }
@@ -491,6 +493,7 @@ fun BotBetaSheet(
     var routinesSheetOpen by remember { mutableStateOf(false) }
     var connectorsSheetOpen by remember { mutableStateOf(false) }
     var vaultSheetOpen by remember { mutableStateOf(false) }
+    var approvalsSheetOpen by remember { mutableStateOf(false) }
 
     fun loadTasks() {
         if (preview) return
@@ -545,6 +548,18 @@ fun BotBetaSheet(
                     if (sig.event is BotEvent.FormNeeded) {
                         val incoming = sig.event.form
                         activeSecureForms = activeSecureForms.filterNot { it.formId == incoming.formId } + incoming
+                    }
+                    if (sig.event is BotEvent.ApprovalNeeded) {
+                        val incoming = sig.event.approval ?: BotApprovalRequest(
+                            id = sig.event.approvalId.ifBlank { "apr_${System.currentTimeMillis()}" },
+                            botId = sig.event.botId.orEmpty(),
+                            taskId = sig.event.taskId.orEmpty(),
+                            toolName = sig.event.toolName,
+                            summaryAr = sig.event.action.ifBlank { sig.event.reasonAr },
+                            reasonAr = sig.event.reasonAr,
+                        )
+                        activeApprovals = upsertBotApproval(activeApprovals, incoming)
+                        BotApprovalBadge.update(activeApprovals)
                     }
                 }
                 is BotStreamSignal.Reconnecting -> {
@@ -674,6 +689,65 @@ fun BotBetaSheet(
                             preview = preview,
                             onSubmitted = { activeSecureForms = activeSecureForms.filterNot { it.formId == formReq.formId } },
                             onCancelled = { activeSecureForms = activeSecureForms.filterNot { it.formId == formReq.formId } },
+                        )
+                    }
+                }
+            }
+
+            if (BotFeatureFlags.approvalsEnabled || preview) {
+                BotApprovalsEntryBanner(onOpen = { approvalsSheetOpen = true }, preview = preview)
+                activeApprovals.filter { it.status.isPending }.forEach { req ->
+                    key(req.id) {
+                        val isBusy = req.id in busyApprovalIds
+                        BotApprovalCard(
+                            approval = req,
+                            busy = isBusy,
+                            onApprove = { editedDraft ->
+                                if (isBusy) return@BotApprovalCard
+                                if (preview) {
+                                    activeApprovals = upsertBotApproval(activeApprovals, req.copy(status = BotApprovalStatus.APPROVED, draft = editedDraft ?: req.draft))
+                                    return@BotApprovalCard
+                                }
+                                busyApprovalIds = busyApprovalIds + req.id
+                                scope.launch {
+                                    when (val r = BotApi.decideApproval(req.id, BotApprovalDecision.APPROVE, editedDraft)) {
+                                        is BotApiResult.Success -> {
+                                            val updated = r.data ?: req.copy(status = BotApprovalStatus.APPROVED, draft = editedDraft ?: req.draft)
+                                            activeApprovals = upsertBotApproval(activeApprovals, updated)
+                                            BotApprovalBadge.update(activeApprovals)
+                                        }
+                                        is BotApiResult.ComingSoon -> {
+                                            comingSoon = true
+                                            comingSoonMsg = r.messageAr to r.messageEn
+                                        }
+                                        is BotApiResult.Error -> bannerError = r.error
+                                    }
+                                    busyApprovalIds = busyApprovalIds - req.id
+                                }
+                            },
+                            onDeny = {
+                                if (isBusy) return@BotApprovalCard
+                                if (preview) {
+                                    activeApprovals = upsertBotApproval(activeApprovals, req.copy(status = BotApprovalStatus.DENIED))
+                                    return@BotApprovalCard
+                                }
+                                busyApprovalIds = busyApprovalIds + req.id
+                                scope.launch {
+                                    when (val r = BotApi.decideApproval(req.id, BotApprovalDecision.DENY)) {
+                                        is BotApiResult.Success -> {
+                                            val updated = r.data ?: req.copy(status = BotApprovalStatus.DENIED)
+                                            activeApprovals = upsertBotApproval(activeApprovals, updated)
+                                            BotApprovalBadge.update(activeApprovals)
+                                        }
+                                        is BotApiResult.ComingSoon -> {
+                                            comingSoon = true
+                                            comingSoonMsg = r.messageAr to r.messageEn
+                                        }
+                                        is BotApiResult.Error -> bannerError = r.error
+                                    }
+                                    busyApprovalIds = busyApprovalIds - req.id
+                                }
+                            },
                         )
                     }
                 }
@@ -876,6 +950,13 @@ fun BotBetaSheet(
         BotVaultScreenSheet(
             preview = preview,
             onDismiss = { vaultSheetOpen = false },
+        )
+    }
+    if (approvalsSheetOpen && (BotFeatureFlags.approvalsEnabled || preview)) {
+        BotApprovalsScreenSheet(
+            preview = preview,
+            botId = botId,
+            onDismiss = { approvalsSheetOpen = false },
         )
     }
 }

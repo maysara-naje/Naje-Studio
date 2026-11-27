@@ -521,6 +521,7 @@ sealed class BotEvent {
         val toolName: String,
         val action: String,
         val reasonAr: String,
+        val approval: BotApprovalRequest? = null,
     ) : BotEvent() {
         override val type: BotEventType = BotEventType.APPROVAL_NEEDED
     }
@@ -1007,17 +1008,23 @@ fun parseBotEvent(frame: BotSseFrame): BotEvent? {
             )
         }
 
-        BotEventType.APPROVAL_NEEDED -> BotEvent.ApprovalNeeded(
-            eventId = eventId,
-            botId = botId,
-            taskId = taskId,
-            timestampMs = ts,
-            approvalId = json.str("approvalId", "approval_id", "id"),
-            toolName = json.str("toolName", "tool", "action"),
-            action = sanitizeBotCopy(json.str("action", "intent", "summary")),
-            reasonAr = sanitizeBotCopy(json.str("reasonAr", "messageAr", "reason", "intent"))
-                .ifBlank { "يحتاج البوت لموافقتك قبل متابعة هذه الخطوة." },
-        )
+        BotEventType.APPROVAL_NEEDED -> {
+            val approvalObj = json.optJSONObject("approval") ?: json.optJSONObject("data") ?: json
+            val parsedApproval = parseBotApprovalRequest(approvalObj, fallbackBotId = botId, fallbackTaskId = taskId)
+            BotEvent.ApprovalNeeded(
+                eventId = eventId,
+                botId = botId,
+                taskId = taskId,
+                timestampMs = ts,
+                approvalId = json.str("approvalId", "approval_id", "id").ifBlank { parsedApproval?.id.orEmpty() },
+                toolName = json.str("toolName", "tool", "action").ifBlank { parsedApproval?.toolName.orEmpty() },
+                action = sanitizeBotCopy(json.str("action", "intent", "summary")).ifBlank { parsedApproval?.summary(en = false).orEmpty() },
+                reasonAr = sanitizeBotCopy(json.str("reasonAr", "messageAr", "reason", "intent"))
+                    .ifBlank { parsedApproval?.reason(en = false).orEmpty() }
+                    .ifBlank { "يحتاج البوت لموافقتك قبل متابعة هذه الخطوة." },
+                approval = parsedApproval,
+            )
+        }
 
         BotEventType.FORM_NEEDED -> {
             val formObj = json.optJSONObject("form") ?: json.optJSONObject("data") ?: json

@@ -214,6 +214,21 @@ object BotFeatureFlags {
         return flagMap.any { (k, v) -> k.startsWith("NAJE_BOT_") && v }
     }
 
+    /**
+     * True when the server enables the Naje Bot Approvals & Editable Draft Cards UI (`P08-03`, `P08-04`).
+     * Respects explicit `NAJE_BOT_APPROVALS` / `NAJE_BOT_APPROVALS_UI` / `NAJE_BOT_DRAFTS` overrides,
+     * falling back to [anyBotFlagEnabled]. Default OFF when no `NAJE_BOT_*` flags are active.
+     */
+    val approvalsEnabled: Boolean
+        get() = isApprovalsEnabled(flags)
+
+    fun isApprovalsEnabled(flagMap: Map<String, Boolean>): Boolean {
+        flagMap["NAJE_BOT_APPROVALS"]?.let { return it }
+        flagMap["NAJE_BOT_APPROVALS_UI"]?.let { return it }
+        flagMap["NAJE_BOT_DRAFTS"]?.let { return it }
+        return flagMap.any { (k, v) -> k.startsWith("NAJE_BOT_") && v }
+    }
+
     fun isEnabled(key: String): Boolean = flags[key] == true
 
     fun clear() {
@@ -2053,5 +2068,76 @@ object BotApi {
             comingSoonAr = "النماذج الآمنة قريباً على حسابك.",
             comingSoonEn = "Secure forms are coming soon to your account.",
         ) { json -> json.optBoolean("ok", true) }
+    }
+
+    // ── Approvals & Editable Draft Cards (P08-03, P08-04) ────────────────────
+    // Contract aligned with bot-s14: `GET /api/bot/approvals`, `GET /api/bot/approvals/:id`,
+    // `POST /api/bot/approvals/:id { decision, draft? }`.
+
+    /** `GET /api/bot/approvals` — lists pending & recent approvals owned by the caller. */
+    suspend fun listApprovals(
+        status: String? = null,
+        botId: String? = null,
+        limit: Int = 50,
+    ): BotApiResult<List<BotApprovalRequest>> {
+        val url = buildUrl(
+            "/api/bot/approvals",
+            mapOf(
+                "status" to status?.trim()?.takeIf { it.isNotEmpty() },
+                "botId" to botId?.trim()?.takeIf { it.isNotEmpty() },
+                "limit" to limit.coerceIn(1, 100).toString(),
+            ),
+        )
+        return executeJson(
+            method = "GET",
+            url = url,
+            comingSoonAr = "موافقات ومسودات ناجي بوت قريباً على حسابك.",
+            comingSoonEn = "Naje Bot approvals & drafts are coming soon.",
+        ) { json -> parseBotApprovalList(json) }
+    }
+
+    /** `GET /api/bot/approvals/:id` — loads a single approval (e.g., when opened from a push tap). */
+    suspend fun getApproval(approvalId: String): BotApiResult<BotApprovalRequest> {
+        val cleanId = approvalId.trim()
+        if (cleanId.isEmpty()) {
+            return BotApiResult.Error(BotArabicErrors.resolve(code = "invalid_input"), 400)
+        }
+        val safeId = URLEncoder.encode(cleanId, "UTF-8")
+        return executeJson(
+            method = "GET",
+            url = buildUrl("/api/bot/approvals/$safeId"),
+            comingSoonAr = "موافقات ومسودات ناجي بوت قريباً على حسابك.",
+            comingSoonEn = "Naje Bot approvals & drafts are coming soon.",
+        ) { json ->
+            val obj = json.optJSONObject("approval") ?: json.optJSONObject("item") ?: json
+            parseBotApprovalRequest(obj) ?: error("invalid_approval")
+        }
+    }
+
+    /**
+     * `POST /api/bot/approvals/:id` — submits `{ decision: "approve" | "deny", draft? }`.
+     * For editable draft approvals, [editedDraft] carries the user's edited `to`/`subject`/`body`.
+     */
+    suspend fun decideApproval(
+        approvalId: String,
+        decision: BotApprovalDecision,
+        editedDraft: BotMessageDraft? = null,
+    ): BotApiResult<BotApprovalRequest?> {
+        val cleanId = approvalId.trim()
+        if (cleanId.isEmpty()) {
+            return BotApiResult.Error(BotArabicErrors.resolve(code = "invalid_input"), 400)
+        }
+        val safeId = URLEncoder.encode(cleanId, "UTF-8")
+        val body = buildBotApprovalDecisionPayload(decision = decision, editedDraft = editedDraft)
+        return executeJson(
+            method = "POST",
+            url = buildUrl("/api/bot/approvals/$safeId"),
+            body = body,
+            comingSoonAr = "الرد على الموافقات قريباً على حسابك.",
+            comingSoonEn = "Responding to approvals is coming soon.",
+        ) { json ->
+            val obj = json.optJSONObject("approval") ?: json.optJSONObject("item")
+            obj?.let { parseBotApprovalRequest(it) }
+        }
     }
 }

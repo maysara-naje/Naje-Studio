@@ -1020,6 +1020,7 @@ fun fmtTime(ms: Long): String = keepLatn(SimpleDateFormat(tr(R.string.s_ac20e283
     var botRoutinesOpen by remember { mutableStateOf(false) }
     var botConnectorsOpen by remember { mutableStateOf(false) }
     var botVaultOpen by remember { mutableStateOf(false) }
+    var botApprovalsOpen by remember { mutableStateOf(false) }
     var confirmOut by remember { mutableStateOf(false) }
     Column(Modifier.fillMaxSize().verticalScroll(sc).padding(horizontal = 16.dp).padding(bottom = 28.dp)) {
         if (!focusCredits && !focusStore) SettingsIdentity(preview)
@@ -1073,6 +1074,10 @@ fun fmtTime(ms: Long): String = keepLatn(SimpleDateFormat(tr(R.string.s_ac20e283
                     SetDivider()
                     SetRow(if (Lang.en) "Naje Vault" else "خزنة ناجي", Icons.Outlined.EnhancedEncryption, if (Lang.en) "Encrypted logins & cards behind biometric lock" else "تسجيلات الدخول والبطاقات المشفّرة بالبصمة") { botVaultOpen = true }
                 }
+                if (BotFeatureFlags.approvalsEnabled) {
+                    SetDivider()
+                    SetRow(if (Lang.en) "Approvals & drafts" else "الموافقات والمسودات", Icons.Outlined.FactCheck, if (BotApprovalBadge.pendingCount > 0) (if (Lang.en) "${BotApprovalBadge.pendingCount} pending review" else "${BotApprovalBadge.pendingCount} بانتظار موافقتك") else (if (Lang.en) "Approve external actions & edit drafts" else "موافقة الإجراءات الخارجية وتعديل المسودات")) { botApprovalsOpen = true }
+                }
             }
         }
         if (focusCredits || focusStore) return@Column
@@ -1121,6 +1126,7 @@ fun fmtTime(ms: Long): String = keepLatn(SimpleDateFormat(tr(R.string.s_ac20e283
     if (botRoutinesOpen && BotFeatureFlags.routinesEnabled) BotRoutinesScreenSheet(preview) { botRoutinesOpen = false }
     if (botConnectorsOpen && BotFeatureFlags.connectorsEnabled) BotConnectorsScreenSheet(preview) { botConnectorsOpen = false }
     if (botVaultOpen && BotFeatureFlags.vaultEnabled) BotVaultScreenSheet(preview) { botVaultOpen = false }
+    if (botApprovalsOpen && BotFeatureFlags.approvalsEnabled) BotApprovalsScreenSheet(preview) { botApprovalsOpen = false }
     if (confirmOut) {
         val email = if (preview) "demo@example.com" else (Backend.auth?.currentUser?.email ?: "")
         AlertDialog({ confirmOut = false },

@@ -1949,6 +1949,7 @@ enum class BotTaskFilter(
 
     fun label(en: Boolean = Lang.en): String = if (en) labelEn else labelAr
 
+    @Composable
     fun accentColor(): Color = when (this) {
         ALL -> W.ink
         RUNNING -> W.live
@@ -2127,7 +2128,7 @@ fun BotTasksScreenSheet(
 ) {
     val scope = rememberCoroutineScope()
     var tasksById by remember {
-        mutableStateOf(
+        mutableStateOf<Map<String, BotUnifiedTask>>(
             if (preview) sampleBotTasksForFilters().associateBy { it.id } else emptyMap(),
         )
     }

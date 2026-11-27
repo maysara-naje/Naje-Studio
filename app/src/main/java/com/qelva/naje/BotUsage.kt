@@ -1180,7 +1180,10 @@ fun parseBotComputerQueueFromError(rawMessage: String?): BotComputerQueueState? 
         if (fromJson != null) return fromJson
     }
     val lower = raw.lowercase(Locale.US)
-    if (lower.contains("quota_queued") || lower.contains("waiting_quota") || raw.contains("بالدور")) {
+    val matchesQueueCode = lower == "queued" ||
+        QUEUE_WIRE_STATES.any { it != "queued" && lower.contains(it) } ||
+        raw.contains("بالدور")
+    if (matchesQueueCode) {
         val posMatch = Regex("""(?:position|rank|رقم|#)\s*[:=]?\s*(\d+)""", RegexOption.IGNORE_CASE).find(raw)
         val pos = posMatch?.groupValues?.getOrNull(1)?.toIntOrNull()?.takeIf { it > 0 }
         return BotComputerQueueState(
@@ -2580,7 +2583,7 @@ private fun BotUsageByFeatureSection(rows: List<BotUsageFeatureRow>) {
                             if (row.points > 0.0) add(if (en) "${Insufficient.fmtPts(row.points)} pts" else "${Insufficient.fmtPts(row.points)} نقطة")
                             if (row.computerMinutes > 0.0) add(formatMinutesValue(row.computerMinutes, en))
                             if (row.toolCalls > 0) add(if (en) "${row.toolCalls} calls" else "${row.toolCalls} أداة")
-                        }.ifEmpty { listOf("0") }.joinToString(" · "),
+                        }.ifEmpty { listOf(if (en) "0" else "٠") }.joinToString(" · "),
                         color = W.muted,
                         fontSize = 11.5.sp,
                     )

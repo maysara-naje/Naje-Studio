@@ -1015,9 +1015,15 @@ private fun NajeComputerDesktopScreen(
         }
     }
 
-    // 1b) While queued without a live sessionId, poll queue status every 4s and auto-start once slot frees up (P11-07)
+    // 1b) While queued without a live sessionId, hydrate position immediately if missing, then poll every 4s (P11-07)
     LaunchedEffect(queueState?.isActiveQueue, sessionId, retryTick) {
         if (queueState?.isActiveQueue != true || sessionId.isNotBlank()) return@LaunchedEffect
+        if (queueState?.position == null) {
+            when (val init = BotApi.getComputerQueueStatus()) {
+                is BotApiResult.Success -> if (init.data.isActiveQueue) queueState = init.data
+                else -> Unit
+            }
+        }
         while (isActive && queueState?.isActiveQueue == true && sessionId.isBlank()) {
             delay(4000)
             when (val res = BotApi.getComputerQueueStatus()) {

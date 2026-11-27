@@ -242,12 +242,17 @@ class BotUsageTest {
         assertEquals(2, desktopView.queueState!!.position)
         assertEquals(BotComputerPowerState.QUEUED, resolveBotComputerPowerState(session = desktopView))
 
-        // 3) Queued JSON inside error message
+        // 3) Queued JSON or wire error code inside error message
         val fromErr = parseBotComputerQueueFromError("""{"error":"quota_queued","queued":true,"position":4,"queueLength":9}""")
         assertNotNull(fromErr)
         assertTrue(fromErr!!.isActiveQueue)
         assertEquals(4, fromErr.position)
         assertEquals(9, fromErr.queueLength)
+
+        val fromBareCode = parseBotComputerQueueFromError("in_queue")
+        assertNotNull(fromBareCode)
+        assertTrue(fromBareCode!!.isActiveQueue)
+        assertNull(fromBareCode.position)
 
         // 4) Non-queued normal running status must NOT produce queueState
         val runningJson = JSONObject("""{"ok":true,"session":{"sessionId":"s_live","state":"running","bootPhase":"live","streamReady":true}}""")

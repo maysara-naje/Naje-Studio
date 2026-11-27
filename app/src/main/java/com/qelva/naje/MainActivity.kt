@@ -116,7 +116,13 @@ class MainActivity : ComponentActivity() {
         setContent { NajeRoot(preview, args) }
     }
     override fun onNewIntent(i: android.content.Intent) { super.onNewIntent(i); setIntent(i); takeLink(i) }
-    private fun takeLink(i: android.content.Intent?) { (i?.getStringExtra("naje_link") ?: i?.getStringExtra("url"))?.let { DeepLink.pending.value = it } }
+    private fun takeLink(i: android.content.Intent?) {
+        BotApprovalDeepLink.parseIntent(i)?.let {
+            BotApprovalDeepLink.pending.value = it
+            return
+        }
+        (i?.getStringExtra("naje_link") ?: i?.getStringExtra("url"))?.let { DeepLink.pending.value = it }
+    }
 }
 
 /** Push tap / deep link → feature or chat. Routes: naje-build/build -> build; naje-agent/agent -> agent; dev/naje-developer/developer -> developer; ui/ui-design -> uidesign. */
@@ -470,6 +476,16 @@ fun App(preview: Boolean, a: StartArgs, theme: String, setTheme: (String) -> Uni
     SpendConsentSheet(preview)
     LaunchedEffect(Unit) { if (preview) { Caps.live = a.screen in listOf("live", "live-door", "chat", "msgmenu", "msgcost", "convsheet", "chatreply", "thinking"); LiveCall.open = a.screen == "live" } else Caps.load() }
     if (LiveCall.open) LiveCallScreen(preview) { LiveCall.open = false }
+    val pendingApprovalNav by BotApprovalDeepLink.pending
+    pendingApprovalNav?.let { nav ->
+        BotApprovalsScreenSheet(
+            preview = preview,
+            botId = nav.botId,
+            highlightApprovalId = nav.approvalId.takeIf { it.isNotBlank() },
+            fromPush = nav.fromPush,
+            onDismiss = { BotApprovalDeepLink.pending.value = null },
+        )
+    }
 }
 
 @Composable fun SetRow(label: String, icon: androidx.compose.ui.graphics.vector.ImageVector, sub: String = "", onClick: (() -> Unit)? = null) =
@@ -1224,7 +1240,13 @@ fun fmtTime(ms: Long): String = keepLatn(SimpleDateFormat(tr(R.string.s_ac20e283
         when { err != null -> Text(tr(R.string.s_7bd1de9d), color = Muted, modifier = Modifier.padding(top = 16.dp))
             items == null -> CircularProgressIndicator(Modifier.padding(top = 24.dp).size(24.dp), strokeWidth = 2.dp)
             items!!.isEmpty() -> Text(tr(R.string.s_a6b8e967), color = Muted, modifier = Modifier.padding(top = 16.dp))
-            else -> items!!.take(30).forEach { n -> Column(Modifier.fillMaxWidth().padding(vertical = 12.dp).clickable { markRead(n) }) {
+            else -> items!!.take(30).forEach { n -> Column(Modifier.fillMaxWidth().padding(vertical = 12.dp).clickable {
+                markRead(n)
+                val aprId = n.optString("approvalId").ifBlank { n.optString("approval_id") }
+                val nav = if (aprId.isNotBlank()) BotPendingApprovalNav(approvalId = aprId, botId = n.optString("botId").ifBlank { null }, fromPush = false)
+                else BotApprovalDeepLink.parseLink(n.optString("link").ifBlank { n.optString("url") })
+                if (nav != null) { BotApprovalDeepLink.pending.value = nav; dismiss() }
+            }) {
                 Text(n.optString("title"), color = if (n.optBoolean("read")) Muted else Ink, style = MaterialTheme.typography.bodyLarge, fontWeight = if (n.optBoolean("read")) null else FontWeight.SemiBold)
                 Text(n.optString("message"), color = Muted, fontSize = 13.sp) }
                 NajeDivider() } }

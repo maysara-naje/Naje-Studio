@@ -20,6 +20,7 @@ object Push {
     const val CH_RUNS = "naje_runs"
     const val CH_BALANCE = "naje_balance"
     const val CH_OFFERS = "naje_offers"
+    const val CH_APPROVALS = "naje_approvals"
 
     /** DETAILS #166 — channel names in Arabic and English. */
     fun channel(ctx: Context) {
@@ -31,6 +32,7 @@ object Push {
         mk(CH_RUNS, "تشغيلات جاهزة", "Runs finished")
         mk(CH_BALANCE, "رصيد النقاط", "Points balance")
         mk(CH_OFFERS, "عروض ناجي", "Naje offers")
+        mk(CH_APPROVALS, "موافقات ناجي بوت", "Naje Bot approvals", NotificationManager.IMPORTANCE_HIGH)
     }
 
     /** DETAILS #169 — quiet hours 23:00–08:00 local (Asia/Hebron on device). */
@@ -47,12 +49,47 @@ object Push {
         while (cur.length() > 8) cur.remove(0)
         runCatching { Backend.fsPatch("users", uid, JSONObject().put("fcmTokens", cur)) } }
 
-    fun show(ctx: Context, title: String, body: String, link: String?, kind: String? = null) {
+    fun buildLaunchIntent(
+        ctx: Context,
+        link: String?,
+        kind: String? = null,
+        approvalId: String? = null,
+        botId: String? = null,
+        taskId: String? = null,
+    ): Intent {
+        val isApproval = BotApprovalDeepLink.isApprovalNotification(kind, link, approvalId)
+        val effectiveLink = link?.takeIf { it.isNotBlank() }
+            ?: if (isApproval && !approvalId.isNullOrBlank()) BotApprovalDeepLink.buildLink(approvalId, botId, taskId) else null
+        return Intent(ctx, MainActivity::class.java)
+            .addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)
+            .apply {
+                effectiveLink?.let { putExtra("naje_link", it) }
+                if (isApproval) {
+                    putExtra("kind", kind ?: "approval_needed")
+                    approvalId?.takeIf { it.isNotBlank() }?.let { putExtra(BotApprovalDeepLink.EXTRA_APPROVAL_ID, it) }
+                    botId?.takeIf { it.isNotBlank() }?.let { putExtra(BotApprovalDeepLink.EXTRA_BOT_ID, it) }
+                    taskId?.takeIf { it.isNotBlank() }?.let { putExtra(BotApprovalDeepLink.EXTRA_TASK_ID, it) }
+                }
+            }
+    }
+
+    fun show(
+        ctx: Context,
+        title: String,
+        body: String,
+        link: String?,
+        kind: String? = null,
+        approvalId: String? = null,
+        botId: String? = null,
+        taskId: String? = null,
+    ) {
         channel(ctx)
-        val ch = when (kind) {
-            "balance", "low_balance" -> CH_BALANCE
-            "offer", "offers" -> CH_OFFERS
-            "run", "job", "ad" -> CH_RUNS
+        val isApproval = BotApprovalDeepLink.isApprovalNotification(kind, link, approvalId)
+        val ch = when {
+            isApproval -> CH_APPROVALS
+            kind == "balance" || kind == "low_balance" -> CH_BALANCE
+            kind == "offer" || kind == "offers" -> CH_OFFERS
+            kind == "run" || kind == "job" || kind == "ad" -> CH_RUNS
             else -> CHANNEL
         }
         // DETAILS #153 — honour per-type prefs when set
@@ -64,12 +101,21 @@ object Push {
             else -> prefs.getBoolean("pref_notify_realtime", true)
         }
         if (!allowed) return
-        val i = Intent(ctx, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP).apply { link?.let { putExtra("naje_link", it) } }
-        val pi = PendingIntent.getActivity(ctx, (link ?: title).hashCode(), i, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
-        val b = NotificationCompat.Builder(ctx, ch).setSmallIcon(R.mipmap.ic_launcher).setContentTitle(title).setContentText(body)
-            .setStyle(NotificationCompat.BigTextStyle().bigText(body)).setAutoCancel(true).setContentIntent(pi)
+        val i = buildLaunchIntent(ctx, link, kind, approvalId, botId, taskId)
+        val notifKey = approvalId?.takeIf { it.isNotBlank() } ?: link ?: title
+        val pi = PendingIntent.getActivity(ctx, notifKey.hashCode(), i, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
+        val safeTitle = sanitizeBotCopy(title).ifBlank { title }
+        val safeBody = sanitizeBotCopy(body).ifBlank { body }
+        val b = NotificationCompat.Builder(ctx, ch)
+            .setSmallIcon(R.mipmap.ic_launcher)
+            .setContentTitle(safeTitle)
+            .setContentText(safeBody)
+            .setStyle(NotificationCompat.BigTextStyle().bigText(safeBody))
+            .setAutoCancel(true)
+            .setContentIntent(pi)
+        if (isApproval) b.setPriority(NotificationCompat.PRIORITY_HIGH)
         if (inQuietHours()) b.setSilent(true)
-        (ctx.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager).notify((link ?: title).hashCode(), b.build())
+        (ctx.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager).notify(notifKey.hashCode(), b.build())
     }
 }
 
@@ -81,6 +127,11 @@ class NajeMessagingService : FirebaseMessagingService() {
     override fun onMessageReceived(m: RemoteMessage) {
         val title = m.notification?.title ?: m.data["title"] ?: applicationInfo.loadLabel(packageManager).toString()
         val body = m.notification?.body ?: m.data["body"] ?: ""
-        Push.show(this, title, body, m.data["link"] ?: m.data["url"], m.data["kind"] ?: m.data["type"])
+        val link = m.data["link"] ?: m.data["url"]
+        val kind = m.data["kind"] ?: m.data["type"]
+        val approvalId = m.data["approvalId"] ?: m.data["approval_id"]
+        val botId = m.data["botId"] ?: m.data["bot_id"]
+        val taskId = m.data["taskId"] ?: m.data["task_id"]
+        Push.show(this, title, body, link, kind, approvalId = approvalId, botId = botId, taskId = taskId)
     }
 }

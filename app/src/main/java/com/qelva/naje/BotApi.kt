@@ -281,6 +281,40 @@ object BotFeatureFlags {
     val channelsHubEnabled: Boolean
         get() = channelsEnabled || smartNotificationsEnabled || voiceMemoEnabled
 
+    /**
+     * True when the server enables native Naje Pages viewer with share/revoke (`P10-01`).
+     * Respects explicit `NAJE_BOT_PAGES` / `NAJE_BOT_PAGES_UI` / `NAJE_BOT_CANVAS` overrides,
+     * falling back to [anyBotFlagEnabled]. Default OFF.
+     */
+    val pagesEnabled: Boolean
+        get() = isPagesEnabled(flags)
+
+    fun isPagesEnabled(flagMap: Map<String, Boolean>): Boolean {
+        flagMap["NAJE_BOT_PAGES"]?.let { return it }
+        flagMap["NAJE_BOT_PAGES_UI"]?.let { return it }
+        flagMap["NAJE_BOT_CANVAS"]?.let { return it }
+        return flagMap.any { (k, v) -> k.startsWith("NAJE_BOT_") && v }
+    }
+
+    /**
+     * True when the server enables sandboxed in-chat & library Artifacts WebView (`P10-02`).
+     * Respects explicit `NAJE_BOT_ARTIFACTS` / `NAJE_BOT_ARTIFACTS_UI` / `NAJE_BOT_PAGES`
+     * overrides, falling back to [anyBotFlagEnabled]. Default OFF.
+     */
+    val artifactsEnabled: Boolean
+        get() = isArtifactsEnabled(flags)
+
+    fun isArtifactsEnabled(flagMap: Map<String, Boolean>): Boolean {
+        flagMap["NAJE_BOT_ARTIFACTS"]?.let { return it }
+        flagMap["NAJE_BOT_ARTIFACTS_UI"]?.let { return it }
+        flagMap["NAJE_BOT_PAGES"]?.let { return it }
+        return flagMap.any { (k, v) -> k.startsWith("NAJE_BOT_") && v }
+    }
+
+    /** True if either Pages or Artifacts UI is enabled for the user. */
+    val pagesHubEnabled: Boolean
+        get() = pagesEnabled || artifactsEnabled
+
     fun isEnabled(key: String): Boolean = flags[key] == true
 
     fun clear() {
@@ -2510,5 +2544,118 @@ object BotApi {
             comingSoonAr = "المذكرات الصوتية للبوت قريباً على حسابك.",
             comingSoonEn = "Bot voice memos are coming soon to your account.",
         ) { json -> parseBotVoiceMemoResult(json) }
+    }
+
+    // ── Pages & Artifacts API (P10-01, P10-02) ───────────────────────────────
+
+    /**
+     * `GET /api/bot/pages` (with automatic fallback to legacy `GET /api/bots/pages`) —
+     * lists structured Naje Bot pages owned by the caller.
+     */
+    suspend fun listPages(botId: String? = null): BotApiResult<List<BotPageDocument>> {
+        val primary = executeJson(
+            method = "GET",
+            url = buildUrl("/api/bot/pages", mapOf("botId" to botId?.trim()?.takeIf { it.isNotEmpty() })),
+            comingSoonAr = "صفحات ناجي التفاعلية قريباً على حسابك.",
+            comingSoonEn = "Interactive Naje Pages are coming soon to your account.",
+        ) { json -> parseBotPageList(json) }
+        if (primary !is BotApiResult.ComingSoon) return primary
+
+        return executeJson(
+            method = "GET",
+            url = buildUrl("/api/bots/pages"),
+            comingSoonAr = "صفحات ناجي التفاعلية قريباً على حسابك.",
+            comingSoonEn = "Interactive Naje Pages are coming soon to your account.",
+        ) { json -> parseBotPageList(json) }
+    }
+
+    /** `GET /api/bot/pages/:id` — loads a single structured page document with JSON blocks & share state. */
+    suspend fun getPage(pageId: String): BotApiResult<BotPageDocument> {
+        val safeId = URLEncoder.encode(pageId.trim(), "UTF-8")
+        return executeJson(
+            method = "GET",
+            url = buildUrl("/api/bot/pages/$safeId"),
+            comingSoonAr = "عرض الصفحات المنظّمة قريباً على حسابك.",
+            comingSoonEn = "Structured page viewer is coming soon to your account.",
+        ) { json -> parseBotPageDocument(json) ?: error("invalid_page_payload") }
+    }
+
+    /** `POST /api/bot/pages/:id/share` — generates an unguessable read-only share link for an owned page. */
+    suspend fun sharePage(pageId: String): BotApiResult<BotPageShareState> {
+        val safeId = URLEncoder.encode(pageId.trim(), "UTF-8")
+        return executeJson(
+            method = "POST",
+            url = buildUrl("/api/bot/pages/$safeId/share"),
+            body = JSONObject(),
+            comingSoonAr = "مشاركة الصفحات برابط قريباً على حسابك.",
+            comingSoonEn = "Page link sharing is coming soon to your account.",
+        ) { json -> parseBotPageShareState(json).let { st -> if (st.shareUrl != null || st.shareId != null) st.copy(shared = true) else st } }
+    }
+
+    /** `DELETE /api/bot/pages/:id/share` (fallback `POST /api/bot/pages/:id/share/revoke`) — revokes a page share link. */
+    suspend fun revokePageShare(pageId: String): BotApiResult<BotPageShareState> {
+        val safeId = URLEncoder.encode(pageId.trim(), "UTF-8")
+        val primary = executeJson(
+            method = "DELETE",
+            url = buildUrl("/api/bot/pages/$safeId/share"),
+            comingSoonAr = "إلغاء رابط مشاركة الصفحة قريباً على حسابك.",
+            comingSoonEn = "Revoking page share links is coming soon to your account.",
+        ) { json -> parseBotPageShareState(json).copy(shared = false, shareId = null, shareUrl = null) }
+        if (primary !is BotApiResult.ComingSoon) return primary
+
+        return executeJson(
+            method = "POST",
+            url = buildUrl("/api/bot/pages/$safeId/share/revoke"),
+            body = JSONObject(),
+            comingSoonAr = "إلغاء رابط مشاركة الصفحة قريباً على حسابك.",
+            comingSoonEn = "Revoking page share links is coming soon to your account.",
+        ) { json -> parseBotPageShareState(json).copy(shared = false, shareId = null, shareUrl = null) }
+    }
+
+    /** `PATCH /api/bot/pages/:id` — persists a checklist item toggle on an owned page. */
+    suspend fun updatePageChecklistItem(
+        pageId: String,
+        blockId: String,
+        itemId: String,
+        checked: Boolean,
+    ): BotApiResult<BotPageDocument?> {
+        val safeId = URLEncoder.encode(pageId.trim(), "UTF-8")
+        val body = JSONObject()
+            .put("checklistToggle", JSONObject().put("blockId", blockId).put("itemId", itemId).put("checked", checked))
+        return executeJson(
+            method = "PATCH",
+            url = buildUrl("/api/bot/pages/$safeId"),
+            body = body,
+            comingSoonAr = "تحديث قائمة التحقق قريباً على حسابك.",
+            comingSoonEn = "Checklist sync is coming soon to your account.",
+        ) { json -> parseBotPageDocument(json) }
+    }
+
+    /** `GET /api/bot/artifacts` — lists sandboxed HTML/chart artifacts owned by the caller. */
+    suspend fun listArtifacts(
+        botId: String? = null,
+        conversationId: String? = null,
+    ): BotApiResult<List<BotArtifactDocument>> = executeJson(
+        method = "GET",
+        url = buildUrl(
+            "/api/bot/artifacts",
+            mapOf(
+                "botId" to botId?.trim()?.takeIf { it.isNotEmpty() },
+                "conversationId" to conversationId?.trim()?.takeIf { it.isNotEmpty() },
+            ),
+        ),
+        comingSoonAr = "معاينة الـ Artifacts التفاعلية قريباً على حسابك.",
+        comingSoonEn = "Interactive Artifacts are coming soon to your account.",
+    ) { json -> parseBotArtifactList(json) }
+
+    /** `GET /api/bot/artifacts/:id` — fetches a single sanitized artifact bundle owned by the caller. */
+    suspend fun getArtifact(artifactId: String): BotApiResult<BotArtifactDocument> {
+        val safeId = URLEncoder.encode(artifactId.trim(), "UTF-8")
+        return executeJson(
+            method = "GET",
+            url = buildUrl("/api/bot/artifacts/$safeId"),
+            comingSoonAr = "معاينة الـ Artifacts التفاعلية قريباً على حسابك.",
+            comingSoonEn = "Interactive Artifacts are coming soon to your account.",
+        ) { json -> parseBotArtifactDocument(json) ?: error("invalid_artifact_payload") }
     }
 }

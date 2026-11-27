@@ -812,7 +812,7 @@ fun reduceSubagentEvent(
             updatedAt = now,
         )
 
-        is BotEvent.TextDelta, is BotEvent.Unknown, is BotEvent.TaskUpdate, is BotEvent.TodoUpdate, is BotEvent.MemorySuggestionEvent, is BotEvent.FormNeeded -> prev
+        is BotEvent.TextDelta, is BotEvent.Unknown, is BotEvent.TaskUpdate, is BotEvent.TodoUpdate, is BotEvent.MemorySuggestionEvent, is BotEvent.FormNeeded, is BotEvent.PageUpdated, is BotEvent.ArtifactReady -> prev
     }
 
     return current + (tid to updated)

@@ -66,7 +66,54 @@ private fun mimeOfK(k: String) = when (k) {
 object Viewer {
     var url by mutableStateOf<String?>(null)
     var name by mutableStateOf<String?>(null)
-    fun open(url: String, name: String? = null) { this.url = url; this.name = name }
+    var botPageId by mutableStateOf<String?>(null)
+    var botPageInitial by mutableStateOf<BotPageDocument?>(null)
+    var botPagePreview by mutableStateOf(false)
+    var botArtifactId by mutableStateOf<String?>(null)
+    var botArtifactInitial by mutableStateOf<BotArtifactDocument?>(null)
+    var botArtifactPreview by mutableStateOf(false)
+
+    fun open(url: String, name: String? = null) {
+        if (BotFeatureFlags.pagesEnabled) {
+            extractBotPageIdFromUrl(url)?.let { pid ->
+                openPage(pageId = pid, initial = null, preview = false)
+                return
+            }
+        }
+        if (BotFeatureFlags.artifactsEnabled) {
+            extractBotArtifactIdFromUrl(url)?.let { aid ->
+                openArtifact(artifactId = aid, initial = null, preview = false)
+                return
+            }
+        }
+        this.url = url
+        this.name = name
+    }
+
+    fun openPage(pageId: String, initial: BotPageDocument? = null, preview: Boolean = false) {
+        botPageId = pageId
+        botPageInitial = initial
+        botPagePreview = preview
+    }
+
+    fun openArtifact(artifactId: String? = null, initial: BotArtifactDocument? = null, preview: Boolean = false) {
+        botArtifactId = artifactId ?: initial?.id
+        botArtifactInitial = initial
+        botArtifactPreview = preview
+    }
+
+    fun closePage() {
+        botPageId = null
+        botPageInitial = null
+        botPagePreview = false
+    }
+
+    fun closeArtifact() {
+        botArtifactId = null
+        botArtifactInitial = null
+        botArtifactPreview = false
+    }
+
     fun close() { url = null; name = null }
 }
 
@@ -91,6 +138,8 @@ fun shareLocal(ctx: Context, f: File) {
 
 @Composable
 fun ViewerHost() {
+    BotPageViewerHost()
+    BotArtifactViewerHost()
     val url = Viewer.url ?: return
     Dialog({ Viewer.close() }, DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)) { ViewerScreen(url, Viewer.name) }
 }

@@ -430,6 +430,8 @@ enum class BotEventType(val wire: String) {
     TASK_UPDATE("task.update"),
     TODO_UPDATE("todo.update"),
     MEMORY_SUGGESTION("memory.suggestion"),
+    PAGE_UPDATED("page.updated"),
+    ARTIFACT_READY("artifact.ready"),
     TEXT_DELTA("text.delta"),
     ERROR("error"),
     UNKNOWN("unknown");
@@ -445,6 +447,8 @@ enum class BotEventType(val wire: String) {
             "task.update", "task_update" -> TASK_UPDATE
             "todo.update", "todo_update", "todo.write", "todo_write", "todos.update", "todos" -> TODO_UPDATE
             "memory.suggestion", "memory_suggestion", "memory.suggestions", "memory_suggestions", "memory.extract" -> MEMORY_SUGGESTION
+            "page.updated", "page_updated", "page.created", "page_created", "page.saved", "page_saved" -> PAGE_UPDATED
+            "artifact.ready", "artifact_ready", "artifact.created", "artifact_created", "artifact.updated", "artifact_updated" -> ARTIFACT_READY
             "text.delta", "text_delta" -> TEXT_DELTA
             "error" -> ERROR
             else -> UNKNOWN
@@ -567,6 +571,26 @@ sealed class BotEvent {
         val suggestions: List<BotMemorySuggestion>,
     ) : BotEvent() {
         override val type: BotEventType = BotEventType.MEMORY_SUGGESTION
+    }
+
+    data class PageUpdated(
+        override val eventId: String?,
+        override val botId: String?,
+        override val taskId: String?,
+        override val timestampMs: Long?,
+        val page: BotPageDocument,
+    ) : BotEvent() {
+        override val type: BotEventType = BotEventType.PAGE_UPDATED
+    }
+
+    data class ArtifactReady(
+        override val eventId: String?,
+        override val botId: String?,
+        override val taskId: String?,
+        override val timestampMs: Long?,
+        val artifact: BotArtifactDocument,
+    ) : BotEvent() {
+        override val type: BotEventType = BotEventType.ARTIFACT_READY
     }
 
     data class TextDelta(
@@ -1105,6 +1129,30 @@ fun parseBotEvent(frame: BotSseFrame): BotEvent? {
             )
         }
 
+        BotEventType.PAGE_UPDATED -> {
+            val dataObj = json.optJSONObject("data")
+            val pageDoc = parseBotPageDocument(json) ?: dataObj?.let { parseBotPageDocument(it) } ?: return null
+            BotEvent.PageUpdated(
+                eventId = eventId,
+                botId = botId ?: pageDoc.botId.ifBlank { null },
+                taskId = taskId,
+                timestampMs = ts,
+                page = pageDoc,
+            )
+        }
+
+        BotEventType.ARTIFACT_READY -> {
+            val dataObj = json.optJSONObject("data")
+            val artDoc = parseBotArtifactDocument(json) ?: dataObj?.let { parseBotArtifactDocument(it) } ?: return null
+            BotEvent.ArtifactReady(
+                eventId = eventId,
+                botId = botId ?: artDoc.botId.ifBlank { null },
+                taskId = taskId,
+                timestampMs = ts,
+                artifact = artDoc,
+            )
+        }
+
         BotEventType.TEXT_DELTA -> BotEvent.TextDelta(
             eventId = eventId,
             botId = botId,
@@ -1154,7 +1202,8 @@ fun localizeBotToolName(toolName: String, en: Boolean = Lang.en): String {
         "find_skill", "read_skill" -> if (en) "Skills" else "المهارات"
         "schedule_routine" -> if (en) "Routine" else "روتين مجدول"
         "handoff", "subagent" -> if (en) "Sub-assistant" else "مساعد فرعي"
-        "save_page" -> if (en) "Pages" else "صفحات ناجي"
+        "save_page", "page_write", "page_edit" -> if (en) "Pages" else "صفحات ناجي"
+        "artifact_write", "create_artifact", "compose_artifact" -> if (en) "Artifact" else "مخرج تفاعلي"
         "todo_write", "todo_update" -> if (en) "Task list" else "قائمة المهام"
         else -> sanitizeBotCopy(toolName.replace('_', ' '))
     }
@@ -1282,7 +1331,7 @@ fun reduceBotEvent(
             updatedAt = event.timestampMs ?: System.currentTimeMillis(),
         )
 
-        is BotEvent.TextDelta, is BotEvent.Unknown, is BotEvent.TaskUpdate, is BotEvent.TodoUpdate, is BotEvent.MemorySuggestionEvent -> existing
+        is BotEvent.TextDelta, is BotEvent.Unknown, is BotEvent.TaskUpdate, is BotEvent.TodoUpdate, is BotEvent.MemorySuggestionEvent, is BotEvent.PageUpdated, is BotEvent.ArtifactReady -> existing
     }
     return current + (tid to updated)
 }

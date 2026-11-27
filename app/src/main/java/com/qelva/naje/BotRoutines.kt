@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.*
@@ -20,6 +21,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -44,6 +46,7 @@ import java.util.TimeZone
 private fun br(ar: String, en: String): String = if (Lang.en) en else ar
 
 const val DEFAULT_BOT_ROUTINE_TIMEZONE = "Asia/Hebron"
+const val BOT_ROUTINE_RUNS_MAX = 50
 
 // ── Routine Models (P06-10) ──────────────────────────────────────────────────
 
@@ -148,6 +151,125 @@ enum class BotRoutineFilter(
     }
 }
 
+enum class BotRoutineRunStatus(
+    val wire: String,
+    val labelAr: String,
+    val labelEn: String,
+) {
+    SUCCEEDED("succeeded", "نجحت", "Succeeded"),
+    FAILED("failed", "فشلت", "Failed"),
+    RUNNING("running", "قيد التنفيذ", "Running"),
+    BUDGET_EXCEEDED("budget_exceeded", "تجاوز السقف", "Budget cap"),
+    CANCELLED("cancelled", "أُلغيت", "Cancelled");
+
+    fun label(en: Boolean = Lang.en): String = if (en) labelEn else labelAr
+
+    @Composable
+    fun toneColor(): Color = when (this) {
+        SUCCEEDED -> W.emerald
+        FAILED -> W.rose
+        RUNNING -> W.live
+        BUDGET_EXCEEDED -> W.amber
+        CANCELLED -> W.muted
+    }
+
+    fun icon(): ImageVector = when (this) {
+        SUCCEEDED -> Icons.Outlined.CheckCircle
+        FAILED -> Icons.Outlined.ErrorOutline
+        RUNNING -> Icons.Outlined.Sync
+        BUDGET_EXCEEDED -> Icons.Outlined.Savings
+        CANCELLED -> Icons.Outlined.Cancel
+    }
+
+    companion object {
+        fun fromWire(raw: String?): BotRoutineRunStatus = when (raw?.trim()?.lowercase()) {
+            "succeeded", "success", "completed", "ok", "done" -> SUCCEEDED
+            "failed", "error", "timed_out", "timeout" -> FAILED
+            "running", "queued", "started", "in_progress", "pending" -> RUNNING
+            "budget_exceeded", "skipped_budget", "budget_paused", "cap_exceeded" -> BUDGET_EXCEEDED
+            "cancelled", "canceled", "skipped", "aborted" -> CANCELLED
+            else -> SUCCEEDED
+        }
+    }
+}
+
+enum class BotRoutineRunFilter(
+    val labelAr: String,
+    val labelEn: String,
+) {
+    ALL("الكل", "All"),
+    SUCCEEDED("نجحت", "Succeeded"),
+    FAILED("فشلت", "Failed");
+
+    fun label(en: Boolean = Lang.en): String = if (en) labelEn else labelAr
+}
+
+data class BotRoutineBudget(
+    val dailyCap: Double? = null,
+    val monthlyCap: Double? = null,
+    val dailySpent: Double = 0.0,
+    val monthlySpent: Double = 0.0,
+    val autoPauseOnCap: Boolean = true,
+    val exceeded: Boolean = false,
+) {
+    val hasAnyCap: Boolean
+        get() = (dailyCap != null && dailyCap > 0.0) || (monthlyCap != null && monthlyCap > 0.0)
+
+    val dailyRatio: Float
+        get() {
+            val cap = dailyCap ?: return 0f
+            if (cap <= 0.0) return 0f
+            return (dailySpent / cap).toFloat().coerceIn(0f, 1f)
+        }
+
+    val monthlyRatio: Float
+        get() {
+            val cap = monthlyCap ?: return 0f
+            if (cap <= 0.0) return 0f
+            return (monthlySpent / cap).toFloat().coerceIn(0f, 1f)
+        }
+
+    val isDailyExceeded: Boolean
+        get() = dailyCap != null && dailyCap > 0.0 && dailySpent >= dailyCap
+
+    val isMonthlyExceeded: Boolean
+        get() = monthlyCap != null && monthlyCap > 0.0 && monthlySpent >= monthlyCap
+
+    val isAnyExceeded: Boolean
+        get() = exceeded || isDailyExceeded || isMonthlyExceeded
+}
+
+data class BotRoutineRunRecord(
+    val id: String,
+    val routineId: String = "",
+    val status: BotRoutineRunStatus = BotRoutineRunStatus.SUCCEEDED,
+    val startedAt: Long = 0L,
+    val finishedAt: Long = 0L,
+    val durationMs: Long = 0L,
+    val cost: Double = 0.0,
+    val summary: String = "",
+    val errorAr: String? = null,
+    val errorEn: String? = null,
+    val nextStepAr: String? = null,
+    val triggerSource: String = "",
+) {
+    fun displaySummary(): String = sanitizeBotCopy(summary)
+
+    fun displayError(en: Boolean = Lang.en): String? {
+        val raw = if (en) errorEn?.ifBlank { errorAr } else errorAr?.ifBlank { errorEn }
+        return sanitizeBotCopy(raw).ifBlank { null }
+    }
+
+    fun displayNextStep(): String? = sanitizeBotCopy(nextStepAr).ifBlank { null }
+}
+
+data class BotRoutineRunSummary(
+    val total: Int,
+    val succeeded: Int,
+    val failed: Int,
+    val totalCost: Double,
+)
+
 data class BotRoutineRecord(
     val id: String,
     val botId: String = "",
@@ -166,6 +288,8 @@ data class BotRoutineRecord(
     val webhookHeader: String = "X-Naje-Signature",
     val watchUrl: String? = null,
     val watchKind: String? = null,
+    val budget: BotRoutineBudget = BotRoutineBudget(),
+    val recentRuns: List<BotRoutineRunRecord> = emptyList(),
     val pausedReason: String? = null,
     val createdAt: Long = 0L,
     val updatedAt: Long = 0L,
@@ -201,6 +325,9 @@ data class BotRoutineRecord(
         timezone = timezone.ifBlank { DEFAULT_BOT_ROUTINE_TIMEZONE },
         watchUrl = watchUrl.orEmpty(),
         watchKind = watchKind.orEmpty().ifBlank { "page" },
+        dailyCapText = budget.dailyCap?.let { formatCapInput(it) }.orEmpty(),
+        monthlyCapText = budget.monthlyCap?.let { formatCapInput(it) }.orEmpty(),
+        autoPauseOnCap = budget.autoPauseOnCap,
     )
 }
 
@@ -212,9 +339,14 @@ data class BotRoutineDraft(
     val timezone: String = defaultBotRoutineTimezone(),
     val watchUrl: String = "",
     val watchKind: String = "page",
+    val dailyCapText: String = "",
+    val monthlyCapText: String = "",
+    val autoPauseOnCap: Boolean = true,
 ) {
     fun toFallbackRecord(id: String, botId: String = ""): BotRoutineRecord {
         val now = System.currentTimeMillis()
+        val daily = parseOptionalBudgetCap(dailyCapText).getOrNull()
+        val monthly = parseOptionalBudgetCap(monthlyCapText).getOrNull()
         return BotRoutineRecord(
             id = id,
             botId = botId,
@@ -227,6 +359,11 @@ data class BotRoutineDraft(
             timezone = timezone.trim().ifBlank { DEFAULT_BOT_ROUTINE_TIMEZONE },
             watchUrl = watchUrl.trim().takeIf { it.isNotEmpty() },
             watchKind = watchKind.trim().takeIf { it.isNotEmpty() },
+            budget = BotRoutineBudget(
+                dailyCap = daily,
+                monthlyCap = monthly,
+                autoPauseOnCap = autoPauseOnCap,
+            ),
             createdAt = now,
             updatedAt = now,
         )
@@ -353,6 +490,47 @@ private fun normalizeArabicDigits(input: String): String {
     return sb.toString()
 }
 
+/** Parses an optional numeric budget cap (blank -> null/unlimited; negative or invalid -> failure). */
+fun parseOptionalBudgetCap(raw: String): Result<Double?> {
+    val clean = normalizeArabicDigits(raw.trim()).replace(",", ".")
+    if (clean.isEmpty()) return Result.success(null)
+    val parsed = clean.toDoubleOrNull()
+        ?: return Result.failure(IllegalArgumentException("invalid_number"))
+    if (parsed <= 0.0 || parsed.isNaN() || parsed.isInfinite()) {
+        return Result.failure(IllegalArgumentException("non_positive"))
+    }
+    return Result.success(parsed)
+}
+
+internal fun formatCapInput(value: Double): String =
+    if (value % 1.0 == 0.0) value.toLong().toString() else String.format(Locale.US, "%.2f", value)
+
+fun formatRoutinePoints(value: Double, en: Boolean = Lang.en): String {
+    val num = if (value % 1.0 == 0.0) value.toLong().toString() else String.format(Locale.US, "%.2f", value)
+    return if (en) "$num pts" else "$num نقطة"
+}
+
+fun normalizeRoutineRuns(runs: List<BotRoutineRunRecord>): List<BotRoutineRunRecord> =
+    runs.sortedByDescending { it.startedAt }.take(BOT_ROUTINE_RUNS_MAX)
+
+fun filterRoutineRuns(
+    runs: List<BotRoutineRunRecord>,
+    filter: BotRoutineRunFilter = BotRoutineRunFilter.ALL,
+): List<BotRoutineRunRecord> = when (filter) {
+    BotRoutineRunFilter.ALL -> runs
+    BotRoutineRunFilter.SUCCEEDED -> runs.filter { it.status == BotRoutineRunStatus.SUCCEEDED }
+    BotRoutineRunFilter.FAILED -> runs.filter {
+        it.status == BotRoutineRunStatus.FAILED || it.status == BotRoutineRunStatus.BUDGET_EXCEEDED
+    }
+}
+
+fun summarizeRoutineRuns(runs: List<BotRoutineRunRecord>): BotRoutineRunSummary = BotRoutineRunSummary(
+    total = runs.size,
+    succeeded = runs.count { it.status == BotRoutineRunStatus.SUCCEEDED },
+    failed = runs.count { it.status == BotRoutineRunStatus.FAILED || it.status == BotRoutineRunStatus.BUDGET_EXCEEDED },
+    totalCost = runs.sumOf { it.cost.coerceAtLeast(0.0) },
+)
+
 fun validateBotRoutineDraft(draft: BotRoutineDraft): BotRoutineValidation {
     val errsAr = mutableListOf<String>()
     val errsEn = mutableListOf<String>()
@@ -380,6 +558,22 @@ fun validateBotRoutineDraft(draft: BotRoutineDraft): BotRoutineValidation {
             errsEn += "Watch URL must start with https:// or http://."
         }
     }
+    val dailyParsed = parseOptionalBudgetCap(draft.dailyCapText)
+    if (dailyParsed.isFailure) {
+        errsAr += "السقف اليومي يجب أن يكون رقماً موجباً أو فارغاً بدون حد."
+        errsEn += "Daily budget cap must be a positive number or left blank."
+    }
+    val monthlyParsed = parseOptionalBudgetCap(draft.monthlyCapText)
+    if (monthlyParsed.isFailure) {
+        errsAr += "السقف الشهري يجب أن يكون رقماً موجباً أو فارغاً بدون حد."
+        errsEn += "Monthly budget cap must be a positive number or left blank."
+    }
+    val dailyCap = dailyParsed.getOrNull()
+    val monthlyCap = monthlyParsed.getOrNull()
+    if (dailyCap != null && monthlyCap != null && monthlyCap < dailyCap) {
+        errsAr += "السقف الشهري يجب أن يكون أكبر من أو يساوي السقف اليومي."
+        errsEn += "Monthly cap must be greater than or equal to the daily cap."
+    }
     return BotRoutineValidation(errsAr.isEmpty(), errsAr, errsEn)
 }
 
@@ -388,6 +582,8 @@ fun validateBotRoutineDraft(draft: BotRoutineDraft): BotRoutineValidation {
 fun buildBotRoutinePayload(draft: BotRoutineDraft, botId: String? = null): JSONObject {
     val cleanZone = draft.timezone.trim().ifBlank { DEFAULT_BOT_ROUTINE_TIMEZONE }
     val cleanSchedule = draft.scheduleText.trim()
+    val dailyCap = parseOptionalBudgetCap(draft.dailyCapText).getOrNull()
+    val monthlyCap = parseOptionalBudgetCap(draft.monthlyCapText).getOrNull()
     val body = JSONObject()
         .put("name", draft.name.trim())
         .put("goal", draft.goal.trim())
@@ -414,8 +610,130 @@ fun buildBotRoutinePayload(draft: BotRoutineDraft, botId: String? = null): JSONO
                 .put("kind", draft.watchKind.trim().ifBlank { "page" }),
         )
     }
+    val budgetObj = JSONObject().put("autoPauseOnCap", draft.autoPauseOnCap)
+    if (dailyCap != null) {
+        budgetObj.put("dailyCap", dailyCap)
+        body.put("dailyBudgetCap", dailyCap)
+    } else {
+        budgetObj.put("dailyCap", JSONObject.NULL)
+        body.put("dailyBudgetCap", JSONObject.NULL)
+    }
+    if (monthlyCap != null) {
+        budgetObj.put("monthlyCap", monthlyCap)
+        body.put("monthlyBudgetCap", monthlyCap)
+    } else {
+        budgetObj.put("monthlyCap", JSONObject.NULL)
+        body.put("monthlyBudgetCap", JSONObject.NULL)
+    }
+    body.put("budget", budgetObj)
     botId?.trim()?.takeIf { it.isNotEmpty() }?.let { body.put("botId", it) }
     return body
+}
+
+private fun optPositiveDouble(obj: JSONObject?, vararg keys: String): Double? {
+    if (obj == null) return null
+    for (k in keys) {
+        if (!obj.has(k) || obj.isNull(k)) continue
+        val v = obj.optDouble(k, Double.NaN)
+        if (!v.isNaN() && !v.isInfinite() && v > 0.0) return v
+    }
+    return null
+}
+
+private fun optNonNegativeDouble(obj: JSONObject?, vararg keys: String): Double {
+    if (obj == null) return 0.0
+    for (k in keys) {
+        if (!obj.has(k) || obj.isNull(k)) continue
+        val v = obj.optDouble(k, Double.NaN)
+        if (!v.isNaN() && !v.isInfinite() && v >= 0.0) return v
+    }
+    return 0.0
+}
+
+fun parseBotRoutineBudget(obj: JSONObject): BotRoutineBudget {
+    val b = obj.optJSONObject("budget")
+    val dailyCap = optPositiveDouble(b, "dailyCap", "daily", "dailyLimit", "daily_cap")
+        ?: optPositiveDouble(obj, "dailyBudgetCap", "dailyCap", "dailyBudget", "daily_cap")
+    val monthlyCap = optPositiveDouble(b, "monthlyCap", "monthly", "monthlyLimit", "monthly_cap")
+        ?: optPositiveDouble(obj, "monthlyBudgetCap", "monthlyCap", "monthlyBudget", "monthly_cap")
+    val dailySpent = optNonNegativeDouble(b, "dailySpent", "spentToday", "daily_spent")
+        .takeIf { it > 0.0 }
+        ?: optNonNegativeDouble(obj, "dailySpent", "spentToday", "daily_spent")
+    val monthlySpent = optNonNegativeDouble(b, "monthlySpent", "spentMonth", "monthly_spent")
+        .takeIf { it > 0.0 }
+        ?: optNonNegativeDouble(obj, "monthlySpent", "spentMonth", "monthly_spent")
+    val autoPause = b?.optBoolean("autoPauseOnCap", b.optBoolean("autoPause", true))
+        ?: obj.optBoolean("autoPauseOnCap", true)
+    val exceeded = b?.optBoolean("exceeded", false) == true || obj.optBoolean("budgetExceeded", false)
+    return BotRoutineBudget(
+        dailyCap = dailyCap,
+        monthlyCap = monthlyCap,
+        dailySpent = dailySpent,
+        monthlySpent = monthlySpent,
+        autoPauseOnCap = autoPause,
+        exceeded = exceeded,
+    )
+}
+
+fun parseBotRoutineRunList(
+    json: JSONObject,
+    fallbackRoutineId: String = "",
+): List<BotRoutineRunRecord> {
+    val arr = json.optJSONArray("runs")
+        ?: json.optJSONArray("items")
+        ?: json.optJSONArray("history")
+        ?: json.optJSONArray("data")
+        ?: JSONArray()
+    val out = ArrayList<BotRoutineRunRecord>(arr.length())
+    for (i in 0 until arr.length()) {
+        val obj = arr.optJSONObject(i) ?: continue
+        parseBotRoutineRunRecord(obj, fallbackRoutineId = fallbackRoutineId)?.let { out += it }
+    }
+    return normalizeRoutineRuns(out)
+}
+
+fun parseBotRoutineRunRecord(
+    obj: JSONObject,
+    fallbackRoutineId: String = "",
+): BotRoutineRunRecord? {
+    val startedAt = obj.optLong("startedAt", obj.optLong("at", obj.optLong("createdAt", obj.optLong("ts", 0L))))
+    val id = obj.optString("id").ifBlank { obj.optString("runId") }.ifBlank {
+        if (startedAt > 0L) "run_$startedAt" else ""
+    }.trim()
+    if (id.isEmpty()) return null
+
+    val finishedAt = obj.optLong("finishedAt", obj.optLong("completedAt", 0L))
+    val durationMs = obj.optLong("durationMs", if (finishedAt > startedAt && startedAt > 0L) finishedAt - startedAt else 0L)
+        .coerceAtLeast(0L)
+    val cost = optNonNegativeDouble(obj, "cost", "creditsUsed", "points", "credits", "costPoints")
+    val rawErrorAr = obj.optString("errorAr")
+        .ifBlank { obj.optString("error_ar") }
+        .ifBlank { obj.optString("error") }
+        .trim()
+        .ifEmpty { null }
+    val rawErrorEn = obj.optString("errorEn")
+        .ifBlank { obj.optString("error_en") }
+        .trim()
+        .ifEmpty { null }
+    val nextStepAr = obj.optString("nextStepAr")
+        .ifBlank { obj.optString("next_step_ar") }
+        .trim()
+        .ifEmpty { null }
+
+    return BotRoutineRunRecord(
+        id = id,
+        routineId = obj.optString("routineId").ifBlank { fallbackRoutineId }.trim(),
+        status = BotRoutineRunStatus.fromWire(obj.optString("status")),
+        startedAt = startedAt,
+        finishedAt = finishedAt,
+        durationMs = durationMs,
+        cost = cost,
+        summary = sanitizeBotCopy(obj.optString("summary").ifBlank { obj.optString("note") }.ifBlank { obj.optString("outputSummary") }),
+        errorAr = rawErrorAr?.let { sanitizeBotCopy(it) },
+        errorEn = rawErrorEn?.let { sanitizeBotCopy(it) },
+        nextStepAr = nextStepAr?.let { sanitizeBotCopy(it) },
+        triggerSource = sanitizeBotCopy(obj.optString("triggerSource").ifBlank { obj.optString("trigger") }),
+    )
 }
 
 fun parseBotRoutineList(json: JSONObject): List<BotRoutineRecord> {
@@ -493,12 +811,17 @@ fun parseBotRoutineRecord(obj: JSONObject): BotRoutineRecord? {
     val budgetExceeded = obj.optBoolean("budgetExceeded", false) ||
         obj.optJSONObject("budget")?.optBoolean("exceeded", false) == true
 
+    val budget = parseBotRoutineBudget(obj)
     val status = BotRoutineStatus.fromWire(
         raw = obj.optString("status"),
         enabled = enabled,
-        budgetExceeded = budgetExceeded,
+        budgetExceeded = budgetExceeded || budget.isAnyExceeded,
         pausedReason = pausedReason,
     )
+    val embeddedRuns = if (obj.has("runs") || obj.has("recentRuns")) {
+        val runsWrapper = JSONObject().put("runs", obj.optJSONArray("runs") ?: obj.optJSONArray("recentRuns") ?: JSONArray())
+        parseBotRoutineRunList(runsWrapper, fallbackRoutineId = id)
+    } else emptyList()
 
     val legacyEvery = obj.optString("every").trim()
     val legacyHour = obj.optInt("hour", -1)
@@ -542,6 +865,8 @@ fun parseBotRoutineRecord(obj: JSONObject): BotRoutineRecord? {
         webhookHeader = webhookHeader,
         watchUrl = watchUrl,
         watchKind = watchKind,
+        budget = budget,
+        recentRuns = embeddedRuns,
         pausedReason = pausedReason?.let { sanitizeBotCopy(it) },
         createdAt = obj.optLong("createdAt", obj.optLong("created_at", 0L)),
         updatedAt = obj.optLong("updatedAt", obj.optLong("updated_at", 0L)),
@@ -629,6 +954,36 @@ fun sampleBotRoutines(): List<BotRoutineRecord> {
             timezone = "Asia/Hebron",
             nextRunAt = now + 14_400_000L,
             lastRunAt = now - 72_000_000L,
+            budget = BotRoutineBudget(
+                dailyCap = 5.0,
+                monthlyCap = 80.0,
+                dailySpent = 1.5,
+                monthlySpent = 24.0,
+                autoPauseOnCap = true,
+            ),
+            recentRuns = listOf(
+                BotRoutineRunRecord(
+                    id = "run_m1",
+                    routineId = "rt_morning_digest",
+                    status = BotRoutineRunStatus.SUCCEEDED,
+                    startedAt = now - 72_000_000L,
+                    durationMs = 4_200L,
+                    cost = 1.5,
+                    summary = "تم إرسال ملخص الصباح وفيه ٥ مهام ذات أولوية.",
+                    triggerSource = "schedule",
+                ),
+                BotRoutineRunRecord(
+                    id = "run_m2",
+                    routineId = "rt_morning_digest",
+                    status = BotRoutineRunStatus.FAILED,
+                    startedAt = now - 158_400_000L,
+                    durationMs = 12_000L,
+                    cost = 0.0,
+                    errorAr = "انتهت المهلة أثناء قراءة مصدر الأخبار.",
+                    nextStepAr = "سيُعاد المحاولة تلقائياً في الموعد القادم.",
+                    triggerSource = "schedule",
+                ),
+            ),
             createdAt = now - 864_000_000L,
             updatedAt = now - 3_600_000L,
         ),
@@ -637,12 +992,33 @@ fun sampleBotRoutines(): List<BotRoutineRecord> {
             name = "تقرير المبيعات الأسبوعي",
             goal = "اجمع أرقام الأسبوع وحضّر مقارنة مع الأسبوع الماضي.",
             triggerType = BotRoutineTriggerType.SCHEDULE,
-            status = BotRoutineStatus.PAUSED,
+            status = BotRoutineStatus.BUDGET_PAUSED,
             enabled = false,
             scheduleText = "كل خميس ٩ الصبح",
             cron = "0 9 * * 4",
             timezone = "Asia/Riyadh",
             lastRunAt = now - 259_200_000L,
+            budget = BotRoutineBudget(
+                dailyCap = 10.0,
+                monthlyCap = 30.0,
+                dailySpent = 10.0,
+                monthlySpent = 30.0,
+                autoPauseOnCap = true,
+                exceeded = true,
+            ),
+            pausedReason = "تجاوز الروتين السقف الشهري المحدد (30 نقطة).",
+            recentRuns = listOf(
+                BotRoutineRunRecord(
+                    id = "run_w1",
+                    routineId = "rt_weekly_report",
+                    status = BotRoutineRunStatus.BUDGET_EXCEEDED,
+                    startedAt = now - 259_200_000L,
+                    cost = 0.0,
+                    errorAr = "توقف التشغيل تلقائياً بسبب الوصول إلى سقف الميزانية.",
+                    nextStepAr = "ارفع السقف من تعديل الروتين ثم اضغط استئناف.",
+                    triggerSource = "schedule",
+                ),
+            ),
             createdAt = now - 1_728_000_000L,
             updatedAt = now - 86_400_000L,
         ),
@@ -657,6 +1033,25 @@ fun sampleBotRoutines(): List<BotRoutineRecord> {
             timezone = "Asia/Hebron",
             webhookPath = "/api/bot/hooks/rt_order_webhook",
             lastRunAt = now - 1_800_000L,
+            budget = BotRoutineBudget(
+                dailyCap = 15.0,
+                monthlyCap = 200.0,
+                dailySpent = 3.0,
+                monthlySpent = 42.0,
+                autoPauseOnCap = true,
+            ),
+            recentRuns = listOf(
+                BotRoutineRunRecord(
+                    id = "run_h1",
+                    routineId = "rt_order_webhook",
+                    status = BotRoutineRunStatus.SUCCEEDED,
+                    startedAt = now - 1_800_000L,
+                    durationMs = 1_900L,
+                    cost = 0.5,
+                    summary = "تم استلام الطلب #4821 وتنبيه الفريق.",
+                    triggerSource = "webhook",
+                ),
+            ),
             createdAt = now - 432_000_000L,
             updatedAt = now - 1_800_000L,
         ),
@@ -755,6 +1150,7 @@ fun BotRoutinesScreenSheet(
     var savingEditor by remember { mutableStateOf(false) }
     var editorError by remember { mutableStateOf<String?>(null) }
     var deleteConfirmTarget by remember { mutableStateOf<BotRoutineRecord?>(null) }
+    var runsTarget by remember { mutableStateOf<BotRoutineRecord?>(null) }
 
     fun loadRoutines() {
         if (preview) return
@@ -835,6 +1231,7 @@ fun BotRoutinesScreenSheet(
                 }
             },
             onDeleteClick = { target -> deleteConfirmTarget = target },
+            onRunsClick = { target -> runsTarget = target },
         )
     }
 
@@ -857,6 +1254,8 @@ fun BotRoutinesScreenSheet(
                     return@BotRoutineEditorSheet
                 }
                 if (preview) {
+                    val daily = parseOptionalBudgetCap(draft.dailyCapText).getOrNull()
+                    val monthly = parseOptionalBudgetCap(draft.monthlyCapText).getOrNull()
                     val rec = if (editingRoutine != null) {
                         editingRoutine!!.copy(
                             name = sanitizeBotCopy(draft.name.trim()),
@@ -866,6 +1265,11 @@ fun BotRoutinesScreenSheet(
                             timezone = draft.timezone.trim().ifBlank { DEFAULT_BOT_ROUTINE_TIMEZONE },
                             watchUrl = draft.watchUrl.trim().takeIf { it.isNotEmpty() },
                             watchKind = draft.watchKind.trim().takeIf { it.isNotEmpty() },
+                            budget = editingRoutine!!.budget.copy(
+                                dailyCap = daily,
+                                monthlyCap = monthly,
+                                autoPauseOnCap = draft.autoPauseOnCap,
+                            ),
                             updatedAt = System.currentTimeMillis(),
                         )
                     } else {
@@ -905,6 +1309,14 @@ fun BotRoutinesScreenSheet(
                     savingEditor = false
                 }
             },
+        )
+    }
+
+    runsTarget?.let { target ->
+        BotRoutineRunsSheet(
+            routine = target,
+            preview = preview,
+            onDismiss = { runsTarget = null },
         )
     }
 
@@ -983,6 +1395,7 @@ fun BotRoutinesContent(
     onEditClick: (BotRoutineRecord) -> Unit,
     onTogglePause: (BotRoutineRecord) -> Unit,
     onDeleteClick: (BotRoutineRecord) -> Unit,
+    onRunsClick: (BotRoutineRecord) -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
     val counts = remember(routines) { countBotRoutinesByFilter(routines) }
@@ -1188,6 +1601,7 @@ fun BotRoutinesContent(
                         busy = routine.id in busyIds,
                         onEdit = { onEditClick(routine) },
                         onTogglePause = { onTogglePause(routine) },
+                        onRuns = { onRunsClick(routine) },
                         onDelete = { onDeleteClick(routine) },
                     )
                 }
@@ -1204,6 +1618,7 @@ fun BotRoutineCard(
     busy: Boolean,
     onEdit: () -> Unit,
     onTogglePause: () -> Unit,
+    onRuns: () -> Unit = {},
     onDelete: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -1301,10 +1716,19 @@ fun BotRoutineCard(
             }
         }
 
+        // ── Budget Cap Strip (P06-11) ──
+        if (routine.budget.hasAnyCap || routine.budget.isAnyExceeded || !routine.pausedReason.isNullOrBlank()) {
+            BotRoutineBudgetStrip(
+                budget = routine.budget,
+                pausedReason = routine.pausedReason,
+                routineId = routine.id,
+            )
+        }
+
         // ── Action Row ──
         Row(
             modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             RoutineActionChip(
@@ -1316,6 +1740,16 @@ fun BotRoutineCard(
                     .weight(1f)
                     .testTag("bot_routine_toggle_${routine.id}"),
                 onClick = onTogglePause,
+            )
+            RoutineActionChip(
+                label = br("السجل", "Runs"),
+                icon = Icons.Outlined.History,
+                tint = W.live,
+                enabled = !busy,
+                modifier = Modifier
+                    .weight(1f)
+                    .testTag("bot_routine_runs_${routine.id}"),
+                onClick = onRuns,
             )
             RoutineActionChip(
                 label = br("تعديل", "Edit"),
@@ -1419,6 +1853,9 @@ fun BotRoutineEditorSheet(
     var timezone by remember(initial?.id) { mutableStateOf(start.timezone) }
     var watchUrl by remember(initial?.id) { mutableStateOf(start.watchUrl) }
     var watchKind by remember(initial?.id) { mutableStateOf(start.watchKind) }
+    var dailyCapText by remember(initial?.id) { mutableStateOf(start.dailyCapText) }
+    var monthlyCapText by remember(initial?.id) { mutableStateOf(start.monthlyCapText) }
+    var autoPauseOnCap by remember(initial?.id) { mutableStateOf(start.autoPauseOnCap) }
 
     ModalBottomSheet(
         onDismissRequest = onDismiss,
@@ -1624,6 +2061,73 @@ fun BotRoutineEditorSheet(
                 }
             }
 
+            // ── Budget Caps Section (P06-11) ──
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(14.dp))
+                    .background(W.zinc100)
+                    .border(1.dp, W.line, RoundedCornerShape(14.dp))
+                    .padding(12.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Icon(Icons.Outlined.Savings, contentDescription = null, tint = W.amber, modifier = Modifier.size(16.dp))
+                    Spacer(Modifier.width(6.dp))
+                    Text(
+                        text = br("سقف التكلفة (الميزانية)", "Budget caps"),
+                        color = Ink,
+                        fontSize = 13.sp,
+                        fontWeight = FontWeight.SemiBold,
+                    )
+                }
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    OutlinedTextField(
+                        value = dailyCapText,
+                        onValueChange = { dailyCapText = it },
+                        modifier = Modifier
+                            .weight(1f)
+                            .testTag("bot_routine_field_daily_cap"),
+                        singleLine = true,
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                        label = { Text(br("يومي (نقطة)", "Daily (pts)"), fontSize = 12.sp) },
+                        placeholder = { Text(br("بلا حد", "No limit")) },
+                        shape = RoundedCornerShape(12.dp),
+                    )
+                    OutlinedTextField(
+                        value = monthlyCapText,
+                        onValueChange = { monthlyCapText = it },
+                        modifier = Modifier
+                            .weight(1f)
+                            .testTag("bot_routine_field_monthly_cap"),
+                        singleLine = true,
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                        label = { Text(br("شهري (نقطة)", "Monthly (pts)"), fontSize = 12.sp) },
+                        placeholder = { Text(br("بلا حد", "No limit")) },
+                        shape = RoundedCornerShape(12.dp),
+                    )
+                }
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(
+                        text = br("إيقاف تلقائي مع إشعار عند تجاوز السقف", "Auto-pause & notify when cap is reached"),
+                        color = W.muted,
+                        fontSize = 12.sp,
+                        modifier = Modifier.weight(1f),
+                    )
+                    Switch(
+                        checked = autoPauseOnCap,
+                        onCheckedChange = { autoPauseOnCap = it },
+                        modifier = Modifier.testTag("bot_routine_field_autopause"),
+                    )
+                }
+            }
+
             if (!errorText.isNullOrBlank()) {
                 Text(
                     text = sanitizeBotCopy(errorText),
@@ -1657,6 +2161,9 @@ fun BotRoutineEditorSheet(
                                 timezone = timezone,
                                 watchUrl = watchUrl,
                                 watchKind = watchKind,
+                                dailyCapText = dailyCapText,
+                                monthlyCapText = monthlyCapText,
+                                autoPauseOnCap = autoPauseOnCap,
                             ),
                         )
                     },
@@ -1676,3 +2183,417 @@ fun BotRoutineEditorSheet(
         }
     }
 }
+
+// ── Budget Strip Component (P06-11) ──────────────────────────────────────────
+
+@Composable
+fun BotRoutineBudgetStrip(
+    budget: BotRoutineBudget,
+    pausedReason: String?,
+    routineId: String,
+    modifier: Modifier = Modifier,
+) {
+    val exceeded = budget.isAnyExceeded
+    val accent = if (exceeded) W.rose else W.amber
+    Column(
+        modifier = modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(12.dp))
+            .background(accent.copy(alpha = if (IsDark) 0.12f else 0.07f))
+            .border(1.dp, accent.copy(alpha = 0.28f), RoundedCornerShape(12.dp))
+            .padding(10.dp)
+            .testTag("bot_routine_budget_$routineId"),
+        verticalArrangement = Arrangement.spacedBy(6.dp),
+    ) {
+        if (exceeded || !pausedReason.isNullOrBlank()) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Icon(Icons.Outlined.WarningAmber, contentDescription = null, tint = W.rose, modifier = Modifier.size(14.dp))
+                Spacer(Modifier.width(5.dp))
+                Text(
+                    text = sanitizeBotCopy(pausedReason).ifBlank {
+                        br("توقف تلقائياً لتجاوز سقف الميزانية.", "Auto-paused after reaching budget cap.")
+                    },
+                    color = W.rose,
+                    fontSize = 11.5.sp,
+                    fontWeight = FontWeight.SemiBold,
+                )
+            }
+        }
+        budget.dailyCap?.let { cap ->
+            BudgetBarRow(
+                label = br("السقف اليومي", "Daily cap"),
+                spent = budget.dailySpent,
+                cap = cap,
+                ratio = budget.dailyRatio,
+            )
+        }
+        budget.monthlyCap?.let { cap ->
+            BudgetBarRow(
+                label = br("السقف الشهري", "Monthly cap"),
+                spent = budget.monthlySpent,
+                cap = cap,
+                ratio = budget.monthlyRatio,
+            )
+        }
+    }
+}
+
+@Composable
+private fun BudgetBarRow(
+    label: String,
+    spent: Double,
+    cap: Double,
+    ratio: Float,
+) {
+    val barColor = when {
+        ratio >= 1f -> W.rose
+        ratio >= 0.8f -> W.amber
+        else -> W.emerald
+    }
+    Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(text = label, color = W.muted, fontSize = 11.sp)
+            Text(
+                text = "${formatRoutinePoints(spent, Lang.en)} / ${formatRoutinePoints(cap, Lang.en)}",
+                color = Ink,
+                fontSize = 11.sp,
+                fontWeight = FontWeight.SemiBold,
+            )
+        }
+        LinearProgressIndicator(
+            progress = { ratio },
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(5.dp)
+                .clip(RoundedCornerShape(999.dp)),
+            color = barColor,
+            trackColor = W.zinc100,
+        )
+    }
+}
+
+// ── Run History Sheet — Last 50 Runs (P06-09) ────────────────────────────────
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun BotRoutineRunsSheet(
+    routine: BotRoutineRecord,
+    preview: Boolean = false,
+    onDismiss: () -> Unit,
+) {
+    val scope = rememberCoroutineScope()
+    var runs by remember(routine.id) { mutableStateOf(normalizeRoutineRuns(routine.recentRuns)) }
+    var filter by remember(routine.id) { mutableStateOf(BotRoutineRunFilter.ALL) }
+    var loading by remember(routine.id) { mutableStateOf(!preview) }
+    var comingSoon by remember(routine.id) { mutableStateOf(false) }
+    var comingSoonMsg by remember(routine.id) { mutableStateOf<Pair<String, String>?>(null) }
+    var error by remember(routine.id) { mutableStateOf<BotArabicError?>(null) }
+
+    fun loadRuns() {
+        if (preview) return
+        scope.launch {
+            loading = true
+            error = null
+            when (val res = BotApi.listRoutineRuns(routine.id, limit = BOT_ROUTINE_RUNS_MAX)) {
+                is BotApiResult.Success -> {
+                    comingSoon = false
+                    runs = normalizeRoutineRuns(res.data)
+                }
+                is BotApiResult.ComingSoon -> {
+                    if (routine.recentRuns.isNotEmpty()) {
+                        comingSoon = false
+                        runs = normalizeRoutineRuns(routine.recentRuns)
+                    } else {
+                        comingSoon = true
+                        comingSoonMsg = res.messageAr to res.messageEn
+                    }
+                }
+                is BotApiResult.Error -> error = res.error
+            }
+            loading = false
+        }
+    }
+
+    LaunchedEffect(routine.id, preview) {
+        if (!preview) loadRuns()
+    }
+
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        containerColor = Bar,
+    ) {
+        BotRoutineRunsContent(
+            routine = routine,
+            runs = runs,
+            filter = filter,
+            loading = loading,
+            comingSoon = comingSoon,
+            comingSoonMsg = comingSoonMsg,
+            error = error,
+            onFilterChange = { filter = it },
+            onRefresh = { loadRuns() },
+        )
+    }
+}
+
+@Composable
+fun BotRoutineRunsContent(
+    routine: BotRoutineRecord,
+    runs: List<BotRoutineRunRecord>,
+    filter: BotRoutineRunFilter,
+    loading: Boolean,
+    comingSoon: Boolean,
+    comingSoonMsg: Pair<String, String>?,
+    error: BotArabicError?,
+    onFilterChange: (BotRoutineRunFilter) -> Unit,
+    onRefresh: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val capped = remember(runs) { normalizeRoutineRuns(runs) }
+    val summary = remember(capped) { summarizeRoutineRuns(capped) }
+    val visible = remember(capped, filter) { filterRoutineRuns(capped, filter) }
+
+    Column(
+        modifier = modifier
+            .fillMaxWidth()
+            .verticalScroll(rememberScrollState())
+            .padding(horizontal = 18.dp)
+            .padding(bottom = 28.dp)
+            .testTag("bot_routine_runs_content"),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = br("سجل التشغيلات (آخر ٥٠)", "Run history (last 50)"),
+                    color = Ink,
+                    fontSize = 17.sp,
+                    fontWeight = FontWeight.Bold,
+                )
+                Text(
+                    text = routine.displayName(),
+                    color = W.muted,
+                    fontSize = 12.sp,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+            IconButton(onClick = onRefresh, enabled = !loading) {
+                Icon(Icons.Outlined.Refresh, contentDescription = br("تحديث", "Refresh"), tint = Ink)
+            }
+        }
+
+        if (routine.budget.hasAnyCap || routine.budget.isAnyExceeded) {
+            BotRoutineBudgetStrip(
+                budget = routine.budget,
+                pausedReason = routine.pausedReason,
+                routineId = "${routine.id}_runs",
+            )
+        }
+
+        if (!comingSoon && capped.isNotEmpty()) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                RunStatPill(
+                    label = br("التشغيلات", "Runs"),
+                    value = "${summary.total}/$BOT_ROUTINE_RUNS_MAX",
+                    accent = Ink,
+                    modifier = Modifier.weight(1f),
+                )
+                RunStatPill(
+                    label = br("نجحت", "OK"),
+                    value = summary.succeeded.toString(),
+                    accent = W.emerald,
+                    modifier = Modifier.weight(1f),
+                )
+                RunStatPill(
+                    label = br("فشلت", "Failed"),
+                    value = summary.failed.toString(),
+                    accent = W.rose,
+                    modifier = Modifier.weight(1f),
+                )
+                RunStatPill(
+                    label = br("التكلفة", "Cost"),
+                    value = formatRoutinePoints(summary.totalCost, Lang.en),
+                    accent = W.amber,
+                    modifier = Modifier.weight(1.2f),
+                )
+            }
+
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                BotRoutineRunFilter.entries.forEach { f ->
+                    val selected = filter == f
+                    Text(
+                        text = f.label(Lang.en),
+                        color = if (selected) W.live else Ink,
+                        fontSize = 12.sp,
+                        fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(999.dp))
+                            .background(if (selected) W.live.copy(alpha = if (IsDark) 0.20f else 0.11f) else W.zinc100)
+                            .border(1.dp, if (selected) W.live.copy(alpha = 0.40f) else W.line, RoundedCornerShape(999.dp))
+                            .clickable { onFilterChange(f) }
+                            .padding(horizontal = 12.dp, vertical = 6.dp)
+                            .testTag("bot_routine_run_filter_${f.name.lowercase()}"),
+                    )
+                }
+            }
+        }
+
+        if (loading && capped.isEmpty() && !comingSoon) {
+            LinearProgressIndicator(modifier = Modifier.fillMaxWidth(), color = Ink, trackColor = W.zinc100)
+        }
+
+        error?.let { err ->
+            Text(
+                text = err.message(Lang.en),
+                color = W.rose,
+                fontSize = 12.5.sp,
+                fontWeight = FontWeight.Medium,
+            )
+        }
+
+        when {
+            comingSoon -> {
+                BotComingSoonCard(
+                    messageAr = comingSoonMsg?.first ?: "سجل تشغيلات الروتين قريباً على حسابك.",
+                    messageEn = comingSoonMsg?.second ?: "Routine run history is coming soon.",
+                )
+            }
+            !loading && visible.isEmpty() -> {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .najeGlass(radius = 16.dp, lift = 4.dp)
+                        .padding(18.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                ) {
+                    Icon(Icons.Outlined.History, contentDescription = null, tint = W.muted, modifier = Modifier.size(26.dp))
+                    Spacer(Modifier.height(6.dp))
+                    Text(
+                        text = br("لا توجد تشغيلات مسجّلة بعد", "No recorded runs yet"),
+                        color = Ink,
+                        fontSize = 14.sp,
+                        fontWeight = FontWeight.SemiBold,
+                    )
+                }
+            }
+            else -> {
+                visible.forEach { run ->
+                    BotRoutineRunRow(run = run)
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun RunStatPill(
+    label: String,
+    value: String,
+    accent: Color,
+    modifier: Modifier = Modifier,
+) {
+    Column(
+        modifier = modifier
+            .clip(RoundedCornerShape(12.dp))
+            .background(W.zinc100)
+            .border(1.dp, W.line, RoundedCornerShape(12.dp))
+            .padding(horizontal = 8.dp, vertical = 7.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        Text(text = value, color = accent, fontSize = 12.5.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+        Text(text = label, color = W.muted, fontSize = 10.sp, maxLines = 1)
+    }
+}
+
+@Composable
+private fun BotRoutineRunRow(run: BotRoutineRunRecord) {
+    val color = run.status.toneColor()
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .najeGlass(radius = 14.dp, lift = 3.dp)
+            .padding(12.dp)
+            .testTag("bot_routine_run_${run.id}"),
+        verticalArrangement = Arrangement.spacedBy(6.dp),
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Icon(run.status.icon(), contentDescription = null, tint = color, modifier = Modifier.size(16.dp))
+            Spacer(Modifier.width(6.dp))
+            Text(
+                text = run.status.label(Lang.en),
+                color = color,
+                fontSize = 12.5.sp,
+                fontWeight = FontWeight.Bold,
+            )
+            Spacer(Modifier.weight(1f))
+            if (run.cost > 0.0) {
+                Text(
+                    text = formatRoutinePoints(run.cost, Lang.en),
+                    color = W.amber,
+                    fontSize = 11.5.sp,
+                    fontWeight = FontWeight.SemiBold,
+                )
+                Spacer(Modifier.width(8.dp))
+            }
+            if (run.startedAt > 0L) {
+                Text(
+                    text = formatRoutineTimestamp(run.startedAt, Lang.en),
+                    color = W.muted,
+                    fontSize = 11.sp,
+                )
+            }
+        }
+        if (run.durationMs > 0L) {
+            val sec = run.durationMs / 1000.0
+            Text(
+                text = br("المدة: ", "Duration: ") + String.format(Locale.US, "%.1fs", sec),
+                color = W.muted,
+                fontSize = 11.sp,
+            )
+        }
+        if (run.displaySummary().isNotBlank()) {
+            Text(
+                text = run.displaySummary(),
+                color = Ink,
+                fontSize = 12.5.sp,
+                lineHeight = 18.sp,
+            )
+        }
+        run.displayError(Lang.en)?.let { errMsg ->
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(10.dp))
+                    .background(W.rose.copy(alpha = if (IsDark) 0.14f else 0.08f))
+                    .border(1.dp, W.rose.copy(alpha = 0.28f), RoundedCornerShape(10.dp))
+                    .padding(9.dp),
+                verticalArrangement = Arrangement.spacedBy(2.dp),
+            ) {
+                Text(text = errMsg, color = Ink, fontSize = 12.sp, fontWeight = FontWeight.Medium)
+                run.displayNextStep()?.let { hint ->
+                    Text(text = hint, color = W.muted, fontSize = 11.sp)
+                }
+            }
+        }
+    }
+}
+

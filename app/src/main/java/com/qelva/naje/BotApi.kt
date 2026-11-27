@@ -1843,4 +1843,23 @@ object BotApi {
             json.optBoolean("deleted", json.optBoolean("ok", true))
         }
     }
+
+    /** `GET /api/bot/routines/:id/runs?limit=50` — lists last 50 runs for a routine (`P06-09`). */
+    suspend fun listRoutineRuns(
+        routineId: String,
+        limit: Int = BOT_ROUTINE_RUNS_MAX,
+    ): BotApiResult<List<BotRoutineRunRecord>> {
+        val cleanId = routineId.trim()
+        if (cleanId.isEmpty()) {
+            return BotApiResult.Error(BotArabicErrors.resolve(code = "invalid_input"), 400)
+        }
+        val safeId = URLEncoder.encode(cleanId, "UTF-8")
+        val clampedLimit = limit.coerceIn(1, BOT_ROUTINE_RUNS_MAX)
+        return executeJson(
+            method = "GET",
+            url = buildUrl("/api/bot/routines/$safeId/runs", mapOf("limit" to clampedLimit.toString())),
+            comingSoonAr = "سجل تشغيلات الروتين قريباً على حسابك.",
+            comingSoonEn = "Routine run history is coming soon.",
+        ) { json -> parseBotRoutineRunList(json, fallbackRoutineId = cleanId) }
+    }
 }

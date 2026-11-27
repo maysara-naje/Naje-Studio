@@ -447,7 +447,6 @@ private fun GenStudioBody(s: Studio, preview: Boolean, onBack: () -> Unit = {}) 
                         val done = Backend.pollJob(jid, false) { status = tr(R.string.s_cdbce2dd, it) }
                         result = extractGeneratedMedia(done, "video")
                         MediaLibrary.saveAll(ctx, result, prompt = prompt.take(300), source = s.id)
-                        MediaLibrary.saveAll(ctx, result, prompt = prompt.take(300), source = s.id)
                     result.forEach { Local.addFile(ctx, it, s.name) }; adRecentTick++ }.onFailure { if ((it as? ApiError)?.code == 402) PayGate.show = true else { val m = it.message.orEmpty(); err = if (m.contains("refund", true) || m.contains("returned", true) || m.contains("أُعيد") || m.contains("رجّع")) (if (Lang.en) "Generation failed — your points were returned." else "التوليد فشل — رجّعنا نقاطك.") else m.ifBlank { tr(R.string.s_eb653a7c) } } }
                     status = null; busy = false; return@launch
                 }

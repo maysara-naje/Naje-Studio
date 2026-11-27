@@ -335,10 +335,14 @@ fun WebChatScreen(preview: Boolean, type: String, draft: String = "", sample: Li
     val files = remember { mutableStateListOf<JSONObject>().apply { if (preview && PreviewFlags.screen == "attach") add(JSONObject().put("name", tr(R.string.s_d1560145))) } }
     val thumbs = remember { mutableStateMapOf<Long, android.graphics.Bitmap>() }
     val prog = remember { mutableStateMapOf<Long, Float>() }
+    val progBytes = remember { mutableStateMapOf<Long, Pair<Long, Long>>() }
+    val uploadErrs = remember { mutableStateMapOf<Long, String>() }
     val loads = remember { mutableStateMapOf<Long, kotlinx.coroutines.Job>() }
+    val uploadedFiles = remember { HashMap<Long, Backend.UploadedFile>() }
+    val sourceUris = remember { HashMap<Long, Triple<android.net.Uri, String, String>>() }
     // The bytes that will be sent. Kept off snapshot state: a multi-megabyte string in the chip list is what made the row pop in fully formed.
     val payloads = remember { HashMap<Long, String>() }
-    fun takeUri(u: android.net.Uri, fallbackName: String, fallbackMime: String) {
+    fun takeUri(u: android.net.Uri, fallbackName: String, fallbackMime: String, retryId: Long? = null) {
         val cr = ctx.contentResolver
         val mime0 = cr.getType(u) ?: fallbackMime
         val meta = uriMeta(cr, u, fallbackName)
@@ -349,10 +353,16 @@ fun WebChatScreen(preview: Boolean, type: String, draft: String = "", sample: Li
             android.widget.Toast.makeText(ctx, tr(R.string.s_f54beaa5), android.widget.Toast.LENGTH_SHORT).show()
             return
         }
-        val id = System.nanoTime()
-        files.add(JSONObject().put("id", id).put("name", name).put("mimeType", mime).put("loading", true))
-        if (meta.size > 0) prog[id] = 0f
+        val id = retryId ?: System.nanoTime()
+        sourceUris[id] = Triple(u, fallbackName, fallbackMime)
+        uploadErrs.remove(id)
+        val existingIdx = files.indexOfFirst { it.optLong("id") == id }
+        val loadingObj = JSONObject().put("id", id).put("name", name).put("mimeType", mime).put("loading", true)
+        if (existingIdx >= 0) files[existingIdx] = loadingObj else files.add(loadingObj)
+        prog[id] = 0f
+        if (meta.size > 0) progBytes[id] = 0L to meta.size
         haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+        loads.remove(id)?.cancel()
         val job = AppScope.scope.launch {
             val parent = this
             val gate = java.util.concurrent.atomic.AtomicLong(0)
@@ -362,38 +372,85 @@ fun WebChatScreen(preview: Boolean, type: String, draft: String = "", sample: Li
                     if (isActive && thumbs[id] == null && files.indexOfFirst { it.optLong("id") == id } >= 0) thumbs[id] = b
                 }
             }
-            val got = withContext(kotlinx.coroutines.Dispatchers.IO) {
+            // Phase 1: read file bytes from device + preview decode (0% -> 10%)
+            val readRes = withContext(kotlinx.coroutines.Dispatchers.IO) {
                 runCatching {
                     val bytes = readCapped(cr, u, max, meta.size) { read, total ->
                         val now = android.os.SystemClock.uptimeMillis()
                         val prev = gate.get()
                         if ((now - prev >= 80 || (read >= total && total > 0)) && gate.compareAndSet(prev, now)) {
-                            val f = if (total > 0) (read.toFloat() / total).coerceIn(0f, 1f) else -1f
+                            val f = if (total > 0) (read.toFloat() / total).coerceIn(0f, 1f) * 0.10f else 0.05f
                             parent.launch(kotlinx.coroutines.Dispatchers.Main.immediate) {
-                                if (files.indexOfFirst { it.optLong("id") == id && it.optBoolean("loading") } >= 0) prog[id] = f
+                                if (files.indexOfFirst { it.optLong("id") == id && it.optBoolean("loading") } >= 0) {
+                                    prog[id] = f
+                                    if (total > 0) progBytes[id] = (read / 10L) to total
+                                }
                             }
                         }
                     }
                     val b64 = android.util.Base64.encodeToString(bytes, android.util.Base64.NO_WRAP)
                     val excerpt = fileExcerpt(name, mime, bytes)
                     val frame = if (mime.startsWith("image") && !mime.contains("svg")) decodePreview(bytes) else null
-                    Triple(b64, excerpt, frame)
+                    Triple(bytes, Triple(b64, excerpt, frame), bytes.size.toLong())
                 }
             }
             thumbJob.join()
             if (!isActive) return@launch
-            loads.remove(id); prog.remove(id)
-            val i = files.indexOfFirst { it.optLong("id") == id }
-            if (i < 0) return@launch
-            val triple = got.getOrNull()
-            if (triple == null) {
-                files.removeAt(i); thumbs.remove(id)
-                android.widget.Toast.makeText(appCtx, if (got.exceptionOrNull()?.message == "big") tr(R.string.s_f54beaa5) else tr(R.string.s_e7b2485a), android.widget.Toast.LENGTH_SHORT).show()
+            val i0 = files.indexOfFirst { it.optLong("id") == id }
+            if (i0 < 0) { loads.remove(id); prog.remove(id); progBytes.remove(id); return@launch }
+            val readData = readRes.getOrNull()
+            if (readData == null) {
+                loads.remove(id); prog.remove(id); progBytes.remove(id); sourceUris.remove(id)
+                files.removeAt(i0); thumbs.remove(id)
+                android.widget.Toast.makeText(appCtx, if (readRes.exceptionOrNull()?.message == "big") tr(R.string.s_f54beaa5) else tr(R.string.s_e7b2485a), android.widget.Toast.LENGTH_SHORT).show()
                 return@launch
             }
-            if (thumbs[id] == null) triple.third?.let { thumbs[id] = it } else triple.third?.recycle()
-            payloads[id] = triple.first
-            files[i] = JSONObject().put("id", id).put("name", name).put("mimeType", mime).put("loading", false).apply { triple.second?.let { put("excerpt", it) } }
+            val (bytes, payloadTriple, totalSize) = readData
+            if (thumbs[id] == null) payloadTriple.third?.let { thumbs[id] = it } else payloadTriple.third?.recycle()
+            prog[id] = 0.10f
+            progBytes[id] = 0L to totalSize
+
+            // Phase 2: real server upload with live bytes sent / total progress (10% -> 100%)
+            val upRes = if (preview) {
+                Result.success(Backend.UploadedFile("preview:$name", null, totalSize))
+            } else {
+                runCatching {
+                    Backend.uploadFileWithProgress(name, mime, bytes, purpose = type.ifBlank { "chat" }) { sent, total ->
+                        val frac = if (total > 0L) (0.10f + 0.90f * (sent.toFloat() / total.toFloat())).coerceIn(0.10f, 0.99f) else -1f
+                        parent.launch(kotlinx.coroutines.Dispatchers.Main.immediate) {
+                            if (files.indexOfFirst { it.optLong("id") == id && it.optBoolean("loading") } >= 0) {
+                                prog[id] = frac
+                                progBytes[id] = sent to total
+                            }
+                        }
+                    }
+                }
+            }
+            if (!isActive) return@launch
+            loads.remove(id); prog.remove(id); progBytes.remove(id)
+            val i = files.indexOfFirst { it.optLong("id") == id }
+            if (i < 0) return@launch
+            val uploaded = upRes.getOrNull()
+            if (uploaded == null) {
+                val errMsg = humanError(upRes.exceptionOrNull() ?: Exception("upload_failed"))
+                uploadErrs[id] = errMsg
+                files[i] = JSONObject().put("id", id).put("name", name).put("mimeType", mime).put("loading", false)
+                android.widget.Toast.makeText(appCtx, errMsg, android.widget.Toast.LENGTH_SHORT).show()
+                return@launch
+            }
+            uploadErrs.remove(id)
+            uploadedFiles[id] = uploaded
+            payloads[id] = payloadTriple.first
+            files[i] = JSONObject()
+                .put("id", id)
+                .put("name", name)
+                .put("mimeType", mime)
+                .put("loading", false)
+                .apply {
+                    if (uploaded.url.isNotBlank()) put("url", uploaded.url)
+                    uploaded.fileId?.let { put("fileId", it) }
+                    payloadTriple.second?.let { put("excerpt", it) }
+                }
             runCatching { Haptic.confirm(view) }
         }
         loads[id] = job
@@ -617,7 +674,7 @@ fun WebChatScreen(preview: Boolean, type: String, draft: String = "", sample: Li
                 queued.add(raw)
             }
             return }
-        if (files.any { it.optBoolean("loading") }) return
+        if (files.any { it.optBoolean("loading") } || uploadErrs.isNotEmpty()) return
         val q = if (asIs) null else quote
         if (!asIs) quote = null
         val t = if (q != null) "> " + q.text.take(600).replace("\n", "\n> ") + "\n\n" + raw else raw
@@ -625,9 +682,26 @@ fun WebChatScreen(preview: Boolean, type: String, draft: String = "", sample: Li
         if (tmpl?.requiresPhoto == true && files.isEmpty() && editSrc == null) { android.widget.Toast.makeText(ctx, tr(R.string.s_e35d3500), android.widget.Toast.LENGTH_SHORT).show(); return }
         val src = editSrc; val sentMask = mask; val sentCoord = selectedCoord
         editSrc = null; mask = null; editingMessageId = null; inpaintMsgId = null; selectedCoord = null
-        val sentFiles = JSONArray().apply { src?.let { put(JSONObject().put("name", "source_image.png").put("data", it).put("mimeType", "image/png")) }; files.forEach { o -> if (!o.optBoolean("loading")) { val fid = o.optLong("id"); put(JSONObject().put("name", o.optString("name")).put("mimeType", o.optString("mimeType")).put("data", payloads[fid] ?: o.optString("data")).apply { o.optString("path").takeIf { it.isNotBlank() }?.let { put("path", it) } }) } } }; val fileNames = files.map { it.optString("name") }; val files0 = files.toList(); files.clear(); thumbs.clear(); prog.clear(); payloads.clear()
+        val sentFiles = JSONArray().apply {
+            src?.let { put(JSONObject().put("name", "source_image.png").put("data", it).put("mimeType", "image/png")) }
+            files.forEach { o ->
+                if (!o.optBoolean("loading")) {
+                    val fid = o.optLong("id")
+                    val up = uploadedFiles[fid]
+                    put(JSONObject().put("name", o.optString("name")).put("mimeType", o.optString("mimeType")).put("data", payloads[fid] ?: o.optString("data")).apply {
+                        o.optString("path").takeIf { it.isNotBlank() }?.let { put("path", it) }
+                        (up?.url?.takeIf { it.isNotBlank() } ?: o.optString("url").takeIf { it.isNotBlank() })?.let { put("url", it) }
+                        (up?.fileId ?: o.optString("fileId").takeIf { it.isNotBlank() })?.let { put("fileId", it) }
+                    })
+                }
+            }
+        }
+        val fileNames = files.map { it.optString("name") }; val files0 = files.toList(); files.clear(); thumbs.clear(); prog.clear(); progBytes.clear(); uploadErrs.clear(); uploadedFiles.clear(); sourceUris.clear(); payloads.clear()
         val fileBody = files0.mapNotNull { it.optString("excerpt").takeIf { s -> s.isNotBlank() } }.joinToString("\n\n").take(16000)
-        if (!resend) { val upImgs = (0 until sentFiles.length()).map { sentFiles.getJSONObject(it) }.filter { it.optString("mimeType").startsWith("image/") && it.optString("name") != "source_image.png" }.map { f -> f.optString("data").let { d -> if (d.startsWith("data:")) d else "data:${f.optString("mimeType")};base64,$d" } }
+        if (!resend) { val upImgs = (0 until sentFiles.length()).map { sentFiles.getJSONObject(it) }.filter { it.optString("mimeType").startsWith("image/") && it.optString("name") != "source_image.png" }.map { f ->
+                val remoteUrl = f.optString("url").takeIf { it.startsWith("http") }
+                remoteUrl ?: f.optString("data").let { d -> if (d.startsWith("data:")) d else "data:${f.optString("mimeType")};base64,$d" }
+            }
             val um = Msg("user", raw, media = upImgs, attach = fileNames.filterNot { nm -> files0.any { it.optString("name") == nm && it.optString("mimeType").startsWith("image/") } }, quote = q?.text?.take(140), quoteId = q?.id, fileBody = fileBody); msgs.add(um)
             if (type == "text" || type == "general" || type == "image" || type == "video" || type == "voice") {
                 if (!preview) converseTurn(um, raw, starting = false, reactionOnly = true)
@@ -1527,9 +1601,27 @@ fun WebChatScreen(preview: Boolean, type: String, draft: String = "", sample: Li
                 chatHistory = msgs.map { (if (it.role == "assistant") "assistant" else "user") to it.text },
             )
         } else {
-        val composerFiles = files.map { o -> val fid = o.optLong("id"); ComposerFile(o.optString("name"), o.optString("mimeType"), o.optBoolean("loading"), thumbs[fid], prog[fid] ?: -1f) }
-        val removeFileAt: (Int) -> Unit = { i -> val id = files.getOrNull(i)?.optLong("id") ?: 0L; if (id != 0L) { loads.remove(id)?.cancel(); thumbs.remove(id); prog.remove(id); payloads.remove(id) }; if (i in files.indices) files.removeAt(i) }
-        WebComposer(input, ::setInput, busy && !detached, onStop = { job?.cancel(); held.clear(); detached = false; busy = false; activity = null; haptic.performHapticFeedback(HapticFeedbackType.LongPress) }, type, composerFiles, onAttach = { pop = null; attachMenu = true }, onMic = { listen() }, onMicLong = { micLong() }, style = if ((type == "image" || type == "video") && (tmpl != null || msgs.isNotEmpty())) (tmpl?.name ?: tr(R.string.s_e676bb79)) else null, onStyle = { when (type) { "image" -> { imageStudioTab = ImageStudioTab.Styles; showImageStudioModal = true }; "video" -> showVideoStudioModal = true; else -> showTmpl = true } }, onRemove = removeFileAt, onSettings = { when (type) { "document" -> showDocSettings = !showDocSettings; "image" -> showImageSettings = !showImageSettings; "video" -> showVideoSettings = !showVideoSettings; else -> showSettings = true } }, grounding = st.grounding,
+        val composerFiles = files.map { o ->
+            val fid = o.optLong("id")
+            val bp = progBytes[fid]
+            ComposerFile(
+                name = o.optString("name"),
+                mime = o.optString("mimeType"),
+                loading = o.optBoolean("loading"),
+                preview = thumbs[fid],
+                progress = prog[fid] ?: -1f,
+                sentBytes = bp?.first ?: 0L,
+                totalBytes = bp?.second ?: 0L,
+                error = uploadErrs[fid],
+                uploadedUrl = o.optString("url").takeIf { it.isNotBlank() },
+            )
+        }
+        val removeFileAt: (Int) -> Unit = { i -> val id = files.getOrNull(i)?.optLong("id") ?: 0L; if (id != 0L) { loads.remove(id)?.cancel(); thumbs.remove(id); prog.remove(id); progBytes.remove(id); uploadErrs.remove(id); uploadedFiles.remove(id); sourceUris.remove(id); payloads.remove(id) }; if (i in files.indices) files.removeAt(i) }
+        val retryFileAt: (Int) -> Unit = { i ->
+            val id = files.getOrNull(i)?.optLong("id") ?: 0L
+            sourceUris[id]?.let { (u, fn, fm) -> takeUri(u, fn, fm, retryId = id) }
+        }
+        WebComposer(input, ::setInput, busy && !detached, onStop = { job?.cancel(); held.clear(); detached = false; busy = false; activity = null; haptic.performHapticFeedback(HapticFeedbackType.LongPress) }, type, composerFiles, onAttach = { pop = null; attachMenu = true }, onMic = { listen() }, onMicLong = { micLong() }, style = if ((type == "image" || type == "video") && (tmpl != null || msgs.isNotEmpty())) (tmpl?.name ?: tr(R.string.s_e676bb79)) else null, onStyle = { when (type) { "image" -> { imageStudioTab = ImageStudioTab.Styles; showImageStudioModal = true }; "video" -> showVideoStudioModal = true; else -> showTmpl = true } }, onRemove = removeFileAt, onRetryFile = retryFileAt, onSettings = { when (type) { "document" -> showDocSettings = !showDocSettings; "image" -> showImageSettings = !showImageSettings; "video" -> showVideoSettings = !showVideoSettings; else -> showSettings = true } }, grounding = st.grounding,
             actions = composerActions, controls = if (TempChat.on) emptyList() else st.summary(type), onModel = { showModels = true }, chips = if (TempChat.on) emptyList() else genChips(type, st), onChip = { attachMenu = false; pop = if (pop == it) null else it; haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove) }, activeChip = pop, overlay = pop?.let { k -> { GenPopover(k, type, st, files.size) { pop = null } } },
             cost = when (type) { "image" -> GenPricing.image(st, files.size); "video" -> GenPricing.video(st, files.size); else -> null }?.takeIf { GenPricing.live }?.let { c -> GenPricing.fmt(c) + (if (currentBalance != null && currentBalance < c) (if (Lang.en) " · not enough" else " · ما بتكفي") else "") },
             onGrounding = { st.grounding = !st.grounding; haptic.performHapticFeedback(HapticFeedbackType.LongPress) },
@@ -1695,9 +1787,9 @@ fun WebChatScreen(preview: Boolean, type: String, draft: String = "", sample: Li
         selectedTemplate = tmpl,
         onSelectTemplate = { tmpl = it },
         imageTemplates = IMAGE_TEMPLATES,
-        files = files.map { o -> val fid = o.optLong("id"); ComposerFile(o.optString("name"), o.optString("mimeType"), o.optBoolean("loading"), thumbs[fid], prog[fid] ?: -1f) },
+        files = files.map { o -> val fid = o.optLong("id"); val bp = progBytes[fid]; ComposerFile(o.optString("name"), o.optString("mimeType"), o.optBoolean("loading"), thumbs[fid], prog[fid] ?: -1f, bp?.first ?: 0L, bp?.second ?: 0L, uploadErrs[fid], o.optString("url").takeIf { it.isNotBlank() }) },
         onPickReferenceImage = { picker.launch(arrayOf("image/*")) },
-        onRemoveFile = { i -> val id = files.getOrNull(i)?.optLong("id") ?: 0L; if (id != 0L) { loads.remove(id)?.cancel(); thumbs.remove(id); prog.remove(id); payloads.remove(id) }; if (i in files.indices) files.removeAt(i) },
+        onRemoveFile = { i -> val id = files.getOrNull(i)?.optLong("id") ?: 0L; if (id != 0L) { loads.remove(id)?.cancel(); thumbs.remove(id); prog.remove(id); progBytes.remove(id); uploadErrs.remove(id); uploadedFiles.remove(id); sourceUris.remove(id); payloads.remove(id) }; if (i in files.indices) files.removeAt(i) },
     )
     NajeVideoStudioDialog(
         isOpen = showVideoStudioModal,
@@ -2083,27 +2175,85 @@ private fun decodePreview(bytes: ByteArray): android.graphics.Bitmap? = runCatch
     android.graphics.BitmapFactory.decodeByteArray(bytes, 0, bytes.size, android.graphics.BitmapFactory.Options().apply { inSampleSize = s })?.let { fitThumb(it) }
 }.getOrNull()
 
-data class ComposerFile(val name: String, val mime: String = "", val loading: Boolean = false, val preview: android.graphics.Bitmap? = null, val progress: Float = -1f)
+data class ComposerFile(
+    val name: String,
+    val mime: String = "",
+    val loading: Boolean = false,
+    val preview: android.graphics.Bitmap? = null,
+    val progress: Float = -1f,
+    val sentBytes: Long = 0L,
+    val totalBytes: Long = 0L,
+    val error: String? = null,
+    val uploadedUrl: String? = null,
+)
 
-@Composable private fun UploadTile(f: ComposerFile, onRemove: () -> Unit) {
+@Composable private fun UploadTile(f: ComposerFile, onRetry: (() -> Unit)? = null, onRemove: () -> Unit) {
     val media = (f.mime.startsWith("image") && !f.mime.contains("svg")) || f.mime.startsWith("video")
-    Box(Modifier.height(72.dp).then(if (media || f.preview != null) Modifier.width(72.dp) else Modifier.widthIn(min = 148.dp, max = 210.dp)).clip(RoundedCornerShape(16.dp)).background(Field)) {
+    val hasErr = !f.loading && f.error != null
+    val pct = if (f.progress >= 0f) "${(f.progress * 100).toInt().coerceIn(0, 99)}%" else ""
+    val bytesTxt = if (f.totalBytes > 0L) "${formatUploadBytes(f.sentBytes)} / ${formatUploadBytes(f.totalBytes)}" else ""
+    Box(
+        Modifier
+            .height(76.dp)
+            .then(if (media || f.preview != null) Modifier.width(if (f.loading) 88.dp else 76.dp) else Modifier.widthIn(min = 156.dp, max = 224.dp))
+            .clip(RoundedCornerShape(16.dp))
+            .background(Field)
+            .then(if (hasErr) Modifier.border(1.5.dp, MaterialTheme.colorScheme.error, RoundedCornerShape(16.dp)) else Modifier)
+            .then(if (hasErr && onRetry != null) Modifier.clickable(onClick = onRetry) else Modifier)
+    ) {
         val shot = f.preview
         if (shot != null) {
             androidx.compose.foundation.Image(shot.asImageBitmap(), f.name, Modifier.fillMaxSize().inkWipe(f.name), contentScale = ContentScale.Crop)
-            if (f.loading) Box(Modifier.matchParentSize().background(androidx.compose.ui.graphics.Color.Black.copy(alpha = .28f)))
-            if (f.mime.startsWith("video") && !f.loading) Box(Modifier.align(Alignment.Center).size(28.dp).clip(CircleShape).background(androidx.compose.ui.graphics.Color.Black.copy(alpha = .45f)), contentAlignment = Alignment.Center) {
+            if (f.loading) Box(Modifier.matchParentSize().background(androidx.compose.ui.graphics.Color.Black.copy(alpha = .52f)))
+            else if (hasErr) Box(Modifier.matchParentSize().background(androidx.compose.ui.graphics.Color.Black.copy(alpha = .62f)))
+            if (f.mime.startsWith("video") && !f.loading && !hasErr) Box(Modifier.align(Alignment.Center).size(28.dp).clip(CircleShape).background(androidx.compose.ui.graphics.Color.Black.copy(alpha = .45f)), contentAlignment = Alignment.Center) {
                 Icon(Icons.Outlined.PlayArrow, null, tint = androidx.compose.ui.graphics.Color.White, modifier = Modifier.size(16.dp)) }
-        } else if (!f.loading) Row(Modifier.padding(start = 12.dp, end = 28.dp).fillMaxHeight(), verticalAlignment = Alignment.CenterVertically) {
+        } else if (!f.loading && !hasErr) Row(Modifier.padding(start = 12.dp, end = 28.dp).fillMaxHeight(), verticalAlignment = Alignment.CenterVertically) {
             Icon(if (f.mime.startsWith("video")) Icons.Outlined.Movie else if (f.mime.startsWith("image")) Icons.Outlined.Image else Icons.Outlined.InsertDriveFile, null, tint = Muted, modifier = Modifier.size(18.dp))
             Spacer(Modifier.width(8.dp))
-            Text(f.name, color = Ink, fontSize = 12.sp, maxLines = 2, lineHeight = 15.sp)
+            Column {
+                Text(f.name, color = Ink, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(if (Lang.en) "Uploaded" else "تم الرفع", color = Color(0xFF10B981), fontSize = 10.sp, fontWeight = FontWeight.SemiBold)
+            }
         } else if (!media) Row(Modifier.padding(start = 12.dp, end = 30.dp).fillMaxHeight(), verticalAlignment = Alignment.CenterVertically) {
-            ReadRing(f.progress, 16.dp)
+            if (hasErr) Icon(Icons.Outlined.Refresh, null, tint = MaterialTheme.colorScheme.error, modifier = Modifier.size(18.dp))
+            else ReadRing(f.progress, 18.dp)
             Spacer(Modifier.width(8.dp))
-            Text(f.name, color = Ink, fontSize = 12.sp, maxLines = 2, lineHeight = 15.sp)
+            Column {
+                Text(f.name, color = Ink, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(
+                    when {
+                        hasErr -> if (Lang.en) "Failed · tap to retry" else "فشل الرفع · اضغط للإعادة"
+                        bytesTxt.isNotBlank() -> "$pct · $bytesTxt"
+                        pct.isNotBlank() -> pct
+                        else -> if (Lang.en) "Uploading…" else "جارٍ الرفع…"
+                    },
+                    color = if (hasErr) MaterialTheme.colorScheme.error else Muted,
+                    fontSize = 10.sp,
+                    maxLines = 1,
+                )
+            }
         }
-        if (f.loading && (media || f.preview != null)) Box(Modifier.matchParentSize(), contentAlignment = Alignment.Center) { ReadRing(f.progress, 18.dp, if (f.preview != null) androidx.compose.ui.graphics.Color.White else Ink) }
+        if (f.loading && (media || f.preview != null)) {
+            Column(Modifier.matchParentSize().padding(horizontal = 4.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
+                val fg = if (f.preview != null) Color.White else Ink
+                ReadRing(f.progress, 20.dp, fg)
+                if (pct.isNotBlank()) Text(pct, color = fg, fontSize = 10.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 2.dp))
+                if (bytesTxt.isNotBlank()) Text(bytesTxt, color = fg.copy(alpha = .85f), fontSize = 8.5.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            }
+        }
+        if (hasErr && (media || f.preview != null)) {
+            Column(Modifier.matchParentSize().padding(4.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
+                Icon(Icons.Outlined.Refresh, null, tint = Color.White, modifier = Modifier.size(20.dp))
+                Text(if (Lang.en) "Retry" else "إعادة", color = Color.White, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+            }
+        }
+        if (f.loading) {
+            val frac = f.progress.coerceIn(0f, 1f)
+            Box(Modifier.align(Alignment.BottomStart).fillMaxWidth().height(3.dp).background(Color.Black.copy(alpha = .2f))) {
+                Box(Modifier.fillMaxHeight().fillMaxWidth(frac).background(if (f.preview != null) Color.White else Ink))
+            }
+        }
         Box(Modifier.align(Alignment.TopEnd).padding(4.dp).size(22.dp).clip(CircleShape).background(androidx.compose.ui.graphics.Color.Black.copy(alpha = .55f)).clickable(onClick = onRemove), contentAlignment = Alignment.Center) {
             Icon(Icons.Outlined.Close, if (Lang.en) "Remove" else "إزالة", tint = androidx.compose.ui.graphics.Color.White, modifier = Modifier.size(13.dp)) }
     }
@@ -2130,7 +2280,7 @@ private val LuZapImg: androidx.compose.ui.graphics.vector.ImageVector by lazy {
 
 @Composable
 @OptIn(ExperimentalLayoutApi::class, ExperimentalFoundationApi::class)
-fun WebComposer(input: String, onInput: (String) -> Unit, busy: Boolean, onStop: (() -> Unit)? = null, type: String, files: List<ComposerFile>, onAttach: () -> Unit, onMic: (() -> Unit)? = null, onMicLong: (() -> Unit)? = null, style: String? = null, onStyle: () -> Unit = {}, onRemove: (Int) -> Unit, onSettings: () -> Unit, grounding: Boolean, controls: List<Pair<String, Boolean>> = emptyList(), onModel: () -> Unit = {}, chips: List<Pair<String, String>> = emptyList(), onChip: (String) -> Unit = {}, cost: String? = null, activeChip: String? = null, overlay: (@Composable () -> Unit)? = null, actions: List<Triple<String, androidx.compose.ui.graphics.vector.ImageVector, () -> Unit>> = emptyList(), onGrounding: () -> Unit, onSend: () -> Unit, hasPaste: Boolean = false, uiMode: String? = null, onUiMode: ((String) -> Unit)? = null, inbox: (@Composable () -> Unit)? = null, attachOpen: Boolean = false, onAttachDismiss: () -> Unit = {}, attachPanel: (@Composable () -> Unit)? = null, onLiveCall: (() -> Unit)? = null, voiceMode: String = "single", onOpenDualDialogue: (() -> Unit)? = null, imageSpeedMode: String = "fast", onToggleImageSpeed: (() -> Unit)? = null, liveActivity: String? = null) =
+fun WebComposer(input: String, onInput: (String) -> Unit, busy: Boolean, onStop: (() -> Unit)? = null, type: String, files: List<ComposerFile>, onAttach: () -> Unit, onMic: (() -> Unit)? = null, onMicLong: (() -> Unit)? = null, style: String? = null, onStyle: () -> Unit = {}, onRemove: (Int) -> Unit, onRetryFile: (Int) -> Unit = {}, onSettings: () -> Unit, grounding: Boolean, controls: List<Pair<String, Boolean>> = emptyList(), onModel: () -> Unit = {}, chips: List<Pair<String, String>> = emptyList(), onChip: (String) -> Unit = {}, cost: String? = null, activeChip: String? = null, overlay: (@Composable () -> Unit)? = null, actions: List<Triple<String, androidx.compose.ui.graphics.vector.ImageVector, () -> Unit>> = emptyList(), onGrounding: () -> Unit, onSend: () -> Unit, hasPaste: Boolean = false, uiMode: String? = null, onUiMode: ((String) -> Unit)? = null, inbox: (@Composable () -> Unit)? = null, attachOpen: Boolean = false, onAttachDismiss: () -> Unit = {}, attachPanel: (@Composable () -> Unit)? = null, onLiveCall: (() -> Unit)? = null, voiceMode: String = "single", onOpenDualDialogue: (() -> Unit)? = null, imageSpeedMode: String = "fast", onToggleImageSpeed: (() -> Unit)? = null, liveActivity: String? = null) =
     Column(Modifier.fillMaxWidth()) {
     Spacer(Modifier.fillMaxWidth().height(4.dp))
     Box(Modifier.fillMaxWidth().background(androidx.compose.ui.graphics.Color.Transparent).padding(start = 10.dp, end = 10.dp, top = 4.dp, bottom = 8.dp)) {
@@ -2162,7 +2312,7 @@ fun WebComposer(input: String, onInput: (String) -> Unit, busy: Boolean, onStop:
                 Column(Modifier.fillMaxWidth()) { panel() }
             }
             if (files.isNotEmpty()) Row(Modifier.padding(horizontal = 2.dp, vertical = 4.dp).horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                files.forEachIndexed { i, f -> UploadTile(f) { onRemove(i) } } }
+                files.forEachIndexed { i, f -> UploadTile(f, onRetry = { onRetryFile(i) }) { onRemove(i) } } }
             val focusReq = remember { androidx.compose.ui.focus.FocusRequester() }
             LaunchedEffect(ComposerFocus.tick) { if (ComposerFocus.tick > 0) runCatching { focusReq.requestFocus() } }
             val caretAccent = LocalCursorAccent.current ?: Ink
@@ -2182,9 +2332,9 @@ fun WebComposer(input: String, onInput: (String) -> Unit, busy: Boolean, onStop:
             }
             val textBox = type == "text" || type == "general"
             val hasText = input.isNotBlank() || hasPaste
-            val waiting = files.any { it.loading }
-            val canSend = hasText && (!waiting || busy)
-            val showTalk = input.isBlank() && !busy && textBox
+            val waiting = files.any { it.loading || it.error != null }
+            val canSend = hasText && !waiting
+            val showTalk = input.isBlank() && !busy && textBox && files.isEmpty()
             @Composable fun SendOrStop() {
                 val key = when { showTalk -> "talk"; canSend -> "go"; else -> "idle" }
                 val view = androidx.compose.ui.platform.LocalView.current

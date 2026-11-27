@@ -505,6 +505,38 @@ fun NajeImageStudioDialog(
                                                                 } else {
                                                                     Icon(LuImage, null, Modifier.size(32.dp), tint = Color(0xFF9CA3AF))
                                                                 }
+                                                                if (f.loading) {
+                                                                    Box(
+                                                                        Modifier.matchParentSize().background(Color.Black.copy(alpha = 0.56f)),
+                                                                        contentAlignment = Alignment.Center,
+                                                                    ) {
+                                                                        Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                                                                            ReadRing(f.progress, 24.dp, Color.White)
+                                                                            if (f.progress >= 0f) {
+                                                                                Text("${(f.progress * 100).toInt().coerceIn(0, 99)}%", color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                                                                            }
+                                                                            if (f.totalBytes > 0L) {
+                                                                                Text("${formatUploadBytes(f.sentBytes)} / ${formatUploadBytes(f.totalBytes)}", color = Color.White.copy(alpha = 0.85f), fontSize = 9.sp, maxLines = 1)
+                                                                            }
+                                                                        }
+                                                                    }
+                                                                    Box(Modifier.align(Alignment.BottomStart).fillMaxWidth().height(3.dp).background(Color.Black.copy(alpha = 0.25f))) {
+                                                                        Box(Modifier.fillMaxHeight().fillMaxWidth(f.progress.coerceIn(0f, 1f)).background(Color.White))
+                                                                    }
+                                                                } else if (f.error != null) {
+                                                                    Box(
+                                                                        Modifier.matchParentSize().background(Color(0xB8991B1B)),
+                                                                        contentAlignment = Alignment.Center,
+                                                                    ) {
+                                                                        Text(
+                                                                            if (en) "Upload failed" else "فشل الرفع",
+                                                                            color = Color.White,
+                                                                            fontSize = 11.sp,
+                                                                            fontWeight = FontWeight.Bold,
+                                                                            textAlign = TextAlign.Center,
+                                                                        )
+                                                                    }
+                                                                }
                                                                 Box(
                                                                     Modifier
                                                                         .align(Alignment.TopStart)

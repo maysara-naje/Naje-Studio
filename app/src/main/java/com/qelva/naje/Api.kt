@@ -604,6 +604,142 @@ object Backend {
     suspend fun touchChat(chatId: String, title: String?) = fsPatch("chats", chatId, JSONObject().put("updatedAt", System.currentTimeMillis()).apply { if (title != null) put("title", title) })
 
     // ---- uploads (same endpoints as web) ----
+    data class UploadedFile(val url: String, val fileId: String? = null, val bytes: Long = 0L)
+
+    /** RequestBody that streams bytes in small chunks and emits real socket-write byte progress. */
+    private class ProgressRequestBody(
+        private val mediaType: okhttp3.MediaType,
+        private val payload: ByteArray,
+        private val onWrite: (written: Long, total: Long) -> Unit,
+    ) : okhttp3.RequestBody() {
+        override fun contentType(): okhttp3.MediaType = mediaType
+        override fun contentLength(): Long = payload.size.toLong()
+        override fun writeTo(sink: okio.BufferedSink) {
+            val total = payload.size.toLong().coerceAtLeast(1L)
+            var offset = 0
+            val chunk = 8192
+            var lastEmit = 0L
+            while (offset < payload.size) {
+                val len = minOf(chunk, payload.size - offset)
+                sink.write(payload, offset, len)
+                offset += len
+                val now = android.os.SystemClock.uptimeMillis()
+                if (offset % (chunk * 2) == 0 || offset == payload.size) sink.flush()
+                if (now - lastEmit >= 50L || offset == payload.size) {
+                    lastEmit = now
+                    onWrite(offset.toLong(), total)
+                }
+            }
+        }
+    }
+
+    /**
+     * Real server upload with byte-level network progress (bytes sent / total).
+     * Primary: POST /v1/files (all file types up to 40 MB, returns { id, url }).
+     * Fallback: POST /api/upload-media when /v1/files is unavailable on an older server.
+     */
+    suspend fun uploadFileWithProgress(
+        name: String,
+        mime: String,
+        bytes: ByteArray,
+        purpose: String = "chat",
+        onProgress: (sent: Long, total: Long) -> Unit,
+    ): UploadedFile = withContext(Dispatchers.IO) {
+        val logicalTotal = bytes.size.toLong().coerceAtLeast(1L)
+        onProgress(0L, logicalTotal)
+        val b64 = android.util.Base64.encodeToString(bytes, android.util.Base64.NO_WRAP)
+        val dataUrl = "data:$mime;base64,$b64"
+        val jsonType = "application/json".toMediaType()
+
+        suspend fun postWithProgress(path: String, bodyObj: JSONObject): Pair<Int, String> {
+            val payload = bodyObj.toString().toByteArray(Charsets.UTF_8)
+            var force = false
+            while (true) {
+                ensureActive()
+                val tok = token(force = force)
+                if (auth?.currentUser != null && tok.isNullOrBlank()) throw ApiError(tr(R.string.s_b0f5ce91), 401)
+                val reqBody = ProgressRequestBody(jsonType, payload) { written, rawTotal ->
+                    val frac = (written.toDouble() / rawTotal.coerceAtLeast(1L).toDouble()).coerceIn(0.0, 0.98)
+                    val logicalSent = (logicalTotal * frac).toLong().coerceIn(0L, logicalTotal)
+                    onProgress(logicalSent, logicalTotal)
+                }
+                val rb = Request.Builder()
+                    .url(BuildConfig.API_BASE + path)
+                    .post(reqBody)
+                tok?.let { rb.header("Authorization", "Bearer $it") }
+                val res = exec(rb.build(), CALL_CAP_S) { r ->
+                    if (r.code == 401 && !force && auth?.currentUser != null) {
+                        null
+                    } else {
+                        r.code to brand(r.body?.string().orEmpty())
+                    }
+                }
+                if (res != null) return res
+                force = true
+            }
+        }
+
+        val v1Body = JSONObject()
+            .put("name", name.take(120))
+            .put("mime_type", mime)
+            .put("data", dataUrl)
+            .put("purpose", purpose)
+        val (code, rawResp) = postWithProgress("/v1/files", v1Body)
+        if (code in 200..299) {
+            val j = runCatching { JSONObject(rawResp) }.getOrDefault(JSONObject())
+            val url = normalizeMediaUrl(j.optString("url"))
+            val fid = j.optString("id").takeIf { it.isNotBlank() && !it.equals("null", ignoreCase = true) }
+            if (url.isNotBlank() || fid != null) {
+                onProgress(logicalTotal, logicalTotal)
+                return@withContext UploadedFile(url = url, fileId = fid, bytes = bytes.size.toLong())
+            }
+        }
+        // Fallback for servers without /v1/files
+        if (code in setOf(404, 405, 501)) {
+            val safeLeaf = name.replace(Regex("[^a-zA-Z0-9._-]"), "_").take(80).ifBlank { "file_${System.currentTimeMillis()}" }
+            val mediaType = when {
+                mime.startsWith("video/") -> "video"
+                mime.startsWith("audio/") -> "audio"
+                else -> "image"
+            }
+            val fbBody = JSONObject()
+                .put("path", "uploads/${uid ?: "user"}/${System.currentTimeMillis()}_$safeLeaf")
+                .put("base64Data", dataUrl)
+                .put("mediaType", mediaType)
+            val (fbCode, fbRaw) = postWithProgress("/api/upload-media", fbBody)
+            if (fbCode in 200..299) {
+                val j = runCatching { JSONObject(fbRaw) }.getOrDefault(JSONObject())
+                val url = normalizeMediaUrl(j.optString("url"))
+                if (url.isNotBlank()) {
+                    onProgress(logicalTotal, logicalTotal)
+                    return@withContext UploadedFile(url = url, fileId = null, bytes = bytes.size.toLong())
+                }
+            }
+            throw ApiError(
+                runCatching { JSONObject(fbRaw).optString("error") }.getOrNull()?.takeIf { it.isNotBlank() }
+                    ?: tr(R.string.s_a6cc0bd9, fbCode),
+                fbCode,
+            )
+        }
+        val errMsg = runCatching {
+            val e = JSONObject(rawResp).opt("error")
+            when (e) {
+                is String -> e.takeIf { it.isNotBlank() }
+                is JSONObject -> e.optString("message").ifBlank { e.optString("code") }.takeIf { it.isNotBlank() }
+                else -> null
+            }
+        }.getOrNull()
+        throw ApiError(
+            errMsg ?: when (code) {
+                413 -> tr(R.string.s_f54beaa5)
+                401, 403 -> tr(R.string.s_b0f5ce91)
+                429 -> tr(R.string.s_6fe6139f)
+                else -> tr(R.string.s_a6cc0bd9, code)
+            },
+            code,
+        )
+    }
+
     suspend fun devUnpack(zipB64: String, name: String) = call("/api/developer/unpack", JSONObject().put("zipBase64", zipB64).put("fileName", name))
     suspend fun sourceAdd(ws: String?, type: String, title: String, content: String?, fileB64: String?, fileName: String?, mime: String?, url: String? = null) =
         call("/api/source/add", JSONObject().put("workspaceId", ws ?: "").put("type", type).put("title", title).apply {
@@ -800,6 +936,13 @@ fun fileExcerpt(name: String, mime: String, bytes: ByteArray): String? {
     if (!textish || bytes.isEmpty()) return null
     val text = runCatching { bytes.toString(Charsets.UTF_8).trim() }.getOrNull()?.takeIf { it.isNotBlank() } ?: return null
     return "[ملف مرفق يبقى في المحادثة: $name]\n" + text.take(8000)
+}
+
+/** Compact human-readable byte label for upload chips (e.g., "420 KB", "1.8 MB"). */
+fun formatUploadBytes(bytes: Long): String = when {
+    bytes <= 0L -> "0 KB"
+    bytes >= 1_000_000L -> String.format(java.util.Locale.US, "%.1f MB", bytes / 1_000_000.0)
+    else -> "${(bytes / 1000L).coerceAtLeast(1L)} KB"
 }
 
 /** Normalize relative server media/file paths (/api/media-gcs, /api/media-blob, /v1/files/...) to absolute API URLs. */

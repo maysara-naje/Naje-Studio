@@ -193,8 +193,10 @@ private object BrandSamples {
     // Smart routing: in تلقائي (and for every edit) the server's Naje Lite step reads the brief + upload thumbnails and decides
     // the job type, image strategy and upload roles (and for edits whether a new picture is needed). No keyword rules here.
     val kindParam = if (autoKind || editId != null) "auto" else kind.second
-    val readyFiles = attachments.filter { !it.loading }
+    val readyFiles = attachments.filter { !it.loading && it.error == null }
     val attachProg = remember { mutableStateMapOf<Long, Float>() }
+    val attachBytes = remember { mutableStateMapOf<Long, Pair<Long, Long>>() }
+    val attachUris = remember { HashMap<Long, android.net.Uri>() }
     val thumbs = remember(readyFiles) { JSONArray(readyFiles.filter { it.isImage }.mapNotNull { brandThumb(it) }) }
     val briefKey = if (kindParam == "auto") input.trim() else ""
     LaunchedEffect(kindParam, readyFiles.map { it.name to it.bytes.size }, editId, briefKey, BrandBriefApi.supported) {
@@ -209,50 +211,115 @@ private object BrandSamples {
     }
     val decided = quote?.optJSONObject("decision")
     val shownKind = BRAND_KINDS.firstOrNull { it.second == (quote?.optString("kind")?.takeIf { k -> k.isNotBlank() && k != "null" } ?: if (autoKind) "" else kind.second) }
-    val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris ->
-        var skipped = 0
+    fun uploadBrandBytes(id: Long, name: String, m: String, bytes: ByteArray) {
+        val totalSize = bytes.size.toLong().coerceAtLeast(1L)
+        attachProg[id] = 0.10f
+        attachBytes[id] = 0L to totalSize
+        scope.launch {
+            val parent = this
+            val upRes = if (preview) {
+                Result.success(Backend.UploadedFile("preview:$name", null, totalSize))
+            } else {
+                runCatching {
+                    Backend.uploadFileWithProgress(name, m, bytes, purpose = "brand") { sent, total ->
+                        val frac = if (total > 0L) (0.10f + 0.90f * (sent.toFloat() / total.toFloat())).coerceIn(0.10f, 0.99f) else -1f
+                        parent.launch(kotlinx.coroutines.Dispatchers.Main.immediate) {
+                            if (attachments.any { it.id == id && it.loading }) {
+                                attachProg[id] = frac
+                                attachBytes[id] = sent to total
+                            }
+                        }
+                    }
+                }
+            }
+            attachProg.remove(id)
+            attachBytes.remove(id)
+            if (attachments.none { it.id == id }) return@launch
+            val uploaded = upRes.getOrNull()
+            if (uploaded == null) {
+                val msg = humanError(upRes.exceptionOrNull() ?: Exception("upload_failed"))
+                attachments = attachments.map {
+                    if (it.id == id) it.copy(bytes = bytes, loading = false, error = msg, sentBytes = 0L, totalBytes = totalSize) else it
+                }
+                err = msg
+            } else {
+                attachUris.remove(id)
+                attachments = attachments.map {
+                    if (it.id == id) it.copy(
+                        bytes = bytes,
+                        loading = false,
+                        uploadedUrl = uploaded.url,
+                        fileId = uploaded.fileId,
+                        sentBytes = uploaded.bytes,
+                        totalBytes = uploaded.bytes,
+                        error = null,
+                    ) else it
+                }
+                Haptic.confirm(view)
+            }
+        }
+    }
+    fun attachBrandUri(u: android.net.Uri, retryId: Long? = null): Boolean {
         val max = 8_000_000
-        uris.take((6 - attachments.size).coerceAtLeast(0)).forEach { u ->
-            val mime = ctx.contentResolver.getType(u) ?: "application/octet-stream"
-            val meta = uriMeta(ctx.contentResolver, u, u.lastPathSegment?.substringAfterLast('/') ?: "file")
-            val name = meta.name
-            val m = if (mime == "application/octet-stream" && name.endsWith(".svg", true)) "image/svg+xml" else mime
-            if (!brandMimeOk(m) || meta.size > max) { skipped++; return@forEach }
-            val id = System.nanoTime()
-            attachments = attachments + Attachment(name.take(60), m, ByteArray(0), loading = true, id = id)
-            if (meta.size > 0) attachProg[id] = 0f
-            Haptic.tick(view)
-            scope.launch {
-                val parent = this
-                val gate = java.util.concurrent.atomic.AtomicLong(0)
-                val got = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
-                    runCatching {
-                        readCapped(ctx.contentResolver, u, max, meta.size) { read, total ->
-                            val now = android.os.SystemClock.uptimeMillis()
-                            val prev = gate.get()
-                            if ((now - prev >= 80 || (read >= total && total > 0)) && gate.compareAndSet(prev, now)) {
-                                val f = if (total > 0) (read.toFloat() / total).coerceIn(0f, 1f) else -1f
-                                parent.launch(kotlinx.coroutines.Dispatchers.Main.immediate) {
-                                    if (attachments.any { it.id == id && it.loading }) attachProg[id] = f
+        val mime = ctx.contentResolver.getType(u) ?: "application/octet-stream"
+        val meta = uriMeta(ctx.contentResolver, u, u.lastPathSegment?.substringAfterLast('/') ?: "file")
+        val name = meta.name.take(60)
+        val m = if (mime == "application/octet-stream" && name.endsWith(".svg", true)) "image/svg+xml" else mime
+        if (retryId == null && (!brandMimeOk(m) || meta.size > max)) return false
+        val id = retryId ?: System.nanoTime()
+        attachUris[id] = u
+        val initTotal = meta.size.coerceAtLeast(0L)
+        if (retryId == null) {
+            attachments = attachments + Attachment(name, m, ByteArray(0), loading = true, id = id, totalBytes = initTotal)
+        } else {
+            attachments = attachments.map { if (it.id == id) it.copy(loading = true, error = null, sentBytes = 0L, totalBytes = initTotal) else it }
+        }
+        attachProg[id] = 0f
+        if (initTotal > 0L) attachBytes[id] = 0L to initTotal
+        Haptic.tick(view)
+        scope.launch {
+            val parent = this
+            val gate = java.util.concurrent.atomic.AtomicLong(0)
+            val got = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                runCatching {
+                    readCapped(ctx.contentResolver, u, max, meta.size) { read, total ->
+                        val now = android.os.SystemClock.uptimeMillis()
+                        val prev = gate.get()
+                        if ((now - prev >= 80 || (read >= total && total > 0)) && gate.compareAndSet(prev, now)) {
+                            val f = if (total > 0) (read.toFloat() / total).coerceIn(0f, 1f) * 0.10f else 0.05f
+                            parent.launch(kotlinx.coroutines.Dispatchers.Main.immediate) {
+                                if (attachments.any { it.id == id && it.loading }) {
+                                    attachProg[id] = f
+                                    if (total > 0) attachBytes[id] = (read / 10L) to total
                                 }
                             }
                         }
                     }
                 }
-                attachProg.remove(id)
-                val bytes = got.getOrNull()
-                val still = attachments.any { it.id == id }
-                if (!still) return@launch
-                if (bytes == null) {
-                    attachments = attachments.filterNot { it.id == id }
-                    err = if (got.exceptionOrNull()?.message == "big")
-                        b("الملف أكبر من ٨ ميغا.", "That file is over 8 MB.")
-                    else b("ما قدرنا نقرأ الملف.", "Couldn't read that file.")
-                } else {
-                    attachments = attachments.map { if (it.id == id) it.copy(bytes = bytes, loading = false) else it }
-                    Haptic.confirm(view)
-                }
             }
+            val bytes = got.getOrNull()
+            if (attachments.none { it.id == id }) {
+                attachProg.remove(id); attachBytes.remove(id); attachUris.remove(id)
+                return@launch
+            }
+            if (bytes == null) {
+                attachProg.remove(id); attachBytes.remove(id); attachUris.remove(id)
+                attachments = attachments.filterNot { it.id == id }
+                err = if (got.exceptionOrNull()?.message == "big")
+                    b("الملف أكبر من ٨ ميغا.", "That file is over 8 MB.")
+                else b("ما قدرنا نقرأ الملف.", "Couldn't read that file.")
+                return@launch
+            }
+            // Keep bytes on chip right away so thumbnail renders under the upload scrim while uploading
+            attachments = attachments.map { if (it.id == id) it.copy(bytes = bytes, loading = true, totalBytes = bytes.size.toLong()) else it }
+            uploadBrandBytes(id, name, m, bytes)
+        }
+        return true
+    }
+    val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris ->
+        var skipped = 0
+        uris.take((6 - attachments.size).coerceAtLeast(0)).forEach { u ->
+            if (!attachBrandUri(u)) skipped++
         }
         if (skipped > 0) err = b("بعض الملفات ما انقبلت: الصور PNG/JPG/WebP، أو ملفات SVG ونصوص حتى ٨ ميغا. ملفات PDF مش مدعومة هون.", "Some files were skipped: images PNG/JPG/WebP, or SVG and text files up to 8 MB. PDF is not supported here.")
     }
@@ -510,7 +577,14 @@ private object BrandSamples {
         bubble?.let { session.feed.add(it) }
         session.briefText = text; session.brief = null
         input = ""; attachments = emptyList(); err = null; briefBusy = true; lastFailedBrief = null; pollTimedOut = false
-        val atts = JSONArray(files.map { (a, role) -> JSONObject().put("name", a.name).put("data", a.dataUrl()).put("mime", a.mime).put("mime_type", a.mime).also { o -> role?.let { o.put("role", it) } } })
+        val atts = JSONArray(files.map { (a, role) ->
+            JSONObject().put("name", a.name).put("mime", a.mime).put("mime_type", a.mime).also { o ->
+                if (!a.fileId.isNullOrBlank()) o.put("file_id", a.fileId)
+                if (!a.uploadedUrl.isNullOrBlank()) o.put("url", a.uploadedUrl)
+                if (a.fileId.isNullOrBlank()) o.put("data", a.dataUrl())
+                role?.let { o.put("role", it) }
+            }
+        })
         val briefTaskId = "brand-brief-${System.currentTimeMillis()}"
         WorkLive.begin(briefTaskId)
         BgTasks.start(briefTaskId, "brand", text.take(140))
@@ -670,9 +744,15 @@ private object BrandSamples {
         }
         if (decoded.isNotEmpty()) {
             val existingNames = attachments.map { it.name }.toSet()
-            val toAdd = decoded.map { it.first }.filter { it.name !in existingNames }
-            attachments = (attachments + toAdd).take(6)
+            val slots = (6 - attachments.size).coerceAtLeast(0)
+            val toAdd = decoded.map { it.first }.filter { it.name !in existingNames }.take(slots).map {
+                it.copy(loading = !preview, totalBytes = it.bytes.size.toLong())
+            }
+            attachments = attachments + toAdd
             pendingRefRoles = pendingRefRoles + decoded.associate { it.first.name to it.second }
+            if (!preview) {
+                toAdd.forEach { a -> uploadBrandBytes(a.id, a.name, a.mime, a.bytes) }
+            }
         }
         pendingStudio = studio
         session.tab = "chat"
@@ -690,7 +770,14 @@ private object BrandSamples {
         // Several messages in a row while the designer works: each is steering for the running job (not a restart).
         if (busy && job?.optString("status") == "running" && text.isNotEmpty()) { input = ""; talkTurn(text, true, job?.optString("id")); return }
         if (briefBusy || busy) return
-        if (attachments.any { it.loading }) return
+        if (attachments.any { it.loading }) {
+            err = b("انتظر حتى يكتمل رفع الملفات.", "Please wait until all uploads finish.")
+            return
+        }
+        if (attachments.any { it.error != null }) {
+            err = b("بعض الملفات فشل رفعها. اضغط عليها لإعادة الرفع أو احذفها.", "Some files failed to upload. Tap to retry or remove them.")
+            return
+        }
         val files = readyFiles
         val studioMeta = pendingStudio
         val roleMap = pendingRefRoles
@@ -905,10 +992,29 @@ private object BrandSamples {
                         }
                     }
                 }
-                if (attachments.isNotEmpty()) UploadTray(attachments, attachProg) { i ->
-                    attachments.getOrNull(i)?.let { attachProg.remove(it.id) }
-                    attachments = attachments.filterIndexed { k, _ -> k != i }
-                }
+                if (attachments.isNotEmpty()) UploadTray(
+                    list = attachments,
+                    progress = attachProg,
+                    bytesProgress = attachBytes,
+                    onRetry = { i ->
+                        val a = attachments.getOrNull(i) ?: return@UploadTray
+                        val u = attachUris[a.id]
+                        if (u != null) {
+                            attachBrandUri(u, retryId = a.id)
+                        } else if (a.bytes.isNotEmpty()) {
+                            attachments = attachments.map { if (it.id == a.id) it.copy(loading = true, error = null) else it }
+                            uploadBrandBytes(a.id, a.name, a.mime, a.bytes)
+                        }
+                    },
+                    onRemove = { i ->
+                        attachments.getOrNull(i)?.let {
+                            attachProg.remove(it.id)
+                            attachBytes.remove(it.id)
+                            attachUris.remove(it.id)
+                        }
+                        attachments = attachments.filterIndexed { k, _ -> k != i }
+                    },
+                )
                 if (editing && cur != null) EditBar(cur.optInt("version", 1), region) { region = null }
                 val studio = STUDIOS.firstOrNull { it.id == "brand" }
                 val autoLabel = b("تلقائي", "Auto")
@@ -937,7 +1043,7 @@ private object BrandSamples {
                 }
                 Composer(input, { input = it }, (busy && job?.optString("status") != "running") || briefBusy, studio, if (autoKind) autoLabel else kind.first, {},
                     core, {}, onAttach = { if (attachments.size < 6) picker.launch(BRAND_FILE_TYPES) }, tiers = listOf(core),
-                    menu = menu, note = null, modeRows = false, glass = true, holdSend = attachments.any { it.loading },
+                    menu = menu, note = null, modeRows = false, glass = true, holdSend = attachments.any { it.loading || it.error != null },
                     najeComputer = najeComputer) { send() }
                 }
             }
@@ -1186,29 +1292,77 @@ private val BRAND_SHOWCASE = listOf(
     }
 }
 
-@Composable private fun UploadTray(list: List<Attachment>, progress: Map<Long, Float> = emptyMap(), onRemove: (Int) -> Unit) = Column(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp)) {
+@Composable private fun UploadTray(
+    list: List<Attachment>,
+    progress: Map<Long, Float> = emptyMap(),
+    bytesProgress: Map<Long, Pair<Long, Long>> = emptyMap(),
+    onRetry: (Int) -> Unit = {},
+    onRemove: (Int) -> Unit,
+) = Column(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp)) {
     Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         list.forEachIndexed { i, a ->
             val p = progress[a.id] ?: -1f
-            Column(Modifier.width(72.dp)) {
-                Box(Modifier.size(72.dp, 56.dp).clip(RoundedCornerShape(12.dp)).background(W.elevated).border(1.dp, W.line.copy(alpha = .9f), RoundedCornerShape(12.dp)), contentAlignment = Alignment.Center) {
+            val bp = bytesProgress[a.id]
+            val hasErr = !a.loading && a.error != null
+            val borderCol = if (hasErr) W.rose else W.line.copy(alpha = .9f)
+            Column(Modifier.width(if (a.loading) 86.dp else 74.dp)) {
+                Box(
+                    Modifier
+                        .size(if (a.loading) 86.dp else 74.dp, 58.dp)
+                        .clip(RoundedCornerShape(12.dp))
+                        .background(W.elevated)
+                        .border(if (hasErr) 1.5.dp else 1.dp, borderCol, RoundedCornerShape(12.dp))
+                        .then(if (hasErr) Modifier.clickable { onRetry(i) } else Modifier),
+                    contentAlignment = Alignment.Center,
+                ) {
                     val stub = !a.loading && a.bytes.isNotEmpty() && a.bytes[0] == 0.toByte() && a.bytes[a.bytes.size / 2] == 0.toByte()
-                    if (a.loading) ReadRing(p, 18.dp, W.ink)
-                    else if (stub && a.isImage && a.mime != "image/svg+xml") PreviewArt(if (a.name.endsWith(".png")) "1" else "ad", Modifier.fillMaxSize())
-                    else if (a.isImage && a.mime != "image/svg+xml") coil.compose.AsyncImage(a.bytes, a.name, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
-                    else Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                        Icon(if (a.isImage && a.mime != "image/svg+xml") LuImage else LuFileText, null, Modifier.size(18.dp), tint = W.icon)
-                        Text(a.name.substringAfterLast('.', "").uppercase().take(4), color = W.icon, fontSize = 9.sp, fontWeight = FontWeight.Bold)
+                    if (stub && a.isImage && a.mime != "image/svg+xml") {
+                        PreviewArt(if (a.name.endsWith(".png")) "1" else "ad", Modifier.fillMaxSize())
+                    } else if (a.bytes.isNotEmpty() && a.isImage && a.mime != "image/svg+xml") {
+                        coil.compose.AsyncImage(a.bytes, a.name, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
+                    } else if (!a.loading && !hasErr) {
+                        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                            Icon(if (a.isImage && a.mime != "image/svg+xml") LuImage else LuFileText, null, Modifier.size(18.dp), tint = W.icon)
+                            Text(a.name.substringAfterLast('.', "").uppercase().take(4), color = W.icon, fontSize = 9.sp, fontWeight = FontWeight.Bold)
+                        }
+                    }
+                    if (a.loading) {
+                        Box(Modifier.matchParentSize().background(Color.Black.copy(alpha = if (a.bytes.isNotEmpty()) .52f else .06f)))
+                        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                            val fg = if (a.bytes.isNotEmpty()) Color.White else W.ink
+                            ReadRing(p, 18.dp, fg)
+                            if (p >= 0f) Text("${(p * 100).toInt().coerceIn(0, 99)}%", color = fg, fontSize = 9.sp, fontWeight = FontWeight.Bold)
+                        }
+                        val frac = p.coerceIn(0f, 1f)
+                        Box(Modifier.align(Alignment.BottomStart).fillMaxWidth().height(3.dp).background(Color.Black.copy(alpha = .18f))) {
+                            Box(Modifier.fillMaxHeight().fillMaxWidth(frac).background(if (a.bytes.isNotEmpty()) Color.White else W.ink))
+                        }
+                    } else if (hasErr) {
+                        Box(Modifier.matchParentSize().background(Color.Black.copy(alpha = .58f)), contentAlignment = Alignment.Center) {
+                            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                                Icon(LuRefreshCw, null, Modifier.size(16.dp), tint = Color.White)
+                                Text(b("إعادة", "Retry"), color = Color.White, fontSize = 9.sp, fontWeight = FontWeight.Bold)
+                            }
+                        }
                     }
                     Box(Modifier.align(Alignment.TopEnd).padding(3.dp).size(18.dp).clip(CircleShape).background(W.canvas).border(1.dp, W.line, CircleShape).clickable { onRemove(i) }, contentAlignment = Alignment.Center) {
-                        Icon(LuX, b("إزالة", "Remove"), Modifier.size(11.dp), tint = W.zinc700) }
+                        Icon(LuX, b("إزالة", "Remove"), Modifier.size(11.dp), tint = W.zinc700)
+                    }
                 }
                 Text(a.name, Modifier.padding(top = 3.dp), color = W.zinc700, fontSize = 10.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                Text(when {
-                    !a.loading -> sizeLabel(a.bytes.size)
-                    p >= 0f -> "${(p * 100).toInt()}%"
-                    else -> b("عم نجهّز…", "Preparing…")
-                }, color = W.muted, fontSize = 9.sp)
+                Text(
+                    when {
+                        hasErr -> b("فشل · أعد", "Failed · retry")
+                        a.loading && bp != null && bp.second > 0L -> "${formatUploadBytes(bp.first)} / ${formatUploadBytes(bp.second)}"
+                        a.loading && p >= 0f -> "${(p * 100).toInt().coerceIn(0, 99)}%"
+                        a.loading -> b("جارٍ الرفع…", "Uploading…")
+                        else -> sizeLabel(a.bytes.size)
+                    },
+                    color = if (hasErr) W.rose else W.muted,
+                    fontSize = 9.sp,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
             }
         }
     }

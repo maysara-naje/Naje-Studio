@@ -65,7 +65,18 @@ import org.json.JSONObject
 
 val TIERS get() = listOf(tr(R.string.s_f3d8cfb6) to null, tr(R.string.s_feafe6f4) to "lite", tr(R.string.s_157d7087) to "core", tr(R.string.s_fd96a386) to "max", "Naje Ultra" to "ultra")
 
-data class Attachment(val name: String, val mime: String, val bytes: ByteArray, val loading: Boolean = false, val id: Long = 0L) {
+data class Attachment(
+    val name: String,
+    val mime: String,
+    val bytes: ByteArray,
+    val loading: Boolean = false,
+    val id: Long = 0L,
+    val uploadedUrl: String? = null,
+    val fileId: String? = null,
+    val sentBytes: Long = 0L,
+    val totalBytes: Long = 0L,
+    val error: String? = null,
+) {
     val isText get() = mime.startsWith("text/") || mime.contains("json") || mime.contains("csv") || mime.contains("xml") || Regex("(?i)\\.(txt|md|csv|json|js|ts|tsx|py|kt|java|html|css|sql|yaml|yml)$").containsMatchIn(name)
     val isImage get() = mime.startsWith("image/")
     val isZip get() = mime.contains("zip") || name.endsWith(".zip", true)
@@ -214,6 +225,8 @@ fun ChatScreen(preview: Boolean, draft: String = "", sample: List<Msg> = emptyLi
     LaunchedEffect(busy, detached) { ChatBusy.generating = busy && !detached }
     val attachments = remember { mutableStateListOf<Attachment>() }
     val attachProg = remember { mutableStateMapOf<Long, Float>() }
+    val attachBytes = remember { mutableStateMapOf<Long, Pair<Long, Long>>() }
+    val attachUriMap = remember { HashMap<Long, Uri>() }
     val attachNames = remember { mutableStateListOf<String>().apply { addAll(sampleAttach) } }
     var workspaceId by remember { mutableStateOf<String?>(null) }
     val sourceSnips = remember { mutableStateListOf<Pair<String, String>>() }
@@ -319,92 +332,145 @@ fun ChatScreen(preview: Boolean, draft: String = "", sample: List<Msg> = emptyLi
         return runCatching { val id = remoteId ?: Backend.newChat(chatType, (studio?.name?.let { "$it: " } ?: "") + text.ifBlank { studio?.name ?: "chat" }.take(40)).also { remoteId = it }
             Backend.saveMessage(id, role, text, extra).also { Backend.touchChat(id, null) } }.getOrNull() }
 
-    fun attachUris(uris: List<Uri>) {
+    fun attachOneUri(u: Uri, retryId: Long? = null) {
         val max = 25 * 1024 * 1024
-        uris.forEach { u ->
-            val cr = ctx.contentResolver
-            val mime = cr.getType(u) ?: "application/octet-stream"
-            val meta = uriMeta(cr, u, "file")
-            if (meta.size > max) { attachErr = tr(R.string.s_ec896fa6); return@forEach }
-            val name = meta.name
-            val id = System.nanoTime()
-            attachments.add(Attachment(name, mime, ByteArray(0), loading = true, id = id))
-            if (meta.size > 0) attachProg[id] = 0f
-            Haptic.tick(view)
-            scope.launch {
-                val parent = this
-                val gate = java.util.concurrent.atomic.AtomicLong(0)
-                val got = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
-                    runCatching {
-                        readCapped(cr, u, max, meta.size) { read, total ->
-                            val now = android.os.SystemClock.uptimeMillis()
-                            val prev = gate.get()
-                            if ((now - prev >= 80 || read >= total && total > 0) && gate.compareAndSet(prev, now)) {
-                                val f = if (total > 0) (read.toFloat() / total).coerceIn(0f, 1f) else -1f
-                                parent.launch(kotlinx.coroutines.Dispatchers.Main.immediate) {
-                                    if (attachments.indexOfFirst { it.id == id && it.loading } >= 0) attachProg[id] = f
+        val cr = ctx.contentResolver
+        val mime = cr.getType(u) ?: "application/octet-stream"
+        val meta = uriMeta(cr, u, "file")
+        if (meta.size > max) { attachErr = tr(R.string.s_ec896fa6); return }
+        val name = meta.name
+        val id = retryId ?: System.nanoTime()
+        attachUriMap[id] = u
+        val existingIdx = attachments.indexOfFirst { it.id == id }
+        val placeholder = Attachment(name, mime, ByteArray(0), loading = true, id = id, totalBytes = meta.size.coerceAtLeast(0L))
+        if (existingIdx >= 0) attachments[existingIdx] = placeholder else attachments.add(placeholder)
+        attachProg[id] = 0f
+        if (meta.size > 0) attachBytes[id] = 0L to meta.size
+        Haptic.tick(view)
+        scope.launch {
+            val parent = this
+            val gate = java.util.concurrent.atomic.AtomicLong(0)
+            val got = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                runCatching {
+                    readCapped(cr, u, max, meta.size) { read, total ->
+                        val now = android.os.SystemClock.uptimeMillis()
+                        val prev = gate.get()
+                        if ((now - prev >= 80 || (read >= total && total > 0)) && gate.compareAndSet(prev, now)) {
+                            val f = if (total > 0) (read.toFloat() / total).coerceIn(0f, 1f) * 0.12f else 0.05f
+                            parent.launch(kotlinx.coroutines.Dispatchers.Main.immediate) {
+                                if (attachments.indexOfFirst { it.id == id && it.loading } >= 0) {
+                                    attachProg[id] = f
+                                    if (total > 0) attachBytes[id] = (read / 10L) to total
                                 }
                             }
                         }
                     }
                 }
-                attachProg.remove(id)
-                val i = attachments.indexOfFirst { it.id == id }
-                if (i < 0) return@launch
-                val bytes = got.getOrNull()
-                if (bytes == null) {
-                    attachments.removeAt(i)
-                    attachErr = if (got.exceptionOrNull()?.message == "big") tr(R.string.s_ec896fa6) else tr(R.string.s_e7b2485a)
-                    return@launch
-                }
-                val a = Attachment(name, mime, bytes, id = id)
-                if (studio?.id == "developer" && a.isZip) {
-                    attachErr = null
-                    val packed = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { a.b64() }
-                    runCatching { Backend.devUnpack(packed, a.name) }.onSuccess {
-                        val j = attachments.indexOfFirst { it.id == id }
-                        if (j < 0) return@onSuccess
-                        val newWs = it.optString("workspaceId")
-                        workspaceId = newWs
-                        if (newWs.isNotBlank()) {
-                            scope.launch {
-                                val cid = remoteId ?: Backend.newChat("developer", a.name.take(40)).also { rId -> remoteId = rId }
-                                runCatching { Backend.fsPatch("chats", cid, JSONObject().put("workspaceId", newWs)) }
-                            }
-                        }
-                        attachments.removeAt(j)
-                        msgs.add(Msg("assistant", tr(R.string.m_unpacked, a.name, it.optInt("fileCount"))))
-                        Haptic.confirm(view)
-                    }.onFailure { attachErr = tr(R.string.s_30006d37, it.message); val j = attachments.indexOfFirst { it.id == id }; if (j >= 0) attachments.removeAt(j) }
-                    return@launch
-                }
-                if (studio?.id == "source") {
-                    attachErr = null
-                    val textBody = if (a.isText) a.bytes.decodeToString().take(200_000) else null
-                    val packed = if (a.isText) null else kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { a.b64() }
-                    runCatching {
-                        if (a.isText) Backend.sourceAdd(workspaceId, "text", a.name, textBody, null, null, null)
-                        else Backend.sourceAdd(workspaceId, if (a.isImage) "image" else "file", a.name, null, packed, a.name, a.mime)
-                    }.onSuccess {
-                        val j = attachments.indexOfFirst { it.id == id }
-                        if (j < 0) return@onSuccess
-                        workspaceId = it.optString("workspaceId").ifBlank { workspaceId }
-                        val ex = it.optJSONObject("item")?.optString("excerpt").orEmpty()
-                        if (textBody != null) sourceSnips.add(name to textBody.take(12_000))
-                        else if (ex.isNotBlank()) sourceSnips.add(name to ex)
-                        workspaceId?.let { ws -> scope.launch { val cid = remoteId ?: Backend.newChat("source", name.take(40)).also { remoteId = it }; runCatching { Backend.fsPatch("chats", cid, JSONObject().put("workspaceId", ws)) } } }
-                        attachments.removeAt(j)
-                        attachNames.add(name)
-                        Haptic.confirm(view)
-                    }.onFailure { attachErr = tr(R.string.s_600af7bb, it.message); val j = attachments.indexOfFirst { it.id == id }; if (j >= 0) attachments.removeAt(j) }
-                    return@launch
-                }
-                attachments[i] = a
-                attachNames.add(name)
-                Haptic.confirm(view)
             }
+            val i0 = attachments.indexOfFirst { it.id == id }
+            if (i0 < 0) { attachProg.remove(id); attachBytes.remove(id); return@launch }
+            val bytes = got.getOrNull()
+            if (bytes == null) {
+                attachProg.remove(id); attachBytes.remove(id); attachUriMap.remove(id)
+                attachments.removeAt(i0)
+                attachErr = if (got.exceptionOrNull()?.message == "big") tr(R.string.s_ec896fa6) else tr(R.string.s_e7b2485a)
+                return@launch
+            }
+            val a = Attachment(name, mime, bytes, loading = true, id = id, totalBytes = bytes.size.toLong())
+            attachments[i0] = a
+            if (studio?.id == "developer" && a.isZip) {
+                attachErr = null
+                attachProg[id] = 0.25f
+                attachBytes[id] = (bytes.size / 4L) to bytes.size.toLong()
+                val packed = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { a.b64() }
+                runCatching { Backend.devUnpack(packed, a.name) }.onSuccess {
+                    attachProg.remove(id); attachBytes.remove(id); attachUriMap.remove(id)
+                    val j = attachments.indexOfFirst { it.id == id }
+                    if (j < 0) return@onSuccess
+                    val newWs = it.optString("workspaceId")
+                    workspaceId = newWs
+                    if (newWs.isNotBlank()) {
+                        scope.launch {
+                            val cid = remoteId ?: Backend.newChat("developer", a.name.take(40)).also { rId -> remoteId = rId }
+                            runCatching { Backend.fsPatch("chats", cid, JSONObject().put("workspaceId", newWs)) }
+                        }
+                    }
+                    attachments.removeAt(j)
+                    msgs.add(Msg("assistant", tr(R.string.m_unpacked, a.name, it.optInt("fileCount"))))
+                    Haptic.confirm(view)
+                }.onFailure {
+                    attachProg.remove(id); attachBytes.remove(id)
+                    attachErr = tr(R.string.s_30006d37, it.message)
+                    val j = attachments.indexOfFirst { it.id == id }
+                    if (j >= 0) attachments[j] = attachments[j].copy(loading = false, error = humanError(it))
+                }
+                return@launch
+            }
+            if (studio?.id == "source") {
+                attachErr = null
+                attachProg[id] = 0.25f
+                attachBytes[id] = (bytes.size / 4L) to bytes.size.toLong()
+                val textBody = if (a.isText) a.bytes.decodeToString().take(200_000) else null
+                val packed = if (a.isText) null else kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { a.b64() }
+                runCatching {
+                    if (a.isText) Backend.sourceAdd(workspaceId, "text", a.name, textBody, null, null, null)
+                    else Backend.sourceAdd(workspaceId, if (a.isImage) "image" else "file", a.name, null, packed, a.name, a.mime)
+                }.onSuccess {
+                    attachProg.remove(id); attachBytes.remove(id); attachUriMap.remove(id)
+                    val j = attachments.indexOfFirst { it.id == id }
+                    if (j < 0) return@onSuccess
+                    workspaceId = it.optString("workspaceId").ifBlank { workspaceId }
+                    val ex = it.optJSONObject("item")?.optString("excerpt").orEmpty()
+                    if (textBody != null) sourceSnips.add(name to textBody.take(12_000))
+                    else if (ex.isNotBlank()) sourceSnips.add(name to ex)
+                    workspaceId?.let { ws -> scope.launch { val cid = remoteId ?: Backend.newChat("source", name.take(40)).also { remoteId = it }; runCatching { Backend.fsPatch("chats", cid, JSONObject().put("workspaceId", ws)) } } }
+                    attachments.removeAt(j)
+                    attachNames.add(name)
+                    Haptic.confirm(view)
+                }.onFailure {
+                    attachProg.remove(id); attachBytes.remove(id)
+                    attachErr = tr(R.string.s_600af7bb, it.message)
+                    val j = attachments.indexOfFirst { it.id == id }
+                    if (j >= 0) attachments[j] = attachments[j].copy(loading = false, error = humanError(it))
+                }
+                return@launch
+            }
+            // Real server upload with live bytes sent / total progress before enabling Send.
+            attachErr = null
+            val upRes = runCatching {
+                Backend.uploadFileWithProgress(name, mime, bytes, purpose = studio?.id ?: "chat") { sent, total ->
+                    val frac = if (total > 0L) (0.12f + 0.88f * (sent.toFloat() / total.toFloat())).coerceIn(0.12f, 0.99f) else -1f
+                    parent.launch(kotlinx.coroutines.Dispatchers.Main.immediate) {
+                        if (attachments.indexOfFirst { it.id == id && it.loading } >= 0) {
+                            attachProg[id] = frac
+                            attachBytes[id] = sent to total
+                        }
+                    }
+                }
+            }
+            attachProg.remove(id); attachBytes.remove(id)
+            val j = attachments.indexOfFirst { it.id == id }
+            if (j < 0) return@launch
+            val uploaded = upRes.getOrNull()
+            if (uploaded == null) {
+                val errTxt = humanError(upRes.exceptionOrNull() ?: Exception("upload_failed"))
+                attachErr = errTxt
+                attachments[j] = attachments[j].copy(loading = false, error = errTxt)
+                return@launch
+            }
+            attachments[j] = a.copy(
+                loading = false,
+                uploadedUrl = uploaded.url.takeIf { it.isNotBlank() },
+                fileId = uploaded.fileId,
+                sentBytes = bytes.size.toLong(),
+                totalBytes = bytes.size.toLong(),
+                error = null,
+            )
+            if (name !in attachNames) attachNames.add(name)
+            Haptic.confirm(view)
         }
     }
+    fun attachUris(uris: List<Uri>) { uris.forEach { attachOneUri(it) } }
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris -> attachUris(uris) }
 
     fun rollbackSnapshot(snapId: String) {
@@ -591,7 +657,7 @@ fun ChatScreen(preview: Boolean, draft: String = "", sample: List<Msg> = emptyLi
                 }
             }
             return }
-        if (attachments.any { it.loading }) return
+        if (attachments.any { it.loading || it.error != null }) return
         if (!preview && studio?.id == "agent" && SpendGuard.holdFirst { send(raw) }) return
         if (qMsg != null) quote = null
         val pending = attachments.toList(); attachments.clear(); val names = attachNames.toList(); if (studio?.id != "source") attachNames.clear()
@@ -676,7 +742,10 @@ fun ChatScreen(preview: Boolean, draft: String = "", sample: List<Msg> = emptyLi
 
                 val filesArr = JSONArray().apply {
                     pending.forEach { a ->
-                        put(JSONObject().put("name", a.name).put("mimeType", a.mime).put("data", a.dataUrl()))
+                        put(JSONObject().put("name", a.name).put("mimeType", a.mime).put("data", a.dataUrl()).apply {
+                            a.uploadedUrl?.let { put("url", it) }
+                            a.fileId?.let { put("fileId", it) }
+                        })
                     }
                 }
                 val genBody = JSONObject()
@@ -1737,7 +1806,7 @@ fun ChatScreen(preview: Boolean, draft: String = "", sample: List<Msg> = emptyLi
         if (!isBuildOrUi && !isAgent && !isDeveloper) BgHeaderIcon()
     }
     Column(Modifier.align(Alignment.BottomCenter).asDock(dock)) {
-        if (attachNames.isNotEmpty() || attachments.any { it.loading } || attachErr != null || workspaceId != null) Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 12.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+        if (attachNames.isNotEmpty() || attachments.any { it.loading || it.error != null } || attachErr != null || workspaceId != null) Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 12.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
             if (workspaceId != null) AssistChip({}, { Text(if (isDeveloper) tr(R.string.s_b9b1ffa9) else tr(R.string.s_a99acfb4, attachNames.size)) }, leadingIcon = { Icon(Icons.Outlined.CheckCircle, null, Modifier.size(16.dp)) }, modifier = Modifier.padding(end = 6.dp))
             if (isDeveloper && workspaceId != null) AssistChip(
                 onClick = { runSandbox() },
@@ -1746,13 +1815,35 @@ fun ChatScreen(preview: Boolean, draft: String = "", sample: List<Msg> = emptyLi
                 leadingIcon = { Icon(Icons.Outlined.PlayArrow, null, Modifier.size(16.dp), tint = Color(0xFF10B981)) },
                 modifier = Modifier.padding(end = 6.dp),
             )
-            attachments.filter { it.loading }.forEach { a -> InputChip(true, { attachProg.remove(a.id); attachments.removeAll { it.id == a.id } }, {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    ReadRing(attachProg[a.id] ?: -1f, 14.dp)
-                    Spacer(Modifier.width(6.dp))
-                    Text(a.name.take(18), maxLines = 1)
-                }
-            }, trailingIcon = { Icon(Icons.Outlined.Close, tr(R.string.s_eed790a8), Modifier.size(16.dp)) }, modifier = Modifier.padding(end = 6.dp)) }
+            attachments.filter { it.loading }.forEach { a ->
+                val p = attachProg[a.id] ?: -1f
+                val bp = attachBytes[a.id]
+                val pct = if (p >= 0f) "${(p * 100).toInt().coerceIn(0, 99)}%" else ""
+                val bytesTxt = if (bp != null && bp.second > 0L) "${formatUploadBytes(bp.first)}/${formatUploadBytes(bp.second)}" else ""
+                val stat = listOf(pct, bytesTxt).filter { it.isNotBlank() }.joinToString(" · ")
+                InputChip(true, { attachProg.remove(a.id); attachBytes.remove(a.id); attachUriMap.remove(a.id); attachments.removeAll { it.id == a.id } }, {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        ReadRing(p, 14.dp)
+                        Spacer(Modifier.width(6.dp))
+                        Text(a.name.take(16) + if (stat.isNotBlank()) " · $stat" else "", maxLines = 1, fontSize = 12.sp)
+                    }
+                }, trailingIcon = { Icon(Icons.Outlined.Close, tr(R.string.s_eed790a8), Modifier.size(16.dp)) }, modifier = Modifier.padding(end = 6.dp))
+            }
+            attachments.filter { !it.loading && it.error != null }.forEach { a ->
+                InputChip(true, {
+                    val u = attachUriMap[a.id]
+                    if (u != null) attachOneUri(u, retryId = a.id)
+                    else { attachUriMap.remove(a.id); attachments.removeAll { it.id == a.id } }
+                }, {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Icon(Icons.Outlined.Refresh, null, Modifier.size(14.dp), tint = MaterialTheme.colorScheme.error)
+                        Spacer(Modifier.width(4.dp))
+                        Text((if (Lang.en) "Retry: " else "إعادة: ") + a.name.take(14), maxLines = 1, color = MaterialTheme.colorScheme.error, fontSize = 12.sp)
+                    }
+                }, trailingIcon = {
+                    Icon(Icons.Outlined.Close, tr(R.string.s_eed790a8), Modifier.size(16.dp).clickable { attachUriMap.remove(a.id); attachments.removeAll { it.id == a.id } })
+                }, modifier = Modifier.padding(end = 6.dp))
+            }
             if (studio?.id != "source") attachNames.forEach { n -> InputChip(true, { attachNames.remove(n); attachments.removeAll { it.name == n && !it.loading } }, { Text(n.take(28)) },
                 trailingIcon = { Icon(Icons.Outlined.Close, tr(R.string.s_eed790a8), Modifier.size(16.dp)) }, modifier = Modifier.padding(end = 6.dp)) }
             attachErr?.let { Text(it, color = MaterialTheme.colorScheme.error, fontSize = 12.sp) }
@@ -1922,7 +2013,7 @@ fun ChatScreen(preview: Boolean, draft: String = "", sample: List<Msg> = emptyLi
                 ) { toggleStrictLock() })))
                 else -> emptyList()
             },
-            autoMode = autoMode, glass = isBuildOrUi || isAgent || isDeveloper, holdSend = attachments.any { it.loading },
+            autoMode = autoMode, glass = isBuildOrUi || isAgent || isDeveloper, holdSend = attachments.any { it.loading || it.error != null },
             liveHint = if ((isBuildOrUi || isAgent || isDeveloper) && busy) activeMissionLiveStatus.ifBlank { liveToolLabel }.ifBlank { buildLiveActivity(workerId) } else "",
             najeComputer = if (isBuildOrUi || isAgent || isDeveloper) najeComputer else null,
             onStop = {
@@ -2034,7 +2125,7 @@ fun Composer(input: String, onInput: (String) -> Unit, busy: Boolean, studio: St
     val fileLauncher = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { if (it.isNotEmpty()) onAttachUris?.invoke(it) ?: onAttach() }
     val inkOn = W.ink; val mute = W.muted
     val hasText = input.isNotBlank()
-    val ready = hasText && (!holdSend || busy)
+    val ready = hasText && !holdSend
     val speech = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { res ->
         val said = res.data?.getStringArrayListExtra(android.speech.RecognizerIntent.EXTRA_RESULTS)?.firstOrNull().orEmpty()
         if (said.isNotBlank()) onInput(if (input.isBlank()) said else input.trimEnd() + " " + said)

@@ -57,3 +57,4 @@
 ## Not Done / Blocked
 - Running `./gradlew :app:testDebugUnitTest --offline` (including live Roborazzi PNG rendering) remains blocked in this offline environment because `junit:4.13.2`, `robolectric:4.14.1`, `roborazzi:1.40.1`, and `ui-test-junit4` are not present in the offline Gradle cache (same limitation noted in `NOV27-bot-a01-NOTES.md` and `NOV27-bot-a02-NOTES.md`). Both test classes compile cleanly and are ready to execute in CI/online runs.
 - Live end-to-end verification against a deployed `nov27-bot-s15`/`s16` server is out of scope per hard rules (no deploy / no Cloud Run changes).
+- `git push -u origin HEAD` failed in this non-interactive environment (`Username for 'https://github.com'` prompt — no non-interactive GitHub credentials configured, same as `nov27-bot-a01` and `nov27-bot-a02`). All commits are cleanly recorded on local branch `nov27-bot-a03` and ready to push with `git push -u origin HEAD`.

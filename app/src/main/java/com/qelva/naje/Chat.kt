@@ -610,7 +610,7 @@ fun ChatScreen(preview: Boolean, draft: String = "", sample: List<Msg> = emptyLi
         }
     }
 
-    val steer = remember { mutableStateListOf<String>() }; var liveMission by remember { mutableStateOf<String?>(null) }; var quote by remember { mutableStateOf<Msg?>(null) }; var editUndo by remember { mutableStateOf<List<Msg>?>(null) }; var autoRun by remember { mutableStateOf<Long?>(null) }; var hl by remember { mutableStateOf<Long?>(null) }
+    val steer = remember { mutableStateListOf<String>() }; var liveMission by remember { mutableStateOf<String?>(null) }; var quote by remember { mutableStateOf<Msg?>(null) }; var pendingEdit by remember { mutableStateOf<Msg?>(null) }; var composerBeforeEdit by remember { mutableStateOf<String?>(null) }; var autoRun by remember { mutableStateOf<Long?>(null) }; var hl by remember { mutableStateOf<Long?>(null) }
     LaunchedEffect(hl) { if (hl != null) { kotlinx.coroutines.delay(1400); hl = null } }
     fun clearPendingUsers() {
         for (idx in msgs.indices) {
@@ -623,7 +623,12 @@ fun ChatScreen(preview: Boolean, draft: String = "", sample: List<Msg> = emptyLi
     fun send(text: String, again: Boolean = false) {
         val raw = text.trim(); if (raw.isEmpty()) return
         SessionGreeting.shown = true
-        editUndo = null
+        pendingEdit?.let { target ->
+            val dropped = removeFromAndAfter(msgs, target)
+            pendingEdit = null
+            composerBeforeEdit = null
+            if (dropped.isNotEmpty()) scope.launch { deleteRemoteMessages(dropped); persist() }
+        }
         if (!preview && studioLocked(studio?.id ?: chatType)) { PayGate.show = true; return }
         val qMsg = if (busy) null else quote
         val t = if (qMsg != null) "> " + qMsg.text.take(600).replace("\n", "\n> ") + "\n\n" + raw else raw
@@ -1743,7 +1748,7 @@ fun ChatScreen(preview: Boolean, draft: String = "", sample: List<Msg> = emptyLi
                     Text(dayLabel(m.at), Modifier.fillMaxWidth().padding(vertical = 6.dp), color = Muted, fontSize = 12.sp, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
                 }
                 CompositionLocalProvider(LocalMsgId provides m.id) {
-                    MessageShell(m, hl == m.id, onReply = { quote = it; ComposerFocus.request() }, onQuoteTap = { qid -> val i2 = msgs.indexOfFirst { it.id == qid }; if (i2 >= 0) { hl = qid; scope.launch { list.animateScrollToItem(i2) } } }, onRegenerate = null, onEdit = if (m.role == "user") ({ busy = false; val i2 = msgs.indexOf(m); if (i2 >= 0) editUndo = msgs.subList(i2, msgs.size).toList(); input = m.text; if (i2 >= 0) while (msgs.size > i2) msgs.removeAt(msgs.size - 1); ComposerFocus.request() }) else null, tapBar = !isBlackBubbleStudio && (isBuildOrUi || isDeveloper), onAssistantTap = if (isBlackBubbleStudio) ({ activeBubbleBar.value = if (activeBubbleBar.value == m.id) null else m.id }) else null) {
+                    MessageShell(m, hl == m.id, onReply = { quote = it; ComposerFocus.request() }, onQuoteTap = { qid -> val i2 = msgs.indexOfFirst { it.id == qid }; if (i2 >= 0) { hl = qid; scope.launch { list.animateScrollToItem(i2) } } }, onRegenerate = null, onEdit = if (m.role == "user") ({ busy = false; composerBeforeEdit = input; pendingEdit = m; input = m.text; ComposerFocus.request() }) else null, tapBar = !isBlackBubbleStudio && (isBuildOrUi || isDeveloper), onAssistantTap = if (isBlackBubbleStudio) ({ activeBubbleBar.value = if (activeBubbleBar.value == m.id) null else m.id }) else null) {
                         MessageView(
                             m,
                             busy || sandboxRunning,
@@ -1848,7 +1853,7 @@ fun ChatScreen(preview: Boolean, draft: String = "", sample: List<Msg> = emptyLi
                 trailingIcon = { Icon(Icons.Outlined.Close, tr(R.string.s_eed790a8), Modifier.size(16.dp)) }, modifier = Modifier.padding(end = 6.dp)) }
             attachErr?.let { Text(it, color = MaterialTheme.colorScheme.error, fontSize = 12.sp) }
         }
-        EditUndoChip(editUndo) { editUndo?.let { msgs.addAll(it) }; editUndo = null; input = "" }
+        EditUndoChip(pendingEdit != null) { input = composerBeforeEdit.orEmpty(); pendingEdit = null; composerBeforeEdit = null }
         QuoteBar(quote) { quote = null }
         if (studio?.id == "cv") CvBar(busy) { send(it) }
         // Naje Build & UI Design preview binding (BuildPub); PublishHost only for Naje Build.

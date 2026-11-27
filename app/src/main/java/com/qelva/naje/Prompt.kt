@@ -2706,7 +2706,6 @@ fun PromptStudio(preview: Boolean) {
             // Workspace tab with floating transparent bottom composer
             val dock = rememberComposerDock()
             val dockH = dock.inset()
-            val imeOpen = WindowInsets.ime.getBottom(LocalDensity.current) > 0
             PushThread(listState, dock)
 
             Box(Modifier.weight(1f).fillMaxWidth()) {
@@ -2842,7 +2841,7 @@ fun PromptStudio(preview: Boolean) {
                         .background(Color.Transparent),
                 ) {
                     PromptBottomModeBar(
-                        showPills = messages.isEmpty() && !busy && draft.isEmpty() && !imeOpen,
+                        showPills = messages.isEmpty() && !busy,
                         activeContextText = lastReady?.prompt.orEmpty(),
                         onSelectType = { targetType ->
                             when (targetType) {

@@ -2582,7 +2582,7 @@ fun SourceLibrary(ws: String?, preview: Boolean, onClose: () -> Unit) {
                             .background(Color.Transparent),
                         verticalArrangement = Arrangement.spacedBy(4.dp),
                     ) {
-                        if (messages.isEmpty() && !sending && input.isEmpty()) {
+                        if (messages.isEmpty() && !sending) {
                             NajeSourceModeSwitcherPills(
                                 onSelectType = { targetType ->
                                     when (targetType) {

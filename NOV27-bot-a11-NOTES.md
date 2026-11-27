@@ -29,7 +29,7 @@
 - Extended `BotComputerPowerState` in `BotComputer.kt` with `QUEUED("queued")` (`بالدور` / `In queue`), updated `resolveBotComputerPowerState` so queued states never report `READY` or `SLEEPING`, updated `BotComputerPowerChip` to show `بالدور · رقم X`, and mounted `BotComputerQueueCard` inside `BotComputerControlsContent` & `BotComputerSummaryRow`.
 - Minimal wiring in `NajeComputer.kt`:
   - Extended `DesktopSessionView` with `queueState` parsed via `parseBotComputerQueueState`.
-  - When `NajeDesktopApi.start(...)` returns a queued payload (or throws a queued quota error JSON), `NajeComputerDesktopScreen` shows `BotComputerQueueCard` («بالدور» + position) instead of a generic error, renders the «بالدور» chip in the header, and auto-polls `BotApi.getComputerQueueStatus()` every 4 seconds until a slot frees up.
+  - When `NajeDesktopApi.start(...)` returns a queued payload (or throws a queued quota error JSON / wire queue code), `NajeComputerDesktopScreen` shows `BotComputerQueueCard` («بالدور» + position) instead of a generic error, renders the «بالدور» chip in the header, hydrates queue position immediately when omitted by an error response, and auto-polls `BotApi.getComputerQueueStatus()` every 4 seconds until a slot frees up.
 - **Hard-rule compliance:**
   - Zero edits to `Chat.kt`, `WebChat.kt`, `Api.kt`, `AndroidManifest.xml`, `NAJE_CAPS`, or keystore/signing config.
   - All new feature flags (`NAJE_BOT_USAGE`, `NAJE_BOT_PLANS`, `NAJE_BOT_QUOTA_QUEUE`, etc.) default OFF with explicit per-flag overrides respected.
@@ -59,4 +59,4 @@
 ## Not Done / Blocked
 - `./gradlew :app:testDebugUnitTest --offline` (Robolectric / JUnit / Compose test runner for `BotUsageTest.kt`) cannot resolve uncached test-only artifacts in this offline Gradle cache (same environment constraint noted in `NOV27-bot-a01-NOTES.md`..`NOV27-bot-a10-NOTES.md`). Pure logic assertions were verified directly on the JVM against compiled debug bytecode.
 - Live end-to-end verification against deployed `bot-s21` / `bot-s22` server routes is out of scope per hard rules (no deploy / no Cloud Run changes).
-- `git push -u origin HEAD` is blocked in this non-interactive environment (`fatal: could not read Username for 'https://github.com': terminal prompts disabled` — same as `nov27-bot-a01`..`nov27-bot-a10`). All commits are cleanly recorded on local branch `nov27-bot-a11` and ready to push with `git push -u origin HEAD`.
+- Branch `nov27-bot-a11` is pushed to `origin/nov27-bot-a11` (`git push -u origin HEAD`).

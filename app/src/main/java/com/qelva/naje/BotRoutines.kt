@@ -1,5 +1,9 @@
 package com.qelva.naje
 
+import android.content.ClipData
+import android.content.ClipboardManager
+import android.content.Context
+import android.widget.Toast
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -19,16 +23,22 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import org.json.JSONArray
 import org.json.JSONObject
+import java.net.URLEncoder
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -301,6 +311,9 @@ data class BotRoutineRecord(
         get() = triggerType == BotRoutineTriggerType.WEBHOOK ||
             !webhookUrl.isNullOrBlank() ||
             !webhookPath.isNullOrBlank()
+
+    fun resolvedWebhookUrl(apiBase: String = BuildConfig.API_BASE): String? =
+        resolveRoutineWebhookUrl(this, apiBase = apiBase)
 
     fun displayName(): String = sanitizeBotCopy(name).ifBlank { id }
     fun displayGoal(): String = sanitizeBotCopy(goal)
@@ -1058,6 +1071,48 @@ fun sampleBotRoutines(): List<BotRoutineRecord> {
     )
 }
 
+/**
+ * Resolves the signed webhook endpoint URL (`POST /api/bot/hooks/:routineId`) for webhook routines (`P06-06`).
+ * Returns `null` for non-webhook routines without a configured webhook URL/path.
+ */
+fun resolveRoutineWebhookUrl(
+    routine: BotRoutineRecord,
+    apiBase: String = BuildConfig.API_BASE,
+): String? {
+    if (!routine.isWebhookRoutine) return null
+    val explicit = routine.webhookUrl?.trim().orEmpty()
+    if (explicit.startsWith("https://") || explicit.startsWith("http://")) {
+        return explicit
+    }
+    val base = apiBase.trim().trimEnd('/')
+    if (base.isEmpty()) return null
+    val path = routine.webhookPath?.trim().orEmpty()
+    if (path.isNotEmpty()) {
+        val cleanPath = if (path.startsWith("/")) path else "/$path"
+        return "$base$cleanPath"
+    }
+    val cleanId = routine.id.trim()
+    if (cleanId.isEmpty()) return null
+    val encodedId = URLEncoder.encode(cleanId, "UTF-8")
+    return "$base/api/bot/hooks/$encodedId"
+}
+
+/** Copies a webhook routine's URL to the system clipboard and displays a localized Toast confirmation. */
+fun copyRoutineWebhookUrl(context: Context, url: String): Boolean {
+    val clean = url.trim()
+    if (clean.isEmpty()) return false
+    return runCatching {
+        val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+        cm.setPrimaryClip(ClipData.newPlainText("Naje Routine Webhook URL", clean))
+        Toast.makeText(
+            context,
+            if (Lang.en) "Webhook URL copied" else "تم نسخ رابط الـ Webhook",
+            Toast.LENGTH_SHORT,
+        ).show()
+        true
+    }.getOrDefault(false)
+}
+
 internal fun formatRoutineTimestamp(epochMs: Long, en: Boolean = Lang.en): String {
     if (epochMs <= 0L) return ""
     val fmt = SimpleDateFormat("dd MMM · HH:mm", if (en) Locale.US else Locale("ar"))
@@ -1135,6 +1190,7 @@ fun BotRoutinesScreenSheet(
     botId: String? = null,
     onDismiss: () -> Unit,
 ) {
+    val ctx = LocalContext.current
     val scope = rememberCoroutineScope()
     var routines by remember { mutableStateOf(if (preview) sampleBotRoutines() else emptyList()) }
     var filter by remember { mutableStateOf(BotRoutineFilter.ALL) }
@@ -1144,6 +1200,7 @@ fun BotRoutinesScreenSheet(
     var comingSoonMsg by remember { mutableStateOf<Pair<String, String>?>(null) }
     var bannerError by remember { mutableStateOf<BotArabicError?>(null) }
     var busyIds by remember { mutableStateOf<Set<String>>(emptySet()) }
+    var copiedWebhookId by remember { mutableStateOf<String?>(null) }
 
     var editorOpen by remember { mutableStateOf(false) }
     var editingRoutine by remember { mutableStateOf<BotRoutineRecord?>(null) }
@@ -1232,6 +1289,16 @@ fun BotRoutinesScreenSheet(
             },
             onDeleteClick = { target -> deleteConfirmTarget = target },
             onRunsClick = { target -> runsTarget = target },
+            copiedWebhookId = copiedWebhookId,
+            onCopyWebhook = { target, url ->
+                if (copyRoutineWebhookUrl(ctx, url)) {
+                    copiedWebhookId = target.id
+                    scope.launch {
+                        delay(2_200L)
+                        if (copiedWebhookId == target.id) copiedWebhookId = null
+                    }
+                }
+            },
         )
     }
 
@@ -1396,6 +1463,8 @@ fun BotRoutinesContent(
     onTogglePause: (BotRoutineRecord) -> Unit,
     onDeleteClick: (BotRoutineRecord) -> Unit,
     onRunsClick: (BotRoutineRecord) -> Unit = {},
+    copiedWebhookId: String? = null,
+    onCopyWebhook: (BotRoutineRecord, String) -> Unit = { _, _ -> },
     modifier: Modifier = Modifier,
 ) {
     val counts = remember(routines) { countBotRoutinesByFilter(routines) }
@@ -1599,9 +1668,11 @@ fun BotRoutinesContent(
                     BotRoutineCard(
                         routine = routine,
                         busy = routine.id in busyIds,
+                        webhookCopied = copiedWebhookId == routine.id,
                         onEdit = { onEditClick(routine) },
                         onTogglePause = { onTogglePause(routine) },
                         onRuns = { onRunsClick(routine) },
+                        onCopyWebhook = { url -> onCopyWebhook(routine, url) },
                         onDelete = { onDeleteClick(routine) },
                     )
                 }
@@ -1616,9 +1687,11 @@ fun BotRoutinesContent(
 fun BotRoutineCard(
     routine: BotRoutineRecord,
     busy: Boolean,
+    webhookCopied: Boolean = false,
     onEdit: () -> Unit,
     onTogglePause: () -> Unit,
     onRuns: () -> Unit = {},
+    onCopyWebhook: (String) -> Unit = {},
     onDelete: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -1714,6 +1787,17 @@ fun BotRoutineCard(
                     text = br("القادم: ", "Next: ") + formatRoutineTimestamp(routine.nextRunAt, Lang.en),
                 )
             }
+        }
+
+        // ── Webhook URL Copy Well (P06-06) ──
+        routine.resolvedWebhookUrl()?.let { hookUrl ->
+            BotRoutineWebhookUrlBox(
+                url = hookUrl,
+                signatureHeader = routine.webhookHeader,
+                routineId = routine.id,
+                copied = webhookCopied,
+                onCopy = { onCopyWebhook(hookUrl) },
+            )
         }
 
         // ── Budget Cap Strip (P06-11) ──
@@ -1856,6 +1940,8 @@ fun BotRoutineEditorSheet(
     var dailyCapText by remember(initial?.id) { mutableStateOf(start.dailyCapText) }
     var monthlyCapText by remember(initial?.id) { mutableStateOf(start.monthlyCapText) }
     var autoPauseOnCap by remember(initial?.id) { mutableStateOf(start.autoPauseOnCap) }
+    val ctx = LocalContext.current
+    var editorWebhookCopied by remember(initial?.id) { mutableStateOf(false) }
 
     ModalBottomSheet(
         onDismissRequest = onDismiss,
@@ -2002,6 +2088,46 @@ fun BotRoutineEditorSheet(
                                 .border(1.dp, W.line, RoundedCornerShape(999.dp))
                                 .clickable { scheduleText = phrase }
                                 .padding(horizontal = 10.dp, vertical = 5.dp),
+                        )
+                    }
+                }
+            }
+
+            // ── Webhook Info / Copy Box in Editor (P06-06) ──
+            if (triggerType == BotRoutineTriggerType.WEBHOOK) {
+                val existingUrl = initial?.resolvedWebhookUrl()
+                if (existingUrl != null) {
+                    BotRoutineWebhookUrlBox(
+                        url = existingUrl,
+                        signatureHeader = initial.webhookHeader,
+                        routineId = "${initial.id}_editor",
+                        copied = editorWebhookCopied,
+                        onCopy = {
+                            if (copyRoutineWebhookUrl(ctx, existingUrl)) {
+                                editorWebhookCopied = true
+                            }
+                        },
+                    )
+                } else {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(12.dp))
+                            .background(W.emerald.copy(alpha = if (IsDark) 0.14f else 0.08f))
+                            .border(1.dp, W.emerald.copy(alpha = 0.28f), RoundedCornerShape(12.dp))
+                            .padding(11.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Icon(Icons.Outlined.Webhook, contentDescription = null, tint = W.emerald, modifier = Modifier.size(16.dp))
+                        Spacer(Modifier.width(8.dp))
+                        Text(
+                            text = br(
+                                "سيُنشأ رابط Webhook موقّع (HMAC) جاهز للنسخ فور حفظ الروتين.",
+                                "A signed HMAC webhook URL will be generated and ready to copy once saved.",
+                            ),
+                            color = Ink,
+                            fontSize = 12.sp,
+                            lineHeight = 17.sp,
                         )
                     }
                 }
@@ -2181,6 +2307,91 @@ fun BotRoutineEditorSheet(
                 }
             }
         }
+    }
+}
+
+// ── Webhook URL Copy Well (P06-06) ───────────────────────────────────────────
+
+@Composable
+fun BotRoutineWebhookUrlBox(
+    url: String,
+    signatureHeader: String,
+    routineId: String,
+    copied: Boolean,
+    onCopy: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Column(
+        modifier = modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(12.dp))
+            .background(W.emerald.copy(alpha = if (IsDark) 0.12f else 0.07f))
+            .border(1.dp, W.emerald.copy(alpha = 0.30f), RoundedCornerShape(12.dp))
+            .padding(10.dp)
+            .testTag("bot_routine_webhook_box_$routineId"),
+        verticalArrangement = Arrangement.spacedBy(6.dp),
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Icon(Icons.Outlined.Webhook, contentDescription = null, tint = W.emerald, modifier = Modifier.size(14.dp))
+            Spacer(Modifier.width(5.dp))
+            Text(
+                text = br("رابط الـ Webhook الموقّع", "Signed webhook URL"),
+                color = Ink,
+                fontSize = 11.5.sp,
+                fontWeight = FontWeight.SemiBold,
+                modifier = Modifier.weight(1f),
+            )
+            Row(
+                modifier = Modifier
+                    .clip(RoundedCornerShape(999.dp))
+                    .background(if (copied) W.emerald else W.ink)
+                    .clickable(onClick = onCopy)
+                    .padding(horizontal = 10.dp, vertical = 5.dp)
+                    .testTag("bot_routine_copy_webhook_$routineId"),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Icon(
+                    imageVector = if (copied) Icons.Outlined.Check else Icons.Outlined.ContentCopy,
+                    contentDescription = null,
+                    tint = W.inverse,
+                    modifier = Modifier.size(13.dp),
+                )
+                Spacer(Modifier.width(4.dp))
+                Text(
+                    text = if (copied) br("تم النسخ", "Copied") else br("نسخ الرابط", "Copy URL"),
+                    color = W.inverse,
+                    fontSize = 11.sp,
+                    fontWeight = FontWeight.SemiBold,
+                )
+            }
+        }
+        CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
+            Text(
+                text = url,
+                color = Ink,
+                fontSize = 11.sp,
+                fontFamily = FontFamily.Monospace,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(8.dp))
+                    .background(W.canvas.copy(alpha = if (IsDark) 0.55f else 0.80f))
+                    .padding(horizontal = 8.dp, vertical = 6.dp)
+                    .testTag("bot_routine_webhook_url_$routineId"),
+            )
+        }
+        Text(
+            text = br(
+                "يتطلب توقيع HMAC عبر الترويسة: $signatureHeader",
+                "Requires HMAC signature header: $signatureHeader",
+            ),
+            color = W.muted,
+            fontSize = 10.5.sp,
+        )
     }
 }
 

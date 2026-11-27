@@ -2895,12 +2895,25 @@ private fun BotProfile(
                             }
                             HorizontalDivider(thickness = 1.dp, color = W.line)
                         }
-                        Text(
-                            text = b("الروتين يُضاف من الدردشة، مو من هنا.", "Routines are added from the chat, not from here."),
-                            color = W.muted,
-                            fontSize = 12.sp,
-                            modifier = Modifier.padding(vertical = 12.dp),
-                        )
+                        if (BotFeatureFlags.routinesEnabled) {
+                            var botRoutinesOpen by remember { mutableStateOf(false) }
+                            Spacer(Modifier.height(10.dp))
+                            BotRoutinesEntryBanner(onOpen = { botRoutinesOpen = true })
+                            if (botRoutinesOpen) {
+                                BotRoutinesScreenSheet(
+                                    preview = preview,
+                                    botId = start.id,
+                                    onDismiss = { botRoutinesOpen = false },
+                                )
+                            }
+                        } else {
+                            Text(
+                                text = b("الروتين يُضاف من الدردشة، مو من هنا.", "Routines are added from the chat, not from here."),
+                                color = W.muted,
+                                fontSize = 12.sp,
+                                modifier = Modifier.padding(vertical = 12.dp),
+                            )
+                        }
 
                         // Copy as template + Notify checkbox
                         Row(

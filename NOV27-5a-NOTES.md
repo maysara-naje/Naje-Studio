@@ -27,6 +27,7 @@
 
 - `BotsDesk.kt` required no code changes (channels and desk panels had no live-desktop contract defects).
 - Live end-to-end streaming against production Cloud Run (`NAJE_COMPUTER_ENABLED`) was not executed from this offline workspace; contract alignment was verified directly against `/workspace/naje-wt-1122/src/server/routes/cloudComputerDesktopRoutes.ts`, `DesktopViewer.tsx`, `desktopStreamGateway.ts`, and `najeBots.ts`.
+- `git push -u origin HEAD` prompted interactively for GitHub HTTPS credentials (`Username for 'https://github.com':`), which are unavailable in this non-interactive sandbox. All commits are committed cleanly on local branch `nov27-5a` ready to push with credentials.
 
 ## Verification
 

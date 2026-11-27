@@ -78,12 +78,14 @@ object Glass {
     else
         Brush.verticalGradient(listOf(Color.White, Color.White))
 
-    // Theme tokens: cards #F4F4F5 / #E4E4E7, composer solid white / #D4D4D8 + soft elevation.
+    // Theme tokens: cards & idle mode chips #F9F9F9 / #E4E4E7, composer solid white / #D4D4D8 + soft elevation.
     val composerFill @Composable get() = if (IsDark) Color(0xDB161822) else Color.White
     val composerBorder @Composable get() = if (IsDark) Color(0x2EFFFFFF) else Color(0xFFD4D4D8)
     val composerFocusBorder @Composable get() = if (IsDark) Color(0x54FFFFFF) else Color(0xFFA1A1AA)
-    val emptyCardFill @Composable get() = if (IsDark) Color(0xFF171923) else Color(0xFFF4F4F5)
+    val emptyCardFill @Composable get() = if (IsDark) Color(0xFF171923) else Color(0xFFF9F9F9)
     val emptyCardBorder @Composable get() = if (IsDark) Color(0xFF2B2E3B) else Color(0xFFE4E4E7)
+    // Unselected composer mode-chip fill. Selected (dark ink) stays in each switcher.
+    val modeChipFill @Composable get() = if (IsDark) Color(0xCC131620) else Color(0xFFF9F9F9)
 }
 
 fun Modifier.najeCanvas(): Modifier = composed { background(Glass.canvas) }

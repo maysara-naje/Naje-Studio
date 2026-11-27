@@ -1159,7 +1159,7 @@ fun NajeSourceEmptyState(
     modifier: Modifier = Modifier,
 ) = SystemFontTheme {
     val dark = IsDark
-    val chipBg = if (dark) Color(0xFF131620) else Color(0xFFF8F8FA)
+    val chipBg = if (dark) Color(0xFF131620) else Glass.emptyCardFill
     val chipBorder = if (dark) Color(0xE627272A) else Color(0xE6E4E4E7)
     val iconBoxBg = if (dark) Color(0xE627272A) else Color.White
     val iconBoxBorder = if (dark) Color(0xFF3F3F46) else Color(0xCCE4E4E7)
@@ -3404,7 +3404,7 @@ fun NajeSourceModeSwitcherPills(
     val dark = IsDark
     val activeBg = if (dark) Color.White else Color(0xFF18181B)
     val activeFg = if (dark) Color(0xFF09090B) else Color.White
-    val inactiveBg = if (dark) Color(0xFF131620) else Color.White
+    val inactiveBg = if (dark) Color(0xFF131620) else Glass.modeChipFill
     val inactiveFg = if (dark) Color(0xFFE4E4E7) else Color(0xFF3F3F46)
     val inactiveBorder = if (dark) Color(0xFF27272A) else Color(0xE6E4E4E7)
 

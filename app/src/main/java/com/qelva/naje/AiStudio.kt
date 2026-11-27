@@ -491,8 +491,7 @@ val W_MODES get() = listOf(
         val bg = when {
             on && dark -> Color.White
             on -> Color(0xFF18181B)
-            dark -> Color(0xCC131620)
-            else -> Color(0xDEFFFFFF)
+            else -> Glass.modeChipFill
         }
         val borderCol = when {
             on -> bg

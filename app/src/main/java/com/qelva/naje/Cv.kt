@@ -2399,8 +2399,7 @@ private fun CvModeSwitcherPills(
             val bg = when {
                 isActive && dark -> Color.White
                 isActive -> Color(0xFF18181B)
-                dark -> Color(0xCC131620)
-                else -> Color(0xDEFFFFFF)
+                else -> Glass.modeChipFill
             }
             val fg = when {
                 isActive && dark -> Color(0xFF09090B)

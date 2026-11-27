@@ -169,6 +169,21 @@ object BotFeatureFlags {
         return flagMap.any { (k, v) -> k.startsWith("NAJE_BOT_") && v }
     }
 
+    /**
+     * True when the server enables the Naje Bot Routines & Triggers screen (`P06-09`, `P06-10`, `P06-11`).
+     * Respects explicit `NAJE_BOT_ROUTINES` / `NAJE_BOT_ROUTINE_TRIGGERS` / `NAJE_BOT_SCHEDULER` overrides,
+     * falling back to [anyBotFlagEnabled]. Default OFF when no `NAJE_BOT_*` flags are active.
+     */
+    val routinesEnabled: Boolean
+        get() = isRoutinesEnabled(flags)
+
+    fun isRoutinesEnabled(flagMap: Map<String, Boolean>): Boolean {
+        flagMap["NAJE_BOT_ROUTINES"]?.let { return it }
+        flagMap["NAJE_BOT_ROUTINE_TRIGGERS"]?.let { return it }
+        flagMap["NAJE_BOT_SCHEDULER"]?.let { return it }
+        return flagMap.any { (k, v) -> k.startsWith("NAJE_BOT_") && v }
+    }
+
     fun isEnabled(key: String): Boolean = flags[key] == true
 
     fun clear() {
@@ -1637,5 +1652,195 @@ object BotApi {
             comingSoonAr = "حالة فحص الحجر للمهارة قريباً على حسابك.",
             comingSoonEn = "Skill quarantine status is coming soon.",
         ) { json -> parseBotQuarantineReport(json) }
+    }
+
+    // ── Bot Routines & Triggers Management (P06-09, P06-10, P06-11) ──────────
+
+    /** `GET /api/bot/routines` — lists user routines across scheduled, one-shot, webhook, and watch triggers. */
+    suspend fun listRoutines(
+        botId: String? = null,
+        status: String? = null,
+        triggerType: BotRoutineTriggerType? = null,
+        limit: Int = 100,
+    ): BotApiResult<List<BotRoutineRecord>> {
+        val url = buildUrl(
+            "/api/bot/routines",
+            mapOf(
+                "botId" to botId?.trim()?.takeIf { it.isNotEmpty() },
+                "status" to status?.trim()?.takeIf { it.isNotEmpty() },
+                "trigger" to triggerType?.wire,
+                "limit" to limit.coerceIn(1, 100).toString(),
+            ),
+        )
+        return executeJson(
+            method = "GET",
+            url = url,
+            comingSoonAr = "شاشة الروتينات والمحفّزات قريباً على حسابك.",
+            comingSoonEn = "Routines & triggers are coming soon to your account.",
+        ) { json -> parseBotRoutineList(json) }
+    }
+
+    /** `POST /api/bot/routines` — creates a new routine with natural-language schedule + IANA timezone. */
+    suspend fun createRoutine(
+        draft: BotRoutineDraft,
+        botId: String? = null,
+    ): BotApiResult<BotRoutineRecord> {
+        val validation = validateBotRoutineDraft(draft)
+        if (!validation.valid) {
+            return BotApiResult.Error(
+                BotArabicError(
+                    code = "validation_error",
+                    messageAr = validation.errorsAr.firstOrNull() ?: "راجع بيانات الروتين قبل الحفظ.",
+                    nextStepAr = "تأكّد من الاسم والهدف والجدول والمنطقة الزمنية ثم أعد المحاولة.",
+                    messageEn = validation.errorsEn.firstOrNull() ?: "Please check the routine fields.",
+                    nextStepEn = "Verify name, goal, schedule, and timezone then try again.",
+                    retryable = false,
+                ),
+                400,
+            )
+        }
+        val body = buildBotRoutinePayload(draft, botId = botId)
+        return executeJson(
+            method = "POST",
+            url = buildUrl("/api/bot/routines"),
+            body = body,
+            comingSoonAr = "إنشاء الروتينات قريباً على حسابك.",
+            comingSoonEn = "Creating routines is coming soon.",
+        ) { json ->
+            val obj = json.optJSONObject("routine") ?: json.optJSONObject("item") ?: json
+            parseBotRoutineRecord(obj) ?: draft.toFallbackRecord(
+                id = obj.optString("id").ifBlank { "rt_${System.currentTimeMillis()}" },
+                botId = botId.orEmpty(),
+            )
+        }
+    }
+
+    /** `PATCH /api/bot/routines/:id` (with `PUT` fallback on 405) — edits an existing routine. */
+    suspend fun updateRoutine(
+        routineId: String,
+        draft: BotRoutineDraft,
+        botId: String? = null,
+    ): BotApiResult<BotRoutineRecord> {
+        val cleanId = routineId.trim()
+        if (cleanId.isEmpty()) {
+            return BotApiResult.Error(BotArabicErrors.resolve(code = "invalid_input"), 400)
+        }
+        val validation = validateBotRoutineDraft(draft)
+        if (!validation.valid) {
+            return BotApiResult.Error(
+                BotArabicError(
+                    code = "validation_error",
+                    messageAr = validation.errorsAr.firstOrNull() ?: "راجع بيانات الروتين قبل الحفظ.",
+                    nextStepAr = "تأكّد من الحقول المطلوبة ثم أعد المحاولة.",
+                    messageEn = validation.errorsEn.firstOrNull() ?: "Please check the routine fields.",
+                    nextStepEn = "Verify the required fields then try again.",
+                    retryable = false,
+                ),
+                400,
+            )
+        }
+        val safeId = URLEncoder.encode(cleanId, "UTF-8")
+        val body = buildBotRoutinePayload(draft, botId = botId)
+        val primary = executeJson(
+            method = "PATCH",
+            url = buildUrl("/api/bot/routines/$safeId"),
+            body = body,
+            comingSoonAr = "تعديل الروتينات قريباً على حسابك.",
+            comingSoonEn = "Editing routines is coming soon.",
+        ) { json ->
+            val obj = json.optJSONObject("routine") ?: json.optJSONObject("item") ?: json
+            parseBotRoutineRecord(obj) ?: draft.toFallbackRecord(id = cleanId, botId = botId.orEmpty())
+        }
+        if (primary !is BotApiResult.ComingSoon) return primary
+
+        return executeJson(
+            method = "PUT",
+            url = buildUrl("/api/bot/routines/$safeId"),
+            body = body,
+            comingSoonAr = "تعديل الروتينات قريباً على حسابك.",
+            comingSoonEn = "Editing routines is coming soon.",
+        ) { json ->
+            val obj = json.optJSONObject("routine") ?: json.optJSONObject("item") ?: json
+            parseBotRoutineRecord(obj) ?: draft.toFallbackRecord(id = cleanId, botId = botId.orEmpty())
+        }
+    }
+
+    /** `POST /api/bot/routines/:id/pause` (fallback `PATCH /api/bot/routines/:id { enabled: false }`). */
+    suspend fun pauseRoutine(routineId: String): BotApiResult<BotRoutineRecord?> {
+        val cleanId = routineId.trim()
+        if (cleanId.isEmpty()) {
+            return BotApiResult.Error(BotArabicErrors.resolve(code = "invalid_input"), 400)
+        }
+        val safeId = URLEncoder.encode(cleanId, "UTF-8")
+        val primary = executeJson(
+            method = "POST",
+            url = buildUrl("/api/bot/routines/$safeId/pause"),
+            body = JSONObject().put("paused", true),
+            comingSoonAr = "إيقاف الروتينات قريباً على حسابك.",
+            comingSoonEn = "Pausing routines is coming soon.",
+        ) { json ->
+            val obj = json.optJSONObject("routine") ?: json.optJSONObject("item") ?: json
+            parseBotRoutineRecord(obj)
+        }
+        if (primary !is BotApiResult.ComingSoon) return primary
+
+        return executeJson(
+            method = "PATCH",
+            url = buildUrl("/api/bot/routines/$safeId"),
+            body = JSONObject().put("enabled", false).put("status", "paused"),
+            comingSoonAr = "إيقاف الروتينات قريباً على حسابك.",
+            comingSoonEn = "Pausing routines is coming soon.",
+        ) { json ->
+            val obj = json.optJSONObject("routine") ?: json.optJSONObject("item") ?: json
+            parseBotRoutineRecord(obj)
+        }
+    }
+
+    /** `POST /api/bot/routines/:id/resume` (fallback `PATCH /api/bot/routines/:id { enabled: true }`). */
+    suspend fun resumeRoutine(routineId: String): BotApiResult<BotRoutineRecord?> {
+        val cleanId = routineId.trim()
+        if (cleanId.isEmpty()) {
+            return BotApiResult.Error(BotArabicErrors.resolve(code = "invalid_input"), 400)
+        }
+        val safeId = URLEncoder.encode(cleanId, "UTF-8")
+        val primary = executeJson(
+            method = "POST",
+            url = buildUrl("/api/bot/routines/$safeId/resume"),
+            body = JSONObject().put("paused", false),
+            comingSoonAr = "استئناف الروتينات قريباً على حسابك.",
+            comingSoonEn = "Resuming routines is coming soon.",
+        ) { json ->
+            val obj = json.optJSONObject("routine") ?: json.optJSONObject("item") ?: json
+            parseBotRoutineRecord(obj)
+        }
+        if (primary !is BotApiResult.ComingSoon) return primary
+
+        return executeJson(
+            method = "PATCH",
+            url = buildUrl("/api/bot/routines/$safeId"),
+            body = JSONObject().put("enabled", true).put("status", "active"),
+            comingSoonAr = "استئناف الروتينات قريباً على حسابك.",
+            comingSoonEn = "Resuming routines is coming soon.",
+        ) { json ->
+            val obj = json.optJSONObject("routine") ?: json.optJSONObject("item") ?: json
+            parseBotRoutineRecord(obj)
+        }
+    }
+
+    /** `DELETE /api/bot/routines/:id` — deletes a routine owned by the current user. */
+    suspend fun deleteRoutine(routineId: String): BotApiResult<Boolean> {
+        val cleanId = routineId.trim()
+        if (cleanId.isEmpty()) {
+            return BotApiResult.Error(BotArabicErrors.resolve(code = "invalid_input"), 400)
+        }
+        val safeId = URLEncoder.encode(cleanId, "UTF-8")
+        return executeJson(
+            method = "DELETE",
+            url = buildUrl("/api/bot/routines/$safeId"),
+            comingSoonAr = "حذف الروتينات قريباً على حسابك.",
+            comingSoonEn = "Deleting routines is coming soon.",
+        ) { json ->
+            json.optBoolean("deleted", json.optBoolean("ok", true))
+        }
     }
 }

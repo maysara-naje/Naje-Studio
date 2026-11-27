@@ -487,6 +487,7 @@ fun BotBetaSheet(
     var memorySheetOpen by remember { mutableStateOf(false) }
     var tasksSheetOpen by remember { mutableStateOf(false) }
     var skillsSheetOpen by remember { mutableStateOf(false) }
+    var routinesSheetOpen by remember { mutableStateOf(false) }
 
     fun loadTasks() {
         if (preview) return
@@ -647,6 +648,10 @@ fun BotBetaSheet(
 
             if (BotFeatureFlags.skillsEnabled || preview) {
                 BotSkillsEntryBanner(onOpen = { skillsSheetOpen = true })
+            }
+
+            if (BotFeatureFlags.routinesEnabled || preview) {
+                BotRoutinesEntryBanner(onOpen = { routinesSheetOpen = true })
             }
 
             if ((BotFeatureFlags.todosEnabled || preview) && todos.isNotEmpty()) {
@@ -827,6 +832,13 @@ fun BotBetaSheet(
             preview = preview,
             botId = botId,
             onDismiss = { skillsSheetOpen = false },
+        )
+    }
+    if (routinesSheetOpen && (BotFeatureFlags.routinesEnabled || preview)) {
+        BotRoutinesScreenSheet(
+            preview = preview,
+            botId = botId,
+            onDismiss = { routinesSheetOpen = false },
         )
     }
 }

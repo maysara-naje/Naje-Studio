@@ -267,6 +267,22 @@ object BotArabicErrors {
             retryable = true,
         ),
         BotArabicError(
+            code = "quota_queued",
+            messageAr = "الكمبيوتر القوي بالدور حالياً بسبب ضغط الموارد.",
+            nextStepAr = "حجزنا لك مكانك بالدور وسيبدأ الجهاز تلقائياً فور توفر الموارد.",
+            messageEn = "Heavy computer is currently in queue due to regional capacity.",
+            nextStepEn = "Your spot is reserved and the machine will start automatically.",
+            retryable = true,
+        ),
+        BotArabicError(
+            code = "budget_soft_stop",
+            messageAr = "وصلت إلى ١٠٠٪ من حد باقة البوت لهذه الفترة.",
+            nextStepAr = "افتح الباقات للترقية أو راجع شاشة الاستخدام.",
+            messageEn = "You've reached 100% of your bot plan budget for this period.",
+            nextStepEn = "Open Plans to upgrade or review your Usage screen.",
+            retryable = false,
+        ),
+        BotArabicError(
             code = "computer_held",
             messageAr = "الشاشة تحت تحكمك الآن فتوقّف البوت بانتظارك.",
             nextStepAr = "رجّع السيطرة للبوت ليكمّل الخطوات.",

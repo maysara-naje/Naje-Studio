@@ -315,6 +315,56 @@ object BotFeatureFlags {
     val pagesHubEnabled: Boolean
         get() = pagesEnabled || artifactsEnabled
 
+    /**
+     * True when the server enables the Naje Bot Usage & Budget Alerts screen (`P11-02`, `P11-03`).
+     * Respects explicit `NAJE_BOT_USAGE` / `NAJE_BOT_USAGE_UI` / `NAJE_BOT_BUDGET_ALERTS` / `NAJE_BOT_BILLING`
+     * overrides, falling back to [anyBotFlagEnabled]. Default OFF.
+     */
+    val usageEnabled: Boolean
+        get() = isUsageEnabled(flags)
+
+    fun isUsageEnabled(flagMap: Map<String, Boolean>): Boolean {
+        flagMap["NAJE_BOT_USAGE"]?.let { return it }
+        flagMap["NAJE_BOT_USAGE_UI"]?.let { return it }
+        flagMap["NAJE_BOT_BUDGET_ALERTS"]?.let { return it }
+        flagMap["NAJE_BOT_BILLING"]?.let { return it }
+        return flagMap.any { (k, v) -> k.startsWith("NAJE_BOT_") && v }
+    }
+
+    /**
+     * True when the server enables the server-driven Naje Bot Plan Limits card (`P11-01`).
+     * Respects explicit `NAJE_BOT_PLANS` / `NAJE_BOT_PLANS_UI` / `NAJE_BOT_BILLING` overrides,
+     * falling back to [anyBotFlagEnabled]. Default OFF.
+     */
+    val botPlansEnabled: Boolean
+        get() = isBotPlansEnabled(flags)
+
+    fun isBotPlansEnabled(flagMap: Map<String, Boolean>): Boolean {
+        flagMap["NAJE_BOT_PLANS"]?.let { return it }
+        flagMap["NAJE_BOT_PLANS_UI"]?.let { return it }
+        flagMap["NAJE_BOT_BILLING"]?.let { return it }
+        return flagMap.any { (k, v) -> k.startsWith("NAJE_BOT_") && v }
+    }
+
+    /**
+     * True when the server enables heavy computer quota queue polling & «بالدور» UI (`P11-07`).
+     * Respects explicit `NAJE_BOT_QUOTA_QUEUE` / `NAJE_BOT_QUOTA` / `NAJE_BOT_COMPUTER_QUEUE` overrides,
+     * falling back to [anyBotFlagEnabled]. Default OFF.
+     */
+    val quotaQueueEnabled: Boolean
+        get() = isQuotaQueueEnabled(flags)
+
+    fun isQuotaQueueEnabled(flagMap: Map<String, Boolean>): Boolean {
+        flagMap["NAJE_BOT_QUOTA_QUEUE"]?.let { return it }
+        flagMap["NAJE_BOT_QUOTA"]?.let { return it }
+        flagMap["NAJE_BOT_COMPUTER_QUEUE"]?.let { return it }
+        return flagMap.any { (k, v) -> k.startsWith("NAJE_BOT_") && v }
+    }
+
+    /** True if either Bot Usage or Bot Plans surface is enabled for the user. */
+    val billingHubEnabled: Boolean
+        get() = usageEnabled || botPlansEnabled
+
     fun isEnabled(key: String): Boolean = flags[key] == true
 
     fun clear() {
@@ -2657,5 +2707,99 @@ object BotApi {
             comingSoonAr = "معاينة الـ Artifacts التفاعلية قريباً على حسابك.",
             comingSoonEn = "Interactive Artifacts are coming soon to your account.",
         ) { json -> parseBotArtifactDocument(json) ?: error("invalid_artifact_payload") }
+    }
+
+    // ── Bot Plans, Usage Meter & Heavy Computer Quota Queue API (P11-01, P11-02, P11-07) ──
+
+    /** `GET /api/bot/usage?range=` — fetches per-day / per-bot / per-feature usage + budget alert state. */
+    suspend fun getBotUsage(
+        range: String = "7d",
+        botId: String? = null,
+    ): BotApiResult<BotUsageReport> {
+        val cleanRange = range.trim().ifBlank { "7d" }
+        val fallbackRange = BotUsageRange.fromWire(cleanRange)
+        return executeJson(
+            method = "GET",
+            url = buildUrl(
+                "/api/bot/usage",
+                mapOf(
+                    "range" to cleanRange,
+                    "botId" to botId?.trim()?.takeIf { it.isNotEmpty() },
+                ),
+            ),
+            comingSoonAr = "شاشة استخدام ناجي بوت وتنبيهات الميزانية قريباً على حسابك.",
+            comingSoonEn = "Naje Bot usage and budget alerts are coming soon to your account.",
+        ) { json -> parseBotUsageReport(json, fallbackRange = fallbackRange) }
+    }
+
+    /** `GET /api/bot/plans` (fallback `GET /api/bot/plan`) — fetches server-driven bot plan limits (nothing hardcoded). */
+    suspend fun getBotPlans(): BotApiResult<BotPlansSnapshot> {
+        val primary = executeJson(
+            method = "GET",
+            url = buildUrl("/api/bot/plans"),
+            comingSoonAr = "جدول حدود ناجي بوت في الباقات قريباً على حسابك.",
+            comingSoonEn = "Naje Bot plan limits are coming soon to your account.",
+        ) { json -> parseBotPlansSnapshot(json) }
+        if (primary !is BotApiResult.ComingSoon) return primary
+
+        return executeJson(
+            method = "GET",
+            url = buildUrl("/api/bot/plan"),
+            comingSoonAr = "جدول حدود ناجي بوت في الباقات قريباً على حسابك.",
+            comingSoonEn = "Naje Bot plan limits are coming soon to your account.",
+        ) { json -> parseBotPlansSnapshot(json) }
+    }
+
+    /**
+     * `GET /api/bot/computer/queue` (fallback `GET /api/computer/queue`, then `GET /api/computer/status`) —
+     * checks whether the caller's heavy computer is currently queued («بالدور») and its live position.
+     */
+    suspend fun getComputerQueueStatus(sessionId: String? = null): BotApiResult<BotComputerQueueState> {
+        val query = mapOf("sessionId" to sessionId?.trim()?.takeIf { it.isNotEmpty() })
+        val primary = executeJson(
+            method = "GET",
+            url = buildUrl("/api/bot/computer/queue", query),
+            comingSoonAr = "حالة طابور الكمبيوتر القوي قريباً على حسابك.",
+            comingSoonEn = "Heavy computer queue status is coming soon.",
+        ) { json -> parseBotComputerQueueState(json) ?: BotComputerQueueState(queued = false) }
+        if (primary !is BotApiResult.ComingSoon) return primary
+
+        val secondary = executeJson(
+            method = "GET",
+            url = buildUrl("/api/computer/queue", query),
+            comingSoonAr = "حالة طابور الكمبيوتر القوي قريباً على حسابك.",
+            comingSoonEn = "Heavy computer queue status is coming soon.",
+        ) { json -> parseBotComputerQueueState(json) ?: BotComputerQueueState(queued = false) }
+        if (secondary !is BotApiResult.ComingSoon) return secondary
+
+        return executeJson(
+            method = "GET",
+            url = buildUrl("/api/computer/status", query),
+            comingSoonAr = "حالة طابور الكمبيوتر القوي قريباً على حسابك.",
+            comingSoonEn = "Heavy computer queue status is coming soon.",
+        ) { json -> parseBotComputerQueueState(json) ?: BotComputerQueueState(queued = false) }
+    }
+
+    /** `DELETE /api/bot/computer/queue` (fallback `POST /api/computer/queue/cancel`) — leaves the waiting queue. */
+    suspend fun leaveComputerQueue(ticketId: String? = null): BotApiResult<Boolean> {
+        val query = mapOf("ticketId" to ticketId?.trim()?.takeIf { it.isNotEmpty() })
+        val primary = executeJson(
+            method = "DELETE",
+            url = buildUrl("/api/bot/computer/queue", query),
+            comingSoonAr = "إلغاء الانتظار في الدور قريباً على حسابك.",
+            comingSoonEn = "Leaving the computer queue is coming soon.",
+        ) { json -> json.optBoolean("ok", true) }
+        if (primary !is BotApiResult.ComingSoon) return primary
+
+        val body = JSONObject().apply {
+            ticketId?.trim()?.takeIf { it.isNotEmpty() }?.let { put("ticketId", it) }
+        }
+        return executeJson(
+            method = "POST",
+            url = buildUrl("/api/computer/queue/cancel"),
+            body = body,
+            comingSoonAr = "إلغاء الانتظار في الدور قريباً على حسابك.",
+            comingSoonEn = "Leaving the computer queue is coming soon.",
+        ) { json -> json.optBoolean("ok", true) }
     }
 }

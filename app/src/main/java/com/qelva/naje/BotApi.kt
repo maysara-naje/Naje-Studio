@@ -199,6 +199,21 @@ object BotFeatureFlags {
         return flagMap.any { (k, v) -> k.startsWith("NAJE_BOT_") && v }
     }
 
+    /**
+     * True when the server enables the Naje Bot Vault & secure in-chat forms (`P08-01`, `P08-02`).
+     * Respects explicit `NAJE_BOT_VAULT` / `NAJE_BOT_VAULT_UI` / `NAJE_BOT_SECURE_FORMS` overrides,
+     * falling back to [anyBotFlagEnabled]. Default OFF when no `NAJE_BOT_*` flags are active.
+     */
+    val vaultEnabled: Boolean
+        get() = isVaultEnabled(flags)
+
+    fun isVaultEnabled(flagMap: Map<String, Boolean>): Boolean {
+        flagMap["NAJE_BOT_VAULT"]?.let { return it }
+        flagMap["NAJE_BOT_VAULT_UI"]?.let { return it }
+        flagMap["NAJE_BOT_SECURE_FORMS"]?.let { return it }
+        return flagMap.any { (k, v) -> k.startsWith("NAJE_BOT_") && v }
+    }
+
     fun isEnabled(key: String): Boolean = flags[key] == true
 
     fun clear() {
@@ -1888,4 +1903,95 @@ object BotApi {
         comingSoonAr = "الموصّلات قريباً على حسابك.",
         comingSoonEn = "Connectors are coming soon to your account.",
     ) { json -> parseBotConnectorList(json) }
+
+    // ── Bot Vault (P08-01) ───────────────────────────────────────────────────
+    // Contract aligned with bot-s13: items are encrypted server-side per user;
+    // raw passwords / card PANs are never returned or logged.
+
+    /** `GET /api/bot/vault/items` (fallback `GET /api/bot/vault`) — lists vault item metadata. */
+    suspend fun listVaultItems(kind: BotVaultItemKind? = null): BotApiResult<List<BotVaultItem>> {
+        val query = mapOf("kind" to kind?.wire)
+        val primary = executeJson(
+            method = "GET",
+            url = buildUrl("/api/bot/vault/items", query),
+            comingSoonAr = "خزنة ناجي قريباً على حسابك.",
+            comingSoonEn = "Naje Vault is coming soon to your account.",
+        ) { json -> parseBotVaultItemList(json) }
+        if (primary !is BotApiResult.ComingSoon) return primary
+
+        return executeJson(
+            method = "GET",
+            url = buildUrl("/api/bot/vault", query),
+            comingSoonAr = "خزنة ناجي قريباً على حسابك.",
+            comingSoonEn = "Naje Vault is coming soon to your account.",
+        ) { json -> parseBotVaultItemList(json) }
+    }
+
+    /** `POST /api/bot/vault/items` (fallback `POST /api/bot/vault`) — saves a new encrypted vault item. */
+    suspend fun createVaultItem(draft: BotVaultItemDraft): BotApiResult<BotVaultItem> {
+        val validation = validateBotVaultDraft(draft)
+        if (!validation.valid) {
+            return BotApiResult.Error(
+                BotArabicError(
+                    code = "validation_error",
+                    messageAr = validation.errorsAr.firstOrNull() ?: "راجع بيانات العنصر قبل الحفظ.",
+                    nextStepAr = "تأكّد من الحقول المطلوبة ثم أعد المحاولة.",
+                    messageEn = validation.errorsEn.firstOrNull() ?: "Please check the item fields.",
+                    nextStepEn = "Verify the required fields and try again.",
+                    retryable = false,
+                ),
+                400,
+            )
+        }
+        val body = buildBotVaultDraftPayload(draft)
+        val primary = executeJson(
+            method = "POST",
+            url = buildUrl("/api/bot/vault/items"),
+            body = body,
+            comingSoonAr = "حفظ العناصر في الخزنة قريباً على حسابك.",
+            comingSoonEn = "Saving items to Naje Vault is coming soon.",
+        ) { json ->
+            val obj = json.optJSONObject("item") ?: json.optJSONObject("vaultItem") ?: json
+            parseBotVaultItem(obj) ?: draft.toMaskedFallbackItem(
+                id = obj.optString("id").ifBlank { "vt_${System.currentTimeMillis()}" },
+            )
+        }
+        if (primary !is BotApiResult.ComingSoon) return primary
+
+        return executeJson(
+            method = "POST",
+            url = buildUrl("/api/bot/vault"),
+            body = body,
+            comingSoonAr = "حفظ العناصر في الخزنة قريباً على حسابك.",
+            comingSoonEn = "Saving items to Naje Vault is coming soon.",
+        ) { json ->
+            val obj = json.optJSONObject("item") ?: json.optJSONObject("vaultItem") ?: json
+            parseBotVaultItem(obj) ?: draft.toMaskedFallbackItem(
+                id = obj.optString("id").ifBlank { "vt_${System.currentTimeMillis()}" },
+            )
+        }
+    }
+
+    /** `DELETE /api/bot/vault/items/:id` (fallback `DELETE /api/bot/vault/:id`) — permanently deletes a vault item. */
+    suspend fun deleteVaultItem(itemId: String): BotApiResult<Boolean> {
+        val cleanId = itemId.trim()
+        if (cleanId.isEmpty()) {
+            return BotApiResult.Error(BotArabicErrors.resolve(code = "invalid_input"), 400)
+        }
+        val safeId = URLEncoder.encode(cleanId, "UTF-8")
+        val primary = executeJson(
+            method = "DELETE",
+            url = buildUrl("/api/bot/vault/items/$safeId"),
+            comingSoonAr = "حذف عناصر الخزنة قريباً على حسابك.",
+            comingSoonEn = "Deleting vault items is coming soon.",
+        ) { json -> json.optBoolean("deleted", json.optBoolean("ok", true)) }
+        if (primary !is BotApiResult.ComingSoon) return primary
+
+        return executeJson(
+            method = "DELETE",
+            url = buildUrl("/api/bot/vault/$safeId"),
+            comingSoonAr = "حذف عناصر الخزنة قريباً على حسابك.",
+            comingSoonEn = "Deleting vault items is coming soon.",
+        ) { json -> json.optBoolean("deleted", json.optBoolean("ok", true)) }
+    }
 }

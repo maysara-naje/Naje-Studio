@@ -489,6 +489,7 @@ fun BotBetaSheet(
     var skillsSheetOpen by remember { mutableStateOf(false) }
     var routinesSheetOpen by remember { mutableStateOf(false) }
     var connectorsSheetOpen by remember { mutableStateOf(false) }
+    var vaultSheetOpen by remember { mutableStateOf(false) }
 
     fun loadTasks() {
         if (preview) return
@@ -657,6 +658,10 @@ fun BotBetaSheet(
 
             if (BotFeatureFlags.connectorsEnabled || preview) {
                 BotConnectorsEntryBanner(onOpen = { connectorsSheetOpen = true }, preview = preview)
+            }
+
+            if (BotFeatureFlags.vaultEnabled || preview) {
+                BotVaultEntryBanner(onOpen = { vaultSheetOpen = true })
             }
 
             if ((BotFeatureFlags.todosEnabled || preview) && todos.isNotEmpty()) {
@@ -850,6 +855,12 @@ fun BotBetaSheet(
         BotConnectorsScreenSheet(
             preview = preview,
             onDismiss = { connectorsSheetOpen = false },
+        )
+    }
+    if (vaultSheetOpen && (BotFeatureFlags.vaultEnabled || preview)) {
+        BotVaultScreenSheet(
+            preview = preview,
+            onDismiss = { vaultSheetOpen = false },
         )
     }
 }

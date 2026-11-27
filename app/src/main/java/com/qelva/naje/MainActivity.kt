@@ -1019,6 +1019,7 @@ fun fmtTime(ms: Long): String = keepLatn(SimpleDateFormat(tr(R.string.s_ac20e283
     var botSkillsOpen by remember { mutableStateOf(false) }
     var botRoutinesOpen by remember { mutableStateOf(false) }
     var botConnectorsOpen by remember { mutableStateOf(false) }
+    var botVaultOpen by remember { mutableStateOf(false) }
     var confirmOut by remember { mutableStateOf(false) }
     Column(Modifier.fillMaxSize().verticalScroll(sc).padding(horizontal = 16.dp).padding(bottom = 28.dp)) {
         if (!focusCredits && !focusStore) SettingsIdentity(preview)
@@ -1068,6 +1069,10 @@ fun fmtTime(ms: Long): String = keepLatn(SimpleDateFormat(tr(R.string.s_ac20e283
                     SetDivider()
                     SetRow(if (Lang.en) "Connectors" else "الموصّلات", Icons.Outlined.Hub, if (BotConnectorHealth.attentionCount > 0) (if (Lang.en) "${BotConnectorHealth.attentionCount} need reconnecting" else "${BotConnectorHealth.attentionCount} بده إعادة ربط") else (if (Lang.en) "Accounts as tools, per-tool permissions" else "حساباتك كأدوات مع صلاحية لكل أداة")) { botConnectorsOpen = true }
                 }
+                if (BotFeatureFlags.vaultEnabled) {
+                    SetDivider()
+                    SetRow(if (Lang.en) "Naje Vault" else "خزنة ناجي", Icons.Outlined.EnhancedEncryption, if (Lang.en) "Encrypted logins & cards behind biometric lock" else "تسجيلات الدخول والبطاقات المشفّرة بالبصمة") { botVaultOpen = true }
+                }
             }
         }
         if (focusCredits || focusStore) return@Column
@@ -1115,6 +1120,7 @@ fun fmtTime(ms: Long): String = keepLatn(SimpleDateFormat(tr(R.string.s_ac20e283
     if (botSkillsOpen && BotFeatureFlags.skillsEnabled) BotSkillsCatalogSheet(preview) { botSkillsOpen = false }
     if (botRoutinesOpen && BotFeatureFlags.routinesEnabled) BotRoutinesScreenSheet(preview) { botRoutinesOpen = false }
     if (botConnectorsOpen && BotFeatureFlags.connectorsEnabled) BotConnectorsScreenSheet(preview) { botConnectorsOpen = false }
+    if (botVaultOpen && BotFeatureFlags.vaultEnabled) BotVaultScreenSheet(preview) { botVaultOpen = false }
     if (confirmOut) {
         val email = if (preview) "demo@example.com" else (Backend.auth?.currentUser?.email ?: "")
         AlertDialog({ confirmOut = false },

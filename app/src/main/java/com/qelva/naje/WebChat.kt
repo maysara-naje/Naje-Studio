@@ -183,7 +183,7 @@ fun WebChatScreen(preview: Boolean, type: String, draft: String = "", sample: Li
     var job by liveHolder.jobState
     var slow by liveHolder.slowState
     var polling by liveHolder.pollingState
-    var activeJobId by remember(chatIdIn) { mutableStateOf<String?>(null) }
+    var activeJobId by liveHolder.activeJobIdState
     fun assignRemoteId(nid: String) {
         remoteId = nid
         if (!preview && !temp) {
@@ -194,7 +194,7 @@ fun WebChatScreen(preview: Boolean, type: String, draft: String = "", sample: Li
     }
     fun syncBgWork() {
         ChatBusy.generating = LiveChats.anyGenerating() || (busy && !detached)
-        val running = BgTasks.items.any { it.status == "running" } || ChatBusy.generating || LiveChats.anyRunning()
+        val running = BgTasks.items.any { it.status == "running" } || ChatBusy.generating || LiveChats.anyRunning() || BgGenJobs.hasActive()
         val text = BgTasks.items.firstOrNull { it.status == "running" }?.let { it.title ?: it.request.take(60) }
         WorkKeeper.sync(appCtx, running, text)
     }
@@ -226,7 +226,11 @@ fun WebChatScreen(preview: Boolean, type: String, draft: String = "", sample: Li
     val lifeOwner = androidx.compose.ui.platform.LocalLifecycleOwner.current
     DisposableEffect(lifeOwner) {
         val obs = androidx.lifecycle.LifecycleEventObserver { _, e ->
-            if (e == androidx.lifecycle.Lifecycle.Event.ON_START) { MotionClock.foreground = true; if (PendingReplyBlink.take()) ReplyBlink.pulse() }
+            if (e == androidx.lifecycle.Lifecycle.Event.ON_START) {
+                MotionClock.foreground = true
+                if (PendingReplyBlink.take()) ReplyBlink.pulse()
+                if (!preview) BgGenJobs.nudge(appCtx)
+            }
             if (e == androidx.lifecycle.Lifecycle.Event.ON_STOP) MotionClock.foreground = false
         }
         lifeOwner.lifecycle.addObserver(obs)
@@ -315,7 +319,8 @@ fun WebChatScreen(preview: Boolean, type: String, draft: String = "", sample: Li
             } else msgs.add(Msg("assistant", if (!Net.online) (if (Lang.en) "This chat isn't saved on this phone yet." else "هاي المحادثة لسا مو محفوظة على هالجهاز.")
                 else humanError(e, "ما قدرنا نحمّل المحادثة", "Couldn't load the chat"), "note"))
         }
-        if (wasRestored && !busy && job?.isActive != true && msgs.lastOrNull()?.role == "user" && Reactions.map[msgs.last().id] == null) {
+        val resumedBgJob = runCatching { BgGenJobs.checkRemoteForChat(appCtx, id) }.getOrDefault(false)
+        if (wasRestored && !resumedBgJob && !busy && job?.isActive != true && BgGenJobs.activeForChat(id) == null && msgs.lastOrNull()?.role == "user" && Reactions.map[msgs.last().id] == null) {
             msgs.add(Msg("assistant", if (Lang.en) "The reply was interrupted when the app closed — tap retry to continue" else "انقطع الرد لما سكّرت التطبيق — اضغط إعادة لنكمّل", "error"))
         }
         loading = false }
@@ -1027,12 +1032,27 @@ fun WebChatScreen(preview: Boolean, type: String, draft: String = "", sample: Li
                     if (j.optBoolean("needsClarification") || j.optString("action") == "chat") { upd { it.copy(text = j.optString("message").ifBlank { j.optString("chatReply") }) }; throw Done() }
                     val jid = j.optString("jobId").ifBlank { if (j.optString("status") == "queued" || j.optBoolean("success")) myJob else "" }
                     if (jid.isNotBlank()) {
-                        if (id != null && !temp) assistantDocId = "assistant_$jid"
+                        if (id != null && !temp) {
+                            assistantDocId = "assistant_$jid"
+                            val jobAspect = if (et == "video") use.videoAspect else (IMAGE_PRESETS.firstOrNull { it.id == use.imagePreset && it.id.isNotEmpty() }?.hint ?: use.aspect)
+                            BgGenJobs.track(
+                                appCtx,
+                                BgGenJobs.Entry(
+                                    jobId = jid,
+                                    chatId = id,
+                                    chatType = type.ifBlank { et },
+                                    genType = et,
+                                    prompt = raw.take(300),
+                                    aspect = jobAspect,
+                                    placeholderMsgId = cur.id,
+                                ),
+                            )
+                        }
                         if (et == "video") runCatching { NotifAsk.maybe(ctx) }; activeJobId = jid; polling = true; val done = try { Backend.pollJob(jid, false, maxMs = if (et == "video") 300_000L + GenSegments.expected(st.videoDur.toIntOrNull() ?: 0) * 240_000L else 690_000L, onPlan = { lines -> if (et == "video") { val at = msgs.indexOf(cur).let { if (it < 0) msgs.size else it }; msgs.add(at, Msg("assistant", (if (Lang.en) "The director's plan:\n" else "خطة المخرج للفيديو:\n") + lines.joinToString("\n") { "• " + it }, kind = "note")) } }) { tick ->
                         val label = GenSegments.label()?.let { seg -> "$seg · $tick" } ?: tr(R.string.s_0b1afb6f, tick)
                         activity = label
                         BgTasks.update(liveId, listOf(label))
-                    } } finally { polling = false; activeJobId = null }
+                    } } catch (e: Throwable) { if (id != null && !temp && e !is kotlinx.coroutines.CancellationException) BgGenJobs.complete(appCtx, jid); throw e } finally { polling = false; activeJobId = null }
                         // GC-038..041: extract consumedBalance → cur.cost and newBalance → LiveBalance from completed generation_jobs doc.
                         applyUsageAndBalance(done)
                         done.optJSONObject("computerUse")?.let { cuJson -> MsgExtrasStore.setComputerUse(cur.id, ComputerUseData.fromJson(cuJson), cuJson) }
@@ -1055,13 +1075,26 @@ fun WebChatScreen(preview: Boolean, type: String, draft: String = "", sample: Li
                             }
                         }
                         docFiles(appCtx, done.optJSONObject("documentData") ?: done.optJSONObject("result")?.optJSONObject("documentData")).takeIf { it.isNotEmpty() }?.let { fs -> upd { it.copy(media = (it.media + fs).distinct()) } }
-                        if (done.optString("action") == "model_upgrade_suggestion") { risk = t to done.optJSONObject("textRisk"); msgs.remove(cur); throw Done() }
-                        upd { it.copy(text = done.optString("message").ifBlank { done.optString("assistantReply") }.ifBlank { tr(R.string.s_9d6429f7) }, media = done.optString("permanentMediaUrl").takeIf { u -> (u.startsWith("http") || u.startsWith("/api/")) && et == "image" }?.let { u -> (listOf(u) + it.media.filter { m -> !Regex("(?i)\\.(png|jpe?g|webp|gif)(\\?|$)|/api/media").containsMatchIn(m) }).distinctMedia() } ?: (listOfNotNull(done.optString("permanentMediaUrl").takeIf { u -> u.startsWith("http") }) + findMedia(done)).distinctMedia()) }
+                        if (done.optString("action") == "model_upgrade_suggestion") {
+                            BgGenJobs.complete(appCtx, jid)
+                            risk = t to done.optJSONObject("textRisk"); msgs.remove(cur); throw Done()
+                        }
+                        val resolvedMedia = extractGeneratedMedia(done, et, cur.media)
+                        upd { it.copy(text = done.optString("message").ifBlank { done.optString("assistantReply") }.ifBlank { tr(R.string.s_9d6429f7) }, media = resolvedMedia, remoteId = assistantDocId ?: it.remoteId) }
+                        // Ensure the live chat registered by chatId has this message even if user navigated away and re-mounted a new Live instance.
+                        if (id != null && !temp) {
+                            LiveChats.get(id)?.takeIf { it !== liveHolder }?.let { otherLive ->
+                                val docIdCheck = assistantDocId
+                                val already = otherLive.msgs.any { m -> (docIdCheck != null && m.remoteId == docIdCheck) || (resolvedMedia.isNotEmpty() && m.media.any { u -> mediaKey(u) == mediaKey(resolvedMedia.first()) }) }
+                                if (!already) otherLive.msgs.add(cur)
+                            }
+                            BgGenJobs.complete(appCtx, jid)
+                        }
                     } else {
                         if (cur.cost == null) {
                             j.optDouble("cost").takeIf { !j.isNull("cost") && !it.isNaN() }?.let { c -> upd { it.copy(cost = c) } }
                         }
-                        upd { it.copy(text = j.optString("message").ifBlank { j.optString("assistantReply").ifBlank { j.optString("chatReply").ifBlank { outputText(j).ifBlank { tr(R.string.s_dbe22575) } } } }, media = findMedia(j)) }
+                        upd { it.copy(text = j.optString("message").ifBlank { j.optString("assistantReply").ifBlank { j.optString("chatReply").ifBlank { outputText(j).ifBlank { tr(R.string.s_dbe22575) } } } }, media = extractGeneratedMedia(j, et, cur.media)) }
                     }
                 }
             }.onFailure { e -> if (e is Done) Unit else if (e is kotlinx.coroutines.CancellationException) { aborted = true; endStatus = if (e is StallCancel) "failed" else "cancelled"; if (e is StallCancel && input.isBlank()) input = raw; if (cur.text.isBlank() && cur.media.isEmpty()) upd { it.copy(text = if (e is StallCancel) tr(R.string.ct_stalled) else tr(R.string.ct_stopped), kind = if (e is StallCancel) "error" else "note") } } else if (Insufficient.of(e) != null) { runCatching { Haptic.reject(view) }; val ins = Insufficient.of(e)!!; if (cur.text.isBlank() && cur.media.isEmpty()) { val i = msgs.indexOfFirst { it.id == cur.id }; if (i >= 0) msgs[i] = ins.toMsg() } else msgs.add(ins.toMsg()) }

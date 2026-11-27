@@ -163,7 +163,10 @@ fun NajeRoot(preview: Boolean, args: StartArgs) {
     DisposableEffect(life) {
         val obs = androidx.lifecycle.LifecycleEventObserver { _, e ->
             when (e) {
-                androidx.lifecycle.Lifecycle.Event.ON_START -> MotionClock.foreground = true
+                androidx.lifecycle.Lifecycle.Event.ON_START -> {
+                    MotionClock.foreground = true
+                    if (!preview) BgGenJobs.nudge(ctx)
+                }
                 androidx.lifecycle.Lifecycle.Event.ON_STOP -> { MotionClock.foreground = false; if (!preview) LastChat.markLeft(ctx) }
                 else -> {}
             }
@@ -201,7 +204,8 @@ fun App(preview: Boolean, a: StartArgs, theme: String, setTheme: (String) -> Uni
     val link by DeepLink.pending
     LaunchedEffect(link) { val l = link ?: return@LaunchedEffect; DeepLink.pending.value = null; DeepLink.resolveChat(l)?.let { DeepLinkTarget.value = it } }
     // DETAILS #224/#167 — ask notifications only when a long task starts (see NotifAsk), not on launch
-    LaunchedEffect(Unit) { if (!preview) Push.register() }
+    val appCtxResume = LocalContext.current.applicationContext
+    LaunchedEffect(Unit) { if (!preview) { Push.register(); BgGenJobs.resumeAll(appCtxResume) } }
     ConsentGate(preview) { AppMain(preview, a, theme, setTheme) { signedIn = false }; TempLeaveDialog() }
 }
 

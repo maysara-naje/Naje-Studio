@@ -722,7 +722,7 @@ object Backend {
                     stop = if (surface) ({ call("/api/work/$jobId/cancel", JSONObject()); Unit }) else null) } }
             if (j != null && tracked) BgTasks.update(jobId, listOfNotNull(j.optString("stepLabel").ifBlank { null }, j.optString("message").ifBlank { null }),
                 if (j.has("progress")) j.optInt("progress") / 100f else null)
-            if (st in listOf("completed", "succeeded", "done")) {
+            if (st in listOf("completed", "succeeded", "done", "finished")) {
                 if (tracked) BgTasks.finish(jobId, "done")
                 val synced = syncBalanceFrom(j!!, allowTopBalance = true)
                 if (!synced && (j.optBoolean("refunded", false) || j.optString("lastActionError").isNotBlank())) {
@@ -730,8 +730,8 @@ object Backend {
                 }
                 return j
             }
-            if (st in listOf("failed", "expired", "cancelled")) {
-                if (tracked) BgTasks.finish(jobId, if (st == "cancelled") "cancelled" else "failed")
+            if (st in listOf("failed", "error", "expired", "cancelled", "canceled")) {
+                if (tracked) BgTasks.finish(jobId, if (st == "cancelled" || st == "canceled") "cancelled" else "failed")
                 val synced = syncBalanceFrom(j!!, allowTopBalance = true)
                 val ins = Insufficient.parse(j)?.also { PayGate.reason = it }
                 if (ins != null) throw ApiError(ins.message, 402, Insufficient.CODE, insufficient = ins)
@@ -802,14 +802,77 @@ fun fileExcerpt(name: String, mime: String, bytes: ByteArray): String? {
     return "[ملف مرفق يبقى في المحادثة: $name]\n" + text.take(8000)
 }
 
-/** Pull http(s) media urls out of any server payload. */
+/** Normalize relative server media/file paths (/api/media-gcs, /api/media-blob, /v1/files/...) to absolute API URLs. */
+fun normalizeMediaUrl(raw: String?): String {
+    val u = raw?.trim().orEmpty()
+    if (u.isBlank() || u.equals("null", ignoreCase = true)) return ""
+    return when {
+        u.startsWith("http://") || u.startsWith("https://") || u.startsWith("data:") || u.startsWith("file://") || u.startsWith("preview:") -> u
+        u.startsWith("/") -> BuildConfig.API_BASE.trimEnd('/') + u
+        else -> u
+    }
+}
+
+/** Pull http(s)/relative/data media urls out of any server payload. */
 fun findMedia(any: Any?, out: MutableList<String> = mutableListOf()): List<String> {
     when (any) {
         is JSONObject -> any.keys().forEach { findMedia(any.get(it), out) }
         is JSONArray -> for (i in 0 until any.length()) findMedia(any.get(i), out)
-        is String -> if ((any.startsWith("https://") || any.startsWith("/api/media")) && Regex("(?i)\\.(png|jpe?g|webp|gif|mp4|webm|pdf|zip|mp3|wav)(\\?|$)|/api/media|/api/artifacts|storage.googleapis|firebasestorage").containsMatchIn(any)) out.add(if (any.startsWith("/")) BuildConfig.API_BASE + any else any)
+        is String -> {
+            val s = any.trim()
+            if (s.startsWith("data:image/")) {
+                out.add(s)
+            } else if ((s.startsWith("https://") || s.startsWith("http://") || s.startsWith("/api/media") || s.startsWith("/api/artifacts") || s.startsWith("/v1/files/")) &&
+                Regex("(?i)\\.(png|jpe?g|webp|gif|mp4|webm|mov|pdf|zip|mp3|wav|m4a)(\\?|$)|/api/media|/api/artifacts|/v1/files/|storage\\.googleapis|firebasestorage").containsMatchIn(s)
+            ) {
+                val norm = normalizeMediaUrl(s)
+                if (norm.isNotBlank()) out.add(norm)
+            }
+        }
     }
     return out.distinctBy(::mediaKey)
+}
+
+/** Extract all normalized media URLs from a completed generation_jobs document or /api/generate response. */
+fun extractGeneratedMedia(done: JSONObject, kind: String, existing: List<String> = emptyList()): List<String> {
+    val direct = mutableListOf<String>()
+    val keys = listOf("permanentMediaUrl", "mediaUrl", "imageUrl", "videoUrl", "audioUrl", "resultUrl", "url")
+    keys.forEach { k ->
+        val raw = done.optString(k).trim()
+        if (raw.isNotBlank() && !raw.equals("null", ignoreCase = true)) {
+            val norm = normalizeMediaUrl(raw)
+            if (norm.startsWith("http") || norm.startsWith("data:") || norm.startsWith("file://")) direct.add(norm)
+        }
+    }
+    val resStr = done.optString("result").trim()
+    if (resStr.isNotBlank() && !resStr.equals("null", ignoreCase = true)) {
+        when {
+            resStr.startsWith("http") || resStr.startsWith("/") || resStr.startsWith("data:") -> {
+                val norm = normalizeMediaUrl(resStr)
+                if (norm.startsWith("http") || norm.startsWith("data:")) direct.add(norm)
+            }
+            kind == "image" && resStr.length > 200 && !resStr.contains(" ") -> {
+                val mime = done.optString("mimeType").takeIf { it.startsWith("image/") } ?: "image/png"
+                direct.add("data:$mime;base64,$resStr")
+            }
+        }
+    }
+    done.optJSONArray("mediaUrls")?.let { arr ->
+        for (i in 0 until arr.length()) {
+            val norm = normalizeMediaUrl(arr.optString(i))
+            if (norm.startsWith("http") || norm.startsWith("data:") || norm.startsWith("file://")) direct.add(norm)
+        }
+    }
+    val discovered = findMedia(done)
+    val preferred = direct.firstOrNull { it.startsWith("http") }
+    return if (preferred != null && kind == "image") {
+        val keptExisting = existing.map(::normalizeMediaUrl).filter { m ->
+            m.isNotBlank() && !Regex("(?i)\\.(png|jpe?g|webp|gif)(\\?|$)|/api/media").containsMatchIn(m)
+        }
+        (listOf(preferred) + direct.drop(1) + keptExisting).distinctMedia()
+    } else {
+        (direct + discovered + existing.map(::normalizeMediaUrl).filter { it.isNotBlank() }).distinctMedia()
+    }
 }
 /** Owner bug "4 near-identical images": the same picture arrives as a storage URL, a /api/media-gcs proxy and a local copy. One key per picture. */
 fun mediaKey(u: String): String {

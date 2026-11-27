@@ -432,8 +432,10 @@ private val NajeShape = RoundedCornerShape(topStart = 22.dp, topEnd = 22.dp, bot
     }
 
 @Composable private fun Thumbs(list: List<ByteArray>) {
+    val valid = list.filter { it.isNotEmpty() }
+    if (valid.isEmpty()) return
     Row(Modifier.horizontalScroll(rememberScrollState()).padding(bottom = 6.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-        list.forEach { b -> coil.compose.AsyncImage(b, null, Modifier.size(58.dp).clip(RoundedCornerShape(10.dp)).border(1.dp, W.ink.copy(alpha = .25f), RoundedCornerShape(10.dp)), contentScale = ContentScale.Crop) }
+        valid.forEach { b -> coil.compose.AsyncImage(b, null, Modifier.size(58.dp).clip(RoundedCornerShape(10.dp)).border(1.dp, W.ink.copy(alpha = .25f), RoundedCornerShape(10.dp)), contentScale = ContentScale.Crop) }
     }
 }
 
@@ -604,14 +606,21 @@ private fun normFormat(o: JSONObject): String {
         mime.contains("png") || ext == "png" || mime.startsWith("image/") -> "png"; ext.isNotBlank() && ext.length <= 4 -> ext; else -> "file"
     }
 }
+private fun safeBrandAspect(v: Float?): Float? =
+    v?.takeIf { it.isFinite() && it > 0.01f }?.coerceIn(0.2f, 5f)
+
 private fun aspectOf(o: JSONObject): Pair<Float?, Pair<Int, Int>> {
-    val w = o.optInt("width", 0); val h = o.optInt("height", 0)
+    val w = o.optInt("width", 0).coerceAtLeast(0); val h = o.optInt("height", 0).coerceAtLeast(0)
     val a: Float? = when (val v = o.opt("aspect")) {
-        is Number -> v.toFloat().takeIf { it > 0f }
-        is String -> Regex("^\\s*([0-9.]+)\\s*[:/x×]\\s*([0-9.]+)\\s*$").find(v)?.let { m -> val x = m.groupValues[1].toFloatOrNull(); val y = m.groupValues[2].toFloatOrNull(); if (x != null && y != null && y > 0f) x / y else null } ?: v.toFloatOrNull()?.takeIf { it > 0f }
+        is Number -> safeBrandAspect(v.toFloat())
+        is String -> Regex("^\\s*([0-9.]+)\\s*[:/x×]\\s*([0-9.]+)\\s*$").find(v)?.let { m ->
+            val x = m.groupValues[1].toFloatOrNull(); val y = m.groupValues[2].toFloatOrNull()
+            if (x != null && y != null && x.isFinite() && y.isFinite() && y > 0f) safeBrandAspect(x / y) else null
+        } ?: safeBrandAspect(v.toFloatOrNull())
         else -> null
     }
-    return (a ?: if (w > 0 && h > 0) w.toFloat() / h else null) to (w to h)
+    val fromWh = if (w > 0 && h > 0) safeBrandAspect(w.toFloat() / h.toFloat()) else null
+    return (a ?: fromWh) to (w to h)
 }
 
 /** Items of a finished job (new `items`), or — for older jobs — the old `files` list. Pieces that share a label/role are one piece in several formats. */
@@ -619,29 +628,76 @@ fun brandPieces(j: JSONObject): List<BrandPiece> {
     // Contract: `outputs[]` (png/svg/pdf/zip + piece/label/rationale); older jobs: `files[]`.
     val arr = j.optJSONArray("outputs")?.takeIf { it.length() > 0 } ?: j.optJSONArray("items")?.takeIf { it.length() > 0 } ?: j.optJSONArray("results")?.takeIf { it.length() > 0 }
     val src = if (arr != null) arr.objects() else j.optJSONArray("files").objects()
-    val jobLevel = setOf(j.optString("bundle_zip_url"), j.optString("guide_pdf_url")).filter { it.isNotBlank() && it != "null" }.toSet()   // shown as the two job-level buttons
+    val jobLevel = listOf(j.optString("bundle_zip_url"), j.optString("guide_pdf_url"))
+        .map { normalizeMediaUrl(it) }
+        .filter { it.isNotBlank() }
+        .toSet()   // shown as the two job-level buttons
     val meta = j.optJSONArray("pieces").objects().associateBy { it.optString("name") }
     val items = src.mapNotNull { o ->
-        val url = o.optString("url").takeIf { it.isNotBlank() && it != "null" && it !in jobLevel } ?: return@mapNotNull null
+        val rawUrl = listOf("url", "media_url", "mediaUrl", "image_url", "imageUrl", "preview_url")
+            .firstNotNullOfOrNull { k -> o.optString(k).takeIf { it.isNotBlank() && !it.equals("null", ignoreCase = true) } }
+            ?: return@mapNotNull null
+        val url = normalizeMediaUrl(rawUrl).takeIf { it.isNotBlank() && it !in jobLevel } ?: return@mapNotNull null
         val (a, wh) = aspectOf(o)
-        val piece = o.optString("piece").takeIf { it != "null" }.orEmpty()
+        val piece = o.optString("piece").takeIf { !it.equals("null", ignoreCase = true) }.orEmpty()
         val pm = meta[piece]
-        fun txt(k: String, alt: String?) = o.optString(k).takeIf { it.isNotBlank() && it != "null" } ?: alt.orEmpty()
-        BrandItem(url, normFormat(o), a, wh.first, wh.second, txt("label", pm?.optString("label")), txt("rationale", pm?.optString("rationale")), o.optString("name").takeIf { it != "null" }.orEmpty(), piece, o.optBoolean("primary", false))
+        fun txt(k: String, alt: String?) = o.optString(k).takeIf { it.isNotBlank() && !it.equals("null", ignoreCase = true) } ?: alt?.takeIf { !it.equals("null", ignoreCase = true) }.orEmpty()
+        BrandItem(url, normFormat(o), a, wh.first, wh.second, txt("label", pm?.optString("label")), txt("rationale", pm?.optString("rationale")), o.optString("name").takeIf { !it.equals("null", ignoreCase = true) }.orEmpty(), piece, o.optBoolean("primary", false))
+    }.toMutableList()
+    // Guard partial payloads: if outputs/files had null/missing URLs, fall back to cover or any discovered raster image.
+    if (items.isEmpty()) {
+        val fallbackUrls = (listOfNotNull(
+            j.optString("cover").takeIf { it.isNotBlank() && !it.equals("null", ignoreCase = true) }?.let(::normalizeMediaUrl),
+            j.optString("image_url").takeIf { it.isNotBlank() && !it.equals("null", ignoreCase = true) }?.let(::normalizeMediaUrl),
+            j.optString("mediaUrl").takeIf { it.isNotBlank() && !it.equals("null", ignoreCase = true) }?.let(::normalizeMediaUrl),
+        ) + findMedia(j)).filter { it.isNotBlank() && it !in jobLevel && (it.startsWith("preview:") || isImage(it)) }.distinctMedia()
+        fallbackUrls.forEachIndexed { idx, u ->
+            items.add(BrandItem(u, "png", null, 0, 0, if (idx == 0) bt("التصميم", "Design") else "", "", "design-${idx + 1}.png", "fallback-$idx", idx == 0))
+        }
     }
     val groups = LinkedHashMap<String, MutableList<BrandItem>>()
     items.forEachIndexed { i, it -> groups.getOrPut(when { it.piece.isNotBlank() -> "p:" + it.piece; it.label.isNotBlank() -> "l:" + it.label; else -> "u:$i:${it.url}" }) { ArrayList() }.add(it) }
-    return groups.values.map { g -> BrandPiece(g.first().label, g.firstOrNull { it.rationale.isNotBlank() }?.rationale.orEmpty(), g) }
+    return groups.values.filter { it.isNotEmpty() }.map { g -> BrandPiece(g.first().label, g.firstOrNull { it.rationale.isNotBlank() }?.rationale.orEmpty(), g) }
 }
 
-/** The image at its real proportions (never cropped to a square). Unknown ratio: measured once the bitmap loads. */
+/** The image at its real proportions (never cropped to a square). Unknown ratio: measured once the bitmap loads. Guarded against null/partial/broken images. */
 @Composable fun BrandPic(url: String, aspect: Float?, modifier: Modifier = Modifier, overlay: @Composable BoxScope.() -> Unit = {}) {
-    var measured by remember(url) { mutableStateOf<Float?>(null) }
-    val a = (aspect ?: measured ?: 1f).coerceIn(.2f, 5f)
-    Box(modifier.fillMaxWidth().aspectRatio(a).clip(RoundedCornerShape(14.dp)).border(1.dp, W.line.copy(alpha = .9f), RoundedCornerShape(14.dp)).background(W.card)) {
-        if (url.startsWith("preview:")) PreviewArt(url.removePrefix("preview:"), Modifier.fillMaxSize())
-        else coil.compose.AsyncImage(url, null, Modifier.fillMaxSize(), contentScale = ContentScale.Fit, onSuccess = { s ->
-            if (aspect == null) { val d = s.painter.intrinsicSize; if (d.width > 0f && d.height > 0f && d.width.isFinite() && d.height.isFinite()) measured = d.width / d.height } })
+    val norm = remember(url) { normalizeMediaUrl(url) }
+    var measured by remember(norm) { mutableStateOf<Float?>(null) }
+    var failed by remember(norm) { mutableStateOf(false) }
+    var tick by remember(norm) { mutableIntStateOf(0) }
+    val a = safeBrandAspect(aspect) ?: safeBrandAspect(measured) ?: 1f
+    Box(modifier.fillMaxWidth().aspectRatio(a).clip(RoundedCornerShape(14.dp)).border(1.dp, W.line.copy(alpha = .9f), RoundedCornerShape(14.dp)).background(W.card), contentAlignment = Alignment.Center) {
+        when {
+            norm.isBlank() -> Icon(Icons.Outlined.Palette, null, Modifier.size(28.dp), tint = W.muted)
+            norm.startsWith("preview:") -> PreviewArt(norm.removePrefix("preview:"), Modifier.fillMaxSize())
+            failed -> Column(
+                Modifier.fillMaxSize().clickable { failed = false; tick++ }.padding(16.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.Center,
+            ) {
+                Icon(LuRefreshCw, bt("إعادة المحاولة", "Retry"), Modifier.size(24.dp), tint = W.muted)
+                Text(bt("تعذّر تحميل الصورة — اضغط للمحاولة مجدداً", "Couldn't load image — tap to retry"), Modifier.padding(top = 6.dp), color = W.muted, fontSize = 12.sp)
+            }
+            else -> key(tick) {
+                coil.compose.SubcomposeAsyncImage(
+                    model = imageModel(norm),
+                    contentDescription = null,
+                    modifier = Modifier.fillMaxSize(),
+                    contentScale = ContentScale.Fit,
+                    loading = { Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { CircularProgressIndicator(Modifier.size(22.dp), strokeWidth = 2.dp, color = W.muted) } },
+                    onSuccess = { s ->
+                        if (safeBrandAspect(aspect) == null) {
+                            val d = s.painter.intrinsicSize
+                            if (d.width.isFinite() && d.height.isFinite() && d.width > 0f && d.height > 0f) {
+                                safeBrandAspect(d.width / d.height)?.let { measured = it }
+                            }
+                        }
+                    },
+                    onError = { failed = true },
+                )
+            }
+        }
         overlay()
     }
 }
@@ -654,28 +710,36 @@ private fun itemFileName(it: BrandItem, i: Int): String {
 }
 /** DownloadManager into Downloads/Naje with a proper extension (the media URLs often have none). */
 fun brandDownload(ctx: Context, url: String, fileName: String) {
+    val norm = normalizeMediaUrl(url)
+    if (!norm.startsWith("http://") && !norm.startsWith("https://")) return
     runCatching {
-        val r = android.app.DownloadManager.Request(android.net.Uri.parse(url)).setTitle(fileName).setNotificationVisibility(android.app.DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED)
+        val r = android.app.DownloadManager.Request(android.net.Uri.parse(norm)).setTitle(fileName).setNotificationVisibility(android.app.DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED)
             .setDestinationInExternalPublicDir(android.os.Environment.DIRECTORY_DOWNLOADS, "Naje/$fileName")
         (ctx.getSystemService(Context.DOWNLOAD_SERVICE) as android.app.DownloadManager).enqueue(r)
         android.widget.Toast.makeText(ctx, bt("عم ينزّل: $fileName", "Downloading: $fileName"), android.widget.Toast.LENGTH_SHORT).show()
-    }.onFailure { runCatching { ctx.startActivity(Intent(Intent.ACTION_VIEW, android.net.Uri.parse(url))) } }
+    }.onFailure { runCatching { ctx.startActivity(Intent(Intent.ACTION_VIEW, android.net.Uri.parse(norm))) } }
 }
-private fun brandShare(ctx: Context, url: String) = runCatching { ctx.startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, url), null)) }
+private fun brandShare(ctx: Context, url: String) {
+    val norm = normalizeMediaUrl(url)
+    if (norm.isBlank()) return
+    runCatching { ctx.startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, norm), null)) }
+}
 
 private fun fmtLabel(f: String) = when (f) { "png" -> "PNG"; "svg" -> "SVG"; "pdf" -> "PDF"; "zip" -> "ZIP"; "html" -> "HTML"; "jpg" -> "JPG"; else -> f.uppercase() }
 
 @Composable fun BrandGallery(j: JSONObject, region: BrandRegion?, selecting: Boolean, onRegion: (BrandRegion?) -> Unit) {
     val ctx = LocalContext.current
-    val pieces = remember(j.optString("id"), j.optString("status"), j.optJSONArray("outputs")?.length(), j.optJSONArray("items")?.length(), j.optJSONArray("files")?.length()) { brandPieces(j) }
+    val pieces = remember(j.optString("id"), j.optString("status"), j.optJSONArray("outputs")?.length(), j.optJSONArray("items")?.length(), j.optJSONArray("files")?.length()) {
+        runCatching { brandPieces(j) }.getOrDefault(emptyList())
+    }
     val firstWithImage = pieces.indexOfFirst { it.primary != null }
     var editUrl by remember { mutableStateOf<String?>(null) }
-    editUrl?.let { u -> ImageStudio(u, { editUrl = null }) }
+    editUrl?.takeIf { it.isNotBlank() }?.let { u -> ImageStudio(u, { editUrl = null }) }
     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(14.dp)) {
         pieces.forEachIndexed { pi, p ->
             Column(Modifier.fillMaxWidth()) {
                 val pic = p.primary
-                if (pic != null) {
+                if (pic != null && pic.url.isNotBlank()) {
                     // Owner note: tapping a design opens the image edit screen.
                     Box(if (selecting && pi == firstWithImage) Modifier else Modifier.clickable { editUrl = pic.url }) {
                         if (pi == firstWithImage) RegionCanvas(pic.url, pic.aspect, region, selecting, onRegion, Modifier)
@@ -695,8 +759,8 @@ private fun fmtLabel(f: String) = when (f) { "png" -> "PNG"; "svg" -> "SVG"; "pd
                 }
             }
         }
-        val bundle = j.optString("bundle_zip_url").takeIf { it.isNotBlank() && it != "null" }
-        val guide = j.optString("guide_pdf_url").takeIf { it.isNotBlank() && it != "null" }
+        val bundle = normalizeMediaUrl(j.optString("bundle_zip_url")).takeIf { it.isNotBlank() }
+        val guide = normalizeMediaUrl(j.optString("guide_pdf_url")).takeIf { it.isNotBlank() }
         val all = pieces.flatMap { it.items }
         if (bundle != null || guide != null || all.size > 1) Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             if (bundle != null) WPill(bt("تحميل الكل (ZIP)", "Download all (ZIP)"), primary = true, modifier = Modifier.weight(1f)) { brandDownload(ctx, bundle, "naje-brand-bundle.zip") }

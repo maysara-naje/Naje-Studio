@@ -267,7 +267,13 @@ private object BrandSamples {
     val held = remember { mutableStateListOf<String>() }
     fun designerMsgs(j: JSONObject?): List<ConvMsg> = j?.optJSONArray("events").objs().filter { it.optString("kind") == "say" }
         .map { ConvMsg("designer", it.optString("text"), it.optLong("at"), it.optString("tone"), "designer:" + it.optLong("at")) }
-    LaunchedEffect(job?.optJSONObject("reactions")?.toString()) { job?.optJSONObject("reactions")?.let { r -> r.keys().forEach { k -> reacts["designer:$k"] = r.getString(k) } } }
+    LaunchedEffect(job?.optJSONObject("reactions")?.toString()) {
+        job?.optJSONObject("reactions")?.let { r ->
+            r.keys().forEach { k ->
+                r.optString(k).takeIf { it.isNotBlank() && !it.equals("null", ignoreCase = true) }?.let { reacts["designer:$k"] = it }
+            }
+        }
+    }
     fun clearPendingTalk() {
         for (idx in talk.indices) {
             val m = talk[idx]
@@ -809,7 +815,7 @@ private object BrandSamples {
         if (session.tab != "chat" || (session.feed.isEmpty() && cur == null)) return@LaunchedEffect
         delay(80)   // let the new item measure, then glide to the very bottom (item top first, then the remainder)
         val last = listState.layoutInfo.totalItemsCount - 1
-        if (last >= 0) { listState.animateScrollToItem(last); if (listState.canScrollForward) listState.animateScrollBy(100000f, androidx.compose.animation.core.tween(280, easing = androidx.compose.animation.core.FastOutSlowInEasing)) }
+        if (last >= 0) runCatching { listState.animateScrollToItem(last); if (listState.canScrollForward) listState.animateScrollBy(100000f, androidx.compose.animation.core.tween(280, easing = androidx.compose.animation.core.FastOutSlowInEasing)) }
     }
     val hasChat = session.feed.isNotEmpty() || cur != null
     Box(Modifier.fillMaxSize().background(W.canvas)) {
@@ -898,7 +904,7 @@ private object BrandSamples {
                     attachments.getOrNull(i)?.let { attachProg.remove(it.id) }
                     attachments = attachments.filterIndexed { k, _ -> k != i }
                 }
-                if (editing) EditBar(cur!!.optInt("version", 1), region) { region = null }
+                if (editing && cur != null) EditBar(cur.optInt("version", 1), region) { region = null }
                 val studio = STUDIOS.firstOrNull { it.id == "brand" }
                 val autoLabel = b("تلقائي", "Auto")
                 val legacyKinds = BrandBriefApi.supported == false
@@ -1074,9 +1080,20 @@ private val BRAND_SHOWCASE = listOf(
                 if (computerSid != null) NajeComputerSessionCard(computerSid)
             }
             else -> BrandNajeBubble(wide = true) {
-                j.optString("note").takeIf { it.isNotBlank() && it != "null" }?.let { Text(it, Modifier.padding(bottom = 10.dp), color = W.reply, fontSize = 15.sp, lineHeight = 24.sp) }
-                val pieces = brandPieces(j)
-                BrandGallery(j, region, selecting, onRegion)
+                val noteTxt = j.optString("note").takeIf { it.isNotBlank() && !it.equals("null", ignoreCase = true) }
+                noteTxt?.let { Text(it, Modifier.padding(bottom = 10.dp), color = Color.White, fontSize = 15.sp, lineHeight = 24.sp) }
+                val pieces = remember(j.optString("id"), j.optString("status"), j.optJSONArray("outputs")?.length(), j.optJSONArray("items")?.length(), j.optJSONArray("files")?.length()) {
+                    runCatching { brandPieces(j) }.getOrDefault(emptyList())
+                }
+                if (pieces.isNotEmpty() || normalizeMediaUrl(j.optString("bundle_zip_url")).isNotBlank() || normalizeMediaUrl(j.optString("guide_pdf_url")).isNotBlank()) {
+                    BrandGallery(j, region, selecting, onRegion)
+                } else if (noteTxt.isNullOrBlank()) {
+                    Text(b("اكتمل التصميم لكن لم تصل الصور بعد. اضغط إعادة المحاولة للتحديث.", "Design finished but images haven't arrived yet. Tap Retry to refresh."), color = Color(0xFFD4D4D8), fontSize = 13.sp, lineHeight = 20.sp)
+                    if (onRetry != null) {
+                        Spacer(Modifier.height(8.dp))
+                        WPill(b("تحديث النتيجة", "Refresh result"), primary = false, modifier = Modifier.height(34.dp)) { onRetry() }
+                    }
+                }
                 if (computerSid != null) NajeComputerSessionCard(computerSid)
                 Row(Modifier.fillMaxWidth().padding(top = 10.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     if (pieces.any { it.primary != null }) ToolChip(LuScan, if (selecting) b("إلغاء التحديد", "Cancel selection") else b("حدّد منطقة", "Select area"), on = selecting, onClick = onSelect)
@@ -1130,10 +1147,15 @@ private val BRAND_SHOWCASE = listOf(
 
 /** A design image from the server, or a drawn stand-in for previews. */
 @Composable fun DesignImage(url: String?, modifier: Modifier = Modifier) {
-    if (url != null && url.startsWith("preview:")) { PreviewArt(url.removePrefix("preview:"), modifier); return }
+    val norm = normalizeMediaUrl(url)
+    if (norm.startsWith("preview:")) { PreviewArt(norm.removePrefix("preview:"), modifier); return }
+    var failed by remember(norm) { mutableStateOf(false) }
     Box(modifier.background(W.card), contentAlignment = Alignment.Center) {
-        if (url != null) coil.compose.AsyncImage(url, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
-        else Icon(LuPalette, null, Modifier.size(20.dp), tint = W.muted)
+        if (norm.isNotBlank() && !failed) {
+            coil.compose.AsyncImage(imageModel(norm), null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop, onError = { failed = true })
+        } else {
+            Icon(LuPalette, null, Modifier.size(20.dp), tint = W.muted)
+        }
     }
 }
 
@@ -1285,8 +1307,8 @@ private fun Modifier.graphicsLayerRotate(d: Float) = this.then(Modifier.graphics
             }
             Box(Modifier.padding(top = 12.dp).fillMaxWidth().aspectRatio(1f).clip(RoundedCornerShape(14.dp)).border(1.dp, W.line.copy(alpha = .9f), RoundedCornerShape(14.dp)).onSizeChanged { w = it.width.coerceAtLeast(1) }
                 .pointerInput(Unit) { detectDragGestures { ch, _ -> split = (ch.position.x / w).coerceIn(0f, 1f) } }) {
-                DesignImage(after.optString("cover"), Modifier.fillMaxSize())
-                DesignImage(before.optString("cover"), Modifier.fillMaxSize().drawWithClipLeft { split })
+                DesignImage(after.optString("cover").takeIf { it.isNotBlank() && !it.equals("null", ignoreCase = true) }, Modifier.fillMaxSize())
+                DesignImage(before.optString("cover").takeIf { it.isNotBlank() && !it.equals("null", ignoreCase = true) }, Modifier.fillMaxSize().drawWithClipLeft { split })
                 val ink = W.ink
                 Canvas(Modifier.fillMaxSize()) {
                     val x = size.width * split

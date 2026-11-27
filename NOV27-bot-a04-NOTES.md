@@ -58,3 +58,4 @@
 ## Not Done / Blocked
 - Running `./gradlew :app:testDebugUnitTest --offline` (including live Robolectric Compose UI tests in `BotMemoryTest.kt`) remains blocked in this offline environment because `junit:4.13.2`, `robolectric:4.14.1`, and `ui-test-junit4` are not present in the offline Gradle cache (same limitation noted in `NOV27-bot-a01-NOTES.md`..`NOV27-bot-a03-NOTES.md`). All pure logic assertions were executed directly on the JVM against the compiled debug classes and passed.
 - Live end-to-end verification against a deployed `nov27-bot-s05`/`s06` server is out of scope per hard rules (no deploy / no Cloud Run changes).
+- `git push -u origin HEAD` failed in this non-interactive environment (`Username for 'https://github.com'` prompt — no non-interactive GitHub credentials configured, same as `nov27-bot-a01`..`nov27-bot-a03`). All commits are cleanly recorded on local branch `nov27-bot-a04` and ready to push with `git push -u origin HEAD`.

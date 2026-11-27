@@ -1641,3 +1641,296 @@ fun BotMemorySuggestionsHost(
         },
     )
 }
+
+// ── Todos Panel Rendered from Todo Events (P04-08) ───────────────────────────
+
+enum class BotTodoStatus(val wire: String) {
+    PENDING("pending"),
+    IN_PROGRESS("in_progress"),
+    COMPLETED("completed"),
+    CANCELLED("cancelled");
+
+    fun label(en: Boolean = Lang.en): String = when (this) {
+        PENDING -> if (en) "Pending" else "معلّقة"
+        IN_PROGRESS -> if (en) "In progress" else "قيد التنفيذ"
+        COMPLETED -> if (en) "Completed" else "مكتملة"
+        CANCELLED -> if (en) "Cancelled" else "ملغاة"
+    }
+
+    companion object {
+        fun fromWire(raw: String?): BotTodoStatus = when (raw?.trim()?.lowercase()?.replace('-', '_')) {
+            "in_progress", "inprogress", "running", "active", "working" -> IN_PROGRESS
+            "completed", "complete", "done", "succeeded", "finished" -> COMPLETED
+            "cancelled", "canceled", "skipped", "aborted" -> CANCELLED
+            else -> PENDING
+        }
+    }
+}
+
+data class BotTodoItem(
+    val id: String,
+    val content: String,
+    val status: BotTodoStatus = BotTodoStatus.PENDING,
+    val updatedAt: Long = 0L,
+)
+
+fun parseBotTodoItem(json: JSONObject, index: Int = 0): BotTodoItem? {
+    val content = sanitizeBotCopy(json.mStr("content", "title", "text", "label", "task"))
+    if (content.isEmpty()) return null
+    val id = json.mStr("id", "todoId", "todo_id", "_id").ifBlank { "todo_$index" }
+    val status = BotTodoStatus.fromWire(json.mStr("status", "state"))
+    val updatedAt = json.mLong("updatedAt", "updated_at", "ts")
+    return BotTodoItem(id = id, content = content, status = status, updatedAt = updatedAt)
+}
+
+fun parseBotTodoList(json: JSONObject): List<BotTodoItem> {
+    val nested = json.optJSONObject("data")
+    val arr = json.optJSONArray("todos")
+        ?: json.optJSONArray("checklist")
+        ?: nested?.optJSONArray("todos")
+        ?: nested?.optJSONArray("checklist")
+        ?: if (json.has("items") && (json.optString("type").contains("todo", true) || looksLikeTodoArray(json.optJSONArray("items")))) {
+            json.optJSONArray("items")
+        } else null
+
+    if (arr != null) {
+        val seen = HashSet<String>()
+        return buildList {
+            for (i in 0 until arr.length()) {
+                val obj = arr.optJSONObject(i) ?: continue
+                val item = parseBotTodoItem(obj, i) ?: continue
+                if (seen.add(item.id)) add(item)
+            }
+        }
+    }
+
+    val single = json.optJSONObject("todo") ?: nested?.optJSONObject("todo")
+    if (single != null) {
+        return listOfNotNull(parseBotTodoItem(single, 0))
+    }
+    return emptyList()
+}
+
+private fun looksLikeTodoArray(arr: JSONArray?): Boolean {
+    if (arr == null || arr.length() == 0) return false
+    val first = arr.optJSONObject(0) ?: return false
+    return first.has("content") && first.has("status")
+}
+
+/**
+ * Pure reducer that folds [BotEvent.TodoUpdate] and [BotEvent.TaskUpdate] (with `todos`)
+ * into the live conversation todo list (`P04-08`).
+ */
+fun reduceBotTodoEvent(
+    current: List<BotTodoItem>,
+    event: BotEvent,
+): List<BotTodoItem> = when (event) {
+    is BotEvent.TodoUpdate -> mergeBotTodos(current, event.todos, replace = event.replace)
+    is BotEvent.TaskUpdate -> {
+        if (event.task.todos.isNotEmpty()) mergeBotTodos(current, event.task.todos, replace = true)
+        else current
+    }
+    else -> current
+}
+
+fun mergeBotTodos(
+    current: List<BotTodoItem>,
+    incoming: List<BotTodoItem>,
+    replace: Boolean,
+): List<BotTodoItem> {
+    if (incoming.isEmpty()) return if (replace) emptyList() else current
+    if (replace) return incoming
+    val byId = LinkedHashMap<String, BotTodoItem>()
+    current.forEach { byId[it.id] = it }
+    incoming.forEach { item ->
+        val prev = byId[item.id]
+        byId[item.id] = if (prev != null) {
+            prev.copy(
+                content = item.content.ifBlank { prev.content },
+                status = item.status,
+                updatedAt = maxOf(prev.updatedAt, item.updatedAt),
+            )
+        } else {
+            item
+        }
+    }
+    return byId.values.toList()
+}
+
+fun sampleBotTodos(): List<BotTodoItem> = listOf(
+    BotTodoItem("td_1", "جمع متطلبات متجر العطور وتحديد الأقسام", BotTodoStatus.COMPLETED),
+    BotTodoItem("td_2", "تجهيز الهوية البصرية والألوان الرئيسية", BotTodoStatus.IN_PROGRESS),
+    BotTodoItem("td_3", "كتابة وصف المنتجات بالعربية", BotTodoStatus.PENDING),
+    BotTodoItem("td_4", "مراجعة خطة الإطلاق النهائية", BotTodoStatus.PENDING),
+)
+
+/**
+ * Live glass RTL Todos panel rendered from `todo_write` / `todo_update` (`task.update` / `todo.update`) events (`P04-08`).
+ */
+@Composable
+fun BotTodosPanel(
+    todos: List<BotTodoItem>,
+    modifier: Modifier = Modifier,
+    titleAr: String = "قائمة مهام البوت",
+    titleEn: String = "Bot task checklist",
+    collapsible: Boolean = true,
+    initiallyExpanded: Boolean = true,
+) {
+    if (todos.isEmpty()) return
+    val en = Lang.en
+    var expanded by remember { mutableStateOf(initiallyExpanded) }
+
+    val activeTotal = remember(todos) { todos.count { it.status != BotTodoStatus.CANCELLED }.coerceAtLeast(1) }
+    val completedCount = remember(todos) { todos.count { it.status == BotTodoStatus.COMPLETED } }
+    val inProgressCount = remember(todos) { todos.count { it.status == BotTodoStatus.IN_PROGRESS } }
+    val ratio = (completedCount.toFloat() / activeTotal.toFloat()).coerceIn(0f, 1f)
+
+    Column(
+        modifier = modifier
+            .fillMaxWidth()
+            .najeGlass(radius = 18.dp, lift = 6.dp)
+            .animateContentSize()
+            .padding(14.dp)
+            .testTag("bot_todos_panel"),
+        verticalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .then(if (collapsible) Modifier.clickable { expanded = !expanded } else Modifier),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Box(
+                modifier = Modifier
+                    .size(30.dp)
+                    .clip(RoundedCornerShape(10.dp))
+                    .background(W.emerald.copy(alpha = if (IsDark) 0.18f else 0.11f)),
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(
+                    imageVector = Icons.Outlined.Checklist,
+                    contentDescription = null,
+                    tint = W.emerald,
+                    modifier = Modifier.size(16.dp),
+                )
+            }
+            Spacer(Modifier.width(10.dp))
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = if (en) titleEn else titleAr,
+                    color = Ink,
+                    fontSize = 14.sp,
+                    fontWeight = FontWeight.SemiBold,
+                )
+                Text(
+                    text = if (inProgressCount > 0) {
+                        bm("مكتمل $completedCount من $activeTotal · $inProgressCount قيد التنفيذ", "$completedCount/$activeTotal completed · $inProgressCount active")
+                    } else {
+                        bm("مكتمل $completedCount من $activeTotal", "$completedCount of $activeTotal completed")
+                    },
+                    color = W.muted,
+                    fontSize = 11.sp,
+                )
+            }
+            Text(
+                text = "$completedCount/$activeTotal",
+                color = if (completedCount >= activeTotal) W.emerald else Ink,
+                fontSize = 11.5.sp,
+                fontWeight = FontWeight.Bold,
+                modifier = Modifier
+                    .clip(RoundedCornerShape(999.dp))
+                    .background(W.zinc100)
+                    .padding(horizontal = 9.dp, vertical = 3.dp),
+            )
+            if (collapsible) {
+                Spacer(Modifier.width(4.dp))
+                Icon(
+                    imageVector = if (expanded) Icons.Outlined.ExpandLess else Icons.Outlined.ExpandMore,
+                    contentDescription = null,
+                    tint = W.muted,
+                    modifier = Modifier.size(20.dp),
+                )
+            }
+        }
+
+        LinearProgressIndicator(
+            progress = { ratio },
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(4.dp)
+                .clip(RoundedCornerShape(999.dp)),
+            color = if (completedCount >= activeTotal) W.emerald else W.live,
+            trackColor = W.zinc100,
+        )
+
+        AnimatedVisibility(visible = expanded) {
+            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                todos.forEach { todo ->
+                    BotTodoRow(todo = todo, en = en)
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun BotTodoRow(
+    todo: BotTodoItem,
+    en: Boolean,
+) {
+    val (icon, tint) = when (todo.status) {
+        BotTodoStatus.COMPLETED -> Icons.Outlined.CheckCircle to W.emerald
+        BotTodoStatus.IN_PROGRESS -> Icons.Outlined.Sync to W.live
+        BotTodoStatus.CANCELLED -> Icons.Outlined.RemoveCircleOutline to W.muted
+        BotTodoStatus.PENDING -> Icons.Outlined.RadioButtonUnchecked to W.muted
+    }
+    val strike = todo.status == BotTodoStatus.COMPLETED || todo.status == BotTodoStatus.CANCELLED
+    val isCurrent = todo.status == BotTodoStatus.IN_PROGRESS
+
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .then(
+                if (isCurrent) Modifier
+                    .clip(RoundedCornerShape(12.dp))
+                    .background(W.live.copy(alpha = if (IsDark) 0.14f else 0.08f))
+                    .border(1.dp, W.live.copy(alpha = 0.28f), RoundedCornerShape(12.dp))
+                    .padding(horizontal = 10.dp, vertical = 8.dp)
+                else Modifier.padding(horizontal = 4.dp, vertical = 4.dp),
+            )
+            .testTag("bot_todo_item_${todo.id}"),
+        verticalAlignment = Alignment.Top,
+    ) {
+        Icon(
+            imageVector = icon,
+            contentDescription = todo.status.label(en),
+            tint = tint,
+            modifier = Modifier
+                .padding(top = 2.dp)
+                .size(16.dp),
+        )
+        Spacer(Modifier.width(8.dp))
+        Text(
+            text = todo.content,
+            color = if (strike) W.muted else Ink,
+            fontSize = 13.sp,
+            fontWeight = if (isCurrent) FontWeight.SemiBold else FontWeight.Normal,
+            lineHeight = 19.sp,
+            textDecoration = if (strike) TextDecoration.LineThrough else TextDecoration.None,
+            modifier = Modifier.weight(1f),
+        )
+        if (isCurrent || todo.status == BotTodoStatus.CANCELLED) {
+            Spacer(Modifier.width(6.dp))
+            Text(
+                text = if (isCurrent) bm("الآن", "Now") else todo.status.label(en),
+                color = if (isCurrent) W.live else W.muted,
+                fontSize = 10.5.sp,
+                fontWeight = FontWeight.SemiBold,
+                modifier = Modifier
+                    .clip(RoundedCornerShape(999.dp))
+                    .background((if (isCurrent) W.live else W.muted).copy(alpha = if (IsDark) 0.18f else 0.12f))
+                    .padding(horizontal = 7.dp, vertical = 2.dp),
+            )
+        }
+    }
+}

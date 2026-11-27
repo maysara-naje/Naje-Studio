@@ -1268,4 +1268,26 @@ object BotApi {
             json.optBoolean("rejected", json.optBoolean("ok", true))
         }
     }
+
+    // ── Bot Todos Panel API (P04-08) ─────────────────────────────────────────
+
+    /** `GET /api/bot/todos` — fetches current conversation todo checklist when available. */
+    suspend fun listTodos(
+        conversationId: String? = null,
+        botId: String? = null,
+    ): BotApiResult<List<BotTodoItem>> {
+        val url = buildUrl(
+            "/api/bot/todos",
+            mapOf(
+                "conversationId" to conversationId?.trim()?.takeIf { it.isNotEmpty() },
+                "botId" to botId?.trim()?.takeIf { it.isNotEmpty() },
+            ),
+        )
+        return executeJson(
+            method = "GET",
+            url = url,
+            comingSoonAr = "قائمة مهام المحادثة قريباً على حسابك.",
+            comingSoonEn = "Conversation todos are coming soon.",
+        ) { json -> parseBotTodoList(json) }
+    }
 }

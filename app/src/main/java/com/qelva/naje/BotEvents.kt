@@ -109,6 +109,7 @@ data class BotUnifiedTask(
     val maxSteps: Int? = null,
     val summaryAr: String = "",
     val hasTranscript: Boolean = false,
+    val todos: List<BotTodoItem> = emptyList(),
 ) {
     val canCancel: Boolean get() = status.isActive
     val canResume: Boolean get() = status == BotTaskStatus.FAILED || status == BotTaskStatus.CANCELLED ||
@@ -426,6 +427,8 @@ enum class BotEventType(val wire: String) {
     TOOL_RESULT("tool.result"),
     APPROVAL_NEEDED("approval.needed"),
     TASK_UPDATE("task.update"),
+    TODO_UPDATE("todo.update"),
+    MEMORY_SUGGESTION("memory.suggestion"),
     TEXT_DELTA("text.delta"),
     ERROR("error"),
     UNKNOWN("unknown");
@@ -438,6 +441,8 @@ enum class BotEventType(val wire: String) {
             "tool.result", "tool_result" -> TOOL_RESULT
             "approval.needed", "approval_needed" -> APPROVAL_NEEDED
             "task.update", "task_update" -> TASK_UPDATE
+            "todo.update", "todo_update", "todo.write", "todo_write", "todos.update", "todos" -> TODO_UPDATE
+            "memory.suggestion", "memory_suggestion", "memory.suggestions", "memory_suggestions", "memory.extract" -> MEMORY_SUGGESTION
             "text.delta", "text_delta" -> TEXT_DELTA
             "error" -> ERROR
             else -> UNKNOWN
@@ -526,6 +531,29 @@ sealed class BotEvent {
         val task: BotUnifiedTask,
     ) : BotEvent() {
         override val type: BotEventType = BotEventType.TASK_UPDATE
+    }
+
+    data class TodoUpdate(
+        override val eventId: String?,
+        override val botId: String?,
+        override val taskId: String?,
+        override val timestampMs: Long?,
+        val conversationId: String? = null,
+        val todos: List<BotTodoItem>,
+        val replace: Boolean = true,
+    ) : BotEvent() {
+        override val type: BotEventType = BotEventType.TODO_UPDATE
+    }
+
+    data class MemorySuggestionEvent(
+        override val eventId: String?,
+        override val botId: String?,
+        override val taskId: String?,
+        override val timestampMs: Long?,
+        val conversationId: String? = null,
+        val suggestions: List<BotMemorySuggestion>,
+    ) : BotEvent() {
+        override val type: BotEventType = BotEventType.MEMORY_SUGGESTION
     }
 
     data class TextDelta(
@@ -870,6 +898,7 @@ fun parseBotUnifiedTask(json: JSONObject): BotUnifiedTask? {
         maxSteps = maxSteps,
         summaryAr = summaryAr,
         hasTranscript = hasTranscript,
+        todos = parseBotTodoList(json),
     )
 }
 
@@ -979,14 +1008,68 @@ fun parseBotEvent(frame: BotSseFrame): BotEvent? {
         )
 
         BotEventType.TASK_UPDATE -> {
-            val taskJson = json.optJSONObject("task") ?: json
-            val parsed = parseBotUnifiedTask(taskJson) ?: return null
-            BotEvent.TaskUpdate(
+            val dataObj = json.optJSONObject("data")
+            val taskJson = json.optJSONObject("task") ?: dataObj?.optJSONObject("task") ?: json
+            val directTodos = parseBotTodoList(json).ifEmpty { dataObj?.let { parseBotTodoList(it) }.orEmpty() }
+            val parsed = parseBotUnifiedTask(taskJson)
+            if (parsed != null) {
+                val withTodos = if (parsed.todos.isNotEmpty() || directTodos.isEmpty()) parsed else parsed.copy(todos = directTodos)
+                BotEvent.TaskUpdate(
+                    eventId = eventId,
+                    botId = botId ?: withTodos.botId.ifBlank { null },
+                    taskId = taskId ?: withTodos.id,
+                    timestampMs = ts,
+                    task = withTodos,
+                )
+            } else if (directTodos.isNotEmpty()) {
+                // `task.update` event carrying only conversation todos (per P04-08 / bot-s06).
+                val isSingleUpdate = json.optJSONObject("todo") != null || dataObj?.optJSONObject("todo") != null
+                BotEvent.TodoUpdate(
+                    eventId = eventId,
+                    botId = botId,
+                    taskId = taskId,
+                    timestampMs = ts,
+                    conversationId = json.str("conversationId", "conversation_id", "chatId")
+                        .ifBlank { dataObj?.str("conversationId", "conversation_id", "chatId").orEmpty() }
+                        .ifBlank { null },
+                    todos = directTodos,
+                    replace = !isSingleUpdate && json.optBoolean("replace", true),
+                )
+            } else {
+                return null
+            }
+        }
+
+        BotEventType.TODO_UPDATE -> {
+            val dataObj = json.optJSONObject("data")
+            val todos = parseBotTodoList(json).ifEmpty { dataObj?.let { parseBotTodoList(it) }.orEmpty() }
+            val isSingleUpdate = (json.optJSONObject("todo") != null || dataObj?.optJSONObject("todo") != null) &&
+                json.optJSONArray("todos") == null && dataObj?.optJSONArray("todos") == null
+            BotEvent.TodoUpdate(
                 eventId = eventId,
-                botId = botId ?: parsed.botId.ifBlank { null },
-                taskId = taskId ?: parsed.id,
+                botId = botId,
+                taskId = taskId,
                 timestampMs = ts,
-                task = parsed,
+                conversationId = json.str("conversationId", "conversation_id", "chatId")
+                    .ifBlank { dataObj?.str("conversationId", "conversation_id", "chatId").orEmpty() }
+                    .ifBlank { null },
+                todos = todos,
+                replace = !isSingleUpdate && json.optBoolean("replace", true),
+            )
+        }
+
+        BotEventType.MEMORY_SUGGESTION -> {
+            val dataObj = json.optJSONObject("data")
+            val sugs = parseBotMemorySuggestionList(json).ifEmpty { dataObj?.let { parseBotMemorySuggestionList(it) }.orEmpty() }
+            BotEvent.MemorySuggestionEvent(
+                eventId = eventId,
+                botId = botId,
+                taskId = taskId,
+                timestampMs = ts,
+                conversationId = json.str("conversationId", "conversation_id", "chatId")
+                    .ifBlank { dataObj?.str("conversationId", "conversation_id", "chatId").orEmpty() }
+                    .ifBlank { null },
+                suggestions = sugs,
             )
         }
 
@@ -1067,6 +1150,7 @@ fun reduceBotEvent(
             maxSteps = event.task.maxSteps ?: prev?.maxSteps,
             summaryAr = event.task.summaryAr.ifBlank { prev?.summaryAr.orEmpty() },
             hasTranscript = event.task.hasTranscript || (prev?.hasTranscript == true),
+            todos = if (event.task.todos.isNotEmpty()) event.task.todos else prev?.todos.orEmpty(),
         )
         return current + (merged.id to merged)
     }
@@ -1159,7 +1243,7 @@ fun reduceBotEvent(
             updatedAt = event.timestampMs ?: System.currentTimeMillis(),
         )
 
-        is BotEvent.TextDelta, is BotEvent.Unknown, is BotEvent.TaskUpdate -> existing
+        is BotEvent.TextDelta, is BotEvent.Unknown, is BotEvent.TaskUpdate, is BotEvent.TodoUpdate, is BotEvent.MemorySuggestionEvent -> existing
     }
     return current + (tid to updated)
 }

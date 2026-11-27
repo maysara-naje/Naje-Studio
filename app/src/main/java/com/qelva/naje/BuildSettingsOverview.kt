@@ -126,6 +126,52 @@ private fun formatBytes(bytes: Long): String = when {
     }
 }
 
+private fun motionStageLabel(stage: String?, progress: Int): String = when (stage?.lowercase()?.trim()) {
+    "queued", "pending" -> L("في قائمة الانتظار…", "Queued…")
+    "assets" -> L("قراءة ملفات وأصول الموقع…", "Reading site assets…")
+    "capture", "screenshot", "screenshots" -> L("تصوير لقطات حقيقية للموقع…", "Capturing site screenshots…")
+    "plan", "director" -> L("إعداد خطة وسيناريو الإعلان…", "Planning ad direction & script…")
+    "voiceover", "tts", "audio" -> L("توليد التعليق الصوتي البشري…", "Synthesizing human voiceover…")
+    "author", "compose", "scene", "scenes" -> L("تصميم مشاهد الحركة والإعلان…", "Composing motion scenes…")
+    "render", "rendering" -> L("تصيير الفيديو بدقة عالية…", "Rendering ad video…")
+    "critic", "review" -> L("مراجعة الجودة وتحسين اللقطات…", "Reviewing visual quality…")
+    "encode", "mux" -> L("دمج الصوت وتجهيز ملف MP4…", "Encoding final MP4…")
+    "upload" -> L("رفع وحفظ الفيديو النهائي…", "Uploading final video…")
+    "done", "completed", "ready" -> L("الإعلان جاهز للمشاهدة والتنزيل", "Your ad video is ready")
+    "cancelled" -> L("تم إيقاف إنشاء الإعلان", "Ad creation cancelled")
+    "failed", "error" -> L("تعذّر إكمال إنشاء الإعلان", "Could not finish creating the ad")
+    else -> when {
+        progress < 15 -> L("قراءة كود الموقع…", "Reading site code…")
+        progress < 45 -> L("تصوير لقطات الموقع وتخطيط المشاهد…", "Capturing site & planning scenes…")
+        progress < 70 -> L("إخراج المشاهد والتعليق الصوتي…", "Directing scenes & voiceover…")
+        progress < 95 -> L("تصيير وتجميع الفيديو…", "Rendering & assembling video…")
+        else -> L("اللمسات الأخيرة…", "Finalizing…")
+    }
+}
+
+private fun formatMotionAdError(raw: String?): String? {
+    val clean = raw?.trim()?.takeIf { it.isNotEmpty() && !it.equals("null", ignoreCase = true) } ?: return null
+    val scrubbed = brand(clean)
+    if (scrubbed.contains("captureScreenshot", ignoreCase = true) ||
+        (scrubbed.contains("screenshot", ignoreCase = true) && scrubbed.contains("timed out", ignoreCase = true))
+    ) {
+        return L(
+            "انتهت مهلة تصوير لقطة شاشة للموقع على السيرفر — جرّب إعادة المحاولة.",
+            "Capturing the site screenshot timed out on the server — please try again.",
+        )
+    }
+    if (scrubbed.contains("timed out", ignoreCase = true) || scrubbed.contains("timeout", ignoreCase = true)) {
+        return L(
+            "انتهت مهلة تصيير الإعلان على السيرفر — جرّب إعادة المحاولة.",
+            "Ad rendering timed out on the server — please try again.",
+        )
+    }
+    return scrubbed
+}
+
+private fun isMotionActiveStatus(st: String?): Boolean = st in setOf("running", "queued", "pending")
+private fun isMotionFailedStatus(st: String?): Boolean = st in setOf("failed", "error", "cancelled")
+
 /** Naje Motion: create a bespoke ad video directly from this built site's code, preview & real screenshots (admin-only). */
 @Composable private fun BsMotionAdCard(pid: String, siteName: String, currentVersion: Int, preview: Boolean) {
     val ctx = LocalContext.current
@@ -134,17 +180,95 @@ private fun formatBytes(bytes: Long): String = when {
     var voiceover by remember { mutableStateOf(true) }
     var note by remember { mutableStateOf("") }
     var busy by remember { mutableStateOf(false) }
+    var cancelling by remember { mutableStateOf(false) }
+    var startError by remember { mutableStateOf<String?>(null) }
+    var pollWarning by remember { mutableStateOf<String?>(null) }
+    var pollPaused by remember { mutableStateOf(false) }
+    var pollResumeTick by remember { mutableIntStateOf(0) }
     var job by remember { mutableStateOf<JSONObject?>(null) }
 
-    LaunchedEffect(job?.optString("id"), job?.optString("status")) {
-        val id = job?.optString("id")?.takeIf { it.isNotBlank() } ?: return@LaunchedEffect
-        val st = job?.optString("status") ?: return@LaunchedEffect
-        if (st != "running" || preview) return@LaunchedEffect
+    fun startMotionAd() {
+        if (preview) {
+            bsToast(ctx, L("معاينة: أنشئ إعلان", "Preview: Create ad"))
+            return
+        }
+        if (busy) return
+        scope.launch {
+            busy = true
+            startError = null
+            pollWarning = null
+            pollPaused = false
+            runCatching {
+                val body = JSONObject().apply {
+                    put("project_id", pid)
+                    put("version", currentVersion)
+                    put("title", siteName)
+                    put("aspect", aspect)
+                    put("duration_sec", 18)
+                    put("include_voiceover", voiceover)
+                    if (note.isNotBlank()) put("note", note.trim())
+                }
+                Backend.v1("/brand/motion/from-build", body)
+            }.onSuccess { created ->
+                job = created
+                bsToast(ctx, L("بدأ إخراج إعلان الموقع", "Started creating site ad"))
+            }.onFailure { e ->
+                val msg = formatMotionAdError(e.message) ?: L("تعذّر بدء الإعلان", "Failed to start ad")
+                startError = msg
+                bsToast(ctx, msg)
+            }
+            busy = false
+        }
+    }
+
+    val activeJobId = job.cleanStr("id")
+    val activeStatus = job.cleanStr("status")
+    LaunchedEffect(activeJobId, activeStatus, pollResumeTick) {
+        val id = activeJobId ?: return@LaunchedEffect
+        if (!isMotionActiveStatus(activeStatus) || preview) return@LaunchedEffect
+        var delayMs = 2000L
+        var consecutiveErrors = 0
+        var lastProg = job?.optInt("progress", -1) ?: -1
+        var lastEventCount = job?.optJSONArray("events")?.length() ?: 0
+        pollPaused = false
+        pollWarning = null
         while (true) {
-            delay(2800)
-            val next = runCatching { Backend.v1Get("/brand/motion/jobs/$id") }.getOrNull() ?: continue
-            job = next
-            if (next.optString("status") != "running") break
+            delay(delayMs)
+            val res = runCatching { Backend.v1Get("/brand/motion/jobs/$id") }
+            val next = res.getOrNull()
+            if (next != null) {
+                consecutiveErrors = 0
+                pollWarning = null
+                job = next
+                val nextStatus = next.cleanStr("status")
+                if (!isMotionActiveStatus(nextStatus)) break
+                val nextProg = next.optInt("progress", lastProg)
+                val nextEventCount = next.optJSONArray("events")?.length() ?: lastEventCount
+                if (nextProg != lastProg || nextEventCount != lastEventCount) {
+                    lastProg = nextProg
+                    lastEventCount = nextEventCount
+                    delayMs = 2000L
+                } else {
+                    delayMs = (delayMs * 3L / 2L).coerceAtMost(8000L)
+                }
+            } else {
+                consecutiveErrors++
+                delayMs = (delayMs * 2L).coerceAtMost(15000L)
+                if (consecutiveErrors >= 3) {
+                    pollWarning = L(
+                        "انقطع الاتصال مؤقتاً — جارٍ إعادة فحص حالة الإعلان…",
+                        "Connection hiccup — retrying status check…",
+                    )
+                }
+                if (consecutiveErrors >= 10) {
+                    pollPaused = true
+                    pollWarning = L(
+                        "تعذّر الوصول للسيرفر لمتابعة الحالة. اضغط متابعة الفحص أو إعادة المحاولة.",
+                        "Could not reach the server for status updates. Tap resume or retry.",
+                    )
+                    break
+                }
+            }
         }
     }
 
@@ -169,55 +293,99 @@ private fun formatBytes(bytes: Long): String = when {
             onChange = { note = it },
             hint = L("مثال: ركّز على سرعة الطلب والعرض الافتتاحي", "e.g. Highlight quick booking and the launch offer")
         )
-        val running = job?.optString("status") == "running"
+        val running = isMotionActiveStatus(activeStatus)
         BsBtn(
             text = L("أنشئ إعلان", "Create ad"),
-            onClick = {
-                if (preview) {
-                    bsToast(ctx, L("معاينة: أنشئ إعلان", "Preview: Create ad"))
-                    return@BsBtn
-                }
-                scope.launch {
-                    busy = true
-                    runCatching {
-                        val body = JSONObject().apply {
-                            put("project_id", pid)
-                            put("version", currentVersion)
-                            put("title", siteName)
-                            put("aspect", aspect)
-                            put("duration_sec", 18)
-                            put("include_voiceover", voiceover)
-                            if (note.isNotBlank()) put("note", note.trim())
-                        }
-                        Backend.v1("/brand/motion/from-build", body)
-                    }.onSuccess { created ->
-                        job = created
-                        bsToast(ctx, L("بدأ إخراج إعلان الموقع", "Started creating site ad"))
-                    }.onFailure { e ->
-                        bsToast(ctx, e.message ?: L("تعذّر بدء الإعلان", "Failed to start ad"))
-                    }
-                    busy = false
-                }
-            },
+            onClick = ::startMotionAd,
             primary = true,
             busy = busy || running,
             enabled = !busy && !running,
             modifier = Modifier.fillMaxWidth()
         )
+        startError?.let { msg ->
+            BsError(msg, onRetry = ::startMotionAd)
+        }
         job?.let { j ->
-            val st = j.optString("status")
-            val prog = j.optInt("progress", 0)
-            val err = j.optString("error").takeIf { it.isNotBlank() }
-            val videoUrl = j.optString("video_url").takeIf { it.isNotBlank() }
+            val st = j.cleanStr("status") ?: "running"
+            val prog = j.optInt("progress", 0).coerceIn(0, 100)
+            val err = formatMotionAdError(j.cleanStr("error"))
+            val videoUrl = j.cleanStr("video_url")?.takeIf { it.startsWith("http") }
             val events = j.optJSONArray("events")
-            val lastEvent = if (events != null && events.length() > 0) events.optJSONObject(events.length() - 1)?.optString("text") else null
-            Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(W.zinc50).padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                    Text(j.optJSONObject("plan")?.optString("title")?.takeIf { it.isNotBlank() } ?: L("إعلان الموقع", "Site ad"), color = W.ink, fontSize = 12.sp, fontWeight = FontWeight.Bold)
-                    Text(if (st == "running") "$prog%" else if (st == "done") L("جاهز ✓", "Ready ✓") else st, color = W.muted, fontSize = 11.sp)
+            val lastEvObj = if (events != null && events.length() > 0) events.optJSONObject(events.length() - 1) else null
+            val lastEventText = lastEvObj.cleanStr("text")?.let(::brand)
+            val lastStage = lastEvObj.cleanStr("stage") ?: j.cleanStr("stage")
+            val stageText = lastEventText ?: motionStageLabel(lastStage ?: st, prog)
+            val planTitle = j.optJSONObject("plan").cleanStr("title") ?: L("إعلان الموقع", "Site ad")
+            val statusBadge = when {
+                isMotionActiveStatus(st) -> "$prog%"
+                st == "done" || st == "completed" || st == "ready" -> L("جاهز ✓", "Ready ✓")
+                st == "cancelled" -> L("ملغى", "Cancelled")
+                isMotionFailedStatus(st) -> L("فشل", "Failed")
+                else -> motionStageLabel(st, prog)
+            }
+            Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(W.zinc50).padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                    Text(planTitle, color = W.ink, fontSize = 12.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+                    Spacer(Modifier.width(8.dp))
+                    Text(statusBadge, color = if (isMotionFailedStatus(st)) W.rose else W.muted, fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
                 }
-                if (!lastEvent.isNullOrBlank()) Text(lastEvent, color = W.muted, fontSize = 11.sp)
-                if (err != null) Text(err, color = W.rose, fontSize = 11.sp)
+                if (isMotionActiveStatus(st)) {
+                    LinearProgressIndicator(
+                        progress = { (prog / 100f).coerceIn(0.04f, 1f) },
+                        modifier = Modifier.fillMaxWidth().height(5.dp).clip(RoundedCornerShape(4.dp)),
+                        color = W.ink,
+                        trackColor = W.line,
+                    )
+                }
+                if (stageText.isNotBlank()) {
+                    Text(stageText, color = W.muted, fontSize = 11.sp, lineHeight = 16.sp)
+                }
+                pollWarning?.let { warn ->
+                    Text(warn, color = W.muted, fontSize = 11.sp, lineHeight = 16.sp)
+                }
+                if (err != null) {
+                    Text(err, color = W.rose, fontSize = 11.sp, lineHeight = 16.sp)
+                }
+                if (isMotionActiveStatus(st)) {
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        if (pollPaused) {
+                            BsBtn(
+                                text = L("متابعة الفحص", "Resume check"),
+                                onClick = { pollResumeTick++ },
+                                primary = true,
+                                modifier = Modifier.weight(1f),
+                            )
+                        }
+                        if (!preview && activeJobId != null) {
+                            BsBtn(
+                                text = L("إيقاف", "Cancel"),
+                                onClick = {
+                                    if (cancelling) return@BsBtn
+                                    scope.launch {
+                                        cancelling = true
+                                        runCatching { Backend.v1("/brand/motion/jobs/$activeJobId/cancel", JSONObject()) }
+                                            .onSuccess { bsToast(ctx, L("تم طلب الإيقاف", "Cancellation requested")) }
+                                            .onFailure { e -> bsToast(ctx, formatMotionAdError(e.message) ?: L("تعذّر الإيقاف", "Cancel failed")) }
+                                        cancelling = false
+                                    }
+                                },
+                                busy = cancelling,
+                                danger = true,
+                                modifier = Modifier.weight(1f),
+                            )
+                        }
+                    }
+                }
+                if (isMotionFailedStatus(st)) {
+                    BsBtn(
+                        text = L("إعادة المحاولة", "Retry"),
+                        onClick = ::startMotionAd,
+                        primary = true,
+                        busy = busy,
+                        enabled = !busy,
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                }
                 if (videoUrl != null) {
                     BsBtn(L("فتح وتنزيل الإعلان (MP4)", "Open & download ad (MP4)"), {
                         runCatching { ctx.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(videoUrl))) }

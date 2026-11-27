@@ -1016,6 +1016,7 @@ fun fmtTime(ms: Long): String = keepLatn(SimpleDateFormat(tr(R.string.s_ac20e283
     var botBetaOpen by remember { mutableStateOf(false) }
     var botMemoryOpen by remember { mutableStateOf(false) }
     var botTasksOpen by remember { mutableStateOf(false) }
+    var botSkillsOpen by remember { mutableStateOf(false) }
     var confirmOut by remember { mutableStateOf(false) }
     Column(Modifier.fillMaxSize().verticalScroll(sc).padding(horizontal = 16.dp).padding(bottom = 28.dp)) {
         if (!focusCredits && !focusStore) SettingsIdentity(preview)
@@ -1052,6 +1053,10 @@ fun fmtTime(ms: Long): String = keepLatn(SimpleDateFormat(tr(R.string.s_ac20e283
                 if (BotFeatureFlags.tasksScreenEnabled) {
                     SetDivider()
                     SetRow(if (Lang.en) "Tasks & queues" else "المهام والطوابير", Icons.Outlined.PlaylistPlay, if (Lang.en) "Running, waiting & failed tasks with resume" else "الجارية والمعلقة والفاشلة مع استئناف") { botTasksOpen = true }
+                }
+                if (BotFeatureFlags.skillsEnabled) {
+                    SetDivider()
+                    SetRow(if (Lang.en) "Skills catalog" else "كتالوج المهارات", Icons.Outlined.AutoAwesome, if (Lang.en) "Official & user skills with enable/disable" else "المهارات الرسمية ومهاراتك مع التفعيل والتعطيل") { botSkillsOpen = true }
                 }
             }
         }
@@ -1097,6 +1102,7 @@ fun fmtTime(ms: Long): String = keepLatn(SimpleDateFormat(tr(R.string.s_ac20e283
     if (botBetaOpen && BotFeatureFlags.anyBotFlagEnabled) BotBetaSheet(preview) { botBetaOpen = false }
     if (botMemoryOpen && BotFeatureFlags.memoryEnabled) BotMemoryScreenSheet(preview) { botMemoryOpen = false }
     if (botTasksOpen && BotFeatureFlags.tasksScreenEnabled) BotTasksScreenSheet(preview) { botTasksOpen = false }
+    if (botSkillsOpen && BotFeatureFlags.skillsEnabled) BotSkillsCatalogSheet(preview) { botSkillsOpen = false }
     if (confirmOut) {
         val email = if (preview) "demo@example.com" else (Backend.auth?.currentUser?.email ?: "")
         AlertDialog({ confirmOut = false },

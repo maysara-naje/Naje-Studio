@@ -38,6 +38,7 @@ object ActiveSkill { var id by mutableStateOf<String?>(null); var name by mutabl
 @OptIn(ExperimentalMaterial3Api::class, androidx.compose.foundation.ExperimentalFoundationApi::class)
 @Composable fun SkillsSheet(history: JSONArray? = null, onDismiss: () -> Unit) {
     val ctx = LocalContext.current; var q by remember { mutableStateOf("") }; var inspect by remember { mutableStateOf<JSONObject?>(null) }
+    var botCatalogOpen by remember { mutableStateOf(false) }
     var tab by remember { mutableIntStateOf(if (PreviewFlags.sub == "skills-validate") 1 else 0) }
     val results = remember(q) { runCatching { CvJs.arr(ctx, "SKILLS.discoverSkills", q, JSONObject().put("limit", 20)) }.getOrDefault(JSONArray()).let { a -> (0 until a.length()).map { a.getJSONObject(it) } } }
     ModalBottomSheet(onDismiss, containerColor = Tile) {
@@ -48,6 +49,11 @@ object ActiveSkill { var id by mutableStateOf<String?>(null); var name by mutabl
                 Icon(androidx.compose.material.icons.Icons.Outlined.AutoAwesome, null, Modifier.size(18.dp), tint = W.ink); Spacer(Modifier.width(10.dp))
                 Column(Modifier.weight(1f)) { Text(if (Lang.en) "My skills · Skill creator" else "مهاراتي · صانع المهارات", color = W.ink, fontWeight = FontWeight.SemiBold, fontSize = 14.sp)
                     Text(if (Lang.en) "Make one from this conversation, test it, use it here" else "اعمل مهارة من هالمحادثة، جرّبها، واستعملها هون", color = W.muted, fontSize = 12.sp) } }
+            // Flag-gated Bot Skills Catalog (official + user skills with enable/disable, P05-03 / P05-04).
+            if (BotFeatureFlags.skillsEnabled) {
+                Spacer(Modifier.height(8.dp))
+                BotSkillsEntryBanner(onOpen = { botCatalogOpen = true })
+            }
             TabRow(tab, containerColor = androidx.compose.ui.graphics.Color.Transparent, modifier = Modifier.padding(vertical = 8.dp)) {
                 Tab(tab == 0, { tab = 0 }, text = { Text(tr(R.string.sk_discover)) }); Tab(tab == 1, { tab = 1 }, text = { Text(tr(R.string.sk_validate)) }) }
             if (tab == 0) {
@@ -67,6 +73,13 @@ object ActiveSkill { var id by mutableStateOf<String?>(null); var name by mutabl
     inspect?.let { m -> val clip = LocalClipboardManager.current; AlertDialog({ inspect = null }, confirmButton = { TextButton({ clip.setText(AnnotatedString(m.optJSONObject("skill")?.optString("id").orEmpty())); inspect = null }) { Text(tr(R.string.sk_copy_id)) } },
         title = { Text(m.optJSONObject("skill")?.optString("id").orEmpty(), fontFamily = FontFamily.Monospace, fontSize = 15.sp) },
         text = { Text(m.toString(2), Modifier.heightIn(max = 420.dp).verticalScroll(rememberScrollState()).horizontalScroll(rememberScrollState()), fontFamily = FontFamily.Monospace, fontSize = 11.sp, color = Ink, softWrap = false) }) }
+    if (botCatalogOpen && BotFeatureFlags.skillsEnabled) {
+        BotSkillsCatalogSheet(
+            preview = false,
+            history = history,
+            onDismiss = { botCatalogOpen = false },
+        )
+    }
 }
 
 @Composable private fun ValidatePane() {

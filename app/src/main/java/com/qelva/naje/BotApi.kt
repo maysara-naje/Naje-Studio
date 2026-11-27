@@ -154,6 +154,21 @@ object BotFeatureFlags {
         return flagMap.any { (k, v) -> k.startsWith("NAJE_BOT_") && v }
     }
 
+    /**
+     * True when the server enables the Naje Bot Skills Catalog & SKILL.md upgrade (`P05-03`, `P05-04`, `P05-07`).
+     * Respects explicit `NAJE_BOT_SKILLS` / `NAJE_BOT_SKILLS_CATALOG` / `NAJE_BOT_SKILL_GATE` overrides,
+     * falling back to [anyBotFlagEnabled]. Default OFF when no `NAJE_BOT_*` flags are active.
+     */
+    val skillsEnabled: Boolean
+        get() = isSkillsEnabled(flags)
+
+    fun isSkillsEnabled(flagMap: Map<String, Boolean>): Boolean {
+        flagMap["NAJE_BOT_SKILLS"]?.let { return it }
+        flagMap["NAJE_BOT_SKILLS_CATALOG"]?.let { return it }
+        flagMap["NAJE_BOT_SKILL_GATE"]?.let { return it }
+        return flagMap.any { (k, v) -> k.startsWith("NAJE_BOT_") && v }
+    }
+
     fun isEnabled(key: String): Boolean = flags[key] == true
 
     fun clear() {
@@ -1323,5 +1338,304 @@ object BotApi {
             comingSoonAr = "قائمة مهام المحادثة قريباً على حسابك.",
             comingSoonEn = "Conversation todos are coming soon.",
         ) { json -> parseBotTodoList(json) }
+    }
+
+    // ── Bot Skills Catalog, Quarantine & Version Rollback (P05-03, P05-04, P05-07) ─
+
+    /**
+     * Lists official + user skills with enable/disable state, quarantine status, and versions.
+     * Tries unified `GET /api/bot/skills` first; if not mounted yet, combines existing
+     * `GET /api/skills/discover` (official) + `GET /v1/skills` (user) without crashing.
+     */
+    suspend fun listBotSkillsCatalog(
+        source: BotSkillSource? = null,
+        query: String? = null,
+        botId: String? = null,
+        limit: Int = 60,
+    ): BotApiResult<List<BotCatalogSkill>> {
+        val clampedLimit = limit.coerceIn(1, 100)
+        val primary = executeJson(
+            method = "GET",
+            url = buildUrl(
+                "/api/bot/skills",
+                mapOf(
+                    "source" to source?.wire,
+                    "q" to query?.trim()?.takeIf { it.isNotEmpty() },
+                    "botId" to botId?.trim()?.takeIf { it.isNotEmpty() },
+                    "limit" to clampedLimit.toString(),
+                ),
+            ),
+            comingSoonAr = "كتالوج مهارات ناجي بوت قريباً على حسابك.",
+            comingSoonEn = "Naje Bot skills catalog is coming soon.",
+        ) { json -> parseBotSkillList(json) }
+
+        if (primary !is BotApiResult.ComingSoon) return primary
+
+        // Fallback to existing live endpoints: `/api/skills/discover` (official) + `/v1/skills` (user).
+        val merged = linkedMapOf<String, BotCatalogSkill>()
+        var anySucceeded = false
+        var firstError: BotApiResult.Error? = null
+
+        if (source == null || source == BotSkillSource.OFFICIAL) {
+            val officialRes = executeJson(
+                method = "GET",
+                url = buildUrl(
+                    "/api/skills/discover",
+                    mapOf(
+                        "q" to query?.trim()?.takeIf { it.isNotEmpty() },
+                        "limit" to clampedLimit.toString(),
+                    ),
+                ),
+                comingSoonAr = "كتالوج المهارات الرسمية قريباً على حسابك.",
+                comingSoonEn = "Official skills catalog is coming soon.",
+            ) { json -> parseBotSkillList(json, defaultSource = BotSkillSource.OFFICIAL) }
+            when (officialRes) {
+                is BotApiResult.Success -> {
+                    anySucceeded = true
+                    officialRes.data.forEach { merged[it.id] = it }
+                }
+                is BotApiResult.Error -> if (firstError == null) firstError = officialRes
+                is BotApiResult.ComingSoon -> Unit
+            }
+        }
+
+        if (source == null || source == BotSkillSource.USER) {
+            val userRes = executeJson(
+                method = "GET",
+                url = buildUrl("/v1/skills"),
+                comingSoonAr = "مهارات المستخدم قريباً على حسابك.",
+                comingSoonEn = "User skills are coming soon.",
+            ) { json -> parseBotSkillList(json, defaultSource = BotSkillSource.USER) }
+            when (userRes) {
+                is BotApiResult.Success -> {
+                    anySucceeded = true
+                    userRes.data.forEach { merged[it.id] = it }
+                }
+                is BotApiResult.Error -> if (firstError == null) firstError = userRes
+                is BotApiResult.ComingSoon -> Unit
+            }
+        }
+
+        if (anySucceeded) {
+            val sorted = merged.values.sortedWith(
+                compareBy<BotCatalogSkill> { if (it.source == BotSkillSource.USER) 0 else 1 }
+                    .thenByDescending { it.enabled }
+                    .thenByDescending { it.updatedAt },
+            )
+            return BotApiResult.Success(sorted)
+        }
+        return firstError ?: BotApiResult.ComingSoon(
+            messageAr = "كتالوج مهارات ناجي بوت قريباً على حسابك.",
+            messageEn = "Naje Bot skills catalog is coming soon.",
+        )
+    }
+
+    /**
+     * Toggles a skill's enabled state (`P05-03`, `P05-04`).
+     * Tries `PATCH /api/bot/skills/:id`, then `POST /api/skills/:id/toggle`, and for user skills `PATCH /v1/skills/:id`.
+     */
+    suspend fun setBotSkillEnabled(
+        skillId: String,
+        enabled: Boolean,
+        source: BotSkillSource = BotSkillSource.USER,
+        botId: String? = null,
+    ): BotApiResult<Boolean> {
+        val cleanId = skillId.trim()
+        if (cleanId.isEmpty()) {
+            return BotApiResult.Error(BotArabicErrors.resolve(code = "invalid_input"), 400)
+        }
+        val safeId = URLEncoder.encode(cleanId, "UTF-8")
+        val body = JSONObject().put("enabled", enabled).apply {
+            botId?.trim()?.takeIf { it.isNotEmpty() }?.let { put("botId", it) }
+        }
+
+        val primary = executeJson(
+            method = "PATCH",
+            url = buildUrl("/api/bot/skills/$safeId"),
+            body = body,
+            comingSoonAr = "تفعيل وتعطيل المهارات قريباً على حسابك.",
+            comingSoonEn = "Enabling or disabling skills is coming soon.",
+        ) { json -> json.optBoolean("enabled", enabled) }
+        if (primary !is BotApiResult.ComingSoon) return primary
+
+        val toggleRoute = executeJson(
+            method = "POST",
+            url = buildUrl("/api/skills/$safeId/toggle"),
+            body = body,
+            comingSoonAr = "تفعيل وتعطيل المهارات قريباً على حسابك.",
+            comingSoonEn = "Enabling or disabling skills is coming soon.",
+        ) { json -> json.optBoolean("enabled", enabled) }
+        if (toggleRoute !is BotApiResult.ComingSoon) return toggleRoute
+
+        if (source == BotSkillSource.USER || cleanId.startsWith("us_")) {
+            return executeJson(
+                method = "PATCH",
+                url = buildUrl("/v1/skills/$safeId"),
+                body = JSONObject().put("enabled", enabled),
+                comingSoonAr = "تفعيل وتعطيل المهارات قريباً على حسابك.",
+                comingSoonEn = "Enabling or disabling skills is coming soon.",
+            ) { json -> json.optBoolean("enabled", enabled) }
+        }
+
+        return BotApiResult.ComingSoon(
+            messageAr = "تفعيل وتعطيل المهارات الرسمية قريباً على حسابك.",
+            messageEn = "Toggling official skills is coming soon.",
+        )
+    }
+
+    /** Fetches a single skill's detail (SKILL.md fields, quarantine report, and version history). */
+    suspend fun getBotSkillDetail(
+        skillId: String,
+        source: BotSkillSource = BotSkillSource.USER,
+    ): BotApiResult<BotCatalogSkill> {
+        val cleanId = skillId.trim()
+        if (cleanId.isEmpty()) {
+            return BotApiResult.Error(BotArabicErrors.resolve(code = "invalid_input"), 400)
+        }
+        val safeId = URLEncoder.encode(cleanId, "UTF-8")
+
+        val primary = executeJson(
+            method = "GET",
+            url = buildUrl("/api/bot/skills/$safeId"),
+            comingSoonAr = "تفاصيل المهارة قريباً على حسابك.",
+            comingSoonEn = "Skill details are coming soon.",
+        ) { json ->
+            val obj = json.optJSONObject("skill") ?: json
+            parseBotCatalogSkill(obj, defaultSource = source) ?: error("invalid_skill")
+        }
+        if (primary !is BotApiResult.ComingSoon) return primary
+
+        val fallbackPath = if (source == BotSkillSource.USER || cleanId.startsWith("us_")) {
+            "/v1/skills/$safeId"
+        } else {
+            "/api/skills/$safeId"
+        }
+        return executeJson(
+            method = "GET",
+            url = buildUrl(fallbackPath),
+            comingSoonAr = "تفاصيل المهارة قريباً على حسابك.",
+            comingSoonEn = "Skill details are coming soon.",
+        ) { json ->
+            val obj = json.optJSONObject("skill") ?: json
+            parseBotCatalogSkill(obj, defaultSource = source) ?: error("invalid_skill")
+        }
+    }
+
+    /**
+     * Fetches version history for a skill (`P05-07`).
+     * Tries `GET /api/skills/:id/versions` then `GET /api/bot/skills/:id/versions`.
+     */
+    suspend fun listSkillVersions(
+        skillId: String,
+        currentVersion: Int = 1,
+    ): BotApiResult<List<BotSkillVersion>> {
+        val cleanId = skillId.trim()
+        if (cleanId.isEmpty()) {
+            return BotApiResult.Error(BotArabicErrors.resolve(code = "invalid_input"), 400)
+        }
+        val safeId = URLEncoder.encode(cleanId, "UTF-8")
+
+        val primary = executeJson(
+            method = "GET",
+            url = buildUrl("/api/skills/$safeId/versions"),
+            comingSoonAr = "سجل نسخ المهارة قريباً على حسابك.",
+            comingSoonEn = "Skill version history is coming soon.",
+        ) { json -> parseBotSkillVersions(json, currentVersion = currentVersion) }
+        if (primary !is BotApiResult.ComingSoon) return primary
+
+        return executeJson(
+            method = "GET",
+            url = buildUrl("/api/bot/skills/$safeId/versions"),
+            comingSoonAr = "سجل نسخ المهارة قريباً على حسابك.",
+            comingSoonEn = "Skill version history is coming soon.",
+        ) { json -> parseBotSkillVersions(json, currentVersion = currentVersion) }
+    }
+
+    /**
+     * Rolls back a skill to a previous version (`P05-07`, `bot-s08`).
+     * Calls `POST /api/skills/:id/rollback/:version` first, falls back to
+     * `POST /api/bot/skills/:id/rollback/:version`, and if neither is mounted yet
+     * and [fallbackSnapshot] includes body/when content, applies a versioned `PATCH /v1/skills/:id`.
+     */
+    suspend fun rollbackSkillVersion(
+        skillId: String,
+        targetVersion: Int,
+        fallbackSnapshot: BotSkillVersion? = null,
+    ): BotApiResult<JSONObject> {
+        val cleanId = skillId.trim()
+        if (cleanId.isEmpty() || targetVersion < 1) {
+            return BotApiResult.Error(BotArabicErrors.resolve(code = "invalid_input"), 400)
+        }
+        val safeId = URLEncoder.encode(cleanId, "UTF-8")
+        val body = JSONObject().put("version", targetVersion)
+
+        val primary = executeJson(
+            method = "POST",
+            url = buildUrl("/api/skills/$safeId/rollback/$targetVersion"),
+            body = body,
+            comingSoonAr = "استرجاع نسخ المهارة قريباً على حسابك.",
+            comingSoonEn = "Skill version rollback is coming soon.",
+        ) { json -> json.optJSONObject("skill") ?: json }
+        if (primary !is BotApiResult.ComingSoon) return primary
+
+        val secondary = executeJson(
+            method = "POST",
+            url = buildUrl("/api/bot/skills/$safeId/rollback/$targetVersion"),
+            body = body,
+            comingSoonAr = "استرجاع نسخ المهارة قريباً على حسابك.",
+            comingSoonEn = "Skill version rollback is coming soon.",
+        ) { json -> json.optJSONObject("skill") ?: json }
+        if (secondary !is BotApiResult.ComingSoon) return secondary
+
+        if (fallbackSnapshot != null && fallbackSnapshot.body.isNotBlank() && fallbackSnapshot.whenText.isNotBlank()) {
+            val patchBody = JSONObject()
+                .put("when", fallbackSnapshot.whenText)
+                .put("description", fallbackSnapshot.whenText)
+                .put("body", fallbackSnapshot.body)
+                .put("rollback_from_version", targetVersion)
+                .put("note", "استرجاع النسخة v$targetVersion")
+            if (fallbackSnapshot.tools.isNotEmpty()) {
+                patchBody.put("tools", JSONArray(fallbackSnapshot.tools))
+            }
+            return executeJson(
+                method = "PATCH",
+                url = buildUrl("/v1/skills/$safeId"),
+                body = patchBody,
+                comingSoonAr = "استرجاع نسخ المهارة قريباً على حسابك.",
+                comingSoonEn = "Skill version rollback is coming soon.",
+            ) { it }
+        }
+
+        return BotApiResult.ComingSoon(
+            messageAr = "استرجاع نسخ المهارة قريباً على حسابك.",
+            messageEn = "Skill version rollback is coming soon.",
+        )
+    }
+
+    /**
+     * Fetches quarantine evaluation status for a user/imported skill (`P05-04`).
+     * Tries `GET /api/skills/:id/quarantine`, then `GET /api/bot/skills/:id/quarantine`.
+     */
+    suspend fun getSkillQuarantineStatus(skillId: String): BotApiResult<BotSkillQuarantineReport> {
+        val cleanId = skillId.trim()
+        if (cleanId.isEmpty()) {
+            return BotApiResult.Error(BotArabicErrors.resolve(code = "invalid_input"), 400)
+        }
+        val safeId = URLEncoder.encode(cleanId, "UTF-8")
+
+        val primary = executeJson(
+            method = "GET",
+            url = buildUrl("/api/skills/$safeId/quarantine"),
+            comingSoonAr = "حالة فحص الحجر للمهارة قريباً على حسابك.",
+            comingSoonEn = "Skill quarantine status is coming soon.",
+        ) { json -> parseBotQuarantineReport(json) }
+        if (primary !is BotApiResult.ComingSoon) return primary
+
+        return executeJson(
+            method = "GET",
+            url = buildUrl("/api/bot/skills/$safeId/quarantine"),
+            comingSoonAr = "حالة فحص الحجر للمهارة قريباً على حسابك.",
+            comingSoonEn = "Skill quarantine status is coming soon.",
+        ) { json -> parseBotQuarantineReport(json) }
     }
 }

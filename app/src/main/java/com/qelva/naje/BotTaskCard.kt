@@ -486,6 +486,7 @@ fun BotBetaSheet(
     var computerControlsOpen by remember { mutableStateOf(false) }
     var memorySheetOpen by remember { mutableStateOf(false) }
     var tasksSheetOpen by remember { mutableStateOf(false) }
+    var skillsSheetOpen by remember { mutableStateOf(false) }
 
     fun loadTasks() {
         if (preview) return
@@ -642,6 +643,10 @@ fun BotBetaSheet(
                     botId = botId,
                     preview = preview,
                 )
+            }
+
+            if (BotFeatureFlags.skillsEnabled || preview) {
+                BotSkillsEntryBanner(onOpen = { skillsSheetOpen = true })
             }
 
             if ((BotFeatureFlags.todosEnabled || preview) && todos.isNotEmpty()) {
@@ -815,6 +820,13 @@ fun BotBetaSheet(
             botId = botId,
             initialFilter = taskFilter,
             onDismiss = { tasksSheetOpen = false },
+        )
+    }
+    if (skillsSheetOpen && (BotFeatureFlags.skillsEnabled || preview)) {
+        BotSkillsCatalogSheet(
+            preview = preview,
+            botId = botId,
+            onDismiss = { skillsSheetOpen = false },
         )
     }
 }

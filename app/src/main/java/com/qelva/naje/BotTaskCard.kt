@@ -494,6 +494,7 @@ fun BotBetaSheet(
     var connectorsSheetOpen by remember { mutableStateOf(false) }
     var vaultSheetOpen by remember { mutableStateOf(false) }
     var approvalsSheetOpen by remember { mutableStateOf(false) }
+    var channelsSheetTab by remember { mutableStateOf<BotChannelsTab?>(null) }
 
     fun loadTasks() {
         if (preview) return
@@ -753,6 +754,10 @@ fun BotBetaSheet(
                 }
             }
 
+            if (BotFeatureFlags.channelsHubEnabled || preview) {
+                BotChannelsEntryBanner(onOpen = { channelsSheetTab = it }, preview = preview)
+            }
+
             if ((BotFeatureFlags.todosEnabled || preview) && todos.isNotEmpty()) {
                 BotTodosPanel(todos = todos)
             }
@@ -958,5 +963,15 @@ fun BotBetaSheet(
             botId = botId,
             onDismiss = { approvalsSheetOpen = false },
         )
+    }
+    channelsSheetTab?.let { tab ->
+        if (BotFeatureFlags.channelsHubEnabled || preview) {
+            BotChannelsScreenSheet(
+                preview = preview,
+                botId = botId,
+                initialTab = tab,
+                onDismiss = { channelsSheetTab = null },
+            )
+        }
     }
 }

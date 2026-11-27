@@ -1,4 +1,7 @@
 import java.util.Properties
+import javax.xml.parsers.DocumentBuilderFactory
+import org.gradle.api.GradleException
+import org.w3c.dom.Element
 plugins { id("com.android.application"); id("org.jetbrains.kotlin.android"); id("org.jetbrains.kotlin.plugin.compose"); id("io.github.takahirom.roborazzi"); id("com.google.gms.google-services") }
 val lp = Properties().apply { rootProject.file("local.properties").takeIf { it.exists() }?.inputStream()?.use { load(it) } }
 android {
@@ -44,4 +47,79 @@ dependencies {
   implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.9.0")
   implementation("org.jetbrains.kotlinx:kotlinx-coroutines-play-services:1.9.0")
   implementation("com.android.billingclient:billing-ktx:8.0.0")
+}
+
+// ── Naje Security & Copy Guards (P08-09) ─────────────────────────────────────
+val checkManifestPermissions by tasks.registering {
+  group = "verification"
+  description = "Fails if any AndroidManifest declares forbidden SMS/Call/CallLog/Contacts/Location permissions (P08-09)."
+  val overrideManifestPath = providers.gradleProperty("permissionGuardManifest")
+  val srcDir = file("src")
+  doLast {
+    val ownerDecisionRequired = setOf(
+      "android.permission.READ_SMS",
+      "android.permission.SEND_SMS",
+      "android.permission.RECEIVE_SMS",
+      "android.permission.RECEIVE_MMS",
+      "android.permission.RECEIVE_WAP_PUSH",
+      "android.permission.CALL_PHONE",
+      "android.permission.READ_CALL_LOG",
+      "android.permission.WRITE_CALL_LOG",
+      "android.permission.PROCESS_OUTGOING_CALLS",
+      "android.permission.ANSWER_PHONE_CALLS",
+      "android.permission.READ_PHONE_NUMBERS",
+      "android.permission.READ_PHONE_STATE",
+    )
+    val botLaneForbidden = setOf(
+      "android.permission.READ_CONTACTS",
+      "android.permission.WRITE_CONTACTS",
+      "android.permission.ACCESS_FINE_LOCATION",
+      "android.permission.ACCESS_COARSE_LOCATION",
+      "android.permission.ACCESS_BACKGROUND_LOCATION",
+    )
+    val manifests = if (overrideManifestPath.isPresent) {
+      listOf(file(overrideManifestPath.get()))
+    } else {
+      srcDir.listFiles()
+        ?.map { it.resolve("AndroidManifest.xml") }
+        ?.filter { it.isFile }
+        ?.sortedBy { it.path }
+        ?: emptyList()
+    }
+    if (manifests.isEmpty()) {
+      throw GradleException("checkManifestPermissions: no AndroidManifest.xml files found to inspect.")
+    }
+    val dbf = DocumentBuilderFactory.newInstance().apply { isNamespaceAware = true }
+    val androidNs = "http://schemas.android.com/apk/res/android"
+    val violations = mutableListOf<String>()
+    for (manifest in manifests) {
+      if (!manifest.isFile) {
+        violations += "Manifest not found: ${manifest.path}"
+        continue
+      }
+      val doc = dbf.newDocumentBuilder().parse(manifest)
+      for (tag in listOf("uses-permission", "uses-permission-sdk-23")) {
+        val nodes = doc.getElementsByTagName(tag)
+        for (i in 0 until nodes.length) {
+          val el = nodes.item(i) as? Element ?: continue
+          val perm = el.getAttributeNS(androidNs, "name").ifBlank { el.getAttribute("android:name") }.trim()
+          if (perm in ownerDecisionRequired) {
+            violations += "${manifest.path}: forbidden permission $perm (owner written decision required — P08-09)"
+          } else if (perm in botLaneForbidden) {
+            violations += "${manifest.path}: forbidden dangerous permission $perm (blocked by Bot lane privacy policy)"
+          }
+        }
+      }
+    }
+    if (violations.isNotEmpty()) {
+      throw GradleException(
+        "Manifest permission guard FAILED (P08-09):\n" + violations.joinToString("\n") { "  - $it" }
+      )
+    }
+    logger.lifecycle("checkManifestPermissions PASSED (${manifests.size} manifest(s) checked).")
+  }
+}
+
+tasks.matching { it.name == "check" }.configureEach {
+  dependsOn(checkManifestPermissions)
 }

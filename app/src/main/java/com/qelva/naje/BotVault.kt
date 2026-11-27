@@ -1622,3 +1622,524 @@ fun BotVaultItemEditorSheet(
         }
     }
 }
+
+
+// ── Secure In-Chat Form Card (P08-02) ────────────────────────────────────────
+// Password / OTP / PIN fields rendered with FLAG_SECURE; values are held ONLY in
+// ephemeral in-memory state (never rememberSaveable, never chat state/history/memory/logs)
+// and posted directly to `POST /api/bot/forms/:id`, then wiped immediately.
+
+enum class BotSecureFormFieldKind(val wire: String) {
+    PASSWORD("password"),
+    OTP("otp"),
+    PIN("pin"),
+    SECRET("secret"),
+    EMAIL("email"),
+    TEXT("text");
+
+    val isMaskedByDefault: Boolean
+        get() = this == PASSWORD || this == OTP || this == PIN || this == SECRET
+
+    val isNumeric: Boolean
+        get() = this == OTP || this == PIN
+
+    fun defaultLabel(en: Boolean = Lang.en): String = when (this) {
+        PASSWORD -> if (en) "Password" else "كلمة المرور"
+        OTP -> if (en) "One-time code (OTP)" else "رمز التحقق (OTP)"
+        PIN -> if (en) "PIN code" else "الرمز السري"
+        SECRET -> if (en) "Secret value" else "قيمة سرّية"
+        EMAIL -> if (en) "Email" else "البريد الإلكتروني"
+        TEXT -> if (en) "Value" else "القيمة"
+    }
+
+    companion object {
+        fun fromWire(raw: String?): BotSecureFormFieldKind = when (raw?.trim()?.lowercase()) {
+            "password", "pass", "pwd" -> PASSWORD
+            "otp", "code", "2fa", "mfa", "totp", "sms_code", "verification_code" -> OTP
+            "pin", "passcode" -> PIN
+            "secret", "token", "api_key", "key" -> SECRET
+            "email" -> EMAIL
+            else -> TEXT
+        }
+    }
+}
+
+data class BotSecureFormField(
+    val name: String,
+    val kind: BotSecureFormFieldKind = BotSecureFormFieldKind.PASSWORD,
+    val labelAr: String = "",
+    val labelEn: String = "",
+    val placeholderAr: String = "",
+    val placeholderEn: String = "",
+    val required: Boolean = true,
+    val maxLength: Int = 128,
+) {
+    fun label(en: Boolean = Lang.en): String {
+        val raw = if (en) labelEn.ifBlank { labelAr } else labelAr.ifBlank { labelEn }
+        return sanitizeBotCopy(raw).ifBlank { kind.defaultLabel(en) }
+    }
+
+    fun placeholder(en: Boolean = Lang.en): String {
+        val raw = if (en) placeholderEn.ifBlank { placeholderAr } else placeholderAr.ifBlank { placeholderEn }
+        return sanitizeBotCopy(raw)
+    }
+}
+
+data class BotSecureFormRequest(
+    val formId: String,
+    val botId: String = "",
+    val taskId: String = "",
+    val titleAr: String = "",
+    val titleEn: String = "",
+    val reasonAr: String = "",
+    val reasonEn: String = "",
+    val targetSite: String = "",
+    val fields: List<BotSecureFormField> = emptyList(),
+    val allowSaveToVault: Boolean = false,
+    val expiresAt: Long = 0L,
+) {
+    fun title(en: Boolean = Lang.en): String {
+        val raw = if (en) titleEn.ifBlank { titleAr } else titleAr.ifBlank { titleEn }
+        return sanitizeBotCopy(raw).ifBlank { if (en) "Secure input required" else "مطلوب إدخال بيانات آمنة" }
+    }
+
+    fun reason(en: Boolean = Lang.en): String {
+        val raw = if (en) reasonEn.ifBlank { reasonAr } else reasonAr.ifBlank { reasonEn }
+        return sanitizeBotCopy(raw)
+    }
+}
+
+data class BotSecureFormSubmitResult(
+    val formId: String,
+    val ok: Boolean,
+    val savedToVault: Boolean = false,
+    val messageAr: String = "",
+    val messageEn: String = "",
+)
+
+fun parseBotSecureFormRequest(
+    json: JSONObject,
+    fallbackBotId: String? = null,
+    fallbackTaskId: String? = null,
+): BotSecureFormRequest? {
+    val formId = json.vStr("formId", "form_id", "id")
+    if (formId.isEmpty()) return null
+    val fieldsArr = json.optJSONArray("fields") ?: JSONArray()
+    val fields = buildList {
+        for (i in 0 until fieldsArr.length()) {
+            val item = fieldsArr.opt(i)
+            when (item) {
+                is JSONObject -> {
+                    val name = item.vStr("name", "key", "id").ifBlank { "field_$i" }
+                    val kind = BotSecureFormFieldKind.fromWire(item.vStr("kind", "type", "inputType").ifBlank { name })
+                    add(
+                        BotSecureFormField(
+                            name = name,
+                            kind = kind,
+                            labelAr = sanitizeBotCopy(item.vStr("labelAr", "label_ar", "label")),
+                            labelEn = sanitizeBotCopy(item.vStr("labelEn", "label_en", "label")),
+                            placeholderAr = sanitizeBotCopy(item.vStr("placeholderAr", "placeholder_ar", "placeholder")),
+                            placeholderEn = sanitizeBotCopy(item.vStr("placeholderEn", "placeholder_en", "placeholder")),
+                            required = item.optBoolean("required", true),
+                            maxLength = item.optInt("maxLength", if (kind == BotSecureFormFieldKind.OTP) 12 else 128).coerceIn(4, 256),
+                        ),
+                    )
+                }
+                is String -> {
+                    val clean = item.trim()
+                    if (clean.isNotEmpty()) {
+                        val kind = BotSecureFormFieldKind.fromWire(clean)
+                        add(BotSecureFormField(name = clean, kind = kind))
+                    }
+                }
+            }
+        }
+    }
+    return BotSecureFormRequest(
+        formId = formId,
+        botId = json.vStr("botId", "bot_id").ifBlank { fallbackBotId.orEmpty() },
+        taskId = json.vStr("taskId", "task_id").ifBlank { fallbackTaskId.orEmpty() },
+        titleAr = sanitizeBotCopy(json.vStr("titleAr", "title_ar", "title")),
+        titleEn = sanitizeBotCopy(json.vStr("titleEn", "title_en", "title")),
+        reasonAr = sanitizeBotCopy(json.vStr("reasonAr", "reason_ar", "reason", "messageAr")),
+        reasonEn = sanitizeBotCopy(json.vStr("reasonEn", "reason_en", "reason", "messageEn")),
+        targetSite = sanitizeBotCopy(json.vStr("site", "targetSite", "target", "domain")),
+        fields = fields.ifEmpty {
+            listOf(BotSecureFormField(name = "otp", kind = BotSecureFormFieldKind.OTP))
+        },
+        allowSaveToVault = json.optBoolean("allowSaveToVault", json.optBoolean("saveToVault", false)),
+        expiresAt = json.optLong("expiresAt", json.optLong("expires_at", 0L)),
+    )
+}
+
+fun validateBotSecureFormValues(
+    request: BotSecureFormRequest,
+    values: Map<String, String>,
+): BotVaultValidation {
+    val errAr = mutableListOf<String>()
+    val errEn = mutableListOf<String>()
+    request.fields.forEach { field ->
+        val raw = values[field.name].orEmpty()
+        if (field.required && raw.isBlank()) {
+            errAr += "الحقل «${field.label(false)}» مطلوب."
+            errEn += "«${field.label(true)}» is required."
+        }
+        if (containsRawCardPan(raw)) {
+            errAr += "لا تُدخل رقم بطاقة كامل في هذا النموذج."
+            errEn += "Do not enter a full payment card number in this form."
+        }
+    }
+    return BotVaultValidation(valid = errAr.isEmpty(), errorsAr = errAr, errorsEn = errEn)
+}
+
+/** Builds the direct JSON payload for `POST /api/bot/forms/:id` (never stored in chat state). */
+fun buildBotSecureFormPayload(
+    values: Map<String, String>,
+    saveToVault: Boolean = false,
+): JSONObject {
+    val fieldsObj = JSONObject()
+    values.forEach { (k, v) -> fieldsObj.put(k, v) }
+    return JSONObject()
+        .put("values", fieldsObj)
+        .put("saveToVault", saveToVault)
+}
+
+fun sampleBotSecureFormRequest(): BotSecureFormRequest = BotSecureFormRequest(
+    formId = "sf_demo_otp_1",
+    titleAr = "أدخل رمز التحقق وكلمة المرور",
+    titleEn = "Enter verification code & password",
+    reasonAr = "الموقع طلب تأكيد تسجيل الدخول لمتابعة المهمة. القيم بتروح مباشرة للأداة وما بتنحفظ بالمحادثة.",
+    reasonEn = "The website requested login verification to continue. Values go straight to the tool and are never saved in chat.",
+    targetSite = "billing.example.com",
+    fields = listOf(
+        BotSecureFormField(
+            name = "password",
+            kind = BotSecureFormFieldKind.PASSWORD,
+            labelAr = "كلمة المرور",
+            labelEn = "Password",
+            required = true,
+        ),
+        BotSecureFormField(
+            name = "otp",
+            kind = BotSecureFormFieldKind.OTP,
+            labelAr = "رمز التحقق (OTP)",
+            labelEn = "One-time code (OTP)",
+            placeholderAr = "٦ أرقام",
+            placeholderEn = "6 digits",
+            required = true,
+            maxLength = 8,
+        ),
+    ),
+    allowSaveToVault = true,
+)
+
+/**
+ * In-chat / overlay secure form card (P08-02).
+ *
+ * - Activates `WindowManager.LayoutParams.FLAG_SECURE` while mounted so screenshots/recordings are blocked.
+ * - Keeps typed secrets ONLY in local ephemeral `remember` memory (never `rememberSaveable`, never chat state).
+ * - Posts directly to `POST /api/bot/forms/:id` via [onSubmitDirect] (defaulting to [BotApi.submitSecureForm]),
+ *   then clears all field values immediately from memory.
+ */
+@Composable
+fun BotSecureFormCard(
+    request: BotSecureFormRequest,
+    modifier: Modifier = Modifier,
+    preview: Boolean = false,
+    onSubmitted: (BotSecureFormSubmitResult) -> Unit = {},
+    onCancelled: () -> Unit = {},
+    onSubmitDirect: (suspend (formId: String, values: Map<String, String>, saveToVault: Boolean) -> BotApiResult<BotSecureFormSubmitResult>)? = null,
+    onCancelDirect: (suspend (formId: String) -> BotApiResult<Boolean>)? = null,
+) {
+    // Enforce FLAG_SECURE for the entire lifetime of this card.
+    BotWindowSecureEffect(active = true)
+
+    val scope = rememberCoroutineScope()
+    // Ephemeral state ONLY — intentionally NOT rememberSaveable so secrets never enter Bundle state.
+    val fieldValues = remember(request.formId) { mutableStateMapOf<String, String>() }
+    val revealedFields = remember(request.formId) { mutableStateMapOf<String, Boolean>() }
+    var saveToVault by remember(request.formId) { mutableStateOf(false) }
+    var busy by remember(request.formId) { mutableStateOf(false) }
+    var errorText by remember(request.formId) { mutableStateOf<String?>(null) }
+    var comingSoonText by remember(request.formId) { mutableStateOf<String?>(null) }
+
+    fun wipeSecrets() {
+        fieldValues.keys.toList().forEach { k -> fieldValues[k] = "" }
+        fieldValues.clear()
+        revealedFields.clear()
+    }
+
+    DisposableEffect(request.formId) {
+        onDispose { wipeSecrets() }
+    }
+
+    Column(
+        modifier = modifier
+            .fillMaxWidth()
+            .najeGlass(radius = 18.dp, lift = 8.dp)
+            .border(1.dp, W.emerald.copy(alpha = 0.35f), RoundedCornerShape(18.dp))
+            .padding(14.dp)
+            .testTag("bot_secure_form_card_${request.formId}"),
+        verticalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+        // Header + FLAG_SECURE badge
+        Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            Box(
+                modifier = Modifier
+                    .size(34.dp)
+                    .clip(RoundedCornerShape(10.dp))
+                    .background(W.emerald.copy(alpha = if (IsDark) 0.18f else 0.12f)),
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(Icons.Outlined.Lock, contentDescription = null, tint = W.emerald, modifier = Modifier.size(17.dp))
+            }
+            Spacer(Modifier.width(10.dp))
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = request.title(Lang.en),
+                    color = Ink,
+                    fontSize = 14.5.sp,
+                    fontWeight = FontWeight.Bold,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                if (request.targetSite.isNotBlank()) {
+                    Text(
+                        text = request.targetSite,
+                        color = W.muted,
+                        fontSize = 11.5.sp,
+                        fontFamily = FontFamily.Monospace,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+            }
+            Row(
+                modifier = Modifier
+                    .clip(RoundedCornerShape(999.dp))
+                    .background(W.emerald.copy(alpha = if (IsDark) 0.18f else 0.10f))
+                    .padding(horizontal = 8.dp, vertical = 3.dp)
+                    .testTag("bot_secure_form_shield_badge"),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(4.dp),
+            ) {
+                Icon(Icons.Outlined.Shield, contentDescription = null, tint = W.emerald, modifier = Modifier.size(12.dp))
+                Text(
+                    text = bv("آمن", "Secure"),
+                    color = W.emerald,
+                    fontSize = 10.5.sp,
+                    fontWeight = FontWeight.SemiBold,
+                )
+            }
+        }
+
+        val reason = request.reason(Lang.en)
+        if (reason.isNotBlank()) {
+            Text(text = reason, color = W.muted, fontSize = 12.5.sp, lineHeight = 18.sp)
+        }
+
+        // Ephemeral privacy assurance pill
+        Text(
+            text = bv(
+                "حماية الشاشة مفعّلة · القيم تُرسل مباشرة للنموذج الآمن ولا تُحفظ في المحادثة.",
+                "Screen capture blocked · Values post directly and are never kept in chat.",
+            ),
+            color = W.emerald,
+            fontSize = 11.sp,
+            lineHeight = 16.sp,
+            modifier = Modifier
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(10.dp))
+                .background(W.emerald.copy(alpha = if (IsDark) 0.12f else 0.06f))
+                .padding(horizontal = 10.dp, vertical = 6.dp)
+                .testTag("bot_secure_form_privacy_note"),
+        )
+
+        // Input fields
+        request.fields.forEach { field ->
+            val currentVal = fieldValues[field.name].orEmpty()
+            val revealed = revealedFields[field.name] == true
+            val masked = field.kind.isMaskedByDefault && !revealed
+            val kbType = when (field.kind) {
+                BotSecureFormFieldKind.OTP, BotSecureFormFieldKind.PIN -> KeyboardType.NumberPassword
+                BotSecureFormFieldKind.PASSWORD, BotSecureFormFieldKind.SECRET -> KeyboardType.Password
+                BotSecureFormFieldKind.EMAIL -> KeyboardType.Email
+                BotSecureFormFieldKind.TEXT -> KeyboardType.Text
+            }
+            OutlinedTextField(
+                value = currentVal,
+                onValueChange = { incoming ->
+                    val filtered = if (field.kind.isNumeric) {
+                        incoming.filter { it.isDigit() }.take(field.maxLength)
+                    } else {
+                        incoming.take(field.maxLength)
+                    }
+                    fieldValues[field.name] = filtered
+                    errorText = null
+                },
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("bot_secure_form_field_${field.name}"),
+                singleLine = true,
+                enabled = !busy,
+                shape = RoundedCornerShape(12.dp),
+                label = { Text(field.label(Lang.en)) },
+                placeholder = field.placeholder(Lang.en).takeIf { it.isNotBlank() }?.let { ph -> { Text(ph, color = W.muted) } },
+                visualTransformation = if (masked) PasswordVisualTransformation() else VisualTransformation.None,
+                keyboardOptions = KeyboardOptions(keyboardType = kbType, autoCorrectEnabled = false),
+                trailingIcon = if (field.kind.isMaskedByDefault) {
+                    {
+                        IconButton(onClick = { revealedFields[field.name] = !revealed }) {
+                            Icon(
+                                imageVector = if (revealed) Icons.Outlined.VisibilityOff else Icons.Outlined.Visibility,
+                                contentDescription = bv("إظهار أو إخفاء", "Toggle visibility"),
+                            )
+                        }
+                    }
+                } else null,
+            )
+        }
+
+        if (request.allowSaveToVault) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clickable(enabled = !busy) { saveToVault = !saveToVault },
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Checkbox(checked = saveToVault, onCheckedChange = { if (!busy) saveToVault = it })
+                Text(
+                    text = bv("احفظ نسخة مشفّرة في خزنة ناجي", "Save an encrypted copy in Naje Vault"),
+                    color = Ink,
+                    fontSize = 12.5.sp,
+                )
+            }
+        }
+
+        if (!errorText.isNullOrBlank()) {
+            Text(errorText!!, color = W.rose, fontSize = 12.sp, modifier = Modifier.testTag("bot_secure_form_error"))
+        }
+
+        if (!comingSoonText.isNullOrBlank()) {
+            Text(comingSoonText!!, color = W.amber, fontSize = 12.sp, modifier = Modifier.testTag("bot_secure_form_coming_soon"))
+        }
+
+        // Actions
+        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            OutlinedButton(
+                onClick = {
+                    if (busy) return@OutlinedButton
+                    wipeSecrets()
+                    if (preview) {
+                        onCancelled()
+                        return@OutlinedButton
+                    }
+                    busy = true
+                    scope.launch {
+                        val cancelFn = onCancelDirect ?: { id -> BotApi.cancelSecureForm(id) }
+                        runCatching { cancelFn(request.formId) }
+                        busy = false
+                        onCancelled()
+                    }
+                },
+                enabled = !busy,
+                modifier = Modifier.weight(0.9f).height(44.dp).testTag("bot_secure_form_cancel_btn"),
+                shape = RoundedCornerShape(12.dp),
+            ) {
+                Text(bv("إلغاء", "Cancel"), color = Ink, fontWeight = FontWeight.SemiBold)
+            }
+
+            Button(
+                onClick = {
+                    if (busy) return@Button
+                    val snapshot = fieldValues.toMap()
+                    val validation = validateBotSecureFormValues(request, snapshot)
+                    if (!validation.valid) {
+                        errorText = if (Lang.en) validation.errorsEn.firstOrNull() else validation.errorsAr.firstOrNull()
+                        return@Button
+                    }
+                    if (preview) {
+                        wipeSecrets()
+                        onSubmitted(
+                            BotSecureFormSubmitResult(
+                                formId = request.formId,
+                                ok = true,
+                                savedToVault = saveToVault,
+                                messageAr = "تم إرسال البيانات بأمان ولن تُحفظ في المحادثة.",
+                                messageEn = "Submitted securely — never stored in chat.",
+                            ),
+                        )
+                        return@Button
+                    }
+                    busy = true
+                    errorText = null
+                    comingSoonText = null
+                    scope.launch {
+                        val submitFn = onSubmitDirect ?: { id, vals, save -> BotApi.submitSecureForm(id, vals, save) }
+                        when (val res = submitFn(request.formId, snapshot, saveToVault)) {
+                            is BotApiResult.Success -> {
+                                wipeSecrets()
+                                busy = false
+                                onSubmitted(res.data)
+                            }
+                            is BotApiResult.ComingSoon -> {
+                                wipeSecrets()
+                                busy = false
+                                comingSoonText = if (Lang.en) res.messageEn else res.messageAr
+                            }
+                            is BotApiResult.Error -> {
+                                busy = false
+                                errorText = res.error.message(Lang.en)
+                            }
+                        }
+                    }
+                },
+                enabled = !busy,
+                modifier = Modifier.weight(1.3f).height(44.dp).testTag("bot_secure_form_submit_btn"),
+                shape = RoundedCornerShape(12.dp),
+                colors = ButtonDefaults.buttonColors(containerColor = W.ink, contentColor = W.inverse),
+            ) {
+                if (busy) {
+                    CircularProgressIndicator(Modifier.size(16.dp), strokeWidth = 2.dp, color = W.inverse)
+                } else {
+                    Icon(Icons.Outlined.Send, contentDescription = null, modifier = Modifier.size(16.dp))
+                    Spacer(Modifier.width(6.dp))
+                    Text(bv("إرسال آمن", "Submit securely"), fontWeight = FontWeight.SemiBold)
+                }
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun BotSecureFormSheet(
+    request: BotSecureFormRequest,
+    preview: Boolean = false,
+    onSubmitted: (BotSecureFormSubmitResult) -> Unit = {},
+    onDismiss: () -> Unit,
+) {
+    BotWindowSecureEffect(active = true)
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        containerColor = Bar,
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .verticalScroll(rememberScrollState())
+                .padding(horizontal = 18.dp)
+                .padding(bottom = 28.dp),
+        ) {
+            BotSecureFormCard(
+                request = request,
+                preview = preview,
+                onSubmitted = { res ->
+                    onSubmitted(res)
+                    onDismiss()
+                },
+                onCancelled = onDismiss,
+            )
+        }
+    }
+}

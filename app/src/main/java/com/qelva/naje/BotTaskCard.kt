@@ -476,6 +476,7 @@ fun BotBetaSheet(
     var subagentsById by remember { mutableStateOf<Map<String, BotSubagentRun>>(emptyMap()) }
     var todos by remember { mutableStateOf(if (preview) sampleBotTodos() else emptyList()) }
     var streamSuggestions by remember { mutableStateOf<List<BotMemorySuggestion>>(emptyList()) }
+    var activeSecureForms by remember { mutableStateOf<List<BotSecureFormRequest>>(emptyList()) }
     var taskFilter by remember { mutableStateOf(BotTaskFilter.ALL) }
     var loading by remember { mutableStateOf(!preview) }
     var comingSoon by remember { mutableStateOf(false) }
@@ -540,6 +541,10 @@ fun BotBetaSheet(
                     todos = reduceBotTodoEvent(todos, sig.event)
                     if (sig.event is BotEvent.MemorySuggestionEvent && sig.event.suggestions.isNotEmpty()) {
                         streamSuggestions = streamSuggestions + sig.event.suggestions
+                    }
+                    if (sig.event is BotEvent.FormNeeded) {
+                        val incoming = sig.event.form
+                        activeSecureForms = activeSecureForms.filterNot { it.formId == incoming.formId } + incoming
                     }
                 }
                 is BotStreamSignal.Reconnecting -> {
@@ -662,6 +667,16 @@ fun BotBetaSheet(
 
             if (BotFeatureFlags.vaultEnabled || preview) {
                 BotVaultEntryBanner(onOpen = { vaultSheetOpen = true })
+                activeSecureForms.forEach { formReq ->
+                    key(formReq.formId) {
+                        BotSecureFormCard(
+                            request = formReq,
+                            preview = preview,
+                            onSubmitted = { activeSecureForms = activeSecureForms.filterNot { it.formId == formReq.formId } },
+                            onCancelled = { activeSecureForms = activeSecureForms.filterNot { it.formId == formReq.formId } },
+                        )
+                    }
+                }
             }
 
             if ((BotFeatureFlags.todosEnabled || preview) && todos.isNotEmpty()) {

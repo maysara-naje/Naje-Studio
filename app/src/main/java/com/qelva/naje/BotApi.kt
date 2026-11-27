@@ -1994,4 +1994,64 @@ object BotApi {
             comingSoonEn = "Deleting vault items is coming soon.",
         ) { json -> json.optBoolean("deleted", json.optBoolean("ok", true)) }
     }
+
+    // ── Secure In-Chat Forms (P08-02) ────────────────────────────────────────
+    // Secret values (passwords, OTPs, PINs) are posted directly to `/api/bot/forms/:id`
+    // and never stored in chat state, memory, or logs.
+
+    /** `POST /api/bot/forms/:id` — posts sensitive field values directly to the waiting tool or vault. */
+    suspend fun submitSecureForm(
+        formId: String,
+        values: Map<String, String>,
+        saveToVault: Boolean = false,
+    ): BotApiResult<BotSecureFormSubmitResult> {
+        val cleanId = formId.trim()
+        if (cleanId.isEmpty()) {
+            return BotApiResult.Error(BotArabicErrors.resolve(code = "invalid_input"), 400)
+        }
+        val safeId = URLEncoder.encode(cleanId, "UTF-8")
+        val body = buildBotSecureFormPayload(values = values, saveToVault = saveToVault)
+        return executeJson(
+            method = "POST",
+            url = buildUrl("/api/bot/forms/$safeId"),
+            body = body,
+            comingSoonAr = "النماذج الآمنة قريباً على حسابك.",
+            comingSoonEn = "Secure forms are coming soon to your account.",
+        ) { json ->
+            BotSecureFormSubmitResult(
+                formId = cleanId,
+                ok = json.optBoolean("ok", true),
+                savedToVault = json.optBoolean("savedToVault", saveToVault),
+                messageAr = sanitizeBotCopy(json.optString("messageAr", json.optString("message_ar")))
+                    .ifBlank { "تم إرسال البيانات بأمان ولن تُحفظ في المحادثة." },
+                messageEn = sanitizeBotCopy(json.optString("messageEn", json.optString("message_en")))
+                    .ifBlank { "Submitted securely — values were never stored in chat." },
+            )
+        }
+    }
+
+    /** `POST /api/bot/forms/:id/cancel` (fallback `POST /api/bot/forms/:id { cancelled: true }`). */
+    suspend fun cancelSecureForm(formId: String): BotApiResult<Boolean> {
+        val cleanId = formId.trim()
+        if (cleanId.isEmpty()) {
+            return BotApiResult.Error(BotArabicErrors.resolve(code = "invalid_input"), 400)
+        }
+        val safeId = URLEncoder.encode(cleanId, "UTF-8")
+        val primary = executeJson(
+            method = "POST",
+            url = buildUrl("/api/bot/forms/$safeId/cancel"),
+            body = JSONObject().put("cancelled", true),
+            comingSoonAr = "النماذج الآمنة قريباً على حسابك.",
+            comingSoonEn = "Secure forms are coming soon to your account.",
+        ) { json -> json.optBoolean("ok", true) }
+        if (primary !is BotApiResult.ComingSoon) return primary
+
+        return executeJson(
+            method = "POST",
+            url = buildUrl("/api/bot/forms/$safeId"),
+            body = JSONObject().put("cancelled", true),
+            comingSoonAr = "النماذج الآمنة قريباً على حسابك.",
+            comingSoonEn = "Secure forms are coming soon to your account.",
+        ) { json -> json.optBoolean("ok", true) }
+    }
 }

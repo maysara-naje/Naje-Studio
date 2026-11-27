@@ -426,6 +426,7 @@ enum class BotEventType(val wire: String) {
     TOOL_CALL("tool.call"),
     TOOL_RESULT("tool.result"),
     APPROVAL_NEEDED("approval.needed"),
+    FORM_NEEDED("form.needed"),
     TASK_UPDATE("task.update"),
     TODO_UPDATE("todo.update"),
     MEMORY_SUGGESTION("memory.suggestion"),
@@ -440,6 +441,7 @@ enum class BotEventType(val wire: String) {
             "tool.call", "tool_call" -> TOOL_CALL
             "tool.result", "tool_result" -> TOOL_RESULT
             "approval.needed", "approval_needed" -> APPROVAL_NEEDED
+            "form.needed", "form_needed", "secure_form.needed", "secure_form" -> FORM_NEEDED
             "task.update", "task_update" -> TASK_UPDATE
             "todo.update", "todo_update", "todo.write", "todo_write", "todos.update", "todos" -> TODO_UPDATE
             "memory.suggestion", "memory_suggestion", "memory.suggestions", "memory_suggestions", "memory.extract" -> MEMORY_SUGGESTION
@@ -521,6 +523,16 @@ sealed class BotEvent {
         val reasonAr: String,
     ) : BotEvent() {
         override val type: BotEventType = BotEventType.APPROVAL_NEEDED
+    }
+
+    data class FormNeeded(
+        override val eventId: String?,
+        override val botId: String?,
+        override val taskId: String?,
+        override val timestampMs: Long?,
+        val form: BotSecureFormRequest,
+    ) : BotEvent() {
+        override val type: BotEventType = BotEventType.FORM_NEEDED
     }
 
     data class TaskUpdate(
@@ -1007,6 +1019,19 @@ fun parseBotEvent(frame: BotSseFrame): BotEvent? {
                 .ifBlank { "يحتاج البوت لموافقتك قبل متابعة هذه الخطوة." },
         )
 
+        BotEventType.FORM_NEEDED -> {
+            val formObj = json.optJSONObject("form") ?: json.optJSONObject("data") ?: json
+            val parsed = parseBotSecureFormRequest(formObj, fallbackBotId = botId, fallbackTaskId = taskId)
+                ?: return null
+            BotEvent.FormNeeded(
+                eventId = eventId,
+                botId = botId ?: parsed.botId.ifBlank { null },
+                taskId = taskId ?: parsed.taskId.ifBlank { null },
+                timestampMs = ts,
+                form = parsed,
+            )
+        }
+
         BotEventType.TASK_UPDATE -> {
             val dataObj = json.optJSONObject("data")
             val taskJson = json.optJSONObject("task") ?: dataObj?.optJSONObject("task") ?: json
@@ -1229,6 +1254,13 @@ fun reduceBotEvent(
             status = BotTaskStatus.WAITING_APPROVAL,
             currentTool = event.toolName.ifBlank { existing.currentTool },
             approvalReasonAr = event.reasonAr,
+            updatedAt = event.timestampMs ?: System.currentTimeMillis(),
+        )
+
+        is BotEvent.FormNeeded -> existing.copy(
+            status = BotTaskStatus.WAITING_APPROVAL,
+            approvalReasonAr = event.form.reason(en = false)
+                .ifBlank { "يحتاج البوت لإدخال بيانات سرّية عبر النموذج الآمن." },
             updatedAt = event.timestampMs ?: System.currentTimeMillis(),
         )
 

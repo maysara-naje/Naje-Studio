@@ -18,7 +18,9 @@ import kotlinx.coroutines.tasks.await
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
 import kotlinx.coroutines.withTimeoutOrNull
+import android.util.Base64
 import okhttp3.MediaType.Companion.toMediaType
+import okhttp3.MultipartBody
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
@@ -228,6 +230,56 @@ object BotFeatureFlags {
         flagMap["NAJE_BOT_DRAFTS"]?.let { return it }
         return flagMap.any { (k, v) -> k.startsWith("NAJE_BOT_") && v }
     }
+
+    /**
+     * True when the server enables external channel linking & identity verification (`P09-02`, `P09-05`).
+     * Respects explicit `NAJE_BOT_CHANNELS` / `NAJE_BOT_CHANNELS_UI` / `NAJE_BOT_TELEGRAM` /
+     * `NAJE_BOT_IDENTITY_LINK` overrides, falling back to [anyBotFlagEnabled]. Default OFF.
+     */
+    val channelsEnabled: Boolean
+        get() = isChannelsEnabled(flags)
+
+    fun isChannelsEnabled(flagMap: Map<String, Boolean>): Boolean {
+        flagMap["NAJE_BOT_CHANNELS"]?.let { return it }
+        flagMap["NAJE_BOT_CHANNELS_UI"]?.let { return it }
+        flagMap["NAJE_BOT_TELEGRAM"]?.let { return it }
+        flagMap["NAJE_BOT_IDENTITY_LINK"]?.let { return it }
+        return flagMap.any { (k, v) -> k.startsWith("NAJE_BOT_") && v }
+    }
+
+    /**
+     * True when the server enables smart bot notification settings: quiet hours & categories (`P09-06`).
+     * Respects explicit `NAJE_BOT_NOTIFICATIONS` / `NAJE_BOT_SMART_NOTIFICATIONS` / `NAJE_BOT_QUIET_HOURS`
+     * overrides, falling back to [anyBotFlagEnabled]. Default OFF.
+     */
+    val smartNotificationsEnabled: Boolean
+        get() = isSmartNotificationsEnabled(flags)
+
+    fun isSmartNotificationsEnabled(flagMap: Map<String, Boolean>): Boolean {
+        flagMap["NAJE_BOT_NOTIFICATIONS"]?.let { return it }
+        flagMap["NAJE_BOT_SMART_NOTIFICATIONS"]?.let { return it }
+        flagMap["NAJE_BOT_QUIET_HOURS"]?.let { return it }
+        return flagMap.any { (k, v) -> k.startsWith("NAJE_BOT_") && v }
+    }
+
+    /**
+     * True when the server enables recording & uploading voice memos to Naje Bot (`P09-07`).
+     * Respects explicit `NAJE_BOT_VOICE_MEMOS` / `NAJE_BOT_VOICE_MEMO` / `NAJE_BOT_CHANNELS`
+     * overrides, falling back to [anyBotFlagEnabled]. Default OFF.
+     */
+    val voiceMemoEnabled: Boolean
+        get() = isVoiceMemoEnabled(flags)
+
+    fun isVoiceMemoEnabled(flagMap: Map<String, Boolean>): Boolean {
+        flagMap["NAJE_BOT_VOICE_MEMOS"]?.let { return it }
+        flagMap["NAJE_BOT_VOICE_MEMO"]?.let { return it }
+        flagMap["NAJE_BOT_CHANNELS"]?.let { return it }
+        return flagMap.any { (k, v) -> k.startsWith("NAJE_BOT_") && v }
+    }
+
+    /** True if any P09 surface (channels, smart notifications, or voice memos) is enabled. */
+    val channelsHubEnabled: Boolean
+        get() = channelsEnabled || smartNotificationsEnabled || voiceMemoEnabled
 
     fun isEnabled(key: String): Boolean = flags[key] == true
 
@@ -2139,5 +2191,324 @@ object BotApi {
             val obj = json.optJSONObject("approval") ?: json.optJSONObject("item")
             obj?.let { parseBotApprovalRequest(it) }
         }
+    }
+
+    // ── Channels, Identity Linking, Smart Notifications & Voice Memos (P09-02/05/06/07) ─
+    // Contract aligned with bot-s17 & bot-s18:
+    // - Telegram bot tokens are posted strictly over Authorization: Bearer JSON body and never logged.
+    // - Missing/unmounted endpoints fail closed to BotApiResult.ComingSoon ("قريباً").
+
+    private suspend fun <T> executeMultipart(
+        url: String,
+        bodyBuilder: () -> MultipartBody,
+        comingSoonAr: String = "ميزة ناجي بوت قريباً على حسابك.",
+        comingSoonEn: String = "Naje Bot is coming soon to your account.",
+        client: OkHttpClient = http,
+        parse: (JSONObject) -> T,
+    ): BotApiResult<T> = withContext(Dispatchers.IO) {
+        var force = false
+        for (attempt in 0..1) {
+            ensureActive()
+            val tok = authToken(forceRefresh = force)
+            if (Backend.auth?.currentUser != null && tok.isNullOrBlank()) {
+                return@withContext BotApiResult.Error(BotArabicErrors.resolve(code = "unauthenticated", httpCode = 401), 401)
+            }
+            val rb = Request.Builder()
+                .url(url)
+                .header("Accept", "application/json")
+                .post(bodyBuilder())
+            tok?.let { rb.header("Authorization", "Bearer $it") }
+
+            val call = client.newCall(rb.build())
+            val response = try {
+                coroutineScope {
+                    val done = AtomicBoolean(false)
+                    val watcher = launch {
+                        try {
+                            awaitCancellation()
+                        } finally {
+                            if (!done.get()) call.cancel()
+                        }
+                    }
+                    try {
+                        call.execute()
+                    } finally {
+                        done.set(true)
+                        watcher.cancel()
+                    }
+                }
+            } catch (ce: CancellationException) {
+                throw ce
+            } catch (io: IOException) {
+                logDebug("IO MULTIPART $url -> ${io.javaClass.simpleName}")
+                val code = if (io is java.net.SocketTimeoutException || io is java.io.InterruptedIOException) "timeout" else "network_error"
+                return@withContext BotApiResult.Error(BotArabicErrors.resolve(code = code, rawMessage = io.message), -1)
+            }
+
+            response.use { r ->
+                val rawBody = r.body?.string().orEmpty()
+                if (r.code == 401 && !force && Backend.auth?.currentUser != null && attempt == 0) {
+                    force = true
+                    return@use
+                }
+                if (isMissingEndpoint(r.code, rawBody)) {
+                    logDebug("ComingSoon HTTP ${r.code} MULTIPART $url")
+                    return@withContext BotApiResult.ComingSoon(comingSoonAr, comingSoonEn)
+                }
+                if (!r.isSuccessful) {
+                    val errJson = runCatching { JSONObject(rawBody) }.getOrNull()
+                    val errObj = errJson?.optJSONObject("error")
+                    val errCode = errObj?.optString("code")?.ifBlank { null }
+                        ?: errJson?.optString("code")?.ifBlank { null }
+                        ?: errJson?.optString("failureClass")?.ifBlank { null }
+                    val errAr = errJson?.optString("errorAr")?.ifBlank { null }
+                        ?: errJson?.optString("message_ar")?.ifBlank { null }
+                        ?: errObj?.optString("messageAr")?.ifBlank { null }
+                    val hintAr = errJson?.optString("nextStepAr")?.ifBlank { null }
+                        ?: errJson?.optString("next_step_ar")?.ifBlank { null }
+                    val rawMsg = errObj?.optString("message")?.ifBlank { null }
+                        ?: errJson?.optString("error")?.ifBlank { null }
+                        ?: errJson?.optString("message")?.ifBlank { null }
+                    return@withContext BotApiResult.Error(
+                        BotArabicErrors.resolve(
+                            code = errCode,
+                            rawMessage = rawMsg,
+                            serverErrorAr = errAr,
+                            serverHintAr = hintAr,
+                            httpCode = r.code,
+                        ),
+                        r.code,
+                    )
+                }
+
+                val json = runCatching {
+                    val t = rawBody.trim()
+                    if (t.startsWith("{")) JSONObject(t) else JSONObject()
+                }.getOrDefault(JSONObject())
+
+                if (isPayloadNotEnabled(json)) {
+                    return@withContext BotApiResult.ComingSoon(comingSoonAr, comingSoonEn)
+                }
+
+                return@withContext try {
+                    BotApiResult.Success(parse(json))
+                } catch (e: Exception) {
+                    logDebug("Parse error MULTIPART $url: ${e.javaClass.simpleName}")
+                    BotApiResult.Error(BotArabicErrors.resolve(code = "unknown", rawMessage = e.message), r.code)
+                }
+            }
+        }
+        BotApiResult.Error(BotArabicErrors.resolve(code = "unauthenticated", httpCode = 401), 401)
+    }
+
+    /** `GET /api/bot/channels` — lists external channels (Telegram, etc.) and identity link state. */
+    suspend fun listChannels(botId: String? = null): BotApiResult<List<BotChannelAccount>> = executeJson(
+        method = "GET",
+        url = buildUrl("/api/bot/channels", mapOf("botId" to botId?.trim()?.takeIf { it.isNotEmpty() })),
+        comingSoonAr = "ربط قنوات ناجي بوت قريباً على حسابك.",
+        comingSoonEn = "Naje Bot channel linking is coming soon to your account.",
+    ) { json -> parseBotChannelList(json) }
+
+    /**
+     * `POST /api/bot/channels/telegram/connect` (fallback `POST /api/bot/channels/telegram`) —
+     * submits a user-provided Telegram bot token securely into the vault and returns the linked channel + optional one-time code.
+     */
+    suspend fun linkTelegramBot(draft: BotTelegramLinkDraft): BotApiResult<BotTelegramLinkResult> {
+        val validation = validateTelegramBotToken(draft.botToken)
+        if (!validation.valid) {
+            return BotApiResult.Error(
+                BotArabicError(
+                    code = "validation_error",
+                    messageAr = validation.errorsAr.firstOrNull() ?: "تأكّد من صحة توكن بوت تيليجرام.",
+                    nextStepAr = "انسخ التوكن الكامل من BotFather بدون مسافات إضافية.",
+                    messageEn = validation.errorsEn.firstOrNull() ?: "Check the Telegram bot token format.",
+                    nextStepEn = "Copy the full token from BotFather with no extra spaces.",
+                    retryable = false,
+                ),
+                400,
+            )
+        }
+        val body = buildTelegramLinkPayload(draft)
+        val primary = executeJson(
+            method = "POST",
+            url = buildUrl("/api/bot/channels/telegram/connect"),
+            body = body,
+            comingSoonAr = "ربط بوت تيليجرام قريباً على حسابك.",
+            comingSoonEn = "Telegram bot linking is coming soon to your account.",
+        ) { json -> parseBotTelegramLinkResult(json, fallbackBotId = draft.botId) }
+        if (primary !is BotApiResult.ComingSoon) return primary
+
+        return executeJson(
+            method = "POST",
+            url = buildUrl("/api/bot/channels/telegram"),
+            body = body,
+            comingSoonAr = "ربط بوت تيليجرام قريباً على حسابك.",
+            comingSoonEn = "Telegram bot linking is coming soon to your account.",
+        ) { json -> parseBotTelegramLinkResult(json, fallbackBotId = draft.botId) }
+    }
+
+    /**
+     * `POST /api/bot/channels/identity/code` (fallback `POST /api/bot/channels/:channel/link-code`) —
+     * generates a short-lived one-time identity verification code (P09-05).
+     */
+    suspend fun createChannelLinkCode(
+        channel: BotChannelKind = BotChannelKind.TELEGRAM,
+        botId: String? = null,
+    ): BotApiResult<BotIdentityLinkCode> {
+        val body = JSONObject().put("channel", channel.wire).apply {
+            botId?.trim()?.takeIf { it.isNotEmpty() }?.let { put("botId", it) }
+        }
+        val primary = executeJson(
+            method = "POST",
+            url = buildUrl("/api/bot/channels/identity/code"),
+            body = body,
+            comingSoonAr = "كود ربط الهوية قريباً على حسابك.",
+            comingSoonEn = "Identity linking code is coming soon to your account.",
+        ) { json -> parseBotIdentityLinkCode(json, fallbackChannel = channel) ?: error("invalid_link_code") }
+        if (primary !is BotApiResult.ComingSoon) return primary
+
+        val safeCh = URLEncoder.encode(channel.wire, "UTF-8")
+        return executeJson(
+            method = "POST",
+            url = buildUrl("/api/bot/channels/$safeCh/link-code"),
+            body = body,
+            comingSoonAr = "كود ربط الهوية قريباً على حسابك.",
+            comingSoonEn = "Identity linking code is coming soon to your account.",
+        ) { json -> parseBotIdentityLinkCode(json, fallbackChannel = channel) ?: error("invalid_link_code") }
+    }
+
+    /** `DELETE /api/bot/channels/:channel` (fallback `POST /api/bot/channels/:channel/disconnect`). */
+    suspend fun disconnectChannel(
+        channel: BotChannelKind,
+        channelId: String? = null,
+        botId: String? = null,
+    ): BotApiResult<Boolean> {
+        val safeCh = URLEncoder.encode(channel.wire, "UTF-8")
+        val query = mapOf(
+            "id" to channelId?.trim()?.takeIf { it.isNotEmpty() },
+            "botId" to botId?.trim()?.takeIf { it.isNotEmpty() },
+        )
+        val primary = executeJson(
+            method = "DELETE",
+            url = buildUrl("/api/bot/channels/$safeCh", query),
+            comingSoonAr = "فصل القناة قريباً على حسابك.",
+            comingSoonEn = "Disconnecting channels is coming soon.",
+        ) { json -> json.optBoolean("disconnected", json.optBoolean("ok", true)) }
+        if (primary !is BotApiResult.ComingSoon) return primary
+
+        val body = JSONObject().apply {
+            channelId?.trim()?.takeIf { it.isNotEmpty() }?.let { put("id", it) }
+            botId?.trim()?.takeIf { it.isNotEmpty() }?.let { put("botId", it) }
+        }
+        return executeJson(
+            method = "POST",
+            url = buildUrl("/api/bot/channels/$safeCh/disconnect"),
+            body = body,
+            comingSoonAr = "فصل القناة قريباً على حسابك.",
+            comingSoonEn = "Disconnecting channels is coming soon.",
+        ) { json -> json.optBoolean("disconnected", json.optBoolean("ok", true)) }
+    }
+
+    /** `GET /api/bot/notifications/settings` — fetches server-synced quiet hours & category preferences (P09-06). */
+    suspend fun getNotificationSettings(): BotApiResult<BotNotificationSettings> = executeJson(
+        method = "GET",
+        url = buildUrl("/api/bot/notifications/settings"),
+        comingSoonAr = "مزامنة إعدادات الإشعارات الذكية مع السيرفر قريباً.",
+        comingSoonEn = "Server sync for smart notification settings is coming soon.",
+    ) { json -> parseBotNotificationSettings(json) }
+
+    /** `PUT /api/bot/notifications/settings` (fallback `POST`) — syncs quiet hours & category preferences to server. */
+    suspend fun updateNotificationSettings(
+        settings: BotNotificationSettings,
+    ): BotApiResult<BotNotificationSettings> {
+        val body = buildBotNotificationSettingsPayload(settings)
+        val primary = executeJson(
+            method = "PUT",
+            url = buildUrl("/api/bot/notifications/settings"),
+            body = body,
+            comingSoonAr = "مزامنة إعدادات الإشعارات الذكية مع السيرفر قريباً.",
+            comingSoonEn = "Server sync for smart notification settings is coming soon.",
+        ) { json -> parseBotNotificationSettings(json, fallback = settings) }
+        if (primary !is BotApiResult.ComingSoon) return primary
+
+        return executeJson(
+            method = "POST",
+            url = buildUrl("/api/bot/notifications/settings"),
+            body = body,
+            comingSoonAr = "مزامنة إعدادات الإشعارات الذكية مع السيرفر قريباً.",
+            comingSoonEn = "Server sync for smart notification settings is coming soon.",
+        ) { json -> parseBotNotificationSettings(json, fallback = settings) }
+    }
+
+    /**
+     * `POST /api/bot/voice-memo` (multipart `audio/wav`, fallback JSON base64 `POST /api/bot/channels/voice-memo`) —
+     * uploads a recorded voice memo for STT transcription + bot turn + optional spoken reply (P09-07).
+     */
+    suspend fun uploadVoiceMemo(
+        audioBytes: ByteArray,
+        durationMs: Long,
+        mimeType: String = "audio/wav",
+        fileName: String = "voice-memo.wav",
+        botId: String? = null,
+        language: String = if (Lang.en) "en-US" else "ar-PS",
+        wantAudioReply: Boolean = false,
+        conversationId: String? = null,
+    ): BotApiResult<BotVoiceMemoResult> {
+        val validation = validateBotVoiceMemo(audioBytes.size, durationMs)
+        if (!validation.valid) {
+            return BotApiResult.Error(
+                BotArabicError(
+                    code = "validation_error",
+                    messageAr = validation.errorsAr.firstOrNull() ?: "تعذّر إرسال المذكرة الصوتية.",
+                    nextStepAr = "سجّل مذكرة صوتية واضحة بين ثانية واحدة ودقيقتين ثم حاول مجدداً.",
+                    messageEn = validation.errorsEn.firstOrNull() ?: "Could not upload the voice memo.",
+                    nextStepEn = "Record a clear voice memo between 1 second and 2 minutes and try again.",
+                    retryable = false,
+                ),
+                400,
+            )
+        }
+        val safeMime = mimeType.ifBlank { "audio/wav" }
+        val mediaType = safeMime.toMediaType()
+        val primary = executeMultipart(
+            url = buildUrl("/api/bot/voice-memo"),
+            bodyBuilder = {
+                MultipartBody.Builder()
+                    .setType(MultipartBody.FORM)
+                    .addFormDataPart("audio", fileName, audioBytes.toRequestBody(mediaType))
+                    .addFormDataPart("mimeType", safeMime)
+                    .addFormDataPart("durationMs", durationMs.coerceAtLeast(0L).toString())
+                    .addFormDataPart("language", language)
+                    .addFormDataPart("wantAudioReply", wantAudioReply.toString())
+                    .apply {
+                        botId?.trim()?.takeIf { it.isNotEmpty() }?.let { addFormDataPart("botId", it) }
+                        conversationId?.trim()?.takeIf { it.isNotEmpty() }?.let { addFormDataPart("conversationId", it) }
+                    }
+                    .build()
+            },
+            comingSoonAr = "المذكرات الصوتية للبوت قريباً على حسابك.",
+            comingSoonEn = "Bot voice memos are coming soon to your account.",
+        ) { json -> parseBotVoiceMemoResult(json) }
+        if (primary !is BotApiResult.ComingSoon) return primary
+
+        val encoded = Base64.encodeToString(audioBytes, Base64.NO_WRAP)
+        val jsonBody = JSONObject()
+            .put("audioBase64", encoded)
+            .put("mimeType", safeMime)
+            .put("fileName", fileName)
+            .put("durationMs", durationMs.coerceAtLeast(0L))
+            .put("language", language)
+            .put("wantAudioReply", wantAudioReply)
+            .apply {
+                botId?.trim()?.takeIf { it.isNotEmpty() }?.let { put("botId", it) }
+                conversationId?.trim()?.takeIf { it.isNotEmpty() }?.let { put("conversationId", it) }
+            }
+        return executeJson(
+            method = "POST",
+            url = buildUrl("/api/bot/channels/voice-memo"),
+            body = jsonBody,
+            comingSoonAr = "المذكرات الصوتية للبوت قريباً على حسابك.",
+            comingSoonEn = "Bot voice memos are coming soon to your account.",
+        ) { json -> parseBotVoiceMemoResult(json) }
     }
 }

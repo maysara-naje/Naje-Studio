@@ -472,6 +472,7 @@ fun BotBetaSheet(
 ) {
     val scope = rememberCoroutineScope()
     var tasksById by remember { mutableStateOf<Map<String, BotUnifiedTask>>(emptyMap()) }
+    var subagentsById by remember { mutableStateOf<Map<String, BotSubagentRun>>(emptyMap()) }
     var loading by remember { mutableStateOf(!preview) }
     var comingSoon by remember { mutableStateOf(false) }
     var comingSoonMsg by remember { mutableStateOf<Pair<String, String>?>(null) }
@@ -489,6 +490,10 @@ fun BotBetaSheet(
                 is BotApiResult.Success -> {
                     comingSoon = false
                     tasksById = res.data.associateBy { it.id }
+                    val derivedSubs = res.data.mapNotNull { it.toSubagentRunOrNull() }
+                    if (derivedSubs.isNotEmpty()) {
+                        subagentsById = mergeSubagentRuns(subagentsById, derivedSubs)
+                    }
                 }
                 is BotApiResult.ComingSoon -> {
                     comingSoon = true
@@ -513,6 +518,7 @@ fun BotBetaSheet(
                 }
                 is BotStreamSignal.Event -> {
                     tasksById = reduceBotEvent(tasksById, sig.event)
+                    subagentsById = reduceSubagentEvent(subagentsById, sig.event)
                 }
                 is BotStreamSignal.Reconnecting -> {
                     streamState = "reconnecting"
@@ -535,11 +541,14 @@ fun BotBetaSheet(
         }
     }
 
-    val sortedTasks = remember(tasksById) {
-        tasksById.values.sortedWith(
-            compareByDescending<BotUnifiedTask> { it.status.isActive }
-                .thenByDescending { maxOf(it.updatedAt, it.createdAt) },
-        )
+    val sortedTasks = remember(tasksById, subagentsById) {
+        val hideSubIds = if (BotFeatureFlags.subagentsEnabled) subagentsById.keys else emptySet()
+        tasksById.values
+            .filterNot { it.id in hideSubIds }
+            .sortedWith(
+                compareByDescending<BotUnifiedTask> { it.status.isActive }
+                    .thenByDescending { maxOf(it.updatedAt, it.createdAt) },
+            )
     }
 
     ModalBottomSheet(
@@ -603,6 +612,18 @@ fun BotBetaSheet(
                 BotComputerSummaryRow(
                     preview = preview,
                     onOpenControls = { computerControlsOpen = true },
+                )
+            }
+
+            if (BotFeatureFlags.subagentsEnabled || preview) {
+                BotSubagentsPanel(
+                    streamSubagents = subagentsById,
+                    preview = preview,
+                    botId = botId,
+                    onSubagentUpdated = { updated ->
+                        subagentsById = subagentsById + (updated.id to updated)
+                    },
+                    onError = { err -> bannerError = err },
                 )
             }
 

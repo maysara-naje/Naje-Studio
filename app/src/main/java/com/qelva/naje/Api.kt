@@ -271,6 +271,17 @@ object Backend {
             override fun onFailure(webSocket: okhttp3.WebSocket, t: Throwable, response: okhttp3.Response?) = l.onFailure(webSocket, t, response)
         } else l
         return http.newBuilder().readTimeout(0, TimeUnit.SECONDS).pingInterval(20, TimeUnit.SECONDS).build().newWebSocket(b.build(), listener) }
+    /** Opens a WebSocket to a full `ws://`/`wss://` URL or relative API path with Firebase auth header. */
+    suspend fun socketUrl(wsUrl: String, l: okhttp3.WebSocketListener): okhttp3.WebSocket {
+        val trimmed = wsUrl.trim()
+        val resolved = when {
+            trimmed.startsWith("wss://", true) || trimmed.startsWith("ws://", true) -> trimmed
+            else -> BuildConfig.API_BASE.trimEnd('/').replaceFirst("http", "ws") + (if (trimmed.startsWith("/")) trimmed else "/$trimmed")
+        }
+        val b = Request.Builder().url(resolved)
+        runCatching { token() }.getOrNull()?.let { b.header("Authorization", "Bearer $it") }
+        return http.newBuilder().readTimeout(0, TimeUnit.SECONDS).pingInterval(20, TimeUnit.SECONDS).build().newWebSocket(b.build(), l)
+    }
     /** Server feature flags (GET /api/capabilities → {live, learn, build, askForms}); null when the route does not exist yet. */
     suspend fun capabilities(): JSONObject? = runCatching { JSONObject(get("/api/capabilities")) }.getOrNull()
 

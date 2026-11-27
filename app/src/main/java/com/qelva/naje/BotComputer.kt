@@ -90,23 +90,30 @@ private fun bc(ar: String, en: String): String = if (Lang.en) en else ar
 
 enum class BotComputerPowerState(val wire: String) {
     SLEEPING("sleeping"),
+    QUEUED("queued"),
     WAKING("waking"),
     READY("ready");
 
     fun labelAr(): String = when (this) {
         SLEEPING -> "نايم"
+        QUEUED -> "بالدور"
         WAKING -> "عم يصحى"
         READY -> "جاهز"
     }
 
     fun labelEn(): String = when (this) {
         SLEEPING -> "Sleeping"
+        QUEUED -> "In queue"
         WAKING -> "Waking up"
         READY -> "Ready"
     }
 
     fun label(en: Boolean = Lang.en): String = if (en) labelEn() else labelAr()
 }
+
+private val QUEUED_STATES = setOf(
+    "queued", "in_queue", "waiting_queue", "waiting_quota", "quota_queued", "quota_wait", "pending_quota",
+)
 
 private val SLEEPING_STATES = setOf(
     "sleeping", "asleep", "sleep", "stopped", "idle_stopped",
@@ -124,7 +131,7 @@ private val READY_STATES = setOf(
 )
 
 /**
- * Maps session API status fields truthfully into `نايم` (SLEEPING), `عم يصحى` (WAKING), or `جاهز` (READY).
+ * Maps session API status fields truthfully into `نايم` (SLEEPING), `بالدور` (QUEUED), `عم يصحى` (WAKING), or `جاهز` (READY).
  * Never reports READY unless an active session is actually running/live (per audit `_report.md`).
  */
 fun resolveBotComputerPowerState(
@@ -134,12 +141,14 @@ fun resolveBotComputerPowerState(
     hasSession: Boolean = true,
     isLoading: Boolean = false,
     hasError: Boolean = false,
+    isQueued: Boolean = false,
 ): BotComputerPowerState {
     if (hasError) return BotComputerPowerState.SLEEPING
 
     val st = rawState?.trim()?.lowercase().orEmpty()
     val bp = bootPhase?.trim()?.lowercase().orEmpty()
 
+    if (isQueued || st in QUEUED_STATES || bp in QUEUED_STATES) return BotComputerPowerState.QUEUED
     if (st in SLEEPING_STATES) return BotComputerPowerState.SLEEPING
     if (st in WAKING_STATES) return BotComputerPowerState.WAKING
 
@@ -177,6 +186,7 @@ fun resolveBotComputerPowerState(
         hasSession = session.sessionId.isNotBlank(),
         isLoading = false,
         hasError = false,
+        isQueued = session.queueState?.isActiveQueue == true,
     )
 }
 
@@ -236,6 +246,7 @@ data class BotComputerStatus(
     val snapshots: List<BotComputerSnapshot> = emptyList(),
     val eligible: Boolean = true,
     val enabled: Boolean = true,
+    val queueState: BotComputerQueueState? = null,
 )
 
 // ── Defensive JSON Parsers ───────────────────────────────────────────────────
@@ -300,6 +311,7 @@ fun parseBotComputerStatus(
         json.optBoolean("streamReady", false)
 
     val hasSession = sessionObj != null || sessionId != null
+    val queueState = parseBotComputerQueueState(json)
 
     val powerState = resolveBotComputerPowerState(
         rawState = rawState,
@@ -308,6 +320,7 @@ fun parseBotComputerStatus(
         hasSession = hasSession,
         isLoading = defaultWaking,
         hasError = false,
+        isQueued = queueState?.isActiveQueue == true,
     )
 
     val lock = src.optCleanString("lock").ifBlank { json.optCleanString("lock") }.lowercase()
@@ -357,6 +370,7 @@ fun parseBotComputerStatus(
         snapshots = snapshots,
         eligible = json.optBoolean("eligible", true),
         enabled = json.optBoolean("enabled", true),
+        queueState = queueState,
     )
 }
 
@@ -527,23 +541,25 @@ fun sanitizePreviewHostForDisplay(url: String): String {
 // ── Reusable Glass UI Components ─────────────────────────────────────────────
 
 /**
- * State chip showing `نايم` / `عم يصحى` / `جاهز` from the session API (P02-05).
+ * State chip showing `نايم` / `بالدور` / `عم يصحى` / `جاهز` from the session API (P02-05, P11-07).
  */
 @Composable
 fun BotComputerPowerChip(
     state: BotComputerPowerState,
     modifier: Modifier = Modifier,
     darkOverlay: Boolean = false,
+    queuePosition: Int? = null,
     onClick: (() -> Unit)? = null,
 ) {
     val en = Lang.en
     val dotColor = when (state) {
         BotComputerPowerState.SLEEPING -> Color(0xFF94A3B8)
+        BotComputerPowerState.QUEUED -> Color(0xFF6366F1)
         BotComputerPowerState.WAKING -> W.amber
         BotComputerPowerState.READY -> W.emerald
     }
 
-    val pulseAlpha = if (state == BotComputerPowerState.WAKING) {
+    val pulseAlpha = if (state == BotComputerPowerState.WAKING || state == BotComputerPowerState.QUEUED) {
         val inf = rememberInfiniteTransition(label = "botComputerWakePulse")
         inf.animateFloat(
             initialValue = 0.35f,
@@ -567,6 +583,11 @@ fun BotComputerPowerChip(
         dotColor.copy(alpha = 0.32f)
     }
     val textColor = if (darkOverlay) Color.White.copy(alpha = 0.94f) else dotColor
+    val chipLabel = if (state == BotComputerPowerState.QUEUED && queuePosition != null && queuePosition > 0) {
+        if (en) "${state.labelEn()} · #$queuePosition" else "${state.labelAr()} · رقم $queuePosition"
+    } else {
+        state.label(en)
+    }
 
     Row(
         modifier = modifier
@@ -586,7 +607,7 @@ fun BotComputerPowerChip(
                 .background(dotColor),
         )
         Text(
-            text = state.label(en),
+            text = chipLabel,
             color = textColor,
             fontSize = 11.sp,
             fontWeight = FontWeight.SemiBold,
@@ -663,6 +684,7 @@ fun BotComputerSummaryRow(
 ) {
     var powerState by remember { mutableStateOf(if (preview) BotComputerPowerState.READY else BotComputerPowerState.SLEEPING) }
     var held by remember { mutableStateOf(false) }
+    var queueState by remember { mutableStateOf<BotComputerQueueState?>(null) }
 
     LaunchedEffect(preview) {
         if (preview) return@LaunchedEffect
@@ -670,6 +692,7 @@ fun BotComputerSummaryRow(
             is BotApiResult.Success -> {
                 powerState = res.data.powerState
                 held = res.data.held == true
+                queueState = res.data.queueState?.takeIf { it.isActiveQueue }
             }
             else -> Unit
         }
@@ -705,13 +728,13 @@ fun BotComputerSummaryRow(
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
-                BotComputerPowerChip(state = powerState)
+                BotComputerPowerChip(state = powerState, queuePosition = queueState?.position)
             }
             Text(
-                text = if (held) {
-                    bc("الشاشة معك الآن · معاينة المنافذ، استعادة وإصلاح", "You hold control · port preview, restore & repair")
-                } else {
-                    bc("السيطرة، معاينة المنافذ، الاستعادة، وصلّح كمبيوتري", "Hold screen, port preview, restore & repair")
+                text = when {
+                    queueState?.isActiveQueue == true -> queueState!!.positionHeadline(Lang.en)
+                    held -> bc("الشاشة معك الآن · معاينة المنافذ، استعادة وإصلاح", "You hold control · port preview, restore & repair")
+                    else -> bc("السيطرة، معاينة المنافذ، الاستعادة، وصلّح كمبيوتري", "Hold screen, port preview, restore & repair")
                 },
                 color = W.muted,
                 fontSize = 12.sp,
@@ -863,7 +886,11 @@ fun BotComputerControlsContent(
             when (val res = BotApi.wakeComputer(status.sessionId ?: sessionId)) {
                 is BotApiResult.Success -> {
                     status = res.data.copy(held = res.data.held ?: status.held)
-                    successNotice = bc("عم يصحى كمبيوتر ناجي الآن…", "Waking up Naje Computer…")
+                    if (res.data.queueState?.isActiveQueue == true) {
+                        successNotice = res.data.queueState.positionHeadline(en)
+                    } else {
+                        successNotice = bc("عم يصحى كمبيوتر ناجي الآن…", "Waking up Naje Computer…")
+                    }
                 }
                 is BotApiResult.ComingSoon -> {
                     status = status.copy(powerState = BotComputerPowerState.SLEEPING)
@@ -1009,6 +1036,8 @@ fun BotComputerControlsContent(
                     append(
                         when (status.powerState) {
                             BotComputerPowerState.SLEEPING -> bc("الجهاز نايم لتوفير النقاط", "Machine sleeping to save points")
+                            BotComputerPowerState.QUEUED -> status.queueState?.positionHeadline(en)
+                                ?: bc("بالدور لتشغيل الكمبيوتر القوي", "In queue for heavy computer")
                             BotComputerPowerState.WAKING -> bc("عم يصحى الجهاز الآن…", "Machine waking up…")
                             BotComputerPowerState.READY -> bc("الجهاز صاحي وجاهز للشغل", "Machine awake and ready")
                         },
@@ -1022,6 +1051,7 @@ fun BotComputerControlsContent(
             }
             BotComputerPowerChip(
                 state = status.powerState,
+                queuePosition = status.queueState?.position,
                 onClick = if (status.powerState == BotComputerPowerState.SLEEPING) {
                     { triggerWake() }
                 } else null,
@@ -1033,6 +1063,35 @@ fun BotComputerControlsContent(
 
         if (loading) {
             LinearProgressIndicator(modifier = Modifier.fillMaxWidth(), color = Ink, trackColor = W.zinc100)
+        }
+
+        // Heavy computer queue card («بالدور» with position — P11-07)
+        val activeQueue = status.queueState?.takeIf { it.isActiveQueue }
+            ?: if (status.powerState == BotComputerPowerState.QUEUED) BotComputerQueueState(queued = true) else null
+        if (activeQueue != null) {
+            BotComputerQueueCard(
+                queue = activeQueue,
+                busy = busyAction == "leave_queue",
+                onRefresh = { refreshAll() },
+                onLeaveQueue = if (!preview) {
+                    {
+                        if (busyAction == null) {
+                            scope.launch {
+                                busyAction = "leave_queue"
+                                when (val lr = BotApi.leaveComputerQueue(activeQueue.ticketId)) {
+                                    is BotApiResult.Success -> {
+                                        status = status.copy(powerState = BotComputerPowerState.SLEEPING, queueState = null)
+                                        successNotice = bc("تم الخروج من طابور الانتظار.", "Left the waiting queue.")
+                                    }
+                                    is BotApiResult.ComingSoon -> comingSoonNotice = lr.messageAr to lr.messageEn
+                                    is BotApiResult.Error -> errorNotice = lr.error
+                                }
+                                busyAction = null
+                            }
+                        }
+                    }
+                } else null,
+            )
         }
 
         // Wake action card when sleeping

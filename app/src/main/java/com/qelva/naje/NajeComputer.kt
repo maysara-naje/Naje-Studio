@@ -413,6 +413,7 @@ data class DesktopSessionView(
     val pendingConfirmation: DesktopPendingConfirmation? = null,
     val startedAt: Long = System.currentTimeMillis(),
     val ratePointsPerMin: Double = 0.2,
+    val queueState: BotComputerQueueState? = null,
 ) {
     companion object {
         fun fromJson(o: JSONObject, fallbackBotName: String = "ناجي"): DesktopSessionView {
@@ -445,6 +446,7 @@ data class DesktopSessionView(
                 pendingConfirmation = conf,
                 startedAt = o.optLong("startedAt", System.currentTimeMillis()).takeIf { it > 0L } ?: System.currentTimeMillis(),
                 ratePointsPerMin = rate,
+                queueState = parseBotComputerQueueState(o),
             )
         }
     }
@@ -687,6 +689,7 @@ private fun NajeComputerDesktopScreen(
 
     var sessionId by remember(launchNonce) { mutableStateOf(initialSessionId?.takeIf { it.isNotBlank() && it != "null" } ?: "") }
     var session by remember(launchNonce) { mutableStateOf<DesktopSessionView?>(null) }
+    var queueState by remember(launchNonce) { mutableStateOf<BotComputerQueueState?>(null) }
     var errorMsg by remember(launchNonce) { mutableStateOf<String?>(null) }
     var needsSub by remember(launchNonce) { mutableStateOf(false) }
     var retryTick by remember { mutableIntStateOf(0) }
@@ -987,16 +990,47 @@ private fun NajeComputerDesktopScreen(
         runCatching {
             NajeDesktopApi.start(surface = "desktop", task = initialTask, botName = propBotName)
         }.onSuccess { started ->
-            sessionId = started.sessionId
-            NajeComputerDesktop.sessionId = started.sessionId
+            val q = started.queueState?.takeIf { it.isActiveQueue }
+            queueState = q
+            if (started.sessionId.isNotBlank()) {
+                sessionId = started.sessionId
+                NajeComputerDesktop.sessionId = started.sessionId
+            }
             session = started
         }.onFailure { e ->
-            val (msg, sub) = mapComputerError(e)
-            errorMsg = msg
-            needsSub = sub
-            if (sub) {
-                PayGate.reason = (e as? ApiError)?.insufficient
-                PayGate.show = true
+            val queued = parseBotComputerQueueFromError(e.message)
+            if (queued != null && queued.isActiveQueue) {
+                queueState = queued
+                errorMsg = null
+                needsSub = false
+            } else {
+                val (msg, sub) = mapComputerError(e)
+                errorMsg = msg
+                needsSub = sub
+                if (sub) {
+                    PayGate.reason = (e as? ApiError)?.insufficient
+                    PayGate.show = true
+                }
+            }
+        }
+    }
+
+    // 1b) While queued without a live sessionId, poll queue status every 4s and auto-start once slot frees up (P11-07)
+    LaunchedEffect(queueState?.isActiveQueue, sessionId, retryTick) {
+        if (queueState?.isActiveQueue != true || sessionId.isNotBlank()) return@LaunchedEffect
+        while (isActive && queueState?.isActiveQueue == true && sessionId.isBlank()) {
+            delay(4000)
+            when (val res = BotApi.getComputerQueueStatus()) {
+                is BotApiResult.Success -> {
+                    if (res.data.isActiveQueue) {
+                        queueState = res.data
+                    } else {
+                        queueState = null
+                        retryTick += 1
+                        return@LaunchedEffect
+                    }
+                }
+                else -> Unit
             }
         }
     }
@@ -1010,6 +1044,7 @@ private fun NajeComputerDesktopScreen(
                 .onSuccess { view ->
                     consecutiveErrors = 0
                     session = view
+                    queueState = view.queueState?.takeIf { it.isActiveQueue }
                     trackpadEnabled = view.trackpadMode
                     if (view.state == "stopped" || view.state == "error") {
                         errorMsg = nc("توقفت جلسة الكمبيوتر.", "The computer session has stopped.")
@@ -1413,12 +1448,19 @@ private fun NajeComputerDesktopScreen(
                             overflow = TextOverflow.Ellipsis,
                             modifier = Modifier.weight(1f, fill = false),
                         )
-                        // Truthful Live / Connecting / Offline status badge (or Bot power state chip نايم/عم يصحى/جاهز when NAJE_BOT_* is enabled)
-                        if (botControlsEnabled) {
+                        // Truthful Live / Connecting / Queued («بالدور») / Offline status badge
+                        val activeHeaderQueue = queueState?.takeIf { it.isActiveQueue } ?: session?.queueState?.takeIf { it.isActiveQueue }
+                        if (botControlsEnabled || activeHeaderQueue != null) {
+                            val chipState = if (activeHeaderQueue != null) {
+                                BotComputerPowerState.QUEUED
+                            } else {
+                                resolveBotComputerPowerState(session = session, hasError = errorMsg != null, isStreamLive = isStreamLive)
+                            }
                             BotComputerPowerChip(
-                                state = resolveBotComputerPowerState(session = session, hasError = errorMsg != null, isStreamLive = isStreamLive),
+                                state = chipState,
+                                queuePosition = activeHeaderQueue?.position,
                                 darkOverlay = true,
-                                onClick = { botControlsOpen = true },
+                                onClick = if (botControlsEnabled) ({ botControlsOpen = true }) else null,
                             )
                         } else {
                             val (statusText, dotColor, pulse) = when {
@@ -1512,7 +1554,51 @@ private fun NajeComputerDesktopScreen(
                         .background(if (isStreamLive) Color.Black else Color(0xFF121214)),
                     contentAlignment = Alignment.Center,
                 ) {
+                    val activeQueue = queueState?.takeIf { it.isActiveQueue } ?: session?.queueState?.takeIf { it.isActiveQueue }
                     when {
+                        activeQueue != null && !isStreamLive -> {
+                            Box(
+                                modifier = Modifier
+                                    .padding(horizontal = 24.dp)
+                                    .widthIn(max = 400.dp),
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                BotComputerQueueCard(
+                                    queue = activeQueue,
+                                    darkOverlay = true,
+                                    busy = busyAction == "queue",
+                                    onRefresh = {
+                                        if (busyAction != null) return@BotComputerQueueCard
+                                        scope.launch {
+                                            busyAction = "queue"
+                                            when (val r = BotApi.getComputerQueueStatus(sessionId.ifBlank { null })) {
+                                                is BotApiResult.Success -> {
+                                                    if (r.data.isActiveQueue) {
+                                                        queueState = r.data
+                                                    } else {
+                                                        queueState = null
+                                                        retryTick += 1
+                                                    }
+                                                }
+                                                else -> retryTick += 1
+                                            }
+                                            busyAction = null
+                                        }
+                                    },
+                                    onLeaveQueue = {
+                                        if (busyAction != null) return@BotComputerQueueCard
+                                        scope.launch {
+                                            busyAction = "queue"
+                                            runCatching { BotApi.leaveComputerQueue(activeQueue.ticketId) }
+                                            queueState = null
+                                            busyAction = null
+                                            onClose(true)
+                                        }
+                                    },
+                                )
+                            }
+                        }
+
                         errorMsg != null -> {
                             Column(
                                 Modifier

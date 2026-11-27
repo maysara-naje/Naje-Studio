@@ -1675,6 +1675,7 @@ fun WebChatScreen(preview: Boolean, type: String, draft: String = "", sample: Li
                         NajeComputerChip(
                             enabled = najeComputer.enabled,
                             onDisable = { najeComputer.turnOff() },
+                            onOpenDesktop = { najeComputer.openDesktop(ctx, onSendPrompt = { msg -> najeComputer.enabled = true; send(msg) }) },
                             modifier = Modifier.padding(horizontal = 4.dp, vertical = 4.dp),
                         )
                     }
@@ -1738,7 +1739,7 @@ fun WebChatScreen(preview: Boolean, type: String, draft: String = "", sample: Li
                     onMicroDetails = null,
                     najeComputer = najeComputer.enabled,
                     najeComputerEligible = najeComputer.eligible,
-                    onNajeComputer = if (textBox) ({ attachMenu = false; najeComputer.toggle(ctx) }) else null,
+                    onNajeComputer = if (textBox) ({ attachMenu = false; najeComputer.openDesktop(ctx, onSendPrompt = { msg -> najeComputer.enabled = true; send(msg) }) }) else null,
                     onPaste = if (!textBox) null else {
                         {
                             attachMenu = false

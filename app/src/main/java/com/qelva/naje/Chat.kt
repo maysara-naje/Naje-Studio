@@ -1230,7 +1230,7 @@ fun ChatScreen(preview: Boolean, draft: String = "", sample: List<Msg> = emptyLi
             val autoExec = isAgent && effMode != tr(R.string.s_b9dae952)
             val turnCall = runCatching {
                 if (isAgent) agentChatTurn(msgs, remoteId, autoExec, c, agentMemory, najeComputer = najeComputer.enabled)
-                else Backend.chatTurn(msgs, tier.second, c, agentMemory, najeComputer = false)
+                else Backend.chatTurn(msgs, tier.second, c, agentMemory, najeComputer = najeComputer.enabled)
             }
             turnCall.onSuccess { j ->
                 val turnCuJson = j.optJSONObject("computerUse")
@@ -2016,6 +2016,7 @@ fun ChatScreen(preview: Boolean, draft: String = "", sample: List<Msg> = emptyLi
             autoMode = autoMode, glass = isBuildOrUi || isAgent || isDeveloper, holdSend = attachments.any { it.loading || it.error != null },
             liveHint = if ((isBuildOrUi || isAgent || isDeveloper) && busy) activeMissionLiveStatus.ifBlank { liveToolLabel }.ifBlank { buildLiveActivity(workerId) } else "",
             najeComputer = if (isBuildOrUi || isAgent || isDeveloper) najeComputer else null,
+            onSendComputerPrompt = if (isBuildOrUi || isAgent || isDeveloper) ({ msg -> najeComputer.enabled = true; send(msg) }) else null,
             onStop = {
                 stopReq = true
                 held.clear(); clearPendingUsers(); detached = false
@@ -2090,7 +2091,7 @@ fun modeSub(m: String): String = when (m) {
 fun Composer(input: String, onInput: (String) -> Unit, busy: Boolean, studio: Studio?, mode: String, onMode: (String) -> Unit,
              tier: Pair<String, String?>, onTier: (Pair<String, String?>) -> Unit, onAttach: () -> Unit = {}, tiers: List<Pair<String, String?>> = TIERS,
              menu: List<MenuGroup> = emptyList(), note: String? = null, modeRows: Boolean = true, autoMode: String? = null, glass: Boolean = false, solid: Boolean = false, holdSend: Boolean = false, liveHint: String = "", onStop: (() -> Unit)? = null, onAttachUris: ((List<Uri>) -> Unit)? = null,
-             tierChipLabel: String? = null, onTierChipClick: (() -> Unit)? = null, najeComputer: NajeComputerState? = null, onSend: () -> Unit) {
+             tierChipLabel: String? = null, onTierChipClick: (() -> Unit)? = null, najeComputer: NajeComputerState? = null, onSendComputerPrompt: ((String) -> Unit)? = null, onSend: () -> Unit) {
     // t413u: an uncluttered box. Text on top; one tool row: visual LEFT send + mic, visual RIGHT model chip + "+". Everything else is in the + sheet.
     LaunchedEffect(input.isNotBlank()) { if (input.isNotBlank()) Backend.warm() }   // warm the server while the user types
     val ctx = LocalContext.current
@@ -2157,6 +2158,7 @@ fun Composer(input: String, onInput: (String) -> Unit, busy: Boolean, studio: St
                     NajeComputerChip(
                         enabled = najeComputer.enabled,
                         onDisable = { najeComputer.turnOff() },
+                        onOpenDesktop = { najeComputer.openDesktop(ctx, onSendPrompt = onSendComputerPrompt) },
                         modifier = Modifier.padding(start = 12.dp, end = 12.dp, top = 8.dp),
                     )
                 }
@@ -2261,7 +2263,7 @@ fun Composer(input: String, onInput: (String) -> Unit, busy: Boolean, studio: St
                                 onLinks = { buildPlus = false; linkDlg = true },
                                 najeComputer = najeComputer?.enabled == true,
                                 najeComputerEligible = najeComputer?.eligible == true,
-                                onNajeComputer = najeComputer?.let { nc -> { buildPlus = false; nc.toggle(ctx) } })
+                                onNajeComputer = najeComputer?.let { nc -> { buildPlus = false; nc.openDesktop(ctx, onSendPrompt = onSendComputerPrompt) } })
                         }
                     } else {
                         if (tiers.size > 1 || tierChipLabel != null) Box {
@@ -2288,7 +2290,7 @@ fun Composer(input: String, onInput: (String) -> Unit, busy: Boolean, studio: St
             add(MenuGroup(null, buildList {
                 add(MenuRow(LuPaperclip, if (Lang.en) "Add files or photos" else "أرفق ملفات أو صور", if (Lang.en) "Images, PDFs, docs, code" else "صور، PDF، مستندات، أو كود") { sheet = false; onAttach() })
                 if (najeComputer != null && menu.none { g -> g.rows.any { it.title == NajeComputerCopy.label } }) {
-                    add(najeComputerMenuRow(najeComputer, ctx))
+                    add(najeComputerMenuRow(najeComputer, ctx, onSendPrompt = onSendComputerPrompt))
                 }
             }))
             if (modeRows && modes.size > 1) add(MenuGroup(if (Lang.en) "How should Naje work?" else "كيف بدك ناجي يشتغل؟", (autoMode?.let { a -> listOf(MenuRow(LuSparkles, "$a (الافتراضي)".let { if (Lang.en) "$a (default)" else it },

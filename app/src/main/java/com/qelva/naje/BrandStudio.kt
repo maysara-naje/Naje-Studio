@@ -1025,7 +1025,11 @@ private object BrandSamples {
                         BRAND_KINDS.map { k -> MenuRow(when (k.second) { "ad" -> LuTrendingUp; "kit" -> LuLayoutGrid; else -> LuPalette }, k.first, brandKindSub(k.second), on = !autoKind && kind == k) { autoKind = false; kind = k } }))
                     add(MenuGroup(null, listOf(
                         MenuRow(LuPalette, b("استديو", "Studio"), b("عبّي التفاصيل بمربعات وأزرار", "Fill in the details with boxes and buttons")) { session.tab = "studio" },
-                        najeComputerMenuRow(najeComputer, ctx),
+                        najeComputerMenuRow(najeComputer, ctx) { msg ->
+                            najeComputer.enabled = true
+                            input = msg
+                            send()
+                        },
                     )))
                 }
                 val note: String? = null // owner note: no price lines; real token cost is metered
@@ -1044,7 +1048,8 @@ private object BrandSamples {
                 Composer(input, { input = it }, (busy && job?.optString("status") != "running") || briefBusy, studio, if (autoKind) autoLabel else kind.first, {},
                     core, {}, onAttach = { if (attachments.size < 6) picker.launch(BRAND_FILE_TYPES) }, tiers = listOf(core),
                     menu = menu, note = null, modeRows = false, glass = true, holdSend = attachments.any { it.loading || it.error != null },
-                    najeComputer = najeComputer) { send() }
+                    najeComputer = najeComputer,
+                    onSendComputerPrompt = { msg -> najeComputer.enabled = true; input = msg; send() }) { send() }
                 }
             }
               }

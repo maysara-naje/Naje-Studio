@@ -192,6 +192,7 @@ object MsgExtrasStore {
     fun setComputerSessionId(msgId: Long, sessionId: String?) {
         val clean = sessionId?.trim()?.takeIf { it.isNotBlank() && it != "null" } ?: return
         computerSessionIds[msgId] = clean
+        NajeComputerDesktop.attachSession(clean)
     }
 
     fun computerSessionId(msgId: Long): String? = computerSessionIds[msgId]
@@ -443,11 +444,13 @@ fun NajeComputerUseCard(data: ComputerUseData, modifier: Modifier = Modifier, fa
             }
 
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                val hasLiveBrowser = data.realBrowserExecuted || !(data.sessionId ?: fallbackSessionId).isNullOrBlank()
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                    Icon(LuCheckCircle2, null, Modifier.size(12.dp), tint = emeraldText)
+                    Icon(LuCheckCircle2, null, Modifier.size(12.dp), tint = if (hasLiveBrowser) emeraldText else W.muted)
                     Text(
-                        if (en) "Live real browser" else "تصفح حقيقي مباشر",
-                        color = emeraldText,
+                        if (hasLiveBrowser) (if (en) "Real browser" else "تصفح حقيقي")
+                        else (if (en) "Browser snapshot" else "لقطة متصفح"),
+                        color = if (hasLiveBrowser) emeraldText else W.muted,
                         fontSize = 10.sp,
                         fontWeight = FontWeight.Medium,
                     )

@@ -100,6 +100,15 @@ data class BotUnifiedTask(
     val createdAt: Long = 0L,
     val updatedAt: Long = 0L,
     val source: String = "bot_tasks",
+    val parentTaskId: String? = null,
+    val statusLineAr: String = "",
+    val statusLineEn: String = "",
+    val isSubagent: Boolean = false,
+    val budgetExceeded: Boolean = false,
+    val stepsCompleted: Int? = null,
+    val maxSteps: Int? = null,
+    val summaryAr: String = "",
+    val hasTranscript: Boolean = false,
 ) {
     val canCancel: Boolean get() = status.isActive
     val canResume: Boolean get() = status == BotTaskStatus.FAILED || status == BotTaskStatus.CANCELLED ||
@@ -798,15 +807,48 @@ fun parseBotUnifiedTask(json: JSONObject): BotUnifiedTask? {
         )
     } else null
 
+    val rawKind = json.str("subagentKind", "subagent_kind", "role")
+        .ifBlank { json.str("kind", "type") }
+        .ifBlank { "bot" }
+    val parentTaskId = json.str("parentTaskId", "parent_task_id", "managerTaskId", "manager_task_id")
+        .ifBlank { null }
+    val statusLineAr = sanitizeBotCopy(
+        json.str("statusLineAr", "status_line_ar", "statusLine", "status_line", "arabicStatus", "statusAr"),
+    )
+    val statusLineEn = sanitizeBotCopy(json.str("statusLineEn", "status_line_en"))
+    val budgetObj = json.optJSONObject("budget")
+    val stepsCompleted = json.numInt("stepsCompleted", "steps_completed", "stepCount")
+        ?: budgetObj?.numInt("usedSteps", "stepsUsed", "completedSteps")
+    val maxSteps = json.numInt("maxSteps", "max_steps")
+        ?: budgetObj?.numInt("maxSteps", "stepLimit")
+    val budgetExceeded = json.optBoolean("budgetExceeded", false) ||
+        json.optBoolean("budget_exceeded", false) ||
+        json.optBoolean("partialResult", false) ||
+        json.optBoolean("partial_result", false) ||
+        json.optBoolean("partial", false) ||
+        (budgetObj?.optBoolean("exceeded", false) == true)
+    val summaryAr = sanitizeBotCopy(
+        json.str("summaryAr", "summary_ar", "summary", "resultSummary", "partialSummary"),
+    )
+    val isSubagent = json.optBoolean("isSubagent", false) ||
+        json.optBoolean("is_subagent", false) ||
+        parentTaskId != null ||
+        json.str("subagentKind", "subagent_kind").isNotBlank() ||
+        rawKind.lowercase() in BOT_SUBAGENT_WIRE_KINDS
+    val hasTranscript = json.optBoolean("hasTranscript", json.optBoolean("has_transcript", false)) ||
+        (json.numInt("transcriptCount", "transcript_count") ?: 0) > 0 ||
+        isSubagent
+
     return BotUnifiedTask(
         id = id,
         uid = json.str("uid", "ownerId", "userId"),
         botId = json.str("botId", "bot_id"),
-        kind = json.str("kind", "type").ifBlank { "bot" },
-        title = sanitizeBotCopy(json.str("title", "goal", "name", "prompt")),
+        kind = rawKind,
+        title = sanitizeBotCopy(json.str("title", "brief", "goal", "name", "prompt")),
         status = status,
         progress = progress,
-        currentStep = sanitizeBotCopy(json.str("currentStep", "current_step", "stepTitle", "stepLabel", "activeStep")),
+        currentStep = sanitizeBotCopy(json.str("currentStep", "current_step", "stepTitle", "stepLabel", "activeStep"))
+            .ifBlank { statusLineAr },
         currentTool = json.str("currentTool", "current_tool", "activeTool", "toolName"),
         steps = steps,
         errorCode = resolvedErr?.code,
@@ -816,11 +858,36 @@ fun parseBotUnifiedTask(json: JSONObject): BotUnifiedTask? {
         nextStepEn = resolvedErr?.nextStepEn,
         resumeToken = json.str("resumeToken", "resume_token").ifBlank { null },
         approvalReasonAr = sanitizeBotCopy(json.str("approvalReasonAr", "approval_reason_ar")).ifBlank { null },
-        createdAt = json.numLong("createdAt", "created_at") ?: 0L,
+        createdAt = json.numLong("createdAt", "created_at", "startedAt", "started_at") ?: 0L,
         updatedAt = json.numLong("updatedAt", "updated_at") ?: 0L,
         source = json.str("source").ifBlank { "bot_tasks" },
+        parentTaskId = parentTaskId,
+        statusLineAr = statusLineAr,
+        statusLineEn = statusLineEn,
+        isSubagent = isSubagent,
+        budgetExceeded = budgetExceeded,
+        stepsCompleted = stepsCompleted,
+        maxSteps = maxSteps,
+        summaryAr = summaryAr,
+        hasTranscript = hasTranscript,
     )
 }
+
+internal val BOT_SUBAGENT_WIRE_KINDS = setOf(
+    "subagent",
+    "executor",
+    "computeruse",
+    "computer_use",
+    "computer-use",
+    "knowledge",
+    "research",
+    "deep_research",
+    "deep-research",
+    "build",
+    "builder",
+    "studio",
+    "critic",
+)
 
 /** Parses one SSE frame into a typed [BotEvent], or returns `null` for `[DONE]` / unparseable frames. */
 fun parseBotEvent(frame: BotSseFrame): BotEvent? {
@@ -991,6 +1058,15 @@ fun reduceBotEvent(
             currentStep = event.task.currentStep.ifBlank { prev?.currentStep.orEmpty() },
             currentTool = event.task.currentTool.ifBlank { if (event.task.status == BotTaskStatus.RUNNING) prev?.currentTool.orEmpty() else "" },
             steps = mergedSteps,
+            parentTaskId = event.task.parentTaskId ?: prev?.parentTaskId,
+            statusLineAr = event.task.statusLineAr.ifBlank { prev?.statusLineAr.orEmpty() },
+            statusLineEn = event.task.statusLineEn.ifBlank { prev?.statusLineEn.orEmpty() },
+            isSubagent = event.task.isSubagent || (prev?.isSubagent == true),
+            budgetExceeded = event.task.budgetExceeded || (prev?.budgetExceeded == true),
+            stepsCompleted = event.task.stepsCompleted ?: prev?.stepsCompleted,
+            maxSteps = event.task.maxSteps ?: prev?.maxSteps,
+            summaryAr = event.task.summaryAr.ifBlank { prev?.summaryAr.orEmpty() },
+            hasTranscript = event.task.hasTranscript || (prev?.hasTranscript == true),
         )
         return current + (merged.id to merged)
     }

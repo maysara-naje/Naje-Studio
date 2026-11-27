@@ -17,6 +17,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.tasks.await
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
+import kotlinx.coroutines.withTimeoutOrNull
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
 import okhttp3.Request
@@ -94,6 +95,21 @@ object BotFeatureFlags {
         flagMap["NAJE_BOT_COMPUTER_CONTROLS"]?.let { return it }
         flagMap["NAJE_BOT_COMPUTER"]?.let { return it }
         flagMap["NAJE_BOT_COMPUTER_TOOLS"]?.let { return it }
+        return flagMap.any { (k, v) -> k.startsWith("NAJE_BOT_") && v }
+    }
+
+    /**
+     * True when the server enables parallel subagent cards & transcript viewer (`P03-06`, `P03-11`).
+     * Respects explicit `NAJE_BOT_SUBAGENTS` / `NAJE_BOT_SUBAGENT_BUS` / `NAJE_BOT_SUBAGENTS_UI`
+     * overrides, falling back to [anyBotFlagEnabled]. Default OFF when no `NAJE_BOT_*` flags are active.
+     */
+    val subagentsEnabled: Boolean
+        get() = isSubagentsEnabled(flags)
+
+    fun isSubagentsEnabled(flagMap: Map<String, Boolean>): Boolean {
+        flagMap["NAJE_BOT_SUBAGENTS"]?.let { return it }
+        flagMap["NAJE_BOT_SUBAGENT_BUS"]?.let { return it }
+        flagMap["NAJE_BOT_SUBAGENTS_UI"]?.let { return it }
         return flagMap.any { (k, v) -> k.startsWith("NAJE_BOT_") && v }
     }
 
@@ -192,6 +208,17 @@ object BotApi {
             .build()
     }
 
+    // Bounded fast client for subagent cancel requests (guarantees ≤5s SLA per P03-06).
+    private val httpFastCancel: OkHttpClient by lazy {
+        http.newBuilder()
+            .connectTimeout(2500, TimeUnit.MILLISECONDS)
+            .readTimeout(4500, TimeUnit.MILLISECONDS)
+            .writeTimeout(2500, TimeUnit.MILLISECONDS)
+            .callTimeout(4800, TimeUnit.MILLISECONDS)
+            .retryOnConnectionFailure(false)
+            .build()
+    }
+
     private fun logDebug(msg: String) {
         if (BuildConfig.DEBUG) android.util.Log.w("NajeBotApi", msg)
     }
@@ -274,6 +301,7 @@ object BotApi {
         body: JSONObject? = null,
         comingSoonAr: String = "ميزة ناجي بوت قريباً على حسابك.",
         comingSoonEn: String = "Naje Bot is coming soon to your account.",
+        client: OkHttpClient = http,
         parse: (JSONObject) -> T,
     ): BotApiResult<T> = withContext(Dispatchers.IO) {
         var force = false
@@ -293,7 +321,7 @@ object BotApi {
                 else -> rb.method(method.uppercase(), body?.toString()?.toRequestBody(JSON_MEDIA))
             }
 
-            val call = http.newCall(rb.build())
+            val call = client.newCall(rb.build())
             val response = try {
                 coroutineScope {
                     val done = AtomicBoolean(false)
@@ -768,5 +796,153 @@ object BotApi {
             parseBotPortPreviewLink(json, fallbackPort = port, apiBase = BuildConfig.API_BASE)
                 ?: error("missing_preview_url")
         }
+    }
+
+    // ── Subagents & Paged Transcripts (P03-06, P03-11) ───────────────────────
+
+    /**
+     * `GET /api/bot/subagents` — lists active and recent parallel subagents for the current user.
+     * Falls back cleanly to [BotApiResult.ComingSoon] when the route is not yet enabled on the server.
+     */
+    suspend fun listSubagents(
+        botId: String? = null,
+        parentTaskId: String? = null,
+        limit: Int = 20,
+    ): BotApiResult<List<BotSubagentRun>> {
+        val url = buildUrl(
+            "/api/bot/subagents",
+            mapOf(
+                "botId" to botId,
+                "parentTaskId" to parentTaskId,
+                "limit" to limit.coerceIn(1, 50).toString(),
+            ),
+        )
+        return executeJson(
+            method = "GET",
+            url = url,
+            comingSoonAr = "المساعدون الفرعيون المتوازون قريباً على حسابك.",
+            comingSoonEn = "Parallel sub-assistants are coming soon.",
+        ) { json -> parseBotSubagentList(json) }
+    }
+
+    /**
+     * Cancels a running subagent within the strict ≤5s SLA (`P03-06`).
+     * Tries `POST /api/bot/subagents/:id/cancel` first, and if not mounted falls back to
+     * `POST /api/bot/tasks/:id/cancel` within the same bounded 5-second budget.
+     */
+    suspend fun cancelSubagent(
+        subagentId: String,
+        deadlineMs: Long = BOT_SUBAGENT_CANCEL_DEADLINE_MS,
+    ): BotApiResult<BotSubagentCancelResult> {
+        val cleanId = subagentId.trim()
+        if (cleanId.isEmpty()) {
+            return BotApiResult.Error(BotArabicErrors.resolve(code = "invalid_input"), 400)
+        }
+        val safeId = URLEncoder.encode(cleanId, "UTF-8")
+        val startedAt = System.currentTimeMillis()
+        val boundedDeadline = deadlineMs.coerceIn(1_000L, BOT_SUBAGENT_CANCEL_DEADLINE_MS)
+
+        val result = withTimeoutOrNull(boundedDeadline) {
+            val primary = executeJson(
+                method = "POST",
+                url = buildUrl("/api/bot/subagents/$safeId/cancel"),
+                body = JSONObject().put("reason", "user_requested"),
+                comingSoonAr = "إيقاف المساعد الفرعي قريباً على حسابك.",
+                comingSoonEn = "Sub-assistant cancel is coming soon.",
+                client = httpFastCancel,
+            ) { json ->
+                val elapsed = (System.currentTimeMillis() - startedAt).coerceAtLeast(0L)
+                val updated = (json.optJSONObject("subagent") ?: json.optJSONObject("task") ?: json)
+                    .let { parseBotSubagentRun(it) }
+                BotSubagentCancelResult(
+                    id = cleanId,
+                    cancelled = json.optBoolean("cancelled", json.optBoolean("ok", true)),
+                    elapsedMs = elapsed,
+                    updated = updated,
+                    messageAr = sanitizeBotCopy(json.optString("messageAr").ifBlank { json.optString("message") }).ifBlank { null },
+                )
+            }
+
+            if (primary !is BotApiResult.ComingSoon) {
+                return@withTimeoutOrNull primary
+            }
+
+            // Fallback to unified task cancel endpoint when dedicated subagent cancel route is not mounted.
+            executeJson(
+                method = "POST",
+                url = buildUrl("/api/bot/tasks/$safeId/cancel"),
+                body = JSONObject().put("reason", "user_requested"),
+                comingSoonAr = "إيقاف المساعد الفرعي قريباً على حسابك.",
+                comingSoonEn = "Sub-assistant cancel is coming soon.",
+                client = httpFastCancel,
+            ) { json ->
+                val elapsed = (System.currentTimeMillis() - startedAt).coerceAtLeast(0L)
+                val taskObj = json.optJSONObject("task") ?: json
+                val updated = parseBotSubagentRun(taskObj)
+                    ?: parseBotUnifiedTask(taskObj)?.toSubagentRunOrNull()
+                BotSubagentCancelResult(
+                    id = cleanId,
+                    cancelled = json.optBoolean("cancelled", json.optBoolean("ok", true)),
+                    elapsedMs = elapsed,
+                    updated = updated,
+                    messageAr = sanitizeBotCopy(json.optString("messageAr").ifBlank { json.optString("message") }).ifBlank { null },
+                )
+            }
+        }
+
+        return result ?: BotApiResult.Error(
+            BotArabicError(
+                code = "timeout",
+                messageAr = "تأخر تأكيد الإيقاف عن ٥ ثوانٍ.",
+                nextStepAr = "اضغط «إيقاف» مرة ثانية أو حدّث القائمة للتحقق.",
+                messageEn = "Cancel confirmation took longer than 5 seconds.",
+                nextStepEn = "Tap Cancel again or refresh to check status.",
+                retryable = true,
+            ),
+            408,
+        )
+    }
+
+    /**
+     * `GET /api/bot/subagents/:id/transcript` (with fallback to `/api/bot/tasks/:id/transcript`)
+     * returning paged readable transcript entries for the «شو صار» sheet (`P03-11`).
+     */
+    suspend fun getSubagentTranscript(
+        subagentId: String,
+        cursor: String? = null,
+        page: Int = 1,
+        limit: Int = 30,
+    ): BotApiResult<BotTranscriptPage> {
+        val cleanId = subagentId.trim()
+        if (cleanId.isEmpty()) {
+            return BotApiResult.Error(BotArabicErrors.resolve(code = "invalid_input"), 400)
+        }
+        val safeId = URLEncoder.encode(cleanId, "UTF-8")
+        val clampedLimit = limit.coerceIn(5, 100)
+        val clampedPage = page.coerceAtLeast(1)
+        val query = buildMap<String, String?> {
+            put("limit", clampedLimit.toString())
+            if (!cursor.isNullOrBlank()) {
+                put("cursor", cursor.trim())
+            } else {
+                put("page", clampedPage.toString())
+            }
+        }
+
+        val primary = executeJson(
+            method = "GET",
+            url = buildUrl("/api/bot/subagents/$safeId/transcript", query),
+            comingSoonAr = "سجل «شو صار» للمساعد الفرعي قريباً على حسابك.",
+            comingSoonEn = "Sub-assistant transcript is coming soon.",
+        ) { json -> parseBotTranscriptPage(json, fallbackSubagentId = cleanId, requestedPage = clampedPage) }
+
+        if (primary !is BotApiResult.ComingSoon) return primary
+
+        return executeJson(
+            method = "GET",
+            url = buildUrl("/api/bot/tasks/$safeId/transcript", query),
+            comingSoonAr = "سجل «شو صار» للمساعد الفرعي قريباً على حسابك.",
+            comingSoonEn = "Sub-assistant transcript is coming soon.",
+        ) { json -> parseBotTranscriptPage(json, fallbackSubagentId = cleanId, requestedPage = clampedPage) }
     }
 }

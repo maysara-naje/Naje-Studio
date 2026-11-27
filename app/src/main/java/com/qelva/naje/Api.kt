@@ -668,7 +668,14 @@ object Backend {
                             PayGate.reason = ins
                             if (!synced && insObj?.has("balance_points") == true) LiveBalance.set(ins.balance)
                         }
-                        if (ev.optString("error").isNotBlank() && ev.optString("type") != "progress") throw ApiError(humanError(Exception(ev.optString("error"))), refunded = ev.optBoolean("refunded", false))
+                        val sseErr = if (!ev.isNull("error")) {
+                            ev.optJSONObject("error")?.cleanStr("message")
+                                ?: ev.optJSONObject("error")?.cleanStr("code")
+                                ?: ev.cleanStr("error")
+                        } else null
+                        if (!sseErr.isNullOrBlank() && ev.optString("type") != "progress") {
+                            throw ApiError(brand(sseErr), refunded = ev.optBoolean("refunded", false))
+                        }
                         withContext(Dispatchers.Main) { onEvent(ev) } }
                     false
                 }

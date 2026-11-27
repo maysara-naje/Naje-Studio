@@ -311,7 +311,30 @@ object BuildPub {
         ?: project?.cleanStr("preview_url")?.takeIf { it.startsWith("http") }
         ?: ProjectShell.of(html)?.preview?.takeIf { it.startsWith("http") }
         ?: BuildView.url?.takeIf { it.startsWith("http") }
+
+    /** Minimal shell carrying <meta name="naje-project"> so servers that extract pid from previousHtml still edit the active project. */
+    fun syntheticProjectShell(c: Context): String? {
+        val pid = projectId(c) ?: return null
+        val ver = currentVersion()
+        val prev = previewOrLiveUrl().orEmpty()
+        val stack = project?.cleanStr("stack") ?: "nextjs"
+        val title = project?.cleanStr("name") ?: name.orEmpty()
+        val meta = JSONObject()
+            .put("pid", pid)
+            .put("version", ver)
+            .put("preview", prev)
+            .put("stack", stack)
+            .apply { if (title.isNotBlank()) put("title", title) }
+        val escaped = meta.toString()
+            .replace("&", "&amp;")
+            .replace("\"", "&quot;")
+            .replace("<", "&lt;")
+            .replace(">", "&gt;")
+        return """<!DOCTYPE html><html><head><meta name="naje-project" content="$escaped"></head><body></body></html>"""
+    }
 }
+
+data class BuildTurnSummary(val filesChanged: Int, val version: Int, val changedPaths: List<String> = emptyList())
 
 fun randomSlug(): String {
     val a = listOf("moon", "royal", "quiet", "bright", "swift", "amber", "cedar", "coral", "misty", "olive", "sunny", "silver", "golden", "calm", "brave", "velvet")
@@ -583,7 +606,14 @@ suspend fun downloadZip(ctx: Context, name: String) {
         scope.launch {
             runCatching {
                 val p = BuildPub.sync(ctx, appName)
-                BuildPub.project = Backend.call("/v1/build/projects/${p.getString("id")}/publish", JSONObject().put("slug", slug).apply { ProjectShell.of(BuildPub.html)?.version?.takeIf { it > 0 }?.let { put("version", it) } })
+                val targetVer = maxOf(BuildPub.currentVersion(), p.optInt("current_version", 0))
+                val updated = Backend.call(
+                    "/v1/build/projects/${p.getString("id")}/publish",
+                    JSONObject().put("slug", slug).apply { if (targetVer > 0) put("version", targetVer) },
+                )
+                BuildPub.project = updated
+                BuildPub.syncFromProject(ctx, updated)
+                BuildPub.openUrl()?.let { BuildView.url = it }
             }.onSuccess { Toast.makeText(ctx, if (republish) L("تم إعادة النشر", "Republished") else L("تم نشر التطبيق", "App published"), Toast.LENGTH_SHORT).show() }
                 .onFailure { err = it.message }
             busy = null

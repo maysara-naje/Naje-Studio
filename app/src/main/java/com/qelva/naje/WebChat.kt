@@ -707,6 +707,28 @@ fun WebChatScreen(preview: Boolean, type: String, draft: String = "", sample: Li
                 sentMask?.let { body.put("maskData", it) }
                 sentCoord?.let { c -> body.put("selectedCoord", JSONObject().put("x", c.x.toDouble()).put("y", c.y.toDouble())) }
             }
+            val uiEditPid = if (et == "ui" && st.uiMode != "plan") BuildPub.projectId(appCtx) else null
+            val uiBaseVersion = if (et == "ui" && st.uiMode != "plan") BuildPub.currentVersion() else 0
+            val uiPrevHtml = if (et == "ui" && st.uiMode != "plan") {
+                BuildPub.html?.takeIf { it.isNotBlank() }
+                    ?: msgs.dropLast(1).lastOrNull { it.role == "assistant" }?.let { parseUi(it.text).second }.orEmpty()
+                    .ifBlank { if (uiEditPid != null) BuildPub.syntheticProjectShell(appCtx).orEmpty() else "" }
+            } else ""
+            val isUiEditRequest = et == "ui" && st.uiMode != "plan" && (uiEditPid != null || uiPrevHtml.isNotBlank())
+            if (et == "ui" && st.uiMode != "plan") {
+                if (uiEditPid != null) {
+                    body.put("projectId", uiEditPid)
+                    body.put("project_id", uiEditPid)
+                    body.put("buildProjectId", uiEditPid)
+                }
+                if (uiBaseVersion > 0) {
+                    body.put("currentVersion", uiBaseVersion)
+                    body.put("current_version", uiBaseVersion)
+                    body.put("baseVersion", uiBaseVersion)
+                }
+                if (uiPrevHtml.isNotBlank()) body.put("previousHtml", uiPrevHtml)
+                if (isUiEditRequest) body.put("isEdit", true)
+            }
             val live = Msg("assistant", ""); msgs.add(live); var cur = live
             if (type == "text" && et != "text" && src == null) {
                 // The moment a background job starts, Naje Lite says so in one short Arabic line and the user keeps chatting.
@@ -806,6 +828,21 @@ fun WebChatScreen(preview: Boolean, type: String, draft: String = "", sample: Li
                     val acc = StringBuilder(); val thought = StringBuilder(); var finish = ""; val stream = StreamBuf(20) // DETAILS #210 · f5
                     var thinkAt = 0L; var thinkDone = false
                     var refundedErr: ApiError? = null
+                    val uiWrittenFiles = LinkedHashSet<String>()
+                    var uiBuildProject: JSONObject? = null
+                    var uiServerErr: String? = null
+                    fun collectUiPaths(arr: JSONArray?) {
+                        if (arr == null) return
+                        for (idx in 0 until arr.length()) {
+                            val item = arr.opt(idx)
+                            val p = when (item) {
+                                is JSONObject -> item.cleanStr("path") ?: item.cleanStr("file")
+                                is String -> item.trim().takeIf { it.isNotEmpty() && !it.equals("null", ignoreCase = true) }
+                                else -> null
+                            }
+                            if (!p.isNullOrBlank()) uiWrittenFiles.add(p)
+                        }
+                    }
                     fun stripInsufficientFromAcc() {
                         // GC-028 & GC-029: server appends "\n\n" + body.message_ar on mid-stream stop and sends body.message_ar on pre-start refusal; InsufficientCard renders it once.
                         stopIns?.let { si ->
@@ -839,6 +876,27 @@ fun WebChatScreen(preview: Boolean, type: String, draft: String = "", sample: Li
                             if (ev.optBoolean("heartbeat") || ev.optString("type") == "heartbeat") BgTasks.update(liveId, listOf(activity ?: (if (Lang.en) "Working…" else "شغّال…")))
                             ev.optString("activity").takeIf { it.isNotBlank() }?.let { key -> activity = speakActivity(appCtx, key); if (key == "surface.activity.searching") ev.optJSONArray("searchQueries")?.takeIf { q -> q.length() > 0 }?.let { q -> upd { m -> m.copy(searches = maxOf(m.searches, q.length())) }; activity = speakActivity(appCtx, key) + " · " + (0 until q.length()).joinToString(" · ") { j -> q.optString(j) } }; activity?.let { a -> BgTasks.update(liveId, listOf(a)) } }
                             ev.optString("skillStep").takeIf { it.isNotBlank() }?.let { s -> upd { m -> m.copy(steps = (m.steps + Step(s, emptyList(), "done")).distinctBy { it.title }) } }
+                            if (et == "ui") {
+                                ev.optJSONObject("buildEvent")?.let { be ->
+                                    if (be.optString("type") == "file" && be.optString("status") == "done") {
+                                        be.optJSONObject("data")?.cleanStr("path")?.let { uiWrittenFiles.add(it) }
+                                    }
+                                    if (be.optString("type") == "error" || be.optString("status") in listOf("error", "failed")) {
+                                        val em = be.cleanStr("error") ?: be.cleanStr("message") ?: be.cleanStr(if (Lang.en) "en" else "ar")
+                                        if (!em.isNullOrBlank()) uiServerErr = brand(em)
+                                    }
+                                }
+                                collectUiPaths(ev.optJSONArray("changedFiles"))
+                                collectUiPaths(ev.optJSONArray("filesChanged"))
+                                collectUiPaths(ev.optJSONArray("files_changed"))
+                                ev.optJSONObject("buildProject")?.let { bp ->
+                                    uiBuildProject = bp
+                                    bp.cleanStr("id")?.let { pid -> BuildPub.setPid(appCtx, id ?: "web-ui", pid) }
+                                    collectUiPaths(bp.optJSONArray("changedFiles"))
+                                    collectUiPaths(bp.optJSONArray("files_changed"))
+                                    bp.cleanStr("error")?.let { uiServerErr = brand(it) }
+                                }
+                            }
                             applyUsageAndBalance(ev)
                             ev.optJSONObject("computerUse")?.let { cuJson ->
                                 val cu = ComputerUseData.fromJson(cuJson)
@@ -907,9 +965,44 @@ fun WebChatScreen(preview: Boolean, type: String, draft: String = "", sample: Li
                         val fix = StringBuilder(); runCatching { streamNajeSse("/api/generate", JSONObject(body.toString()).put("files", JSONArray()).put("prompt", tr(R.string.ct_fix_json) + "\n```json\n" + bad.take(8000) + "\n```").put("history", JSONArray())) { ev -> val delta = ev.optString("text").ifEmpty { ev.optString("content") }; if (delta.isNotEmpty()) fix.append(delta) } }
                         Regex("```json\\s*([\\s\\S]*?)```").find(fix)?.groupValues?.get(1)?.takeIf { f -> runCatching { if (f.trim().startsWith("[")) JSONArray(f) else JSONObject(f) }.isSuccess }?.let { good ->
                             val txt = acc.toString().replace(bad, "\n" + good.trim() + "\n"); acc.clear(); acc.append(txt); upd { m -> m.copy(text = txt, steps = m.steps + Step(tr(R.string.ct_verify_ok), emptyList(), "done")) } } }
-                    // UI: real sandbox check of the HTML, then one self-repair turn with the sandbox's own findings.
-                    val html = Regex("```html\\s*([\\s\\S]*?)```").find(acc)?.groupValues?.get(1)
-                    if (stopIns == null && et == "ui" && st.uiMode != "plan" && html != null && html.length > 200) { activity = tr(R.string.ct_sandbox); BgTasks.update(liveId, listOf(tr(R.string.ct_sandbox))); upd { m -> m.copy(steps = m.steps + Step(tr(R.string.ct_sandbox), emptyList(), "running")) }
+                    // UI: verify changed files on edit + real sandbox check of the HTML.
+                    val uiParsed = parseUi(acc.toString())
+                    val html = uiParsed.second ?: Regex("```html\\s*([\\s\\S]*?)```").find(acc)?.groupValues?.get(1)
+                    if (stopIns == null && et == "ui" && st.uiMode != "plan") {
+                        val shell = ProjectShell.of(html)
+                        val newVer = uiBuildProject?.optInt("version", 0)?.takeIf { it > 0 } ?: shell?.version ?: 0
+                        val changedCount = maxOf(
+                            uiWrittenFiles.size,
+                            uiBuildProject?.optInt("changedFilesCount", 0) ?: 0,
+                            uiBuildProject?.optInt("files_changed_count", 0) ?: 0,
+                        )
+                        val totalFiles = uiBuildProject?.optJSONArray("files")?.length() ?: shell?.files?.size ?: 0
+                        val versionBumped = newVer > 0 && (uiBaseVersion == 0 || newVer > uiBaseVersion)
+                        val changed = uiServerErr == null && (
+                            if (uiEditPid != null || uiBuildProject != null || shell != null) {
+                                changedCount > 0 || (versionBumped && totalFiles > 0)
+                            } else {
+                                html != null && (!isUiEditRequest || html.trim() != uiPrevHtml.trim())
+                            }
+                        )
+                        if (!changed) {
+                            endStatus = "failed"
+                            val detail = brand((uiServerErr ?: uiParsed.first.ifBlank { acc.toString() }).trim())
+                            val errMsg = when {
+                                !uiServerErr.isNullOrBlank() -> uiServerErr!!
+                                detail.isNotBlank() && isUiEditRequest -> if (Lang.en) "No files were changed on the server.\nServer response: $detail" else "لم يتم تعديل أي ملف على السيرفر.\nرد السيرفر: $detail"
+                                detail.isNotBlank() -> detail
+                                else -> if (Lang.en) "No files were written by the server. Try rephrasing your request." else "لم يكتب السيرفر أي ملفات. جرّب إعادة صياغة الطلب."
+                            }
+                            upd { it.copy(text = errMsg, kind = "error") }
+                        } else {
+                            val countOut = if (changedCount > 0) changedCount else if (totalFiles > 0) totalFiles else 1
+                            if (html != null) BuildPub.remember(appCtx, id ?: "web-ui", html, shell?.title)
+                            BuildPub.markBuildFinished(appCtx, id ?: "web-ui", summary = uiParsed.first.lineSequence().firstOrNull { it.isNotBlank() }?.take(180), filesChanged = countOut, version = newVer, pid = uiBuildProject?.cleanStr("id") ?: shell?.pid ?: uiEditPid)
+                            MsgExtrasStore.setBuildResult(cur.id, BuildTurnSummary(filesChanged = countOut, version = newVer, changedPaths = uiWrittenFiles.toList()))
+                        }
+                    }
+                    if (stopIns == null && et == "ui" && st.uiMode != "plan" && cur.kind != "error" && html != null && html.length > 200 && ProjectShell.of(html) == null) { activity = tr(R.string.ct_sandbox); BgTasks.update(liveId, listOf(tr(R.string.ct_sandbox))); upd { m -> m.copy(steps = m.steps + Step(tr(R.string.ct_sandbox), emptyList(), "running")) }
                         runCatching { Backend.call("/api/ui/sandbox-validate", JSONObject().put("html", html.take(100_000)).put("prompt", "Inspect this HTML for syntax errors, broken tags, script errors and RTL/accessibility issues. Start your answer with PASS or FAIL.")) }
                             .onSuccess { r -> val out = r.optString("outputText"); val pass = !Regex("(?i)^\\s*FAIL|\\bSyntaxError\\b|Uncaught").containsMatchIn(out)
                                 upd { m -> m.copy(steps = m.steps.dropLast(1) + Step(if (pass) tr(R.string.ct_sandbox_ok) else tr(R.string.ct_sandbox_fail), emptyList(), "done", out.take(220))) }

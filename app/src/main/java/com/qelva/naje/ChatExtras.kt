@@ -1011,7 +1011,7 @@ fun WebChatMessageBubble(
             val ui = parseUi(stripRepeatedWelcomeBack(m.text))
             if (ui.first.isNotBlank()) CompositionLocalProvider(LocalReply provides onQuick) { RichText(ui.first) }
             ui.second?.let { html ->
-                if (buildChrome) BuildResultCard() else UiPreview(html)
+                if (buildChrome) BuildResultCard(MsgExtrasStore.buildResult(m.id)) else UiPreview(html)
             }
             if (m.memoryNotes.isNotEmpty()) MemoryChips(m.memoryNotes)
         }

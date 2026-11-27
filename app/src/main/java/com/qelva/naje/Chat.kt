@@ -646,14 +646,39 @@ fun ChatScreen(preview: Boolean, draft: String = "", sample: List<Msg> = emptyLi
                     )
                     if (i >= 0) msgs[i] = cur
                 }
-                val prevHtml = BuildPub.html?.takeIf { it.isNotBlank() }
+                val isPlanMode = mode == "تخطيط" || mode.equals("Plan", ignoreCase = true) || mode == tr(R.string.s_8fc75cd7)
+                val activePid = if (isBuild) BuildPub.projectId(ctx) else null
+                val baseVersion = if (isBuild) BuildPub.currentVersion() else 0
+                val prevHtmlRaw = BuildPub.html?.takeIf { it.isNotBlank() }
                     ?: msgs.dropLast(1).lastOrNull { it.role == "assistant" }?.let { parseUi(it.text).second }.orEmpty()
+                val effectivePrevHtml = prevHtmlRaw.ifBlank { if (isBuild && activePid != null) BuildPub.syntheticProjectShell(ctx).orEmpty() else "" }
+                val isEditReq = !isPlanMode && (activePid != null || prevHtmlRaw.isNotBlank())
+                if (isBuild && !isPlanMode) BuildPub.markBuildStarted()
+
+                val writtenFiles = LinkedHashSet<String>()
+                var serverBuildProject: JSONObject? = null
+                var serverErrMsg: String? = null
+                var serverErrEvent = false
+                var planSummaryText: String? = null
+
+                fun collectPaths(arr: JSONArray?) {
+                    if (arr == null) return
+                    for (idx in 0 until arr.length()) {
+                        val rawItem = arr.opt(idx)
+                        val path = when (rawItem) {
+                            is JSONObject -> rawItem.cleanStr("path") ?: rawItem.cleanStr("file")
+                            is String -> rawItem.trim().takeIf { it.isNotEmpty() && !it.equals("null", ignoreCase = true) }
+                            else -> null
+                        }
+                        if (!path.isNullOrBlank()) writtenFiles.add(path)
+                    }
+                }
+
                 val filesArr = JSONArray().apply {
                     pending.forEach { a ->
                         put(JSONObject().put("name", a.name).put("mimeType", a.mime).put("data", a.dataUrl()))
                     }
                 }
-                val isPlanMode = mode == "تخطيط" || mode.equals("Plan", ignoreCase = true) || mode == tr(R.string.s_8fc75cd7)
                 val genBody = JSONObject()
                     .put("chatId", pubKeyNow)
                     .put("prompt", t)
@@ -667,8 +692,20 @@ fun ChatScreen(preview: Boolean, draft: String = "", sample: List<Msg> = emptyLi
                     .put("config", JSONObject().put("aspectRatio", "16:9").put("quality", "standard"))
                     .apply {
                         if (isUiDesign) put("stack", "html")
-                        if (prevHtml.isNotBlank()) {
-                            put("previousHtml", prevHtml)
+                        if (activePid != null) {
+                            put("projectId", activePid)
+                            put("project_id", activePid)
+                            put("buildProjectId", activePid)
+                        }
+                        if (baseVersion > 0) {
+                            put("currentVersion", baseVersion)
+                            put("current_version", baseVersion)
+                            put("baseVersion", baseVersion)
+                        }
+                        if (effectivePrevHtml.isNotBlank()) {
+                            put("previousHtml", effectivePrevHtml)
+                        }
+                        if (isEditReq) {
                             put("isEdit", true)
                         }
                         if (najeComputer.enabled) put("najeComputer", true)
@@ -682,12 +719,31 @@ fun ChatScreen(preview: Boolean, draft: String = "", sample: List<Msg> = emptyLi
                             WorkLive.lineOn(liveId, act)
                         }
                         ev.optJSONObject("buildEvent")?.let { be ->
-                            val line = (if (Lang.en) be.optString("en") else be.optString("ar")).ifBlank { be.optString("type") }
+                            val beType = be.optString("type")
+                            val beStatus = be.optString("status")
+                            if (beType == "file" && beStatus == "done") {
+                                be.optJSONObject("data")?.cleanStr("path")?.let { writtenFiles.add(it) }
+                            }
+                            if (beType == "error" || beStatus == "error" || beStatus == "failed") {
+                                serverErrEvent = true
+                                val m = be.cleanStr("error") ?: be.cleanStr("message") ?: be.cleanStr(if (Lang.en) "en" else "ar")
+                                if (!m.isNullOrBlank()) serverErrMsg = brand(m)
+                            }
+                            val line = (if (Lang.en) be.optString("en") else be.optString("ar")).ifBlank { beType }
                             if (line.isNotBlank()) {
                                 liveToolLabel = line
                                 BgTasks.update(liveId, listOf(line))
                                 WorkLive.lineOn(liveId, line)
                             }
+                        }
+                        collectPaths(ev.optJSONArray("changedFiles"))
+                        collectPaths(ev.optJSONArray("filesChanged"))
+                        collectPaths(ev.optJSONArray("files_changed"))
+                        collectPaths(ev.optJSONArray("writtenFiles"))
+                        val evErr = ev.optJSONObject("error")?.cleanStr("message") ?: ev.cleanStr("error")
+                        if (!evErr.isNullOrBlank() && ev.optString("type") != "progress") {
+                            serverErrEvent = true
+                            serverErrMsg = brand(evErr)
                         }
                         Insufficient.parse(ev.optJSONObject("insufficientBalance") ?: ev.takeIf { it.has("insufficientBalance") || it.optString("code") == Insufficient.CODE })?.let { stopIns = it }
                         if (ev.has("consumedBalance") || ev.has("usage") || ev.has("metered")) {
@@ -727,8 +783,17 @@ fun ChatScreen(preview: Boolean, draft: String = "", sample: List<Msg> = emptyLi
                             }
                         }
                         ev.optJSONObject("buildProject")?.let { bp ->
-                            bp.optString("preview_url").takeIf { it.startsWith("http") }?.let { BuildView.url = it }
-                            if (isBuild) scope.launch { BuildPub.load(ctx) }
+                            serverBuildProject = bp
+                            bp.cleanStr("id")?.let { BuildPub.setPid(ctx, pubKeyNow, it) }
+                            collectPaths(bp.optJSONArray("changedFiles"))
+                            collectPaths(bp.optJSONArray("changed_files"))
+                            collectPaths(bp.optJSONArray("filesChanged"))
+                            collectPaths(bp.optJSONArray("files_changed"))
+                            collectPaths(bp.optJSONArray("writtenFiles"))
+                            collectPaths(bp.optJSONArray("modifiedFiles"))
+                            (bp.cleanStr("summary") ?: bp.cleanStr("lastChangeSummary") ?: bp.cleanStr("last_change_summary"))?.let { planSummaryText = it }
+                            bp.cleanStr("error")?.let { serverErrEvent = true; serverErrMsg = brand(it) }
+                            bp.cleanStr("preview_url")?.takeIf { it.startsWith("http") }?.let { BuildView.url = it }
                         }
                         ev.optJSONObject("computerUse")?.let { cuJson ->
                             val cu = ComputerUseData.fromJson(cuJson)
@@ -745,29 +810,121 @@ fun ChatScreen(preview: Boolean, draft: String = "", sample: List<Msg> = emptyLi
                     if (ins != null) {
                         runCatching { Haptic.reject(view) }
                         PayGate.reason = ins
+                        if (isBuild) BuildPub.markBuildFailed()
                         val i = msgs.indexOfFirst { it.id == cur.id }
                         if (acc.isEmpty() && media.isEmpty() && i >= 0) { cur = ins.toMsg(); msgs[i] = cur } else msgs.add(ins.toMsg())
                     } else if ((e as? ApiError)?.code == 402 || e.message?.contains("feature_locked") == true) {
+                        if (isBuild) BuildPub.markBuildFailed()
                         msgs.remove(cur); PayGate.show = true
-                    } else if (acc.isEmpty() && media.isEmpty()) {
+                    } else {
+                        val realErr = realBuildServerError(e)
+                        serverErrEvent = true
+                        serverErrMsg = realErr
+                        if (isBuild) BuildPub.markBuildFailed()
                         val i = msgs.indexOfFirst { it.id == cur.id }
-                        if (i >= 0) { cur = cur.copy(text = humanError(e), kind = "error"); msgs[i] = cur }
+                        if (i >= 0) { cur = cur.copy(text = realErr, kind = "error"); msgs[i] = cur }
                     }
                 }
                 stopIns?.let { ins ->
+                    if (isBuild) BuildPub.markBuildFailed()
                     PayGate.reason = ins
                     val i = msgs.indexOfFirst { it.id == cur.id }
                     if (acc.isEmpty() && media.isEmpty() && i >= 0) { cur = ins.toMsg(); msgs[i] = cur } else msgs.add(ins.toMsg())
                 }
                 val finalOut = acc.toString()
-                val extractedHtml = parseUi(finalOut).second ?: finalOut.takeIf { it.contains("<!DOCTYPE", true) || it.contains("<html", true) }
-                if (extractedHtml != null) {
-                    BuildPub.remember(ctx, pubKeyNow, extractedHtml, ProjectShell.of(extractedHtml)?.title)
-                    ProjectShell.of(extractedHtml)?.preview?.takeIf { it.startsWith("http") }?.let { BuildView.url = it }
-                    if (isBuild) scope.launch { BuildPub.load(ctx) }
-                    if (isUiDesign && !isPlanMode && stopIns == null && extractedHtml.length > 200) {
-                        runCatching {
-                            Backend.call("/api/ui/sandbox-validate", JSONObject().put("html", extractedHtml.take(100_000)).put("prompt", "Inspect this HTML for syntax errors, broken tags, script errors and RTL/accessibility issues. Start your answer with PASS or FAIL."))
+                val parsedUi = parseUi(finalOut)
+                val extractedHtml = parsedUi.second ?: finalOut.takeIf { it.contains("<!DOCTYPE", true) || it.contains("<html", true) }
+                val shellMeta = ProjectShell.of(extractedHtml)
+
+                if (isBuild && !isPlanMode && stopIns == null) {
+                    val newPid = serverBuildProject?.cleanStr("id") ?: shellMeta?.pid ?: activePid
+                    val newVersion = serverBuildProject?.optInt("version", 0)?.takeIf { it > 0 }
+                        ?: shellMeta?.version?.takeIf { it > 0 }
+                        ?: 0
+                    val explicitChangedCount = maxOf(
+                        writtenFiles.size,
+                        serverBuildProject?.optInt("changedFilesCount", 0) ?: 0,
+                        serverBuildProject?.optInt("files_changed_count", 0) ?: 0,
+                        serverBuildProject?.optInt("filesChangedCount", 0) ?: 0,
+                    )
+                    val totalFilesCount = serverBuildProject?.optJSONArray("files")?.length() ?: shellMeta?.files?.size ?: 0
+                    val versionAdvanced = newVersion > 0 && (baseVersion == 0 || newVersion > baseVersion)
+                    val hasRealServerChanges = if (newPid != null || serverBuildProject != null) {
+                        explicitChangedCount > 0 || (versionAdvanced && totalFilesCount > 0)
+                    } else {
+                        extractedHtml != null && (!isEditReq || extractedHtml.trim() != prevHtmlRaw.trim())
+                    }
+                    val buildOk = serverErrMsg == null && !serverErrEvent && cur.kind != "error" && hasRealServerChanges
+                    if (buildOk) {
+                        val changedCount = when {
+                            explicitChangedCount > 0 -> explicitChangedCount
+                            totalFilesCount > 0 -> totalFilesCount
+                            else -> 1
+                        }
+                        if (extractedHtml != null) {
+                            BuildPub.remember(ctx, pubKeyNow, extractedHtml, shellMeta?.title)
+                        }
+                        val nextUrl = serverBuildProject?.cleanStr("preview_url")?.takeIf { it.startsWith("http") }
+                            ?: shellMeta?.preview?.takeIf { it.startsWith("http") }
+                        if (nextUrl != null) {
+                            val sameUrl = BuildView.url == nextUrl
+                            BuildView.url = nextUrl
+                            if (sameUrl) BuildView.web?.reload()
+                        }
+                        val changeSummary = planSummaryText
+                            ?: parsedUi.first.lineSequence().firstOrNull { it.isNotBlank() }?.trim()?.take(180)
+                            ?: if (isEditReq) {
+                                if (Lang.en) "Updated $changedCount file(s)" else "تم تعديل $changedCount ملفات"
+                            } else {
+                                if (Lang.en) "Initial build complete" else "تم بناء التطبيق بنجاح"
+                            }
+                        BuildPub.markBuildFinished(
+                            c = ctx,
+                            key = pubKeyNow,
+                            summary = changeSummary,
+                            filesChanged = changedCount,
+                            version = newVersion,
+                            pid = newPid,
+                        )
+                        MsgExtrasStore.setBuildResult(
+                            cur.id,
+                            BuildTurnSummary(filesChanged = changedCount, version = newVersion, changedPaths = writtenFiles.toList()),
+                        )
+                        scope.launch { BuildPub.load(ctx) }
+                    } else {
+                        // Never show "done" or the published card unless the server actually returned changed files.
+                        endStatus = "failed"
+                        BuildPub.markBuildFailed()
+                        val rawServerText = brand((serverErrMsg ?: parsedUi.first.ifBlank { finalOut }).trim())
+                        val errText = when {
+                            !serverErrMsg.isNullOrBlank() -> serverErrMsg!!
+                            rawServerText.isNotBlank() && isEditReq -> if (Lang.en) {
+                                "No files were changed on the server.\nServer response: $rawServerText"
+                            } else {
+                                "لم يتم تعديل أي ملف على السيرفر.\nرد السيرفر: $rawServerText"
+                            }
+                            rawServerText.isNotBlank() -> rawServerText
+                            else -> if (Lang.en) {
+                                "No files were written by the server. Please try rephrasing your request."
+                            } else {
+                                "لم يكتب السيرفر أي ملفات. جرّب إعادة صياغة الطلب بدقة أكثر."
+                            }
+                        }
+                        val i = msgs.indexOfFirst { it.id == cur.id }
+                        if (i >= 0) {
+                            cur = cur.copy(text = errText, kind = "error")
+                            msgs[i] = cur
+                        }
+                    }
+                } else {
+                    if (isBuild) BuildPub.working = false
+                    if (extractedHtml != null) {
+                        BuildPub.remember(ctx, pubKeyNow, extractedHtml, shellMeta?.title)
+                        shellMeta?.preview?.takeIf { it.startsWith("http") }?.let { BuildView.url = it }
+                        if (isUiDesign && !isPlanMode && stopIns == null && extractedHtml.length > 200) {
+                            runCatching {
+                                Backend.call("/api/ui/sandbox-validate", JSONObject().put("html", extractedHtml.take(100_000)).put("prompt", "Inspect this HTML for syntax errors, broken tags, script errors and RTL/accessibility issues. Start your answer with PASS or FAIL."))
+                            }
                         }
                     }
                 }
@@ -1309,7 +1466,18 @@ fun ChatScreen(preview: Boolean, draft: String = "", sample: List<Msg> = emptyLi
                     val mctx = JSONObject().put("missionId", missionId).put("ownerId", Backend.uid).put("brandContext", brand).put("userPrompt", up2).put("auditHistory", audit)
                     fun body(k2: String, note: String?) = JSONObject().put("toolName", tc.optString("name")).put("inputParams", JSONObject(tc.optJSONObject("input")?.toString() ?: "{}").put("brandContext", brand).apply { note?.let { put("repairNote", it) }; if (steered.isNotEmpty()) put("userSteer", steered.joinToString("\n"))
                         // Naje Build: follow-ups edit this chat's Next.js project (only the files the change needs).
-                        if (tc.optString("name") == "fullstack_engineer") { BuildPub.projectId(ctx)?.let { put("buildProjectId", it) }; put("chatId", remoteId ?: localId) } })
+                        if (tc.optString("name") == "fullstack_engineer") {
+                            BuildPub.projectId(ctx)?.let {
+                                put("buildProjectId", it)
+                                put("projectId", it)
+                                put("project_id", it)
+                            }
+                            BuildPub.currentVersion().takeIf { it > 0 }?.let {
+                                put("currentVersion", it)
+                                put("current_version", it)
+                            }
+                            put("chatId", remoteId ?: localId)
+                        } })
                         .put("brandContext", brand).put("missionContext", mctx).put("stepTitle", tc.optString("title")).put("idempotencyKey", k2).apply { if (najeComputer.enabled) put("najeComputer", true) }
                     suspend fun exec(k2: String, note: String?): JSONObject = if (tc.optString("name") == "fullstack_engineer") { val t0 = System.currentTimeMillis() / 1000 - 15
                         // The chat's project may exist before this step (created on the first send): remember its version to see a new one land.
@@ -1764,6 +1932,7 @@ fun ChatScreen(preview: Boolean, draft: String = "", sample: List<Msg> = emptyLi
                 scope.launch { id?.let { BgTasks.items.firstOrNull { t -> t.id == it }?.stop?.let { s -> runCatching { s() } } } }
                 id?.let { BgTasks.finish(it, "cancelled") }
                 turnJob?.cancel()
+                if (isBuild) BuildPub.working = false
                 liveMission = null; activeMissionTitle = ""; activeMissionLiveStatus = ""; cancellingMission = false
                 busy = false
             }) { send(input) }
@@ -2143,7 +2312,7 @@ fun MessageView(m: Msg, busy: Boolean, onQuick: (String) -> Unit, onApprove: () 
             ui.second?.let { html ->
                 CompositionLocalProvider(LocalOnDarkBubble provides false) {
                     // Website UiChatPanel (type ui): compact «تم بناء التطبيق» card that jumps to رؤية / ملفات.
-                    if (buildChrome) BuildResultCard() else UiPreview(html)
+                    if (buildChrome) BuildResultCard(MsgExtrasStore.buildResult(m.id)) else UiPreview(html)
                 }
             }
             if (m.memoryNotes.isNotEmpty()) MemoryChips(m.memoryNotes) }
@@ -2645,8 +2814,17 @@ fun parseUi(content: String): Pair<String, String?> {
             Icon(if (open) Icons.Outlined.ExpandLess else Icons.Outlined.ExpandMore, null, Modifier.size(16.dp), tint = Muted) }
         AnimatedVisibility(open) { Text(t, color = Muted, fontSize = 13.sp, lineHeight = 20.sp, modifier = Modifier.padding(start = 12.dp, top = 4.dp).border(width = 0.dp, color = Line).padding(start = 8.dp)) } } }
 
+/** Preserve real server build error messages (scrubbing vendor/model names only) instead of hiding them behind generic fallbacks. */
+internal fun realBuildServerError(e: Throwable): String {
+    val raw = brand(((e as? ApiError)?.message ?: e.message).orEmpty().trim())
+    if (raw.isNotBlank() && !raw.startsWith("{") && !raw.startsWith("[")) {
+        return raw.take(400)
+    }
+    return humanError(e)
+}
+
 /** Website UiChatPanel post-build card: «تم بناء التطبيق وتحديثه» with buttons that switch the header pill to رؤية / ملفات. */
-@Composable fun BuildResultCard() {
+@Composable fun BuildResultCard(summary: BuildTurnSummary? = null) {
     Column(Modifier.padding(top = 10.dp).fillMaxWidth().clip(RoundedCornerShape(16.dp))
         .background(if (IsDark) Color(0x6618181B) else Color(0xB3FAFAFA))
         .border(1.dp, if (IsDark) Color(0x8027272A) else Color(0x99E4E4E7), RoundedCornerShape(16.dp))
@@ -2654,7 +2832,19 @@ fun parseUi(content: String): Pair<String, String?> {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             Icon(LuCheck, null, Modifier.size(16.dp), tint = Color(0xFF10B981))
             Spacer(Modifier.width(6.dp))
-            Text(if (Lang.en) "App built and updated" else "تم بناء التطبيق وتحديثه", color = W.ink, fontSize = 13.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
+            val title = when {
+                summary != null && summary.filesChanged > 0 -> {
+                    val fTxt = if (Lang.en) {
+                        if (summary.filesChanged == 1) "1 file" else "${summary.filesChanged} files"
+                    } else {
+                        if (summary.filesChanged == 1) "ملف واحد" else "${summary.filesChanged} ملفات"
+                    }
+                    val vTxt = if (summary.version > 0) " · v${summary.version}" else ""
+                    if (Lang.en) "Updated ($fTxt$vTxt)" else "تم التحديث ($fTxt$vTxt)"
+                }
+                else -> if (Lang.en) "App built and updated" else "تم بناء التطبيق وتحديثه"
+            }
+            Text(title, color = W.ink, fontSize = 13.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
         }
         Spacer(Modifier.height(8.dp))
         Box(Modifier.fillMaxWidth().height(1.dp).background(W.line.copy(alpha = .5f)))
@@ -2809,6 +2999,7 @@ fun isAudioUrl(u: String) = Regex("(?i)\\.(mp3|wav|m4a|ogg|aac)(\\?|$)").contain
 // ───────────────────────── Source 2.0: Strict Lock, Live Tool Activity, Document & Deck Preview (G12-001/002/003, GC-051) ─────────────────────────
 
 private val msgDocumentData = mutableStateMapOf<Long, JSONObject>()
+private val msgBuildResult = mutableStateMapOf<Long, BuildTurnSummary>()
 
 fun MsgExtrasStore.setDocumentData(msgId: Long, doc: JSONObject?) {
     if (doc != null) msgDocumentData[msgId] = doc
@@ -2816,6 +3007,13 @@ fun MsgExtrasStore.setDocumentData(msgId: Long, doc: JSONObject?) {
 
 fun MsgExtrasStore.documentData(msgId: Long?): JSONObject? =
     msgId?.let { msgDocumentData[it] }
+
+fun MsgExtrasStore.setBuildResult(msgId: Long, res: BuildTurnSummary?) {
+    if (res != null) msgBuildResult[msgId] = res else msgBuildResult.remove(msgId)
+}
+
+fun MsgExtrasStore.buildResult(msgId: Long?): BuildTurnSummary? =
+    msgId?.let { msgBuildResult[it] }
 
 fun Prefs.hasSourceStrictLock(c: Context, chatId: String?): Boolean {
     if (chatId.isNullOrBlank()) return false

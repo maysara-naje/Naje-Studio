@@ -554,25 +554,13 @@ fun WebChatScreen(preview: Boolean, type: String, draft: String = "", sample: Li
         uris.forEach { takeUri(it, if (Lang.en) "File" else "ملف", "application/octet-stream") } }
     val galleryPicker = androidx.activity.compose.rememberLauncherForActivityResult(androidx.activity.result.contract.ActivityResultContracts.PickMultipleVisualMedia()) { uris ->
         uris.forEach { takeUri(it, if (Lang.en) "Photo" else "صورة", "image/jpeg") } }
-    var camUri by remember { mutableStateOf<android.net.Uri?>(null) }
-    val camera = androidx.activity.compose.rememberLauncherForActivityResult(androidx.activity.result.contract.ActivityResultContracts.TakePicture()) { ok ->
-        val u = camUri; if (ok && u != null) takeUri(u, "camera_${System.currentTimeMillis()}.jpg", "image/jpeg") }
-    fun launchCameraNow() {
-        runCatching {
-            val f = java.io.File(ctx.cacheDir, "cam").apply { mkdirs() }.let { java.io.File(it, "shot_${System.currentTimeMillis()}.jpg") }
-            val u = androidx.core.content.FileProvider.getUriForFile(ctx, ctx.packageName + ".files", f)
-            camUri = u
-            camera.launch(u)
-        }.onFailure {
-            android.widget.Toast.makeText(ctx, if (Lang.en) "Couldn't open the camera" else "ما قدرنا نفتح الكاميرا", android.widget.Toast.LENGTH_SHORT).show()
-        }
-    }
+    var showFullScreenCamera by remember { mutableStateOf(false) }
     val camPerm = androidx.activity.compose.rememberLauncherForActivityResult(androidx.activity.result.contract.ActivityResultContracts.RequestPermission()) { granted ->
-        if (granted) launchCameraNow()
-        else android.widget.Toast.makeText(ctx, "لازم تسمح للكاميرا من الإعدادات", android.widget.Toast.LENGTH_SHORT).show()
+        if (granted) showFullScreenCamera = true
+        else android.widget.Toast.makeText(ctx, if (Lang.en) "Allow camera permission from Settings" else "لازم تسمح للكاميرا من الإعدادات", android.widget.Toast.LENGTH_SHORT).show()
     }
     fun openCamera() {
-        if (androidx.core.content.ContextCompat.checkSelfPermission(ctx, android.Manifest.permission.CAMERA) == android.content.pm.PackageManager.PERMISSION_GRANTED) launchCameraNow()
+        if (androidx.core.content.ContextCompat.checkSelfPermission(ctx, android.Manifest.permission.CAMERA) == android.content.pm.PackageManager.PERMISSION_GRANTED) showFullScreenCamera = true
         else camPerm.launch(android.Manifest.permission.CAMERA)
     }
     val dictation = rememberNajeDictation(input, ::setInput)
@@ -1750,6 +1738,19 @@ fun WebChatScreen(preview: Boolean, type: String, draft: String = "", sample: Li
         }
     }
     }
+    }
+    if (showFullScreenCamera) {
+        NajeFullScreenCamera(
+            onCaptured = { uri, fileName ->
+                showFullScreenCamera = false
+                takeUri(uri, fileName, "image/jpeg")
+            },
+            onOpenGallery = {
+                showFullScreenCamera = false
+                galleryPicker.launch(androidx.activity.result.PickVisualMediaRequest(androidx.activity.result.contract.ActivityResultContracts.PickVisualMedia.ImageOnly))
+            },
+            onDismiss = { showFullScreenCamera = false },
+        )
     }
     if (inpaintImageUrl != null) {
         val targetUrl = inpaintImageUrl!!

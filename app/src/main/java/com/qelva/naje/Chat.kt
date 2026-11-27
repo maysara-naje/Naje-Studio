@@ -2099,27 +2099,14 @@ fun Composer(input: String, onInput: (String) -> Unit, busy: Boolean, studio: St
     var sheet by remember { mutableStateOf(PreviewFlags.sub == "plus" || PreviewFlags.sub == "empty-plus") }
     var buildPlus by remember { mutableStateOf(false) }
     var linkDlg by remember { mutableStateOf(false) }
-    // Website plus menu: Camera / Gallery / Files open the system pickers; Skills / Links inject into the box.
-    var camUri by remember { mutableStateOf<Uri?>(null) }
-    val camLauncher = rememberLauncherForActivityResult(ActivityResultContracts.TakePicture()) { ok ->
-        val u = camUri; if (ok && u != null) onAttachUris?.invoke(listOf(u)) ?: onAttach()
-    }
-    fun launchCameraNow() {
-        runCatching {
-            val f = java.io.File(ctx.cacheDir, "cam").apply { mkdirs() }.let { java.io.File(it, "shot_${System.currentTimeMillis()}.jpg") }
-            val u = androidx.core.content.FileProvider.getUriForFile(ctx, ctx.packageName + ".files", f)
-            camUri = u
-            camLauncher.launch(u)
-        }.onFailure {
-            android.widget.Toast.makeText(ctx, if (Lang.en) "Couldn't open the camera" else "ما قدرنا نفتح الكاميرا", android.widget.Toast.LENGTH_SHORT).show()
-        }
-    }
+    // Website plus menu: Full-screen CameraX / Gallery (PickVisualMedia) / Files; Skills / Links inject into the box.
+    var showFullScreenCamera by remember { mutableStateOf(false) }
     val camPerm = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
-        if (granted) launchCameraNow()
-        else android.widget.Toast.makeText(ctx, "لازم تسمح للكاميرا من الإعدادات", android.widget.Toast.LENGTH_SHORT).show()
+        if (granted) showFullScreenCamera = true
+        else android.widget.Toast.makeText(ctx, if (Lang.en) "Allow camera permission from Settings" else "لازم تسمح للكاميرا من الإعدادات", android.widget.Toast.LENGTH_SHORT).show()
     }
     fun openCamera() {
-        if (androidx.core.content.ContextCompat.checkSelfPermission(ctx, android.Manifest.permission.CAMERA) == android.content.pm.PackageManager.PERMISSION_GRANTED) launchCameraNow()
+        if (androidx.core.content.ContextCompat.checkSelfPermission(ctx, android.Manifest.permission.CAMERA) == android.content.pm.PackageManager.PERMISSION_GRANTED) showFullScreenCamera = true
         else camPerm.launch(android.Manifest.permission.CAMERA)
     }
     val galLauncher = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { it?.let { u -> onAttachUris?.invoke(listOf(u)) ?: onAttach() } }
@@ -2342,6 +2329,19 @@ fun Composer(input: String, onInput: (String) -> Unit, busy: Boolean, studio: St
                 }
             }
         }
+    if (showFullScreenCamera) {
+        NajeFullScreenCamera(
+            onCaptured = { uri, _ ->
+                showFullScreenCamera = false
+                onAttachUris?.invoke(listOf(uri)) ?: onAttach()
+            },
+            onOpenGallery = {
+                showFullScreenCamera = false
+                galLauncher.launch(androidx.activity.result.PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
+            },
+            onDismiss = { showFullScreenCamera = false },
+        )
+    }
     if (linkDlg) BuildLinkDialog(onConfirm = { url ->
         val inj = if (Lang.en) "Draw from this reference URL and build a similar app: $url" else "استلهم واجهات وهيكل هذا الرابط وابنِ تطبيقاً مشابهاً: $url"
         onInput(if (input.isBlank()) inj else input.trimEnd() + "\n\n[رابط مرجعي للتصميم]: $url")

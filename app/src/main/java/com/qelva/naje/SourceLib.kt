@@ -1886,14 +1886,15 @@ fun SourceLibrary(ws: String?, preview: Boolean, onClose: () -> Unit) {
                             messages = messages.map { m -> if (m.id == asstId) m.copy(content = acc.toString()) else m }
                         }
                     }
-                    ev.optJSONArray("searchSources")?.let { arr ->
-                        val parsed = (0 until arr.length()).mapNotNull { i ->
-                            val o = arr.optJSONObject(i) ?: return@mapNotNull null
-                            val u = o.optString("url")
-                            if (u.isBlank()) null else (o.optString("title").ifBlank { u } to u)
-                        }
-                        if (parsed.isNotEmpty()) {
-                            messages = messages.map { m -> if (m.id == asstId) m.copy(searchSources = parsed) else m }
+                    val liveSrcKey = "src_$asstId"
+                    val ingestedSites = SearchSourcesStore.ingestEvent(ev, liveKey = liveSrcKey)
+                    if (ev.optString("activity") == "surface.activity.searching" && liveToolLabel.isBlank()) {
+                        liveToolLabel = srcText("عم يبحث بالويب…", "Searching the web…")
+                    }
+                    if (ingestedSites > 0 || ev.has("searchSource") || ev.has("searchSources")) {
+                        val mergedPairs = SearchSourcesStore.forLive(liveSrcKey).map { it.title to it.url }
+                        if (mergedPairs.isNotEmpty()) {
+                            messages = messages.map { m -> if (m.id == asstId) m.copy(searchSources = mergedPairs) else m }
                         }
                     }
                     ev.optJSONObject("usage")?.let { u ->
@@ -2472,6 +2473,32 @@ fun SourceLibrary(ws: String?, preview: Boolean, onClose: () -> Unit) {
                                     }
                                 } else {
                                     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                        val isStreamingMsg = sending && m.id == messages.lastOrNull()?.id
+                                        val liveSrcKey = "src_${m.id}"
+                                        val liveSearchSources = SearchSourcesStore.forLive(liveSrcKey)
+                                        val liveSearchQueries = SearchSourcesStore.queriesForLive(liveSrcKey)
+                                        val liveSearchingNow = SearchSourcesStore.isSearchingLive(liveSrcKey)
+                                        if (isStreamingMsg && (liveSearchSources.isNotEmpty() || liveSearchingNow)) {
+                                            Row(
+                                                Modifier.padding(bottom = 2.dp),
+                                                verticalAlignment = Alignment.CenterVertically,
+                                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                            ) {
+                                                SearchFaviconStack(sources = liveSearchSources, maxCount = 4, iconSize = 18.dp)
+                                                Text(
+                                                    text = formatThinkingSearchLabel(uniqueSiteCount(liveSearchSources), isDone = false, en = Lang.en),
+                                                    color = W.muted,
+                                                    fontSize = 12.5.sp,
+                                                    fontWeight = FontWeight.Medium,
+                                                )
+                                            }
+                                            LiveSearchSitesStream(
+                                                sources = liveSearchSources,
+                                                queries = liveSearchQueries,
+                                                isStreaming = true,
+                                                maxInlineRows = 5,
+                                            )
+                                        }
                                         if (m.content.isNotBlank()) {
                                             CompositionLocalProvider(LocalReply provides { next -> sendSourceChat(next) }) {
                                                 RichText(m.content)
@@ -2493,33 +2520,13 @@ fun SourceLibrary(ws: String?, preview: Boolean, onClose: () -> Unit) {
                                                 },
                                             )
                                         }
-                                        if (m.searchSources.isNotEmpty()) {
-                                            FlowRow(
-                                                Modifier.padding(top = 6.dp),
-                                                horizontalArrangement = Arrangement.spacedBy(10.dp),
-                                                verticalArrangement = Arrangement.spacedBy(4.dp),
-                                            ) {
-                                                m.searchSources.forEach { (title, url) ->
-                                                    Row(
-                                                        Modifier.clickable {
-                                                            runCatching { ctx.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url))) }
-                                                        },
-                                                        verticalAlignment = Alignment.CenterVertically,
-                                                        horizontalArrangement = Arrangement.spacedBy(4.dp),
-                                                    ) {
-                                                        Icon(LuSourceLink2, null, tint = W.muted, modifier = Modifier.size(12.dp))
-                                                        Text(
-                                                            title,
-                                                            color = W.muted,
-                                                            fontSize = 11.sp,
-                                                            textDecoration = TextDecoration.Underline,
-                                                            maxLines = 1,
-                                                            overflow = TextOverflow.Ellipsis,
-                                                            modifier = Modifier.widthIn(max = 180.dp),
-                                                        )
-                                                    }
-                                                }
+                                        val finalSearchEntries = remember(liveSearchSources, m.searchSources) {
+                                            liveSearchSources.ifEmpty {
+                                                m.searchSources.mapNotNull { (title, url) -> normalizeSearchSourceEntry(url, title) }
                                             }
+                                        }
+                                        if (!isStreamingMsg && finalSearchEntries.isNotEmpty()) {
+                                            SearchSourcesFooterChip(sources = finalSearchEntries)
                                         }
                                         if (m.content.isNotBlank() && (!sending || m.id != messages.lastOrNull()?.id)) {
                                             val copied = copiedMsgId == m.id

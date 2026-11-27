@@ -304,7 +304,8 @@ fun WebChatScreen(preview: Boolean, type: String, draft: String = "", sample: Li
                 MsgExtrasStore.setComputerUse(msg.id, parsed, cu)
             }
             extractComputerSessionId(m)?.let { MsgExtrasStore.setComputerSessionId(msg.id, it) }
-            msg }
+            val restoredSites = SearchSourcesStore.restoreFromMessageJson(appCtx, id, msg.id, msg.remoteId, msg.text, m)
+            if (restoredSites > 0) msg.copy(searches = restoredSites) else msg }
             if (msgs.isEmpty()) { msgs.addAll(mapped); restoreReactions(r, msgs) }
             ChatCache.putThreadWithUsage(appCtx, id, type, mapped.firstOrNull { it.role == "user" }?.text?.take(48).orEmpty(), mapped)
         }.onFailure { e ->
@@ -801,7 +802,9 @@ fun WebChatScreen(preview: Boolean, type: String, draft: String = "", sample: Li
                             MsgExtrasStore.setComputerUse(cur.id, cu, cuJson)
                         }
                         extractComputerSessionId(ev)?.let { MsgExtrasStore.setComputerSessionId(cur.id, it) }
-                        ev.optString("activity").takeIf { it.isNotBlank() }?.let { key -> activity = speakActivity(appCtx, key); if (key == "surface.activity.searching") ev.optJSONArray("searchQueries")?.takeIf { q -> q.length() > 0 }?.let { q -> upd { m -> m.copy(searches = maxOf(m.searches, q.length())) }; activity = speakActivity(appCtx, key) + " · " + (0 until q.length()).joinToString(" · ") { j -> q.optString(j) } }; activity?.let { a -> BgTasks.update(liveId, listOf(a)) } }
+                        val streamSiteCount = SearchSourcesStore.ingestEvent(ev, msgId = cur.id, liveKey = liveId)
+                        if (streamSiteCount > 0 && cur.searches != streamSiteCount) upd { m -> m.copy(searches = streamSiteCount) }
+                        ev.optString("activity").takeIf { it.isNotBlank() }?.let { key -> activity = speakActivity(appCtx, key); if (key == "surface.activity.searching") ev.optJSONArray("searchQueries")?.takeIf { q -> q.length() > 0 }?.let { q -> activity = speakActivity(appCtx, key) + " · " + (0 until q.length()).joinToString(" · ") { j -> q.optString(j) } }; activity?.let { a -> BgTasks.update(liveId, listOf(a)) } }
                         if (f != "deck") {
                             val delta = ev.optString("text").ifEmpty { ev.optString("content") }
                             if (delta.isNotEmpty()) acc.append(delta)
@@ -874,7 +877,9 @@ fun WebChatScreen(preview: Boolean, type: String, draft: String = "", sample: Li
                             }
                             WorkLive.ingest(ev, liveId)
                             if (ev.optBoolean("heartbeat") || ev.optString("type") == "heartbeat") BgTasks.update(liveId, listOf(activity ?: (if (Lang.en) "Working…" else "شغّال…")))
-                            ev.optString("activity").takeIf { it.isNotBlank() }?.let { key -> activity = speakActivity(appCtx, key); if (key == "surface.activity.searching") ev.optJSONArray("searchQueries")?.takeIf { q -> q.length() > 0 }?.let { q -> upd { m -> m.copy(searches = maxOf(m.searches, q.length())) }; activity = speakActivity(appCtx, key) + " · " + (0 until q.length()).joinToString(" · ") { j -> q.optString(j) } }; activity?.let { a -> BgTasks.update(liveId, listOf(a)) } }
+                            val streamSiteCount = SearchSourcesStore.ingestEvent(ev, msgId = cur.id, liveKey = liveId)
+                        if (streamSiteCount > 0 && cur.searches != streamSiteCount) upd { m -> m.copy(searches = streamSiteCount) }
+                        ev.optString("activity").takeIf { it.isNotBlank() }?.let { key -> activity = speakActivity(appCtx, key); if (key == "surface.activity.searching") ev.optJSONArray("searchQueries")?.takeIf { q -> q.length() > 0 }?.let { q -> activity = speakActivity(appCtx, key) + " · " + (0 until q.length()).joinToString(" · ") { j -> q.optString(j) } }; activity?.let { a -> BgTasks.update(liveId, listOf(a)) } }
                             ev.optString("skillStep").takeIf { it.isNotBlank() }?.let { s -> upd { m -> m.copy(steps = (m.steps + Step(s, emptyList(), "done")).distinctBy { it.title }) } }
                             if (et == "ui") {
                                 ev.optJSONObject("buildEvent")?.let { be ->
@@ -935,6 +940,8 @@ fun WebChatScreen(preview: Boolean, type: String, draft: String = "", sample: Li
                     if (acc.isEmpty() && stopIns == null) { activity = tr(R.string.ct_retry); BgTasks.update(liveId, listOf(tr(R.string.ct_retry))); upd { m -> m.copy(steps = m.steps + Step(tr(R.string.ct_retry), emptyList(), "done")) }
                         try {
                             streamNajeSse("/api/generate", JSONObject(body.toString()).put("files", JSONArray())) { ev ->
+                                val retrySites = SearchSourcesStore.ingestEvent(ev, msgId = cur.id, liveKey = liveId)
+                                if (retrySites > 0 && cur.searches != retrySites) upd { m -> m.copy(searches = retrySites) }
                                 applyUsageAndBalance(ev)
                                 ev.optJSONObject("computerUse")?.let { cuJson ->
                                     MsgExtrasStore.setComputerUse(cur.id, ComputerUseData.fromJson(cuJson), cuJson)
@@ -1019,6 +1026,8 @@ fun WebChatScreen(preview: Boolean, type: String, draft: String = "", sample: Li
                     val myJob = newFsId(); body.put("jobId", myJob); GenSegments.reset(if (et == "video") GenSegments.expected(st.videoDur.toIntOrNull() ?: 0) else 0)
                     if (et == "document") { body.put("type", "document").put("docType", use.docFormat).put("pagesCount", use.pages.toInt()).put("slidesCount", use.slides.toIntOrNull() ?: 8).put("paperSize", use.paper) }
                     val j = Backend.call("/api/generate", body)
+                    val jSites = SearchSourcesStore.ingestEvent(j, msgId = cur.id, liveKey = liveId)
+                    if (jSites > 0) upd { m -> m.copy(searches = jSites) }
                     j.optJSONObject("computerUse")?.let { cuJson -> MsgExtrasStore.setComputerUse(cur.id, ComputerUseData.fromJson(cuJson), cuJson) }
                     extractComputerSessionId(j)?.let { MsgExtrasStore.setComputerSessionId(cur.id, it) }
                     // GC-038..041: read consumedBalance / newBalance / balance from /api/generate HTTP response.
@@ -1035,6 +1044,8 @@ fun WebChatScreen(preview: Boolean, type: String, draft: String = "", sample: Li
                     } } finally { polling = false; activeJobId = null }
                         // GC-038..041: extract consumedBalance → cur.cost and newBalance → LiveBalance from completed generation_jobs doc.
                         applyUsageAndBalance(done)
+                        val doneSites = SearchSourcesStore.ingestEvent(done, msgId = cur.id, liveKey = liveId)
+                        if (doneSites > 0) upd { m -> m.copy(searches = doneSites) }
                         done.optJSONObject("computerUse")?.let { cuJson -> MsgExtrasStore.setComputerUse(cur.id, ComputerUseData.fromJson(cuJson), cuJson) }
                         extractComputerSessionId(done)?.let { MsgExtrasStore.setComputerSessionId(cur.id, it) }
                         if (cur.cost == null) {
@@ -1099,6 +1110,7 @@ fun WebChatScreen(preview: Boolean, type: String, draft: String = "", sample: Li
                         if (cur.thought.isNotBlank()) put("thought", cur.thought)
                         cur.thinkMs?.let { put("thinkMs", it) }
                         if (cur.searches > 0) put("searches", cur.searches)
+                        SearchSourcesStore.toJsonArray(cur.id)?.let { put("searchSources", it) }
                         if (cur.memoryNotes.isNotEmpty()) put("memoryNotes", notesToJson(cur.memoryNotes))
                         MsgExtrasStore.computerUseJson(cur.id)?.let { put("computerUse", it) }
                         MsgExtrasStore.computerSessionId(cur.id)?.let { put("computerSessionId", it) }
@@ -1108,6 +1120,7 @@ fun WebChatScreen(preview: Boolean, type: String, draft: String = "", sample: Li
                         if (usageObj != null) put("usage", usageObj)
                     }
                     val mid = Backend.saveMessage(rid, "assistant", cur.text, extra, docId = assistantDocId)
+                    SearchSourcesStore.persistMessage(appCtx, rid, cur.id, mid, cur.text)
                     upd { it.copy(remoteId = mid) }
                     Backend.touchChat(rid, null)
                 }
@@ -1286,8 +1299,12 @@ fun WebChatScreen(preview: Boolean, type: String, draft: String = "", sample: Li
                             NajeInsufficientErrorCard(Insufficient.parse(m.text) ?: Insufficient(0.0, 0.0, true, false, 0.0, null, null, m.text, m.text))
                         } else {
                         Column(Modifier.fillMaxWidth()) {
+                        val msgSearchSources = SearchSourcesStore.forMessage(m.id)
+                        val msgSearchingWeb = SearchSourcesStore.isSearching(m.id)
+                        val msgSearchQueries = SearchSourcesStore.queriesFor(m.id)
+                        val isStreamingThis = last && busy && !detached
                         val showReasoning = m.role == "assistant" && m.kind !in listOf("error", "insufficient", "note") &&
-                            (hasTimeline(m) || (last && busy && !detached && type in listOf("text", "general", "ui", "document")))
+                            (hasTimeline(m) || msgSearchSources.isNotEmpty() || msgSearchingWeb || (isStreamingThis && type in listOf("text", "general", "ui", "document")))
                         if (showReasoning) {
                             val uiHtml = remember(m.text) { parseUi(m.text).second.orEmpty() }
                             NajeReasoningIndicator(
@@ -1295,11 +1312,14 @@ fun WebChatScreen(preview: Boolean, type: String, draft: String = "", sample: Li
                                 rawHtml = uiHtml,
                                 hasStartedContent = m.text.isNotBlank(),
                                 thought = m.thought,
-                                isStreaming = last && busy && !detached,
-                                liveActivity = if (last && busy && !detached) activity.orEmpty() else "",
+                                isStreaming = isStreamingThis,
+                                liveActivity = if (isStreamingThis) activity.orEmpty() else "",
                                 skillSteps = m.steps.map { it.title },
                                 defaultOpenSheet = PreviewFlags.screen == "thinking-open" && last,
-                                searchSourcesCount = m.searches,
+                                searchSourcesCount = if (msgSearchSources.isNotEmpty()) uniqueSiteCount(msgSearchSources) else m.searches,
+                                searchSources = msgSearchSources,
+                                isSearchingWeb = msgSearchingWeb,
+                                searchQueries = msgSearchQueries,
                             )
                         }
                         val bubbleMsg = if (showReasoning) m.copy(thought = "", thinkMs = null, searches = 0, steps = emptyList()) else m
@@ -1349,6 +1369,7 @@ fun WebChatScreen(preview: Boolean, type: String, draft: String = "", sample: Li
                                 editInstruction = ""
                                 send(finalInstr)
                             },
+                            isStreaming = isStreamingThis,
                         )
                         if (m.role == "assistant") {
                             MsgExtrasStore.uiReceipt(m.id)?.let { receipt ->
@@ -1381,6 +1402,9 @@ fun WebChatScreen(preview: Boolean, type: String, draft: String = "", sample: Li
                                     chatType = type.ifBlank { "text" },
                                     isStreaming = true,
                                     liveActivity = activity.orEmpty(),
+                                    searchSources = SearchSourcesStore.forLive(workerId),
+                                    isSearchingWeb = SearchSourcesStore.isSearchingLive(workerId),
+                                    searchQueries = SearchSourcesStore.queriesForLive(workerId),
                                 )
                             }
                             when (type) {
@@ -2952,6 +2976,7 @@ internal fun ChatCache.putThreadWithUsage(c: android.content.Context, chatId: St
             m.tokOut?.let { o.put("tokOut", it) }
             buildMsgUsageJson(m)?.let { o.put("usage", it) }
             MsgExtrasStore.uiReceiptJson(m.id)?.let { o.put("uiBillingReceipt", it) }
+            SearchSourcesStore.toJsonArray(m.id)?.let { o.put("searchSources", it) }
             arr.put(o)
         }
         val ids = runCatching { JSONArray(prefs.getString("ids", "[]") ?: "[]") }.getOrDefault(JSONArray())
@@ -2992,7 +3017,8 @@ internal fun ChatCache.threadWithUsage(c: android.content.Context, chatId: Strin
             o.optJSONObject("uiBillingReceipt")?.let { rJson ->
                 UiBillingReceipt.fromJson(rJson)?.let { MsgExtrasStore.setUiReceipt(hydrated.id, it, rJson) }
             }
-            hydrated
+            val cachedSites = SearchSourcesStore.restoreFromMessageJson(c, chatId, hydrated.id, hydrated.remoteId, hydrated.text, o)
+            if (cachedSites > 0) hydrated.copy(searches = cachedSites) else hydrated
         }
     }.getOrDefault(base)
 }

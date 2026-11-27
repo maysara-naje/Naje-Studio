@@ -179,7 +179,7 @@ fun ChatScreen(preview: Boolean, draft: String = "", sample: List<Msg> = emptyLi
             }
         }
     } }
-    val msgs = remember { mutableStateListOf<Msg>().apply { addAll(if (chatIdIn != null) Local.load(ctx, chatIdIn) else sample) } }
+    val msgs = remember { mutableStateListOf<Msg>().apply { addAll(if (chatIdIn != null) Local.load(ctx, chatIdIn).also { SearchSourcesStore.restoreChat(ctx, chatIdIn, it) } else sample) } }
     var loading by remember { mutableStateOf(remoteId != null && msgs.isEmpty()) }
     var input by remember { mutableStateOf(draft) }
     CollectImageEdits { t -> input = if (input.isBlank()) t else input.trimEnd() + "\n" + t }
@@ -290,7 +290,8 @@ fun ChatScreen(preview: Boolean, draft: String = "", sample: List<Msg> = emptyLi
                 MsgExtrasStore.setComputerUse(msg.id, parsed, cu)
             }
             extractComputerSessionId(m)?.let { MsgExtrasStore.setComputerSessionId(msg.id, it) }
-            msg
+            val restoredSites = SearchSourcesStore.restoreFromMessageJson(ctx, rid, msg.id, msg.remoteId, msg.text, m)
+            if (restoredSites > 0) msg.copy(searches = restoredSites) else msg
         }); restoreReactions(r, msgs) }.onFailure { attachErr = tr(R.string.s_0a51d9d6, it.message) }
         loading = false } }
     val chatType = studio?.id ?: "chat"
@@ -313,6 +314,7 @@ fun ChatScreen(preview: Boolean, draft: String = "", sample: List<Msg> = emptyLi
         val activeId = remoteId ?: localId
         if (!preview && msgs.isNotEmpty() && !PendingChatDelete.isHidden(activeId)) {
             Local.saveChat(ctx, activeId, (studio?.name?.let { "$it · " } ?: "") + msgs.first().text.take(48), msgs)
+            SearchSourcesStore.persistChat(ctx, activeId, msgs)
         }
     }
     suspend fun remote(role: String, text: String, extra: JSONObject? = null): String? { if (preview || (text.isBlank() && extra == null)) return null
@@ -713,6 +715,7 @@ fun ChatScreen(preview: Boolean, draft: String = "", sample: List<Msg> = emptyLi
                 runCatching {
                     Backend.sse("/api/generate", genBody, if (isBuild) 1500L else Backend.SSE_CAP_S) { ev ->
                         WorkLive.ingest(ev, liveId)
+                        SearchSourcesStore.ingestEvent(ev, msgId = cur.id, liveKey = liveId)
                         ev.optString("activity").takeIf { it.isNotBlank() }?.let { act ->
                             liveToolLabel = act
                             BgTasks.update(liveId, listOf(act))
@@ -936,6 +939,7 @@ fun ChatScreen(preview: Boolean, draft: String = "", sample: List<Msg> = emptyLi
                     streamUsage?.let { put("usage", it) }
                     MsgExtrasStore.computerUseJson(cur.id)?.let { put("computerUse", it) }
                     MsgExtrasStore.computerSessionId(cur.id)?.let { put("computerSessionId", it) }
+                    SearchSourcesStore.toJsonArray(cur.id)?.let { put("searchSources", it) }
                 }.takeIf { it.length() > 0 }
                 if (cur.kind != "error" && cur.kind != "insufficient") remote("assistant", acc.toString(), saveExtra)
                 liveToolLabel = ""; busy = false; persist(); return@launch
@@ -971,6 +975,10 @@ fun ChatScreen(preview: Boolean, draft: String = "", sample: List<Msg> = emptyLi
                 else body.put("allowWeb", mode == tr(R.string.s_ab79fc14)).put("strictLock", strictLock)
                 runCatching { Backend.sse(if (isDeveloper) "/api/developer/chat" else "/api/source/chat", body) { ev ->
                     WorkLive.ingest(ev, liveId)
+                    SearchSourcesStore.ingestEvent(ev, msgId = cur.id, liveKey = liveId)
+                    if (ev.optString("activity") == "surface.activity.searching" && liveToolLabel.isBlank()) {
+                        liveToolLabel = if (Lang.en) "Searching the web…" else "عم يبحث بالويب…"
+                    }
                     val taObj = ev.optJSONObject("toolActivity")
                     val taLine = if (taObj != null) {
                         val lbl = taObj.optString("label").ifBlank { taObj.optString("name") }
@@ -1123,6 +1131,7 @@ fun ChatScreen(preview: Boolean, draft: String = "", sample: List<Msg> = emptyLi
                     streamUsage?.let { put("usage", it) }
                     MsgExtrasStore.computerUseJson(cur.id)?.let { put("computerUse", it) }
                     MsgExtrasStore.computerSessionId(cur.id)?.let { put("computerSessionId", it) }
+                    SearchSourcesStore.toJsonArray(cur.id)?.let { put("searchSources", it) }
                     streamDocData?.let { d ->
                         val cleanDoc = JSONObject(d.toString())
                         if (cleanDoc.optString("artifactId").isNotBlank() && cleanDoc.optString("base64").length > 220_000) {
@@ -1685,6 +1694,7 @@ fun ChatScreen(preview: Boolean, draft: String = "", sample: List<Msg> = emptyLi
                             blackBubble = isBlackBubbleStudio,
                             onRunSandbox = if (isDeveloper) ({ runSandbox() }) else null,
                             onRollbackSnapshot = if (isDeveloper && workspaceId != null) ({ snapId: String -> rollbackSnapshot(snapId) }) else null,
+                            isStreaming = m.id == msgs.lastOrNull()?.id && (busy || sandboxRunning),
                         )
                     }
                 } }
@@ -2248,7 +2258,8 @@ private fun WebTool(onClick: () -> Unit, icon: @Composable () -> Unit) {
 fun MessageView(m: Msg, busy: Boolean, onQuick: (String) -> Unit, onApprove: () -> Unit, onRegenerate: (() -> Unit)? = null, onEdit: (() -> Unit)? = null, onOpenVideo: (String) -> Unit = {}, onVersions: (() -> Unit)? = null, fav: Boolean? = null, onFav: () -> Unit = {}, voted: String? = null, onVote: (String) -> Unit = {},
                 onBranch: (() -> Unit)? = null, onSearch: (() -> Unit)? = null, balance: Double? = null, buildChrome: Boolean = false,
                 blackBubble: Boolean = false,
-                onRunSandbox: (() -> Unit)? = null, onRollbackSnapshot: ((String) -> Unit)? = null) {
+                onRunSandbox: (() -> Unit)? = null, onRollbackSnapshot: ((String) -> Unit)? = null,
+                isStreaming: Boolean = false) {
     val ctx = LocalContext.current; val clip = androidx.compose.ui.platform.LocalClipboardManager.current
     val topReq = remember { androidx.compose.foundation.relocation.BringIntoViewRequester() }
     val scopeTop = rememberCoroutineScope()
@@ -2434,6 +2445,10 @@ fun MessageView(m: Msg, busy: Boolean, onQuick: (String) -> Unit, onApprove: () 
             TextButton({ scopeTop.launch { topReq.bringIntoView() } }, Modifier.padding(top = 4.dp)) {
                 Text(if (Lang.en) "Back to top of this reply" else "ارجع لأعلى الرد", fontSize = 12.sp, color = Muted)
             }
+        }
+        val msgSearchSources = SearchSourcesStore.forMessage(m.id)
+        if (!isStreaming && msgSearchSources.isNotEmpty()) {
+            SearchSourcesFooterChip(sources = msgSearchSources)
         }
         // web MessageBubble action row: copy · up · down · volume · share · ⋮
         // For black-bubble chats (Build, Agent): NEVER shown inline/inside — appears BELOW only on bubble tap.

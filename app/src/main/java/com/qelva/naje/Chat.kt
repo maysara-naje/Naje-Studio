@@ -1520,9 +1520,31 @@ fun ChatScreen(preview: Boolean, draft: String = "", sample: List<Msg> = emptyLi
                         )
                     }
                 } }
-                // The published-app card sits right under the Naje Build reply.
-                if (isBuild && (if (preview) PreviewFlags.sub.startsWith("pub-") else BuildPub.html != null || BuildPub.project != null)) item("pub-card") {
-                    PublishedAppCard(preview, pubAppName()) { BuildPub.sheet = "publish" }
+                // Show the Build summary/preview card ONLY when a build/edit job has finished cleanly
+                // (never while working, never while the user is composing/requesting an edit, never on error).
+                val lastBuildMsg = msgs.lastOrNull()
+                val userRequestingEdit = input.isNotBlank() || lastBuildMsg?.role == "user"
+                val lastBuildReplyOk = lastBuildMsg != null &&
+                    lastBuildMsg.role == "assistant" &&
+                    lastBuildMsg.kind != "error" &&
+                    lastBuildMsg.kind != "insufficient" &&
+                    lastBuildMsg.kind != "progress" &&
+                    lastBuildMsg.text.isNotBlank()
+                val showPublishedCard = isBuild && (
+                    if (preview) PreviewFlags.sub.startsWith("pub-")
+                    else !busy && !detached && !BuildPub.working && !userRequestingEdit &&
+                        BuildPub.lastBuildFinished && lastBuildReplyOk &&
+                        (BuildPub.html != null || BuildPub.project != null)
+                )
+                if (showPublishedCard) item("pub-card") {
+                    PublishedAppCard(
+                        preview = preview,
+                        appName = pubAppName(),
+                        onPreview = {
+                            BuildPub.previewOrLiveUrl()?.let { BuildView.url = it }
+                            BuildView.tab = "preview"
+                        },
+                    ) { BuildPub.sheet = "publish" }
                 }
             }
         }

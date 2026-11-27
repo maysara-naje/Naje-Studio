@@ -78,6 +78,18 @@ object ProjectShell {
     }
 }
 
+/** Safe non-null JSON string reader (never returns the literal string "null"). */
+internal fun JSONObject?.cleanStr(key: String): String? {
+    if (this == null || isNull(key)) return null
+    return optString(key).trim().takeIf { it.isNotEmpty() && !it.equals("null", ignoreCase = true) }
+}
+
+private fun normalizeEpochMs(raw: Long): Long = when {
+    raw <= 0L -> 0L
+    raw < 1_000_000_000_000L -> raw * 1000L
+    else -> raw
+}
+
 /** One build chat ↔ one Naje Build project (bp_…). The latest built HTML is kept on disk per chat. */
 object BuildPub {
     var project by mutableStateOf<JSONObject?>(null)
@@ -87,23 +99,113 @@ object BuildPub {
     var htmlTick by mutableStateOf(0)
     var sheet by mutableStateOf<String?>(null) // publish | settings | secrets | access | domain | files
     var toast by mutableStateOf<String?>(null)
+    /** True while a Build/edit request is actively executing on the server. */
+    var working by mutableStateOf(false)
+    /** True only when a build/edit job has finished cleanly (or an existing completed project was loaded). */
+    var lastBuildFinished by mutableStateOf(false)
+    var lastChangeSummary by mutableStateOf<String?>(null)
+    var lastFilesChangedCount by mutableIntStateOf(0)
+    var lastVersion by mutableIntStateOf(0)
+    var lastUpdatedAt by mutableLongStateOf(0L)
     /** A prompt the Build chat sends next (e.g. the summary after a GitHub import). */
     var chatPrompt by mutableStateOf<String?>(null)
-    /** Adopt a server project (GitHub import) as this chat's project; its index.html (if any) becomes the preview. */
+    /** Adopt a server project (GitHub import or previous project pick) as this chat's project; its index.html (if any) becomes the preview. */
     fun adopt(c: Context, p: JSONObject, indexHtml: String?) {
-        setPid(c, chatKey, p.getString("id")); project = p
-        p.optString("name").takeIf { it.isNotBlank() }?.let { prefs(c).edit().putString("name:$chatKey", it.take(80)).apply(); name = it.take(80) }
+        val pid = p.optString("id").takeIf { it.isNotBlank() } ?: return
+        setPid(c, chatKey, pid); project = p
+        p.cleanStr("name")?.let { prefs(c).edit().putString("name:$chatKey", it.take(80)).apply(); name = it.take(80) }
+        syncFromProject(c, p)
         if (!indexHtml.isNullOrBlank()) { remember(c, chatKey, indexHtml); setUploaded(c, chatKey, htmlTick) }
     }
 
     private fun prefs(c: Context) = c.getSharedPreferences("naje_build_pub", Context.MODE_PRIVATE)
     private fun htmlFile(c: Context, key: String) = java.io.File(java.io.File(c.filesDir, "build-pub").apply { mkdirs() }, key.replace(Regex("[^\\w-]"), "_") + ".html")
     fun pidOf(c: Context, key: String): String? = prefs(c).getString("pid:$key", null)
-    private fun setPid(c: Context, key: String, pid: String) = prefs(c).edit().putString("pid:$key", pid).apply()
+    fun setPid(c: Context, key: String, pid: String) {
+        if (pid.isBlank()) return
+        prefs(c).edit().putString("pid:$key", pid).apply()
+    }
     /** Version of the chat HTML last uploaded to the project; a newer build means «نسخة جديدة». */
     fun uploadedTick(c: Context, key: String) = prefs(c).getInt("up:$key", -1)
     private fun setUploaded(c: Context, key: String, t: Int) = prefs(c).edit().putInt("up:$key", t).apply()
     fun localTick(c: Context, key: String) = prefs(c).getInt("tick:$key", 0)
+
+    fun markBuildStarted() {
+        working = true
+    }
+
+    fun markBuildFailed() {
+        working = false
+        lastBuildFinished = false
+    }
+
+    fun markBuildFinished(
+        c: Context,
+        key: String,
+        summary: String? = null,
+        filesChanged: Int = 0,
+        version: Int = 0,
+        pid: String? = null,
+        at: Long = System.currentTimeMillis(),
+    ) {
+        if (!pid.isNullOrBlank()) setPid(c, key, pid)
+        val cleanSum = summary?.trim()?.takeIf { it.isNotBlank() && !it.equals("null", ignoreCase = true) }?.take(220)
+        val ts = normalizeEpochMs(at).takeIf { it > 0L } ?: System.currentTimeMillis()
+        prefs(c).edit().apply {
+            cleanSum?.let { putString("sum:$key", it) }
+            if (filesChanged > 0) putInt("files:$key", filesChanged)
+            if (version > 0) putInt("ver:$key", version)
+            putLong("at:$key", ts)
+            putBoolean("fin:$key", true)
+        }.apply()
+        if (key == chatKey) {
+            if (cleanSum != null) lastChangeSummary = cleanSum
+            if (filesChanged > 0) lastFilesChangedCount = filesChanged
+            if (version > 0) lastVersion = version
+            lastUpdatedAt = ts
+            working = false
+            lastBuildFinished = true
+        }
+    }
+
+    fun syncFromProject(c: Context, p: JSONObject) {
+        val key = chatKey
+        val v = p.optInt("current_version", 0)
+        val filesArr = p.optJSONArray("files")
+        val fCount = p.optInt("files_changed_count", 0).takeIf { it > 0 }
+            ?: p.optInt("filesChangedCount", 0).takeIf { it > 0 }
+            ?: p.optJSONArray("changed_files")?.length()?.takeIf { it > 0 }
+            ?: p.optJSONArray("changedFiles")?.length()?.takeIf { it > 0 }
+            ?: filesArr?.length()?.takeIf { it > 0 }
+            ?: 0
+        val sum = p.cleanStr("last_change_summary")
+            ?: p.cleanStr("lastChangeSummary")
+            ?: p.cleanStr("last_message")
+            ?: p.cleanStr("summary")
+        val pub = p.optJSONObject("published")
+        val ts = listOf(
+            p.optLong("updated_at", 0L),
+            p.optLong("updatedAt", 0L),
+            pub?.optLong("at", 0L) ?: 0L,
+            pub?.optLong("published_at", 0L) ?: 0L,
+            p.optLong("created_at", 0L),
+            p.optLong("createdAt", 0L),
+        ).firstOrNull { it > 0L }?.let(::normalizeEpochMs) ?: 0L
+        if (v > 0) lastVersion = maxOf(lastVersion, v)
+        if (fCount > 0 && lastFilesChangedCount == 0) lastFilesChangedCount = fCount
+        if (sum != null && lastChangeSummary.isNullOrBlank()) lastChangeSummary = sum
+        if (ts > 0L && lastUpdatedAt == 0L) lastUpdatedAt = ts
+        if (!working && (v > 0 || !html.isNullOrBlank())) lastBuildFinished = true
+        if (key.isNotBlank()) {
+            prefs(c).edit().apply {
+                if (lastVersion > 0) putInt("ver:$key", lastVersion)
+                if (lastFilesChangedCount > 0) putInt("files:$key", lastFilesChangedCount)
+                lastChangeSummary?.let { putString("sum:$key", it) }
+                if (lastUpdatedAt > 0L) putLong("at:$key", lastUpdatedAt)
+                if (lastBuildFinished) putBoolean("fin:$key", true)
+            }.apply()
+        }
+    }
 
     fun bind(c: Context, key: String, preview: Boolean) {
         if (chatKey == key && (project != null || preview)) return
@@ -111,19 +213,43 @@ object BuildPub {
         if (chatKey.startsWith("android-") && key != chatKey && pidOf(c, key) == null && localTick(c, key) == 0) {
             val old = chatKey
             runCatching { htmlFile(c, old).takeIf { it.exists() }?.copyTo(htmlFile(c, key), overwrite = true) }
-            prefs(c).edit().apply { pidOf(c, old)?.let { putString("pid:$key", it) }; putInt("tick:$key", localTick(c, old)); putInt("up:$key", uploadedTick(c, old)); prefs(c).getString("name:$old", null)?.let { putString("name:$key", it) } }.apply()
+            prefs(c).edit().apply {
+                pidOf(c, old)?.let { putString("pid:$key", it) }
+                putInt("tick:$key", localTick(c, old))
+                putInt("up:$key", uploadedTick(c, old))
+                prefs(c).getString("name:$old", null)?.let { putString("name:$key", it) }
+                prefs(c).getString("sum:$old", null)?.let { putString("sum:$key", it) }
+                putInt("files:$key", prefs(c).getInt("files:$old", 0))
+                putInt("ver:$key", prefs(c).getInt("ver:$old", 0))
+                putLong("at:$key", prefs(c).getLong("at:$old", 0L))
+                putBoolean("fin:$key", prefs(c).getBoolean("fin:$old", false))
+            }.apply()
         }
         chatKey = key; project = null
         html = if (preview) null else runCatching { htmlFile(c, key).takeIf { it.exists() }?.readText() }.getOrNull()
         name = prefs(c).getString("name:$key", null)
         htmlTick = if (preview) 2 else localTick(c, key)
+        working = false
+        val shell = ProjectShell.of(html)
+        lastChangeSummary = if (preview) (if (Lang.en) "Updated hero layout & pricing cards" else "تحديث الواجهة الرئيسية وبطاقات الأسعار") else prefs(c).getString("sum:$key", null)
+        lastFilesChangedCount = if (preview) 3 else prefs(c).getInt("files:$key", shell?.files?.size ?: 0)
+        lastVersion = if (preview) 3 else prefs(c).getInt("ver:$key", shell?.version ?: 0)
+        lastUpdatedAt = if (preview) System.currentTimeMillis() - 120_000L else prefs(c).getLong("at:$key", 0L)
+        lastBuildFinished = if (preview) true else (prefs(c).getBoolean("fin:$key", false) || !html.isNullOrBlank())
     }
     /** Called when a build step returns a page (fullstack previewHtml or an html block). */
     fun remember(c: Context, key: String, page: String, appName: String? = null) {
         appName?.takeIf { it.isNotBlank() }?.let { prefs(c).edit().putString("name:$key", it.take(80)).apply(); if (key == chatKey) name = it.take(80) }
         if (page.isBlank() || page == html) return
         // A Next.js project shell: the server already holds the project → this chat's project is that one.
-        ProjectShell.of(page)?.let { m -> setPid(c, key, m.pid); if (key == chatKey && project?.optString("id") != m.pid) project = null }
+        ProjectShell.of(page)?.let { m ->
+            setPid(c, key, m.pid)
+            if (key == chatKey) {
+                if (project?.optString("id") != m.pid) project = null
+                if (m.version > 0) lastVersion = m.version
+                if (m.files.isNotEmpty() && lastFilesChangedCount == 0) lastFilesChangedCount = m.files.size
+            }
+        }
         runCatching { htmlFile(c, key).writeText(page) }
         val t = localTick(c, key) + 1
         prefs(c).edit().putInt("tick:$key", t).apply()
@@ -132,7 +258,9 @@ object BuildPub {
     }
     suspend fun load(c: Context) {
         val pid = pidOf(c, chatKey) ?: return
-        project = runCatching { JSONObject(Backend.get("/v1/build/projects/$pid")) }.getOrNull()?.takeIf { it.has("id") }
+        val loaded = runCatching { JSONObject(Backend.get("/v1/build/projects/$pid")) }.getOrNull()?.takeIf { it.has("id") }
+        project = loaded
+        if (loaded != null) syncFromProject(c, loaded)
     }
     /** Make sure a project exists for this chat and holds the latest page; returns the fresh project. */
     suspend fun sync(c: Context, name: String): JSONObject {
@@ -142,6 +270,7 @@ object BuildPub {
             // Next.js project built on the server: publish that project (its compiled out/), never re-upload a page.
             setPid(c, chatKey, m.pid)
             project = JSONObject(Backend.get("/v1/build/projects/${m.pid}")).takeIf { it.has("id") } ?: throw ApiError(L("المشروع مش موجود.", "Project not found."))
+            project?.let { syncFromProject(c, it) }
             setUploaded(c, chatKey, htmlTick)
             return project!!
         }
@@ -155,19 +284,33 @@ object BuildPub {
         }
         if (uploadedTick(c, chatKey) != htmlTick || (project?.optInt("current_version") ?: 0) == 0) {
             project = Backend.send("/v1/build/projects/$pid/files", JSONObject().put("files", JSONObject().put("index.html", page)).put("message", L("نسخة من ناجي بيلد", "From NAJE Build")), "PUT")
+            project?.let { syncFromProject(c, it) }
             setUploaded(c, chatKey, htmlTick)
         }
         return project!!
     }
+    fun currentVersion(): Int =
+        ProjectShell.of(html)?.version?.takeIf { it > 0 }
+            ?: lastVersion.takeIf { it > 0 }
+            ?: project?.optInt("current_version", 0)?.takeIf { it > 0 }
+            ?: 0
+
     fun hasNewVersion(c: Context): Boolean {
         val pub = project?.optJSONObject("published") ?: return false
-        ProjectShell.of(html)?.let { m -> return m.version > 0 && pub.optInt("version") != m.version }
+        val pubVer = pub.optInt("version", 0)
+        val curVer = currentVersion()
+        if (curVer > 0 && pubVer > 0 && curVer != pubVer) return true
+        ProjectShell.of(html)?.let { m -> return m.version > 0 && pubVer != m.version }
         return uploadedTick(c, chatKey) != htmlTick && html != null
     }
     /** Project id for this chat (Next.js builds pass it back so follow-ups edit the same project). */
-    fun projectId(c: Context): String? = ProjectShell.of(html)?.pid ?: project?.optString("id")?.ifBlank { null } ?: pidOf(c, chatKey)
+    fun projectId(c: Context): String? = ProjectShell.of(html)?.pid ?: project?.cleanStr("id") ?: pidOf(c, chatKey)
     fun published(): JSONObject? = project?.optJSONObject("published")
-    fun openUrl(): String? = published()?.let { it.optString("open_url").ifBlank { it.optString("fallback_url") }.ifBlank { it.optString("url") } }
+    fun openUrl(): String? = published()?.let { it.cleanStr("open_url") ?: it.cleanStr("fallback_url") ?: it.cleanStr("url") }
+    fun previewOrLiveUrl(): String? = openUrl()
+        ?: project?.cleanStr("preview_url")?.takeIf { it.startsWith("http") }
+        ?: ProjectShell.of(html)?.preview?.takeIf { it.startsWith("http") }
+        ?: BuildView.url?.takeIf { it.startsWith("http") }
 }
 
 fun randomSlug(): String {
@@ -197,52 +340,201 @@ private fun copyPlain(ctx: Context, text: String) {
 
 /* ───────── (a) in-chat published-app card ───────── */
 
-@Composable fun PublishedAppCard(preview: Boolean, appName: String, onPublish: () -> Unit) {
+@Composable fun PublishedAppCard(
+    preview: Boolean,
+    appName: String,
+    onPreview: () -> Unit = { BuildView.tab = "preview" },
+    onPublish: () -> Unit,
+) {
     val ctx = LocalContext.current
     val scope = rememberCoroutineScope()
     var menu by remember { mutableStateOf(preview && PreviewFlags.sub == "pub-menu") }
     var busy by remember { mutableStateOf<String?>(null) }
     val pub = BuildPub.published()
-    val url = pub?.optString("url")
+    val url = pub?.cleanStr("url")
     val open = BuildPub.openUrl()
+    val linkToCopy = url ?: open ?: BuildPub.previewOrLiveUrl()
     val newer = !preview && BuildPub.hasNewVersion(ctx) || preview && PreviewFlags.sub == "pub-newer"
-    val title = BuildPub.project?.optString("name")?.takeIf { it.isNotBlank() } ?: appName
+    val title = BuildPub.project?.cleanStr("name") ?: appName
+    val version = BuildPub.currentVersion().takeIf { it > 0 } ?: if (preview) 3 else 0
+    val filesCount = BuildPub.lastFilesChangedCount.takeIf { it > 0 }
+        ?: ProjectShell.of(BuildPub.html)?.files?.size?.takeIf { it > 0 }
+        ?: BuildPub.project?.optJSONArray("files")?.length()?.takeIf { it > 0 }
+        ?: 0
+    val summary = BuildPub.lastChangeSummary?.takeIf { it.isNotBlank() }
+        ?: BuildPub.project?.cleanStr("last_change_summary")
+        ?: BuildPub.project?.cleanStr("summary")
+    val updatedAt = BuildPub.lastUpdatedAt.takeIf { it > 0L }
+        ?: normalizeEpochMs(BuildPub.project?.optLong("updated_at", 0L) ?: 0L).takeIf { it > 0L }
+        ?: normalizeEpochMs(BuildPub.project?.optLong("updatedAt", 0L) ?: 0L).takeIf { it > 0L }
+        ?: 0L
+    val (stateLabel, stateDot) = when {
+        pub != null && newer -> L("تحديث غير منشور", "Unpublished changes") to Color(0xFFF59E0B)
+        pub != null -> L("منشور", "Published") to Color(0xFF10B981)
+        else -> L("مسودة · غير منشور", "Draft · Unpublished") to Color(0xFFA1A1AA)
+    }
     Column(Modifier.fillMaxWidth().padding(vertical = 6.dp)) {
-        Box(Modifier.fillMaxWidth().height(228.dp).clip(RoundedCornerShape(20.dp)).background(Color(0xFF111113))) {
-            BuildPub.project?.optString("cover_url")?.takeIf { it.isNotBlank() }?.let {
-                AsyncImage(it, null, Modifier.matchParentSize(), contentScale = ContentScale.Crop, alpha = .35f)
+        Box(
+            Modifier
+                .fillMaxWidth()
+                .heightIn(min = 228.dp)
+                .clip(RoundedCornerShape(20.dp))
+                .background(Color(0xFF111113))
+                .border(1.dp, Color.White.copy(alpha = .08f), RoundedCornerShape(20.dp)),
+        ) {
+            BuildPub.project?.cleanStr("cover_url")?.let {
+                AsyncImage(it, null, Modifier.matchParentSize(), contentScale = ContentScale.Crop, alpha = .25f)
             }
-            Column(Modifier.align(Alignment.TopCenter).padding(start = 20.dp, end = 20.dp, top = 44.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                Text(L("مبني مع ناجي", "Built with NAJE"), color = Color.White.copy(alpha = .55f), fontSize = 11.sp)
-                Spacer(Modifier.height(6.dp))
-                Text(title, color = Color.White, fontSize = 24.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                Spacer(Modifier.height(6.dp))
-                CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
-                    Text(url?.removePrefix("https://") ?: L("مش منشور بعد", "Not published yet"), color = Color.White.copy(alpha = .5f), fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                }
-            }
-            Row(Modifier.align(Alignment.BottomCenter).fillMaxWidth().padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
-                Box {
-                    IconButton({ menu = true }, Modifier.size(44.dp).clip(CircleShape).background(Color.White.copy(alpha = .12f))) {
-                        Icon(Icons.Outlined.MoreVert, L("المزيد", "More"), tint = Color.White, modifier = Modifier.size(20.dp))
+            Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                // Top metadata bar: publish state pill, version, timestamp
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Row(
+                        Modifier
+                            .clip(CircleShape)
+                            .background(Color.White.copy(alpha = .10f))
+                            .padding(horizontal = 9.dp, vertical = 4.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(5.dp),
+                    ) {
+                        Box(Modifier.size(6.dp).clip(CircleShape).background(stateDot))
+                        Text(stateLabel, color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
                     }
-                    DropdownMenu(menu, { menu = false }, containerColor = Pop, shape = RoundedCornerShape(16.dp)) {
-                        DropdownMenuItem({ Text(L("تحديث", "Update")) }, { menu = false; onPublish() }, leadingIcon = { Icon(Icons.Outlined.Refresh, null, Modifier.size(18.dp)) })
-                        DropdownMenuItem({ Text(L("عرض الملفات", "View files")) }, { menu = false; BuildPub.sheet = "files" }, leadingIcon = { Icon(Icons.Outlined.FolderOpen, null, Modifier.size(18.dp)) })
-                        DropdownMenuItem({ Text(L("تحميل", "Download")) }, { menu = false; if (!preview) scope.launch { busy = "zip"; downloadZip(ctx, appName); busy = null } }, leadingIcon = { Icon(Icons.Outlined.Download, null, Modifier.size(18.dp)) })
-                        DropdownMenuItem({ Text(L("ادفع إلى GitHub", "Push to GitHub")) }, { menu = false; BuildPub.sheet = "github" }, leadingIcon = { Icon(GithubMark(), null, Modifier.size(18.dp)) })
+                    if (version > 0) {
+                        Text(
+                            if (Lang.en) "v$version" else "الإصدار $version",
+                            Modifier
+                                .clip(CircleShape)
+                                .background(Color.White.copy(alpha = .08f))
+                                .padding(horizontal = 8.dp, vertical = 4.dp),
+                            color = Color.White.copy(alpha = .85f),
+                            fontSize = 11.sp,
+                            fontWeight = FontWeight.Medium,
+                            maxLines = 1,
+                        )
+                    }
+                    Spacer(Modifier.weight(1f))
+                    if (updatedAt > 0L) {
+                        Text(fmtTime(updatedAt), color = Color.White.copy(alpha = .55f), fontSize = 11.sp, maxLines = 1)
                     }
                 }
-                Spacer(Modifier.weight(1f))
-                Row(Modifier.clip(RoundedCornerShape(24.dp)).background(Color.White).clickable(role = Role.Button) { if (open != null) openLink(ctx, open) else onPublish() }
-                    .heightIn(min = 48.dp).padding(horizontal = 26.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Text(if (open != null) L("افتح", "Open") else L("انشر", "Publish"), color = Color(0xFF111113), fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
-                    Spacer(Modifier.width(6.dp))
-                    Icon(if (open != null) Icons.Outlined.PlayArrow else Icons.Outlined.Publish, null, Modifier.size(18.dp), tint = Color(0xFF111113))
+
+                // Project name + last change summary
+                Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Text(title, color = Color.White, fontSize = 20.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    if (!summary.isNullOrBlank()) {
+                        Text(summary, color = Color.White.copy(alpha = .78f), fontSize = 12.sp, lineHeight = 18.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                    }
                 }
-                Spacer(Modifier.weight(1f))
-                IconButton({ if (url != null) shareApp(ctx, BuildPub.project?.optString("name"), url) else onPublish() }, Modifier.size(44.dp).clip(CircleShape).background(Color.White.copy(alpha = .12f))) {
-                    Icon(Icons.Outlined.Share, L("مشاركة", "Share"), tint = Color.White, modifier = Modifier.size(19.dp))
+
+                // Files changed count + published/preview URL row
+                Row(
+                    Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(12.dp))
+                        .background(Color.White.copy(alpha = .06f))
+                        .padding(horizontal = 10.dp, vertical = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    if (filesCount > 0) {
+                        val filesLabel = if (Lang.en) {
+                            if (filesCount == 1) "1 file changed" else "$filesCount files changed"
+                        } else {
+                            when (filesCount) {
+                                1 -> "ملف واحد معدّل"
+                                2 -> "ملفّان معدّلان"
+                                in 3..10 -> "$filesCount ملفات معدّلة"
+                                else -> "$filesCount ملف معدّل"
+                            }
+                        }
+                        Text(
+                            filesLabel,
+                            Modifier
+                                .clip(RoundedCornerShape(8.dp))
+                                .background(Color.White.copy(alpha = .10f))
+                                .padding(horizontal = 7.dp, vertical = 3.dp),
+                            color = Color.White.copy(alpha = .9f),
+                            fontSize = 11.sp,
+                            fontWeight = FontWeight.Medium,
+                            maxLines = 1,
+                        )
+                    }
+                    CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
+                        Text(
+                            (url ?: open)?.removePrefix("https://")?.removePrefix("http://")
+                                ?: L("مش منشور بعد", "Not published yet"),
+                            Modifier.weight(1f),
+                            color = Color.White.copy(alpha = if (url != null || open != null) .75f else .48f),
+                            fontSize = 11.sp,
+                            fontFamily = if (url != null || open != null) FontFamily.Monospace else FontFamily.Default,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            textAlign = TextAlign.End,
+                        )
+                    }
+                }
+
+                // Actions row: More menu, Preview, Open / Publish, Copy link, Share
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Box {
+                        IconButton({ menu = true }, Modifier.size(40.dp).clip(CircleShape).background(Color.White.copy(alpha = .12f))) {
+                            Icon(Icons.Outlined.MoreVert, L("المزيد", "More"), tint = Color.White, modifier = Modifier.size(18.dp))
+                        }
+                        DropdownMenu(menu, { menu = false }, containerColor = Pop, shape = RoundedCornerShape(16.dp)) {
+                            DropdownMenuItem({ Text(L("تحديث ونشر", "Update & publish")) }, { menu = false; onPublish() }, leadingIcon = { Icon(Icons.Outlined.Refresh, null, Modifier.size(18.dp)) })
+                            DropdownMenuItem({ Text(L("عرض الملفات", "View files")) }, { menu = false; BuildPub.sheet = "files" }, leadingIcon = { Icon(Icons.Outlined.FolderOpen, null, Modifier.size(18.dp)) })
+                            DropdownMenuItem({ Text(L("تحميل ZIP", "Download ZIP")) }, { menu = false; if (!preview) scope.launch { busy = "zip"; downloadZip(ctx, appName); busy = null } }, leadingIcon = { Icon(Icons.Outlined.Download, null, Modifier.size(18.dp)) })
+                            DropdownMenuItem({ Text(L("ادفع إلى GitHub", "Push to GitHub")) }, { menu = false; BuildPub.sheet = "github" }, leadingIcon = { Icon(GithubMark(), null, Modifier.size(18.dp)) })
+                            if (url != null) {
+                                DropdownMenuItem({ Text(L("مشاركة", "Share")) }, { menu = false; shareApp(ctx, BuildPub.project?.cleanStr("name"), url) }, leadingIcon = { Icon(Icons.Outlined.Share, null, Modifier.size(18.dp)) })
+                            }
+                        }
+                    }
+
+                    // Preview button
+                    Row(
+                        Modifier
+                            .weight(1f)
+                            .clip(RoundedCornerShape(22.dp))
+                            .background(Color.White.copy(alpha = .14f))
+                            .clickable(role = Role.Button, onClick = onPreview)
+                            .heightIn(min = 42.dp)
+                            .padding(horizontal = 12.dp, vertical = 10.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.Center,
+                    ) {
+                        Icon(Icons.Outlined.Visibility, null, Modifier.size(16.dp), tint = Color.White)
+                        Spacer(Modifier.width(5.dp))
+                        Text(L("معاينة", "Preview"), color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
+                    }
+
+                    // Open (if published) or Publish (if draft)
+                    Row(
+                        Modifier
+                            .weight(1f)
+                            .clip(RoundedCornerShape(22.dp))
+                            .background(Color.White)
+                            .clickable(role = Role.Button) { if (open != null) openLink(ctx, open) else onPublish() }
+                            .heightIn(min = 42.dp)
+                            .padding(horizontal = 12.dp, vertical = 10.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.Center,
+                    ) {
+                        Icon(if (open != null) Icons.Outlined.OpenInNew else Icons.Outlined.Publish, null, Modifier.size(16.dp), tint = Color(0xFF111113))
+                        Spacer(Modifier.width(5.dp))
+                        Text(if (open != null) L("افتح", "Open") else L("انشر", "Publish"), color = Color(0xFF111113), fontSize = 13.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
+                    }
+
+                    // Copy link button
+                    IconButton(
+                        onClick = {
+                            if (linkToCopy != null) copyPlain(ctx, linkToCopy)
+                            else onPublish()
+                        },
+                        modifier = Modifier.size(40.dp).clip(CircleShape).background(Color.White.copy(alpha = .12f)),
+                    ) {
+                        Icon(Icons.Outlined.ContentCopy, L("نسخ الرابط", "Copy link"), tint = Color.White, modifier = Modifier.size(18.dp))
+                    }
                 }
             }
             if (busy != null) LinearProgressIndicator(Modifier.align(Alignment.TopCenter).fillMaxWidth().height(2.dp), color = Color.White, trackColor = Color.Transparent)

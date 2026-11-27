@@ -58,6 +58,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.AttachFile
 import androidx.compose.material.icons.outlined.ErrorOutline
 import androidx.compose.material.icons.outlined.Movie
+import androidx.compose.material.icons.outlined.Schedule
 import androidx.compose.material.icons.outlined.Refresh
 import androidx.compose.material3.Button
 import androidx.compose.material3.Icon
@@ -958,6 +959,16 @@ fun WebChatMessageBubble(
                         textDirection = TextDirection.Content,
                     ),
                 )
+            }
+            if (m.kind == "pending") {
+                Row(
+                    Modifier.padding(top = 4.dp, end = 4.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                ) {
+                    Icon(Icons.Outlined.Schedule, null, Modifier.size(12.dp), tint = Muted)
+                    Text(if (en) "Pending…" else "بانتظار الإرسال…", color = Muted, fontSize = 11.sp)
+                }
             }
         }
         return

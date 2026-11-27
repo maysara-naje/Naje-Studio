@@ -86,10 +86,13 @@ data class ConvMsg(val who: String, val text: String, val at: Long = System.curr
         items.forEach { m -> val id = m.key ?: "${m.who}:${m.at}"; val user = m.who == "user"
             Column(Modifier.fillMaxWidth(), horizontalAlignment = if (user) Alignment.End else Alignment.Start) {
                 if (m.who == "designer" && m.tone == "question") Text(L("سؤال من المصمّم", "The designer asks"), color = W.muted, fontSize = 11.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(bottom = 2.dp))
-                if (!user && m.text.contains("![")) RichText(m.text)
-                else Text(m.text, color = W.ink, fontSize = if (user) 14.sp else 15.sp, lineHeight = 24.sp,
+                if (!user && m.text.contains("![")) RichText(stripRepeatedWelcomeBack(m.text))
+                else Text(if (user) m.text else stripRepeatedWelcomeBack(m.text), color = W.ink, fontSize = if (user) 14.sp else 15.sp, lineHeight = 24.sp,
                     modifier = (if (user) Modifier.widthIn(max = 300.dp).clip(RoundedCornerShape(18.dp)).background(W.zinc100).padding(horizontal = 14.dp, vertical = 9.dp)
                         else Modifier.widthIn(max = 320.dp)).combinedClickable(onClick = {}, onLongClick = { if (!user) picking = if (picking == id) null else id }))
+                if (user && m.tone == "pending") {
+                    Text(L("بانتظار الإرسال…", "Pending…"), color = W.muted, fontSize = 11.sp, modifier = Modifier.padding(top = 3.dp, end = 4.dp))
+                }
                 AnimatedVisibility(picking == id, enter = fadeIn(tween(160)) + expandVertically(), exit = fadeOut(tween(120)) + shrinkVertically()) {
                     Row(Modifier.padding(top = 6.dp).clip(CircleShape).background(W.canvas).border(1.dp, W.line, CircleShape).padding(horizontal = 6.dp, vertical = 3.dp), verticalAlignment = Alignment.CenterVertically) {
                         Converse.PALETTE.forEach { e -> Text(e, fontSize = 18.sp, modifier = Modifier.clip(CircleShape).clickable { onReact(m, if (reactions[id] == e) null else e); picking = null }.padding(5.dp)) }

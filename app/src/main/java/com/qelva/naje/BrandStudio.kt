@@ -263,15 +263,26 @@ private object BrandSamples {
     fun designerMsgs(j: JSONObject?): List<ConvMsg> = j?.optJSONArray("events").objs().filter { it.optString("kind") == "say" }
         .map { ConvMsg("designer", it.optString("text"), it.optLong("at"), it.optString("tone"), "designer:" + it.optLong("at")) }
     LaunchedEffect(job?.optJSONObject("reactions")?.toString()) { job?.optJSONObject("reactions")?.let { r -> r.keys().forEach { k -> reacts["designer:$k"] = r.getString(k) } } }
+    fun clearPendingTalk() {
+        for (idx in talk.indices) {
+            val m = talk[idx]
+            if (m.who == "user" && m.tone == "pending") {
+                talk[idx] = m.copy(tone = null)
+            }
+        }
+    }
     fun talkTurn(text: String, running: Boolean, jobId: String?) = scope.launch {
-        val u = ConvMsg("user", text); talk.add(u)
+        val u = ConvMsg("user", text, tone = if (running) "pending" else null); talk.add(u)
+        if (running) {
+            held.add(text)
+            return@launch
+        }
         val last = job?.optJSONArray("events")?.let { if (it.length() > 0) it.getJSONObject(it.length() - 1).optString("text") else null }
         val seen = listOfNotNull(last?.takeIf { it.isNotBlank() }, jobId?.let { BgTasks.eyes(it) }?.ifBlank { null }).joinToString("\n").take(700).ifBlank { null }
         val hist = (talk.toList() + designerMsgs(job)).sortedBy { it.at }.map { (if (it.who == "user") "user" else "assistant") to it.text }
-        Converse.turn("brand", hist.dropLast(1), listOf(text), jobId, running, seen, hold = running)?.let { t ->
+        Converse.turn("brand", hist.dropLast(1), listOf(text), jobId, false, seen, hold = false)?.let { t ->
             t.reaction?.let { reacts["user:${u.at}"] = it }
-            if (t.reply.isNotBlank()) talk.add(ConvMsg("naje", t.reply))
-            if (running && t.steer) held.add(t.instruction.ifBlank { text })
+            if (t.reply.isNotBlank()) talk.add(ConvMsg("naje", stripRepeatedWelcomeBack(t.reply)))
         }
     }
     fun poll(id: String): kotlinx.coroutines.Job = scope.launch {
@@ -285,11 +296,12 @@ private object BrandSamples {
                 BgTasks.finish(id, when (j.optString("status")) { "done" -> "done"; "cancelled" -> "cancelled"; else -> "failed" })
                 val pending0 = held.joinToString("\n").trim()
                 held.clear()
-                if (j.optString("status") == "done") {
+                clearPendingTalk()
+                if (j.optString("status") == "done" && pending0.isBlank()) {
                     val hist = (talk.toList() + designerMsgs(j)).sortedBy { it.at }.map { (if (it.who == "user") "user" else "assistant") to it.text }
                     val summary = j.optString("note").ifBlank { j.optString("brief") }.take(300)
-                    val turn = Converse.turn("brand", hist, listOf(summary.ifBlank { "done" }), status = "done", hold = true, pending = pending0.ifBlank { null }, statusLine = summary)
-                    if (turn?.reply?.isNotBlank() == true) talk.add(ConvMsg("naje", turn.reply))
+                    val turn = Converse.turn("brand", hist, listOf(summary.ifBlank { "done" }), status = "done", hold = true, pending = null, statusLine = summary)
+                    if (turn?.reply?.isNotBlank() == true) talk.add(ConvMsg("naje", stripRepeatedWelcomeBack(turn.reply)))
                 }
                 val pending = listOf(pending0, held.joinToString("\n").trim()).filter { it.isNotBlank() }.joinToString("\n")
                 held.clear()

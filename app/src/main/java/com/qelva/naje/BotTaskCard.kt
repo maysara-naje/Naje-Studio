@@ -1,0 +1,706 @@
+package com.qelva.naje
+
+import androidx.compose.animation.animateContentSize
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.*
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import kotlinx.coroutines.launch
+
+/**
+ * Glass-styled, Arabic-first RTL task cards and experimental Naje Bot sheet (P01-03, P01-04, P01-09).
+ * - Shows live step/tool progress, friendly Arabic errors + next-step hints, and cancel/resume actions.
+ * - Shows an explicit Arabic «قريباً» state whenever server bot endpoints are not deployed yet.
+ * - Never displays model or vendor names.
+ */
+
+private fun bt(ar: String, en: String): String = if (Lang.en) en else ar
+
+@Composable
+fun BotTaskCard(
+    task: BotUnifiedTask,
+    modifier: Modifier = Modifier,
+    busy: Boolean = false,
+    onCancel: (() -> Unit)? = null,
+    onResume: (() -> Unit)? = null,
+) {
+    val en = Lang.en
+    val statusColor = when (task.status) {
+        BotTaskStatus.RUNNING -> W.live
+        BotTaskStatus.WAITING_APPROVAL -> W.amber
+        BotTaskStatus.SUCCEEDED -> W.emerald
+        BotTaskStatus.FAILED -> W.rose
+        BotTaskStatus.QUEUED, BotTaskStatus.CANCELLED -> W.muted
+    }
+
+    val pulseAlpha = if (task.status == BotTaskStatus.RUNNING) {
+        val inf = rememberInfiniteTransition(label = "botTaskPulse")
+        inf.animateFloat(
+            initialValue = 0.35f,
+            targetValue = 1f,
+            animationSpec = infiniteRepeatable(
+                animation = tween(durationMillis = 850, easing = FastOutSlowInEasing),
+                repeatMode = RepeatMode.Reverse,
+            ),
+            label = "botTaskDotAlpha",
+        ).value
+    } else 1f
+
+    Column(
+        modifier = modifier
+            .fillMaxWidth()
+            .najeGlass(radius = 18.dp, lift = 8.dp)
+            .animateContentSize()
+            .padding(14.dp),
+    ) {
+        // ── Header: status indicator + task title + status pill ──
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Box(
+                modifier = Modifier
+                    .size(10.dp)
+                    .alpha(pulseAlpha)
+                    .clip(CircleShape)
+                    .background(statusColor),
+            )
+            Spacer(Modifier.width(10.dp))
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = task.displayTitle(en),
+                    color = Ink,
+                    fontSize = 15.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                if (task.progress in 1..99 && task.status.isActive) {
+                    Text(
+                        text = bt("التقدم ${task.progress}%", "Progress ${task.progress}%"),
+                        color = W.muted,
+                        fontSize = 11.sp,
+                    )
+                }
+            }
+            Spacer(Modifier.width(8.dp))
+            Row(
+                modifier = Modifier
+                    .clip(RoundedCornerShape(999.dp))
+                    .background(statusColor.copy(alpha = if (IsDark) 0.18f else 0.11f))
+                    .border(1.dp, statusColor.copy(alpha = 0.32f), RoundedCornerShape(999.dp))
+                    .padding(horizontal = 10.dp, vertical = 4.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(
+                    text = if (en) task.status.labelEn() else task.status.labelAr(),
+                    color = statusColor,
+                    fontSize = 11.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    maxLines = 1,
+                )
+            }
+        }
+
+        // ── Progress bar while active ──
+        if (task.status.isActive) {
+            Spacer(Modifier.height(10.dp))
+            if (task.progress > 0) {
+                val animProgress by animateFloatAsState(
+                    targetValue = (task.progress / 100f).coerceIn(0f, 1f),
+                    animationSpec = tween(260),
+                    label = "botTaskProgress",
+                )
+                LinearProgressIndicator(
+                    progress = { animProgress },
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(5.dp)
+                        .clip(RoundedCornerShape(999.dp)),
+                    color = statusColor,
+                    trackColor = W.zinc100,
+                )
+            } else {
+                LinearProgressIndicator(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(5.dp)
+                        .clip(RoundedCornerShape(999.dp)),
+                    color = statusColor,
+                    trackColor = W.zinc100,
+                )
+            }
+        }
+
+        // ── Step & Tool progress well ──
+        val hasStepInfo = task.currentStep.isNotBlank() || task.currentTool.isNotBlank() || task.steps.isNotEmpty()
+        if (hasStepInfo) {
+            Spacer(Modifier.height(10.dp))
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .najeGlass(radius = 12.dp, lift = 0.dp, variant = NajeGlassVariant.WELL)
+                    .padding(10.dp),
+                verticalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                if (task.currentTool.isNotBlank()) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Icon(
+                            imageVector = Icons.Outlined.Build,
+                            contentDescription = null,
+                            tint = W.muted,
+                            modifier = Modifier.size(14.dp),
+                        )
+                        Spacer(Modifier.width(6.dp))
+                        Text(
+                            text = bt("الأداة: ", "Tool: ") + localizeBotToolName(task.currentTool, en),
+                            color = Ink,
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.Medium,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                }
+                if (task.currentStep.isNotBlank()) {
+                    Text(
+                        text = task.currentStep,
+                        color = if (task.currentTool.isNotBlank()) W.muted else Ink,
+                        fontSize = 13.sp,
+                        lineHeight = 19.sp,
+                        maxLines = 3,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+                val visibleSteps = task.steps.takeLast(4)
+                if (visibleSteps.isNotEmpty()) {
+                    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        visibleSteps.forEach { step ->
+                            BotStepProgressRow(step = step, en = en)
+                        }
+                    }
+                }
+            }
+        }
+
+        // ── Approval banner when waiting for user confirmation ──
+        if (task.status == BotTaskStatus.WAITING_APPROVAL) {
+            Spacer(Modifier.height(10.dp))
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(12.dp))
+                    .background(W.amber.copy(alpha = if (IsDark) 0.16f else 0.10f))
+                    .border(1.dp, W.amber.copy(alpha = 0.35f), RoundedCornerShape(12.dp))
+                    .padding(10.dp),
+                verticalAlignment = Alignment.Top,
+            ) {
+                Icon(
+                    imageVector = Icons.Outlined.VerifiedUser,
+                    contentDescription = null,
+                    tint = W.amber700,
+                    modifier = Modifier
+                        .padding(top = 1.dp)
+                        .size(16.dp),
+                )
+                Spacer(Modifier.width(8.dp))
+                Text(
+                    text = task.approvalReasonAr?.takeIf { it.isNotBlank() }
+                        ?: bt("المهمة بانتظار موافقتك قبل المتابعة.", "This task needs your approval before continuing."),
+                    color = Ink,
+                    fontSize = 12.sp,
+                    lineHeight = 18.sp,
+                )
+            }
+        }
+
+        // ── Friendly Arabic error block (P01-09) ──
+        val errorMessage = sanitizeBotCopy(if (en) task.errorEn ?: task.errorAr else task.errorAr)
+        val nextStepHint = sanitizeBotCopy(if (en) task.nextStepEn ?: task.nextStepAr else task.nextStepAr)
+        if (task.status == BotTaskStatus.FAILED || errorMessage.isNotBlank()) {
+            val resolvedFallback = BotArabicErrors.resolve(code = task.errorCode)
+            val shownError = errorMessage.ifBlank { resolvedFallback.message(en) }
+            val shownHint = nextStepHint.ifBlank { resolvedFallback.nextStep(en) }
+            Spacer(Modifier.height(10.dp))
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(12.dp))
+                    .background(W.rose.copy(alpha = if (IsDark) 0.15f else 0.08f))
+                    .border(1.dp, W.rose.copy(alpha = 0.32f), RoundedCornerShape(12.dp))
+                    .padding(10.dp),
+                verticalAlignment = Alignment.Top,
+            ) {
+                Icon(
+                    imageVector = Icons.Outlined.ErrorOutline,
+                    contentDescription = null,
+                    tint = W.rose,
+                    modifier = Modifier
+                        .padding(top = 1.dp)
+                        .size(16.dp),
+                )
+                Spacer(Modifier.width(8.dp))
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = shownError,
+                        color = Ink,
+                        fontSize = 13.sp,
+                        fontWeight = FontWeight.Medium,
+                        lineHeight = 19.sp,
+                    )
+                    if (shownHint.isNotBlank()) {
+                        Spacer(Modifier.height(3.dp))
+                        Text(
+                            text = shownHint,
+                            color = W.muted,
+                            fontSize = 12.sp,
+                            lineHeight = 17.sp,
+                        )
+                    }
+                }
+            }
+        }
+
+        // ── Cancel / Resume action row ──
+        val showCancel = task.canCancel && onCancel != null
+        val showResume = task.canResume && onResume != null
+        if (showCancel || showResume) {
+            Spacer(Modifier.height(12.dp))
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                if (showResume) {
+                    BotActionPill(
+                        label = if (busy) "…" else bt("استئناف", "Resume"),
+                        icon = Icons.Outlined.PlayArrow,
+                        primary = true,
+                        danger = false,
+                        enabled = !busy,
+                        modifier = Modifier.weight(1f),
+                        onClick = onResume!!,
+                    )
+                }
+                if (showCancel) {
+                    BotActionPill(
+                        label = if (busy) "…" else bt("إيقاف", "Cancel"),
+                        icon = Icons.Outlined.StopCircle,
+                        primary = false,
+                        danger = true,
+                        enabled = !busy,
+                        modifier = Modifier.weight(1f),
+                        onClick = onCancel!!,
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun BotStepProgressRow(step: BotTaskStepProgress, en: Boolean) {
+    val (icon, tint) = when (step.status.lowercase()) {
+        "done", "completed", "succeeded" -> Icons.Outlined.CheckCircle to W.emerald
+        "failed", "error" -> Icons.Outlined.Cancel to W.rose
+        "waiting", "approval" -> Icons.Outlined.PauseCircle to W.amber
+        else -> Icons.Outlined.Sync to W.live
+    }
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Icon(
+            imageVector = icon,
+            contentDescription = null,
+            tint = tint,
+            modifier = Modifier.size(14.dp),
+        )
+        Spacer(Modifier.width(6.dp))
+        Text(
+            text = step.title.ifBlank { step.toolName?.let { localizeBotToolName(it, en) }.orEmpty() },
+            color = Ink,
+            fontSize = 12.sp,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.weight(1f),
+        )
+        step.toolName?.takeIf { it.isNotBlank() }?.let { tool ->
+            Spacer(Modifier.width(6.dp))
+            Text(
+                text = localizeBotToolName(tool, en),
+                color = W.muted,
+                fontSize = 11.sp,
+                maxLines = 1,
+            )
+        }
+    }
+}
+
+@Composable
+private fun BotActionPill(
+    label: String,
+    icon: androidx.compose.ui.graphics.vector.ImageVector,
+    primary: Boolean,
+    danger: Boolean,
+    enabled: Boolean,
+    modifier: Modifier = Modifier,
+    onClick: () -> Unit,
+) {
+    val bg = when {
+        primary -> W.ink
+        danger -> W.rose.copy(alpha = if (IsDark) 0.16f else 0.10f)
+        else -> W.zinc100
+    }
+    val fg = when {
+        primary -> W.inverse
+        danger -> W.rose
+        else -> Ink
+    }
+    val borderColor = when {
+        primary -> Color.Transparent
+        danger -> W.rose.copy(alpha = 0.35f)
+        else -> W.line
+    }
+    Row(
+        modifier = modifier
+            .height(38.dp)
+            .clip(RoundedCornerShape(12.dp))
+            .background(bg)
+            .border(1.dp, borderColor, RoundedCornerShape(12.dp))
+            .clickable(enabled = enabled, onClick = onClick)
+            .padding(horizontal = 12.dp),
+        horizontalArrangement = Arrangement.Center,
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Icon(icon, contentDescription = null, tint = fg, modifier = Modifier.size(16.dp))
+        Spacer(Modifier.width(6.dp))
+        Text(
+            text = label,
+            color = fg,
+            fontSize = 13.sp,
+            fontWeight = FontWeight.SemiBold,
+            maxLines = 1,
+        )
+    }
+}
+
+/** Graceful Arabic «قريباً» glass card shown whenever a bot endpoint is not yet live on the server. */
+@Composable
+fun BotComingSoonCard(
+    modifier: Modifier = Modifier,
+    messageAr: String? = null,
+    messageEn: String? = null,
+) {
+    Column(
+        modifier = modifier
+            .fillMaxWidth()
+            .najeGlass(radius = 18.dp, lift = 8.dp)
+            .padding(18.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        Box(
+            modifier = Modifier
+                .size(44.dp)
+                .clip(CircleShape)
+                .background(W.zinc100),
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(
+                imageVector = Icons.Outlined.SmartToy,
+                contentDescription = null,
+                tint = Ink,
+                modifier = Modifier.size(22.dp),
+            )
+        }
+        Spacer(Modifier.height(10.dp))
+        Text(
+            text = bt("قريباً", "Coming soon"),
+            color = Ink,
+            fontSize = 16.sp,
+            fontWeight = FontWeight.Bold,
+        )
+        Spacer(Modifier.height(4.dp))
+        Text(
+            text = if (Lang.en) {
+                sanitizeBotCopy(messageEn).ifBlank { "Naje Bot live tasks are rolling out gradually and will appear here soon." }
+            } else {
+                sanitizeBotCopy(messageAr).ifBlank { "مهام ناجي بوت المباشرة قريباً، ورح تتفعّل على حسابك فور جاهزيتها." }
+            },
+            color = W.muted,
+            fontSize = 13.sp,
+            lineHeight = 20.sp,
+            textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+        )
+    }
+}
+
+/**
+ * Experimental entry sheet opened from Settings → «ناجي بوت (تجريبي)».
+ * Hidden unless the server reports at least one `NAJE_BOT_*` flag enabled for the user.
+ */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun BotBetaSheet(
+    preview: Boolean = false,
+    botId: String? = null,
+    onDismiss: () -> Unit,
+) {
+    val scope = rememberCoroutineScope()
+    var tasksById by remember { mutableStateOf<Map<String, BotUnifiedTask>>(emptyMap()) }
+    var loading by remember { mutableStateOf(!preview) }
+    var comingSoon by remember { mutableStateOf(false) }
+    var comingSoonMsg by remember { mutableStateOf<Pair<String, String>?>(null) }
+    var bannerError by remember { mutableStateOf<BotArabicError?>(null) }
+    var streamState by remember { mutableStateOf(if (preview) "preview" else "connecting") }
+    var busyTaskIds by remember { mutableStateOf<Set<String>>(emptySet()) }
+
+    fun loadTasks() {
+        if (preview) return
+        scope.launch {
+            loading = true
+            bannerError = null
+            when (val res = BotApi.listTasks(botId = botId)) {
+                is BotApiResult.Success -> {
+                    comingSoon = false
+                    tasksById = res.data.associateBy { it.id }
+                }
+                is BotApiResult.ComingSoon -> {
+                    comingSoon = true
+                    comingSoonMsg = res.messageAr to res.messageEn
+                }
+                is BotApiResult.Error -> {
+                    bannerError = res.error
+                }
+            }
+            loading = false
+        }
+    }
+
+    LaunchedEffect(botId, preview) {
+        if (preview) return@LaunchedEffect
+        loadTasks()
+        BotApi.streamEvents(botId = botId).collect { sig ->
+            when (sig) {
+                is BotStreamSignal.Connected -> {
+                    streamState = "connected"
+                    bannerError = null
+                }
+                is BotStreamSignal.Event -> {
+                    tasksById = reduceBotEvent(tasksById, sig.event)
+                }
+                is BotStreamSignal.Reconnecting -> {
+                    streamState = "reconnecting"
+                }
+                is BotStreamSignal.ComingSoon -> {
+                    streamState = "coming_soon"
+                    if (tasksById.isEmpty()) {
+                        comingSoon = true
+                        comingSoonMsg = sig.messageAr to sig.messageEn
+                    }
+                }
+                is BotStreamSignal.Closed -> {
+                    streamState = "closed"
+                }
+                is BotStreamSignal.Failure -> {
+                    streamState = "offline"
+                    if (sig.terminal && tasksById.isEmpty()) bannerError = sig.error
+                }
+            }
+        }
+    }
+
+    val sortedTasks = remember(tasksById) {
+        tasksById.values.sortedWith(
+            compareByDescending<BotUnifiedTask> { it.status.isActive }
+                .thenByDescending { maxOf(it.updatedAt, it.createdAt) },
+        )
+    }
+
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        containerColor = Bar,
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .verticalScroll(rememberScrollState())
+                .padding(horizontal = 18.dp)
+                .padding(bottom = 28.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            // ── Sheet header ──
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = bt("ناجي بوت (تجريبي)", "Naje Bot (Beta)"),
+                        color = Ink,
+                        fontSize = 18.sp,
+                        fontWeight = FontWeight.Bold,
+                    )
+                    Text(
+                        text = bt("متابعة مهام البوت وبث الأحداث المباشر", "Live bot tasks & event stream"),
+                        color = W.muted,
+                        fontSize = 12.sp,
+                    )
+                }
+                val (badgeLabel, badgeColor) = when (streamState) {
+                    "connected" -> bt("متصل", "Live") to W.emerald
+                    "reconnecting" -> bt("يعيد الاتصال…", "Reconnecting…") to W.amber
+                    "coming_soon" -> bt("قريباً", "Soon") to W.muted
+                    "preview" -> bt("معاينة", "Preview") to W.muted
+                    else -> bt("جاري الاتصال…", "Connecting…") to W.muted
+                }
+                Text(
+                    text = badgeLabel,
+                    color = badgeColor,
+                    fontSize = 11.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(999.dp))
+                        .background(badgeColor.copy(alpha = if (IsDark) 0.18f else 0.10f))
+                        .padding(horizontal = 10.dp, vertical = 4.dp),
+                )
+                Spacer(Modifier.width(6.dp))
+                IconButton(onClick = { loadTasks() }, enabled = !loading && !preview) {
+                    Icon(Icons.Outlined.Refresh, contentDescription = bt("تحديث", "Refresh"), tint = Ink)
+                }
+            }
+
+            if (loading && sortedTasks.isEmpty() && !comingSoon) {
+                LinearProgressIndicator(modifier = Modifier.fillMaxWidth(), color = Ink, trackColor = W.zinc100)
+            }
+
+            bannerError?.let { err ->
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(14.dp))
+                        .background(W.rose.copy(alpha = if (IsDark) 0.15f else 0.08f))
+                        .border(1.dp, W.rose.copy(alpha = 0.30f), RoundedCornerShape(14.dp))
+                        .padding(12.dp),
+                    verticalAlignment = Alignment.Top,
+                ) {
+                    Icon(Icons.Outlined.ErrorOutline, contentDescription = null, tint = W.rose, modifier = Modifier.size(18.dp))
+                    Spacer(Modifier.width(8.dp))
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(err.message(Lang.en), color = Ink, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+                        Text(err.nextStep(Lang.en), color = W.muted, fontSize = 12.sp, modifier = Modifier.padding(top = 2.dp))
+                    }
+                }
+            }
+
+            when {
+                comingSoon -> {
+                    BotComingSoonCard(
+                        messageAr = comingSoonMsg?.first,
+                        messageEn = comingSoonMsg?.second,
+                    )
+                }
+                !loading && sortedTasks.isEmpty() -> {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .najeGlass(radius = 18.dp, lift = 6.dp)
+                            .padding(20.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                    ) {
+                        Icon(Icons.Outlined.TaskAlt, contentDescription = null, tint = W.muted, modifier = Modifier.size(28.dp))
+                        Spacer(Modifier.height(8.dp))
+                        Text(
+                            text = bt("لا توجد مهام حالياً", "No tasks yet"),
+                            color = Ink,
+                            fontSize = 15.sp,
+                            fontWeight = FontWeight.SemiBold,
+                        )
+                        Spacer(Modifier.height(4.dp))
+                        Text(
+                            text = bt("أي مهمة يبدأها ناجي بوت بتظهر هنا لحظة بلحظة.", "Any task started by Naje Bot will appear here live."),
+                            color = W.muted,
+                            fontSize = 12.sp,
+                            textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+                        )
+                    }
+                }
+                else -> {
+                    sortedTasks.forEach { task ->
+                        val isBusy = task.id in busyTaskIds
+                        BotTaskCard(
+                            task = task,
+                            busy = isBusy,
+                            onCancel = if (task.canCancel) {
+                                {
+                                    if (!preview && !isBusy) {
+                                        busyTaskIds = busyTaskIds + task.id
+                                        scope.launch {
+                                            when (val r = BotApi.cancelTask(task.id)) {
+                                                is BotApiResult.Success -> {
+                                                    val updated = r.data ?: task.copy(status = BotTaskStatus.CANCELLED)
+                                                    tasksById = tasksById + (task.id to updated)
+                                                }
+                                                is BotApiResult.ComingSoon -> {
+                                                    comingSoon = true
+                                                    comingSoonMsg = r.messageAr to r.messageEn
+                                                }
+                                                is BotApiResult.Error -> bannerError = r.error
+                                            }
+                                            busyTaskIds = busyTaskIds - task.id
+                                        }
+                                    }
+                                }
+                            } else null,
+                            onResume = if (task.canResume) {
+                                {
+                                    if (!preview && !isBusy) {
+                                        busyTaskIds = busyTaskIds + task.id
+                                        scope.launch {
+                                            when (val r = BotApi.resumeTask(task.id, task.resumeToken)) {
+                                                is BotApiResult.Success -> {
+                                                    val updated = r.data ?: task.copy(status = BotTaskStatus.RUNNING, errorAr = null, errorCode = null)
+                                                    tasksById = tasksById + (task.id to updated)
+                                                }
+                                                is BotApiResult.ComingSoon -> {
+                                                    comingSoon = true
+                                                    comingSoonMsg = r.messageAr to r.messageEn
+                                                }
+                                                is BotApiResult.Error -> bannerError = r.error
+                                            }
+                                            busyTaskIds = busyTaskIds - task.id
+                                        }
+                                    }
+                                }
+                            } else null,
+                        )
+                    }
+                }
+            }
+        }
+    }
+}

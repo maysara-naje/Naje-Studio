@@ -21,6 +21,9 @@ object Push {
     const val CH_BALANCE = "naje_balance"
     const val CH_OFFERS = "naje_offers"
     const val CH_APPROVALS = "naje_approvals"
+    const val CH_ROUTINES = "naje_routines"
+    const val CH_TASKS = "naje_tasks"
+    const val CH_CHANNELS = "naje_bot_channels"
 
     /** DETAILS #166 — channel names in Arabic and English. */
     fun channel(ctx: Context) {
@@ -33,12 +36,26 @@ object Push {
         mk(CH_BALANCE, "رصيد النقاط", "Points balance")
         mk(CH_OFFERS, "عروض ناجي", "Naje offers")
         mk(CH_APPROVALS, "موافقات ناجي بوت", "Naje Bot approvals", NotificationManager.IMPORTANCE_HIGH)
+        mk(CH_ROUTINES, "روتينات ناجي بوت", "Naje Bot routines")
+        mk(CH_TASKS, "مهام ناجي بوت", "Naje Bot tasks")
+        mk(CH_CHANNELS, "قنوات ناجي بوت", "Naje Bot channels")
     }
 
     /** DETAILS #169 — quiet hours 23:00–08:00 local (Asia/Hebron on device). */
     fun inQuietHours(): Boolean {
         val h = Calendar.getInstance().get(Calendar.HOUR_OF_DAY)
         return h >= 23 || h < 8
+    }
+
+    /** Smart quiet hours (P09-06): honors user-configured window & urgent bypass when set. */
+    fun inQuietHours(ctx: Context?, urgent: Boolean = false): Boolean {
+        if (ctx == null || !BotNotificationPrefs.isCustomized(ctx)) {
+            return if (urgent) false else inQuietHours()
+        }
+        val settings = BotNotificationPrefs.load(ctx)
+        val cal = Calendar.getInstance()
+        val minuteOfDay = cal.get(Calendar.HOUR_OF_DAY) * 60 + cal.get(Calendar.MINUTE)
+        return settings.quietHours.shouldQuietAt(minuteOfDay, urgent = urgent)
     }
 
     suspend fun register(token: String? = null) { val uid = Backend.uid ?: return
@@ -82,30 +99,46 @@ object Push {
         approvalId: String? = null,
         botId: String? = null,
         taskId: String? = null,
+        urgent: Boolean = false,
     ) {
         channel(ctx)
         val isApproval = BotApprovalDeepLink.isApprovalNotification(kind, link, approvalId)
+        val botCategory = BotNotificationPrefs.resolveCategory(kind, link, approvalId)
+        val botSettings = BotNotificationPrefs.load(ctx)
+        val isUrgent = BotNotificationPrefs.isUrgentNotification(kind, link, approvalId, urgentFlag = urgent)
         val ch = when {
             isApproval -> CH_APPROVALS
+            botCategory == BotNotificationCategory.ROUTINES -> CH_ROUTINES
+            botCategory == BotNotificationCategory.TASKS -> CH_TASKS
+            botCategory == BotNotificationCategory.CHANNELS ||
+                botCategory == BotNotificationCategory.VOICE_MEMOS ||
+                botCategory == BotNotificationCategory.DIGEST -> CH_CHANNELS
             kind == "balance" || kind == "low_balance" -> CH_BALANCE
             kind == "offer" || kind == "offers" -> CH_OFFERS
             kind == "run" || kind == "job" || kind == "ad" -> CH_RUNS
             else -> CHANNEL
         }
-        // DETAILS #153 — honour per-type prefs when set
+        // DETAILS #153 & P09-06 — honour per-type & bot category prefs when set
         val prefs = ctx.getSharedPreferences("naje", 0)
-        val allowed = when (ch) {
+        val allowed = if (botCategory != null) {
+            botSettings.isCategoryEnabled(botCategory) && (isApproval || prefs.getBoolean("pref_notify_realtime", true))
+        } else when (ch) {
             CH_RUNS -> prefs.getBoolean("pref_notify_runs", true)
             CH_BALANCE -> prefs.getBoolean("pref_notify_balance", true)
             CH_OFFERS -> prefs.getBoolean("pref_notify_offers", true)
             else -> prefs.getBoolean("pref_notify_realtime", true)
         }
         if (!allowed) return
+        val safeTitle = sanitizeBotCopy(title).ifBlank { title }
+        val safeBody = sanitizeBotCopy(body).ifBlank { body }
+        val quietNow = inQuietHours(ctx, urgent = isUrgent)
+        if (quietNow && botCategory != null && !isUrgent && botSettings.quietHours.deferNonUrgent) {
+            BotNotificationPrefs.enqueueDeferred(ctx, safeTitle, safeBody, botCategory.wire, link)
+            return
+        }
         val i = buildLaunchIntent(ctx, link, kind, approvalId, botId, taskId)
         val notifKey = approvalId?.takeIf { it.isNotBlank() } ?: link ?: title
         val pi = PendingIntent.getActivity(ctx, notifKey.hashCode(), i, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
-        val safeTitle = sanitizeBotCopy(title).ifBlank { title }
-        val safeBody = sanitizeBotCopy(body).ifBlank { body }
         val b = NotificationCompat.Builder(ctx, ch)
             .setSmallIcon(R.mipmap.ic_launcher)
             .setContentTitle(safeTitle)
@@ -113,8 +146,9 @@ object Push {
             .setStyle(NotificationCompat.BigTextStyle().bigText(safeBody))
             .setAutoCancel(true)
             .setContentIntent(pi)
-        if (isApproval) b.setPriority(NotificationCompat.PRIORITY_HIGH)
-        if (inQuietHours()) b.setSilent(true)
+        if (isApproval || isUrgent) b.setPriority(NotificationCompat.PRIORITY_HIGH)
+        if (botCategory != null && botSettings.groupSimilar) b.setGroup("com.qelva.naje.bot.$ch")
+        if (quietNow) b.setSilent(true)
         (ctx.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager).notify(notifKey.hashCode(), b.build())
     }
 }
@@ -128,10 +162,12 @@ class NajeMessagingService : FirebaseMessagingService() {
         val title = m.notification?.title ?: m.data["title"] ?: applicationInfo.loadLabel(packageManager).toString()
         val body = m.notification?.body ?: m.data["body"] ?: ""
         val link = m.data["link"] ?: m.data["url"]
-        val kind = m.data["kind"] ?: m.data["type"]
+        val kind = m.data["kind"] ?: m.data["category"] ?: m.data["type"]
         val approvalId = m.data["approvalId"] ?: m.data["approval_id"]
         val botId = m.data["botId"] ?: m.data["bot_id"]
         val taskId = m.data["taskId"] ?: m.data["task_id"]
-        Push.show(this, title, body, link, kind, approvalId = approvalId, botId = botId, taskId = taskId)
+        val urgent = m.data["urgent"]?.equals("true", ignoreCase = true) == true ||
+            m.data["priority"]?.equals("urgent", ignoreCase = true) == true
+        Push.show(this, title, body, link, kind, approvalId = approvalId, botId = botId, taskId = taskId, urgent = urgent)
     }
 }

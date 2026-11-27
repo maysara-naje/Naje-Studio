@@ -1285,3 +1285,359 @@ internal fun BotInlineErrorBanner(
         }
     }
 }
+
+// ── Memory Save Suggestions Bar After Conversation (P04-05) ──────────────────
+
+enum class BotMemorySuggestionStatus { PENDING, SAVING, ACCEPTED, REJECTED }
+
+data class BotMemorySuggestion(
+    val id: String,
+    val type: BotMemoryType,
+    val text: String,
+    val reasonAr: String = "",
+    val conversationId: String? = null,
+    val confidence: Float? = null,
+    val status: BotMemorySuggestionStatus = BotMemorySuggestionStatus.PENDING,
+)
+
+fun parseBotMemorySuggestion(json: JSONObject, index: Int = 0): BotMemorySuggestion? {
+    val text = sanitizeBotCopy(json.mStr("text", "fact", "content", "summary", "line"))
+    if (text.length < 3) return null
+    // Defense in depth: never surface a suggestion containing secrets/cards/OTPs/tokens.
+    if (BotMemorySecretFilter.check(text).blocked) return null
+
+    val id = json.mStr("id", "suggestionId", "suggestion_id", "_id").ifBlank {
+        "sug_${index}_${text.hashCode().toUInt().toString(16)}"
+    }
+    val type = BotMemoryType.fromWire(json.mStr("type", "category", "kind"))
+    val reasonAr = sanitizeBotCopy(json.mStr("reasonAr", "reason_ar", "reason"))
+    val convId = json.mStr("conversationId", "conversation_id", "chatId").ifBlank { null }
+    val conf = if (json.has("confidence") && !json.isNull("confidence")) {
+        json.optDouble("confidence", -1.0).takeIf { it in 0.0..1.0 }?.toFloat()
+    } else null
+
+    return BotMemorySuggestion(
+        id = id,
+        type = type,
+        text = text,
+        reasonAr = reasonAr,
+        conversationId = convId,
+        confidence = conf,
+        status = BotMemorySuggestionStatus.PENDING,
+    )
+}
+
+fun parseBotMemorySuggestionList(json: JSONObject): List<BotMemorySuggestion> {
+    val arr = json.optJSONArray("suggestions")
+        ?: json.optJSONArray("candidates")
+        ?: json.optJSONArray("items")
+        ?: json.optJSONArray("facts")
+        ?: json.optJSONArray("data")
+        ?: JSONArray()
+    val seenTexts = HashSet<String>()
+    return buildList {
+        for (i in 0 until arr.length()) {
+            val obj = arr.optJSONObject(i) ?: continue
+            val parsed = parseBotMemorySuggestion(obj, i) ?: continue
+            val key = parsed.text.lowercase()
+            if (seenTexts.add(key)) add(parsed)
+        }
+    }.take(5)
+}
+
+/** Pure state update for accepting/rejecting a memory suggestion. Reject never saves. */
+fun reduceMemorySuggestionDecision(
+    suggestions: List<BotMemorySuggestion>,
+    suggestionId: String,
+    nextStatus: BotMemorySuggestionStatus,
+): List<BotMemorySuggestion> = suggestions.map { s ->
+    if (s.id == suggestionId) s.copy(status = nextStatus) else s
+}
+
+fun sampleBotMemorySuggestions(): List<BotMemorySuggestion> = listOf(
+    BotMemorySuggestion(
+        id = "sug_1",
+        type = BotMemoryType.PROFILE,
+        text = "يفضّل الطعام النباتي عند اقتراح المطاعم.",
+        reasonAr = "ذُكر في نهاية المحادثة",
+    ),
+    BotMemorySuggestion(
+        id = "sug_2",
+        type = BotMemoryType.BEHAVIOR,
+        text = "يفضّل الملخصات العربية القصيرة بنقاط واضحة.",
+    ),
+)
+
+/**
+ * Glass RTL suggestion bar shown after a conversation (`P04-05`).
+ * Shows 2–3 extracted facts with one-tap Accept («احفظ») and Reject («رفض»).
+ * Rejecting dismisses without saving anything to memory.
+ */
+@Composable
+fun BotMemorySuggestionBar(
+    suggestions: List<BotMemorySuggestion>,
+    onAccept: (BotMemorySuggestion) -> Unit,
+    onReject: (BotMemorySuggestion) -> Unit,
+    onDismissAll: () -> Unit,
+    modifier: Modifier = Modifier,
+    error: BotArabicError? = null,
+    savedNotice: String? = null,
+) {
+    val en = Lang.en
+    val pending = remember(suggestions) {
+        suggestions.filter { it.status == BotMemorySuggestionStatus.PENDING || it.status == BotMemorySuggestionStatus.SAVING }
+    }
+    if (pending.isEmpty() && savedNotice.isNullOrBlank() && error == null) return
+
+    Column(
+        modifier = modifier
+            .fillMaxWidth()
+            .najeGlass(radius = 18.dp, lift = 8.dp)
+            .animateContentSize()
+            .padding(14.dp)
+            .testTag("bot_memory_suggestion_bar"),
+        verticalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+        // Header row
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Box(
+                modifier = Modifier
+                    .size(30.dp)
+                    .clip(RoundedCornerShape(10.dp))
+                    .background(Color(0xFF0EA5E9).copy(alpha = if (IsDark) 0.20f else 0.12f)),
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(
+                    imageVector = Icons.Outlined.AutoAwesome,
+                    contentDescription = null,
+                    tint = Color(0xFF0EA5E9),
+                    modifier = Modifier.size(16.dp),
+                )
+            }
+            Spacer(Modifier.width(10.dp))
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = bm("اقتراحات للحفظ بالذاكرة", "Save to memory?"),
+                    color = Ink,
+                    fontSize = 14.sp,
+                    fontWeight = FontWeight.SemiBold,
+                )
+                Text(
+                    text = bm("لن يُحفظ أي شيء إلا بموافقتك.", "Nothing is saved unless you accept."),
+                    color = W.muted,
+                    fontSize = 11.sp,
+                )
+            }
+            if (pending.isNotEmpty()) {
+                TextButton(
+                    onClick = onDismissAll,
+                    contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp),
+                    modifier = Modifier.testTag("bot_memory_suggestions_dismiss_all"),
+                ) {
+                    Text(bm("تجاهل", "Dismiss"), color = W.muted, fontSize = 12.sp)
+                }
+            }
+        }
+
+        savedNotice?.takeIf { it.isNotBlank() }?.let { note ->
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(10.dp))
+                    .background(W.emerald.copy(alpha = if (IsDark) 0.16f else 0.10f))
+                    .padding(horizontal = 10.dp, vertical = 6.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Icon(Icons.Outlined.CheckCircle, contentDescription = null, tint = W.emerald, modifier = Modifier.size(14.dp))
+                Spacer(Modifier.width(6.dp))
+                Text(note, color = Ink, fontSize = 12.sp)
+            }
+        }
+
+        error?.let { BotInlineErrorBanner(error = it) }
+
+        pending.forEach { sug ->
+            val accent = sug.type.accentColor()
+            val saving = sug.status == BotMemorySuggestionStatus.SAVING
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .najeGlass(radius = 14.dp, lift = 0.dp, variant = NajeGlassVariant.WELL)
+                    .padding(11.dp)
+                    .testTag("bot_memory_suggestion_${sug.id}"),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.Top,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(999.dp))
+                            .background(accent.copy(alpha = if (IsDark) 0.18f else 0.11f))
+                            .padding(horizontal = 7.dp, vertical = 2.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Icon(sug.type.icon(), contentDescription = null, tint = accent, modifier = Modifier.size(11.dp))
+                        Spacer(Modifier.width(3.dp))
+                        Text(sug.type.label(en), color = accent, fontSize = 10.5.sp, fontWeight = FontWeight.SemiBold)
+                    }
+                    Text(
+                        text = sug.text,
+                        color = Ink,
+                        fontSize = 13.sp,
+                        lineHeight = 19.sp,
+                        modifier = Modifier.weight(1f),
+                    )
+                }
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .weight(1f)
+                            .height(34.dp)
+                            .clip(RoundedCornerShape(10.dp))
+                            .background(W.ink)
+                            .clickable(enabled = !saving) { onAccept(sug) }
+                            .padding(horizontal = 10.dp)
+                            .testTag("bot_memory_suggestion_accept_${sug.id}"),
+                        horizontalArrangement = Arrangement.Center,
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Icon(Icons.Outlined.Check, contentDescription = null, tint = W.inverse, modifier = Modifier.size(15.dp))
+                        Spacer(Modifier.width(5.dp))
+                        Text(
+                            text = if (saving) "…" else bm("احفظ", "Save"),
+                            color = W.inverse,
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.SemiBold,
+                        )
+                    }
+                    Row(
+                        modifier = Modifier
+                            .weight(1f)
+                            .height(34.dp)
+                            .clip(RoundedCornerShape(10.dp))
+                            .background(W.zinc100)
+                            .border(1.dp, W.line, RoundedCornerShape(10.dp))
+                            .clickable(enabled = !saving) { onReject(sug) }
+                            .padding(horizontal = 10.dp)
+                            .testTag("bot_memory_suggestion_reject_${sug.id}"),
+                        horizontalArrangement = Arrangement.Center,
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Icon(Icons.Outlined.Close, contentDescription = null, tint = W.muted, modifier = Modifier.size(15.dp))
+                        Spacer(Modifier.width(5.dp))
+                        Text(
+                            text = bm("رفض", "Reject"),
+                            color = Ink,
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.Medium,
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+/**
+ * Stateful host for [BotMemorySuggestionBar] that loads pending suggestions from the server
+ * and merges any live SSE `memory.suggestion` events. Stays hidden when the flag is OFF or
+ * the server endpoint is not enabled yet.
+ */
+@Composable
+fun BotMemorySuggestionsHost(
+    streamSuggestions: List<BotMemorySuggestion> = emptyList(),
+    conversationId: String? = null,
+    botId: String? = null,
+    preview: Boolean = false,
+    onSaved: ((BotMemoryItem) -> Unit)? = null,
+    modifier: Modifier = Modifier,
+) {
+    if (!BotFeatureFlags.memoryEnabled && !preview) return
+
+    val scope = rememberCoroutineScope()
+    var suggestions by remember { mutableStateOf(if (preview) sampleBotMemorySuggestions() else emptyList()) }
+    var bannerError by remember { mutableStateOf<BotArabicError?>(null) }
+    var savedNotice by remember { mutableStateOf<String?>(null) }
+
+    LaunchedEffect(streamSuggestions) {
+        if (streamSuggestions.isNotEmpty()) {
+            val existingIds = suggestions.map { it.id }.toSet()
+            val added = streamSuggestions.filterNot { it.id in existingIds }
+            if (added.isNotEmpty()) suggestions = suggestions + added
+        }
+    }
+
+    LaunchedEffect(conversationId, botId, preview) {
+        if (preview) return@LaunchedEffect
+        when (val res = BotApi.listMemorySuggestions(conversationId = conversationId, botId = botId)) {
+            is BotApiResult.Success -> {
+                val existingIds = suggestions.map { it.id }.toSet()
+                val added = res.data.filterNot { it.id in existingIds }
+                if (added.isNotEmpty()) suggestions = suggestions + added
+            }
+            is BotApiResult.ComingSoon, is BotApiResult.Error -> Unit
+        }
+    }
+
+    BotMemorySuggestionBar(
+        suggestions = suggestions,
+        error = bannerError,
+        savedNotice = savedNotice,
+        modifier = modifier,
+        onAccept = { sug ->
+            if (preview) {
+                suggestions = reduceMemorySuggestionDecision(suggestions, sug.id, BotMemorySuggestionStatus.ACCEPTED)
+                savedNotice = bm("انحفظت بالذاكرة.", "Saved to memory.")
+                return@BotMemorySuggestionBar
+            }
+            bannerError = null
+            suggestions = reduceMemorySuggestionDecision(suggestions, sug.id, BotMemorySuggestionStatus.SAVING)
+            scope.launch {
+                when (val res = BotApi.acceptMemorySuggestion(sug, botId = botId)) {
+                    is BotApiResult.Success -> {
+                        suggestions = reduceMemorySuggestionDecision(suggestions, sug.id, BotMemorySuggestionStatus.ACCEPTED)
+                        savedNotice = bm("انحفظت بالذاكرة.", "Saved to memory.")
+                        onSaved?.invoke(res.data)
+                    }
+                    is BotApiResult.ComingSoon -> {
+                        suggestions = reduceMemorySuggestionDecision(suggestions, sug.id, BotMemorySuggestionStatus.PENDING)
+                        bannerError = BotArabicErrors.resolve(code = "endpoint_missing")
+                    }
+                    is BotApiResult.Error -> {
+                        suggestions = reduceMemorySuggestionDecision(suggestions, sug.id, BotMemorySuggestionStatus.PENDING)
+                        bannerError = res.error
+                    }
+                }
+            }
+        },
+        onReject = { sug ->
+            // Reject NEVER saves anything to memory; immediately hides locally and notifies server if mounted.
+            suggestions = reduceMemorySuggestionDecision(suggestions, sug.id, BotMemorySuggestionStatus.REJECTED)
+            bannerError = null
+            if (!preview) {
+                scope.launch { BotApi.rejectMemorySuggestion(sug.id) }
+            }
+        },
+        onDismissAll = {
+            val toReject = suggestions.filter { it.status == BotMemorySuggestionStatus.PENDING }
+            suggestions = suggestions.map {
+                if (it.status == BotMemorySuggestionStatus.PENDING) it.copy(status = BotMemorySuggestionStatus.REJECTED) else it
+            }
+            bannerError = null
+            savedNotice = null
+            if (!preview) {
+                scope.launch { toReject.forEach { BotApi.rejectMemorySuggestion(it.id) } }
+            }
+        },
+    )
+}

@@ -1153,4 +1153,119 @@ object BotApi {
             comingSoonEn = "Memory export is coming soon.",
         ) { it }
     }
+
+    // ── Memory Save Suggestions After Conversation (P04-05) ──────────────────
+
+    /** `GET /api/bot/memory/suggestions` — fetches pending extracted memory facts awaiting user approval. */
+    suspend fun listMemorySuggestions(
+        conversationId: String? = null,
+        botId: String? = null,
+    ): BotApiResult<List<BotMemorySuggestion>> {
+        val url = buildUrl(
+            "/api/bot/memory/suggestions",
+            mapOf(
+                "conversationId" to conversationId?.trim()?.takeIf { it.isNotEmpty() },
+                "botId" to botId?.trim()?.takeIf { it.isNotEmpty() },
+            ),
+        )
+        return executeJson(
+            method = "GET",
+            url = url,
+            comingSoonAr = "اقتراحات حفظ الذاكرة التلقائية قريباً على حسابك.",
+            comingSoonEn = "Automatic memory save suggestions are coming soon.",
+        ) { json -> parseBotMemorySuggestionList(json) }
+    }
+
+    /** `POST /api/bot/memory/extract` — asks the server to extract 2–3 candidate facts at the end of a conversation. */
+    suspend fun extractMemorySuggestions(
+        conversationId: String? = null,
+        botId: String? = null,
+        messages: List<Pair<String, String>> = emptyList(),
+    ): BotApiResult<List<BotMemorySuggestion>> {
+        val body = JSONObject().apply {
+            conversationId?.trim()?.takeIf { it.isNotEmpty() }?.let { put("conversationId", it) }
+            botId?.trim()?.takeIf { it.isNotEmpty() }?.let { put("botId", it) }
+            if (messages.isNotEmpty()) {
+                val arr = JSONArray()
+                messages.takeLast(12).forEach { (role, content) ->
+                    arr.put(JSONObject().put("role", role).put("content", content.take(800)))
+                }
+                put("messages", arr)
+            }
+        }
+        return executeJson(
+            method = "POST",
+            url = buildUrl("/api/bot/memory/extract"),
+            body = body,
+            comingSoonAr = "استخلاص الحقائق من المحادثة قريباً على حسابك.",
+            comingSoonEn = "Conversation memory extraction is coming soon.",
+        ) { json -> parseBotMemorySuggestionList(json) }
+    }
+
+    /**
+     * Approves and saves a memory suggestion (`P04-05`).
+     * Screens through [BotMemorySecretFilter] first, calls `POST /api/bot/memory/suggestions/:id/accept`,
+     * and falls back to `POST /api/bot/memory` with `source="extracted"` if the accept sub-route is not mounted.
+     */
+    suspend fun acceptMemorySuggestion(
+        suggestion: BotMemorySuggestion,
+        botId: String? = null,
+    ): BotApiResult<BotMemoryItem> {
+        val secretCheck = BotMemorySecretFilter.check(suggestion.text)
+        if (secretCheck.blocked) {
+            return BotApiResult.Error(secretCheck.toArabicError(), 400)
+        }
+        val safeId = URLEncoder.encode(suggestion.id.trim(), "UTF-8")
+        val body = JSONObject()
+            .put("type", suggestion.type.wire)
+            .put("text", suggestion.text.trim())
+            .apply {
+                suggestion.conversationId?.takeIf { it.isNotBlank() }?.let { put("conversationId", it) }
+                botId?.takeIf { it.isNotBlank() }?.let { put("botId", it) }
+            }
+        val primary = executeJson(
+            method = "POST",
+            url = buildUrl("/api/bot/memory/suggestions/$safeId/accept"),
+            body = body,
+            comingSoonAr = "قبول اقتراح الذاكرة قريباً على حسابك.",
+            comingSoonEn = "Accepting memory suggestions is coming soon.",
+        ) { json ->
+            val obj = json.optJSONObject("item") ?: json.optJSONObject("memory") ?: json
+            parseBotMemoryItem(obj) ?: BotMemoryItem(
+                id = obj.optString("id").ifBlank { "mem_${suggestion.id}" },
+                type = suggestion.type,
+                text = sanitizeBotCopy(suggestion.text),
+                source = "extracted",
+                createdAt = System.currentTimeMillis(),
+                updatedAt = System.currentTimeMillis(),
+            )
+        }
+        if (primary !is BotApiResult.ComingSoon) return primary
+
+        return createMemory(
+            type = suggestion.type,
+            text = suggestion.text,
+            source = "extracted",
+            botId = botId,
+        )
+    }
+
+    /**
+     * Rejects a memory suggestion (`P04-05`): calls `POST /api/bot/memory/suggestions/:id/reject`.
+     * Never writes to memory.
+     */
+    suspend fun rejectMemorySuggestion(suggestionId: String): BotApiResult<Boolean> {
+        val cleanId = suggestionId.trim()
+        if (cleanId.isEmpty()) return BotApiResult.Success(true)
+        val safeId = URLEncoder.encode(cleanId, "UTF-8")
+        return executeJson(
+            method = "POST",
+            url = buildUrl("/api/bot/memory/suggestions/$safeId/reject"),
+            body = JSONObject().put("rejected", true),
+            comingSoonAr = "رفض اقتراح الذاكرة قريباً على حسابك.",
+            comingSoonEn = "Rejecting memory suggestions is coming soon.",
+        ) { json ->
+            json.optBoolean("rejected", json.optBoolean("ok", true))
+        }
+    }
 }

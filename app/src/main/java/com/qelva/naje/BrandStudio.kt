@@ -164,6 +164,10 @@ private object BrandSamples {
     var compare by remember { mutableStateOf<Pair<JSONObject, JSONObject>?>(if (sub == "compare") BrandSamples.versions[1] to BrandSamples.versions[2] else null) }
     var busy by remember { mutableStateOf(false) }
     var err by remember { mutableStateOf<String?>(null) }
+    var pollJob by remember { mutableStateOf<kotlinx.coroutines.Job?>(null) }
+    var pollTimedOut by remember { mutableStateOf(false) }
+    var failedJobId by remember { mutableStateOf<String?>(null) }
+    var lastFailedBrief by remember { mutableStateOf<Triple<String, List<Pair<Attachment, String?>>, JSONObject?>?>(null) }
     var projects by remember { mutableStateOf<List<JSONObject>>(if (preview) BrandSamples.projects else emptyList()) }
     var accessKnown by remember { mutableStateOf(preview) }
     val editing = job?.let { it.optString("status") == "done" && it.optBoolean("editable", true) } == true
@@ -278,61 +282,150 @@ private object BrandSamples {
             held.add(text)
             return@launch
         }
-        val last = job?.optJSONArray("events")?.let { if (it.length() > 0) it.getJSONObject(it.length() - 1).optString("text") else null }
+        val last = job?.optJSONArray("events")?.let { if (it.length() > 0) it.optJSONObject(it.length() - 1)?.optString("text") else null }
         val seen = listOfNotNull(last?.takeIf { it.isNotBlank() }, jobId?.let { BgTasks.eyes(it) }?.ifBlank { null }).joinToString("\n").take(700).ifBlank { null }
         val hist = (talk.toList() + designerMsgs(job)).sortedBy { it.at }.map { (if (it.who == "user") "user" else "assistant") to it.text }
-        Converse.turn("brand", hist.dropLast(1), listOf(text), jobId, false, seen, hold = false)?.let { t ->
+        runCatching { Converse.turn("brand", hist.dropLast(1), listOf(text), jobId, false, seen, hold = false) }.getOrNull()?.let { t ->
             t.reaction?.let { reacts["user:${u.at}"] = it }
             if (t.reply.isNotBlank()) talk.add(ConvMsg("naje", stripRepeatedWelcomeBack(t.reply)))
         }
     }
-    fun poll(id: String): kotlinx.coroutines.Job = scope.launch {
-        while (true) {
-            delay(2500)
-            val j = runCatching { Backend.v1Get("/brand/jobs/$id") }.getOrNull()?.let { normJob(it) } ?: continue
-            job = j
-            // t416u: the designer's own live events feed the shared background-task dock.
-            BgTasks.update(id, j.optJSONArray("events").objs().filter { it.optString("kind") != "say" }.map { it.optString("text") })
-            if (j.optString("status") != "running") {
-                BgTasks.finish(id, when (j.optString("status")) { "done" -> "done"; "cancelled" -> "cancelled"; else -> "failed" })
-                val pending0 = held.joinToString("\n").trim()
-                held.clear()
-                clearPendingTalk()
-                if (j.optString("status") == "done" && pending0.isBlank()) {
-                    val hist = (talk.toList() + designerMsgs(j)).sortedBy { it.at }.map { (if (it.who == "user") "user" else "assistant") to it.text }
-                    val summary = j.optString("note").ifBlank { j.optString("brief") }.take(300)
-                    val turn = Converse.turn("brand", hist, listOf(summary.ifBlank { "done" }), status = "done", hold = true, pending = null, statusLine = summary)
-                    if (turn?.reply?.isNotBlank() == true) talk.add(ConvMsg("naje", stripRepeatedWelcomeBack(turn.reply)))
-                }
-                val pending = listOf(pending0, held.joinToString("\n").trim()).filter { it.isNotBlank() }.joinToString("\n")
-                held.clear()
-                if (pending.isNotBlank() && j.optString("status") == "done" && !preview) {
-                    val parent = j.optString("id")
-                    val qBody = JSONObject().put("kind", "auto").put("model", textModel).put("image_model", brandImageModel(null))
-                        .put("parent_id", parent).put("instruction", pending.take(600)).put("files", JSONArray()).put("thumbs", JSONArray())
-                    val q = runCatching { Backend.v1("/brand/quote", qBody) }.getOrNull()
-                    val body = JSONObject().put("brief", pending).put("kind", "auto").put("model", textModel).put("image_model", brandImageModel(q)).put("parent_id", parent)
-                    q?.optDouble("max_points")?.takeIf { !it.isNaN() }?.let { body.put("max_points", it) }
-                    if (najeComputer.enabled) body.put("najeComputer", true)
-                    val created = runCatching { Backend.v1("/brand/jobs", body) }.getOrNull()
-                    if (created != null) {
-                        val jid = created.optString("id")
-                        job = JSONObject().put("id", jid).put("status", "running").put("brief", j.optString("brief").ifBlank { pending })
-                            .put("instruction", pending).put("version", j.optInt("version", 1) + 1).put("events", JSONArray())
-                            .apply { extractComputerSessionId(created)?.let { put("computerSessionId", it) } }
-                        BgTasks.start(jid, "brand", pending.take(140), stop = { Backend.v1("/brand/jobs/$jid/cancel") })
-                        WorkLive.begin(jid)
-                        poll(jid); return@launch
+    fun persistBrandNow(jobIdOverride: String? = null) {
+        if (preview) return
+        val jid = jobIdOverride?.takeIf { it.isNotBlank() } ?: job?.optString("id")?.takeIf { it.isNotBlank() } ?: session.restoredJobId
+        if (!jid.isNullOrBlank()) session.restoredJobId = jid
+        val json = BrandStore.snapshot(session, talk.toList(), reacts.toMap(), jid)
+        scope.launch(kotlinx.coroutines.Dispatchers.IO) { BrandStore.write(ctx, chatId, json) }
+    }
+    fun poll(id: String): kotlinx.coroutines.Job {
+        pollJob?.cancel()
+        if (id.isBlank()) {
+            busy = false
+            pollTimedOut = false
+            err = b("ما قدرنا نتابع المهمة. ابعت طلبك مرة ثانية.", "Couldn't track the job. Please send your request again.")
+            return scope.launch {}
+        }
+        pollTimedOut = false
+        failedJobId = null
+        err = null
+        session.restoredJobId = id
+        persistBrandNow(id)
+        val launched = scope.launch {
+            var handedOff = false
+            var consecutiveErrors = 0
+            val startedAt = System.currentTimeMillis()
+            var lastProgressAt = startedAt
+            var lastSig = ""
+            try {
+                while (true) {
+                    delay(2500)
+                    val fetch = runCatching { Backend.v1Get("/brand/jobs/$id") }
+                    val rawJ = fetch.getOrNull()
+                    if (rawJ == null) {
+                        val ex = fetch.exceptionOrNull()
+                        val code = (ex as? ApiError)?.code ?: 0
+                        consecutiveErrors++
+                        val fatal = code in setOf(401, 403, 404, 410)
+                        if (fatal || consecutiveErrors >= 6) {
+                            BgTasks.finish(id, "failed")
+                            pollTimedOut = !fatal
+                            failedJobId = if (fatal) null else id
+                            err = if (fatal) humanError(ex ?: Exception("brand_error"))
+                                else b("انقطع الاتصال أثناء التصميم. اضغط إعادة المحاولة للمتابعة أو اكتب رسالة جديدة.", "Lost connection while designing. Tap Retry to resume or send a new message.")
+                            clearPendingTalk(); held.clear()
+                            break
+                        }
+                        continue
                     }
-                    talk.add(ConvMsg("naje", b("ما قدرت أبلّش التعديل. ابعتها كمان مرة.", "I couldn't start that edit. Send it once more.")))
+                    consecutiveErrors = 0
+                    val j = normJob(rawJ)
+                    job = j
+                    val evList = j.optJSONArray("events").objs()
+                    val sig = "${j.optString("status")}|${evList.size}|${j.optLong("updated_at")}|${j.optJSONArray("outputs")?.length() ?: 0}|${j.optJSONArray("files")?.length() ?: 0}"
+                    if (sig != lastSig) {
+                        lastSig = sig
+                        lastProgressAt = System.currentTimeMillis()
+                    }
+                    // t416u: the designer's own live events feed the shared background-task dock.
+                    BgTasks.update(id, evList.filter { it.optString("kind") != "say" }.map { it.optString("text") })
+                    val st = j.optString("status")
+                    if (st == "running") {
+                        val now = System.currentTimeMillis()
+                        if (now - lastProgressAt > 180_000L || now - startedAt > 720_000L) {
+                            BgTasks.finish(id, "failed")
+                            pollTimedOut = true
+                            failedJobId = id
+                            err = b("أخذ التصميم وقتاً أطول من المتوقع وتوقّفت المتابعة. اضغط إعادة المحاولة أو اكتب رسالة جديدة.", "Design took too long and stopped updating. Tap Retry to check again or send a new message.")
+                            clearPendingTalk(); held.clear()
+                            break
+                        }
+                        continue
+                    }
+                    val endStatus = when (st) { "done" -> "done"; "cancelled" -> "cancelled"; else -> "failed" }
+                    BgTasks.finish(id, endStatus)
+                    val pending0 = held.joinToString("\n").trim()
+                    held.clear()
+                    clearPendingTalk()
+                    if (st == "done") {
+                        pollTimedOut = false
+                        failedJobId = null
+                        if (pending0.isBlank()) {
+                            val hist = (talk.toList() + designerMsgs(j)).sortedBy { it.at }.map { (if (it.who == "user") "user" else "assistant") to it.text }
+                            val summary = j.optString("note").ifBlank { j.optString("brief") }.take(300)
+                            val turn = runCatching { Converse.turn("brand", hist, listOf(summary.ifBlank { "done" }), status = "done", hold = true, pending = null, statusLine = summary) }.getOrNull()
+                            if (turn?.reply?.isNotBlank() == true) talk.add(ConvMsg("naje", stripRepeatedWelcomeBack(turn.reply)))
+                        }
+                        val pending = listOf(pending0, held.joinToString("\n").trim()).filter { it.isNotBlank() }.joinToString("\n")
+                        held.clear()
+                        if (pending.isNotBlank() && !preview) {
+                            val parent = j.optString("id")
+                            val qBody = JSONObject().put("kind", "auto").put("model", textModel).put("image_model", brandImageModel(null))
+                                .put("parent_id", parent).put("instruction", pending.take(600)).put("files", JSONArray()).put("thumbs", JSONArray())
+                            val q = runCatching { Backend.v1("/brand/quote", qBody) }.getOrNull()
+                            val body = JSONObject().put("brief", pending).put("kind", "auto").put("model", textModel).put("image_model", brandImageModel(q)).put("parent_id", parent)
+                            q?.optDouble("max_points")?.takeIf { !it.isNaN() }?.let { body.put("max_points", it) }
+                            if (najeComputer.enabled) body.put("najeComputer", true)
+                            val created = runCatching { Backend.v1("/brand/jobs", body) }.getOrNull()
+                            val jid = created?.optString("id")?.takeIf { it.isNotBlank() && it != "null" }
+                            if (created != null && jid != null) {
+                                job = JSONObject().put("id", jid).put("status", "running").put("brief", j.optString("brief").ifBlank { pending })
+                                    .put("instruction", pending).put("version", j.optInt("version", 1) + 1).put("events", JSONArray())
+                                    .apply { extractComputerSessionId(created)?.let { put("computerSessionId", it) } }
+                                BgTasks.start(jid, "brand", pending.take(140), stop = { Backend.v1("/brand/jobs/$jid/cancel") })
+                                WorkLive.begin(jid)
+                                handedOff = true
+                                poll(jid)
+                                return@launch
+                            }
+                            talk.add(ConvMsg("naje", b("ما قدرت أبلّش التعديل. ابعتها كمان مرة.", "I couldn't start that edit. Send it once more.")))
+                        }
+                    } else if (st == "failed" || st == "error") {
+                        failedJobId = id
+                        err = j.optString("error").takeIf { it.isNotBlank() && it != "null" }
+                            ?: b("توقّف التصميم قبل ما يكتمل. اضغط إعادة المحاولة أو اكتب رسالة جديدة.", "The design stopped before finishing. Tap Retry or send a new message.")
+                    }
+                    reloadProjects(); loadVersions(id)
+                    break
                 }
-                busy = false; reloadProjects(); loadVersions(id); break
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
+            } catch (t: Throwable) {
+                BgTasks.finish(id, "failed")
+                failedJobId = id
+                err = humanError(t)
+            } finally {
+                if (!handedOff) {
+                    busy = false
+                    clearPendingTalk()
+                }
             }
         }
+        pollJob = launched
+        return launched
     }
     /** Old quote → jobs flow (edits, and servers without /v1/brand/brief). [echo] = also add the user line to the job thread. */
     fun startLegacy(text: String, files: List<Attachment>, echo: Boolean) {
-        busy = true; err = null
+        busy = true; err = null; pollTimedOut = false; failedJobId = null
         val th = JSONArray(files.filter { it.isImage }.mapNotNull { brandThumb(it) })
         val body = JSONObject().put("brief", text).put("kind", kindParam).put("model", textModel).put("image_model", brandImageModel(quote)).put("thumbs", th)
             .put("files", JSONArray(files.map { JSONObject().put("name", it.name).put("mime_type", it.mime).put("data", it.b64()) }))
@@ -342,11 +435,16 @@ private object BrandSamples {
         scope.launch {
             runCatching { Backend.v1("/brand/jobs", body) }
                 .onSuccess { j ->
-                    job = JSONObject().put("id", j.optString("id")).put("status", "running").put("brief", job?.optString("brief")?.takeIf { editId != null } ?: text)
+                    val jid = j.optString("id").takeIf { it.isNotBlank() && it != "null" }
+                    if (jid == null) {
+                        busy = false
+                        err = b("ما قدرنا نبدأ التصميم. جرّب مرة ثانية.", "Couldn't start the design. Try again.")
+                        return@onSuccess
+                    }
+                    job = JSONObject().put("id", jid).put("status", "running").put("brief", job?.optString("brief")?.takeIf { editId != null } ?: text)
                         .put("instruction", if (editId != null) text else JSONObject.NULL).put("version", (job?.optInt("version", 1) ?: 0) + if (editId != null) 1 else 0).put("events", JSONArray())
                         .apply { extractComputerSessionId(j)?.let { put("computerSessionId", it) } }
                     input = ""; attachments = emptyList(); region = null; selecting = false
-                    val jid = j.optString("id")
                     WorkLive.begin(jid)
                     BgTasks.start(jid, "brand", text, stop = { Backend.v1("/brand/jobs/$jid/cancel") })
                     poll(jid); if (echo) talkTurn(text, false, jid)
@@ -360,8 +458,10 @@ private object BrandSamples {
     }
 
     fun newChat() {
+        pollJob?.cancel(); pollJob = null
         BrandSessions.drop(chatId); chatId = BrandSessions.newId(); if (!preview) BrandStore.clearLast(ctx)
         job = null; versions = emptyList(); region = null; selecting = false; input = ""; attachments = emptyList(); pendingStudio = null; pendingRefRoles = emptyMap(); quote = null; err = null
+        busy = false; briefBusy = false; pollTimedOut = false; failedJobId = null; lastFailedBrief = null
         talk.clear(); reacts.clear(); held.clear()
         if (!preview) scope.launch { reloadProjects() }
     }
@@ -370,8 +470,10 @@ private object BrandSamples {
     var pastList by remember { mutableStateOf<List<BrandStore.Entry>>(emptyList()) }
     fun openChat(id: String) {
         if (id == chatId) return
+        pollJob?.cancel(); pollJob = null
         val s2 = BrandSessions.get(ctx, id)
         job = null; versions = emptyList(); region = null; selecting = false; input = ""; attachments = emptyList(); pendingStudio = null; pendingRefRoles = emptyMap(); quote = null; err = null
+        busy = false; briefBusy = false; pollTimedOut = false; failedJobId = null; lastFailedBrief = null
         talk.clear(); reacts.clear(); held.clear(); talk.addAll(s2.restoredTalk); reacts.putAll(s2.restoredReacts)
         chatId = id
     }
@@ -392,11 +494,12 @@ private object BrandSamples {
         else if (br.questions.isNotEmpty()) session.feed.add(BrandFeed.Ask(br.questions))
         else if (br.message.isBlank() && br.computerSessionId == null) session.feed.add(BrandFeed.Lite(b("وصلني. احكيلي أكثر عن التصميم اللي بدك ياه.", "Got it. Tell me more about the design you want.")))
     }
-    fun beginBrief(text: String, files: List<Pair<Attachment, String?>>, studio: JSONObject?, bubble: BrandFeed) {
+    fun beginBrief(text: String, files: List<Pair<Attachment, String?>>, studio: JSONObject?, bubble: BrandFeed?) {
         session.feed.filterIsInstance<BrandFeed.Ask>().forEach { it.answered = true }
         session.feed.filterIsInstance<BrandFeed.Ready>().forEach { it.stale = true }
-        session.feed.add(bubble); session.briefText = text; session.brief = null
-        input = ""; attachments = emptyList(); err = null; briefBusy = true
+        bubble?.let { session.feed.add(it) }
+        session.briefText = text; session.brief = null
+        input = ""; attachments = emptyList(); err = null; briefBusy = true; lastFailedBrief = null; pollTimedOut = false
         val atts = JSONArray(files.map { (a, role) -> JSONObject().put("name", a.name).put("data", a.dataUrl()).put("mime", a.mime).put("mime_type", a.mime).also { o -> role?.let { o.put("role", it) } } })
         val briefTaskId = "brand-brief-${System.currentTimeMillis()}"
         WorkLive.begin(briefTaskId)
@@ -405,11 +508,16 @@ private object BrandSamples {
         scope.launch {
             var endStatus = "done"
             try {
-                runCatching { BrandBriefApi.start(chatId, text, atts, studio, textModel, brandImageModel(null), najeComputer = najeComputer.enabled) }
-                    .onSuccess { applyBrief(it) }
+                runCatching { kotlinx.coroutines.withTimeout(90_000L) { BrandBriefApi.start(chatId, text, atts, studio, textModel, brandImageModel(null), najeComputer = najeComputer.enabled) } }
+                    .onSuccess { lastFailedBrief = null; applyBrief(it) }
                     .onFailure { e ->
                         if (e is BrandBriefApi.Unsupported) startLegacy(text, files.map { it.first }, echo = false)   // older server: keep the old quote → jobs flow
-                        else { endStatus = "failed"; err = humanError(e); session.feed.add(BrandFeed.Note(b("ما قدرت أجهّز الطلب. ابعته كمان مرة.", "I couldn't prepare the request. Send it again."))) }
+                        else {
+                            endStatus = "failed"
+                            lastFailedBrief = Triple(text, files, studio)
+                            err = if (e is kotlinx.coroutines.TimeoutCancellationException) b("انتهت مهلة تجهيز الطلب. اضغط إعادة المحاولة أو اكتب رسالة جديدة.", "Request preparation timed out. Tap Retry or send a new message.") else humanError(e)
+                            session.feed.add(BrandFeed.Note(b("ما قدرت أجهّز الطلب. اضغط إعادة المحاولة أو ابعته كمان مرة.", "I couldn't prepare the request. Tap Retry or send it again.")))
+                        }
                     }
             } finally {
                 BgTasks.finish(briefTaskId, endStatus)
@@ -427,11 +535,11 @@ private object BrandSamples {
         scope.launch {
             var endStatus = "done"
             try {
-                runCatching { BrandBriefApi.answer(id, chatId, answers, text, skip, najeComputer = najeComputer.enabled) }
+                runCatching { kotlinx.coroutines.withTimeout(90_000L) { BrandBriefApi.answer(id, chatId, answers, text, skip, najeComputer = najeComputer.enabled) } }
                     .onSuccess { applyBrief(it) }
                     .onFailure { e ->
                         endStatus = "failed"
-                        err = humanError(e)
+                        err = if (e is kotlinx.coroutines.TimeoutCancellationException) b("انتهت مهلة الرد. ابعت جوابك مرة ثانية.", "Response timed out. Please send your answer again.") else humanError(e)
                         if ((e as? ApiError)?.code in setOf(404, 410)) { session.brief = null; session.feed.add(BrandFeed.Note(b("انتهت جلسة الأسئلة. ابعت طلبك من جديد.", "That question session expired. Send your request again."))) }
                     }
             } finally {
@@ -484,7 +592,12 @@ private object BrandSamples {
                 if (nq != null) q = nq
             }
             res?.onSuccess { j ->
-                val jid = j.optString("id")
+                val jid = j.optString("id").takeIf { it.isNotBlank() && it != "null" }
+                if (jid == null) {
+                    r.started = false; busy = false
+                    err = b("ما قدرنا نبدأ التصميم. جرّب مرة ثانية.", "Couldn't start the design. Try again.")
+                    return@onSuccess
+                }
                 job = JSONObject().put("id", jid).put("status", "running").put("brief", label).put("instruction", JSONObject.NULL).put("version", 1).put("events", JSONArray())
                     .apply { extractComputerSessionId(j)?.let { put("computerSessionId", it) } }
                 session.brief = null; quote = null; region = null; selecting = false
@@ -494,6 +607,8 @@ private object BrandSamples {
             }?.onFailure {
                 r.started = false; busy = false
                 err = humanError(it)
+            } ?: run {
+                r.started = false; busy = false
             }
         }
     }
@@ -590,20 +705,101 @@ private object BrandSamples {
         val json = BrandStore.snapshot(session, talk.toList(), reacts.toMap(), job?.optString("id")?.takeIf { it.isNotBlank() })
         kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { BrandStore.write(ctx, chatId, json) }
     }
+    fun retryBrandWork() {
+        if (briefBusy || busy) return
+        val fBrief = lastFailedBrief
+        val fJob = failedJobId ?: job?.optString("id")?.takeIf { it.isNotBlank() && it != "null" }
+        when {
+            fBrief != null -> {
+                lastFailedBrief = null
+                beginBrief(fBrief.first, fBrief.second, fBrief.third, bubble = null)
+            }
+            pollTimedOut && fJob != null -> {
+                busy = true; err = null; pollTimedOut = false
+                BgTasks.start(fJob, "brand", job?.optString("brief").orEmpty().ifBlank { session.briefText }.take(140), stop = { Backend.v1("/brand/jobs/$fJob/cancel") })
+                poll(fJob)
+            }
+            fJob != null && job == null -> {
+                busy = true; err = null; pollTimedOut = false
+                scope.launch {
+                    val fetched = runCatching { normJob(Backend.v1Get("/brand/jobs/$fJob")) }.getOrNull()
+                    if (fetched == null) {
+                        busy = false
+                        err = b("لسا ما قدرنا نتصل بالمهمة. جرّب كمان مرة أو اكتب رسالة جديدة.", "Still couldn't reach that job. Try again or send a new message.")
+                        return@launch
+                    }
+                    job = fetched; loadVersions(fJob)
+                    if (fetched.optString("status") == "running") {
+                        WorkLive.begin(fJob)
+                        BgTasks.start(fJob, "brand", fetched.optString("brief").take(140), stop = { Backend.v1("/brand/jobs/$fJob/cancel") })
+                        poll(fJob)
+                    } else {
+                        busy = false
+                        failedJobId = if (fetched.optString("status") == "failed") fJob else null
+                    }
+                }
+            }
+            job?.optString("status") in setOf("failed", "error", "cancelled") -> {
+                val retryPrompt = job?.optString("instruction")?.takeIf { it.isNotBlank() && it != "null" }
+                    ?: job?.optString("brief")?.takeIf { it.isNotBlank() && it != "null" }
+                    ?: session.briefText.takeIf { it.isNotBlank() }
+                if (!retryPrompt.isNullOrBlank()) {
+                    err = null; failedJobId = null; pollTimedOut = false
+                    startLegacy(retryPrompt, emptyList(), echo = false)
+                }
+            }
+        }
+    }
+
     LaunchedEffect(chatId) {
         // Resume after the screen/process was recreated: re-ask the server where the job is, then restore (poll) or clear the «started» state.
-        if (preview || job != null) return@LaunchedEffect
+        if (preview) return@LaunchedEffect
+        val existingId = job?.optString("id")?.takeIf { it.isNotBlank() && it != "null" }
+        if (existingId != null) {
+            if (job?.optString("status") == "running" && pollJob?.isActive != true) {
+                busy = true
+                WorkLive.begin(existingId)
+                BgTasks.start(existingId, "brand", job?.optString("brief").orEmpty().take(140), stop = { Backend.v1("/brand/jobs/$existingId/cancel") })
+                poll(existingId)
+            }
+            return@LaunchedEffect
+        }
         val jid = session.restoredJobId
         fun clearStarted() { session.feed.filterIsInstance<BrandFeed.Ready>().forEach { it.started = false }; busy = false }
         if (jid == null) { if (!briefBusy) clearStarted(); return@LaunchedEffect }
         var j: JSONObject? = null
         for (attempt in 0 until 4) { j = runCatching { normJob(Backend.v1Get("/brand/jobs/$jid")) }.getOrNull(); if (j != null) break; delay(1500) }
-        if (j == null) { clearStarted(); return@LaunchedEffect }
+        if (j == null) {
+            clearStarted()
+            failedJobId = jid
+            err = b("ما قدرنا نسترجع حالة التصميم. اضغط إعادة المحاولة للمتابعة.", "Couldn't restore design status. Tap Retry to resume.")
+            return@LaunchedEffect
+        }
         job = j; loadVersions(jid)
         if (j.optString("status") == "running") {
             busy = true; WorkLive.begin(jid); BgTasks.start(jid, "brand", j.optString("brief").take(140), stop = { Backend.v1("/brand/jobs/$jid/cancel") })
             poll(jid)
-        } else clearStarted()
+        } else {
+            clearStarted()
+            if (j.optString("status") == "failed") failedJobId = jid
+        }
+    }
+    // Resume polling automatically whenever the app returns from background while a Brand job is still running.
+    val brandLifecycle = androidx.compose.ui.platform.LocalLifecycleOwner.current
+    DisposableEffect(brandLifecycle, chatId) {
+        val obs = androidx.lifecycle.LifecycleEventObserver { _, ev ->
+            if (ev == androidx.lifecycle.Lifecycle.Event.ON_START && !preview) {
+                val jid = job?.optString("id")?.takeIf { it.isNotBlank() && it != "null" } ?: session.restoredJobId
+                val st = job?.optString("status")
+                if (jid != null && (st == "running" || (job == null && failedJobId == jid)) && pollJob?.isActive != true) {
+                    busy = true; pollTimedOut = false; err = null
+                    BgTasks.start(jid, "brand", job?.optString("brief").orEmpty().ifBlank { session.briefText }.take(140), stop = { Backend.v1("/brand/jobs/$jid/cancel") })
+                    poll(jid)
+                }
+            }
+        }
+        brandLifecycle.lifecycle.addObserver(obs)
+        onDispose { brandLifecycle.lifecycle.removeObserver(obs) }
     }
     LaunchedEffect(job?.optString("id")) { job?.optString("id")?.takeIf { it.isNotBlank() }?.let { session.restoredJobId = it } }
     val cur = job
@@ -668,13 +864,36 @@ private object BrandSamples {
                                     val i = vs.indexOfFirst { it.optString("id") == cur.optString("id") }
                                     if (i > 0) open(vs[i - 1].optString("id"))
                                 } },
-                                onCompare = null)
+                                onCompare = null,
+                                timedOut = pollTimedOut,
+                                onRetry = if (!busy && !briefBusy) ({ retryBrandWork() }) else null)
                         }
                     }
                 }
                 }
                 Column(Modifier.align(Alignment.BottomCenter).asDock(dock)) {
-                err?.let { Text(it, Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 2.dp), color = W.rose, fontSize = 12.sp, lineHeight = 17.sp) }
+                err?.let { msg ->
+                    Row(
+                        Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 4.dp)
+                            .clip(RoundedCornerShape(12.dp)).background(W.rose.copy(alpha = .10f))
+                            .border(1.dp, W.rose.copy(alpha = .28f), RoundedCornerShape(12.dp))
+                            .padding(horizontal = 12.dp, vertical = 8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        Text(msg, Modifier.weight(1f), color = W.rose, fontSize = 12.sp, lineHeight = 17.sp)
+                        val canRetry = !busy && !briefBusy && (lastFailedBrief != null || failedJobId != null || pollTimedOut || job?.optString("status") in setOf("failed", "error", "cancelled"))
+                        if (canRetry) {
+                            Text(
+                                b("إعادة المحاولة", "Retry"),
+                                Modifier.clip(RoundedCornerShape(10.dp)).background(W.ink).clickable { retryBrandWork() }.padding(horizontal = 10.dp, vertical = 5.dp),
+                                color = W.inverse,
+                                fontSize = 11.sp,
+                                fontWeight = FontWeight.Bold,
+                            )
+                        }
+                    }
+                }
                 if (attachments.isNotEmpty()) UploadTray(attachments, attachProg) { i ->
                     attachments.getOrNull(i)?.let { attachProg.remove(it.id) }
                     attachments = attachments.filterIndexed { k, _ -> k != i }
@@ -824,21 +1043,34 @@ private val BRAND_SHOWCASE = listOf(
         // Owner note 11-20: no «النسخ» (versions) in Brand.
     }
 
-@Composable private fun BrandResult(j: JSONObject, region: BrandRegion?, selecting: Boolean, onRegion: (BrandRegion?) -> Unit, onSelect: () -> Unit, onUndo: (() -> Unit)?, onCompare: (() -> Unit)?) {
+@Composable private fun BrandResult(j: JSONObject, region: BrandRegion?, selecting: Boolean, onRegion: (BrandRegion?) -> Unit, onSelect: () -> Unit, onUndo: (() -> Unit)?, onCompare: (() -> Unit)?, timedOut: Boolean = false, onRetry: (() -> Unit)? = null) {
     val computerSid = extractComputerSessionId(j)
     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        j.optString("instruction").takeIf { it.isNotBlank() && it != "null" }?.let { BrandUserBubble(null) { Text(it, color = W.inverse, fontSize = 15.sp, lineHeight = 23.sp) } }
+        j.optString("instruction").takeIf { it.isNotBlank() && it != "null" }?.let { BrandUserBubble(null) { Text(it, color = W.ink, fontSize = 15.sp, lineHeight = 23.sp) } }
         // The result is a Naje Brand message in the thread: a light bubble holding the note, every piece at its true ratio and the downloads.
         when (j.optString("status")) {
             "running" -> {
                 val ev = j.optJSONArray("events")
-                val last = if (ev != null && ev.length() > 0) ev.getJSONObject(ev.length() - 1).optString("text") else b("بلّش…", "Starting…")
+                val last = if (ev != null && ev.length() > 0) ev.optJSONObject(ev.length() - 1)?.optString("text")?.takeIf { it.isNotBlank() && it != "null" } ?: b("بلّش…", "Starting…") else b("بلّش…", "Starting…")
                 // Owner note: no pulsing N / status line in the thread — progress lives in the header bot icon (tap = live stream).
                 LaunchedEffect(j.optString("id"), last) { BgTasks.update(j.optString("id"), listOf(last)) }
+                if (timedOut) {
+                    BrandNajeBubble {
+                        Text(b("توقّفت المتابعة قبل ما يوصلك التصميم. تقدر تعيد الفحص أو تبعت رسالة جديدة.", "Updates paused before the design arrived. You can check again or send a new message."), color = Color.White, fontSize = 14.sp, lineHeight = 21.sp)
+                        if (onRetry != null) {
+                            Spacer(Modifier.height(10.dp))
+                            WPill(b("استئناف المتابعة", "Resume checking"), primary = false, modifier = Modifier.height(36.dp)) { onRetry() }
+                        }
+                    }
+                }
                 if (computerSid != null) BrandNajeBubble(wide = true) { NajeComputerSessionCard(computerSid) }
             }
-            "failed" -> BrandNajeBubble {
+            "failed", "error", "cancelled" -> BrandNajeBubble {
                 Insufficient.parse(j.optJSONObject("insufficient"))?.let { InsufficientCard(it) } ?: Text(j.optString("error").takeIf { it.isNotBlank() && it != "null" } ?: b("ما اكتمل التصميم. ما انخصم إلا اللي انستهلك.", "The design did not finish. Only what was used is charged."), color = W.rose, fontSize = 14.sp, lineHeight = 22.sp)
+                if (onRetry != null && Insufficient.parse(j.optJSONObject("insufficient")) == null) {
+                    Spacer(Modifier.height(10.dp))
+                    WPill(b("إعادة المحاولة", "Retry"), primary = false, modifier = Modifier.height(36.dp)) { onRetry() }
+                }
                 if (computerSid != null) NajeComputerSessionCard(computerSid)
             }
             else -> BrandNajeBubble(wide = true) {
@@ -1126,5 +1358,8 @@ private fun previewBrandSession(s: BrandSession, sub: String) {
     }
 }
 
-/** The server may report `queued` before `running`; the UI treats both as running. */
-private fun normJob(j: JSONObject): JSONObject = j.also { if (it.optString("status") == "queued") it.put("status", "running") }
+/** The server may report `queued`/`starting`/`processing`/`pending` before `running`; the UI treats all of them as running. */
+private fun normJob(j: JSONObject): JSONObject = j.also {
+    val st = it.optString("status").lowercase()
+    if (st in setOf("queued", "starting", "processing", "pending")) it.put("status", "running")
+}

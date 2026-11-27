@@ -2278,10 +2278,59 @@ private fun BotTaskTurn(
 
                 Insufficient.parse(task.insufficientJson)?.let { InsufficientCard(it) }
 
-                task.links.filter { it.url.startsWith("https://") }.forEach { link ->
-                    BotResultLinkView(link = link, onOpen = { url ->
-                        runCatching { ctx.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url))) }
-                    })
+                task.links.filter { it.url.startsWith("https://") || it.url.startsWith("naje://") }.forEach { link ->
+                    val pageId = if (BotFeatureFlags.pagesEnabled) extractBotPageIdFromUrl(link.url) else null
+                    val artifactId = if (BotFeatureFlags.artifactsEnabled) extractBotArtifactIdFromUrl(link.url) else null
+                    val isPageLink = BotFeatureFlags.pagesEnabled && (link.kind.equals("page", true) || pageId != null)
+                    val isArtifactLink = BotFeatureFlags.artifactsEnabled && (link.kind.lowercase() in setOf("artifact", "html", "chart", "svg") || artifactId != null)
+                    when {
+                        isPageLink && pageId != null -> BotInlinePageCard(
+                            title = link.title.ifBlank { b("صفحة ناجي", "Naje Page") },
+                            subtitle = b("افتح الصفحة التفاعلية مع المشاركة والإلغاء", "Open interactive page with share & revoke"),
+                            onOpen = { Viewer.openPage(pageId = pageId, preview = false) },
+                        )
+                        isArtifactLink && artifactId != null -> BotInlineArtifactCard(
+                            artifact = BotArtifactDocument(
+                                id = artifactId,
+                                title = link.title.ifBlank { b("مخرج تفاعلي", "Interactive artifact") },
+                                kind = BotArtifactKind.fromWire(link.kind),
+                                sandboxUrl = link.url,
+                            ),
+                            onOpen = {
+                                Viewer.openArtifact(
+                                    artifactId = artifactId,
+                                    initial = null,
+                                    preview = false,
+                                )
+                            },
+                        )
+                        link.url.startsWith("https://") -> BotResultLinkView(link = link, onOpen = { url ->
+                            runCatching { ctx.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url))) }
+                        })
+                    }
+                }
+                if (BotFeatureFlags.pagesHubEnabled) {
+                    val savedPageStep = task.steps.lastOrNull {
+                        it.ok && it.action.lowercase() in setOf("save_page", "page_write", "page_edit")
+                    }
+                    val hasExplicitPageCard = task.links.any {
+                        it.kind.equals("page", true) || extractBotPageIdFromUrl(it.url) != null
+                    }
+                    if (savedPageStep != null && !hasExplicitPageCard) {
+                        var openLibFromChat by remember(task.id) { mutableStateOf(false) }
+                        BotInlinePageCard(
+                            title = sanitizeBotCopy(savedPageStep.intent).ifBlank { b("صفحة محفوظة بالمكتبة", "Saved library page") },
+                            subtitle = b("اضغط لفتح الصفحة في العارض الأصلي", "Tap to open in native page viewer"),
+                            onOpen = { openLibFromChat = true },
+                        )
+                        if (openLibFromChat) {
+                            BotPagesLibrarySheet(
+                                preview = false,
+                                initialTab = BotPagesLibraryTab.PAGES,
+                                onDismiss = { openLibFromChat = false },
+                            )
+                        }
+                    }
                 }
 
                 // G10-023: Shot toggle + image display (max-h-56 = 224dp, object-contain, bordered elevated)

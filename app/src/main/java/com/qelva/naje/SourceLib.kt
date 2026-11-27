@@ -1459,6 +1459,7 @@ fun SourceLibrary(ws: String?, preview: Boolean, onClose: () -> Unit) {
     var showModelSheet by remember { mutableStateOf(false) }
     var showPaywall by remember { mutableStateOf(false) }
     var showWorkspaceModal by remember { mutableStateOf(false) }
+    var showBotPagesSheet by remember { mutableStateOf(false) }
 
     // G10-059: Auto-focus inline rename field when opened inside the 3-dots menu
     LaunchedEffect(isRenamingChat) {
@@ -2859,6 +2860,27 @@ fun SourceLibrary(ws: String?, preview: Boolean, onClose: () -> Unit) {
                                 fontWeight = FontWeight.Bold,
                             )
                         }
+                        if (BotFeatureFlags.pagesHubEnabled) {
+                            Row(
+                                Modifier
+                                    .height(36.dp)
+                                    .clip(RoundedCornerShape(12.dp))
+                                    .background(cardBg)
+                                    .border(1.dp, cardBorder, RoundedCornerShape(12.dp))
+                                    .clickable { showBotPagesSheet = true }
+                                    .padding(horizontal = 14.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            ) {
+                                Icon(Icons.Outlined.AutoStories, null, tint = W.ink, modifier = Modifier.size(14.dp))
+                                Text(
+                                    srcText("صفحات ناجي والـ Artifacts", "Naje Pages & Artifacts"),
+                                    color = W.ink,
+                                    fontSize = 12.sp,
+                                    fontWeight = FontWeight.Bold,
+                                )
+                            }
+                        }
                         if (adding) {
                             Row(
                                 Modifier.height(36.dp),
@@ -2979,6 +3001,13 @@ fun SourceLibrary(ws: String?, preview: Boolean, onClose: () -> Unit) {
                 showWorkspaceModal = false
                 docPicker.launch(arrayOf("*/*"))
             },
+        )
+    }
+
+    if (showBotPagesSheet && BotFeatureFlags.pagesHubEnabled) {
+        BotPagesLibrarySheet(
+            preview = preview,
+            onDismiss = { showBotPagesSheet = false },
         )
     }
 

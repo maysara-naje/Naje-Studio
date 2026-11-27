@@ -1038,6 +1038,7 @@ fun fmtTime(ms: Long): String = keepLatn(SimpleDateFormat(tr(R.string.s_ac20e283
     var botVaultOpen by remember { mutableStateOf(false) }
     var botApprovalsOpen by remember { mutableStateOf(false) }
     var botChannelsOpen by remember { mutableStateOf(false) }
+    var botPagesOpen by remember { mutableStateOf(false) }
     var confirmOut by remember { mutableStateOf(false) }
     Column(Modifier.fillMaxSize().verticalScroll(sc).padding(horizontal = 16.dp).padding(bottom = 28.dp)) {
         if (!focusCredits && !focusStore) SettingsIdentity(preview)
@@ -1099,6 +1100,10 @@ fun fmtTime(ms: Long): String = keepLatn(SimpleDateFormat(tr(R.string.s_ac20e283
                     SetDivider()
                     SetRow(if (Lang.en) "Channels, quiet hours & voice" else "القنوات وساعات الهدوء والصوت", Icons.Outlined.Send, if (Lang.en) "Link Telegram, notification categories & voice memo" else "ربط تيليجرام، فئات الإشعارات، ومذكرة صوتية للبوت") { botChannelsOpen = true }
                 }
+                if (BotFeatureFlags.pagesHubEnabled) {
+                    SetDivider()
+                    SetRow(if (Lang.en) "Pages & Artifacts" else "الصفحات والـ Artifacts", Icons.Outlined.AutoStories, if (Lang.en) "Interactive pages with share/revoke & sandboxed previews" else "صفحات منظّمة مع مشاركة وإلغاء ومعاينة معزولة") { botPagesOpen = true }
+                }
             }
         }
         if (focusCredits || focusStore) return@Column
@@ -1149,6 +1154,7 @@ fun fmtTime(ms: Long): String = keepLatn(SimpleDateFormat(tr(R.string.s_ac20e283
     if (botVaultOpen && BotFeatureFlags.vaultEnabled) BotVaultScreenSheet(preview) { botVaultOpen = false }
     if (botApprovalsOpen && BotFeatureFlags.approvalsEnabled) BotApprovalsScreenSheet(preview) { botApprovalsOpen = false }
     if (botChannelsOpen && BotFeatureFlags.channelsHubEnabled) BotChannelsScreenSheet(preview) { botChannelsOpen = false }
+    if (botPagesOpen && BotFeatureFlags.pagesHubEnabled) BotPagesLibrarySheet(preview) { botPagesOpen = false }
     if (confirmOut) {
         val email = if (preview) "demo@example.com" else (Backend.auth?.currentUser?.email ?: "")
         AlertDialog({ confirmOut = false },

@@ -763,6 +763,7 @@ private fun LibraryPanel(preview: Boolean) {
     }
     var openId by remember { mutableStateOf<String?>(null) }
     var err by remember { mutableStateOf<String?>(null) }
+    var openPagesHub by remember { mutableStateOf(false) }
 
     LaunchedEffect(preview) {
         if (!preview) runCatching { Bots.pages() }.onSuccess { pages = it }.onFailure { err = it.message }
@@ -822,13 +823,26 @@ private fun LibraryPanel(preview: Boolean) {
     }
 
     Column(Modifier.fillMaxWidth()) {
+        if (BotFeatureFlags.pagesHubEnabled) {
+            BotPagesEntryBanner(
+                onOpen = { openPagesHub = true },
+                preview = preview,
+            )
+            Spacer(Modifier.height(12.dp))
+        }
         if (pages.isEmpty()) {
             Text(b("المكتبة فاضية. اطلب من البوت تقرير أو مذكرة.", "The library is empty. Ask a bot for a report or a memo."), color = W.muted, fontSize = 13.sp)
         } else {
             HorizontalDivider(thickness = 1.dp, color = W.line)
             pages.forEach { item ->
                 Column(
-                    Modifier.fillMaxWidth().clickable { openId = item.id }.padding(vertical = 12.dp),
+                    Modifier.fillMaxWidth().clickable {
+                        if (BotFeatureFlags.pagesEnabled) {
+                            Viewer.openPage(pageId = item.id, initial = item.toBotPageDocument(), preview = preview)
+                        } else {
+                            openId = item.id
+                        }
+                    }.padding(vertical = 12.dp),
                 ) {
                     Text((if (item.pinned) "■ " else "") + item.title, color = W.ink, fontSize = 15.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     Text(
@@ -843,6 +857,12 @@ private fun LibraryPanel(preview: Boolean) {
             }
         }
         err?.let { Text(it, color = W.rose, fontSize = 12.sp, modifier = Modifier.padding(top = 8.dp)) }
+    }
+    if (openPagesHub && BotFeatureFlags.pagesHubEnabled) {
+        BotPagesLibrarySheet(
+            preview = preview,
+            onDismiss = { openPagesHub = false },
+        )
     }
 }
 

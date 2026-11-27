@@ -495,6 +495,9 @@ fun BotBetaSheet(
     var vaultSheetOpen by remember { mutableStateOf(false) }
     var approvalsSheetOpen by remember { mutableStateOf(false) }
     var channelsSheetTab by remember { mutableStateOf<BotChannelsTab?>(null) }
+    var pagesSheetTab by remember { mutableStateOf<BotPagesLibraryTab?>(null) }
+    var streamPages by remember { mutableStateOf<List<BotPageDocument>>(emptyList()) }
+    var streamArtifacts by remember { mutableStateOf<List<BotArtifactDocument>>(emptyList()) }
 
     fun loadTasks() {
         if (preview) return
@@ -561,6 +564,14 @@ fun BotBetaSheet(
                         )
                         activeApprovals = upsertBotApproval(activeApprovals, incoming)
                         BotApprovalBadge.update(activeApprovals)
+                    }
+                    if (sig.event is BotEvent.PageUpdated) {
+                        val incoming = sig.event.page
+                        streamPages = listOf(incoming) + streamPages.filterNot { it.id == incoming.id }
+                    }
+                    if (sig.event is BotEvent.ArtifactReady) {
+                        val incoming = sig.event.artifact
+                        streamArtifacts = listOf(incoming) + streamArtifacts.filterNot { it.id == incoming.id }
                     }
                 }
                 is BotStreamSignal.Reconnecting -> {
@@ -756,6 +767,24 @@ fun BotBetaSheet(
 
             if (BotFeatureFlags.channelsHubEnabled || preview) {
                 BotChannelsEntryBanner(onOpen = { channelsSheetTab = it }, preview = preview)
+            }
+
+            if (BotFeatureFlags.pagesHubEnabled || preview) {
+                BotPagesEntryBanner(onOpen = { pagesSheetTab = it }, preview = preview)
+                streamPages.take(3).forEach { pg ->
+                    BotInlinePageCard(
+                        title = pg.displayTitle(Lang.en),
+                        subtitle = pg.summarySnippet(Lang.en),
+                        shared = pg.share.shared,
+                        onOpen = { Viewer.openPage(pageId = pg.id, initial = pg, preview = preview) },
+                    )
+                }
+                streamArtifacts.take(3).forEach { art ->
+                    BotInlineArtifactCard(
+                        artifact = art,
+                        onOpen = { Viewer.openArtifact(artifactId = art.id, initial = art, preview = preview) },
+                    )
+                }
             }
 
             if ((BotFeatureFlags.todosEnabled || preview) && todos.isNotEmpty()) {
@@ -971,6 +1000,16 @@ fun BotBetaSheet(
                 botId = botId,
                 initialTab = tab,
                 onDismiss = { channelsSheetTab = null },
+            )
+        }
+    }
+    pagesSheetTab?.let { tab ->
+        if (BotFeatureFlags.pagesHubEnabled || preview) {
+            BotPagesLibrarySheet(
+                preview = preview,
+                botId = botId,
+                initialTab = tab,
+                onDismiss = { pagesSheetTab = null },
             )
         }
     }

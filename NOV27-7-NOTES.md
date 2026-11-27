@@ -46,3 +46,6 @@ Branch: `nov27-7`
 ## Verification
 - `./gradlew :app:compileDebugKotlin -q --offline` — **PASS**
 - `./gradlew :app:assembleDebug -q --offline` — **PASS**
+
+## Git Push Status
+- `git push -u origin HEAD` is blocked in this non-interactive environment (`fatal: could not read Username for 'https://github.com': terminal prompts disabled`). All commits are cleanly saved on branch `nov27-7` ready to push with credentials.

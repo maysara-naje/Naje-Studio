@@ -543,8 +543,14 @@ fun BgTasks.eyes(id: String? = null): String {
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable fun BgTaskSheet(onClose: () -> Unit) {
     val scope = rememberCoroutineScope()
+    var botTasksOpen by remember { mutableStateOf(false) }
     ModalBottomSheet(onClose, containerColor = W.canvas, dragHandle = { BottomSheetDefaults.DragHandle(color = W.zinc300) }) {
         LazyColumn(Modifier.fillMaxWidth().padding(horizontal = 18.dp).padding(bottom = 28.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            if (BotFeatureFlags.tasksScreenEnabled) {
+                item(key = "_bot_tasks_entry") {
+                    BotTasksEntryBanner(onOpen = { botTasksOpen = true })
+                }
+            }
             items(BgTasks.items, key = { it.id }) { t ->
                 Surface(shape = RoundedCornerShape(18.dp), color = W.surface, border = BorderStroke(1.dp, W.line)) {
                     Column(Modifier.fillMaxWidth().padding(14.dp)) {
@@ -578,6 +584,9 @@ fun BgTasks.eyes(id: String? = null): String {
                 }
             }
         }
+    }
+    if (botTasksOpen && BotFeatureFlags.tasksScreenEnabled) {
+        BotTasksScreenSheet(onDismiss = { botTasksOpen = false })
     }
 }
 

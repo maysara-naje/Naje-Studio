@@ -497,6 +497,40 @@ object BotApi {
         }
     }
 
+    /**
+     * `GET /api/bot/tasks` with server-side status filtering (`running`/`waiting`/`failed`)
+     * and cursor/page pagination (`P04-09`).
+     */
+    suspend fun listTasksPage(
+        botId: String? = null,
+        filter: BotTaskFilter = BotTaskFilter.ALL,
+        cursor: String? = null,
+        page: Int = 1,
+        limit: Int = 30,
+    ): BotApiResult<BotTasksPage> {
+        val clampedLimit = limit.coerceIn(1, 100)
+        val clampedPage = page.coerceAtLeast(1)
+        val query = buildMap<String, String?> {
+            put("botId", botId?.trim()?.takeIf { it.isNotEmpty() })
+            filter.wire?.let {
+                put("status", it)
+                put("filter", it)
+            }
+            put("limit", clampedLimit.toString())
+            if (!cursor.isNullOrBlank()) {
+                put("cursor", cursor.trim())
+            } else {
+                put("page", clampedPage.toString())
+            }
+        }
+        return executeJson(
+            method = "GET",
+            url = buildUrl("/api/bot/tasks", query),
+            comingSoonAr = "شاشة المهام والطوابير قريباً على حسابك.",
+            comingSoonEn = "Bot Tasks & Queues screen is coming soon.",
+        ) { json -> parseBotTasksPage(json, requestedPage = clampedPage) }
+    }
+
     /** `POST /api/bot/tasks/:id/cancel` — cancels an active task. */
     suspend fun cancelTask(taskId: String): BotApiResult<BotUnifiedTask?> {
         val safeId = URLEncoder.encode(taskId.trim(), "UTF-8")

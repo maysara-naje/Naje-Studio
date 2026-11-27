@@ -1934,3 +1934,539 @@ private fun BotTodoRow(
         }
     }
 }
+
+// ── Filtered Tasks & Queues Screen (P04-09) ──────────────────────────────────
+
+enum class BotTaskFilter(
+    val wire: String?,
+    val labelAr: String,
+    val labelEn: String,
+) {
+    ALL(null, "الكل", "All"),
+    RUNNING("running", "قيد التشغيل", "Running"),
+    WAITING("waiting", "بانتظار موافقة", "Waiting"),
+    FAILED("failed", "فاشلة", "Failed");
+
+    fun label(en: Boolean = Lang.en): String = if (en) labelEn else labelAr
+
+    fun accentColor(): Color = when (this) {
+        ALL -> W.ink
+        RUNNING -> W.live
+        WAITING -> W.amber
+        FAILED -> W.rose
+    }
+
+    fun matches(status: BotTaskStatus): Boolean = when (this) {
+        ALL -> true
+        RUNNING -> status == BotTaskStatus.RUNNING || status == BotTaskStatus.QUEUED
+        WAITING -> status == BotTaskStatus.WAITING_APPROVAL
+        FAILED -> status == BotTaskStatus.FAILED
+    }
+}
+
+data class BotTasksPage(
+    val tasks: List<BotUnifiedTask>,
+    val nextCursor: String? = null,
+    val page: Int = 1,
+    val totalPages: Int? = null,
+    val total: Int? = null,
+    val hasMore: Boolean = false,
+)
+
+fun parseBotTasksPage(json: JSONObject, requestedPage: Int = 1): BotTasksPage {
+    val arr = json.optJSONArray("tasks")
+        ?: json.optJSONArray("items")
+        ?: json.optJSONArray("data")
+        ?: JSONArray()
+    val tasks = buildList {
+        for (i in 0 until arr.length()) {
+            val obj = arr.optJSONObject(i) ?: continue
+            parseBotUnifiedTask(obj)?.let { add(it) }
+        }
+    }.sortedWith(
+        compareByDescending<BotUnifiedTask> { it.status.isActive }
+            .thenByDescending { maxOf(it.updatedAt, it.createdAt) },
+    )
+    val nextCursor = json.mStr("nextCursor", "next_cursor", "cursor").ifBlank { null }
+    val page = if (json.has("page") && !json.isNull("page")) json.optInt("page", requestedPage).coerceAtLeast(1) else requestedPage
+    val totalPages = if (json.has("totalPages") && !json.isNull("totalPages")) json.optInt("totalPages", 0).takeIf { it > 0 }
+    else if (json.has("total_pages") && !json.isNull("total_pages")) json.optInt("total_pages", 0).takeIf { it > 0 }
+    else null
+    val total = if (json.has("total") && !json.isNull("total")) json.optInt("total", -1).takeIf { it >= 0 } else null
+    val explicitHasMore = when {
+        json.has("hasMore") -> json.optBoolean("hasMore", false)
+        json.has("has_more") -> json.optBoolean("has_more", false)
+        else -> null
+    }
+    val hasMore = explicitHasMore ?: (nextCursor != null || (totalPages != null && page < totalPages))
+
+    return BotTasksPage(
+        tasks = tasks,
+        nextCursor = nextCursor,
+        page = page,
+        totalPages = totalPages,
+        total = total,
+        hasMore = hasMore,
+    )
+}
+
+fun filterBotTasks(
+    tasks: List<BotUnifiedTask>,
+    filter: BotTaskFilter,
+): List<BotUnifiedTask> = tasks
+    .filter { filter.matches(it.status) }
+    .sortedWith(
+        compareByDescending<BotUnifiedTask> { it.status.isActive }
+            .thenByDescending { maxOf(it.updatedAt, it.createdAt) },
+    )
+
+fun countBotTasksByFilter(tasks: List<BotUnifiedTask>): Map<BotTaskFilter, Int> = mapOf(
+    BotTaskFilter.ALL to tasks.size,
+    BotTaskFilter.RUNNING to tasks.count { BotTaskFilter.RUNNING.matches(it.status) },
+    BotTaskFilter.WAITING to tasks.count { BotTaskFilter.WAITING.matches(it.status) },
+    BotTaskFilter.FAILED to tasks.count { BotTaskFilter.FAILED.matches(it.status) },
+)
+
+fun mergeBotTasksMap(
+    current: Map<String, BotUnifiedTask>,
+    incoming: List<BotUnifiedTask>,
+): Map<String, BotUnifiedTask> {
+    if (incoming.isEmpty()) return current
+    val out = LinkedHashMap(current)
+    incoming.forEach { t -> out[t.id] = t }
+    return out
+}
+
+fun sampleBotTasksForFilters(): List<BotUnifiedTask> = listOf(
+    BotUnifiedTask(
+        id = "tsk_run",
+        kind = "research",
+        title = "بحث عميق عن مورّدي عبوات العطور",
+        status = BotTaskStatus.RUNNING,
+        progress = 64,
+        currentStep = "مقارنة الأسعار وتجهيز الجدول",
+        currentTool = "deep_research",
+        updatedAt = 3_000L,
+    ),
+    BotUnifiedTask(
+        id = "tsk_wait",
+        kind = "bot",
+        title = "إرسال عرض الأسعار إلى المورّد بالبريد",
+        status = BotTaskStatus.WAITING_APPROVAL,
+        progress = 80,
+        approvalReasonAr = "يحتاج البوت لموافقتك قبل إرسال البريد الإلكتروني.",
+        updatedAt = 2_500L,
+    ),
+    BotUnifiedTask(
+        id = "tsk_fail",
+        kind = "build",
+        title = "بناء صفحة الهبوط لمتجر العطور",
+        status = BotTaskStatus.FAILED,
+        progress = 45,
+        errorCode = "timeout",
+        errorAr = "انتهت المهلة قبل ما تكمّل الخطوة.",
+        nextStepAr = "اضغط «استئناف» للمتابعة من نفس النقطة.",
+        resumeToken = "rt_resume_45",
+        updatedAt = 2_000L,
+    ),
+)
+
+/** Compact flag-gated entry row inside BgTaskSheet (`BgTasks.kt`) to jump to the full Tasks & Queues screen. */
+@Composable
+fun BotTasksEntryBanner(
+    onOpen: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Row(
+        modifier = modifier
+            .fillMaxWidth()
+            .najeGlass(radius = 16.dp, lift = 6.dp)
+            .clickable(onClick = onOpen)
+            .padding(horizontal = 14.dp, vertical = 12.dp)
+            .testTag("bot_tasks_entry_banner"),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Box(
+            modifier = Modifier
+                .size(36.dp)
+                .clip(RoundedCornerShape(12.dp))
+                .background(W.live.copy(alpha = if (IsDark) 0.18f else 0.12f)),
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(Icons.Outlined.PlaylistPlay, contentDescription = null, tint = W.live, modifier = Modifier.size(20.dp))
+        }
+        Spacer(Modifier.width(10.dp))
+        Column(modifier = Modifier.weight(1f)) {
+            Text(
+                text = bm("مهام ناجي بوت والطوابير", "Naje Bot tasks & queues"),
+                color = Ink,
+                fontSize = 14.sp,
+                fontWeight = FontWeight.SemiBold,
+            )
+            Text(
+                text = bm("تصفية الجارية · المعلقة · الفاشلة مع استئناف فوري", "Filter running · waiting · failed with instant resume"),
+                color = W.muted,
+                fontSize = 11.5.sp,
+            )
+        }
+        Icon(Icons.Outlined.ChevronLeft, contentDescription = null, tint = W.muted, modifier = Modifier.size(20.dp))
+    }
+}
+
+/**
+ * Full Tasks & Queues screen (`P04-09`) with filters (`running` / `waiting` / `failed` / `all`),
+ * pagination, live SSE updates, cancel, and resume from the exact failed step.
+ */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun BotTasksScreenSheet(
+    preview: Boolean = false,
+    botId: String? = null,
+    initialFilter: BotTaskFilter = BotTaskFilter.ALL,
+    onDismiss: () -> Unit,
+) {
+    val scope = rememberCoroutineScope()
+    var tasksById by remember {
+        mutableStateOf(
+            if (preview) sampleBotTasksForFilters().associateBy { it.id } else emptyMap(),
+        )
+    }
+    var selectedFilter by remember { mutableStateOf(initialFilter) }
+    var loading by remember { mutableStateOf(!preview) }
+    var loadingMore by remember { mutableStateOf(false) }
+    var nextCursor by remember { mutableStateOf<String?>(null) }
+    var currentPage by remember { mutableIntStateOf(1) }
+    var hasMore by remember { mutableStateOf(false) }
+    var comingSoon by remember { mutableStateOf(false) }
+    var comingSoonMsg by remember { mutableStateOf<Pair<String, String>?>(null) }
+    var bannerError by remember { mutableStateOf<BotArabicError?>(null) }
+    var statusNotice by remember { mutableStateOf<String?>(null) }
+    var busyIds by remember { mutableStateOf<Set<String>>(emptySet()) }
+
+    fun loadFirstPage(filter: BotTaskFilter = selectedFilter) {
+        if (preview) return
+        scope.launch {
+            loading = true
+            bannerError = null
+            when (val res = BotApi.listTasksPage(botId = botId, filter = filter, page = 1, limit = 30)) {
+                is BotApiResult.Success -> {
+                    comingSoon = false
+                    tasksById = if (filter == BotTaskFilter.ALL) {
+                        res.data.tasks.associateBy { it.id }
+                    } else {
+                        mergeBotTasksMap(tasksById, res.data.tasks)
+                    }
+                    nextCursor = res.data.nextCursor
+                    currentPage = res.data.page
+                    hasMore = res.data.hasMore
+                }
+                is BotApiResult.ComingSoon -> {
+                    comingSoon = true
+                    comingSoonMsg = res.messageAr to res.messageEn
+                }
+                is BotApiResult.Error -> {
+                    bannerError = res.error
+                }
+            }
+            loading = false
+        }
+    }
+
+    fun loadNextPage() {
+        if (preview || loadingMore || !hasMore) return
+        scope.launch {
+            loadingMore = true
+            bannerError = null
+            when (
+                val res = BotApi.listTasksPage(
+                    botId = botId,
+                    filter = selectedFilter,
+                    cursor = nextCursor,
+                    page = currentPage + 1,
+                    limit = 30,
+                )
+            ) {
+                is BotApiResult.Success -> {
+                    tasksById = mergeBotTasksMap(tasksById, res.data.tasks)
+                    nextCursor = res.data.nextCursor
+                    currentPage = res.data.page
+                    hasMore = res.data.hasMore
+                }
+                is BotApiResult.ComingSoon -> {
+                    hasMore = false
+                }
+                is BotApiResult.Error -> {
+                    bannerError = res.error
+                }
+            }
+            loadingMore = false
+        }
+    }
+
+    LaunchedEffect(botId, preview) {
+        if (preview) return@LaunchedEffect
+        loadFirstPage(BotTaskFilter.ALL)
+        BotApi.streamEvents(botId = botId).collect { sig ->
+            if (sig is BotStreamSignal.Event) {
+                tasksById = reduceBotEvent(tasksById, sig.event)
+            }
+        }
+    }
+
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        containerColor = Bar,
+    ) {
+        BotTasksScreenContent(
+            tasks = tasksById.values.toList(),
+            selectedFilter = selectedFilter,
+            loading = loading,
+            loadingMore = loadingMore,
+            hasMore = hasMore,
+            comingSoon = comingSoon,
+            comingSoonMsg = comingSoonMsg,
+            bannerError = bannerError,
+            statusNotice = statusNotice,
+            busyIds = busyIds,
+            onSelectFilter = { next ->
+                selectedFilter = next
+                if (!preview && !comingSoon) loadFirstPage(next)
+            },
+            onRefresh = { loadFirstPage(selectedFilter) },
+            onLoadMore = { loadNextPage() },
+            onDismissNotice = { statusNotice = null },
+            onCancel = { task ->
+                if (task.id in busyIds) return@BotTasksScreenContent
+                if (preview) {
+                    tasksById = tasksById + (task.id to task.copy(status = BotTaskStatus.CANCELLED))
+                    statusNotice = bm("تم إيقاف المهمة.", "Task cancelled.")
+                    return@BotTasksScreenContent
+                }
+                busyIds = busyIds + task.id
+                bannerError = null
+                scope.launch {
+                    when (val res = BotApi.cancelTask(task.id)) {
+                        is BotApiResult.Success -> {
+                            val updated = res.data ?: task.copy(status = BotTaskStatus.CANCELLED)
+                            tasksById = tasksById + (task.id to updated)
+                            statusNotice = bm("تم إيقاف المهمة.", "Task cancelled.")
+                        }
+                        is BotApiResult.ComingSoon -> {
+                            comingSoon = true
+                            comingSoonMsg = res.messageAr to res.messageEn
+                        }
+                        is BotApiResult.Error -> bannerError = res.error
+                    }
+                    busyIds = busyIds - task.id
+                }
+            },
+            onResume = { task ->
+                if (task.id in busyIds) return@BotTasksScreenContent
+                if (preview) {
+                    tasksById = tasksById + (
+                        task.id to task.copy(
+                            status = BotTaskStatus.RUNNING,
+                            errorCode = null,
+                            errorAr = null,
+                            nextStepAr = null,
+                            errorEn = null,
+                            nextStepEn = null,
+                        )
+                    )
+                    statusNotice = bm("تم استئناف المهمة من نفس النقطة.", "Task resumed from last checkpoint.")
+                    return@BotTasksScreenContent
+                }
+                busyIds = busyIds + task.id
+                bannerError = null
+                scope.launch {
+                    when (val res = BotApi.resumeTask(task.id, task.resumeToken)) {
+                        is BotApiResult.Success -> {
+                            val updated = res.data ?: task.copy(
+                                status = BotTaskStatus.RUNNING,
+                                errorCode = null,
+                                errorAr = null,
+                                nextStepAr = null,
+                                errorEn = null,
+                                nextStepEn = null,
+                            )
+                            tasksById = tasksById + (task.id to updated)
+                            statusNotice = bm("تم استئناف المهمة من نفس النقطة.", "Task resumed from last checkpoint.")
+                        }
+                        is BotApiResult.ComingSoon -> {
+                            comingSoon = true
+                            comingSoonMsg = res.messageAr to res.messageEn
+                        }
+                        is BotApiResult.Error -> bannerError = res.error
+                    }
+                    busyIds = busyIds - task.id
+                }
+            },
+        )
+    }
+}
+
+@Composable
+fun BotTasksScreenContent(
+    tasks: List<BotUnifiedTask>,
+    selectedFilter: BotTaskFilter,
+    loading: Boolean,
+    loadingMore: Boolean,
+    hasMore: Boolean,
+    comingSoon: Boolean,
+    comingSoonMsg: Pair<String, String>?,
+    bannerError: BotArabicError?,
+    statusNotice: String?,
+    busyIds: Set<String>,
+    onSelectFilter: (BotTaskFilter) -> Unit,
+    onRefresh: () -> Unit,
+    onLoadMore: () -> Unit,
+    onDismissNotice: () -> Unit,
+    onCancel: (BotUnifiedTask) -> Unit,
+    onResume: (BotUnifiedTask) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val en = Lang.en
+    val counts = remember(tasks) { countBotTasksByFilter(tasks) }
+    val filtered = remember(tasks, selectedFilter) { filterBotTasks(tasks, selectedFilter) }
+
+    Column(
+        modifier = modifier
+            .fillMaxWidth()
+            .verticalScroll(rememberScrollState())
+            .padding(horizontal = 18.dp)
+            .padding(bottom = 28.dp)
+            .testTag("bot_tasks_screen"),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        // ── Header ──
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = bm("المهام والطوابير", "Tasks & Queues"),
+                    color = Ink,
+                    fontSize = 19.sp,
+                    fontWeight = FontWeight.Bold,
+                )
+                Text(
+                    text = bm("تابع المهام الجارية والمعلقة واستأنف الفاشلة من نفس النقطة.", "Monitor running & waiting tasks and resume failed ones."),
+                    color = W.muted,
+                    fontSize = 12.sp,
+                )
+            }
+            IconButton(onClick = onRefresh, enabled = !loading) {
+                Icon(Icons.Outlined.Refresh, contentDescription = bm("تحديث", "Refresh"), tint = Ink)
+            }
+        }
+
+        // ── Filter bar: All / Running / Waiting / Failed ──
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .horizontalScroll(rememberScrollState()),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            BotTaskFilter.entries.forEach { f ->
+                val count = counts[f] ?: 0
+                val tag = "bot_tasks_filter_${f.wire ?: "all"}"
+                BotFilterPill(
+                    label = "${f.label(en)} ($count)",
+                    selected = selectedFilter == f,
+                    accent = f.accentColor(),
+                    onClick = { onSelectFilter(f) },
+                    modifier = Modifier.testTag(tag),
+                )
+            }
+        }
+
+        if (loading) {
+            LinearProgressIndicator(modifier = Modifier.fillMaxWidth(), color = Ink, trackColor = W.zinc100)
+        }
+
+        statusNotice?.let { notice ->
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(12.dp))
+                    .background(W.emerald.copy(alpha = if (IsDark) 0.16f else 0.10f))
+                    .border(1.dp, W.emerald.copy(alpha = 0.30f), RoundedCornerShape(12.dp))
+                    .clickable(onClick = onDismissNotice)
+                    .padding(horizontal = 12.dp, vertical = 9.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Icon(Icons.Outlined.CheckCircle, contentDescription = null, tint = W.emerald, modifier = Modifier.size(16.dp))
+                Spacer(Modifier.width(8.dp))
+                Text(notice, color = Ink, fontSize = 12.5.sp, modifier = Modifier.weight(1f))
+                Icon(Icons.Outlined.Close, contentDescription = null, tint = W.muted, modifier = Modifier.size(15.dp))
+            }
+        }
+
+        bannerError?.let { BotInlineErrorBanner(error = it) }
+
+        when {
+            comingSoon -> {
+                BotComingSoonCard(
+                    messageAr = comingSoonMsg?.first ?: "شاشة المهام والطوابير قريباً على حسابك.",
+                    messageEn = comingSoonMsg?.second ?: "Bot Tasks & Queues screen is coming soon.",
+                )
+            }
+            !loading && filtered.isEmpty() -> {
+                val (emptyTitle, emptyDesc) = when (selectedFilter) {
+                    BotTaskFilter.RUNNING -> bm("لا توجد مهام قيد التشغيل حالياً", "No running tasks") to
+                        bm("أي مهمة جديدة تبدأها ستظهر هنا فوراً.", "Any task you start will appear here live.")
+                    BotTaskFilter.WAITING -> bm("لا توجد مهام بانتظار موافقتك", "No waiting tasks") to
+                        bm("المهام التي تحتاج تأكيدك تظهر هنا.", "Tasks awaiting your confirmation appear here.")
+                    BotTaskFilter.FAILED -> bm("لا توجد مهام فاشلة", "No failed tasks") to
+                        bm("كل المهام تعمل بسلاسة الآن.", "Everything is running smoothly.")
+                    BotTaskFilter.ALL -> bm("لا توجد مهام مسجّلة بعد", "No tasks yet") to
+                        bm("مهام ناجي بوت والطوابير الخلفية تظهر هنا.", "Naje Bot tasks and background queues appear here.")
+                }
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .najeGlass(radius = 18.dp, lift = 6.dp)
+                        .padding(20.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                ) {
+                    Icon(Icons.Outlined.TaskAlt, contentDescription = null, tint = W.muted, modifier = Modifier.size(28.dp))
+                    Spacer(Modifier.height(8.dp))
+                    Text(emptyTitle, color = Ink, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
+                    Spacer(Modifier.height(4.dp))
+                    Text(emptyDesc, color = W.muted, fontSize = 12.sp, textAlign = TextAlign.Center)
+                }
+            }
+            else -> {
+                filtered.forEach { task ->
+                    val busy = task.id in busyIds
+                    BotTaskCard(
+                        task = task,
+                        busy = busy,
+                        onCancel = if (task.canCancel) ({ onCancel(task) }) else null,
+                        onResume = if (task.canResume) ({ onResume(task) }) else null,
+                        modifier = Modifier.testTag("bot_tasks_card_${task.id}"),
+                    )
+                }
+                if (hasMore) {
+                    OutlinedButton(
+                        onClick = onLoadMore,
+                        enabled = !loadingMore,
+                        shape = RoundedCornerShape(14.dp),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("bot_tasks_load_more"),
+                    ) {
+                        Text(
+                            text = if (loadingMore) bm("جاري التحميل…", "Loading…") else bm("تحميل المزيد", "Load more"),
+                            color = Ink,
+                            fontSize = 13.sp,
+                            fontWeight = FontWeight.SemiBold,
+                        )
+                    }
+                }
+            }
+        }
+    }
+}

@@ -1014,6 +1014,8 @@ fun fmtTime(ms: Long): String = keepLatn(SimpleDateFormat(tr(R.string.s_ac20e283
     var report by remember { mutableStateOf(false) }
     var adminGrant by remember { mutableStateOf(false) }
     var botBetaOpen by remember { mutableStateOf(false) }
+    var botMemoryOpen by remember { mutableStateOf(false) }
+    var botTasksOpen by remember { mutableStateOf(false) }
     var confirmOut by remember { mutableStateOf(false) }
     Column(Modifier.fillMaxSize().verticalScroll(sc).padding(horizontal = 16.dp).padding(bottom = 28.dp)) {
         if (!focusCredits && !focusStore) SettingsIdentity(preview)
@@ -1041,7 +1043,18 @@ fun fmtTime(ms: Long): String = keepLatn(SimpleDateFormat(tr(R.string.s_ac20e283
         // Experimental Naje Bot entry: hidden unless the server enables at least one NAJE_BOT_* flag for this user.
         if (BotFeatureFlags.anyBotFlagEnabled && !focusCredits && !focusStore) {
             SetLabel(if (Lang.en) "Experimental" else "تجريبي")
-            SetCard { SetRow(if (Lang.en) "Naje Bot (Beta)" else "ناجي بوت (تجريبي)", Icons.Outlined.SmartToy, if (Lang.en) "Live tasks and event stream" else "المهام المباشرة وبث الأحداث") { botBetaOpen = true } } }
+            SetCard {
+                SetRow(if (Lang.en) "Naje Bot (Beta)" else "ناجي بوت (تجريبي)", Icons.Outlined.SmartToy, if (Lang.en) "Live tasks and event stream" else "المهام المباشرة وبث الأحداث") { botBetaOpen = true }
+                if (BotFeatureFlags.memoryEnabled) {
+                    SetDivider()
+                    SetRow(if (Lang.en) "What you know about me" else "شو بتعرف عني", Icons.Outlined.Psychology, if (Lang.en) "Typed memory, edit, delete & export" else "الذاكرة المصنّفة، التعديل، الحذف والتصدير") { botMemoryOpen = true }
+                }
+                if (BotFeatureFlags.tasksScreenEnabled) {
+                    SetDivider()
+                    SetRow(if (Lang.en) "Tasks & queues" else "المهام والطوابير", Icons.Outlined.PlaylistPlay, if (Lang.en) "Running, waiting & failed tasks with resume" else "الجارية والمعلقة والفاشلة مع استئناف") { botTasksOpen = true }
+                }
+            }
+        }
         if (focusCredits || focusStore) return@Column
         SetLabel(tr(R.string.s_e9c893dd))
         SetCard(Modifier.padding(16.dp)) { ProfileEdit(preview) }
@@ -1082,6 +1095,8 @@ fun fmtTime(ms: Long): String = keepLatn(SimpleDateFormat(tr(R.string.s_ac20e283
     if (report) ReportProblemSheet { report = false }
     if (adminGrant && UserFlags.admin) AdminGrantSheet { adminGrant = false }
     if (botBetaOpen && BotFeatureFlags.anyBotFlagEnabled) BotBetaSheet(preview) { botBetaOpen = false }
+    if (botMemoryOpen && BotFeatureFlags.memoryEnabled) BotMemoryScreenSheet(preview) { botMemoryOpen = false }
+    if (botTasksOpen && BotFeatureFlags.tasksScreenEnabled) BotTasksScreenSheet(preview) { botTasksOpen = false }
     if (confirmOut) {
         val email = if (preview) "demo@example.com" else (Backend.auth?.currentUser?.email ?: "")
         AlertDialog({ confirmOut = false },

@@ -11,6 +11,7 @@ import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
@@ -473,6 +474,9 @@ fun BotBetaSheet(
     val scope = rememberCoroutineScope()
     var tasksById by remember { mutableStateOf<Map<String, BotUnifiedTask>>(emptyMap()) }
     var subagentsById by remember { mutableStateOf<Map<String, BotSubagentRun>>(emptyMap()) }
+    var todos by remember { mutableStateOf(if (preview) sampleBotTodos() else emptyList()) }
+    var streamSuggestions by remember { mutableStateOf<List<BotMemorySuggestion>>(emptyList()) }
+    var taskFilter by remember { mutableStateOf(BotTaskFilter.ALL) }
     var loading by remember { mutableStateOf(!preview) }
     var comingSoon by remember { mutableStateOf(false) }
     var comingSoonMsg by remember { mutableStateOf<Pair<String, String>?>(null) }
@@ -480,6 +484,8 @@ fun BotBetaSheet(
     var streamState by remember { mutableStateOf(if (preview) "preview" else "connecting") }
     var busyTaskIds by remember { mutableStateOf<Set<String>>(emptySet()) }
     var computerControlsOpen by remember { mutableStateOf(false) }
+    var memorySheetOpen by remember { mutableStateOf(false) }
+    var tasksSheetOpen by remember { mutableStateOf(false) }
 
     fun loadTasks() {
         if (preview) return
@@ -510,6 +516,14 @@ fun BotBetaSheet(
     LaunchedEffect(botId, preview) {
         if (preview) return@LaunchedEffect
         loadTasks()
+        if (BotFeatureFlags.todosEnabled) {
+            launch {
+                when (val res = BotApi.listTodos(botId = botId)) {
+                    is BotApiResult.Success -> if (res.data.isNotEmpty() && todos.isEmpty()) todos = res.data
+                    else -> Unit
+                }
+            }
+        }
         BotApi.streamEvents(botId = botId).collect { sig ->
             when (sig) {
                 is BotStreamSignal.Connected -> {
@@ -519,6 +533,10 @@ fun BotBetaSheet(
                 is BotStreamSignal.Event -> {
                     tasksById = reduceBotEvent(tasksById, sig.event)
                     subagentsById = reduceSubagentEvent(subagentsById, sig.event)
+                    todos = reduceBotTodoEvent(todos, sig.event)
+                    if (sig.event is BotEvent.MemorySuggestionEvent && sig.event.suggestions.isNotEmpty()) {
+                        streamSuggestions = streamSuggestions + sig.event.suggestions
+                    }
                 }
                 is BotStreamSignal.Reconnecting -> {
                     streamState = "reconnecting"
@@ -550,6 +568,8 @@ fun BotBetaSheet(
                     .thenByDescending { maxOf(it.updatedAt, it.createdAt) },
             )
     }
+    val taskCounts = remember(sortedTasks) { countBotTasksByFilter(sortedTasks) }
+    val filteredTasks = remember(sortedTasks, taskFilter) { filterBotTasks(sortedTasks, taskFilter) }
 
     ModalBottomSheet(
         onDismissRequest = onDismiss,
@@ -615,6 +635,19 @@ fun BotBetaSheet(
                 )
             }
 
+            if (BotFeatureFlags.memoryEnabled || preview) {
+                BotMemoryEntryBanner(onOpen = { memorySheetOpen = true })
+                BotMemorySuggestionsHost(
+                    streamSuggestions = streamSuggestions,
+                    botId = botId,
+                    preview = preview,
+                )
+            }
+
+            if ((BotFeatureFlags.todosEnabled || preview) && todos.isNotEmpty()) {
+                BotTodosPanel(todos = todos)
+            }
+
             if (BotFeatureFlags.subagentsEnabled || preview) {
                 BotSubagentsPanel(
                     streamSubagents = subagentsById,
@@ -625,6 +658,35 @@ fun BotBetaSheet(
                     },
                     onError = { err -> bannerError = err },
                 )
+            }
+
+            if ((BotFeatureFlags.tasksScreenEnabled || preview) && !comingSoon) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .weight(1f)
+                            .horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    ) {
+                        BotTaskFilter.entries.forEach { f ->
+                            BotFilterPill(
+                                label = "${f.label(Lang.en)} (${taskCounts[f] ?: 0})",
+                                selected = taskFilter == f,
+                                accent = f.accentColor(),
+                                onClick = { taskFilter = f },
+                            )
+                        }
+                    }
+                    TextButton(
+                        onClick = { tasksSheetOpen = true },
+                        contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp),
+                    ) {
+                        Text(bt("الكل", "Full view"), color = Ink, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                    }
+                }
             }
 
             bannerError?.let { err ->
@@ -653,7 +715,7 @@ fun BotBetaSheet(
                         messageEn = comingSoonMsg?.second,
                     )
                 }
-                !loading && sortedTasks.isEmpty() -> {
+                !loading && filteredTasks.isEmpty() -> {
                     Column(
                         modifier = Modifier
                             .fillMaxWidth()
@@ -664,7 +726,8 @@ fun BotBetaSheet(
                         Icon(Icons.Outlined.TaskAlt, contentDescription = null, tint = W.muted, modifier = Modifier.size(28.dp))
                         Spacer(Modifier.height(8.dp))
                         Text(
-                            text = bt("لا توجد مهام حالياً", "No tasks yet"),
+                            text = if (sortedTasks.isEmpty()) bt("لا توجد مهام حالياً", "No tasks yet")
+                            else bt("لا توجد مهام في هذا الفلتر", "No tasks match this filter"),
                             color = Ink,
                             fontSize = 15.sp,
                             fontWeight = FontWeight.SemiBold,
@@ -679,7 +742,7 @@ fun BotBetaSheet(
                     }
                 }
                 else -> {
-                    sortedTasks.forEach { task ->
+                    filteredTasks.forEach { task ->
                         val isBusy = task.id in busyTaskIds
                         BotTaskCard(
                             task = task,
@@ -737,6 +800,21 @@ fun BotBetaSheet(
         BotComputerControlsSheet(
             preview = preview,
             onDismiss = { computerControlsOpen = false },
+        )
+    }
+    if (memorySheetOpen && (BotFeatureFlags.memoryEnabled || preview)) {
+        BotMemoryScreenSheet(
+            preview = preview,
+            botId = botId,
+            onDismiss = { memorySheetOpen = false },
+        )
+    }
+    if (tasksSheetOpen && (BotFeatureFlags.tasksScreenEnabled || preview)) {
+        BotTasksScreenSheet(
+            preview = preview,
+            botId = botId,
+            initialFilter = taskFilter,
+            onDismiss = { tasksSheetOpen = false },
         )
     }
 }

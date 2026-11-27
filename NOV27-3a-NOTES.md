@@ -13,7 +13,8 @@ All 5 acceptance items for `nov27-3a` have been implemented and verified with `.
 | 5 | Motion ad inside Build: never render `"null"`, real stage text, backoff polling, cancel & retry | Done | `7f57d2f` | `BuildSettingsOverview.kt` |
 
 ### Not done / Blocked
-- None on the Android client side. Server-side improvements to match the contract below are tracked in the server lane (`nov27-3s`).
+- **Git push (`git push -u origin HEAD`)**: Blocked in this environment because HTTPS credentials for `https://github.com` are not configured (`fatal: could not read Username for 'https://github.com': terminal prompts disabled`). All commits are clean on local branch `nov27-3a` ready to push once credentials are available.
+- Server-side improvements to match the contract below are tracked in the server lane (`nov27-3s`).
 
 ---
 

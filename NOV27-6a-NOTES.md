@@ -43,3 +43,5 @@
 ## Not Done / Remaining Verification
 - Running `testDebugUnitTest` requires online Gradle resolution (unit test dependencies are not in the offline cache).
 - Live on-device audio streaming against `/api/stt/stream` and live CameraX shutter test require a physical device / emulator and deployed `nov27-6s` server with Cloud Speech-to-Text V2 enabled (out of scope per hard rules).
+- `git push -u origin HEAD` failed in this non-interactive environment (`fatal: could not read Username for 'https://github.com': terminal prompts disabled` — no non-interactive GitHub credentials configured). All commits are cleanly recorded on local branch `nov27-6a` and ready to push with `git push -u origin HEAD`.
+

@@ -1,0 +1,1287 @@
+package com.qelva.naje
+
+import android.content.ClipData
+import android.content.ClipboardManager
+import android.content.Context
+import android.content.Intent
+import android.widget.Toast
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.animateContentSize
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.*
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextDecoration
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.core.content.FileProvider
+import kotlinx.coroutines.launch
+import org.json.JSONArray
+import org.json.JSONObject
+import java.io.File
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
+
+/**
+ * Naje Bot Memory, Save Suggestions, Todos Panel & Filtered Tasks Screen
+ * (P04-04 «شو بتعرف عني», P04-05 save suggestions, P04-08 todos panel, P04-09 tasks screen).
+ *
+ * - Glass style (`Modifier.najeGlass`), Arabic-first RTL, English toggle (`Lang.en`).
+ * - Hidden unless `NAJE_BOT_*` feature flags are enabled by the server; shows Arabic «قريباً»
+ *   whenever any server endpoint is missing or not enabled.
+ * - Never displays model or vendor names (all dynamic copy passes through [sanitizeBotCopy]).
+ * - Screens sensitive secrets (passwords, Luhn card numbers, OTPs, API keys/tokens) locally
+ *   before sending and guides the user to Naje Vault («الخزنة»).
+ */
+
+private fun bm(ar: String, en: String): String = if (Lang.en) en else ar
+
+// ── Memory Types & Data Models (P04-01, P04-04) ──────────────────────────────
+
+enum class BotMemoryType(
+    val wire: String,
+    val labelAr: String,
+    val labelEn: String,
+    val descAr: String,
+    val descEn: String,
+) {
+    PROFILE(
+        wire = "profile",
+        labelAr = "عني",
+        labelEn = "Profile",
+        descAr = "معلومات وتفضيلات شخصية",
+        descEn = "Personal facts & preferences",
+    ),
+    BEHAVIOR(
+        wire = "behavior",
+        labelAr = "أسلوبي",
+        labelEn = "Behavior",
+        descAr = "كيف يرد ناجي ويتصرف",
+        descEn = "How Naje responds & behaves",
+    ),
+    WORKSTREAM(
+        wire = "workstream",
+        labelAr = "شغلي",
+        labelEn = "Workstream",
+        descAr = "مشاريع ومهام جارية",
+        descEn = "Active projects & workstreams",
+    ),
+    WORLD(
+        wire = "world",
+        labelAr = "حقائق",
+        labelEn = "World",
+        descAr = "حقائق عامة ومراجع",
+        descEn = "General facts & context",
+    );
+
+    fun label(en: Boolean = Lang.en): String = if (en) labelEn else labelAr
+    fun desc(en: Boolean = Lang.en): String = if (en) descEn else descAr
+
+    fun icon(): ImageVector = when (this) {
+        PROFILE -> Icons.Outlined.Person
+        BEHAVIOR -> Icons.Outlined.Tune
+        WORKSTREAM -> Icons.Outlined.WorkOutline
+        WORLD -> Icons.Outlined.Public
+    }
+
+    fun accentColor(): Color = when (this) {
+        PROFILE -> Color(0xFF0EA5E9)
+        BEHAVIOR -> Color(0xFF8B5CF6)
+        WORKSTREAM -> Color(0xFF10B981)
+        WORLD -> Color(0xFFF59E0B)
+    }
+
+    companion object {
+        fun fromWire(raw: String?): BotMemoryType = when (raw?.trim()?.lowercase()) {
+            "profile", "user", "about", "personal", "brand_dna" -> PROFILE
+            "behavior", "behaviour", "style", "preference", "lesson", "lessons" -> BEHAVIOR
+            "workstream", "work", "project", "task", "ongoing" -> WORKSTREAM
+            "world", "fact", "facts", "context", "general" -> WORLD
+            else -> PROFILE
+        }
+    }
+}
+
+data class BotMemoryItem(
+    val id: String,
+    val type: BotMemoryType,
+    val text: String,
+    val source: String = "manual",
+    val createdAt: Long = 0L,
+    val updatedAt: Long = 0L,
+    val readOnly: Boolean = false,
+    val scopeBotId: String? = null,
+    val scopeProjectId: String? = null,
+) {
+    fun localizedSource(en: Boolean = Lang.en): String = when (source.trim().lowercase()) {
+        "manual", "user" -> if (en) "Added by you" else "أضفتها بنفسك"
+        "extracted", "suggestion", "auto" -> if (en) "From conversation" else "من محادثة"
+        "conversation", "chat" -> if (en) "Chat" else "محادثة"
+        "brand_dna", "brand" -> if (en) "Brand DNA" else "هوية العلامة"
+        "agent_memory", "lesson", "lessons" -> if (en) "Agent lessons" else "دروس سابقة"
+        "bot", "memory_save", "save_memory" -> if (en) "Saved by Naje Bot" else "حفظها ناجي بوت"
+        else -> sanitizeBotCopy(source).ifBlank { if (en) "Memory" else "الذاكرة" }
+    }
+
+    fun toExportJson(): JSONObject = JSONObject().apply {
+        put("id", id)
+        put("type", type.wire)
+        put("text", text)
+        put("source", source)
+        if (createdAt > 0L) put("createdAt", createdAt)
+        if (updatedAt > 0L) put("updatedAt", updatedAt)
+        if (readOnly) put("readOnly", true)
+        if (!scopeBotId.isNullOrBlank() || !scopeProjectId.isNullOrBlank()) {
+            put(
+                "scope",
+                JSONObject().apply {
+                    scopeBotId?.let { put("botId", it) }
+                    scopeProjectId?.let { put("projectId", it) }
+                },
+            )
+        }
+    }
+}
+
+// ── Client-Side Secret Filter (P04-03) ───────────────────────────────────────
+
+data class BotSecretCheckResult(
+    val blocked: Boolean,
+    val kind: String = "",
+    val reasonAr: String = "",
+    val reasonEn: String = "",
+) {
+    fun toArabicError(): BotArabicError = BotArabicError(
+        code = "secret_detected",
+        messageAr = reasonAr.ifBlank { "لا يمكن حفظ كلمات السر أو أرقام البطاقات أو الأكواد في الذاكرة." },
+        nextStepAr = "احفظ البيانات الحساسة في «الخزنة» الآمنة بدلاً من الذاكرة.",
+        messageEn = reasonEn.ifBlank { "Passwords, card numbers, OTP codes, and secret keys cannot be saved in memory." },
+        nextStepEn = "Store sensitive credentials in Naje Vault instead of memory.",
+        retryable = false,
+    )
+}
+
+object BotMemorySecretFilter {
+    private val PASSWORD_PATTERN = Regex(
+        """(?:\b(?:password|passwd|pwd|passcode|cvv|cvc|pin\s*code)\b|كلمة\s*(?:السر|المرور)|باسورد|الرقم\s*السري|رمز\s*البطاقة)""",
+        RegexOption.IGNORE_CASE,
+    )
+    private val OTP_PATTERN = Regex(
+        """(?:(?:\b(?:otp|verification\s*code|2fa|mfa)\b|رمز\s*التحقق|كود\s*التحقق)[^\n]{0,24}\b\d{4,8}\b|\b\d{4,8}\b[^\n]{0,24}(?:\b(?:otp|verification\s*code|2fa)\b|رمز\s*التحقق|كود\s*التحقق))""",
+        RegexOption.IGNORE_CASE,
+    )
+    private val TOKEN_PATTERN = Regex(
+        """(?:\bsk-[A-Za-z0-9_-]{16,}\b|\bAIza[0-9A-Za-z_-]{20,}\b|\bgh[pousr]_[A-Za-z0-9]{20,}\b|\bxox[baprs]-[A-Za-z0-9-]{16,}\b|\bBearer\s+[A-Za-z0-9._-]{20,}\b|-----BEGIN\s+[A-Z ]*PRIVATE\s+KEY-----|\b(?:api[_-]?key|secret[_-]?key|access[_-]?token|private[_-]?key)\s*[:=]\s*\S{8,})""",
+        RegexOption.IGNORE_CASE,
+    )
+    private val CARD_CANDIDATE_PATTERN = Regex("""(?<!\d)(?:\d[ -]?){13,19}(?!\d)""")
+
+    /** Standard Luhn checksum for payment card detection. */
+    fun passesLuhn(digits: String): Boolean {
+        if (digits.length !in 13..19 || !digits.all { it.isDigit() }) return false
+        var sum = 0
+        var alternate = false
+        for (i in digits.length - 1 downTo 0) {
+            var n = digits[i] - '0'
+            if (alternate) {
+                n *= 2
+                if (n > 9) n -= 9
+            }
+            sum += n
+            alternate = !alternate
+        }
+        return sum % 10 == 0
+    }
+
+    fun check(rawText: String): BotSecretCheckResult {
+        val text = rawText.trim()
+        if (text.isEmpty()) return BotSecretCheckResult(blocked = false)
+
+        // Check Luhn-valid payment card numbers
+        for (m in CARD_CANDIDATE_PATTERN.findAll(text)) {
+            val digits = m.value.filter { it.isDigit() }
+            if (passesLuhn(digits)) {
+                return BotSecretCheckResult(
+                    blocked = true,
+                    kind = "card",
+                    reasonAr = "تم رفض الحفظ: النص يحتوي على رقم بطاقة دفع. استخدم «الخزنة» لحفظ البطاقات بأمان.",
+                    reasonEn = "Refused: payment card numbers cannot be stored in memory. Use Naje Vault instead.",
+                )
+            }
+        }
+
+        if (TOKEN_PATTERN.containsMatchIn(text)) {
+            return BotSecretCheckResult(
+                blocked = true,
+                kind = "token",
+                reasonAr = "تم رفض الحفظ: النص يحتوي على مفتاح سري أو رمز دخول. احفظه في «الخزنة» بدل الذاكرة.",
+                reasonEn = "Refused: API keys and tokens cannot be stored in memory. Use Naje Vault instead.",
+            )
+        }
+
+        if (OTP_PATTERN.containsMatchIn(text)) {
+            return BotSecretCheckResult(
+                blocked = true,
+                kind = "otp",
+                reasonAr = "تم رفض الحفظ: رموز التحقق المؤقتة لا تُحفظ في الذاكرة.",
+                reasonEn = "Refused: one-time verification codes are never stored in memory.",
+            )
+        }
+
+        if (PASSWORD_PATTERN.containsMatchIn(text)) {
+            return BotSecretCheckResult(
+                blocked = true,
+                kind = "password",
+                reasonAr = "تم رفض الحفظ: كلمات السر ورموز الأمان تُحفظ في «الخزنة» فقط وليس في الذاكرة.",
+                reasonEn = "Refused: passwords and security codes belong in Naje Vault, not memory.",
+            )
+        }
+
+        return BotSecretCheckResult(blocked = false)
+    }
+}
+
+// ── Memory JSON Parsing, Filtering & Export Helpers ──────────────────────────
+
+private fun JSONObject.mStr(vararg keys: String): String {
+    for (k in keys) {
+        if (has(k) && !isNull(k)) {
+            val v = optString(k).trim()
+            if (v.isNotEmpty() && !v.equals("null", ignoreCase = true)) return v
+        }
+    }
+    return ""
+}
+
+private fun JSONObject.mLong(vararg keys: String): Long {
+    for (k in keys) {
+        if (has(k) && !isNull(k)) {
+            when (val raw = opt(k)) {
+                is Number -> return raw.toLong()
+                is String -> raw.trim().toLongOrNull()?.let { return it }
+            }
+        }
+    }
+    return 0L
+}
+
+fun parseBotMemoryItem(json: JSONObject): BotMemoryItem? {
+    val id = json.mStr("id", "_id", "memoryId", "memory_id")
+    val text = sanitizeBotCopy(json.mStr("text", "content", "fact", "value", "line"))
+    if (id.isEmpty() || text.isEmpty()) return null
+
+    val type = BotMemoryType.fromWire(json.mStr("type", "category", "kind"))
+    val source = json.mStr("source", "origin").ifBlank { "manual" }
+    val createdAt = json.mLong("createdAt", "created_at")
+    val updatedAt = json.mLong("updatedAt", "updated_at").let { if (it > 0L) it else createdAt }
+    val readOnly = json.optBoolean("readOnly", json.optBoolean("read_only", false)) ||
+        source.equals("brand_dna", ignoreCase = true) ||
+        source.equals("agent_memory", ignoreCase = true)
+    val scope = json.optJSONObject("scope")
+    val scopeBotId = (scope?.mStr("botId", "bot_id") ?: json.mStr("botId", "bot_id")).ifBlank { null }
+    val scopeProjectId = (scope?.mStr("projectId", "project_id") ?: json.mStr("projectId", "project_id")).ifBlank { null }
+
+    return BotMemoryItem(
+        id = id,
+        type = type,
+        text = text,
+        source = source,
+        createdAt = createdAt,
+        updatedAt = updatedAt,
+        readOnly = readOnly,
+        scopeBotId = scopeBotId,
+        scopeProjectId = scopeProjectId,
+    )
+}
+
+fun parseBotMemoryList(json: JSONObject): List<BotMemoryItem> {
+    val arr = json.optJSONArray("items")
+        ?: json.optJSONArray("memories")
+        ?: json.optJSONArray("data")
+        ?: JSONArray()
+    return buildList {
+        for (i in 0 until arr.length()) {
+            val obj = arr.optJSONObject(i) ?: continue
+            parseBotMemoryItem(obj)?.let { add(it) }
+        }
+    }.sortedByDescending { maxOf(it.updatedAt, it.createdAt) }
+}
+
+/** Filters memories by optional [type] and optional free-text [query]. */
+fun filterBotMemories(
+    items: List<BotMemoryItem>,
+    type: BotMemoryType? = null,
+    query: String = "",
+): List<BotMemoryItem> {
+    val q = query.trim().lowercase()
+    return items.filter { item ->
+        val matchesType = type == null || item.type == type
+        val matchesQuery = q.isEmpty() ||
+            item.text.lowercase().contains(q) ||
+            item.type.labelAr.lowercase().contains(q) ||
+            item.type.labelEn.lowercase().contains(q) ||
+            item.localizedSource(en = false).lowercase().contains(q) ||
+            item.localizedSource(en = true).lowercase().contains(q)
+        matchesType && matchesQuery
+    }
+}
+
+/** Counts memories grouped by [BotMemoryType]. */
+fun countBotMemoriesByType(items: List<BotMemoryItem>): Map<BotMemoryType, Int> {
+    val counts = LinkedHashMap<BotMemoryType, Int>()
+    for (t in BotMemoryType.entries) counts[t] = 0
+    for (item in items) {
+        counts[item.type] = (counts[item.type] ?: 0) + 1
+    }
+    return counts
+}
+
+/** Builds a clean deterministic JSON export document for «شو بتعرف عني». */
+fun buildBotMemoryExportJson(
+    items: List<BotMemoryItem>,
+    exportedAtMs: Long = System.currentTimeMillis(),
+): JSONObject {
+    val arr = JSONArray()
+    items.forEach { arr.put(it.toExportJson()) }
+    return JSONObject()
+        .put("schema", "naje.bot.memory.export.v1")
+        .put("exportedAt", exportedAtMs)
+        .put("count", items.size)
+        .put("items", arr)
+}
+
+internal fun shareOrCopyMemoryExport(
+    ctx: Context,
+    exportJson: JSONObject,
+    copyOnly: Boolean = false,
+): Boolean {
+    val pretty = exportJson.toString(2)
+    if (copyOnly) {
+        val cm = ctx.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
+        cm?.setPrimaryClip(ClipData.newPlainText("Naje Memory Export", pretty))
+        Toast.makeText(
+            ctx,
+            if (Lang.en) "Memory JSON copied" else "تم نسخ ملف الذاكرة (JSON)",
+            Toast.LENGTH_SHORT,
+        ).show()
+        return true
+    }
+    return runCatching {
+        val dir = File(ctx.cacheDir, "docs").apply { mkdirs() }
+        val file = File(dir, "naje-memory-export.json")
+        file.writeText(pretty, Charsets.UTF_8)
+        val uri = FileProvider.getUriForFile(ctx, ctx.packageName + ".files", file)
+        val send = Intent(Intent.ACTION_SEND)
+            .setType("application/json")
+            .putExtra(Intent.EXTRA_STREAM, uri)
+            .putExtra(Intent.EXTRA_SUBJECT, if (Lang.en) "Naje Memory Export" else "تصدير ذاكرة ناجي")
+            .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        ctx.startActivity(Intent.createChooser(send, if (Lang.en) "Export memory JSON" else "تصدير الذاكرة (JSON)"))
+        true
+    }.getOrElse {
+        // Fallback to clipboard if share sheet is unavailable
+        shareOrCopyMemoryExport(ctx, exportJson, copyOnly = true)
+    }
+}
+
+private fun formatMemoryTimestamp(tsMs: Long, en: Boolean): String {
+    if (tsMs <= 0L) return ""
+    val pattern = if (en) "MMM d, yyyy" else "d MMM yyyy"
+    val locale = if (en) Locale.ENGLISH else Locale("ar")
+    return runCatching { SimpleDateFormat(pattern, locale).format(Date(tsMs)) }.getOrDefault("")
+}
+
+// ── Sample Preview Data for Tests & Previews ─────────────────────────────────
+
+fun sampleBotMemoryItems(): List<BotMemoryItem> = listOf(
+    BotMemoryItem(
+        id = "mem_1",
+        type = BotMemoryType.PROFILE,
+        text = "أفضّل الوجبات النباتية وأسكن في الخليل.",
+        source = "extracted",
+        createdAt = 1_764_200_000_000L,
+        updatedAt = 1_764_200_000_000L,
+    ),
+    BotMemoryItem(
+        id = "mem_2",
+        type = BotMemoryType.BEHAVIOR,
+        text = "اجعل الردود مختصرة وواضحة بالعربي مع نقاط مرتبة.",
+        source = "manual",
+        createdAt = 1_764_210_000_000L,
+        updatedAt = 1_764_210_000_000L,
+    ),
+    BotMemoryItem(
+        id = "mem_3",
+        type = BotMemoryType.WORKSTREAM,
+        text = "أجهّز إطلاق متجر عطور جديد وأحتاج متابعة التصميم الأسبوعي.",
+        source = "bot",
+        createdAt = 1_764_220_000_000L,
+        updatedAt = 1_764_220_000_000L,
+    ),
+    BotMemoryItem(
+        id = "mem_4",
+        type = BotMemoryType.WORLD,
+        text = "توقيت الاجتماعات الرسمي للفريق هو بتوقيت الخليل (UTC+2).",
+        source = "conversation",
+        createdAt = 1_764_230_000_000L,
+        updatedAt = 1_764_230_000_000L,
+    ),
+)
+
+// ── Entry Banner (used in ChatMemory.kt & BotBetaSheet) ──────────────────────
+
+@Composable
+fun BotMemoryEntryBanner(
+    onOpen: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Row(
+        modifier = modifier
+            .fillMaxWidth()
+            .najeGlass(radius = 16.dp, lift = 6.dp)
+            .clickable(onClick = onOpen)
+            .padding(horizontal = 14.dp, vertical = 12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Box(
+            modifier = Modifier
+                .size(38.dp)
+                .clip(RoundedCornerShape(12.dp))
+                .background(Color(0xFF0EA5E9).copy(alpha = if (IsDark) 0.18f else 0.12f)),
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(
+                imageVector = Icons.Outlined.Psychology,
+                contentDescription = null,
+                tint = Color(0xFF0EA5E9),
+                modifier = Modifier.size(20.dp),
+            )
+        }
+        Spacer(Modifier.width(12.dp))
+        Column(modifier = Modifier.weight(1f)) {
+            Text(
+                text = bm("شو بتعرف عني", "What you know about me"),
+                color = Ink,
+                fontSize = 14.5.sp,
+                fontWeight = FontWeight.SemiBold,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            Text(
+                text = bm("الذاكرة المصنّفة (عني · أسلوبي · شغلي · حقائق) مع تعديل وتصدير", "Typed memory (Profile · Behavior · Workstream · World) with edit & export"),
+                color = W.muted,
+                fontSize = 11.5.sp,
+                lineHeight = 16.sp,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+        Spacer(Modifier.width(8.dp))
+        Icon(
+            imageVector = Icons.Outlined.ChevronLeft,
+            contentDescription = null,
+            tint = W.muted,
+            modifier = Modifier.size(20.dp),
+        )
+    }
+}
+
+// ── «شو بتعرف عني» Memory Screen Sheet & Pure Content (P04-04) ───────────────
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun BotMemoryScreenSheet(
+    preview: Boolean = false,
+    botId: String? = null,
+    onDismiss: () -> Unit,
+) {
+    val ctx = LocalContext.current
+    val scope = rememberCoroutineScope()
+
+    var items by remember { mutableStateOf(if (preview) sampleBotMemoryItems() else emptyList()) }
+    var selectedType by remember { mutableStateOf<BotMemoryType?>(null) }
+    var searchQuery by remember { mutableStateOf("") }
+    var loading by remember { mutableStateOf(!preview) }
+    var comingSoon by remember { mutableStateOf(false) }
+    var comingSoonMsg by remember { mutableStateOf<Pair<String, String>?>(null) }
+    var bannerError by remember { mutableStateOf<BotArabicError?>(null) }
+    var statusNotice by remember { mutableStateOf<String?>(null) }
+    var busyIds by remember { mutableStateOf<Set<String>>(emptySet()) }
+    var exporting by remember { mutableStateOf(false) }
+
+    var editingItem by remember { mutableStateOf<BotMemoryItem?>(null) }
+    var addingNew by remember { mutableStateOf(false) }
+    var deletingItem by remember { mutableStateOf<BotMemoryItem?>(null) }
+    var editorBusy by remember { mutableStateOf(false) }
+    var editorError by remember { mutableStateOf<BotArabicError?>(null) }
+
+    fun reload() {
+        if (preview) return
+        scope.launch {
+            loading = true
+            bannerError = null
+            when (val res = BotApi.listMemories(botId = botId)) {
+                is BotApiResult.Success -> {
+                    comingSoon = false
+                    items = res.data
+                }
+                is BotApiResult.ComingSoon -> {
+                    comingSoon = true
+                    comingSoonMsg = res.messageAr to res.messageEn
+                }
+                is BotApiResult.Error -> {
+                    bannerError = res.error
+                }
+            }
+            loading = false
+        }
+    }
+
+    LaunchedEffect(botId, preview) {
+        if (!preview) reload()
+    }
+
+    fun handleExport(copyOnly: Boolean) {
+        if (exporting) return
+        val visible = filterBotMemories(items, selectedType, searchQuery)
+        if (preview) {
+            val exportObj = buildBotMemoryExportJson(visible)
+            shareOrCopyMemoryExport(ctx, exportObj, copyOnly = copyOnly)
+            statusNotice = bm("تم تجهيز ملف التصدير (${visible.size} عنصر).", "Export ready (${visible.size} items).")
+            return
+        }
+        exporting = true
+        bannerError = null
+        scope.launch {
+            val payload = when (val res = BotApi.exportMemories(type = selectedType)) {
+                is BotApiResult.Success -> res.data
+                is BotApiResult.ComingSoon, is BotApiResult.Error -> {
+                    if (visible.isNotEmpty()) buildBotMemoryExportJson(visible)
+                    else {
+                        if (res is BotApiResult.ComingSoon) {
+                            comingSoon = true
+                            comingSoonMsg = res.messageAr to res.messageEn
+                        } else if (res is BotApiResult.Error) {
+                            bannerError = res.error
+                        }
+                        null
+                    }
+                }
+            }
+            if (payload != null) {
+                shareOrCopyMemoryExport(ctx, payload, copyOnly = copyOnly)
+                statusNotice = bm("تم تصدير الذاكرة بنجاح.", "Memory exported.")
+            }
+            exporting = false
+        }
+    }
+
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        containerColor = Bar,
+    ) {
+        BotMemoryScreenContent(
+            items = items,
+            selectedType = selectedType,
+            searchQuery = searchQuery,
+            loading = loading,
+            comingSoon = comingSoon,
+            comingSoonMsg = comingSoonMsg,
+            bannerError = bannerError,
+            statusNotice = statusNotice,
+            busyIds = busyIds,
+            exporting = exporting,
+            onSelectType = { selectedType = it },
+            onSearchChange = { searchQuery = it },
+            onRefresh = { reload() },
+            onAddClick = { editorError = null; addingNew = true },
+            onEditClick = { item -> editorError = null; editingItem = item },
+            onDeleteClick = { item -> deletingItem = item },
+            onExportShare = { handleExport(copyOnly = false) },
+            onExportCopy = { handleExport(copyOnly = true) },
+            onDismissNotice = { statusNotice = null },
+        )
+    }
+
+    if (addingNew) {
+        BotMemoryEditorDialog(
+            initialItem = null,
+            defaultType = selectedType ?: BotMemoryType.PROFILE,
+            busy = editorBusy,
+            error = editorError,
+            onDismiss = { if (!editorBusy) { addingNew = false; editorError = null } },
+            onSave = { newType, newText ->
+                val check = BotMemorySecretFilter.check(newText)
+                if (check.blocked) {
+                    editorError = check.toArabicError()
+                    return@BotMemoryEditorDialog
+                }
+                if (preview) {
+                    val created = BotMemoryItem(
+                        id = "mem_pv_${System.currentTimeMillis()}",
+                        type = newType,
+                        text = sanitizeBotCopy(newText),
+                        source = "manual",
+                        createdAt = System.currentTimeMillis(),
+                        updatedAt = System.currentTimeMillis(),
+                    )
+                    items = listOf(created) + items
+                    addingNew = false
+                    statusNotice = bm("تم الحفظ في الذاكرة.", "Saved to memory.")
+                    return@BotMemoryEditorDialog
+                }
+                editorBusy = true
+                editorError = null
+                scope.launch {
+                    when (val res = BotApi.createMemory(type = newType, text = newText, botId = botId)) {
+                        is BotApiResult.Success -> {
+                            items = listOf(res.data) + items.filterNot { it.id == res.data.id }
+                            addingNew = false
+                            statusNotice = bm("تم الحفظ في الذاكرة.", "Saved to memory.")
+                        }
+                        is BotApiResult.ComingSoon -> {
+                            addingNew = false
+                            comingSoon = true
+                            comingSoonMsg = res.messageAr to res.messageEn
+                        }
+                        is BotApiResult.Error -> {
+                            editorError = res.error
+                        }
+                    }
+                    editorBusy = false
+                }
+            },
+        )
+    }
+
+    editingItem?.let { current ->
+        BotMemoryEditorDialog(
+            initialItem = current,
+            defaultType = current.type,
+            busy = editorBusy,
+            error = editorError,
+            onDismiss = { if (!editorBusy) { editingItem = null; editorError = null } },
+            onSave = { newType, newText ->
+                val check = BotMemorySecretFilter.check(newText)
+                if (check.blocked) {
+                    editorError = check.toArabicError()
+                    return@BotMemoryEditorDialog
+                }
+                if (preview) {
+                    val updated = current.copy(
+                        type = newType,
+                        text = sanitizeBotCopy(newText),
+                        updatedAt = System.currentTimeMillis(),
+                    )
+                    items = items.map { if (it.id == current.id) updated else it }
+                    editingItem = null
+                    statusNotice = bm("تم تعديل العنصر.", "Memory updated.")
+                    return@BotMemoryEditorDialog
+                }
+                editorBusy = true
+                editorError = null
+                scope.launch {
+                    when (val res = BotApi.updateMemory(memoryId = current.id, text = newText, type = newType)) {
+                        is BotApiResult.Success -> {
+                            items = items.map { if (it.id == current.id) res.data else it }
+                            editingItem = null
+                            statusNotice = bm("تم تعديل العنصر.", "Memory updated.")
+                        }
+                        is BotApiResult.ComingSoon -> {
+                            editingItem = null
+                            comingSoon = true
+                            comingSoonMsg = res.messageAr to res.messageEn
+                        }
+                        is BotApiResult.Error -> {
+                            editorError = res.error
+                        }
+                    }
+                    editorBusy = false
+                }
+            },
+        )
+    }
+
+    deletingItem?.let { target ->
+        AlertDialog(
+            onDismissRequest = { deletingItem = null },
+            title = {
+                Text(
+                    text = bm("حذف من الذاكرة؟", "Delete from memory?"),
+                    fontWeight = FontWeight.Bold,
+                )
+            },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(
+                        text = target.text,
+                        color = Ink,
+                        fontSize = 13.5.sp,
+                        lineHeight = 20.sp,
+                    )
+                    Text(
+                        text = bm("رح يختفي هذا العنصر من استرجاع البوت فوراً.", "This item will disappear from bot recall immediately."),
+                        color = W.muted,
+                        fontSize = 12.sp,
+                    )
+                }
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        deletingItem = null
+                        if (preview) {
+                            items = items.filterNot { it.id == target.id }
+                            statusNotice = bm("تم الحذف — لن يظهر في الاسترجاع.", "Deleted — removed from recall.")
+                            return@TextButton
+                        }
+                        if (target.id in busyIds) return@TextButton
+                        busyIds = busyIds + target.id
+                        bannerError = null
+                        scope.launch {
+                            when (val res = BotApi.deleteMemory(target.id)) {
+                                is BotApiResult.Success -> {
+                                    items = items.filterNot { it.id == target.id }
+                                    statusNotice = bm("تم الحذف — لن يظهر في الاسترجاع.", "Deleted — removed from recall.")
+                                }
+                                is BotApiResult.ComingSoon -> {
+                                    comingSoon = true
+                                    comingSoonMsg = res.messageAr to res.messageEn
+                                }
+                                is BotApiResult.Error -> {
+                                    bannerError = res.error
+                                }
+                            }
+                            busyIds = busyIds - target.id
+                        }
+                    },
+                ) {
+                    Text(bm("حذف", "Delete"), color = W.rose, fontWeight = FontWeight.Bold)
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { deletingItem = null }) {
+                    Text(bm("إلغاء", "Cancel"), color = Ink)
+                }
+            },
+        )
+    }
+}
+
+@Composable
+fun BotMemoryScreenContent(
+    items: List<BotMemoryItem>,
+    selectedType: BotMemoryType?,
+    searchQuery: String,
+    loading: Boolean,
+    comingSoon: Boolean,
+    comingSoonMsg: Pair<String, String>?,
+    bannerError: BotArabicError?,
+    statusNotice: String?,
+    busyIds: Set<String>,
+    exporting: Boolean,
+    onSelectType: (BotMemoryType?) -> Unit,
+    onSearchChange: (String) -> Unit,
+    onRefresh: () -> Unit,
+    onAddClick: () -> Unit,
+    onEditClick: (BotMemoryItem) -> Unit,
+    onDeleteClick: (BotMemoryItem) -> Unit,
+    onExportShare: () -> Unit,
+    onExportCopy: () -> Unit,
+    onDismissNotice: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val en = Lang.en
+    val counts = remember(items) { countBotMemoriesByType(items) }
+    val filtered = remember(items, selectedType, searchQuery) {
+        filterBotMemories(items, selectedType, searchQuery)
+    }
+
+    Column(
+        modifier = modifier
+            .fillMaxWidth()
+            .verticalScroll(rememberScrollState())
+            .padding(horizontal = 18.dp)
+            .padding(bottom = 28.dp)
+            .testTag("bot_memory_screen"),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        // ── Header ──
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = bm("شو بتعرف عني", "What you know about me"),
+                    color = Ink,
+                    fontSize = 19.sp,
+                    fontWeight = FontWeight.Bold,
+                )
+                Text(
+                    text = bm("كل ما يحفظه ناجي بوت عنك — عدّل أو احذف أو صدّر في أي وقت.", "Everything Naje Bot remembers — edit, delete, or export anytime."),
+                    color = W.muted,
+                    fontSize = 12.sp,
+                    lineHeight = 17.sp,
+                )
+            }
+            IconButton(onClick = onAddClick, modifier = Modifier.testTag("bot_memory_add_btn")) {
+                Icon(Icons.Outlined.AddCircleOutline, contentDescription = bm("إضافة", "Add"), tint = Ink)
+            }
+            IconButton(
+                onClick = onExportShare,
+                enabled = !exporting && !comingSoon,
+                modifier = Modifier.testTag("bot_memory_export_btn"),
+            ) {
+                Icon(Icons.Outlined.FileDownload, contentDescription = bm("تصدير JSON", "Export JSON"), tint = Ink)
+            }
+            IconButton(onClick = onRefresh, enabled = !loading) {
+                Icon(Icons.Outlined.Refresh, contentDescription = bm("تحديث", "Refresh"), tint = Ink)
+            }
+        }
+
+        // ── Type filter chips (All / Profile / Behavior / Workstream / World) ──
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .horizontalScroll(rememberScrollState()),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            BotFilterPill(
+                label = bm("الكل (${items.size})", "All (${items.size})"),
+                selected = selectedType == null,
+                accent = W.ink,
+                onClick = { onSelectType(null) },
+                modifier = Modifier.testTag("bot_memory_filter_all"),
+            )
+            BotMemoryType.entries.forEach { t ->
+                val count = counts[t] ?: 0
+                BotFilterPill(
+                    label = "${t.label(en)} ($count)",
+                    selected = selectedType == t,
+                    accent = t.accentColor(),
+                    icon = t.icon(),
+                    onClick = { onSelectType(if (selectedType == t) null else t) },
+                    modifier = Modifier.testTag("bot_memory_filter_${t.wire}"),
+                )
+            }
+        }
+
+        // ── Search input + quick export bar ──
+        if (!comingSoon) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .najeGlass(radius = 14.dp, lift = 0.dp, variant = NajeGlassVariant.INPUT)
+                    .padding(horizontal = 12.dp, vertical = 4.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Icon(Icons.Outlined.Search, contentDescription = null, tint = W.muted, modifier = Modifier.size(18.dp))
+                Spacer(Modifier.width(8.dp))
+                androidx.compose.foundation.text.BasicTextField(
+                    value = searchQuery,
+                    onValueChange = { onSearchChange(it.take(120)) },
+                    singleLine = true,
+                    textStyle = androidx.compose.ui.text.TextStyle(color = Ink, fontSize = 13.5.sp),
+                    modifier = Modifier
+                        .weight(1f)
+                        .padding(vertical = 8.dp)
+                        .testTag("bot_memory_search_input"),
+                    decorationBox = { inner ->
+                        if (searchQuery.isEmpty()) {
+                            Text(
+                                text = bm("ابحث في ذاكرتك…", "Search your memory…"),
+                                color = W.muted,
+                                fontSize = 13.5.sp,
+                            )
+                        }
+                        inner()
+                    },
+                )
+                if (searchQuery.isNotEmpty()) {
+                    IconButton(onClick = { onSearchChange("") }, modifier = Modifier.size(28.dp)) {
+                        Icon(Icons.Outlined.Close, contentDescription = bm("مسح", "Clear"), tint = W.muted, modifier = Modifier.size(16.dp))
+                    }
+                }
+            }
+        }
+
+        if (loading) {
+            LinearProgressIndicator(modifier = Modifier.fillMaxWidth(), color = Ink, trackColor = W.zinc100)
+        }
+
+        statusNotice?.let { notice ->
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(12.dp))
+                    .background(W.emerald.copy(alpha = if (IsDark) 0.16f else 0.10f))
+                    .border(1.dp, W.emerald.copy(alpha = 0.30f), RoundedCornerShape(12.dp))
+                    .clickable(onClick = onDismissNotice)
+                    .padding(horizontal = 12.dp, vertical = 9.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Icon(Icons.Outlined.CheckCircle, contentDescription = null, tint = W.emerald, modifier = Modifier.size(16.dp))
+                Spacer(Modifier.width(8.dp))
+                Text(notice, color = Ink, fontSize = 12.5.sp, modifier = Modifier.weight(1f))
+                Icon(Icons.Outlined.Close, contentDescription = null, tint = W.muted, modifier = Modifier.size(15.dp))
+            }
+        }
+
+        bannerError?.let { err ->
+            BotInlineErrorBanner(error = err)
+        }
+
+        when {
+            comingSoon -> {
+                BotComingSoonCard(
+                    messageAr = comingSoonMsg?.first ?: "شاشة «شو بتعرف عني» والذاكرة المصنّفة قريباً على حسابك.",
+                    messageEn = comingSoonMsg?.second ?: "Structured Bot Memory is coming soon to your account.",
+                )
+            }
+            !loading && filtered.isEmpty() -> {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .najeGlass(radius = 18.dp, lift = 6.dp)
+                        .padding(20.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                ) {
+                    Icon(Icons.Outlined.Psychology, contentDescription = null, tint = W.muted, modifier = Modifier.size(28.dp))
+                    Spacer(Modifier.height(8.dp))
+                    Text(
+                        text = if (items.isEmpty()) bm("لا توجد عناصر محفوظة بعد", "Nothing saved yet")
+                        else bm("لا توجد نتائج مطابقة للفلتر", "No memories match this filter"),
+                        color = Ink,
+                        fontSize = 15.sp,
+                        fontWeight = FontWeight.SemiBold,
+                    )
+                    Spacer(Modifier.height(4.dp))
+                    Text(
+                        text = selectedType?.desc(en)
+                            ?: bm("أضف أول معلومة أو وافق على اقتراحات الحفظ بعد المحادثات.", "Add your first note or accept suggestions after conversations."),
+                        color = W.muted,
+                        fontSize = 12.sp,
+                        textAlign = TextAlign.Center,
+                    )
+                }
+            }
+            else -> {
+                filtered.forEach { item ->
+                    BotMemoryItemCard(
+                        item = item,
+                        busy = item.id in busyIds,
+                        onEdit = { onEditClick(item) },
+                        onDelete = { onDeleteClick(item) },
+                    )
+                }
+
+                // ── Footer export & privacy strip ──
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .najeGlass(radius = 14.dp, lift = 0.dp, variant = NajeGlassVariant.WELL)
+                        .padding(horizontal = 12.dp, vertical = 10.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    Icon(Icons.Outlined.Shield, contentDescription = null, tint = W.muted, modifier = Modifier.size(16.dp))
+                    Text(
+                        text = bm("كلمات السر والبطاقات تُرفض تلقائياً وتُحفظ في الخزنة فقط.", "Passwords & card numbers are blocked here and kept in Vault only."),
+                        color = W.muted,
+                        fontSize = 11.5.sp,
+                        lineHeight = 16.sp,
+                        modifier = Modifier.weight(1f),
+                    )
+                    TextButton(
+                        onClick = onExportCopy,
+                        enabled = !exporting,
+                        contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp),
+                    ) {
+                        Text(bm("نسخ JSON", "Copy JSON"), color = Ink, fontSize = 11.5.sp, fontWeight = FontWeight.SemiBold)
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun BotMemoryItemCard(
+    item: BotMemoryItem,
+    busy: Boolean,
+    onEdit: () -> Unit,
+    onDelete: () -> Unit,
+) {
+    val en = Lang.en
+    val accent = item.type.accentColor()
+    val dateLabel = remember(item.updatedAt, item.createdAt, en) {
+        formatMemoryTimestamp(maxOf(item.updatedAt, item.createdAt), en)
+    }
+
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .najeGlass(radius = 16.dp, lift = 6.dp)
+            .animateContentSize()
+            .padding(14.dp)
+            .testTag("bot_memory_item_${item.id}"),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            Row(
+                modifier = Modifier
+                    .clip(RoundedCornerShape(999.dp))
+                    .background(accent.copy(alpha = if (IsDark) 0.18f else 0.11f))
+                    .border(1.dp, accent.copy(alpha = 0.32f), RoundedCornerShape(999.dp))
+                    .padding(horizontal = 8.dp, vertical = 3.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Icon(item.type.icon(), contentDescription = null, tint = accent, modifier = Modifier.size(12.dp))
+                Spacer(Modifier.width(4.dp))
+                Text(item.type.label(en), color = accent, fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
+            }
+            if (item.readOnly) {
+                Text(
+                    text = bm("للقراءة فقط", "Read-only"),
+                    color = W.muted,
+                    fontSize = 10.5.sp,
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(999.dp))
+                        .background(W.zinc100)
+                        .padding(horizontal = 8.dp, vertical = 3.dp),
+                )
+            }
+            Spacer(Modifier.weight(1f))
+            if (!item.readOnly) {
+                IconButton(
+                    onClick = onEdit,
+                    enabled = !busy,
+                    modifier = Modifier
+                        .size(32.dp)
+                        .testTag("bot_memory_edit_${item.id}"),
+                ) {
+                    Icon(Icons.Outlined.Edit, contentDescription = bm("تعديل", "Edit"), tint = W.muted, modifier = Modifier.size(17.dp))
+                }
+                IconButton(
+                    onClick = onDelete,
+                    enabled = !busy,
+                    modifier = Modifier
+                        .size(32.dp)
+                        .testTag("bot_memory_delete_${item.id}"),
+                ) {
+                    Icon(Icons.Outlined.DeleteOutline, contentDescription = bm("حذف", "Delete"), tint = W.rose, modifier = Modifier.size(17.dp))
+                }
+            }
+        }
+
+        Text(
+            text = item.text,
+            color = Ink,
+            fontSize = 14.sp,
+            lineHeight = 21.sp,
+        )
+
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            Text(
+                text = item.localizedSource(en),
+                color = W.muted,
+                fontSize = 11.sp,
+            )
+            if (dateLabel.isNotBlank()) {
+                Text("·", color = W.muted, fontSize = 11.sp)
+                Text(dateLabel, color = W.muted, fontSize = 11.sp)
+            }
+            if (!item.scopeProjectId.isNullOrBlank()) {
+                Text("·", color = W.muted, fontSize = 11.sp)
+                Text(bm("مشروع محدد", "Project scope"), color = W.muted, fontSize = 11.sp)
+            }
+        }
+    }
+}
+
+@Composable
+private fun BotMemoryEditorDialog(
+    initialItem: BotMemoryItem?,
+    defaultType: BotMemoryType,
+    busy: Boolean,
+    error: BotArabicError?,
+    onDismiss: () -> Unit,
+    onSave: (BotMemoryType, String) -> Unit,
+) {
+    val en = Lang.en
+    var selectedType by remember(initialItem, defaultType) { mutableStateOf(initialItem?.type ?: defaultType) }
+    var text by remember(initialItem) { mutableStateOf(initialItem?.text.orEmpty()) }
+    val liveSecret = remember(text) { BotMemorySecretFilter.check(text) }
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = {
+            Text(
+                text = if (initialItem == null) bm("إضافة إلى الذاكرة", "Add to memory")
+                else bm("تعديل عنصر الذاكرة", "Edit memory item"),
+                fontWeight = FontWeight.Bold,
+            )
+        },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Text(
+                    text = bm("اختر النوع", "Category"),
+                    color = W.muted,
+                    fontSize = 12.sp,
+                    fontWeight = FontWeight.SemiBold,
+                )
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    BotMemoryType.entries.forEach { t ->
+                        BotFilterPill(
+                            label = t.label(en),
+                            selected = selectedType == t,
+                            accent = t.accentColor(),
+                            icon = t.icon(),
+                            onClick = { selectedType = t },
+                        )
+                    }
+                }
+                OutlinedTextField(
+                    value = text,
+                    onValueChange = { text = it.take(400) },
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("bot_memory_editor_input"),
+                    minLines = 2,
+                    maxLines = 5,
+                    shape = RoundedCornerShape(12.dp),
+                    placeholder = {
+                        Text(
+                            text = selectedType.desc(en),
+                            color = W.muted,
+                            fontSize = 13.sp,
+                        )
+                    },
+                )
+                if (liveSecret.blocked) {
+                    BotInlineErrorBanner(error = liveSecret.toArabicError())
+                } else if (error != null) {
+                    BotInlineErrorBanner(error = error)
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(
+                onClick = { onSave(selectedType, text.trim()) },
+                enabled = !busy && text.trim().length >= 3 && !liveSecret.blocked,
+                modifier = Modifier.testTag("bot_memory_editor_save"),
+            ) {
+                Text(
+                    text = if (busy) "…" else bm("حفظ", "Save"),
+                    fontWeight = FontWeight.Bold,
+                )
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss, enabled = !busy) {
+                Text(bm("إلغاء", "Cancel"), color = Ink)
+            }
+        },
+    )
+}
+
+// ── Shared Compact UI Building Blocks ────────────────────────────────────────
+
+@Composable
+internal fun BotFilterPill(
+    label: String,
+    selected: Boolean,
+    accent: Color,
+    icon: ImageVector? = null,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val bg = when {
+        selected -> accent.copy(alpha = if (IsDark) 0.26f else 0.15f)
+        else -> if (IsDark) Color(0x14FFFFFF) else Color(0x0D000000)
+    }
+    val fg = if (selected) accent else W.muted
+    val borderColor = if (selected) accent.copy(alpha = 0.48f) else W.line
+
+    Row(
+        modifier = modifier
+            .clip(RoundedCornerShape(999.dp))
+            .background(bg)
+            .border(1.dp, borderColor, RoundedCornerShape(999.dp))
+            .clickable(onClick = onClick)
+            .padding(horizontal = 11.dp, vertical = 6.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        if (icon != null) {
+            Icon(icon, contentDescription = null, tint = fg, modifier = Modifier.size(13.dp))
+            Spacer(Modifier.width(5.dp))
+        }
+        Text(
+            text = label,
+            color = if (selected && accent == W.ink) Ink else fg,
+            fontSize = 12.sp,
+            fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
+            maxLines = 1,
+        )
+    }
+}
+
+@Composable
+internal fun BotInlineErrorBanner(
+    error: BotArabicError,
+    modifier: Modifier = Modifier,
+) {
+    Row(
+        modifier = modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(14.dp))
+            .background(W.rose.copy(alpha = if (IsDark) 0.15f else 0.08f))
+            .border(1.dp, W.rose.copy(alpha = 0.30f), RoundedCornerShape(14.dp))
+            .padding(12.dp),
+        verticalAlignment = Alignment.Top,
+    ) {
+        Icon(Icons.Outlined.ErrorOutline, contentDescription = null, tint = W.rose, modifier = Modifier.size(18.dp))
+        Spacer(Modifier.width(8.dp))
+        Column(modifier = Modifier.weight(1f)) {
+            Text(error.message(Lang.en), color = Ink, fontSize = 12.5.sp, fontWeight = FontWeight.SemiBold, lineHeight = 18.sp)
+            if (error.nextStep(Lang.en).isNotBlank()) {
+                Text(error.nextStep(Lang.en), color = W.muted, fontSize = 11.5.sp, lineHeight = 16.sp, modifier = Modifier.padding(top = 2.dp))
+            }
+        }
+    }
+}

@@ -113,6 +113,47 @@ object BotFeatureFlags {
         return flagMap.any { (k, v) -> k.startsWith("NAJE_BOT_") && v }
     }
 
+    /**
+     * True when the server enables structured Bot Memory UI («شو بتعرف عني» + save suggestions, `P04-04`/`P04-05`).
+     * Respects explicit `NAJE_BOT_MEMORY` / `NAJE_BOT_MEMORY_UI` / `NAJE_BOT_MEMORY_API` overrides,
+     * falling back to [anyBotFlagEnabled]. Default OFF when no `NAJE_BOT_*` flags are active.
+     */
+    val memoryEnabled: Boolean
+        get() = isMemoryEnabled(flags)
+
+    fun isMemoryEnabled(flagMap: Map<String, Boolean>): Boolean {
+        flagMap["NAJE_BOT_MEMORY"]?.let { return it }
+        flagMap["NAJE_BOT_MEMORY_UI"]?.let { return it }
+        flagMap["NAJE_BOT_MEMORY_API"]?.let { return it }
+        return flagMap.any { (k, v) -> k.startsWith("NAJE_BOT_") && v }
+    }
+
+    /**
+     * True when the server enables the live Todos panel (`P04-08`).
+     * Respects explicit `NAJE_BOT_TODOS` / `NAJE_BOT_TASKS` overrides, falling back to [anyBotFlagEnabled].
+     */
+    val todosEnabled: Boolean
+        get() = isTodosEnabled(flags)
+
+    fun isTodosEnabled(flagMap: Map<String, Boolean>): Boolean {
+        flagMap["NAJE_BOT_TODOS"]?.let { return it }
+        flagMap["NAJE_BOT_TASKS"]?.let { return it }
+        return flagMap.any { (k, v) -> k.startsWith("NAJE_BOT_") && v }
+    }
+
+    /**
+     * True when the server enables the filtered Tasks & Queues screen (`P04-09`).
+     * Respects explicit `NAJE_BOT_TASKS` / `NAJE_BOT_TASKS_UI` overrides, falling back to [anyBotFlagEnabled].
+     */
+    val tasksScreenEnabled: Boolean
+        get() = isTasksScreenEnabled(flags)
+
+    fun isTasksScreenEnabled(flagMap: Map<String, Boolean>): Boolean {
+        flagMap["NAJE_BOT_TASKS"]?.let { return it }
+        flagMap["NAJE_BOT_TASKS_UI"]?.let { return it }
+        return flagMap.any { (k, v) -> k.startsWith("NAJE_BOT_") && v }
+    }
+
     fun isEnabled(key: String): Boolean = flags[key] == true
 
     fun clear() {
@@ -317,7 +358,8 @@ object BotApi {
                 "GET" -> rb.get()
                 "POST" -> rb.post((body ?: JSONObject()).toString().toRequestBody(JSON_MEDIA))
                 "PUT" -> rb.put((body ?: JSONObject()).toString().toRequestBody(JSON_MEDIA))
-                "DELETE" -> rb.delete((body ?: JSONObject()).toString().toRequestBody(JSON_MEDIA))
+                "PATCH" -> rb.patch((body ?: JSONObject()).toString().toRequestBody(JSON_MEDIA))
+                "DELETE" -> if (body != null) rb.delete(body.toString().toRequestBody(JSON_MEDIA)) else rb.delete()
                 else -> rb.method(method.uppercase(), body?.toString()?.toRequestBody(JSON_MEDIA))
             }
 
@@ -944,5 +986,171 @@ object BotApi {
             comingSoonAr = "سجل «شو صار» للمساعد الفرعي قريباً على حسابك.",
             comingSoonEn = "Sub-assistant transcript is coming soon.",
         ) { json -> parseBotTranscriptPage(json, fallbackSubagentId = cleanId, requestedPage = clampedPage) }
+    }
+
+    // ── Bot Memory CRUD & Export (P04-04) ────────────────────────────────────
+
+    /** `GET /api/bot/memory` — lists user memories optionally filtered by type (`world|profile|behavior|workstream`). */
+    suspend fun listMemories(
+        type: BotMemoryType? = null,
+        query: String? = null,
+        botId: String? = null,
+        limit: Int = 100,
+    ): BotApiResult<List<BotMemoryItem>> {
+        val url = buildUrl(
+            "/api/bot/memory",
+            mapOf(
+                "type" to type?.wire,
+                "q" to query?.trim()?.takeIf { it.isNotEmpty() },
+                "botId" to botId?.trim()?.takeIf { it.isNotEmpty() },
+                "limit" to limit.coerceIn(1, 200).toString(),
+            ),
+        )
+        return executeJson(
+            method = "GET",
+            url = url,
+            comingSoonAr = "شاشة «شو بتعرف عني» والذاكرة المصنّفة قريباً على حسابك.",
+            comingSoonEn = "Structured Bot Memory («What you know about me») is coming soon.",
+        ) { json -> parseBotMemoryList(json) }
+    }
+
+    /** `POST /api/bot/memory` — creates a new typed memory item after client-side secret screening (`P04-03`). */
+    suspend fun createMemory(
+        type: BotMemoryType,
+        text: String,
+        source: String = "manual",
+        botId: String? = null,
+        projectId: String? = null,
+    ): BotApiResult<BotMemoryItem> {
+        val cleanText = text.trim()
+        if (cleanText.length < 3) {
+            return BotApiResult.Error(
+                BotArabicError(
+                    code = "invalid_input",
+                    messageAr = "النص قصير جداً. اكتب معلومة واضحة ليحفظها ناجي.",
+                    nextStepAr = "أضف بضع كلمات تصف المعلومة أو التفضيل.",
+                    messageEn = "Memory text is too short.",
+                    nextStepEn = "Enter a short, clear note to save.",
+                    retryable = false,
+                ),
+                400,
+            )
+        }
+        val secretCheck = BotMemorySecretFilter.check(cleanText)
+        if (secretCheck.blocked) {
+            return BotApiResult.Error(secretCheck.toArabicError(), 400)
+        }
+        val body = JSONObject()
+            .put("type", type.wire)
+            .put("text", cleanText)
+            .put("source", source)
+        if (!botId.isNullOrBlank() || !projectId.isNullOrBlank()) {
+            body.put(
+                "scope",
+                JSONObject().apply {
+                    botId?.trim()?.takeIf { it.isNotEmpty() }?.let { put("botId", it) }
+                    projectId?.trim()?.takeIf { it.isNotEmpty() }?.let { put("projectId", it) }
+                },
+            )
+        }
+        return executeJson(
+            method = "POST",
+            url = buildUrl("/api/bot/memory"),
+            body = body,
+            comingSoonAr = "حفظ الذاكرة المصنّفة قريباً على حسابك.",
+            comingSoonEn = "Saving structured memory is coming soon.",
+        ) { json ->
+            val obj = json.optJSONObject("item") ?: json.optJSONObject("memory") ?: json
+            parseBotMemoryItem(obj) ?: BotMemoryItem(
+                id = obj.optString("id").ifBlank { "mem_${System.currentTimeMillis()}" },
+                type = type,
+                text = sanitizeBotCopy(cleanText),
+                source = source,
+                createdAt = System.currentTimeMillis(),
+                updatedAt = System.currentTimeMillis(),
+            )
+        }
+    }
+
+    /** `PATCH /api/bot/memory/:id` — updates an existing memory item's text and/or type. */
+    suspend fun updateMemory(
+        memoryId: String,
+        text: String,
+        type: BotMemoryType? = null,
+    ): BotApiResult<BotMemoryItem> {
+        val cleanId = memoryId.trim()
+        val cleanText = text.trim()
+        if (cleanId.isEmpty() || cleanText.length < 3) {
+            return BotApiResult.Error(BotArabicErrors.resolve(code = "invalid_input"), 400)
+        }
+        val secretCheck = BotMemorySecretFilter.check(cleanText)
+        if (secretCheck.blocked) {
+            return BotApiResult.Error(secretCheck.toArabicError(), 400)
+        }
+        val safeId = URLEncoder.encode(cleanId, "UTF-8")
+        val body = JSONObject().put("text", cleanText).apply {
+            type?.let { put("type", it.wire) }
+        }
+        return executeJson(
+            method = "PATCH",
+            url = buildUrl("/api/bot/memory/$safeId"),
+            body = body,
+            comingSoonAr = "تعديل الذاكرة قريباً على حسابك.",
+            comingSoonEn = "Memory editing is coming soon.",
+        ) { json ->
+            val obj = json.optJSONObject("item") ?: json.optJSONObject("memory") ?: json
+            parseBotMemoryItem(obj) ?: BotMemoryItem(
+                id = cleanId,
+                type = type ?: BotMemoryType.PROFILE,
+                text = sanitizeBotCopy(cleanText),
+                source = "manual",
+                updatedAt = System.currentTimeMillis(),
+            )
+        }
+    }
+
+    /** `DELETE /api/bot/memory/:id` — removes a memory item so it disappears from recall immediately. */
+    suspend fun deleteMemory(memoryId: String): BotApiResult<Boolean> {
+        val cleanId = memoryId.trim()
+        if (cleanId.isEmpty()) {
+            return BotApiResult.Error(BotArabicErrors.resolve(code = "invalid_input"), 400)
+        }
+        val safeId = URLEncoder.encode(cleanId, "UTF-8")
+        return executeJson(
+            method = "DELETE",
+            url = buildUrl("/api/bot/memory/$safeId"),
+            comingSoonAr = "حذف عناصر الذاكرة قريباً على حسابك.",
+            comingSoonEn = "Memory deletion is coming soon.",
+        ) { json ->
+            json.optBoolean("deleted", json.optBoolean("ok", true))
+        }
+    }
+
+    /**
+     * `GET /api/bot/memory/export` (falling back to `GET /api/bot/memory?format=json&export=1`)
+     * returning a structured JSON export bundle of the user's memories.
+     */
+    suspend fun exportMemories(type: BotMemoryType? = null): BotApiResult<JSONObject> {
+        val primary = executeJson(
+            method = "GET",
+            url = buildUrl("/api/bot/memory/export", mapOf("type" to type?.wire)),
+            comingSoonAr = "تصدير الذاكرة قريباً على حسابك.",
+            comingSoonEn = "Memory export is coming soon.",
+        ) { it }
+        if (primary !is BotApiResult.ComingSoon) return primary
+
+        return executeJson(
+            method = "GET",
+            url = buildUrl(
+                "/api/bot/memory",
+                mapOf(
+                    "type" to type?.wire,
+                    "format" to "json",
+                    "export" to "1",
+                ),
+            ),
+            comingSoonAr = "تصدير الذاكرة قريباً على حسابك.",
+            comingSoonEn = "Memory export is coming soon.",
+        ) { it }
     }
 }

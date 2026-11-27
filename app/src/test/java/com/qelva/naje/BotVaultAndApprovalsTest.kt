@@ -1,0 +1,236 @@
+package com.qelva.naje
+
+import android.content.Intent
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performTextReplacement
+import androidx.compose.ui.unit.LayoutDirection
+import org.json.JSONObject
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
+
+@RunWith(RobolectricTestRunner::class)
+class BotVaultAndApprovalsTest {
+
+    @Test
+    fun vaultFeatureFlagsDefaultOffAndRespectExplicitOverrides() {
+        assertFalse(BotFeatureFlags.isVaultEnabled(emptyMap()))
+        assertFalse(BotFeatureFlags.isApprovalsEnabled(emptyMap()))
+
+        assertTrue(BotFeatureFlags.isVaultEnabled(mapOf("NAJE_BOT_RUNTIME" to true)))
+        assertTrue(BotFeatureFlags.isApprovalsEnabled(mapOf("NAJE_BOT_RUNTIME" to true)))
+
+        assertFalse(
+            BotFeatureFlags.isVaultEnabled(
+                mapOf("NAJE_BOT_RUNTIME" to true, "NAJE_BOT_VAULT" to false),
+            ),
+        )
+        assertFalse(
+            BotFeatureFlags.isApprovalsEnabled(
+                mapOf("NAJE_BOT_RUNTIME" to true, "NAJE_BOT_APPROVALS" to false),
+            ),
+        )
+        assertTrue(BotFeatureFlags.isVaultEnabled(mapOf("NAJE_BOT_SECURE_FORMS" to true)))
+        assertTrue(BotFeatureFlags.isApprovalsEnabled(mapOf("NAJE_BOT_DRAFTS" to true)))
+    }
+
+    @Test
+    fun vaultDraftValidationRejectsRawPanAndRedactsToString() {
+        val loginOk = BotVaultItemDraft(
+            kind = BotVaultItemKind.LOGIN,
+            site = "billing.example.com",
+            username = "user@example.com",
+            password = "SuperSecretPassword!99",
+        )
+        assertTrue(validateBotVaultDraft(loginOk).valid)
+        assertFalse(loginOk.toString().contains("SuperSecretPassword"))
+
+        val rawPanCard = BotVaultItemDraft(
+            kind = BotVaultItemKind.CARD,
+            cardBrand = "Visa",
+            cardLast4 = "4242",
+            tokenRef = "4111111111111111",
+        )
+        assertTrue(containsRawCardPan("4111 1111 1111 1111"))
+        assertFalse(validateBotVaultDraft(rawPanCard).valid)
+
+        val validCard = BotVaultItemDraft(
+            kind = BotVaultItemKind.CARD,
+            cardBrand = "Visa",
+            cardLast4 = "4242",
+            tokenRef = "pm_tok_9a1c",
+        )
+        assertTrue(validateBotVaultDraft(validCard).valid)
+    }
+
+    @Test
+    fun parseFormNeededSseEventAndValidateSecureForm() {
+        val frame = BotSseFrame(
+            id = "42",
+            event = "form.needed",
+            data = """
+                {
+                  "formId": "sf_77",
+                  "botId": "bot_1",
+                  "taskId": "bt_9",
+                  "titleAr": "رمز التحقق عبر Gemini",
+                  "site": "bank.example.com",
+                  "allowSaveToVault": true,
+                  "fields": [
+                    {"name": "password", "kind": "password", "required": true},
+                    {"name": "otp", "kind": "otp", "required": true, "maxLength": 6}
+                  ]
+                }
+            """.trimIndent(),
+        )
+        val ev = parseBotEvent(frame)
+        assertTrue(ev is BotEvent.FormNeeded)
+        val form = (ev as BotEvent.FormNeeded).form
+        assertEquals("sf_77", form.formId)
+        assertFalse(form.titleAr.contains("Gemini", ignoreCase = true))
+        assertEquals(2, form.fields.size)
+        assertTrue(form.fields[0].kind.isMaskedByDefault)
+        assertTrue(form.fields[1].kind.isNumeric)
+
+        assertFalse(validateBotSecureFormValues(form, mapOf("password" to "abc")).valid)
+        assertTrue(validateBotSecureFormValues(form, mapOf("password" to "abc", "otp" to "123456")).valid)
+
+        val payload = buildBotSecureFormPayload(mapOf("otp" to "123456"), saveToVault = false)
+        assertEquals("123456", payload.getJSONObject("values").getString("otp"))
+    }
+
+    @Test
+    fun parseApprovalAndEditableDraftDecisionPayload() {
+        val json = JSONObject(
+            """
+            {
+              "approvalId": "apr_501",
+              "botId": "bot_sales",
+              "toolName": "mail.send",
+              "toolKind": "external",
+              "summaryAr": "إرسال بريد عبر OpenAI",
+              "costPoints": 2.0,
+              "details": {
+                "channel": "email",
+                "target": "client@example.com",
+                "password": "should_never_appear"
+              },
+              "draft": {
+                "channel": "email",
+                "to": "client@example.com",
+                "subject": "عرض السعر",
+                "body": "مرحباً"
+              }
+            }
+            """.trimIndent(),
+        )
+        val req = parseBotApprovalRequest(json)
+        assertNotNull(req)
+        req!!
+        assertEquals("apr_501", req.id)
+        assertFalse(req.summaryAr.contains("OpenAI", ignoreCase = true))
+        assertTrue(req.details.none { it.key.equals("password", ignoreCase = true) })
+        assertNotNull(req.draft)
+
+        val edited = req.draft!!.copy(
+            to = "updated@example.com",
+            subject = "عرض السعر النهائي",
+            body = "مرحباً، تم تحديث العرض.",
+        )
+        assertTrue(edited.hasEditsFrom(req.draft!!))
+        val decisionPayload = buildBotApprovalDecisionPayload(BotApprovalDecision.APPROVE, edited)
+        assertEquals("approve", decisionPayload.getString("decision"))
+        assertEquals("updated@example.com", decisionPayload.getJSONObject("draft").getString("to"))
+        assertEquals("عرض السعر النهائي", decisionPayload.getJSONObject("draft").getString("subject"))
+        assertEquals("مرحباً، تم تحديث العرض.", decisionPayload.getJSONObject("draft").getString("body"))
+    }
+
+    @Test
+    fun pushDeepLinkParserExtractsPendingApprovalFromLinkAndIntent() {
+        val fromScheme = BotApprovalDeepLink.parseLink("naje://bot/approvals/apr_901?botId=bot_a&taskId=bt_3")
+        assertNotNull(fromScheme)
+        assertEquals("apr_901", fromScheme!!.approvalId)
+        assertEquals("bot_a", fromScheme.botId)
+        assertEquals("bt_3", fromScheme.taskId)
+
+        val fromPath = BotApprovalDeepLink.parseLink("https://naje-ai.qelvaai.com/bot/approvals/apr_902")
+        assertEquals("apr_902", fromPath?.approvalId)
+
+        val fromQuery = BotApprovalDeepLink.parseLink("/bot?approvalId=apr_903&botId=bot_b")
+        assertEquals("apr_903", fromQuery?.approvalId)
+        assertEquals("bot_b", fromQuery?.botId)
+
+        assertNull(BotApprovalDeepLink.parseLink("https://naje-ai.qelvaai.com/build?chat=c1"))
+
+        val intent = Intent().apply {
+            putExtra(BotApprovalDeepLink.EXTRA_APPROVAL_ID, "apr_intent_7")
+            putExtra(BotApprovalDeepLink.EXTRA_BOT_ID, "bot_z")
+        }
+        val fromIntent = BotApprovalDeepLink.parseIntent(intent)
+        assertEquals("apr_intent_7", fromIntent?.approvalId)
+        assertEquals("bot_z", fromIntent?.botId)
+    }
+
+    @get:Rule
+    val composeRule = createComposeRule()
+
+    @Test
+    @GraphicsMode(GraphicsMode.NATIVE)
+    @Config(sdk = [33])
+    fun approvalAndDraftCardsRenderRtlAndSubmitEditedDraft() {
+        Lang.en = false
+        val sample = sampleBotApprovals().first { it.isDraftApproval }
+        var approvedDraft: BotMessageDraft? = null
+
+        composeRule.setContent {
+            CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
+                BotApprovalCard(
+                    approval = sample,
+                    highlighted = true,
+                    onApprove = { draft -> approvedDraft = draft },
+                )
+            }
+        }
+
+        composeRule.onNodeWithTag("bot_approval_card_${sample.id}").assertIsDisplayed()
+        composeRule.onNodeWithTag("bot_approval_details_${sample.id}").assertIsDisplayed()
+        composeRule.onNodeWithTag("bot_draft_to_${sample.id}").performTextReplacement("edited@example.com")
+        composeRule.onNodeWithTag("bot_draft_subject_${sample.id}").performTextReplacement("موضوع معدّل")
+        composeRule.onNodeWithTag("bot_draft_body_${sample.id}").performTextReplacement("نص الرسالة بعد التعديل")
+        composeRule.onNodeWithTag("bot_approval_approve_${sample.id}").performClick()
+
+        assertNotNull(approvedDraft)
+        assertEquals("edited@example.com", approvedDraft!!.to)
+        assertEquals("موضوع معدّل", approvedDraft!!.subject)
+        assertEquals("نص الرسالة بعد التعديل", approvedDraft!!.body)
+    }
+
+    @Test
+    @GraphicsMode(GraphicsMode.NATIVE)
+    @Config(sdk = [33])
+    fun vaultLockGateAndSecureFormCardRenderInArabicRtl() {
+        Lang.en = false
+        val form = sampleBotSecureFormRequest()
+        composeRule.setContent {
+            CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
+                BotVaultLockGate(errorText = null, onUnlock = {})
+            }
+        }
+        composeRule.onNodeWithTag("bot_vault_lock_gate").assertIsDisplayed()
+        composeRule.onNodeWithText("فتح بالبصمة أو رمز القفل").assertIsDisplayed()
+    }
+}

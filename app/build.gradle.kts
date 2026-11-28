@@ -123,3 +123,160 @@ val checkManifestPermissions by tasks.registering {
 tasks.matching { it.name == "check" }.configureEach {
   dependsOn(checkManifestPermissions)
 }
+
+val checkVendorStrings by tasks.registering {
+  group = "verification"
+  description = "Fails if user-visible strings XML or non-admin Kotlin UI contain AI model/vendor names (P12-10)."
+  val overrideResDir = providers.gradleProperty("vendorGuardResDir")
+  val overrideKotlinDir = providers.gradleProperty("vendorGuardKotlinDir")
+  val defaultResDir = file("src/main/res")
+  val defaultKotlinDir = file("src/main/java/com/qelva/naje")
+  doLast {
+    val resDir = if (overrideResDir.isPresent) file(overrideResDir.get()) else defaultResDir
+    val kotlinDir = if (overrideKotlinDir.isPresent) file(overrideKotlinDir.get()) else defaultKotlinDir
+
+    val bannedVendorRe = Regex(
+      """(?:\b(?:gemini|gpt(?:-\d[\w.-]*)?|openai|chatgpt|claude|anthropic|llama|mistral|deepseek|grok|imagen|veo|flux|elevenlabs|vertex(?:\s+ai)?|palm|bard|perplexity|cohere|midjourney|sora|dall-?e|qwen|sonnet|opus|haiku|google\s+ai(?:\s+studio)?|google\s+cloud|google\s+grounding|google\s+adk|google)\b|جيميني|جيمناي|أوبن\s*إيه\s*آي|كلود|غروك|جروك|شات\s*جي\s*بي\s*تي|محرك\s*بحث\s*جوجل|جوجل\s*كلاود|جوجل\s*إيه\s*آي)""",
+      RegexOption.IGNORE_CASE,
+    )
+    val allowedPlatformGoogleRe = Regex(
+      """(?:Google\s+Play|Google\s+Workspace|Google\s+Drive|Google\s+Docs|Google\s+Sheets|Google\s+Slides|Google\s+Forms|Google\s+Keep(?:/Note)?|Google\s+OAuth|Google\s+Connectors?|Google\s*/\s*Drive|Open\s+in\s+Google|Continue\s+with\s+Google|No\s+Google\s+account|Connect\s+your\s+Google\s+account|موصلات\s+Google|فتح\s+في\s+Google|حساب\s+Google|باستخدام\s+Google|مع\s+Google)""",
+      RegexOption.IGNORE_CASE,
+    )
+    val adminFileRe = Regex("""^Admin.*\.kt$""")
+    val scrubberFiles = setOf("L10n.kt", "BotEvents.kt", "Dictation.kt", "AiStudio.kt", "Campaign.kt")
+    val internalWireIds = setOf("veo", "veo-lite", "veo-pro", "veo-ultra", "veo-3.1", "veo-3.1-lite", "gemini-2.5", "google")
+    val allowedLiteralsByFile = mapOf(
+      "BuildSettingsSeo.kt" to setOf(
+        "Google search preview",
+        "معاينة نتيجة جوجل",
+        "Optimize appearance in Google and social media",
+      ),
+      "WebChat.kt" to setOf("An auth form with a Google button."),
+    )
+    val stringLitRe = Regex(""""([^"\\]*(?:\\.[^"\\]*)*)"""")
+    val debugLogLineRe = Regex("""\b(?:Log\.[dvie]|dlog|println)\s*\(""")
+
+    fun findBanned(text: String): String? =
+      bannedVendorRe.find(allowedPlatformGoogleRe.replace(text, ""))?.value
+
+    val violations = mutableListOf<String>()
+    val dbf = DocumentBuilderFactory.newInstance()
+
+    // 1. Scan Android string XML resources
+    if (resDir.isDirectory) {
+      val xmlFiles = resDir.walkTopDown()
+        .filter { it.isFile && it.name.startsWith("strings") && it.extension == "xml" }
+        .sortedBy { it.path }
+        .toList()
+      for (xmlFile in xmlFiles) {
+        val doc = dbf.newDocumentBuilder().parse(xmlFile)
+        val children = doc.documentElement.childNodes
+        for (i in 0 until children.length) {
+          val el = children.item(i) as? Element ?: continue
+          val name = el.getAttribute("name").trim()
+          if (name.startsWith("admin_")) continue
+          when (el.tagName) {
+            "string" -> {
+              val text = el.textContent.orEmpty()
+              findBanned(text)?.let { hit ->
+                violations += "${xmlFile.parentFile.name}/${xmlFile.name} <string name=\"$name\">: banned vendor/model term '$hit'"
+              }
+            }
+            "string-array", "plurals" -> {
+              val items = el.getElementsByTagName("item")
+              for (j in 0 until items.length) {
+                val text = items.item(j).textContent.orEmpty()
+                findBanned(text)?.let { hit ->
+                  violations += "${xmlFile.parentFile.name}/${xmlFile.name} <${el.tagName} name=\"$name\">: banned vendor/model term '$hit'"
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+
+    // 2. Scan non-admin Kotlin Compose UI string literals
+    if (kotlinDir.isDirectory) {
+      val ktFiles = kotlinDir.walkTopDown()
+        .filter { it.isFile && it.extension == "kt" }
+        .sortedBy { it.path }
+        .toList()
+      for (ktFile in ktFiles) {
+        val fname = ktFile.name
+        if (adminFileRe.matches(fname)) continue
+        val fileAllowed = allowedLiteralsByFile[fname].orEmpty()
+        var inBlockComment = false
+        val lines = ktFile.readLines()
+        for (idx in lines.indices) {
+          val rawLine = lines[idx]
+          val lineno = idx + 1
+          if (rawLine.contains("vendor-guard-allow: admin")) continue
+          var line = rawLine
+          if (inBlockComment) {
+            val endIdx = line.indexOf("*/")
+            if (endIdx >= 0) {
+              line = line.substring(endIdx + 2)
+              inBlockComment = false
+            } else {
+              continue
+            }
+          }
+          while (line.contains("/*")) {
+            val startIdx = line.indexOf("/*")
+            val endIdx = line.indexOf("*/", startIdx + 2)
+            if (endIdx >= 0) {
+              line = line.substring(0, startIdx) + line.substring(endIdx + 2)
+            } else {
+              line = line.substring(0, startIdx)
+              inBlockComment = true
+              break
+            }
+          }
+          val code = line.replace(Regex("""(?<!:)//.*$"""), "")
+          val isScrubber = fname in scrubberFiles && (
+            code.contains("Regex(") ||
+              code.contains("to \"Naje") ||
+              code.contains("to \"ناجي\"") ||
+              code.contains("SCRUB") ||
+              code.contains("BRAND") ||
+              code.contains("(?i)") ||
+              code.contains("(?:") ||
+              code.contains("naje_adk_computer_agent") ||
+              code.contains("speech\\.googleapis")
+            )
+          if (isScrubber) continue
+          if (debugLogLineRe.containsMatchIn(code)) continue
+          for (m in stringLitRe.findAll(code)) {
+            val lit = m.groupValues[1]
+            if (lit in fileAllowed) continue
+            if (lit.lowercase() in internalWireIds) continue
+            if (lit.contains("http://") || lit.contains("https://") || lit.startsWith("/api/")) continue
+            if (lit.contains("com.google.") || lit.contains("googleapis.com") || lit.contains("play-services") || lit.contains("android.permission.")) continue
+            findBanned(lit)?.let { hit ->
+              violations += "$fname:$lineno: banned vendor/model term '$hit' in \"${lit.take(100)}\""
+            }
+          }
+        }
+      }
+    }
+
+    if (violations.isNotEmpty()) {
+      throw GradleException(
+        "Vendor/model strings guard FAILED (P12-10):\n" + violations.joinToString("\n") { "  - $it" }
+      )
+    }
+    logger.lifecycle("checkVendorStrings PASSED (user-visible strings & non-admin Kotlin UI clean).")
+  }
+}
+
+val checkNajeGuards by tasks.registering {
+  group = "verification"
+  description = "Runs all Naje Bot security & copy guards (manifest permissions + vendor strings)."
+  dependsOn(checkManifestPermissions, checkVendorStrings)
+}
+
+tasks.matching { it.name == "check" }.configureEach {
+  dependsOn(checkVendorStrings)
+}

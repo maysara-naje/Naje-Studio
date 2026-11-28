@@ -300,8 +300,8 @@ fun bidiIsolate(s: String): String = if (s.isBlank()) s else "\u2068${keepLatn(s
 fun humanError(t: Throwable, fallbackAr: String = "صار شي غلط — جرّب مرة ثانية", fallbackEn: String = "Something went wrong — try again"): String {
     val m = (t as? ApiError)?.message ?: t.message.orEmpty()
     if (Regex("""(?i)billing account|outstanding balance|PERMISSION_DENIED|projects/\d{6,}""").containsMatchIn(m)) {
-        return if (Lang.en) "Image and video generation is paused until the service's Google billing is settled. Your Naje balance was not charged."
-        else "توليد الصور والفيديو واقف لين ما تنحل فوترة Google الخاصة بالخدمة. رصيدك في ناجي ما انخصم."
+        return if (Lang.en) "Image and video generation is temporarily paused for service maintenance. Your Naje balance was not charged."
+        else "توليد الصور والفيديو متوقّف مؤقتاً لصيانة الخدمة. رصيدك في ناجي ما انخصم."
     }
     // Never surface bots_offline / VM-not-enabled as a chat "connection failed".
     if (m.contains("bots_offline", ignoreCase = true) ||

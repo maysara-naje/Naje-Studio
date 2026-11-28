@@ -261,7 +261,7 @@
   <string name="s_4bdb41fd" formatted="false">أسلوب كاميرا محمولة مهتزة يوحي بتوتر وترقب توثيقي مرعب.</string>
   <string name="s_4c035d7e" formatted="false">كتابة المقالات والخطابات والبريد الإلكتروني بأسلوب احترافي رفيع.</string>
   <string name="s_4c667e8e" formatted="false">مهام متعددة الخطوات: خطة واضحة، سعر قبل البدء، وتنفيذ أداة أداة.</string>
-  <string name="s_4d165365" formatted="false">الوصول للنتائج الحية والمصادر الحديثة عبر محرك بحث جوجل المباشر.</string>
+  <string name="s_4d165365" formatted="false">الوصول للنتائج الحية والمصادر الحديثة عبر محرك البحث المباشر.</string>
   <string name="s_4d3dea65" formatted="false">فشل إضافة الذاكرة</string>
   <string name="s_4d91be93" formatted="false">تيك توك</string>
   <string name="s_4da1e1d4" formatted="false">وصول حصري إلى Naje Agent — وكيلك الذكي لتنفيذ المهام</string>
@@ -526,7 +526,7 @@
   <string name="s_97caf447" formatted="false">وصول كامل إلى Creatively</string>
   <string name="s_97cd0d04" formatted="false">حكيم وهادئ - أسلوب تعليمي ورزين</string>
   <string name="s_97f49e10" formatted="false">حوّل ملف Excel لتقرير PDF مع رسوم بيانية</string>
-  <string name="s_982bdb20" formatted="false">بحث مباشر في Google Grounding</string>
+  <string name="s_982bdb20" formatted="false">بحث مباشر في الويب</string>
   <string name="s_98b5984f" formatted="false">المظهر</string>
   <string name="s_9932cca0" formatted="false">إغلاق</string>
   <string name="s_993f22e5" formatted="false">ما في نت هلأ: عم نعرض النسخة المحفوظة عالجهاز. اسحب لتحت لنجرب كمان مرة</string>
@@ -875,7 +875,7 @@
   <string name="s_f54beaa5" formatted="false">الملف كبير</string>
   <string name="s_f553e839" formatted="false">تمت إضافة الذاكرة واستخلاص الملخص الذكي</string>
   <string name="s_f56daecb" formatted="false">بحث مباشر</string>
-  <string name="s_f589b18d" formatted="false">بحث مباشر في Google</string>
+  <string name="s_f589b18d" formatted="false">بحث مباشر في الويب</string>
   <string name="s_f58f599d" formatted="false">فيديو</string>
   <string name="s_f5d786c4" formatted="false">حماسي</string>
   <string name="s_f61e7772" formatted="false">مخططات وجداول</string>

@@ -261,7 +261,7 @@
   <string name="s_4bdb41fd" formatted="false">A shaky handheld camera that feels tense, watchful, and frighteningly documentary.</string>
   <string name="s_4c035d7e" formatted="false">Articles, letters, and email in a high professional register.</string>
   <string name="s_4c667e8e" formatted="false">Multi-step tasks: a clear plan, price before starting, and tool-by-tool execution.</string>
-  <string name="s_4d165365" formatted="false">Live results and recent sources through Google search.</string>
+  <string name="s_4d165365" formatted="false">Live results and recent sources through live web search.</string>
   <string name="s_4d3dea65" formatted="false">Failed to add memory</string>
   <string name="s_4d91be93" formatted="false">TikTok</string>
   <string name="s_4da1e1d4" formatted="false">Exclusive access to Naje Agent — your smart agent for completing tasks</string>
@@ -526,7 +526,7 @@
   <string name="s_97caf447" formatted="false">Full access to Creatively</string>
   <string name="s_97cd0d04" formatted="false">Wise and calm — teaching style</string>
   <string name="s_97f49e10" formatted="false">Turn an Excel file into a PDF report with charts</string>
-  <string name="s_982bdb20" formatted="false">Live Google grounding search</string>
+  <string name="s_982bdb20" formatted="false">Live web search</string>
   <string name="s_98b5984f" formatted="false">Appearance</string>
   <string name="s_9932cca0" formatted="false">Close</string>
   <string name="s_993f22e5" formatted="false">Offline: showing the copy saved on this device. Pull down to retry</string>
@@ -875,7 +875,7 @@
   <string name="s_f54beaa5" formatted="false">File too large</string>
   <string name="s_f553e839" formatted="false">Memory added and smart summary extracted</string>
   <string name="s_f56daecb" formatted="false">Live search</string>
-  <string name="s_f589b18d" formatted="false">Live Google search</string>
+  <string name="s_f589b18d" formatted="false">Live web search</string>
   <string name="s_f58f599d" formatted="false">Video</string>
   <string name="s_f5d786c4" formatted="false">Energetic</string>
   <string name="s_f61e7772" formatted="false">Charts and tables</string>

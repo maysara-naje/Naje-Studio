@@ -1,9 +1,12 @@
 package com.qelva.naje
 
 import android.app.Application
+import android.app.LocaleManager
 import android.content.Context
 import android.content.res.Configuration
 import android.content.res.Resources
+import android.os.Build
+import android.os.LocaleList
 import java.util.Locale
 
 /** App-wide language: "ar" (default, RTL) or "en" (LTR). Strings live in res/values (ar) and res/values-en. */
@@ -17,14 +20,81 @@ object L10n {
         return base.createConfigurationContext(cfg)
     }
     fun apply(ctx: Context, code: String = code(ctx)) { res0 = wrap(ctx, code).resources; Lang.en = code == "en" }
-    fun set(ctx: Context, code: String) { ctx.getSharedPreferences("naje", Context.MODE_PRIVATE).edit().putString("lang", code).commit(); apply(ctx.applicationContext, code) }
+    fun set(ctx: Context, code: String) {
+        val safe = AppLocale.normalize(code)
+        ctx.getSharedPreferences("naje", Context.MODE_PRIVATE).edit().putString("lang", safe).commit()
+        apply(ctx.applicationContext, safe)
+        AppLocale.push(ctx.applicationContext, safe)
+    }
+
+    /**
+     * Cold start: follow an explicit per-app language from the system (API 33+),
+     * otherwise keep the in-app choice and publish it so system settings show it.
+     * Screenshot runs skip the system write — they call [apply] with an explicit code.
+     */
+    fun boot(ctx: Context) {
+        if (Build.FINGERPRINT == "robolectric") { apply(ctx); return }
+        adopt(ctx)
+        AppLocale.push(ctx, code(ctx))
+    }
+
+    /** Read the system per-app choice into the in-app toggle. Does not write back. */
+    fun adopt(ctx: Context) {
+        val stored = code(ctx)
+        val sys = AppLocale.readSystem(ctx)
+        val resolved = if (sys == null) AppLocale.normalize(stored) else AppLocale.resolve(sys, stored)
+        if (resolved != stored) ctx.getSharedPreferences("naje", Context.MODE_PRIVATE).edit().putString("lang", resolved).commit()
+        apply(ctx, resolved)
+    }
+}
+
+/**
+ * Android 13+ per-app language. Empty system list means "no explicit choice yet"
+ * and the stored in-app value stays. "ar" / "en" from the system win over the stored value.
+ */
+object AppLocale {
+    fun normalize(code: String?): String {
+        val c = code?.lowercase()?.substringBefore('-')?.substringBefore('_').orEmpty()
+        return if (c == "en") "en" else "ar"
+    }
+
+    fun resolve(systemLanguage: String?, stored: String): String {
+        val sys = systemLanguage?.lowercase()?.substringBefore('-')?.substringBefore('_')?.takeIf { it.isNotBlank() }
+        return when (sys) {
+            "en", "ar" -> sys
+            else -> normalize(stored)
+        }
+    }
+
+    fun readSystem(ctx: Context): String? {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) return null
+        if (Build.FINGERPRINT == "robolectric") return null
+        return runCatching {
+            val lm = ctx.getSystemService(LocaleManager::class.java) ?: return null
+            val list = lm.applicationLocales
+            if (list.isEmpty) null else list.get(0).language
+        }.getOrNull()
+    }
+
+    fun push(ctx: Context, code: String) {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) return
+        if (Build.FINGERPRINT == "robolectric") return
+        val want = normalize(code)
+        runCatching {
+            val lm = ctx.getSystemService(LocaleManager::class.java) ?: return
+            val cur = lm.applicationLocales
+            val have = if (cur.isEmpty) null else cur.get(0).language
+            if (have == want) return
+            lm.applicationLocales = LocaleList.forLanguageTags(want)
+        }
+    }
 }
 
 fun tr(id: Int): String = runCatching { L10n.res.getString(id) }.getOrDefault("")
 fun tr(id: Int, vararg a: Any?): String = runCatching { L10n.res.getString(id, *a) }.getOrDefault("")
 
 class NajeApp : Application(), coil.ImageLoaderFactory {
-    override fun onCreate() { super.onCreate(); L10n.apply(this); Net.ensure(this) }
+    override fun onCreate() { super.onCreate(); L10n.boot(this); Net.ensure(this) }
     override fun newImageLoader(): coil.ImageLoader = coil.ImageLoader.Builder(this)
         .memoryCache { coil.memory.MemoryCache.Builder(this).maxSizePercent(0.25).build() }
         .diskCache { coil.disk.DiskCache.Builder().directory(cacheDir.resolve("image_cache")).maxSizePercent(0.02).build() }

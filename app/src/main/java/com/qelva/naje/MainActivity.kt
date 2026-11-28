@@ -45,7 +45,9 @@ import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.unit.Density
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
@@ -98,7 +100,7 @@ enum class Tab(private val k: Int) { Chat(R.string.s_4447dd0d), Studios(R.string
 
 class MainActivity : ComponentActivity() {
     private var skipEntry = false
-    override fun attachBaseContext(base: android.content.Context) { super.attachBaseContext(L10n.wrap(base)) }
+    override fun attachBaseContext(base: android.content.Context) { L10n.adopt(base); super.attachBaseContext(L10n.wrap(base)) }
 
     /** Every time the app comes to the front: wake the server (and refresh the sign-in token) before the first message. */
     override fun onStart() { super.onStart(); if (!BuildConfig.DEBUG || intent?.getBooleanExtra("preview", false) != true) Backend.warm() }
@@ -175,8 +177,9 @@ fun NajeRoot(preview: Boolean, args: StartArgs) {
                 androidx.lifecycle.Lifecycle.Event.ON_START -> {
                     MotionClock.foreground = true
                     if (!preview) BgGenJobs.nudge(ctx)
+                    AppLock.onForeground(preview)
                 }
-                androidx.lifecycle.Lifecycle.Event.ON_STOP -> { MotionClock.foreground = false; if (!preview) LastChat.markLeft(ctx) }
+                androidx.lifecycle.Lifecycle.Event.ON_STOP -> { MotionClock.foreground = false; if (!preview) LastChat.markLeft(ctx); AppLock.onBackground(ctx.findActivity(), preview) }
                 else -> {}
             }
         }
@@ -186,7 +189,8 @@ fun NajeRoot(preview: Boolean, args: StartArgs) {
     CompositionLocalProvider(LocalLayoutDirection provides (if (Lang.en) LayoutDirection.Ltr else LayoutDirection.Rtl), LocalStill provides preview) {
         val scheme = if (dark) DarkC else LightC
         MaterialTheme(colorScheme = scheme, typography = NajeType) {
-            CompositionLocalProvider(androidx.compose.material3.LocalRippleConfiguration provides null, androidx.compose.foundation.LocalIndication provides NajePress) {
+            val sysDensity = LocalDensity.current
+            CompositionLocalProvider(androidx.compose.material3.LocalRippleConfiguration provides null, androidx.compose.foundation.LocalIndication provides NajePress, LocalDensity provides Density(sysDensity.density, fontScale = AppScale.appliedFontScale(sysDensity.fontScale))) {
             Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
                 if (PayGate.show) PaywallSheet { PayGate.show = false; PayGate.reason = null }
                 ViewerHost()
@@ -197,8 +201,10 @@ fun NajeRoot(preview: Boolean, args: StartArgs) {
                     preview && args.screen == "motion" -> MotionFrames()
                     preview && args.screen == "blocks" -> BlocksPreview()
                     preview && args.screen?.startsWith("reply") == true -> ReplyPreview(args.screen!!)
+                    preview && args.screen == "appearance" -> AppearanceScreen(true, theme, { theme = it; Local.setTheme(ctx, it) }) {}
                     preview -> App(preview, args, theme) { theme = it; Local.setTheme(ctx, it) }
-                    else -> OnboardingGate { App(preview, args, theme) { theme = it; Local.setTheme(ctx, it) } } } }
+                    else -> OnboardingGate { App(preview, args, theme) { theme = it; Local.setTheme(ctx, it) } } }
+                AppLock.Host(preview) }
             }
         }
     }
@@ -1147,6 +1153,7 @@ fun fmtTime(ms: Long): String = keepLatn(SimpleDateFormat(tr(R.string.s_ac20e283
             SetDivider()
             SetRow(tr(R.string.lang_title), Icons.Outlined.Language, if (Lang.en) tr(R.string.lang_en) else tr(R.string.lang_ar))
             WSeg(listOf("ar" to tr(R.string.lang_ar), "en" to tr(R.string.lang_en)), if (Lang.en) "en" else "ar", Modifier.padding(start = 16.dp, end = 16.dp, bottom = 14.dp)) { k -> if ((k == "en") != Lang.en) L10n.set(ctx, k) }
+            AppearanceSettingsRow(theme, setTheme, preview)
         }
         SetLabel(if (Lang.en) "Feel" else "الإحساس")
         SetCard {

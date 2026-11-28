@@ -52,3 +52,4 @@
 
 ## Not Done / Environment Limits
 - Live execution of `./gradlew :app:connectedDebugAndroidTest` on a booted emulator was not run in this environment because no Android AVD image or connected device is present (`emulator -list-avds` and `adb devices` are empty on this headless build host). Both `app-debug.apk` and `app-debug-androidTest.apk` compile and assemble cleanly offline and are ready to execute via `./scripts/run_android_e2e.sh` once an AVD is started.
+- `git push -u origin HEAD` could not complete non-interactively in this session because no GitHub HTTPS/SSH/`gh` credentials are configured for this environment (`gh auth status` reports not logged in and no `~/.git-credentials` or `~/.ssh` keys exist). All commits are cleanly committed on local branch `nov27-bot-a12` and ready to push via `git push -u origin HEAD` once credentials are present.

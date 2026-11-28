@@ -72,22 +72,40 @@ internal object BrandKitFlags {
     fun hideRoute() { routeOk = false; listReady = false }
     fun markList() { routeOk = true; listReady = true }
 
-    suspend fun load() {
-        val uid = Backend.uid ?: return
-        if (loadedFor == uid) return
-        val flags = runCatching { JSONObject(Backend.get("/api/me/flags")) }.getOrNull()
-        val me = runCatching { Backend.v1Get("/me") }.getOrNull()
-        kits = brandFlagOn(flags, "brandKits", "NAJE_BRAND_KITS", "brand_kits") ||
-            brandFlagOn(me, "brandKits", "NAJE_BRAND_KITS", "brand_kits")
-        directions = brandFlagOn(flags, "brandDirections", "NAJE_BRAND_DIRECTIONS", "brand_directions") ||
-            brandFlagOn(me, "brandDirections", "NAJE_BRAND_DIRECTIONS", "brand_directions")
-        loadedFor = uid
+    suspend fun load() { loadFor(Backend.uid) }
+
+    /** True when at least one flag source answered, so a network failure is retried on the next call instead of hiding the feature for the rest of the process. */
+    internal suspend fun loadFor(
+        uid: String?,
+        fetchFlags: suspend () -> JSONObject? = { runCatching { JSONObject(Backend.get("/api/me/flags")) }.getOrNull() },
+        fetchMe: suspend () -> JSONObject? = { runCatching { Backend.v1Get("/me") }.getOrNull() },
+    ): Boolean {
+        if (uid == null) return false
+        if (loadedFor == uid) return true
+        val flags = fetchFlags()
+        val me = fetchMe()
+        val switches = brandKitSwitches(flags, me)
+        kits = switches.kits
+        directions = switches.directions
+        val reached = flags != null || me != null
+        if (reached) loadedFor = uid
+        return reached
     }
 
     internal fun resetForTest() {
         kits = false; directions = false; routeOk = true; listReady = false; revision = 0; loadedFor = null
     }
 }
+
+/** Both switches default to off; either config/me object may turn one on. */
+internal data class BrandKitSwitches(val kits: Boolean, val directions: Boolean)
+
+internal fun brandKitSwitches(flags: JSONObject?, me: JSONObject?): BrandKitSwitches = BrandKitSwitches(
+    kits = brandFlagOn(flags, "brandKits", "NAJE_BRAND_KITS", "brand_kits") ||
+        brandFlagOn(me, "brandKits", "NAJE_BRAND_KITS", "brand_kits"),
+    directions = brandFlagOn(flags, "brandDirections", "NAJE_BRAND_DIRECTIONS", "brand_directions") ||
+        brandFlagOn(me, "brandDirections", "NAJE_BRAND_DIRECTIONS", "brand_directions"),
+)
 
 /** True when a config/me (or nested flags) object turns a kit flag on. Missing keys stay off. */
 internal fun brandFlagOn(j: JSONObject?, vararg keys: String): Boolean {
@@ -178,27 +196,35 @@ internal object BrandKitUi {
 }
 
 private val KIT_ID = Regex("""^[A-Za-z0-9_-]{1,80}$""")
-internal fun brandKitIdOk(id: String) = KIT_ID.matches(id)
+/** `null` passes the charset but is what `optString` returns for a JSON null, so reject it as an id. */
+internal fun brandKitIdOk(id: String) = id != "null" && KIT_ID.matches(id)
+
+/** Server text fields only. `optString` stringifies JSON null to "null" and stringifies objects, both of which would leak into the UI. */
+internal fun brandStr(o: JSONObject?, key: String): String =
+    (o?.opt(key) as? String)?.trim().takeIf { !it.isNullOrEmpty() && it != "null" }.orEmpty()
 
 internal fun brandSwatchColor(hex: String): Color {
     val h = hex.trim().removePrefix("#")
     val full = when (h.length) {
         3 -> h.map { "$it$it" }.joinToString("")
+        4 -> h.take(3).map { "$it$it" }.joinToString("")   // #RGBA: colour is the first three digits
         6 -> h
-        8 -> h.takeLast(6)
+        8 -> h.take(6)   // #RRGGBBAA: colour is the first six digits
         else -> return Color(0xFFD4D4D8)
     }
     val rgb = full.toLongOrNull(16) ?: return Color(0xFFD4D4D8)
     return Color(0xFF000000 or rgb)
 }
 
-/** http(s) image only. Drops anything that is not a remote picture URL. */
+/** http(s) image only. Drops anything that is not a remote picture URL, and URLs that carry credentials. */
 internal fun brandSafeMediaUrl(raw: String?): String? {
     val s = raw?.trim().orEmpty()
     if (s.isEmpty() || s.contains(' ') || s.contains('\\')) return null
+    if (s.any { it.code < 0x20 }) return null
     val lower = s.lowercase()
     if (!lower.startsWith("https://") && !lower.startsWith("http://")) return null
-    if (lower.startsWith("javascript:") || lower.startsWith("data:") || lower.startsWith("file:")) return null
+    val authority = s.substringAfter("://").substringBefore('/').substringBefore('?').substringBefore('#')
+    if (authority.isEmpty() || authority.contains('@')) return null
     return s
 }
 
@@ -213,6 +239,45 @@ internal fun brandKitSafeError(t: Throwable, fallbackAr: String, fallbackEn: Str
     return if (bad) bk(fallbackAr, fallbackEn) else one
 }
 
+/**
+ * Canonical 32-bit value of a numeric IPv4 host, accepting the `inet_aton` short forms
+ * (`127.1`, `2130706433`, `0x7f.0.0.1`, `0177.0.0.1`). Null when the host is not all-numeric.
+ */
+internal fun brandIpv4Value(host: String): Long? {
+    val parts = host.split('.')
+    if (parts.isEmpty() || parts.size > 4) return null
+    val nums = ArrayList<Long>(4)
+    for (p in parts) {
+        val n = when {
+            p.startsWith("0x", true) -> p.substring(2).takeIf { it.isNotEmpty() && it.all { c -> c.isDigit() || c in 'a'..'f' || c in 'A'..'F' } }?.toLongOrNull(16)
+            p.length > 1 && p.startsWith("0") -> p.substring(1).takeIf { it.all { c -> c in '0'..'7' } }?.toLongOrNull(8)
+            p.all { it.isDigit() } -> p.toLongOrNull()
+            else -> null
+        } ?: return null
+        nums += n
+    }
+    val last = nums.removeAt(nums.size - 1)
+    if (nums.any { it > 255 }) return null
+    val lastMax = when (nums.size) { 0 -> 0xFFFFFFFFL; 1 -> 0xFFFFFFL; 2 -> 0xFFFFL; else -> 0xFFL }
+    if (last > lastMax) return null
+    var v = 0L
+    for (n in nums) v = (v shl 8) or n
+    return (v shl (8 * (4 - nums.size - 1))) or last
+}
+
+/** Loopback, "this network", private LAN, CGNAT, link-local, documentation and multicast/broadcast ranges. */
+internal fun brandIpv4Blocked(v: Long): Boolean {
+    val a = ((v shr 24) and 0xFF).toInt()
+    val b = ((v shr 16) and 0xFF).toInt()
+    return a == 0 || a == 10 || a == 127 ||
+        (a == 169 && b == 254) ||
+        (a == 192 && b == 168) ||
+        (a == 172 && b in 16..31) ||
+        (a == 100 && b in 64..127) ||
+        (a == 198 && (b == 18 || b == 19)) ||
+        a >= 224
+}
+
 /** Block loopback, link-local, private LAN, and credentialled URLs before extract. */
 internal fun brandKitPrivateUrl(raw: String): Boolean {
     val s = raw.trim()
@@ -222,17 +287,18 @@ internal fun brandKitPrivateUrl(raw: String): Boolean {
     val scheme = uri.scheme?.lowercase() ?: return true
     if (scheme != "http" && scheme != "https") return true
     if (!uri.userInfo.isNullOrBlank()) return true
-    val host = uri.host?.lowercase()?.trim('.') ?: return true
+    // java.net.URI keeps the square brackets around an IPv6 literal.
+    val host = uri.host?.lowercase()?.trim('.', '[', ']') ?: return true
     if (host.isEmpty() || host == "localhost" || host.endsWith(".local") || host.endsWith(".internal") || host == "metadata" || host.startsWith("metadata.")) return true
-    val v4 = Regex("""^(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$""").matchEntire(host)
-    if (v4 != null) {
-        val p = v4.groupValues.drop(1).map { it.toIntOrNull() ?: return true }
-        if (p.any { it !in 0..255 }) return true
-        val a = p[0]; val b = p[1]
-        if (a == 0 || a == 10 || a == 127 || (a == 169 && b == 254) || (a == 192 && b == 168) || (a == 172 && b in 16..31)) return true
+    if (host.contains('%')) return true   // IPv6 zone id
+    if (host.contains(':')) {
+        if (host == "::" || host == "::1" || host == "0:0:0:0:0:0:0:1") return true
+        if (host.startsWith("fe80") || host.startsWith("fc") || host.startsWith("fd") || host.startsWith("ff")) return true
+        val mapped = Regex("""^::ffff:(\d{1,3}(?:\.\d{1,3}){3})$""").matchEntire(host)
+        if (mapped != null) brandIpv4Value(mapped.groupValues[1])?.let { if (brandIpv4Blocked(it)) return true }
+    } else {
+        brandIpv4Value(host)?.let { if (brandIpv4Blocked(it)) return true }
     }
-    val low = host.lowercase()
-    if (low == "::1" || low == "0:0:0:0:0:0:0:1" || low.startsWith("fe80:") || low.startsWith("fc") || low.startsWith("fd")) return true
     return false
 }
 
@@ -289,10 +355,10 @@ private fun fontsFrom(node: Any?): List<BrandFontSpec> {
 }
 
 internal fun parseBrandKit(o: JSONObject): BrandKit? {
-    val id = o.optString("id").ifBlank { o.optString("kit_id") }
+    val id = brandStr(o, "id").ifBlank { brandStr(o, "kit_id") }
     if (!brandKitIdOk(id)) return null
     val identity = o.optJSONObject("identity")
-    val name = o.optString("name").ifBlank { jsonText(identity, "name") }.ifBlank { bk("طقم", "Kit") }
+    val name = brandStr(o, "name").ifBlank { jsonText(identity, "name") }.ifBlank { bk("طقم", "Kit") }
     var swatches = swatchesFrom(identity)
     if (swatches.isEmpty()) swatches = swatchesFrom(o.opt("palette"))
     if (swatches.isEmpty()) swatches = swatchesFrom(o.opt("colors"))
@@ -300,8 +366,8 @@ internal fun parseBrandKit(o: JSONObject): BrandKit? {
     if (fonts.isEmpty()) fonts = fontsFrom(o.opt("fonts"))
     if (fonts.isEmpty()) fonts = fontsFrom(o.opt("fonts_guess"))
     val logo = brandSafeMediaUrl(
-        o.optString("logo_url").ifBlank { o.optString("logo_thumb") }.ifBlank { o.optString("thumb_url") }
-            .ifBlank { o.optString("logo_preview_url") }.ifBlank { jsonText(identity, "logo_url") }
+        brandStr(o, "logo_url").ifBlank { brandStr(o, "logo_thumb") }.ifBlank { brandStr(o, "thumb_url") }
+            .ifBlank { brandStr(o, "logo_preview_url") }.ifBlank { jsonText(identity, "logo_url") }
     )
     return BrandKit(
         id = id,
@@ -319,19 +385,20 @@ internal fun parseBrandKit(o: JSONObject): BrandKit? {
 
 internal fun parseBrandKits(j: JSONObject): List<BrandKit> {
     val arr = j.optJSONArray("data") ?: j.optJSONArray("kits") ?: j.optJSONArray("items") ?: JSONArray()
-    return (0 until arr.length()).mapNotNull { i -> arr.optJSONObject(i)?.let { parseBrandKit(it) } }
+    // LazyRow keys on the id; a repeated id would crash it.
+    return (0 until arr.length()).mapNotNull { i -> arr.optJSONObject(i)?.let { parseBrandKit(it) } }.distinctBy { it.id }
 }
 
 internal fun brandJobCanSaveKit(j: JSONObject): Boolean {
     if (!BrandKitFlags.kits || !BrandKitFlags.routeOk || !BrandKitFlags.listReady || !BrandAccess.allowed) return false
-    if (j.optString("status") != "done") return false
-    val id = j.optString("id")
-    if (!brandKitIdOk(id) && !id.startsWith("bj_")) return false
+    if (brandStr(j, "status") != "done") return false
+    val id = brandStr(j, "id")
+    if (id.isEmpty() || !brandKitIdOk(id)) return false
     if (id.startsWith("preview")) return false
-    val kind = j.optString("kind").lowercase()
+    val kind = brandStr(j, "kind").lowercase()
     if (kind in setOf("logo", "kit", "identity", "brand")) return true
     if (j.optJSONObject("identity") != null) return true
-    val guide = j.optString("guide_pdf_url")
+    val guide = brandStr(j, "guide_pdf_url")
     if (guide.startsWith("http://") || guide.startsWith("https://")) return true
     return false
 }
@@ -345,11 +412,14 @@ internal fun brandKitPreviewSamples(): List<BrandKit> = listOf(
     )
 )
 
-private sealed class KitFetch {
+internal sealed class KitFetch {
     data object Hidden : KitFetch()
     data class Ok(val list: List<BrandKit>) : KitFetch()
     data class Fail(val message: String) : KitFetch()
 }
+
+/** The extract sheet is still a stub; keep its entry points hidden instead of opening a sheet that closes itself. */
+internal const val BRAND_EXTRACT_READY = false
 
 private suspend fun brandKitsRefresh(): KitFetch = try {
     val list = parseBrandKits(Backend.v1Get("/brand/kits"))
@@ -378,7 +448,7 @@ private suspend fun brandKitFetch(id: String): BrandKit? {
     } catch (_: Exception) { null }
 }
 
-@Composable fun BrandKitsStrip(preview: Boolean) {
+@Composable fun BrandKitsStrip(preview: Boolean, loader: suspend () -> KitFetch = { brandKitsRefresh() }) {
     val fixture = preview && PreviewFlags.sub == "kits"
     var kits by remember { mutableStateOf(if (fixture) brandKitPreviewSamples() else emptyList()) }
     var ready by remember { mutableStateOf(fixture) }
@@ -390,23 +460,24 @@ private suspend fun brandKitFetch(id: String): BrandKit? {
             kits = brandKitPreviewSamples(); BrandApply.noteList(kits); ready = true; return@LaunchedEffect
         }
         if (!BrandKitFlags.kits || !BrandAccess.allowed) return@LaunchedEffect
-        when (val r = brandKitsRefresh()) {
-            KitFetch.Hidden -> ready = false
+        when (val r = loader()) {
+            KitFetch.Hidden -> { ready = false; kits = emptyList() }
             is KitFetch.Ok -> { kits = r.list; soft = null; ready = true }
             is KitFetch.Fail -> { soft = r.message; ready = true }
         }
     }
-    val show = fixture || (BrandKitFlags.kits && BrandKitFlags.routeOk && BrandKitFlags.listReady && BrandAccess.allowed)
-    if (!show || !ready) return
+    // `ready` (not listReady) so a first-load failure still shows its error instead of hiding the row silently.
+    val show = fixture || (BrandKitFlags.kits && BrandKitFlags.routeOk && BrandAccess.allowed && ready)
+    if (!show) return
     Column(Modifier.fillMaxWidth().padding(top = 8.dp, bottom = 2.dp).testTag("brand-kits-row")) {
         Text(bk("طقومي", "My kits"), Modifier.padding(start = 16.dp, end = 16.dp, bottom = 6.dp), color = W.muted, fontSize = 12.sp, fontWeight = FontWeight.Bold)
-        if (soft != null && kits.isEmpty()) {
-            Text(soft.orEmpty(), Modifier.padding(start = 16.dp, end = 16.dp, bottom = 6.dp), color = W.muted, fontSize = 12.sp)
-        }
-        if (kits.isEmpty()) BrandKitsEmptyCard { extract = true }
-        else LazyRow(contentPadding = PaddingValues(horizontal = 14.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            items(kits, key = { it.id }) { kit -> BrandKitCard(kit) { open = kit } }
-            item { BrandExtractChip { extract = true } }
+        when {
+            kits.isNotEmpty() -> LazyRow(contentPadding = PaddingValues(horizontal = 14.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                items(kits, key = { it.id }) { kit -> BrandKitCard(kit) { open = kit } }
+                if (BRAND_EXTRACT_READY) item { BrandExtractChip { extract = true } }
+            }
+            soft != null -> BrandKitsErrorCard(soft.orEmpty()) { soft = null; ready = false; BrandKitFlags.bump() }
+            else -> BrandKitsEmptyCard(if (BRAND_EXTRACT_READY) ({ extract = true }) else null)
         }
     }
     open?.let { kit ->
@@ -415,7 +486,23 @@ private suspend fun brandKitFetch(id: String): BrandKit? {
     if (extract) BrandExtractSheet { extract = false }
 }
 
-@Composable internal fun BrandKitsEmptyCard(onExtract: () -> Unit) {
+/** Load failure: one short line and a retry. Never the "no kit yet" copy, which would be a lie. */
+@Composable private fun BrandKitsErrorCard(message: String, onRetry: () -> Unit) {
+    Row(
+        Modifier.fillMaxWidth().padding(horizontal = 14.dp).najeEmptyCard(16.dp).padding(14.dp).testTag("brand-kits-error"),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(message, Modifier.weight(1f), color = W.muted, fontSize = 12.sp, lineHeight = 18.sp)
+        Text(
+            bk("إعادة المحاولة", "Retry"),
+            Modifier.padding(start = 10.dp).clip(RoundedCornerShape(10.dp)).border(1.dp, W.line, RoundedCornerShape(10.dp))
+                .clickable(onClick = onRetry).padding(horizontal = 12.dp, vertical = 6.dp),
+            color = W.ink, fontSize = 12.sp, fontWeight = FontWeight.SemiBold,
+        )
+    }
+}
+
+@Composable internal fun BrandKitsEmptyCard(onExtract: (() -> Unit)?) {
     Column(
         Modifier.fillMaxWidth().padding(horizontal = 14.dp).najeEmptyCard(16.dp).padding(14.dp).testTag("brand-kits-empty"),
         horizontalAlignment = Alignment.CenterHorizontally,

@@ -448,7 +448,12 @@ private suspend fun brandKitFetch(id: String): BrandKit? {
     } catch (_: Exception) { null }
 }
 
-@Composable fun BrandKitsStrip(preview: Boolean, loader: suspend () -> KitFetch = { brandKitsRefresh() }) {
+@Composable fun BrandKitsStrip(preview: Boolean) {
+    BrandKitsStrip(preview, loader = { brandKitsRefresh() })
+}
+
+/** Same row with an injectable loader so JVM tests can render the failure and empty states. */
+@Composable internal fun BrandKitsStrip(preview: Boolean, loader: suspend () -> KitFetch) {
     val fixture = preview && PreviewFlags.sub == "kits"
     var kits by remember { mutableStateOf(if (fixture) brandKitPreviewSamples() else emptyList()) }
     var ready by remember { mutableStateOf(fixture) }
@@ -508,8 +513,11 @@ private suspend fun brandKitFetch(id: String): BrandKit? {
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         Text(bk(BRAND_KITS_EMPTY_AR, "No kit yet. Save an identity or extract one from a site."), color = W.ink, fontSize = 13.sp, lineHeight = 20.sp, fontWeight = FontWeight.Medium)
-        Spacer(Modifier.height(10.dp))
-        WPill(bk("استخرج من موقع", "Extract from a site"), primary = true, modifier = Modifier.height(36.dp)) { onExtract() }
+        val extractAction = onExtract
+        if (extractAction != null) {
+            Spacer(Modifier.height(10.dp))
+            WPill(bk("استخرج من موقع", "Extract from a site"), primary = true, modifier = Modifier.height(36.dp)) { extractAction() }
+        }
     }
 }
 

@@ -8,6 +8,7 @@ android {
   namespace = "com.qelva.naje"; compileSdk = 36
   defaultConfig {
     applicationId = "com.qelva.naje"; minSdk = 26; targetSdk = 36; versionCode = 220; versionName = "2.0.0.20"
+    testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     buildConfigField("String", "FIREBASE_API_KEY", "\"${lp.getProperty("firebaseApiKey", "")}\"")
     buildConfigField("String", "API_BASE", "\"https://naje-ai.qelvaai.com\"")
   }
@@ -26,6 +27,21 @@ dependencies {
   testImplementation("io.github.takahirom.roborazzi:roborazzi-compose:1.40.1")
   testImplementation("androidx.compose.ui:ui-test-junit4")
   debugImplementation("androidx.compose.ui:ui-test-manifest")
+  androidTestImplementation(platform("androidx.compose:compose-bom:2025.06.01"))
+  androidTestImplementation("androidx.compose.ui:ui-test-junit4")
+  androidTestImplementation("androidx.test.ext:junit:1.1.5")
+  androidTestImplementation("androidx.test:runner:1.5.2")
+  androidTestImplementation("androidx.test:monitor:1.7.2")
+  androidTestImplementation("androidx.test.espresso:espresso-core:3.5.1")
+  androidTestImplementation("androidx.test.espresso:espresso-idling-resource:3.6.1")
+  androidTestImplementation("junit:junit:4.13.2")
+  constraints {
+    androidTestImplementation("org.jetbrains.kotlin:kotlin-stdlib-jdk7:1.9.20")
+    androidTestImplementation("org.jetbrains.kotlin:kotlin-stdlib-jdk8:1.9.20")
+    androidTestImplementation("com.google.android.gms:play-services-fido:21.0.0")
+    androidTestImplementation("com.google.android.datatransport:transport-api:3.1.0")
+    androidTestImplementation("com.google.code.findbugs:jsr305:3.0.2")
+  }
   implementation(platform("androidx.compose:compose-bom:2025.06.01"))
   implementation("androidx.profileinstaller:profileinstaller:1.4.1")
   implementation("androidx.camera:camera-camera2:1.4.2"); implementation("androidx.camera:camera-lifecycle:1.4.2"); implementation("androidx.camera:camera-view:1.4.2") // f25 camera call // f7: installs src/main/baseline-prof.txt at install time

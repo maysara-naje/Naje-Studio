@@ -1,3 +1,8 @@
 <resources>
   <color name="naje_paper">#FFFFFF</color>
+  <color name="naje_widget_bg">#F7F4EF</color>
+  <color name="naje_widget_ink">#1A1612</color>
+  <color name="naje_widget_muted">#6E675E</color>
+  <color name="naje_widget_chip">#FFFFFF</color>
+  <color name="naje_widget_line">#E4DDD4</color>
 </resources>

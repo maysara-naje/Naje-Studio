@@ -1,0 +1,63 @@
+<?xml version="1.0" encoding="utf-8"?>
+<shortcuts xmlns:android="http://schemas.android.com/apk/res/android">
+    <shortcut
+        android:shortcutId="new_chat"
+        android:enabled="true"
+        android:icon="@mipmap/ic_launcher"
+        android:shortcutShortLabel="@string/sys_shortcut_new"
+        android:shortcutLongLabel="@string/sys_shortcut_new">
+        <intent
+            android:action="android.intent.action.VIEW"
+            android:targetPackage="com.qelva.naje"
+            android:targetClass="com.qelva.naje.MainActivity"
+            android:data="naje://chat?new=1">
+            <extra android:name="naje_link" android:value="naje://chat?new=1" />
+            <extra android:name="screen" android:value="chat" />
+        </intent>
+    </shortcut>
+    <shortcut
+        android:shortcutId="voice"
+        android:enabled="true"
+        android:icon="@mipmap/ic_launcher"
+        android:shortcutShortLabel="@string/sys_shortcut_voice"
+        android:shortcutLongLabel="@string/sys_shortcut_voice">
+        <intent
+            android:action="android.intent.action.VIEW"
+            android:targetPackage="com.qelva.naje"
+            android:targetClass="com.qelva.naje.MainActivity"
+            android:data="naje://voice">
+            <extra android:name="naje_link" android:value="naje://voice" />
+            <extra android:name="screen" android:value="voice" />
+        </intent>
+    </shortcut>
+    <shortcut
+        android:shortcutId="camera"
+        android:enabled="true"
+        android:icon="@mipmap/ic_launcher"
+        android:shortcutShortLabel="@string/sys_shortcut_camera"
+        android:shortcutLongLabel="@string/sys_shortcut_camera">
+        <intent
+            android:action="android.intent.action.VIEW"
+            android:targetPackage="com.qelva.naje"
+            android:targetClass="com.qelva.naje.MainActivity"
+            android:data="naje://chat?camera=1">
+            <extra android:name="naje_link" android:value="naje://chat?camera=1" />
+            <extra android:name="screen" android:value="camera" />
+        </intent>
+    </shortcut>
+    <shortcut
+        android:shortcutId="imagine"
+        android:enabled="true"
+        android:icon="@mipmap/ic_launcher"
+        android:shortcutShortLabel="@string/sys_shortcut_imagine"
+        android:shortcutLongLabel="@string/sys_shortcut_imagine">
+        <intent
+            android:action="android.intent.action.VIEW"
+            android:targetPackage="com.qelva.naje"
+            android:targetClass="com.qelva.naje.MainActivity"
+            android:data="naje://imagine">
+            <extra android:name="naje_link" android:value="naje://imagine" />
+            <extra android:name="screen" android:value="imagine" />
+        </intent>
+    </shortcut>
+</shortcuts>

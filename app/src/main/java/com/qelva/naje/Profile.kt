@@ -33,6 +33,7 @@ private fun p(ctx: Context, k: String) = WebData.t(ctx, "shell.profile.$k")
     val prefs = remember { ctx.getSharedPreferences("naje", Context.MODE_PRIVATE) }
     var msg by remember { mutableStateOf<Pair<String, Boolean>?>(null) }
     var form by remember { mutableStateOf(if (preview && PreviewFlags.sub in listOf("password", "pricing")) PreviewFlags.sub else "") }
+    SystemEntry.bindMemory { form = "memory" }
     var busy by remember { mutableStateOf(false) }
     val user = Backend.auth?.currentUser
     val hasPassword = preview || user?.providerData?.any { it.providerId == "password" } == true

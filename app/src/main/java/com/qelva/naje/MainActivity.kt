@@ -97,15 +97,17 @@ val NajeType = Typography().let { t -> fun androidx.compose.ui.text.TextStyle.c(
 enum class Tab(private val k: Int) { Chat(R.string.s_4447dd0d), Studios(R.string.s_70f1b78c), Files(R.string.s_340ba91b), Account(R.string.s_c0f5269a); val label: String get() = tr(k) }
 
 class MainActivity : ComponentActivity() {
+    private var skipEntry = false
     override fun attachBaseContext(base: android.content.Context) { super.attachBaseContext(L10n.wrap(base)) }
 
     /** Every time the app comes to the front: wake the server (and refresh the sign-in token) before the first message. */
     override fun onStart() { super.onStart(); if (!BuildConfig.DEBUG || intent?.getBooleanExtra("preview", false) != true) Backend.warm() }
+    override fun onPause() { super.onPause(); NajeWidget.refresh(this) }
 
     override fun onCreate(s: Bundle?) {
         installSplashScreen(); super.onCreate(s); enableEdgeToEdge(); Billing.init(this)
         Backend.init(this)
-        LastChat.recreated = (s != null)
+        LastChat.recreated = (s != null); skipEntry = s != null
         // Debug-only preview mode: renders auth-gated screens with clearly-marked sample data (for screenshots).
         val preview = BuildConfig.DEBUG && intent.getBooleanExtra("preview", false)
         val args = StartArgs(intent.getStringExtra("screen"), intent.getStringExtra("studio"), intent.getStringExtra("draft").orEmpty(),
@@ -122,6 +124,7 @@ class MainActivity : ComponentActivity() {
             return
         }
         (i?.getStringExtra("naje_link") ?: i?.getStringExtra("url"))?.let { DeepLink.pending.value = it }
+        if (skipEntry) skipEntry = false else SystemEntry.consume(this, i)
     }
 }
 
@@ -347,6 +350,18 @@ fun App(preview: Boolean, a: StartArgs, theme: String, setTheme: (String) -> Uni
             if (!preview) LastChat.save(ctxApp, null, type, null, null, Tab.Chat.name, pendingNew = true)
         }
     }
+    SystemEntry.Bind(
+        onChat = { d -> SystemEntry.afterLeave { ShareIntake.armPending(); newChat("text", d) } },
+        onImagine = { SystemEntry.afterLeave { newChat("image") } },
+        onVoice = { SystemEntry.afterLeave { newChat("text"); LiveCall.open = true } },
+        onCamera = { SystemEntry.afterLeave { SystemEntry.requestCamera(); newChat("text") } },
+        onSettings = { go(Tab.Account) },
+        onMemory = { go(Tab.Account); SystemEntry.requestMemory() },
+        onBot = { botOpen = null to "new" },
+        onFocus = { SystemEntry.afterLeave { newChat("text") } },
+        onHome = { botOpen = null; studioId = null; studioChatId = null; tabName = Tab.Chat.name },
+        onOpenText = { id, ty -> openSaved(id, ty) },
+    )
     val drawerOpen = drawer.targetValue == DrawerValue.Open
     // G1-049 / G1-071: Keep Android's own drawer sheet design with spring(damping=30, stiffness=300) feel.
     val dock by animateFloatAsState(if (drawerOpen) 1f else 0f, DrawerSheetSpring, label = "dock")
@@ -1140,6 +1155,7 @@ fun fmtTime(ms: Long): String = keepLatn(SimpleDateFormat(tr(R.string.s_ac20e283
             SetToggle(if (Lang.en) "Reduce motion" else "تقليل الحركة", Icons.Outlined.Animation, rm) { rm = it; Prefs.setReduceMotion(ctx, it); Prefs.reduceMotionOn = it }
             SetDivider()
             SetToggle(if (Lang.en) "Haptics" else "الاهتزاز عند اللمس", Icons.Outlined.Vibration, hap) { hap = it; Prefs.setHaptics(ctx, it); Prefs.hapticsOn = it }
+            SystemEntry.AssistantSettingsRow()
         }
         SetLabel(if (Lang.en) "About Naje" else "عن ناجي")
         SetCard {

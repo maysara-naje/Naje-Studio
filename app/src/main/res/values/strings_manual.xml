@@ -157,4 +157,19 @@
     <string name="id_retry">أعد المحاولة</string>
     <string name="id_safe">الهوامش الآمنة</string>
     <string name="id_again">ولّد نسخة أخرى</string>
+  <string name="sys_assist_title">اجعل ناجي مساعدك الافتراضي</string>
+  <string name="sys_assist_sub">زر الهوم المطوّل يفتح ناجي</string>
+  <string name="sys_assist_unavailable">ما قدرنا نفتح إعدادات المساعد من هون</string>
+  <string name="sys_assist_label">ناجي</string>
+  <string name="sys_shortcut_new">محادثة جديدة</string>
+  <string name="sys_shortcut_voice">صوت</string>
+  <string name="sys_shortcut_camera">كاميرا</string>
+  <string name="sys_shortcut_imagine">توليد صورة</string>
+  <string name="sys_widget_ask">اسأل ناجي</string>
+  <string name="sys_widget_voice">صوت</string>
+  <string name="sys_widget_camera">كاميرا</string>
+  <string name="sys_widget_new">محادثة جديدة</string>
+  <string name="sys_widget_label">ناجي</string>
+  <string name="sys_widget_desc">اسأل ناجي من الشاشة الرئيسية</string>
+  <string name="sys_tile_label">ناجي</string>
 </resources>

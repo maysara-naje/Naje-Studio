@@ -1971,8 +1971,13 @@ fun ChatScreen(preview: Boolean, draft: String = "", sample: List<Msg> = emptyLi
         if (showMemory) AgentMemorySheet(preview, { showMemory = false }, brandContext = agentMissions.firstOrNull()?.optJSONObject("brandContext"))
         BuildPub.chatPrompt?.let { pr -> LaunchedEffect(pr) { if (!busy) { BuildPub.chatPrompt = null; send(pr) } } }
         if (studio?.id != "agent" || agentTab == "chat") {
-        // Website UiChatPanel: «إنشاء من قالب» carousel sits above the Naje Build / UI Design composer when the thread is empty.
-        if ((isBuild && msgs.isEmpty() && !BuildProjects.hasAny) || (isUiDesign && msgs.isEmpty())) BuildTemplateStrip { input = it }
+        // Build: one compact row of previous projects (or starter templates) pinned above the composer.
+        // UI Design keeps the old template strip, which only fills the input.
+        val openSavedChat = LocalOpenChat.current
+        if (isBuild && msgs.isEmpty()) BuildComposerCardRow(busy = busy, onOpenProject = { p ->
+            if (!busy) openBuildProjectCard(ctx, p, remoteId ?: localId, openSavedChat)
+        }, onSendTemplate = { prompt -> if (!busy) send(prompt) })
+        if (isUiDesign && msgs.isEmpty()) BuildTemplateStrip { input = it }
         if (isAgent && agentSources.isNotEmpty()) {
             AgentSourcesComposerTray(
                 sources = agentSources.toList(),

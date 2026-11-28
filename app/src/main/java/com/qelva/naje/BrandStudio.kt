@@ -794,6 +794,15 @@ private object BrandSamples {
         beginBrief(text, withRoles, studioMeta?.apply { put("prompt", text) }, bubble)
     }
 
+    /** Starter and suggestion cards send at once. Preview and a busy designer do not fill the box. */
+    fun sendStarter(raw: String) {
+        val text = raw.trim()
+        if (preview || text.length < 3 || briefBusy || busy) return
+        if (attachments.any { it.loading || it.error != null }) return
+        input = text
+        send()
+    }
+
     // Save the whole conversation (feed, job thread, reactions, job id) whenever it changes; restore the job by id on reopen.
     val saveSig = listOf(session.feed.size, session.feed.sumOf { (if (it is BrandFeed.Ask && it.answered) 1 else 0) + (if (it is BrandFeed.Ready && it.stale) 2 else 0) + ((it as? BrandFeed.UserMsg)?.reaction?.hashCode() ?: 0) },
         talk.size, reacts.toMap().hashCode(), job?.optString("id"), session.brief?.id).joinToString("|")
@@ -935,10 +944,6 @@ private object BrandSamples {
                 ) {
                     if (cur == null && session.feed.isEmpty()) {
                         item(key = "hero") { BrandHero() }
-                        if (attachments.isEmpty()) item(key = "chips") { BrandSuggestions(shownKind?.second ?: kind.second) { input = it } }
-                        // Owner note: once the user has projects, they replace the showcase cards — same card style, in the middle.
-                        if (projects.isNotEmpty()) item(key = "myprojects") { BrandMyProjects(projects) { open(it) } }
-                        else item(key = "showcase") { BrandShowcase { input = it } }
                     }
                     items(brandGroups(session.feed.toList()), key = { "g" + it.first().key }) { g ->
                         val fresh = g.last().born - session.createdAt > 400   // restored messages just appear; new ones glide in
@@ -947,8 +952,7 @@ private object BrandSamples {
                     }
                     if (cur != null) {
                         item(key = "jobhead") {
-                            BrandJobHeader(cur, versions.size.coerceAtLeast(cur.optInt("version", 1)), onBack = { newChat() },
-                                onVersions = { showVersions = true })
+                            BrandJobHeader(cur, versions.size.coerceAtLeast(cur.optInt("version", 1)), onBack = { newChat() })
                         }
                         val thread = (talk.toList() + designerMsgs(cur)).sortedBy { it.at }
                         if (thread.isNotEmpty()) item(key = "talk") {
@@ -1045,6 +1049,9 @@ private object BrandSamples {
                         )
                     }
                 }
+                if (cur == null && session.feed.isEmpty()) {
+                    BrandEmptyCardRow(projects, shownKind?.second ?: kind.second, busy || briefBusy, onProject = { id -> open(id) }, onPrompt = { sendStarter(it) })
+                }
                 Composer(input, { input = it }, (busy && job?.optString("status") != "running") || briefBusy, studio, if (autoKind) autoLabel else kind.first, {},
                     core, {}, onAttach = { if (attachments.size < 6) picker.launch(BRAND_FILE_TYPES) }, tiers = listOf(core),
                     menu = menu, note = null, modeRows = false, glass = true, holdSend = attachments.any { it.loading || it.error != null },
@@ -1102,6 +1109,75 @@ private object BrandSamples {
 
 /** Three real Naje Brand jobs (image-model art + code-set type, reviewed by vision). Pictures live in assets/brand_showcase/. */
 private class ShowcaseItem(val id: String, val ar: String, val en: String, val noteAr: String, val noteEn: String, val promptAr: String, val promptEn: String)
+/** Compact row above the Brand composer: saved projects, or showcase ideas, plus suggestions only while the row has fewer than three cards. */
+@Composable private fun BrandEmptyCardRow(
+    projects: List<JSONObject>,
+    kind: String,
+    busy: Boolean,
+    onProject: (String) -> Unit,
+    onPrompt: (String) -> Unit,
+) {
+    val en = Lang.en
+    val primary = if (projects.isNotEmpty()) {
+        projects.take(12).map { p ->
+            val id = p.optString("id").ifBlank { p.hashCode().toString() }
+            val rawVersions = p.opt("versions")
+            val versionsArr = rawVersions as? JSONArray
+            val versionsNum = when (rawVersions) {
+                is Number -> rawVersions.toInt()
+                is String -> rawVersions.toIntOrNull() ?: 0
+                else -> 0
+            }
+            CompactStudioCard(
+                key = "bp:$id",
+                title = p.optString("brief").trim().ifBlank { if (en) "Untitled" else "بدون اسم" },
+                status = brandJobStatusLine(p.optString("status"), versionsArr?.length() ?: 0, versionsNum, p.optInt("version", 0), en),
+                imageUrl = p.optString("cover").takeIf { it.isNotBlank() && it != "null" },
+                icon = LuPalette,
+                onClick = { if (!busy && p.optString("id").isNotBlank()) onProject(p.optString("id")) },
+            )
+        }
+    } else {
+        BRAND_SHOWCASE.map { c ->
+            CompactStudioCard(
+                key = "bs:${c.id}",
+                title = b(c.ar, c.en),
+                status = b("فكرة جاهزة", "Starter"),
+                imageUrl = "file:///android_asset/brand_showcase/${c.id}.webp",
+                icon = LuPalette,
+                onClick = { if (!busy) onPrompt(b(c.promptAr, c.promptEn)) },
+            )
+        }
+    }
+    val starters = when (kind) {
+        "ad" -> listOf(
+            LuTrendingUp to b("إعلان افتتاح مطعم", "Restaurant opening ad"),
+            LuImage to b("ستوري خصم ٣٠٪", "30% off story"),
+            LuSparkles to b("إعلان منتج جديد", "New product ad"),
+        )
+        "kit" -> listOf(
+            LuPalette to b("هوية متجر عطور", "Perfume shop identity"),
+            LuLayoutGrid to b("هوية مقهى مع منيو", "Café identity with menu"),
+            LuFileText to b("هوية مكتب محاماة", "Law office identity"),
+        )
+        else -> listOf(
+            LuPalette to b("شعار عربي لمقهى «سُمّاق»", "Arabic logo for «Summaq» café"),
+            LuSparkles to b("شعار حرفي لمخبز", "Lettermark for a bakery"),
+            LuWandSparkles to b("بسّط شعاري القديم", "Simplify my old logo"),
+        )
+    }
+    val extra = foldStarterPrompts(primary.size, starters.map { it.second }).mapIndexed { i, prompt ->
+        CompactStudioCard(
+            key = "bg:$kind:$i",
+            title = prompt,
+            status = b("اقتراح", "Suggestion"),
+            icon = starters.getOrNull(i)?.first ?: LuSparkles,
+            onClick = { if (!busy) onPrompt(prompt) },
+        )
+    }
+    CompactStudioCardRow(primary + extra)
+}
+
 private val BRAND_SHOWCASE = listOf(
     ShowcaseItem("sumac-logo", "شعار «سُمّاق»", "«Summaq» logo", "العلامة (عنقود سماق وورق) من نموذج الصورة، والاسم بخط حقيقي.", "The mark (sumac cluster and leaves) comes from the image model; the name is set in a real font.", "شعار لمقهى صغير اسمه «سُمّاق» بالشام، جو دافئ وعصري، عربي ولاتيني", "A logo for a small café called «Summaq» in Damascus, warm and modern, Arabic and Latin"),
     ShowcaseItem("sneaker-story", "ستوري حذاء رياضي", "Sneaker story", "الأجواء من النموذج، وحذاؤك الأصلي بدون أي تعديل، والعرض مكتوب بدقة.", "The atmosphere comes from the model; your real shoe is untouched; the offer is typeset exactly.", "ستوري انستغرام لحذائي الرياضي لعرض تخفيضات نهاية الموسم، الحذاء لازم يضل متل ما هو", "An Instagram story for my sneakers for an end-of-season sale; the shoe must stay exactly as it is"),
@@ -1156,7 +1232,7 @@ private val BRAND_SHOWCASE = listOf(
         Icon(LuChevronLeft, null, Modifier.size(16.dp), tint = W.muted)
     }
 
-@Composable private fun BrandJobHeader(j: JSONObject, total: Int, onBack: () -> Unit, onVersions: () -> Unit) =
+@Composable private fun BrandJobHeader(j: JSONObject, total: Int, onBack: () -> Unit) =
     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
         WIconBtn(LuChevronRight, b("مشاريعي", "My projects"), size = 32.dp, glyph = 18.dp, tint = W.zinc700, onClick = onBack)
         Column(Modifier.weight(1f).padding(horizontal = 6.dp)) {

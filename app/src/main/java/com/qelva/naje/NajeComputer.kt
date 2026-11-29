@@ -50,6 +50,8 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
@@ -62,6 +64,7 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
@@ -414,6 +417,7 @@ data class DesktopSessionView(
     val startedAt: Long = System.currentTimeMillis(),
     val ratePointsPerMin: Double = 0.2,
     val queueState: BotComputerQueueState? = null,
+    val computerUse: Boolean? = null,
 ) {
     companion object {
         fun fromJson(o: JSONObject, fallbackBotName: String = "ناجي"): DesktopSessionView {
@@ -447,6 +451,7 @@ data class DesktopSessionView(
                 startedAt = o.optLong("startedAt", System.currentTimeMillis()).takeIf { it > 0L } ?: System.currentTimeMillis(),
                 ratePointsPerMin = rate,
                 queueState = parseBotComputerQueueState(o),
+                computerUse = runCatching { parseBotComputerFlag(o) }.getOrNull(),
             )
         }
     }
@@ -721,6 +726,22 @@ private fun NajeComputerDesktopScreen(
     var botHeld by remember(launchNonce) { mutableStateOf(false) }
     var botControlsOpen by remember { mutableStateOf(false) }
     var activePortPreview by remember { mutableStateOf<BotPortPreviewLink?>(null) }
+    var holdTakeoverTried by remember(sessionId) { mutableStateOf(false) }
+
+    val keyboardFocus = remember { FocusRequester() }
+    val keyboardController = LocalSoftwareKeyboardController.current
+
+    // Computer-use (handoff / screenshots / approvals) is strictly server-gated.
+    val computerUseEnabled = BotComputerUseFeed.enabled
+    val activeHandoff = BotComputerUseFeed.handoff?.takeIf {
+        it.sessionId == null || it.sessionId == sessionId
+    }
+    val activeScreenProgress = BotComputerUseFeed.screenProgress?.takeIf {
+        (it.sessionId == null || it.sessionId == sessionId) && it.isActive
+    }
+    val activeScreenApproval = BotComputerUseFeed.screenApproval?.takeIf {
+        (it.sessionId == null || it.sessionId == sessionId) && it.isPending
+    }
 
     // Integrated najeComputer:true chat/prompt bar
     var promptText by remember { mutableStateOf("") }
@@ -997,6 +1018,7 @@ private fun NajeComputerDesktopScreen(
                 NajeComputerDesktop.sessionId = started.sessionId
             }
             session = started
+            BotComputerUseFeed.observeServerFlag(started.computerUse)
         }.onFailure { e ->
             val queued = parseBotComputerQueueFromError(e.message)
             if (queued != null && queued.isActiveQueue) {
@@ -1051,6 +1073,7 @@ private fun NajeComputerDesktopScreen(
                 .onSuccess { view ->
                     consecutiveErrors = 0
                     session = view
+                    BotComputerUseFeed.observeServerFlag(view.computerUse)
                     val incomingQueue = view.queueState?.takeIf { it.isActiveQueue }
                     queueState = if (incomingQueue != null && incomingQueue.position == null && queueState?.position != null) {
                         incomingQueue.copy(
@@ -1208,6 +1231,7 @@ private fun NajeComputerDesktopScreen(
                     botHeld = false
                     session = session?.copy(lock = "agent")
                     connectStream("view", ticket.wsUrl, ticket.expiresInSec)
+                    BotComputerUseFeed.clearHandoff(sessionId)
                     showToast(nc("رجعت السيطرة لناجي ليكمّل الشغل", "Control returned to Naje"))
                 }
                 .onFailure {
@@ -1225,6 +1249,7 @@ private fun NajeComputerDesktopScreen(
             when (val res = BotApi.setComputerHeld(nextHeld, sessionId.ifBlank { null })) {
                 is BotApiResult.Success -> {
                     botHeld = res.data.held
+                    if (!res.data.held) BotComputerUseFeed.clearHandoff(sessionId)
                     if (isStreamLive && sessionId.isNotBlank()) {
                         busyAction = null
                         if (res.data.held && !isControl) handleTakeover()
@@ -1246,6 +1271,66 @@ private fun NajeComputerDesktopScreen(
             }
             busyAction = null
         }
+    }
+
+    fun handleComputerApproval(approval: BotComputerApproval, decision: BotApprovalDecision) {
+        if (busyAction != null) return
+        val id = approval.approvalId
+        if (id.isNullOrBlank()) {
+            showToast(nc("قريباً — رد الموافقة من لوحة كمبيوتر ناجي.", "Coming soon — answer the approval from Naje Computer controls."))
+            return
+        }
+        scope.launch {
+            busyAction = "approval"
+            when (val res = BotApi.decideApproval(id, decision)) {
+                is BotApiResult.Success -> {
+                    val status = if (decision == BotApprovalDecision.APPROVE) "approved" else "denied"
+                    BotComputerUseFeed.resolveApproval(approval, status)
+                    showToast(
+                        if (decision == BotApprovalDecision.APPROVE) nc("تم السماح للإجراء.", "Action allowed.")
+                        else nc("تم رفض الإجراء.", "Action denied."),
+                    )
+                }
+                is BotApiResult.ComingSoon -> showToast(if (Lang.en) res.messageEn else res.messageAr)
+                is BotApiResult.Error -> showToast(res.error.message(Lang.en))
+            }
+            busyAction = null
+        }
+    }
+
+    fun handleComputerProgressCancel(progress: BotComputerProgress) {
+        val taskId = progress.taskId ?: return
+        if (busyAction != null) return
+        scope.launch {
+            busyAction = "progress_cancel"
+            when (val res = BotApi.cancelTask(taskId)) {
+                is BotApiResult.Success -> {
+                    BotComputerUseFeed.markScreenProgressCancelled(taskId)
+                    showToast(nc("تم إيقاف المهمة.", "Task cancelled."))
+                }
+                is BotApiResult.ComingSoon -> showToast(if (Lang.en) res.messageEn else res.messageAr)
+                is BotApiResult.Error -> showToast(res.error.message(Lang.en))
+            }
+            busyAction = null
+        }
+    }
+
+    // 2FA / sign-in handoff: auto-take control once the stream is actually live.
+    LaunchedEffect(botHeld) {
+        if (!botHeld) holdTakeoverTried = false
+    }
+    LaunchedEffect(botControlsEnabled, botHeld, isStreamLive, isControl, sessionId, busyAction) {
+        if (!botControlsEnabled || !botHeld || !isStreamLive || isControl) return@LaunchedEffect
+        if (sessionId.isBlank() || busyAction != null || holdTakeoverTried) return@LaunchedEffect
+        holdTakeoverTried = true
+        handleTakeover()
+    }
+    LaunchedEffect(computerUseEnabled, activeHandoff?.id, isStreamLive, isControl, sessionId, busyAction) {
+        if (!computerUseEnabled || activeHandoff == null || !isStreamLive || isControl) return@LaunchedEffect
+        if (sessionId.isBlank() || busyAction != null) return@LaunchedEffect
+        if (BotComputerUseFeed.handoffAutoAttemptedAt > 0L) return@LaunchedEffect
+        BotComputerUseFeed.markHandoffAutoAttempt()
+        handleTakeover()
     }
 
     fun handleScreenshot() {
@@ -1717,7 +1802,7 @@ private fun NajeComputerDesktopScreen(
                                 Modifier
                                     .fillMaxSize()
                                     .onSizeChanged { viewportSize = it }
-                                    .pointerInput(isControl, trackpadEnabled, frameWidth, frameHeight, wsConnected) {
+                                    .pointerInput(isControl, trackpadEnabled, frameWidth, frameHeight, wsConnected, computerUseEnabled, activeHandoff?.id) {
                                         detectTapGestures(
                                             onTap = { offset ->
                                                 overflowOpen = false
@@ -1740,6 +1825,16 @@ private fun NajeComputerDesktopScreen(
                                                     val py = (ny * frameHeight).roundToInt().coerceIn(0, frameHeight)
                                                     if (sendRemoteInput("click", px, py)) {
                                                         tapMarker = offset
+                                                    }
+                                                }
+                                                // 2FA / sign-in: a tap on the live screen opens the on-screen keyboard
+                                                // so the user can type the password or one-time code into the computer.
+                                                if (computerUseEnabled && activeHandoff != null) {
+                                                    activePanel = ComputerToolPanel.KEYBOARD
+                                                    scope.launch {
+                                                        delay(90)
+                                                        runCatching { keyboardFocus.requestFocus() }
+                                                        keyboardController?.show()
                                                     }
                                                 }
                                             },
@@ -1864,25 +1959,84 @@ private fun NajeComputerDesktopScreen(
                         }
                     }
 
-                    // Top floating intent caption (when Naje is actively working)
+                    // Top floating intent caption + computer-use handoff / approval / progress banners
                     val caption = session?.intentCaption ?: lastPromptSent?.let { nc("الطلب: $it", "Task: $it") }
-                    if (!caption.isNullOrBlank() && errorMsg == null) {
-                        Box(
+                    val showHandoff = computerUseEnabled && activeHandoff != null && errorMsg == null
+                    val showApproval = computerUseEnabled && activeScreenApproval != null && errorMsg == null && !showHandoff
+                    val showProgress = computerUseEnabled && activeScreenProgress != null && errorMsg == null && !showHandoff && !showApproval
+                    if (showHandoff || showApproval || showProgress || (!caption.isNullOrBlank() && errorMsg == null)) {
+                        Column(
                             Modifier
                                 .align(Alignment.TopCenter)
-                                .padding(top = 10.dp, start = 16.dp, end = 16.dp)
-                                .clip(CircleShape)
-                                .background(Color(0xD916161A))
-                                .border(1.dp, Color.White.copy(alpha = 0.12f), CircleShape)
-                                .padding(horizontal = 14.dp, vertical = 6.dp),
+                                .padding(top = 10.dp, start = 12.dp, end = 12.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.spacedBy(8.dp),
                         ) {
-                            Text(
-                                caption,
-                                color = Color.White.copy(alpha = 0.9f),
-                                fontSize = 12.sp,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                            )
+                            if (showHandoff) {
+                                val handoff = activeHandoff!!
+                                BotComputerHandoffBanner(
+                                    handoff = handoff,
+                                    held = isControl || botHeld,
+                                    busy = busyAction == "takeover" || busyAction == "handback" || busyAction == "hold",
+                                    onTakeControl = { handleTakeover() },
+                                    onReturnControl = { handleHandback() },
+                                    dark = true,
+                                )
+                            }
+                            if (showApproval) {
+                                val approval = activeScreenApproval!!
+                                BotComputerApprovalCard(
+                                    approval = approval,
+                                    busy = busyAction == "approval",
+                                    dark = true,
+                                    onAllow = { handleComputerApproval(approval, BotApprovalDecision.APPROVE) },
+                                    onDeny = { handleComputerApproval(approval, BotApprovalDecision.DENY) },
+                                    onTakeControl = {
+                                        BotComputerUseFeed.resolveApproval(approval, approval.status)
+                                        handleTakeover()
+                                    },
+                                )
+                            }
+                            if (showProgress) {
+                                val progress = activeScreenProgress!!
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                ) {
+                                    BotComputerProgressPill(progress)
+                                    if (progress.canCancel && progress.taskId != null) {
+                                        Text(
+                                            if (busyAction == "progress_cancel") "…" else nc("إلغاء", "Cancel"),
+                                            color = Color.White.copy(alpha = 0.9f),
+                                            fontSize = 11.sp,
+                                            fontWeight = FontWeight.Bold,
+                                            modifier = Modifier
+                                                .clip(CircleShape)
+                                                .background(Color(0xCC3A1D1D))
+                                                .border(1.dp, Color(0x66EF4444), CircleShape)
+                                                .clickable(enabled = busyAction == null) { handleComputerProgressCancel(progress) }
+                                                .padding(horizontal = 10.dp, vertical = 5.dp),
+                                        )
+                                    }
+                                }
+                            }
+                            if (!caption.isNullOrBlank() && !showHandoff && !showApproval && !showProgress) {
+                                Box(
+                                    Modifier
+                                        .clip(CircleShape)
+                                        .background(Color(0xD916161A))
+                                        .border(1.dp, Color.White.copy(alpha = 0.12f), CircleShape)
+                                        .padding(horizontal = 14.dp, vertical = 6.dp),
+                                ) {
+                                    Text(
+                                        caption,
+                                        color = Color.White.copy(alpha = 0.9f),
+                                        fontSize = 12.sp,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                    )
+                                }
+                            }
                         }
                     }
 
@@ -2273,7 +2427,7 @@ private fun NajeComputerDesktopScreen(
                                                     sendRemoteInput("press_key", args = JSONObject().put("key", "Enter"))
                                                 }
                                             }),
-                                            modifier = Modifier.fillMaxWidth(),
+                                            modifier = Modifier.fillMaxWidth().focusRequester(keyboardFocus),
                                             decorationBox = { inner ->
                                                 if (keyboardText.isEmpty()) {
                                                     Text(nc("اكتب ليصل مباشرة إلى الحاسوب…", "Type directly into the computer…"), color = Color.White.copy(alpha = 0.42f), fontSize = 13.sp)

@@ -871,6 +871,7 @@ fun ChatScreen(preview: Boolean, draft: String = "", sample: List<Msg> = emptyLi
                             if (!shot.isNullOrBlank()) media += shot
                         }
                         extractComputerSessionId(ev)?.let { MsgExtrasStore.setComputerSessionId(cur.id, it) }
+                        BotComputerUseFeed.ingestChatEvent(ev, cur.id, extractComputerSessionId(ev))
                         media += findMedia(ev); upd()
                     }
                 }.onFailure { e ->
@@ -1146,6 +1147,7 @@ fun ChatScreen(preview: Boolean, draft: String = "", sample: List<Msg> = emptyLi
                         if (!shot.isNullOrBlank()) media += shot
                     }
                     extractComputerSessionId(ev)?.let { MsgExtrasStore.setComputerSessionId(cur.id, it) }
+                    BotComputerUseFeed.ingestChatEvent(ev, cur.id, extractComputerSessionId(ev))
                     media += findMedia(ev); upd() } }
                     .onFailure { e ->
                         endStatus = "failed"
@@ -1553,7 +1555,7 @@ fun ChatScreen(preview: Boolean, draft: String = "", sample: List<Msg> = emptyLi
                         val pid0 = BuildPub.projectId(ctx); val v0 = if (pid0 == null) 0 else loadBuildProjects(false).firstOrNull { it.optString("id") == pid0 }?.optInt("current_version") ?: 0
                         try {
                         var done: JSONObject? = null
-                        Backend.executeToolStream(body(k2, note)) { ev -> WorkLive.ingest(ev, missionId); extractComputerSessionId(ev)?.let { MsgExtrasStore.setComputerSessionId(cur.id, it) }; when (ev.optString("type")) {
+                        Backend.executeToolStream(body(k2, note)) { ev -> WorkLive.ingest(ev, missionId); extractComputerSessionId(ev)?.let { MsgExtrasStore.setComputerSessionId(cur.id, it) }; BotComputerUseFeed.ingestChatEvent(ev, cur.id, extractComputerSessionId(ev)); when (ev.optString("type")) {
                             "progress" -> { steps[i] = steps[i].copy(output = ev.optString("statusMessage").ifBlank { ev.optString("activeFilePath").ifBlank { ev.optJSONObject("progress")?.optString("statusMessage").orEmpty() } }); upd(steps.toList()) }
                             "complete" -> done = ev
                             "error" -> throw ApiError(ev.optString("error", tr(R.string.s_fa1abcc3))) } }
@@ -2508,6 +2510,7 @@ fun MessageView(m: Msg, busy: Boolean, onQuick: (String) -> Unit, onApprove: () 
         } else if (computerSessionId != null) {
             NajeComputerSessionCard(computerSessionId)
         }
+        if (BotComputerUseFeed.enabled) BotComputerUseMessageExtras(m.id)
         val sbJson = MsgExtrasStore.sandboxResult(m.id) as? JSONObject
         if (sbJson != null) {
             val sb = parseDevSandboxResult(sbJson)

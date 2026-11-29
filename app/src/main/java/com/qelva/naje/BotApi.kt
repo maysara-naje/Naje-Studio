@@ -94,10 +94,24 @@ object BotFeatureFlags {
         get() = isComputerControlsEnabled(flags)
 
     fun isComputerControlsEnabled(flagMap: Map<String, Boolean>): Boolean {
+        flagMap["NAJE_BOT_COMPUTER_USE"]?.let { return it }
         flagMap["NAJE_BOT_COMPUTER_CONTROLS"]?.let { return it }
         flagMap["NAJE_BOT_COMPUTER"]?.let { return it }
         flagMap["NAJE_BOT_COMPUTER_TOOLS"]?.let { return it }
         return flagMap.any { (k, v) -> k.startsWith("NAJE_BOT_") && v }
+    }
+
+    /**
+     * True only when the server enables the computer-use handoff/screenshot surfaces (`17a`, `17s`).
+     * No fallback to unrelated `NAJE_BOT_*` flags: computer-use must be explicitly reported.
+     */
+    val computerUseEnabled: Boolean
+        get() = isComputerUseEnabled(flags)
+
+    fun isComputerUseEnabled(flagMap: Map<String, Boolean>): Boolean {
+        flagMap["NAJE_BOT_COMPUTER_USE"]?.let { return it }
+        flagMap["NAJE_BOT_COMPUTER_USE_UI"]?.let { return it }
+        return false
     }
 
     /**

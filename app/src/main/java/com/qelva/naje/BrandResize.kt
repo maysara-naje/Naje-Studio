@@ -3,6 +3,7 @@ package com.qelva.naje
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -63,6 +64,8 @@ internal object BrandToolFlags {
     var resize by mutableStateOf(false)
     var check by mutableStateOf(false)
     var socialPack by mutableStateOf(false)
+    // Brandify has no flag of its own: it rides on brandCheck / brandSocialPack and hides alone on a 404.
+    private var brandifyRouteOk by mutableStateOf(true)
     private var loadedFor: String? = null
 
     private val RESIZE_KEYS = arrayOf("brandResize", "NAJE_BRAND_RESIZE", "brand_resize")
@@ -83,14 +86,16 @@ internal object BrandToolFlags {
     fun resizeVisible(preview: Boolean = false) = preview || (resize && BrandAccess.allowed)
     fun checkVisible(preview: Boolean = false) = preview || (check && BrandAccess.allowed)
     fun socialVisible(preview: Boolean = false) = preview || (socialPack && BrandAccess.allowed)
-    fun brandifyVisible(preview: Boolean = false) = preview || (check && BrandAccess.allowed)
+    fun brandifyVisible(preview: Boolean = false) =
+        preview || (brandifyRouteOk && (check || socialPack) && BrandAccess.allowed)
 
     fun hideResize() { resize = false }
     fun hideCheck() { check = false }
     fun hideSocial() { socialPack = false }
+    fun hideBrandify() { brandifyRouteOk = false }
 
     internal fun resetForTest() {
-        resize = false; check = false; socialPack = false; loadedFor = null
+        resize = false; check = false; socialPack = false; brandifyRouteOk = true; loadedFor = null
     }
 }
 
@@ -207,8 +212,11 @@ private fun firstText(o: JSONObject, vararg keys: String): String =
 
 internal fun parseBrandResizeItems(j: JSONObject?): List<BrandResizeItem> {
     if (j == null) return emptyList()
-    val arr = j.optJSONArray("items") ?: j.optJSONArray("data") ?: j.optJSONArray("outputs")
-        ?: j.optJSONArray("results") ?: j.optJSONArray("files") ?: return emptyList()
+    fun arrOf(o: JSONObject): JSONArray? = o.optJSONArray("items") ?: o.optJSONArray("data")
+        ?: o.optJSONArray("outputs") ?: o.optJSONArray("results") ?: o.optJSONArray("files")
+    val nested = j.optJSONObject("job")?.takeIf { it.length() > 0 }
+        ?: j.optJSONObject("result")?.takeIf { it.length() > 0 }
+    val arr = arrOf(j) ?: nested?.let { arrOf(it) } ?: return emptyList()
     val out = ArrayList<BrandResizeItem>()
     for (i in 0 until arr.length()) {
         val o = arr.optJSONObject(i) ?: continue
@@ -243,7 +251,8 @@ private suspend fun brandResizeRequest(jobId: String, pieceName: String, ids: Li
     BrandApply.chipKit?.id?.takeIf { it.isNotBlank() }?.let { body.put("kit_id", it) }
     val res = Backend.v1("/brand/resize", body)
     var items = parseBrandResizeItems(res)
-    val child = firstText(res, "job_id", "id").takeIf { it.isNotBlank() }
+    val child = firstText(res, "job_id", "id").ifBlank { res.optJSONObject("job")?.optString("id").orEmpty() }
+        .takeIf { it.isNotBlank() && it != "null" }
     if (items.isEmpty() && child != null) {
         var tries = 0
         while (tries++ < 24) {
@@ -284,7 +293,10 @@ internal fun BrandResultToolRow(
     val social = BrandToolFlags.socialVisible(preview)
     val brandify = BrandToolFlags.brandifyVisible(preview) && BrandKitFlags.kits
     if (!resize && !check && !social && !brandify) return
-    Row(Modifier.fillMaxWidth().padding(top = 6.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+    Row(
+        Modifier.fillMaxWidth().padding(top = 6.dp).horizontalScroll(rememberScrollState()),
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
+    ) {
         if (resize) BrandResizeChip(j, preview, onTrack)
         if (check) BrandCheckChip(j, preview, onTrack, onFix)
         if (social) BrandSocialPackChip(j, preview)

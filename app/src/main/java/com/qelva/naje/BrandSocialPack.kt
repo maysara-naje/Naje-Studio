@@ -137,7 +137,11 @@ private fun parseSocialSlides(o: JSONObject): List<BrandSocialSlide> {
 
 internal fun parseSocialPack(j: JSONObject?): List<BrandSocialItem> {
     if (j == null) return emptyList()
-    val arr = j.optJSONArray("pieces") ?: j.optJSONArray("items") ?: j.optJSONArray("data") ?: return emptyList()
+    fun arrOf(o: JSONObject): JSONArray? = o.optJSONArray("pieces") ?: o.optJSONArray("items")
+        ?: o.optJSONArray("outputs") ?: o.optJSONArray("data")
+    val nested = j.optJSONObject("job")?.takeIf { it.length() > 0 }
+        ?: j.optJSONObject("pack")?.takeIf { it.length() > 0 }
+    val arr = arrOf(j) ?: nested?.let { arrOf(it) } ?: return emptyList()
     val out = ArrayList<BrandSocialItem>()
     for (i in 0 until arr.length()) {
         val o = arr.optJSONObject(i) ?: continue
@@ -147,13 +151,15 @@ internal fun parseSocialPack(j: JSONObject?): List<BrandSocialItem> {
         val slides = parseSocialSlides(o)
         if (url.isBlank() && slides.isEmpty()) continue
         val labels = roleLabels(role)
+        val destination = socialText(o, "destination")
+        val known = brandDestinationById(destination)
         out += BrandSocialItem(
             role = role,
-            destination = socialText(o, "destination"),
+            destination = destination,
             labelAr = socialText(o, "label_ar", "label").ifBlank { labels.first },
             labelEn = socialText(o, "label_en").ifBlank { labels.second },
-            width = o.optInt("width", 0),
-            height = o.optInt("height", 0),
+            width = o.optInt("width", known?.width ?: 0),
+            height = o.optInt("height", known?.height ?: 0),
             url = url,
             format = socialText(o, "format").ifBlank { "png" },
             slides = slides,
@@ -171,7 +177,13 @@ private suspend fun socialPackRequest(kitId: String, caption: String, offer: Str
     if (caption.isNotBlank()) body.put("caption", caption.trim().take(160))
     if (offer.isNotBlank()) body.put("offer", offer.trim().take(160))
     val res = Backend.v1(path, body)
-    return SocialPackRun(parseSocialPack(res), res.optBoolean("refreshed"), res.optBoolean("logo_changed"))
+    val meta = res.optJSONObject("pack")?.takeIf { it.length() > 0 }
+        ?: res.optJSONObject("job")?.takeIf { it.length() > 0 } ?: res
+    return SocialPackRun(
+        parseSocialPack(res),
+        res.optBoolean("refreshed") || meta.optBoolean("refreshed"),
+        res.optBoolean("logo_changed") || meta.optBoolean("logo_changed"),
+    )
 }
 
 private fun socialFileName(kitName: String, item: BrandSocialItem, index: Int): String {
@@ -376,7 +388,7 @@ internal fun BrandifyChip(j: JSONObject, preview: Boolean, onTrack: ((String) ->
             } catch (e: CancellationException) {
                 throw e
             } catch (e: ApiError) {
-                if (e.code == 404 || e.code == 405 || e.code == 501) BrandToolFlags.hideCheck()
+                if (e.code == 404 || e.code == 405 || e.code == 501) BrandToolFlags.hideBrandify()
                 else err = brandKitSafeError(e, "ما قدرنا نطبّق الهوية.", "Couldn't apply the identity.")
             } catch (e: Exception) {
                 err = brandKitSafeError(e, "ما قدرنا نطبّق الهوية.", "Couldn't apply the identity.")
@@ -417,7 +429,7 @@ internal fun BrandifyTrayAction(attachments: List<Attachment>, preview: Boolean,
             } catch (e: CancellationException) {
                 throw e
             } catch (e: ApiError) {
-                if (e.code == 404 || e.code == 405 || e.code == 501) BrandToolFlags.hideCheck()
+                if (e.code == 404 || e.code == 405 || e.code == 501) BrandToolFlags.hideBrandify()
                 else err = brandKitSafeError(e, "ما قدرنا نطبّق الهوية.", "Couldn't apply the identity.")
             } catch (e: Exception) {
                 err = brandKitSafeError(e, "ما قدرنا نطبّق الهوية.", "Couldn't apply the identity.")

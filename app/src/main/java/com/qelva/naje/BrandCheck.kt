@@ -237,7 +237,10 @@ private fun BrandCheckSheet(j: JSONObject, preview: Boolean, onTrack: ((String) 
             fixing = true; err = null
             scope.launch {
                 try {
-                    val res = Backend.v1("/brand/check/$checkId/fix", JSONObject())
+                    val body = JSONObject()
+                    issue?.code?.takeIf { it.isNotBlank() }?.let { body.put("code", it) }
+                    instruction?.let { body.put("instruction", it) }
+                    val res = Backend.v1("/brand/check/$checkId/fix", body)
                     val child = issueText(res, "id", "job_id")
                     if (child.isNotBlank() && onTrack != null) { onTrack(child); onClose() }
                     else if (instruction != null && onFix != null) { onFix(instruction); onClose() }

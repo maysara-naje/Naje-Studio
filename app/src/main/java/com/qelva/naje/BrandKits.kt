@@ -508,7 +508,8 @@ internal suspend fun brandKitById(id: String): BrandKit? = brandKitFetch(id)
     var nameDraft by remember(kit.id) { mutableStateOf(kit.name) }
     var askDelete by remember { mutableStateOf(false) }
     var err by remember { mutableStateOf<String?>(null) }
-    LaunchedEffect(kit.id) {
+    LaunchedEffect(kit.id, preview) {
+        if (preview) return@LaunchedEffect
         brandKitFetch(kit.id)?.let { full -> current = full; onChanged(full) }
         if (!BrandKitFlags.routeOk) onClose()
     }

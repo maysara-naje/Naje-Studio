@@ -158,7 +158,8 @@ private object BrandSamples {
     CollectImageEdits { t -> input = if (input.isBlank()) t else input.trimEnd() + "\n" + t }
     var attachments by remember { mutableStateOf(if (sub == "upload") BrandSamples.uploads else emptyList()) }
     var quote by remember { mutableStateOf<JSONObject?>(if (!preview) null else when (sub) { "upload" -> BrandSamples.withUploads; "edit" -> BrandSamples.edit; else -> BrandSamples.newLogo }) }
-    var job by remember { mutableStateOf<JSONObject?>(if (sub == "gallery") BrandSamples.galleryJob else if (sub == "gallery-b") BrandSamples.galleryJobB else if (sub in setOf("edit", "versions", "compare", "resize", "check", "social", "brandify")) BrandSamples.job(if (sub == "edit") 3 else 3)
+    var job by remember { mutableStateOf<JSONObject?>(if (sub == "gallery") BrandSamples.galleryJob else if (sub == "gallery-b") BrandSamples.galleryJobB else if (sub == "check") BrandSamples.galleryJob
+        else if (sub in setOf("edit", "versions", "compare", "resize", "social", "brandify")) BrandSamples.job(3)
         else if (sub == "talk") JSONObject().put("id", "bj_talk").put("kind", "ad").put("status", "running").put("version", 1).put("brief", "إعلان لعطر «ليل»")
             .put("events", JSONArray().put(JSONObject().put("kind", "render").put("text", "يطلّع التصميم ويفحصه بعينه").put("at", 1_008L))) else null) }
     var versions by remember { mutableStateOf(if (sub in setOf("edit", "versions", "compare")) BrandSamples.versions else emptyList()) }

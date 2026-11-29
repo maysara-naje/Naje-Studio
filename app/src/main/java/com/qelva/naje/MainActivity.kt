@@ -468,6 +468,7 @@ fun App(preview: Boolean, a: StartArgs, theme: String, setTheme: (String) -> Uni
     if (showModels) ModelSheet(chatType, st) { showModels = false }
     if (notif) NotificationsSheet(preview) { notif = false }
     SkillCreatorHost(preview && a.screen == "skills")
+    ChatExportHost(preview)
     if (NewSpace.open) NewSpaceSheet(onPick = { id -> NewSpace.open = false; scope.launch { if (drawer.isOpen) drawer.close() }
         if (id == "skills") { SkillCreator.show(); return@NewSpaceSheet }
         if (id in listOf("build", "agent", "developer", "uidesign", "pro")) {
@@ -950,6 +951,10 @@ fun fmtTime(ms: Long): String = keepLatn(SimpleDateFormat(tr(R.string.s_ac20e283
                 onDeleted(id)
             },
             onChanged = { refresh++ },
+            extraRows = { close ->
+                ChatArchiveActionRow(id, t, preview, onChanged = { refresh++ }, close = close)
+                ChatExportActionRow(id, t, close)
+            },
             dismiss = { menu = null },
         )
     }
@@ -959,6 +964,7 @@ fun fmtTime(ms: Long): String = keepLatn(SimpleDateFormat(tr(R.string.s_ac20e283
         runCatching { Backend.remoteChats() }.onSuccess { r ->
             val filtered = r.filterNot { PendingChatDelete.isHidden(it.getString("_id")) }
             ChatCache.putIndex(ctx, filtered)
+            ChatArchive.mirrorRemote(ctx, filtered)
             offline = false; types = filtered.associate { it.getString("_id") to it.optString("type", "text") }; pinned = filtered.filter { it.optBoolean("isPinned") }.map { it.getString("_id") }.toSet()
             list = (filtered.map { Triple(it.getString("_id"), it.optString("title").ifBlank { tr(R.string.s_b9dae952) } + (if (it.optString("platform") == "android") "" else tr(R.string.s_013bc80a)), it.optLong("updatedAt", it.optLong("createdAt"))) } + local).sortedByDescending { it.third } }
             .onFailure { e ->
@@ -982,7 +988,7 @@ fun fmtTime(ms: Long): String = keepLatn(SimpleDateFormat(tr(R.string.s_ac20e283
             Text(if (Lang.en) "No previous chats." else "لا توجد محادثات مسبقة.", Modifier.padding(top = 6.dp), color = androidx.compose.ui.graphics.Color(0xFFA1A1AA), fontSize = 11.sp) }
         else -> Column { if (offline) Text(tr(R.string.s_993f22e5), Modifier.fillMaxWidth().clickable { refresh++ }.padding(20.dp, 10.dp), color = Muted, fontSize = 12.sp)
             var pr by remember { mutableStateOf(false) }; LaunchedEffect(list) { pr = false }
-            val rows = list!!.filterNot { PendingChatDelete.isHidden(it.first) }.sortedByDescending { it.first in pinned }
+            val rows = ChatArchive.recents(ctx, list!!).filterNot { PendingChatDelete.isHidden(it.first) }.sortedByDescending { it.first in pinned }
             PendingDeleteLine()
             // inline = inside the drawer's single scroll (no nested lazy list, so the whole sidebar scrolls as one page).
             if (inline) Column { rows.take(40).forEach { (id, t, _) -> key(id) { WChatRow(t, types[id] ?: "text", id in pinned, { if (!preview) open(id, types[id] ?: "text") }) { menu = id to t } } } }

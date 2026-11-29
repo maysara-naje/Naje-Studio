@@ -2334,7 +2334,7 @@ fun ChatOptionsMenuSheet(
         onTitleUpdated = { CurrentChat.title = it },
         onPinToggled = { CurrentChat.pinned = it },
         onDeleted = onNew,
-        extraRows = { close -> ChatExportActionRow(CurrentChat.id, CurrentChat.title, preview, close) },
+        extraRows = { close -> ChatExportActionRow(CurrentChat.id, CurrentChat.title, close) },
         dismiss = dismiss,
     )
 }

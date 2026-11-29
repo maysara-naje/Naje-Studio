@@ -42,14 +42,16 @@ object ContentSearch {
         val q = query.trim()
         if (q.length < 2) return emptyList()
         remote(ctx, q, types)?.let { return it }
-        return local(ctx, q, types)
+        return kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { local(ctx, q, types) }
     }
 
     /** Null means «the route isn't there / didn't answer», so the caller can fall back. An empty list is a real "no matches". */
     private suspend fun remote(ctx: Context, q: String, types: Map<String, String>): List<ContentHit>? {
-        val body = runCatching {
-            Backend.get("/api/chat/search?q=" + java.net.URLEncoder.encode(q, "UTF-8") + "&limit=$LIMIT")
-        }.getOrNull()?.takeIf { it.isNotBlank() } ?: return null
+        val body = kotlinx.coroutines.withTimeoutOrNull(4_000) {
+            runCatching {
+                Backend.get("/api/chat/search?q=" + java.net.URLEncoder.encode(q, "UTF-8") + "&limit=$LIMIT")
+            }.getOrNull()
+        }?.takeIf { it.isNotBlank() } ?: return null
         val arr = runCatching { JSONObject(body).optJSONArray("items") }.getOrNull() ?: return null
         val out = ArrayList<ContentHit>()
         for (i in 0 until arr.length()) {
@@ -124,7 +126,8 @@ object ContentSearch {
 @Composable fun rememberContentHits(query: String, types: Map<String, String>): List<ContentHit> {
     val ctx = LocalContext.current
     var hits by remember { mutableStateOf<List<ContentHit>>(emptyList()) }
-    LaunchedEffect(query) {
+    val typeKey = types.entries.joinToString("|") { "${it.key}:${it.value}" }
+    LaunchedEffect(query, typeKey) {
         if (query.trim().length < 2) { hits = emptyList(); return@LaunchedEffect }
         kotlinx.coroutines.delay(300)
         hits = runCatching { ContentSearch.search(ctx, query, types) }.getOrDefault(emptyList())

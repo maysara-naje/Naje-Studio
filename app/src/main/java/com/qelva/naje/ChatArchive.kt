@@ -49,11 +49,41 @@ object ChatArchive {
 
     fun localIds(c: Context): Set<String> = p(c).all.entries.filter { it.value == true }.map { it.key }.toSet()
 
+    /** Mirror the server flag so every recent list and offline cache applies the same filter. */
+    fun mirrorRemote(c: Context, docs: List<JSONObject>) {
+        docs.forEach { doc ->
+            val id = doc.optString("_id")
+            if (id.isNotBlank()) setLocalArchived(c, id, doc.optBoolean("isArchived"))
+        }
+    }
+
+    fun recents(c: Context, rows: List<Triple<String, String, Long>>): List<Triple<String, String, Long>> =
+        rows.filterNot { isLocalArchived(c, it.first) }
+
     /** Server chats: patch the document. Device chats: the local flag. Returns failure so the caller can say it didn't work. */
     suspend fun setArchived(c: Context, id: String, archived: Boolean): Result<Unit> = runCatching {
         if (!id.startsWith("android-")) Backend.fsPatch("chats", id, JSONObject().put("isArchived", archived))
         setLocalArchived(c, id, archived)
+        ChatCache.setArchived(c, id, archived)
     }
+}
+
+/** Resolve a row's current flag, including a server chat opened outside the main chats list. */
+@Composable fun rememberChatArchived(chatId: String?, remoteValue: Boolean? = null): Boolean {
+    val ctx = LocalContext.current
+    var archived by remember(chatId, remoteValue) {
+        mutableStateOf(remoteValue ?: (chatId != null && ChatArchive.isLocalArchived(ctx, chatId)))
+    }
+    LaunchedEffect(chatId, remoteValue) {
+        if (remoteValue != null) archived = remoteValue
+        else if (chatId != null && !chatId.startsWith("android-")) {
+            runCatching { Backend.fsGet("chats", chatId) }.getOrNull()?.let { doc ->
+                archived = doc.optBoolean("isArchived")
+                ChatArchive.setLocalArchived(ctx, chatId, archived)
+            }
+        }
+    }
+    return archived
 }
 
 /** One row in a chat actions sheet; matches the menu rows beside it. */
@@ -76,10 +106,11 @@ object ChatArchive {
     preview: Boolean,
     onChanged: () -> Unit,
     close: () -> Unit,
+    remoteValue: Boolean? = null,
 ) {
     val ctx = LocalContext.current
     val scope = rememberCoroutineScope()
-    var archived by remember(chatId) { mutableStateOf(chatId != null && ChatArchive.isLocalArchived(ctx, chatId)) }
+    var archived = rememberChatArchived(chatId, remoteValue)
     var busy by remember { mutableStateOf(false) }
     if (chatId == null) return
     val label = if (archived) (if (Lang.en) "Unarchive" else "إلغاء الأرشفة") else (if (Lang.en) "Archive" else "أرشفة")
@@ -99,7 +130,7 @@ object ChatArchive {
                 close()
                 android.widget.Toast.makeText(
                     ctx,
-                    if (target) (if (Lang.en) "Chat archived" else "انأرشفت المحادثة")
+                    if (target) (if (Lang.en) "Chat archived" else "تمت أرشفة المحادثة")
                     else (if (Lang.en) "Chat unarchived" else "رجعت المحادثة من الأرشيف"),
                     android.widget.Toast.LENGTH_SHORT,
                 ).show()

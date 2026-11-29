@@ -77,12 +77,13 @@ private const val ARCHIVED_FILTER = "__archived__"
             val cached = ChatCache.index(ctx).filterNot { PendingChatDelete.isHidden(it.id) }
             pinned = cached.filter { it.pin }.map { it.id }.toSet()
             val archivedNow = ChatArchive.localIds(ctx); archivedIds = archivedNow
-            return merge(cached.map { ChatItem(it.id, it.title.ifBlank { tr(R.string.s_b9dae952) }, it.at, it.type, it.id in archivedNow) })
+            return merge(cached.map { ChatItem(it.id, it.title.ifBlank { tr(R.string.s_b9dae952) }, it.at, it.type, it.archived || it.id in archivedNow) })
         }
         if (list == null) { val seeded = fromCache(); if (seeded.isNotEmpty()) list = seeded }
         runCatching { Backend.remoteChats() }.onSuccess { r ->
             val filtered = r.filterNot { PendingChatDelete.isHidden(it.getString("_id")) }
             ChatCache.putIndex(ctx, filtered)
+            ChatArchive.mirrorRemote(ctx, filtered)
             pinned = filtered.filter { it.optBoolean("isPinned") }.map { it.getString("_id") }.toSet()
             archivedIds = filtered.filter { it.optBoolean("isArchived") }.map { it.getString("_id") }.toSet() + ChatArchive.localIds(ctx)
             list = merge(filtered.map { ChatItem(it.getString("_id"), it.optString("title").ifBlank { tr(R.string.s_b9dae952) }, it.optLong("updatedAt", it.optLong("createdAt")), it.optString("type", "text"), it.optBoolean("isArchived") || ChatArchive.isLocalArchived(ctx, it.getString("_id"))) })
@@ -103,7 +104,7 @@ private const val ARCHIVED_FILTER = "__archived__"
             },
             onChanged = { refresh++ },
             extraRows = { close ->
-                ChatArchiveActionRow(m.id, m.title, preview, onChanged = { refresh++ }, close = close)
+                ChatArchiveActionRow(m.id, m.title, preview, onChanged = { refresh++ }, close = close, remoteValue = m.archived)
                 ChatExportActionRow(m.id, m.title, close)
             },
             dismiss = { menu = null },
@@ -228,7 +229,7 @@ private const val ARCHIVED_FILTER = "__archived__"
 
 
 @OptIn(ExperimentalMaterial3Api::class, androidx.compose.foundation.ExperimentalFoundationApi::class)
-@Composable private fun SwipeRow(c: ChatItem, pinned: Boolean, onAct: () -> Unit, onOpen: () -> Unit, highlight: String = "") {
+@Composable private fun SwipeRow(c: ChatItem, pinned: Boolean, onAct: () -> Unit, onArchive: () -> Unit, onOpen: () -> Unit, highlight: String = "") {
     val view = rememberView()
     val ctx = LocalContext.current
     val hasDraft = remember(c.id) { val p = ctx.getSharedPreferences("naje_drafts", 0); !p.getString("d_" + c.id, "").isNullOrBlank() }
@@ -236,7 +237,12 @@ private const val ARCHIVED_FILTER = "__archived__"
     val st = rememberSwipeToDismissBoxState(confirmValueChange = { v ->
         if (v != SwipeToDismissBoxValue.Settled && !ticked) { Haptic.tick(view); ticked = true }
         if (v == SwipeToDismissBoxValue.Settled) ticked = false
-        if (v != SwipeToDismissBoxValue.Settled) onAct(); false
+        when (v) {
+            SwipeToDismissBoxValue.StartToEnd -> onAct()
+            SwipeToDismissBoxValue.EndToStart -> onArchive()
+            else -> Unit
+        }
+        false
     })
     val titleAnnotated = remember(c.title, highlight) {
         if (highlight.isBlank()) androidx.compose.ui.text.AnnotatedString(c.title)
@@ -249,7 +255,14 @@ private const val ARCHIVED_FILTER = "__archived__"
     }
     SwipeToDismissBox(st, backgroundContent = {
         Row(Modifier.fillMaxSize().clip(RoundedCornerShape(12.dp)).background(Raised.copy(alpha = .6f)).padding(horizontal = 18.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = if (st.dismissDirection == SwipeToDismissBoxValue.StartToEnd) Arrangement.Start else Arrangement.End) {
-            Icon(Icons.Outlined.PushPin, null, Modifier.size(18.dp), tint = Ink); Spacer(Modifier.width(14.dp)); Icon(Icons.Outlined.DriveFileRenameOutline, null, Modifier.size(18.dp), tint = Ink); Spacer(Modifier.width(14.dp)); Icon(Icons.Outlined.DeleteOutline, null, Modifier.size(18.dp), tint = MaterialTheme.colorScheme.error) } }) {
+            if (st.dismissDirection == SwipeToDismissBoxValue.EndToStart) {
+                Icon(if (c.archived) Icons.Outlined.Unarchive else Icons.Outlined.Archive, null, Modifier.size(18.dp), tint = Ink)
+                Spacer(Modifier.width(8.dp))
+                Text(if (c.archived) (if (Lang.en) "Unarchive" else "إلغاء الأرشفة") else (if (Lang.en) "Archive" else "أرشفة"), color = Ink, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+            } else {
+                Icon(Icons.Outlined.PushPin, null, Modifier.size(18.dp), tint = Ink); Spacer(Modifier.width(14.dp)); Icon(Icons.Outlined.DriveFileRenameOutline, null, Modifier.size(18.dp), tint = Ink); Spacer(Modifier.width(14.dp)); Icon(Icons.Outlined.DeleteOutline, null, Modifier.size(18.dp), tint = MaterialTheme.colorScheme.error)
+            }
+        } }) {
         Row(Modifier.fillMaxWidth().najeGlass(16.dp, 3.dp).combinedClickable(onClick = onOpen, onLongClick = onAct).heightIn(min = 56.dp).padding(horizontal = 12.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
             Icon(typeIcon(c.type), null, Modifier.size(17.dp), tint = Muted.copy(alpha = .55f))
             Text(titleAnnotated, Modifier.weight(1f).padding(start = 14.dp, end = 10.dp), color = Ink, fontSize = 15.sp, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)

@@ -43,7 +43,7 @@ object ChatExport {
     var pending by mutableStateOf<Request?>(null)
     var busy by mutableStateOf(false)
 
-    private fun envelope(msgs: List<Msg>): List<Msg> = msgs.filter { m ->
+    private fun envelope(msgs: List<Msg>): List<Msg> = msgs.map { it.copy(text = clean(it.text)) }.filter { m ->
         m.kind !in setOf("progress", "note", "insufficient") && (m.text.isNotBlank() || m.media.isNotEmpty())
     }
 

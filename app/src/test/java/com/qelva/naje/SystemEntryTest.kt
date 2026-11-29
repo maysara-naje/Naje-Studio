@@ -7,6 +7,7 @@ import android.net.Uri
 import androidx.test.core.app.ApplicationProvider
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
@@ -110,6 +111,9 @@ class SystemEntryTest {
         assertEquals("c99", SystemEntry.classify("https://naje-ai.qelvaai.com/chat/c99")?.chatId)
         assertEquals("open-text", SystemEntry.classify("https://naje-ai.qelvaai.com/chat?chat=c2")?.kind)
         assertEquals("ignore", SystemEntry.classify("https://naje-ai.qelvaai.com/pricing")?.kind)
+        assertEquals("ignore", SystemEntry.classify("https://naje-ai.qelvaai.com/chatty")?.kind)
+        assertEquals("ignore", SystemEntry.classify("https://naje-ai.qelvaai.com/chats")?.kind)
+        assertEquals("chat", SystemEntry.classify("https://naje-ai.qelvaai.com/chat/")?.kind)
         assertEquals("ignore", SystemEntry.classify("https://evil.example/chat")?.kind)
         assertNull(SystemEntry.classify(null, null))
         assertEquals("voice", SystemEntry.assistKind(true))
@@ -137,5 +141,36 @@ class SystemEntryTest {
         SystemEntry.consume(ctx, intent)
         assertEquals("focus", SystemEntry.route.value?.kind)
         assertFalse(ShareIntake.sendsAutomatically)
+    }
+
+    @Test fun chatLinkRoundTripsIdsWithArabicAndSymbols() {
+        val id = "chat/abc&مرحبا?1"
+        val link = SystemEntry.chatLink(id, "build")
+        val routed = SystemEntry.classify(link)
+        assertEquals("open-text", routed?.kind)
+        assertEquals(id, routed?.chatId)
+        assertEquals("build", routed?.chatType)
+    }
+
+    @Test fun aSecondShareKeepsEarlierCopiesReadable() {
+        fun share(name: String): ShareDraft? {
+            val f = File(ctx.cacheDir, name).apply { writeBytes(byteArrayOf(1, 2, 3)) }
+            return ShareIntake.ingest(ctx, Intent(Intent.ACTION_SEND).setType("image/*").putExtra(Intent.EXTRA_STREAM, Uri.fromFile(f)))
+        }
+        assertNotNull(share("one.jpg"))
+        val before = File(ctx.cacheDir, "shared").listFiles()!!.filter { it.isDirectory }.map { it.name }.toSet()
+        assertEquals(1, before.size)
+        assertNotNull(share("two.jpg"))
+        val after = File(ctx.cacheDir, "shared").listFiles()!!.filter { it.isDirectory }.map { it.name }.toSet()
+        assertTrue(after.containsAll(before))
+    }
+
+    @Test fun shareFoldersArePrunedToTheRecentFew() {
+        repeat(ShareIntake.KEPT_SHARE_DIRS + 3) { i ->
+            val f = File(ctx.cacheDir, "p$i.jpg").apply { writeBytes(byteArrayOf(1, 2, 3)) }
+            ShareIntake.ingest(ctx, Intent(Intent.ACTION_SEND).setType("image/*").putExtra(Intent.EXTRA_STREAM, Uri.fromFile(f)))
+        }
+        val dirs = File(ctx.cacheDir, "shared").listFiles()!!.count { it.isDirectory }
+        assertEquals(ShareIntake.KEPT_SHARE_DIRS, dirs)
     }
 }

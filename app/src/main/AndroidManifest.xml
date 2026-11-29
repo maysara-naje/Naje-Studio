@@ -61,7 +61,8 @@
         <action android:name="android.intent.action.VIEW" />
         <category android:name="android.intent.category.DEFAULT" />
         <category android:name="android.intent.category.BROWSABLE" />
-        <data android:scheme="https" android:host="naje-ai.qelvaai.com" android:pathPrefix="/chat" />
+        <data android:scheme="https" android:host="naje-ai.qelvaai.com" android:path="/chat" />
+        <data android:scheme="https" android:host="naje-ai.qelvaai.com" android:pathPrefix="/chat/" />
       </intent-filter>
     </activity>
     <provider android:name="androidx.core.content.FileProvider" android:authorities="${applicationId}.files" android:exported="false" android:grantUriPermissions="true">

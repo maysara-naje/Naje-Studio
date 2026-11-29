@@ -102,7 +102,6 @@ object SystemEntry {
         val uri = link?.let { Uri.parse(if (it.startsWith("/")) "https://naje-ai.qelvaai.com$it" else it) }
         val scheme = uri?.scheme?.lowercase().orEmpty()
         val host = uri?.host?.lowercase().orEmpty()
-        val path = uri?.path.orEmpty()
         val ourHttps = (scheme == "https" || scheme == "http") && host == "naje-ai.qelvaai.com"
         val foreignWeb = (scheme == "https" || scheme == "http") && host.isNotBlank() && !ourHttps
         if (foreignWeb) return Routed("ignore")
@@ -116,7 +115,7 @@ object SystemEntry {
         val key = screenKey ?: head
         val chatId = uri?.getQueryParameter("chat")?.takeIf { it.isNotBlank() }
             ?: uri?.getQueryParameter("chatId")?.takeIf { it.isNotBlank() }
-            ?: segments.getOrNull(1)?.takeIf { head == "chat" || path.startsWith("/chat") }
+            ?: segments.getOrNull(1)?.takeIf { head == "chat" }
         val chatType = uri?.getQueryParameter("type")?.takeIf { it.isNotBlank() } ?: "text"
         val camera = uri?.getQueryParameter("camera") == "1" || key == "camera"
         if (camera) return Routed("camera")
@@ -126,7 +125,8 @@ object SystemEntry {
         if (key == "memory") return Routed("memory")
         if (key == "bot") return Routed("bot")
 
-        val chatStar = ourHttps && path.startsWith("/chat")
+        // Exact "chat" first segment only: /chatty or /chats is not a chat link.
+        val chatStar = ourHttps && head == "chat"
         val isChat = key == "chat" || head == "chat" || chatStar
         if (!isChat) {
             val studio = DeepLink.studioFromPath("/$key") ?: DeepLink.studioFromPath(uri?.path)

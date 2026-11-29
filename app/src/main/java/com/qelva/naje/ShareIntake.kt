@@ -23,6 +23,8 @@ data class ShareDraft(val text: String, val files: List<Uri>, val token: Long)
 object ShareIntake {
     const val MAX_BYTES = 20L * 1024L * 1024L
     const val MAX_FILES = 6
+    /** Keep the latest share folders so files already attached to a draft stay readable. */
+    const val KEPT_SHARE_DIRS = 3
 
     /** True only if a future change starts sending by itself. Tests pin this to false. */
     const val sendsAutomatically = false
@@ -98,8 +100,13 @@ object ShareIntake {
     }
 
     private fun prune(ctx: Context, keep: String) {
-        File(ctx.cacheDir, "shared").listFiles()?.forEach { child ->
-            if (child.name != keep) child.deleteRecursively()
+        val root = File(ctx.cacheDir, "shared")
+        val dirs = root.listFiles()?.filter { it.isDirectory }?.sortedByDescending { it.lastModified() } ?: return
+        var keptOthers = 0
+        dirs.forEach { child ->
+            if (child.name == keep) return@forEach
+            keptOthers++
+            if (keptOthers >= KEPT_SHARE_DIRS) child.deleteRecursively()
         }
     }
 

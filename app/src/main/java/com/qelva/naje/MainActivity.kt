@@ -112,6 +112,8 @@ class MainActivity : ComponentActivity() {
             if (intent.hasExtra("dark")) intent.getBooleanExtra("dark", false) else null, intent.getStringExtra("type"))
         PreviewFlags.admin = preview && intent.getBooleanExtra("admin", false)
         if (preview) { UserFlags.admin = PreviewFlags.admin; UserFlags.motion = PreviewFlags.admin }
+        // Debug-only: render every agent-tool surface with sample data for screenshots.
+        if (preview && args.screen == "agent-tools") AgentUiFlags.setAllForPreview()
         takeLink(intent)
         setContent { NajeRoot(preview, args) }
     }
@@ -439,7 +441,7 @@ fun App(preview: Boolean, a: StartArgs, theme: String, setTheme: (String) -> Uni
                         else WebChatScreen(preview, ty, carry, if (preview) webSample(a.screen, ty) else emptyList(), oc?.first, onType = { chatType = it }, onNewChat = { t2, d -> newChat(t2, d) }, openSettingsInitially = preview && a.screen == "chatsettings", st = st, onChatId = { id -> liveChatId = id }, wasRestored = oc?.first != null && oc.first == restoredChatId) }
                     t == Tab.Studios -> StudiosHub { promoteLiveIfNeeded(); studioId = it.id }
                     t == Tab.Files -> GalleryScreen(preview)
-                    else -> AccountScreen(preview, a.screen == "credits", a.screen == "store", theme, setTheme, focusSettings = a.screen == "settings") { Backend.auth?.signOut(); BotFeatureFlags.clear(); BotUsageAlertBadge.clear(); signedIn = false }
+                    else -> AccountScreen(preview, a.screen == "credits", a.screen == "store", theme, setTheme, focusSettings = a.screen == "settings") { Backend.auth?.signOut(); BotFeatureFlags.clear(); BotUsageAlertBadge.clear(); AgentUiFlags.clear(); signedIn = false }
                 }
             }
         }
@@ -470,7 +472,7 @@ fun App(preview: Boolean, a: StartArgs, theme: String, setTheme: (String) -> Uni
             newChat(chatType)
         }
     }) { chatsSheet = false }
-    LaunchedEffect(tab) { if (preview) { UserFlags.admin = PreviewFlags.admin; UserFlags.motion = PreviewFlags.admin } else { UserFlags.load(); BotFeatureFlags.refresh() } }
+    LaunchedEffect(tab) { if (preview) { UserFlags.admin = PreviewFlags.admin; UserFlags.motion = PreviewFlags.admin; if (PreviewFlags.screen == "agent-tools") AgentUiFlags.setAllForPreview() } else { UserFlags.load(); BotFeatureFlags.refresh(); AgentUiFlags.refresh() } }
     val ctxSpend = LocalContext.current
     LaunchedEffect(Unit) { if (preview) { if (PreviewFlags.screen == "spend-consent") { SpendGuard.loaded = true; SpendGuard.sheet = true } } else SpendGuard.loadServer(ctxSpend) }
     SpendConsentSheet(preview)
@@ -531,6 +533,11 @@ fun App(preview: Boolean, a: StartArgs, theme: String, setTheme: (String) -> Uni
 fun webSample(screen: String?, type: String): List<Msg> = when {
     screen == "insufficient" -> listOf(Msg("user", if (Lang.en) "Make me a full brand identity for my bakery" else "اعملي هوية كاملة لمخبزي"), Insufficient(14.0, 3.5, true, false, 0.0, null, "brand", "", "").toMsg())
     screen == "quote" || screen == "reply" || screen == "react" -> sampleChat()
+    // Agent tool UI preview: one short exchange so the transcript section is visible with mocked flags.
+    screen == "agent-tools" -> listOf(
+        Msg("user", if (Lang.en) "Add an Arabic menu page and check the build" else "أضف صفحة قائمة عربية وتأكد من البناء"),
+        Msg("assistant", if (Lang.en) "I read the project, edited two files, and started the build." else "قرأت المشروع، عدّلت ملفين، وبلّشت البناء."),
+    )
     // Debug preview (owner-notes-1120 port E2E): v7 thinking timeline + a 3D naje-stage running on the web's stageDoc runtime.
     screen == "stage" -> listOf(Msg("user", "حوّل هذا المفهوم إلى مختبر تفاعلي حي بالمعادلات والتجربة المباشرة: البندول البسيط"),
         Msg("assistant", "هاد مختبر البندول: غيّر طول الخيط وشوف الزمن الدوري كيف بيتغيّر.\n\n```naje-stage\n<!doctype html><html><head><title>مختبر البندول ثلاثي الأبعاد</title><style>body{margin:0;font-family:sans-serif}#c{height:260px}.bar{display:flex;gap:8px;padding:10px;align-items:center}button{padding:8px 14px;border-radius:12px;border:1px solid #ddd;background:#fff}</style></head><body><div id=\"c\"></div><div class=\"bar\"><button id=\"b\">طول الخيط +</button><span id=\"o\"></span><button id=\"t\">تحقق</button></div><script type=\"module\">import * as THREE from 'three';var el=document.getElementById('c');var r=new THREE.WebGLRenderer({antialias:true,alpha:true});r.setSize(el.clientWidth,260);el.appendChild(r.domElement);var s=new THREE.Scene();var cam=new THREE.PerspectiveCamera(45,el.clientWidth/260,0.1,100);cam.position.set(0,0,9);s.add(new THREE.AmbientLight(0xffffff,0.6));var dl=new THREE.DirectionalLight(0xffffff,1);dl.position.set(3,5,5);s.add(dl);var L=3;var piv=new THREE.Group();piv.position.y=2.5;s.add(piv);var rod=new THREE.Mesh(new THREE.CylinderGeometry(0.03,0.03,1,8),new THREE.MeshStandardMaterial({color:0x52525b}));var bob=new THREE.Mesh(new THREE.SphereGeometry(0.35,32,16),new THREE.MeshStandardMaterial({color:0xd97757}));piv.add(rod);piv.add(bob);function setL(){rod.scale.y=L;rod.position.y=-L/2;bob.position.y=-L;document.getElementById('o').textContent='L = '+L.toFixed(1)+' m · T = '+(2*Math.PI*Math.sqrt(L/9.81)).toFixed(2)+' s';}setL();document.getElementById('b').onclick=function(){L=L>=4?1:L+0.5;setL();try{naje.save('L',L)}catch(e){}};document.getElementById('t').onclick=function(){naje.toast('T = 2π√(L/g) ✓')};var t0=performance.now();function loop(t){var w=Math.sqrt(9.81/L);piv.rotation.z=0.5*Math.cos(w*(t-t0)/1000);r.render(s,cam);requestAnimationFrame(loop);}requestAnimationFrame(loop);</script></body></html>\n```\n\nكل ما طوّلت الخيط، بيبطّأ التأرجح.", thought = "### فهم الطلب\nبدّه مختبر تفاعلي للبندول البسيط مع المعادلة.\n\n**بناء المشهد**\nمشهد **ثلاثي الأبعاد** بخيط وكرة، وزر يغيّر الطول.\n\n**التحقق**\nالزمن الدوري \$T = 2\\pi\\sqrt{L/g}$ يتحدّث مع كل طول.", thinkMs = 6400))

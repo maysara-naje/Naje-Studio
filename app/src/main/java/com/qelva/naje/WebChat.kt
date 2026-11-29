@@ -175,6 +175,8 @@ fun WebChatScreen(preview: Boolean, type: String, draft: String = "", sample: Li
     val temp = remember { TempChat.on && chatIdIn == null }
     LaunchedEffect(TempChat.on) { if (TempChat.on && type != "text" && type != "general") onType("text") }
     val msgs = liveHolder.msgs
+    // Agent tool rows / diffs / approvals / plan / rewind — populated from the existing text stream.
+    val agentFeed = remember(chatIdIn) { if (preview && PreviewFlags.screen == "agent-tools") AgentActivityFeed.sample() else AgentActivityFeed() }
     var busy by liveHolder.busyState
     var activity by liveHolder.activityState
     var detached by liveHolder.detachedState
@@ -930,6 +932,7 @@ fun WebChatScreen(preview: Boolean, type: String, draft: String = "", sample: Li
                     }
                     try {
                         streamNajeSse("/api/generate", body) { ev ->
+                            if (AgentUiFlags.anyEnabled) agentFeed.ingest(ev)
                             ev.optJSONObject("memory")?.let { mem ->
                                 val line = mem.optString("line")
                                 if (line.isNotBlank()) { val bit = encodeMemoryNote(mem.optString("action", "save"), line); upd { m -> if (bit in m.memoryNotes) m else m.copy(memoryNotes = m.memoryNotes + bit) } }
@@ -1466,6 +1469,42 @@ fun WebChatScreen(preview: Boolean, type: String, draft: String = "", sample: Li
                         }
                         }
                     } } } }
+                val agentFlagsNow = AgentUiFlags.snapshot()
+                if (agentFlagsNow.anyEnabled && agentFeed.hasContent) {
+                    item(key = "agent_tools") {
+                        AgentTranscriptSection(
+                            feed = agentFeed,
+                            flags = agentFlagsNow,
+                            onApprovalDecision = { approval, choice ->
+                                agentFeed.decideApproval(approval.id, choice)
+                                if (!preview) scope.launch {
+                                    if (!AgentToolApi.decideApproval(approval.id, choice)) {
+                                        android.widget.Toast.makeText(ctx, if (Lang.en) "Could not send the decision right now." else "تعذّر إرسال قرارك حالياً.", android.widget.Toast.LENGTH_SHORT).show()
+                                    }
+                                }
+                            },
+                            onPlanApprove = { p, text ->
+                                agentFeed.decidePlan("approved")
+                                if (!preview) scope.launch { AgentToolApi.decidePlan(p, "approved", text) }
+                            },
+                            onPlanEdit = { p, text ->
+                                agentFeed.editPlan(text)
+                                if (!preview) scope.launch { AgentToolApi.decidePlan(p, "editing", text) }
+                            },
+                            onPlanCancel = { p ->
+                                agentFeed.decidePlan("cancelled")
+                                if (!preview) scope.launch { AgentToolApi.decidePlan(p, "cancelled") }
+                            },
+                            onRewind = { point ->
+                                if (!preview) scope.launch {
+                                    if (!AgentToolApi.rewind(point.id)) {
+                                        android.widget.Toast.makeText(ctx, if (Lang.en) "Rewind isn't available for this session yet." else "التراجع غير متاح لهذه الجلسة بعد.", android.widget.Toast.LENGTH_SHORT).show()
+                                    }
+                                }
+                            },
+                        )
+                    }
+                }
                 if (isLiveCallActive && liveCallDraft != null) {
                     item(key = "live_call_draft_bubbles") {
                         LiveCallDraftBubbles(liveCallDraft!!)

@@ -414,6 +414,8 @@ data class DesktopSessionView(
     val startedAt: Long = System.currentTimeMillis(),
     val ratePointsPerMin: Double = 0.2,
     val queueState: BotComputerQueueState? = null,
+    val toolRows: List<AgentToolRow> = emptyList(),
+    val execApprovals: List<AgentExecApproval> = emptyList(),
 ) {
     companion object {
         fun fromJson(o: JSONObject, fallbackBotName: String = "ناجي"): DesktopSessionView {
@@ -447,7 +449,31 @@ data class DesktopSessionView(
                 startedAt = o.optLong("startedAt", System.currentTimeMillis()).takeIf { it > 0L } ?: System.currentTimeMillis(),
                 ratePointsPerMin = rate,
                 queueState = parseBotComputerQueueState(o),
+                toolRows = parseComputerToolRows(o),
+                execApprovals = parseComputerExecApprovals(o),
             )
+        }
+
+        /** Session payloads may carry the same tool rows the chat stream emits. */
+        private fun parseComputerToolRows(o: JSONObject): List<AgentToolRow> {
+            val arr = o.optJSONArray("toolRows") ?: o.optJSONArray("toolEvents") ?: o.optJSONArray("tool_events") ?: return emptyList()
+            val feed = AgentActivityFeed()
+            for (i in 0 until arr.length()) {
+                val row = arr.optJSONObject(i) ?: continue
+                val event = if (row.has("type") || row.has("event")) row else JSONObject().put("type", "tool.call").put("tool", row)
+                feed.ingest(event)
+            }
+            return feed.rows.toList().takeLast(20)
+        }
+
+        private fun parseComputerExecApprovals(o: JSONObject): List<AgentExecApproval> {
+            val arr = o.optJSONArray("execApprovals") ?: o.optJSONArray("approvals") ?: return emptyList()
+            val out = mutableListOf<AgentExecApproval>()
+            for (i in 0 until arr.length()) {
+                val row = arr.optJSONObject(i) ?: continue
+                parseAgentExecApproval(JSONObject().put("type", "approval.needed").put("approval", row))?.let { out.add(it) }
+            }
+            return out.take(3)
         }
     }
 }
@@ -1561,6 +1587,33 @@ private fun NajeComputerDesktopScreen(
                     }
                 }
                 HorizontalDivider(color = Color.White.copy(alpha = 0.08f))
+
+                val agentToolsOn = AgentUiFlags.anyEnabled
+                if (agentToolsOn && !session?.toolRows.isNullOrEmpty()) {
+                    AgentToolRowsStrip(session!!.toolRows, onDark = true)
+                }
+                if (agentToolsOn && AgentUiFlags.execApprovals && !session?.execApprovals.isNullOrEmpty()) {
+                    Column(
+                        Modifier
+                            .fillMaxWidth()
+                            .background(Color(0xFF141416))
+                            .padding(horizontal = 10.dp, vertical = 6.dp),
+                        verticalArrangement = Arrangement.spacedBy(6.dp),
+                    ) {
+                        session!!.execApprovals.take(2).forEach { approval ->
+                            AgentApprovalCard(
+                                approval = approval,
+                                onDark = true,
+                                onDecision = { choice ->
+                                    session = session?.let { s ->
+                                        s.copy(execApprovals = s.execApprovals.map { if (it.id == approval.id) it.copy(decided = choice) else it })
+                                    }
+                                    scope.launch { AgentToolApi.decideApproval(approval.id, choice) }
+                                },
+                            )
+                        }
+                    }
+                }
 
                 // ── Main Viewport Stage ──────────────────────────────────────────
                 Box(

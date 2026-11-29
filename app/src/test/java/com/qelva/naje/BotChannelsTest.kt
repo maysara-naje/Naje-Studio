@@ -202,7 +202,7 @@ class BotChannelsTest {
     val composeRule = createComposeRule()
 
     @Test
-    @GraphicsMode(GraphicsMode.NATIVE)
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
     @Config(sdk = [33])
     fun telegramFormOneTimeCodeQuietHoursAndVoiceMemoRenderRtl() {
         Lang.en = false

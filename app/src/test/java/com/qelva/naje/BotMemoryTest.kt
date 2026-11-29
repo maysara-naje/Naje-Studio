@@ -288,7 +288,7 @@ class BotMemoryUiTest {
         var rejectedIds = mutableListOf<String>()
 
         rule.setContent {
-            NajeTheme(dark = false) {
+            ProvideNajeColorTheme(dark = false) {
                 CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
                     var selectedType by remember { mutableStateOf<BotMemoryType?>(null) }
                     var suggestions by remember { mutableStateOf(sampleBotMemorySuggestions()) }
@@ -353,7 +353,7 @@ class BotMemoryUiTest {
         var resumedTaskId: String? = null
 
         rule.setContent {
-            NajeTheme(dark = false) {
+            ProvideNajeColorTheme(dark = false) {
                 CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
                     var filter by remember { mutableStateOf(BotTaskFilter.ALL) }
                     Column(Modifier.fillMaxSize().padding(8.dp)) {

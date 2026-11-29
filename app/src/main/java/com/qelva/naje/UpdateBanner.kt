@@ -72,14 +72,20 @@ object VersionCheck {
     var minSupported by remember { mutableStateOf<String?>(null) }
     var dismissed by remember { mutableStateOf(false) }
     LaunchedEffect(Unit) {
+        // Restore the last answer so a process restart on the same day keeps the banner state.
+        latest = prefs.getString("latest", null)
+        minSupported = prefs.getString("minSupported", null)
+        dismissed = latest != null && prefs.getString("dismissed", null) == latest
         val day = SimpleDateFormat("yyyy-MM-dd", Locale.US).format(Date())
         if (prefs.getString("day", "") == day) return@LaunchedEffect
-        prefs.edit().putString("day", day).apply()
         val body = runCatching { Backend.get("/api/app/version") }.getOrNull()?.takeIf { it.isNotBlank() } ?: return@LaunchedEffect
         val o = runCatching { JSONObject(body) }.getOrNull() ?: return@LaunchedEffect
-        latest = o.optString("latest").ifBlank { o.optString("version") }.takeIf { it.isNotBlank() }
-        minSupported = o.optString("minSupported").ifBlank { o.optString("min_supported") }.takeIf { it.isNotBlank() }
-        dismissed = latest != null && prefs.getString("dismissed", null) == latest
+        val newest = o.optString("latest").ifBlank { o.optString("version") }.takeIf { it.isNotBlank() }
+        val minimum = o.optString("minSupported").ifBlank { o.optString("min_supported") }.takeIf { it.isNotBlank() }
+        latest = newest
+        minSupported = minimum
+        prefs.edit().putString("day", day).putString("latest", newest).putString("minSupported", minimum).apply()
+        dismissed = newest != null && prefs.getString("dismissed", null) == newest
     }
     val installed = BuildConfig.VERSION_CODE.toString()
     val installedName = BuildConfig.VERSION_NAME

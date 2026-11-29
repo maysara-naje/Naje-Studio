@@ -98,6 +98,20 @@ object RetryOnReconnect {
     fun messageId(ctx: Context, itemId: Long): Long? =
         read(ctx).optJSONObject(itemId.toString())?.optLong("m")?.takeIf { it != 0L }
 
+    /** A brand-new chat got its server id: the pending rows now belong to that chat's strip. */
+    fun adoptBucket(ctx: Context, toChatId: String, type: String) {
+        if (toChatId.isBlank()) return
+        val from = bucket(null, type)
+        val all = read(ctx)
+        val keys = all.keys()
+        var changed = false
+        while (keys.hasNext()) {
+            val o = all.optJSONObject(keys.next()) ?: continue
+            if (o.optString("k") == from) { o.put("k", toChatId); changed = true }
+        }
+        if (changed) write(ctx, all)
+    }
+
     /** Intercepted failures wait for a real offline-to-online edge; initially queued offline text is eligible. */
     fun canDrain(ctx: Context, itemId: Long): Boolean =
         itemId.toString() !in p(ctx).getStringSet("cancelled", emptySet()).orEmpty() &&

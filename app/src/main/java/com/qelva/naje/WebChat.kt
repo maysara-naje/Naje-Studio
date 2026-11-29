@@ -1278,6 +1278,7 @@ fun WebChatScreen(preview: Boolean, type: String, draft: String = "", sample: Li
         if (preview || temp || busy || !online || loading) return@LaunchedEffect
         val rid = remoteId
         if (bornHere && rid != null) Outbox.adoptNew(ctx, rid, type)
+        if (bornHere && rid != null) RetryOnReconnect.adoptBucket(ctx, rid, type)
         val item = Outbox.first(ctx, rid, type) ?: return@LaunchedEffect
         val id = item.optLong("id")
         if (!RetryOnReconnect.canDrain(ctx, id)) return@LaunchedEffect

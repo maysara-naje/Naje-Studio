@@ -53,13 +53,14 @@ object ContentSearch {
             }.getOrNull()
         }?.takeIf { it.isNotBlank() } ?: return null
         val arr = runCatching { JSONObject(body).optJSONArray("items") }.getOrNull() ?: return null
+        val known = types + runCatching { ChatCache.index(ctx).associate { it.id to it.type } }.getOrDefault(emptyMap())
         val out = ArrayList<ContentHit>()
         for (i in 0 until arr.length()) {
             val o = arr.optJSONObject(i) ?: continue
             val id = o.optString("chatId").ifBlank { o.optString("chat_id") }
             if (id.isBlank()) continue
             val title = o.optString("title").ifBlank { localTitle(ctx, id) }
-            out.add(ContentHit(id, title, o.optString("snippet"), o.optLong("updatedAt"), types[id] ?: "text"))
+            out.add(ContentHit(id, title, o.optString("snippet"), o.optLong("updatedAt"), known[id] ?: "text"))
         }
         return out.sortedByDescending { it.at }
     }
@@ -122,13 +123,14 @@ object ContentSearch {
     }
 }
 
-/** Debounced content search state (300 ms after the last keystroke). */
-@Composable fun rememberContentHits(query: String, types: Map<String, String>): List<ContentHit> {
+/** Debounced content search state (300 ms after the last keystroke). Null means «still searching». */
+@Composable fun rememberContentHits(query: String, types: Map<String, String>): List<ContentHit>? {
     val ctx = LocalContext.current
-    var hits by remember { mutableStateOf<List<ContentHit>>(emptyList()) }
+    var hits by remember { mutableStateOf<List<ContentHit>?>(emptyList()) }
     val typeKey = types.entries.joinToString("|") { "${it.key}:${it.value}" }
     LaunchedEffect(query, typeKey) {
         if (query.trim().length < 2) { hits = emptyList(); return@LaunchedEffect }
+        hits = null
         kotlinx.coroutines.delay(300)
         hits = runCatching { ContentSearch.search(ctx, query, types) }.getOrDefault(emptyList())
     }

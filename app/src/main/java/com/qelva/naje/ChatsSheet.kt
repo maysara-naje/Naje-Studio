@@ -168,10 +168,12 @@ private const val ARCHIVED_FILTER = "__archived__"
                     when (filter) { ARCHIVED_FILTER -> c.archived; null -> !c.archived; else -> !c.archived && c.type == filter } &&
                     (q.isBlank() || c.title.contains(q, true))
             }
-            val contentHits = rememberContentHits(q, list?.associate { it.id to it.type }.orEmpty())
+            val contentState = rememberContentHits(q, list?.associate { it.id to it.type }.orEmpty())
+            val contentHits = contentState.orEmpty()
             val archivedShown = list?.filter { !PendingChatDelete.isHidden(it.id) && it.archived && (q.isBlank() || it.title.contains(q, true)) }.orEmpty()
             when {
                 shown == null -> SkeletonList(7, Modifier.fillMaxWidth().weight(1f).padding(top = 12.dp))
+                shown.isEmpty() && contentState == null -> SkeletonList(3, Modifier.fillMaxWidth().weight(1f).padding(top = 12.dp))
                 shown.isEmpty() && contentHits.isEmpty() -> EmptyState(
                     icon = NajeChatsIcon,
                     title = if (q.isNotBlank()) (if (Lang.en) "Nothing matches «$q»" else "ما في شي يطابق «$q»") else (if (Lang.en) "No conversations yet" else "لسا ما في محادثات"),

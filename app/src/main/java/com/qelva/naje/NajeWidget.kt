@@ -48,7 +48,7 @@ class NajeWidget : AppWidgetProvider() {
             val minH = opts?.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_HEIGHT, 0) ?: 0
             val showChats = minH >= CHAT_MIN_DP
             val rows = if (showChats) {
-                ChatCache.index(ctx).sortedByDescending { it.at }.filter { it.title.isNotBlank() }.take(3)
+                ChatCache.index(ctx).filterNot { ChatArchive.isLocalArchived(ctx, it.id) }.sortedByDescending { it.at }.filter { it.title.isNotBlank() }.take(3)
             } else emptyList()
             val slots = intArrayOf(R.id.widget_chat_0, R.id.widget_chat_1, R.id.widget_chat_2)
             if (rows.isEmpty()) {

@@ -49,22 +49,41 @@ object ChatArchive {
 
     fun localIds(c: Context): Set<String> = p(c).all.entries.filter { it.value == true }.map { it.key }.toSet()
 
-    /** Mirror the server flag so every recent list and offline cache applies the same filter. */
-    fun mirrorRemote(c: Context, docs: List<JSONObject>) {
+    private fun pending(c: Context) = c.getSharedPreferences("naje_archive", Context.MODE_PRIVATE).getStringSet("pending", emptySet()).orEmpty()
+    private fun savePending(c: Context, ids: Set<String>) =
+        p(c).edit().putStringSet("pending", ids).apply()
+
+    /** Mirror the server flag so every recent list and offline cache applies the same filter.
+     *  A chat archived while the write was offline stays archived locally and the patch is retried here. */
+    suspend fun mirrorRemote(c: Context, docs: List<JSONObject>) {
+        val pend = pending(c).toMutableSet()
+        val seen = HashSet<String>()
         docs.forEach { doc ->
             val id = doc.optString("_id")
-            if (id.isNotBlank()) setLocalArchived(c, id, doc.optBoolean("isArchived"))
+            if (id.isBlank()) return@forEach
+            seen.add(id)
+            if (id in pend) {
+                val want = isLocalArchived(c, id)
+                val ok = runCatching { Backend.fsPatch("chats", id, JSONObject().put("isArchived", want)) }.isSuccess
+                if (ok) pend.remove(id) else setLocalArchived(c, id, want)
+            } else setLocalArchived(c, id, doc.optBoolean("isArchived"))
         }
+        pend.retainAll(seen)
+        savePending(c, pend)
     }
 
     fun recents(c: Context, rows: List<Triple<String, String, Long>>): List<Triple<String, String, Long>> =
         rows.filterNot { isLocalArchived(c, it.first) }
 
-    /** Server chats: patch the document. Device chats: the local flag. Returns failure so the caller can say it didn't work. */
+    /** Server chats: patch the document (retried later if the network is down). Device chats: the local flag only. */
     suspend fun setArchived(c: Context, id: String, archived: Boolean): Result<Unit> = runCatching {
-        if (!id.startsWith("android-")) Backend.fsPatch("chats", id, JSONObject().put("isArchived", archived))
+        if (id.isBlank()) return@runCatching
         setLocalArchived(c, id, archived)
         ChatCache.setArchived(c, id, archived)
+        if (!id.startsWith("android-")) {
+            val ok = runCatching { Backend.fsPatch("chats", id, JSONObject().put("isArchived", archived)) }.isSuccess
+            savePending(c, if (ok) pending(c) - id else pending(c) + id)
+        }
     }
 }
 

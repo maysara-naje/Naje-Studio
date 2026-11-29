@@ -18,8 +18,12 @@ import org.json.JSONObject
  * Nothing is drawn in chat headers and there is no per-message cost chip (owner t992u).
  */
 data class MeterTokens(val input: Long = 0, val output: Long = 0, val cached: Long = 0, val thinking: Long = 0) {
-    val total: Long get() = input + output + cached + thinking
+    /** Visible input + visible output + thinking. `cached` is already part of `input` (the provider's prompt count
+     *  includes it), so adding it here would count those tokens twice. */
+    val total: Long get() = satAdd(satAdd(input.coerceAtLeast(0), output.coerceAtLeast(0)), thinking.coerceAtLeast(0))
 }
+
+private fun satAdd(a: Long, b: Long): Long = if (a > Long.MAX_VALUE - b) Long.MAX_VALUE else a + b
 
 data class MeterSnapshot(
     val balance: Double?, val spent: Double, val held: Double, val cap: Double,
@@ -70,16 +74,23 @@ object MeterParse {
     fun warning(ev: JSONObject?): UsageWarning? {
         val w = ev?.optJSONObject("usage_warning") ?: return null
         val p = num(w, "percent") ?: num(w, "percent_used") ?: return null
-        return UsageWarning(p.toInt().coerceIn(0, 100), parseTime(w.opt("resets_at")))
+        return UsageWarning(java.lang.Math.round(p).toInt().coerceIn(0, 100), parseTime(w.opt("resets_at")))
     }
 
-    /** resets_at / expiresAt as epoch ms: accepts ms, seconds, or an ISO-8601 string. 0 = unknown. */
-    fun parseTime(v: Any?): Long = when (v) {
-        null, JSONObject.NULL -> 0L
-        is Number -> v.toLong().let { if (it in 1..99_999_999_999L) it * 1000 else it }.coerceAtLeast(0)
-        is String -> v.toLongOrNull()?.let { parseTime(it) } ?: runCatching { java.time.Instant.parse(v).toEpochMilli() }.getOrDefault(0L)
-        else -> 0L
+    /** resets_at / expiresAt as epoch ms: accepts ms, seconds, or an ISO-8601 string. 0 = unknown or implausible. */
+    fun parseTime(v: Any?): Long {
+        val ms = when (v) {
+            null, JSONObject.NULL -> 0L
+            is Number -> v.toLong().let { if (it in 1..99_999_999_999L) it * 1000 else it }
+            is String -> v.trim().toLongOrNull()?.let { parseTime(it) }
+                ?: runCatching { java.time.Instant.parse(v.trim()).toEpochMilli() }.getOrDefault(0L)
+            else -> 0L
+        }
+        return if (ms in 1..MAX_EPOCH_MS) ms else 0L
     }
+
+    /** Anything past 2100 is a malformed field, not a reset date worth drawing. */
+    private const val MAX_EPOCH_MS = 4_102_444_800_000L
 }
 
 /**
@@ -132,8 +143,8 @@ object Metering {
             return true
         }
         if (!UserFlags.metered) return false
-        MeterParse.budget(ev)?.let { b -> MeterUi.budget = BudgetPrompt(b, run.isBuild); UsageStore.markStale() }
-        MeterParse.warning(ev)?.let { w -> MeterUi.warning = w }
+        MeterParse.budget(ev)?.let { b -> MeterUi.budget = BudgetPrompt(b, run.isBuild); UsageStore.markStale(); return true }
+        MeterParse.warning(ev)?.let { w -> MeterUi.warning = w; return true }
         return false
     }
 }
@@ -181,20 +192,27 @@ object UsageStore {
     fun fromJson(usage: JSONObject?, sum: JSONObject?, wallet: JSONObject?): UsageSummary {
         fun d(o: JSONObject?, k: String) = if (o != null && o.has(k) && !o.isNull(k)) o.optDouble(k).takeIf { it.isFinite() } else null
         fun pts(o: JSONObject?, k: String) = o?.optJSONObject(k)?.let { d(it, "points") } ?: d(o, k) ?: 0.0
-        val planPoints = d(usage, "plan_points") ?: d(sum, "plan_points") ?: 0.0
+        val planPoints = d(usage, "plan_points")?.takeIf { it > 0 } ?: d(sum, "plan_points")?.takeIf { it > 0 } ?: 0.0
         val month = pts(usage, "month")
+        val period = sum?.optString("period")?.ifBlank { null } ?: "month"
+        // The fallback percentage must use the same window as the plan (weekly plans exist), not always the month.
+        val periodSpend = when {
+            period.equals("week", ignoreCase = true) -> pts(usage, "week")
+            period.equals("day", ignoreCase = true) || period.equals("today", ignoreCase = true) -> pts(usage, "today")
+            else -> month
+        }
         val byFeat = (sum?.optJSONArray("breakdown_by_feature") ?: usage?.optJSONArray("by_feature"))?.let { feats(it) }
             ?: sum?.optJSONObject("breakdown_by_feature")?.let { o -> o.keys().asSequence().map { k -> FeatureUse(k, featureLabel(k, null), o.optDouble(k, 0.0), 0) }.toList() }
             ?: emptyList()
-        val subRenew = wallet?.optJSONArray("subscriptions")?.let { a -> (0 until a.length()).mapNotNull { a.optJSONObject(it) }.filter { it.optBoolean("active") }.maxOfOrNull { it.optLong("renewsAt", 0L) } } ?: 0L
+        val subRenew = wallet?.optJSONArray("subscriptions")?.let { a -> (0 until a.length()).mapNotNull { a.optJSONObject(it) }.filter { it.optBoolean("active") }.maxOfOrNull { MeterParse.parseTime(it.opt("renewsAt")) } } ?: 0L
         val resets = MeterParse.parseTime(sum?.opt("resets_at")).takeIf { it > 0 } ?: subRenew
-        val pct = d(sum, "percent_used")?.toInt()?.coerceIn(0, 100)
-            ?: if (planPoints > 0) ((month / planPoints) * 100).toInt().coerceIn(0, 100) else null
+        val pct = d(sum, "percent_used")?.let { java.lang.Math.round(it).toInt().coerceIn(0, 100) }
+            ?: if (planPoints > 0) java.lang.Math.round((periodSpend / planPoints) * 100).toInt().coerceIn(0, 100) else null
         val credits = d(sum, "credits_balance") ?: wallet?.optJSONArray("lots")?.let { a ->
             (0 until a.length()).mapNotNull { a.optJSONObject(it) }.filter { val s = it.optString("source"); s.startsWith("play_inapp") || s == "google_play" || s == "paypal" || s.startsWith("topup") }
-                .sumOf { it.optDouble("points", 0.0) } }
+                .sumOf { it.optDouble("points", 0.0).takeIf { p -> p.isFinite() && p > 0 } ?: 0.0 } }
         return UsageSummary(
-            period = sum?.optString("period")?.ifBlank { null } ?: "month",
+            period = period,
             percentUsed = pct, resetsAt = resets, creditsBalance = credits,
             balance = d(usage, "balance") ?: d(wallet, "balance"),
             planPoints = planPoints, today = pts(usage, "today"), week = pts(usage, "week"), month = month,
@@ -209,14 +227,15 @@ object UsageStore {
 
     /** Plain feature names (Arabic first). No provider or model names, ever. */
     fun featureLabel(feature: String, serverAr: String?): String {
-        val f = feature.lowercase()
+        val f = feature.lowercase(java.util.Locale.ROOT)
         val (ar, en) = when {
             f.contains("build") || f == "website" || f == "ui" -> "بيلد" to "Build"
             f.contains("developer") || f == "dev" || f == "source" -> "المطوّر" to "Developer"
             f.contains("brand") || f.contains("ident") -> "الهوية" to "Brand"
             f.contains("video") || f.contains("clip") || f.contains("motion") -> "فيديو" to "Video"
             f.contains("image") || f.contains("design") -> "صور" to "Images"
-            f.contains("tts") || f.contains("stt") || f.contains("audio") || f.contains("voice") || f.contains("music") || f.contains("live") -> "صوت" to "Voice"
+            f.contains("tts") || f.contains("stt") || f.contains("audio") || f.contains("voice") || f.contains("music") ||
+                f == "live" || f.startsWith("live_") -> "صوت" to "Voice"
             f.contains("computer") || f.contains("sandbox") || f.contains("browser") -> "كمبيوتر" to "Computer"
             f.contains("bot") -> "ناجي بوت" to "Naje Bot"
             f.contains("chat") || f.contains("text") || f.contains("agent") || f == "general" -> "دردشة" to "Chat"
@@ -227,7 +246,7 @@ object UsageStore {
         return if (Lang.en) en else ar
     }
 
-    fun tierLabel(t: String?): String? = when (t?.lowercase()) {
+    fun tierLabel(t: String?): String? = when (t?.lowercase(java.util.Locale.ROOT)) {
         "lite" -> if (Lang.en) "Light" else "خفيف"
         "core" -> if (Lang.en) "Standard" else "أساسي"
         "pro" -> if (Lang.en) "Advanced" else "متقدّم"
@@ -235,7 +254,7 @@ object UsageStore {
     }
 }
 
-/** «بتتجدد بعد ٥ ساعات» / «بتتجدد ١٢ شباط ٢٠٢٧». */
+/** «بتتجدد بعد 5 ساعات» / «بتتجدد 12 شباط 2027». Latin digits, per the app's Arabic number rule. */
 fun resetPhrase(ms: Long, now: Long = System.currentTimeMillis()): String? {
     if (ms <= 0) return null
     val left = ms - now
@@ -243,6 +262,9 @@ fun resetPhrase(ms: Long, now: Long = System.currentTimeMillis()): String? {
     val h = (left / 3_600_000L).toInt()
     return when {
         h < 1 -> if (Lang.en) "resets in under an hour" else "بتتجدد بأقل من ساعة"
+        h == 1 -> if (Lang.en) "resets in 1 h" else "بتتجدد بعد ساعة"
+        h == 2 -> if (Lang.en) "resets in 2 h" else "بتتجدد بعد ساعتين"
+        h < 11 -> if (Lang.en) "resets in $h h" else "بتتجدد بعد $h ساعات"
         h < 24 -> if (Lang.en) "resets in $h h" else "بتتجدد بعد $h ساعة"
         else -> if (Lang.en) "resets on ${walletDate(ms)}" else "بتتجدد ${walletDate(ms)}"
     }

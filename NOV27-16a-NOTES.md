@@ -95,12 +95,10 @@ ambiguity. This change does not touch the live desktop, machine acquisition, pre
 - `python3 scripts/check_vendor_strings.py`: **PASSED** (no vendor/model names in user-visible
   strings).
 - `NAJE_CAPS` untouched. No secrets, keys, tokens, signing config, or permissions changed.
-- **Kotlin compile**: `./gradlew :app:compileDebugKotlin` reached IR lowering with **no frontend
-  (`e:`) analysis errors** in the new/changed code, but the shared build machine ran out of Java
-  heap during codegen while several other worktrees were compiling concurrently (the failure
-  stack points at untouched files such as `NajeComputer.kt` / `NajeChatStreamingUi.kt`). This is
-  an environment memory issue, not an unresolved reference or type error. A clean compile is
-  left to the queue, which runs the typecheck/compile on a less contended machine.
+- **Kotlin compile**: `./gradlew :app:compileDebugKotlin --offline --max-workers=1 --rerun-tasks`
+  **passes** with no `e:` errors. The shared Gradle home caps the Gradle daemon at 2 GiB, which ran
+  out of heap during codegen for the large media-studio composables; `app/build.gradle.kts` now runs
+  the Kotlin compiler in its own daemon (`-Xmx5g`) so codegen is independent of that cap.
 - **Emulator/screenshots**: no KVM (`/dev/kvm` absent) and no configured AVD, so no emulator
   screenshots could be captured. The new UI is plain Compose and the PNG/SVG export paths are pure
   vector; they still need a device/Robolectric visual pass before release.

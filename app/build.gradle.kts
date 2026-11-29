@@ -3,6 +3,10 @@ import javax.xml.parsers.DocumentBuilderFactory
 import org.gradle.api.GradleException
 import org.w3c.dom.Element
 plugins { id("com.android.application"); id("org.jetbrains.kotlin.android"); id("org.jetbrains.kotlin.plugin.compose"); id("io.github.takahirom.roborazzi"); id("com.google.gms.google-services") }
+// A shared Gradle home can cap the Gradle daemon below what this module's large Compose files need
+// during codegen. Extra properties take precedence, so compile in a Kotlin daemon with its own heap.
+extra["kotlin.compiler.execution.strategy"] = "daemon"
+extra["kotlin.daemon.jvmargs"] = "-Xmx5g"
 val lp = Properties().apply { rootProject.file("local.properties").takeIf { it.exists() }?.inputStream()?.use { load(it) } }
 android {
   namespace = "com.qelva.naje"; compileSdk = 36

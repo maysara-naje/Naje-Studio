@@ -1621,6 +1621,7 @@ fun ChatOptionsMenuSheet(
     val displayTitle = chatTitle.ifBlank { if (en) "Chat" else "محادثة" }
 
     var showMenuSheet by remember { mutableStateOf(initialModal == null) }
+    var showShareLink by remember { mutableStateOf(false) }
     var activeModal by remember { mutableStateOf<String?>(initialModal) }
 
     var renameText by remember(chatTitle) { mutableStateOf(chatTitle) }
@@ -1908,6 +1909,13 @@ fun ChatOptionsMenuSheet(
                     }
                 }
 
+                if (!isLocal && hasMessages) {
+                    optRow(LuLink, tr(R.string.cp_share_link)) {
+                        showMenuSheet = false
+                        showShareLink = true
+                    }
+                }
+
                 if (hasMessages) {
                     // 2. Rename
                     optRow(LuPencil, if (en) "Rename" else "إعادة تسمية") {
@@ -1966,6 +1974,10 @@ fun ChatOptionsMenuSheet(
                 }
             }
         }
+    }
+
+    if (showShareLink) {
+        ShareLinkSheet(chatId, displayTitle) { showShareLink = false; dismiss() }
     }
 
     // Centered modal container matching ChatOptionsMenu.tsx (scale 0.95->1, 180ms easeOut, SetCard surface)

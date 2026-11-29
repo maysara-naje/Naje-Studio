@@ -36,7 +36,15 @@ private fun num(v: Double): String { val r = Math.round(v * 100) / 100.0; return
 private fun arCount(n: Int, one: String, two: String, few: String, many: String) = when { n == 1 -> one; n == 2 -> two; n in 3..10 -> "$n $few"; else -> "$n $many" }
 private fun stepsLabel(n: Int) = if (Lang.en) "$n ${if (n == 1) "step" else "steps"}" else arCount(n, "خطوة واحدة", "خطوتين", "خطوات", "خطوة")
 private fun searchLabel(n: Int) = if (Lang.en) "$n ${if (n == 1) "search" else "searches"}" else arCount(n, "بحث واحد", "بحثين", "عمليات بحث", "عملية بحث")
-private fun secLabel(ms: Long): String { val s = maxOf(1L, Math.round(ms / 1000.0)); return if (Lang.en) "Thought ${s}s" else "فكّر $s ث" }
+private fun secLabel(ms: Long): String {
+    val s = maxOf(1L, Math.round(ms / 1000.0))
+    if (Lang.en) return "Thought for ${s}s"
+    return when (s) {
+        1L -> "فكّر ثانية"
+        2L -> "فكّر ثانيتين"
+        else -> "فكّر $s ثواني"
+    }
+}
 
 fun hasTimeline(m: Msg) = m.role == "assistant" && (m.thought.isNotBlank() || m.thinkMs != null || m.searches > 0 || m.steps.isNotEmpty())
 

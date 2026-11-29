@@ -276,6 +276,13 @@ fun WebChatScreen(preview: Boolean, type: String, draft: String = "", sample: Li
     val scope = rememberCoroutineScope(); val list = rememberLazyListState()
     var editUndo by remember { mutableStateOf<List<Msg>?>(null) }
     var quote by remember { mutableStateOf<Msg?>(if (preview && PreviewFlags.screen == "reply") sample.lastOrNull { it.role == "assistant" } else null) }; val queued = remember { mutableStateListOf<String>().apply { if (preview && PreviewFlags.screen == "steer") add(tr(R.string.ix_sample_steer)) } }; var hl by remember { mutableStateOf<Long?>(null) }
+    var seenCount by remember { mutableIntStateOf(msgs.size) }; var userScrolled by remember { mutableStateOf(false) }
+    LaunchedEffect(list.canScrollForward, msgs.size) { if (!list.canScrollForward) seenCount = msgs.size }
+    LaunchedEffect(Unit) { snapshotFlow { list.isScrollInProgress }.collect { if (it) userScrolled = true } }
+    LaunchedEffect(QuoteBus.pending) { QuoteBus.pending?.let { quote = Msg("assistant", it); QuoteBus.take(); ComposerFocus.request() } }
+    val unreadAnchor = if (userScrolled && list.canScrollForward && seenCount in 0 until msgs.size) {
+        (seenCount until msgs.size).firstOrNull { msgs[it].role == "assistant" } ?: -1
+    } else -1
     if (preview && PreviewFlags.screen == "steer") LaunchedEffect(Unit) { kotlinx.coroutines.delay(50); list.scrollToItem(maxOf(0, list.layoutInfo.totalItemsCount - 1)); list.scrollBy(4000f) }
     if (preview && PreviewFlags.screen == "react-only") LaunchedEffect(Unit) { sample.lastOrNull { it.role == "user" }?.let { Reactions.map[it.id] = "👍" } }
     if (preview && PreviewFlags.screen in listOf("reply", "react", "steer")) LaunchedEffect(Unit) { sample.firstOrNull { it.role == "user" }?.let { Reactions.map[it.id] = "❤️" }; sample.lastOrNull { it.role == "assistant" }?.let { Reactions.map[it.id] = "👍" } }
@@ -599,7 +606,7 @@ fun WebChatScreen(preview: Boolean, type: String, draft: String = "", sample: Li
         if (!preview && !Net.online) {
             if (queueable) {
                 val q0 = if (asIs) null else quote
-                val stored = if (q0 != null) "> " + q0.text.take(600).replace("\n", "\n> ") + "\n\n" + raw else raw
+                val stored = buildQuotedPrompt(q0?.text?.take(600), raw)
                 val id = Outbox.add(ctx, remoteId, type.ifBlank { "text" }, stored)
                 if (!resend) {
                     if (!asIs) quote = null
@@ -661,7 +668,7 @@ fun WebChatScreen(preview: Boolean, type: String, draft: String = "", sample: Li
         if (files.any { it.optBoolean("loading") } || uploadErrs.isNotEmpty()) return
         val q = if (asIs) null else quote
         if (!asIs) quote = null
-        val t = if (q != null) "> " + q.text.take(600).replace("\n", "\n> ") + "\n\n" + raw else raw
+        val t = buildQuotedPrompt(q?.text?.take(600), raw)
         haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
         if (tmpl?.requiresPhoto == true && files.isEmpty() && editSrc == null) { android.widget.Toast.makeText(ctx, tr(R.string.s_e35d3500), android.widget.Toast.LENGTH_SHORT).show(); return }
         val src = editSrc; val sentMask = mask; val sentCoord = selectedCoord
@@ -1369,6 +1376,7 @@ fun WebChatScreen(preview: Boolean, type: String, draft: String = "", sample: Li
                     MaintenanceModeCard(onClose = { SystemStatus.dismissed = true }, modifier = Modifier.fillMaxWidth().padding(bottom = 16.dp))
                 }
                 itemsIndexed(msgs, key = { _, it -> it.id }) { i, m ->
+                    if (i == unreadAnchor) UnreadDivider()
                     // web shows no day chip; keep one only where the day actually changes inside a chat.
                     if (i > 0 && dayLabel(m.at) != dayLabel(msgs[i - 1].at)) {
                         Text(dayLabel(m.at), Modifier.fillMaxWidth().padding(vertical = 8.dp), color = Muted, fontSize = 12.sp, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
@@ -1382,6 +1390,9 @@ fun WebChatScreen(preview: Boolean, type: String, draft: String = "", sample: Li
                         LocalStageAttachments provides remember(m.id, i, msgs.size) { stageAttsFor(msgs, i) },
                         LocalMsgId provides m.id,
                         LocalReply provides { send(it) },
+                        LocalQueuedActions provides rememberQueuedActions(msgs, queued, held,
+                            onStop = { job?.cancel(); busy = false; activity = null; detached = false; held.clear(); queued.clear(); clearPendingUsers(); syncBgWork() },
+                            sendNow = { text -> send(text, asIs = true) }),
                     ) { AppearIn(m.id, fromComposer = m.role == "user") { MessageShell(m, hl == m.id, onReply = { quote = it; ComposerFocus.request() }, onQuoteTap = { qid -> val i = msgs.indexOfFirst { it.id == qid }; if (i >= 0) { hl = qid; scope.launch { list.animateScrollToItem(i) } } },
                         onRegenerate = if (last && !busy) ({ val u = msgs.lastOrNull { it.role == "user" }; msgs.remove(m); u?.let { send(it.text, resend = true) } }) else null,
                         onEdit = if (m.role == "user") ({ if (busy) { job?.cancel(); busy = false; activity = null }; val i = msgs.indexOf(m); if (i >= 0) editUndo = msgs.subList(i, msgs.size).toList(); input = m.text; if (i >= 0) while (msgs.size > i) msgs.removeAt(msgs.size - 1); ComposerFocus.request() }) else null) {
@@ -1467,6 +1478,35 @@ fun WebChatScreen(preview: Boolean, type: String, draft: String = "", sample: Li
                         }
                         }
                     } } } }
+                val followAssistant = msgs.lastOrNull()?.takeIf {
+                    it.role == "assistant" && it.text.isNotBlank() && it.kind !in listOf("error", "insufficient", "note", "progress")
+                }
+                if ((type == "text" || type == "general") && !busy && !temp && followAssistant != null) {
+                    val lastUserText = msgs.lastOrNull { it.role == "user" }?.text.orEmpty()
+                    item(key = "follow_ups_${followAssistant.id}") {
+                        FollowUpsRow(
+                            chatId = remoteId,
+                            messageId = followAssistant.id,
+                            lastUserText = lastUserText,
+                            lastAnswerText = followAssistant.text,
+                            enabled = true,
+                            onFill = { setInput(it) },
+                            onSend = { send(it) },
+                            onThinkHarder = {
+                                val planned = highestReasoningTier(UserTier.rank, UserFlags.admin || UserTier.isAdmin, UserTier.hasRecharged, UserTier.rechargeKnown)
+                                st.setTierAndPower(type, planned.id, planned.level)
+                                msgs.remove(followAssistant)
+                                if (lastUserText.isNotBlank()) send(lastUserText, resend = true)
+                            },
+                            onQuickAnswer = {
+                                val fast = fastestTier()
+                                st.setTierAndPower(type, fast.id, fast.level)
+                                msgs.remove(followAssistant)
+                                if (lastUserText.isNotBlank()) send(lastUserText, resend = true)
+                            },
+                        )
+                    }
+                }
                 if (isLiveCallActive && liveCallDraft != null) {
                     item(key = "live_call_draft_bubbles") {
                         LiveCallDraftBubbles(liveCallDraft!!)
@@ -1535,6 +1575,7 @@ fun WebChatScreen(preview: Boolean, type: String, draft: String = "", sample: Li
         ActiveSkillChip()
         EditUndoChip(editUndo) { editUndo?.let { msgs.addAll(it) }; editUndo = null; setInput("") }
         QuoteBar(quote) { quote = null }
+        DictationDraftChip(dictation)
         pasteChip?.let { (txt, lines) ->
             Row(Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 4.dp).clip(RoundedCornerShape(14.dp)).background(Raised).padding(start = 12.dp), verticalAlignment = Alignment.CenterVertically) {
                 Icon(Icons.Outlined.ContentPaste, null, Modifier.size(18.dp), tint = Ink)
@@ -1605,7 +1646,7 @@ fun WebChatScreen(preview: Boolean, type: String, draft: String = "", sample: Li
             val id = files.getOrNull(i)?.optLong("id") ?: 0L
             sourceUris[id]?.let { (u, fn, fm) -> takeUri(u, fn, fm, retryId = id) }
         }
-        WebComposer(input, ::setInput, busy && !detached, onStop = { job?.cancel(); held.clear(); detached = false; busy = false; activity = null; haptic.performHapticFeedback(HapticFeedbackType.LongPress) }, type, composerFiles, onAttach = { pop = null; attachMenu = true }, onMic = { dictation.toggle() }, onMicLong = { dictation.toggleLanguage() }, dictating = dictation.active, dictationConnecting = dictation.connecting, dictationLevel = dictation.level, interimText = dictation.interimText, onCancelDictation = { dictation.cancel() }, style = if ((type == "image" || type == "video") && (tmpl != null || msgs.isNotEmpty())) (tmpl?.name ?: tr(R.string.s_e676bb79)) else null, onStyle = { when (type) { "image" -> { imageStudioTab = ImageStudioTab.Styles; showImageStudioModal = true }; "video" -> showVideoStudioModal = true; else -> showTmpl = true } }, onRemove = removeFileAt, onRetryFile = retryFileAt, onSettings = { when (type) { "document" -> showDocSettings = !showDocSettings; "image" -> showImageSettings = !showImageSettings; "video" -> showVideoSettings = !showVideoSettings; else -> showSettings = true } }, grounding = st.grounding,
+        WebComposer(input, ::setInput, busy && !detached, onStop = { job?.cancel(); held.clear(); detached = false; busy = false; activity = null; haptic.performHapticFeedback(HapticFeedbackType.LongPress) }, type, composerFiles, onAttach = { pop = null; attachMenu = true }, onMic = { dictation.toggle() }, onMicLong = { dictation.toggleLanguage() }, dictating = dictation.active, dictationConnecting = dictation.connecting, dictationLevel = dictation.level, interimText = dictation.interimText, onCancelDictation = { dictation.cancel() }, style = if ((type == "image" || type == "video") && (tmpl != null || msgs.isNotEmpty())) (tmpl?.name ?: tr(R.string.s_e676bb79)) else null, onStyle = { when (type) { "image" -> { imageStudioTab = ImageStudioTab.Styles; showImageStudioModal = true }; "video" -> showVideoStudioModal = true; else -> showTmpl = true } }, onRemove = removeFileAt, onRetryFile = retryFileAt, onMoveFile = { i, d -> if (i in files.indices) { val j = (i + d).coerceIn(0, files.lastIndex); if (j != i) files.add(j, files.removeAt(i)) } }, onSettings = { when (type) { "document" -> showDocSettings = !showDocSettings; "image" -> showImageSettings = !showImageSettings; "video" -> showVideoSettings = !showVideoSettings; else -> showSettings = true } }, grounding = st.grounding,
             actions = composerActions, controls = if (TempChat.on) emptyList() else st.summary(type), onModel = { showModels = true }, chips = if (TempChat.on) emptyList() else genChips(type, st), onChip = { attachMenu = false; pop = if (pop == it) null else it; haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove) }, activeChip = pop, overlay = pop?.let { k -> { GenPopover(k, type, st, files.size) { pop = null } } },
             cost = when (type) { "image" -> GenPricing.image(st, files.size); "video" -> GenPricing.video(st, files.size); else -> null }?.takeIf { GenPricing.live }?.let { c -> GenPricing.fmt(c) + (if (currentBalance != null && currentBalance < c) (if (Lang.en) " · not enough" else " · ما بتكفي") else "") },
             onGrounding = { st.grounding = !st.grounding; haptic.performHapticFeedback(HapticFeedbackType.LongPress) },
@@ -2186,7 +2227,15 @@ data class ComposerFile(
     val uploadedUrl: String? = null,
 )
 
-@Composable private fun UploadTile(f: ComposerFile, onRetry: (() -> Unit)? = null, onRemove: () -> Unit) {
+@OptIn(ExperimentalFoundationApi::class)
+@Composable private fun UploadTile(
+    f: ComposerFile,
+    onRetry: (() -> Unit)? = null,
+    onRemove: () -> Unit,
+    onMoveLeft: (() -> Unit)? = null,
+    onMoveRight: (() -> Unit)? = null,
+) {
+    var moveMenu by remember { mutableStateOf(false) }
     val media = (f.mime.startsWith("image") && !f.mime.contains("svg")) || f.mime.startsWith("video")
     val hasErr = !f.loading && f.error != null
     val pct = if (f.progress >= 0f) "${(f.progress * 100).toInt().coerceIn(0, 99)}%" else ""
@@ -2198,7 +2247,10 @@ data class ComposerFile(
             .clip(RoundedCornerShape(16.dp))
             .background(Field)
             .then(if (hasErr) Modifier.border(1.5.dp, MaterialTheme.colorScheme.error, RoundedCornerShape(16.dp)) else Modifier)
-            .then(if (hasErr && onRetry != null) Modifier.clickable(onClick = onRetry) else Modifier)
+            .combinedClickable(
+                onClick = { if (hasErr && onRetry != null) onRetry() },
+                onLongClick = { if (onMoveLeft != null || onMoveRight != null) moveMenu = true },
+            )
     ) {
         val shot = f.preview
         if (shot != null) {
@@ -2255,6 +2307,14 @@ data class ComposerFile(
         }
         Box(Modifier.align(Alignment.TopEnd).padding(4.dp).size(22.dp).clip(CircleShape).background(androidx.compose.ui.graphics.Color.Black.copy(alpha = .55f)).clickable(onClick = onRemove), contentAlignment = Alignment.Center) {
             Icon(Icons.Outlined.Close, if (Lang.en) "Remove" else "إزالة", tint = androidx.compose.ui.graphics.Color.White, modifier = Modifier.size(13.dp)) }
+        DropdownMenu(moveMenu, { moveMenu = false }) {
+            onMoveLeft?.let { action ->
+                DropdownMenuItem({ Text(tr(R.string.cp_move_left), color = Ink) }, { action(); moveMenu = false })
+            }
+            onMoveRight?.let { action ->
+                DropdownMenuItem({ Text(tr(R.string.cp_move_right), color = Ink) }, { action(); moveMenu = false })
+            }
+        }
     }
 }
 
@@ -2279,7 +2339,7 @@ private val LuZapImg: androidx.compose.ui.graphics.vector.ImageVector by lazy {
 
 @Composable
 @OptIn(ExperimentalLayoutApi::class, ExperimentalFoundationApi::class)
-fun WebComposer(input: String, onInput: (String) -> Unit, busy: Boolean, onStop: (() -> Unit)? = null, type: String, files: List<ComposerFile>, onAttach: () -> Unit, onMic: (() -> Unit)? = null, onMicLong: (() -> Unit)? = null, dictating: Boolean = false, dictationConnecting: Boolean = false, dictationLevel: Float = 0f, interimText: String = "", onCancelDictation: () -> Unit = {}, style: String? = null, onStyle: () -> Unit = {}, onRemove: (Int) -> Unit, onRetryFile: (Int) -> Unit = {}, onSettings: () -> Unit, grounding: Boolean, controls: List<Pair<String, Boolean>> = emptyList(), onModel: () -> Unit = {}, chips: List<Pair<String, String>> = emptyList(), onChip: (String) -> Unit = {}, cost: String? = null, activeChip: String? = null, overlay: (@Composable () -> Unit)? = null, actions: List<Triple<String, androidx.compose.ui.graphics.vector.ImageVector, () -> Unit>> = emptyList(), onGrounding: () -> Unit, onSend: () -> Unit, hasPaste: Boolean = false, uiMode: String? = null, onUiMode: ((String) -> Unit)? = null, inbox: (@Composable () -> Unit)? = null, attachOpen: Boolean = false, onAttachDismiss: () -> Unit = {}, attachPanel: (@Composable () -> Unit)? = null, onLiveCall: (() -> Unit)? = null, voiceMode: String = "single", onOpenDualDialogue: (() -> Unit)? = null, imageSpeedMode: String = "fast", onToggleImageSpeed: (() -> Unit)? = null, liveActivity: String? = null) =
+fun WebComposer(input: String, onInput: (String) -> Unit, busy: Boolean, onStop: (() -> Unit)? = null, type: String, files: List<ComposerFile>, onAttach: () -> Unit, onMic: (() -> Unit)? = null, onMicLong: (() -> Unit)? = null, dictating: Boolean = false, dictationConnecting: Boolean = false, dictationLevel: Float = 0f, interimText: String = "", onCancelDictation: () -> Unit = {}, style: String? = null, onStyle: () -> Unit = {}, onRemove: (Int) -> Unit, onRetryFile: (Int) -> Unit = {}, onMoveFile: ((Int, Int) -> Unit)? = null, onSettings: () -> Unit, grounding: Boolean, controls: List<Pair<String, Boolean>> = emptyList(), onModel: () -> Unit = {}, chips: List<Pair<String, String>> = emptyList(), onChip: (String) -> Unit = {}, cost: String? = null, activeChip: String? = null, overlay: (@Composable () -> Unit)? = null, actions: List<Triple<String, androidx.compose.ui.graphics.vector.ImageVector, () -> Unit>> = emptyList(), onGrounding: () -> Unit, onSend: () -> Unit, hasPaste: Boolean = false, uiMode: String? = null, onUiMode: ((String) -> Unit)? = null, inbox: (@Composable () -> Unit)? = null, attachOpen: Boolean = false, onAttachDismiss: () -> Unit = {}, attachPanel: (@Composable () -> Unit)? = null, onLiveCall: (() -> Unit)? = null, voiceMode: String = "single", onOpenDualDialogue: (() -> Unit)? = null, imageSpeedMode: String = "fast", onToggleImageSpeed: (() -> Unit)? = null, liveActivity: String? = null) =
     Column(Modifier.fillMaxWidth()) {
     Spacer(Modifier.fillMaxWidth().height(4.dp))
     Box(Modifier.fillMaxWidth().background(androidx.compose.ui.graphics.Color.Transparent).padding(start = 10.dp, end = 10.dp, top = 4.dp, bottom = 8.dp)) {
@@ -2311,7 +2371,15 @@ fun WebComposer(input: String, onInput: (String) -> Unit, busy: Boolean, onStop:
                 Column(Modifier.fillMaxWidth()) { panel() }
             }
             if (files.isNotEmpty()) Row(Modifier.padding(horizontal = 2.dp, vertical = 4.dp).horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                files.forEachIndexed { i, f -> UploadTile(f, onRetry = { onRetryFile(i) }) { onRemove(i) } } }
+                files.forEachIndexed { i, f ->
+                    UploadTile(
+                        f,
+                        onRetry = { onRetryFile(i) },
+                        onRemove = { onRemove(i) },
+                        onMoveLeft = if (onMoveFile != null && i > 0) ({ onMoveFile(i, -1) }) else null,
+                        onMoveRight = if (onMoveFile != null && i < files.lastIndex) ({ onMoveFile(i, 1) }) else null,
+                    )
+                } }
             val focusReq = remember { androidx.compose.ui.focus.FocusRequester() }
             LaunchedEffect(ComposerFocus.tick) { if (ComposerFocus.tick > 0) runCatching { focusReq.requestFocus() } }
             val caretAccent = LocalCursorAccent.current ?: Ink

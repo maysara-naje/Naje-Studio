@@ -172,7 +172,19 @@ private fun L(ar: String, en: String) = if (Lang.en) en else ar
             NajeEngineeringDecisionsCard(heading = parsed.heading, items = parsed.items, live = live)
             return true
         }
-        "naje-doc", "naje-canvas", "naje-writing", "prompt-doc", "writing" -> {
+        "naje-writing", "writing" -> {
+            val data = remember(body) { parseWritingBlock(body) }
+            if (data != null) {
+                NajeWritingReplyCard(data)
+                return true
+            }
+            if (live) {
+                NajeWidgetStreamingSkeleton(L("جاري تجهيز بطاقة الكتابة...", "Preparing the writing card..."))
+                return true
+            }
+            return false
+        }
+        "naje-doc", "naje-canvas", "prompt-doc" -> {
             val trimmed = body.trim()
             val j = remember(body) { if (trimmed.startsWith("{")) parseLooseJson(body) else null }
             if (j != null) {

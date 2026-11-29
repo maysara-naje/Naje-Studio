@@ -995,6 +995,7 @@ fun WebChatMessageBubble(
                     Icon(Icons.Outlined.Schedule, null, Modifier.size(12.dp), tint = Muted)
                     Text(if (en) "Pending…" else "بانتظار الإرسال…", color = Muted, fontSize = 11.sp)
                 }
+                QueuedMessageInline(m.text)
             }
         }
         return

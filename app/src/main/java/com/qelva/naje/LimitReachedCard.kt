@@ -41,18 +41,29 @@ object CheaperModel {
             pick = null
         }
     }
+
+    @Composable fun HostStudio(onTier: (String) -> Unit) {
+        LaunchedEffect(pick) {
+            val p = pick ?: return@LaunchedEffect
+            onTier(p)
+            pick = null
+        }
+    }
 }
 
 /**
  * Shown instead of a toast when the server refuses a turn for insufficient points/limit.
  * Plain Arabic reason, what is left, a usage bar, and two ways forward.
  */
-@Composable fun LimitReachedCard(ins: Insufficient, modifier: Modifier = Modifier) {
+@Composable fun LimitReachedCard(ins: Insufficient, modifier: Modifier = Modifier, onCheaper: ((String) -> Unit)? = null) {
     var picker by remember { mutableStateOf(false) }
     val estimate = ins.estimate.coerceAtLeast(0.0)
     val balance = ins.balance.coerceAtLeast(0.0)
-    val frac = if (estimate > 0.0) (balance / estimate).coerceIn(0.0, 1.0).toFloat() else 0f
+    val botUsage = BotUsageAlertBadge.percentUsed?.takeIf { it.isFinite() && it >= 0.0 }
+    val coverage = if (estimate > 0.0) (balance / estimate).coerceIn(0.0, 1.0) else 0.0
+    val frac = (botUsage?.div(100.0) ?: coverage).coerceIn(0.0, 1.0).toFloat()
     val reason = when {
+        ins.feature == "first_topup" && ins.message.isNotBlank() -> ins.message
         ins.stopped -> if (Lang.en) "We stopped because your points ran out. The work so far is saved." else "وقّفنا لأن رصيدك خلص. الشغل اللي خلص محفوظ."
         else -> if (Lang.en) "Your points don't cover this request." else "رصيدك ما بيكفي هالطلب."
     }
@@ -69,8 +80,13 @@ object CheaperModel {
         }
         Text(reason, color = Ink, fontSize = 13.sp, lineHeight = 19.sp)
         Text(
-            if (Lang.en) "Left: ${Insufficient.fmtPts(balance)} of ${Insufficient.fmtPts(estimate)} points"
-            else "المتبقي: ${Insufficient.fmtPts(balance)} من ${Insufficient.fmtPts(estimate)} نقطة",
+            if (Lang.en) {
+                if (estimate > 0.0) "Left: ${Insufficient.fmtPts(balance)} points · this request needs about ${Insufficient.fmtPts(estimate)}"
+                else "Left: ${Insufficient.fmtPts(balance)} points"
+            } else {
+                if (estimate > 0.0) "المتبقي: ${Insufficient.fmtPts(balance)} نقطة · هالطلب بحاجة تقريباً إلى ${Insufficient.fmtPts(estimate)}"
+                else "المتبقي: ${Insufficient.fmtPts(balance)} نقطة"
+            },
             color = Muted, fontSize = 12.sp,
         )
         LinearProgressIndicator(
@@ -78,6 +94,14 @@ object CheaperModel {
             modifier = Modifier.fillMaxWidth(),
             color = Ink,
             trackColor = Field,
+        )
+        Text(
+            when {
+                botUsage != null -> if (Lang.en) "Bot plan usage: ${botUsage.toInt()}%" else "استخدام باقة البوت: ${botUsage.toInt()}٪"
+                estimate > 0.0 -> if (Lang.en) "Your balance covers ${(coverage * 100).toInt()}% of this request." else "رصيدك بغطي ${(coverage * 100).toInt()}٪ من تكلفة هالطلب."
+                else -> if (Lang.en) "Your current balance is shown above." else "رصيدك الحالي مكتوب فوق."
+            },
+            color = Muted, fontSize = 11.sp,
         )
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Button(
@@ -104,7 +128,7 @@ object CheaperModel {
                 Column {
                     cheaper.forEach { t ->
                         TextButton(
-                            onClick = { CheaperModel.pick = t.id; picker = false },
+                            onClick = { if (onCheaper != null) onCheaper(t.id) else CheaperModel.pick = t.id; picker = false },
                             modifier = Modifier.fillMaxWidth(),
                         ) { Text(t.label, Modifier.fillMaxWidth(), color = Ink) }
                     }

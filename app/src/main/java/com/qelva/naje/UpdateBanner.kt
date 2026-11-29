@@ -30,23 +30,23 @@ import java.util.Locale
 
 /** Version comparison used by the update banner; pure so it can be unit-tested. */
 object VersionCheck {
-    fun numeric(v: String?): Boolean = v != null && v.isNotBlank() && v.trim().all { it.isDigit() }
+    fun numeric(v: String?): Boolean = v != null && v.isNotBlank() && v.trim().all { it in '0'..'9' }
 
-    private fun tokens(v: String): List<Int> =
-        v.trim().removePrefix("v").split('.', '-', '_').map { part -> part.takeWhile { it.isDigit() }.toIntOrNull() ?: 0 }
+    private fun tokens(v: String): List<Long> =
+        v.trim().removePrefix("v").removePrefix("V").split('.', '-', '_').map { part -> part.takeWhile { it.isDigit() }.toLongOrNull() ?: 0L }
 
     /** True when [latest] is newer than [installed]. Both may be store version codes or dotted names. */
     fun isNewer(installed: String?, latest: String?): Boolean {
         if (installed.isNullOrBlank() || latest.isNullOrBlank()) return false
         if (numeric(installed) && numeric(latest)) {
-            return (latest.trim().toLongOrNull() ?: 0L) > (installed.trim().toLongOrNull() ?: 0L)
+            return java.math.BigInteger(latest.trim()) > java.math.BigInteger(installed.trim())
         }
         val a = tokens(installed)
         val b = tokens(latest)
         val n = maxOf(a.size, b.size)
         for (i in 0 until n) {
-            val x = a.getOrElse(i) { 0 }
-            val y = b.getOrElse(i) { 0 }
+            val x = a.getOrElse(i) { 0L }
+            val y = b.getOrElse(i) { 0L }
             if (y != x) return y > x
         }
         return false

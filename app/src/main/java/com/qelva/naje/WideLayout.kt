@@ -20,9 +20,9 @@ object WideLayout {
     const val WIDE_MIN_DP = 600
 
     @Composable
-    fun WideColumn(modifier: Modifier = Modifier, content: @Composable () -> Unit) {
+    fun WideColumn(modifier: Modifier = Modifier, enabled: Boolean = true, content: @Composable () -> Unit) {
         BoxWithConstraints(modifier.fillMaxWidth(), contentAlignment = Alignment.TopCenter) {
-            if (maxWidth >= WIDE_MIN_DP.dp) {
+            if (enabled && maxWidth >= WIDE_MIN_DP.dp) {
                 Box(Modifier.widthIn(max = CONTENT_MAX_DP.dp).fillMaxWidth().fillMaxHeight()) { content() }
             } else {
                 Box(Modifier.fillMaxSize()) { content() }

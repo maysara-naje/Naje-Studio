@@ -34,6 +34,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
+import kotlinx.coroutines.launch
 
 /** Naje "chats" glyph: two stacked conversation bubbles on the 24-grid, 1.75 stroke, round joins — same weight as Material Outlined. */
 val NajeChatsIcon: ImageVector by lazy {
@@ -213,7 +214,7 @@ private const val ARCHIVED_FILTER = "__archived__"
                             itemsIndexed(contentHits, key = { i, h -> "c_${h.chatId}_$i" }) { _, h ->
                                 ChatSearchHitRow(h, q) { if (!preview) { onOpen(h.chatId, h.type); dismiss() } }
                             }
-                        } } } }
+                        } } } } }
             // §F2: gear + ink «محادثة جديدة» pill. Temp chat stays in the chat header.
             Row(Modifier.fillMaxWidth().padding(vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
                 IconButton({ onSettings(); dismiss() }, Modifier.size(44.dp)) { Icon(Icons.Outlined.Settings, if (Lang.en) "Settings" else "الإعدادات", tint = Muted) }

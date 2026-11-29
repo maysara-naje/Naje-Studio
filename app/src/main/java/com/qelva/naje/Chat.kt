@@ -206,6 +206,7 @@ fun ChatScreen(preview: Boolean, draft: String = "", sample: List<Msg> = emptyLi
     var stopReq by remember { mutableStateOf(false) }
     val najeComputer = rememberNajeComputerState(studio?.id to (chatIdIn ?: localId))
     var tier by remember { mutableStateOf(if (isBuild || isAgent || isDeveloper || isUiDesign) ("Naje Core" to "core") else TIERS[0]) }
+    CheaperModel.HostStudio { id -> tier = (TEXT_TIERS.firstOrNull { it.id == id }?.label ?: id) to id }
     var thinkingLevel by remember(studio?.id) {
         mutableStateOf(if (preview) "medium" else Prefs.thinkingLevel(ctx, studio?.id ?: "chat"))
     }
@@ -2470,7 +2471,7 @@ fun MessageView(m: Msg, busy: Boolean, onQuick: (String) -> Unit, onApprove: () 
             Icon(Icons.Outlined.ErrorOutline, null, tint = MaterialTheme.colorScheme.error, modifier = Modifier.size(18.dp)); Spacer(Modifier.width(8.dp))
             Text(m.text, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
             if (onRegenerate != null && !busy) TextButton(onRegenerate) { Text(tr(R.string.ct_retry_btn)) } }
-        else if (m.kind == "insufficient") InsufficientCard(Insufficient.parse(m.text) ?: Insufficient(0.0, 0.0, true, false, 0.0, null, null, m.text, m.text))
+        else if (m.kind == "insufficient") LimitReachedCard(Insufficient.parse(m.text) ?: Insufficient(0.0, 0.0, true, false, 0.0, null, null, m.text, m.text))
         else if (m.kind == "note") CompositionLocalProvider(LocalReply provides onQuick) { RichText(stripRepeatedWelcomeBack(m.text)) }
         else { if (hasTimeline(m) && !useBlackBubble) ThoughtTimeline(m, PreviewFlags.screen == "thinking-open")
             val ui = parseUi(stripRepeatedWelcomeBack(m.text)); if (ui.first.isNotBlank()) CompositionLocalProvider(LocalReply provides onQuick) { RichText(ui.first) }

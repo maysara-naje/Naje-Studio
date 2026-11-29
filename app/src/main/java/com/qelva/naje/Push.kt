@@ -24,6 +24,8 @@ object Push {
     const val CH_ROUTINES = "naje_routines"
     const val CH_TASKS = "naje_tasks"
     const val CH_CHANNELS = "naje_bot_channels"
+    const val ACTION_COPY_REPLY = "com.qelva.naje.action.COPY_REPLY"
+    const val EXTRA_NOTIFICATION_KEY = "notification_key"
 
     /** DETAILS #166 — channel names in Arabic and English. */
     fun channel(ctx: Context) {
@@ -147,9 +149,31 @@ object Push {
             .setAutoCancel(true)
             .setContentIntent(pi)
         if (isApproval || isUrgent) b.setPriority(NotificationCompat.PRIORITY_HIGH)
+        if (ch == CH_RUNS) {
+            b.addAction(0, if (Lang.en) "Open" else "فتح", pi)
+            if (safeBody.isNotBlank()) {
+                ctx.getSharedPreferences("naje_push_actions", 0).edit().putString(notifKey, safeBody).apply()
+                val copyIntent = Intent(ctx, PushActionReceiver::class.java).setAction(ACTION_COPY_REPLY).putExtra(EXTRA_NOTIFICATION_KEY, notifKey)
+                val copyPi = PendingIntent.getBroadcast(ctx, notifKey.hashCode() xor 0x51f15e, copyIntent, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
+                b.addAction(0, if (Lang.en) "Copy reply" else "نسخ الرد", copyPi)
+            }
+        }
         if (botCategory != null && botSettings.groupSimilar) b.setGroup("com.qelva.naje.bot.$ch")
         if (quietNow) b.setSilent(true)
         (ctx.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager).notify(notifKey.hashCode(), b.build())
+    }
+}
+
+class PushActionReceiver : android.content.BroadcastReceiver() {
+    override fun onReceive(ctx: Context, intent: Intent) {
+        if (intent.action != Push.ACTION_COPY_REPLY) return
+        val key = intent.getStringExtra(Push.EXTRA_NOTIFICATION_KEY) ?: return
+        val prefs = ctx.getSharedPreferences("naje_push_actions", 0)
+        val reply = prefs.getString(key, null) ?: return
+        val clipboard = ctx.getSystemService(Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager
+        clipboard.setPrimaryClip(android.content.ClipData.newPlainText("Naje", reply))
+        prefs.edit().remove(key).apply()
+        android.widget.Toast.makeText(ctx, if (Lang.en) "Reply copied" else "تم نسخ الرد", android.widget.Toast.LENGTH_SHORT).show()
     }
 }
 

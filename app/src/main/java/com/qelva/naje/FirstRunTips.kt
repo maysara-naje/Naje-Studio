@@ -31,6 +31,8 @@ import androidx.compose.ui.window.Dialog
  * Each is dismissed on its own; «تخطّي الكل» retires the rest, and settings can replay them.
  */
 object FirstRunTips {
+    var replayTick by mutableIntStateOf(0)
+        private set
     private fun p(c: Context) = c.getSharedPreferences("naje_tips", Context.MODE_PRIVATE)
     private fun key(k: String) = "tip_$k"
 
@@ -53,14 +55,14 @@ object FirstRunTips {
 
     fun seen(ctx: Context, key: String) = p(ctx).getBoolean(key(key), false)
     fun markSeen(ctx: Context, key: String) { p(ctx).edit().putBoolean(key(key), true).apply() }
-    fun reset(ctx: Context) { p(ctx).edit().clear().apply() }
+    fun reset(ctx: Context) { p(ctx).edit().clear().apply(); replayTick++ }
     fun anyUnseen(ctx: Context) = tips.any { !seen(ctx, it.key) }
 
     @Composable fun Host(preview: Boolean) {
         if (preview) return
         val ctx = LocalContext.current
         var current by remember { mutableStateOf<Tip?>(null) }
-        LaunchedEffect(Unit) {
+        LaunchedEffect(replayTick) {
             kotlinx.coroutines.delay(1400)
             current = tips.firstOrNull { !seen(ctx, it.key) }
         }
@@ -111,6 +113,6 @@ object FirstRunTips {
         if (Lang.en) "The four first-run coach marks" else "تلميحات البداية الأربع",
     ) {
         FirstRunTips.reset(ctx)
-        android.widget.Toast.makeText(ctx, if (Lang.en) "Tips will show again next time." else "النصائح رح تظهر مرة ثانية.", android.widget.Toast.LENGTH_SHORT).show()
+        android.widget.Toast.makeText(ctx, if (Lang.en) "Tips will show again." else "النصائح رح تظهر مرة ثانية.", android.widget.Toast.LENGTH_SHORT).show()
     }
 }

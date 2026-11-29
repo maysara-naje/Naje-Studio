@@ -187,10 +187,12 @@ object GallerySource {
         Box(Modifier.weight(1f).fillMaxWidth()) {
             when {
                 shown == null -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { NajeThinking(30.dp) }
-                shown.isEmpty() -> Column(Modifier.fillMaxSize().padding(horizontal = 36.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
-                    Text(tr(R.string.gl_empty), color = Ink, fontWeight = FontWeight.Bold, fontSize = 26.sp, textAlign = androidx.compose.ui.text.style.TextAlign.Center, lineHeight = 34.sp)
-                    Text(tr(R.string.gl_empty_sub), color = Muted, fontSize = 15.sp, modifier = Modifier.padding(top = 10.dp), textAlign = androidx.compose.ui.text.style.TextAlign.Center, lineHeight = 22.sp)
-                }
+                shown.isEmpty() -> EmptyState(
+                    icon = Icons.Outlined.PhotoLibrary,
+                    title = tr(R.string.gl_empty),
+                    body = tr(R.string.gl_empty_sub),
+                    modifier = Modifier.fillMaxSize(),
+                )
                 else -> LazyVerticalGrid(GridCells.Fixed(2), contentPadding = PaddingValues(12.dp), horizontalArrangement = Arrangement.spacedBy(10.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     items(shown, key = { it.url }) { g ->
                         val on = g.url in selected

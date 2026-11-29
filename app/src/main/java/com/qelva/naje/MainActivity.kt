@@ -431,10 +431,11 @@ fun App(preview: Boolean, a: StartArgs, theme: String, setTheme: (String) -> Uni
             fontSize = 12.sp, color = MaterialTheme.colorScheme.onSecondaryContainer)
         VerifyBanner(preview && a.screen == "verify")
         OfflineStrip(preview, forced = if (preview && a.screen == "offline") true else null)
+        UpdateBanner(preview)
         val chatMode = tab == Tab.Chat && (openChat == null || CHAT_TYPES.any { it.id == openChat!!.second })
         botOpen?.let { (bt, v) -> key(bt?.id, v) { BotScreen(preview, bt, if (v.startsWith("live")) "live" else if (v == "profile" || v == "computer") "profile" else "chat") { botOpen = null } }; return@Column }
         if (studio == null) TopBar(tab, if (chatMode) st.modelLabel(chatType) else null, onMenu = { scope.launch { drawer.open() } }, onModel = { showModels = true }, onNew = { newChat() }, temp = TempChat.on, onTemp = { newChat(chatType, temp = !TempChat.on) }, preview = preview, onOpenChat = { id, t -> openSaved(id, t) }, currentType = chatType, onSettings = { go(Tab.Account) }, scrolled = ChatScroll.under, onNotif = { notif = true }, onNewChat = { t -> newChat(t) })
-        Box(Modifier.weight(1f)) {
+        WideLayout.WideColumn(Modifier.weight(1f), enabled = tab == Tab.Chat && studio == null) {
             AnimatedContent(Triple(tab, studio, openChat), transitionSpec = {
                 val intoStudio = targetState.second != null && initialState.second == null
                 val outStudio = initialState.second != null && targetState.second == null
@@ -469,6 +470,7 @@ fun App(preview: Boolean, a: StartArgs, theme: String, setTheme: (String) -> Uni
     if (notif) NotificationsSheet(preview) { notif = false }
     SkillCreatorHost(preview && a.screen == "skills")
     ChatExportHost(preview)
+    FirstRunTips.Host(preview)
     if (NewSpace.open) NewSpaceSheet(onPick = { id -> NewSpace.open = false; scope.launch { if (drawer.isOpen) drawer.close() }
         if (id == "skills") { SkillCreator.show(); return@NewSpaceSheet }
         if (id in listOf("build", "agent", "developer", "uidesign", "pro")) {
@@ -982,11 +984,11 @@ fun fmtTime(ms: Long): String = keepLatn(SimpleDateFormat(tr(R.string.s_ac20e283
             list = ((list ?: emptyList()).filterNot { r -> brand.any { it.id == r.first } } + brand.map { Triple(it.id, it.title, it.at) }).sortedByDescending { it.third } }
         }
     when {
-        list == null -> Column((if (inline) Modifier.fillMaxWidth() else Modifier.fillMaxSize()).padding(top = 8.dp)) { repeat(if (inline) 4 else 6) { SkeletonRow() } }
+        list == null -> SkeletonList(if (inline) 4 else 6, (if (inline) Modifier.fillMaxWidth() else Modifier.fillMaxSize()).padding(top = 8.dp))
         list!!.isEmpty() -> Column(Modifier.fillMaxWidth().padding(vertical = 24.dp), horizontalAlignment = Alignment.CenterHorizontally) {
             Icon(Icons.Outlined.History, null, Modifier.size(28.dp), tint = W.zinc300)
             Text(if (Lang.en) "No previous chats." else "لا توجد محادثات مسبقة.", Modifier.padding(top = 6.dp), color = androidx.compose.ui.graphics.Color(0xFFA1A1AA), fontSize = 11.sp) }
-        else -> Column { if (offline) Text(tr(R.string.s_993f22e5), Modifier.fillMaxWidth().clickable { refresh++ }.padding(20.dp, 10.dp), color = Muted, fontSize = 12.sp)
+        else -> Column { if (offline) ErrorRetry(tr(R.string.s_993f22e5), onRetry = { refresh++ })
             var pr by remember { mutableStateOf(false) }; LaunchedEffect(list) { pr = false }
             val rows = ChatArchive.recents(ctx, list!!).filterNot { PendingChatDelete.isHidden(it.first) }.sortedByDescending { it.first in pinned }
             PendingDeleteLine()
@@ -1160,6 +1162,8 @@ fun fmtTime(ms: Long): String = keepLatn(SimpleDateFormat(tr(R.string.s_ac20e283
             SetRow(tr(R.string.lang_title), Icons.Outlined.Language, if (Lang.en) tr(R.string.lang_en) else tr(R.string.lang_ar))
             WSeg(listOf("ar" to tr(R.string.lang_ar), "en" to tr(R.string.lang_en)), if (Lang.en) "en" else "ar", Modifier.padding(start = 16.dp, end = 16.dp, bottom = 14.dp)) { k -> if ((k == "en") != Lang.en) L10n.set(ctx, k) }
             AppearanceSettingsRow(theme, setTheme, preview)
+            SetDivider()
+            FirstRunTipsSettingsRow()
         }
         SetLabel(if (Lang.en) "Feel" else "الإحساس")
         SetCard {

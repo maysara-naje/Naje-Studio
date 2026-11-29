@@ -134,6 +134,10 @@ private object BrandSamples {
         JSONObject().put("id", "bj_q1").put("brief", b("إعلان إنستغرام لافتتاح فرع نابلس", "Instagram ad for the Nablus branch opening")).put("kind", "ad").put("versions", 1).put("points", 18.6).put("cover", "preview:ad").put("status", "done"),
         JSONObject().put("id", "bj_r1").put("brief", b("هوية كاملة لمتجر عطور «عنبر»", "Full identity for «Anbar» perfume shop")).put("kind", "kit").put("versions", 2).put("points", 31.4).put("cover", "preview:kit").put("status", "done"))
     val uploads get() = listOf(Attachment("logo-old.png", "image/png", ByteArray(400_000)), Attachment("shop-front.jpg", "image/jpeg", ByteArray(1_200_000)), Attachment("colors.svg", "image/svg+xml", ByteArray(12_000)))
+    // 15a3 preview fixtures: destination results and a check-issue list without a server.
+    val resizeItems get() = brandResizePreviewItems()
+    val checkResult get() = brandCheckPreviewResult()
+    val socialItems get() = brandSocialPackPreviewItems()
 }
 
 @Composable fun BrandStudio(preview: Boolean, back: () -> Unit = {}) {
@@ -154,7 +158,7 @@ private object BrandSamples {
     CollectImageEdits { t -> input = if (input.isBlank()) t else input.trimEnd() + "\n" + t }
     var attachments by remember { mutableStateOf(if (sub == "upload") BrandSamples.uploads else emptyList()) }
     var quote by remember { mutableStateOf<JSONObject?>(if (!preview) null else when (sub) { "upload" -> BrandSamples.withUploads; "edit" -> BrandSamples.edit; else -> BrandSamples.newLogo }) }
-    var job by remember { mutableStateOf<JSONObject?>(if (sub == "gallery") BrandSamples.galleryJob else if (sub == "gallery-b") BrandSamples.galleryJobB else if (sub in setOf("edit", "versions", "compare")) BrandSamples.job(if (sub == "edit") 3 else 3)
+    var job by remember { mutableStateOf<JSONObject?>(if (sub == "gallery") BrandSamples.galleryJob else if (sub == "gallery-b") BrandSamples.galleryJobB else if (sub in setOf("edit", "versions", "compare", "resize", "check", "social", "brandify")) BrandSamples.job(if (sub == "edit") 3 else 3)
         else if (sub == "talk") JSONObject().put("id", "bj_talk").put("kind", "ad").put("status", "running").put("version", 1).put("brief", "إعلان لعطر «ليل»")
             .put("events", JSONArray().put(JSONObject().put("kind", "render").put("text", "يطلّع التصميم ويفحصه بعينه").put("at", 1_008L))) else null) }
     var versions by remember { mutableStateOf(if (sub in setOf("edit", "versions", "compare")) BrandSamples.versions else emptyList()) }
@@ -185,6 +189,7 @@ private object BrandSamples {
     LaunchedEffect(Unit) {
         if (preview) return@LaunchedEffect
         UserTier.load(); BrandAccess.load()
+        BrandToolFlags.load()
         reloadProjects()
     }
     val textModel = "naje-core"
@@ -900,6 +905,30 @@ private object BrandSamples {
         onDispose { brandLifecycle.lifecycle.removeObserver(obs) }
     }
     LaunchedEffect(job?.optString("id")) { job?.optString("id")?.takeIf { it.isNotBlank() }?.let { session.restoredJobId = it } }
+
+    /** Opens a child job produced by resize / check-fix / social pack / brandify and reuses the normal result + progress UI. */
+    fun trackChildJob(id: String) {
+        if (id.isBlank() || id == "null") return
+        scope.launch {
+            val fetched = runCatching { normJob(Backend.v1Get("/brand/jobs/$id")) }.getOrNull()
+            if (fetched == null) {
+                err = b("ما قدرنا نفتح الطلب الجديد. جرّب مرة ثانية.", "Couldn't open the new job. Try again.")
+                return@launch
+            }
+            job = fetched; region = null; selecting = false; loadVersions(id)
+            if (fetched.optString("status") == "running") {
+                busy = true; pollTimedOut = false; err = null
+                WorkLive.begin(id)
+                BgTasks.start(id, "brand", fetched.optString("brief").take(140), stop = { Backend.v1("/brand/jobs/$id/cancel") })
+                poll(id)
+            } else {
+                busy = false
+                if (fetched.optString("status") == "done") MediaLibrary.saveBrandJob(ctx, fetched)
+                reloadProjects()
+            }
+        }
+    }
+
     val cur = job
     val listState = rememberLazyListState()
     val tail = listOf(session.feed.size, briefBusy, cur?.optString("id"), cur?.optString("status"), cur?.optJSONArray("events")?.length(), talk.size).joinToString("|")
@@ -964,12 +993,17 @@ private object BrandSamples {
                                 } },
                                 onCompare = null,
                                 timedOut = pollTimedOut,
-                                onRetry = if (!busy && !briefBusy) ({ retryBrandWork() }) else null)
+                                onRetry = if (!busy && !briefBusy) ({ retryBrandWork() }) else null,
+                                preview = preview,
+                                onTrack = { id -> trackChildJob(id) },
+                                onFix = { instr -> startLegacy(instr, emptyList(), echo = true) })
                         }
                     }
                 }
                 }
                 Column(Modifier.align(Alignment.BottomCenter).asDock(dock)) {
+                BrandKitsStrip(preview, compact = true)
+                BrandKitComposerChip()
                 err?.let { msg ->
                     Row(
                         Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 4.dp)
@@ -1015,6 +1049,7 @@ private object BrandSamples {
                         attachments = attachments.filterIndexed { k, _ -> k != i }
                     },
                 )
+                BrandifyTrayAction(attachments, preview = preview, onTrack = { id -> trackChildJob(id) })
                 if (editing && cur != null) EditBar(cur.optInt("version", 1), region) { region = null }
                 val studio = STUDIOS.firstOrNull { it.id == "brand" }
                 val autoLabel = b("تلقائي", "Auto")
@@ -1165,7 +1200,8 @@ private val BRAND_SHOWCASE = listOf(
         // Owner note 11-20: no «النسخ» (versions) in Brand.
     }
 
-@Composable private fun BrandResult(j: JSONObject, region: BrandRegion?, selecting: Boolean, onRegion: (BrandRegion?) -> Unit, onSelect: () -> Unit, onUndo: (() -> Unit)?, onCompare: (() -> Unit)?, timedOut: Boolean = false, onRetry: (() -> Unit)? = null) {
+@Composable private fun BrandResult(j: JSONObject, region: BrandRegion?, selecting: Boolean, onRegion: (BrandRegion?) -> Unit, onSelect: () -> Unit, onUndo: (() -> Unit)?, onCompare: (() -> Unit)?, timedOut: Boolean = false, onRetry: (() -> Unit)? = null,
+    preview: Boolean = false, onTrack: ((String) -> Unit)? = null, onFix: ((String) -> Unit)? = null) {
     val computerSid = extractComputerSessionId(j)
     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         j.optString("instruction").takeIf { it.isNotBlank() && it != "null" }?.let { BrandUserBubble(null) { Text(it, color = W.ink, fontSize = 15.sp, lineHeight = 23.sp) } }
@@ -1216,6 +1252,8 @@ private val BRAND_SHOWCASE = listOf(
                     onUndo?.let { ToolChip(LuUndo2, b("تراجع", "Undo"), onClick = it) }
                     onCompare?.let { ToolChip(LuColumns2, b("قارن", "Compare"), onClick = it) }
                 }
+                BrandResultToolRow(j, preview, onTrack, onFix)
+                BrandSaveKitPill(j)
                 if (selecting) Text(b("اسحب إصبعك على الجزء اللي بدك تعدّله، أو اضغط عليه.", "Drag over the part you want to change, or tap it."), Modifier.padding(top = 6.dp), color = W.icon, fontSize = 11.sp)
                 Insufficient.parse(j.optJSONObject("insufficient"))?.let { InsufficientCard(it, Modifier.padding(top = 10.dp)) }
                 // Owner T8: no points text under Brand results.

@@ -15,7 +15,6 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import java.io.File
-import java.io.FileOutputStream
 
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [33])
@@ -46,14 +45,15 @@ class SystemEntryTest {
 
     @Test fun shareClipTextWhenExtraMissing() {
         val clip = ClipData.newPlainText("t", "من الحافظة")
-        val intent = Intent(Intent.ACTION_SEND).setType("text/plain").setClipData(clip)
+        val intent = Intent(Intent.ACTION_SEND).setType("text/plain")
+        intent.clipData = clip
         assertEquals("من الحافظة", ShareIntake.draftText(intent))
     }
 
     @Test fun shareImageCopiesIntoCacheAndSkipsOversize() {
         val small = File(ctx.cacheDir, "pic.jpg").apply { writeBytes(byteArrayOf(1, 2, 3, 4)) }
         val big = File(ctx.cacheDir, "big.jpg")
-        FileOutputStream(big).channel.use { it.truncate(ShareIntake.MAX_BYTES + 1) }
+        java.io.RandomAccessFile(big, "rw").use { it.setLength(ShareIntake.MAX_BYTES + 1) }
         val intent = Intent(Intent.ACTION_SEND).setType("image/*")
             .putExtra(Intent.EXTRA_STREAM, Uri.fromFile(small))
             .putExtra(Intent.EXTRA_TEXT, "صورة")

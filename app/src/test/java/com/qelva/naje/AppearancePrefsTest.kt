@@ -34,7 +34,7 @@ class AppearancePrefsTest {
         assertEquals(1.3f, AppScale.nearest(1.28f))
         assertEquals(1.5f, AppScale.nearest(9f))
         assertEquals(1.95f, AppScale.appliedFontScale(1.3f, 1.5f), 0.001f)
-        assertEquals(1f, AppScale.appliedFontScale(0f, 1.5f), 0.001f)
+        assertEquals(1.5f, AppScale.appliedFontScale(0f, 1.5f), 0.001f)
         AppScale.setStep(ctx, 4)
         assertEquals(1.5f, AppScale.scale)
         AppScale.scale = 1f

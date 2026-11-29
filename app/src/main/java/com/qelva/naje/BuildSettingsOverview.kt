@@ -36,6 +36,12 @@ private fun formatBytes(bytes: Long): String = when {
 @Composable internal fun BsOverview(pid: String, preview: Boolean) {
     val ctx = LocalContext.current
     val scope = rememberCoroutineScope()
+    LaunchedEffect(Unit) {
+        if (preview) return@LaunchedEffect
+        UserTier.load()
+        BrandAccess.load()
+        BrandMotionFlags.load()
+    }
     val sample = JSONObject().apply {
         put("name", "مطعم الياسمين")
         put("status", "ready")
@@ -120,7 +126,7 @@ private fun formatBytes(bytes: Long): String = when {
                 }
             })
         }
-        if (UserFlags.motion || preview) {
+        if (UserFlags.motion || BrandMotionFlags.fromBuildVisible(preview)) {
             BsMotionAdCard(pid = pid, siteName = name.ifBlank { data.optString("name") }, currentVersion = data.optInt("current_version", 1), preview = preview)
         }
     }
@@ -274,7 +280,7 @@ private fun isMotionFailedStatus(st: String?): Boolean = st in setOf("failed", "
 
     BsCard(
         title = L("إعلان فيديو لموقعك (ناجي موشن)", "Create site ad video (Naje Motion)"),
-        desc = L("يقرأ كود الموقع ويصوّر لقطات حقيقية ويخرج إعلاناً متكاملاً بالموسيقى والتعليق الصوتي البشري.", "Reads your site code, captures real desktop & mobile screenshots, and directs a full ad video with human voiceover.")
+        desc = L("يقرأ كود الموقع ويصوّر لقطات حقيقية ويخرج إعلاناً متكاملاً بالموسيقى والتعليق الصوتي البشري. المدة ضمن نافذة موشن ٨–٤٥ ثانية.", "Reads your site code, captures real desktop & mobile screenshots, and directs a full ad video with human voiceover. Duration stays within the 8–45s motion window.")
     ) {
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             listOf("16:9" to L("أفقي 16:9", "16:9 Wide"), "9:16" to L("عمودي 9:16", "9:16 Reels")).forEach { (id, lbl) ->

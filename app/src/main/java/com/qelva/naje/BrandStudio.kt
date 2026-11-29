@@ -129,6 +129,12 @@ private object BrandSamples {
             item("preview:kit", "pdf", 0, 0, b("بوست عمودي", "Vertical post"), "", "post.pdf")
         )))
     val galleryJobB get() = JSONObject(galleryJob.toString()).also { it.put("note", ""); it.put("items", JSONArray((2 until 5).map { i -> galleryJob.getJSONArray("items").getJSONObject(i) })) }
+    // 15a4 preview fixtures: a finished logo reveal inside the Brand thread.
+    val revealJob get() = JSONObject().put("id", "bm_preview").put("source", "brand").put("status", "done").put("pack", "logo_reveal")
+        .put("aspect", "16:9").put("duration_sec", 18).put("percent", 100)
+        .put("brief", b("كشف شعار «سُمّاق»", "«Summaq» logo reveal"))
+        .put("video_url", "https://example.com/naje-motion.mp4").put("poster_url", "preview:1")
+        .put("gif_url", "https://example.com/naje-motion.gif").put("lottie_url", "https://example.com/naje-motion.json")
     val projects get() = listOf(
         JSONObject().put("id", "bj_p3").put("brief", b("شعار عربي لمقهى اسمه «سُمّاق»", "Arabic logo for a café called «Summaq»")).put("kind", "logo").put("versions", 3).put("points", 20.9).put("cover", "preview:3").put("status", "done"),
         JSONObject().put("id", "bj_q1").put("brief", b("إعلان إنستغرام لافتتاح فرع نابلس", "Instagram ad for the Nablus branch opening")).put("kind", "ad").put("versions", 1).put("points", 18.6).put("cover", "preview:ad").put("status", "done"),
@@ -172,6 +178,8 @@ private object BrandSamples {
     var pollJob by remember { mutableStateOf<kotlinx.coroutines.Job?>(null) }
     var pollTimedOut by remember { mutableStateOf(false) }
     var failedJobId by remember { mutableStateOf<String?>(null) }
+    var motionJob by remember { mutableStateOf<JSONObject?>(if (sub == "motion") BrandSamples.revealJob else null) }
+    var revealSheet by remember { mutableStateOf<Pair<BrandKit?, String>?>(if (sub == "reveal") brandKitPreviewSamples().first() to "logo_reveal" else null) }
     var lastFailedBrief by remember { mutableStateOf<Triple<String, List<Pair<Attachment, String?>>, JSONObject?>?>(null) }
     var projects by remember { mutableStateOf<List<JSONObject>>(if (preview) BrandSamples.projects else emptyList()) }
     var accessKnown by remember { mutableStateOf(preview) }
@@ -191,6 +199,7 @@ private object BrandSamples {
         if (preview) return@LaunchedEffect
         UserTier.load(); BrandAccess.load()
         BrandToolFlags.load()
+        BrandMotionFlags.load()
         reloadProjects()
     }
     val textModel = "naje-core"
@@ -546,6 +555,7 @@ private object BrandSamples {
         job = null; versions = emptyList(); region = null; selecting = false; input = ""; attachments = emptyList(); pendingStudio = null; pendingRefRoles = emptyMap(); quote = null; err = null
         busy = false; briefBusy = false; pollTimedOut = false; failedJobId = null; lastFailedBrief = null
         talk.clear(); reacts.clear(); held.clear()
+        motionJob = null; revealSheet = null
         if (!preview) scope.launch { reloadProjects() }
     }
 
@@ -558,6 +568,7 @@ private object BrandSamples {
         job = null; versions = emptyList(); region = null; selecting = false; input = ""; attachments = emptyList(); pendingStudio = null; pendingRefRoles = emptyMap(); quote = null; err = null
         busy = false; briefBusy = false; pollTimedOut = false; failedJobId = null; lastFailedBrief = null
         talk.clear(); reacts.clear(); held.clear(); talk.addAll(s2.restoredTalk); reacts.putAll(s2.restoredReacts)
+        motionJob = null; revealSheet = null
         chatId = id
     }
     fun clearChat() { val old = chatId; newChat(); if (!preview) BrandStore.delete(ctx, old) }
@@ -932,9 +943,9 @@ private object BrandSamples {
 
     val cur = job
     val listState = rememberLazyListState()
-    val tail = listOf(session.feed.size, briefBusy, cur?.optString("id"), cur?.optString("status"), cur?.optJSONArray("events")?.length(), talk.size).joinToString("|")
+    val tail = listOf(session.feed.size, briefBusy, cur?.optString("id"), cur?.optString("status"), cur?.optJSONArray("events")?.length(), talk.size, motionJob?.optString("id")).joinToString("|")
     LaunchedEffect(tail, session.tab) {
-        if (session.tab != "chat" || (session.feed.isEmpty() && cur == null)) return@LaunchedEffect
+        if (session.tab != "chat" || (session.feed.isEmpty() && cur == null && motionJob == null)) return@LaunchedEffect
         delay(80)   // let the new item measure, then glide to the very bottom (item top first, then the remainder)
         val last = listState.layoutInfo.totalItemsCount - 1
         if (last >= 0) runCatching { listState.animateScrollToItem(last); if (listState.canScrollForward) listState.animateScrollBy(100000f, androidx.compose.animation.core.tween(280, easing = androidx.compose.animation.core.FastOutSlowInEasing)) }
@@ -997,13 +1008,17 @@ private object BrandSamples {
                                 onRetry = if (!busy && !briefBusy) ({ retryBrandWork() }) else null,
                                 preview = preview,
                                 onTrack = { id -> trackChildJob(id) },
-                                onFix = { instr -> startLegacy(instr, emptyList(), echo = true) })
+                                onFix = { instr -> startLegacy(instr, emptyList(), echo = true) },
+                                onMotionJob = { motionJob = it })
                         }
+                    }
+                    motionJob?.let { mj ->
+                        item(key = "motion-${mj.optString("id")}") { BrandMotionJobCard(mj, preview) { motionJob = null } }
                     }
                 }
                 }
                 Column(Modifier.align(Alignment.BottomCenter).asDock(dock)) {
-                BrandKitsStrip(preview, compact = true)
+                BrandKitsStrip(preview, compact = true, onMotionStarted = { motionJob = it })
                 BrandKitComposerChip()
                 err?.let { msg ->
                     Row(
@@ -1051,6 +1066,7 @@ private object BrandSamples {
                     },
                 )
                 BrandifyTrayAction(attachments, preview = preview, onTrack = { id -> trackChildJob(id) })
+                BrandHybridTrayAction(preview) { motionJob = it }
                 if (editing && cur != null) EditBar(cur.optInt("version", 1), region) { region = null }
                 val studio = STUDIOS.firstOrNull { it.id == "brand" }
                 val autoLabel = b("تلقائي", "Auto")
@@ -1097,6 +1113,10 @@ private object BrandSamples {
             text = { Text(b("بتنمسح المحادثة من الجهاز. التصاميم المحفوظة بمشاريعك بتضل.", "The conversation is removed from this device. Designs saved in your projects stay."), color = W.muted, fontSize = 13.sp, lineHeight = 20.sp) },
             confirmButton = { TextButton({ askClear = false; clearChat() }) { Text(b("مسح", "Clear"), color = W.rose, fontWeight = FontWeight.Bold) } },
             dismissButton = { TextButton({ askClear = false }) { Text(b("إلغاء", "Cancel"), color = W.zinc700) } })
+        revealSheet?.let { (kit, pack) ->
+            BrandRevealSheet(kit = kit, job = null, initialPack = pack, preview = preview,
+                onClose = { revealSheet = null }, onStarted = { revealSheet = null; motionJob = it })
+        }
     }
 }
 
@@ -1202,7 +1222,7 @@ private val BRAND_SHOWCASE = listOf(
     }
 
 @Composable private fun BrandResult(j: JSONObject, region: BrandRegion?, selecting: Boolean, onRegion: (BrandRegion?) -> Unit, onSelect: () -> Unit, onUndo: (() -> Unit)?, onCompare: (() -> Unit)?, timedOut: Boolean = false, onRetry: (() -> Unit)? = null,
-    preview: Boolean = false, onTrack: ((String) -> Unit)? = null, onFix: ((String) -> Unit)? = null) {
+    preview: Boolean = false, onTrack: ((String) -> Unit)? = null, onFix: ((String) -> Unit)? = null, onMotionJob: ((JSONObject) -> Unit)? = null) {
     val computerSid = extractComputerSessionId(j)
     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         j.optString("instruction").takeIf { it.isNotBlank() && it != "null" }?.let { BrandUserBubble(null) { Text(it, color = W.ink, fontSize = 15.sp, lineHeight = 23.sp) } }
@@ -1254,6 +1274,7 @@ private val BRAND_SHOWCASE = listOf(
                     onCompare?.let { ToolChip(LuColumns2, b("قارن", "Compare"), onClick = it) }
                 }
                 BrandResultToolRow(j, preview, onTrack, onFix)
+                onMotionJob?.let { BrandMotionRevealRow(j, preview, it) }
                 BrandSaveKitPill(j)
                 if (selecting) Text(b("اسحب إصبعك على الجزء اللي بدك تعدّله، أو اضغط عليه.", "Drag over the part you want to change, or tap it."), Modifier.padding(top = 6.dp), color = W.icon, fontSize = 11.sp)
                 Insufficient.parse(j.optJSONObject("insufficient"))?.let { InsufficientCard(it, Modifier.padding(top = 10.dp)) }

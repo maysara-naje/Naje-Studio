@@ -719,7 +719,7 @@ fun brandDownload(ctx: Context, url: String, fileName: String) {
         android.widget.Toast.makeText(ctx, bt("عم ينزّل: $fileName", "Downloading: $fileName"), android.widget.Toast.LENGTH_SHORT).show()
     }.onFailure { runCatching { ctx.startActivity(Intent(Intent.ACTION_VIEW, android.net.Uri.parse(norm))) } }
 }
-private fun brandShare(ctx: Context, url: String) {
+internal fun brandShare(ctx: Context, url: String) {
     val norm = normalizeMediaUrl(url)
     if (norm.isBlank()) return
     runCatching { ctx.startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, norm), null)) }

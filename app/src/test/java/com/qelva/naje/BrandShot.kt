@@ -35,4 +35,7 @@ class BrandShot {
     @Test fun resizeSheet() { start("resize"); shot("bc-brand-resize") }
     @Test fun checkSheet() { start("check"); shot("bc-brand-check") }
     @Test fun kits() { start("kits"); shot("bc-brand-kits") }
+    @Test fun revealSheet() { start("reveal"); shot("bc-brand-reveal") }
+    @Test fun motionResult() { start("motion"); shot("bc-brand-motion") }
+    @Test fun hybridSheet() { start("hybrid"); shot("bc-brand-hybrid") }
 }

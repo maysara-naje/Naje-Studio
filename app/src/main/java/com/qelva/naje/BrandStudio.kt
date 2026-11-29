@@ -1065,8 +1065,8 @@ private object BrandSamples {
 }
 
 @Composable private fun BrandHero() = Column(Modifier.fillMaxWidth().padding(top = 18.dp, bottom = 4.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-    Box(Modifier.size(44.dp).clip(RoundedCornerShape(12.dp)).background(W.terracotta.copy(alpha = .1f)).border(1.dp, W.terracotta.copy(alpha = .2f), RoundedCornerShape(12.dp)), contentAlignment = Alignment.Center) {
-        Icon(LuPalette, null, Modifier.size(22.dp), tint = W.terracotta) }
+    Box(Modifier.size(52.dp).clip(RoundedCornerShape(14.dp)).background(W.terracotta.copy(alpha = .1f)).border(1.dp, W.terracotta.copy(alpha = .2f), RoundedCornerShape(14.dp)), contentAlignment = Alignment.Center) {
+        NajeAgentMark("brand", 42.dp) }
     Text(b("ناجي براند", "Naje Brand"), Modifier.padding(top = 12.dp), color = W.ink, fontSize = 22.sp, lineHeight = 30.sp, fontWeight = FontWeight.Bold, maxLines = 1)
     Text(b("شعارات وإعلانات وهويات بعين مصمم محترف، وتقدر تعدّل عليها بجملة.", "Logos, ads and identities with a pro designer's eye — edit them with one sentence."),
         Modifier.padding(top = 4.dp, start = 20.dp, end = 20.dp), color = W.icon, fontSize = 12.sp, lineHeight = 18.sp, fontWeight = FontWeight.Medium, textAlign = androidx.compose.ui.text.style.TextAlign.Center)

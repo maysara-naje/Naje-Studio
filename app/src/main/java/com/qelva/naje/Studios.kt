@@ -191,7 +191,7 @@ fun StudiosHub(open: (Studio) -> Unit) {
                         android.widget.Toast.makeText(ctx, if (Lang.en) "Added to drawer" else "انضاف للدرج", android.widget.Toast.LENGTH_SHORT).show()
                     }
                 ).heightIn(min = 64.dp).padding(horizontal = 16.dp, vertical = 14.dp), verticalAlignment = Alignment.CenterVertically) {
-                    if (s.id == "build") { BuildMark(); Spacer(Modifier.width(12.dp)) }
+                    if (NajeAgentAvatars.of(s.id) != null) { NajeAgentMark(s.id, 32.dp); Spacer(Modifier.width(12.dp)) }
                     Column(Modifier.weight(1f)) {
                         Text(s.name, color = Ink, style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.Medium)
                         Text(s.desc, color = Muted, fontSize = 13.sp, lineHeight = 18.sp, maxLines = 2, modifier = Modifier.padding(top = 2.dp))

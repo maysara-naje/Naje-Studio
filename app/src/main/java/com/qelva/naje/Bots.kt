@@ -104,7 +104,22 @@ fun BotMark(
     modifier: Modifier = Modifier,
     busy: Boolean = false,
     state: String = if (busy) "thinking" else "idle",
-) = BotAvatar(kind, col(color), size, modifier, state = if (state == "speaking") "talking" else state)
+    spec: String = "",
+) {
+    val naje = NajeAvatarSpec.parse(spec)
+    if (naje != null) {
+        val status = when (state) {
+            "thinking" -> NajeAvatarStatus.THINKING
+            "working" -> NajeAvatarStatus.WORKING
+            "done" -> NajeAvatarStatus.DONE
+            "error" -> NajeAvatarStatus.ERROR
+            else -> null
+        }
+        NajeAvatar(naje, size, modifier, status = status, motion = NajeMotion.IDLE)
+    } else {
+        BotAvatar(kind, col(color), size, modifier, state = if (state == "speaking") "talking" else state)
+    }
+}
 
 // ── Data models ──────────────────────────────────────────────────────────────
 
@@ -167,6 +182,7 @@ data class Bot(
     val pinned: Boolean = false,
     val tasks: List<BotTask> = emptyList(),
     val routines: List<BotRoutine> = emptyList(),
+    val avatarSpec: String = "",
 )
 
 data class BotChannelReply(val from: String, val text: String)
@@ -352,6 +368,8 @@ internal fun JSONObject.toBot() = Bot(
     name = optString("name"),
     avatar = optString("avatar", "0").filter { it.isDigit() }.toIntOrNull()?.coerceIn(0, BotAvatars.SHAPES - 1) ?: 0,
     color = optString("color", "#777777").ifBlank { "#777777" },
+    avatarSpec = optString("avatar_spec").ifBlank { optString("avatarSpec") }
+        .takeIf { NajeAvatarSpec.parse(it) != null }.orEmpty(),
     role = optString("role").takeUnless { it == "null" }.orEmpty(),
     machine = optJSONObject("machine")?.optString("state")?.ifBlank { "idle" } ?: "idle",
     skills = optJSONArray("skills")?.let { a -> (0 until a.length()).map { a.optString(it) } } ?: emptyList(),
@@ -416,6 +434,7 @@ object Bots {
         role: String,
         title: String = "",
         instructions: String = "",
+        avatarSpec: String = "",
     ) = Backend.call(
         "/api/bots",
         JSONObject()
@@ -423,9 +442,10 @@ object Bots {
             .put("title", title)
             .put("avatar", avatar)
             .put("color", color)
+            .put("avatar_spec", avatarSpec)
             .put("role", role)
             .put("instructions", instructions),
-    ).optJSONObject("bot")?.toBot()
+    ).optJSONObject("bot")?.toBot()?.let { if (it.avatarSpec.isBlank()) it.copy(avatarSpec = avatarSpec) else it }
 
     suspend fun update(id: String, p: JSONObject) = Backend.send("/api/bots/$id", p, "PATCH")
     suspend fun clone(id: String) = Backend.call("/api/bots/$id/clone", JSONObject()).optJSONObject("bot")?.toBot()
@@ -617,6 +637,7 @@ object Bots {
                     name = b("ورد", "Ward"),
                     avatar = 5,
                     color = "#d96548",
+                    avatarSpec = "s5-f5-c9",
                     role = b("تتابع طلبات المقهى وترد على الرسائل.", "Follows café orders and answers messages."),
                     machine = "ready",
                     pinned = true,
@@ -632,6 +653,7 @@ object Bots {
                     name = b("رصد", "Scout"),
                     avatar = 2,
                     color = "#0ea5e9",
+                    avatarSpec = "s2-f2-c4",
                     role = b("يبحث عن الأسعار ويجمعها في جدول.", "Finds prices and puts them in a sheet."),
                 ),
                 Bot(
@@ -639,6 +661,7 @@ object Bots {
                     name = b("سند", "Sanad"),
                     avatar = 8,
                     color = "#8b5cf6",
+                    avatarSpec = "s6-f1-c11",
                     role = b("يرتّب فواتير الشهر ويذكّرك بالمواعيد.", "Sorts monthly invoices and reminds you of due dates."),
                     machine = "ready",
                     tasks = listOf(
@@ -650,6 +673,7 @@ object Bots {
                     name = b("نسمة", "Nasma"),
                     avatar = 10,
                     color = "#10b981",
+                    avatarSpec = "s7-f5-c6",
                     role = b("تكتب منشورات إنستغرام للمتجر كل صباح.", "Writes the shop's Instagram posts every morning."),
                 ),
             )
@@ -960,7 +984,7 @@ internal fun BotsSidebarContent(
         }
         Row(rowMod, verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             Box(Modifier.size(6.dp).background(if (isOpen) W.ink else Color.Transparent))
-            BotMark(bt.avatar, bt.color, 22.dp, state = faceOf(bt))
+            BotMark(bt.avatar, bt.color, 22.dp, state = faceOf(bt), spec = bt.avatarSpec)
             Column(Modifier.weight(1f)) {
                 Text(
                     text = bt.name,
@@ -1400,10 +1424,11 @@ internal fun BotEmptyView(
     modifier: Modifier = Modifier,
     avatar: Int = 0,
     color: String = "#111111",
+    spec: String = "",
 ) {
     Box(modifier.padding(horizontal = 32.dp), contentAlignment = Alignment.Center) {
         Column(horizontalAlignment = Alignment.CenterHorizontally) {
-            BotMark(avatar, color, 72.dp)
+            BotMark(avatar, color, 72.dp, spec = spec)
             Spacer(Modifier.height(20.dp))
             Text(
                 text = b("له وجه، ودور، ومجلد لينكس يشتغل عليه.", "A face, a role, and a Linux folder to work in."),
@@ -1504,7 +1529,7 @@ internal fun BotChatEmptyStarters(
             .padding(start = 16.dp, end = 16.dp, top = 32.dp, bottom = 24.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
-        BotMark(bot.avatar, bot.color, 64.dp)
+        BotMark(bot.avatar, bot.color, 64.dp, spec = bot.avatarSpec)
         Spacer(Modifier.height(12.dp))
         Text(
             text = bot.name.ifBlank { b("بوت", "Bot") },
@@ -1770,7 +1795,7 @@ private fun BotChat(
             ) {
                 Icon(LuPanelRight, b("القائمة الجانبية", "Open menu"), tint = W.ink, modifier = Modifier.size(18.dp))
             }
-            BotMark(bot.avatar, bot.color, 22.dp, state = if (running) "thinking" else "idle")
+            BotMark(bot.avatar, bot.color, 22.dp, state = if (running) "thinking" else "idle", spec = bot.avatarSpec)
             Column(Modifier.weight(1f)) {
                 Text(
                     text = bot.name.ifBlank { b("بوت", "Bot") },
@@ -2201,6 +2226,7 @@ private fun BotTaskTurn(
                             "failed" -> "error"
                             else -> "idle"
                         },
+                        spec = bot.avatarSpec,
                     )
                 },
                 modifier = Modifier.padding(top = 2.dp),
@@ -2593,6 +2619,14 @@ private fun BotProfile(
     var instructions by remember(start.id) { mutableStateOf(start.instructions) }
     var av by remember(start.id) { mutableIntStateOf(start.avatar) }
     var color by remember(start.id) { mutableStateOf(start.color.ifBlank { "#111111" }) }
+    var spec by remember(start.id) {
+        mutableStateOf(NajeAvatarSpec.parse(start.avatarSpec) ?: NajeAvatarSpec.fromLegacy(start.avatar, start.color))
+    }
+    fun applySpec(s: NajeAvatarSpec) {
+        spec = s
+        av = s.shape - 1
+        color = najeAvatarColor(s.color).hex(false)
+    }
 
     var tab by remember { mutableStateOf(if (preview && PreviewFlags.sub == "computer") "computer" else "info") }
     var showRules by remember { mutableStateOf(false) }
@@ -2639,7 +2673,7 @@ private fun BotProfile(
         }
     }
 
-    val cur = start.copy(name = name, title = title, role = role, avatar = av, color = color, instructions = instructions)
+    val cur = start.copy(name = name, title = title, role = role, avatar = av, color = color, avatarSpec = spec.code, instructions = instructions)
 
     fun save() {
         if (name.isBlank()) {
@@ -2656,7 +2690,7 @@ private fun BotProfile(
         scope.launch {
             runCatching {
                 if (isNew) {
-                    Bots.create(name.trim(), av, color, role.trim(), title.trim(), instructions.trim())!!
+                    Bots.create(name.trim(), av, color, role.trim(), title.trim(), instructions.trim(), avatarSpec = spec.code)!!
                 } else {
                     val res = Bots.update(
                         start.id,
@@ -2665,10 +2699,11 @@ private fun BotProfile(
                             .put("title", title.trim())
                             .put("avatar", av)
                             .put("color", color)
+                            .put("avatar_spec", spec.code)
                             .put("role", role.trim())
                             .put("instructions", instructions.trim()),
                     )
-                    res.optJSONObject("bot")?.toBot() ?: cur
+                    (res.optJSONObject("bot")?.toBot() ?: cur).let { if (it.avatarSpec.isBlank()) it.copy(avatarSpec = spec.code) else it }
                 }
             }.onSuccess {
                 busy = false
@@ -2774,7 +2809,7 @@ private fun BotProfile(
             )
             HorizontalDivider(thickness = 1.dp, color = W.line)
             Spacer(Modifier.height(14.dp))
-            BotAvatarPicker(av, color, { av = it }, { color = it })
+            NajeAvatarStudio(spec, ::applySpec)
             Text(
                 text = b("إرجاع الافتراضي", "Reset"),
                 color = W.muted,
@@ -2782,19 +2817,8 @@ private fun BotProfile(
                 textDecoration = TextDecoration.Underline,
                 modifier = Modifier
                     .padding(top = 14.dp)
-                    .clickable { av = 0; color = "#111111" },
+                    .clickable { applySpec(NajeAvatarSpec.DEFAULT) },
             )
-
-            Text(
-                text = b("كيف يبدو شعار هذا البوت في كل مكان", "How this bot’s mark looks everywhere"),
-                color = Color(0xFF8A8A8A),
-                fontSize = 13.sp,
-                textAlign = TextAlign.Center,
-                modifier = Modifier.fillMaxWidth().padding(top = 16.dp, bottom = 10.dp),
-            )
-            Box(Modifier.fillMaxWidth().padding(vertical = 8.dp), contentAlignment = Alignment.Center) {
-                BotMark(av, color, 112.dp, state = "idle")
-            }
 
             // G10-009: 5 underline tabs — ONLY shown for existing bots (!isNew)
             if (!isNew) {
@@ -3474,7 +3498,7 @@ private fun BotLive(preview: Boolean, bot: Bot, onBack: () -> Unit) {
     Column(Modifier.fillMaxSize().background(Color(0xFF0B0B0C)).statusBarsPadding().navigationBarsPadding().imePadding()) {
         Row(Modifier.fillMaxWidth().height(54.dp).background(Color(0xFF141416)).padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
             IconButton(onBack) { Icon(Icons.AutoMirrored.Outlined.ArrowBack, null, tint = Color.White) }
-            BotMark(bot.avatar, bot.color, 26.dp)
+            BotMark(bot.avatar, bot.color, 26.dp, spec = bot.avatarSpec)
             Text(bot.name.ifBlank { b("الكمبيوتر", "Computer") }, Modifier.weight(1f).padding(start = 10.dp), color = Color.White, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
             when {
                 preview -> {

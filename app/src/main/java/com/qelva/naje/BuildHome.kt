@@ -56,7 +56,7 @@ object BuildProjects { var hasAny by mutableStateOf(false); var list by mutableS
             Spacer(Modifier.height(36.dp))
             Box(Modifier.size(56.dp).clip(CircleShape).background(W.zinc100).border(1.dp, W.line.copy(alpha = .6f), CircleShape),
                 contentAlignment = Alignment.Center) {
-                Icon(LuHammer, null, Modifier.size(26.dp), tint = W.ink)
+                NajeAgentMark("build", 44.dp)
             }
             Spacer(Modifier.height(12.dp))
             Text(if (Lang.en) "Your previous projects" else "مشاريعك السابقة", color = W.ink, fontSize = 16.sp, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center)
@@ -151,7 +151,7 @@ object BuildProjects { var hasAny by mutableStateOf(false); var list by mutableS
         Spacer(Modifier.height(48.dp))
         Box(Modifier.size(72.dp).clip(CircleShape).background(W.zinc100).border(1.dp, W.line.copy(alpha = .6f), CircleShape),
             contentAlignment = Alignment.Center) {
-            Icon(LuHammer, null, Modifier.size(34.dp), tint = W.ink)
+            NajeAgentMark("build", 56.dp)
         }
         Spacer(Modifier.height(16.dp))
         Text(if (Lang.en) "Build the app" else "ابني التطبيق", color = W.ink, fontSize = 17.sp, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center)

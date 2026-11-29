@@ -216,7 +216,7 @@ internal fun NewChannelScreen(
                             .border(1.dp, W.ink)
                             .background(if (on) W.ink else Color.Transparent),
                     )
-                    BotMark(bt.avatar, bt.color, 22.dp)
+                    BotMark(bt.avatar, bt.color, 22.dp, spec = bt.avatarSpec)
                     Text(bt.name, color = W.ink, fontSize = 15.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
                 HorizontalDivider(thickness = 1.dp, color = W.line)
@@ -536,7 +536,7 @@ internal fun ChannelChatScreen(
                             horizontalArrangement = Arrangement.spacedBy(10.dp),
                             verticalAlignment = Alignment.Top,
                         ) {
-                            if (bot != null) BotMark(bot.avatar, bot.color, 22.dp) else Spacer(Modifier.width(22.dp))
+                            if (bot != null) BotMark(bot.avatar, bot.color, 22.dp, spec = bot.avatarSpec) else Spacer(Modifier.width(22.dp))
                             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                                 Text(
                                     "${m.from} · ${clockTime(m.at)}",

@@ -1611,6 +1611,8 @@ fun ChatOptionsMenuSheet(
     onPinToggled: (Boolean) -> Unit = {},
     onDeleted: () -> Unit = {},
     onChanged: () -> Unit = {},
+    /** Extra rows (archive, export) supplied by the caller; `close` hides this sheet. */
+    extraRows: (@Composable ColumnScope.(close: () -> Unit) -> Unit)? = null,
     dismiss: () -> Unit,
 ) {
     val ctx = LocalContext.current
@@ -1943,6 +1945,8 @@ fun ChatOptionsMenuSheet(
                         }
                     }
                 }
+
+                extraRows?.invoke(this) { showMenuSheet = false; dismiss() }
 
                 // 5. Add to home screen
                 optRow(LuHouse, if (en) "Add to home" else "إضافة إلى الشاشة الرئيسية") {
@@ -2330,6 +2334,7 @@ fun ChatOptionsMenuSheet(
         onTitleUpdated = { CurrentChat.title = it },
         onPinToggled = { CurrentChat.pinned = it },
         onDeleted = onNew,
+        extraRows = { close -> ChatExportActionRow(CurrentChat.id, CurrentChat.title, preview, close) },
         dismiss = dismiss,
     )
 }

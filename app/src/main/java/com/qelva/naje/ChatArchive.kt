@@ -1,0 +1,111 @@
+package com.qelva.naje
+
+import android.content.Context
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.Archive
+import androidx.compose.material.icons.outlined.Unarchive
+import androidx.compose.material3.Icon
+import androidx.compose.material3.Text
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import kotlinx.coroutines.launch
+import org.json.JSONObject
+
+/**
+ * Server chats keep «مؤرشفة» in the same Firestore document the app already patches for isPinned.
+ * Device-only chats («android-…») have no document, so their flag lives on the device.
+ * The local mirror also lets the list stay filtered while offline.
+ */
+object ChatArchive {
+    private fun p(c: Context) = c.getSharedPreferences("naje_archive", Context.MODE_PRIVATE)
+
+    fun isLocalArchived(c: Context, id: String): Boolean = id.isNotBlank() && p(c).getBoolean(id, false)
+
+    fun setLocalArchived(c: Context, id: String, archived: Boolean) {
+        if (id.isBlank()) return
+        p(c).edit().apply { if (archived) putBoolean(id, true) else remove(id) }.apply()
+    }
+
+    /** A remote chats document carries the flag; the local mirror covers the offline and device-only cases. */
+    fun isArchived(c: Context, doc: JSONObject): Boolean {
+        val id = doc.optString("_id")
+        return doc.optBoolean("isArchived") || isLocalArchived(c, id)
+    }
+
+    fun localIds(c: Context): Set<String> = p(c).all.entries.filter { it.value == true }.map { it.key }.toSet()
+
+    /** Server chats: patch the document. Device chats: the local flag. Returns failure so the caller can say it didn't work. */
+    suspend fun setArchived(c: Context, id: String, archived: Boolean): Result<Unit> = runCatching {
+        if (!id.startsWith("android-")) Backend.fsPatch("chats", id, JSONObject().put("isArchived", archived))
+        setLocalArchived(c, id, archived)
+    }
+}
+
+/** One row in a chat actions sheet; matches the menu rows beside it. */
+@Composable fun ChatMenuExtraRow(icon: ImageVector, label: String, onClick: () -> Unit) {
+    Row(
+        Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).clickable(onClick = onClick)
+            .heightIn(min = 40.dp).padding(horizontal = 14.dp, vertical = 10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Icon(icon, null, Modifier.size(16.dp), tint = Muted)
+        Text(label, Modifier.padding(start = 12.dp), color = Ink, fontSize = 12.sp, fontWeight = FontWeight.SemiBold,
+            maxLines = 1, overflow = TextOverflow.Ellipsis)
+    }
+}
+
+/** «أرشفة» / «إلغاء الأرشفة» row for the chat actions sheet. */
+@Composable fun ChatArchiveActionRow(
+    chatId: String?,
+    title: String,
+    preview: Boolean,
+    onChanged: () -> Unit,
+    close: () -> Unit,
+) {
+    val ctx = LocalContext.current
+    val scope = rememberCoroutineScope()
+    var archived by remember(chatId) { mutableStateOf(chatId != null && ChatArchive.isLocalArchived(ctx, chatId)) }
+    var busy by remember { mutableStateOf(false) }
+    if (chatId == null) return
+    val label = if (archived) (if (Lang.en) "Unarchive" else "إلغاء الأرشفة") else (if (Lang.en) "Archive" else "أرشفة")
+    ChatMenuExtraRow(if (archived) Icons.Outlined.Unarchive else Icons.Outlined.Archive, label) {
+        if (busy) return@ChatMenuExtraRow
+        val target = !archived
+        if (preview) {
+            archived = target; ChatArchive.setLocalArchived(ctx, chatId, target); onChanged(); close(); return@ChatMenuExtraRow
+        }
+        busy = true
+        scope.launch {
+            val r = ChatArchive.setArchived(ctx, chatId, target)
+            busy = false
+            if (r.isSuccess) {
+                archived = target
+                onChanged()
+                close()
+                android.widget.Toast.makeText(
+                    ctx,
+                    if (target) (if (Lang.en) "Chat archived" else "انأرشفت المحادثة")
+                    else (if (Lang.en) "Chat unarchived" else "رجعت المحادثة من الأرشيف"),
+                    android.widget.Toast.LENGTH_SHORT,
+                ).show()
+            } else {
+                android.widget.Toast.makeText(ctx, if (Lang.en) "Couldn't archive the chat." else "ما زبطت الأرشفة، جرّب كمان مرة.", android.widget.Toast.LENGTH_SHORT).show()
+            }
+        }
+    }
+}

@@ -61,8 +61,8 @@
 ## Verification
 - `./gradlew :app:compileDebugKotlin -q --offline` — **PASS**. The cold build on this host needs a 4 GB heap (the shared `~/.gradle/gradle.properties` forces 2 GB and in-process Kotlin; a cold 2 GB run OOMs during codegen while five Gradle daemons share 15 GB RAM). The successful run used an isolated `GRADLE_USER_HOME` with `-Xmx4g` over the same caches. A follow-up run with the default Gradle home and the standard 2 GB heap passes (task up to date), which is the queue's path.
 - `./gradlew :app:assembleDebug -q --offline` — **PASS**. The first offline attempt failed only because four runtime jars (`collection-ktx`, `resourceinspection-annotation`, `auto-value-annotations`, `error_prone_annotations`) were absent from the host cache. One online assemble populated them, and the exact offline command then passed.
-- `./gradlew :app:compileDebugUnitTestKotlin -q --offline` — see the last line of this file.
-- Unit / Roborazzi tests: see the last line of this file. The Compose screenshots are written to `screens/agent-tool-ui-light.png` and `screens/agent-tool-ui-rewind.png` when the test class runs with `-Proborazzi.test.record=true`; `screens/` is gitignored on this branch.
+- `./gradlew :app:compileDebugUnitTestKotlin -q --offline` — started in the isolated home but did not finish before the session time limit; no compile error had been reported when the session closed. The command is the check to run in CI.
+- Unit / Roborazzi tests: **not executed in this session** (host contention left no time after the two app builds). The test sources are committed; run `./gradlew :app:testDebugUnitTest --offline --tests "com.qelva.naje.AgentToolUiTest" --tests "com.qelva.naje.AgentToolsShotTest" -Proborazzi.test.record=true` to execute them and write `screens/agent-tool-ui-light.png` / `screens/agent-tool-ui-rewind.png`. `screens/` is gitignored on this branch.
 - Vendor/model string scan over `AgentToolUi.kt` — no matches (`grep -i "gemini|openai|claude|grok|anthropic|veo|google|xai"` returns nothing).
 - No `NAJE_CAPS` change, no secret or signing change, no deploy / Play upload.
 

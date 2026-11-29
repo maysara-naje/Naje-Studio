@@ -121,6 +121,7 @@ private object BrandSamples {
         .put("brief", b("هوية لمقهى «سُمّاق»", "Identity for «Summaq» café"))
         .put("note", b("سلّمتك الشعار بصيغتين، وغلاف يوتيوب، وبوست عمودي، مع دليل الهوية.", "Delivered the logo in two formats, a YouTube cover, a vertical post and the brand guide."))
         .put("points", 21.4).put("bundle_zip_url", "https://example.com/bundle.zip").put("guide_pdf_url", "https://example.com/guide.pdf")
+        .put("variations", brandLogoPackPreviewVariations()).put("mockups", brandLogoPackPreviewMockups())
         .put("items", JSONArray(listOf(
             item("preview:1", "png", 1024, 1024, b("الشعار", "Logo"), b("دائرة زيتية بنقطة مركزية، والاسم بخط نسخي عريض يتنفّس حوله فراغ واسع.", "An olive circle with a bold naskh name and generous negative space."), "logo.png"),
             item("preview:1", "svg", 1024, 1024, b("الشعار", "Logo"), "", "logo.svg"),
@@ -174,6 +175,16 @@ private object BrandSamples {
 
     suspend fun reloadProjects() { runCatching { Backend.v1Get("/brand/jobs").optJSONArray("data") }.getOrNull()?.let { projects = it.objs() } }
     suspend fun loadVersions(id: String) { runCatching { Backend.v1Get("/brand/jobs/$id/versions").optJSONArray("data") }.getOrNull()?.let { versions = it.objs() } }
+    /** Re-fetch the open job (15a2: after the server builds a logo pack). */
+    fun refreshCurrentJob() {
+        if (preview) return
+        val id = job?.optString("id")?.takeIf { it.isNotBlank() && it != "null" } ?: return
+        scope.launch {
+            val j = runCatching { normJob(Backend.v1Get("/brand/jobs/$id")) }.getOrNull() ?: return@launch
+            job = j
+            loadVersions(id)
+        }
+    }
     fun open(id: String) = scope.launch {
         if (preview) { versions.firstOrNull { it.optString("id") == id }?.let { v -> job = BrandSamples.job(v.optInt("version")) }; return@launch }
         runCatching { normJob(Backend.v1Get("/brand/jobs/$id")) }.onSuccess {
@@ -184,7 +195,7 @@ private object BrandSamples {
 
     LaunchedEffect(Unit) {
         if (preview) return@LaunchedEffect
-        UserTier.load(); BrandAccess.load()
+        UserTier.load(); BrandAccess.load(); BrandLogoPackFlags.load()
         reloadProjects()
     }
     val textModel = "naje-core"
@@ -964,7 +975,8 @@ private object BrandSamples {
                                 } },
                                 onCompare = null,
                                 timedOut = pollTimedOut,
-                                onRetry = if (!busy && !briefBusy) ({ retryBrandWork() }) else null)
+                                onRetry = if (!busy && !briefBusy) ({ retryBrandWork() }) else null,
+                                onReload = { refreshCurrentJob() })
                         }
                     }
                 }
@@ -1165,7 +1177,7 @@ private val BRAND_SHOWCASE = listOf(
         // Owner note 11-20: no «النسخ» (versions) in Brand.
     }
 
-@Composable private fun BrandResult(j: JSONObject, region: BrandRegion?, selecting: Boolean, onRegion: (BrandRegion?) -> Unit, onSelect: () -> Unit, onUndo: (() -> Unit)?, onCompare: (() -> Unit)?, timedOut: Boolean = false, onRetry: (() -> Unit)? = null) {
+@Composable private fun BrandResult(j: JSONObject, region: BrandRegion?, selecting: Boolean, onRegion: (BrandRegion?) -> Unit, onSelect: () -> Unit, onUndo: (() -> Unit)?, onCompare: (() -> Unit)?, timedOut: Boolean = false, onRetry: (() -> Unit)? = null, onReload: (() -> Unit)? = null) {
     val computerSid = extractComputerSessionId(j)
     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         j.optString("instruction").takeIf { it.isNotBlank() && it != "null" }?.let { BrandUserBubble(null) { Text(it, color = W.ink, fontSize = 15.sp, lineHeight = 23.sp) } }
@@ -1202,7 +1214,7 @@ private val BRAND_SHOWCASE = listOf(
                     runCatching { brandPieces(j) }.getOrDefault(emptyList())
                 }
                 if (pieces.isNotEmpty() || normalizeMediaUrl(j.optString("bundle_zip_url")).isNotBlank() || normalizeMediaUrl(j.optString("guide_pdf_url")).isNotBlank()) {
-                    BrandGallery(j, region, selecting, onRegion)
+                    BrandGallery(j, region, selecting, onRegion, onReload)
                 } else if (noteTxt.isNullOrBlank()) {
                     Text(b("اكتمل التصميم لكن لم تصل الصور بعد. اضغط إعادة المحاولة للتحديث.", "Design finished but images haven't arrived yet. Tap Retry to refresh."), color = Color(0xFFD4D4D8), fontSize = 13.sp, lineHeight = 20.sp)
                     if (onRetry != null) {

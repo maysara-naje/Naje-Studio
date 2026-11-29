@@ -275,6 +275,17 @@ private fun JSONObject.agentStr(vararg keys: String): String {
     return ""
 }
 
+/** Like [agentStr] but never stringifies nested objects/arrays into user-visible text. */
+private fun JSONObject.agentText(vararg keys: String): String {
+    for (k in keys) {
+        val raw = opt(k)
+        if (raw !is String) continue
+        val v = raw.trim()
+        if (v.isNotEmpty() && v != "null" && v != "undefined") return v
+    }
+    return ""
+}
+
 private fun JSONObject.agentInt(vararg keys: String): Int? {
     for (k in keys) {
         if (!has(k) || isNull(k)) continue
@@ -372,7 +383,7 @@ private fun countDiffLines(unified: String): Pair<Int, Int> {
 }
 
 private fun unifiedFromHunks(obj: JSONObject): String {
-    val direct = obj.agentStr("unified", "unifiedDiff", "unified_diff", "patch", "diff", "text", "content")
+    val direct = obj.agentText("unified", "unifiedDiff", "unified_diff", "patch", "diff", "text", "content")
     if (direct.isNotBlank()) return direct
     val hunks = obj.optJSONArray("hunks") ?: obj.optJSONArray("changes") ?: return ""
     val out = StringBuilder()
@@ -380,9 +391,9 @@ private fun unifiedFromHunks(obj: JSONObject): String {
         when (val item = hunks.opt(i)) {
             is String -> out.append(item).append('\n')
             is JSONObject -> {
-                val header = item.agentStr("header", "hunk", "range")
+                val header = item.agentText("header", "hunk", "range")
                 if (header.isNotBlank()) out.append(header).append('\n')
-                val body = item.agentStr("text", "lines", "body", "diff", "patch", "content")
+                val body = item.agentText("text", "lines", "body", "diff", "patch", "content")
                 if (body.isNotBlank()) out.append(body).append('\n')
                 val arr = item.optJSONArray("lines")
                 if (arr != null) for (j in 0 until arr.length()) out.append(arr.optString(j)).append('\n')
@@ -398,7 +409,7 @@ fun parseAgentDiffFiles(ev: JSONObject?): List<AgentDiffFile> {
     val out = mutableListOf<AgentDiffFile>()
 
     fun addFile(obj: JSONObject) {
-        val path = obj.agentStr("path", "file", "filename", "fileName", "name", "target")
+        val path = obj.agentText("path", "file", "filename", "fileName", "name", "target")
         if (path.isBlank()) return
         val unified = unifiedFromHunks(obj)
         if (unified.isBlank()) return
@@ -411,10 +422,10 @@ fun parseAgentDiffFiles(ev: JSONObject?): List<AgentDiffFile> {
             additions = additions,
             deletions = deletions,
             unified = unified,
-            added = agentKey(obj.agentStr("status", "change", "op", "operation")) in setOf("add", "added", "create", "created", "new"),
-            deleted = agentKey(obj.agentStr("status", "change", "op", "operation")) in setOf("delete", "deleted", "remove", "removed"),
-            noteAr = agentClean(obj.agentStr("noteAr", "note", "summaryAr")),
-            noteEn = agentClean(obj.agentStr("noteEn", "summaryEn")),
+            added = agentKey(obj.agentText("status", "change", "op", "operation")) in setOf("add", "added", "create", "created", "new"),
+            deleted = agentKey(obj.agentText("status", "change", "op", "operation")) in setOf("delete", "deleted", "remove", "removed"),
+            noteAr = agentClean(obj.agentText("noteAr", "note", "summaryAr")),
+            noteEn = agentClean(obj.agentText("noteEn", "summaryEn")),
         )
         if (existing >= 0) out[existing] = file else out.add(file)
     }
@@ -442,35 +453,44 @@ fun parseAgentDiffFiles(ev: JSONObject?): List<AgentDiffFile> {
 fun parseAgentExecApproval(ev: JSONObject?): AgentExecApproval? {
     if (ev == null) return null
     val type = agentKey(ev.agentStr("type", "event"))
-    val obj = ev.optJSONObject("approval")
+    val typeApproval = type.contains("approval") || type.contains("permission") ||
+        type.contains("consent") || type.contains("authorize")
+    val explicit = ev.optJSONObject("approval")
         ?: ev.optJSONObject("execApproval")
         ?: ev.optJSONObject("exec_approval")
-        ?: ev.optJSONObject("data")
-        ?: (if (type.contains("approval")) ev else null)
-        ?: return null
+    // Only unwrap a generic `data` object when the event itself is an approval event;
+    // otherwise ordinary progress/media events would render a fake approval card.
+    val obj = explicit
+        ?: (if (typeApproval) ev.optJSONObject("data") ?: ev else return null)
     val id = obj.agentStr("id", "approvalId", "approval_id").ifBlank {
         ev.agentStr("approvalId", "approval_id", "id")
     }
-    if (id.isBlank() && type.isBlank()) return null
-    val summary = agentClean(obj.agentStr("summary", "title", "action", "intent"))
+    val command = obj.agentText("command", "cmd").takeIf { it.isNotBlank() }
+    val path = obj.agentText("path", "file", "target").takeIf { it.isNotBlank() }
+    val looksLikeApproval = typeApproval || obj.has("approvalId") || obj.has("approval_id") ||
+        obj.has("decision") || obj.has("why") || obj.has("whyAr") || obj.has("reason") ||
+        command != null || path != null
+    if (!looksLikeApproval) return null
+    val summary = agentClean(obj.agentText("summary", "title", "action", "intent"))
         .ifBlank { agentTxt("أمر ينتظر موافقتك", "A command is waiting for you") }
-    val why = agentClean(obj.agentStr("whyAr", "why", "reasonAr", "reason", "detailsAr", "details"))
+    val why = agentClean(obj.agentText("whyAr", "why", "reasonAr", "reason", "detailsAr", "details"))
         .ifBlank { agentTxt("يحتاج ناجي لموافقتك قبل تنفيذ هذه الخطوة.", "Naje needs your approval before this step.") }
     return AgentExecApproval(
         id = id.ifBlank { "approval_${System.nanoTime()}" },
         summary = summary,
         why = why,
-        command = obj.agentStr("command", "cmd").takeIf { it.isNotBlank() },
-        path = obj.agentStr("path", "file", "target").takeIf { it.isNotBlank() },
-        details = agentClean(obj.agentStr("details", "detail", "want")).takeIf { it.isNotBlank() } ?: why,
+        command = command,
+        path = path,
+        details = agentClean(obj.agentText("details", "detail", "want")).takeIf { it.isNotBlank() } ?: why,
     )
 }
 
 fun parseAgentPlan(ev: JSONObject?): AgentPlan? {
     if (ev == null) return null
     val type = agentKey(ev.agentStr("type", "event"))
+    val typePlan = type.contains("plan")
     val obj = ev.optJSONObject("plan") ?: ev.optJSONObject("planCard") ?: ev.optJSONObject("plan_card")
-        ?: (if (type.contains("plan")) ev else null)
+        ?: (if (typePlan) ev else null)
         ?: return null
     val stepsOut = mutableListOf<AgentPlanStep>()
     val arr = obj.optJSONArray("steps") ?: obj.optJSONArray("items") ?: obj.optJSONArray("tasks")
@@ -478,25 +498,26 @@ fun parseAgentPlan(ev: JSONObject?): AgentPlan? {
         when (val item = arr.opt(i)) {
             is String -> if (item.isNotBlank()) stepsOut.add(AgentPlanStep(agentClean(item)))
             is JSONObject -> {
-                val title = agentClean(item.agentStr("title", "name", "label", "step"))
-                val desc = agentClean(item.agentStr("description", "detail", "summary"))
+                val title = agentClean(item.agentText("title", "name", "label", "step"))
+                val desc = agentClean(item.agentText("description", "detail", "summary"))
                 if (title.isNotBlank() || desc.isNotBlank()) stepsOut.add(AgentPlanStep(title.ifBlank { desc }, desc.takeIf { it != title }.orEmpty()))
             }
         }
     }
-    val planText = obj.agentStr("planText", "plan_text", "markdown", "md", "content", "body", "text")
-    val title = agentClean(obj.agentStr("title", "name")).ifBlank { agentTxt("خطة العمل", "The plan") }
-    val summary = agentClean(obj.agentStr("summary", "summaryAr", "description", "note"))
+    val planText = obj.agentText("planText", "plan_text", "markdown", "md", "content", "body", "text")
+    val title = agentClean(obj.agentText("title", "name")).ifBlank { agentTxt("خطة العمل", "The plan") }
+    val summary = agentClean(obj.agentText("summary", "summaryAr", "description", "note"))
     if (stepsOut.isEmpty() && planText.isBlank() && summary.isBlank()) return null
+    if (!typePlan && stepsOut.isEmpty() && planText.isBlank()) return null
     return AgentPlan(
         title = title,
         summary = summary,
         steps = stepsOut.take(20),
         planText = planText,
-        state = agentKey(obj.agentStr("state", "status")).takeIf {
+        state = agentKey(obj.agentText("state", "status")).takeIf {
             it in setOf("proposed", "approved", "cancelled", "canceled", "editing")
         }?.replace("canceled", "cancelled") ?: "proposed",
-        note = agentClean(obj.agentStr("noteAr", "note", "noteEn")),
+        note = agentClean(obj.agentText("noteAr", "note", "noteEn")),
     )
 }
 
@@ -510,7 +531,7 @@ fun parseAgentRewindPoints(ev: JSONObject?): List<AgentRewindPoint> {
         when (val item = arr.opt(i)) {
             is String -> if (item.isNotBlank()) out.add(AgentRewindPoint("point_$i", agentClean(item), 0L, 0))
             is JSONObject -> {
-                val prompt = agentClean(item.agentStr("prompt", "title", "label", "text", "message"))
+                val prompt = agentClean(item.agentText("prompt", "title", "label", "text", "message"))
                 if (prompt.isBlank()) continue
                 out.add(
                     AgentRewindPoint(
@@ -529,14 +550,14 @@ fun parseAgentRewindPoints(ev: JSONObject?): List<AgentRewindPoint> {
 fun parseAgentCompactionNotice(ev: JSONObject?): AgentNotice? {
     if (ev == null) return null
     val type = agentKey(ev.agentStr("type", "event"))
+    val typeCompact = type.contains("compact")
     val obj = ev.optJSONObject("sessionCompaction") ?: ev.optJSONObject("compaction")
-        ?: if (type.contains("compact")) ev else null
-    val hinted = obj != null || ev.optBoolean("compacted", false) || ev.optBoolean("wasCompacted", false) ||
-        ev.optBoolean("sessionCompaction", false)
+        ?: if (typeCompact) ev else null
+    val hinted = typeCompact || ev.optBoolean("compacted", false) || ev.optBoolean("wasCompacted", false)
     if (!hinted) return null
     val text = agentClean(
-        obj?.agentStr("noticeAr", "notice", "messageAr", "message", "summaryAr", "summary")
-            ?: ev.agentStr("noticeAr", "notice", "messageAr", "message"),
+        obj?.agentText("noticeAr", "notice", "messageAr", "message", "summaryAr", "summary")
+            ?: ev.agentText("noticeAr", "notice", "messageAr", "message"),
     ).ifBlank { agentTxt("تم اختصار المحادثة لتوفير المساحة", "The conversation was shortened to save space") }
     return AgentNotice(text, obj?.agentLong("at", "timestamp", "ts") ?: System.currentTimeMillis())
 }
@@ -570,8 +591,8 @@ class AgentActivityFeed {
 
         // 1) Tool call / tool result / step progress.
         val toolObj = ev.optJSONObject("tool") ?: ev.optJSONObject("toolCall") ?: ev.optJSONObject("toolActivity")
-        val toolName = toolObj?.agentStr("name", "toolName", "tool", "title")
-            ?: ev.agentStr("toolName", "tool", "name")
+        val toolName = (toolObj?.agentText("name", "toolName", "tool", "title") ?: "")
+            .ifBlank { ev.agentText("toolName", "tool", "name") }
         val hasTool = toolName.isNotBlank() && (
             toolObj != null || type.contains("tool") || type.contains("step") || ev.has("toolName")
             )
@@ -613,12 +634,13 @@ class AgentActivityFeed {
             ?.ifBlank { null }
             ?: ev.agentStr("callId", "call_id", "toolCallId", "tool_call_id", "id").ifBlank { null }
         val id = callId ?: "$name@${now / 1000}"
-        val kind = toolObj?.agentStr("kind", "toolKind", "type") ?: ev.agentStr("toolKind", "kind")
-        val hint = toolObj?.agentStr("title", "label", "intent", "summary")
-            ?: ev.agentStr("title", "label", "intent", "summary")
+        val kind = (toolObj?.agentText("kind", "toolKind", "type") ?: "")
+            .ifBlank { ev.agentText("toolKind", "kind") }
+        val hint = (toolObj?.agentText("title", "label", "intent", "summary") ?: "")
+            .ifBlank { ev.agentText("title", "label", "intent", "summary") }
         val detail = agentClean(
-            toolObj?.agentStr("detail", "description", "input", "summary")
-                ?: ev.agentStr("detail", "statusMessage", "message", "summary", "activity"),
+            (toolObj?.agentText("detail", "description", "input", "summary") ?: "")
+                .ifBlank { ev.agentText("detail", "statusMessage", "message", "summary", "activity") },
         )
         val ok = when {
             ev.has("ok") -> ev.optBoolean("ok", true)
@@ -630,11 +652,13 @@ class AgentActivityFeed {
             ok = ok,
             type = type,
         )
-        val command = (toolObj?.agentStr("command", "cmd") ?: ev.agentStr("command", "cmd")).takeIf { it.isNotBlank() }
-        val path = (toolObj?.agentStr("path", "file", "target") ?: ev.agentStr("path", "file", "target")).takeIf { it.isNotBlank() }
+        val command = (toolObj?.agentText("command", "cmd") ?: "")
+            .ifBlank { ev.agentText("command", "cmd") }.takeIf { it.isNotBlank() }
+        val path = (toolObj?.agentText("path", "file", "target") ?: "")
+            .ifBlank { ev.agentText("path", "file", "target") }.takeIf { it.isNotBlank() }
         val output = agentClean(
-            toolObj?.agentStr("output", "result", "stdout", "summaryAr")
-                ?: ev.agentStr("output", "result", "stdout", "summaryAr"),
+            (toolObj?.agentText("output", "result", "stdout", "summaryAr") ?: "")
+                .ifBlank { ev.agentText("output", "result", "stdout", "summaryAr") },
         ).takeIf { it.isNotBlank() }
 
         val existing = rows.indexOfFirst { it.id == id }
@@ -1486,7 +1510,7 @@ fun AgentTranscriptSection(
         }
 
         if (flags.execApprovals && feed.approvals.isNotEmpty()) {
-            feed.approvals.filter { it.decided == null }.forEach { approval ->
+            feed.approvals.takeLast(4).forEach { approval ->
                 AgentApprovalCard(approval, onDecision = { choice -> onApprovalDecision(approval, choice) })
             }
         }

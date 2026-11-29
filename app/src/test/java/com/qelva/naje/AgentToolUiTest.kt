@@ -160,6 +160,41 @@ class AgentToolUiTest {
     }
 
     @Test
+    fun ordinaryDataEventsDoNotRenderFakeApprovalCards() {
+        val feed = AgentActivityFeed()
+        feed.ingest(JSONObject("""{"type":"progress","data":{"percent":42,"path":"src/a.ts"}}"""))
+        feed.ingest(JSONObject("""{"type":"usage","usage":{"inputTokens":120,"outputTokens":30,"cost":0.4}}"""))
+        assertTrue(feed.approvals.isEmpty())
+        assertTrue(feed.rows.isEmpty())
+        assertFalse(feed.hasContent)
+
+        // An approval event may still carry its payload under `data`.
+        val card = parseAgentExecApproval(
+            JSONObject("""{"type":"exec.approval","data":{"id":"a2","command":"ls","why":"قراءة الملفات"}}"""),
+        )
+        assertNotNull(card)
+        assertEquals("a2", card!!.id)
+        assertEquals("ls", card.command)
+    }
+
+    @Test
+    fun diffObjectValuesAreNeverStringified() {
+        val files = parseAgentDiffFiles(
+            JSONObject(
+                """
+                {"type":"tool.result","path":"src/App.tsx",
+                 "diff":{"path":"src/App.tsx","unified":"--- a/src/App.tsx\n+++ b/src/App.tsx\n@@ -1 +1 @@\n-قديم\n+جديد\n"}}
+                """.trimIndent(),
+            ),
+        )
+        assertEquals(1, files.size)
+        assertTrue(files[0].unified.startsWith("--- a/src/App.tsx"))
+        assertFalse(files[0].unified.contains("\"path\""))
+        assertEquals(1, files[0].additions)
+        assertEquals(1, files[0].deletions)
+    }
+
+    @Test
     fun toolTitleCoversTerminalAndEditWithoutVendorNames() {
         assertEquals("أمر في الطرفية", agentToolTitle("shell", en = false))
         assertEquals("أمر في الطرفية", agentToolTitle("bash", "exec", en = false))
@@ -255,6 +290,7 @@ class AgentToolsShotTest {
         rule.onNodeWithText("السماح مرة").performClick()
         rule.waitForIdle()
         assertEquals(listOf("appr_preview" to AgentApprovalChoice.ONCE), approvals)
+        rule.onNodeWithText("تم السماح مرة واحدة").assertExists()
     }
 
     @Test

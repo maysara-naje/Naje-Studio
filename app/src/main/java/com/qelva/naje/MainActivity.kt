@@ -47,6 +47,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
@@ -165,10 +166,19 @@ data class StartArgs(val screen: String? = null, val studio: String? = null, val
 @Composable
 fun NajeRoot(preview: Boolean, args: StartArgs) {
     val ctx = LocalContext.current
-    remember { Prefs.hydrate(ctx) }
+    // A recreated activity can start before this composition's lifecycle observer exists, so check once here too.
+    remember { Prefs.hydrate(ctx); AppLock.onForeground(preview) }
     WorkKeeper.Watch()
     var theme by remember { mutableStateOf(Local.theme(ctx)) }
     val dark = args.dark ?: when (theme) { "dark" -> true; "light" -> false; else -> isSystemInDarkTheme() }
+    // Edge-to-edge picks icon color from the system theme; the app theme can differ, so keep the bars legible.
+    val barHost = LocalView.current
+    SideEffect {
+        val window = ctx.findActivity()?.window ?: return@SideEffect
+        val bars = androidx.core.view.WindowCompat.getInsetsController(window, barHost)
+        bars.isAppearanceLightStatusBars = !dark
+        bars.isAppearanceLightNavigationBars = !dark
+    }
     // DETAILS #211 — pause ink motion when the activity leaves the foreground
     val life = androidx.compose.ui.platform.LocalLifecycleOwner.current.lifecycle
     DisposableEffect(life) {
@@ -365,7 +375,7 @@ fun App(preview: Boolean, a: StartArgs, theme: String, setTheme: (String) -> Uni
         onMemory = { go(Tab.Account); SystemEntry.requestMemory() },
         onBot = { botOpen = null to "new" },
         onFocus = { SystemEntry.afterLeave { newChat("text") } },
-        onHome = { botOpen = null; studioId = null; studioChatId = null; tabName = Tab.Chat.name },
+        onHome = { botOpen = null; studioId = null; studioChatId = null; openChatId = null; openChatType = null; liveChatId = null; restoredChatId = null; tabName = Tab.Chat.name },
         onOpenText = { id, ty -> openSaved(id, ty) },
     )
     val drawerOpen = drawer.targetValue == DrawerValue.Open
@@ -514,8 +524,8 @@ fun App(preview: Boolean, a: StartArgs, theme: String, setTheme: (String) -> Uni
         SetIcon(icon)
         Spacer(Modifier.width(12.dp))
         Column(Modifier.weight(1f)) {
-            Text(label, color = Ink, fontSize = 15.sp, fontWeight = FontWeight.Medium, maxLines = 1)
-            if (sub.isNotBlank()) Text(sub, color = W.muted, fontSize = 12.sp)
+            Text(label, color = Ink, fontSize = 15.sp, fontWeight = FontWeight.Medium, maxLines = 2, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+            if (sub.isNotBlank()) Text(sub, color = W.muted, fontSize = 12.sp, lineHeight = 18.sp, maxLines = 2, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
         }
         if (onClick != null) Icon(if (Lang.en) Icons.Outlined.ChevronRight else Icons.Outlined.ChevronLeft, null, Modifier.size(18.dp), tint = W.muted)
     }

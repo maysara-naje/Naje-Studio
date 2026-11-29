@@ -9,24 +9,35 @@ import android.os.Bundle
 import android.view.View
 import android.widget.RemoteViews
 
+/** Height the widget content needs at font scale 1.0 (ask bar + three buttons + three chat rows). */
+internal const val WIDGET_CHAT_BASE_DP = 228
+
+/**
+ * Minimum widget height (dp) before the chat rows fit without clipping.
+ * Text-driven rows grow with the system font scale, so the threshold does too.
+ */
+internal fun widgetChatRowsMinHeightDp(fontScale: Float): Int {
+    val fs = if (fontScale.isFinite() && fontScale > 0f) fontScale.coerceIn(1f, 2f) else 1f
+    return (WIDGET_CHAT_BASE_DP * fs).toInt()
+}
+
 /** Home-screen widget. RemoteViews only. Recent titles come from [ChatCache]. */
 class NajeWidget : AppWidgetProvider() {
     override fun onUpdate(context: Context, appWidgetManager: AppWidgetManager, appWidgetIds: IntArray) {
-        for (id in appWidgetIds) updateOne(context, appWidgetManager, id)
+        // One broken widget must not abort the rest of the broadcast.
+        for (id in appWidgetIds) runCatching { updateOne(context, appWidgetManager, id) }
     }
 
     override fun onAppWidgetOptionsChanged(context: Context, appWidgetManager: AppWidgetManager, appWidgetId: Int, newOptions: Bundle) {
-        updateOne(context, appWidgetManager, appWidgetId)
+        runCatching { updateOne(context, appWidgetManager, appWidgetId) }
     }
 
     companion object {
-        private const val CHAT_MIN_DP = 150
-
         fun refresh(ctx: Context) {
             runCatching {
                 val mgr = AppWidgetManager.getInstance(ctx) ?: return
                 val ids = mgr.getAppWidgetIds(ComponentName(ctx, NajeWidget::class.java))
-                for (id in ids) updateOne(ctx, mgr, id)
+                for (id in ids) runCatching { updateOne(ctx, mgr, id) }
             }
         }
 
@@ -46,7 +57,7 @@ class NajeWidget : AppWidgetProvider() {
 
             val opts = mgr.getAppWidgetOptions(id)
             val minH = opts?.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_HEIGHT, 0) ?: 0
-            val showChats = minH >= CHAT_MIN_DP
+            val showChats = minH >= widgetChatRowsMinHeightDp(ctx.resources.configuration.fontScale)
             val rows = if (showChats) {
                 ChatCache.index(ctx).sortedByDescending { it.at }.filter { it.title.isNotBlank() }.take(3)
             } else emptyList()

@@ -48,6 +48,7 @@ import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
@@ -100,9 +101,10 @@ fun AppearanceScreen(preview: Boolean, theme: String, setTheme: (String) -> Unit
             }
             Text(
                 if (Lang.en) "Appearance" else "المظهر",
-                color = Ink, fontSize = 20.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(start = 4.dp),
+                color = Ink, fontSize = 20.sp, fontWeight = FontWeight.Bold,
+                maxLines = 1, overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f).padding(start = 4.dp),
             )
-            Spacer(Modifier.weight(1f))
             TextButton(
                 { AppScale.reset(ctx, setTheme) },
                 Modifier.heightIn(min = 48.dp).testTag("appearance_reset"),
@@ -133,8 +135,9 @@ fun AppearanceScreen(preview: Boolean, theme: String, setTheme: (String) -> Unit
                 Text(if (Lang.en) "Text size" else "حجم النص", Modifier.weight(1f), color = Ink, fontWeight = FontWeight.Medium)
                 Text("${AppScale.percent()}%", color = Muted, fontSize = 13.sp)
             }
+            val sample = if (Lang.en) "A" else "أ"
             Row(Modifier.fillMaxWidth().padding(top = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-                Text("أ", color = Muted, fontSize = 12.sp)
+                Text(sample, color = Muted, fontSize = 12.sp)
                 Slider(
                     value = AppScale.indexOf(AppScale.scale).toFloat(),
                     onValueChange = { AppScale.setStep(ctx, kotlin.math.round(it).toInt()) },
@@ -142,7 +145,7 @@ fun AppearanceScreen(preview: Boolean, theme: String, setTheme: (String) -> Unit
                     steps = AppScale.STEPS.size - 2,
                     modifier = Modifier.weight(1f).heightIn(min = 48.dp).padding(horizontal = 8.dp).testTag("text_scale_slider"),
                 )
-                Text("أ", color = Ink, fontSize = 22.sp)
+                Text(sample, color = Ink, fontSize = 22.sp)
             }
         }
 
@@ -232,6 +235,9 @@ private fun PreviewBubble(user: Boolean, text: String) {
                 .background(if (user) UserBubbleBg else W.zinc100)
                 .padding(horizontal = 14.dp, vertical = 10.dp),
             color = Ink, fontSize = 15.sp, lineHeight = 22.sp,
+            style = androidx.compose.ui.text.TextStyle(
+                textDirection = androidx.compose.ui.text.style.TextDirection.Content,
+            ),
         )
     }
 }

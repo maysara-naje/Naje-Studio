@@ -1,0 +1,379 @@
+package com.qelva.naje
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.History
+import androidx.compose.material.icons.outlined.Info
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.LayoutDirection
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import kotlinx.coroutines.launch
+import org.json.JSONArray
+import org.json.JSONObject
+
+/** One `GET /v1/usage/history` row (12s cursor list + the nov30 `cost` object). */
+data class UsageHistoryRow(
+    val id: String,
+    val at: Long,
+    val feature: String,
+    val featureLabelAr: String?,
+    val tier: String?,
+    val points: Double,
+    val cost: ReplyCost?,
+    val parentJobId: String? = null,
+)
+
+data class UsageHistoryPage(
+    val rows: List<UsageHistoryRow>,
+    val hasMore: Boolean,
+    val nextBefore: Long?,
+)
+
+object UsageHistoryParse {
+    /** Accepts the padded object shape and a bare array of rows (both seen on old and new servers). */
+    fun parse(raw: String?): UsageHistoryPage {
+        val text = raw?.trim().orEmpty()
+        if (text.isEmpty()) return UsageHistoryPage(emptyList(), false, null)
+        val root = runCatching { JSONObject(text) }.getOrNull()
+        if (root != null) return page(root)
+        val arr = runCatching { JSONArray(text) }.getOrNull()
+        return UsageHistoryPage(rows(arr), false, null)
+    }
+
+    fun page(root: JSONObject?): UsageHistoryPage {
+        if (root == null) return UsageHistoryPage(emptyList(), false, null)
+        val arr = root.optJSONArray("data")
+            ?: root.optJSONArray("rows")
+            ?: root.optJSONArray("items")
+            ?: root.optJSONArray("history")
+            ?: root.optJSONArray("usage")
+            ?: if (root.has("at") || root.has("id") || root.has("points")) JSONArray().put(root) else null
+        val next = MeterParse.parseTime(root.opt("next_before")).takeIf { it > 0 }
+            ?: MeterParse.parseTime(root.opt("nextBefore")).takeIf { it > 0 }
+        return UsageHistoryPage(
+            rows = rows(arr),
+            hasMore = root.optBoolean("has_more", root.optBoolean("hasMore", false)),
+            nextBefore = next,
+        )
+    }
+
+    private fun rows(arr: JSONArray?): List<UsageHistoryRow> {
+        if (arr == null) return emptyList()
+        val out = ArrayList<UsageHistoryRow>(arr.length())
+        for (i in 0 until arr.length()) {
+            val o = arr.optJSONObject(i) ?: continue
+            val points = o.optDouble("points").takeIf { it.isFinite() && it >= 0 } ?: 0.0
+            val cost = CostParse.reply(o.optJSONObject("cost"))
+            if (points <= 0.0 && cost == null) continue
+            val feature = o.optString("feature").trim().ifBlank { "other" }
+            val tier = o.optString("tier").trim().lowercase(java.util.Locale.ROOT).ifBlank { null }
+            val featureAr = safeCostLabel(o.optString("feature_label_ar").ifBlank { o.optString("label_ar") })
+            val at = MeterParse.parseTime(o.opt("at"))
+                .takeIf { it > 0 }
+                ?: MeterParse.parseTime(o.opt("created_at")).takeIf { it > 0 }
+                ?: 0L
+            val rowCost = cost ?: ReplyCost(
+                points = points,
+                tier = tier,
+                feature = feature,
+                featureLabelAr = featureAr,
+            )
+            out += UsageHistoryRow(
+                id = o.optString("id").ifBlank { "${at}_${feature}_$i" },
+                at = at,
+                feature = feature,
+                featureLabelAr = featureAr,
+                tier = tier,
+                points = points.takeIf { it > 0 } ?: rowCost.points,
+                cost = rowCost,
+                parentJobId = o.optString("parent_job_id").ifBlank { o.optString("parentJobId") }.ifBlank { null },
+            )
+        }
+        return out
+    }
+}
+
+/** Cursor fetch for Settings → الاستخدام. Silent on old servers (404/503 surfaces as an error state). */
+object UsageHistoryApi {
+    suspend fun fetch(before: Long? = null, limit: Int = 30): UsageHistoryPage {
+        val path = buildString {
+            append("/v1/usage/history?limit=").append(limit.coerceIn(1, 100))
+            if (before != null && before > 0) append("&before=").append(before)
+        }
+        return UsageHistoryParse.parse(Backend.get(path))
+    }
+}
+
+/**
+ * Settings → الاستخدام: totals plus the 12s cursor history, each row opening the same [ReplyCostSheet]
+ * as a reply. Gated by `meteredBilling=true` at the call site (flag off = untouched Settings).
+ */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun UsageHistorySheet(preview: Boolean = false, onDismiss: () -> Unit) {
+    var rows by remember { mutableStateOf<List<UsageHistoryRow>>(emptyList()) }
+    var loading by remember { mutableStateOf(true) }
+    var refreshing by remember { mutableStateOf(false) }
+    var error by remember { mutableStateOf(false) }
+    var hasMore by remember { mutableStateOf(false) }
+    var nextBefore by remember { mutableStateOf<Long?>(null) }
+    var loadingMore by remember { mutableStateOf(false) }
+    var openCost by remember { mutableStateOf<ReplyCost?>(null) }
+    var generation by remember { mutableIntStateOf(0) }
+    val list = rememberLazyListState()
+    val scope = rememberCoroutineScope()
+
+    suspend fun refresh() {
+        val g = ++generation
+        if (rows.isEmpty()) loading = true else refreshing = true
+        error = false
+        val result = runCatching { if (preview) previewUsageHistory() else UsageHistoryApi.fetch(null) }
+        if (g != generation) return
+        result.onSuccess { p ->
+            rows = p.rows
+            hasMore = p.hasMore
+            nextBefore = p.nextBefore
+        }.onFailure { if (rows.isEmpty()) error = true }
+        loading = false
+        refreshing = false
+    }
+
+    suspend fun loadMore() {
+        if (!hasMore || loadingMore) return
+        val before = nextBefore ?: return
+        val g = generation
+        loadingMore = true
+        runCatching { UsageHistoryApi.fetch(before) }.onSuccess { p ->
+            if (g == generation) {
+                rows = rows + p.rows.filterNot { r -> rows.any { it.id == r.id } }
+                hasMore = p.hasMore
+                nextBefore = p.nextBefore
+            }
+        }
+        loadingMore = false
+    }
+
+    LaunchedEffect(Unit) {
+        if (preview) {
+            val p = previewUsageHistory()
+            rows = p.rows
+            loading = false
+        } else {
+            UsageStore.loadIfStale()
+            refresh()
+        }
+    }
+    LaunchedEffect(list, rows.size, hasMore) {
+        snapshotFlow { list.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: 0 }.collect { last ->
+            if (hasMore && !loadingMore && rows.isNotEmpty() && last >= rows.size - 3) loadMore()
+        }
+    }
+
+    val pending = openCost
+    if (pending != null) {
+        ReplyCostSheet(pending) { openCost = null }
+        return
+    }
+
+    val dir = if (Lang.en) LayoutDirection.Ltr else LayoutDirection.Rtl
+    ModalBottomSheet(onDismissRequest = onDismiss, containerColor = Tile, dragHandle = { NajeGrabber() }) {
+        CompositionLocalProvider(LocalLayoutDirection provides dir) {
+            Column(Modifier.fillMaxWidth().fillMaxHeight(0.92f)) {
+                Row(Modifier.fillMaxWidth().padding(horizontal = 20.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Text(
+                        if (Lang.en) "Usage" else "الاستخدام",
+                        Modifier.weight(1f),
+                        color = Ink,
+                        fontSize = 20.sp,
+                        fontWeight = FontWeight.Bold,
+                    )
+                    Text(
+                        if (Lang.en) "Last 30 days" else "آخر 30 يوم",
+                        color = W.muted,
+                        fontSize = 11.sp,
+                    )
+                }
+                UsageTotals(UsageStore.summary)
+                HorizontalDivider(color = W.line, modifier = Modifier.padding(top = 12.dp))
+                Box(Modifier.fillMaxWidth().weight(1f)) {
+                    when {
+                        loading && rows.isEmpty() -> SkeletonList(5, Modifier.padding(horizontal = 20.dp, vertical = 10.dp))
+                        error && rows.isEmpty() -> ErrorRetry(
+                            if (Lang.en) "Couldn't load usage." else "ما قدرنا نحمّل الاستخدام.",
+                            onRetry = { scope.launch { refresh() } },
+                            modifier = Modifier.padding(top = 10.dp),
+                        )
+                        rows.isEmpty() -> EmptyState(
+                            icon = Icons.Outlined.History,
+                            title = if (Lang.en) "No usage yet" else "ما في استخدام مسجّل بعد",
+                            body = if (Lang.en) "Every metered reply shows up here with its breakdown." else "كل رد محسوب بيظهر هون مع تفاصيل تكلفته.",
+                        )
+                        else -> androidx.compose.material3.pulltorefresh.PullToRefreshBox(
+                            isRefreshing = refreshing,
+                            onRefresh = { scope.launch { refresh() } },
+                        ) {
+                            LazyColumn(modifier = Modifier.fillMaxWidth(), state = list) {
+                                items(rows, key = { it.id }) { row -> UsageHistoryRowView(row) { openCost = row.cost } }
+                                if (loadingMore) item(key = "more") {
+                                    Text(
+                                        if (Lang.en) "Loading…" else "عم نحمّل…",
+                                        Modifier.fillMaxWidth().padding(14.dp),
+                                        color = W.muted,
+                                        fontSize = 12.sp,
+                                        textAlign = TextAlign.Center,
+                                    )
+                                }
+                                item(key = "tail") { Spacer(Modifier.height(18.dp)) }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+/** Compact Settings card: the three point totals plus the entry into the full history sheet. */
+@Composable
+fun UsageSettingsSection(onOpen: () -> Unit) {
+    LaunchedEffect(Unit) { UsageStore.loadIfStale() }
+    UsageTotals(UsageStore.summary)
+    SetDivider()
+    SetRow(
+        if (Lang.en) "History & breakdown" else "السجل والتفاصيل",
+        Icons.Outlined.History,
+        if (Lang.en) "Every reply with its points and exact lines" else "كل رد بنقاطه وتفاصيله",
+        onClick = onOpen,
+    )
+}
+
+@Composable
+private fun UsageTotals(summary: UsageSummary?) {
+    Row(
+        Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 12.dp),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        UsageTotalCell(if (Lang.en) "Today" else "اليوم", summary?.today, summary?.todayUsd, Modifier.weight(1f))
+        UsageTotalCell(if (Lang.en) "Week" else "الأسبوع", summary?.week, summary?.weekUsd, Modifier.weight(1f))
+        UsageTotalCell(if (Lang.en) "Month" else "الشهر", summary?.month, summary?.monthUsd, Modifier.weight(1f))
+    }
+}
+
+@Composable
+private fun UsageTotalCell(label: String, points: Double?, usd: Double?, modifier: Modifier = Modifier) {
+    Column(
+        modifier.clip(RoundedCornerShape(14.dp)).background(if (IsDark) W.zinc100 else W.zinc50).padding(horizontal = 12.dp, vertical = 10.dp),
+    ) {
+        Text(label, color = W.muted, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+        Text(
+            points?.let { fmtCostPoints(it) } ?: "—",
+            color = Ink,
+            fontSize = 16.sp,
+            fontWeight = FontWeight.Bold,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
+        Text(
+            usd?.takeIf { it > 0 }?.let { fmtCostUsd(it) } ?: (if (Lang.en) "pts" else "نقطة"),
+            color = W.muted,
+            fontSize = 10.sp,
+            maxLines = 1,
+        )
+    }
+}
+
+@Composable
+private fun UsageHistoryRowView(row: UsageHistoryRow, onOpen: () -> Unit) {
+    Row(
+        Modifier.fillMaxWidth().clickable(onClick = onOpen).padding(horizontal = 20.dp, vertical = 11.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Box(Modifier.size(34.dp).clip(CircleShape).background(W.zinc100), contentAlignment = Alignment.Center) {
+            Icon(Icons.Outlined.History, null, Modifier.size(15.dp), tint = W.muted)
+        }
+        Spacer(Modifier.width(10.dp))
+        Column(Modifier.weight(1f)) {
+            Text(
+                UsageStore.featureLabel(row.feature, row.featureLabelAr),
+                color = Ink,
+                fontSize = 13.sp,
+                fontWeight = FontWeight.SemiBold,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            val meta = listOfNotNull(costTierLabel(row.tier), if (row.at > 0) walletDate(row.at) else null).joinToString(" · ")
+            if (meta.isNotBlank()) Text(meta, color = W.muted, fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        }
+        Text(
+            if (Lang.en) "${fmtCostPoints(row.points)} pts" else "${fmtCostPoints(row.points)} نقطة",
+            color = Ink,
+            fontSize = 12.sp,
+            fontWeight = FontWeight.SemiBold,
+        )
+        Spacer(Modifier.width(6.dp))
+        Icon(Icons.Outlined.Info, null, Modifier.size(14.dp), tint = W.muted)
+    }
+}
+
+private fun previewUsageHistory(): UsageHistoryPage {
+    val now = System.currentTimeMillis()
+    val row = UsageHistoryRow(
+        id = "preview_1",
+        at = now - 3_600_000L,
+        feature = "chat",
+        featureLabelAr = "دردشة",
+        tier = "core",
+        points = 0.905,
+        cost = ReplyCost(
+            points = 0.905,
+            usd = 0.0905,
+            tier = "core",
+            feature = "chat",
+            lines = listOf(
+                ReplyCostLine("cached_input", "مدخلات مخزّنة", "Cached input", tokens = 10_000, pointsPer1m = 2.5, points = 0.025),
+                ReplyCostLine("uncached_input", "مدخلات", "Input", tokens = 2_000, pointsPer1m = 50.0, points = 0.1),
+                ReplyCostLine("output", "مخرجات", "Output", tokens = 1_500, pointsPer1m = 500.0, points = 0.75),
+            ),
+        ),
+    )
+    return UsageHistoryPage(listOf(row), false, null)
+}

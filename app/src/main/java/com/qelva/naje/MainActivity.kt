@@ -1086,6 +1086,7 @@ fun fmtTime(ms: Long): String = keepLatn(SimpleDateFormat(tr(R.string.s_ac20e283
     var botChannelsOpen by remember { mutableStateOf(false) }
     var botPagesOpen by remember { mutableStateOf(false) }
     var botUsageOpen by remember { mutableStateOf(false) }
+    var usageOpen by remember { mutableStateOf(false) }
     var confirmOut by remember { mutableStateOf(false) }
     Column(Modifier.fillMaxSize().verticalScroll(sc).padding(horizontal = 16.dp).padding(bottom = 28.dp)) {
         if (!focusCredits && !focusStore) SettingsIdentity(preview)
@@ -1102,6 +1103,11 @@ fun fmtTime(ms: Long): String = keepLatn(SimpleDateFormat(tr(R.string.s_ac20e283
                 Text(if (Lang.en) "Last purchase · $pts pts · $whenStr" else "آخر شراء · $pts نقطة · $whenStr", color = W.muted, fontSize = 12.sp, modifier = Modifier.padding(top = 8.dp)) }
         }
         Spacer(Modifier.height(10.dp)); PlansSettingsRow()
+        // nov30-30a: Settings → الاستخدام only when the server reports meteredBilling=true.
+        if (UserFlags.metered) {
+            SetLabel(if (Lang.en) "Usage" else "الاستخدام")
+            SetCard { UsageSettingsSection { usageOpen = true } }
+        }
         SetLabel(if (Lang.en) "Spending" else "الصرف")
         SetCard(Modifier.padding(16.dp)) { SpendSettings(preview) }
         SetLabel(if (Lang.en) "Gift code" else "كود هدية")
@@ -1221,6 +1227,7 @@ fun fmtTime(ms: Long): String = keepLatn(SimpleDateFormat(tr(R.string.s_ac20e283
     if (botChannelsOpen && BotFeatureFlags.channelsHubEnabled) BotChannelsScreenSheet(preview) { botChannelsOpen = false }
     if (botPagesOpen && BotFeatureFlags.pagesHubEnabled) BotPagesLibrarySheet(preview) { botPagesOpen = false }
     if (botUsageOpen && BotFeatureFlags.billingHubEnabled) BotUsageScreenSheet(preview) { botUsageOpen = false }
+    if (usageOpen && UserFlags.metered) UsageHistorySheet(preview) { usageOpen = false }
     if (confirmOut) {
         val email = if (preview) "demo@example.com" else (Backend.auth?.currentUser?.email ?: "")
         AlertDialog({ confirmOut = false },

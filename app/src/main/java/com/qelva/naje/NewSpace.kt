@@ -64,7 +64,9 @@ private fun L(ar: String, en: String) = if (Lang.en) en else ar
                 Row(Modifier.fillMaxWidth().padding(bottom = 10.dp).clip(RoundedCornerShape(16.dp)).border(1.dp, W.line.copy(alpha = .7f), RoundedCornerShape(16.dp))
                     .clickable { onPick(t.id) }.padding(horizontal = 14.dp, vertical = 14.dp), verticalAlignment = Alignment.CenterVertically) {
                     Box(Modifier.size(40.dp).clip(RoundedCornerShape(12.dp)).background(if (IsDark) t.softDark else t.soft), contentAlignment = Alignment.Center) {
-                        if (t.mark) BuildMark(24.dp) else Icon(t.icon, null, Modifier.size(20.dp), tint = t.tint) }
+                        if (NajeAgentAvatars.of(t.id) != null) NajeAgentMark(t.id, 26.dp)
+                        else if (t.mark) BuildMark(24.dp)
+                        else Icon(t.icon, null, Modifier.size(20.dp), tint = t.tint) }
                     Spacer(Modifier.width(12.dp))
                     Column(Modifier.weight(1f)) {
                         Text(t.title, color = W.ink, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
@@ -226,8 +228,12 @@ val BUILD_TABS get() = listOf(SectionTab("code", Icons.Outlined.Code, L("الك�
                 Icon(LuPanelRight, null, Modifier.size(20.dp), tint = W.zinc700) }
             Row(Modifier.weight(1f).padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.Center) {
                 if (!title.isNullOrBlank()) {
-                    Box(Modifier.size(26.dp).clip(RoundedCornerShape(8.dp)).background(W.zinc100), contentAlignment = Alignment.Center) {
-                        Icon(icon, null, Modifier.size(14.dp), tint = W.ink) }
+                    if (NajeAgentAvatars.of(section) != null) {
+                        NajeAgentMark(section, 26.dp)
+                    } else {
+                        Box(Modifier.size(26.dp).clip(RoundedCornerShape(8.dp)).background(W.zinc100), contentAlignment = Alignment.Center) {
+                            Icon(icon, null, Modifier.size(14.dp), tint = W.ink) }
+                    }
                     Spacer(Modifier.width(6.dp))
                     Text(title, color = W.ink, fontSize = 12.sp, fontWeight = FontWeight.Bold, maxLines = 1,
                         overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis, modifier = Modifier.widthIn(max = 120.dp))

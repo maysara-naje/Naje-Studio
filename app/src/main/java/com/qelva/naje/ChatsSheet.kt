@@ -161,7 +161,7 @@ private const val ARCHIVED_FILTER = "__archived__"
                 Text(if (Lang.en) "Bots" else "البوتات", Modifier.padding(top = 14.dp, start = 4.dp, bottom = 4.dp), color = Muted, fontSize = 12.sp, fontWeight = FontWeight.Medium)
                 Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     Bots.samples.take(4).forEach { b -> Column(Modifier.width(72.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                        BotMark(b.avatar, b.color, 40.dp); Text(b.name, color = Ink, fontSize = 11.sp, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis, modifier = Modifier.padding(top = 4.dp)) } } }
+                        BotMark(b.avatar, b.color, 40.dp, spec = b.avatarSpec); Text(b.name, color = Ink, fontSize = 11.sp, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis, modifier = Modifier.padding(top = 4.dp)) } } }
             }
             val shown = list?.filter { c ->
                 !PendingChatDelete.isHidden(c.id) &&

@@ -280,7 +280,7 @@ fun BgTasks.eyes(id: String? = null): String {
                     translationY = bob
                 }
         ) {
-            BotAvatar(sectionShape(first.section), W.ink, 26.dp, state = if (isRunning) "thinking" else "idle")
+            NajeAgentMark(first.section, 26.dp, status = if (isRunning) NajeAvatarStatus.THINKING else null)
         }
     }
     if (open) BgTaskSheet { open = false }
@@ -347,7 +347,7 @@ fun BgTasks.eyes(id: String? = null): String {
                     translationY = bob
                 }
             ) {
-                BotAvatar(sectionShape(task.section), W.ink, 26.dp, state = "thinking")
+                NajeAgentMark(task.section, 26.dp, status = NajeAvatarStatus.THINKING)
             }
         }
     }
@@ -414,7 +414,7 @@ fun BgTasks.eyes(id: String? = null): String {
             },
         ) {
             if (customAvatar != null) customAvatar()
-            else BotAvatar(sectionShape(section), W.ink, 24.dp, state = if (running) "thinking" else "idle")
+            else NajeAgentMark(section, 24.dp, status = if (running) NajeAvatarStatus.THINKING else null)
         }
     }
 
@@ -433,7 +433,7 @@ fun BgTasks.eyes(id: String? = null): String {
                     .padding(bottom = 28.dp),
             ) {
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                    BotAvatar(sectionShape(section), W.ink, 28.dp, state = if (running) "thinking" else "idle")
+                    NajeAgentMark(section, 28.dp, status = if (running) NajeAvatarStatus.THINKING else null)
                     Spacer(Modifier.width(10.dp))
                     Text(
                         if (Lang.en) "Agent thinking" else "تفكير الوكيل",
@@ -482,7 +482,7 @@ fun BgTasks.eyes(id: String? = null): String {
                 verticalArrangement = Arrangement.spacedBy(10.dp),
             ) {
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                    BotAvatar(sectionShape(section), W.ink, 28.dp, state = if (running) "thinking" else "idle")
+                    NajeAgentMark(section, 28.dp, status = if (running) NajeAvatarStatus.THINKING else null)
                     Spacer(Modifier.width(10.dp))
                     Text(
                         if (Lang.en) "Execution steps" else "خطوات التنفيذ",
@@ -555,7 +555,7 @@ fun BgTasks.eyes(id: String? = null): String {
                 Surface(shape = RoundedCornerShape(18.dp), color = W.surface, border = BorderStroke(1.dp, W.line)) {
                     Column(Modifier.fillMaxWidth().padding(14.dp)) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
-                            BotAvatar(sectionShape(t.section), W.ink, 34.dp, state = if (t.status == "running") "thinking" else "idle")
+                            NajeAgentMark(t.section, 34.dp, status = if (t.status == "running") NajeAvatarStatus.THINKING else null)
                             Spacer(Modifier.width(10.dp))
                             Column(Modifier.weight(1f)) {
                                 Text(when (t.status) { "running" -> b("ناجي شغّال على:", "Naje is working on:"); "done" -> b("خلص:", "Done:"); "cancelled" -> b("توقّف:", "Stopped:"); else -> b("ما زبط:", "Didn't work:") },

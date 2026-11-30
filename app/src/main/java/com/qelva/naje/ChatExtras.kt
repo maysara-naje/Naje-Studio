@@ -1108,6 +1108,8 @@ fun WebChatMessageBubble(
             }
         }
 
+        if (BotComputerUseFeed.enabled) BotComputerUseMessageExtras(m.id)
+
         if (m.text.length > 900) {
             TextButton({ scopeTop.launch { topReq.bringIntoView() } }, Modifier.padding(top = 4.dp)) {
                 Text(if (en) "Back to top of this reply" else "ارجع لأعلى الرد", fontSize = 12.sp, color = Muted)

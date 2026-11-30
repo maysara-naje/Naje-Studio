@@ -247,6 +247,8 @@ data class BotComputerStatus(
     val eligible: Boolean = true,
     val enabled: Boolean = true,
     val queueState: BotComputerQueueState? = null,
+    /** Server-reported computer-use flag (`computerUse` / `NAJE_BOT_COMPUTER_USE`), null when absent. */
+    val computerUse: Boolean? = null,
 )
 
 // ── Defensive JSON Parsers ───────────────────────────────────────────────────
@@ -356,6 +358,16 @@ fun parseBotComputerStatus(
 
     val snapshots = parseBotComputerSnapshots(json)
 
+    val computerUseObj = json.botComputerUseObject()
+        ?: sessionObj?.botComputerUseObject()
+        ?: src.botComputerUseObject()
+    val computerUse = json.optNullableBool(
+        "computerUse", "computer_use", "NAJE_BOT_COMPUTER_USE", "computerBrowser", "computer_browser",
+        "computerPersistProfile", "computer_persist_profile",
+    ) ?: sessionObj?.optNullableBool(
+        "computerUse", "computer_use", "NAJE_BOT_COMPUTER_USE", "computerBrowser", "computer_browser",
+    ) ?: computerUseObj?.optNullableBool("enabled", "available", "active", "serverEnabled", "server_enabled")
+
     return BotComputerStatus(
         sessionId = sessionId,
         powerState = powerState,
@@ -371,8 +383,16 @@ fun parseBotComputerStatus(
         eligible = json.optBoolean("eligible", true),
         enabled = json.optBoolean("enabled", true),
         queueState = queueState,
+        computerUse = computerUse,
     )
 }
+
+private fun JSONObject.botComputerUseObject(): JSONObject? =
+    optJSONObject("computerUse")
+        ?: optJSONObject("computer_use")
+        ?: optJSONObject("computer")
+        ?: optJSONObject("computerConfig")
+        ?: optJSONObject("computer_config")
 
 fun parseBotComputerSnapshots(json: JSONObject): List<BotComputerSnapshot> {
     val arr = json.optJSONArray("snapshots")
@@ -693,6 +713,7 @@ fun BotComputerSummaryRow(
                 powerState = res.data.powerState
                 held = res.data.held == true
                 queueState = res.data.queueState?.takeIf { it.isActiveQueue }
+                BotComputerUseFeed.observeServerFlag(res.data.computerUse)
             }
             else -> Unit
         }
@@ -844,6 +865,7 @@ fun BotComputerControlsContent(
                     status = res.data.copy(
                         held = res.data.held ?: status.held ?: initialHeld,
                     )
+                    BotComputerUseFeed.observeServerFlag(res.data.computerUse)
                     if (res.data.snapshots.isNotEmpty()) snapshots = res.data.snapshots
                 }
                 is BotApiResult.ComingSoon -> {

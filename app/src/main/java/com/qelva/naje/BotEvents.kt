@@ -636,6 +636,7 @@ sealed class BotEvent {
         override val taskId: String?,
         override val timestampMs: Long?,
         val wireType: String,
+        val rawJson: String = "",
     ) : BotEvent() {
         override val type: BotEventType = BotEventType.UNKNOWN
     }
@@ -1201,6 +1202,7 @@ fun parseBotEvent(frame: BotSseFrame): BotEvent? {
             taskId = taskId,
             timestampMs = ts,
             wireType = wireType,
+            rawJson = trimmed,
         )
     }
 }

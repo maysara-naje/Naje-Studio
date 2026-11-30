@@ -544,6 +544,7 @@ fun BotBetaSheet(
                     bannerError = null
                 }
                 is BotStreamSignal.Event -> {
+                    BotComputerUseFeed.ingestBotEvent(sig.event)
                     tasksById = reduceBotEvent(tasksById, sig.event)
                     subagentsById = reduceSubagentEvent(subagentsById, sig.event)
                     todos = reduceBotTodoEvent(todos, sig.event)

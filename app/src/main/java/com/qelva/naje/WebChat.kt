@@ -887,6 +887,7 @@ fun WebChatScreen(preview: Boolean, type: String, draft: String = "", sample: Li
                             MsgExtrasStore.setComputerUse(cur.id, cu, cuJson)
                         }
                         extractComputerSessionId(ev)?.let { MsgExtrasStore.setComputerSessionId(cur.id, it) }
+                        BotComputerUseFeed.ingestChatEvent(ev, cur.id, extractComputerSessionId(ev))
                         val streamSiteCount = SearchSourcesStore.ingestEvent(ev, msgId = cur.id, liveKey = liveId)
                         if (streamSiteCount > 0 && cur.searches != streamSiteCount) upd { m -> m.copy(searches = streamSiteCount) }
                         ev.optString("activity").takeIf { it.isNotBlank() }?.let { key -> activity = speakActivity(appCtx, key); if (key == "surface.activity.searching") ev.optJSONArray("searchQueries")?.takeIf { q -> q.length() > 0 }?.let { q -> activity = speakActivity(appCtx, key) + " · " + (0 until q.length()).joinToString(" · ") { j -> q.optString(j) } }; activity?.let { a -> BgTasks.update(liveId, listOf(a)) } }
@@ -996,6 +997,7 @@ fun WebChatScreen(preview: Boolean, type: String, draft: String = "", sample: Li
                                 if (!shot.isNullOrBlank()) upd { m -> m.copy(media = (m.media + shot).distinctMedia()) }
                             }
                             extractComputerSessionId(ev)?.let { MsgExtrasStore.setComputerSessionId(cur.id, it) }
+                            BotComputerUseFeed.ingestChatEvent(ev, cur.id, extractComputerSessionId(ev))
                             (ev.optString("thoughtChunk").ifBlank { ev.optString("thought") }).takeIf { it.isNotBlank() }?.let { thought.append(it)
                                 // G2-111 / G3-051: NajeReasoningIndicator — live headline = latest parsed timeline node (file/heading/step, provider names scrubbed), shown in the header bot icon.
                                 val parsedNodes = parseThoughtTimeline(thought.toString(), cur.steps.map { s -> s.title }, parseUi(acc.toString()).second, et)
@@ -1033,6 +1035,7 @@ fun WebChatScreen(preview: Boolean, type: String, draft: String = "", sample: Li
                                     MsgExtrasStore.setComputerUse(cur.id, ComputerUseData.fromJson(cuJson), cuJson)
                                 }
                                 extractComputerSessionId(ev)?.let { MsgExtrasStore.setComputerSessionId(cur.id, it) }
+                                BotComputerUseFeed.ingestChatEvent(ev, cur.id, extractComputerSessionId(ev))
                                 val updated = applyNajeChunk(acc.toString(), ev)
                                 if (updated != acc.toString()) { acc.clear(); acc.append(updated) }
                                 upd { it.copy(text = acc.toString()) }

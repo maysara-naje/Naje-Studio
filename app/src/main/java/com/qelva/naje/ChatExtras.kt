@@ -937,6 +937,7 @@ fun WebChatMessageBubble(
     onOpenInpaint: (imageUrl: String, msgId: Long) -> Unit = { _, _ -> },
     hasMaskReady: Boolean = false,
     onApplyImageEdit: (msg: Msg, instruction: String) -> Unit = { _, _ -> },
+    isStreaming: Boolean = false,
 ) {
     val ctx = LocalContext.current
     val en = Lang.en
@@ -1110,6 +1111,11 @@ fun WebChatMessageBubble(
             TextButton({ scopeTop.launch { topReq.bringIntoView() } }, Modifier.padding(top = 4.dp)) {
                 Text(if (en) "Back to top of this reply" else "ارجع لأعلى الرد", fontSize = 12.sp, color = Muted)
             }
+        }
+
+        val searchSources = SearchSourcesStore.forMessage(m.id)
+        if (!isStreaming && searchSources.isNotEmpty()) {
+            SearchSourcesFooterChip(sources = searchSources)
         }
 
         // Action row (MessageBubble.tsx:902-1053)

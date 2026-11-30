@@ -38,28 +38,50 @@ private fun stepsLabel(n: Int) = if (Lang.en) "$n ${if (n == 1) "step" else "ste
 private fun searchLabel(n: Int) = if (Lang.en) "$n ${if (n == 1) "search" else "searches"}" else arCount(n, "بحث واحد", "بحثين", "عمليات بحث", "عملية بحث")
 private fun secLabel(ms: Long): String { val s = maxOf(1L, Math.round(ms / 1000.0)); return if (Lang.en) "Thought ${s}s" else "فكّر $s ث" }
 
-fun hasTimeline(m: Msg) = m.role == "assistant" && (m.thought.isNotBlank() || m.thinkMs != null || m.searches > 0 || m.steps.isNotEmpty())
+fun hasTimeline(m: Msg) = m.role == "assistant" && (m.thought.isNotBlank() || m.thinkMs != null || m.searches > 0 || m.steps.isNotEmpty() || SearchSourcesStore.hasAny(m.id))
 
-/** f4 — one folded line («فكّر 8 ث · 3 خطوات · بحثين»); tap opens the timeline: dots + titles for real steps, then the thought summary. */
+/** f4 — one folded line («فكّر 8 ث · 3 خطوات · 4 مواقع»); tap opens the timeline: live searched sites, steps, and thought summary. */
 @Composable fun ThoughtTimeline(m: Msg, startOpen: Boolean = false) {
-    var open by remember { mutableStateOf(startOpen) }
+    val sources = SearchSourcesStore.forMessage(m.id)
+    val searching = SearchSourcesStore.isSearching(m.id)
+    val queries = SearchSourcesStore.queriesFor(m.id)
+    val liveSearching = searching && m.text.isBlank()
+    val siteCount = if (sources.isNotEmpty()) uniqueSiteCount(sources) else m.searches
+    var open by remember { mutableStateOf(startOpen || liveSearching) }
+    LaunchedEffect(sources.size, liveSearching) {
+        if (liveSearching && (sources.isNotEmpty() || queries.isNotEmpty())) open = true
+    }
     val parts = buildList {
         m.thinkMs?.let { add(secLabel(it)) }
         if (m.steps.isNotEmpty()) add(stepsLabel(m.steps.size))
-        if (m.searches > 0) add(searchLabel(m.searches))
+        if (siteCount > 0 || searching) add(formatThinkingSearchLabel(siteCount, isDone = !liveSearching))
         if (isEmpty()) add(L("عرض ملخص التفكير", "Show thinking summary"))
     }
     val still = LocalStill.current
     Column(Modifier.padding(bottom = 8.dp)) {
         Row(Modifier.clip(RoundedCornerShape(10.dp)).clickable { open = !open }.heightIn(min = 40.dp).padding(horizontal = 8.dp)
             .semantics { contentDescription = parts.joinToString(" · ") }, verticalAlignment = Alignment.CenterVertically) {
-            Icon(Icons.Outlined.Psychology, null, Modifier.size(16.dp), tint = W.muted); Spacer(Modifier.width(6.dp))
+            if (sources.isNotEmpty()) {
+                SearchFaviconStack(sources = sources, maxCount = 3, iconSize = 18.dp)
+                Spacer(Modifier.width(8.dp))
+            } else {
+                Icon(Icons.Outlined.Psychology, null, Modifier.size(16.dp), tint = W.muted); Spacer(Modifier.width(6.dp))
+            }
             Text(parts.joinToString(" · "), color = W.muted, fontSize = 13.sp, letterSpacing = 0.sp)
             Spacer(Modifier.width(4.dp))
             Icon(Icons.Outlined.ExpandMore, null, Modifier.size(16.dp).rotate(if (open) 180f else 0f), tint = W.muted)
         }
         AnimatedVisibility(open, enter = if (still) fadeIn(tween(0)) else fadeIn(tween(180)) + expandVertically(tween(180)), exit = fadeOut(tween(120)) + shrinkVertically(tween(120))) {
             Column(Modifier.padding(start = 14.dp, top = 6.dp)) {
+                if (sources.isNotEmpty() || queries.isNotEmpty()) {
+                    LiveSearchSitesStream(
+                        sources = sources,
+                        queries = queries,
+                        isStreaming = liveSearching,
+                        maxInlineRows = 0,
+                        modifier = Modifier.padding(bottom = 10.dp),
+                    )
+                }
                 val rows = m.steps.map { it.title to it.output } + (if (m.thought.isNotBlank()) parseThoughtTimeline(m.thought) else emptyList())
                 rows.forEachIndexed { i, (title, body) ->
                     Row {

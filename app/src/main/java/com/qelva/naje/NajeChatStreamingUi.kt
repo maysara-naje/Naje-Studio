@@ -487,6 +487,9 @@ fun NajeReasoningIndicator(
     skillSteps: List<String> = emptyList(),
     defaultOpenSheet: Boolean = false,
     searchSourcesCount: Int = 0,
+    searchSources: List<SearchSourceEntry> = emptyList(),
+    isSearchingWeb: Boolean = false,
+    searchQueries: List<String> = emptyList(),
     modifier: Modifier = Modifier,
 ) {
     val ctx = LocalContext.current
@@ -496,9 +499,13 @@ fun NajeReasoningIndicator(
     val still = LocalStill.current || reducedMotion()
 
     var sheetOpen by remember(defaultOpenSheet) { mutableStateOf(defaultOpenSheet) }
+    var sourcesSheetOpen by remember { mutableStateOf(false) }
 
     val hasActualThought = thought.isNotBlank()
-    val isDone = !isStreaming && (hasStartedContent || hasActualThought)
+    val isDone = !isStreaming && (hasStartedContent || hasActualThought || searchSources.isNotEmpty())
+    val effectiveSiteCount = remember(searchSources, searchSourcesCount) {
+        if (searchSources.isNotEmpty()) uniqueSiteCount(searchSources) else searchSourcesCount
+    }
 
     val timelineNodes = remember(thought, skillSteps, rawHtml, chatType) {
         parseThoughtTimeline(thought, skillSteps, rawHtml, chatType)
@@ -535,7 +542,9 @@ fun NajeReasoningIndicator(
         }
     }
 
-    val showWebSearchLine = searchSourcesCount > 0 ||
+    val showWebSearchLine = effectiveSiteCount > 0 ||
+        isSearchingWeb ||
+        searchQueries.isNotEmpty() ||
         (!isDone && WEB_SEARCH_HINT_RE.containsMatchIn("$liveActivity $thought"))
 
     val chevronIcon = if (isRtl) LuChevronLeft else LuChevronRight
@@ -548,52 +557,25 @@ fun NajeReasoningIndicator(
     ) {
         if (showWebSearchLine) {
             Row(
-                modifier = Modifier.padding(horizontal = 4.dp),
+                modifier = Modifier
+                    .clip(RoundedCornerShape(10.dp))
+                    .clickable {
+                        if (isDone && searchSources.isNotEmpty()) sourcesSheetOpen = true else sheetOpen = true
+                    }
+                    .padding(horizontal = 4.dp, vertical = 2.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(10.dp),
             ) {
-                // Overlapping W / GH circular pills
-                Box(modifier = Modifier.width(34.dp).height(20.dp)) {
-                    val borderCol = if (dark) Color(0xFF09090B) else Color.White
-                    Box(
-                        modifier = Modifier
-                            .align(Alignment.CenterStart)
-                            .size(20.dp)
-                            .clip(CircleShape)
-                            .background(if (dark) Color(0xFF27272A) else Color(0xFFE4E4E7))
-                            .border(1.dp, borderCol, CircleShape),
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        Text(
-                            text = "W",
-                            fontSize = 9.sp,
-                            fontWeight = FontWeight.Bold,
-                            color = if (dark) Color(0xFFE4E4E7) else Color(0xFF3F3F46),
-                        )
-                    }
-                    Box(
-                        modifier = Modifier
-                            .align(Alignment.CenterStart)
-                            .offset(x = 14.dp)
-                            .size(20.dp)
-                            .clip(CircleShape)
-                            .background(if (dark) Color(0xFFF4F4F5) else Color(0xFF18181B))
-                            .border(1.dp, borderCol, CircleShape),
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        Text(
-                            text = "GH",
-                            fontSize = 8.sp,
-                            fontWeight = FontWeight.Bold,
-                            color = if (dark) Color(0xFF18181B) else Color.White,
-                        )
-                    }
-                }
-                val searchLabel = if (searchSourcesCount > 0) {
-                    if (en) "Searched $searchSourcesCount web sites" else "تم البحث في $searchSourcesCount مواقع ويب"
-                } else {
-                    if (en) "Searching web sources" else "عم يبحث بمصادر الويب"
-                }
+                SearchFaviconStack(
+                    sources = searchSources,
+                    maxCount = 4,
+                    iconSize = 20.dp,
+                )
+                val searchLabel = formatThinkingSearchLabel(
+                    count = effectiveSiteCount,
+                    isDone = isDone,
+                    en = en,
+                )
                 NajeThinkingShimmerText(
                     text = searchLabel,
                     active = !isDone,
@@ -601,6 +583,16 @@ fun NajeReasoningIndicator(
                     fontWeight = FontWeight.Normal,
                     staticColor = if (dark) Color(0xFFA1A1AA) else Color(0xFF71717A),
                     maxLines = 1,
+                )
+            }
+            if (!isDone && (searchSources.isNotEmpty() || searchQueries.isNotEmpty())) {
+                LiveSearchSitesStream(
+                    sources = searchSources,
+                    queries = searchQueries,
+                    isStreaming = true,
+                    maxInlineRows = 5,
+                    onOpenAll = { sheetOpen = true },
+                    modifier = Modifier.padding(horizontal = 4.dp),
                 )
             }
         }
@@ -757,7 +749,15 @@ fun NajeReasoningIndicator(
                         .verticalScroll(rememberScrollState())
                         .padding(horizontal = 20.dp, vertical = 22.dp),
                 ) {
-                    if (timelineNodes.isEmpty()) {
+                    val hasSearchSection = searchSources.isNotEmpty() || isSearchingWeb || searchQueries.isNotEmpty()
+                    if (hasSearchSection) {
+                        ThinkingSearchTimelineSection(
+                            sources = searchSources,
+                            queries = searchQueries,
+                            isStreaming = !isDone,
+                        )
+                    }
+                    if (timelineNodes.isEmpty() && !hasSearchSection) {
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
@@ -962,6 +962,13 @@ fun NajeReasoningIndicator(
                 }
             }
         }
+    }
+
+    if (sourcesSheetOpen && searchSources.isNotEmpty()) {
+        SearchSourcesBottomSheet(
+            sources = searchSources,
+            onDismiss = { sourcesSheetOpen = false },
+        )
     }
 }
 

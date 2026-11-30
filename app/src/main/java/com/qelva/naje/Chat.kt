@@ -235,6 +235,8 @@ fun ChatScreen(preview: Boolean, draft: String = "", sample: List<Msg> = emptyLi
         mutableStateOf(if (preview) PreviewFlags.sub == "strict-lock" else Prefs.sourceStrictLock(ctx, remoteId ?: localId))
     }
     var liveToolLabel by remember { mutableStateOf(if (preview && PreviewFlags.sub == "tool-live") (if (Lang.en) "Reading [Source 1] (1/2)" else "قراءة [مصدر 1] (1/2)") else "") }
+    // Agent tool rows / diffs / approvals / plan / rewind — populated from the existing streams.
+    val agentFeed = remember(localId) { if (preview && PreviewFlags.screen == "agent-tools") AgentActivityFeed.sample() else AgentActivityFeed() }
     fun toggleStrictLock(next: Boolean = !strictLock) {
         strictLock = next
         if (!preview) {
@@ -792,6 +794,7 @@ fun ChatScreen(preview: Boolean, draft: String = "", sample: List<Msg> = emptyLi
                     Backend.sse("/api/generate", genBody, if (isBuild) 1500L else Backend.SSE_CAP_S) { ev ->
                         WorkLive.ingest(ev, liveId)
                         SearchSourcesStore.ingestEvent(ev, msgId = cur.id, liveKey = liveId)
+                        if (AgentUiFlags.anyEnabled) agentFeed.ingest(ev)
                         ev.optString("activity").takeIf { it.isNotBlank() }?.let { act ->
                             liveToolLabel = act
                             BgTasks.update(liveId, listOf(act))
@@ -1055,6 +1058,7 @@ fun ChatScreen(preview: Boolean, draft: String = "", sample: List<Msg> = emptyLi
                     if (ev.optString("activity") == "surface.activity.searching" && liveToolLabel.isBlank()) {
                         liveToolLabel = if (Lang.en) "Searching the web…" else "عم يبحث بالويب…"
                     }
+                    if (AgentUiFlags.anyEnabled) agentFeed.ingest(ev)
                     val taObj = ev.optJSONObject("toolActivity")
                     val taLine = if (taObj != null) {
                         val lbl = taObj.optString("label").ifBlank { taObj.optString("name") }
@@ -1569,7 +1573,7 @@ fun ChatScreen(preview: Boolean, draft: String = "", sample: List<Msg> = emptyLi
                         val pid0 = BuildPub.projectId(ctx); val v0 = if (pid0 == null) 0 else loadBuildProjects(false).firstOrNull { it.optString("id") == pid0 }?.optInt("current_version") ?: 0
                         try {
                         var done: JSONObject? = null
-                        Backend.executeToolStream(body(k2, note)) { ev -> WorkLive.ingest(ev, missionId); extractComputerSessionId(ev)?.let { MsgExtrasStore.setComputerSessionId(cur.id, it) }; when (ev.optString("type")) {
+                        Backend.executeToolStream(body(k2, note)) { ev -> WorkLive.ingest(ev, missionId); if (AgentUiFlags.anyEnabled) agentFeed.ingest(ev); extractComputerSessionId(ev)?.let { MsgExtrasStore.setComputerSessionId(cur.id, it) }; when (ev.optString("type")) {
                             "progress" -> { steps[i] = steps[i].copy(output = ev.optString("statusMessage").ifBlank { ev.optString("activeFilePath").ifBlank { ev.optJSONObject("progress")?.optString("statusMessage").orEmpty() } }); upd(steps.toList()) }
                             "complete" -> done = ev
                             "error" -> throw ApiError(ev.optString("error", tr(R.string.s_fa1abcc3))) } }
@@ -1777,6 +1781,40 @@ fun ChatScreen(preview: Boolean, draft: String = "", sample: List<Msg> = emptyLi
                         )
                     }
                 } }
+                val agentFlagsNow = AgentUiFlags.snapshot()
+                if (agentFlagsNow.anyEnabled && agentFeed.hasContent) item("agent-tools") {
+                    AgentTranscriptSection(
+                        feed = agentFeed,
+                        flags = agentFlagsNow,
+                        onApprovalDecision = { approval, choice ->
+                            agentFeed.decideApproval(approval.id, choice)
+                            if (!preview) scope.launch {
+                                if (!AgentToolApi.decideApproval(approval.id, choice)) {
+                                    android.widget.Toast.makeText(ctx, if (Lang.en) "Could not send the decision right now." else "تعذّر إرسال قرارك حالياً.", android.widget.Toast.LENGTH_SHORT).show()
+                                }
+                            }
+                        },
+                        onPlanApprove = { p, text ->
+                            agentFeed.decidePlan("approved")
+                            if (!preview) scope.launch { AgentToolApi.decidePlan(p, "approved", text) }
+                        },
+                        onPlanEdit = { p, text ->
+                            agentFeed.editPlan(text)
+                            if (!preview) scope.launch { AgentToolApi.decidePlan(p, "editing", text) }
+                        },
+                        onPlanCancel = { p ->
+                            agentFeed.decidePlan("cancelled")
+                            if (!preview) scope.launch { AgentToolApi.decidePlan(p, "cancelled") }
+                        },
+                        onRewind = { point ->
+                            if (!preview) scope.launch {
+                                if (!AgentToolApi.rewind(point.id)) {
+                                    android.widget.Toast.makeText(ctx, if (Lang.en) "Rewind isn't available for this session yet." else "التراجع غير متاح لهذه الجلسة بعد.", android.widget.Toast.LENGTH_SHORT).show()
+                                }
+                            }
+                        },
+                    )
+                }
                 // Show the Build summary/preview card ONLY when a build/edit job has finished cleanly
                 // (never while working, never while the user is composing/requesting an edit, never on error).
                 val lastBuildMsg = msgs.lastOrNull()

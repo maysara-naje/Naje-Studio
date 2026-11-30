@@ -571,6 +571,12 @@ class NajeDictationState(
         private set
     var lang by mutableStateOf(if (Lang.en) "en-US" else "ar-PS")
         private set
+    /** Localized dictation failure, already scrubbed of provider names. */
+    var error by mutableStateOf<String?>(null)
+        private set
+    /** Transcript kept when dictation fails or the app goes to the background. */
+    var draft by mutableStateOf<String?>(null)
+        private set
 
     private var client: NajeSttStreamClient? = null
     private var gotErrorInSession = false
@@ -603,6 +609,7 @@ class NajeDictationState(
             return
         }
         gotErrorInSession = false
+        error = null
         interimText = ""
         val c = NajeSttStreamClient(
             ctx = ctx,
@@ -620,7 +627,14 @@ class NajeDictationState(
             },
             onError = { errMsg ->
                 gotErrorInSession = true
+                // Keep everything spoken so far as a recoverable draft; never drop the transcript.
+                val keep = joinDictationText(getInput(), interimText)
+                if (keep.isNotBlank()) {
+                    setInput(keep)
+                    draft = keep
+                }
                 interimText = ""
+                error = errMsg
                 Toast.makeText(ctx, errMsg, Toast.LENGTH_SHORT).show()
             },
             onEnded = { hadTranscript ->
@@ -645,6 +659,8 @@ class NajeDictationState(
     fun commitAndStop(): String {
         val pending = interimText.trim()
         interimText = ""
+        error = null
+        draft = null
         client?.cancel()
         client = null
         active = false
@@ -659,6 +675,42 @@ class NajeDictationState(
     }
 
     fun cancel() {
+        interimText = ""
+        error = null
+        draft = null
+        client?.cancel()
+        client = null
+        active = false
+        connecting = false
+        level = 0f
+    }
+
+    /** Trial: continue the interrupted dictation from the draft. */
+    fun resumeDraft() {
+        draft = null
+        error = null
+        if (getInput().isBlank()) return
+        start()
+    }
+
+    fun dismissDraft() {
+        draft = null
+        error = null
+    }
+
+    fun retry() {
+        error = null
+        start()
+    }
+
+    /** Called on ON_STOP: keep the transcript instead of silently losing it. */
+    fun saveDraftOnBackground() {
+        if (!active && interimText.isBlank()) return
+        val keep = joinDictationText(getInput(), interimText)
+        if (keep.isNotBlank()) {
+            setInput(keep)
+            draft = keep
+        }
         interimText = ""
         client?.cancel()
         client = null
@@ -712,8 +764,16 @@ fun rememberNajeDictation(
     }
     holderRef = state
 
-    DisposableEffect(state) {
-        onDispose { state.cancel() }
+    val lifecycleOwner = androidx.lifecycle.compose.LocalLifecycleOwner.current
+    DisposableEffect(state, lifecycleOwner) {
+        val observer = androidx.lifecycle.LifecycleEventObserver { _, event ->
+            if (event == androidx.lifecycle.Lifecycle.Event.ON_STOP) state.saveDraftOnBackground()
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose {
+            lifecycleOwner.lifecycle.removeObserver(observer)
+            state.cancel()
+        }
     }
     return state
 }

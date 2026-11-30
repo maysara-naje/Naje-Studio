@@ -1130,7 +1130,7 @@ fun NajeLiveCallOverlay(
                     }
                     .semantics {
                         role = Role.Button
-                        contentDescription = if (isSpeakerMuted) (if (en) "Unmute speaker" else "تشغيل مكبر الصوت") else (if (en) "Mute speaker" else "كتم مكبر الصوت")
+                        contentDescription = if (isSpeakerMuted) tr(R.string.cp_unmute_spoken) else tr(R.string.cp_mute_spoken)
                     },
                 contentAlignment = Alignment.Center,
             ) {
@@ -1548,12 +1548,36 @@ fun NajeLiveCallOverlay(
                         }
                     }
 
-                    // 4. Voice Speed Slider (0.5x – 2.0x)
+                    // 4. Voice Speed Slider (0.5x – 2.0x) with the common speed chips
                     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                            Text(if (en) "Voice Speed" else "سرعة الصوت", color = pillFg, fontSize = 14.sp, fontWeight = FontWeight.Bold)
+                            Text(tr(R.string.cp_voice_speed), color = pillFg, fontSize = 14.sp, fontWeight = FontWeight.Bold)
                             val spTxt = if (voiceSpeed == voiceSpeed.roundToInt().toFloat()) "${voiceSpeed.roundToInt()}x" else "%.1fx".format(Locale.US, voiceSpeed)
                             Text(spTxt, color = pillFg, fontSize = 14.sp, fontWeight = FontWeight.Bold)
+                        }
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            listOf(0.8f, 1.0f, 1.25f, 1.5f).forEach { rate ->
+                                val picked = kotlin.math.abs(voiceSpeed - rate) < 0.01f
+                                Box(
+                                    Modifier
+                                        .weight(1f)
+                                        .clip(RoundedCornerShape(12.dp))
+                                        .background(if (picked) W.ink else cardBg)
+                                        .clickable {
+                                            voiceSpeed = rate
+                                            prefs.edit().putFloat("speed", voiceSpeed).apply()
+                                        }
+                                        .padding(vertical = 8.dp),
+                                    contentAlignment = Alignment.Center,
+                                ) {
+                                    Text(
+                                        if (rate == rate.roundToInt().toFloat()) "${rate.roundToInt()}×" else "${rate}×",
+                                        color = if (picked) W.inverse else pillFg,
+                                        fontSize = 12.sp,
+                                        fontWeight = FontWeight.Bold,
+                                    )
+                                }
+                            }
                         }
                         Slider(
                             value = voiceSpeed,

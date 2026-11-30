@@ -12,6 +12,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Check
 import androidx.compose.material.icons.outlined.IosShare
 import androidx.compose.material.icons.outlined.ContentCopy
+import androidx.compose.material.icons.outlined.WrapText
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -55,11 +56,17 @@ private fun parse(text: String): List<Blk> {
             t.startsWith("```") || t.startsWith("~~~") -> {
                 flush()
                 val fence = if (t.startsWith("~~~")) "~~~" else "```"
-                val lang = t.removePrefix(fence).trim().substringBefore(' ').substringBefore('{').trim().lowercase()
+                val info = t.removePrefix(fence).trim()
+                val lang = info.substringBefore(' ').substringBefore('{').trim().lowercase()
                 val c = StringBuilder(); i++
                 while (i < lines.size && !lines[i].trimStart().startsWith(fence)) { c.append(lines[i]).append('\n'); i++ }
                 val closed = i < lines.size && lines[i].trimStart().startsWith(fence)
-                out.add(Blk.Code(lang, c.toString().trimEnd(), live = !closed)); i++; continue }   // unclosed fence (cut output) still renders as code
+                var body = c.toString().trimEnd()
+                if (lang == "naje-writing" || lang == "writing") {
+                    Regex("title=\"([^\"]+)\"").find(info)?.groupValues?.get(1)?.trim()?.takeIf { it.isNotBlank() }
+                        ?.let { body = "# $it\n$body" }
+                }
+                out.add(Blk.Code(lang, body, live = !closed)); i++; continue }   // unclosed fence (cut output) still renders as code
             t.startsWith("<svg", ignoreCase = true) -> { flush(); val s = StringBuilder(l).append('\n'); var closed = t.contains("</svg>", ignoreCase = true); i++
                 while (!closed && i < lines.size) { val nl = lines[i]; s.append(nl).append('\n'); if (nl.contains("</svg>", ignoreCase = true)) closed = true; i++ }
                 out.add(Blk.Code("naje-diagram", s.toString().trimEnd(), live = !closed)); continue }
@@ -280,13 +287,16 @@ private val KW = Regex("\\b(fun|val|var|class|object|if|else|when|for|while|retu
 
 @Composable fun CodeBlock(code: String, lang: String = "") {
     val clip = LocalClipboardManager.current; var copied by remember { mutableStateOf(false) }
+    val wrapCtx = androidx.compose.ui.platform.LocalContext.current
+    var wrap by remember(code, lang) { mutableStateOf(Prefs.codeWrap(wrapCtx)) }
     LaunchedEffect(copied) { if (copied) { delay(1600); copied = false } }
     CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
         Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(Raised)) {
             Row(Modifier.fillMaxWidth().padding(start = 14.dp), verticalAlignment = Alignment.CenterVertically) {
                 Text(lang.ifBlank { "code" }.lowercase(), color = Muted, fontSize = 12.sp, fontFamily = FontFamily.Monospace, modifier = Modifier.weight(1f))
                 Text(tr(R.string.rc_lines, code.lines().size), color = Muted.copy(alpha = .7f), fontSize = 11.sp)
-                val cctx = androidx.compose.ui.platform.LocalContext.current
+                val cctx = wrapCtx
+                IconButton({ wrap = !wrap }) { Icon(Icons.Outlined.WrapText, tr(R.string.cp_code_wrap), tint = if (wrap) Ink else Muted, modifier = Modifier.size(18.dp)) }
                 IconButton({ shareCode(cctx, code, lang) }) { Icon(Icons.Outlined.IosShare, if (Lang.en) "Share as file" else "شارك كملف", tint = Muted, modifier = Modifier.size(18.dp)) }
                 IconButton({ clip.setText(AnnotatedString(code)); copied = true; android.widget.Toast.makeText(cctx, if (Lang.en) "Copied · ${code.lines().size} lines" else "انسخ · ${code.lines().size} سطر", android.widget.Toast.LENGTH_SHORT).show() }) { Icon(if (copied) Icons.Outlined.Check else Icons.Outlined.ContentCopy, tr(R.string.s_eb32f766), tint = Muted, modifier = Modifier.size(18.dp)) } }
             NajeDivider()
@@ -298,7 +308,10 @@ private val KW = Regex("\\b(fun|val|var|class|object|if|else|when|for|while|retu
                 if (scroll.canScrollBackward) drawRect(Brush.horizontalGradient(listOf(edge, edge.copy(alpha = 0f)), endX = w), size = androidx.compose.ui.geometry.Size(w, size.height))
                 if (scroll.canScrollForward) drawRect(Brush.horizontalGradient(listOf(edge.copy(alpha = 0f), edge), startX = size.width - w, endX = size.width), topLeft = androidx.compose.ui.geometry.Offset(size.width - w, 0f), size = androidx.compose.ui.geometry.Size(w, size.height))
             }) {
-                SelectionContainer { Text(highlight(code), Modifier.horizontalScroll(scroll).padding(14.dp), fontFamily = FontFamily.Monospace, fontSize = 13.sp, lineHeight = 20.sp, color = Ink, softWrap = false) }
+                SelectionContainer {
+                    val textMod = if (wrap) Modifier.padding(14.dp) else Modifier.horizontalScroll(scroll).padding(14.dp)
+                    Text(highlight(code), textMod, fontFamily = FontFamily.Monospace, fontSize = 13.sp, lineHeight = 20.sp, color = Ink, softWrap = wrap)
+                }
             }
         }
     }

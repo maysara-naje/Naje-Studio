@@ -613,6 +613,7 @@ fun ChatScreen(preview: Boolean, draft: String = "", sample: List<Msg> = emptyLi
     }
 
     val steer = remember { mutableStateListOf<String>() }; var liveMission by remember { mutableStateOf<String?>(null) }; var quote by remember { mutableStateOf<Msg?>(null) }; var pendingEdit by remember { mutableStateOf<Msg?>(null) }; var composerBeforeEdit by remember { mutableStateOf<String?>(null) }; var autoRun by remember { mutableStateOf<Long?>(null) }; var hl by remember { mutableStateOf<Long?>(null) }
+    LaunchedEffect(QuoteBus.pending) { QuoteBus.pending?.let { quote = Msg("assistant", it); QuoteBus.take(); ComposerFocus.request() } }
     LaunchedEffect(hl) { if (hl != null) { kotlinx.coroutines.delay(1400); hl = null } }
     fun clearPendingUsers() {
         for (idx in msgs.indices) {
@@ -633,7 +634,7 @@ fun ChatScreen(preview: Boolean, draft: String = "", sample: List<Msg> = emptyLi
         }
         if (!preview && studioLocked(studio?.id ?: chatType)) { PayGate.show = true; return }
         val qMsg = if (busy) null else quote
-        val t = if (qMsg != null) "> " + qMsg.text.take(600).replace("\n", "\n> ") + "\n\n" + raw else raw
+        val t = buildQuotedPrompt(qMsg?.text?.take(600), raw)
         if (busy) {
             // Queued while work is running: show as pending under the user bubble; never insert auto/system ack replies.
             msgs.add(Msg("user", t, kind = "pending")); input = ""
@@ -1756,7 +1757,10 @@ fun ChatScreen(preview: Boolean, draft: String = "", sample: List<Msg> = emptyLi
                 if (i == 0 || dayLabel(m.at) != dayLabel(msgs[i - 1].at)) {
                     Text(dayLabel(m.at), Modifier.fillMaxWidth().padding(vertical = 6.dp), color = Muted, fontSize = 12.sp, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
                 }
-                CompositionLocalProvider(LocalMsgId provides m.id) {
+                CompositionLocalProvider(LocalMsgId provides m.id,
+                    LocalQueuedActions provides rememberQueuedActions(msgs, held, held,
+                        onStop = { turnJob?.cancel(); busy = false; detached = false; liveMission = null; activeMissionTitle = ""; activeMissionLiveStatus = "" },
+                        sendNow = { text -> send(text) })) {
                     MessageShell(m, hl == m.id, onReply = { quote = it; ComposerFocus.request() }, onQuoteTap = { qid -> val i2 = msgs.indexOfFirst { it.id == qid }; if (i2 >= 0) { hl = qid; scope.launch { list.animateScrollToItem(i2) } } }, onRegenerate = null, onEdit = if (m.role == "user") ({ busy = false; composerBeforeEdit = input; pendingEdit = m; input = m.text; ComposerFocus.request() }) else null, tapBar = !isBlackBubbleStudio && (isBuildOrUi || isDeveloper), onAssistantTap = if (isBlackBubbleStudio) ({ activeBubbleBar.value = if (activeBubbleBar.value == m.id) null else m.id }) else null) {
                         MessageView(
                             m,
@@ -2451,6 +2455,7 @@ fun MessageView(m: Msg, busy: Boolean, onQuick: (String) -> Unit, onApprove: () 
                     Icon(Icons.Outlined.Schedule, null, Modifier.size(12.dp), tint = Muted)
                     Text(if (Lang.en) "Pending…" else "بانتظار الإرسال…", color = Muted, fontSize = 11.sp)
                 }
+                QueuedMessageInline(m.text)
             }
         }
         return

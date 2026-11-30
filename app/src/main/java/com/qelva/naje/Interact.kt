@@ -381,7 +381,7 @@ fun firstEmojiGrapheme(raw: String): String? {
     var armed by remember { mutableStateOf(false) }; var rawDrag by remember { mutableFloatStateOf(0f) }
     var reactionInfoEmoji by remember { mutableStateOf<String?>(null) }
     var emojiPickerOpen by remember { mutableStateOf(false) }
-    var sheet by remember { mutableStateOf(PreviewFlags.screen == "react" && m.role == "assistant" && m.text.isNotBlank() && !sheetShown.also { if (PreviewFlags.screen == "react" && m.role == "assistant") sheetShown = true }) }; var select by remember { mutableStateOf(false) }; var showTime by remember { mutableStateOf(false) }
+    var sheet by remember { mutableStateOf(PreviewFlags.screen == "react" && m.role == "assistant" && m.text.isNotBlank() && !sheetShown.also { if (PreviewFlags.screen == "react" && m.role == "assistant") sheetShown = true }) }; var select by remember { mutableStateOf(false) }; var showTime by remember { mutableStateOf(false) }; var report by remember { mutableStateOf(false) }
     val flash by animateFloatAsState(if (highlighted) 1f else 0f, tween(if (highlighted) 120 else 900), label = "hl")
     val user = m.role == "user"
     Box(Modifier.fillMaxWidth().background(Tw.ink.copy(alpha = .06f * flash), RoundedCornerShape(16.dp))) {
@@ -487,12 +487,13 @@ fun firstEmojiGrapheme(raw: String): String? {
             onDismiss = { emojiPickerOpen = false },
         )
     }
-    if (sheet) MsgSheet(m, { sheet = false }, { onReply(m) }, { select = true }, onRegenerate, onEdit, onMoreEmojis = { sheet = false; emojiPickerOpen = true })
-    if (select) AlertDialog({ select = false }, confirmButton = { TextButton({ select = false }) { Text(tr(R.string.ix_done)) } }, text = { SelectionContainer { Text(m.text, color = Tw.ink) } })
+    if (sheet) MsgSheet(m, { sheet = false }, { onReply(m) }, { select = true }, onRegenerate, onEdit, onMoreEmojis = { sheet = false; emojiPickerOpen = true }, onReport = { report = true })
+    if (select) QuoteSelectDialog(m.text, onDismiss = { select = false }) { QuoteBus.request(it); select = false }
+    if (report) ReportSheet(chatId = CurrentChat.id?.takeIf { it.isNotBlank() }, messageId = m.remoteId ?: m.id.toString(), dismiss = { report = false })
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
-@Composable private fun MsgSheet(m: Msg, dismiss: () -> Unit, reply: () -> Unit, select: () -> Unit, regen: (() -> Unit)?, edit: (() -> Unit)?, onMoreEmojis: () -> Unit = {}) {
+@Composable private fun MsgSheet(m: Msg, dismiss: () -> Unit, reply: () -> Unit, select: () -> Unit, regen: (() -> Unit)?, edit: (() -> Unit)?, onMoreEmojis: () -> Unit = {}, onReport: (() -> Unit)? = null) {
     val ctx = LocalContext.current; val clip = LocalClipboardManager.current
     ModalBottomSheet(dismiss, containerColor = Tw.surface900, dragHandle = { NajeGrabber() }) { Column(Modifier.padding(horizontal = 16.dp).padding(bottom = 20.dp)) {
         Text(fmtTime(m.at), color = Tw.muted, fontSize = 12.sp, modifier = Modifier.align(Alignment.CenterHorizontally).padding(bottom = 12.dp))
@@ -517,6 +518,7 @@ fun firstEmojiGrapheme(raw: String): String? {
             if (m.role != "user") edit?.let { act(Icons.Outlined.Edit, tr(R.string.s_2b6ec16b), go = it) }
             act(Icons.Outlined.Share, tr(R.string.s_81a50c9d)) { ctx.startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, m.text), null)) }
             act(if (Reactions.marks[m.id] == true) Icons.Outlined.BookmarkRemove else Icons.Outlined.BookmarkBorder, tr(if (Reactions.marks[m.id] == true) R.string.ix_unmark else R.string.ix_mark)) { Reactions.marks[m.id] = Reactions.marks[m.id] != true }
+            if (m.role == "assistant") onReport?.let { act(Icons.Outlined.Flag, tr(R.string.cp_report), go = it) }
         }
         Spacer(Modifier.height(8.dp))
         Column(Modifier.clip(RoundedCornerShape(16.dp)).background(Tw.surface900).border(1.dp, Tw.border90, RoundedCornerShape(16.dp))) {

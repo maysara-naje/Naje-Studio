@@ -189,7 +189,7 @@ class BotVaultAndApprovalsTest {
     val composeRule = createComposeRule()
 
     @Test
-    @GraphicsMode(GraphicsMode.NATIVE)
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
     @Config(sdk = [33])
     fun approvalAndDraftCardsRenderRtlAndSubmitEditedDraft() {
         Lang.en = false
@@ -220,7 +220,7 @@ class BotVaultAndApprovalsTest {
     }
 
     @Test
-    @GraphicsMode(GraphicsMode.NATIVE)
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
     @Config(sdk = [33])
     fun vaultLockGateAndSecureFormCardRenderInArabicRtl() {
         Lang.en = false

@@ -45,7 +45,10 @@ import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.unit.Density
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
@@ -97,15 +100,17 @@ val NajeType = Typography().let { t -> fun androidx.compose.ui.text.TextStyle.c(
 enum class Tab(private val k: Int) { Chat(R.string.s_4447dd0d), Studios(R.string.s_70f1b78c), Files(R.string.s_340ba91b), Account(R.string.s_c0f5269a); val label: String get() = tr(k) }
 
 class MainActivity : ComponentActivity() {
-    override fun attachBaseContext(base: android.content.Context) { super.attachBaseContext(L10n.wrap(base)) }
+    private var skipEntry = false
+    override fun attachBaseContext(base: android.content.Context) { L10n.adopt(base); super.attachBaseContext(L10n.wrap(base)) }
 
     /** Every time the app comes to the front: wake the server (and refresh the sign-in token) before the first message. */
     override fun onStart() { super.onStart(); if (!BuildConfig.DEBUG || intent?.getBooleanExtra("preview", false) != true) Backend.warm() }
+    override fun onPause() { super.onPause(); NajeWidget.refresh(this) }
 
     override fun onCreate(s: Bundle?) {
         installSplashScreen(); super.onCreate(s); enableEdgeToEdge(); Billing.init(this)
         Backend.init(this)
-        LastChat.recreated = (s != null)
+        LastChat.recreated = (s != null); skipEntry = s != null
         // Debug-only preview mode: renders auth-gated screens with clearly-marked sample data (for screenshots).
         val preview = BuildConfig.DEBUG && intent.getBooleanExtra("preview", false)
         val args = StartArgs(intent.getStringExtra("screen"), intent.getStringExtra("studio"), intent.getStringExtra("draft").orEmpty(),
@@ -122,6 +127,7 @@ class MainActivity : ComponentActivity() {
             return
         }
         (i?.getStringExtra("naje_link") ?: i?.getStringExtra("url"))?.let { DeepLink.pending.value = it }
+        if (skipEntry) skipEntry = false else SystemEntry.consume(this, i)
     }
 }
 
@@ -160,10 +166,19 @@ data class StartArgs(val screen: String? = null, val studio: String? = null, val
 @Composable
 fun NajeRoot(preview: Boolean, args: StartArgs) {
     val ctx = LocalContext.current
-    remember { Prefs.hydrate(ctx) }
+    // A recreated activity can start before this composition's lifecycle observer exists, so check once here too.
+    remember { Prefs.hydrate(ctx); AppLock.onForeground(preview) }
     WorkKeeper.Watch()
     var theme by remember { mutableStateOf(Local.theme(ctx)) }
     val dark = args.dark ?: when (theme) { "dark" -> true; "light" -> false; else -> isSystemInDarkTheme() }
+    // Edge-to-edge picks icon color from the system theme; the app theme can differ, so keep the bars legible.
+    val barHost = LocalView.current
+    SideEffect {
+        val window = ctx.findActivity()?.window ?: return@SideEffect
+        val bars = androidx.core.view.WindowCompat.getInsetsController(window, barHost)
+        bars.isAppearanceLightStatusBars = !dark
+        bars.isAppearanceLightNavigationBars = !dark
+    }
     // DETAILS #211 — pause ink motion when the activity leaves the foreground
     val life = androidx.compose.ui.platform.LocalLifecycleOwner.current.lifecycle
     DisposableEffect(life) {
@@ -172,8 +187,9 @@ fun NajeRoot(preview: Boolean, args: StartArgs) {
                 androidx.lifecycle.Lifecycle.Event.ON_START -> {
                     MotionClock.foreground = true
                     if (!preview) BgGenJobs.nudge(ctx)
+                    AppLock.onForeground(preview)
                 }
-                androidx.lifecycle.Lifecycle.Event.ON_STOP -> { MotionClock.foreground = false; if (!preview) LastChat.markLeft(ctx) }
+                androidx.lifecycle.Lifecycle.Event.ON_STOP -> { MotionClock.foreground = false; if (!preview) LastChat.markLeft(ctx); AppLock.onBackground(ctx.findActivity(), preview) }
                 else -> {}
             }
         }
@@ -183,7 +199,8 @@ fun NajeRoot(preview: Boolean, args: StartArgs) {
     CompositionLocalProvider(LocalLayoutDirection provides (if (Lang.en) LayoutDirection.Ltr else LayoutDirection.Rtl), LocalStill provides preview) {
         val scheme = if (dark) DarkC else LightC
         MaterialTheme(colorScheme = scheme, typography = NajeType) {
-            CompositionLocalProvider(androidx.compose.material3.LocalRippleConfiguration provides null, androidx.compose.foundation.LocalIndication provides NajePress) {
+            val sysDensity = LocalDensity.current
+            CompositionLocalProvider(androidx.compose.material3.LocalRippleConfiguration provides null, androidx.compose.foundation.LocalIndication provides NajePress, LocalDensity provides Density(sysDensity.density, fontScale = AppScale.appliedFontScale(sysDensity.fontScale))) {
             Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
                 if (PayGate.show) PaywallSheet { PayGate.show = false; PayGate.reason = null }
                 ViewerHost()
@@ -194,8 +211,10 @@ fun NajeRoot(preview: Boolean, args: StartArgs) {
                     preview && args.screen == "motion" -> MotionFrames()
                     preview && args.screen == "blocks" -> BlocksPreview()
                     preview && args.screen?.startsWith("reply") == true -> ReplyPreview(args.screen!!)
+                    preview && args.screen == "appearance" -> AppearanceScreen(true, theme, { theme = it; Local.setTheme(ctx, it) }) {}
                     preview -> App(preview, args, theme) { theme = it; Local.setTheme(ctx, it) }
-                    else -> OnboardingGate { App(preview, args, theme) { theme = it; Local.setTheme(ctx, it) } } } }
+                    else -> OnboardingGate { App(preview, args, theme) { theme = it; Local.setTheme(ctx, it) } } }
+                AppLock.Host(preview) }
             }
         }
     }
@@ -347,6 +366,18 @@ fun App(preview: Boolean, a: StartArgs, theme: String, setTheme: (String) -> Uni
             if (!preview) LastChat.save(ctxApp, null, type, null, null, Tab.Chat.name, pendingNew = true)
         }
     }
+    SystemEntry.Bind(
+        onChat = { d -> SystemEntry.afterLeave { ShareIntake.armPending(); newChat("text", d) } },
+        onImagine = { SystemEntry.afterLeave { newChat("image") } },
+        onVoice = { SystemEntry.afterLeave { newChat("text"); LiveCall.open = true } },
+        onCamera = { SystemEntry.afterLeave { SystemEntry.requestCamera(); newChat("text") } },
+        onSettings = { go(Tab.Account) },
+        onMemory = { go(Tab.Account); SystemEntry.requestMemory() },
+        onBot = { botOpen = null to "new" },
+        onFocus = { SystemEntry.afterLeave { newChat("text") } },
+        onHome = { botOpen = null; studioId = null; studioChatId = null; openChatId = null; openChatType = null; liveChatId = null; restoredChatId = null; tabName = Tab.Chat.name },
+        onOpenText = { id, ty -> openSaved(id, ty) },
+    )
     val drawerOpen = drawer.targetValue == DrawerValue.Open
     // G1-049 / G1-071: Keep Android's own drawer sheet design with spring(damping=30, stiffness=300) feel.
     val dock by animateFloatAsState(if (drawerOpen) 1f else 0f, DrawerSheetSpring, label = "dock")
@@ -493,8 +524,8 @@ fun App(preview: Boolean, a: StartArgs, theme: String, setTheme: (String) -> Uni
         SetIcon(icon)
         Spacer(Modifier.width(12.dp))
         Column(Modifier.weight(1f)) {
-            Text(label, color = Ink, fontSize = 15.sp, fontWeight = FontWeight.Medium, maxLines = 1)
-            if (sub.isNotBlank()) Text(sub, color = W.muted, fontSize = 12.sp)
+            Text(label, color = Ink, fontSize = 15.sp, fontWeight = FontWeight.Medium, maxLines = 2, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+            if (sub.isNotBlank()) Text(sub, color = W.muted, fontSize = 12.sp, lineHeight = 18.sp, maxLines = 2, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
         }
         if (onClick != null) Icon(if (Lang.en) Icons.Outlined.ChevronRight else Icons.Outlined.ChevronLeft, null, Modifier.size(18.dp), tint = W.muted)
     }
@@ -1132,6 +1163,7 @@ fun fmtTime(ms: Long): String = keepLatn(SimpleDateFormat(tr(R.string.s_ac20e283
             SetDivider()
             SetRow(tr(R.string.lang_title), Icons.Outlined.Language, if (Lang.en) tr(R.string.lang_en) else tr(R.string.lang_ar))
             WSeg(listOf("ar" to tr(R.string.lang_ar), "en" to tr(R.string.lang_en)), if (Lang.en) "en" else "ar", Modifier.padding(start = 16.dp, end = 16.dp, bottom = 14.dp)) { k -> if ((k == "en") != Lang.en) L10n.set(ctx, k) }
+            AppearanceSettingsRow(theme, setTheme, preview)
         }
         SetLabel(if (Lang.en) "Feel" else "الإحساس")
         SetCard {
@@ -1140,6 +1172,7 @@ fun fmtTime(ms: Long): String = keepLatn(SimpleDateFormat(tr(R.string.s_ac20e283
             SetToggle(if (Lang.en) "Reduce motion" else "تقليل الحركة", Icons.Outlined.Animation, rm) { rm = it; Prefs.setReduceMotion(ctx, it); Prefs.reduceMotionOn = it }
             SetDivider()
             SetToggle(if (Lang.en) "Haptics" else "الاهتزاز عند اللمس", Icons.Outlined.Vibration, hap) { hap = it; Prefs.setHaptics(ctx, it); Prefs.hapticsOn = it }
+            SystemEntry.AssistantSettingsRow()
         }
         SetLabel(if (Lang.en) "About Naje" else "عن ناجي")
         SetCard {

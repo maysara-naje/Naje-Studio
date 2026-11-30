@@ -136,12 +136,28 @@ object Prefs {
     fun setReduceMotion(c: Context, v: Boolean) = p(c).edit().putBoolean("reduce_motion", v).apply()
     fun haptics(c: Context) = p(c).getBoolean("haptics", true)
     fun setHaptics(c: Context, v: Boolean) = p(c).edit().putBoolean("haptics", v).apply()
+    /** App text scale (0.85–1.5). Multiplies the system font scale. */
+    fun textScale(c: Context) = AppScale.nearest(p(c).getFloat("text_scale", 1f))
+    fun setTextScale(c: Context, v: Float) = p(c).edit().putFloat("text_scale", AppScale.nearest(v)).apply()
+    /** Code-block line wrap. Stored for the chat reader; not applied in this change. */
+    fun codeWrap(c: Context) = p(c).getBoolean("code_wrap", false)
+    fun setCodeWrap(c: Context, v: Boolean) = p(c).edit().putBoolean("code_wrap", v).apply()
+    fun appLock(c: Context) = p(c).getBoolean("app_lock", false)
+    fun setAppLock(c: Context, v: Boolean) = p(c).edit().putBoolean("app_lock", v).apply()
+    fun hideRecents(c: Context) = p(c).getBoolean("hide_recents", false)
+    fun setHideRecents(c: Context, v: Boolean) = p(c).edit().putBoolean("hide_recents", v).apply()
+    /** Local Naje-memory switch. No server setting exists, so this is not sent. */
+    fun najeMemory(c: Context) = p(c).getBoolean("naje_memory", true)
+    fun setNajeMemory(c: Context, v: Boolean) = p(c).edit().putBoolean("naje_memory", v).apply()
     /** Runtime mirrors so non-Compose call sites (Haptic) stay cheap. */
     @JvmField var reduceMotionOn = false
     @JvmField var hapticsOn = true
     fun hydrate(c: Context) {
         reduceMotionOn = reduceMotion(c)
         hapticsOn = haptics(c)
+        AppScale.hydrate(c)
+        AppLock.hydrate(c)
+        PrivacyControls.hydrate(c)
         migrateLegacyBuildRecords(c)
     }
     fun livePersona(c: Context) = p(c).getString("live_persona", "assistant") ?: "assistant"

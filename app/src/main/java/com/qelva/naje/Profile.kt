@@ -33,11 +33,13 @@ private fun p(ctx: Context, k: String) = WebData.t(ctx, "shell.profile.$k")
     val prefs = remember { ctx.getSharedPreferences("naje", Context.MODE_PRIVATE) }
     var msg by remember { mutableStateOf<Pair<String, Boolean>?>(null) }
     var form by remember { mutableStateOf(if (preview && PreviewFlags.sub in listOf("password", "pricing")) PreviewFlags.sub else "") }
+    SystemEntry.bindMemory { form = "memory" }
     var busy by remember { mutableStateOf(false) }
     val user = Backend.auth?.currentUser
     val hasPassword = preview || user?.providerData?.any { it.providerId == "password" } == true
     var cur by remember { mutableStateOf("") }; var n1 by remember { mutableStateOf("") }; var n2 by remember { mutableStateOf("") }; var mail by remember { mutableStateOf("") }
     var del by remember { mutableIntStateOf(0) }
+    PrivacyControls.bindDelete { del = 1 }
 
     Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp).animateContentSize()) {
         Text(p(ctx, "credentialsHint"), color = Muted, fontSize = 13.sp, modifier = Modifier.padding(top = 18.dp, bottom = 6.dp))

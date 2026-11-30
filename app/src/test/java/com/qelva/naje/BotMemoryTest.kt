@@ -3,6 +3,7 @@ package com.qelva.naje
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -288,7 +289,7 @@ class BotMemoryUiTest {
         var rejectedIds = mutableListOf<String>()
 
         rule.setContent {
-            NajeTheme(dark = false) {
+            MaterialTheme(colorScheme = LightC, typography = NajeType) {
                 CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
                     var selectedType by remember { mutableStateOf<BotMemoryType?>(null) }
                     var suggestions by remember { mutableStateOf(sampleBotMemorySuggestions()) }
@@ -353,7 +354,7 @@ class BotMemoryUiTest {
         var resumedTaskId: String? = null
 
         rule.setContent {
-            NajeTheme(dark = false) {
+            MaterialTheme(colorScheme = LightC, typography = NajeType) {
                 CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
                     var filter by remember { mutableStateOf(BotTaskFilter.ALL) }
                     Column(Modifier.fillMaxSize().padding(8.dp)) {

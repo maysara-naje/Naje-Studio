@@ -1,0 +1,243 @@
+package com.qelva.naje
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.outlined.ArrowBack
+import androidx.compose.material.icons.outlined.FormatSize
+import androidx.compose.material.icons.outlined.Palette
+import androidx.compose.material.icons.outlined.RestartAlt
+import androidx.compose.material.icons.outlined.WrapText
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.Slider
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
+import androidx.compose.material3.SwitchDefaults
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
+
+/** One settings row. The screen itself lives here so MainActivity only adds the call. */
+@Composable
+fun AppearanceSettingsRow(theme: String, setTheme: (String) -> Unit, preview: Boolean) {
+    var open by rememberSaveable { mutableStateOf(false) }
+    val pct = AppScale.percent()
+    SetDivider()
+    SetRow(
+        if (Lang.en) "Appearance" else "المظهر",
+        Icons.Outlined.Palette,
+        if (Lang.en) "Text $pct%" else "حجم النص $pct%",
+    ) { open = true }
+    if (open) {
+        Dialog(
+            onDismissRequest = { open = false },
+            properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false),
+        ) {
+            Surface(Modifier.fillMaxSize(), color = Paper) {
+                AppearanceScreen(preview, theme, setTheme) { open = false }
+            }
+        }
+    }
+}
+
+@Composable
+fun AppearanceScreen(preview: Boolean, theme: String, setTheme: (String) -> Unit, onDismiss: () -> Unit) {
+    if (preview) {
+        PreviewFlags.screen = "appearance"
+        PreviewFlags.preview = true
+    }
+    val ctx = LocalContext.current
+    Column(
+        Modifier
+            .fillMaxSize()
+            .najeCanvas()
+            .statusBarsPadding()
+            .navigationBarsPadding()
+            .verticalScroll(rememberScrollState())
+            .padding(horizontal = 16.dp)
+            .padding(bottom = 28.dp)
+            .testTag("appearance_screen"),
+    ) {
+        Row(Modifier.fillMaxWidth().heightIn(min = 56.dp), verticalAlignment = Alignment.CenterVertically) {
+            IconButton({ onDismiss() }, Modifier.size(48.dp).testTag("appearance_back")) {
+                Icon(Icons.AutoMirrored.Outlined.ArrowBack, if (Lang.en) "Back" else "رجوع", tint = Ink)
+            }
+            Text(
+                if (Lang.en) "Appearance" else "المظهر",
+                color = Ink, fontSize = 20.sp, fontWeight = FontWeight.Bold,
+                maxLines = 1, overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f).padding(start = 4.dp),
+            )
+            TextButton(
+                { AppScale.reset(ctx, setTheme) },
+                Modifier.heightIn(min = 48.dp).testTag("appearance_reset"),
+            ) {
+                Icon(Icons.Outlined.RestartAlt, null, Modifier.size(18.dp), tint = Ink)
+                Spacer(Modifier.width(4.dp))
+                Text(if (Lang.en) "Reset" else "إعادة ضبط", color = Ink, fontWeight = FontWeight.SemiBold)
+            }
+        }
+
+        SetLabel(if (Lang.en) "Theme" else "الثيم")
+        SetCard(Modifier.padding(horizontal = 12.dp, vertical = 12.dp)) {
+            AppearanceSeg(
+                listOf(
+                    "system" to tr(R.string.s_f3d8cfb6),
+                    "light" to tr(R.string.s_f9d987e7),
+                    "dark" to tr(R.string.s_31546428),
+                ),
+                theme,
+            ) { setTheme(it) }
+        }
+
+        SetLabel(if (Lang.en) "Text size" else "حجم النص")
+        SetCard(Modifier.padding(horizontal = 16.dp, vertical = 14.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Icon(Icons.Outlined.FormatSize, null, Modifier.size(18.dp), tint = Muted)
+                Spacer(Modifier.width(8.dp))
+                Text(if (Lang.en) "Text size" else "حجم النص", Modifier.weight(1f), color = Ink, fontWeight = FontWeight.Medium)
+                Text("${AppScale.percent()}%", color = Muted, fontSize = 13.sp)
+            }
+            val sample = if (Lang.en) "A" else "أ"
+            Row(Modifier.fillMaxWidth().padding(top = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+                Text(sample, color = Muted, fontSize = 12.sp)
+                Slider(
+                    value = AppScale.indexOf(AppScale.scale).toFloat(),
+                    onValueChange = { AppScale.setStep(ctx, kotlin.math.round(it).toInt()) },
+                    valueRange = 0f..(AppScale.STEPS.size - 1).toFloat(),
+                    steps = AppScale.STEPS.size - 2,
+                    modifier = Modifier.weight(1f).heightIn(min = 48.dp).padding(horizontal = 8.dp).testTag("text_scale_slider"),
+                )
+                Text(sample, color = Ink, fontSize = 22.sp)
+            }
+        }
+
+        SetLabel(if (Lang.en) "Preview" else "معاينة")
+        SetCard(Modifier.padding(14.dp).heightIn(min = 160.dp)) {
+            Text(if (Lang.en) "Preview" else "معاينة", color = Muted, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+            PreviewBubble(user = true, "لخّصلي الاجتماع باختصار")
+            PreviewBubble(user = false, "الاجتماع غطّى ثلاث نقاط: الميزانية، الموعد، والخطوة الجاية.")
+            PreviewBubble(user = true, "Summarize the meeting in a few lines.")
+            PreviewBubble(user = false, "The meeting covered budget, timing, and the next step.")
+        }
+
+        SetLabel(if (Lang.en) "Reading" else "القراءة")
+        SetCard {
+            AppearanceToggle(
+                if (Lang.en) "Wrap code lines" else "التفاف أسطر الكود",
+                if (Lang.en) "Long code lines wrap instead of scrolling sideways" else "الأسطر الطويلة تلتف بدل التمرير جانبياً",
+                Icons.Outlined.WrapText,
+                AppScale.codeWrap,
+                "code_wrap_toggle",
+            ) { AppScale.setCodeWrap(ctx, it) }
+        }
+
+        AppLock.SettingsSection(preview)
+        PrivacyControls.Section {
+            onDismiss()
+            PrivacyControls.requestDelete()
+        }
+    }
+}
+
+@Composable
+fun AppearanceToggle(label: String, sub: String, icon: ImageVector, on: Boolean, tag: String, set: (Boolean) -> Unit) {
+    Row(
+        Modifier.fillMaxWidth().clickable { set(!on) }.heightIn(min = 64.dp).padding(horizontal = 16.dp, vertical = 10.dp).testTag(tag),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        SetIcon(icon)
+        Spacer(Modifier.width(12.dp))
+        Column(Modifier.weight(1f).heightIn(min = 40.dp), verticalArrangement = Arrangement.Center) {
+            Text(label, color = Ink, fontSize = 15.sp, fontWeight = FontWeight.Medium)
+            if (sub.isNotBlank()) Text(sub, color = W.muted, fontSize = 12.sp, lineHeight = 18.sp, modifier = Modifier.padding(top = 2.dp))
+        }
+        Spacer(Modifier.width(8.dp))
+        Switch(
+            on, set,
+            colors = SwitchDefaults.colors(
+                checkedTrackColor = W.ink, checkedThumbColor = W.inverse,
+                uncheckedTrackColor = W.zinc100, uncheckedBorderColor = W.line, uncheckedThumbColor = W.muted,
+            ),
+        )
+    }
+}
+
+@Composable
+private fun AppearanceSeg(opts: List<Pair<String, String>>, sel: String, onSel: (String) -> Unit) {
+    Row(
+        Modifier.fillMaxWidth().heightIn(min = 48.dp).clip(RoundedCornerShape(12.dp)).background(W.zinc100).padding(3.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        opts.forEach { (k, l) ->
+            val on = k == sel
+            Box(
+                Modifier.weight(1f).heightIn(min = 44.dp).clip(RoundedCornerShape(9.dp))
+                    .background(if (on) W.ink else androidx.compose.ui.graphics.Color.Transparent)
+                    .clickable { onSel(k) }
+                    .semantics { selected = on }
+                    .padding(horizontal = 6.dp, vertical = 8.dp),
+                contentAlignment = Alignment.Center,
+            ) {
+                Text(l, color = if (on) W.inverse else W.icon, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, textAlign = TextAlign.Center)
+            }
+        }
+    }
+}
+
+@Composable
+private fun PreviewBubble(user: Boolean, text: String) {
+    Column(
+        Modifier.fillMaxWidth().padding(top = 8.dp),
+        horizontalAlignment = if (user) Alignment.End else Alignment.Start,
+    ) {
+        Text(
+            text,
+            Modifier.widthIn(max = 300.dp).heightIn(min = 44.dp)
+                .clip(RoundedCornerShape(16.dp))
+                .background(if (user) UserBubbleBg else W.zinc100)
+                .padding(horizontal = 14.dp, vertical = 10.dp),
+            color = Ink, fontSize = 15.sp, lineHeight = 22.sp,
+            style = androidx.compose.ui.text.TextStyle(
+                textDirection = androidx.compose.ui.text.style.TextDirection.Content,
+            ),
+        )
+    }
+}

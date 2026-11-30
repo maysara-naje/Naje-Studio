@@ -565,6 +565,7 @@ fun WebChatScreen(preview: Boolean, type: String, draft: String = "", sample: Li
         if (androidx.core.content.ContextCompat.checkSelfPermission(ctx, android.Manifest.permission.CAMERA) == android.content.pm.PackageManager.PERMISSION_GRANTED) showFullScreenCamera = true
         else camPerm.launch(android.Manifest.permission.CAMERA)
     }
+    SystemEntry.bindComposer(onText = { input = it }, onFile = { takeUri(it, if (Lang.en) "File" else "ملف", "application/octet-stream") }, onCamera = { openCamera() })
     val dictation = rememberNajeDictation(input, ::setInput)
     /** Naje Lite instant layer: model-chosen emoji reaction on the user's message (never inserts auto/system-like ack replies). */
     fun converseTurn(um: Msg, raw: String, starting: Boolean = false, running: Boolean = false, show: Boolean = true, reactionOnly: Boolean = false) = AppScope.scope.launch {

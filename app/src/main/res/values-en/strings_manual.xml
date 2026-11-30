@@ -157,4 +157,19 @@
     <string name="id_retry">Retry</string>
     <string name="id_safe">Safe area</string>
     <string name="id_again">Generate another</string>
+  <string name="sys_assist_title">Make Naje your default assistant</string>
+  <string name="sys_assist_sub">A long-press on Home opens Naje</string>
+  <string name="sys_assist_unavailable">Couldn\'t open assistant settings from here</string>
+  <string name="sys_assist_label">Naje</string>
+  <string name="sys_shortcut_new">New chat</string>
+  <string name="sys_shortcut_voice">Voice</string>
+  <string name="sys_shortcut_camera">Camera</string>
+  <string name="sys_shortcut_imagine">Make an image</string>
+  <string name="sys_widget_ask">Ask Naje</string>
+  <string name="sys_widget_voice">Voice</string>
+  <string name="sys_widget_camera">Camera</string>
+  <string name="sys_widget_new">New chat</string>
+  <string name="sys_widget_label">Naje</string>
+  <string name="sys_widget_desc">Ask Naje from the home screen</string>
+  <string name="sys_tile_label">Naje</string>
 </resources>

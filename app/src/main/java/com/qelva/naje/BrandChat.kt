@@ -733,14 +733,19 @@ private fun fmtLabel(f: String) = when (f) { "png" -> "PNG"; "svg" -> "SVG"; "pd
         runCatching { brandPieces(j) }.getOrDefault(emptyList())
     }
     val firstWithImage = pieces.indexOfFirst { it.primary != null }
+    val imageUrls = remember(pieces) {
+        pieces.mapNotNull { it.primary?.url?.takeIf { u -> u.isNotBlank() && !u.equals("null", ignoreCase = true) } }
+    }
+    val useStack = imageUrls.size >= 2 && !selecting
     var editUrl by remember { mutableStateOf<String?>(null) }
     editUrl?.takeIf { it.isNotBlank() }?.let { u -> ImageStudio(u, { editUrl = null }) }
     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+        if (useStack) ImageDeck(imageUrls)
         pieces.forEachIndexed { pi, p ->
             Column(Modifier.fillMaxWidth()) {
                 val pic = p.primary
-                if (pic != null && pic.url.isNotBlank()) {
-                    // Owner note: tapping a design opens the image edit screen.
+                if (pic != null && pic.url.isNotBlank() && !useStack) {
+                    // Owner note: tapping a design opens the image edit screen. A single image stays a normal view.
                     Box(if (selecting && pi == firstWithImage) Modifier else Modifier.clickable { editUrl = pic.url }) {
                         if (pi == firstWithImage) RegionCanvas(pic.url, pic.aspect, region, selecting, onRegion, Modifier)
                         else BrandPic(pic.url, pic.aspect)

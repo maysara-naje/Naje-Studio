@@ -284,32 +284,11 @@ fun webGreeting(hour: Int) = when (hour) { in 4..11 -> if (Lang.en) "Good mornin
     var pi by remember { mutableIntStateOf(if (still) 4 else 0) }
     val subDyPx = with(LocalDensity.current) { 7.dp.roundToPx() }
     LaunchedEffect(still) { if (!still) while (true) { kotlinx.coroutines.delay(4200); pi = (pi + 1) % phrases.size } }
+    // Keep the idle layout on focus and typing; the keyboard may only push or resize this scrollable column.
     BoxWithConstraints(modifier.clipToBounds().fillMaxWidth()) {
     val room = if (maxHeight == Dp.Infinity) 520.dp else maxHeight
     val isWide = maxWidth >= 600.dp
-    androidx.compose.animation.AnimatedContent(typing, transitionSpec = {
-        (androidx.compose.animation.fadeIn(tween(240, easing = MotionEaseOut)) + androidx.compose.animation.slideInVertically(tween(280, easing = MotionEaseOut)) { it / 3 }) togetherWith
-            (androidx.compose.animation.fadeOut(tween(180, easing = MotionEaseOut)) + androidx.compose.animation.slideOutVertically(tween(220, easing = MotionEaseOut)) { -it / 4 })
-    }, label = "pairs") { typingNow ->
-    if (typingNow) Column(Modifier.fillMaxWidth().heightIn(min = room).padding(horizontal = 4.dp, vertical = 4.dp), verticalArrangement = Arrangement.Bottom, horizontalAlignment = Alignment.CenterHorizontally) {
-        Column(Modifier.fillMaxWidth().widthIn(max = 360.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            W_STARTERS.chunked(2).forEach { row ->
-                if (row.size == 1) {
-                    val s = row[0]
-                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Center) {
-                        Box(Modifier.fillMaxWidth(0.5f)) {
-                            StarterChip(if (Lang.en) s.shortEn else s.shortAr, s.icon, ghost = true, fill = true, wide = false) { val p = if (Lang.en) s.pEn else s.pAr; if (s.direct) sendNow(p) else pick(p) }
-                        }
-                    }
-                } else {
-                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        row.forEach { s -> Box(Modifier.weight(1f)) { StarterChip(if (Lang.en) s.shortEn else s.shortAr, s.icon, ghost = true, fill = true, wide = false) { val p = if (Lang.en) s.pEn else s.pAr; if (s.direct) sendNow(p) else pick(p) } } }
-                    }
-                }
-            }
-        }
-    }
-    else Column(Modifier.fillMaxWidth().heightIn(min = room).verticalScroll(rememberScrollState()).padding(horizontal = if (isWide) 16.dp else 4.dp, vertical = 8.dp), verticalArrangement = Arrangement.Center, horizontalAlignment = Alignment.CenterHorizontally) {
+    Column(Modifier.fillMaxWidth().heightIn(min = room).verticalScroll(rememberScrollState()).padding(horizontal = if (isWide) 16.dp else 4.dp, vertical = 8.dp), verticalArrangement = Arrangement.Center, horizontalAlignment = Alignment.CenterHorizontally) {
         Text(
             if (showGreeting) webGreeting(hour) + (if (Lang.en) ", " else "، ") + name
             else if (Lang.en) "How can I help you?" else "كيف بقدر أساعدك؟",
@@ -365,7 +344,6 @@ fun webGreeting(hour: Int) = when (hour) { in 4..11 -> if (Lang.en) "Good mornin
             }
         }
         Spacer(Modifier.height(16.dp))
-    }
     }
     }
 }
@@ -513,8 +491,7 @@ val W_MODES get() = listOf(
         val bg = when {
             on && dark -> Color.White
             on -> Color(0xFF18181B)
-            dark -> Color(0xCC131620)
-            else -> Color(0xDEFFFFFF)
+            else -> Glass.modeChipFill
         }
         val borderCol = when {
             on -> bg
@@ -2426,21 +2403,21 @@ private fun pinShortcut(ctx: android.content.Context, id: String?, title: String
     BoxWithConstraints(modifier.fillMaxWidth()) {
         val isWide = maxWidth >= 600.dp
         Column(
-            Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = if (isWide) 16.dp else 4.dp, vertical = if (typing) 2.dp else 8.dp),
+            Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = if (isWide) 16.dp else 4.dp, vertical = 8.dp),
             verticalArrangement = Arrangement.Center,
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
-            Text(if (en) "Smart Voice Studio" else "استوديو الصوت الذكي", color = Tw.ink, fontSize = if (typing) 20.sp else if (isWide) 36.sp else 24.sp, fontWeight = FontWeight.Normal, textAlign = TextAlign.Center)
+            Text(if (en) "Smart Voice Studio" else "استوديو الصوت الذكي", color = Tw.ink, fontSize = if (isWide) 36.sp else 24.sp, fontWeight = FontWeight.Normal, textAlign = TextAlign.Center)
             Text(
                 if (en) "Write your script for studio audio generation, or enable the dual-speaker icon for automatic turn switching on each new line."
                 else "اكتب النص المطلوب تحويله إلى صوت استوديو، أو فعّل أيقونة الشخصين لإدارة حوار ثنائي بتبديل تلقائي عند كل سطر جديد.",
-                Modifier.padding(top = 6.dp, bottom = if (typing) 8.dp else if (isWide) 24.dp else 12.dp).widthIn(max = if (isWide) 512.dp else 360.dp),
+                Modifier.padding(top = 6.dp, bottom = if (isWide) 24.dp else 12.dp).widthIn(max = if (isWide) 512.dp else 360.dp),
                 color = Tw.muted,
                 fontSize = if (isWide) 14.sp else 12.sp,
                 lineHeight = if (isWide) 21.sp else 18.sp,
                 fontWeight = FontWeight.Medium,
                 textAlign = TextAlign.Center,
-                maxLines = if (typing) 2 else 4,
+                maxLines = 4,
             )
             if (isWide) {
                 FlowRow(Modifier.fillMaxWidth().widthIn(max = 576.dp).padding(vertical = 8.dp), horizontalArrangement = Arrangement.spacedBy(10.dp, Alignment.CenterHorizontally), verticalArrangement = Arrangement.spacedBy(10.dp)) {

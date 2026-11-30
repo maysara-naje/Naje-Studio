@@ -2,6 +2,7 @@ package com.qelva.naje
 
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.contentDescription
 
 import android.content.Context
 import android.content.Intent
@@ -387,7 +388,7 @@ fun firstEmojiGrapheme(raw: String): String? {
         // reply arrow revealed from the reading-start edge
         val p = (abs(off.value) / th).coerceIn(0f, 1f)
         Icon(Icons.AutoMirrored.Outlined.Reply, null, tint = Tw.ink, modifier = Modifier.align(Alignment.CenterStart).padding(start = 6.dp).size(22.dp).alpha(p).scale(.6f + .4f * p + if (armed) .15f else 0f))
-        Column(Modifier.offset { IntOffset(off.value.roundToInt(), 0) }
+        Column(Modifier.fillMaxWidth().offset { IntOffset(off.value.roundToInt(), 0) }
             .pointerInput(m.id) { detectHorizontalDragGestures(
                 onDragStart = { rawDrag = 0f },
                 onDragEnd = { if (armed) onReply(m); armed = false; rawDrag = 0f; scope.launch { off.animateTo(0f, spring(.55f, Spring.StiffnessMedium)) } },
@@ -405,14 +406,19 @@ fun firstEmojiGrapheme(raw: String): String? {
                 ch.consume(); scope.launch { off.snapTo(nv) }
                 val now = abs(nv) >= th; if (now && !armed) hap.performHapticFeedback(HapticFeedbackType.LongPress); armed = now } }
             .combinedClickable(remember { androidx.compose.foundation.interaction.MutableInteractionSource() }, null,
-                // Owner notes: short tap = the message's bottom bar (user: edit/copy; black-bubble chats: tap-below action bar), long press = the reaction bar.
+                // Short tap or long-press on a user message shows Copy / Edit icons nearby. Long press also opens the emoji picker.
                 onClick = {
                     if (!user && onAssistantTap != null) onAssistantTap()
                     else if (user || tapBar) bar = !bar
                     else showTime = !showTime
                 },
-                onLongClick = { hap.performHapticFeedback(HapticFeedbackType.LongPress); react = true }),
-            horizontalAlignment = if (user) Alignment.End else Alignment.Start) {
+                onLongClick = {
+                    hap.performHapticFeedback(HapticFeedbackType.LongPress)
+                    react = true
+                    if (user) bar = true
+                }),
+            ) {
+            Column(Modifier.fillMaxWidth(), horizontalAlignment = if (user) Alignment.End else Alignment.Start) {
             AnimatedVisibility(showTime, enter = fadeIn(tween(200, easing = MotionEaseOut)) + expandVertically(tween(200, easing = MotionEaseOut)), exit = fadeOut(tween(160, easing = MotionEaseOut)) + shrinkVertically(tween(160, easing = MotionEaseOut))) { Text(fmtTime(m.at), color = Tw.muted, fontSize = 11.sp, modifier = Modifier.padding(bottom = 4.dp, start = 4.dp, end = 4.dp)) }
             m.quote?.let { q -> Row(Modifier.padding(bottom = 4.dp).clip(RoundedCornerShape(10.dp)).clickable { m.quoteId?.let(onQuoteTap) }.padding(horizontal = 6.dp, vertical = 3.dp), verticalAlignment = Alignment.CenterVertically) {
                 Icon(Icons.AutoMirrored.Outlined.Reply, null, tint = Tw.muted, modifier = Modifier.size(14.dp))
@@ -436,10 +442,13 @@ fun firstEmojiGrapheme(raw: String): String? {
                 @Composable fun chip(ic: androidx.compose.ui.graphics.vector.ImageVector, l: String, go: () -> Unit) =
                     Row(Modifier.padding(top = 6.dp).pressScale(.97f).clip(RoundedCornerShape(12.dp)).background(Tw.surface900).border(1.dp, Tw.border90, RoundedCornerShape(12.dp)).clickable { go(); bar = false }.padding(horizontal = 10.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
                         Icon(ic, null, tint = Tw.ink, modifier = Modifier.size(15.dp)); Text(l, color = Tw.ink, fontSize = 12.sp, modifier = Modifier.padding(start = 6.dp)) }
+                @Composable fun iconBtn(ic: androidx.compose.ui.graphics.vector.ImageVector, l: String, go: () -> Unit) =
+                    Box(Modifier.padding(top = 6.dp).size(32.dp).pressScale(.92f).clip(RoundedCornerShape(10.dp)).background(Tw.surface900).border(1.dp, Tw.border90, RoundedCornerShape(10.dp)).clickable { go(); bar = false }.semantics { contentDescription = l }, contentAlignment = Alignment.Center) {
+                        Icon(ic, l, tint = Tw.ink, modifier = Modifier.size(16.dp)) }
                 Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     if (user) {
-                        onEdit?.let { chip(Icons.Outlined.Edit, if (Lang.en) "Edit" else "تعديل", it) }
-                        chip(Icons.Outlined.ContentCopy, if (Lang.en) "Copy" else "نسخ") { clip.setText(AnnotatedString(m.text)); android.widget.Toast.makeText(ctx, if (Lang.en) "Copied" else "انتسخ", android.widget.Toast.LENGTH_SHORT).show() }
+                        onEdit?.let { iconBtn(Icons.Outlined.Edit, if (Lang.en) "Edit" else "تعديل", it) }
+                        iconBtn(Icons.Outlined.ContentCopy, if (Lang.en) "Copy" else "نسخ") { clip.setText(AnnotatedString(m.text)); android.widget.Toast.makeText(ctx, if (Lang.en) "Copied" else "انتسخ", android.widget.Toast.LENGTH_SHORT).show() }
                     } else {
                         chip(Icons.Outlined.ContentCopy, if (Lang.en) "Copy" else "نسخ") { clip.setText(AnnotatedString(m.text)); android.widget.Toast.makeText(ctx, if (Lang.en) "Copied" else "انتسخ", android.widget.Toast.LENGTH_SHORT).show() }
                         chip(Icons.Outlined.Share, if (Lang.en) "Share" else "مشاركة") { ctx.startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, m.text), null)) }
@@ -448,11 +457,19 @@ fun firstEmojiGrapheme(raw: String): String? {
                     }
                 }
             }
+            }
             val r = Reactions.map[m.id]
+            // Absolute left of the screen even in RTL — Alignment.Start would mirror under RTL.
             AnimatedVisibility(r != null || Reactions.marks[m.id] == true, enter = scaleIn(spring(.62f, 420f), initialScale = .55f) + fadeIn(androidx.compose.animation.core.tween(160, easing = MotionEaseOut)), exit = scaleOut(targetScale = .7f) + fadeOut(tween(140, easing = MotionEaseOut))) {
-                Row(Modifier.padding(top = 4.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    r?.let { e -> Text(e, fontSize = 14.sp, modifier = Modifier.clip(RoundedCornerShape(12.dp)).background(Tw.surface900).border(1.dp, Tw.border90, RoundedCornerShape(12.dp)).clickable { reactionInfoEmoji = e }.padding(horizontal = 8.dp, vertical = 2.dp)) }
-                    if (Reactions.marks[m.id] == true) Icon(Icons.Outlined.Bookmark, null, tint = Tw.ink, modifier = Modifier.size(16.dp).align(Alignment.CenterVertically)) } } }
+                // Force physical left even under RTL (Alignment.Start / Arrangement.Start would flip).
+                androidx.compose.runtime.CompositionLocalProvider(androidx.compose.ui.platform.LocalLayoutDirection provides LayoutDirection.Ltr) {
+                    Row(Modifier.fillMaxWidth().padding(top = 4.dp), horizontalArrangement = Arrangement.Start, verticalAlignment = Alignment.CenterVertically) {
+                        r?.let { e -> Text(e, fontSize = 14.sp, modifier = Modifier.clip(RoundedCornerShape(12.dp)).background(Tw.surface900).border(1.dp, Tw.border90, RoundedCornerShape(12.dp)).clickable { reactionInfoEmoji = e }.padding(horizontal = 8.dp, vertical = 2.dp)) }
+                        if (Reactions.marks[m.id] == true) Icon(Icons.Outlined.Bookmark, null, tint = Tw.ink, modifier = Modifier.size(16.dp).padding(start = 6.dp))
+                    }
+                }
+            }
+            }
     }
     reactionInfoEmoji?.let { e ->
         ReactionInfoSheet(
@@ -508,16 +525,43 @@ fun firstEmojiGrapheme(raw: String): String? {
     } }
 }
 
+/** Drop [target] and every message after it from [msgs]. Returns the removed list (for remote delete). */
+fun removeFromAndAfter(msgs: MutableList<Msg>, target: Msg): List<Msg> {
+    val i = msgs.indexOfFirst { it.id == target.id }
+    if (i < 0) return emptyList()
+    val dropped = msgs.subList(i, msgs.size).toList()
+    while (msgs.size > i) msgs.removeAt(msgs.size - 1)
+    return dropped
+}
+
+/** Delete persisted message docs when a remote id exists (`messages` collection via fsDelete). */
+suspend fun deleteRemoteMessages(dropped: List<Msg>) {
+    dropped.mapNotNull { it.remoteId?.takeIf { id -> id.isNotBlank() } }.forEach { id ->
+        runCatching { Backend.fsDelete("messages", id) }
+    }
+}
+
 /** Reply preview above the composer. */
-/** Owner note: after editing a message, an «تراجع عن التعديل» button sits above the box until the edited message is sent. */
-@Composable fun EditUndoChip(snapshot: List<Msg>?, onUndo: () -> Unit) = AnimatedVisibility(snapshot != null, enter = expandVertically(spring(.8f)) + fadeIn(tween(240, easing = MotionEaseOut)), exit = shrinkVertically(tween(200, easing = MotionEaseOut)) + fadeOut(tween(180, easing = MotionEaseOut))) {
-    Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp), horizontalArrangement = Arrangement.Center) {
+/** Undo / cancel sits above the box while editing; it restores the previous composer text and exits edit mode without deleting messages. */
+@Composable fun EditUndoChip(visible: Boolean, onUndo: () -> Unit) = AnimatedVisibility(visible, enter = expandVertically(spring(.8f)) + fadeIn(tween(240, easing = MotionEaseOut)), exit = shrinkVertically(tween(200, easing = MotionEaseOut)) + fadeOut(tween(180, easing = MotionEaseOut))) {
+    Column(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+        Text(
+            if (Lang.en) "Editing this message will delete all following messages" else "تعديل هذه الرسالة سيؤدي لحذف كل الرسائل التالية",
+            color = Tw.muted,
+            fontSize = 11.sp,
+            lineHeight = 15.sp,
+            textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+            modifier = Modifier.padding(bottom = 6.dp),
+        )
         Row(Modifier.pressScale(.97f).clip(RoundedCornerShape(999.dp)).background(Tw.surface900).border(1.dp, Tw.border90, RoundedCornerShape(999.dp)).clickable(onClick = onUndo).padding(horizontal = 14.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
             Icon(Icons.AutoMirrored.Outlined.Undo, null, tint = Tw.ink, modifier = Modifier.size(16.dp))
             Text(if (Lang.en) "Undo edit" else "تراجع عن التعديل", color = Tw.ink, fontSize = 13.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.Medium, modifier = Modifier.padding(start = 6.dp))
         }
     }
 }
+
+@Deprecated("Use EditUndoChip(visible, onUndo)", level = DeprecationLevel.HIDDEN)
+@Composable fun EditUndoChip(snapshot: List<Msg>?, onUndo: () -> Unit) = EditUndoChip(snapshot != null, onUndo)
 
 @Composable fun QuoteBar(q: Msg?, dismiss: () -> Unit) = AnimatedVisibility(q != null, enter = expandVertically(spring(.8f)) + fadeIn(tween(240, easing = MotionEaseOut)), exit = shrinkVertically(tween(200, easing = MotionEaseOut)) + fadeOut(tween(180, easing = MotionEaseOut))) {
     val last = remember { mutableStateOf(q) }; if (q != null) last.value = q; val m = last.value ?: return@AnimatedVisibility

@@ -274,7 +274,8 @@ fun WebChatScreen(preview: Boolean, type: String, draft: String = "", sample: Li
         if (type != "video") { showVideoSettings = false; showVideoStudioModal = false }
     }
     val scope = rememberCoroutineScope(); val list = rememberLazyListState()
-    var editUndo by remember { mutableStateOf<List<Msg>?>(null) }
+    var pendingEdit by remember { mutableStateOf<Msg?>(null) }
+    var composerBeforeEdit by remember { mutableStateOf<String?>(null) }
     var quote by remember { mutableStateOf<Msg?>(if (preview && PreviewFlags.screen == "reply") sample.lastOrNull { it.role == "assistant" } else null) }; val queued = remember { mutableStateListOf<String>().apply { if (preview && PreviewFlags.screen == "steer") add(tr(R.string.ix_sample_steer)) } }; var hl by remember { mutableStateOf<Long?>(null) }
     if (preview && PreviewFlags.screen == "steer") LaunchedEffect(Unit) { kotlinx.coroutines.delay(50); list.scrollToItem(maxOf(0, list.layoutInfo.totalItemsCount - 1)); list.scrollBy(4000f) }
     if (preview && PreviewFlags.screen == "react-only") LaunchedEffect(Unit) { sample.lastOrNull { it.role == "user" }?.let { Reactions.map[it.id] = "👍" } }
@@ -593,7 +594,12 @@ fun WebChatScreen(preview: Boolean, type: String, draft: String = "", sample: Li
     fun send(t0: String, resend: Boolean = false, ack: Boolean = false, forceModel: String? = null, asIs: Boolean = false) {
         val raw = t0.trim(); if (raw.isEmpty()) return
         SessionGreeting.shown = true
-        editUndo = null
+        pendingEdit?.let { target ->
+            val dropped = removeFromAndAfter(msgs, target)
+            pendingEdit = null
+            composerBeforeEdit = null
+            if (dropped.isNotEmpty()) AppScope.scope.launch { deleteRemoteMessages(dropped) }
+        }
         if (!preview && studioLocked(type)) { paywall = true; return }
         val queueable = !temp && (type == "text" || type == "general" || type.isBlank()) && files.isEmpty() && editSrc == null && tmpl?.requiresPhoto != true
         if (!preview && !Net.online) {
@@ -1396,7 +1402,7 @@ fun WebChatScreen(preview: Boolean, type: String, draft: String = "", sample: Li
                         LocalReply provides { send(it) },
                     ) { AppearIn(m.id, fromComposer = m.role == "user") { MessageShell(m, hl == m.id, onReply = { quote = it; ComposerFocus.request() }, onQuoteTap = { qid -> val i = msgs.indexOfFirst { it.id == qid }; if (i >= 0) { hl = qid; scope.launch { list.animateScrollToItem(i) } } },
                         onRegenerate = if (last && !busy) ({ val u = msgs.lastOrNull { it.role == "user" }; msgs.remove(m); u?.let { send(it.text, resend = true) } }) else null,
-                        onEdit = if (m.role == "user") ({ if (busy) { job?.cancel(); busy = false; activity = null }; val i = msgs.indexOf(m); if (i >= 0) editUndo = msgs.subList(i, msgs.size).toList(); input = m.text; if (i >= 0) while (msgs.size > i) msgs.removeAt(msgs.size - 1); ComposerFocus.request() }) else null) {
+                        onEdit = if (m.role == "user") ({ if (busy) { job?.cancel(); busy = false; activity = null }; composerBeforeEdit = input; pendingEdit = m; input = m.text; ComposerFocus.request() }) else null) {
                         val retryThis: (() -> Unit)? = if (last && !busy) ({ val u = msgs.lastOrNull { it.role == "user" }; msgs.remove(m); u?.let { send(it.text, resend = true) } }) else null
                         if (m.role == "assistant" && m.text.trimStart().startsWith("__NAJE_ERROR_JSON__:")) {
                             NajeErrorCard(jsonContent = m.text, onRetry = retryThis)
@@ -1552,11 +1558,10 @@ fun WebChatScreen(preview: Boolean, type: String, draft: String = "", sample: Li
     SnackbarHost(stageSnackbar, Modifier.align(Alignment.BottomCenter).padding(horizontal = 16.dp, vertical = 12.dp).padding(bottom = dockH))
     Column(Modifier.align(Alignment.BottomCenter).asDock(dock)) {
         spendAsk?.let { (r, short) -> SpendConfirm(r, short, { spendAsk = null; spendOk = true; send(input) }, { spendAsk = null; PayGate.show = true }) { spendAsk = null } }
-        // AI Studio v7: mode pills only on an empty, idle chat — hidden while typing, generating or with the keyboard open.
-        val imeOpen = WindowInsets.ime.getBottom(androidx.compose.ui.platform.LocalDensity.current) > 0
-        if (msgs.isEmpty() && !loading && !busy && input.isBlank() && !imeOpen && !temp && !TempChat.on && editSrc == null) ModeTabs(type, paired = false) { id -> if (id.startsWith("studio:")) OpenStudio.id = id.removePrefix("studio:") else if (id != type) onType(id) }
+        // Mode pills stay on the empty chat while the keyboard is open or the user is typing.
+        if (msgs.isEmpty() && !loading && !busy && !temp && !TempChat.on && editSrc == null && pendingEdit == null) ModeTabs(type, paired = false) { id -> if (id.startsWith("studio:")) OpenStudio.id = id.removePrefix("studio:") else if (id != type) onType(id) }
         ActiveSkillChip()
-        EditUndoChip(editUndo) { editUndo?.let { msgs.addAll(it) }; editUndo = null; setInput("") }
+        EditUndoChip(pendingEdit != null) { setInput(composerBeforeEdit.orEmpty()); pendingEdit = null; composerBeforeEdit = null }
         QuoteBar(quote) { quote = null }
         pasteChip?.let { (txt, lines) ->
             Row(Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 4.dp).clip(RoundedCornerShape(14.dp)).background(Raised).padding(start = 12.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -2340,7 +2345,7 @@ fun WebComposer(input: String, onInput: (String) -> Unit, busy: Boolean, onStop:
             val caretAccent = LocalCursorAccent.current ?: Ink
             val phrases = boxPhrases(type)
             var phraseI by remember(type) { mutableIntStateOf(0) }
-            LaunchedEffect(type) { if (phrases.size > 1) while (true) { kotlinx.coroutines.delay(3200); phraseI = (phraseI + 1) % phrases.size } }
+            LaunchedEffect(type, wellFocused) { if (phrases.size > 1 && !wellFocused) while (true) { kotlinx.coroutines.delay(3200); phraseI = (phraseI + 1) % phrases.size } }
             val ph = when {
                 busy && !liveActivity.isNullOrBlank() && sanitizeReasoningText(liveActivity).isNotBlank() -> sanitizeReasoningText(liveActivity)
                 busy && (type == "text" || type == "general") -> if (Lang.en) "Add to it or steer NAJE while it works…" else "أضف أو وجّه ناجي وهو يشتغل…"

@@ -72,17 +72,20 @@ object Glass {
     val notificationsPanelShadow @Composable get() = if (IsDark) Color(0x80000000) else Color(0x1F000000) // rgba(0,0,0,0.5) / rgba(0,0,0,0.12)
     val notificationsPanelBlurRadius: Dp = 24.dp
 
+    // Light chats use a flat #FFFFFF canvas so cards and the composer can contrast against it.
     val canvas @Composable get(): Brush = if (IsDark)
         Brush.verticalGradient(listOf(Color(0xFF0C0D10), Color(0xFF09090B), Color(0xFF050507)))
     else
-        Brush.verticalGradient(0f to Color.White, 0.36f to Color(0xFFF8F8FA), 1f to Color(0xFFF4F4F7))
+        Brush.verticalGradient(listOf(Color.White, Color.White))
 
-    // Light-glass composer surface & distinct-tone empty-state card tokens
-    val composerFill @Composable get() = if (IsDark) Color(0xDB161822) else Color(0xEBFFFFFF)
-    val composerBorder @Composable get() = if (IsDark) Color(0x2EFFFFFF) else Color(0xD9D4D4DC)
+    // Theme tokens: cards & idle mode chips #F9F9F9 / #E4E4E7, composer solid white / #D4D4D8 + soft elevation.
+    val composerFill @Composable get() = if (IsDark) Color(0xDB161822) else Color.White
+    val composerBorder @Composable get() = if (IsDark) Color(0x2EFFFFFF) else Color(0xFFD4D4D8)
     val composerFocusBorder @Composable get() = if (IsDark) Color(0x54FFFFFF) else Color(0xFFA1A1AA)
-    val emptyCardFill @Composable get() = if (IsDark) Color(0xFF171923) else Color(0xFFF3F4F7)
-    val emptyCardBorder @Composable get() = if (IsDark) Color(0xFF2B2E3B) else Color(0xFFE2E4EA)
+    val emptyCardFill @Composable get() = if (IsDark) Color(0xFF171923) else Color(0xFFF9F9F9)
+    val emptyCardBorder @Composable get() = if (IsDark) Color(0xFF2B2E3B) else Color(0xFFE4E4E7)
+    // Unselected composer mode-chip fill. Selected (dark ink) stays in each switcher.
+    val modeChipFill @Composable get() = if (IsDark) Color(0xCC131620) else Color(0xFFF9F9F9)
 }
 
 fun Modifier.najeCanvas(): Modifier = composed { background(Glass.canvas) }

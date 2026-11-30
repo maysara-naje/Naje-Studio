@@ -1,5 +1,7 @@
 package com.qelva.naje
 
+import android.content.Intent
+
 import androidx.compose.animation.core.*
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -134,7 +136,11 @@ import kotlinx.coroutines.launch
         HorizontalPager(ps, Modifier.fillMaxSize()) { i -> AsyncImage(imageModel(cleanUrls[i], px = 1600, crossfade = false), null, Modifier.fillMaxSize(), contentScale = ContentScale.Fit) }
         Row(Modifier.align(Alignment.TopEnd).systemBarsPadding().padding(8.dp)) {
             IconButton({ editing = true }) { Icon(Icons.Outlined.Edit, if (Lang.en) "Edit" else "تعديل", tint = Color.White) }
-            if (!cleanUrls[ps.currentPage].startsWith("data:")) IconButton({ download(ctx, cleanUrls[ps.currentPage]) }) { Icon(Icons.Outlined.Download, null, tint = Color.White) }
+            if (!cleanUrls[ps.currentPage].startsWith("data:")) IconButton({ download(ctx, cleanUrls[ps.currentPage]) }) { Icon(Icons.Outlined.Download, if (Lang.en) "Save" else "حفظ", tint = Color.White) }
+            IconButton({
+                val u = cleanUrls[ps.currentPage]
+                runCatching { ctx.startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, u), if (Lang.en) "Share" else "مشاركة")) }
+            }) { Icon(Icons.Outlined.Share, if (Lang.en) "Share" else "مشاركة", tint = Color.White) }
             IconButton(dismiss) { Icon(Icons.Outlined.Close, null, tint = Color.White) } }
         Text("${ps.currentPage + 1} / ${cleanUrls.size}", Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(16.dp), color = Color.White, fontSize = 13.sp)
     }

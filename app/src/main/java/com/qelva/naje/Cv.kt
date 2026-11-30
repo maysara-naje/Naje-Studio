@@ -1037,7 +1037,6 @@ fun CvStudio(preview: Boolean, startTab: Int = 0, gate: Boolean = false) {
     }
 
     val canvasBg = if (IsDark) Color(0xFF0C0D12) else Color.White
-    val imeOpen = WindowInsets.ime.getBottom(LocalDensity.current) > 0
 
     Box(Modifier.fillMaxSize().background(canvasBg)) {
     Column(Modifier.fillMaxSize().background(canvasBg)) {
@@ -1175,7 +1174,7 @@ fun CvStudio(preview: Boolean, startTab: Int = 0, gate: Boolean = false) {
                             )
                         }
                         // G8-012: Exact ChatModeSwitcherPills above composer on empty state (currentType="najeCv"), transparent bg
-                        if (turns.isEmpty() && !thinking && draft.isEmpty() && !imeOpen) {
+                        if (turns.isEmpty() && !thinking) {
                             CvModeSwitcherPills(
                                 currentType = "najeCv",
                                 onSelectType = { targetType ->
@@ -2400,8 +2399,7 @@ private fun CvModeSwitcherPills(
             val bg = when {
                 isActive && dark -> Color.White
                 isActive -> Color(0xFF18181B)
-                dark -> Color(0xCC131620)
-                else -> Color(0xDEFFFFFF)
+                else -> Glass.modeChipFill
             }
             val fg = when {
                 isActive && dark -> Color(0xFF09090B)

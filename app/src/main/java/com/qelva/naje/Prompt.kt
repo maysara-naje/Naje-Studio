@@ -2706,7 +2706,6 @@ fun PromptStudio(preview: Boolean) {
             // Workspace tab with floating transparent bottom composer
             val dock = rememberComposerDock()
             val dockH = dock.inset()
-            val imeOpen = WindowInsets.ime.getBottom(LocalDensity.current) > 0
             PushThread(listState, dock)
 
             Box(Modifier.weight(1f).fillMaxWidth()) {
@@ -2842,7 +2841,7 @@ fun PromptStudio(preview: Boolean) {
                         .background(Color.Transparent),
                 ) {
                     PromptBottomModeBar(
-                        showPills = messages.isEmpty() && !busy && draft.isEmpty() && !imeOpen,
+                        showPills = messages.isEmpty() && !busy,
                         activeContextText = lastReady?.prompt.orEmpty(),
                         onSelectType = { targetType ->
                             when (targetType) {
@@ -3073,7 +3072,7 @@ private fun EmptyPromptStateView(modifier: Modifier, onPick: (String) -> Unit) {
     val dark = IsDark
     val titleColor = if (dark) Color(0xFFF4F4F5) else Color(0xFF18181B)
     val subColor = if (dark) Color(0xFFA1A1AA) else Color(0xFF71717A)
-    val cardBg = if (dark) Color(0xFF131620) else Color(0xFFF8F8FA)
+    val cardBg = if (dark) Color(0xFF131620) else Glass.emptyCardFill
     val cardBorder = if (dark) Color(0xE627272A) else Color(0xE6E4E4E7)
     val iconBoxBg = if (dark) Color(0xE627272A) else Color.White
     val iconBoxBorder = if (dark) Color(0xFF3F3F46) else Color(0xCCE4E4E7)
@@ -3104,7 +3103,7 @@ private fun EmptyPromptStateView(modifier: Modifier, onPick: (String) -> Unit) {
             modifier = Modifier.padding(top = 6.dp, bottom = 16.dp),
         )
 
-        // Exact 2-column grid (max-w-[360px], gap-1.5, rounded-xl, #f8f8fa / #131620)
+        // Exact 2-column grid (max-w-[360px], gap-1.5, rounded-xl, #f9f9f9 / #131620)
         Column(
             Modifier.widthIn(max = 360.dp).fillMaxWidth(),
             verticalArrangement = Arrangement.spacedBy(6.dp),
@@ -5078,7 +5077,7 @@ private fun PromptModeSwitcherPills(
                 isActive && dark -> Color.White
                 isActive -> Color(0xFF18181B)
                 dark -> Color(0xFF131620)
-                else -> Color.White
+                else -> Glass.modeChipFill
             }
             val fg = when {
                 isActive && dark -> Color(0xFF09090B)

@@ -1018,7 +1018,7 @@ fun fmtTime(ms: Long): String = keepLatn(SimpleDateFormat(tr(R.string.s_ac20e283
     var bal by remember { mutableStateOf<String?>(if (preview) Insufficient.fmtPts(previewWallet().optDouble("balance", 0.0)) else null) }; var err by remember { mutableStateOf(false) }
     var lowBal by remember { mutableStateOf(false) }
     LaunchedEffect(Unit) { if (!preview) runCatching { Backend.balance() }.onSuccess {
-        bal = if (it % 1.0 == 0.0) it.toInt().toString() else "%.1f".format(it)
+        bal = LiveBalance.shortText(it)
         if (it < 10.0) {
             val day = java.text.SimpleDateFormat("yyyy-MM-dd", java.util.Locale.US).format(java.util.Date())
             if (Prefs.lowBalWarnedDay(ctx) != day) { Prefs.setLowBalWarnedDay(ctx, day); lowBal = true }
@@ -1049,7 +1049,7 @@ fun fmtTime(ms: Long): String = keepLatn(SimpleDateFormat(tr(R.string.s_ac20e283
                 if (bal != null) AnimatedPoints(bal!!.toDouble(), androidx.compose.ui.text.TextStyle(fontFamily = Cairo, fontSize = 36.sp, fontWeight = FontWeight.Bold), Ink) { tr(R.string.s_b2b7a3a0, it) }
                 else Text(if (err) tr(R.string.s_7a60c078) else "…", color = Muted, fontSize = 15.sp) }
             Text(tr(R.string.s_fd82889c), color = W.muted, fontSize = 12.sp, modifier = Modifier.padding(top = 2.dp))
-            if (lowBal) Text(if (Lang.en) "Under 10 points. Top up when you want." else "نقاطك تحت ١٠. اشحن وقت ما بدك.",
+            if (lowBal) Text(if (Lang.en) "Under 10 points. Top up when you want." else "نقاطك تحت 10. اشحن وقت ما بدك.",
                 color = Ink, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(top = 10.dp).clip(CircleShape).background(W.zinc100).padding(10.dp, 4.dp))
             Prefs.lastPurchase(ctx)?.let { (_, pts, at) ->
                 val whenStr = java.text.DateFormat.getDateInstance(java.text.DateFormat.MEDIUM).format(java.util.Date(at))

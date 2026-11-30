@@ -65,7 +65,7 @@ object ActiveSkill { var id by mutableStateOf<String?>(null); var name by mutabl
                         Row { Text(if (Lang.en) s.optString("name") else s.optString("name_ar").ifBlank { s.optString("name") }, fontWeight = FontWeight.SemiBold, color = Ink, modifier = Modifier.weight(1f))
                             Text("%.0f".format(r.optDouble("score", 0.0)), color = Muted, fontSize = 12.sp, fontFamily = FontFamily.Monospace) }
                         Text(if (Lang.en) s.optString("description") else s.optString("description_ar").ifBlank { s.optString("description") }, color = Muted, fontSize = 13.sp, maxLines = 2)
-                        Text(s.optString("namespace") + " · v" + s.optString("version") + " · " + tr(R.string.sk_credits, r.optDouble("estimatedTotalCredits", 0.0).let { if (it % 1.0 == 0.0) it.toInt().toString() else "%.1f".format(it) }), color = Muted.copy(alpha = .7f), fontSize = 11.sp, fontFamily = FontFamily.Monospace) }
+                        Text(s.optString("namespace") + " · v" + s.optString("version") + " · " + tr(R.string.sk_credits, r.optDouble("estimatedTotalCredits", 0.0).let { if (it % 1.0 == 0.0) it.toInt().toString() else "%.1f".format(java.util.Locale.US, it) }), color = Muted.copy(alpha = .7f), fontSize = 11.sp, fontFamily = FontFamily.Monospace) }
                     NajeDivider() } }
             } else ValidatePane()
         }

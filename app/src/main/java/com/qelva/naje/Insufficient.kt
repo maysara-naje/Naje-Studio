@@ -34,16 +34,24 @@ data class Insufficient(
 
     companion object {
         const val CODE = "insufficient_balance"
-        fun fmtPts(v: Double): String = if (v == Math.floor(v)) v.toLong().toString() else String.format(java.util.Locale.US, "%.2f", v).trimEnd('0').trimEnd('.')
+        fun fmtPts(v: Double): String {
+            if (!v.isFinite()) return "0"
+            if (v == Math.floor(v) && kotlin.math.abs(v) < 9e15) return v.toLong().toString()
+            return String.format(java.util.Locale.US, "%.2f", v).trimEnd('0').trimEnd('.')
+        }
+
+        /** Points fields: a missing, non-numeric, non-finite or negative value is shown as zero, never as NaN/Infinity. */
+        private fun pts(o: JSONObject, k: String): Double =
+            o.optDouble(k, 0.0).takeIf { it.isFinite() && it > 0.0 } ?: 0.0
 
         private fun one(o: JSONObject?): Insufficient? {
             if (o == null) return null
             if (o.optString("code") != CODE && !(o.has("estimate_points") && o.has("balance_points"))) return null
             return Insufficient(
-                o.optDouble("estimate_points", 0.0).takeIf { !it.isNaN() } ?: 0.0,
-                o.optDouble("balance_points", 0.0).takeIf { !it.isNaN() } ?: 0.0,
+                pts(o, "estimate_points"),
+                pts(o, "balance_points"),
                 o.optBoolean("approximate", true), o.optBoolean("stopped", false),
-                o.optDouble("spent_points", 0.0).takeIf { !it.isNaN() } ?: 0.0,
+                pts(o, "spent_points"),
                 o.optString("kept").ifBlank { null }, o.optString("feature").ifBlank { null },
                 o.optString("message_ar"), o.optString("message_en"),
             )

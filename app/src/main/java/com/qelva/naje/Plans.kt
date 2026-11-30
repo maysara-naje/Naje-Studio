@@ -80,10 +80,10 @@ private fun l(ar: String, en: String) = if (Lang.en) en else ar
             color = W.muted, fontSize = 13.sp, lineHeight = 20.sp, modifier = Modifier.padding(top = 10.dp))
         Column(Modifier.padding(top = 16.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) { list.forEach { p -> PlanRow(p, blocked) } }
         PlansLabel(l("شحن رصيد", "Top up"))
-        Text(l("دفعة لمرة وحدة، بدون اشتراك. النقاط بتخلص بعد ٣ شهور من إضافتها.", "One payment, no subscription. Points expire 3 months after they're added."),
+        Text(l("دفعة لمرة وحدة، بدون اشتراك. النقاط بتخلص بعد 3 شهور من إضافتها.", "One payment, no subscription. Points expire 3 months after they're added."),
             color = W.muted, fontSize = 13.sp, lineHeight = 20.sp)
         TopUpGrid(blocked)
-        Text(l("الاشتراك بيتجدد تلقائياً كل شهر، وبتقدر تلغيه من Google Play بأي وقت. نقاط كل شهر بتخلص بعد ٣ شهور من إضافتها.",
+        Text(l("الاشتراك بيتجدد تلقائياً كل شهر، وبتقدر تلغيه من Google Play بأي وقت. نقاط كل شهر بتخلص بعد 3 شهور من إضافتها.",
             "Plans renew automatically each month; cancel anytime in Google Play. Each month's points expire 3 months after they're added."),
             color = W.muted, fontSize = 12.sp, lineHeight = 18.sp, modifier = Modifier.padding(top = 28.dp))
     }
@@ -219,7 +219,7 @@ private fun l(ar: String, en: String) = if (Lang.en) en else ar
             }
         }
         Spacer(Modifier.height(14.dp)); Hair()
-        Text(l("وين راحت نقاطك (آخر ٣٠ يوم)", "Where your points went (last 30 days)"), color = W.muted, fontSize = 12.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 12.dp))
+        Text(l("وين راحت نقاطك (آخر 30 يوم)", "Where your points went (last 30 days)"), color = W.muted, fontSize = 12.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 12.dp))
         val u = usage
         if (u == null) Text("…", color = W.muted, fontSize = 13.sp, modifier = Modifier.padding(top = 6.dp))
         else {

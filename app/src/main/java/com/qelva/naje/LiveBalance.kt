@@ -13,7 +13,7 @@ object LiveBalance {
     var value by mutableStateOf<Double?>(null)
         private set
 
-    fun set(b: Double?) { if (b != null && !b.isNaN()) value = b }
+    fun set(b: Double?) { if (b != null && b.isFinite()) value = b }
 
     suspend fun refresh() { runCatching { Backend.balance() }.onSuccess { set(it) } }
 
@@ -22,5 +22,12 @@ object LiveBalance {
         if (!b.isFinite()) return "0"
         return if (b == kotlin.math.floor(b) && kotlin.math.abs(b) < 9e15) b.toLong().toString()
         else "%.2f".format(java.util.Locale.US, b)
+    }
+
+    /** Settings card label: one decimal for fractions. Locale independent (Latin digits), so it stays parseable with toDouble(). */
+    fun shortText(b: Double): String {
+        if (!b.isFinite()) return "0"
+        return if (b == kotlin.math.floor(b) && kotlin.math.abs(b) < 9e15) b.toLong().toString()
+        else "%.1f".format(java.util.Locale.US, b)
     }
 }

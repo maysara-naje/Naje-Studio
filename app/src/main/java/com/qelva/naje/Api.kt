@@ -799,6 +799,7 @@ object Backend {
     suspend fun sse(path: String, body: JSONObject, capS: Long = SSE_CAP_S, onEvent: suspend (JSONObject) -> Unit) = withContext(Dispatchers.IO) {
         var force = false
         var inflightTries = 0
+        val meterRun = MeterRun.forRequest(path, body)
         while (true) {
             val b = Request.Builder().url(BuildConfig.API_BASE + path).header("Accept", "text/event-stream")
             val tok = token(force = force)
@@ -855,7 +856,8 @@ object Backend {
                         if (!sseErr.isNullOrBlank() && ev.optString("type") != "progress") {
                             throw ApiError(brand(sseErr), refunded = ev.optBoolean("refunded", false))
                         }
-                        withContext(Dispatchers.Main) { onEvent(ev) } }
+                        // nov27-12a: `meter` (silent monotonic balance), `budget_reached`, `usage_warning`; legacy balance events above stay as they are.
+                        withContext(Dispatchers.Main) { Metering.ingest(ev, meterRun); onEvent(ev) } }
                     false
                 }
             } catch (e: ApiError) {

@@ -32,4 +32,10 @@ class BrandShot {
     @Test fun studio() { start("studio"); shot("bc-brand-studio") }
     @Test fun studioDark() { start("studio", dark = true); shot("bc-brand-studio-dark") }
     @Test fun sentFromStudio() { start("sent"); shot("bc-brand-sent") }
+    @Test fun resizeSheet() { start("resize"); shot("bc-brand-resize") }
+    @Test fun checkSheet() { start("check"); shot("bc-brand-check") }
+    @Test fun kits() { start("kits"); shot("bc-brand-kits") }
+    @Test fun revealSheet() { start("reveal"); shot("bc-brand-reveal") }
+    @Test fun motionResult() { start("motion"); shot("bc-brand-motion") }
+    @Test fun hybridSheet() { start("hybrid"); shot("bc-brand-hybrid") }
 }

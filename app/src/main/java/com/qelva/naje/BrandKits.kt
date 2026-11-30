@@ -378,17 +378,28 @@ private suspend fun brandKitFetch(id: String): BrandKit? {
     } catch (_: Exception) { null }
 }
 
-@Composable fun BrandKitsStrip(preview: Boolean) {
+/** Kit list for the 15a3 pickers. Hidden/failed routes return an empty list; no raw error. */
+internal suspend fun brandKitsForPicker(): List<BrandKit> = when (val r = brandKitsRefresh()) {
+    is KitFetch.Ok -> r.list
+    else -> emptyList()
+}
+
+internal suspend fun brandKitById(id: String): BrandKit? = brandKitFetch(id)
+
+@Composable fun BrandKitsStrip(preview: Boolean, compact: Boolean = false, onMotionStarted: ((JSONObject) -> Unit)? = null) {
     val fixture = preview && PreviewFlags.sub == "kits"
     var kits by remember { mutableStateOf(if (fixture) brandKitPreviewSamples() else emptyList()) }
     var ready by remember { mutableStateOf(fixture) }
     var soft by remember { mutableStateOf<String?>(null) }
     var open by remember { mutableStateOf<BrandKit?>(null) }
+    var social by remember { mutableStateOf<BrandKit?>(null) }
+    var motion by remember { mutableStateOf<Pair<BrandKit, String>?>(null) }
     var extract by remember { mutableStateOf(false) }
     LaunchedEffect(BrandKitFlags.kits, BrandKitFlags.revision, fixture, BrandAccess.allowed) {
         if (fixture) {
             kits = brandKitPreviewSamples(); BrandApply.noteList(kits); ready = true; return@LaunchedEffect
         }
+        BrandKitFlags.load()
         if (!BrandKitFlags.kits || !BrandAccess.allowed) return@LaunchedEffect
         when (val r = brandKitsRefresh()) {
             KitFetch.Hidden -> ready = false
@@ -398,19 +409,27 @@ private suspend fun brandKitFetch(id: String): BrandKit? {
     }
     val show = fixture || (BrandKitFlags.kits && BrandKitFlags.routeOk && BrandKitFlags.listReady && BrandAccess.allowed)
     if (!show || !ready) return
-    Column(Modifier.fillMaxWidth().padding(top = 8.dp, bottom = 2.dp).testTag("brand-kits-row")) {
-        Text(bk("طقومي", "My kits"), Modifier.padding(start = 16.dp, end = 16.dp, bottom = 6.dp), color = W.muted, fontSize = 12.sp, fontWeight = FontWeight.Bold)
-        if (soft != null && kits.isEmpty()) {
+    if (compact && kits.isEmpty() && soft == null) return
+    Column(Modifier.fillMaxWidth().padding(top = if (compact) 2.dp else 8.dp, bottom = 2.dp).testTag("brand-kits-row")) {
+        if (!compact) Text(bk("طقومي", "My kits"), Modifier.padding(start = 16.dp, end = 16.dp, bottom = 6.dp), color = W.muted, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+        if (soft != null && kits.isEmpty() && !compact) {
             Text(soft.orEmpty(), Modifier.padding(start = 16.dp, end = 16.dp, bottom = 6.dp), color = W.muted, fontSize = 12.sp)
         }
-        if (kits.isEmpty()) BrandKitsEmptyCard { extract = true }
+        if (kits.isEmpty()) { if (!compact) BrandKitsEmptyCard { extract = true } }
         else LazyRow(contentPadding = PaddingValues(horizontal = 14.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             items(kits, key = { it.id }) { kit -> BrandKitCard(kit) { open = kit } }
-            item { BrandExtractChip { extract = true } }
+            if (!compact) item { BrandExtractChip { extract = true } }
         }
     }
     open?.let { kit ->
-        BrandKitDetailSheet(kit, onClose = { open = null }, onChanged = { open = it }, onGone = { open = null; BrandKitFlags.bump() })
+        BrandKitDetailSheet(kit, preview = fixture || preview, onClose = { open = null }, onChanged = { open = it },
+            onGone = { open = null; BrandKitFlags.bump() }, onSocialPack = if (preview || BrandToolFlags.socialVisible()) ({ social = it; open = null }) else null,
+            onMotionPack = if (preview || BrandMotionFlags.packVisible()) ({ pack -> motion = kit to pack; open = null }) else null)
+    }
+    social?.let { kit -> BrandSocialPackSheet(kit, preview = fixture || preview) { social = null } }
+    motion?.let { (kit, pack) ->
+        BrandRevealSheet(kit = kit, job = null, initialPack = pack, preview = fixture || preview,
+            onClose = { motion = null }, onStarted = { motion = null; onMotionStarted?.invoke(it) })
     }
     if (extract) BrandExtractSheet { extract = false }
 }
@@ -480,7 +499,15 @@ private suspend fun brandKitFetch(id: String): BrandKit? {
 }
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
-@Composable private fun BrandKitDetailSheet(kit: BrandKit, onClose: () -> Unit, onChanged: (BrandKit) -> Unit, onGone: () -> Unit) {
+@Composable private fun BrandKitDetailSheet(
+    kit: BrandKit,
+    onClose: () -> Unit,
+    onChanged: (BrandKit) -> Unit,
+    onGone: () -> Unit,
+    preview: Boolean = false,
+    onSocialPack: ((BrandKit) -> Unit)? = null,
+    onMotionPack: ((String) -> Unit)? = null,
+) {
     val scope = rememberCoroutineScope()
     var current by remember(kit.id) { mutableStateOf(kit) }
     var busy by remember { mutableStateOf(false) }
@@ -488,7 +515,8 @@ private suspend fun brandKitFetch(id: String): BrandKit? {
     var nameDraft by remember(kit.id) { mutableStateOf(kit.name) }
     var askDelete by remember { mutableStateOf(false) }
     var err by remember { mutableStateOf<String?>(null) }
-    LaunchedEffect(kit.id) {
+    LaunchedEffect(kit.id, preview) {
+        if (preview) return@LaunchedEffect
         brandKitFetch(kit.id)?.let { full -> current = full; onChanged(full) }
         if (!BrandKitFlags.routeOk) onClose()
     }
@@ -526,6 +554,25 @@ private suspend fun brandKitFetch(id: String): BrandKit? {
             err?.let { Text(it, color = W.rose, fontSize = 12.sp) }
             WPill(bk("استعمل بهالطلب", "Use on this request"), primary = true, modifier = Modifier.fillMaxWidth().height(42.dp)) {
                 BrandApply.select(current); onClose()
+            }
+            if (onSocialPack != null && (preview || BrandToolFlags.socialVisible())) {
+                WPill(bk("باقة سوشيال", "Social pack"), primary = false, modifier = Modifier.fillMaxWidth().height(42.dp).testTag("brand-kit-social")) {
+                    onSocialPack(current)
+                }
+            }
+            if (onMotionPack != null) {
+                Text(bk("حركة الشعار", "Logo motion"), color = W.muted, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    BRAND_MOTION_PACKS.forEach { pack ->
+                        WPill(pack.label, primary = false, modifier = Modifier.weight(1f).height(40.dp).testTag("brand-kit-motion-${pack.id}")) {
+                            onMotionPack(pack.id)
+                        }
+                    }
+                }
+                Text(
+                    bk("حركة للشعار من ٨ إلى ٤٥ ثانية، بدون تصوير حي.", "A logo animation from 8 to 45 seconds, no live filming."),
+                    color = W.muted, fontSize = 11.sp, lineHeight = 17.sp,
+                )
             }
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 if (!current.isDefault) Text(bk("خليّه الافتراضي", "Make default"), Modifier.clip(RoundedCornerShape(12.dp)).border(1.dp, W.line, RoundedCornerShape(12.dp)).clickable(enabled = !busy) {

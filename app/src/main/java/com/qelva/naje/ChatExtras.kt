@@ -1053,6 +1053,7 @@ fun WebChatMessageBubble(
         m.proposal?.optJSONArray("questions")?.takeIf { m.kind == "clarify" }?.let { ClarifyCard(it, busy, onQuick) }
         if (m.steps.isNotEmpty() && !hasTimeline(m)) StepList(m.steps)
         if (wantsReceipt(m, parseUi(m.text).second != null)) CostReceipt(m, PreviewFlags.screen == "receipt-open")
+        ReplyCostAffordance(m, isStreaming)
         m.videoPrompt?.let { vp ->
             Button({ onOpenVideo(vp) }, Modifier.padding(top = 12.dp).heightIn(min = 48.dp), shape = RoundedCornerShape(12.dp)) {
                 Icon(Icons.Outlined.Movie, null, Modifier.size(18.dp))

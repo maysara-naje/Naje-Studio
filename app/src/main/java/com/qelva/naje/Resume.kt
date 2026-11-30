@@ -399,6 +399,7 @@ object BgGenJobs {
         val docId = "assistant_${entry.jobId}"
         val cost = done.optDouble("consumedBalance").takeIf { !done.isNull("consumedBalance") && !it.isNaN() }
             ?: done.optDouble("cost").takeIf { !done.isNull("cost") && !it.isNaN() }
+        val costInfo = CostParse.fromEvent(done)
 
         val aspectFloat = parseAspectRatio(entry.aspect)
         media.forEach { u -> if (isImage(u)) MsgExtrasStore.setMediaAspect(u, aspectFloat) }
@@ -425,12 +426,13 @@ object BgGenJobs {
                     media = mergedMedia,
                     remoteId = docId,
                     cost = cost ?: prev.cost,
+                    costInfo = costInfo ?: prev.costInfo,
                 ).also { msgs[targetIdx] = it }
             } else {
                 // Guard against duplicate insertion if already loaded from Firestore
                 val dup = msgs.any { m -> m.role == "assistant" && media.isNotEmpty() && m.media.any { u -> mediaKey(u) == mediaKey(media.first()) } }
                 if (!dup) {
-                    Msg("assistant", text, media = media, remoteId = docId, cost = cost).also { msgs.add(it) }
+                    Msg("assistant", text, media = media, remoteId = docId, cost = cost, costInfo = costInfo).also { msgs.add(it) }
                 } else null
             }
             if (updated != null && entry.chatId.isNotBlank() && !PendingChatDelete.isHidden(entry.chatId)) {

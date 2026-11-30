@@ -298,6 +298,7 @@ fun ChatScreen(preview: Boolean, draft: String = "", sample: List<Msg> = emptyLi
                 cost = c,
                 tokIn = inTok,
                 tokOut = outTok,
+                costInfo = CostParse.fromMessage(m),
             )
             if (u != null) MsgExtrasStore.setUsageCost(msg.id, u)
             if (doc != null) MsgExtrasStore.setDocumentData(msg.id, doc)
@@ -583,6 +584,7 @@ fun ChatScreen(preview: Boolean, draft: String = "", sample: List<Msg> = emptyLi
                     cost = c,
                     tokIn = usageObj?.optInt("inputTokens")?.takeIf { usageObj.has("inputTokens") } ?: det.prompt.takeIf { it > 0 },
                     tokOut = usageObj?.optInt("outputTokens")?.takeIf { usageObj.has("outputTokens") } ?: det.visibleOutput.takeIf { it > 0 },
+                    costInfo = CostParse.fromEvent(finalRes),
                 )
                 MsgExtrasStore.setSandboxResult(m.id, parsed.toJson())
                 if (usageObj != null) MsgExtrasStore.setUsageCost(m.id, usageObj)
@@ -707,7 +709,7 @@ fun ChatScreen(preview: Boolean, draft: String = "", sample: List<Msg> = emptyLi
                 // - Naje Build ("build"): POST /api/generate {type:"ui", mode:"build"|"plan"} -> server routes to Next.js runChatBuild (/v1/build/projects)
                 // - UI Design ("uidesign"): POST /api/generate {type:"ui", stack:"html", mode:"build"|"plan"} -> pure interactive HTML UI Designer + /api/ui/sandbox-validate
                 val live = Msg("assistant", ""); msgs.add(live); var cur = live; val acc = StringBuilder(); val thought = StringBuilder(); val media = mutableListOf<String>()
-                var curCost: Double? = null; var curTokIn: Int? = null; var curTokOut: Int? = null; var thinkAt = 0L; var thinkDone = false; var curThinkMs: Long? = null
+                var curCost: Double? = null; var curTokIn: Int? = null; var curTokOut: Int? = null; var curCostInfo: ReplyCost? = null; var thinkAt = 0L; var thinkDone = false; var curThinkMs: Long? = null
                 var stopIns: Insufficient? = null; var streamUsage: JSONObject? = null
                 val pubKeyNow = remoteId ?: localId
                 fun upd() {
@@ -720,6 +722,7 @@ fun ChatScreen(preview: Boolean, draft: String = "", sample: List<Msg> = emptyLi
                         cost = curCost ?: cur.cost,
                         tokIn = curTokIn ?: cur.tokIn,
                         tokOut = curTokOut ?: cur.tokOut,
+                        costInfo = curCostInfo ?: cur.costInfo,
                     )
                     if (i >= 0) msgs[i] = cur
                 }
@@ -828,6 +831,7 @@ fun ChatScreen(preview: Boolean, draft: String = "", sample: List<Msg> = emptyLi
                             serverErrMsg = brand(evErr)
                         }
                         Insufficient.parse(ev.optJSONObject("insufficientBalance") ?: ev.takeIf { it.has("insufficientBalance") || it.optString("code") == Insufficient.CODE })?.let { stopIns = it }
+                        CostParse.fromEvent(ev)?.let { curCostInfo = it; UsageStore.markStale() }
                         if (ev.has("consumedBalance") || ev.has("usage") || ev.has("metered")) {
                             val u = ev.optJSONObject("usage")
                             val uCost = u?.optJSONObject("cost")
@@ -1027,7 +1031,7 @@ fun ChatScreen(preview: Boolean, draft: String = "", sample: List<Msg> = emptyLi
             if (isDeveloper || studio?.id == "source") {
                 // Streaming studios (same endpoints/SSE as web Naje Developer / Naje Source — never fall through to Agent!)
                 val live = Msg("assistant", ""); msgs.add(live); var cur = live; val acc = StringBuilder(); val thought = StringBuilder(); val media = mutableListOf<String>()
-                var curCost: Double? = null; var curTokIn: Int? = null; var curTokOut: Int? = null; var thinkAt = 0L; var thinkDone = false; var curThinkMs: Long? = null
+                var curCost: Double? = null; var curTokIn: Int? = null; var curTokOut: Int? = null; var curCostInfo: ReplyCost? = null; var thinkAt = 0L; var thinkDone = false; var curThinkMs: Long? = null
                 var stopIns: Insufficient? = null; var streamUsage: JSONObject? = null; var streamDocData: JSONObject? = null
                 val toolLines = mutableListOf<String>()
                 fun upd() {
@@ -1040,6 +1044,7 @@ fun ChatScreen(preview: Boolean, draft: String = "", sample: List<Msg> = emptyLi
                         cost = curCost ?: cur.cost,
                         tokIn = curTokIn ?: cur.tokIn,
                         tokOut = curTokOut ?: cur.tokOut,
+                        costInfo = curCostInfo ?: cur.costInfo,
                     )
                     if (i >= 0) msgs[i] = cur
                 }
@@ -1073,6 +1078,7 @@ fun ChatScreen(preview: Boolean, draft: String = "", sample: List<Msg> = emptyLi
                         WorkLive.lineOn(liveId, taLine)
                     }
                     Insufficient.parse(ev.optJSONObject("insufficientBalance") ?: ev.takeIf { it.has("insufficientBalance") || it.optString("code") == Insufficient.CODE })?.let { stopIns = it }
+                    CostParse.fromEvent(ev)?.let { curCostInfo = it; UsageStore.markStale() }
                     if (ev.has("consumedBalance") || ev.has("usage") || ev.has("metered")) {
                         val u = ev.optJSONObject("usage")
                         val uCost = u?.optJSONObject("cost")
@@ -2555,6 +2561,7 @@ fun MessageView(m: Msg, busy: Boolean, onQuick: (String) -> Unit, onApprove: () 
         m.proposal?.optJSONArray("questions")?.takeIf { m.kind == "clarify" }?.let { ClarifyCard(it, busy, onQuick) }
         if (m.steps.isNotEmpty() && !hasTimeline(m) && !useBlackBubble) StepList(m.steps)
         if (wantsReceipt(m, parseUi(m.text).second != null)) CostReceipt(m, PreviewFlags.screen == "receipt-open")
+        ReplyCostAffordance(m, isStreaming)
         m.videoPrompt?.let { vp -> Button({ onOpenVideo(vp) }, Modifier.padding(top = 12.dp).heightIn(min = 48.dp), shape = RoundedCornerShape(12.dp)) {
             Icon(Icons.Outlined.Movie, null, Modifier.size(18.dp)); Spacer(Modifier.width(8.dp)); Text(tr(R.string.s_cff554aa)) } }
         val docData = MsgExtrasStore.documentData(m.id)

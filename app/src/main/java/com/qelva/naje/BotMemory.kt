@@ -961,31 +961,14 @@ fun BotMemoryScreenContent(
                 )
             }
             !loading && filtered.isEmpty() -> {
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .najeGlass(radius = 18.dp, lift = 6.dp)
-                        .padding(20.dp),
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                ) {
-                    Icon(Icons.Outlined.Psychology, contentDescription = null, tint = W.muted, modifier = Modifier.size(28.dp))
-                    Spacer(Modifier.height(8.dp))
-                    Text(
-                        text = if (items.isEmpty()) bm("لا توجد عناصر محفوظة بعد", "Nothing saved yet")
-                        else bm("لا توجد نتائج مطابقة للفلتر", "No memories match this filter"),
-                        color = Ink,
-                        fontSize = 15.sp,
-                        fontWeight = FontWeight.SemiBold,
-                    )
-                    Spacer(Modifier.height(4.dp))
-                    Text(
-                        text = selectedType?.desc(en)
-                            ?: bm("أضف أول معلومة أو وافق على اقتراحات الحفظ بعد المحادثات.", "Add your first note or accept suggestions after conversations."),
-                        color = W.muted,
-                        fontSize = 12.sp,
-                        textAlign = TextAlign.Center,
-                    )
-                }
+                EmptyState(
+                    icon = Icons.Outlined.Psychology,
+                    title = if (items.isEmpty()) bm("لا توجد عناصر محفوظة بعد", "Nothing saved yet")
+                    else bm("لا توجد نتائج مطابقة للفلتر", "No memories match this filter"),
+                    body = selectedType?.desc(en)
+                        ?: bm("أضف أول معلومة أو وافق على اقتراحات الحفظ بعد المحادثات.", "Add your first note or accept suggestions after conversations."),
+                    modifier = Modifier.fillMaxWidth().najeGlass(radius = 18.dp, lift = 6.dp).padding(20.dp),
+                )
             }
             else -> {
                 filtered.forEach { item ->
@@ -2425,19 +2408,12 @@ fun BotTasksScreenContent(
                     BotTaskFilter.ALL -> bm("لا توجد مهام مسجّلة بعد", "No tasks yet") to
                         bm("مهام ناجي بوت والطوابير الخلفية تظهر هنا.", "Naje Bot tasks and background queues appear here.")
                 }
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .najeGlass(radius = 18.dp, lift = 6.dp)
-                        .padding(20.dp),
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                ) {
-                    Icon(Icons.Outlined.TaskAlt, contentDescription = null, tint = W.muted, modifier = Modifier.size(28.dp))
-                    Spacer(Modifier.height(8.dp))
-                    Text(emptyTitle, color = Ink, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
-                    Spacer(Modifier.height(4.dp))
-                    Text(emptyDesc, color = W.muted, fontSize = 12.sp, textAlign = TextAlign.Center)
-                }
+                EmptyState(
+                    icon = Icons.Outlined.TaskAlt,
+                    title = emptyTitle,
+                    body = emptyDesc,
+                    modifier = Modifier.fillMaxWidth().najeGlass(radius = 18.dp, lift = 6.dp).padding(20.dp),
+                )
             }
             else -> {
                 filtered.forEach { task ->

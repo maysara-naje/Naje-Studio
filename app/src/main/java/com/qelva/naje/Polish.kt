@@ -182,13 +182,17 @@ object Outbox {
 }
 
 @Composable fun OfflineStrip(preview: Boolean = false, forced: Boolean? = null) {
+    val ctx = LocalContext.current
     val online by rememberOnline()
     val isOn = forced?.let { !it } ?: (preview || online)
     var shownOff by remember { mutableStateOf(forced == true) }
     var back by remember { mutableStateOf(false) }
     LaunchedEffect(isOn) {
         if (!isOn) { kotlinx.coroutines.delay(2000); shownOff = true; back = false }
-        else if (shownOff) { back = true; kotlinx.coroutines.delay(1100); shownOff = false; back = false }
+        else {
+            if (!preview) RetryOnReconnect.onReconnect(ctx)
+            if (shownOff) { back = true; kotlinx.coroutines.delay(1100); shownOff = false; back = false }
+        }
     }
     AnimatedVisibility(shownOff, enter = expandVertically(tween(220)) + fadeIn(tween(220)), exit = shrinkVertically(tween(200)) + fadeOut(tween(160))) {
         Row(Modifier.fillMaxWidth().background(if (back) Ink else Field).padding(horizontal = 16.dp, vertical = 8.dp).semantics { liveRegion = LiveRegionMode.Polite }, verticalAlignment = Alignment.CenterVertically) {

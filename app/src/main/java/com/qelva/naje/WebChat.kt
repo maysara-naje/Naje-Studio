@@ -599,7 +599,7 @@ fun WebChatScreen(preview: Boolean, type: String, draft: String = "", sample: Li
             }
         }
     }
-    fun send(t0: String, resend: Boolean = false, ack: Boolean = false, forceModel: String? = null, asIs: Boolean = false) {
+    fun send(t0: String, resend: Boolean = false, ack: Boolean = false, forceModel: String? = null, asIs: Boolean = false, retryMessageId: Long? = null) {
         val raw = t0.trim(); if (raw.isEmpty()) return
         SessionGreeting.shown = true
         pendingEdit?.let { target ->
@@ -617,7 +617,12 @@ fun WebChatScreen(preview: Boolean, type: String, draft: String = "", sample: Li
                 val id = Outbox.add(ctx, remoteId, type.ifBlank { "text" }, stored)
                 if (!resend) {
                     if (!asIs) quote = null
-                    msgs.add(Msg("user", raw, kind = "pending", quote = q0?.text?.take(140), quoteId = id))
+                    val um = Msg("user", raw, kind = "pending", quote = q0?.text?.take(140), quoteId = id)
+                    msgs.add(um)
+                    RetryOnReconnect.track(ctx, id, remoteId, type, um.id) {
+                        val i = msgs.indexOfFirst { it.id == um.id }
+                        if (i >= 0) msgs[i] = um.copy(kind = "user")
+                    }
                     if (!asIs) input = ""
                 }
                 haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
@@ -632,13 +637,13 @@ fun WebChatScreen(preview: Boolean, type: String, draft: String = "", sample: Li
             AppScope.scope.launch {
                 UserTier.load()
                 val still = firstTopupBlock(type, st, forceModel)
-                if (still == null) send(t0, resend, ack, forceModel, asIs)
+                if (still == null) send(t0, resend, ack, forceModel, asIs, retryMessageId)
                 else { runCatching { Haptic.reject(view) }; msgs.add(firstTopupCard(still).toMsg()) }
             }
             return
         }
         val spend = when (type) { "image" -> GenPricing.image(st, files.size); "video" -> GenPricing.video(st, files.size); else -> null }
-        if (spend != null && !spendOk && !preview && SpendGuard.holdFirst { send(t0, resend, ack, forceModel, asIs) }) return
+        if (spend != null && !spendOk && !preview && SpendGuard.holdFirst { send(t0, resend, ack, forceModel, asIs, retryMessageId) }) return
         if (spend != null && !spendOk && !preview) { SpendGuard.ask(spend, currentBalance)?.let { r -> spendAsk = r to (currentBalance != null && currentBalance < spend); return } }
         spendOk = false
         // Queued follow-up messages while a job is running: show as pending under the user bubble; never insert auto/system ack replies.
@@ -769,13 +774,15 @@ fun WebChatScreen(preview: Boolean, type: String, draft: String = "", sample: Li
             if (type == "text") st.grounding = d.search
             val history = JSONArray().apply { msgs.dropLast(1).filter { it.kind != "insufficient" }.takeLast(8).forEach { put(JSONObject().put("role", if (it.role == "user") "user" else "assistant").put("content", it.memoryText().take(2000))) } }
             val id = remoteId ?: (if (temp) null else runCatching { Backend.newChat(type, t.take(40)) }.getOrNull()?.also { assignRemoteId(it) })
-            id?.let { runCatching { Backend.saveMessage(it, "user", t) } }
-            val clientAssistantMsgId = if (id != null && !temp) newFsId() else null
+            val userMessageId = retryMessageId ?: msgs.lastOrNull { it.role == "user" }?.id ?: 0L
+            id?.let { runCatching { RetryOnReconnect.saveUserMessage(it, t, userMessageId, checkExisting = resend) } }
+            val clientAssistantMsgId = if (id != null && !temp) RetryOnReconnect.assistantDocId(id, userMessageId) else null
             var assistantDocId = clientAssistantMsgId
             val tp = tmpl; val finalPrompt = when { tp == null -> t; type == "video" -> "${tp.prompt} Subject: $t"
                 type == "image" -> listOfNotNull(tp.prompt, IDENTITY_LOCK.takeIf { tp.requiresPhoto || sentFiles.length() > 0 }, QUALITY_ANCHOR, t.takeIf { it.isNotBlank() }?.let { "Additional User Details: $it" }, NEGATIVE_DIRECTIVES).joinToString("\n\n")
                 else -> t }
             val body = use.body(if (et == "document" || et == "general") "text" else et, if (et == "text" && msgs.count { it.role == "user" } <= 1) finalPrompt + "\n\n" + ReplyShape.HINT else finalPrompt, id, history, sentFiles, clientAssistantMsgId = clientAssistantMsgId)
+            body.put("clientMessageId", RetryOnReconnect.userDocId(id, userMessageId))
             if (najeComputer.enabled) body.put("najeComputer", true)
             if (temp) body.put("temporary", true).put("skipMemory", true).put("saveHistory", false)
             if (ack) body.put("textRiskAcknowledged", true); forceModel?.let { body.put("model", it) }
@@ -1190,7 +1197,7 @@ fun WebChatScreen(preview: Boolean, type: String, draft: String = "", sample: Li
                         upd { it.copy(text = j.optString("message").ifBlank { j.optString("assistantReply").ifBlank { j.optString("chatReply").ifBlank { outputText(j).ifBlank { tr(R.string.s_dbe22575) } } } }, media = resolvedMedia) }
                     }
                 }
-            }.onFailure { e -> if (e is Done) Unit else if (e is kotlinx.coroutines.CancellationException) { aborted = true; endStatus = if (e is StallCancel) "failed" else "cancelled"; if (e is StallCancel && input.isBlank()) input = raw; if (cur.text.isBlank() && cur.media.isEmpty()) upd { it.copy(text = if (e is StallCancel) tr(R.string.ct_stalled) else tr(R.string.ct_stopped), kind = if (e is StallCancel) "error" else "note") } } else if (Insufficient.of(e) != null) { runCatching { Haptic.reject(view) }; val ins = Insufficient.of(e)!!; if (cur.text.isBlank() && cur.media.isEmpty()) { val i = msgs.indexOfFirst { it.id == cur.id }; if (i >= 0) msgs[i] = ins.toMsg() } else msgs.add(ins.toMsg()) }
+            }.onFailure { e -> if (e is Done) Unit else if (e is kotlinx.coroutines.CancellationException) { aborted = true; endStatus = if (e is StallCancel) "failed" else "cancelled"; if (e is StallCancel && input.isBlank()) input = raw; if (cur.text.isBlank() && cur.media.isEmpty()) upd { it.copy(text = if (e is StallCancel) tr(R.string.ct_stalled) else tr(R.string.ct_stopped), kind = if (e is StallCancel) "error" else "note") } } else if (RetryOnReconnect.intercept(appCtx, id, et, t, raw, e, msgs, userMessageId)) { endStatus = "failed"; msgs.remove(cur); cur = Msg("assistant", "", "note") } else if (Insufficient.of(e) != null) { runCatching { Haptic.reject(view) }; val ins = Insufficient.of(e)!!; if (cur.text.isBlank() && cur.media.isEmpty()) { val i = msgs.indexOfFirst { it.id == cur.id }; if (i >= 0) msgs[i] = ins.toMsg() } else msgs.add(ins.toMsg()) }
               else if ((e as? ApiError)?.code == 402 || e.message?.contains("feature_locked") == true) { msgs.remove(cur); pendingPaywall = true } else if ((e as? ApiError)?.code == 429) { runCatching { Haptic.reject(view) }; upd { it.copy(text = when {
                             (e as ApiError).errorCode == "in_flight" -> if (Lang.en) "Still finishing the last request — tap retry." else "لسا بنخلّص الطلب السابق — اضغط إعادة المحاولة."
                             else -> formatNajeErrorJson(appCtx, e.message?.ifBlank { "429 rate limit" } ?: "429 rate limit")
@@ -1293,21 +1300,25 @@ fun WebChatScreen(preview: Boolean, type: String, draft: String = "", sample: Li
     }
     val bornHere = chatIdIn == null
     val online by rememberOnline()
-    LaunchedEffect(online, busy, remoteId, loading) {
+    LaunchedEffect(online, busy, remoteId, loading, RetryOnReconnect.reconnectTick) {
         if (preview || temp || busy || !online || loading) return@LaunchedEffect
         val rid = remoteId
         if (bornHere && rid != null) Outbox.adoptNew(ctx, rid, type)
+        if (bornHere && rid != null) RetryOnReconnect.adoptBucket(ctx, rid, type)
         val item = Outbox.first(ctx, rid, type) ?: return@LaunchedEffect
         val id = item.optLong("id")
+        if (!RetryOnReconnect.canDrain(ctx, id)) return@LaunchedEffect
+        val retryUserId = RetryOnReconnect.messageId(ctx, id)
         val text = item.optString("t")
         if (text.isBlank()) { Outbox.drop(ctx, id); return@LaunchedEffect }
         kotlinx.coroutines.delay(300)
-        if (busy || !Net.online || loading) return@LaunchedEffect
+        if (busy || !Net.online || loading || !RetryOnReconnect.canDrain(ctx, id)) return@LaunchedEffect
         clearPendingUsers(matchQuoteId = id)
         msgs.removeAll { it.kind == "note" && it.quoteId == id }
         Outbox.drop(ctx, id)
+        RetryOnReconnect.complete(ctx, id)
         val have = msgs.any { m -> m.role == "user" && m.text.isNotBlank() && (m.text == text || text.endsWith("\n\n" + m.text)) }
-        send(text, resend = have, asIs = true)
+        send(text, resend = have, asIs = true, retryMessageId = retryUserId)
     }
     CompositionLocalProvider(LocalImageEdit provides { u: String, m: String? -> editSrc = u; mask = m; haptic.performHapticFeedback(HapticFeedbackType.LongPress) }) {
     val dock = rememberComposerDock(); val dockH = dock.inset()
@@ -1374,6 +1385,7 @@ fun WebChatScreen(preview: Boolean, type: String, draft: String = "", sample: Li
     }
     val showMaintenance = (SystemStatus.isMaintenance || (preview && PreviewFlags.screen == "maintenance")) && !SystemStatus.dismissed
     Column(Modifier.fillMaxSize()) {
+        RetryOnReconnect.PendingStrip(appCtx, remoteId, type)
         if (showMaintenance && msgs.isEmpty()) {
             MaintenanceModeCard(onClose = { SystemStatus.dismissed = true }, modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 16.dp))
         }
@@ -1419,7 +1431,9 @@ fun WebChatScreen(preview: Boolean, type: String, draft: String = "", sample: Li
                         if (m.role == "assistant" && m.text.trimStart().startsWith("__NAJE_ERROR_JSON__:")) {
                             NajeErrorCard(jsonContent = m.text, onRetry = retryThis)
                         } else if (m.role == "assistant" && m.kind == "insufficient") {
-                            NajeInsufficientErrorCard(Insufficient.parse(m.text) ?: Insufficient(0.0, 0.0, true, false, 0.0, null, null, m.text, m.text))
+                            LimitReachedCard(Insufficient.parse(m.text) ?: Insufficient(0.0, 0.0, true, false, 0.0, null, null, m.text, m.text)) { id ->
+                                st.setTierAndPower(if (type == "ui" || type == "document") "ui" else "text", id)
+                            }
                         } else {
                         Column(Modifier.fillMaxWidth()) {
                         val msgSearchSources = SearchSourcesStore.forMessage(m.id)

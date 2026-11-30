@@ -34,6 +34,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
+import kotlinx.coroutines.launch
 
 /** Naje "chats" glyph: two stacked conversation bubbles on the 24-grid, 1.75 stroke, round joins — same weight as Material Outlined. */
 val NajeChatsIcon: ImageVector by lazy {
@@ -50,7 +51,9 @@ val NajeChatsIcon: ImageVector by lazy {
     }.build()
 }
 
-private data class ChatItem(val id: String, val title: String, val at: Long, val type: String)
+private data class ChatItem(val id: String, val title: String, val at: Long, val type: String, val archived: Boolean = false)
+
+private const val ARCHIVED_FILTER = "__archived__"
 
 /** Chats panel: new chat on top, search, type filter (defaults to the current chat type), grouped by date, swipe a row to act on it. */
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class, ExperimentalFoundationApi::class)
@@ -59,11 +62,12 @@ private data class ChatItem(val id: String, val title: String, val at: Long, val
     var list by remember { mutableStateOf<List<ChatItem>?>(if (preview) { val n = System.currentTimeMillis(); listOf(ChatItem("s1", tr(R.string.s_288b042f), n - 3_600_000, "text"), ChatItem("s4", "شعار مقهى بلون ترابي", n - 5_000_000, "image"),
         ChatItem("s2", tr(R.string.s_770f88f0), n - 86_400_000, "text"), ChatItem("s5", "إعلان عطر 9:16", n - 2 * 86_400_000, "video"), ChatItem("s3", tr(R.string.s_9a311734), n - 9 * 86_400_000, "document")) } else null) }
     var pinned by remember { mutableStateOf(if (preview) setOf("s1") else emptySet<String>()) }; var refresh by remember { mutableIntStateOf(0) }
+    var archivedIds by remember { mutableStateOf(if (preview) emptySet<String>() else ChatArchive.localIds(ctx)) }
     var q by remember { mutableStateOf("") }; var filter by remember { mutableStateOf<String?>(if (currentType == "text" || currentType == "general") null else currentType) }
     var menu by remember { mutableStateOf<ChatItem?>(null) }
     LaunchedEffect(refresh, PendingChatDelete.tick) { if (preview) return@LaunchedEffect
-        val local = Local.chats(ctx).filter { it.first.startsWith("android-") && !PendingChatDelete.isHidden(it.first) }.map { ChatItem(it.first, it.second, it.third, "text") }
-        val brand = BrandStore.list(ctx).filterNot { PendingChatDelete.isHidden(it.id) }.map { ChatItem(it.id, it.title, it.at, "brand") }
+        val local = Local.chats(ctx).filter { it.first.startsWith("android-") && !PendingChatDelete.isHidden(it.first) }.map { ChatItem(it.first, it.second, it.third, "text", ChatArchive.isLocalArchived(ctx, it.first)) }
+        val brand = BrandStore.list(ctx).filterNot { PendingChatDelete.isHidden(it.id) }.map { ChatItem(it.id, it.title, it.at, "brand", ChatArchive.isLocalArchived(ctx, it.id)) }
         fun merge(base: List<ChatItem>): List<ChatItem> {
             val brandIds = brand.map { it.id }.toSet()
             return (base.filterNot { it.id in brandIds || PendingChatDelete.isHidden(it.id) } + local + brand)
@@ -73,14 +77,17 @@ private data class ChatItem(val id: String, val title: String, val at: Long, val
         fun fromCache(): List<ChatItem> {
             val cached = ChatCache.index(ctx).filterNot { PendingChatDelete.isHidden(it.id) }
             pinned = cached.filter { it.pin }.map { it.id }.toSet()
-            return merge(cached.map { ChatItem(it.id, it.title.ifBlank { tr(R.string.s_b9dae952) }, it.at, it.type) })
+            val archivedNow = ChatArchive.localIds(ctx); archivedIds = archivedNow
+            return merge(cached.map { ChatItem(it.id, it.title.ifBlank { tr(R.string.s_b9dae952) }, it.at, it.type, it.archived || it.id in archivedNow) })
         }
         if (list == null) { val seeded = fromCache(); if (seeded.isNotEmpty()) list = seeded }
         runCatching { Backend.remoteChats() }.onSuccess { r ->
             val filtered = r.filterNot { PendingChatDelete.isHidden(it.getString("_id")) }
             ChatCache.putIndex(ctx, filtered)
+            ChatArchive.mirrorRemote(ctx, filtered)
             pinned = filtered.filter { it.optBoolean("isPinned") }.map { it.getString("_id") }.toSet()
-            list = merge(filtered.map { ChatItem(it.getString("_id"), it.optString("title").ifBlank { tr(R.string.s_b9dae952) }, it.optLong("updatedAt", it.optLong("createdAt")), it.optString("type", "text")) })
+            archivedIds = filtered.filter { it.optBoolean("isArchived") }.map { it.getString("_id") }.toSet() + ChatArchive.localIds(ctx)
+            list = merge(filtered.map { ChatItem(it.getString("_id"), it.optString("title").ifBlank { tr(R.string.s_b9dae952) }, it.optLong("updatedAt", it.optLong("createdAt")), it.optString("type", "text"), it.optBoolean("isArchived") || ChatArchive.isLocalArchived(ctx, it.getString("_id"))) })
         }.onFailure { if (list == null) list = fromCache().ifEmpty { merge(emptyList()) } } }
     menu?.let { m ->
         ChatOptionsMenuSheet(
@@ -97,11 +104,24 @@ private data class ChatItem(val id: String, val title: String, val at: Long, val
                 onDeleted(m.id)
             },
             onChanged = { refresh++ },
+            extraRows = { close ->
+                ChatArchiveActionRow(m.id, m.title, preview, onChanged = { refresh++ }, close = close, remoteValue = m.archived)
+                ChatExportActionRow(m.id, m.title, close)
+            },
             dismiss = { menu = null },
         )
     }
     val snack = remember { SnackbarHostState() }
     val scopeSnack = rememberCoroutineScope()
+    fun archiveChat(c: ChatItem) {
+        if (preview) return
+        val target = !c.archived
+        scopeSnack.launch {
+            val r = ChatArchive.setArchived(ctx, c.id, target)
+            if (r.isSuccess) refresh++
+            else android.widget.Toast.makeText(ctx, if (Lang.en) "Couldn't archive the chat." else "ما زبطت الأرشفة، جرّب كمان مرة.", android.widget.Toast.LENGTH_SHORT).show()
+        }
+    }
     LaunchedEffect(PendingChatDelete.id) {
         val pid = PendingChatDelete.id ?: return@LaunchedEffect
         val r = snack.showSnackbar(if (Lang.en) "Chat deleted" else "انمسحت المحادثة", if (Lang.en) "Undo" else "تراجع", duration = SnackbarDuration.Long)
@@ -133,7 +153,8 @@ private data class ChatItem(val id: String, val title: String, val at: Long, val
                     Icon(Icons.Outlined.Search, null, Modifier.size(16.dp), tint = Muted.copy(alpha = .7f)); Spacer(Modifier.width(8.dp))
                     Box(Modifier.weight(1f)) { if (q.isEmpty()) Text(if (Lang.en) "Search" else "ابحث", color = Muted.copy(alpha = .7f), fontSize = 14.sp); inner() } } }
             Row(Modifier.padding(top = 8.dp).horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                (listOf<Pair<String?, String>>(null to (if (Lang.en) "All" else "الكل")) + VISIBLE_CHAT_TYPES.map { it.id to it.label }).forEach { (id, l) -> val on = filter == id
+                (listOf<Pair<String?, String>>(null to (if (Lang.en) "All" else "الكل")) + VISIBLE_CHAT_TYPES.map { it.id to it.label } +
+                    (ARCHIVED_FILTER to (if (Lang.en) "Archived" else "المؤرشفة"))).forEach { (id, l) -> val on = filter == id
                     Box(Modifier.pressScale(.965f).height(34.dp).then(if (on) Modifier.clip(RoundedCornerShape(999.dp)).background(Ink) else Modifier.najeGlass(999.dp, 2.dp)).clickable { filter = id }.padding(horizontal = 12.dp), contentAlignment = Alignment.Center) {
                         Text(l, color = if (on) Paper else Ink, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, maxLines = 1) } } }
             if (preview) { // samples only in preview; live list is drawer BotsSection
@@ -142,12 +163,25 @@ private data class ChatItem(val id: String, val title: String, val at: Long, val
                     Bots.samples.take(4).forEach { b -> Column(Modifier.width(72.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                         BotMark(b.avatar, b.color, 40.dp); Text(b.name, color = Ink, fontSize = 11.sp, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis, modifier = Modifier.padding(top = 4.dp)) } } }
             }
-            val shown = list?.filter { !PendingChatDelete.isHidden(it.id) && (filter == null || it.type == filter) && (q.isBlank() || it.title.contains(q, true)) }
+            val shown = list?.filter { c ->
+                !PendingChatDelete.isHidden(c.id) &&
+                    when (filter) { ARCHIVED_FILTER -> c.archived; null -> !c.archived; else -> !c.archived && c.type == filter } &&
+                    (q.isBlank() || c.title.contains(q, true))
+            }
+            val contentState = rememberContentHits(q, list?.associate { it.id to it.type }.orEmpty())
+            val contentHits = contentState.orEmpty()
+            val archivedShown = list?.filter { !PendingChatDelete.isHidden(it.id) && it.archived && (q.isBlank() || it.title.contains(q, true)) }.orEmpty()
             when {
-                shown == null -> Column(Modifier.fillMaxWidth().weight(1f).padding(top = 12.dp)) { repeat(7) { SkeletonRow() } }
-                shown.isEmpty() -> Column(Modifier.fillMaxWidth().weight(1f).padding(horizontal = 8.dp), verticalArrangement = Arrangement.Center, horizontalAlignment = Alignment.Start) {
-                    Text(if (q.isNotBlank()) (if (Lang.en) "Nothing matches «$q»" else "ما في شي يطابق «$q»") else (if (Lang.en) "No conversations yet" else "لسا ما في محادثات"), color = Ink, fontWeight = FontWeight.Medium, fontSize = 22.sp)
-                    if (q.isBlank()) Text(if (Lang.en) "A new one starts from the button below." else "الجديدة بتبلش من الزر تحت.", color = Muted, fontSize = 14.sp, modifier = Modifier.padding(top = 8.dp)) }
+                shown == null -> SkeletonList(7, Modifier.fillMaxWidth().weight(1f).padding(top = 12.dp))
+                shown.isEmpty() && contentState == null -> SkeletonList(3, Modifier.fillMaxWidth().weight(1f).padding(top = 12.dp))
+                shown.isEmpty() && contentHits.isEmpty() -> EmptyState(
+                    icon = NajeChatsIcon,
+                    title = if (q.isNotBlank()) (if (Lang.en) "Nothing matches «$q»" else "ما في شي يطابق «$q»") else (if (Lang.en) "No conversations yet" else "لسا ما في محادثات"),
+                    body = if (q.isNotBlank()) (if (Lang.en) "Try fewer words." else "جرّب كلمات أقل.") else (if (Lang.en) "A new one starts from the button below." else "الجديدة بتبلش من الزر تحت."),
+                    actionLabel = if (Lang.en) "New chat" else "محادثة جديدة",
+                    onAction = { onNew(); dismiss() },
+                    modifier = Modifier.weight(1f).padding(top = 12.dp),
+                )
                 else -> { val today0 = startOfLocalDay(); val week0 = startOfLocalDay(-6)
                     fun grp(c: ChatItem) = when { c.id in pinned -> (if (Lang.en) "Pinned" else "مثبّتة") + (if (pinned.isNotEmpty()) " · ${pinned.size}" else ""); c.at >= today0 -> if (Lang.en) "Today" else "اليوم"; c.at >= week0 -> if (Lang.en) "This week" else "هذا الأسبوع"; else -> if (Lang.en) "Earlier" else "سابقاً" }
                     val groups = shown.sortedWith(compareByDescending<ChatItem> { it.id in pinned }.thenByDescending { it.at }).groupBy(::grp)
@@ -170,7 +204,19 @@ private data class ChatItem(val id: String, val title: String, val at: Long, val
                             item(key = "h_$g") { Text(g, Modifier.padding(top = 22.dp, bottom = 2.dp, start = 10.dp), color = Muted.copy(alpha = if (androidx.compose.foundation.isSystemInDarkTheme() || MaterialTheme.colorScheme.background.luminance() < .5f) .85f else .6f), fontSize = 11.sp, letterSpacing = .6.sp) }
                             itemsIndexed(items, key = { _, it -> it.id }) { idx, c -> val inA = remember { androidx.compose.animation.core.Animatable(if (preview) 1f else 0f) }
                                 LaunchedEffect(Unit) { kotlinx.coroutines.delay(minOf(idx, 8) * 28L); inA.animateTo(1f, tween(320, easing = FastOutSlowInEasing)) }
-                                Box(Modifier.animateItem().graphicsLayerCompat(inA.value, 1f).offset(y = ((1f - inA.value) * 8).dp)) { SwipeRow(c, c.id in pinned, onAct = { menu = c }, onOpen = { if (!preview) { onOpen(c.id, c.type); dismiss() } }, highlight = q) } } } } } } }
+                                Box(Modifier.animateItem().graphicsLayerCompat(inA.value, 1f).offset(y = ((1f - inA.value) * 8).dp)) { SwipeRow(c, c.id in pinned, onAct = { menu = c }, onArchive = { archiveChat(c) }, onOpen = { if (!preview) { onOpen(c.id, c.type); dismiss() } }, highlight = q) } } }
+                        if (filter == null && archivedShown.isNotEmpty()) {
+                            item(key = "h_arch") { StateSectionHeader((if (Lang.en) "Archived" else "المؤرشفة") + " · " + archivedShown.size) }
+                            itemsIndexed(archivedShown, key = { _, it -> "a_" + it.id }) { _, c ->
+                                SwipeRow(c, c.id in pinned, onAct = { menu = c }, onArchive = { archiveChat(c) }, onOpen = { if (!preview) { onOpen(c.id, c.type); dismiss() } }, highlight = q)
+                            }
+                        }
+                        if (contentHits.isNotEmpty()) {
+                            item(key = "h_content") { StateSectionHeader(if (Lang.en) "In content" else "في المحتوى") }
+                            itemsIndexed(contentHits, key = { i, h -> "c_${h.chatId}_$i" }) { _, h ->
+                                ChatSearchHitRow(h, q) { if (!preview) { onOpen(h.chatId, h.type); dismiss() } }
+                            }
+                        } } } } }
             // §F2: gear + ink «محادثة جديدة» pill. Temp chat stays in the chat header.
             Row(Modifier.fillMaxWidth().padding(vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
                 IconButton({ onSettings(); dismiss() }, Modifier.size(44.dp)) { Icon(Icons.Outlined.Settings, if (Lang.en) "Settings" else "الإعدادات", tint = Muted) }
@@ -186,7 +232,7 @@ private data class ChatItem(val id: String, val title: String, val at: Long, val
 
 
 @OptIn(ExperimentalMaterial3Api::class, androidx.compose.foundation.ExperimentalFoundationApi::class)
-@Composable private fun SwipeRow(c: ChatItem, pinned: Boolean, onAct: () -> Unit, onOpen: () -> Unit, highlight: String = "") {
+@Composable private fun SwipeRow(c: ChatItem, pinned: Boolean, onAct: () -> Unit, onArchive: () -> Unit, onOpen: () -> Unit, highlight: String = "") {
     val view = rememberView()
     val ctx = LocalContext.current
     val hasDraft = remember(c.id) { val p = ctx.getSharedPreferences("naje_drafts", 0); !p.getString("d_" + c.id, "").isNullOrBlank() }
@@ -194,7 +240,12 @@ private data class ChatItem(val id: String, val title: String, val at: Long, val
     val st = rememberSwipeToDismissBoxState(confirmValueChange = { v ->
         if (v != SwipeToDismissBoxValue.Settled && !ticked) { Haptic.tick(view); ticked = true }
         if (v == SwipeToDismissBoxValue.Settled) ticked = false
-        if (v != SwipeToDismissBoxValue.Settled) onAct(); false
+        when (v) {
+            SwipeToDismissBoxValue.StartToEnd -> onAct()
+            SwipeToDismissBoxValue.EndToStart -> onArchive()
+            else -> Unit
+        }
+        false
     })
     val titleAnnotated = remember(c.title, highlight) {
         if (highlight.isBlank()) androidx.compose.ui.text.AnnotatedString(c.title)
@@ -207,7 +258,14 @@ private data class ChatItem(val id: String, val title: String, val at: Long, val
     }
     SwipeToDismissBox(st, backgroundContent = {
         Row(Modifier.fillMaxSize().clip(RoundedCornerShape(12.dp)).background(Raised.copy(alpha = .6f)).padding(horizontal = 18.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = if (st.dismissDirection == SwipeToDismissBoxValue.StartToEnd) Arrangement.Start else Arrangement.End) {
-            Icon(Icons.Outlined.PushPin, null, Modifier.size(18.dp), tint = Ink); Spacer(Modifier.width(14.dp)); Icon(Icons.Outlined.DriveFileRenameOutline, null, Modifier.size(18.dp), tint = Ink); Spacer(Modifier.width(14.dp)); Icon(Icons.Outlined.DeleteOutline, null, Modifier.size(18.dp), tint = MaterialTheme.colorScheme.error) } }) {
+            if (st.dismissDirection == SwipeToDismissBoxValue.EndToStart) {
+                Icon(if (c.archived) Icons.Outlined.Unarchive else Icons.Outlined.Archive, null, Modifier.size(18.dp), tint = Ink)
+                Spacer(Modifier.width(8.dp))
+                Text(if (c.archived) (if (Lang.en) "Unarchive" else "إلغاء الأرشفة") else (if (Lang.en) "Archive" else "أرشفة"), color = Ink, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+            } else {
+                Icon(Icons.Outlined.PushPin, null, Modifier.size(18.dp), tint = Ink); Spacer(Modifier.width(14.dp)); Icon(Icons.Outlined.DriveFileRenameOutline, null, Modifier.size(18.dp), tint = Ink); Spacer(Modifier.width(14.dp)); Icon(Icons.Outlined.DeleteOutline, null, Modifier.size(18.dp), tint = MaterialTheme.colorScheme.error)
+            }
+        } }) {
         Row(Modifier.fillMaxWidth().najeGlass(16.dp, 3.dp).combinedClickable(onClick = onOpen, onLongClick = onAct).heightIn(min = 56.dp).padding(horizontal = 12.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
             Icon(typeIcon(c.type), null, Modifier.size(17.dp), tint = Muted.copy(alpha = .55f))
             Text(titleAnnotated, Modifier.weight(1f).padding(start = 14.dp, end = 10.dp), color = Ink, fontSize = 15.sp, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)

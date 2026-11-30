@@ -33,7 +33,7 @@ object Local {
 }
 
 /** Last chats and a short copy of each thread, so the list and an open chat still read with no network. */
-data class CachedChat(val id: String, val title: String, val at: Long, val type: String, val pin: Boolean)
+data class CachedChat(val id: String, val title: String, val at: Long, val type: String, val pin: Boolean, val archived: Boolean = false)
 
 object ChatCache {
     private fun p(c: Context) = c.getSharedPreferences("naje_threads", Context.MODE_PRIVATE)
@@ -46,7 +46,8 @@ object ChatCache {
             val id = o.optString("_id")
             if (id.isBlank()) return@forEach
             a.put(JSONObject().put("id", id).put("title", o.optString("title").take(80))
-                .put("at", o.optLong("updatedAt", o.optLong("createdAt"))).put("type", o.optString("type", "text")).put("pin", o.optBoolean("isPinned")))
+                .put("at", o.optLong("updatedAt", o.optLong("createdAt"))).put("type", o.optString("type", "text")).put("pin", o.optBoolean("isPinned"))
+                .put("archived", o.optBoolean("isArchived")))
         }
         p(c).edit().putString("index", a.toString()).apply()
     }
@@ -56,7 +57,7 @@ object ChatCache {
         (0 until a.length()).mapNotNull { i ->
             val o = a.optJSONObject(i) ?: return@mapNotNull null
             val id = o.optString("id"); if (id.isBlank()) return@mapNotNull null
-            CachedChat(id, o.optString("title"), o.optLong("at"), o.optString("type", "text"), o.optBoolean("pin"))
+            CachedChat(id, o.optString("title"), o.optLong("at"), o.optString("type", "text"), o.optBoolean("pin"), o.optBoolean("archived"))
         }
     }.getOrDefault(emptyList())
 
@@ -113,6 +114,12 @@ object ChatCache {
     fun rename(c: Context, chatId: String, title: String) {
         val idx = runCatching { JSONArray(p(c).getString("index", "[]")) }.getOrDefault(JSONArray())
         for (i in 0 until idx.length()) idx.optJSONObject(i)?.takeIf { it.optString("id") == chatId }?.put("title", title.take(80))
+        p(c).edit().putString("index", idx.toString()).apply()
+    }
+
+    fun setArchived(c: Context, chatId: String, archived: Boolean) {
+        val idx = runCatching { JSONArray(p(c).getString("index", "[]")) }.getOrDefault(JSONArray())
+        for (i in 0 until idx.length()) idx.optJSONObject(i)?.takeIf { it.optString("id") == chatId }?.put("archived", archived)
         p(c).edit().putString("index", idx.toString()).apply()
     }
 

@@ -1,6 +1,37 @@
 # nov30-30a-exact-billing (Android) — exact cost sheet + usage history
 
 **Base:** Naje-Studio `905d5e2` (origin/master tip at start), worktree `/workspace/naje-wt-nov30-30a`, branch `nov30-30a-exact-billing`.
+
+## nov30-30a2 — cached row + server-only prices (16:51 decisions)
+
+Read `/workspace/owner-notes/nov30/EXACT-BILLING.md` (16:51) and `30a2-exact-billing.md`. Continued on the same branch; 30a's sheet/history work is kept.
+
+### Changes
+- `CostParse.parseLines` now treats `cached_input` as a required row whenever the server reports `tokens > 0`:
+  - kept even when the line's amount is zero or the model has no published cached rate (record the token count instead of dropping it, per §0.4);
+  - omitted when `tokens` is 0 or absent (spec: omit at zero);
+  - unit price / token count / amount still come from the server's own `points_per_1m` / `usd_per_1m` / `points` / `usd` fields; nothing is invented.
+- `CostParse.reply` keeps a cost object alive when its only surviving row is cached input (total 0). Such a payload now opens the sheet with the cached row instead of disappearing.
+- `CostLineRow` shows «—» in the amount column when the server sent no points for a row (e.g. cached count with no published rate). All amounts remain server values.
+- `UsageHistoryUi` preview fixture now uses regular list-rate numbers instead of old fixed-looking rates. Preview only; production rows are entirely server-driven.
+- Both entry points are unchanged: a reply's `ReplyCostAffordance` and a Settings history row both call the same `ReplyCostSheet`. Both stay behind `UserFlags.metered` (`meteredBilling=true`).
+- No header running counter; no vendor/model names.
+
+### Tests added (`CostParseTest`, 5 new; 39 total across the two suites)
+- `cachedRowIsKeptAndDerivedFromServerRates` — cached 12,000 tokens, amount derived from the server rates, Arabic label, unit price and quantity.
+- `cachedRowWithTokensStaysEvenWithoutAPublishedRate` — count-only cached row survives.
+- `cachedOnlyPayloadStillOpensTheSheet`.
+- `cachedRowIsOmittedWhenTokensAreZero`.
+- `historyCachedRowSurvivesToTheSameSheet` — Settings history parses the same cached row for the same sheet.
+
+### Verified
+```
+./gradlew --max-workers=1 :app:compileDebugKotlin -q      # passes
+./gradlew --max-workers=1 :app:testDebugUnitTest \
+  --tests "com.qelva.naje.CostParseTest" \
+  --tests "com.qelva.naje.MeterParseTest" -q             # passes (39 tests)
+```
+No device/emulator UI run is possible in this environment, so visual verification is compile + unit tests only. No `NAJE_CAPS` change, no Play upload, no release, no deploy.
 **Spec:** `/workspace/owner-notes/nov30/EXACT-BILLING.md` §4.3 / §5 and `/workspace/owner-notes/nov27/specs/30s-exact-billing.md`.
 **Server state:** branch `nov30-30s` was not merged into this worktree (it is still at `548e41a`). The client follows the §4.3 contract and parses defensively; no server code was merged or copied.
 
@@ -37,6 +68,8 @@
 - No emulator or device UI run was possible in this environment; verification is compile + unit tests. The reply sheet, Settings section and both RTL/English layouts were not exercised on a running app.
 - USD totals in Settings depend on the server adding `usd` next to `today`/`week`/`month`; when absent, only points are shown (as specified).
 - The final server may name the history cursor differently; the parser accepts `next_before` / `nextBefore`, and a bare array, but a different cursor field name would stop infinite scroll (first page still renders).
+- The existing Video Studio picker rate hints (pre-flag hold estimates in `Creatively.kt` / `GenControls.kt`) were left untouched; this job changes the cost sheet only. The sheet itself renders server lines and never a fixed per-second / per-image price.
+- `EXACT-BILLING.md` §4.4 example A totals 0.905 pts while its own three row amounts add to 1.0 pts. The UI follows the server's row amounts and declared total; the doc arithmetic is not used anywhere.
 - No change to `NAJE_CAPS`, no Play upload, no deploy, no signed release.
 
 ## Verification commands

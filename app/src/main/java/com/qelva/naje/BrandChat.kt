@@ -727,7 +727,7 @@ private fun brandShare(ctx: Context, url: String) {
 
 private fun fmtLabel(f: String) = when (f) { "png" -> "PNG"; "svg" -> "SVG"; "pdf" -> "PDF"; "zip" -> "ZIP"; "html" -> "HTML"; "jpg" -> "JPG"; else -> f.uppercase() }
 
-@Composable fun BrandGallery(j: JSONObject, region: BrandRegion?, selecting: Boolean, onRegion: (BrandRegion?) -> Unit) {
+@Composable fun BrandGallery(j: JSONObject, region: BrandRegion?, selecting: Boolean, onRegion: (BrandRegion?) -> Unit, onReload: (() -> Unit)? = null) {
     val ctx = LocalContext.current
     val pieces = remember(j.optString("id"), j.optString("status"), j.optJSONArray("outputs")?.length(), j.optJSONArray("items")?.length(), j.optJSONArray("files")?.length()) {
         runCatching { brandPieces(j) }.getOrDefault(emptyList())
@@ -764,6 +764,8 @@ private fun fmtLabel(f: String) = when (f) { "png" -> "PNG"; "svg" -> "SVG"; "pd
                 }
             }
         }
+        // 15a2: real logo variation files + composite mockups (flag-gated inside the section).
+        BrandLogoPackSection(j, onReload)
         val bundle = normalizeMediaUrl(j.optString("bundle_zip_url")).takeIf { it.isNotBlank() }
         val guide = normalizeMediaUrl(j.optString("guide_pdf_url")).takeIf { it.isNotBlank() }
         val all = pieces.flatMap { it.items }

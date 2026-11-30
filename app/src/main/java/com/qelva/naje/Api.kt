@@ -322,6 +322,9 @@ object Backend {
         syncBalanceFrom(it, allowTopBalance = path == "/me" || path.startsWith("/usage"))
     }
     suspend fun v1(path: String, body: JSONObject = JSONObject()) = call("/v1$path", body)
+    /** Brand kits (15a1). Callers treat 404 as “feature off” and hide the control. */
+    suspend fun v1Patch(path: String, body: JSONObject) = send("/v1$path", body, "PATCH")
+    suspend fun v1Delete(path: String) = JSONObject(raw(BuildConfig.API_BASE + "/v1$path", null, "DELETE").ifBlank { "{}" })
     /** GC-013: public exact-cost price card (GET /v1/pricing → pricing.ts publicPriceCard). Falls back to the legacy /api/pricing/current shape. */
     suspend fun pricingCard(): JSONObject = runCatching { v1Get("/pricing").takeIf { it.length() > 0 } }.getOrNull()
         ?: JSONObject(getRaw("/api/pricing/current")).put("legacy", true)

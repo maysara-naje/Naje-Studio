@@ -2467,6 +2467,7 @@ fun WebComposer(input: String, onInput: (String) -> Unit, busy: Boolean, onStop:
                     )
                 } }
             val focusReq = remember { androidx.compose.ui.focus.FocusRequester() }
+            var wellFocused by remember { mutableStateOf(false) }   // placeholder phrases stop rotating while typing
             LaunchedEffect(ComposerFocus.tick) { if (ComposerFocus.tick > 0) runCatching { focusReq.requestFocus() } }
             val caretAccent = LocalCursorAccent.current ?: Ink
             val phrases = boxPhrases(type)
@@ -2734,7 +2735,7 @@ fun WebComposer(input: String, onInput: (String) -> Unit, busy: Boolean, onStop:
                                 if (dictating || hasInterim) onCancelDictation()
                                 onInput(next)
                             },
-                            modifier = Modifier.fillMaxWidth().focusRequester(focusReq),
+                            modifier = Modifier.fillMaxWidth().focusRequester(focusReq).onFocusChanged { wellFocused = it.hasFocus },
                             placeholder = { Text(ph, color = W.muted, fontSize = 12.sp, lineHeight = 19.5.sp) },
                             maxLines = Int.MAX_VALUE,
                             textStyle = MaterialTheme.typography.bodyLarge.copy(fontSize = 12.sp, lineHeight = 19.5.sp, textDirection = androidx.compose.ui.text.style.TextDirection.Content),

@@ -117,6 +117,9 @@ object CostParse {
         val total = when {
             declared != null && declared.isFinite() && declared > 0 -> declared
             lineSum > 0 -> lineSum
+            // A cached-only payload can legitimately carry no amount (no published cached rate).
+            // Keep its row visible instead of hiding the whole sheet. See EXACT-BILLING.md §0.4.
+            lines.isNotEmpty() -> 0.0
             else -> return null
         }
         val usd = d(o, "usd", "amount_usd", "amountUsd")
@@ -166,7 +169,14 @@ object CostParse {
                 ?.takeIf { it > 0 } ?: fromRates(pointsPer1m, pointsPerSecond, pointsPerUnit)
             val usd = d(o, "usd", "amount_usd", "amountUsd")
                 ?.takeIf { it > 0 } ?: fromRates(usdPer1m, usdPerSecond, usdPerUnit)
-            if ((points ?: 0.0) <= 0.0 && (usd ?: 0.0) <= 0.0) continue
+            // Cached input is always its own row when the provider reports cached tokens
+            // (EXACT-BILLING.md §0.4): keep it even if the amount is zero. At zero tokens it is omitted.
+            val isCached = key == "cached_input"
+            if (isCached) {
+                if (tokens == null || tokens <= 0L) continue
+            } else if ((points ?: 0.0) <= 0.0 && (usd ?: 0.0) <= 0.0) {
+                continue
+            }
 
             val safeAr = safeCostLabel(o.optString("label_ar"))
             val safeEn = safeCostLabel(o.optString("label_en"))
@@ -517,7 +527,12 @@ private fun CostLineRow(line: ReplyCostLine) {
         )
         Column(Modifier.weight(0.8f), horizontalAlignment = Alignment.End) {
             Text(
-                if (Lang.en) "${fmtCostPoints(line.points)} pts" else "${fmtCostPoints(line.points)} نقطة",
+                // No hard-coded price: only the server's own amount, or a dash when it sent none.
+                if (line.points > 0.0) {
+                    if (Lang.en) "${fmtCostPoints(line.points)} pts" else "${fmtCostPoints(line.points)} نقطة"
+                } else {
+                    "—"
+                },
                 color = Ink,
                 fontSize = 12.sp,
                 fontWeight = FontWeight.SemiBold,

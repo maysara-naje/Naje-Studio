@@ -189,4 +189,76 @@ class CostParseTest {
         assertTrue(UsageHistoryParse.parse("not json").rows.isEmpty())
         assertTrue(UsageHistoryParse.parse(null).rows.isEmpty())
     }
+
+    /** EXACT-BILLING.md §0.4 / 30a2 item 1: cached input is never folded away. */
+    @Test fun cachedRowIsKeptAndDerivedFromServerRates() {
+        Lang.en = false
+        val cost = JSONObject().put("tier", "pro").put("feature", "chat")
+            .put("lines", JSONArray()
+                .put(JSONObject().put("key", "cached_input").put("tokens", 12_000).put("unit", "token")
+                    .put("label_ar", "مدخلات مخزّنة").put("usd_per_1m", 0.20).put("points_per_1m", 5.0))
+                .put(JSONObject().put("key", "uncached_input").put("tokens", 2_000).put("unit", "token")
+                    .put("usd_per_1m", 4.0).put("points_per_1m", 100.0).put("points", 0.2)))
+        val c = CostParse.reply(cost)!!
+        val cached = c.lines.first { it.key == "cached_input" }
+        assertEquals(12_000L, cached.tokens)
+        assertEquals(5.0, cached.pointsPer1m!!, 1e-9)
+        assertEquals(0.06, cached.points, 1e-9)
+        assertEquals(0.0024, cached.usd!!, 1e-12)
+        assertEquals("مدخلات مخزّنة", cached.label())
+        assertEquals("5 نقطة/مليون", costUnitPrice(cached))
+        assertEquals("12,000 توكن", costQuantity(cached))
+        // The declared total is absent, so the sheet total is the server lines' sum.
+        assertEquals(0.26, c.points, 1e-9)
+    }
+
+    @Test fun cachedRowWithTokensStaysEvenWithoutAPublishedRate() {
+        Lang.en = false
+        val cost = JSONObject().put("tier", "video_core").put("feature", "video")
+            .put("lines", JSONArray()
+                .put(JSONObject().put("key", "cached_input").put("tokens", 9_000).put("unit", "token"))
+                .put(JSONObject().put("key", "output").put("tokens", 50).put("points", 0.5)))
+        val c = CostParse.reply(cost)!!
+        val cached = c.lines.first { it.key == "cached_input" }
+        assertEquals(9_000L, cached.tokens)
+        assertEquals(0.0, cached.points, 1e-9)
+        assertEquals("مدخلات مخزّنة", cached.label())
+        assertEquals("9,000 توكن", costQuantity(cached))
+    }
+
+    @Test fun cachedOnlyPayloadStillOpensTheSheet() {
+        val cost = JSONObject().put("tier", "core").put("feature", "chat")
+            .put("lines", JSONArray().put(JSONObject().put("key", "cached_input").put("tokens", 5_000).put("unit", "token")))
+        val c = CostParse.reply(cost)!!
+        assertEquals(0.0, c.points, 1e-9)
+        assertEquals(1, c.lines.size)
+        assertEquals("cached_input", c.lines[0].key)
+    }
+
+    @Test fun cachedRowIsOmittedWhenTokensAreZero() {
+        val cost = JSONObject().put("points", 0.5).put("tier", "core").put("feature", "chat")
+            .put("lines", JSONArray()
+                .put(JSONObject().put("key", "cached_input").put("tokens", 0).put("points", 0.5))
+                .put(JSONObject().put("key", "output").put("tokens", 10).put("points", 0.5)))
+        val c = CostParse.reply(cost)!!
+        assertEquals(listOf("output"), c.lines.map { it.key })
+    }
+
+    /** Settings history parses the same cost object, so the cached row opens there too. */
+    @Test fun historyCachedRowSurvivesToTheSameSheet() {
+        Lang.en = false
+        val page = UsageHistoryParse.parse(
+            JSONObject().put("data", JSONArray().put(
+                JSONObject().put("id", "h1").put("at", 1_900_000_000_000L).put("feature", "chat")
+                    .put("points", 0.26).put("cost", JSONObject().put("points", 0.26).put("tier", "pro")
+                        .put("lines", JSONArray()
+                            .put(JSONObject().put("key", "cached_input").put("tokens", 12_000)
+                                .put("points_per_1m", 5.0).put("points", 0.06))
+                            .put(JSONObject().put("key", "output").put("tokens", 400)
+                                .put("points_per_1m", 500.0).put("points", 0.2)))))).toString(),
+        )
+        val row = page.rows.single()
+        assertEquals(listOf("cached_input", "output"), row.cost!!.lines.map { it.key })
+        assertEquals("مدخلات مخزّنة", row.cost!!.lines[0].label())
+    }
 }

@@ -23,9 +23,13 @@ data class Insufficient(
     val messageAr: String, val messageEn: String,
 ) {
     val message: String get() = if (Lang.en) messageEn.ifBlank { fallbackEn() } else messageAr.ifBlank { fallbackAr() }
-    private fun fallbackAr() = (if (stopped) "وقفنا لأنه الرصيد خلص، وحفظنا الشغل اللي خلص. " else "") +
+    private fun fallbackAr() = if (stopped)
+        "وقّفت المهمة لأنو رصيدك خلص. صرفنا ${fmtPts(spent)} نقطة وحفظنا الشغل اللي خلص لهلأ. باقي المهمة بدها تقريباً ${fmtPts(estimate)} نقطة، ورصيدك ${fmtPts(balance)} نقطة. اشحن رصيدك وكمّل من مكان ما وقفنا."
+    else
         "ما عندك رصيد يكفي. التكلفة الحالية للمهمة تقريباً ${fmtPts(estimate)} نقطة، ورصيدك ${fmtPts(balance)} نقطة."
-    private fun fallbackEn() = (if (stopped) "Stopped: your balance ran out; the work so far is saved. " else "") +
+    private fun fallbackEn() = if (stopped)
+        "Stopped: your balance ran out. ${fmtPts(spent)} points were spent and the work so far is saved. The rest needs about ${fmtPts(estimate)} points; your balance is ${fmtPts(balance)}."
+    else
         "Not enough balance. This task costs about ${fmtPts(estimate)} points and your balance is ${fmtPts(balance)} points."
 
     companion object {
@@ -78,3 +82,11 @@ data class Insufficient(
 fun Insufficient.toMsg(): Msg = Msg("assistant", JSONObject().put("code", Insufficient.CODE).put("estimate_points", estimate).put("balance_points", balance)
     .put("approximate", approximate).put("stopped", stopped).put("spent_points", spent).put("kept", kept ?: "").put("feature", feature ?: "")
     .put("message_ar", messageAr).put("message_en", messageEn).toString(), kind = "insufficient")
+
+/** GC-044: Pending insufficient_balance payload captured from `/api/naje-live-turn` so WebChatScreen can append an InsufficientCard when the call overlay closes. */
+object LiveCallInsufficient {
+    private val pending = java.util.concurrent.atomic.AtomicReference<Insufficient?>(null)
+    fun set(ins: Insufficient?) { pending.set(ins) }
+    fun take(): Insufficient? = pending.getAndSet(null)
+    fun clear() { pending.set(null) }
+}

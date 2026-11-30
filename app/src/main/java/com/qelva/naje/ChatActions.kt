@@ -67,41 +67,90 @@ import org.json.JSONObject
                 Row(Modifier.padding(top = 16.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                     OutlinedButton({ mode = "menu" }, Modifier.weight(1f).height(48.dp), shape = RoundedCornerShape(24.dp)) { Text(WebData.t(ctx, "shell.goBackClose", tr(R.string.s_eed790a8))) }
                     Button({
-                        if (!preview) PendingChatDelete.schedule(id, title, kotlinx.coroutines.MainScope(), ctx.applicationContext) { }
-                        dismiss(); changed()
-                    }, Modifier.weight(1f).height(48.dp), shape = RoundedCornerShape(24.dp), colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error)) { Text(WebData.t(ctx, "shell.confirmDeleteSpace", tr(R.string.s_b9568e86))) } } }
+                        if (preview) { dismiss(); changed() }
+                        else run { PendingChatDelete.deleteNow(id, "text", ctx.applicationContext).getOrThrow() }
+                    }, Modifier.weight(1f).height(48.dp), enabled = !busy, shape = RoundedCornerShape(24.dp), colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error)) {
+                        if (busy) CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp, color = MaterialTheme.colorScheme.onError)
+                        else Text(WebData.t(ctx, "shell.confirmDeleteSpace", tr(R.string.s_b9568e86)))
+                    } } }
         }
     } }
 }
 
 
-/** Deferred chat delete: the row hides at once, 5 s undo window, then the server (or device) delete runs.
- *  Every list filters [isHidden] and reloads on [tick], so a deleted chat never sits in the sidebar looking undeleted. */
+/** Chat delete coordinator: deletes server record + all local caches immediately on confirmed delete,
+ *  and notifies every chat list via [tick] and [isHidden] so deleted chats disappear everywhere. */
 object PendingChatDelete {
     var id by androidx.compose.runtime.mutableStateOf<String?>(null)
     var title by androidx.compose.runtime.mutableStateOf("")
-    /** Bumped after each finished delete (or a failed one, so lists put the row back). */
+    /** Bumped after each finished delete (or undo/failure) so lists reload cleanly. */
     var tick by androidx.compose.runtime.mutableIntStateOf(0)
     private val gone = androidx.compose.runtime.mutableStateListOf<String>()
     private var job: kotlinx.coroutines.Job? = null
     private var pending: (suspend () -> Unit)? = null
     fun isHidden(chatId: String) = chatId == id || chatId in gone
+
+    /** Immediate confirmed delete: removes server doc + associated messages + all local caches/drafts/live state. */
+    suspend fun deleteNow(id: String, type: String = "text", ctx: android.content.Context? = null): Result<Unit> {
+        if (this.id == id) {
+            job?.cancel(); job = null; pending = null; clear()
+        }
+        val res = runCatching {
+            when {
+                type == "brand" -> {
+                    ctx?.let { BrandStore.delete(it, id) }
+                    BrandSessions.drop(id)
+                }
+                id.startsWith("android-") -> {
+                    ctx?.let { Local.deleteChat(it, id) }
+                }
+                else -> {
+                    val me = Backend.uid ?: ""
+                    // Best-effort cleanup of messages (same as web Dashboard.tsx), then delete the chat doc.
+                    listOf("ownerId", "userId").forEach { f ->
+                        runCatching {
+                            Backend.fsQuery("messages", mapOf("chatId" to id, f to me)).forEach { m ->
+                                val mid = m.optString("_id")
+                                if (mid.isNotBlank()) runCatching { Backend.fsDelete("messages", mid) }
+                            }
+                        }
+                    }
+                    try {
+                        Backend.fsDelete("chats", id)
+                    } catch (e: ApiError) {
+                        // 404 means the server record is already gone — still clean local cache.
+                        if (e.code != 404) throw e
+                    }
+                }
+            }
+            // Always clean all local caches, drafts, live holders, and resume state.
+            ctx?.let { c ->
+                ChatCache.drop(c, id)
+                Local.deleteChat(c, id)
+                runCatching { c.getSharedPreferences("naje_drafts", 0).edit().remove("d_$id").apply() }
+                LastChat.clearIfMatch(c, id)
+            }
+            LiveChats.drop(id)
+            if (CurrentChat.id == id) {
+                CurrentChat.id = null
+                CurrentChat.title = ""
+                CurrentChat.pinned = false
+                CurrentChat.transcript = ""
+            }
+        }
+        if (res.isSuccess) {
+            if (id !in gone) gone.add(id)
+            tick++
+        }
+        return res
+    }
+
     fun schedule(id: String, title: String, scope: kotlinx.coroutines.CoroutineScope, ctx: android.content.Context? = null, onGone: () -> Unit) {
         flush(scope) // a second delete inside the window commits the first instead of dropping it
         this.id = id; this.title = title
         val commit: suspend () -> Unit = {
-            val ok = runCatching {
-                if (id.startsWith("android-")) { ctx?.let { Local.deleteChat(it, id) } }
-                else {
-                    // Messages first (best effort, like the web), then the chat doc — a message query error must not keep the chat alive.
-                    val me = Backend.uid ?: ""
-                    listOf("ownerId", "userId").forEach { f -> runCatching { Backend.fsQuery("messages", mapOf("chatId" to id, f to me)).forEach { m -> runCatching { Backend.fsDelete("messages", m.optString("_id")) } } } }
-                    Backend.fsDelete("chats", id)
-                    ctx?.let { ChatCache.drop(it, id) }
-                }
-            }.isSuccess
-            if (ok) gone.add(id)
-            else ctx?.let { android.widget.Toast.makeText(it, if (Lang.en) "Couldn't delete the chat." else "ما زبط حذف المحادثة.", android.widget.Toast.LENGTH_SHORT).show() }
+            val ok = deleteNow(id, "text", ctx).isSuccess
+            if (!ok) ctx?.let { android.widget.Toast.makeText(it, if (Lang.en) "Couldn't delete the chat." else "ما زبط حذف المحادثة.", android.widget.Toast.LENGTH_SHORT).show() }
         }
         pending = commit
         job = scope.launch {

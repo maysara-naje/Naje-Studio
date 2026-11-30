@@ -4,6 +4,7 @@ import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.util.Base64
 import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -81,11 +82,12 @@ object Headshot {
     var original by remember { mutableStateOf<Bitmap?>(null) }
     val bmp = remember(photo) { photo?.let { Headshot.decode(it) } }
     fun commit(b: Bitmap, enhanced: Boolean, st: String = style) { upd { it.put("photo", Headshot.encode(b)).put("photoEnhanced", enhanced).put("photoStyle", st) } }
-    val pick = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri -> uri ?: return@rememberLauncherForActivityResult
+    val pick = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri -> uri ?: return@rememberLauncherForActivityResult
         scope.launch { busy = true; withContext(Dispatchers.Default) { ctx.contentResolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it) } }?.let { raw ->
             val c = withContext(Dispatchers.Default) { Headshot.crop(raw) }; original = c; commit(c, false, "natural") }; busy = false } }
+    fun launchPhotoGallery() = pick.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
     Row(Modifier.fillMaxWidth().padding(vertical = 10.dp), verticalAlignment = Alignment.Top) {
-        Box(Modifier.size(84.dp, 105.dp).clip(RoundedCornerShape(10.dp)).background(Raised).border(1.dp, Line, RoundedCornerShape(10.dp)).clickable { pick.launch("image/*") }, contentAlignment = Alignment.Center) {
+        Box(Modifier.size(84.dp, 105.dp).clip(RoundedCornerShape(10.dp)).background(Raised).border(1.dp, Line, RoundedCornerShape(10.dp)).clickable { launchPhotoGallery() }, contentAlignment = Alignment.Center) {
             if (bmp != null) Image(bmp.asImageBitmap(), WebData.t(ctx, "cv.photo.alt"), Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
             else Column(horizontalAlignment = Alignment.CenterHorizontally) { Icon(Icons.Outlined.AddAPhoto, null, tint = Muted); Text(WebData.t(ctx, "cv.photo.attach"), fontSize = 11.sp, color = Muted) }
             if (busy) CircularProgressIndicator(Modifier.size(22.dp), strokeWidth = 2.dp) }
@@ -95,7 +97,7 @@ object Headshot {
             if (bmp != null) FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 AssistChip({ scope.launch { busy = true; val e = withContext(Dispatchers.Default) { Headshot.enhance(original ?: bmp) }; original = e; commit(Headshot.grade(e, style), true); busy = false } },
                     { Text(if (cv.optBoolean("photoEnhanced")) WebData.t(ctx, "cv.photo.enhanced") else WebData.t(ctx, "cv.photo.enhance")) })
-                AssistChip({ pick.launch("image/*") }, { Text(WebData.t(ctx, "cv.photo.change")) })
+                AssistChip({ launchPhotoGallery() }, { Text(WebData.t(ctx, "cv.photo.change")) })
                 AssistChip({ original = null; upd { it.put("photo", org.json.JSONObject.NULL).put("photoEnhanced", false) } }, { Text(WebData.t(ctx, "cv.photo.remove")) }) }
         } }
     if (bmp != null) Row(Modifier.horizontalScroll(androidx.compose.foundation.rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {

@@ -39,9 +39,22 @@ object SkillCreator {
     var history: JSONArray? = null
     /** When opened from a Naje Bot: attach/detach mode for that bot. */
     var botId: String? = null
+    /** Optional skill ID to open directly in detail mode (e.g. from BotSkillsCatalogSheet). */
+    var initialSkillId: String? = null
     var botSkills = mutableStateListOf<String>()
     fun show(history: JSONArray? = null, botId: String? = null, botSkills: List<String> = emptyList()) {
-        this.history = history?.takeIf { it.length() > 0 }; this.botId = botId; this.botSkills.clear(); this.botSkills.addAll(botSkills); open = true
+        this.history = history?.takeIf { it.length() > 0 }
+        this.botId = botId
+        this.initialSkillId = null
+        this.botSkills.clear()
+        this.botSkills.addAll(botSkills)
+        open = true
+    }
+    fun showSkill(skillId: String, history: JSONArray? = null, botId: String? = null) {
+        this.history = history?.takeIf { it.length() > 0 }
+        this.botId = botId
+        this.initialSkillId = skillId.trim().takeIf { it.isNotEmpty() }
+        open = true
     }
     fun historyOf(msgs: List<Msg>) = JSONArray().apply { msgs.filter { it.text.isNotBlank() && (it.role == "user" || it.kind == "reply") }.takeLast(30).forEach { put(JSONObject().put("role", it.role).put("text", it.text.take(1200))) } }
 }
@@ -67,15 +80,24 @@ private fun secs(ms: Int) = if (ms <= 0) "—" else "%.1f".format(ms / 1000.0) +
     var costs by remember { mutableStateOf(if (preview) SkcSample.costs() else JSONObject()) }
     var err by remember { mutableStateOf<String?>(null) }
     var loading by remember { mutableStateOf(!preview) }
-    fun fail(t: Throwable) { if ((t as? ApiError)?.code == 402) PayGate.show = true; err = t.message }
+    fun fail(t: Throwable) { if ((t as? ApiError)?.code == 402) PayGate.show = true; err = sanitizeBotCopy(t.message).ifBlank { L("تعذر إكمال العملية، حاول مرة أخرى.", "Couldn't complete the action, please try again.") } }
+    fun open(id: String) { if (preview) { cur = SkcSample.skill(); page = "skill"; return }
+        scope.launch { runCatching { Backend.v1Get("/skills/$id") }.onSuccess { cur = it; page = "skill" }.onFailure { fail(it) } } }
     LaunchedEffect(Unit) {
-        if (preview) { list.addAll(SkcSample.list()); return@LaunchedEffect }
+        val targetId = SkillCreator.initialSkillId
+        if (preview) {
+            list.addAll(SkcSample.list())
+            if (!targetId.isNullOrBlank()) { cur = SkcSample.skill(); page = "skill" }
+            return@LaunchedEffect
+        }
         runCatching { Backend.v1Get("/skills").optJSONArray("data").objs() }.onSuccess { list.clear(); list.addAll(it) }.onFailure { fail(it) }
         runCatching { Backend.v1Get("/skills/costs") }.onSuccess { costs = it }
         loading = false
+        if (!targetId.isNullOrBlank()) {
+            SkillCreator.initialSkillId = null
+            open(targetId)
+        }
     }
-    fun open(id: String) { if (preview) { cur = SkcSample.skill(); page = "skill"; return }
-        scope.launch { runCatching { Backend.v1Get("/skills/$id") }.onSuccess { cur = it; page = "skill" }.onFailure { fail(it) } } }
 
     ModalBottomSheet(onClose, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true), containerColor = W.canvas, dragHandle = { NajeGrabber() }) {
         Column(Modifier.fillMaxWidth().fillMaxHeight(.94f)) {
@@ -121,23 +143,28 @@ private fun secs(ms: Int) = if (ms <= 0) "—" else "%.1f".format(ms / 1000.0) +
         if (loading) LinearProgressIndicator(Modifier.fillMaxWidth().height(2.dp), color = W.ink, trackColor = W.zinc100)
         else if (list.isEmpty()) Text(L("لسّا ما عندك مهارات. أول مهارة بتاخد دقيقة.", "No skills yet. Your first one takes a minute."), color = W.muted, fontSize = 13.sp, modifier = Modifier.padding(vertical = 14.dp))
         list.forEach { s -> val id = s.optString("id")
+            val qReport = parseBotQuarantineReport(s)
+            val whenSummary = sanitizeBotCopy(s.optString("when").ifBlank { s.optString("description") })
             Row(Modifier.fillMaxWidth().clickable { onOpen(id) }.padding(vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
                 Box(Modifier.size(36.dp).clip(CircleShape).background(W.zinc100), contentAlignment = Alignment.Center) { Icon(Icons.Outlined.AutoAwesome, null, Modifier.size(17.dp), tint = W.zinc700) }
                 Spacer(Modifier.width(12.dp))
                 Column(Modifier.weight(1f)) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text(s.optString("title").ifBlank { s.optString("name") }, color = W.ink, fontSize = 14.5.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, false))
-                        Spacer(Modifier.width(6.dp)); Text("v" + s.optInt("version", 1), color = W.muted, fontSize = 11.sp, fontFamily = FontFamily.Monospace)
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Text(sanitizeBotCopy(s.optString("title").ifBlank { s.optString("name") }), color = W.ink, fontSize = 14.5.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, false))
+                        Text("v" + s.optInt("version", 1), color = W.muted, fontSize = 11.sp, fontFamily = FontFamily.Monospace)
+                        BotSkillQuarantineBadge(status = qReport.status)
                     }
-                    Text(s.optString("description"), color = W.muted, fontSize = 12.sp, maxLines = 2, overflow = TextOverflow.Ellipsis, lineHeight = 17.sp)
+                    Text(whenSummary, color = W.muted, fontSize = 12.sp, maxLines = 2, overflow = TextOverflow.Ellipsis, lineHeight = 17.sp)
                 }
                 if (bot != null) {
                     val on = id in SkillCreator.botSkills
-                    Switch(on, { v -> if (v) SkillCreator.botSkills.add(id) else SkillCreator.botSkills.remove(id)
+                    Switch(on, { v -> if (!qReport.status.canActivate && v) return@Switch
+                        if (v) SkillCreator.botSkills.add(id) else SkillCreator.botSkills.remove(id)
                         if (!preview) scope.launch { runCatching {
                             Bots.update(bot, JSONObject().put("skills", JSONArray(SkillCreator.botSkills.toList())))
                             val bots = s.optJSONArray("bots").strs().toMutableSet().apply { if (v) add(bot) else remove(bot) }
                             Backend.send("/v1/skills/$id", JSONObject().put("bots", JSONArray(bots.toList())), "PATCH") }.onFailure(onErr) } },
+                        enabled = qReport.status.canActivate,
                         colors = SwitchDefaults.colors(checkedTrackColor = W.ink, checkedThumbColor = W.inverse, uncheckedBorderColor = W.line))
                 } else Icon(if (Lang.en) Icons.Outlined.ChevronRight else Icons.Outlined.ChevronLeft, null, Modifier.size(18.dp), tint = W.muted)
             }
@@ -158,7 +185,8 @@ private fun secs(ms: Int) = if (ms <= 0) "—" else "%.1f".format(ms / 1000.0) +
     val scope = rememberCoroutineScope()
     val sub = if (preview) PreviewFlags.sub else ""
     val hasChat = SkillCreator.history != null || sub == "skc-new-chat"
-    var fromChat by remember { mutableStateOf(sub == "skc-new-chat") }
+    var mode by remember { mutableStateOf(when { sub == "skc-new-chat" -> "chat"; sub == "skc-manual" -> "manual"; else -> "desc" }) }
+    val fromChat = mode == "chat"
     var text by remember { mutableStateOf(if (preview) "مهارة بتكتب ردود خدمة عملاء لمطعمي على إنستغرام" else "") }
     var questions by remember { mutableStateOf(if (sub == "skc-new-q") listOf("الردود بدك ياها باللهجة ولا بالفصحى؟", "في أشياء ممنوع الرد يحكيها، متل الأسعار أو مواعيد التوصيل؟") else emptyList()) }
     val answers = remember { mutableStateListOf("", "") }
@@ -192,13 +220,43 @@ private fun secs(ms: Int) = if (ms <= 0) "—" else "%.1f".format(ms / 1000.0) +
     }
     Column(Modifier.fillMaxSize()) {
         val d = draft
-        if (d == null) {
+        if (d == null && mode == "manual") {
+            SkcSkillMdEditorForm(
+                initial = JSONObject(),
+                preview = preview,
+                busy = busy,
+                modeTabs = buildList {
+                    add("desc" to L("من وصف قصير", "From description"))
+                    if (hasChat) add("chat" to L("من هالمحادثة", "From this chat"))
+                    add("manual" to L("كتابة SKILL.md", "Write SKILL.md"))
+                },
+                activeMode = mode,
+                onModeChange = { mode = it },
+                onBack = null,
+                onSave = { payload ->
+                    if (preview) { onSaved(payload.put("id", "us_new").put("version", 1).put("status", "quarantined")); return@SkcSkillMdEditorForm }
+                    busy = true
+                    scope.launch {
+                        runCatching { Backend.v1("/skills", payload) }
+                            .onSuccess(onSaved)
+                            .onFailure(onErr)
+                        busy = false
+                    }
+                },
+            )
+        } else if (d == null) {
             Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = 16.dp).padding(top = 8.dp, bottom = 12.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                if (hasChat) Row(Modifier.clip(CircleShape).background(W.zinc100).padding(3.dp)) {
-                    listOf(false to L("من وصف قصير", "From a description"), true to L("من هالمحادثة", "From this conversation")).forEach { (v, l) ->
-                        Text(l, color = if (fromChat == v) W.ink else W.muted, fontSize = 12.5.sp, fontWeight = if (fromChat == v) FontWeight.SemiBold else FontWeight.Normal,
-                            modifier = Modifier.clip(CircleShape).background(if (fromChat == v) W.surface else Color.Transparent).clickable { fromChat = v }.padding(horizontal = 14.dp, vertical = 7.dp))
-                    } }
+                Row(Modifier.horizontalScroll(rememberScrollState()).clip(CircleShape).background(W.zinc100).padding(3.dp)) {
+                    val modes = buildList {
+                        add("desc" to L("من وصف قصير", "From description"))
+                        if (hasChat) add("chat" to L("من هالمحادثة", "From this chat"))
+                        add("manual" to L("كتابة SKILL.md", "Write SKILL.md"))
+                    }
+                    modes.forEach { (k, l) ->
+                        Text(l, color = if (mode == k) W.ink else W.muted, fontSize = 12.5.sp, fontWeight = if (mode == k) FontWeight.SemiBold else FontWeight.Normal,
+                            modifier = Modifier.clip(CircleShape).background(if (mode == k) W.surface else Color.Transparent).clickable { mode = k }.padding(horizontal = 14.dp, vertical = 7.dp))
+                    }
+                }
                 SkcBubble(false, if (fromChat) L("قرأت المحادثة. بدك تزيد إشي قبل ما أكتب المهارة؟", "I read the chat. Anything to add before I write the skill?")
                     else L("شو بدك المهارة تعمل، وإيمتى ناجي لازم يستخدمها؟", "What should the skill do, and when should Naje use it?"))
                 if (sent && text.isNotBlank()) SkcBubble(true, text)
@@ -217,25 +275,113 @@ private fun secs(ms: Int) = if (ms <= 0) "—" else "%.1f".format(ms / 1000.0) +
                     Icon(Icons.Outlined.ArrowUpward, null, tint = W.inverse, modifier = Modifier.size(20.dp)) }
             }
             if (questions.isNotEmpty()) TextButton({ run(skipQ = true) }, Modifier.padding(horizontal = 12.dp), enabled = !busy) { Text(L("تخطّى الأسئلة واكتب الملف", "Skip and write the file"), color = W.muted) }
-        } else Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = 20.dp).padding(top = 8.dp, bottom = 24.dp)) {
-            var name by remember(d) { mutableStateOf(d.optString("name")) }
-            var title by remember(d) { mutableStateOf(d.optString("title")) }
-            var desc by remember(d) { mutableStateOf(d.optString("description")) }
-            var body by remember(d) { mutableStateOf(d.optString("body")) }
-            Text(L("راجع المسودة وعدّل اللي بدك ياه. الوصف هو اللي ناجي بيشوفه دايماً، والمحتوى بينفتح بس لما طلبك يناسبه.", "Review the draft. Naje always sees the description; the body opens only when your request fits."),
-                color = W.muted, fontSize = 12.5.sp, lineHeight = 18.sp)
-            Field(L("الاسم", "Title"), title) { title = it.take(80) }
-            Field(L("المعرّف", "Name (id)"), name, mono = true) { name = it.lowercase().replace(Regex("[^a-z0-9-]"), "-").take(64) }
-            Field(L("الوصف (إيمتى تشتغل)", "Description (when it triggers)"), desc, lines = 3) { desc = it.take(1024) }
-            Field(L("المحتوى (SKILL.md)", "Body (SKILL.md)"), body, lines = 8, mono = true) { body = it.take(30000) }
-            d.optJSONArray("files").objs().takeIf { it.isNotEmpty() }?.let { fs -> Text(L("ملفات مرفقة: ", "Files: ") + fs.joinToString("، ") { it.optString("path") }, color = W.muted, fontSize = 12.sp, modifier = Modifier.padding(top = 8.dp)) }
-            Spacer(Modifier.height(16.dp))
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                SkcButton(L("احفظ المهارة", "Save skill"), busy, enabled = desc.isNotBlank() && body.isNotBlank()) {
-                    val payload = JSONObject(d.toString()).put("name", name).put("title", title).put("description", desc).put("body", body)
-                    if (preview) { onSaved(SkcSample.skill()); return@SkcButton }
-                    busy = true; scope.launch { runCatching { Backend.v1("/skills", payload) }.onSuccess(onSaved).onFailure(onErr); busy = false } }
-                TextButton({ draft = null }) { Text(L("ارجع للوصف", "Back to description"), color = W.muted) }
+        } else {
+            SkcSkillMdEditorForm(
+                initial = d,
+                preview = preview,
+                busy = busy,
+                modeTabs = emptyList(),
+                activeMode = mode,
+                onModeChange = {},
+                onBack = { draft = null },
+                onSave = { payload ->
+                    if (preview) { onSaved(SkcSample.skill()); return@SkcSkillMdEditorForm }
+                    busy = true
+                    scope.launch {
+                        runCatching { Backend.v1("/skills", payload) }
+                            .onSuccess(onSaved)
+                            .onFailure(onErr)
+                        busy = false
+                    }
+                },
+            )
+        }
+    }
+}
+
+/** Shared SKILL.md form (`name`, `when`, `tools`, `body` + live `SKILL.md` preview & validation, P05-01/P05-04). */
+@Composable private fun SkcSkillMdEditorForm(
+    initial: JSONObject,
+    preview: Boolean,
+    busy: Boolean,
+    modeTabs: List<Pair<String, String>>,
+    activeMode: String,
+    onModeChange: (String) -> Unit,
+    onBack: (() -> Unit)?,
+    onSave: (JSONObject) -> Unit,
+) {
+    var title by remember(initial) { mutableStateOf(initial.optString("title")) }
+    var name by remember(initial) { mutableStateOf(initial.optString("name")) }
+    var whenText by remember(initial) { mutableStateOf(initial.optString("when").ifBlank { initial.optString("description") }) }
+    var toolsText by remember(initial) { mutableStateOf(initial.optJSONArray("tools").strs().joinToString(", ")) }
+    var body by remember(initial) { mutableStateOf(initial.optString("body")) }
+    var validationErrors by remember { mutableStateOf<List<String>>(emptyList()) }
+
+    val parsedTools = remember(toolsText) { parseSkillToolsInput(toolsText) }
+    val skillMdPreview = remember(name, title, whenText, toolsText, body) {
+        formatBotSkillMarkdown(
+            name = name.ifBlank { title.ifBlank { "my-skill" } },
+            whenText = whenText,
+            body = body,
+            tools = parsedTools,
+            version = 1,
+            title = title,
+        )
+    }
+
+    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 20.dp).padding(top = 8.dp, bottom = 24.dp)) {
+        if (modeTabs.isNotEmpty()) {
+            Row(Modifier.padding(bottom = 10.dp).horizontalScroll(rememberScrollState()).clip(CircleShape).background(W.zinc100).padding(3.dp)) {
+                modeTabs.forEach { (k, l) ->
+                    Text(l, color = if (activeMode == k) W.ink else W.muted, fontSize = 12.5.sp, fontWeight = if (activeMode == k) FontWeight.SemiBold else FontWeight.Normal,
+                        modifier = Modifier.clip(CircleShape).background(if (activeMode == k) W.surface else Color.Transparent).clickable { onModeChange(k) }.padding(horizontal = 14.dp, vertical = 7.dp))
+                }
+            }
+        }
+        Text(
+            L(
+                "اكتب حقول SKILL.md: المعرّف (name)، متى تشتغل (when)، والمحتوى (body). المهارة بتمرق بفحص الحجر الأمني قبل التفعيل.",
+                "Write SKILL.md fields: name, when, and body. New skills pass quarantine review before activation.",
+            ),
+            color = W.muted, fontSize = 12.5.sp, lineHeight = 18.sp,
+        )
+        Field(L("العنوان (اختياري)", "Title (optional)"), title) { title = it.take(80) }
+        Field(L("المعرّف (name)", "Name (slug)"), name, mono = true) { name = sanitizeSkillSlug(it) }
+        Field(L("متى تشتغل (when)", "When it triggers (when)"), whenText, lines = 3) { whenText = it.take(1024); validationErrors = emptyList() }
+        Field(L("الأدوات (tools — اختياري، مفصولة بفاصلة)", "Tools (optional, comma-separated)"), toolsText, mono = true) { toolsText = it.take(400) }
+        Field(L("المحتوى (body · SKILL.md)", "Body (SKILL.md instructions)"), body, lines = 8, mono = true) { body = it.take(30000); validationErrors = emptyList() }
+        initial.optJSONArray("files").objs().takeIf { it.isNotEmpty() }?.let { fs ->
+            Text(L("ملفات مرفقة: ", "Files: ") + fs.joinToString("، ") { it.optString("path") }, color = W.muted, fontSize = 12.sp, modifier = Modifier.padding(top = 8.dp))
+        }
+        Spacer(Modifier.height(12.dp))
+        BotSkillMdPreviewBox(markdown = skillMdPreview)
+        if (validationErrors.isNotEmpty()) {
+            Spacer(Modifier.height(8.dp))
+            validationErrors.forEach { msg ->
+                Text("• $msg", color = W.rose, fontSize = 12.sp, modifier = Modifier.padding(vertical = 1.dp))
+            }
+        }
+        Spacer(Modifier.height(16.dp))
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            SkcButton(L("احفظ المهارة", "Save skill"), busy) {
+                val effectiveSlug = sanitizeSkillSlug(name.ifBlank { title })
+                val check = validateBotSkillFields(effectiveSlug, whenText, body)
+                if (!check.valid) {
+                    validationErrors = check.errors(Lang.en)
+                    return@SkcButton
+                }
+                val payload = JSONObject(initial.toString())
+                    .put("name", effectiveSlug)
+                    .put("title", title.trim().ifBlank { effectiveSlug })
+                    .put("when", whenText.trim())
+                    .put("description", whenText.trim())
+                    .put("body", body.trim())
+                    .put("tools", JSONArray(parsedTools))
+                    .put("skill_md", skillMdPreview)
+                onSave(payload)
+            }
+            if (onBack != null) {
+                TextButton(onBack) { Text(L("ارجع للوصف", "Back to description"), color = W.muted) }
             }
         }
     }
@@ -262,26 +408,188 @@ private fun secs(ms: Int) = if (ms <= 0) "—" else "%.1f".format(ms / 1000.0) +
 
 @Composable private fun SkcBody(preview: Boolean, s: JSONObject, onErr: (Throwable) -> Unit, onChange: (JSONObject) -> Unit, onDeleted: () -> Unit) {
     val scope = rememberCoroutineScope()
-    var desc by remember(s) { mutableStateOf(s.optString("description")) }
+    val skillId = s.optString("id")
+    val currentVersion = s.optInt("version", 1).coerceAtLeast(1)
+    var name by remember(s) { mutableStateOf(s.optString("name")) }
+    var whenText by remember(s) { mutableStateOf(s.optString("when").ifBlank { s.optString("description") }) }
+    var toolsText by remember(s) { mutableStateOf(s.optJSONArray("tools").strs().joinToString(", ")) }
     var body by remember(s) { mutableStateOf(s.optString("body")) }
-    var busy by remember { mutableStateOf(false) }; var ask by remember { mutableStateOf(false) }
-    val dirty = desc != s.optString("description") || body != s.optString("body")
-    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 20.dp).padding(bottom = 28.dp)) {
-        Text(L("نسخة ", "Version ") + s.optInt("version", 1) + " · " + s.optString("name"), color = W.muted, fontSize = 11.5.sp, fontFamily = FontFamily.Monospace)
-        Field(L("الوصف (ناجي بيشوفه دايماً)", "Description (always visible to Naje)"), desc, lines = 3) { desc = it.take(1024) }
-        Field(L("المحتوى (بينفتح لما يلزم)", "Body (loaded when relevant)"), body, lines = 10, mono = true) { body = it.take(30000) }
-        if (dirty) { Spacer(Modifier.height(10.dp)); SkcButton(L("احفظ كنسخة جديدة", "Save as new version"), busy) {
-            if (preview) return@SkcButton
-            busy = true; scope.launch { runCatching { Backend.send("/v1/skills/${s.optString("id")}", JSONObject().put("description", desc).put("body", body).put("note", L("تعديل يدوي", "Manual edit")), "PATCH") }.onSuccess(onChange).onFailure(onErr); busy = false } } }
-        val hist = s.optJSONArray("history").objs()
-        if (hist.isNotEmpty()) {
-            Text(L("النسخ السابقة", "Earlier versions"), color = W.muted, fontSize = 12.sp, modifier = Modifier.padding(top = 20.dp, bottom = 4.dp))
-            hist.reversed().forEach { h -> Text("v${h.optInt("version")} · ${h.optString("note")}", color = W.zinc700, fontSize = 12.5.sp, modifier = Modifier.padding(vertical = 3.dp)) }
+    var quarantine by remember(s) { mutableStateOf(parseBotQuarantineReport(s)) }
+    var checkingQuarantine by remember { mutableStateOf(false) }
+    var versions by remember(s) { mutableStateOf(parseBotSkillVersions(s, currentVersion = currentVersion)) }
+    var rollingBackVersion by remember { mutableStateOf<Int?>(null) }
+    var statusNotice by remember { mutableStateOf<String?>(null) }
+    var busy by remember { mutableStateOf(false) }
+    var ask by remember { mutableStateOf(false) }
+
+    val initialWhen = s.optString("when").ifBlank { s.optString("description") }
+    val initialTools = s.optJSONArray("tools").strs().joinToString(", ")
+    val dirty = name != s.optString("name") || whenText != initialWhen || body != s.optString("body") || toolsText != initialTools
+    val parsedTools = remember(toolsText) { parseSkillToolsInput(toolsText) }
+    val skillMdPreview = remember(name, whenText, toolsText, body, currentVersion, s) {
+        formatBotSkillMarkdown(
+            name = name.ifBlank { s.optString("name") },
+            whenText = whenText,
+            body = body,
+            tools = parsedTools,
+            version = currentVersion,
+            title = s.optString("title"),
+        )
+    }
+
+    LaunchedEffect(skillId, currentVersion, preview) {
+        if (preview || skillId.isBlank()) return@LaunchedEffect
+        when (val res = BotApi.listSkillVersions(skillId, currentVersion = currentVersion)) {
+            is BotApiResult.Success -> if (res.data.isNotEmpty()) versions = res.data
+            else -> Unit
         }
+    }
+
+    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 20.dp).padding(bottom = 28.dp)) {
+        Text(L("نسخة ", "Version ") + currentVersion + " · " + name, color = W.muted, fontSize = 11.5.sp, fontFamily = FontFamily.Monospace)
+        Spacer(Modifier.height(10.dp))
+
+        // Quarantine status card (P05-04)
+        BotSkillQuarantineCard(
+            report = quarantine,
+            busy = checkingQuarantine,
+            onRefresh = {
+                if (preview) {
+                    statusNotice = L("حالة الفحص محدّثة.", "Quarantine status is up to date.")
+                    return@BotSkillQuarantineCard
+                }
+                checkingQuarantine = true
+                statusNotice = null
+                scope.launch {
+                    when (val res = BotApi.getSkillQuarantineStatus(skillId)) {
+                        is BotApiResult.Success -> quarantine = res.data
+                        is BotApiResult.ComingSoon -> statusNotice = if (Lang.en) res.messageEn else res.messageAr
+                        is BotApiResult.Error -> statusNotice = res.error.message(Lang.en)
+                    }
+                    checkingQuarantine = false
+                }
+            },
+        )
+
+        statusNotice?.let { msg ->
+            Text(msg, color = W.zinc700, fontSize = 12.sp, modifier = Modifier.padding(top = 8.dp))
+        }
+
+        // SKILL.md fields: name, when, tools, body (P05-01, P05-04)
+        Field(L("المعرّف (name)", "Name (slug)"), name, mono = true) { name = sanitizeSkillSlug(it) }
+        Field(L("متى تشتغل (when · ناجي بيشوفه دايماً)", "When it triggers (always visible to Naje)"), whenText, lines = 3) { whenText = it.take(1024) }
+        Field(L("الأدوات (tools — اختياري)", "Tools (optional)"), toolsText, mono = true) { toolsText = it.take(400) }
+        Field(L("المحتوى (body · SKILL.md)", "Body (loaded when relevant)"), body, lines = 10, mono = true) { body = it.take(30000) }
+
+        Spacer(Modifier.height(10.dp))
+        BotSkillMdPreviewBox(markdown = skillMdPreview)
+
+        if (dirty) {
+            Spacer(Modifier.height(12.dp))
+            SkcButton(L("احفظ كنسخة جديدة", "Save as new version"), busy) {
+                val check = validateBotSkillFields(name, whenText, body)
+                if (!check.valid) {
+                    statusNotice = check.errors(Lang.en).firstOrNull()
+                    return@SkcButton
+                }
+                if (preview) {
+                    val nextVer = currentVersion + 1
+                    val updatedHist = JSONArray(s.optJSONArray("history")?.toString() ?: "[]").put(
+                        JSONObject()
+                            .put("version", currentVersion)
+                            .put("when", initialWhen)
+                            .put("description", initialWhen)
+                            .put("body", s.optString("body"))
+                            .put("at", System.currentTimeMillis())
+                            .put("note", L("تعديل يدوي", "Manual edit")),
+                    )
+                    onChange(
+                        JSONObject(s.toString())
+                            .put("name", sanitizeSkillSlug(name))
+                            .put("when", whenText.trim())
+                            .put("description", whenText.trim())
+                            .put("body", body.trim())
+                            .put("tools", JSONArray(parsedTools))
+                            .put("version", nextVer)
+                            .put("history", updatedHist),
+                    )
+                    return@SkcButton
+                }
+                busy = true
+                statusNotice = null
+                scope.launch {
+                    val patch = JSONObject()
+                        .put("name", sanitizeSkillSlug(name))
+                        .put("when", whenText.trim())
+                        .put("description", whenText.trim())
+                        .put("body", body.trim())
+                        .put("tools", JSONArray(parsedTools))
+                        .put("skill_md", skillMdPreview)
+                        .put("note", L("تعديل يدوي", "Manual edit"))
+                    runCatching { Backend.send("/v1/skills/$skillId", patch, "PATCH") }
+                        .onSuccess { onChange(it); statusNotice = L("تم حفظ النسخة الجديدة.", "Saved new version.") }
+                        .onFailure(onErr)
+                    busy = false
+                }
+            }
+        }
+
+        // Version history & one-tap rollback (P05-07)
+        Spacer(Modifier.height(16.dp))
+        BotSkillVersionsCard(
+            currentVersion = currentVersion,
+            versions = versions,
+            rollingBackVersion = rollingBackVersion,
+            onRollback = { target ->
+                if (preview) {
+                    val nextVer = currentVersion + 1
+                    val updatedHist = JSONArray(s.optJSONArray("history")?.toString() ?: "[]").put(
+                        JSONObject()
+                            .put("version", currentVersion)
+                            .put("when", whenText)
+                            .put("description", whenText)
+                            .put("body", body)
+                            .put("at", System.currentTimeMillis())
+                            .put("note", L("قبل استرجاع v${target.version}", "Before rollback to v${target.version}")),
+                    )
+                    onChange(
+                        JSONObject(s.toString())
+                            .put("when", target.whenText.ifBlank { whenText })
+                            .put("description", target.whenText.ifBlank { whenText })
+                            .put("body", target.body.ifBlank { body })
+                            .put("version", nextVer)
+                            .put("history", updatedHist),
+                    )
+                    statusNotice = L("تم استرجاع النسخة v${target.version}.", "Rolled back to v${target.version}.")
+                    return@BotSkillVersionsCard
+                }
+                rollingBackVersion = target.version
+                statusNotice = null
+                scope.launch {
+                    when (val res = BotApi.rollbackSkillVersion(skillId, target.version, fallbackSnapshot = target)) {
+                        is BotApiResult.Success -> {
+                            val returned = res.data
+                            val refreshed = if (returned.has("body") || returned.has("description")) returned
+                            else runCatching { Backend.v1Get("/skills/$skillId") }.getOrDefault(returned)
+                            onChange(refreshed)
+                            statusNotice = L("تم استرجاع النسخة v${target.version} بنجاح.", "Rolled back to v${target.version}.")
+                        }
+                        is BotApiResult.ComingSoon -> {
+                            statusNotice = if (Lang.en) res.messageEn else res.messageAr
+                        }
+                        is BotApiResult.Error -> {
+                            statusNotice = res.error.message(Lang.en)
+                        }
+                    }
+                    rollingBackVersion = null
+                }
+            },
+        )
+
         TextButton({ ask = true }, Modifier.padding(top = 18.dp)) { Icon(Icons.Outlined.DeleteOutline, null, tint = W.rose); Spacer(Modifier.width(6.dp)); Text(L("احذف المهارة", "Delete skill"), color = W.rose) }
     }
     if (ask) AlertDialog({ ask = false }, containerColor = W.canvas,
-        confirmButton = { TextButton({ ask = false; if (preview) onDeleted() else scope.launch { runCatching { Backend.send("/v1/skills/${s.optString("id")}", JSONObject(), "DELETE") }.onSuccess { onDeleted() }.onFailure(onErr) } }) { Text(L("احذف", "Delete"), color = W.rose) } },
+        confirmButton = { TextButton({ ask = false; if (preview) onDeleted() else scope.launch { runCatching { Backend.send("/v1/skills/$skillId", JSONObject(), "DELETE") }.onSuccess { onDeleted() }.onFailure(onErr) } }) { Text(L("احذف", "Delete"), color = W.rose) } },
         dismissButton = { TextButton({ ask = false }) { Text(L("إلغاء", "Cancel"), color = W.ink) } },
         title = { Text(L("نحذف «${s.optString("title")}»؟", "Delete “${s.optString("title")}”?"), color = W.ink) },
         text = { Text(L("بتنشال من البوتات المربوطة فيها، وما بترجع.", "It is removed from any bots using it, for good."), color = W.zinc700) })
@@ -463,9 +771,19 @@ private object SkcSample {
         JSONObject().put("id", "us_2").put("name", "invoice-table").put("title", "جدول الفواتير").put("version", 1).put("description", "كل ما يبعت المستخدم فاتورة أو صورة إيصال: طلّع جدول مصاريف مصنّف مع المجموع."))
     fun quote() = JSONObject().put("cases", 3).put("runs", 6).put("estimate_points", .9).put("max_points", 2.1)
     fun skill(): JSONObject = JSONObject().put("id", "us_1").put("name", "restaurant-replies").put("title", "ردود زباين المطعم").put("version", 2)
+        .put("status", "published")
+        .put("when", "استخدمها كل ما بدك ترد على زبون للمطعم: شكوى، سؤال عن المنيو، تأخير توصيل، أو تقييم على إنستغرام — حتى لو ما قال «رد».")
         .put("description", "استخدمها كل ما بدك ترد على زبون للمطعم: شكوى، سؤال عن المنيو، تأخير توصيل، أو تقييم على إنستغرام — حتى لو ما قال «رد».")
+        .put("tools", JSONArray().put("read_skill"))
         .put("body", "# ردود زباين المطعم\n\n1. اقرأ رسالة الزبون وحدّد نوعها.\n2. رد باللهجة، جملتين أو تلاتة.\n3. ما توعد بموعد توصيل قبل ما تطلب رقم الطلب.")
-        .put("history", JSONArray().put(JSONObject().put("version", 1).put("note", "أول نسخة")))
+        .put("history", JSONArray().put(
+            JSONObject()
+                .put("version", 1)
+                .put("note", "أول نسخة")
+                .put("at", 1764162600000L)
+                .put("when", "الرد على رسائل زباين المطعم")
+                .put("body", "# ردود زباين المطعم\n\n1. اقرأ رسالة الزبون.\n2. رد بجملة قصيرة ولطيفة."),
+        ))
         .put("evals", JSONArray().put(JSONObject().put("id", "late-delivery").put("prompt", "زبون كتب: طلبي صرله ساعة ونص وما وصل، رقم الطلب 4471، شو القصة؟").put("checks", JSONArray().put("الرد بيذكر رقم الطلب").put("ما في وعد بوقت محدد")))
             .put(JSONObject().put("id", "menu-question").put("prompt", "في عندكم خيارات نباتية؟ أنا وصاحبتي جايين الجمعة").put("checks", JSONArray())))
         .put("iterations", JSONArray().put(JSONObject().put("n", 1).put("version", 1).put("points", .84)

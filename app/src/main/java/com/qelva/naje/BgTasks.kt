@@ -19,9 +19,11 @@ import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.MainScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
-import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.animation.core.*
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Close
 import androidx.compose.ui.text.style.TextAlign
@@ -33,7 +35,7 @@ import org.json.JSONObject
  * Title = Naje Lite's short name for the user's actual request (/v1/decide task_title). Lines = the job's own live status.
  */
 data class BgTask(val id: String, val section: String, val request: String, val title: String? = null, val lines: List<String> = emptyList(),
-                  val progress: Float? = null, val status: String = "running", val stop: (suspend () -> Unit)? = null, val at: Long = System.currentTimeMillis())
+                  val progress: Float? = null, val status: String = "running", val stop: (suspend () -> Unit)? = null, val at: Long = System.currentTimeMillis(), val touch: Long = System.currentTimeMillis())
 
 object BgTasks {
     val items = mutableStateListOf<BgTask>()
@@ -41,7 +43,7 @@ object BgTasks {
     fun start(id: String, section: String, request: String, stop: (suspend () -> Unit)? = null) {
         if (id.isBlank()) return
         val i = items.indexOfFirst { it.id == id }
-        if (i >= 0) { items[i] = items[i].copy(status = "running", stop = stop ?: items[i].stop); return }
+        if (i >= 0) { items[i] = items[i].copy(status = "running", stop = stop ?: items[i].stop, touch = System.currentTimeMillis()); return }
         items.add(BgTask(id, section, request.trim(), stop = stop))
         if (PreviewFlags.sub.startsWith("bg")) return
         scope.launch {
@@ -49,7 +51,7 @@ object BgTasks {
             if (!t.isNullOrBlank()) set(id) { it.copy(title = t) }
         }
     }
-    fun update(id: String, lines: List<String>, progress: Float? = null) = set(id) { it.copy(lines = lines.filter { l -> l.isNotBlank() }.takeLast(5), progress = progress ?: it.progress) }
+    fun update(id: String, lines: List<String>, progress: Float? = null) = set(id) { it.copy(lines = lines.map { l -> WorkLive.clean(l).trim() }.filter { l -> l.isNotBlank() }.takeLast(5), progress = progress ?: it.progress, touch = System.currentTimeMillis()) }
         .also { lines.lastOrNull()?.let { WorkLive.lineOn(id, it) } }
     fun finish(id: String, status: String = "done") {
         val i = items.indexOfFirst { it.id == id }
@@ -65,6 +67,8 @@ object BgTasks {
     }
     private fun set(id: String, f: (BgTask) -> BgTask) { val i = items.indexOfFirst { it.id == id }; if (i >= 0) items[i] = f(items[i]) }
     val running get() = items.count { it.status == "running" }
+    /** A task nobody touched for 20 min is dead (worker killed): end it so the dock never sits on an idle screen. */
+    fun sweep() { val now = System.currentTimeMillis(); items.filter { it.status == "running" && now - it.touch > 20 * 60_000L }.forEach { finish(it.id, "failed") } }
 }
 
 private fun sectionShape(s: String) = when (s) { "brand" -> 7; "build" -> 3; "image" -> 5; "video" -> 9; else -> 1 }
@@ -88,7 +92,11 @@ object WorkLive {
     private val slots = java.util.concurrent.ConcurrentHashMap<String, Slot>()
     private const val CAP = 14000
 
-    private fun merge(prev: String, chunk: String): String {
+    // Internal knowledge-module ids (M03, S41, M37.7, load_modules…) are engine detail, never shown in the thinking sheet.
+    private val INTERNAL = Regex("""\(?\b[MSW]\d{2}(?:\.\d+)?\b\)?|\bload_(?:modules|sections)\b|\b(?:write|patch|read)_file\b""")
+    fun clean(t: String) = INTERNAL.replace(t, "").replace(Regex("[ \\t]{2,}"), " ")
+    private fun merge(prev: String, chunk0: String): String {
+        val chunk = clean(chunk0)
         if (chunk.isEmpty()) return prev
         val merged = prev + chunk
         return if (merged.length <= CAP) merged else "…" + merged.takeLast(CAP - 1)
@@ -226,28 +234,120 @@ fun BgTasks.eyes(id: String? = null): String {
 }
 
 /** The floating mascot just above a composer. The face opens the live thinking sheet; the label opens the task list. */
+@OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
 @Composable fun BgTaskDock(modifier: Modifier = Modifier) {
     var open by remember { mutableStateOf(PreviewFlags.sub == "bg-open") }
     LaunchedEffect(Unit) { if (PreviewFlags.sub.startsWith("bg") && BgTasks.items.isEmpty()) {   // preview sample only
         BgTasks.items.add(BgTask("pv1", "brand", "بدي إعلان لعطر جديد اسمه ليل", "إعلان لعطر «ليل»", listOf("قرأت الوصف والصور", "عم صمّم أول مسودة: خلفية كحلي ولمعة ذهبية"), stop = {}))
         BgTasks.items.add(BgTask("pv2", "build", "ابنيلي موقع لمطعم شاورما", "موقع لمطعم شاورما", listOf("✓ تخطيط الصفحات", "… بناء الصفحة الرئيسية"), progress = .4f, stop = {})) } }
+    LaunchedEffect(Unit) { while (true) { BgTasks.sweep(); kotlinx.coroutines.delay(30_000) } }
     val list = BgTasks.items
-    AnimatedVisibility(list.isNotEmpty(), modifier, enter = fadeIn() + scaleIn(initialScale = .8f), exit = fadeOut() + scaleOut(targetScale = .8f)) {
-        val first = list.firstOrNull { it.status == "running" } ?: list.first()
-        val n = BgTasks.running
-        val shown = WorkLive.fileOf(first.id) ?: first.title ?: first.request.take(28)
-        Surface(shape = RoundedCornerShape(50), color = W.surface, border = BorderStroke(1.dp, W.line),
-            shadowElevation = 2.dp, modifier = Modifier.padding(bottom = 6.dp)) {
-            Row(Modifier.padding(start = 4.dp, end = 10.dp, top = 3.dp, bottom = 3.dp), verticalAlignment = Alignment.CenterVertically) {
-                Box(Modifier.clickable { WorkLive.focus(first.id); WorkLive.open = true }) {
-                    BotAvatar(sectionShape(first.section), W.ink, 26.dp, state = if (first.status == "running") "thinking" else "idle")
+    // The exit animation recomposes this lambda after the list became empty: keep the last task instead of list.first() (crashed the app when a job finished).
+    var lastTask by remember { mutableStateOf<BgTask?>(null) }
+    list.firstOrNull { it.status == "running" }?.let { lastTask = it } ?: list.firstOrNull()?.let { lastTask = it }
+    AnimatedVisibility(list.any { it.status == "running" } || PreviewFlags.sub.startsWith("bg"), modifier, enter = fadeIn() + scaleIn(initialScale = .8f), exit = fadeOut() + scaleOut(targetScale = .8f)) {
+        val first = list.firstOrNull { it.status == "running" } ?: list.firstOrNull() ?: lastTask ?: return@AnimatedVisibility
+        val isRunning = first.status == "running"
+        val infiniteTransition = rememberInfiniteTransition(label = "botAnim")
+        val scale by infiniteTransition.animateFloat(
+            initialValue = 1f,
+            targetValue = if (isRunning) 1.06f else 1f,
+            animationSpec = infiniteRepeatable(
+                animation = tween(durationMillis = 1400, easing = FastOutSlowInEasing),
+                repeatMode = RepeatMode.Reverse
+            ),
+            label = "scale"
+        )
+        val bob by infiniteTransition.animateFloat(
+            initialValue = 0f,
+            targetValue = if (isRunning) -2f else 0f,
+            animationSpec = infiniteRepeatable(
+                animation = tween(durationMillis = 1100, easing = FastOutSlowInEasing),
+                repeatMode = RepeatMode.Reverse
+            ),
+            label = "bob"
+        )
+        Box(
+            modifier = Modifier
+                .padding(bottom = 6.dp)
+                .combinedClickable(
+                    onClick = { WorkLive.focus(first.id); WorkLive.open = true },
+                    onLongClick = { open = true }
+                )
+                .graphicsLayer {
+                    scaleX = scale
+                    scaleY = scale
+                    translationY = bob
                 }
-                Spacer(Modifier.width(6.dp))
-                Row(Modifier.clickable { open = true }, verticalAlignment = Alignment.CenterVertically) {
-                Text(shown, color = W.zinc700, fontSize = 11.5.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.widthIn(max = 150.dp))
-                if (n > 1) { Spacer(Modifier.width(6.dp))
-                    Box(Modifier.size(18.dp).background(W.ink, CircleShape), contentAlignment = Alignment.Center) { Text("$n", color = W.inverse, fontSize = 10.sp, fontWeight = FontWeight.SemiBold) } }
+        ) {
+            BotAvatar(sectionShape(first.section), W.ink, 26.dp, state = if (isRunning) "thinking" else "idle")
+        }
+    }
+    if (open) BgTaskSheet { open = false }
+    if (WorkLive.open) ThinkingSheet { WorkLive.open = false }
+}
+
+/** Header bot icon: visible whenever matching background work is running. Tap 1 opens live thinking; tap again or long-press opens steps/task list. */
+@OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
+@Composable fun BgHeaderIcon(modifier: Modifier = Modifier, section: String? = null) {
+    var open by remember { mutableStateOf(PreviewFlags.sub == "bg-open") }
+    var nextTapSteps by remember { mutableStateOf(false) }
+    LaunchedEffect(Unit) { while (true) { BgTasks.sweep(); kotlinx.coroutines.delay(30_000) } }
+    val running = BgTasks.items.firstOrNull { it.status == "running" && (section == null || it.section == section) }
+    var lastTask by remember { mutableStateOf<BgTask?>(null) }
+    running?.let { lastTask = it }
+    AnimatedVisibility(
+        visible = BgTasks.items.any { it.status == "running" && (section == null || it.section == section) },
+        modifier = modifier,
+        enter = fadeIn() + scaleIn(initialScale = .8f),
+        exit = fadeOut() + scaleOut(targetScale = .8f)
+    ) {
+        val task = running ?: lastTask ?: return@AnimatedVisibility
+        val infiniteTransition = rememberInfiniteTransition(label = "hdrBotAnim")
+        val scale by infiniteTransition.animateFloat(
+            initialValue = 1f,
+            targetValue = 1.06f,
+            animationSpec = infiniteRepeatable(
+                animation = tween(durationMillis = 1400, easing = FastOutSlowInEasing),
+                repeatMode = RepeatMode.Reverse
+            ),
+            label = "hdrScale"
+        )
+        val bob by infiniteTransition.animateFloat(
+            initialValue = 0f,
+            targetValue = -2f,
+            animationSpec = infiniteRepeatable(
+                animation = tween(durationMillis = 1100, easing = FastOutSlowInEasing),
+                repeatMode = RepeatMode.Reverse
+            ),
+            label = "hdrBob"
+        )
+        Box(
+            modifier = Modifier
+                .size(36.dp)
+                .combinedClickable(
+                    onClick = {
+                        if (nextTapSteps) {
+                            nextTapSteps = false
+                            open = true
+                        } else {
+                            nextTapSteps = true
+                            WorkLive.focus(task.id)
+                            WorkLive.open = true
+                        }
+                    },
+                    onLongClick = { nextTapSteps = false; open = true }
+                ),
+            contentAlignment = Alignment.Center
+        ) {
+            Box(
+                Modifier.graphicsLayer {
+                    scaleX = scale
+                    scaleY = scale
+                    translationY = bob
                 }
+            ) {
+                BotAvatar(sectionShape(task.section), W.ink, 26.dp, state = "thinking")
             }
         }
     }
@@ -255,11 +355,202 @@ fun BgTasks.eyes(id: String? = null): String {
     if (WorkLive.open) ThinkingSheet { WorkLive.open = false }
 }
 
+/**
+ * Agent thinking/steps icon for Build, Agent, Brand, Bot, and CV chats:
+ * - Single tap: opens Thinking sheet
+ * - Tap again (or long press): opens Steps sheet
+ * Attaches to a reply when a reply exists, otherwise sits in the header or just above the composer.
+ */
+@OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class, ExperimentalMaterial3Api::class)
+@Composable fun AgentThinkingIcon(
+    section: String,
+    running: Boolean,
+    thought: String = "",
+    steps: List<Step> = emptyList(),
+    stepLabels: List<String> = emptyList(),
+    onOpenCustomSteps: (() -> Unit)? = null,
+    customAvatar: (@Composable () -> Unit)? = null,
+    modifier: Modifier = Modifier,
+) {
+    val still = LocalStill.current
+    var showThinking by remember { mutableStateOf(false) }
+    var showSteps by remember { mutableStateOf(false) }
+    var nextTapSteps by remember { mutableStateOf(false) }
+    val infiniteTransition = rememberInfiniteTransition(label = "agentIconAnim")
+    val scale by infiniteTransition.animateFloat(
+        initialValue = 1f,
+        targetValue = if (running && !still) 1.07f else 1f,
+        animationSpec = infiniteRepeatable(tween(1300, easing = FastOutSlowInEasing), RepeatMode.Reverse),
+        label = "agentScale",
+    )
+    val bob by infiniteTransition.animateFloat(
+        initialValue = 0f,
+        targetValue = if (running && !still) -2f else 0f,
+        animationSpec = infiniteRepeatable(tween(1050, easing = FastOutSlowInEasing), RepeatMode.Reverse),
+        label = "agentBob",
+    )
+    fun openSteps() {
+        nextTapSteps = false
+        if (onOpenCustomSteps != null) onOpenCustomSteps() else showSteps = true
+    }
+    fun openThinking() {
+        nextTapSteps = true
+        showThinking = true
+    }
+    Box(
+        modifier = modifier
+            .size(32.dp)
+            .combinedClickable(
+                onClick = { if (nextTapSteps) openSteps() else openThinking() },
+                onLongClick = { openSteps() },
+            ),
+        contentAlignment = Alignment.Center,
+    ) {
+        Box(
+            Modifier.graphicsLayer {
+                scaleX = scale
+                scaleY = scale
+                translationY = bob
+            },
+        ) {
+            if (customAvatar != null) customAvatar()
+            else BotAvatar(sectionShape(section), W.ink, 24.dp, state = if (running) "thinking" else "idle")
+        }
+    }
+
+    if (showThinking) {
+        val logText = thought.ifBlank { WorkLive.log }
+        ModalBottomSheet(
+            onDismissRequest = { showThinking = false },
+            containerColor = W.canvas,
+            dragHandle = { BottomSheetDefaults.DragHandle(color = W.zinc300) },
+        ) {
+            Column(
+                Modifier
+                    .fillMaxWidth()
+                    .heightIn(max = 520.dp)
+                    .padding(horizontal = 20.dp)
+                    .padding(bottom = 28.dp),
+            ) {
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                    BotAvatar(sectionShape(section), W.ink, 28.dp, state = if (running) "thinking" else "idle")
+                    Spacer(Modifier.width(10.dp))
+                    Text(
+                        if (Lang.en) "Agent thinking" else "تفكير الوكيل",
+                        color = W.ink,
+                        fontSize = 15.sp,
+                        fontWeight = FontWeight.Bold,
+                        modifier = Modifier.weight(1f),
+                    )
+                    TextButton(onClick = { showThinking = false; openSteps() }) {
+                        Text(if (Lang.en) "Steps" else "الخطوات", color = W.ink, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+                    }
+                    IconButton({ showThinking = false }) { Icon(Icons.Outlined.Close, null, tint = W.muted) }
+                }
+                Spacer(Modifier.height(10.dp))
+                val scroll = rememberScrollState()
+                Column(Modifier.weight(1f, fill = false).verticalScroll(scroll)) {
+                    if (logText.isBlank()) {
+                        Text(
+                            if (running) (if (Lang.en) "Working on it…" else "عم يشتغل ويفكّر بالتنفيذ…")
+                            else (if (Lang.en) "No thinking log recorded for this reply." else "لا يوجد سجل تفكير لهذه الرسالة."),
+                            color = W.muted,
+                            fontSize = 13.sp,
+                            lineHeight = 20.sp,
+                        )
+                    } else {
+                        Text(WorkLive.clean(logText).trim(), color = W.ink, fontSize = 13.sp, lineHeight = 21.sp)
+                    }
+                }
+            }
+        }
+    }
+
+    if (showSteps) {
+        val bgLines = BgTasks.items.firstOrNull { it.section == section }?.lines.orEmpty()
+        ModalBottomSheet(
+            onDismissRequest = { showSteps = false },
+            containerColor = W.canvas,
+            dragHandle = { BottomSheetDefaults.DragHandle(color = W.zinc300) },
+        ) {
+            Column(
+                Modifier
+                    .fillMaxWidth()
+                    .heightIn(max = 520.dp)
+                    .padding(horizontal = 20.dp)
+                    .padding(bottom = 28.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                    BotAvatar(sectionShape(section), W.ink, 28.dp, state = if (running) "thinking" else "idle")
+                    Spacer(Modifier.width(10.dp))
+                    Text(
+                        if (Lang.en) "Execution steps" else "خطوات التنفيذ",
+                        color = W.ink,
+                        fontSize = 15.sp,
+                        fontWeight = FontWeight.Bold,
+                        modifier = Modifier.weight(1f),
+                    )
+                    TextButton(onClick = { showSteps = false; showThinking = true }) {
+                        Text(if (Lang.en) "Thinking" else "التفكير", color = W.ink, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+                    }
+                    IconButton({ showSteps = false }) { Icon(Icons.Outlined.Close, null, tint = W.muted) }
+                }
+                Column(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    when {
+                        steps.isNotEmpty() -> {
+                            steps.forEachIndexed { idx, st ->
+                                Surface(shape = RoundedCornerShape(14.dp), color = W.surface, border = BorderStroke(1.dp, W.line)) {
+                                    Row(Modifier.fillMaxWidth().padding(12.dp), verticalAlignment = Alignment.Top, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                                        Text("${idx + 1}", color = W.muted, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                                        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                            Text(st.title, color = W.ink, fontSize = 13.5.sp, fontWeight = FontWeight.SemiBold)
+                                            if (st.output.isNotBlank()) {
+                                                Text(st.output.take(400), color = W.muted, fontSize = 12.sp, lineHeight = 17.sp)
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                        stepLabels.isNotEmpty() || bgLines.isNotEmpty() -> {
+                            val all = if (stepLabels.isNotEmpty()) stepLabels else bgLines
+                            all.forEachIndexed { idx, line ->
+                                Surface(shape = RoundedCornerShape(14.dp), color = W.surface, border = BorderStroke(1.dp, W.line)) {
+                                    Row(Modifier.fillMaxWidth().padding(12.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                                        Text("${idx + 1}", color = W.muted, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                                        Text(WorkLive.clean(line), color = W.ink, fontSize = 13.sp, lineHeight = 19.sp, modifier = Modifier.weight(1f))
+                                    }
+                                }
+                            }
+                        }
+                        else -> {
+                            Text(
+                                if (running) (if (Lang.en) "Preparing steps…" else "جارٍ تجهيز الخطوات…")
+                                else (if (Lang.en) "No steps recorded for this reply." else "لا توجد خطوات مسجّلة لهذه الرسالة."),
+                                color = W.muted,
+                                fontSize = 13.sp,
+                                lineHeight = 20.sp,
+                            )
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable fun BgTaskSheet(onClose: () -> Unit) {
     val scope = rememberCoroutineScope()
+    var botTasksOpen by remember { mutableStateOf(false) }
     ModalBottomSheet(onClose, containerColor = W.canvas, dragHandle = { BottomSheetDefaults.DragHandle(color = W.zinc300) }) {
         LazyColumn(Modifier.fillMaxWidth().padding(horizontal = 18.dp).padding(bottom = 28.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            if (BotFeatureFlags.tasksScreenEnabled) {
+                item(key = "_bot_tasks_entry") {
+                    BotTasksEntryBanner(onOpen = { botTasksOpen = true })
+                }
+            }
             items(BgTasks.items, key = { it.id }) { t ->
                 Surface(shape = RoundedCornerShape(18.dp), color = W.surface, border = BorderStroke(1.dp, W.line)) {
                     Column(Modifier.fillMaxWidth().padding(14.dp)) {
@@ -293,6 +584,9 @@ fun BgTasks.eyes(id: String? = null): String {
                 }
             }
         }
+    }
+    if (botTasksOpen && BotFeatureFlags.tasksScreenEnabled) {
+        BotTasksScreenSheet(onDismiss = { botTasksOpen = false })
     }
 }
 

@@ -47,6 +47,7 @@ private val SECRET = Regex("password|كلمة\\s*السر|رقم\\s*البطاق
     var err by remember { mutableStateOf<String?>(null) }
     var draft by remember { mutableStateOf("") }
     var busy by remember { mutableStateOf(false) }
+    var botMemoryOpen by remember { mutableStateOf(false) }
     fun reload() { scope.launch {
         loading = true; err = null
         val uid = Backend.uid
@@ -65,6 +66,12 @@ private val SECRET = Regex("password|كلمة\\s*السر|رقم\\s*البطاق
     Column(Modifier.fillMaxWidth().heightIn(max = 420.dp).verticalScroll(rememberScrollState())) {
         Text(L("الذاكرة", "Memory"), color = Ink, fontWeight = FontWeight.SemiBold, fontSize = 16.sp)
         Text(L("نفس سجل الموقع. ناجي بيفتحها لما يحتاج يقرأ أو يكتب، مش كل رسالة. المحادثة المؤقتة ما بتكتب فيها.", "Same store as the website. Naje opens it to read or write only when it needs to. Temporary chats skip it."), color = Muted, fontSize = 12.sp, lineHeight = 18.sp, modifier = Modifier.padding(top = 4.dp, bottom = 10.dp))
+        if (BotFeatureFlags.memoryEnabled) {
+            BotMemoryEntryBanner(
+                onOpen = { botMemoryOpen = true },
+                modifier = Modifier.padding(bottom = 10.dp),
+            )
+        }
         if (loading) LinearProgressIndicator(Modifier.fillMaxWidth())
         err?.let { Text(it, color = MaterialTheme.colorScheme.error, fontSize = 13.sp, modifier = Modifier.padding(bottom = 8.dp)) }
         if (!loading && items.isEmpty() && err == null) Text(L("ما في محفوظات بعد.", "Nothing saved yet."), color = Muted, fontSize = 13.sp, modifier = Modifier.padding(bottom = 8.dp))
@@ -102,6 +109,9 @@ private val SECRET = Regex("password|كلمة\\s*السر|رقم\\s*البطاق
                 busy = false
             }
         }, enabled = !busy) { Text(L("احفظ", "Save")) }
+    }
+    if (botMemoryOpen && BotFeatureFlags.memoryEnabled) {
+        BotMemoryScreenSheet(onDismiss = { botMemoryOpen = false })
     }
 }
 

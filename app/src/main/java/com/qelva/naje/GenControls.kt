@@ -2,6 +2,7 @@ package com.qelva.naje
 
 import androidx.compose.animation.animateContentSize
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -17,9 +18,12 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import org.json.JSONObject
@@ -32,35 +36,328 @@ import org.json.JSONObject
 private fun L(ar: String, en: String) = if (Lang.en) en else ar
 
 object UserTier { var rank by mutableStateOf(0); var known by mutableStateOf(false)
+    /** users/{uid}.hasRecharged / isAdmin (Chat.tsx handleSend first-recharge gate). Trusted only after a successful read. */
+    var hasRecharged by mutableStateOf(false); var isAdmin by mutableStateOf(false); var rechargeKnown by mutableStateOf(false)
     suspend fun load() { val u = Backend.uid ?: return; runCatching { val d = Backend.fsGet("users", u); rank = d.optInt("highestPurchasedTier", 0)
+        hasRecharged = d.optBoolean("hasRecharged", false); isAdmin = d.optBoolean("isAdmin", false); rechargeKnown = true
         d.optJSONArray("specialistPlans")?.let { a -> BrandAccess.specialist = (0 until a.length()).map { a.optString(it) } } }; known = true } }
+
+/**
+ * Chat.tsx handleSend first-recharge check: until the first successful top-up, video (all), image Pro (`nova`/`pro`),
+ * text `max` and ui `max` are refused before sending (server.ts enforces the same with HTTP 400).
+ * Returns the refusal text, or null when the send may go ahead. Unknown state never blocks (the server still guards).
+ */
+fun firstTopupBlock(type: String, st: GenSettings, imageModelOverride: String? = null): String? {
+    if (UserFlags.admin || UserTier.isAdmin || !UserTier.rechargeKnown || UserTier.hasRecharged) return null
+    val kind = when {
+        type == "video" -> "video"
+        type == "image" && (imageModelOverride ?: st.imageModel).let { it == "nova" || it == "pro" } -> "image"
+        type == "text" && st.textTier == "max" -> "text"
+        type == "ui" && st.uiTier == "max" -> "ui"
+        else -> return null
+    }
+    return firstTopupText(kind)
+}
+
+/** chatui.videoNeedsTopup / imageProNeedsTopup / textMaxNeedsTopup / uiMaxNeedsTopup (Levantine). */
+fun firstTopupText(kind: String): String = when (kind) {
+    "video" -> L("إنشاء الفيديو (العادي و Pro) بيشتغل بس بعد أول عملية شحن رصيد ناجحة. اشحن رصيدك لتفعّل محرك الفيديو.",
+        "Video generation (standard and Pro) unlocks after your first successful top-up. Add points to enable the video engine.")
+    "image" -> L("نموذج الصور الاحترافي (Naje Imagine Pro) بيشتغل بس بعد أول عملية شحن رصيد ناجحة. فيك تبدّل للنموذج العادي أو تشحن رصيدك.",
+        "Naje Imagine Pro is available only after your first successful top-up. Switch to the standard model or add points.")
+    "ui" -> L("نموذج Naje Max لإنشاء الواجهات بيشتغل بس بعد أول عملية شحن رصيد ناجحة. فيك تختار Naje Core/Lite أو تشحن رصيدك لتفعّل Max.",
+        "Naje Max for interface generation unlocks after your first successful top-up. Choose Naje Core/Lite or add points to enable Max.")
+    else -> L("نموذج Naje Max للدردشة النصية بيشتغل بس بعد أول عملية شحن رصيد ناجحة. فيك تختار Naje Core/Lite أو تشحن رصيدك لتفعّل Max.",
+        "Naje Max for text chat unlocks after your first successful top-up. Choose Naje Core/Lite or add points to enable Max.")
+}
+
+/** server.ts HTTP 400 first-recharge refusal (Arabic text, or an English equivalent). */
+fun isFirstTopupError(msg: String?): Boolean = msg != null && (msg.contains("أول عملية شحن") || msg.contains("first successful top-up", ignoreCase = true))
+
+/** Thread card for a first-recharge refusal: the message + «اشحن رصيدك» (InsufficientCard), no numbers. */
+fun firstTopupCard(text: String): Insufficient = Insufficient(0.0, 0.0, true, false, 0.0, null, "first_topup", text, text)
 val TIER_NAME = mapOf(1 to "Naje Lite", 2 to "Naje Core", 3 to "Naje Pro", 4 to "Naje Ultra")
 /** image: standard→Lite(1), hd 2K→Core(2), ultra 4K→Pro(3). video: 720p→1, 1080p→2, 4k→3; seconds: ≤10→1, ≤20→2, ≤30→3, 40→4 */
 fun needImage(q: String) = when (q) { "ultra" -> 3; "hd" -> 2; else -> 0 }
 fun needVideo(sec: Int, res: String) = maxOf(when (res) { "4k" -> 3; "1080p" -> 2; else -> 0 }, when { sec > 30 -> 4; sec > 20 -> 3; sec > 10 -> 2; else -> 0 })
-fun locked(need: Int) = need > 0 && need > UserTier.rank
+fun locked(need: Int) = !UserFlags.admin && need > 0 && need > UserTier.rank
 
 object GenPricing {
-    var cfg by mutableStateOf<JSONObject?>(null); private var loading = false
-    suspend fun load() { if (!UserTier.known) UserTier.load(); if (cfg != null || loading) return; loading = true; runCatching { cfg = JSONObject(Backend.get("/api/pricing/current")) }; loading = false }
+    var cfg by mutableStateOf<JSONObject?>(null)
+    private var loadedOnce = false
+    private val loadMutex = kotlinx.coroutines.sync.Mutex()
+
+    fun defaultConfig(): JSONObject = JSONObject()
+        .put("image", JSONObject()
+            .put("liteBase", 0.84)
+            .put("liteEdit", 0.84)
+            .put("base", 1.675)
+            .put("edit", 1.675)
+            .put("proBase", 3.35)
+            .put("proEdit", 3.35)
+            .put("imageAddon", 0.014)
+            .put("qualityMultiplier", JSONObject().put("standard", 1.0).put("hd", 1.5075).put("ultra", 2.2537))
+            .put("proQualityMultiplier", JSONObject().put("standard", 1.0).put("hd", 1.0).put("ultra", 1.791)))
+        .put("video", JSONObject()
+            .put("perSecond", 0.7)
+            .put("editMultiplier", 1.0)
+            .put("imageAddon", 0.014)
+            .put("resolutionMultiplier", JSONObject().put("720p", 1.0).put("1080p", 1.0))
+            .put("omniPerSecond", JSONObject().put("360p", 1.0 / 3.0).put("720p", 1.0).put("1080p", 1.5).put("4k", 3.0)))
+        .put("document", JSONObject()
+            .put("a4PerPage", 0.15)
+            .put("a5PerPage", 0.10)
+            .put("pdf_per_slide", 0.20)
+            .put("pptx_bracket1_max", 10)
+            .put("pptx_bracket1_cost", 3)
+            .put("pptx_bracket2_cost", 6)
+            .put("word_bracket1_max", 5)
+            .put("word_bracket1_cost", 2)
+            .put("word_bracket2_cost", 4))
+        .put("ui", JSONObject()
+            .put("perGeneration", 1.0)
+            .put("editMultiplier", 0.5)
+            .put("tierMultiplier", JSONObject().put("lite", 0.6).put("core", 1.0).put("max", 2.0)))
+        .put("voice", JSONObject()
+            .put("costPerAudioSecond", 0.0125)
+            .put("estimatedWordsPerMinute", 140)
+            .put("minCost", 0.05)
+            .put("pointsPerCharacter", 0.001)
+            .put("pointsPerCharacterPro", 0.001))
+        .put("agent", JSONObject())
+        .put("najeAd", JSONObject()
+            .put("enabled", true)
+            .put("pointsRatePerSecond", 1)
+            .put("durationOptionsSec", org.json.JSONArray(listOf(10, 20, 30, 40)))
+            .put("maxShotsPerVideo", 1)
+            .put("defaultModelEndpointId", "video_omni")
+            .put("resolutionMultiplier", JSONObject().put("360p", 0.3333).put("720p", 1.0).put("1080p", 1.5).put("4k", 3.0))
+            .put("editMultiplier", 1.0))
+        .put("najeIdent", JSONObject()
+            .put("enabled", true)
+            .put("pointsRatePerSecond", 1)
+            .put("durationOptionsSec", org.json.JSONArray(listOf(5, 10)))
+            .put("resolutionMultiplier", JSONObject().put("360p", 0.3333).put("720p", 1.0).put("1080p", 1.5).put("4k", 3.0))
+            .put("fullPackDiscountPercent", 15)
+            .put("stingerBasePoints", 5)
+            .put("logoRevealBasePoints", 10)
+            .put("modelEndpointId", "naje-video-studio"))
+        .put("najeCv", JSONObject()
+            .put("enabled", true)
+            .put("baseDossierCost", 8)
+            .put("coverLetterCost", 4)
+            .put("linkedInOptimizationCost", 5)
+            .put("interviewPrepCost", 6)
+            .put("bilingualAddonCost", 3)
+            .put("portfolioWebCost", 5)
+            .put("docxExportCost", 1)
+            .put("maxRevisionsIncluded", 3))
+        .put("najePrompt", JSONObject()
+            .put("enabled", true)
+            .put("promptOptimizationCost", 2)
+            .put("fewShotDatasetCost", 5)
+            .put("multiModelAdapterCost", 3)
+            .put("chainOfThoughtCost", 4))
+        .put("creativeStudio", JSONObject()
+            .put("enabled", true)
+            .put("socialMediaPostCost", 4)
+            .put("marketingFlyerCost", 6)
+            .put("brandKitBundleCost", 12)
+            .put("bannerAdCost", 5)
+            .put("vectorExportAddon", 2))
+        .put("najeDeveloper", JSONObject()
+            .put("enabled", true)
+            .put("codeProjectCost", 10)
+            .put("securityAuditCost", 4)
+            .put("repoAnalysisCost", 8)
+            .put("dockerCiGenCost", 3))
+
+    private fun mergeJsonObj(base: JSONObject, over: JSONObject?): JSONObject {
+        val out = JSONObject(base.toString())
+        if (over == null) return out
+        over.keys().forEach { k ->
+            val ov = over.opt(k)
+            val bv = out.optJSONObject(k)
+            if (bv != null && ov is JSONObject) out.put(k, mergeJsonObj(bv, ov))
+            else if (ov != null && ov !== JSONObject.NULL) out.put(k, ov)
+        }
+        return out
+    }
+
+    fun mergeWithDefaults(raw: JSONObject?): JSONObject = mergeJsonObj(defaultConfig(), raw)
+
+    suspend fun load(force: Boolean = false) {
+        if (!UserTier.known) UserTier.load()
+        if (!force && loadedOnce && cfg != null) return
+        loadMutex.lock()
+        try {
+            if (!force && loadedOnce && cfg != null) return
+            runCatching {
+                val remote = JSONObject(Backend.getRaw("/api/pricing/current"))
+                cfg = mergeWithDefaults(remote)
+                loadedOnce = true
+            }.onFailure {
+                if (cfg == null) cfg = defaultConfig()
+            }
+        } finally {
+            loadMutex.unlock()
+        }
+    }
+
+    suspend fun refresh() = load(force = true)
+
+    suspend fun fetchCachedJson(force: Boolean = false): String {
+        load(force = force)
+        return (cfg ?: defaultConfig()).toString()
+    }
+
     private fun d(sec: String, k: String, def: Double) = cfg?.optJSONObject(sec)?.optDouble(k, def)?.takeIf { !it.isNaN() } ?: def
     private fun dd(sec: String, o: String, k: String, def: Double) = cfg?.optJSONObject(sec)?.optJSONObject(o)?.optDouble(k, def)?.takeIf { !it.isNaN() } ?: def
-    // PRICING.md §3 (Oct 2026). Server values in /api/pricing/current override these defaults.
-    fun imageBase(m: String) = when (m) { "lite" -> d("image", "liteBase", 1.5); "nova" -> d("image", "proBase", 6.0); else -> d("image", "base", 1.0) }
-    /** Points for one image: Lite 1K 1.5 · Imagine 1K/2K/4K 1/1.5/3.5 · Pro 1K–2K 6, 4K 10. */
-    fun imagePoints(m: String, q: String) = when (m) {
-        "lite" -> imageBase("lite")
-        "nova" -> if (q == "ultra") d("image", "pro4k", 10.0) else imageBase("nova")
-        else -> when (q) { "hd" -> imageBase("spectra") * dd("image", "qualityMultiplier", "hd", 1.5); "ultra" -> imageBase("spectra") * dd("image", "qualityMultiplier", "ultra", 3.5); else -> imageBase("spectra") } }
-    fun image(st: GenSettings, imgs: Int) = imagePoints(st.imageModel, st.imageQuality) + minOf(imgs, 3) * d("image", "imageAddon", .1)
-    /** Points per second. Video Lite: 720p 2, 1080p 3.5. Core/Pro/Ultra engines: 360p 1.5, 720p 4, 1080p 6, 4K 12. */
-    fun videoPerSecond(model: String, res: String) = if (model == "veo") (if (res == "1080p") dd("video", "lite", "1080p", 3.5) else dd("video", "lite", "720p", 2.0))
-        else when (res) { "360p" -> dd("video", "omni", "360p", 1.5); "1080p" -> dd("video", "omni", "1080p", 6.0); "4k" -> dd("video", "omni", "4k", 12.0); else -> dd("video", "omni", "720p", 4.0) }
-    fun video(st: GenSettings, imgs: Int): Double { val long = st.videoModel == "veo-pro" || st.videoModel == "veo-ultra"
-        val sec = st.videoDur.toDoubleOrNull() ?: if (st.videoModel == "veo") 4.0 else if (long) 10.0 else 5.0
-        return sec * videoPerSecond(st.videoModel, st.videoRes) + minOf(imgs, 3) * d("video", "imageAddon", .1) }
+    private fun ceilUp2(v: Double): Double = kotlin.math.ceil(v * 100.0 - 1e-6) / 100.0
+
+    private fun imgTier(model: String?): String = when (model.orEmpty().lowercase(java.util.Locale.US)) {
+        "lite", "fast", "image_lite", "image_fast" -> "lite"
+        "nova", "pro", "image_pro", "image_hd" -> "pro"
+        else -> "core"
+    }
+
+    private fun imgQualityKey(q: String?): String = when (q.orEmpty().lowercase(java.util.Locale.US)) {
+        "ultra", "4k" -> "ultra"
+        "hd", "2k", "high" -> "hd"
+        else -> "standard"
+    }
+
+    // Canonical defaults (10 pts = $1, 60% margin): liteBase=0.84, base=1.675, proBase=3.35.
+    fun imageBase(m: String): Double = when (imgTier(m)) {
+        "lite" -> d("image", "liteBase", 0.84)
+        "pro" -> d("image", "proBase", 3.35)
+        else -> d("image", "base", 1.675)
+    }
+
+    /** Exact imageUnitPoints: Lite 1K=0.84 · Core 1K/2K/4K=1.68/2.53/3.78 · Pro 1K/2K/4K=3.35/3.35/6.0 (rounded up to 0.01). */
+    fun imageUnitPoints(m: String, q: String? = "standard", isEdit: Boolean = false): Double {
+        val tier = imgTier(m)
+        val qk = if (tier == "lite") "standard" else imgQualityKey(q)
+        val base = when (tier) {
+            "lite" -> if (isEdit) d("image", "liteEdit", d("image", "liteBase", 0.84)) else imageBase("lite")
+            "pro" -> if (isEdit) d("image", "proEdit", d("image", "proBase", 3.35)) else imageBase("nova")
+            else -> if (isEdit) d("image", "edit", d("image", "base", 1.675)) else imageBase("spectra")
+        }
+        val mult = when (tier) {
+            "lite" -> 1.0
+            "pro" -> when (qk) {
+                "ultra" -> dd("image", "proQualityMultiplier", "ultra", 1.791)
+                "hd" -> dd("image", "proQualityMultiplier", "hd", 1.0)
+                else -> dd("image", "proQualityMultiplier", "standard", 1.0)
+            }
+            else -> when (qk) {
+                "ultra" -> dd("image", "qualityMultiplier", "ultra", 2.2537)
+                "hd" -> dd("image", "qualityMultiplier", "hd", 1.5075)
+                else -> dd("image", "qualityMultiplier", "standard", 1.0)
+            }
+        }
+        return ceilUp2(base * mult)
+    }
+
+    fun imagePoints(m: String, q: String): Double = imageUnitPoints(m, q, isEdit = false)
+
+    fun image(st: GenSettings, imgs: Int): Double =
+        ceilUp2(imageUnitPoints(st.imageModel, st.imageQuality) + minOf(imgs.coerceAtLeast(0), 3) * d("image", "imageAddon", 0.014))
+
+    /** Video models served by the Omni engine (Core / Pro / Ultra / Naje Video Studio — everything except Veo Lite). */
+    fun isOmniVideoModel(model: String?): Boolean {
+        val m = model.orEmpty().lowercase(java.util.Locale.US)
+        return m != "veo" && m != "lite" && m != "veo-lite" && m != "naje-video-lite" && m != "video_veo_lite"
+    }
+
+    private fun normVideoRes(res: String?): String = when (res.orEmpty().lowercase(java.util.Locale.US)) {
+        "4k", "2160p" -> "4k"
+        "1080p", "1080" -> "1080p"
+        "360p", "360" -> "360p"
+        else -> "720p"
+    }
+
+    /** JS Math.round (half up). kotlin.math.round is half-even (22.5 → 22), which drifts from the site on 15s@1080p etc. */
+    private fun jsRound(v: Double): Double = kotlin.math.floor(v + 0.5)
+
+    /** exactCost.ts VIDEO_OMNI_POINTS_PER_SEC_BY_RES / VIDEO_VEO_LITE_POINTS_PER_SEC (fixed studio/app rates under the cost engine). */
+    private val OMNI_PPS = mapOf("360p" to 1.0 / 3.0, "720p" to 1.0, "1080p" to 1.5, "4k" to 3.0)
+    private const val VEO_LITE_PPS = 0.7
+
+    /** najePrices.ts videoPointsPerSecond: Veo Lite = 720p single rate 0.7 pt/s; Omni = 360p(1/3), 720p(1.0), 1080p(1.5), 4K(3.0). */
+    fun videoPerSecond(model: String, res: String): Double =
+        if (!isOmniVideoModel(model)) VEO_LITE_PPS
+        else jsRound((OMNI_PPS[normVideoRes(res)] ?: 1.0) * 10000.0) / 10000.0
+
+    /**
+     * najePrices.ts videoJobPoints → exactCost.ts videoPoints: Omni = max(1, Math.round(sec × rate));
+     * Veo Lite = round2(max(0.01, sec × 0.7)). An edit is a new generation of the same length (no edit multiplier).
+     */
+    @Suppress("UNUSED_PARAMETER")
+    fun videoJobPoints(model: String, durationSec: Double, res: String, isEdit: Boolean = false): Double {
+        val sec = maxOf(1.0, if (durationSec.isNaN()) 0.0 else durationSec)
+        return if (isOmniVideoModel(model)) maxOf(1.0, jsRound(sec * (OMNI_PPS[normVideoRes(res)] ?: 1.0)))
+        else jsRound(maxOf(0.01, sec * VEO_LITE_PPS) * 100.0) / 100.0
+    }
+
+    /** Chat.tsx getCalculatedCost (video): default length 4s Lite / 10s Core·Pro·Ultra / 5s other; + min(refs, 3) × 0.014. */
+    fun video(st: GenSettings, imgs: Int): Double {
+        val isVeo = st.videoModel == "veo"
+        val long = st.videoModel == "core" || st.videoModel == "veo-pro" || st.videoModel == "veo-ultra"
+        val sec = st.videoDur.toDoubleOrNull()?.takeIf { it > 0 } ?: if (isVeo) 4.0 else if (long) 10.0 else 5.0
+        val jobPts = videoJobPoints(st.videoModel, sec, st.videoRes)
+        val addon = minOf(imgs.coerceAtLeast(0), 3) * d("video", "imageAddon", d("image", "imageAddon", 0.014))
+        return jsRound((jobPts + addon) * 100.0) / 100.0
+    }
+
+    /**
+     * exactCost.ts ttsPoints(chars) through the cost engine (gemini TTS: $1/1M text in, $20/1M audio out, 25 audio tok/s,
+     * 25 pts per $1): each line rounded up to 0.001 pt, the job rounded up to 0.01 pt, minimum 0.01.
+     */
+    fun ttsPoints(textChars: Int, seconds: Double? = null): Double {
+        val chars = maxOf(0, textChars)
+        val s = seconds ?: maxOf(1.0, chars / 14.0)
+        val inTok = kotlin.math.ceil(chars / 3.2)
+        val outAud = kotlin.math.ceil(s * 25.0)
+        val ppu = 25.0
+        fun mp(usd: Double) = if (usd <= 0) 0.0 else kotlin.math.ceil(usd * ppu * 1000.0 - 1e-9)
+        val raw = mp(inTok * 1.0 / 1e6) + mp(outAud * 20.0 / 1e6)
+        if (raw <= 0) return 0.0
+        return maxOf(10.0, kotlin.math.ceil(raw / 10.0 - 1e-9) * 10.0) / 1000.0
+    }
+
+    /** Prices show only once the server config is in (preview shows sample config); the defaults below are for estimates, never for display. */
+    fun docUnitRate(paperSize: String): Double =
+        if (paperSize == "a5") d("document", "a5PerPage", 0.10) else d("document", "a4PerPage", 0.15)
+
+    fun docSlideRate(): Double = d("document", "pdf_per_slide", 0.20)
+
+    fun document(docType: String, paperSize: String, pagesCount: Int, slidesCount: Int = 8): Double = when (docType) {
+        "pdf_doc", "docx" -> jsRound(pagesCount * docUnitRate(paperSize) * 100.0) / 100.0
+        "pptx", "pdf_slides" -> jsRound(slidesCount * docSlideRate() * 100.0) / 100.0
+        else -> 0.0
+    }
+
+    fun spokenTextFromVoiceScript(script: String): String =
+        if (script.isEmpty()) "" else script.split('\n').joinToString(" ") { line ->
+            val idx = line.indexOf(':')
+            if (idx >= 0) line.substring(idx + 1) else line
+        }
+
+    fun countBillableVoiceChars(text: String): Int =
+        if (text.isEmpty()) 0 else text.replace(Regex("\\s+"), " ").trim().length
+
+    fun voice(script: String): Double {
+        val chars = countBillableVoiceChars(spokenTextFromVoiceScript(script))
+        return ttsPoints(maxOf(1, chars))
+    }
+
     /** Prices show only once the server config is in (preview shows sample config); the defaults below are for estimates, never for display. */
     val live get() = cfg != null || PreviewFlags.preview
+    fun fmtCompact(v: Double): String {
+        val r = Math.round(v * 1000.0) / 1000.0
+        return if (r % 1.0 == 0.0) r.toLong().toString() else r.toString()
+    }
     fun fmtPer(v: Double) = fmt(v).ifBlank { null }?.let { it + if (Lang.en) "/s" else "/ث" }.orEmpty()
     fun fmt(v: Double): String { if (!live) return ""; val r = Math.round(v * 100) / 100.0; val n = if (r % 1.0 == 0.0) r.toLong().toString() else r.toString()
         return if (Lang.en) "$n ${if (r == 1.0) "point" else "points"}" else "$n " + when { r == 1.0 -> "نقطة"; r % 1.0 == 0.0 && r in 2.0..10.0 -> "نقاط"; else -> "نقطة" } }
@@ -68,7 +365,7 @@ object GenPricing {
 
 /** "from N pts/s" at 720p for a video engine. */
 private fun pts(v: Double): String {
-    val r = Math.round(v * 100) / 100.0
+    val r = Math.round(v * 1000.0) / 1000.0
     val n = if (r % 1.0 == 0.0) r.toLong().toString() else r.toString()
     return if (Lang.en) "$n pt" else "$n نقطة"
 }
@@ -80,7 +377,7 @@ val IMAGE_GEN_MODELS get() = listOf(
     GenModel("nova", "Naje Image Pro", L("أقصى دقة سينمائية", "Pro Cinematic Fidelity"), listOf(pts(GenPricing.imageBase("nova"))), Icons.Outlined.Diamond))
 val VIDEO_GEN_MODELS get() = listOf(
     GenModel("veo", "Naje Video Lite", L("فائق السرعة · دقة 720p (4، 6، 8 ثوانٍ)", "Ultra Fast · 720p (4, 6, 8s)"), emptyList(), Icons.Outlined.PlayCircleOutline),
-    GenModel("core", "Naje Video Core", L("المتوازن الافتراضي · حتى 10 ثوانٍ", "Balanced · Up to 10s"), emptyList(), Icons.Outlined.HighQuality),
+    GenModel("core", "Naje Video Core", L("المتوازن الافتراضي · حتى 15 ثانية", "Balanced · Up to 15s"), emptyList(), Icons.Outlined.HighQuality),
     GenModel("veo-pro", "Naje Video Pro", L("احترافي سينمائي · 10، 20، 30 ثانية", "Pro Cinematic · 10, 20, 30s"), emptyList(), Icons.Outlined.Videocam),
     GenModel("veo-ultra", "Naje Video Ultra", L("أقصى وضوح ومدى · 40 ثانية كاملة", "Maximum Length · Full 40s"), emptyList(), Icons.Outlined.Stars))
 
@@ -118,12 +415,12 @@ internal class AboveAnchor(val gap: Int) : androidx.compose.ui.window.PopupPosit
     override fun calculatePosition(anchorBounds: androidx.compose.ui.unit.IntRect, windowSize: androidx.compose.ui.unit.IntSize, layoutDirection: androidx.compose.ui.unit.LayoutDirection, popupContentSize: androidx.compose.ui.unit.IntSize) =
         androidx.compose.ui.unit.IntOffset(anchorBounds.left + (anchorBounds.width - popupContentSize.width) / 2, (anchorBounds.top - popupContentSize.height - gap).coerceAtLeast(0)) }
 
-@Composable fun GenPopover(kind: String, type: String, st: GenSettings, dismiss: () -> Unit) = androidx.compose.ui.window.Popup(popupPositionProvider = AboveAnchor(with(androidx.compose.ui.platform.LocalDensity.current) { 8.dp.roundToPx() }), onDismissRequest = dismiss, properties = androidx.compose.ui.window.PopupProperties(focusable = true)) {
+@Composable fun GenPopover(kind: String, type: String, st: GenSettings, filesCount: Int = 0, dismiss: () -> Unit) = androidx.compose.ui.window.Popup(popupPositionProvider = AboveAnchor(with(androidx.compose.ui.platform.LocalDensity.current) { 8.dp.roundToPx() }), onDismissRequest = dismiss, properties = androidx.compose.ui.window.PopupProperties(focusable = true)) {
     val img = type == "image"
     val wide = kind == "aspect" || kind == "model" || kind == "voice" || kind == "duration" || (kind == "quality" && img)
-    val shown = remember { androidx.compose.animation.core.Animatable(0f) }; val calm = reducedMotion(); LaunchedEffect(Unit) { if (calm) shown.snapTo(1f) else shown.animateTo(1f, androidx.compose.animation.core.spring(dampingRatio = .86f, stiffness = 420f)) }
+    val shown = remember { androidx.compose.animation.core.Animatable(0f) }; val calm = reducedMotion(); LaunchedEffect(Unit) { if (calm) shown.snapTo(1f) else shown.animateTo(1f, androidx.compose.animation.core.spring(dampingRatio = .78f, stiffness = 320f)) }
     Surface(Modifier.then(if (wide) Modifier.fillMaxWidth(.92f) else Modifier.width(270.dp)).heightIn(max = 460.dp).graphicsLayerCompat(shown.value.coerceIn(0f, 1f), .96f + .04f * shown.value), shape = RoundedCornerShape(16.dp), color = if (IsDark) androidx.compose.ui.graphics.Color(0xFF12141C) else androidx.compose.ui.graphics.Color.White, border = BorderStroke(1.dp, if (IsDark) androidx.compose.ui.graphics.Color(0xFF27272A) else androidx.compose.ui.graphics.Color(0xE6E4E4E7)), shadowElevation = if (IsDark) 0.dp else 16.dp) {
-        GenPanelContent(kind, type, st, dismiss)
+        GenPanelContent(kind, type, st, filesCount, dismiss)
     }
 }
 
@@ -190,8 +487,8 @@ private val WEB_IMAGE_PRESETS = listOf(
 )
 private val WEB_PRESET_RATIO = mapOf(
     "fb_cover" to "16:9", "fb_post" to "1:1", "ig_square" to "1:1", "ig_portrait" to "4:5", "ig_story" to "9:16",
-    "tw_post" to "16:9", "tw_header" to "3:1", "yt_thumb" to "16:9", "yt_cover" to "16:9",
-    "li_cover" to "4:1", "li_post" to "1:1", "sc_story" to "9:16", "tt_video" to "9:16",
+    "tw_post" to "16:9", "tw_header" to "16:9", "yt_thumb" to "16:9", "yt_cover" to "16:9",
+    "li_cover" to "16:9", "li_post" to "1:1", "sc_story" to "9:16", "tt_video" to "9:16",
 )
 
 @Composable private fun Seg(opts: List<Pair<String, String>>, cur: String, pick: (String) -> Unit) {
@@ -220,7 +517,7 @@ private val WEB_PRESET_RATIO = mapOf(
 }
 
 /** Website Image/Video/Voice settings panel: the details live inside the composer card, not in a floating sheet. */
-@Composable fun GenPanelContent(kind: String, type: String, st: GenSettings, dismiss: () -> Unit) {
+@Composable fun GenPanelContent(kind: String, type: String, st: GenSettings, filesCount: Int = 0, dismiss: () -> Unit) {
     val img = type == "image"
     fun done() = dismiss()
     Column(Modifier.padding(horizontal = 12.dp).padding(top = 10.dp, bottom = 8.dp).heightIn(max = 440.dp).verticalScroll(rememberScrollState()).animateContentSize()) {
@@ -349,21 +646,14 @@ private val WEB_PRESET_RATIO = mapOf(
                 }
             }
             else -> if (img) {
-                val presets = listOf(
-                    "1:1" to L("مربع", "Square"), "9:16" to L("طولي (ستوري)", "Story / Reels"), "16:9" to L("شاشة عريضة", "Widescreen"), "4:5" to L("إنستغرام", "Instagram"),
-                    "4:3" to L("أفقي قياسي", "Standard 4:3"), "3:4" to L("عمودي بورتريه", "Portrait 3:4"), "21:9" to L("سينمائي عريض", "Ultrawide"), "3:2" to L("كاميرا 35mm", "Photo 3:2"))
-                presets.chunked(2).forEach { row ->
-                    Row(Modifier.fillMaxWidth().padding(bottom = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        row.forEach { (id, name) ->
-                            val on = st.aspect == id
-                            Column(Modifier.weight(1f).height(92.dp).clip(RoundedCornerShape(16.dp)).background(if (on) Ink else Field).border(1.dp, if (on) Ink else Line, RoundedCornerShape(16.dp)).clickable { st.aspect = id; st.imagePreset = ""; done() }.padding(8.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.SpaceBetween) {
-                                Box(Modifier.weight(1f), contentAlignment = Alignment.Center) { AspectFrame(id, on) }
-                                Text(id, color = if (on) MaterialTheme.colorScheme.background else Ink, fontFamily = FontFamily.Monospace, fontWeight = FontWeight.Bold, fontSize = 12.sp)
-                                Text(name, color = if (on) MaterialTheme.colorScheme.background.copy(alpha = .8f) else Muted, fontSize = 10.sp, maxLines = 1)
-                            }
-                        }
-                    }
-                }
+                AspectRatioLivePreview(
+                    aspectRatio = st.aspect,
+                    modifier = Modifier.padding(bottom = 10.dp),
+                )
+                AspectRatioPresetGrid(
+                    aspectRatio = st.aspect,
+                    onSelect = { id -> st.aspect = id; st.imagePreset = ""; done() },
+                )
             } else listOf(
                 "16:9" to L("عرضي (شاشة كاملة)", "Widescreen (Landscape)") to L("يوتيوب، حواسيب، عروض تقديمية", "YouTube, Desktop, TV"),
                 "9:16" to L("طولي (ستوري وريلز)", "Vertical (Story & Reels)") to L("تيك توك، إنستغرام، سناب شات", "TikTok, Reels, Shorts")
@@ -375,6 +665,60 @@ private val WEB_PRESET_RATIO = mapOf(
                     Column(Modifier.weight(1f).padding(start = 8.dp)) {
                         Text("$id  $name", color = if (on) MaterialTheme.colorScheme.background else Ink, fontWeight = FontWeight.Bold, fontSize = 12.sp, maxLines = 1)
                         Text(desc, color = if (on) MaterialTheme.colorScheme.background.copy(alpha = .75f) else Muted, fontSize = 11.sp, maxLines = 1)
+                    }
+                }
+            }
+        }
+        if ((type == "video" || type == "image") && GenPricing.live) {
+            val dark = IsDark
+            val footShape = RoundedCornerShape(12.dp)
+            val calculatedCost = if (type == "image") GenPricing.image(st, filesCount) else GenPricing.video(st, filesCount)
+            val ptsShort = L("نقطة", "pts")
+            Row(
+                Modifier
+                    .fillMaxWidth()
+                    .padding(top = 6.dp)
+                    .clip(footShape)
+                    .background(if (dark) Color(0xFF09090B) else Color.White)
+                    .border(1.dp, if (dark) Color(0xFF27272A) else Color(0xFFE4E4E7), footShape)
+                    .padding(10.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                Icon(Icons.Outlined.ErrorOutline, null, Modifier.size(16.dp), tint = if (dark) Color(0xFFE4E4E7) else Color(0xFF27272A))
+                Row(
+                    Modifier.weight(1f),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                ) {
+                    Text(
+                        L("التكلفة الفورية:", "Instant cost:"),
+                        color = if (dark) Color(0xFFD4D4D8) else Color(0xFF3F3F46),
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.Medium,
+                    )
+                    Image(painterResource(R.drawable.naje_coins), null, Modifier.size(14.dp))
+                    Text(
+                        GenPricing.fmtCompact(calculatedCost),
+                        color = if (dark) Color.White else Color(0xFF18181B),
+                        fontSize = 14.sp,
+                        fontFamily = FontFamily.Monospace,
+                        fontWeight = FontWeight.Bold,
+                    )
+                    Text(
+                        ptsShort,
+                        color = if (dark) Color(0xFFD4D4D8) else Color(0xFF3F3F46),
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.Medium,
+                    )
+                    if (filesCount > 0) {
+                        Text(
+                            L("($filesCount صور مرجعية)", "($filesCount source images)"),
+                            color = if (dark) Color(0xFF9CA3AF) else Color(0xFF6B7280),
+                            fontSize = 11.sp,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
                     }
                 }
             }
@@ -444,3 +788,75 @@ fun boxPhrases(type: String): List<String> = if (Lang.en) when (type) {
     "text", "general" -> listOf("اسأل عن أي فكرة، لغة، تحليل، أو صياغة وسأجيبك فوراً…", "صياغة نصوص، تدقيق لغوي احترافي، وتوليد الأفكار بدقة…", "اكتب تقريراً أو خطاباً رسمياً أو بحثاً متكاملاً…", "توليد مستندات Word وعروض تقديمية بضغطة زر…")
     else -> emptyList()
 }
+
+/**
+ * GC-013 / GC-014: Settings → Pricing table from the public exact-cost card (GET /v1/pricing, pricing.ts exactPriceCard):
+ * text per 1M tokens, image, video per second, voice / Live per minute, search, and the exact-cost note. Falls back to the
+ * legacy /api/pricing/current numbers (image + video only). Naje names only. Drop-in replacement for Profile.kt PricingTable.
+ */
+@Composable fun ExactPricingTable(preview: Boolean) {
+    var card by remember { mutableStateOf<JSONObject?>(if (preview) JSONObject(PRICING_CARD_SAMPLE) else null) }
+    var err by remember { mutableStateOf(false) }
+    if (!preview) LaunchedEffect(Unit) { runCatching { card = Backend.pricingCard() }.onFailure { err = true } }
+    fun num(v: Double): String { val r = Math.round(v * 10000.0) / 10000.0; return if (r % 1.0 == 0.0) r.toLong().toString() else r.toBigDecimal().stripTrailingZeros().toPlainString() }
+    fun ptsTxt(v: Double, unit: String = "") = (if (Lang.en) "${num(v)} pts" else "${num(v)} نقطة") + unit
+    fun naje(key: String) = key.split('-').joinToString(" ") { it.replaceFirstChar { c -> c.uppercase() } }
+    fun resLabel(k: String) = if (k == "4k") "4K" else k.uppercase().replace("P", "p")
+    val sections = remember(card, Lang.en) {
+        val c = card ?: return@remember emptyList<Pair<String, List<Pair<String, String>>>>()
+        val out = mutableListOf<Pair<String, List<Pair<String, String>>>>()
+        if (c.optBoolean("legacy")) {
+            val im = c.optJSONObject("image"); val vd = c.optJSONObject("video")
+            im?.let { o -> out += L("الصور", "Images") to listOfNotNull(
+                o.optDouble("liteBase").takeIf { !it.isNaN() }?.let { "Naje Imagine Lite" to ptsTxt(it) },
+                o.optDouble("base").takeIf { !it.isNaN() }?.let { "Naje Imagine" to ptsTxt(it) },
+                o.optDouble("proBase").takeIf { !it.isNaN() }?.let { "Naje Imagine Pro" to ptsTxt(it) }) }
+            vd?.let { o -> out += L("الفيديو (لكل ثانية)", "Video (per second)") to listOfNotNull(
+                o.optDouble("perSecond").takeIf { !it.isNaN() }?.let { "Naje Video Lite · 720p" to ptsTxt(it) }) +
+                (o.optJSONObject("omniPerSecond")?.let { m -> m.keys().asSequence().toList().map { k -> "Naje Video · ${resLabel(k)}" to ptsTxt(m.optDouble(k)) } } ?: emptyList()) }
+            return@remember out.filter { it.second.isNotEmpty() }
+        }
+        c.optJSONObject("text")?.let { t -> out += L("النص (لكل مليون توكن)", "Text (per 1M tokens)") to t.keys().asSequence().toList().mapNotNull { k ->
+            val o = t.optJSONObject(k) ?: return@mapNotNull null
+            naje(k) to L("دخل ${num(o.optDouble("per1MInput", 0.0))} · طلع ${num(o.optDouble("per1MOutput", 0.0))}", "in ${num(o.optDouble("per1MInput", 0.0))} · out ${num(o.optDouble("per1MOutput", 0.0))}") } }
+        c.optJSONObject("image")?.let { t -> out += L("الصور (للصورة)", "Images (per image)") to t.keys().asSequence().toList().flatMap { k ->
+            val o = t.optJSONObject(k) ?: return@flatMap emptyList()
+            o.keys().asSequence().toList().map { s -> "${naje(k)} · ${s.uppercase()}" to ptsTxt(o.optDouble(s)) } } }
+        (c.optJSONObject("videoPerSecondWithAudio") ?: c.optJSONObject("videoPerSecond"))?.let { t -> out += L("الفيديو (لكل ثانية)", "Video (per second)") to t.keys().asSequence().toList().flatMap { k ->
+            val o = t.optJSONObject(k) ?: return@flatMap emptyList()
+            o.keys().asSequence().toList().map { r -> "${naje(k)} · ${resLabel(r)}" to ptsTxt(o.optDouble(r)) } } }
+        c.optJSONObject("audio")?.let { a ->
+            val perMin = L(" / دقيقة", " / min")
+            out += L("الصوت", "Voice") to listOfNotNull(
+                a.optDouble("ttsPerMinute").takeIf { !it.isNaN() }?.let { L("تحويل النص لصوت", "Text to speech") to ptsTxt(it, perMin) },
+                a.optDouble("sttPerMinute").takeIf { !it.isNaN() }?.let { L("تحويل الصوت لنص", "Speech to text") to ptsTxt(it, perMin) },
+                a.optDouble("livePerMinuteEstimate").takeIf { !it.isNaN() }?.let { L("المحادثة المباشرة (تقريباً)", "Live (approx.)") to ptsTxt(it, perMin) },
+                a.optDouble("musicClip").takeIf { !it.isNaN() }?.let { L("مقطع موسيقى", "Music clip") to ptsTxt(it) },
+                a.optDouble("musicSong").takeIf { !it.isNaN() }?.let { L("أغنية كاملة", "Full song") to ptsTxt(it) })
+        }
+        c.optDouble("searchPerQuery").takeIf { !it.isNaN() }?.let { out += L("البحث", "Search") to listOf(L("بحث على الويب", "Web search") to ptsTxt(it, L(" / بحث", " / query"))) }
+        out.filter { it.second.isNotEmpty() }
+    }
+    Column(Modifier.padding(start = 38.dp, bottom = 8.dp)) {
+        when {
+            err && card == null -> Text(L("ما قدرنا نجيب الأسعار هلأ. جرّب كمان شوي.", "Couldn't load prices right now. Try again shortly."), color = Muted, fontSize = 13.sp)
+            card == null -> LinearProgressIndicator(Modifier.fillMaxWidth().padding(vertical = 8.dp))
+            else -> {
+                sections.forEach { (title, rows) ->
+                    Text(title, color = Muted, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(top = 10.dp, bottom = 2.dp))
+                    rows.forEach { (l, v) -> Row(Modifier.fillMaxWidth().padding(vertical = 5.dp)) {
+                        Text(l, Modifier.weight(1f), color = Ink, fontSize = 14.sp); Text(v, color = Muted, fontSize = 14.sp) } }
+                }
+                Text(L("كل مهمة بتتحاسب حسب تكلفتها الفعلية بالتقريب لأقرب 0.01 نقطة.", card?.optString("note")?.ifBlank { null } ?: "Every job is charged from its exact measured cost, rounded up to 0.01 point."),
+                    color = Muted, fontSize = 12.sp, lineHeight = 18.sp, modifier = Modifier.padding(top = 10.dp))
+            }
+        }
+    }
+}
+
+private const val PRICING_CARD_SAMPLE = """{"pricingVersion":"naje-meter-2026-10-31","pointUsd":0.1,"exactCost":true,
+"text":{"naje-lite":{"per1MInput":2.5,"per1MOutput":10},"naje-core":{"per1MInput":12.5,"per1MOutput":75},"naje-pro":{"per1MInput":50,"per1MOutput":300}},
+"image":{"naje-imagine-lite":{"1k":0.84},"naje-imagine":{"1k":1.675,"2k":2.525,"4k":3.775},"naje-imagine-pro":{"1k":3.35,"2k":3.35,"4k":6}},
+"videoPerSecondWithAudio":{"naje-video-lite":{"720p":0.7},"naje-video-director":{"360p":0.3333,"720p":1,"1080p":1.5,"4k":3}},
+"audio":{"ttsPerMinute":0.78,"sttPerMinute":0.12,"livePerMinuteEstimate":1.2,"musicClip":1,"musicSong":2},"searchPerQuery":0.35,
+"note":"Approximate per-unit rates. Every job is charged from its exact measured cost, rounded up to 0.01 point."}"""

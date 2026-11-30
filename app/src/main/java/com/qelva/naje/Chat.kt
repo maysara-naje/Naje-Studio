@@ -13,6 +13,9 @@ import androidx.compose.material.icons.filled.ThumbDown
 import androidx.compose.ui.geometry.isSpecified
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.foundation.gestures.detectDragGestures
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.gestures.scrollBy
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.input.pointer.pointerInput
 
 import androidx.compose.foundation.gestures.transformable
@@ -60,9 +63,20 @@ import coil.compose.AsyncImage
 import kotlinx.coroutines.launch
 import org.json.JSONObject
 
-val TIERS get() = listOf(tr(R.string.s_f3d8cfb6) to null, tr(R.string.s_feafe6f4) to "lite", tr(R.string.s_157d7087) to "core", tr(R.string.s_fd96a386) to "max")
+val TIERS get() = listOf(tr(R.string.s_f3d8cfb6) to null, tr(R.string.s_feafe6f4) to "lite", tr(R.string.s_157d7087) to "core", tr(R.string.s_fd96a386) to "max", "Naje Ultra" to "ultra")
 
-data class Attachment(val name: String, val mime: String, val bytes: ByteArray, val loading: Boolean = false, val id: Long = 0L) {
+data class Attachment(
+    val name: String,
+    val mime: String,
+    val bytes: ByteArray,
+    val loading: Boolean = false,
+    val id: Long = 0L,
+    val uploadedUrl: String? = null,
+    val fileId: String? = null,
+    val sentBytes: Long = 0L,
+    val totalBytes: Long = 0L,
+    val error: String? = null,
+) {
     val isText get() = mime.startsWith("text/") || mime.contains("json") || mime.contains("csv") || mime.contains("xml") || Regex("(?i)\\.(txt|md|csv|json|js|ts|tsx|py|kt|java|html|css|sql|yaml|yml)$").containsMatchIn(name)
     val isImage get() = mime.startsWith("image/")
     val isZip get() = mime.contains("zip") || name.endsWith(".zip", true)
@@ -135,21 +149,73 @@ fun ChatScreen(preview: Boolean, draft: String = "", sample: List<Msg> = emptyLi
     var remoteId by remember { mutableStateOf(chatIdIn?.takeIf { !it.startsWith("android-") }) }
     val localId = remember { chatIdIn ?: "android-" + System.currentTimeMillis().toString(36) }
     val agentSources = remember { mutableStateListOf<JSONObject>() }; var agentMemory by remember { mutableStateOf<JSONObject?>(null) }
+    val agentMissions = remember { mutableStateListOf<JSONObject>() }
+    var agentTab by remember {
+        mutableStateOf(
+            when {
+                preview && PreviewFlags.sub == "results" -> "results"
+                preview && PreviewFlags.sub == "sources-tab" -> "sources"
+                else -> "chat"
+            }
+        )
+    }
+    var cancellingMission by remember { mutableStateOf(false) }
+    var activeMissionTitle by remember { mutableStateOf("") }
+    var activeMissionLiveStatus by remember { mutableStateOf("") }
     var showSources by remember { mutableStateOf(preview && PreviewFlags.sub == "sources") }; var showMemory by remember { mutableStateOf(preview && PreviewFlags.sub == "memory") }
     if (studio?.id == "agent") LaunchedEffect(remoteId) { if (!preview) {
-        remoteId?.let { id -> runCatching { Backend.fsGet("chats", id).optJSONArray("sources") }.getOrNull()?.let { a -> agentSources.clear(); (0 until a.length()).forEach { agentSources.add(a.getJSONObject(it)) } } }
-        if (agentMemory == null) agentMemory = runCatching { Backend.fsGet("naje_agent_memory", Backend.uid!!) }.getOrNull() } }
+        var linkedMid: String? = null
+        remoteId?.let { id ->
+            runCatching { Backend.fsGet("chats", id) }.getOrNull()?.let { chatDoc ->
+                linkedMid = chatDoc.optString("missionId").takeIf { it.isNotBlank() }
+                chatDoc.optJSONArray("sources")?.let { a ->
+                    agentSources.clear()
+                    (0 until a.length()).forEach { agentSources.add(a.getJSONObject(it)) }
+                }
+            }
+        }
+        if (agentMemory == null) {
+            agentMemory = runCatching { JSONObject(Backend.get("/api/agent/memory")).optJSONObject("memory") }.getOrNull()
+                ?: runCatching { Backend.fsGet("naje_agent_memory", Backend.uid!!) }.getOrNull()
+        }
+        val uidNow = Backend.uid
+        if (uidNow != null && (remoteId != null || linkedMid != null)) {
+            runCatching { Backend.fsQuery("autonoma_missions", mapOf("ownerId" to uidNow), 40) }.getOrNull()?.let { all ->
+                val scoped = all.filter { m ->
+                    val mid = m.optString("_id").ifBlank { m.optString("id") }
+                    (remoteId != null && m.optString("chatId") == remoteId) || (linkedMid != null && mid == linkedMid)
+                }.sortedByDescending { it.optLong("updatedAt", it.optLong("createdAt")) }
+                agentMissions.clear()
+                agentMissions.addAll(scoped)
+            }
+        }
+    } }
     val msgs = remember { mutableStateListOf<Msg>().apply { addAll(if (chatIdIn != null) Local.load(ctx, chatIdIn) else sample) } }
     var loading by remember { mutableStateOf(remoteId != null && msgs.isEmpty()) }
     var input by remember { mutableStateOf(draft) }
     CollectImageEdits { t -> input = if (input.isBlank()) t else input.trimEnd() + "\n" + t }
-    // Build/dev: unless the user picks a mode, Naje Lite decides it per message (/v1/decide build_mode) — no keyword rules.
-    val autoMode = if (studio?.id == "agent" || studio?.id == "dev") autoModeLabel() else null
+    val isBuild = studio?.id == "build"
+    val isAgent = studio?.id == "agent"
+    val isDeveloper = studio?.id == "developer"
+    val isUiDesign = studio?.id == "uidesign"
+    val isBuildOrUi = isBuild || isUiDesign
+    // Agent/Developer: unless the user picks a mode, Naje Lite decides it per message (/v1/decide build_mode) — no keyword rules.
+    val autoMode = if (isAgent || isDeveloper) autoModeLabel() else null
     var mode by remember { mutableStateOf(autoMode ?: studio?.modes?.firstOrNull() ?: tr(R.string.s_b9dae952)) }
     var decidedMode by remember { mutableStateOf<String?>(null) }
     var stopReq by remember { mutableStateOf(false) }
-    val build = studio?.id == "agent" || studio?.id == "dev"
-    var tier by remember { mutableStateOf(if (build) ("Naje Core" to "core") else TIERS[0]) }
+    val najeComputer = rememberNajeComputerState(studio?.id to (chatIdIn ?: localId))
+    var tier by remember { mutableStateOf(if (isBuild || isAgent || isDeveloper || isUiDesign) ("Naje Core" to "core") else TIERS[0]) }
+    var thinkingLevel by remember(studio?.id) {
+        mutableStateOf(if (preview) "medium" else Prefs.thinkingLevel(ctx, studio?.id ?: "chat"))
+    }
+    fun pickThinkingLevel(next: String) {
+        thinkingLevel = next
+        if (!preview) Prefs.setThinkingLevel(ctx, studio?.id ?: "chat", next)
+    }
+    var showModelSheet by remember { mutableStateOf(preview && PreviewFlags.sub == "model-picker") }
+    var sandboxRunning by remember { mutableStateOf(false) }
+    var devSandboxPreviewUrl by remember { mutableStateOf<String?>(null) }
     var busy by remember { mutableStateOf(false) }
     // Build missions keep writing while the composer stays with Naje Lite. Edits wait in `held` until that unit finishes.
     var detached by remember { mutableStateOf(false) }
@@ -159,172 +225,453 @@ fun ChatScreen(preview: Boolean, draft: String = "", sample: List<Msg> = emptyLi
     LaunchedEffect(busy, detached) { ChatBusy.generating = busy && !detached }
     val attachments = remember { mutableStateListOf<Attachment>() }
     val attachProg = remember { mutableStateMapOf<Long, Float>() }
+    val attachBytes = remember { mutableStateMapOf<Long, Pair<Long, Long>>() }
+    val attachUriMap = remember { HashMap<Long, Uri>() }
     val attachNames = remember { mutableStateListOf<String>().apply { addAll(sampleAttach) } }
     var workspaceId by remember { mutableStateOf<String?>(null) }
     val sourceSnips = remember { mutableStateListOf<Pair<String, String>>() }
+    var strictLock by remember(remoteId ?: localId) {
+        mutableStateOf(if (preview) PreviewFlags.sub == "strict-lock" else Prefs.sourceStrictLock(ctx, remoteId ?: localId))
+    }
+    var liveToolLabel by remember { mutableStateOf(if (preview && PreviewFlags.sub == "tool-live") (if (Lang.en) "Reading [Source 1] (1/2)" else "قراءة [مصدر 1] (1/2)") else "") }
+    fun toggleStrictLock(next: Boolean = !strictLock) {
+        strictLock = next
+        if (!preview) {
+            Prefs.setSourceStrictLock(ctx, next, localId)
+            remoteId?.let { Prefs.setSourceStrictLock(ctx, next, it) }
+        }
+    }
     LaunchedEffect(remoteId) {
-        if (preview || studio?.id != "source" || workspaceId != null) return@LaunchedEffect
+        if (!preview && studio?.id == "source") {
+            remoteId?.let { rid ->
+                if (Prefs.hasSourceStrictLock(ctx, rid)) strictLock = Prefs.sourceStrictLock(ctx, rid)
+                else Prefs.setSourceStrictLock(ctx, strictLock, rid)
+            }
+        }
+    }
+    LaunchedEffect(remoteId) {
+        if (preview || (studio?.id != "source" && studio?.id != "developer") || workspaceId != null) return@LaunchedEffect
         val rid = remoteId ?: return@LaunchedEffect
         val ws = runCatching { Backend.fsGet("chats", rid).optString("workspaceId") }.getOrNull()?.takeIf { it.isNotBlank() } ?: return@LaunchedEffect
         workspaceId = ws
-        runCatching { Backend.sourceItems(ws) }.getOrNull()?.forEach { o ->
-            val ex = o.optString("excerpt"); if (ex.isNotBlank()) sourceSnips.add(o.optString("title").ifBlank { "source" } to ex)
+        if (studio.id == "source") {
+            runCatching { Backend.sourceItems(ws) }.getOrNull()?.forEach { o ->
+                val ex = o.optString("excerpt"); if (ex.isNotBlank()) sourceSnips.add(o.optString("title").ifBlank { "source" } to ex)
+            }
         }
     }
     var attachErr by remember { mutableStateOf<String?>(null) }
     val scope = rememberCoroutineScope(); val list = rememberLazyListState(); val view = androidx.compose.ui.platform.LocalView.current
-    LaunchedEffect(msgs.size) { if (msgs.isNotEmpty()) list.animateScrollToItem(msgs.size - 1) }
+    LaunchedEffect(preview, studio?.id) {
+        if (preview && studio?.id == "developer" && PreviewFlags.sub == "sandbox" && msgs.none { MsgExtrasStore.sandboxResult(it.id) != null }) {
+            val sampleSb = Msg("assistant", if (Lang.en) "Project built and started cleanly in the sandbox." else "المشروع انبنى واشتغل بالصندوق الرملي بدون أخطاء.")
+            MsgExtrasStore.setSandboxResult(sampleSb.id, previewSandboxSample())
+            msgs.add(sampleSb)
+        }
+    }
+    LaunchedEffect(msgs.size, msgs.lastOrNull()?.text?.length, busy) {
+        if (msgs.isNotEmpty()) {
+            val target = maxOf(0, list.layoutInfo.totalItemsCount - 1)
+            list.animateScrollToItem(target)
+            if (list.canScrollForward) list.scrollBy(100_000f)
+        }
+    }
     LaunchedEffect(remoteId) { val rid = remoteId; if (!preview && rid != null && msgs.isEmpty()) {
-        runCatching { Backend.remoteMessages(rid) }.onSuccess { r -> msgs.addAll(r.map { m -> Msg(if (m.optString("role") == "user") "user" else "assistant", m.optString("content"),
-            media = findMedia(m), remoteId = m.optString("_id").ifBlank { null }) }); restoreReactions(r, msgs) }.onFailure { attachErr = tr(R.string.s_0a51d9d6, it.message) }
+        runCatching { Backend.remoteMessages(rid) }.onSuccess { r -> msgs.addAll(r.map { m ->
+            val doc = m.optJSONObject("documentData")
+            val docMedia = sourceDocFiles(ctx, doc)
+            val u = m.optJSONObject("usage")
+            val det = usageDetail(u)
+            val uCost = u?.optJSONObject("cost")
+            val c = u?.optDouble("charged")?.takeIf { u.has("charged") && !it.isNaN() }
+                ?: uCost?.optDouble("points")?.takeIf { uCost.has("points") && !it.isNaN() }
+            val inTok = u?.optInt("inputTokens")?.takeIf { u.has("inputTokens") } ?: det.prompt.takeIf { it > 0 }
+            val outTok = u?.optInt("outputTokens")?.takeIf { u.has("outputTokens") } ?: det.visibleOutput.takeIf { it > 0 }
+            val msg = Msg(
+                if (m.optString("role") == "user") "user" else "assistant",
+                m.optString("content"),
+                media = (findMedia(m) + docMedia).distinct(),
+                remoteId = m.optString("_id").ifBlank { null },
+                cost = c,
+                tokIn = inTok,
+                tokOut = outTok,
+            )
+            if (u != null) MsgExtrasStore.setUsageCost(msg.id, u)
+            if (doc != null) MsgExtrasStore.setDocumentData(msg.id, doc)
+            m.optJSONObject("computerUse")?.let { cu ->
+                val parsed = ComputerUseData.fromJson(cu)
+                MsgExtrasStore.setComputerUse(msg.id, parsed, cu)
+            }
+            extractComputerSessionId(m)?.let { MsgExtrasStore.setComputerSessionId(msg.id, it) }
+            msg
+        }); restoreReactions(r, msgs) }.onFailure { attachErr = tr(R.string.s_0a51d9d6, it.message) }
         loading = false } }
     val chatType = studio?.id ?: "chat"
-    fun persist() { if (!preview && msgs.isNotEmpty()) Local.saveChat(ctx, remoteId ?: localId, (studio?.name?.let { "$it · " } ?: "") + msgs.first().text.take(48), msgs) }
-    suspend fun remote(role: String, text: String, extra: JSONObject? = null): String? { if (preview || text.isBlank()) return null
-        return runCatching { val id = remoteId ?: Backend.newChat(chatType, (studio?.name?.let { "$it: " } ?: "") + text.take(40)).also { remoteId = it }
+    SideEffect {
+        val activeId = remoteId ?: localId
+        if (!PendingChatDelete.isHidden(activeId)) {
+            CurrentChat.id = activeId
+            CurrentChat.title = msgs.firstOrNull { it.role == "user" }?.text?.take(40)?.replace('\n', ' ').orEmpty()
+            CurrentChat.transcript = msgs.joinToString("\n\n") { m -> (if (m.role == "user") "You: " else "Naje: ") + m.text }
+        }
+    }
+    LaunchedEffect(PendingChatDelete.tick) {
+        val activeId = remoteId ?: localId
+        if (PendingChatDelete.isHidden(activeId)) {
+            msgs.clear()
+            remoteId = null
+        }
+    }
+    fun persist() {
+        val activeId = remoteId ?: localId
+        if (!preview && msgs.isNotEmpty() && !PendingChatDelete.isHidden(activeId)) {
+            Local.saveChat(ctx, activeId, (studio?.name?.let { "$it · " } ?: "") + msgs.first().text.take(48), msgs)
+        }
+    }
+    suspend fun remote(role: String, text: String, extra: JSONObject? = null): String? { if (preview || (text.isBlank() && extra == null)) return null
+        return runCatching { val id = remoteId ?: Backend.newChat(chatType, (studio?.name?.let { "$it: " } ?: "") + text.ifBlank { studio?.name ?: "chat" }.take(40)).also { remoteId = it }
             Backend.saveMessage(id, role, text, extra).also { Backend.touchChat(id, null) } }.getOrNull() }
 
-    val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris ->
+    fun attachOneUri(u: Uri, retryId: Long? = null) {
         val max = 25 * 1024 * 1024
-        uris.forEach { u ->
-            val cr = ctx.contentResolver
-            val mime = cr.getType(u) ?: "application/octet-stream"
-            val meta = uriMeta(cr, u, "file")
-            if (meta.size > max) { attachErr = tr(R.string.s_ec896fa6); return@forEach }
-            val name = meta.name
-            val id = System.nanoTime()
-            attachments.add(Attachment(name, mime, ByteArray(0), loading = true, id = id))
-            if (meta.size > 0) attachProg[id] = 0f
-            Haptic.tick(view)
-            scope.launch {
-                val parent = this
-                val gate = java.util.concurrent.atomic.AtomicLong(0)
-                val got = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
-                    runCatching {
-                        readCapped(cr, u, max, meta.size) { read, total ->
-                            val now = android.os.SystemClock.uptimeMillis()
-                            val prev = gate.get()
-                            if ((now - prev >= 80 || read >= total && total > 0) && gate.compareAndSet(prev, now)) {
-                                val f = if (total > 0) (read.toFloat() / total).coerceIn(0f, 1f) else -1f
-                                parent.launch(kotlinx.coroutines.Dispatchers.Main.immediate) {
-                                    if (attachments.indexOfFirst { it.id == id && it.loading } >= 0) attachProg[id] = f
+        val cr = ctx.contentResolver
+        val mime = cr.getType(u) ?: "application/octet-stream"
+        val meta = uriMeta(cr, u, "file")
+        if (meta.size > max) { attachErr = tr(R.string.s_ec896fa6); return }
+        val name = meta.name
+        val id = retryId ?: System.nanoTime()
+        attachUriMap[id] = u
+        val existingIdx = attachments.indexOfFirst { it.id == id }
+        val placeholder = Attachment(name, mime, ByteArray(0), loading = true, id = id, totalBytes = meta.size.coerceAtLeast(0L))
+        if (existingIdx >= 0) attachments[existingIdx] = placeholder else attachments.add(placeholder)
+        attachProg[id] = 0f
+        if (meta.size > 0) attachBytes[id] = 0L to meta.size
+        Haptic.tick(view)
+        scope.launch {
+            val parent = this
+            val gate = java.util.concurrent.atomic.AtomicLong(0)
+            val got = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                runCatching {
+                    readCapped(cr, u, max, meta.size) { read, total ->
+                        val now = android.os.SystemClock.uptimeMillis()
+                        val prev = gate.get()
+                        if ((now - prev >= 80 || (read >= total && total > 0)) && gate.compareAndSet(prev, now)) {
+                            val f = if (total > 0) (read.toFloat() / total).coerceIn(0f, 1f) * 0.12f else 0.05f
+                            parent.launch(kotlinx.coroutines.Dispatchers.Main.immediate) {
+                                if (attachments.indexOfFirst { it.id == id && it.loading } >= 0) {
+                                    attachProg[id] = f
+                                    if (total > 0) attachBytes[id] = (read / 10L) to total
                                 }
                             }
                         }
                     }
                 }
-                attachProg.remove(id)
-                val i = attachments.indexOfFirst { it.id == id }
-                if (i < 0) return@launch
-                val bytes = got.getOrNull()
-                if (bytes == null) {
-                    attachments.removeAt(i)
-                    attachErr = if (got.exceptionOrNull()?.message == "big") tr(R.string.s_ec896fa6) else tr(R.string.s_e7b2485a)
-                    return@launch
+            }
+            val i0 = attachments.indexOfFirst { it.id == id }
+            if (i0 < 0) { attachProg.remove(id); attachBytes.remove(id); return@launch }
+            val bytes = got.getOrNull()
+            if (bytes == null) {
+                attachProg.remove(id); attachBytes.remove(id); attachUriMap.remove(id)
+                attachments.removeAt(i0)
+                attachErr = if (got.exceptionOrNull()?.message == "big") tr(R.string.s_ec896fa6) else tr(R.string.s_e7b2485a)
+                return@launch
+            }
+            val a = Attachment(name, mime, bytes, loading = true, id = id, totalBytes = bytes.size.toLong())
+            attachments[i0] = a
+            if (studio?.id == "developer" && a.isZip) {
+                attachErr = null
+                attachProg[id] = 0.25f
+                attachBytes[id] = (bytes.size / 4L) to bytes.size.toLong()
+                val packed = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { a.b64() }
+                runCatching { Backend.devUnpack(packed, a.name) }.onSuccess {
+                    attachProg.remove(id); attachBytes.remove(id); attachUriMap.remove(id)
+                    val j = attachments.indexOfFirst { it.id == id }
+                    if (j < 0) return@onSuccess
+                    val newWs = it.optString("workspaceId")
+                    workspaceId = newWs
+                    if (newWs.isNotBlank()) {
+                        scope.launch {
+                            val cid = remoteId ?: Backend.newChat("developer", a.name.take(40)).also { rId -> remoteId = rId }
+                            runCatching { Backend.fsPatch("chats", cid, JSONObject().put("workspaceId", newWs)) }
+                        }
+                    }
+                    attachments.removeAt(j)
+                    msgs.add(Msg("assistant", tr(R.string.m_unpacked, a.name, it.optInt("fileCount"))))
+                    Haptic.confirm(view)
+                }.onFailure {
+                    attachProg.remove(id); attachBytes.remove(id)
+                    attachErr = tr(R.string.s_30006d37, it.message)
+                    val j = attachments.indexOfFirst { it.id == id }
+                    if (j >= 0) attachments[j] = attachments[j].copy(loading = false, error = humanError(it))
                 }
-                val a = Attachment(name, mime, bytes, id = id)
-                if (studio?.id == "dev" && a.isZip) {
-                    attachErr = null
-                    val packed = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { a.b64() }
-                    runCatching { Backend.devUnpack(packed, a.name) }.onSuccess {
-                        val j = attachments.indexOfFirst { it.id == id }
-                        if (j < 0) return@onSuccess
-                        workspaceId = it.optString("workspaceId")
-                        attachments.removeAt(j)
-                        msgs.add(Msg("assistant", tr(R.string.m_unpacked, a.name, it.optInt("fileCount"))))
-                        Haptic.confirm(view)
-                    }.onFailure { attachErr = tr(R.string.s_30006d37, it.message); val j = attachments.indexOfFirst { it.id == id }; if (j >= 0) attachments.removeAt(j) }
-                    return@launch
+                return@launch
+            }
+            if (studio?.id == "source") {
+                attachErr = null
+                attachProg[id] = 0.25f
+                attachBytes[id] = (bytes.size / 4L) to bytes.size.toLong()
+                val textBody = if (a.isText) a.bytes.decodeToString().take(200_000) else null
+                val packed = if (a.isText) null else kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { a.b64() }
+                runCatching {
+                    if (a.isText) Backend.sourceAdd(workspaceId, "text", a.name, textBody, null, null, null)
+                    else Backend.sourceAdd(workspaceId, if (a.isImage) "image" else "file", a.name, null, packed, a.name, a.mime)
+                }.onSuccess {
+                    attachProg.remove(id); attachBytes.remove(id); attachUriMap.remove(id)
+                    val j = attachments.indexOfFirst { it.id == id }
+                    if (j < 0) return@onSuccess
+                    workspaceId = it.optString("workspaceId").ifBlank { workspaceId }
+                    val ex = it.optJSONObject("item")?.optString("excerpt").orEmpty()
+                    if (textBody != null) sourceSnips.add(name to textBody.take(12_000))
+                    else if (ex.isNotBlank()) sourceSnips.add(name to ex)
+                    workspaceId?.let { ws -> scope.launch { val cid = remoteId ?: Backend.newChat("source", name.take(40)).also { remoteId = it }; runCatching { Backend.fsPatch("chats", cid, JSONObject().put("workspaceId", ws)) } } }
+                    attachments.removeAt(j)
+                    attachNames.add(name)
+                    Haptic.confirm(view)
+                }.onFailure {
+                    attachProg.remove(id); attachBytes.remove(id)
+                    attachErr = tr(R.string.s_600af7bb, it.message)
+                    val j = attachments.indexOfFirst { it.id == id }
+                    if (j >= 0) attachments[j] = attachments[j].copy(loading = false, error = humanError(it))
                 }
-                if (studio?.id == "source") {
-                    attachErr = null
-                    val textBody = if (a.isText) a.bytes.decodeToString().take(200_000) else null
-                    val packed = if (a.isText) null else kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { a.b64() }
-                    runCatching {
-                        if (a.isText) Backend.sourceAdd(workspaceId, "text", a.name, textBody, null, null, null)
-                        else Backend.sourceAdd(workspaceId, if (a.isImage) "image" else "file", a.name, null, packed, a.name, a.mime)
-                    }.onSuccess {
-                        val j = attachments.indexOfFirst { it.id == id }
-                        if (j < 0) return@onSuccess
-                        workspaceId = it.optString("workspaceId").ifBlank { workspaceId }
-                        val ex = it.optJSONObject("item")?.optString("excerpt").orEmpty()
-                        if (textBody != null) sourceSnips.add(name to textBody.take(12_000))
-                        else if (ex.isNotBlank()) sourceSnips.add(name to ex)
-                        workspaceId?.let { ws -> scope.launch { val cid = remoteId ?: Backend.newChat("source", name.take(40)).also { remoteId = it }; runCatching { Backend.fsPatch("chats", cid, JSONObject().put("workspaceId", ws)) } } }
-                        attachments.removeAt(j)
-                        attachNames.add(name)
-                        Haptic.confirm(view)
-                    }.onFailure { attachErr = tr(R.string.s_600af7bb, it.message); val j = attachments.indexOfFirst { it.id == id }; if (j >= 0) attachments.removeAt(j) }
-                    return@launch
+                return@launch
+            }
+            // Real server upload with live bytes sent / total progress before enabling Send.
+            attachErr = null
+            val upRes = runCatching {
+                Backend.uploadFileWithProgress(name, mime, bytes, purpose = studio?.id ?: "chat") { sent, total ->
+                    val frac = if (total > 0L) (0.12f + 0.88f * (sent.toFloat() / total.toFloat())).coerceIn(0.12f, 0.99f) else -1f
+                    parent.launch(kotlinx.coroutines.Dispatchers.Main.immediate) {
+                        if (attachments.indexOfFirst { it.id == id && it.loading } >= 0) {
+                            attachProg[id] = frac
+                            attachBytes[id] = sent to total
+                        }
+                    }
                 }
-                attachments[i] = a
-                attachNames.add(name)
-                Haptic.confirm(view)
+            }
+            attachProg.remove(id); attachBytes.remove(id)
+            val j = attachments.indexOfFirst { it.id == id }
+            if (j < 0) return@launch
+            val uploaded = upRes.getOrNull()
+            if (uploaded == null) {
+                val errTxt = humanError(upRes.exceptionOrNull() ?: Exception("upload_failed"))
+                attachErr = errTxt
+                attachments[j] = attachments[j].copy(loading = false, error = errTxt)
+                return@launch
+            }
+            attachments[j] = a.copy(
+                loading = false,
+                uploadedUrl = uploaded.url.takeIf { it.isNotBlank() },
+                fileId = uploaded.fileId,
+                sentBytes = bytes.size.toLong(),
+                totalBytes = bytes.size.toLong(),
+                error = null,
+            )
+            if (name !in attachNames) attachNames.add(name)
+            Haptic.confirm(view)
+        }
+    }
+    fun attachUris(uris: List<Uri>) { uris.forEach { attachOneUri(it) } }
+    val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris -> attachUris(uris) }
+
+    fun rollbackSnapshot(snapId: String) {
+        val ws = workspaceId ?: return
+        if (preview || snapId.isBlank()) return
+        scope.launch {
+            runCatching {
+                Backend.call("/api/developer/rollback", JSONObject().put("workspaceId", ws).put("snapshotId", snapId))
+            }.onSuccess {
+                msgs.add(Msg("assistant", it.optString("message").ifBlank { tr(R.string.dv_rolled) }, kind = "note"))
+                persist()
+            }.onFailure { e ->
+                android.widget.Toast.makeText(ctx, humanError(e), android.widget.Toast.LENGTH_SHORT).show()
             }
         }
     }
 
-    val steer = remember { mutableStateListOf<String>() }; var liveMission by remember { mutableStateOf<String?>(null) }; var quote by remember { mutableStateOf<Msg?>(null) }; var hl by remember { mutableStateOf<Long?>(null) }
+    fun runSandbox() {
+        if (sandboxRunning) return
+        if (preview) {
+            val sampleSb = Msg("assistant", if (Lang.en) "Project built and started cleanly in the sandbox." else "المشروع انبنى واشتغل بالصندوق الرملي بدون أخطاء.")
+            MsgExtrasStore.setSandboxResult(sampleSb.id, previewSandboxSample())
+            msgs.add(sampleSb)
+            return
+        }
+        if (studioLocked("developer")) { PayGate.show = true; return }
+        val ws = workspaceId
+        if (ws.isNullOrBlank()) {
+            msgs.add(
+                Msg(
+                    "assistant",
+                    if (Lang.en) "Upload your project ZIP file first so we can run it in the sandbox."
+                    else "ارفع ملف المشروع (ZIP) أول عشان نقدر نشغّله بالصندوق الرملي.",
+                    kind = "note",
+                ),
+            )
+            return
+        }
+        sandboxRunning = true
+        val startLine = if (Lang.en) "Running project in sandbox…" else "عم نشغّل المشروع بالصندوق الرملي…"
+        liveToolLabel = startLine
+        val sbId = "dev-sandbox-${System.currentTimeMillis()}"
+        workerId = sbId
+        WorkLive.begin(sbId)
+        BgTasks.start(sbId, "dev", if (Lang.en) "Sandbox run" else "تشغيل الصندوق الرملي")
+        WorkLive.lineOn(sbId, startLine)
+        scope.launch {
+            var endSt = "done"
+            try {
+                val initRes = Backend.devRunSandbox(ws)
+                val initStatus = initRes.optString("status").lowercase()
+                val jobPair = jobIds(initRes).firstOrNull()
+                val finalRes = if (jobPair != null && initStatus !in listOf("completed", "succeeded", "ready", "failed", "error")) {
+                    val (jid, isSurf) = jobPair
+                    Backend.pollJob(jid, isSurf) { tick ->
+                        val tickLine = if (Lang.en) "Sandbox: $tick" else "الصندوق الرملي: $tick"
+                        liveToolLabel = tickLine
+                        WorkLive.lineOn(sbId, tickLine)
+                        BgTasks.update(sbId, listOf(tickLine))
+                    }
+                } else {
+                    initRes
+                }
+                val ins = Insufficient.parse(
+                    finalRes.optJSONObject("insufficientBalance")
+                        ?: finalRes.takeIf { it.has("insufficientBalance") || it.optString("code") == Insufficient.CODE },
+                )
+                if (ins != null) {
+                    runCatching { Haptic.reject(view) }
+                    PayGate.reason = ins
+                    msgs.add(ins.toMsg())
+                    endSt = "failed"
+                    return@launch
+                }
+                val usageObj = finalRes.optJSONObject("usage") ?: finalRes.optJSONObject("billing")
+                val uCost = usageObj?.optJSONObject("cost")
+                val bal = listOf(
+                    finalRes.optDouble("newBalance").takeIf { finalRes.has("newBalance") && !it.isNaN() },
+                    finalRes.optDouble("balance").takeIf { finalRes.has("balance") && !it.isNaN() },
+                    finalRes.optDouble("balanceAfter").takeIf { finalRes.has("balanceAfter") && !it.isNaN() },
+                    finalRes.optDouble("remainingBalance").takeIf { finalRes.has("remainingBalance") && !it.isNaN() },
+                    uCost?.optDouble("balance")?.takeIf { uCost.has("balance") && !it.isNaN() },
+                ).firstOrNull { it != null }
+                bal?.let { LiveBalance.set(it) }
+                val parsed = parseDevSandboxResult(finalRes)
+                if (parsed.previewUrl.startsWith("http")) {
+                    devSandboxPreviewUrl = parsed.previewUrl
+                    BuildView.url = parsed.previewUrl
+                }
+                val summaryText = parsed.summary.ifBlank {
+                    if (parsed.ok) {
+                        if (Lang.en) "Project ran cleanly in the sandbox." else "المشروع اشتغل بالصندوق الرملي بنجاح."
+                    } else {
+                        if (Lang.en) "Sandbox run hit an error — check the logs below." else "صار خطأ وقت تشغيل المشروع بالصندوق الرملي — شوف السجل تحت."
+                    }
+                }
+                val det = usageDetail(usageObj)
+                val c = finalRes.optDouble("consumedBalance").takeIf { finalRes.has("consumedBalance") && !it.isNaN() }
+                    ?: finalRes.optDouble("pointsDeducted").takeIf { finalRes.has("pointsDeducted") && !it.isNaN() }
+                    ?: usageObj?.optDouble("charged")?.takeIf { usageObj.has("charged") && !it.isNaN() }
+                    ?: uCost?.optDouble("points")?.takeIf { uCost.has("points") && !it.isNaN() }
+                val m = Msg(
+                    "assistant",
+                    summaryText,
+                    cost = c,
+                    tokIn = usageObj?.optInt("inputTokens")?.takeIf { usageObj.has("inputTokens") } ?: det.prompt.takeIf { it > 0 },
+                    tokOut = usageObj?.optInt("outputTokens")?.takeIf { usageObj.has("outputTokens") } ?: det.visibleOutput.takeIf { it > 0 },
+                )
+                MsgExtrasStore.setSandboxResult(m.id, parsed.toJson())
+                if (usageObj != null) MsgExtrasStore.setUsageCost(m.id, usageObj)
+                msgs.add(m)
+                remote("assistant", summaryText)
+                persist()
+                endSt = if (parsed.ok) "done" else "failed"
+                if (parsed.ok) Haptic.confirm(view)
+            } catch (e: Throwable) {
+                endSt = "failed"
+                val ins = Insufficient.of(e) ?: Insufficient.parse(e.message)
+                when {
+                    ins != null -> {
+                        runCatching { Haptic.reject(view) }
+                        PayGate.reason = ins
+                        msgs.add(ins.toMsg())
+                    }
+                    (e as? ApiError)?.code == 402 || e.message?.contains("feature_locked") == true -> {
+                        PayGate.show = true
+                    }
+                    else -> {
+                        msgs.add(Msg("assistant", devSandboxErrorMessage(e), kind = "error"))
+                    }
+                }
+            } finally {
+                sandboxRunning = false
+                liveToolLabel = ""
+                BgTasks.finish(sbId, endSt)
+            }
+        }
+    }
+
+    val steer = remember { mutableStateListOf<String>() }; var liveMission by remember { mutableStateOf<String?>(null) }; var quote by remember { mutableStateOf<Msg?>(null) }; var editUndo by remember { mutableStateOf<List<Msg>?>(null) }; var autoRun by remember { mutableStateOf<Long?>(null) }; var hl by remember { mutableStateOf<Long?>(null) }
     LaunchedEffect(hl) { if (hl != null) { kotlinx.coroutines.delay(1400); hl = null } }
+    fun clearPendingUsers() {
+        for (idx in msgs.indices) {
+            val m = msgs[idx]
+            if (m.role == "user" && m.kind == "pending") {
+                msgs[idx] = m.copy(kind = "user")
+            }
+        }
+    }
     fun send(text: String, again: Boolean = false) {
         val raw = text.trim(); if (raw.isEmpty()) return
+        SessionGreeting.shown = true
+        editUndo = null
+        if (!preview && studioLocked(studio?.id ?: chatType)) { PayGate.show = true; return }
         val qMsg = if (busy) null else quote
         val t = if (qMsg != null) "> " + qMsg.text.take(600).replace("\n", "\n> ") + "\n\n" + raw else raw
         if (busy) {
-            // The worker keeps running. This turn is the chat model: it answers, and it can stop or steer the job.
-            msgs.add(Msg("user", t)); input = ""
-            if (preview) { msgs.add(Msg("assistant", tr(R.string.ix_steer_ack) + " «" + t.take(80) + "»", kind = "note")); return }
+            // Queued while work is running: show as pending under the user bubble; never insert auto/system ack replies.
+            msgs.add(Msg("user", t, kind = "pending")); input = ""
+            if (preview) return
             scope.launch {
-                val action = runCatching { Backend.v1("/decide", JSONObject().put("task", "interrupt").put("text", t)).optString("action") }.getOrNull() ?: "chat"
+                val action = runCatching { Backend.v1("/decide", JSONObject().put("task", "interrupt").put("text", t)).optString("action") }.getOrNull() ?: "steer"
                 val running = workerId?.let { id -> BgTasks.items.firstOrNull { it.id == id && it.status == "running" } }
-                val status = running?.let { (it.title ?: it.request).take(80) + it.lines.lastOrNull()?.let { l -> " — $l" }.orEmpty() }
                 when (action) {
                     "stop" -> {
                         stopReq = true
-                        held.clear(); detached = false
+                        held.clear(); clearPendingUsers(); detached = false
                         liveMission?.let { mid -> runCatching { Backend.call("/api/agent/missions/$mid/cancel", JSONObject()) }
                             .onFailure { runCatching { Backend.call("/api/agent/steer", JSONObject().put("missionId", mid).put("text", t).put("mode", "interrupt")) } } }
                         running?.id?.let { BgTasks.finish(it, "cancelled") }
                         turnJob?.cancel()
+                        liveMission = null; activeMissionTitle = ""; activeMissionLiveStatus = ""; cancellingMission = false
                         busy = false
-                        msgs.add(Msg("assistant", if (Lang.en) "Stopped. Tell me what to do next." else "وقّفت الشغل. احكِ شو بدك بعدين.", kind = "note"))
                     }
                     else -> {
                         val holdJob = studio?.id == "agent" && (detached || liveMission != null)
-                        if (action != "chat" && holdJob) held.add(t)
-                        else if (action != "chat") {
+                        if (holdJob) held.add(t)
+                        else {
+                            held.add(t)
                             steer.add(t)
                             liveMission?.let { mid -> runCatching { Backend.call("/api/agent/steer", JSONObject().put("missionId", mid).put("text", t)) } }
                         }
-                        val pairs = msgs.dropLast(1).takeLast(8).map { (if (it.role == "user") "user" else "assistant") to it.memoryText().take(500) }
-                        val seen = BgTasks.eyes(workerId)
-                        val voice = if (holdJob) Converse.turn("build", pairs, listOf(t), running = true, hold = true, status = "running", statusLine = seen.ifBlank { null })?.reply?.takeIf { it.isNotBlank() } else null
-                        val hist = JSONArray().apply { pairs.forEach { put(JSONObject().put("role", it.first).put("content", it.second)) } }
-                        val prompt = (if (Lang.en) "You are the chat voice while Naje works in the background. The job is still running; do not say it stopped." else "أنت صوت الدردشة بينما ناجي يشتغل في الخلفية. الشغل لسّه ماشي، لا تقل إنك وقّفته.") +
-                            seen.ifBlank { status ?: "" }.let { if (it.isBlank()) "" else "\n$it\n" } +
-                            (if (Lang.en) "\nIf they ask where it is, answer only from that log. If they asked for a change, say you will do it when the current work finishes. One or two sentences.\n\n" else "\nإذا سأل وين وصل، جاوب من هذا السجل فقط ولا تخترع خطوة. إذا طلب تعديل، قل إنك بتشتغل عليه أول ما يخلّص الشغل الحالي. جملة أو جملتين.\n\n") + t.take(2000)
-                        val reply = voice ?: runCatching { Backend.askNaje(prompt, "lite", hist).trim() }.getOrNull()?.take(600)
-                            ?: if (action == "chat") (if (Lang.en) "I'm here. The other work is still running." else "أنا هون. الشغل الثاني لسّه ماشي.")
-                            else (if (holdJob) (if (Lang.en) "Got it. I'll apply that as soon as this finishes." else "وصلت. ببلّش فيها أول ما يخلّص هالشغل.")
-                            else (if (Lang.en) "Passed that to the work in progress." else "مرّرتها للشغل الجاري."))
-                        msgs.add(Msg("assistant", reply, kind = "note"))
                     }
                 }
             }
             return }
-        if (attachments.any { it.loading }) return
+        if (attachments.any { it.loading || it.error != null }) return
         if (!preview && studio?.id == "agent" && SpendGuard.holdFirst { send(raw) }) return
         if (qMsg != null) quote = null
         val pending = attachments.toList(); attachments.clear(); val names = attachNames.toList(); if (studio?.id != "source") attachNames.clear()
         val fileBody = pending.mapNotNull { fileExcerpt(it.name, it.mime, it.bytes) }.joinToString("\n\n").take(16000)
         if (!again) msgs.add(Msg("user", raw.substringBefore("\n\n[files]\n") + if (names.isNotEmpty() && studio?.id != "source") tr(R.string.s_9f4a9fe9) + names.joinToString(tr(R.string.s_8a78cc5f)) else "", quote = qMsg?.text?.take(140), quoteId = qMsg?.id, fileBody = fileBody))
-        input = ""; busy = true
+        input = ""; busy = true; liveToolLabel = ""
         turnJob = scope.launch {
             if (preview) { busy = false; return@launch }
-            val liveId = "studio-${System.nanoTime()}"
+            val liveId = workerId?.takeIf { id -> BgTasks.items.any { it.id == id && it.status == "running" } } ?: "chat-turn-${System.currentTimeMillis()}"
+            val section = studio?.id ?: "chat"
             var track = false
+            var endStatus = "done"
             try {
-            if (studio?.id == "agent") { track = true; workerId = liveId; WorkLive.begin(liveId); BgTasks.start(liveId, "build", t.take(140)) }
+            track = true; workerId = liveId; WorkLive.begin(liveId); BgTasks.start(liveId, section, t.take(140))
             // Reaction-only turn (t448u): Naje Lite judges (structured output) that this message needs no written reply → one emoji, no text.
             if (pending.isEmpty() && msgs.size > 1 && t.length <= 160) {
                 val hist = msgs.dropLast(1).filter { it.text.isNotBlank() && it.kind != "progress" }.map { (if (it.role == "user") "user" else "assistant") to it.text }
@@ -344,89 +691,750 @@ fun ChatScreen(preview: Boolean, draft: String = "", sample: List<Msg> = emptyLi
             val histCap = if (studio?.id == "source") 600 else 8000
             val history = org.json.JSONArray().apply { msgs.dropLast(1).filter { it.role == "user" || it.kind == "reply" || it.kind == "result" }.takeLast(histTake).forEach { put(JSONObject().put("role", if (it.role == "user") "user" else "assistant").put("content", it.memoryText().take(histCap))) } }
             val ws = workspaceId
-            if ((studio?.id == "dev" && ws != null) || studio?.id == "source") {
-                track = true; workerId = liveId; WorkLive.begin(liveId); BgTasks.start(liveId, studio.id, t.take(140))
-                // Streaming studios (same endpoints/SSE as web Naje Developer / Naje Source)
-                val live = Msg("assistant", ""); msgs.add(live); var cur = live; val acc = StringBuilder(); val media = mutableListOf<String>()
-                fun upd() { val i = msgs.indexOfFirst { it.id == cur.id }; cur = cur.copy(text = acc.toString(), media = media.distinct()); if (i >= 0) msgs[i] = cur }
-                val imgs = org.json.JSONArray().apply { if (studio.id != "source" || pending.any { it.isImage }) pending.filter { it.isImage }.take(2).forEach { put(it.dataUrl()) } }
+            if (isBuild || isUiDesign) {
+                // Dedicated website endpoints:
+                // - Naje Build ("build"): POST /api/generate {type:"ui", mode:"build"|"plan"} -> server routes to Next.js runChatBuild (/v1/build/projects)
+                // - UI Design ("uidesign"): POST /api/generate {type:"ui", stack:"html", mode:"build"|"plan"} -> pure interactive HTML UI Designer + /api/ui/sandbox-validate
+                val live = Msg("assistant", ""); msgs.add(live); var cur = live; val acc = StringBuilder(); val thought = StringBuilder(); val media = mutableListOf<String>()
+                var curCost: Double? = null; var curTokIn: Int? = null; var curTokOut: Int? = null; var thinkAt = 0L; var thinkDone = false; var curThinkMs: Long? = null
+                var stopIns: Insufficient? = null; var streamUsage: JSONObject? = null
+                val pubKeyNow = remoteId ?: localId
+                fun upd() {
+                    val i = msgs.indexOfFirst { it.id == cur.id }
+                    cur = cur.copy(
+                        text = acc.toString(),
+                        thought = thought.toString(),
+                        thinkMs = curThinkMs ?: cur.thinkMs,
+                        media = media.distinct(),
+                        cost = curCost ?: cur.cost,
+                        tokIn = curTokIn ?: cur.tokIn,
+                        tokOut = curTokOut ?: cur.tokOut,
+                    )
+                    if (i >= 0) msgs[i] = cur
+                }
+                val isPlanMode = mode == "تخطيط" || mode.equals("Plan", ignoreCase = true) || mode == tr(R.string.s_8fc75cd7)
+                val activePid = if (isBuild) BuildPub.projectId(ctx) else null
+                val baseVersion = if (isBuild) BuildPub.currentVersion() else 0
+                val prevHtmlRaw = BuildPub.html?.takeIf { it.isNotBlank() }
+                    ?: msgs.dropLast(1).lastOrNull { it.role == "assistant" }?.let { parseUi(it.text).second }.orEmpty()
+                val effectivePrevHtml = prevHtmlRaw.ifBlank { if (isBuild && activePid != null) BuildPub.syntheticProjectShell(ctx).orEmpty() else "" }
+                val isEditReq = !isPlanMode && (activePid != null || prevHtmlRaw.isNotBlank())
+                if (isBuild && !isPlanMode) BuildPub.markBuildStarted()
+
+                val writtenFiles = LinkedHashSet<String>()
+                var serverBuildProject: JSONObject? = null
+                var serverErrMsg: String? = null
+                var serverErrEvent = false
+                var planSummaryText: String? = null
+
+                fun collectPaths(arr: JSONArray?) {
+                    if (arr == null) return
+                    for (idx in 0 until arr.length()) {
+                        val rawItem = arr.opt(idx)
+                        val path = when (rawItem) {
+                            is JSONObject -> rawItem.cleanStr("path") ?: rawItem.cleanStr("file")
+                            is String -> rawItem.trim().takeIf { it.isNotEmpty() && !it.equals("null", ignoreCase = true) }
+                            else -> null
+                        }
+                        if (!path.isNullOrBlank()) writtenFiles.add(path)
+                    }
+                }
+
+                val filesArr = JSONArray().apply {
+                    pending.forEach { a ->
+                        put(JSONObject().put("name", a.name).put("mimeType", a.mime).put("data", a.dataUrl()).apply {
+                            a.uploadedUrl?.let { put("url", it) }
+                            a.fileId?.let { put("fileId", it) }
+                        })
+                    }
+                }
+                val genBody = JSONObject()
+                    .put("chatId", pubKeyNow)
+                    .put("prompt", t)
+                    .put("type", "ui")
+                    .put("mode", if (isPlanMode) "plan" else "build")
+                    .put("model", tier.second ?: "core")
+                    .put("history", history)
+                    .put("files", filesArr)
+                    .put("enableSearchGrounding", false)
+                    .put("autoSearch", false)
+                    .put("config", JSONObject().put("aspectRatio", "16:9").put("quality", "standard"))
+                    .apply {
+                        if (isUiDesign) put("stack", "html")
+                        if (activePid != null) {
+                            put("projectId", activePid)
+                            put("project_id", activePid)
+                            put("buildProjectId", activePid)
+                        }
+                        if (baseVersion > 0) {
+                            put("currentVersion", baseVersion)
+                            put("current_version", baseVersion)
+                            put("baseVersion", baseVersion)
+                        }
+                        if (effectivePrevHtml.isNotBlank()) {
+                            put("previousHtml", effectivePrevHtml)
+                        }
+                        if (isEditReq) {
+                            put("isEdit", true)
+                        }
+                        if (najeComputer.enabled) put("najeComputer", true)
+                    }
+                runCatching {
+                    Backend.sse("/api/generate", genBody, if (isBuild) 1500L else Backend.SSE_CAP_S) { ev ->
+                        WorkLive.ingest(ev, liveId)
+                        ev.optString("activity").takeIf { it.isNotBlank() }?.let { act ->
+                            liveToolLabel = act
+                            BgTasks.update(liveId, listOf(act))
+                            WorkLive.lineOn(liveId, act)
+                        }
+                        ev.optJSONObject("buildEvent")?.let { be ->
+                            val beType = be.optString("type")
+                            val beStatus = be.optString("status")
+                            if (beType == "file" && beStatus == "done") {
+                                be.optJSONObject("data")?.cleanStr("path")?.let { writtenFiles.add(it) }
+                            }
+                            if (beType == "error" || beStatus == "error" || beStatus == "failed") {
+                                serverErrEvent = true
+                                val m = be.cleanStr("error") ?: be.cleanStr("message") ?: be.cleanStr(if (Lang.en) "en" else "ar")
+                                if (!m.isNullOrBlank()) serverErrMsg = brand(m)
+                            }
+                            val line = (if (Lang.en) be.optString("en") else be.optString("ar")).ifBlank { beType }
+                            if (line.isNotBlank()) {
+                                liveToolLabel = line
+                                BgTasks.update(liveId, listOf(line))
+                                WorkLive.lineOn(liveId, line)
+                            }
+                        }
+                        collectPaths(ev.optJSONArray("changedFiles"))
+                        collectPaths(ev.optJSONArray("filesChanged"))
+                        collectPaths(ev.optJSONArray("files_changed"))
+                        collectPaths(ev.optJSONArray("writtenFiles"))
+                        val evErr = ev.optJSONObject("error")?.cleanStr("message") ?: ev.cleanStr("error")
+                        if (!evErr.isNullOrBlank() && ev.optString("type") != "progress") {
+                            serverErrEvent = true
+                            serverErrMsg = brand(evErr)
+                        }
+                        Insufficient.parse(ev.optJSONObject("insufficientBalance") ?: ev.takeIf { it.has("insufficientBalance") || it.optString("code") == Insufficient.CODE })?.let { stopIns = it }
+                        if (ev.has("consumedBalance") || ev.has("usage") || ev.has("metered")) {
+                            val u = ev.optJSONObject("usage")
+                            val uCost = u?.optJSONObject("cost")
+                            val det = usageDetail(u)
+                            val metered = ev.optDouble("metered").takeIf { ev.has("metered") && !it.isNaN() && it > 0 }
+                                ?: u?.optDouble("metered")?.takeIf { !it.isNaN() && it > 0 }
+                            val deducted = if (ev.has("consumedBalance")) ev.optDouble("consumedBalance").takeIf { !it.isNaN() }
+                                else (u?.optDouble("charged")?.takeIf { u.has("charged") && !it.isNaN() }
+                                    ?: uCost?.optDouble("points")?.takeIf { uCost.has("points") && !it.isNaN() })
+                            val cVal = metered ?: deducted
+                            if (u != null) { streamUsage = u; MsgExtrasStore.setUsageCost(cur.id, u) }
+                            val inTok = u?.optInt("inputTokens")?.takeIf { u.has("inputTokens") } ?: det.prompt.takeIf { it > 0 }
+                            val outTok = u?.optInt("outputTokens")?.takeIf { u.has("outputTokens") } ?: det.visibleOutput.takeIf { it > 0 }
+                            if (cVal != null && !cVal.isNaN()) curCost = cVal
+                            if (inTok != null) curTokIn = inTok
+                            if (outTok != null) curTokOut = outTok
+                        }
+                        if (ev.has("newBalance")) ev.optDouble("newBalance").takeIf { !it.isNaN() }?.let { LiveBalance.set(it) }
+                        if (ev.has("balance")) ev.optDouble("balance").takeIf { !it.isNaN() }?.let { LiveBalance.set(it) }
+                        (ev.optString("thoughtChunk").ifBlank { ev.optString("thought") }).takeIf { it.isNotBlank() }?.let {
+                            thought.append(it)
+                            if (thinkAt == 0L) thinkAt = System.currentTimeMillis()
+                        }
+                        if (ev.has("replaceContent") && !ev.isNull("replaceContent")) {
+                            acc.clear()
+                            acc.append(ev.optString("replaceContent"))
+                        } else {
+                            val chunk = ev.optString("text").ifEmpty { ev.optString("content") }
+                            if (chunk.isNotEmpty()) {
+                                if (thinkAt > 0L && !thinkDone) {
+                                    thinkDone = true
+                                    curThinkMs = System.currentTimeMillis() - thinkAt
+                                }
+                                acc.append(chunk)
+                            }
+                        }
+                        ev.optJSONObject("buildProject")?.let { bp ->
+                            serverBuildProject = bp
+                            bp.cleanStr("id")?.let { BuildPub.setPid(ctx, pubKeyNow, it) }
+                            collectPaths(bp.optJSONArray("changedFiles"))
+                            collectPaths(bp.optJSONArray("changed_files"))
+                            collectPaths(bp.optJSONArray("filesChanged"))
+                            collectPaths(bp.optJSONArray("files_changed"))
+                            collectPaths(bp.optJSONArray("writtenFiles"))
+                            collectPaths(bp.optJSONArray("modifiedFiles"))
+                            (bp.cleanStr("summary") ?: bp.cleanStr("lastChangeSummary") ?: bp.cleanStr("last_change_summary"))?.let { planSummaryText = it }
+                            bp.cleanStr("error")?.let { serverErrEvent = true; serverErrMsg = brand(it) }
+                            bp.cleanStr("preview_url")?.takeIf { it.startsWith("http") }?.let { BuildView.url = it }
+                        }
+                        ev.optJSONObject("computerUse")?.let { cuJson ->
+                            val cu = ComputerUseData.fromJson(cuJson)
+                            MsgExtrasStore.setComputerUse(cur.id, cu, cuJson)
+                            val shot = cu.latestScreenshotUrl ?: cu.latestScreenshotBase64
+                            if (!shot.isNullOrBlank()) media += shot
+                        }
+                        extractComputerSessionId(ev)?.let { MsgExtrasStore.setComputerSessionId(cur.id, it) }
+                        media += findMedia(ev); upd()
+                    }
+                }.onFailure { e ->
+                    endStatus = "failed"
+                    val ins = Insufficient.of(e) ?: Insufficient.parse(e.message)
+                    if (ins != null) {
+                        runCatching { Haptic.reject(view) }
+                        PayGate.reason = ins
+                        if (isBuild) BuildPub.markBuildFailed()
+                        val i = msgs.indexOfFirst { it.id == cur.id }
+                        if (acc.isEmpty() && media.isEmpty() && i >= 0) { cur = ins.toMsg(); msgs[i] = cur } else msgs.add(ins.toMsg())
+                    } else if ((e as? ApiError)?.code == 402 || e.message?.contains("feature_locked") == true) {
+                        if (isBuild) BuildPub.markBuildFailed()
+                        msgs.remove(cur); PayGate.show = true
+                    } else {
+                        val realErr = realBuildServerError(e)
+                        serverErrEvent = true
+                        serverErrMsg = realErr
+                        if (isBuild) BuildPub.markBuildFailed()
+                        val i = msgs.indexOfFirst { it.id == cur.id }
+                        if (i >= 0) { cur = cur.copy(text = realErr, kind = "error"); msgs[i] = cur }
+                    }
+                }
+                stopIns?.let { ins ->
+                    if (isBuild) BuildPub.markBuildFailed()
+                    PayGate.reason = ins
+                    val i = msgs.indexOfFirst { it.id == cur.id }
+                    if (acc.isEmpty() && media.isEmpty() && i >= 0) { cur = ins.toMsg(); msgs[i] = cur } else msgs.add(ins.toMsg())
+                }
+                val finalOut = acc.toString()
+                val parsedUi = parseUi(finalOut)
+                val extractedHtml = parsedUi.second ?: finalOut.takeIf { it.contains("<!DOCTYPE", true) || it.contains("<html", true) }
+                val shellMeta = ProjectShell.of(extractedHtml)
+
+                if (isBuild && !isPlanMode && stopIns == null) {
+                    val newPid = serverBuildProject?.cleanStr("id") ?: shellMeta?.pid ?: activePid
+                    val newVersion = serverBuildProject?.optInt("version", 0)?.takeIf { it > 0 }
+                        ?: shellMeta?.version?.takeIf { it > 0 }
+                        ?: 0
+                    val explicitChangedCount = maxOf(
+                        writtenFiles.size,
+                        serverBuildProject?.optInt("changedFilesCount", 0) ?: 0,
+                        serverBuildProject?.optInt("files_changed_count", 0) ?: 0,
+                        serverBuildProject?.optInt("filesChangedCount", 0) ?: 0,
+                    )
+                    val totalFilesCount = serverBuildProject?.optJSONArray("files")?.length() ?: shellMeta?.files?.size ?: 0
+                    val versionAdvanced = newVersion > 0 && (baseVersion == 0 || newVersion > baseVersion)
+                    val hasRealServerChanges = if (newPid != null || serverBuildProject != null) {
+                        explicitChangedCount > 0 || (versionAdvanced && totalFilesCount > 0)
+                    } else {
+                        extractedHtml != null && (!isEditReq || extractedHtml.trim() != prevHtmlRaw.trim())
+                    }
+                    val buildOk = serverErrMsg == null && !serverErrEvent && cur.kind != "error" && hasRealServerChanges
+                    if (buildOk) {
+                        val changedCount = when {
+                            explicitChangedCount > 0 -> explicitChangedCount
+                            totalFilesCount > 0 -> totalFilesCount
+                            else -> 1
+                        }
+                        if (extractedHtml != null) {
+                            BuildPub.remember(ctx, pubKeyNow, extractedHtml, shellMeta?.title)
+                        }
+                        val nextUrl = serverBuildProject?.cleanStr("preview_url")?.takeIf { it.startsWith("http") }
+                            ?: shellMeta?.preview?.takeIf { it.startsWith("http") }
+                        if (nextUrl != null) {
+                            val sameUrl = BuildView.url == nextUrl
+                            BuildView.url = nextUrl
+                            if (sameUrl) BuildView.web?.reload()
+                        }
+                        val changeSummary = planSummaryText
+                            ?: parsedUi.first.lineSequence().firstOrNull { it.isNotBlank() }?.trim()?.take(180)
+                            ?: if (isEditReq) {
+                                if (Lang.en) "Updated $changedCount file(s)" else "تم تعديل $changedCount ملفات"
+                            } else {
+                                if (Lang.en) "Initial build complete" else "تم بناء التطبيق بنجاح"
+                            }
+                        BuildPub.markBuildFinished(
+                            c = ctx,
+                            key = pubKeyNow,
+                            summary = changeSummary,
+                            filesChanged = changedCount,
+                            version = newVersion,
+                            pid = newPid,
+                        )
+                        MsgExtrasStore.setBuildResult(
+                            cur.id,
+                            BuildTurnSummary(filesChanged = changedCount, version = newVersion, changedPaths = writtenFiles.toList()),
+                        )
+                        scope.launch { BuildPub.load(ctx) }
+                    } else {
+                        // Never show "done" or the published card unless the server actually returned changed files.
+                        endStatus = "failed"
+                        BuildPub.markBuildFailed()
+                        val rawServerText = brand((serverErrMsg ?: parsedUi.first.ifBlank { finalOut }).trim())
+                        val errText = when {
+                            !serverErrMsg.isNullOrBlank() -> serverErrMsg!!
+                            rawServerText.isNotBlank() && isEditReq -> if (Lang.en) {
+                                "No files were changed on the server.\nServer response: $rawServerText"
+                            } else {
+                                "لم يتم تعديل أي ملف على السيرفر.\nرد السيرفر: $rawServerText"
+                            }
+                            rawServerText.isNotBlank() -> rawServerText
+                            else -> if (Lang.en) {
+                                "No files were written by the server. Please try rephrasing your request."
+                            } else {
+                                "لم يكتب السيرفر أي ملفات. جرّب إعادة صياغة الطلب بدقة أكثر."
+                            }
+                        }
+                        val i = msgs.indexOfFirst { it.id == cur.id }
+                        if (i >= 0) {
+                            cur = cur.copy(text = errText, kind = "error")
+                            msgs[i] = cur
+                        }
+                    }
+                } else {
+                    if (isBuild) BuildPub.working = false
+                    if (extractedHtml != null) {
+                        BuildPub.remember(ctx, pubKeyNow, extractedHtml, shellMeta?.title)
+                        shellMeta?.preview?.takeIf { it.startsWith("http") }?.let { BuildView.url = it }
+                        if (isUiDesign && !isPlanMode && stopIns == null && extractedHtml.length > 200) {
+                            runCatching {
+                                Backend.call("/api/ui/sandbox-validate", JSONObject().put("html", extractedHtml.take(100_000)).put("prompt", "Inspect this HTML for syntax errors, broken tags, script errors and RTL/accessibility issues. Start your answer with PASS or FAIL."))
+                            }
+                        }
+                    }
+                }
+                if (acc.isEmpty() && cur.kind != "error" && cur.kind != "insufficient" && media.isEmpty() && stopIns == null && MsgExtrasStore.computerSessionId(cur.id) == null) {
+                    acc.append(tr(R.string.s_90f65bb8)); upd()
+                }
+                val saveExtra = JSONObject().apply {
+                    if (media.isNotEmpty()) put("mediaUrls", JSONArray(media.distinct()))
+                    streamUsage?.let { put("usage", it) }
+                    MsgExtrasStore.computerUseJson(cur.id)?.let { put("computerUse", it) }
+                    MsgExtrasStore.computerSessionId(cur.id)?.let { put("computerSessionId", it) }
+                }.takeIf { it.length() > 0 }
+                if (cur.kind != "error" && cur.kind != "insufficient") remote("assistant", acc.toString(), saveExtra)
+                liveToolLabel = ""; busy = false; persist(); return@launch
+            }
+            if (isDeveloper || studio?.id == "source") {
+                // Streaming studios (same endpoints/SSE as web Naje Developer / Naje Source — never fall through to Agent!)
+                val live = Msg("assistant", ""); msgs.add(live); var cur = live; val acc = StringBuilder(); val thought = StringBuilder(); val media = mutableListOf<String>()
+                var curCost: Double? = null; var curTokIn: Int? = null; var curTokOut: Int? = null; var thinkAt = 0L; var thinkDone = false; var curThinkMs: Long? = null
+                var stopIns: Insufficient? = null; var streamUsage: JSONObject? = null; var streamDocData: JSONObject? = null
+                val toolLines = mutableListOf<String>()
+                fun upd() {
+                    val i = msgs.indexOfFirst { it.id == cur.id }
+                    cur = cur.copy(
+                        text = acc.toString(),
+                        thought = thought.toString(),
+                        thinkMs = curThinkMs ?: cur.thinkMs,
+                        media = media.distinct(),
+                        cost = curCost ?: cur.cost,
+                        tokIn = curTokIn ?: cur.tokIn,
+                        tokOut = curTokOut ?: cur.tokOut,
+                    )
+                    if (i >= 0) msgs[i] = cur
+                }
+                val imgs = org.json.JSONArray().apply { if (studio?.id != "source" || pending.any { it.isImage }) pending.filter { it.isImage }.take(2).forEach { put(it.dataUrl()) } }
                 val grounded = t
                 val body = JSONObject().put("prompt", grounded).put("history", history).put("images", imgs).put("workspaceId", ws ?: "")
-                    .put("modelTier", if (studio.id == "source") "lite" else if (build) "core" else (tier.second ?: "core"))
-                if (studio.id == "dev") body.put("intent", when (effMode) { tr(R.string.s_f73ee1fe) -> "audit"; tr(R.string.s_7651effd) -> "brief"; else -> "chat" })
-                else body.put("allowWeb", mode == tr(R.string.s_ab79fc14)).put("fleetNote", if (Lang.en) "Answer only from the attached sources. If it is not there, say the source does not say." else "أجب فقط من المصادر المرفقة. إذا لم تجد الجواب قل: لم أجد في المصادر.")
-                runCatching { Backend.sse(if (studio.id == "dev") "/api/developer/chat" else "/api/source/chat", body) { ev ->
+                    .put("modelTier", if (studio?.id == "source") "lite" else (tier.second ?: "core"))
+                if (isDeveloper) {
+                    body.put("intent", when (effMode) { tr(R.string.s_f73ee1fe) -> "audit"; tr(R.string.s_7651effd) -> "brief"; else -> "chat" })
+                    body.put("thinkingLevel", thinkingLevel)
+                    if (najeComputer.enabled) body.put("najeComputer", true)
+                }
+                else body.put("allowWeb", mode == tr(R.string.s_ab79fc14)).put("strictLock", strictLock)
+                runCatching { Backend.sse(if (isDeveloper) "/api/developer/chat" else "/api/source/chat", body) { ev ->
                     WorkLive.ingest(ev, liveId)
-                    ev.optString("text").takeIf { it.isNotEmpty() }?.let { acc.append(it) }
+                    val taObj = ev.optJSONObject("toolActivity")
+                    val taLine = if (taObj != null) {
+                        val lbl = taObj.optString("label").ifBlank { taObj.optString("name") }
+                        val det = taObj.optString("detail")
+                        if (det.isNotBlank()) "$lbl: $det" else lbl
+                    } else ev.optString("toolActivity")
+                    if (taLine.isNotBlank()) {
+                        liveToolLabel = taLine
+                        toolLines.add(taLine)
+                        BgTasks.update(liveId, toolLines.takeLast(5))
+                        WorkLive.lineOn(liveId, taLine)
+                    }
+                    Insufficient.parse(ev.optJSONObject("insufficientBalance") ?: ev.takeIf { it.has("insufficientBalance") || it.optString("code") == Insufficient.CODE })?.let { stopIns = it }
+                    if (ev.has("consumedBalance") || ev.has("usage") || ev.has("metered")) {
+                        val u = ev.optJSONObject("usage")
+                        val uCost = u?.optJSONObject("cost")
+                        val det = usageDetail(u)
+                        val metered = ev.optDouble("metered").takeIf { ev.has("metered") && !it.isNaN() && it > 0 }
+                            ?: u?.optDouble("metered")?.takeIf { !it.isNaN() && it > 0 }
+                        val deducted = if (ev.has("consumedBalance")) ev.optDouble("consumedBalance").takeIf { !it.isNaN() }
+                            else (u?.optDouble("charged")?.takeIf { u.has("charged") && !it.isNaN() }
+                                ?: uCost?.optDouble("points")?.takeIf { uCost.has("points") && !it.isNaN() })
+                        val c = metered ?: deducted
+                        if (u != null) {
+                            streamUsage = u
+                            MsgExtrasStore.setUsageCost(cur.id, u)
+                            uCost?.optDouble("balance")?.takeIf { uCost.has("balance") && !it.isNaN() }?.let { b ->
+                                if (!ev.has("newBalance") && !ev.has("balance")) LiveBalance.set(b)
+                            }
+                        }
+                        val inTok = u?.optInt("inputTokens")?.takeIf { u.has("inputTokens") } ?: det.prompt.takeIf { it > 0 }
+                        val outTok = u?.optInt("outputTokens")?.takeIf { u.has("outputTokens") } ?: det.visibleOutput.takeIf { it > 0 }
+                        if (c != null && !c.isNaN()) curCost = c
+                        if (inTok != null) curTokIn = inTok
+                        if (outTok != null) curTokOut = outTok
+                    }
+                    if (ev.has("newBalance")) ev.optDouble("newBalance").takeIf { !it.isNaN() }?.let { b -> LiveBalance.set(b) }
+                    if (ev.has("balance")) ev.optDouble("balance").takeIf { !it.isNaN() }?.let { b -> LiveBalance.set(b) }
+                    (ev.optString("thoughtChunk").ifBlank { ev.optString("thought") }).takeIf { it.isNotBlank() }?.let {
+                        thought.append(it)
+                        if (thinkAt == 0L) thinkAt = System.currentTimeMillis()
+                    }
+                    if (ev.has("replaceContent")) {
+                        acc.clear()
+                        acc.append(ev.optString("replaceContent"))
+                    } else {
+                        ev.optString("text").takeIf { it.isNotEmpty() }?.let { chunk ->
+                            if (thinkAt > 0L && !thinkDone) {
+                                thinkDone = true
+                                curThinkMs = System.currentTimeMillis() - thinkAt
+                            }
+                            acc.append(chunk)
+                        }
+                    }
+                    (ev.optJSONObject("documentData") ?: ev.optJSONObject("result")?.optJSONObject("documentData"))?.let { doc ->
+                        streamDocData = doc
+                        MsgExtrasStore.setDocumentData(cur.id, doc)
+                        val slides = doc.optJSONArray("slides")
+                        if (slides == null || slides.length() == 0) {
+                            val immediate = sourceDocFiles(ctx, doc)
+                            if (immediate.isNotEmpty()) {
+                                media += immediate
+                            } else {
+                                val aid = doc.optString("artifactId")
+                                if (aid.isNotBlank()) {
+                                    val fname = doc.optString("filename").ifBlank {
+                                        (doc.optString("title").ifBlank { "naje-file" }) + "." + doc.optString("extension").ifBlank { "pdf" }
+                                    }
+                                    scope.launch {
+                                        val dir = java.io.File(ctx.cacheDir, "docs").apply { mkdirs() }
+                                        val target = java.io.File(dir, fname)
+                                        runCatching {
+                                            kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                                                Backend.downloadGet("/api/artifacts/$aid", target)
+                                            }
+                                        }.onSuccess { f ->
+                                            media += "file://" + f.path
+                                            upd()
+                                            persist()
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                    ev.optJSONObject("mdArtifact")?.let { md ->
+                        val asDoc = JSONObject()
+                            .put("title", md.optString("title").ifBlank { "NAJE_FIX_PROMPT.md" })
+                            .put("filename", md.optString("path").substringAfterLast('/').ifBlank { "NAJE_FIX_PROMPT.md" })
+                            .put("extension", "md")
+                            .put("textBody", md.optString("content"))
+                        media += sourceDocFiles(ctx, asDoc)
+                    }
                     ev.optJSONObject("surfaceWork")?.let { w -> acc.append("\n" + (w.optString("error").ifBlank { tr(R.string.m_surface, w.optString("op"), w.optString("status")) }) + "\n")
                         w.optString("jobId").takeIf { it.isNotBlank() }?.let { jid -> scope.launch { runCatching { Backend.pollJob(jid, true) {} }.onSuccess { media += findMedia(it); upd() } } } }
-                    ev.optJSONObject("mediaAccess")?.let { m -> m.optString("error").takeIf { m.optBoolean("blocked") && it.isNotBlank() }?.let { acc.append("\n$it\n") } }
+                    ev.optJSONObject("mediaAccess")?.let { m ->
+                        if (m.has("balanceAfter")) m.optDouble("balanceAfter").takeIf { !it.isNaN() }?.let { LiveBalance.set(it) }
+                        m.optString("error").takeIf { m.optBoolean("blocked") && it.isNotBlank() }?.let { acc.append("\n$it\n") }
+                    }
+                    ev.optJSONObject("computerUse")?.let { cuJson ->
+                        val cu = ComputerUseData.fromJson(cuJson)
+                        MsgExtrasStore.setComputerUse(cur.id, cu, cuJson)
+                        val shot = cu.latestScreenshotUrl ?: cu.latestScreenshotBase64
+                        if (!shot.isNullOrBlank()) media += shot
+                    }
+                    extractComputerSessionId(ev)?.let { MsgExtrasStore.setComputerSessionId(cur.id, it) }
                     media += findMedia(ev); upd() } }
-                    .onFailure { if (acc.isEmpty()) { val i = msgs.indexOfFirst { it.id == cur.id }; if (i >= 0) msgs[i] = cur.copy(text = humanError(it), kind = "error") } }
-                if (acc.isEmpty() && cur.kind != "error") { acc.append(tr(R.string.s_90f65bb8)); upd() }
-                remote("assistant", acc.toString()); busy = false; persist(); return@launch
-            }
-            if (studio?.id == "agent" && effMode == tr(R.string.s_b9dae952)) {
-                val pairs = msgs.dropLast(1).filter { it.text.isNotBlank() && it.kind != "progress" }.takeLast(8).map { (if (it.role == "user") "user" else "assistant") to it.text.take(500) }
-                val turn = Converse.turn("build", pairs, listOf(t))
-                turn?.reaction?.let { e -> msgs.lastOrNull { it.role == "user" }?.let { um -> Reactions.map[um.id] = e } }
-                val reply = turn?.reply?.takeIf { it.isNotBlank() }
-                if (turn?.silent != true) {
-                    val said = reply ?: runCatching { Backend.askNaje(t.take(2000), "lite", JSONArray().apply { pairs.forEach { put(JSONObject().put("role", it.first).put("content", it.second)) } }).trim() }.getOrNull()?.take(800) ?: tr(R.string.s_90f65bb8)
-                    msgs.add(Msg("assistant", said)); remote("assistant", said)
+                    .onFailure { e ->
+                        endStatus = "failed"
+                        val ins = Insufficient.of(e) ?: Insufficient.parse(e.message)
+                        if (ins != null) {
+                            runCatching { Haptic.reject(view) }
+                            PayGate.reason = ins
+                            val i = msgs.indexOfFirst { it.id == cur.id }
+                            if (acc.isEmpty() && media.isEmpty() && streamDocData == null && i >= 0) {
+                                cur = ins.toMsg()
+                                msgs[i] = cur
+                            } else {
+                                msgs.add(ins.toMsg())
+                            }
+                        } else if ((e as? ApiError)?.code == 402 || e.message?.contains("feature_locked") == true) {
+                            msgs.remove(cur)
+                            PayGate.show = true
+                        } else if (acc.isEmpty() && media.isEmpty() && streamDocData == null) {
+                            val i = msgs.indexOfFirst { it.id == cur.id }
+                            if (i >= 0) {
+                                cur = cur.copy(text = humanError(e), kind = "error")
+                                msgs[i] = cur
+                            }
+                        }
+                    }
+                stopIns?.let { ins ->
+                    PayGate.reason = ins
+                    val tail = "\n\n" + ins.messageAr
+                    if (ins.messageAr.isNotBlank() && acc.endsWith(tail)) {
+                        acc.setLength(acc.length - tail.length)
+                        upd()
+                    }
+                    val i = msgs.indexOfFirst { it.id == cur.id }
+                    if (acc.isEmpty() && media.isEmpty() && streamDocData == null && i >= 0) {
+                        cur = ins.toMsg()
+                        msgs[i] = cur
+                    } else {
+                        msgs.add(ins.toMsg())
+                    }
                 }
-                busy = false; persist(); return@launch
+                if (acc.isEmpty() && cur.kind != "error" && cur.kind != "insufficient" && streamDocData == null && media.isEmpty() && stopIns == null && MsgExtrasStore.computerSessionId(cur.id) == null) { acc.append(tr(R.string.s_90f65bb8)); upd() }
+                val saveExtra = JSONObject().apply {
+                    if (media.isNotEmpty()) put("mediaUrls", JSONArray(media.distinct()))
+                    streamUsage?.let { put("usage", it) }
+                    MsgExtrasStore.computerUseJson(cur.id)?.let { put("computerUse", it) }
+                    MsgExtrasStore.computerSessionId(cur.id)?.let { put("computerSessionId", it) }
+                    streamDocData?.let { d ->
+                        val cleanDoc = JSONObject(d.toString())
+                        if (cleanDoc.optString("artifactId").isNotBlank() && cleanDoc.optString("base64").length > 220_000) {
+                            cleanDoc.remove("base64")
+                        }
+                        put("documentData", cleanDoc)
+                    }
+                }.takeIf { it.length() > 0 }
+                if (cur.kind != "error" && cur.kind != "insufficient") remote("assistant", acc.toString(), saveExtra)
+                liveToolLabel = ""; busy = false; persist(); return@launch
             }
-            var dispatchBrief: String? = null
-            if (studio?.id == "agent") {
-                val pairs = msgs.dropLast(1).filter { it.text.isNotBlank() && it.kind != "progress" }.takeLast(8).map { (if (it.role == "user") "user" else "assistant") to it.text.take(500) }
-                val opening = Converse.turn("build", pairs, listOf(t), status = "starting")
-                dispatchBrief = opening?.brief?.takeIf { it.isNotBlank() }
-                if (!again && opening?.reply?.isNotBlank() == true) msgs.add(Msg("assistant", opening.reply, kind = "note"))
+            var handedOffToMission = false
+            if (studio?.id == "agent" && !preview) {
+                scope.launch {
+                    val updated = runCatching { recordAgentDirectiveIfNeeded(t, agentMemory) }.getOrNull()
+                    if (updated != null) agentMemory = updated
+                }
             }
             val sources = compactSources(agentSources.toList(), tr(R.string.ag_sources)).apply {
                 msgs.dropLast(1).filter { it.fileBody.isNotBlank() }.takeLast(4).forEach { m -> put(JSONObject().put("title", "earlier-file").put("type", "file").put("snippet", m.fileBody.take(8000))) }
                 pending.forEach { a -> put(JSONObject().put("title", a.name).put("type", if (a.isImage) "image" else "file")
                 .put("snippet", if (a.isText) a.bytes.decodeToString().take(12_000) else tr(R.string.s_94598afb, a.name, a.mime, a.bytes.size / 1024))) } }
+            val sourceManifest = JSONArray().apply {
+                agentSources.forEach { s -> put(JSONObject().put("id", s.optString("id")).put("title", s.optString("title")).put("type", s.optString("type", "file"))) }
+            }
             val c = Backend.ctx(studio?.id, mode, JSONObject().put("chatId", remoteId ?: localId).put("studioBrief", studio?.brief ?: "")
-                .put("intent", when (effMode) { tr(R.string.s_8fc75cd7) -> "plan_first"; tr(R.string.s_7651effd) -> if (SpendGuard.autoAllow) "execute" else "plan_first"; else -> "converse" }).put("sources", sources).put("sourceCount", sources.length()))
-            dispatchBrief?.let { c.put("dispatchBrief", it.take(800)) }
-            runCatching { Backend.chatTurn(msgs, if (build) "core" else tier.second, c, agentMemory) }.onSuccess { j ->
-                val r = j.optJSONObject("result") ?: JSONObject()
+                .put("intent", when (effMode) { tr(R.string.s_8fc75cd7) -> if (isAgent) "execute" else "plan_first"; tr(R.string.s_7651effd) -> if (SpendGuard.autoAllow || isAgent) "execute" else "plan_first"; else -> "converse" })
+                .put("sources", sources)
+                .put("sourceManifest", sourceManifest)
+                .put("sourceCount", sources.length())
+                .apply {
+                    if (agentSources.any { it.optString("id").startsWith("src_ui_") }) {
+                        put("uiHandoff", "المستخدم نقل ملف واجهة جاهز. ابدأ إنشاء الموقع منه مباشرة. لا تسأل إن كان يريد موقعًا، ولا تعِد تصميم الواجهة من الصفر.")
+                    }
+                })
+            val autoExec = isAgent && effMode != tr(R.string.s_b9dae952)
+            val turnCall = runCatching {
+                if (isAgent) agentChatTurn(msgs, remoteId, autoExec, c, agentMemory, najeComputer = najeComputer.enabled)
+                else Backend.chatTurn(msgs, tier.second, c, agentMemory, najeComputer = najeComputer.enabled)
+            }
+            turnCall.onSuccess { j ->
+                val turnCuJson = j.optJSONObject("computerUse")
+                    ?: j.optJSONObject("result")?.optJSONObject("computerUse")
+                    ?: j.optJSONObject("turn")?.optJSONObject("computerUse")
+                val turnSid = extractComputerSessionId(j)
+                fun attachTurnComputer(msgId: Long) {
+                    turnCuJson?.let { MsgExtrasStore.setComputerUse(msgId, ComputerUseData.fromJson(it), it) }
+                    turnSid?.let { MsgExtrasStore.setComputerSessionId(msgId, it) }
+                }
+                val r = j.optJSONObject("result") ?: j.optJSONObject("turn") ?: JSONObject()
                 val media = (findMedia(j.opt("media")) + findMedia(j.opt("surfaceWork"))).toMutableList()
+                val autoStarted = j.optBoolean("autoStarted", false)
+                val serverMissionId = j.optString("missionId").takeIf { it.isNotBlank() }
+                val serverMission = j.optJSONObject("mission")
+                if (studio?.id == "agent" && autoStarted && serverMissionId != null) {
+                    val launchText = r.optString("message").ifBlank { serverMission?.optString("liveStatus").orEmpty() }
+                        .ifBlank { if (Lang.en) "Started working on this in the background." else "بلّشنا نشتغل عليها بالخلفية." }
+                    val launchMsg = Msg("assistant", launchText, media = media)
+                    attachTurnComputer(launchMsg.id)
+                    msgs.add(launchMsg)
+                    val launchExtra = JSONObject().put("missionId", serverMissionId).apply {
+                        turnCuJson?.let { put("computerUse", it) }
+                        turnSid?.let { put("computerSessionId", it) }
+                    }
+                    remote("assistant", launchText, launchExtra)
+                    serverMission?.let { mObj ->
+                        if (!mObj.has("_id")) mObj.put("_id", serverMissionId)
+                        val idxM = agentMissions.indexOfFirst { it.optString("_id").ifBlank { it.optString("id") } == serverMissionId }
+                        if (idxM >= 0) agentMissions[idxM] = mObj else agentMissions.add(0, mObj)
+                    }
+                    BgTasks.finish(liveId, "done"); track = false
+                    liveMission = serverMissionId
+                    workerId = serverMissionId
+                    activeMissionTitle = serverMission?.optString("title").orEmpty().ifBlank { t.take(60) }
+                    activeMissionLiveStatus = serverMission?.optString("liveStatus").orEmpty()
+                    detached = true
+                    busy = true
+                    handedOffToMission = true
+                    persist()
+                    scope.launch {
+                        WorkLive.begin(serverMissionId)
+                        BgTasks.start(serverMissionId, "build", activeMissionTitle, stop = {
+                            stopReq = true
+                            runCatching { Backend.call("/api/agent/missions/$serverMissionId/cancel", JSONObject()) }
+                        })
+                        var misses = 0
+                        while (liveMission == serverMissionId) {
+                            val d = runCatching { Backend.fsGet("autonoma_missions", serverMissionId) }.getOrNull()
+                            if (d == null) { if (++misses > 40) break; kotlinx.coroutines.delay(4000); continue }
+                            misses = 0
+                            if (!d.has("_id")) d.put("_id", serverMissionId)
+                            extractComputerSessionId(d)?.let { MsgExtrasStore.setComputerSessionId(launchMsg.id, it) }
+                            settleStaleMission(d)
+                            val idxM = agentMissions.indexOfFirst { it.optString("_id").ifBlank { it.optString("id") } == serverMissionId }
+                            if (idxM >= 0) agentMissions[idxM] = d else agentMissions.add(0, d)
+                            activeMissionTitle = d.optString("title").ifBlank { activeMissionTitle }
+                            activeMissionLiveStatus = d.optString("liveStatus")
+                            val ws = d.optJSONArray("steps") ?: JSONArray()
+                            val stepLines = mutableListOf<String>()
+                            if (activeMissionLiveStatus.isNotBlank()) stepLines.add(activeMissionLiveStatus)
+                            var doneCount = 0
+                            for (si in 0 until ws.length()) {
+                                val so = ws.optJSONObject(si) ?: continue
+                                val st = so.optString("status")
+                                if (st == "completed") doneCount++
+                                val prefix = when (st) { "completed" -> "✓ "; "failed" -> "✕ "; "in_progress", "running" -> "… "; else -> "" }
+                                stepLines.add(prefix + so.optString("title"))
+                            }
+                            BgTasks.update(serverMissionId, stepLines.takeLast(5), if (ws.length() > 0) doneCount.toFloat() / ws.length() else null)
+                            if (activeMissionLiveStatus.isNotBlank()) WorkLive.lineOn(serverMissionId, activeMissionLiveStatus)
+                            // Sync any new code preview from artifacts to BuildPub/BuildView
+                            d.optJSONArray("artifacts")?.let { arts ->
+                                for (ai in 0 until arts.length()) {
+                                    val ao = arts.optJSONObject(ai) ?: continue
+                                    val ad = ao.optJSONObject("data") ?: continue
+                                    ad.optString("previewHtml").takeIf { it.isNotBlank() }?.let { h -> BuildPub.remember(ctx, remoteId ?: localId, h, ao.optString("title")) }
+                                    ad.optString("previewUrl").takeIf { it.startsWith("http") }?.let { u -> BuildView.url = u }
+                                }
+                            }
+                            // Pull any server-written wave handoff / completion messages from Firestore
+                            remoteId?.let { rid ->
+                                runCatching { Backend.remoteMessages(rid) }.getOrNull()?.forEach { rm ->
+                                    if (rm.optString("role") != "user") {
+                                        val rmId = rm.optString("_id").ifBlank { null }
+                                        val rmContent = rm.optString("content")
+                                        val already = msgs.any { ex ->
+                                            (rmId != null && ex.remoteId == rmId) ||
+                                                (rmContent.isNotBlank() && ex.role == "assistant" && ex.text.trim() == rmContent.trim())
+                                        }
+                                        if (!already && (rmContent.isNotBlank() || rm.optJSONArray("artifacts") != null || extractComputerSessionId(rm) != null)) {
+                                            val doc = rm.optJSONObject("documentData")
+                                            val msgMedia = (findMedia(rm) + sourceDocFiles(ctx, doc)).distinct()
+                                            val mNew = Msg("assistant", rmContent, media = msgMedia, remoteId = rmId)
+                                            if (doc != null) MsgExtrasStore.setDocumentData(mNew.id, doc)
+                                            rm.optJSONObject("computerUse")?.let { cu -> MsgExtrasStore.setComputerUse(mNew.id, ComputerUseData.fromJson(cu), cu) }
+                                            extractComputerSessionId(rm)?.let { MsgExtrasStore.setComputerSessionId(mNew.id, it) }
+                                            msgs.add(mNew)
+                                        }
+                                    }
+                                }
+                            }
+                            val stNow = d.optString("status")
+                            if (stNow in listOf("completed", "failed", "cancelled", "paused", "needs_input")) {
+                                // One short grace fetch so server's completion summary message lands
+                                if (stNow == "completed") {
+                                    kotlinx.coroutines.delay(900)
+                                    var syncedCompletion = false
+                                    remoteId?.let { rid ->
+                                        runCatching { Backend.remoteMessages(rid) }.getOrNull()?.forEach { rm ->
+                                            if (rm.optString("role") != "user") {
+                                                val rmId = rm.optString("_id").ifBlank { null }
+                                                val rmContent = rm.optString("content")
+                                                val already = msgs.any { ex ->
+                                                    (rmId != null && ex.remoteId == rmId) ||
+                                                        (rmContent.isNotBlank() && ex.role == "assistant" && ex.text.trim() == rmContent.trim())
+                                                }
+                                                if (!already && (rmContent.isNotBlank() || extractComputerSessionId(rm) != null)) {
+                                                    val doc = rm.optJSONObject("documentData")
+                                                    val msgMedia = (findMedia(rm) + sourceDocFiles(ctx, doc)).distinct()
+                                                    val mNew = Msg("assistant", rmContent, media = msgMedia, remoteId = rmId)
+                                                    if (doc != null) MsgExtrasStore.setDocumentData(mNew.id, doc)
+                                                    rm.optJSONObject("computerUse")?.let { cu -> MsgExtrasStore.setComputerUse(mNew.id, ComputerUseData.fromJson(cu), cu) }
+                                                    extractComputerSessionId(rm)?.let { MsgExtrasStore.setComputerSessionId(mNew.id, it) }
+                                                    msgs.add(mNew)
+                                                    syncedCompletion = true
+                                                }
+                                            }
+                                        }
+                                    }
+                                    if (!syncedCompletion && msgs.lastOrNull()?.text == launchText) {
+                                        val parsedArts = extractArtifactsFromMissions(listOf(d), emptyList())
+                                        val summary = buildLocalMissionSummary(d.optString("title"), parsedArts)
+                                        val artMedia = findMedia(d.opt("artifacts")).distinct()
+                                        msgs.add(Msg("assistant", summary, media = artMedia))
+                                    }
+                                }
+                                BgTasks.finish(serverMissionId, when (stNow) { "completed" -> "done"; "cancelled" -> "cancelled"; else -> "failed" })
+                                liveMission = null; activeMissionTitle = ""; activeMissionLiveStatus = ""; cancellingMission = false
+                                val pendingHeld = held.joinToString("\n").trim()
+                                held.clear(); clearPendingUsers()
+                                detached = false; busy = false
+                                persist()
+                                if (stNow == "completed" && pendingHeld.isNotBlank()) send(pendingHeld, again = true)
+                                break
+                            }
+                            kotlinx.coroutines.delay(2500)
+                        }
+                    }
+                    return@onSuccess
+                }
                 when (r.optString("type")) {
                     "clarification" -> { val q = r.optJSONArray("suggestedQuickReplies")
                         val qs = r.optJSONArray("questions")?.takeIf { it.length() > 0 }
                         msgs.add(Msg("assistant", if (qs != null) "" else r.optString("question"), "clarify", quick = if (qs != null) emptyList() else (0 until (q?.length() ?: 0)).map { q!!.getString(it) },
                             proposal = qs?.let { JSONObject().put("questions", it) })) }
                     "proposal" -> { val p = r.getJSONObject("proposal")
-                        if ((p.optJSONArray("steps")?.length() ?: 0) == 0) msgs.add(Msg("assistant", p.optString("planSummary").takeIf { it.isNotBlank() }?.plus("\n\n").orEmpty() + tr(R.string.ag_empty_plan), "clarify", quick = listOf(tr(R.string.ag_try_again))))
+                        // Agent missions: show launchMessage and start right away.
+                        if (isAgent) {
+                            val web = Regex("(?i)(\\b(website|web ?site|landing|page|app|store|shop)\\b|موقع|صفحة|تطبيق|متجر|واجهة)").containsMatchIn(t)
+                            val steps = p.optJSONArray("steps") ?: org.json.JSONArray().also { p.put("steps", it) }
+                            val hasSite = (0 until steps.length()).any { k -> steps.optJSONObject(k)?.optJSONArray("tools")?.let { ts -> (0 until ts.length()).any { ts.optJSONObject(it)?.optString("name") == "fullstack_engineer" } } == true }
+                            if (steps.length() == 0 || (web && !hasSite)) {
+                                val tool = if (web) "fullstack_engineer" else "compose_artifact"; val title = if (web) "بناء الموقع" else "تنفيذ الطلب"
+                                steps.put(JSONObject().put("title", title).put("description", t.take(600))
+                                    .put("tools", org.json.JSONArray().put(JSONObject().put("name", tool).put("title", title).put("inputParams", JSONObject().put("userRequest", t.take(4000)).put("brief", t.take(2000))))))
+                                if (p.optString("missionTitle").isBlank()) p.put("missionTitle", t.take(60))
+                            }
+                            val launchText = r.optString("message").ifBlank { p.optString("launchMessage") }.ifBlank { p.optString("planSummary") }
+                                .ifBlank { if (Lang.en) "Started working on this in the background." else "بلّشنا نشتغل عليها بالخلفية." }
+                            msgs.add(Msg("assistant", launchText))
+                            p.put("_auto", true); val pm = Msg("assistant", p.optString("planSummary"), "proposal", proposal = p); msgs.add(pm); autoRun = pm.id
+                        } else if ((p.optJSONArray("steps")?.length() ?: 0) == 0) msgs.add(Msg("assistant", p.optString("planSummary").takeIf { it.isNotBlank() }?.plus("\n\n").orEmpty() + tr(R.string.ag_empty_plan), "clarify", quick = listOf(tr(R.string.ag_try_again))))
                         else msgs.add(Msg("assistant", p.optString("planSummary"), "proposal", proposal = p)) }
                     else -> { val m = Msg("assistant", r.optString("message").ifBlank { outputText(r) }.ifBlank { tr(R.string.s_dbe22575) }, media = media); msgs.add(m)
                         val jobs = jobIds(j.opt("surfaceWork")).ifEmpty { jobIds(j.opt("media")) }
                         jobs.forEach { (jid, surf) -> scope.launch { var cur = m
                             runCatching { Backend.pollJob(jid, surf) { tick -> val i = msgs.indexOfFirst { it.id == cur.id }; cur = cur.copy(steps = listOf(Step(tr(R.string.s_e54198b0), emptyList(), "running", tick))); if (i >= 0) msgs[i] = cur } }
-                                .onSuccess { res -> val i = msgs.indexOfFirst { it.id == cur.id }; cur = cur.copy(steps = listOf(Step(tr(R.string.s_e54198b0), emptyList(), "done")), media = (cur.media + findMedia(res)).distinct()); if (i >= 0) msgs[i] = cur; persist() }
+                                .onSuccess { res -> val found = findMedia(res); MediaLibrary.saveAll(ctx, found, prompt = raw.take(300), source = studio?.id ?: "chat"); val i = msgs.indexOfFirst { it.id == cur.id }; cur = cur.copy(steps = listOf(Step(tr(R.string.s_e54198b0), emptyList(), "done")), media = (cur.media + found).distinct()); if (i >= 0) msgs[i] = cur; persist() }
                                 .onFailure { e -> val i = msgs.indexOfFirst { it.id == cur.id }; cur = cur.copy(steps = listOf(Step(tr(R.string.s_e54198b0), emptyList(), "failed", humanError(e)))); if (i >= 0) msgs[i] = cur } } }
                     }
                 }
-                remote("assistant", msgs.last().memoryText())
-            }.onFailure { msgs.add(Msg("assistant", humanError(it), "error")) }
-            busy = false; persist()
-            } finally { if (track) BgTasks.finish(liveId) }
+                msgs.lastOrNull()?.let { lastM ->
+                    attachTurnComputer(lastM.id)
+                    val extra = JSONObject().apply {
+                        MsgExtrasStore.computerUseJson(lastM.id)?.let { put("computerUse", it) }
+                        MsgExtrasStore.computerSessionId(lastM.id)?.let { put("computerSessionId", it) }
+                    }.takeIf { it.length() > 0 }
+                    remote("assistant", lastM.memoryText(), extra)
+                }
+            }.onFailure { endStatus = "failed"; msgs.add(Msg("assistant", humanError(it), "error")) }
+            if (!handedOffToMission) {
+                val pendingHeld = held.joinToString("\n").trim()
+                held.clear(); clearPendingUsers()
+                busy = false; persist()
+                if (endStatus == "done" && pendingHeld.isNotBlank()) send(pendingHeld, again = true)
+            }
+            } finally { liveToolLabel = ""; if (track) BgTasks.finish(liveId, endStatus) }
         }
     }
 
     suspend fun handBuild(summary: String, ok: Boolean) {
-        val first = held.joinToString("\n").trim()
-        held.clear()
-        if (ok) {
-            val pairs = msgs.filter { it.text.isNotBlank() && it.kind != "progress" }.takeLast(8).map { (if (it.role == "user") "user" else "assistant") to it.text.take(400) }
-            val turn = Converse.turn("build", pairs, listOf(summary.take(400).ifBlank { "done" }), status = "done", hold = true, pending = first.ifBlank { null }, statusLine = summary.take(300))
-            if (turn?.reply?.isNotBlank() == true) msgs.add(Msg("assistant", turn.reply, kind = "note"))
-        }
-        val pending = listOf(first, held.joinToString("\n").trim()).filter { it.isNotBlank() }.joinToString("\n")
-        held.clear()
+        val pending = held.joinToString("\n").trim()
+        held.clear(); clearPendingUsers()
         detached = false; busy = false
         if (ok && pending.isNotBlank()) send(pending, again = true)
         persist()
@@ -435,19 +1443,37 @@ fun ChatScreen(preview: Boolean, draft: String = "", sample: List<Msg> = emptyLi
     // Reattach: if this chat's mission is still running on the server (app was closed/offline), follow it live again.
     LaunchedEffect(remoteId) { val rid = remoteId; if (!preview && rid != null && liveMission == null) {
         val mid = runCatching { Backend.fsGet("chats", rid).optString("missionId") }.getOrNull()?.takeIf { it.isNotBlank() } ?: return@LaunchedEffect
-        val st = runCatching { Backend.fsGet("autonoma_missions", mid).optString("status") }.getOrNull() ?: return@LaunchedEffect
+        val mDoc = runCatching { Backend.fsGet("autonoma_missions", mid) }.getOrNull() ?: return@LaunchedEffect
+        val st = mDoc.optString("status")
         if (st !in listOf("executing", "paused", "needs_input")) return@LaunchedEffect
         liveMission = mid; workerId = mid; busy = st == "executing"; detached = st == "executing"
+        activeMissionTitle = mDoc.optString("title")
+        activeMissionLiveStatus = mDoc.optString("liveStatus")
         if (st == "executing") {
             WorkLive.begin(mid)
-            BgTasks.start(mid, "build", msgs.lastOrNull { it.role == "user" }?.text?.take(140).orEmpty(), stop = { stopReq = true; runCatching { Backend.call("/api/agent/missions/$mid/cancel", JSONObject()) } })
+            BgTasks.start(mid, "build", activeMissionTitle.ifBlank { msgs.lastOrNull { it.role == "user" }?.text?.take(140).orEmpty() }, stop = { stopReq = true; runCatching { Backend.call("/api/agent/missions/$mid/cancel", JSONObject()) } })
         }
         var cur = msgs.lastOrNull { it.kind == "progress" } ?: Msg("assistant", tr(R.string.bg_running), "progress").also { msgs.add(it) }
         watchMission(mid) { steps, text, kind, media -> val i = msgs.indexOfFirst { it.id == cur.id }
             cur = cur.copy(steps = steps, text = text ?: cur.text, kind = kind ?: cur.kind, media = media ?: cur.media); if (i >= 0) msgs[i] = cur
             if (st == "executing") BgTasks.update(mid, steps.map { s -> (when (s.status) { "done" -> "✓ "; "failed" -> "✕ "; "running" -> "… "; else -> "" }) + s.title },
                 if (steps.isEmpty()) null else steps.count { it.status == "done" }.toFloat() / steps.size) }
+        // Refresh mission doc & any server-written completion messages for Results grid & thread
+        runCatching { Backend.fsGet("autonoma_missions", mid) }.getOrNull()?.let { latestDoc ->
+            if (!latestDoc.has("_id")) latestDoc.put("_id", mid)
+            val idxM = agentMissions.indexOfFirst { it.optString("_id").ifBlank { it.optString("id") } == mid }
+            if (idxM >= 0) agentMissions[idxM] = latestDoc else agentMissions.add(0, latestDoc)
+        }
+        runCatching { Backend.remoteMessages(rid) }.getOrNull()?.forEach { rm ->
+            if (rm.optString("role") != "user") {
+                val rmId = rm.optString("_id").ifBlank { null }
+                val rmContent = rm.optString("content")
+                val already = msgs.any { ex -> (rmId != null && ex.remoteId == rmId) || (rmContent.isNotBlank() && ex.role == "assistant" && ex.text.trim() == rmContent.trim()) }
+                if (!already && rmContent.isNotBlank()) msgs.add(Msg("assistant", rmContent, media = findMedia(rm).distinct(), remoteId = rmId))
+            }
+        }
         if (st == "executing") BgTasks.finish(mid, if (cur.kind == "result") "done" else "failed")
+        liveMission = null; activeMissionTitle = ""; activeMissionLiveStatus = ""
         handBuild(cur.text, cur.kind == "result") } }
     fun runPlan(m: Msg) {
         val p = m.proposal ?: return; val idx = msgs.indexOf(m)
@@ -483,16 +1509,17 @@ fun ChatScreen(preview: Boolean, draft: String = "", sample: List<Msg> = emptyLi
                 .put("checkpoint", JSONObject().put("index", 0).put("title", "accepted").put("at", now)).put("createdAt", now).put("updatedAt", now).put("platform", "android").apply { remoteId?.let { put("chatId", it) } }) }
                 .getOrElse { e -> upd(steps, tr(R.string.s_7237dffe, humanError(e)), "error"); busy = false; persist(); return@launch }
             liveMission = missionId
+            activeMissionTitle = p.optString("missionTitle", tr(R.string.s_5028b258))
+            detached = true
             bgId = missionId; workerId = missionId; WorkLive.begin(missionId); BgTasks.start(missionId, "build", userPrompt, stop = { stopReq = true; runCatching { Backend.call("/api/agent/missions/$missionId/cancel", JSONObject()) } })
             upd(steps.toList())
             remoteId?.let { rid -> runCatching { Backend.fsPatch("chats", rid, JSONObject().put("missionId", missionId).put("updatedAt", now)) } }
+            val localMissionDoc = JSONObject().put("_id", missionId).put("title", activeMissionTitle).put("status", "executing").put("steps", wsteps).put("artifacts", JSONArray()).put("brandContext", brand).put("createdAt", now).put("updatedAt", now)
+            agentMissions.add(0, localMissionDoc)
             suspend fun write(o: JSONObject) { runCatching { Backend.fsPatch("autonoma_missions", missionId, o.put("updatedAt", System.currentTimeMillis())) } }
-            // Prefer a server-owned run: it keeps going if the app closes or goes offline; we only watch the mission doc.
-            val bg = runCatching { Backend.call("/api/agent/missions/$missionId/run-background", JSONObject()) }.isSuccess
-            if (bg) { detached = true; upd(steps, cur.text + "\n" + tr(R.string.bg_running)); watchMission(missionId) { st, text, kind, media -> upd(st, text ?: cur.text, kind ?: cur.kind, media ?: cur.media) }
-                handBuild(cur.text, cur.kind == "result"); return@launch }
+            // Fallback local runner when server did not auto-start the mission in chat-turn.
             write(JSONObject().put("status", "executing"))
-            var consumed = 0.0; val allMedia = mutableListOf<String>(); val audit = org.json.JSONArray(); val steered = mutableListOf<String>()
+            var consumed = 0.0; val allMedia = mutableListOf<String>(); val collectedArtifacts = JSONArray(); val audit = org.json.JSONArray(); val steered = mutableListOf<String>()
             for (i in steps.indices) {
                 steps[i] = steps[i].copy(status = "running"); upd(steps.toList()); wsteps.getJSONObject(i).put("status", "running"); write(JSONObject().put("steps", wsteps))
                 val tcs = wsteps.getJSONObject(i).getJSONArray("toolCalls"); var ok = true; val outStep = StringBuilder()
@@ -500,7 +1527,7 @@ fun ChatScreen(preview: Boolean, draft: String = "", sample: List<Msg> = emptyLi
                     val tc = tcs.getJSONObject(k); val key = "$missionId:step_${i + 1}:${tc.optString("id")}:1"
                     // Mid-run steering: anything the user typed while this ran is applied from the next tool call on.
                     val steerNow = steer.toList(); if (stopReq || steerNow.isNotEmpty()) { steer.clear(); steered += steerNow
-                        if (stopReq) { stopReq = false; held.clear(); steps[i] = steps[i].copy(status = "pending"); write(JSONObject().put("status", "cancelled").put("checkpoint", JSONObject().put("index", i).put("title", "user_stop").put("at", System.currentTimeMillis())))
+                        if (stopReq) { stopReq = false; held.clear(); detached = false; liveMission = null; activeMissionTitle = ""; activeMissionLiveStatus = ""; steps[i] = steps[i].copy(status = "pending"); write(JSONObject().put("status", "cancelled").put("checkpoint", JSONObject().put("index", i).put("title", "user_stop").put("at", System.currentTimeMillis())))
                             upd(steps.toList(), tr(R.string.bg_cancelled)); busy = false; persist(); return@launch }
                         steps[i] = steps[i].copy(output = (steps[i].output + "\n" + tr(R.string.st_applied) + " " + steerNow.joinToString(" / ")).trim()); upd(steps.toList())
                         write(JSONObject().put("decisions", org.json.JSONArray().put(JSONObject().put("at", System.currentTimeMillis()).put("choice", "user_steer").put("reason", steerNow.joinToString(" / ").take(280))))) }
@@ -508,16 +1535,50 @@ fun ChatScreen(preview: Boolean, draft: String = "", sample: List<Msg> = emptyLi
                     val mctx = JSONObject().put("missionId", missionId).put("ownerId", Backend.uid).put("brandContext", brand).put("userPrompt", up2).put("auditHistory", audit)
                     fun body(k2: String, note: String?) = JSONObject().put("toolName", tc.optString("name")).put("inputParams", JSONObject(tc.optJSONObject("input")?.toString() ?: "{}").put("brandContext", brand).apply { note?.let { put("repairNote", it) }; if (steered.isNotEmpty()) put("userSteer", steered.joinToString("\n"))
                         // Naje Build: follow-ups edit this chat's Next.js project (only the files the change needs).
-                        if (tc.optString("name") == "fullstack_engineer") { BuildPub.projectId(ctx)?.let { put("buildProjectId", it) }; put("chatId", remoteId ?: localId) } })
-                        .put("brandContext", brand).put("missionContext", mctx).put("stepTitle", tc.optString("title")).put("idempotencyKey", k2)
-                    suspend fun exec(k2: String, note: String?): JSONObject = if (tc.optString("name") == "fullstack_engineer") {
+                        if (tc.optString("name") == "fullstack_engineer") {
+                            BuildPub.projectId(ctx)?.let {
+                                put("buildProjectId", it)
+                                put("projectId", it)
+                                put("project_id", it)
+                            }
+                            BuildPub.currentVersion().takeIf { it > 0 }?.let {
+                                put("currentVersion", it)
+                                put("current_version", it)
+                            }
+                            put("chatId", remoteId ?: localId)
+                        } })
+                        .put("brandContext", brand).put("missionContext", mctx).put("stepTitle", tc.optString("title")).put("idempotencyKey", k2).apply { if (najeComputer.enabled) put("najeComputer", true) }
+                    suspend fun exec(k2: String, note: String?): JSONObject = if (tc.optString("name") == "fullstack_engineer") { val t0 = System.currentTimeMillis() / 1000 - 15
+                        // The chat's project may exist before this step (created on the first send): remember its version to see a new one land.
+                        val pid0 = BuildPub.projectId(ctx); val v0 = if (pid0 == null) 0 else loadBuildProjects(false).firstOrNull { it.optString("id") == pid0 }?.optInt("current_version") ?: 0
+                        try {
                         var done: JSONObject? = null
-                        Backend.executeToolStream(body(k2, note)) { ev -> WorkLive.ingest(ev, missionId); when (ev.optString("type")) {
+                        Backend.executeToolStream(body(k2, note)) { ev -> WorkLive.ingest(ev, missionId); extractComputerSessionId(ev)?.let { MsgExtrasStore.setComputerSessionId(cur.id, it) }; when (ev.optString("type")) {
                             "progress" -> { steps[i] = steps[i].copy(output = ev.optString("statusMessage").ifBlank { ev.optString("activeFilePath").ifBlank { ev.optJSONObject("progress")?.optString("statusMessage").orEmpty() } }); upd(steps.toList()) }
                             "complete" -> done = ev
                             "error" -> throw ApiError(ev.optString("error", tr(R.string.s_fa1abcc3))) } }
                         done ?: throw ApiError(tr(R.string.s_4f2b6262))
-                    } else Backend.call("/api/agent/execute-tool", body(k2, note))
+                    } catch (e: Throwable) {
+                        if (e is kotlinx.coroutines.CancellationException) throw e
+                        // The build keeps running on the server when the stream drops (timeout, app in background):
+                        // wait for the project this step started and adopt it instead of failing the mission.
+                        suspend fun fresh(): JSONObject? = loadBuildProjects(false).let { ps -> ps.firstOrNull { pid0 != null && it.optString("id") == pid0 } ?: ps.firstOrNull { it.optLong("created_at") >= t0 } ?: ps.firstOrNull { it.optLong("updated_at") >= t0 } }
+                        // Built = a version newer than before this step, with a live preview.
+                        fun built(p: JSONObject) = p.optInt("current_version") > (if (p.optString("id") == pid0) v0 else 0) && p.optString("preview_url").startsWith("http")
+                        // The drop is often the network itself: keep looking for up to 3 min until it is back.
+                        var found: JSONObject? = fresh(); val seek = System.currentTimeMillis() + 180_000
+                        while (found == null && System.currentTimeMillis() < seek) {
+                            steps[i] = steps[i].copy(output = if (Lang.en) "Connection dropped — reconnecting to the build…" else "انقطع الاتصال — عم نرجع نتصل بالبناء…"); upd(steps.toList())
+                            kotlinx.coroutines.delay(10_000); found = fresh() }
+                        var proj: JSONObject = found ?: throw e
+                        val until = System.currentTimeMillis() + 900_000
+                        while (!built(proj) && System.currentTimeMillis() < until) {
+                            steps[i] = steps[i].copy(output = if (Lang.en) "Still building on the server…" else "البناء مكمّل على السيرفر…"); upd(steps.toList())
+                            kotlinx.coroutines.delay(10_000); proj = fresh() ?: proj }
+                        if (!built(proj)) throw e
+                        BuildPub.adopt(ctx, proj, null); BuildView.url = proj.optString("preview_url").takeIf { it.startsWith("http") }
+                        JSONObject().put("output", JSONObject().put("projectName", proj.optString("name")).put("previewUrl", proj.optString("preview_url")).put("message", (if (Lang.en) "Site ready: " else "الموقع جاهز: ") + proj.optString("name")))
+                    } } else Backend.call("/api/agent/execute-tool", body(k2, note))
                     val res = runCatching {
                         var r = exec(key, null)
                         val a = r.optJSONObject("audit")
@@ -527,9 +1588,29 @@ fun ChatScreen(preview: Boolean, draft: String = "", sample: List<Msg> = emptyLi
                             r.optJSONObject("audit")?.takeIf { !it.optBoolean("passed", true) }?.let { throw ApiError(tr(R.string.s_350ff9fe) + it.optString("feedback").take(200)) } }
                         r }
                     res.onSuccess { r -> consumed += if (r.optBoolean("duplicate")) 0.0 else r.optDouble("pointsDeducted", 0.0)
+                        extractComputerSessionId(r)?.let { MsgExtrasStore.setComputerSessionId(cur.id, it) }
                         if (studio?.id == "agent") r.optJSONObject("output")?.let { o -> o.optString("previewHtml").takeIf { it.isNotBlank() }?.let { BuildPub.remember(ctx, remoteId ?: localId, it, o.optString("projectName")) } }
                         val out = r.opt("output"); allMedia += findMedia(r); outStep.append(outputText(out).take(1500)).append('\n')
                         if (tc.optString("name") == "brand_identity" && out is JSONObject && out.has("palette")) brand = JSONObject(brand.toString()).apply { out.keys().forEach { put(it, out.get(it)) } }
+                        // Collect rich artifact objects for the Results grid (mirrors NajeAgent.tsx:1480-1493)
+                        var addedAnyArt = false
+                        r.optJSONObject("artifact")?.let { artObj ->
+                            collectedArtifacts.put(JSONObject(artObj.toString()).put("sourceTool", tc.optString("name")).put("sourceMission", missionId))
+                            addedAnyArt = true
+                        }
+                        r.optJSONArray("artifacts")?.let { arr ->
+                            for (ai in 0 until arr.length()) arr.optJSONObject(ai)?.let { artObj ->
+                                collectedArtifacts.put(JSONObject(artObj.toString()).put("sourceTool", tc.optString("name")).put("sourceMission", missionId))
+                                addedAnyArt = true
+                            }
+                        }
+                        if (!addedAnyArt && out is JSONObject) {
+                            synthesizeToolArtifact(missionId, "step_${i + 1}", tc.optString("id"), tc.optString("name"), tc.optString("title"), out)?.let {
+                                collectedArtifacts.put(it)
+                            }
+                        }
+                        val mIdxLive = agentMissions.indexOfFirst { it.optString("_id") == missionId }
+                        if (mIdxLive >= 0) agentMissions[mIdxLive] = JSONObject(localMissionDoc.toString()).put("artifacts", collectedArtifacts).put("steps", wsteps).put("brandContext", brand).put("updatedAt", System.currentTimeMillis())
                         tc.put("status", "completed").put("output", outputText(out).take(2000))
                         jobIds(r).forEach { (jid, surf) -> steps[i] = steps[i].copy(output = tr(R.string.s_18c08bae)); upd(steps.toList())
                             runCatching { Backend.pollJob(jid, surf) { tick -> steps[i] = steps[i].copy(output = tr(R.string.s_b6b0143d, tick)); upd(steps.toList()) } }
@@ -538,74 +1619,262 @@ fun ChatScreen(preview: Boolean, draft: String = "", sample: List<Msg> = emptyLi
                     if (!ok) break
                 }
                 steps[i] = steps[i].copy(status = if (ok) "done" else "failed", output = outStep.toString().trim())
-                wsteps.getJSONObject(i).put("status", if (ok) "completed" else "failed"); write(JSONObject().put("steps", wsteps).put("consumedPoints", consumed).put("auditHistory", audit))
+                wsteps.getJSONObject(i).put("status", if (ok) "completed" else "failed"); write(JSONObject().put("steps", wsteps).put("artifacts", collectedArtifacts).put("consumedPoints", consumed).put("auditHistory", audit))
                 upd(steps.toList(), media = allMedia.distinct())
-                if (!ok) { write(JSONObject().put("status", "failed")); upd(steps.toList(), tr(R.string.s_f5196fc9, steps[i].title, consumed.toInt()), "error"); remote("assistant", cur.text)
-                    if (held.isNotEmpty()) { msgs.add(Msg("assistant", if (Lang.en) "The build stopped, so those edits were not applied." else "البناء وقف، فالتعديلات ما انطبقت.", kind = "note")); held.clear() }
+                // A failed side step in an Agent mission doesn't stop the fullstack_engineer step after it.
+                val siteLater = isAgent && (i + 1 until steps.size).any { n -> wsteps.getJSONObject(n).optJSONArray("toolCalls")?.let { a2 -> (0 until a2.length()).any { a2.optJSONObject(it)?.optString("name") == "fullstack_engineer" } } == true }
+                if (!ok && siteLater) continue
+                if (!ok) { write(JSONObject().put("status", "failed")); upd(steps.toList(), (if (Lang.en) "The mission stopped at: ${steps[i].title}." else "توقّفت المهمة عند: ${steps[i].title}."), "error"); remote("assistant", cur.text)
+                    if (held.isNotEmpty()) { held.clear(); clearPendingUsers() }
+                    liveMission = null; activeMissionTitle = ""; activeMissionLiveStatus = ""; detached = false
                     busy = false; persist(); return@launch }
             }
-            write(JSONObject().put("status", "completed").put("consumedPoints", consumed).put("artifacts", org.json.JSONArray(allMedia.distinct())).put("checkpoint", JSONObject().put("index", steps.size).put("title", "delivery").put("at", System.currentTimeMillis())))
-            upd(steps.toList(), tr(R.string.s_45a65c35) + p.optString("missionTitle") + tr(R.string.s_c2bd2b99, if (consumed % 1.0 == 0.0) consumed.toInt() else consumed), "result", allMedia.distinct())
-            remote("assistant", cur.text + "\n" + allMedia.joinToString("\n")); handBuild(cur.text, true)
+            val finalArtifactsPayload = if (collectedArtifacts.length() > 0) collectedArtifacts else org.json.JSONArray(allMedia.distinct())
+            write(JSONObject().put("status", "completed").put("consumedPoints", consumed).put("artifacts", finalArtifactsPayload).put("checkpoint", JSONObject().put("index", steps.size).put("title", "delivery").put("at", System.currentTimeMillis())))
+            val finalDoc = JSONObject(localMissionDoc.toString()).put("status", "completed").put("artifacts", finalArtifactsPayload).put("steps", wsteps).put("brandContext", brand).put("updatedAt", System.currentTimeMillis())
+            val mIdxDone = agentMissions.indexOfFirst { it.optString("_id") == missionId }
+            if (mIdxDone >= 0) agentMissions[mIdxDone] = finalDoc else agentMissions.add(0, finalDoc)
+            val parsedDoneArts = extractArtifactsFromMissions(listOf(finalDoc), emptyList())
+            val completionText = if (studio?.id == "agent") buildLocalMissionSummary(p.optString("missionTitle"), parsedDoneArts) else (tr(R.string.s_45a65c35) + p.optString("missionTitle"))
+            upd(steps.toList(), completionText, "result", allMedia.distinct())
+            remote("assistant", cur.text + "\n" + allMedia.joinToString("\n"))
+            liveMission = null; activeMissionTitle = ""; activeMissionLiveStatus = ""
+            handBuild(cur.text, true)
         }
     }
+    LaunchedEffect(autoRun) { autoRun?.let { id -> autoRun = null; msgs.firstOrNull { it.id == id }?.let { runPlan(it) } } }
 
+    val saveAgentSources: () -> Unit = {
+        remoteId?.let { id ->
+            if (!preview) scope.launch {
+                runCatching {
+                    Backend.fsPatch(
+                        "chats",
+                        id,
+                        JSONObject()
+                            .put("sources", sanitizeSourcesForRemote(agentSources.toList()))
+                            .put("updatedAt", System.currentTimeMillis())
+                    )
+                }
+            }
+        }
+    }
+    val cancelActiveMission: () -> Unit = {
+        val mid = liveMission
+        if (mid != null && !cancellingMission) {
+            cancellingMission = true
+            stopReq = true
+            held.clear(); detached = false
+            scope.launch {
+                if (!preview) runCatching { Backend.call("/api/agent/missions/$mid/cancel", JSONObject()) }
+                BgTasks.finish(mid, "cancelled")
+                turnJob?.cancel()
+                liveMission = null; activeMissionTitle = ""; activeMissionLiveStatus = ""
+                busy = false; cancellingMission = false
+                msgs.add(Msg("assistant", if (Lang.en) "Stopped background execution as you asked." else "وقّفت الشغل بالخلفية بطلبك.", kind = "note"))
+                persist()
+            }
+        }
+    }
+    val agentArtifacts = remember(agentMissions.toList(), msgs.toList(), preview, agentTab) {
+        val extracted = extractArtifactsFromMissions(agentMissions.toList(), msgs.toList())
+        if (preview && extracted.isEmpty() && agentTab == "results") previewSampleArtifacts() else extracted
+    }
     val dock = rememberComposerDock(); val dockH = dock.inset()
+    val activeBubbleBar = remember { mutableStateOf<Any?>(null) }
+    val isBlackBubbleStudio = isBuild || isAgent
+    PushThread(list, dock)
+    CompositionLocalProvider(LocalActiveBubbleBar provides activeBubbleBar) {
     Box(Modifier.fillMaxSize()) {
     Column(Modifier.fillMaxSize()) {
+        if (studio?.id == "agent") {
+            AgentSubTabBar(
+                tab = agentTab,
+                resultsCount = agentArtifacts.size,
+                sourcesCount = agentSources.size,
+                runningTitle = if (liveMission != null) activeMissionTitle.ifBlank { if (Lang.en) "Running" else "شغّال" } else null,
+                cancelling = cancellingMission,
+                onTab = { agentTab = it },
+                onCancel = cancelActiveMission,
+            )
+        }
         when {
+            studio?.id == "agent" && agentTab == "results" -> AgentResultsTabView(
+                artifacts = agentArtifacts,
+                preview = preview,
+                onToggleFav = { art ->
+                    val targetMid = art.sourceMission
+                    if (!preview && !targetMid.isNullOrBlank()) {
+                        val mIdx = agentMissions.indexOfFirst { it.optString("_id").ifBlank { it.optString("id") } == targetMid }
+                        if (mIdx >= 0) {
+                            val mCopy = JSONObject(agentMissions[mIdx].toString())
+                            val arts = mCopy.optJSONArray("artifacts") ?: JSONArray()
+                            for (i in 0 until arts.length()) {
+                                val o = arts.optJSONObject(i) ?: continue
+                                if (o.optString("id") == art.id) o.put("isFavorite", !art.isFavorite)
+                            }
+                            mCopy.put("artifacts", arts).put("updatedAt", System.currentTimeMillis())
+                            agentMissions[mIdx] = mCopy
+                            scope.launch { runCatching { Backend.fsPatch("autonoma_missions", targetMid, JSONObject().put("artifacts", arts).put("updatedAt", System.currentTimeMillis())) } }
+                        }
+                    }
+                },
+                onGoChat = { agentTab = "chat" },
+                modifier = Modifier.weight(1f).fillMaxWidth(),
+            )
+            studio?.id == "agent" && agentTab == "sources" -> AgentSourcesTabView(
+                sources = agentSources,
+                save = saveAgentSources,
+                onLaunchWithSources = { prompt -> agentTab = "chat"; send(prompt) },
+                modifier = Modifier.weight(1f).fillMaxWidth(),
+            )
             loading -> Box(Modifier.weight(1f).fillMaxWidth().padding(bottom = dockH), contentAlignment = Alignment.Center) { CircularProgressIndicator(Modifier.size(28.dp), strokeWidth = 2.5.dp) }
             msgs.isEmpty() -> EmptyChat(studio, Modifier.weight(1f).padding(bottom = dockH)) { input = it }
-            else -> LazyColumn(Modifier.weight(1f).fillMaxWidth(), state = list, contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 20.dp, bottom = 20.dp + dockH), verticalArrangement = Arrangement.spacedBy(18.dp)) {
+            else -> LazyColumn(
+                Modifier.weight(1f).fillMaxWidth().pointerInput(Unit) {
+                    detectTapGestures(onTap = { activeBubbleBar.value = null })
+                },
+                state = list,
+                contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 20.dp, bottom = 20.dp + dockH),
+                verticalArrangement = Arrangement.spacedBy(18.dp),
+            ) {
                 itemsIndexed(msgs, key = { _, it -> it.id }) { i, m ->
                 if (i == 0 || dayLabel(m.at) != dayLabel(msgs[i - 1].at)) {
                     Text(dayLabel(m.at), Modifier.fillMaxWidth().padding(vertical = 6.dp), color = Muted, fontSize = 12.sp, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
                 }
-                MessageShell(m, hl == m.id, onReply = { quote = it; ComposerFocus.request() }, onQuoteTap = { qid -> val i2 = msgs.indexOfFirst { it.id == qid }; if (i2 >= 0) { hl = qid; scope.launch { list.animateScrollToItem(i2) } } }, onRegenerate = null, onEdit = if (m.role == "user") ({ busy = false; val i2 = msgs.indexOf(m); input = m.text; if (i2 >= 0) while (msgs.size > i2) msgs.removeAt(msgs.size - 1); ComposerFocus.request() }) else null) { MessageView(m, busy, onQuick = ::send, onApprove = { runPlan(m) }, buildChrome = build) } }
-                if (busy && msgs.lastOrNull()?.kind != "progress" && msgs.lastOrNull()?.let { it.role == "assistant" && it.text.isNotEmpty() && it.kind == "reply" && it.steps.isEmpty() } != true) item {
-                    Box(Modifier.fillMaxWidth().clickable { workerId?.let { WorkLive.focus(it) }; WorkLive.open = true }) { Thinking() } }
-                // The published-app card sits right under the build reply.
-                if (studio?.id == "agent" && (if (preview) PreviewFlags.sub.startsWith("pub-") else BuildPub.html != null || BuildPub.project != null)) item("pub-card") {
-                    PublishedAppCard(preview, pubAppName()) { BuildPub.sheet = "publish" }
+                CompositionLocalProvider(LocalMsgId provides m.id) {
+                    MessageShell(m, hl == m.id, onReply = { quote = it; ComposerFocus.request() }, onQuoteTap = { qid -> val i2 = msgs.indexOfFirst { it.id == qid }; if (i2 >= 0) { hl = qid; scope.launch { list.animateScrollToItem(i2) } } }, onRegenerate = null, onEdit = if (m.role == "user") ({ busy = false; val i2 = msgs.indexOf(m); if (i2 >= 0) editUndo = msgs.subList(i2, msgs.size).toList(); input = m.text; if (i2 >= 0) while (msgs.size > i2) msgs.removeAt(msgs.size - 1); ComposerFocus.request() }) else null, tapBar = !isBlackBubbleStudio && (isBuildOrUi || isDeveloper), onAssistantTap = if (isBlackBubbleStudio) ({ activeBubbleBar.value = if (activeBubbleBar.value == m.id) null else m.id }) else null) {
+                        MessageView(
+                            m,
+                            busy || sandboxRunning,
+                            onQuick = ::send,
+                            onApprove = { runPlan(m) },
+                            balance = LiveBalance.value,
+                            buildChrome = isBuildOrUi,
+                            blackBubble = isBlackBubbleStudio,
+                            onRunSandbox = if (isDeveloper) ({ runSandbox() }) else null,
+                            onRollbackSnapshot = if (isDeveloper && workspaceId != null) ({ snapId: String -> rollbackSnapshot(snapId) }) else null,
+                        )
+                    }
+                } }
+                // Show the Build summary/preview card ONLY when a build/edit job has finished cleanly
+                // (never while working, never while the user is composing/requesting an edit, never on error).
+                val lastBuildMsg = msgs.lastOrNull()
+                val userRequestingEdit = input.isNotBlank() || lastBuildMsg?.role == "user"
+                val lastBuildReplyOk = lastBuildMsg != null &&
+                    lastBuildMsg.role == "assistant" &&
+                    lastBuildMsg.kind != "error" &&
+                    lastBuildMsg.kind != "insufficient" &&
+                    lastBuildMsg.kind != "progress" &&
+                    lastBuildMsg.text.isNotBlank()
+                val showPublishedCard = isBuild && (
+                    if (preview) PreviewFlags.sub.startsWith("pub-")
+                    else !busy && !detached && !BuildPub.working && !userRequestingEdit &&
+                        BuildPub.lastBuildFinished && lastBuildReplyOk &&
+                        (BuildPub.html != null || BuildPub.project != null)
+                )
+                if (showPublishedCard) item("pub-card") {
+                    PublishedAppCard(
+                        preview = preview,
+                        appName = pubAppName(),
+                        onPreview = {
+                            BuildPub.previewOrLiveUrl()?.let { BuildView.url = it }
+                            BuildView.tab = "preview"
+                        },
+                    ) { BuildPub.sheet = "publish" }
                 }
             }
         }
     }
+    Row(
+        Modifier.align(Alignment.TopEnd).padding(horizontal = 10.dp, vertical = 6.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
+    ) {
+        if (isDeveloper && (workspaceId != null || preview)) {
+            DevSandboxHeaderButton(running = sandboxRunning, enabled = !busy && !sandboxRunning) { runSandbox() }
+        }
+        if (studio?.id == "source") {
+            SourceLockHeaderToggle(strictLock) { toggleStrictLock() }
+        }
+        if ((busy || sandboxRunning || preview) && liveToolLabel.isNotBlank()) {
+            SourceToolActivityPill(liveToolLabel) {
+                workerId?.let { WorkLive.focus(it) }
+                WorkLive.open = true
+            }
+        }
+        if (!isBuildOrUi && !isAgent && !isDeveloper) BgHeaderIcon()
+    }
     Column(Modifier.align(Alignment.BottomCenter).asDock(dock)) {
-        if (attachNames.isNotEmpty() || attachments.any { it.loading } || attachErr != null || workspaceId != null) Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 12.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-            if (workspaceId != null) AssistChip({}, { Text(if (studio?.id == "dev") tr(R.string.s_b9b1ffa9) else tr(R.string.s_a99acfb4, attachNames.size)) }, leadingIcon = { Icon(Icons.Outlined.CheckCircle, null, Modifier.size(16.dp)) }, modifier = Modifier.padding(end = 6.dp))
-            attachments.filter { it.loading }.forEach { a -> InputChip(true, { attachProg.remove(a.id); attachments.removeAll { it.id == a.id } }, {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    ReadRing(attachProg[a.id] ?: -1f, 14.dp)
-                    Spacer(Modifier.width(6.dp))
-                    Text(a.name.take(18), maxLines = 1)
-                }
-            }, trailingIcon = { Icon(Icons.Outlined.Close, tr(R.string.s_eed790a8), Modifier.size(16.dp)) }, modifier = Modifier.padding(end = 6.dp)) }
+        if (attachNames.isNotEmpty() || attachments.any { it.loading || it.error != null } || attachErr != null || workspaceId != null) Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 12.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+            if (workspaceId != null) AssistChip({}, { Text(if (isDeveloper) tr(R.string.s_b9b1ffa9) else tr(R.string.s_a99acfb4, attachNames.size)) }, leadingIcon = { Icon(Icons.Outlined.CheckCircle, null, Modifier.size(16.dp)) }, modifier = Modifier.padding(end = 6.dp))
+            if (isDeveloper && workspaceId != null) AssistChip(
+                onClick = { runSandbox() },
+                enabled = !sandboxRunning && !busy,
+                label = { Text(if (sandboxRunning) (if (Lang.en) "Running…" else "عم يشتغل…") else (if (Lang.en) "Run Sandbox" else "شغّل المشروع")) },
+                leadingIcon = { Icon(Icons.Outlined.PlayArrow, null, Modifier.size(16.dp), tint = Color(0xFF10B981)) },
+                modifier = Modifier.padding(end = 6.dp),
+            )
+            attachments.filter { it.loading }.forEach { a ->
+                val p = attachProg[a.id] ?: -1f
+                val bp = attachBytes[a.id]
+                val pct = if (p >= 0f) "${(p * 100).toInt().coerceIn(0, 99)}%" else ""
+                val bytesTxt = if (bp != null && bp.second > 0L) "${formatUploadBytes(bp.first)}/${formatUploadBytes(bp.second)}" else ""
+                val stat = listOf(pct, bytesTxt).filter { it.isNotBlank() }.joinToString(" · ")
+                InputChip(true, { attachProg.remove(a.id); attachBytes.remove(a.id); attachUriMap.remove(a.id); attachments.removeAll { it.id == a.id } }, {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        ReadRing(p, 14.dp)
+                        Spacer(Modifier.width(6.dp))
+                        Text(a.name.take(16) + if (stat.isNotBlank()) " · $stat" else "", maxLines = 1, fontSize = 12.sp)
+                    }
+                }, trailingIcon = { Icon(Icons.Outlined.Close, tr(R.string.s_eed790a8), Modifier.size(16.dp)) }, modifier = Modifier.padding(end = 6.dp))
+            }
+            attachments.filter { !it.loading && it.error != null }.forEach { a ->
+                InputChip(true, {
+                    val u = attachUriMap[a.id]
+                    if (u != null) attachOneUri(u, retryId = a.id)
+                    else { attachUriMap.remove(a.id); attachments.removeAll { it.id == a.id } }
+                }, {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Icon(Icons.Outlined.Refresh, null, Modifier.size(14.dp), tint = MaterialTheme.colorScheme.error)
+                        Spacer(Modifier.width(4.dp))
+                        Text((if (Lang.en) "Retry: " else "إعادة: ") + a.name.take(14), maxLines = 1, color = MaterialTheme.colorScheme.error, fontSize = 12.sp)
+                    }
+                }, trailingIcon = {
+                    Icon(Icons.Outlined.Close, tr(R.string.s_eed790a8), Modifier.size(16.dp).clickable { attachUriMap.remove(a.id); attachments.removeAll { it.id == a.id } })
+                }, modifier = Modifier.padding(end = 6.dp))
+            }
             if (studio?.id != "source") attachNames.forEach { n -> InputChip(true, { attachNames.remove(n); attachments.removeAll { it.name == n && !it.loading } }, { Text(n.take(28)) },
                 trailingIcon = { Icon(Icons.Outlined.Close, tr(R.string.s_eed790a8), Modifier.size(16.dp)) }, modifier = Modifier.padding(end = 6.dp)) }
             attachErr?.let { Text(it, color = MaterialTheme.colorScheme.error, fontSize = 12.sp) }
         }
+        EditUndoChip(editUndo) { editUndo?.let { msgs.addAll(it) }; editUndo = null; input = "" }
         QuoteBar(quote) { quote = null }
         if (studio?.id == "cv") CvBar(busy) { send(it) }
-        // Naje Build publishing: one project per build chat (BuildPub), card under the build reply, sheets in PublishHost.
+        // Naje Build & UI Design preview binding (BuildPub); PublishHost only for Naje Build.
         val pubKey = remoteId ?: localId
-        if (studio?.id == "agent") {
+        if (isBuildOrUi) {
             LaunchedEffect(pubKey) {
                 BuildPub.bind(ctx, pubKey, preview)
-                if (preview) { BuildPub.project = previewPubProject(PreviewFlags.sub !in listOf("pub-new", "pub-card-new")); BuildPub.sheet = when (PreviewFlags.sub) {
-                    "pub-new", "publish", "pub-live", "pub-unpublish" -> "publish"; "pub-settings" -> "settings"; "pub-secrets" -> "secrets"; "pub-access" -> "access"
-                    "pub-domain", "pub-domain-records" -> "domain"; "pub-files" -> "files"; "pub-github", "pub-github-linked" -> "github"; "gh-import", "gh-import-branch" -> "gh-import"; else -> null } }
-                else BuildPub.load(ctx)
+                if (isBuild) {
+                    if (preview) { BuildPub.project = previewPubProject(PreviewFlags.sub !in listOf("pub-new", "pub-card-new")); BuildPub.sheet = when (PreviewFlags.sub) {
+                        "pub-new", "publish", "pub-live", "pub-unpublish" -> "publish"; "pub-settings" -> "settings"; "pub-secrets" -> "secrets"; "pub-access" -> "access"
+                        "pub-domain", "pub-domain-records" -> "domain"; "pub-files" -> "files"; "pub-github", "pub-github-linked" -> "github"; "gh-import", "gh-import-branch" -> "gh-import"; else -> null } }
+                    else BuildPub.load(ctx)
+                }
             }
-            // A page in a plain reply (```html) counts as the latest build too.
+            // A page in a plain reply (```html) counts as the latest build/UI preview too.
             LaunchedEffect(msgs.size) { if (!preview) msgs.lastOrNull { it.role == "assistant" && it.kind == "reply" }?.let { m -> parseUi(m.text).second?.let { BuildPub.remember(ctx, pubKey, it) } } }
         }
-        // Web Build header shows the chat title in the middle once the chat has one (Chat.tsx type 'ui'); first prompt until the app is named.
-        if (studio?.id == "agent" || studio?.id == "dev") LaunchedEffect(msgs.size, BuildPub.project) {
-            BuildView.title = BuildPub.project?.optString("name")?.takeIf { it.isNotBlank() } ?: msgs.firstOrNull { it.role == "user" }?.text?.lineSequence()?.firstOrNull()?.trim()?.take(40)?.takeIf { it.isNotBlank() } }
-        if (studio?.id == "agent" || studio?.id == "dev") LaunchedEffect(msgs.size, BuildPub.project) {
-            BuildView.url = BuildPub.openUrl() ?: BuildPub.project?.optString("preview_url")?.takeIf { it.isNotBlank() } ?: if (preview && msgs.any { it.kind == "result" }) "https://naje.qelva.site" else null }
-        if (studio?.id == "agent") PublishHost(preview, pubAppName())
+        // Header title & live preview URL for Build, UI Design, and Developer.
+        if (isBuildOrUi || isDeveloper) LaunchedEffect(msgs.size, BuildPub.project) {
+            BuildView.title = (if (isBuild) BuildPub.project?.optString("name")?.takeIf { it.isNotBlank() } else null)
+                ?: msgs.firstOrNull { it.role == "user" }?.text?.lineSequence()?.firstOrNull()?.trim()?.take(40)?.takeIf { it.isNotBlank() }
+        }
+        if (isBuild) LaunchedEffect(msgs.size, BuildPub.project) {
+            BuildView.url = BuildPub.openUrl() ?: BuildPub.project?.optString("preview_url")?.takeIf { it.isNotBlank() } ?: if (preview && msgs.any { it.kind == "result" }) "https://naje.qelva.site" else null
+        }
+        if (isBuild) PublishHost(preview, pubAppName())
         if (preview && PreviewFlags.sub.startsWith("pub-")) LaunchedEffect(msgs.size) { kotlinx.coroutines.delay(400); runCatching { list.scrollToItem(msgs.size + 1) } }
         // Web NajeDeveloper: export the workspace as a zip, list snapshots and roll one back.
         var snaps by remember { mutableStateOf<List<JSONObject>?>(null) }
@@ -617,6 +1886,7 @@ fun ChatScreen(preview: Boolean, draft: String = "", sample: List<Msg> = emptyLi
                 "skills" -> { showSkills = true; BuildMore.consume() }
                 "skill-creator" -> { BuildMore.consume(); SkillCreator.show(SkillCreator.historyOf(msgs)) }
                 "files" -> { showFiles = true; BuildMore.consume() }
+                "sandbox" -> { BuildMore.consume(); runSandbox() }
                 "export" -> {
                     BuildMore.consume()
                     if (!preview) scope.launch {
@@ -633,14 +1903,14 @@ fun ChatScreen(preview: Boolean, draft: String = "", sample: List<Msg> = emptyLi
                         else runCatching { JSONObject(Backend.get("/api/developer/snapshots?workspaceId=" + java.net.URLEncoder.encode(workspaceId ?: "", "UTF-8"))).optJSONArray("snapshots")?.let { a -> (0 until a.length()).map { a.getJSONObject(it) } } }.getOrNull() ?: emptyList()
                     }
                 }
-                "sources" -> { showSources = true; BuildMore.consume() }
+                "sources" -> { if (studio?.id == "agent") agentTab = "sources" else showSources = true; BuildMore.consume() }
                 "memory" -> { showMemory = true; BuildMore.consume() }
                 "publish" -> { BuildPub.sheet = "publish"; BuildMore.consume() }
                 else -> {}
             }
         }
         if (showSkills) SkillsSheet(SkillCreator.historyOf(msgs)) { showSkills = false }
-        if (studio?.id == "agent" || studio?.id == "dev") LaunchedEffect(workspaceId) { BuildView.workspace = workspaceId }
+        if (isDeveloper) LaunchedEffect(workspaceId) { BuildView.workspace = workspaceId }
         if (showFiles) DevFiles(workspaceId, preview) { showFiles = false }
         var showLib by remember { mutableStateOf(preview && PreviewFlags.sub == "library") }
         var link by remember { mutableStateOf("") }; var paste by remember { mutableStateOf("") }; var adding by remember { mutableStateOf(false) }
@@ -664,7 +1934,30 @@ fun ChatScreen(preview: Boolean, draft: String = "", sample: List<Msg> = emptyLi
                         runCatching { Backend.sourceAdd(workspaceId, "text", if (Lang.en) "Pasted text" else "نص ملصوق", body, null, null, null) }.onSuccess { keep(it, if (Lang.en) "Pasted text" else "نص ملصوق", body); paste = "" }.onFailure { attachErr = it.message }; adding = false
                     } }, enabled = !adding && paste.isNotBlank()) { Text(if (Lang.en) "Save" else "احفظ") }
                 }
-                AssistChip({ showLib = true }, { Text(tr(R.string.sl_title)) }, enabled = workspaceId != null || preview || sourceSnips.isNotEmpty(), leadingIcon = { Icon(Icons.Outlined.FolderOpen, null, Modifier.size(18.dp)) })
+                Row(
+                    Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    AssistChip({ showLib = true }, { Text(tr(R.string.sl_title)) }, enabled = workspaceId != null || preview || sourceSnips.isNotEmpty(), leadingIcon = { Icon(Icons.Outlined.FolderOpen, null, Modifier.size(18.dp)) })
+                    FilterChip(
+                        selected = strictLock,
+                        onClick = { toggleStrictLock() },
+                        label = {
+                            Text(
+                                if (Lang.en) (if (strictLock) "Source lock · Locked" else "Source lock · Smart")
+                                else (if (strictLock) "قفل المصادر · مقفّل" else "قفل المصادر · ذكي"),
+                            )
+                        },
+                        leadingIcon = {
+                            Icon(
+                                if (strictLock) Icons.Outlined.Lock else Icons.Outlined.LockOpen,
+                                contentDescription = if (Lang.en) "Source lock" else "قفل المصادر",
+                                modifier = Modifier.size(16.dp),
+                            )
+                        },
+                    )
+                }
             }
         }
         if (showLib) SourceLibrary(workspaceId, preview) { showLib = false }
@@ -674,27 +1967,81 @@ fun ChatScreen(preview: Boolean, draft: String = "", sample: List<Msg> = emptyLi
                     Text(fmtTime(sn.optLong("createdAt")) + " · " + (sn.optJSONArray("modifiedPaths")?.length() ?: 0) + " " + tr(R.string.dv_files), color = Muted, fontSize = 12.sp) }
                 TextButton({ if (!preview) scope.launch { runCatching { Backend.call("/api/developer/rollback", JSONObject().put("workspaceId", workspaceId).put("snapshotId", sn.optString("id"))) }
                     .onSuccess { msgs.add(Msg("assistant", it.optString("message").ifBlank { tr(R.string.dv_rolled) })); snaps = null }.onFailure { e -> android.widget.Toast.makeText(ctx, e.message, android.widget.Toast.LENGTH_SHORT).show() } } }) { Text(tr(R.string.dv_rollback)) } } } } }) }
-        if (showSources) AgentSourcesSheet(agentSources, { remoteId?.let { id -> if (!preview) scope.launch { runCatching { Backend.fsPatch("chats", id, JSONObject().put("sources", org.json.JSONArray(agentSources.toList())).put("updatedAt", System.currentTimeMillis())) } } } }) { showSources = false }
-        if (showMemory) AgentMemorySheet(preview) { showMemory = false }
+        if (showSources) AgentSourcesSheet(agentSources, saveAgentSources, { showSources = false }, onLaunchWithSources = { prompt -> agentTab = "chat"; send(prompt) })
+        if (showMemory) AgentMemorySheet(preview, { showMemory = false }, brandContext = agentMissions.firstOrNull()?.optJSONObject("brandContext"))
         BuildPub.chatPrompt?.let { pr -> LaunchedEffect(pr) { if (!busy) { BuildPub.chatPrompt = null; send(pr) } } }
-        // Website UiChatPanel: «إنشاء من قالب» carousel sits above the Build composer when the thread is empty.
-        if (build && msgs.isEmpty()) BuildTemplateStrip { input = it }
-        Composer(input, { input = it }, busy && !detached, studio, mode, { mode = it; decidedMode = null }, tier, { tier = it }, onAttach = { picker.launch(arrayOf(if (studio?.id == "dev") "*/*" else "*/*")) },
-            tiers = if (build) listOf("Naje Core" to "core") else TIERS,
-            menu = if (studio?.id == "agent") listOf(MenuGroup(null, listOf(MenuRow(GithubMark(), if (Lang.en) "Import from GitHub" else "استورد من GitHub",
-                if (Lang.en) "Pick a repo and branch; Naje continues on it" else "اختار مستودع وفرع، وناجي بيكمّل عليه") { BuildPub.sheet = "gh-import" }))) else emptyList(),
-            autoMode = autoMode, glass = studio?.id == "agent" || studio?.id == "dev", holdSend = attachments.any { it.loading },
-            liveHint = if (build && busy) buildLiveActivity(workerId) else "",
+        if (studio?.id != "agent" || agentTab == "chat") {
+        // Website UiChatPanel: «إنشاء من قالب» carousel sits above the Naje Build / UI Design composer when the thread is empty.
+        if ((isBuild && msgs.isEmpty() && !BuildProjects.hasAny) || (isUiDesign && msgs.isEmpty())) BuildTemplateStrip { input = it }
+        if (isAgent && agentSources.isNotEmpty()) {
+            AgentSourcesComposerTray(
+                sources = agentSources.toList(),
+                onRemove = { agentSources.remove(it); saveAgentSources() },
+                onOpenSources = { agentTab = "sources" },
+            )
+        }
+        if (isBlackBubbleStudio && busy && msgs.lastOrNull()?.role != "assistant") {
+            Row(
+                Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp, vertical = 4.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.Start,
+            ) {
+                AgentThinkingIcon(
+                    section = if (isBuild) "build" else "agent",
+                    running = true,
+                    thought = WorkLive.log,
+                    stepLabels = BgTasks.items.firstOrNull { it.status == "running" }?.lines.orEmpty(),
+                )
+            }
+        }
+        Composer(input, { input = it }, busy && !detached, studio, mode, { mode = it; decidedMode = null }, tier, { tier = it }, onAttach = { picker.launch(arrayOf("*/*")) },
+            onAttachUris = ::attachUris,
+            tiers = if (isDeveloper) DEV_TIERS else if (isBuild || isUiDesign || isAgent) listOf("Naje Core" to "core", "Naje Max" to "max") else TIERS,
+            tierChipLabel = if (isDeveloper) devTierChipLabel(tier.first, thinkingLevel) else null,
+            onTierChipClick = if (isDeveloper) ({ showModelSheet = true }) else null,
+            menu = when (studio?.id) {
+                "build" -> listOf(MenuGroup(null, listOf(MenuRow(GithubMark(), if (Lang.en) "Import from GitHub" else "استورد من GitHub",
+                    if (Lang.en) "Pick a repo and branch; Naje continues on it" else "اختار مستودع وفرع، وناجي بيكمّل عليه") { BuildPub.sheet = "gh-import" })))
+                "source" -> listOf(MenuGroup(null, listOf(MenuRow(
+                    if (strictLock) Icons.Outlined.Lock else Icons.Outlined.LockOpen,
+                    if (Lang.en) (if (strictLock) "Source lock (Locked)" else "Source lock (Smart)") else (if (strictLock) "قفل المصادر (مقفّل)" else "قفل المصادر (ذكي)"),
+                    if (strictLock) (if (Lang.en) "Answers stay strictly inside attached sources" else "الإجابة محصورة بالمصادر المرفقة بس")
+                    else (if (Lang.en) "Smart access: pulls sources when needed and answers general questions" else "وصول ذكي: بيسحب من المصادر وقت الحاجة وبيجاوب الأسئلة العامة"),
+                    on = strictLock,
+                ) { toggleStrictLock() })))
+                else -> emptyList()
+            },
+            autoMode = autoMode, glass = isBuildOrUi || isAgent || isDeveloper, holdSend = attachments.any { it.loading || it.error != null },
+            liveHint = if ((isBuildOrUi || isAgent || isDeveloper) && busy) activeMissionLiveStatus.ifBlank { liveToolLabel }.ifBlank { buildLiveActivity(workerId) } else "",
+            najeComputer = if (isBuildOrUi || isAgent || isDeveloper) najeComputer else null,
+            onSendComputerPrompt = if (isBuildOrUi || isAgent || isDeveloper) ({ msg -> najeComputer.enabled = true; send(msg) }) else null,
             onStop = {
                 stopReq = true
-                held.clear(); detached = false
+                held.clear(); clearPendingUsers(); detached = false
                 val id = workerId
                 scope.launch { id?.let { BgTasks.items.firstOrNull { t -> t.id == it }?.stop?.let { s -> runCatching { s() } } } }
                 id?.let { BgTasks.finish(it, "cancelled") }
                 turnJob?.cancel()
+                if (isBuild) BuildPub.working = false
+                liveMission = null; activeMissionTitle = ""; activeMissionLiveStatus = ""; cancellingMission = false
                 busy = false
-                msgs.add(Msg("assistant", if (Lang.en) "Stopped." else "وقّفت.", kind = "note"))
             }) { send(input) }
+        }
+        if (showModelSheet && (isDeveloper || studio?.id == "source")) {
+            NajeModelThinkingSheet(
+                sourceMode = studio?.id == "source",
+                strictLock = strictLock,
+                onToggleStrictLock = if (studio?.id == "source") ({ toggleStrictLock() }) else null,
+                selectedTier = tier,
+                onSelectTier = { tier = it },
+                thinkingLevel = thinkingLevel,
+                onSelectThinking = ::pickThinkingLevel,
+                onDismiss = { showModelSheet = false },
+            )
+        }
+    }
     }
     }
 }
@@ -702,8 +2049,9 @@ fun ChatScreen(preview: Boolean, draft: String = "", sample: List<Msg> = emptyLi
 @Composable
 @OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
 fun EmptyChat(studio: Studio?, modifier: Modifier, pick: (String) -> Unit) {
-    // Website UiChatPanel empty: hammer + «ابني التطبيق». Templates sit above the composer (BuildTemplateStrip).
-    if (studio?.id == "agent" || studio?.id == "dev") { BuildEmptyHome(modifier); return }
+    // Only Naje Build uses BuildEmptyHome (Hammer + «ابني التطبيق» + previous Build projects).
+    // Agent, Developer, and UI Design each render their own title, description, and starters.
+    if (studio?.id == "build") { BuildEmptyHome(modifier); return }
     Column(modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(24.dp), verticalArrangement = Arrangement.Center) {
         Spacer(Modifier.height(14.dp))
         Text(studio?.name ?: tr(R.string.s_a1c067e9), style = MaterialTheme.typography.headlineSmall, color = Ink)
@@ -712,9 +2060,16 @@ fun EmptyChat(studio: Studio?, modifier: Modifier, pick: (String) -> Unit) {
         Spacer(Modifier.height(24.dp))
         val starters = studio?.starters ?: listOf(tr(R.string.s_97f49e10), tr(R.string.s_bc739e81), tr(R.string.s_5b601efa))
         starters.forEach {
-            Surface(onClick = { pick(it) }, shape = RoundedCornerShape(12.dp), border = BorderStroke(1.dp, Line), color = MaterialTheme.colorScheme.surface,
-                modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp).heightIn(min = 52.dp)) {
-                Box(Modifier.padding(16.dp, 14.dp), contentAlignment = Alignment.CenterStart) { Text(it, color = Ink, style = MaterialTheme.typography.bodyMedium) } }
+            Box(
+                Modifier
+                    .fillMaxWidth()
+                    .padding(vertical = 5.dp)
+                    .heightIn(min = 52.dp)
+                    .najeEmptyCard(14.dp)
+                    .clickable { pick(it) }
+                    .padding(horizontal = 16.dp, vertical = 14.dp),
+                contentAlignment = Alignment.CenterStart,
+            ) { Text(it, color = Ink, style = MaterialTheme.typography.bodyMedium) }
         }
     }
 }
@@ -735,50 +2090,87 @@ fun modeSub(m: String): String = when (m) {
 @Composable
 fun Composer(input: String, onInput: (String) -> Unit, busy: Boolean, studio: Studio?, mode: String, onMode: (String) -> Unit,
              tier: Pair<String, String?>, onTier: (Pair<String, String?>) -> Unit, onAttach: () -> Unit = {}, tiers: List<Pair<String, String?>> = TIERS,
-             menu: List<MenuGroup> = emptyList(), note: String? = null, modeRows: Boolean = true, autoMode: String? = null, glass: Boolean = false, solid: Boolean = false, holdSend: Boolean = false, liveHint: String = "", onStop: (() -> Unit)? = null, onSend: () -> Unit) {
+             menu: List<MenuGroup> = emptyList(), note: String? = null, modeRows: Boolean = true, autoMode: String? = null, glass: Boolean = false, solid: Boolean = false, holdSend: Boolean = false, liveHint: String = "", onStop: (() -> Unit)? = null, onAttachUris: ((List<Uri>) -> Unit)? = null,
+             tierChipLabel: String? = null, onTierChipClick: (() -> Unit)? = null, najeComputer: NajeComputerState? = null, onSendComputerPrompt: ((String) -> Unit)? = null, onSend: () -> Unit) {
     // t413u: an uncluttered box. Text on top; one tool row: visual LEFT send + mic, visual RIGHT model chip + "+". Everything else is in the + sheet.
     LaunchedEffect(input.isNotBlank()) { if (input.isNotBlank()) Backend.warm() }   // warm the server while the user types
+    val ctx = LocalContext.current
     var tierMenu by remember { mutableStateOf(false) }
     var sheet by remember { mutableStateOf(PreviewFlags.sub == "plus" || PreviewFlags.sub == "empty-plus") }
     var buildPlus by remember { mutableStateOf(false) }
     var linkDlg by remember { mutableStateOf(false) }
-    // Website plus menu: Camera / Gallery / Files open the system pickers; Skills / Links inject into the box.
-    val camLauncher = rememberLauncherForActivityResult(ActivityResultContracts.TakePicturePreview()) { if (it != null) onAttach() }
-    val galLauncher = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { if (it != null) onAttach() }
-    val fileLauncher = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { if (it.isNotEmpty()) onAttach() }
-    val inkOn = W.ink; val mute = W.muted
-    val hasText = input.isNotBlank()
-    val ready = hasText && (!holdSend || busy)
-    val speech = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { res ->
-        val said = res.data?.getStringArrayListExtra(android.speech.RecognizerIntent.EXTRA_RESULTS)?.firstOrNull().orEmpty()
-        if (said.isNotBlank()) onInput(if (input.isBlank()) said else input.trimEnd() + " " + said)
+    // Website plus menu: Full-screen CameraX / Gallery (PickVisualMedia) / Files; Skills / Links inject into the box.
+    var showFullScreenCamera by remember { mutableStateOf(false) }
+    val camPerm = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+        if (granted) showFullScreenCamera = true
+        else android.widget.Toast.makeText(ctx, if (Lang.en) "Allow camera permission from Settings" else "لازم تسمح للكاميرا من الإعدادات", android.widget.Toast.LENGTH_SHORT).show()
     }
+    fun openCamera() {
+        if (androidx.core.content.ContextCompat.checkSelfPermission(ctx, android.Manifest.permission.CAMERA) == android.content.pm.PackageManager.PERMISSION_GRANTED) showFullScreenCamera = true
+        else camPerm.launch(android.Manifest.permission.CAMERA)
+    }
+    val galLauncher = rememberLauncherForActivityResult(ActivityResultContracts.PickMultipleVisualMedia()) { uris -> if (uris.isNotEmpty()) onAttachUris?.invoke(uris) ?: onAttach() }
+    val fileLauncher = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { if (it.isNotEmpty()) onAttachUris?.invoke(it) ?: onAttach() }
+    val inkOn = W.ink; val mute = W.muted
+    val dictation = rememberNajeDictation(input, onInput)
+    val hasInterim = dictation.interimText.isNotBlank()
+    val displayInput = if (hasInterim) joinDictationText(input, dictation.interimText) else input
+    val interimStart = if (hasInterim) (displayInput.length - dictation.interimText.trim().length).coerceAtLeast(0) else -1
+    val interimVisual = remember(interimStart, hasInterim, mute) {
+        if (hasInterim && interimStart >= 0) DictationInterimVisualTransformation(interimStart, mute)
+        else androidx.compose.ui.text.input.VisualTransformation.None
+    }
+    val hasText = displayInput.isNotBlank()
+    val ready = hasText && !holdSend
     val modes = studio?.modes ?: emptyList()
     val picked = modeRows && modes.isNotEmpty() && mode != (autoMode ?: modes.first())
-    Column(Modifier.fillMaxWidth().padding(start = 12.dp, end = 12.dp, bottom = 12.dp, top = 10.dp)) {
-        BgTaskDock(Modifier.padding(start = 4.dp))
+    Column(Modifier.fillMaxWidth().background(Color.Transparent).padding(start = 12.dp, end = 12.dp, bottom = 12.dp, top = 10.dp)) {
         // Compact context line (cost before start, a chosen mode). Tapping it opens the same + sheet.
         val ctxLine = listOfNotNull(if (picked) mode else null, note).joinToString("  ·  ")
         if (ctxLine.isNotBlank()) Text(ctxLine, Modifier.padding(start = 8.dp, end = 8.dp, bottom = 6.dp).clip(RoundedCornerShape(8.dp)).clickable { sheet = true }.padding(horizontal = 4.dp, vertical = 2.dp),
             color = W.icon, fontSize = 11.sp, fontWeight = FontWeight.Medium, maxLines = 1)
-        val fill = Tile
-        // Naje Build box = the website's Build composer (NajeAgent/NajeDeveloper): rounded-2xl white box, soft shadow,
-        // rounded-xl send square (Agent: #16141f with the gold arrow). Order stays the owner's: send+mic LEFT, chip + "+" RIGHT.
-        val buildBox = studio?.id == "agent" || studio?.id == "dev"
-        // Website UiChatPanel Build composer: soft #f4f4f7 well, zinc-900 rounded-xl send (no gold), «اكتب للبناء...».
-        val buildFill = if (buildBox) (if (IsDark) Color(0xFF131620) else Color(0xFFF4F4F7)) else fill
-        Surface(color = if (buildBox) buildFill else (if (IsDark) Color(0xFF18181B) else Color.White), shape = RoundedCornerShape(if (buildBox) 22.dp else 28.dp), border = BorderStroke(1.dp, if (IsDark) androidx.compose.ui.graphics.Color.White.copy(alpha = .14f) else androidx.compose.ui.graphics.Color(0xFFC8C8D0)), shadowElevation = if (glass) 10.dp else 14.dp) {
-            Column(Modifier.fillMaxWidth()) {
-                Box(Modifier.fillMaxWidth()) {
+        val buildBox = studio?.id == "build" || studio?.id == "uidesign"
+        var wellFocused by remember { mutableStateOf(false) }
+        val inputScroll = rememberScrollState()
+        LaunchedEffect(input.length, input.count { it == '\n' }) {
+            if (input.contains('\n')) {
+                kotlinx.coroutines.yield()
+                inputScroll.scrollTo(inputScroll.maxValue)
+            }
+        }
+        Column(
+            Modifier
+                .fillMaxWidth()
+                .onFocusChanged { wellFocused = it.hasFocus }
+                .najeComposerGlass(radius = if (buildBox) 22.dp else 26.dp, focused = wellFocused)
+                .animateContentSize(),
+        ) {
+                if (najeComputer != null) {
+                    NajeComputerChip(
+                        enabled = najeComputer.enabled,
+                        onDisable = { najeComputer.turnOff() },
+                        onOpenDesktop = { najeComputer.openDesktop(ctx, onSendPrompt = onSendComputerPrompt) },
+                        modifier = Modifier.padding(start = 12.dp, end = 12.dp, top = 8.dp),
+                    )
+                }
+                Box(Modifier.fillMaxWidth().heightIn(min = 52.dp, max = 148.dp).verticalScroll(inputScroll)) {
                 if (buildBox && !hasText && (busy || liveHint.isNotBlank())) {
                     WhileWorkingInk(liveHint.ifBlank { buildLiveActivity() }, Modifier.padding(horizontal = 14.dp, vertical = 14.dp))
                 }
-                TextField(input, onInput, Modifier.fillMaxWidth().heightIn(min = 52.dp, max = 140.dp).padding(horizontal = 6.dp, vertical = 2.dp),
+                TextField(
+                    value = displayInput,
+                    onValueChange = { next ->
+                        if (dictation.active || hasInterim) dictation.cancel()
+                        onInput(next)
+                    },
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = 6.dp, vertical = 2.dp),
                     placeholder = { if (!(buildBox && !hasText && (busy || liveHint.isNotBlank()))) Text(when {
-                        buildBox -> if (Lang.en) "Write to build..." else "اكتب للبناء..."
+                        studio?.id == "build" -> if (Lang.en) "Write to build..." else "اكتب للبناء..."
+                        studio?.id == "uidesign" -> if (Lang.en) "Describe the UI to design..." else "صف الواجهة لتصميمها..."
                         else -> studio?.inputLabel ?: (if (Lang.en) "Message Naje" else "اكتب لناجي")
                     }, color = mute) },
-                    maxLines = 6,
+                    maxLines = Int.MAX_VALUE,
+                    visualTransformation = interimVisual,
                     colors = TextFieldDefaults.colors(
                         focusedContainerColor = androidx.compose.ui.graphics.Color.Transparent,
                         unfocusedContainerColor = androidx.compose.ui.graphics.Color.Transparent,
@@ -789,50 +2181,99 @@ fun Composer(input: String, onInput: (String) -> Unit, busy: Boolean, studio: St
                 // FINAL owner layout (absolute, never flips): visual LEFT = send, mic; visual RIGHT = model chip, +.
                 androidx.compose.runtime.CompositionLocalProvider(androidx.compose.ui.platform.LocalLayoutDirection provides androidx.compose.ui.unit.LayoutDirection.Ltr) {
                 Row(Modifier.fillMaxWidth().padding(start = 8.dp, end = 8.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                    val showTalk = !hasText && !busy && Caps.live
-                    val showStop = busy && !hasText
-                    val face = when { showTalk -> "talk"; showStop -> "stop"; ready -> "go"; else -> "idle" }
+                    val showTalk = !hasText && !dictation.active && !busy && studio == null
+                    val face = when { showTalk -> "talk"; ready -> "go"; else -> "idle" }
                     val view = androidx.compose.ui.platform.LocalView.current
                     PopSwap(face) {
                     val sendShape = if (buildBox) RoundedCornerShape(12.dp) else CircleShape
                     val sendBg = W.ink
                     val sendFg = W.inverse
-                    Box(Modifier.size(if (buildBox) 36.dp else 36.dp).pressScale(.92f).clip(sendShape).background(if (showTalk || showStop || ready) sendBg else if (buildBox) (if (IsDark) Color(0xFF27272A) else Color(0xFFE4E4E7)) else W.zinc100).clickable(enabled = showTalk || showStop || ready) {
+                    Box(Modifier.size(36.dp).pressScale(.92f).clip(sendShape).background(if (showTalk || ready) sendBg else if (buildBox) (if (IsDark) Color(0xFF27272A) else Color(0xFFE4E4E7)) else W.zinc300).clickable(enabled = showTalk || ready) {
                         when {
                             showTalk -> LiveCall.open = true
-                            showStop -> onStop?.invoke() ?: onSend()
-                            else -> { Haptic.confirm(view); onSend() }
+                            else -> {
+                                if (dictation.active) dictation.commitAndStop()
+                                Haptic.confirm(view); onSend()
+                            }
                         }
                     }, contentAlignment = Alignment.Center) {
                         when {
                             showTalk -> Icon(NajeCallWave, if (Lang.en) "Call" else "مكالمة", tint = sendFg, modifier = Modifier.size(18.dp))
-                            showStop -> Box(Modifier.size(10.dp).clip(RoundedCornerShape(2.dp)).background(sendFg))
-                            else -> Icon(if (buildBox) LuArrowUpBold else LuArrowUp, if (Lang.en) "Send" else "إرسال", tint = if (ready || buildBox) sendFg else mute, modifier = Modifier.size(if (buildBox) 20.dp else 18.dp))
+                            else -> Icon(if (buildBox) LuArrowUpBold else LuArrowUp, if (Lang.en) "Send" else "إرسال", tint = if (ready || buildBox) sendFg else Color.White, modifier = Modifier.size(if (buildBox) 20.dp else 18.dp))
                         }
                     }
                     }
                     Spacer(Modifier.width(4.dp))
-                    if (buildBox) {
-                        Box(Modifier.size(36.dp).clip(RoundedCornerShape(12.dp)).background(if (IsDark) Color(0xFF18181B) else Color.White)
-                            .border(1.dp, if (IsDark) Color(0xFF27272A) else Color(0xFFE4E4E7), RoundedCornerShape(12.dp))
-                            .clickable {
-                                val i = Intent(android.speech.RecognizerIntent.ACTION_RECOGNIZE_SPEECH)
-                                    .putExtra(android.speech.RecognizerIntent.EXTRA_LANGUAGE_MODEL, android.speech.RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
-                                    .putExtra(android.speech.RecognizerIntent.EXTRA_LANGUAGE, if (Lang.en) "en" else "ar")
-                                runCatching { speech.launch(i) }
-                            }, contentAlignment = Alignment.Center) {
-                            Icon(LuMic, if (Lang.en) "Voice" else "صوت", tint = W.zinc700, modifier = Modifier.size(18.dp)) }
-                    } else WebTool({
-                            val i = Intent(android.speech.RecognizerIntent.ACTION_RECOGNIZE_SPEECH)
-                                .putExtra(android.speech.RecognizerIntent.EXTRA_LANGUAGE_MODEL, android.speech.RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
-                                .putExtra(android.speech.RecognizerIntent.EXTRA_LANGUAGE, if (Lang.en) "en" else "ar")
-                            runCatching { speech.launch(i) }
-                        }) { Icon(LuMic, if (Lang.en) "Voice" else "صوت", tint = W.icon, modifier = Modifier.size(18.dp)) }
+                    val micActive = dictation.active
+                    val micScale by androidx.compose.animation.core.animateFloatAsState(
+                        targetValue = if (micActive) (1f + dictation.level * 0.14f) else 1f,
+                        animationSpec = androidx.compose.animation.core.tween(90),
+                        label = "chatMicPulse",
+                    )
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        if (buildBox) {
+                            Box(
+                                Modifier
+                                    .size(36.dp)
+                                    .graphicsLayer { scaleX = micScale; scaleY = micScale }
+                                    .clip(RoundedCornerShape(12.dp))
+                                    .background(if (micActive) Color(0xFFEF4444) else (if (IsDark) Color(0xFF18181B) else Color.White))
+                                    .border(1.dp, if (micActive) Color(0xFFEF4444) else (if (IsDark) Color(0xFF27272A) else Color(0xFFE4E4E7)), RoundedCornerShape(12.dp))
+                                    .pointerInput(micActive) {
+                                        detectTapGestures(
+                                            onLongPress = { if (!micActive) dictation.toggleLanguage() },
+                                            onTap = { dictation.toggle() },
+                                        )
+                                    }
+                                    .semantics { contentDescription = if (micActive) (if (Lang.en) "Stop dictation" else "إيقاف الإملاء") else (if (Lang.en) "Voice dictation" else "إملاء صوتي") },
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                when {
+                                    micActive && dictation.connecting -> CircularProgressIndicator(Modifier.size(15.dp), color = Color.White, strokeWidth = 2.dp)
+                                    micActive -> Icon(LuSquare, null, tint = Color.White, modifier = Modifier.size(12.dp))
+                                    else -> Icon(LuMic, if (Lang.en) "Voice" else "صوت", tint = W.zinc700, modifier = Modifier.size(18.dp))
+                                }
+                            }
+                        } else {
+                            Box(
+                                Modifier
+                                    .size(36.dp)
+                                    .graphicsLayer { scaleX = micScale; scaleY = micScale }
+                                    .clip(CircleShape)
+                                    .background(if (micActive) Color(0xFFEF4444) else Color.Transparent)
+                                    .pointerInput(micActive) {
+                                        detectTapGestures(
+                                            onLongPress = { if (!micActive) dictation.toggleLanguage() },
+                                            onTap = { dictation.toggle() },
+                                        )
+                                    }
+                                    .semantics { contentDescription = if (micActive) (if (Lang.en) "Stop dictation" else "إيقاف الإملاء") else (if (Lang.en) "Voice dictation" else "إملاء صوتي") },
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                when {
+                                    micActive && dictation.connecting -> CircularProgressIndicator(Modifier.size(15.dp), color = Color.White, strokeWidth = 2.dp)
+                                    micActive -> Icon(LuSquare, null, tint = Color.White, modifier = Modifier.size(12.dp))
+                                    else -> Icon(LuMic, if (Lang.en) "Voice" else "صوت", tint = W.icon, modifier = Modifier.size(18.dp))
+                                }
+                            }
+                        }
+                        if (micActive) {
+                            Text(
+                                text = if (dictation.connecting) (if (Lang.en) "Connecting…" else "يتصل…") else (if (Lang.en) "Listening…" else "يستمع…"),
+                                color = Color(0xFFEF4444),
+                                fontSize = 11.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                maxLines = 1,
+                            )
+                        }
+                    }
                     Spacer(Modifier.weight(1f))
                     if (buildBox) {
-                        // Website: Build/Plan pill (Hammer) then rounded-xl + button. Owner layout: these stay visual RIGHT.
-                        val planLabel = tr(R.string.s_8fc75cd7)
-                        val isPlan = mode == planLabel
+                        // Build/UI Design pill then rounded-xl + button. Owner layout: these stay visual RIGHT.
+                        val planLabel = if (Lang.en) "Plan" else "تخطيط"
+                        val isPlan = mode == planLabel || mode == tr(R.string.s_8fc75cd7)
+                        val primaryLabel = if (studio?.id == "uidesign") (if (Lang.en) "Design" else "تصميم") else (if (Lang.en) "Build" else "بناء")
+                        val pillIcon = if (studio?.id == "uidesign") LuLayoutPanel else LuHammer
                         var modeOpen by remember { mutableStateOf(false) }
                         Box {
                             Row(Modifier.height(32.dp).clip(RoundedCornerShape(12.dp)).background(if (IsDark) Color(0xFF18181B) else Color.White)
@@ -840,13 +2281,13 @@ fun Composer(input: String, onInput: (String) -> Unit, busy: Boolean, studio: St
                                 .clickable { modeOpen = true }.padding(horizontal = 10.dp), verticalAlignment = Alignment.CenterVertically) {
                                 Text("▼", color = mute, fontSize = 9.sp)
                                 Spacer(Modifier.width(4.dp))
-                                Text(if (isPlan) "Plan" else "Build", color = W.zinc700, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                                Text(if (isPlan) planLabel else primaryLabel, color = W.zinc700, fontSize = 12.sp, fontWeight = FontWeight.Bold)
                                 Spacer(Modifier.width(4.dp))
-                                Icon(LuHammer, null, Modifier.size(14.dp), tint = W.zinc700)
+                                Icon(pillIcon, null, Modifier.size(14.dp), tint = W.zinc700)
                             }
                             DropdownMenu(modeOpen, { modeOpen = false }) {
-                                DropdownMenuItem({ Text("Build (بناء)") }, { onMode(modes.firstOrNull { it != planLabel } ?: modes.firstOrNull() ?: mode); modeOpen = false })
-                                DropdownMenuItem({ Text("Plan (تخطيط)") }, { onMode(planLabel); modeOpen = false })
+                                DropdownMenuItem({ Text(primaryLabel) }, { onMode(primaryLabel); modeOpen = false })
+                                DropdownMenuItem({ Text(planLabel) }, { onMode(planLabel); modeOpen = false })
                             }
                         }
                         Spacer(Modifier.width(6.dp))
@@ -858,8 +2299,8 @@ fun Composer(input: String, onInput: (String) -> Unit, busy: Boolean, studio: St
                                 Icon(LuPlus, if (Lang.en) "Options" else "خيارات", tint = if (buildPlus) W.inverse else W.zinc700, modifier = Modifier.size(18.dp).then(if (buildPlus) Modifier else Modifier))
                             }
                             BuildPlusPopup(buildPlus, { buildPlus = false },
-                                onCamera = { buildPlus = false; runCatching { camLauncher.launch(null) }.onFailure { onAttach() } },
-                                onGallery = { buildPlus = false; galLauncher.launch("image/*") },
+                                onCamera = { buildPlus = false; openCamera() },
+                                onGallery = { buildPlus = false; galLauncher.launch(androidx.activity.result.PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) },
                                 onFiles = { buildPlus = false; fileLauncher.launch(arrayOf("text/*", "application/json", "text/html", "text/css", "text/javascript", "application/javascript", "*/*")) },
                                 onSkills = {
                                     buildPlus = false
@@ -867,15 +2308,18 @@ fun Composer(input: String, onInput: (String) -> Unit, busy: Boolean, studio: St
                                         else "ابنِ تطبيقاً باستخدام تقنية Three.js & Canvas 3D: أنشئ مشهد 3D متطور باستخدام Three.js مع إضاءات وظلال حركية وكاميرا قابلة للتدوير."
                                     onInput(if (input.isBlank()) inj else (input.trimEnd() + "\n\n" + inj))
                                 },
-                                onLinks = { buildPlus = false; linkDlg = true })
+                                onLinks = { buildPlus = false; linkDlg = true },
+                                najeComputer = najeComputer?.enabled == true,
+                                najeComputerEligible = najeComputer?.eligible == true,
+                                onNajeComputer = najeComputer?.let { nc -> { buildPlus = false; nc.openDesktop(ctx, onSendPrompt = onSendComputerPrompt) } })
                         }
                     } else {
-                        if (tiers.size > 1) Box {
-                            Row(Modifier.height(32.dp).clip(CircleShape).clickable { tierMenu = true }.padding(horizontal = 10.dp), verticalAlignment = Alignment.CenterVertically) {
-                                Text(tier.first, color = W.icon, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
+                        if (tiers.size > 1 || tierChipLabel != null) Box {
+                            Row(Modifier.height(32.dp).clip(CircleShape).clickable { onTierChipClick?.invoke() ?: run { tierMenu = true } }.padding(horizontal = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+                                Text(tierChipLabel ?: tier.first, color = W.icon, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
                                 Icon(LuChevronDown, null, Modifier.padding(start = 2.dp).size(14.dp), tint = mute)
                             }
-                            DropdownMenu(tierMenu, { tierMenu = false }) { tiers.forEach { t -> DropdownMenuItem({ Text(t.first) }, { onTier(t); tierMenu = false }) } }
+                            if (onTierChipClick == null) DropdownMenu(tierMenu, { tierMenu = false }) { tiers.forEach { t -> DropdownMenuItem({ Text(t.first) }, { onTier(t); tierMenu = false }) } }
                         }
                         Spacer(Modifier.width(2.dp))
                         Box { WebTool({ sheet = true }) { Icon(LuPlus, if (Lang.en) "Options" else "خيارات", tint = W.ink, modifier = Modifier.size(20.dp)) }
@@ -885,6 +2329,18 @@ fun Composer(input: String, onInput: (String) -> Unit, busy: Boolean, studio: St
                 }
             }
         }
+    if (showFullScreenCamera) {
+        NajeFullScreenCamera(
+            onCaptured = { uri, _ ->
+                showFullScreenCamera = false
+                onAttachUris?.invoke(listOf(uri)) ?: onAttach()
+            },
+            onOpenGallery = {
+                showFullScreenCamera = false
+                galLauncher.launch(androidx.activity.result.PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
+            },
+            onDismiss = { showFullScreenCamera = false },
+        )
     }
     if (linkDlg) BuildLinkDialog(onConfirm = { url ->
         val inj = if (Lang.en) "Draw from this reference URL and build a similar app: $url" else "استلهم واجهات وهيكل هذا الرابط وابنِ تطبيقاً مشابهاً: $url"
@@ -892,7 +2348,23 @@ fun Composer(input: String, onInput: (String) -> Unit, busy: Boolean, studio: St
     }, onDismiss = { linkDlg = false })
     if (sheet) {
         val groups = buildList {
-            add(MenuGroup(null, listOf(MenuRow(LuPaperclip, if (Lang.en) "Add files or photos" else "أرفق ملفات أو صور", if (Lang.en) "Images, PDFs, docs, code" else "صور، PDF، مستندات، أو كود") { sheet = false; onAttach() })))
+            add(MenuGroup(null, buildList {
+                add(MenuRow(Icons.Outlined.Image, if (Lang.en) "Photo album" else "الألبوم", if (Lang.en) "Choose from photo gallery" else "اختر صوراً من معرض الصور") {
+                    sheet = false
+                    galLauncher.launch(androidx.activity.result.PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
+                })
+                add(MenuRow(Icons.Outlined.PhotoCamera, if (Lang.en) "Open camera" else "فتح الكاميرا", if (Lang.en) "Take a photo" else "التقط صورة بالكاميرا") {
+                    sheet = false
+                    openCamera()
+                })
+                add(MenuRow(LuPaperclip, if (Lang.en) "Attach a file" else "إرفاق ملف", if (Lang.en) "PDFs, docs, or code" else "PDF، مستندات، أو كود") {
+                    sheet = false
+                    onAttach()
+                })
+                if (najeComputer != null && menu.none { g -> g.rows.any { it.title == NajeComputerCopy.label } }) {
+                    add(najeComputerMenuRow(najeComputer, ctx, onSendPrompt = onSendComputerPrompt))
+                }
+            }))
             if (modeRows && modes.size > 1) add(MenuGroup(if (Lang.en) "How should Naje work?" else "كيف بدك ناجي يشتغل؟", (autoMode?.let { a -> listOf(MenuRow(LuSparkles, "$a (الافتراضي)".let { if (Lang.en) "$a (default)" else it },
                 if (Lang.en) "Naje picks plan, chat or run from your message" else "ناجي بيقرّر من رسالتك: خطة، محادثة، أو تنفيذ", on = mode == a) { onMode(a); sheet = false }) } ?: emptyList()) + modes.mapIndexed { k, m ->
                 MenuRow(when (m) { tr(R.string.s_8fc75cd7) -> Icons.Outlined.Checklist; tr(R.string.s_7651effd) -> Icons.Outlined.PlayArrow; tr(R.string.s_f73ee1fe) -> Icons.Outlined.RateReview; else -> Icons.Outlined.ChatBubbleOutline },
@@ -905,12 +2377,14 @@ fun Composer(input: String, onInput: (String) -> Unit, busy: Boolean, studio: St
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable fun ComposerSheet(groups: List<MenuGroup>, note: String?, dismiss: () -> Unit) {
-    ModalBottomSheet(dismiss, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true), containerColor = Paper, dragHandle = { NajeGrabber() }) {
+    val sheetBg = if (IsDark) Color(0xFF1C1C20) else Color(0xFFEAEBF0)
+    val rowBg = if (IsDark) Color(0xFF25252B) else Color(0xFFE0E1E7)
+    ModalBottomSheet(dismiss, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true), containerColor = sheetBg, dragHandle = { NajeGrabber() }) {
         Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 20.dp).padding(bottom = 24.dp)) {
             groups.forEach { g ->
                 g.title?.let { Text(it, Modifier.padding(start = 4.dp, top = 14.dp, bottom = 8.dp), color = W.muted, fontSize = 12.sp, fontWeight = FontWeight.Bold) }
                 g.rows.forEach { r ->
-                    Row(Modifier.fillMaxWidth().padding(bottom = 8.dp).clip(RoundedCornerShape(16.dp)).background(Tile).border(if (r.on) 1.5.dp else 1.dp, if (r.on) Ink else Line, RoundedCornerShape(16.dp))
+                    Row(Modifier.fillMaxWidth().padding(bottom = 8.dp).clip(RoundedCornerShape(16.dp)).background(rowBg).border(if (r.on) 1.5.dp else 1.dp, if (r.on) Ink else Line, RoundedCornerShape(16.dp))
                         .clickable(onClick = r.onClick).padding(horizontal = 14.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
                         Box(Modifier.size(36.dp).clip(RoundedCornerShape(10.dp)).background(W.zinc100), contentAlignment = Alignment.Center) { Icon(r.icon, null, Modifier.size(18.dp), tint = W.ink) }
                         Spacer(Modifier.width(12.dp))
@@ -937,10 +2411,14 @@ private fun WebTool(onClick: () -> Unit, icon: @Composable () -> Unit) {
 @Composable
 @OptIn(ExperimentalFoundationApi::class)
 fun MessageView(m: Msg, busy: Boolean, onQuick: (String) -> Unit, onApprove: () -> Unit, onRegenerate: (() -> Unit)? = null, onEdit: (() -> Unit)? = null, onOpenVideo: (String) -> Unit = {}, onVersions: (() -> Unit)? = null, fav: Boolean? = null, onFav: () -> Unit = {}, voted: String? = null, onVote: (String) -> Unit = {},
-                onBranch: (() -> Unit)? = null, onSearch: (() -> Unit)? = null, balance: Double? = null, buildChrome: Boolean = false) {
+                onBranch: (() -> Unit)? = null, onSearch: (() -> Unit)? = null, balance: Double? = null, buildChrome: Boolean = false,
+                blackBubble: Boolean = false,
+                onRunSandbox: (() -> Unit)? = null, onRollbackSnapshot: ((String) -> Unit)? = null) {
     val ctx = LocalContext.current; val clip = androidx.compose.ui.platform.LocalClipboardManager.current
     val topReq = remember { androidx.compose.foundation.relocation.BringIntoViewRequester() }
     val scopeTop = rememberCoroutineScope()
+    val activeBar = LocalActiveBubbleBar.current
+    val isDark = IsDark
     if (m.role == "user") {
         Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.End) {
             if (m.media.size >= 2) ImageDeck(m.media, alignEnd = true, width = 220.dp)
@@ -951,32 +2429,170 @@ fun MessageView(m: Msg, busy: Boolean, onQuick: (String) -> Unit, onApprove: () 
                 Icon(Icons.Outlined.AttachFile, null, Modifier.size(14.dp), tint = Muted); Spacer(Modifier.width(6.dp)); Text(a.take(30), fontSize = 12.sp, color = Muted) } }
             Row(Modifier.fillMaxWidth().padding(start = 48.dp), horizontalArrangement = Arrangement.End) {
                 // owner: soft grey (UserBubbleBg), not white; r16, 12×20 pad, 15/24.4 — no actions under it (edit/copy live in the long-press sheet).
-                Text(m.text, Modifier.widthIn(max = 320.dp).clip(RoundedCornerShape(16.dp)).background(UserBubbleBg).padding(20.dp, 12.dp), color = Ink, style = MaterialTheme.typography.bodyLarge.copy(textDirection = androidx.compose.ui.text.style.TextDirection.Content)) }
+                Text(m.text, Modifier.widthIn(max = 320.dp).clip(RoundedCornerShape(16.dp)).background(UserBubbleBg).padding(20.dp, 12.dp), color = Ink, style = MaterialTheme.typography.bodyLarge.copy(fontSize = 15.sp, lineHeight = 24.4.sp, fontWeight = FontWeight.Normal, textDirection = androidx.compose.ui.text.style.TextDirection.Content)) }
+            if (m.kind == "pending") {
+                Row(Modifier.padding(top = 4.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Icon(Icons.Outlined.Schedule, null, Modifier.size(12.dp), tint = Muted)
+                    Text(if (Lang.en) "Pending…" else "بانتظار الإرسال…", color = Muted, fontSize = 11.sp)
+                }
+            }
         }
         return
     }
-    Column(Modifier.fillMaxWidth().semantics { contentDescription = tr(R.string.s_766df3f4) }.bringIntoViewRequester(topReq)) {
+    val useBlackBubble = blackBubble && m.kind != "error" && m.kind != "insufficient"
+    val bubbleMod = when {
+        useBlackBubble -> Modifier
+            .padding(end = 24.dp)
+            .widthIn(max = 340.dp)
+            .clip(BlackBubbleShape)
+            .background(BlackBubbleBg)
+            .then(if (isDark) Modifier.border(1.dp, BlackBubbleDarkBorder, BlackBubbleShape) else Modifier)
+            .padding(horizontal = 16.dp, vertical = 12.dp)
+        buildChrome -> Modifier.padding(end = 28.dp).clip(RoundedCornerShape(16.dp)).background(Raised).padding(horizontal = 14.dp, vertical = 10.dp)
+        else -> Modifier.fillMaxWidth()
+    }
+    Column(Modifier.fillMaxWidth().semantics { contentDescription = tr(R.string.s_766df3f4) }.bringIntoViewRequester(topReq), horizontalAlignment = Alignment.Start) {
+        if (useBlackBubble && (m.thought.isNotBlank() || m.steps.isNotEmpty() || (busy && m.text.isBlank()))) {
+            AgentThinkingIcon(
+                section = if (buildChrome) "build" else "agent",
+                running = busy && m.text.isBlank(),
+                thought = m.thought,
+                steps = m.steps,
+                modifier = Modifier.padding(bottom = 4.dp),
+            )
+        }
+        Column(bubbleMod) {
+            CompositionLocalProvider(
+                LocalOnDarkBubble provides useBlackBubble,
+                LocalContentColor provides if (useBlackBubble) Color.White else Ink,
+            ) {
         if (m.kind == "error") Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(MaterialTheme.colorScheme.errorContainer.copy(alpha = .35f)).padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
             Icon(Icons.Outlined.ErrorOutline, null, tint = MaterialTheme.colorScheme.error, modifier = Modifier.size(18.dp)); Spacer(Modifier.width(8.dp))
             Text(m.text, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
             if (onRegenerate != null && !busy) TextButton(onRegenerate) { Text(tr(R.string.ct_retry_btn)) } }
         else if (m.kind == "insufficient") InsufficientCard(Insufficient.parse(m.text) ?: Insufficient(0.0, 0.0, true, false, 0.0, null, null, m.text, m.text))
-        else if (m.kind == "note") CompositionLocalProvider(LocalReply provides onQuick) { RichText(m.text) }
-        else { if (hasTimeline(m)) ThoughtTimeline(m, PreviewFlags.screen == "thinking-open")
-            val ui = parseUi(m.text); if (ui.first.isNotBlank()) CompositionLocalProvider(LocalReply provides onQuick) { RichText(ui.first) }
+        else if (m.kind == "note") CompositionLocalProvider(LocalReply provides onQuick) { RichText(stripRepeatedWelcomeBack(m.text)) }
+        else { if (hasTimeline(m) && !useBlackBubble) ThoughtTimeline(m, PreviewFlags.screen == "thinking-open")
+            val ui = parseUi(stripRepeatedWelcomeBack(m.text)); if (ui.first.isNotBlank()) CompositionLocalProvider(LocalReply provides onQuick) { RichText(ui.first) }
             ui.second?.let { html ->
-                // Website UiChatPanel (type ui): compact «تم بناء التطبيق» card that jumps to رؤية / ملفات.
-                if (buildChrome) BuildResultCard() else UiPreview(html)
+                CompositionLocalProvider(LocalOnDarkBubble provides false) {
+                    // Website UiChatPanel (type ui): compact «تم بناء التطبيق» card that jumps to رؤية / ملفات.
+                    if (buildChrome) BuildResultCard(MsgExtrasStore.buildResult(m.id)) else UiPreview(html)
+                }
             }
             if (m.memoryNotes.isNotEmpty()) MemoryChips(m.memoryNotes) }
+            }
+        }
         if (m.quick.isNotEmpty()) Row(Modifier.padding(top = 10.dp).horizontalScroll(rememberScrollState())) {
             m.quick.forEach { q -> SuggestionChip({ onQuick(q) }, { Text(q) }, Modifier.padding(end = 8.dp)) } }
         m.proposal?.takeIf { m.kind == "proposal" }?.let { ProposalCard(it, busy, onApprove) }
         m.proposal?.optJSONArray("questions")?.takeIf { m.kind == "clarify" }?.let { ClarifyCard(it, busy, onQuick) }
-        if (m.steps.isNotEmpty() && !hasTimeline(m)) StepList(m.steps)
+        if (m.steps.isNotEmpty() && !hasTimeline(m) && !useBlackBubble) StepList(m.steps)
         if (wantsReceipt(m, parseUi(m.text).second != null)) CostReceipt(m, PreviewFlags.screen == "receipt-open")
         m.videoPrompt?.let { vp -> Button({ onOpenVideo(vp) }, Modifier.padding(top = 12.dp).heightIn(min = 48.dp), shape = RoundedCornerShape(12.dp)) {
             Icon(Icons.Outlined.Movie, null, Modifier.size(18.dp)); Spacer(Modifier.width(8.dp)); Text(tr(R.string.s_cff554aa)) } }
+        val docData = MsgExtrasStore.documentData(m.id)
+        val docSlides = docData?.optJSONArray("slides")
+        if (docSlides != null && docSlides.length() > 0) {
+            DeckPreview(
+                title = docData.optString("title").ifBlank { if (Lang.en) "Presentation" else "عرض تقديمي" },
+                slides = docSlides,
+                theme = docData.optJSONObject("theme"),
+                modifier = Modifier.padding(top = 12.dp),
+            )
+        }
+        val computerUse = MsgExtrasStore.computerUse(m.id)
+        val computerSessionId = MsgExtrasStore.computerSessionId(m.id)
+        if (computerUse != null) {
+            NajeComputerUseCard(computerUse, fallbackSessionId = computerSessionId)
+        } else if (computerSessionId != null) {
+            NajeComputerSessionCard(computerSessionId)
+        }
+        val sbJson = MsgExtrasStore.sandboxResult(m.id) as? JSONObject
+        if (sbJson != null) {
+            val sb = parseDevSandboxResult(sbJson)
+            val logs = sbJson.optString("logs").ifBlank { sbJson.optString("stderr").ifBlank { sbJson.optString("stdout") } }
+            Column(
+                Modifier
+                    .padding(top = 10.dp)
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(14.dp))
+                    .background(if (IsDark) Color(0xFF131620) else Color(0xFFF8FAFC))
+                    .border(1.dp, if (sb.ok) Color(0x5510B981) else Color(0x55EF4444), RoundedCornerShape(14.dp))
+                    .padding(12.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Icon(
+                        if (sb.ok) Icons.Outlined.CheckCircle else Icons.Outlined.ErrorOutline,
+                        contentDescription = null,
+                        tint = if (sb.ok) Color(0xFF10B981) else MaterialTheme.colorScheme.error,
+                        modifier = Modifier.size(16.dp),
+                    )
+                    Text(
+                        if (sb.ok) (if (Lang.en) "Sandbox ready" else "الصندوق الرملي جاهز")
+                        else (if (Lang.en) "Sandbox error" else "خطأ في الصندوق الرملي"),
+                        color = W.ink,
+                        fontSize = 13.sp,
+                        fontWeight = FontWeight.Bold,
+                        modifier = Modifier.weight(1f),
+                    )
+                }
+                if (logs.isNotBlank()) {
+                    Text(
+                        logs.take(1200),
+                        color = Muted,
+                        fontSize = 11.5.sp,
+                        lineHeight = 16.sp,
+                        fontFamily = androidx.compose.ui.text.font.FontFamily.Monospace,
+                        maxLines = 8,
+                    )
+                }
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                    if (sb.previewUrl.startsWith("http")) {
+                        Row(
+                            Modifier
+                                .height(32.dp)
+                                .clip(RoundedCornerShape(10.dp))
+                                .background(W.ink)
+                                .clickable { BuildView.url = sb.previewUrl; BuildView.tab = "preview" }
+                                .padding(horizontal = 12.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        ) {
+                            Icon(LuEye, null, Modifier.size(14.dp), tint = W.inverse)
+                            Text(if (Lang.en) "Open preview" else "افتح المعاينة", color = W.inverse, fontSize = 11.5.sp, fontWeight = FontWeight.Bold)
+                        }
+                    }
+                    if (onRunSandbox != null) {
+                        Row(
+                            Modifier
+                                .height(32.dp)
+                                .clip(RoundedCornerShape(10.dp))
+                                .background(if (IsDark) Color(0xFF1E293B) else Color.White)
+                                .border(1.dp, W.line, RoundedCornerShape(10.dp))
+                                .clickable(enabled = !busy, onClick = onRunSandbox)
+                                .padding(horizontal = 10.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(5.dp),
+                        ) {
+                            Icon(Icons.Outlined.PlayArrow, null, Modifier.size(14.dp), tint = Color(0xFF10B981))
+                            Text(if (Lang.en) "Run again" else "شغّل مرة ثانية", color = W.ink, fontSize = 11.5.sp, fontWeight = FontWeight.SemiBold)
+                        }
+                    }
+                }
+            }
+        }
+        val snapshotId = sbJson?.optString("snapshotId")?.takeIf { it.isNotBlank() }
+            ?: docData?.optString("snapshotId")?.takeIf { it.isNotBlank() }
+            ?: m.proposal?.optString("snapshotId")?.takeIf { it.isNotBlank() }
+        if (snapshotId != null && onRollbackSnapshot != null) {
+            TextButton({ onRollbackSnapshot(snapshotId) }, enabled = !busy, modifier = Modifier.padding(top = 4.dp)) {
+                Icon(Icons.Outlined.Undo, null, Modifier.size(15.dp))
+                Spacer(Modifier.width(6.dp))
+                Text(tr(R.string.dv_rollback), fontSize = 12.sp)
+            }
+        }
         val imgs = m.media.filter { isImage(it) || it.startsWith("data:image") }
         if (imgs.size >= 2) { ImageDeck(imgs); m.media.filterNot { it in imgs }.forEach { MediaItem(it, voted, fav, onVote, onFav) } } else m.media.forEach { MediaItem(it, voted, fav, onVote, onFav) }
         if (m.text.length > 900) {
@@ -984,23 +2600,57 @@ fun MessageView(m: Msg, busy: Boolean, onQuick: (String) -> Unit, onApprove: () 
                 Text(if (Lang.en) "Back to top of this reply" else "ارجع لأعلى الرد", fontSize = 12.sp, color = Muted)
             }
         }
-        // web MessageBubble action row: copy · up · down · volume · share · ⋮ — 30dp r8 buttons, 18dp lucide at #52525B, gap 12, 8 below.
-        if (m.text.isNotBlank() && !(busy && onRegenerate == null && m.text.isEmpty())) Box(Modifier.padding(top = 20.dp)) {
+        // web MessageBubble action row: copy · up · down · volume · share · ⋮
+        // For black-bubble chats (Build, Agent): NEVER shown inline/inside — appears BELOW only on bubble tap.
+        val hasContentOrDoc = m.text.isNotBlank() || m.media.isNotEmpty() || docData != null || sbJson != null
+        val canShowActions = hasContentOrDoc && !(busy && onRegenerate == null && m.text.isEmpty() && m.media.isEmpty() && docData == null && sbJson == null)
+        val shareText = m.text.ifBlank { docData?.optString("title").orEmpty() }
+        if (canShowActions && blackBubble) {
+            BlackBubbleActionBar(
+                visible = activeBar?.value == m.id,
+                copyText = shareText,
+                voted = voted,
+                onVote = onVote,
+                onDismissBar = { activeBar?.value = null },
+                moreMenu = { more, dismissMore ->
+                    MsgMoreMenu(
+                        more,
+                        dismissMore,
+                        onBranch = onBranch,
+                        onRetry = onRegenerate,
+                        onSearch = onSearch,
+                        cost = m.cost,
+                        balance = balance,
+                        tokensIn = m.tokIn,
+                        tokensOut = m.tokOut,
+                        fav = fav,
+                        onFav = onFav,
+                        extra = listOfNotNull(
+                            onVersions?.let { v -> Triple(LuRefreshCw, tr(R.string.s_70c71ac7), v) },
+                            onRunSandbox?.takeIf { !busy }?.let { run -> Triple(Icons.Outlined.PlayArrow, if (Lang.en) "Run in sandbox" else "شغّل بالصندوق الرملي", run) },
+                        ),
+                    )
+                },
+            )
+        } else if (canShowActions) Box(Modifier.padding(top = 20.dp)) {
             var more by remember { mutableStateOf(PreviewFlags.screen == "msgmenu" || PreviewFlags.screen == "msgcost") }
             Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             var copied by remember { mutableStateOf(false) }
             LaunchedEffect(copied) { if (copied) { kotlinx.coroutines.delay(1600); copied = false } }
-            WIconBtn(if (copied) LuCheck else LuCopy, tr(R.string.s_eb32f766)) { clip.setText(androidx.compose.ui.text.AnnotatedString(m.text)); copied = true }
+            WIconBtn(if (copied) LuCheck else LuCopy, tr(R.string.s_eb32f766)) { clip.setText(androidx.compose.ui.text.AnnotatedString(shareText)); copied = true }
             run {
                 WIconBtn(LuThumbsUp, tr(R.string.s_d5ac0dd2), active = voted == "up", tint = if (voted == "up") W.ink else W.icon) { onVote("up") }
                 WIconBtn(LuThumbsDown, tr(R.string.s_d9fde492), active = voted == "down", tint = if (voted == "down") W.ink else W.icon) { onVote("down") } }
             val speaking = ReadAloud.current == m.id
-            WIconBtn(if (speaking) LuSquare else LuVolume2, if (speaking) (if (Lang.en) "Stop reading" else "وقّف القراءة") else (if (Lang.en) "Read aloud" else "اقرأ بصوت"), active = speaking) { ReadAloud.toggle(ctx, m.id, m.text) }
-            WIconBtn(LuShare2, tr(R.string.s_81a50c9d)) { ctx.startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, m.text), tr(R.string.s_81a50c9d))) }
+            WIconBtn(if (speaking) LuSquare else LuVolume2, if (speaking) (if (Lang.en) "Stop reading" else "وقّف القراءة") else (if (Lang.en) "Read aloud" else "اقرأ بصوت"), active = speaking) { ReadAloud.toggle(ctx, m.id, shareText) }
+            WIconBtn(LuShare2, tr(R.string.s_81a50c9d)) { ctx.startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, shareText), tr(R.string.s_81a50c9d))) }
             WIconBtn(LuEllipsisVertical, if (Lang.en) "More" else "المزيد", active = more) { more = true } }
             // Anchored under the row, aligned to its start (visual right in Arabic) like the web menu.
                 MsgMoreMenu(more, { more = false }, onBranch = onBranch, onRetry = onRegenerate, onSearch = onSearch, cost = m.cost, balance = balance, tokensIn = m.tokIn, tokensOut = m.tokOut, fav = fav, onFav = onFav,
-                    extra = listOfNotNull(onVersions?.let { v -> Triple(LuRefreshCw, tr(R.string.s_70c71ac7), v) }))
+                    extra = listOfNotNull(
+                        onVersions?.let { v -> Triple(LuRefreshCw, tr(R.string.s_70c71ac7), v) },
+                        onRunSandbox?.takeIf { !busy }?.let { run -> Triple(Icons.Outlined.PlayArrow, if (Lang.en) "Run in sandbox" else "شغّل بالصندوق الرملي", run) },
+                    ))
         }
     }
 }
@@ -1029,6 +2679,8 @@ object ReadAloud {
 fun ProposalCard(p: JSONObject, busy: Boolean, onApprove: () -> Unit) {
     var state by remember { mutableStateOf("open") }
     val steps = p.optJSONArray("steps"); val pts = p.optDouble("totalEstimatedPoints", 0.0)
+    // Build auto-runs its plan (owner T8): the card is just the step list — no prices, no approve/decline.
+    val auto = p.optBoolean("_auto")
     Column(Modifier.padding(top = 12.dp).fillMaxWidth().tile(14.dp).padding(16.dp)) {
         Text(p.optString("missionTitle"), style = MaterialTheme.typography.titleMedium, color = Ink)
         for (i in 0 until (steps?.length() ?: 0)) { val s = steps!!.getJSONObject(i)
@@ -1037,11 +2689,11 @@ fun ProposalCard(p: JSONObject, busy: Boolean, onApprove: () -> Unit) {
             Row(Modifier.padding(top = 10.dp)) { Text("${i + 1}", color = Muted, modifier = Modifier.width(22.dp), style = MaterialTheme.typography.bodyMedium)
                 Column(Modifier.weight(1f)) { Text(s.optString("title"), color = Ink, style = MaterialTheme.typography.bodyMedium)
                     s.optString("description").takeIf { it.isNotBlank() }?.let { Text(it, color = Muted, fontSize = 13.sp, lineHeight = 19.sp) } }
-                if (stepPts > 0) Text(tr(R.string.s_b2b7a3a0, Insufficient.fmtPts(stepPts)), color = Muted, fontSize = 12.sp, modifier = Modifier.padding(start = 8.dp)) } }
+                if (false && stepPts > 0) Text(tr(R.string.s_b2b7a3a0, Insufficient.fmtPts(stepPts)), color = Muted, fontSize = 12.sp, modifier = Modifier.padding(start = 8.dp)) } }
+        if (!auto) {
         NajeDivider(Modifier.padding(vertical = 14.dp))
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Column(Modifier.weight(1f)) { Text(tr(R.string.s_ab09c15b), color = Muted, fontSize = 12.sp)
-                Text(tr(R.string.s_b2b7a3a0, if (pts % 1.0 == 0.0) pts.toInt().toString() else "%.1f".format(pts)), style = MaterialTheme.typography.titleMedium, color = Ink) }
+            Spacer(Modifier.weight(1f)) // owner T8: no price on the plan card
             when (state) {
                 "open" -> { TextButton({ state = "declined" }, Modifier.heightIn(min = 48.dp)) { Text(tr(R.string.s_b4ebd2b7)) }
                     Button({ state = "approved"; onApprove() }, Modifier.heightIn(min = 48.dp), enabled = !busy, shape = RoundedCornerShape(10.dp)) { Text(tr(R.string.s_1e30465f)) } }
@@ -1049,11 +2701,8 @@ fun ProposalCard(p: JSONObject, busy: Boolean, onApprove: () -> Unit) {
                 else -> Text(tr(R.string.s_d32deaea), color = Muted, style = MaterialTheme.typography.bodyMedium)
             }
         }
-        Text(tr(R.string.s_aaa0522d), color = Muted, fontSize = 12.sp, modifier = Modifier.padding(top = 8.dp))
-        // f14: balance after, from the server wallet only (no wallet loaded → no line).
-        Billing.wallet.value?.takeIf { it.has("balance") && !UserFlags.admin }?.optDouble("balance")?.let { bal ->
-            if (pts > bal) Text(if (Lang.en) "Your balance (${Insufficient.fmtPts(bal)}) is less than this estimate." else "رصيدك (${Insufficient.fmtPts(bal)} نقطة) أقل من هالتقدير.", color = Accent, fontSize = 12.sp, modifier = Modifier.padding(top = 4.dp))
-            else if (pts > 0) Text(if (Lang.en) "Expected balance after: ${Insufficient.fmtPts(bal - pts)} points" else "رصيدك المتوقع بعدها: ${Insufficient.fmtPts(bal - pts)} نقطة", color = Muted, fontSize = 12.sp, modifier = Modifier.padding(top = 4.dp)) }
+        }
+        // Metering v3: no balance on this screen (the live balance is in the side drawer only).
     }
 }
 
@@ -1121,8 +2770,11 @@ suspend fun watchMission(id: String, onUpdate: (List<Step>, String?, String?, Li
             val outs = (0 until tcs.length()).mapNotNull { k -> tcs.getJSONObject(k).let { t -> t.optString("output").ifBlank { t.optString("error") }.takeIf { it.isNotBlank() } } }
             Step(o.optString("title"), (0 until tcs.length()).map { tcs.getJSONObject(it).optString("title") }, when (o.optString("status")) { "completed" -> "done"; "running" -> "running"; "failed" -> "failed"; else -> "pending" }, outs.joinToString("\n").take(1500)) }
         val media = findMedia(d.opt("artifacts")).distinct()
+        // Owner 11-20 (stale «الخطوة ٣ من ٣» row): Build missions are driven by the app; if that run died, the doc stays
+        // "executing" forever. No write for 20 min = dead: settle it (all steps done → completed, else failed) and stop.
+        if (!d.has("_id")) d.put("_id", id); settleStaleMission(d)
         when (d.optString("status")) {
-            "completed" -> { onUpdate(steps, tr(R.string.s_45a65c35) + d.optString("title") + tr(R.string.s_c2bd2b99, d.optDouble("consumedPoints", 0.0).let { if (it % 1.0 == 0.0) it.toInt() else it }), "result", media); return }
+            "completed" -> { onUpdate(steps, tr(R.string.s_45a65c35) + d.optString("title"), "result", media); return }
             "failed" -> { onUpdate(steps, tr(R.string.bg_failed, steps.count { it.status == "done" }, steps.size), "error", media); return }
             "paused", "needs_input" -> { onUpdate(steps, tr(R.string.bg_paused), "progress", media); return }
             "cancelled" -> { onUpdate(steps, tr(R.string.bg_cancelled), "progress", media); return }
@@ -1201,42 +2853,105 @@ fun download(ctx: Context, url: String) {
     (ctx.getSystemService(Context.DOWNLOAD_SERVICE) as DownloadManager).enqueue(r)
     android.widget.Toast.makeText(ctx, tr(R.string.s_e34f9a42, name), android.widget.Toast.LENGTH_SHORT).show()
 }
-fun isImage(u: String) = Regex("(?i)\\.(png|jpe?g|webp|gif)(\\?|$)").containsMatchIn(u) || u.contains("/api/media")
+fun isImage(u: String): Boolean {
+    if (u.isBlank()) return false
+    if (u.startsWith("data:image/")) return true
+    if (isVideoUrl(u) || isAudioUrl(u) || isDocUrl(u)) return false
+    return Regex("(?i)\\.(png|jpe?g|webp|gif)(\\?|$)").containsMatchIn(u) || u.contains("/api/media") || u.contains("/v1/files/")
+}
+
+fun parseAspectRatio(raw: String?): Float {
+    val s = raw?.trim().orEmpty()
+    val parts = s.split(":", "/", "x", "×")
+    if (parts.size == 2) {
+        val w = parts[0].trim().toFloatOrNull()
+        val h = parts[1].trim().toFloatOrNull()
+        if (w != null && h != null && w.isFinite() && h.isFinite() && w > 0f && h > 0f) {
+            return (w / h).coerceIn(0.45f, 2.2f)
+        }
+    }
+    return 1f
+}
 
 @Composable
 fun MediaItem(url: String, voted: String? = null, fav: Boolean? = null, onVote: ((String) -> Unit)? = null, onFav: (() -> Unit)? = null) {
     val ctx = LocalContext.current
+    val normUrl = remember(url) { normalizeMediaUrl(url) }
+    if (normUrl.isBlank()) return
+    if (isDocUrl(normUrl) && !isImage(normUrl)) {
+        val docName = normUrl.substringBefore('?').substringAfterLast('/').take(60)
+        Column(Modifier.padding(top = 10.dp).fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            if (normUrl.startsWith("file://")) {
+                Box(Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).border(1.dp, Line, RoundedCornerShape(14.dp)).clickable { Viewer.open(normUrl, docName) }) {
+                    LocalFilePreview(normUrl)
+                }
+            }
+            FileCard(normUrl, docName)
+        }
+        return
+    }
     Column(Modifier.padding(top = 12.dp).fillMaxWidth().tile(14.dp)) {
         var zoom by remember { mutableStateOf(false) }
-        if (isImage(url)) {
-            var failed by remember(url) { mutableStateOf(false) }; var tick by remember(url) { mutableIntStateOf(0) }
-            if (failed) Box(Modifier.fillMaxWidth().height(160.dp).background(Field).clickable { failed = false; tick++ }, contentAlignment = Alignment.Center) {
+        if (isImage(normUrl)) {
+            var failed by remember(normUrl) { mutableStateOf(false) }; var tick by remember(normUrl) { mutableIntStateOf(0) }
+            var measured by remember(normUrl) { mutableStateOf(MsgExtrasStore.mediaAspect(normUrl)) }
+            val ratio = (measured ?: 1f).coerceIn(0.45f, 2.2f)
+            if (failed) Box(Modifier.fillMaxWidth().height(180.dp).background(Field).clickable { failed = false; tick++ }, contentAlignment = Alignment.Center) {
                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
                     Icon(Icons.Outlined.Refresh, if (Lang.en) "Retry" else "أعد المحاولة", tint = Muted, modifier = Modifier.size(28.dp))
                     Text(if (Lang.en) "Couldn't load — tap to retry" else "ما تحمّلت — اضغط لإعادة المحاولة", color = Muted, fontSize = 13.sp, modifier = Modifier.padding(top = 8.dp))
                 }
             } else key(tick) {
-                coil.compose.SubcomposeAsyncImage(url, tr(R.string.s_fada903d), Modifier.fillMaxWidth().heightIn(max = 360.dp).background(Raised).inkWipe(url).clickable { zoom = true }, contentScale = ContentScale.Fit,
-                    onError = { failed = true })
+                Box(
+                    Modifier
+                        .fillMaxWidth()
+                        .then(if (ratio < 0.85f) Modifier.widthIn(max = 320.dp) else Modifier)
+                        .heightIn(min = 140.dp, max = 420.dp)
+                        .aspectRatio(ratio, matchHeightConstraintsFirst = ratio < 0.85f)
+                        .background(Raised)
+                        .clickable { zoom = true },
+                ) {
+                    coil.compose.SubcomposeAsyncImage(
+                        model = imageModel(normUrl, px = 1080),
+                        contentDescription = tr(R.string.s_fada903d),
+                        modifier = Modifier.fillMaxSize().inkWipe(normUrl),
+                        contentScale = ContentScale.Crop,
+                        loading = {
+                            Box(Modifier.fillMaxSize().background(Raised), contentAlignment = Alignment.Center) {
+                                CircularProgressIndicator(Modifier.size(24.dp), strokeWidth = 2.dp, color = Muted)
+                            }
+                        },
+                        onSuccess = { s ->
+                            val d = s.painter.intrinsicSize
+                            if (d.width.isFinite() && d.height.isFinite() && d.width > 0f && d.height > 0f) {
+                                val r = (d.width / d.height).coerceIn(0.45f, 2.2f)
+                                measured = r
+                                MsgExtrasStore.setMediaAspect(normUrl, r)
+                            }
+                        },
+                        onError = { failed = true },
+                    )
+                }
             }
         }
-        if (zoom) ZoomDialog(url, { zoom = false }, onVote, voted, fav, onFav)
+        if (zoom) ZoomDialog(normUrl, { zoom = false }, onVote, voted, fav, onFav)
         val edit = LocalImageEdit.current; var paint by remember { mutableStateOf(PreviewFlags.screen == "inpaint") }
-        if (edit != null && isImage(url)) Row(Modifier.padding(start = 8.dp, top = 4.dp)) {
-            TextButton({ edit(url, null) }) { Icon(Icons.Outlined.Edit, null, Modifier.size(16.dp)); Spacer(Modifier.width(6.dp)); Text(tr(R.string.s_b453ea20)) }
+        if (edit != null && isImage(normUrl)) Row(Modifier.padding(start = 8.dp, top = 4.dp)) {
+            TextButton({ edit(normUrl, null) }) { Icon(Icons.Outlined.Edit, null, Modifier.size(16.dp)); Spacer(Modifier.width(6.dp)); Text(tr(R.string.s_b453ea20)) }
             TextButton({ paint = true }) { Icon(Icons.Outlined.Brush, null, Modifier.size(16.dp)); Spacer(Modifier.width(6.dp)); Text(tr(R.string.s_5ecc1faf)) } }
-        if (paint && edit != null) InpaintDialog(url, { m -> paint = false; edit(url, m) }) { paint = false }
-        if (url.startsWith("file://") && !isImage(url)) LocalFilePreview(url)
+        if (paint && edit != null) InpaintDialog(normUrl, { m -> paint = false; edit(normUrl, m) }) { paint = false }
+        if (isVideoUrl(normUrl)) { InlineVideo(normUrl); TextButton({ Viewer.open(normUrl) }) { Icon(Icons.Outlined.Fullscreen, null, Modifier.size(16.dp)); Spacer(Modifier.width(6.dp)); Text(if (Lang.en) "Full screen" else "ملء الشاشة") } } else if (isAudioUrl(normUrl)) InlineAudio(normUrl)
+        else if (normUrl.startsWith("file://") && !isImage(normUrl)) LocalFilePreview(normUrl)
         Row(Modifier.fillMaxWidth().padding(start = 14.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-            Icon(fileIcon(url), null, tint = Muted, modifier = Modifier.size(20.dp)); Spacer(Modifier.width(10.dp))
-            Column(Modifier.weight(1f).padding(vertical = 8.dp)) { Text(url.substringAfterLast('/').substringBefore('?').take(40), color = Ink, fontSize = 13.sp, maxLines = 1)
-                fileMeta(url).takeIf { it.isNotBlank() }?.let { Text(it, color = Muted, fontSize = 11.sp) } }
-            if (url.startsWith("file://")) { val u = androidx.core.content.FileProvider.getUriForFile(ctx, ctx.packageName + ".files", java.io.File(url.removePrefix("file://")))
+            Icon(fileIcon(normUrl), null, tint = Muted, modifier = Modifier.size(20.dp)); Spacer(Modifier.width(10.dp))
+            Column(Modifier.weight(1f).padding(vertical = 8.dp)) { Text(normUrl.substringAfterLast('/').substringBefore('?').take(40), color = Ink, fontSize = 13.sp, maxLines = 1)
+                fileMeta(normUrl).takeIf { it.isNotBlank() }?.let { Text(it, color = Muted, fontSize = 11.sp) } }
+            if (normUrl.startsWith("file://")) { val u = androidx.core.content.FileProvider.getUriForFile(ctx, ctx.packageName + ".files", java.io.File(normUrl.removePrefix("file://")))
                 IconButton({ runCatching { ctx.startActivity(Intent(Intent.ACTION_VIEW, u).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)) } }) { Icon(Icons.Outlined.OpenInNew, tr(R.string.s_b42b9ec2)) }
-                IconButton({ saveToDownloads(ctx, url) }) { Icon(Icons.Outlined.Download, tr(R.string.s_99dae68e)) }
+                IconButton({ saveToDownloads(ctx, normUrl) }) { Icon(Icons.Outlined.Download, tr(R.string.s_99dae68e)) }
                 IconButton({ ctx.startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).setType("*/*").putExtra(Intent.EXTRA_STREAM, u).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION), tr(R.string.s_81a50c9d))) }) { Icon(Icons.Outlined.Share, tr(R.string.s_81a50c9d)) } }
-            else { IconButton({ ctx.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url))) }) { Icon(Icons.Outlined.OpenInNew, tr(R.string.s_b42b9ec2)) }
-            IconButton({ download(ctx, url) }) { Icon(Icons.Outlined.Download, tr(R.string.s_99dae68e)) } }
+            else { IconButton({ ctx.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(normUrl))) }) { Icon(Icons.Outlined.OpenInNew, tr(R.string.s_b42b9ec2)) }
+            IconButton({ download(ctx, normUrl) }) { Icon(Icons.Outlined.Download, tr(R.string.s_99dae68e)) } }
         }
     }
 }
@@ -1301,7 +3016,8 @@ val LocalImageEdit = compositionLocalOf<((String, String?) -> Unit)?> { null }
 fun parseUi(content: String): Pair<String, String?> {
     val t = content.trim()
     Regex("```html?\\s*([\\s\\S]*?)(?:```|$)", RegexOption.IGNORE_CASE).find(t)?.let { val h = it.groupValues[1].trim(); if (h.isNotEmpty()) return t.substring(0, t.indexOf("```")).trim() to h }
-    Regex("(<!DOCTYPE\\s+html[\\s\\S]*|<html[\\s\\S]*)", RegexOption.IGNORE_CASE).find(t)?.let { return t.substring(0, it.range.first).trim() to it.value }
+    // A raw document inside another fence (```naje-stage …) is that block's body, not a UI page (v7: stages render in ReplyStage).
+    Regex("(<!DOCTYPE\\s+html[\\s\\S]*|<html[\\s\\S]*)", RegexOption.IGNORE_CASE).find(t)?.takeIf { m -> Regex("```").findAll(t.substring(0, m.range.first)).count() % 2 == 0 }?.let { return t.substring(0, it.range.first).trim() to it.value }
     return t to null
 }
 
@@ -1313,8 +3029,17 @@ fun parseUi(content: String): Pair<String, String?> {
             Icon(if (open) Icons.Outlined.ExpandLess else Icons.Outlined.ExpandMore, null, Modifier.size(16.dp), tint = Muted) }
         AnimatedVisibility(open) { Text(t, color = Muted, fontSize = 13.sp, lineHeight = 20.sp, modifier = Modifier.padding(start = 12.dp, top = 4.dp).border(width = 0.dp, color = Line).padding(start = 8.dp)) } } }
 
+/** Preserve real server build error messages (scrubbing vendor/model names only) instead of hiding them behind generic fallbacks. */
+internal fun realBuildServerError(e: Throwable): String {
+    val raw = brand(((e as? ApiError)?.message ?: e.message).orEmpty().trim())
+    if (raw.isNotBlank() && !raw.startsWith("{") && !raw.startsWith("[")) {
+        return raw.take(400)
+    }
+    return humanError(e)
+}
+
 /** Website UiChatPanel post-build card: «تم بناء التطبيق وتحديثه» with buttons that switch the header pill to رؤية / ملفات. */
-@Composable fun BuildResultCard() {
+@Composable fun BuildResultCard(summary: BuildTurnSummary? = null) {
     Column(Modifier.padding(top = 10.dp).fillMaxWidth().clip(RoundedCornerShape(16.dp))
         .background(if (IsDark) Color(0x6618181B) else Color(0xB3FAFAFA))
         .border(1.dp, if (IsDark) Color(0x8027272A) else Color(0x99E4E4E7), RoundedCornerShape(16.dp))
@@ -1322,7 +3047,19 @@ fun parseUi(content: String): Pair<String, String?> {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             Icon(LuCheck, null, Modifier.size(16.dp), tint = Color(0xFF10B981))
             Spacer(Modifier.width(6.dp))
-            Text(if (Lang.en) "App built and updated" else "تم بناء التطبيق وتحديثه", color = W.ink, fontSize = 13.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
+            val title = when {
+                summary != null && summary.filesChanged > 0 -> {
+                    val fTxt = if (Lang.en) {
+                        if (summary.filesChanged == 1) "1 file" else "${summary.filesChanged} files"
+                    } else {
+                        if (summary.filesChanged == 1) "ملف واحد" else "${summary.filesChanged} ملفات"
+                    }
+                    val vTxt = if (summary.version > 0) " · v${summary.version}" else ""
+                    if (Lang.en) "Updated ($fTxt$vTxt)" else "تم التحديث ($fTxt$vTxt)"
+                }
+                else -> if (Lang.en) "App built and updated" else "تم بناء التطبيق وتحديثه"
+            }
+            Text(title, color = W.ink, fontSize = 13.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
         }
         Spacer(Modifier.height(8.dp))
         Box(Modifier.fillMaxWidth().height(1.dp).background(W.line.copy(alpha = .5f)))
@@ -1364,12 +3101,33 @@ fun parseUi(content: String): Pair<String, String?> {
         Column(Modifier.fillMaxSize().background(Bar).systemBarsPadding()) { Row { IconButton({ full = false }) { Icon(Icons.Outlined.Close, tr(R.string.s_9932cca0)) } }; HtmlView(html, Modifier.fillMaxSize()) } }
 }
 @android.annotation.SuppressLint("SetJavaScriptEnabled")
-@Composable fun HtmlView(html: String, modifier: Modifier) {
+@Composable fun HtmlView(
+    html: String,
+    modifier: Modifier,
+    viewportWidthPx: Int = 0,
+    frameWidthPx: Int = 0,
+    trackActiveWebView: Boolean = false,
+) {
     // epoch recreates the view after the renderer process dies (onRenderProcessGone must return true or the app is killed).
     var epoch by remember { mutableIntStateOf(0) }
+    val density = androidx.compose.ui.platform.LocalDensity.current.density.coerceAtLeast(1f)
+    val preparedHtml = remember(html, viewportWidthPx, frameWidthPx, density) {
+        if (viewportWidthPx > 0) {
+            val frameDp = if (frameWidthPx > 0) frameWidthPx / density else viewportWidthPx.toFloat()
+            applyHtmlViewport(html, viewportWidthPx, (frameDp / viewportWidthPx.toFloat()).coerceIn(0.15f, 2.0f))
+        } else html
+    }
+    val renderKey = "$viewportWidthPx|$frameWidthPx|${preparedHtml.hashCode()}|${preparedHtml.length}"
+    val vpState = remember { intArrayOf(viewportWidthPx, frameWidthPx) }
+    vpState[0] = viewportWidthPx; vpState[1] = frameWidthPx
     key(epoch) {
         androidx.compose.ui.viewinterop.AndroidView(factory = { c -> android.webkit.WebView(c).apply {
             settings.javaScriptEnabled = true
+            settings.domStorageEnabled = true
+            settings.useWideViewPort = viewportWidthPx > 0
+            settings.loadWithOverviewMode = viewportWidthPx > 0
+            settings.builtInZoomControls = viewportWidthPx > 0
+            settings.displayZoomControls = false
             settings.allowFileAccess = false
             settings.allowContentAccess = false
             settings.safeBrowsingEnabled = true
@@ -1377,24 +3135,853 @@ fun parseUi(content: String): Pair<String, String?> {
             settings.mixedContentMode = android.webkit.WebSettings.MIXED_CONTENT_NEVER_ALLOW
             webViewClient = object : android.webkit.WebViewClient() {
                 override fun shouldOverrideUrlLoading(v: android.webkit.WebView?, r: android.webkit.WebResourceRequest?) = true
+                override fun onPageFinished(v: android.webkit.WebView?, finishedUrl: String?) {
+                    super.onPageFinished(v, finishedUrl)
+                    if (v != null && vpState[0] > 0) applyWebViewViewport(v, vpState[0], vpState[1])
+                }
                 override fun shouldInterceptRequest(v: android.webkit.WebView?, r: android.webkit.WebResourceRequest?): android.webkit.WebResourceResponse? {
                     val scheme = r?.url?.scheme ?: return null
                     if (scheme == "https" || scheme == "http" || scheme == "data" || scheme == "blob" || scheme == "about") return null
                     return android.webkit.WebResourceResponse("text/plain", "utf-8", java.io.ByteArrayInputStream(ByteArray(0)))
                 }
                 override fun onRenderProcessGone(view: android.webkit.WebView, detail: android.webkit.RenderProcessGoneDetail): Boolean {
+                    if (BuildView.web === view) BuildView.web = null
                     (view.parent as? android.view.ViewGroup)?.removeView(view)
                     view.destroy()
                     android.os.Handler(android.os.Looper.getMainLooper()).post { epoch++ }
                     return true
                 }
             }
-            tag = html
-            loadDataWithBaseURL("https://naje.invalid/", html, "text/html", "utf-8", null)
+            if (viewportWidthPx > 0) applyWebViewViewport(this, viewportWidthPx, frameWidthPx)
+            if (trackActiveWebView) BuildView.web = this
+            tag = renderKey
+            loadDataWithBaseURL("https://naje.invalid/", preparedHtml, "text/html", "utf-8", null)
         } }, modifier = modifier, update = { wv ->
-            if (wv.tag != html) { wv.tag = html; wv.loadDataWithBaseURL("https://naje.invalid/", html, "text/html", "utf-8", null) }
-        }, onRelease = { it.destroy() })
+            if (trackActiveWebView) BuildView.web = wv
+            if (wv.tag != renderKey) {
+                if (viewportWidthPx > 0) applyWebViewViewport(wv, viewportWidthPx, frameWidthPx)
+                wv.tag = renderKey
+                wv.loadDataWithBaseURL("https://naje.invalid/", preparedHtml, "text/html", "utf-8", null)
+            }
+        }, onRelease = {
+            if (BuildView.web === it) BuildView.web = null
+            it.destroy()
+        })
     }
 }
 
 private fun pubAppName(): String = BuildPub.project?.optString("name")?.takeIf { it.isNotBlank() } ?: BuildPub.name ?: if (Lang.en) "My app" else "تطبيقي"
+
+fun isVideoUrl(u: String) = Regex("(?i)\\.(mp4|webm|mov|m4v)(\\?|$)").containsMatchIn(u)
+fun isAudioUrl(u: String) = Regex("(?i)\\.(mp3|wav|m4a|ogg|aac)(\\?|$)").containsMatchIn(u)
+
+/** Inline video result: plays right in the thread (system controls), first frame as the poster. */
+@Composable fun InlineVideo(url: String) {
+    androidx.compose.ui.viewinterop.AndroidView({ c ->
+        android.widget.VideoView(c).apply {
+            val mc = android.widget.MediaController(c); mc.setAnchorView(this); setMediaController(mc)
+            setVideoURI(Uri.parse(url)); setOnPreparedListener { seekTo(1) }
+        } }, Modifier.fillMaxWidth().aspectRatio(16f / 9f).background(androidx.compose.ui.graphics.Color.Black))
+}
+
+/** Inline audio result (voice): play/pause + progress, no external app. */
+@Composable fun InlineAudio(url: String) {
+    var mp by remember(url) { mutableStateOf<android.media.MediaPlayer?>(null) }
+    var playing by remember(url) { mutableStateOf(false) }; var loading by remember(url) { mutableStateOf(false) }
+    var pos by remember(url) { mutableIntStateOf(0) }; var dur by remember(url) { mutableIntStateOf(0) }
+    DisposableEffect(url) { onDispose { runCatching { mp?.release() }; mp = null } }
+    LaunchedEffect(playing) { while (playing) { pos = runCatching { mp?.currentPosition ?: 0 }.getOrDefault(0); kotlinx.coroutines.delay(250) } }
+    fun toggle() {
+        val p = mp
+        if (p == null) { loading = true
+            mp = android.media.MediaPlayer().apply {
+                runCatching { setDataSource(url) }.onFailure { loading = false; return }
+                setOnPreparedListener { dur = it.duration; loading = false; it.start(); playing = true }
+                setOnCompletionListener { playing = false; pos = 0 }
+                setOnErrorListener { _, _, _ -> loading = false; playing = false; true }
+                prepareAsync() }
+        } else if (playing) { p.pause(); playing = false } else { p.start(); playing = true }
+    }
+    Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+        IconButton({ toggle() }) {
+            if (loading) CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp, color = Ink)
+            else Icon(if (playing) Icons.Outlined.Pause else Icons.Outlined.PlayArrow, if (playing) "Pause" else "Play", tint = Ink) }
+        LinearProgressIndicator({ if (dur > 0) pos / dur.toFloat() else 0f }, Modifier.weight(1f).padding(horizontal = 8.dp), color = Ink, trackColor = Line)
+        Text(String.format("%d:%02d", (if (dur > 0) dur else pos) / 60000, ((if (dur > 0) dur else pos) / 1000) % 60), color = Muted, fontSize = 12.sp)
+    }
+}
+
+// ───────────────────────── Source 2.0: Strict Lock, Live Tool Activity, Document & Deck Preview (G12-001/002/003, GC-051) ─────────────────────────
+
+private val msgDocumentData = mutableStateMapOf<Long, JSONObject>()
+private val msgBuildResult = mutableStateMapOf<Long, BuildTurnSummary>()
+data class PendingMediaState(val kind: String, val aspect: Float = 1f, val label: String? = null)
+private val msgPendingMedia = mutableStateMapOf<Long, PendingMediaState>()
+private val mediaAspectCache = mutableStateMapOf<String, Float>()
+
+fun MsgExtrasStore.setPendingMedia(msgId: Long, kind: String, aspect: Float = 1f, label: String? = null) {
+    msgPendingMedia[msgId] = PendingMediaState(kind, aspect.takeIf { it.isFinite() && it > 0.05f }?.coerceIn(0.45f, 2.2f) ?: 1f, label)
+}
+
+fun MsgExtrasStore.pendingMedia(msgId: Long?): PendingMediaState? =
+    msgId?.let { msgPendingMedia[it] }
+
+fun MsgExtrasStore.clearPendingMedia(msgId: Long) {
+    msgPendingMedia.remove(msgId)
+}
+
+fun MsgExtrasStore.setMediaAspect(url: String, aspect: Float) {
+    val k = mediaKey(normalizeMediaUrl(url))
+    if (k.isNotBlank() && aspect.isFinite() && aspect > 0.05f) {
+        mediaAspectCache[k] = aspect.coerceIn(0.45f, 2.2f)
+    }
+}
+
+fun MsgExtrasStore.mediaAspect(url: String?): Float? {
+    if (url.isNullOrBlank()) return null
+    return mediaAspectCache[mediaKey(normalizeMediaUrl(url))]
+}
+
+fun MsgExtrasStore.setDocumentData(msgId: Long, doc: JSONObject?) {
+    if (doc != null) msgDocumentData[msgId] = doc
+}
+
+fun MsgExtrasStore.documentData(msgId: Long?): JSONObject? =
+    msgId?.let { msgDocumentData[it] }
+
+fun MsgExtrasStore.setBuildResult(msgId: Long, res: BuildTurnSummary?) {
+    if (res != null) msgBuildResult[msgId] = res else msgBuildResult.remove(msgId)
+}
+
+fun MsgExtrasStore.buildResult(msgId: Long?): BuildTurnSummary? =
+    msgId?.let { msgBuildResult[it] }
+
+fun Prefs.hasSourceStrictLock(c: Context, chatId: String?): Boolean {
+    if (chatId.isNullOrBlank()) return false
+    return c.getSharedPreferences("naje", Context.MODE_PRIVATE).contains("strict_lock_$chatId")
+}
+
+fun Prefs.sourceStrictLock(c: Context, chatId: String? = null): Boolean {
+    val sp = c.getSharedPreferences("naje", Context.MODE_PRIVATE)
+    val key = chatId?.takeIf { it.isNotBlank() }?.let { "strict_lock_$it" }
+    return if (key != null && sp.contains(key)) sp.getBoolean(key, false) else sp.getBoolean("source_strict_lock", false)
+}
+
+fun Prefs.setSourceStrictLock(c: Context, v: Boolean, chatId: String? = null) {
+    val ed = c.getSharedPreferences("naje", Context.MODE_PRIVATE).edit().putBoolean("source_strict_lock", v)
+    chatId?.takeIf { it.isNotBlank() }?.let { ed.putBoolean("strict_lock_$it", v) }
+    ed.apply()
+}
+
+/** Reuses WebChat docFiles (pdfBase64, textBody) and adds Source 2.0 create_file base64 (PDF/DOCX) support. */
+fun sourceDocFiles(ctx: Context, d: JSONObject?): List<String> {
+    if (d == null) return emptyList()
+    val slides = d.optJSONArray("slides")
+    if (slides != null && slides.length() > 0) return emptyList()
+    val out = docFiles(ctx, d).toMutableList()
+    val b64 = d.optString("base64")
+    if (b64.length > 20) {
+        val dir = java.io.File(ctx.cacheDir, "docs").apply { mkdirs() }
+        val ext = d.optString("extension").ifBlank { d.optString("type").ifBlank { "pdf" } }.lowercase()
+        val rawName = d.optString("filename").ifBlank {
+            val slug = d.optString("title").ifBlank { "naje-file" }
+                .replace(Regex("[^\\p{L}\\p{N}\\-_ ]"), "")
+                .trim()
+                .replace(Regex("\\s+"), "-")
+                .take(48)
+                .ifBlank { "naje-file" }
+            "$slug.$ext"
+        }
+        val safeName = if (rawName.contains('.')) rawName else "$rawName.$ext"
+        val f = java.io.File(dir, safeName)
+        runCatching {
+            f.writeBytes(android.util.Base64.decode(b64.substringAfter(","), android.util.Base64.DEFAULT))
+            val url = "file://" + f.path
+            if (url !in out) out += url
+        }
+    }
+    return out
+}
+
+/** Web NajeSource header toggle («ذكي / مقفّل» + Lock/Unlock icon). Default OFF = ذكي (Smart access). */
+@Composable
+fun SourceLockHeaderToggle(strictLock: Boolean, onToggle: () -> Unit) {
+    val dark = IsDark
+    val bg = if (strictLock) W.ink else (if (dark) Color(0xE618181B) else Color(0xF2FFFFFF))
+    val fg = if (strictLock) W.inverse else W.ink
+    val borderCol = if (strictLock) W.ink else W.line
+    val badgeBg = if (strictLock) W.inverse.copy(alpha = .18f) else (if (dark) Color(0xFF27272A) else Color(0xFFF4F4F5))
+    val badgeFg = if (strictLock) W.inverse else W.muted
+    Row(
+        Modifier
+            .height(32.dp)
+            .clip(RoundedCornerShape(10.dp))
+            .background(bg)
+            .border(1.dp, borderCol, RoundedCornerShape(10.dp))
+            .clickable(onClick = onToggle)
+            .semantics {
+                selected = strictLock
+                contentDescription = if (Lang.en) {
+                    if (strictLock) "Source lock: Locked" else "Source lock: Smart"
+                } else {
+                    if (strictLock) "قفل المصادر: مقفّل" else "قفل المصادر: ذكي"
+                }
+            }
+            .padding(horizontal = 10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
+    ) {
+        Icon(
+            if (strictLock) Icons.Outlined.Lock else Icons.Outlined.LockOpen,
+            contentDescription = null,
+            tint = fg,
+            modifier = Modifier.size(14.dp),
+        )
+        Text(
+            if (Lang.en) "Source lock" else "قفل المصادر",
+            color = fg,
+            fontSize = 11.sp,
+            fontWeight = FontWeight.Bold,
+            maxLines = 1,
+        )
+        Box(
+            Modifier
+                .clip(RoundedCornerShape(6.dp))
+                .background(badgeBg)
+                .padding(horizontal = 6.dp, vertical = 2.dp),
+        ) {
+            Text(
+                if (strictLock) (if (Lang.en) "Locked" else "مقفّل") else (if (Lang.en) "Smart" else "ذكي"),
+                color = badgeFg,
+                fontSize = 10.sp,
+                fontWeight = FontWeight.ExtraBold,
+                maxLines = 1,
+            )
+        }
+    }
+}
+
+/** Header live tool-activity pill beside BgHeaderIcon (never an in-thread spinner). Tap opens ThinkingSheet. */
+@Composable
+fun SourceToolActivityPill(label: String, onClick: () -> Unit) {
+    val dark = IsDark
+    Row(
+        Modifier
+            .height(32.dp)
+            .widthIn(max = 220.dp)
+            .clip(RoundedCornerShape(16.dp))
+            .background(if (dark) Color(0xE618181B) else Color(0xF2FFFFFF))
+            .border(1.dp, W.line, RoundedCornerShape(16.dp))
+            .clickable(onClick = onClick)
+            .padding(horizontal = 10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
+    ) {
+        Box(Modifier.size(6.dp).clip(CircleShape).background(W.ink))
+        Text(
+            label,
+            color = W.ink,
+            fontSize = 11.5.sp,
+            fontWeight = FontWeight.SemiBold,
+            maxLines = 1,
+            overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+        )
+    }
+}
+
+private fun parseDeckHexColor(raw: String?, fallback: Color): Color {
+    val s = raw?.trim()?.removePrefix("#").orEmpty()
+    val hex = when (s.length) {
+        3 -> "${s[0]}${s[0]}${s[1]}${s[1]}${s[2]}${s[2]}"
+        6 -> s
+        else -> return fallback
+    }
+    val v = hex.toLongOrNull(16) ?: return fallback
+    return Color(0xFF000000 or v)
+}
+
+/** 1:1 Jetpack Compose port of DeckPreviewPane.tsx + DeckSlideStage.tsx for SSE documentData.slides (G12-003). */
+@Composable
+fun DeckPreview(
+    title: String,
+    slides: JSONArray,
+    theme: JSONObject? = null,
+    modifier: Modifier = Modifier,
+) {
+    val ctx = LocalContext.current
+    val total = slides.length()
+    if (total <= 0) return
+    var index by remember(title, total) { mutableIntStateOf(0) }
+    val safeIndex = index.coerceIn(0, total - 1)
+    val slide = slides.optJSONObject(safeIndex) ?: JSONObject()
+    val dark = IsDark
+    val containerBg = if (dark) Color(0xFF0C0E13) else Color(0xFFF1F5F9)
+    val borderCol = if (dark) Color(0xFF27272A) else Color(0xFFE4E4E7)
+
+    Column(
+        modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(16.dp))
+            .background(containerBg)
+            .border(1.dp, borderCol, RoundedCornerShape(16.dp))
+            .padding(12.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+        // Top status + Export PDF toolbar
+        Row(
+            Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween,
+        ) {
+            Row(
+                Modifier
+                    .clip(CircleShape)
+                    .background(if (dark) Color(0xFF09090B) else Color.White)
+                    .border(1.dp, borderCol, CircleShape)
+                    .padding(horizontal = 12.dp, vertical = 6.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                Text("✔", color = Color(0xFF10B981), fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                Text(
+                    if (Lang.en) "Presentation ready" else "تم بناء العرض",
+                    color = W.ink,
+                    fontSize = 12.sp,
+                    fontWeight = FontWeight.Bold,
+                    maxLines = 1,
+                )
+            }
+            Row(
+                Modifier
+                    .clip(RoundedCornerShape(12.dp))
+                    .background(if (dark) Color(0xFF18181B) else Color.White)
+                    .border(1.dp, borderCol, RoundedCornerShape(12.dp))
+                    .clickable { exportDeckPdf(ctx, title, slides) }
+                    .padding(horizontal = 12.dp, vertical = 6.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                Icon(Icons.Outlined.Download, contentDescription = null, tint = W.ink, modifier = Modifier.size(15.dp))
+                Text(
+                    if (Lang.en) "Export PDF" else "تصدير PDF",
+                    color = W.ink,
+                    fontSize = 12.sp,
+                    fontWeight = FontWeight.Bold,
+                )
+            }
+        }
+
+        // Slide navigation row (Prev / Slide X of N / Next / Title)
+        Row(
+            Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.Center,
+        ) {
+            val prevEnabled = safeIndex > 0
+            val nextEnabled = safeIndex < total - 1
+            Box(
+                Modifier
+                    .size(34.dp)
+                    .clip(RoundedCornerShape(10.dp))
+                    .background(if (prevEnabled) W.ink else W.ink.copy(alpha = .3f))
+                    .clickable(enabled = prevEnabled) { index = (safeIndex - 1).coerceAtLeast(0) },
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(
+                    if (Lang.en) Icons.Outlined.ChevronLeft else Icons.Outlined.ChevronRight,
+                    contentDescription = if (Lang.en) "Previous slide" else "الشريحة السابقة",
+                    tint = W.inverse,
+                    modifier = Modifier.size(18.dp),
+                )
+            }
+            Text(
+                if (Lang.en) "Slide ${safeIndex + 1} of $total" else "شريحة ${safeIndex + 1} من $total",
+                Modifier.padding(horizontal = 14.dp),
+                color = W.ink,
+                fontSize = 12.sp,
+                fontWeight = FontWeight.Bold,
+            )
+            Box(
+                Modifier
+                    .size(34.dp)
+                    .clip(RoundedCornerShape(10.dp))
+                    .background(if (nextEnabled) W.ink else W.ink.copy(alpha = .3f))
+                    .clickable(enabled = nextEnabled) { index = (safeIndex + 1).coerceAtMost(total - 1) },
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(
+                    if (Lang.en) Icons.Outlined.ChevronRight else Icons.Outlined.ChevronLeft,
+                    contentDescription = if (Lang.en) "Next slide" else "الشريحة التالية",
+                    tint = W.inverse,
+                    modifier = Modifier.size(18.dp),
+                )
+            }
+            if (title.isNotBlank()) {
+                Spacer(Modifier.width(10.dp))
+                Text(
+                    title,
+                    color = W.muted,
+                    fontSize = 12.sp,
+                    fontWeight = FontWeight.Bold,
+                    maxLines = 1,
+                    overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f, fill = false),
+                )
+            }
+        }
+
+        // 16:9 Slide Stage (DeckSlideStage.tsx)
+        DeckSlideStageView(
+            slide = slide,
+            theme = theme,
+            index = safeIndex,
+            total = total,
+            deckTitle = title,
+        )
+    }
+}
+
+@Composable
+private fun DeckSlideStageView(
+    slide: JSONObject,
+    theme: JSONObject?,
+    index: Int,
+    total: Int,
+    deckTitle: String,
+) {
+    val slideTheme = slide.optJSONObject("colors") ?: slide.optJSONObject("theme") ?: theme
+    val accent = parseDeckHexColor(slideTheme?.optString("accent") ?: theme?.optString("accent"), Color(0xFF4F46E5))
+    val content = slide.optJSONObject("content")
+    val title = slide.optString("slideTitle")
+        .ifBlank { slide.optString("title") }
+        .ifBlank { content?.optString("text").orEmpty() }
+        .ifBlank { if (Lang.en) "Slide ${index + 1}" else "شريحة ${index + 1}" }
+    val subtitle = slide.optString("slideSubtitle").ifBlank { slide.optString("subtitle") }
+    val eyebrow = slide.optString("eyebrow")
+    val text = content?.optString("text").orEmpty()
+    val bulletsArr = content?.optJSONArray("bulletPoints") ?: slide.optJSONArray("bullets")
+    val bullets = remember(slide) {
+        buildList {
+            if (bulletsArr != null) {
+                for (i in 0 until minOf(6, bulletsArr.length())) {
+                    val b = bulletsArr.optString(i).trim()
+                    if (b.isNotBlank()) add(b)
+                }
+            }
+        }
+    }
+    val cardsArr = content?.optJSONArray("cards")
+    val cards = remember(slide) {
+        buildList {
+            if (cardsArr != null) {
+                for (i in 0 until minOf(4, cardsArr.length())) {
+                    val c = cardsArr.optJSONObject(i) ?: continue
+                    val ct = c.optString("title").trim()
+                    val cx = c.optString("text").trim()
+                    val ck = c.optString("iconKeyword").trim()
+                    if (ct.isNotBlank() || cx.isNotBlank()) add(Triple(ct, cx, ck))
+                }
+            }
+        }
+    }
+    val barsArr = content?.optJSONArray("comparisons")
+    val bars = remember(slide) {
+        buildList {
+            if (barsArr != null) {
+                for (i in 0 until minOf(5, barsArr.length())) {
+                    val b = barsArr.optJSONObject(i) ?: continue
+                    val bl = b.optString("label").trim()
+                    val bv = b.optDouble("value", 0.0).let { if (it.isNaN()) 0.0 else it }
+                    val bm = b.optDouble("max", 100.0).let { if (it.isNaN() || it <= 0.0) 100.0 else it }
+                    if (bl.isNotBlank()) add(Triple(bl, bv, bm))
+                }
+            }
+        }
+    }
+    val stats = content?.optJSONObject("stats")
+    val statVal = stats?.optString("value").orEmpty()
+    val statLbl = stats?.optString("label").orEmpty()
+    val layoutIn = slide.optString("layoutTemplate", "bullet_list")
+    val isDarkSlide = layoutIn == "full_background_image"
+    val isTitleSlide = isDarkSlide || layoutIn == "title_slide"
+    val slideBg = if (isDarkSlide) Color(0xFF0F172A) else Color.White
+    val slideInk = if (isDarkSlide) Color(0xFFF8FAFC) else Color(0xFF0F172A)
+    val slideMuted = if (isDarkSlide) Color(0xFFCBD5E1) else Color(0xFF334155)
+    val slideFaint = if (isDarkSlide) Color(0xFF94A3B8) else Color(0xFF64748B)
+    val slideLine = if (isDarkSlide) Color(0xFF1E293B) else Color(0xFFE2E8F0)
+
+    Column(
+        Modifier
+            .fillMaxWidth()
+            .aspectRatio(16f / 9f)
+            .clip(RoundedCornerShape(12.dp))
+            .background(slideBg)
+            .border(1.dp, slideLine, RoundedCornerShape(12.dp)),
+    ) {
+        // Top accent bar
+        Box(Modifier.fillMaxWidth().height(6.dp).background(accent))
+
+        if (isTitleSlide) {
+            Column(
+                Modifier
+                    .weight(1f)
+                    .fillMaxWidth()
+                    .padding(horizontal = 20.dp, vertical = 14.dp),
+                verticalArrangement = Arrangement.Center,
+                horizontalAlignment = Alignment.CenterHorizontally,
+            ) {
+                if (eyebrow.isNotBlank()) {
+                    Text(
+                        eyebrow,
+                        color = accent,
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.ExtraBold,
+                        textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+                    )
+                    Spacer(Modifier.height(4.dp))
+                }
+                Text(
+                    title,
+                    color = slideInk,
+                    fontSize = 20.sp,
+                    lineHeight = 26.sp,
+                    fontWeight = FontWeight.ExtraBold,
+                    textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+                    maxLines = 3,
+                    overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+                )
+                if (subtitle.isNotBlank()) {
+                    Spacer(Modifier.height(6.dp))
+                    Text(
+                        subtitle,
+                        color = if (isDarkSlide) Color(0xFFC4B5FD) else accent,
+                        fontSize = 13.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+                        maxLines = 2,
+                        overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+                    )
+                }
+                if (text.isNotBlank() && text != title) {
+                    Spacer(Modifier.height(6.dp))
+                    Text(
+                        text,
+                        color = slideMuted,
+                        fontSize = 12.sp,
+                        lineHeight = 17.sp,
+                        textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+                        maxLines = 3,
+                        overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+                    )
+                }
+            }
+        } else {
+            Column(
+                Modifier
+                    .weight(1f)
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp, vertical = 10.dp),
+            ) {
+                if (eyebrow.isNotBlank()) {
+                    Text(eyebrow, color = accent, fontSize = 10.sp, fontWeight = FontWeight.ExtraBold, maxLines = 1)
+                }
+                Text(
+                    title,
+                    color = slideInk,
+                    fontSize = 16.sp,
+                    lineHeight = 21.sp,
+                    fontWeight = FontWeight.ExtraBold,
+                    maxLines = 2,
+                    overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+                )
+                if (subtitle.isNotBlank()) {
+                    Text(
+                        subtitle,
+                        color = accent,
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        maxLines = 1,
+                        overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+                    )
+                }
+                Spacer(Modifier.height(8.dp))
+
+                Box(Modifier.weight(1f).fillMaxWidth()) {
+                    when {
+                        layoutIn == "showcase" && statVal.isNotBlank() -> {
+                            Column(
+                                Modifier.fillMaxSize(),
+                                verticalArrangement = Arrangement.Center,
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                            ) {
+                                Text(statVal, color = accent, fontSize = 32.sp, fontWeight = FontWeight.ExtraBold)
+                                if (statLbl.isNotBlank() || subtitle.isNotBlank()) {
+                                    Text(statLbl.ifBlank { subtitle }, color = slideInk, fontSize = 14.sp, fontWeight = FontWeight.Bold)
+                                }
+                                if (text.isNotBlank()) {
+                                    Text(text, color = slideMuted, fontSize = 11.5.sp, maxLines = 2, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+                                }
+                            }
+                        }
+                        bars.isNotEmpty() && (layoutIn == "comparison_bars" || layoutIn == "chart_column" || layoutIn == "chart_compare") -> {
+                            Column(
+                                Modifier.fillMaxSize().verticalScroll(rememberScrollState()),
+                                verticalArrangement = Arrangement.spacedBy(6.dp),
+                            ) {
+                                bars.forEach { (lbl, v, max) ->
+                                    val pct = (v / max).toFloat().coerceIn(0.04f, 1f)
+                                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                                        Text(lbl, color = slideInk, fontSize = 11.sp, fontWeight = FontWeight.Bold, maxLines = 1, modifier = Modifier.width(88.dp))
+                                        LinearProgressIndicator(
+                                            progress = { pct },
+                                            modifier = Modifier.weight(1f).height(8.dp).clip(CircleShape),
+                                            color = accent,
+                                            trackColor = Color(0xFFEEF2FF),
+                                        )
+                                        Text(
+                                            if (v == Math.floor(v)) v.toLong().toString() else "%.1f".format(v),
+                                            color = slideInk,
+                                            fontSize = 11.sp,
+                                            fontWeight = FontWeight.ExtraBold,
+                                            modifier = Modifier.padding(start = 8.dp),
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                        cards.size >= 2 -> {
+                            Row(
+                                Modifier.fillMaxSize(),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            ) {
+                                cards.take(3).forEachIndexed { ci, (ct, cx, ck) ->
+                                    Column(
+                                        Modifier
+                                            .weight(1f)
+                                            .fillMaxHeight()
+                                            .clip(RoundedCornerShape(10.dp))
+                                            .background(Color(0xFFF8FAFC))
+                                            .border(1.dp, slideLine, RoundedCornerShape(10.dp))
+                                            .padding(8.dp),
+                                    ) {
+                                        if (ck.isNotBlank()) {
+                                            Text(ck, color = accent, fontSize = 9.5.sp, fontWeight = FontWeight.ExtraBold, maxLines = 1)
+                                        }
+                                        Text(ct.ifBlank { "${ci + 1}" }, color = slideInk, fontSize = 12.sp, fontWeight = FontWeight.ExtraBold, maxLines = 2)
+                                        if (cx.isNotBlank()) {
+                                            Spacer(Modifier.height(3.dp))
+                                            Text(
+                                                cx,
+                                                color = slideMuted,
+                                                fontSize = 10.5.sp,
+                                                lineHeight = 14.sp,
+                                                maxLines = 4,
+                                                overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                        layoutIn == "split_image_left" || layoutIn == "split_image_right" -> {
+                            val promptTxt = content?.optString("aiImagePrompt").orEmpty().ifBlank { subtitle.ifBlank { title } }
+                            val flip = layoutIn == "split_image_left"
+                            Row(
+                                Modifier.fillMaxSize(),
+                                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                            ) {
+                                @Composable
+                                fun CopyPane(m: Modifier) {
+                                    Column(
+                                        m.fillMaxHeight().verticalScroll(rememberScrollState()),
+                                        verticalArrangement = Arrangement.Center,
+                                    ) {
+                                        if (text.isNotBlank() && text != title) {
+                                            Text(text, color = slideMuted, fontSize = 11.5.sp, lineHeight = 16.sp, modifier = Modifier.padding(bottom = 4.dp))
+                                        }
+                                        bullets.forEach { item ->
+                                            Row(
+                                                Modifier.padding(vertical = 2.dp),
+                                                verticalAlignment = Alignment.Top,
+                                                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                            ) {
+                                                Box(Modifier.padding(top = 5.dp).size(5.dp).clip(CircleShape).background(accent))
+                                                Text(item, color = slideInk, fontSize = 11.5.sp, lineHeight = 16.sp)
+                                            }
+                                        }
+                                    }
+                                }
+                                @Composable
+                                fun VisualPane(m: Modifier) {
+                                    Column(
+                                        m.fillMaxHeight()
+                                            .clip(RoundedCornerShape(12.dp))
+                                            .background(
+                                                androidx.compose.ui.graphics.Brush.linearGradient(
+                                                    listOf(accent, Color(0xFF0F172A)),
+                                                ),
+                                            )
+                                            .padding(10.dp),
+                                        verticalArrangement = Arrangement.Bottom,
+                                    ) {
+                                        Text("VISUAL", color = Color.White.copy(alpha = .8f), fontSize = 9.sp, fontWeight = FontWeight.ExtraBold)
+                                        Spacer(Modifier.height(4.dp))
+                                        Text(
+                                            promptTxt,
+                                            color = Color.White,
+                                            fontSize = 11.5.sp,
+                                            lineHeight = 15.sp,
+                                            fontWeight = FontWeight.Bold,
+                                            maxLines = 4,
+                                            overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+                                        )
+                                    }
+                                }
+                                if (flip) {
+                                    VisualPane(Modifier.weight(1f))
+                                    CopyPane(Modifier.weight(1.15f))
+                                } else {
+                                    CopyPane(Modifier.weight(1.15f))
+                                    VisualPane(Modifier.weight(1f))
+                                }
+                            }
+                        }
+                        else -> {
+                            val lines = if (bullets.isNotEmpty()) bullets else listOfNotNull(text.takeIf { it.isNotBlank() && it != title })
+                            Column(
+                                Modifier.fillMaxSize().verticalScroll(rememberScrollState()),
+                                verticalArrangement = Arrangement.spacedBy(5.dp),
+                            ) {
+                                if (text.isNotBlank() && text != title && bullets.isNotEmpty()) {
+                                    Text(text, color = slideMuted, fontSize = 11.5.sp, lineHeight = 16.sp, maxLines = 2)
+                                }
+                                lines.forEach { item ->
+                                    Row(verticalAlignment = Alignment.Top, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                        Box(Modifier.padding(top = 6.dp).size(6.dp).clip(CircleShape).background(accent))
+                                        Text(
+                                            item,
+                                            color = slideInk,
+                                            fontSize = 12.sp,
+                                            lineHeight = 17.sp,
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        // Slide footer bar
+        Row(
+            Modifier
+                .fillMaxWidth()
+                .background(if (isDarkSlide) Color(0xFF0F172A) else Color.White)
+                .border(0.5.dp, slideLine)
+                .padding(horizontal = 16.dp, vertical = 5.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween,
+        ) {
+            Text(
+                deckTitle.ifBlank { "NAJE" },
+                color = slideFaint,
+                fontSize = 10.sp,
+                maxLines = 1,
+                overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f, fill = false),
+            )
+            Text(
+                "${index + 1} / $total",
+                color = slideFaint,
+                fontSize = 10.sp,
+                fontWeight = FontWeight.Bold,
+            )
+        }
+    }
+}
+
+/** Exports a slide deck JSONArray to a landscape PDF in cacheDir/docs, saves to Downloads, and opens Viewer. */
+fun exportDeckPdf(ctx: Context, title: String, slides: JSONArray) {
+    val total = slides.length()
+    if (total <= 0) return
+    val pdf = android.graphics.pdf.PdfDocument()
+    val pageW = 842
+    val pageH = 474
+    val margin = 40f
+    val titlePaint = android.text.TextPaint().apply {
+        textSize = 22f
+        isAntiAlias = true
+        isFakeBoldText = true
+        color = android.graphics.Color.rgb(15, 23, 42)
+    }
+    val subPaint = android.text.TextPaint().apply {
+        textSize = 14f
+        isAntiAlias = true
+        isFakeBoldText = true
+        color = android.graphics.Color.rgb(79, 70, 229)
+    }
+    val bodyPaint = android.text.TextPaint().apply {
+        textSize = 13f
+        isAntiAlias = true
+        color = android.graphics.Color.rgb(51, 65, 85)
+    }
+    val accentBarPaint = android.graphics.Paint().apply {
+        color = android.graphics.Color.rgb(79, 70, 229)
+    }
+    for (i in 0 until total) {
+        val s = slides.optJSONObject(i) ?: continue
+        val content = s.optJSONObject("content")
+        val sTitle = s.optString("slideTitle").ifBlank { s.optString("title") }.ifBlank { "Slide ${i + 1}" }
+        val sSub = s.optString("slideSubtitle").ifBlank { s.optString("subtitle") }
+        val sText = content?.optString("text").orEmpty()
+        val bulletsArr = content?.optJSONArray("bulletPoints") ?: s.optJSONArray("bullets")
+        val cardsArr = content?.optJSONArray("cards")
+        val page = pdf.startPage(android.graphics.pdf.PdfDocument.PageInfo.Builder(pageW, pageH, i + 1).create())
+        val c = page.canvas
+        c.drawColor(android.graphics.Color.WHITE)
+        c.drawRect(0f, 0f, pageW.toFloat(), 8f, accentBarPaint)
+        var y = margin
+        fun drawBlock(text: String, paint: android.text.TextPaint) {
+            if (text.isBlank() || y > pageH - margin) return
+            val lay = android.text.StaticLayout.Builder
+                .obtain(text, 0, text.length, paint, (pageW - 2 * margin).toInt())
+                .setAlignment(android.text.Layout.Alignment.ALIGN_NORMAL)
+                .setTextDirection(android.text.TextDirectionHeuristics.FIRSTSTRONG_RTL)
+                .build()
+            c.save()
+            c.translate(margin, y)
+            lay.draw(c)
+            c.restore()
+            y += lay.height + 10f
+        }
+        drawBlock(sTitle, titlePaint)
+        if (sSub.isNotBlank()) drawBlock(sSub, subPaint)
+        if (sText.isNotBlank() && sText != sTitle) drawBlock(sText, bodyPaint)
+        if (bulletsArr != null) {
+            for (k in 0 until bulletsArr.length()) {
+                val b = bulletsArr.optString(k).trim()
+                if (b.isNotBlank()) drawBlock("• $b", bodyPaint)
+            }
+        }
+        if (cardsArr != null) {
+            for (k in 0 until cardsArr.length()) {
+                val card = cardsArr.optJSONObject(k) ?: continue
+                val line = listOf(card.optString("title").trim(), card.optString("text").trim()).filter { it.isNotBlank() }.joinToString(": ")
+                if (line.isNotBlank()) drawBlock("• $line", bodyPaint)
+            }
+        }
+        pdf.finishPage(page)
+    }
+    val slug = title.replace(Regex("[^\\p{L}\\p{N}\\-_ ]"), "").trim().replace(Regex("\\s+"), "-").take(48).ifBlank { "naje-deck" }
+    val dir = java.io.File(ctx.cacheDir, "docs").apply { mkdirs() }
+    val f = java.io.File(dir, "$slug.pdf")
+    runCatching {
+        f.outputStream().use { pdf.writeTo(it) }
+        pdf.close()
+        saveToDownloads(ctx, "file://" + f.path)
+        Viewer.open("file://" + f.path, f.name)
+    }.onFailure {
+        runCatching { pdf.close() }
+    }
+}

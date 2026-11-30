@@ -20,7 +20,7 @@ import org.json.JSONArray
 import org.json.JSONObject
 import java.util.concurrent.TimeUnit
 
-class ApiError(msg: String, val code: Int = 0, val errorCode: String? = null, val retryAfterSec: Int = 0, val insufficient: Insufficient? = null) : Exception(brand(msg))
+class ApiError(msg: String, val code: Int = 0, val errorCode: String? = null, val retryAfterSec: Int = 0, val insufficient: Insufficient? = null, val refunded: Boolean = false) : Exception(brand(msg))
 
 /** DEBUG-only: exact URL + status for connection diagnosis (never invent tokens). */
 private fun apiLog(msg: String) { if (BuildConfig.DEBUG) android.util.Log.w("NajeApi", msg) }
@@ -34,12 +34,15 @@ object Backend {
         .addInterceptor { ch -> val r = ch.request(); val api = runCatching { java.net.URI(BuildConfig.API_BASE).host }.getOrNull()
             ch.proceed(if (api == null || r.url.host == api) r.newBuilder().header("X-Naje-Client", "android").header("X-Naje-Client-Version", BuildConfig.VERSION_CODE.toString()).build() else r) }
         .retryOnConnectionFailure(true).build()
+    // Owner 11-20 E2E: /api/generate (text/ui) on the live server sends no heartbeat while it composes a long stage, so a
+    // 75s idle read killed healthy replies ("انتهت مهلة الاتصال" then in_flight on retry). Streams are bounded by the 300s stream cap (and the chat watchdog) instead.
+    private val httpSse by lazy { http.newBuilder().readTimeout(SSE_CAP_S, TimeUnit.SECONDS).build() }
     const val CALL_CAP_S = 300L; const val SSE_CAP_S = 300L
     /** Executes a blocking OkHttp call so coroutine cancellation (Stop, withTimeout) cancels the socket. Retries once on transient connect errors / 502-504 before any byte was consumed. */
-    private suspend fun <T> exec(req: Request, capS: Long, block: suspend (okhttp3.Response) -> T): T = withContext(Dispatchers.IO) {
+    private suspend fun <T> exec(req: Request, capS: Long, stream: Boolean = false, block: suspend (okhttp3.Response) -> T): T = withContext(Dispatchers.IO) {
         var attempt = 0
         while (true) {
-            val call = http.newCall(req); call.timeout().timeout(capS, TimeUnit.SECONDS)
+            val call = (if (stream) httpSse else http).newCall(req); call.timeout().timeout(capS, TimeUnit.SECONDS)
             // Cancel the socket only when the caller is cancelled (Stop / timeout). Finishing execute() normally must NOT cancel the call:
             // execute() returns at the headers, the body (SSE stream) is read afterwards — cancelling here reset the HTTP/2 stream (CANCEL) mid-reply.
             val r = try { kotlinx.coroutines.coroutineScope { val handedOff = java.util.concurrent.atomic.AtomicBoolean(false)
@@ -186,6 +189,8 @@ object Backend {
         }
     }
 
+    suspend fun idToken(): String? = runCatching { token(force = false) }.getOrNull()
+
     private suspend fun raw(url: String, body: JSONObject?, method: String? = null): String = withContext(Dispatchers.IO) {
         var force = false
         while (true) {
@@ -193,7 +198,10 @@ object Backend {
             val tok = token(force = force)
             if (auth?.currentUser != null && tok.isNullOrBlank()) throw ApiError(tr(R.string.s_b0f5ce91), 401)
             tok?.let { b.header("Authorization", "Bearer $it") }
-            if (body != null) b.method(method ?: "POST", body.toString().toRequestBody("application/json".toMediaType()))
+            when {
+                body != null -> b.method(method ?: "POST", body.toString().toRequestBody("application/json".toMediaType()))
+                method != null -> b.method(method, null)
+            }
             val result = exec(b.build(), CALL_CAP_S) { r ->
                 val t = brand(r.body?.string().orEmpty())
                 if (!r.isSuccessful) {
@@ -210,9 +218,17 @@ object Backend {
                             else -> null
                         }
                     }.getOrNull()
-                    val ins = if (r.code == 402) Insufficient.parse(t)?.also { PayGate.reason = it } else null
+                    val ins = if (r.code == 402 || r.code == 400) Insufficient.parse(t)?.also { PayGate.reason = it; if (t.contains("\"balance_points\"")) LiveBalance.set(it.balance) } else null
                     throw ApiError(ins?.message ?: m ?: when (r.code) { 401, 403 -> tr(R.string.s_b0f5ce91); 402 -> tr(R.string.s_65c0c18e); 429 -> tr(R.string.s_6fe6139f)
                         in 500..599 -> tr(R.string.s_c40ee655); else -> tr(R.string.s_a6cc0bd9, r.code) }, r.code, ins?.let { Insufficient.CODE }, insufficient = ins)
+                }
+                // GC-053: capture X-Naje-Points HTTP header emitted by /v1/* routes; refresh LiveBalance if body omits balance.
+                val hdrPts = captureV1PointsHeader(r)
+                if (hdrPts != null && hdrPts > 0.0) {
+                    val synced = t.trim().takeIf { it.startsWith("{") }?.let { rawJson ->
+                        runCatching { syncBalanceFrom(JSONObject(rawJson)) }.getOrDefault(false)
+                    } ?: false
+                    if (!synced) warmScope.launch { LiveBalance.refresh() }
                 }
                 t
             }
@@ -221,29 +237,108 @@ object Backend {
         }
         @Suppress("UNREACHABLE_CODE") error("unreachable")
     }
-    suspend fun get(path: String) = raw(BuildConfig.API_BASE + path, null)
-    suspend fun del(path: String) = raw(BuildConfig.API_BASE + path, JSONObject(), "DELETE")
-    suspend fun put(path: String, body: JSONObject) = raw(BuildConfig.API_BASE + path, body, "PUT")
-    /** Live voice socket (§J): wss on the API host, Firebase ID token + X-Naje-Client via the shared interceptor; no read timeout. */
+    suspend fun get(path: String) = if (path == "/api/pricing/current") GenPricing.fetchCachedJson() else raw(BuildConfig.API_BASE + path, null).also { body ->
+        if (path.startsWith("/api/bots/") && path.endsWith("/tasks")) trackBotTasksBalance(path, body)
+        else if (path == "/api/user/balance" || path == "/api/points/wallet") syncBalanceFromRaw(body, allowTopBalance = true)
+    }
+    internal suspend fun getRaw(path: String) = raw(BuildConfig.API_BASE + path, null)
+    suspend fun del(path: String) = raw(BuildConfig.API_BASE + path, JSONObject(), "DELETE").also { syncBalanceFromRaw(it) }
+    suspend fun put(path: String, body: JSONObject) = raw(BuildConfig.API_BASE + path, body, "PUT").also { syncBalanceFromRaw(it) }
+    /** Live voice socket (§J): wss on the API host, Firebase ID token + X-Naje-Client via the shared interceptor; no read timeout.
+     *  GC-043: on `/api/live` `"ending"`, capture final settled `seconds`/`points` via a synthetic `"meter"` frame before `stop()`, and launch `LiveBalance.refresh()` to reflect any refunded reservation. */
     suspend fun socket(path: String, l: okhttp3.WebSocketListener): okhttp3.WebSocket {
         val b = Request.Builder().url(BuildConfig.API_BASE.replaceFirst("http", "ws") + path); runCatching { token() }.getOrNull()?.let { b.header("Authorization", "Bearer $it") }
-        return http.newBuilder().readTimeout(0, TimeUnit.SECONDS).pingInterval(20, TimeUnit.SECONDS).build().newWebSocket(b.build(), l) }
+        val listener = if (path == "/api/live" || path.startsWith("/api/live?")) object : okhttp3.WebSocketListener() {
+            override fun onOpen(webSocket: okhttp3.WebSocket, response: okhttp3.Response) = l.onOpen(webSocket, response)
+            override fun onMessage(webSocket: okhttp3.WebSocket, text: String) {
+                val j = runCatching { JSONObject(text) }.getOrNull()
+                if (j?.optString("type") == "ending") {
+                    val hasSec = j.has("seconds") && !j.isNull("seconds")
+                    val hasPts = j.has("points") && !j.isNull("points") && !j.optDouble("points").isNaN()
+                    if (hasSec || hasPts) {
+                        val meter = JSONObject().put("type", "meter")
+                        if (hasSec) meter.put("seconds", j.optInt("seconds"))
+                        if (hasPts) meter.put("points", j.optDouble("points"))
+                        l.onMessage(webSocket, meter.toString())
+                    }
+                    warmScope.launch { LiveBalance.refresh() }
+                }
+                l.onMessage(webSocket, text)
+            }
+            override fun onMessage(webSocket: okhttp3.WebSocket, bytes: okio.ByteString) = l.onMessage(webSocket, bytes)
+            override fun onClosing(webSocket: okhttp3.WebSocket, code: Int, reason: String) = l.onClosing(webSocket, code, reason)
+            override fun onClosed(webSocket: okhttp3.WebSocket, code: Int, reason: String) = l.onClosed(webSocket, code, reason)
+            override fun onFailure(webSocket: okhttp3.WebSocket, t: Throwable, response: okhttp3.Response?) = l.onFailure(webSocket, t, response)
+        } else l
+        return http.newBuilder().readTimeout(0, TimeUnit.SECONDS).pingInterval(20, TimeUnit.SECONDS).build().newWebSocket(b.build(), listener) }
+    /**
+     * Streaming Speech-to-Text WebSocket (nov27-6s: WS /api/stt/stream).
+     * Authenticates strictly via `Authorization: Bearer <Firebase ID token>` header (never in URL query string),
+     * syncs LiveBalance from server `closed.newBalance`, and scrubs any vendor strings from error messages.
+     */
+    suspend fun sttSocket(l: okhttp3.WebSocketListener): okhttp3.WebSocket {
+        val tok = token(force = false)
+        if (auth?.currentUser != null && tok.isNullOrBlank()) throw ApiError(tr(R.string.s_b0f5ce91), 401)
+        val url = BuildConfig.API_BASE.trimEnd('/').replaceFirst("http", "ws") + "/api/stt/stream"
+        val b = Request.Builder().url(url)
+        tok?.let { b.header("Authorization", "Bearer $it") }
+        val wrapped = object : okhttp3.WebSocketListener() {
+            override fun onOpen(webSocket: okhttp3.WebSocket, response: okhttp3.Response) = l.onOpen(webSocket, response)
+            override fun onMessage(webSocket: okhttp3.WebSocket, text: String) {
+                runCatching {
+                    val j = JSONObject(text)
+                    val type = j.optString("type")
+                    if (type == "closed" && j.has("newBalance") && !j.isNull("newBalance")) {
+                        j.optDouble("newBalance").takeIf { !it.isNaN() }?.let { LiveBalance.set(it) }
+                    } else if (type == "error" && j.optString("code") == "insufficient_balance") {
+                        Insufficient.parse(j)?.let { PayGate.reason = it }
+                    }
+                }
+                l.onMessage(webSocket, text)
+            }
+            override fun onMessage(webSocket: okhttp3.WebSocket, bytes: okio.ByteString) = l.onMessage(webSocket, bytes)
+            override fun onClosing(webSocket: okhttp3.WebSocket, code: Int, reason: String) = l.onClosing(webSocket, code, reason)
+            override fun onClosed(webSocket: okhttp3.WebSocket, code: Int, reason: String) = l.onClosed(webSocket, code, reason)
+            override fun onFailure(webSocket: okhttp3.WebSocket, t: Throwable, response: okhttp3.Response?) = l.onFailure(webSocket, t, response)
+        }
+        return http.newBuilder().readTimeout(0, TimeUnit.SECONDS).pingInterval(20, TimeUnit.SECONDS).build().newWebSocket(b.build(), wrapped)
+    }
+    /** Opens a WebSocket to a full `ws://`/`wss://` URL or relative API path with Firebase auth header. */
+    suspend fun socketUrl(wsUrl: String, l: okhttp3.WebSocketListener): okhttp3.WebSocket {
+        val trimmed = wsUrl.trim()
+        val resolved = when {
+            trimmed.startsWith("wss://", true) || trimmed.startsWith("ws://", true) -> trimmed
+            else -> BuildConfig.API_BASE.trimEnd('/').replaceFirst("http", "ws") + (if (trimmed.startsWith("/")) trimmed else "/$trimmed")
+        }
+        val b = Request.Builder().url(resolved)
+        runCatching { token() }.getOrNull()?.let { b.header("Authorization", "Bearer $it") }
+        return http.newBuilder().readTimeout(0, TimeUnit.SECONDS).pingInterval(20, TimeUnit.SECONDS).build().newWebSocket(b.build(), l)
+    }
     /** Server feature flags (GET /api/capabilities → {live, learn, build, askForms}); null when the route does not exist yet. */
     suspend fun capabilities(): JSONObject? = runCatching { JSONObject(get("/api/capabilities")) }.getOrNull()
 
     /** NAJE API v1 (metered). Firebase ID token is accepted as a session bearer. */
-    suspend fun v1Get(path: String) = JSONObject(get("/v1$path").ifBlank { "{}" })
+    suspend fun v1Get(path: String) = JSONObject(get("/v1$path").ifBlank { "{}" }).also {
+        syncBalanceFrom(it, allowTopBalance = path == "/me" || path.startsWith("/usage"))
+    }
     suspend fun v1(path: String, body: JSONObject = JSONObject()) = call("/v1$path", body)
+    /** GC-013: public exact-cost price card (GET /v1/pricing → pricing.ts publicPriceCard). Falls back to the legacy /api/pricing/current shape. */
+    suspend fun pricingCard(): JSONObject = runCatching { v1Get("/pricing").takeIf { it.length() > 0 } }.getOrNull()
+        ?: JSONObject(getRaw("/api/pricing/current")).put("legacy", true)
 
     suspend fun learnNotebooks(): List<JSONObject> {
         val j = v1Get("/learn/notebooks")
         val a = j.optJSONArray("notebooks") ?: j.optJSONArray("items") ?: j.optJSONArray("data")
         return if (a != null) (0 until a.length()).map { a.getJSONObject(it) } else emptyList()
     }
+    suspend fun learnNotebook(nid: String) = v1Get("/learn/notebooks/$nid")
     suspend fun learnCreate(title: String) = v1("/learn/notebooks", JSONObject().put("title", title))
     suspend fun learnAddSource(nid: String, body: JSONObject) = v1("/learn/notebooks/$nid/sources", body)
-    suspend fun learnAsk(nid: String, question: String, sourcesOnly: Boolean = true) =
-        v1("/learn/notebooks/$nid/ask", JSONObject().put("question", question).put("sources_only", sourcesOnly).put("depth", if (sourcesOnly) "sources" else "general"))
+    suspend fun learnDeleteSource(nid: String, sid: String) = raw(BuildConfig.API_BASE + "/v1/learn/notebooks/$nid/sources/$sid", null, "DELETE")
+    suspend fun learnAsk(nid: String, question: String, sourcesOnly: Boolean = true, history: JSONArray = JSONArray()) =
+        v1("/learn/notebooks/$nid/ask", JSONObject().put("question", question).put("sources_only", sourcesOnly).put("depth", if (sourcesOnly) "core" else "deep").apply {
+            if (history.length() > 0) put("history", history)
+        })
     suspend fun learnFlashcards(nid: String, count: Int = 8) =
         v1("/learn/notebooks/$nid/flashcards", JSONObject().put("count", count).put("lang", if (Lang.en) "en" else "ar"))
     suspend fun learnQuiz(nid: String, count: Int = 5) =
@@ -253,11 +348,19 @@ object Backend {
     suspend fun learnTool(nid: String, kind: String, extra: JSONObject = JSONObject()) =
         v1("/learn/notebooks/$nid/$kind", extra)
 
-    /** CV ask-form: server returns fields to fill; apply merges answers into CV JSON. */
-    suspend fun cvAskForm(cv: JSONObject, targetRole: String = "") =
+    /** CV ask-form: server returns fields to fill; apply merges answers into CV JSON. GC-046: syncs LiveBalance (via call()) and opens PayGate with InsufficientNote on 402. */
+    suspend fun cvAskForm(cv: JSONObject, targetRole: String = "") = try {
         v1("/cv/ask-form", JSONObject().put("cv", cv).put("target_role", targetRole))
-    suspend fun cvAskFormApply(cv: JSONObject, answers: JSONObject) =
+    } catch (e: ApiError) {
+        if (e.code == 402 || e.insufficient != null) { e.insufficient?.let { PayGate.reason = it }; PayGate.show = true }
+        throw e
+    }
+    suspend fun cvAskFormApply(cv: JSONObject, answers: JSONObject) = try {
         v1("/cv/ask-form/apply", JSONObject().put("cv", cv).put("answers", answers))
+    } catch (e: ApiError) {
+        if (e.code == 402 || e.insufficient != null) { e.insufficient?.let { PayGate.reason = it }; PayGate.show = true }
+        throw e
+    }
     /** GET a binary (zip) with the session token into [out]. Retries once after a 401 refresh. A missing body is a failure, not an empty file. */
     suspend fun downloadGet(path: String, out: java.io.File) = download(path, null, out)
     suspend fun downloadTo(path: String, body: JSONObject, out: java.io.File) = download(path, body, out)
@@ -275,6 +378,7 @@ object Backend {
                 else {
                     val stream = r.body?.byteStream() ?: throw ApiError(tr(R.string.dv_export_fail), r.code)
                     out.outputStream().use { stream.copyTo(it) }
+                    captureV1PointsHeader(r)?.takeIf { it > 0.0 }?.let { warmScope.launch { LiveBalance.refresh() } }
                     false
                 }
             }
@@ -282,20 +386,151 @@ object Backend {
             force = true
         }
     }
-    suspend fun send(path: String, body: JSONObject, method: String) = JSONObject(raw(BuildConfig.API_BASE + path, body, method).ifBlank { "{}" })
-    suspend fun call(path: String, body: JSONObject? = null) = JSONObject(raw(BuildConfig.API_BASE + path, body).ifBlank { "{}" })
+    /** GC-045: Last Lite token cost (points) returned by `/v1/converse/turn` or `/v1/live/correct`. */
+    @Volatile var lastConverseCostPoints: Double? = null
+        private set
+    /** GC-053: Last points value reported via v1 `X-Naje-Points` header or `naje_usage.points`. */
+    @Volatile var lastV1Points: Double? = null
+        private set
+    private fun captureV1PointsHeader(r: okhttp3.Response): Double? =
+        r.header("X-Naje-Points")?.trim()?.toDoubleOrNull()?.takeIf { it.isFinite() }?.also { lastV1Points = it }
 
-    suspend fun balance(): Double = call("/api/user/balance").optDouble("balance", 0.0)
+    /** Syncs LiveBalance from any server JSON response (`newBalance`, `usage.balance`, `usage.newBalance`, `usage.cost.balance`, `naje_usage.balance`, `mediaAccess.balanceAfter`, `uiBillingReceipt.newBalance`, `wallet.balance`). */
+    private fun syncBalanceFrom(res: JSONObject, allowTopBalance: Boolean = false): Boolean {
+        fun num(o: JSONObject?, k: String): Double? =
+            if (o != null && o.has(k) && !o.isNull(k)) o.optDouble(k).takeIf { !it.isNaN() } else null
+        num(res.optJSONObject("naje_usage"), "points")?.let { lastV1Points = it }
+        val nb = num(res, "newBalance")
+            ?: (if (allowTopBalance) num(res, "balance") else null)
+            ?: num(res.optJSONObject("usage"), "newBalance")
+            ?: num(res.optJSONObject("usage"), "balance")
+            ?: num(res.optJSONObject("usage")?.optJSONObject("cost"), "balance")
+            ?: num(res.optJSONObject("naje_usage"), "balance")
+            ?: num(res.optJSONObject("naje_usage"), "newBalance")
+            ?: num(res.optJSONObject("mediaAccess"), "balanceAfter")
+            ?: num(res.optJSONObject("uiBillingReceipt"), "newBalance")
+            ?: num(res.optJSONObject("wallet"), "balance")
+        if (nb != null) { LiveBalance.set(nb); return true }
+        return false
+    }
+    private fun syncBalanceFromRaw(rawJson: String, allowTopBalance: Boolean = false) {
+        val t = rawJson.trim()
+        if (t.startsWith("{")) runCatching { syncBalanceFrom(JSONObject(t), allowTopBalance = allowTopBalance) }
+    }
+
+    /** GC-049: Tracks `/api/bots/{id}/tasks` polling state so LiveBalance refreshes whenever a bot task steps or transitions to completed/failed/cancelled. */
+    private val botTasksSeeded = java.util.concurrent.ConcurrentHashMap.newKeySet<String>()
+    private val botTaskStates = java.util.concurrent.ConcurrentHashMap<String, Pair<String, Int>>()
+    private val botTerminalStatuses = setOf("completed", "failed", "cancelled")
+    private fun trackBotTasksBalance(path: String, rawJson: String) {
+        val botId = path.removePrefix("/api/bots/").removeSuffix("/tasks")
+        if (botId.isEmpty() || '/' in botId) return
+        val tasks = runCatching { JSONObject(rawJson).optJSONArray("tasks") }.getOrNull() ?: return
+        val seeded = !botTasksSeeded.add(botId)
+        var shouldRefresh = false
+        var insBalance: Double? = null
+        for (i in 0 until tasks.length()) {
+            val t = tasks.optJSONObject(i) ?: continue
+            val tid = t.optString("id")
+            if (tid.isBlank()) continue
+            val status = t.optString("status").lowercase()
+            val steps = t.optJSONArray("steps")?.length() ?: 0
+            val prev = botTaskStates.put("$botId:$tid", status to steps)
+            if (!seeded) continue
+            val transitionedToTerminal = status in botTerminalStatuses && (prev == null || prev.first !in botTerminalStatuses)
+            val stepped = (prev != null && steps > prev.second) || (prev == null && steps > 0)
+            if (transitionedToTerminal || stepped) {
+                shouldRefresh = true
+                if (insBalance == null) {
+                    val insObj = t.optJSONObject("insufficient")
+                    Insufficient.parse(insObj)?.let { ins ->
+                        PayGate.reason = ins
+                        if (insObj?.has("balance_points") == true) insBalance = ins.balance
+                    }
+                }
+            }
+        }
+        insBalance?.let { LiveBalance.set(it) }
+        if (shouldRefresh) warmScope.launch { LiveBalance.refresh() }
+    }
+
+    suspend fun send(path: String, body: JSONObject, method: String) = JSONObject(raw(BuildConfig.API_BASE + path, body, method).ifBlank { "{}" }).also { syncBalanceFrom(it) }
+    suspend fun call(path: String, body: JSONObject? = null): JSONObject {
+        val isLiveTurn = path == "/api/naje-live-turn"
+        if (isLiveTurn) LiveCallInsufficient.clear()
+        val res = try {
+            JSONObject(raw(BuildConfig.API_BASE + path, body).ifBlank { "{}" })
+        } catch (e: ApiError) {
+            if (isLiveTurn && (e.code == 402 || e.insufficient != null)) {
+                val ins = e.insufficient ?: Insufficient(
+                    0.05, LiveBalance.value ?: 0.0, true, true, 0.0, null, "live",
+                    e.message.orEmpty().ifBlank { "رصيد النقاط ما بيكفي لتكمل المكالمة." },
+                    "Not enough points to continue the call.",
+                )
+                PayGate.reason = ins
+                LiveCallInsufficient.set(ins)
+            }
+            throw e
+        }
+        if (isLiveTurn && res.optString("code") == Insufficient.CODE) {
+            val ins = Insufficient.parse(res) ?: Insufficient(
+                0.05, LiveBalance.value ?: 0.0, true, true, 0.0, null, "live",
+                res.optString("error").ifBlank { "رصيد النقاط ما بيكفي لتكمل المكالمة." },
+                "Not enough points to continue the call.",
+            )
+            PayGate.reason = ins
+            LiveCallInsufficient.set(ins)
+            throw ApiError(ins.message, 402, Insufficient.CODE, insufficient = ins)
+        }
+        val synced = syncBalanceFrom(res, allowTopBalance = path == "/api/user/balance" || path == "/api/points/wallet")
+        // GC-062: Play verify/subscription/sync — syncBalanceFrom already updates LiveBalance from wallet.balance / newBalance;
+        // after INAPP top-up credit, also refresh LiveBalance (if missing) and call Billing.sync() so dated wallet lots stay fresh.
+        if (path == "/api/play/verify" && res.optString("status") in setOf("credited", "already_credited")) {
+            warmScope.launch {
+                if (!synced) LiveBalance.refresh()
+                runCatching { withContext(Dispatchers.Main) { Billing.sync() } }
+            }
+        } else if (!synced && (path == "/api/play/sync" || path == "/api/play/subscription/verify") && res.optDouble("points_added", 0.0) > 0.0) {
+            warmScope.launch { LiveBalance.refresh() }
+        }
+        if (!synced && path == "/api/agent/execute-tool" && !res.optBoolean("duplicate", false)) {
+            val deducted = res.optDouble("pointsDeducted", 0.0)
+            if (!deducted.isNaN() && deducted > 0.0) warmScope.launch { LiveBalance.refresh() }
+        }
+        if (!synced && path.startsWith("/api/bots/") && (path.endsWith("/cancel") || path.endsWith("/permission"))) {
+            if (res.optJSONObject("task")?.optString("status")?.lowercase() in botTerminalStatuses) {
+                warmScope.launch { LiveBalance.refresh() }
+            }
+        }
+        if (path == "/v1/converse/turn" || path == "/v1/live/correct") {
+            res.optJSONObject("usage")?.takeIf { it.has("points") && !it.isNull("points") }
+                ?.optDouble("points")?.takeIf { !it.isNaN() }?.let { lastConverseCostPoints = it }
+        }
+        return res
+    }
+    /** GC-042: POST /api/image/segment — smart object segmentation; 402 throws ApiError with Insufficient (PayGate.reason set in raw()), success syncs LiveBalance from newBalance. */
+    suspend fun segmentImage(imageUrl: String? = null, imageBase64: String? = null, x: Double, y: Double): JSONObject {
+        val body = JSONObject().put("point", JSONObject().put("x", x).put("y", y)).apply {
+            if (!imageUrl.isNullOrBlank()) put("imageUrl", imageUrl)
+            if (!imageBase64.isNullOrBlank()) put("imageBase64", imageBase64)
+        }
+        val res = call("/api/image/segment", body)
+        if (!res.isNull("newBalance")) res.optDouble("newBalance").takeIf { !it.isNaN() }?.let { LiveBalance.set(it) }
+        return res
+    }
+
+    suspend fun balance(): Double = call("/api/user/balance").optDouble("balance", 0.0).also { LiveBalance.set(it) }
 
     fun ctx(studio: String?, mode: String?, extra: JSONObject? = null) = JSONObject().put("platform", "android").put("locale", if (Lang.en) "en" else "ar")
         .put("surface", studio ?: "chat").put("mode", mode).apply { extra?.keys()?.forEach { put(it, extra.get(it)) } }
 
-    suspend fun chatTurn(history: List<Msg>, tier: String?, context: JSONObject, userMemory: JSONObject? = null): JSONObject {
+    suspend fun chatTurn(history: List<Msg>, tier: String?, context: JSONObject, userMemory: JSONObject? = null, najeComputer: Boolean = false): JSONObject {
         val arr = JSONArray()
         history.filter { it.role == "user" || it.role == "assistant" }.takeLast(8).forEach {
             arr.put(JSONObject().put("role", if (it.role == "user") "user" else "model").put("content", it.memoryText().take(4000))) }
         val b = JSONObject().put("messages", arr).put("projectContext", context)
         if (tier != null) b.put("modelTier", tier); if (userMemory != null) b.put("userMemory", userMemory)
+        if (najeComputer) b.put("najeComputer", true)
         return call("/api/agent/chat-turn", b)
     }
     suspend fun proposePlan(prompt: String, context: JSONObject) =
@@ -307,23 +542,46 @@ object Backend {
     suspend fun createMission(title: String, credits: Int, chatId: String) =
         call("/api/missions", JSONObject().put("title", title).put("estimatedCredits", credits).put("chatId", chatId))
     suspend fun transition(id: String, event: String) = call("/api/missions/$id/transition", JSONObject().put("event", event))
-    /** Port of web lib/askNaje.ts: POST /api/generate {type:"text"}; accepts SSE or JSON. */
+    /** Port of web lib/askNaje.ts: POST /api/generate {type:"text"}; accepts SSE or JSON. Syncs LiveBalance and propagates structured Insufficient on 402/insufficientBalance. */
     suspend fun askNaje(prompt: String, model: String = "core", history: JSONArray = JSONArray()): String {
         val raw = raw(BuildConfig.API_BASE + "/api/generate", JSONObject().put("type", "text").put("prompt", prompt).put("history", history).put("model", model).put("widgets", false))
-        if (raw.contains("data:")) { var acc = ""
+        if (raw.contains("data:")) { var acc = ""; var stopIns: Insufficient? = null; var syncedBal = false
             raw.lineSequence().map { it.trim() }.filter { it.startsWith("data:") }.map { it.removePrefix("data:").trim() }.filter { it.isNotEmpty() && it != "[DONE]" }.forEach { p ->
                 val j = runCatching { JSONObject(p) }.getOrNull()
-                if (j == null) acc += p else { if (j.optString("error").isNotBlank()) throw ApiError(j.optString("error"))
+                if (j == null) acc += p else {
+                    if (syncBalanceFrom(j, allowTopBalance = true)) syncedBal = true
+                    val insObj = j.optJSONObject("insufficientBalance") ?: j.takeIf { it.optString("code") == Insufficient.CODE }
+                    Insufficient.parse(insObj)?.let { ins ->
+                        stopIns = ins; PayGate.reason = ins
+                        if (!syncedBal && insObj?.has("balance_points") == true) { LiveBalance.set(ins.balance); syncedBal = true }
+                    }
+                    if (j.optString("error").isNotBlank()) throw ApiError(j.optString("error"), refunded = j.optBoolean("refunded", false))
                     acc = when { j.has("replaceContent") -> j.optString("replaceContent"); j.has("text") -> acc + j.optString("text"); j.has("content") -> acc + j.optString("content"); else -> acc } } }
+            stopIns?.let { ins -> throw ApiError(ins.message, 402, Insufficient.CODE, insufficient = ins) }
             return acc.trim() }
-        return runCatching { val j = JSONObject(raw); listOf("text", "content", "reply", "output").firstNotNullOfOrNull { k -> j.optString(k).takeIf { it.isNotBlank() } } ?: raw }.getOrDefault(raw)
+        return runCatching {
+            val j = JSONObject(raw)
+            syncBalanceFrom(j, allowTopBalance = true)
+            Insufficient.parse(j)?.let { PayGate.reason = it; if (j.has("balance_points")) LiveBalance.set(it.balance); throw ApiError(it.message, 402, Insufficient.CODE, insufficient = it) }
+            listOf("text", "content", "reply", "output").firstNotNullOfOrNull { k -> j.optString(k).takeIf { it.isNotBlank() } } ?: raw
+        }.getOrElse { if (it is ApiError) throw it else raw }
     }
     suspend fun creatively(body: JSONObject) = call("/api/creatively/generate", body)
-    suspend fun videoStatus(op: String) = call("/api/creatively/video-status", JSONObject().put("operationName", op))
+    suspend fun videoStatus(op: String) = call("/api/creatively/video-status", JSONObject().put("operationName", op)).also { st ->
+        if (st.optBoolean("refunded", false) && st.isNull("newBalance")) warmScope.launch { LiveBalance.refresh() }
+    }
     fun videoDownloadUrl(op: String) = BuildConfig.API_BASE + "/api/creatively/video-download?operationName=" + java.net.URLEncoder.encode(op, "UTF-8")
     /** Web Profile handleDeleteAccount: DELETE /api/user (server erases data + auth user). */
     suspend fun deleteAccount() = raw(BuildConfig.API_BASE + "/api/user", JSONObject(), "DELETE")
-    suspend fun redeem(code: String) = call("/api/redeem-code", JSONObject().put("code", code))
+    /** GC-061: POST /api/redeem-code returns `{ addedPoints, newBalance }`. Mirrors `addedPoints` into `points` for UI callers and syncs `LiveBalance`. */
+    suspend fun redeem(code: String): JSONObject =
+        call("/api/redeem-code", JSONObject().put("code", code.trim())).also { res ->
+            val added = res.optDouble("addedPoints").takeIf { !res.isNull("addedPoints") && !it.isNaN() }
+            if (added != null && res.isNull("points")) res.put("points", added)
+            val nb = res.optDouble("newBalance").takeIf { !res.isNull("newBalance") && !it.isNaN() }
+            if (nb != null) LiveBalance.set(nb)
+            else if (added != null && added > 0.0) warmScope.launch { LiveBalance.refresh() }
+        }
 
     /** Firestore REST query, same collections the web app reads (rules enforce ownership). */
     suspend fun listOwned(collection: String, field: String = "ownerId", limit: Int = 40): List<JSONObject> {
@@ -356,7 +614,7 @@ object Backend {
         d.optJSONObject("fields")?.let { f -> f.keys().forEach { k -> o.put(k, fsValue(f.getJSONObject(k))) } }; return o }
     suspend fun fsList(path: String): List<JSONObject> { val o = JSONObject(raw("$FS/$path?pageSize=100", null)); val a = o.optJSONArray("documents") ?: return emptyList(); return (0 until a.length()).map { parseDoc(a.getJSONObject(it)) } }
     suspend fun fsSet(coll: String, id: String, data: JSONObject) { raw("$FS/$coll/$id", fields(data), "PATCH") }
-    suspend fun fsDelete(coll: String, id: String) { raw("$FS/$coll/$id", JSONObject(), "DELETE") }
+    suspend fun fsDelete(coll: String, id: String) { raw("$FS/$coll/$id", null, "DELETE") }
     suspend fun fsCreate(coll: String, data: JSONObject): String = parseDoc(JSONObject(raw("$FS/$coll", fields(data)))).getString("_id")
     suspend fun fsPatch(coll: String, id: String, data: JSONObject) {
         val mask = data.keys().asSequence().joinToString("&") { "updateMask.fieldPaths=" + java.net.URLEncoder.encode(it, "UTF-8") }
@@ -375,11 +633,156 @@ object Backend {
     suspend fun remoteMessages(chatId: String): List<JSONObject> = fsQuery("messages", mapOf("chatId" to chatId, "ownerId" to (uid ?: ""))).sortedBy { it.optLong("createdAt") }
     suspend fun newChat(type: String, title: String): String = fsCreate("chats", JSONObject().put("ownerId", uid).put("type", type).put("title", title)
         .put("createdAt", System.currentTimeMillis()).put("updatedAt", System.currentTimeMillis()).put("platform", "android"))
-    suspend fun saveMessage(chatId: String, role: String, content: String, extra: JSONObject? = null): String = fsCreate("messages", JSONObject().put("chatId", chatId).put("ownerId", uid).put("userId", uid)
-        .put("role", role).put("content", content).put("createdAt", System.currentTimeMillis()).apply { extra?.keys()?.forEach { put(it, extra.get(it)) } })
+    suspend fun saveMessage(chatId: String, role: String, content: String, extra: JSONObject? = null, docId: String? = null): String {
+        val data = JSONObject().put("chatId", chatId).put("ownerId", uid).put("userId", uid)
+            .put("role", role).put("content", content).put("createdAt", System.currentTimeMillis())
+            .apply { extra?.keys()?.forEach { put(it, extra.get(it)) } }
+        return if (!docId.isNullOrBlank()) {
+            fsPatch("messages", docId, data)
+            docId
+        } else {
+            fsCreate("messages", data)
+        }
+    }
     suspend fun touchChat(chatId: String, title: String?) = fsPatch("chats", chatId, JSONObject().put("updatedAt", System.currentTimeMillis()).apply { if (title != null) put("title", title) })
 
     // ---- uploads (same endpoints as web) ----
+    data class UploadedFile(val url: String, val fileId: String? = null, val bytes: Long = 0L)
+
+    /** RequestBody that streams bytes in small chunks and emits real socket-write byte progress. */
+    private class ProgressRequestBody(
+        private val mediaType: okhttp3.MediaType,
+        private val payload: ByteArray,
+        private val onWrite: (written: Long, total: Long) -> Unit,
+    ) : okhttp3.RequestBody() {
+        override fun contentType(): okhttp3.MediaType = mediaType
+        override fun contentLength(): Long = payload.size.toLong()
+        override fun writeTo(sink: okio.BufferedSink) {
+            val total = payload.size.toLong().coerceAtLeast(1L)
+            var offset = 0
+            val chunk = 8192
+            var lastEmit = 0L
+            while (offset < payload.size) {
+                val len = minOf(chunk, payload.size - offset)
+                sink.write(payload, offset, len)
+                offset += len
+                val now = android.os.SystemClock.uptimeMillis()
+                if (offset % (chunk * 2) == 0 || offset == payload.size) sink.flush()
+                if (now - lastEmit >= 50L || offset == payload.size) {
+                    lastEmit = now
+                    onWrite(offset.toLong(), total)
+                }
+            }
+        }
+    }
+
+    /**
+     * Real server upload with byte-level network progress (bytes sent / total).
+     * Primary: POST /v1/files (all file types up to 40 MB, returns { id, url }).
+     * Fallback: POST /api/upload-media when /v1/files is unavailable on an older server.
+     */
+    suspend fun uploadFileWithProgress(
+        name: String,
+        mime: String,
+        bytes: ByteArray,
+        purpose: String = "chat",
+        onProgress: (sent: Long, total: Long) -> Unit,
+    ): UploadedFile = withContext(Dispatchers.IO) {
+        val logicalTotal = bytes.size.toLong().coerceAtLeast(1L)
+        onProgress(0L, logicalTotal)
+        val b64 = android.util.Base64.encodeToString(bytes, android.util.Base64.NO_WRAP)
+        val dataUrl = "data:$mime;base64,$b64"
+        val jsonType = "application/json".toMediaType()
+
+        suspend fun postWithProgress(path: String, bodyObj: JSONObject): Pair<Int, String> {
+            val payload = bodyObj.toString().toByteArray(Charsets.UTF_8)
+            var force = false
+            while (true) {
+                ensureActive()
+                val tok = token(force = force)
+                if (auth?.currentUser != null && tok.isNullOrBlank()) throw ApiError(tr(R.string.s_b0f5ce91), 401)
+                val reqBody = ProgressRequestBody(jsonType, payload) { written, rawTotal ->
+                    val frac = (written.toDouble() / rawTotal.coerceAtLeast(1L).toDouble()).coerceIn(0.0, 0.98)
+                    val logicalSent = (logicalTotal * frac).toLong().coerceIn(0L, logicalTotal)
+                    onProgress(logicalSent, logicalTotal)
+                }
+                val rb = Request.Builder()
+                    .url(BuildConfig.API_BASE + path)
+                    .post(reqBody)
+                tok?.let { rb.header("Authorization", "Bearer $it") }
+                val res = exec(rb.build(), CALL_CAP_S) { r ->
+                    if (r.code == 401 && !force && auth?.currentUser != null) {
+                        null
+                    } else {
+                        r.code to brand(r.body?.string().orEmpty())
+                    }
+                }
+                if (res != null) return res
+                force = true
+            }
+        }
+
+        val v1Body = JSONObject()
+            .put("name", name.take(120))
+            .put("mime_type", mime)
+            .put("data", dataUrl)
+            .put("purpose", purpose)
+        val (code, rawResp) = postWithProgress("/v1/files", v1Body)
+        if (code in 200..299) {
+            val j = runCatching { JSONObject(rawResp) }.getOrDefault(JSONObject())
+            val url = normalizeMediaUrl(j.optString("url"))
+            val fid = j.optString("id").takeIf { it.isNotBlank() && !it.equals("null", ignoreCase = true) }
+            if (url.isNotBlank() || fid != null) {
+                onProgress(logicalTotal, logicalTotal)
+                return@withContext UploadedFile(url = url, fileId = fid, bytes = bytes.size.toLong())
+            }
+        }
+        // Fallback for servers without /v1/files
+        if (code in setOf(404, 405, 501)) {
+            val safeLeaf = name.replace(Regex("[^a-zA-Z0-9._-]"), "_").take(80).ifBlank { "file_${System.currentTimeMillis()}" }
+            val mediaType = when {
+                mime.startsWith("video/") -> "video"
+                mime.startsWith("audio/") -> "audio"
+                else -> "image"
+            }
+            val fbBody = JSONObject()
+                .put("path", "uploads/${uid ?: "user"}/${System.currentTimeMillis()}_$safeLeaf")
+                .put("base64Data", dataUrl)
+                .put("mediaType", mediaType)
+            val (fbCode, fbRaw) = postWithProgress("/api/upload-media", fbBody)
+            if (fbCode in 200..299) {
+                val j = runCatching { JSONObject(fbRaw) }.getOrDefault(JSONObject())
+                val url = normalizeMediaUrl(j.optString("url"))
+                if (url.isNotBlank()) {
+                    onProgress(logicalTotal, logicalTotal)
+                    return@withContext UploadedFile(url = url, fileId = null, bytes = bytes.size.toLong())
+                }
+            }
+            throw ApiError(
+                runCatching { JSONObject(fbRaw).optString("error") }.getOrNull()?.takeIf { it.isNotBlank() }
+                    ?: tr(R.string.s_a6cc0bd9, fbCode),
+                fbCode,
+            )
+        }
+        val errMsg = runCatching {
+            val e = JSONObject(rawResp).opt("error")
+            when (e) {
+                is String -> e.takeIf { it.isNotBlank() }
+                is JSONObject -> e.optString("message").ifBlank { e.optString("code") }.takeIf { it.isNotBlank() }
+                else -> null
+            }
+        }.getOrNull()
+        throw ApiError(
+            errMsg ?: when (code) {
+                413 -> tr(R.string.s_f54beaa5)
+                401, 403 -> tr(R.string.s_b0f5ce91)
+                429 -> tr(R.string.s_6fe6139f)
+                else -> tr(R.string.s_a6cc0bd9, code)
+            },
+            code,
+        )
+    }
+
     suspend fun devUnpack(zipB64: String, name: String) = call("/api/developer/unpack", JSONObject().put("zipBase64", zipB64).put("fileName", name))
     suspend fun sourceAdd(ws: String?, type: String, title: String, content: String?, fileB64: String?, fileName: String?, mime: String?, url: String? = null) =
         call("/api/source/add", JSONObject().put("workspaceId", ws ?: "").put("type", type).put("title", title).apply {
@@ -393,7 +796,7 @@ object Backend {
     suspend fun sourceDelete(ws: String, itemId: String) { raw(BuildConfig.API_BASE + "/api/source/item", JSONObject().put("workspaceId", ws).put("itemId", itemId), "DELETE") }
 
     /** SSE reader (format of readNajeSse on web): "data: {json}" blocks, "[DONE]" ends. */
-    suspend fun sse(path: String, body: JSONObject, onEvent: suspend (JSONObject) -> Unit) = withContext(Dispatchers.IO) {
+    suspend fun sse(path: String, body: JSONObject, capS: Long = SSE_CAP_S, onEvent: suspend (JSONObject) -> Unit) = withContext(Dispatchers.IO) {
         var force = false
         var inflightTries = 0
         while (true) {
@@ -403,7 +806,7 @@ object Backend {
             tok?.let { b.header("Authorization", "Bearer $it") }
             b.post(body.toString().toRequestBody("application/json".toMediaType()))
             val retry = try {
-                exec(b.build(), SSE_CAP_S) { r ->
+                exec(b.build(), capS, stream = true) { r ->
                     if (!r.isSuccessful) {
                         if (r.code == 401 && !force && auth?.currentUser != null) { r.close(); return@exec true }
                         val t = r.body?.string().orEmpty(); apiLog("SSE HTTP ${r.code} ${BuildConfig.API_BASE}$path body=${t.take(180)}")
@@ -429,7 +832,7 @@ object Backend {
                                 429, "in_flight", retryAfter
                             )
                         }
-                        val ins = if (r.code == 402) Insufficient.parse(parsed)?.also { PayGate.reason = it } else null
+                        val ins = if (r.code == 402 || r.code == 400) Insufficient.parse(parsed)?.also { PayGate.reason = it; if (t.contains("\"balance_points\"")) LiveBalance.set(it.balance) } else null
                         if (ins != null) throw ApiError(ins.message, 402, Insufficient.CODE, retryAfter, ins)
                         throw ApiError(errMsg ?: if (r.code == 402) tr(R.string.s_65c0c18e) else if (r.code in listOf(401, 403)) tr(R.string.s_b0f5ce91) else if (r.code == 429) tr(R.string.s_6fe6139f) else tr(R.string.s_a6cc0bd9, r.code), r.code, errCode, retryAfter)
                     }
@@ -438,7 +841,20 @@ object Backend {
                         val raw = brand(when { line.startsWith("data: ") -> line.substring(6); line.startsWith("{") -> line; else -> continue })
                         if (raw == "[DONE]") break
                         val ev = runCatching { JSONObject(raw) }.getOrNull() ?: continue
-                        if (ev.optString("error").isNotBlank() && ev.optString("type") != "progress") throw ApiError(humanError(Exception(ev.optString("error"))))
+                        val synced = syncBalanceFrom(ev, allowTopBalance = true)
+                        val insObj = ev.optJSONObject("insufficientBalance") ?: ev.takeIf { it.optString("code") == Insufficient.CODE }
+                        Insufficient.parse(insObj)?.let { ins ->
+                            PayGate.reason = ins
+                            if (!synced && insObj?.has("balance_points") == true) LiveBalance.set(ins.balance)
+                        }
+                        val sseErr = if (!ev.isNull("error")) {
+                            ev.optJSONObject("error")?.cleanStr("message")
+                                ?: ev.optJSONObject("error")?.cleanStr("code")
+                                ?: ev.cleanStr("error")
+                        } else null
+                        if (!sseErr.isNullOrBlank() && ev.optString("type") != "progress") {
+                            throw ApiError(brand(sseErr), refunded = ev.optBoolean("refunded", false))
+                        }
                         withContext(Dispatchers.Main) { onEvent(ev) } }
                     false
                 }
@@ -454,27 +870,56 @@ object Backend {
             force = true
         }
     }
-    suspend fun executeToolStream(body: JSONObject, onEvent: suspend (JSONObject) -> Unit) = sse("/api/agent/execute-tool-stream", body, onEvent)
+    // Owner 11-20 (Build dropped stream): a full site build streams for 5–15 min with server heartbeats; the 300s chat cap cut it
+    // mid-build. Tool streams get 25 min (idle still bounded by the 300s stream read timeout).
+    suspend fun executeToolStream(body: JSONObject, onEvent: suspend (JSONObject) -> Unit) = sse("/api/agent/execute-tool-stream", body, 1500L) { ev ->
+        if (ev.optString("type") in listOf("complete", "done") && !ev.optBoolean("duplicate", false)) {
+            val synced = syncBalanceFrom(ev, allowTopBalance = true)
+            if (!synced) {
+                val deducted = ev.optDouble("pointsDeducted", 0.0)
+                if (!deducted.isNaN() && deducted > 0.0) warmScope.launch { LiveBalance.refresh() }
+            }
+        }
+        onEvent(ev)
+    }
 
     /** generation_jobs (Firestore) and surface work (/api/work) polling until terminal. */
     /** Polls a job. Long videos are made server-side as chained segments; the job doc may carry
      *  segmentIndex (1-based) / segmentCount (aliases: segment/segments, currentSegment/totalSegments) → [GenSegments].
      *  maxMs bounds the whole wait (default ≈11.5 min; long chained videos pass more). */
-    suspend fun pollJob(jobId: String, surface: Boolean, maxMs: Long = 690_000, request: String? = null, onTick: (String) -> Unit): JSONObject {
-        val start = System.currentTimeMillis(); var i = 0; var tracked = false
+    suspend fun pollJob(jobId: String, surface: Boolean, maxMs: Long = 690_000, request: String? = null, onPlan: ((List<String>) -> Unit)? = null, onTick: (String) -> Unit): JSONObject {
+        val start = System.currentTimeMillis(); var i = 0; var tracked = false; var planShown = false
         try {
         while (System.currentTimeMillis() - start < maxMs) {
             val j = runCatching { if (surface) call("/api/work/$jobId") else fsGet("generation_jobs", jobId) }.getOrNull()
             val st = j?.optString("status").orEmpty().lowercase()
             if (j != null) GenSegments.read(j)
+            if (j != null && !planShown && onPlan != null) { j.optJSONArray("directorPlanAr")?.let { a -> val l = (0 until a.length()).map { a.optString(it) }.filter { it.isNotBlank() }; if (l.isNotEmpty()) { planShown = true; onPlan(l) } } }
             // t416u: every polled generation shows in the background-task dock with the job's own state.
             if (j != null && !tracked) { val req = request ?: j.optString("prompt").ifBlank { j.optString("userPrompt") }
                 if (req.isNotBlank()) { tracked = true; BgTasks.start(jobId, j.optString("type").ifBlank { if (surface) "build" else "image" }, req,
                     stop = if (surface) ({ call("/api/work/$jobId/cancel", JSONObject()); Unit }) else null) } }
             if (j != null && tracked) BgTasks.update(jobId, listOfNotNull(j.optString("stepLabel").ifBlank { null }, j.optString("message").ifBlank { null }),
                 if (j.has("progress")) j.optInt("progress") / 100f else null)
-            if (st in listOf("completed", "succeeded", "done")) { if (tracked) BgTasks.finish(jobId, "done"); return j!! }
-            if (st in listOf("failed", "expired", "cancelled")) { if (tracked) BgTasks.finish(jobId, if (st == "cancelled") "cancelled" else "failed"); throw ApiError(humanError(Exception(j!!.optString("error").ifBlank { tr(R.string.s_bda83563) }))) }
+            if (st in listOf("completed", "succeeded", "done", "finished")) {
+                if (tracked) BgTasks.finish(jobId, "done")
+                val synced = syncBalanceFrom(j!!, allowTopBalance = true)
+                if (!synced && (j.optBoolean("refunded", false) || j.optString("lastActionError").isNotBlank())) {
+                    warmScope.launch { LiveBalance.refresh() }
+                }
+                return j
+            }
+            if (st in listOf("failed", "error", "expired", "cancelled", "canceled")) {
+                if (tracked) BgTasks.finish(jobId, if (st == "cancelled" || st == "canceled") "cancelled" else "failed")
+                val synced = syncBalanceFrom(j!!, allowTopBalance = true)
+                val ins = Insufficient.parse(j)?.also { PayGate.reason = it }
+                if (ins != null) throw ApiError(ins.message, 402, Insufficient.CODE, insufficient = ins)
+                val refunded = j.optBoolean("refunded", false)
+                if (!synced && (refunded || j.optString("type") == "naje_ad_video" || j.optDouble("consumedBalance", 0.0) > 0.0)) {
+                    warmScope.launch { LiveBalance.refresh() }
+                }
+                throw ApiError(humanError(Exception(j.optString("error").ifBlank { tr(R.string.s_bda83563) })), refunded = refunded)
+            }
             onTick(when { j == null -> tr(R.string.s_8de2ed4f); j.has("progress") -> "${j.optInt("progress")}%"; j.has("stepLabel") -> j.optString("stepLabel"); else -> st.ifBlank { tr(R.string.s_fc0b6cce) } })
             kotlinx.coroutines.delay(if (i++ < 10) 3000 else 6000)
         }
@@ -495,11 +940,11 @@ object Backend {
     suspend fun decide(prompt: String, hasFiles: Boolean): Decision? {
         return try {
         val j = withTimeout(8_000) {
-            call("/v1/decide", JSONObject().put("task", "chat_route").put("text", prompt.take(4000)).put("has_files", hasFiles))
+            call("/v1/decide", JSONObject().put("task", "chat_route").put("text", prompt.take(4000)).put("has_files", hasFiles).put("encourage_reaction", true))
         }
         val tool = j.optString("tool").let { if (it == "chat") "text" else it }
         if (tool !in listOf("text", "image", "voice", "ui", "document", "video")) return null
-        val react = j.optString("react").trim().takeIf { it.isNotEmpty() && it.length <= 8 && it.none { c -> c.isLetterOrDigit() } && !prompt.contains('?') && !prompt.contains('؟') && prompt.length <= 40 && prompt.trim().split(Regex("\\s+")).size <= 4 && !Regex("(?i)^\\s*(هلا|هلو|أهلا|اهلا|أهلين|اهلين|مرحبا|مرحباً|السلام|سلام|hi|hello|hey|hala|salam)").containsMatchIn(prompt) && !Regex("(?i)\\b(but|wrong|send|change|again|no)\\b|بس |لكن|غلط|ابعت|ارسل|غيّر|غير |عدّل|عدل|مش |لا$").containsMatchIn(prompt.trim()) }
+        val react = j.optString("react").trim().takeIf { it.isNotEmpty() && it.length <= 16 && it.none { c -> c in 'a'..'z' || c in 'A'..'Z' || c in '0'..'9' } && !prompt.contains('?') && !prompt.contains('؟') && prompt.length <= 160 && prompt.trim().split(Regex("\\s+")).size <= 24 && !Regex("(?i)\\b(but|wrong|change|again)\\b|بس |لكن|غلط|غيّر|غير |عدّل|عدل").containsMatchIn(prompt.trim()) }
         Decision(tool, j.optString("model").ifBlank { null }, j.optString("quality").ifBlank { null }, j.optString("aspect").ifBlank { null }, j.optString("doc_format").ifBlank { null },
             j.optInt("slides").takeIf { it in 1..40 }, j.optInt("pages").takeIf { it in 1..25 }, j.optString("voice").ifBlank { null }, j.optBoolean("search"), prompt, byModel = true, react = react)
     } catch (e: kotlinx.coroutines.CancellationException) {
@@ -536,15 +981,93 @@ fun fileExcerpt(name: String, mime: String, bytes: ByteArray): String? {
     return "[ملف مرفق يبقى في المحادثة: $name]\n" + text.take(8000)
 }
 
-/** Pull http(s) media urls out of any server payload. */
+/** Compact human-readable byte label for upload chips (e.g., "420 KB", "1.8 MB"). */
+fun formatUploadBytes(bytes: Long): String = when {
+    bytes <= 0L -> "0 KB"
+    bytes >= 1_000_000L -> String.format(java.util.Locale.US, "%.1f MB", bytes / 1_000_000.0)
+    else -> "${(bytes / 1000L).coerceAtLeast(1L)} KB"
+}
+
+/** Normalize relative server media/file paths (/api/media-gcs, /api/media-blob, /v1/files/...) to absolute API URLs. */
+fun normalizeMediaUrl(raw: String?): String {
+    val u = raw?.trim().orEmpty()
+    if (u.isBlank() || u.equals("null", ignoreCase = true)) return ""
+    return when {
+        u.startsWith("http://") || u.startsWith("https://") || u.startsWith("data:") || u.startsWith("file://") || u.startsWith("preview:") -> u
+        u.startsWith("/") -> BuildConfig.API_BASE.trimEnd('/') + u
+        else -> u
+    }
+}
+
+/** Pull http(s)/relative/data media urls out of any server payload. */
 fun findMedia(any: Any?, out: MutableList<String> = mutableListOf()): List<String> {
     when (any) {
         is JSONObject -> any.keys().forEach { findMedia(any.get(it), out) }
         is JSONArray -> for (i in 0 until any.length()) findMedia(any.get(i), out)
-        is String -> if ((any.startsWith("https://") || any.startsWith("/api/media")) && Regex("(?i)\\.(png|jpe?g|webp|gif|mp4|webm|pdf|zip|mp3|wav)(\\?|$)|/api/media|/api/artifacts|storage.googleapis|firebasestorage").containsMatchIn(any)) out.add(if (any.startsWith("/")) BuildConfig.API_BASE + any else any)
+        is String -> {
+            val s = any.trim()
+            if (s.startsWith("data:image/")) {
+                out.add(s)
+            } else if ((s.startsWith("https://") || s.startsWith("http://") || s.startsWith("/api/media") || s.startsWith("/api/artifacts") || s.startsWith("/v1/files/")) &&
+                Regex("(?i)\\.(png|jpe?g|webp|gif|mp4|webm|mov|pdf|zip|mp3|wav|m4a)(\\?|$)|/api/media|/api/artifacts|/v1/files/|storage\\.googleapis|firebasestorage").containsMatchIn(s)
+            ) {
+                val norm = normalizeMediaUrl(s)
+                if (norm.isNotBlank()) out.add(norm)
+            }
+        }
     }
-    return out.distinct()
+    return out.distinctBy(::mediaKey)
 }
+
+/** Extract all normalized media URLs from a completed generation_jobs document or /api/generate response. */
+fun extractGeneratedMedia(done: JSONObject, kind: String, existing: List<String> = emptyList()): List<String> {
+    val direct = mutableListOf<String>()
+    val keys = listOf("permanentMediaUrl", "mediaUrl", "imageUrl", "videoUrl", "audioUrl", "resultUrl", "url")
+    keys.forEach { k ->
+        val raw = done.optString(k).trim()
+        if (raw.isNotBlank() && !raw.equals("null", ignoreCase = true)) {
+            val norm = normalizeMediaUrl(raw)
+            if (norm.startsWith("http") || norm.startsWith("data:") || norm.startsWith("file://")) direct.add(norm)
+        }
+    }
+    val resStr = done.optString("result").trim()
+    if (resStr.isNotBlank() && !resStr.equals("null", ignoreCase = true)) {
+        when {
+            resStr.startsWith("http") || resStr.startsWith("/") || resStr.startsWith("data:") -> {
+                val norm = normalizeMediaUrl(resStr)
+                if (norm.startsWith("http") || norm.startsWith("data:")) direct.add(norm)
+            }
+            kind == "image" && resStr.length > 200 && !resStr.contains(" ") -> {
+                val mime = done.optString("mimeType").takeIf { it.startsWith("image/") } ?: "image/png"
+                direct.add("data:$mime;base64,$resStr")
+            }
+        }
+    }
+    done.optJSONArray("mediaUrls")?.let { arr ->
+        for (i in 0 until arr.length()) {
+            val norm = normalizeMediaUrl(arr.optString(i))
+            if (norm.startsWith("http") || norm.startsWith("data:") || norm.startsWith("file://")) direct.add(norm)
+        }
+    }
+    val discovered = findMedia(done)
+    val preferred = direct.firstOrNull { it.startsWith("http") }
+    return if (preferred != null && kind == "image") {
+        val keptExisting = existing.map(::normalizeMediaUrl).filter { m ->
+            m.isNotBlank() && !Regex("(?i)\\.(png|jpe?g|webp|gif)(\\?|$)|/api/media").containsMatchIn(m)
+        }
+        (listOf(preferred) + direct.drop(1) + keptExisting).distinctMedia()
+    } else {
+        (direct + discovered + existing.map(::normalizeMediaUrl).filter { it.isNotBlank() }).distinctMedia()
+    }
+}
+/** Owner bug "4 near-identical images": the same picture arrives as a storage URL, a /api/media-gcs proxy and a local copy. One key per picture. */
+fun mediaKey(u: String): String {
+    val noQ = u.substringBefore('?')
+    val p = if (u.contains("/api/media-gcs")) runCatching { android.net.Uri.parse(if (u.startsWith("/")) "https://x$u" else u).getQueryParameter("p") }.getOrNull() else null
+    val leaf = (p ?: noQ).substringAfterLast('/')
+    return if (Regex("(?i)^[\\w.-]{10,}\\.(png|jpe?g|webp|gif|mp4|webm|mp3|wav)$").matches(leaf)) leaf.lowercase() else (p ?: if (leaf.length < 8) u else noQ)
+}
+fun List<String>.distinctMedia(): List<String> = distinctBy(::mediaKey)
 fun outputText(o: Any?): String = when (o) {
     null, JSONObject.NULL -> ""; is String -> o
     is JSONObject -> listOf("summary", "message", "text", "content", "markdown", "result", "output").firstNotNullOfOrNull { k -> o.opt(k)?.let { outputText(it) }?.takeIf { it.isNotBlank() } } ?: ""

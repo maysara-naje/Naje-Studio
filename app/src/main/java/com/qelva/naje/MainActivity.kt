@@ -38,6 +38,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 
 import androidx.compose.ui.draw.drawWithContent
@@ -57,6 +58,9 @@ import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
 import kotlinx.coroutines.launch
 import java.text.SimpleDateFormat
 import java.util.*
+
+/** Opens the main navigation side drawer from any chat or studio header. */
+val LocalOpenDrawer = staticCompositionLocalOf<(() -> Unit)?> { null }
 
 val Ink @Composable get() = MaterialTheme.colorScheme.onSurface
 val Muted @Composable get() = MaterialTheme.colorScheme.onSurfaceVariant
@@ -82,9 +86,7 @@ val DarkC = darkColorScheme(primary = Room.inkD, onPrimary = Room.inkL, primaryC
     background = Room.pageD, onBackground = Room.inkD, surface = Room.slipD, onSurface = Room.inkD, onSurfaceVariant = Room.muteD, outlineVariant = Room.edgeD,
     outline = Color(0xFF6E675E), surfaceContainerHigh = Color(0xFF2C2924), surfaceContainer = Room.slipD, surfaceContainerLow = Room.wellD, surfaceContainerLowest = Color(0xFF121110), surfaceVariant = Room.wellD, surfaceDim = Room.pageD, surfaceBright = Color(0xFF2C2924), surfaceContainerHighest = Room.edgeD, surfaceTint = Color.Transparent,
     secondaryContainer = Color(0xFF2C2924), onSecondaryContainer = Room.inkD, error = Color(0xFFF2B8B5))
-@OptIn(androidx.compose.ui.text.ExperimentalTextApi::class)
-private fun cairo(w: Int) = androidx.compose.ui.text.font.Font(R.font.cairo, FontWeight(w), variationSettings = androidx.compose.ui.text.font.FontVariation.Settings(androidx.compose.ui.text.font.FontVariation.weight(w)))
-val Cairo = androidx.compose.ui.text.font.FontFamily(cairo(400), cairo(500), cairo(600), cairo(700))
+val Cairo: androidx.compose.ui.text.font.FontFamily = androidx.compose.ui.text.font.FontFamily.Default
 val NajeType = Typography().let { t -> fun androidx.compose.ui.text.TextStyle.c() = copy(fontFamily = Cairo, letterSpacing = 0.sp) // f9: Arabic never gets tracking (breaks joining)
     t.copy(displaySmall = t.displaySmall.c(), headlineLarge = t.headlineLarge.c(), headlineMedium = t.headlineMedium.c(),
     headlineSmall = t.headlineSmall.c().copy(fontSize = 28.sp, lineHeight = 40.sp, fontWeight = FontWeight.Bold),
@@ -103,6 +105,7 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(s: Bundle?) {
         installSplashScreen(); super.onCreate(s); enableEdgeToEdge(); Billing.init(this)
         Backend.init(this)
+        LastChat.recreated = (s != null)
         // Debug-only preview mode: renders auth-gated screens with clearly-marked sample data (for screenshots).
         val preview = BuildConfig.DEBUG && intent.getBooleanExtra("preview", false)
         val args = StartArgs(intent.getStringExtra("screen"), intent.getStringExtra("studio"), intent.getStringExtra("draft").orEmpty(),
@@ -113,18 +116,43 @@ class MainActivity : ComponentActivity() {
         setContent { NajeRoot(preview, args) }
     }
     override fun onNewIntent(i: android.content.Intent) { super.onNewIntent(i); setIntent(i); takeLink(i) }
-    private fun takeLink(i: android.content.Intent?) { (i?.getStringExtra("naje_link") ?: i?.getStringExtra("url"))?.let { DeepLink.pending.value = it } }
+    private fun takeLink(i: android.content.Intent?) {
+        BotApprovalDeepLink.parseIntent(i)?.let {
+            BotApprovalDeepLink.pending.value = it
+            return
+        }
+        (i?.getStringExtra("naje_link") ?: i?.getStringExtra("url"))?.let { DeepLink.pending.value = it }
+    }
 }
 
-/** Push tap → chat. Links look like /naje-build?mission=ID (server; /naje-agent still accepted) or carry chat=ID. */
+/** Push tap / deep link → feature or chat. Routes: naje-build/build -> build; naje-agent/agent -> agent; dev/naje-developer/developer -> developer; ui/ui-design -> uidesign. */
 val DeepLinkTarget = mutableStateOf<Pair<String, String>?>(null)
 object DeepLink {
     val pending = mutableStateOf<String?>(null)
-    suspend fun resolveChat(link: String): Pair<String, String>? { val u = android.net.Uri.parse(if (link.startsWith("/")) "https://x$link" else link)
-        u.getQueryParameter("chat")?.let { return it to "agent" }
-        val mid = u.getQueryParameter("mission") ?: return null
-        val chat = runCatching { Backend.fsGet("autonoma_missions", mid).optString("chatId") }.getOrNull()?.takeIf { it.isNotBlank() } ?: return null
-        return chat to "agent" }
+    fun studioFromPath(path: String?): String? {
+        val p = path.orEmpty().trim('/').lowercase()
+        return when {
+            p == "naje-build" || p == "build" -> "build"
+            p == "naje-agent" || p == "naje-agent-core" || p == "agent" -> "agent"
+            p == "dev" || p == "naje-developer" || p == "developer" -> "developer"
+            p == "ui" || p == "ui-design" || p == "uidesign" -> "uidesign"
+            p == "creative-ai-pro" || p == "naje-pro" || p == "pro" -> "pro"
+            p == "creative-studio" || p == "creatively" || p == "creative" -> "creative"
+            else -> null
+        }
+    }
+    suspend fun resolveChat(link: String): Pair<String, String>? {
+        val u = android.net.Uri.parse(if (link.startsWith("/")) "https://x$link" else link)
+        val pathStudio = studioFromPath(u.path)
+        (u.getQueryParameter("chat") ?: u.getQueryParameter("chatId"))?.let { return it to (pathStudio ?: "agent") }
+        val mid = u.getQueryParameter("mission")
+        if (mid != null) {
+            val chat = runCatching { Backend.fsGet("autonoma_missions", mid).optString("chatId") }.getOrNull()?.takeIf { it.isNotBlank() } ?: return null
+            return chat to "agent"
+        }
+        if (pathStudio != null) return "" to pathStudio
+        return null
+    }
 }
 data class StartArgs(val screen: String? = null, val studio: String? = null, val draft: String = "", val dark: Boolean? = null, val chatType: String? = null)
 
@@ -133,6 +161,7 @@ data class StartArgs(val screen: String? = null, val studio: String? = null, val
 fun NajeRoot(preview: Boolean, args: StartArgs) {
     val ctx = LocalContext.current
     remember { Prefs.hydrate(ctx) }
+    WorkKeeper.Watch()
     var theme by remember { mutableStateOf(Local.theme(ctx)) }
     val dark = args.dark ?: when (theme) { "dark" -> true; "light" -> false; else -> isSystemInDarkTheme() }
     // DETAILS #211 — pause ink motion when the activity leaves the foreground
@@ -140,8 +169,11 @@ fun NajeRoot(preview: Boolean, args: StartArgs) {
     DisposableEffect(life) {
         val obs = androidx.lifecycle.LifecycleEventObserver { _, e ->
             when (e) {
-                androidx.lifecycle.Lifecycle.Event.ON_START -> MotionClock.foreground = true
-                androidx.lifecycle.Lifecycle.Event.ON_STOP -> MotionClock.foreground = false
+                androidx.lifecycle.Lifecycle.Event.ON_START -> {
+                    MotionClock.foreground = true
+                    if (!preview) BgGenJobs.nudge(ctx)
+                }
+                androidx.lifecycle.Lifecycle.Event.ON_STOP -> { MotionClock.foreground = false; if (!preview) LastChat.markLeft(ctx) }
                 else -> {}
             }
         }
@@ -154,11 +186,14 @@ fun NajeRoot(preview: Boolean, args: StartArgs) {
             CompositionLocalProvider(androidx.compose.material3.LocalRippleConfiguration provides null, androidx.compose.foundation.LocalIndication provides NajePress) {
             Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
                 if (PayGate.show) PaywallSheet { PayGate.show = false; PayGate.reason = null }
+                ViewerHost()
+                NajeComputerDesktopHost()
                 when {
                     preview && args.screen == "terms" -> ConsentGate(true, force = true) {}
                     preview && args.screen == "onboarding" -> Onboarding(true) {}
                     preview && args.screen == "motion" -> MotionFrames()
                     preview && args.screen == "blocks" -> BlocksPreview()
+                    preview && args.screen?.startsWith("reply") == true -> ReplyPreview(args.screen!!)
                     preview -> App(preview, args, theme) { theme = it; Local.setTheme(ctx, it) }
                     else -> OnboardingGate { App(preview, args, theme) { theme = it; Local.setTheme(ctx, it) } } } }
             }
@@ -175,71 +210,127 @@ fun App(preview: Boolean, a: StartArgs, theme: String, setTheme: (String) -> Uni
     val link by DeepLink.pending
     LaunchedEffect(link) { val l = link ?: return@LaunchedEffect; DeepLink.pending.value = null; DeepLink.resolveChat(l)?.let { DeepLinkTarget.value = it } }
     // DETAILS #224/#167 — ask notifications only when a long task starts (see NotifAsk), not on launch
-    LaunchedEffect(Unit) { if (!preview) Push.register() }
+    val appCtxResume = LocalContext.current.applicationContext
+    LaunchedEffect(Unit) { if (!preview) { Push.register(); BgGenJobs.resumeAll(appCtxResume) } }
     ConsentGate(preview) { AppMain(preview, a, theme, setTheme) { signedIn = false }; TempLeaveDialog() }
 }
 
 @Composable fun AppMain(preview: Boolean, a: StartArgs, theme: String, setTheme: (String) -> Unit, onSignedOut: () -> Unit) {
     var signedIn by remember { mutableStateOf(true) }; LaunchedEffect(signedIn) { if (!signedIn) onSignedOut() }
     remember { if (preview && a.screen == "temp") TempChat.on = true }
-    var tab by remember { mutableStateOf(when (a.screen) { "studios" -> Tab.Studios; "files" -> Tab.Files; "settings", "credits", "store" -> Tab.Account; else -> Tab.Chat }) }
     val ctxApp = LocalContext.current
+    val snap = remember {
+        if (!preview && a.screen == null && a.studio == null && a.chatType == null && DeepLink.pending.value == null) LastChat.restore(ctxApp)
+        else null
+    }
+    var tabName by rememberSaveable {
+        mutableStateOf(
+            when (a.screen) {
+                "studios" -> Tab.Studios.name
+                "files" -> Tab.Files.name
+                "settings", "credits", "store" -> Tab.Account.name
+                else -> snap?.tab?.takeIf { n -> Tab.values().any { it.name == n } } ?: Tab.Chat.name
+            }
+        )
+    }
+    val tab = Tab.values().firstOrNull { it.name == tabName } ?: Tab.Chat
     fun resolveStudio(id: String?) = when (id) {
         null -> null
-        "dev", "naje-developer", "najeDeveloper", "developer" -> STUDIOS.firstOrNull { it.id == "agent" }
-        "naje-build", "naje-agent", "build" -> STUDIOS.firstOrNull { it.id == "agent" }
+        "build", "naje-build", "najeBuild" -> STUDIOS.firstOrNull { it.id == "build" }
+        "agent", "naje-agent", "najeAgent", "naje-agent-core" -> STUDIOS.firstOrNull { it.id == "agent" }
+        "dev", "naje-developer", "najeDeveloper", "developer" -> STUDIOS.firstOrNull { it.id == "developer" }
+        "ui", "ui-design", "uidesign", "uiDesign" -> STUDIOS.firstOrNull { it.id == "uidesign" }
+        "pro", "naje-pro", "najePro", "creative-ai-pro" -> STUDIOS.firstOrNull { it.id == "pro" }
+        "creative", "creatively", "creative-studio" -> STUDIOS.firstOrNull { it.id == "creative" }
         "learn", "naje-learn", "najeLearn" -> STUDIOS.firstOrNull { it.id == "learn" }
-        "brand", "naje-brand", "najeBrand", "creative", "creatively", "creative-studio" -> STUDIOS.firstOrNull { it.id == "brand" }
+        "brand", "naje-brand", "najeBrand" -> STUDIOS.firstOrNull { it.id == "brand" }
         // Naje Motion is admin-only (server flag); a link to it from a user account lands nowhere.
         "ident", "naje-ident", "motion", "naje-motion" -> if (UserFlags.motion) STUDIOS.firstOrNull { it.id == "ident" } else null
         else -> STUDIOS.firstOrNull { it.id == id }
     }
-    var studio by remember {
-        val id = a.studio
-        if (id in listOf("dev", "naje-developer", "najeDeveloper", "developer")) Prefs.setBuildMode(ctxApp, "dev")
-        mutableStateOf(resolveStudio(id))
+    var studioId by rememberSaveable {
+        val id = a.studio ?: snap?.studioId
+        mutableStateOf(resolveStudio(id)?.id)
     }
-    var openChat by remember { mutableStateOf<Pair<String, String>?>(null) }
+    val studio = resolveStudio(studioId)
+    var openChatId by rememberSaveable { mutableStateOf(if (a.studio == null && a.chatType == null) snap?.chatId else null) }
+    var openChatType by rememberSaveable { mutableStateOf(if (a.studio == null && a.chatType == null && snap?.chatId != null) snap.type else null) }
+    var liveChatId by rememberSaveable { mutableStateOf<String?>(null) }
+    var chatType by rememberSaveable { mutableStateOf(UserFlags.type(a.chatType ?: snap?.type ?: "text")) }
+    // If the activity was recreated after a brand-new chat got its remoteId via onChatId, promote it so WebChatScreen re-attaches.
+    remember {
+        if (openChatId == null && liveChatId != null) {
+            openChatId = liveChatId
+            openChatType = chatType
+            liveChatId = null
+        }
+        0
+    }
+    val openChat: Pair<String, String>? = openChatId?.let { it to (openChatType ?: chatType) }
+    var restoredChatId by remember { mutableStateOf(if (a.studio == null && a.chatType == null) snap?.chatId else null) }
     // A Naje Build / studio chat opened from history. Kept separate from openChat so it
     // lands inside the studio shell (tabs, preview) instead of the plain chat frame.
-    var studioChatId by remember { mutableStateOf<String?>(null) }
-    var chatType by remember { mutableStateOf(UserFlags.type(a.chatType ?: "text")) } // cold start: always new text chat
+    var studioChatId by rememberSaveable { mutableStateOf(if (a.studio == null) snap?.studioChatId else null) }
     var chatKey by remember { mutableIntStateOf(0) }
+    fun promoteLiveIfNeeded() {
+        if (openChatId == null && liveChatId != null) {
+            openChatId = liveChatId
+            openChatType = chatType
+            liveChatId = null
+        }
+    }
+    LaunchedEffect(openChatId, liveChatId, openChatType, chatType, studioId, studioChatId, tabName) {
+        if (!preview) {
+            val effId = openChatId ?: liveChatId
+            val effType = openChatType ?: chatType
+            LastChat.save(ctxApp, effId, effType, studioId, studioChatId, tabName, pendingNew = (effId == null && studioId == null))
+        }
+    }
     LaunchedEffect(Unit) { if (preview && a.screen == "newspace") NewSpace.open = true }
     val drawer = rememberDrawerState(if (a.screen == "history" || a.screen == "chatactions" || a.screen == "drawer") DrawerValue.Open else DrawerValue.Closed); val scope = rememberCoroutineScope()
-    BackHandler(studio != null) { studio = null; studioChatId = null }
+    BackHandler(studio != null) { studioId = null; studioChatId = null }
+    // Owner note: leaving the app must not stop running work — back on the root screen just sends the app to the background.
+    val rootCtx = LocalContext.current
+    BackHandler(studio == null && (BgTasks.items.any { it.status == "running" } || ChatBusy.generating || LiveChats.anyRunning())) { (rootCtx as? android.app.Activity)?.moveTaskToBack(true) }
     LaunchedEffect(OpenStudio.id) { OpenStudio.id?.let { id ->
-        if (id in listOf("dev", "naje-developer", "najeDeveloper", "developer")) Prefs.setBuildMode(ctxApp, "dev")
-        resolveStudio(id)?.let { studioChatId = null; studio = it }; OpenStudio.id = null
+        resolveStudio(id)?.let { promoteLiveIfNeeded(); studioChatId = null; studioId = it.id }; OpenStudio.id = null
     } }
     val st = remember(chatKey) { GenSettings() }; var showModels by remember { mutableStateOf(false) }
-    fun go(t: Tab) { scope.launch { if (drawer.isOpen) drawer.close(); tab = t; studio = null; studioChatId = null } }
-    // Build chats (type agent / najeDeveloper / …) are not normal chat types. Opening them
-    // through openChat dropped the Build header and left a stale preview tab covering the thread.
+    fun go(t: Tab) { scope.launch { if (drawer.isOpen) drawer.close(); if (t != Tab.Chat) promoteLiveIfNeeded(); tabName = t.name; studioId = null; studioChatId = null } }
+    // Studio chats (build / agent / developer / uidesign / source / ...) open inside their own studio shell.
     fun openSaved(id: String, type: String) {
+        restoredChatId = null
+        if (type == "brand") { BrandOpen.pending = id; resolveStudio("brand")?.let { studioChatId = null; openChatId = null; openChatType = null; liveChatId = null; studioId = it.id }; scope.launch { if (drawer.isOpen) drawer.close(); tabName = Tab.Chat.name }; return }
         val mapped = when (type) {
-            "najeDeveloper", "dev", "developer", "naje-developer" -> "dev"
+            "najeDeveloper", "dev", "developer", "naje-developer" -> "developer"
             "najeSource", "source" -> "source"
-            "build", "naje-build", "naje-agent", "najeBuild", "agent" -> "agent"
+            "build", "naje-build", "najeBuild" -> "build"
+            "ui", "ui-design", "uidesign", "uiDesign" -> "uidesign"
+            "agent", "naje-agent", "najeAgent", "naje-agent-core" -> {
+                // Legacy Android Build chats were saved with type="agent" before the split; if this chat has a saved Build project, open it in Naje Build.
+                if (BuildPub.pidOf(ctxApp, id) != null) "build" else "agent"
+            }
+            "pro", "naje-pro", "najePro", "creative-ai-pro" -> "pro"
             else -> type
         }
         val st = resolveStudio(mapped)
-        if (st != null && CHAT_TYPES.none { it.id == type }) {
-            if (mapped == "dev") Prefs.setBuildMode(ctxApp, "dev") else if (st.id == "agent") Prefs.setBuildMode(ctxApp, "agent")
+        val isPlainChat = CHAT_TYPES.any { it.id == type && it.id != "ui" }
+        if (st != null && !isPlainChat) {
             BuildView.tab = "chat"
             studioChatId = id
-            openChat = null
-            studio = st
-            scope.launch { if (drawer.isOpen) drawer.close(); tab = Tab.Chat }
+            openChatId = null; openChatType = null; liveChatId = null
+            studioId = st.id
+            scope.launch { if (drawer.isOpen) drawer.close(); tabName = Tab.Chat.name }
         } else {
             studioChatId = null
-            openChat = id to type
+            liveChatId = null
+            openChatId = id; openChatType = type
             if (CHAT_TYPES.any { it.id == type }) chatType = type
             go(Tab.Chat)
         }
     }
     var carry by remember { mutableStateOf(if (preview && a.draft.startsWith("bg")) "" else a.draft) }
-    val dl by DeepLinkTarget; LaunchedEffect(dl) { dl?.let { openSaved(it.first, it.second); DeepLinkTarget.value = null } }
+    val dl by DeepLinkTarget; LaunchedEffect(dl) { dl?.let { (cid, ty) -> if (cid.isBlank()) OpenStudio.id = ty else openSaved(cid, ty); DeepLinkTarget.value = null } }
     if (preview && a.draft == "bots") Caps.bots = true
     var botOpen by remember { mutableStateOf<Pair<Bot?, String>?>(when (a.screen) { "bot" -> Bots.samples[0] to (a.draft.ifBlank { "chat" }); "bot-new" -> null to "new"; else -> null }) }
     var notif by remember { mutableStateOf(preview && a.screen == "notifications") }
@@ -252,24 +343,37 @@ fun App(preview: Boolean, a: StartArgs, theme: String, setTheme: (String) -> Uni
     }
     fun newChat(type: String = Prefs.lastChatType(ctxApp), draft: String = "", temp: Boolean = false) {
         TempLeave.ask(ChatBusy.msgCount) {
-            val type = UserFlags.type(type); TempChat.on = temp; openChat = null; studioChatId = null; chatType = type; Prefs.setLastChatType(ctxApp, type); carry = draft; chatKey++; ComposerFocus.request(); go(Tab.Chat)
+            val type = UserFlags.type(type); TempChat.on = temp; openChatId = null; openChatType = null; liveChatId = null; restoredChatId = null; studioId = null; studioChatId = null; chatType = type; Prefs.setLastChatType(ctxApp, type); carry = draft; chatKey++; ComposerFocus.request(); go(Tab.Chat)
+            if (!preview) LastChat.save(ctxApp, null, type, null, null, Tab.Chat.name, pendingNew = true)
         }
     }
     val drawerOpen = drawer.targetValue == DrawerValue.Open
-    val dock by animateFloatAsState(if (drawerOpen) 1f else 0f, tween(280), label = "dock")
+    // G1-049 / G1-071: Keep Android's own drawer sheet design with spring(damping=30, stiffness=300) feel.
+    val dock by animateFloatAsState(if (drawerOpen) 1f else 0f, DrawerSheetSpring, label = "dock")
     val dockShape = RoundedCornerShape(22.dp)
     val dockBlur = if (android.os.Build.VERSION.SDK_INT >= 31) remember { android.graphics.RenderEffect.createBlurEffect(14f, 14f, android.graphics.Shader.TileMode.CLAMP).asComposeRenderEffect() } else null
-    ModalNavigationDrawer(drawerState = drawer, gesturesEnabled = studio == null,
-        scrimColor = if (IsDark) androidx.compose.ui.graphics.Color(0xB3000000) else androidx.compose.ui.graphics.Color(0x5C09090B),
+    ModalNavigationDrawer(drawerState = drawer, gesturesEnabled = true,
+        scrimColor = if (IsDark) androidx.compose.ui.graphics.Color(0xB3000000) else androidx.compose.ui.graphics.Color(0x6609090B),
         drawerContent = {
         ModalDrawerSheet(
             drawerContainerColor = androidx.compose.ui.graphics.Color.Transparent,
             drawerTonalElevation = 0.dp,
             drawerShape = RoundedCornerShape(26.dp),
-            modifier = Modifier.padding(8.dp).widthIn(max = 340.dp).fillMaxWidth().fillMaxHeight().najeGlass(26.dp, 18.dp),
+            modifier = Modifier
+                .padding(8.dp)
+                .widthIn(max = 340.dp)
+                .fillMaxWidth()
+                .fillMaxHeight()
+                .graphicsLayer {
+                    val s = 0.96f + 0.04f * dock
+                    scaleX = s
+                    scaleY = s
+                }
+                .najeGlass(26.dp, 18.dp),
         ) {
             NajeDrawer(
                 preview = preview,
+                open = drawer.targetValue == DrawerValue.Open,
                 tempOn = TempChat.on,
                 scrollBottom = preview && a.screen == "drawer" && a.draft == "bottom",
                 onClose = { scope.launch { drawer.close() } },
@@ -285,10 +389,15 @@ fun App(preview: Boolean, a: StartArgs, theme: String, setTheme: (String) -> Uni
                 onQuick = { type -> newChat(type) },
                 onAllChats = { chatsSheet = true; RunsDot.has = false; scope.launch { drawer.close() } },
                 runs = { BackgroundRuns(preview) { id -> openSaved(id, "agent") } },
-                bots = { if (Caps.bots) BotsSection(preview, onOpen = { botOpen = it to "chat"; scope.launch { drawer.close() } }, onNew = { botOpen = null to "new"; scope.launch { drawer.close() } }) },
-                history = { HistoryScreen(preview, inline = true, reload = drawer.isOpen) { id, t -> openSaved(id, t) } },
+                bots = { BotsSection(preview, onOpen = { botOpen = it to "chat"; scope.launch { drawer.close() } }, onNew = { botOpen = null to "new"; scope.launch { drawer.close() } }) },
+                history = { HistoryScreen(preview, inline = true, reload = drawer.isOpen, onDeleted = { delId ->
+                    if (openChatId == delId || liveChatId == delId || studioChatId == delId || CurrentChat.id == delId) {
+                        newChat(chatType)
+                    }
+                }) { id, t -> openSaved(id, t) } },
             )
         } }) {
+    CompositionLocalProvider(LocalOpenDrawer provides { scope.launch { drawer.open() } }) {
     Column(Modifier.fillMaxSize().najeCanvas().graphicsLayer {
         val s = 1f - 0.03f * dock
         scaleX = s; scaleY = s
@@ -303,7 +412,7 @@ fun App(preview: Boolean, a: StartArgs, theme: String, setTheme: (String) -> Uni
         OfflineStrip(preview, forced = if (preview && a.screen == "offline") true else null)
         val chatMode = tab == Tab.Chat && (openChat == null || CHAT_TYPES.any { it.id == openChat!!.second })
         botOpen?.let { (bt, v) -> key(bt?.id, v) { BotScreen(preview, bt, if (v.startsWith("live")) "live" else if (v == "profile" || v == "computer") "profile" else "chat") { botOpen = null } }; return@Column }
-        if (studio == null) TopBar(tab, if (chatMode) st.modelLabel(chatType) else null, onMenu = { scope.launch { drawer.open() } }, onModel = { showModels = true }, onNew = { newChat() }, temp = TempChat.on, onTemp = { newChat(chatType, temp = !TempChat.on) }, preview = preview, onOpenChat = { id, t -> openSaved(id, t) }, currentType = chatType, onSettings = { go(Tab.Account) }, scrolled = ChatScroll.under)
+        if (studio == null) TopBar(tab, if (chatMode) st.modelLabel(chatType) else null, onMenu = { scope.launch { drawer.open() } }, onModel = { showModels = true }, onNew = { newChat() }, temp = TempChat.on, onTemp = { newChat(chatType, temp = !TempChat.on) }, preview = preview, onOpenChat = { id, t -> openSaved(id, t) }, currentType = chatType, onSettings = { go(Tab.Account) }, scrolled = ChatScroll.under, onNotif = { notif = true }, onNewChat = { t -> newChat(t) })
         Box(Modifier.weight(1f)) {
             AnimatedContent(Triple(tab, studio, openChat), transitionSpec = {
                 val intoStudio = targetState.second != null && initialState.second == null
@@ -315,34 +424,68 @@ fun App(preview: Boolean, a: StartArgs, theme: String, setTheme: (String) -> Uni
                 }
             }, label = "nav") { (t, st0, oc) ->
                 when {
-                    st0 != null -> CompositionLocalProvider(LocalOpenChat provides { id, ty -> openSaved(id, ty) }) { StudioScreen(st0, preview, studioChatId) { studio = null; studioChatId = null } }
+                    st0 != null -> CompositionLocalProvider(LocalOpenChat provides { id, ty -> openSaved(id, ty) }) { StudioScreen(st0, preview, studioChatId) { studioId = null; studioChatId = null } }
                     t == Tab.Chat -> key(chatKey, oc, if (oc == null) chatType else "") { val ty = oc?.second?.takeIf { x -> CHAT_TYPES.any { it.id == x } } ?: chatType
                         if (oc != null && CHAT_TYPES.none { it.id == oc.second }) ChatScreen(preview, chatIdIn = oc.first, studio = run {
                             val sid = oc.second
-                            if (sid == "najeDeveloper" || sid == "dev") Prefs.setBuildMode(ctxApp, "dev")
-                            resolveStudio(when (sid) { "najeDeveloper", "dev" -> "agent"; "najeSource" -> "source"; else -> sid })
+                            resolveStudio(when (sid) {
+                                "najeDeveloper", "dev", "developer", "naje-developer" -> "developer"
+                                "build", "naje-build", "najeBuild" -> "build"
+                                "ui", "ui-design", "uidesign" -> "uidesign"
+                                "najeSource" -> "source"
+                                else -> sid
+                            })
                         })
-                        else WebChatScreen(preview, ty, carry, if (preview) webSample(a.screen, ty) else emptyList(), oc?.first, onType = { chatType = it }, onNewChat = { t2, d -> newChat(t2, d) }, openSettingsInitially = preview && a.screen == "chatsettings", st = st) }
-                    t == Tab.Studios -> StudiosHub { studio = it }
+                        else WebChatScreen(preview, ty, carry, if (preview) webSample(a.screen, ty) else emptyList(), oc?.first, onType = { chatType = it }, onNewChat = { t2, d -> newChat(t2, d) }, openSettingsInitially = preview && a.screen == "chatsettings", st = st, onChatId = { id -> liveChatId = id }, wasRestored = oc?.first != null && oc.first == restoredChatId) }
+                    t == Tab.Studios -> StudiosHub { promoteLiveIfNeeded(); studioId = it.id }
                     t == Tab.Files -> GalleryScreen(preview)
-                    else -> AccountScreen(preview, a.screen == "credits", a.screen == "store", theme, setTheme, focusSettings = a.screen == "settings") { Backend.auth?.signOut(); signedIn = false }
+                    else -> AccountScreen(preview, a.screen == "credits", a.screen == "store", theme, setTheme, focusSettings = a.screen == "settings") { Backend.auth?.signOut(); BotFeatureFlags.clear(); BotUsageAlertBadge.clear(); signedIn = false }
                 }
             }
         }
-    } }
+    } } }
     if (showModels) ModelSheet(chatType, st) { showModels = false }
     if (notif) NotificationsSheet(preview) { notif = false }
     SkillCreatorHost(preview && a.screen == "skills")
     if (NewSpace.open) NewSpaceSheet(onPick = { id -> NewSpace.open = false; scope.launch { if (drawer.isOpen) drawer.close() }
         if (id == "skills") { SkillCreator.show(); return@NewSpaceSheet }
-        if (id == "dev" || id == "build") { studioChatId = null; BuildView.reset++; BuildView.tab = "chat"; if (id == "build") Prefs.setBuildMode(ctxApp, "agent"); OpenStudio.id = if (id == "dev") "dev" else "agent" } else { studio = null; studioChatId = null; newChat(id) } }) { NewSpace.open = false }
-    if (chatsSheet) ChatsSheet(preview, chatType, { NewSpace.open = true }, { id, t -> openSaved(id, t) }, { go(Tab.Account) }) { chatsSheet = false }
-    LaunchedEffect(tab) { if (preview) { UserFlags.admin = PreviewFlags.admin; UserFlags.motion = PreviewFlags.admin } else UserFlags.load() }
+        if (id in listOf("build", "agent", "developer", "uidesign", "pro")) {
+            promoteLiveIfNeeded()
+            studioChatId = null
+            BuildView.reset++
+            BuildView.tab = "chat"
+            BuildPub.chatKey = ""
+            BuildPub.project = null
+            BuildPub.html = null
+            BuildPub.name = null
+            BuildView.title = null
+            BuildView.url = null
+            BuildView.workspace = null
+            OpenStudio.id = id
+        } else {
+            studioId = null; studioChatId = null; newChat(id)
+        } }) { NewSpace.open = false }
+    if (chatsSheet) ChatsSheet(preview, chatType, { NewSpace.open = true }, { id, t -> openSaved(id, t) }, { go(Tab.Account) }, onDeleted = { delId ->
+        if (openChatId == delId || liveChatId == delId || studioChatId == delId || CurrentChat.id == delId) {
+            newChat(chatType)
+        }
+    }) { chatsSheet = false }
+    LaunchedEffect(tab) { if (preview) { UserFlags.admin = PreviewFlags.admin; UserFlags.motion = PreviewFlags.admin } else { UserFlags.load(); BotFeatureFlags.refresh() } }
     val ctxSpend = LocalContext.current
     LaunchedEffect(Unit) { if (preview) { if (PreviewFlags.screen == "spend-consent") { SpendGuard.loaded = true; SpendGuard.sheet = true } } else SpendGuard.loadServer(ctxSpend) }
     SpendConsentSheet(preview)
     LaunchedEffect(Unit) { if (preview) { Caps.live = a.screen in listOf("live", "live-door", "chat", "msgmenu", "msgcost", "convsheet", "chatreply", "thinking"); LiveCall.open = a.screen == "live" } else Caps.load() }
     if (LiveCall.open) LiveCallScreen(preview) { LiveCall.open = false }
+    val pendingApprovalNav by BotApprovalDeepLink.pending
+    pendingApprovalNav?.let { nav ->
+        BotApprovalsScreenSheet(
+            preview = preview,
+            botId = nav.botId,
+            highlightApprovalId = nav.approvalId.takeIf { it.isNotBlank() },
+            fromPush = nav.fromPush,
+            onDismiss = { BotApprovalDeepLink.pending.value = null },
+        )
+    }
 }
 
 @Composable fun SetRow(label: String, icon: androidx.compose.ui.graphics.vector.ImageVector, sub: String = "", onClick: (() -> Unit)? = null) =
@@ -388,6 +531,9 @@ fun App(preview: Boolean, a: StartArgs, theme: String, setTheme: (String) -> Uni
 fun webSample(screen: String?, type: String): List<Msg> = when {
     screen == "insufficient" -> listOf(Msg("user", if (Lang.en) "Make me a full brand identity for my bakery" else "اعملي هوية كاملة لمخبزي"), Insufficient(14.0, 3.5, true, false, 0.0, null, "brand", "", "").toMsg())
     screen == "quote" || screen == "reply" || screen == "react" -> sampleChat()
+    // Debug preview (owner-notes-1120 port E2E): v7 thinking timeline + a 3D naje-stage running on the web's stageDoc runtime.
+    screen == "stage" -> listOf(Msg("user", "حوّل هذا المفهوم إلى مختبر تفاعلي حي بالمعادلات والتجربة المباشرة: البندول البسيط"),
+        Msg("assistant", "هاد مختبر البندول: غيّر طول الخيط وشوف الزمن الدوري كيف بيتغيّر.\n\n```naje-stage\n<!doctype html><html><head><title>مختبر البندول ثلاثي الأبعاد</title><style>body{margin:0;font-family:sans-serif}#c{height:260px}.bar{display:flex;gap:8px;padding:10px;align-items:center}button{padding:8px 14px;border-radius:12px;border:1px solid #ddd;background:#fff}</style></head><body><div id=\"c\"></div><div class=\"bar\"><button id=\"b\">طول الخيط +</button><span id=\"o\"></span><button id=\"t\">تحقق</button></div><script type=\"module\">import * as THREE from 'three';var el=document.getElementById('c');var r=new THREE.WebGLRenderer({antialias:true,alpha:true});r.setSize(el.clientWidth,260);el.appendChild(r.domElement);var s=new THREE.Scene();var cam=new THREE.PerspectiveCamera(45,el.clientWidth/260,0.1,100);cam.position.set(0,0,9);s.add(new THREE.AmbientLight(0xffffff,0.6));var dl=new THREE.DirectionalLight(0xffffff,1);dl.position.set(3,5,5);s.add(dl);var L=3;var piv=new THREE.Group();piv.position.y=2.5;s.add(piv);var rod=new THREE.Mesh(new THREE.CylinderGeometry(0.03,0.03,1,8),new THREE.MeshStandardMaterial({color:0x52525b}));var bob=new THREE.Mesh(new THREE.SphereGeometry(0.35,32,16),new THREE.MeshStandardMaterial({color:0xd97757}));piv.add(rod);piv.add(bob);function setL(){rod.scale.y=L;rod.position.y=-L/2;bob.position.y=-L;document.getElementById('o').textContent='L = '+L.toFixed(1)+' m · T = '+(2*Math.PI*Math.sqrt(L/9.81)).toFixed(2)+' s';}setL();document.getElementById('b').onclick=function(){L=L>=4?1:L+0.5;setL();try{naje.save('L',L)}catch(e){}};document.getElementById('t').onclick=function(){naje.toast('T = 2π√(L/g) ✓')};var t0=performance.now();function loop(t){var w=Math.sqrt(9.81/L);piv.rotation.z=0.5*Math.cos(w*(t-t0)/1000);r.render(s,cam);requestAnimationFrame(loop);}requestAnimationFrame(loop);</script></body></html>\n```\n\nكل ما طوّلت الخيط، بيبطّأ التأرجح.", thought = "### فهم الطلب\nبدّه مختبر تفاعلي للبندول البسيط مع المعادلة.\n\n**بناء المشهد**\nمشهد **ثلاثي الأبعاد** بخيط وكرة، وزر يغيّر الطول.\n\n**التحقق**\nالزمن الدوري \$T = 2\\pi\\sqrt{L/g}$ يتحدّث مع كل طول.", thinkMs = 6400))
     // Campaign previews (sample data, preview banner shown): thinking timeline, cost receipt, reaction-only reply.
     screen == "thinking-open" || screen == "receipt-open" -> listOf(Msg("user", if (Lang.en) "Compare the three cheapest flights to Amman next Friday" else "قارنلي أرخص تلات رحلات لعمّان الجمعة الجاي"),
         Msg("assistant", if (Lang.en) "Here are the three options, cheapest first." else "هاي الخيارات التلاتة، من الأرخص للأغلى.", thought = if (Lang.en) "Checked prices on two sources and kept the direct flights first." else "قارنت الأسعار من مصدرين وقدّمت الرحلات المباشرة.",
@@ -420,33 +566,279 @@ fun webSample(screen: String?, type: String): List<Msg> = when {
     else -> emptyList()
 }
 
-@OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
+/**
+ * G1-024: 1:1 port of AI Studio `StudioHeader.tsx`.
+ * h-14 (56dp), px-3 (12dp), border-b, theme variants (canvas/dark/cinema/navy/purple),
+ * start: sidebar toggle (PanelRight RTL / PanelLeft LTR) + 32dp rounded-lg icon tile + title/badge/subtitle;
+ * end: custom actions + optional notifications.
+ * Standing rule: balance appears ONLY in the drawer — `showBalance` is intentionally kept false/ignored here.
+ */
 @Composable
-fun TopBar(tab: Tab, model: String?, onMenu: () -> Unit, onModel: () -> Unit, onNew: () -> Unit, temp: Boolean = false, onTemp: (() -> Unit)? = null, preview: Boolean, onOpenChat: (String, String) -> Unit = { _, _ -> }, currentType: String = "text", onSettings: () -> Unit = {}, scrolled: Boolean = false) = Column(Modifier.fillMaxWidth()) {
-    // Transparent chrome: part of the chat. Before the first message: sidebar + ghost. After it: sidebar + ghost + new chat + ⋮.
-    var sheet by remember { mutableStateOf(preview && PreviewFlags.screen == "convsheet") }
-    Box(Modifier.fillMaxWidth().height(52.dp)) {
-    Row(Modifier.fillMaxSize().padding(horizontal = 10.dp), verticalAlignment = Alignment.CenterVertically) {
-        val inChat = model != null && ChatBusy.msgCount > 0
-        Box { WIconBtn(LuPanelRight, tr(R.string.s_426510a4), size = 36.dp, glyph = 22.dp, tint = W.zinc700, onClick = onMenu)
-            if (RunsDot.has) Box(Modifier.align(Alignment.TopEnd).padding(top = 5.dp, end = 5.dp).size(7.dp).clip(CircleShape).background(W.live)) }
-        if (model == null) Text(tab.label, fontSize = 14.sp, fontWeight = FontWeight.Bold, color = W.ink, modifier = Modifier.padding(start = 8.dp))
-        else if (temp && inChat) Text(if (Lang.en) "Incognito chat" else "دردشة مؤقتة", color = W.muted, fontSize = 12.sp, fontWeight = FontWeight.Medium, modifier = Modifier.padding(start = 8.dp))
-        Spacer(Modifier.weight(1f))
-        if (inChat) {
-            if (onTemp != null) WIconBtn(NajeGhost, if (temp) (if (Lang.en) "Temporary chat on" else "الدردشة المؤقتة شغّالة") else (if (Lang.en) "Temporary chat" else "دردشة مؤقتة"),
-                size = 36.dp, glyph = 22.dp, tint = if (temp) W.ink else W.zinc700, active = temp) { onTemp.invoke() }
-            WIconBtn(LuNewChat, if (Lang.en) "New chat" else "دردشة جديدة", size = 36.dp, glyph = 20.dp, tint = W.zinc700) { NewSpace.open = true }
-            Spacer(Modifier.width(4.dp))
-            if (temp) TempOverflowMenu(hasMessages = true, transcript = ChatBusy.transcript, onEnd = { TempLeave.ask(ChatBusy.msgCount) { TempChat.on = false; onNew() } })
-            else {
-                WIconBtn(LuEllipsisVertical, if (Lang.en) "Chat options" else "خيارات المحادثة", size = 36.dp, glyph = 20.dp, tint = W.zinc700, active = sheet) { sheet = true }
-                if (sheet) ConversationSheet(preview, onNew) { sheet = false } }
-        } else if (model != null && onTemp != null) {
-            WIconBtn(NajeGhost, if (temp) (if (Lang.en) "Temporary chat on. Tap to end" else "الدردشة المؤقتة شغّالة، اضغط لإنهائها") else (if (Lang.en) "Start a temporary chat" else "ابدأ دردشة مؤقتة"),
-                size = 36.dp, glyph = 22.dp, tint = if (temp) W.ink else W.zinc700, active = temp) { onTemp.invoke() }
+fun StudioHeader(
+    title: String,
+    badge: String? = null,
+    subtitle: String? = null,
+    icon: androidx.compose.ui.graphics.vector.ImageVector? = null,
+    iconTint: Color? = null,
+    iconBg: Color? = null,
+    iconBorder: Color? = null,
+    theme: String = "canvas",
+    transparent: Boolean = false,
+    showNotifications: Boolean = true,
+    @Suppress("UNUSED_PARAMETER") showBalance: Boolean = false,
+    showTitle: Boolean = true,
+    onToggleSidebar: (() -> Unit)? = null,
+    onBack: (() -> Unit)? = null,
+    onNotifications: (() -> Unit)? = null,
+    runsDot: Boolean = false,
+    center: (@Composable BoxScope.() -> Unit)? = null,
+    actions: (@Composable RowScope.() -> Unit)? = null,
+) {
+    val dark = IsDark
+    val bg = when {
+        transparent -> Color.Transparent
+        theme == "canvas" -> if (dark) Color(0xE609090B) else Color.White.copy(alpha = 0.90f)
+        else -> if (dark) Color(0xF209090B) else Color.White.copy(alpha = 0.90f)
+    }
+    val borderCol = when {
+        transparent -> Color.Transparent
+        theme == "canvas" -> if (dark) Color(0xCC27272A) else Color(0xE6E4E4E7)
+        else -> if (dark) Color(0xFF27272A) else Color(0xE6E4E4E7)
+    }
+    val titleCol = if (dark) Color.White else Color(0xFF18181B)
+    val subCol = if (dark) Color(0xFFA1A1AA) else Color(0xFF71717A)
+    val toggleTint = if (dark) Color(0xFFD4D4D8) else Color(0xFF3F3F46)
+    val resolvedIconBg = iconBg ?: if (dark) Color(0xCC27272A) else Color(0xFFF4F4F5)
+    val resolvedIconBorder = iconBorder ?: if (dark) Color(0xCC3F3F46) else Color(0xFFE4E4E7)
+    val resolvedIconTint = iconTint ?: if (dark) Color(0xFFF4F4F5) else Color(0xFF18181B)
+
+    Column(Modifier.fillMaxWidth().background(bg)) {
+        Row(
+            Modifier.fillMaxWidth().height(56.dp).padding(horizontal = 12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            // Start: toggle / back + studio icon + title/badge/subtitle
+            Row(
+                Modifier.then(if (center == null) Modifier.weight(1f) else Modifier),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                if (onToggleSidebar != null) {
+                    Box {
+                        WIconBtn(
+                            icon = if (Lang.en) LuPanelLeft else LuPanelRight,
+                            desc = tr(R.string.s_426510a4),
+                            size = 36.dp,
+                            glyph = 20.dp,
+                            tint = toggleTint,
+                            onClick = onToggleSidebar,
+                        )
+                        if (runsDot) {
+                            Box(Modifier.align(Alignment.TopEnd).padding(top = 5.dp, end = 5.dp).size(7.dp).clip(CircleShape).background(W.live))
+                        }
+                    }
+                } else if (onBack != null) {
+                    IconButton(onBack, Modifier.size(36.dp)) {
+                        Icon(Icons.AutoMirrored.Outlined.ArrowBack, if (Lang.en) "Back" else "رجوع", Modifier.size(20.dp), tint = toggleTint)
+                    }
+                }
+
+                if (icon != null) {
+                    val tileShape = RoundedCornerShape(8.dp)
+                    Box(
+                        Modifier
+                            .size(32.dp)
+                            .clip(tileShape)
+                            .background(resolvedIconBg)
+                            .border(1.dp, resolvedIconBorder, tileShape),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Icon(icon, null, Modifier.size(16.dp), tint = resolvedIconTint)
+                    }
+                }
+
+                if (showTitle && title.isNotBlank()) {
+                    Column(Modifier.weight(1f, fill = false)) {
+                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            Text(
+                                title,
+                                color = titleCol,
+                                fontSize = 14.sp,
+                                fontWeight = FontWeight.Bold,
+                                maxLines = 1,
+                                overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+                            )
+                            if (!badge.isNullOrBlank()) {
+                                Text("·", color = subCol, fontSize = 12.sp)
+                                Text(
+                                    badge,
+                                    color = subCol,
+                                    fontSize = 12.sp,
+                                    fontWeight = FontWeight.Medium,
+                                    maxLines = 1,
+                                )
+                            }
+                        }
+                        if (!subtitle.isNullOrBlank()) {
+                            Text(
+                                subtitle,
+                                color = subCol,
+                                fontSize = 11.sp,
+                                fontWeight = FontWeight.Medium,
+                                maxLines = 1,
+                                overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+                            )
+                        }
+                    }
+                }
+            }
+
+            if (center != null) {
+                Box(Modifier.weight(1f), contentAlignment = Alignment.Center, content = center)
+            }
+
+            // End: custom actions + notifications (balance lives ONLY in the drawer per standing rule)
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                actions?.invoke(this)
+                if (showNotifications && onNotifications != null) {
+                    WIconBtn(
+                        icon = LuBell,
+                        desc = if (Lang.en) "Notifications" else "الإشعارات",
+                        size = 36.dp,
+                        glyph = 18.dp,
+                        tint = toggleTint,
+                        onClick = onNotifications,
+                    )
+                }
+            }
+        }
+        if (!transparent) {
+            Box(Modifier.fillMaxWidth().height(1.dp).background(borderCol))
         }
     }
+}
+
+@OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
+@Composable
+fun TopBar(
+    tab: Tab,
+    model: String?,
+    onMenu: () -> Unit,
+    onModel: () -> Unit,
+    onNew: () -> Unit,
+    temp: Boolean = false,
+    onTemp: (() -> Unit)? = null,
+    preview: Boolean,
+    onOpenChat: (String, String) -> Unit = { _, _ -> },
+    currentType: String = "text",
+    onSettings: () -> Unit = {},
+    scrolled: Boolean = false,
+    onNotif: (() -> Unit)? = null,
+    onNewChat: ((String) -> Unit)? = null,
+) = Column(Modifier.fillMaxWidth()) {
+    var sheet by remember { mutableStateOf(preview && PreviewFlags.screen == "convsheet") }
+    if (model == null) {
+        // Non-chat studio / hub tabs: exact StudioHeader chrome (showBalance=false per standing rule)
+        val tabIcon = when (tab) {
+            Tab.Studios -> LuLayoutGrid
+            Tab.Files -> LuFolder
+            Tab.Account -> LuUser
+            else -> LuMessageSquare
+        }
+        val tabSub = when (tab) {
+            Tab.Studios -> if (Lang.en) "All creative & build studios" else "كل استوديوهات التصميم والبناء"
+            Tab.Files -> if (Lang.en) "Your generated media & files" else "ملفاتك وصورك وفيديوهاتك"
+            Tab.Account -> if (Lang.en) "Profile, plan & preferences" else "حسابك وإعداداتك"
+            else -> null
+        }
+        StudioHeader(
+            title = tab.label,
+            subtitle = tabSub,
+            icon = tabIcon,
+            theme = "canvas",
+            transparent = false,
+            showNotifications = onNotif != null,
+            showBalance = false,
+            onToggleSidebar = onMenu,
+            onNotifications = onNotif,
+            runsDot = RunsDot.has,
+            actions = { BgHeaderIcon() },
+        )
+    } else {
+        // Transparent chat top bar (Chat.tsx header + StudioHeader alignment, showBalance=false)
+        val inChat = ChatBusy.msgCount > 0
+        val showMediaBadge = currentType == "image" || currentType == "video"
+        val mediaTitle = CurrentChat.title.takeIf {
+            it.isNotBlank() && it !in listOf("دردشة جديدة", "New Chat", "توليد صور", "توليد فيديو")
+        } ?: if (currentType == "image") (if (Lang.en) "Image Studio" else "توليد صور")
+        else (if (Lang.en) "Video Studio" else "توليد فيديو")
+
+        StudioHeader(
+            title = if (showMediaBadge) mediaTitle else "",
+            icon = when {
+                currentType == "image" -> LuImage
+                currentType == "video" -> LuFilm
+                else -> null
+            },
+            iconBg = if (IsDark) Color(0xE618181B) else Color.White.copy(alpha = 0.90f),
+            iconBorder = if (IsDark) Color(0xFF27272A) else Color(0xE6E4E4E7),
+            theme = "canvas",
+            transparent = true,
+            showNotifications = false,
+            showBalance = false,
+            showTitle = showMediaBadge,
+            onToggleSidebar = onMenu,
+            runsDot = RunsDot.has,
+            center = if (temp && inChat) ({
+                Text(
+                    if (Lang.en) "Incognito chat" else "دردشة مؤقتة",
+                    color = W.muted,
+                    fontSize = 12.sp,
+                    fontWeight = FontWeight.Medium,
+                    maxLines = 1,
+                )
+            }) else null,
+            actions = {
+                val isImageOrVideo = currentType == "image" || currentType == "video"
+                BgHeaderIcon()
+                if (isImageOrVideo) {
+                    // Image & Video chats: no temp-chat button; show new chat + ⋮ menu instead.
+                    WIconBtn(LuNewChat, if (Lang.en) "New chat" else "دردشة جديدة", size = 36.dp, glyph = 20.dp, tint = W.zinc700) { onNewChat?.invoke(currentType) ?: onNew() }
+                    WIconBtn(LuEllipsisVertical, if (Lang.en) "Chat options" else "خيارات المحادثة", size = 36.dp, glyph = 20.dp, tint = W.zinc700, active = sheet) { sheet = true }
+                    if (sheet) ConversationSheet(
+                        preview = preview,
+                        onNew = onNew,
+                        currentType = currentType,
+                        hasMessages = inChat,
+                        onNewPrimary = { onNewChat?.invoke("text") ?: onNew() },
+                        onNewSameType = { onNewChat?.invoke(currentType) ?: onNew() },
+                    ) { sheet = false }
+                } else {
+                    // Normal chats: Temp chat button stays visible both before and after the first message.
+                    if (onTemp != null) WIconBtn(
+                        NajeGhost,
+                        if (temp) (if (Lang.en) "Temporary chat on. Tap to end" else "الدردشة المؤقتة شغّالة، اضغط لإنهائها") else (if (Lang.en) "Temporary chat" else "دردشة مؤقتة"),
+                        size = 36.dp, glyph = 22.dp, tint = if (temp) W.ink else W.zinc700, active = temp,
+                    ) { onTemp.invoke() }
+                    if (inChat) {
+                        WIconBtn(LuNewChat, if (Lang.en) "New chat" else "دردشة جديدة", size = 36.dp, glyph = 20.dp, tint = W.zinc700) { NewSpace.open = true }
+                        if (temp) TempOverflowMenu(hasMessages = true, transcript = ChatBusy.transcript, onEnd = { TempLeave.ask(ChatBusy.msgCount) { TempChat.on = false; onNew() } })
+                        else {
+                            WIconBtn(LuEllipsisVertical, if (Lang.en) "Chat options" else "خيارات المحادثة", size = 36.dp, glyph = 20.dp, tint = W.zinc700, active = sheet) { sheet = true }
+                            if (sheet) ConversationSheet(
+                                preview = preview,
+                                onNew = onNew,
+                                currentType = currentType,
+                                hasMessages = true,
+                                onNewPrimary = { onNewChat?.invoke("text") ?: onNew() },
+                                onNewSameType = { onNewChat?.invoke(currentType) ?: onNew() },
+                            ) { sheet = false }
+                        }
+                    }
+                }
+            },
+        )
     }
 }
 
@@ -478,13 +870,14 @@ fun EmailLogin(onBack: () -> Unit, onDone: () -> Unit) {
         Text(if (signup) tr(R.string.s_c26b7ac2) else tr(R.string.s_43c054de), color = Muted, style = MaterialTheme.typography.bodyLarge, modifier = Modifier.padding(top = 6.dp, bottom = 32.dp))
         Field(email, { email = it }, tr(R.string.s_2436aacc), kb = KeyboardType.Email)
         val emailOk = android.util.Patterns.EMAIL_ADDRESS.matcher(email.trim()).matches() && email.trim().substringAfterLast('.').length >= 2
-        if (email.isNotBlank() && !emailOk) Text(if (Lang.en) "Enter a valid email, like name@gmail.com" else "اكتب بريد صحيح، مثل name@gmail.com", color = MaterialTheme.colorScheme.error, fontSize = 12.sp, modifier = Modifier.padding(top = 4.dp))
-        Spacer(Modifier.height(12.dp))
+        // fixed-height slot: the error appearing/disappearing must not shift the fields while typing
+        Box(Modifier.fillMaxWidth().height(22.dp).padding(top = 4.dp)) { if (email.isNotBlank() && !emailOk) Text(if (Lang.en) "Enter a valid email, like name@gmail.com" else "اكتب بريد صحيح، مثل name@gmail.com", color = MaterialTheme.colorScheme.error, fontSize = 12.sp) }
+        Spacer(Modifier.height(4.dp))
         OutlinedTextField(pass, { pass = it }, Modifier.fillMaxWidth(), label = { Text(tr(R.string.s_bcb75ee3)) }, singleLine = true, shape = RoundedCornerShape(12.dp),
             visualTransformation = if (show) VisualTransformation.None else PasswordVisualTransformation(), keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
             trailingIcon = { IconButton({ show = !show }) { Icon(if (show) Icons.Outlined.VisibilityOff else Icons.Outlined.Visibility, if (show) tr(R.string.s_cdd3df9b) else tr(R.string.s_fc2df498)) } },
             supportingText = { if (signup) Text(tr(R.string.s_5c83deec)) })
-        msg?.let { (ok, t) -> Text(t, color = if (ok) Accent else MaterialTheme.colorScheme.error, fontSize = 13.sp, modifier = Modifier.padding(top = 4.dp)) }
+        Box(Modifier.fillMaxWidth().height(28.dp).padding(top = 4.dp)) { msg?.let { (ok, t) -> Text(t, color = if (ok) Accent else MaterialTheme.colorScheme.error, fontSize = 13.sp) } }
         Spacer(Modifier.height(20.dp))
         Button({ busy = true; msg = null; scope.launch {
             runCatching { if (signup) Backend.signUp(email.trim(), pass) else Backend.signIn(email.trim(), pass) }
@@ -516,28 +909,51 @@ fun sampleChat() = listOf(
 fun fmtTime(ms: Long): String = keepLatn(SimpleDateFormat(tr(R.string.s_ac20e283), Locale.getDefault()).format(Date(ms)))
 
 @OptIn(ExperimentalMaterial3Api::class)
-@Composable fun HistoryScreen(preview: Boolean, inline: Boolean = false, reload: Any? = null, open: (String, String) -> Unit) {
+@Composable fun HistoryScreen(preview: Boolean, inline: Boolean = false, reload: Any? = null, onDeleted: (String) -> Unit = {}, open: (String, String) -> Unit) {
     val ctx = LocalContext.current
     var types by remember { mutableStateOf<Map<String, String>>(emptyMap()) }
     var list by remember { mutableStateOf<List<Triple<String, String, Long>>?>(if (preview) listOf(Triple("s1", tr(R.string.s_288b042f), System.currentTimeMillis() - 3_600_000),
         Triple("s2", tr(R.string.s_770f88f0), System.currentTimeMillis() - 86_400_000), Triple("s3", tr(R.string.s_9a311734), System.currentTimeMillis() - 3 * 86_400_000)) else null) }
     var offline by remember { mutableStateOf(false) }; var refresh by remember { mutableIntStateOf(0) }
     var pinned by remember { mutableStateOf(if (preview) setOf("s1") else emptySet<String>()) }; var menu by remember { mutableStateOf<Pair<String, String>?>(if (preview && PreviewFlags.screen == "chatactions") "s1" to tr(R.string.s_288b042f) else null) }
-    menu?.let { (id, t) -> ChatActions(id, t, id in pinned, preview, { menu = null }) { refresh++ } }
+    menu?.let { (id, t) ->
+        ChatOptionsMenuSheet(
+            chatId = id,
+            chatTitle = t,
+            chatType = types[id] ?: "text",
+            isPinned = id in pinned,
+            hasMessages = true,
+            preview = preview,
+            onDeleted = {
+                list = list?.filterNot { it.first == id }
+                onDeleted(id)
+            },
+            onChanged = { refresh++ },
+            dismiss = { menu = null },
+        )
+    }
     // The drawer is composed while closed: reload each time it opens and after every finished delete, not only once at launch.
     LaunchedEffect(refresh, PendingChatDelete.tick, reload) { if (preview || reload == false) return@LaunchedEffect
-        val local = Local.chats(ctx).filter { it.first.startsWith("android-") }
-        runCatching { Backend.remoteChats() }.onSuccess { r -> offline = false; types = r.associate { it.getString("_id") to it.optString("type", "text") }; pinned = r.filter { it.optBoolean("isPinned") }.map { it.getString("_id") }.toSet()
-            list = (r.map { Triple(it.getString("_id"), it.optString("title").ifBlank { tr(R.string.s_b9dae952) } + (if (it.optString("platform") == "android") "" else tr(R.string.s_013bc80a)), it.optLong("updatedAt", it.optLong("createdAt"))) } + local).sortedByDescending { it.third } }
+        val local = Local.chats(ctx).filter { it.first.startsWith("android-") && !PendingChatDelete.isHidden(it.first) }
+        runCatching { Backend.remoteChats() }.onSuccess { r ->
+            val filtered = r.filterNot { PendingChatDelete.isHidden(it.getString("_id")) }
+            ChatCache.putIndex(ctx, filtered)
+            offline = false; types = filtered.associate { it.getString("_id") to it.optString("type", "text") }; pinned = filtered.filter { it.optBoolean("isPinned") }.map { it.getString("_id") }.toSet()
+            list = (filtered.map { Triple(it.getString("_id"), it.optString("title").ifBlank { tr(R.string.s_b9dae952) } + (if (it.optString("platform") == "android") "" else tr(R.string.s_013bc80a)), it.optLong("updatedAt", it.optLong("createdAt"))) } + local).sortedByDescending { it.third } }
             .onFailure { e ->
                 val net = e is java.net.UnknownHostException || e is java.net.ConnectException || e is java.net.SocketTimeoutException ||
                     e.cause is java.net.UnknownHostException || e.cause is java.net.ConnectException ||
                     (e.message?.contains("Unable to resolve", true) == true) || (e.message?.contains("Failed to connect", true) == true) ||
                     (e.message?.contains("timeout", true) == true && e !is ApiError)
                 offline = net
-                list = Local.chats(ctx)
+                list = Local.chats(ctx).filterNot { PendingChatDelete.isHidden(it.first) }
                 android.util.Log.w("NajeHistory", "remoteChats failed net=$net: ${e.javaClass.simpleName} ${e.message}")
-            } }
+            }
+        // Owner note: Naje Brand chats (kept on the phone) show in the same history.
+        val brand = BrandStore.list(ctx).filterNot { PendingChatDelete.isHidden(it.id) }
+        if (brand.isNotEmpty()) { types = types + brand.associate { it.id to "brand" }
+            list = ((list ?: emptyList()).filterNot { r -> brand.any { it.id == r.first } } + brand.map { Triple(it.id, it.title, it.at) }).sortedByDescending { it.third } }
+        }
     when {
         list == null -> Column((if (inline) Modifier.fillMaxWidth() else Modifier.fillMaxSize()).padding(top = 8.dp)) { repeat(if (inline) 4 else 6) { SkeletonRow() } }
         list!!.isEmpty() -> Column(Modifier.fillMaxWidth().padding(vertical = 24.dp), horizontalAlignment = Alignment.CenterHorizontally) {
@@ -613,6 +1029,17 @@ fun fmtTime(ms: Long): String = keepLatn(SimpleDateFormat(tr(R.string.s_ac20e283
     // Round 2 Settings: web card language (rounded-2xl, zinc-200 hairline, white card), grouped sections with quiet labels.
     var report by remember { mutableStateOf(false) }
     var adminGrant by remember { mutableStateOf(false) }
+    var botBetaOpen by remember { mutableStateOf(false) }
+    var botMemoryOpen by remember { mutableStateOf(false) }
+    var botTasksOpen by remember { mutableStateOf(false) }
+    var botSkillsOpen by remember { mutableStateOf(false) }
+    var botRoutinesOpen by remember { mutableStateOf(false) }
+    var botConnectorsOpen by remember { mutableStateOf(false) }
+    var botVaultOpen by remember { mutableStateOf(false) }
+    var botApprovalsOpen by remember { mutableStateOf(false) }
+    var botChannelsOpen by remember { mutableStateOf(false) }
+    var botPagesOpen by remember { mutableStateOf(false) }
+    var botUsageOpen by remember { mutableStateOf(false) }
     var confirmOut by remember { mutableStateOf(false) }
     Column(Modifier.fillMaxSize().verticalScroll(sc).padding(horizontal = 16.dp).padding(bottom = 28.dp)) {
         if (!focusCredits && !focusStore) SettingsIdentity(preview)
@@ -637,6 +1064,63 @@ fun fmtTime(ms: Long): String = keepLatn(SimpleDateFormat(tr(R.string.s_ac20e283
         if (UserFlags.admin && !focusCredits && !focusStore) {
             SetLabel(if (Lang.en) "Admin" else "الإدارة")
             SetCard { SetRow(if (Lang.en) "Charge a plan to a user" else "شحن باقة لمستخدم", Icons.Outlined.CardGiftcard, if (Lang.en) "By their Naje account email" else "بإيميل حسابه بالتطبيق") { adminGrant = true } } }
+        // Experimental Naje Bot entry: hidden unless the server enables at least one NAJE_BOT_* flag for this user.
+        if (BotFeatureFlags.anyBotFlagEnabled && !focusCredits && !focusStore) {
+            SetLabel(if (Lang.en) "Experimental" else "تجريبي")
+            SetCard {
+                SetRow(if (Lang.en) "Naje Bot (Beta)" else "ناجي بوت (تجريبي)", Icons.Outlined.SmartToy, if (Lang.en) "Live tasks and event stream" else "المهام المباشرة وبث الأحداث") { botBetaOpen = true }
+                if (BotFeatureFlags.memoryEnabled) {
+                    SetDivider()
+                    SetRow(if (Lang.en) "What you know about me" else "شو بتعرف عني", Icons.Outlined.Psychology, if (Lang.en) "Typed memory, edit, delete & export" else "الذاكرة المصنّفة، التعديل، الحذف والتصدير") { botMemoryOpen = true }
+                }
+                if (BotFeatureFlags.tasksScreenEnabled) {
+                    SetDivider()
+                    SetRow(if (Lang.en) "Tasks & queues" else "المهام والطوابير", Icons.Outlined.PlaylistPlay, if (Lang.en) "Running, waiting & failed tasks with resume" else "الجارية والمعلقة والفاشلة مع استئناف") { botTasksOpen = true }
+                }
+                if (BotFeatureFlags.skillsEnabled) {
+                    SetDivider()
+                    SetRow(if (Lang.en) "Skills catalog" else "كتالوج المهارات", Icons.Outlined.AutoAwesome, if (Lang.en) "Official & user skills with enable/disable" else "المهارات الرسمية ومهاراتك مع التفعيل والتعطيل") { botSkillsOpen = true }
+                }
+                if (BotFeatureFlags.routinesEnabled) {
+                    SetDivider()
+                    SetRow(if (Lang.en) "Routines & triggers" else "الروتينات والمحفّزات", Icons.Outlined.Schedule, if (Lang.en) "Schedules, run history, budgets & webhooks" else "الجدولة الطبيعية، سجل التشغيلات، الميزانية وWebhook") { botRoutinesOpen = true }
+                }
+                if (BotFeatureFlags.connectorsEnabled) {
+                    SetDivider()
+                    SetRow(if (Lang.en) "Connectors" else "الموصّلات", Icons.Outlined.Hub, if (BotConnectorHealth.attentionCount > 0) (if (Lang.en) "${BotConnectorHealth.attentionCount} need reconnecting" else "${BotConnectorHealth.attentionCount} بده إعادة ربط") else (if (Lang.en) "Accounts as tools, per-tool permissions" else "حساباتك كأدوات مع صلاحية لكل أداة")) { botConnectorsOpen = true }
+                }
+                if (BotFeatureFlags.vaultEnabled) {
+                    SetDivider()
+                    SetRow(if (Lang.en) "Naje Vault" else "خزنة ناجي", Icons.Outlined.EnhancedEncryption, if (Lang.en) "Encrypted logins & cards behind biometric lock" else "تسجيلات الدخول والبطاقات المشفّرة بالبصمة") { botVaultOpen = true }
+                }
+                if (BotFeatureFlags.approvalsEnabled) {
+                    SetDivider()
+                    SetRow(if (Lang.en) "Approvals & drafts" else "الموافقات والمسودات", Icons.Outlined.FactCheck, if (BotApprovalBadge.pendingCount > 0) (if (Lang.en) "${BotApprovalBadge.pendingCount} pending review" else "${BotApprovalBadge.pendingCount} بانتظار موافقتك") else (if (Lang.en) "Approve external actions & edit drafts" else "موافقة الإجراءات الخارجية وتعديل المسودات")) { botApprovalsOpen = true }
+                }
+                if (BotFeatureFlags.channelsHubEnabled) {
+                    SetDivider()
+                    SetRow(if (Lang.en) "Channels, quiet hours & voice" else "القنوات وساعات الهدوء والصوت", Icons.Outlined.Send, if (Lang.en) "Link Telegram, notification categories & voice memo" else "ربط تيليجرام، فئات الإشعارات، ومذكرة صوتية للبوت") { botChannelsOpen = true }
+                }
+                if (BotFeatureFlags.pagesHubEnabled) {
+                    SetDivider()
+                    SetRow(if (Lang.en) "Pages & Artifacts" else "الصفحات والـ Artifacts", Icons.Outlined.AutoStories, if (Lang.en) "Interactive pages with share/revoke & sandboxed previews" else "صفحات منظّمة مع مشاركة وإلغاء ومعاينة معزولة") { botPagesOpen = true }
+                }
+                if (BotFeatureFlags.billingHubEnabled) {
+                    SetDivider()
+                    SetRow(
+                        if (Lang.en) "Bot usage & plan limits" else "استخدام البوت والحدود",
+                        Icons.Outlined.Analytics,
+                        if (BotUsageAlertBadge.softStopped || BotUsageAlertBadge.activeLevel != BotBudgetAlertLevel.OK) {
+                            BotUsageAlertBadge.activeLevel.label(Lang.en)
+                        } else if (Lang.en) {
+                            "Per day, bot & feature + budget alerts"
+                        } else {
+                            "حسب اليوم والبوت والميزة + تنبيهات الميزانية"
+                        },
+                    ) { botUsageOpen = true }
+                }
+            }
+        }
         if (focusCredits || focusStore) return@Column
         SetLabel(tr(R.string.s_e9c893dd))
         SetCard(Modifier.padding(16.dp)) { ProfileEdit(preview) }
@@ -676,6 +1160,17 @@ fun fmtTime(ms: Long): String = keepLatn(SimpleDateFormat(tr(R.string.s_ac20e283
     }
     if (report) ReportProblemSheet { report = false }
     if (adminGrant && UserFlags.admin) AdminGrantSheet { adminGrant = false }
+    if (botBetaOpen && BotFeatureFlags.anyBotFlagEnabled) BotBetaSheet(preview) { botBetaOpen = false }
+    if (botMemoryOpen && BotFeatureFlags.memoryEnabled) BotMemoryScreenSheet(preview) { botMemoryOpen = false }
+    if (botTasksOpen && BotFeatureFlags.tasksScreenEnabled) BotTasksScreenSheet(preview) { botTasksOpen = false }
+    if (botSkillsOpen && BotFeatureFlags.skillsEnabled) BotSkillsCatalogSheet(preview) { botSkillsOpen = false }
+    if (botRoutinesOpen && BotFeatureFlags.routinesEnabled) BotRoutinesScreenSheet(preview) { botRoutinesOpen = false }
+    if (botConnectorsOpen && BotFeatureFlags.connectorsEnabled) BotConnectorsScreenSheet(preview) { botConnectorsOpen = false }
+    if (botVaultOpen && BotFeatureFlags.vaultEnabled) BotVaultScreenSheet(preview) { botVaultOpen = false }
+    if (botApprovalsOpen && BotFeatureFlags.approvalsEnabled) BotApprovalsScreenSheet(preview) { botApprovalsOpen = false }
+    if (botChannelsOpen && BotFeatureFlags.channelsHubEnabled) BotChannelsScreenSheet(preview) { botChannelsOpen = false }
+    if (botPagesOpen && BotFeatureFlags.pagesHubEnabled) BotPagesLibrarySheet(preview) { botPagesOpen = false }
+    if (botUsageOpen && BotFeatureFlags.billingHubEnabled) BotUsageScreenSheet(preview) { botUsageOpen = false }
     if (confirmOut) {
         val email = if (preview) "demo@example.com" else (Backend.auth?.currentUser?.email ?: "")
         AlertDialog({ confirmOut = false },
@@ -773,7 +1268,13 @@ fun fmtTime(ms: Long): String = keepLatn(SimpleDateFormat(tr(R.string.s_ac20e283
         when { err != null -> Text(tr(R.string.s_7bd1de9d), color = Muted, modifier = Modifier.padding(top = 16.dp))
             items == null -> CircularProgressIndicator(Modifier.padding(top = 24.dp).size(24.dp), strokeWidth = 2.dp)
             items!!.isEmpty() -> Text(tr(R.string.s_a6b8e967), color = Muted, modifier = Modifier.padding(top = 16.dp))
-            else -> items!!.take(30).forEach { n -> Column(Modifier.fillMaxWidth().padding(vertical = 12.dp).clickable { markRead(n) }) {
+            else -> items!!.take(30).forEach { n -> Column(Modifier.fillMaxWidth().padding(vertical = 12.dp).clickable {
+                markRead(n)
+                val aprId = n.optString("approvalId").ifBlank { n.optString("approval_id") }
+                val nav = if (aprId.isNotBlank()) BotPendingApprovalNav(approvalId = aprId, botId = n.optString("botId").ifBlank { null }, fromPush = false)
+                else BotApprovalDeepLink.parseLink(n.optString("link").ifBlank { n.optString("url") })
+                if (nav != null) { BotApprovalDeepLink.pending.value = nav; dismiss() }
+            }) {
                 Text(n.optString("title"), color = if (n.optBoolean("read")) Muted else Ink, style = MaterialTheme.typography.bodyLarge, fontWeight = if (n.optBoolean("read")) null else FontWeight.SemiBold)
                 Text(n.optString("message"), color = Muted, fontSize = 13.sp) }
                 NajeDivider() } }
@@ -801,8 +1302,11 @@ object PreviewFlags {
 
 @Composable fun OnboardingGate(content: @Composable () -> Unit) {
     val ctx = LocalContext.current; val p = remember { ctx.getSharedPreferences("naje", 0) }
-    var named by remember { mutableStateOf(p.getBoolean("najeCall", false) || Backend.auth?.currentUser == null) }
-    if (!named) Onboarding(false) {
+    var named by remember { mutableStateOf(p.getBoolean("najeCall", false)) }
+    // Follow sign-in live: onboarding used to be skipped on the session that signed in (user was null at first composition) and re-shown on the next launch.
+    var signedIn by remember { mutableStateOf(Backend.auth?.currentUser != null) }
+    DisposableEffect(Unit) { val l = com.google.firebase.auth.FirebaseAuth.AuthStateListener { signedIn = it.currentUser != null }; Backend.auth?.addAuthStateListener(l); onDispose { Backend.auth?.removeAuthStateListener(l) } }
+    if (signedIn && !named) Onboarding(false) {
         p.edit().putBoolean("najeCall", true).putBoolean("onboarded", true).apply()
         Prefs.setFirstTrySeen(ctx); Prefs.setWelcomeGiftSeen(ctx)
         named = true
@@ -814,7 +1318,7 @@ object PreviewFlags {
     val tries = listOf(
         Triple(Icons.Outlined.ChatBubbleOutline, if (Lang.en) "Ask Naje anything" else "اسأل ناجي أي شي", "chat"),
         Triple(Icons.Outlined.Image, if (Lang.en) "Make an image" else "اعمل صورة", "image"),
-        Triple(Icons.Outlined.SmartToy, if (Lang.en) "Open Naje Build" else "افتح ناجي بيلد", "agent"),
+        Triple(LuHammer, if (Lang.en) "Open Naje Build" else "افتح ناجي بيلد", "build"),
     )
     Column(Modifier.fillMaxSize().systemBarsPadding().padding(24.dp)) {
         Text(if (Lang.en) "Try one" else "جرّب واحد", style = MaterialTheme.typography.headlineSmall, color = Ink)
@@ -822,7 +1326,7 @@ object PreviewFlags {
         tries.forEach { (ic, label, id) ->
             Row(Modifier.fillMaxWidth().padding(vertical = 6.dp).tile(16.dp).clickable {
                 when (id) {
-                    "agent" -> OpenStudio.id = "agent"
+                    "build" -> OpenStudio.id = "build"
                     "image" -> OpenStudio.id = null // WebChat type via deep — use OpenStudio for imagine
                     else -> {}
                 }

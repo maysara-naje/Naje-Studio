@@ -10,7 +10,8 @@ data class Opt(val id: String, val label: String, val hint: String = "")
 
 val TEXT_TIERS get() = listOf(Opt("lite", "Naje Lite", tr(R.string.s_bd1d1402)),
     Opt("core", "Naje Core", tr(R.string.s_633b895a)),
-    Opt("max", "Naje Pro", tr(R.string.s_9fbcd671)))
+    Opt("max", "Naje Max", tr(R.string.s_9fbcd671)),
+    Opt("ultra", "Naje Ultra", if (Lang.en) "Deepest — maximum reasoning capacity." else "الأعمق — أقصى قدرة استدلالية."))
 // No fixed prices here: costs come only from GenPricing (live /api/pricing/current).
 val IMAGE_MODELS = listOf(Opt("lite", "Naje Imagine Lite"), Opt("spectra", "Naje Imagine"), Opt("nova", "Naje Imagine Pro"))
 val IMAGE_QUALITY = listOf(Opt("standard", "Standard 1K"), Opt("hd", "HD 2K"))

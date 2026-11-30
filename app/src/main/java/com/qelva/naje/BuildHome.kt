@@ -43,108 +43,20 @@ fun loadBuildTemplates(ctx: Context): List<BuildTpl> = runCatching {
     }
 }.getOrDefault(emptyList())
 
-/** Website UiChatPanel empty state: hammer in a circle + «ابني التطبيق» + short subtitle. Templates live above the composer. */
-/** Owner note: once the user has Build projects, the empty screen shows them (and the template strip hides). */
-object BuildProjects { var hasAny by mutableStateOf(false); var list by mutableStateOf<List<JSONObject>>(emptyList()) }
+/** Website UiChatPanel empty state: hammer in a circle + «ابني التطبيق» + short subtitle. Cards sit above the composer. */
+/** Once the user has Build projects, those replace the starter templates in the row above the box. */
+object BuildProjects {
+    var hasAny by mutableStateOf(false)
+    var list by mutableStateOf<List<JSONObject>>(emptyList())
+    var loaded by mutableStateOf(false)
+}
 
 @Composable fun BuildEmptyHome(modifier: Modifier) {
-    val ctx = LocalContext.current
-    LaunchedEffect(Unit) { val l = loadBuildProjects(false); BuildProjects.list = l; BuildProjects.hasAny = l.isNotEmpty() }
-    if (BuildProjects.hasAny) {
-        Column(modifier.fillMaxWidth().verticalScroll(rememberScrollState()),
-            horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
-            Spacer(Modifier.height(36.dp))
-            Box(Modifier.size(56.dp).clip(CircleShape).background(W.zinc100).border(1.dp, W.line.copy(alpha = .6f), CircleShape),
-                contentAlignment = Alignment.Center) {
-                Icon(LuHammer, null, Modifier.size(26.dp), tint = W.ink)
-            }
-            Spacer(Modifier.height(12.dp))
-            Text(if (Lang.en) "Your previous projects" else "مشاريعك السابقة", color = W.ink, fontSize = 16.sp, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center)
-            Spacer(Modifier.height(4.dp))
-            Text(if (Lang.en) "Pick a project to continue editing, or describe a new app below."
-                else "اختر مشروعاً لإكمال التعديل عليه، أو صف تطبيقاً جديداً بالأسفل",
-                color = W.muted, fontSize = 12.sp, textAlign = TextAlign.Center, modifier = Modifier.padding(horizontal = 24.dp))
-            Spacer(Modifier.height(16.dp))
-            LazyRow(
-                Modifier.fillMaxWidth(),
-                contentPadding = PaddingValues(horizontal = 20.dp),
-                horizontalArrangement = Arrangement.spacedBy(12.dp),
-            ) {
-                items(BuildProjects.list.take(12), key = { it.optString("id").ifBlank { it.hashCode().toString() } }) { p ->
-                    val name = p.cleanStr("name") ?: if (Lang.en) "Untitled" else "بدون اسم"
-                    val pub = p.optJSONObject("published")
-                    val pubUrl = pub?.cleanStr("url") ?: pub?.cleanStr("open_url")
-                    val cover = p.cleanStr("cover_url")
-                    val vers = p.optInt("current_version", 0).takeIf { it > 0 } ?: p.optJSONArray("versions")?.length() ?: 0
-                    Column(
-                        Modifier
-                            .width(212.dp)
-                            .najeEmptyCard(16.dp)
-                            .clickable {
-                                BuildPub.adopt(ctx, p, null); BuildView.title = name
-                                BuildView.url = pub?.cleanStr("open_url")?.takeIf { it.startsWith("http") }
-                                    ?: pub?.cleanStr("url")?.takeIf { it.startsWith("http") }
-                                    ?: p.cleanStr("preview_url")?.takeIf { it.startsWith("http") }
-                                if (BuildView.url != null) BuildView.tab = "preview"
-                            },
-                    ) {
-                        Box(
-                            Modifier
-                                .fillMaxWidth()
-                                .height(86.dp)
-                                .background(if (IsDark) Color(0xFF18181B) else W.zinc100),
-                        ) {
-                            if (cover != null) {
-                                AsyncImage(cover, null, Modifier.matchParentSize(), contentScale = ContentScale.Crop)
-                            } else {
-                                Box(Modifier.align(Alignment.Center).size(36.dp).clip(RoundedCornerShape(10.dp)).background(W.canvas.copy(alpha = .9f)), contentAlignment = Alignment.Center) {
-                                    Icon(LuHammer, null, Modifier.size(18.dp), tint = W.ink)
-                                }
-                            }
-                            Row(
-                                Modifier
-                                    .align(Alignment.TopEnd)
-                                    .padding(8.dp)
-                                    .clip(CircleShape)
-                                    .background(if (pub != null) Color(0xCC10B981) else Color(0xB318181B))
-                                    .padding(horizontal = 8.dp, vertical = 3.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                            ) {
-                                Text(
-                                    if (pub != null) (if (Lang.en) "Published" else "منشور") else (if (Lang.en) "Draft" else "جاهز"),
-                                    color = Color.White,
-                                    fontSize = 10.sp,
-                                    fontWeight = FontWeight.SemiBold,
-                                    maxLines = 1,
-                                )
-                            }
-                        }
-                        Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                            Text(name, color = W.ink, fontSize = 13.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                            Text(
-                                listOfNotNull(
-                                    if (vers > 0) (if (Lang.en) "v$vers" else "الإصدار $vers") else null,
-                                    pubUrl?.removePrefix("https://")?.removePrefix("http://"),
-                                ).joinToString(" · ").ifBlank { if (Lang.en) "Ready to edit" else "جاهز للتعديل" },
-                                color = W.muted,
-                                fontSize = 11.sp,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                            )
-                            Text(
-                                if (Lang.en) "Open project" else "افتح المشروع",
-                                color = W.ink,
-                                fontSize = 11.sp,
-                                fontWeight = FontWeight.SemiBold,
-                                modifier = Modifier.padding(top = 2.dp),
-                            )
-                        }
-                    }
-                }
-            }
-            Spacer(Modifier.height(28.dp))
-        }
-        return
+    LaunchedEffect(Unit) {
+        val l = loadBuildProjects(false)
+        BuildProjects.list = l
+        BuildProjects.hasAny = l.isNotEmpty()
+        BuildProjects.loaded = true
     }
     Column(modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 24.dp),
         horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
@@ -156,10 +68,82 @@ object BuildProjects { var hasAny by mutableStateOf(false); var list by mutableS
         Spacer(Modifier.height(16.dp))
         Text(if (Lang.en) "Build the app" else "ابني التطبيق", color = W.ink, fontSize = 17.sp, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center)
         Spacer(Modifier.height(6.dp))
-        Text(if (Lang.en) "Describe what to build, or pick a live template below — Naje ships working code right away."
+        Text(
+            if (BuildProjects.hasAny) {
+                if (Lang.en) "Describe a new app, or continue one of your projects from the row below."
+                else "صف تطبيقاً جديداً، أو كمّل أحد مشاريعك من الشريط أدناه."
+            } else if (Lang.en) "Describe what to build, or pick a live template below — Naje ships working code right away."
             else "صف ما تريد بناؤه أو اختر قالباً تفاعلياً أدناه وسيقوم ناجي بتنفيذه فوراً مع كود حي",
             color = W.muted, fontSize = 12.sp, lineHeight = 18.sp, textAlign = TextAlign.Center, modifier = Modifier.widthIn(max = 340.dp))
         Spacer(Modifier.height(40.dp))
+    }
+}
+
+/** Compact project or starter row pinned above the Build composer. Replaces the old template strip for Build only. */
+@Composable fun BuildComposerCardRow(busy: Boolean, onOpenProject: (JSONObject) -> Unit, onSendTemplate: (String) -> Unit) {
+    if (!BuildProjects.loaded) return
+    val ctx = LocalContext.current
+    val en = Lang.en
+    val templates = remember { loadBuildTemplates(ctx) }
+    val cards = if (BuildProjects.list.isNotEmpty()) {
+        BuildProjects.list.take(12).map { p ->
+            val id = p.optString("id").ifBlank { p.hashCode().toString() }
+            val name = p.cleanStr("name") ?: if (en) "Untitled" else "بدون اسم"
+            val published = p.optJSONObject("published") != null
+            val status = buildProjectStatusLine(published, p.optInt("current_version", 0), p.optJSONArray("versions")?.length() ?: 0, en)
+            CompactStudioCard(
+                key = "bp:$id",
+                title = name,
+                status = status,
+                imageUrl = p.cleanStr("cover_url"),
+                icon = LuHammer,
+                onClick = { if (!busy) onOpenProject(p) },
+            )
+        }
+    } else {
+        templates.map { t ->
+            CompactStudioCard(
+                key = "bt:${t.id.ifBlank { t.title }}",
+                title = t.title.ifBlank { if (en) "Template" else "قالب" },
+                status = if (en) "Template" else "قالب",
+                emoji = t.icon.takeIf { it.isNotBlank() },
+                icon = LuHammer,
+                onClick = { if (!busy && t.prompt.isNotBlank()) onSendTemplate(t.prompt) },
+            )
+        }
+    }
+    CompactStudioCardRow(cards)
+}
+
+/**
+ * Open a previous Build project in its chat.
+ * Stored chat (project chat id, or the chat that already has this project id) opens like the chats sheet.
+ * Otherwise the current empty Build chat is bound to the project so the next message edits it.
+ * The chat tab stays open; the preview URL is still stored for the preview tab.
+ */
+fun openBuildProjectCard(ctx: Context, project: JSONObject, currentChatKey: String, openChat: (String, String) -> Unit) {
+    val pid = project.optString("id").takeIf { it.isNotBlank() && it != "null" } ?: return
+    val name = project.cleanStr("name") ?: if (Lang.en) "Untitled" else "بدون اسم"
+    val pub = project.optJSONObject("published")
+    val url = pub?.cleanStr("open_url")?.takeIf { it.startsWith("http") }
+        ?: pub?.cleanStr("url")?.takeIf { it.startsWith("http") }
+        ?: project.cleanStr("preview_url")?.takeIf { it.startsWith("http") }
+    BuildView.title = name
+    BuildView.url = url
+    BuildView.tab = "chat"
+    val explicit = project.cleanStr("chat_id") ?: project.cleanStr("chatId") ?: project.cleanStr("conversation_id")
+    val prefs = ctx.getSharedPreferences("naje_build_pub", Context.MODE_PRIVATE)
+    val found = resolveBuildChatKey(explicit, prefs.all, pid)
+    if (found != null && found != currentChatKey) {
+        BuildPub.setPid(ctx, found, pid)
+        prefs.edit().putString("name:$found", name.take(80)).apply()
+        openChat(found, "build")
+    } else {
+        if (BuildPub.chatKey.isBlank()) BuildPub.chatKey = currentChatKey
+        BuildPub.adopt(ctx, project, null)
+        BuildView.title = name
+        BuildView.url = url
+        BuildView.tab = "chat"
     }
 }
 

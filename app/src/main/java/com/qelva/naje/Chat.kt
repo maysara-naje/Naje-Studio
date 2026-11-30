@@ -1825,7 +1825,7 @@ fun ChatScreen(preview: Boolean, draft: String = "", sample: List<Msg> = emptyLi
         }
         if (!isBuildOrUi && !isAgent && !isDeveloper) BgHeaderIcon()
     }
-    Column(Modifier.align(Alignment.BottomCenter).asDock(dock)) {
+    Column(Modifier.align(Alignment.BottomCenter).asDock(dock).najeComposerSurround()) {
         if (attachNames.isNotEmpty() || attachments.any { it.loading || it.error != null } || attachErr != null || workspaceId != null) Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 12.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
             if (workspaceId != null) AssistChip({}, { Text(if (isDeveloper) tr(R.string.s_b9b1ffa9) else tr(R.string.s_a99acfb4, attachNames.size)) }, leadingIcon = { Icon(Icons.Outlined.CheckCircle, null, Modifier.size(16.dp)) }, modifier = Modifier.padding(end = 6.dp))
             if (isDeveloper && workspaceId != null) AssistChip(
@@ -1991,8 +1991,13 @@ fun ChatScreen(preview: Boolean, draft: String = "", sample: List<Msg> = emptyLi
         if (showMemory) AgentMemorySheet(preview, { showMemory = false }, brandContext = agentMissions.firstOrNull()?.optJSONObject("brandContext"))
         BuildPub.chatPrompt?.let { pr -> LaunchedEffect(pr) { if (!busy) { BuildPub.chatPrompt = null; send(pr) } } }
         if (studio?.id != "agent" || agentTab == "chat") {
-        // Website UiChatPanel: «إنشاء من قالب» carousel sits above the Naje Build / UI Design composer when the thread is empty.
-        if ((isBuild && msgs.isEmpty() && !BuildProjects.hasAny) || (isUiDesign && msgs.isEmpty())) BuildTemplateStrip { input = it }
+        // Build: one compact row of previous projects (or starter templates) pinned above the composer.
+        // UI Design keeps the old template strip, which only fills the input.
+        val openSavedChat = LocalOpenChat.current
+        if (isBuild && msgs.isEmpty()) BuildComposerCardRow(busy = busy, onOpenProject = { p ->
+            if (!busy) openBuildProjectCard(ctx, p, remoteId ?: localId, openSavedChat)
+        }, onSendTemplate = { prompt -> if (!busy) send(prompt) })
+        if (isUiDesign && msgs.isEmpty()) BuildTemplateStrip { input = it }
         if (isAgent && agentSources.isNotEmpty()) {
             AgentSourcesComposerTray(
                 sources = agentSources.toList(),
@@ -2161,8 +2166,7 @@ fun Composer(input: String, onInput: (String) -> Unit, busy: Boolean, studio: St
         Column(
             Modifier
                 .fillMaxWidth()
-                .onFocusChanged { wellFocused = it.hasFocus }
-                .najeComposerGlass(radius = if (buildBox) 22.dp else 26.dp, focused = wellFocused)
+                .najeComposerBox(radius = if (buildBox) 22.dp else 26.dp)
                 .animateContentSize(),
         ) {
                 if (najeComputer != null) {

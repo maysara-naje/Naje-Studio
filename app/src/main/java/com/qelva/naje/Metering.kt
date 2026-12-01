@@ -165,6 +165,8 @@ data class FeatureUse(val feature: String, val labelAr: String, val points: Doub
 data class UsageSummary(
     val period: String, val percentUsed: Int?, val resetsAt: Long, val creditsBalance: Double?, val balance: Double?,
     val planPoints: Double, val today: Double, val week: Double, val month: Double, val byFeature: List<FeatureUse>,
+    /** nov30-30a: optional USD companions for the points totals (null when the server omits them). */
+    val todayUsd: Double? = null, val weekUsd: Double? = null, val monthUsd: Double? = null,
 )
 
 object UsageStore {
@@ -192,6 +194,7 @@ object UsageStore {
     fun fromJson(usage: JSONObject?, sum: JSONObject?, wallet: JSONObject?): UsageSummary {
         fun d(o: JSONObject?, k: String) = if (o != null && o.has(k) && !o.isNull(k)) o.optDouble(k).takeIf { it.isFinite() } else null
         fun pts(o: JSONObject?, k: String) = o?.optJSONObject(k)?.let { d(it, "points") } ?: d(o, k) ?: 0.0
+        fun usd(o: JSONObject?, k: String) = o?.optJSONObject(k)?.let { d(it, "usd") }?.takeIf { it > 0 }
         val planPoints = d(usage, "plan_points")?.takeIf { it > 0 } ?: d(sum, "plan_points")?.takeIf { it > 0 } ?: 0.0
         val month = pts(usage, "month")
         val period = sum?.optString("period")?.ifBlank { null } ?: "month"
@@ -217,6 +220,7 @@ object UsageStore {
             balance = d(usage, "balance") ?: d(wallet, "balance"),
             planPoints = planPoints, today = pts(usage, "today"), week = pts(usage, "week"), month = month,
             byFeature = byFeat.filter { it.points > 0 }.sortedByDescending { it.points },
+            todayUsd = usd(usage, "today"), weekUsd = usd(usage, "week"), monthUsd = usd(usage, "month"),
         )
     }
 

@@ -963,6 +963,8 @@ data class Msg(val role: String, val text: String, val kind: String = if (role =
                val quick: List<String> = emptyList(), val proposal: JSONObject? = null, val media: List<String> = emptyList(),
                val steps: List<Step> = emptyList(), val attach: List<String> = emptyList(), val videoPrompt: String? = null, val remoteId: String? = null, val thought: String = "", val id: Long = System.nanoTime(), val quote: String? = null, val quoteId: Long? = null, val at: Long = System.currentTimeMillis(),
                val cost: Double? = null, val tokIn: Int? = null, val tokOut: Int? = null,
+               /** nov30-30a: exact cost object from a settled reply (null on old servers / flag off). */
+               val costInfo: ReplyCost? = null,
                /** Real run facts for the thinking timeline: measured thinking time and search events seen (null/0 = unknown → not shown). */
                val thinkMs: Long? = null, val searches: Int = 0, val refunded: Double? = null, val balanceAfter: Double? = null,
                /** Text of files attached on this turn. Kept so later messages can still see them. Not shown in the bubble. */

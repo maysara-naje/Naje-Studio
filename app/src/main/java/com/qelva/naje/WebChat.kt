@@ -308,6 +308,7 @@ fun WebChatScreen(preview: Boolean, type: String, draft: String = "", sample: Li
             cost = m.optDouble("costInPoints").takeIf { !m.isNull("costInPoints") && !it.isNaN() }
                 ?: u?.optDouble("charged")?.takeIf { !u.isNull("charged") && !it.isNaN() }
                 ?: uCost?.optDouble("points")?.takeIf { !uCost.isNull("points") && !it.isNaN() }, tokIn = u?.optInt("inputTokens")?.takeIf { !u.isNull("inputTokens") } ?: det.prompt.takeIf { it > 0 }, tokOut = u?.optInt("outputTokens")?.takeIf { !u.isNull("outputTokens") } ?: det.visibleOutput.takeIf { it > 0 },
+            costInfo = CostParse.fromMessage(m),
             thinkMs = m.optLong("thinkMs").takeIf { it > 0 }, searches = m.optInt("searches"), balanceAfter = null, thought = m.optString("thought"), memoryNotes = notesFromJson(m))
             if (u != null) MsgExtrasStore.setUsageCost(msg.id, u)
             m.optJSONObject("uiBillingReceipt")?.let { rJson ->
@@ -835,6 +836,8 @@ fun WebChatScreen(preview: Boolean, type: String, draft: String = "", sample: Li
             var stopIns: Insufficient? = null // server stopped mid-stream: balance reached; the text so far is kept
             fun applyUsageAndBalance(ev: JSONObject) {
                 Insufficient.parse(ev.optJSONObject("insufficientBalance"))?.let { stopIns = it }
+                // nov30-30a: exact `cost` on the settled reply/job (SSE meter, /api/generate result, polled job).
+                CostParse.fromEvent(ev)?.let { rc -> upd { m -> m.copy(costInfo = rc) }; UsageStore.markStale() }
                 // GC-032 / GC-033: consumedBalance / usage.charged / usage.cost.points → message cost & tokens; newBalance/balance/uiBillingReceipt.newBalance → LiveBalance.
                 if (ev.has("consumedBalance") || ev.has("usage") || ev.has("metered")) {
                     val u = ev.optJSONObject("usage")

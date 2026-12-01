@@ -58,6 +58,8 @@ private fun l(ar: String, en: String) = if (Lang.en) en else ar
 
 @Composable fun PlansContent() {
     LaunchedEffect(Unit) { if (PreviewFlags.preview && Billing.wallet.value == null) Billing.wallet.value = previewWallet() else Billing.refreshWallet() }
+    // Re-query Play when the screen opens so a transient failure at launch cannot leave stale/cached prices.
+    LaunchedEffect(Unit) { Billing.refreshStore() }
     val blocked = PreviewFlags.screen == "billing-unavailable"
     var tab by remember { mutableStateOf(if (PreviewFlags.preview && PreviewFlags.sub in listOf("designers", "devs")) PreviewFlags.sub else "all") }
     var botUsageOpen by remember { mutableStateOf(false) }
@@ -151,12 +153,17 @@ private fun l(ar: String, en: String) = if (Lang.en) en else ar
             Text(sub.optLong("renewsAt", 0L).takeIf { it > 0 }?.let { l("مشترك · بيتجدد بتاريخ ${walletDate(it)}", "Subscribed · renews on ${walletDate(it)}") } ?: l("مشترك · التجديد موقّف", "Subscribed · renewal is off"),
                 color = W.ink, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(top = 14.dp))
             ManageSubscriptionButton(Billing.PRODUCT_OF[p.id])
-        } else if (!blocked && ready) Button({ Billing.buy(Billing.activityOf(ctx), p.id) }, cta, shape = ctaShape, enabled = busy == null,
-            colors = ButtonDefaults.buttonColors(W.ink, W.inverse)) {
-            Text(if (busy == p.id) l("بانتظار Google Play…", "Waiting for Google Play…") else l("اشترك الآن", "Subscribe now"), fontSize = 15.sp, fontWeight = FontWeight.SemiBold) }
-        else if (!blocked && !ready) Button({}, cta, shape = ctaShape, enabled = false,
-            colors = ButtonDefaults.buttonColors(W.ink.copy(alpha = .12f), W.muted)) {
-            Text(l("قريباً", "Coming soon"), fontSize = 15.sp, fontWeight = FontWeight.SemiBold) }
+        } else if (!blocked) {
+            // Play is the authority on what can be sold: always start the real flow and let it accept or reject.
+            Button({ Billing.buy(Billing.activityOf(ctx), p.id) }, cta, shape = ctaShape, enabled = busy == null,
+                colors = ButtonDefaults.buttonColors(W.ink, W.inverse)) {
+                Text(if (busy == p.id) l("بانتظار Google Play…", "Waiting for Google Play…") else l("اشترك الآن", "Subscribe now"), fontSize = 15.sp, fontWeight = FontWeight.SemiBold) }
+            if (!ready) Row(Modifier.fillMaxWidth().padding(top = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                Text(l("ما قدرنا نحمّل خيارات الدفع.", "Couldn't load payment options."), color = W.muted, fontSize = 12.sp,
+                    lineHeight = 16.sp, modifier = Modifier.weight(1f))
+                TextButton({ Billing.retryStore() }) { Text(l("إعادة المحاولة", "Retry"), color = W.ink, fontSize = 12.sp, fontWeight = FontWeight.SemiBold) }
+            }
+        }
         Column(Modifier.padding(top = 16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             p.features.drop(1).forEach { f ->
                 Row(verticalAlignment = Alignment.Top) {

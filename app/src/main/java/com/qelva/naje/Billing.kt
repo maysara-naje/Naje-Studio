@@ -27,8 +27,9 @@ object Billing : PurchasesUpdatedListener {
         "lite" to "naje_lite_monthly", "core" to "naje_core_monthly", "pro" to "naje_pro_monthly", "ultra" to "naje_ultra_monthly",
         "design_lite" to "naje_design_lite_monthly", "design_pro" to "naje_design_monthly", "design" to "naje_design_monthly",
         "dev_lite" to "naje_dev_monthly", "dev_pro" to "naje_dev_pro_monthly", "dev" to "naje_dev_monthly")
-    /** Subscription SKUs already in Play Console (price may still need editing). Missing ones show «قريباً». */
+    /** Subscription SKUs with a deterministic preview price. Production reads whatever Play returns. */
     private val KNOWN_IN_PLAY = setOf("naje_lite_monthly", "naje_core_monthly", "naje_pro_monthly", "naje_ultra_monthly", "naje_dev_monthly", "naje_design_monthly")
+    /** Cache hint only (localized price / preview text). Never use this to hide the buy button: Play is the authority. */
     fun hasStoreProduct(pkgId: String): Boolean {
         val pid = PRODUCT_OF[pkgId] ?: TOPUP_OF[pkgId] ?: return false
         if (PreviewFlags.preview) return pid in KNOWN_IN_PLAY
@@ -125,6 +126,22 @@ object Billing : PurchasesUpdatedListener {
             val o = offers.firstOrNull { it.offerId == null } ?: offers.firstOrNull()
             if (o != null) offerToken[d.productId] = o.offerToken
             PRODUCT_OF.entries.firstOrNull { it.value == d.productId }?.let { prices[it.key] = o?.pricingPhases?.pricingPhaseList?.lastOrNull()?.formattedPrice ?: "" } }
+    }
+
+    /** Reload product details when the plans screen opens: a transient Play/network failure must not keep the
+     *  buy buttons in a stale "not loaded" state. The button stays live either way; this only refreshes prices. */
+    fun refreshStore() {
+        if (client == null) return
+        scope.launch {
+            if (connect() != BillingClient.BillingResponseCode.OK) return@launch
+            if (details.isEmpty() || lastQueryCode != BillingClient.BillingResponseCode.OK || missing.isNotEmpty()) loadProducts()
+        }
+    }
+
+    /** Explicit user retry after a failed product query (the quiet hint under the Subscribe button). */
+    fun retryStore() {
+        if (client == null) return
+        scope.launch { if (connect() == BillingClient.BillingResponseCode.OK) loadProducts() }
     }
 
     private fun installedFromPlay(): Boolean = runCatching {

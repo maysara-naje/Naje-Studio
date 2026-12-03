@@ -433,7 +433,7 @@ private fun GenStudioBody(s: Studio, preview: Boolean, onBack: () -> Unit = {}) 
                     // Same endpoint as web NajeIdent / NajeAd: /api/naje-ad/generate → generation_jobs
                     val kindLine = when (motion) { "intro" -> "Brand intro sting before content"; "outro" -> "Brand outro with a clear call to action"; "both" -> "Intro then outro"; "logo" -> "Logo animation reveal"; else -> "Short video ad" }
                     val nb = JSONObject().put("prompt", "$kindLine for ${name.ifBlank { prompt.take(40) }}. $prompt").put("duration", if (s.id == "ad") (fmt?.second ?: "8").toInt() else 10)
-                        .put("aspectRatio", if (s.id == "ident") (fmt?.second ?: "16:9") else "16:9").put("resolution", "720p").put("model", "omni-1.1").apply { if (s.id == "ident") put("surface", "motion") }.put("productName", name.ifBlank { prompt.take(40) })
+                        .put("aspectRatio", if (s.id == "ident") (fmt?.second ?: "16:9") else "16:9").put("resolution", "720p").put("model", "omni-1.2").apply { if (s.id == "ident") put("surface", "motion") }.put("productName", name.ifBlank { prompt.take(40) })
                     if (s.id == "ad") { nb.put("duration", adPro.duration)
                         nb.put("beatInterval", adPro.beatInterval ?: JSONObject.NULL).put("beats", org.json.JSONArray(adPro.beats.map { JSONObject().put("from", it.first).put("to", it.second).put("text", it.third) }))
                         nb.put("sceneCards", org.json.JSONArray(adPro.cards.map { JSONObject(it.toString()).apply { remove("preview") } }))

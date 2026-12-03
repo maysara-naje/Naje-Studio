@@ -284,15 +284,12 @@ object GenPricing {
     private const val POINT_USD = 0.10
     private const val VIDEO_COST_SHARE = 0.7
     private val VEO_LITE_USD = mapOf("720p" to 0.05, "1080p" to 0.08)
-    private val OMNI_CORE_USD = mapOf("360p" to 0.0338, "720p" to 0.1014, "1080p" to 0.152, "4k" to 0.304)
-    private val OMNI_PRO_USD = mapOf("360p" to 0.0232, "720p" to 0.0695, "1080p" to 0.1043, "4k" to 0.2085)
+    // Core / Pro / Ultra / Studio share one Omni 1.2 official table. Chips are pre-hold estimates;
+    // the server settles the real token cost ÷ 0.7 (falling back to these rates if usage is missing).
+    private val OMNI_USD = mapOf("360p" to 0.0232, "720p" to 0.0695, "1080p" to 0.1043, "4k" to 0.2085)
     private fun officialVideoUsd(model: String, res: String): Double {
         val r = if (!isOmniVideoModel(model) && res != "1080p") "720p" else normVideoRes(res)
-        return when {
-            !isOmniVideoModel(model) -> VEO_LITE_USD[r] ?: 0.05
-            model == "core" || model == "naje-video-core" || model == "video_core" -> OMNI_CORE_USD[r] ?: 0.1014
-            else -> OMNI_PRO_USD[r] ?: 0.0695
-        }
+        return if (!isOmniVideoModel(model)) (VEO_LITE_USD[r] ?: 0.05) else (OMNI_USD[r] ?: 0.0695)
     }
     private fun videoPtsFromUsd(usd: Double) = usd / VIDEO_COST_SHARE / POINT_USD
 
@@ -370,6 +367,15 @@ object GenPricing {
     fun fmtPer(v: Double) = fmt(v).ifBlank { null }?.let { it + if (Lang.en) "/s" else "/ث" }.orEmpty()
     fun fmt(v: Double): String { if (!live) return ""; val r = Math.round(v * 100) / 100.0; val n = if (r % 1.0 == 0.0) r.toLong().toString() else r.toString()
         return if (Lang.en) "$n ${if (r == 1.0) "point" else "points"}" else "$n " + when { r == 1.0 -> "نقطة"; r % 1.0 == 0.0 && r in 2.0..10.0 -> "نقاط"; else -> "نقطة" } }
+    fun costCaption(estimate: Boolean) = if (estimate) L("تقدير التكلفة:", "Estimated cost:") else L("التكلفة الفورية:", "Instant cost:")
+    fun fmtVideo(v: Double, model: String): String {
+        val s = fmt(v)
+        return if (s.isNotEmpty() && isOmniVideoModel(model)) "≈ $s" else s
+    }
+    fun fmtCompactVideo(v: Double, model: String): String {
+        val s = fmtCompact(v)
+        return if (isOmniVideoModel(model)) "≈ $s" else s
+    }
 }
 
 /** "from N pts/s" at 720p for a video engine. */
@@ -701,14 +707,14 @@ private val WEB_PRESET_RATIO = mapOf(
                     horizontalArrangement = Arrangement.spacedBy(4.dp),
                 ) {
                     Text(
-                        L("التكلفة الفورية:", "Instant cost:"),
+                        GenPricing.costCaption(type == "video" && GenPricing.isOmniVideoModel(st.videoModel)),
                         color = if (dark) Color(0xFFD4D4D8) else Color(0xFF3F3F46),
                         fontSize = 12.sp,
                         fontWeight = FontWeight.Medium,
                     )
                     Image(painterResource(R.drawable.naje_coins), null, Modifier.size(14.dp))
                     Text(
-                        GenPricing.fmtCompact(calculatedCost),
+                        if (type == "video") GenPricing.fmtCompactVideo(calculatedCost, st.videoModel) else GenPricing.fmtCompact(calculatedCost),
                         color = if (dark) Color.White else Color(0xFF18181B),
                         fontSize = 14.sp,
                         fontFamily = FontFamily.Monospace,
@@ -866,6 +872,6 @@ fun boxPhrases(type: String): List<String> = if (Lang.en) when (type) {
 private const val PRICING_CARD_SAMPLE = """{"pricingVersion":"naje-meter-2026-10-31","pointUsd":0.1,"exactCost":true,
 "text":{"naje-lite":{"per1MInput":2.5,"per1MOutput":10},"naje-core":{"per1MInput":12.5,"per1MOutput":75},"naje-pro":{"per1MInput":50,"per1MOutput":300}},
 "image":{"naje-imagine-lite":{"1k":0.84},"naje-imagine":{"1k":1.675,"2k":2.525,"4k":3.775},"naje-imagine-pro":{"1k":3.35,"2k":3.35,"4k":6}},
-"videoPerSecondWithAudio":{"naje-video-lite":{"720p":0.7143},"naje-video-core":{"360p":0.4829,"720p":1.4486,"1080p":2.1714,"4k":4.3429},"naje-video-director":{"360p":0.3314,"720p":0.9929,"1080p":1.49,"4k":2.9786}},
+"videoPerSecondWithAudio":{"naje-video-lite":{"720p":0.7143},"naje-video-core":{"360p":0.3314,"720p":0.9929,"1080p":1.49,"4k":2.9786},"naje-video-director":{"360p":0.3314,"720p":0.9929,"1080p":1.49,"4k":2.9786}},
 "audio":{"ttsPerMinute":0.78,"sttPerMinute":0.12,"livePerMinuteEstimate":1.2,"musicClip":1,"musicSong":2},"searchPerQuery":0.35,
 "note":"Approximate per-unit rates. Every job is charged from its exact measured cost, rounded up to 0.01 point."}"""

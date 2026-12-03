@@ -75,7 +75,7 @@ import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
-import androidx.compose.ui.text.input.PasswordVisualTransformation
+
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
@@ -3028,6 +3028,14 @@ private data class BillboardSizeGuide(
     val previewH: Int,
 )
 
+internal fun resolveBillboardGuideId(stored: String): String {
+    val v = stored.trim()
+    if (v.isEmpty()) return BILLBOARD_GUIDES.first().id
+    BILLBOARD_GUIDES.firstOrNull { it.id.equals(v, ignoreCase = true) }?.let { return it.id }
+    BILLBOARD_GUIDES.firstOrNull { it.labelAr == v || it.labelEn == v }?.let { return it.id }
+    return BILLBOARD_GUIDES.first().id
+}
+
 private val BILLBOARD_GUIDES = listOf(
     BillboardSizeGuide("wide_3x1", "3:1", "لوحة واجهة محل عريضة (3 متر × 1 متر)", "Widescreen Storefront Sign (3x1 meters)", "مثالية لواجهات المحلات والمعارض الكبيرة لظهور اسم متجرك بشكل عريض وواضح جدًا.", "Perfect for large storefronts to show your name very wide and clearly.", 3f / 1f, 0.88f, "3.00m", "1.00m", "storefront", 48, 16),
     BillboardSizeGuide("std_2x1", "2:1", "لوحة واجهة متوسطة (2 متر × 1 متر)", "Medium Storefront Sign (2x1 meters)", "المقاس الأكثر شهرة وشيوعاً للمحلات الصغيرة كالبقالات والصيدليات والمقاهي.", "The most popular size for small to medium shops, cafes, and groceries.", 2f / 1f, 0.80f, "2.00m", "1.00m", "storefront", 40, 20),
@@ -3041,12 +3049,13 @@ private fun BillboardSizeAndSimulator(df: MutableMap<String, Any>, disabled: Boo
     val ctx = LocalContext.current
     val dark = IsDark
     val curVal = (df["billboardSize"] as? String).orEmpty()
-    val activeGuide = BILLBOARD_GUIDES.firstOrNull { it.labelAr == curVal || it.labelEn == curVal } ?: BILLBOARD_GUIDES.first()
+    val activeId = resolveBillboardGuideId(curVal)
+    val activeGuide = BILLBOARD_GUIDES.firstOrNull { it.id == activeId } ?: BILLBOARD_GUIDES.first()
 
-    LaunchedEffect(Unit) {
-        if (df["billboardSize"] == null) {
-            df["billboardSize"] = if (Lang.en) BILLBOARD_GUIDES.first().labelEn else BILLBOARD_GUIDES.first().labelAr
-        }
+    LaunchedEffect(curVal) {
+        val stored = (df["billboardSize"] as? String).orEmpty()
+        val id = resolveBillboardGuideId(stored)
+        if (stored != id) df["billboardSize"] = id
     }
 
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -3055,7 +3064,7 @@ private fun BillboardSizeAndSimulator(df: MutableMap<String, Any>, disabled: Boo
             val guideVal = if (Lang.en) guide.labelEn else guide.labelAr
             val isSelected = activeGuide.id == guide.id
             Surface(
-                onClick = { if (!disabled) df["billboardSize"] = guideVal },
+                onClick = { if (!disabled) df["billboardSize"] = guide.id },
                 modifier = Modifier.fillMaxWidth(),
                 shape = RoundedCornerShape(16.dp),
                 color = if (isSelected) {
@@ -3803,7 +3812,7 @@ private fun CreativelyGallery(preview: Boolean, onBack: () -> Unit = {}) {
                         ) {
                             segmentedTabs()
                         }
-                        items(activeList.size, key = { i -> activeList[i].optString("id").ifBlank { "$galleryTab-$i" } }) { i ->
+                        items(activeList.size, key = { i -> creativelyGalleryItemKey(activeList[i].optString("id"), i, galleryTab) }) { i ->
                             CreativelyGalleryCard(design = activeList[i])
                         }
                     }
@@ -4383,59 +4392,19 @@ internal fun downloadDesign(ctx: Context, url: String, isVideo: Boolean) {
 }
 
 // ---- Admin Panel & Secret 7-Click Monitoring Console (G9-035, G9-052, G9-036, G9-050) ----
-private data class AdminCodeItem(
-    val code: String,
-    val name: String,
-    val limit: Int,
-    val usage: Int,
-    val features: String,
-)
 
-private object CreativeAdminStore {
-    private const val PREF = "creatively_admin_v1"
 
-    fun loadCodes(ctx: Context): List<AdminCodeItem> = runCatching {
-        val raw = ctx.getSharedPreferences(PREF, Context.MODE_PRIVATE).getString("codes", null) ?: return emptyList()
-        val arr = JSONArray(raw)
-        (0 until arr.length()).mapNotNull { i ->
-            val o = arr.optJSONObject(i) ?: return@mapNotNull null
-            val c = o.optString("code")
-            if (c.isBlank()) null
-            else AdminCodeItem(
-                code = c,
-                name = o.optString("name", "Subscriber"),
-                limit = o.optInt("limit", 10).coerceAtLeast(1),
-                usage = o.optInt("usage", 0).coerceAtLeast(0),
-                features = o.optString("features", "all").ifBlank { "all" },
-            )
-        }
-    }.getOrDefault(emptyList())
-
-    fun saveCodes(ctx: Context, list: List<AdminCodeItem>) {
-        runCatching {
-            val arr = JSONArray()
-            list.forEach { item ->
-                arr.put(
-                    JSONObject()
-                        .put("code", item.code)
-                        .put("name", item.name)
-                        .put("limit", item.limit)
-                        .put("usage", item.usage)
-                        .put("features", item.features)
-                )
-            }
-            ctx.getSharedPreferences(PREF, Context.MODE_PRIVATE).edit().putString("codes", arr.toString()).apply()
-        }
+private fun adminFeatureLabel(ctx: Context, key: String): String = when {
+    key.startsWith("points:") -> {
+        val n = key.removePrefix("points:")
+        if (Lang.en) "$n points" else "$n نقطة"
     }
-}
-
-private fun adminFeatureLabel(ctx: Context, key: String): String = when (key) {
-    "all" -> WebData.t(ctx, "common.all", if (Lang.en) "All" else "الكل")
-    "all_except_pro" -> WebData.t(ctx, "creative.m078", if (Lang.en) "All except Creative AI Pro" else "الكل ماعدا creative ai pro")
-    "creative_ai" -> "Creative Ai"
-    "creative_ai_pro" -> "Creative Ai Pro"
-    "brand_kit" -> WebData.t(ctx, "creative.m077", if (Lang.en) "Integrated Brand Kit Generator" else "مولد حزمة الهوية البصرية المتكاملة")
-    "logo_identity" -> WebData.t(ctx, "creative.m076", if (Lang.en) "Create Logo or Visual Identity" else "انشئ شعارك او هويتك البصرية")
+    key == "all" -> WebData.t(ctx, "common.all", if (Lang.en) "All" else "الكل")
+    key == "all_except_pro" -> WebData.t(ctx, "creative.m078", if (Lang.en) "All except Creative AI Pro" else "الكل ماعدا creative ai pro")
+    key == "creative_ai" -> "Creative Ai"
+    key == "creative_ai_pro" -> "Creative Ai Pro"
+    key == "brand_kit" -> WebData.t(ctx, "creative.m077", if (Lang.en) "Integrated Brand Kit Generator" else "مولد حزمة الهوية البصرية المتكاملة")
+    key == "logo_identity" -> WebData.t(ctx, "creative.m076", if (Lang.en) "Create Logo or Visual Identity" else "انشئ شعارك او هويتك البصرية")
     else -> key
 }
 
@@ -4448,13 +4417,13 @@ private fun CreativelyAdminScreen(
     onBack: () -> Unit,
 ) {
     val ctx = LocalContext.current
+    val scope = rememberCoroutineScope()
     val dark = IsDark
     val isRtl = LocalLayoutDirection.current == LayoutDirection.Rtl
 
     var isAdminLoggedIn by remember { mutableStateOf(preview) }
-    var adminPassword by remember { mutableStateOf("") }
     var adminError by remember { mutableStateOf<String?>(null) }
-    var isLoadingAdmin by remember { mutableStateOf(false) }
+    var isLoadingAdmin by remember { mutableStateOf(!preview) }
     var adminTab by remember { mutableStateOf("users") } // "users" | "costs"
 
     var adminCodes by remember {
@@ -4462,15 +4431,41 @@ private fun CreativelyAdminScreen(
             if (preview) listOf(
                 AdminCodeItem("NAJE-8841-PRO", "أحمد عبد الله", 50, 18, "all"),
                 AdminCodeItem("NAJE-2093-KIT", "سارة محمود", 25, 10, "brand_kit"),
-            ) else CreativeAdminStore.loadCodes(ctx)
+            ) else emptyList()
         )
     }
+
+    fun loadAdminCodes() {
+        if (preview) {
+            isAdminLoggedIn = true
+            isLoadingAdmin = false
+            return
+        }
+        isLoadingAdmin = true
+        adminError = null
+        scope.launch {
+            runCatching { CreativeAdminApi.listCodes() }
+                .onSuccess { list ->
+                    adminCodes = list
+                    isAdminLoggedIn = true
+                }
+                .onFailure { e ->
+                    isAdminLoggedIn = false
+                    adminError = when ((e as? ApiError)?.code) {
+                        401, 403 -> if (Lang.en) "This panel is for admins only." else "هاد اللوح للأدمن فقط."
+                        else -> e.message ?: if (Lang.en) "Couldn't load admin codes." else "ما قدرنا نحمّل أكواد الأدمن."
+                    }
+                }
+            isLoadingAdmin = false
+        }
+    }
+
+    LaunchedEffect(preview) { loadAdminCodes() }
     var newCodeName by remember { mutableStateOf("") }
     var newCodeLimit by remember { mutableStateOf("10") }
     var newCodeFeatures by remember { mutableStateOf("all") }
     var showFeaturesMenu by remember { mutableStateOf(false) }
     var codeToDelete by remember { mutableStateOf<String?>(null) }
-    var selectedCodeCard by remember { mutableStateOf<String?>(null) }
 
     val bgCol = if (dark) CreativeTw.StudioBgDark else CreativeTw.StudioBgLight
     val fgInk = if (dark) Color.White else CreativeTw.Zinc950
@@ -4540,7 +4535,6 @@ private fun CreativelyAdminScreen(
         }
 
         if (!isAdminLoggedIn) {
-            // Login Card (exact CreativelyAI.tsx lines 1594-1615 + 300ms animate-fade-in-up)
             Surface(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -4570,34 +4564,20 @@ private fun CreativelyAdminScreen(
                         fontWeight = FontWeight.Bold,
                         textAlign = TextAlign.Center,
                     )
-                    OutlinedTextField(
-                        value = adminPassword,
-                        onValueChange = { adminPassword = it; adminError = null },
-                        modifier = Modifier.fillMaxWidth(),
-                        placeholder = {
-                            Text(
-                                WebData.t(ctx, "creative.adminPasswordPlaceholder", if (Lang.en) "Password..." else "كلمة المرور..."),
-                                color = CreativeTw.Zinc400,
-                                fontSize = 14.sp,
-                            )
-                        },
-                        singleLine = true,
-                        visualTransformation = PasswordVisualTransformation(),
-                        shape = RoundedCornerShape(12.dp),
-                        colors = creativelyFieldColors(),
+                    Text(
+                        if (Lang.en) "Admin access is checked on the server." else "صلاحية الأدمن بتتأكد من الخادم.",
+                        color = CreativeTw.Slate400,
+                        fontSize = 13.sp,
+                        textAlign = TextAlign.Center,
                     )
+                    if (isLoadingAdmin) {
+                        CircularProgressIndicator(modifier = Modifier.size(28.dp), strokeWidth = 2.dp, color = fgInk)
+                    }
                     adminError?.let { e ->
-                        Text(e, color = CreativeTw.Red500, fontSize = 13.sp, fontWeight = FontWeight.Bold)
+                        Text(e, color = CreativeTw.Red500, fontSize = 13.sp, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center)
                     }
                     Button(
-                        onClick = {
-                            if (adminPassword.trim().isEmpty()) {
-                                adminError = WebData.t(ctx, "creative.adminError", if (Lang.en) "Incorrect username or password" else "اسم المستخدم أو كلمة المرور غير صحيحة")
-                            } else {
-                                adminError = null
-                                isAdminLoggedIn = true
-                            }
-                        },
+                        onClick = { loadAdminCodes() },
                         enabled = !isLoadingAdmin,
                         modifier = Modifier.fillMaxWidth().height(48.dp),
                         shape = RoundedCornerShape(12.dp),
@@ -4607,7 +4587,7 @@ private fun CreativelyAdminScreen(
                         ),
                     ) {
                         Text(
-                            WebData.t(ctx, "creative.adminLoginBtn", if (Lang.en) "Login" else "دخول"),
+                            WebData.t(ctx, "common.refresh", if (Lang.en) "Retry" else "إعادة المحاولة"),
                             fontWeight = FontWeight.Bold,
                             fontSize = 14.sp,
                         )
@@ -4806,8 +4786,8 @@ private fun CreativelyAdminScreen(
                             )
                         }
 
-                        // Features Select Dropdown (exact 6 values)
-                        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        // Features exist only on the preview mock. Live redeem codes store points/maxUsage, not feature flags.
+                        if (preview) Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                             Text(
                                 WebData.t(ctx, "creative.m079", if (Lang.en) "Permissions & Features" else "الصلاحيات وتخصيص الكود"),
                                 color = CreativeTw.Slate400,
@@ -4872,19 +4852,27 @@ private fun CreativelyAdminScreen(
                                 val nm = newCodeName.trim()
                                 if (nm.isEmpty()) return@Button
                                 val lim = (newCodeLimit.toIntOrNull() ?: 10).coerceAtLeast(1)
-                                val randPart = (1000..9999).random()
-                                val suffix = when (newCodeFeatures) {
-                                    "creative_ai_pro" -> "PRO"
-                                    "brand_kit" -> "KIT"
-                                    "logo_identity" -> "ID"
-                                    else -> "ALL"
+                                if (preview) {
+                                    val created = AdminCodeItem("PREVIEW-$lim-${nm.hashCode().and(0xffff)}", nm, lim, 0, newCodeFeatures)
+                                    adminCodes = listOf(created) + adminCodes
+                                    newCodeName = ""
+                                    newCodeLimit = "10"
+                                    return@Button
                                 }
-                                val created = AdminCodeItem("NAJE-$randPart-$suffix", nm, lim, 0, newCodeFeatures)
-                                val next = listOf(created) + adminCodes
-                                adminCodes = next
-                                if (!preview) CreativeAdminStore.saveCodes(ctx, next)
-                                newCodeName = ""
-                                newCodeLimit = "10"
+                                isLoadingAdmin = true
+                                adminError = null
+                                scope.launch {
+                                    runCatching { CreativeAdminApi.createCode(nm, lim) }
+                                        .onSuccess { created ->
+                                            adminCodes = listOf(created) + adminCodes.filter { it.code != created.code }
+                                            newCodeName = ""
+                                            newCodeLimit = "10"
+                                        }
+                                        .onFailure { e ->
+                                            adminError = e.message ?: if (Lang.en) "Couldn't create the code." else "ما قدرنا ننشئ الكود."
+                                        }
+                                    isLoadingAdmin = false
+                                }
                             },
                             enabled = !isLoadingAdmin && newCodeName.isNotBlank(),
                             modifier = Modifier.fillMaxWidth().height(48.dp),
@@ -4924,9 +4912,7 @@ private fun CreativelyAdminScreen(
                             fontWeight = FontWeight.Bold,
                         )
                         Surface(
-                            onClick = {
-                                if (!preview) adminCodes = CreativeAdminStore.loadCodes(ctx)
-                            },
+                            onClick = { if (!preview) loadAdminCodes() },
                             shape = RoundedCornerShape(12.dp),
                             color = CreativeTw.Rose500.copy(alpha = 0.20f),
                             border = BorderStroke(1.dp, CreativeTw.Rose500.copy(alpha = 0.50f)),
@@ -4949,6 +4935,9 @@ private fun CreativelyAdminScreen(
                 }
 
                 // Codes List or Empty State
+                adminError?.takeIf { isAdminLoggedIn }?.let { e ->
+                    Text(e, color = CreativeTw.Red500, fontSize = 13.sp, fontWeight = FontWeight.Bold, modifier = Modifier.fillMaxWidth())
+                }
                 if (adminCodes.isEmpty()) {
                     Surface(
                         modifier = Modifier.fillMaxWidth(),
@@ -4967,7 +4956,6 @@ private fun CreativelyAdminScreen(
                 } else {
                     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                         adminCodes.forEach { codeObj ->
-                            val isExpanded = selectedCodeCard == codeObj.code
                             val pct = (codeObj.usage.toFloat() / codeObj.limit.coerceAtLeast(1).toFloat()).coerceIn(0f, 1f)
                             Surface(
                                 modifier = Modifier.fillMaxWidth(),
@@ -4979,7 +4967,6 @@ private fun CreativelyAdminScreen(
                                     Column(
                                         Modifier
                                             .fillMaxWidth()
-                                            .clickable { selectedCodeCard = if (isExpanded) null else codeObj.code }
                                             .padding(16.dp),
                                         verticalArrangement = Arrangement.spacedBy(10.dp),
                                     ) {
@@ -5019,10 +5006,23 @@ private fun CreativelyAdminScreen(
                                                     }
                                                     Surface(
                                                         onClick = {
-                                                            val next = adminCodes.filterNot { it.code == codeObj.code }
-                                                            adminCodes = next
-                                                            if (!preview) CreativeAdminStore.saveCodes(ctx, next)
-                                                            codeToDelete = null
+                                                            if (preview) {
+                                                                adminCodes = adminCodes.filterNot { it.code == codeObj.code }
+                                                                codeToDelete = null
+                                                                return@Surface
+                                                            }
+                                                            isLoadingAdmin = true
+                                                            scope.launch {
+                                                                runCatching { CreativeAdminApi.deleteCode(codeObj.code) }
+                                                                    .onSuccess {
+                                                                        adminCodes = adminCodes.filterNot { it.code == codeObj.code }
+                                                                        codeToDelete = null
+                                                                    }
+                                                                    .onFailure { e ->
+                                                                        adminError = e.message ?: if (Lang.en) "Couldn't delete the code." else "ما قدرنا نحذف الكود."
+                                                                    }
+                                                                isLoadingAdmin = false
+                                                            }
                                                         },
                                                         shape = RoundedCornerShape(8.dp),
                                                         color = CreativeTw.Red500.copy(alpha = 0.22f),
@@ -5081,23 +5081,6 @@ private fun CreativelyAdminScreen(
                                             color = if (pct >= 0.9f) CreativeTw.Rose500 else CreativeTw.Emerald500,
                                             trackColor = if (dark) Color.White.copy(alpha = 0.08f) else CreativeTw.Zinc200,
                                         )
-                                    }
-
-                                    if (isExpanded) {
-                                        HorizontalDivider(color = if (dark) Color.White.copy(alpha = 0.10f) else CreativeTw.Zinc200)
-                                        Box(
-                                            Modifier
-                                                .fillMaxWidth()
-                                                .background(if (dark) Color.Black.copy(alpha = 0.22f) else CreativeTw.Zinc50)
-                                                .padding(16.dp),
-                                            contentAlignment = Alignment.Center,
-                                        ) {
-                                            Text(
-                                                WebData.t(ctx, "creative.adminNoUserDesigns", if (Lang.en) "No designs generated yet." else "لم يقم بإنتاج أي تصميم بعد."),
-                                                color = CreativeTw.Slate400,
-                                                fontSize = 13.sp,
-                                            )
-                                        }
                                     }
                                 }
                             }
@@ -5356,57 +5339,66 @@ internal fun CreativeProSettingsModal(
     var userName by remember { mutableStateOf(prefs.getString("creative_pro_user_name", "") ?: "") }
     var userNameError by remember { mutableStateOf<String?>(null) }
     var userNameSuccess by remember { mutableStateOf(false) }
-    var activationCode by remember { mutableStateOf(prefs.getString("creative_pro_activation_code", "NAJE_AUTHENTICATED") ?: "NAJE_AUTHENTICATED") }
+    var activationCode by remember {
+        mutableStateOf(sanitizeCreativeActivationCode(prefs.getString(CREATIVE_PRO_ACTIVATION_KEY, "").orEmpty()))
+    }
+    var codeBusy by remember { mutableStateOf(false) }
+    var codeMessage by remember { mutableStateOf<Pair<Boolean, String>?>(null) }
     var activeModeId by remember { mutableStateOf(prefs.getString("creative_pro_default_mode", "standard") ?: "standard") }
+
+    LaunchedEffect(Unit) {
+        val stored = prefs.getString(CREATIVE_PRO_ACTIVATION_KEY, "").orEmpty()
+        if (isMagicCreativeActivation(stored)) {
+            prefs.edit().remove(CREATIVE_PRO_ACTIVATION_KEY).apply()
+        }
+    }
 
     val forbiddenNames = remember {
         listOf("admin", "system", "root", "fake", "test", "مسيء", "كلب", "حمار", "غبي", "fuck", "shit", "bitch")
     }
 
     val exportLauncher = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { uri ->
-        if (uri != null) {
-            runCatching {
-                val raw = prefs.getString("sessions", "[]") ?: "[]"
-                ctx.contentResolver.openOutputStream(uri)?.use { it.write(raw.toByteArray(Charsets.UTF_8)) }
-                android.widget.Toast.makeText(
-                    ctx,
-                    if (Lang.en) "Backup exported successfully!" else "تم تصدير النسخة الاحتياطية بنجاح!",
-                    android.widget.Toast.LENGTH_SHORT,
-                ).show()
-            }.onFailure {
-                android.widget.Toast.makeText(
-                    ctx,
-                    if (Lang.en) "Failed to export JSON" else "فشل تصدير ملف JSON",
-                    android.widget.Toast.LENGTH_SHORT,
-                ).show()
+        if (uri == null) return@rememberLauncherForActivityResult
+        scope.launch {
+            val res = withContext(Dispatchers.IO) {
+                runCatching {
+                    val raw = prefs.getString("sessions", "[]") ?: "[]"
+                    writeUtf8OrThrow(ctx.contentResolver.openOutputStream(uri), raw)
+                }
             }
+            android.widget.Toast.makeText(
+                ctx,
+                if (res.isSuccess) {
+                    if (Lang.en) "Backup exported successfully!" else "تم تصدير النسخة الاحتياطية بنجاح!"
+                } else {
+                    if (Lang.en) "Failed to export JSON" else "فشل تصدير ملف JSON"
+                },
+                android.widget.Toast.LENGTH_SHORT,
+            ).show()
         }
     }
     val importLauncher = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
-        if (uri != null) {
-            runCatching {
-                val raw = ctx.contentResolver.openInputStream(uri)?.bufferedReader()?.use { it.readText() }.orEmpty()
-                val arr = JSONArray(raw)
-                if (arr.length() > 0) {
+        if (uri == null) return@rememberLauncherForActivityResult
+        scope.launch {
+            val res = withContext(Dispatchers.IO) {
+                runCatching {
+                    val arr = ctx.contentResolver.openInputStream(uri)?.use { parseCreativeSessionsBackup(readCappedBytes(it)) }
+                        ?: throw IllegalStateException("cannot open input stream")
                     prefs.edit().putString("sessions", arr.toString()).apply()
                     arr.optJSONObject(0)?.optString("id")?.takeIf { it.isNotBlank() }?.let { firstId ->
                         prefs.edit().putString("current_id", firstId).apply()
                     }
-                    android.widget.Toast.makeText(
-                        ctx,
-                        WebData.t(ctx, "creative.m277", if (Lang.en) "Backup imported successfully!" else "تم استيراد المحادثات بنجاح!"),
-                        android.widget.Toast.LENGTH_SHORT,
-                    ).show()
-                } else {
-                    throw IllegalArgumentException("empty")
                 }
-            }.onFailure {
-                android.widget.Toast.makeText(
-                    ctx,
-                    WebData.t(ctx, "creative.m276", if (Lang.en) "Invalid JSON backup file" else "ملف النسخة الاحتياطية غير صالح"),
-                    android.widget.Toast.LENGTH_SHORT,
-                ).show()
             }
+            android.widget.Toast.makeText(
+                ctx,
+                if (res.isSuccess) {
+                    WebData.t(ctx, "creative.m277", if (Lang.en) "Backup imported successfully!" else "تم استيراد المحادثات بنجاح!")
+                } else {
+                    WebData.t(ctx, "creative.m276", if (Lang.en) "Invalid JSON backup file" else "ملف النسخة الاحتياطية غير صالح")
+                },
+                android.widget.Toast.LENGTH_SHORT,
+            ).show()
         }
     }
 
@@ -5630,9 +5622,8 @@ internal fun CreativeProSettingsModal(
                                 OutlinedTextField(
                                     value = activationCode,
                                     onValueChange = { raw ->
-                                        val up = raw.uppercase(Locale.US)
-                                        activationCode = up
-                                        prefs.edit().putString("creative_pro_activation_code", up).apply()
+                                        activationCode = raw.uppercase(Locale.US)
+                                        codeMessage = null
                                     },
                                     modifier = Modifier.fillMaxWidth(),
                                     textStyle = TextStyle(
@@ -5661,6 +5652,45 @@ internal fun CreativeProSettingsModal(
                                         cursorColor = CreativeTw.Amber400,
                                     ),
                                 )
+                                Button(
+                                    onClick = {
+                                        val code = activationCode.trim()
+                                        if (code.isEmpty() || isMagicCreativeActivation(code) || codeBusy) return@Button
+                                        codeBusy = true
+                                        codeMessage = null
+                                        scope.launch {
+                                            val res = runCatching { Backend.redeem(code) }
+                                            res.onSuccess { json ->
+                                                prefs.edit().putString(CREATIVE_PRO_ACTIVATION_KEY, code).apply()
+                                                codeMessage = true to messageForRedeemResult(json, Lang.en)
+                                            }.onFailure { e ->
+                                                codeMessage = false to (e.message ?: if (Lang.en) "Could not redeem this code." else "ما قدرنا نستخدم هاد الكود.")
+                                            }
+                                            codeBusy = false
+                                        }
+                                    },
+                                    enabled = !codeBusy && activationCode.isNotBlank() && !isMagicCreativeActivation(activationCode),
+                                    modifier = Modifier.fillMaxWidth().height(44.dp),
+                                    shape = RoundedCornerShape(12.dp),
+                                    colors = ButtonDefaults.buttonColors(
+                                        containerColor = CreativeTw.Amber500,
+                                        contentColor = Color.Black,
+                                    ),
+                                ) {
+                                    Text(
+                                        if (codeBusy) (if (Lang.en) "Checking…" else "عم نتحقق…")
+                                        else WebData.t(ctx, "shell.profile.redeemCode", if (Lang.en) "Redeem code" else "شحن الكود"),
+                                        fontWeight = FontWeight.Bold,
+                                        fontSize = 13.sp,
+                                    )
+                                }
+                                codeMessage?.let { (ok, msg) ->
+                                    Text(
+                                        msg,
+                                        color = if (ok) CreativeTw.Green400 else CreativeTw.Red400,
+                                        fontSize = 12.sp,
+                                    )
+                                }
                             }
                         }
 

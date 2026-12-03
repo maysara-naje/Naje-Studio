@@ -1063,7 +1063,6 @@ fun CreativeAiProChat(
         scope.launch {
             runCatching {
                 val body = JSONObject()
-                    .put("activationCode", "naje_authenticated")
                     .put("prompt", mediaPrompt)
                     .put("mode", if (type == "video") "video_ad" else "social_media")
                     .put("resultType", type)
@@ -1071,6 +1070,7 @@ fun CreativeAiProChat(
                     .put("complexity", "high")
                     .put("isCreativeAiProUI", true)
                     .put("chatId", sessId)
+                applyCreativeActivationCode(body, loadVerifiedCreativeActivationCode(ctx))
                 if (baseImages.isNotEmpty()) body.put("baseImage", baseImages.first())
                 if (baseImages.size > 1) body.put("productImages", JSONArray(baseImages))
                 selectedConceptPrompt?.let { body.put("selectedConceptPrompt", it) }
@@ -1228,13 +1228,13 @@ fun CreativeAiProChat(
                 }
                 val reqBody = JSONObject()
                     .put("message", textToSend) // Standing rule: send user text as typed (no prompt enhancement)
-                    .put("activationCode", "naje_authenticated")
                     .put("proMode", proMode)
                     .put("najeTier", if (modelTier == "max") "pro" else modelTier)
                     .put("thinkingLevel", thinkingLevel)
                     .put("lang", if (Lang.en) "en" else "ar")
                     .put("history", historyJson)
                     .put("media", JSONArray(mediaUrls))
+                applyCreativeActivationCode(reqBody, loadVerifiedCreativeActivationCode(ctx))
 
                 val data = Backend.call("/api/creative-pro-chat", reqBody)
                 val fn = data.optJSONObject("functionCall")

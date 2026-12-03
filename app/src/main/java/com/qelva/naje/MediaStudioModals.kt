@@ -601,14 +601,14 @@ fun VideoSettingsPanel(
                                 horizontalArrangement = Arrangement.spacedBy(4.dp),
                             ) {
                                 Text(
-                                    if (en) "Instant cost:" else "التكلفة الفورية:",
+                                    GenPricing.costCaption(!isLite),
                                     color = if (dark) Color(0xFFD4D4D8) else Color(0xFF3F3F46),
                                     fontSize = 12.sp,
                                     fontWeight = FontWeight.Medium,
                                 )
                                 Image(painterResource(R.drawable.naje_coins), null, Modifier.size(14.dp))
                                 Text(
-                                    GenPricing.fmtCompact(calculatedCost),
+                                    GenPricing.fmtCompactVideo(calculatedCost, st.videoModel),
                                     color = if (dark) Color.White else Color(0xFF18181B),
                                     fontSize = 14.sp,
                                     fontFamily = FontFamily.Monospace,

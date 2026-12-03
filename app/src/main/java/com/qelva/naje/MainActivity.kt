@@ -614,6 +614,13 @@ fun webSample(screen: String?, type: String): List<Msg> = when {
  * end: custom actions + optional notifications.
  * Standing rule: balance appears ONLY in the drawer — `showBalance` is intentionally kept false/ignored here.
  */
+/** AI Studio 1127 "ghost header" island: zinc-100 / zinc-900 fill, hairline border, soft 2/8 shadow, no blur. */
+fun Modifier.ghostIsland(shape: androidx.compose.ui.graphics.Shape, dark: Boolean): Modifier =
+    this.shadow(if (dark) 4.dp else 3.dp, shape, clip = false, ambientColor = Color.Black.copy(alpha = if (dark) .45f else .06f), spotColor = Color.Black.copy(alpha = if (dark) .45f else .08f))
+        .clip(shape)
+        .background(if (dark) Color(0xFF18181B) else Color(0xFFF4F4F5))
+        .border(1.dp, if (dark) Color(0xFF27272A) else Color(0xE6E4E4E7), shape)
+
 @Composable
 fun StudioHeader(
     title: String,
@@ -634,6 +641,8 @@ fun StudioHeader(
     runsDot: Boolean = false,
     center: (@Composable BoxScope.() -> Unit)? = null,
     actions: (@Composable RowScope.() -> Unit)? = null,
+    /** Floating-ghost header (AI Studio 1127): wrap the end actions in one capsule island. Only with transparent = true. */
+    actionsCapsule: Boolean = false,
 ) {
     val dark = IsDark
     val bg = when {
@@ -666,12 +675,13 @@ fun StudioHeader(
                 horizontalArrangement = Arrangement.spacedBy(10.dp),
             ) {
                 if (onToggleSidebar != null) {
-                    Box {
+                    // Ghost header: the toggle is a floating round island (zinc-100 / zinc-900, hairline border, soft shadow).
+                    Box(if (transparent) Modifier.ghostIsland(CircleShape, dark) else Modifier, contentAlignment = Alignment.Center) {
                         WIconBtn(
                             icon = if (Lang.en) LuPanelLeft else LuPanelRight,
                             desc = tr(R.string.s_426510a4),
-                            size = 36.dp,
-                            glyph = 20.dp,
+                            size = if (transparent) 38.dp else 36.dp,
+                            glyph = if (transparent) 18.dp else 20.dp,
                             tint = toggleTint,
                             onClick = onToggleSidebar,
                         )
@@ -685,7 +695,19 @@ fun StudioHeader(
                     }
                 }
 
-                if (icon != null) {
+                if (transparent && icon != null && showTitle && title.isNotBlank()) {
+                    // Ghost header studio badge (image / video): one floating pill with icon + title.
+                    Row(
+                        Modifier.weight(1f, fill = false).height(38.dp).ghostIsland(CircleShape, dark).padding(horizontal = 10.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        Icon(icon, null, Modifier.size(16.dp), tint = resolvedIconTint)
+                        Text(title, color = titleCol, fontSize = 13.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+                    }
+                } else if (transparent && icon != null) {
+                    // Ghost header: no tile without a title.
+                } else if (icon != null) {
                     val tileShape = RoundedCornerShape(8.dp)
                     Box(
                         Modifier
@@ -699,7 +721,7 @@ fun StudioHeader(
                     }
                 }
 
-                if (showTitle && title.isNotBlank()) {
+                if (showTitle && title.isNotBlank() && !(transparent && icon != null)) {
                     Column(Modifier.weight(1f, fill = false)) {
                         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                             Text(
@@ -740,7 +762,10 @@ fun StudioHeader(
             }
 
             // End: custom actions + notifications (balance lives ONLY in the drawer per standing rule)
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+            Row(
+                (if (transparent && actionsCapsule) Modifier.ghostIsland(CircleShape, dark).padding(4.dp) else Modifier),
+                verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp),
+            ) {
                 actions?.invoke(this)
                 if (showNotifications && onNotifications != null) {
                     WIconBtn(
@@ -838,8 +863,10 @@ fun TopBar(
                     fontSize = 12.sp,
                     fontWeight = FontWeight.Medium,
                     maxLines = 1,
+                    modifier = Modifier.ghostIsland(CircleShape, IsDark).padding(horizontal = 12.dp, vertical = 5.dp),
                 )
             }) else null,
+            actionsCapsule = currentType != "image" && currentType != "video",
             actions = {
                 val isImageOrVideo = currentType == "image" || currentType == "video"
                 BgHeaderIcon()

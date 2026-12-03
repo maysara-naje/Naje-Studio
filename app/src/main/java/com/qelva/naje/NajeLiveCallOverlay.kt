@@ -77,6 +77,7 @@ import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -106,6 +107,9 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import androidx.core.content.ContextCompat
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -580,6 +584,10 @@ fun NajeLiveCallOverlay(
     var mediaPlayer by remember { mutableStateOf<MediaPlayer?>(null) }
     var sttClient by remember { mutableStateOf<NajeSttStreamClient?>(null) }
     var accumulatedSpeech by remember { mutableStateOf("") }
+    val curActivation by rememberUpdatedState(activationMode)
+    val curMicMuted by rememberUpdatedState(isMicMuted)
+    val curCallStatus by rememberUpdatedState(callStatus)
+    val curStt by rememberUpdatedState(sttClient)
     var streamJob by remember { mutableStateOf<Job?>(null) }
 
     var hasAudioPerm by remember {
@@ -653,8 +661,8 @@ fun NajeLiveCallOverlay(
                     data.optDouble("newBalance").takeIf { !it.isNaN() }?.let { LiveBalance.set(it) }
                 }
 
-                val serverUserText = data.optString("userTranscript").ifBlank { initialSpell.correctedText }.trim()
-                val replyText = data.optString("replyText").trim()
+                val serverUserText = data.optStr("userTranscript").ifBlank { initialSpell.correctedText }.trim()
+                val replyText = data.optStr("replyText").trim()
                 if (data.optBoolean("silent", false) || serverUserText.isEmpty() || replyText.isEmpty()) {
                     onLiveDraftChange(null)
                     return@launch
@@ -665,7 +673,7 @@ fun NajeLiveCallOverlay(
                     if (arr != null) {
                         for (i in 0 until arr.length()) {
                             val o = arr.optJSONObject(i) ?: continue
-                            add(SpellCorrectionItem(o.optString("original"), o.optString("corrected")))
+                            add(SpellCorrectionItem(o.optStr("original"), o.optStr("corrected")))
                         }
                     }
                 }
@@ -699,7 +707,7 @@ fun NajeLiveCallOverlay(
                     }
                 }
 
-                val audioUrl = data.optString("audioDataUrl").takeIf { it.isNotBlank() }
+                val audioUrl = data.optStr("audioDataUrl").takeIf { it.isNotBlank() }
                 if (audioUrl != null && !isSpeakerMuted) {
                     val played = withContext(Dispatchers.IO) {
                         runCatching {
@@ -893,6 +901,22 @@ fun NajeLiveCallOverlay(
             onLiveDraftChange(null)
         }
     }
+    val overlayLifecycleOwner = LocalLifecycleOwner.current
+    val curEndOverlay = rememberUpdatedState {
+        stopRecognizer()
+        stopPlayback()
+        onLiveDraftChange(null)
+        onEndCall()
+    }
+    DisposableEffect(overlayLifecycleOwner, preview) {
+        val obs = LifecycleEventObserver { _, event ->
+            if (liveShouldEndOnBackground(event == Lifecycle.Event.ON_STOP, started = true, preview = preview)) {
+                curEndOverlay.value()
+            }
+        }
+        overlayLifecycleOwner.lifecycle.addObserver(obs)
+        onDispose { overlayLifecycleOwner.lifecycle.removeObserver(obs) }
+    }
 
     val activeVoiceObj = OVERLAY_VOICES.firstOrNull { it.id == selectedVoiceId } ?: OVERLAY_VOICES.first()
     val statusLabel = when {
@@ -1037,15 +1061,21 @@ fun NajeLiveCallOverlay(
                 .clip(CircleShape)
                 .background(if (dark) Color(0xFF18181B) else Color.White)
                 .border(1.dp, if (dark) Color(0xFF27272A) else Color(0xE6E4E4E7), CircleShape)
-                .pointerInput(activationMode, callStatus, isMicMuted) {
+                .pointerInput(Unit) {
                     detectTapGestures(
                         onPress = {
-                            if (activationMode == "ptt") {
-                                isPttPressed = true
-                                startSpeechListen()
+                            val startedPtt = livePttPressShouldStart(curActivation == "ptt", curMicMuted, curCallStatus == "speaking")
+                            try {
+                                if (startedPtt) {
+                                    isPttPressed = true
+                                    startSpeechListen()
+                                }
                                 tryAwaitRelease()
-                                isPttPressed = false
-                                sttClient?.stop()
+                            } finally {
+                                if (startedPtt) {
+                                    isPttPressed = false
+                                    curStt?.stop()
+                                }
                             }
                         },
                         onTap = {
@@ -1151,15 +1181,21 @@ fun NajeLiveCallOverlay(
                             else -> pillBg
                         }
                     )
-                    .pointerInput(activationMode, isMicMuted) {
+                    .pointerInput(Unit) {
                         detectTapGestures(
                             onPress = {
-                                if (activationMode == "ptt") {
-                                    isPttPressed = true
-                                    startSpeechListen()
+                                val startedPtt = livePttPressShouldStart(curActivation == "ptt", curMicMuted, false)
+                                try {
+                                    if (startedPtt) {
+                                        isPttPressed = true
+                                        startSpeechListen()
+                                    }
                                     tryAwaitRelease()
-                                    isPttPressed = false
-                                    sttClient?.stop()
+                                } finally {
+                                    if (startedPtt) {
+                                        isPttPressed = false
+                                        curStt?.stop()
+                                    }
                                 }
                             },
                             onTap = {

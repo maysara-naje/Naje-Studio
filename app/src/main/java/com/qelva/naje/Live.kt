@@ -100,6 +100,9 @@ import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import androidx.compose.ui.window.DialogWindowProvider
 import androidx.core.content.ContextCompat
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import kotlinx.coroutines.*
 import kotlinx.coroutines.channels.Channel
 import okhttp3.Response
@@ -112,6 +115,7 @@ import java.io.ByteArrayOutputStream
 import java.net.URLEncoder
 import java.util.Locale
 import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicInteger
 import kotlin.math.PI
 import kotlin.math.cos
 import kotlin.math.log10
@@ -547,6 +551,9 @@ object VoicePreviewPlayer {
     var playing by mutableStateOf<String?>(null)
     private var player: MediaPlayer? = null
     private var tts: TextToSpeech? = null
+    private var ttsReady = false
+    private var pendingTtsVoiceId: String? = null
+    private val ttsStarting = AtomicBoolean(false)
     private val main = Handler(Looper.getMainLooper())
 
     internal val liveSampleMap = mapOf(
@@ -588,25 +595,32 @@ object VoicePreviewPlayer {
                         .build()
                 )
                 setDataSource(url)
-                setOnPreparedListener {
-                    if (playing == voiceId) runCatching { it.start() } else releasePlayer()
+                setOnPreparedListener { mp ->
+                    if (player === mp && playing == voiceId) runCatching { mp.start() }
+                    else runCatching { mp.release() }
                 }
-                setOnCompletionListener {
+                setOnCompletionListener { mp ->
                     main.post {
-                        if (playing == voiceId) playing = null
-                        releasePlayer()
+                        runCatching { mp.release() }
+                        if (player === mp) {
+                            player = null
+                            if (playing == voiceId) playing = null
+                        }
                     }
                 }
-                setOnErrorListener { _, _, _ ->
+                setOnErrorListener { mp, _, _ ->
                     main.post {
-                        releasePlayer()
-                        if (playing == voiceId) fallbackTts(ctx, voiceId)
+                        runCatching { mp.release() }
+                        if (player === mp) {
+                            player = null
+                            if (playing == voiceId) fallbackTts(ctx, voiceId)
+                        }
                     }
                     true
                 }
-                prepareAsync()
             }
             player = mp
+            mp.prepareAsync()
         }.onFailure {
             releasePlayer()
             fallbackTts(ctx, voiceId)
@@ -614,43 +628,72 @@ object VoicePreviewPlayer {
     }
 
     private fun fallbackTts(ctx: Context, voiceId: String) {
-        val label = resolveLabel(voiceId)
-        val sampleText = L("مرحباً، أنا صوت $label في منصة ناجي.", "Hello, I am the $label voice on NAJE.")
-        fun speak(engine: TextToSpeech) {
+        fun speak(engine: TextToSpeech, targetVoiceId: String) {
+            val label = resolveLabel(targetVoiceId)
+            val sampleText = L("مرحباً، أنا صوت $label في منصة ناجي.", "Hello, I am the $label voice on NAJE.")
             engine.language = if (Lang.en) Locale.ENGLISH else Locale("ar")
             engine.setSpeechRate(0.95f)
-            engine.speak(sampleText, TextToSpeech.QUEUE_FLUSH, null, voiceId)
+            engine.speak(sampleText, TextToSpeech.QUEUE_FLUSH, null, targetVoiceId)
         }
-        tts?.let { speak(it); return }
+        val readyEngine = if (ttsReady) tts else null
+        if (readyEngine != null) {
+            speak(readyEngine, voiceId)
+            return
+        }
+        pendingTtsVoiceId = voiceId
+        if (!ttsStarting.compareAndSet(false, true)) return
         var created: TextToSpeech? = null
         created = TextToSpeech(ctx.applicationContext) { st ->
-            if (st == TextToSpeech.SUCCESS) {
-                created?.let { e ->
+            main.post {
+                ttsStarting.set(false)
+                val e = created ?: tts
+                if (st == TextToSpeech.SUCCESS && e != null && tts === e) {
+                    ttsReady = true
                     e.setOnUtteranceProgressListener(object : UtteranceProgressListener() {
                         override fun onStart(u: String?) {}
                         override fun onDone(u: String?) { main.post { if (playing == u) playing = null } }
                         @Deprecated("Deprecated in Java")
                         override fun onError(u: String?) { main.post { if (playing == u) playing = null } }
                     })
-                    tts = e
-                    main.post { if (playing == voiceId) speak(e) }
+                    val target = pendingTtsVoiceId
+                    pendingTtsVoiceId = null
+                    if (target != null && playing == target) speak(e, target)
+                } else {
+                    ttsReady = false
+                    if (tts === e) tts = null
+                    runCatching { e?.shutdown() }
+                    val target = pendingTtsVoiceId
+                    pendingTtsVoiceId = null
+                    if (target != null && playing == target) playing = null
                 }
-            } else {
-                main.post { if (playing == voiceId) playing = null }
             }
         }
+        tts = created
     }
 
     private fun releasePlayer() {
-        runCatching { player?.stop() }
-        runCatching { player?.release() }
+        val mp = player
         player = null
+        if (mp != null) {
+            runCatching { mp.stop() }
+            runCatching { mp.release() }
+        }
     }
 
     fun stop() {
         releasePlayer()
+        pendingTtsVoiceId = null
         runCatching { tts?.stop() }
         playing = null
+    }
+
+    fun release() {
+        stop()
+        ttsStarting.set(false)
+        ttsReady = false
+        val engine = tts
+        tts = null
+        runCatching { engine?.shutdown() }
     }
 }
 
@@ -659,14 +702,29 @@ object Caps {
     // bots / botsCompute: missing key = false. Hide Omar until capabilities.bots===true; never acquire until botsCompute.
     var live by mutableStateOf(false); var learn by mutableStateOf(false); var build by mutableStateOf(false); var forms by mutableStateOf(true)
     var bots by mutableStateOf(false); var botsCompute by mutableStateOf(false)
-    private var loaded = false
-    suspend fun load() { if (loaded) return; loaded = true
-        Backend.capabilities()?.let { j ->
-            live = j.optBoolean("live"); learn = j.optBoolean("learn"); build = j.optBoolean("build")
-            forms = j.optBoolean("askForms", true)
-            bots = j.optBoolean("bots") // missing → false
-            botsCompute = j.optBoolean("botsCompute")
-        } }
+    internal val loadGate = CapsLoadGate()
+    suspend fun load(force: Boolean = false) {
+        if (!loadGate.tryBegin(force)) return
+        var ok = false
+        try {
+            val j = Backend.capabilities()
+            if (j != null) {
+                val snap = capsFromCapabilitiesJson(j)
+                withContext(Dispatchers.Main.immediate) {
+                    live = snap.live
+                    learn = snap.learn
+                    build = snap.build
+                    forms = snap.forms
+                    bots = snap.bots
+                    botsCompute = snap.botsCompute
+                }
+                ok = true
+            }
+        } finally {
+            loadGate.complete(success = ok)
+        }
+    }
+    suspend fun reload() = load(force = true)
     /** 503 bots_offline from any /api/bots* — hide the section; never toast as connection error. */
     fun markBotsOffline() { bots = false; botsCompute = false }
 }
@@ -969,10 +1027,11 @@ class LiveSession(private val ctx: Context, private val scope: CoroutineScope) {
     @Volatile var isSpeakingSpeechVAD: Boolean = false
         private set
 
-    private var assistantWordTimerJob: Job? = null
+    @Volatile private var assistantWordTimerJob: Job? = null
     private var assistantTargetText: String = ""
     private var assistantWordIndex: Int = 0
-    private var thinkingTimeoutJob: Job? = null
+    @Volatile private var thinkingTimeoutJob: Job? = null
+    @Volatile private var connectTimeoutJob: Job? = null
 
     internal fun updateLiveDraft(
         status: String,
@@ -1027,7 +1086,7 @@ class LiveSession(private val ctx: Context, private val scope: CoroutineScope) {
             corrections = liveCorrections,
         )
         thinkingTimeoutJob?.cancel()
-        thinkingTimeoutJob = scope.launch {
+        thinkingTimeoutJob = sessionScope.launch {
             delay(8_000L)
             if (status == "thinking") {
                 resumeListeningState()
@@ -1055,7 +1114,7 @@ class LiveSession(private val ctx: Context, private val scope: CoroutineScope) {
             updateLiveDraft(status = "speaking", assistantText = clean)
             return
         }
-        scope.launch(Dispatchers.Main.immediate) {
+        sessionScope.launch(Dispatchers.Main.immediate) {
             val isNewTurn = reset ||
                 assistantTargetText.isEmpty() ||
                 !clean.startsWith(assistantTargetText.take(minOf(8, assistantTargetText.length)))
@@ -1071,7 +1130,7 @@ class LiveSession(private val ctx: Context, private val scope: CoroutineScope) {
             }
             if (assistantWordTimerJob?.isActive == true) return@launch
             val waitBeforeFirstTick = !isNewTurn && assistantWordIndex > 0
-            assistantWordTimerJob = scope.launch(Dispatchers.Main) {
+            assistantWordTimerJob = sessionScope.launch(Dispatchers.Main) {
                 if (waitBeforeFirstTick) delay(110L)
                 while (isActive && status != "ended") {
                     val replyWords = assistantTargetText.trim().split(Regex("\\s+")).filter { it.isNotEmpty() }
@@ -1097,19 +1156,39 @@ class LiveSession(private val ctx: Context, private val scope: CoroutineScope) {
     private fun stopAssistantWordStream(clearText: Boolean = false) {
         assistantWordTimerJob?.cancel()
         assistantWordTimerJob = null
-        if (clearText) {
-            assistantTargetText = ""
-            assistantWordIndex = 0
-            liveAssistantStream = ""
-        } else if (assistantTargetText.isNotBlank()) {
-            liveAssistantStream = assistantTargetText
+        onMain {
+            if (clearText) {
+                assistantTargetText = ""
+                assistantWordIndex = 0
+                liveAssistantStream = ""
+            } else if (assistantTargetText.isNotBlank()) {
+                liveAssistantStream = assistantTargetText
+            }
         }
     }
 
-    private var ws: WebSocket? = null; private var rec: AudioRecord? = null; private var track: AudioTrack? = null
-    private val play = Channel<ByteArray>(64); private var jobs = mutableListOf<Job>()
+    @Volatile private var ws: WebSocket? = null
+    private var rec: AudioRecord? = null; private var track: AudioTrack? = null
+    private var aec: AcousticEchoCanceler? = null
+    private var ns: NoiseSuppressor? = null
+    private var agc: AutomaticGainControl? = null
+    private val play = Channel<ByteArray>(64)
+    private val sessionJob = SupervisorJob(scope.coroutineContext[Job])
+    private val sessionScope = CoroutineScope(scope.coroutineContext + sessionJob)
+    private val stopped = AtomicBoolean(false)
+    private val audioLoopsStarted = AtomicBoolean(false)
+    private val audioLifecycleLock = Any()
+    private val recLock = Any()
+    private val trackLock = Any()
+    private val previewLock = Any()
+    private var previewInFlight = false
+    private var pendingFinalPcm: ByteArray? = null
+    private val mainHandler = Handler(Looper.getMainLooper())
     private val am = ctx.getSystemService(Context.AUDIO_SERVICE) as AudioManager
     private var focus: AudioFocusRequest? = null
+    private var reconnectCarrySeconds = 0
+    private var reconnectCarryPoints = 0.0
+    private val socketGen = AtomicInteger(0)
 
     // G5-035 / G5-036: WebAudio-equivalent FFT analyser + 150ms chunk accumulator + 650ms preview streamer
     private val inAnalyser = LiveAudioAnalyser(fftSize = 256, smoothingTimeConstant = 0.5f)
@@ -1123,7 +1202,6 @@ class LiveSession(private val ctx: Context, private val scope: CoroutineScope) {
     private var lastSpeechTimeMs = 0L
     private var peakRms = 0f
     private var lastPreviewSentAtMs = 0L
-    private val isPreviewInFlight = AtomicBoolean(false)
     @Volatile private var previewEpoch = 0
 
     private var retries = 0; private var lastVoice = ""; private var lastPersona = "assistant"; private var lastDual: DualSpeakersConfig? = null; private var lastTier = "core"; private var lastDelivery = "default"; private var lastVoicePayload: VoiceChatPayloadState? = null
@@ -1147,6 +1225,11 @@ class LiveSession(private val ctx: Context, private val scope: CoroutineScope) {
         private const val PREVIEW_INTERVAL_MS = 650L
     }
 
+    private fun onMain(block: () -> Unit) {
+        if (Looper.myLooper() == Looper.getMainLooper()) block()
+        else mainHandler.post(block)
+    }
+
     fun start(
         voice: String,
         persona: String = "assistant",
@@ -1156,9 +1239,7 @@ class LiveSession(private val ctx: Context, private val scope: CoroutineScope) {
         voicePayload: VoiceChatPayloadState? = null,
     ) {
         lastVoice = voice; lastPersona = persona; lastDual = dual; lastTier = tier; lastDelivery = delivery; lastVoicePayload = voicePayload
-        val engineVoice = LiveVoices.firstOrNull { it.id.equals(voice, ignoreCase = true) }?.engineVoice
-            ?: VoicePreviewPlayer.liveSampleMap[voice.lowercase(Locale.ROOT)]
-            ?: voice
+        val engineVoice = resolveLiveEngineVoice(voice, voicePayload?.selectedVoice.orEmpty())
         val effectivePayload = voicePayload ?: VoiceChatPayloadState(
             voiceMode = if (dual != null) "dual" else "single",
             voiceTier = tier.ifBlank { "core" },
@@ -1169,10 +1250,15 @@ class LiveSession(private val ctx: Context, private val scope: CoroutineScope) {
             speaker2Name = dual?.name2 ?: "",
             deliveryStyle = delivery,
         )
-        jobs += scope.launch(Dispatchers.IO) {
+        val gen = socketGen.incrementAndGet()
+        sessionScope.launch(Dispatchers.IO) {
             runCatching {
-                ws = Backend.socket("/api/live", object : WebSocketListener() {
+                val socket = Backend.socket("/api/live", object : WebSocketListener() {
+                    private fun isCurrent(w: WebSocket): Boolean =
+                        !stopped.get() && gen == socketGen.get() && (ws == null || liveIsCurrentSocket(w, ws))
                     override fun onOpen(w: WebSocket, r: Response) {
+                        if (!isCurrent(w)) return
+                        ws = w
                         val payload = buildVoiceChatPayload(effectivePayload)
                             .put("type", "start")
                             .put("voice", engineVoice)
@@ -1183,34 +1269,86 @@ class LiveSession(private val ctx: Context, private val scope: CoroutineScope) {
                         w.send(payload.toString())
                     }
                     override fun onMessage(w: WebSocket, b: ByteString) {
+                        if (!isCurrent(w)) return
                         val a = b.toByteArray()
                         if (isSpeakingSpeechVAD) resetSpeechCapture()
-                        isUserSpeakingNow = false
                         thinkingTimeoutJob?.cancel()
                         if (speakerMuted) {
-                            outLevel = 0f
+                            onMain { isUserSpeakingNow = false; outLevel = 0f }
                             return
                         }
                         val outAnalysis = outAnalyser.analyzePcm16(a, a.size)
-                        outLevel = (outAnalysis.rms * 4f).coerceIn(0f, 1f)
-                        audioLevels = outAnalysis.levels
-                        if (status != "ended") status = "speaking"
+                        val level = (outAnalysis.rms * 4f).coerceIn(0f, 1f)
+                        val levels = outAnalysis.levels
                         play.trySend(a)
+                        onMain {
+                            if (!stopped.get()) {
+                                isUserSpeakingNow = false
+                                outLevel = level
+                                audioLevels = levels
+                                if (status != "ended") status = "speaking"
+                            }
+                        }
                     }
-                    override fun onMessage(w: WebSocket, t: String) { val j = runCatching { JSONObject(t) }.getOrNull() ?: return; onEvent(j) }
+                    override fun onMessage(w: WebSocket, t: String) {
+                        if (!isCurrent(w)) return
+                        val j = runCatching { JSONObject(t) }.getOrNull() ?: return
+                        sessionScope.launch(Dispatchers.Main.immediate) { onEvent(j) }
+                    }
                     override fun onFailure(w: WebSocket, e: Throwable, r: Response?) {
+                        if (!isCurrent(w)) return
                         // A dropped network mid-call: one quiet reconnect (new metered session) before giving up.
-                        if (status in listOf("listening", "thinking", "speaking", "ptt_idle", "muted") && retries < 1 && r == null) { retries++; status = "reconnecting"; ws = null
-                            scope.launch { delay(1500); if (status == "reconnecting") start(lastVoice, lastPersona, lastDual, lastTier, lastDelivery, lastVoicePayload) }; return }
-                        if (status != "ended") { error = if (r?.code == 404) L("المكالمات المباشرة مش متاحة لسا.", "Live calls aren't available yet.") else L("انقطع الاتصال بالمكالمة.", "The call dropped."); stop() } }
-                    override fun onClosed(w: WebSocket, c: Int, r: String) { stop() }
+                        val curStatus = status
+                        if (liveShouldQuietReconnect(curStatus, retries, r == null)) {
+                            retries++
+                            socketGen.incrementAndGet()
+                            connectTimeoutJob?.cancel()
+                            ws = null
+                            onMain {
+                                if (!stopped.get()) {
+                                    reconnectCarrySeconds = seconds
+                                    reconnectCarryPoints = points
+                                    status = "reconnecting"
+                                    sessionScope.launch {
+                                        delay(1500)
+                                        if (status == "reconnecting" && !stopped.get()) {
+                                            start(lastVoice, lastPersona, lastDual, lastTier, lastDelivery, lastVoicePayload)
+                                        }
+                                    }
+                                }
+                            }
+                            return
+                        }
+                        if (status != "ended") {
+                            onMain {
+                                error = if (r?.code == 404) L("المكالمات المباشرة مش متاحة لسا.", "Live calls aren't available yet.") else L("انقطع الاتصال بالمكالمة.", "The call dropped.")
+                            }
+                            stop()
+                        }
+                    }
+                    override fun onClosed(w: WebSocket, c: Int, r: String) {
+                        if (!isCurrent(w)) return
+                        stop()
+                    }
                 })
-            }.onFailure { error = L("ما قدرنا نبدأ المكالمة.", "Couldn't start the call."); stop() }
+                if (gen == socketGen.get() && !stopped.get()) {
+                    ws = socket
+                } else {
+                    runCatching { socket.close(1000, "stale") }
+                }
+            }.onFailure {
+                if (gen != socketGen.get() || stopped.get()) return@launch
+                onMain { error = L("ما قدرنا نبدأ المكالمة.", "Couldn't start the call.") }
+                stop()
+            }
         }
-        jobs += scope.launch {
+        connectTimeoutJob?.cancel()
+        connectTimeoutJob = sessionScope.launch {
             delay(12_000)
-            if (status == "connecting") {
-                error = L("المكالمة ما اتصلت — السيرفر ما رد. سكّر وجرّب كمان مرة.", "Call didn't connect — server never answered. Close and try again.")
+            if (gen == socketGen.get() && liveConnectTimeoutApplies(status) && !stopped.get()) {
+                onMain {
+                    error = L("المكالمة ما اتصلت — السيرفر ما رد. سكّر وجرّب كمان مرة.", "Call didn't connect — server never answered. Close and try again.")
+                }
                 stop()
             }
         }
@@ -1234,8 +1372,9 @@ class LiveSession(private val ctx: Context, private val scope: CoroutineScope) {
         }
     }
 
-    private fun onEvent(j: JSONObject) { when (j.optString("type")) {
+    private fun onEvent(j: JSONObject) { when (j.optStr("type")) {
         "ready" -> {
+            connectTimeoutJob?.cancel()
             perMinute = j.optDouble("points_per_minute", 0.0).takeIf { !it.isNaN() } ?: 0.0
             resumeListeningState()
             if (muted || (activationMode == "ptt" && !isPttPressed)) {
@@ -1244,8 +1383,8 @@ class LiveSession(private val ctx: Context, private val scope: CoroutineScope) {
             if (rec == null) startAudio()
         }
         "caption" -> {
-            val role = j.optString("role")
-            val text = j.optString("text")
+            val role = j.optStr("role")
+            val text = j.optStr("text")
             val isFinal = j.optBoolean("final")
             val last = captions.lastOrNull()
             val isNewTurn = last == null || last.role != role || j.optBoolean("new")
@@ -1257,8 +1396,8 @@ class LiveSession(private val ctx: Context, private val scope: CoroutineScope) {
                 if (serverCorrArr != null) {
                     for (i in 0 until serverCorrArr.length()) {
                         val item = serverCorrArr.optJSONObject(i) ?: continue
-                        val orig = item.optString("original").trim()
-                        val corr = item.optString("corrected").trim()
+                        val orig = item.optStr("original").trim()
+                        val corr = item.optStr("corrected").trim()
                         if (orig.isNotEmpty() && corr.isNotEmpty() && orig != corr) {
                             add(SpellCorrectionItem(orig, corr))
                         }
@@ -1314,11 +1453,18 @@ class LiveSession(private val ctx: Context, private val scope: CoroutineScope) {
                 startOrUpdateAssistantWordStream(fullText, reset = isNewTurn)
             }
         }
-        "interrupted" -> { thinkingTimeoutJob?.cancel(); stopAssistantWordStream(); while (play.tryReceive().isSuccess) {}; track?.run { pause(); flush(); play() }; outLevel = 0f; resumeListeningState() }
+        "interrupted" -> { thinkingTimeoutJob?.cancel(); stopAssistantWordStream(); while (play.tryReceive().isSuccess) {}; synchronized(trackLock) { runCatching { track?.run { pause(); flush(); play() } } }; outLevel = 0f; resumeListeningState() }
         "turn_complete" -> { thinkingTimeoutJob?.cancel(); outLevel = 0f; isUserSpeakingNow = false; resetSpeechCapture(); resumeListeningState(); correctLastUser() }
-        "meter" -> { seconds = j.optInt("seconds", seconds); points = j.optDouble("points", points); metered = true }
+        "meter" -> {
+            val incomingSec = j.optInt("seconds", seconds)
+            val incomingPts = j.optDouble("points", points).takeIf { !it.isNaN() } ?: points
+            val reading = liveMeterAfterReconnect(reconnectCarrySeconds, reconnectCarryPoints, incomingSec, incomingPts)
+            seconds = reading.seconds
+            points = reading.points
+            metered = true
+        }
         "low_balance" -> { low = true; Insufficient.parse(j)?.let { insufficient = it; PayGate.reason = it } }
-        "ending", "error" -> { if (j.optString("type") == "error") error = brand(j.optString("message", L("صار خطأ.", "Something went wrong."))); stop() }
+        "ending", "error" -> { if (j.optStr("type") == "error") error = brand(j.optStr("message", L("صار خطأ.", "Something went wrong."))); stop() }
     } }
 
     private fun startSpeechCapture(now: Long) {
@@ -1332,10 +1478,11 @@ class LiveSession(private val ctx: Context, private val scope: CoroutineScope) {
             lastPreviewSentAtMs = now
             previewEpoch++
         }
+        synchronized(previewLock) { pendingFinalPcm = null }
         isSpeakingSpeechVAD = true
         thinkingTimeoutJob?.cancel()
         stopAssistantWordStream(clearText = true)
-        scope.launch(Dispatchers.Main.immediate) {
+        sessionScope.launch(Dispatchers.Main.immediate) {
             if (status == "thinking") status = "listening"
             liveTranscript = ""
             liveRawTranscript = ""
@@ -1346,6 +1493,7 @@ class LiveSession(private val ctx: Context, private val scope: CoroutineScope) {
 
     private fun resetSpeechCapture() {
         isSpeakingSpeechVAD = false
+        synchronized(previewLock) { pendingFinalPcm = null }
         synchronized(captureLock) {
             captureChunks.clear()
             captureChunkAccum.reset()
@@ -1357,13 +1505,15 @@ class LiveSession(private val ctx: Context, private val scope: CoroutineScope) {
         }
     }
 
-    /** Append PCM into 150ms chunks (4800B); returns a full PCM snapshot whenever a 150ms chunk completes. */
+    /** Append PCM into 150ms chunks (4800B); returns a full PCM snapshot only when HTTP preview fallback is active. */
     private fun appendPcmAndMaybeFlushChunk(buf: ByteArray, length: Int): ByteArray? {
+        val wantHttpPreview = liveShouldHttpTranscriptPreview(wsConnected = ws != null, status = status)
         synchronized(captureLock) {
             if (captureTotalBytes >= MAX_CAPTURE_BYTES) return null
             val writable = minOf(length, MAX_CAPTURE_BYTES - captureTotalBytes)
-            captureChunkAccum.write(buf, 0, writable)
             captureTotalBytes += writable
+            if (!wantHttpPreview) return null
+            captureChunkAccum.write(buf, 0, writable)
             if (captureChunkAccum.size() >= CHUNK_150MS_BYTES) {
                 captureChunks.add(captureChunkAccum.toByteArray())
                 captureChunkAccum.reset()
@@ -1389,11 +1539,14 @@ class LiveSession(private val ctx: Context, private val scope: CoroutineScope) {
     }
 
     private fun finalizeAutoVadCapture(manualTap: Boolean) {
+        val wantHttpPreview = liveShouldHttpTranscriptPreview(wsConnected = ws != null, status = status)
         val snapshot: ByteArray
+        val capturedBytes: Int
         val totalSpeechMs: Long
         val maxRms: Float
         synchronized(captureLock) {
-            snapshot = snapshotCapturedPcmLocked()
+            capturedBytes = captureTotalBytes
+            snapshot = if (wantHttpPreview) snapshotCapturedPcmLocked() else ByteArray(0)
             totalSpeechMs = speechActiveMs
             maxRms = peakRms
             captureChunks.clear()
@@ -1404,19 +1557,21 @@ class LiveSession(private val ctx: Context, private val scope: CoroutineScope) {
             peakRms = 0f
         }
         isSpeakingSpeechVAD = false
-        isUserSpeakingNow = false
+        onMain { if (!stopped.get()) isUserSpeakingNow = false }
 
-        val hasRealSpeech = snapshot.size > 500 && totalSpeechMs >= VAD_MIN_SPEECH_MS && maxRms >= VAD_MIN_PEAK_RMS
+        val hasRealSpeech = capturedBytes > 500 && totalSpeechMs >= VAD_MIN_SPEECH_MS && maxRms >= VAD_MIN_PEAK_RMS
         if (hasRealSpeech) {
             val wasListening = status == "listening"
-            scope.launch(Dispatchers.Main.immediate) {
+            sessionScope.launch(Dispatchers.Main.immediate) {
                 enterThinkingState()
             }
-            requestRealtimeTranscriptPreview(snapshot, isFinalTurnPreview = true)
+            if (wantHttpPreview && snapshot.size > 500) {
+                requestRealtimeTranscriptPreview(snapshot, isFinalTurnPreview = true)
+            }
             if (manualTap && wasListening && !muted) {
                 // Signal end-of-speech turn immediately on manual status-pill tap
                 ws?.send(JSONObject().put("type", "mute").put("on", true).toString())
-                scope.launch {
+                sessionScope.launch {
                     delay(80)
                     if (status != "ended" && !muted && activationMode == "auto") {
                         ws?.send(JSONObject().put("type", "mute").put("on", false).toString())
@@ -1425,7 +1580,7 @@ class LiveSession(private val ctx: Context, private val scope: CoroutineScope) {
             }
         } else if (status == "listening") {
             synchronized(captureLock) { previewEpoch++ }
-            scope.launch(Dispatchers.Main.immediate) {
+            sessionScope.launch(Dispatchers.Main.immediate) {
                 if (!isSpeakingSpeechVAD && liveAssistantStream.isBlank()) {
                     liveTranscript = ""
                     liveRawTranscript = ""
@@ -1450,15 +1605,27 @@ class LiveSession(private val ctx: Context, private val scope: CoroutineScope) {
      */
     private fun requestRealtimeTranscriptPreview(pcmSnapshot: ByteArray, isFinalTurnPreview: Boolean = false) {
         if (PreviewFlags.preview) return
+        // Live WebSocket already streams STT captions; do not re-upload the full PCM snapshot.
+        if (!liveShouldHttpTranscriptPreview(wsConnected = ws != null, status = status)) return
         if (status == "ended" || status == "speaking" || (status == "thinking" && !isFinalTurnPreview)) return
         if (pcmSnapshot.size < 600) return
-        if (!isPreviewInFlight.compareAndSet(false, true)) return
+        synchronized(previewLock) {
+            val decision = decideTranscriptPreviewRequest(previewInFlight, isFinalTurnPreview)
+            if (!decision.startNow) {
+                if (decision.queueFinal) {
+                    pendingFinalPcm = pcmSnapshot
+                    previewEpoch++
+                }
+                return
+            }
+            previewInFlight = true
+        }
 
         lastPreviewSentAtMs = System.currentTimeMillis()
         val epoch = previewEpoch
         val prevTranscript = liveTranscript
 
-        jobs += scope.launch(Dispatchers.IO) {
+        sessionScope.launch(Dispatchers.IO) {
             try {
                 val wavBytes = encodePcm16MonoToWav(pcmSnapshot, 16000)
                 if (wavBytes.size < 600 || status == "ended" || status == "speaking" || (status == "thinking" && !isFinalTurnPreview)) {
@@ -1475,10 +1642,10 @@ class LiveSession(private val ctx: Context, private val scope: CoroutineScope) {
                     return@launch
                 }
                 if (!data.optBoolean("silent", false)) {
-                    val rawText = data.optString("rawTranscript")
-                        .ifBlank { data.optString("correctedTranscript") }
+                    val rawText = data.optStr("rawTranscript")
+                        .ifBlank { data.optStr("correctedTranscript") }
                         .trim()
-                    val serverCorrected = data.optString("correctedTranscript")
+                    val serverCorrected = data.optStr("correctedTranscript")
                         .ifBlank { rawText }
                         .trim()
                     if (serverCorrected.isNotEmpty()) {
@@ -1487,8 +1654,8 @@ class LiveSession(private val ctx: Context, private val scope: CoroutineScope) {
                             if (serverCorrArr != null) {
                                 for (i in 0 until serverCorrArr.length()) {
                                     val item = serverCorrArr.optJSONObject(i) ?: continue
-                                    val orig = item.optString("original").trim()
-                                    val corr = item.optString("corrected").trim()
+                                    val orig = item.optStr("original").trim()
+                                    val corr = item.optStr("corrected").trim()
                                     if (orig.isNotEmpty() && corr.isNotEmpty() && orig != corr) {
                                         add(SpellCorrectionItem(orig, corr))
                                     }
@@ -1521,109 +1688,258 @@ class LiveSession(private val ctx: Context, private val scope: CoroutineScope) {
             } catch (_: Throwable) {
                 // ignore transient preview error
             } finally {
-                isPreviewInFlight.set(false)
+                val pending = synchronized(previewLock) {
+                    previewInFlight = false
+                    val next = pendingFinalPcm
+                    pendingFinalPcm = null
+                    next
+                }
+                if (pending != null && !stopped.get()) {
+                    requestRealtimeTranscriptPreview(pending, isFinalTurnPreview = true)
+                }
             }
+        }
+    }
+
+    private fun attachAudioEffects(sessionId: Int) {
+        synchronized(recLock) {
+            if (AcousticEchoCanceler.isAvailable()) {
+                aec = runCatching { AcousticEchoCanceler.create(sessionId)?.also { it.enabled = true } }.getOrNull()
+            }
+            if (NoiseSuppressor.isAvailable()) {
+                ns = runCatching { NoiseSuppressor.create(sessionId)?.also { it.enabled = true } }.getOrNull()
+            }
+            if (AutomaticGainControl.isAvailable()) {
+                agc = runCatching { AutomaticGainControl.create(sessionId)?.also { it.enabled = true } }.getOrNull()
+            }
+        }
+    }
+
+    private fun releaseAudioEffects() {
+        val a: AcousticEchoCanceler?; val n: NoiseSuppressor?; val g: AutomaticGainControl?
+        synchronized(recLock) {
+            a = aec; aec = null
+            n = ns; ns = null
+            g = agc; agc = null
+        }
+        runCatching { a?.release() }
+        runCatching { n?.release() }
+        runCatching { g?.release() }
+    }
+
+    private fun releaseRecorder() {
+        val r: AudioRecord?
+        synchronized(recLock) {
+            r = rec
+            rec = null
+            if (r != null) {
+                runCatching { r.stop() }
+                runCatching { r.release() }
+            }
+        }
+        releaseAudioEffects()
+    }
+
+    private fun releaseTrack() {
+        synchronized(trackLock) {
+            val t = track
+            track = null
+            if (t != null) {
+                runCatching { t.pause() }
+                runCatching { t.flush() }
+                runCatching { t.release() }
+            }
+        }
+    }
+
+    private fun abandonCallAudio() {
+        runCatching {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) am.clearCommunicationDevice()
+            else @Suppress("DEPRECATION") { am.isSpeakerphoneOn = false }
+            focus?.let { am.abandonAudioFocusRequest(it) }; focus = null; am.mode = AudioManager.MODE_NORMAL
         }
     }
 
     @SuppressLint("MissingPermission")
     private fun startAudio() {
+        if (stopped.get()) return
         if (ContextCompat.checkSelfPermission(ctx, Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) { error = L("ناجي محتاج المايك عشان يسمعك.", "NAJE needs the microphone to hear you."); stop(); return }
         focus = AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN_TRANSIENT).setAudioAttributes(AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_VOICE_COMMUNICATION).setContentType(AudioAttributes.CONTENT_TYPE_SPEECH).build()).build().also { am.requestAudioFocus(it) }
         am.mode = AudioManager.MODE_IN_COMMUNICATION
         val inMin = AudioRecord.getMinBufferSize(16000, AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT)
-        val r = AudioRecord(MediaRecorder.AudioSource.VOICE_COMMUNICATION, 16000, AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT, maxOf(inMin, 3200)); rec = r
-        if (AcousticEchoCanceler.isAvailable()) AcousticEchoCanceler.create(r.audioSessionId)?.enabled = true
-        if (NoiseSuppressor.isAvailable()) NoiseSuppressor.create(r.audioSessionId)?.enabled = true
-        if (AutomaticGainControl.isAvailable()) AutomaticGainControl.create(r.audioSessionId)?.enabled = true
+        val r = runCatching {
+            AudioRecord(MediaRecorder.AudioSource.VOICE_COMMUNICATION, 16000, AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT, maxOf(inMin, 3200))
+        }.getOrNull()
+        if (r == null || r.state != AudioRecord.STATE_INITIALIZED) {
+            runCatching { r?.release() }
+            error = L("ما قدرنا نفتح المايك.", "Couldn't open the microphone.")
+            stop()
+            return
+        }
         val outMin = AudioTrack.getMinBufferSize(24000, AudioFormat.CHANNEL_OUT_MONO, AudioFormat.ENCODING_PCM_16BIT)
-        val t = AudioTrack.Builder().setAudioAttributes(AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_VOICE_COMMUNICATION).setContentType(AudioAttributes.CONTENT_TYPE_SPEECH).build())
-            .setAudioFormat(AudioFormat.Builder().setSampleRate(24000).setChannelMask(AudioFormat.CHANNEL_OUT_MONO).setEncoding(AudioFormat.ENCODING_PCM_16BIT).build())
-            .setBufferSizeInBytes(maxOf(outMin, 24000 * 2 / 10)).setTransferMode(AudioTrack.MODE_STREAM).build(); track = t
-        applyAudioOutputRouting(audioOutputDevice)
-        if (voiceSpeed != 1.0f) runCatching { t.playbackParams = t.playbackParams.setSpeed(voiceSpeed) }
-        r.startRecording(); if (!speakerMuted) t.play()
-        jobs += scope.launch(Dispatchers.IO) {
-            val buf = ByteArray(640)   // 20 ms @ 16 kHz PCM16
-            var lastTickMs = System.currentTimeMillis()
-            inAnalyser.reset()
-            while (isActive && status != "ended") {
-                val n = r.read(buf, 0, buf.size); if (n <= 0) continue
-                val now = System.currentTimeMillis()
-                val dt = (now - lastTickMs).coerceIn(8L, 50L)
-                lastTickMs = now
-
-                val canTransmit = !muted && (activationMode == "auto" || isPttPressed)
-                val analysis = if (muted) null else inAnalyser.analyzePcm16(buf, n)
-                val trueRms = analysis?.rms ?: 0f
-                val speechBandAvg = analysis?.speechBandAvg ?: 0f
-
-                inLevel = if (canTransmit) (trueRms * 4f).coerceIn(0f, 1f) else 0f
-                if (analysis != null && status == "listening" && canTransmit) {
-                    audioLevels = analysis.levels
+        val t = runCatching {
+            AudioTrack.Builder().setAudioAttributes(AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_VOICE_COMMUNICATION).setContentType(AudioAttributes.CONTENT_TYPE_SPEECH).build())
+                .setAudioFormat(AudioFormat.Builder().setSampleRate(24000).setChannelMask(AudioFormat.CHANNEL_OUT_MONO).setEncoding(AudioFormat.ENCODING_PCM_16BIT).build())
+                .setBufferSizeInBytes(maxOf(outMin, 24000 * 2 / 10)).setTransferMode(AudioTrack.MODE_STREAM).build()
+        }.getOrNull()
+        if (t == null || t.state != AudioTrack.STATE_INITIALIZED) {
+            runCatching { r.release() }
+            runCatching { t?.release() }
+            error = L("ما قدرنا نفتح الصوت.", "Couldn't open the speaker.")
+            stop()
+            return
+        }
+        val startedCleanly: Boolean? = synchronized(audioLifecycleLock) {
+            if (stopped.get()) {
+                false
+            } else {
+                synchronized(recLock) { rec = r }
+                synchronized(trackLock) { track = t }
+                attachAudioEffects(r.audioSessionId)
+                applyAudioOutputRouting(audioOutputDevice)
+                if (voiceSpeed != 1.0f) runCatching { t.playbackParams = t.playbackParams.setSpeed(voiceSpeed) }
+                try {
+                    r.startRecording()
+                    if (!speakerMuted) t.play()
+                } catch (_: Throwable) {
+                    return@synchronized null
                 }
+                audioLoopsStarted.set(true)
+                sessionScope.launch(Dispatchers.IO) {
+                    val buf = ByteArray(640)   // 20 ms @ 16 kHz PCM16
+                    var lastTickMs = System.currentTimeMillis()
+                    var consecutiveReadErrors = 0
+                    inAnalyser.reset()
+                    while (isActive && status != "ended" && !stopped.get()) {
+                        val n = r.read(buf, 0, buf.size)
+                        val action = classifyAudioRecordRead(n)
+                        if (action == LiveMicReadAction.Backoff) consecutiveReadErrors++ else if (action == LiveMicReadAction.Process) consecutiveReadErrors = 0
+                        if (liveShouldAbortOnReadErrors(action, consecutiveReadErrors)) {
+                            if (!stopped.get()) {
+                                onMain {
+                                    if (!stopped.get()) {
+                                        error = L("انقطع الميكروفون. جرّب تبدأ المكالمة مرة ثانية.", "Microphone lost. Please restart the call.")
+                                        stop()
+                                    }
+                                }
+                            }
+                            break
+                        }
+                        when (action) {
+                            LiveMicReadAction.Backoff -> { delay(20); continue }
+                            LiveMicReadAction.YieldEmpty -> { delay(10); continue }
+                            LiveMicReadAction.Process, LiveMicReadAction.Abort -> Unit
+                        }
+                        val now = System.currentTimeMillis()
+                        val dt = (now - lastTickMs).coerceIn(8L, 50L)
+                        lastTickMs = now
 
-                if (canTransmit) {
-                    ws?.send(buf.copyOf(n).toByteString())
-                }
+                        val canTransmit = !muted && (activationMode == "auto" || isPttPressed)
+                        val analysis = if (muted) null else inAnalyser.analyzePcm16(buf, n)
+                        val trueRms = analysis?.rms ?: 0f
+                        val speechBandAvg = analysis?.speechBandAvg ?: 0f
 
-                // G5-035: Auto VAD (fftSize=256, smoothing=0.5, RMS > 0.018 / band > 32, continue > 0.013 / 24,
-                // 2 consecutive frames, 120ms speaking UI, 150ms chunks, 650ms preview, 1000ms silence, 16s cap)
-                if (activationMode == "auto" && !muted && (status == "listening" || status == "thinking")) {
-                    val isVoiceDetected = trueRms > VAD_START_RMS || speechBandAvg > VAD_START_BAND
-                    val isContinuingVoice = isSpeakingSpeechVAD && (trueRms > VAD_CONT_RMS || speechBandAvg > VAD_CONT_BAND)
-
-                    if (isVoiceDetected || isContinuingVoice) {
-                        consecutiveSpeechFrames += 1
-                        lastSpeechTimeMs = now
-
-                        if (!isSpeakingSpeechVAD && consecutiveSpeechFrames >= VAD_CONSECUTIVE_FRAMES) {
-                            startSpeechCapture(now)
+                        val nextIn = if (canTransmit) (trueRms * 4f).coerceIn(0f, 1f) else 0f
+                        val nextLevels = if (analysis != null && status == "listening" && canTransmit) analysis.levels else null
+                        onMain {
+                            if (!stopped.get()) {
+                                inLevel = nextIn
+                                if (nextLevels != null) audioLevels = nextLevels
+                            }
                         }
 
-                        if (isSpeakingSpeechVAD) {
-                            speechActiveMs += dt
-                            if (trueRms > peakRms) peakRms = trueRms
-                            if (speechActiveMs >= VAD_SPEAKING_UI_MS && !isUserSpeakingNow) {
-                                isUserSpeakingNow = true
+                        if (canTransmit) {
+                            ws?.send(buf.copyOf(n).toByteString())
+                        }
+
+                        // G5-035: Auto VAD (fftSize=256, smoothing=0.5, RMS > 0.018 / band > 32, continue > 0.013 / 24,
+                        // 2 consecutive frames, 120ms speaking UI, 150ms chunks, 650ms preview, 1000ms silence, 16s cap)
+                        if (activationMode == "auto" && !muted && (status == "listening" || status == "thinking")) {
+                            val isVoiceDetected = trueRms > VAD_START_RMS || speechBandAvg > VAD_START_BAND
+                            val isContinuingVoice = isSpeakingSpeechVAD && (trueRms > VAD_CONT_RMS || speechBandAvg > VAD_CONT_BAND)
+
+                            if (isVoiceDetected || isContinuingVoice) {
+                                consecutiveSpeechFrames += 1
+                                lastSpeechTimeMs = now
+
+                                if (!isSpeakingSpeechVAD && consecutiveSpeechFrames >= VAD_CONSECUTIVE_FRAMES) {
+                                    startSpeechCapture(now)
+                                }
+
+                                if (isSpeakingSpeechVAD) {
+                                    speechActiveMs += dt
+                                    if (trueRms > peakRms) peakRms = trueRms
+                                    if (speechActiveMs >= VAD_SPEAKING_UI_MS && !isUserSpeakingNow) {
+                                        onMain { if (!stopped.get()) isUserSpeakingNow = true }
+                                    }
+                                    val chunkSnapshot = appendPcmAndMaybeFlushChunk(buf, n)
+                                    if (
+                                        chunkSnapshot != null &&
+                                        speechActiveMs >= PREVIEW_MIN_SPEECH_MS &&
+                                        now - lastPreviewSentAtMs >= PREVIEW_INTERVAL_MS
+                                    ) {
+                                        requestRealtimeTranscriptPreview(chunkSnapshot)
+                                    }
+                                    if (speechActiveMs > VAD_MAX_SPEECH_MS) {
+                                        consecutiveSpeechFrames = 0
+                                        finalizeAutoVadCapture(manualTap = false)
+                                    }
+                                }
+                            } else {
+                                consecutiveSpeechFrames = 0
+                                if (isSpeakingSpeechVAD) {
+                                    appendPcmAndMaybeFlushChunk(buf, n)
+                                    val silenceElapsed = now - lastSpeechTimeMs
+                                    if (silenceElapsed > VAD_SILENCE_SEND_MS) {
+                                        finalizeAutoVadCapture(manualTap = false)
+                                    }
+                                }
                             }
+                        } else if (activationMode == "ptt" && isPttPressed && !muted) {
+                            // G5-036: Real-time 650ms preview during Push-to-Talk hold (NajeLiveCallOverlay.tsx lines 1061-1071)
                             val chunkSnapshot = appendPcmAndMaybeFlushChunk(buf, n)
-                            if (
-                                chunkSnapshot != null &&
-                                speechActiveMs >= PREVIEW_MIN_SPEECH_MS &&
-                                now - lastPreviewSentAtMs >= PREVIEW_INTERVAL_MS
-                            ) {
+                            if (chunkSnapshot != null && now - lastPreviewSentAtMs >= PREVIEW_INTERVAL_MS) {
                                 requestRealtimeTranscriptPreview(chunkSnapshot)
                             }
-                            if (speechActiveMs > VAD_MAX_SPEECH_MS) {
-                                consecutiveSpeechFrames = 0
-                                finalizeAutoVadCapture(manualTap = false)
-                            }
-                        }
-                    } else {
-                        consecutiveSpeechFrames = 0
-                        if (isSpeakingSpeechVAD) {
-                            appendPcmAndMaybeFlushChunk(buf, n)
-                            val silenceElapsed = now - lastSpeechTimeMs
-                            if (silenceElapsed > VAD_SILENCE_SEND_MS) {
-                                finalizeAutoVadCapture(manualTap = false)
-                            }
+                        } else if (isSpeakingSpeechVAD) {
+                            resetSpeechCapture()
+                            onMain { if (!stopped.get()) isUserSpeakingNow = false }
                         }
                     }
-                } else if (activationMode == "ptt" && isPttPressed && !muted) {
-                    // G5-036: Real-time 650ms preview during Push-to-Talk hold (NajeLiveCallOverlay.tsx lines 1061-1071)
-                    val chunkSnapshot = appendPcmAndMaybeFlushChunk(buf, n)
-                    if (chunkSnapshot != null && now - lastPreviewSentAtMs >= PREVIEW_INTERVAL_MS) {
-                        requestRealtimeTranscriptPreview(chunkSnapshot)
-                    }
-                } else if (isSpeakingSpeechVAD) {
-                    resetSpeechCapture()
-                    isUserSpeakingNow = false
+                }.invokeOnCompletion {
+                    releaseRecorder()
                 }
+                sessionScope.launch(Dispatchers.IO) {
+                    for (a in play) {
+                        if (status == "ended" || stopped.get()) break
+                        if (!speakerMuted) runCatching { t.write(a, 0, a.size) }
+                    }
+                }.invokeOnCompletion {
+                    releaseTrack()
+                }
+                sessionScope.launch {
+                    while (isActive && status != "ended" && !stopped.get()) {
+                        delay(1000)
+                        if (!liveTickSecondsWhile(status) || stopped.get()) continue
+                        onMain {
+                            if (liveTickSecondsWhile(status) && !stopped.get()) {
+                                seconds++
+                                if (!metered && perMinute > 0) points = seconds / 60.0 * perMinute /* server rate until the first real meter */
+                            }
+                        }
+                    }
+                }
+                true
             }
         }
-        jobs += scope.launch(Dispatchers.IO) { for (a in play) { if (status == "ended") break; if (!speakerMuted) t.write(a, 0, a.size) } }
-        jobs += scope.launch { while (isActive && status != "ended") { delay(1000); seconds++; if (!metered && perMinute > 0) points = seconds / 60.0 * perMinute /* server rate until the first real meter */ } }
+        if (startedCleanly == false) {
+            runCatching { r.release() }
+            runCatching { t.release() }
+            abandonCallAudio()
+        } else if (startedCleanly == null) {
+            error = L("انقطع الميكروفون. جرّب تبدأ المكالمة مرة ثانية.", "Microphone lost. Please restart the call.")
+            stop()
+        }
     }
 
     /** Type instead of talking (web parity): spell-checked and forwarded as a user turn. */
@@ -1649,17 +1965,17 @@ class LiveSession(private val ctx: Context, private val scope: CoroutineScope) {
         val i = captions.indexOfLast { it.role == "user" }; if (i < 0) return
         val c = captions[i]; if (c.original != null || c.text.length < 3) return
         val ctxArr = org.json.JSONArray().apply { captions.takeLast(6).forEach { put(JSONObject().put("role", it.role).put("text", it.text)) } }
-        scope.launch {
+        sessionScope.launch {
             runCatching { Backend.v1("/live/correct", JSONObject().put("text", c.text).put("context", ctxArr)) }.getOrNull()?.let { j ->
                 if (j.optBoolean("changed")) {
-                    val serverFixed = j.optString("text", c.text)
+                    val serverFixed = j.optStr("text", c.text)
                     val serverCorrArr = j.optJSONArray("corrections")
                     val serverCorrections = buildList {
                         if (serverCorrArr != null) {
                             for (idx in 0 until serverCorrArr.length()) {
                                 val item = serverCorrArr.optJSONObject(idx) ?: continue
-                                val orig = item.optString("original").trim()
-                                val corr = item.optString("corrected").trim()
+                                val orig = item.optStr("original").trim()
+                                val corr = item.optStr("corrected").trim()
                                 if (orig.isNotEmpty() && corr.isNotEmpty() && orig != corr) {
                                     add(SpellCorrectionItem(orig, corr))
                                 }
@@ -1668,14 +1984,17 @@ class LiveSession(private val ctx: Context, private val scope: CoroutineScope) {
                     }
                     val clientSpell = smartSpellCheckText(serverFixed, isCompleteSentence = true)
                     val fixed = clientSpell.correctedText.trim().ifBlank { serverFixed }
-                    val k = captions.indexOf(c)
-                    if (k >= 0) captions[k] = c.copy(text = fixed, original = c.text)
-                    val diffs = extractWordCorrections(c.text, fixed)
-                    liveTranscript = fixed
-                    liveCorrections = mergeCorrections(
-                        mergeCorrections(mergeCorrections(liveCorrections, serverCorrections), diffs),
-                        clientSpell.corrections,
-                    )
+                    withContext(Dispatchers.Main.immediate) {
+                        if (stopped.get()) return@withContext
+                        val k = captions.indexOf(c)
+                        if (k >= 0) captions[k] = c.copy(text = fixed, original = c.text)
+                        val diffs = extractWordCorrections(c.text, fixed)
+                        liveTranscript = fixed
+                        liveCorrections = mergeCorrections(
+                            mergeCorrections(mergeCorrections(liveCorrections, serverCorrections), diffs),
+                            clientSpell.corrections,
+                        )
+                    }
                 }
             }
         }
@@ -1683,8 +2002,8 @@ class LiveSession(private val ctx: Context, private val scope: CoroutineScope) {
 
     /** f25 / G5-038: one 768px 75%-quality JPEG frame (≤1 fps) when videoMode is active; the server meters it as video input. */
     fun sendImage(b64: String) {
-        if (!camera || b64.isBlank()) return
-        lastFrameBase64 = b64
+        if (!camera || b64.isBlank() || stopped.get()) return
+        onMain { if (!stopped.get()) lastFrameBase64 = b64 }
         if (status in listOf("listening", "thinking", "speaking", "ptt_idle")) {
             ws?.send(JSONObject().put("type", "image").put("data", b64).put("mime_type", "image/jpeg").toString())
         }
@@ -1757,17 +2076,22 @@ class LiveSession(private val ctx: Context, private val scope: CoroutineScope) {
         if (activationMode != "ptt" || !isPttPressed) return
         isPttPressed = false
         isUserSpeakingNow = false
-        val snapshot = synchronized(captureLock) {
-            val bytes = snapshotCapturedPcmLocked()
+        val wantHttpPreview = liveShouldHttpTranscriptPreview(wsConnected = ws != null, status = status)
+        val capturedBytes: Int
+        val snapshot: ByteArray
+        synchronized(captureLock) {
+            capturedBytes = captureTotalBytes
+            snapshot = if (wantHttpPreview) snapshotCapturedPcmLocked() else ByteArray(0)
             captureChunks.clear()
             captureChunkAccum.reset()
             captureTotalBytes = 0
-            bytes
         }
         ws?.send(JSONObject().put("type", "mute").put("on", true).toString())
-        if (snapshot.size > 500) {
+        if (capturedBytes > 500) {
             enterThinkingState()
-            requestRealtimeTranscriptPreview(snapshot, isFinalTurnPreview = true)
+            if (wantHttpPreview && snapshot.size > 500) {
+                requestRealtimeTranscriptPreview(snapshot, isFinalTurnPreview = true)
+            }
         } else if (status == "listening") {
             status = "ptt_idle"
         }
@@ -1783,11 +2107,11 @@ class LiveSession(private val ctx: Context, private val scope: CoroutineScope) {
         if (on) {
             stopAssistantWordStream()
             while (play.tryReceive().isSuccess) {}
-            runCatching { track?.run { pause(); flush() } }
+            synchronized(trackLock) { runCatching { track?.run { pause(); flush() } } }
             outLevel = 0f
             if (status == "speaking") resumeListeningState()
         } else {
-            runCatching { track?.play() }
+            synchronized(trackLock) { runCatching { track?.play() } }
         }
     }
 
@@ -1795,7 +2119,7 @@ class LiveSession(private val ctx: Context, private val scope: CoroutineScope) {
     fun setPlaybackSpeed(speed: Float) {
         val clamped = speed.coerceIn(0.5f, 2.0f)
         voiceSpeed = clamped
-        runCatching { track?.let { it.playbackParams = it.playbackParams.setSpeed(clamped) } }
+        synchronized(trackLock) { runCatching { track?.let { it.playbackParams = it.playbackParams.setSpeed(clamped) } } }
         ws?.send(JSONObject().put("type", "config").put("speed", clamped.toDouble()).toString())
     }
 
@@ -1819,18 +2143,27 @@ class LiveSession(private val ctx: Context, private val scope: CoroutineScope) {
     }
 
     /** G5-030 / G5-031: Live voice/persona update while in call. */
-    fun updateLiveConfig(voice: String? = null, persona: String? = null) {
+    fun updateLiveConfig(voice: String? = null, persona: String? = null, payload: VoiceChatPayloadState? = null) {
         val j = JSONObject().put("type", "config")
         if (voice != null) {
             lastVoice = voice
-            val engineVoice = LiveVoices.firstOrNull { it.id.equals(voice, ignoreCase = true) }?.engineVoice
-                ?: VoicePreviewPlayer.liveSampleMap[voice.lowercase(Locale.ROOT)]
-                ?: voice
-            j.put("voice", engineVoice).put("voiceId", voice)
+            val engineVoice = resolveLiveEngineVoice(voice, payload?.selectedVoice ?: voice)
+            if (payload == null) lastVoicePayload = lastVoicePayload?.copy(selectedVoice = engineVoice)
+            j.put("voice", engineVoice).put("engineVoice", engineVoice).put("voiceId", voice)
         }
         if (persona != null) {
             lastPersona = persona
             j.put("persona", persona)
+        }
+        if (payload != null) {
+            lastVoicePayload = payload
+            lastTier = payload.voiceTier
+            lastDelivery = payload.deliveryStyle
+            lastDual = if (payload.voiceMode == "dual") {
+                DualSpeakersConfig(payload.speaker1Name, payload.speaker2Name, payload.speaker1Voice, payload.speaker2Voice)
+            } else null
+            val extra = buildVoiceChatPayload(payload)
+            extra.keys().forEach { k -> if (!j.has(k)) j.put(k, extra.get(k)) }
         }
         ws?.send(j.toString())
     }
@@ -1840,7 +2173,7 @@ class LiveSession(private val ctx: Context, private val scope: CoroutineScope) {
         thinkingTimeoutJob?.cancel()
         stopAssistantWordStream()
         while (play.tryReceive().isSuccess) {}
-        runCatching { track?.run { pause(); flush(); if (!speakerMuted) play() } }
+        synchronized(trackLock) { runCatching { track?.run { pause(); flush(); if (!speakerMuted) play() } } }
         outLevel = 0f
     }
 
@@ -1860,15 +2193,34 @@ class LiveSession(private val ctx: Context, private val scope: CoroutineScope) {
         ws?.send(JSONObject().put("type", "interrupt").toString())
     }
 
-    fun stop() { if (status == "ended") return; status = "ended"; isUserSpeakingNow = false; isPttPressed = false; thinkingTimeoutJob?.cancel(); stopAssistantWordStream(clearText = true); clearLiveDraft(); resetSpeechCapture()
-        runCatching { ws?.send(JSONObject().put("type", "end").toString()); ws?.close(1000, "bye") }
-        runCatching { rec?.stop(); rec?.release() }; runCatching { track?.pause(); track?.flush(); track?.release() }
-        runCatching {
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) am.clearCommunicationDevice()
-            else @Suppress("DEPRECATION") { am.isSpeakerphoneOn = false }
-            focus?.let { am.abandonAudioFocusRequest(it) }; am.mode = AudioManager.MODE_NORMAL
+    fun stop() {
+        if (!stopped.compareAndSet(false, true)) return
+        socketGen.incrementAndGet()
+        connectTimeoutJob?.cancel()
+        thinkingTimeoutJob?.cancel()
+        stopAssistantWordStream(clearText = true)
+        resetSpeechCapture()
+        synchronized(recLock) { runCatching { rec?.stop() } }
+        synchronized(trackLock) { runCatching { track?.pause() } }
+        val activeWs = ws
+        ws = null
+        runCatching { activeWs?.send(JSONObject().put("type", "end").toString()); activeWs?.close(1000, "bye") }
+        play.close()
+        sessionJob.cancel()
+        synchronized(audioLifecycleLock) {
+            if (!audioLoopsStarted.get()) {
+                releaseRecorder()
+                releaseTrack()
+            }
         }
-        play.close(); jobs.forEach { it.cancel() } }
+        abandonCallAudio()
+        onMain {
+            status = "ended"
+            isUserSpeakingNow = false
+            isPttPressed = false
+            clearLiveDraft()
+        }
+    }
 }
 
 /** §B2 empty-composer state: an ink «تكلم» pill with the exact NajeCallWave vector icon (w-5 h-5). Opens the live call. */
@@ -1881,35 +2233,71 @@ class LiveSession(private val ctx: Context, private val scope: CoroutineScope) {
     }
 }
 
+@Composable
+private fun livePulseAlpha(still: Boolean, from: Float, to: Float, durationMs: Int, label: String): State<Float> {
+    return if (still) {
+        remember(from) { mutableFloatStateOf(from) }
+    } else {
+        rememberInfiniteTransition(label = label).animateFloat(
+            initialValue = from,
+            targetValue = to,
+            animationSpec = infiniteRepeatable(tween(durationMs, easing = FastOutSlowInEasing), RepeatMode.Reverse),
+            label = label,
+        )
+    }
+}
+
+@Composable
+private fun liveSpinAngle(still: Boolean, durationMs: Int, label: String): State<Float> {
+    return if (still) {
+        remember { mutableFloatStateOf(225f) }
+    } else {
+        rememberInfiniteTransition(label = label).animateFloat(
+            initialValue = 0f,
+            targetValue = 360f,
+            animationSpec = infiniteRepeatable(tween(durationMs, easing = LinearEasing)),
+            label = label,
+        )
+    }
+}
+
 /** The NAJE Orb: a soft disc that swells with NAJE's voice, pulses while thinking, and ripples with yours. */
-@Composable fun NajeOrb(status: String, inLevel: Float, outLevel: Float, size: Dp = 200.dp) {
-    val calm = reducedMotion(); val t = rememberInfiniteTransition(label = "orb")
-    val idle by t.animateFloat(0f, 1f, infiniteRepeatable(tween(2400, easing = FastOutSlowInEasing), RepeatMode.Reverse), label = "idle")
-    val thinkPulse by t.animateFloat(0f, 1f, infiniteRepeatable(tween(900, easing = FastOutSlowInEasing), RepeatMode.Reverse), label = "think")
-    val out by animateFloatAsState(outLevel, tween(120), label = "out"); val inl by animateFloatAsState(inLevel, tween(90), label = "in")
+@Composable fun NajeOrb(status: String, inLevel: Float, outLevel: Float, size: Dp = 200.dp) =
+    NajeOrb(status, { inLevel }, { outLevel }, size)
+
+@Composable fun NajeOrb(status: String, inLevel: () -> Float, outLevel: () -> Float, size: Dp = 200.dp) {
+    val calm = LocalStill.current || reducedMotion()
+    val idle = livePulseAlpha(calm || status == "thinking" || status == "muted", 0f, 1f, 2400, "orb_idle")
+    val thinkPulse = livePulseAlpha(calm || status != "thinking", 0f, 1f, 900, "orb_think")
+    val spin = liveSpinAngle(calm, 9000, "orb_spin")
     val accent = Accent; val ink = Ink
-    val spin by t.animateFloat(0f, 360f, infiniteRepeatable(tween(9000, easing = LinearEasing)), label = "spin")
     val paper = Paper
-    Canvas(Modifier.size(size)) { val r0 = this.size.minDimension / 2 * .56f; val c = center
-        val r = r0 * (1f + (if (calm) 0f else if (status == "thinking") thinkPulse * .045f else idle * .025f) + (if (status == "speaking") out * .18f else 0f))
+    Canvas(Modifier.size(size)) {
+        val inl = inLevel()
+        val out = outLevel()
+        val idleV = idle.value
+        val thinkV = thinkPulse.value
+        val spinV = spin.value
+        val r0 = this.size.minDimension / 2 * .56f; val c = center
+        val r = r0 * (1f + (if (calm) 0f else if (status == "thinking") thinkV * .045f else idleV * .025f) + (if (status == "speaking") out * .18f else 0f))
         // your voice: two thin rings that open outward with mic level
         if (status == "listening" && inl > .03f) for (k in 1..2) drawCircle(ink.copy(alpha = (.22f - k * .07f) * (inl * 2).coerceAtMost(1f)), r * (1f + k * .13f + inl * .1f), c, style = Stroke(1.25.dp.toPx()))
         // G5-041: thinking state halo & dual orbiting arcs
         if (status == "thinking") {
-            drawCircle(ink.copy(alpha = .06f + (if (calm) .04f else thinkPulse * .08f)), r * (1.14f + (if (calm) 0f else thinkPulse * .08f)), c)
+            drawCircle(ink.copy(alpha = .06f + (if (calm) .04f else thinkV * .08f)), r * (1.14f + (if (calm) 0f else thinkV * .08f)), c)
             val arcOffset = Offset(c.x - r * 1.18f, c.y - r * 1.18f)
             val arcSize = Size(r * 2.36f, r * 2.36f)
-            drawArc(ink.copy(alpha = .42f), spin * 3f, 72f, false, arcOffset, arcSize, style = Stroke(1.75.dp.toPx(), cap = StrokeCap.Round))
-            drawArc(ink.copy(alpha = .22f), spin * 3f + 180f, 72f, false, arcOffset, arcSize, style = Stroke(1.5.dp.toPx(), cap = StrokeCap.Round))
+            drawArc(ink.copy(alpha = .42f), spinV * 3f, 72f, false, arcOffset, arcSize, style = Stroke(1.75.dp.toPx(), cap = StrokeCap.Round))
+            drawArc(ink.copy(alpha = .22f), spinV * 3f + 180f, 72f, false, arcOffset, arcSize, style = Stroke(1.5.dp.toPx(), cap = StrokeCap.Round))
         }
         // NAJE's voice: a halo that swells with output
         if (status == "speaking") drawCircle(ink.copy(alpha = .07f + out * .1f), r * (1.18f + out * .12f), c)
         drawCircle(if (status == "muted") ink.copy(alpha = .35f) else ink, r, c)
         // a slow travelling light inside the disc, so it reads as a lit object, not a flat dot
-        val a = Math.toRadians(if (calm) 225.0 else spin.toDouble()); val lx = c.x + (r * .38f * kotlin.math.cos(a)).toFloat(); val ly = c.y + (r * .38f * kotlin.math.sin(a)).toFloat()
+        val a = Math.toRadians(if (calm) 225.0 else spinV.toDouble()); val lx = c.x + (r * .38f * kotlin.math.cos(a)).toFloat(); val ly = c.y + (r * .38f * kotlin.math.sin(a)).toFloat()
         drawCircle(Brush.radialGradient(listOf(paper.copy(alpha = .28f), Color.Transparent), Offset(lx, ly), r * .75f), r, c)
         drawCircle(accent.copy(alpha = .0f), r, c)
-        if (status == "connecting" || status == "idle" || status == "reconnecting") drawArc(ink.copy(alpha = .35f), spin * 2, 60f, false, Offset(c.x - r * 1.16f, c.y - r * 1.16f), androidx.compose.ui.geometry.Size(r * 2.32f, r * 2.32f), style = Stroke(1.5.dp.toPx(), cap = StrokeCap.Round))
+        if (status == "connecting" || status == "idle" || status == "reconnecting") drawArc(ink.copy(alpha = .35f), spinV * 2, 60f, false, Offset(c.x - r * 1.16f, c.y - r * 1.16f), androidx.compose.ui.geometry.Size(r * 2.32f, r * 2.32f), style = Stroke(1.5.dp.toPx(), cap = StrokeCap.Round))
     }
 }
 
@@ -1931,13 +2319,7 @@ private fun LiveTranscriptHudCard(
     val dark = IsDark
     val still = LocalStill.current || reducedMotion()
     val isWide = LocalConfiguration.current.screenWidthDp >= 600
-    val inf = rememberInfiniteTransition(label = "live_hud_pulse")
-    val pulseAlpha by inf.animateFloat(
-        initialValue = 1f,
-        targetValue = 0.35f,
-        animationSpec = infiniteRepeatable(tween(900, easing = FastOutSlowInEasing), RepeatMode.Reverse),
-        label = "dotAlpha",
-    )
+    val pulseAlpha = livePulseAlpha(still, 1f, 0.35f, 900, "live_hud_pulse")
 
     val cardShape = RoundedCornerShape(16.dp)
     val cardBg = if (dark) Color(0xFF18181B).copy(alpha = 0.95f) else Color.White.copy(alpha = 0.95f)
@@ -1984,7 +2366,7 @@ private fun LiveTranscriptHudCard(
                     Box(
                         modifier = Modifier
                             .size(8.dp)
-                            .graphicsLayer { alpha = if (still) 1f else pulseAlpha }
+                            .graphicsLayer { alpha = if (still) 1f else pulseAlpha.value }
                             .clip(CircleShape)
                             .background(Color(0xFF10B981)),
                     )
@@ -2131,6 +2513,41 @@ private fun LiveTranscriptHudCard(
     }
 }
 
+@Composable
+private fun LiveEqBars(
+    audioLevels: () -> List<Float>,
+    activeAnim: Boolean,
+    still: Boolean,
+    barColor: Color,
+) {
+    val levels = if (activeAnim) audioLevels() else null
+    val animLevels = List(5) { idx ->
+        val raw = levels?.getOrElse(idx) { 0.25f } ?: 0.25f
+        val targetH = if (activeAnim) maxOf(4f, raw * 16f) else 4f
+        animateFloatAsState(
+            targetValue = targetH,
+            animationSpec = tween(durationMillis = if (still) 0 else 100),
+            label = "eq$idx",
+        )
+    }
+    Canvas(modifier = Modifier.width(21.dp).height(16.dp)) {
+        val barW = 2.2.dp.toPx()
+        val gap = 2.5.dp.toPx()
+        val radius = CornerRadius(barW / 2f, barW / 2f)
+        for (i in 0 until 5) {
+            val hPx = animLevels[i].value.dp.toPx().coerceIn(4.dp.toPx(), size.height)
+            val x = i * (barW + gap)
+            val y = (size.height - hPx) / 2f
+            drawRoundRect(
+                color = barColor,
+                topLeft = Offset(x, y),
+                size = Size(barW, hPx),
+                cornerRadius = radius,
+            )
+        }
+    }
+}
+
 /**
  * G5-025 / G5-052: Floating "تفضل" Status Pill with 5-bar Canvas Equalizer, PTT press/release & tap barge-in.
  * 1:1 port of NajeLiveCallOverlay.tsx lines 1287-1330.
@@ -2138,7 +2555,7 @@ private fun LiveTranscriptHudCard(
 @Composable
 private fun LiveStatusPill(
     statusLabel: String,
-    audioLevels: List<Float>,
+    audioLevels: () -> List<Float>,
     activeAnim: Boolean,
     isListeningPulse: Boolean,
     isError: Boolean,
@@ -2162,23 +2579,13 @@ private fun LiveStatusPill(
         else -> Color(0xFF18181B)
     }
 
-    val inf = rememberInfiniteTransition(label = "pill_listen_pulse")
-    val labelPulse by inf.animateFloat(
-        initialValue = 1f,
-        targetValue = 0.60f,
-        animationSpec = infiniteRepeatable(tween(900, easing = FastOutSlowInEasing), RepeatMode.Reverse),
-        label = "lblAlpha",
-    )
-
-    val animLevels = List(5) { idx ->
-        val raw = audioLevels.getOrElse(idx) { 0.25f }
-        val targetH = if (activeAnim) maxOf(4f, raw * 16f) else 4f
-        animateFloatAsState(
-            targetValue = targetH,
-            animationSpec = tween(durationMillis = if (still) 0 else 100),
-            label = "eq$idx",
-        ).value
-    }
+    val labelPulse = livePulseAlpha(still || !isListeningPulse, 1f, 0.60f, 900, "pill_listen_pulse")
+    val curPtt by rememberUpdatedState(isPttMode)
+    val curMuted by rememberUpdatedState(isMicMuted)
+    val curSpeaking by rememberUpdatedState(isSpeaking)
+    val curStart by rememberUpdatedState(onPttStart)
+    val curEnd by rememberUpdatedState(onPttEnd)
+    val curTap by rememberUpdatedState(onTap)
 
     var pressed by remember { mutableStateOf(false) }
     val scale by animateFloatAsState(
@@ -2201,21 +2608,21 @@ private fun LiveStatusPill(
                 .clip(CircleShape)
                 .background(bg)
                 .border(1.dp, border, CircleShape)
-                .pointerInput(isPttMode, isMicMuted, isSpeaking, onPttStart, onPttEnd, onTap) {
+                .pointerInput(Unit) {
                     detectTapGestures(
                         onPress = {
                             pressed = true
-                            if (isPttMode && !isMicMuted && !isSpeaking) {
-                                onPttStart()
+                            val startedPtt = livePttPressShouldStart(curPtt, curMuted, curSpeaking)
+                            try {
+                                if (startedPtt) curStart()
                                 tryAwaitRelease()
-                                onPttEnd()
-                            } else {
-                                tryAwaitRelease()
+                            } finally {
+                                if (startedPtt) curEnd()
+                                pressed = false
                             }
-                            pressed = false
                         },
                         onTap = {
-                            if (!isPttMode || isMicMuted || isSpeaking) onTap()
+                            if (livePttTapShouldFire(curPtt, curMuted, curSpeaking)) curTap()
                         },
                     )
                 }
@@ -2227,23 +2634,7 @@ private fun LiveStatusPill(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(10.dp),
         ) {
-            // 5-bar Canvas Equalizer (w-[2.2px], gap-[2.5px], h-4 = 16dp)
-            Canvas(modifier = Modifier.width(21.dp).height(16.dp)) {
-                val barW = 2.2.dp.toPx()
-                val gap = 2.5.dp.toPx()
-                val radius = CornerRadius(barW / 2f, barW / 2f)
-                for (i in 0 until 5) {
-                    val hPx = animLevels[i].dp.toPx().coerceIn(4.dp.toPx(), size.height)
-                    val x = i * (barW + gap)
-                    val y = (size.height - hPx) / 2f
-                    drawRoundRect(
-                        color = barColor,
-                        topLeft = Offset(x, y),
-                        size = Size(barW, hPx),
-                        cornerRadius = radius,
-                    )
-                }
-            }
+            LiveEqBars(audioLevels = audioLevels, activeAnim = activeAnim, still = still, barColor = barColor)
 
             CompositionLocalProvider(LocalLayoutDirection provides if (Lang.en) LayoutDirection.Ltr else LayoutDirection.Rtl) {
                 Text(
@@ -2254,7 +2645,7 @@ private fun LiveStatusPill(
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.graphicsLayer {
-                        alpha = if (isListeningPulse && !still) labelPulse else 1f
+                        alpha = if (isListeningPulse && !still) labelPulse.value else 1f
                     },
                 )
             }
@@ -2352,6 +2743,43 @@ private fun LivePersonaCarousel(
     }
 }
 
+@Composable
+private fun LiveMicActivityDots(
+    audioLevels: () -> List<Float>,
+    callStatus: String,
+    isPttPressed: Boolean,
+    still: Boolean,
+    dark: Boolean,
+    micFg: Color,
+) {
+    val levels = if (callStatus == "listening") audioLevels() else emptyList()
+    Row(
+        horizontalArrangement = Arrangement.spacedBy(3.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        for (dotIdx in 0 until 5) {
+            val dotActive = callStatus == "listening" && levels.getOrElse(dotIdx) { 0f } > 0.32f
+            val dotAlphaState = animateFloatAsState(
+                targetValue = if (dotActive) 1f else 0.60f,
+                animationSpec = tween(durationMillis = if (still) 0 else 100),
+                label = "micDot$dotIdx",
+            )
+            val dotColor = if (dotActive) {
+                if (isPttPressed) micFg else if (dark) Color.White else Color(0xFF18181B)
+            } else {
+                if (dark) Color(0xFF71717A) else Color(0xFFA1A1AA)
+            }
+            Box(
+                modifier = Modifier
+                    .size(3.dp)
+                    .graphicsLayer { alpha = dotAlphaState.value }
+                    .clip(CircleShape)
+                    .background(dotColor),
+            )
+        }
+    }
+}
+
 /**
  * G5-026 & G5-028: Grok-style 4-pill Control Dock (Video, Speaker, Mic+5-dots+PTT, Settings+PersonaBadge)
  * + Bottom Row (Red End-Call Pill + Compact Inline Composer with live smartSpellCheckText).
@@ -2365,7 +2793,7 @@ private fun LiveControlDock(
     isPttMode: Boolean,
     isPttPressed: Boolean,
     callStatus: String,
-    audioLevels: List<Float>,
+    audioLevels: () -> List<Float>,
     activePersona: LivePersonaOption,
     inlineInput: TextFieldValue,
     onInlineInputChange: (TextFieldValue) -> Unit,
@@ -2418,7 +2846,11 @@ private fun LiveControlDock(
                         .clickable(onClick = onToggleVideoMenu)
                         .semantics {
                             role = Role.Button
-                            contentDescription = L("الكاميرا ومشاركة الشاشة", "Camera & screen share")
+                            contentDescription = if (LIVE_SCREEN_SHARE_IMPLEMENTED) {
+                                L("الكاميرا ومشاركة الشاشة", "Camera & screen share")
+                            } else {
+                                L("الكاميرا", "Camera")
+                            }
                         },
                     contentAlignment = Alignment.Center,
                 ) {
@@ -2471,20 +2903,25 @@ private fun LiveControlDock(
                     animationSpec = tween(durationMillis = if (still) 0 else 100),
                     label = "micScale",
                 )
+                val curMicMuted by rememberUpdatedState(isMicMuted)
+                val curToggleMic by rememberUpdatedState(onToggleMic)
+                val curPttStart by rememberUpdatedState(onPttStart)
+                val curPttEnd by rememberUpdatedState(onPttEnd)
                 val micInteractionModifier = if (isPttMode) {
-                    Modifier.pointerInput(isMicMuted, onToggleMic, onPttStart, onPttEnd) {
+                    Modifier.pointerInput(Unit) {
                         detectTapGestures(
                             onPress = {
                                 micPressed = true
-                                if (isMicMuted) {
-                                    onToggleMic()
+                                val unmuteOnly = curMicMuted
+                                val startedPtt = !unmuteOnly
+                                try {
+                                    if (unmuteOnly) curToggleMic()
+                                    else curPttStart()
                                     tryAwaitRelease()
-                                } else {
-                                    onPttStart()
-                                    tryAwaitRelease()
-                                    onPttEnd()
+                                } finally {
+                                    if (startedPtt) curPttEnd()
+                                    micPressed = false
                                 }
-                                micPressed = false
                             }
                         )
                     }
@@ -2515,31 +2952,14 @@ private fun LiveControlDock(
                             verticalArrangement = Arrangement.spacedBy(4.dp),
                         ) {
                             Icon(LuMic, null, Modifier.size(18.dp), tint = micFg)
-                            Row(
-                                horizontalArrangement = Arrangement.spacedBy(3.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                            ) {
-                                for (dotIdx in 0 until 5) {
-                                    val dotActive = callStatus == "listening" && audioLevels.getOrElse(dotIdx) { 0f } > 0.32f
-                                    val dotAlpha by animateFloatAsState(
-                                        targetValue = if (dotActive) 1f else 0.60f,
-                                        animationSpec = tween(durationMillis = if (still) 0 else 100),
-                                        label = "micDot$dotIdx",
-                                    )
-                                    val dotColor = if (dotActive) {
-                                        if (isPttPressed) micFg else if (dark) Color.White else Color(0xFF18181B)
-                                    } else {
-                                        if (dark) Color(0xFF71717A) else Color(0xFFA1A1AA)
-                                    }
-                                    Box(
-                                        modifier = Modifier
-                                            .size(3.dp)
-                                            .graphicsLayer { alpha = dotAlpha }
-                                            .clip(CircleShape)
-                                            .background(dotColor),
-                                    )
-                                }
-                            }
+                            LiveMicActivityDots(
+                                audioLevels = audioLevels,
+                                callStatus = callStatus,
+                                isPttPressed = isPttPressed,
+                                still = still,
+                                dark = dark,
+                                micFg = micFg,
+                            )
                         }
                     }
                 }
@@ -2751,7 +3171,7 @@ private fun LiveVideoMenuOverlay(
     videoMode: String,
     onDismiss: () -> Unit,
     onSelectCamera: () -> Unit,
-    onSelectScreen: () -> Unit,
+    onSelectScreen: (() -> Unit)? = null,
     onStopVideo: () -> Unit,
 ) {
     val dark = IsDark
@@ -2829,22 +3249,24 @@ private fun LiveVideoMenuOverlay(
                             )
                             Icon(LuVideo, null, Modifier.size(16.dp), tint = iconCol)
                         }
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .clip(RoundedCornerShape(12.dp))
-                                .clickable(onClick = onSelectScreen)
-                                .padding(horizontal = 14.dp, vertical = 10.dp),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            Text(
-                                text = L("مشاركة الشاشة", "Screen share"),
-                                color = textCol,
-                                fontSize = 14.sp,
-                                fontWeight = FontWeight.SemiBold,
-                            )
-                            Icon(LuMonitorUp, null, Modifier.size(16.dp), tint = iconCol)
+                        if (LIVE_SCREEN_SHARE_IMPLEMENTED && onSelectScreen != null) {
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clip(RoundedCornerShape(12.dp))
+                                    .clickable(onClick = onSelectScreen)
+                                    .padding(horizontal = 14.dp, vertical = 10.dp),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Text(
+                                    text = L("مشاركة الشاشة", "Screen share"),
+                                    color = textCol,
+                                    fontSize = 14.sp,
+                                    fontWeight = FontWeight.SemiBold,
+                                )
+                                Icon(LuMonitorUp, null, Modifier.size(16.dp), tint = iconCol)
+                            }
                         }
                         if (videoMode != "none") {
                             HorizontalDivider(
@@ -3456,10 +3878,10 @@ private fun LiveVoiceSettingsSheet(
     SideEffect { s0 = s }
     var started by remember { mutableStateOf(preview && PreviewFlags.sub !in listOf("pick", "dual", "studio", "studio_dual")) }
     val still = LocalStill.current || reducedMotion()
-    LaunchedEffect(Unit) { if (!preview) GenPricing.load() }
-    DisposableEffect(Unit) { onDispose { VoicePreviewPlayer.stop(); s.stop() } }
+    LaunchedEffect(Unit) { if (!preview) { Caps.load(); GenPricing.load() } }
+    DisposableEffect(Unit) { onDispose { VoicePreviewPlayer.release(); s.stop() } }
     val finish = {
-        VoicePreviewPlayer.stop()
+        VoicePreviewPlayer.release()
         showVideoMenu = false
         showSettingsSheet = false
         showVoicePicker = false
@@ -3474,7 +3896,7 @@ private fun LiveVoiceSettingsSheet(
         s.voiceSpeed = voiceSpeed
         s.activationMode = activationMode
         s.audioOutputDevice = audioOutputDevice
-        val engineVoice = LiveVoices.firstOrNull { it.id.equals(voice, ignoreCase = true) }?.engineVoice ?: selectedStudioVoice
+        val engineVoice = resolveLiveEngineVoice(voice, selectedStudioVoice)
         val dualCfg = if (voiceMode == "dual") DualSpeakersConfig(speaker1Name, speaker2Name, speaker1Voice, speaker2Voice) else null
         val voicePayload = VoiceChatPayloadState(
             voiceMode = voiceMode,
@@ -3486,7 +3908,36 @@ private fun LiveVoiceSettingsSheet(
             speaker2Name = speaker2Name,
             deliveryStyle = deliveryStyle,
         )
-        s.start(voice, persona, dualCfg, tier = voiceTier, delivery = deliveryStyle, voicePayload = voicePayload)
+        s.start(engineVoice, persona, dualCfg, tier = voiceTier, delivery = deliveryStyle, voicePayload = voicePayload)
+    }
+    val pushStudioIfLive = {
+        if (started) {
+            val engineVoice = resolveLiveEngineVoice(voice, selectedStudioVoice)
+            s.updateLiveConfig(
+                voice = engineVoice,
+                payload = VoiceChatPayloadState(
+                    voiceMode = voiceMode,
+                    voiceTier = voiceTier,
+                    selectedVoice = engineVoice,
+                    speaker1Voice = speaker1Voice,
+                    speaker2Voice = speaker2Voice,
+                    speaker1Name = speaker1Name,
+                    speaker2Name = speaker2Name,
+                    deliveryStyle = deliveryStyle,
+                ),
+            )
+        }
+    }
+    val lifecycleOwner = LocalLifecycleOwner.current
+    val finishLive = rememberUpdatedState(finish)
+    DisposableEffect(lifecycleOwner, started, preview) {
+        val obs = LifecycleEventObserver { _, event ->
+            if (liveShouldEndOnBackground(event == Lifecycle.Event.ON_STOP, started, preview)) {
+                finishLive.value()
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(obs)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(obs) }
     }
     // G5-028 / G5-040: Live Smart Spell-Check onChange matching NajeLiveCallOverlay.tsx handleInlineInputChange
     val handleInlineInputChange: (TextFieldValue) -> Unit = { next ->
@@ -3644,8 +4095,8 @@ private fun LiveVoiceSettingsSheet(
                 Spacer(Modifier.weight(if (!started) .16f else .45f))
                 NajeOrb(
                     if (started) (if (s.muted) "muted" else s.status) else "idle",
-                    if (s.muted) 0f else s.inLevel,
-                    s.outLevel,
+                    inLevel = { if (s.muted) 0f else s.inLevel },
+                    outLevel = { s.outLevel },
                     size = if (small) (if (started) 168.dp else 108.dp) else if (started) 210.dp else 142.dp,
                 )
 
@@ -3708,7 +4159,7 @@ private fun LiveVoiceSettingsSheet(
 
                             LiveStatusPill(
                                 statusLabel = statusLabel,
-                                audioLevels = s.audioLevels,
+                                audioLevels = { s.audioLevels },
                                 activeAnim = activeEq,
                                 isListeningPulse = listenPulse,
                                 isError = s.error != null,
@@ -3895,7 +4346,7 @@ private fun LiveVoiceSettingsSheet(
                         isPttMode = activationMode == "ptt",
                         isPttPressed = s.isPttPressed,
                         callStatus = s.status,
-                        audioLevels = s.audioLevels,
+                        audioLevels = { s.audioLevels },
                         activePersona = activePersonaObj,
                         inlineInput = inlineInput,
                         onInlineInputChange = handleInlineInputChange,
@@ -3961,11 +4412,7 @@ private fun LiveVoiceSettingsSheet(
                             camPerm.launch(Manifest.permission.CAMERA)
                         }
                     },
-                    onSelectScreen = {
-                        showVideoMenu = false
-                        s.camera = true
-                        videoMode = "screen"
-                    },
+                    onSelectScreen = null,
                     onStopVideo = {
                         showVideoMenu = false
                         s.camera = false
@@ -4035,28 +4482,36 @@ private fun LiveVoiceSettingsSheet(
             speaker2Name = cfg.name2
             speaker1Voice = cfg.voice1
             speaker2Voice = cfg.voice2
+            pushStudioIfLive()
         },
-        onSwitchToSingle = { voiceMode = "single" },
+        onSwitchToSingle = { voiceMode = "single"; pushStudioIfLive() },
         preview = preview,
     )
     if (showVoiceStudio) {
         VoiceStudioSettingsDialog(
             voiceMode = voiceMode,
-            setVoiceMode = { voiceMode = it },
+            setVoiceMode = { voiceMode = it; pushStudioIfLive() },
             voiceTier = voiceTier,
-            setVoiceTier = { voiceTier = it },
+            setVoiceTier = { voiceTier = it; pushStudioIfLive() },
             selectedVoice = selectedStudioVoice,
-            setSelectedVoice = { selectedStudioVoice = it },
+            setSelectedVoice = { next ->
+                selectedStudioVoice = next
+                LiveVoices.firstOrNull { it.engineVoice.equals(next, ignoreCase = true) }?.let {
+                    voice = it.id
+                    Prefs.setLiveVoice(ctx, it.id)
+                }
+                pushStudioIfLive()
+            },
             speaker1Name = speaker1Name,
-            setSpeaker1Name = { speaker1Name = it },
+            setSpeaker1Name = { speaker1Name = it; pushStudioIfLive() },
             speaker1Voice = speaker1Voice,
-            setSpeaker1Voice = { speaker1Voice = it },
+            setSpeaker1Voice = { speaker1Voice = it; pushStudioIfLive() },
             speaker2Name = speaker2Name,
-            setSpeaker2Name = { speaker2Name = it },
+            setSpeaker2Name = { speaker2Name = it; pushStudioIfLive() },
             speaker2Voice = speaker2Voice,
-            setSpeaker2Voice = { speaker2Voice = it },
+            setSpeaker2Voice = { speaker2Voice = it; pushStudioIfLive() },
             deliveryStyle = deliveryStyle,
-            setDeliveryStyle = { deliveryStyle = it },
+            setDeliveryStyle = { deliveryStyle = it; pushStudioIfLive() },
             playingVoiceSample = VoicePreviewPlayer.playing,
             playVoicePreview = { v -> VoicePreviewPlayer.toggle(ctx, v, preview) },
             input = studioInput,

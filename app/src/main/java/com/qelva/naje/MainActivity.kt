@@ -506,7 +506,7 @@ fun App(preview: Boolean, a: StartArgs, theme: String, setTheme: (String) -> Uni
             newChat(chatType)
         }
     }) { chatsSheet = false }
-    LaunchedEffect(tab) { if (preview) { UserFlags.admin = PreviewFlags.admin; UserFlags.motion = PreviewFlags.admin; if (PreviewFlags.screen == "agent-tools") AgentUiFlags.setAllForPreview() } else { UserFlags.load(); BotFeatureFlags.refresh(); AgentUiFlags.refresh() } }
+    LaunchedEffect(tab) { if (preview) { UserFlags.admin = PreviewFlags.admin; UserFlags.motion = PreviewFlags.admin; if (PreviewFlags.screen == "agent-tools") AgentUiFlags.setAllForPreview() } else { Caps.load(); UserFlags.load(); BotFeatureFlags.refresh(); AgentUiFlags.refresh() } }
     val ctxSpend = LocalContext.current
     LaunchedEffect(Unit) { if (preview) { if (PreviewFlags.screen == "spend-consent") { SpendGuard.loaded = true; SpendGuard.sheet = true } } else SpendGuard.loadServer(ctxSpend) }
     SpendConsentSheet(preview)

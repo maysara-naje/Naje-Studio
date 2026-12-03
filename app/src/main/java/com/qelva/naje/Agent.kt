@@ -60,6 +60,11 @@ fun compactSources(src: List<JSONObject>, mediaLabel: String): JSONArray {
             .put("title", s.optString("title"))
             .put("type", s.optString("type", "file"))
             .put("snippet", snip.ifEmpty { s.optString("title").ifEmpty { mediaLabel } })
+            .apply {
+                s.optString("mimeType").ifBlank { s.optString("mime") }.takeIf { it.isNotBlank() }?.let { put("mimeType", it) }
+                s.optString("url").takeIf { it.isNotBlank() }?.let { put("url", it) }
+                s.optString("fileId").takeIf { it.isNotBlank() }?.let { put("fileId", it) }
+            }
     })
 }
 

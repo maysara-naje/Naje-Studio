@@ -711,6 +711,14 @@ class AgentActivityFeed {
         )
     }
 
+    /** Undo an optimistic [decideApproval] when the server rejects the decision. */
+    fun revertApproval(id: String) {
+        val i = approvals.indexOfFirst { it.id == id }
+        if (i >= 0) approvals[i] = approvals[i].copy(decided = null)
+        val ri = rows.indexOfFirst { it.id == id }
+        if (ri >= 0) rows[ri] = rows[ri].copy(status = AgentToolStatus.RUNNING, endedAt = null)
+    }
+
     fun decidePlan(state: String, note: String = "") {
         plan = plan?.copy(state = state, note = note)
     }
@@ -799,35 +807,33 @@ private fun agentStrFirst(ev: JSONObject, toolObj: JSONObject?, vararg keys: Str
 // ── Network decisions (best effort, fail closed) ─────────────────────────────
 
 object AgentToolApi {
-    /** Posts an exec approval decision; missing routes are ignored so the UI never crashes. */
+    /**
+     * Posts an exec-approval decision to the live bot approvals route.
+     * `/api/exec/approvals` and `/api/agent/approvals` are not mounted on the server.
+     */
     suspend fun decideApproval(id: String, choice: AgentApprovalChoice): Boolean {
-        if (id.isBlank()) return false
-        val body = JSONObject().put("decision", choice.wire).put("choice", choice.wire)
-        val paths = listOf("/api/exec/approvals/$id", "/api/agent/approvals/$id", "/api/bot/approvals/$id")
-        for (path in paths) {
-            if (runCatching { Backend.call(path, body) }.isSuccess) return true
-        }
-        return false
+        val clean = id.trim()
+        if (clean.isEmpty()) return false
+        return runCatchingCancellable {
+            Backend.call(agentApprovalHttpPath(clean), agentApprovalDecisionBody(choice))
+        }.isSuccess
     }
 
+    /**
+     * Plan review is local until the server grows a plan-decision route.
+     * `/api/agent/plan` and `/api/agent/plan/decision` are not mounted.
+     */
     suspend fun decidePlan(plan: AgentPlan, state: String, editedText: String = ""): Boolean {
-        val body = JSONObject()
-            .put("state", state)
-            .put("planText", editedText.ifBlank { plan.planText })
-        val paths = listOf("/api/agent/plan/decision", "/api/agent/plan")
-        for (path in paths) {
-            if (runCatching { Backend.call(path, body) }.isSuccess) return true
-        }
+        if (state.isBlank() && plan.planText.isBlank() && editedText.isBlank()) return false
         return false
     }
 
+    /**
+     * Session rewind has no HTTP route (`rewindSession` is in-process on the server).
+     * `/api/checkpoints/rewind` is not mounted — fail closed without a 404 round-trip.
+     */
     suspend fun rewind(pointId: String): Boolean {
         if (pointId.isBlank()) return false
-        val body = JSONObject().put("pointId", pointId).put("confirm", true)
-        val paths = listOf("/api/checkpoints/rewind", "/api/agent/checkpoints/rewind")
-        for (path in paths) {
-            if (runCatching { Backend.call(path, body) }.isSuccess) return true
-        }
         return false
     }
 }

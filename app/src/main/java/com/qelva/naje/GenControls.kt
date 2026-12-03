@@ -99,11 +99,11 @@ object GenPricing {
             .put("qualityMultiplier", JSONObject().put("standard", 1.0).put("hd", 1.5075).put("ultra", 2.2537))
             .put("proQualityMultiplier", JSONObject().put("standard", 1.0).put("hd", 1.0).put("ultra", 1.791)))
         .put("video", JSONObject()
-            .put("perSecond", 0.7)
+            .put("perSecond", 0.05 / 0.7 / 0.10)
             .put("editMultiplier", 1.0)
             .put("imageAddon", 0.014)
-            .put("resolutionMultiplier", JSONObject().put("720p", 1.0).put("1080p", 1.0))
-            .put("omniPerSecond", JSONObject().put("360p", 1.0 / 3.0).put("720p", 1.0).put("1080p", 1.5).put("4k", 3.0)))
+            .put("resolutionMultiplier", JSONObject().put("720p", 1.0).put("1080p", 0.08 / 0.05))
+            .put("omniPerSecond", JSONObject().put("360p", 0.0232 / 0.7 / 0.10).put("720p", 0.0695 / 0.7 / 0.10).put("1080p", 0.1043 / 0.7 / 0.10).put("4k", 0.2085 / 0.7 / 0.10)))
         .put("document", JSONObject()
             .put("a4PerPage", 0.15)
             .put("a5PerPage", 0.10)
@@ -127,7 +127,7 @@ object GenPricing {
         .put("agent", JSONObject())
         .put("najeAd", JSONObject()
             .put("enabled", true)
-            .put("pointsRatePerSecond", 1)
+            .put("pointsRatePerSecond", 0.0695 / 0.7 / 0.10)
             .put("durationOptionsSec", org.json.JSONArray(listOf(10, 20, 30, 40)))
             .put("maxShotsPerVideo", 1)
             .put("defaultModelEndpointId", "video_omni")
@@ -135,7 +135,7 @@ object GenPricing {
             .put("editMultiplier", 1.0))
         .put("najeIdent", JSONObject()
             .put("enabled", true)
-            .put("pointsRatePerSecond", 1)
+            .put("pointsRatePerSecond", 0.0695 / 0.7 / 0.10)
             .put("durationOptionsSec", org.json.JSONArray(listOf(5, 10)))
             .put("resolutionMultiplier", JSONObject().put("360p", 0.3333).put("720p", 1.0).put("1080p", 1.5).put("4k", 3.0))
             .put("fullPackDiscountPercent", 15)
@@ -280,24 +280,33 @@ object GenPricing {
     /** JS Math.round (half up). kotlin.math.round is half-even (22.5 → 22), which drifts from the site on 15s@1080p etc. */
     private fun jsRound(v: Double): Double = kotlin.math.floor(v + 0.5)
 
-    /** exactCost.ts VIDEO_OMNI_POINTS_PER_SEC_BY_RES / VIDEO_VEO_LITE_POINTS_PER_SEC (fixed studio/app rates under the cost engine). */
-    private val OMNI_PPS = mapOf("360p" to 1.0 / 3.0, "720p" to 1.0, "1080p" to 1.5, "4k" to 3.0)
-    private const val VEO_LITE_PPS = 0.7
+    /** Official USD/s with audio (the default Naje path). User pts/s = official ÷ 0.7 ÷ $0.10 (30% margin). */
+    private const val POINT_USD = 0.10
+    private const val VIDEO_COST_SHARE = 0.7
+    private val VEO_LITE_USD = mapOf("720p" to 0.05, "1080p" to 0.08)
+    private val OMNI_CORE_USD = mapOf("360p" to 0.0338, "720p" to 0.1014, "1080p" to 0.152, "4k" to 0.304)
+    private val OMNI_PRO_USD = mapOf("360p" to 0.0232, "720p" to 0.0695, "1080p" to 0.1043, "4k" to 0.2085)
+    private fun officialVideoUsd(model: String, res: String): Double {
+        val r = if (!isOmniVideoModel(model) && res != "1080p") "720p" else normVideoRes(res)
+        return when {
+            !isOmniVideoModel(model) -> VEO_LITE_USD[r] ?: 0.05
+            model == "core" || model == "naje-video-core" || model == "video_core" -> OMNI_CORE_USD[r] ?: 0.1014
+            else -> OMNI_PRO_USD[r] ?: 0.0695
+        }
+    }
+    private fun videoPtsFromUsd(usd: Double) = usd / VIDEO_COST_SHARE / POINT_USD
 
-    /** najePrices.ts videoPointsPerSecond: Veo Lite = 720p single rate 0.7 pt/s; Omni = 360p(1/3), 720p(1.0), 1080p(1.5), 4K(3.0). */
-    fun videoPerSecond(model: String, res: String): Double =
-        if (!isOmniVideoModel(model)) VEO_LITE_PPS
-        else jsRound((OMNI_PPS[normVideoRes(res)] ?: 1.0) * 10000.0) / 10000.0
+    /** exactCost.ts videoPointsPerSecondRaw: official USD/s ÷ 0.7 ÷ $0.10, every video model. */
+    fun videoPerSecond(model: String, res: String): Double = videoPtsFromUsd(officialVideoUsd(model, res))
 
     /**
-     * najePrices.ts videoJobPoints → exactCost.ts videoPoints: Omni = max(1, Math.round(sec × rate));
-     * Veo Lite = round2(max(0.01, sec × 0.7)). An edit is a new generation of the same length (no edit multiplier).
+     * exactCost.ts videoPoints: seconds × official ÷ 0.7, rounded up to 0.01 pt (min 0.01).
+     * An edit is a new generation of the same length (no edit multiplier).
      */
     @Suppress("UNUSED_PARAMETER")
     fun videoJobPoints(model: String, durationSec: Double, res: String, isEdit: Boolean = false): Double {
         val sec = maxOf(1.0, if (durationSec.isNaN()) 0.0 else durationSec)
-        return if (isOmniVideoModel(model)) maxOf(1.0, jsRound(sec * (OMNI_PPS[normVideoRes(res)] ?: 1.0)))
-        else jsRound(maxOf(0.01, sec * VEO_LITE_PPS) * 100.0) / 100.0
+        return maxOf(0.01, kotlin.math.ceil(sec * videoPerSecond(model, res) * 100.0 - 1e-9) / 100.0)
     }
 
     /** Chat.tsx getCalculatedCost (video): default length 4s Lite / 10s Core·Pro·Ultra / 5s other; + min(refs, 3) × 0.014. */
@@ -857,6 +866,6 @@ fun boxPhrases(type: String): List<String> = if (Lang.en) when (type) {
 private const val PRICING_CARD_SAMPLE = """{"pricingVersion":"naje-meter-2026-10-31","pointUsd":0.1,"exactCost":true,
 "text":{"naje-lite":{"per1MInput":2.5,"per1MOutput":10},"naje-core":{"per1MInput":12.5,"per1MOutput":75},"naje-pro":{"per1MInput":50,"per1MOutput":300}},
 "image":{"naje-imagine-lite":{"1k":0.84},"naje-imagine":{"1k":1.675,"2k":2.525,"4k":3.775},"naje-imagine-pro":{"1k":3.35,"2k":3.35,"4k":6}},
-"videoPerSecondWithAudio":{"naje-video-lite":{"720p":0.7},"naje-video-director":{"360p":0.3333,"720p":1,"1080p":1.5,"4k":3}},
+"videoPerSecondWithAudio":{"naje-video-lite":{"720p":0.7143},"naje-video-core":{"360p":0.4829,"720p":1.4486,"1080p":2.1714,"4k":4.3429},"naje-video-director":{"360p":0.3314,"720p":0.9929,"1080p":1.49,"4k":2.9786}},
 "audio":{"ttsPerMinute":0.78,"sttPerMinute":0.12,"livePerMinuteEstimate":1.2,"musicClip":1,"musicSong":2},"searchPerQuery":0.35,
 "note":"Approximate per-unit rates. Every job is charged from its exact measured cost, rounded up to 0.01 point."}"""

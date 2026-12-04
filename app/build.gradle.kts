@@ -2,7 +2,12 @@ import java.util.Properties
 import javax.xml.parsers.DocumentBuilderFactory
 import org.gradle.api.GradleException
 import org.w3c.dom.Element
-plugins { id("com.android.application"); id("org.jetbrains.kotlin.android"); id("org.jetbrains.kotlin.plugin.compose"); id("io.github.takahirom.roborazzi"); id("com.google.gms.google-services") }
+plugins { id("com.android.application"); id("org.jetbrains.kotlin.android"); id("org.jetbrains.kotlin.plugin.compose"); id("io.github.takahirom.roborazzi") }
+val hasGoogleServicesJson = file("google-services.json").isFile ||
+  file("src").walkTopDown().maxDepth(2).any { it.isFile && it.name == "google-services.json" }
+if (hasGoogleServicesJson) {
+  apply(plugin = "com.google.gms.google-services")
+}
 // A shared Gradle home can cap the Gradle daemon below what this module's large Compose files need
 // during codegen. Extra properties take precedence, so compile in a Kotlin daemon with its own heap.
 extra["kotlin.compiler.execution.strategy"] = "daemon"
@@ -15,6 +20,9 @@ android {
     testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     buildConfigField("String", "FIREBASE_API_KEY", "\"${lp.getProperty("firebaseApiKey", "")}\"")
     buildConfigField("String", "API_BASE", "\"https://naje-ai.qelvaai.com\"")
+    if (!hasGoogleServicesJson) {
+      resValue("string", "default_web_client_id", "")
+    }
   }
   val ks = Properties().apply { rootProject.file("keystore/keystore.properties").takeIf { it.exists() }?.inputStream()?.use { load(it) } }
   signingConfigs { create("release") { if (ks.isNotEmpty()) { storeFile = file(ks.getProperty("storeFile")); storePassword = ks.getProperty("storePassword"); keyAlias = ks.getProperty("keyAlias"); keyPassword = ks.getProperty("keyPassword") } } }

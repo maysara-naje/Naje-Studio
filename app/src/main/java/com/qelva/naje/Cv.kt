@@ -5,7 +5,9 @@ import android.app.Activity
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.graphics.Bitmap
 import android.graphics.BitmapFactory
+import android.graphics.Matrix
 import android.os.Bundle
 import android.speech.RecognitionListener
 import android.speech.RecognizerIntent
@@ -21,6 +23,7 @@ import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.*
 import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.gestures.calculateZoom
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.*
@@ -38,7 +41,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
@@ -127,6 +130,40 @@ object CvJs {
 
 private const val KEY = "naje-cv-chat-v2"
 private fun JSONArray.objs() = (0 until length()).map { getJSONObject(it) }
+
+/** Bounded photo decode (finding 9): downsamples to [maxDim] and applies EXIF rotation, returns null on failure. */
+private fun decodeSampledBitmap(stream: java.io.InputStream, maxDim: Int): Bitmap? {
+    val bytes = stream.readBytes()
+    if (bytes.isEmpty()) return null
+    val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+    BitmapFactory.decodeByteArray(bytes, 0, bytes.size, bounds)
+    if (bounds.outWidth <= 0 || bounds.outHeight <= 0) return null
+    val opts = BitmapFactory.Options().apply { inSampleSize = sampleSizeFor(bounds.outWidth, bounds.outHeight, maxDim) }
+    return BitmapFactory.decodeByteArray(bytes, 0, bytes.size, opts)
+}
+
+private fun applyExifRotation(ctx: Context, uri: android.net.Uri, src: Bitmap): Bitmap = runCatching {
+    ctx.contentResolver.openInputStream(uri)?.use { ins ->
+        val exif = android.media.ExifInterface(ins)
+        val rot = when (exif.getAttributeInt(android.media.ExifInterface.TAG_ORIENTATION, android.media.ExifInterface.ORIENTATION_NORMAL)) {
+            android.media.ExifInterface.ORIENTATION_ROTATE_90 -> 90f
+            android.media.ExifInterface.ORIENTATION_ROTATE_180 -> 180f
+            android.media.ExifInterface.ORIENTATION_ROTATE_270 -> 270f
+            else -> 0f
+        }
+        if (rot == 0f) src else Bitmap.createBitmap(src, 0, 0, src.width, src.height, Matrix().apply { postRotate(rot) }, true)
+    }
+}.getOrNull() ?: src
+
+/** Preview thumbnail decode: bounded, off-main-thread caller, null-safe. */
+private fun decodeCvPhotoThumb(dataUrl: String): Bitmap? = runCatching {
+    val bytes = android.util.Base64.decode(dataUrl.substringAfter("base64,"), android.util.Base64.DEFAULT)
+    val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+    BitmapFactory.decodeByteArray(bytes, 0, bytes.size, bounds)
+    if (bounds.outWidth <= 0 || bounds.outHeight <= 0) return null
+    val opts = BitmapFactory.Options().apply { inSampleSize = sampleSizeFor(bounds.outWidth, bounds.outHeight, 512) }
+    BitmapFactory.decodeByteArray(bytes, 0, bytes.size, opts)
+}.getOrNull()
 private fun w(ctx: Context, k: String, fb: String = "") = WebData.t(ctx, k, fb.ifEmpty { k.substringAfterLast('.') })
 
 /** G8-027: Port of cleanFirestoreData() from src/utils/firestoreSanitizer.ts. */
@@ -362,10 +399,13 @@ fun CvStudio(preview: Boolean, startTab: Int = 0, gate: Boolean = false) {
                         val s = cvLite("$truth\nحوّل مهام هذه الوظيفة إلى 3–5 نقاط سيرة: فعل قوي + ماذا. إن لم يوجد رقم في النص لا تخترع رقماً. سطر لكل نقطة. بدون مقدمات.\nالمسمّى: ${e.optString("title")}\nالجهة: ${e.optString("company")}\nالنص:\n${e.optString("bullets").ifBlank { e.optString("title") }}\n$docLine").trim()
                         require(s.isNotBlank())
                         upd { c ->
-                            val arr = c.getJSONArray("experiences")
-                            val target = if (idx != null && idx in 0 until arr.length()) arr.getJSONObject(idx)
-                            else arr.objs().firstOrNull { it.optString("id") == id }
-                            target?.put("bullets", s)
+                            val arr = c.optJSONArray("experiences") ?: return@upd
+                            val t = if (id != null && id.isNotEmpty() && !id.startsWith("idx:")) {
+                                itemTargetIndex(arr, id, idx ?: -1).takeIf { it >= 0 }
+                            } else if (idx != null) {
+                                idx.takeIf { it in 0 until arr.length() }
+                            } else null
+                            t?.let { arr.optJSONObject(it)?.put("bullets", s) }
                         }
                         notifyToast(w(ctx, "cv.toast.bullets"))
                     }
@@ -2877,7 +2917,7 @@ private fun CvAtsModal(
             modifier = Modifier
                 .fillMaxSize()
                 .background(Color(0x80000000))
-                .clickable(onClick = onDismiss)
+                .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null, onClick = onDismiss)
                 .padding(16.dp),
             contentAlignment = Alignment.Center,
         ) {
@@ -2889,7 +2929,7 @@ private fun CvAtsModal(
                     .clip(RoundedCornerShape(16.dp))
                     .background(cardBg)
                     .border(1.dp, cardBorder, RoundedCornerShape(16.dp))
-                    .clickable(enabled = false) {}
+                    .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) {}
                     .padding(20.dp),
                 verticalArrangement = Arrangement.spacedBy(14.dp),
             ) {
@@ -3071,12 +3111,12 @@ private fun CvAtsModal(
 @Composable private fun Label(s: String) = Text(s, color = Ink, fontSize = 13.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 20.dp, bottom = 8.dp))
 
 /* ---------------- Build (NajeCv build tab + CvEditors) ---------------- */
-private val SECTIONS = listOf("identity", "contact", "experience", "education", "skills", "languages", "projects", "extra", "market", "template")
+private val SECTIONS = listOf("identity", "contact", "experience", "education", "skills", "languages", "projects", "extra", "pack", "market", "template")
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable private fun CvBuild(cv: JSONObject, upd: ((JSONObject) -> Unit) -> Unit, busy: String?, polish: (String, String?) -> Unit) {
     val ctx = LocalContext.current; val list = rememberLazyListState(); val scope = rememberCoroutineScope()
-    val rail = remember(cv.toString()) { runCatching { CvJs.arr(ctx, "sectionRailStatus", cv).objs().associate { it.optString("id") to it.optString("status") } }.getOrDefault(emptyMap()) }
+    val rail = remember(cvUiSig(cv)) { runCatching { CvJs.arr(ctx, "sectionRailStatus", cv).objs().associate { it.optString("id") to it.optString("status") } }.getOrDefault(emptyMap()) }
     fun tf(k: String, label: String, ph: String = "", lines: Int = 1) = @Composable {
         OutlinedTextField(cv.optString(k), { v -> upd { it.put(k, v) } }, Modifier.fillMaxWidth().padding(vertical = 5.dp), label = { Text(label) }, placeholder = if (ph.isNotEmpty()) ({ Text(ph, maxLines = 2) }) else null,
             singleLine = lines == 1, minLines = lines, shape = RoundedCornerShape(12.dp)) }
@@ -3093,7 +3133,7 @@ private val SECTIONS = listOf("identity", "contact", "experience", "education", 
                 tf("summary", w(ctx, "cv.field.summary"), w(ctx, "cv.field.summaryPh"), 4)()
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.horizontalScroll(rememberScrollState())) { listOf("executive", "technical", "academic", "creative", "beginner", "switcher").forEach { s ->
                     FilterChip(cv.optString("summaryStyle") == s, { upd { it.put("summaryStyle", s) } }, { Text(w(ctx, "cv.style.$s", s)) }) } }
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(top = 4.dp)) { JSONArray(CvJs.const(ctx, "SUMMARY_LENGTHS")).objs().forEach { l -> val id = l.optString("id")
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(top = 4.dp)) { val summaryLens = remember { JSONArray(CvJs.const(ctx, "SUMMARY_LENGTHS")).objs() }; summaryLens.forEach { l -> val id = l.optString("id")
                     FilterChip(cv.optString("summaryLength", "three") == id, { upd { it.put("summaryLength", id) } }, { Text(w(ctx, "cv.length.$id", id)) }) } }
                 AiLink(w(ctx, "cv.field.polishSummary"), busy == "summary") { polish("summary", null) } } }
             item { Sec("02", w(ctx, "cv.sec.contact")) {
@@ -3176,10 +3216,22 @@ private val SECTIONS = listOf("identity", "contact", "experience", "education", 
                               bool: Pair<String, String>? = null, choice: Triple<String, List<String>, String>? = null, extra: @Composable (JSONObject) -> Unit) {
     val ctx = LocalContext.current; val items = cv.optJSONArray(key)?.objs().orEmpty()
     items.forEachIndexed { idx, e -> val id = e.optString("id")
-        fun set(k: String, v: Any) = upd { c -> c.getJSONArray(key).objs().first { it.optString("id") == id }.put(k, v) }
+        fun set(k: String, v: Any) = upd { c ->
+            val arr = c.optJSONArray(key) ?: return@upd
+            val t = itemTargetIndex(arr, id, idx).takeIf { it >= 0 } ?: return@upd
+            arr.optJSONObject(t)?.put(k, v)
+        }
         Column(Modifier.padding(top = 10.dp).fillMaxWidth().tile(14.dp).padding(horizontal = 14.dp, vertical = 10.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) { Text("${idx + 1}", color = Muted, fontWeight = FontWeight.Bold, fontSize = 12.sp, modifier = Modifier.weight(1f))
-                IconButton({ upd { c -> val a = c.getJSONArray(key); c.put(key, JSONArray(a.objs().filter { it.optString("id") != id })) } }, Modifier.size(32.dp)) { Icon(Icons.Outlined.Close, w(ctx, "cv.field.delete"), tint = Muted, modifier = Modifier.size(18.dp)) } }
+                IconButton({ upd { c ->
+                    val arr = c.optJSONArray(key) ?: return@upd
+                    val keep = JSONArray()
+                    arr.objs().forEachIndexed { i, o ->
+                        val drop = if (id.isNotEmpty()) o.optString("id") == id else i == idx
+                        if (!drop) keep.put(o)
+                    }
+                    c.put(key, keep)
+                } }, Modifier.size(32.dp)) { Icon(Icons.Outlined.Close, w(ctx, "cv.field.delete"), tint = Muted, modifier = Modifier.size(18.dp)) } }
             fields.forEach { (f, lk) -> OutlinedTextField(e.optString(f), { set(f, it) }, Modifier.fillMaxWidth().padding(vertical = 3.dp), label = { Text(w(ctx, lk).removeSuffix("…")) },
                 singleLine = f != "bullets" && f != "detail" && f != "gained", minLines = if (f == "bullets") 3 else 1, shape = RoundedCornerShape(10.dp)) }
             choice?.let { (f, opts, pre) -> FlowRow(Modifier.padding(top = 6.dp), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -3196,10 +3248,11 @@ private val SECTIONS = listOf("identity", "contact", "experience", "education", 
 @Composable private fun CvCoach(cv: JSONObject, upd: ((JSONObject) -> Unit) -> Unit, toBuild: () -> Unit) {
     val ctx = LocalContext.current
     val scope = rememberCoroutineScope()
-    val score = remember(cv.toString()) { runCatching { CvJs.obj(ctx, "scoreCv", cv) }.getOrDefault(JSONObject()) }
-    val risk = remember(cv.toString()) { runCatching { CvJs.obj(ctx, "atsRisk", cv) }.getOrDefault(JSONObject()) }
-    val comp = remember(cv.toString()) { runCatching { CvJs.arr(ctx, "completeness", cv).objs() }.getOrDefault(emptyList()) }
-    val two = remember(cv.toString()) { runCatching { CvJs.obj(ctx, "firstTwoLines", cv) }.getOrDefault(JSONObject()) }
+    val cvSig = cvUiSig(cv)
+    val score = remember(cvSig) { runCatching { CvJs.obj(ctx, "scoreCv", cv) }.getOrDefault(JSONObject()) }
+    val risk = remember(cvSig) { runCatching { CvJs.obj(ctx, "atsRisk", cv) }.getOrDefault(JSONObject()) }
+    val comp = remember(cvSig) { runCatching { CvJs.arr(ctx, "completeness", cv).objs() }.getOrDefault(emptyList()) }
+    val two = remember(cvSig) { runCatching { CvJs.obj(ctx, "firstTwoLines", cv) }.getOrDefault(JSONObject()) }
     var form by remember { mutableStateOf<JSONObject?>(null) }
     var formBusy by remember { mutableStateOf(false) }
     var formErr by remember { mutableStateOf<String?>(null) }
@@ -3239,12 +3292,16 @@ private val SECTIONS = listOf("identity", "contact", "experience", "education", 
                     formBusy = true; formErr = null
                     scope.launch {
                         runCatching { Backend.cvAskFormApply(cv, answers) }.onSuccess { j ->
-                            val next = j.optJSONObject("cv") ?: j.optJSONObject("patch") ?: j
-                            upd { cur ->
-                                next.keys().forEach { k -> if (k != "error" && k != "ok") cur.put(k, next.get(k)) }
-                                cur
+                            val next = askFormMergeTarget(j)
+                            if (next != null) {
+                                upd { cur ->
+                                    next.keys().forEach { k -> if (!isAskFormMetaKey(k)) cur.put(k, next.get(k)) }
+                                    cur
+                                }
+                                form = null
+                            } else {
+                                formErr = if (Lang.en) "Couldn't apply the answers. Please try again." else "تعذّر تطبيق الإجابات، حاول مرة ثانية."
                             }
-                            form = null
                         }.onFailure { formErr = it.message }
                         formBusy = false
                     }
@@ -3254,8 +3311,10 @@ private val SECTIONS = listOf("identity", "contact", "experience", "education", 
                     scope.launch {
                         runCatching { Backend.cvAskForm(cv, cv.optString("headline").ifBlank { cv.optString("jobPosting").take(80) }) }
                             .onSuccess { j ->
-                                val f = j.optJSONObject("form") ?: j
-                                if (f.optJSONArray("fields") == null || f.optJSONArray("fields")!!.length() == 0) {
+                                val f = j.optJSONObject("form")
+                                if (f == null) {
+                                    formErr = if (Lang.en) "Couldn't load the questions. Please try again." else "تعذّر تحميل الأسئلة، حاول مرة ثانية."
+                                } else if (f.optJSONArray("fields") == null || f.optJSONArray("fields")!!.length() == 0) {
                                     formErr = if (Lang.en) "Looks complete — nothing to ask." else "يبدو مكتمل — ما في شي نسأل عنه."
                                     form = null
                                 } else form = f
@@ -3450,25 +3509,30 @@ private val CV_SUMMARY_SAMPLES = listOf(
     "قائد تنفيذي ذو رؤية مستقبلية في إدارة الأعمال وتطوير المنتجات، يركز على الابتكار وزيادة العائد وتحسين رضا العملاء.",
 )
 
+/** CEFR codes shared with CvBuild; legacy ids (fluent/upper/…) normalize via [normalizeLangLevel]. */
 private val CV_LANG_LEVEL_OPTS = listOf(
     "native" to "اللغة الأم",
-    "fluent" to "طلاقة تامة (Fluent)",
-    "upper" to "متقدم (Upper)",
-    "intermediate" to "متوسط (Intermediate)",
-    "basic" to "مبتدئ (Basic)",
+    "c2" to "إتقان (C2)",
+    "c1" to "طلاقة تامة (C1)",
+    "b2" to "متقدم (B2)",
+    "b1" to "متوسط (B1)",
+    "a2" to "مبتدئ (A2)",
 )
 
 private fun Modifier.dashedBorder(color: Color, radius: Dp = 16.dp, strokeWidth: Dp = 1.5.dp): Modifier =
-    this.drawBehind {
+    this.drawWithCache {
         val stroke = Stroke(
             width = strokeWidth.toPx(),
             pathEffect = PathEffect.dashPathEffect(floatArrayOf(14f, 10f), 0f),
         )
-        drawRoundRect(
-            color = color,
-            cornerRadius = CornerRadius(radius.toPx(), radius.toPx()),
-            style = stroke,
-        )
+        val corner = CornerRadius(radius.toPx(), radius.toPx())
+        onDrawBehind {
+            drawRoundRect(
+                color = color,
+                cornerRadius = corner,
+                style = stroke,
+            )
+        }
     }
 
 @OptIn(ExperimentalLayoutApi::class)
@@ -3800,30 +3864,50 @@ private fun CvDetailFormPane(
     val cardBorder = if (dark) Color(0xFF1F2937) else Color(0xFFE5E7EB)
     val sepColor = if (dark) Color(0x99374151) else Color(0x99E5E7EB)
 
+    // The photo picker returns asynchronously: always snapshot the LATEST cv so edits
+    // made while the picker/decoder runs are not silently overwritten (finding 5.1).
+    val latestCv by rememberUpdatedState(cv)
     fun mutate(block: (JSONObject) -> Unit) {
-        onUpdate(JSONObject(cv.toString()).also(block))
+        onUpdate(JSONObject(latestCv.toString()).also(block))
     }
 
     when (category) {
         "photo" -> {
             var photoBusy by remember { mutableStateOf(false) }
+            var photoErr by remember { mutableStateOf<String?>(null) }
             val photoStr = cv.optString("photo")
-            val bmp = remember(photoStr) {
-                photoStr.takeIf { it.startsWith("data:") }?.let { Headshot.decode(it) }
+            // Decoded off the main thread; oversized camera shots are downsampled first (finding 9).
+            val bmp by produceState<Bitmap?>(null, photoStr) {
+                value = if (photoStr.startsWith("data:")) {
+                    withContext(Dispatchers.Default) { runCatching { decodeCvPhotoThumb(photoStr) }.getOrNull() }
+                } else null
             }
             val showPhoto = cv.optBoolean("showPhoto", photoStr.isNotBlank())
             val pickPhoto = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
                 uri ?: return@rememberLauncherForActivityResult
                 scope.launch {
                     photoBusy = true
+                    photoErr = null
                     val encoded = withContext(Dispatchers.Default) {
                         runCatching {
-                            ctx.contentResolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it) }
-                                ?.let { Headshot.encode(Headshot.crop(it)) }
+                            val raw = ctx.contentResolver.openInputStream(uri)?.use { decodeSampledBitmap(it, 1024) }
+                                ?: return@runCatching null
+                            try {
+                                val oriented = runCatching { applyExifRotation(ctx, uri, raw) }.getOrDefault(raw)
+                                try {
+                                    Headshot.encode(Headshot.crop(oriented))
+                                } finally {
+                                    if (oriented !== raw) oriented.recycle()
+                                }
+                            } finally {
+                                raw.recycle()
+                            }
                         }.getOrNull()
                     }
                     if (!encoded.isNullOrBlank()) {
                         mutate { it.put("photo", encoded).put("showPhoto", true) }
+                    } else {
+                        photoErr = if (Lang.en) "Couldn't read that photo. Try a smaller JPG or PNG." else "تعذّر قراءة الصورة. جرّب صورة JPG أو PNG أصغر."
                     }
                     photoBusy = false
                 }
@@ -3936,6 +4020,9 @@ private fun CvDetailFormPane(
                         }
                     }
                 }
+                photoErr?.let { err ->
+                    Text(err, color = Color(0xFFE11D48), fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                }
             }
         }
 
@@ -4017,10 +4104,17 @@ private fun CvDetailFormPane(
                     ltr = true,
                 )
                 CvDetailInput(
-                    label = if (Lang.en) "Portfolio or GitHub:" else "رابط المعرض أو GitHub:",
-                    value = cv.optString("portfolio").ifEmpty { cv.optString("github") },
-                    placeholder = if (Lang.en) "github.com/username or portfolio.com" else "github.com/username أو portfolio.com",
-                    onValueChange = { v -> mutate { it.put("portfolio", v).put("github", v) } },
+                    label = if (Lang.en) "Portfolio URL:" else "رابط المعرض:",
+                    value = cv.optString("portfolio"),
+                    placeholder = if (Lang.en) "portfolio.com/username" else "portfolio.com/username",
+                    onValueChange = { v -> mutate { it.put("portfolio", v) } },
+                    ltr = true,
+                )
+                CvDetailInput(
+                    label = "GitHub:",
+                    value = cv.optString("github"),
+                    placeholder = "github.com/username",
+                    onValueChange = { v -> mutate { it.put("github", v) } },
                     ltr = true,
                 )
             }
@@ -4121,6 +4215,7 @@ private fun CvDetailFormPane(
                     }
                 } else {
                     exps.forEachIndexed { idx, exp ->
+                        key(exp.optString("id").ifBlank { "exp:$idx" }) {
                         val title = exp.optString("title")
                         val company = exp.optString("company")
                         Column(
@@ -4162,35 +4257,54 @@ private fun CvDetailFormPane(
                                 label = if (Lang.en) "Job Title:" else "المسمى الوظيفي:",
                                 value = title,
                                 placeholder = if (Lang.en) "e.g. Senior Software Developer" else "مثال: مطور برمجيات سينيور",
-                                onValueChange = { v -> mutate { c -> c.getJSONArray("experiences").getJSONObject(idx).put("title", v) } },
+                                onValueChange = { v -> mutate { c -> updateArrayItem(c, "experiences", idx, "title", v) } },
                             )
                             CvDetailInput(
                                 label = if (Lang.en) "Company:" else "اسم الشركة:",
                                 value = company,
                                 placeholder = if (Lang.en) "e.g. Elm Company" else "مثال: شركة علم",
-                                onValueChange = { v -> mutate { c -> c.getJSONArray("experiences").getJSONObject(idx).put("company", v) } },
+                                onValueChange = { v -> mutate { c -> updateArrayItem(c, "experiences", idx, "company", v) } },
+                            )
+                            CvDetailInput(
+                                label = if (Lang.en) "City:" else "المدينة:",
+                                value = exp.optString("city"),
+                                placeholder = if (Lang.en) "e.g. Riyadh" else "مثال: الرياض",
+                                onValueChange = { v -> mutate { c -> updateArrayItem(c, "experiences", idx, "city", v) } },
                             )
                             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                                 CvDetailInput(
                                     label = if (Lang.en) "Start Year:" else "سنة البدء:",
                                     value = exp.optString("start"),
                                     placeholder = if (Lang.en) "e.g. 2021" else "مثال: 2021",
-                                    onValueChange = { v -> mutate { c -> c.getJSONArray("experiences").getJSONObject(idx).put("start", v) } },
+                                    onValueChange = { v -> mutate { c -> updateArrayItem(c, "experiences", idx, "start", v) } },
                                     modifier = Modifier.weight(1f),
                                 )
                                 CvDetailInput(
                                     label = if (Lang.en) "End Year:" else "سنة الانتهاء:",
                                     value = exp.optString("end"),
                                     placeholder = if (Lang.en) "e.g. 2024 or Present" else "مثال: 2024 أو حتى الآن",
-                                    onValueChange = { v -> mutate { c -> c.getJSONArray("experiences").getJSONObject(idx).put("end", v) } },
+                                    onValueChange = { v -> mutate { c -> updateArrayItem(c, "experiences", idx, "end", v) } },
                                     modifier = Modifier.weight(1f),
+                                )
+                            }
+                            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                                Text(
+                                    if (Lang.en) "I currently work here" else "أعمل هنا حالياً",
+                                    color = titleColor,
+                                    fontSize = 12.sp,
+                                    fontWeight = FontWeight.SemiBold,
+                                    modifier = Modifier.weight(1f),
+                                )
+                                Switch(
+                                    exp.optBoolean("current"),
+                                    { v -> mutate { c -> updateArrayItem(c, "experiences", idx, "current", v) } },
                                 )
                             }
                             CvDetailInput(
                                 label = if (Lang.en) "Achievements & Tasks (one per line):" else "الإنجازات والمهام (سطر لكل نقطة):",
                                 value = exp.optString("bullets"),
                                 placeholder = if (Lang.en) "Led a team of 5 engineers to ship v2.\nImproved system efficiency by 25%." else "قيادة فريق من 5 مهندسين وإطلاق النسخة الجديدة بنجاح.\nزيادة كفاءة النظام بنسبة 25% وخفض التكاليف التشغيلية.",
-                                onValueChange = { v -> mutate { c -> c.getJSONArray("experiences").getJSONObject(idx).put("bullets", v) } },
+                                onValueChange = { v -> mutate { c -> updateArrayItem(c, "experiences", idx, "bullets", v) } },
                                 minHeight = 76.dp,
                                 singleLine = false,
                             )
@@ -4198,6 +4312,7 @@ private fun CvDetailFormPane(
                             AiLink(w(ctx, "cv.exp.polish", if (Lang.en) "Naje drafts the points" else "ناجي يصوغ النقاط"), busy == "exp$expKey") {
                                 onPolish("exp", expKey)
                             }
+                        }
                         }
                     }
                 }
@@ -4230,6 +4345,7 @@ private fun CvDetailFormPane(
                     }
                 }
                 edus.forEachIndexed { idx, edu ->
+                    key(edu.optString("id").ifBlank { "edu:$idx" }) {
                     val school = edu.optString("school")
                     Column(
                         modifier = Modifier
@@ -4266,20 +4382,84 @@ private fun CvDetailFormPane(
                             label = if (Lang.en) "University or Institute:" else "الجامعة أو المعهد:",
                             value = school,
                             placeholder = if (Lang.en) "e.g. King Saud University" else "مثال: جامعة الملك سعود",
-                            onValueChange = { v -> mutate { c -> c.getJSONArray("education").getJSONObject(idx).put("school", v) } },
+                            onValueChange = { v -> mutate { c -> updateArrayItem(c, "education", idx, "school", v) } },
                         )
                         CvDetailInput(
                             label = if (Lang.en) "Major:" else "التخصص:",
                             value = edu.optString("field"),
                             placeholder = if (Lang.en) "e.g. Computer Science" else "مثال: علوم الحاسب",
-                            onValueChange = { v -> mutate { c -> c.getJSONArray("education").getJSONObject(idx).put("field", v) } },
+                            onValueChange = { v -> mutate { c -> updateArrayItem(c, "education", idx, "field", v) } },
                         )
+                        var degMenuOpen by remember { mutableStateOf(false) }
+                        val degOpts = listOf("high_school", "diploma", "bachelor", "master", "phd", "board", "other")
+                        val degLbl = mapOf(
+                            "high_school" to (if (Lang.en) "High School" else "ثانوية عامة"),
+                            "diploma" to (if (Lang.en) "Diploma" else "دبلوم"),
+                            "bachelor" to (if (Lang.en) "Bachelor" else "بكالوريوس"),
+                            "master" to (if (Lang.en) "Master" else "ماجستير"),
+                            "phd" to (if (Lang.en) "PhD" else "دكتوراه"),
+                            "board" to (if (Lang.en) "Board / Fellowship" else "بورد / زمالة"),
+                            "other" to (if (Lang.en) "Other" else "أخرى"),
+                        )
+                        Box {
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clip(RoundedCornerShape(12.dp))
+                                    .background(if (dark) Color(0xFF1F2937) else Color.White)
+                                    .border(1.dp, if (dark) Color(0xFF374151) else Color(0xFFE5E7EB), RoundedCornerShape(12.dp))
+                                    .clickable { degMenuOpen = true }
+                                    .padding(horizontal = 12.dp, vertical = 9.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                            ) {
+                                Text(
+                                    degLbl[edu.optString("degreeLevel")] ?: (if (Lang.en) "Degree level…" else "الدرجة العلمية…"),
+                                    color = titleColor,
+                                    fontSize = 12.sp,
+                                    fontWeight = FontWeight.Bold,
+                                )
+                                Icon(LuChevronDown, null, Modifier.size(14.dp), tint = subColor)
+                            }
+                            DropdownMenu(
+                                expanded = degMenuOpen,
+                                onDismissRequest = { degMenuOpen = false },
+                                containerColor = if (dark) Color(0xFF161923) else Color.White,
+                            ) {
+                                degOpts.forEach { id ->
+                                    DropdownMenuItem(
+                                        text = { Text(degLbl[id].orEmpty(), color = titleColor, fontSize = 12.sp, fontWeight = FontWeight.Medium) },
+                                        onClick = {
+                                            degMenuOpen = false
+                                            mutate { c -> updateArrayItem(c, "education", idx, "degreeLevel", id) }
+                                        },
+                                    )
+                                }
+                            }
+                        }
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                            CvDetailInput(
+                                label = if (Lang.en) "Graduation Year:" else "سنة التخرج:",
+                                value = edu.optString("year"),
+                                placeholder = if (Lang.en) "e.g. 2021" else "مثال: 2021",
+                                onValueChange = { v -> mutate { c -> updateArrayItem(c, "education", idx, "year", v) } },
+                                modifier = Modifier.weight(1f),
+                            )
+                            CvDetailInput(
+                                label = if (Lang.en) "GPA:" else "المعدل:",
+                                value = edu.optString("gpa"),
+                                placeholder = "3.8",
+                                onValueChange = { v -> mutate { c -> updateArrayItem(c, "education", idx, "gpa", v) } },
+                                modifier = Modifier.weight(1f),
+                            )
+                        }
                         CvDetailInput(
-                            label = if (Lang.en) "Graduation Year:" else "سنة التخرج:",
-                            value = edu.optString("year"),
-                            placeholder = if (Lang.en) "e.g. 2021" else "مثال: 2021",
-                            onValueChange = { v -> mutate { c -> c.getJSONArray("education").getJSONObject(idx).put("year", v) } },
+                            label = if (Lang.en) "Honors:" else "مرتبة الشرف:",
+                            value = edu.optString("honors"),
+                            placeholder = if (Lang.en) "e.g. First Class Honors" else "مثال: مرتبة الشرف الأولى",
+                            onValueChange = { v -> mutate { c -> updateArrayItem(c, "education", idx, "honors", v) } },
                         )
+                    }
                     }
                 }
             }
@@ -4311,6 +4491,7 @@ private fun CvDetailFormPane(
                     }
                 }
                 certs.forEachIndexed { idx, cert ->
+                    key(cert.optString("id").ifBlank { "cert:$idx" }) {
                     val cname = cert.optString("name")
                     Column(
                         modifier = Modifier
@@ -4347,20 +4528,37 @@ private fun CvDetailFormPane(
                             label = if (Lang.en) "Certificate Name:" else "اسم الشهادة:",
                             value = cname,
                             placeholder = if (Lang.en) "e.g. AWS Certified Solutions Architect" else "مثال: AWS Certified Solutions Architect",
-                            onValueChange = { v -> mutate { c -> c.getJSONArray("certificates").getJSONObject(idx).put("name", v) } },
+                            onValueChange = { v -> mutate { c -> updateArrayItem(c, "certificates", idx, "name", v) } },
                         )
                         CvDetailInput(
                             label = if (Lang.en) "Issuing Organization:" else "الجهة المانحة:",
                             value = cert.optString("issuer"),
                             placeholder = "Amazon Web Services",
-                            onValueChange = { v -> mutate { c -> c.getJSONArray("certificates").getJSONObject(idx).put("issuer", v) } },
+                            onValueChange = { v -> mutate { c -> updateArrayItem(c, "certificates", idx, "issuer", v) } },
                         )
                         CvDetailInput(
                             label = if (Lang.en) "Year Earned:" else "سنة الحصول:",
                             value = cert.optString("year"),
                             placeholder = "2023",
-                            onValueChange = { v -> mutate { c -> c.getJSONArray("certificates").getJSONObject(idx).put("year", v) } },
+                            onValueChange = { v -> mutate { c -> updateArrayItem(c, "certificates", idx, "year", v) } },
                         )
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                            CvDetailInput(
+                                label = if (Lang.en) "Certificate ID:" else "رقم الشهادة:",
+                                value = cert.optString("idNumber"),
+                                placeholder = "ID-12345",
+                                onValueChange = { v -> mutate { c -> updateArrayItem(c, "certificates", idx, "idNumber", v) } },
+                                modifier = Modifier.weight(1f),
+                            )
+                            CvDetailInput(
+                                label = if (Lang.en) "Expires:" else "تنتهي في:",
+                                value = cert.optString("expires"),
+                                placeholder = "2027",
+                                onValueChange = { v -> mutate { c -> updateArrayItem(c, "certificates", idx, "expires", v) } },
+                                modifier = Modifier.weight(1f),
+                            )
+                        }
+                    }
                     }
                 }
             }
@@ -4516,14 +4714,16 @@ private fun CvDetailFormPane(
                         mutate { c ->
                             val arr = c.optJSONArray("languages") ?: JSONArray().also { c.put("languages", it) }
                             arr.put(runCatching { CvJs.obj(ctx, "emptyLanguage") }.getOrElse {
-                                JSONObject().put("id", "l${System.nanoTime()}").put("name", "").put("level", "fluent")
+                                JSONObject().put("id", "l${System.nanoTime()}").put("name", "").put("level", "c1")
                             })
                         }
                     }
                 }
                 langs.forEachIndexed { idx, lang ->
+                    val langKey = lang.optString("id").ifBlank { "idx:$idx" }
+                    key(langKey) {
                     var levelMenuOpen by remember { mutableStateOf(false) }
-                    val curLevel = lang.optString("level", "fluent")
+                    val curLevel = normalizeLangLevel(lang.optString("level").ifBlank { "c1" })
                     val curLevelLabel = CV_LANG_LEVEL_OPTS.firstOrNull { it.first == curLevel }?.second ?: curLevel
                     Column(
                         modifier = Modifier
@@ -4538,7 +4738,7 @@ private fun CvDetailFormPane(
                             label = "",
                             value = lang.optString("name"),
                             placeholder = if (Lang.en) "Language name (e.g. English)" else "اسم اللغة (مثال: الإنجليزية)",
-                            onValueChange = { v -> mutate { c -> c.getJSONArray("languages").getJSONObject(idx).put("name", v) } },
+                            onValueChange = { v -> mutate { c -> updateArrayItem(c, "languages", idx, "name", v) } },
                         )
                         Row(
                             modifier = Modifier.fillMaxWidth(),
@@ -4570,7 +4770,7 @@ private fun CvDetailFormPane(
                                             text = { Text(lbl, color = titleColor, fontSize = 12.sp, fontWeight = FontWeight.Medium) },
                                             onClick = {
                                                 levelMenuOpen = false
-                                                mutate { c -> c.getJSONArray("languages").getJSONObject(idx).put("level", id) }
+                                                mutate { c -> updateArrayItem(c, "languages", idx, "level", id) }
                                             },
                                         )
                                     }
@@ -4586,6 +4786,7 @@ private fun CvDetailFormPane(
                                 }
                             }
                         }
+                    }
                     }
                 }
             }
@@ -4617,6 +4818,7 @@ private fun CvDetailFormPane(
                     }
                 }
                 projs.forEachIndexed { idx, proj ->
+                    key(proj.optString("id").ifBlank { "proj:$idx" }) {
                     val pname = proj.optString("name")
                     Column(
                         modifier = Modifier
@@ -4653,22 +4855,40 @@ private fun CvDetailFormPane(
                             label = if (Lang.en) "Project Name:" else "اسم المشروع:",
                             value = pname,
                             placeholder = if (Lang.en) "e.g. Smart Commerce App" else "مثال: تطبيق التجارة الذكية",
-                            onValueChange = { v -> mutate { c -> c.getJSONArray("projects").getJSONObject(idx).put("name", v) } },
+                            onValueChange = { v -> mutate { c -> updateArrayItem(c, "projects", idx, "name", v) } },
                         )
                         CvDetailInput(
                             label = if (Lang.en) "Your Role:" else "دورك في المشروع:",
                             value = proj.optString("role"),
                             placeholder = if (Lang.en) "e.g. Project Lead & Principal Developer" else "مثال: مدير المشروع والمطور الرئيسي",
-                            onValueChange = { v -> mutate { c -> c.getJSONArray("projects").getJSONObject(idx).put("role", v) } },
+                            onValueChange = { v -> mutate { c -> updateArrayItem(c, "projects", idx, "role", v) } },
                         )
                         CvDetailInput(
                             label = if (Lang.en) "Impact & Tech Stack:" else "تفاصيل الأثر والتقنيات:",
                             value = proj.optString("detail"),
                             placeholder = if (Lang.en) "Built an end-to-end payment system reducing transaction time by 35%..." else "بناء نظام دفع إلكتروني متكامل وتخفيض زمن المعاملات بنسبة 35%...",
-                            onValueChange = { v -> mutate { c -> c.getJSONArray("projects").getJSONObject(idx).put("detail", v) } },
+                            onValueChange = { v -> mutate { c -> updateArrayItem(c, "projects", idx, "detail", v) } },
                             minHeight = 68.dp,
                             singleLine = false,
                         )
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                            CvDetailInput(
+                                label = if (Lang.en) "Year:" else "السنة:",
+                                value = proj.optString("year"),
+                                placeholder = "2024",
+                                onValueChange = { v -> mutate { c -> updateArrayItem(c, "projects", idx, "year", v) } },
+                                modifier = Modifier.weight(1f),
+                            )
+                            CvDetailInput(
+                                label = if (Lang.en) "Link:" else "الرابط:",
+                                value = proj.optString("link"),
+                                placeholder = "github.com/u/repo",
+                                onValueChange = { v -> mutate { c -> updateArrayItem(c, "projects", idx, "link", v) } },
+                                modifier = Modifier.weight(1f),
+                                ltr = true,
+                            )
+                        }
+                    }
                     }
                 }
             }
@@ -4681,7 +4901,7 @@ private fun CvDetailFormPane(
 private const val CV_A4_W = 794f
 private const val CV_A4_H = 1123f
 
-private val CV_TEMPLATE_IDS = listOf("gulf", "naje", "jadarat", "gold", "modern", "academic")
+private val CV_TEMPLATE_IDS = listOf("gulf", "naje", "jadarat", "gold", "modern", "academic", "custom")
 
 private const val CV_SHEET_FALLBACK = """<!DOCTYPE html><html lang="ar" dir="rtl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><style>
 @font-face{font-family:'Cairo';src:url('font/cairo.ttf') format('truetype');font-weight:400 700;}
@@ -4713,8 +4933,8 @@ private fun buildCvPreviewHtml(ctx: Context, cv: JSONObject, sheetId: String = "
         "<span dir=\"ltr\"${if (cls.isNotEmpty()) " class=\"$cls\"" else ""} style=\"unicode-bidi:isolate\">${esc(s)}</span>"
 
     val accentObj = runCatching { CvJs.obj(ctx, "paperAccentVars", cv) }.getOrNull()
-    val accent = accentObj?.optString("accent").orEmpty().ifBlank { cv.optString("accentColor").ifBlank { "#c4a35a" } }
-    val accentInk = accentObj?.optString("ink").orEmpty().ifBlank { "#8a6a28" }
+    val accent = safeHex(accentObj?.optString("accent").orEmpty().ifBlank { cv.optString("accentColor") }, "#c4a35a")
+    val accentInk = safeHex(accentObj?.optString("ink").orEmpty(), "#8a6a28")
 
     val tSummary = if (ar) "الملخص المهني" else "Professional Summary"
     val tExp = if (ar) "الخبرات العملية" else "Work Experience"
@@ -4794,7 +5014,7 @@ private fun buildCvPreviewHtml(ctx: Context, cv: JSONObject, sheetId: String = "
 
     fun photoHtml(shape: String, size: Int, height: Int = size): String {
         val photo = cv.optString("photo").trim()
-        if (!cv.optBoolean("showPhoto") || photo.isEmpty()) return ""
+        if (!cv.optBoolean("showPhoto") || !isSafePhotoDataUrl(photo)) return ""
         val radius = when (shape) {
             "circle" -> "50%"
             "rounded" -> "12px"
@@ -4815,8 +5035,7 @@ private fun buildCvPreviewHtml(ctx: Context, cv: JSONObject, sheetId: String = "
         cv.optString("phone").trim().takeIf { it.isNotEmpty() }?.let { parts.add(ltr(it)) }
         cv.optString("email").trim().takeIf { it.isNotEmpty() }?.let { parts.add(ltr(it)) }
         cv.optString("linkedin").trim().takeIf { it.isNotEmpty() }?.let { parts.add(ltr(it)) }
-        cv.optString("portfolio").trim().takeIf { it.isNotEmpty() }?.let { parts.add(ltr(it)) }
-        cv.optString("github").trim().takeIf { it.isNotEmpty() }?.let { parts.add(ltr(it)) }
+        dedupeContactLinks(cv.optString("portfolio"), cv.optString("github")).forEach { parts.add(ltr(it)) }
         if (parts.isEmpty()) return ""
         return "<p class=\"$cls\" style=\"overflow-wrap:anywhere\">${parts.joinToString(sep)}</p>"
     }
@@ -4843,6 +5062,10 @@ private fun buildCvPreviewHtml(ctx: Context, cv: JSONObject, sheetId: String = "
         compact: Boolean = false,
     ): String {
         if (body.isBlank()) return ""
+        // Injection sinks: every color interpolated into style="..." must be a strict #RRGGBB (finding 1).
+        val primary = safeHex(primary, "#0f172a")
+        val cAccent = safeHex(cAccent, "#059669")
+        val surfaceBg = safeHex(surfaceBg, "#f1f5f9")
         val upper = !ar && (tone in listOf("naje", "gold", "academic", "modern") || customSectionStyle == "minimal-caps")
         val upStyle = if (upper) "text-transform:uppercase;" else ""
         val mt = when {
@@ -4918,6 +5141,9 @@ private fun buildCvPreviewHtml(ctx: Context, cv: JSONObject, sheetId: String = "
     }
 
     fun skillsBlockHtml(skillStyle: String, primary: String, cAccent: String, surfaceBg: String): String {
+        val primary = safeHex(primary, "#0f172a")
+        val cAccent = safeHex(cAccent, "#059669")
+        val surfaceBg = safeHex(surfaceBg, "#f1f5f9")
         val items = skillItems()
         val det = detailedSkills()
         if (items.isEmpty() && det.isEmpty()) return ""
@@ -5111,7 +5337,7 @@ private fun buildCvPreviewHtml(ctx: Context, cv: JSONObject, sheetId: String = "
     }
 
     fun paperWrap(padding: String, innerHtml: String, pageBg: String = "#ffffff", fontCss: String = "'Cairo','Segoe UI',Tahoma,sans-serif"): String =
-        "<article id=\"$sheetId\" dir=\"$dir\" style=\"position:relative;width:794px;min-height:1123px;padding:$padding;font-family:$fontCss;background:$pageBg;box-sizing:border-box;overflow:hidden;color:#0f172a;--cv-accent:$accent;--cv-accent-ink:$accentInk\">$innerHtml</article>"
+        "<article id=\"$sheetId\" dir=\"$dir\" style=\"position:relative;width:794px;min-height:1123px;padding:$padding;font-family:$fontCss;background:${safeHex(pageBg, "#ffffff")};box-sizing:border-box;overflow:hidden;color:#0f172a;--cv-accent:$accent;--cv-accent-ink:$accentInk\">$innerHtml</article>"
 
     val sheetHtml = when (tpl) {
         "gulf" -> {
@@ -5163,7 +5389,7 @@ private fun buildCvPreviewHtml(ctx: Context, cv: JSONObject, sheetId: String = "
             val sidePersonal = personalRows().take(6)
             val loc = listOf(cv.optString("city"), cv.optString("country")).map { it.trim() }.filter { it.isNotEmpty() }.joinToString(if (ar) "، " else ", ")
             val photo = cv.optString("photo").trim()
-            val sidePhoto = if (cv.optBoolean("showPhoto") && photo.isNotEmpty())
+            val sidePhoto = if (cv.optBoolean("showPhoto") && isSafePhotoDataUrl(photo))
                 "<img src=\"${esc(photo)}\" alt=\"\" style=\"width:100%;height:188px;object-fit:cover;object-position:center 18%;border:1px solid #1b2838;display:block;margin-bottom:16px;background:#1b2838\"/>" else ""
             val sideSb = StringBuilder()
             sideSb.append("<aside style=\"width:228px;flex-shrink:0;align-self:stretch;padding:32px 20px;background:#0c1929;color:#f3ead8;box-sizing:border-box\">")
@@ -5211,16 +5437,18 @@ private fun buildCvPreviewHtml(ctx: Context, cv: JSONObject, sheetId: String = "
         "custom" -> {
             val bp = cv.optJSONObject("customTemplate") ?: JSONObject()
             val pal = bp.optJSONObject("palette") ?: JSONObject()
-            val primary = pal.optString("primary").ifBlank { "#0f172a" }
-            val cAccent = pal.optString("accent").ifBlank { "#059669" }
-            val headerBg = pal.optString("headerBg").ifBlank { "#0f172a" }
-            val headerText = pal.optString("headerText").ifBlank { "#f8fafc" }
-            val sidebarBg = pal.optString("sidebarBg").ifBlank { "#f8fafc" }
-            val sidebarText = pal.optString("sidebarText").ifBlank { "#0f172a" }
-            val pageBg = pal.optString("pageBg").ifBlank { "#ffffff" }
-            val surfaceBg = pal.optString("surfaceBg").ifBlank { "#f1f5f9" }
-            val ink = pal.optString("ink").ifBlank { "#0f172a" }
-            val muted = pal.optString("muted").ifBlank { "#475569" }
+            // Strict #RRGGBB gate on all 10 palette colors: palette data may come from
+            // AI output or imported JSON and is interpolated into style="..." (findings 1, 12).
+            val primary = safeHex(pal.optString("primary"), "#0f172a")
+            val cAccent = safeHex(pal.optString("accent"), "#059669")
+            val headerBg = safeHex(pal.optString("headerBg"), "#0f172a")
+            val headerText = safeHex(pal.optString("headerText"), "#f8fafc")
+            val sidebarBg = safeHex(pal.optString("sidebarBg"), "#f8fafc")
+            val sidebarText = safeHex(pal.optString("sidebarText"), "#0f172a")
+            val pageBg = safeHex(pal.optString("pageBg"), "#ffffff")
+            val surfaceBg = safeHex(pal.optString("surfaceBg"), "#f1f5f9")
+            val ink = safeHex(pal.optString("ink"), "#0f172a")
+            val muted = safeHex(pal.optString("muted"), "#475569")
             val layout = bp.optString("layout").ifBlank { "executive-band" }
             val headerStyle = bp.optString("headerStyle").ifBlank { "banner-dark" }
             val sectionStyle = bp.optString("sectionStyle").ifBlank { "left-stripe" }
@@ -5511,6 +5739,8 @@ private fun RealPdfViewerPane(
                             )
                         }
                         CV_TEMPLATE_IDS.forEach { tplId ->
+                            // The named ✦ entry above already covers "custom" when a design exists: skip the duplicate.
+                            if (tplId == "custom" && hasCustomTemplate && customTemplateName.isNotBlank()) return@forEach
                             val lbl = templateDisplayLabel(JSONObject().put("template", tplId))
                             val active = currentTemplateId == tplId
                             DropdownMenuItem(
@@ -5760,6 +5990,8 @@ private fun RealPdfViewerPane(
                                 android.webkit.WebView(c).apply {
                                     settings.javaScriptEnabled = false
                                     settings.allowFileAccess = true
+                                    settings.allowContentAccess = false
+                                    settings.blockNetworkLoads = true
                                     settings.builtInZoomControls = false
                                     settings.displayZoomControls = false
                                     settings.loadWithOverviewMode = false
@@ -5828,12 +6060,14 @@ private fun RealPdfViewerPane(
     val ctx = LocalContext.current
     val page = remember(cv.toString()) {
         val built = runCatching { CvJs.str(ctx, "cvToHtml", cv) }.getOrNull()?.takeIf { it.isNotBlank() }
-        (built ?: CV_SHEET_FALLBACK) to (built == null)
+        (built ?: CV_SHEET_FALLBACK) to (built != null)
     }
     AndroidView(factory = { c ->
         android.webkit.WebView(c).apply {
             settings.javaScriptEnabled = false
             settings.allowFileAccess = true
+            settings.allowContentAccess = false
+            settings.blockNetworkLoads = true
             settings.builtInZoomControls = true
             settings.displayZoomControls = false
             settings.loadWithOverviewMode = true
@@ -5892,35 +6126,7 @@ private fun RealPdfViewerPane(
     }
 }
 
-/** G8-024: Off-screen 1:1 full-resolution A4 sheet (#naje-cv-sheet) for high-DPI PDF compilation (pointer-events-none, -2400px offscreen). */
-private fun wrapCvHtmlForOffscreenSheet(rawHtml: String, rtl: Boolean): String {
-    val dir = if (rtl) "rtl" else "ltr"
-    val injected = """
-        <style>
-          html, body, #naje-cv-sheet {
-            margin: 0 !important;
-            padding: 0 !important;
-            background: #ffffff !important;
-            width: 794px !important;
-            min-height: 1123px !important;
-            direction: $dir;
-          }
-        </style>
-    """.trimIndent()
-    val withId = if (rawHtml.contains("naje-cv-sheet")) {
-        rawHtml
-    } else if (rawHtml.contains("<body", ignoreCase = true)) {
-        rawHtml.replaceFirst(Regex("(<body[^>]*>)", RegexOption.IGNORE_CASE), "$1<div id=\"naje-cv-sheet\">")
-            .replaceFirst(Regex("</body>", RegexOption.IGNORE_CASE), "</div></body>")
-    } else {
-        "<div id=\"naje-cv-sheet\">$rawHtml</div>"
-    }
-    return if (withId.contains("</head>", ignoreCase = true)) {
-        withId.replaceFirst(Regex("</head>", RegexOption.IGNORE_CASE), "$injected</head>")
-    } else {
-        "$injected$withId"
-    }
-}
+/** G8-024: Off-screen 1:1 full-resolution A4 sheet (#naje-cv-sheet) for high-DPI PDF compilation. See [wrapCvHtmlForOffscreenSheet]. */
 
 @Composable
 private fun OffscreenCvSheet(
@@ -5957,6 +6163,8 @@ private fun OffscreenCvSheet(
                     contentDescription = "naje-cv-sheet"
                     settings.javaScriptEnabled = false
                     settings.allowFileAccess = true
+                    settings.allowContentAccess = false
+                    settings.blockNetworkLoads = true
                     settings.builtInZoomControls = false
                     settings.displayZoomControls = false
                     settings.loadWithOverviewMode = false
@@ -5982,7 +6190,7 @@ private fun OffscreenCvSheet(
                             return true
                         }
                     }
-                    wv.loadDataWithBaseURL(null, html, "text/html", "utf-8", null)
+                    wv.loadDataWithBaseURL("file:///android_res/", html, "text/html", "utf-8", null)
                 }
             },
             modifier = Modifier.fillMaxSize(),
@@ -6025,7 +6233,7 @@ private fun exportPdfWithResult(
             view.destroy(); return true
         }
     }
-    wv.loadDataWithBaseURL(null, html, "text/html", "utf-8", null)
+    wv.loadDataWithBaseURL("file:///android_res/", html, "text/html", "utf-8", null)
     return true
 }
 

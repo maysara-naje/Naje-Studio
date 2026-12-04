@@ -52,6 +52,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -67,9 +68,13 @@ import androidx.compose.ui.text.style.TextDirection
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import org.json.JSONArray
 import org.json.JSONObject
 import java.util.Locale
+import java.util.concurrent.atomic.AtomicInteger
 
 /**
  * Agent tool rows, file-edit diffs, exec approvals, plan review, rewind points, and
@@ -118,6 +123,8 @@ object AgentUiFlags {
     var loaded by mutableStateOf(false); private set
     private var forUid: String? = null
     private var at = 0L
+    private val refreshMutex = Mutex()
+    private val refreshGen = AtomicInteger(0)
 
     val anyEnabled: Boolean get() = applyPatch || execApprovals || sessionCompaction || checkpoints || planMode
 
@@ -151,21 +158,60 @@ object AgentUiFlags {
         loaded = true
     }
 
+    /**
+     * Refreshes flags for the current user. Fail-closed across account switches:
+     * a different uid clears the previous account's flags first, a signed-out
+     * state clears everything, and a failed fetch never leaves another user's
+     * flags on screen. Concurrent callers are serialized; a stale response that
+     * loses a generation race or outlives its uid is discarded.
+     */
     suspend fun refresh(force: Boolean = false) {
-        val uid = Backend.uid ?: return
-        val now = System.currentTimeMillis()
-        if (!force && loaded && forUid == uid && now - at < CACHE_MS) return
-        val json = runCatching { JSONObject(Backend.get("/api/me/flags")) }.getOrNull()
-        if (json == null) {
-            if (!loaded) clear()
+        val uid = Backend.uid
+        if (uid == null) {
+            refreshMutex.withLock { clearLocked() }
             return
         }
-        parse(json)
-        forUid = uid
-        at = now
+        refreshMutex.withLock {
+            val now = System.currentTimeMillis()
+            if (!force && loaded && forUid == uid && now - at < CACHE_MS) return
+            if (uid != forUid) clearLocked()
+        }
+        val myGen = refreshGen.getAndIncrement()
+        val json = runCatchingCancellable { JSONObject(Backend.get("/api/me/flags")) }.getOrNull()
+        refreshMutex.withLock {
+            // A newer refresh/clear started after our fetch began: it owns the
+            // state now, so this (possibly stale) response must not be written.
+            if (refreshGen.get() != myGen + 1) return@withLock
+            // The account changed mid-flight: the newer refresh owns the state.
+            if (Backend.uid != uid) return@withLock
+            if (json == null) {
+                // Failed fetch for this uid: stay fully OFF rather than keep
+                // (possibly another account's) values.
+                clearLocked()
+                return@withLock
+            }
+            parse(json)
+            forUid = uid
+            at = System.currentTimeMillis()
+        }
     }
 
     fun clear() {
+        // Best-effort synchronous clear for UI/teardown paths; also invalidates
+        // in-flight refreshes so their late responses are discarded.
+        refreshGen.incrementAndGet()
+        applyPatch = false
+        execApprovals = false
+        sessionCompaction = false
+        checkpoints = false
+        planMode = false
+        loaded = false
+        forUid = null
+        at = 0L
+    }
+
+    private fun clearLocked() {
+        refreshGen.incrementAndGet()
         applyPatch = false
         execApprovals = false
         sessionCompaction = false
@@ -237,6 +283,9 @@ enum class AgentApprovalChoice(val wire: String) {
     }
 }
 
+/** Delivery state of an exec-approval decision: never show success before the server confirms. */
+enum class AgentDecisionState { IDLE, SENDING, SUCCEEDED, FAILED }
+
 data class AgentExecApproval(
     val id: String,
     val summary: String,
@@ -245,6 +294,10 @@ data class AgentExecApproval(
     val path: String? = null,
     val details: String = "",
     val decided: AgentApprovalChoice? = null,
+    /** Tool invocation this approval gates; used to bind the matching tool row. */
+    val toolCallId: String? = null,
+    val decisionState: AgentDecisionState = AgentDecisionState.IDLE,
+    val decisionError: String? = null,
 )
 
 data class AgentPlanStep(val title: String, val description: String = "")
@@ -256,8 +309,42 @@ data class AgentPlan(
     val planText: String,
     val state: String = "proposed", // proposed | approved | cancelled | editing
     val note: String = "",
+    /** Server identity of the plan; decisions must name it so concurrent plans can't be mixed up. */
+    val id: String = "",
+    val sessionId: String = "",
+    /** Monotonic revision; newer server updates supersede local drafts keyed on older ones. */
+    val version: Long = 0L,
 ) {
     val isOpen: Boolean get() = state == "proposed" || state == "editing"
+}
+
+/**
+ * Canonical decision payload for a plan review call. Kept pure/testable; the
+ * call itself stays fail-closed until the server mounts a plan-decision route.
+ */
+fun agentPlanDecisionBody(plan: AgentPlan, state: String, editedText: String = ""): JSONObject =
+    JSONObject()
+        .put("planId", plan.id)
+        .put("sessionId", plan.sessionId)
+        .put("version", plan.version)
+        .put("state", state)
+        .put("planText", editedText.ifBlank { plan.planText })
+
+/**
+ * Canonical rewind payload. The idempotency key lets the server (and our own
+ * in-flight guard) collapse double taps and network retries into one rewind.
+ */
+fun agentRewindBody(point: AgentRewindPoint, sessionId: String = "", projectId: String = ""): JSONObject =
+    JSONObject()
+        .put("pointId", point.id)
+        .put("sessionId", sessionId)
+        .put("projectId", projectId)
+        .put("confirm", true)
+        .put("idempotencyKey", agentRewindIdempotencyKey(point.id, sessionId))
+
+fun agentRewindIdempotencyKey(pointId: String, sessionId: String): String {
+    val base = "${sessionId.trim()}|$pointId".trim('|')
+    return "rewind_${base.hashCode().toString().replace("-", "n")}"
 }
 
 data class AgentRewindPoint(val id: String, val prompt: String, val at: Long, val files: Int)
@@ -450,10 +537,23 @@ fun parseAgentDiffFiles(ev: JSONObject?): List<AgentDiffFile> {
     return out.distinctBy { it.path }.take(12)
 }
 
+/**
+ * Strict approval-request parser. A card is built ONLY for an explicit
+ * approval request: either an `approval`/`execApproval` object or an event
+ * whose type names an approval *request*. Result/resolution events, bare
+ * progress events, and path-only payloads never produce a card, and a card
+ * always carries the server's own non-blank id — never a synthetic local one —
+ * so decision buttons can't fire at an approval the server never issued.
+ */
 fun parseAgentExecApproval(ev: JSONObject?): AgentExecApproval? {
     if (ev == null) return null
     val type = agentKey(ev.agentStr("type", "event"))
-    val typeApproval = type.contains("approval") || type.contains("permission") ||
+    // Resolution/result events are NOT new requests, even when their type
+    // mentions approvals (e.g. `tool_approval_result`).
+    if (type.contains("result") || type.contains("resolv") || type.contains("decided") ||
+        type.contains("decide") || type.contains("complete") || type.contains("done")
+    ) return null
+    val typeRequest = type.contains("approval") || type.contains("permission") ||
         type.contains("consent") || type.contains("authorize")
     val explicit = ev.optJSONObject("approval")
         ?: ev.optJSONObject("execApproval")
@@ -461,27 +561,46 @@ fun parseAgentExecApproval(ev: JSONObject?): AgentExecApproval? {
     // Only unwrap a generic `data` object when the event itself is an approval event;
     // otherwise ordinary progress/media events would render a fake approval card.
     val obj = explicit
-        ?: (if (typeApproval) ev.optJSONObject("data") ?: ev else return null)
+        ?: (if (typeRequest) ev.optJSONObject("data") ?: ev else return null)
+    // An already-decided payload is a resolution, not a pending request.
+    // Explicit pending markers win over substring matches below (e.g. a
+    // `waiting_approval` state also contains "approv").
+    val state = agentKey(obj.agentText("state", "status") + " " + ev.agentText("state", "status"))
+    val pending = state.contains("pending") || state.contains("waiting") || state.contains("needs") ||
+        state.contains("paus") || state.isBlank()
+    if (!pending && (state.contains("approv") || state.contains("allow") || state.contains("den") ||
+        state.contains("reject") || state.contains("resolv") || state.contains("decid") ||
+        state.contains("done") || state.contains("expired") || state.contains("cancel"))
+    ) return null
+    if (obj.optBoolean("resolved", false) || obj.optBoolean("decided", false) ||
+        ev.optBoolean("resolved", false) || ev.optBoolean("decided", false)
+    ) return null
+    // A request without the server's own id can't be decided: drop it instead
+    // of inventing a local id the server would never recognize.
     val id = obj.agentStr("id", "approvalId", "approval_id").ifBlank {
         ev.agentStr("approvalId", "approval_id", "id")
     }
+    if (id.isBlank()) return null
+    // A bare path or reason never mints a card: require an actionable command
+    // or an explicit summary, even when an approval object is present.
     val command = obj.agentText("command", "cmd").takeIf { it.isNotBlank() }
     val path = obj.agentText("path", "file", "target").takeIf { it.isNotBlank() }
-    val looksLikeApproval = typeApproval || obj.has("approvalId") || obj.has("approval_id") ||
-        obj.has("decision") || obj.has("why") || obj.has("whyAr") || obj.has("reason") ||
-        command != null || path != null
-    if (!looksLikeApproval) return null
-    val summary = agentClean(obj.agentText("summary", "title", "action", "intent"))
-        .ifBlank { agentTxt("أمر ينتظر موافقتك", "A command is waiting for you") }
+    val summaryRaw = agentClean(obj.agentText("summary", "title", "action", "intent"))
+    if (command == null && summaryRaw.isBlank()) return null
+    val summary = summaryRaw.ifBlank { agentTxt("أمر ينتظر موافقتك", "A command is waiting for you") }
     val why = agentClean(obj.agentText("whyAr", "why", "reasonAr", "reason", "detailsAr", "details"))
         .ifBlank { agentTxt("يحتاج ناجي لموافقتك قبل تنفيذ هذه الخطوة.", "Naje needs your approval before this step.") }
+    val toolCallId = obj.agentStr("toolCallId", "tool_call_id", "callId", "call_id").ifBlank {
+        ev.agentStr("toolCallId", "tool_call_id", "callId", "call_id")
+    }.takeIf { it.isNotBlank() }
     return AgentExecApproval(
-        id = id.ifBlank { "approval_${System.nanoTime()}" },
+        id = id,
         summary = summary,
         why = why,
         command = command,
         path = path,
         details = agentClean(obj.agentText("details", "detail", "want")).takeIf { it.isNotBlank() } ?: why,
+        toolCallId = toolCallId,
     )
 }
 
@@ -518,6 +637,10 @@ fun parseAgentPlan(ev: JSONObject?): AgentPlan? {
             it in setOf("proposed", "approved", "cancelled", "canceled", "editing")
         }?.replace("canceled", "cancelled") ?: "proposed",
         note = agentClean(obj.agentText("noteAr", "note", "noteEn")),
+        id = obj.agentStr("id", "planId", "plan_id").ifBlank { ev.agentStr("planId", "plan_id", "id") },
+        sessionId = obj.agentStr("sessionId", "session_id").ifBlank { ev.agentStr("sessionId", "session_id") },
+        version = obj.agentLong("version", "rev", "revision", "updatedAt", "updated_at")
+            ?: ev.agentLong("version", "rev", "revision", "updatedAt", "updated_at") ?: 0L,
     )
 }
 
@@ -608,14 +731,21 @@ class AgentActivityFeed {
             while (diffs.size > 12) diffs.removeAt(0)
         }
 
-        // 3) Exec approval card.
+        // 3) Exec approval card. The tool row is bound through the card's
+        // toolCallId only; never guess by approval id so unrelated rows stay untouched.
         parseAgentExecApproval(ev)?.let { card ->
             val i = approvals.indexOfFirst { it.id == card.id }
-            if (i >= 0) approvals[i] = card else approvals.add(card)
+            if (i >= 0) {
+                val prev = approvals[i]
+                approvals[i] = card.copy(decided = prev.decided, decisionState = prev.decisionState, decisionError = prev.decisionError)
+            } else approvals.add(card)
             while (approvals.size > 6) approvals.removeAt(0)
-            val toolId = card.id
-            val ri = rows.indexOfFirst { it.id == toolId }
-            if (ri >= 0) rows[ri] = rows[ri].copy(status = AgentToolStatus.WAITING_APPROVAL)
+            card.toolCallId?.let { toolId ->
+                val ri = rows.indexOfFirst { it.id == toolId }
+                if (ri >= 0 && rows[ri].status == AgentToolStatus.RUNNING) {
+                    rows[ri] = rows[ri].copy(status = AgentToolStatus.WAITING_APPROVAL)
+                }
+            }
         }
 
         // 4) Plan card.
@@ -633,7 +763,10 @@ class AgentActivityFeed {
         val callId = toolObj?.agentStr("id", "callId", "call_id", "toolCallId")
             ?.ifBlank { null }
             ?: ev.agentStr("callId", "call_id", "toolCallId", "tool_call_id", "id").ifBlank { null }
-        val id = callId ?: "$name@${now / 1000}"
+        // Without a server-issued call id every invocation gets its own stable
+        // local row. Never merge by second-precision names and never close a
+        // still-running row on a new start without an explicit end event.
+        val id = callId ?: "local_${System.nanoTime()}"
         val kind = (toolObj?.agentText("kind", "toolKind", "type") ?: "")
             .ifBlank { ev.agentText("toolKind", "kind") }
         val hint = (toolObj?.agentText("title", "label", "intent", "summary") ?: "")
@@ -663,25 +796,27 @@ class AgentActivityFeed {
 
         val existing = rows.indexOfFirst { it.id == id }
         if (existing >= 0) {
-            rows[existing] = rows[existing].copy(
+            val prev = rows[existing]
+            // Terminal states are monotonic: a late/duplicate start must never
+            // flip a finished tool back to RUNNING nor wipe its endedAt.
+            val terminal = prev.status == AgentToolStatus.DONE || prev.status == AgentToolStatus.FAILED
+            val regressing = terminal &&
+                (status == AgentToolStatus.RUNNING || status == AgentToolStatus.WAITING_APPROVAL)
+            val finalStatus = if (regressing) prev.status else status
+            rows[existing] = prev.copy(
                 toolName = name,
-                kind = kind.ifBlank { rows[existing].kind },
-                titleHint = hint.ifBlank { rows[existing].titleHint },
-                detail = detail.ifBlank { rows[existing].detail },
-                status = status,
-                command = command ?: rows[existing].command,
-                path = path ?: rows[existing].path,
-                output = output ?: rows[existing].output,
-                endedAt = if (status != AgentToolStatus.RUNNING && status != AgentToolStatus.WAITING_APPROVAL) now else null,
+                kind = kind.ifBlank { prev.kind },
+                titleHint = hint.ifBlank { prev.titleHint },
+                detail = detail.ifBlank { prev.detail },
+                status = finalStatus,
+                command = command ?: prev.command,
+                path = path ?: prev.path,
+                output = output ?: prev.output,
+                endedAt = if (regressing) prev.endedAt
+                else if (finalStatus != AgentToolStatus.RUNNING && finalStatus != AgentToolStatus.WAITING_APPROVAL) now
+                else null,
             )
         } else {
-            // A fresh call closes the previous active row of the same tool.
-            for (i in rows.indices) {
-                val row = rows[i]
-                if (row.toolName == name && row.status == AgentToolStatus.RUNNING) {
-                    rows[i] = row.copy(status = AgentToolStatus.DONE, endedAt = now)
-                }
-            }
             rows.add(
                 AgentToolRow(
                     id = id,
@@ -701,26 +836,69 @@ class AgentActivityFeed {
         }
     }
 
+    /**
+     * Marks a decision as in-flight. Returns false when a decision for this
+     * approval is already sending or confirmed, so double taps can't fire twice.
+     */
+    fun markDecisionSending(id: String): Boolean {
+        val i = approvals.indexOfFirst { it.id == id }
+        if (i < 0) return false
+        val cur = approvals[i]
+        if (cur.decisionState == AgentDecisionState.SENDING || cur.decisionState == AgentDecisionState.SUCCEEDED) return false
+        approvals[i] = cur.copy(decisionState = AgentDecisionState.SENDING, decisionError = null)
+        return true
+    }
+
+    /**
+     * Confirms a decision ONLY after the server acknowledges it. Callers must
+     * call [markDecisionSending] first and [failDecision]/[revertApproval] when
+     * the network call fails — the card never shows success on its own.
+     */
     fun decideApproval(id: String, choice: AgentApprovalChoice) {
         val i = approvals.indexOfFirst { it.id == id }
-        if (i >= 0) approvals[i] = approvals[i].copy(decided = choice)
-        val ri = rows.indexOfFirst { it.id == id }
-        if (ri >= 0) rows[ri] = rows[ri].copy(
-            status = if (choice == AgentApprovalChoice.DENY) AgentToolStatus.FAILED else AgentToolStatus.RUNNING,
-            endedAt = if (choice == AgentApprovalChoice.DENY) System.currentTimeMillis() else null,
+        if (i >= 0) approvals[i] = approvals[i].copy(
+            decided = choice,
+            decisionState = AgentDecisionState.SUCCEEDED,
+            decisionError = null,
+        )
+        val toolCallId = if (i >= 0) approvals[i].toolCallId else null
+        if (toolCallId != null) {
+            val ri = rows.indexOfFirst { it.id == toolCallId }
+            if (ri >= 0 && rows[ri].status == AgentToolStatus.WAITING_APPROVAL) {
+                rows[ri] = rows[ri].copy(
+                    status = if (choice == AgentApprovalChoice.DENY) AgentToolStatus.FAILED else AgentToolStatus.RUNNING,
+                    endedAt = if (choice == AgentApprovalChoice.DENY) System.currentTimeMillis() else null,
+                )
+            }
+        }
+    }
+
+    /** Records a failed delivery: buttons come back with the error, nothing claims success. */
+    fun failDecision(id: String, error: String) {
+        val i = approvals.indexOfFirst { it.id == id }
+        if (i >= 0) approvals[i] = approvals[i].copy(
+            decisionState = AgentDecisionState.FAILED,
+            decisionError = error,
         )
     }
 
-    /** Undo an optimistic [decideApproval] when the server rejects the decision. */
+    /** Resets a card to undecided (legacy undo path used by previews/tests). */
     fun revertApproval(id: String) {
         val i = approvals.indexOfFirst { it.id == id }
-        if (i >= 0) approvals[i] = approvals[i].copy(decided = null)
-        val ri = rows.indexOfFirst { it.id == id }
-        if (ri >= 0) rows[ri] = rows[ri].copy(status = AgentToolStatus.RUNNING, endedAt = null)
+        if (i >= 0) approvals[i] = approvals[i].copy(
+            decided = null,
+            decisionState = AgentDecisionState.IDLE,
+            decisionError = null,
+        )
     }
 
     fun decidePlan(state: String, note: String = "") {
         plan = plan?.copy(state = state, note = note)
+    }
+
+    /** Restores the plan snapshot taken before an optimistic [decidePlan] whose server call failed. */
+    fun restorePlan(previous: AgentPlan?) {
+        plan = previous
     }
 
     fun editPlan(text: String) {
@@ -806,34 +984,83 @@ private fun agentStrFirst(ev: JSONObject, toolObj: JSONObject?, vararg keys: Str
 
 // ── Network decisions (best effort, fail closed) ─────────────────────────────
 
+/**
+ * Checks a `POST /api/bot/approvals/:id` response against the decision that
+ * was sent. Pure/testable: HTTP success alone is NOT confirmation — the
+ * echoed id must match (when the server echoes one) and any echoed
+ * decision/state must read as decided, never as pending or as an error.
+ */
+fun agentApprovalResponseConfirmed(sentId: String, choice: AgentApprovalChoice, res: JSONObject?): Boolean {
+    if (res == null) return false
+    if (res.optBoolean("error", false)) return false
+    if (res.has("ok") && !res.isNull("ok") && !res.optBoolean("ok", true)) return false
+    val body = res.optJSONObject("approval") ?: res.optJSONObject("item") ?: res
+    val echoId = body.agentStr("id", "approvalId", "approval_id").ifBlank {
+        res.agentStr("id", "approvalId", "approval_id")
+    }
+    if (echoId.isNotBlank() && echoId.trim() != sentId.trim()) return false
+    val sentDecision = agentApprovalDecisionWire(choice)
+    val echoDecision = agentKey(body.agentStr("decision", "choice", "result", "action"))
+    if (echoDecision.isNotBlank()) {
+        val allow = echoDecision in setOf("allow", "allow_once", "allow_always", "once", "project", "approve", "approved")
+        val deny = echoDecision in setOf("deny", "denied", "reject", "rejected")
+        val matches = if (sentDecision == "deny") deny else allow
+        if (!matches) return false
+    }
+    val echoState = agentKey(body.agentStr("state", "status"))
+    if (echoState.isNotBlank()) {
+        if (echoState.contains("pending") || echoState.contains("waiting") || echoState.contains("needs")) return false
+        val settled = echoState.contains("decid") || echoState.contains("resolv") ||
+            echoState.contains("approv") || echoState.contains("allow") ||
+            echoState.contains("den") || echoState.contains("reject") ||
+            echoState in setOf("done", "completed", "success", "ok", "closed")
+        if (!settled) return false
+    }
+    return true
+}
+
 object AgentToolApi {
     /**
-     * Posts an exec-approval decision to the live bot approvals route.
-     * `/api/exec/approvals` and `/api/agent/approvals` are not mounted on the server.
+     * Posts an exec-approval decision to the single canonical route
+     * (`POST /api/bot/approvals/:id`). Never retries alternate paths: a second
+     * route could double-apply a sensitive decision. Returns true only when the
+     * response echoes this approval as decided.
      */
     suspend fun decideApproval(id: String, choice: AgentApprovalChoice): Boolean {
         val clean = id.trim()
         if (clean.isEmpty()) return false
-        return runCatchingCancellable {
-            Backend.call(agentApprovalHttpPath(clean), agentApprovalDecisionBody(choice))
-        }.isSuccess
+        val res = runCatchingCancellable {
+            Backend.call(
+                agentApprovalHttpPath(clean),
+                agentApprovalDecisionBody(choice, agentApprovalIdempotencyKey(clean, choice)),
+            )
+        }.getOrNull() ?: return false
+        return agentApprovalResponseConfirmed(clean, choice, res)
     }
 
     /**
-     * Plan review is local until the server grows a plan-decision route.
-     * `/api/agent/plan` and `/api/agent/plan/decision` are not mounted.
+     * Plan review stays fail-closed: no plan-decision route is mounted
+     * (`/api/agent/plan` and `/api/agent/plan/decision` do not exist), so the
+     * payload is built (with plan/session identity, see [agentPlanDecisionBody])
+     * for the day the route lands, but nothing is posted. Callers must revert
+     * the optimistic update and show a retry message.
      */
     suspend fun decidePlan(plan: AgentPlan, state: String, editedText: String = ""): Boolean {
-        if (state.isBlank() && plan.planText.isBlank() && editedText.isBlank()) return false
+        val body = agentPlanDecisionBody(plan, state, editedText)
+        if (body.optString("state").isBlank() && body.optString("planText").isBlank()) return false
         return false
     }
 
     /**
-     * Session rewind has no HTTP route (`rewindSession` is in-process on the server).
-     * `/api/checkpoints/rewind` is not mounted — fail closed without a 404 round-trip.
+     * Session rewind has no HTTP route (`rewindSession` is in-process on the
+     * server): fail closed without a 404 round-trip. The canonical payload
+     * ([agentRewindBody], with session/project identity and an idempotency
+     * key) documents the contract for when a route exists. Callers keep the
+     * confirmation dialog open and show the failure.
      */
-    suspend fun rewind(pointId: String): Boolean {
-        if (pointId.isBlank()) return false
+    suspend fun rewind(point: AgentRewindPoint, sessionId: String = "", projectId: String = ""): Boolean {
+        if (point.id.isBlank()) return false
+        agentRewindBody(point, sessionId, projectId)
         return false
     }
 }
@@ -1218,7 +1445,8 @@ fun AgentApprovalCard(
                 AgentCodeLine(path, c)
             }
         }
-        if (decided != null) {
+        val sending = approval.decisionState == AgentDecisionState.SENDING
+        if (decided != null && approval.decisionState == AgentDecisionState.SUCCEEDED) {
             Text(
                 when (decided) {
                     AgentApprovalChoice.ONCE -> agentTxt("تم السماح مرة واحدة", "Allowed once")
@@ -1230,6 +1458,15 @@ fun AgentApprovalCard(
                 fontWeight = FontWeight.SemiBold,
             )
         } else {
+            if (approval.decisionState == AgentDecisionState.FAILED && !approval.decisionError.isNullOrBlank()) {
+                Text(
+                    approval.decisionError!!,
+                    color = c.bad,
+                    fontSize = 12.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    modifier = Modifier.testTag("agent-approval-error"),
+                )
+            }
             Row(
                 Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -1237,18 +1474,28 @@ fun AgentApprovalCard(
             ) {
                 Button(
                     onClick = { onDecision(AgentApprovalChoice.ONCE) },
+                    enabled = !sending,
                     shape = RoundedCornerShape(10.dp),
                     contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 12.dp, vertical = 8.dp),
                 ) { Text(AgentApprovalChoice.ONCE.label(), fontSize = 12.sp, fontWeight = FontWeight.SemiBold) }
                 OutlinedButton(
                     onClick = { onDecision(AgentApprovalChoice.PROJECT) },
+                    enabled = !sending,
                     shape = RoundedCornerShape(10.dp),
                     contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 12.dp, vertical = 8.dp),
                 ) { Text(AgentApprovalChoice.PROJECT.label(), fontSize = 12.sp) }
                 TextButton(
                     onClick = { onDecision(AgentApprovalChoice.DENY) },
+                    enabled = !sending,
                     contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 10.dp, vertical = 8.dp),
                 ) { Text(AgentApprovalChoice.DENY.label(), color = c.bad, fontSize = 12.sp, fontWeight = FontWeight.SemiBold) }
+                if (sending) {
+                    CircularProgressIndicator(
+                        Modifier.size(18.dp).testTag("agent-approval-sending"),
+                        strokeWidth = 2.dp,
+                        color = c.warn,
+                    )
+                }
             }
         }
     }
@@ -1264,8 +1511,12 @@ fun AgentPlanCard(
     onCancel: () -> Unit = {},
 ) {
     val c = agentColors(onDark)
-    var editing by remember(plan.state) { mutableStateOf(false) }
-    var draft by remember(plan.planText) { mutableStateOf(plan.planText.ifBlank { plan.summary }) }
+    // Edit state is keyed to the plan's identity and revision: a server update
+    // for a *newer* plan resets the editor, while unrelated feed updates never
+    // wipe an in-progress draft keyed on the same plan.
+    val planKey = plan.id.ifBlank { plan.title } to plan.version
+    var editing by remember(planKey) { mutableStateOf(false) }
+    var draft by remember(planKey) { mutableStateOf(plan.planText.ifBlank { plan.summary }) }
     Column(
         modifier
             .fillMaxWidth()
@@ -1357,7 +1608,8 @@ fun AgentPlanCard(
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Button(
-                        onClick = { onApprove(draft) },
+                        // Outside edit mode approve the plan text on screen, not a stale draft.
+                        onClick = { onApprove(if (editing) draft else plan.planText) },
                         shape = RoundedCornerShape(10.dp),
                         contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 12.dp, vertical = 8.dp),
                     ) { Text(agentTxt("اعتماد وابدأ", "Approve and start"), fontSize = 12.sp, fontWeight = FontWeight.SemiBold) }
@@ -1394,17 +1646,25 @@ fun AgentCompactChip(notice: AgentNotice, modifier: Modifier = Modifier, onDark:
     }
 }
 
-/** Rewind sheet: one row per user prompt, with a confirm dialog that states files are restored too. */
+/**
+ * Rewind sheet: one row per user prompt, with a confirm dialog that states files are restored too.
+ * Rewind is destructive, so the confirm dialog stays open with an inline error when the
+ * request fails (never a fake success), and the confirm button is disabled while executing
+ * so double taps can't fire two rewinds.
+ */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun AgentRewindSheet(
     points: List<AgentRewindPoint>,
     onDismiss: () -> Unit,
     onDark: Boolean = false,
-    onRewind: (AgentRewindPoint) -> Unit = {},
+    onRewind: suspend (AgentRewindPoint) -> Boolean = { true },
 ) {
     val c = agentColors(onDark)
+    val scope = rememberCoroutineScope()
     var confirm by remember { mutableStateOf<AgentRewindPoint?>(null) }
+    var executing by remember { mutableStateOf(false) }
+    var rewindError by remember { mutableStateOf<String?>(null) }
     ModalBottomSheet(onDismissRequest = onDismiss, containerColor = c.card, dragHandle = { NajeGrabber() }) {
         Column(
             Modifier
@@ -1457,23 +1717,65 @@ fun AgentRewindSheet(
     }
     confirm?.let { point ->
         AlertDialog(
-            onDismissRequest = { confirm = null },
+            onDismissRequest = { if (!executing) { confirm = null; rewindError = null } },
             title = { Text(agentTxt("تأكيد التراجع", "Confirm rewind"), fontWeight = FontWeight.Bold) },
             text = {
-                Text(
-                    agentTxt(
-                        "رح نرجّع المحادثة لنقطة «${point.prompt}»، ومنستعيد كمان ملفات هذه الجلسة اللي تغيّرت بعدها. الملفات اللي عدّلتها أنت من برّا ناجي ما رح تنلمس.",
-                        "The conversation will return to “${point.prompt}”, and this session's files changed after it will be restored too. Files you edited outside Naje are left alone.",
-                    ),
-                )
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(
+                        agentTxt(
+                            "رح نرجّع المحادثة لنقطة «${point.prompt}»، ومنستعيد كمان ملفات هذه الجلسة اللي تغيّرت بعدها. الملفات اللي عدّلتها أنت من برّا ناجي ما رح تنلمس.",
+                            "The conversation will return to “${point.prompt}”, and this session's files changed after it will be restored too. Files you edited outside Naje are left alone.",
+                        ),
+                    )
+                    if (rewindError != null) {
+                        Text(
+                            rewindError!!,
+                            color = c.bad,
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            modifier = Modifier.testTag("agent-rewind-error"),
+                        )
+                    }
+                }
             },
             confirmButton = {
-                TextButton({
-                    confirm = null
-                    onRewind(point)
-                }) { Text(agentTxt("تراجع", "Rewind"), fontWeight = FontWeight.Bold) }
+                TextButton(
+                    onClick = {
+                        if (executing) return@TextButton
+                        executing = true
+                        rewindError = null
+                        scope.launch {
+                            val ok = runCatchingCancellable { onRewind(point) }.getOrDefault(false)
+                            executing = false
+                            if (ok) {
+                                confirm = null
+                                onDismiss()
+                            } else {
+                                rewindError = agentTxt(
+                                    "تعذّر التراجع حالياً. تحقق من الاتصال وأعد المحاولة.",
+                                    "Rewind failed right now. Check your connection and try again.",
+                                )
+                            }
+                        }
+                    },
+                    enabled = !executing,
+                ) {
+                    if (executing) {
+                        CircularProgressIndicator(
+                            Modifier.size(16.dp).testTag("agent-rewind-sending"),
+                            strokeWidth = 2.dp,
+                        )
+                    } else {
+                        Text(agentTxt("تراجع", "Rewind"), fontWeight = FontWeight.Bold)
+                    }
+                }
             },
-            dismissButton = { TextButton({ confirm = null }) { Text(agentTxt("إلغاء", "Cancel")) } },
+            dismissButton = {
+                TextButton(
+                    onClick = { confirm = null; rewindError = null },
+                    enabled = !executing,
+                ) { Text(agentTxt("إلغاء", "Cancel")) }
+            },
             containerColor = c.card,
             titleContentColor = c.ink,
             textContentColor = c.muted,
@@ -1494,7 +1796,7 @@ fun AgentTranscriptSection(
     onPlanApprove: (AgentPlan, String) -> Unit = { _, _ -> },
     onPlanEdit: (AgentPlan, String) -> Unit = { _, _ -> },
     onPlanCancel: (AgentPlan) -> Unit = {},
-    onRewind: (AgentRewindPoint) -> Unit = {},
+    onRewind: suspend (AgentRewindPoint) -> Boolean = { true },
 ) {
     if (!flags.anyEnabled || !feed.hasContent) return
     var rewindOpen by remember { mutableStateOf(false) }
@@ -1560,8 +1862,9 @@ fun AgentTranscriptSection(
             points = feed.rewindPoints,
             onDismiss = { rewindOpen = false },
             onRewind = { point ->
-                rewindOpen = false
-                onRewind(point)
+                val ok = onRewind(point)
+                if (ok) rewindOpen = false
+                ok
             },
         )
     }

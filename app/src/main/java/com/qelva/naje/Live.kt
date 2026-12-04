@@ -3547,7 +3547,19 @@ private fun LiveVoiceSettingsSheet(
     val handlePttEnd = { s.endPtt() }
     val activePersonaObj = LivePersonas.firstOrNull { it.id == persona } ?: LivePersonas.first()
 
-    Dialog(finish, DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)) {
+    Dialog(
+        onDismissRequest = {
+            // Back press/gesture closes the topmost sheet first and only ends
+            // the call when nothing else is open.
+            when {
+                showVoicePicker -> showVoicePicker = false
+                showSettingsSheet -> showSettingsSheet = false
+                showVideoMenu -> showVideoMenu = false
+                else -> finish()
+            }
+        },
+        properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false),
+    ) {
         val callDialogWindow = (LocalView.current.parent as? DialogWindowProvider)?.window
         SideEffect {
             callDialogWindow?.let { win ->
@@ -3584,20 +3596,27 @@ private fun LiveVoiceSettingsSheet(
             s.seconds,
             s.points,
         ) {
-            val summary = formatVoiceStudioSummaryLine(
-                voiceTier = voiceTier,
-                voiceMode = voiceMode,
-                selectedVoice = selectedStudioVoice,
-                speaker1Name = speaker1Name,
-                speaker2Name = speaker2Name,
-                chars = headerBilled.chars,
-                approxSec = headerApproxSec,
-                cost = if (started && s.points > 0.0) s.points else headerBilled.cost,
-            )
-            if (started && s.seconds > 0) {
-                "%d:%02d · %s".format(Locale.US, s.seconds / 60, s.seconds % 60, summary)
+            if (started) {
+                liveCallHeaderSummary(
+                    seconds = s.seconds,
+                    points = s.points,
+                    voiceTier = voiceTier,
+                    voiceMode = voiceMode,
+                    selectedVoice = selectedStudioVoice,
+                    speaker1Name = speaker1Name,
+                    speaker2Name = speaker2Name,
+                )
             } else {
-                summary
+                formatVoiceStudioSummaryLine(
+                    voiceTier = voiceTier,
+                    voiceMode = voiceMode,
+                    selectedVoice = selectedStudioVoice,
+                    speaker1Name = speaker1Name,
+                    speaker2Name = speaker2Name,
+                    chars = headerBilled.chars,
+                    approxSec = headerApproxSec,
+                    cost = headerBilled.cost,
+                )
             }
         }
 
@@ -3743,8 +3762,10 @@ private fun LiveVoiceSettingsSheet(
                                 VoiceSpeakerModeToggle(
                                     voiceMode = voiceMode,
                                     onModeChange = { nextMode ->
-                                        voiceMode = nextMode
+                                        // Never enter dual mode before the user confirms it in
+                                        // DualSpeakersSetupModal (onConfirmDual sets "dual").
                                         if (nextMode == "dual") showDualSetup = true
+                                        else voiceMode = "single"
                                     },
                                 )
                                 Row(
@@ -4927,6 +4948,35 @@ fun voiceStudioSummarySegments(
         }
         add(costText)
     }
+}
+
+/**
+ * Active-call header line: duration · tier · mode · actually-consumed points.
+ * While a call runs, billing is the metered live-call usage — never the
+ * per-character studio estimate for the last typed sentence.
+ */
+fun liveCallHeaderSummary(
+    seconds: Int,
+    points: Double,
+    voiceTier: String,
+    voiceMode: String,
+    selectedVoice: String,
+    speaker1Name: String,
+    speaker2Name: String,
+): String {
+    val dur = "%d:%02d".format(Locale.US, seconds / 60, seconds % 60)
+    val tierText = if (voiceTier == "pro") "Naje Voice Pro" else "Naje Voice Core"
+    val modeText = if (voiceMode == "dual") {
+        L(
+            "حوار ثنائي (${speaker1Name.ifBlank { "عمر" }} / ${speaker2Name.ifBlank { "سارة" }})",
+            "Dual dialogue (${speaker1Name.ifBlank { "Omar" }} / ${speaker2Name.ifBlank { "Sara" }})",
+        )
+    } else {
+        L("صوت فردي (${resolveVoiceDisplayName(selectedVoice)})", "Single voice (${resolveVoiceDisplayName(selectedVoice)})")
+    }
+    val used = L("المستهلك", "Used")
+    val pts = String.format(Locale.US, "%.2f", points)
+    return "$dur · $tierText · $modeText · $used: $pts ${L("نقطة", "pts")}"
 }
 
 fun formatVoiceStudioSummaryLine(

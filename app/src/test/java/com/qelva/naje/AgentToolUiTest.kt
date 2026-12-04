@@ -10,12 +10,15 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsEnabled
+import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import kotlinx.coroutines.runBlocking
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import com.github.takahirom.roborazzi.ExperimentalRoborazziApi
@@ -222,6 +225,205 @@ class AgentToolUiTest {
         assertEquals("Terminal command", agentToolTitle("shell", en = true))
         assertFalse(Regex("(?i)gemini|openai|claude|grok|google").containsMatchIn(agentToolTitle("shell", "exec", "run with Gemini")))
     }
+
+    @Test
+    fun strictApprovalParserRejectsFakeCards() {
+        // A result event that merely mentions approvals is a resolution, not a request.
+        assertNull(parseAgentExecApproval(JSONObject("""{"type":"tool_approval_result","id":"a1","command":"ls"}""")))
+        assertNull(parseAgentExecApproval(JSONObject("""{"type":"approval.resolved","approval":{"id":"a1","command":"ls"}}""")))
+        // Bare progress with only a path never mints a card.
+        assertNull(parseAgentExecApproval(JSONObject("""{"type":"progress","path":"src/a.ts"}""")))
+        // A request without the server's id can't be decided: no synthetic ids.
+        assertNull(parseAgentExecApproval(JSONObject("""{"type":"approval.needed","approval":{"command":"ls"}}""")))
+        // Path-only approval object: no actionable command or summary.
+        assertNull(parseAgentExecApproval(JSONObject("""{"type":"approval.needed","approval":{"id":"a1","path":"src/a.ts"}}""")))
+        // Already-decided payloads are resolutions, not pending requests.
+        assertNull(parseAgentExecApproval(JSONObject("""{"type":"approval.needed","approval":{"id":"a1","command":"ls","state":"approved"}}""")))
+        assertNull(parseAgentExecApproval(JSONObject("""{"type":"approval.needed","approval":{"id":"a1","command":"ls","resolved":true}}""")))
+        // Pending markers still produce a card.
+        assertNotNull(parseAgentExecApproval(JSONObject("""{"type":"approval.needed","approval":{"id":"a1","command":"ls","state":"pending"}}""")))
+        val waiting = parseAgentExecApproval(
+            JSONObject("""{"type":"permission.required","id":"a2","command":"ls","state":"waiting_approval"}"""),
+        )
+        assertNotNull(waiting)
+        assertEquals("a2", waiting!!.id)
+        assertEquals("ls", waiting.command)
+    }
+
+    @Test
+    fun approvalRowBindingUsesToolCallId() {
+        val feed = AgentActivityFeed()
+        feed.ingest(JSONObject("""{"type":"tool.call","callId":"c1","toolName":"shell","command":"rm -rf /tmp/x"}"""))
+        feed.ingest(JSONObject("""{"type":"tool.call","callId":"c2","toolName":"shell","command":"ls"}"""))
+        feed.ingest(
+            JSONObject("""{"type":"approval.needed","approval":{"id":"a1","command":"rm -rf /tmp/x","toolCallId":"c1"}}"""),
+        )
+        assertEquals(AgentToolStatus.WAITING_APPROVAL, feed.rows.first { it.id == "c1" }.status)
+        assertEquals(AgentToolStatus.RUNNING, feed.rows.first { it.id == "c2" }.status)
+        // An approval for an unknown tool call leaves every row untouched.
+        feed.ingest(JSONObject("""{"type":"approval.needed","approval":{"id":"a9","command":"ls","toolCallId":"nope"}}"""))
+        assertEquals(AgentToolStatus.RUNNING, feed.rows.first { it.id == "c2" }.status)
+    }
+
+    @Test
+    fun approvalDecisionNeedsServerConfirmation() {
+        val feed = AgentActivityFeed()
+        feed.ingest(JSONObject("""{"type":"tool.call","callId":"c1","toolName":"shell","command":"rm -rf /tmp/x"}"""))
+        feed.ingest(
+            JSONObject("""{"type":"approval.needed","approval":{"id":"a1","command":"rm -rf /tmp/x","toolCallId":"c1"}}"""),
+        )
+        assertTrue(feed.markDecisionSending("a1"))
+        assertFalse(feed.markDecisionSending("a1"))
+        assertEquals(AgentDecisionState.SENDING, feed.approvals.first { it.id == "a1" }.decisionState)
+        assertNull(feed.approvals.first { it.id == "a1" }.decided)
+        feed.decideApproval("a1", AgentApprovalChoice.ONCE)
+        val confirmed = feed.approvals.first { it.id == "a1" }
+        assertEquals(AgentApprovalChoice.ONCE, confirmed.decided)
+        assertEquals(AgentDecisionState.SUCCEEDED, confirmed.decisionState)
+        assertEquals(AgentToolStatus.RUNNING, feed.rows.first { it.id == "c1" }.status)
+
+        val denied = AgentActivityFeed()
+        denied.ingest(JSONObject("""{"type":"tool.call","callId":"c7","toolName":"shell"}"""))
+        denied.ingest(JSONObject("""{"type":"approval.needed","approval":{"id":"a7","command":"x","toolCallId":"c7"}}"""))
+        assertTrue(denied.markDecisionSending("a7"))
+        denied.decideApproval("a7", AgentApprovalChoice.DENY)
+        assertEquals(AgentToolStatus.FAILED, denied.rows.first { it.id == "c7" }.status)
+
+        val failed = AgentActivityFeed()
+        failed.ingest(JSONObject("""{"type":"approval.needed","approval":{"id":"a8","command":"ls"}}"""))
+        assertTrue(failed.markDecisionSending("a8"))
+        failed.failDecision("a8", "تعذّر إرسال قرارك حالياً. أعد المحاولة.")
+        val card = failed.approvals.first { it.id == "a8" }
+        assertEquals(AgentDecisionState.FAILED, card.decisionState)
+        assertNull(card.decided)
+        assertEquals("تعذّر إرسال قرارك حالياً. أعد المحاولة.", card.decisionError)
+        failed.revertApproval("a8")
+        assertEquals(AgentDecisionState.IDLE, failed.approvals.first { it.id == "a8" }.decisionState)
+    }
+
+    @Test
+    fun toolRowsKeepIdentityAndNeverRegress() {
+        val feed = AgentActivityFeed()
+        feed.ingest(JSONObject("""{"type":"tool.start","toolName":"shell","detail":"one"}"""))
+        feed.ingest(JSONObject("""{"type":"tool.start","toolName":"shell","detail":"two"}"""))
+        // No server call id: two independent rows, both still running.
+        assertEquals(2, feed.rows.size)
+        assertTrue(feed.rows.all { it.status == AgentToolStatus.RUNNING })
+        // A result for an unknown id opens its own row; running rows are NOT auto-closed.
+        feed.ingest(JSONObject("""{"type":"tool.result","callId":"zz","toolName":"shell","ok":true}"""))
+        assertEquals(3, feed.rows.size)
+        assertEquals(2, feed.rows.count { it.status == AgentToolStatus.RUNNING })
+
+        feed.ingest(JSONObject("""{"type":"tool.start","callId":"c9","toolName":"read_file","status":"running"}"""))
+        feed.ingest(JSONObject("""{"type":"tool.result","callId":"c9","toolName":"read_file","ok":true}"""))
+        val done = feed.rows.first { it.id == "c9" }
+        assertEquals(AgentToolStatus.DONE, done.status)
+        assertNotNull(done.endedAt)
+        // A late duplicate start must not flip a finished tool back to RUNNING.
+        feed.ingest(JSONObject("""{"type":"tool.start","callId":"c9","toolName":"read_file","status":"running"}"""))
+        val still = feed.rows.first { it.id == "c9" }
+        assertEquals(AgentToolStatus.DONE, still.status)
+        assertEquals(done.endedAt, still.endedAt)
+    }
+
+    @Test
+    fun planCarriesIdentityAndRestoreRevertsOptimisticDecision() {
+        val feed = AgentActivityFeed()
+        feed.ingest(
+            JSONObject(
+                """{"type":"plan.ready","plan":{"id":"p1","sessionId":"s1","version":3,
+                 "title":"T","planText":"1. x","state":"proposed"}}""",
+            ),
+        )
+        val plan = feed.plan!!
+        assertEquals("p1", plan.id)
+        assertEquals("s1", plan.sessionId)
+        assertEquals(3L, plan.version)
+        val body = agentPlanDecisionBody(plan, "approved", "")
+        assertEquals("p1", body.getString("planId"))
+        assertEquals("s1", body.getString("sessionId"))
+        assertEquals(3L, body.getLong("version"))
+        assertEquals("approved", body.getString("state"))
+        assertEquals("1. x", body.getString("planText"))
+        assertEquals("1. y", agentPlanDecisionBody(plan, "approved", "1. y").getString("planText"))
+        feed.decidePlan("approved")
+        assertEquals("approved", feed.plan!!.state)
+        feed.restorePlan(plan)
+        assertEquals("proposed", feed.plan!!.state)
+        assertEquals("p1", feed.plan!!.id)
+    }
+
+    @Test
+    fun rewindPayloadCarriesIdentityAndStableKey() {
+        val point = AgentRewindPoint("pt1", "prompt", 0L, 2)
+        val body = agentRewindBody(point, "sess1", "proj1")
+        assertEquals("pt1", body.getString("pointId"))
+        assertEquals("sess1", body.getString("sessionId"))
+        assertEquals("proj1", body.getString("projectId"))
+        assertTrue(body.getBoolean("confirm"))
+        val key = body.getString("idempotencyKey")
+        assertTrue(key.isNotBlank())
+        assertEquals(key, agentRewindBody(point, "sess1", "proj1").getString("idempotencyKey"))
+        val other = agentRewindBody(AgentRewindPoint("pt2", "prompt", 0L, 0), "sess1", "proj1")
+        assertFalse(key == other.getString("idempotencyKey"))
+    }
+
+    @Test
+    fun approvalResponseNeedsMatchingDecidedEcho() {
+        assertFalse(agentApprovalResponseConfirmed("a1", AgentApprovalChoice.ONCE, null))
+        assertFalse(agentApprovalResponseConfirmed("a1", AgentApprovalChoice.ONCE, JSONObject("""{"ok":false}""")))
+        assertFalse(
+            agentApprovalResponseConfirmed(
+                "a1", AgentApprovalChoice.ONCE,
+                JSONObject("""{"id":"a1","decision":"allow","state":"pending"}"""),
+            ),
+        )
+        assertFalse(
+            agentApprovalResponseConfirmed(
+                "a1", AgentApprovalChoice.ONCE,
+                JSONObject("""{"id":"a2","decision":"allow","state":"decided"}"""),
+            ),
+        )
+        assertFalse(
+            agentApprovalResponseConfirmed(
+                "a1", AgentApprovalChoice.ONCE,
+                JSONObject("""{"id":"a1","decision":"deny","state":"decided"}"""),
+            ),
+        )
+        assertTrue(
+            agentApprovalResponseConfirmed(
+                "a1", AgentApprovalChoice.ONCE,
+                JSONObject("""{"id":"a1","decision":"allow","state":"decided"}"""),
+            ),
+        )
+        assertTrue(
+            agentApprovalResponseConfirmed(
+                "a1", AgentApprovalChoice.PROJECT,
+                JSONObject("""{"approval":{"id":"a1","decision":"allow_always"}}"""),
+            ),
+        )
+        assertTrue(
+            agentApprovalResponseConfirmed(
+                "a1", AgentApprovalChoice.DENY,
+                JSONObject("""{"id":"a1","decision":"deny"}"""),
+            ),
+        )
+        // HTTP success with nothing contradicting: confirmed.
+        assertTrue(agentApprovalResponseConfirmed("a1", AgentApprovalChoice.ONCE, JSONObject()))
+    }
+
+    @Test
+    fun flagsRefreshFailsClosedWhenSignedOut() = runBlocking {
+        AgentUiFlags.parse(JSONObject("""{"applyPatch":true,"execApprovals":true,"checkpoints":true}"""))
+        assertTrue(AgentUiFlags.anyEnabled)
+        // Unit tests run with no signed-in user: refresh must clear, never keep.
+        if (Backend.uid == null) {
+            AgentUiFlags.refresh()
+            assertFalse(AgentUiFlags.anyEnabled)
+            assertFalse(AgentUiFlags.loaded)
+        }
+        AgentUiFlags.clear()
+    }
 }
 
 @OptIn(ExperimentalRoborazziApi::class)
@@ -256,6 +458,7 @@ class AgentToolsShotTest {
     fun allFourSurfacesRenderRtlInArabicAndHaveNoTokenMeter() {
         Lang.en = false
         val approvals = mutableListOf<Pair<String, AgentApprovalChoice>>()
+        val sectionFeed = feed()
         rule.setContent {
             CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
                 ProvideNajeColorTheme(dark = false) {
@@ -266,7 +469,7 @@ class AgentToolsShotTest {
                             .padding(16.dp),
                     ) {
                         AgentTranscriptSection(
-                            feed = feed(),
+                            feed = sectionFeed,
                             flags = AgentUiFlagsSnapshot(
                                 applyPatch = true,
                                 execApprovals = true,
@@ -274,8 +477,13 @@ class AgentToolsShotTest {
                                 checkpoints = true,
                                 planMode = true,
                             ),
-                            onApprovalDecision = { approval, choice -> approvals.add(approval.id to choice) },
-                            onRewind = {},
+                            // The real flow confirms on the feed only after the server
+                            // acknowledges; the test drives that confirmation directly.
+                            onApprovalDecision = { approval, choice ->
+                                approvals.add(approval.id to choice)
+                                sectionFeed.decideApproval(approval.id, choice)
+                            },
+                            onRewind = { true },
                         )
                     }
                 }
@@ -328,7 +536,7 @@ class AgentToolsShotTest {
                         AgentTranscriptSection(
                             feed = feed(),
                             flags = AgentUiFlagsSnapshot(checkpoints = true),
-                            onRewind = {},
+                            onRewind = { true },
                         )
                     }
                 }
@@ -347,5 +555,32 @@ class AgentToolsShotTest {
         rule.onNodeWithText("تأكيد التراجع").assertIsDisplayed()
         rule.onNodeWithText("منستعيد كمان ملفات هذه الجلسة", substring = true).assertIsDisplayed()
         captureScreenRoboImage("screens/agent-tool-ui-rewind.png")
+    }
+
+    @Test
+    fun approvalSendingDisablesButtonsAndFailureShowsError() {
+        Lang.en = false
+        val f = feed()
+        f.markDecisionSending("appr_preview")
+        rule.setContent {
+            CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
+                ProvideNajeColorTheme(dark = false) {
+                    Column(Modifier.fillMaxSize().padding(16.dp)) {
+                        AgentTranscriptSection(
+                            feed = f,
+                            flags = AgentUiFlagsSnapshot(execApprovals = true),
+                            onRewind = { true },
+                        )
+                    }
+                }
+            }
+        }
+        rule.waitForIdle()
+        rule.onNodeWithTag("agent-approval-sending").assertExists()
+        rule.onNodeWithText("السماح مرة").assertIsNotEnabled()
+        f.failDecision("appr_preview", "تعذّر إرسال قرارك حالياً. أعد المحاولة.")
+        rule.waitForIdle()
+        rule.onNodeWithTag("agent-approval-error").assertExists()
+        rule.onNodeWithText("السماح مرة").assertIsEnabled()
     }
 }

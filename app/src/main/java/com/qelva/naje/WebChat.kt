@@ -1567,21 +1567,19 @@ fun WebChatScreen(preview: Boolean, type: String, draft: String = "", sample: Li
                                 agentFeed.decideApproval(approval.id, choice)
                                 if (!preview) scope.launch {
                                     if (!AgentToolApi.decideApproval(approval.id, choice)) {
+                                        agentFeed.revertApproval(approval.id)
                                         android.widget.Toast.makeText(ctx, if (Lang.en) "Could not send the decision right now." else "تعذّر إرسال قرارك حالياً.", android.widget.Toast.LENGTH_SHORT).show()
                                     }
                                 }
                             },
-                            onPlanApprove = { p, text ->
+                            onPlanApprove = { _, _ ->
                                 agentFeed.decidePlan("approved")
-                                if (!preview) scope.launch { AgentToolApi.decidePlan(p, "approved", text) }
                             },
-                            onPlanEdit = { p, text ->
+                            onPlanEdit = { _, text ->
                                 agentFeed.editPlan(text)
-                                if (!preview) scope.launch { AgentToolApi.decidePlan(p, "editing", text) }
                             },
-                            onPlanCancel = { p ->
+                            onPlanCancel = { _ ->
                                 agentFeed.decidePlan("cancelled")
-                                if (!preview) scope.launch { AgentToolApi.decidePlan(p, "cancelled") }
                             },
                             onRewind = { point ->
                                 if (!preview) scope.launch {
@@ -3214,10 +3212,29 @@ fun playSample(voice: String) { runCatching { samplePlayer?.release(); samplePla
 }
 
 /** web MessageBubble: documentData.pdfBase64 → PDF file, textBody → text file. Returns file:// paths for MediaItem. */
-fun docFiles(ctx: android.content.Context, d: JSONObject?): List<String> { if (d == null) return emptyList(); val dir = java.io.File(ctx.cacheDir, "docs").apply { mkdirs() }; val out = mutableListOf<String>()
-    d.optString("pdfBase64").takeIf { it.length > 20 }?.let { b -> val f = java.io.File(dir, (d.optString("filename").ifBlank { "NajeAI_Document.pdf" }).substringBeforeLast('.') + ".pdf"); f.writeBytes(android.util.Base64.decode(b.substringAfter(","), 0)); out += "file://" + f.path }
-    d.optString("textBody").takeIf { it.isNotBlank() }?.let { t -> val f = java.io.File(dir, d.optString("filename").ifBlank { "naje.txt" }); f.writeText(t); out += "file://" + f.path }
-    return out }
+fun docFiles(ctx: android.content.Context, d: JSONObject?): List<String> {
+    if (d == null) return emptyList()
+    val dir = java.io.File(ctx.cacheDir, "docs")
+    val out = mutableListOf<String>()
+    d.optString("pdfBase64").takeIf { it.length > 20 }?.let { b ->
+        val base = sanitizeArtifactFileName(d.optString("filename").ifBlank { "NajeAI_Document.pdf" }, "NajeAI_Document.pdf")
+        val pdfName = if (base.endsWith(".pdf", ignoreCase = true)) base else base.substringBeforeLast('.', base) + ".pdf"
+        val f = runCatching { resolveSafeFile(dir, pdfName) }.getOrNull() ?: return@let
+        runCatching {
+            f.writeBytes(android.util.Base64.decode(b.substringAfter(",", b), 0))
+            out += "file://" + f.path
+        }
+    }
+    d.optString("textBody").takeIf { it.isNotBlank() }?.let { t ->
+        val name = sanitizeArtifactFileName(d.optString("filename").ifBlank { "naje.txt" }, "naje.txt")
+        val f = runCatching { resolveSafeFile(dir, name) }.getOrNull() ?: return@let
+        runCatching {
+            f.writeText(t)
+            out += "file://" + f.path
+        }
+    }
+    return out
+}
 
 /** web handleExportChatToPDF: the whole conversation as a PDF, opened via the share sheet. */
 fun exportChatPdf(ctx: android.content.Context, msgs: List<Msg>, title: String) {

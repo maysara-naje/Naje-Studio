@@ -1690,10 +1690,15 @@ private fun NajeComputerDesktopScreen(
                                 approval = approval,
                                 onDark = true,
                                 onDecision = { choice ->
+                                    val previous = session
                                     session = session?.let { s ->
                                         s.copy(execApprovals = s.execApprovals.map { if (it.id == approval.id) it.copy(decided = choice) else it })
                                     }
-                                    scope.launch { AgentToolApi.decideApproval(approval.id, choice) }
+                                    scope.launch {
+                                        if (!AgentToolApi.decideApproval(approval.id, choice)) {
+                                            session = previous
+                                        }
+                                    }
                                 },
                             )
                         }

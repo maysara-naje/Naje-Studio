@@ -159,6 +159,26 @@ class AgentToolUiTest {
     }
 
     @Test
+    fun revertApprovalClearsOptimisticDecision() {
+        val feed = AgentActivityFeed()
+        feed.ingest(
+            JSONObject(
+                """{"type":"approval.needed","approval":{"id":"a9","kind":"exec","summary":"الأمر ينتظر موافقتك","command":"ls"}}""",
+            ),
+        )
+        assertEquals(1, feed.approvals.size)
+        feed.decideApproval("a9", AgentApprovalChoice.ONCE)
+        assertEquals(AgentApprovalChoice.ONCE, feed.approvals[0].decided)
+        feed.revertApproval("a9")
+        assertNull(feed.approvals[0].decided)
+        val row = feed.rows.firstOrNull { it.id == "a9" }
+        if (row != null) {
+            assertEquals(AgentToolStatus.RUNNING, row.status)
+            assertNull(row.endedAt)
+        }
+    }
+
+    @Test
     fun ordinaryDataEventsDoNotRenderFakeApprovalCards() {
         val feed = AgentActivityFeed()
         feed.ingest(JSONObject("""{"type":"progress","data":{"percent":42,"path":"src/a.ts"}}"""))

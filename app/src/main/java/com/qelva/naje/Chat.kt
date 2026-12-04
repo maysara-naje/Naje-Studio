@@ -170,7 +170,7 @@ fun ChatScreen(preview: Boolean, draft: String = "", sample: List<Msg> = emptyLi
                 linkedMid = chatDoc.optString("missionId").takeIf { it.isNotBlank() }
                 chatDoc.optJSONArray("sources")?.let { a ->
                     agentSources.clear()
-                    (0 until a.length()).forEach { agentSources.add(a.getJSONObject(it)) }
+                    (0 until a.length()).forEach { i -> a.optJSONObject(i)?.let { agentSources.add(it) } }
                 }
             }
         }
@@ -223,6 +223,8 @@ fun ChatScreen(preview: Boolean, draft: String = "", sample: List<Msg> = emptyLi
     val held = remember { mutableStateListOf<String>() }
     var workerId by remember { mutableStateOf<String?>(null) }
     var turnJob by remember { mutableStateOf<kotlinx.coroutines.Job?>(null) }
+    var missionPollJob by remember { mutableStateOf<kotlinx.coroutines.Job?>(null) }
+    val remoteChatMutex = remember { kotlinx.coroutines.sync.Mutex() }
     LaunchedEffect(busy, detached) { ChatBusy.generating = busy && !detached }
     val attachments = remember { mutableStateListOf<Attachment>() }
     val attachProg = remember { mutableStateMapOf<Long, Float>() }
@@ -309,7 +311,7 @@ fun ChatScreen(preview: Boolean, draft: String = "", sample: List<Msg> = emptyLi
             extractComputerSessionId(m)?.let { MsgExtrasStore.setComputerSessionId(msg.id, it) }
             val restoredSites = SearchSourcesStore.restoreFromMessageJson(ctx, rid, msg.id, msg.remoteId, msg.text, m)
             if (restoredSites > 0) msg.copy(searches = restoredSites) else msg
-        }); restoreReactions(r, msgs) }.onFailure { attachErr = tr(R.string.s_0a51d9d6, it.message) }
+        }); restoreReactions(r, msgs) }.onFailure { it.rethrowIfJobCancelled(); attachErr = tr(R.string.s_0a51d9d6, userFacingError(it)) }
         loading = false } }
     val chatType = studio?.id ?: "chat"
     SideEffect {
@@ -334,9 +336,25 @@ fun ChatScreen(preview: Boolean, draft: String = "", sample: List<Msg> = emptyLi
             SearchSourcesStore.persistChat(ctx, activeId, msgs)
         }
     }
+    suspend fun ensureRemoteChat(type: String, title: String): String? {
+        remoteId?.let { return it }
+        remoteChatMutex.lock()
+        try {
+            remoteId?.let { return it }
+            val id = runCatchingCancellable {
+                Backend.newChat(type, title.take(40).ifBlank { type })
+            }.getOrNull() ?: return null
+            remoteId = id
+            return id
+        } finally {
+            remoteChatMutex.unlock()
+        }
+    }
     suspend fun remote(role: String, text: String, extra: JSONObject? = null): String? { if (preview || (text.isBlank() && extra == null)) return null
-        return runCatching { val id = remoteId ?: Backend.newChat(chatType, (studio?.name?.let { "$it: " } ?: "") + text.ifBlank { studio?.name ?: "chat" }.take(40)).also { remoteId = it }
-            Backend.saveMessage(id, role, text, extra).also { Backend.touchChat(id, null) } }.getOrNull() }
+        return runCatchingCancellable {
+            val id = ensureRemoteChat(chatType, (studio?.name?.let { "$it: " } ?: "") + text.ifBlank { studio?.name ?: "chat" }.take(40)) ?: return@runCatchingCancellable null
+            Backend.saveMessage(id, role, text, extra).also { Backend.touchChat(id, null) }
+        }.getOrNull() }
 
     fun attachOneUri(u: Uri, retryId: Long? = null) {
         val max = 25 * 1024 * 1024
@@ -397,18 +415,19 @@ fun ChatScreen(preview: Boolean, draft: String = "", sample: List<Msg> = emptyLi
                     workspaceId = newWs
                     if (newWs.isNotBlank()) {
                         scope.launch {
-                            val cid = remoteId ?: Backend.newChat("developer", a.name.take(40)).also { rId -> remoteId = rId }
-                            runCatching { Backend.fsPatch("chats", cid, JSONObject().put("workspaceId", newWs)) }
+                            val cid = ensureRemoteChat("developer", a.name.take(40))
+                            if (cid != null) runCatchingCancellable { Backend.fsPatch("chats", cid, JSONObject().put("workspaceId", newWs)) }
                         }
                     }
                     attachments.removeAt(j)
                     msgs.add(Msg("assistant", tr(R.string.m_unpacked, a.name, it.optInt("fileCount"))))
                     Haptic.confirm(view)
                 }.onFailure {
+                    it.rethrowIfJobCancelled()
                     attachProg.remove(id); attachBytes.remove(id)
-                    attachErr = tr(R.string.s_30006d37, it.message)
+                    attachErr = tr(R.string.s_30006d37, userFacingError(it))
                     val j = attachments.indexOfFirst { it.id == id }
-                    if (j >= 0) attachments[j] = attachments[j].copy(loading = false, error = humanError(it))
+                    if (j >= 0) attachments[j] = attachments[j].copy(loading = false, error = userFacingError(it))
                 }
                 return@launch
             }
@@ -429,21 +448,22 @@ fun ChatScreen(preview: Boolean, draft: String = "", sample: List<Msg> = emptyLi
                     val ex = it.optJSONObject("item")?.optString("excerpt").orEmpty()
                     if (textBody != null) sourceSnips.add(name to textBody.take(12_000))
                     else if (ex.isNotBlank()) sourceSnips.add(name to ex)
-                    workspaceId?.let { ws -> scope.launch { val cid = remoteId ?: Backend.newChat("source", name.take(40)).also { remoteId = it }; runCatching { Backend.fsPatch("chats", cid, JSONObject().put("workspaceId", ws)) } } }
+                    workspaceId?.let { ws -> scope.launch { val cid = ensureRemoteChat("source", name.take(40)); if (cid != null) runCatchingCancellable { Backend.fsPatch("chats", cid, JSONObject().put("workspaceId", ws)) } } }
                     attachments.removeAt(j)
                     attachNames.add(name)
                     Haptic.confirm(view)
                 }.onFailure {
+                    it.rethrowIfJobCancelled()
                     attachProg.remove(id); attachBytes.remove(id)
-                    attachErr = tr(R.string.s_600af7bb, it.message)
+                    attachErr = tr(R.string.s_600af7bb, userFacingError(it))
                     val j = attachments.indexOfFirst { it.id == id }
-                    if (j >= 0) attachments[j] = attachments[j].copy(loading = false, error = humanError(it))
+                    if (j >= 0) attachments[j] = attachments[j].copy(loading = false, error = userFacingError(it))
                 }
                 return@launch
             }
             // Real server upload with live bytes sent / total progress before enabling Send.
             attachErr = null
-            val upRes = runCatching {
+            val upRes = runCatchingCancellable {
                 Backend.uploadFileWithProgress(name, mime, bytes, purpose = studio?.id ?: "chat") { sent, total ->
                     val frac = if (total > 0L) (0.12f + 0.88f * (sent.toFloat() / total.toFloat())).coerceIn(0.12f, 0.99f) else -1f
                     parent.launch(kotlinx.coroutines.Dispatchers.Main.immediate) {
@@ -459,7 +479,8 @@ fun ChatScreen(preview: Boolean, draft: String = "", sample: List<Msg> = emptyLi
             if (j < 0) return@launch
             val uploaded = upRes.getOrNull()
             if (uploaded == null) {
-                val errTxt = humanError(upRes.exceptionOrNull() ?: Exception("upload_failed"))
+                upRes.exceptionOrNull()?.rethrowIfJobCancelled()
+                val errTxt = userFacingError(upRes.exceptionOrNull() ?: Exception("upload_failed"))
                 attachErr = errTxt
                 attachments[j] = attachments[j].copy(loading = false, error = errTxt)
                 return@launch
@@ -483,13 +504,14 @@ fun ChatScreen(preview: Boolean, draft: String = "", sample: List<Msg> = emptyLi
         val ws = workspaceId ?: return
         if (preview || snapId.isBlank()) return
         scope.launch {
-            runCatching {
+            runCatchingCancellable {
                 Backend.call("/api/developer/rollback", JSONObject().put("workspaceId", ws).put("snapshotId", snapId))
             }.onSuccess {
                 msgs.add(Msg("assistant", it.optString("message").ifBlank { tr(R.string.dv_rolled) }, kind = "note"))
                 persist()
             }.onFailure { e ->
-                android.widget.Toast.makeText(ctx, humanError(e), android.widget.Toast.LENGTH_SHORT).show()
+                e.rethrowIfJobCancelled()
+                android.widget.Toast.makeText(ctx, userFacingError(e), android.widget.Toast.LENGTH_SHORT).show()
             }
         }
     }
@@ -594,17 +616,16 @@ fun ChatScreen(preview: Boolean, draft: String = "", sample: List<Msg> = emptyLi
                 endSt = if (parsed.ok) "done" else "failed"
                 if (parsed.ok) Haptic.confirm(view)
             } catch (e: Throwable) {
+                e.rethrowIfJobCancelled()
                 endSt = "failed"
-                val ins = Insufficient.of(e) ?: Insufficient.parse(e.message)
+                val billed = chatBillingAction(e)
+                applyChatBillingSideEffects(billed)
                 when {
-                    ins != null -> {
+                    billed.insufficient != null -> {
                         runCatching { Haptic.reject(view) }
-                        PayGate.reason = ins
-                        msgs.add(ins.toMsg())
+                        msgs.add(billed.insufficient.toMsg())
                     }
-                    (e as? ApiError)?.code == 402 || e.message?.contains("feature_locked") == true -> {
-                        PayGate.show = true
-                    }
+                    billed.locked -> { }
                     else -> {
                         msgs.add(Msg("assistant", devSandboxErrorMessage(e), kind = "error"))
                     }
@@ -628,6 +649,11 @@ fun ChatScreen(preview: Boolean, draft: String = "", sample: List<Msg> = emptyLi
             }
         }
     }
+    fun pullHeld(): String {
+        val pendingHeld = drainHeldText(held)
+        held.clear(); clearPendingUsers()
+        return pendingHeld
+    }
     fun send(text: String, again: Boolean = false) {
         val raw = text.trim(); if (raw.isEmpty()) return
         SessionGreeting.shown = true
@@ -645,26 +671,41 @@ fun ChatScreen(preview: Boolean, draft: String = "", sample: List<Msg> = emptyLi
             msgs.add(Msg("user", t, kind = "pending")); input = ""
             if (preview) return
             scope.launch {
-                val action = runCatching { Backend.v1("/decide", JSONObject().put("task", "interrupt").put("text", t)).optString("action") }.getOrNull() ?: "steer"
+                val action = runCatchingCancellable { Backend.v1("/decide", JSONObject().put("task", "interrupt").put("text", t)).optString("action") }.getOrNull() ?: "steer"
                 val running = workerId?.let { id -> BgTasks.items.firstOrNull { it.id == id && it.status == "running" } }
                 when (action) {
                     "stop" -> {
                         stopReq = true
                         held.clear(); clearPendingUsers(); detached = false
-                        liveMission?.let { mid -> runCatching { Backend.call("/api/agent/missions/$mid/cancel", JSONObject()) }
-                            .onFailure { runCatching { Backend.call("/api/agent/steer", JSONObject().put("missionId", mid).put("text", t).put("mode", "interrupt")) } } }
+                        liveMission?.let { mid ->
+                            runCatchingCancellable { Backend.call(agentMissionCancelPath(mid), JSONObject()) }
+                                .onFailure { e ->
+                                    e.rethrowIfJobCancelled()
+                                    android.widget.Toast.makeText(ctx, userFacingError(e), android.widget.Toast.LENGTH_SHORT).show()
+                                }
+                        }
                         running?.id?.let { BgTasks.finish(it, "cancelled") }
                         turnJob?.cancel()
+                        missionPollJob?.cancel()
                         liveMission = null; activeMissionTitle = ""; activeMissionLiveStatus = ""; cancellingMission = false
                         busy = false
+                        stopReq = false
                     }
                     else -> {
-                        val holdJob = studio?.id == "agent" && (detached || liveMission != null)
-                        if (holdJob) held.add(t)
-                        else {
-                            held.add(t)
-                            steer.add(t)
-                            liveMission?.let { mid -> runCatching { Backend.call("/api/agent/steer", JSONObject().put("missionId", mid).put("text", t)) } }
+                        held.add(t)
+                        steer.add(t)
+                        liveMission?.let { mid ->
+                            runCatchingCancellable {
+                                val doc = Backend.fsGet("autonoma_missions", mid)
+                                Backend.fsPatch("autonoma_missions", mid, persistSteerPatch(doc?.optJSONArray("steer"), t))
+                            }.onFailure { e ->
+                                e.rethrowIfJobCancelled()
+                                android.widget.Toast.makeText(
+                                    ctx,
+                                    if (Lang.en) "Couldn't apply that to the running task." else "ما قدرنا نطبّق توجيهك عالشغل الجاري.",
+                                    android.widget.Toast.LENGTH_SHORT,
+                                ).show()
+                            }
                         }
                     }
                 }
@@ -674,7 +715,7 @@ fun ChatScreen(preview: Boolean, draft: String = "", sample: List<Msg> = emptyLi
         if (!preview && studio?.id == "agent" && SpendGuard.holdFirst { send(raw) }) return
         if (qMsg != null) quote = null
         val pending = attachments.toList(); attachments.clear(); val names = attachNames.toList(); if (studio?.id != "source") attachNames.clear()
-        val fileBody = pending.mapNotNull { fileExcerpt(it.name, it.mime, it.bytes) }.joinToString("\n\n").take(16000)
+        val fileBody = pending.mapNotNull { attachmentMemoryNote(it) }.joinToString("\n\n").take(16000)
         if (!again) msgs.add(Msg("user", raw.substringBefore("\n\n[files]\n") + if (names.isNotEmpty() && studio?.id != "source") tr(R.string.s_9f4a9fe9) + names.joinToString(tr(R.string.s_8a78cc5f)) else "", quote = qMsg?.text?.take(140), quoteId = qMsg?.id, fileBody = fileBody))
         input = ""; busy = true; liveToolLabel = ""
         turnJob = scope.launch {
@@ -683,6 +724,18 @@ fun ChatScreen(preview: Boolean, draft: String = "", sample: List<Msg> = emptyLi
             val section = studio?.id ?: "chat"
             var track = false
             var endStatus = "done"
+            var handedOffToMission = false
+            var ended = false
+            fun endTurn(ok: Boolean) {
+                if (ended || handedOffToMission) return
+                ended = true
+                liveToolLabel = ""
+                busy = false
+                detached = false
+                persist()
+                val pendingHeld = pullHeld()
+                if (ok && pendingHeld.isNotBlank()) send(pendingHeld, again = true)
+            }
             try {
             track = true; workerId = liveId; WorkLive.begin(liveId); BgTasks.start(liveId, section, t.take(140))
             // Reaction-only turn (t448u): Naje Lite judges (structured output) that this message needs no written reply → one emoji, no text.
@@ -691,7 +744,7 @@ fun ChatScreen(preview: Boolean, draft: String = "", sample: List<Msg> = emptyLi
                 Converse.turn(studio?.id ?: "chat", hist, listOf(t))?.takeIf { it.silent }?.reaction?.let { e ->
                     val um = msgs.last(); val rid = remote("user", t, JSONObject().put("reaction", e).put("reactedBy", "naje"))
                     val i = msgs.indexOfFirst { it.id == um.id }; val m2 = um.copy(remoteId = rid); if (i >= 0) msgs[i] = m2; Reactions.map[m2.id] = e
-                    busy = false; return@launch }
+                    endTurn(false); return@launch }
             }
             remote("user", t)
             val effMode = if (autoMode != null && mode == autoMode) {
@@ -707,7 +760,7 @@ fun ChatScreen(preview: Boolean, draft: String = "", sample: List<Msg> = emptyLi
             if (isBuild || isUiDesign) {
                 // Dedicated website endpoints:
                 // - Naje Build ("build"): POST /api/generate {type:"ui", mode:"build"|"plan"} -> server routes to Next.js runChatBuild (/v1/build/projects)
-                // - UI Design ("uidesign"): POST /api/generate {type:"ui", stack:"html", mode:"build"|"plan"} -> pure interactive HTML UI Designer + /api/ui/sandbox-validate
+                // - UI Design ("uidesign"): POST /api/generate {type:"ui", stack:"html", mode:"build"|"plan"} -> pure interactive HTML UI Designer
                 val live = Msg("assistant", ""); msgs.add(live); var cur = live; val acc = StringBuilder(); val thought = StringBuilder(); val media = mutableListOf<String>()
                 var curCost: Double? = null; var curTokIn: Int? = null; var curTokOut: Int? = null; var curCostInfo: ReplyCost? = null; var thinkAt = 0L; var thinkDone = false; var curThinkMs: Long? = null
                 var stopIns: Insufficient? = null; var streamUsage: JSONObject? = null
@@ -793,7 +846,7 @@ fun ChatScreen(preview: Boolean, draft: String = "", sample: List<Msg> = emptyLi
                         }
                         if (najeComputer.enabled) put("najeComputer", true)
                     }
-                runCatching {
+                runCatchingCancellable {
                     Backend.sse("/api/generate", genBody, if (isBuild) 1500L else Backend.SSE_CAP_S) { ev ->
                         WorkLive.ingest(ev, liveId)
                         SearchSourcesStore.ingestEvent(ev, msgId = cur.id, liveKey = liveId)
@@ -892,17 +945,18 @@ fun ChatScreen(preview: Boolean, draft: String = "", sample: List<Msg> = emptyLi
                         media += findMedia(ev); upd()
                     }
                 }.onFailure { e ->
+                    e.rethrowIfJobCancelled()
                     endStatus = "failed"
-                    val ins = Insufficient.of(e) ?: Insufficient.parse(e.message)
-                    if (ins != null) {
+                    val billed = chatBillingAction(e)
+                    applyChatBillingSideEffects(billed)
+                    if (billed.insufficient != null) {
                         runCatching { Haptic.reject(view) }
-                        PayGate.reason = ins
                         if (isBuild) BuildPub.markBuildFailed()
                         val i = msgs.indexOfFirst { it.id == cur.id }
-                        if (acc.isEmpty() && media.isEmpty() && i >= 0) { cur = ins.toMsg(); msgs[i] = cur } else msgs.add(ins.toMsg())
-                    } else if ((e as? ApiError)?.code == 402 || e.message?.contains("feature_locked") == true) {
+                        if (acc.isEmpty() && media.isEmpty() && i >= 0) { cur = billed.insufficient.toMsg(); msgs[i] = cur } else msgs.add(billed.insufficient.toMsg())
+                    } else if (billed.locked) {
                         if (isBuild) BuildPub.markBuildFailed()
-                        msgs.remove(cur); PayGate.show = true
+                        msgs.remove(cur)
                     } else {
                         val realErr = realBuildServerError(e)
                         serverErrEvent = true
@@ -1008,11 +1062,6 @@ fun ChatScreen(preview: Boolean, draft: String = "", sample: List<Msg> = emptyLi
                     if (extractedHtml != null) {
                         BuildPub.remember(ctx, pubKeyNow, extractedHtml, shellMeta?.title)
                         shellMeta?.preview?.takeIf { it.startsWith("http") }?.let { BuildView.url = it }
-                        if (isUiDesign && !isPlanMode && stopIns == null && extractedHtml.length > 200) {
-                            runCatching {
-                                Backend.call("/api/ui/sandbox-validate", JSONObject().put("html", extractedHtml.take(100_000)).put("prompt", "Inspect this HTML for syntax errors, broken tags, script errors and RTL/accessibility issues. Start your answer with PASS or FAIL."))
-                            }
-                        }
                     }
                 }
                 if (acc.isEmpty() && cur.kind != "error" && cur.kind != "insufficient" && media.isEmpty() && stopIns == null && MsgExtrasStore.computerSessionId(cur.id) == null) {
@@ -1026,7 +1075,8 @@ fun ChatScreen(preview: Boolean, draft: String = "", sample: List<Msg> = emptyLi
                     SearchSourcesStore.toJsonArray(cur.id)?.let { put("searchSources", it) }
                 }.takeIf { it.length() > 0 }
                 if (cur.kind != "error" && cur.kind != "insufficient") remote("assistant", acc.toString(), saveExtra)
-                liveToolLabel = ""; busy = false; persist(); return@launch
+                endTurn(endStatus == "done" && stopIns == null && cur.kind != "error" && cur.kind != "insufficient")
+                return@launch
             }
             if (isDeveloper || studio?.id == "source") {
                 // Streaming studios (same endpoints/SSE as web Naje Developer / Naje Source — never fall through to Agent!)
@@ -1048,8 +1098,9 @@ fun ChatScreen(preview: Boolean, draft: String = "", sample: List<Msg> = emptyLi
                     )
                     if (i >= 0) msgs[i] = cur
                 }
-                val imgs = org.json.JSONArray().apply { if (studio?.id != "source" || pending.any { it.isImage }) pending.filter { it.isImage }.take(2).forEach { put(it.dataUrl()) } }
-                val grounded = t
+                val imgs = developerChatImages(pending)
+                val fileNotes = developerChatFileNotes(pending)
+                val grounded = if (fileNotes.isBlank()) t else t + "\n\n" + fileNotes
                 val body = JSONObject().put("prompt", grounded).put("history", history).put("images", imgs).put("workspaceId", ws ?: "")
                     .put("modelTier", if (studio?.id == "source") "lite" else (tier.second ?: "core"))
                 if (isDeveloper) {
@@ -1058,7 +1109,7 @@ fun ChatScreen(preview: Boolean, draft: String = "", sample: List<Msg> = emptyLi
                     if (najeComputer.enabled) body.put("najeComputer", true)
                 }
                 else body.put("allowWeb", mode == tr(R.string.s_ab79fc14)).put("strictLock", strictLock)
-                runCatching { Backend.sse(if (isDeveloper) "/api/developer/chat" else "/api/source/chat", body) { ev ->
+                runCatchingCancellable { Backend.sse(if (isDeveloper) "/api/developer/chat" else "/api/source/chat", body) { ev ->
                     WorkLive.ingest(ev, liveId)
                     SearchSourcesStore.ingestEvent(ev, msgId = cur.id, liveKey = liveId)
                     if (ev.optString("activity") == "surface.activity.searching" && liveToolLabel.isBlank()) {
@@ -1136,10 +1187,10 @@ fun ChatScreen(preview: Boolean, draft: String = "", sample: List<Msg> = emptyLi
                                     }
                                     scope.launch {
                                         val dir = java.io.File(ctx.cacheDir, "docs").apply { mkdirs() }
-                                        val target = java.io.File(dir, fname)
-                                        runCatching {
+                                        val target = runCatching { resolveSafeFile(dir, fname) }.getOrNull() ?: return@launch
+                                        runCatchingCancellable {
                                             kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
-                                                Backend.downloadGet("/api/artifacts/$aid", target)
+                                                Backend.downloadGet(artifactDownloadPath(aid), target)
                                             }
                                         }.onSuccess { f ->
                                             media += "file://" + f.path
@@ -1159,11 +1210,11 @@ fun ChatScreen(preview: Boolean, draft: String = "", sample: List<Msg> = emptyLi
                             .put("textBody", md.optString("content"))
                         media += sourceDocFiles(ctx, asDoc)
                     }
-                    ev.optJSONObject("surfaceWork")?.let { w -> acc.append("\n" + (w.optString("error").ifBlank { tr(R.string.m_surface, w.optString("op"), w.optString("status")) }) + "\n")
-                        w.optString("jobId").takeIf { it.isNotBlank() }?.let { jid -> scope.launch { runCatching { Backend.pollJob(jid, true) {} }.onSuccess { media += findMedia(it); upd() } } } }
+                    ev.optJSONObject("surfaceWork")?.let { w -> acc.append("\n" + (userFacingText(w.optString("error")).ifBlank { tr(R.string.m_surface, w.optString("op"), w.optString("status")) }) + "\n")
+                        w.optString("jobId").takeIf { it.isNotBlank() }?.let { jid -> scope.launch { runCatchingCancellable { Backend.pollJob(jid, true) {} }.onSuccess { media += findMedia(it); upd() } } } }
                     ev.optJSONObject("mediaAccess")?.let { m ->
                         if (m.has("balanceAfter")) m.optDouble("balanceAfter").takeIf { !it.isNaN() }?.let { LiveBalance.set(it) }
-                        m.optString("error").takeIf { m.optBoolean("blocked") && it.isNotBlank() }?.let { acc.append("\n$it\n") }
+                        m.optString("error").takeIf { m.optBoolean("blocked") && it.isNotBlank() }?.let { acc.append("\n${userFacingText(it)}\n") }
                     }
                     ev.optJSONObject("computerUse")?.let { cuJson ->
                         val cu = ComputerUseData.fromJson(cuJson)
@@ -1175,25 +1226,25 @@ fun ChatScreen(preview: Boolean, draft: String = "", sample: List<Msg> = emptyLi
                     BotComputerUseFeed.ingestChatEvent(ev, cur.id, extractComputerSessionId(ev))
                     media += findMedia(ev); upd() } }
                     .onFailure { e ->
+                        e.rethrowIfJobCancelled()
                         endStatus = "failed"
-                        val ins = Insufficient.of(e) ?: Insufficient.parse(e.message)
-                        if (ins != null) {
+                        val billed = chatBillingAction(e)
+                        applyChatBillingSideEffects(billed)
+                        if (billed.insufficient != null) {
                             runCatching { Haptic.reject(view) }
-                            PayGate.reason = ins
                             val i = msgs.indexOfFirst { it.id == cur.id }
                             if (acc.isEmpty() && media.isEmpty() && streamDocData == null && i >= 0) {
-                                cur = ins.toMsg()
+                                cur = billed.insufficient.toMsg()
                                 msgs[i] = cur
                             } else {
-                                msgs.add(ins.toMsg())
+                                msgs.add(billed.insufficient.toMsg())
                             }
-                        } else if ((e as? ApiError)?.code == 402 || e.message?.contains("feature_locked") == true) {
+                        } else if (billed.locked) {
                             msgs.remove(cur)
-                            PayGate.show = true
                         } else if (acc.isEmpty() && media.isEmpty() && streamDocData == null) {
                             val i = msgs.indexOfFirst { it.id == cur.id }
                             if (i >= 0) {
-                                cur = cur.copy(text = humanError(e), kind = "error")
+                                cur = cur.copy(text = userFacingError(e), kind = "error")
                                 msgs[i] = cur
                             }
                         }
@@ -1229,19 +1280,21 @@ fun ChatScreen(preview: Boolean, draft: String = "", sample: List<Msg> = emptyLi
                     }
                 }.takeIf { it.length() > 0 }
                 if (cur.kind != "error" && cur.kind != "insufficient") remote("assistant", acc.toString(), saveExtra)
-                liveToolLabel = ""; busy = false; persist(); return@launch
+                endTurn(endStatus == "done" && stopIns == null && cur.kind != "error" && cur.kind != "insufficient")
+                return@launch
             }
-            var handedOffToMission = false
             if (studio?.id == "agent" && !preview) {
                 scope.launch {
-                    val updated = runCatching { recordAgentDirectiveIfNeeded(t, agentMemory) }.getOrNull()
+                    val updated = runCatchingCancellable { recordAgentDirectiveIfNeeded(t, agentMemory) }.getOrNull()
                     if (updated != null) agentMemory = updated
                 }
             }
             val sources = compactSources(agentSources.toList(), tr(R.string.ag_sources)).apply {
                 msgs.dropLast(1).filter { it.fileBody.isNotBlank() }.takeLast(4).forEach { m -> put(JSONObject().put("title", "earlier-file").put("type", "file").put("snippet", m.fileBody.take(8000))) }
-                pending.forEach { a -> put(JSONObject().put("title", a.name).put("type", if (a.isImage) "image" else "file")
-                .put("snippet", if (a.isText) a.bytes.decodeToString().take(12_000) else tr(R.string.s_94598afb, a.name, a.mime, a.bytes.size / 1024))) } }
+                pending.forEach { a ->
+                    put(attachmentAsSource(a, tr(R.string.s_94598afb, a.name, a.mime, a.bytes.size / 1024)))
+                }
+            }
             val sourceManifest = JSONArray().apply {
                 agentSources.forEach { s -> put(JSONObject().put("id", s.optString("id")).put("title", s.optString("title")).put("type", s.optString("type", "file"))) }
             }
@@ -1256,11 +1309,12 @@ fun ChatScreen(preview: Boolean, draft: String = "", sample: List<Msg> = emptyLi
                     }
                 })
             val autoExec = isAgent && effMode != tr(R.string.s_b9dae952)
-            val turnCall = runCatching {
+            val turnCall = runCatchingCancellable {
                 if (isAgent) agentChatTurn(msgs, remoteId, autoExec, c, agentMemory, najeComputer = najeComputer.enabled)
                 else Backend.chatTurn(msgs, tier.second, c, agentMemory, najeComputer = najeComputer.enabled)
             }
             turnCall.onSuccess { j ->
+                applyLiveBalanceFromPayload(j)
                 val turnCuJson = j.optJSONObject("computerUse")
                     ?: j.optJSONObject("result")?.optJSONObject("computerUse")
                     ?: j.optJSONObject("turn")?.optJSONObject("computerUse")
@@ -1299,16 +1353,41 @@ fun ChatScreen(preview: Boolean, draft: String = "", sample: List<Msg> = emptyLi
                     busy = true
                     handedOffToMission = true
                     persist()
-                    scope.launch {
+                    missionPollJob?.cancel()
+                    missionPollJob = scope.launch {
+                        var pollCleaned = false
+                        fun cleanupPoll(status: String, sendHeld: Boolean, lost: Boolean) {
+                            if (pollCleaned) return
+                            pollCleaned = true
+                            BgTasks.finish(serverMissionId, status)
+                            if (liveMission == serverMissionId) {
+                                liveMission = null; activeMissionTitle = ""; activeMissionLiveStatus = ""; cancellingMission = false
+                                detached = false; busy = false
+                            }
+                            persist()
+                            if (lost) {
+                                msgs.add(Msg("assistant", if (Lang.en) "Lost contact with the running task. Check your connection and try again." else "انقطع الاتصال بالمهمة الجارية. تأكد من الشبكة وجرّب مرة ثانية.", "error"))
+                            }
+                            val pendingHeld = pullHeld()
+                            if (sendHeld && pendingHeld.isNotBlank()) send(pendingHeld, again = true)
+                        }
+                        var pollCancelled = false
+                        try {
                         WorkLive.begin(serverMissionId)
                         BgTasks.start(serverMissionId, "build", activeMissionTitle, stop = {
                             stopReq = true
-                            runCatching { Backend.call("/api/agent/missions/$serverMissionId/cancel", JSONObject()) }
+                            runCatchingCancellable { Backend.call(agentMissionCancelPath(serverMissionId), JSONObject()) }
                         })
                         var misses = 0
                         while (liveMission == serverMissionId) {
-                            val d = runCatching { Backend.fsGet("autonoma_missions", serverMissionId) }.getOrNull()
-                            if (d == null) { if (++misses > 40) break; kotlinx.coroutines.delay(4000); continue }
+                            val d = runCatchingCancellable { Backend.fsGet("autonoma_missions", serverMissionId) }.getOrNull()
+                            if (d == null) {
+                                if (++misses > 40) {
+                                    cleanupPoll("failed", sendHeld = false, lost = true)
+                                    break
+                                }
+                                kotlinx.coroutines.delay(4000); continue
+                            }
                             misses = 0
                             if (!d.has("_id")) d.put("_id", serverMissionId)
                             extractComputerSessionId(d)?.let { MsgExtrasStore.setComputerSessionId(launchMsg.id, it) }
@@ -1396,26 +1475,35 @@ fun ChatScreen(preview: Boolean, draft: String = "", sample: List<Msg> = emptyLi
                                         msgs.add(Msg("assistant", summary, media = artMedia))
                                     }
                                 }
-                                BgTasks.finish(serverMissionId, when (stNow) { "completed" -> "done"; "cancelled" -> "cancelled"; else -> "failed" })
-                                liveMission = null; activeMissionTitle = ""; activeMissionLiveStatus = ""; cancellingMission = false
-                                val pendingHeld = held.joinToString("\n").trim()
-                                held.clear(); clearPendingUsers()
-                                detached = false; busy = false
-                                persist()
-                                if (stNow == "completed" && pendingHeld.isNotBlank()) send(pendingHeld, again = true)
+                                cleanupPoll(
+                                    when (stNow) { "completed" -> "done"; "cancelled" -> "cancelled"; else -> "failed" },
+                                    sendHeld = stNow == "completed",
+                                    lost = false,
+                                )
                                 break
                             }
                             kotlinx.coroutines.delay(2500)
+                        }
+                        } catch (e: kotlinx.coroutines.CancellationException) {
+                            pollCancelled = true
+                            throw e
+                        } catch (e: Throwable) {
+                            e.rethrowIfJobCancelled()
+                            cleanupPoll("failed", sendHeld = false, lost = true)
+                        } finally {
+                            if (!pollCleaned && !pollCancelled && liveMission == serverMissionId) {
+                                cleanupPoll("failed", sendHeld = false, lost = true)
+                            }
                         }
                     }
                     return@onSuccess
                 }
                 when (r.optString("type")) {
-                    "clarification" -> { val q = r.optJSONArray("suggestedQuickReplies")
+                    "clarification" -> {
                         val qs = r.optJSONArray("questions")?.takeIf { it.length() > 0 }
-                        msgs.add(Msg("assistant", if (qs != null) "" else r.optString("question"), "clarify", quick = if (qs != null) emptyList() else (0 until (q?.length() ?: 0)).map { q!!.getString(it) },
+                        msgs.add(Msg("assistant", if (qs != null) "" else r.optString("question"), "clarify", quick = if (qs != null) emptyList() else clarifyQuickReplies(r),
                             proposal = qs?.let { JSONObject().put("questions", it) })) }
-                    "proposal" -> { val p = r.getJSONObject("proposal")
+                    "proposal" -> { val p = turnProposal(r) ?: JSONObject()
                         // Agent missions: show launchMessage and start right away.
                         if (isAgent) {
                             val web = Regex("(?i)(\\b(website|web ?site|landing|page|app|store|shop)\\b|موقع|صفحة|تطبيق|متجر|واجهة)").containsMatchIn(t)
@@ -1436,9 +1524,9 @@ fun ChatScreen(preview: Boolean, draft: String = "", sample: List<Msg> = emptyLi
                     else -> { val m = Msg("assistant", r.optString("message").ifBlank { outputText(r) }.ifBlank { tr(R.string.s_dbe22575) }, media = media); msgs.add(m)
                         val jobs = jobIds(j.opt("surfaceWork")).ifEmpty { jobIds(j.opt("media")) }
                         jobs.forEach { (jid, surf) -> scope.launch { var cur = m
-                            runCatching { Backend.pollJob(jid, surf) { tick -> val i = msgs.indexOfFirst { it.id == cur.id }; cur = cur.copy(steps = listOf(Step(tr(R.string.s_e54198b0), emptyList(), "running", tick))); if (i >= 0) msgs[i] = cur } }
+                            runCatchingCancellable { Backend.pollJob(jid, surf) { tick -> val i = msgs.indexOfFirst { it.id == cur.id }; cur = cur.copy(steps = listOf(Step(tr(R.string.s_e54198b0), emptyList(), "running", tick))); if (i >= 0) msgs[i] = cur } }
                                 .onSuccess { res -> val found = findMedia(res); MediaLibrary.saveAll(ctx, found, prompt = raw.take(300), source = studio?.id ?: "chat"); val i = msgs.indexOfFirst { it.id == cur.id }; cur = cur.copy(steps = listOf(Step(tr(R.string.s_e54198b0), emptyList(), "done")), media = (cur.media + found).distinct()); if (i >= 0) msgs[i] = cur; persist() }
-                                .onFailure { e -> val i = msgs.indexOfFirst { it.id == cur.id }; cur = cur.copy(steps = listOf(Step(tr(R.string.s_e54198b0), emptyList(), "failed", humanError(e)))); if (i >= 0) msgs[i] = cur } } }
+                                .onFailure { e -> e.rethrowIfJobCancelled(); val i = msgs.indexOfFirst { it.id == cur.id }; cur = cur.copy(steps = listOf(Step(tr(R.string.s_e54198b0), emptyList(), "failed", userFacingError(e)))); if (i >= 0) msgs[i] = cur } } }
                     }
                 }
                 msgs.lastOrNull()?.let { lastM ->
@@ -1449,15 +1537,34 @@ fun ChatScreen(preview: Boolean, draft: String = "", sample: List<Msg> = emptyLi
                     }.takeIf { it.length() > 0 }
                     remote("assistant", lastM.memoryText(), extra)
                 }
-            }.onFailure { endStatus = "failed"; msgs.add(Msg("assistant", humanError(it), "error")) }
-            if (!handedOffToMission) {
-                val pendingHeld = held.joinToString("\n").trim()
-                held.clear(); clearPendingUsers()
-                busy = false; persist()
-                if (endStatus == "done" && pendingHeld.isNotBlank()) send(pendingHeld, again = true)
+            }.onFailure { e ->
+                e.rethrowIfJobCancelled()
+                endStatus = "failed"
+                val billed = chatBillingAction(e)
+                applyChatBillingSideEffects(billed)
+                when {
+                    billed.insufficient != null -> {
+                        runCatching { Haptic.reject(view) }
+                        msgs.add(billed.insufficient.toMsg())
+                    }
+                    billed.locked -> { }
+                    else -> msgs.add(Msg("assistant", userFacingError(e), "error"))
+                }
             }
-            } finally { liveToolLabel = ""; if (track) BgTasks.finish(liveId, endStatus) }
+            if (!handedOffToMission) endTurn(endStatus == "done")
+            } finally {
+                liveToolLabel = ""
+                if (track) BgTasks.finish(liveId, endStatus)
+                if (!handedOffToMission && !ended) {
+                    busy = false
+                    detached = false
+                }
+            }
         }
+    }
+    fun drainHeld(sendIfReady: Boolean) {
+        val pendingHeld = pullHeld()
+        if (sendIfReady && pendingHeld.isNotBlank()) send(pendingHeld, again = true)
     }
 
     suspend fun handBuild(summary: String, ok: Boolean) {
@@ -1479,7 +1586,7 @@ fun ChatScreen(preview: Boolean, draft: String = "", sample: List<Msg> = emptyLi
         activeMissionLiveStatus = mDoc.optString("liveStatus")
         if (st == "executing") {
             WorkLive.begin(mid)
-            BgTasks.start(mid, "build", activeMissionTitle.ifBlank { msgs.lastOrNull { it.role == "user" }?.text?.take(140).orEmpty() }, stop = { stopReq = true; runCatching { Backend.call("/api/agent/missions/$mid/cancel", JSONObject()) } })
+            BgTasks.start(mid, "build", activeMissionTitle.ifBlank { msgs.lastOrNull { it.role == "user" }?.text?.take(140).orEmpty() }, stop = { stopReq = true; runCatchingCancellable { Backend.call(agentMissionCancelPath(mid), JSONObject()) } })
         }
         var cur = msgs.lastOrNull { it.kind == "progress" } ?: Msg("assistant", tr(R.string.bg_running), "progress").also { msgs.add(it) }
         watchMission(mid) { steps, text, kind, media -> val i = msgs.indexOfFirst { it.id == cur.id }
@@ -1505,15 +1612,10 @@ fun ChatScreen(preview: Boolean, draft: String = "", sample: List<Msg> = emptyLi
         handBuild(cur.text, cur.kind == "result") } }
     fun runPlan(m: Msg) {
         val p = m.proposal ?: return; val idx = msgs.indexOf(m)
-        val stepsJ = p.optJSONArray("steps") ?: org.json.JSONArray()
         // Same mission model as web NajeAgent: autonoma_missions doc, statuses waiting_approval → executing → completed|failed.
-        val wsteps = org.json.JSONArray(); val steps = mutableListOf<Step>()
-        for (i in 0 until stepsJ.length()) { val s = stepsJ.getJSONObject(i); val tl = s.optJSONArray("tools") ?: s.optJSONArray("toolCalls") ?: org.json.JSONArray()
-            val tcs = org.json.JSONArray(); for (k in 0 until tl.length()) { val t = tl.getJSONObject(k)
-                tcs.put(JSONObject().put("id", t.optString("id").ifBlank { "tool_${i + 1}_${k + 1}" }).put("name", t.optString("name").ifBlank { t.optString("tool").ifBlank { "creative_writer" } })
-                    .put("title", t.optString("title").ifBlank { t.optString("name", tr(R.string.s_75029f39)) }).put("status", "pending").put("input", t.optJSONObject("inputParams") ?: t.optJSONObject("input") ?: JSONObject())) }
-            wsteps.put(JSONObject().put("id", "step_${i + 1}").put("title", s.optString("title").ifBlank { tr(R.string.s_e0889fd1, i + 1) }).put("description", s.optString("description")).put("status", "pending").put("toolCalls", tcs))
-            steps.add(Step(s.optString("title"), (0 until tcs.length()).map { tcs.getJSONObject(it).optString("title") })) }
+        val built = buildPlanSteps(p.optJSONArray("steps"), { i -> tr(R.string.s_e0889fd1, i) }, tr(R.string.s_75029f39))
+        val wsteps = built.first
+        val steps = built.second.toMutableList()
         val run = Msg("assistant", tr(R.string.s_76d9d83d) + p.optString("missionTitle"), "progress", steps = steps.toList()); msgs.add(run)
         var cur = run; var bgId: String? = null
         fun upd(newSteps: List<Step>, text: String = cur.text, kind: String = cur.kind, media: List<String> = cur.media) {
@@ -1525,21 +1627,24 @@ fun ChatScreen(preview: Boolean, draft: String = "", sample: List<Msg> = emptyLi
         busy = true
         turnJob = scope.launch {
             if (preview) { busy = false; return@launch }
+            stopReq = false
+            var planFinished = false
+            try {
             val userPrompt = msgs.take(idx + 1).filter { it.role == "user" }.joinToString(" | ") { it.text }.ifBlank { p.optString("missionTitle") }
             val bc = p.optJSONObject("brandContext")
             var brand = JSONObject().put("brandName", bc?.optString("brandName") ?: "").put("industry", bc?.optString("industry") ?: "").put("tone", bc?.optString("tone") ?: "")
                 .put("colors", bc?.optJSONArray("colors") ?: org.json.JSONArray())
             val now = System.currentTimeMillis()
-            val missionId = runCatching { Backend.fsCreate("autonoma_missions", JSONObject().put("ownerId", Backend.uid).put("title", p.optString("missionTitle", tr(R.string.s_5028b258)))
+            val missionId = runCatchingCancellable { Backend.fsCreate("autonoma_missions", JSONObject().put("ownerId", Backend.uid).put("title", p.optString("missionTitle", tr(R.string.s_5028b258)))
                 .put("userPrompt", userPrompt).put("status", "waiting_approval").put("estimatedPoints", p.optDouble("totalEstimatedPoints", 0.0)).put("consumedPoints", 0)
                 .put("planSummary", p.optString("planSummary")).put("steps", wsteps).put("artifacts", org.json.JSONArray()).put("auditHistory", org.json.JSONArray()).put("brandContext", brand)
                 .put("decisions", org.json.JSONArray().put(JSONObject().put("at", now).put("choice", "accept_plan").put("reason", p.optString("planSummary").take(280))))
                 .put("checkpoint", JSONObject().put("index", 0).put("title", "accepted").put("at", now)).put("createdAt", now).put("updatedAt", now).put("platform", "android").apply { remoteId?.let { put("chatId", it) } }) }
-                .getOrElse { e -> upd(steps, tr(R.string.s_7237dffe, humanError(e)), "error"); busy = false; persist(); return@launch }
+                .getOrElse { e -> e.rethrowIfJobCancelled(); upd(steps, tr(R.string.s_7237dffe, userFacingError(e)), "error"); busy = false; persist(); return@launch }
             liveMission = missionId
             activeMissionTitle = p.optString("missionTitle", tr(R.string.s_5028b258))
             detached = true
-            bgId = missionId; workerId = missionId; WorkLive.begin(missionId); BgTasks.start(missionId, "build", userPrompt, stop = { stopReq = true; runCatching { Backend.call("/api/agent/missions/$missionId/cancel", JSONObject()) } })
+            bgId = missionId; workerId = missionId; WorkLive.begin(missionId); BgTasks.start(missionId, "build", userPrompt, stop = { stopReq = true; runCatchingCancellable { Backend.call(agentMissionCancelPath(missionId), JSONObject()) } })
             upd(steps.toList())
             remoteId?.let { rid -> runCatching { Backend.fsPatch("chats", rid, JSONObject().put("missionId", missionId).put("updatedAt", now)) } }
             val localMissionDoc = JSONObject().put("_id", missionId).put("title", activeMissionTitle).put("status", "executing").put("steps", wsteps).put("artifacts", JSONArray()).put("brandContext", brand).put("createdAt", now).put("updatedAt", now)
@@ -1549,13 +1654,14 @@ fun ChatScreen(preview: Boolean, draft: String = "", sample: List<Msg> = emptyLi
             write(JSONObject().put("status", "executing"))
             var consumed = 0.0; val allMedia = mutableListOf<String>(); val collectedArtifacts = JSONArray(); val audit = org.json.JSONArray(); val steered = mutableListOf<String>()
             for (i in steps.indices) {
-                steps[i] = steps[i].copy(status = "running"); upd(steps.toList()); wsteps.getJSONObject(i).put("status", "running"); write(JSONObject().put("steps", wsteps))
-                val tcs = wsteps.getJSONObject(i).getJSONArray("toolCalls"); var ok = true; val outStep = StringBuilder()
+                val stepObj = wsteps.optJSONObject(i) ?: continue
+                steps[i] = steps[i].copy(status = "running"); upd(steps.toList()); stepObj.put("status", "running"); write(JSONObject().put("steps", wsteps))
+                val tcs = stepObj.optJSONArray("toolCalls") ?: JSONArray(); var ok = true; val outStep = StringBuilder()
                 for (k in 0 until tcs.length()) {
-                    val tc = tcs.getJSONObject(k); val key = "$missionId:step_${i + 1}:${tc.optString("id")}:1"
+                    val tc = tcs.optJSONObject(k) ?: continue; val key = "$missionId:step_${i + 1}:${tc.optString("id")}:1"
                     // Mid-run steering: anything the user typed while this ran is applied from the next tool call on.
                     val steerNow = steer.toList(); if (stopReq || steerNow.isNotEmpty()) { steer.clear(); steered += steerNow
-                        if (stopReq) { stopReq = false; held.clear(); detached = false; liveMission = null; activeMissionTitle = ""; activeMissionLiveStatus = ""; steps[i] = steps[i].copy(status = "pending"); write(JSONObject().put("status", "cancelled").put("checkpoint", JSONObject().put("index", i).put("title", "user_stop").put("at", System.currentTimeMillis())))
+                        if (stopReq) { stopReq = false; held.clear(); clearPendingUsers(); detached = false; liveMission = null; activeMissionTitle = ""; activeMissionLiveStatus = ""; steps[i] = steps[i].copy(status = "pending"); write(JSONObject().put("status", "cancelled").put("checkpoint", JSONObject().put("index", i).put("title", "user_stop").put("at", System.currentTimeMillis())))
                             upd(steps.toList(), tr(R.string.bg_cancelled)); busy = false; persist(); return@launch }
                         steps[i] = steps[i].copy(output = (steps[i].output + "\n" + tr(R.string.st_applied) + " " + steerNow.joinToString(" / ")).trim()); upd(steps.toList())
                         write(JSONObject().put("decisions", org.json.JSONArray().put(JSONObject().put("at", System.currentTimeMillis()).put("choice", "user_steer").put("reason", steerNow.joinToString(" / ").take(280))))) }
@@ -1587,7 +1693,7 @@ fun ChatScreen(preview: Boolean, draft: String = "", sample: List<Msg> = emptyLi
                             "error" -> throw ApiError(ev.optString("error", tr(R.string.s_fa1abcc3))) } }
                         done ?: throw ApiError(tr(R.string.s_4f2b6262))
                     } catch (e: Throwable) {
-                        if (e is kotlinx.coroutines.CancellationException) throw e
+                        if (e.isJobCancellation()) throw e
                         // The build keeps running on the server when the stream drops (timeout, app in background):
                         // wait for the project this step started and adopt it instead of failing the mission.
                         suspend fun fresh(): JSONObject? = loadBuildProjects(false).let { ps -> ps.firstOrNull { pid0 != null && it.optString("id") == pid0 } ?: ps.firstOrNull { it.optLong("created_at") >= t0 } ?: ps.firstOrNull { it.optLong("updated_at") >= t0 } }
@@ -1607,15 +1713,24 @@ fun ChatScreen(preview: Boolean, draft: String = "", sample: List<Msg> = emptyLi
                         BuildPub.adopt(ctx, proj, null); BuildView.url = proj.optString("preview_url").takeIf { it.startsWith("http") }
                         JSONObject().put("output", JSONObject().put("projectName", proj.optString("name")).put("previewUrl", proj.optString("preview_url")).put("message", (if (Lang.en) "Site ready: " else "الموقع جاهز: ") + proj.optString("name")))
                     } } else Backend.call("/api/agent/execute-tool", body(k2, note))
-                    val res = runCatching {
-                        var r = exec(key, null)
-                        val a = r.optJSONObject("audit")
-                        if (a != null && !a.optBoolean("passed", true)) { audit.put(JSONObject().put("stepTitle", tc.optString("title")).put("feedback", a.optString("feedback")).put("passed", false).put("timestamp", System.currentTimeMillis()))
+                    var attemptPoints = 0.0
+                    val res = runCatchingCancellable {
+                        val first = exec(key, null)
+                        applyLiveBalanceFromPayload(first)
+                        attemptPoints += pointsDeductedFromTool(first)
+                        val a = first.optJSONObject("audit")
+                        if (a != null && !a.optBoolean("passed", true)) {
+                            audit.put(JSONObject().put("stepTitle", tc.optString("title")).put("feedback", a.optString("feedback")).put("passed", false).put("timestamp", System.currentTimeMillis()))
                             steps[i] = steps[i].copy(output = tr(R.string.s_3c0b1831)); upd(steps.toList())
-                            r = exec(key.removeSuffix(":1") + ":2", a.optString("feedback"))
-                            r.optJSONObject("audit")?.takeIf { !it.optBoolean("passed", true) }?.let { throw ApiError(tr(R.string.s_350ff9fe) + it.optString("feedback").take(200)) } }
-                        r }
-                    res.onSuccess { r -> consumed += if (r.optBoolean("duplicate")) 0.0 else r.optDouble("pointsDeducted", 0.0)
+                            val retry = exec(key.removeSuffix(":1") + ":2", a.optString("feedback"))
+                            applyLiveBalanceFromPayload(retry)
+                            attemptPoints += pointsDeductedFromTool(retry)
+                            retry.optJSONObject("audit")?.takeIf { !it.optBoolean("passed", true) }?.let { throw ApiError(tr(R.string.s_350ff9fe) + it.optString("feedback").take(200)) }
+                            retry
+                        } else first
+                    }
+                    consumed += attemptPoints
+                    res.onSuccess { r ->
                         extractComputerSessionId(r)?.let { MsgExtrasStore.setComputerSessionId(cur.id, it) }
                         if (studio?.id == "agent") r.optJSONObject("output")?.let { o -> o.optString("previewHtml").takeIf { it.isNotBlank() }?.let { BuildPub.remember(ctx, remoteId ?: localId, it, o.optString("projectName")) } }
                         val out = r.opt("output"); allMedia += findMedia(r); outStep.append(outputText(out).take(1500)).append('\n')
@@ -1641,16 +1756,26 @@ fun ChatScreen(preview: Boolean, draft: String = "", sample: List<Msg> = emptyLi
                         if (mIdxLive >= 0) agentMissions[mIdxLive] = JSONObject(localMissionDoc.toString()).put("artifacts", collectedArtifacts).put("steps", wsteps).put("brandContext", brand).put("updatedAt", System.currentTimeMillis())
                         tc.put("status", "completed").put("output", outputText(out).take(2000))
                         jobIds(r).forEach { (jid, surf) -> steps[i] = steps[i].copy(output = tr(R.string.s_18c08bae)); upd(steps.toList())
-                            runCatching { Backend.pollJob(jid, surf) { tick -> steps[i] = steps[i].copy(output = tr(R.string.s_b6b0143d, tick)); upd(steps.toList()) } }
-                                .onSuccess { allMedia += findMedia(it) }.onFailure { e -> outStep.append(humanError(e)).append('\n') } }
-                    }.onFailure { e -> ok = false; outStep.append(humanError(e)); tc.put("status", "failed") }
+                            runCatchingCancellable { Backend.pollJob(jid, surf) { tick -> steps[i] = steps[i].copy(output = tr(R.string.s_b6b0143d, tick)); upd(steps.toList()) } }
+                                .onSuccess { allMedia += findMedia(it) }.onFailure { e -> e.rethrowIfJobCancelled(); outStep.append(userFacingError(e)).append('\n') } }
+                    }.onFailure { e ->
+                        e.rethrowIfJobCancelled()
+                        ok = false
+                        val billed = chatBillingAction(e)
+                        applyChatBillingSideEffects(billed)
+                        if (billed.insufficient != null) {
+                            runCatching { Haptic.reject(view) }
+                            msgs.add(billed.insufficient.toMsg())
+                        }
+                        outStep.append(userFacingError(e)); tc.put("status", "failed")
+                    }
                     if (!ok) break
                 }
                 steps[i] = steps[i].copy(status = if (ok) "done" else "failed", output = outStep.toString().trim())
-                wsteps.getJSONObject(i).put("status", if (ok) "completed" else "failed"); write(JSONObject().put("steps", wsteps).put("artifacts", collectedArtifacts).put("consumedPoints", consumed).put("auditHistory", audit))
+                stepObj.put("status", if (ok) "completed" else "failed"); write(JSONObject().put("steps", wsteps).put("artifacts", collectedArtifacts).put("consumedPoints", consumed).put("auditHistory", audit))
                 upd(steps.toList(), media = allMedia.distinct())
                 // A failed side step in an Agent mission doesn't stop the fullstack_engineer step after it.
-                val siteLater = isAgent && (i + 1 until steps.size).any { n -> wsteps.getJSONObject(n).optJSONArray("toolCalls")?.let { a2 -> (0 until a2.length()).any { a2.optJSONObject(it)?.optString("name") == "fullstack_engineer" } } == true }
+                val siteLater = isAgent && (i + 1 until steps.size).any { n -> wsteps.optJSONObject(n)?.optJSONArray("toolCalls")?.let { a2 -> (0 until a2.length()).any { a2.optJSONObject(it)?.optString("name") == "fullstack_engineer" } } == true }
                 if (!ok && siteLater) continue
                 if (!ok) { write(JSONObject().put("status", "failed")); upd(steps.toList(), (if (Lang.en) "The mission stopped at: ${steps[i].title}." else "توقّفت المهمة عند: ${steps[i].title}."), "error"); remote("assistant", cur.text)
                     if (held.isNotEmpty()) { held.clear(); clearPendingUsers() }
@@ -1667,7 +1792,34 @@ fun ChatScreen(preview: Boolean, draft: String = "", sample: List<Msg> = emptyLi
             upd(steps.toList(), completionText, "result", allMedia.distinct())
             remote("assistant", cur.text + "\n" + allMedia.joinToString("\n"))
             liveMission = null; activeMissionTitle = ""; activeMissionLiveStatus = ""
+            planFinished = true
             handBuild(cur.text, true)
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
+            } catch (e: Throwable) {
+                e.rethrowIfJobCancelled()
+                val billed = chatBillingAction(e)
+                applyChatBillingSideEffects(billed)
+                if (billed.insufficient != null) {
+                    runCatching { Haptic.reject(view) }
+                    msgs.add(billed.insufficient.toMsg())
+                }
+                upd(steps.toList(), userFacingError(e), "error")
+            } finally {
+                if (!planFinished && (busy || liveMission != null)) {
+                    bgId?.let { id ->
+                        val st = when {
+                            cur.kind == "result" -> "done"
+                            cur.text == tr(R.string.bg_cancelled) -> "cancelled"
+                            else -> "failed"
+                        }
+                        BgTasks.finish(id, st)
+                    }
+                    liveMission = null; activeMissionTitle = ""; activeMissionLiveStatus = ""; cancellingMission = false
+                    detached = false; busy = false
+                    drainHeld(false)
+                }
+            }
         }
     }
     LaunchedEffect(autoRun) { autoRun?.let { id -> autoRun = null; msgs.firstOrNull { it.id == id }?.let { runPlan(it) } } }
@@ -1692,13 +1844,18 @@ fun ChatScreen(preview: Boolean, draft: String = "", sample: List<Msg> = emptyLi
         if (mid != null && !cancellingMission) {
             cancellingMission = true
             stopReq = true
-            held.clear(); detached = false
+            held.clear(); clearPendingUsers(); detached = false
             scope.launch {
-                if (!preview) runCatching { Backend.call("/api/agent/missions/$mid/cancel", JSONObject()) }
+                if (!preview) runCatchingCancellable { Backend.call(agentMissionCancelPath(mid), JSONObject()) }
+                    .onFailure { e ->
+                        e.rethrowIfJobCancelled()
+                        android.widget.Toast.makeText(ctx, userFacingError(e), android.widget.Toast.LENGTH_SHORT).show()
+                    }
                 BgTasks.finish(mid, "cancelled")
                 turnJob?.cancel()
+                missionPollJob?.cancel()
                 liveMission = null; activeMissionTitle = ""; activeMissionLiveStatus = ""
-                busy = false; cancellingMission = false
+                busy = false; cancellingMission = false; stopReq = false
                 msgs.add(Msg("assistant", if (Lang.en) "Stopped background execution as you asked." else "وقّفت الشغل بالخلفية بطلبك.", kind = "note"))
                 persist()
             }
@@ -1772,7 +1929,7 @@ fun ChatScreen(preview: Boolean, draft: String = "", sample: List<Msg> = emptyLi
                 }
                 CompositionLocalProvider(LocalMsgId provides m.id,
                     LocalQueuedActions provides rememberQueuedActions(msgs, held, held,
-                        onStop = { turnJob?.cancel(); busy = false; detached = false; liveMission = null; activeMissionTitle = ""; activeMissionLiveStatus = "" },
+                        onStop = { turnJob?.cancel(); missionPollJob?.cancel(); stopReq = false; busy = false; detached = false; liveMission = null; activeMissionTitle = ""; activeMissionLiveStatus = "" },
                         sendNow = { text -> send(text) })) {
                     MessageShell(m, hl == m.id, onReply = { quote = it; ComposerFocus.request() }, onQuoteTap = { qid -> val i2 = msgs.indexOfFirst { it.id == qid }; if (i2 >= 0) { hl = qid; scope.launch { list.animateScrollToItem(i2) } } }, onRegenerate = null, onEdit = if (m.role == "user") ({ busy = false; composerBeforeEdit = input; pendingEdit = m; input = m.text; ComposerFocus.request() }) else null, tapBar = !isBlackBubbleStudio && (isBuildOrUi || isDeveloper), onAssistantTap = if (isBlackBubbleStudio) ({ activeBubbleBar.value = if (activeBubbleBar.value == m.id) null else m.id }) else null) {
                         MessageView(
@@ -1798,21 +1955,19 @@ fun ChatScreen(preview: Boolean, draft: String = "", sample: List<Msg> = emptyLi
                             agentFeed.decideApproval(approval.id, choice)
                             if (!preview) scope.launch {
                                 if (!AgentToolApi.decideApproval(approval.id, choice)) {
+                                    agentFeed.revertApproval(approval.id)
                                     android.widget.Toast.makeText(ctx, if (Lang.en) "Could not send the decision right now." else "تعذّر إرسال قرارك حالياً.", android.widget.Toast.LENGTH_SHORT).show()
                                 }
                             }
                         },
-                        onPlanApprove = { p, text ->
+                        onPlanApprove = { _, _ ->
                             agentFeed.decidePlan("approved")
-                            if (!preview) scope.launch { AgentToolApi.decidePlan(p, "approved", text) }
                         },
-                        onPlanEdit = { p, text ->
+                        onPlanEdit = { _, text ->
                             agentFeed.editPlan(text)
-                            if (!preview) scope.launch { AgentToolApi.decidePlan(p, "editing", text) }
                         },
-                        onPlanCancel = { p ->
+                        onPlanCancel = { _ ->
                             agentFeed.decidePlan("cancelled")
-                            if (!preview) scope.launch { AgentToolApi.decidePlan(p, "cancelled") }
                         },
                         onRewind = { point ->
                             if (!preview) scope.launch {
@@ -1985,19 +2140,19 @@ fun ChatScreen(preview: Boolean, draft: String = "", sample: List<Msg> = emptyLi
                 workspaceId = j.optString("workspaceId").ifBlank { workspaceId }
                 val ex = j.optJSONObject("item")?.optString("excerpt").orEmpty().ifBlank { body.take(900) }
                 if (ex.isNotBlank()) sourceSnips.add(title to ex)
-                workspaceId?.let { ws -> scope.launch { val id = remoteId ?: Backend.newChat("source", title.take(40)).also { remoteId = it }; runCatching { Backend.fsPatch("chats", id, JSONObject().put("workspaceId", ws)) } } }
+                workspaceId?.let { ws -> scope.launch { val cid = ensureRemoteChat("source", title.take(40)); if (cid != null) runCatchingCancellable { Backend.fsPatch("chats", cid, JSONObject().put("workspaceId", ws)) } } }
             }
             Column(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     OutlinedTextField(link, { link = it }, Modifier.weight(1f), singleLine = true, shape = RoundedCornerShape(12.dp), placeholder = { Text(if (Lang.en) "https:// article" else "رابط المقال") })
                     TextButton({ if (preview) { sourceSnips.add(link to link); link = ""; return@TextButton }; adding = true; scope.launch {
-                        runCatching { Backend.sourceAdd(workspaceId, "url", link.trim(), null, null, null, null, link.trim()) }.onSuccess { keep(it, link.trim(), ""); link = "" }.onFailure { attachErr = it.message }; adding = false
+                        runCatchingCancellable { Backend.sourceAdd(workspaceId, "url", link.trim(), null, null, null, null, link.trim()) }.onSuccess { keep(it, link.trim(), ""); link = "" }.onFailure { e -> e.rethrowIfJobCancelled(); attachErr = userFacingError(e) }; adding = false
                     } }, enabled = !adding && link.trim().startsWith("http")) { Text(if (Lang.en) "Add" else "أضف") }
                 }
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     OutlinedTextField(paste, { paste = it }, Modifier.weight(1f), minLines = 1, maxLines = 3, shape = RoundedCornerShape(12.dp), placeholder = { Text(if (Lang.en) "Paste a passage" else "الصق مقطعاً") })
                     TextButton({ if (preview) { sourceSnips.add("نص" to paste); paste = ""; return@TextButton }; adding = true; val body = paste.trim(); scope.launch {
-                        runCatching { Backend.sourceAdd(workspaceId, "text", if (Lang.en) "Pasted text" else "نص ملصوق", body, null, null, null) }.onSuccess { keep(it, if (Lang.en) "Pasted text" else "نص ملصوق", body); paste = "" }.onFailure { attachErr = it.message }; adding = false
+                        runCatchingCancellable { Backend.sourceAdd(workspaceId, "text", if (Lang.en) "Pasted text" else "نص ملصوق", body, null, null, null) }.onSuccess { keep(it, if (Lang.en) "Pasted text" else "نص ملصوق", body); paste = "" }.onFailure { e -> e.rethrowIfJobCancelled(); attachErr = userFacingError(e) }; adding = false
                     } }, enabled = !adding && paste.isNotBlank()) { Text(if (Lang.en) "Save" else "احفظ") }
                 }
                 Row(
@@ -2092,12 +2247,14 @@ fun ChatScreen(preview: Boolean, draft: String = "", sample: List<Msg> = emptyLi
                 stopReq = true
                 held.clear(); clearPendingUsers(); detached = false
                 val id = workerId
-                scope.launch { id?.let { BgTasks.items.firstOrNull { t -> t.id == it }?.stop?.let { s -> runCatching { s() } } } }
+                scope.launch { id?.let { BgTasks.items.firstOrNull { t -> t.id == it }?.stop?.let { s -> runCatchingCancellable { s() } } } }
                 id?.let { BgTasks.finish(it, "cancelled") }
                 turnJob?.cancel()
+                missionPollJob?.cancel()
                 if (isBuild) BuildPub.working = false
                 liveMission = null; activeMissionTitle = ""; activeMissionLiveStatus = ""; cancellingMission = false
                 busy = false
+                stopReq = false
             }) { send(input) }
         }
         if (showModelSheet && (isDeveloper || studio?.id == "source")) {
@@ -2761,7 +2918,7 @@ fun ProposalCard(p: JSONObject, busy: Boolean, onApprove: () -> Unit) {
     val auto = p.optBoolean("_auto")
     Column(Modifier.padding(top = 12.dp).fillMaxWidth().tile(14.dp).padding(16.dp)) {
         Text(p.optString("missionTitle"), style = MaterialTheme.typography.titleMedium, color = Ink)
-        for (i in 0 until (steps?.length() ?: 0)) { val s = steps!!.getJSONObject(i)
+        for (i in 0 until (steps?.length() ?: 0)) { val s = steps!!.optJSONObject(i) ?: continue
             // f14: each step's own price = the sum of its tools' server-computed estimatedPoints (agentPlanner.computeProposalPricing).
             val tools = s.optJSONArray("tools"); val stepPts = (0 until (tools?.length() ?: 0)).sumOf { tools!!.optJSONObject(it)?.optDouble("estimatedPoints", 0.0) ?: 0.0 }
             Row(Modifier.padding(top = 10.dp)) { Text("${i + 1}", color = Muted, modifier = Modifier.width(22.dp), style = MaterialTheme.typography.bodyMedium)
@@ -2844,9 +3001,7 @@ suspend fun watchMission(id: String, onUpdate: (List<Step>, String?, String?, Li
         val d = runCatching { Backend.fsGet("autonoma_missions", id) }.getOrNull()
         if (d == null) { if (++misses > 40) return; kotlinx.coroutines.delay(4000); continue }; misses = 0
         val ws = d.optJSONArray("steps") ?: org.json.JSONArray()
-        val steps = (0 until ws.length()).map { i -> val o = ws.getJSONObject(i); val tcs = o.optJSONArray("toolCalls") ?: org.json.JSONArray()
-            val outs = (0 until tcs.length()).mapNotNull { k -> tcs.getJSONObject(k).let { t -> t.optString("output").ifBlank { t.optString("error") }.takeIf { it.isNotBlank() } } }
-            Step(o.optString("title"), (0 until tcs.length()).map { tcs.getJSONObject(it).optString("title") }, when (o.optString("status")) { "completed" -> "done"; "running" -> "running"; "failed" -> "failed"; else -> "pending" }, outs.joinToString("\n").take(1500)) }
+        val steps = (0 until ws.length()).mapNotNull { i -> ws.optJSONObject(i)?.let { missionStepFromJson(it) } }
         val media = findMedia(d.opt("artifacts")).distinct()
         // Owner 11-20 (stale «الخطوة ٣ من ٣» row): Build missions are driven by the app; if that run died, the doc stays
         // "executing" forever. No write for 20 min = dead: settle it (all steps done → completed, else failed) and stop.
@@ -3359,21 +3514,15 @@ fun sourceDocFiles(ctx: Context, d: JSONObject?): List<String> {
     val out = docFiles(ctx, d).toMutableList()
     val b64 = d.optString("base64")
     if (b64.length > 20) {
-        val dir = java.io.File(ctx.cacheDir, "docs").apply { mkdirs() }
-        val ext = d.optString("extension").ifBlank { d.optString("type").ifBlank { "pdf" } }.lowercase()
+        val dir = java.io.File(ctx.cacheDir, "docs")
+        val ext = sanitizeArtifactFileName(d.optString("extension").ifBlank { d.optString("type").ifBlank { "pdf" } }, "pdf")
         val rawName = d.optString("filename").ifBlank {
-            val slug = d.optString("title").ifBlank { "naje-file" }
-                .replace(Regex("[^\\p{L}\\p{N}\\-_ ]"), "")
-                .trim()
-                .replace(Regex("\\s+"), "-")
-                .take(48)
-                .ifBlank { "naje-file" }
-            "$slug.$ext"
+            sanitizeArtifactFileName(d.optString("title").ifBlank { "naje-file" }, "naje-file") + "." + ext
         }
         val safeName = if (rawName.contains('.')) rawName else "$rawName.$ext"
-        val f = java.io.File(dir, safeName)
-        runCatching {
-            f.writeBytes(android.util.Base64.decode(b64.substringAfter(","), android.util.Base64.DEFAULT))
+        val f = runCatching { resolveSafeFile(dir, safeName) }.getOrNull()
+        if (f != null) runCatching {
+            f.writeBytes(android.util.Base64.decode(b64.substringAfter(",", b64), android.util.Base64.DEFAULT))
             val url = "file://" + f.path
             if (url !in out) out += url
         }

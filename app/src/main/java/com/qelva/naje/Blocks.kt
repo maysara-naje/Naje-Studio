@@ -4660,40 +4660,6 @@ private fun WorkFileGrid(jobId: String, expected: Int? = null) {
         }
     }
 
-    fun downloadArtifact(item: WorkArtifactItem, index: Int) {
-        if (busyId.isNotEmpty()) return
-        // Known size from metadata: refuse immediately instead of streaming a huge file.
-        if (checkArtifactSize(-1L, item.byteSize) != null) {
-            android.widget.Toast.makeText(ctx, L("الملف أكبر من الحد المسموح للتنزيل", "File is over the download size limit"), android.widget.Toast.LENGTH_LONG).show()
-            return
-        }
-        busyId = item.id
-        scope.launch {
-            try {
-                when (val res = fetchWorkArtifactBytes(item.id)) {
-                    is ArtifactFetchResult.Auth -> android.widget.Toast.makeText(
-                        ctx,
-                        L("انتهت الجلسة، سجّل الدخول وحاول مجدداً", "Session expired, sign in and try again"),
-                        android.widget.Toast.LENGTH_LONG,
-                    ).show()
-                    is ArtifactFetchResult.TooLarge -> android.widget.Toast.makeText(
-                        ctx,
-                        L("الملف أكبر من الحد المسموح للتنزيل", "File is over the download size limit"),
-                        android.widget.Toast.LENGTH_LONG,
-                    ).show()
-                    is ArtifactFetchResult.Network -> android.widget.Toast.makeText(
-                        ctx,
-                        L("تعذر التنزيل، تحقق من الاتصال وحاول مجدداً", "Download failed, check your connection and try again"),
-                        android.widget.Toast.LENGTH_LONG,
-                    ).show()
-                    is ArtifactFetchResult.Ok -> saveAndShareArtifact(res.bytes, res.mime, item, index)
-                }
-            } finally {
-                busyId = ""
-            }
-        }
-    }
-
     fun saveAndShareArtifact(bytes: ByteArray, mime: String, item: WorkArtifactItem, index: Int) {
         val ext = mime.substringAfter('/', "bin").replace("jpeg", "jpg")
         val safeName = (item.name.ifBlank { "naje-${index + 1}.$ext" })
@@ -4745,6 +4711,40 @@ private fun WorkFileGrid(jobId: String, expected: Int? = null) {
                         android.widget.Toast.makeText(ctx, L("تعذر حفظ الملف", "Could not save the file"), android.widget.Toast.LENGTH_LONG).show()
                     }
                 }
+            }
+        }
+    }
+
+    fun downloadArtifact(item: WorkArtifactItem, index: Int) {
+        if (busyId.isNotEmpty()) return
+        // Known size from metadata: refuse immediately instead of streaming a huge file.
+        if (checkArtifactSize(-1L, item.byteSize) != null) {
+            android.widget.Toast.makeText(ctx, L("الملف أكبر من الحد المسموح للتنزيل", "File is over the download size limit"), android.widget.Toast.LENGTH_LONG).show()
+            return
+        }
+        busyId = item.id
+        scope.launch {
+            try {
+                when (val res = fetchWorkArtifactBytes(item.id)) {
+                    is ArtifactFetchResult.Auth -> android.widget.Toast.makeText(
+                        ctx,
+                        L("انتهت الجلسة، سجّل الدخول وحاول مجدداً", "Session expired, sign in and try again"),
+                        android.widget.Toast.LENGTH_LONG,
+                    ).show()
+                    is ArtifactFetchResult.TooLarge -> android.widget.Toast.makeText(
+                        ctx,
+                        L("الملف أكبر من الحد المسموح للتنزيل", "File is over the download size limit"),
+                        android.widget.Toast.LENGTH_LONG,
+                    ).show()
+                    is ArtifactFetchResult.Network -> android.widget.Toast.makeText(
+                        ctx,
+                        L("تعذر التنزيل، تحقق من الاتصال وحاول مجدداً", "Download failed, check your connection and try again"),
+                        android.widget.Toast.LENGTH_LONG,
+                    ).show()
+                    is ArtifactFetchResult.Ok -> saveAndShareArtifact(res.bytes, res.mime, item, index)
+                }
+            } finally {
+                busyId = ""
             }
         }
     }
@@ -5025,7 +5025,7 @@ private val stageCsp = """<meta http-equiv="Content-Security-Policy" content="de
 private val stageBridge = """<script>(function(){function h(){var n=Math.ceil(Math.max(document.body?document.body.scrollHeight:0,document.documentElement.scrollHeight));try{parent.postMessage({najeStage:1,h:n},'*')}catch(e){}try{if(window.NajeStage&&NajeStage.h)NajeStage.h(n)}catch(e){}}try{new ResizeObserver(h).observe(document.documentElement)}catch(e){}addEventListener('load',h);setTimeout(h,40)})();</script>"""
 
 /** Null while the document is still streaming or over the cap. Never run a half page. */
-private fun stageHtml(raw: String): String? {
+internal fun stageHtml(raw: String): String? {
     val src = raw.trim()
     if (src.length < 24 || src.length > 160_000 || !src.contains("</html>", ignoreCase = true)) return null
     var body = src
@@ -5375,7 +5375,7 @@ private fun downloadStagePayload(
 }
 
 /** Height + the v7 bridge actions (send/ask, toast, copy, download, preview, attach, save). Nothing else reaches the app. */
-class StageHeight(
+internal class StageHeight(
     private val onH: (Int) -> Unit,
     private val ctx: android.content.Context? = null,
     private val stageId: String = "",

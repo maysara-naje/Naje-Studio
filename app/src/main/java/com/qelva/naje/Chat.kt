@@ -1791,36 +1791,12 @@ fun ChatScreen(preview: Boolean, draft: String = "", sample: List<Msg> = emptyLi
                 } }
                 val agentFlagsNow = AgentUiFlags.snapshot()
                 if (agentFlagsNow.anyEnabled && agentFeed.hasContent) item("agent-tools") {
-                    AgentTranscriptSection(
+                    BoundAgentTranscriptSection(
                         feed = agentFeed,
                         flags = agentFlagsNow,
-                        onApprovalDecision = { approval, choice ->
-                            agentFeed.decideApproval(approval.id, choice)
-                            if (!preview) scope.launch {
-                                if (!AgentToolApi.decideApproval(approval.id, choice)) {
-                                    android.widget.Toast.makeText(ctx, if (Lang.en) "Could not send the decision right now." else "تعذّر إرسال قرارك حالياً.", android.widget.Toast.LENGTH_SHORT).show()
-                                }
-                            }
-                        },
-                        onPlanApprove = { p, text ->
-                            agentFeed.decidePlan("approved")
-                            if (!preview) scope.launch { AgentToolApi.decidePlan(p, "approved", text) }
-                        },
-                        onPlanEdit = { p, text ->
-                            agentFeed.editPlan(text)
-                            if (!preview) scope.launch { AgentToolApi.decidePlan(p, "editing", text) }
-                        },
-                        onPlanCancel = { p ->
-                            agentFeed.decidePlan("cancelled")
-                            if (!preview) scope.launch { AgentToolApi.decidePlan(p, "cancelled") }
-                        },
-                        onRewind = { point ->
-                            if (!preview) scope.launch {
-                                if (!AgentToolApi.rewind(point.id)) {
-                                    android.widget.Toast.makeText(ctx, if (Lang.en) "Rewind isn't available for this session yet." else "التراجع غير متاح لهذه الجلسة بعد.", android.widget.Toast.LENGTH_SHORT).show()
-                                }
-                            }
-                        },
+                        preview = preview,
+                        scope = scope,
+                        ctx = ctx,
                     )
                 }
                 // Show the Build summary/preview card ONLY when a build/edit job has finished cleanly

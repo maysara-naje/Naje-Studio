@@ -112,6 +112,9 @@ object LiveChats {
         internal val workerIdState = mutableStateOf<String?>(null)
         internal val workerSectionState = mutableStateOf("chat")
         internal val jobState = mutableStateOf<Job?>(null)
+        internal val bgJobState = mutableStateOf<Job?>(null)
+        internal val inlineBusyState = mutableStateOf(false)
+        internal val bgBusyState = mutableStateOf(false)
         internal val activeJobIdState = mutableStateOf<String?>(null)
 
         var busy: Boolean by busyState
@@ -123,7 +126,15 @@ object LiveChats {
         var workerId: String? by workerIdState
         var workerSection: String by workerSectionState
         var job: Job? by jobState
+        var bgJob: Job? by bgJobState
+        var inlineBusy: Boolean by inlineBusyState
+        var bgBusy: Boolean by bgBusyState
         var activeJobId: String? by activeJobIdState
+
+        fun syncFlags() {
+            busy = inlineBusy || bgBusy
+            detached = bgBusy && !inlineBusy
+        }
     }
 
     val map = mutableStateMapOf<String, Live>()
@@ -141,22 +152,27 @@ object LiveChats {
         if (id.isBlank()) return
         map.remove(id)?.let { live ->
             live.job?.cancel()
-            live.busy = false
-            live.detached = false
+            live.bgJob?.cancel()
+            live.job = null
+            live.bgJob = null
+            live.inlineBusy = false
+            live.bgBusy = false
+            live.syncFlags()
         }
         if (activePending?.remoteId == id) {
             activePending?.job?.cancel()
+            activePending?.bgJob?.cancel()
             activePending = null
         }
     }
 
     fun anyRunning(): Boolean =
-        map.values.any { it.busy || it.job?.isActive == true } ||
-            (activePending?.let { it.busy || it.job?.isActive == true } == true)
+        map.values.any { it.busy || it.inlineBusy || it.bgBusy || it.job?.isActive == true || it.bgJob?.isActive == true } ||
+            (activePending?.let { it.busy || it.inlineBusy || it.bgBusy || it.job?.isActive == true || it.bgJob?.isActive == true } == true)
 
     fun anyGenerating(): Boolean =
-        map.values.any { it.busy && !it.detached } ||
-            (activePending?.let { it.busy && !it.detached } == true)
+        map.values.any { it.inlineBusy || (it.busy && !it.detached) } ||
+            (activePending?.let { it.inlineBusy || (it.busy && !it.detached) } == true)
 }
 
 /**
@@ -447,9 +463,9 @@ object BgGenJobs {
             if (live.activeJobId == entry.jobId) {
                 live.activeJobId = null
                 live.polling = false
-                live.busy = false
-                live.detached = false
-                live.activity = null
+                live.bgBusy = false
+                live.syncFlags()
+                if (!live.busy) live.activity = null
             }
         } else if (entry.chatId.isNotBlank() && !PendingChatDelete.isHidden(entry.chatId)) {
             // Chat is not currently mounted in LiveChats — update the cached thread on disk so reopening it is instant.
@@ -504,9 +520,9 @@ object BgGenJobs {
             if (live.activeJobId == entry.jobId) {
                 live.activeJobId = null
                 live.polling = false
-                live.busy = false
-                live.detached = false
-                live.activity = null
+                live.bgBusy = false
+                live.syncFlags()
+                if (!live.busy) live.activity = null
             }
         }
         BgTasks.finish(entry.jobId, "failed")

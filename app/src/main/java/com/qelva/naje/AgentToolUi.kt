@@ -67,6 +67,7 @@ import androidx.compose.ui.text.style.TextDirection
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import kotlinx.coroutines.launch
 import org.json.JSONArray
 import org.json.JSONObject
 import java.util.Locale
@@ -701,6 +702,13 @@ class AgentActivityFeed {
         }
     }
 
+    data class ApprovalSnapshot(
+        val id: String,
+        val prevDecided: AgentApprovalChoice?,
+        val prevRowStatus: AgentToolStatus?,
+        val prevRowEndedAt: Long?,
+    )
+
     fun decideApproval(id: String, choice: AgentApprovalChoice) {
         val i = approvals.indexOfFirst { it.id == id }
         if (i >= 0) approvals[i] = approvals[i].copy(decided = choice)
@@ -711,12 +719,33 @@ class AgentActivityFeed {
         )
     }
 
+    fun decideApprovalWithSnapshot(id: String, choice: AgentApprovalChoice): ApprovalSnapshot {
+        val prevDecided = approvals.firstOrNull { it.id == id }?.decided
+        val prevRow = rows.firstOrNull { it.id == id }
+        val snap = ApprovalSnapshot(id, prevDecided, prevRow?.status, prevRow?.endedAt)
+        decideApproval(id, choice)
+        return snap
+    }
+
+    fun restoreApproval(snapshot: ApprovalSnapshot) {
+        val i = approvals.indexOfFirst { it.id == snapshot.id }
+        if (i >= 0) approvals[i] = approvals[i].copy(decided = snapshot.prevDecided)
+        val ri = rows.indexOfFirst { it.id == snapshot.id }
+        if (ri >= 0 && snapshot.prevRowStatus != null) {
+            rows[ri] = rows[ri].copy(status = snapshot.prevRowStatus, endedAt = snapshot.prevRowEndedAt)
+        }
+    }
+
     fun decidePlan(state: String, note: String = "") {
         plan = plan?.copy(state = state, note = note)
     }
 
     fun editPlan(text: String) {
         plan = plan?.copy(planText = text, state = "proposed")
+    }
+
+    fun restorePlan(previous: AgentPlan?) {
+        plan = previous
     }
 
     fun addNotice(text: String) {
@@ -799,13 +828,26 @@ private fun agentStrFirst(ev: JSONObject, toolObj: JSONObject?, vararg keys: Str
 // ── Network decisions (best effort, fail closed) ─────────────────────────────
 
 object AgentToolApi {
-    /** Posts an exec approval decision; missing routes are ignored so the UI never crashes. */
+    internal fun approvalPaths(id: String): List<String> {
+        val safeId = java.net.URLEncoder.encode(id.trim(), "UTF-8").replace("+", "%20")
+        return listOf("/api/bot/approvals/$safeId", "/api/exec/approvals/$safeId", "/api/agent/approvals/$safeId")
+    }
+
+    internal fun approvalBody(path: String, choice: AgentApprovalChoice): JSONObject =
+        if (path.startsWith("/api/bot/approvals/")) {
+            JSONObject()
+                .put("decision", if (choice == AgentApprovalChoice.DENY) "deny" else "approve")
+                .put("choice", choice.wire)
+                .put("scope", choice.wire)
+        } else {
+            JSONObject().put("decision", choice.wire).put("choice", choice.wire)
+        }
+
+    /** Posts an exec approval decision; tries the live bot approvals route first, then agent/exec routes. */
     suspend fun decideApproval(id: String, choice: AgentApprovalChoice): Boolean {
         if (id.isBlank()) return false
-        val body = JSONObject().put("decision", choice.wire).put("choice", choice.wire)
-        val paths = listOf("/api/exec/approvals/$id", "/api/agent/approvals/$id", "/api/bot/approvals/$id")
-        for (path in paths) {
-            if (runCatching { Backend.call(path, body) }.isSuccess) return true
+        for (path in approvalPaths(id)) {
+            if (runCatching { Backend.call(path, approvalBody(path, choice)) }.isSuccess) return true
         }
         return false
     }
@@ -830,6 +872,87 @@ object AgentToolApi {
         }
         return false
     }
+}
+
+/** Shared wired AgentTranscriptSection that rolls back optimistic feed mutations and informs the user when the server call fails. */
+@Composable
+fun BoundAgentTranscriptSection(
+    feed: AgentActivityFeed,
+    flags: AgentUiFlagsSnapshot,
+    preview: Boolean,
+    scope: kotlinx.coroutines.CoroutineScope,
+    ctx: android.content.Context,
+) {
+    AgentTranscriptSection(
+        feed = feed,
+        flags = flags,
+        onApprovalDecision = { approval, choice ->
+            val snap = feed.decideApprovalWithSnapshot(approval.id, choice)
+            if (!preview) scope.launch {
+                if (!AgentToolApi.decideApproval(approval.id, choice)) {
+                    feed.restoreApproval(snap)
+                    android.widget.Toast.makeText(
+                        ctx,
+                        if (Lang.en) "Could not send the decision right now." else "تعذّر إرسال قرارك حالياً.",
+                        android.widget.Toast.LENGTH_SHORT,
+                    ).show()
+                }
+            }
+        },
+        onPlanApprove = { p, text ->
+            val prev = feed.plan
+            feed.decidePlan("approved")
+            if (!preview) scope.launch {
+                if (!AgentToolApi.decidePlan(p, "approved", text)) {
+                    feed.restorePlan(prev)
+                    android.widget.Toast.makeText(
+                        ctx,
+                        if (Lang.en) "Could not submit the plan decision right now." else "تعذّر اعتماد الخطة حالياً.",
+                        android.widget.Toast.LENGTH_SHORT,
+                    ).show()
+                }
+            }
+        },
+        onPlanEdit = { p, text ->
+            val prev = feed.plan
+            feed.editPlan(text)
+            if (!preview) scope.launch {
+                if (!AgentToolApi.decidePlan(p, "editing", text)) {
+                    feed.restorePlan(prev)
+                    android.widget.Toast.makeText(
+                        ctx,
+                        if (Lang.en) "Could not save plan edits right now." else "تعذّر حفظ تعديل الخطة حالياً.",
+                        android.widget.Toast.LENGTH_SHORT,
+                    ).show()
+                }
+            }
+        },
+        onPlanCancel = { p ->
+            val prev = feed.plan
+            feed.decidePlan("cancelled")
+            if (!preview) scope.launch {
+                if (!AgentToolApi.decidePlan(p, "cancelled")) {
+                    feed.restorePlan(prev)
+                    android.widget.Toast.makeText(
+                        ctx,
+                        if (Lang.en) "Could not cancel the plan right now." else "تعذّر إلغاء الخطة حالياً.",
+                        android.widget.Toast.LENGTH_SHORT,
+                    ).show()
+                }
+            }
+        },
+        onRewind = { point ->
+            if (!preview) scope.launch {
+                if (!AgentToolApi.rewind(point.id)) {
+                    android.widget.Toast.makeText(
+                        ctx,
+                        if (Lang.en) "Rewind isn't available for this session yet." else "التراجع غير متاح لهذه الجلسة بعد.",
+                        android.widget.Toast.LENGTH_SHORT,
+                    ).show()
+                }
+            }
+        },
+    )
 }
 
 // ── Compose surfaces ─────────────────────────────────────────────────────────

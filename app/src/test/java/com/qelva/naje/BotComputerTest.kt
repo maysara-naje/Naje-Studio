@@ -102,7 +102,7 @@ class BotComputerTest {
         )
         val rep = parseBotComputerRepairResult(repairJson)
         assertTrue(rep.ok)
-        assertTrue(rep.preservedHome)
+        assertEquals(true, rep.preservedHome)
         assertFalse(rep.messageAr.contains("Google", ignoreCase = true))
         assertEquals(2, rep.lostItems.size)
         assertFalse(rep.lostItems[1].contains("Gemini", ignoreCase = true))
@@ -154,6 +154,110 @@ class BotComputerTest {
         val display = sanitizePreviewHostForDisplay("https://naje-ai.qelvaai.com/api/computer/preview/3000?token=super_secret_sig")
         assertEquals("naje-ai.qelvaai.com/api/computer/preview/3000", display)
         assertFalse(display.contains("super_secret_sig"))
+    }
+
+    @Test
+    fun actionAndRepairParsersFailClosedWithoutExplicitOk() {
+        // Empty / unexpected payloads must never read as a successful destructive action.
+        val emptyAction = parseBotComputerActionResult(JSONObject("{}"), "ok-ar", "ok-en")
+        assertFalse(emptyAction.ok)
+        assertEquals("failed", emptyAction.status)
+
+        val emptyRepair = parseBotComputerRepairResult(JSONObject("{}"))
+        assertFalse(emptyRepair.ok)
+        assertEquals("failed", emptyRepair.status)
+        assertNull(emptyRepair.preservedHome)
+        // Unknown outcome must not print a /home-preserved guarantee.
+        assertFalse(emptyRepair.messageAr.contains("/home"))
+        assertFalse(emptyRepair.messageEn.contains("/home"))
+
+        // Explicit ok=true keeps the success contract (incl. /home preservation text).
+        val okRepair = parseBotComputerRepairResult(JSONObject("""{"ok":true,"preservedHome":true}"""))
+        assertTrue(okRepair.ok)
+        assertEquals(true, okRepair.preservedHome)
+
+        // Explicit preservedHome=false survives (reset happened, reported honestly).
+        val resetRepair = parseBotComputerRepairResult(JSONObject("""{"ok":true,"preservedHome":false}"""))
+        assertTrue(resetRepair.ok)
+        assertEquals(false, resetRepair.preservedHome)
+
+        // ok=false with no message falls back to a neutral failure string, not success copy.
+        val failedAction = parseBotComputerActionResult(JSONObject("""{"ok":false}"""), "ok-ar", "ok-en")
+        assertFalse(failedAction.ok)
+    }
+
+    @Test
+    fun statusParsesSnapshotRepairCapabilities() {
+        val withCaps = JSONObject(
+            """
+            {
+              "ok": true,
+              "state": "running",
+              "session": {"sessionId": "s1", "state": "running", "bootPhase": "live", "streamReady": true},
+              "snapshots": [{"id": "snap_1", "label": "a", "createdAt": 5}],
+              "capabilities": {"restore": true, "repair": false}
+            }
+            """.trimIndent(),
+        )
+        val parsed = parseBotComputerStatus(withCaps, apiBase = "https://naje-ai.qelvaai.com")
+        assertEquals(true, parsed.restoreSupported)
+        assertEquals(false, parsed.repairSupported)
+        assertEquals(1, parsed.snapshots.size)
+
+        // Legacy payloads without capability flags stay null (unknown), not false.
+        val legacy = JSONObject("""{"ok":true,"state":"sleeping","session":null}""")
+        val legacyParsed = parseBotComputerStatus(legacy, apiBase = "https://naje-ai.qelvaai.com")
+        assertNull(legacyParsed.restoreSupported)
+        assertNull(legacyParsed.repairSupported)
+    }
+
+    @Test
+    fun nullSessionOverloadSleepsUnlessLoading() {
+        // Matches the primary overload: no session + no load in flight = SLEEPING, not endless WAKING.
+        assertEquals(BotComputerPowerState.SLEEPING, resolveBotComputerPowerState(session = null))
+        assertEquals(
+            BotComputerPowerState.WAKING,
+            resolveBotComputerPowerState(session = null, isLoading = true),
+        )
+        assertEquals(BotComputerPowerState.SLEEPING, resolveBotComputerPowerState(session = null, hasError = true))
+    }
+
+    @Test
+    fun restoreConfirmRequiresAListedSnapshot() {
+        val snaps = listOf(
+            BotComputerSnapshot(id = "snap_a", label = "a", createdAt = 1L),
+            BotComputerSnapshot(id = "snap_b", label = "b", createdAt = 2L),
+        )
+        assertTrue(canConfirmBotRestore(snaps, "snap_a"))
+        assertTrue(canConfirmBotRestore(snaps, "snap_b"))
+        // No "latest" sentinel, no blank, no unknown id — nothing to confirm.
+        assertFalse(canConfirmBotRestore(snaps, "latest"))
+        assertFalse(canConfirmBotRestore(snaps, null))
+        assertFalse(canConfirmBotRestore(snaps, ""))
+        assertFalse(canConfirmBotRestore(emptyList(), null))
+        assertFalse(canConfirmBotRestore(emptyList(), "latest"))
+    }
+
+    @Test
+    fun samePreviewOriginConfinesMainFrameNavigation() {
+        val initial = "https://naje-ai.qelvaai.com/api/computer/preview/3000?token=secret"
+        // Same origin, different path/query (token refresh, in-app routing): allowed.
+        assertTrue(samePreviewOrigin("https://naje-ai.qelvaai.com/api/computer/preview/3000?token=other", initial))
+        assertTrue(samePreviewOrigin("https://naje-ai.qelvaai.com/other/app", initial))
+        // Cross-origin hops: blocked even when they are valid https.
+        assertFalse(samePreviewOrigin("https://evil.example.com/phish", initial))
+        assertFalse(samePreviewOrigin("https://naje-ai.qelvaai.com.evil.example.com/", initial))
+        assertFalse(samePreviewOrigin("http://naje-ai.qelvaai.com/api/computer/preview/3000", initial))
+        assertFalse(samePreviewOrigin("https://naje-ai.qelvaai.com:8443/api", initial))
+        assertFalse(samePreviewOrigin("not a url", initial))
+        assertFalse(samePreviewOrigin("", initial))
+        // Explicit ports normalize against defaults.
+        assertTrue(
+            samePreviewOrigin(
+                "https://preview.qelvaai.com:443/app",
+                "https://preview.qelvaai.com/app",
+            ),
+        )
     }
 
     @Test

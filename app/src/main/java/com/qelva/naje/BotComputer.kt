@@ -1,9 +1,6 @@
 package com.qelva.naje
 
 import android.annotation.SuppressLint
-import android.content.ClipData
-import android.content.ClipboardManager
-import android.content.Context
 import android.content.Intent
 import android.graphics.Bitmap
 import android.net.Uri
@@ -18,7 +15,6 @@ import android.webkit.WebResourceResponse
 import android.webkit.WebSettings
 import android.webkit.WebView
 import android.webkit.WebViewClient
-import android.widget.Toast
 import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.RepeatMode
@@ -176,9 +172,14 @@ fun resolveBotComputerPowerState(
     session: DesktopSessionView?,
     hasError: Boolean = false,
     isStreamLive: Boolean = false,
+    isLoading: Boolean = false,
 ): BotComputerPowerState {
     if (hasError) return BotComputerPowerState.SLEEPING
-    if (session == null) return BotComputerPowerState.WAKING
+    if (session == null) {
+        // A missing session with no load in flight means "no known live session",
+        // which the primary overload maps to SLEEPING — never a perpetual WAKING.
+        return if (isLoading) BotComputerPowerState.WAKING else BotComputerPowerState.SLEEPING
+    }
     return resolveBotComputerPowerState(
         rawState = session.state,
         bootPhase = session.bootPhase,
@@ -216,7 +217,11 @@ data class BotComputerActionResult(
 data class BotComputerRepairResult(
     val ok: Boolean,
     val status: String = "ok",
-    val preservedHome: Boolean = true,
+    /**
+     * Null when the server did not explicitly confirm the outcome: unknown must
+     * never be rendered as a "/home is preserved" guarantee.
+     */
+    val preservedHome: Boolean? = null,
     val lostItems: List<String> = emptyList(),
     val messageAr: String,
     val messageEn: String,
@@ -249,6 +254,13 @@ data class BotComputerStatus(
     val queueState: BotComputerQueueState? = null,
     /** Server-reported computer-use flag (`computerUse` / `NAJE_BOT_COMPUTER_USE`), null when absent. */
     val computerUse: Boolean? = null,
+    /**
+     * Server-reported snapshot/restore & repair support. Null = the server did not
+     * say (legacy payload): keep current behaviour and rely on ComingSoon fail-closed.
+     * Explicit false disables the destructive buttons with an honest unavailable label.
+     */
+    val restoreSupported: Boolean? = null,
+    val repairSupported: Boolean? = null,
 )
 
 // ── Defensive JSON Parsers ───────────────────────────────────────────────────
@@ -368,12 +380,29 @@ fun parseBotComputerStatus(
         "computerUse", "computer_use", "NAJE_BOT_COMPUTER_USE", "computerBrowser", "computer_browser",
     ) ?: computerUseObj?.optNullableBool("enabled", "available", "active", "serverEnabled", "server_enabled")
 
+    val capabilitiesObj = json.optJSONObject("capabilities")
+        ?: json.optJSONObject("features")
+        ?: sessionObj?.optJSONObject("capabilities")
+    val restoreSupported = json.optNullableBool(
+        "restoreSupported", "restore_supported", "restoreEnabled", "restore_enabled",
+        "canRestore", "can_restore", "snapshotsSupported", "snapshots_supported",
+        "snapshotsEnabled", "snapshots_enabled",
+    ) ?: capabilitiesObj?.optNullableBool(
+        "restore", "snapshots", "computerRestore", "computer_restore",
+    )
+    val repairSupported = json.optNullableBool(
+        "repairSupported", "repair_supported", "repairEnabled", "repair_enabled",
+        "canRepair", "can_repair", "computerRepair", "computer_repair",
+    ) ?: capabilitiesObj?.optNullableBool("repair", "computerRepair", "computer_repair")
+
     return BotComputerStatus(
         sessionId = sessionId,
         powerState = powerState,
         rawState = rawState,
         bootPhase = bootPhase,
         tier = tier,
+        restoreSupported = restoreSupported,
+        repairSupported = repairSupported,
         held = held,
         idleShutdownMinutes = idleMin,
         diskUsedGb = diskUsedGb,
@@ -414,22 +443,36 @@ fun parseBotComputerSnapshots(json: JSONObject): List<BotComputerSnapshot> {
     }.sortedByDescending { it.createdAt }
 }
 
+/**
+ * True only when [selectedId] names a real snapshot from [snapshots]. Never accepts
+ * a `"latest"` sentinel or any id the server did not list: confirming a destructive
+ * restore requires a concrete, Listed target.
+ */
+fun canConfirmBotRestore(snapshots: List<BotComputerSnapshot>, selectedId: String?): Boolean =
+    !selectedId.isNullOrBlank() && snapshots.any { it.id == selectedId }
+
 fun parseBotComputerActionResult(
     json: JSONObject,
     defaultAr: String,
     defaultEn: String,
 ): BotComputerActionResult {
-    val ok = json.optBoolean("ok", true)
+    // Fail closed: an absent `ok` (empty body, proxy HTML-as-JSON, unexpected schema)
+    // must never be reported as a successful destructive action.
+    val ok = json.optBoolean("ok", false)
     val status = json.optCleanString("status").ifBlank { if (ok) "ok" else "failed" }
-    val msgAr = sanitizeBotCopy(json.optCleanString("messageAr", "message_ar", "message")).ifBlank { defaultAr }
-    val msgEn = sanitizeBotCopy(json.optCleanString("messageEn", "message_en")).ifBlank { defaultEn }
+    val msgAr = sanitizeBotCopy(json.optCleanString("messageAr", "message_ar", "message"))
+        .ifBlank { if (ok) defaultAr else bc("تعذّر تنفيذ العملية.", "Couldn't complete the operation.") }
+    val msgEn = sanitizeBotCopy(json.optCleanString("messageEn", "message_en"))
+        .ifBlank { if (ok) defaultEn else "Couldn't complete the operation." }
     return BotComputerActionResult(ok = ok, status = status, messageAr = msgAr, messageEn = msgEn)
 }
 
 fun parseBotComputerRepairResult(json: JSONObject): BotComputerRepairResult {
-    val ok = json.optBoolean("ok", true)
+    // Fail closed: without an explicit `ok == true`, and without an explicit
+    // `preservedHome`, never claim /home was kept — surface the uncertainty instead.
+    val ok = json.optBoolean("ok", false)
     val status = json.optCleanString("status").ifBlank { if (ok) "repaired" else "failed" }
-    val preservedHome = json.optBoolean("preservedHome", json.optBoolean("preserved_home", true))
+    val preservedHome = json.optNullableBool("preservedHome", "preserved_home")
     val lostArr = json.optJSONArray("lostItems")
         ?: json.optJSONArray("lost_items")
         ?: json.optJSONArray("lost")
@@ -442,9 +485,15 @@ fun parseBotComputerRepairResult(json: JSONObject): BotComputerRepairResult {
         }
     }
     val msgAr = sanitizeBotCopy(json.optCleanString("messageAr", "message_ar", "message"))
-        .ifBlank { "بدأ إصلاح الكمبيوتر مع الحفاظ على ملفاتك في /home." }
+        .ifBlank {
+            if (ok) "بدأ إصلاح الكمبيوتر مع الحفاظ على ملفاتك في /home."
+            else "لم نتمكن من تأكيد نتيجة الإصلاح. تحقق من حالة الجهاز وحاول مرة ثانية."
+        }
     val msgEn = sanitizeBotCopy(json.optCleanString("messageEn", "message_en"))
-        .ifBlank { "Started repairing your computer while keeping your /home files." }
+        .ifBlank {
+            if (ok) "Started repairing your computer while keeping your /home files."
+            else "Couldn't confirm the repair result. Check the device state and try again."
+        }
     return BotComputerRepairResult(
         ok = ok,
         status = status,
@@ -548,6 +597,32 @@ fun validatePortPreviewUrl(rawUrl: String?, apiBase: String = BuildConfig.API_BA
 
     if (isPrivateOrLoopbackHost(host) && !matchesBaseHost) return null
     return uri.toASCIIString()
+}
+
+private fun defaultPortForScheme(scheme: String): Int = when (scheme.lowercase()) {
+    "https" -> 443
+    "http" -> 80
+    else -> -1
+}
+
+/**
+ * True only when [target] shares the exact origin (scheme + host + effective port)
+ * of the initial signed preview URL [initial]. Used to confine main-frame navigation
+ * inside the in-app viewer: any cross-origin hop is a phishing risk because the
+ * chrome keeps showing the original preview host.
+ */
+fun samePreviewOrigin(target: String, initial: String): Boolean {
+    val t = runCatching { URI(target.trim()) }.getOrNull() ?: return false
+    val i = runCatching { URI(initial.trim()) }.getOrNull() ?: return false
+    val tScheme = t.scheme?.lowercase().orEmpty()
+    val iScheme = i.scheme?.lowercase().orEmpty()
+    if (tScheme != iScheme || tScheme.isBlank()) return false
+    val tHost = t.host?.lowercase().orEmpty()
+    val iHost = i.host?.lowercase().orEmpty()
+    if (tHost.isBlank() || tHost != iHost) return false
+    val tPort = t.port.takeIf { it >= 0 } ?: defaultPortForScheme(tScheme)
+    val iPort = i.port.takeIf { it >= 0 } ?: defaultPortForScheme(iScheme)
+    return tPort == iPort
 }
 
 /** Formats a preview URL for UI chrome without exposing query tokens or secrets. */
@@ -856,32 +931,41 @@ fun BotComputerControlsContent(
         errorNotice = null
     }
 
+    // Monotonic refresh generation: only the latest refresh may apply its result,
+    // so a stale response can never overwrite a newer wake/hold/restore/repair outcome.
+    var refreshGeneration by remember { mutableIntStateOf(0) }
+
     fun refreshAll() {
-        if (preview) return
+        if (preview || busyAction != null) return
+        val generation = ++refreshGeneration
         scope.launch {
             loading = true
             when (val res = BotApi.getComputerStatus(sessionId)) {
                 is BotApiResult.Success -> {
-                    status = res.data.copy(
-                        held = res.data.held ?: status.held ?: initialHeld,
-                    )
-                    BotComputerUseFeed.observeServerFlag(res.data.computerUse)
-                    if (res.data.snapshots.isNotEmpty()) snapshots = res.data.snapshots
+                    if (generation == refreshGeneration) {
+                        status = res.data.copy(
+                            held = res.data.held ?: status.held ?: initialHeld,
+                        )
+                        BotComputerUseFeed.observeServerFlag(res.data.computerUse)
+                        if (res.data.snapshots.isNotEmpty()) snapshots = res.data.snapshots
+                    }
                 }
                 is BotApiResult.ComingSoon -> {
-                    comingSoonNotice = res.messageAr to res.messageEn
+                    if (generation == refreshGeneration) comingSoonNotice = res.messageAr to res.messageEn
                 }
                 is BotApiResult.Error -> {
-                    errorNotice = res.error
+                    if (generation == refreshGeneration) errorNotice = res.error
                 }
             }
-            if (snapshots.isEmpty()) {
+            if (generation == refreshGeneration && snapshots.isEmpty()) {
                 when (val snapRes = BotApi.listComputerSnapshots(sessionId)) {
-                    is BotApiResult.Success -> snapshots = snapRes.data
+                    is BotApiResult.Success -> {
+                        if (generation == refreshGeneration) snapshots = snapRes.data
+                    }
                     else -> Unit
                 }
             }
-            loading = false
+            if (generation == refreshGeneration) loading = false
         }
     }
 
@@ -970,6 +1054,19 @@ fun BotComputerControlsContent(
     fun triggerRestore(snapshotId: String?) {
         showRestoreDialog = false
         if (preview || busyAction != null) return
+        // Defense in depth: never send a blank/"latest" sentinel — the dialog only
+        // confirms real listed ids (see canConfirmBotRestore).
+        if (snapshotId.isNullOrBlank()) {
+            errorNotice = BotArabicError(
+                code = "no_snapshot",
+                messageAr = "لا توجد نسخة صالحة للاستعادة.",
+                nextStepAr = "انتظر ظهور النسخ المتاحة ثم حاول مرة ثانية.",
+                messageEn = "No valid snapshot available to restore.",
+                nextStepEn = "Wait for available snapshots to appear, then try again.",
+                retryable = false,
+            )
+            return
+        }
         clearNotices()
         scope.launch {
             busyAction = "restore"
@@ -1086,7 +1183,7 @@ fun BotComputerControlsContent(
                     { triggerWake() }
                 } else null,
             )
-            IconButton(onClick = { refreshAll() }, enabled = !loading && !preview) {
+            IconButton(onClick = { refreshAll() }, enabled = !loading && !preview && busyAction == null) {
                 Icon(Icons.Outlined.Refresh, contentDescription = bc("تحديث", "Refresh"), tint = Ink)
             }
         }
@@ -1192,10 +1289,13 @@ fun BotComputerControlsContent(
                     Text(rep.message(en), color = Ink, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
                 }
                 Text(
-                    text = if (rep.preservedHome) {
-                        bc("مجلد /home وملفاتك الشخصية محفوظة بأمان.", "Your /home folder and personal files are preserved.")
-                    } else {
-                        bc("تمت إعادة تهيئة بيئة النظام.", "System environment was reset.")
+                    text = when (rep.preservedHome) {
+                        true -> bc("مجلد /home وملفاتك الشخصية محفوظة بأمان.", "Your /home folder and personal files are preserved.")
+                        false -> bc("تمت إعادة تهيئة بيئة النظام.", "System environment was reset.")
+                        null -> bc(
+                            "لم يؤكد الخادم الحفاظ على /home — تحقق من ملفاتك قبل المتابعة.",
+                            "The server did not confirm /home was preserved — check your files before continuing.",
+                        )
                     },
                     color = W.muted,
                     fontSize = 12.sp,
@@ -1440,10 +1540,12 @@ fun BotComputerControlsContent(
                         fontSize = 14.sp,
                         fontWeight = FontWeight.SemiBold,
                     )
+                    // Never promise "daily/automatic" snapshots from disk usage alone:
+                    // snapshot availability comes only from the listed snapshots.
                     val diskNote = if (status.diskUsedGb != null && status.diskSizeGb != null) {
                         bc(
-                            "القرص: %.1f / %.0f جيجا · نسخ يومية تلقائية".format(status.diskUsedGb, status.diskSizeGb),
-                            "Disk: %.1f / %.0f GB · daily snapshots".format(status.diskUsedGb, status.diskSizeGb),
+                            "القرص: %.1f / %.0f جيجا".format(status.diskUsedGb, status.diskSizeGb),
+                            "Disk: %.1f / %.0f GB".format(status.diskUsedGb, status.diskSizeGb),
                         )
                     } else {
                         bc("استرجع نسخة سابقة أو أعد بناء النظام مع الحفاظ على /home.", "Restore a previous snapshot or rebuild while keeping /home.")
@@ -1452,6 +1554,13 @@ fun BotComputerControlsContent(
                 }
             }
 
+            // Restore/repair tiles stay disabled with an honest label until the server
+            // actually reports support (explicit false) or lists a real snapshot.
+            // Unknown capability (null) keeps legacy behaviour: ComingSoon fail-closed.
+            val restoreUnavailable = status.restoreSupported == false
+            val repairUnavailable = status.repairSupported == false
+            val canRestore = busyAction == null && !restoreUnavailable && snapshots.isNotEmpty()
+            val canRepair = busyAction == null && !repairUnavailable
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -1459,13 +1568,13 @@ fun BotComputerControlsContent(
                 BotComputerActionTile(
                     icon = LuHistory,
                     title = bc("استعادة من نسخة", "Restore snapshot"),
-                    subtitle = if (snapshots.isNotEmpty()) {
-                        bc("${snapshots.size} نسخة متاحة", "${snapshots.size} available")
-                    } else {
-                        bc("آخر نسخة يومية", "Latest daily snapshot")
+                    subtitle = when {
+                        restoreUnavailable -> bc("غير متاح حالياً", "Currently unavailable")
+                        snapshots.isNotEmpty() -> bc("${snapshots.size} نسخة متاحة", "${snapshots.size} available")
+                        else -> bc("لا توجد نسخ متاحة", "No snapshots available")
                     },
                     busy = busyAction == "restore",
-                    enabled = busyAction == null,
+                    enabled = canRestore,
                     destructive = false,
                     onClick = { showRestoreDialog = true },
                     modifier = Modifier.weight(1f),
@@ -1473,9 +1582,13 @@ fun BotComputerControlsContent(
                 BotComputerActionTile(
                     icon = LuHammer,
                     title = bc("صلّح كمبيوتري", "Repair my computer"),
-                    subtitle = bc("يحافظ على /home", "Keeps /home files"),
+                    subtitle = if (repairUnavailable) {
+                        bc("غير متاح حالياً", "Currently unavailable")
+                    } else {
+                        bc("يحافظ على /home", "Keeps /home files")
+                    },
                     busy = busyAction == "repair",
-                    enabled = busyAction == null,
+                    enabled = canRepair,
                     destructive = true,
                     onClick = { showRepairDialog = true },
                     modifier = Modifier.weight(1f),
@@ -1592,7 +1705,9 @@ fun BotRestoreSnapshotDialog(
     onDismiss: () -> Unit,
     onConfirm: (snapshotId: String?) -> Unit,
 ) {
-    var selectedId by remember(snapshots) { mutableStateOf(snapshots.firstOrNull()?.id ?: "latest") }
+    // No "latest" sentinel: without a listed snapshot there is nothing to confirm.
+    var selectedId by remember(snapshots) { mutableStateOf(snapshots.firstOrNull()?.id) }
+    val canConfirm = canConfirmBotRestore(snapshots, selectedId)
 
     AlertDialog(
         onDismissRequest = onDismiss,
@@ -1645,12 +1760,23 @@ fun BotRestoreSnapshotDialog(
                             }
                         }
                     }
+                } else {
+                    Text(
+                        text = bc(
+                            "لا توجد نسخة صالحة للاستعادة.",
+                            "No valid snapshot available to restore.",
+                        ),
+                        color = W.muted,
+                        fontSize = 13.sp,
+                        lineHeight = 19.sp,
+                    )
                 }
             }
         },
         confirmButton = {
             Button(
                 onClick = { onConfirm(selectedId) },
+                enabled = canConfirm,
                 colors = ButtonDefaults.buttonColors(containerColor = W.ink, contentColor = W.inverse),
                 shape = CircleShape,
             ) {
@@ -1726,7 +1852,10 @@ fun BotPortPreviewDialog(
 ) {
     val ctx = LocalContext.current
     val safeUrl = remember(preview.url) { validatePortPreviewUrl(preview.url) }
-    val displayHost = remember(safeUrl) { safeUrl?.let { sanitizePreviewHostForDisplay(it) }.orEmpty() }
+    // Live address bar: always derived from the actually-loaded URL, never stuck
+    // on the initial link, so a navigation can never masquerade as the preview host.
+    var shownUrl by remember(safeUrl) { mutableStateOf(safeUrl) }
+    val displayHost = remember(shownUrl) { shownUrl?.let { sanitizePreviewHostForDisplay(it) }.orEmpty() }
 
     var webViewRef by remember { mutableStateOf<WebView?>(null) }
     var progress by remember { mutableIntStateOf(0) }
@@ -1734,6 +1863,8 @@ fun BotPortPreviewDialog(
     var canGoForward by remember { mutableStateOf(false) }
     var pageTitle by remember(preview.title) { mutableStateOf(preview.title) }
     var loadError by remember { mutableStateOf<String?>(null) }
+    var blockedExternal by remember { mutableStateOf(false) }
+    var showExternalOpenConfirm by remember { mutableStateOf(false) }
     var epoch by remember { mutableIntStateOf(0) }
 
     Dialog(
@@ -1829,23 +1960,12 @@ fun BotPortPreviewDialog(
                     ) {
                         Icon(Icons.Outlined.Refresh, contentDescription = bc("تحديث", "Reload"), tint = Ink, modifier = Modifier.size(18.dp))
                     }
+                    // No copy button on purpose: the preview URL carries a signed query
+                    // token, and the clipboard is readable by other apps/keyboards.
+                    // Opening outside the app also leaves only after explicit consent.
                     if (safeUrl != null) {
                         IconButton(
-                            onClick = {
-                                val cm = ctx.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
-                                cm?.setPrimaryClip(ClipData.newPlainText("naje_preview", safeUrl))
-                                Toast.makeText(ctx, bc("تم نسخ رابط المعاينة", "Preview link copied"), Toast.LENGTH_SHORT).show()
-                            },
-                            modifier = Modifier.size(34.dp),
-                        ) {
-                            Icon(Icons.Outlined.ContentCopy, contentDescription = bc("نسخ الرابط", "Copy link"), tint = Ink, modifier = Modifier.size(17.dp))
-                        }
-                        IconButton(
-                            onClick = {
-                                runCatching {
-                                    ctx.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(safeUrl)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
-                                }
-                            },
+                            onClick = { showExternalOpenConfirm = true },
                             modifier = Modifier.size(34.dp),
                         ) {
                             Icon(Icons.Outlined.OpenInNew, contentDescription = bc("فتح بالمتصفح", "Open in browser"), tint = Ink, modifier = Modifier.size(17.dp))
@@ -1862,6 +1982,29 @@ fun BotPortPreviewDialog(
                         color = W.live,
                         trackColor = W.zinc100,
                     )
+                }
+
+                if (blockedExternal) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 12.dp, vertical = 4.dp)
+                            .clip(RoundedCornerShape(10.dp))
+                            .background(W.amber.copy(alpha = if (IsDark) 0.16f else 0.10f))
+                            .padding(horizontal = 10.dp, vertical = 6.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    ) {
+                        Text(
+                            text = bc(
+                                "تم منع الانتقال إلى موقع خارجي حفاظاً على جلسة المعاينة.",
+                                "Blocked navigation to an external site to protect the preview session.",
+                            ),
+                            color = Ink,
+                            fontSize = 11.5.sp,
+                            modifier = Modifier.weight(1f),
+                        )
+                    }
                 }
 
                 // ── WebView Body ──
@@ -1961,25 +2104,44 @@ fun BotPortPreviewDialog(
                                             webViewClient = object : WebViewClient() {
                                                 override fun onPageStarted(view: WebView?, url: String?, favicon: Bitmap?) {
                                                     loadError = null
+                                                    blockedExternal = false
+                                                    if (url != null && validatePortPreviewUrl(url) != null) shownUrl = url
                                                     canGoBack = view?.canGoBack() == true
                                                     canGoForward = view?.canGoForward() == true
                                                 }
 
                                                 override fun onPageFinished(view: WebView?, url: String?) {
                                                     progress = 100
+                                                    if (url != null && validatePortPreviewUrl(url) != null) shownUrl = url
                                                     canGoBack = view?.canGoBack() == true
                                                     canGoForward = view?.canGoForward() == true
                                                 }
 
                                                 override fun shouldOverrideUrlLoading(view: WebView?, request: WebResourceRequest?): Boolean {
                                                     val target = request?.url?.toString() ?: return true
+                                                    // Main-frame hops must stay on the exact preview origin:
+                                                    // anything else (even valid https) is blocked so a compromised
+                                                    // page cannot render a phishing site under our preview chrome.
+                                                    if (request?.isForMainFrame != false) {
+                                                        val origin = safeUrl
+                                                        if (origin == null || !samePreviewOrigin(target, origin)) {
+                                                            blockedExternal = true
+                                                            return true
+                                                        }
+                                                    }
                                                     // Block unsafe schemes or private network escapes; keep safe http(s) in-app.
                                                     return validatePortPreviewUrl(target) == null
                                                 }
 
                                                 override fun shouldInterceptRequest(view: WebView?, request: WebResourceRequest?): WebResourceResponse? {
                                                     val scheme = request?.url?.scheme?.lowercase() ?: return null
-                                                    if (scheme == "https" || scheme == "http" || scheme == "data" || scheme == "blob" || scheme == "about") {
+                                                    if (scheme == "https" || scheme == "http") return null
+                                                    // data:/blob:/about: allowed only as subresources (images, fonts).
+                                                    // A top-level data:/blob:/about: document would render with our
+                                                    // chrome and no verifiable origin, so it is blocked.
+                                                    if ((scheme == "data" || scheme == "blob" || scheme == "about") &&
+                                                        request?.isForMainFrame != true
+                                                    ) {
                                                         return null
                                                     }
                                                     return WebResourceResponse("text/plain", "utf-8", ByteArrayInputStream(ByteArray(0)))
@@ -1996,10 +2158,20 @@ fun BotPortPreviewDialog(
                                                 }
 
                                                 override fun onRenderProcessGone(view: WebView, detail: RenderProcessGoneDetail): Boolean {
+                                                    // No automatic reload: re-creating the WebView on every
+                                                    // renderer death can spin a crash loop / drain battery.
+                                                    // Surface the error state (which offers a manual Retry) once.
                                                     if (webViewRef === view) webViewRef = null
-                                                    (view.parent as? ViewGroup)?.removeView(view)
-                                                    view.destroy()
-                                                    Handler(Looper.getMainLooper()).post { epoch += 1 }
+                                                    runCatching { (view.parent as? ViewGroup)?.removeView(view) }
+                                                    runCatching { view.destroy() }
+                                                    if (detail.didCrash()) {
+                                                        Handler(Looper.getMainLooper()).post {
+                                                            progress = 0
+                                                            canGoBack = false
+                                                            canGoForward = false
+                                                            loadError = "renderer_gone"
+                                                        }
+                                                    }
                                                     return true
                                                 }
                                             }
@@ -2012,16 +2184,67 @@ fun BotPortPreviewDialog(
                             }
                             DisposableEffect(safeUrl, epoch) {
                                 onDispose {
-                                    webViewRef?.let { wv ->
-                                        runCatching { wv.stopLoading() }
-                                        runCatching { wv.destroy() }
-                                    }
+                                    // Detach before destroy so a dismissed view never keeps a
+                                    // destroyed WebView attached to a parent (and never destroys
+                                    // a newer instance via the shared mutable ref).
+                                    val wv = webViewRef
                                     webViewRef = null
+                                    runCatching { wv?.stopLoading() }
+                                    runCatching { (wv?.parent as? ViewGroup)?.removeView(wv) }
+                                    runCatching { wv?.destroy() }
                                 }
                             }
                         }
                     }
                 }
+            }
+
+            // Explicit consent before the signed URL leaves the app: whoever opens
+            // it gains full access to the preview session until the token expires.
+            if (showExternalOpenConfirm && safeUrl != null) {
+                AlertDialog(
+                    onDismissRequest = { showExternalOpenConfirm = false },
+                    containerColor = Bar,
+                    icon = { Icon(Icons.Outlined.OpenInNew, contentDescription = null, tint = W.amber700, modifier = Modifier.size(24.dp)) },
+                    title = {
+                        Text(
+                            text = bc("فتح الرابط خارج التطبيق؟", "Open link outside the app?"),
+                            color = Ink,
+                            fontSize = 16.sp,
+                            fontWeight = FontWeight.Bold,
+                        )
+                    },
+                    text = {
+                        Text(
+                            text = bc(
+                                "رابط المعاينة يمنح من يفتحه دخولاً كاملاً لجلسة المنفذ :${preview.port}. شاركه فقط مع من تثق به.",
+                                "The preview link gives whoever opens it full access to port :${preview.port}. Only continue with someone you trust.",
+                            ),
+                            color = W.muted,
+                            fontSize = 13.sp,
+                            lineHeight = 20.sp,
+                        )
+                    },
+                    confirmButton = {
+                        Button(
+                            onClick = {
+                                showExternalOpenConfirm = false
+                                runCatching {
+                                    ctx.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(safeUrl)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+                                }
+                            },
+                            colors = ButtonDefaults.buttonColors(containerColor = W.amber700, contentColor = Color.White),
+                            shape = CircleShape,
+                        ) {
+                            Text(bc("نعم، فتح", "Yes, open"), fontWeight = FontWeight.Bold, fontSize = 13.sp)
+                        }
+                    },
+                    dismissButton = {
+                        TextButton(onClick = { showExternalOpenConfirm = false }) {
+                            Text(bc("إلغاء", "Cancel"), color = Ink, fontSize = 13.sp)
+                        }
+                    },
+                )
             }
         }
     }

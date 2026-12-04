@@ -282,7 +282,11 @@ private fun L(ar: String, en: String) = if (Lang.en) en else ar
             return true
         }
         "naje-skill-work" -> {
-            val j = remember(body) { parseLooseJson(body) } ?: return live
+            val j = remember(body) { parseLooseJson(body) }
+            if (j == null) {
+                if (live) NajeWidgetStreamingSkeleton(L("جاري تجهيز المهمة...", "Preparing task..."))
+                return live
+            }
             val sw = remember(j) { SkillWork.fromJson(j) }
             val reply = LocalReply.current
             SkillWorkCard(
@@ -327,15 +331,20 @@ private fun L(ar: String, en: String) = if (Lang.en) en else ar
     return true
 }
 
-private fun parseLooseJson(raw: String): JSONObject? {
+/**
+ * Strict fence-body JSON parser. Only accepts a complete JSON object and nothing else:
+ * surrounding prose, code examples with braces, or trailing text must NOT be swallowed
+ * (previously indexOf/lastIndexOf slicing turned "explanation + JSON + explanation" into
+ * JSON-only and hid the text, or mis-settled naje-doc into the markdown path). Callers
+ * already handle null as "still streaming / not JSON" (skeleton or fallback card), so a
+ * null here never renders a silent gap. Tolerates one streaming artifact: trailing commas.
+ */
+internal fun parseLooseJson(raw: String): JSONObject? {
     val t = raw.trim()
     if (t.isEmpty()) return null
-    val start = t.indexOf('{')
-    val end = t.lastIndexOf('}')
-    if (start < 0 || end <= start) return null
-    val slice = t.substring(start, end + 1)
-    runCatching { return JSONObject(slice) }
-    val cleaned = slice.replace(Regex(",\\s*([}\\]])"), "$1")
+    if (!(t.startsWith("{") && t.endsWith("}"))) return null
+    runCatching { return JSONObject(t) }
+    val cleaned = t.replace(Regex(",\\s*([}\\]])"), "$1")
     return runCatching { JSONObject(cleaned) }.getOrNull()
 }
 
@@ -782,13 +791,35 @@ internal fun NajeSemanticIcon(
  * G3-045: SMART VISUAL SLOT (safeReplyPhoto + Cache/Inflight/Semaphore + Auth)
  * ============================================================================ */
 
+/** True for IPv4/IPv6 literals (with or without brackets). Such hosts bypass DNS-based
+ * protections and are never valid public image origins for model/user-supplied URLs. */
+internal fun isIpLiteralHost(host: String): Boolean {
+    val h = host.trim().lowercase().removePrefix("[").removeSuffix("]")
+    if (h.isEmpty()) return false
+    if (Regex("^[0-9a-f:]+$").matches(h) && h.contains(':')) return true // IPv6
+    val parts = h.split('.')
+    if (parts.size != 4) return false
+    return parts.all { p -> p.isNotEmpty() && p.length <= 3 && p.all { c -> c.isDigit() } && p.toIntOrNull() in 0..255 }
+}
+
 internal fun safeReplyPhoto(url: String?): Boolean {
     val u = url?.trim() ?: return false
     if (u.startsWith("/api/media/", ignoreCase = true)) return true
     if (!u.startsWith("https://", ignoreCase = true)) return false
     if (Regex("javascript\\s*:|data:text/html", RegexOption.IGNORE_CASE).containsMatchIn(u)) return false
-    val host = runCatching { java.net.URI(u).host?.lowercase() }.getOrNull()?.takeIf { it.isNotBlank() } ?: return false
-    if (host == "localhost" || host == "0.0.0.0" || host.startsWith("127.") || host.startsWith("10.") || host.startsWith("192.168.") || host.startsWith("169.254.") || host.endsWith(".local")) return false
+    val uri = runCatching { java.net.URI(u) }.getOrNull() ?: return false
+    // Strict scheme + authority check: no credentials in the URL and no odd ports.
+    if (uri.scheme?.lowercase() != "https") return false
+    if (!uri.userInfo.isNullOrEmpty()) return false
+    val port = uri.port
+    if (port != -1 && port != 443) return false
+    val host = uri.host?.lowercase()?.takeIf { it.isNotBlank() } ?: return false
+    // No IP literals (they dodge DNS policy) and no loopback/link-local/private names.
+    // Note: a public hostname that DNS-resolves to a private IP cannot be detected here
+    // (no network on this path); Coil follows redirects, so server-vended image hosts
+    // remain the trust boundary for fetched bytes.
+    if (isIpLiteralHost(host)) return false
+    if (host == "localhost" || host == "0.0.0.0" || host.startsWith("127.") || host.startsWith("10.") || host.startsWith("192.168.") || host.startsWith("169.254.") || host.endsWith(".local") || host.endsWith(".localhost") || host.endsWith(".internal")) return false
     return true
 }
 
@@ -803,6 +834,43 @@ internal data class ItemVisualDecision(
     val mode: String, // "photo" | "icon"
     val query: String? = null,
 )
+
+/** Max visual-search query length: titles can carry long personal text; the server only
+ * needs a short public description. */
+internal const val MAX_VISUAL_QUERY_LEN = 80
+
+private val VISUAL_QUERY_EMAIL_RX = Regex("[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\\.[A-Za-z]{2,}")
+private val VISUAL_QUERY_PHONE_RX = Regex("(?:\\+?\\d[\\d\\s\\-.()]{6,}\\d)")
+private val VISUAL_QUERY_ID_RX = Regex("\\b(?:\\d[\\d\\s-]{7,}\\d|[A-Z]{1,3}-?\\d{4,})\\b")
+
+/** Bilingual signals that a title carries health/personal content which must never drive
+ * an automatic web-image query (explicit user figure requests are still honored). */
+private val VISUAL_SENSITIVE_RX = Regex(
+    "تشخيص|مرض|علاج|دواء|دوايا|تحليل|مريض|مريضة|عيادة|مستشفى|وصفة طبية|حمل|جنين|نفسية|اكتئاب|" +
+        "diagnos|disease|illness|treatment|therapy|patient|clinic|hospital|prescription|pregnan|symptom|syndrome|disorder|depress|anxiety|medical record",
+    RegexOption.IGNORE_CASE,
+)
+
+/**
+ * Strips PII (emails, phone/ID numbers) from a visual-search query and caps its length.
+ * Returns null when nothing safe remains. Never sends raw user text to the image endpoint.
+ */
+internal fun sanitizeVisualQuery(raw: String?): String? {
+    if (raw == null) return null
+    var q = raw.trim()
+    if (q.isEmpty()) return null
+    q = VISUAL_QUERY_EMAIL_RX.replace(q, " ")
+    q = VISUAL_QUERY_PHONE_RX.replace(q, " ")
+    q = VISUAL_QUERY_ID_RX.replace(q, " ")
+    q = q.replace(Regex("\\s+"), " ").trim()
+    if (q.length < 2) return null
+    if (q.length > MAX_VISUAL_QUERY_LEN) q = q.take(MAX_VISUAL_QUERY_LEN).trim()
+    return q.takeIf { it.length >= 2 }
+}
+
+/** True when the title looks personal/health-related: automatic web-image fetch stays off. */
+internal fun isSensitiveVisualTitle(title: String): Boolean =
+    VISUAL_SENSITIVE_RX.containsMatchIn(title)
 
 internal fun decideItemVisualMode(
     title: String,
@@ -821,14 +889,22 @@ internal fun decideItemVisualMode(
         return ItemVisualDecision("icon", null)
     }
     if (ev == "photo" || !explicitFig.isNullOrBlank()) {
-        val q = (explicitFig?.takeIf { it.isNotBlank() } ?: title).trim()
-        return if (q.length >= 2) ItemVisualDecision("photo", q) else ItemVisualDecision("icon", null)
+        // Explicit figure request (user/model asked for a photo): honor it, but still strip
+        // PII and cap the length before anything leaves the device.
+        val q = sanitizeVisualQuery(explicitFig?.takeIf { it.isNotBlank() } ?: title)
+        return if (q != null) ItemVisualDecision("photo", q) else ItemVisualDecision("icon", null)
     }
     val d = domain ?: classifyBlockDomain("$blockTitle $title ${body.orEmpty()} ${tag.orEmpty()}")
     if (d in setOf("travel_geo", "biology_med", "science_lab", "creative_media", "culinary")) {
-        val q = title.trim()
-        if (q.length >= 3 && !Regex("[{}\\[\\]<>`;()]").containsMatchIn(q)) {
-            return ItemVisualDecision("photo", q)
+        // Automatic fetch for user titles: only for generic, non-personal titles. Health /
+        // personal content never triggers a web query on its own (explicit requests above
+        // are unaffected).
+        val rawQ = title.trim()
+        if (!isSensitiveVisualTitle(rawQ)) {
+            val q = sanitizeVisualQuery(rawQ)
+            if (q != null && q.length >= 3 && !Regex("[{}\\[\\]<>`;()]").containsMatchIn(q)) {
+                return ItemVisualDecision("photo", q)
+            }
         }
     }
     return ItemVisualDecision("icon", null)
@@ -853,8 +929,9 @@ private object SmartVisualFetcher {
     }
 
     suspend fun fetch(query: String): ResolvedWebVisual? {
-        val clean = query.trim()
-        if (clean.length < 2) return null
+        // Defense in depth: strip PII / cap length again at the network boundary, even
+        // though decideItemVisualMode already sanitizes.
+        val clean = sanitizeVisualQuery(query) ?: return null
         val key = clean.lowercase()
         synchronized(cacheLock) {
             if (cache.containsKey(key)) return cache[key]
@@ -946,7 +1023,11 @@ internal fun useSmartItemVisual(
         )
     }
     val validInitial = remember(initialSrc) { initialSrc?.takeIf { safeReplyPhoto(it) } }
-    var resolved by remember(validInitial, initialSource, initialCredit, title) {
+    // resolved is keyed by the exact query it was fetched for and only published when the
+    // fetch still belongs to the latest composition (stale async write guard): while
+    // streaming, the title/query changes fast and a late fetch for an old query must never
+    // overwrite the visual of a newer item.
+    var resolved by remember(validInitial, initialSource, initialCredit, title, decision.query) {
         mutableStateOf(
             validInitial?.let {
                 ResolvedWebVisual(
@@ -959,13 +1040,19 @@ internal fun useSmartItemVisual(
         )
     }
     var imgFailed by remember(validInitial, decision.query) { mutableStateOf(false) }
+    // Latest query as seen by the current composition (not the one captured at effect launch).
+    val latestQuery by rememberUpdatedState(decision.query)
 
     LaunchedEffect(validInitial, live, decision.mode, decision.query) {
         imgFailed = false
         if (validInitial != null) return@LaunchedEffect
         val q = decision.query
         if (live || decision.mode != "photo" || q.isNullOrBlank()) return@LaunchedEffect
-        SmartVisualFetcher.fetch(q)?.let { hit -> resolved = hit }
+        val hit = SmartVisualFetcher.fetch(q)
+        // Cancellation of a restarted effect does not stop fetch (its runCatching swallows
+        // it) and there is no suspension point between fetch return and publish, so verify
+        // the result still belongs to the current query before publishing it.
+        if (hit != null && latestQuery == q) resolved = hit
     }
 
     val activePhoto = resolved?.takeIf { !imgFailed && safeReplyPhoto(it.url) }
